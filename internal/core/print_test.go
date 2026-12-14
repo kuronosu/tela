@@ -513,6 +513,23 @@ func TestPrintStitchedBackgrounds(t *testing.T) {
 	})
 }
 
+func TestPrintRowWithMonolithicItem(t *testing.T) {
+	// A flex row whose item beside a split column is monolithic and does
+	// not fit the page goes on whole to the next page, as Chromium moves
+	// it (its item: a box of 240px with overflow: hidden and contain:
+	// size; here an empty box). Chromium breaks the columns of a row apart
+	// when they can be (parallel flows), which a page's one cut does not
+	// (see "Where pages break" in print.go). Runs of Chromium 159's PDF as
+	// in TestPrintSlicesDecorations.
+	k := func() Node { return block("120", "bg-[#ff00ff]") }
+	row := div(Class("flex items-start"), div(Class("flex-1 bg-[#0000ff]"), k(), k(), k()), div(Class("flex-1 h-[240px] bg-[#ffff00]")))
+	pages := paginate(t, 400, 300, div(block("100", "bg-[#cccccc]"), row))
+	wantCuts(t, pages, 0, 100, 100, 340, 340, 460)
+	wantRuns(t, "page 1", rasterPage(pages[0], 400, 300), "100: 0-100 cccccc, 100-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff")
+	wantRuns(t, "page 2", rasterPage(pages[1], 400, 300), "100: 0-240 ff00ff, 240-300 0000ff", "300: 0-240 ffff00, 240-300 ffffff")
+	wantRuns(t, "page 3", rasterPage(pages[2], 400, 300), "100: 0-120 ff00ff, 120-300 ffffff", "300: 0-300 ffffff")
+}
+
 func TestPrintScrollContainer(t *testing.T) {
 	// A scroll container prints what it shows, whole, without
 	// scrollbars; a sticky box stays where it is in flow.
