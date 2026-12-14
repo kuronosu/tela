@@ -72,12 +72,6 @@ const (
 // pieces anyway, so that no pixel sums too many.
 const pieceEdges = 32
 
-// maxUnionContours bounds the contours of a shape drawn from the boundary
-// of its union: one of more (a long dashed line, a grid's, mostly still)
-// goes through the atlas, since its pieces would sum the edges of a dozen
-// dashes at every pixel of every frame where the atlas samples a picture.
-const maxUnionContours = 4 * pieceEdges
-
 // edgePieceSize bounds the width and height of the pieces of a shape drawn
 // from its edges that hold edges (edgePieces).
 const edgePieceSize = 4 * coverCell
@@ -590,14 +584,14 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		e.drawEdges(r.cutEdges(&s.shape, rel, vis), pe, st, org)
 		return true
 	}
-	// A shape union gives to the atlas (overlap.go), or of more contours
-	// than maxUnionContours, is drawn there from now on.
+	// A shape union gives to the atlas (overlap.go) is drawn there from now
+	// on.
 	sh := e.keptShape(p, fill, style, fm)
 	switch {
 	case sh != nil && sh.edge == nil:
 		return false // the atlas has its picture
 	case sh == nil:
-		if len(s.cont)-1 > maxUnionContours || !s.union(rule) {
+		if !s.union(rule) {
 			return false
 		}
 		if !s.keyed {

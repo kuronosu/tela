@@ -478,9 +478,10 @@ func TestEdgeCoverage(t *testing.T) {
 		}
 		t.Logf("%-12s %3d of %3d from edges (%2d through the atlas, %3d in a parallelogram), %7d pixels covered, %6d in part: %3d differ by more than a level, %3d are empty on one side only, the largest difference is %d",
 			class, sc.drawn, sc.shapes, sc.atlas, sc.oriented, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-		// Dense dashes (more than maxUnionContours dashes, some found
-		// past maxShapeEdges points) and square caps along one line the
-		// same way go through the atlas: 9 of the 100.
+		// Dense dashes found past maxShapeEdges points, many apart on a
+		// thin line (thinPixels), and shapes whose boundary costs more to
+		// find than their picture go through the atlas: 6 of the 100
+		// dashes, 3 polylines, 1 blob.
 		if sc.drawn < sc.shapes*85/100 {
 			t.Errorf("%s: only %d of %d shapes drawn from edges", class, sc.drawn, sc.shapes)
 		}
@@ -496,8 +497,9 @@ func TestEdgeCoverage(t *testing.T) {
 }
 
 // TestEdgeShapes checks which paths are drawn from their edges: every
-// kind (ADR-326, ADR-333), but for outlines that run twice along a line the
-// same way, and paths whose edges meet too often.
+// kind (ADR-326, ADR-333), outlines that run twice along a line included,
+// but for paths whose edges meet too often, and many contours apart on a
+// thin line (thinPixels), which the rasterizer covers for less.
 func TestEdgeShapes(t *testing.T) {
 	poly := func(pts ...float32) gfx.Path {
 		var p gfx.Path
@@ -589,9 +591,9 @@ func TestEdgeShapes(t *testing.T) {
 		{"polyline, stroked", polyline, gfx.NonZero, &round, true},
 		{"dashed line", line, gfx.NonZero, &dashed, true},
 		{"a zigzag stroked, wider than tall", wave, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, true},
-		{"a triangle twice (its edges doubled)", doubled, gfx.NonZero, nil, false},
+		{"a triangle twice (its edges doubled, kept once)", doubled, gfx.NonZero, nil, true},
 		{"a hatch stroked (thousands of crossings)", hatch, gfx.NonZero, &gfx.StrokeStyle{Width: 0.8}, false},
-		{"a line of 160 dashes", grid, gfx.NonZero, &dense, false},
+		{"a line of 160 dashes (thin, and apart)", grid, gfx.NonZero, &dense, false},
 		{"a dot stroked wider than its radius (its inner joins all cross)", small, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, false},
 	} {
 		b := gfx.NewBuilder()
@@ -606,6 +608,70 @@ func TestEdgeShapes(t *testing.T) {
 		if got := edges > 0; got != c.edges || (got && atlas > 0) || (!got && atlas == 0) {
 			t.Errorf("%s: %d instances from edges, %d from the atlas; want edges: %v", c.name, edges, atlas, c.edges)
 		}
+	}
+}
+
+// TestEdgesAlongOneLine compares the coverage of shapes whose edges lie
+// along one line, the same way or not, with the rasterizer's: contours
+// drawn twice or three times, rectangles stacked over each other, square
+// caps of dashes that overlap, and dashes whose rays share a height
+// (rayRow). All are drawn from edges; a contour twice under even-odd is
+// nothing at all.
+func TestEdgesAlongOneLine(t *testing.T) {
+	tri := func(p *gfx.Path, reverse bool) {
+		pts := []gfx.Point{{X: 10.3, Y: 10.6}, {X: 90.2, Y: 20.1}, {X: 40.7, Y: 80.4}}
+		if reverse {
+			pts[1], pts[2] = pts[2], pts[1]
+		}
+		p.MoveTo(pts[0])
+		p.LineTo(pts[1])
+		p.LineTo(pts[2])
+		p.Close()
+	}
+	var twice, thrice, back, stack, line gfx.Path
+	tri(&twice, false)
+	tri(&twice, false)
+	for range 3 {
+		tri(&thrice, false)
+	}
+	tri(&back, false)
+	tri(&back, false)
+	tri(&back, true)
+	stack.AddRect(gfx.RectXYWH(10.3, 10.2, 40.4, 39.9))
+	stack.AddRect(gfx.RectXYWH(10.3, 30.4, 40.4, 40.5))
+	line.MoveTo(gfx.Point{X: 20.3, Y: 40.5})
+	line.LineTo(gfx.Point{X: 380.2, Y: 40.5})
+	square := gfx.StrokeStyle{Width: 4, Cap: gfx.CapSquare, Dashes: []float32{2, 1}}
+	wide := gfx.StrokeStyle{Width: 6, Dashes: []float32{3, 3}}
+	turn := func(a float32) gfx.Affine {
+		return gfx.RotateAbout(a, gfx.Point{X: 200, Y: 40}).Mul(gfx.Translate(0, 100))
+	}
+	cases := []edgeCase{
+		{name: "a triangle twice", path: twice, rule: gfx.NonZero, m: gfx.Translate(0.3, 0.6)},
+		{name: "a triangle twice, scaled", path: twice, rule: gfx.NonZero, m: gfx.Scale(3.7, 3.7)},
+		{name: "a triangle three times, even-odd", path: thrice, rule: gfx.EvenOdd, m: gfx.Identity},
+		{name: "a triangle twice, and once the other way", path: back, rule: gfx.NonZero, m: gfx.Identity},
+		{name: "rectangles stacked, the same way round", path: stack, rule: gfx.NonZero, m: gfx.Identity},
+		{name: "rectangles stacked, even-odd", path: stack, rule: gfx.EvenOdd, m: gfx.Translate(0.5, 0.25)},
+		{name: "rectangles stacked, turned", path: stack, rule: gfx.NonZero, m: gfx.RotateAbout(0.4, gfx.Point{X: 30, Y: 40})},
+		{name: "square caps that overlap, along x", path: line, style: &square, m: gfx.Identity},
+		{name: "square caps that overlap, along y", path: line, style: &square, m: turn(math.Pi / 2)},
+		{name: "square caps that overlap, turned", path: line, style: &square, m: turn(0.4)},
+		{name: "wide dashes along x", path: line, style: &wide, m: gfx.Translate(0.2, 0.7)},
+	}
+	for i := range cases {
+		cases[i].class = "along"
+	}
+	sc := checkEdgeCases(t, cases)["along"]
+	t.Logf("%d of %d from edges, %d pixels covered, %d in part: %d differ by more than a level, the largest difference is %d",
+		sc.drawn, sc.shapes, sc.pixels, sc.partial, sc.over1, sc.worst)
+	if sc.drawn != sc.shapes {
+		t.Errorf("%d of %d drawn from edges", sc.drawn, sc.shapes)
+	}
+	var e Encoder
+	f := e.Encode(gfxtest.Build(func(b *gfx.Builder) { b.FillPath(twice, gfx.EvenOdd, gfx.Black) }), image.Pt(100, 100), Options{})
+	if _, edges, atlas, _ := edgeCoverageOf(t, f, image.Rect(0, 0, 100, 100)); edges != 0 || atlas != 0 {
+		t.Errorf("a triangle twice, even-odd: %d instances from edges, %d from the atlas; want none", edges, atlas)
 	}
 }
 
@@ -932,9 +998,9 @@ func TestEdgeGlyphs(t *testing.T) {
 		sc := stats[class]
 		t.Logf("%s: %d of %d from edges (%d through the atlas), %d pixels covered, %d in part: %d differ by more than a level, %d are empty on one side only, the largest difference is %d",
 			class, sc.drawn, sc.shapes, sc.atlas, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-		// Turned, a few glyphs have contours that overlap along a line the
-		// same way (a stem of each), which the atlas draws.
-		if class == "glyph" && sc.drawn != sc.shapes || sc.drawn < sc.shapes*95/100 {
+		// Contours that overlap along a line the same way (a stem of each,
+		// turned) are drawn from edges too.
+		if sc.drawn != sc.shapes {
 			t.Errorf("%s: %d of %d through the atlas", class, sc.atlas, sc.shapes)
 		}
 		if share := float64(sc.over1) / float64(sc.partial); share > 0.003 {
