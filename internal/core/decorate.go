@@ -27,6 +27,11 @@ func (p *painter) paintSelf(bx *Box) {
 	if cs.BackgroundClip == style.BackgroundText {
 		mask = func() *gfx.DisplayList { return p.textMask(bx) }
 	}
+	if pr := p.t.pr; pr != nil && pr.stitch != nil {
+		// A box split across pages (print.go).
+		p.stitch = pr.stitch[bx]
+		defer func() { p.stitch = nil }()
+	}
 	p.paintDecor(cs, &g, bx.ld.Layout().Padding, bx == p.t.rootBox, mask)
 }
 
@@ -150,13 +155,66 @@ func (p *painter) paintBackground(cs *style.ComputedStyle, g *boxGeom, pad layou
 		if blend {
 			p.b.PushLayer(1, cs.BackgroundBlend)
 		}
-		p.paintBgLayer(l, p.bgBox(g, pad, l.Origin).Rect, clip, "background")
+		if p.stitch != nil {
+			p.paintStitched(l, cs, g, pad, clip)
+		} else {
+			p.paintBgLayer(l, p.bgBox(g, pad, l.Origin).Rect, clip, "background")
+		}
 		if blend {
 			p.b.PopLayer()
 		}
 	}
 	if group {
 		p.b.PopLayer()
+	}
+}
+
+// paintStitched paints background image layer l of p.stitch, a box split
+// across pages with style cs and geometry g (padding widths pad), clipped
+// to its painting area clip, as Chromium paints the fragments of a box
+// with box-decoration-break: slice: positioned in the box its fragments
+// make stitched together, whose top border and padding are those of its
+// first fragment and whose bottom ones those of its last (a fragment has
+// no border or padding where it is split), so the origin box of every
+// fragment but the first starts at the stitched box's top, and of every
+// one but the last ends at its bottom. The document's list holds the
+// fragment of every page, each clipped to the part of the document its
+// page shows; a page's fragments below its part (p.page) hold its own.
+func (p *painter) paintStitched(l *style.BackgroundLayer, cs *style.ComputedStyle, g *boxGeom, pad layout.Insets, clip gfx.RRect) {
+	const far = 1 << 24
+	s := p.stitch
+	u := s.bx.u
+	for i, part := range s.parts {
+		if p.page != 0 && part.page != p.page-1 {
+			continue
+		}
+		first, last := i == 0, i == len(s.parts)-1
+		sg := p.geomOf(cs, gfx.Rect{X0: u.X0, Y0: part.top, X1: u.X1, Y1: part.top + s.h})
+		fp := pad
+		if !first {
+			sg.bw[0], fp.Top = 0, 0
+		}
+		if !last {
+			sg.bw[2], fp.Bottom = 0, 0
+		}
+		sg.padding = insetRRect(sg.border, sg.bw[0], sg.bw[1], sg.bw[2], sg.bw[3])
+		area := p.bgBox(&sg, fp, l.Origin).Rect
+		if p.page != 0 {
+			p.paintBgLayer(l, area, clip, "background")
+			continue
+		}
+		// perf: each fragment tiles the whole painting area; the clip
+		// drops what its page does not show.
+		vis := gfx.Rect{X0: -far, Y0: -far, X1: far, Y1: far}
+		if !first {
+			vis.Y0 = part.y0
+		}
+		if !last {
+			vis.Y1 = part.y1
+		}
+		p.b.PushClipRect(vis)
+		p.paintBgLayer(l, area, clip, "background")
+		p.b.PopClip()
 	}
 }
 

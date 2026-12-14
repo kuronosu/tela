@@ -436,6 +436,71 @@ func TestPrintSlicesDecorations(t *testing.T) {
 	})
 }
 
+func TestPrintStitchedBackgrounds(t *testing.T) {
+	// The background image of a box split across pages (a gradient here)
+	// is positioned in the box its fragments make stitched together, as
+	// Chromium paints box-decoration-break: slice: as tall as its
+	// fragments, the room each one fills below its page's part included,
+	// the margins dropped at the breaks not. Its origin box starts at the
+	// stitched box's top on every fragment but the first and ends at its
+	// bottom on every one but the last (a fragment has no border or
+	// padding where it is split). The runs are those of Chromium 159's
+	// PDF (@page of 400x300px, no margins; children of 120px with
+	// break-inside: avoid, half as wide as the box) rasterized at 96 dpi by
+	// pdftoppm, without the anti-aliased row at each color stop; the
+	// shadings in its PDF start at 100, -200 and -500 on the three pages
+	// and are 740px tall in the first case, not the 600px laid out.
+	sp := func(h string) Node { return block(h, "bg-[#cccccc]") }
+	k := func(h string, classes ...string) Node {
+		return block(h, append([]string{"w-1/2 bg-[#ff00ff]"}, classes...)...)
+	}
+	// Four bands of a quarter of the box each.
+	g4 := "bg-linear-[#ff0000_25%,#00ff00_25%,#00ff00_50%,#0000ff_50%,#0000ff_75%,#ffff00_75%]"
+	pagesOf := func(t *testing.T, root Node, cuts ...float32) []*image.RGBA {
+		t.Helper()
+		pages := paginate(t, 400, 300, root)
+		wantCuts(t, pages, cuts...)
+		var out []*image.RGBA
+		for _, pg := range pages {
+			out = append(out, rasterPage(pg, 400, 300))
+		}
+		return out
+	}
+	t.Run("three pages", func(t *testing.T) {
+		p := pagesOf(t, div(sp("100"), div(Class(g4), k("120"), k("120"), k("120"), k("120"), k("120"))), 0, 220, 220, 460, 460, 700)
+		wantRuns(t, "page 1", p[0], "300: 0-99 cccccc, 100-285 ff0000, 286-300 00ff00", "100: 100-220 ff00ff, 220-285 ff0000, 286-300 00ff00")
+		wantRuns(t, "page 2", p[1], "300: 0-170 00ff00, 171-300 0000ff")
+		wantRuns(t, "page 3", p[2], "300: 0-55 0000ff, 56-240 ffff00, 240-300 ffffff")
+	})
+	t.Run("margins dropped", func(t *testing.T) {
+		// Chromium: the box is a flow-root, so that the last child's
+		// margin stays in it, as Tela lays it out.
+		kids := []Child{Class(g4)}
+		for range 4 {
+			kids = append(kids, k("100", "mb-[30px]"))
+		}
+		p := pagesOf(t, div(sp("100"), div(kids...)), 0, 200, 230, 460, 490, 620)
+		wantRuns(t, "page 1", p[0], "300: 0-99 cccccc, 100-257 ff0000, 258-300 00ff00")
+		wantRuns(t, "page 2", p[1], "300: 0-115 00ff00, 116-272 0000ff, 273-300 ffff00")
+		wantRuns(t, "page 3", p[2], "300: 0-130 ffff00, 130-300 ffffff")
+	})
+	half := "bg-linear-[#ff0000_50%,#0000ff_50%]"
+	t.Run("padding box", func(t *testing.T) {
+		box := div(Class("border-[6px] border-[#000000] p-[10px] bg-clip-padding "+half), k("120"), k("120"), k("120"))
+		p := pagesOf(t, div(sp("100"), box), 0, 236, 236, 492)
+		wantRuns(t, "page 1", p[0], "300: 0-100 cccccc, 100-106 000000, 106-300 ff0000")
+		wantRuns(t, "page 2", p[1], "300: 0-25 ff0000, 26-250 0000ff, 250-256 000000, 256-300 ffffff")
+	})
+	t.Run("content box", func(t *testing.T) {
+		box := div(Class("border-[6px] border-[#000000] p-[10px] bg-clip-content bg-origin-content "+half), k("120"), k("120"), k("120"))
+		p := pagesOf(t, div(sp("100"), box), 0, 236, 236, 492)
+		// Chromium's PDF fills the content box from 116 (pdftoppm
+		// colors row 115 too).
+		wantRuns(t, "page 1", p[0], "300: 0-100 cccccc, 100-106 000000, 106-115 ffffff, 116-300 ff0000")
+		wantRuns(t, "page 2", p[1], "300: 0-20 ff0000, 21-240 0000ff, 240-250 ffffff, 250-256 000000, 256-300 ffffff")
+	})
+}
+
 func TestPrintScrollContainer(t *testing.T) {
 	// A scroll container prints what it shows, whole, without
 	// scrollbars; a sticky box stays where it is in flow.

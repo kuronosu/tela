@@ -91,9 +91,14 @@ import (
 // boxes again (fragmentList): their decorations, effects and overflow
 // clips, painted with their bottom edges past the page's end (no bottom
 // border, padding or corners on the page), under the repeated footers and
-// clipped to their fragments. A background is positioned in the box grown
-// by the rest of the page (Chromium: in the fragments stitched together),
-// so a gradient there does not quite continue the one above the break.
+// clipped to their fragments. The image layers of a split box's background
+// (gradients, images) are positioned, on each page, in the box its
+// fragments make stitched together, as Chromium paints them (stitch): as
+// tall as the fragments, each one's room below its page's part included
+// and the margins dropped at the breaks not, with the top border and
+// padding of the first fragment and the bottom ones of the last. The lists
+// recorded before the cuts are known are recorded again for them, each
+// page's fragment clipped to the part of the document it shows.
 // What is not in the root's content, fixed boxes (and anything in them),
 // is on every page where it is in the viewport, as browsers print it; the
 // root's own decorations (its background is the canvas, which covers the
@@ -260,6 +265,15 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 	}
 	t.AwaitAsync(limit)
 	cuts := t.pageCuts()
+	if len(t.pr.stitch) > 0 {
+		// The backgrounds of the boxes split across pages are positioned
+		// in their fragments stitched together (stitches), which the
+		// lists recorded before the cuts were known do not know.
+		// perf: records the whole document again; only the lists of the
+		// stitched boxes need it.
+		p := painter{t: t, scale: float64(t.scale)}
+		t.recordAll(&p)
+	}
 	m := opts.Margin
 	place := gfx.Translate(m.Left, m.Top).Mul(gfx.Scale(zoom, zoom))
 	paper := gfx.Rect{X1: opts.Paper.W, Y1: opts.Paper.H}
@@ -400,6 +414,9 @@ type printState struct {
 	// page's first chunk of the document drew it.
 	frags      *gfx.DisplayList
 	fragsDrawn bool
+	// stitch holds the boxes split across pages whose backgrounds are
+	// positioned in their fragments stitched together (stitches).
+	stitch map[*Box]*stitch
 }
 
 // docScroller returns the scroll space of the document's content: the
@@ -517,14 +534,16 @@ const (
 const printEps = 1.0 / 64
 
 // pageCut is the part of the document a page shows, [top, end), the
-// header and footer bands it repeats above and below it, in order, and the
+// header and footer bands it repeats above and below it, in order, the
 // boxes split at its end whose fragments fill the room below it (to the
-// end of the page's content area; the footers are drawn in it).
+// end of the page's content area; the footers are drawn in it), and the
+// index of the page.
 type pageCut struct {
 	top, end    float32
 	heads, feet []pageBand
 	room        float32
 	frags       []pageFrag
+	page        int
 }
 
 // pageFrag is a box split at a page's end whose fragment reaches grow below
@@ -660,7 +679,7 @@ func (t *Tree) pageCuts() []pageCut {
 			}
 		}
 		if !forced && docEnd <= limit+printEps {
-			cuts = append(cuts, pageCut{top: top, end: docEnd, heads: heads, feet: footBands(feet, top, docEnd)})
+			cuts = append(cuts, pageCut{top: top, end: docEnd, heads: heads, feet: footBands(feet, top, docEnd), page: len(cuts)})
 			break
 		}
 		end, next := limit, limit // a hard cut: nothing fits
@@ -668,7 +687,7 @@ func (t *Tree) pageCuts() []pageCut {
 			// The next page starts at what comes after the end.
 			end, next = y, g.resume(y, gaps[i0+i].g1)
 		}
-		c := pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end)}
+		c := pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end), page: len(cuts)}
 		c.room = ph - c.headH() - (end - top)
 		c.frags = g.fragments(end, c.room)
 		cuts = append(cuts, c)
@@ -677,6 +696,7 @@ func (t *Tree) pageCuts() []pageCut {
 		}
 		top = next
 	}
+	t.pr.stitch = g.stitches(cuts)
 	return cuts
 }
 
@@ -1143,7 +1163,7 @@ func (t *Tree) fragmentList(c *pageCut) *gfx.DisplayList {
 		return nil
 	}
 	const far = 1 << 24
-	p := painter{t: t, b: gfx.NewBuilder(), scale: float64(t.scale)}
+	p := painter{t: t, b: gfx.NewBuilder(), scale: float64(t.scale), page: c.page + 1}
 	var paint func(i int) int
 	paint = func(i int) int {
 		f := &c.frags[i]
@@ -1179,6 +1199,80 @@ func (t *Tree) fragmentList(c *pageCut) *gfx.DisplayList {
 		i = paint(i)
 	}
 	return p.b.Finish()
+}
+
+// stitch is a box split across pages whose background image layers
+// (gradients, images) are positioned in its fragments stitched together,
+// as Chromium paints a box with box-decoration-break: slice: h is the sum
+// of the heights of its fragments (each to where it ends on its page, the
+// room it fills below the page's part included), parts its fragments in
+// page order.
+type stitch struct {
+	bx    *Box
+	h     float32
+	parts []stitchPart
+}
+
+// stitchPart is the fragment of a stitched box on page page: the part of
+// the document it shows there, [y0, y1), and where the top of the stitched
+// box is in the document on that page (y0 less the heights of the
+// fragments before it).
+type stitchPart struct {
+	page        int
+	y0, y1, top float32
+}
+
+// stitches returns the boxes split across the pages of cuts whose
+// backgrounds have image layers, with their fragments (nil for none).
+// Monolithic boxes are not split: a hard cut slices them as laid out.
+// perf: linear in the boxes, and in the pages and fragments of each box
+// with a background image.
+func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
+	if len(cuts) < 2 {
+		return nil
+	}
+	var out map[*Box]*stitch
+	for i := range g.boxes {
+		b := &g.boxes[i]
+		if b.root || b.atom || len(b.bx.pcs.Backgrounds) == 0 || !(b.y1 > b.y0) {
+			continue
+		}
+		// The first page that ends after the box's top.
+		k, _ := slices.BinarySearchFunc(cuts, b.y0, func(c pageCut, y float32) int {
+			if c.end > y+printEps {
+				return 1
+			}
+			return -1
+		})
+		var st *stitch
+		for ; k < len(cuts) && (st == nil || cuts[k].top < b.y1-printEps); k++ {
+			c := &cuts[k]
+			y0, y1 := max(b.y0, c.top), min(b.y1, c.end)
+			h := max(y1-y0, 0)
+			for _, f := range c.frags {
+				if f.bx == b.bx {
+					h += f.grow
+					break
+				}
+			}
+			if st == nil {
+				if b.y1 <= c.end+printEps {
+					break // whole on its page
+				}
+				st = &stitch{bx: b.bx}
+			}
+			st.parts = append(st.parts, stitchPart{page: k, y0: y0, y1: y1, top: y0 - st.h})
+			st.h += h
+		}
+		if st == nil || len(st.parts) < 2 {
+			continue
+		}
+		if out == nil {
+			out = map[*Box]*stitch{}
+		}
+		out[b.bx] = st
+	}
+	return out
 }
 
 // atom adds what a page must not cut, unless it has no height.
