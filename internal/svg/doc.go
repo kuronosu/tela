@@ -79,11 +79,12 @@ type Doc struct {
 // textSource is what the conversion of a document with text needs, and
 // the trees converted with the last font collections.
 type textSource struct {
-	root  *element
-	ids   map[string]*element
-	st    style
-	vp    viewport
-	defRC gfx.Color
+	root   *element
+	ids    map[string]*element
+	cycles map[*element]uint8
+	st     style
+	vp     viewport
+	defRC  gfx.Color
 
 	mu    sync.Mutex
 	trees []fontTree // most recent first
@@ -137,6 +138,7 @@ func Parse(data []byte) (doc *Doc, err error) {
 	}
 	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}}
 	indexIDs(root, c.ids)
+	c.cycles = filterCycles(root, c.lookup)
 
 	d := &Doc{aspect: defaultAspect}
 	init := initialStyle()
@@ -207,7 +209,7 @@ func Parse(data []byte) (doc *Doc, err error) {
 			d.noRender = true
 		}
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor}
+			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, st: st, vp: vp, defRC: d.defaultRootColor}
 		}
 	}
 	return d, nil
@@ -215,12 +217,17 @@ func Parse(data []byte) (doc *Doc, err error) {
 
 // convertRoot converts the children of the root element.
 func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
+	if c.cycles[root]&cycleFilter != 0 {
+		rs := *st
+		rs.filter = nil
+		st = &rs
+	}
 	n := node{kind: kindGroup, children: c.children(root, st, vp)}
 	if c.err != nil {
 		return node{}, false
 	}
 	n, ok := c.effects(n, st, vp)
-	if !ok || len(n.children) == 0 || c.err != nil {
+	if !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil {
 		return node{}, false
 	}
 	return n, true
@@ -248,7 +255,7 @@ func (d *Doc) tree(opts *Options) *node {
 			return t.root
 		}
 	}
-	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts}
+	c := &conv{ids: s.ids, cycles: s.cycles, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
 	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}
