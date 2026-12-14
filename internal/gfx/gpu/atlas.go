@@ -44,6 +44,7 @@ const (
 	tilePixels = iota // pixels in the atlas
 	tileEmpty         // every pixel is 0: nothing is drawn
 	tileFull          // every pixel is 255: no texture is needed
+	tileEdges         // not in an atlas: computed from edges (edges.go)
 )
 
 // atlasEntry is a picture in an atlas, or the knowledge that it is uniform

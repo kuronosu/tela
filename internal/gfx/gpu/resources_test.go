@@ -3,6 +3,7 @@ package gpu
 import (
 	"bytes"
 	"image"
+	"math"
 	"math/rand"
 	"reflect"
 	"testing"
@@ -95,6 +96,8 @@ func (s *atlasSim) draw(f *Frame) []instanceRead {
 				rd := instanceRead{quad: image.Rect(int(bd[0]), int(bd[1]), int(bd[2]), int(bd[3]))}
 				vis := rd.quad.Intersect(b.Scissor)
 				switch {
+				case flags&FlagKindMask == FlagCoverAtlas && flags&FlagShapeLocal != 0:
+					// Computed from edges (FlagCoverEdges): nothing in the atlas.
 				case flags&FlagKindMask == FlagCoverAtlas:
 					rd.own = s.read(AtlasCoverage, int(org[2]), vis, image.Pt(int(tex[0]), int(tex[1])))
 				case flags>>FlagPaintShift&7 == PaintSprite:
@@ -523,21 +526,23 @@ func TestEncodePathCache(t *testing.T) {
 			t.Errorf("a rotating path, frame %d: %d pictures, want 1", i, n)
 		}
 	}
-	// The tolerance of the flattening is part of what a picture is.
+	// The tolerance of the flattening is part of what a picture is (of a
+	// path the atlas draws: two circles are not one monotone polygon).
 	old := raster.FlattenTolerance
 	raster.FlattenTolerance = 0.01
-	n := frame(func(b *gfx.Builder) { b.FillPath(gfx.CirclePath(gfx.Pt(50, 50), 30), gfx.NonZero, slate) })
+	circles := appendPath(gfx.CirclePath(gfx.Pt(50, 50), 30), gfx.CirclePath(gfx.Pt(120, 50), 30))
+	n := frame(func(b *gfx.Builder) { b.FillPath(circles, gfx.NonZero, slate) })
 	raster.FlattenTolerance = old
-	if m := frame(func(b *gfx.Builder) { b.FillPath(gfx.CirclePath(gfx.Pt(50, 50), 30), gfx.NonZero, slate) }); n != 1 || m != 1 {
+	if m := frame(func(b *gfx.Builder) { b.FillPath(circles, gfx.NonZero, slate) }); n != 1 || m != 1 {
 		t.Errorf("a path under two flattening tolerances: %d and %d pictures, want 1 and 1", n, m)
 	}
 }
 
 // coverageOf executes a frame of one filled shape on the simulated
 // atlases and returns the coverage its instances give the pixels of size:
-// what an instance reads from the atlas, or 255 over a plain rectangle. It
-// fails when two instances draw the same pixel, and returns the pixels
-// uploaded.
+// what an instance reads from the atlas, or computes from its edges
+// (edgeCover32), or 255 over a plain rectangle. It fails when two
+// instances draw the same pixel, and returns the pixels uploaded.
 func coverageOf(t *testing.T, sim *atlasSim, f *Frame, size image.Point) (cov []uint8, uploaded int) {
 	t.Helper()
 	cov = make([]uint8, size.X*size.Y)
@@ -553,7 +558,9 @@ func coverageOf(t *testing.T, sim *atlasSim, f *Frame, size image.Point) (cov []
 				rd := reads[n]
 				n++
 				vis := rd.quad.Intersect(b.Scissor)
-				plain := head(f, i)[0]&FlagKindMask == 0
+				flags := head(f, i)[0]
+				plain := flags&FlagKindMask == 0
+				edges := flags&FlagKindMask == FlagCoverAtlas && flags&FlagShapeLocal != 0
 				if plain {
 					// A plain rectangle: the piece itself.
 					if sh, bd, org := floats(f, i, SlotShape), floats(f, i, SlotBounds), floats(f, i, SlotOrigin); sh != [4]float32{bd[0] - org[0], bd[1] - org[1], bd[2] - org[0], bd[3] - org[1]} {
@@ -563,13 +570,22 @@ func coverageOf(t *testing.T, sim *atlasSim, f *Frame, size image.Point) (cov []
 				k := 0
 				for y := vis.Min.Y; y < vis.Max.Y; y++ {
 					for x := vis.Min.X; x < vis.Max.X; x++ {
+						if edges && !inBox(f, i, image.Pt(x, y)) {
+							if c := edgeCover32(f, i, image.Pt(x, y)); c != 0 {
+								t.Fatalf("instance %d: the pixel (%d, %d) is covered (%d) outside the parallelogram", i, x, y, c)
+							}
+							continue
+						}
 						if seen[y*size.X+x] {
 							t.Fatalf("instance %d draws the pixel (%d, %d) another one drew", i, x, y)
 						}
 						seen[y*size.X+x] = true
-						if plain {
+						switch {
+						case plain:
 							cov[y*size.X+x] = 255
-						} else {
+						case edges:
+							cov[y*size.X+x] = edgeCover32(f, i, image.Pt(x, y))
+						default:
 							cov[y*size.X+x] = rd.own[k]
 						}
 						k++
@@ -586,6 +602,9 @@ func coverageOf(t *testing.T, sim *atlasSim, f *Frame, size image.Point) (cov []
 // regions, with any size of tile; that the pieces do not overlap; that
 // what is inside a shape is plain rectangles and what is outside is not
 // drawn; and that the border of a panel uploads its edges, not its bounds.
+// The shapes the shader draws from their edges (edges.go: the triangle,
+// the disc) are cut into pieces of their own, within the two levels of
+// TestEdgeCoverage.
 func TestEncodePieces(t *testing.T) {
 	const w, h = 400, 400
 	var ring, border, cross, diag gfx.Path
@@ -605,6 +624,16 @@ func TestEncodePieces(t *testing.T) {
 	diag.LineTo(gfx.Pt(390, 371))
 	diag.LineTo(gfx.Pt(380, 395))
 	diag.Close()
+	// The area under a chart's curve: monotone along x, drawn from its
+	// edges in pieces that fold the edges left of them.
+	var chart gfx.Path
+	chart.MoveTo(gfx.Pt(12.5, 390))
+	for k := range 120 {
+		x := 12.5 + float32(k)*3.17
+		chart.LineTo(gfx.Pt(x, 200-150*float32(math.Sin(float64(k)*0.09))+float32(k%7)*3.3))
+	}
+	chart.LineTo(gfx.Pt(12.5+119*3.17, 390))
+	chart.Close()
 	var blob, loop gfx.Path
 	blob.MoveTo(gfx.Pt(20, 120))
 	blob.QuadTo(gfx.Pt(60, 0), gfx.Pt(120, 80))
@@ -639,6 +668,7 @@ func TestEncodePieces(t *testing.T) {
 		{"a blob of quadratic curves", blob, gfx.NonZero, 0},
 		{"a cubic loop", loop, gfx.EvenOdd, 0},
 		{"a disc", gfx.CirclePath(gfx.Pt(200.3, 190.7), 180), gfx.NonZero, 0.3},
+		{"the area under a curve", chart, gfx.EvenOdd, 0},
 		{"a star", gfxtest.StarPath(200, 200, 190), gfx.EvenOdd, 0},
 		{"a small star", gfxtest.StarPath(30, 30, 20.5), gfx.NonZero, 0},
 	}
@@ -655,8 +685,14 @@ func TestEncodePieces(t *testing.T) {
 			if len(f.Unsupported) > 0 {
 				t.Fatalf("%s, pages of %d: %v", sc.name, page, f.Unsupported)
 			}
+			// The levels the coverage may differ by: none from the atlas.
+			tol := 0
+			if len(f.Edges) > 0 {
+				tol = 2
+			}
+			differ := func(a, b uint8) bool { return int(a) > int(b)+tol || int(b) > int(a)+tol }
 			for i := range want {
-				if got[i] != want[i] {
+				if differ(got[i], want[i]) {
 					t.Fatalf("%s, pages of %d: the pixel (%d, %d) has the coverage %d, the rasterizer's is %d", sc.name, page, i%w, i/w, got[i], want[i])
 				}
 			}
@@ -675,7 +711,7 @@ func TestEncodePieces(t *testing.T) {
 					got, _ := coverageOf(t, rs, f, image.Pt(w, h))
 					for y := region.Min.Y; y < region.Max.Y; y++ {
 						for x := region.Min.X; x < region.Max.X; x++ {
-							if got[y*w+x] != want[y*w+x] {
+							if differ(got[y*w+x], want[y*w+x]) {
 								t.Fatalf("%s, pages of %d, the region %v: the pixel (%d, %d) has the coverage %d, the rasterizer's is %d", sc.name, page, region, x, y, got[y*w+x], want[y*w+x])
 							}
 						}

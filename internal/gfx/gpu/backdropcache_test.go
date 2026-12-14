@@ -440,10 +440,10 @@ func TestCull(t *testing.T) {
 		if len(f.Passes) != 1 {
 			continue
 		}
-		all := append([]byte(nil), f.Instances...)
+		all := copyFrame(f)
 		for _, region := range []image.Rectangle{image.Rect(30, 30, 90, 90), image.Rect(0, 0, 45, 45), image.Rect(100, 20, 200, 110)} {
 			if g := ref.Encode(dl, size, Options{Region: region}); len(g.Passes) <= 1 {
-				subsequence(t, c.name, g.Instances, all)
+				subsequence(t, c.name, g, all)
 			}
 		}
 	}
@@ -484,11 +484,11 @@ func TestCull(t *testing.T) {
 		if under < 4 || under > maxCuts {
 			t.Errorf("the fill under two covers is %d parts", under)
 		}
-		all := append([]byte(nil), f.Instances...)
+		all := copyFrame(f)
 		for _, region := range []image.Rectangle{image.Rect(0, 0, 60, 60), image.Rect(50, 60, 150, 140), image.Rect(140, 0, 200, 200)} {
 			var ref Encoder
 			g := ref.Encode(dl, size, Options{Region: region})
-			subsequence(t, "a fill under two covers", g.Instances, all)
+			subsequence(t, "a fill under two covers", g, all)
 			if region == image.Rect(50, 60, 150, 140) {
 				// Inside the first cover: its parts alone.
 				for i := range instances(g) {

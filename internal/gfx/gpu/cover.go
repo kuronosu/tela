@@ -68,10 +68,14 @@ type coverSrc struct {
 	full  bool
 	rows  bool
 	// ...or a part of a picture in memory, whose first pixel is the device
-	// pixel org, with stride bytes per row.
+	// pixel org, with stride bytes per row...
 	pix    []uint8
 	org    image.Point
 	stride int
+	// ...or, with edges, no picture: the coverage is computed from count
+	// edges of Frame.Edges from first on (edges.go).
+	edges        bool
+	first, count int
 }
 
 // pathPixels returns the device pixels the path can touch under m: those
@@ -108,6 +112,10 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	}
 	// A float32 minus its whole part is a float32.
 	fm := gfx.Affine{m[0], m[1], m[2], m[3], float32(tx - ix), float32(ty - iy)}
+	org := image.Pt(int(ix), int(iy))
+	if e.coverEdges(p, style, pe, st, org, &fm) {
+		return
+	}
 	key := coverKey{path: r.pathID(p), rule: rule, tol: math.Float32bits(raster.FlattenTolerance)}
 	for i, v := range fm {
 		key.m[i] = math.Float32bits(v)
@@ -125,7 +133,6 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 		r.shapes[key] = sh
 	}
 	sh.used = r.frame
-	org := image.Pt(int(ix), int(iy))
 	vis := st.scissor.Sub(org).Intersect(sh.rel)
 	if vis.Empty() {
 		return
@@ -154,8 +161,12 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	e.image = 0
 }
 
-// fullTile is the entry of a piece known to be covered entirely.
-var fullTile = atlasEntry{state: tileFull}
+// fullTile is the entry of a piece known to be covered entirely, and
+// edgeTile that of one whose coverage is computed from edges.
+var (
+	fullTile = atlasEntry{state: tileFull}
+	edgeTile = atlasEntry{state: tileEdges}
+)
 
 // picture encodes a picture in memory: a glyph's mask (pix holds the
 // coverage of the device pixels rect, painted with pe) or, when pe is nil,
@@ -202,8 +213,11 @@ func (e *Encoder) picture(key atlasKey, rect image.Rectangle, pix []uint8, st *s
 func (e *Encoder) acquire(s *coverSrc) *atlasEntry {
 	r := e.res
 	a := &r.atlas[s.atlas]
-	if s.full {
+	switch {
+	case s.full:
 		return &fullTile
+	case s.edges:
+		return &edgeTile
 	}
 	if ent := a.get(&s.key, r.frame); ent != nil {
 		return ent

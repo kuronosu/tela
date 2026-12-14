@@ -264,6 +264,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 		Imports:      f.Imports[:0],
 		Targets:      f.Targets[:0],
 		Taps:         f.Taps[:0],
+		Edges:        f.Edges[:0],
 		Unsupported:  f.Unsupported[:0],
 	}
 	res.released = res.released[:0]
@@ -534,7 +535,7 @@ func (e *Encoder) Memory() Memory {
 func (e *Encoder) Trim() {
 	e.res = nil
 	e.ramps = nil
-	e.frame.Data, e.frame.Images, e.frame.Taps = nil, nil, nil
+	e.frame.Data, e.frame.Images, e.frame.Taps, e.frame.Edges = nil, nil, nil, nil
 }
 
 func appendOnce(list []string, name string) []string {
@@ -898,12 +899,15 @@ func (e *Encoder) emitPiece(in *instance, flags uint32, st *state, quad, piece i
 	out.floats(SlotBounds, float64(piece.Min.X), float64(piece.Min.Y), float64(piece.Max.X), float64(piece.Max.Y))
 	page, maskPage := 0, 0
 	if own != nil {
-		if own.state == tileFull {
+		switch own.state {
+		case tileFull:
 			// Covered entirely: the tile's rectangle, filled.
 			flags &^= FlagKindMask
 			full := shape{rect: [4]float64{float64(src.rect.Min.X), float64(src.rect.Min.Y), float64(src.rect.Max.X), float64(src.rect.Max.Y)}}
 			full.put(&out, SlotShape, ox, oy)
-		} else {
+		case tileEdges:
+			out[SlotTex][0], out[SlotTex][1] = uint32(int32(src.first)), uint32(int32(src.count))
+		default:
 			out[SlotTex][0], out[SlotTex][1] = uint32(int32(own.x-src.rect.Min.X)), uint32(int32(own.y-src.rect.Min.Y))
 			page = own.page
 		}

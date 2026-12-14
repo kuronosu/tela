@@ -136,6 +136,11 @@ func classify(pipeline Pipeline, in []byte) (class string, taps int) {
 		if pipeline == PipelineBlend {
 			class += " (blend mode)"
 		}
+	case flags&FlagKindMask == FlagCoverAtlas && flags&FlagShapeLocal != 0:
+		class = "edge coverage"
+		if w, h := f(SlotBounds, 2)-f(SlotBounds, 0), f(SlotBounds, 3)-f(SlotBounds, 1); w*h > 128*128 {
+			class = "edge coverage (large)"
+		}
 	case flags&FlagKindMask == FlagCoverAtlas:
 		class = "atlas coverage"
 		if w, h := f(SlotBounds, 2)-f(SlotBounds, 0), f(SlotBounds, 3)-f(SlotBounds, 1); w*h > 128*128 {
