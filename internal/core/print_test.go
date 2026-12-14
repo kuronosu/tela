@@ -467,6 +467,75 @@ func TestPrintPageNumbers(t *testing.T) {
 	}
 }
 
+func TestPrintMarginTreeMountedOnce(t *testing.T) {
+	// A header is one tree for every page, which renders each page's
+	// node in turn: its component mounts once (its UseMount runs once,
+	// and its cleanup after the last page) and builds for each page, and
+	// every page shows its own number. A page whose footer is nil has
+	// none.
+	mounts, cleanups, builds := 0, 0, 0
+	root := div(block("300"), block("300"), block("300"), block("300"), block("300"), block("300"), block("300"))
+	pages := paginate(t, 400, 1000, root, func(o *PrintOptions) {
+		o.Margin = layout.Insets{Top: 50, Bottom: 50}
+		o.Header = func(page, pages int) Node {
+			return Component(func() Node {
+				builds++
+				UseMount(func() func() { mounts++; return func() { cleanups++ } })
+				return div(Class("h-full text-[12px]"), Text(fmt.Sprintf("Header %d/%d", page, pages)))
+			})
+		}
+		o.Footer = func(page, pages int) Node {
+			if page == 1 {
+				return nil
+			}
+			return div(Class("h-full text-[12px]"), Text(fmt.Sprintf("Footer %d", page)))
+		}
+	})
+	if len(pages) != 3 {
+		t.Fatalf("%d pages, want 3", len(pages))
+	}
+	if mounts != 1 || cleanups != 1 || builds != 3 {
+		t.Errorf("the header mounted %d times, cleaned up %d times and built %d times; want 1, 1 and 3", mounts, cleanups, builds)
+	}
+	text := pdftest.Text(t, printPDF(t, pages, 400, 1000))
+	got := strings.Split(strings.TrimRight(text, "\f"), "\f")
+	want := []string{"Header 1/3", "Header 2/3\nFooter 2", "Header 3/3\nFooter 3"}
+	if len(got) != len(want) {
+		t.Fatalf("pdftotext finds %d pages, want %d: %q", len(got), len(want), text)
+	}
+	for i := range want {
+		if s := strings.Join(strings.Fields(got[i]), " "); s != strings.Join(strings.Fields(want[i]), " ") {
+			t.Errorf("page %d: text %q, want %q", i+1, s, want[i])
+		}
+	}
+}
+
+// BenchmarkPaginateMargins lays out a document of 200 pages with a
+// header and a numbered footer: the margins' trees render 400 nodes.
+func BenchmarkPaginateMargins(b *testing.B) {
+	var kids []Child
+	for i := range 400 {
+		kids = append(kids, div(Class("h-[450px] p-4"), p(Text(fmt.Sprintf("Block %d", i)))))
+	}
+	root := div(kids...)
+	o := PrintOptions{Config: Config{Fonts: testFonts}, Paper: gfx.Size{W: 800, H: 1000},
+		Margin: layout.Insets{Top: 50, Right: 40, Bottom: 50, Left: 40},
+		Header: func(page, pages int) Node {
+			return div(Class("flex h-full items-center justify-between border-b border-[#cccccc] px-[40px] text-[12px]"),
+				span(Text("Quarterly report")), span(Text("Confidential")))
+		},
+		Footer: func(page, pages int) Node {
+			return div(Class("flex h-full items-center justify-end px-[40px] text-[12px]"), Text(fmt.Sprintf("Page %d of %d", page, pages)))
+		},
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		if pages, err := Paginate(root, o); err != nil || len(pages) != 200 {
+			b.Fatal(len(pages), err)
+		}
+	}
+}
+
 func TestPrintSnapshotLiveState(t *testing.T) {
 	// A counter incremented in the window, with a Value read by a TextFn,
 	// is printed as it shows: the new count. The window's tree is left as

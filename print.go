@@ -77,9 +77,12 @@ type PDFOptions struct {
 	// the number of pages; its node is laid out at the paper's width and
 	// the margin's height (h-full fills the margin), with the document's
 	// fonts, theme and print: classes, at a scale of 1 whatever Scale,
-	// and clipped to the margin. nil, the default, draws nothing, as
-	// Puppeteer and a browser's print without headers and footers; one
-	// needs its margin.
+	// and clipped to the margin. The nodes of the pages are rendered in
+	// turn by one tree, as a component renders again with new props: a
+	// component in them keeps its state from page to page, and its
+	// effects run when their dependencies change. nil, the default,
+	// draws nothing, as Puppeteer and a browser's print without headers
+	// and footers; one needs its margin.
 	//
 	//	Footer: func(page, pages int) tela.Node {
 	//	    return Div(Class("flex h-full items-center justify-end px-12 text-xs text-muted-foreground"),

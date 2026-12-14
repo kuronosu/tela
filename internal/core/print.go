@@ -112,11 +112,13 @@ type PrintOptions struct {
 	AsyncLimit time.Duration
 	// Header and Footer, when set, return what every page shows in its
 	// top and bottom margins, for its number (from 1) and the number of
-	// pages (Puppeteer's headerTemplate and footerTemplate). Each is
-	// mounted in a tree of its own, laid out at the paper's width and the
-	// margin's height (h-full is the margin) with the print: variants and
-	// the document's configuration, not zoomed, and its frame is clipped
-	// to the margin and painted over the page. Each needs its margin.
+	// pages (Puppeteer's headerTemplate and footerTemplate). Each has a
+	// tree of its own, laid out at the paper's width and the margin's
+	// height (h-full is the margin) with the print: variants and the
+	// document's configuration, not zoomed, whose frame is clipped to the
+	// margin and painted over the page. The tree is mounted once and
+	// renders the node of each page in turn, as a root mounted again
+	// (marginTree). Each needs its margin.
 	Header, Footer func(page, pages int) Node
 }
 
@@ -226,49 +228,80 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 		// The trees of the margins share the document's fonts and parser.
 		mcfg := cfg
 		mcfg.Fonts, mcfg.Parser = t.fonts, t.parserBase
+		var head, foot *marginTree
+		if opts.Header != nil {
+			head = newMarginTree(mcfg, gfx.Rect{X1: paper.X1, Y1: m.Top}, limit)
+		}
+		if opts.Footer != nil {
+			foot = newMarginTree(mcfg, gfx.Rect{Y0: paper.Y1 - m.Bottom, X1: paper.X1, Y1: paper.Y1}, limit)
+		}
 		for i := range pages {
 			b := gfx.NewBuilder()
 			b.AppendList(pages[i].List, nil)
-			if opts.Header != nil {
-				printMargin(b, mcfg, opts.Header(i+1, len(pages)), gfx.Rect{X1: paper.X1, Y1: m.Top}, limit)
+			if head != nil {
+				head.draw(b, opts.Header(i+1, len(pages)))
 			}
-			if opts.Footer != nil {
-				printMargin(b, mcfg, opts.Footer(i+1, len(pages)), gfx.Rect{Y0: paper.Y1 - m.Bottom, X1: paper.X1, Y1: paper.Y1}, limit)
+			if foot != nil {
+				foot.draw(b, opts.Footer(i+1, len(pages)))
 			}
 			pages[i].List = b.Finish()
 		}
+		head.end()
+		foot.end()
 	}
 	return pages, nil
 }
 
-// printMargin mounts n in a tree of its own laid out in r, a margin of a
-// page in the paper's logical pixels, as Render does (with the print:
-// variants), and appends its frame to b, clipped to r.
-// perf: a tree per page and margin; one tree rebuilt with each page's
-// numbers would reuse the styles and the shaped text that do not change.
-func printMargin(b *gfx.Builder, cfg Config, n Node, r gfx.Rect, limit time.Duration) {
-	if n == nil {
-		return
-	}
+// marginTree is the tree of a page's margin, a header or a footer: laid
+// out in r, the margin in the paper's logical pixels, as Render does (with
+// the print: variants). It is mounted once and renders each page's node in
+// turn, as a root mounted again: what does not change from one page to the
+// next (styles, shaped text, boxes) is kept, and components keep their
+// state where their types and keys match.
+type marginTree struct {
+	t     *Tree
+	r     gfx.Rect
+	limit time.Duration
+}
+
+// newMarginTree returns the tree of margin r, empty.
+func newMarginTree(cfg Config, r gfx.Rect, limit time.Duration) *marginTree {
 	t := NewTree(cfg)
 	t.cx.Print = true
 	t.lay.noCull = true
 	t.SetViewport(gfx.Size{W: r.Width(), H: r.Height()})
+	return &marginTree{t: t, r: r, limit: limit}
+}
+
+// draw renders n, a page's node, and appends its frame to b, clipped to the
+// margin; nil draws nothing.
+func (m *marginTree) draw(b *gfx.Builder, n Node) {
+	if n == nil {
+		return
+	}
+	t := m.t
 	t.Mount(n)
 	dl, _ := t.Frame()
 	for i := 1; i < MaxRenderFrames && t.Dirty(); i++ {
 		dl, _ = t.Frame()
 	}
-	if last := t.AwaitAsync(limit); last != nil {
+	if last := t.AwaitAsync(m.limit); last != nil {
 		dl = last
 	}
-	t.FlushEffects()
-	t.Unmount()
-	b.PushClipRect(r)
-	b.PushTransform(gfx.Translate(r.X0, r.Y0))
+	b.PushClipRect(m.r)
+	b.PushTransform(gfx.Translate(m.r.X0, m.r.Y0))
 	b.AppendList(dl, nil)
 	b.PopTransform()
 	b.PopClip()
+}
+
+// end unmounts the tree (nil-safe), running the cleanups of its effects.
+func (m *marginTree) end() {
+	if m == nil {
+		return
+	}
+	m.t.FlushEffects()
+	m.t.Unmount()
 }
 
 // RunningPrintConfig returns what a tree printed by the running app starts
