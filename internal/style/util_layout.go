@@ -111,6 +111,9 @@ func registerDisplayPosition(r *registry) {
 	for _, k := range sortedMapKeys(displays) {
 		r.static(k, display(displays[k]))
 	}
+	// The row groups of a table that pages repeat (ADR-330).
+	r.static("table-header-group", tableGroup(TableHeaderGroup))
+	r.static("table-footer-group", tableGroup(TableFooterGroup))
 
 	positions := map[string]Position{
 		"static": PositionStatic, "fixed": PositionFixed, "absolute": PositionAbsolute,

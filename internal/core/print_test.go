@@ -293,3 +293,113 @@ func TestPrintScrollContainer(t *testing.T) {
 		t.Errorf("page 2 starts with %v, want the block after the sticky box", c)
 	}
 }
+
+// printTable is a two-column grid of n rows of 100px under a 40px red
+// header group and, with foot, over a 30px yellow footer group: a table as
+// kit's Table lays it out (display: contents row groups and rows).
+func printTable(n int, foot bool, classes string) Node {
+	cell := func(c string) Node { return div(Class(c)) }
+	kids := []Child{Class("grid grid-cols-2 " + classes),
+		div(Class("table-header-group"), div(Class("contents"), cell("h-[40px] bg-[#ff0000]"), cell("h-[40px] bg-[#ff0000]"))),
+	}
+	var rows []Child
+	for i := range n {
+		bg := "bg-[#0000ff]"
+		if i%2 == 1 {
+			bg = "bg-[#00ff00]"
+		}
+		rows = append(rows, div(Class("contents"), cell("h-[100px] "+bg), cell("h-[100px] "+bg)))
+	}
+	kids = append(kids, div(append([]Child{Class("contents")}, rows...)...))
+	if foot {
+		kids = append(kids, div(Class("table-footer-group"), div(Class("contents"), cell("h-[30px] bg-[#ffff00]"), cell("h-[30px] bg-[#ffff00]"))))
+	}
+	return div(kids...)
+}
+
+func TestPrintRepeatsTableHeader(t *testing.T) {
+	// 20 rows of 100px after a 40px header and before a 30px footer, on
+	// pages of 1000px: three pages, each but the first starting with the
+	// header, each but the last ending with the footer after its last row.
+	pages := paginate(t, 400, 1000, printTable(20, true, ""))
+	wantCuts(t, pages, 0, 940, 940, 1840, 1840, 2070)
+	red, blue, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{0, 255, 0, 255}
+	yellow, white := color.RGBA{255, 255, 0, 255}, color.RGBA{255, 255, 255, 255}
+	p := make([]*image.RGBA, len(pages))
+	for i := range pages {
+		p[i] = rasterPage(pages[i], 400, 1000)
+	}
+	for _, c := range []struct {
+		page, x, y int
+		want       color.RGBA
+		what       string
+	}{
+		{0, 10, 20, red, "the header on page 1"},
+		{0, 10, 60, blue, "row 0 on page 1"},
+		{0, 390, 955, yellow, "the footer repeated after page 1's last row"},
+		{0, 10, 980, white, "below the repeated footer"},
+		{1, 10, 20, red, "the header repeated on page 2"},
+		{1, 390, 20, red, "the header's right column on page 2"},
+		{1, 10, 60, green, "row 9 below it"},
+		{1, 10, 930, green, "row 17, page 2's last"},
+		{1, 10, 955, yellow, "the footer repeated after page 2's last row"},
+		{2, 10, 20, red, "the header repeated on page 3"},
+		{2, 10, 60, blue, "row 18 below it"},
+		{2, 10, 255, yellow, "the footer itself on page 3"},
+		{2, 10, 300, white, "below the table"},
+	} {
+		if got := p[c.page].RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: page %d (%d,%d) is %v, want %v", c.what, c.page+1, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintTableHeaderBand(t *testing.T) {
+	// A box beside the header keeps the repeated band to the table's
+	// width: the box is not drawn again on page 2.
+	root := div(div(Class("flex items-start"),
+		div(Class("w-[100px] h-[40px] bg-[#ff00ff]")),
+		div(Class("flex-1"), printTable(12, false, "")),
+	))
+	pages := paginate(t, 400, 1000, root)
+	wantCuts(t, pages, 0, 940, 940, 1240)
+	p1 := rasterPage(pages[1], 400, 1000)
+	if c := p1.RGBAAt(50, 20); c != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("beside the repeated header: %v, want the canvas", c)
+	}
+	if c := p1.RGBAAt(150, 20); c != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("the repeated header: %v, want red", c)
+	}
+	// A card around the table brings its background to the band.
+	card := div(div(Class("bg-[#808080] px-[20px]"), printTable(12, false, "")))
+	pages = paginate(t, 400, 1000, card)
+	p1 = rasterPage(pages[1], 400, 1000)
+	if c := p1.RGBAAt(10, 20); c != (color.RGBA{128, 128, 128, 255}) {
+		t.Errorf("the card beside the repeated header: %v, want its background", c)
+	}
+}
+
+func TestPrintTableHeaderNotRepeated(t *testing.T) {
+	// A table that fits on a page, a header taller than a quarter of the
+	// page, and a header without a body: nothing is repeated.
+	wantCuts(t, paginate(t, 400, 1000, printTable(5, true, "")), 0, 1000)
+	tall := div(div(Class("grid"),
+		div(Class("table-header-group"), div(Class("h-[300px] bg-[#ff0000]"))),
+		div(Class("h-[500px]")), div(Class("h-[500px]"))))
+	pages := paginate(t, 400, 1000, tall)
+	wantCuts(t, pages, 0, 800, 800, 1300)
+	if c := rasterPage(pages[1], 400, 1000).RGBAAt(10, 20); c == (color.RGBA{255, 0, 0, 255}) {
+		t.Error("a header taller than a quarter of the page is repeated")
+	}
+	// The print: variant makes a group only on paper; another display
+	// class undoes it.
+	for _, cls := range []string{"print:table-header-group", "table-header-group print:contents"} {
+		root := div(div(Class("grid"),
+			div(Class(cls), div(Class("h-[40px] bg-[#ff0000]"))),
+			div(Class("contents"), block("600"), block("600"))))
+		got := rasterPage(paginate(t, 400, 1000, root)[1], 400, 1000).RGBAAt(10, 20)
+		if repeated := got == (color.RGBA{255, 0, 0, 255}); repeated != (cls == "print:table-header-group") {
+			t.Errorf("%q: page 2 starts with %v", cls, got)
+		}
+	}
+}

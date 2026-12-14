@@ -71,6 +71,26 @@ import (
 // (its background is the canvas, which covers the whole paper) are too.
 // The list of a page is in the paper's logical pixels: the content area
 // is placed at the margins, scaled by the zoom.
+//
+// # Repeated headers and footers
+//
+// A table's header and footer row groups (table-header-group and
+// table-footer-group, ADR-330: display: contents elements, whose rows are
+// the items of the grid or flex box around them, the table) repeat on the
+// pages the table goes on, as browsers repeat a thead and a tfoot: a page
+// that starts inside the table's body, after its header, shows the header
+// at its top and the document below it, and a page that ends inside the
+// body, before its footer, shows the footer after its last row. The rows
+// of a group are a band of the document (the union of its boxes) drawn
+// again: the document's content in it, as wide as the table, or as an
+// ancestor of it with nothing else beside the band (a card around the
+// table brings its background and sides), up to the whole page. Such a
+// page holds that much less of the document. A group taller than a
+// quarter of a page is not repeated (Chromium's limit), a page never
+// breaks inside one, and a break right after a header or right before a
+// footer is avoided. The body of the table is what it holds after the
+// header and before the footer, in tree order: an HTML caption, first in
+// the tree, is not.
 
 // PrintOptions configures Paginate.
 type PrintOptions struct {
@@ -233,6 +253,8 @@ func ParserWithAliases(base *style.Parser, aliases map[string]string) *style.Par
 type printState struct {
 	x0, x1 float32
 	h      float32
+	// cut is the page being composed: its repeated bands.
+	cut pageCut
 }
 
 // docScroller returns the scroll space of the document's content: the
@@ -267,9 +289,9 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 	var saved gfx.Point
 	if doc != nil {
 		saved = doc.soff
-		doc.soff = gfx.Point{Y: c.top}
+		doc.soff = gfx.Point{Y: c.top - c.headH()} // the document starts below the repeated headers
 	}
-	t.pr.h = c.end - c.top
+	t.pr.h, t.pr.cut = c.end-c.top, c
 	frame := t.composite()
 	if doc != nil {
 		doc.soff = saved
@@ -282,15 +304,46 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 	return b.Finish()
 }
 
-// printClip reports whether the chunk l is the document's content in the
-// window's list (the root's content, or a box hoisted from it), which a
-// page clips to the part of the document it shows, and that clip
-// (composeLayer).
-func (t *Tree) printClip(l *layer) (gfx.Rect, bool) {
+// printSlice is a part of the document a page shows, for composeLayer: the
+// clip in the page's content area and the vertical shift of the document
+// beyond its scroll offset.
+type printSlice struct {
+	clip gfx.Rect
+	dy   float32
+}
+
+// printSlices returns the parts of the document a page shows of chunk l,
+// when l is the document's content in the window's list (the root's
+// content, or a box hoisted from it): the page's part of the document
+// below its repeated headers, then the bands of the headers and footers
+// (composeLayer). nil for every other chunk.
+func (t *Tree) printSlices(l *layer) []printSlice {
 	if l.parent != nil || !t.inDoc(l.space) {
-		return gfx.Rect{}, false
+		return nil
 	}
-	return gfx.Rect{X0: t.pr.x0, X1: t.pr.x1, Y1: t.pr.h}, true
+	c := &t.pr.cut
+	headH := c.headH()
+	out := []printSlice{{clip: gfx.Rect{X0: t.pr.x0, X1: t.pr.x1, Y0: headH, Y1: headH + t.pr.h}}}
+	// The document is shifted so that c.top is at headH: a band of rows
+	// [y0, y1) drawn at y is shifted by y - y0 - (headH - c.top).
+	band := func(b pageBand, y float32) {
+		x0, x1 := b.x0, b.x1
+		if b.full {
+			x0, x1 = t.pr.x0, t.pr.x1
+		}
+		out = append(out, printSlice{clip: gfx.Rect{X0: x0, X1: x1, Y0: y, Y1: y + b.y1 - b.y0}, dy: y - b.y0 - headH + c.top})
+	}
+	y := float32(0)
+	for _, b := range c.heads {
+		band(b, y)
+		y += b.y1 - b.y0
+	}
+	y = headH + t.pr.h
+	for _, b := range c.feet {
+		band(b, y)
+		y += b.y1 - b.y0
+	}
+	return out
 }
 
 // ---------------------------------------------------------------------
@@ -309,8 +362,43 @@ const (
 // apart.
 const printEps = 1.0 / 64
 
-// pageCut is the part of the document a page shows: [top, end).
-type pageCut struct{ top, end float32 }
+// pageCut is the part of the document a page shows, [top, end), and the
+// header and footer bands it repeats above and below it, in order.
+type pageCut struct {
+	top, end    float32
+	heads, feet []pageBand
+}
+
+// headH returns the height the repeated headers take at the top of the
+// page.
+func (c *pageCut) headH() float32 {
+	h := float32(0)
+	for _, b := range c.heads {
+		h += b.y1 - b.y0
+	}
+	return h
+}
+
+// pageBand is the rows of a repeated header or footer: the document's
+// [y0, y1) over [x0, x1], or over the whole page when full.
+type pageBand struct {
+	y0, y1, x0, x1 float32
+	full           bool
+}
+
+// rowGroup is a table's header or footer row group in the document
+// (TableGroup): the union r of its boxes, the table (their parent box),
+// whether it repeats, and where the table's body starts (before a footer)
+// or ends (after a header).
+type rowGroup struct {
+	el     *Element
+	foot   bool
+	r      gfx.Rect
+	table  *Box
+	repeat bool
+	body   float32
+	band   pageBand
+}
 
 // ySpan is a vertical interval of the document.
 type ySpan struct{ y0, y1 float32 }
@@ -331,6 +419,8 @@ type pageGeom struct {
 	bottoms []float32
 	inside  []ySpan
 	marks   []breakMark
+	groups  []*rowGroup
+	byEl    map[*Element]*rowGroup
 }
 
 // pageBox is a box of the document: its vertical extent and those of its
@@ -352,18 +442,29 @@ func (t *Tree) pageCuts() []pageCut {
 	ph := t.viewport.H
 	doc := t.docScroller()
 	if doc == nil {
-		return []pageCut{{0, ph}}
+		return []pageCut{{top: 0, end: ph}}
 	}
 	docEnd := t.viewport.H + doc.max.Y
 	var g pageGeom
 	t.pageWalk(&g, t.rootBox, doc)
+	t.rowGroups(&g, doc, ph)
 	slices.Sort(g.bottoms)
 	slices.SortFunc(g.atoms, func(a, b ySpan) int { return cmpf(a.y0, b.y0) })
 	gaps := g.gaps(docEnd)
 	var cuts []pageCut
 	top := float32(0)
 	for {
+		// The headers the page repeats, and the footers it may: those of
+		// the tables that go on past where it could end.
+		heads := g.headsAt(top)
 		limit := top + ph
+		for _, b := range heads {
+			limit -= b.y1 - b.y0
+		}
+		feet := g.feetBefore(top, limit)
+		for _, rg := range feet {
+			limit -= rg.r.Height()
+		}
 		// The gaps this page can end at: after something on it, up to
 		// its end.
 		i0, _ := slices.BinarySearchFunc(gaps, top, func(a gap, y float32) int {
@@ -387,7 +488,7 @@ func (t *Tree) pageCuts() []pageCut {
 			}
 		}
 		if forced < 0 && docEnd <= limit+printEps {
-			cuts = append(cuts, pageCut{top, docEnd})
+			cuts = append(cuts, pageCut{top: top, end: docEnd, heads: heads, feet: footBands(feet, top, docEnd)})
 			break
 		}
 		choose := forced
@@ -410,13 +511,153 @@ func (t *Tree) pageCuts() []pageCut {
 			}
 			next = g.resume(end, gp.g1)
 		}
-		cuts = append(cuts, pageCut{top, end})
+		cuts = append(cuts, pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end)})
 		if !(next > top) || next >= docEnd-printEps {
 			break // float precision far down a document; the end
 		}
 		top = next
 	}
 	return cuts
+}
+
+// rowGroups finds the tables' header and footer row groups that pagination
+// repeats (see "Repeated headers and footers" at the top of print.go) among
+// those pageWalk collected, with the bodies of their tables and their
+// bands, and adds their break values: no break inside one, nor after a
+// header or before a footer.
+func (t *Tree) rowGroups(g *pageGeom, doc *scroller, ph float32) {
+	for _, rg := range g.groups {
+		r, tb := rg.r, rg.table
+		if tb == nil || r.Height() <= printEps || r.Height() > ph/4+printEps {
+			continue
+		}
+		// The body: the table's boxes after a header, or before a
+		// footer, that are in no group of its own.
+		var seen bool
+		body0, body1 := float32(math.Inf(1)), float32(math.Inf(-1))
+		for _, k := range tb.kids {
+			if k.ls.Display == layout.DisplayNone || k.pcs == nil || k.space != doc || k.flt != nil {
+				continue
+			}
+			own := g.byEl[rowGroupOf(k)]
+			if own == rg {
+				seen = true
+				continue
+			}
+			if own != nil || seen == rg.foot {
+				continue
+			}
+			body0, body1 = min(body0, k.u.Y0), max(body1, k.u.Y1)
+		}
+		if body1 <= body0 {
+			continue // an empty table
+		}
+		rg.repeat = true
+		rg.body = body1
+		if rg.foot {
+			rg.body = body0
+		}
+		rg.band = t.bandOf(rg, doc)
+		g.inside = append(g.inside, ySpan{r.Y0, r.Y1})
+		if rg.foot {
+			g.marks = append(g.marks, breakMark{y: r.Y0, b: style.BreakAvoid})
+		} else {
+			g.marks = append(g.marks, breakMark{y: r.Y1, b: style.BreakAvoid, after: true})
+		}
+	}
+}
+
+// bandOf returns the band of rows of rg drawn again on other pages: as
+// wide as its table, or as the outermost ancestor of the table that has
+// nothing else beside the rows (the whole page when none has).
+func (t *Tree) bandOf(rg *rowGroup, doc *scroller) pageBand {
+	b := pageBand{y0: rg.r.Y0, y1: rg.r.Y1, x0: rg.table.u.X0, x1: rg.table.u.X1}
+	for a := rg.table; a != t.rootBox; {
+		p := a.parent
+		if p == nil {
+			return b
+		}
+		for _, k := range p.kids {
+			if k == a || k.ls.Display == layout.DisplayNone || k.pcs == nil || k.space != doc || k.flt != nil {
+				continue
+			}
+			if k.u.Y0 < b.y1-printEps && k.u.Y1 > b.y0+printEps {
+				return b // something beside the rows
+			}
+		}
+		if p == t.rootBox {
+			b.full = true
+			return b
+		}
+		a, b.x0, b.x1 = p, p.u.X0, p.u.X1
+	}
+	return b
+}
+
+// headsAt returns the bands of the headers a page that starts at top
+// repeats: those of the tables whose body goes on past top after their
+// header, outermost first.
+func (g *pageGeom) headsAt(top float32) []pageBand {
+	var out []pageBand
+	for _, rg := range g.groups {
+		if rg.repeat && !rg.foot && rg.r.Y1 <= top+printEps && top < rg.body-printEps {
+			out = append(out, rg.band)
+		}
+	}
+	slices.SortFunc(out, func(a, b pageBand) int { return cmpf(a.y0, b.y0) })
+	return out
+}
+
+// feetBefore returns the footers a page from top that could end at limit
+// keeps room for: those of the tables whose body starts before limit and
+// that do not end by it (their footer is not on the page).
+func (g *pageGeom) feetBefore(top, limit float32) []*rowGroup {
+	var out []*rowGroup
+	for _, rg := range g.groups {
+		if rg.repeat && rg.foot && rg.body < limit-printEps && rg.r.Y0 > top+printEps && rg.r.Y1 > limit+printEps {
+			out = append(out, rg)
+		}
+	}
+	return out
+}
+
+// footBands returns the bands of the footers in feet a page [top, end)
+// repeats: those of the tables whose body it ends inside of, innermost
+// first.
+func footBands(feet []*rowGroup, top, end float32) []pageBand {
+	var out []pageBand
+	for _, rg := range feet {
+		if rg.body < end-printEps && end < rg.r.Y0-printEps && end > top {
+			out = append(out, rg.band)
+		}
+	}
+	slices.SortFunc(out, func(a, b pageBand) int { return cmpf(a.y0, b.y0) })
+	return out
+}
+
+// rowGroupOf returns the header or footer row group (TableGroup) box bx is
+// a row of: the display: contents element with a TableGroup that it is
+// lifted out of, or bx's own element when it has one; nil for none.
+func rowGroupOf(bx *Box) *Element {
+	if bx.el == nil {
+		return nil
+	}
+	if bx.cs != nil && bx.cs.TableGroup != style.TableGroupNone {
+		return bx.el
+	}
+	for e := bx.el.parent; e != nil; e = e.parent {
+		if e.kind != elemPrimitive {
+			continue
+		}
+		cs := e.box.cs
+		if cs == nil || cs.Display != style.DisplayContents {
+			return nil
+		}
+		if cs.TableGroup != style.TableGroupNone {
+			return e
+		}
+	}
+	return nil
 }
 
 // pageWalk collects the geometry of bx and its subtree for pagination:
@@ -436,6 +677,9 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 	at := len(g.boxes)
 	g.boxes = append(g.boxes, pageBox{y0: r.Y0, y1: r.Y1, root: root})
 	if !root {
+		if ge := rowGroupOf(bx); ge != nil {
+			g.addGroup(ge, bx)
+		}
 		g.bottoms = append(g.bottoms, r.Y1)
 		if cs.BreakBefore != style.BreakAuto {
 			g.marks = append(g.marks, breakMark{y: r.Y0, b: cs.BreakBefore})
@@ -485,6 +729,24 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 	}
 	g.boxes[at].kids = kids
 	return at
+}
+
+// addGroup adds bx, a box of the row group of element ge, to the group.
+func (g *pageGeom) addGroup(ge *Element, bx *Box) {
+	rg := g.byEl[ge]
+	if rg == nil {
+		if g.byEl == nil {
+			g.byEl = map[*Element]*rowGroup{}
+		}
+		rg = &rowGroup{el: ge, foot: ge.box.cs.TableGroup == style.TableFooterGroup, r: bx.u, table: bx.parent}
+		g.byEl[ge] = rg
+		g.groups = append(g.groups, rg)
+		return
+	}
+	rg.r = rg.r.Union(bx.u)
+	if rg.table != bx.parent {
+		rg.table = nil // rows in different boxes: not a table's group
+	}
 }
 
 // spans reports whether box b goes on across y.

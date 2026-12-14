@@ -424,6 +424,7 @@ func descInitStatic() {
 		"inline": ds("display", "inline"), "flex": ds("display", "flex"),
 		"inline-flex": ds("display", "inline-flex"), "grid": ds("display", "grid"),
 		"inline-grid": ds("display", "inline-grid"), "contents": ds("display", "contents"),
+		"table-header-group": ds("display", "table-header-group"), "table-footer-group": ds("display", "table-footer-group"),
 		"flow-root": ds("display", "flow-root"), "hidden": ds("display", "none"),
 		"static": ds("position", "static"), "fixed": ds("position", "fixed"),
 		"absolute": ds("position", "absolute"), "relative": ds("position", "relative"),
