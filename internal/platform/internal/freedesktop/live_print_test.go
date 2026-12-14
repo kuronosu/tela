@@ -49,7 +49,7 @@ func TestLivePrint(t *testing.T) {
 		select {
 		case <-h.wake:
 		case <-deadline:
-			t.Skip("nobody answered the print dialog within two minutes")
+			t.Fatal("nobody answered the print dialog within two minutes")
 		}
 		h.d.Dispatch()
 		posted := h.posted
