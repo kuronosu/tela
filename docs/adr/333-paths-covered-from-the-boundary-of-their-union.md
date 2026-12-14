@@ -1,0 +1,16 @@
+# ADR-333: Paths that are not monotone are covered from the boundary of their union
+
+- **Date:** 2026-12-14
+- **Status:** Accepted. Amends ADR-326 and ARCHITECTURE §13 (GPU backend).
+
+## Decision
+
+A path whose flattened polygon is not one monotone polygon (stars, rings, stroked polylines and dashes, glyph outlines) is covered by the quad shader from the boundary of its union: an exact integer sweep on the rasterizer's grid cuts the edges where they meet, a ray from each chain gives the winding beside it, and the chains with the rule's inside on one side only are kept, turned one way; seams (opposite edges along one line) are dropped. Its winding is 0 or 1, so the shader's sum is the union coverage of ADR-325. The boundary, cut into pieces of at most 64 px along the edges, is kept with the shape's atlas entry for the frames after. The atlas still takes edges along one line the same way, more than 4 crossings per edge, an analysis costlier than rasterizing the picture, more than 128 contours (a long dashed line, which would sum many edges at every pixel), and paths under a color matrix that colors transparent pixels.
+
+## Why
+
+examples/canvas at 2400x1900 rasterized and uploaded 9.5 pictures a frame: p95 18.1 → 5.3 ms (RTX 3060 Ti) and 22.6 → 11.8 ms (UHD 630), frames over 16.7 ms 52 → 0 and 85 → 2, within two levels of the rasterizer. The dashboard's atlas peak goes from 20 to 4 MiB.
+
+## Changes
+
+`internal/gfx/gpu`: `overlap.go`, `edges.go`, `cover.go`; the shader set is unchanged.
