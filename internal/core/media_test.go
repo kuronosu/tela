@@ -11,6 +11,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/style"
+	"github.com/kuronosu/tela/internal/svg"
 )
 
 func icon(text string, c ...Child) Node {
@@ -400,5 +401,29 @@ func TestImgSourceLastWins(t *testing.T) {
 	}
 	if s := paintDump(t, 100, 100, 1, img(Src(src), SrcBytes([]byte(wideSVG)))); strings.Contains(s, "DrawImage") || !strings.Contains(s, "#2563eb") {
 		t.Errorf("SrcBytes after Src:\n%s", s)
+	}
+}
+
+// TestSVGAssetImages: an SVG read from a file system resolves the images
+// it references relative to its own path (ADR-323); one given as bytes
+// draws none of them.
+func TestSVGAssetImages(t *testing.T) {
+	red := pngBytes(t, color.RGBA{R: 255, A: 255})
+	doc := []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="../img/a.png" width="8" height="8"/></svg>`)
+	fsys := fstest.MapFS{"img/a.png": {Data: red}, "icons/logo.svg": {Data: doc}}
+	draws := func(a *imageAsset) bool {
+		b := gfx.NewBuilder()
+		a.doc.Draw(b, gfx.RectXYWH(0, 0, 8, 8), svg.Options{})
+		return strings.Contains(b.Finish().String(), "DrawImage")
+	}
+	a, err := decodeAsset(doc, fsys, "icons/logo.svg")
+	if err != nil || !draws(a) {
+		t.Errorf("from a file system: %v; the image is not drawn", err)
+	}
+	if a.cost < 4 { // the decoded pixels count
+		t.Errorf("cost %d", a.cost)
+	}
+	if b, err := decodeAsset(doc, nil, ""); err != nil || draws(b) {
+		t.Errorf("from bytes: %v; the image is drawn", err)
 	}
 }
