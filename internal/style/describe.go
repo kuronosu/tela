@@ -1413,7 +1413,8 @@ func descInitVariantWords() {
 		"odd": "on odd children", "even": "on even children",
 		"dark": "in dark mode", "motion-reduce": "when the user prefers reduced motion",
 		"motion-safe": "unless the user prefers reduced motion", "contrast-more": "in high contrast",
-		"rtl": "in right-to-left text", "ltr": "in left-to-right text",
+		"print": "when printed or exported to PDF (@media print)",
+		"rtl":   "in right-to-left text", "ltr": "in left-to-right text",
 		"starting": "on the first frame (@starting-style)",
 	}
 }

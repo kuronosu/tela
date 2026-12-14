@@ -194,6 +194,15 @@ func TestRasterFallbacks(t *testing.T) {
 			gfxtest.Checker(b, gfx.RectXYWH(0, 0, 150, 150), 10)
 			b.BackdropFilter(gfx.NewRRect(gfx.RectXYWH(20, 20, 80, 80), 10), gfx.Blur{StdDev: 3})
 		}},
+		{"filter graph", func(b *gfx.Builder) {
+			r := gfx.RectXYWH(10, 10, 90, 90)
+			b.PushLayer(0.8, gfx.SrcOver, &gfx.FilterGraph{Region: r, Prims: []gfx.FilterPrim{
+				{Op: gfx.FeTurbulence{BaseFreqX: 0.05, BaseFreqY: 0.05, Octaves: 2}, Subregion: r},
+				{Op: gfx.FeComposite{Op: gfx.CompositeIn}, In: []gfx.FilterInput{0, gfx.SourceGraphic}, Subregion: r},
+			}})
+			b.FillRect(gfx.RectXYWH(20, 20, 50, 50), gfxtest.Indigo)
+			b.PopLayer()
+		}},
 		{"plus-lighter", func(b *gfx.Builder) {
 			b.FillRect(gfx.RectXYWH(10, 10, 50, 50), gfxtest.Indigo)
 			b.PushLayer(1, gfx.PlusLighter)

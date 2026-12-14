@@ -47,6 +47,7 @@ const (
 	modeInspect  mode = "inspect"  // print the layout tree as JSON
 	modeAria     mode = "aria"     // print the aria snapshot as YAML
 	modeFilm     mode = "film"     // capture the frames of the mount's motion (JSON)
+	modePDF      mode = "pdf"      // lay the screen out on pages, as a PDF (ADR-328)
 	modeCheck    mode = "check"    // audit the screens in a matrix of variants (JSON, check.go)
 )
 
@@ -357,7 +358,7 @@ func runInPackage(m mode, opts renderOptions, ext string, stderr io.Writer) (*ru
 	if m != modeCheck {
 		feats.I18N = false
 	}
-	if m == modeSnapshot || m == modeFilm {
+	if m == modeSnapshot || m == modeFilm || m == modePDF {
 		feats.DevTools = false // a picture, or a film of the app as it is: not instrumented
 	}
 	gen := generateSource(pkg.Name, c, det.hasApp, feats)
@@ -524,9 +525,10 @@ func generateSource(pkgName string, c contract, hasApp bool, feats ...genFeature
 		Settle   bool
 		DevTools bool
 		Film     bool
+		PDF      bool
 		Env      map[string]string
 	}{
-		Package: pkgName, Kind: c.String(), HasApp: hasApp, Settle: f.Settle || f.Film || f.DevTools, DevTools: f.DevTools, Film: f.Film,
+		Package: pkgName, Kind: c.String(), HasApp: hasApp, Settle: f.Settle || f.Film || f.DevTools || f.PDF, DevTools: f.DevTools, Film: f.Film, PDF: f.PDF,
 		Env: map[string]string{
 			"Mode": envMode, "W": envW, "H": envH, "Scale": envScale, "Dark": envDark, "SizeSet": envSizeSet,
 			"Preview": envPreview, "Out": envOut, "Err": envErr, "Info": envInfo, "Log": envLog,
@@ -743,6 +745,17 @@ func TestTelaRun(t *telatesting.T) {
 			t.Fatal(err)
 		}
 		write({{printf "%q" .Env.Out}}, buf.b)
+{{- end}}
+	case {{printf "%q" "pdf"}}:
+{{- if .PDF}}
+		// Light unless --dark, the App or the preview sets a scheme.
+		pdfScheme := scheme
+		if pdfScheme == telatela.System && dark {
+			pdfScheme = telatela.Dark
+		}
+		write({{printf "%q" .Env.Out}}, app.PDF(telatela.PDFOptions{ColorScheme: pdfScheme}))
+{{- else}}
+		fail("this package's tela module predates PDF export (telatest's App.PDF); update it with go get github.com/kuronosu/tela@latest")
 {{- end}}
 	case {{printf "%q" "inspect"}}:
 {{- if .Settle}}

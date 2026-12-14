@@ -124,8 +124,12 @@ type Encoder struct {
 	pipeline Pipeline
 	// glyphDepth is the nesting of color glyphs drawn as lists.
 	glyphDepth int
-	src        coverSrc
-	glyph      raster.Glyph
+	// graphs counts the layers of filter graphs in the frame, and
+	// graphPix is the rasterizer's destination for them (drawGraph).
+	graphs   int
+	graphPix []byte
+	src      coverSrc
+	glyph    raster.Glyph
 
 	// noPlain draws everything PipelinePlain and PipelineOpaque would
 	// with PipelineQuad, and copies with PipelineFilter (the tests compare
@@ -241,7 +245,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 	clear(e.masks)
 	e.masks = e.masks[:0]
 	e.stack = e.stack[:0]
-	e.flushes, e.image, e.glyphDepth = 0, 0, 0
+	e.flushes, e.image, e.glyphDepth, e.graphs = 0, 0, 0, 0
 	e.sources, e.pipeline = [3]Source{}, PipelineQuad
 	clear(e.layers)
 	e.layers = e.layers[:0]
@@ -264,6 +268,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 		Imports:      f.Imports[:0],
 		Targets:      f.Targets[:0],
 		Taps:         f.Taps[:0],
+		Edges:        f.Edges[:0],
 		Unsupported:  f.Unsupported[:0],
 	}
 	res.released = res.released[:0]
@@ -503,6 +508,9 @@ func (e *Encoder) EndFrame() {
 		e.dataIdle = 0
 	}
 	e.dataPeak = 0
+	if e.graphs == 0 {
+		e.graphPix = nil // no filter graph in the frame
+	}
 }
 
 // Memory returns what the Encoder's resources hold on the device.
@@ -534,7 +542,8 @@ func (e *Encoder) Memory() Memory {
 func (e *Encoder) Trim() {
 	e.res = nil
 	e.ramps = nil
-	e.frame.Data, e.frame.Images, e.frame.Taps = nil, nil, nil
+	e.frame.Data, e.frame.Images, e.frame.Taps, e.frame.Edges = nil, nil, nil, nil
+	e.graphPix = nil
 }
 
 func appendOnce(list []string, name string) []string {
@@ -898,12 +907,15 @@ func (e *Encoder) emitPiece(in *instance, flags uint32, st *state, quad, piece i
 	out.floats(SlotBounds, float64(piece.Min.X), float64(piece.Min.Y), float64(piece.Max.X), float64(piece.Max.Y))
 	page, maskPage := 0, 0
 	if own != nil {
-		if own.state == tileFull {
+		switch own.state {
+		case tileFull:
 			// Covered entirely: the tile's rectangle, filled.
 			flags &^= FlagKindMask
 			full := shape{rect: [4]float64{float64(src.rect.Min.X), float64(src.rect.Min.Y), float64(src.rect.Max.X), float64(src.rect.Max.Y)}}
 			full.put(&out, SlotShape, ox, oy)
-		} else {
+		case tileEdges:
+			out[SlotTex][0], out[SlotTex][1] = uint32(int32(src.first)), uint32(int32(src.count))
+		default:
 			out[SlotTex][0], out[SlotTex][1] = uint32(int32(own.x-src.rect.Min.X)), uint32(int32(own.y-src.rect.Min.Y))
 			page = own.page
 		}

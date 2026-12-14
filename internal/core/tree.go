@@ -412,6 +412,10 @@ type Tree struct {
 	// dnd is the state of drag and drop (dnd.go).
 	dnd dndState
 
+	// pr is the state of a tree laid out on pages (print.go), nil for any
+	// other.
+	pr *printState
+
 	lastDL *gfx.DisplayList
 	stats  Stats
 }

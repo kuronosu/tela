@@ -149,10 +149,17 @@ type Renderer struct {
 	// filters read.
 	surfBounds image.Rectangle
 
-	dfs   []devFilter // device filters of the open filter layers
-	kw    []int64     // kernel weights of dfs
-	blurS blurScratch
-	shd   shadowScratch
+	dfs []devFilter // device filters of the open filter layers
+	kw  []int64     // kernel weights of dfs
+	// Filter graphs (graph.go): the open graph layers, and scratch of
+	// their evaluation.
+	gls    []graphLayer
+	gres   []fimg
+	gneed  []bool
+	gkw    []int64
+	gmorph []uint8
+	blurS  blurScratch
+	shd    shadowScratch
 
 	// Path flattening state; emitFn is the method value of emit, created
 	// once so that flattening does not allocate.
@@ -183,6 +190,9 @@ type Renderer struct {
 	strk        *strokeCache
 	glyphDepth  int
 	spriteDepth int
+	// dest is the bounds of the destination of the current Render (not of
+	// the scratch copy it may render on), where filter graphs are cut.
+	dest image.Rectangle
 
 	// bdc is the cache of filtered backdrops of the current Render
 	// (Options.Backdrops) while it renders.
@@ -239,6 +249,7 @@ type savedState struct {
 	// number of device filters the layer pushed onto Renderer.dfs.
 	comp, surfRect image.Rectangle
 	nf             int
+	graph          int // 1 + the index of the layer's graphs in Renderer.gls, or 0
 }
 
 // NewRenderer returns a new Renderer. It is equivalent to new(Renderer).
@@ -301,6 +312,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 	}
 	r.glyphs = opts.GlyphCache
 	r.strk = &r.strokes
+	r.dest = dst.Rect
 	r.from = from
 	defer func() { r.from, r.snap = 0, nil }()
 	src := dst // the pixels the render starts from
@@ -371,7 +383,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 			return backdropRegion(dl, s, clip, full, bc, false, opts.Snap.At)
 		})
 		rendered := false
-		if opts.Workers != 1 {
+		if opts.Workers != 1 && !hasGraphLayer(dl) {
 			if bfs, ok := phaseBarriers(dl, from); ok {
 				rendered = r.renderPhased(target, dl, s, grown, opts.Workers, bfs, bc)
 			}
@@ -388,6 +400,12 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 		return
 	}
 	prepare(dst, clip, func() image.Rectangle { return clip })
+	if opts.Workers != 1 && hasGraphLayer(dl) {
+		r.blurS.par = r.blurPool(opts.Workers)
+		r.render(dst, dl, gfx.Scale(s, s), clip)
+		r.blurS.par = nil
+		return
+	}
 	if opts.Workers != 1 && r.renderParallel(dst, dl, s, clip, opts.Workers) {
 		return
 	}
@@ -632,6 +650,10 @@ func (r *Renderer) restore() {
 			r.applyFilters(surf, sr, fs)
 			clear(fs)
 			r.dfs = r.dfs[:len(r.dfs)-st.nf]
+		}
+		if st.graph > 0 {
+			r.endGraphLayer(st)
+			surf, sr, comp, stride = st.surf, st.surfRect, st.comp, 4*st.surfRect.Dx()
 		}
 		b.pix, b.stride, b.origin = st.pix, st.stride, st.origin
 		b.clip, b.cm = st.clip, st.cm
