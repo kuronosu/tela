@@ -32,7 +32,8 @@ Vector output on the `DisplayList`. Owner's scope (2026-12-13): all of resvg's t
 - [ ] SVG images (`data:` and files beside the document), patterns and markers (ADR-323)
 - [ ] A vector PDF writer over the DisplayList: fonts embedded as subsets, text selectable, gradients, clip, opacity, blend, masks; what PDF cannot express rasterized (ADR-324); checked with poppler and Ghostscript
 - [ ] Pages: a tree laid out at page width and cut into pages, `break-before`/`break-after`/`break-inside` and the `print:` variant, `tela.ExportPDF`, `telatest` support
-- [ ] Print dialogs: the portal's Print on Linux, `PrintDlgEx` and pages rasterized at printer DPI through GDI on Windows, `NSPrintOperation` drawing the PDF with CoreGraphics on macOS; headless fake, remote protocol
+- [x] Print dialogs in the platform layer (contract v19, ADR-327): the portal's Print on Linux, `PrintDlgEx` and pages rasterized at printer DPI through GDI on Windows, `NSPrintOperation` drawing the PDF with CoreGraphics on macOS; headless fake, remote protocol 21
+- [ ] The public `desktop.Print` over `Desktop.Print`, the PDF writer and the pages (add "printing (ADR-327)" to §5's desktop line)
 - [ ] Left by Canvas (phase 31): the CPU rasterizer adds up the partial coverage of contours of one path that overlap (stroked text of variable fonts, serifs; up to 94 levels against Chromium at edges); a huge `ClearRect` under a turned and very uneven transform can clear a few pixels off at its edge
 - [ ] Left by Canvas (phase 31): on the GPU every path and stroke of a canvas is a coverage mask made on the CPU (`examples/canvas`: 7.4 ms a frame against 2.3 by the CPU rasterizer, Intel Arc, 2400x1900)
 - [ ] An example exports a page to PDF and prints it
