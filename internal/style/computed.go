@@ -418,6 +418,26 @@ var breakNames = [...]string{"auto", "avoid", "page"}
 
 func (b Break) String() string { return enumName(breakNames[:], int(b)) }
 
+// TableGroup marks the header or footer row group of a table, which a tree
+// laid out on pages repeats on every page the table goes on (ADR-330).
+// Tela has no table layout: the classes table-header-group and
+// table-footer-group make the element display: contents (its rows are the
+// items of the grid or flex container around it, as kit's Table lays its
+// rows out) and set it; any other display class clears it.
+type TableGroup uint8
+
+const (
+	TableGroupNone TableGroup = iota
+	// TableHeaderGroup is CSS's display: table-header-group (thead).
+	TableHeaderGroup
+	// TableFooterGroup is CSS's display: table-footer-group (tfoot).
+	TableFooterGroup
+)
+
+var tableGroupNames = [...]string{"none", "table-header-group", "table-footer-group"}
+
+func (g TableGroup) String() string { return enumName(tableGroupNames[:], int(g)) }
+
 // SelectionColors are the ::selection colors set by selection:* classes;
 // a color not set keeps the platform's.
 type SelectionColors struct {
@@ -650,6 +670,9 @@ type ComputedStyle struct {
 	// Layout and box.
 	Display  Display
 	Position Position
+	// TableGroup is set by table-header-group and table-footer-group,
+	// whose Display is DisplayContents (ADR-330). Not inherited.
+	TableGroup TableGroup
 	// InlineOrigin reports an absolutely positioned or fixed box whose
 	// display was inline-level before blockification (CSS 2.1 section
 	// 9.7): in a paragraph its static position is its place on its line,
