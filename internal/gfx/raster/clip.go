@@ -237,6 +237,10 @@ func (r *Renderer) pushLayer(i int, c gfx.PushLayer) {
 		// neither content, filters nor mask matter.
 		c.Filters, c.Mask = nil, gfx.Mask{}
 	}
+	if len(c.Filters) > 0 && isGraphLayer(c.Filters) {
+		r.pushGraphLayer(i, c, op)
+		return
+	}
 	if len(c.Filters) > 0 {
 		r.pushFilterLayer(i, c, op)
 		return

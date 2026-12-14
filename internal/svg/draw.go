@@ -155,9 +155,10 @@ func (dr *drawer) node(n *node) {
 	b := dr.b
 	var fill, stroke shapePaint
 	var st gfx.StrokeStyle
+	filtered := len(n.filters) > 0
 	if n.kind == kindShape {
 		sh := n.sh
-		if sh.hidden {
+		if sh.hidden && !filtered {
 			return
 		}
 		fill = dr.effective(sh.fromRoot, sh.color, &sh.fill, fromRootFill, dr.opts.Root.Fill)
@@ -169,18 +170,21 @@ func (dr *drawer) node(n *node) {
 		if !(st.Width > 0) {
 			stroke = shapePaint{}
 		}
-		if fill.kind == paintNone && stroke.kind == paintNone {
+		if sh.hidden {
+			fill, stroke = shapePaint{}, shapePaint{}
+		}
+		if fill.kind == paintNone && stroke.kind == paintNone && !filtered {
 			return
 		}
 	}
-	if n.kind == kindGlyphs && len(n.gl.parts) == 0 {
+	if n.kind == kindGlyphs && len(n.gl.parts) == 0 && !filtered {
 		return
 	}
 	if n.kind == kindImage && n.img.hidden {
 		return
 	}
-	// Order (CSS): transform, viewport clip, clip-path, then mask and
-	// opacity in one layer.
+	// Order (CSS): transform, viewport clip, clip-path, then filters, mask
+	// and opacity in one layer.
 	if n.hasT {
 		b.PushTransform(n.t)
 	}
@@ -190,8 +194,15 @@ func (dr *drawer) node(n *node) {
 	pushClip(b, n.clip)
 	opacity := n.opacity
 	layer := false
+	var filters []gfx.Filter
+	for _, g := range n.filters {
+		filters = append(filters, g)
+	}
 	if n.mask != nil {
-		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, gfx.SrcOver)
+		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, gfx.SrcOver, filters...)
+		layer, opacity = true, 1
+	} else if filtered {
+		b.PushLayer(opacity, gfx.SrcOver, filters...)
 		layer, opacity = true, 1
 	} else if opacity < 1 {
 		// A shape with one solid paint folds its opacity into the color
