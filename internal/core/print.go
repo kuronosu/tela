@@ -212,6 +212,20 @@ func RunningPrintConfig() (Config, bool) {
 	return cfg, true
 }
 
+// ParserWithAliases returns base (nil: the default parser) with its class
+// aliases replaced: the theme of a document an app prints with aliases of
+// its own. It panics like NewParser.
+func ParserWithAliases(base *style.Parser, aliases map[string]string) *style.Parser {
+	if base == nil {
+		return NewParser(nil, aliases)
+	}
+	p, err := style.NewParserAliases(base.Theme(), aliases)
+	if err != nil {
+		panic("tela: " + err.Error())
+	}
+	return p
+}
+
 // printState is the state of a Tree laid out on pages (Tree.pr, nil for
 // every other tree): the part of the document the page being composed
 // shows, in window coordinates (y from 0 to the page's end less its top;
