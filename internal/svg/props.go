@@ -158,7 +158,19 @@ type decls struct {
 	hasCSSTransform bool
 	origin          [2]length
 	hasOrigin       bool
+
+	// maskMode is mask-mode (maskMode*); bg is the root's background-color.
+	maskMode uint8
+	bg       colorVal
+	hasBG    bool
 }
+
+// mask-mode values.
+const (
+	maskModeSource uint8 = iota // match-source: the mask's mask-type
+	maskModeAlpha
+	maskModeLuminance
+)
 
 func (d *decls) has(p prop) bool { return d.set&(1<<p) != 0 }
 
@@ -231,6 +243,27 @@ func (d *decls) declareExtra(name, value string) {
 	case "transform-origin":
 		if o, ok := parseTransformOrigin(value); ok {
 			d.origin, d.hasOrigin = o, true
+		}
+	case "mask-mode":
+		// A list of layers: an SVG mask is one layer, the first. An
+		// invalid item drops the declaration.
+		var modes []uint8
+		for _, v := range strings.Split(value, ",") {
+			switch strings.TrimSpace(v) {
+			case "alpha":
+				modes = append(modes, maskModeAlpha)
+			case "luminance":
+				modes = append(modes, maskModeLuminance)
+			case "match-source":
+				modes = append(modes, maskModeSource)
+			default:
+				return
+			}
+		}
+		d.maskMode = modes[0]
+	case "background-color":
+		if c, ok := parseColor(value); ok {
+			d.bg, d.hasBG = c, true
 		}
 	}
 }
@@ -480,6 +513,7 @@ type style struct {
 	opacity                      float32
 	displayNone, overflowVisible bool
 	maskTypeAlpha                bool
+	maskMode                     uint8
 	clipPath, mask               string
 	hasClipPath, hasMask         bool
 	stopColor                    colorVal
@@ -518,6 +552,7 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	s := *parent
 	// Non-inherited properties start from their initial values.
 	s.opacity, s.displayNone, s.overflowVisible, s.maskTypeAlpha = 1, false, false, false
+	s.maskMode = d.maskMode
 	s.clipPath, s.mask, s.hasClipPath, s.hasMask = "", "", false, false
 	s.stopColor, s.stopOpacity = colorVal{c: gfx.Black}, 1
 	s.filter, s.floodColor, s.floodOpacity, s.lightingColor = nil, colorVal{c: gfx.Black}, 1, colorVal{c: gfx.White}

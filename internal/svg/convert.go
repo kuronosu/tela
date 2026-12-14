@@ -80,6 +80,7 @@ type conv struct {
 	useDepth         int
 	defaultRootColor gfx.Color
 	rootVP           viewport
+	rootRect         gfx.Rect // the root's viewBox, or its size
 
 	// Text (text.go): fonts lays it out (nil: text is not drawn); the
 	// document has some; the use instances being converted, for the
@@ -331,6 +332,14 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 			m, show := c.maskFor(st.mask, bbox, hasBBox, vp)
 			if !show {
 				return node{}, false
+			}
+			if m != nil {
+				switch st.maskMode {
+				case maskModeAlpha:
+					m.mode = gfx.MaskAlpha
+				case maskModeLuminance:
+					m.mode = gfx.MaskLuminance
+				}
 			}
 			n.mask = m
 		}

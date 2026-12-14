@@ -120,3 +120,22 @@ func TestMarkupEntities(t *testing.T) {
 		t.Errorf("expansion beyond the budget: err = %v", err)
 	}
 }
+
+func TestMaskModeAndBackground(t *testing.T) {
+	m := `<mask id="m"><rect width="10" height="10" fill="#000000"/></mask>`
+	for _, c := range []struct{ style, want string }{
+		{"", "mask=luminance"},
+		{"mask-mode: alpha", "mask=alpha"},
+		{"mask-mode: alpha, luminance", "mask=alpha"},
+		{"mask-mode: alpha, bogus", "mask=luminance"},
+	} {
+		got := dump(t, svgDoc(m+`<rect width="10" height="10" mask="url(#m)" style="`+c.style+`"/>`), Options{})
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%q: want %s in\n%s", c.style, c.want, got)
+		}
+	}
+	got := dump(t, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -5 10 10" style="background-color: #0000ff"/>`, Options{})
+	if !strings.Contains(got, "paint=#0000ff") || !strings.Contains(got, "M-5,-5") {
+		t.Errorf("background:\n%s", got)
+	}
+}
