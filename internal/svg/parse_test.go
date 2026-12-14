@@ -563,7 +563,7 @@ func TestPaintFallbacks(t *testing.T) {
 	got := dump(t, src, Options{})
 	for _, want := range []string{
 		"paint=#11223380",
-		"paint=#00ff00",
+		"paint=tile(6x6 1 commands", // a pattern draws: its fallback is not used
 		"paint=#0000ff",
 		"paint=#00ffff",
 	} {

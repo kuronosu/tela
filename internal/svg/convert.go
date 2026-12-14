@@ -57,10 +57,11 @@ type shape struct {
 
 // paintRes is a fill or stroke paint resolved for a shape.
 type paintRes struct {
-	kind  paintKind // paintURL: grad holds the gradient
+	kind  paintKind // paintURL: grad holds the gradient, or pat the pattern
 	color gfx.Color // paintColor
 	alpha float32   // fill-opacity or stroke-opacity
 	grad  *gradRes
+	pat   *patRes
 }
 
 // conv holds the state of one normalization.
@@ -84,6 +85,8 @@ type conv struct {
 
 	// ld loads the document's images (image.go).
 	ld *loader
+	// cuts are the references that close cycles (refs.go).
+	cuts map[*element]uint8
 }
 
 // instFrame is a use instance being converted: its content inherits from
@@ -342,6 +345,12 @@ func paintDeps(fromRoot uint8, fill, stroke *paintRes) uint8 {
 	if (fill.grad != nil && fill.grad.tmpl != nil) || (stroke.grad != nil && stroke.grad.tmpl != nil) {
 		d |= fromRootColor
 	}
+	if fill.pat != nil {
+		d |= fill.pat.deps
+	}
+	if stroke.pat != nil {
+		d |= stroke.pat.deps
+	}
 	return d
 }
 
@@ -516,8 +525,13 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		fromRoot: st.fromRoot,
 		color:    st.color,
 	}
-	sh.fill = c.paint(&st.fill, st.fillOpacity, sh.bbox, &sh.path, vp)
-	sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
+	cut := c.cuts[e]
+	if cut&cutFill == 0 {
+		sh.fill = c.paint(&st.fill, st.fillOpacity, sh.bbox, &sh.path, vp)
+	}
+	if cut&cutStroke == 0 {
+		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
+	}
 	sh.stroke0 = strokeStyle(st, vp)
 	return node{kind: kindShape, sh: sh}, true
 }
@@ -637,6 +651,10 @@ func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path
 	case paintURL:
 		if g := c.lookup(pd.id); g != nil && (g.tag == "linearGradient" || g.tag == "radialGradient") {
 			if r, ok := c.gradient(g, bbox, path, alpha, vp); ok {
+				return r
+			}
+		} else if g != nil && g.tag == "pattern" {
+			if r, ok := c.pattern(g, bbox, alpha, vp); ok {
 				return r
 			}
 		}

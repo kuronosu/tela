@@ -208,7 +208,7 @@ func (dr *drawer) glyphs(gl *glyphNode, opacity float32) {
 			continue
 		}
 		sh := shape{path: path, bbox: gl.bbox, rule: gfx.NonZero}
-		if fill.kind == paintURL && fill.grad.hasSpace {
+		if fill.kind == paintURL && fill.grad != nil && fill.grad.hasSpace {
 			g := *fill.grad
 			if inv, ok := g.space.Invert(); ok {
 				g.fillPath = path.Transform(inv)

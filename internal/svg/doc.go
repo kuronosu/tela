@@ -89,6 +89,7 @@ type textSource struct {
 	vp    viewport
 	defRC gfx.Color
 	ld    *loader
+	cuts  map[*element]uint8
 
 	mu    sync.Mutex
 	trees []fontTree // most recent first
@@ -203,6 +204,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 	}
 	c.rootVP = vp
+	c.cuts = c.refCycles(root)
 	if st.displayNone {
 		d.noRender = true
 	}
@@ -218,7 +220,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 		d.imagePixels = *ld.budget
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld}
+			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld, cuts: c.cuts}
 		}
 	}
 	return d, nil
@@ -259,7 +261,7 @@ func (d *Doc) tree(opts *Options) *node {
 			return t.root
 		}
 	}
-	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld}
+	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld, cuts: s.cuts}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
 	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}

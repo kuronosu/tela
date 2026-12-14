@@ -112,7 +112,6 @@ type unsupportedFeature struct {
 
 var unsupportedFeatures = []unsupportedFeature{
 	{"filter", regexp.MustCompile(`<filter\b|\bfilter\s*[=:]`)},
-	{"pattern", regexp.MustCompile(`<pattern\b`)},
 	{"marker", regexp.MustCompile(`<marker\b|\bmarker(-start|-mid|-end)?\s*[=:]`)},
 	{"foreignObject", regexp.MustCompile(`<foreignObject\b`)},
 	{"blend", regexp.MustCompile(`mix-blend-mode|\bisolation\s*[=:]`)},
