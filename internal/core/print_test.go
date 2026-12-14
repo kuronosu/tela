@@ -381,7 +381,7 @@ func TestPrintSlicesDecorations(t *testing.T) {
 		row := div(Class("grid grid-cols-2"),
 			div(Class("bg-[#0000ff]"), div(Class("border-4 border-[#00ff00] bg-[#00ffff]"), k("120"), k("120"), k("120"))),
 			div(Class("bg-[#ffff00] text-[16px] leading-[20px]"), Text("x")))
-		p := pageOf(t, div(sp("100"), row), 0, 224, 224, 468)
+		p := pageOf(t, div(sp("100"), row), 0, 300, 224, 468)
 		wantRuns(t, "page 1", p[0], "2: 0-100 cccccc, 100-300 00ff00", "100: 0-100 cccccc, 100-104 00ff00, 104-224 ff00ff, 224-300 00ffff",
 			"300: 0-100 cccccc, 100-300 ffff00")
 		wantRuns(t, "page 2", p[1], "2: 0-244 00ff00, 244-300 ffffff", "100: 0-240 ff00ff, 240-244 00ff00, 244-300 ffffff",
@@ -517,17 +517,126 @@ func TestPrintRowWithMonolithicItem(t *testing.T) {
 	// A flex row whose item beside a split column is monolithic and does
 	// not fit the page goes on whole to the next page, as Chromium moves
 	// it (its item: a box of 240px with overflow: hidden and contain:
-	// size; here an empty box). Chromium breaks the columns of a row apart
-	// when they can be (parallel flows), which a page's one cut does not
-	// (see "Where pages break" in print.go). Runs of Chromium 159's PDF as
-	// in TestPrintSlicesDecorations.
+	// size; here an empty box); there the column breaks on its own again.
+	// Runs of Chromium 159's PDF as in TestPrintSlicesDecorations.
 	k := func() Node { return block("120", "bg-[#ff00ff]") }
 	row := div(Class("flex items-start"), div(Class("flex-1 bg-[#0000ff]"), k(), k(), k()), div(Class("flex-1 h-[240px] bg-[#ffff00]")))
 	pages := paginate(t, 400, 300, div(block("100", "bg-[#cccccc]"), row))
-	wantCuts(t, pages, 0, 100, 100, 340, 340, 460)
+	wantCuts(t, pages, 0, 100, 100, 400, 340, 460)
 	wantRuns(t, "page 1", rasterPage(pages[0], 400, 300), "100: 0-100 cccccc, 100-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff")
 	wantRuns(t, "page 2", rasterPage(pages[1], 400, 300), "100: 0-240 ff00ff, 240-300 0000ff", "300: 0-240 ffff00, 240-300 ffffff")
 	wantRuns(t, "page 3", rasterPage(pages[2], 400, 300), "100: 0-120 ff00ff, 120-300 ffffff", "300: 0-300 ffffff")
+}
+
+func TestPrintParallelFlows(t *testing.T) {
+	// The items of a flex line or a grid row that go on past a page's end
+	// break each on its own, as Chromium breaks them (parallel flows, CSS
+	// Fragmentation 3): an item that ends on the page leaves the rest of
+	// its column empty, an item that goes on breaks where it may, and on
+	// the next page what follows the row starts below the tallest rest.
+	// Runs of Chromium 159's PDF as in TestPrintSlicesDecorations (the
+	// lines: sans-serif 16px/20px, the color of their box; a box with a
+	// line and a height of its own breaks after the line, as an empty box
+	// of that height in Chromium).
+	k := func() Node { return block("120", "bg-[#ff00ff]") }
+	sp := block("100", "bg-[#cccccc]")
+	left := func(n int, classes string) Node {
+		kids := []Child{Class(classes + " bg-[#0000ff]")}
+		for range n {
+			kids = append(kids, k())
+		}
+		return div(kids...)
+	}
+	text := func(n int, classes string) Node { return lines(n, classes+" bg-[#ffff00] text-[#ffff00]") }
+	line240 := func(classes string) Node {
+		return div(Class(classes+" h-[240px] bg-[#ffff00] text-[#ffff00] text-[16px] leading-[20px]"), Text("x"))
+	}
+	green := block("50", "bg-[#00ff00]")
+	pagesOf := func(t *testing.T, root Node) []*image.RGBA {
+		t.Helper()
+		pages := paginate(t, 400, 300, root)
+		var out []*image.RGBA
+		for _, pg := range pages {
+			out = append(out, rasterPage(pg, 400, 300))
+		}
+		return out
+	}
+	want := func(t *testing.T, p []*image.RGBA, pages ...[]string) {
+		t.Helper()
+		if len(p) != len(pages) {
+			t.Fatalf("%d pages, want %d", len(p), len(pages))
+		}
+		for i, cols := range pages {
+			wantRuns(t, fmt.Sprintf("page %d", i+1), p[i], cols...)
+		}
+	}
+	flex, grid := "flex items-start", "grid grid-cols-2 items-start"
+	for _, c := range []struct{ name, row, item string }{{"flex", flex, "flex-1"}, {"grid", grid, ""}} {
+		t.Run("item ends on the page/"+c.name, func(t *testing.T) {
+			p := pagesOf(t, div(sp, div(Class(c.row), left(3, c.item), text(7, c.item))))
+			want(t, p,
+				[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-240 ffff00, 240-300 ffffff"},
+				[]string{"100: 0-240 ff00ff, 240-300 ffffff", "300: 0-300 ffffff"})
+		})
+		t.Run("both break/"+c.name, func(t *testing.T) {
+			p := pagesOf(t, div(sp, div(Class(c.row), left(3, c.item), line240(c.item))))
+			want(t, p,
+				[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 ffff00"},
+				[]string{"100: 0-240 ff00ff, 240-300 ffffff", "300: 0-40 ffff00, 40-300 ffffff"})
+		})
+	}
+	t.Run("monolithic item ends on the page", func(t *testing.T) {
+		p := pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), block("130", "flex-1 bg-[#ffff00]"))))
+		want(t, p,
+			[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-230 ffff00, 230-300 ffffff"},
+			[]string{"100: 0-240 ff00ff, 240-300 ffffff", "300: 0-300 ffffff"})
+	})
+	t.Run("lines", func(t *testing.T) {
+		p := pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), text(12, "flex-1"))))
+		want(t, p,
+			[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 ffff00"},
+			[]string{"100: 0-240 ff00ff, 240-300 ffffff", "300: 0-40 ffff00, 40-300 ffffff"})
+	})
+	t.Run("blocks", func(t *testing.T) {
+		// The item breaks between its blocks and its fragment fills the
+		// page below the break.
+		b := func() Node { return block("80", "border-t-2 border-[#000000] bg-[#ffff00]") }
+		p := pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), div(Class("flex-1 bg-[#ffff00]"), b(), b(), b()))))
+		want(t, p,
+			[]string{"300: 0-100 cccccc, 100-102 000000, 102-180 ffff00, 180-182 000000, 182-300 ffff00"},
+			[]string{"300: 0-2 000000, 2-80 ffff00, 80-300 ffffff"})
+	})
+	t.Run("after the row", func(t *testing.T) {
+		// What follows the row starts below its tallest rest.
+		p := pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), line240("flex-1")), green))
+		want(t, p,
+			[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 ffff00"},
+			[]string{"100: 0-240 ff00ff, 240-290 00ff00, 290-300 ffffff", "300: 0-40 ffff00, 40-240 ffffff, 240-290 00ff00, 290-300 ffffff"})
+		p = pagesOf(t, div(sp, div(Class(flex), left(2, "flex-1"), text(16, "flex-1")), green))
+		want(t, p,
+			[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 ffff00"},
+			[]string{"100: 0-120 ff00ff, 120-170 00ff00, 170-300 ffffff", "300: 0-120 ffff00, 120-170 00ff00, 170-300 ffffff"})
+	})
+	t.Run("container", func(t *testing.T) {
+		// The row's container, with padding and a background, has a
+		// fragment as tall as the rests and its bottom padding.
+		row := div(Class(flex+" p-[10px] bg-[#808080]"), left(3, "flex-1"), text(12, "flex-1"))
+		p := pagesOf(t, div(sp, row, green))
+		want(t, p,
+			[]string{"5: 0-100 cccccc, 100-300 808080", "50: 0-100 cccccc, 100-110 808080, 110-230 ff00ff, 230-300 0000ff",
+				"300: 0-100 cccccc, 100-110 808080, 110-300 ffff00"},
+			[]string{"5: 0-250 808080, 250-300 00ff00", "50: 0-240 ff00ff, 240-250 808080, 250-300 00ff00",
+				"300: 0-60 ffff00, 60-250 808080, 250-300 00ff00"})
+	})
+	t.Run("nested rows", func(t *testing.T) {
+		// A row in an item of a row: its items break on their own too.
+		inner := div(Class(flex), left(3, "flex-1 bg-transparent"), lines(5, "flex-1 bg-[#00ffff] text-[#00ffff]"))
+		p := pagesOf(t, div(sp, div(Class(flex), div(Class("flex-1 bg-[#0000ff]"), inner), text(12, "flex-1"))))
+		want(t, p,
+			[]string{"50: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "100: 0-100 cccccc, 100-200 00ffff, 200-300 0000ff",
+				"300: 0-100 cccccc, 100-300 ffff00"},
+			[]string{"50: 0-240 ff00ff, 240-300 ffffff", "100: 0-240 0000ff, 240-300 ffffff", "300: 0-40 ffff00, 40-300 ffffff"})
+	})
 }
 
 func TestPrintScrollContainer(t *testing.T) {
@@ -678,7 +787,7 @@ func TestPrintTableHeaderBand(t *testing.T) {
 		div(Class("flex-1"), printTable(12, false, "")),
 	))
 	pages := paginate(t, 400, 1000, root)
-	wantCuts(t, pages, 0, 940, 940, 1240)
+	wantCuts(t, pages, 0, 1000, 900, 1240)
 	p1 := rasterPage(pages[1], 400, 1000)
 	if c := p1.RGBAAt(50, 20); c != (color.RGBA{255, 255, 255, 255}) {
 		t.Errorf("beside the repeated header: %v, want the canvas", c)
@@ -697,9 +806,14 @@ func TestPrintTableHeaderBand(t *testing.T) {
 
 func TestPrintNestedTables(t *testing.T) {
 	// A table in a row of another, both going on across the breaks: each
-	// page repeats both headers, the outer one first, and both footers,
-	// the inner one first, as Chromium does. The inner bands are as wide
-	// as the inner table's cell (a cell beside it starts its row).
+	// page repeats both headers, the outer one first, and both footers:
+	// the inner one after the inner table's last row on the page, the
+	// outer one at the page's end, below the outer row's fragment, which
+	// fills the page (parallel flows). The inner bands are as wide as the
+	// inner table's cell (a cell beside it starts its row). The runs are
+	// those of Chromium 159's PDF of the same tables (thead, tbody and
+	// tfoot, cells without padding or spacing, the inner rows with
+	// break-inside: avoid) rasterized at 96 dpi by pdftoppm.
 	row := func(cells ...Node) Node { return div(append([]Child{Class("contents")}, printChildren(cells)...)...) }
 	cell := func(c string) Node { return div(Class(c)) }
 	var rows []Node
@@ -722,37 +836,18 @@ func TestPrintNestedTables(t *testing.T) {
 			row(cell("h-[100px] bg-[#808080]"), cell("h-[100px] bg-[#808080]"))),
 		div(Class("table-footer-group"), row(cell("h-[30px] bg-[#ffff00]"), cell("h-[30px] bg-[#ffff00]"))))
 	pages := paginate(t, 400, 1000, div(outer))
-	wantCuts(t, pages, 0, 880, 880, 1680, 1680, 2340)
-	red, magenta, cyan, yellow := color.RGBA{255, 0, 0, 255}, color.RGBA{255, 0, 255, 255}, color.RGBA{0, 255, 255, 255}, color.RGBA{255, 255, 0, 255}
-	green, gray, white := color.RGBA{0, 255, 0, 255}, color.RGBA{128, 128, 128, 255}, color.RGBA{255, 255, 255, 255}
-	p := make([]*image.RGBA, len(pages))
-	for i := range pages {
-		p[i] = rasterPage(pages[i], 400, 1000)
+	if len(pages) != 3 {
+		t.Fatalf("%d pages, want 3", len(pages))
 	}
-	for _, c := range []struct {
-		page, x, y int
-		want       color.RGBA
-		what       string
-	}{
-		{0, 200, 895, cyan, "the inner footer after page 1's last row"},
-		{0, 200, 925, yellow, "the outer footer below it"},
-		{0, 50, 895, white, "beside the inner footer"},
-		{1, 200, 20, red, "the outer header at page 2's top"},
-		{1, 200, 60, magenta, "the inner header below it"},
-		{1, 50, 60, white, "beside the inner header"},
-		{1, 200, 100, green, "the inner rows below the headers"},
-		{1, 200, 895, cyan, "the inner footer after page 2's last row"},
-		{1, 200, 925, yellow, "the outer footer below it"},
-		{2, 200, 20, red, "the outer header at page 3's top"},
-		{2, 200, 60, magenta, "the inner header below it"},
-		{2, 200, 595, cyan, "the inner footer itself on page 3"},
-		{2, 200, 650, gray, "the outer table's last row"},
-		{2, 200, 725, yellow, "the outer footer itself"},
-	} {
-		if got := p[c.page].RGBAAt(c.x, c.y); got != c.want {
-			t.Errorf("%s: page %d (%d,%d) is %v, want %v", c.what, c.page+1, c.x, c.y, got, c.want)
-		}
-	}
+	wantRuns(t, "page 1", rasterPage(pages[0], 400, 1000),
+		"50: 0-40 ff0000, 40-140 808080, 140-160 000000, 160-970 ffffff, 970-1000 ffff00",
+		"200: 0-40 ff0000, 40-140 808080, 140-180 ff00ff, 180-280 0000ff, 280-380 00ff00, 380-480 0000ff, 480-580 00ff00, 580-680 0000ff, 680-780 00ff00, 780-880 0000ff, 880-910 00ffff, 910-970 ffffff, 970-1000 ffff00")
+	wantRuns(t, "page 2", rasterPage(pages[1], 400, 1000),
+		"50: 0-40 ff0000, 40-970 ffffff, 970-1000 ffff00",
+		"200: 0-40 ff0000, 40-80 ff00ff, 80-180 00ff00, 180-280 0000ff, 280-380 00ff00, 380-480 0000ff, 480-580 00ff00, 580-680 0000ff, 680-780 00ff00, 780-880 0000ff, 880-910 00ffff, 910-970 ffffff, 970-1000 ffff00")
+	wantRuns(t, "page 3", rasterPage(pages[2], 400, 1000),
+		"50: 0-40 ff0000, 40-610 ffffff, 610-710 808080, 710-740 ffff00, 740-1000 ffffff",
+		"200: 0-40 ff0000, 40-80 ff00ff, 80-180 00ff00, 180-280 0000ff, 280-380 00ff00, 380-480 0000ff, 480-580 00ff00, 580-610 00ffff, 610-710 808080, 710-740 ffff00, 740-1000 ffffff")
 }
 
 func TestPrintTableGroupsOfOneTable(t *testing.T) {

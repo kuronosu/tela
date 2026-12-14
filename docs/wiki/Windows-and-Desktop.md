@@ -389,7 +389,10 @@ classes:
   `break-before-avoid` and `break-after-avoid` keep a heading with what follows.
 - Pages break between lines of text (leaving two lines of a paragraph on each
   side when they can) and between boxes. A box taller than a page is cut at
-  the page's end. Backgrounds and borders of a box split across pages are cut
+  the page's end. The items of a flex row or a grid row break each on its
+  own, as in a browser: a short column ends on the page, a long one goes on,
+  and what follows the row starts below the longest column on the next page.
+  Backgrounds and borders of a box split across pages are cut
   at the break, and the box's part on a page fills the page below the break
   (a gradient or image spans its parts put together, as in a browser); the
   margins at a break are dropped. A box's bottom padding and border stay
