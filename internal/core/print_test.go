@@ -1,0 +1,295 @@
+package core
+
+import (
+	"image"
+	"image/color"
+	"strings"
+	"testing"
+
+	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/raster"
+	"github.com/kuronosu/tela/internal/layout"
+)
+
+// paginate lays root out on pages of w x h logical pixels without margins.
+func paginate(t *testing.T, w, h float32, root Node, opts ...func(*PrintOptions)) []PrintPage {
+	t.Helper()
+	o := PrintOptions{Config: Config{Fonts: testFonts}, Paper: gfx.Size{W: w, H: h}}
+	for _, f := range opts {
+		f(&o)
+	}
+	pages, err := Paginate(root, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pages
+}
+
+// cutsOf returns the parts of the document the pages show, as "top-end".
+func cutsOf(pages []PrintPage) []float32 {
+	var out []float32
+	for _, p := range pages {
+		out = append(out, p.Top, p.End)
+	}
+	return out
+}
+
+func wantCuts(t *testing.T, pages []PrintPage, want ...float32) {
+	t.Helper()
+	got := cutsOf(pages)
+	ok := len(got) == len(want)
+	for i := 0; ok && i < len(got); i++ {
+		ok = near(got[i], want[i], 0.01)
+	}
+	if !ok {
+		t.Errorf("pages (top, end) = %v, want %v", got, want)
+	}
+}
+
+// block is an empty box of the given height: monolithic.
+func block(h string, classes ...string) Node {
+	return div(Class("h-[" + h + "px] " + strings.Join(classes, " ")))
+}
+
+func TestPaginateBetweenBlocks(t *testing.T) {
+	root := div(block("300"), block("300"), block("300"), block("300"), block("300"))
+	wantCuts(t, paginate(t, 800, 1000, root), 0, 900, 900, 1500)
+}
+
+func TestPaginateOnePage(t *testing.T) {
+	wantCuts(t, paginate(t, 800, 1000, div(block("100"))), 0, 1000)
+	wantCuts(t, paginate(t, 800, 1000, div()), 0, 1000)
+}
+
+func TestPaginateForcedBreaks(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		classes [3]string
+		want    []float32
+	}{
+		// The last page ends where the document does: at the end of the
+		// page's content area when it is shorter.
+		{"before", [3]string{"", "break-before-page", ""}, []float32{0, 100, 100, 1000}},
+		{"after", [3]string{"", "break-after-page", ""}, []float32{0, 200, 200, 1000}},
+		{"print variant", [3]string{"", "print:break-before-page", ""}, []float32{0, 100, 100, 1000}},
+		{"left is page", [3]string{"", "break-before-left", ""}, []float32{0, 100, 100, 1000}},
+		{"column ignored", [3]string{"", "break-before-column", ""}, []float32{0, 1000}},
+		{"first ignored", [3]string{"break-before-page", "", ""}, []float32{0, 1000}},
+		{"last ignored", [3]string{"", "", "break-after-page"}, []float32{0, 1000}},
+		{"every", [3]string{"break-after-page", "break-after-page", ""}, []float32{0, 100, 100, 200, 200, 1000}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := div(block("100", tc.classes[0]), block("100", tc.classes[1]), block("100", tc.classes[2]))
+			wantCuts(t, paginate(t, 800, 1000, root), tc.want...)
+		})
+	}
+	t.Run("nested first child", func(t *testing.T) {
+		// A forced break before the first child of a box breaks before
+		// the box (they start in the same gap).
+		root := div(block("100"), div(Class("pt-[10px]"), block("100", "break-before-page")))
+		wantCuts(t, paginate(t, 800, 1000, root), 0, 100, 100, 1000)
+	})
+}
+
+func TestPaginateAvoid(t *testing.T) {
+	three := func(a, b, c string) Node { return div(block("400", a), block("400", b), block("400", c)) }
+	wantCuts(t, paginate(t, 800, 1000, three("", "", "")), 0, 800, 800, 1200)
+	wantCuts(t, paginate(t, 800, 1000, three("", "break-after-avoid", "")), 0, 400, 400, 1200)
+	wantCuts(t, paginate(t, 800, 1000, three("", "", "break-before-avoid")), 0, 400, 400, 1200)
+	wantCuts(t, paginate(t, 800, 1000, three("", "", "break-before-avoid-page")), 0, 400, 400, 1200)
+	inside := div(block("400"), div(Class("break-inside-avoid"), block("400"), block("400")))
+	wantCuts(t, paginate(t, 800, 1000, inside), 0, 400, 400, 1200)
+	// When every break that fits is avoided, the last one is taken.
+	wantCuts(t, paginate(t, 800, 1000, three("break-after-avoid", "break-after-avoid", "")), 0, 800, 800, 1200)
+	// A forced break wins over avoid.
+	forced := div(Class("break-inside-avoid"), block("400"), block("400", "break-after-page"), block("400"))
+	wantCuts(t, paginate(t, 800, 1000, forced), 0, 800, 800, 1200)
+}
+
+// lines is a paragraph of n lines of 20px.
+func lines(n int, classes string) Node {
+	var sb strings.Builder
+	for i := range n {
+		if i > 0 {
+			sb.WriteByte('\n')
+		}
+		sb.WriteString("line")
+	}
+	return p(Class("whitespace-pre text-[16px] leading-[20px] "+classes), Text(sb.String()))
+}
+
+func TestPaginateParagraphLines(t *testing.T) {
+	// Ten lines of 20px: a page of 110 ends after the fifth line, never
+	// in one.
+	wantCuts(t, paginate(t, 800, 110, div(lines(10, ""))), 0, 100, 100, 200)
+	// Widows: a page that could end after line 9 leaves two lines for the
+	// next one.
+	wantCuts(t, paginate(t, 800, 190, div(lines(10, ""))), 0, 160, 160, 200)
+	// Orphans: a paragraph that would leave one line on the page moves
+	// whole (a block before it takes 80 of the 110).
+	wantCuts(t, paginate(t, 800, 110, div(block("80"), lines(4, ""))), 0, 80, 80, 160)
+	// Two lines on each side are enough.
+	wantCuts(t, paginate(t, 800, 110, div(block("70"), lines(4, ""))), 0, 110, 110, 150)
+	// A page too short for two lines still breaks between lines.
+	wantCuts(t, paginate(t, 800, 30, div(lines(3, ""))), 0, 20, 20, 40, 40, 60)
+	// The padding of the paragraph goes with its last lines.
+	wantCuts(t, paginate(t, 800, 110, div(lines(10, "pb-[10px]"))), 0, 100, 100, 210)
+}
+
+func TestPaginateTallBox(t *testing.T) {
+	// A monolithic box taller than a page is cut at the page's end.
+	wantCuts(t, paginate(t, 800, 1000, div(block("2500"))), 0, 1000, 1000, 2000, 2000, 2500)
+	// So is a line taller than a page.
+	tall := p(Class("text-[16px] leading-[150px]"), Text("tall"))
+	wantCuts(t, paginate(t, 800, 100, div(tall)), 0, 100, 100, 150)
+}
+
+func TestPaginateEmptySpace(t *testing.T) {
+	// The empty rest of a tall box goes on to the next page from the
+	// page's end, as browsers cut a box with a height of its own.
+	box := func() Node { return div(Class("h-[600px]"), lines(1, "")) }
+	wantCuts(t, paginate(t, 800, 1000, div(box(), box())), 0, 1000, 1000, 1200)
+	// The margins between boxes at a break are dropped.
+	m := div(block("300", "mb-[50px]"), block("300", "mb-[50px]"), block("300", "mb-[50px]"))
+	pages := paginate(t, 800, 900, m)
+	if got := cutsOf(pages); len(got) != 4 || got[1] != 650 || got[2] != 700 || got[3] < 1000 {
+		t.Errorf("pages (top, end) = %v, want 0, 650, 700 and the end", got)
+	}
+}
+
+func TestPaginateHScreen(t *testing.T) {
+	// h-screen is the height of a page's content area.
+	root := div(div(Class("h-screen"), lines(1, "")), div(Class("h-screen"), lines(1, "")))
+	wantCuts(t, paginate(t, 800, 1000, root), 0, 1000, 1000, 2000)
+	pages := paginate(t, 800, 1000, root, func(o *PrintOptions) {
+		o.Margin = layout.Insets{Top: 100, Right: 50, Bottom: 100, Left: 50}
+	})
+	wantCuts(t, pages, 0, 800, 800, 1600)
+}
+
+func TestPaginateZoom(t *testing.T) {
+	// At half the scale a page holds twice the content.
+	root := div(block("1500"), block("1500"))
+	pages := paginate(t, 1000, 1000, root, func(o *PrintOptions) { o.Zoom = 0.5 })
+	wantCuts(t, pages, 0, 1500, 1500, 3000)
+}
+
+func TestPrintVariantInTree(t *testing.T) {
+	// print:hidden is gone on paper, hidden print:block shows only there.
+	root := div(block("2000", "print:hidden"), block("100", "hidden print:block bg-[#ff0000]"))
+	pages := paginate(t, 400, 1000, root)
+	wantCuts(t, pages, 0, 1000)
+	img := rasterPage(pages[0], 400, 1000)
+	if c := img.RGBAAt(10, 50); c != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("the print:block box is %v, want red", c)
+	}
+	// On screen the red box is not there.
+	_, screen := Render(root, RenderOptions{Width: 400, Height: 1000, Config: Config{Fonts: testFonts}})
+	if c := screen.RGBAAt(10, 50); c != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("on screen the print:block box shows: %v", c)
+	}
+}
+
+func TestPaginateErrors(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		o    PrintOptions
+		want string
+	}{
+		{"no paper", PrintOptions{}, "paper"},
+		{"negative margin", PrintOptions{Paper: gfx.Size{W: 100, H: 100}, Margin: layout.Insets{Top: -1}}, "margins"},
+		{"no room", PrintOptions{Paper: gfx.Size{W: 100, H: 100}, Margin: layout.Insets{Left: 50, Right: 50}}, "no room"},
+		{"zoom", PrintOptions{Paper: gfx.Size{W: 100, H: 100}, Zoom: 3}, "scale"},
+	} {
+		if _, err := Paginate(div(), tc.o); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: err = %v, want one about %q", tc.name, err, tc.want)
+		}
+	}
+	if _, err := Paginate(nil, PrintOptions{Paper: gfx.Size{W: 100, H: 100}}); err == nil {
+		t.Error("Paginate(nil) did not fail")
+	}
+}
+
+// rasterPage renders a page at a scale of 1.
+func rasterPage(pg PrintPage, w, h int) *image.RGBA {
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	raster.Render(img, pg.List, raster.Options{Scale: 1, Workers: 1})
+	return img
+}
+
+func TestPrintFixedRepeats(t *testing.T) {
+	// A fixed header is on every page, over the document; the document's
+	// content moves under it.
+	root := div(
+		div(Class("fixed top-0 left-0 w-full h-[40px] bg-[#ff0000]")),
+		block("800", "bg-[#0000ff]"), block("800", "bg-[#00ff00]"), block("800", "bg-[#0000ff]"),
+	)
+	pages := paginate(t, 400, 1000, root)
+	wantCuts(t, pages, 0, 800, 800, 1600, 1600, 2400)
+	red, blue, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{0, 255, 0, 255}
+	white := color.RGBA{255, 255, 255, 255}
+	for i, want := range []color.RGBA{blue, green, blue} {
+		img := rasterPage(pages[i], 400, 1000)
+		if c := img.RGBAAt(10, 10); c != red {
+			t.Errorf("page %d: the fixed header is %v, want red", i, c)
+		}
+		if c := img.RGBAAt(10, 500); c != want {
+			t.Errorf("page %d: the content is %v, want %v", i, c, want)
+		}
+		// Below the page's part of the document: the canvas, not the
+		// next block.
+		if c := img.RGBAAt(10, 900); c != white {
+			t.Errorf("page %d: below the page's end is %v, want the canvas", i, c)
+		}
+	}
+}
+
+func TestPrintSlicesDecorations(t *testing.T) {
+	// A box split across pages has its background and borders cut at the
+	// break (box-decoration-break: slice): its top border on the first
+	// page, its bottom border on the last.
+	root := div(div(Class("border-4 border-[#00ff00] bg-[#0000ff]"), block("600"), block("600")))
+	pages := paginate(t, 400, 1000, root)
+	wantCuts(t, pages, 0, 604, 604, 1208)
+	green, blue, white := color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{255, 255, 255, 255}
+	p0, p1 := rasterPage(pages[0], 400, 1000), rasterPage(pages[1], 400, 1000)
+	for _, c := range []struct {
+		img  *image.RGBA
+		x, y int
+		want color.RGBA
+		what string
+	}{
+		{p0, 200, 1, green, "top border on page 1"},
+		{p0, 200, 602, blue, "background at page 1's end"},
+		{p0, 200, 606, white, "below page 1's end"},
+		{p0, 1, 300, green, "left border on page 1"},
+		{p1, 200, 1, blue, "no top border on page 2"},
+		{p1, 200, 602, green, "bottom border on page 2"},
+		{p1, 200, 700, white, "below the document"},
+	} {
+		if got := c.img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: (%d,%d) is %v, want %v", c.what, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintScrollContainer(t *testing.T) {
+	// A scroll container prints what it shows, whole, without
+	// scrollbars; a sticky box stays where it is in flow.
+	root := div(
+		div(Class("h-[300px] overflow-auto bg-[#ffffff]"), block("2000", "bg-[#0000ff]")),
+		div(Class("sticky top-0 h-[50px] bg-[#ff0000]")),
+		block("1000", "bg-[#00ff00]"),
+	)
+	pages := paginate(t, 400, 1000, root)
+	wantCuts(t, pages, 0, 350, 350, 1350)
+	blue, green := color.RGBA{0, 0, 255, 255}, color.RGBA{0, 255, 0, 255}
+	p0, p1 := rasterPage(pages[0], 400, 1000), rasterPage(pages[1], 400, 1000)
+	// The scrollbar would be at the right edge.
+	if c := p0.RGBAAt(396, 150); c != blue {
+		t.Errorf("the scroll container's right edge is %v, want its content (no scrollbar)", c)
+	}
+	if c := p1.RGBAAt(10, 10); c != green {
+		t.Errorf("page 2 starts with %v, want the block after the sticky box", c)
+	}
+}

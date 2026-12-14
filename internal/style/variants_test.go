@@ -82,6 +82,7 @@ func TestVariantParsing(t *testing.T) {
 		{"motion-reduce", Condition{MotionReduce: true}},
 		{"motion-safe", Condition{MotionSafe: true}},
 		{"contrast-more", Condition{ContrastMore: true}},
+		{"print", Condition{Print: true}},
 		{"starting", Condition{Starting: true}},
 		{"rtl", Condition{RTL: true}},
 		{"ltr", Condition{LTR: true}},
@@ -115,7 +116,7 @@ func TestVariantErrors(t *testing.T) {
 	if _, err := parseVariant(th, "hoverr"); err == nil || err.Error() != `unknown variant "hoverr"; did you mean "hover"?` {
 		t.Errorf("message = %v", err)
 	}
-	for _, v := range []string{"before", "after", "marker", "print", "contrast-less", "forced-colors", "group-hover/item", "data-open", "has-checked", "@lg", "aria-[checked=false]", "aria-[checked]", "aria-[sort=non]", "aria-[current=foo]", "aria-[current=false]", "aria-[current]"} {
+	for _, v := range []string{"before", "after", "marker", "contrast-less", "forced-colors", "group-hover/item", "data-open", "has-checked", "@lg", "aria-[checked=false]", "aria-[checked]", "aria-[sort=non]", "aria-[current=foo]", "aria-[current=false]", "aria-[current]"} {
 		_, err := parseVariant(th, v)
 		var u *UnsupportedClassError
 		if !errors.As(err, &u) {

@@ -46,6 +46,30 @@ func registerInteraction(r *registry) {
 		r.enum(root, false, keys)
 	}
 
+	// Fragmentation (ADR-328): where pages may break. The column values
+	// break columns only, which Tela does not lay out: they are auto, as
+	// in CSS outside a multi-column container.
+	for _, root := range []string{"break-before", "break-after"} {
+		keys := map[string]Op{}
+		for name, v := range map[string]Break{
+			"auto": BreakAuto, "avoid": BreakAvoid, "avoid-page": BreakAvoid, "column": BreakAuto,
+			"page": BreakPage, "all": BreakPage, "left": BreakPage, "right": BreakPage,
+		} {
+			if root == "break-before" {
+				keys[name] = op(func(e *env) { e.s.BreakBefore = v })
+			} else {
+				keys[name] = op(func(e *env) { e.s.BreakAfter = v })
+			}
+		}
+		r.enum(root, false, keys)
+	}
+	r.enum("break-inside", false, map[string]Op{
+		"auto":         op(func(e *env) { e.s.BreakInside = BreakAuto }),
+		"avoid":        op(func(e *env) { e.s.BreakInside = BreakAvoid }),
+		"avoid-page":   op(func(e *env) { e.s.BreakInside = BreakAvoid }),
+		"avoid-column": op(func(e *env) { e.s.BreakInside = BreakAuto }),
+	})
+
 	// Text fields: caret-color and field-sizing.
 	r.colorUtil("caret", slotCaret, nil)
 	r.enum("field-sizing", false, map[string]Op{
@@ -82,9 +106,6 @@ func registerUnsupported(r *registry) {
 	r.unsupported["space-x-reverse"] = "space-*-reverse is not supported; use flex-row-reverse or flex-col-reverse"
 	r.unsupported["space-y-reverse"] = r.unsupported["space-x-reverse"]
 	r.unsupported["columns"] = "multi-column layout is not supported; use grid"
-	r.unsupported["break-before"] = "fragmentation is not supported"
-	r.unsupported["break-after"] = r.unsupported["break-before"]
-	r.unsupported["break-inside"] = r.unsupported["break-before"]
 	r.unsupported["hyphens"] = "hyphenation is not supported yet"
 	r.unsupported["indent"] = "text-indent is not supported yet; use padding"
 	r.unsupported["align"] = "only align-baseline, align-top, align-middle, align-bottom, align-text-top and align-text-bottom are supported (on inline-block, inline-flex and inline images in text); use flex alignment (items-center) otherwise"

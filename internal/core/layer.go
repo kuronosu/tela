@@ -191,7 +191,7 @@ type layerState struct {
 	// placing the boxes first.
 	needFull, needPlace bool
 	// noCull records every box (tests: the culling must not change the
-	// pixels).
+	// pixels; pages, print.go).
 	noCull bool
 	free   []*gfx.Builder
 	// freeIDs are the ids of freed layers, dead the layers that the
@@ -639,6 +639,15 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 	L.compCur = idx
 	switch l.kind {
 	case layerChunk:
+		// A page shows its part of the document (print.go).
+		var slice gfx.Rect
+		cut := false
+		if t.pr != nil {
+			slice, cut = t.printClip(l)
+		}
+		if cut {
+			b.PushClipRect(slice)
+		}
 		// A sticky or floating space's chunk always has its translation,
 		// so that the damage sees it move when its offset starts or stops
 		// (a pushed block bounds its content, damage.go).
@@ -649,6 +658,9 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 		b.AppendList(l.dl, L.marker)
 		if moved {
 			b.PopTransform()
+		}
+		if cut {
+			b.PopClip()
 		}
 	case layerDeferred:
 		p := painter{t: t, b: b, scale: float64(t.scale)}

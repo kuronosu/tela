@@ -15,6 +15,7 @@ import (
 const snapshotUsage = `Usage:
 
 	tela snapshot [--size WxH] [--scale N] [--dark] [--preview NAME] [-o out.png] <pkg>
+	tela snapshot --pdf out.pdf [--dark] [--preview NAME] <pkg>
 	tela snapshot --film SPAN [--every DUR] [--apng film-anim.png] [--click LOC | --hover LOC | --press KEY] [flags] <pkg>
 
 Renders a package's screen headlessly, with Tela's own renderer and fonts
@@ -102,6 +103,10 @@ Flags:
 	--every DUR      with --film: the time between frames (default 50ms;
 	                 at least 1ms). Browsers play an animated PNG's frames
 	                 shorter than 20 ms slower
+	--pdf file       write the screen laid out on Letter pages without
+	                 margins as a PDF instead of a PNG, as tela.ExportPDF
+	                 does (the print: classes apply; light unless --dark,
+	                 the App or the preview sets a color scheme)
 	--apng file      with --film: also write the animated PNG
 	--click LOC      with --film: film what a click on the element starts
 	--hover LOC      with --film: film what moving the pointer over it starts
@@ -114,6 +119,7 @@ type snapshotOptions struct {
 	renderOptions
 	Out  string
 	APNG string // with Film: the animated PNG to write
+	PDF  string // the PDF to write instead of the PNG
 	// ActArg is the flag's value of the action, for the output.
 	ActArg string
 }
@@ -129,6 +135,7 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 		fs.StringVar(&film, "film", "", "")
 		fs.StringVar(&every, "every", "", "")
 		fs.StringVar(&opts.APNG, "apng", "", "")
+		fs.StringVar(&opts.PDF, "pdf", "", "")
 		fs.StringVar(&click, "click", "", "")
 		fs.StringVar(&hover, "hover", "", "")
 		fs.StringVar(&press, "press", "", "")
@@ -142,6 +149,9 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 	}
 	if outSet && opts.Out == "" {
 		return opts, errors.New("empty -o: give an output file such as -o snapshot.png")
+	}
+	if opts.PDF != "" && (outSet || film != "") {
+		return opts, errors.New("--pdf writes the PDF instead of the PNG: give --pdf alone, without -o or --film")
 	}
 	if film == "" {
 		switch {
@@ -223,7 +233,30 @@ func snapshot(opts snapshotOptions, stdout, stderr io.Writer) error {
 	if opts.Film > 0 {
 		return snapshotFilm(opts, out, stdout, stderr)
 	}
+	if opts.PDF != "" {
+		return snapshotPDF(opts, stdout, stderr)
+	}
 	res, err := runInPackage(modeSnapshot, opts.renderOptions, "png", stderr)
+	if err != nil {
+		return err
+	}
+	if err := writeFileAtomic(out, res.Output); err != nil {
+		return err
+	}
+	fmt.Fprintf(stdout, "wrote %s%s\n", out, res.describe())
+	return nil
+}
+
+// snapshotPDF writes the screen of opts.Pkg laid out on pages to opts.PDF.
+func snapshotPDF(opts snapshotOptions, stdout, stderr io.Writer) error {
+	out, err := filepath.Abs(opts.PDF)
+	if err != nil {
+		return err
+	}
+	if st, err := os.Stat(out); err == nil && st.IsDir() {
+		return fmt.Errorf("%s is a directory; give a file name such as %s", out, filepath.Join(out, "snapshot.pdf"))
+	}
+	res, err := runInPackage(modePDF, opts.renderOptions, "pdf", stderr)
 	if err != nil {
 		return err
 	}

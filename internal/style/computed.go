@@ -395,6 +395,29 @@ const (
 	FieldSizingContent
 )
 
+// Break is where a tree laid out on pages (ADR-328) may end a page next
+// to or inside a box: a value of the CSS break-before, break-after and
+// break-inside properties (break-before-*, break-after-*,
+// break-inside-*). Tela lays out no columns, so the column values (column,
+// avoid-column) are BreakAuto, as CSS has them outside a multi-column
+// container; left, right and all force a page break like page, and
+// avoid-page is avoid. break-inside is BreakAuto or BreakAvoid.
+type Break uint8
+
+const (
+	// BreakAuto lets the page break there when it must (the default).
+	BreakAuto Break = iota
+	// BreakAvoid avoids a page break there: one is taken only when no
+	// other place fits the page.
+	BreakAvoid
+	// BreakPage forces a page break there (before or after the box).
+	BreakPage
+)
+
+var breakNames = [...]string{"auto", "avoid", "page"}
+
+func (b Break) String() string { return enumName(breakNames[:], int(b)) }
+
 // SelectionColors are the ::selection colors set by selection:* classes;
 // a color not set keeps the platform's.
 type SelectionColors struct {
@@ -758,6 +781,10 @@ type ComputedStyle struct {
 	// AnimProps are the other animation longhands that classes set
 	// (duration-*, ease-*, repeat-*, direction-*, fill-mode-*, ADR-256).
 	AnimProps AnimationProps
+
+	// Fragmentation: where a tree laid out on pages may break before,
+	// after and inside the box (ADR-328). Not inherited.
+	BreakBefore, BreakAfter, BreakInside Break
 
 	// Interaction (cursor, pointer-events and user-select are inherited).
 	Cursor        Cursor

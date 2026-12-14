@@ -489,7 +489,8 @@ func (p *painter) offset(s *scroller) {
 		p.t.semGeomBox(s.box) // its content moved
 		p.t.scr.moved = true
 	}
-	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{})
+	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{}) ||
+		p.t.pr != nil && s.box == p.t.rootBox // pages move the document (print.go)
 }
 
 // update places again, on a frame that only repaints, what can change
