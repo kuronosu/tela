@@ -128,6 +128,10 @@ type edgeScratch struct {
 	keyed, looked bool
 	kept          *coverShape
 	shape         edgeShape
+	// outline is the outline of the stroke being encoded, when stroked:
+	// computed by coverEdges.
+	outline gfx.Path
+	stroked bool
 }
 
 // point adds a point of the flattened polygons.
@@ -512,6 +516,9 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		if outline.IsEmpty() {
 			return true // nothing is stroked
 		}
+		// For cover, if the atlas draws it: the rasterizer's cache keeps
+		// an outline from its second computation on, not its first.
+		s.outline, s.stroked = outline, true
 		rule = gfx.NonZero
 	}
 	tol, ok := flattenTolerance(fm)

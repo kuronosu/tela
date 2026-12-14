@@ -3,6 +3,7 @@ package gfx
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 )
 
@@ -786,6 +787,50 @@ func TestStrokeDeterministic(t *testing.T) {
 		if a.Points()[i] != b.Points()[i] {
 			t.Fatal("different points")
 		}
+	}
+}
+
+// TestStrokerReused: one Stroker strokes every path of the oracle and of
+// the degenerate inputs, with every style, one after the other, into one
+// Path: each outline is Path.Stroke's, bit for bit, whatever the calls
+// before left in its memory; and stroking lines again allocates nothing.
+func TestStrokerReused(t *testing.T) {
+	var paths []Path
+	for _, np := range oraclePaths() {
+		paths = append(paths, np.p)
+	}
+	var dot, empty Path
+	dot.MoveTo(Pt(5, 5))
+	dot.LineTo(Pt(5, 5))
+	paths = append(paths, dot, empty, polyPath(false, Pt(0, 0), Pt(1e-30, 0), Pt(0, 1e-30)))
+	styles := []StrokeStyle{
+		NewStrokeStyle(1),
+		{Width: 12, Join: JoinMiter, Cap: CapSquare, MiterLimit: 4},
+		{Width: 7, Join: JoinRound, Cap: CapRound},
+		{Width: 3, Join: JoinBevel, Cap: CapButt, Dashes: []float32{5, 2, 0, 3}, DashOffset: 1.5},
+		{Width: 0},
+	}
+	var sk Stroker
+	var out Path
+	for k := range 2 {
+		for i, p := range paths {
+			for j, st := range styles {
+				for _, tol := range []float32{0.25, 0.01} {
+					sk.Stroke(&out, p, st, tol)
+					want := p.Stroke(st, tol)
+					if !slices.Equal(out.Verbs(), want.Verbs()) || !slices.Equal(out.Points(), want.Points()) {
+						t.Fatalf("pass %d, path %d, style %d, tolerance %v: the outline differs from Path.Stroke's", k, i, j, tol)
+					}
+				}
+			}
+		}
+	}
+	if sk.Bytes() == 0 {
+		t.Error("the Stroker keeps no memory")
+	}
+	line := polyPath(false, Pt(3, 4), Pt(80, 50))
+	if n := testing.AllocsPerRun(20, func() { sk.Stroke(&out, line, styles[1], 0.25) }); n != 0 {
+		t.Errorf("%v allocations per line stroked again", n)
 	}
 }
 

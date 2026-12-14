@@ -116,8 +116,9 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	// A float32 minus its whole part is a float32.
 	fm := gfx.Affine{m[0], m[1], m[2], m[3], float32(tx - ix), float32(ty - iy)}
 	org := image.Pt(int(ix), int(iy))
-	r.edge.keyed, r.edge.looked = false, false
+	r.edge.keyed, r.edge.looked, r.edge.stroked = false, false, false
 	if !st.exact && e.coverEdges(p, rule, style, pe, st, org, &fm) {
+		r.edge.outline = gfx.Path{}
 		return
 	}
 	key := r.edge.key
@@ -127,11 +128,15 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	sh := r.shapes[key]
 	if sh == nil {
 		outline := p
-		if style != nil {
+		switch {
+		case r.edge.stroked:
+			outline = r.edge.outline // coverEdges computed it
+		case style != nil:
 			outline = r.masker.StrokeOutline(p, *style, fm)
 		}
 		sh = r.coverShapeOf(key, outline, &fm)
 	}
+	r.edge.outline = gfx.Path{}
 	sh.used = r.frame
 	vis := st.scissor.Sub(org).Intersect(sh.rel)
 	if vis.Empty() {
@@ -181,10 +186,14 @@ func (r *resources) shapeKeyOf(id uint64, rule gfx.FillRule, style *gfx.StrokeSt
 }
 
 // coverShapeOf returns the shape of key, made for the path outline (the
-// path filled: a stroke's outline) under fm if the atlas has none.
+// path filled: a stroke's outline, which the shape keeps a copy of, since
+// the Masker's may be its scratch) under fm if the atlas has none.
 func (r *resources) coverShapeOf(key coverKey, outline gfx.Path, fm *gfx.Affine) *coverShape {
 	sh := r.shapes[key]
 	if sh == nil {
+		if key.style != 0 {
+			outline = outline.Clone()
+		}
 		sh = &coverShape{id: r.newID(), m: *fm, path: outline, rule: key.rule}
 		sh.rel = pathPixels(fm, outline)
 		r.shapes[key] = sh

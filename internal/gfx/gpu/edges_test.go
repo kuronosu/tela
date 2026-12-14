@@ -744,6 +744,37 @@ func TestEdgesKeepNothing(t *testing.T) {
 	}
 }
 
+// BenchmarkEncodeMoving measures frames of an animated canvas at scale 2
+// (examples/canvas's particle field): 400 lines stroked between dots that
+// move every frame, and the dots, encoded and ended, as a window's frames
+// are. Nothing of them is found again in a later frame.
+func BenchmarkEncodeMoving(b *testing.B) {
+	var e Encoder
+	b.ReportAllocs()
+	frame := 0
+	for b.Loop() {
+		bl := gfx.NewBuilder()
+		bl.PushTransform(gfx.Scale(2, 2))
+		f := float32(frame)
+		for i := range 400 {
+			x, y := float32(i%40)*28+f*0.37, float32(i/40)*30+f*0.21
+			var l gfx.Path
+			l.MoveTo(gfx.Point{X: x, Y: y})
+			l.LineTo(gfx.Point{X: x + 40 + float32(i%7), Y: y + 25 - float32(i%5)})
+			bl.StrokePath(l, gfx.StrokeStyle{Width: 1}, gfx.RGBA8(20, 160, 220, 120))
+			if i%4 == 0 {
+				var p gfx.Path
+				p.AddCircle(gfx.Point{X: x, Y: y}, 2.5)
+				bl.FillPath(p, gfx.NonZero, gfx.RGBA8(80, 70, 230, 255))
+			}
+		}
+		bl.PopTransform()
+		e.Encode(bl.Finish(), image.Pt(2400, 700), Options{Scale: 1})
+		e.EndFrame()
+		frame++
+	}
+}
+
 // glyphCases returns the outlines of Inter's glyphs for the characters of s
 // as paths in em units (y down), filled with NonZero as the rasterizer
 // fills a glyph drawn as a path: large, turned or skewed, at fractional
