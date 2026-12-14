@@ -140,7 +140,7 @@ func (dr *drawer) gradPaint(g *gradRes) gfx.Paint {
 	if g.tmpl == nil || dr.rc == dr.defaultRC {
 		return g.paint
 	}
-	stops := finishStops(g.tmpl, dr.rc)
+	stops := finishStops(g.tmpl, dr.rc, g.linear)
 	switch p := g.paint.(type) {
 	case gfx.LinearGradient:
 		p.Stops = stops
@@ -209,11 +209,18 @@ func (dr *drawer) node(n *node) {
 	for _, g := range n.filters {
 		filters = append(filters, g)
 	}
+	outerMasks := 0
 	if n.mask != nil {
-		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, gfx.SrcOver, filters...)
+		for m := n.mask.outer; m != nil; m = m.outer {
+			b.PushMaskLayer(gfx.Mask{List: dr.maskList(m), Mode: m.mode}, 1, gfx.SrcOver)
+			outerMasks++
+		}
+		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, n.blend, filters...)
 		layer, opacity = true, 1
-	} else if filtered {
-		b.PushLayer(opacity, gfx.SrcOver, filters...)
+	} else if filtered || n.blend != gfx.SrcOver || n.isolate {
+		// mix-blend-mode blends the element's group with what is below it
+		// in the nearest isolated group; isolation: isolate makes one.
+		b.PushLayer(opacity, n.blend, filters...)
 		layer, opacity = true, 1
 	} else if opacity < 1 {
 		// A shape with one solid paint folds its opacity into the color
@@ -238,6 +245,9 @@ func (dr *drawer) node(n *node) {
 		}
 	}
 	if layer {
+		b.PopLayer()
+	}
+	for range outerMasks {
 		b.PopLayer()
 	}
 	popClip(b, n.clip)
@@ -301,30 +311,34 @@ func (dr *drawer) fill(sh *shape, fill shapePaint, opacity float32) {
 // stroke draws the stroke of sh.
 func (dr *drawer) stroke(sh *shape, stroke shapePaint, st gfx.StrokeStyle, opacity float32) {
 	b := dr.b
+	path := sh.path
+	if sh.strokePath != nil {
+		path = *sh.strokePath
+	}
 	switch stroke.kind {
 	case paintColor:
-		b.StrokePath(sh.path, st, stroke.color.MulAlpha(opacity))
+		b.StrokePath(path, st, stroke.color.MulAlpha(opacity))
 	case paintURL:
 		g := stroke.grad
 		if stroke.pat != nil {
-			b.StrokePath(sh.path, st, dr.patPaint(stroke.pat))
+			b.StrokePath(path, st, dr.patPaint(stroke.pat))
 			return
 		}
 		if !g.hasSpace {
-			b.StrokePath(sh.path, st, dr.gradPaint(g))
+			b.StrokePath(path, st, dr.gradPaint(g))
 			return
 		}
 		// The gradient lives in a space the stroke must not be distorted
 		// by: paint it over the stroke's bounds, masked by the stroke.
 		mb := gfx.NewBuilder()
-		mb.StrokePath(sh.path, st, gfx.White)
+		mb.StrokePath(path, st, gfx.White)
 		mask := mb.Finish()
 		inv, ok := g.space.Invert()
 		if !ok || mask.Len() == 0 {
 			return
 		}
 		k := float32(math.Max(float64(st.MiterLimit), math.Sqrt2))
-		local := sh.path.ControlBounds().Outset(st.Width / 2 * k)
+		local := path.ControlBounds().Outset(st.Width / 2 * k)
 		b.PushMaskLayer(gfx.Mask{List: mask, Mode: gfx.MaskAlpha}, 1, gfx.SrcOver)
 		b.PushTransform(g.space)
 		b.FillRect(inv.TransformRect(local), dr.gradPaint(g))

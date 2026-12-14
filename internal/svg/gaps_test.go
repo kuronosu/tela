@@ -1,0 +1,225 @@
+package svg
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/kuronosu/tela/internal/gfx"
+)
+
+// Tests of the gaps the resvg cases showed (ADR-329); TestResvg checks the
+// pixels.
+
+func TestTransformOrigin(t *testing.T) {
+	cases := []struct {
+		in   string
+		want [2]length
+		ok   bool
+	}{
+		{"center", [2]length{{50, uPercent}, {50, uPercent}}, true},
+		{"top", [2]length{{50, uPercent}, {0, uPercent}}, true},
+		{"left", [2]length{{0, uPercent}, {50, uPercent}}, true},
+		{"right bottom", [2]length{{100, uPercent}, {100, uPercent}}, true},
+		{"bottom right", [2]length{{100, uPercent}, {100, uPercent}}, true},
+		{"25% top", [2]length{{25, uPercent}, {0, uPercent}}, true},
+		{"100px 10px 5px", [2]length{{100, uPx}, {10, uPx}}, true},
+		{"10 20", [2]length{{10, uNone}, {20, uNone}}, true},
+		{"top 10px", [2]length{}, false},
+		{"left right", [2]length{}, false},
+		{"", [2]length{}, false},
+		{"1 2 3 4", [2]length{}, false},
+	}
+	for _, c := range cases {
+		got, ok := parseTransformOrigin(c.in)
+		if ok != c.ok || (ok && got != c.want) {
+			t.Errorf("%q: %v %v, want %v %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestCSSTransform(t *testing.T) {
+	cases := []struct {
+		in   string
+		want gfx.Affine
+		ok   bool
+	}{
+		{"scale(2)", gfx.Scale(2, 2), true},
+		{"none", gfx.Identity, true},
+		{"translate(10px, 20px)", gfx.Translate(10, 20), true},
+		{"translateX(5px) translateY(6px)", gfx.Translate(5, 6), true},
+		{"rotate(0.25turn)", gfx.Affine{0, 1, -1, 0, 0, 0}, true},
+		{"rotate(90deg)", gfx.Affine{0, 1, -1, 0, 0, 0}, true},
+		{"rotate(-90 10 10)", gfx.Affine{0, -1, 1, 0, 0, 20}, true},
+		{"scale(2px)", gfx.Identity, false},
+		{"translate(1em)", gfx.Identity, false},
+		{"bogus(1)", gfx.Identity, false},
+	}
+	for _, c := range cases {
+		got, ok := parseCSSTransform(c.in)
+		if ok != c.ok {
+			t.Errorf("%q: ok %v", c.in, ok)
+			continue
+		}
+		for i := range got {
+			if math.Abs(float64(got[i]-c.want[i])) > 1e-5 {
+				t.Errorf("%q: %v, want %v", c.in, got, c.want)
+				break
+			}
+		}
+	}
+}
+
+func TestElementTransforms(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"origin", `<rect width="10" height="10" transform="scale(2)" transform-origin="50 50" fill="#00ff00"/>`, "affine=[2,0,0,2,-50,-50]"},
+		{"css beats the attribute", `<rect width="10" height="10" transform="scale(3)" style="transform: translate(4px, 5px)" fill="#00ff00"/>`, "affine=[1,0,0,1,4,5]"},
+		{"nested svg", `<svg x="1" y="2" width="10" height="10" transform="scale(2)"><rect width="10" height="10" fill="#00ff00"/></svg>`, "affine=[2,0,0,2,2,4]"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := dump(t, svgDoc(c.body), Options{})
+			if !strings.Contains(got, c.want) {
+				t.Errorf("want %s in\n%s", c.want, got)
+			}
+		})
+	}
+}
+
+func TestRootTransform(t *testing.T) {
+	d := mustParse(t, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 100 50" transform="scale(0.5)"><rect width="1" height="1"/></svg>`)
+	got := d.Transform(gfx.RectXYWH(0, 0, 200, 100))
+	// The viewBox scales by 2; the root's scale(0.5) about the center of
+	// its 200x100 size.
+	want := gfx.Affine{1, 0, 0, 1, 50, 25}
+	if got != want {
+		t.Errorf("Transform = %v, want %v", got, want)
+	}
+}
+
+func TestConditionsOutsideSwitch(t *testing.T) {
+	got := dump(t, svgDoc(`<rect systemLanguage="ru-RU" fill="#ff0000" width="1" height="1"/><rect systemLanguage="en-US" fill="#00ff00" width="1" height="1"/>`), Options{})
+	if strings.Contains(got, "#ff0000") || !strings.Contains(got, "#00ff00") {
+		t.Errorf("systemLanguage:\n%s", got)
+	}
+}
+
+func TestMarkupEntities(t *testing.T) {
+	src := `<!DOCTYPE svg [
+	<!ENTITY R "<rect width='1' height='1' fill='#00ff00'/>">
+	<!ENTITY c "#0000ff">
+]>
+<svg xmlns="http://www.w3.org/2000/svg"><g>&R;&R;</g><rect width="2" height="2" fill="&c;"/></svg>`
+	got := dump(t, src, Options{})
+	if strings.Count(got, "paint=#00ff00") != 2 || !strings.Contains(got, "paint=#0000ff") {
+		t.Errorf("entities:\n%s", got)
+	}
+	big := `<!DOCTYPE svg [<!ENTITY R "<g>` + strings.Repeat("<g/>", 1000) + `</g>">]><svg xmlns="http://www.w3.org/2000/svg">` +
+		strings.Repeat("&R;", 300) + `</svg>`
+	if _, err := Parse([]byte(big)); err != ErrTooComplex {
+		t.Errorf("expansion beyond the budget: err = %v", err)
+	}
+}
+
+func TestMaskModeAndBackground(t *testing.T) {
+	m := `<mask id="m"><rect width="10" height="10" fill="#000000"/></mask>`
+	for _, c := range []struct{ style, want string }{
+		{"", "mask=luminance"},
+		{"mask-mode: alpha", "mask=alpha"},
+		{"mask-mode: alpha, luminance", "mask=alpha"},
+		{"mask-mode: alpha, bogus", "mask=luminance"},
+	} {
+		got := dump(t, svgDoc(m+`<rect width="10" height="10" mask="url(#m)" style="`+c.style+`"/>`), Options{})
+		if !strings.Contains(got, c.want) {
+			t.Errorf("%q: want %s in\n%s", c.style, c.want, got)
+		}
+	}
+	got := dump(t, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-5 -5 10 10" style="background-color: #0000ff"/>`, Options{})
+	if !strings.Contains(got, "paint=#0000ff") || !strings.Contains(got, "M-5,-5") {
+		t.Errorf("background:\n%s", got)
+	}
+}
+
+func TestLinearRGBStops(t *testing.T) {
+	stops := linearRGBStops([]gfx.GradientStop{{Offset: 0, Color: gfx.Color{R: 1, A: 1}}, {Offset: 1, Color: gfx.Color{G: 1, A: 1}}})
+	if len(stops) < 10 {
+		t.Fatalf("%d stops", len(stops))
+	}
+	// The midpoint of red to green in linearRGB is about 0.735 in sRGB.
+	for _, s := range stops {
+		if s.Offset == 0.5 && math.Abs(float64(s.Color.R)-0.7354) > 0.002 {
+			t.Errorf("midpoint %v", s.Color)
+		}
+	}
+	got := dump(t, svgDoc(`<mask id="m" color-interpolation="linearRGB"><rect width="10" height="10" fill="#808080"/></mask><rect width="10" height="10" mask="url(#m)"/>`), Options{})
+	if !strings.Contains(got, "luminance(5 cmds") {
+		t.Errorf("a linearRGB mask converts its content:\n%s", got)
+	}
+}
+
+func TestStrokeLinear(t *testing.T) {
+	var p gfx.Path
+	p.MoveTo(gfx.Pt(20, 160))
+	p.CubicTo(gfx.Pt(20.1, 160), gfx.Pt(160, 20), gfx.Pt(160.1, 20))
+	got, ok := strokeLinear(p)
+	if !ok {
+		t.Fatal("a cubic along a line is not stroked as lines")
+	}
+	for _, v := range got.Verbs() {
+		if v == gfx.CubicTo {
+			t.Errorf("a cubic is left: %v", got)
+		}
+	}
+	var c gfx.Path
+	c.MoveTo(gfx.Pt(0, 0))
+	c.CubicTo(gfx.Pt(0, 50), gfx.Pt(100, 50), gfx.Pt(100, 0))
+	if _, ok := strokeLinear(c); ok {
+		t.Error("a curved cubic is stroked as lines")
+	}
+}
+
+func TestPathLengthDashes(t *testing.T) {
+	got := dump(t, svgDoc(`<path d="M0 0H100" stroke="#000000" stroke-dasharray="1 1" stroke-dashoffset="1" pathLength="10"/>`), Options{})
+	if !strings.Contains(got, "dashes=[10,10] dashOffset=10") {
+		t.Errorf("pathLength scales the dashes:\n%s", got)
+	}
+	got = dump(t, svgDoc(`<path d="M0 0H100" stroke="#000000" stroke-dasharray="1 1" pathLength="0"/>`), Options{})
+	if strings.Contains(got, "dashes") {
+		t.Errorf("pathLength 0 drops the dashes:\n%s", got)
+	}
+}
+
+func TestBlendAndIsolation(t *testing.T) {
+	got := dump(t, svgDoc(`<rect width="1" height="1" style="mix-blend-mode: multiply"/><g style="isolation: isolate"><rect width="1" height="1"/></g><rect width="1" height="1" mix-blend-mode="screen" isolation="isolate"/>`), Options{})
+	if strings.Count(got, "PushLayer") != 2 || !strings.Contains(got, "blend=multiply") || strings.Contains(got, "screen") {
+		t.Errorf("mix-blend-mode and isolation in CSS only:\n%s", got)
+	}
+	d := mustParse(t, svgDoc(`<rect width="1" height="1" style="mix-blend-mode: multiply"/>`))
+	b := gfx.NewBuilder()
+	d.Draw(b, gfx.RectXYWH(0, 0, 10, 10), Options{})
+	if l := b.Finish().String(); strings.Count(l, "PushLayer") != 2 {
+		t.Errorf("a document with blend modes is drawn isolated:\n%s", l)
+	}
+}
+
+func TestMarkerCycleThroughUse(t *testing.T) {
+	// usvg copies a use's target: the copy in marker1 draws marker2,
+	// whose copy draws no marker (its references close cycles).
+	src := `<marker id="m1" markerWidth="6" markerHeight="6"><use href="#p1"/></marker>
+<marker id="m2" markerWidth="6" markerHeight="6"><use href="#p1"/></marker>
+<defs><path id="p1" d="M1 1 5 3" stroke="#0000ff" marker-start="url(#m1)" marker-end="url(#m2)"/></defs>
+<path d="M10 10 L90 90" stroke="#008000" marker-start="url(#m1)" marker-end="url(#m2)"/>`
+	got := dump(t, svgDoc(src), Options{})
+	if n := strings.Count(got, "paint=#0000ff"); n != 3 {
+		t.Errorf("the marker path is stroked %d times, want 3:\n%s", n, got)
+	}
+}
+
+func TestDecorationPaintOrder(t *testing.T) {
+	got := dump(t, svgDoc(`<text x="10" y="50" fill="#008000" stroke="#0000ff" paint-order="stroke" text-decoration="underline">T</text>`), Options{Fonts: stdFonts()})
+	// The underline is the first part: stroked, then filled.
+	s, f := strings.Index(got, "StrokePath"), strings.Index(got, "FillPath")
+	if s < 0 || f < 0 || s > f {
+		t.Errorf("the underline takes the paint-order of the text:\n%s", got)
+	}
+}

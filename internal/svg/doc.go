@@ -24,13 +24,18 @@
 // ellipse, line, polyline, polygon; g and a; defs, use (x, y, href and
 // xlink:href) and symbol; linearGradient and radialGradient (units,
 // gradientTransform, href inheritance, pad/reflect/repeat, fx/fy/fr);
-// clipPath and mask; text, tspan, tref and textPath with every text
-// property resvg supports (text.go); opacity, fill-opacity, stroke-opacity; fill, stroke
-// and every stroke property; transform; display and visibility;
-// presentation attributes, the style attribute and style sheets in style
-// elements (type, class, id and universal selectors and their compounds,
-// in selector lists; css.go); inheritance; switch (its first child whose
-// conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
+// clipPath and mask (mask-type, mask-mode, a mask's own mask,
+// color-interpolation linearRGB in masks and gradients); text, tspan, tref
+// and textPath with every text property resvg supports (text.go);
+// opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
+// property (pathLength scales dashes); transform, also on the root and in
+// CSS, about transform-origin (transform.go); mix-blend-mode and
+// isolation; display and visibility; presentation attributes, the style
+// attribute and style sheets in style elements (type, class, id,
+// attribute and universal selectors, :first-child, compounds,
+// combinators, selector lists and specificity; css.go); inheritance;
+// entities with markup; switch and conditional attributes (as usvg
+// evaluates them); CSS units; CSS Color 4 colors
 // without the newer color functions; filter, with every primitive resvg
 // supports and the CSS filter functions (filter.go); image and feImage
 // with PNG, JPEG, GIF, WebP and SVG from data: URLs, or from files
@@ -47,8 +52,9 @@
 // invalid references to clip paths and masks are ignored, an
 // objectBoundingBox gradient on a shape without width or height uses the
 // paint's fallback, a document without viewBox but with a size is scaled
-// to the box it is drawn into, and stroke-linejoin values Chromium does
-// not support (miter-clip, arcs) are dropped.
+// to the box it is drawn into, stroke-linejoin values Chromium does not
+// support (miter-clip, arcs) are dropped, and images and pattern tiles are
+// sampled bilinearly (ADR-329).
 package svg
 
 import (
@@ -76,6 +82,15 @@ type Doc struct {
 
 	rootPaints RootPaints
 
+	// rootT is the root's transform (SVG 2) about its origin, in the
+	// space of the document's Size, outside the viewBox mapping.
+	rootT    gfx.Affine
+	hasRootT bool
+
+	// blends: an element has a mix-blend-mode; Draw isolates the
+	// document, as browsers isolate an SVG image.
+	blends bool
+
 	// imagePixels counts the pixels its images decoded (image.go), those
 	// of the documents it nests included.
 	imagePixels int64
@@ -91,9 +106,10 @@ type textSource struct {
 	root   *element
 	ids    map[string]*element
 	cycles map[*element]uint8
-	cuts   map[*element]uint8
+	cuts   map[cutKey]uint8
 	st     style
 	vp     viewport
+	rect   gfx.Rect
 	defRC  gfx.Color
 	ld     *loader
 
@@ -210,7 +226,27 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 			vp.h = d.height
 		}
 	}
+	d.blends = usesBlend(root)
 	c.rootVP = vp
+	c.rootRect = gfx.Rect{X1: vp.w, Y1: vp.h}
+	if d.hasViewBox {
+		c.rootRect = d.viewBox
+	}
+	if t, ok := ownTransform(root); ok && t != gfx.Identity {
+		// usvg: the root's origin is resolved against its size, and is
+		// 50% 50% by default (CSS's initial value; other elements have
+		// no layout box, so theirs is 0 0).
+		sz := d.Size()
+		svp := viewport{sz.W, sz.H}
+		f := st.fonts()
+		o := [2]length{{50, uPercent}, {50, uPercent}}
+		if rd.hasOrigin {
+			o = rd.origin
+		}
+		ox, oy := o[0].resolve(axisX, svp, f), o[1].resolve(axisY, svp, f)
+		d.rootT = gfx.Translate(ox, oy).Mul(t).Mul(gfx.Translate(-ox, -oy))
+		d.hasRootT = d.rootT != gfx.Identity
+	}
 	c.cuts = c.refCycles(root)
 	if st.displayNone {
 		d.noRender = true
@@ -227,7 +263,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 		d.imagePixels = *ld.budget
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld}
+			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, rect: c.rootRect, defRC: d.defaultRootColor, ld: ld}
 		}
 	}
 	return d, nil
@@ -245,10 +281,46 @@ func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	n, ok := c.effects(n, st, vp)
-	if !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil {
+	empty := !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil
+	if bg, has := c.background(root, st); has && c.err == nil {
+		// Under the root's own effects, as usvg draws it.
+		g := node{kind: kindGroup, opacity: 1, children: []node{bg}}
+		if !empty {
+			g.children = append(g.children, n)
+		}
+		g.deps = depsOf(&g)
+		return g, true
+	}
+	if empty {
 		return node{}, false
 	}
 	return n, true
+}
+
+// background returns the root's background-color as a shape filling its
+// viewBox (or its size without one), as usvg draws it; Chromium also
+// fills the bars that preserveAspectRatio leaves.
+func (c *conv) background(root *element, st *style) (node, bool) {
+	d := declsOf(root)
+	if !d.hasBG {
+		return node{}, false
+	}
+	col := d.bg.c
+	if d.bg.current {
+		col = st.color
+	}
+	if !(col.A > 0) || c.rootRect.Empty() {
+		return node{}, false
+	}
+	var p gfx.Path
+	r := c.rootRect
+	p.MoveTo(gfx.Pt(r.X0, r.Y0))
+	p.LineTo(gfx.Pt(r.X1, r.Y0))
+	p.LineTo(gfx.Pt(r.X1, r.Y1))
+	p.LineTo(gfx.Pt(r.X0, r.Y1))
+	p.Close()
+	sh := &shape{path: p, bbox: r, fill: paintRes{kind: paintColor, color: col, alpha: 1}, stroke: paintRes{kind: paintNone}, order: [3]uint8{orderFill, orderStroke, orderMarkers}}
+	return node{kind: kindShape, sh: sh, opacity: 1}, true
 }
 
 // tree returns the render tree to draw with the fonts of opts: Parse's, or
@@ -273,7 +345,7 @@ func (d *Doc) tree(opts *Options) *node {
 			return t.root
 		}
 	}
-	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld}
+	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, rootRect: s.rect, fonts: fonts, ld: s.ld}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
 	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}
@@ -288,6 +360,19 @@ func (d *Doc) tree(opts *Options) *node {
 		return &d.root
 	}
 	return t.root
+}
+
+// usesBlend reports whether an element of e's tree has a mix-blend-mode.
+func usesBlend(e *element) bool {
+	if declsOf(e).blend != gfx.SrcOver {
+		return true
+	}
+	for _, ch := range e.children {
+		if usesBlend(ch) {
+			return true
+		}
+	}
+	return false
 }
 
 // indexIDs maps ids to elements; the first element with an id wins, like
@@ -363,6 +448,17 @@ func (d *Doc) UsesCurrentColor() bool { return d.root.deps&fromRootColor != 0 }
 // documents too), and without either the user space is px at dst's
 // origin.
 func (d *Doc) Transform(dst gfx.Rect) gfx.Affine {
+	if d.hasRootT {
+		// The root's transform applies in the space of its size, between
+		// the viewBox mapping and the placement into dst.
+		sz := d.Size()
+		s := gfx.Rect{X1: sz.W, Y1: sz.H}
+		inner := gfx.Identity
+		if d.hasViewBox && !d.viewBox.Empty() {
+			inner = viewBoxTransform(d.viewBox, s, d.aspect)
+		}
+		return viewBoxTransform(s, dst, d.aspect).Mul(d.rootT).Mul(inner)
+	}
 	switch {
 	case d.hasViewBox && !d.viewBox.Empty():
 		return viewBoxTransform(d.viewBox, dst, d.aspect)
@@ -396,9 +492,15 @@ func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
 	if clip {
 		b.PushClipRect(dst)
 	}
+	if d.blends {
+		b.PushLayer(1, gfx.SrcOver)
+	}
 	b.PushTransform(d.Transform(dst))
 	dr.node(root)
 	b.PopTransform()
+	if d.blends {
+		b.PopLayer()
+	}
 	if clip {
 		b.PopClip()
 	}
@@ -423,9 +525,15 @@ func (d *Doc) DrawRecorded(b *gfx.Builder, dst gfx.Rect, list *gfx.DisplayList) 
 	if clip {
 		b.PushClipRect(dst)
 	}
+	if d.blends {
+		b.PushLayer(1, gfx.SrcOver)
+	}
 	b.PushTransform(d.Transform(dst))
 	b.AppendList(list, nil)
 	b.PopTransform()
+	if d.blends {
+		b.PopLayer()
+	}
 	if clip {
 		b.PopClip()
 	}
