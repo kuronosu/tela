@@ -31,11 +31,13 @@
 // elements (type, class, id and universal selectors and their compounds,
 // in selector lists; css.go); inheritance; switch (its first child whose
 // conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
-// without the newer color functions.
+// without the newer color functions; filter, with every primitive resvg
+// supports and the CSS filter functions (filter.go; feImage draws
+// elements of the document, not images).
 //
 // Ignored, like browsers ignore what they do not render: images,
-// filters, patterns, markers, foreignObject, animation, scripts and
-// external references, and unknown elements and attributes.
+// patterns, markers, foreignObject, animation, scripts and external
+// references, and unknown elements and attributes.
 //
 // Rendering follows Chromium where SVG leaves room (it is the pixel
 // oracle of the tests): gradients interpolate unpremultiplied colors,

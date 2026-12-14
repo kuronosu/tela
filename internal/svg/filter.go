@@ -1,3 +1,11 @@
+// Copyright 2022 the Resvg Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// The conversion of filters is ported from usvg 0.51's parser/filter.rs
+// (regions, subregions, inputs and results, each primitive's attributes,
+// the filter functions) and its cycle search (parser/svgtree). See
+// THIRD_PARTY.md.
+
 package svg
 
 import (
@@ -13,11 +21,13 @@ import (
 // as usvg converts them (resvg is the reference of the tests), and the
 // CSS filter functions, each a graph of one primitive.
 
-// Limits on filters, beyond which Parse returns ErrTooComplex.
+// Limits on filters: beyond maxFilterPrims, Parse returns ErrTooComplex;
+// a longer filter property is invalid, and longer kernels and tables are
+// dropped or cut. The rasterizer bounds the cost of each graph itself.
 const (
 	maxFilterPrims = 1024 // primitives over all the graphs of a document
 	maxFilterList  = 64   // entries of one filter property
-	maxKernelLen   = 4096 // feConvolveMatrix kernel values
+	maxKernelLen   = 4096 // feConvolveMatrix kernel and transfer table values
 )
 
 // filterItem is an entry of a filter property: url(#id) or a filter
