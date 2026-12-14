@@ -398,5 +398,6 @@
 //
 // # Markers
 //
-// gfx.Marker, a placeholder of composed lists, paints nothing.
+// gfx.Marker and gfx.Bracket, placeholders of composed lists, paint
+// nothing.
 package raster

@@ -25,7 +25,7 @@ func TestEqualDeep(t *testing.T) {
 			PushTransform{Rotate(0.5)},
 			PushLayer{Opacity: 0.5, Filters: []Filter{Blur{2}, Brightness(1.2)}},
 			BackdropFilter{NewRRect(RectXYWH(0, 0, 9, 9), 2), []Filter{Blur{3}}, 1},
-			Marker{3},
+			Marker{ID: 3},
 			PopLayer{},
 		}
 	}
@@ -84,5 +84,59 @@ func TestMarkerAndTags(t *testing.T) {
 	i, read, reach, inFilter := dl.Backdrop(0)
 	if i != 4 || read != RectXYWH(0, 0, 20, 20) || reach != 6 || inFilter {
 		t.Errorf("backdrop %d read %v reach %v in filter %v", i, read, reach, inFilter)
+	}
+}
+
+// TestBracketMarker checks that AppendList hands bracket markers to its
+// callback inside a hidden block (and ordinary ones not), so a pair can
+// open and close a block around what is between them, and that neither is
+// recorded inside a block hidden when recording.
+func TestBracketMarker(t *testing.T) {
+	b := NewBuilder()
+	b.PushClipRect(RectXYWH(10, 10, 20, 20))
+	b.BracketMarker(1)
+	b.Marker(2)
+	b.FillRect(RectXYWH(10, 10, 5, 5), White)
+	b.BracketMarker(3)
+	b.PopClip()
+	b.PushClipRect(Rect{})
+	b.BracketMarker(4)
+	b.PopClip()
+	dl := b.Finish()
+	if dl.Len() != 6 {
+		t.Fatalf("%d commands, want 6 (the bracket under the empty clip dropped):\n%s", dl.Len(), dl)
+	}
+	if m, ok := dl.At(1).(Bracket); !ok || m.ID != 1 {
+		t.Fatalf("command 1 is %v, want Bracket{1}", dl.At(1))
+	}
+	for _, clip := range []Rect{RectXYWH(0, 0, 100, 100), RectXYWH(50, 50, 10, 10)} {
+		hidden := !clip.Intersects(RectXYWH(10, 10, 20, 20))
+		c := NewBuilder()
+		c.PushClipRect(clip)
+		var got []uint32
+		c.AppendList(dl, func(m Marker) {
+			got = append(got, m.ID)
+			if c.Hidden() != hidden {
+				t.Errorf("clip %v: Hidden() is %v at marker %d", clip, c.Hidden(), m.ID)
+			}
+			switch m.ID {
+			case 1:
+				c.PushLayer(0.5, SrcOver)
+			case 3:
+				c.PopLayer()
+			}
+		})
+		c.PopClip()
+		out := c.Finish() // the layer is closed
+		want := []uint32{1, 2, 3}
+		if hidden {
+			want = []uint32{1, 3}
+		}
+		if len(got) != len(want) || got[0] != want[0] || got[len(got)-1] != want[len(want)-1] {
+			t.Errorf("clip %v: markers %v, want %v", clip, got, want)
+		}
+		if hidden != (out.Len() == 0) {
+			t.Errorf("clip %v: %d commands:\n%s", clip, out.Len(), out)
+		}
 	}
 }

@@ -654,7 +654,7 @@ func (e *Encoder) visit(i int, c gfx.Command) {
 		}
 	case gfx.PopTransform, gfx.PopClip:
 		e.stack = e.stack[:len(e.stack)-1]
-	case gfx.Marker:
+	case gfx.Marker, gfx.Bracket:
 		// A placeholder of a composed list: it paints nothing.
 	}
 }

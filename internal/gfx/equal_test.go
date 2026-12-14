@@ -35,7 +35,7 @@ func benchCommands() []Command {
 		PushClipPath{p.Clone(), EvenOdd}, PopClip{},
 		PushLayer{Opacity: 0.5, Filters: []Filter{Blur{2}}}, PopLayer{},
 		BackdropFilter{NewRRect(RectXYWH(0, 0, 9, 9), 2), []Filter{Blur{3}}, 1},
-		Marker{3},
+		Marker{ID: 3},
 	)
 	return cmds
 }
@@ -45,7 +45,7 @@ func benchCommands() []Command {
 func BenchmarkEqual(b *testing.B) {
 	x, y := benchCommands(), benchCommands()
 	z := benchCommands()
-	z[len(z)-1] = Marker{4}
+	z[len(z)-1] = Marker{ID: 4}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {

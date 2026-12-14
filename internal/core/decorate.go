@@ -15,10 +15,10 @@ import (
 // paintSelf paints the decorations of bx under its content: outer
 // shadows, background, inset shadows and border.
 func (p *painter) paintSelf(bx *Box) {
-	if d := p.printDecorOf(bx); d != nil {
+	if d := p.printDecorOf(bx); d != nil && d.deco {
 		// A box around a row a page goes on in (print.go).
 		d.self = p.recordApart(func() { p.paintSelf(bx) })
-		p.b.Marker(d.mark)
+		p.b.Marker(d.id + markSelf)
 		return
 	}
 	cs := bx.pcs
@@ -544,9 +544,9 @@ func (p *painter) paintOutline(bx *Box) {
 	if !hasOutline(cs) {
 		return
 	}
-	if d := p.printDecorOf(bx); d != nil {
+	if d := p.printDecorOf(bx); d != nil && d.deco {
 		d.outline = p.recordApart(func() { p.paintOutline(bx) })
-		p.b.Marker(d.mark | 1)
+		p.b.Marker(d.id + markOutline)
 		return
 	}
 	if pr := p.t.pr; pr != nil {

@@ -136,6 +136,8 @@ func dumpArgs(sb *strings.Builder, c Command) {
 		}
 	case Marker:
 		attr("id", strconv.FormatUint(uint64(c.ID), 10))
+	case Bracket:
+		attr("id", strconv.FormatUint(uint64(c.ID), 10))
 	}
 }
 

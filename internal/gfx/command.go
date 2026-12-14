@@ -302,6 +302,12 @@ type BackdropFilter struct {
 // active where it was recorded, so the blocks around it are kept.
 type Marker struct{ ID uint32 }
 
+// Bracket is a Marker that Builder.AppendList hands to its callback (as the
+// Marker with its ID) even inside a hidden block (Builder.BracketMarker).
+// It is a type of its own so that a Marker stays four bytes: boxed in a
+// Command, one with a small ID does not allocate.
+type Bracket struct{ ID uint32 }
+
 func (FillRect) isCommand()       {}
 func (FillRRect) isCommand()      {}
 func (FillPath) isCommand()       {}
@@ -318,6 +324,7 @@ func (PushLayer) isCommand()      {}
 func (PopLayer) isCommand()       {}
 func (BackdropFilter) isCommand() {}
 func (Marker) isCommand()         {}
+func (Bracket) isCommand()        {}
 
 // Name implementations.
 func (FillRect) Name() string       { return "FillRect" }
@@ -336,6 +343,7 @@ func (PushLayer) Name() string      { return "PushLayer" }
 func (PopLayer) Name() string       { return "PopLayer" }
 func (BackdropFilter) Name() string { return "BackdropFilter" }
 func (Marker) Name() string         { return "Marker" }
+func (Bracket) Name() string        { return "Bracket" }
 
 // stackKind identifies the kind of push/pop pair.
 type stackKind uint8

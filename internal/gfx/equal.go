@@ -99,6 +99,11 @@ func (a Marker) equal(c Command) bool {
 	return ok && a == b
 }
 
+func (a Bracket) equal(c Command) bool {
+	b, ok := c.(Bracket)
+	return ok && a == b
+}
+
 // PaintEqual reports whether two paints are the same paint.
 func PaintEqual(a, b Paint) bool {
 	switch a := a.(type) {
