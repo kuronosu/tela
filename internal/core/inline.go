@@ -87,6 +87,17 @@ func (p *paragraph) fragments() []text.InlineFragment {
 // inline elements or atomic inlines.
 func (p *paragraph) decorated() bool { return len(p.inl) > 0 || len(p.atoms) > 0 }
 
+// outlinedInline reports whether an inline element of the paragraph paints
+// an outline.
+func (p *paragraph) outlinedInline() bool {
+	for k := range p.inl {
+		if cs := p.inlineStyle(k); cs != nil && hasOutline(cs) {
+			return true
+		}
+	}
+	return false
+}
+
 // inlineEdgeWidths are the margins, borders and padding of an inline
 // element's box, in px.
 type inlineEdgeWidths struct {
@@ -264,10 +275,18 @@ func (p *painter) paintParagraph(bx *Box, origin gfx.Point, visible bool) {
 	for _, k := range para.posInl {
 		paintLayer(k)
 	}
-	if !visible {
+	if !visible || bx.ioutl && !outlineRoot(bx) {
+		// The outlines of a paragraph painted in flow are painted by its
+		// outline root, after its in-flow content (paint.go, "Outlines").
 		return
 	}
-	// Outlines, after the content (CSS paints them last).
+	p.paintInlineOutlines(para, origin)
+}
+
+// paintInlineOutlines paints the outlines of the inline elements of
+// paragraph para whose content box is at origin.
+func (p *painter) paintInlineOutlines(para *paragraph, origin gfx.Point) {
+	frags := para.fragments()
 	for i := range frags {
 		f := &frags[i]
 		cs := p.inlinePaintStyle(para, f.Inline)

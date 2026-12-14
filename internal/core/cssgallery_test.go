@@ -289,6 +289,9 @@ func (g *cssGallery) compare(t *testing.T) {
 	}
 	dump := os.Getenv("TELA_CHROMIUM_DUMP")
 	cells := g.cells()
+	skip := map[int]bool{}
+	sid := 0
+	g.root().skipped(&sid, skip)
 	var report strings.Builder
 	for si, scale := range g.scaleList() {
 		img, rects := g.render(t, scale)
@@ -301,6 +304,9 @@ func (g *cssGallery) compare(t *testing.T) {
 		}
 		worst, worstAt := 0.0, ""
 		for k := range rects {
+			if skip[k] {
+				continue // left out (inode.noGeom)
+			}
 			got := make([][4]float64, len(rects[k]))
 			for i, r := range rects[k] {
 				got[i] = [4]float64{float64(r.X0), float64(r.Y0), float64(r.Width()), float64(r.Height())}

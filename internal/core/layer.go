@@ -138,6 +138,9 @@ type layer struct {
 	// clipping ancestor), sc the stacking context that painted it; nil for
 	// other layers.
 	hoist, sc *Box
+	// outl reports a chunk opened for an outline item (hoist: its box)
+	// by its outline root (sc) (paint.go, "Outlines").
+	outl bool
 	// kids are the layers whose markers its list holds, in order; pool
 	// holds the old kids while it is recorded, pi the next one to look at.
 	kids, pool []*layer
@@ -451,9 +454,10 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 		interest = p.interestOf(space)
 	}
 	cull := p.cull && kind != layerDeferred // everything in a deferred layer is recorded
+	outl := p.outlining && kind == layerChunk
 	var l *layer
 	if up != nil && len(up.pool) > 0 {
-		l = up.take(kind, box, space, lead, hoist)
+		l = up.take(kind, box, space, lead, hoist, outl)
 	}
 	if l == nil && kind == layerGroup {
 		l = p.adopt(box, space)
@@ -471,7 +475,7 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 			box.glayer = l
 		}
 	}
-	l.parent, l.lead, l.hoist, l.up = p.space, lead, hoist, up
+	l.parent, l.lead, l.hoist, l.up, l.outl = p.space, lead, hoist, up, outl
 	if up != nil {
 		up.kids = append(up.kids, l)
 	}

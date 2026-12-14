@@ -145,6 +145,14 @@ type Box struct {
 	// (painter.collect skips subtrees without them).
 	ink     gfx.Rect
 	hasPart bool
+	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
+	// an outline, which its outline root paints after its in-flow
+	// content when the box is painted in flow, ioutl that its inline
+	// elements do (a paragraph that does not clip), and outl that a
+	// descendant painted in flow by the same outline root is either:
+	// decided when the box is placed (a style that starts or stops
+	// painting an outline places the boxes again, anim.go).
+	oitem, ioutl, outl bool
 	// blendDesc reports descendants with a mix-blend-mode in the box's
 	// stacking context scope (not inside nested stacking contexts): a
 	// stacking context with them is an isolated group (cssfx.go).
