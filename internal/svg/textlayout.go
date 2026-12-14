@@ -203,7 +203,8 @@ func (c *conv) primaryFace(sp *tspan) *text.Face {
 // textStyleOf returns the text style of a span for package text.
 func textStyleOf(sp *tspan) text.TextStyle {
 	f := &sp.font
-	st := text.TextStyle{Families: f.families, Size: sp.size, Weight: f.weight, Stretch: f.stretch, Language: sp.lang}
+	st := text.TextStyle{Families: f.families, Size: sp.size, Weight: f.weight, Stretch: f.stretch, Language: sp.lang,
+		NoOpticalSize: f.noOpsz}
 	switch {
 	case f.italic:
 		st.Style = text.StyleItalic

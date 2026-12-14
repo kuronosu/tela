@@ -472,6 +472,7 @@ type fontSpec struct {
 	features  []featureSetting
 	numeric   string // font-variant-numeric
 	variation []variationSetting
+	noOpsz    bool // font-optical-sizing: none
 }
 
 type featureSetting struct {
@@ -908,6 +909,9 @@ func (c *conv) fontOf(t *telem) fontSpec {
 	}
 	if v, _, ok := a.find(tFontVariationSettings); ok {
 		f.variation = parseVariationSettings(v)
+	}
+	if v, _, ok := a.find(tFontOpticalSizing); ok {
+		f.noOpsz = v == "none"
 	}
 	return f
 }

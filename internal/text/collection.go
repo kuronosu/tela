@@ -39,6 +39,9 @@ type Query struct {
 	// set after the ones weight, stretch, style and the optical size give.
 	// Matching ignores them.
 	Variations []Variation
+	// NoOpticalSize is CSS font-optical-sizing: none: the opsz axis stays
+	// at its default instead of following the font size.
+	NoOpticalSize bool
 }
 
 // Variation is the value of a variation axis of a font (CSS
@@ -84,7 +87,8 @@ func (q Query) stretch() float32 {
 // the same name.
 //
 // Variable faces are instantiated per optical size: CSS
-// font-optical-sizing: auto sets opsz to the font size in CSS pixels, and
+// font-optical-sizing: auto sets opsz to the font size in CSS pixels (none,
+// Query.NoOpticalSize, leaves it at the axis default), and
 // the Collection rounds it to whole pixels (clamped to the axis), so a
 // typeface has at most one instance per (weight, stretch, style, pixel
 // size) used. Instances are interned for the life of the Collection's
@@ -473,8 +477,12 @@ func (c *Collection) StyleFace(st *TextStyle) *Face {
 // instance returns the face of tf for q at size.
 func instance(tf *Typeface, q Query, size float32) *Face {
 	inst := Instance{Weight: q.weight(), Stretch: q.stretch()}
+	var px float32 // the size rounded to whole pixels
 	if size > 0 && size == size && !math.IsInf(float64(size), 0) {
-		inst.OpticalSize = float32(math.Round(float64(size)))
+		px = float32(math.Round(float64(size)))
+	}
+	if !q.NoOpticalSize {
+		inst.OpticalSize = px
 	}
 	switch q.Style {
 	case StyleItalic:
@@ -494,8 +502,8 @@ func instance(tf *Typeface, q Query, size float32) *Face {
 		}
 	}
 	// The weight or slope the face lacks is synthesized (synth.go), with
-	// the rounded size of the optical size.
-	inst.SyntheticBold, inst.SyntheticOblique = synthesis(tf, q, inst, inst.OpticalSize)
+	// the rounded size.
+	inst.SyntheticBold, inst.SyntheticOblique = synthesis(tf, q, inst, px)
 	return tf.Face(inst)
 }
 
@@ -640,7 +648,7 @@ type candidates struct {
 // queryKey is the cache key of a query at an optical size: the families,
 // length-prefixed, then the style values.
 func queryKey(q Query, opsz float32) string {
-	n := 15
+	n := 16
 	for _, f := range q.Families {
 		n += len(f) + binary.MaxVarintLen64
 	}
@@ -653,6 +661,11 @@ func queryKey(q Query, opsz float32) string {
 	b = append(b, byte(q.Style))
 	b = binary.LittleEndian.AppendUint32(b, math.Float32bits(q.stretch()))
 	b = binary.LittleEndian.AppendUint32(b, math.Float32bits(opsz))
+	if q.NoOpticalSize {
+		b = append(b, 1)
+	} else {
+		b = append(b, 0)
+	}
 	if r := cjkRegion(q.Lang); r != "" {
 		// Only the region of a CJK language changes the candidates.
 		b = append(b, r...)

@@ -400,3 +400,27 @@ func TestTextFontSizeAdjust(t *testing.T) {
 		t.Errorf("letter-spacing 1em: moves the glyph by %g, want 64", b-a)
 	}
 }
+
+// TestTextOpticalSizing checks font-optical-sizing: auto sets opsz to the
+// font size, none leaves the axis at its default; CSS only, inherited, as
+// in Chromium 159.
+func TestTextOpticalSizing(t *testing.T) {
+	for _, tt := range []struct {
+		body string
+		opsz bool
+	}{
+		{`<text x="10" y="50" font-family="Inter" font-size="32">Text</text>`, true},
+		{`<text x="10" y="50" font-family="Inter" font-size="32" style="font-optical-sizing: none">Text</text>`, false},
+		{`<g style="font-optical-sizing: none"><text x="10" y="50" font-family="Inter" font-size="32">Text</text></g>`, false},
+		{`<text x="10" y="50" font-family="Inter" font-size="32" font-optical-sizing="none">Text</text>`, true},
+	} {
+		runs := glyphRuns(t, parseText(t, tt.body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+		if len(runs) == 0 {
+			t.Fatalf("%s: no glyph runs", tt.body)
+		}
+		name := runs[0].Font.(*text.Face).FontName()
+		if strings.Contains(name, "opsz 32") != tt.opsz {
+			t.Errorf("%s: face %s, want opsz 32: %v", tt.body, name, tt.opsz)
+		}
+	}
+}

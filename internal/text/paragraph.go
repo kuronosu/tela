@@ -343,6 +343,8 @@ type TextStyle struct {
 	// font-variation-settings), applied after those of Weight, Stretch
 	// and Style.
 	Variations []Variation
+	// NoOpticalSize is CSS font-optical-sizing: none (Query.NoOpticalSize).
+	NoOpticalSize bool
 	// Language is a BCP 47 tag (HTML's lang, ADR-269), used by shaping
 	// (locl: the Japanese, Chinese or Korean forms of a pan-CJK font), by
 	// font fallback (Query.Lang: the CJK families of its region first) and
@@ -369,7 +371,8 @@ func (s *TextStyle) query() Query {
 	if len(fams) == 0 {
 		fams = []string{"sans-serif"}
 	}
-	return Query{Families: fams, Weight: s.Weight, Style: s.Style, Stretch: s.Stretch, Lang: s.Language, Variations: s.Variations}
+	return Query{Families: fams, Weight: s.Weight, Style: s.Style, Stretch: s.Stretch, Lang: s.Language, Variations: s.Variations,
+		NoOpticalSize: s.NoOpticalSize}
 }
 
 func (s *TextStyle) paint() gfx.Paint {
@@ -385,7 +388,7 @@ func (s *TextStyle) shapesLike(t *TextStyle) bool {
 	return slices.Equal(s.Families, t.Families) && s.size() == t.size() &&
 		s.Weight == t.Weight && s.Style == t.Style && s.Stretch == t.Stretch &&
 		s.LetterSpacing == t.LetterSpacing && slices.Equal(s.Features, t.Features) && slices.Equal(s.Variations, t.Variations) &&
-		s.Numeric == t.Numeric && s.Language == t.Language
+		s.Numeric == t.Numeric && s.Language == t.Language && s.NoOpticalSize == t.NoOpticalSize
 }
 
 // Span applies a style to the bytes [Start, End) of the paragraph text.
