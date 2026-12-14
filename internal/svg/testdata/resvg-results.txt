@@ -1002,7 +1002,7 @@ painting/stroke-width/default	pass	mean=0.008 bad=0.000%
 painting/stroke-width/negative	fail	mean=1.528 bad=1.600%
 painting/stroke-width/percentage	pass	mean=0.000 bad=0.000%
 painting/stroke-width/zero	pass	mean=0.000 bad=0.000%
-painting/stroke/control-points-clamping-1	fail	mean=0.194 bad=0.104%
+painting/stroke/control-points-clamping-1	pass	mean=0.112 bad=0.007%
 painting/stroke/control-points-clamping-2	pass	mean=0.039 bad=0.000%
 painting/stroke/currentColor-without-a-parent	pass	mean=0.000 bad=0.000%
 painting/stroke/funcIRI-to-unsupported-element	pass	mean=0.000 bad=0.000%
@@ -1011,7 +1011,7 @@ painting/stroke/gradient-with-objectBoundingBox-on-path-without-a-bbox-1	pass	me
 painting/stroke/gradient-with-objectBoundingBox-on-path-without-a-bbox-2	pass	mean=0.002 bad=0.000%
 painting/stroke/gradient-with-objectBoundingBox-on-shape-without-a-bbox	pass	mean=0.002 bad=0.000%
 painting/stroke/line-as-curve-1	pass	mean=0.046 bad=0.000%
-painting/stroke/line-as-curve-2	fail	mean=0.217 bad=0.219%
+painting/stroke/line-as-curve-2	pass	mean=0.032 bad=0.000%
 painting/stroke/linear-gradient	pass	mean=0.005 bad=0.000%
 painting/stroke/linear-gradient-on-text	fail	mean=0.175 bad=0.088%
 painting/stroke/named-color	pass	mean=0.003 bad=0.000%

@@ -48,6 +48,7 @@ type node struct {
 // shape is a filled and stroked path.
 type shape struct {
 	path         gfx.Path
+	strokePath   *gfx.Path // the path to stroke when it differs (strokeLinear)
 	bbox         gfx.Rect // fill bounding box, in the shape's local space
 	fill, stroke paintRes
 	rule         gfx.FillRule
@@ -599,6 +600,9 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
 	}
 	sh.stroke0 = strokeStyle(st, vp)
+	if sp, ok := strokeLinear(path); ok {
+		sh.strokePath = &sp
+	}
 	sh.order = c.paintOrder(e)
 	sh.markers = c.shapeMarkers(e, st, sh, vp, cut)
 	return node{kind: kindShape, sh: sh}, true
