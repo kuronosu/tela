@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"image"
 	"runtime"
-	"time"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
