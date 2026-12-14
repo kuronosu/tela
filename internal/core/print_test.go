@@ -700,6 +700,63 @@ func TestPrintParallelFlows(t *testing.T) {
 			[]string{"5: 0-250 808080, 250-300 00ff00", "50: 0-240 ff00ff, 240-250 808080, 250-300 00ff00",
 				"300: 0-60 ffff00, 60-250 808080, 250-300 00ff00"})
 	})
+	t.Run("container decorations", func(t *testing.T) {
+		// A gradient of the row's container (or of an ancestor of it)
+		// behind items whose rests differ spans the strips as one, where
+		// the row's fragment is: on page 2 the right item's rest is 40px,
+		// the left one's 240, and the stitched box is 200+240 tall (stops
+		// at 110, 220 and 330; Chromium's anti-aliased rows at the stops
+		// are not checked).
+		g4 := "bg-linear-[#ff0000_25%,#00ff00_25%,#00ff00_50%,#0000ff_50%,#0000ff_75%,#ffff00_75%]"
+		kh := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+		e240 := func(classes string) Node {
+			return div(Class(classes+" h-[240px] text-transparent text-[16px] leading-[20px]"), Text("x"))
+		}
+		black := block("50", "bg-[#000000]")
+		page1 := []string{"50: 0-99 cccccc, 100-220 ff00ff, 220-300 00ff00", "150: 0-99 cccccc, 100-210 ff0000, 211-300 00ff00",
+			"350: 0-99 cccccc, 100-210 ff0000, 211-300 00ff00"}
+		rest := "0-20 00ff00, 21-130 0000ff, 131-240 ffff00, 240-290 000000, 290-300 ffffff"
+		page2 := []string{"50: 0-240 ff00ff, 240-290 000000, 290-300 ffffff", "150: " + rest, "250: " + rest, "350: " + rest}
+		for _, root := range []Node{
+			div(sp, div(Class(flex+" "+g4), div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1")), black),
+			div(sp, div(Class(grid+" "+g4), div(kh(), kh(), kh()), e240("")), black),
+			div(sp, div(Class("px-[10px] "+g4), div(Class(flex), div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1"))), black),
+		} {
+			want(t, pagesOf(t, root), page1, page2)
+		}
+		// With padding: 200+250 tall.
+		rest = "0-25 00ff00, 26-137 0000ff, 138-250 ffff00, 250-300 000000"
+		want(t, pagesOf(t, div(sp, div(Class(flex+" p-[10px] "+g4), div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1")), black)),
+			[]string{"50: 0-99 cccccc, 100-110 ff0000, 110-230 ff00ff, 230-300 00ff00", "150: 0-99 cccccc, 100-212 ff0000, 213-300 00ff00"},
+			[]string{"50: 0-240 ff00ff, 240-250 ffff00, 250-300 000000", "150: " + rest, "250: " + rest, "350: " + rest})
+		// The item around a nested row, on a page where the outer row goes
+		// on and breaks again (an item of six blocks of 120px beside it).
+		var six []Child
+		for range 6 {
+			six = append(six, block("120", "bg-[#00ffff]"))
+		}
+		inner := div(Class(flex), div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1"))
+		rest = "0-20 00ff00, 21-130 0000ff, 131-240 ffff00, 240-300 ffffff"
+		want(t, pagesOf(t, div(sp, div(Class(flex), div(Class("flex-[2] "+g4), inner), div(append([]Child{Class("flex-1")}, six...)...)), black)),
+			[]string{"100: 0-99 cccccc, 100-210 ff0000, 211-300 00ff00", "300: 0-100 cccccc, 100-220 00ffff, 220-300 ffffff"},
+			[]string{"30: 0-240 ff00ff, 240-300 ffffff", "100: " + rest, "230: " + rest, "300: 0-240 00ffff, 240-300 ffffff"},
+			[]string{"100: 0-300 ffffff", "300: 0-240 00ffff, 240-300 ffffff"},
+			[]string{"100: 0-120 ffffff, 120-170 000000, 170-300 ffffff", "300: 0-120 00ffff, 120-170 000000, 170-300 ffffff"})
+		// A color and a bottom border: at the end of the row's fragment.
+		rest = "0-240 808080, 240-246 ff0000, 246-276 000000, 276-300 ffffff"
+		want(t, pagesOf(t, div(sp, div(Class(flex+" bg-[#808080] border-b-[6px] border-[#ff0000]"), div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1")),
+			block("30", "bg-[#000000]"))),
+			[]string{"50: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "300: 0-100 cccccc, 100-300 808080"},
+			[]string{"50: 0-240 ff00ff, 240-246 ff0000, 246-276 000000, 276-300 ffffff", "150: " + rest, "300: " + rest})
+		// An outline goes around the row's fragment, in every strip (the
+		// outline below the last fragment, which Chromium draws over the
+		// box after it, is not checked: Tela paints a box's outline with
+		// the box).
+		want(t, pagesOf(t, div(sp, div(Class("mx-[20px] "+flex+" rounded-[20px] outline-4 outline-[#ff0000] bg-[#808080]"),
+			div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1")), black)),
+			[]string{"100: 0-95 cccccc, 96-100 ff0000, 100-220 ff00ff, 220-295 808080, 296-300 ff0000", "300: 0-95 cccccc, 96-100 ff0000, 100-295 808080, 296-300 ff0000"},
+			[]string{"100: 0-4 ff0000, 4-239 ff00ff, 244-290 000000", "300: 0-4 ff0000, 4-239 808080, 244-290 000000"})
+	})
 	t.Run("forced break in an item", func(t *testing.T) {
 		// A forced break inside an item breaks the row at the page's end
 		// even when the row fits the page: the other items go on to their

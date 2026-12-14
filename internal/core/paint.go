@@ -156,6 +156,9 @@ type painter struct {
 	// paintSelf paints, nil for none.
 	page   int
 	stitch *stitch
+	// apart: a box's decorations are being recorded in a list of their
+	// own (printDecorOf).
+	apart bool
 }
 
 // paintItem is a box painted by its stacking context out of tree order.

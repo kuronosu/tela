@@ -617,6 +617,10 @@ func (t *Tree) composite() *gfx.DisplayList {
 // composeLayer appends the layer of marker m where it stands.
 func (t *Tree) composeLayer(m gfx.Marker) {
 	L := &t.lay
+	if m.ID&printDecorMark != 0 {
+		t.composeDecor(m.ID) // the decorations of a box on pages (print.go)
+		return
+	}
 	if int(m.ID) >= len(L.layers) {
 		return
 	}
@@ -643,17 +647,20 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 			// A page shows its part of the document, and the bands of
 			// the table headers and footers it repeats (print.go).
 			if parts := t.printSlices(l); parts != nil {
-				for _, sl := range parts {
+				for i := range parts {
+					sl := &parts[i]
 					dl := l.dl
 					if sl.list != nil {
 						dl = sl.list // the fragments below the page's part
 					}
+					t.pr.cur = sl
 					b.PushClipRect(sl.clip)
 					b.PushTransform(gfx.Translate(in.d.X, in.d.Y+sl.dy))
 					b.AppendList(dl, L.marker)
 					b.PopTransform()
 					b.PopClip()
 				}
+				t.pr.cur = nil
 				break
 			}
 		}
