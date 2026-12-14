@@ -221,3 +221,81 @@ func TestMaskRegionExact(t *testing.T) {
 		}
 	}
 }
+
+// A mask with backdrop filters inside a layer of filter graphs under a
+// rotation is drawn in filter space, where its surface is cut around the
+// graph's surface (filterBase), not the destination, whose pixels are
+// device space: under a half turn about a point far from the origin, the
+// two are thousands of pixels apart. The half turn maps pixel centers to
+// pixel centers, so the layer gives the pixels of the same list without
+// it, turned.
+func TestMaskInRotatedGraph(t *testing.T) {
+	const c = 1432 // the center of the content, in local space
+	far := gfx.Rect{X0: c - 900, Y0: c - 900, X1: c + 900, Y1: c + 900}
+	mask := build(func(b *gfx.Builder) {
+		b.FillRect(far, gfx.LinearGradient{Start: gfx.Pt(c-40, c-30), End: gfx.Pt(c+40, c+20), Stops: stops(rose, sky.WithAlpha(0.3), amber, indigo.WithAlpha(0.6))})
+		for k := range 9 {
+			x := float32(c + k*14 - 60)
+			b.FillRect(gfx.Rect{X0: x, Y0: c - 900, X1: x + 5, Y1: c + 900}, gfx.White.WithAlpha(float32(k%3+1)/3))
+		}
+		b.BackdropFilter(gfx.NewRRect(far, 0), gfx.Blur{StdDev: 4})
+		b.FillRRect(gfx.NewRRect(gfx.RectXYWH(c-20, c-18, 30, 20), 6), gfx.Black.WithAlpha(0.7))
+	})
+	region := gfx.Rect{X0: c - 32, Y0: c - 32, X1: c + 32, Y1: c + 32}
+	graph := &gfx.FilterGraph{Region: region, Prims: []gfx.FilterPrim{
+		{Op: gfx.FeOffset{DX: 3, DY: -2}, In: []gfx.FilterInput{gfx.SourceGraphic}, Subregion: region},
+	}}
+	list := func(m gfx.Affine) *gfx.DisplayList {
+		return build(func(b *gfx.Builder) {
+			b.PushTransform(m)
+			b.PushLayer(1, gfx.SrcOver, graph)
+			b.PushMaskLayer(gfx.Mask{List: mask, Mode: gfx.MaskLuminance}, 1, gfx.SrcOver)
+			b.FillRect(far, gfx.LinearGradient{Start: gfx.Pt(c-50, c), End: gfx.Pt(c+50, c), Stops: stops(indigo, amber)})
+			b.FillRRect(gfx.NewRRect(gfx.RectXYWH(c-28, c+4, 50, 24), 8), slate)
+			b.PopLayer()
+			b.PopLayer()
+			b.PopTransform()
+		})
+	}
+	// Device = 2c - local: the content's center is device pixel c, and
+	// filter space is local - 2c, so device pixel (x, y) is filter pixel
+	// (-1-x, -1-y).
+	turned := list(gfx.Affine{-1, 0, 0, -1, 2 * c, 2 * c})
+	dest := image.Rect(c-32, c-32, c+32, c+32)
+	got := image.NewRGBA(dest)
+	NewRenderer().Render(got, turned, Options{Workers: 1})
+	// Without the half turn, on the destination turned.
+	plain := image.NewRGBA(image.Rect(-dest.Max.X, -dest.Max.Y, -dest.Min.X, -dest.Min.Y))
+	NewRenderer().Render(plain, list(gfx.Translate(-2*c, -2*c)), Options{Workers: 1})
+	changed := false
+	for y := dest.Min.Y; y < dest.Max.Y; y++ {
+		for x := dest.Min.X; x < dest.Max.X; x++ {
+			g, w := pixel(got, x, y), pixel(plain, -1-x, -1-y)
+			if g != w {
+				t.Fatalf("(%d, %d) is %v, unturned %v", x, y, g, w)
+			}
+			changed = changed || g.A != 0
+		}
+	}
+	if !changed {
+		t.Fatal("nothing drawn")
+	}
+	// A region, and a larger destination, give the same pixels.
+	for _, opts := range []struct {
+		bounds, region image.Rectangle
+	}{
+		{dest, image.Rect(c-5, c+3, c+20, c+9)},
+		{image.Rect(c-300, c-200, c+100, c+300), dest},
+	} {
+		img := image.NewRGBA(opts.bounds)
+		NewRenderer().Render(img, turned, Options{Workers: 1, Region: opts.region})
+		r := opts.region.Intersect(dest)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if g, w := pixel(img, x, y), pixel(got, x, y); g != w {
+					t.Fatalf("destination %v, region %v: (%d, %d) is %v, want %v", opts.bounds, opts.region, x, y, g, w)
+				}
+			}
+		}
+	}
+}
