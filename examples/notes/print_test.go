@@ -106,10 +106,16 @@ func TestPrintedPagesText(t *testing.T) {
 			t.Errorf("the PDF has %q of the window", s)
 		}
 	}
-	// A heading is never the last line of a page (break-after-avoid).
+	// A heading is never the last line of a page (break-after-avoid); the
+	// page's number is after it, in the bottom margin.
 	headings := []string{"Goals", "Decisions", "Open questions", "Schedule", "Checklist", "Build and release", "After the release"}
 	for i, pg := range pages {
 		lines := strings.Split(strings.TrimSpace(pg), "\n")
+		if got, want := strings.TrimSpace(lines[len(lines)-1]), fmt.Sprintf("Page %d of 4", i+1); got != want {
+			t.Errorf("page %d ends with %q, want its number %q", i+1, got, want)
+		} else {
+			lines = lines[:len(lines)-1]
+		}
 		last := strings.TrimSpace(lines[len(lines)-1])
 		for _, h := range headings {
 			if last == h {
@@ -256,6 +262,20 @@ func TestPrintFromACard(t *testing.T) {
 	a.AnswerPrintDialog(desktop.PrintResult{Printed: true})
 	a.ExpectText("Sent Groceries to the printer")
 	a.ExpectValue(titleBox, "Q4 plan") // the open note did not change
+}
+
+// A note on one page has no page number.
+func TestOnePageUnnumbered(t *testing.T) {
+	a := openLong(t)
+	a.Click(card("Groceries"), telatest.Right())
+	a.Click(printItem)
+	d := a.PrintDialogs()
+	if len(d) != 1 || d[0].Pages != 1 {
+		t.Fatalf("dialogs = %+v, want one page of Groceries", d)
+	}
+	if text := pdftest.Text(t, d[0].PDF); strings.Contains(text, "Page 1") {
+		t.Errorf("a note on one page is numbered: %q", text)
+	}
 }
 
 // A desktop with no print dialog says what to do.

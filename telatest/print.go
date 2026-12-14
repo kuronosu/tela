@@ -21,7 +21,8 @@ import (
 // ([tela.Paginate]) as the app would on its UI thread: with the app's
 // fonts, theme, class aliases and root class, in the light color scheme
 // unless opts says otherwise. It is a new tree of the root, built from
-// its first state, not the window's. It fails the test on an error.
+// its first state, not the window's (an app prints what its window shows
+// with tela.Snapshot). It fails the test on an error.
 func (a *App) Document(opts tela.PDFOptions) *tela.Document {
 	a.tb.Helper()
 	a.mustRun()

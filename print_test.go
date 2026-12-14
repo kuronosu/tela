@@ -190,3 +190,38 @@ func TestDocumentDrawPageBand(t *testing.T) {
 		}
 	}
 }
+
+func TestExportPDFPageNumbers(t *testing.T) {
+	opts := reportOptions
+	opts.Header = func(page, pages int) tela.Node {
+		return Div(Class("flex h-full items-end px-12 pb-2 text-xs text-neutral-500"), Text("Quarterly report"))
+	}
+	opts.Footer = func(page, pages int) tela.Node {
+		return Div(Class("flex h-full items-start justify-end px-12 pt-2 text-xs text-neutral-500"), Textf("Page %d of %d", page, pages))
+	}
+	doc, err := tela.Paginate(report(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := doc.WritePDF(&buf); err != nil {
+		t.Fatal(err)
+	}
+	pages := strings.Split(strings.TrimRight(pdftest.Text(t, buf.Bytes()), "\f"), "\f")
+	if len(pages) != doc.Pages() || len(pages) < 3 {
+		t.Fatalf("pdftotext finds %d pages, want %d (at least 3)", len(pages), doc.Pages())
+	}
+	for i, pg := range pages {
+		if want := fmt.Sprintf("Page %d of %d", i+1, len(pages)); !strings.Contains(pg, want) {
+			t.Errorf("page %d has no %q: %q", i+1, want, pg)
+		}
+		if !strings.HasPrefix(strings.TrimSpace(pg), "Quarterly report") {
+			t.Errorf("page %d does not start with its header: %q", i+1, pg)
+		}
+	}
+	// No room for the footer: an error that says so.
+	opts.Margin.Bottom = 0
+	if _, err := tela.Paginate(report(), opts); err == nil || !strings.Contains(err.Error(), "bottom margin") {
+		t.Errorf("a footer without a bottom margin: err = %v", err)
+	}
+}

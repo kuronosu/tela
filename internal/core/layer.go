@@ -639,14 +639,19 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 	L.compCur = idx
 	switch l.kind {
 	case layerChunk:
-		// A page shows its part of the document (print.go).
-		var slice gfx.Rect
-		cut := false
 		if t.pr != nil {
-			slice, cut = t.printClip(l)
-		}
-		if cut {
-			b.PushClipRect(slice)
+			// A page shows its part of the document, and the bands of
+			// the table headers and footers it repeats (print.go).
+			if parts := t.printSlices(l); parts != nil {
+				for _, sl := range parts {
+					b.PushClipRect(sl.clip)
+					b.PushTransform(gfx.Translate(in.d.X, in.d.Y+sl.dy))
+					b.AppendList(l.dl, L.marker)
+					b.PopTransform()
+					b.PopClip()
+				}
+				break
+			}
 		}
 		// A sticky or floating space's chunk always has its translation,
 		// so that the damage sees it move when its offset starts or stops
@@ -658,9 +663,6 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 		b.AppendList(l.dl, L.marker)
 		if moved {
 			b.PopTransform()
-		}
-		if cut {
-			b.PopClip()
 		}
 	case layerDeferred:
 		p := painter{t: t, b: b, scale: float64(t.scale)}

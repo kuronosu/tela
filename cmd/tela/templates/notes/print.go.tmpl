@@ -14,19 +14,18 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Printing and PDF export of a note (ADR-328, ADR-327).
+// Printing and PDF export of a note (ADR-328, ADR-327, ADR-330).
 //
-// The page is a tree of its own, not the window with print: classes. The
-// window is a three-pane screen with hooks, refs, a textarea and scroll
-// containers, none of which means anything on paper, and tela.Paginate
-// builds its tree from the root's first state anyway, so the live screen
-// could not be printed as it is: the note has to be given to it as props.
-// Once the note is a prop, a small component that lays out exactly what a
-// page needs (the title, the date, the Markdown of the preview) is simpler
-// than hiding the rest of the screen with print:hidden, and its page breaks
-// can be set where the content is made (printStyle). The Markdown is the
-// same kit.Markdown the Preview shows, so what is printed is what the
-// preview shows.
+// The page is a tree of its own, not the window with print: classes, nor
+// the window as it shows (tela.Snapshot). The window is a three-pane screen
+// with a textarea and scroll containers, none of which means anything on
+// paper, and the preview pane prints only what it scrolls to. The note is
+// in the store, so it is given to tela.Paginate as a prop, and a small
+// component that lays out exactly what a page needs (the title, the date,
+// the Markdown of the preview) is simpler than hiding the rest of the
+// screen with print:hidden; its page breaks are set where the content is
+// made (printStyle). The Markdown is the same kit.Markdown the Preview
+// shows, so what is printed is what the preview shows.
 
 // pageMargin is 2 cm, in logical pixels (96 per inch).
 const pageMargin = 2 * 96 / 2.54
@@ -54,8 +53,9 @@ func paperFor(locale string) string {
 }
 
 // printOptions are the page, margins and metadata of a note's document:
-// the paper of the system's locale, 2 cm margins, light as paper is, and a
-// white page (the theme's background is stone) whose text is the theme's.
+// the paper of the system's locale, 2 cm margins, light as paper is, a
+// white page (the theme's background is stone) whose text is the theme's,
+// and the page numbers in the bottom margin.
 func printOptions(n Note) tela.PDFOptions {
 	return tela.PDFOptions{
 		Format:    paperFor(i18n.Locale()),
@@ -64,7 +64,18 @@ func printOptions(n Note) tela.PDFOptions {
 		Subject:   n.Folder,
 		Keywords:  strings.Join(n.Tags(), ", "),
 		RootClass: "bg-white text-foreground",
+		Footer:    pageNumber,
 	}
+}
+
+// pageNumber is the footer of a page: "Page 2 of 4", centered in the
+// bottom margin, a little above its middle. A note on one page has none.
+func pageNumber(page, pages int) tela.Node {
+	if pages < 2 {
+		return nil
+	}
+	return Div(Class("flex h-full items-start justify-center pt-5 text-xs text-muted-foreground"),
+		Textf("Page %d of %d", page, pages))
 }
 
 // pdfName is the name Export as PDF suggests: the heading, safe for every
@@ -172,8 +183,12 @@ func (p printer) Print(n Note) {
 		p.Toast.Error("Could not lay the note out for printing", kit.ToastDescription(err.Error()))
 		return
 	}
+	// The PDF is written off the UI thread; the dialog opens when it is.
 	err = desktop.Print(doc, func(r desktop.PrintResult, err error) {
 		switch {
+		case errors.Is(err, desktop.ErrUnsupported):
+			p.Toast.Error("This desktop cannot print", kit.ToastDescription(
+				"Printing needs the XDG Desktop Portal with its print service (xdg-desktop-portal and a backend such as xdg-desktop-portal-gtk). Export as PDF works without it."))
 		case err != nil:
 			p.Toast.Error("Could not print the note", kit.ToastDescription(err.Error()))
 		case r.Printed:
@@ -181,11 +196,7 @@ func (p printer) Print(n Note) {
 		}
 		// Canceled: nothing to say.
 	}, desktop.Parent(p.Win))
-	switch {
-	case errors.Is(err, desktop.ErrUnsupported):
-		p.Toast.Error("This desktop cannot print", kit.ToastDescription(
-			"Printing needs the XDG Desktop Portal with its print service (xdg-desktop-portal and a backend such as xdg-desktop-portal-gtk). Export as PDF works without it."))
-	case err != nil:
+	if err != nil {
 		p.Toast.Error("Could not show the print dialog", kit.ToastDescription(err.Error()))
 	}
 }

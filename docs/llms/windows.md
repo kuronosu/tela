@@ -162,12 +162,14 @@ func Editor() tela.Node {
 }
 ```
 
-**Printing and PDF.** `tela.Paginate(root, opts)` lays a component out on pages (its own tree, built from its first state: pass the data as props) and returns a `*tela.Document` (`Pages`, `WritePDF(w)`, `RenderPage(i, dpi)`); `tela.ExportPDF(w, root, opts)` writes the PDF at once; `desktop.Print(doc, done, opts...)` shows the OS's print dialog. `tela.PDFOptions` has Puppeteer's names: `Format` (`"Letter"` default, `"A4"`...) or `Width`/`Height` in px, `Landscape`, `Margin: tela.PDFMargin{...}` (px), `Scale`, `Title`; the app's fonts and theme, light unless `ColorScheme`. Classes: `print:hidden` (last, so it beats `flex`), `break-before-page`, `break-inside-avoid`, `break-after-avoid`. Pages break between lines and boxes; fixed elements repeat.
+**Printing and PDF.** `tela.Paginate(root, opts)` lays a component out on pages (its own tree, from its first state: pass data as props) and returns a `*tela.Document` (`Pages`, `WritePDF(w)`, `RenderPage(i, dpi)`); `tela.Snapshot(ref)` (in a handler) is the window as it shows; `tela.ExportPDF(w, root, opts)` writes the PDF; `desktop.Print(doc, done, opts...)` writes the PDF off the UI thread, then opens the print dialog (errors reach `done`). `tela.PDFOptions` has Puppeteer's names: `Format` (`"Letter"` default, `"A4"`...) or `Width`/`Height` in px, `Landscape`, `Margin: tela.PDFMargin{...}` (px), `Scale`, `Title`, `Header`/`Footer` (in the margins); the app's fonts and theme, light unless `ColorScheme`. Classes: `print:hidden` (last, so it beats `flex`), `break-before-page`, `break-inside-avoid`, `break-after-avoid`, `table-header-group` (repeats on each page; kit's Table has it). Pages break between lines and boxes; fixed elements repeat.
 
 ```go
-doc, err := tela.Paginate(Div(Class("p-4 break-inside-avoid"), Text("Invoice 42")), tela.PDFOptions{Format: "A4", Title: "Invoice 42"})
+opts := tela.PDFOptions{Format: "A4", Margin: tela.PDFMargin{Bottom: 40},
+	Footer: func(p, n int) tela.Node { return Div(Textf("Page %d of %d", p, n)) }}
+doc, err := tela.Paginate(Div(Class("p-4 break-inside-avoid"), Text("Invoice 42")), opts)
 if err == nil {
-	fmt.Println(doc.Pages()) // then desktop.Print(doc, func(r desktop.PrintResult, err error) {...}): !r.Printed, nil error is cancel
+	fmt.Println(doc.Pages()) // then desktop.Print(doc, done): !r.Printed, nil error: canceled
 }
 ```
 

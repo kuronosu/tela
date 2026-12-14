@@ -584,15 +584,18 @@ if err != nil {
     return err
 }
 desktop.Print(doc, func(r desktop.PrintResult, err error) {
-    if err == nil && r.Printed {
+    switch {
+    case errors.Is(err, desktop.ErrUnsupported):
+        setStatus("This desktop cannot print; export a PDF instead")
+    case err == nil && r.Printed:
         setStatus("Sent to the printer")
     }
 })
 ```
 
-The dialog starts with the document's paper and orientation, and names the job with [`Title`](#func-title), else the document's title; [`Parent`](#func-parent) makes it modal to a window. The other options are ignored. On Linux and macOS the OS prints the document's PDF; on Windows Tela draws each page at the printer's resolution, off the UI thread.
+The dialog starts with the document's paper and orientation, and names the job with [`Title`](#func-title), else the document's title; [`Parent`](#func-parent) makes it modal to a window. The other options are ignored. On Linux and macOS the OS prints the document's PDF; on Windows Tela draws each page at the printer's resolution. Both happen off the UI thread: the PDF is written on a goroutine of its own, while the app goes on running frames, and the dialog opens when it is done.
 
-Same rules as [`OpenFile`](#func-openfile): call it on the UI thread; done runs later on the UI thread, exactly once, with Printed false and a nil error when the user canceled. The returned error says the dialog could not be shown (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal with printing), and done is then never called. Tests answer the dialog with telatest's App.AnswerPrintDialog.
+Call it on the UI thread. It returns at once; done runs later on the UI thread, exactly once: with Printed false and a nil error when the user canceled, and with the error when the PDF could not be written or the dialog could not be shown (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal with printing). The returned error says no app runs, and done is then never called. Tests answer the dialog with telatest's App.AnswerPrintDialog.
 
 ### func ReadClipboard
 
