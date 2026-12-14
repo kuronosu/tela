@@ -102,6 +102,8 @@ const (
 	dSetTasks             // app, tasks
 	dAddRecentDocument    // app, path
 	dClearRecentDocuments // app
+	// Version 21 (print.go, ADR-327).
+	dPrint // dialog: print job; answer: print result
 )
 
 // Outcome codes of a desktop call.
@@ -665,6 +667,8 @@ func (h *Host) serveDesktop(c *Child, op uint8, token uint32, d *dec, result *fu
 			return err
 		}
 		return h.setAppMenu(c, menu, items, call)
+	case dPrint:
+		return h.servePrint(c, token, d, call, answer)
 	}
 	return fmt.Errorf("remote: unknown desktop operation %d", op)
 }

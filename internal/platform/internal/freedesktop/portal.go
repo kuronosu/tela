@@ -209,9 +209,21 @@ func openerEnv(env []string, token string) []string {
 
 // request is a portal request waiting for its Response signal. finish
 // runs on a godbus goroutine with the answer (uris nil and err nil:
-// canceled) and returns the callback for the UI thread.
+// canceled) and returns the callback for the UI thread. A request of
+// another interface than FileChooser (print.go) sets answer instead,
+// which gets the Response's code and results, or the error of a call
+// that failed.
 type request struct {
 	finish func(uris []string, err error) func()
+	answer func(code uint32, results map[string]dbus.Variant, err error) func()
+}
+
+// failed returns the UI thread's callback of a request whose call failed.
+func (r *request) failed(err error) func() {
+	if r.answer != nil {
+		return r.answer(0, nil, err)
+	}
+	return r.finish(nil, fmt.Errorf("freedesktop: the file dialog failed: %w", err))
 }
 
 // portalFilter is a FileChooser filter: (sa(us)), a name and a list of
@@ -329,26 +341,41 @@ func (d *Desktop) choose(method string, minVersion uint32, opts platform.FileDia
 	return d.prepared(opts.Parent, false, func(parent, _ string) error {
 		// Modal only with a parent to be modal to.
 		o["modal"] = dbus.MakeVariant(parent != "")
-		d.tokens++
-		token := fmt.Sprintf("tela%d", d.tokens)
-		path := requestPath(conn.Names()[0], token)
-		o["handle_token"] = dbus.MakeVariant(token)
-
-		req := &request{finish: finish}
-		d.mu.Lock()
-		d.requests[path] = req
-		d.mu.Unlock()
-		if err := addMatch(conn, responseMatch(path)...); err != nil {
-			d.mu.Lock()
-			delete(d.requests, path)
-			d.mu.Unlock()
-			return fmt.Errorf("freedesktop: cannot subscribe to the portal's answer: %w", err)
-		}
-		ch := make(chan *dbus.Call, 1)
-		conn.Object(portalName, portalPath).Go(ifaceFileChooser+"."+method, 0, ch, parent, opts.Title, o)
-		go d.awaitRequest(conn, path, ch)
-		return nil
+		return d.sendRequest(conn, &request{finish: finish}, o, nil, ifaceFileChooser+"."+method, parent, opts.Title, o)
 	}, func(err error) { finish(nil, err)() }, nil)
+}
+
+// sendRequest calls a portal method that answers with a Request: it sets
+// the handle token in o (the call's options, among args), subscribes to
+// the Response signal at the request's predictable handle path, then
+// calls method with args and waits for the reply on a goroutine.
+// replied, if not nil, runs on that goroutine once the call was answered
+// (or failed), before the request goes on. UI thread.
+func (d *Desktop) sendRequest(conn *dbus.Conn, req *request, o map[string]dbus.Variant, replied func(), method string, args ...any) error {
+	d.tokens++
+	token := fmt.Sprintf("tela%d", d.tokens)
+	path := requestPath(conn.Names()[0], token)
+	o["handle_token"] = dbus.MakeVariant(token)
+
+	d.mu.Lock()
+	d.requests[path] = req
+	d.mu.Unlock()
+	if err := addMatch(conn, responseMatch(path)...); err != nil {
+		d.mu.Lock()
+		delete(d.requests, path)
+		d.mu.Unlock()
+		return fmt.Errorf("freedesktop: cannot subscribe to the portal's answer: %w", err)
+	}
+	ch := make(chan *dbus.Call, 1)
+	conn.Object(portalName, portalPath).Go(method, 0, ch, args...)
+	go func() {
+		c := <-ch
+		if replied != nil {
+			replied()
+		}
+		d.awaitRequest(conn, path, c)
+	}()
+	return nil
 }
 
 // requestPath is the handle path the portal gives a request:
@@ -367,9 +394,9 @@ func responseMatch(path dbus.ObjectPath) []dbus.MatchOption {
 	}
 }
 
-// awaitRequest handles the reply to a FileChooser call (godbus goroutine).
-func (d *Desktop) awaitRequest(conn *dbus.Conn, path dbus.ObjectPath, ch chan *dbus.Call) {
-	c := <-ch
+// awaitRequest handles the reply c to a call that answers with a Request
+// (godbus goroutine).
+func (d *Desktop) awaitRequest(conn *dbus.Conn, path dbus.ObjectPath, c *dbus.Call) {
 	if c.Err != nil {
 		d.mu.Lock()
 		req := d.requests[path]
@@ -377,7 +404,7 @@ func (d *Desktop) awaitRequest(conn *dbus.Conn, path dbus.ObjectPath, ch chan *d
 		d.mu.Unlock()
 		conn.RemoveMatchSignal(responseMatch(path)...)
 		if req != nil {
-			d.push(item{fn: req.finish(nil, fmt.Errorf("freedesktop: the file dialog failed: %w", c.Err))})
+			d.push(item{fn: req.failed(c.Err)})
 		}
 		return
 	}
@@ -419,7 +446,12 @@ func (d *Desktop) onResponse(conn *dbus.Conn, s *dbus.Signal) {
 	)
 	if dbus.Store(s.Body, &code, &results) != nil {
 		err = errors.New("freedesktop: the portal sent an invalid answer")
-	} else {
+	}
+	if req.answer != nil {
+		d.push(item{fn: req.answer(code, results, err)})
+		return
+	}
+	if err == nil {
 		switch code {
 		case 0:
 			if v, ok := results["uris"]; ok {
