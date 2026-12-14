@@ -256,16 +256,26 @@ func TestPrintFromACard(t *testing.T) {
 	a := openLong(t)
 	a.Click(card("Groceries"), telatest.Right())
 	a.Click(printItem)
+	if d := a.PrintDialogs(); len(d) != 1 || d[0].Title != "Groceries" || d[0].Pages != 1 {
+		t.Fatalf("dialogs = %+v, want one page of Groceries", d)
+	}
+	a.AnswerPrintDialog(desktop.PrintResult{Printed: true})
+	a.ExpectText("Sent Groceries to the printer")
+	a.ExpectValue(titleBox, "Q4 plan") // the open note did not change
+}
+
+// A note on one page has no page number.
+func TestOnePageUnnumbered(t *testing.T) {
+	a := openLong(t)
+	a.Click(card("Groceries"), telatest.Right())
+	a.Click(printItem)
 	d := a.PrintDialogs()
-	if len(d) != 1 || d[0].Title != "Groceries" || d[0].Pages != 1 {
+	if len(d) != 1 || d[0].Pages != 1 {
 		t.Fatalf("dialogs = %+v, want one page of Groceries", d)
 	}
 	if text := pdftest.Text(t, d[0].PDF); strings.Contains(text, "Page 1") {
 		t.Errorf("a note on one page is numbered: %q", text)
 	}
-	a.AnswerPrintDialog(desktop.PrintResult{Printed: true})
-	a.ExpectText("Sent Groceries to the printer")
-	a.ExpectValue(titleBox, "Q4 plan") // the open note did not change
 }
 
 // A desktop with no print dialog says what to do.

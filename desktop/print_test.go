@@ -133,6 +133,25 @@ func TestPrintUnsupported(t *testing.T) {
 	}
 }
 
+func TestPrintWriteFails(t *testing.T) {
+	// A writer that fails or panics off the UI thread: done gets the error,
+	// and no dialog opens.
+	for name, write := range map[string]func(*tela.Document, io.Writer) error{
+		"error": func(*tela.Document, io.Writer) error { return errors.New("disk on fire") },
+		"panic": func(*tela.Document, io.Writer) error { panic("disk on fire") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer desktop.SetWritePDF(write)()
+			app := printer(t)
+			app.Click(telatest.ByRole("button", "Print"))
+			app.ExpectText("disk on fire")
+			if len(app.PrintDialogs()) != 0 {
+				t.Error("a dialog opened")
+			}
+		})
+	}
+}
+
 func TestPrintNoApp(t *testing.T) {
 	doc, err := tela.Paginate(invoice(), tela.PDFOptions{})
 	if err != nil {
