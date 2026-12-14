@@ -30,7 +30,8 @@ Vector output on the `DisplayList`. Owner's scope (2026-12-13): all of resvg's t
 - [ ] SVG text: `text`, `tspan`, `tref`, `textPath`, positions, anchors, baselines, spacing, `textLength`, decorations, fonts, vertical writing modes; `internal/svg` moves above `internal/text` (ADR-321)
 - [ ] SVG filters: every `fe*` primitive and filter functions, a filter-graph layer in `gfx`, the CPU rasterizer runs it, the GPU takes its result from the CPU (ADR-322)
 - [ ] SVG images (`data:` and files beside the document), patterns and markers (ADR-323)
-- [ ] A vector PDF writer over the DisplayList: fonts embedded as subsets, text selectable, gradients, clip, opacity, blend, masks; what PDF cannot express rasterized (ADR-324); checked with poppler and Ghostscript
+- [x] A vector PDF writer over the DisplayList (`internal/gfx/pdf`, ADR-324): fonts as TrueType CID subsets, text selectable (glyph runs carry text and clusters), gradients, clip, opacity, blend, masks; filters, blurred shadows and backdrops rasterized; checked with poppler and Ghostscript
+- [ ] `raster.Render` runs out of memory on a mask holding a `BackdropFilter` with huge bounds (`renderMask` allocates the union of the mask list's bounds, up to 2^21 px square); the PDF writer reaches it when it rasterizes such a layer
 - [ ] Pages: a tree laid out at page width and cut into pages, `break-before`/`break-after`/`break-inside` and the `print:` variant, `tela.ExportPDF`, `telatest` support
 - [x] Print dialogs in the platform layer (contract v19, ADR-327): the portal's Print on Linux, `PrintDlgEx` and pages rasterized at printer DPI through GDI on Windows, `NSPrintOperation` drawing the PDF with CoreGraphics on macOS; headless fake, remote protocol 21
 - [ ] The public `desktop.Print` over `Desktop.Print`, the PDF writer and the pages (add "printing (ADR-327)" to §5's desktop line)
