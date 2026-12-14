@@ -125,10 +125,11 @@ func (l *Layout) shape() {
 	pt := &l.text
 	n := len(pt.runes)
 	// The bidi input: the text, with the control codes of the bidi spans
-	// (bidiInput) when there are some.
+	// and of the inlines with a unicode-bidi (bidiInput) when there are
+	// some.
 	in, idx := pt.runes, []int32(nil)
-	if len(l.bidi) > 0 {
-		in, idx = bidiInput(pt, l.bidi)
+	if len(l.bidi) > 0 || l.bidiInl != nil {
+		in, idx = bidiInput(pt, l.bidi, l.bidiInl)
 	}
 	switch l.para.Direction {
 	case DirectionRTL:

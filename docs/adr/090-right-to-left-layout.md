@@ -1,7 +1,7 @@
 # ADR-090: Right-to-left layout
 
 - **Date:** 2026-10-21
-- **Status:** Accepted
+- **Status:** Accepted. Inline `Dir` isolation done by ADR-332.
 
 ## Decision
 
