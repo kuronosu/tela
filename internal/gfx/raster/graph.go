@@ -160,12 +160,13 @@ func (r *Renderer) pushGraphLayer(i int, c gfx.PushLayer, op uint8) {
 		return
 	}
 	// The cut: the clips around the layer, within the destination (resvg
-	// cuts filter regions to its canvas, grown by twice its size).
+	// cuts filter regions to its canvas, grown by twice its size), or
+	// inside a layer of filter graphs within its surface: r.bound and the
+	// current transform are then in its filter space, which a rotation or
+	// a lowered resolution makes other than device space.
 	lim := r.bound
-	if !r.dest.Empty() {
-		lim = lim.Intersect(r.dest)
-	} else if r.target != nil { // a color glyph's sprite
-		lim = lim.Intersect(r.target.Rect)
+	if base := r.filterBase(); !base.Empty() {
+		lim = lim.Intersect(base)
 	}
 	gl, surf := r.graphSpace(c.Filters, lim)
 	if surf.Empty() {
@@ -190,7 +191,8 @@ func (r *Renderer) pushGraphLayer(i int, c gfx.PushLayer, op uint8) {
 
 // graphSpace returns the filter space of a graph layer under the current
 // transform and its surface: the graphs' regions within lim (device
-// pixels, region independent) grown by graphCutMargin times its size.
+// pixels, or inside a layer of filter graphs the pixels of its filter
+// space; region independent) grown by graphCutMargin times its size.
 func (r *Renderer) graphSpace(fs []gfx.Filter, lim image.Rectangle) (gl graphLayer, surf image.Rectangle) {
 	gs := make([]*gfx.FilterGraph, len(fs))
 	for k, f := range fs {
