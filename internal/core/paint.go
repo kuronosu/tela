@@ -126,7 +126,9 @@ import (
 // by the box's opacity on its own (and not drawn at opacity 0): the
 // filtered backdrop at opacity a, then the box's content in a layer at
 // opacity a, which is how Chromium composites them (ADR-084). The box's
-// filters and blend mode do not apply to its backdrop.
+// filters and blend mode do not apply to its backdrop. On pages, the
+// effects of some boxes are bracket markers that each slice of a page
+// pushes for it (print.go, "Painting").
 //
 // # Pixel snapping
 //
@@ -180,8 +182,11 @@ type painter struct {
 	page   int
 	stitch *stitch
 	// apart: a box's decorations are being recorded in a list of their
-	// own (printDecorOf).
+	// own (printDecorOf). dy: the effects and overflow clips pushed are
+	// moved down by dy (composeDecor: from where the document's list draws
+	// a box to where its row's fragment is).
 	apart bool
+	dy    float32
 	// oitems is a stack of the outline items being painted (each outline
 	// root uses the part it appended), outlining reports that they are:
 	// the chunks it opens are theirs.
@@ -881,8 +886,11 @@ func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 		}
 		here = false
 		p.odep(c)
-		if p.pushOverflowClip(c) {
+		switch p.openOverflowClip(c) {
+		case clipPushed:
 			act |= 2
+		case clipBracket:
+			act |= 4
 		}
 		p.acts = append(p.acts, act)
 	}
@@ -911,6 +919,9 @@ func (p *painter) unwind(astart int) {
 	for k := len(p.acts) - 1; k >= astart; k-- {
 		if p.acts[k]&2 != 0 {
 			p.b.PopClip()
+		}
+		if p.acts[k]&4 != 0 {
+			p.closeOverflowClip(clipBracket)
 		}
 		if p.acts[k]&1 != 0 {
 			p.leave()
@@ -1117,7 +1128,7 @@ func (p *painter) outlineBody(e *Box) {
 // is its content layer (layer.go): painted unscrolled in a list of its
 // own, which the compositor moves by the scroll offset.
 func (p *painter) paintInner(bx *Box) {
-	clipped := clipsOverflow(bx.pcs) && p.pushOverflowClip(bx)
+	clipped := p.openOverflowClip(bx)
 	st := enterSame
 	if s := bx.scr; s != nil && s.chunked {
 		st = p.enter(s, bx, nil, nil)
@@ -1130,9 +1141,7 @@ func (p *painter) paintInner(bx *Box) {
 		p.innerBody(bx)
 		p.leave()
 	}
-	if clipped {
-		p.b.PopClip()
-	}
+	p.closeOverflowClip(clipped)
 }
 
 // innerBody paints the content and the in-flow children of bx in the list
@@ -1171,11 +1180,13 @@ func (p *painter) innerBody(bx *Box) {
 // ---------------------------------------------------------------------
 // Effects and clips.
 
-// effect kinds pushed by pushEffects.
+// effect kinds pushed by pushEffects; pushedBracket: a bracket marker
+// instead (print.go, printDecor).
 const (
 	pushedTransform = 1 << iota
 	pushedClip
 	pushedLayer
+	pushedBracket
 )
 
 // pushEffects opens the transform, the clip path and the layer of a
@@ -1186,6 +1197,11 @@ const (
 func (p *painter) pushEffects(bx *Box) int {
 	if bx == p.t.rootBox {
 		return 0
+	}
+	if d := p.printDecorOf(bx); d != nil && d.fx {
+		// Pushed where each page shows the box (print.go).
+		p.b.BracketMarker(d.id + markFX)
+		return pushedBracket
 	}
 	cs := bx.pcs
 	pops := 0
@@ -1201,6 +1217,7 @@ func (p *painter) pushEffects(bx *Box) int {
 		// (ADR-084). It is drawn outside the layer, which would be its
 		// backdrop root, so it is faded by itself, as Chromium does.
 		if g := p.geom(bx); !g.border.Rect.Empty() {
+			g.border.Rect = g.border.Rect.Translate(0, p.dy)
 			p.b.BackdropFilterOpacity(g.border, cs.Opacity, cs.BackdropFilter.List()...)
 		}
 	}
@@ -1208,7 +1225,7 @@ func (p *painter) pushEffects(bx *Box) int {
 		// The mask multiplies the group after its filters, before its
 		// opacity and blending (CSS: filter, clip, mask, opacity).
 		if m, ok := p.cssMask(bx); ok {
-			p.b.PushMaskLayer(gfx.Mask{List: m, Mode: gfx.MaskAlpha}, cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
+			p.b.PushMaskLayer(gfx.Mask{List: p.moved(m), Mode: gfx.MaskAlpha}, cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
 			return pops | pushedLayer
 		}
 	}
@@ -1220,6 +1237,10 @@ func (p *painter) pushEffects(bx *Box) int {
 }
 
 func (p *painter) popEffects(pops int) {
+	if pops&pushedBracket != 0 {
+		p.b.BracketMarker(printDecorMark + markClose)
+		return
+	}
 	if pops&pushedLayer != 0 {
 		p.b.PopLayer()
 	}
@@ -1236,15 +1257,65 @@ func clipsOverflow(cs *style.ComputedStyle) bool {
 	return cs.OverflowX.Clips() || cs.OverflowY.Clips()
 }
 
-// pushOverflowClip pushes the overflow clip of bx (overflowClip). It
-// reports whether it pushed one: the root's (the viewport's) is not pushed
-// when it covers the whole window.
+// What openOverflowClip opened.
+const (
+	clipNone    = iota
+	clipPushed  // the clip
+	clipBracket // a bracket marker (print.go, printDecor)
+)
+
+// openOverflowClip opens the overflow clip of bx when it clips its
+// overflow: pushed (pushOverflowClip), or, for a box around a row a page
+// goes on in, a bracket marker, pushed where each page shows the box
+// (print.go). It returns what closeOverflowClip closes.
+func (p *painter) openOverflowClip(bx *Box) uint8 {
+	switch {
+	case !clipsOverflow(bx.pcs):
+		return clipNone
+	case bx != p.t.rootBox:
+		if d := p.printDecorOf(bx); d != nil && d.oclip {
+			p.b.BracketMarker(d.id + markClip)
+			return clipBracket
+		}
+	}
+	if p.pushOverflowClip(bx) {
+		return clipPushed
+	}
+	return clipNone
+}
+
+// closeOverflowClip closes what openOverflowClip opened.
+func (p *painter) closeOverflowClip(c uint8) {
+	switch c {
+	case clipPushed:
+		p.b.PopClip()
+	case clipBracket:
+		p.b.BracketMarker(printDecorMark + markClose)
+	}
+}
+
+// moved returns list l moved down by p.dy.
+func (p *painter) moved(l *gfx.DisplayList) *gfx.DisplayList {
+	if p.dy == 0 || l == nil {
+		return l
+	}
+	b := p.t.lay.builder()
+	b.PushTransform(gfx.Translate(0, p.dy))
+	b.AppendList(l, nil)
+	b.PopTransform()
+	return p.finishMask(b)
+}
+
+// pushOverflowClip pushes the overflow clip of bx (overflowClip), moved
+// down by p.dy. It reports whether it pushed one: the root's (the
+// viewport's) is not pushed when it covers the whole window.
 func (p *painter) pushOverflowClip(bx *Box) bool {
 	c := p.overflowClip(bx)
 	if bx == p.t.rootBox && c.IsRect() && c.Rect.ContainsRect(gfx.Rect{X1: p.t.viewport.W, Y1: p.t.viewport.H}) {
 		// The viewport's clip is the window: nothing to cut.
 		return false
 	}
+	c.Rect = c.Rect.Translate(0, p.dy)
 	if c.IsRect() {
 		p.b.PushClipRect(c.Rect)
 	} else {

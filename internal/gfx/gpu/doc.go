@@ -48,7 +48,7 @@
 //   - PushClipRect, PushClipRRect and PushClipPath, nested in any way: the
 //     scissor, one shape in the instance, and one clip mask in the
 //     coverage atlas that holds the product of the others (clip.go).
-//   - PushTransform and Marker.
+//   - PushTransform, Marker and Bracket.
 //   - PushLayer and PopLayer: the layer is drawn into an offscreen target
 //     and composited by an instance that paints its pixels, with its
 //     opacity, its mask and its blend mode or Porter-Duff operator, through

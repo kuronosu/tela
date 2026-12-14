@@ -147,19 +147,29 @@ import (
 // and overflow clip have them only at the box's real ends), the fragments
 // stitched together around the page's own (a page shows the edges of the
 // fragments next to its own that reach into it), as Chromium masks and
-// outlines them. The lists recorded before the cuts are known
+// outlines them. Its clip path is resolved in each fragment too, in a
+// reference box from the fragment's top as tall as the fragments stitched
+// together (Chromium's). The lists recorded before the cuts are known
 // are recorded again for them, each page's fragment clipped to the part of
 // the document it shows. That list is one for all of a page's slices; in
 // an item's strip, below a row a page goes on in, the boxes around the
-// row (its container and their ancestors in the row's flow) draw their
-// decorations and outlines where the row's fragment is, not shifted with
-// the item, as Chromium does (a gradient or an image of the container
-// spans the strips as one): these are lists of their own, a marker each in
-// the document's list (printDecor), drawn in the strip at the row's shift,
-// and the page's own fragment alone for a box split across pages, whose
-// fragments the strips of the rest of a row overlap (an item goes on from
-// above the end of the page before). Their effects (a mask, a clip path)
-// and overflow clips are the document's list's, shifted with the item.
+// row (its container and their ancestors in the row's flow) are drawn
+// where the row's fragment is, not shifted with the item, as Chromium
+// draws the container's fragment with the items in it (a gradient or an
+// image of the container spans the strips as one, a mask or a clip path
+// is the same in every strip): their decorations and outlines are lists of
+// their own, a marker each in the document's list (printDecor), drawn in
+// the strip at the row's shift, and the page's own fragment alone for a
+// box split across pages, whose fragments the strips of the rest of a row
+// overlap (an item goes on from above the end of the page before). Their
+// effects that depend on where they are (a clip path, a mask, a backdrop
+// filter) and overflow clips, and those of every split box with a clip
+// path or a mask, are bracket markers around what they apply to
+// (gfx.Builder.BracketMarker), which each slice pushes for its page's own
+// fragment, at the row's shift in an item's strip (composeDecor); a
+// repeated band, for the fragment its rows are in. Opacity, filters and
+// blending stay in the document's list: moved, a strip would show the
+// same.
 // The last page is clipped at the end of its content area, not at the
 // document's end: the ink of its boxes below the end (a shadow, an
 // outline) shows, as in Chromium.
@@ -487,33 +497,54 @@ type printState struct {
 	// stitch holds the boxes split across pages whose backgrounds, masks
 	// or outlines are painted per fragment (stitches).
 	stitch map[*Box]*stitch
-	// decor holds the boxes whose decorations and outlines are drawn
-	// apart (printDecor), decors them by index; page is the page being
-	// composed, cur the slice of the document being composed.
+	// decor holds the boxes drawn apart from the document's list
+	// (printDecor), decors them by index; page is the page being
+	// composed, cur the slice of the document being composed, fx what the
+	// open bracket markers pushed (composeDecor), innermost last.
 	decor  map[*Box]*printDecor
 	decors []*printDecor
 	page   int
 	cur    *printSlice
+	fx     []int
 }
 
-// printDecor is a box around a row that a page goes on in (the row's
-// container, or an ancestor of it in the row's flow) whose decorations
-// (paintSelf) and outline are drawn apart from the document's list: there
-// a marker each (mark), here self and outline as the document's list would
-// draw them. An item's strip below the row draws them at the row's shift
-// (printSlice.around: composeDecor), and, for a box split across pages,
-// its fragment on the page alone (onPage: pself and pout, for page).
+// printDecor is a box that the slices of a page draw apart from the
+// document's list, each where and as its page shows it (composeDecor): a
+// box around a row that a page goes on in (the row's container, or an
+// ancestor of it in the row's flow), and a box split across pages with a
+// clip path or a mask. The decorations (paintSelf) and outline of a box
+// around a row (deco) are lists of their own: there a marker each, here
+// self and outline as the document's list would draw them. Its effects
+// (fx: a clip path, a mask, a backdrop filter) and the overflow clip of a
+// box around a row (oclip) are bracket markers there, an opening one
+// before what they apply to and a closing one after it, which the
+// composer pushes and pops. An item's strip below the row draws them at
+// the row's shift (printSlice.around), and, for a box split across pages,
+// its fragment on the page alone (onPage: pself and pout, for page; the
+// effects of every split box).
 type printDecor struct {
-	bx            *Box
-	mark          uint32
-	self, outline *gfx.DisplayList
-	page          int
-	pself, pout   *gfx.DisplayList
+	bx              *Box
+	id              uint32
+	deco, fx, oclip bool
+	self, outline   *gfx.DisplayList
+	page            int
+	pself, pout     *gfx.DisplayList
 }
 
-// printDecorMark marks the markers of printDecor lists: the index of the
-// box times two, plus one for the outline.
+// printDecorMark marks the markers of printDecor boxes: the index of the
+// box times eight, plus what the marker stands for (markSelf...). A
+// closing bracket (markClose) has no index.
 const printDecorMark = 1 << 31
+
+// What a printDecor marker stands for.
+const (
+	markSelf    = iota // the decorations
+	markOutline        // the outline
+	markFX             // opens the effects
+	markClip           // opens the overflow clip
+	markClose          // closes the innermost one opened
+	markKinds   = 8
+)
 
 // printAround is a box of printState.decor in an item's strip: dy moves it
 // from where the strip draws the document to where the row's fragment is.
@@ -529,8 +560,15 @@ func decorated(cs *style.ComputedStyle) bool {
 		len(cs.BoxShadows) > 0 || hasBorderWidth(cs) || hasOutline(cs))
 }
 
+// placedFX reports whether a box with style cs has effects that depend on
+// where it is painted (a clip path, a mask, a backdrop filter) and no
+// transform (which would make it monolithic on pages).
+func placedFX(cs *style.ComputedStyle) bool {
+	return cs.Transform.IsIdentity() && (!cs.ClipPath.IsNone() || !cs.Mask.IsNone() || !cs.BackdropFilter.IsEmpty())
+}
+
 // printDecorOf returns the box's printDecor when the painter records the
-// document's list and the box draws its decorations apart, else nil.
+// document's list and the box is drawn apart, else nil.
 func (p *painter) printDecorOf(bx *Box) *printDecor {
 	if pr := p.t.pr; pr != nil && pr.decor != nil && p.page == 0 && p.layer != nil && !p.apart {
 		return pr.decor[bx]
@@ -570,22 +608,34 @@ func (d *printDecor) onPage(t *Tree, page int, outline bool) *gfx.DisplayList {
 	return *l
 }
 
-// composeDecor appends the list of the printDecor marker id where the
-// marker is: in an item's strip that the box is around, at the row's
-// shift, and its fragment on the page alone for a box split across pages
-// (the strips of a row's rests overlap the part of the box the page before
-// shows); elsewhere as the document's list would draw it.
+// composeDecor composes the printDecor marker id where the marker is: in
+// an item's strip that the box is around, at the row's shift, and its
+// fragment on the page alone for a box split across pages (the strips of a
+// row's rests overlap the part of the box the page before shows);
+// elsewhere its decorations as the document's list would draw them. An
+// opening bracket pushes the box's effects or overflow clip, for the
+// fragment of a split box on the page (the one a repeated band's rows are
+// in, for a band), as Chromium applies them to each fragment; the closing
+// one pops them.
 func (t *Tree) composeDecor(id uint32) {
 	pr := t.pr
-	i := int(id&^printDecorMark) >> 1
-	if pr == nil || i >= len(pr.decors) {
+	if pr == nil {
 		return
 	}
-	d, outline := pr.decors[i], id&1 != 0
-	dl := d.self
-	if outline {
-		dl = d.outline
+	kind := id % markKinds
+	if kind == markClose {
+		if n := len(pr.fx); n > 0 {
+			p := painter{t: t, b: t.lay.comp}
+			p.popEffects(pr.fx[n-1])
+			pr.fx = pr.fx[:n-1]
+		}
+		return
 	}
+	i := int(id&^printDecorMark) / markKinds
+	if i >= len(pr.decors) {
+		return
+	}
+	d := pr.decors[i]
 	dy, in := float32(0), false
 	if sl := pr.cur; sl != nil {
 		for _, a := range sl.around {
@@ -595,10 +645,36 @@ func (t *Tree) composeDecor(id uint32) {
 			}
 		}
 	}
+	b := t.lay.comp
+	if kind == markFX || kind == markClip {
+		pops := pushedClip
+		switch {
+		case b.Hidden():
+			// Nothing of it shows: a block for the closing bracket.
+			b.PushClipRect(gfx.Rect{})
+		default:
+			page := pr.page
+			if s, sl := pr.stitch[d.bx], pr.cur; s != nil && sl != nil && sl.band {
+				page = s.pageAt(sl.src)
+			}
+			p := painter{t: t, b: b, scale: float64(t.scale), page: page + 1, dy: dy}
+			if kind == markFX {
+				pops = p.pushEffects(d.bx)
+			} else if !p.pushOverflowClip(d.bx) {
+				pops = 0
+			}
+		}
+		pr.fx = append(pr.fx, pops)
+		return
+	}
+	outline := kind == markOutline
+	dl := d.self
+	if outline {
+		dl = d.outline
+	}
 	if in && pr.stitch[d.bx] != nil {
 		dl = d.onPage(t, pr.page, outline)
 	}
-	b := t.lay.comp
 	if dy != 0 {
 		b.PushTransform(gfx.Translate(0, dy))
 	}
@@ -659,13 +735,17 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 // printSlice is a part of the document a page shows, for composeLayer: the
 // clip in the page's content area, the vertical shift of the document
 // beyond its scroll offset, the list drawn (nil: the chunk's), and, in an
-// item's strip, the boxes around its rows that draw their decorations
-// apart, at the rows' shifts (composeDecor).
+// item's strip, the boxes around its rows that are drawn apart, at the
+// rows' shifts (composeDecor).
 type printSlice struct {
 	clip   gfx.Rect
 	dy     float32
 	list   *gfx.DisplayList
 	around []printAround
+	// band: the slice is a repeated band, whose rows start at src in the
+	// document.
+	band bool
+	src  float32
 }
 
 // printSlices returns the parts of the document a page shows of chunk l,
@@ -959,27 +1039,38 @@ func (t *Tree) pageCuts() []pageCut {
 	}
 	t.pr.geom = g
 	t.pr.stitch = g.stitches(cuts)
-	t.pr.decor, t.pr.decors = g.decors(cuts)
+	t.pr.decor, t.pr.decors = g.decors(cuts, t.pr.stitch)
 	return cuts
 }
 
-// decors returns the boxes around the rows that the pages of cuts go on in
-// (each row's container and its ancestors in the row's flow) that have
-// decorations or an outline, which they draw apart (printDecor), with their
-// marks; nil for none.
-func (g *pageGeom) decors(cuts []pageCut) (map[*Box]*printDecor, []*printDecor) {
+// decors returns the boxes drawn apart from the document's list
+// (printDecor), with their marks, nil for none: the boxes around the rows
+// that the pages of cuts go on in (each row's container and its ancestors
+// in the row's flow) that have decorations or an outline, effects that
+// depend on where they are painted or an overflow clip, and the boxes of
+// stitch (split across pages) that have a clip path or a mask.
+func (g *pageGeom) decors(cuts []pageCut, stitch map[*Box]*stitch) (map[*Box]*printDecor, []*printDecor) {
 	var byBox map[*Box]*printDecor
 	var list []*printDecor
+	add := func(bx *Box) *printDecor {
+		if d := byBox[bx]; d != nil {
+			return d
+		}
+		if byBox == nil {
+			byBox = map[*Box]*printDecor{}
+		}
+		d := &printDecor{bx: bx, id: printDecorMark | uint32(len(list))*markKinds, page: -1}
+		byBox[bx], list = d, append(list, d)
+		return d
+	}
 	var walk func(fc *flowCut)
 	walk = func(fc *flowCut) {
 		if rc := fc.cont; rc != nil {
 			for _, j := range g.chain(fc.f, rc.row.box) {
-				if bx := g.boxes[j].bx; byBox[bx] == nil && decorated(bx.pcs) {
-					if byBox == nil {
-						byBox = map[*Box]*printDecor{}
-					}
-					d := &printDecor{bx: bx, mark: printDecorMark | uint32(len(list))<<1, page: -1}
-					byBox[bx], list = d, append(list, d)
+				bx := g.boxes[j].bx
+				if cs := bx.pcs; decorated(cs) || placedFX(cs) || clipsOverflow(cs) {
+					d := add(bx)
+					d.deco, d.fx, d.oclip = decorated(cs), placedFX(cs), clipsOverflow(cs)
 				}
 			}
 		}
@@ -1000,6 +1091,13 @@ func (g *pageGeom) decors(cuts []pageCut) (map[*Box]*printDecor, []*printDecor) 
 	}
 	for i := range cuts {
 		walk(cuts[i].flow)
+	}
+	for _, f := range g.flows {
+		for _, bi := range f.own {
+			if bx := g.boxes[bi].bx; stitch[bx] != nil && placedFX(bx.pcs) && (!bx.pcs.ClipPath.IsNone() || !bx.pcs.Mask.IsNone()) {
+				add(bx).fx = true
+			}
+		}
 	}
 	return byBox, list
 }
@@ -2084,7 +2182,7 @@ func (e *pageEmit) band(bands []pageBand, x0, x1, y float32) {
 		if !b.full {
 			bx0, bx1 = max(b.x0, x0), min(b.x1, x1)
 		}
-		e.bands = append(e.bands, printSlice{clip: gfx.Rect{X0: bx0, X1: bx1, Y0: y, Y1: y + b.y1 - b.y0}, dy: y - b.y0 - e.base})
+		e.bands = append(e.bands, printSlice{clip: gfx.Rect{X0: bx0, X1: bx1, Y0: y, Y1: y + b.y1 - b.y0}, dy: y - b.y0 - e.base, band: true, src: b.y0})
 		y += b.y1 - b.y0
 	}
 }
@@ -2217,11 +2315,11 @@ func (t *Tree) fillList(page int, frags []pageFrag) *gfx.DisplayList {
 // stitch is a box split across pages whose background image layers
 // (gradients, images) are positioned in its fragments stitched together,
 // as Chromium paints a box with box-decoration-break: slice, whose mask is
-// positioned in each fragment (cssMaskSplit), or whose outline goes around
-// each fragment (paintOutlineSplit): h is the sum of the
-// heights of its fragments (each to where it ends on its page, the room it
-// fills below the page's part included), parts its fragments in page
-// order.
+// positioned in each fragment (cssMaskSplit), whose clip path is resolved
+// in each fragment (clipBox), or whose outline goes around each fragment
+// (paintOutlineSplit): h is the sum of the heights of its fragments (each
+// to where it ends on its page, the room it fills below the page's part
+// included), parts its fragments in page order.
 type stitch struct {
 	bx    *Box
 	h     float32
@@ -2248,8 +2346,9 @@ type flowPage struct {
 }
 
 // stitches returns the boxes split across the pages of cuts whose
-// backgrounds have image layers or that have a mask or an outline, with
-// their fragments (nil for none): each from the parts of its flow.
+// backgrounds have image layers or that have a mask, a clip path or an
+// outline, with their fragments (nil for none): each from the parts of its
+// flow.
 // Monolithic boxes are not split: a hard cut slices them as laid out.
 // perf: linear in the boxes, and in the pages and fragments of each box
 // with a background image, a mask or an outline.
@@ -2284,7 +2383,7 @@ func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 		fps := parts[f]
 		for _, bi := range f.own {
 			b := &g.boxes[bi]
-			if cs := b.bx.pcs; b.root || b.atom || len(cs.Backgrounds) == 0 && cs.Mask.IsNone() && !hasOutline(cs) || !(b.y1 > b.y0) {
+			if cs := b.bx.pcs; b.root || b.atom || len(cs.Backgrounds) == 0 && cs.Mask.IsNone() && cs.ClipPath.IsNone() && !hasOutline(cs) || !(b.y1 > b.y0) {
 				continue
 			}
 			if st := g.stitchOf(b, fps); st != nil {
@@ -2296,6 +2395,18 @@ func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 		}
 	}
 	return out
+}
+
+// pageAt returns the page of the fragment of s whose part of the document
+// holds y (the parts the document's list draws on each page, stitchPart's
+// y0 and y1).
+func (s *stitch) pageAt(y float32) int {
+	for i := range s.parts[:len(s.parts)-1] {
+		if y < s.parts[i].y1 {
+			return s.parts[i].page
+		}
+	}
+	return s.parts[len(s.parts)-1].page
 }
 
 // stitchOf returns the fragments of box b over fps, the parts of its flow

@@ -14,8 +14,27 @@ func (b *Builder) Marker(id uint32) {
 	if b.suppressed() {
 		return
 	}
-	b.record(Marker{id}, b.clip)
+	b.record(Marker{ID: id}, b.clip)
 }
+
+// BracketMarker records a Bracket, a marker that AppendList hands to its
+// callback even inside a hidden block, where what the callback records is
+// dropped: a pair of them at the same depth, an opening and a closing one,
+// can open blocks around what is between them and close them, which stays
+// balanced when the blocks are hidden (their callback can ask Hidden).
+// Like Marker, it is not recorded inside a hidden block.
+func (b *Builder) BracketMarker(id uint32) {
+	b.begin()
+	if b.suppressed() {
+		return
+	}
+	b.record(Bracket{ID: id}, b.clip)
+}
+
+// Hidden reports whether what is recorded now is dropped: the innermost
+// open block is hidden (a clip that leaves nothing, a layer that shows
+// nothing, or a block inside one).
+func (b *Builder) Hidden() bool { return b.suppressed() }
 
 // SetTag sets the tag of the commands recorded from now on (see
 // DisplayList.Tag; push and pop pairs carry the tag of their push) and
@@ -35,11 +54,11 @@ func (b *Builder) SetTag(tag uint32) uint32 {
 // like the Builder methods do. Every recorded command gets the current tag
 // and, as its source (DisplayList.Source), its index in dl.
 //
-// For each Marker of dl that is not hidden, marker is called with the
-// marker, at its place: what it records (usually another AppendList,
-// possibly inside pushes it opens and closes) stands for the marker. While
-// it runs, commands recorded directly have source -1. A nil marker drops
-// the markers.
+// For each Marker of dl that is not hidden, and each Bracket (as the
+// Marker with its ID), marker is called with the marker, at its place: what it records (usually
+// another AppendList, possibly inside pushes it opens and closes) stands for
+// the marker. While it runs, commands recorded directly have source -1. A
+// nil marker drops the markers.
 func (b *Builder) AppendList(dl *DisplayList, marker func(Marker)) {
 	if dl == nil {
 		return
@@ -87,11 +106,18 @@ func (b *Builder) AppendList(dl *DisplayList, marker func(Marker)) {
 			b.PopLayer()
 		case Marker:
 			b.begin()
-			if b.suppressed() || marker == nil {
+			if marker == nil || b.suppressed() {
 				continue
 			}
 			b.src = -1
 			marker(c)
+		case Bracket:
+			b.begin()
+			if marker == nil {
+				continue
+			}
+			b.src = -1
+			marker(Marker(c))
 		}
 	}
 }

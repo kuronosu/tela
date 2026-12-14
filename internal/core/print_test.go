@@ -520,6 +520,34 @@ func TestPrintSplitMask(t *testing.T) {
 	wantRuns(t, "page 3", rasterPage(pages[2], 400, 300), "100: 0-120 ff00ff, 121-300 ffffff", "300: 0-120 0000ff, 121-300 ffffff")
 }
 
+func TestPrintSplitClipPath(t *testing.T) {
+	// A split box's clip path is resolved in each of its fragments, as
+	// Chromium resolves it: the reference box is as wide as the box, starts
+	// at the fragment's top and is as tall as the fragments stitched
+	// together (200+240), so an inset from the top clips every fragment
+	// and one from the bottom reaches below a short fragment (Chromium:
+	// a box with three children of 120px with break-inside: avoid, half its
+	// width; the anti-aliased rows at each edge are not checked).
+	k := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+	split := func(clip string) []*image.RGBA {
+		box := div(Class("mx-[20px] bg-[#0000ff] [clip-path:"+clip+"]"), k(), k(), k())
+		pages := paginate(t, 400, 300, div(block("100", "bg-[#cccccc]"), box, block("50", "bg-[#000000]")))
+		wantCuts(t, pages, 0, 220, 220, 510)
+		return []*image.RGBA{rasterPage(pages[0], 400, 300), rasterPage(pages[1], 400, 300)}
+	}
+	p := split("inset(20px_10px_20px_10px)")
+	wantRuns(t, "page 1", p[0], "25: 0-100 cccccc, 100-300 ffffff", "50: 0-100 cccccc, 100-119 ffffff, 120-220 ff00ff, 220-300 0000ff",
+		"250: 0-100 cccccc, 100-119 ffffff, 120-300 0000ff")
+	wantRuns(t, "page 2", p[1], "25: 0-240 ffffff, 240-290 000000", "50: 0-19 ffffff, 20-240 ff00ff, 240-290 000000", "250: 0-19 ffffff, 20-240 0000ff, 240-290 000000")
+	p = split("inset(250px_0_0_0)")
+	wantRuns(t, "page 1", p[0], "50: 0-100 cccccc, 100-300 ffffff")
+	wantRuns(t, "page 2", p[1], "50: 0-240 ffffff, 240-290 000000")
+	// circle(150px at 50% 200px): centered 200px below each fragment's top.
+	p = split("circle(150px_at_50%_200px)")
+	wantRuns(t, "page 1", p[0], "150: 0-100 cccccc, 100-158 ffffff, 159-220 ff00ff, 220-300 0000ff", "250: 0-100 cccccc, 100-158 ffffff, 159-300 0000ff")
+	wantRuns(t, "page 2", p[1], "150: 0-58 ffffff, 59-240 ff00ff, 240-290 000000", "250: 0-58 ffffff, 59-240 0000ff, 240-290 000000")
+}
+
 func TestPrintStitchedBackgrounds(t *testing.T) {
 	// The background image of a box split across pages (a gradient here)
 	// is positioned in the box its fragments make stitched together, as
@@ -755,6 +783,62 @@ func TestPrintParallelFlows(t *testing.T) {
 			div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1")), black)),
 			[]string{"100: 0-95 cccccc, 96-100 ff0000, 100-220 ff00ff, 220-295 808080, 296-300 ff0000", "300: 0-95 cccccc, 96-100 ff0000, 100-295 808080, 296-300 ff0000"},
 			[]string{"100: 0-4 ff0000, 4-239 ff00ff, 240-244 ff0000, 244-290 000000", "300: 0-4 ff0000, 4-239 808080, 240-244 ff0000, 244-290 000000"})
+	})
+	t.Run("container effects", func(t *testing.T) {
+		// The effects of the row's container (or of an ancestor of it) are
+		// where the row's fragment is in every strip, as Chromium applies
+		// them to the container's fragment on each page: on page 2 the
+		// right item's rest is 40px, the left one's 240. A mask is
+		// positioned in each fragment of the container, transparent from
+		// 20px to 60px below its top; a clip path's reference box is each
+		// fragment's top with the height of the fragments stitched
+		// together (200+240); an overflow clip has its corners at the
+		// container's ends. (Chromium's anti-aliased rows at the edges are
+		// not checked.)
+		kh := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+		e240 := func() Node {
+			return div(Class("flex-1 h-[240px] bg-[#ffff00] text-transparent text-[16px] leading-[20px]"), Text("x"))
+		}
+		left := func() Node { return div(Class("flex-1"), kh(), kh(), kh()) }
+		black := block("50", "bg-[#000000]")
+		mask := "mask-[linear-gradient(#000_20px,transparent_20px,transparent_60px,#000_60px)]"
+		page1 := []string{"50: 0-99 cccccc, 100-120 ff00ff, 121-160 ffffff, 161-220 ff00ff, 220-300 808080",
+			"150: 0-99 cccccc, 100-120 808080, 121-160 ffffff, 161-300 808080", "250: 0-99 cccccc, 100-120 ffff00, 121-160 ffffff, 161-300 ffff00"}
+		page2 := []string{"50: 0-20 ff00ff, 21-60 ffffff, 61-240 ff00ff, 240-290 000000", "150: 0-20 808080, 21-60 ffffff, 61-240 808080, 240-290 000000",
+			"250: 0-20 ffff00, 21-60 ffffff, 61-240 808080, 240-290 000000", "350: 0-20 ffff00, 21-60 ffffff, 61-240 808080, 240-290 000000"}
+		for _, root := range []Node{
+			div(sp, div(Class(flex+" bg-[#808080] "+mask), left(), e240()), black),
+			div(sp, div(Class("px-[10px] bg-[#808080] "+mask), div(Class(flex), left(), e240())), black),
+		} {
+			want(t, pagesOf(t, root), page1, page2)
+		}
+		want(t, pagesOf(t, div(sp, div(Class(flex+" bg-[#808080] [clip-path:inset(20px_10px_20px_10px)]"), left(), e240()), black)),
+			[]string{"50: 0-100 cccccc, 100-119 ffffff, 120-220 ff00ff, 220-300 808080", "250: 0-100 cccccc, 100-119 ffffff, 120-300 ffff00", "395: 0-100 cccccc, 100-300 ffffff"},
+			[]string{"50: 0-19 ffffff, 20-240 ff00ff, 240-290 000000", "250: 0-19 ffffff, 20-40 ffff00, 40-240 808080, 240-290 000000", "395: 0-240 ffffff, 240-290 000000"})
+		want(t, pagesOf(t, div(sp, div(Class(flex+" bg-[#808080] [clip-path:inset(0_0_210px_0)]"), left(), e240()), black)),
+			[]string{"150: 0-100 cccccc, 100-300 808080", "250: 0-100 cccccc, 100-300 ffff00"},
+			[]string{"150: 0-230 808080, 230-240 ffffff, 240-290 000000", "250: 0-40 ffff00, 40-230 808080, 230-240 ffffff, 240-290 000000"})
+		// An item stretched to the row, whose rest is shorter than the
+		// row's fragment, under the container's rounded overflow clip: one
+		// pair of corners, at the end of the row's fragment.
+		want(t, pagesOf(t, div(sp, div(Class("flex mx-[10px] rounded-[60px] overflow-hidden bg-[#808080]"), left(), text(12, "flex-1")), black)),
+			[]string{"20: 0-100 cccccc, 100-125 ffffff, 127-220 ff00ff, 220-300 808080", "388: 0-100 cccccc, 100-144 ffffff, 149-300 ffff00"},
+			[]string{"20: 0-213 ff00ff, 215-240 ffffff, 240-290 000000", "380: 0-211 ffff00, 214-240 ffffff, 240-290 000000",
+				"388: 0-191 ffff00, 196-240 ffffff, 240-290 000000"})
+		// The item around a nested row: its clip path in each of its
+		// fragments, at the outer row's shift beside six blocks of 120px.
+		var six []Child
+		for range 6 {
+			six = append(six, block("120", "bg-[#00ffff]"))
+		}
+		inner := div(Class(flex), left(), e240())
+		want(t, pagesOf(t, div(sp, div(Class(flex), div(Class("flex-[2] bg-[#808080] [clip-path:inset(20px_10px_20px_10px)]"), inner),
+			div(append([]Child{Class("flex-1")}, six...)...)), black)),
+			[]string{"30: 0-100 cccccc, 100-119 ffffff, 120-220 ff00ff, 220-300 808080", "200: 0-100 cccccc, 100-119 ffffff, 120-300 ffff00",
+				"300: 0-100 cccccc, 100-220 00ffff, 220-300 ffffff"},
+			[]string{"30: 0-19 ffffff, 20-240 ff00ff, 240-300 ffffff", "200: 0-19 ffffff, 20-40 ffff00, 40-240 808080, 240-300 ffffff", "300: 0-240 00ffff, 240-300 ffffff"},
+			[]string{"100: 0-300 ffffff", "300: 0-240 00ffff, 240-300 ffffff"},
+			[]string{"100: 0-120 ffffff, 120-170 000000, 170-300 ffffff", "300: 0-120 00ffff, 120-170 000000, 170-300 ffffff"})
 	})
 	t.Run("forced break in an item", func(t *testing.T) {
 		// A forced break inside an item breaks the row at the page's end

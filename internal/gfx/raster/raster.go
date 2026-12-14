@@ -625,7 +625,7 @@ func (r *Renderer) visit(i int, c gfx.Command) {
 		if !r.skipping {
 			r.backdropFilter(i, c)
 		}
-	case gfx.Marker:
+	case gfx.Marker, gfx.Bracket:
 		// A placeholder of a composed list: it paints nothing.
 	default:
 		panic(fmt.Sprintf("raster: %s is not implemented yet", c.Name()))
