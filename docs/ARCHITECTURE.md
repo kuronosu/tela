@@ -350,13 +350,13 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 |---|---|
 | `float`, `clear` | flex or grid |
 | Margin collapsing | `gap`, or `space-y-*` (a margin on every child but the last, as in Tailwind v4: ADR-070) |
-| `display: table` | `kit` Table built on grid |
+| `display: table` | `kit` Table built on grid; `table-header-group`, `table-footer-group` are `contents` repeated on pages (ADR-330) |
 | Cascade, specificity, selectors, `!important`, `@layer` | Explicit styles and variants |
 | `::before` / `::after` / `content` / counters | Regular nodes |
 | CSS variables / `var()` (an app's own) | Theme tokens and arbitrary values; the theme's own variables (`var(--color-*)`, `var(--radius)`, `var(--spacing)`) work in arbitrary values (ADR-202) |
 | `box-sizing: content-box` | Nothing: always `border-box` |
 | `@import`, `@supports`, vendor prefixes, quirks | Nothing |
-| `@page`, other `@media print` rules | `print:`, `break-*` and `tela.PDFOptions` (ADR-328) |
+| `@page`, other `@media print` rules | `print:`, `break-*` and `tela.PDFOptions` (ADR-328, ADR-330) |
 | SVG `url()` filters, `clip-path` with `url()`, `path()` or reference boxes | Native filters and basic shapes `[clip-path:inset()/circle()/ellipse()/polygon()]` |
 | Units `cm`, `in`, `pt`, `pc`, `ex` | Supported units (below) |
 | Vertical `writing-mode`, ruby, multi-column, `shape-outside` | Nothing |
