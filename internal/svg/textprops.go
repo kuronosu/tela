@@ -42,6 +42,8 @@ const (
 	tTextRendering
 	tKerning
 	tDominantBaseline
+	// Not text properties, kept like them (image.go).
+	tImageRendering
 	// Not inherited.
 	tAlignmentBaseline
 	tBaselineShift
@@ -59,6 +61,7 @@ var textPropNames = map[string]tprop{
 	"writing-mode": tWritingMode, "direction": tDirection, "unicode-bidi": tUnicodeBidi,
 	"glyph-orientation-vertical": tGlyphOrientationVertical, "glyph-orientation-horizontal": tGlyphOrientationHorizontal,
 	"text-rendering": tTextRendering, "kerning": tKerning, "dominant-baseline": tDominantBaseline,
+	"image-rendering":    tImageRendering,
 	"alignment-baseline": tAlignmentBaseline, "baseline-shift": tBaselineShift, "text-decoration": tTextDecoration,
 }
 
@@ -159,6 +162,8 @@ func validText(p tprop, v string) bool {
 			"text-after-edge", "ideographic", "alphabetic", "hanging", "mathematical")
 	case tFontOpticalSizing:
 		return oneOf(v, "auto", "none")
+	case tImageRendering:
+		return oneOf(v, "auto", "optimizeQuality", "optimizeSpeed", "smooth", "high-quality", "crisp-edges", "pixelated")
 	case tFontVariantNumeric:
 		_, ok := numericVariant(v)
 		return ok

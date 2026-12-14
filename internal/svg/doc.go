@@ -71,6 +71,10 @@ type Doc struct {
 
 	rootPaints RootPaints
 
+	// imagePixels counts the pixels its images decoded (image.go), those
+	// of the documents it nests included.
+	imagePixels int64
+
 	// src is the source of a document with text, converted again per font
 	// collection (nil without text).
 	src *textSource
@@ -84,6 +88,7 @@ type textSource struct {
 	st    style
 	vp    viewport
 	defRC gfx.Color
+	ld    *loader
 
 	mu    sync.Mutex
 	trees []fontTree // most recent first
@@ -131,11 +136,16 @@ func rootPaint(p *paintDecl, hasColor bool) Paint {
 // limits on size and nesting (ErrTooComplex). Unsupported content is
 // skipped, not reported.
 func Parse(data []byte) (doc *Doc, err error) {
+	return parse(data, &loader{budget: new(int64)})
+}
+
+// parse is Parse with the loader of the document's images (image.go).
+func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	root, err := decode(data)
 	if err != nil {
 		return nil, err
 	}
-	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, ld: ld}
 	indexIDs(root, c.ids)
 
 	d := &Doc{aspect: defaultAspect}
@@ -206,8 +216,9 @@ func Parse(data []byte) (doc *Doc, err error) {
 		} else if !c.hasText {
 			d.noRender = true
 		}
+		d.imagePixels = *ld.budget
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor}
+			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld}
 		}
 	}
 	return d, nil
@@ -248,7 +259,7 @@ func (d *Doc) tree(opts *Options) *node {
 			return t.root
 		}
 	}
-	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts}
+	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
 	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}
@@ -314,6 +325,10 @@ func (d *Doc) Size() gfx.Size {
 	}
 	return gfx.Size{W: w, H: h}
 }
+
+// ImageBytes returns the memory the document's decoded raster images take
+// (4 bytes a pixel), those of the SVG images it shows included.
+func (d *Doc) ImageBytes() int { return 4 * int(d.imagePixels) }
 
 // ViewBox returns the root's viewBox and whether it has a valid one.
 func (d *Doc) ViewBox() (gfx.Rect, bool) { return d.viewBox, d.hasViewBox }

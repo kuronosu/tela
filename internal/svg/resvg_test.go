@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -111,7 +112,6 @@ type unsupportedFeature struct {
 
 var unsupportedFeatures = []unsupportedFeature{
 	{"filter", regexp.MustCompile(`<filter\b|\bfilter\s*[=:]`)},
-	{"image", regexp.MustCompile(`<image\b|<feImage\b`)},
 	{"pattern", regexp.MustCompile(`<pattern\b`)},
 	{"marker", regexp.MustCompile(`<marker\b|\bmarker(-start|-mid|-end)?\s*[=:]`)},
 	{"foreignObject", regexp.MustCompile(`<foreignObject\b`)},
@@ -166,13 +166,27 @@ func loadResvgFonts(root string) (resvgFonts, error) {
 	return f, nil
 }
 
-// resvgOptions are the draw options of a case. The text and image work
-// extends it: fonts is what resvg loads for text, and the images of a case
-// resolve against the directory of its svg file (resvg's resources_dir),
-// which is c.dir.
+// resvgOptions are the draw options of a case: fonts is what resvg loads
+// for text.
 func resvgOptions(c resvgCase, fonts resvgFonts) Options {
 	_ = c
 	return Options{CurrentColor: gfx.Black, Fonts: fonts.Collection}
+}
+
+// resvgParseOptions are the parse options of a case: its images resolve
+// against the directory of its svg file (resvg's resources_dir), c.dir,
+// percent-decoded.
+func resvgParseOptions(c resvgCase) ParseOptions {
+	return ParseOptions{Resolve: func(href string) ([]byte, error) {
+		if hasScheme(href) {
+			return nil, fmt.Errorf("%q is not a file", href)
+		}
+		p, err := url.PathUnescape(href)
+		if err != nil {
+			return nil, err
+		}
+		return os.ReadFile(filepath.Join(c.dir, filepath.FromSlash(p)))
+	}}
 }
 
 // resvgCase is one case of the suite.
@@ -260,7 +274,7 @@ func ceil32(v float32) float32 {
 // renderResvg renders the case into a transparent image of the size of its
 // reference.
 func renderResvg(c resvgCase, data []byte, fonts resvgFonts) (*image.RGBA, error) {
-	doc, err := Parse(data)
+	doc, err := ParseWith(data, resvgParseOptions(c))
 	if err != nil {
 		return nil, err
 	}
