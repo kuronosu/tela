@@ -181,7 +181,9 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	st := cascade(declsOf(e), parent, false)
-	if st.displayNone {
+	if st.displayNone || !conditionsPass(e) {
+		// Conditional processing attributes hide any element but the
+		// root (usvg; Chromium ignores them on the root).
 		return node{}, false
 	}
 	if cut := c.cuts[e]; cut != 0 {
@@ -238,10 +240,8 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	if e.tag != "svg" && e.tag != "use" {
-		if v, ok := e.attr("transform"); ok {
-			if t, ok := parseTransform(v); ok && t != gfx.Identity {
-				n.t, n.hasT = t, true
-			}
+		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+			n.t, n.hasT = t, true
 		}
 	}
 	if !c.count() {
@@ -391,6 +391,19 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	y := c.lengthAttr(src, "y", axisY, vp, st, 0)
 	w := c.lengthAttrPct(src, "width", axisX, vp, st)
 	h := c.lengthAttrPct(src, "height", axisY, vp, st)
+	if e.tag == "symbol" {
+		// The symbol's x and y place it in the use's space (its x and y
+		// belong to the use node); its width and height apply where the
+		// use sets none (usvg).
+		x = c.lengthAttr(e, "x", axisX, vp, st, 0)
+		y = c.lengthAttr(e, "y", axisY, vp, st, 0)
+		if _, ok := src.attr("width"); !ok {
+			w = c.lengthAttrPct(e, "width", axisX, vp, st)
+		}
+		if _, ok := src.attr("height"); !ok {
+			h = c.lengthAttrPct(e, "height", axisY, vp, st)
+		}
+	}
 	if use != nil && e.tag == "svg" {
 		// The use's width and height override the svg's.
 		if _, ok := use.attr("width"); ok {
@@ -428,6 +441,12 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	n := node{kind: kindGroup, children: []node{content}}
 	if x != 0 || y != 0 {
 		n.t, n.hasT = gfx.Translate(x, y), true
+	}
+	if e.tag == "svg" {
+		// A nested svg's transform (SVG 2) maps its viewport.
+		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+			n.t, n.hasT = t.Mul(gfx.Translate(x, y)), true
+		}
 	}
 	if !st.overflowVisible {
 		n.clipRect, n.hasClipRect = gfx.Rect{X1: w, Y1: h}, true
@@ -479,12 +498,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		}
 	}
 	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
-	t := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if pt, ok := parseTransform(v); ok {
-			t = pt
-		}
-	}
+	t, _ := c.elemTransform(e, vp, st.fonts())
 	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
 	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
 	if x != 0 || y != 0 {
@@ -510,10 +524,6 @@ func (c *conv) useInstance(e, target *element, st *style, vp viewport) (node, bo
 		inst, ok = c.viewportNode(e, target, &tst, vp, e)
 		if !ok {
 			return node{}, false
-		}
-		// x and y belong to the use node below.
-		if inst.hasT {
-			inst.t, inst.hasT = gfx.Identity, false
 		}
 		if inst, ok = c.effects(inst, &tst, vp); !ok {
 			return node{}, false
@@ -733,54 +743,34 @@ func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path
 }
 
 // bboxOf returns the fill bounding box of n in its local space (before
-// n.t). ok is false when n has no geometry.
+// n.t). ok is false when n has no geometry. A child's box is mapped by
+// its transform as a rectangle, level by level, as Chromium and usvg
+// compute the bounding box of a group (a rotated child grows it).
 func bboxOf(n *node) (gfx.Rect, bool) {
-	var acc bboxAcc
-	acc.add(n, gfx.Identity, false)
-	return acc.r, acc.ok
-}
-
-type bboxAcc struct {
-	r  gfx.Rect
-	ok bool
-}
-
-func (a *bboxAcc) add(n *node, m gfx.Affine, hasM bool) {
-	if n.kind == kindGlyphs || n.kind == kindImage {
-		var r gfx.Rect
-		if n.kind == kindImage {
-			r = n.img.bbox
-		} else if r = n.gl.bbox; !n.gl.hasBBox {
-			return
-		}
-		if hasM {
-			r = m.TransformRect(r)
-		}
-		if !a.ok {
-			a.r, a.ok = r, true
-			return
-		}
-		a.r = a.r.Union(r)
-		return
+	switch n.kind {
+	case kindShape:
+		return n.sh.bbox, true
+	case kindImage:
+		return n.img.bbox, true
+	case kindGlyphs:
+		return n.gl.bbox, n.gl.hasBBox
 	}
-	if n.kind == kindShape {
-		r := n.sh.bbox
-		if hasM {
-			r = n.sh.path.Transform(m).Bounds()
-		}
-		if !a.ok {
-			a.r, a.ok = r, true
-			return
-		}
-		a.r = gfx.Rect{X0: min(a.r.X0, r.X0), Y0: min(a.r.Y0, r.Y0), X1: max(a.r.X1, r.X1), Y1: max(a.r.Y1, r.Y1)}
-		return
-	}
+	var r gfx.Rect
+	ok := false
 	for i := range n.children {
 		ch := &n.children[i]
-		cm, has := m, hasM
-		if ch.hasT {
-			cm, has = m.Mul(ch.t), true
+		cr, cok := bboxOf(ch)
+		if !cok {
+			continue
 		}
-		a.add(ch, cm, has)
+		if ch.hasT {
+			cr = ch.t.TransformRect(cr)
+		}
+		if !ok {
+			r, ok = cr, true
+			continue
+		}
+		r = gfx.Rect{X0: min(r.X0, cr.X0), Y0: min(r.Y0, cr.Y0), X1: max(r.X1, cr.X1), Y1: max(r.Y1, cr.Y1)}
 	}
+	return r, ok
 }

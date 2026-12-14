@@ -963,10 +963,8 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 		if !ok || p.IsEmpty() {
 			return nil
 		}
-		if v, ok := target.attr("transform"); ok {
-			if m, ok := parseTransform(v); ok && m != gfx.Identity {
-				p = p.Transform(m)
-			}
+		if m, ok := c.elemTransform(target, vp, c.styleOf(target).fonts()); ok {
+			p = p.Transform(m)
 		}
 		path = p
 		if v, ok := target.attr("pathLength"); ok {
