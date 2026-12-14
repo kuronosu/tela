@@ -41,7 +41,18 @@ func ParsePath(s string) (gfx.Path, error) {
 
 // scanPath is parsePathData, and returns what was expected at which byte
 // where the data has an error, or "".
-func scanPath(s string) (p gfx.Path, at int, want string) {
+func scanPath(s string) (p gfx.Path, at int, want string) { return scanPathArcs(s, false) }
+
+// markerPathData parses path data the way usvg does for the vertices of
+// markers: arcs split into kurbo's number of cubics, and an arc between
+// equal points as a line (svgtypes' SimplifyingPathParser).
+func markerPathData(s string) gfx.Path {
+	p, _, _ := scanPathArcs(s, true)
+	return p
+}
+
+// scanPathArcs is scanPath; kurbo selects markerPathData's arcs.
+func scanPathArcs(s string, kurbo bool) (p gfx.Path, at int, want string) {
 	const number = "a number"
 	var cur, start, ctrl gfx.Point // ctrl: last control point, for S and T
 	var prev byte                  // previous command, for S and T
@@ -168,7 +179,7 @@ func scanPath(s string) (p gfx.Path, at int, want string) {
 			cur, ctrl = e, c1
 		case 'A', 'a':
 			e := pt(a[5], a[6])
-			appendArc(&p, cur, a[0], a[1], a[2], a[3] != 0, a[4] != 0, e)
+			appendArcMode(&p, cur, a[0], a[1], a[2], a[3] != 0, a[4] != 0, e, kurbo)
 			cur = e
 		}
 		prev = cmd
@@ -217,7 +228,15 @@ func reflect(c, p gfx.Point) gfx.Point {
 // B.2.4 and B.2.5: out-of-range radii are scaled up, zero radii give a
 // line, equal endpoints give nothing).
 func appendArc(p *gfx.Path, p0 gfx.Point, rx, ry, phi float64, large, sweep bool, p1 gfx.Point) {
+	appendArcMode(p, p0, rx, ry, phi, large, sweep, p1, false)
+}
+
+// appendArcMode is appendArc; kurbo gives markerPathData's arcs.
+func appendArcMode(p *gfx.Path, p0 gfx.Point, rx, ry, phi float64, large, sweep bool, p1 gfx.Point, kurbo bool) {
 	if p0 == p1 {
+		if kurbo {
+			p.LineTo(p1)
+		}
 		return
 	}
 	rx, ry = math.Abs(rx), math.Abs(ry)
@@ -258,7 +277,18 @@ func appendArc(p *gfx.Path, p0 gfx.Point, rx, ry, phi float64, large, sweep bool
 	} else if !sweep && dt > 0 {
 		dt -= 2 * math.Pi
 	}
-	ellipseArc(p, cx, cy, rx, ry, sp, cp, t1, dt, p1)
+	n := 0
+	if kurbo {
+		n = kurboArcs(rx, ry, dt)
+	}
+	ellipseArcN(p, cx, cy, rx, ry, sp, cp, t1, dt, p1, n)
+}
+
+// kurboArcs is the number of cubics kurbo's Arc::append_iter gives an arc
+// of radii rx, ry and sweep dt at usvg's tolerance, 0.1.
+func kurboArcs(rx, ry, dt float64) int {
+	nErr := max(math.Pow(1.1163*max(rx, ry)/0.1, 1.0/6), 3.999999)
+	return min(max(int(math.Ceil(nErr*math.Abs(dt)/(2*math.Pi))), 1), 64)
 }
 
 // ellipseArc appends cubics approximating the arc of the ellipse with
@@ -266,8 +296,16 @@ func appendArc(p *gfx.Path, p0 gfx.Point, rx, ry, phi float64, large, sweep bool
 // angle t1 over the sweep dt, at most 45 degrees per cubic. The last point
 // is end exactly.
 func ellipseArc(p *gfx.Path, cx, cy, rx, ry, sp, cp, t1, dt float64, end gfx.Point) {
-	n := int(math.Ceil(math.Abs(dt)/(math.Pi/4) - 1e-9))
-	n = min(max(n, 1), 64)
+	ellipseArcN(p, cx, cy, rx, ry, sp, cp, t1, dt, end, 0)
+}
+
+// ellipseArcN is ellipseArc in n cubics, or ellipseArc's number when n is
+// 0.
+func ellipseArcN(p *gfx.Path, cx, cy, rx, ry, sp, cp, t1, dt float64, end gfx.Point, n int) {
+	if n <= 0 {
+		n = int(math.Ceil(math.Abs(dt)/(math.Pi/4) - 1e-9))
+		n = min(max(n, 1), 64)
+	}
 	d := dt / float64(n)
 	k := float64(4.0/3) * fmath.Tan(d/4)
 	// at returns the point and the derivative (times k) at angle t.
