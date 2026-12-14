@@ -29,11 +29,11 @@ import (
 // appMenu is the app's menu bar, with the screen's functions for its items.
 // It renders nothing.
 type appMenu struct {
-	// New, Open, Save, Delete and Settings are the functions of the title
+	// New, Open, Save, Delete, Settings, Print and Export are the functions of the title
 	// bar's buttons, the rail and the keys; Show opens the overview of a
 	// view of the rail.
-	New, Open, Save, Delete, Settings func()
-	Show                              func(filter)
+	New, Open, Save, Delete, Settings, Print, Export func()
+	Show                                             func(filter)
 	// HasNote is true while a note is open: Save and Delete need one.
 	HasNote bool
 }
@@ -52,6 +52,9 @@ func (m appMenu) Build() tela.Node {
 				{Label: "Open…", Accelerator: "CmdOrCtrl+O", OnSelect: m.Open},
 				{Label: "Save", Accelerator: "CmdOrCtrl+S", OnSelect: m.Save, Disabled: !m.HasNote},
 				{Label: "Delete Note", Accelerator: "CmdOrCtrl+Shift+D", OnSelect: m.Delete, Disabled: !m.HasNote},
+				{Separator: true},
+				{Label: "Export as PDF…", Accelerator: "CmdOrCtrl+Shift+E", OnSelect: m.Export, Disabled: !m.HasNote},
+				{Label: "Print…", Accelerator: "CmdOrCtrl+P", OnSelect: m.Print, Disabled: !m.HasNote},
 				{Separator: true},
 				{Role: desktop.RoleClose, Label: "Close Window", Accelerator: "CmdOrCtrl+W"},
 			}},
