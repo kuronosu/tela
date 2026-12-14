@@ -956,11 +956,11 @@ painting/stroke-dasharray/negative-values	pass	mean=0.003 bad=0.000%
 painting/stroke-dasharray/none	pass	mean=0.003 bad=0.000%
 painting/stroke-dasharray/odd-count	pass	mean=0.104 bad=0.000%
 painting/stroke-dasharray/on-a-circle	pass	mean=0.114 bad=0.000%
-painting/stroke-dasharray/path-length	fail	mean=1.821 bad=2.120%
+painting/stroke-dasharray/path-length	pass	mean=0.002 bad=0.000%
 painting/stroke-dasharray/path-length-negative	pass	mean=0.002 bad=0.000%
-painting/stroke-dasharray/path-length-on-rect	fail	mean=4.541 bad=5.320%
-painting/stroke-dasharray/path-length-zero	fail	mean=1.917 bad=2.100%
-painting/stroke-dasharray/path-length-zero-with-leading-zero-dash	fail	mean=6.868 bad=7.349%
+painting/stroke-dasharray/path-length-on-rect	pass	mean=0.002 bad=0.000%
+painting/stroke-dasharray/path-length-zero	pass	mean=0.002 bad=0.000%
+painting/stroke-dasharray/path-length-zero-with-leading-zero-dash	fail	mean=7.664 bad=8.020%
 painting/stroke-dasharray/percent-units	pass	mean=0.056 bad=0.000%
 painting/stroke-dasharray/ws-separator	pass	mean=0.102 bad=0.000%
 painting/stroke-dasharray/zero-sum	pass	mean=0.003 bad=0.000%

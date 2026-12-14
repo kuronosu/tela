@@ -177,3 +177,14 @@ func TestStrokeLinear(t *testing.T) {
 		t.Error("a curved cubic is stroked as lines")
 	}
 }
+
+func TestPathLengthDashes(t *testing.T) {
+	got := dump(t, svgDoc(`<path d="M0 0H100" stroke="#000000" stroke-dasharray="1 1" stroke-dashoffset="1" pathLength="10"/>`), Options{})
+	if !strings.Contains(got, "dashes=[10,10] dashOffset=10") {
+		t.Errorf("pathLength scales the dashes:\n%s", got)
+	}
+	got = dump(t, svgDoc(`<path d="M0 0H100" stroke="#000000" stroke-dasharray="1 1" pathLength="0"/>`), Options{})
+	if strings.Contains(got, "dashes") {
+		t.Errorf("pathLength 0 drops the dashes:\n%s", got)
+	}
+}
