@@ -441,11 +441,13 @@ func BenchmarkGraph(b *testing.B) {
 			dl := bl.Finish()
 			img := image.NewRGBA(image.Rect(0, 0, size, size))
 			rd := NewRenderer()
-			b.Run(fmt.Sprintf("%s/%d", tc.name, size), func(b *testing.B) {
-				for b.Loop() {
-					rd.Render(img, dl, Options{Scale: 1, Workers: 1})
-				}
-			})
+			for _, workers := range []int{1, 0} {
+				b.Run(fmt.Sprintf("%s/%d/workers=%d", tc.name, size, workers), func(b *testing.B) {
+					for b.Loop() {
+						rd.Render(img, dl, Options{Scale: 1, Workers: workers})
+					}
+				})
+			}
 		}
 	}
 }

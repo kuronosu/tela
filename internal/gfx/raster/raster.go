@@ -383,7 +383,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 			return backdropRegion(dl, s, clip, full, bc, false, opts.Snap.At)
 		})
 		rendered := false
-		if opts.Workers != 1 {
+		if opts.Workers != 1 && !hasGraphLayer(dl) {
 			if bfs, ok := phaseBarriers(dl, from); ok {
 				rendered = r.renderPhased(target, dl, s, grown, opts.Workers, bfs, bc)
 			}
@@ -400,6 +400,12 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 		return
 	}
 	prepare(dst, clip, func() image.Rectangle { return clip })
+	if opts.Workers != 1 && hasGraphLayer(dl) {
+		r.blurS.par = r.blurPool(opts.Workers)
+		r.render(dst, dl, gfx.Scale(s, s), clip)
+		r.blurS.par = nil
+		return
+	}
 	if opts.Workers != 1 && r.renderParallel(dst, dl, s, clip, opts.Workers) {
 		return
 	}
