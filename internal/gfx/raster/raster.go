@@ -188,6 +188,7 @@ type Renderer struct {
 	// or for a worker, sprite or filter Renderer, its owner's.
 	strokes     strokeCache
 	strk        *strokeCache
+	strokeScr   strokeScratch
 	glyphDepth  int
 	spriteDepth int
 	// dest is the bounds of the destination of the current Render (not of
@@ -723,7 +724,7 @@ func (r *Renderer) strokePath(c gfx.StrokePath) {
 	if !(s > 0) {
 		return
 	}
-	outline := r.strk.stroke(c.Path, c.Style, FlattenTolerance/s)
+	outline := r.strk.stroke(c.Path, c.Style, FlattenTolerance/s, &r.strokeScr)
 	if outline.IsEmpty() {
 		return
 	}

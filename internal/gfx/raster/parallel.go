@@ -152,11 +152,13 @@ func (r *Renderer) renderParallel(dst *image.RGBA, dl *gfx.DisplayList, s float3
 	p.failed.Store(false)
 	p.pval, p.pset = nil, false
 	p.wg.Add(workers - 1)
+	r.strk.shareBands(true)
 	for _, w := range p.workers[:workers-1] {
 		go w.work()
 	}
 	p.bands(r)
 	p.wg.Wait()
+	r.strk.shareBands(false)
 
 	pval, pset := p.pval, p.pset
 	// Do not retain dst, the list or the panic value.
@@ -289,12 +291,14 @@ func (r *Renderer) renderPhased(dst *image.RGBA, dl *gfx.DisplayList, s float32,
 	p.ph = newPhaser(bfs, workers, p.comp, p.pool, dst, area)
 	p.ph.dl, p.ph.bdc = dl, bc
 	p.wg.Add(workers - 1)
+	r.strk.shareBands(true)
 	for k, w := range p.workers[:workers-1] {
 		w.band = k + 1
 		go w.work()
 	}
 	p.phaseBand(r, 0)
 	p.wg.Wait()
+	r.strk.shareBands(false)
 
 	pval, pset := p.pval, p.pset
 	p.ph.release()
