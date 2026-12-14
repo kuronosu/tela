@@ -1,3 +1,10 @@
+// Copyright 2022 the Resvg Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Modeled on usvg 0.51's text/layout.rs (clusters, letter- and
+// word-spacing, textLength, anchors, baselines, decorations, writing
+// mode); shaping and fonts are package text's. See THIRD_PARTY.md.
+
 package svg
 
 import (
@@ -10,8 +17,7 @@ import (
 	"github.com/kuronosu/tela/internal/text"
 )
 
-// Text layout (usvg's text/layout.rs, ported; resvg's copyright notice is in
-// THIRD_PARTY.md). Each chunk is shaped as one paragraph by package text
+// Text layout. Each chunk is shaped as one paragraph by package text
 // (bidi, font matching and fallback, synthesized bold and oblique, OpenType
 // features) on one line, and its clusters are then placed as usvg places
 // them: letter- and word-spacing, textLength, text-anchor, dx/dy/rotate,

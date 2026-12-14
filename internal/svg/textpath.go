@@ -1,3 +1,10 @@
+// Copyright 2022 the Resvg Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// positionsOnPath is modeled on usvg 0.51's text/layout.rs
+// (resolve_clusters_positions_path); the path measure is Tela's. See
+// THIRD_PARTY.md.
+
 package svg
 
 import (
