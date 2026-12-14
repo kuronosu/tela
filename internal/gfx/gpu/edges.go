@@ -3,6 +3,7 @@ package gpu
 import (
 	"image"
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
@@ -64,6 +65,16 @@ const (
 // pieces anyway, so that no pixel sums too many.
 const pieceEdges = 32
 
+// maxUnionContours bounds the contours of a shape drawn from the boundary
+// of its union: one of more (a long dashed line, a grid's, mostly still)
+// goes through the atlas, since its pieces would sum the edges of a dozen
+// dashes at every pixel of every frame where the atlas samples a picture.
+const maxUnionContours = 4 * pieceEdges
+
+// edgePieceSize bounds the width and height of the pieces of a shape drawn
+// from its edges that hold edges (edgePieces).
+const edgePieceSize = 4 * coverCell
+
 // edgeLimit bounds the coordinates of a polygon's points relative to the
 // whole pixels of its translation, in pixels: beyond it the shape goes
 // through the atlas. On the grid they stay below 2^23, so the products of
@@ -110,6 +121,13 @@ type edgeScratch struct {
 	runA, runB []fixPt
 	// u is the scratch of union (overlap.go).
 	u unionScratch
+	// key is the atlas's key of the shape being encoded, when keyed,
+	// kept the shape of that key when looked (keptShape), and shape the
+	// cut of a shape not kept.
+	key           coverKey
+	keyed, looked bool
+	kept          *coverShape
+	shape         edgeShape
 }
 
 // point adds a point of the flattened polygons.
@@ -187,6 +205,71 @@ func flattenTolerance(m *gfx.Affine) (float32, bool) {
 		return 0, false
 	}
 	return float32(float64(raster.FlattenTolerance) / norm), true
+}
+
+// monotoneControl is a quick test of a path that may be monotone once
+// flattened: one subpath (a Close only at its end) whose control points, in
+// order and closed, change direction along x, or along y, at most twice. A
+// Bézier curve changes direction no more often than its control polygon
+// does, so a path that fails is not monotone either (but for rounding:
+// steps shorter than 1e-4 of their length, such as those between a
+// circle's control points at its extremes, which are not quite aligned, do
+// not count). The exact test on the flattened polygon decides.
+func monotoneControl(p gfx.Path) bool {
+	verbs := p.Verbs()
+	if len(verbs) < 2 || verbs[0] != gfx.MoveTo {
+		return false
+	}
+	for i, v := range verbs[1:] {
+		if v == gfx.MoveTo || (v == gfx.Close && i+2 != len(verbs)) {
+			return false
+		}
+	}
+	pts := p.Points()
+	var cx, cy turnCount
+	prev := pts[len(pts)-1] // closed
+	for _, q := range pts {
+		dx, dy := float64(q.X)-float64(prev.X), float64(q.Y)-float64(prev.Y)
+		eps := 1e-4 * (math.Abs(dx) + math.Abs(dy))
+		cx.add(dx, eps)
+		cy.add(dy, eps)
+		prev = q
+	}
+	return cx.close() <= 2 || cy.close() <= 2
+}
+
+// turnCount counts the changes of sign of a closed sequence of steps.
+type turnCount struct {
+	first, last int // the first and last signs that count
+	changes     int
+}
+
+// add adds a step d; within eps of 0 it does not count.
+func (t *turnCount) add(d, eps float64) {
+	s := 0
+	switch {
+	case d > eps:
+		s = 1
+	case d < -eps:
+		s = -1
+	default:
+		return
+	}
+	if t.first == 0 {
+		t.first = s
+	} else if s != t.last {
+		t.changes++
+	}
+	t.last = s
+}
+
+// close returns the number of changes, from the last step to the first
+// included.
+func (t *turnCount) close() int {
+	if t.last != t.first {
+		return t.changes + 1
+	}
+	return t.changes
 }
 
 // monotone reports whether the closed polygon pts, on the grid, is
@@ -362,6 +445,43 @@ func pixelArea(edges []edgeLine, px, py int) float64 {
 	return math.Abs(a)
 }
 
+// edgeShape is a shape drawn from its edges, cut into pieces, with the
+// edges each piece reads, in units of the grid relative to the whole pixels
+// of the shape's translation: what drawing it costs once its edges are
+// known. A shape drawn from the boundary of its union keeps it, in the
+// atlas's table of shapes, for the frames that draw it again (ADR-333):
+// finding it costs what finding its pictures does, and it gives the same
+// instances as computing it again.
+type edgeShape struct {
+	rel image.Rectangle // its pixels
+	// box is the parallelogram of a shape drawn as one piece along its
+	// longest edge (oriented, orientedBox).
+	box      [4][2]float64
+	oriented bool
+	pieces   []edgePiece
+	spans    [][2]int32 // the edges of pieces[i]: lines[spans[i][0]:spans[i][1]]
+	lines    []edgeLine
+}
+
+// keptShape returns the atlas's shape of the path p, filled with rule or
+// stroked with style under fm, if it has one, and keeps its key in the
+// scratch for cover. A path no shape was made of is not numbered: a shape
+// drawn from its edges in a new place every frame keeps nothing.
+func (e *Encoder) keptShape(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeStyle, fm *gfx.Affine) *coverShape {
+	r := e.res
+	s := &r.edge
+	if !s.looked {
+		s.looked, s.kept = true, nil
+		if id, ok := r.knownPath(p); ok {
+			s.key, s.keyed = r.shapeKeyOf(id, rule, style, fm), true
+			if sh := r.shapes[s.key]; sh != nil {
+				sh.used, s.kept = r.frame, sh
+			}
+		}
+	}
+	return s.kept
+}
+
 // coverEdges encodes a path filled with rule, or stroked when style is not
 // nil, from its edges, and reports whether it did (or found that nothing
 // shows); otherwise the atlas draws it (cover). fm is the transform without
@@ -371,6 +491,20 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 	s := &r.edge
 	if len(p.Points()) > maxShapeEdges {
 		return false // more edges than worth summing per pixel
+	}
+	// A path that cannot be one monotone polygon once flattened, and a
+	// stroke, whose outline is two contours unless it is open, is drawn
+	// from the boundary of its union, which its shape keeps; or from the
+	// atlas, if the shape is there.
+	fill := rule
+	if style != nil || !monotoneControl(p) {
+		if sh := e.keptShape(p, fill, style, fm); sh != nil {
+			if sh.edge == nil {
+				return false
+			}
+			e.drawEdges(sh.edge, pe, st, org)
+			return true
+		}
 	}
 	outline := p
 	if style != nil {
@@ -421,8 +555,9 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		return false
 	}
 	// The edges the shader reads: the polygon's own when it is one
-	// monotone polygon, whose winding is 0 or ±1 everywhere; otherwise
-	// the boundary of what the rule covers (overlap.go).
+	// monotone polygon, whose winding is 0 or ±1 everywhere, drawn as they
+	// are found every frame; otherwise the boundary of what the rule
+	// covers (overlap.go), which the shape keeps.
 	s.edges = s.edges[:0]
 	if len(s.cont) == 2 && (s.monotone(s.pts, false) || s.monotone(s.pts, true)) {
 		for i, a := range s.pts {
@@ -431,35 +566,80 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 				s.edges = append(s.edges, edgeLine{float64(a.x), float64(a.y), float64(b.x), float64(b.y), i == 0})
 			}
 		}
-	} else if !s.union(rule) {
-		return false
-	}
-	if len(s.edges) == 0 {
-		return true // the rule covers nothing
-	}
-	vis := st.scissor.Sub(org).Intersect(rel)
-	if vis.Empty() || !e.usePaint(pe) {
+		vis := st.scissor.Sub(org).Intersect(rel)
+		if len(s.edges) == 0 || vis.Empty() || !e.usePaint(pe) {
+			return true
+		}
+		e.drawEdges(r.cutEdges(&s.shape, rel, vis), pe, st, org)
 		return true
 	}
-	// A shape of a few edges whose bounding box is mostly empty, a line
-	// stroked across, is one piece drawn in a parallelogram along it; the
-	// others are cut into pieces.
-	box, oriented := [4][2]float64{}, false
-	if len(s.edges) <= 2*pieceEdges {
-		box, oriented = s.orientedBox(org, rel)
+	// A shape union gives to the atlas (overlap.go), or of more contours
+	// than maxUnionContours, is drawn there from now on.
+	sh := e.keptShape(p, fill, style, fm)
+	switch {
+	case sh != nil && sh.edge == nil:
+		return false // the atlas has its picture
+	case sh == nil:
+		if len(s.cont)-1 > maxUnionContours || !s.union(rule) {
+			return false
+		}
+		if !s.keyed {
+			s.key, s.keyed = r.shapeKey(p, fill, style, fm), true
+		}
+		sh = r.coverShapeOf(s.key, outline, fm)
+		sh.used = r.frame
+		es := r.cutEdges(&s.shape, rel, image.Rectangle{})
+		sh.edge = &edgeShape{
+			rel: es.rel, box: es.box, oriented: es.oriented,
+			pieces: slices.Clone(es.pieces), spans: slices.Clone(es.spans), lines: slices.Clone(es.lines),
+		}
 	}
-	if oriented {
+	e.drawEdges(sh.edge, pe, st, org)
+	return true
+}
+
+// cutEdges cuts the shape of r.edge (its edges s.edges, its pixels rel)
+// into the pieces of es, and finds the edges of those that overlap vis, or
+// of all when vis is empty. A shape of a few edges whose bounding box is
+// mostly empty, a line stroked across, is one piece drawn in a
+// parallelogram along it.
+func (r *resources) cutEdges(es *edgeShape, rel, vis image.Rectangle) *edgeShape {
+	s := &r.edge
+	es.rel, es.oriented = rel, false
+	if len(s.edges) > 0 && len(s.edges) <= 2*pieceEdges {
+		es.box, es.oriented = s.orientedBox(rel)
+	}
+	if es.oriented {
 		s.pieces = append(s.pieces[:0], edgePiece{rel: rel})
-	} else {
+	} else if len(s.edges) > 0 {
 		r.edgePieces(rel)
+	} else {
+		s.pieces = s.pieces[:0]
 	}
-	for _, pc := range s.pieces {
+	es.pieces, es.spans, es.lines = append(es.pieces[:0], s.pieces...), es.spans[:0], es.lines[:0]
+	for _, pc := range es.pieces {
+		first := int32(len(es.lines))
+		if !pc.full && (vis.Empty() || pc.rel.Overlaps(vis)) {
+			es.lines = s.pieceLines(pc, es.lines)
+		}
+		es.spans = append(es.spans, [2]int32{first, int32(len(es.lines))})
+	}
+	return es
+}
+
+// drawEdges encodes the pieces of es that show, the whole pixels org of
+// its translation away.
+func (e *Encoder) drawEdges(es *edgeShape, pe *paintEnc, st *state, org image.Point) {
+	vis := st.scissor.Sub(org).Intersect(es.rel)
+	if len(es.pieces) == 0 || vis.Empty() || !e.usePaint(pe) {
+		return
+	}
+	for i, pc := range es.pieces {
 		if pc.rel.Overlaps(vis) {
-			e.edgePiece(pc, pe, st, org, box, oriented)
+			e.edgePiece(pc, es.lines[es.spans[i][0]:es.spans[i][1]], pe, st, org, &es.box, es.oriented)
 		}
 	}
 	e.image = 0
-	return true
 }
 
 // boxMargin is how far beyond a shape the parallelogram an instance is
@@ -468,11 +648,12 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 const boxMargin = 0.75
 
 // orientedBox returns the corners, in the order of the strip quad.vert
-// draws, of a rectangle along the shape's longest edge that holds the
-// center of every pixel the shape touches, and whether it is enough
-// smaller than rel (whose pixels the shape spans) to be worth it: a line
-// stroked across, whose bounding box is mostly empty.
-func (s *edgeScratch) orientedBox(org image.Point, rel image.Rectangle) (box [4][2]float64, ok bool) {
+// draws and relative to the whole pixels of the shape's translation, of a
+// rectangle along the shape's longest edge that holds the center of every
+// pixel the shape touches, and whether it is enough smaller than rel
+// (whose pixels the shape spans) to be worth it: a line stroked across,
+// whose bounding box is mostly empty.
+func (s *edgeScratch) orientedBox(rel image.Rectangle) (box [4][2]float64, ok bool) {
 	var dx, dy, best float64
 	for c := 0; c+1 < len(s.cont); c++ {
 		pts := s.pts[s.cont[c]:s.cont[c+1]]
@@ -503,15 +684,56 @@ func (s *edgeScratch) orientedBox(org image.Point, rel image.Rectangle) (box [4]
 	}
 	// The point at (u, v) is u*d + v*n, n = (-dy, dx).
 	at := func(u, v float64) [2]float64 {
-		return [2]float64{float64(org.X) + float64(u*dx) - float64(v*dy), float64(org.Y) + float64(u*dy) + float64(v*dx)}
+		return [2]float64{float64(u*dx) - float64(v*dy), float64(u*dy) + float64(v*dx)}
 	}
 	return [4][2]float64{at(s0, t0), at(s1, t0), at(s0, t1), at(s1, t1)}, true
 }
 
-// edgePiece encodes a piece of the shape of r.edge: in the parallelogram
-// box if oriented (orientedBox), otherwise in its rectangle.
-func (e *Encoder) edgePiece(pc edgePiece, pe *paintEnc, st *state, org image.Point, box [4][2]float64, oriented bool) {
-	s := &e.res.edge
+// pieceLines appends to lines the edges the piece pc of the shape of s
+// reads, in units of the grid: those that reach it, and for each run of
+// edges left of it, or above or below it, one vertical edge at its left
+// side (see the top of the file).
+func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine) []edgeLine {
+	left, right := float64(pc.rel.Min.X)*256, float64(pc.rel.Max.X)*256
+	top, bottom := float64(pc.rel.Min.Y)*256, float64(pc.rel.Max.Y)*256
+	// A run from y0 to y1: one vertical edge, if it spans the piece's rows.
+	run, ry0, ry1 := false, 0.0, 0.0
+	for i := range s.edges {
+		l := &s.edges[i]
+		if l.brk && run {
+			if ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
+				lines = append(lines, edgeLine{ax: left, ay: ry0, bx: left, by: ry1})
+			}
+			run = false
+		}
+		if max(l.ax, l.bx) <= left || max(l.ay, l.by) <= top || min(l.ay, l.by) >= bottom {
+			if !run {
+				run, ry0 = true, l.ay
+			}
+			ry1 = l.by
+			continue
+		}
+		if run {
+			if ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
+				lines = append(lines, edgeLine{ax: left, ay: ry0, bx: left, by: ry1})
+			}
+			run = false
+		}
+		if min(l.ax, l.bx) >= right {
+			continue // right of every pixel: nothing
+		}
+		lines = append(lines, edgeLine{ax: l.ax, ay: l.ay, bx: l.bx, by: l.by})
+	}
+	if run && ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
+		lines = append(lines, edgeLine{ax: left, ay: ry0, bx: left, by: ry1})
+	}
+	return lines
+}
+
+// edgePiece encodes a piece of a shape drawn from its edges, which reads
+// lines: in the parallelogram box (relative to org) if oriented, otherwise
+// in its rectangle.
+func (e *Encoder) edgePiece(pc edgePiece, lines []edgeLine, pe *paintEnc, st *state, org image.Point, box *[4][2]float64, oriented bool) {
 	f := &e.frame
 	dev := pc.rel.Add(org)
 	var in instance
@@ -525,55 +747,29 @@ func (e *Encoder) edgePiece(pc edgePiece, pe *paintEnc, st *state, org image.Poi
 		e.emit(&in, FlagCoverAtlas|flags, st, quad, &e.src)
 		return
 	}
-	// The edges that reach the piece, relative to the instance's origin
-	// (whole pixels and multiples of 1/256 below 2^15, exact in float32,
-	// but where contours cross).
-	first := len(f.Edges) / EdgeSize
-	left, right := float64(pc.rel.Min.X)*256, float64(pc.rel.Max.X)*256
-	top, bottom := float64(pc.rel.Min.Y)*256, float64(pc.rel.Max.Y)*256
-	ox, oy := float64(org.X-quad.Min.X), float64(org.Y-quad.Min.Y)
-	add := func(ax, ay, bx, by float64) {
-		f.Edges = append(f.Edges, float32(ax/256+ox), float32(ay/256+oy), float32(bx/256+ox), float32(by/256+oy))
-	}
-	// A run of edges left of the piece, or above or below it, from y0 to
-	// y1: one vertical edge at its left side, if it spans its rows.
-	run, ry0, ry1 := false, 0.0, 0.0
-	flush := func() {
-		if run && ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
-			add(left, ry0, left, ry1)
-		}
-		run = false
-	}
-	for i := range s.edges {
-		l := &s.edges[i]
-		if l.brk {
-			flush()
-		}
-		if max(l.ax, l.bx) <= left || max(l.ay, l.by) <= top || min(l.ay, l.by) >= bottom {
-			if !run {
-				run, ry0 = true, l.ay
-			}
-			ry1 = l.by
-			continue
-		}
-		flush()
-		if min(l.ax, l.bx) >= right {
-			continue // right of every pixel: nothing
-		}
-		add(l.ax, l.ay, l.bx, l.by)
-	}
-	flush()
-	n := len(f.Edges)/EdgeSize - first
-	if n == 0 {
+	if len(lines) == 0 {
 		return // nothing is covered
 	}
-	if !oriented {
-		x0, y0, x1, y1 := float64(quad.Min.X), float64(quad.Min.Y), float64(quad.Max.X), float64(quad.Max.Y)
-		box = [4][2]float64{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}
+	// The edges relative to the instance's origin (whole pixels and
+	// multiples of 1/256 below 2^15, exact in float32, but where contours
+	// cross).
+	first := len(f.Edges) / EdgeSize
+	ox, oy := float64(org.X-quad.Min.X), float64(org.Y-quad.Min.Y)
+	for _, l := range lines {
+		f.Edges = append(f.Edges, float32(l.ax/256+ox), float32(l.ay/256+oy), float32(l.bx/256+ox), float32(l.by/256+oy))
 	}
-	in.floats(SlotShape, box[0][0], box[0][1], box[1][0], box[1][1])
-	in.floats(SlotShape+1, box[2][0], box[2][1], box[3][0], box[3][1])
-	e.src = coverSrc{rect: dev, edges: true, first: first, count: n}
+	var b [4][2]float64
+	if oriented {
+		for k := range b {
+			b[k] = [2]float64{float64(org.X) + box[k][0], float64(org.Y) + box[k][1]}
+		}
+	} else {
+		x0, y0, x1, y1 := float64(quad.Min.X), float64(quad.Min.Y), float64(quad.Max.X), float64(quad.Max.Y)
+		b = [4][2]float64{{x0, y0}, {x1, y0}, {x0, y1}, {x1, y1}}
+	}
+	in.floats(SlotShape, b[0][0], b[0][1], b[1][0], b[1][1])
+	in.floats(SlotShape+1, b[2][0], b[2][1], b[3][0], b[3][1])
+	e.src = coverSrc{rect: dev, edges: true, first: first, count: len(lines)}
 	e.emit(&in, FlagCoverEdges|flags, st, quad, &e.src)
 }
 
@@ -628,8 +824,11 @@ func (r *resources) edgePieces(rel image.Rectangle) {
 			}
 		}
 	}
+	// The pieces along the edges are smaller than the atlas's: every
+	// pixel of a piece sums the edges that reach it, those of a shape's
+	// corner too in a piece that spans a whole side.
 	for class := uint8(1); class <= 2; class++ {
-		r.rectBuf = g.rects(class, rel, tile, r.rectBuf[:0])
+		r.rectBuf = g.rects(class, rel, min(tile, edgePieceSize), r.rectBuf[:0])
 		for _, u := range r.rectBuf {
 			s.pieces = append(s.pieces, edgePiece{rel: u})
 		}
