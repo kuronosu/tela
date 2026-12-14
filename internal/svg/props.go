@@ -147,7 +147,7 @@ func declsOf(e *element) *decls {
 	for _, a := range e.attrs {
 		if p, ok := propNames[a.name]; ok {
 			d.declare(p, a.value)
-		} else if p, ok := textPropNames[a.name]; ok {
+		} else if p, ok := textPropNames[a.name]; ok && !p.cssOnly() {
 			d.declareText(p, a.value)
 		}
 	}

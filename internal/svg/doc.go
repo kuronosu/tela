@@ -11,6 +11,12 @@
 // Tailwind's stroke-[1.5] or fill-current on an <svg>) do not need a new
 // Parse.
 //
+// Text is the exception: it is laid out when the fonts are known, so Parse
+// stays font independent. A document with text keeps its source tree, and
+// Draw and Record with Options.Fonts convert it again with those fonts,
+// once per font collection (the last few are cached), so later draws only
+// walk the tree (text.go; ADR-321).
+//
 // # Scope
 //
 // Supported: the svg root (width, height, viewBox, preserveAspectRatio,
@@ -18,7 +24,8 @@
 // ellipse, line, polyline, polygon; g and a; defs, use (x, y, href and
 // xlink:href) and symbol; linearGradient and radialGradient (units,
 // gradientTransform, href inheritance, pad/reflect/repeat, fx/fy/fr);
-// clipPath and mask; opacity, fill-opacity, stroke-opacity; fill, stroke
+// clipPath and mask; text, tspan, tref and textPath with every text
+// property resvg supports (text.go); opacity, fill-opacity, stroke-opacity; fill, stroke
 // and every stroke property; transform; display and visibility;
 // presentation attributes, the style attribute and style sheets in style
 // elements (type, class, id and universal selectors and their compounds,
@@ -26,7 +33,7 @@
 // conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
 // without the newer color functions.
 //
-// Ignored, like browsers ignore what they do not render: text, images,
+// Ignored, like browsers ignore what they do not render: images,
 // filters, patterns, markers, foreignObject, animation, scripts and
 // external references, and unknown elements and attributes.
 //
@@ -40,7 +47,10 @@
 package svg
 
 import (
+	"sync"
+
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Doc is a parsed SVG document. It is immutable and safe for concurrent
@@ -60,6 +70,32 @@ type Doc struct {
 	defaultRootColor gfx.Color
 
 	rootPaints RootPaints
+
+	// src is the source of a document with text, converted again per font
+	// collection (nil without text).
+	src *textSource
+}
+
+// textSource is what the conversion of a document with text needs, and
+// the trees converted with the last font collections.
+type textSource struct {
+	root  *element
+	ids   map[string]*element
+	st    style
+	vp    viewport
+	defRC gfx.Color
+
+	mu    sync.Mutex
+	trees []fontTree // most recent first
+}
+
+// maxFontTrees is how many font collections a document keeps trees for.
+const maxFontTrees = 4
+
+type fontTree struct {
+	fonts *text.Collection
+	root  *node
+	ok    bool // false: the text did not fit the limits, the tree is Parse's
 }
 
 // RootPaints are the paints of the root element of a document, from its own
@@ -160,20 +196,71 @@ func Parse(data []byte) (doc *Doc, err error) {
 		d.noRender = true
 	}
 	if !d.noRender {
-		n := node{kind: kindGroup, children: c.children(root, &st, vp)}
+		n, ok := c.convertRoot(root, &st, vp)
 		if c.err != nil {
 			return nil, c.err
 		}
-		if n, ok := c.effects(n, &st, vp); ok && len(n.children) > 0 {
+		if ok {
 			d.root = n
-		} else {
+		} else if !c.hasText {
 			d.noRender = true
 		}
-		if c.err != nil {
-			return nil, c.err
+		if c.hasText {
+			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor}
 		}
 	}
 	return d, nil
+}
+
+// convertRoot converts the children of the root element.
+func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
+	n := node{kind: kindGroup, children: c.children(root, st, vp)}
+	if c.err != nil {
+		return node{}, false
+	}
+	n, ok := c.effects(n, st, vp)
+	if !ok || len(n.children) == 0 || c.err != nil {
+		return node{}, false
+	}
+	return n, true
+}
+
+// tree returns the render tree to draw with fonts: Parse's, or for a
+// document with text the tree converted with fonts.
+func (d *Doc) tree(fonts *text.Collection) *node {
+	s := d.src
+	if s == nil || fonts == nil {
+		return &d.root
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, t := range s.trees {
+		if t.fonts == fonts {
+			if i > 0 {
+				copy(s.trees[1:i+1], s.trees[:i])
+				s.trees[0] = t
+			}
+			if !t.ok {
+				return &d.root
+			}
+			return t.root
+		}
+	}
+	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts}
+	st := s.st
+	n, ok := c.convertRoot(s.root, &st, s.vp)
+	t := fontTree{fonts: fonts, root: &n, ok: c.err == nil}
+	if !ok && t.ok {
+		t.root = &node{kind: kindGroup}
+	}
+	if len(s.trees) >= maxFontTrees {
+		s.trees = s.trees[:maxFontTrees-1]
+	}
+	s.trees = append([]fontTree{t}, s.trees...)
+	if !t.ok {
+		return &d.root
+	}
+	return t.root
 }
 
 // indexIDs maps ids to elements; the first element with an id wins, like
@@ -273,12 +360,13 @@ func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
 		return
 	}
 	dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
+	root := d.tree(opts.Fonts)
 	clip := !d.overflowVis
 	if clip {
 		b.PushClipRect(dst)
 	}
 	b.PushTransform(d.Transform(dst))
-	dr.node(&d.root)
+	dr.node(root)
 	b.PopTransform()
 	if clip {
 		b.PopClip()
@@ -292,7 +380,7 @@ func (d *Doc) Record(opts Options) *gfx.DisplayList {
 	if d.noRender {
 		return nil
 	}
-	return record(&d.root, &opts, d.rootColorFor(&opts), d.defaultRootColor)
+	return record(d.tree(opts.Fonts), &opts, d.rootColorFor(&opts), d.defaultRootColor)
 }
 
 // DrawRecorded places a list from Record into b like Draw does.

@@ -121,7 +121,7 @@ func (c *conv) collectContent(t *telem, space xmlSpace, depth int) {
 			k.tref = true
 			if href, ok := ch.href(); ok {
 				if id, ok := parseIRI(href); ok {
-					if target := c.lookup(id); target != nil {
+					if target := c.lookup(id); target != nil && knownTree(target) {
 						var b strings.Builder
 						allText(target, &b, 0)
 						if b.Len() > 0 {
@@ -136,6 +136,32 @@ func (c *conv) collectContent(t *telem, space xmlSpace, depth int) {
 		t.items = append(t.items, titem{el: k, depth: depth})
 	}
 	emit(len(e.children))
+}
+
+// svgElements are the elements usvg knows; it drops the others with their
+// content, so a tref cannot reference text inside them.
+var svgElements = func() map[string]bool {
+	m := map[string]bool{}
+	for _, n := range strings.Fields(`a circle clipPath defs ellipse feBlend feColorMatrix
+		feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap
+		feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur
+		feImage feMerge feMergeNode feMorphology feOffset fePointLight feSpecularLighting
+		feSpotLight feTile feTurbulence filter g image line linearGradient marker mask path
+		pattern polygon polyline radialGradient rect stop style svg switch symbol text
+		textPath tref tspan use`) {
+		m[n] = true
+	}
+	return m
+}()
+
+// knownTree reports whether e and its ancestors are all known elements.
+func knownTree(e *element) bool {
+	for ; e != nil; e = e.parent {
+		if !svgElements[e.tag] {
+			return false
+		}
+	}
+	return true
 }
 
 // allText appends all the character data of e and its descendants to b.
@@ -328,7 +354,7 @@ func (c *conv) positions(root *telem, total int, vp viewport) []charPos {
 	var rot func(t *telem)
 	rot = func(t *telem) {
 		if v, ok := t.e.attr("rotate"); ok {
-			if angles, ok := parseNumberList(v); ok || len(angles) > 0 {
+			if angles, ok := parseNumberList(v); ok && len(angles) > 0 {
 				n := countChars(t)
 				for i := 0; i < n; i++ {
 					if i < len(angles) {
@@ -351,21 +377,26 @@ func (c *conv) positions(root *telem, total int, vp viewport) []charPos {
 }
 
 // positionList sets the values of the length list attribute name of t.e
-// on the characters of dst.
+// on the characters of dst. A list with an invalid value is ignored
+// (usvg); values past the characters are unused.
 func (c *conv) positionList(t *telem, name string, ax axis, vp viewport, dst []charPos, set func(*charPos, float32)) {
 	v, ok := t.e.attr(name)
 	if !ok {
 		return
 	}
-	i, k := skipSpace(v, 0), 0
-	for i < len(v) && k < len(dst) {
+	var vals []float32
+	for i := skipSpace(v, 0); i < len(v); {
 		l, j, ok := scanLength(v, i)
 		if !ok {
 			return
 		}
-		set(&dst[k], l.resolve(ax, vp, t.st.fonts()))
-		k++
+		if len(vals) < len(dst) {
+			vals = append(vals, l.resolve(ax, vp, t.st.fonts()))
+		}
 		i = skipSep(v, j)
+	}
+	for k, x := range vals {
+		set(&dst[k], x)
 	}
 }
 
@@ -485,7 +516,6 @@ type spanRange struct {
 type textPathFlow struct {
 	path        gfx.Path
 	startOffset float32
-	side        bool // side="right": the path is reversed
 }
 
 // chunk is a text chunk.
@@ -593,7 +623,7 @@ func (b *collector) collect(t *telem) {
 			if p.hasX || p.hasY || b.split || len(b.d.chunks) == 0 {
 				b.chunk = 0
 				b.d.chunks = append(b.d.chunks, chunk{x: p.x, y: p.y, hasX: p.hasX, hasY: p.hasY,
-					anchor: sp.anchor, spans: []spanRange{{0, l, sp}}, path: b.flow, cp0: b.chars})
+					anchor: chunkAnchor(sp, b.d.vertical), spans: []spanRange{{0, l, sp}}, path: b.flow, cp0: b.chars})
 				ch := &b.d.chunks[len(b.d.chunks)-1]
 				ch.text = string(r)
 			} else {
@@ -610,6 +640,22 @@ func (b *collector) collect(t *telem) {
 			b.chunk += l
 		}
 	}
+}
+
+// chunkAnchor is the anchor of a chunk that starts with span sp: with
+// direction: rtl, start is the right end of horizontal text (SVG 2,
+// section 11.10.1; Chromium; resvg ignores direction).
+func chunkAnchor(sp *tspan, vertical bool) anchor {
+	if !sp.rtl || vertical {
+		return sp.anchor
+	}
+	switch sp.anchor {
+	case anchorStart:
+		return anchorEnd
+	case anchorEnd:
+		return anchorStart
+	}
+	return sp.anchor
 }
 
 // displayed reports whether the content of t is rendered: no element from
@@ -831,7 +877,7 @@ func (c *conv) fontOf(t *telem) fontSpec {
 		f.numeric = v
 	}
 	if v, _, ok := a.find(tFontFeatureSettings); ok {
-		f.features = parseFeatureSettings(v)
+		f.features, _ = parseFeatureSettings(v)
 	}
 	if v, _, ok := a.find(tFontVariationSettings); ok {
 		f.variation = parseVariationSettings(v)
@@ -846,16 +892,15 @@ func (c *conv) fontOf(t *telem) fontSpec {
 
 // parseFeatureSettings parses font-feature-settings: normal, or a list of
 // quoted four-letter tags with an optional value (on, off or an integer).
-// An invalid list is none.
-func parseFeatureSettings(v string) []featureSetting {
+func parseFeatureSettings(v string) ([]featureSetting, bool) {
 	if v == "normal" {
-		return nil
+		return nil, true
 	}
 	var out []featureSetting
 	for _, part := range splitList(v) {
 		part = strings.TrimSpace(part)
 		if len(part) < 6 || (part[0] != '"' && part[0] != '\'') || part[5] != part[0] {
-			return nil
+			return nil, false
 		}
 		f := featureSetting{tag: part[1:5], value: 1}
 		switch rest := strings.TrimSpace(part[6:]); rest {
@@ -865,18 +910,18 @@ func parseFeatureSettings(v string) []featureSetting {
 		default:
 			n, ok := parseNumber(rest)
 			if !ok || n < 0 || n != float64(int64(n)) {
-				return nil
+				return nil, false
 			}
 			f.value = uint32(min(n, 1<<16))
 		}
 		for _, r := range f.tag {
 			if r < 0x20 || r > 0x7e {
-				return nil
+				return nil, false
 			}
 		}
 		out = append(out, f)
 	}
-	return out
+	return out, len(out) > 0
 }
 
 // parseVariationSettings parses font-variation-settings: normal, or a list
@@ -946,10 +991,8 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 	if path.IsEmpty() || !path.IsFinite() || !c.countPoints(path) {
 		return nil
 	}
+	// side (SVG 2) is ignored, as Chromium and resvg do.
 	flow := &textPathFlow{path: path}
-	if v, _ := e.attr("side"); v == "right" {
-		flow.side = true
-	}
 	if v, ok := e.attr("startOffset"); ok {
 		if l, ok := parseLength(v); ok {
 			switch {

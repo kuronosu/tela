@@ -75,6 +75,17 @@ func isProp(name string) bool {
 
 func (p tprop) inherited() bool { return p < tAlignmentBaseline }
 
+// cssOnly reports the properties that are not presentation attributes
+// (SVG 2, section 6.6): only style sheets and style attributes set them.
+func (p tprop) cssOnly() bool {
+	switch p {
+	case tFontVariantCaps, tFontVariantNumeric, tFontKerning, tFontFeatureSettings,
+		tFontVariationSettings, tFontOpticalSizing:
+		return true
+	}
+	return false
+}
+
 // textDecl is a declared text property.
 type textDecl struct {
 	p     tprop
@@ -148,6 +159,12 @@ func validText(p tprop, v string) bool {
 			"text-after-edge", "ideographic", "alphabetic", "hanging", "mathematical")
 	case tFontOpticalSizing:
 		return oneOf(v, "auto", "none")
+	case tFontVariantNumeric:
+		_, ok := numericVariant(v)
+		return ok
+	case tFontFeatureSettings:
+		_, ok := parseFeatureSettings(v)
+		return ok
 	}
 	return v != ""
 }

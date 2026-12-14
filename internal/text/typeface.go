@@ -68,6 +68,9 @@ type Typeface struct {
 	hhea   tables.Hhea
 	head   tables.Head
 	base   []byte // the raw BASE table
+	// lastResort is head flags bit 14: a last resort font (macOS's
+	// LastResort), whose glyphs show only which characters are missing.
+	lastResort bool
 
 	// From post: the underline (the glyph names are not kept).
 	underlinePosition, underlineThickness int16
@@ -151,6 +154,9 @@ func newTypeface(src tableSource, family string) (*Typeface, error) {
 		return nil, err
 	}
 	tf.upem = int(tf.head.Upem()) // font.Font.Upem
+	if h := raw("head"); len(h) >= 18 {
+		tf.lastResort = binary.BigEndian.Uint16(h[16:])&(1<<14) != 0
+	}
 	maxp, _, err := tables.ParseMaxp(raw("maxp"))
 	if err != nil {
 		return nil, err
