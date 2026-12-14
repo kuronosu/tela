@@ -153,7 +153,9 @@ func (r *Renderer) pushGraphLayer(i int, c gfx.PushLayer, op uint8) {
 	// The cut: the clips around the layer, within the destination (resvg
 	// cuts filter regions to its canvas, grown by twice its size).
 	lim := r.bound
-	if r.target != nil {
+	if !r.dest.Empty() {
+		lim = lim.Intersect(r.dest)
+	} else if r.target != nil { // a color glyph's sprite
 		lim = lim.Intersect(r.target.Rect)
 	}
 	gl, surf := r.graphSpace(c.Filters, lim)

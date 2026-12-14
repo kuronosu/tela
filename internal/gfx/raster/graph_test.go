@@ -231,30 +231,48 @@ func TestGraphRegionIndependent(t *testing.T) {
 		{Op: gfx.FeGaussianBlur{StdDevX: 3, StdDevY: 1}, In: []gfx.FilterInput{1}, Subregion: gfx.Rect{X0: -10, Y0: -10, X1: 90, Y1: 90}},
 		{Op: gfx.FeComposite{Op: gfx.CompositeAtop}, In: []gfx.FilterInput{0, 2}, Subregion: gfx.Rect{X0: -10, Y0: -10, X1: 90, Y1: 90}, LinearRGB: true},
 	}}
-	b := gfx.NewBuilder()
-	b.PushTransform(gfx.Affine{0.9, 0.3, -0.3, 0.9, 20, 5})
-	b.PushLayer(0.8, gfx.SrcOver, g)
-	b.FillRect(gfx.Rect{X0: 10, Y0: 10, X1: 50, Y1: 40}, gfx.Color{R: 1, G: 0.5, A: 1})
-	b.PopLayer()
-	b.PopTransform()
-	dl := b.Finish()
-	ref := image.NewRGBA(image.Rect(0, 0, 100, 100))
-	Render(ref, dl, Options{Scale: 1, Workers: 1})
-	for _, opts := range []Options{
-		{Scale: 1, Workers: 4},
-		{Scale: 1, Workers: 1, Region: image.Rect(30, 20, 70, 60)},
-		{Scale: 1, Workers: 1, Region: image.Rect(0, 50, 100, 51)},
-	} {
-		got := image.NewRGBA(ref.Rect)
-		Render(got, dl, opts)
-		r := opts.Region
-		if r.Empty() {
-			r = ref.Rect
+	// Content far outside the destination that an offset brings in, cut
+	// where a full render cuts it also when a backdrop filter makes the
+	// render use a scratch copy of a grown region.
+	far := gfx.Rect{X0: -400, Y0: -400, X1: 500, Y1: 500}
+	moved := &gfx.FilterGraph{Region: far, Prims: []gfx.FilterPrim{
+		{Op: gfx.FeOffset{DX: 160}, In: []gfx.FilterInput{gfx.SourceGraphic}, Subregion: far},
+	}}
+	for k := range 2 {
+		b := gfx.NewBuilder()
+		b.PushTransform(gfx.Affine{0.9, 0.3, -0.3, 0.9, 20, 5})
+		b.PushLayer(0.8, gfx.SrcOver, g)
+		b.FillRect(gfx.Rect{X0: 10, Y0: 10, X1: 50, Y1: 40}, gfx.Color{R: 1, G: 0.5, A: 1})
+		b.PopLayer()
+		b.PopTransform()
+		if k == 1 {
+			b.PushLayer(1, gfx.SrcOver, moved)
+			b.FillRect(gfx.Rect{X0: -140, Y0: 20, X1: -100, Y1: 80}, gfx.Color{B: 1, A: 1})
+			b.PopLayer()
+			b.BackdropFilter(gfx.RRect{Rect: gfx.Rect{X0: 40, Y0: 30, X1: 70, Y1: 60}}, gfx.Blur{StdDev: 3})
 		}
-		for y := r.Min.Y; y < r.Max.Y; y++ {
-			for x := r.Min.X; x < r.Max.X; x++ {
-				if gpx(got, x, y) != gpx(ref, x, y) {
-					t.Fatalf("%+v: pixel (%d, %d) = %v, full render %v", opts, x, y, gpx(got, x, y), gpx(ref, x, y))
+		dl := b.Finish()
+		ref := image.NewRGBA(image.Rect(0, 0, 100, 100))
+		Render(ref, dl, Options{Scale: 1, Workers: 1})
+		if k == 1 && gpx(ref, 35, 50) != [4]uint8{0, 0, 255, 255} {
+			t.Fatalf("the moved rectangle: %v", gpx(ref, 35, 50))
+		}
+		for _, opts := range []Options{
+			{Scale: 1, Workers: 4},
+			{Scale: 1, Workers: 1, Region: image.Rect(30, 20, 70, 60)},
+			{Scale: 1, Workers: 1, Region: image.Rect(0, 50, 100, 51)},
+		} {
+			got := image.NewRGBA(ref.Rect)
+			Render(got, dl, opts)
+			r := opts.Region
+			if r.Empty() {
+				r = ref.Rect
+			}
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				for x := r.Min.X; x < r.Max.X; x++ {
+					if gpx(got, x, y) != gpx(ref, x, y) {
+						t.Fatalf("list %d, %+v: pixel (%d, %d) = %v, full render %v", k, opts, x, y, gpx(got, x, y), gpx(ref, x, y))
+					}
 				}
 			}
 		}
