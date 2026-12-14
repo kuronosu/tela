@@ -40,13 +40,20 @@ import (
 // atlas. The points where chains end are rationals rounded to float64: the
 // boundary closes within 1e-9 pixel.
 //
-// Where two edges lie along one line going opposite ways (a seam: a
-// canvas ring drawn without a moveTo between its arcs, a polygon that
-// turns back), the part they share bounds nothing and both are dropped.
-// Paths with edges along one line the same way (a contour drawn twice),
-// with too many crossings, or whose boundary would cost more to find than
-// their picture to rasterize go through the atlas. A boundary found is
-// kept with the shape for the frames after (edges.go).
+// Where edges lie along one line (a seam: a canvas ring drawn without a
+// moveTo between its arcs, a polygon that turns back; a contour drawn
+// twice; square caps of dashes that overlap along a side), each is cut at
+// both ends of the part it shares with another, so that the chains on the
+// line are the same for all of them. The ray of such a chain finds the
+// others where it crosses the line: the winding left of the line is that
+// left of all of them, the winding right of it that plus all their
+// directions. The part bounds the union when one is inside and the other
+// outside (a seam whose edges cancel never does), and is kept once, by the
+// edge numbered first, turned the right way. Paths with too many crossings,
+// whose boundary would cost more to find than their picture to rasterize,
+// or thin and of many contours in a line (a dashed line along an axis,
+// thinPixels), go through the atlas. A boundary found is kept with the
+// shape for the frames after (edges.go).
 
 // cutsPerEdge bounds the cuts of a shape: one whose edges meet more often,
 // on average (a scribble that crosses itself everywhere, a hatch), goes
@@ -72,6 +79,28 @@ const (
 	workPerEdgeRow = 4
 	workPerPicture = 1024
 	maxUnionWork   = 1 << 19
+)
+
+// thinPixels, thinRows and thinEdges bound the shapes whose contours come
+// one after the other along the longer side of their box, none reaching
+// the next (the dashes of a straight line, inLine): one of thinEdges
+// edges or more whose box holds fewer than thinPixels pixels per edge (a
+// vertical dashed line one pixel wide, its dashes a period of 8 pixels or
+// less), or is thinRows rows tall at most (a horizontal one), goes
+// through the atlas before any analysis. The rasterizer accumulates such
+// a shape, a row at a time, for about or down to half what the analysis,
+// the pieces and the edges cost on the frame that first draws it, and
+// frames that keep it sample a thin picture for a third of what summing
+// its edges costs a UHD 630. Sparser, turned by a few degrees, or
+// overlapping, the dashes cost the atlas more: their rows hold more cells
+// of the picture, or the rasterizer sweeps them (two to ten times what the
+// edges cost). A shape of fewer edges keeps them: the difference is less
+// than what a picture costs the atlas (its upload, its room and its aging,
+// ADR-326).
+const (
+	thinPixels = 4
+	thinRows   = 4
+	thinEdges  = 128
 )
 
 // uEdge is an edge of the polygons, on the grid relative to the corner of
@@ -101,19 +130,32 @@ type uPoint struct {
 }
 
 // unionScratch is what union works with: the edges of band b of heights
-// (band grid units tall) bands[at[b]:at[b+1]], and the work done so far,
-// which may not exceed budget.
+// (1<<band grid units tall) bands[at[b]:at[b+1]], and the work done so
+// far, which may not exceed budget.
 type unionScratch struct {
 	edges  []uEdge
 	order  []int32
 	active []int32
 	cuts   []uCut
 	chain  []uPoint
-	band   int64
+	band   uint
 	at     []int32
 	bands  []int32
 	work   int
 	budget int
+	// The rays at the height rowY2/2 so far (rowY2 0: none), and once they
+	// are rowRays, the edges that cross that height in order (rayRow).
+	rowY2   int64
+	rowRays int
+	row     []rowCross
+}
+
+// rowCross is an edge j that crosses the height of a row of rays at x =
+// n/d, and the directions of the edges of the row before it, summed.
+type rowCross struct {
+	n, d   int64
+	j      int32
+	before int64
 }
 
 // cross returns the cross product of (ax, ay) and (bx, by).
@@ -148,6 +190,9 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	// side of the box: along the other, a wide shape of many edges (a
 	// dashed line) would keep them all active.
 	byX := x1-ox > y1-oy
+	if len(s.pts) >= thinEdges && (w*h < thinPixels*len(s.pts) || h <= thinRows) && s.inLine(byX) {
+		return false // thin, its contours one after the other: cheaper rasterized
+	}
 	u.edges = u.edges[:0]
 	for c := 0; c+1 < len(s.cont); c++ {
 		c0, c1 := int(s.cont[c]), int(s.cont[c+1])
@@ -205,8 +250,8 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 			return false
 		}
 		for _, j := range u.active {
-			if f := &E[j]; f.ohi >= e.olo && f.olo <= e.ohi && !u.meet(i, j) {
-				return false
+			if f := &E[j]; f.ohi >= e.olo && f.olo <= e.ohi {
+				u.meet(i, j)
 			}
 		}
 		if len(u.cuts) > maxCuts {
@@ -231,6 +276,7 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 		return a.edge == b.edge && !tLess(a.n, a.d, b.n, b.d) && !tLess(b.n, b.d, a.n, a.d)
 	})
 	u.bandEdges(y1 - oy)
+	u.rowY2 = 0
 	// Each contour's chains, between consecutive cuts.
 	s.edges = s.edges[:0]
 	k := 0
@@ -274,23 +320,61 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	return true
 }
 
+// inLine reports whether the contours of s, two or more, come one after
+// the other along x (byX) or y, none reaching the next: the dashes of a
+// straight line.
+func (s *edgeScratch) inLine(byX bool) bool {
+	if len(s.cont) < 3 {
+		return false
+	}
+	var prevLo, prevHi int64
+	way := 0 // 1 forward, -1 back
+	for c := 0; c+1 < len(s.cont); c++ {
+		lo, hi := int64(math.MaxInt64), int64(math.MinInt64)
+		for _, p := range s.pts[s.cont[c]:s.cont[c+1]] {
+			v := p.y
+			if byX {
+				v = p.x
+			}
+			lo, hi = min(lo, v), max(hi, v)
+		}
+		if c > 0 {
+			next := 0
+			switch {
+			case lo > prevHi:
+				next = 1
+			case hi < prevLo:
+				next = -1
+			}
+			if next == 0 || way != 0 && next != way {
+				return false
+			}
+			way = next
+		}
+		prevLo, prevHi = lo, hi
+	}
+	return true
+}
+
 // bandEdges indexes the edges, h high at most, by bands of heights for
 // the rays: each edge is listed in the bands its y range reaches. A band
-// is as tall as the edges are on average, so that a ray tests the few
-// edges near its height and the edges listed are about twice as many as
-// the edges.
+// is about as tall as the edges are on average (a power of two no taller,
+// so that an edge's bands are shifts, not divisions, which would cost a
+// fifth of the analysis of a dashed line), so that a ray tests the few
+// edges near its height and the edges listed are two to three times as
+// many as the edges.
 func (u *unionScratch) bandEdges(h int64) {
 	E := u.edges
 	var sum int64
 	for i := range E {
 		sum += E[i].ymax - E[i].ymin
 	}
-	u.band = max(1, sum/int64(len(E)), h/1024+1)
-	nb := int(h/u.band) + 1
+	u.band = uint(bits.Len64(uint64(max(1, sum/int64(len(E)), h/1024+1)))) - 1
+	nb := int(h>>u.band) + 1
 	u.at = slices.Grow(u.at[:0], nb+1)[:nb+1]
 	clear(u.at)
 	for i := range E {
-		for b := E[i].ymin / u.band; b <= E[i].ymax/u.band; b++ {
+		for b := E[i].ymin >> u.band; b <= E[i].ymax>>u.band; b++ {
 			u.at[b+1]++
 		}
 	}
@@ -300,7 +384,7 @@ func (u *unionScratch) bandEdges(h int64) {
 	u.bands = slices.Grow(u.bands[:0], int(u.at[nb]))[:u.at[nb]]
 	next := append(u.active[:0], u.at[:nb]...) // the sweep is done with it
 	for i := range E {
-		for b := E[i].ymin / u.band; b <= E[i].ymax/u.band; b++ {
+		for b := E[i].ymin >> u.band; b <= E[i].ymax>>u.band; b++ {
 			u.bands[next[b]] = int32(i)
 			next[b]++
 		}
@@ -311,7 +395,7 @@ func (u *unionScratch) bandEdges(h int64) {
 // bandOf returns the edges whose y range may hold the height y, on the
 // grid: those of its band.
 func (u *unionScratch) bandOf(y float64) []int32 {
-	b := min(max(int(y/float64(u.band)), 0), len(u.at)-2)
+	b := min(max(int(y/float64(int64(1)<<u.band)), 0), len(u.at)-2)
 	return u.bands[u.at[b]:u.at[b+1]]
 }
 
@@ -325,10 +409,8 @@ func cmpInt(a, b int64) int {
 	return 0
 }
 
-// meet cuts the edges i and j where they meet, if they do. It reports
-// false when they overlap along a line the same way, which doubles the
-// winding there.
-func (u *unionScratch) meet(i, j int32) bool {
+// meet cuts the edges i and j where they meet, if they do.
+func (u *unionScratch) meet(i, j int32) {
 	E := u.edges
 	e, f := &E[i], &E[j]
 	rx, ry := e.bx-e.ax, e.by-e.ay
@@ -337,28 +419,27 @@ func (u *unionScratch) meet(i, j int32) bool {
 	den := cross(rx, ry, sx, sy)
 	follows := e.next == j || f.next == i
 	if den == 0 && cross(qx, qy, rx, ry) == 0 {
-		return u.collinear(i, j, follows)
+		u.collinear(i, j, follows)
+		return
 	}
 	if den == 0 || follows {
-		return true // parallel, or meeting at their common point only
+		return // parallel, or meeting at their common point only
 	}
 	tn, un := cross(qx, qy, sx, sy), cross(qx, qy, rx, ry)
 	if den < 0 {
 		den, tn, un = -den, -tn, -un
 	}
 	if tn < 0 || tn > den || un < 0 || un > den {
-		return true
+		return
 	}
 	u.cutAt(i, tn, den, j, un, den)
-	return true
 }
 
 // collinear cuts the edges i and j, which lie on one line, where they
-// touch, or at both ends of the part they share when they go opposite
-// ways: a seam (a canvas ring drawn without a moveTo between its arcs, a
-// polygon that turns back), whose two sides have the same winding, so
-// that keepChain drops it. follows: j follows i in its contour, or i j.
-func (u *unionScratch) collinear(i, j int32, follows bool) bool {
+// touch, or at both ends of the part they share, whichever way each goes
+// (see the top of the file): keepChain finds the windings beside it from
+// both. follows: j follows i in its contour, or i j.
+func (u *unionScratch) collinear(i, j int32, follows bool) {
 	E := u.edges
 	e, f := &E[i], &E[j]
 	rx, ry := e.bx-e.ax, e.by-e.ay
@@ -369,7 +450,7 @@ func (u *unionScratch) collinear(i, j int32, follows bool) bool {
 	lo, hi := min(tc, td), max(tc, td)
 	switch {
 	case hi < 0 || lo > rr:
-		return true
+		return
 	case hi == 0 || lo == rr:
 		// One point: their common one, or one where they touch.
 		if !follows {
@@ -379,9 +460,7 @@ func (u *unionScratch) collinear(i, j int32, follows bool) bool {
 				u.cutAt(i, 1, 1, j, b2i(td == rr), 1)
 			}
 		}
-		return true
-	case rx*sx+ry*sy > 0:
-		return false
+		return
 	}
 	// The ends of the part they share, which are ends of e or f, on the
 	// grid.
@@ -401,7 +480,6 @@ func (u *unionScratch) collinear(i, j int32, follows bool) bool {
 		u.cut(i, p, rr, float64(x), float64(y))
 		u.cut(j, (x-f.ax)*sx+(y-f.ay)*sy, ss, float64(x), float64(y))
 	}
-	return true
 }
 
 func b2i(b bool) int64 {
@@ -523,23 +601,23 @@ func (s *edgeScratch) keepChain(rule gfx.FillRule) bool {
 	default:
 		return true // only horizontal edges: they add no area
 	}
-	dir := edgeDir(&u.edges[ei])
-	switch {
-	case !r.ok:
+	if !r.ok {
 		return false
-	case r.seams > 0:
-		// On a seam: the shared part bounds nothing when its edges cancel;
-		// doubled edges go to the atlas.
-		return r.seam+dir == 0
 	}
-	w := r.w
-	if inside(w, rule) == inside(w+dir, rule) {
+	// The windings left of the chain and right of it, and of the edges
+	// along its line, if any (see the top of the file).
+	dir := edgeDir(&u.edges[ei])
+	w, right := r.w, r.w+dir+r.seam
+	switch {
+	case inside(w, rule) == inside(right, rule):
 		return true // the same on both sides: not on the boundary
+	case r.seams > 0 && r.low < ei:
+		return true // kept by the edge along the line numbered first
 	}
 	// Inside right of the chain, its edges must go down there (the
 	// winding of the edges then grows from 0 to 1 left to right).
 	want := int64(-1)
-	if inside(w+dir, rule) {
+	if inside(right, rule) {
 		want = 1
 	}
 	brk := true
@@ -563,19 +641,42 @@ func (s *edgeScratch) keepChain(rule gfx.FillRule) bool {
 
 // ray is what a ray from a point of a chain on the edge e finds: w, the
 // winding left of the point (the directions of the edges that cross the
-// ray's height left of it); seams, the edges on e's line that cross it at
-// the point, and seam the sum of their directions; ok false when one that
-// is not on e's line crosses it there (the sweep would have cut both), or
-// the arithmetic does not decide.
+// ray's height left of it); seams, the other edges on e's line that cross
+// it at the point, seam the sum of their directions and low the lowest of
+// their numbers; ok false when one that is not on e's line crosses it
+// there (the sweep would have cut both), or the arithmetic does not
+// decide.
 type ray struct {
 	w, seam int64
 	seams   int
+	low     int32
 	ok      bool
 }
+
+// along adds the edge j, on the line of the ray's edge, to r.
+func (r *ray) along(j int32, f *uEdge) {
+	if r.seams == 0 || j < r.low {
+		r.low = j
+	}
+	r.seam += edgeDir(f)
+	r.seams++
+}
+
+// rowRays is the number of rays at one height after which the edges that
+// cross it are sorted, once, for the rays after (rayRow): the dashes of a
+// horizontal line all cast theirs at one height, where a scan per ray
+// would test every dash for every dash.
+const rowRays = 4
 
 // rayExact is the ray from the edge ei at the height y2/2 (y2 odd, inside
 // the edge), where no vertex lies, in integers.
 func (u *unionScratch) rayExact(ei int32, y2 int64) ray {
+	if y2 != u.rowY2 {
+		u.rowY2, u.rowRays, u.row = y2, 0, u.row[:0]
+	}
+	if u.rowRays++; u.rowRays > rowRays {
+		return u.rayRow(ei, y2)
+	}
 	E := u.edges
 	e := &E[ei]
 	ne, de := rayX(e, y2)
@@ -593,8 +694,7 @@ func (u *unionScratch) rayExact(ei int32, y2 int64) ray {
 			if cross(e.bx-e.ax, e.by-e.ay, f.bx-f.ax, f.by-f.ay) != 0 {
 				return ray{}
 			}
-			r.seam += edgeDir(f)
-			r.seams++
+			r.along(j, f)
 		case l < rr:
 			r.w += edgeDir(f)
 		}
@@ -602,9 +702,55 @@ func (u *unionScratch) rayExact(ei int32, y2 int64) ray {
 	return r
 }
 
+// rayRow is rayExact from the edges that cross the height y2/2 in the
+// order of their x there, which its first call sorts: the windings before
+// each are summed, and the ray of ei finds those at its x by a binary
+// search. The same answer as the scan's, in about log n.
+func (u *unionScratch) rayRow(ei int32, y2 int64) ray {
+	E := u.edges
+	if len(u.row) == 0 {
+		band := u.bandOf(0.5 * float64(y2))
+		for _, j := range band {
+			if f := &E[j]; 2*f.ymin < y2 && y2 < 2*f.ymax {
+				n, d := rayX(f, y2)
+				u.row = append(u.row, rowCross{n: n, d: d, j: j})
+			}
+		}
+		// The products are below 2^62 (rayX).
+		slices.SortFunc(u.row, func(a, b rowCross) int { return cmpInt(a.n*b.d, b.n*a.d) })
+		var w int64
+		for k := range u.row {
+			u.row[k].before = w
+			w += edgeDir(&E[u.row[k].j])
+		}
+		u.work += len(band) + len(u.row)*bits.Len(uint(len(u.row)))
+	}
+	e := &E[ei]
+	ne, de := rayX(e, y2)
+	row := u.row
+	u.work += bits.Len(uint(len(row)))
+	// The first edge at the x of ei or right of it: ei crosses the height,
+	// so there is one.
+	k, _ := slices.BinarySearchFunc(row, ei, func(c rowCross, _ int32) int { return cmpInt(c.n*de, ne*c.d) })
+	r := ray{w: row[k].before, ok: true}
+	for ; k < len(row) && row[k].n*de == ne*row[k].d; k++ {
+		j := row[k].j
+		if j == ei {
+			continue
+		}
+		f := &E[j]
+		if cross(e.bx-e.ax, e.by-e.ay, f.bx-f.ax, f.by-f.ay) != 0 {
+			return ray{}
+		}
+		r.along(j, f)
+	}
+	return r
+}
+
 // rayFloat is rayExact at a height y of float64 inside the edge ei: the
 // edges count from their top to just above their bottom, and two x are
-// told apart only with a margin above their error.
+// told apart only with a margin above their error; or, for an edge
+// parallel to ei, exactly.
 func (u *unionScratch) rayFloat(ei int32, y float64) ray {
 	E := u.edges
 	e := &E[ei]
@@ -612,6 +758,7 @@ func (u *unionScratch) rayFloat(ei int32, y float64) ray {
 		return float64(f.ax) + float64(y-float64(f.ay))*float64(f.bx-f.ax)/float64(f.by-f.ay)
 	}
 	xe := xAt(e)
+	rx, ry := e.bx-e.ax, e.by-e.ay
 	r := ray{ok: true}
 	band := u.bandOf(y)
 	u.work += len(band)
@@ -620,14 +767,21 @@ func (u *unionScratch) rayFloat(ei int32, y float64) ray {
 		if j == ei || f.ymin == f.ymax || !(float64(f.ymin) <= y && y < float64(f.ymax)) {
 			continue
 		}
-		switch d := xAt(f) - xe; {
-		case math.Abs(d) < floatEps:
-			if cross(e.bx-e.ax, e.by-e.ay, f.bx-f.ax, f.by-f.ay) != 0 {
+		d := xAt(f) - xe
+		if math.Abs(d) < floatEps {
+			if cross(rx, ry, f.bx-f.ax, f.by-f.ay) != 0 {
 				return ray{}
 			}
-			r.seam += edgeDir(f)
-			r.seams++
-		case d < 0:
+			// Parallel: on e's line, or on a line beside it, which side
+			// told by the sign of x_f - x_e = cross(f.a - e.a, e) / ry.
+			c := cross(f.ax-e.ax, f.ay-e.ay, rx, ry)
+			if c == 0 {
+				r.along(j, f)
+				continue
+			}
+			d = float64(c) * float64(ry)
+		}
+		if d < 0 {
 			r.w += edgeDir(f)
 		}
 	}
