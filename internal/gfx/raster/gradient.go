@@ -300,6 +300,12 @@ func (r *Renderer) shaderFor(p gfx.Paint) shader {
 		return r.focalShader(p, inv)
 	case gfx.ImagePattern:
 		return r.patternFor(p)
+	case gfx.ListPattern:
+		ip, ok := TileImage(p, r.ctm)
+		if !ok {
+			return r.solidFor(gfx.Transparent)
+		}
+		return r.patternFor(ip)
 	case nil:
 		panic("raster: nil paint in a display list")
 	}

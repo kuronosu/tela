@@ -31,6 +31,11 @@ func (p *painter) setPaint(paint gfx.Paint, lb gfx.Rect, stroke bool) bool {
 		if pat == 0 {
 			return true // nothing to paint; an empty pattern paints nothing
 		}
+	case gfx.ListPattern:
+		pat = p.listPattern(q)
+		if pat == 0 {
+			return true
+		}
 	default:
 		sh, ok := p.w.shading(paint, lb)
 		if !ok {
@@ -693,6 +698,39 @@ func sortFloats(v []float64) {
 			v[j], v[j-1] = v[j-1], v[j]
 		}
 	}
+}
+
+// listPattern returns a tiling pattern whose cell is the tile of a list
+// pattern, written as vector content (0 when it paints nothing). The cell's
+// stream is drawn at every tile, so it is not culled; what it rasterizes
+// (filters) is placed where the first tile falls, as in color glyphs.
+func (p *painter) listPattern(lp gfx.ListPattern) int {
+	t := lp.Tile
+	w, h := t.Size()
+	base := p.ctm.Mul(lp.Transform)
+	inv, ok := base.Invert()
+	if !ok || t.List() == nil {
+		return 0
+	}
+	sp := newPainter(p.w, p.pg, t.List(), base, inv)
+	sp.glyphDepth = p.glyphDepth
+	sp.st.tr = -1
+	sp.run(0, t.List().Len())
+	m := p.def.Mul(base)
+	var d []byte
+	d = append(d, "/Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 "...)
+	d = appendNums(d, f(w), f(h))
+	d = append(d, "]/XStep "...)
+	d = appendNum(d, f(w))
+	d = append(d, "/YStep "...)
+	d = appendNum(d, f(h))
+	d = append(d, "/Matrix["...)
+	d = appendNums(d, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
+	d = append(d, "]/Resources"...)
+	d = sp.res.appendDict(d)
+	n := p.w.o.alloc()
+	p.w.o.stream(n, d, sp.b, false)
+	return n
 }
 
 // imagePattern returns a tiling pattern of an image pattern for a shape

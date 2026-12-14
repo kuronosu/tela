@@ -250,6 +250,8 @@ func fmtPaint(p Paint) string {
 			" " + p.Interp.String() + fmtSpread(p.Spread) + " " + fmtStops(p.Stops) + ")"
 	case ImagePattern:
 		return fmt.Sprintf("pattern(%dx%d %s %s %s)", p.Image.w, p.Image.h, p.Repeat, p.Sampling, fmtList(p.Transform[:]))
+	case ListPattern:
+		return fmt.Sprintf("tile(%sx%s %d commands %s)", fmtF(p.Tile.w), fmtF(p.Tile.h), p.Tile.list.Len(), fmtList(p.Transform[:]))
 	}
 	return "paint(?)"
 }
