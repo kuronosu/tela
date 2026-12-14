@@ -117,7 +117,9 @@ import (
 // boxes again (fillList): their decorations, effects and overflow clips,
 // painted with their bottom edges past the page's end (no bottom border,
 // padding or corners on the page), under the repeated footers and clipped
-// to their fragments. In an item's column, the
+// to their fragments; and the boxes that end on the page whose ink (a
+// shadow, an outline) reaches below its end, as Chromium shows it down to
+// the end of the page's content area. In an item's column, the
 // fill below the item's part paints the boxes around the row too (its
 // container and their ancestors in the flow), as their fragments go on
 // beside the item: to the page's end when the row breaks there, to the
@@ -574,14 +576,17 @@ type pageCut struct {
 // page shows (fillList): one split at the part's end, whose fragment
 // reaches grow below it, its bottom edge moved down by move and its
 // fragment clipped at clip (in the document) when it ends before the fill
-// does. next is the index past those of its descendants (which are in it),
-// dy the shift of it and of them from where their parent is drawn (the
-// items of a row a page goes on in are shifted each on its own).
+// does; or, ink, one that ended on the page, painted again for its ink
+// below the end (a shadow, an outline). next is the index past those of
+// its descendants (which are in it), dy the shift of it and of them from
+// where their parent is drawn (the items of a row a page goes on in are
+// shifted each on its own).
 type pageFrag struct {
 	bx               *Box
 	grow, move, clip float32
 	dy               float32
 	next             int
+	ink              bool
 }
 
 // printFar is a coordinate beyond any document: what a clip leaves open.
@@ -1564,7 +1569,11 @@ func (g *pageGeom) placeRow(rc *rowCut, top, bottom float32, ends bool) {
 			b := &g.boxes[it.item]
 			sub.end = max(min(b.c1, it.y1), sub.top)
 			sub.room = bottom - (sub.at + sub.end - sub.top)
-			sub.frags = []pageFrag{{bx: b.bx, grow: sub.room, move: ext, clip: printFar, next: 1}}
+			sub.frags = []pageFrag{{bx: b.bx, grow: sub.room, move: ext, clip: printFar}}
+			for j := it.item + 1; j < b.next; j = g.boxes[j].next {
+				sub.frags = g.inkFrags(sub.frags, j, sub.end)
+			}
+			sub.frags[0].next = len(sub.frags)
 		}
 	}
 }
@@ -1572,9 +1581,10 @@ func (g *pageGeom) placeRow(rc *rowCut, top, bottom float32, ends bool) {
 // fragments returns the boxes of flow f that a fill below its part of a
 // page, ending at y with room below it, paints again, in tree order (see
 // "Painting" at the top of print.go): the boxes split at y whose fragments
-// reach below y. A box whose content goes on past y (a child or a line of
-// it ending after y) fills the room, and so may its children split at y;
-// one whose content ends by y fills it as far as its content box goes.
+// reach below y (a box whose content goes on past y, a child or a line of
+// it ending after y, fills the room, and so may its children split at y;
+// one whose content ends by y fills it as far as its content box goes),
+// and the boxes that end on the page whose ink reaches below y (inkFrags).
 // Monolithic boxes, cut only by a hard cut, are not split.
 // perf: linear in the children of the boxes split at y, once per page.
 func (g *pageGeom) fragments(f *pageFlow, y, room float32) []pageFrag {
@@ -1590,6 +1600,10 @@ func (g *pageGeom) fragments(f *pageFlow, y, room float32) []pageFrag {
 	}
 	visit = func(j int) {
 		b := &g.boxes[j]
+		if b.y1 <= y+printEps {
+			out = g.inkFrags(out, j, y)
+			return
+		}
 		if b.flow != f || b.atom || !b.spans(y) {
 			return // an item of a row of f is a flow of its own
 		}
@@ -1611,6 +1625,28 @@ func (g *pageGeom) fragments(f *pageFlow, y, room float32) []pageFrag {
 	} else {
 		visit(f.item)
 	}
+	return out
+}
+
+// inkFrags appends to out box j, which ends by y, and its descendants
+// whose ink (a shadow, an outline; bx.ink is its subtree's) reaches below
+// y, when it does: Chromium paints the ink of a box that ends on a page
+// below the page's part, down to the end of its content area.
+func (g *pageGeom) inkFrags(out []pageFrag, j int, y float32) []pageFrag {
+	b := &g.boxes[j]
+	// The ink rect is at least a pixel larger than the box. A descendant
+	// that goes on past y (positioned out of it) is on the next page.
+	if b.y1 > y+printEps || !(b.bx.ink.Y1 > y+1+printEps) {
+		return out
+	}
+	at := len(out)
+	out = append(out, pageFrag{bx: b.bx, clip: printFar, ink: true})
+	if !b.atom {
+		for k := j + 1; k < b.next; k = g.boxes[k].next {
+			out = g.inkFrags(out, k, y)
+		}
+	}
+	out[at].next = len(out)
 	return out
 }
 
@@ -1944,7 +1980,7 @@ func (g *pageGeom) stitchOf(b *pageBox, fps []flowPage) *stitch {
 		y0, y1 := max(b.y0, fc.top), min(b.y1, fc.end)
 		h := max(y1-y0, 0)
 		for _, fr := range fc.frags {
-			if fr.bx == b.bx {
+			if fr.bx == b.bx && !fr.ink {
 				h += fr.grow
 				break
 			}
