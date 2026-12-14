@@ -245,3 +245,215 @@ func TestSVGGlyph(t *testing.T) {
 		t.Error("glyph 4 is not in the document")
 	}
 }
+
+// visualText lays out the first text element of src with the standard
+// fonts and returns the first character of each cluster of each chunk, in
+// visual order (left to right).
+func visualText(t *testing.T, src string) []string {
+	t.Helper()
+	root, err := decode([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, fonts: stdFonts()}
+	indexIDs(root, c.ids)
+	var find func(e *element) *element
+	find = func(e *element) *element {
+		if e.tag == "text" {
+			return e
+		}
+		for _, ch := range e.children {
+			if f := find(ch); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	e := find(root)
+	d := c.describeText(e, c.styleOf(e), c.ancestry(e)[1:], viewport{100, 100})
+	var out []string
+	for i := range d.chunks {
+		var b strings.Builder
+		for _, cl := range c.shapeChunk(d, &d.chunks[i]) {
+			b.WriteRune(cl.r)
+		}
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// TestTextUnicodeBidi checks unicode-bidi on text and tspan elements as
+// Chromium 159 shows them (ADR-332; usvg ignores the property): the text
+// element applies an override to all of its content, a tspan brackets its
+// own characters, a plaintext text element takes the direction of its
+// first strong character, and unicode-bidi is not inherited.
+func TestTextUnicodeBidi(t *testing.T) {
+	for _, tt := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"override rtl", `<text direction="rtl" unicode-bidi="bidi-override">abc def</text>`, []string{"fed cba"}},
+		{"isolate-override rtl", `<text direction="rtl" unicode-bidi="isolate-override">abc def</text>`, []string{"fed cba"}},
+		{"override ltr", `<text direction="ltr" unicode-bidi="bidi-override">abc def</text>`, []string{"abc def"}},
+		{"isolate on text does nothing", `<text direction="rtl" unicode-bidi="isolate">abc def</text>`, []string{"abc def"}},
+		{"override in CSS", `<text style="direction: rtl; unicode-bidi: bidi-override">abc</text>`, []string{"cba"}},
+		{"tspan override", `<text>abc <tspan direction="rtl" unicode-bidi="bidi-override">def ghi</tspan> xyz</text>`, []string{"abc ihg fed xyz"}},
+		{"tspan embed", `<text>abc <tspan direction="rtl" unicode-bidi="embed">def ghi</tspan> xyz</text>`, []string{"abc def ghi xyz"}},
+		{"nested", `<text>ab<tspan unicode-bidi="bidi-override" direction="rtl">cd<tspan unicode-bidi="bidi-override" direction="ltr">ef</tspan>gh</tspan>ij</text>`,
+			[]string{"abhgefdcij"}},
+		{"embed inside override", `<text direction="rtl" unicode-bidi="bidi-override">ab<tspan unicode-bidi="embed" direction="ltr">cd</tspan>ef</text>`,
+			[]string{"fecdba"}},
+		{"not inherited", `<text>ab<tspan direction="rtl" unicode-bidi="bidi-override">cd<tspan unicode-bidi="normal">ef</tspan></tspan>gh</text>`,
+			[]string{"abfedcgh"}},
+		// Each chunk brackets its part of the element.
+		{"across chunks", `<text>ab<tspan direction="rtl" unicode-bidi="bidi-override">cd<tspan x="50">ef</tspan>gh</tspan></text>`,
+			[]string{"abdc", "hgfe"}},
+		{"plaintext text", `<text unicode-bidi="plaintext">مرحبا abc!</text>`, []string{"!abc ابحرم"}},
+		{"plaintext tspan", `<text>abc <tspan unicode-bidi="plaintext">مرحبا!</tspan> def</text>`, []string{"abc !ابحرم def"}},
+		{"display none inside", `<text>a<tspan direction="rtl" unicode-bidi="bidi-override">b<tspan display="none">x</tspan>cd</tspan>e</text>`,
+			[]string{"adcbe"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := visualText(t, `<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">`+tt.body+`</svg>`)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("visual %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseSizeAdjust(t *testing.T) {
+	for _, tt := range []struct {
+		v    string
+		want sizeAdjust
+		ok   bool
+	}{
+		{"none", sizeAdjust{}, true},
+		{"0.5", sizeAdjust{set: true, value: 0.5}, true},
+		{"0", sizeAdjust{set: true}, true},
+		{"from-font", sizeAdjust{set: true, fromFont: true}, true},
+		{"cap-height 0.7", sizeAdjust{set: true, metric: capHeight, value: 0.7}, true},
+		{"ch-width from-font", sizeAdjust{set: true, metric: chWidth, fromFont: true}, true},
+		{"ic-width 1", sizeAdjust{set: true, metric: icWidth, value: 1}, true},
+		{"ic-height 1", sizeAdjust{set: true, metric: icHeight, value: 1}, true},
+		{"ex-height 2", sizeAdjust{set: true, value: 2}, true},
+		{"-1", sizeAdjust{}, false},
+		{"bogus", sizeAdjust{}, false},
+		{"cap-height", sizeAdjust{}, false},
+		{"0.5 cap-height", sizeAdjust{}, false},
+		{"cap-height 1 2", sizeAdjust{}, false},
+		{"", sizeAdjust{}, false},
+	} {
+		got, ok := parseSizeAdjust(tt.v)
+		if got != tt.want || ok != tt.ok {
+			t.Errorf("%q: %+v %v, want %+v %v", tt.v, got, ok, tt.want, tt.ok)
+		}
+	}
+}
+
+// TestTextFontSizeAdjust checks that font-size-adjust in CSS scales the
+// glyphs so that the metric is the given multiple of the computed size,
+// that em lengths keep the computed size, and that the attribute is
+// ignored, as Chromium 159 does.
+func TestTextFontSizeAdjust(t *testing.T) {
+	size := func(body string) (float32, *text.Face) {
+		t.Helper()
+		runs := glyphRuns(t, parseText(t, body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+		if len(runs) == 0 {
+			t.Fatalf("%s: no glyph runs", body)
+		}
+		return runs[0].Size, runs[0].Font.(*text.Face)
+	}
+	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-3 }
+	if s, f := size(`<text x="10" y="50" font-size="64" style="font-size-adjust: 0.3">Text</text>`); !near(s*f.Metrics().XHeight, 0.3*64) {
+		t.Errorf("ex-height 0.3: size %g, x-height %g px, want %g", s, s*f.Metrics().XHeight, 0.3*64)
+	}
+	if s, f := size(`<text x="10" y="50" font-size="64" style="font-size-adjust: cap-height 0.5">Text</text>`); !near(s*f.Metrics().CapHeight, 0.5*64) {
+		t.Errorf("cap-height 0.5: size %g, cap height %g px, want %g", s, s*f.Metrics().CapHeight, 0.5*64)
+	}
+	for _, body := range []string{
+		`<text x="10" y="50" font-size="64" font-size-adjust="0.3">Text</text>`,
+		`<text x="10" y="50" font-size="64" style="font-size-adjust: from-font">Text</text>`,
+		`<g style="font-size-adjust: 0.3"><text x="10" y="50" font-size="64" style="font: 64px sans-serif">Text</text></g>`,
+	} {
+		if s, _ := size(body); s != 64 {
+			t.Errorf("%s: size %g, want 64", body, s)
+		}
+	}
+	// Inherited; 0 draws nothing.
+	if s, f := size(`<g style="font-size-adjust: 0.3"><text x="10" y="50" font-size="64">Te<tspan style="font-size-adjust: 0">x</tspan>t</text></g>`); !near(s*f.Metrics().XHeight, 0.3*64) {
+		t.Errorf("inherited: size %g", s)
+	}
+	runs := glyphRuns(t, parseText(t, `<text x="10" y="50" font-size="64" style="font-size-adjust: 0">Text</text>`), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	if len(runs) != 0 {
+		t.Errorf("font-size-adjust 0: %d glyph runs, want none", len(runs))
+	}
+	// letter-spacing in em keeps the computed size: the second glyph is
+	// one em (64) right of where it is without spacing.
+	pos := func(body string) float32 {
+		runs := glyphRuns(t, parseText(t, body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+		return runs[0].Glyphs[1].X
+	}
+	a := pos(`<text x="10" y="50" font-size="64" style="font-size-adjust: 0.3">II</text>`)
+	b := pos(`<text x="10" y="50" font-size="64" style="font-size-adjust: 0.3" letter-spacing="1em">II</text>`)
+	if !near(b-a, 64) {
+		t.Errorf("letter-spacing 1em: moves the glyph by %g, want 64", b-a)
+	}
+}
+
+// TestTextOpticalSizing checks font-optical-sizing: auto sets opsz to the
+// font size, none leaves the axis at its default; CSS only, inherited, as
+// in Chromium 159.
+func TestTextOpticalSizing(t *testing.T) {
+	for _, tt := range []struct {
+		body string
+		opsz bool
+	}{
+		{`<text x="10" y="50" font-family="Inter" font-size="32">Text</text>`, true},
+		{`<text x="10" y="50" font-family="Inter" font-size="32" style="font-optical-sizing: none">Text</text>`, false},
+		{`<g style="font-optical-sizing: none"><text x="10" y="50" font-family="Inter" font-size="32">Text</text></g>`, false},
+		{`<text x="10" y="50" font-family="Inter" font-size="32" font-optical-sizing="none">Text</text>`, true},
+	} {
+		runs := glyphRuns(t, parseText(t, tt.body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+		if len(runs) == 0 {
+			t.Fatalf("%s: no glyph runs", tt.body)
+		}
+		name := runs[0].Font.(*text.Face).FontName()
+		if strings.Contains(name, "opsz 32") != tt.opsz {
+			t.Errorf("%s: face %s, want opsz 32: %v", tt.body, name, tt.opsz)
+		}
+	}
+}
+
+// TestTextIgnoredProps checks that glyph-orientation-vertical,
+// glyph-orientation-horizontal and text-rendering draw as without them, as
+// in Chromium 159 (ADR-332), as attributes and in CSS.
+func TestTextIgnoredProps(t *testing.T) {
+	draw := func(body string) []gfx.DrawGlyphRun {
+		return glyphRuns(t, parseText(t, body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	}
+	for _, tt := range []struct{ plain, with string }{
+		{`<text x="50" y="10" writing-mode="tb">Text 日本</text>`, `<text x="50" y="10" writing-mode="tb" glyph-orientation-vertical="0">Text 日本</text>`},
+		{`<text x="50" y="10" writing-mode="tb">Text 日本</text>`, `<text x="50" y="10" writing-mode="tb" style="glyph-orientation-vertical: 90deg">Text 日本</text>`},
+		{`<text x="10" y="50">Text</text>`, `<text x="10" y="50" glyph-orientation-horizontal="-90">Text</text>`},
+		{`<text x="10" y="50">Text ffi</text>`, `<text x="10" y="50" text-rendering="optimizeSpeed">Text ffi</text>`},
+		{`<text x="10" y="50">Text ffi</text>`, `<text x="10" y="50" style="text-rendering: optimizeSpeed">Text ffi</text>`},
+	} {
+		a, b := draw(tt.plain), draw(tt.with)
+		if len(a) == 0 || len(a) != len(b) {
+			t.Errorf("%s: %d glyph runs, without the property %d", tt.with, len(b), len(a))
+			continue
+		}
+		for i := range a {
+			if a[i].Font != b[i].Font || a[i].Size != b[i].Size || len(a[i].Glyphs) != len(b[i].Glyphs) {
+				t.Errorf("%s: run %d differs", tt.with, i)
+				continue
+			}
+			for k := range a[i].Glyphs {
+				if a[i].Glyphs[k] != b[i].Glyphs[k] {
+					t.Errorf("%s: run %d glyph %d is %+v, without the property %+v", tt.with, i, k, b[i].Glyphs[k], a[i].Glyphs[k])
+				}
+			}
+		}
+	}
+}

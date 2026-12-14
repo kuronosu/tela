@@ -223,3 +223,52 @@ func TestDecorationPaintOrder(t *testing.T) {
 		t.Errorf("the underline takes the paint-order of the text:\n%s", got)
 	}
 }
+
+func TestMarkerCycleThroughNestedUses(t *testing.T) {
+	// The copies of p1 under ua and under ub (both through u2) are
+	// different copies, as in usvg: marker1 is visited first, and its copy
+	// of p1 closes a cycle, so it draws no marker; marker2's copy of p1
+	// draws marker1, whose copy of p1 draws no marker. A cut keyed by the
+	// innermost use (u2) alone would cut both copies.
+	src := `<marker id="m1" markerWidth="6" markerHeight="6"><use id="ua" href="#g1"/></marker>
+<marker id="m2" markerWidth="6" markerHeight="6"><use id="ub" href="#g1"/></marker>
+<defs><g id="g1"><use id="u2" href="#p1"/></g>
+<path id="p1" d="M1 1 5 3" stroke="#0000ff" marker-start="url(#m1)"/></defs>
+<path d="M10 10 L90 90" stroke="#008000" marker-start="url(#m2)"/>`
+	got := dump(t, svgDoc(src), Options{})
+	if n := strings.Count(got, "paint=#0000ff"); n != 2 {
+		t.Errorf("the marker path is stroked %d times, want 2:\n%s", n, got)
+	}
+}
+
+func TestMaskCycleThroughNestedUses(t *testing.T) {
+	// As TestMarkerCycleThroughNestedUses, with masks: mask1's copy of r1
+	// closes a cycle and is not masked; mask2's copy of r1 is masked by
+	// mask1, whose copy of r1 is not.
+	src := `<mask id="k1"><use id="ua" href="#g1"/></mask>
+<mask id="k2"><use id="ub" href="#g1"/></mask>
+<defs><g id="g1"><use id="u2" href="#r1"/></g>
+<rect id="r1" width="50" height="50" fill="#0000ff" mask="url(#k1)"/></defs>
+<rect width="100" height="100" fill="#008000" mask="url(#k2)"/>`
+	// Count the fills of r1 through the masks' lists.
+	blue := gfx.MustParseHex("#0000ff")
+	var count func(l *gfx.DisplayList) int
+	count = func(l *gfx.DisplayList) int {
+		n := 0
+		for i := 0; l != nil && i < l.Len(); i++ {
+			switch c := l.At(i).(type) {
+			case gfx.FillPath:
+				if c.Paint == gfx.Paint(blue) {
+					n++
+				}
+			case gfx.PushLayer:
+				n += count(c.Mask.List)
+			}
+		}
+		return n
+	}
+	l := mustParse(t, svgDoc(src)).Record(Options{})
+	if n := count(l); n != 2 {
+		t.Errorf("the masked rect is filled %d times, want 2:\n%s", n, l)
+	}
+}

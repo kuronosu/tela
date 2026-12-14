@@ -10,15 +10,58 @@ package svg
 // draws as if the property were not set). refCycles does the same, so the
 // same reference of a cycle is the one cut. usvg copies the target of a
 // use into it; refCycles follows a use into its target too, and a cut in
-// a copy is keyed by the use (cutKey): the copies of one target under
-// different uses are cut separately, as usvg's copies are (the copies
-// under one use reached through different outer uses share their cuts).
-// Elements with display="none" are not followed (usvg does not draw them
-// either).
+// a copy is keyed by the chain of uses that made the copy, from the
+// resource whose content holds it (cutKey): every copy is cut separately,
+// as usvg's copies are, also the copies under one use reached through
+// different outer uses. The conversion keys its lookups the same way: the
+// content of a marker, pattern or mask starts a new chain (conv.instBase).
+// The chains are as many as the uses followed, which the copies budget
+// bounds. Elements with display="none" are not followed (usvg does not
+// draw them either).
 
-// cutKey is an element of the document, or its copy in the instance of a
-// use (the innermost one).
-type cutKey struct{ use, e *element }
+// cutKey is an element of the document (chain 0), or its copy at the end
+// of a chain of use instances (cutSet.chainOf).
+type cutKey struct {
+	chain int32
+	e     *element
+}
+
+// chainLink is a use whose instance is inside the copy made by chain
+// parent (0: in the document or a resource's content).
+type chainLink struct {
+	parent int32
+	use    *element
+}
+
+// cutSet holds the cut references and the chains of use instances that
+// key them. It is read only once refCycles has made it.
+type cutSet struct {
+	m      map[cutKey]uint8
+	chains map[chainLink]int32
+}
+
+// chainOf returns the chain of the uses of inst (outermost first) when e
+// is in the copy made by its innermost use, else 0. A chain refCycles did
+// not meet holds no cut: -1, unless add interns it.
+func (s *cutSet) chainOf(e *element, inst []instFrame, add bool) int32 {
+	if instUse(e, inst) == nil {
+		return 0
+	}
+	id := int32(0)
+	for _, f := range inst {
+		l := chainLink{id, f.use}
+		n, ok := s.chains[l]
+		if !ok {
+			if !add {
+				return -1
+			}
+			n = int32(len(s.chains) + 1)
+			s.chains[l] = n
+		}
+		id = n
+	}
+	return id
+}
 
 const (
 	cutFill uint8 = 1 << iota // the element's fill
@@ -59,8 +102,8 @@ func (c *conv) markerRef(a ancestry, p tprop) *element {
 }
 
 // refCycles returns the cut references of the document whose root is
-// root, by element; nil when it has no pattern or marker.
-func (c *conv) refCycles(root *element) map[cutKey]uint8 {
+// root, by element; nil when it has no pattern, marker or mask.
+func (c *conv) refCycles(root *element) *cutSet {
 	has := false
 	var find func(*element)
 	find = func(e *element) {
@@ -79,7 +122,8 @@ func (c *conv) refCycles(root *element) map[cutKey]uint8 {
 		bit    uint8
 		target *element
 	}
-	cuts := map[cutKey]uint8{}
+	set := &cutSet{m: map[cutKey]uint8{}, chains: map[chainLink]int32{}}
+	cuts := set.m
 	const inProgress, done = 1, 2
 	state := map[*element]uint8{}
 	// content returns the pattern of e's href chain whose children are
@@ -112,7 +156,7 @@ func (c *conv) refCycles(root *element) map[cutKey]uint8 {
 	}
 	ownLinks := func(n *element, inst []instFrame, out []ref) []ref {
 		d := declsOf(n)
-		k := cutKey{instUse(n, inst), n}
+		k := cutKey{set.chainOf(n, inst, true), n}
 		if d.has(pClipPath) && !d.inherits(pClipPath) {
 			if t := link(d.clipPath, "clipPath"); t != nil {
 				out = append(out, ref{k, cutClipPath, t})
@@ -127,10 +171,10 @@ func (c *conv) refCycles(root *element) map[cutKey]uint8 {
 	}
 	pushRefs := func(n *element, inst []instFrame, out []ref) []ref {
 		out = ownLinks(n, inst, out)
-		k := cutKey{instUse(n, inst), n}
+		k := cutKey{set.chainOf(n, inst, true), n}
 		st := c.styleOf(n)
 		var anc ancestry
-		if k.use != nil {
+		if k.chain != 0 {
 			// Paint is inherited from the use (styleOf follows the
 			// original parents).
 			anc = ancestryIn(n, inst)
@@ -201,20 +245,20 @@ func (c *conv) refCycles(root *element) map[cutKey]uint8 {
 		case "clipPath":
 			if d := declsOf(n); d.has(pClipPath) && !d.inherits(pClipPath) {
 				if t := link(d.clipPath, "clipPath"); t != nil {
-					out = append(out, ref{cutKey{nil, n}, cutClipPath, t})
+					out = append(out, ref{cutKey{0, n}, cutClipPath, t})
 				}
 			}
 			contentDesc(n, nil, func(ch *element, inst []instFrame) {
 				if d := declsOf(ch); d.has(pClipPath) && !d.inherits(pClipPath) {
 					if t := link(d.clipPath, "clipPath"); t != nil {
-						out = append(out, ref{cutKey{instUse(ch, inst), ch}, cutClipPath, t})
+						out = append(out, ref{cutKey{set.chainOf(ch, inst, true), ch}, cutClipPath, t})
 					}
 				}
 			})
 		case "mask":
 			if d := declsOf(n); d.has(pMask) && !d.inherits(pMask) {
 				if t := link(d.mask, "mask"); t != nil {
-					out = append(out, ref{cutKey{nil, n}, cutMask, t})
+					out = append(out, ref{cutKey{0, n}, cutMask, t})
 				}
 			}
 			contentDesc(n, nil, func(ch *element, inst []instFrame) { out = pushRefs(ch, inst, out) })
@@ -265,7 +309,7 @@ func (c *conv) refCycles(root *element) map[cutKey]uint8 {
 		}
 	}
 	walk(root)
-	return cuts
+	return set
 }
 
 // useTarget returns the element a use refers to when it draws an instance

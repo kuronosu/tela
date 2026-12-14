@@ -255,7 +255,7 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		}
 		inner.t, inner.hasT = bboxTransform(bbox), true
 	}
-	inner.children = c.children(e, st, vp)
+	c.resourceContent(func() { inner.children = c.children(e, st, vp) })
 	if len(inner.children) == 0 {
 		return nil, false
 	}
@@ -276,7 +276,9 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 	if res.list.Len() == 0 {
 		return nil, false
 	}
-	if st.hasMask && c.cutOf(e)&cutMask == 0 {
+	cut := uint8(0)
+	c.resourceContent(func() { cut = c.cutOf(e) })
+	if st.hasMask && cut&cutMask == 0 {
 		// A mask on the mask element masks the element as well (resvg
 		// applies it to the masked content); one that cannot show
 		// anything hides the element.
