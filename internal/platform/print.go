@@ -89,8 +89,8 @@ type PageSetup struct {
 // every OS.
 type PrintJob struct {
 	// Parent is the window the dialog is modal to (nil: none; Win32 then
-	// owns the dialog by a hidden window of its own, and Cocoa uses the
-	// key window, else shows the panel on its own).
+	// owns the dialog by a hidden window of its own, and Cocoa runs its
+	// panel app-modal instead of as a sheet).
 	Parent Window
 	// Title names the job in the print queue, and is the dialog's title
 	// where the OS shows one ("": the OS's default name).

@@ -46,6 +46,17 @@ var (
 	CGContextDrawImage     func(context uintptr, rect CGRect, image uintptr)
 	CGContextScaleCTM      func(context uintptr, sx, sy CGFloat)
 	CGContextTranslateCTM  func(context uintptr, tx, ty CGFloat)
+	CGContextSaveGState    func(context uintptr)
+	CGContextRestoreGState func(context uintptr)
+	// PDF documents (printing, ADR-327): a document read from a data
+	// provider (+1: CGPDFDocumentRelease it), its page count, page n
+	// (1-based, borrowed from the document) and drawing a page into a
+	// context with the page's own coordinates (its media box).
+	CGPDFDocumentCreateWithProvider func(provider uintptr) uintptr
+	CGPDFDocumentRelease            func(document uintptr)
+	CGPDFDocumentGetNumberOfPages   func(document uintptr) uint
+	CGPDFDocumentGetPage            func(document uintptr, pageNumber uint) uintptr
+	CGContextDrawPDFPage            func(context, page uintptr)
 	// CGSessionCopyCurrentDictionary returns nil when the process is not
 	// part of a window server (Aqua) session, such as an SSH login.
 	CGSessionCopyCurrentDictionary func() uintptr
@@ -119,6 +130,13 @@ func loadCG(lib uintptr) {
 	bind(&CGContextDrawImage, lib, "CGContextDrawImage")
 	bind(&CGContextScaleCTM, lib, "CGContextScaleCTM")
 	bind(&CGContextTranslateCTM, lib, "CGContextTranslateCTM")
+	bind(&CGContextSaveGState, lib, "CGContextSaveGState")
+	bind(&CGContextRestoreGState, lib, "CGContextRestoreGState")
+	bind(&CGPDFDocumentCreateWithProvider, lib, "CGPDFDocumentCreateWithProvider")
+	bind(&CGPDFDocumentRelease, lib, "CGPDFDocumentRelease")
+	bind(&CGPDFDocumentGetNumberOfPages, lib, "CGPDFDocumentGetNumberOfPages")
+	bind(&CGPDFDocumentGetPage, lib, "CGPDFDocumentGetPage")
+	bind(&CGContextDrawPDFPage, lib, "CGContextDrawPDFPage")
 	bind(&CGSessionCopyCurrentDictionary, lib, "CGSessionCopyCurrentDictionary")
 	bind(&CGEventCreateKeyboardEvent, lib, "CGEventCreateKeyboardEvent")
 	bind(&CGEventCreateMouseEvent, lib, "CGEventCreateMouseEvent")
