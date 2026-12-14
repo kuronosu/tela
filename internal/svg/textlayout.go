@@ -102,6 +102,9 @@ func rotateAt(deg, x, y float32) gfx.Affine {
 // layoutText lays out d with the conversion's fonts.
 func (c *conv) layoutText(d *textDesc) *placedText {
 	out := &placedText{}
+	for _, sp := range d.spans {
+		c.adjustSize(sp)
+	}
 	var lastX, lastY float32
 	for ci := range d.chunks {
 		ch := &d.chunks[ci]

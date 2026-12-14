@@ -321,3 +321,82 @@ func TestTextUnicodeBidi(t *testing.T) {
 		})
 	}
 }
+
+func TestParseSizeAdjust(t *testing.T) {
+	for _, tt := range []struct {
+		v    string
+		want sizeAdjust
+		ok   bool
+	}{
+		{"none", sizeAdjust{}, true},
+		{"0.5", sizeAdjust{set: true, value: 0.5}, true},
+		{"0", sizeAdjust{set: true}, true},
+		{"from-font", sizeAdjust{set: true, fromFont: true}, true},
+		{"cap-height 0.7", sizeAdjust{set: true, metric: capHeight, value: 0.7}, true},
+		{"ch-width from-font", sizeAdjust{set: true, metric: chWidth, fromFont: true}, true},
+		{"ic-width 1", sizeAdjust{set: true, metric: icWidth, value: 1}, true},
+		{"ic-height 1", sizeAdjust{set: true, metric: icHeight, value: 1}, true},
+		{"ex-height 2", sizeAdjust{set: true, value: 2}, true},
+		{"-1", sizeAdjust{}, false},
+		{"bogus", sizeAdjust{}, false},
+		{"cap-height", sizeAdjust{}, false},
+		{"0.5 cap-height", sizeAdjust{}, false},
+		{"cap-height 1 2", sizeAdjust{}, false},
+		{"", sizeAdjust{}, false},
+	} {
+		got, ok := parseSizeAdjust(tt.v)
+		if got != tt.want || ok != tt.ok {
+			t.Errorf("%q: %+v %v, want %+v %v", tt.v, got, ok, tt.want, tt.ok)
+		}
+	}
+}
+
+// TestTextFontSizeAdjust checks that font-size-adjust in CSS scales the
+// glyphs so that the metric is the given multiple of the computed size,
+// that em lengths keep the computed size, and that the attribute is
+// ignored, as Chromium 159 does.
+func TestTextFontSizeAdjust(t *testing.T) {
+	size := func(body string) (float32, *text.Face) {
+		t.Helper()
+		runs := glyphRuns(t, parseText(t, body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+		if len(runs) == 0 {
+			t.Fatalf("%s: no glyph runs", body)
+		}
+		return runs[0].Size, runs[0].Font.(*text.Face)
+	}
+	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-3 }
+	if s, f := size(`<text x="10" y="50" font-size="64" style="font-size-adjust: 0.3">Text</text>`); !near(s*f.Metrics().XHeight, 0.3*64) {
+		t.Errorf("ex-height 0.3: size %g, x-height %g px, want %g", s, s*f.Metrics().XHeight, 0.3*64)
+	}
+	if s, f := size(`<text x="10" y="50" font-size="64" style="font-size-adjust: cap-height 0.5">Text</text>`); !near(s*f.Metrics().CapHeight, 0.5*64) {
+		t.Errorf("cap-height 0.5: size %g, cap height %g px, want %g", s, s*f.Metrics().CapHeight, 0.5*64)
+	}
+	for _, body := range []string{
+		`<text x="10" y="50" font-size="64" font-size-adjust="0.3">Text</text>`,
+		`<text x="10" y="50" font-size="64" style="font-size-adjust: from-font">Text</text>`,
+		`<g style="font-size-adjust: 0.3"><text x="10" y="50" font-size="64" style="font: 64px sans-serif">Text</text></g>`,
+	} {
+		if s, _ := size(body); s != 64 {
+			t.Errorf("%s: size %g, want 64", body, s)
+		}
+	}
+	// Inherited; 0 draws nothing.
+	if s, f := size(`<g style="font-size-adjust: 0.3"><text x="10" y="50" font-size="64">Te<tspan style="font-size-adjust: 0">x</tspan>t</text></g>`); !near(s*f.Metrics().XHeight, 0.3*64) {
+		t.Errorf("inherited: size %g", s)
+	}
+	runs := glyphRuns(t, parseText(t, `<text x="10" y="50" font-size="64" style="font-size-adjust: 0">Text</text>`), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	if len(runs) != 0 {
+		t.Errorf("font-size-adjust 0: %d glyph runs, want none", len(runs))
+	}
+	// letter-spacing in em keeps the computed size: the second glyph is
+	// one em (64) right of where it is without spacing.
+	pos := func(body string) float32 {
+		runs := glyphRuns(t, parseText(t, body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+		return runs[0].Glyphs[1].X
+	}
+	a := pos(`<text x="10" y="50" font-size="64" style="font-size-adjust: 0.3">II</text>`)
+	b := pos(`<text x="10" y="50" font-size="64" style="font-size-adjust: 0.3" letter-spacing="1em">II</text>`)
+	if !near(b-a, 64) {
+		t.Errorf("letter-spacing 1em: moves the glyph by %g, want 64", b-a)
+	}
+}

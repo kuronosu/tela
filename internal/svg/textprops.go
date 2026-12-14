@@ -95,6 +95,10 @@ func (p tprop) cssOnly() bool {
 	case tFontVariantCaps, tFontVariantNumeric, tFontKerning, tFontFeatureSettings,
 		tFontVariationSettings, tFontOpticalSizing:
 		return true
+	case tFontSizeAdjust:
+		// A presentation attribute in SVG 2, but Chromium (159) maps no
+		// attribute to it.
+		return true
 	}
 	return false
 }
@@ -172,6 +176,9 @@ func validText(p tprop, v string) bool {
 			"text-after-edge", "ideographic", "alphabetic", "hanging", "mathematical")
 	case tFontOpticalSizing:
 		return oneOf(v, "auto", "none")
+	case tFontSizeAdjust:
+		_, ok := parseSizeAdjust(v)
+		return ok
 	case tImageRendering:
 		return oneOf(v, "auto", "optimizeQuality", "optimizeSpeed", "smooth", "high-quality", "crisp-edges", "pixelated")
 	case tMarkerStart, tMarkerMid, tMarkerEnd:
