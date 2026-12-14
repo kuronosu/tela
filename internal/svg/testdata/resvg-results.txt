@@ -1237,9 +1237,9 @@ structure/style-attribute/comments	pass	mean=0.000 bad=0.000%
 structure/style-attribute/non-presentational-attribute	pass	mean=0.000 bad=0.000%
 structure/style-attribute/simple-case	pass	mean=0.000 bad=0.000%
 structure/style-attribute/transform	pass	mean=0.000 bad=0.000%
-structure/style/attribute-selector	fail	mean=52.098 bad=97.351%
+structure/style/attribute-selector	pass	mean=0.000 bad=0.000%
 structure/style/class-selector	pass	mean=0.000 bad=0.000%
-structure/style/combined-selectors	fail	mean=52.098 bad=97.351%
+structure/style/combined-selectors	pass	mean=0.000 bad=0.000%
 structure/style/comment-between-rules	pass	mean=0.002 bad=0.000%
 structure/style/current-color-fill-before-color	pass	mean=0.002 bad=0.000%
 structure/style/current-color-stroke-before-color	pass	mean=0.003 bad=0.000%
@@ -1250,7 +1250,7 @@ structure/style/important	pass	mean=0.002 bad=0.000%
 structure/style/invalid-type	pass	mean=0.000 bad=0.000%
 structure/style/non-presentational-attribute	pass	mean=0.000 bad=0.000%
 structure/style/resolve-order	pass	mean=0.000 bad=0.000%
-structure/style/rule-specificity	fail	mean=20.482 bad=64.000%
+structure/style/rule-specificity	pass	mean=0.002 bad=0.000%
 structure/style/style-after-usage	pass	mean=0.000 bad=0.000%
 structure/style/style-inside-CDATA	pass	mean=0.000 bad=0.000%
 structure/style/transform	pass	mean=0.000 bad=0.000%
