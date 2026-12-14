@@ -190,6 +190,9 @@ type Renderer struct {
 	strk        *strokeCache
 	glyphDepth  int
 	spriteDepth int
+	// dest is the bounds of the destination of the current Render (not of
+	// the scratch copy it may render on), where filter graphs are cut.
+	dest image.Rectangle
 
 	// bdc is the cache of filtered backdrops of the current Render
 	// (Options.Backdrops) while it renders.
@@ -309,6 +312,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 	}
 	r.glyphs = opts.GlyphCache
 	r.strk = &r.strokes
+	r.dest = dst.Rect
 	r.from = from
 	defer func() { r.from, r.snap = 0, nil }()
 	src := dst // the pixels the render starts from
