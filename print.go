@@ -74,20 +74,36 @@ type PDFOptions struct {
 // PDFMargin is the margin of each side of a page, in logical pixels.
 type PDFMargin struct{ Top, Right, Bottom, Left float32 }
 
-// paperFormats are the papers of PDFOptions.Format, in logical pixels,
-// portrait: Puppeteer's PaperFormat (the ISO sizes from millimeters).
-var paperFormats = map[string]gfx.Size{
-	"letter":  {W: 8.5 * 96, H: 11 * 96},
-	"legal":   {W: 8.5 * 96, H: 14 * 96},
-	"tabloid": {W: 11 * 96, H: 17 * 96},
-	"ledger":  {W: 17 * 96, H: 11 * 96},
-	"a0":      mm(841, 1189),
-	"a1":      mm(594, 841),
-	"a2":      mm(420, 594),
-	"a3":      mm(297, 420),
-	"a4":      mm(210, 297),
-	"a5":      mm(148, 210),
-	"a6":      mm(105, 148),
+// paperFormat returns the paper of PDFOptions.Format name (lower case), in
+// logical pixels, portrait: Puppeteer's PaperFormat (the ISO sizes from
+// millimeters). A switch, not a map, so an app that never prints does not
+// build the table at start.
+func paperFormat(name string) (gfx.Size, bool) {
+	switch name {
+	case "letter":
+		return gfx.Size{W: 8.5 * 96, H: 11 * 96}, true
+	case "legal":
+		return gfx.Size{W: 8.5 * 96, H: 14 * 96}, true
+	case "tabloid":
+		return gfx.Size{W: 11 * 96, H: 17 * 96}, true
+	case "ledger":
+		return gfx.Size{W: 17 * 96, H: 11 * 96}, true
+	case "a0":
+		return mm(841, 1189), true
+	case "a1":
+		return mm(594, 841), true
+	case "a2":
+		return mm(420, 594), true
+	case "a3":
+		return mm(297, 420), true
+	case "a4":
+		return mm(210, 297), true
+	case "a5":
+		return mm(148, 210), true
+	case "a6":
+		return mm(105, 148), true
+	}
+	return gfx.Size{}, false
 }
 
 func mm(w, h float32) gfx.Size { return gfx.Size{W: w * 96 / 25.4, H: h * 96 / 25.4} }
@@ -107,7 +123,7 @@ func (o PDFOptions) paper() (gfx.Size, error) {
 			name = "letter"
 		}
 		var ok bool
-		if s, ok = paperFormats[name]; !ok {
+		if s, ok = paperFormat(name); !ok {
 			names := []string{"Letter", "Legal", "Tabloid", "Ledger", "A0", "A1", "A2", "A3", "A4", "A5", "A6"}
 			return s, fmt.Errorf("tela: PDFOptions: unknown Format %q; use one of %s, or give Width and Height", o.Format, strings.Join(names, ", "))
 		}
