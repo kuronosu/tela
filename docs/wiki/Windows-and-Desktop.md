@@ -333,6 +333,66 @@ runs): no running app, or a desktop without the service. Cancel is not an error:
 the OS has asked about overwriting; the app writes the file. Call these from
 handlers and effects; from a goroutine, wrap the call in `tela.Post`.
 
+## Printing and PDF
+
+A component prints as a browser prints a page. `tela.Paginate` lays it out on
+pages, in a tree of its own, and returns a `*tela.Document`; `tela.ExportPDF`
+writes it as a PDF (text you can select and search, vectors, the fonts
+embedded); `desktop.Print` shows the OS's print dialog for it.
+
+```go
+var a4 = tela.PDFOptions{Format: "A4", Margin: tela.PDFMargin{Top: 48, Right: 48, Bottom: 48, Left: 48}, Title: "Invoice"}
+
+printIt := func() {
+	doc, err := tela.Paginate(Invoice(order), a4)
+	if err == nil {
+		err = desktop.Print(doc, func(r desktop.PrintResult, err error) {
+			if err == nil && r.Printed { // not printed and no error: canceled
+				setStatus.Set("Sent to the printer")
+			}
+		})
+	}
+	if err != nil {
+		setStatus.Set(err.Error())
+	}
+}
+```
+
+| `PDFOptions` | Does |
+|---|---|
+| `Format` | The paper: `"Letter"` (the default, as Puppeteer's), `"Legal"`, `"Tabloid"`, `"Ledger"`, `"A0"` to `"A6"` |
+| `Width`, `Height` | A paper of another size, in px (96 per inch) |
+| `Landscape` | Turns the paper |
+| `Margin` | `tela.PDFMargin{Top, Right, Bottom, Left}` in px (none by default) |
+| `Scale` | Scales the content, 0.1 to 2 |
+| `Title`, `Author`, `Subject`, `Keywords` | The document's metadata; `Title` names the print job |
+| `Fonts`, `Theme`, `ClassAliases`, `RootClass` | The look; by default the running app's (on its UI thread), else Tela's defaults |
+| `ColorScheme` | `tela.Dark` prints dark; the default prints light, as browsers do |
+
+The tree is laid out at the paper's width less the margins, and `h-screen` is
+the height of a page's content area. It is built from its first state: the
+props carry the data (`Invoice(order)`), not the window. In the classes:
+
+- `print:` applies on pages only: `print:hidden` drops a toolbar (put it after
+  the classes it overrides: a later `flex` wins).
+- `break-before-page` and `break-after-page` start a new page;
+  `break-inside-avoid` keeps a card or a table row whole;
+  `break-before-avoid` and `break-after-avoid` keep a heading with what follows.
+- Pages break between lines of text (leaving two lines of a paragraph on each
+  side when they can) and between boxes. A box taller than a page is cut at
+  the page's end. Backgrounds and borders of a box split across pages are cut
+  at the break; the margins at a break are dropped.
+- Fixed elements are on every page (a footer, a letterhead); sticky ones stay
+  where they are; a scroll container prints what it shows.
+
+`desktop.Print` starts with the document's paper and orientation;
+`desktop.Title` names the job and `desktop.Parent` picks the window. On Linux
+and macOS the OS prints the PDF; on Windows Tela draws each page at the
+printer's resolution. Without a print service (Linux without the portal's
+printing) it returns an error wrapping `desktop.ErrUnsupported`.
+`tela snapshot --pdf out.pdf ./pkg` writes a screen as a PDF. Not done yet:
+table headers repeated on every page, and `@page` margin boxes (page numbers).
+
 ## Message boxes
 
 `desktop.ShowMessage` shows a message box with a fixed set of buttons and calls
