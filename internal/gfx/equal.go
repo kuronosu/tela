@@ -121,6 +121,9 @@ func PaintEqual(a, b Paint) bool {
 	case ImagePattern:
 		b, ok := b.(ImagePattern)
 		return ok && a == b
+	case ListPattern:
+		b, ok := b.(ListPattern)
+		return ok && a == b
 	}
 	return false
 }

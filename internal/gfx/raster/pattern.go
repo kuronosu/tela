@@ -2,6 +2,7 @@ package raster
 
 import (
 	"encoding/binary"
+	"image"
 	"math"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -241,4 +242,77 @@ func patternLevel(m, p *gfx.Affine) int {
 		n++
 	}
 	return n
+}
+
+// List patterns.
+//
+// A gfx.ListPattern is drawn as an image pattern of its tile rendered at
+// device resolution, as resvg renders SVG patterns: the tile's axes are
+// mapped to the device by the current transform and the pattern's, and
+// the tile is rendered into an image of their lengths in pixels
+// (rounded; at least one, and at most maxTilePixels, beyond which it is
+// rendered at a lower resolution), whose pixels the pattern then repeats.
+// The image depends on the transform's scale only, not on where the shape
+// is or which region is rendered, so every band of a render and every
+// damage rectangle sample the same pixels; gfx.Tile keeps it for the next
+// commands and frames.
+
+// maxTilePixels bounds the image of a list pattern's tile.
+const maxTilePixels = 1 << 23
+
+// TileImage returns the image pattern that the list pattern p is drawn as
+// under the transform m of the device: its tile rendered at device
+// resolution. ok is false when the pattern shows nothing (a tile smaller
+// than half a pixel, a singular transform).
+func TileImage(p gfx.ListPattern, m gfx.Affine) (ip gfx.ImagePattern, ok bool) {
+	t := p.Tile
+	if t == nil || t.List() == nil {
+		return ip, false
+	}
+	w, h := t.Size()
+	if !(w > 0 && h > 0) {
+		return ip, false
+	}
+	M := m.Mul(p.Transform)
+	// The lengths of the images of the tile's unit axes (tiny-skia's
+	// Transform::get_scale).
+	sx := math.Sqrt(float64(float64(M[0])*float64(M[0])) + float64(float64(M[1])*float64(M[1])))
+	sy := math.Sqrt(float64(float64(M[2])*float64(M[2])) + float64(float64(M[3])*float64(M[3])))
+	fw, fh := float64(float64(w)*sx), float64(float64(h)*sy)
+	if !(fw*fh <= maxTilePixels) && fw*fh > 0 {
+		k := math.Sqrt(maxTilePixels / (fw * fh))
+		fw, fh = float64(fw*k), float64(fh*k)
+	}
+	pw, ph := math.Round(fw), math.Round(fh)
+	if !(pw >= 1 && ph >= 1) || pw*ph > maxTilePixels {
+		return ip, false
+	}
+	iw, ih := int(pw), int(ph)
+	kx, ky := float32(pw/float64(w)), float32(ph/float64(h))
+	img := t.TileImage(iw, ih, func() *gfx.Image {
+		b := gfx.NewBuilder()
+		b.PushTransform(gfx.Scale(kx, ky))
+		b.AppendList(t.List(), nil)
+		b.PopTransform()
+		dst := image.NewRGBA(image.Rect(0, 0, iw, ih))
+		Render(dst, b.Finish(), Options{Workers: 1})
+		return gfx.NewImageNoCopy(iw, ih, dst.Pix, false)
+	})
+	ip = gfx.ImagePattern{Image: img, Transform: p.Transform.Mul(gfx.Scale(1/kx, 1/ky))}
+	// When the image's pixels land on device pixels one to one (a tile
+	// that is only translated, exactly), they are taken as they are, as
+	// tiny-skia does: a fractional offset moves the tile by under half a
+	// pixel rather than blurring every edge in it.
+	if d := m.Mul(ip.Transform); d[0] == 1 && d[3] == 1 && d[1] == 0 && d[2] == 0 {
+		// A sample that falls on a pixel's edge takes the pixel after it,
+		// as tiny-skia's exact arithmetic does: the tile is moved by a
+		// small bias that the rounding errors of the transforms cannot
+		// undo.
+		if inv, ok := m.Invert(); ok {
+			const bias = 1.0 / 512
+			ip.Transform = inv.Mul(gfx.Translate(d[4]-bias, d[5]-bias))
+			ip.Sampling = gfx.SampleNearest
+		}
+	}
+	return ip, ip.Transform.IsFinite() && ip.Transform.Det() != 0
 }

@@ -34,7 +34,9 @@
 //
 // ImagePattern is a Paint like a color or a gradient: an image that repeats
 // along both axes, one or none, under a transform of its own (Canvas's
-// createPattern). Every command that takes a Paint draws with it.
+// createPattern). ListPattern repeats a display list (SVG's pattern),
+// rendered at device resolution by rasterizers. Every command that takes a
+// Paint draws with it.
 //
 // # Paths
 //

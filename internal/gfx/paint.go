@@ -3,7 +3,7 @@ package gfx
 import "math"
 
 // Paint describes how a shape is filled or stroked: a solid Color, one of
-// the gradients or an ImagePattern. The interface is sealed: only this
+// the gradients, an ImagePattern or a ListPattern. The interface is sealed: only this
 // package defines Paints.
 //
 // Coordinates inside a Paint (gradient points, centers, radii) are in the
@@ -359,6 +359,9 @@ func sanitizePaint(p Paint) (Paint, bool) {
 	case ImagePattern:
 		ok := q.Image.w > 0 && q.Image.h > 0 && q.Transform.IsFinite() && q.Transform.Det() != 0
 		return p, ok // the caller's value: nothing in it is mutable
+	case ListPattern:
+		ok := !q.Tile.empty() && q.Transform.IsFinite() && q.Transform.Det() != 0
+		return p, ok
 	}
 	return nil, false
 }

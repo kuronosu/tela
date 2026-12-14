@@ -737,6 +737,10 @@ func checkPaint(op string, p Paint) {
 		if p.Repeat > RepeatNone {
 			panic(fmt.Sprintf("gfx.Builder.%s: unknown PatternRepeat(%d); use RepeatBoth, RepeatX, RepeatY or RepeatNone", op, p.Repeat))
 		}
+	case ListPattern:
+		if p.Tile == nil {
+			panic("gfx.Builder." + op + ": the pattern's tile is nil; create it with gfx.NewTile")
+		}
 	case LinearGradient:
 		s = p.Spread
 	case RadialGradient:
