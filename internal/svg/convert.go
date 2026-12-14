@@ -43,6 +43,8 @@ type node struct {
 	img         *imageNode         // images
 	deps        uint8              // root dependencies of the subtree (fromRoot* bits)
 	ctxRoot     bool               // its content space is a context element's user space (context.go)
+	blend       gfx.BlendMode      // mix-blend-mode
+	isolate     bool               // isolation: isolate
 }
 
 // shape is a filled and stroked path.
@@ -249,6 +251,8 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	if !c.count() {
 		return node{}, false
 	}
+	d := declsOf(e)
+	n.blend, n.isolate = d.blend, d.isolate
 	return c.effects(n, &st, vp)
 }
 

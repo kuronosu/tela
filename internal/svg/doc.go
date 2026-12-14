@@ -81,6 +81,10 @@ type Doc struct {
 	rootT    gfx.Affine
 	hasRootT bool
 
+	// blends: an element has a mix-blend-mode; Draw isolates the
+	// document, as browsers isolate an SVG image.
+	blends bool
+
 	// imagePixels counts the pixels its images decoded (image.go), those
 	// of the documents it nests included.
 	imagePixels int64
@@ -216,6 +220,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 			vp.h = d.height
 		}
 	}
+	d.blends = usesBlend(root)
 	c.rootVP = vp
 	c.rootRect = gfx.Rect{X1: vp.w, Y1: vp.h}
 	if d.hasViewBox {
@@ -351,6 +356,19 @@ func (d *Doc) tree(opts *Options) *node {
 	return t.root
 }
 
+// usesBlend reports whether an element of e's tree has a mix-blend-mode.
+func usesBlend(e *element) bool {
+	if declsOf(e).blend != gfx.SrcOver {
+		return true
+	}
+	for _, ch := range e.children {
+		if usesBlend(ch) {
+			return true
+		}
+	}
+	return false
+}
+
 // indexIDs maps ids to elements; the first element with an id wins, like
 // getElementById.
 func indexIDs(e *element, ids map[string]*element) {
@@ -468,9 +486,15 @@ func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
 	if clip {
 		b.PushClipRect(dst)
 	}
+	if d.blends {
+		b.PushLayer(1, gfx.SrcOver)
+	}
 	b.PushTransform(d.Transform(dst))
 	dr.node(root)
 	b.PopTransform()
+	if d.blends {
+		b.PopLayer()
+	}
 	if clip {
 		b.PopClip()
 	}
@@ -495,9 +519,15 @@ func (d *Doc) DrawRecorded(b *gfx.Builder, dst gfx.Rect, list *gfx.DisplayList) 
 	if clip {
 		b.PushClipRect(dst)
 	}
+	if d.blends {
+		b.PushLayer(1, gfx.SrcOver)
+	}
 	b.PushTransform(d.Transform(dst))
 	b.AppendList(list, nil)
 	b.PopTransform()
+	if d.blends {
+		b.PopLayer()
+	}
 	if clip {
 		b.PopClip()
 	}

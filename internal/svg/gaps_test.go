@@ -188,3 +188,16 @@ func TestPathLengthDashes(t *testing.T) {
 		t.Errorf("pathLength 0 drops the dashes:\n%s", got)
 	}
 }
+
+func TestBlendAndIsolation(t *testing.T) {
+	got := dump(t, svgDoc(`<rect width="1" height="1" style="mix-blend-mode: multiply"/><g style="isolation: isolate"><rect width="1" height="1"/></g><rect width="1" height="1" mix-blend-mode="screen" isolation="isolate"/>`), Options{})
+	if strings.Count(got, "PushLayer") != 2 || !strings.Contains(got, "blend=multiply") || strings.Contains(got, "screen") {
+		t.Errorf("mix-blend-mode and isolation in CSS only:\n%s", got)
+	}
+	d := mustParse(t, svgDoc(`<rect width="1" height="1" style="mix-blend-mode: multiply"/>`))
+	b := gfx.NewBuilder()
+	d.Draw(b, gfx.RectXYWH(0, 0, 10, 10), Options{})
+	if l := b.Finish().String(); strings.Count(l, "PushLayer") != 2 {
+		t.Errorf("a document with blend modes is drawn isolated:\n%s", l)
+	}
+}
