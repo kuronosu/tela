@@ -369,12 +369,6 @@ func parseOrient(s string) (kind int, deg float32) {
 	return 0, float32(v)
 }
 
-// markerRes is the converted content of a marker for one shape.
-type markerRes struct {
-	content []node
-	size    int // nodes in content, charged per instance
-}
-
 // shapeMarkers converts the markers of the shape element e, whose path
 // is sh.path, into a group of instances; nil when it has none.
 func (c *conv) shapeMarkers(e *element, st *style, sh *shape, vp viewport, cut uint8) *node {
