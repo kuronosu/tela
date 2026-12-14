@@ -2,6 +2,7 @@ package svg
 
 import (
 	"bytes"
+	"slices"
 
 	"encoding/xml"
 	"errors"
@@ -26,6 +27,8 @@ const (
 	maxNodes       = 200_000 // render nodes after use expansion
 	maxEntities    = 64      // entities declared in the internal DTD subset
 	maxEntityValue = 128     // bytes of an entity's replacement text
+	maxMarkupValue = 4096    // bytes of an entity's replacement text that holds markup
+	maxMarkupBytes = 1 << 20 // bytes the references to markup entities add to a document
 	maxRefChain    = 32      // gradient href chains, nested use instances
 	maxPoints      = 4 << 20 // path points over all shapes and clip paths
 	maxStyleText   = 1 << 20 // bytes of <style> text
@@ -93,6 +96,10 @@ func (e *element) href() (string, bool) {
 // expanded; their values are short (maxEntityValue), so that expansion
 // cannot blow up.
 func decode(data []byte) (*element, error) {
+	data, err := expandMarkupEntities(data)
+	if err != nil {
+		return nil, err
+	}
 	d := xml.NewDecoder(bytes.NewReader(data))
 	d.Strict = true
 	d.Entity = map[string]string{}
@@ -262,6 +269,9 @@ func declareEntities(m map[string]string, dir xml.Directive) error {
 		}
 		value := s[1 : 1+k]
 		s = s[2+k:]
+		if strings.IndexByte(value, '<') >= 0 {
+			continue // markup: expanded before decoding (expandMarkupEntities)
+		}
 		if len(m) >= maxEntities || len(value) > maxEntityValue {
 			return ErrTooComplex
 		}
@@ -269,4 +279,92 @@ func declareEntities(m map[string]string, dir xml.Directive) error {
 			m[name] = value
 		}
 	}
+}
+
+// expandMarkupEntities replaces the references to the general entities of
+// the internal DTD subset whose replacement text holds markup (elements,
+// as in <!ENTITY Rect "<rect .../>">) with that text, in the document
+// after the DOCTYPE: encoding/xml expands entities only as character
+// data. A replacement text is not scanned again, so expansion cannot
+// recurse; the bytes it adds are bounded by maxMarkupBytes.
+func expandMarkupEntities(data []byte) ([]byte, error) {
+	i := bytes.Index(data, []byte("<!DOCTYPE"))
+	if i < 0 {
+		return data, nil
+	}
+	open := bytes.IndexByte(data[i:], '[')
+	gt := bytes.IndexByte(data[i:], '>')
+	if open < 0 || (gt >= 0 && gt < open) {
+		return data, nil // no internal subset
+	}
+	end := bytes.Index(data[i+open:], []byte("]>"))
+	if end < 0 {
+		return data, nil
+	}
+	end += i + open + 2
+	subset := string(data[i+open+1 : end-2])
+	var names, values []string
+	for s := subset; ; {
+		k := strings.Index(s, "<!ENTITY")
+		if k < 0 {
+			break
+		}
+		s = strings.TrimLeft(s[k+len("<!ENTITY"):], " \t\r\n")
+		if strings.HasPrefix(s, "%") {
+			continue
+		}
+		j := strings.IndexAny(s, " \t\r\n")
+		if j <= 0 {
+			break
+		}
+		name := s[:j]
+		s = strings.TrimLeft(s[j:], " \t\r\n")
+		if s == "" || (s[0] != '"' && s[0] != '\'') {
+			continue
+		}
+		q := strings.IndexByte(s[1:], s[0])
+		if q < 0 {
+			break
+		}
+		value := s[1 : 1+q]
+		s = s[2+q:]
+		if strings.IndexByte(value, '<') < 0 || slices.Contains(names, name) {
+			continue
+		}
+		if len(value) > maxMarkupValue || len(names) >= maxEntities {
+			return nil, ErrTooComplex
+		}
+		names, values = append(names, name), append(values, value)
+	}
+	if len(names) == 0 {
+		return data, nil
+	}
+	out := make([]byte, 0, len(data))
+	out = append(out, data[:end]...)
+	added := 0
+	for rest := data[end:]; ; {
+		k := bytes.IndexByte(rest, '&')
+		if k < 0 {
+			out = append(out, rest...)
+			break
+		}
+		out = append(out, rest[:k]...)
+		rest = rest[k:]
+		semi := bytes.IndexByte(rest[:min(len(rest), 256)], ';') // names are short
+		n := -1
+		if semi > 1 {
+			n = slices.Index(names, string(rest[1:semi]))
+		}
+		if n < 0 {
+			out = append(out, '&')
+			rest = rest[1:]
+			continue
+		}
+		if added += len(values[n]); added > maxMarkupBytes {
+			return nil, ErrTooComplex
+		}
+		out = append(out, values[n]...)
+		rest = rest[semi+1:]
+	}
+	return out, nil
 }

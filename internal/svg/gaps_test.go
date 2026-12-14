@@ -103,3 +103,20 @@ func TestConditionsOutsideSwitch(t *testing.T) {
 		t.Errorf("systemLanguage:\n%s", got)
 	}
 }
+
+func TestMarkupEntities(t *testing.T) {
+	src := `<!DOCTYPE svg [
+	<!ENTITY R "<rect width='1' height='1' fill='#00ff00'/>">
+	<!ENTITY c "#0000ff">
+]>
+<svg xmlns="http://www.w3.org/2000/svg"><g>&R;&R;</g><rect width="2" height="2" fill="&c;"/></svg>`
+	got := dump(t, src, Options{})
+	if strings.Count(got, "paint=#00ff00") != 2 || !strings.Contains(got, "paint=#0000ff") {
+		t.Errorf("entities:\n%s", got)
+	}
+	big := `<!DOCTYPE svg [<!ENTITY R "<g>` + strings.Repeat("<g/>", 1000) + `</g>">]><svg xmlns="http://www.w3.org/2000/svg">` +
+		strings.Repeat("&R;", 300) + `</svg>`
+	if _, err := Parse([]byte(big)); err != ErrTooComplex {
+		t.Errorf("expansion beyond the budget: err = %v", err)
+	}
+}

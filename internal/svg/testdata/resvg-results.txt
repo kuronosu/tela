@@ -1262,9 +1262,9 @@ structure/svg/attribute-value-via-ENTITY-reference	pass	mean=0.000 bad=0.000%
 structure/svg/background-color	fail	mean=21.771 bad=34.680%
 structure/svg/background-color-with-viewbox	fail	mean=21.771 bad=34.680%
 structure/svg/deeply-nested-svg	pass	mean=0.008 bad=0.000%
-structure/svg/elements-via-ENTITY-reference-1	fail	mean=61.280 bad=64.000%
-structure/svg/elements-via-ENTITY-reference-2	fail	error: svg: document too complex
-structure/svg/elements-via-ENTITY-reference-3	fail	mean=3.830 bad=4.000%
+structure/svg/elements-via-ENTITY-reference-1	pass	mean=0.000 bad=0.000%
+structure/svg/elements-via-ENTITY-reference-2	pass	mean=0.000 bad=0.000%
+structure/svg/elements-via-ENTITY-reference-3	pass	mean=0.000 bad=0.000%
 structure/svg/explicit-svg-namespace	pass	mean=0.000 bad=0.000%
 structure/svg/funcIRI-parsing	pass	mean=0.000 bad=0.000%
 structure/svg/funcIRI-with-invalid-characters	pass	mean=0.000 bad=0.000%
