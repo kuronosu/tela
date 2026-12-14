@@ -464,6 +464,37 @@ func TestPrintSlicesDecorations(t *testing.T) {
 			"19: 0-2 ffffff, 2-8 ff0000, 8-246 ffffff, 246-252 ff0000, 252-300 ffffff",
 			"200: 0-2 ff00ff, 2-8 ff0000, 8-240 ff00ff, 240-244 00ff00, 244-246 ffffff, 246-252 ff0000, 252-300 ffffff")
 	})
+	t.Run("rounded", func(t *testing.T) {
+		// Corners only at the box's real ends: a fragment's background,
+		// border, shadow, mask and overflow clip are square where it is
+		// split, but its outline has the box's corners on every fragment,
+		// the next one's top edge below page 1 and the one before's bottom
+		// edge above page 2 (Chromium: border-radius 30px, outline 6px
+		// solid, outline-offset 2px, margin 0 20px, children of 120px half
+		// as wide; the anti-aliased rows of the curves are not checked).
+		round := box + " mx-[20px] rounded-[30px]"
+		kh := func() Node { return block("120", "w-1/2 bg-[#ff00ff]") }
+		for _, c := range []struct{ extra, page1, page2 string }{
+			{"", "26: 104-224 ff00ff, 224-300 0000ff", "26: 0-240 ff00ff, 240-300 ffffff"},
+			{"shadow-[0_0_0_8px_#ff0000]", "18: 110-300 ff0000", "18: 0-234 ff0000, 236-300 ffffff"},
+			// The mask clips the children to its corners.
+			{"mask-[linear-gradient(#000,#000)]", "26: 100-110 ffffff, 112-224 ff00ff, 224-300 0000ff", "26: 0-232 ff00ff, 234-300 ffffff"},
+		} {
+			p := pageOf(t, div(sp("100"), div(Class(round+" "+c.extra), kh(), kh(), kh())), 0, 224, 224, 468)
+			wantRuns(t, "page 1 "+c.extra, p[0], "22: 120-300 00ff00", c.page1)
+			wantRuns(t, "page 2 "+c.extra, p[1], "22: 0-224 00ff00", c.page2)
+		}
+		clip := div(Class(round+" overflow-hidden"), block("120", "bg-[#ff00ff]"), block("120", "bg-[#ff00ff]"), block("120", "bg-[#ff00ff]"))
+		p := pageOf(t, div(sp("100"), clip), 0, 224, 224, 468)
+		wantRuns(t, "page 1 clip", p[0], "26: 113-117 00ff00, 120-224 ff00ff, 224-300 0000ff")
+		wantRuns(t, "page 2 clip", p[1], "26: 0-224 ff00ff, 227-231 00ff00, 234-300 ffffff")
+		outline := div(Class(round+" outline-6 outline-offset-2 outline-[#ff0000]"), kh(), kh(), kh())
+		p = pageOf(t, div(sp("100"), outline), 0, 224, 224, 468)
+		wantRuns(t, "page 1 outline", p[0], "18: 110-122 ff0000, 131-269 ffffff, 278-290 ff0000, 292-300 ffffff",
+			"22: 120-285 00ff00, 288-295 ff0000, 297-299 00ff00", "200: 92-98 ff0000, 104-291 0000ff, 292-298 ff0000, 298-300 0000ff")
+		wantRuns(t, "page 2 outline", p[1], "18: 10-22 ff0000, 31-213 ffffff, 222-234 ff0000, 236-300 ffffff",
+			"22: 5-12 ff0000, 15-224 00ff00, 232-239 ff0000, 241-300 ffffff", "200: 2-8 ff0000, 8-239 0000ff, 240-244 00ff00, 246-252 ff0000")
+	})
 	t.Run("opacity", func(t *testing.T) {
 		// The fragment is painted with the box's effects: half its
 		// opacity. (Chromium's PDF anti-aliases the edges of the layer

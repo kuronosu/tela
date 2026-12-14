@@ -218,17 +218,22 @@ func (p *painter) paintStitched(l *style.BackgroundLayer, cs *style.ComputedStyl
 	}
 }
 
-// fragGeom returns the geometry of fragment j of s, a box split across
-// pages with style cs and padding widths pad, on the page whose stitched
-// box starts at top (stitchPart.top), and its padding widths: the
-// fragments stitched together, each where the ones before it end, without
-// the top border, padding and corners of a fragment but the first, nor
-// the bottom ones of a fragment but the last (box-decoration-break:
-// slice).
-func (p *painter) fragGeom(cs *style.ComputedStyle, s *stitch, j int, top float32, pad layout.Insets) (boxGeom, layout.Insets) {
+// fragRect returns the border box of fragment j of s, a box split across
+// pages, on the page whose stitched box starts at top (stitchPart.top):
+// the fragments stitched together, each where the ones before it end.
+func fragRect(s *stitch, j int, top float32) gfx.Rect {
 	part := &s.parts[j]
 	y0 := top + part.f0 - part.top
-	g := p.geomOf(cs, gfx.Rect{X0: s.bx.u.X0, Y0: y0, X1: s.bx.u.X1, Y1: y0 + part.fh})
+	return gfx.Rect{X0: s.bx.u.X0, Y0: y0, X1: s.bx.u.X1, Y1: y0 + part.fh}
+}
+
+// fragGeom returns the geometry of fragment j of s, a box split across
+// pages with style cs and padding widths pad, on the page whose stitched
+// box starts at top (fragRect), and its padding widths: without the top
+// border, padding and corners of a fragment but the first, nor the bottom
+// ones of a fragment but the last (box-decoration-break: slice).
+func (p *painter) fragGeom(cs *style.ComputedStyle, s *stitch, j int, top float32, pad layout.Insets) (boxGeom, layout.Insets) {
+	g := p.geomOf(cs, fragRect(s, j, top))
 	if j > 0 {
 		g.bw[0], pad.Top = 0, 0
 		g.border.Radii[0], g.border.Radii[1] = gfx.Point{}, gfx.Point{}
@@ -555,11 +560,13 @@ func hasOutline(cs *style.ComputedStyle) bool {
 
 // paintOutlineSplit paints the outline of s, a box split across pages with
 // style cs, as Chromium paints it: closed around each of its fragments,
-// the fragments stitched together around the page's own (fragGeom), so a
-// page shows the edges of the fragments before and after its own that
-// reach into it. The document's list holds every page's outlines, each
-// clipped to the part of the document its page shows; a page's fill below
-// its part (p.page) holds its own.
+// with the box's corners on every fragment (at its breaks too, where its
+// background and border have none), the fragments stitched together
+// around the page's own (fragRect), so a page shows the edges of the
+// fragments before and after its own that reach into it. The document's
+// list holds every page's outlines, each clipped to the part of the
+// document its page shows; a page's fill below its part (p.page) holds
+// its own.
 func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
 	const far = 1 << 24
 	for i, part := range s.parts {
@@ -579,7 +586,7 @@ func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
 		for j := range s.parts {
 			// perf: every fragment on every page; only those next to the
 			// page's own reach into it.
-			if g, _ := p.fragGeom(cs, s, j, part.top, layout.Insets{}); !g.border.Rect.Empty() {
+			if g := p.geomOf(cs, fragRect(s, j, part.top)); !g.border.Rect.Empty() {
 				p.paintOutlineOf(cs, &g)
 			}
 		}
