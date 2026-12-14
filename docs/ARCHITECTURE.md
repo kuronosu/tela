@@ -133,9 +133,9 @@ Contributions that break these are rejected.
 ├───────────────────────────────────────────────────────────────┤
 │ internal/canvas  Canvas drawing API (ADR-319)                 │
 ├───────────────────────────────────────────────────────────────┤
-│ internal/text    Fonts, shaping, paragraphs, glyph cache      │
-├───────────────────────────────────────────────────────────────┤
 │ internal/svg     SVG documents → DisplayList commands         │
+├───────────────────────────────────────────────────────────────┤
+│ internal/text    Fonts, shaping, paragraphs, glyph cache      │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/gfx     Geometry, color, paths, DisplayList          │
 │ internal/gfx/raster   CPU rasterizer, tiles, layers           │
@@ -150,7 +150,7 @@ Contributions that break these are rejected.
 A package may only import lower layers. Order, bottom to top:
 
 ```
-platform → gfx → svg → text → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
+platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
