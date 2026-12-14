@@ -190,3 +190,13 @@ const markdownDemo = "# Plan for the week\n\nA **short** list, with `code`, a [l
 	"- [x] Write the draft\n- [ ] Review it with Ana\n- [ ] Ship on Friday\n\n" +
 	"| Day | Task |\n|---|---|\n| Mon | Draft |\n| Fri | Ship |\n\n" +
 	"> Good notes are short.\n\n```go\nfmt.Println(\"hello\")\n```\n"
+
+// TestGoldenPrintMenu is the printer button of the header, open
+// (testdata/notes_print_menu.png). The card's context menu, with its Print
+// and Export items, is notes_card_menu.png.
+func TestGoldenPrintMenu(t *testing.T) {
+	sandbox(t)
+	a := mount(t)
+	a.Click(outputBtn)
+	a.Golden("notes_print_menu.png")
+}

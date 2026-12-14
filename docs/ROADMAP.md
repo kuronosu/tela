@@ -44,7 +44,7 @@ Vector output on the `DisplayList`. Owner's scope (2026-12-13): all of resvg's t
 - [ ] The union coverage still costs strokes +49% (`Strokes1080p`; was +62% before rows without crossings skipped the sweep, bit-identical) and text drawn as paths +13%; paths, scenes and text are within 5%. 56% of the swept stroke rows do change pixels (self-crossings, sharp inner joins). Owner's choice: accept it, a local sweep over the crossing pieces only (moves rare pixels by a level: new reference by ADR), or a sweep where pieces that stay apart cost nothing (exact, large)
 - [x] Left by Canvas (phase 31): paths monotone in y or x and stroked lines are covered by the GPU's quad shader from their edges (ADR-326): `examples/canvas` at 2400x1900, p50 RTX 3060 Ti 1.1 ms and UHD 630 2.2 ms against 4.5 ms on the CPU (was 9–16 ms), no uploads
 - [ ] GPU paths left: paths that are not monotone (stars, rings, polylines, dashes) keep CPU coverage in the atlas each frame they change; `StrokeOutline` and the stroke cache's end of frame cost about 0.2 ms of a canvas frame's encode; the dashboard's §18 budget needs a run on a quiet machine (UHD frames over 16.7 ms: 38–39 against 30–35 before, under load)
-- [ ] An example exports a page to PDF and prints it
+- [x] `examples/notes` prints a note (Ctrl/Cmd+P) and exports it as PDF (Ctrl/Cmd+Shift+E): a print tree with `kit.Markdown`, A4 or Letter by locale, 2 cm margins, headings kept with what follows; poppler and Ghostscript render the exported PDF within 3.2% of pixels over 24 levels (mean ≤ 2.1) of each other and of Tela
 
 **Done when:** the new SVG features match their resvg test cases, and a page exports to a PDF that two viewers render identically.
 

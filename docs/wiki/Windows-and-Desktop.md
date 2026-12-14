@@ -406,6 +406,10 @@ page at the printer's resolution, off the UI thread too. Without a print
 service (Linux without the portal's printing) `done` gets an error wrapping
 `desktop.ErrUnsupported`. `tela snapshot --pdf out.pdf ./pkg` writes a screen
 as a PDF.
+[`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes) prints and exports a note this
+way (`print.go`): a component of its own that takes the note as a prop, `kit.Markdown` under a
+`kit.StyleProvider` whose recipe adds `break-after-avoid` to the headings and `break-inside-avoid` to code,
+tables and list items, paper by the locale, and a test of the PDF in poppler and Ghostscript.
 
 ## Message boxes
 

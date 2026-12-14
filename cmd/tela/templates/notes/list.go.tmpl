@@ -37,6 +37,8 @@ type List struct {
 	OnCopyLink func(id int)
 	// Locks are the lock items of the card's context menu.
 	Locks Locks
+	// Outputs are the Print and Export as PDF items of the context menu.
+	Outputs Outputs
 }
 
 func (l List) Build() tela.Node {
@@ -55,7 +57,7 @@ func (l List) Build() tela.Node {
 		searchBox(l.Query, l.OnQuery, "mx-3"),
 		Div(Class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3"), Role("navigation"), AriaLabel("Notes"),
 			Map(l.Notes, func(n Note) tela.Node {
-				return tela.WithKey(Card{Note: n, Active: n.ID == l.Current, Preview: l.Previews, OnSelect: l.OnSelect, OnPin: l.OnPin, OnDelete: l.OnDelete, OnCopyLink: l.OnCopyLink, Locks: l.Locks}, n.ID)
+				return tela.WithKey(Card{Note: n, Active: n.ID == l.Current, Preview: l.Previews, OnSelect: l.OnSelect, OnPin: l.OnPin, OnDelete: l.OnDelete, OnCopyLink: l.OnCopyLink, Locks: l.Locks, Outputs: l.Outputs}, n.ID)
 			}),
 			If(len(l.Notes) == 0, Span(Class("px-1 py-6 text-center text-[13px] text-muted-foreground"), Text(nothingText(l.Query)))),
 		),
@@ -89,6 +91,8 @@ type Card struct {
 	OnCopyLink func(id int)
 	// Locks are the lock items of the context menu.
 	Locks Locks
+	// Outputs are the Print and Export as PDF items of the context menu.
+	Outputs Outputs
 }
 
 // Locks are the lock actions of a card's context menu. Lock locks a note,
@@ -101,6 +105,10 @@ type Locks struct {
 	Hint             string
 	Busy             bool
 }
+
+// Outputs are the print and export actions of a card's context menu, by
+// the note's ID (print.go).
+type Outputs struct{ Print, Export func(id int) }
 
 func (c Card) Build() tela.Node {
 	n := c.Note
@@ -143,6 +151,11 @@ func (c Card) Build() tela.Node {
 	if c.OnCopyLink != nil {
 		items = append(items, kit.MenuItem[string]{Key: "copy-link", Label: "Copy link", Icon: icons.Link,
 			OnSelect: func() { c.OnCopyLink(n.ID) }})
+	}
+	if c.Outputs.Print != nil && !n.Hidden() {
+		items = append(items,
+			kit.MenuItem[string]{Key: "print", Label: "Print…", Icon: icons.Printer, OnSelect: func() { c.Outputs.Print(n.ID) }},
+			kit.MenuItem[string]{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Disabled: n.Locked, OnSelect: func() { c.Outputs.Export(n.ID) }})
 	}
 	items = append(items,
 		kit.MenuItem[string]{Key: "delete", Label: "Delete", Icon: icons.Trash, Variant: kit.Destructive, OnSelect: func() { c.OnDelete(n.ID) }})
@@ -189,6 +202,8 @@ type Overview struct {
 	OnCopyLink func(id int)
 	// Locks are the lock items of the card's context menu.
 	Locks Locks
+	// Outputs are the Print and Export as PDF items of the context menu.
+	Outputs Outputs
 }
 
 func (o Overview) Build() tela.Node {
@@ -202,7 +217,7 @@ func (o Overview) Build() tela.Node {
 		),
 		Div(Class("grid grid-cols-2 items-start gap-3 min-[880px]:grid-cols-3"),
 			Map(o.Notes, func(n Note) tela.Node {
-				return tela.WithKey(Card{Note: n, Grid: true, OnSelect: o.OnSelect, OnPin: o.OnPin, OnDelete: o.OnDelete, OnCopyLink: o.OnCopyLink, Locks: o.Locks}, n.ID)
+				return tela.WithKey(Card{Note: n, Grid: true, OnSelect: o.OnSelect, OnPin: o.OnPin, OnDelete: o.OnDelete, OnCopyLink: o.OnCopyLink, Locks: o.Locks, Outputs: o.Outputs}, n.ID)
 			}),
 		),
 		If(len(o.Notes) == 0, Span(Class("py-10 text-center text-sm text-muted-foreground"), Text(nothingText(o.Query)))),
