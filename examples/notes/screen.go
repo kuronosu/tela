@@ -515,6 +515,33 @@ func (s workspace) Build() tela.Node {
 		}
 	}
 
+	// Print and Export as PDF (print.go) take a note: the open one, from the
+	// editor's menu, the app menu and the keys, or the one of a card's
+	// context menu.
+	printing := printer{Toast: toast, Win: win}
+	printOpen := func() {
+		if hasCur {
+			printing.Print(cur)
+		}
+	}
+	exportOpen := func() {
+		if hasCur {
+			printing.Export(cur)
+		}
+	}
+	outputs := Outputs{
+		Print: func(id int) {
+			if n, ok := find(all, id); ok {
+				printing.Print(n)
+			}
+		},
+		Export: func(id int) {
+			if n, ok := find(all, id); ok {
+				printing.Export(n)
+			}
+		},
+	}
+
 	// --- Locked notes ----------------------------------------------
 	//
 	// The keyring can ask the user to unlock it and wait, so the key is
@@ -756,12 +783,23 @@ func (s workspace) Build() tela.Node {
 		}
 		key := string(e.Key)
 		if e.Shift {
-			if !strings.EqualFold(string(key), "d") {
+			switch {
+			case strings.EqualFold(key, "d"):
+				key = "D"
+			case strings.EqualFold(key, "e"):
+				key = "E"
+			default:
 				return
 			}
-			key = "D"
 		}
 		switch key {
+		case "E":
+			// Ctrl+Shift+E exports the open note as a PDF.
+			e.PreventDefault()
+			exportOpen()
+		case "p":
+			e.PreventDefault()
+			printOpen()
 		case "D":
 			// Ctrl+Shift+D deletes the open note. (Delete and Ctrl+Backspace
 			// edit the text of the field that has the focus.)
@@ -816,17 +854,18 @@ func (s workspace) Build() tela.Node {
 	// it, and everything else, the overview. The screen a navigation leaves
 	// exits through Presence (router.Routes).
 	overview := tela.Node(Overview{Notes: shown, Filter: flt, Query: query, OnQuery: setQuery.Set, OnSelect: selectNote,
-		OnPin: pinNote, OnDelete: askDelete, OnCopyLink: copyLink, Locks: locks})
+		OnPin: pinNote, OnDelete: askDelete, OnCopyLink: copyLink, Locks: locks, Outputs: outputs})
 	noteView := overview
 	if hasCur {
 		noteView = Fragment(
 			List{Notes: shown, Current: cur.ID, Query: query, Previews: prefs.ShowPreviews,
 				OnQuery: setQuery.Set, OnSelect: selectNote, OnBack: func() { choose(flt) },
-				OnPin: pinNote, OnDelete: askDelete, OnCopyLink: copyLink, Locks: locks},
+				OnPin: pinNote, OnDelete: askDelete, OnCopyLink: copyLink, Locks: locks, Outputs: outputs},
 			// The editor is new for a note that is unlocked or locked, so
 			// its fields start in the right place.
 			tela.WithKey(Editor{Note: cur, Prefs: prefs, Folders: folders(all),
 				OnTitle: editTitle, OnText: editText, OnFolder: moveToFolder, OnPin: togglePin, OnDelete: deleteOpen,
+				OnPrint: printOpen, OnExport: exportOpen,
 				OnLock: func() { toggleLock(cur.ID) }, LockHint: lockHint, Busy: busy, KeyGone: keyGone,
 				View: view, OnView: setView.Set, OnLink: openLink},
 				editorKey{cur.ID, cur.Hidden()}),
@@ -853,6 +892,7 @@ func (s workspace) Build() tela.Node {
 		// The app's menu bar, where the platform has one (appmenu.go).
 		appMenu{
 			New: newNote, Open: openFile, Save: save, Delete: deleteOpen, Settings: showPrefs,
+			Print: printOpen, Export: exportOpen,
 			Show: choose, HasNote: hasCur,
 		},
 		notesTray{

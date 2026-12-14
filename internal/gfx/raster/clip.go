@@ -37,13 +37,14 @@ import (
 //
 // A layer's mask (gfx.Mask) is rendered at PushLayer, before the content:
 // its list is drawn, under the transform current at PushLayer, onto a
-// transparent surface over the pixels the layer composites (the whole
-// device bounds of the mask when its list holds backdrop filters that
-// spread, which read their surface), with no clip, and converted to an
-// 8-bit coverage (alpha, or luminance times alpha). The mask is not clipped
-// by the region or by the clips around the layer, only cut to the pixels
-// that are composited, so its values depend on the geometry and the
-// absolute pixel coordinates only.
+// transparent surface over the pixels the layer composites (when its list
+// holds backdrop filters that spread, which read their surface, over the
+// device bounds of the mask near the destination and within the reach of
+// its filters of those pixels, see MaskSurface), with no clip, and
+// converted to an 8-bit coverage (alpha, or luminance times alpha). The
+// mask is not clipped by the region or by the clips around the layer, only
+// cut to the pixels that are composited, so its values depend on the
+// geometry and the absolute pixel coordinates only.
 
 // pushClip intersects the clip with the shape of a PushClip* command. The
 // state has already been saved.
@@ -276,12 +277,17 @@ func (r *Renderer) renderMask(m gfx.Mask, comp image.Rectangle) []uint8 {
 	lim := image.Rect(-coordLimit, -coordLimit, coordLimit, coordLimit)
 	rect := comp
 	if m.List.BackdropReach() > 0 {
-		// Its backdrop filters read their whole shapes on the mask's
-		// surface: render all of it, so that they never see the region.
+		// Its backdrop filters read their shapes on the mask's surface:
+		// see MaskSurface.
 		saved := r.root
 		r.root = r.ctm
-		rect = r.devBounds(m.List.Bounds()).Intersect(lim).Union(comp)
+		all := r.devBounds(m.List.Bounds()).Intersect(lim)
 		r.root = saved
+		dest := r.dest
+		if dest.Empty() && r.target != nil { // a color glyph's sprite
+			dest = r.target.Rect
+		}
+		rect, _ = MaskSurface(m.List, r.ctm, all, comp, dest)
 	}
 	b := &r.blit
 	pix := r.getBuf(4 * rect.Dx() * rect.Dy())
@@ -317,4 +323,91 @@ func (r *Renderer) renderMask(m gfx.Mask, comp image.Rectangle) []uint8 {
 	}
 	r.putBuf(pix)
 	return cov
+}
+
+const (
+	// filterSupportMax bounds the device support of one blur or drop
+	// shadow: newKernel caps its standard deviation at maxSigma and its
+	// offset at maxOffset, and keeps the kernel within 3 sigma plus the
+	// offset.
+	filterSupportMax = 3*maxSigma + maxOffset + 1
+	// maskCut is how far beyond the destination the surface of a mask
+	// with backdrop filters extends at most. Its pixels are those of a
+	// surface over all of the mask's bounds as long as the reach of its
+	// filters (maskReach, of nested masks' lists included) stays within
+	// it: any single filter, however large. Hostile lists, whose filters
+	// add up to more, cost at most the destination grown by maskCut.
+	maskCut = filterSupportMax
+)
+
+// MaskSurface returns the device pixels that the surface of a mask must
+// cover when its list dl, drawn under m (the layer's local space to device
+// space), holds backdrop filters that spread pixels, which read their
+// shapes on that surface: for a layer that composites comp inside the
+// destination dest, with all the device bounds of the list. The mask's
+// surface is all of its bounds within maskCut of the destination, logical
+// (it does not depend on comp, so the pixels do not depend on the region
+// rendered), but only its pixels within the reach of the list's filters
+// of comp (maskReach) can change a pixel of comp: rect, the pixels to
+// render, is logical cut there too, so that its size follows the pixels
+// masked, not the list's bounds (as filter graphs are cut, ADR-322). Both
+// hold comp.
+func MaskSurface(dl *gfx.DisplayList, m gfx.Affine, all, comp, dest image.Rectangle) (rect, logical image.Rectangle) {
+	logical = all.Intersect(growXY(dest, maskCut, maskCut)).Union(comp)
+	gx, gy := maskReach(dl, &m)
+	return logical.Intersect(growXY(comp, gx, gy)).Union(comp), logical
+}
+
+// maskReach returns how far, along device x and y, a pixel of the surface
+// of the mask list dl drawn under m (local to device) can change another
+// one: the sum, over its layers with blurs or drop shadows and its backdrop
+// filters that spread pixels, of their device reach, each bounded by
+// filterSupportMax per filter.
+//
+// The pixels of a mask over comp are those of its logical surface
+// (MaskSurface) when the surface rendered covers comp grown by this reach.
+// What a smaller surface changes starts outside it: pixels it does not
+// paint, a backdrop filter's shape mirrored at its edge instead of further
+// out, a filter layer's surface (which extends beyond the surface by the
+// layer's reach) that ends sooner. Each blur, drop shadow or backdrop
+// filter carries a change at most its reach closer to comp, so changes
+// starting beyond the sum of the reaches never reach it. Layers of filter
+// graphs do not count: their surfaces do not depend on the surface around
+// them (graph.go), only their composited pixels do, which are exact. Nor
+// do nested masks: their pixels over what their layers composite are
+// exact by the same rule.
+func maskReach(dl *gfx.DisplayList, m *gfx.Affine) (int, int) {
+	// A root-space vector of length l moves by at most l·nx along device
+	// x and l·ny along y.
+	nx := math.Abs(float64(m[0])) + math.Abs(float64(m[2]))
+	ny := math.Abs(float64(m[1])) + math.Abs(float64(m[3]))
+	var gx, gy int
+	add := func(reach float32, filters int) {
+		// Two pixels of margin for the rounding of the root-space reach
+		// and of the kernels' supports.
+		dev := func(n float64) int {
+			d := float64(reach) * n
+			capped := filters * filterSupportMax
+			if !(d < float64(capped)) { // also NaN
+				return capped
+			}
+			return min(int(math.Ceil(d))+2, capped)
+		}
+		gx += dev(nx)
+		gy += dev(ny)
+	}
+	for i := range dl.Len() {
+		if c, ok := dl.At(i).(gfx.PushLayer); ok && len(c.Filters) > 0 && !isGraphLayer(c.Filters) {
+			if reach := dl.LayerReach(i); reach > 0 {
+				add(reach, len(c.Filters))
+			}
+		}
+	}
+	for k := range dl.NumBackdrops() {
+		i, _, reach, _ := dl.Backdrop(k)
+		if reach > 0 {
+			add(reach, len(dl.At(i).(gfx.BackdropFilter).Filters))
+		}
+	}
+	return min(gx, 2*coordLimit), min(gy, 2*coordLimit)
 }

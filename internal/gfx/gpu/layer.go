@@ -438,11 +438,15 @@ func (e *Encoder) renderMask(m gfx.Mask, comp, lim image.Rectangle) (t *poolTarg
 	ctm := e.top().ctm
 	rect := comp
 	if m.List.BackdropReach() > 0 {
-		// Its backdrop filters read their whole shapes on the mask's
-		// surface: all of it is drawn, so that they never see the region.
+		// Its backdrop filters read their shapes on the mask's surface:
+		// the rasterizer's (raster.MaskSurface), drawn where it can change
+		// the pixels composited, so that the target follows them, not
+		// the list's bounds.
 		box := image.Rect(-coordLimit, -coordLimit, coordLimit, coordLimit)
 		all := boundsUnder(&ctm, m.List.Bounds()).Intersect(box)
-		rect, lim = all.Union(comp), all.Union(lim)
+		var logical image.Rectangle
+		rect, logical = raster.MaskSurface(m.List, ctm, all, comp, e.target)
+		lim = logical.Union(lim)
 	}
 	if t, ok = e.acquireTarget(rect.Size(), FormatRGBA8); !ok {
 		return nil, org, false
