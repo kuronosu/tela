@@ -278,33 +278,162 @@ func TestPrintFixedRepeats(t *testing.T) {
 	}
 }
 
+// pageRun is a run of one color down a column of a page: rows [y0, y1) at
+// x have color c (#rrggbb).
+type pageRun struct {
+	x, y0, y1 int
+	c         string
+}
+
+// runs parses "x: y0-y1 rrggbb, y0-y1 rrggbb ..." (a column of a page as
+// pdftoppm shows Chromium's PDF) into runs.
+func runs(t *testing.T, col string) []pageRun {
+	t.Helper()
+	var x int
+	head, rest, _ := strings.Cut(col, ":")
+	fmt.Sscan(head, &x)
+	var out []pageRun
+	for _, f := range strings.Split(rest, ",") {
+		r := pageRun{x: x}
+		if _, err := fmt.Sscanf(strings.TrimSpace(f), "%d-%d %s", &r.y0, &r.y1, &r.c); err != nil {
+			t.Fatalf("run %q: %v", f, err)
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
+// wantRuns checks the first, middle and last row of every run of cols on
+// img.
+func wantRuns(t *testing.T, what string, img *image.RGBA, cols ...string) {
+	t.Helper()
+	for _, col := range cols {
+		for _, r := range runs(t, col) {
+			for _, y := range []int{r.y0, (r.y0 + r.y1) / 2, r.y1 - 1} {
+				c := img.RGBAAt(r.x, y)
+				if got := fmt.Sprintf("%02x%02x%02x", c.R, c.G, c.B); got != r.c {
+					t.Errorf("%s: (%d,%d) is #%s, want #%s (rows %d-%d)", what, r.x, y, got, r.c, r.y0, r.y1)
+					break
+				}
+			}
+		}
+	}
+}
+
 func TestPrintSlicesDecorations(t *testing.T) {
 	// A box split across pages has its background and borders cut at the
 	// break (box-decoration-break: slice): its top border on the first
-	// page, its bottom border on the last.
-	root := div(div(Class("border-4 border-[#00ff00] bg-[#0000ff]"), block("600"), block("600")))
-	pages := paginate(t, 400, 1000, root)
-	wantCuts(t, pages, 0, 604, 604, 1208)
-	green, blue, white := color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{255, 255, 255, 255}
-	p0, p1 := rasterPage(pages[0], 400, 1000), rasterPage(pages[1], 400, 1000)
-	for _, c := range []struct {
-		img  *image.RGBA
-		x, y int
-		want color.RGBA
-		what string
-	}{
-		{p0, 200, 1, green, "top border on page 1"},
-		{p0, 200, 602, blue, "background at page 1's end"},
-		{p0, 200, 606, white, "below page 1's end"},
-		{p0, 1, 300, green, "left border on page 1"},
-		{p1, 200, 1, blue, "no top border on page 2"},
-		{p1, 200, 602, green, "bottom border on page 2"},
-		{p1, 200, 700, white, "below the document"},
-	} {
-		if got := c.img.RGBAAt(c.x, c.y); got != c.want {
-			t.Errorf("%s: (%d,%d) is %v, want %v", c.what, c.x, c.y, got, c.want)
+	// page, its bottom border on the last. Its fragment fills the page
+	// below the break: Chromium stretches the fragment of a box whose
+	// content goes on to the end of the page (CSS Fragmentation 3, section
+	// 5.3). Each case's runs are those of Chromium 159's PDF (@page of
+	// 400x300px, no margins; children of 120px with break-inside: avoid,
+	// monolithic in Tela) rasterized at 96 dpi by pdftoppm.
+	k := func(h string) Node { return block(h, "bg-[#ff00ff]") }
+	sp := func(h string) Node { return block(h, "bg-[#cccccc]") }
+	box := "border-4 border-[#00ff00] bg-[#0000ff]"
+	pageOf := func(t *testing.T, root Node, cuts ...float32) []*image.RGBA {
+		t.Helper()
+		pages := paginate(t, 400, 300, root)
+		wantCuts(t, pages, cuts...)
+		var out []*image.RGBA
+		for _, pg := range pages {
+			out = append(out, rasterPage(pg, 400, 300))
 		}
+		return out
 	}
+	t.Run("split box", func(t *testing.T) {
+		// The break before the second child leaves 76px: the box's
+		// background and side borders fill them.
+		p := pageOf(t, div(sp("100"), div(Class(box), k("120"), k("120"), k("120"))), 0, 224, 224, 468)
+		wantRuns(t, "page 1", p[0], "2: 0-100 cccccc, 100-300 00ff00", "200: 0-100 cccccc, 100-104 00ff00, 104-224 ff00ff, 224-300 0000ff")
+		wantRuns(t, "page 2", p[1], "2: 0-244 00ff00, 244-300 ffffff", "200: 0-240 ff00ff, 240-244 00ff00, 244-300 ffffff")
+	})
+	t.Run("padding", func(t *testing.T) {
+		// The top padding is on the first fragment only.
+		p := pageOf(t, div(sp("100"), div(Class(box+" p-[10px]"), k("120"), k("120"), k("120"))), 0, 234, 234, 488)
+		wantRuns(t, "page 1", p[0], "200: 0-100 cccccc, 100-104 00ff00, 104-114 0000ff, 114-234 ff00ff, 234-300 0000ff")
+		wantRuns(t, "page 2", p[1], "2: 0-254 00ff00, 254-300 ffffff", "200: 0-240 ff00ff, 240-250 0000ff, 250-254 00ff00, 254-300 ffffff")
+	})
+	t.Run("nested", func(t *testing.T) {
+		// Both boxes split at the break fill the page.
+		outer := div(Class("border-[6px] border-[#ff0000] bg-[#ffff00] p-[10px]"), div(Class(box), k("120"), k("120"), k("120")))
+		p := pageOf(t, div(sp("50"), outer), 0, 190, 190, 450)
+		wantRuns(t, "page 1", p[0], "2: 0-50 cccccc, 50-300 ff0000", "8: 0-50 cccccc, 50-56 ff0000, 56-300 ffff00",
+			"18: 0-50 cccccc, 50-56 ff0000, 56-66 ffff00, 66-300 00ff00",
+			"200: 0-50 cccccc, 50-56 ff0000, 56-66 ffff00, 66-70 00ff00, 70-190 ff00ff, 190-300 0000ff")
+		wantRuns(t, "page 2", p[1], "2: 0-260 ff0000, 260-300 ffffff", "8: 0-254 ffff00, 254-260 ff0000, 260-300 ffffff",
+			"18: 0-244 00ff00, 244-254 ffff00, 254-260 ff0000, 260-300 ffffff",
+			"200: 0-240 ff00ff, 240-244 00ff00, 244-254 ffff00, 254-260 ff0000, 260-300 ffffff")
+	})
+	t.Run("inner box ends", func(t *testing.T) {
+		// The inner box ends before the break; the outer one goes on and
+		// fills the page.
+		outer := div(Class("border-[6px] border-[#ff0000] bg-[#ffff00] p-[10px]"), div(Class(box), k("120")), k("120"))
+		p := pageOf(t, div(sp("50"), outer), 0, 194, 194, 330)
+		wantRuns(t, "page 1", p[0], "18: 0-50 cccccc, 50-56 ff0000, 56-66 ffff00, 66-194 00ff00, 194-300 ffff00")
+		wantRuns(t, "page 2", p[1], "18: 0-120 ff00ff, 120-130 ffff00, 130-136 ff0000, 136-300 ffffff")
+	})
+	t.Run("row", func(t *testing.T) {
+		// A box split in a grid row: the cell beside it, stretched to the
+		// row, goes on with its empty space and fills the page too (a
+		// table's row and a flex line print the same in Chromium).
+		row := div(Class("grid grid-cols-2"),
+			div(Class("bg-[#0000ff]"), div(Class("border-4 border-[#00ff00] bg-[#00ffff]"), k("120"), k("120"), k("120"))),
+			div(Class("bg-[#ffff00] text-[16px] leading-[20px]"), Text("x")))
+		p := pageOf(t, div(sp("100"), row), 0, 224, 224, 468)
+		wantRuns(t, "page 1", p[0], "2: 0-100 cccccc, 100-300 00ff00", "100: 0-100 cccccc, 100-104 00ff00, 104-224 ff00ff, 224-300 00ffff",
+			"300: 0-100 cccccc, 100-300 ffff00")
+		wantRuns(t, "page 2", p[1], "2: 0-244 00ff00, 244-300 ffffff", "100: 0-240 ff00ff, 240-244 00ff00, 244-300 ffffff",
+			"300: 0-244 ffff00, 244-300 ffffff")
+	})
+	t.Run("forced break", func(t *testing.T) {
+		p := pageOf(t, div(sp("50"), div(Class(box), k("60"), block("60", "bg-[#ff00ff] break-before-page"))), 0, 114, 114, 300)
+		wantRuns(t, "page 1", p[0], "2: 0-50 cccccc, 50-300 00ff00", "200: 0-50 cccccc, 50-54 00ff00, 54-114 ff00ff, 114-300 0000ff")
+		wantRuns(t, "page 2", p[1], "2: 0-64 00ff00, 64-300 ffffff", "200: 0-60 ff00ff, 60-64 00ff00, 64-300 ffffff")
+	})
+	t.Run("own height ends", func(t *testing.T) {
+		// A box whose content ends on the page and whose height goes on
+		// ends its fragment at its content box (its padding and border
+		// go on whole): nothing fills the page below it.
+		tall := div(Class("h-[200px] pb-[20px] border-b-4 border-[#ff0000] bg-[#8080ff]"), lines(1, ""))
+		pages := paginate(t, 400, 285, div(sp("100"), tall, block("50", "bg-[#80ff80]")))
+		wantCuts(t, pages, 0, 276, 276, 350)
+		wantRuns(t, "page 1", rasterPage(pages[0], 400, 285), "200: 0-100 cccccc, 100-276 8080ff, 276-285 ffffff")
+		wantRuns(t, "page 2", rasterPage(pages[1], 400, 285), "200: 0-20 8080ff, 20-24 ff0000, 24-74 80ff80, 74-285 ffffff")
+	})
+	t.Run("repeated footer", func(t *testing.T) {
+		// A table in a card, whose rows do not break: the footer repeats
+		// after the page's last row and the table's and the card's
+		// fragments go on below it to the page's end. Chromium: a table
+		// with a thead and a tfoot whose rows have break-inside: avoid, a
+		// cyan background, in a card with a 6px border.
+		cell := func(h, bg string) Node { return div(Class("h-[" + h + "px] bg-[" + bg + "]")) }
+		kids := []Child{Class("grid bg-[#00ffff]"), div(Class("table-header-group"), div(Class("contents"), cell("30", "#ff8080")))}
+		for i := range 10 {
+			bg := "#0000ff"
+			if i%2 == 1 {
+				bg = "#00ff00"
+			}
+			kids = append(kids, div(Class("contents"), cell("50", bg)))
+		}
+		kids = append(kids, div(Class("table-footer-group"), div(Class("contents"), cell("22", "#ff80ff"))))
+		p := pageOf(t, div(div(Class("border-[6px] border-[#ff0000]"), div(kids...))), 0, 236, 236, 436, 436, 564)
+		wantRuns(t, "page 1", p[0], "2: 0-300 ff0000",
+			"200: 0-6 ff0000, 6-36 ff8080, 36-86 0000ff, 86-136 00ff00, 136-186 0000ff, 186-236 00ff00, 236-258 ff80ff, 258-300 00ffff")
+		wantRuns(t, "page 2", p[1], "2: 0-300 ff0000",
+			"200: 0-30 ff8080, 30-80 0000ff, 80-130 00ff00, 130-180 0000ff, 180-230 00ff00, 230-252 ff80ff, 252-300 00ffff")
+		wantRuns(t, "page 3", p[2], "2: 0-158 ff0000, 158-300 ffffff",
+			"200: 0-30 ff8080, 30-80 0000ff, 80-130 00ff00, 130-152 ff80ff, 152-158 ff0000, 158-300 ffffff")
+	})
+	t.Run("opacity", func(t *testing.T) {
+		// The fragment is painted with the box's effects: half its
+		// opacity. (Chromium's PDF anti-aliases the edges of the layer
+		// at y 99 and 103, which are not checked.)
+		p := pageOf(t, div(sp("100"), div(Class(box+" opacity-50"), k("120"), k("120"), k("120"))), 0, 224, 224, 468)
+		wantRuns(t, "page 1", p[0], "200: 104-224 ff7fff, 224-300 7f7fff")
+		wantRuns(t, "page 2", p[1], "200: 0-240 ff7fff, 240-244 7fff7f, 244-300 ffffff")
+	})
 }
 
 func TestPrintScrollContainer(t *testing.T) {

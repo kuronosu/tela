@@ -390,9 +390,10 @@ classes:
 - Pages break between lines of text (leaving two lines of a paragraph on each
   side when they can) and between boxes. A box taller than a page is cut at
   the page's end. Backgrounds and borders of a box split across pages are cut
-  at the break; the margins at a break are dropped. A box's bottom padding and
-  border stay with its last line: a table row whose padding does not fit goes
-  on whole to the next page, as in a browser.
+  at the break, and the box's part on a page fills the page below the break;
+  the margins at a break are dropped. A box's bottom padding and border stay
+  with its last line: a table row whose padding does not fit goes on whole to
+  the next page, as in a browser.
 - Fixed elements are on every page (a footer, a letterhead); sticky ones stay
   where they are; a scroll container prints what it shows.
 - `table-header-group` and `table-footer-group` mark a table's header and

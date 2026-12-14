@@ -81,10 +81,23 @@ import (
 // page's top (the compositor's offset of the root's scroll space, as a
 // scroll does) and clipped to the part of the document the page shows:
 // backgrounds and borders of a box split across pages are cut at the
-// break, as CSS's box-decoration-break: slice. What is not in the root's
-// content, fixed boxes (and anything in them), is on every page where it
-// is in the viewport, as browsers print it; the root's own decorations
-// (its background is the canvas, which covers the whole paper) are too.
+// break, as CSS's box-decoration-break: slice. The fragment of a box split
+// at a page's end fills the page below it, as Chromium lays fragments out
+// (CSS Fragmentation 3, section 5.3): a box whose content goes on past the
+// end (a child or line on the next page) to the end of the page's content
+// area, a box whose content ends there (the rest of a height of its own,
+// a cell stretched to its row) as far as its content box goes, up to the
+// page's end. Below the page's part of the document, the page shows these
+// boxes again (fragmentList): their decorations, effects and overflow
+// clips, painted with their bottom edges past the page's end (no bottom
+// border, padding or corners on the page), under the repeated footers and
+// clipped to their fragments. A background is positioned in the box grown
+// by the rest of the page (Chromium: in the fragments stitched together),
+// so a gradient there does not quite continue the one above the break.
+// What is not in the root's content, fixed boxes (and anything in them),
+// is on every page where it is in the viewport, as browsers print it; the
+// root's own decorations (its background is the canvas, which covers the
+// whole paper) are too.
 // The list of a page is in the paper's logical pixels: the content area
 // is placed at the margins, scaled by the zoom.
 //
@@ -382,6 +395,11 @@ type printState struct {
 	h      float32
 	// cut is the page being composed: its repeated bands.
 	cut pageCut
+	// frags is the list of the fragments below the page's part of the
+	// document (fragmentList), nil for none; fragsDrawn reports that the
+	// page's first chunk of the document drew it.
+	frags      *gfx.DisplayList
+	fragsDrawn bool
 }
 
 // docScroller returns the scroll space of the document's content: the
@@ -419,6 +437,7 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 		doc.soff = gfx.Point{Y: c.top - c.headH()} // the document starts below the repeated headers
 	}
 	t.pr.h, t.pr.cut = c.end-c.top, c
+	t.pr.frags, t.pr.fragsDrawn = t.fragmentList(&c), false
 	frame := t.composite()
 	if doc != nil {
 		doc.soff = saved
@@ -432,18 +451,20 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 }
 
 // printSlice is a part of the document a page shows, for composeLayer: the
-// clip in the page's content area and the vertical shift of the document
-// beyond its scroll offset.
+// clip in the page's content area, the vertical shift of the document
+// beyond its scroll offset, and the list drawn (nil: the chunk's).
 type printSlice struct {
 	clip gfx.Rect
 	dy   float32
+	list *gfx.DisplayList
 }
 
 // printSlices returns the parts of the document a page shows of chunk l,
 // when l is the document's content in the window's list (the root's
 // content, or a box hoisted from it): the page's part of the document
-// below its repeated headers, then the bands of the headers and footers
-// (composeLayer). nil for every other chunk.
+// below its repeated headers, the fragments below it (with the first such
+// chunk), then the bands of the headers and footers (composeLayer). nil
+// for every other chunk.
 func (t *Tree) printSlices(l *layer) []printSlice {
 	if l.parent != nil || !t.inDoc(l.space) {
 		return nil
@@ -451,6 +472,12 @@ func (t *Tree) printSlices(l *layer) []printSlice {
 	c := &t.pr.cut
 	headH := c.headH()
 	out := []printSlice{{clip: gfx.Rect{X0: t.pr.x0, X1: t.pr.x1, Y0: headH, Y1: headH + t.pr.h}}}
+	if t.pr.frags != nil && !t.pr.fragsDrawn {
+		// In the document's coordinates, as the part above them; the
+		// footers are drawn over them.
+		t.pr.fragsDrawn = true
+		out = append(out, printSlice{clip: gfx.Rect{X0: t.pr.x0, X1: t.pr.x1, Y0: headH + t.pr.h, Y1: headH + t.pr.h + c.room}, list: t.pr.frags})
+	}
 	// The document is shifted so that c.top is at headH: a band of rows
 	// [y0, y1) drawn at y is shifted by y - y0 - (headH - c.top).
 	band := func(b pageBand, y float32) {
@@ -489,11 +516,24 @@ const (
 // apart.
 const printEps = 1.0 / 64
 
-// pageCut is the part of the document a page shows, [top, end), and the
-// header and footer bands it repeats above and below it, in order.
+// pageCut is the part of the document a page shows, [top, end), the
+// header and footer bands it repeats above and below it, in order, and the
+// boxes split at its end whose fragments fill the room below it (to the
+// end of the page's content area; the footers are drawn in it).
 type pageCut struct {
 	top, end    float32
 	heads, feet []pageBand
+	room        float32
+	frags       []pageFrag
+}
+
+// pageFrag is a box split at a page's end whose fragment reaches grow below
+// it; next is the index, in the page's frags, past those of its
+// descendants (which are in its fragment).
+type pageFrag struct {
+	bx   *Box
+	grow float32
+	next int
 }
 
 // headH returns the height the repeated headers take at the top of the
@@ -552,18 +592,21 @@ type pageGeom struct {
 	byEl    map[*Element]*rowGroup
 }
 
-// pageBox is a box of the document: its vertical extent and those of its
-// children in the document (of its lines, for a paragraph); the end of its
-// content box (c1) and its bottom margin (mb); where its last child (or
+// pageBox is a box of the document (bx): its vertical extent and those of
+// its children in the document (of its lines, for a paragraph); the end of
+// its content box (c1) and its bottom margin (mb); where its last child (or
 // line) ends (last), and with that child's bottom margin (kidEnd), the
 // content box's top when it has none in the document; whether it is
-// monolithic (atom).
+// monolithic (atom); the index past its subtree in pageGeom.boxes (next:
+// they are in tree order).
 type pageBox struct {
+	bx           *Box
 	y0, y1       float32
 	kids         []ySpan
 	root, atom   bool
 	c1, mb       float32
 	last, kidEnd float32
+	next         int
 }
 
 // gap is an interval between atoms where a page may break.
@@ -625,7 +668,10 @@ func (t *Tree) pageCuts() []pageCut {
 			// The next page starts at what comes after the end.
 			end, next = y, g.resume(y, gaps[i0+i].g1)
 		}
-		cuts = append(cuts, pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end)})
+		c := pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end)}
+		c.room = ph - c.headH() - (end - top)
+		c.frags = g.fragments(end, c.room)
+		cuts = append(cuts, c)
 		if !(next > top) || next >= docEnd-printEps {
 			break // float precision far down a document; the end
 		}
@@ -816,7 +862,8 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 	l := bx.ld.Layout()
 	c := contentRect(r, l)
 	at := len(g.boxes)
-	g.boxes = append(g.boxes, pageBox{y0: r.Y0, y1: r.Y1, root: root, c1: c.Y1, mb: l.Margin.Bottom, last: c.Y0, kidEnd: c.Y0})
+	g.boxes = append(g.boxes, pageBox{bx: bx, y0: r.Y0, y1: r.Y1, root: root, c1: c.Y1, mb: l.Margin.Bottom, last: c.Y0, kidEnd: c.Y0})
+	defer func() { g.boxes[at].next = len(g.boxes) }()
 	if !root {
 		if ge := rowGroupOf(bx); ge != nil {
 			g.addGroup(ge, bx)
@@ -1045,6 +1092,93 @@ func (g *pageGeom) resume(y, g1 float32) float32 {
 		}
 	}
 	return next
+}
+
+// fragments returns the boxes split at y, the end of a page with room
+// below it, whose fragments reach below y, in tree order (see "Painting"
+// at the top of print.go): a box whose content goes on past y (a child or
+// a line of it ends after y) fills the room, and so may its children split
+// at y; a box whose content ends by y fills it as far as its content box
+// goes. Monolithic boxes, cut only by a hard cut, are not.
+// perf: linear in the children of the boxes split at y, once per page.
+func (g *pageGeom) fragments(y, room float32) []pageFrag {
+	if !(room > printEps) || len(g.boxes) == 0 {
+		return nil
+	}
+	var out []pageFrag
+	var kids func(i int)
+	kids = func(i int) {
+		for j := i + 1; j < g.boxes[i].next; j = g.boxes[j].next {
+			b := &g.boxes[j]
+			if b.atom || !b.spans(y) {
+				continue
+			}
+			on := slices.ContainsFunc(b.kids, func(k ySpan) bool { return k.y1 > y+printEps })
+			grow := room
+			if !on {
+				if grow = min(room, b.c1-y); !(grow > printEps) {
+					continue // its content box ends at y: its padding goes on
+				}
+			}
+			at := len(out)
+			out = append(out, pageFrag{bx: b.bx, grow: grow})
+			if on {
+				kids(j)
+			}
+			out[at].next = len(out)
+		}
+	}
+	kids(0)
+	return out
+}
+
+// fragmentList paints the fragments of the boxes split at the end of page
+// c below it (c.frags), in the document's coordinates; nil for none. Each
+// box is painted as in the document, its bottom edge moved past the page's
+// end (its fragment has no bottom border, padding or corners: slice), with
+// its effects (opacity, filters, clip path, mask) and outline, its overflow
+// clip around its children's fragments, and clipped to its fragment.
+func (t *Tree) fragmentList(c *pageCut) *gfx.DisplayList {
+	if len(c.frags) == 0 {
+		return nil
+	}
+	const far = 1 << 24
+	p := painter{t: t, b: gfx.NewBuilder(), scale: float64(t.scale)}
+	var paint func(i int) int
+	paint = func(i int) int {
+		f := &c.frags[i]
+		bx := f.bx
+		u := bx.u
+		// Every painting step reads the box's rect (painter.rect): moved
+		// for this pass only.
+		bx.u.Y1 += c.room
+		pops := p.pushEffects(bx)
+		short := f.grow < c.room-printEps
+		if short {
+			p.b.PushClipRect(gfx.Rect{X0: -far, Y0: -far, X1: far, Y1: c.end + f.grow})
+		}
+		p.paintSelf(bx)
+		if j := i + 1; j < f.next {
+			clipped := clipsOverflow(bx.pcs) && p.pushOverflowClip(bx)
+			for j < f.next {
+				j = paint(j)
+			}
+			if clipped {
+				p.b.PopClip()
+			}
+		}
+		p.paintOutline(bx)
+		if short {
+			p.b.PopClip()
+		}
+		p.popEffects(pops)
+		bx.u = u
+		return f.next
+	}
+	for i := 0; i < len(c.frags); {
+		i = paint(i)
+	}
+	return p.b.Finish()
 }
 
 // atom adds what a page must not cut, unless it has no height.

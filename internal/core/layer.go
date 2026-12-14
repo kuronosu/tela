@@ -644,9 +644,13 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 			// the table headers and footers it repeats (print.go).
 			if parts := t.printSlices(l); parts != nil {
 				for _, sl := range parts {
+					dl := l.dl
+					if sl.list != nil {
+						dl = sl.list // the fragments below the page's part
+					}
 					b.PushClipRect(sl.clip)
 					b.PushTransform(gfx.Translate(in.d.X, in.d.Y+sl.dy))
-					b.AppendList(l.dl, L.marker)
+					b.AppendList(dl, L.marker)
 					b.PopTransform()
 					b.PopClip()
 				}
