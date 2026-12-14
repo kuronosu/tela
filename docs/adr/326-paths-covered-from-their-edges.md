@@ -1,0 +1,16 @@
+# ADR-326: Monotone paths are covered by the GPU shader from their edges
+
+- **Date:** 2026-12-13
+- **Status:** Accepted. Amends ADR-282 (paths through the coverage atlas) and ARCHITECTURE §13 (GPU backend).
+
+## Decision
+
+A filled path, or a stroked line, whose polygon flattened and snapped like the rasterizer's is monotone along x or y (one run up and one down that do not cross, tested exactly in integers) skips the coverage atlas: the quad shader sums, per pixel, the signed area right of each edge, read from a storage buffer of edges. Large shapes are cut like atlas pieces; a line's quad is a parallelogram along it. Nothing is cached, rasterized on the CPU or uploaded. Other paths keep the atlas.
+
+## Why
+
+An animated canvas makes new paths every frame: at 2400x1900, examples/canvas spent its GPU frames aging thousands of unused atlas entries, rasterizing on the CPU and uploading 419 pictures (p50: RTX 8.9 ms, UHD 12.5 ms, CPU rasterizer 3.2 ms; after: 1.2 and 2.4 ms). Such a polygon has winding 0 or ±1, so the sum is the exact area under either rule and the union coverage of ADR-325: within two levels of the rasterizer's.
+
+## Changes
+
+`internal/gfx/gpu`: `edges.go`, `Frame.Edges`, `FlagCoverEdges`, `quad.vert` and `quad.frag`; the shader set is unchanged.
