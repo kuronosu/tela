@@ -672,12 +672,12 @@ func TestEncodePieces(t *testing.T) {
 		{"a star", gfxtest.StarPath(200, 200, 190), gfx.EvenOdd, 0},
 		{"a small star", gfxtest.StarPath(30, 30, 20.5), gfx.NonZero, 0},
 	}
-	// Each from its edges where it can be, and again three times over,
-	// through the atlas.
+	// Each from its edges where it can be, and again through the atlas
+	// (atlasPath).
 	for k := range 2 * len(scenes) {
 		sc, viaAtlas := scenes[k%len(scenes)], k >= len(scenes)
 		if viaAtlas {
-			sc.name += ", three times over"
+			sc.name += ", with a dot of many points"
 			sc.path = atlasPath(sc.path)
 		}
 		dl := gfxtest.Build(func(b *gfx.Builder) { b.FillPath(sc.path, sc.rule, slate) })
@@ -774,11 +774,17 @@ func TestEncodePieces(t *testing.T) {
 	}
 }
 
-// atlasPath returns p three times over: the same coverage under either
-// rule, filled or stroked, but edges that run along one line the same way,
-// which only the atlas draws (ADR-333).
+// atlasPath returns p and a subpath of more than maxShapeEdges points, all
+// at p's first point: the same coverage under either rule, filled or
+// stroked with butt caps, but more points than edges draw (ADR-326).
 func atlasPath(p gfx.Path) gfx.Path {
-	return appendPath(appendPath(p.Clone(), p), p)
+	q := p.Clone()
+	at := p.Points()[0]
+	q.MoveTo(at)
+	for range maxShapeEdges {
+		q.LineTo(at)
+	}
+	return q
 }
 
 // appendPath returns a with the elements of b after its own.
