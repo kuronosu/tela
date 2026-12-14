@@ -131,7 +131,10 @@ import (
 // each one's room below its page's part included and the margins dropped
 // at the breaks not, with the top border and padding of the first fragment
 // and the bottom ones of the last. A split box's mask is positioned in
-// each of its fragments, as Chromium masks them. The lists recorded before
+// each of its fragments, and its outline goes around each of them, closed,
+// the fragments stitched together around the page's own (a page shows the
+// edges of the fragments next to its own that reach into it), as Chromium
+// masks and outlines them. The lists recorded before
 // the cuts are known are recorded again for them, each page's fragment
 // clipped to the part of the document it shows.
 // The last page is clipped at the end of its content area, not at the
@@ -1867,10 +1870,12 @@ func (t *Tree) fillList(page int, frags []pageFrag) *gfx.DisplayList {
 				p.b.PopClip()
 			}
 		}
-		p.paintOutline(bx)
 		if clipped {
 			p.b.PopClip()
 		}
+		// The outline of a split box goes around its fragments
+		// (paintOutlineSplit), not cut where its fragment ends.
+		p.paintOutline(bx)
 		p.popEffects(pops)
 		bx.u = u
 		if f.dy != 0 {
@@ -1886,8 +1891,9 @@ func (t *Tree) fillList(page int, frags []pageFrag) *gfx.DisplayList {
 
 // stitch is a box split across pages whose background image layers
 // (gradients, images) are positioned in its fragments stitched together,
-// as Chromium paints a box with box-decoration-break: slice, or whose mask
-// is positioned in each fragment (cssMaskSplit): h is the sum of the
+// as Chromium paints a box with box-decoration-break: slice, whose mask is
+// positioned in each fragment (cssMaskSplit), or whose outline goes around
+// each fragment (paintOutlineSplit): h is the sum of the
 // heights of its fragments (each to where it ends on its page, the room it
 // fills below the page's part included), parts its fragments in page
 // order.
@@ -1917,11 +1923,11 @@ type flowPage struct {
 }
 
 // stitches returns the boxes split across the pages of cuts whose
-// backgrounds have image layers or that have a mask, with their fragments
-// (nil for none): each from the parts of its flow. Monolithic boxes are
-// not split: a hard cut slices them as laid out.
+// backgrounds have image layers or that have a mask or an outline, with
+// their fragments (nil for none): each from the parts of its flow.
+// Monolithic boxes are not split: a hard cut slices them as laid out.
 // perf: linear in the boxes, and in the pages and fragments of each box
-// with a background image or a mask.
+// with a background image, a mask or an outline.
 func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 	if len(cuts) < 2 {
 		return nil
@@ -1953,7 +1959,7 @@ func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 		fps := parts[f]
 		for _, bi := range f.own {
 			b := &g.boxes[bi]
-			if cs := b.bx.pcs; b.root || b.atom || len(cs.Backgrounds) == 0 && cs.Mask.IsNone() || !(b.y1 > b.y0) {
+			if cs := b.bx.pcs; b.root || b.atom || len(cs.Backgrounds) == 0 && cs.Mask.IsNone() && !hasOutline(cs) || !(b.y1 > b.y0) {
 				continue
 			}
 			if st := g.stitchOf(b, fps); st != nil {

@@ -449,6 +449,21 @@ func TestPrintSlicesDecorations(t *testing.T) {
 			"14: 0-92 cccccc, 92-258 ff0000, 258-300 ffffff")
 		wantRuns(t, "page 2", p[1], "200: 0-170 ff00ff, 170-300 ffffff", "14: 0-170 ff00ff, 170-300 ffffff")
 	})
+	t.Run("outline", func(t *testing.T) {
+		// A split box's outline goes around each of its fragments,
+		// closed, the fragments stitched together around the page's own:
+		// page 1 shows the top edge of the second fragment's outline at
+		// its end, page 2 the bottom edge of the first's at its top
+		// (Chromium: outline 6px solid, outline-offset 2px, margin 0 20px).
+		root := div(sp("100"), div(Class(box+" mx-[20px] outline-6 outline-offset-2 outline-[#ff0000]"), k("120"), k("120"), k("120")))
+		p := pageOf(t, root, 0, 224, 224, 468)
+		wantRuns(t, "page 1", p[0], "13: 0-92 cccccc, 92-300 ff0000", "16: 0-92 cccccc, 92-300 ff0000",
+			"19: 0-92 cccccc, 92-98 ff0000, 98-100 cccccc, 100-292 ffffff, 292-298 ff0000, 298-300 ffffff",
+			"200: 0-92 cccccc, 92-98 ff0000, 98-100 cccccc, 100-104 00ff00, 104-224 ff00ff, 224-292 0000ff, 292-298 ff0000, 298-300 0000ff")
+		wantRuns(t, "page 2", p[1], "13: 0-252 ff0000, 252-300 ffffff", "16: 0-252 ff0000, 252-300 ffffff",
+			"19: 0-2 ffffff, 2-8 ff0000, 8-246 ffffff, 246-252 ff0000, 252-300 ffffff",
+			"200: 0-2 ff00ff, 2-8 ff0000, 8-240 ff00ff, 240-244 00ff00, 244-246 ffffff, 246-252 ff0000, 252-300 ffffff")
+	})
 	t.Run("opacity", func(t *testing.T) {
 		// The fragment is painted with the box's effects: half its
 		// opacity. (Chromium's PDF anti-aliases the edges of the layer
