@@ -1,6 +1,6 @@
 # Recipe: windows and desktop services
 
-Questions: how to open a second window, close or hide one, draw a custom title bar, make a transparent window or use a backdrop; file dialogs, message boxes, notifications, the tray, settings kept on disk, app folders; how to test them.
+Questions: how to open a second window, close or hide one, draw a custom title bar, make a transparent window or use a backdrop; file dialogs, message boxes, notifications, the tray, settings kept on disk, app folders; printing and PDF export; how to test them.
 
 A window is state, like a dialog: a `tela.Window{...}` in the tree opens a window while it is mounted and closes it when it unmounts. All windows share one component tree, so a child window sees the state and contexts of the component that declares it (its `Root` is built by that component). Each window has its own layout, focus, hover and overlays. OS services (file dialogs, message boxes, notifications, tray, app folders, settings) are in package `github.com/kuronosu/tela/desktop`.
 
@@ -161,6 +161,17 @@ func Editor() tela.Node {
 	})
 }
 ```
+
+**Printing and PDF.** `tela.Paginate(root, opts)` lays a component out on pages (its own tree, built from its first state: pass the data as props) and returns a `*tela.Document` (`Pages`, `WritePDF(w)`, `RenderPage(i, dpi)`); `tela.ExportPDF(w, root, opts)` writes the PDF at once; `desktop.Print(doc, done, opts...)` shows the OS's print dialog. `tela.PDFOptions` has Puppeteer's names: `Format` (`"Letter"` default, `"A4"`...) or `Width`/`Height` in px, `Landscape`, `Margin: tela.PDFMargin{...}` (px), `Scale`, `Title`; the app's fonts and theme, light unless `ColorScheme`. Classes: `print:hidden` (last, so it beats `flex`), `break-before-page`, `break-inside-avoid`, `break-after-avoid`. Pages break between lines and boxes; fixed elements repeat.
+
+```go
+doc, err := tela.Paginate(Div(Class("p-4 break-inside-avoid"), Text("Invoice 42")), tela.PDFOptions{Format: "A4", Title: "Invoice 42"})
+if err == nil {
+	fmt.Println(doc.Pages()) // then desktop.Print(doc, func(r desktop.PrintResult, err error) {...}): !r.Printed, nil error is cancel
+}
+```
+
+Tests: `app.GoldenPages("invoice", opts)`, `app.PDF(opts)`, `app.PrintDialogs()`, `app.AnswerPrintDialog(desktop.PrintResult{Printed: true})`. CLI: `tela snapshot --pdf out.pdf ./pkg`.
 
 **Windows in tests.** `app.Windows()`, `app.Window("Settings")` and `app.WaitForWindow(func() { app.Click(open) })` give an `*App` scoped to one window, with the whole `telatest` API; also `RequestClose()` (the close button), `Maximize()`, `Minimize()`, `ExpectWindowState(telatest.Maximized(true))` (`Fullscreen`, `Minimized`, `Hidden`, `Active`, `ClientDecorations`), `ExpectTitle`, `ExpectWindowCount(n)`, `ExpectClosed()`, `ExpectQuit()` and `ExpectRunning()` (an `OnClose` that hides the window). `telatest.MountApp` applies the window fields of the `tela.App` (`Frameless`, `OnClose`, size limits...); for a custom title bar, `HitRegions()`, `HitAt(x, y)` and `CaptionDrags()` show what the OS would do.
 
