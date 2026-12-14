@@ -69,6 +69,22 @@ type PDFOptions struct {
 	// default) prints [Light], as browsers print; [Dark] prints dark. A
 	// [Preview] root's scheme wins.
 	ColorScheme ColorScheme
+	// Header and Footer draw what they return on every page, in its top
+	// and bottom margins: page numbers, a title, a date (Puppeteer's
+	// headerTemplate and footerTemplate, with their pageNumber and
+	// totalPages). Each is called with the page's number, from 1, and
+	// the number of pages; its node is laid out at the paper's width and
+	// the margin's height (h-full fills the margin), with the document's
+	// fonts, theme and print: classes, at a scale of 1 whatever Scale,
+	// and clipped to the margin. nil, the default, draws nothing, as
+	// Puppeteer and a browser's print without headers and footers; one
+	// needs its margin.
+	//
+	//	Footer: func(page, pages int) tela.Node {
+	//	    return Div(Class("flex h-full items-center justify-end px-12 text-xs text-muted-foreground"),
+	//	        Textf("Page %d of %d", page, pages))
+	//	},
+	Header, Footer func(page, pages int) Node
 }
 
 // PDFMargin is the margin of each side of a page, in logical pixels.
@@ -171,6 +187,10 @@ var errNoDocument = errors.New("tela: a nil *Document; make one with tela.Pagina
 //   - Fixed elements are on every page; sticky ones stay where they are in
 //     the document; a scroll container prints what it shows, without
 //     scrollbars.
+//   - The rows of a table-header-group (kit's Table header) repeat at the
+//     top of every page the table goes on, and those of a
+//     table-footer-group after its last row on the page.
+//   - [PDFOptions] Header and Footer number the pages in their margins.
 func Paginate(root Component, opts PDFOptions) (doc *Document, err error) {
 	if root == nil {
 		return nil, errors.New("tela.Paginate(nil): give the component to print")
@@ -189,6 +209,8 @@ func Paginate(root Component, opts PDFOptions) (doc *Document, err error) {
 		Paper:  paper,
 		Margin: layout.Insets{Top: m.Top, Right: m.Right, Bottom: m.Bottom, Left: m.Left},
 		Zoom:   opts.Scale,
+		Header: marginNode(opts.Header),
+		Footer: marginNode(opts.Footer),
 	})
 	if err != nil {
 		return nil, errors.New("tela: " + strings.TrimPrefix(err.Error(), "print: "))
@@ -198,6 +220,20 @@ func Paginate(root Component, opts PDFOptions) (doc *Document, err error) {
 		paper: paper,
 		meta:  pdf.Options{Title: opts.Title, Author: opts.Author, Subject: opts.Subject, Keywords: opts.Keywords},
 	}, nil
+}
+
+// marginNode converts PDFOptions.Header or Footer for core.
+func marginNode(f func(page, pages int) Node) func(page, pages int) core.Node {
+	if f == nil {
+		return nil
+	}
+	return func(page, pages int) core.Node {
+		n := f(page, pages)
+		if n == nil {
+			return nil
+		}
+		return core.NodeOf(n)
+	}
 }
 
 // config returns the configuration of the tree of a document of root.

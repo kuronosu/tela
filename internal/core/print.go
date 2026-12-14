@@ -110,6 +110,14 @@ type PrintOptions struct {
 	// AsyncLimit is how long, in real time, Paginate waits for the
 	// UseAsync runs in flight; zero means DefaultAsyncWait.
 	AsyncLimit time.Duration
+	// Header and Footer, when set, return what every page shows in its
+	// top and bottom margins, for its number (from 1) and the number of
+	// pages (Puppeteer's headerTemplate and footerTemplate). Each is
+	// mounted in a tree of its own, laid out at the paper's width and the
+	// margin's height (h-full is the margin) with the print: variants and
+	// the document's configuration, not zoomed, and its frame is clipped
+	// to the margin and painted over the page. Each needs its margin.
+	Header, Footer func(page, pages int) Node
 }
 
 // MaxPrintZoom and MinPrintZoom bound PrintOptions.Zoom (Puppeteer's
@@ -176,6 +184,12 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 	if err != nil {
 		return nil, err
 	}
+	switch m := opts.Margin; {
+	case opts.Header != nil && !(m.Top >= 1):
+		return nil, errors.New("print: a header is drawn in the top margin of every page; give the pages a top margin")
+	case opts.Footer != nil && !(m.Bottom >= 1):
+		return nil, errors.New("print: a footer is drawn in the bottom margin of every page; give the pages a bottom margin")
+	}
 	cfg := opts.Config
 	cfg.Debug = DebugOff
 	if cfg.IDPrefix == "" {
@@ -208,7 +222,53 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 	}
 	t.FlushEffects()
 	t.Unmount()
+	if opts.Header != nil || opts.Footer != nil {
+		// The trees of the margins share the document's fonts and parser.
+		mcfg := cfg
+		mcfg.Fonts, mcfg.Parser = t.fonts, t.parserBase
+		for i := range pages {
+			b := gfx.NewBuilder()
+			b.AppendList(pages[i].List, nil)
+			if opts.Header != nil {
+				printMargin(b, mcfg, opts.Header(i+1, len(pages)), gfx.Rect{X1: paper.X1, Y1: m.Top}, limit)
+			}
+			if opts.Footer != nil {
+				printMargin(b, mcfg, opts.Footer(i+1, len(pages)), gfx.Rect{Y0: paper.Y1 - m.Bottom, X1: paper.X1, Y1: paper.Y1}, limit)
+			}
+			pages[i].List = b.Finish()
+		}
+	}
 	return pages, nil
+}
+
+// printMargin mounts n in a tree of its own laid out in r, a margin of a
+// page in the paper's logical pixels, as Render does (with the print:
+// variants), and appends its frame to b, clipped to r.
+// perf: a tree per page and margin; one tree rebuilt with each page's
+// numbers would reuse the styles and the shaped text that do not change.
+func printMargin(b *gfx.Builder, cfg Config, n Node, r gfx.Rect, limit time.Duration) {
+	if n == nil {
+		return
+	}
+	t := NewTree(cfg)
+	t.cx.Print = true
+	t.lay.noCull = true
+	t.SetViewport(gfx.Size{W: r.Width(), H: r.Height()})
+	t.Mount(n)
+	dl, _ := t.Frame()
+	for i := 1; i < MaxRenderFrames && t.Dirty(); i++ {
+		dl, _ = t.Frame()
+	}
+	if last := t.AwaitAsync(limit); last != nil {
+		dl = last
+	}
+	t.FlushEffects()
+	t.Unmount()
+	b.PushClipRect(r)
+	b.PushTransform(gfx.Translate(r.X0, r.Y0))
+	b.AppendList(dl, nil)
+	b.PopTransform()
+	b.PopClip()
 }
 
 // RunningPrintConfig returns what a tree printed by the running app starts
