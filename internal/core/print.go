@@ -41,16 +41,32 @@ import (
 // of a wrapped flex line), but never through the line boxes of a column
 // beside it. A cut in a gap ends the page after the last box that ends in
 // the gap, so its bottom border and padding stay with it, or at the
-// page's end when that is in the empty space at the end of a box that
-// goes on (what is left of its height); the next page starts there, or at
-// the first box that starts after the cut: the margins between boxes at a
-// break are dropped, as CSS truncates them.
+// page's end when that is in the empty space after the content of a box
+// that goes on past it (what is left of its height, up to its content
+// box); the next page starts there, or at the first box that starts after
+// the cut: the margins between boxes at a break are dropped, as CSS
+// truncates them.
 //
-// Each page takes, among the gaps that fit it, the first one with a forced
-// break (break-before-page on a box that starts at the gap, or a first
-// child that does; break-after-page on one that ends there), else the
-// last one that nothing avoids, else the last one avoided, else a hard cut
-// at the page's end (a box taller than a page is cut where it must).
+// A page never ends in a box's bottom padding or border, nor in the bottom
+// margin of its last child: they stay with the box's content, since a
+// break between a box's last child and its padding is a break opportunity
+// only when the box's content box goes on past the child (CSS
+// Fragmentation 3, section 4.1, class C). A gap where every place to end
+// would leave the padding and border of a box whose content ends in it
+// for the next page (a table row whose line fits the page and whose
+// padding does not) is not one the page can end in, so the box goes on
+// whole to the next page, as Chromium moves a row of a table or a grid;
+// the empty space after the content of a box with a height of its own is
+// cut only at the page's end, when the box goes on past it, and its
+// padding and border go on whole.
+//
+// Each page takes, among the gaps that fit it and have a place to end, the
+// first one with a forced break (break-before-page on a box that starts at
+// the gap, or a first child that does; break-after-page on one that ends
+// there), else the last one that nothing avoids, else the last one
+// avoided; when no gap has a place to end, the last one ends after its
+// last box (a padding goes on to the next page); else a hard cut at the
+// page's end (a box taller than a page is cut where it must).
 // Avoided gaps: those at a box with break-before-avoid or
 // break-after-avoid, those inside a box with break-inside-avoid, and those
 // that would leave fewer than two lines of a paragraph on a page (CSS's
@@ -533,11 +549,17 @@ type pageGeom struct {
 }
 
 // pageBox is a box of the document: its vertical extent and those of its
-// children in the document (of its lines, for a paragraph).
+// children in the document (of its lines, for a paragraph); the end of its
+// content box (c1) and its bottom margin (mb); where its last child (or
+// line) ends (last), and with that child's bottom margin (kidEnd), the
+// content box's top when it has none in the document; whether it is
+// monolithic (atom).
 type pageBox struct {
-	y0, y1 float32
-	kids   []ySpan
-	root   bool
+	y0, y1       float32
+	kids         []ySpan
+	root, atom   bool
+	c1, mb       float32
+	last, kidEnd float32
 }
 
 // gap is an interval between atoms where a page may break.
@@ -575,50 +597,29 @@ func (t *Tree) pageCuts() []pageCut {
 			limit -= rg.r.Height()
 		}
 		// The gaps this page can end at: after something on it, up to
-		// its end.
+		// its end, and up to the first forced break (not one with
+		// nothing after it).
 		i0, _ := slices.BinarySearchFunc(gaps, top, func(a gap, y float32) int {
 			if a.g0 > y+printEps {
 				return 1
 			}
 			return -1
 		})
-		forced, ok, avoided := -1, -1, -1
-		for i := i0; i < len(gaps) && gaps[i].g0 <= limit+printEps; i++ {
-			switch {
-			case gaps[i].forced && gaps[i].g1 < docEnd-printEps:
-				forced = i // not one with nothing after it
-			case gaps[i].avoid:
-				avoided = i
-			default:
-				ok = i
-			}
-			if forced >= 0 {
+		n, forced := i0, false
+		for ; n < len(gaps) && gaps[n].g0 <= limit+printEps; n++ {
+			if gaps[n].forced && gaps[n].g1 < docEnd-printEps {
+				n, forced = n+1, true
 				break
 			}
 		}
-		if forced < 0 && docEnd <= limit+printEps {
+		if !forced && docEnd <= limit+printEps {
 			cuts = append(cuts, pageCut{top: top, end: docEnd, heads: heads, feet: footBands(feet, top, docEnd)})
 			break
 		}
-		choose := forced
-		if choose < 0 {
-			choose = ok
-		}
-		if choose < 0 {
-			choose = avoided
-		}
 		end, next := limit, limit // a hard cut: nothing fits
-		if choose >= 0 {
-			// The page ends after the last box that ends in the gap, or
-			// at its end, in the empty space at the end of a box that
-			// goes on past it; the next one starts at what comes next.
-			gp := gaps[choose]
-			hi := min(gp.g1, limit)
-			end = g.lastEdge(g.bottoms, gp.g0, hi)
-			if y, ok := g.trailing(end); ok {
-				end = max(end, min(hi, y))
-			}
-			next = g.resume(end, gp.g1)
+		if i, y := g.pick(gaps[i0:n], forced, limit); i >= 0 {
+			// The next page starts at what comes after the end.
+			end, next = y, g.resume(y, gaps[i0+i].g1)
 		}
 		cuts = append(cuts, pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end)})
 		if !(next > top) || next >= docEnd-printEps {
@@ -808,8 +809,10 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 		return -1
 	}
 	cs, r := bx.cs, bx.u
+	l := bx.ld.Layout()
+	c := contentRect(r, l)
 	at := len(g.boxes)
-	g.boxes = append(g.boxes, pageBox{y0: r.Y0, y1: r.Y1, root: root})
+	g.boxes = append(g.boxes, pageBox{y0: r.Y0, y1: r.Y1, root: root, c1: c.Y1, mb: l.Margin.Bottom, last: c.Y0, kidEnd: c.Y0})
 	if !root {
 		if ge := rowGroupOf(bx); ge != nil {
 			g.addGroup(ge, bx)
@@ -830,6 +833,7 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 			// shows, a transformed box, an empty box (a rule, a bar, a
 			// swatch): monolithic.
 			g.atom(r.Y0, r.Y1)
+			g.boxes[at].atom = true
 			return at
 		}
 	}
@@ -838,7 +842,6 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 		if para == nil || para.lay == nil || para.empty {
 			return at
 		}
-		c := contentRect(r, bx.ld.Layout())
 		para.prepare(t, max(c.Width(), 0))
 		// Its lines are its children (its atomic inlines are on them).
 		n := para.lay.NumLines()
@@ -852,16 +855,24 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller) int {
 				g.marks = append(g.marks, breakMark{y: y0, b: style.BreakAvoid, line: true})
 			}
 		}
-		g.boxes[at].kids = lines
+		b := &g.boxes[at]
+		b.kids = lines
+		for _, ln := range lines {
+			b.last, b.kidEnd = max(b.last, ln.y1), max(b.kidEnd, ln.y1)
+		}
 		return at
 	}
 	var kids []ySpan
+	last, kidEnd := c.Y0, c.Y0
 	for _, k := range bx.kids {
 		if i := t.pageWalk(g, k, doc); i >= 0 {
-			kids = append(kids, ySpan{g.boxes[i].y0, g.boxes[i].y1})
+			kb := &g.boxes[i]
+			kids = append(kids, ySpan{kb.y0, kb.y1})
+			last, kidEnd = max(last, kb.y1), max(kidEnd, kb.y1+kb.mb)
 		}
 	}
-	g.boxes[at].kids = kids
+	b := &g.boxes[at]
+	b.kids, b.last, b.kidEnd = kids, last, kidEnd
 	return at
 }
 
@@ -888,28 +899,133 @@ func (b *pageBox) spans(y float32) bool { return b.y0 < y-printEps && b.y1 > y+p
 
 // trailing reports whether y is in the empty space at the end of a box
 // (every child of it ends before y), and where the first such space ends:
-// a page that ends in it can end as late as there.
-// perf: linear in the boxes, once per page.
-func (g *pageGeom) trailing(y float32) (float32, bool) {
-	end, ok := float32(math.Inf(1)), false
+// the end of the box's content box (a page that ends in it can end as late
+// as there), and of its border box.
+// perf: linear in the boxes, once or twice per page.
+func (g *pageGeom) trailing(y float32) (content, border float32, ok bool) {
+	content, border = float32(math.Inf(1)), float32(math.Inf(1))
 	for i := range g.boxes {
 		b := &g.boxes[i]
 		if b.root || !b.spans(y) {
 			continue
 		}
 		if !slices.ContainsFunc(b.kids, func(k ySpan) bool { return k.y1 > y+printEps }) {
-			end, ok = min(end, b.y1), true
+			content, border, ok = min(content, b.c1), min(border, b.y1), true
 		}
 	}
-	return end, ok
+	return content, border, ok
+}
+
+// canEnd reports whether a page whose end is at limit may end at y: no
+// box goes on past y with only its bottom padding and border left, or its
+// last child's bottom margin (they stay with its content). y may be after
+// the last child of a box that goes on past it only when the box goes on
+// past the page's end and y is in the empty space of its content box
+// after the child (a height of its own): the box is cut there, its padding
+// and border go on whole.
+// perf: linear in the boxes; called for the few places a page may end.
+func (g *pageGeom) canEnd(y, limit float32) bool {
+	for i := range g.boxes {
+		b := &g.boxes[i]
+		if b.root || b.atom || !b.spans(y) || y < b.last-printEps {
+			continue
+		}
+		if !(b.y1 > limit+printEps && b.c1 > b.kidEnd+printEps && y <= b.c1+printEps) {
+			return false
+		}
+	}
+	return true
+}
+
+// pick returns the gap of gaps (those that fit the page whose end is at
+// limit, in order; with forced, the last one is a forced break) the page
+// ends in, and where (endIn): the forced one, else the last one that
+// nothing avoids, else the last avoided one, among those with a place to
+// end. When none has one, the forced one, else the last one nothing
+// avoids, else the last avoided one ends after its last box (looseEnd: a
+// box's bottom padding goes on to the next page, which is better than a
+// hard cut through a line). -1 when gaps is empty.
+// perf: tries gaps from the last; each try is linear in the boxes.
+func (g *pageGeom) pick(gaps []gap, forced bool, limit float32) (int, float32) {
+	if len(gaps) == 0 {
+		return -1, 0
+	}
+	if forced {
+		last := len(gaps) - 1
+		if y, ok := g.endIn(gaps[last], limit); ok {
+			return last, y
+		}
+		return last, g.looseEnd(gaps[last], limit)
+	}
+	for _, avoid := range [2]bool{false, true} {
+		for i := len(gaps) - 1; i >= 0; i-- {
+			if gaps[i].avoid != avoid {
+				continue
+			}
+			if y, ok := g.endIn(gaps[i], limit); ok {
+				return i, y
+			}
+		}
+	}
+	for _, avoid := range [2]bool{false, true} {
+		for i := len(gaps) - 1; i >= 0; i-- {
+			if gaps[i].avoid == avoid {
+				return i, g.looseEnd(gaps[i], limit)
+			}
+		}
+	}
+	return -1, 0
+}
+
+// endIn returns the last place in gap gp, up to limit (the page's end),
+// where the page can end (canEnd): after the last box that ends there, or
+// at the page's end in the empty space after the content of a box that
+// goes on past it, up to its content box's end; false when there is none.
+func (g *pageGeom) endIn(gp gap, limit float32) (float32, bool) {
+	hi := min(gp.g1, limit)
+	j, _ := slices.BinarySearch(g.bottoms, hi+printEps)
+	for {
+		y := gp.g0
+		if j > 0 && g.bottoms[j-1] >= gp.g0 {
+			y = min(g.bottoms[j-1], hi)
+		}
+		if g.canEnd(y, limit) {
+			if c, _, ok := g.trailing(y); ok {
+				if e := min(hi, c); e > y && g.canEnd(e, limit) {
+					return e, true
+				}
+			}
+			return y, true
+		}
+		if y <= gp.g0 {
+			return 0, false
+		}
+		// The edge before: past the bottoms at y.
+		for j > 0 && g.bottoms[j-1] >= y-printEps {
+			j--
+		}
+	}
+}
+
+// looseEnd returns where a page ends in gap gp when no gap that fits it has
+// a place to end (endIn): after the last box that ends in the gap, or at
+// the page's end in the empty space at the end of a box that goes on past
+// it, its bottom padding and border included.
+func (g *pageGeom) looseEnd(gp gap, limit float32) float32 {
+	hi := min(gp.g1, limit)
+	end := g.lastEdge(g.bottoms, gp.g0, hi)
+	if _, y, ok := g.trailing(end); ok {
+		end = max(end, min(hi, y))
+	}
+	return end
 }
 
 // resume returns where the page after a break at y starts: at y when a box
-// goes on past it with empty space (its bottom padding, or what is left of
-// its height), else at the first box that starts after it (the margins
+// goes on past it with empty space (what is left of its height, or its
+// bottom padding), else at the first box that starts after it (the margins
 // between are dropped), at most g1, the end of the gap.
 func (g *pageGeom) resume(y, g1 float32) float32 {
-	if _, ok := g.trailing(y); ok {
+	if _, _, ok := g.trailing(y); ok {
 		return y
 	}
 	next := g1
