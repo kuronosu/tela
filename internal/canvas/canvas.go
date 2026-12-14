@@ -370,6 +370,7 @@ type Recorder struct {
 	path, rect, kept path
 	geom             gfx.Path
 	dash             []float32
+	poly, poly2      []vec // scratch of ClearRect
 	// states is the stack of Save, and clips how many clips are open in b
 	// besides the canvas's own.
 	states []state

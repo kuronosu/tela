@@ -143,6 +143,7 @@ func (c *Canvas) ClearRect(x, y, width, height float64) {
 		r.forget()
 		return
 	}
+	r.rect.reset()
 	if inv, ok := r.m.invert(); ok {
 		at := r.near(&inv, [4]float64{min(x, x+width), min(y, y+height), max(x, x+width), max(y, y+height)})
 		if at[0] >= at[2] || at[1] >= at[3] {
@@ -152,11 +153,13 @@ func (c *Canvas) ClearRect(x, y, width, height float64) {
 			// Whole pixels, as in Chromium, which does not antialias it: what
 			// is cleared leaves no traces of its edges.
 			at, _ = r.snap(&inv, at)
+			r.rect.rect(&r.m, at[0], at[1], at[2]-at[0], at[3]-at[1])
+		} else if !r.clearPolygon(&inv, at) {
+			return
 		}
-		x, y, width, height = at[0], at[1], at[2]-at[0], at[3]-at[1]
+	} else {
+		r.rect.rect(&r.m, x, y, width, height)
 	}
-	r.rect.reset()
-	r.rect.rect(&r.m, x, y, width, height)
 	r.isolate = true
 	r.b.PushLayer(1, gfx.DstOut)
 	if r.rect.hasBox {
@@ -182,6 +185,65 @@ func (r *Recorder) near(inv *matrix, at [4]float64) [4]float64 {
 		x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
 	}
 	return [4]float64{max(at[0], x0), max(at[1], y0), min(at[2], x1), min(at[3], y1)}
+}
+
+// clearPolygon sets r.rect to the part of the canvas, grown by the margin of
+// near, that the rectangle at of the current coordinates covers, whose
+// transform has the inverse inv and turns it. It returns false if that is
+// empty.
+//
+// The canvas is cut by the four sides of the rectangle, each the line where a
+// coordinate of inv is the side's, in float64: what is drawn is then a
+// polygon of points around the canvas, exact in the float32 of a path. Under
+// a turned and very uneven transform, the corners of the rectangle that near
+// keeps can be far off the canvas (the box around a long thin parallelogram
+// is much larger than it), and a line between two points so far away moves
+// by pixels where it crosses the canvas once they are rounded to float32.
+func (r *Recorder) clearPolygon(inv *matrix, at [4]float64) bool {
+	const margin = 4 // as near's
+	w, h := float64(r.size.X1)+margin, float64(r.size.Y1)+margin
+	poly := append(r.poly[:0], vec{-margin, -margin}, vec{w, -margin}, vec{w, h}, vec{-margin, h})
+	// side returns how far inside side i of the rectangle p is, in the
+	// rectangle's coordinates.
+	side := func(i int, p vec) float64 {
+		x, y := inv.at(p.x, p.y)
+		switch i {
+		case 0:
+			return x - at[0]
+		case 1:
+			return at[2] - x
+		case 2:
+			return y - at[1]
+		}
+		return at[3] - y
+	}
+	next := r.poly2[:0]
+	for i := range 4 {
+		next = next[:0]
+		for j, a := range poly {
+			b := poly[(j+1)%len(poly)]
+			da, db := side(i, a), side(i, b)
+			if da >= 0 {
+				next = append(next, a)
+			}
+			if (da >= 0) != (db >= 0) {
+				t := da / (da - db)
+				next = append(next, vec{a.x + t*(b.x-a.x), a.y + t*(b.y-a.y)})
+			}
+		}
+		poly, next = next, poly
+		if len(poly) < 3 {
+			r.poly, r.poly2 = poly, next
+			return false
+		}
+	}
+	r.poly, r.poly2 = poly, next
+	r.rect.moveTo(poly[0])
+	for _, p := range poly[1:] {
+		r.rect.lineTo(p)
+	}
+	r.rect.close()
+	return true
 }
 
 // forget drops everything drawn so far; no clip is open.
