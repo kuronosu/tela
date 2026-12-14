@@ -51,7 +51,7 @@ func report() tela.Node {
 	}
 	kids = append(kids,
 		Div(Class("break-before-page"), H2(Class("text-lg font-semibold mb-2"), Text("Items")), Div(rows...)),
-		Div(Class("mt-4 rounded-lg bg-blue-50 border border-blue-200 p-4 text-sm print:shadow-none shadow-lg"),
+		Div(Class("mt-4 rounded-lg bg-blue-50 border border-blue-200 p-4 text-sm shadow-lg print:shadow-none"),
 			Text("Totals are in US dollars.")),
 	)
 	return Div(kids...)
