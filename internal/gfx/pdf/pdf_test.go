@@ -401,12 +401,8 @@ func TestRobust(t *testing.T) {
 	}
 }
 
-// randomList records random commands. Masks hold no backdrop filters:
-// raster.Render allocates the whole bounds of such a mask, which a random
-// one can make huge.
-func randomList(r *rand.Rand, b *gfx.Builder, depth int) { randomCommands(r, b, depth, true) }
-
-func randomCommands(r *rand.Rand, b *gfx.Builder, depth int, backdrops bool) {
+// randomList records random commands, backdrop filters in masks included.
+func randomList(r *rand.Rand, b *gfx.Builder, depth int) {
 	num := func() float32 {
 		switch r.IntN(20) {
 		case 0:
@@ -492,9 +488,6 @@ func randomCommands(r *rand.Rand, b *gfx.Builder, depth int, backdrops bool) {
 			}
 			b.DrawGlyphRun(run)
 		case 7:
-			if !backdrops {
-				continue
-			}
 			b.BackdropFilterOpacity(gfx.NewRRect(rect(), num()/4), r.Float32(), gfx.Blur{StdDev: num() / 20})
 		default:
 			if depth > 3 {
@@ -503,15 +496,15 @@ func randomCommands(r *rand.Rand, b *gfx.Builder, depth int, backdrops bool) {
 			switch r.IntN(5) {
 			case 0:
 				b.PushClipRect(rect())
-				randomCommands(r, b, depth+1, backdrops)
+				randomList(r, b, depth+1)
 				b.PopClip()
 			case 1:
 				b.PushClipPath(path(), gfx.FillRule(r.IntN(2)))
-				randomCommands(r, b, depth+1, backdrops)
+				randomList(r, b, depth+1)
 				b.PopClip()
 			case 2:
 				b.PushTransform(gfx.Affine{num() / 50, num() / 200, num() / 200, num() / 50, num(), num()})
-				randomCommands(r, b, depth+1, backdrops)
+				randomList(r, b, depth+1)
 				b.PopTransform()
 			case 3:
 				var filters []gfx.Filter
@@ -520,14 +513,14 @@ func randomCommands(r *rand.Rand, b *gfx.Builder, depth int, backdrops bool) {
 				}
 				var mask gfx.Mask
 				if r.IntN(3) == 0 {
-					mask = gfx.Mask{List: gfxtest.Build(func(b *gfx.Builder) { randomCommands(r, b, depth+2, false) }), Mode: gfx.MaskMode(r.IntN(2))}
+					mask = gfx.Mask{List: gfxtest.Build(func(b *gfx.Builder) { randomList(r, b, depth+2) }), Mode: gfx.MaskMode(r.IntN(2))}
 				}
 				b.PushMaskLayer(mask, r.Float32()*1.2-0.1, gfx.BlendMode(r.IntN(int(gfx.Xor)+1)), filters...)
-				randomCommands(r, b, depth+1, backdrops)
+				randomList(r, b, depth+1)
 				b.PopLayer()
 			case 4:
 				b.PushClipRRect(gfx.NewRRect(rect(), num()/4))
-				randomCommands(r, b, depth+1, backdrops)
+				randomList(r, b, depth+1)
 				b.PopClip()
 			}
 		}
