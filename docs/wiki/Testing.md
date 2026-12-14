@@ -461,7 +461,11 @@ func TestOpenAndClose(t *testing.T) {
 | `app.ClickNotification(title)`, `ClickNotificationAction(title, label)`, `DismissNotification(title)` | The user clicks it, one of its buttons, or closes it (its `OnClose` runs) |
 | `app.Tray()`, `app.Trays()` | The icon: `Tooltip`, `Menu` (`TrayItem`s) and how many times it changed |
 | `app.ClickTray()`, `app.ClickTrayItem(path...)` | A click on the icon; a choice in its menu, named by label (labels of the submenus first). Fail unless the app shows exactly one icon |
-| `app.Unsupported(telatest.FileDialogs, ...)` | From now on the desktop lacks those services (`FileDialogs`, `MessageBoxes`, `Notifications`, `TrayIcons`, `OpenURLs`): the calls return errors wrapping `desktop.ErrUnsupported`, and a message box is drawn. Without arguments, everything is supported again |
+| `app.PrintDialogs()` | The open print dialogs (`desktop.Print`): `Title`, `Pages`, `PageSize`, `Paper`, `Landscape` and the `PDF` |
+| `app.AnswerPrintDialog(desktop.PrintResult{Printed: true})` | Prints, with the dialog's paper or the one given; a zero result cancels |
+| `app.PrintDialogPage(i, dpi)` | Page `i` of the job drawn at `dpi`, as Windows prints it |
+| `app.Document(opts)`, `app.PDF(opts)`, `app.Pages(opts)`, `app.GoldenPages(name, opts)` | The app's root laid out on pages (`tela.Paginate`) with the app's fonts and theme: the document, its PDF, its pages at 96 dpi, and the pages against `testdata/<name>_p1.png`… |
+| `app.Unsupported(telatest.FileDialogs, ...)` | From now on the desktop lacks those services (`FileDialogs`, `MessageBoxes`, `Notifications`, `TrayIcons`, `OpenURLs`, `Printing`): the calls return errors wrapping `desktop.ErrUnsupported`, and a message box is drawn. Without arguments, everything is supported again |
 
 `Unsupported` is how you test the fallbacks: `app.Unsupported(telatest.FileDialogs)`
 and the app must show its path field instead.
