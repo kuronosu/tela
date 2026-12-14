@@ -276,8 +276,10 @@
 // they refer to. Decoded images are kept in a cache of 16 MiB shared by
 // every face (they are needed only when the glyph cache misses). Only PNG
 // images are drawn: black-and-white and grayscale bitmaps and sbix JPEG
-// or TIFF images draw the glyph's outline, if any. SVG glyphs are not
-// supported either: ColorGlyph returns nil for them.
+// or TIFF images draw the glyph's outline, if any. SVG glyphs (the SVG
+// table, gzipped documents included) are drawn by the renderer that
+// RegisterSVGGlyphRenderer sets, which internal/svg registers (ADR-321);
+// without one they draw their outline.
 //
 // # Paragraph layout
 //

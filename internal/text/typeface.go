@@ -94,6 +94,13 @@ type Typeface struct {
 	bitmapTabs                *bitmapTables
 	bitmapGlyphs              glyphSlots[bitmapGlyph]
 
+	// The SVG table (svgglyph.go): its bytes, the document list parsed
+	// once, and the glyphs found in it.
+	svgRaw    []byte
+	svgOnce   sync.Once
+	svgRecs   []svgDocRecord
+	svgGlyphs glyphSlots[svgGlyph]
+
 	// goTextNoGvar is set when go-text was given the stubs of glyf and
 	// loca and no gvar of a variable font (gotextglyf.go); goTextSrc then
 	// reads the font again for goTextFullFont, which the Hebrew runs that
@@ -181,6 +188,7 @@ func newTypeface(src tableSource, family string) (*Typeface, error) {
 		tf.os2, tf.hasOS2 = os2, true
 	}
 	tf.base = raw("BASE")
+	tf.svgRaw = raw("SVG ")
 	if post := raw("post"); len(post) >= 32 { // the header of tables.ParsePost
 		tf.underlinePosition = int16(binary.BigEndian.Uint16(post[8:]))
 		tf.underlineThickness = int16(binary.BigEndian.Uint16(post[10:]))
@@ -302,7 +310,9 @@ func (tf *Typeface) NumGlyphs() int { return tf.nGlyphs }
 // IsColor reports whether the font has color glyphs: COLR, or PNG
 // bitmaps (CBDT, sbix). Emoji presentation prefers such fonts and text
 // presentation (VS15) avoids them.
-func (tf *Typeface) IsColor() bool { return tf.ft.COLR != nil || tf.bitmaps() != nil }
+func (tf *Typeface) IsColor() bool {
+	return tf.ft.COLR != nil || tf.bitmaps() != nil || tf.hasSVG()
+}
 
 // HasRune reports whether the cmap maps r to a glyph.
 func (tf *Typeface) HasRune(r rune) bool {
