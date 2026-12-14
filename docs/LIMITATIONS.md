@@ -54,6 +54,7 @@ This session gates v1.0's "macOS supported". Items a phase adds after the sessio
 
 - [ ] Every example at Retina scale; trackpad scrolling, momentum and gestures; Cmd shortcuts and word movement
 - [ ] A Control-click on a one-button trackpad opens a kit context menu
+- [ ] Phase 32 printing (ADR-327): `TestPrintViewToPDF` (`internal/platform/cocoa`); printing with and without a parent window (sheet and app-modal), preview, paper and orientation changes and the setup returned; on Apple silicon purego passes the BOOL of `printOperationDidRun:success:contextInfo:` right
 - [ ] `looks/gallery` in its aqua designs, and `detect.Look()` choosing by `kern.osproductversion`
 - [ ] Keyboard: the ISO swap of kVK_ISO_Section and the grave key, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without the IME, the Caps Lock `flagsChanged:` pattern, the Globe/Fn key's keycode on new keyboards
 - [ ] Japanese through the macOS IME, and dead keys with real key presses (CI's synthetic events start a dead-key composition but do not finish it)
@@ -78,6 +79,7 @@ This session gates v1.0's "macOS supported". Items a phase adds after the sessio
 The VM has no GPU and runs at scale 1.
 
 - [ ] Scales above 1 (per-monitor DPI), the UIA bridge's bounding rectangles included
+- [ ] Phase 32 printing (ADR-327): `TELA_LIVE=1` `TestLivePrintCancel` (`internal/platform/win32`); a job of several pages to a printer or Microsoft Print to PDF: copies, collation, ranges, landscape, DPI, centering, the DEVMODE preset shown in the dialog, and a machine with no printer
 - [ ] Narrator on `login` (NVDA is checked; Narrator keeps no speech log)
 - [ ] Windows 11 rounded corners and Mica (the VM draws square corners and a solid backdrop); a frameless window with a client-area backdrop extends its DWM frame, which may hide the snap layouts flyout again
 - [ ] The tray and notification icons' alpha, by eye
@@ -98,6 +100,8 @@ The VM has no GPU and runs at scale 1.
 - Phase 28: `tela dev --devtools ./examples/hello` on Wayland and X11: the DevTools window opens beside the app, pick mode highlights and picks in the real window, hovering a row highlights, the profiler records real frames, and the window survives resizes down to its 760x440 minimum; `tela mcp --attach` on the same session.
 
 On the owner's Hyprland, a headless sway, or a GNOME or KDE session.
+
+- Phase 32 printing (ADR-327): `TELA_LIVE=1 go test -run TestLivePrint ./internal/platform/internal/freedesktop` on a desktop with a portal print backend (xdg-desktop-portal-gtk, GNOME or KDE): the paper and orientation passed in, the setup returned, the PDF printed to a file
 
 - [ ] X11 drag and drop, drags out of a Wayland window, and clipboard data (images, files, rich text) on both, with real apps (so far a fake compositor and a fake X server; a drop from Nautilus into a Wayland window is checked)
 - [ ] The Trash (the portal, and the home trash)
