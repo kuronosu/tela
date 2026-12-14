@@ -179,6 +179,12 @@ func (d *decls) declareAny(name, value string) {
 		d.declareText(p, value)
 	} else if name == "font" {
 		d.declareText(numTextProps, value)
+	} else if name == "marker" {
+		// The shorthand is not a presentation attribute (SVG 2, section
+		// 11.6.2).
+		for _, p := range [...]tprop{tMarkerStart, tMarkerMid, tMarkerEnd} {
+			d.declareText(p, value)
+		}
 	}
 }
 

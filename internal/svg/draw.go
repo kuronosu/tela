@@ -84,9 +84,10 @@ func record(n *node, opts *Options, rc, defaultRC gfx.Color) *gfx.DisplayList {
 
 // shapePaint is a paint after the overrides, ready to draw.
 type shapePaint struct {
-	kind  paintKind // paintNone, paintColor (color) or paintURL (grad)
+	kind  paintKind // paintNone, paintColor (color) or paintURL (grad or pat)
 	color gfx.Color
 	grad  *gradRes
+	pat   *patRes
 }
 
 // effective returns the paint p of a shape whose style has the
@@ -122,8 +123,8 @@ func (dr *drawer) effective(fromRoot uint8, color gfx.Color, p *paintRes, rootBi
 		}
 		return shapePaint{kind: paintColor, color: col}
 	case paintURL:
-		if p.grad != nil {
-			return shapePaint{kind: paintURL, grad: p.grad}
+		if p.grad != nil || p.pat != nil {
+			return shapePaint{kind: paintURL, grad: p.grad, pat: p.pat}
 		}
 	}
 	return shapePaint{}
@@ -235,7 +236,9 @@ func (dr *drawer) shape(sh *shape, fill, stroke shapePaint, st gfx.StrokeStyle, 
 		b.FillPath(sh.path, sh.rule, fill.color.MulAlpha(opacity))
 	case paintURL:
 		g := fill.grad
-		if g.hasSpace {
+		if fill.pat != nil {
+			b.FillPath(sh.path, sh.rule, dr.patPaint(fill.pat))
+		} else if g.hasSpace {
 			b.PushTransform(g.space)
 			b.FillPath(g.fillPath, sh.rule, dr.gradPaint(g))
 			b.PopTransform()
@@ -248,6 +251,10 @@ func (dr *drawer) shape(sh *shape, fill, stroke shapePaint, st gfx.StrokeStyle, 
 		b.StrokePath(sh.path, st, stroke.color.MulAlpha(opacity))
 	case paintURL:
 		g := stroke.grad
+		if stroke.pat != nil {
+			b.StrokePath(sh.path, st, dr.patPaint(stroke.pat))
+			return
+		}
 		if !g.hasSpace {
 			b.StrokePath(sh.path, st, dr.gradPaint(g))
 			return

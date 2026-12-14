@@ -42,8 +42,12 @@ const (
 	tTextRendering
 	tKerning
 	tDominantBaseline
-	// Not text properties, kept like them (image.go).
+	// Not text properties, kept like them (image.go, marker.go).
 	tImageRendering
+	tMarkerStart
+	tMarkerMid
+	tMarkerEnd
+	tPaintOrder
 	// Not inherited.
 	tAlignmentBaseline
 	tBaselineShift
@@ -61,7 +65,8 @@ var textPropNames = map[string]tprop{
 	"writing-mode": tWritingMode, "direction": tDirection, "unicode-bidi": tUnicodeBidi,
 	"glyph-orientation-vertical": tGlyphOrientationVertical, "glyph-orientation-horizontal": tGlyphOrientationHorizontal,
 	"text-rendering": tTextRendering, "kerning": tKerning, "dominant-baseline": tDominantBaseline,
-	"image-rendering":    tImageRendering,
+	"image-rendering": tImageRendering, "marker-start": tMarkerStart, "marker-mid": tMarkerMid,
+	"marker-end": tMarkerEnd, "paint-order": tPaintOrder,
 	"alignment-baseline": tAlignmentBaseline, "baseline-shift": tBaselineShift, "text-decoration": tTextDecoration,
 }
 
@@ -73,7 +78,7 @@ func isProp(name string) bool {
 		return true
 	}
 	_, ok := textPropNames[name]
-	return ok || name == "font"
+	return ok || name == "font" || name == "marker"
 }
 
 func (p tprop) inherited() bool { return p < tAlignmentBaseline }
@@ -164,6 +169,15 @@ func validText(p tprop, v string) bool {
 		return oneOf(v, "auto", "none")
 	case tImageRendering:
 		return oneOf(v, "auto", "optimizeQuality", "optimizeSpeed", "smooth", "high-quality", "crisp-edges", "pixelated")
+	case tMarkerStart, tMarkerMid, tMarkerEnd:
+		if v == "none" {
+			return true
+		}
+		_, rest, ok := scanFuncIRI(v)
+		return ok && rest == ""
+	case tPaintOrder:
+		_, ok := parsePaintOrder(v)
+		return ok
 	case tFontVariantNumeric:
 		_, ok := numericVariant(v)
 		return ok
