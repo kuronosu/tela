@@ -334,12 +334,7 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 				return node{}, false
 			}
 			if m != nil {
-				switch st.maskMode {
-				case maskModeAlpha:
-					m.mode = gfx.MaskAlpha
-				case maskModeLuminance:
-					m.mode = gfx.MaskLuminance
-				}
+				m.setMode(st.maskMode)
 			}
 			n.mask = m
 		}

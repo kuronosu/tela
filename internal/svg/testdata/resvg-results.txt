@@ -481,7 +481,7 @@ masking/clipPath/transform-on-clipPath	pass	mean=0.020 bad=0.000%
 masking/clipPath/with-invalid-child-via-use	pass	mean=0.000 bad=0.000%
 masking/clipPath/with-marker-on-clip	pass	mean=0.015 bad=0.000%
 masking/clipPath/with-use-child	pass	mean=0.015 bad=0.000%
-masking/mask/color-interpolation=linearRGB	fail	mean=5.484 bad=32.262%
+masking/mask/color-interpolation=linearRGB	pass	mean=0.204 bad=0.000%
 masking/mask/half-width-region-with-rotation	pass	mean=0.020 bad=0.000%
 masking/mask/invalid-FuncIRI	pass	mean=0.000 bad=0.000%
 masking/mask/invalid-child	pass	mean=0.000 bad=0.000%
@@ -495,9 +495,9 @@ masking/mask/mask-mode-with-multiple-values	pass	mean=0.002 bad=0.000%
 masking/mask/mask-mode=alpha	pass	mean=0.002 bad=0.000%
 masking/mask/mask-mode=luminance	pass	mean=0.002 bad=0.000%
 masking/mask/mask-on-child	pass	mean=0.202 bad=0.000%
-masking/mask/mask-on-self	fail	mean=44.000 bad=64.000%
-masking/mask/mask-on-self-with-mask-type=alpha	fail	mean=44.054 bad=60.600%
-masking/mask/mask-on-self-with-mixed-mask-type	fail	mean=29.472 bad=57.000%
+masking/mask/mask-on-self	pass	mean=0.000 bad=0.000%
+masking/mask/mask-on-self-with-mask-type=alpha	pass	mean=0.009 bad=0.000%
+masking/mask/mask-on-self-with-mixed-mask-type	pass	mean=0.095 bad=0.000%
 masking/mask/mask-type-in-style	pass	mean=0.029 bad=0.000%
 masking/mask/mask-type=alpha	pass	mean=0.029 bad=0.000%
 masking/mask/mask-type=invalid	pass	mean=0.211 bad=0.000%
@@ -517,7 +517,7 @@ masking/mask/on-a-small-object	pass	mean=0.019 bad=0.000%
 masking/mask/on-group-with-transform	pass	mean=0.033 bad=0.000%
 masking/mask/recursive	pass	mean=0.211 bad=0.000%
 masking/mask/recursive-indirect-on-child	pass	mean=0.002 bad=0.000%
-masking/mask/recursive-on-child	fail	mean=3.714 bad=21.350%
+masking/mask/recursive-on-child	pass	mean=0.172 bad=0.000%
 masking/mask/recursive-on-inherited-marker	pass	mean=0.009 bad=0.000%
 masking/mask/recursive-on-self	pass	mean=0.211 bad=0.000%
 masking/mask/self-recursive	pass	mean=0.211 bad=0.000%
@@ -536,10 +536,10 @@ paint-servers/linearGradient/attributes-via-xlink-href-complex-order	pass	mean=0
 paint-servers/linearGradient/attributes-via-xlink-href-from-radialGradient	pass	mean=0.000 bad=0.000%
 paint-servers/linearGradient/attributes-via-xlink-href-from-rect	pass	mean=0.000 bad=0.000%
 paint-servers/linearGradient/attributes-via-xlink-href-only-required	pass	mean=0.000 bad=0.000%
-paint-servers/linearGradient/color-interpolation=linearRGB	fail	mean=11.591 bad=56.264%
-paint-servers/linearGradient/color-interpolation=linearRGB-on-parent	fail	mean=15.435 bad=62.400%
+paint-servers/linearGradient/color-interpolation=linearRGB	pass	mean=0.007 bad=0.000%
+paint-servers/linearGradient/color-interpolation=linearRGB-on-parent	pass	mean=0.005 bad=0.000%
 paint-servers/linearGradient/color-interpolation=linearRGB-via-href	pass	mean=0.002 bad=0.000%
-paint-servers/linearGradient/color-interpolation=linearRGB-with-stop-opacity	fail	mean=12.512 bad=39.731%
+paint-servers/linearGradient/color-interpolation=linearRGB-with-stop-opacity	pass	mean=0.163 bad=0.000%
 paint-servers/linearGradient/default-attributes	pass	mean=0.000 bad=0.000%
 paint-servers/linearGradient/empty-gradientTransform-via-href	pass	mean=0.023 bad=0.000%
 paint-servers/linearGradient/gradientTransform	pass	mean=0.000 bad=0.000%

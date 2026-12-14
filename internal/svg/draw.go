@@ -140,7 +140,7 @@ func (dr *drawer) gradPaint(g *gradRes) gfx.Paint {
 	if g.tmpl == nil || dr.rc == dr.defaultRC {
 		return g.paint
 	}
-	stops := finishStops(g.tmpl, dr.rc)
+	stops := finishStops(g.tmpl, dr.rc, g.linear)
 	switch p := g.paint.(type) {
 	case gfx.LinearGradient:
 		p.Stops = stops
@@ -209,7 +209,12 @@ func (dr *drawer) node(n *node) {
 	for _, g := range n.filters {
 		filters = append(filters, g)
 	}
+	outerMasks := 0
 	if n.mask != nil {
+		for m := n.mask.outer; m != nil; m = m.outer {
+			b.PushMaskLayer(gfx.Mask{List: dr.maskList(m), Mode: m.mode}, 1, gfx.SrcOver)
+			outerMasks++
+		}
 		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, gfx.SrcOver, filters...)
 		layer, opacity = true, 1
 	} else if filtered {
@@ -238,6 +243,9 @@ func (dr *drawer) node(n *node) {
 		}
 	}
 	if layer {
+		b.PopLayer()
+	}
+	for range outerMasks {
 		b.PopLayer()
 	}
 	popClip(b, n.clip)

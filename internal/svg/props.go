@@ -35,6 +35,7 @@ const (
 	pClipRule
 	pFontSize
 	pColorInterpFilters
+	pColorInterp
 	// Not inherited.
 	pOpacity
 	pDisplay
@@ -62,6 +63,7 @@ var propNames = map[string]prop{
 	"overflow": pOverflow, "mask-type": pMaskType,
 	"filter": pFilter, "flood-color": pFloodColor, "flood-opacity": pFloodOpacity,
 	"lighting-color": pLightingColor, "color-interpolation-filters": pColorInterpFilters,
+	"color-interpolation": pColorInterp,
 }
 
 // paintKind is the kind of an SVG <paint>.
@@ -151,6 +153,7 @@ type decls struct {
 	floodColor, lightingColor colorVal
 	floodOpacity              float32
 	cifSRGB                   bool
+	ciLinear                  bool // color-interpolation: linearRGB
 
 	// Transforms (transform.go): a transform declared in CSS, and
 	// transform-origin.
@@ -417,6 +420,15 @@ func (d *decls) declare(p prop, value string) {
 		d.lightingColor, ok = parseColor(value)
 	case pFloodOpacity:
 		d.floodOpacity, ok = parseAlpha(value)
+	case pColorInterp:
+		switch value {
+		case "linearRGB":
+			d.ciLinear = true
+		case "sRGB", "auto":
+			d.ciLinear = false
+		default:
+			ok = false
+		}
 	case pColorInterpFilters:
 		switch value {
 		case "sRGB":
@@ -508,6 +520,7 @@ type style struct {
 	rootFontSize               float32
 	fromRoot                   uint8
 	cifSRGB                    bool // color-interpolation-filters: sRGB
+	ciLinear                   bool // color-interpolation: linearRGB
 
 	// Not inherited.
 	opacity                      float32
@@ -630,6 +643,9 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	}
 	if own(pVisibility) {
 		s.hidden = d.hidden
+	}
+	if own(pColorInterp) {
+		s.ciLinear = d.ciLinear
 	}
 	if own(pColorInterpFilters) {
 		s.cifSRGB = d.cifSRGB
