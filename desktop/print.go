@@ -76,6 +76,12 @@ func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOpti
 	var buf bytes.Buffer
 	var werr error
 	d.Background(fmt.Sprintf("desktop.Print writing the PDF of %q", title), func() {
+		// A panic on this goroutine would end the app: done gets it.
+		defer func() {
+			if r := recover(); r != nil {
+				werr = fmt.Errorf("writing the PDF: %v", r)
+			}
+		}()
 		werr = write(doc, &buf)
 	}, func() {
 		if werr != nil {

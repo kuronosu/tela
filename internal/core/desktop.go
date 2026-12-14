@@ -439,7 +439,7 @@ func (d Desktop) Background(what string, work, then func()) {
 	go func() {
 		work()
 		// The result is queued before the run ends, as a UseAsync run's
-		// (asyncwait.go): a settle never sees neither.
+		// (asyncwait.go): a settle sees the run or its result.
 		h := d.h
 		t.enqueue(update{post: func() {
 			if !h.ended {
