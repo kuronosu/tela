@@ -45,7 +45,8 @@
 //
 // Ignored, like browsers ignore what they do not render: foreignObject,
 // animation, scripts, files without a resolver, and unknown elements and
-// attributes.
+// attributes; also glyph-orientation-vertical, glyph-orientation-horizontal
+// and text-rendering, which change nothing in Chromium 159 (ADR-332).
 //
 // Rendering follows Chromium where SVG leaves room (it is the pixel
 // oracle of the tests): gradients interpolate unpremultiplied colors,

@@ -36,9 +36,6 @@ const (
 	tTextAnchor
 	tWritingMode
 	tDirection
-	tGlyphOrientationVertical
-	tGlyphOrientationHorizontal
-	tTextRendering
 	tKerning
 	tDominantBaseline
 	// Not text properties, kept like them (image.go, marker.go).
@@ -63,8 +60,7 @@ var textPropNames = map[string]tprop{
 	"font-size-adjust": tFontSizeAdjust, "font-optical-sizing": tFontOpticalSizing,
 	"letter-spacing": tLetterSpacing, "word-spacing": tWordSpacing, "text-anchor": tTextAnchor,
 	"writing-mode": tWritingMode, "direction": tDirection, "unicode-bidi": tUnicodeBidi,
-	"glyph-orientation-vertical": tGlyphOrientationVertical, "glyph-orientation-horizontal": tGlyphOrientationHorizontal,
-	"text-rendering": tTextRendering, "kerning": tKerning, "dominant-baseline": tDominantBaseline,
+	"kerning": tKerning, "dominant-baseline": tDominantBaseline,
 	"image-rendering": tImageRendering, "marker-start": tMarkerStart, "marker-mid": tMarkerMid,
 	"marker-end": tMarkerEnd, "paint-order": tPaintOrder,
 	"alignment-baseline": tAlignmentBaseline, "baseline-shift": tBaselineShift, "text-decoration": tTextDecoration,
@@ -166,8 +162,6 @@ func validText(p tprop, v string) bool {
 		return oneOf(v, "ltr", "rtl")
 	case tUnicodeBidi:
 		return oneOf(v, "normal", "embed", "isolate", "bidi-override", "isolate-override", "plaintext")
-	case tTextRendering:
-		return oneOf(v, "auto", "optimizeSpeed", "optimizeLegibility", "geometricPrecision")
 	case tDominantBaseline:
 		return oneOf(v, "auto", "use-script", "no-change", "reset-size", "ideographic", "alphabetic", "hanging",
 			"mathematical", "central", "middle", "text-after-edge", "text-before-edge")

@@ -424,3 +424,36 @@ func TestTextOpticalSizing(t *testing.T) {
 		}
 	}
 }
+
+// TestTextIgnoredProps checks that glyph-orientation-vertical,
+// glyph-orientation-horizontal and text-rendering draw as without them, as
+// in Chromium 159 (ADR-332), as attributes and in CSS.
+func TestTextIgnoredProps(t *testing.T) {
+	draw := func(body string) []gfx.DrawGlyphRun {
+		return glyphRuns(t, parseText(t, body), Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	}
+	for _, tt := range []struct{ plain, with string }{
+		{`<text x="50" y="10" writing-mode="tb">Text 日本</text>`, `<text x="50" y="10" writing-mode="tb" glyph-orientation-vertical="0">Text 日本</text>`},
+		{`<text x="50" y="10" writing-mode="tb">Text 日本</text>`, `<text x="50" y="10" writing-mode="tb" style="glyph-orientation-vertical: 90deg">Text 日本</text>`},
+		{`<text x="10" y="50">Text</text>`, `<text x="10" y="50" glyph-orientation-horizontal="-90">Text</text>`},
+		{`<text x="10" y="50">Text ffi</text>`, `<text x="10" y="50" text-rendering="optimizeSpeed">Text ffi</text>`},
+		{`<text x="10" y="50">Text ffi</text>`, `<text x="10" y="50" style="text-rendering: optimizeSpeed">Text ffi</text>`},
+	} {
+		a, b := draw(tt.plain), draw(tt.with)
+		if len(a) == 0 || len(a) != len(b) {
+			t.Errorf("%s: %d glyph runs, without the property %d", tt.with, len(b), len(a))
+			continue
+		}
+		for i := range a {
+			if a[i].Font != b[i].Font || a[i].Size != b[i].Size || len(a[i].Glyphs) != len(b[i].Glyphs) {
+				t.Errorf("%s: run %d differs", tt.with, i)
+				continue
+			}
+			for k := range a[i].Glyphs {
+				if a[i].Glyphs[k] != b[i].Glyphs[k] {
+					t.Errorf("%s: run %d glyph %d is %+v, without the property %+v", tt.with, i, k, b[i].Glyphs[k], a[i].Glyphs[k])
+				}
+			}
+		}
+	}
+}
