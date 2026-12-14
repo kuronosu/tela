@@ -1123,13 +1123,14 @@
 //     view to the paper's imageable area of the operation's NSPrintInfo
 //     (read after the panel closed, so the user's paper and orientation
 //     count), rectForPage: places page i, and drawRect: draws the current
-//     page fitted into it (CGPDFPageGetDrawingTransform: centered,
-//     shrunk, never enlarged). The print panel shows copies, page range,
-//     paper and orientation; AppKit's print system applies them. With a
-//     parent window (or the key window) the panel is a sheet
+//     page fitted into it (centered, shrunk, never enlarged, as on
+//     Win32), its margins 0. The print panel shows copies, page range,
+//     paper, orientation and a preview; AppKit's print system applies
+//     them. With a parent window on screen the panel is a sheet
 //     (runOperationModalForWindow:delegate:didRunSelector:contextInfo:);
-//     without any window, runOperation runs from a run loop block, outside
-//     the handler (its modal loop keeps the shared loop's sources).
+//     without one, runOperation runs its app-modal loop from a run loop
+//     block, outside a delivery pass. AppKit does not tell a canceled
+//     panel from a failed job: both are a cancel.
 //   - Headless: a Dialog of kind DialogPrint, answered like the other
 //     dialogs, with the job recorded; RenderPrintPage calls its Render.
 //     Remote (protocol 21): the host's backend prints; the host's Render
