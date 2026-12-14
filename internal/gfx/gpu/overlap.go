@@ -49,10 +49,13 @@ import (
 // kept with the shape for the frames after (edges.go).
 
 // cutsPerEdge bounds the cuts of a shape: one whose edges meet more often,
-// on average (a scribble that crosses itself everywhere, a stroke wider
-// than its tight curve, whose inner joins all cross), costs more to bound
-// than to rasterize and goes through the atlas.
-const cutsPerEdge = 4
+// on average (a scribble that crosses itself everywhere, a hatch), goes
+// through the atlas. A stroke wider than its tight curve, whose inner
+// joins all cross, and square-capped dashes overlapping along a curve cut
+// their edges 5 to 10 times each; found once and kept, their boundary
+// costs a third of their first picture in the atlas. A boundary of more
+// than maxShapeEdges edges goes there too.
+const cutsPerEdge = 16
 
 // unionSize bounds the width and height of the polygons, on the grid:
 // with coordinates up to it the products of rayX fit in 64 bits.
@@ -258,6 +261,9 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 				return false
 			}
 		}
+	}
+	if len(s.edges) > maxShapeEdges {
+		return false
 	}
 	// Back to the frame of s.pts.
 	fx, fy := float64(ox), float64(oy)

@@ -173,14 +173,17 @@ func (k *Masker) Fill(dst []uint8, rect image.Rectangle, m gfx.Affine, p gfx.Pat
 // StrokeOutline returns the outline whose NonZero fill under m is the
 // coverage of StrokePath: gfx.Path.Stroke at the tolerance the Renderer
 // uses for m, from the Masker's cache of outlines. The outline depends on
-// the linear part of m only. It is shared with the cache and must not be
-// modified; it is empty when nothing is stroked.
+// the linear part of m only. It is shared with the cache or with the
+// Masker's scratch memory (an outline the cache does not keep, see
+// strokecache.go): it must not be modified, and it is valid until the
+// Masker's next StrokeOutline (Clone keeps it longer). It is empty when
+// nothing is stroked.
 func (k *Masker) StrokeOutline(p gfx.Path, style gfx.StrokeStyle, m gfx.Affine) gfx.Path {
 	s := m.MaxScale()
 	if !(s > 0) {
 		return gfx.Path{}
 	}
-	return k.r.strokes.stroke(p, style, FlattenTolerance/s)
+	return k.r.strokes.stroke(p, style, FlattenTolerance/s, &k.r.strokeScr)
 }
 
 // Rect writes the coverage of a rectangle clip (PushClipRect, and the

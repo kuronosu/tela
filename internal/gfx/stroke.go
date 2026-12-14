@@ -9,7 +9,10 @@
 
 package gfx
 
-import "math"
+import (
+	"math"
+	"unsafe"
+)
 
 // Shares of the Stroke tolerance spent on each source of error. They add up
 // to 1 along any part of the outline (see Path.Stroke).
@@ -89,13 +92,35 @@ const (
 // chord and the true tangent, and the curve is split near its end until that
 // is within a quarter of the tolerance.
 func (p Path) Stroke(style StrokeStyle, tolerance float32) Path {
+	var s Stroker
 	var out Path
+	s.Stroke(&out, p, style, tolerance)
+	return out
+}
+
+// A Stroker computes the outlines of Path.Stroke, bit for bit, and keeps
+// the memory of the computation from one call to the next: stroking many
+// small paths (the lines an animated canvas draws every frame) then
+// allocates nothing but the outlines' growth. The zero value is ready to
+// use; a Stroker is not safe for concurrent use.
+type Stroker struct {
+	st   stroker
+	subs []subpath
+}
+
+// Stroke sets *out to the outline p.Stroke(style, tolerance) returns,
+// reusing the storage of out, which it resets first: out must not share
+// its storage with a display list or with a path still in use.
+func (s *Stroker) Stroke(out *Path, p Path, style StrokeStyle, tolerance float32) {
+	out.Reset()
 	style, ok := sanitizeStroke(style)
 	if !ok || p.IsEmpty() || !p.IsFinite() {
-		return out
+		return
 	}
-	st := newStroker(style, tolerance, pathMaxAbs(p), &out)
-	subs := pathSubpaths(p)
+	st := &s.st
+	st.init(style, tolerance, pathMaxAbs(p), out)
+	s.subs = appendSubpaths(s.subs[:0], p)
+	subs := s.subs
 	if len(style.Dashes) > 0 {
 		if dashed, ok := dashSubpaths(subs, style.Dashes, style.DashOffset, st.tol); ok {
 			subs = dashed
@@ -104,7 +129,20 @@ func (p Path) Stroke(style StrokeStyle, tolerance float32) Path {
 	for i := range subs {
 		st.strokeSubpath(&subs[i])
 	}
-	return out
+	st.out = nil
+}
+
+// Bytes returns the bytes of memory s keeps between calls.
+func (s *Stroker) Bytes() int {
+	st := &s.st
+	n := cap(st.segs)*int(unsafe.Sizeof(cseg{})) + cap(st.tans)*int(unsafe.Sizeof([2]v2{})) + cap(st.user) + cap(st.joins) +
+		(cap(st.verts)+cap(st.tmp)+cap(st.fwd)+cap(st.bwd))*int(unsafe.Sizeof(v2{})) +
+		cap(st.pcs)*int(unsafe.Sizeof(piece{})) + cap(st.qbuf)*int(unsafe.Sizeof(quadSub{})) +
+		cap(s.subs)*int(unsafe.Sizeof(subpath{}))
+	for _, sp := range s.subs[:cap(s.subs)] {
+		n += cap(sp.segs) * int(unsafe.Sizeof(cseg{}))
+	}
+	return n
 }
 
 // v2 is a float64 vector. Its arithmetic converts every product explicitly
@@ -278,20 +316,30 @@ type subpath struct {
 
 // pathSubpaths converts p to float64 subpaths. A Close adds the closing line
 // when the subpath does not end at its start.
-func pathSubpaths(p Path) []subpath {
-	var subs []subpath
+func pathSubpaths(p Path) []subpath { return appendSubpaths(nil, p) }
+
+// appendSubpaths is pathSubpaths appending to subs, whose elements beyond
+// its length lend their storage to the new ones.
+func appendSubpaths(subs []subpath, p Path) []subpath {
 	cur := -1
+	add := func(at Point) {
+		if n := len(subs); n < cap(subs) {
+			subs = subs[:n+1]
+			subs[n] = subpath{segs: subs[n].segs[:0], start: v2of(at)}
+		} else {
+			subs = append(subs, subpath{start: v2of(at)})
+		}
+		cur = len(subs) - 1
+	}
 	ensure := func(at Point) {
 		if cur < 0 {
-			subs = append(subs, subpath{start: v2of(at)})
-			cur = len(subs) - 1
+			add(at)
 		}
 	}
 	for s := range p.Segments() {
 		switch s.Verb {
 		case MoveTo:
-			subs = append(subs, subpath{start: v2of(s.P[0])})
-			cur = len(subs) - 1
+			add(s.P[0])
 			continue
 		case LineTo:
 			ensure(s.P[0])
@@ -372,26 +420,25 @@ func pathMaxAbs(p Path) float64 {
 	return m
 }
 
-// newStroker prepares a Stroke call. maxAbs is the largest absolute
-// coordinate of the path: the tolerance is raised to about two float32 ulps
-// of the largest output coordinate, below which it is meaningless and would
-// only inflate the output.
-func newStroker(style StrokeStyle, tolerance float32, maxAbs float64, out *Path) *stroker {
+// init prepares a Stroke call, keeping the scratch buffers of the last
+// one. maxAbs is the largest absolute coordinate of the path: the
+// tolerance is raised to about two float32 ulps of the largest output
+// coordinate, below which it is meaningless and would only inflate the
+// output.
+func (st *stroker) init(style StrokeStyle, tolerance float32, maxAbs float64, out *Path) {
 	h := f64(style.Width) / 2
 	tol := f64(tolerance)
 	if !(tol >= minFlattenTolerance) { // also catches NaN
 		tol = minFlattenTolerance
 	}
 	tol = max(tol, (maxAbs+h)*0x1p-22)
-	st := &stroker{
-		out:    out,
-		h:      h,
-		tol:    tol,
-		arcTol: strokeArcShare * tol,
-		join:   style.Join,
-		cap:    style.Cap,
-		miter2: f64(style.MiterLimit) * f64(style.MiterLimit),
-	}
+	st.out = out
+	st.h = h
+	st.tol = tol
+	st.arcTol = strokeArcShare * tol
+	st.join = style.Join
+	st.cap = style.Cap
+	st.miter2 = f64(style.MiterLimit) * f64(style.MiterLimit)
 	ft := max(strokeFlatShare*tol, minFlattenTolerance) * flattenSafety
 	st.flatTol, st.flatSq = ft, math.Sqrt(ft)
 	endTol := strokeEndShare * tol
@@ -400,7 +447,6 @@ func newStroker(style StrokeStyle, tolerance float32, maxAbs float64, out *Path)
 	// A turn of angle a drawn round instead of mitered or beveled moves the
 	// outline by at most h*(1/cos(a/2) - 1).
 	st.cosSmooth = 1 / (1 + endTol/h)
-	return st
 }
 
 // isCorner reports whether the turn from direction a to direction b (unit
