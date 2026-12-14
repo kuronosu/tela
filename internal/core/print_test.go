@@ -466,3 +466,119 @@ func TestPrintPageNumbers(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintSnapshotLiveState(t *testing.T) {
+	// A counter incremented in the window, with a Value read by a TextFn,
+	// is printed as it shows: the new count. The window's tree is left as
+	// it was: no build, no frame owed, no effect run again or cleaned up,
+	// the ref still on the window's element.
+	var (
+		ref                ElementRef
+		setCount           Setter[int]
+		val                *Value[int]
+		effects, cleanups  int
+		builds, itemBuilds int
+	)
+	item := func() Node {
+		itemBuilds++
+		UseEffect(func() func() { effects++; return func() { cleanups++ } })
+		return p(Class("print:font-bold"), Text("an item"))
+	}
+	app := Component(func() Node {
+		builds++
+		n, set := UseState(0)
+		setCount = set
+		val = UseValue(1)
+		ref = UseElementRef()
+		UseEffect(func() func() { effects++; return func() { cleanups++ } }, n)
+		return div(AttachRef(ref), Class("p-4"),
+			p(Text(fmt.Sprintf("Count: %d", n))),
+			p(TextFn(func() string { return fmt.Sprintf("Value %d", val.Get()) })),
+			Component(item),
+			div(Class("hidden print:block"), Text("Printed only")))
+	})
+	tr := newTestTree(t, 400, 300, app, nil)
+	tr.Frame()
+	tr.FlushEffects()
+	setCount.Set(5)
+	val.Set(7)
+	tr.Frame()
+	tr.FlushEffects()
+	frame, b0, i0, e0, c0 := tr.LastFrame(), builds, itemBuilds, effects, cleanups
+	bounds := ref.Bounds()
+
+	root := Snapshot(ref)
+	if root == nil {
+		t.Fatal("Snapshot of a mounted element is nil")
+	}
+	pages := paginate(t, 400, 600, root)
+	text := pdftest.Text(t, printPDF(t, pages, 400, 600))
+	for _, s := range []string{"Count: 5", "Value 7", "an item", "Printed only"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("the printed page has no %q: %q", s, text)
+		}
+	}
+	if builds != b0 || itemBuilds != i0 || effects != e0 || cleanups != c0 {
+		t.Errorf("printing built (%d, %d) or ran effects (%d) or cleanups (%d); want none of them again (%d, %d, %d, %d)",
+			builds, itemBuilds, effects, cleanups, b0, i0, e0, c0)
+	}
+	if tr.Dirty() || tr.LastFrame() != frame {
+		t.Error("printing left the window's tree with work to do, or another frame")
+	}
+	if got := ref.Bounds(); got != bounds || ref.element() == nil || ref.element().tree != tr {
+		t.Errorf("the ref moved: bounds %v, want %v, element %v", got, bounds, ref.element())
+	}
+	// The window goes on with its state.
+	setCount.Update(func(n int) int { return n + 1 })
+	tr.Frame()
+	if text := tr.Inspect(); !strings.Contains(dump(&text), "Count: 6") {
+		t.Errorf("the window after printing:\n%s", dump(&text))
+	}
+	if Snapshot(ElementRef{}) != nil {
+		t.Error("Snapshot of a ref attached to nothing is not nil")
+	}
+}
+
+func TestPrintSnapshotFromHandler(t *testing.T) {
+	// The window's Print button prints what the window shows after two
+	// clicks and some typing: the count and the field's value, which no
+	// prop holds (the field is uncontrolled).
+	var pages []PrintPage
+	var perr error
+	effects := 0
+	app := Component(func() Node {
+		n, set := UseState(0)
+		ref := UseElementRef()
+		UseEffect(func() func() { effects++; return nil }, n)
+		return div(AttachRef(ref), Class("flex flex-col gap-2 p-2"),
+			button(Key("inc"), Class("print:hidden h-[30px]"), On("click", func(MouseEvent) { set.Update(func(n int) int { return n + 1 }) }), Text("Add")),
+			p(Text(fmt.Sprintf("Count: %d", n))),
+			input(Key("f"), Class("h-[30px] w-[200px]"), DefaultValue("")),
+			button(Key("print"), Class("print:hidden h-[30px]"), On("click", func(MouseEvent) {
+				pages, perr = Paginate(Snapshot(ref), PrintOptions{Config: Config{Fonts: testFonts}, Paper: gfx.Size{W: 400, H: 600}})
+			}), Text("Print")))
+	})
+	x := newInput(t, app, 400, 300)
+	x.w.SetFocused(true)
+	x.b.Drain(x.h)
+	x.click(x.center("inc"))
+	x.click(x.center("inc"))
+	x.click(x.center("f"))
+	x.typeText("draft")
+	x.frame()
+	e0 := effects
+	x.click(x.center("print"))
+	if perr != nil || len(pages) != 1 {
+		t.Fatalf("Paginate in the handler: %d pages, %v", len(pages), perr)
+	}
+	text := pdftest.Text(t, printPDF(t, pages, 400, 600))
+	if !strings.Contains(text, "Count: 2") || !strings.Contains(text, "draft") || strings.Contains(text, "Print") {
+		t.Errorf("the printed page: %q; want the count of 2, the field's draft, no buttons", text)
+	}
+	if effects != e0 {
+		t.Errorf("printing ran %d effects", effects-e0)
+	}
+	if got := x.value("f"); got != "draft" {
+		t.Errorf("the field's value after printing is %q", got)
+	}
+}

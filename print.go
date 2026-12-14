@@ -22,7 +22,8 @@ import (
 // between lines of text and between boxes, as the break-before-*,
 // break-after-* and break-inside-* classes ask; [ExportPDF] writes the
 // pages as a PDF document whose text is text and whose shapes are vectors.
-// desktop.Print prints a [Document] with the OS's print dialog.
+// desktop.Print prints a [Document] with the OS's print dialog. [Snapshot]
+// prints a window as it shows now.
 
 // PDFOptions configures [Paginate] and [ExportPDF], with the names of
 // Puppeteer's page.pdf: the paper, its orientation, the margins and the
@@ -193,7 +194,7 @@ var errNoDocument = errors.New("tela: a nil *Document; make one with tela.Pagina
 //   - [PDFOptions] Header and Footer number the pages in their margins.
 func Paginate(root Component, opts PDFOptions) (doc *Document, err error) {
 	if root == nil {
-		return nil, errors.New("tela.Paginate(nil): give the component to print")
+		return nil, errors.New("tela.Paginate(nil): give the component to print (tela.Snapshot is nil for a ref attached to no mounted element)")
 	}
 	paper, err := opts.paper()
 	if err != nil {
@@ -235,6 +236,34 @@ func marginNode(f func(page, pages int) Node) func(page, pages int) core.Node {
 		return core.NodeOf(n)
 	}
 }
+
+// Snapshot returns the element ref is attached to (h.Ref), and everything
+// under it, as the window shows it now: the root to give [Paginate] or
+// [ExportPDF] to print the window's state. A component given to them is
+// mounted anew, from its first state; a snapshot is what the components
+// rendered, as a browser prints the page as it is.
+//
+// It is frozen: the elements with the props of their last build, the
+// texts as they read now (a TextFn's too), a text field's value. No
+// component runs again, so no hook, effect or handler does, and nothing
+// of the window changes: no build, no layout, no state. What is not in
+// the elements is not printed: scroll offsets, hover and focus, the
+// popovers and menus placed by aria.UseFloating, textures (empty); a
+// canvas draws again with its function. The element is the root of the
+// printed tree, so the text styles its ancestors pass down are not (the
+// document's RootClass is). Call it on the UI thread, in a handler or an
+// effect; it returns nil when ref is attached to no mounted element.
+//
+//	content := tela.UseElementRef()
+//	print := func() {
+//	    doc, err := tela.Paginate(tela.Snapshot(content), tela.PDFOptions{Format: "A4"})
+//	    if err == nil {
+//	        err = desktop.Print(doc, func(desktop.PrintResult, error) {})
+//	    }
+//	}
+//	return Div(Button(OnClick(print), Class("print:hidden"), Text("Print")),
+//	    Div(Ref(content), Class("p-6"), ...))
+func Snapshot(ref ElementRef) Node { return core.Snapshot(ref) }
 
 // config returns the configuration of the tree of a document of root.
 func (o PDFOptions) config(root Component) (core.Config, error) {
