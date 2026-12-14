@@ -226,6 +226,7 @@ type fakePortal struct {
 	chooser     uint32 // FileChooser version; 0: no such interface
 	oldHandles  bool   // answer with a handle path of the portal's choosing
 	refuseOpens bool   // OpenURI and OpenFile return an error
+	print       uint32 // Print version (print_test.go); 0: no such interface
 }
 
 func startPortal(t *testing.T, addr string, chooserVersion uint32) *fakePortal {
@@ -304,6 +305,13 @@ func startPortal(t *testing.T, addr string, chooserVersion uint32) *fakePortal {
 				return dbus.MakeVariant(uint32(4)), nil
 			case iface == ifaceFileChooser && p.chooser > 0:
 				return dbus.MakeVariant(p.chooser), nil
+			case iface == ifacePrint:
+				p.mu.Lock()
+				v := p.print
+				p.mu.Unlock()
+				if v > 0 {
+					return dbus.MakeVariant(v), nil
+				}
 			}
 			return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", []any{iface + "." + name})
 		},
