@@ -99,6 +99,7 @@ type textSource struct {
 	cuts   map[*element]uint8
 	st     style
 	vp     viewport
+	rect   gfx.Rect
 	defRC  gfx.Color
 	ld     *loader
 
@@ -216,6 +217,10 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 	}
 	c.rootVP = vp
+	c.rootRect = gfx.Rect{X1: vp.w, Y1: vp.h}
+	if d.hasViewBox {
+		c.rootRect = d.viewBox
+	}
 	if t, ok := ownTransform(root); ok && t != gfx.Identity {
 		// usvg: the root's origin is resolved against its size, and is
 		// 50% 50% by default (CSS's initial value; other elements have
@@ -247,7 +252,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 		d.imagePixels = *ld.budget
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld}
+			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, rect: c.rootRect, defRC: d.defaultRootColor, ld: ld}
 		}
 	}
 	return d, nil
@@ -265,10 +270,46 @@ func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	n, ok := c.effects(n, st, vp)
-	if !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil {
+	empty := !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil
+	if bg, has := c.background(root, st); has && c.err == nil {
+		// Under the root's own effects, as usvg draws it.
+		g := node{kind: kindGroup, opacity: 1, children: []node{bg}}
+		if !empty {
+			g.children = append(g.children, n)
+		}
+		g.deps = depsOf(&g)
+		return g, true
+	}
+	if empty {
 		return node{}, false
 	}
 	return n, true
+}
+
+// background returns the root's background-color as a shape filling its
+// viewBox (or its size without one), as usvg draws it; Chromium also
+// fills the bars that preserveAspectRatio leaves.
+func (c *conv) background(root *element, st *style) (node, bool) {
+	d := declsOf(root)
+	if !d.hasBG {
+		return node{}, false
+	}
+	col := d.bg.c
+	if d.bg.current {
+		col = st.color
+	}
+	if !(col.A > 0) || c.rootRect.Empty() {
+		return node{}, false
+	}
+	var p gfx.Path
+	r := c.rootRect
+	p.MoveTo(gfx.Pt(r.X0, r.Y0))
+	p.LineTo(gfx.Pt(r.X1, r.Y0))
+	p.LineTo(gfx.Pt(r.X1, r.Y1))
+	p.LineTo(gfx.Pt(r.X0, r.Y1))
+	p.Close()
+	sh := &shape{path: p, bbox: r, fill: paintRes{kind: paintColor, color: col, alpha: 1}, stroke: paintRes{kind: paintNone}, order: [3]uint8{orderFill, orderStroke, orderMarkers}}
+	return node{kind: kindShape, sh: sh, opacity: 1}, true
 }
 
 // tree returns the render tree to draw with the fonts of opts: Parse's, or
@@ -293,7 +334,7 @@ func (d *Doc) tree(opts *Options) *node {
 			return t.root
 		}
 	}
-	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld}
+	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, rootRect: s.rect, fonts: fonts, ld: s.ld}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
 	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}

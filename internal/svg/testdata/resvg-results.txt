@@ -489,11 +489,11 @@ masking/mask/invisible-child-1	pass	mean=0.000 bad=0.000%
 masking/mask/invisible-child-2	pass	mean=0.000 bad=0.000%
 masking/mask/mask-mode-as-attribute	pass	mean=0.002 bad=0.000%
 masking/mask/mask-mode-on-mask-with-mask	pass	mean=0.002 bad=0.000%
-masking/mask/mask-mode-on-shared-mask	fail	mean=52.702 bad=40.000%
+masking/mask/mask-mode-on-shared-mask	pass	mean=0.002 bad=0.000%
 masking/mask/mask-mode-with-an-invalid-value	pass	mean=0.002 bad=0.000%
-masking/mask/mask-mode-with-multiple-values	fail	mean=84.322 bad=64.000%
-masking/mask/mask-mode=alpha	fail	mean=84.322 bad=64.000%
-masking/mask/mask-mode=luminance	fail	mean=84.322 bad=64.000%
+masking/mask/mask-mode-with-multiple-values	pass	mean=0.002 bad=0.000%
+masking/mask/mask-mode=alpha	pass	mean=0.002 bad=0.000%
+masking/mask/mask-mode=luminance	pass	mean=0.002 bad=0.000%
 masking/mask/mask-on-child	pass	mean=0.202 bad=0.000%
 masking/mask/mask-on-self	fail	mean=44.000 bad=64.000%
 masking/mask/mask-on-self-with-mask-type=alpha	fail	mean=44.054 bad=60.600%
@@ -1259,8 +1259,8 @@ structure/style/universal-selector	pass	mean=0.000 bad=0.000%
 structure/style/unresolved-class-selector	pass	mean=0.000 bad=0.000%
 structure/style/uppercase-type	pass	mean=0.002 bad=0.000%
 structure/svg/attribute-value-via-ENTITY-reference	pass	mean=0.000 bad=0.000%
-structure/svg/background-color	fail	mean=21.771 bad=34.680%
-structure/svg/background-color-with-viewbox	fail	mean=21.771 bad=34.680%
+structure/svg/background-color	pass	mean=0.002 bad=0.000%
+structure/svg/background-color-with-viewbox	pass	mean=0.002 bad=0.000%
 structure/svg/deeply-nested-svg	pass	mean=0.008 bad=0.000%
 structure/svg/elements-via-ENTITY-reference-1	pass	mean=0.000 bad=0.000%
 structure/svg/elements-via-ENTITY-reference-2	pass	mean=0.000 bad=0.000%
