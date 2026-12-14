@@ -108,7 +108,7 @@ func (e *graphRun) lighting(out []uint8, rect image.Rectangle, in []uint8, op *g
 			vt := func(o int) float64 { return float64((below[x+o] - above[x+o]) * diffScale) }
 			sumX := float64(hz(above)*aw) + float64(hz(center)*2) + float64(hz(below)*bw)
 			slopeX[x] = float64(sumX * rowsScale)
-			slopeY[x] = float64((vt(0)+float64(vt(1)*2)+vt(2))*0.25)
+			slopeY[x] = float64((vt(0) + float64(vt(1)*2) + vt(2)) * 0.25)
 		}
 		colDiff := func(x int) float64 { return float64(diffScale * (below[x+1] - above[x+1])) }
 		if w == 1 {

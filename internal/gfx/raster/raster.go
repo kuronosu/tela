@@ -149,8 +149,8 @@ type Renderer struct {
 	// filters read.
 	surfBounds image.Rectangle
 
-	dfs   []devFilter // device filters of the open filter layers
-	kw    []int64     // kernel weights of dfs
+	dfs []devFilter // device filters of the open filter layers
+	kw  []int64     // kernel weights of dfs
 	// Filter graphs (graph.go): the open graph layers, and scratch of
 	// their evaluation.
 	gls    []graphLayer
@@ -158,8 +158,8 @@ type Renderer struct {
 	gneed  []bool
 	gkw    []int64
 	gmorph []uint8
-	blurS blurScratch
-	shd   shadowScratch
+	blurS  blurScratch
+	shd    shadowScratch
 
 	// Path flattening state; emitFn is the method value of emit, created
 	// once so that flattening does not allocate.
