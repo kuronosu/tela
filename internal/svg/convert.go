@@ -20,6 +20,7 @@ const (
 	kindGroup nodeKind = iota
 	kindShape
 	kindGlyphs // laid out text (textnode.go)
+	kindImage  // an image element (image.go)
 )
 
 // node is a group or a shape of the render tree.
@@ -38,6 +39,7 @@ type node struct {
 	children    []node     // groups
 	sh          *shape     // shapes
 	gl          *glyphNode // glyphs
+	img         *imageNode // images
 	deps        uint8      // root dependencies of the subtree (fromRoot* bits)
 }
 
@@ -79,6 +81,9 @@ type conv struct {
 	inst      []instFrame
 	textChars int
 	glyphs    int
+
+	// ld loads the document's images (image.go).
+	ld *loader
 }
 
 // instFrame is a use instance being converted: its content inherits from
@@ -201,6 +206,11 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	case "text":
 		var ok bool
 		if n, ok = c.textNode(e, &st, vp); !ok {
+			return node{}, false
+		}
+	case "image":
+		var ok bool
+		if n, ok = c.imageNode(e, &st, vp); !ok {
 			return node{}, false
 		}
 	default:
@@ -652,11 +662,13 @@ type bboxAcc struct {
 }
 
 func (a *bboxAcc) add(n *node, m gfx.Affine, hasM bool) {
-	if n.kind == kindGlyphs {
-		if !n.gl.hasBBox {
+	if n.kind == kindGlyphs || n.kind == kindImage {
+		var r gfx.Rect
+		if n.kind == kindImage {
+			r = n.img.bbox
+		} else if r = n.gl.bbox; !n.gl.hasBBox {
 			return
 		}
-		r := n.gl.bbox
 		if hasM {
 			r = m.TransformRect(r)
 		}

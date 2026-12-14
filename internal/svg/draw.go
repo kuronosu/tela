@@ -175,6 +175,9 @@ func (dr *drawer) node(n *node) {
 	if n.kind == kindGlyphs && len(n.gl.parts) == 0 {
 		return
 	}
+	if n.kind == kindImage && n.img.hidden {
+		return
+	}
 	// Order (CSS): transform, viewport clip, clip-path, then mask and
 	// opacity in one layer.
 	if n.hasT {
@@ -204,6 +207,8 @@ func (dr *drawer) node(n *node) {
 		dr.shape(n.sh, fill, stroke, st, opacity)
 	case kindGlyphs:
 		dr.glyphs(n.gl, opacity)
+	case kindImage:
+		dr.image(n.img)
 	default:
 		for i := range n.children {
 			dr.node(&n.children[i])
