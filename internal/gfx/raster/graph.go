@@ -150,7 +150,13 @@ func (r *Renderer) pushGraphLayer(i int, c gfx.PushLayer, op uint8) {
 		r.narrow(image.Rectangle{})
 		return
 	}
-	gl, surf := r.graphSpace(c.Filters, r.bound.Intersect(bbDev))
+	// The cut: the clips around the layer, within the destination (resvg
+	// cuts filter regions to its canvas, grown by twice its size).
+	lim := r.bound
+	if r.target != nil {
+		lim = lim.Intersect(r.target.Rect)
+	}
+	gl, surf := r.graphSpace(c.Filters, lim)
 	if surf.Empty() {
 		r.narrow(image.Rectangle{})
 		return
@@ -171,8 +177,8 @@ func (r *Renderer) pushGraphLayer(i int, c gfx.PushLayer, op uint8) {
 }
 
 // graphSpace returns the filter space of a graph layer under the current
-// transform and its surface. lim holds the device pixels the layer can
-// composite in any region (the clips around it, within its bounds).
+// transform and its surface: the graphs' regions within lim (device
+// pixels, region independent) grown by graphCutMargin times its size.
 func (r *Renderer) graphSpace(fs []gfx.Filter, lim image.Rectangle) (gl graphLayer, surf image.Rectangle) {
 	gs := make([]*gfx.FilterGraph, len(fs))
 	for k, f := range fs {

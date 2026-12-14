@@ -463,81 +463,87 @@ func morphLines(dst []uint8, drect image.Rectangle, src []uint8, srect, span ima
 	if drect.Empty() {
 		return
 	}
-	// Positions along the line: those of dst, extended by r; values
-	// outside span are 0.
-	var d0, d1, s0, s1, lines, l0 int
-	if horiz {
-		d0, d1, s0, s1, lines, l0 = drect.Min.X, drect.Max.X, span.Min.X, span.Max.X, drect.Dy(), drect.Min.Y
+	span = span.Intersect(srect)
+	// Positions along the line (x, or y): those of dst, extended by r;
+	// values outside span are 0. sstep and dstep are the strides of src
+	// and dst along the line.
+	d0, d1, s0, s1, lines := drect.Min.X, drect.Max.X, span.Min.X, span.Max.X, drect.Dy()
+	sstep, dstep := 4, 4
+	base := func(l int) (si, di int) {
+		y := drect.Min.Y + l
+		return 4*(y-srect.Min.Y)*srect.Dx() - 4*srect.Min.X, 4 * l * drect.Dx()
+	}
+	if !horiz {
+		d0, d1, s0, s1, lines = drect.Min.Y, drect.Max.Y, span.Min.Y, span.Max.Y, drect.Dx()
+		sstep, dstep = 4*srect.Dx(), 4*drect.Dx()
+		base = func(l int) (si, di int) {
+			x := drect.Min.X + l
+			return 4*(x-srect.Min.X) - 4*srect.Min.Y*srect.Dx(), 4 * l
+		}
+	}
+	inLines := func(l int) bool {
+		if horiz {
+			y := drect.Min.Y + l
+			return y >= span.Min.Y && y < span.Max.Y
+		}
+		x := drect.Min.X + l
+		return x >= span.Min.X && x < span.Max.X
+	}
+	// A radius beyond the farthest pair of a dst and a span position
+	// changes nothing more: every window then covers all of span and
+	// something outside it.
+	if s1 > s0 {
+		r = min(r, max(d1-1-s0, s1-1-d0, 0)+1)
 	} else {
-		d0, d1, s0, s1, lines, l0 = drect.Min.Y, drect.Max.Y, span.Min.Y, span.Max.Y, drect.Dx(), drect.Min.X
+		r = min(r, 1)
 	}
-	if span.Empty() {
-		s0, s1 = 0, 0
-	}
-	// A radius beyond the line changes nothing more: every window covers
-	// the whole line and something outside it.
-	r = min(r, (d1-d0)+(s1-s0)+1)
 	n := d1 - d0 + 2*r
 	win := 2*r + 1
 	buf := grow(scratch, 3*4*n)
 	vals, g, h := buf[:4*n], buf[4*n:8*n], buf[8*n:12*n]
-	op := func(a, b uint8) uint8 {
-		if dilate {
-			return max(a, b)
-		}
-		return min(a, b)
-	}
 	for l := range lines {
-		// The line's values at positions d0-r ... d1+r-1.
+		si, di := base(l)
 		clear(vals)
-		for t := range n {
-			pos := d0 - r + t
-			if pos < s0 || pos >= s1 {
-				continue
+		if inLines(l) {
+			// The line's values at positions d0-r ... d1+r-1.
+			p0, p1 := max(s0, d0-r), min(s1, d1+r)
+			for p := p0; p < p1; p++ {
+				o, t := si+p*sstep, 4*(p-d0+r)
+				copy(vals[t:t+4], src[o:o+4])
 			}
-			var x, y int
-			if horiz {
-				x, y = pos, l0+l
+		}
+		// g: running extremes from the start of each block of win
+		// values; h: from the end.
+		for t := 0; t < 4*n; t += 4 * win {
+			e := min(t+4*win, 4*n)
+			copy(g[t:t+4], vals[t:t+4])
+			copy(h[e-4:e], vals[e-4:e])
+			if dilate {
+				for k := t + 4; k < e; k++ {
+					g[k] = max(g[k-4], vals[k])
+				}
+				for k := e - 5; k >= t; k-- {
+					h[k] = max(h[k+4], vals[k])
+				}
 			} else {
-				x, y = l0+l, pos
-			}
-			if !(image.Point{x, y}).In(srect) {
-				continue
-			}
-			j := 4 * ((y-srect.Min.Y)*srect.Dx() + x - srect.Min.X)
-			copy(vals[4*t:4*t+4], src[j:j+4])
-		}
-		// g: prefix extremes within blocks of win; h: suffix extremes.
-		for t := range n {
-			for c := range 4 {
-				v := vals[4*t+c]
-				if t%win != 0 {
-					v = op(g[4*(t-1)+c], v)
+				for k := t + 4; k < e; k++ {
+					g[k] = min(g[k-4], vals[k])
 				}
-				g[4*t+c] = v
-			}
-		}
-		for t := n - 1; t >= 0; t-- {
-			for c := range 4 {
-				v := vals[4*t+c]
-				if (t+1)%win != 0 && t+1 < n {
-					v = op(h[4*(t+1)+c], v)
+				for k := e - 5; k >= t; k-- {
+					h[k] = min(h[k+4], vals[k])
 				}
-				h[4*t+c] = v
 			}
 		}
+		// The window [t, t+2r] of the extended line.
 		for t := range d1 - d0 {
-			// The window [t, t+2r] of the extended line.
-			a, b := t, t+2*r
-			var x, y int
-			if horiz {
-				x, y = d0+t, l0+l
-			} else {
-				x, y = l0+l, d0+t
-			}
-			o := 4 * ((y-drect.Min.Y)*drect.Dx() + x - drect.Min.X)
+			o := di + t*dstep
+			a, b := 4*t, 4*(t+2*r)
 			for c := range 4 {
-				dst[o+c] = op(h[4*a+c], g[4*b+c])
+				if dilate {
+					dst[o+c] = max(h[a+c], g[b+c])
+				} else {
+					dst[o+c] = min(h[a+c], g[b+c])
+				}
 			}
 		}
 	}
