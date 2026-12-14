@@ -89,7 +89,12 @@ import (
 // flow ends at the page's end, which the row's fragment fills. When an
 // item cannot break where it may (a monolithic item taller than what is
 // left, a line its widows keep), the break is not one the row may break
-// at, and the page ends before the row if a gap fits. A forced break
+// at, and the page ends before the row if a gap fits; but an item that
+// starts on the page after the row's line (the content box of a flex
+// container on one line, else the items' highest margin edge: an
+// alignment or a margin between) and cannot break where it may, or only
+// where it avoids, goes whole to the next page, where it starts at the
+// top, as Chromium breaks before it. A forced break
 // inside an item breaks the row there even when it fits the page (the
 // other items go on to their ends); a break value before an item's first
 // child or after its last one (through the paddings and rows around it)
@@ -697,13 +702,15 @@ type pageFlow struct {
 
 // pageRow is a row of a flow: a flex line or a grid row whose items are
 // side by side, each a flow of its own, from the items' top to their
-// bottom (y0, y1), in container box (an index in pageGeom.boxes). items
-// are in tree order, x0 and x1 their border boxes' sides, byX their
-// indices from left to right; forced is where the first forced break
-// inside an item is (+Inf for none).
+// bottom (y0, y1), in container box (an index in pageGeom.boxes); line is
+// where the line starts (the container's content box on one flex line,
+// else the items' highest margin edge). items are in tree order, x0 and x1
+// their border boxes' sides, byX their indices from left to right; forced
+// is where the first forced break inside an item is (+Inf for none).
 type pageRow struct {
 	box    int
 	y0, y1 float32
+	line   float32
 	items  []*pageFlow
 	x0, x1 []float32
 	byX    []int
@@ -1066,19 +1073,29 @@ func (g *pageGeom) pick(f *pageFlow, gaps []gap, forced bool, top, limit float32
 // end of a page whose part of f starts at top: each item breaks on its
 // own, from the row's top (or the page's), as Chromium breaks the items of
 // a flex line or a grid row (parallel flows), and the page's part of f
-// ends at limit (the row's fragment fills the page). With strict, every
-// item must end on the page or break where it may (one that cannot, a
-// monolithic item taller than what is left, moves the row to the next
-// page); the break is avoided when an item's is, or when a box of f with
+// ends at limit (the row's fragment fills the page). An item that starts
+// after the row's line and cannot break where it may, or only where it
+// avoids, goes whole to the next page. With strict, every other item must
+// end on the page or break where it may (one that cannot, a monolithic
+// item taller than what is left, moves the row to the next page); the
+// break is avoided when an item's is, or when a box of f with
 // break-inside: avoid goes on across the row.
 func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32, strict bool) flowBreak {
-	y0 := max(row.y0, top)
+	y0, line := max(row.y0, top), max(row.line, top)
 	rc := &rowCut{row: row, items: make([]*flowCut, len(row.items))}
 	nexts := make([]*flowAt, len(row.items))
 	b := flowBreak{end: limit, brk: rc, ok: true}
 	more := false
 	for k, it := range row.items {
 		sub, next, ok, av := g.cut(it, flowAt{y: y0}, limit-y0)
+		if (!ok || av) && it.y0 > line+printEps && it.y0 < limit-printEps {
+			// An item that starts inside the page, after the row's line
+			// (its margin, or its alignment, between), and cannot break
+			// where it may on it goes whole to the next page (its top
+			// there), as Chromium breaks before it: its part shows nothing
+			// of it.
+			sub, next, ok, av = &flowCut{f: it, top: y0, end: it.y0}, &flowAt{y: it.y0}, true, false
+		}
 		if strict && !ok {
 			return flowBreak{}
 		}
@@ -1420,9 +1437,14 @@ func (t *Tree) pageRows(bx *Box, doc *scroller) []*pageRow {
 				right = max(right, u.X1)
 			}
 		}
-		row := &pageRow{y0: float32(math.Inf(1)), y1: float32(math.Inf(-1))}
+		row := &pageRow{y0: float32(math.Inf(1)), y1: float32(math.Inf(-1)), line: float32(math.Inf(1))}
 		for _, i := range g {
-			row.y0, row.y1 = min(row.y0, bx.kids[i].u.Y0), max(row.y1, bx.kids[i].u.Y1)
+			k := bx.kids[i]
+			row.y0, row.y1 = min(row.y0, k.u.Y0), max(row.y1, k.u.Y1)
+			row.line = min(row.line, k.u.Y0-k.ld.Layout().Margin.Top)
+		}
+		if bx.ls.Display == layout.DisplayFlex && bx.ls.FlexWrap == layout.NoWrap {
+			row.line = min(row.line, contentRect(bx.u, bx.ld.Layout()).Y0)
 		}
 		if out == nil {
 			out = make([]*pageRow, len(bx.kids))

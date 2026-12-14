@@ -747,6 +747,47 @@ func TestPrintParallelFlows(t *testing.T) {
 			"300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"},
 			[]string{"50: 0-20 ff00ff, 20-50 00ff00, 50-300 ffffff", "300: 0-20 ffffff, 20-50 00ff00, 50-300 ffffff"})
 	})
+	t.Run("item that cannot break", func(t *testing.T) {
+		// An item that starts inside the page after the row's line (its
+		// alignment or its margin between) and cannot break where it may
+		// on it (its first box or line does not fit, its widows, its
+		// break-inside: avoid) goes whole to the top of the next page, as
+		// Chromium breaks before it; at the line's top, it moves the row.
+		y := func(classes string, kids ...Child) Node {
+			return div(append([]Child{Class("flex-1 bg-[#ffff00] " + classes)}, kids...)...)
+		}
+		end := "flex items-end"
+		first := []string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 ffffff"}
+		for _, c := range []struct {
+			name      string
+			row, item Node
+			page2     string
+		}{
+			{"first box", nil, y("", block("150", "bg-[#00ffff]"), block("50", "bg-[#008080]")), "300: 0-150 00ffff, 150-200 008080, 200-300 ffffff"},
+			{"first line", nil, y("pt-[20px] pb-[10px]", lines(8, "text-[#ffff00]")), "300: 0-190 ffff00, 190-300 ffffff"},
+			{"orphans", nil, y("", lines(9, "text-[#ffff00]")), "300: 0-180 ffff00, 180-300 ffffff"},
+			{"break-inside: avoid", nil, y("break-inside-avoid", block("30", "bg-[#00ffff]"), block("170", "bg-[#008080]")), "300: 0-30 00ffff, 30-200 008080, 200-300 ffffff"},
+			{"margin", div(Class(flex), left(3, "flex-1"), y("mt-[160px]", block("100", "bg-[#00ffff]"))), nil, "300: 0-100 00ffff, 100-300 ffffff"},
+		} {
+			row := c.row
+			if row == nil {
+				row = div(Class(end), left(3, "flex-1"), c.item)
+			}
+			want(t, pagesOf(t, div(sp, row)), first, []string{"100: 0-240 ff00ff, 240-300 ffffff", c.page2})
+		}
+		// Every item: the row's fragment fills the page.
+		row := div(Class("flex items-start bg-[#808080]"), div(Class("flex-1 mt-[150px] bg-[#0000ff]"), block("100", "bg-[#00ffff]")),
+			div(Class("flex-1 mt-[170px] bg-[#ffff00]"), block("60", "bg-[#008080]")))
+		want(t, pagesOf(t, div(sp, row, block("30", "bg-[#00ff00]"))), []string{"100: 0-100 cccccc, 100-300 808080", "300: 0-100 cccccc, 100-300 808080"},
+			[]string{"100: 0-100 00ffff, 100-130 00ff00, 130-300 ffffff", "300: 0-60 008080, 60-100 808080, 100-130 00ff00, 130-300 ffffff"})
+		// At the line's top: the row moves.
+		moves := [][]string{{"100: 0-100 cccccc, 100-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff"}, nil,
+			{"100: 0-120 ff00ff, 120-300 ffffff", "300: 0-300 ffffff"}}
+		moves[1] = []string{"100: 0-240 ff00ff, 240-300 0000ff", "300: 0-150 ffff00, 150-250 00ffff, 250-300 ffffff"}
+		want(t, pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), y("pt-[150px]", block("100", "bg-[#00ffff]"))))), moves...)
+		moves[1] = []string{"100: 0-240 ff00ff, 240-300 0000ff", "300: 0-250 ffff00, 250-300 ffffff"}
+		want(t, pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), y("pt-[190px]", lines(3, "text-[#ffff00]"))))), moves...)
+	})
 	t.Run("item below the page's end", func(t *testing.T) {
 		// An item that starts after the page's end keeps its offset from
 		// it on the next page (items-end).
