@@ -273,6 +273,8 @@ func fmtFilters(fs []Filter) string {
 			parts[i] = "drop-shadow(" + fmtPt(f.Offset) + " " + fmtF(f.StdDev) + " " + f.Color.String() + ")"
 		case ColorMatrix:
 			parts[i] = "matrix" + fmtList(f.M[:])
+		case *FilterGraph:
+			parts[i] = fmt.Sprintf("graph(%s %d primitives)", fmtRect(f.Region), len(f.Prims))
 		}
 	}
 	return "[" + strings.Join(parts, " ") + "]"
