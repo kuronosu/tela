@@ -669,6 +669,24 @@ func TestPrintParallelFlows(t *testing.T) {
 			[]string{"5: 0-250 808080, 250-300 00ff00", "50: 0-240 ff00ff, 240-250 808080, 250-300 00ff00",
 				"300: 0-60 ffff00, 60-250 808080, 250-300 00ff00"})
 	})
+	t.Run("forced break in an item", func(t *testing.T) {
+		// A forced break inside an item breaks the row at the page's end
+		// even when the row fits the page: the other items go on to their
+		// ends.
+		item := div(Class("flex-1 bg-[#0000ff]"), block("40", "bg-[#ff00ff]"), block("40", "bg-[#ff00ff] break-before-page"))
+		p := pagesOf(t, div(sp, div(Class(flex), item, text(5, "flex-1")), block("30", "bg-[#00ff00]")))
+		want(t, p,
+			[]string{"100: 0-100 cccccc, 100-140 ff00ff, 140-300 0000ff", "300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"},
+			[]string{"100: 0-40 ff00ff, 40-70 00ff00, 70-300 ffffff", "300: 0-40 ffffff, 40-70 00ff00, 70-300 ffffff"})
+	})
+	t.Run("item below the page's end", func(t *testing.T) {
+		// An item that starts after the page's end keeps its offset from
+		// it on the next page (items-end).
+		p := pagesOf(t, div(sp, div(Class("flex items-end"), left(3, "flex-1"), block("40", "flex-1 bg-[#ffff00]"))))
+		want(t, p,
+			[]string{"100: 0-100 cccccc, 100-220 ff00ff, 220-300 0000ff", "300: 0-100 cccccc, 100-300 ffffff"},
+			[]string{"100: 0-240 ff00ff, 240-300 ffffff", "300: 0-120 ffffff, 120-160 ffff00, 160-300 ffffff"})
+	})
 	t.Run("nested rows", func(t *testing.T) {
 		// A row in an item of a row: its items break on their own too.
 		inner := div(Class(flex), left(3, "flex-1 bg-transparent"), lines(5, "flex-1 bg-[#00ffff] text-[#00ffff]"))

@@ -89,7 +89,10 @@ import (
 // flow ends at the page's end, which the row's fragment fills. When an
 // item cannot break where it may (a monolithic item taller than what is
 // left, a line its widows keep), the break is not one the row may break
-// at, and the page ends before the row if a gap fits. The next page shows
+// at, and the page ends before the row if a gap fits. A forced break
+// inside an item breaks the row there even when it fits the page (the
+// other items go on to their ends); an item that starts after the page's
+// end keeps its offset from it on the next page. The next page shows
 // each item that goes on from where it broke, and what follows the row
 // below the tallest of these rests. Its part of the flow is shifted as if
 // the rests were one box ending where the row ends: PrintPage.Top, where
@@ -691,13 +694,15 @@ type pageFlow struct {
 // side by side, each a flow of its own, from the items' top to their
 // bottom (y0, y1), in container box (an index in pageGeom.boxes). items
 // are in tree order, x0 and x1 their border boxes' sides, byX their
-// indices from left to right.
+// indices from left to right; forced is where the first forced break
+// inside an item is (+Inf for none).
 type pageRow struct {
 	box    int
 	y0, y1 float32
 	items  []*pageFlow
 	x0, x1 []float32
 	byX    []int
+	forced float32
 }
 
 // gap is an interval between atoms where a page may break.
@@ -778,8 +783,8 @@ func (t *Tree) pageCuts() []pageCut {
 	g.doc = g.newFlow(0, docEnd)
 	t.pageWalk(g, t.rootBox, doc, g.doc, nil, -1)
 	t.rowGroups(g, doc, ph)
-	for _, f := range g.flows {
-		f.prepare()
+	for i := len(g.flows) - 1; i >= 0; i-- {
+		g.flows[i].prepare() // the items' flows before the rows'
 	}
 	var cuts []pageCut
 	at := flowAt{}
@@ -793,7 +798,7 @@ func (t *Tree) pageCuts() []pageCut {
 			break
 		}
 		c.room = ph - c.headH() - (end - top)
-		if nt := g.effTop(next); !(nt > top) || next.row == nil && nt >= docEnd-printEps {
+		if nt := g.effTop(next); !moved(&at, next) || next.row == nil && nt >= docEnd-printEps {
 			// The end (or float precision far down a document): with
 			// nothing after the page but empty space, the last page.
 			c.last = next.row == nil && nt >= docEnd-printEps && len(c.feet) == 0
@@ -868,6 +873,12 @@ func (g *pageGeom) cutIn(f *pageFlow, a flowAt, room float32, open bool) (*flowC
 	}
 	top := a.y
 	limit := top + room
+	if f != g.doc && top <= f.y0+printEps && f.y0 >= limit-printEps && limit > top+printEps {
+		// An item that starts at or after the page's end: nothing of it is
+		// on the page, and the next one shows it where it is from the
+		// page's end, as Chromium keeps the offset of an item in its row.
+		return &flowCut{f: f, top: top, end: limit}, &flowAt{y: limit}, true, false
+	}
 	// The gaps this page can end at: after something on it, up to its end,
 	// and up to the first forced break (not one with nothing after it).
 	gaps := f.gaps
@@ -883,6 +894,13 @@ func (g *pageGeom) cutIn(f *pageFlow, a flowAt, room float32, open bool) (*flowC
 			n, forced = n+1, true
 			break
 		}
+	}
+	if r := f.forcedRow(top, limit); r != nil && (!forced || r.y0 < gaps[n-1].g0-printEps) {
+		// A forced break inside an item of a row ends the item there, as
+		// Chromium breaks it: the row breaks at the page's end, each other
+		// item where it may, unless a forced break of f comes first.
+		b := g.cutRow(f, r, top, limit, false)
+		return &flowCut{f: f, top: top, end: b.end, brk: b.brk}, b.next, true, false
 	}
 	if !forced && f.y1 <= limit+printEps {
 		return &flowCut{f: f, top: top, end: f.y1}, nil, true, false
@@ -938,6 +956,41 @@ func (f *pageFlow) rowAcross(top, limit float32) *pageRow {
 		return f.rows[i]
 	}
 	return nil
+}
+
+// forcedRow returns the first row of f from top with a forced break
+// inside an item by limit, or nil.
+func (f *pageFlow) forcedRow(top, limit float32) *pageRow {
+	i, _ := slices.BinarySearchFunc(f.rows, top-printEps, func(r *pageRow, y float32) int { return cmpf(r.y0, y) })
+	for ; i < len(f.rows) && f.rows[i].y0 < limit-printEps; i++ {
+		if r := f.rows[i]; r.forced <= limit+printEps && r.forced > top+printEps {
+			return r
+		}
+	}
+	return nil
+}
+
+// moved reports whether b, where a flow goes on after a page, is past a,
+// where it went on before it: further down, in a row after it, or, in the
+// same row, with an item further on or ended. (Entering a row, its items
+// go on from where they broke, past its top.)
+func moved(a, b *flowAt) bool {
+	switch {
+	case a.row == nil && b.row == nil:
+		return b.y > a.y+printEps
+	case b.row == nil:
+		return b.y >= a.row.y1-printEps
+	case a.row == nil:
+		return b.row.y0 >= a.y-printEps
+	case a.row != b.row:
+		return b.row.y0 >= a.row.y1-printEps
+	}
+	for k, ia := range a.items {
+		if ib := b.items[k]; ia != nil && (ib == nil || moved(ia, ib)) {
+			return true
+		}
+	}
+	return false
 }
 
 // avoidsAt reports whether a box of f with break-inside: avoid goes on
@@ -1413,6 +1466,20 @@ func (f *pageFlow) prepare() {
 			r.byX[i] = i
 		}
 		slices.SortStableFunc(r.byX, func(a, b int) int { return cmpf(r.x0[a], r.x0[b]) })
+		r.forced = float32(math.Inf(1))
+		for _, it := range r.items {
+			// Its flow is prepared: pageCuts prepares the flows from the
+			// last, and an item's comes after the flow of its row.
+			for _, gp := range it.gaps {
+				if gp.forced && gp.g1 < it.y1-printEps {
+					r.forced = min(r.forced, gp.g0)
+					break
+				}
+			}
+			for _, ir := range it.rows {
+				r.forced = min(r.forced, ir.forced)
+			}
+		}
 	}
 	f.gaps = f.findGaps()
 }
@@ -1566,7 +1633,7 @@ func (g *pageGeom) placeRow(rc *rowCut, top, bottom float32, ends bool) {
 		}
 		g.place(sub, top, bottom, false)
 		it := rc.row.items[k]
-		if !ends || sub.end < it.y1-printEps || it.y1 < rc.row.y1-printEps {
+		if !ends || sub.end < it.y1-printEps || !g.stretched(rc.row, k) {
 			continue
 		}
 		if ext := bottom - (sub.at + it.y1 - sub.top); ext > printEps {
@@ -1580,6 +1647,19 @@ func (g *pageGeom) placeRow(rc *rowCut, top, bottom float32, ends bool) {
 			sub.frags[0].next = len(sub.frags)
 		}
 	}
+}
+
+// stretched reports whether item k of row is stretched to the row's height
+// (align-self stretch, or normal, with an auto height).
+func (g *pageGeom) stretched(row *pageRow, k int) bool {
+	it, c := g.boxes[row.items[k].item].bx, g.boxes[row.box].bx
+	a := it.ls.AlignSelf &^ layout.AlignSafe
+	if a == layout.AlignNormal {
+		a = c.ls.AlignItems &^ layout.AlignSafe
+	}
+	h := it.ls.Height.Unit
+	return (a == layout.AlignNormal || a == layout.AlignStretch) && (h == layout.UnitAuto || h == layout.UnitInitial) &&
+		it.u.Y0 <= row.y0+printEps && it.u.Y1 >= row.y1-printEps
 }
 
 // fragments returns the boxes of flow f that a fill below its part of a
