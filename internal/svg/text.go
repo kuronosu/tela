@@ -326,11 +326,10 @@ func countChars(t *telem) int {
 // charPos is the position of a character: absolute x, y and relative dx,
 // dy, each when set.
 type charPos struct {
-	x, y, dx, dy       float32
-	hasX, hasY         bool
-	hasDX, hasDY       bool
-	rotate             float32
-	hasRotate, rotated bool
+	x, y, dx, dy float32
+	hasX, hasY   bool
+	rotate       float32
+	hasRotate    bool
 }
 
 // positions returns the positions and rotations of the characters of root.
@@ -343,8 +342,8 @@ func (c *conv) positions(root *telem, total int, vp viewport) []charPos {
 			n := countChars(t)
 			c.positionList(t, "x", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.x, p.hasX = v, true })
 			c.positionList(t, "y", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.y, p.hasY = v, true })
-			c.positionList(t, "dx", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dx, p.hasDX = v, true })
-			c.positionList(t, "dy", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dy, p.hasDY = v, true })
+			c.positionList(t, "dx", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dx = v })
+			c.positionList(t, "dy", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dy = v })
 		}
 		for _, it := range t.items {
 			if it.el != nil {
@@ -471,7 +470,6 @@ type fontSpec struct {
 	kerning   bool
 	features  []featureSetting
 	numeric   string // font-variant-numeric
-	sizeAdj   float32
 	variation []variationSetting
 }
 
@@ -493,26 +491,24 @@ type decoStyle struct {
 
 // tspan is the style of the characters of one element (usvg's TextSpan).
 type tspan struct {
-	st              *style
-	font            fontSpec
-	size            float32
-	anchor          anchor
-	dominant        baseline
-	alignment       baseline
-	shifts          []bshift
-	letterSpacing   float32
-	wordSpacing     float32
-	textLength      float32
-	hasTextLength   bool
-	spacingGlyphs   bool // lengthAdjust="spacingAndGlyphs"
-	underline       *decoStyle
-	overline        *decoStyle
-	lineThrough     *decoStyle
-	visible         bool
-	lang            string
-	rtl             bool
-	bidiOverride    bool
-	verticalUpright int8 // glyph-orientation-vertical: -1 auto, else 0 or 90
+	st            *style
+	font          fontSpec
+	size          float32
+	anchor        anchor
+	dominant      baseline
+	alignment     baseline
+	shifts        []bshift
+	letterSpacing float32
+	wordSpacing   float32
+	textLength    float32
+	hasTextLength bool
+	spacingGlyphs bool // lengthAdjust="spacingAndGlyphs"
+	underline     *decoStyle
+	overline      *decoStyle
+	lineThrough   *decoStyle
+	visible       bool
+	lang          string
+	rtl           bool
 }
 
 // spanRange is a span in a chunk: bytes [start, end) of its text.
@@ -553,7 +549,6 @@ type textDesc struct {
 	chunks   []chunk
 	pos      []charPos
 	vertical bool
-	crisp    bool // text-rendering: optimizeSpeed
 	spans    []*tspan
 }
 
@@ -572,9 +567,6 @@ func (c *conv) describeText(e *element, st *style, up ancestry, vp viewport) *te
 		case "tb", "tb-rl", "vertical-rl", "vertical-lr":
 			d.vertical = true
 		}
-	}
-	if v, _, ok := root.anc.find(tTextRendering); ok && v == "optimizeSpeed" {
-		d.crisp = true
 	}
 	var b collector
 	b.d, b.c, b.vp = d, c, vp
@@ -753,9 +745,6 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 	if v, _, ok := a.find(tDirection); ok && v == "rtl" {
 		sp.rtl = true
 	}
-	if v, _, ok := a.find(tUnicodeBidi); ok && (v == "bidi-override" || v == "isolate-override") {
-		sp.bidiOverride = true
-	}
 	for _, e := range a {
 		if v, ok := e.attr("xml:lang"); ok {
 			sp.lang = v
@@ -764,15 +753,6 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 		if v, ok := e.attr("lang"); ok {
 			sp.lang = v
 			break
-		}
-	}
-	sp.verticalUpright = -1
-	if v, _, ok := a.find(tGlyphOrientationVertical); ok {
-		switch strings.TrimSuffix(v, "deg") {
-		case "0":
-			sp.verticalUpright = 0
-		case "90":
-			sp.verticalUpright = 90
 		}
 	}
 	return sp
@@ -890,11 +870,6 @@ func (c *conv) fontOf(t *telem) fontSpec {
 	}
 	if v, _, ok := a.find(tFontVariationSettings); ok {
 		f.variation = parseVariationSettings(v)
-	}
-	if v, _, ok := a.find(tFontSizeAdjust); ok && v != "none" {
-		if n, ok := parseNumber(v); ok && n >= 0 {
-			f.sizeAdj = float32(n)
-		}
 	}
 	return f
 }
