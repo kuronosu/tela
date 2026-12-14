@@ -151,7 +151,7 @@ type painter struct {
 	targets  []target
 	acts     []uint8 // scratch of paintHoisted
 	// Pages (print.go): page is the page, from 1, whose fragments below
-	// its part of the document fragmentList paints (0: the document's
+	// its parts of the document fillList paints (0: the document's
 	// list), and stitch the box split across pages whose decorations
 	// paintSelf paints, nil for none.
 	page   int
