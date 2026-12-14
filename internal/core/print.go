@@ -207,6 +207,13 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 	for i := 1; i < MaxRenderFrames && t.Dirty(); i++ {
 		t.Frame()
 	}
+	if t.snapScroll() {
+		// The scroll containers of a Snapshot at their offsets in the
+		// window, now that their extents are known (printsnap.go).
+		for i := 0; i < MaxRenderFrames && t.Dirty(); i++ {
+			t.Frame()
+		}
+	}
 	limit := opts.AsyncLimit
 	if limit <= 0 {
 		limit = DefaultAsyncWait
