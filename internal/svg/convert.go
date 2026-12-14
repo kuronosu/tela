@@ -72,12 +72,10 @@ type conv struct {
 	rootVP           viewport
 
 	// Text (text.go): fonts lays it out (nil: text is not drawn); the
-	// document has some; the root dependencies of its paints; the use
-	// instances being converted, for the ancestry of text content; the
-	// characters and glyphs so far.
+	// document has some; the use instances being converted, for the
+	// ancestry of text content; the characters and glyphs so far.
 	fonts     *text.Collection
 	hasText   bool
-	textDeps  uint8
 	inst      []instFrame
 	textChars int
 	glyphs    int
