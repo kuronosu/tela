@@ -537,6 +537,25 @@ func TestPrintTableGroupsOfOneTable(t *testing.T) {
 	if c := p1.RGBAAt(10, 55); c == (color.RGBA{255, 0, 255, 255}) || c == (color.RGBA{0, 255, 255, 255}) {
 		t.Errorf("a section's heading row is repeated below the header on page 2: %v", c)
 	}
+	// The first header group counts through display: contents wrappers,
+	// as Chromium lays a table out (they leave no box): in a wrapper of
+	// its own, or as the heading row of the body's first section, it is
+	// the table's header, and repeats above the rows of the later
+	// sections, whose heading rows are rows of the body.
+	for name, table := range map[string]Node{
+		"wrapper": div(Class("grid"),
+			div(Class("contents"), div(Class("table-header-group"), div(Class("h-[40px] bg-[#ff0000]")))),
+			section("bg-[#ff00ff]"), section("bg-[#00ffff]")),
+		"first section": div(Class("grid"), section("bg-[#ff0000]"), section("bg-[#00ffff]"), section("bg-[#ffff00]")),
+	} {
+		pages := paginate(t, 400, 1000, div(table))
+		if len(pages) != 2 {
+			t.Fatalf("%s: %d pages, want 2", name, len(pages))
+		}
+		if c := rasterPage(pages[1], 400, 1000).RGBAAt(10, 10); c != (color.RGBA{255, 0, 0, 255}) {
+			t.Errorf("%s: page 2 starts with %v, want the table's first header group", name, c)
+		}
+	}
 	// A group inside another group is rows of it: one header of 300px,
 	// taller than a quarter of the page, is not repeated, though each of
 	// its parts is shorter.

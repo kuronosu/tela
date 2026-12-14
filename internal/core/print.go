@@ -111,7 +111,11 @@ import (
 // As in CSS 2.1 (section 17.2) and Chromium, a table's header is its first
 // header group and its footer its first footer group: a later one (the
 // heading row of a section of the body) is rows of the body, and a group
-// inside another group is rows of the outer one. A table in a row of
+// inside another group is rows of the outer one. Groups count in tree
+// order through display: contents wrappers, which leave no box, as
+// Chromium counts them: the first header group in a wrapper of its own, or
+// the heading row of the body's first section, is the table's header,
+// repeated above the rows of the later sections. A table in a row of
 // another is a table of its own: a page inside both bodies repeats both
 // headers, the outer one first, and both footers, the inner one first.
 
