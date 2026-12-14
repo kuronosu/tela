@@ -197,8 +197,12 @@ func clusterScript(cluster []rune, def language.Script) language.Script {
 }
 
 // covers reports whether f has every character of the cluster that needs
-// a glyph.
+// a glyph. A last resort font covers nothing: its boxes only come after
+// every other font (the last tries of resolve).
 func covers(f *Face, cluster []rune) bool {
+	if f.tf.lastResort {
+		return false
+	}
 	any := false
 	for _, r := range cluster {
 		if isIgnorable(r) {

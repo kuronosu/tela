@@ -16,6 +16,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
+	"github.com/kuronosu/tela/internal/text"
 	"github.com/kuronosu/tela/internal/testutil/golden"
 )
 
@@ -109,7 +110,6 @@ type unsupportedFeature struct {
 }
 
 var unsupportedFeatures = []unsupportedFeature{
-	{"text", regexp.MustCompile(`<(text|tspan|textPath|tref)\b`)},
 	{"filter", regexp.MustCompile(`<filter\b|\bfilter\s*[=:]`)},
 	{"image", regexp.MustCompile(`<image\b|<feImage\b`)},
 	{"pattern", regexp.MustCompile(`<pattern\b`)},
@@ -121,11 +121,12 @@ var unsupportedFeatures = []unsupportedFeature{
 
 // resvgFonts is what resvg's test renderer loads for text: the font files
 // of fonts/ in sorted order and the family each generic name maps to
-// (integration/main.rs GLOBAL_FONTS). The text work passes it to the
-// renderer in resvgOptions.
+// (integration/main.rs GLOBAL_FONTS), registered in Collection, which
+// resvgOptions passes to the renderer.
 type resvgFonts struct {
 	Files                                         []string
 	Serif, SansSerif, Cursive, Fantasy, Monospace string
+	Collection                                    *text.Collection
 }
 
 // loadResvgFonts lists root/fonts like resvg does: the .ttf, .ttc, .otf and
@@ -146,6 +147,22 @@ func loadResvgFonts(root string) (resvgFonts, error) {
 		}
 	}
 	sort.Strings(f.Files)
+	c := text.NewCollection()
+	for _, p := range f.Files {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return resvgFonts{}, err
+		}
+		if _, err := c.Register(data, ""); err != nil {
+			return resvgFonts{}, fmt.Errorf("%s: %w", p, err)
+		}
+	}
+	c.SetGeneric("serif", f.Serif)
+	c.SetGeneric("sans-serif", f.SansSerif)
+	c.SetGeneric("cursive", f.Cursive)
+	c.SetGeneric("fantasy", f.Fantasy)
+	c.SetGeneric("monospace", f.Monospace)
+	f.Collection = c
 	return f, nil
 }
 
@@ -154,9 +171,8 @@ func loadResvgFonts(root string) (resvgFonts, error) {
 // resolve against the directory of its svg file (resvg's resources_dir),
 // which is c.dir.
 func resvgOptions(c resvgCase, fonts resvgFonts) Options {
-	_ = fonts
 	_ = c
-	return Options{CurrentColor: gfx.Black}
+	return Options{CurrentColor: gfx.Black, Fonts: fonts.Collection}
 }
 
 // resvgCase is one case of the suite.
