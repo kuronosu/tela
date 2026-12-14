@@ -299,7 +299,7 @@ type TextStyle struct {
 	// Variations are explicit axis values of variable fonts (CSS
 	// font-variation-settings).
 	Variations []Variation
-	Numeric  NumericVariant
+	Numeric    NumericVariant
 	// Language is a BCP 47 tag (HTML's lang, ADR-269), used by shaping
 	// (locl: the Japanese, Chinese or Korean forms of a pan-CJK font), by
 	// font fallback (Query.Lang: the CJK families of its region first) and
