@@ -256,6 +256,21 @@ func (f *Face) VariationGlyph(r, vs rune) (gfx.GlyphID, bool) {
 // HasRune reports whether the cmap maps r to a glyph.
 func (f *Face) HasRune(r rune) bool { return f.tf.HasRune(r) }
 
+var _ gfx.FontSource = (*Face)(nil)
+
+// FontSource implements gfx.FontSource: the font file, the index of the
+// font in it and the normalized coordinates of the instance (a synthetic
+// face gives those of its base; its outlines add the synthesis).
+func (f *Face) FontSource() (data []byte, index int, coords []float32) {
+	if len(f.coords) > 0 {
+		coords = make([]float32, len(f.coords))
+		for i, c := range f.coords {
+			coords[i] = float32(c) / (1 << 14)
+		}
+	}
+	return f.tf.file, f.tf.fileIndex, coords
+}
+
 // Advance returns the horizontal advance of glyph g in em, at the face's
 // coordinates. Variable advances are rounded to whole font units, as in
 // HarfBuzz.
@@ -296,13 +311,17 @@ func (f *Face) GlyphBounds(g gfx.GlyphID) gfx.Rect {
 	if b := f.tf.bitmapGlyph(g); b != nil {
 		return b.bounds
 	}
+	if s := f.svgGlyph(g); s != nil {
+		return s.bounds
+	}
 	return f.entry(g).bounds
 }
 
-// ColorGlyph implements gfx.Font for COLR (v0 and v1) glyphs and PNG
-// bitmap glyphs (CBDT, sbix), the latter drawn from the largest strike at
-// full resolution; rasterizers call ColorGlyphAt instead. SVG glyphs are
-// not supported: it returns nil for them, and they draw their outline.
+// ColorGlyph implements gfx.Font for COLR (v0 and v1) glyphs, PNG bitmap
+// glyphs (CBDT, sbix), the latter drawn from the largest strike at full
+// resolution (rasterizers call ColorGlyphAt instead), and SVG glyphs when
+// a renderer is registered (svgglyph.go); without one they draw their
+// outline.
 func (f *Face) ColorGlyph(g gfx.GlyphID, fg gfx.Color) *gfx.DisplayList {
 	return f.ColorGlyphAt(g, fg, 0)
 }
@@ -319,6 +338,9 @@ func (f *Face) ColorGlyphAt(g gfx.GlyphID, fg gfx.Color, ppem float32) *gfx.Disp
 	if b := f.tf.bitmapGlyph(g); b != nil {
 		return f.tf.bitmapList(b, ppem)
 	}
+	if s := f.svgGlyph(g); s != nil {
+		return f.svgList(s, g, fg)
+	}
 	return nil
 }
 
@@ -330,6 +352,9 @@ func (f *Face) ColorGlyphAt(g gfx.GlyphID, fg gfx.Color, ppem float32) *gfx.Disp
 func (f *Face) ColorGlyphUsesForeground(g gfx.GlyphID) bool {
 	c := f.color(g)
 	if c == nil {
+		if s := f.svgGlyph(g); s != nil {
+			return s.usesFG
+		}
 		return false
 	}
 	c.init(f, g, gfx.Black)

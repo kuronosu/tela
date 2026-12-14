@@ -127,7 +127,8 @@ type decls struct {
 	dashes                                              []length // nil: none
 	color, stopColor                                    colorVal
 	hidden, displayNone, overflowVisible, maskTypeAlpha bool
-	clipPath, mask                                      string // "" with the bit set: none
+	clipPath, mask                                      string     // "" with the bit set: none
+	texts                                               []textDecl // text properties (textprops.go)
 }
 
 func (d *decls) has(p prop) bool { return d.set&(1<<p) != 0 }
@@ -146,25 +147,39 @@ func declsOf(e *element) *decls {
 	for _, a := range e.attrs {
 		if p, ok := propNames[a.name]; ok {
 			d.declare(p, a.value)
+		} else if p, ok := textPropNames[a.name]; ok && !p.cssOnly() {
+			d.declareText(p, a.value)
 		}
 	}
 	st, hasStyle := e.attr("style")
 	for _, important := range [2]bool{false, true} {
 		for _, sd := range e.sheet {
 			if sd.important == important {
-				d.declare(propNames[sd.name], sd.value)
+				d.declareAny(sd.name, sd.value)
 			}
 		}
 		if hasStyle {
 			forEachDeclaration(st, func(name, value string, imp bool) {
-				if p, ok := propNames[strings.ToLower(name)]; ok && imp == important {
-					d.declare(p, value)
+				if imp == important {
+					d.declareAny(strings.ToLower(name), value)
 				}
 			})
 		}
 	}
 	e.decl = d
 	return d
+}
+
+// declareAny records a declaration of the property name (a CSS
+// declaration: the font shorthand included).
+func (d *decls) declareAny(name, value string) {
+	if p, ok := propNames[name]; ok {
+		d.declare(p, value)
+	} else if p, ok := textPropNames[name]; ok {
+		d.declareText(p, value)
+	} else if name == "font" {
+		d.declareText(numTextProps, value)
+	}
 }
 
 // forEachDeclaration splits a declaration block (a style attribute) into
@@ -238,6 +253,10 @@ func (d *decls) declare(p prop, value string) {
 	case pStrokeDashoffset:
 		d.dashOffset, ok = parseLength(value)
 	case pFontSize:
+		if f, named := namedFontSize(value); named {
+			d.fontSize = length{float32(f), uScale}
+			break
+		}
 		d.fontSize, ok = parseLength(value)
 		ok = ok && d.fontSize.v >= 0
 	case pStrokeLinecap:
@@ -435,6 +454,8 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 		switch d.fontSize.u {
 		case uPercent:
 			s.fontSize = float32(float64(d.fontSize.v) * float64(parent.fontSize) / 100)
+		case uScale:
+			s.fontSize = float32(float64(d.fontSize.v) * float64(parent.fontSize))
 		default:
 			s.fontSize = d.fontSize.resolve(axisX, viewport{}, parent.fonts())
 		}

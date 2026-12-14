@@ -25,10 +25,12 @@ const (
 	// And Skia makes the coverage of glyphs darker (its contrast and gamma for
 	// text), by the luminance of their color.
 	whyText = "edges, and Skia's contrast for text"
-	// What overlaps itself within a path adds its partial coverage in Tela's
-	// rasterizer: a line that comes back on itself, and the outlines of
-	// variable fonts, stroked or filled.
-	whyOverlap = "parts of a path that overlap: their partial coverage adds up"
+	// Strokes, of text above all, and outlines that overlap themselves (of
+	// variable fonts): both rasterizers cover their union, but Skia strokes
+	// curves with a few parabolas and joins them otherwise. At the worst
+	// pixels of these cells Tela is within 5 levels of 32 x 32 samples of its
+	// own outlines (measured when overlaps stopped adding up, ADR-325).
+	whyOutline = "the outlines of strokes and of overlapping contours, which Skia makes otherwise"
 	whyDashes  = "dashes along a curve: Skia measures them along a few lines, to half a pixel"
 	// Skia's software sampler, against weights in 1/256.
 	whyWeights  = "the weights of the neighboring pixels of an image, sixteenths in Skia"
@@ -87,7 +89,6 @@ var sceneBounds = map[string]bound{
 // chromiumBounds are the bounds of the cells that differ more than the others
 // of their scene.
 var chromiumBounds = map[string]bound{
-	"paths/arcTo":   {mean: 0.25, max: 105, why: whyOverlap}, // its first line
 	"paths/ellipse": {mean: 0.3, max: 80, why: whyEdges},
 	"paths/Path2D":  {mean: 0.25, max: 75, why: whyEdges},
 
@@ -96,7 +97,7 @@ var chromiumBounds = map[string]bound{
 	"gradients/line":          {mean: 0.5, max: 130, why: whyEdges},
 	"gradients/conic":         {mean: 0.4, max: 220, why: whySeam},
 	"gradients/text":          {mean: 0.35, max: 65, why: whyText},
-	"gradients/strokeText":    {mean: 0.7, max: 95, why: whyOverlap},
+	"gradients/strokeText":    {mean: 0.65, max: 80, why: whyOutline},
 	"gradients/radial skewed": {mean: 0.25, max: 50, why: whyEdges},
 
 	"patterns/shape":  {mean: 0.2, max: 65, why: whyEdges},
@@ -109,9 +110,9 @@ var chromiumBounds = map[string]bound{
 	"text/turned":            {mean: 1.55, max: 190, why: whyEmoji},
 	"text/faded":             {mean: 0.55, max: 80, why: whyEmoji},
 	"text/maxWidth":          {mean: 1.6, max: 60, why: whyText},
-	"text/strokeText":        {mean: 1.4, max: 155, why: whyOverlap},
+	"text/strokeText":        {mean: 1.35, max: 155, why: whyOutline},
 	"text/dashed strokeText": {mean: 3.2, max: 190, why: whyDashes},
-	"text/both":              {mean: 0.65, max: 125, why: whyOverlap},
+	"text/both":              {mean: 0.6, max: 90, why: whyOutline},
 
 	"images/stretched": {mean: 0.3, max: 15, why: whyWeights},
 	"images/minified":  {mean: 0.3, max: 15, why: whyWeights},
@@ -129,9 +130,7 @@ var chromiumBounds = map[string]bound{
 	// Tela's is within 51 levels of the same ellipse made of 20000 lines in
 	// Chromium, whose own is 177 from it.
 	"curves/ellipse ratio":    {mean: 0.2, max: 175, why: whyEdges},
-	"curves/ellipse flat":     {mean: 0.6, max: 120, why: whyOverlap},
-	"curves/ellipse thin":     {mean: 0.55, max: 110, why: whyOverlap},
-	"curves/quad sharp":       {mean: 0.15, max: 110, why: whyOverlap},
+	"curves/quad sharp":       {mean: 0.1, max: 70, why: whyOutline},
 	"curves/roundRect dashes": {mean: 0.65, max: 170, why: whyDashes},
 
 	"lines/wide circle":       {mean: 16.6, max: 185, kept: true, why: "a line wider than its circle: the HTML Standard covers its middle, where the inner outline of Skia's, turned inside out, leaves a hole"},
@@ -167,17 +166,18 @@ var chromiumBounds = map[string]bound{
 	"clips/copy":       {mean: 0.3, max: 75, why: whyEdges},
 	"clips/same twice": {mean: 0.25, max: 65, why: whyEdges},
 
-	"alpha/strokeText emoji": {mean: 0.75, max: 85, why: whyOverlap + "; " + whyText},
+	"alpha/strokeText":       {mean: 0.15, max: 45, why: whyOutline},
+	"alpha/strokeText emoji": {mean: 0.75, max: 85, why: whyOutline + "; " + whyText},
 	"alpha/text and emoji":   {mean: 0.35, max: 55, why: whyText},
 
 	"clear/turned": {mean: 0.45, max: 105, kept: true, why: whyClear},
 	"clear/skewed": {mean: 0.4, max: 95, kept: true, why: whyClear},
 
-	"sources/source-in strokeText":        {mean: 0.55, max: 125, why: whyOverlap},
-	"sources/destination-in strokeText":   {mean: 0.35, max: 110, why: whyOverlap},
-	"sources/destination-atop strokeText": {mean: 0.55, max: 110, why: whyOverlap},
-	"sources/copy strokeText":             {mean: 0.7, max: 125, why: whyOverlap},
-	"sources/multiply strokeText":         {mean: 0.75, max: 100, why: whyOverlap},
+	"sources/source-in strokeText":        {mean: 0.55, max: 125, why: whyOutline},
+	"sources/destination-in strokeText":   {mean: 0.35, max: 110, why: whyOutline},
+	"sources/destination-atop strokeText": {mean: 0.5, max: 110, why: whyOutline},
+	"sources/copy strokeText":             {mean: 0.65, max: 125, why: whyOutline},
+	"sources/multiply strokeText":         {mean: 0.7, max: 100, why: whyOutline},
 	"sources/multiply emoji":              {mean: 0.5, max: 60, why: whyText},
 	"sources/xor strokeText":              {mean: 0.75, max: 230, kept: true, why: "Chromium composites a text glyph by glyph, and two that overlap erase each other, where the HTML Standard composites the text"},
 
@@ -198,21 +198,16 @@ var chromiumBounds = map[string]bound{
 	"shadows2/blur 20":             {mean: 0.6, max: 10, why: whyBlur},
 	"shadows2/blur 40":             {mean: 0.85, max: 10, why: whyBlur},
 	"shadows2/blur 80":             {mean: 0.95, max: 10, why: whyBlur},
-	"shadows2/strokeText":          {mean: 0.65, max: 55, why: whyOverlap},
+	"shadows2/strokeText":          {mean: 0.65, max: 55, why: whyOutline},
 
 	"shadow_ops/color-burn blur 8": {mean: 0.5, max: 55, why: whyEdges},
 
-	"baselines/Source Serif 4 alphabetic":    {mean: 0.5, max: 95, why: whyOverlap},
-	"baselines/Source Serif 4 top":           {mean: 0.5, max: 95, why: whyOverlap},
-	"baselines/Source Serif 4 hanging":       {mean: 0.5, max: 95, why: whyOverlap},
-	"baselines/Source Serif 4 middle":        {mean: 0.5, max: 95, why: whyOverlap},
-	"baselines/Source Serif 4 ideographic":   {mean: 0.5, max: 95, why: whyOverlap},
-	"baselines/Source Serif 4 bottom":        {mean: 0.5, max: 95, why: whyOverlap},
-	"baselines/Noto Sans Arabic alphabetic":  {mean: 0.25, max: 75, why: whyOverlap},
-	"baselines/Noto Sans Arabic top":         {mean: 0.25, max: 75, why: whyOverlap},
-	"baselines/Noto Sans Arabic hanging":     {mean: 0.25, max: 75, why: whyOverlap},
-	"baselines/Noto Sans Arabic ideographic": {mean: 0.25, max: 75, why: whyOverlap},
-	"baselines/Noto Sans Arabic bottom":      {mean: 0.25, max: 75, why: whyOverlap},
+	"baselines/Source Serif 4 alphabetic":  {mean: 0.35, max: 95, why: whyOutline},
+	"baselines/Source Serif 4 top":         {mean: 0.35, max: 95, why: whyOutline},
+	"baselines/Source Serif 4 hanging":     {mean: 0.35, max: 95, why: whyOutline},
+	"baselines/Source Serif 4 middle":      {mean: 0.35, max: 95, why: whyOutline},
+	"baselines/Source Serif 4 ideographic": {mean: 0.35, max: 95, why: whyOutline},
+	"baselines/Source Serif 4 bottom":      {mean: 0.35, max: 95, why: whyOutline},
 
 	"text2/gradient condensed":        {mean: 4.7, max: 110, kept: true, why: whyCondensed},
 	"text2/stroke gradient condensed": {mean: 9.7, max: 120, kept: true, why: whyCondensed},
@@ -226,25 +221,19 @@ var chromiumBounds = map[string]bound{
 	"text2/emoji x+0.75":     {mean: 1.5, max: 215, kept: true, why: whyEmoji},
 	"text2/emoji turned":     {mean: 1.45, max: 205, kept: true, why: whyEmoji},
 
-	"text2/fraction size":           {mean: 0.45, max: 105, why: whyOptical},
-	"text2/fraction place":          {mean: 0.25, max: 90, why: whyPlace + "; " + whyText},
-	"text2/turned":                  {mean: 0.4, max: 85, why: whyPlace + "; " + whyText},
-	"text2/large":                   {mean: 0.3, max: 75, why: whyText},
-	"text2/round joins":             {mean: 0.3, max: 75, why: whyOverlap + "; " + whyEdges},
-	"text2/spaced stroke left":      {mean: 0.3, max: 75, why: whyOverlap + "; " + whyEdges},
-	"text2/spaced stroke center":    {mean: 0.4, max: 75, why: whyOverlap + "; " + whyEdges},
-	"text2/spaced stroke right":     {mean: 0.5, max: 70, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke 0.5":              {mean: 0.65, max: 115, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke 1":                {mean: 0.9, max: 115, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke 2":                {mean: 0.95, max: 90, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke 6":                {mean: 0.4, max: 125, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke 10":               {mean: 0.35, max: 90, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke serif":            {mean: 1, max: 90, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke mono":             {mean: 0.55, max: 70, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke arabic":           {mean: 0.7, max: 115, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke overlaps":         {mean: 1.45, max: 90, why: whyOverlap + "; " + whyEdges},
-	"text2/stroke gradient":         {mean: 0.65, max: 80, why: whyOverlap + "; " + whyEdges},
-	"text2/condensed stroke left":   {mean: 0.5, max: 100, why: whyOverlap},
-	"text2/condensed stroke center": {mean: 0.5, max: 100, why: whyOverlap},
-	"text2/condensed stroke right":  {mean: 0.5, max: 100, why: whyOverlap},
+	"text2/fraction size":       {mean: 0.45, max: 105, why: whyOptical},
+	"text2/fraction place":      {mean: 0.25, max: 90, why: whyPlace + "; " + whyText},
+	"text2/turned":              {mean: 0.4, max: 85, why: whyPlace + "; " + whyText},
+	"text2/large":               {mean: 0.3, max: 75, why: whyText},
+	"text2/round joins":         {mean: 0.3, max: 75, why: whyOutline + "; " + whyEdges},
+	"text2/spaced stroke left":  {mean: 0.3, max: 75, why: whyOutline + "; " + whyEdges},
+	"text2/spaced stroke right": {mean: 0.5, max: 45, why: whyOutline + "; " + whyEdges},
+	"text2/stroke 0.5":          {mean: 0.6, max: 60, why: whyOutline + "; " + whyEdges},
+	"text2/stroke 1":            {mean: 0.85, max: 60, why: whyOutline + "; " + whyEdges},
+	"text2/stroke 2":            {mean: 0.85, max: 70, why: whyOutline + "; " + whyEdges},
+	"text2/stroke serif":        {mean: 0.8, max: 75, why: whyOutline + "; " + whyEdges},
+	"text2/stroke mono":         {mean: 0.55, max: 60, why: whyOutline + "; " + whyEdges},
+	"text2/stroke arabic":       {mean: 0.65, max: 115, why: whyOutline + "; " + whyEdges},
+	"text2/stroke overlaps":     {mean: 1.35, max: 70, why: whyOutline + "; " + whyEdges},
+	"text2/stroke gradient":     {mean: 0.6, max: 70, why: whyOutline + "; " + whyEdges},
 }

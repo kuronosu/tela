@@ -1,0 +1,247 @@
+package svg
+
+import (
+	"errors"
+	"math"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/stdfonts"
+	"github.com/kuronosu/tela/internal/text"
+)
+
+// The tests of text that do not need resvg's suite (TestResvg measures the
+// rendering against it): the collection of text content, positions, the
+// layout invariants, the conversion per font collection and the limits.
+// They use the deterministic fonts of internal/stdfonts.
+
+var (
+	testFontsOnce sync.Once
+	testFonts     *text.Collection
+)
+
+func stdFonts() *text.Collection {
+	testFontsOnce.Do(func() { testFonts = stdfonts.NewCollection() })
+	return testFonts
+}
+
+// chunksOf returns the texts of the chunks of the first text element of
+// src.
+func chunksOf(t *testing.T, src string) []string {
+	t.Helper()
+	root, err := decode([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}}
+	indexIDs(root, c.ids)
+	var find func(e *element) *element
+	find = func(e *element) *element {
+		if e.tag == "text" {
+			return e
+		}
+		for _, ch := range e.children {
+			if f := find(ch); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	e := find(root)
+	if e == nil {
+		t.Fatal("no text element")
+	}
+	d := c.describeText(e, c.styleOf(e), c.ancestry(e)[1:], viewport{100, 100})
+	var out []string
+	for _, ch := range d.chunks {
+		out = append(out, ch.text)
+	}
+	return out
+}
+
+func TestTextContent(t *testing.T) {
+	for _, tt := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"collapse", "<text>\n   Some \t text\n  </text>", []string{"Some text"}},
+		{"preserve", `<text xml:space="preserve">  a  b </text>`, []string{"  a  b "}},
+		{"preserve newlines", "<text xml:space=\"preserve\">a\nb</text>", []string{"a b"}},
+		{"tspan spaces", "<text>a <tspan> b</tspan> c</text>", []string{"a b c"}},
+		{"nested", "<text>\n  A<tspan>B<tspan>C</tspan></tspan>D\n</text>", []string{"ABCD"}},
+		{"x list", `<text x="1 2 3">abcd</text>`, []string{"a", "b", "cd"}},
+		{"absolute tspan", `<text>A<tspan x="9">B</tspan>C</text>`, []string{"A", "BC"}},
+		{"unknown element", "<text>a<foo>b</foo>c</text>", []string{"ac"}},
+		{"display none", `<text>a<tspan display="none">b</tspan>c</text>`, []string{"ac"}},
+		{"tref", `<text>[<tref href="#t"/>]</text><defs><text id="t">Re<tspan>f</tspan></text></defs>`, []string{"[Ref]"}},
+		{"tref to unknown", `<foo id="t">x</foo><text>a<tref href="#t"/></text>`, []string{"a"}},
+		{"a is a tspan", `<text><a href="#x">link</a></text>`, []string{"link"}},
+		{"astral", "<text>a\U0001F600b</text>", []string{"a\U0001F600b"}},
+		{"empty", "<text>   </text>", nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := chunksOf(t, `<svg xmlns="http://www.w3.org/2000/svg">`+tt.body+`</svg>`)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") || len(got) != len(tt.want) {
+				t.Errorf("chunks %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// glyphRuns records doc with the standard fonts and returns its glyph runs.
+func glyphRuns(t *testing.T, doc *Doc, opts Options) []gfx.DrawGlyphRun {
+	t.Helper()
+	l := doc.Record(opts)
+	var out []gfx.DrawGlyphRun
+	if l == nil {
+		return nil
+	}
+	for i := 0; i < l.Len(); i++ {
+		if r, ok := l.At(i).(gfx.DrawGlyphRun); ok {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func parseText(t *testing.T, body string) *Doc {
+	t.Helper()
+	d, err := Parse([]byte(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" font-family="sans-serif">` + body + `</svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func TestTextNeedsFonts(t *testing.T) {
+	d := parseText(t, `<text x="10" y="50">Hello</text>`)
+	if runs := glyphRuns(t, d, Options{CurrentColor: gfx.Black}); len(runs) != 0 {
+		t.Errorf("without fonts: %d glyph runs, want none", len(runs))
+	}
+	runs := glyphRuns(t, d, Options{CurrentColor: gfx.Black, Fonts: stdFonts()})
+	if len(runs) != 1 || len(runs[0].Glyphs) != 5 {
+		t.Fatalf("with fonts: %+v, want one run of 5 glyphs", runs)
+	}
+	if g := runs[0].Glyphs[0]; g.X != 10 || g.Y != 50 {
+		t.Errorf("first glyph at %v,%v, want 10,50", g.X, g.Y)
+	}
+}
+
+func TestTextAnchor(t *testing.T) {
+	x := func(anchor string) (first, last float32) {
+		d := parseText(t, `<text x="100" y="50" text-anchor="`+anchor+`">Hello</text>`)
+		runs := glyphRuns(t, d, Options{Fonts: stdFonts()})
+		if len(runs) != 1 {
+			t.Fatalf("%s: %d runs", anchor, len(runs))
+		}
+		g := runs[0].Glyphs
+		return g[0].X, g[len(g)-1].X
+	}
+	s0, s1 := x("start")
+	m0, m1 := x("middle")
+	e0, e1 := x("end")
+	if s0 != 100 {
+		t.Errorf("start: first glyph at %v, want 100", s0)
+	}
+	w := 100 - e0 // the text's advance
+	if !(w > 10) || math.Abs(float64(m0-(100-w/2))) > 1e-3 || s1-s0 != m1-m0 || s1-s0 != e1-e0 {
+		t.Errorf("start %v..%v, middle %v..%v, end %v..%v: not one width apart", s0, s1, m0, m1, e0, e1)
+	}
+}
+
+func TestTextCurrentColor(t *testing.T) {
+	if d := parseText(t, `<text fill="currentColor">a</text>`); !d.UsesCurrentColor() {
+		t.Error("text filled with currentColor: UsesCurrentColor is false")
+	}
+	if d := parseText(t, `<text fill="red">a</text>`); d.UsesCurrentColor() {
+		t.Error("red text: UsesCurrentColor is true")
+	}
+	if d := parseText(t, `<text fill="red" text-decoration="underline">a<tspan fill="currentColor">b</tspan></text>`); !d.UsesCurrentColor() {
+		t.Error("tspan with currentColor: UsesCurrentColor is false")
+	}
+}
+
+func TestTextTreeCache(t *testing.T) {
+	d := parseText(t, `<text x="10" y="50">Hello</text>`)
+	f := stdFonts()
+	a := d.tree(&Options{Fonts: f})
+	if b := d.tree(&Options{Fonts: f}); a != b {
+		t.Error("the same fonts converted the document again")
+	}
+	if b := d.tree(&Options{Fonts: f, FontsGen: 1}); a == b {
+		t.Error("a new FontsGen reused the old tree")
+	}
+	if b := d.tree(&Options{}); b != &d.root {
+		t.Error("no fonts: not the parsed tree")
+	}
+	plain := parseText(t, `<rect width="10" height="10"/>`)
+	if plain.src != nil || plain.tree(&Options{Fonts: f}) != &plain.root {
+		t.Error("a document without text keeps a source or converts again")
+	}
+}
+
+func TestTextLimits(t *testing.T) {
+	big := strings.Repeat("ab ", maxTextChars/3+1)
+	_, err := Parse([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><text>` + big + `</text></svg>`))
+	if !errors.Is(err, ErrTooComplex) {
+		t.Errorf("%d characters: err %v, want ErrTooComplex", len(big), err)
+	}
+}
+
+func TestTextPathMeasure(t *testing.T) {
+	var line gfx.Path
+	line.MoveTo(gfx.Pt(0, 0))
+	line.LineTo(gfx.Pt(3, 4))
+	if l := pathLength(line); math.Abs(float64(l)-5) > 1e-5 {
+		t.Errorf("line length %v, want 5", l)
+	}
+	// A circle of radius 100 as four cubics.
+	var circle gfx.Path
+	circle.AddCircle(gfx.Pt(0, 0), 100)
+	if l := pathLength(circle); math.Abs(float64(l)-200*math.Pi) > 0.2 {
+		t.Errorf("circle length %v, want %v", l, 200*math.Pi)
+	}
+	m := measure(line)
+	x, y, a, ok := m.at(2.5)
+	if !ok || math.Abs(float64(x)-1.5) > 1e-5 || math.Abs(float64(y)-2) > 1e-5 || math.Abs(float64(a)-53.130102) > 1e-3 {
+		t.Errorf("midpoint %v,%v at %v degrees (%v), want 1.5,2 at 53.13", x, y, a, ok)
+	}
+	if _, _, _, ok := m.at(5.1); ok {
+		t.Error("past the end: ok")
+	}
+}
+
+func TestTextPath(t *testing.T) {
+	d := parseText(t, `<path id="p" d="M10 50 H190"/><text><textPath href="#p" startOffset="20">ab</textPath></text>`)
+	runs := glyphRuns(t, d, Options{Fonts: stdFonts()})
+	if len(runs) == 0 {
+		t.Fatal("no glyphs on the path")
+	}
+	// Along a horizontal line, the glyphs are only moved.
+	if g := runs[0].Glyphs[0]; math.Abs(float64(g.X)-30) > 1e-3 || math.Abs(float64(g.Y)-50) > 1e-3 {
+		t.Errorf("first glyph at %v,%v, want 30,50", g.X, g.Y)
+	}
+}
+
+func TestSVGGlyph(t *testing.T) {
+	doc := []byte(`<svg xmlns="http://www.w3.org/2000/svg" id="glyph3"><rect y="-800" width="500" height="800" fill="currentColor"/>` +
+		`<defs><g id="glyph5" transform="translate(100 0)"><rect y="-100" width="100" height="100"/></g></defs></svg>`)
+	l := drawSVGGlyph(doc, 3, 1000, gfx.White)
+	if l == nil {
+		t.Fatal("glyph 3: no list")
+	}
+	if b := l.Bounds(); math.Abs(float64(b.X1)-0.5) > 1e-4 || math.Abs(float64(b.Y0)+0.8) > 1e-4 {
+		t.Errorf("glyph 3 bounds %v, want 0,-0.8 to 0.5,0 in em", b)
+	}
+	if fp, ok := l.At(1).(gfx.FillPath); !ok || fp.Paint != gfx.Paint(gfx.White) {
+		t.Errorf("glyph 3 does not paint with the foreground: %v", l.At(1))
+	}
+	if l := drawSVGGlyph(doc, 5, 1000, gfx.Black); l == nil || math.Abs(float64(l.Bounds().X0)-0.1) > 1e-4 {
+		t.Errorf("glyph 5 (an element of the document): %v", l)
+	}
+	if l := drawSVGGlyph(doc, 4, 1000, gfx.Black); l != nil {
+		t.Error("glyph 4 is not in the document")
+	}
+}

@@ -25,16 +25,20 @@ In order. Each phase ends with verifiable criteria and is not done unless they p
 
 Vector output on the `DisplayList`. Owner's scope (2026-12-13): all of resvg's text, vertical included; every filter primitive; native print dialogs. The resvg cases are fetched, not vendored: `TestResvg` skips without them.
 
-- [x] A resvg conformance test (`internal/svg`, `TestResvg`) with a committed result per case; baseline 778 of 1850 cases pass
+- [x] A resvg conformance test (`internal/svg`, `TestResvg`) with a committed result per case; baseline 778 of 1850 cases pass, 1182 after SVG text and the union coverage
 - [ ] SVG gaps the resvg baseline found (66 cases): `transform-origin`, `rem`, `color-interpolation=linearRGB` on gradients and masks, `mask-type`/`mask-mode`, recursive masks, `pathLength` dashes, negative `stroke-width`, `shape-rendering`, `systemLanguage`, CSS attribute and combined selectors with specificity, `transform` in `style`, root `transform` with a viewBox, symbol size and x/y, nested `svg` with a transform and clip or opacity, `preserveAspectRatio=none`, `rgba` percent alpha, a FuncIRI fallback, ENTITY references
-- [ ] SVG text: `text`, `tspan`, `tref`, `textPath`, positions, anchors, baselines, spacing, `textLength`, decorations, fonts, vertical writing modes; `internal/svg` moves above `internal/text` (ADR-321)
+- [x] SVG text (ADR-321): `text`, `tspan`, `tref`, `textPath`, positions, anchors, baselines, spacing, `textLength`, decorations, fonts, OpenType SVG glyphs, vertical writing modes; `internal/svg` above `internal/text`; 388 of 416 resvg text cases pass, the rest differ by design (default font size 16, not 12; per-font shaping and `direction` as Chromium) or wait for filters, patterns and `paint-order`
+- [ ] SVG text gaps: `font-size-adjust`, `font-optical-sizing: none`, `glyph-orientation-*` and `text-rendering: optimizeSpeed` are parsed but not drawn, no `unicode-bidi` override (`internal/text` has none), no text in app icons (`appicon` passes no fonts)
+- [ ] The size budget of `examples/hello` (ADR-320): SVG text adds about 247 KB (22,270,681 bytes against 22,100,000); the owner decides a new budget by ADR at the end of the phase, when filters, patterns and PDF export are in
 - [ ] SVG filters: every `fe*` primitive and filter functions, a filter-graph layer in `gfx`, the CPU rasterizer runs it, the GPU takes its result from the CPU (ADR-322)
 - [ ] SVG images (`data:` and files beside the document), patterns and markers (ADR-323)
-- [ ] A vector PDF writer over the DisplayList: fonts embedded as subsets, text selectable, gradients, clip, opacity, blend, masks; what PDF cannot express rasterized (ADR-324); checked with poppler and Ghostscript
+- [x] A vector PDF writer over the DisplayList (`internal/gfx/pdf`, ADR-324): fonts as TrueType CID subsets, text selectable (glyph runs carry text and clusters), gradients, clip, opacity, blend, masks; filters, blurred shadows and backdrops rasterized; checked with poppler and Ghostscript
+- [ ] `raster.Render` runs out of memory on a mask holding a `BackdropFilter` with huge bounds (`renderMask` allocates the union of the mask list's bounds, up to 2^21 px square); the PDF writer reaches it when it rasterizes such a layer
 - [ ] Pages: a tree laid out at page width and cut into pages, `break-before`/`break-after`/`break-inside` and the `print:` variant, `tela.ExportPDF`, `telatest` support
 - [x] Print dialogs in the platform layer (contract v19, ADR-327): the portal's Print on Linux, `PrintDlgEx` and pages rasterized at printer DPI through GDI on Windows, `NSPrintOperation` drawing the PDF with CoreGraphics on macOS; headless fake, remote protocol 21
 - [ ] The public `desktop.Print` over `Desktop.Print`, the PDF writer and the pages (add "printing (ADR-327)" to §5's desktop line)
-- [ ] Left by Canvas (phase 31): the CPU rasterizer adds up the partial coverage of contours of one path that overlap (stroked text of variable fonts, serifs; up to 94 levels against Chromium at edges); a huge `ClearRect` under a turned and very uneven transform can clear a few pixels off at its edge
+- [x] Left by Canvas (phase 31): overlapping contours of one path now cover their union (ADR-325; within 6 levels of 32x32 samples, was up to 255; 702 goldens changed); a huge `ClearRect` under a turned, uneven transform clears to the pixel
+- [ ] The union coverage costs strokes +62% (`Strokes1080p` 17.0 → 27.5 ms) and text drawn as paths +23%: nearly every row of a stroke outline has overlapping pieces, about half change no pixel; reject overlaps that stay inside covered pixels more cheaply
 - [ ] Left by Canvas (phase 31): on the GPU every path and stroke of a canvas is a coverage mask made on the CPU (`examples/canvas`: 7.4 ms a frame against 2.3 by the CPU rasterizer, Intel Arc, 2400x1900)
 - [ ] An example exports a page to PDF and prints it
 

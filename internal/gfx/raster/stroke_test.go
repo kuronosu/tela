@@ -30,20 +30,18 @@ func supersampledRender(w, h, k int, draw func(b *gfx.Builder)) *image.RGBA {
 // TestStrokeCoverage compares stroke coverage with a 16x16 supersampled
 // render of the same strokes.
 //
-// The stroke outline self-overlaps (inner sides of curves, inner joins), and
-// area accumulation with min(1, |winding area|) overestimates a pixel where
-// a winding-2 region meets the outside inside that pixel. With the current
-// stroker this shows up only at the concave notch where the inner sides of
-// a tight curve meet: one pixel of the "tight" case is 72 levels too dark
-// (255 instead of 183). Ordinary curves, joins and caps stay within the
-// flattening error (a few levels).
+// The stroke outline overlaps itself (inner sides of curves, inner joins),
+// and its pixels take the union's coverage. Measured: within 14 levels for
+// the "tight" case, where the inner sides of a tight curve meet (72 when the
+// winding areas of the overlap added up), 9 for the circle and 3 for joins
+// and caps: the flattening error.
 func TestStrokeCoverage(t *testing.T) {
 	cases := []struct {
 		name  string
 		limit int
 		draw  func(b *gfx.Builder)
 	}{
-		{"tight", 80, func(b *gfx.Builder) {
+		{"tight", 20, func(b *gfx.Builder) {
 			st := gfx.NewStrokeStyle(12)
 			st.Join = gfx.JoinRound
 			b.StrokePath(tightCurve(10, 10), st, gfx.Black)
