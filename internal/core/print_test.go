@@ -426,6 +426,18 @@ func TestPrintSlicesDecorations(t *testing.T) {
 		wantRuns(t, "page 3", p[2], "2: 0-158 ff0000, 158-300 ffffff",
 			"200: 0-30 ff8080, 30-80 0000ff, 80-130 00ff00, 130-152 ff80ff, 152-158 ff0000, 158-300 ffffff")
 	})
+	t.Run("shadow below the end", func(t *testing.T) {
+		// The last page shows the ink of its boxes below the document's
+		// end down to the end of its content area: the bottom of a
+		// rounded box's shadow (Chromium: border-radius 20px, box-shadow
+		// 0 0 0 8px, margin 0 20px; the anti-aliased rows of the curves
+		// are not checked).
+		root := div(sp("100"), div(Class(box+" mx-[20px] rounded-[20px] shadow-[0_0_0_8px_#ff0000]"), k("120"), k("120"), k("120")))
+		p := pageOf(t, root, 0, 224, 224, 468)
+		wantRuns(t, "page 1", p[0], "200: 0-91 cccccc, 92-100 ff0000, 100-104 00ff00, 104-224 ff00ff, 224-300 0000ff", "14: 0-100 cccccc, 100-107 ffffff, 110-300 ff0000")
+		wantRuns(t, "page 2", p[1], "200: 0-240 ff00ff, 240-244 00ff00, 244-252 ff0000, 252-300 ffffff",
+			"30: 0-240 ff00ff, 242-250 ff0000, 251-300 ffffff", "14: 0-234 ff0000, 237-300 ffffff")
+	})
 	t.Run("opacity", func(t *testing.T) {
 		// The fragment is painted with the box's effects: half its
 		// opacity. (Chromium's PDF anti-aliases the edges of the layer

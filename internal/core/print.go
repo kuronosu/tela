@@ -99,6 +99,11 @@ import (
 // padding of the first fragment and the bottom ones of the last. The lists
 // recorded before the cuts are known are recorded again for them, each
 // page's fragment clipped to the part of the document it shows.
+// The last page is clipped at the end of its content area, not at the
+// document's end: the ink of its boxes below the end (a shadow, an
+// outline) shows, as in Chromium. The other pages are clipped at their
+// ends: the ink of a box that ends a page is cut there, which Chromium
+// shows down to the end of the page's content area.
 // What is not in the root's content, fixed boxes (and anything in them),
 // is on every page where it is in the viewport, as browsers print it; the
 // root's own decorations (its background is the canvas, which covers the
@@ -488,7 +493,14 @@ func (t *Tree) printSlices(l *layer) []printSlice {
 	}
 	c := &t.pr.cut
 	headH := c.headH()
-	out := []printSlice{{clip: gfx.Rect{X0: t.pr.x0, X1: t.pr.x1, Y0: headH, Y1: headH + t.pr.h}}}
+	main := gfx.Rect{X0: t.pr.x0, X1: t.pr.x1, Y0: headH, Y1: headH + t.pr.h}
+	if c.last {
+		// Nothing of the document is below its end but the ink of its
+		// boxes (shadows, outlines), which the last page shows down to
+		// the end of its content area, as Chromium prints it.
+		main.Y1 = max(main.Y1, t.viewport.H)
+	}
+	out := []printSlice{{clip: main}}
 	if t.pr.frags != nil && !t.pr.fragsDrawn {
 		// In the document's coordinates, as the part above them; the
 		// footers are drawn over them.
@@ -536,14 +548,17 @@ const printEps = 1.0 / 64
 // pageCut is the part of the document a page shows, [top, end), the
 // header and footer bands it repeats above and below it, in order, the
 // boxes split at its end whose fragments fill the room below it (to the
-// end of the page's content area; the footers are drawn in it), and the
-// index of the page.
+// end of the page's content area; the footers are drawn in it), the index
+// of the page, and whether it is the last one (whose part of the document
+// is clipped at the end of its content area: the ink below the document's
+// end shows).
 type pageCut struct {
 	top, end    float32
 	heads, feet []pageBand
 	room        float32
 	frags       []pageFrag
 	page        int
+	last        bool
 }
 
 // pageFrag is a box split at a page's end whose fragment reaches grow below
@@ -679,7 +694,7 @@ func (t *Tree) pageCuts() []pageCut {
 			}
 		}
 		if !forced && docEnd <= limit+printEps {
-			cuts = append(cuts, pageCut{top: top, end: docEnd, heads: heads, feet: footBands(feet, top, docEnd), page: len(cuts)})
+			cuts = append(cuts, pageCut{top: top, end: docEnd, heads: heads, feet: footBands(feet, top, docEnd), last: true, page: len(cuts)})
 			break
 		}
 		end, next := limit, limit // a hard cut: nothing fits
@@ -690,10 +705,14 @@ func (t *Tree) pageCuts() []pageCut {
 		c := pageCut{top: top, end: end, heads: heads, feet: footBands(feet, top, end), page: len(cuts)}
 		c.room = ph - c.headH() - (end - top)
 		c.frags = g.fragments(end, c.room)
-		cuts = append(cuts, c)
 		if !(next > top) || next >= docEnd-printEps {
-			break // float precision far down a document; the end
+			// The end (or float precision far down a document): with
+			// nothing after the page but empty space, the last page.
+			c.last = next >= docEnd-printEps && len(c.feet) == 0
+			cuts = append(cuts, c)
+			break
 		}
+		cuts = append(cuts, c)
 		top = next
 	}
 	t.pr.stitch = g.stitches(cuts)
