@@ -151,6 +151,13 @@ type decls struct {
 	floodColor, lightingColor colorVal
 	floodOpacity              float32
 	cifSRGB                   bool
+
+	// Transforms (transform.go): a transform declared in CSS, and
+	// transform-origin.
+	cssTransform    gfx.Affine
+	hasCSSTransform bool
+	origin          [2]length
+	hasOrigin       bool
 }
 
 func (d *decls) has(p prop) bool { return d.set&(1<<p) != 0 }
@@ -169,6 +176,8 @@ func declsOf(e *element) *decls {
 	for _, a := range e.attrs {
 		if p, ok := propNames[a.name]; ok {
 			d.declare(p, a.value)
+		} else if a.name == "transform-origin" {
+			d.declareExtra(a.name, a.value)
 		} else if p, ok := textPropNames[a.name]; ok && !p.cssOnly() {
 			d.declareText(p, a.value)
 		}
@@ -199,6 +208,8 @@ func (d *decls) declareAny(name, value string) {
 		d.declare(p, value)
 	} else if p, ok := textPropNames[name]; ok {
 		d.declareText(p, value)
+	} else if extraProps[name] {
+		d.declareExtra(name, value)
 	} else if name == "font" {
 		d.declareText(numTextProps, value)
 	} else if name == "marker" {
@@ -206,6 +217,20 @@ func (d *decls) declareAny(name, value string) {
 		// 11.6.2).
 		for _, p := range [...]tprop{tMarkerStart, tMarkerMid, tMarkerEnd} {
 			d.declareText(p, value)
+		}
+	}
+}
+
+// declareExtra records a declaration of one of extraProps.
+func (d *decls) declareExtra(name, value string) {
+	switch name {
+	case "transform":
+		if t, ok := parseCSSTransform(value); ok {
+			d.cssTransform, d.hasCSSTransform = t, true
+		}
+	case "transform-origin":
+		if o, ok := parseTransformOrigin(value); ok {
+			d.origin, d.hasOrigin = o, true
 		}
 	}
 }

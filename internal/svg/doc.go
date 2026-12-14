@@ -76,6 +76,11 @@ type Doc struct {
 
 	rootPaints RootPaints
 
+	// rootT is the root's transform (SVG 2) about its origin, in the
+	// space of the document's Size, outside the viewBox mapping.
+	rootT    gfx.Affine
+	hasRootT bool
+
 	// imagePixels counts the pixels its images decoded (image.go), those
 	// of the documents it nests included.
 	imagePixels int64
@@ -211,6 +216,21 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 	}
 	c.rootVP = vp
+	if t, ok := ownTransform(root); ok && t != gfx.Identity {
+		// usvg: the root's origin is resolved against its size, and is
+		// 50% 50% by default (CSS's initial value; other elements have
+		// no layout box, so theirs is 0 0).
+		sz := d.Size()
+		svp := viewport{sz.W, sz.H}
+		f := st.fonts()
+		o := [2]length{{50, uPercent}, {50, uPercent}}
+		if rd.hasOrigin {
+			o = rd.origin
+		}
+		ox, oy := o[0].resolve(axisX, svp, f), o[1].resolve(axisY, svp, f)
+		d.rootT = gfx.Translate(ox, oy).Mul(t).Mul(gfx.Translate(-ox, -oy))
+		d.hasRootT = d.rootT != gfx.Identity
+	}
 	c.cuts = c.refCycles(root)
 	if st.displayNone {
 		d.noRender = true
@@ -363,6 +383,17 @@ func (d *Doc) UsesCurrentColor() bool { return d.root.deps&fromRootColor != 0 }
 // documents too), and without either the user space is px at dst's
 // origin.
 func (d *Doc) Transform(dst gfx.Rect) gfx.Affine {
+	if d.hasRootT {
+		// The root's transform applies in the space of its size, between
+		// the viewBox mapping and the placement into dst.
+		sz := d.Size()
+		s := gfx.Rect{X1: sz.W, Y1: sz.H}
+		inner := gfx.Identity
+		if d.hasViewBox && !d.viewBox.Empty() {
+			inner = viewBoxTransform(d.viewBox, s, d.aspect)
+		}
+		return viewBoxTransform(s, dst, d.aspect).Mul(d.rootT).Mul(inner)
+	}
 	switch {
 	case d.hasViewBox && !d.viewBox.Empty():
 		return viewBoxTransform(d.viewBox, dst, d.aspect)

@@ -61,12 +61,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	c.active[e] = true
 	defer delete(c.active, e)
 	st := c.styleOf(e)
-	m := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if t, ok := parseTransform(v); ok {
-			m = t
-		}
-	}
+	m, _ := c.elemTransform(e, c.rootVP, st.fonts())
 	if v, _ := e.attr("clipPathUnits"); v == "objectBoundingBox" {
 		if !validBBox(bbox, hasBBox) {
 			return nil, false
@@ -76,15 +71,10 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	var pieces []clipPiece
 	for _, ch := range e.children {
 		cst := c.styleOf(ch)
-		if cst.displayNone || cst.hidden {
+		if cst.displayNone || cst.hidden || !conditionsPass(ch) {
 			continue
 		}
-		t := gfx.Identity
-		if v, ok := ch.attr("transform"); ok {
-			if pt, ok := parseTransform(v); ok {
-				t = pt
-			}
-		}
+		t, _ := c.elemTransform(ch, c.rootVP, cst.fonts())
 		var path gfx.Path
 		rule := cst.clipRule
 		switch ch.tag {
@@ -112,10 +102,8 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 			x := c.lengthAttr(ch, "x", axisX, c.rootVP, cst, 0)
 			y := c.lengthAttr(ch, "y", axisY, c.rootVP, cst, 0)
 			t = t.Mul(gfx.Translate(x, y))
-			if v, ok := target.attr("transform"); ok {
-				if pt, ok := parseTransform(v); ok {
-					t = t.Mul(pt)
-				}
+			if pt, ok := c.elemTransform(target, c.rootVP, tst.fonts()); ok {
+				t = t.Mul(pt)
 			}
 			path, _ = c.geometry(target, &tst, c.rootVP)
 			rule = tst.clipRule

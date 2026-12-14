@@ -1,0 +1,105 @@
+package svg
+
+import (
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/kuronosu/tela/internal/gfx"
+)
+
+// Tests of the gaps the resvg cases showed (ADR-329); TestResvg checks the
+// pixels.
+
+func TestTransformOrigin(t *testing.T) {
+	cases := []struct {
+		in   string
+		want [2]length
+		ok   bool
+	}{
+		{"center", [2]length{{50, uPercent}, {50, uPercent}}, true},
+		{"top", [2]length{{50, uPercent}, {0, uPercent}}, true},
+		{"left", [2]length{{0, uPercent}, {50, uPercent}}, true},
+		{"right bottom", [2]length{{100, uPercent}, {100, uPercent}}, true},
+		{"bottom right", [2]length{{100, uPercent}, {100, uPercent}}, true},
+		{"25% top", [2]length{{25, uPercent}, {0, uPercent}}, true},
+		{"100px 10px 5px", [2]length{{100, uPx}, {10, uPx}}, true},
+		{"10 20", [2]length{{10, uNone}, {20, uNone}}, true},
+		{"top 10px", [2]length{}, false},
+		{"left right", [2]length{}, false},
+		{"", [2]length{}, false},
+		{"1 2 3 4", [2]length{}, false},
+	}
+	for _, c := range cases {
+		got, ok := parseTransformOrigin(c.in)
+		if ok != c.ok || (ok && got != c.want) {
+			t.Errorf("%q: %v %v, want %v %v", c.in, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestCSSTransform(t *testing.T) {
+	cases := []struct {
+		in   string
+		want gfx.Affine
+		ok   bool
+	}{
+		{"scale(2)", gfx.Scale(2, 2), true},
+		{"none", gfx.Identity, true},
+		{"translate(10px, 20px)", gfx.Translate(10, 20), true},
+		{"translateX(5px) translateY(6px)", gfx.Translate(5, 6), true},
+		{"rotate(0.25turn)", gfx.Affine{0, 1, -1, 0, 0, 0}, true},
+		{"rotate(90deg)", gfx.Affine{0, 1, -1, 0, 0, 0}, true},
+		{"rotate(-90 10 10)", gfx.Affine{0, -1, 1, 0, 0, 20}, true},
+		{"scale(2px)", gfx.Identity, false},
+		{"translate(1em)", gfx.Identity, false},
+		{"bogus(1)", gfx.Identity, false},
+	}
+	for _, c := range cases {
+		got, ok := parseCSSTransform(c.in)
+		if ok != c.ok {
+			t.Errorf("%q: ok %v", c.in, ok)
+			continue
+		}
+		for i := range got {
+			if math.Abs(float64(got[i]-c.want[i])) > 1e-5 {
+				t.Errorf("%q: %v, want %v", c.in, got, c.want)
+				break
+			}
+		}
+	}
+}
+
+func TestElementTransforms(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{"origin", `<rect width="10" height="10" transform="scale(2)" transform-origin="50 50" fill="#00ff00"/>`, "affine=[2,0,0,2,-50,-50]"},
+		{"css beats the attribute", `<rect width="10" height="10" transform="scale(3)" style="transform: translate(4px, 5px)" fill="#00ff00"/>`, "affine=[1,0,0,1,4,5]"},
+		{"nested svg", `<svg x="1" y="2" width="10" height="10" transform="scale(2)"><rect width="10" height="10" fill="#00ff00"/></svg>`, "affine=[2,0,0,2,2,4]"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := dump(t, svgDoc(c.body), Options{})
+			if !strings.Contains(got, c.want) {
+				t.Errorf("want %s in\n%s", c.want, got)
+			}
+		})
+	}
+}
+
+func TestRootTransform(t *testing.T) {
+	d := mustParse(t, `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 100 50" transform="scale(0.5)"><rect width="1" height="1"/></svg>`)
+	got := d.Transform(gfx.RectXYWH(0, 0, 200, 100))
+	// The viewBox scales by 2; the root's scale(0.5) about the center of
+	// its 200x100 size.
+	want := gfx.Affine{1, 0, 0, 1, 50, 25}
+	if got != want {
+		t.Errorf("Transform = %v, want %v", got, want)
+	}
+}
+
+func TestConditionsOutsideSwitch(t *testing.T) {
+	got := dump(t, svgDoc(`<rect systemLanguage="ru-RU" fill="#ff0000" width="1" height="1"/><rect systemLanguage="en-US" fill="#00ff00" width="1" height="1"/>`), Options{})
+	if strings.Contains(got, "#ff0000") || !strings.Contains(got, "#00ff00") {
+		t.Errorf("systemLanguage:\n%s", got)
+	}
+}
