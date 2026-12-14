@@ -478,9 +478,9 @@ func TestEdgeCoverage(t *testing.T) {
 		}
 		t.Logf("%-12s %3d of %3d from edges (%2d through the atlas, %3d in a parallelogram), %7d pixels covered, %6d in part: %3d differ by more than a level, %3d are empty on one side only, the largest difference is %d",
 			class, sc.drawn, sc.shapes, sc.atlas, sc.oriented, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-		// Dense dashes (more than maxShapeEdges points or maxUnionContours
-		// dashes, or outlines that cross more than cutsPerEdge times per
-		// edge) go through the atlas.
+		// Dense dashes (more than maxUnionContours dashes, some found
+		// past maxShapeEdges points) and square caps along one line the
+		// same way go through the atlas: 9 of the 100.
 		if sc.drawn < sc.shapes*85/100 {
 			t.Errorf("%s: only %d of %d shapes drawn from edges", class, sc.drawn, sc.shapes)
 		}
@@ -607,6 +607,94 @@ func TestEdgeShapes(t *testing.T) {
 			t.Errorf("%s: %d instances from edges, %d from the atlas; want edges: %v", c.name, edges, atlas, c.edges)
 		}
 	}
+}
+
+// TestEdgeBorders: a panel's border (a ring of two rounded rectangles) is
+// drawn from its edges in the rows and columns they reach, each long side
+// between the corners by one instance, with the rasterizer's coverage
+// (checkEdgeCases): a pixel no edge reaches is not drawn at all.
+func TestEdgeBorders(t *testing.T) {
+	rng := rand.New(rand.NewSource(11))
+	var cases []edgeCase
+	var sizes []struct{ r, th float32 }
+	for i := range 60 {
+		s := []float32{1, 1.25, 1.5, 2}[i%4]
+		w, h := 240+rng.Float32()*400, 60+rng.Float32()*300
+		x, y := 10+rng.Float32()*40, 10+rng.Float32()*40
+		r, th := rng.Float32()*16, 0.5+rng.Float32()*2.5
+		var p gfx.Path
+		p.AddRRect(gfx.NewRRect(gfx.RectXYWH(x, y, w, h), r))
+		inner := gfx.NewRRect(gfx.RectXYWH(x+th, y+th, w-2*th, h-2*th), max(r-th, 0))
+		rule := gfx.EvenOdd
+		if i%3 == 0 {
+			// The other way round, under nonzero: a border as core draws it.
+			var q gfx.Path
+			q.AddRRect(inner)
+			p = appendPath(p, reversed(q))
+			rule = gfx.NonZero
+		} else {
+			p.AddRRect(inner)
+		}
+		cases = append(cases, edgeCase{name: fmt.Sprintf("border %d (%.0fx%.0f, radius %.1f, %.2f px, x%v)", i, w, h, r, th, s), class: "border", path: p, rule: rule, m: gfx.Scale(s, s)})
+		sizes = append(sizes, struct{ r, th float32 }{r, th})
+	}
+	sc := checkEdgeCases(t, cases)["border"]
+	if sc.drawn != sc.shapes {
+		t.Errorf("%d of %d borders drawn from edges", sc.drawn, sc.shapes)
+	}
+	var e Encoder
+	for i, c := range cases {
+		b := gfx.NewBuilder()
+		b.PushTransform(c.m)
+		b.FillPath(c.path, c.rule, gfx.Black)
+		b.PopTransform()
+		f := e.Encode(b.Finish(), image.Pt(1400, 1100), Options{})
+		bounds := pathPixels(&c.m, c.path)
+		// The rows and columns of the sides, and the cells of the corners.
+		sc, th, r := float64(c.m.MaxScale()), float64(sizes[i].th), float64(sizes[i].r)
+		corner := int(math.Ceil(sc*(r+th))) + 2*coverCell
+		want := 2*(bounds.Dx()+bounds.Dy())*int(math.Ceil(sc*th)+3) + 4*corner*corner
+		px, long := 0, 0
+		for j := range instances(f) {
+			if head(f, j)[0]&FlagCoverEdges != FlagCoverEdges {
+				continue
+			}
+			bd := floats(f, j, SlotBounds)
+			w, h := int(bd[2]-bd[0]), int(bd[3]-bd[1])
+			px += w * h
+			if w > bounds.Dx()/2 {
+				long++
+			}
+		}
+		e.EndFrame()
+		if px > want {
+			t.Errorf("%s: %d pixels drawn from edges, want at most %d", c.name, px, want)
+		}
+		if long != 2 {
+			t.Errorf("%s: %d instances span half its width, want 2 (its top and bottom)", c.name, long)
+		}
+	}
+}
+
+// reversed returns the polygon p, flattened and run the other way.
+func reversed(p gfx.Path) gfx.Path {
+	var pts []gfx.Point
+	var f gfx.Flattener
+	f.Flatten(p, 0.05, func(v gfx.Verb, q gfx.Point) {
+		if v == gfx.MoveTo || v == gfx.LineTo {
+			pts = append(pts, q)
+		}
+	})
+	var out gfx.Path
+	for i := len(pts) - 1; i >= 0; i-- {
+		if i == len(pts)-1 {
+			out.MoveTo(pts[i])
+		} else {
+			out.LineTo(pts[i])
+		}
+	}
+	out.Close()
+	return out
 }
 
 // TestEdgesKept: a shape drawn from the boundary of its union keeps it, one
@@ -741,6 +829,37 @@ func TestEdgesKeepNothing(t *testing.T) {
 		if d := int(got[j]) - int(want[j]); d > 2 || d < -2 {
 			t.Fatalf("a large disk: pixel %d,%d is %d, the rasterizer's %d", j%size.X, j/size.X, got[j], want[j])
 		}
+	}
+}
+
+// BenchmarkEncodeMoving measures frames of an animated canvas at scale 2
+// (examples/canvas's particle field): 400 lines stroked between dots that
+// move every frame, and the dots, encoded and ended, as a window's frames
+// are. Nothing of them is found again in a later frame.
+func BenchmarkEncodeMoving(b *testing.B) {
+	var e Encoder
+	b.ReportAllocs()
+	frame := 0
+	for b.Loop() {
+		bl := gfx.NewBuilder()
+		bl.PushTransform(gfx.Scale(2, 2))
+		f := float32(frame)
+		for i := range 400 {
+			x, y := float32(i%40)*28+f*0.37, float32(i/40)*30+f*0.21
+			var l gfx.Path
+			l.MoveTo(gfx.Point{X: x, Y: y})
+			l.LineTo(gfx.Point{X: x + 40 + float32(i%7), Y: y + 25 - float32(i%5)})
+			bl.StrokePath(l, gfx.StrokeStyle{Width: 1}, gfx.RGBA8(20, 160, 220, 120))
+			if i%4 == 0 {
+				var p gfx.Path
+				p.AddCircle(gfx.Point{X: x, Y: y}, 2.5)
+				bl.FillPath(p, gfx.NonZero, gfx.RGBA8(80, 70, 230, 255))
+			}
+		}
+		bl.PopTransform()
+		e.Encode(bl.Finish(), image.Pt(2400, 700), Options{Scale: 1})
+		e.EndFrame()
+		frame++
 	}
 }
 

@@ -49,9 +49,16 @@ import (
 // the row it spans, whatever its x, and one above or below it covers
 // nothing either way: a run of such edges in the polygon's order telescopes
 // into one vertical edge at the piece's left side, from where the run
-// starts to where it ends. An edge right of the piece adds nothing. A piece
-// reads the edges that cross it and one edge per run, however many edges
-// the shape has.
+// starts to where it ends, and the runs together into the winding of that
+// side, a vertical edge for each span where it is not 0. An edge right of
+// the piece adds nothing. A piece reads the edges that cross it and those
+// of its left side, however many edges the shape has; it is drawn in the
+// rows they reach and from the first column they reach (and to the last,
+// when the winding right of them is 0), since a pixel no edge reaches has
+// nothing: the side of a panel's border, a pixel or two thick, is drawn in
+// those rows, not in the cell's sixteen. The pieces of a row that read
+// only the same winding of their left side, a long side between its
+// corners, are one.
 
 // maxEdgeShape bounds the width and height of a shape drawn from its edges,
 // in device pixels, and maxShapeEdges the number of its edges: a larger one
@@ -116,6 +123,9 @@ type edgeScratch struct {
 	// their contours, and the pieces of the shape.
 	edges  []edgeLine
 	pieces []edgePiece
+	// steps is the scratch of pieceLines, rowsAt of joinRows.
+	steps  []yStep
+	rowsAt []int32
 	// Scratch of monotone: the steps along the axis, and the two runs.
 	du         []int64
 	runA, runB []fixPt
@@ -128,6 +138,10 @@ type edgeScratch struct {
 	keyed, looked bool
 	kept          *coverShape
 	shape         edgeShape
+	// outline is the outline of the stroke being encoded, when stroked:
+	// computed by coverEdges.
+	outline gfx.Path
+	stroked bool
 }
 
 // point adds a point of the flattened polygons.
@@ -512,6 +526,9 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		if outline.IsEmpty() {
 			return true // nothing is stroked
 		}
+		// For cover, if the atlas draws it: the rasterizer's cache keeps
+		// an outline from its second computation on, not its first.
+		s.outline, s.stroked = outline, true
 		rule = gfx.NonZero
 	}
 	tol, ok := flattenTolerance(fm)
@@ -617,14 +634,105 @@ func (r *resources) cutEdges(es *edgeShape, rel, vis image.Rectangle) *edgeShape
 		s.pieces = s.pieces[:0]
 	}
 	es.pieces, es.spans, es.lines = append(es.pieces[:0], s.pieces...), es.spans[:0], es.lines[:0]
-	for _, pc := range es.pieces {
+	for i := range es.pieces {
+		pc := &es.pieces[i]
 		first := int32(len(es.lines))
 		if !pc.full && (vis.Empty() || pc.rel.Overlaps(vis)) {
-			es.lines = s.pieceLines(pc, es.lines)
+			es.lines, pc.rel = s.pieceLines(*pc, es.lines, !es.oriented)
 		}
 		es.spans = append(es.spans, [2]int32{first, int32(len(es.lines))})
 	}
+	if !es.oriented {
+		s.joinRows(es)
+	}
 	return es
+}
+
+// joinRows joins the pieces of es in a row that read nothing but the
+// winding of their left side, the same in each (the long side of a
+// panel's border, between its corners), into the first of them: the
+// edges at its left side are left of the others' pixels too, and an edge
+// left of a pixel adds the part of its row it spans, whatever its x
+// (quad.frag's edgeArea), so that each pixel sums the same terms. One
+// instance draws the side where there were one per edgePieceSize pixels.
+func (s *edgeScratch) joinRows(es *edgeShape) {
+	at := s.rowsAt[:0]
+	for i := range es.pieces {
+		if es.sideOnly(i) {
+			at = append(at, int32(i))
+		}
+	}
+	s.rowsAt = at
+	if len(at) < 2 {
+		return
+	}
+	slices.SortFunc(at, func(i, j int32) int {
+		a, b := es.pieces[i].rel, es.pieces[j].rel
+		switch {
+		case a.Min.Y != b.Min.Y:
+			return a.Min.Y - b.Min.Y
+		case a.Max.Y != b.Max.Y:
+			return a.Max.Y - b.Max.Y
+		}
+		return a.Min.X - b.Min.X
+	})
+	joined := false
+	for k, head := 1, at[0]; k < len(at); k++ {
+		h, i := &es.pieces[head], &es.pieces[at[k]]
+		if i.rel.Min.Y == h.rel.Min.Y && i.rel.Max.Y == h.rel.Max.Y && i.rel.Min.X == h.rel.Max.X && es.sameSide(head, at[k]) {
+			h.rel.Max.X = i.rel.Max.X
+			i.rel = image.Rectangle{}
+			joined = true
+			continue
+		}
+		head = at[k]
+	}
+	if !joined {
+		return
+	}
+	// Without the pieces joined, and their edges.
+	n, lines := 0, es.lines[:0]
+	for i, pc := range es.pieces {
+		if pc.rel.Empty() && !pc.full {
+			continue
+		}
+		sp := es.spans[i]
+		first := int32(len(lines))
+		lines = append(lines, es.lines[sp[0]:sp[1]]...)
+		es.pieces[n], es.spans[n] = pc, [2]int32{first, int32(len(lines))}
+		n++
+	}
+	es.pieces, es.spans, es.lines = es.pieces[:n], es.spans[:n], lines
+}
+
+// sideOnly reports whether the piece i of es reads edges, all at its left
+// side (the winding there).
+func (es *edgeShape) sideOnly(i int) bool {
+	sp, x := es.spans[i], float64(es.pieces[i].rel.Min.X)*256
+	if es.pieces[i].full || sp[0] == sp[1] {
+		return false
+	}
+	for _, l := range es.lines[sp[0]:sp[1]] {
+		if l.ax != x || l.bx != x {
+			return false
+		}
+	}
+	return true
+}
+
+// sameSide reports whether the pieces i and j of es (sideOnly) read the
+// same edges but for their x.
+func (es *edgeShape) sameSide(i, j int32) bool {
+	a, b := es.lines[es.spans[i][0]:es.spans[i][1]], es.lines[es.spans[j][0]:es.spans[j][1]]
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if a[k].ay != b[k].ay || a[k].by != b[k].by {
+			return false
+		}
+	}
+	return true
 }
 
 // drawEdges encodes the pieces of es that show, the whole pixels org of
@@ -690,21 +798,23 @@ func (s *edgeScratch) orientedBox(rel image.Rectangle) (box [4][2]float64, ok bo
 }
 
 // pieceLines appends to lines the edges the piece pc of the shape of s
-// reads, in units of the grid: those that reach it, and for each run of
-// edges left of it, or above or below it, one vertical edge at its left
-// side (see the top of the file).
-func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine) []edgeLine {
+// reads, in units of the grid: those that reach it, and for the runs of
+// edges left of it, or above or below it, vertical edges at its left side
+// (see the top of the file). With trim, the runs are summed into the
+// winding they give that side, and it returns the pixels of pc the edges
+// may cover; otherwise each run is one edge, and it returns pc's.
+func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine, trim bool) ([]edgeLine, image.Rectangle) {
 	left, right := float64(pc.rel.Min.X)*256, float64(pc.rel.Max.X)*256
 	top, bottom := float64(pc.rel.Min.Y)*256, float64(pc.rel.Max.Y)*256
-	// A run from y0 to y1: one vertical edge, if it spans the piece's rows.
+	first := len(lines)
+	s.steps = s.steps[:0]
 	run, ry0, ry1 := false, 0.0, 0.0
+	// beyond: an edge right of the piece crosses its rows.
+	beyond := false
 	for i := range s.edges {
 		l := &s.edges[i]
 		if l.brk && run {
-			if ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
-				lines = append(lines, edgeLine{ax: left, ay: ry0, bx: left, by: ry1})
-			}
-			run = false
+			lines, run = s.endRun(lines, trim, left, ry0, ry1, top, bottom), false
 		}
 		if max(l.ax, l.bx) <= left || max(l.ay, l.by) <= top || min(l.ay, l.by) >= bottom {
 			if !run {
@@ -714,20 +824,159 @@ func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine) []edgeLine {
 			continue
 		}
 		if run {
-			if ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
-				lines = append(lines, edgeLine{ax: left, ay: ry0, bx: left, by: ry1})
-			}
-			run = false
+			lines, run = s.endRun(lines, trim, left, ry0, ry1, top, bottom), false
 		}
 		if min(l.ax, l.bx) >= right {
+			beyond = true
 			continue // right of every pixel: nothing
 		}
 		lines = append(lines, edgeLine{ax: l.ax, ay: l.ay, bx: l.bx, by: l.by})
 	}
-	if run && ry0 != ry1 && max(ry0, ry1) > top && min(ry0, ry1) < bottom {
-		lines = append(lines, edgeLine{ax: left, ay: ry0, bx: left, by: ry1})
+	if run {
+		lines = s.endRun(lines, trim, left, ry0, ry1, top, bottom)
+	}
+	// The runs, summed: the left side's winding, one vertical edge for
+	// each unit of it over each span where it holds.
+	real, steps := len(lines), s.steps
+	if len(steps) > 2 {
+		slices.SortFunc(steps, cmpStep)
+	}
+	w := 0
+	for k := 0; k < len(steps); {
+		y := steps[k].y
+		for ; k < len(steps) && steps[k].y == y; k++ {
+			w += int(steps[k].d)
+		}
+		if k == len(steps) || w == 0 {
+			continue
+		}
+		a, b := y, steps[k].y
+		if w < 0 {
+			a, b = b, a
+		}
+		for range max(w, -w) {
+			lines = append(lines, edgeLine{ax: left, ay: a, bx: left, by: b})
+		}
+	}
+	switch {
+	case len(lines) == first:
+		return lines, image.Rectangle{}
+	case !trim:
+		return lines, pc.rel
+	}
+	// The pixels the edges may cover. A pixel sums the edges left of it
+	// and those that cross it: in a row no edge reaches, or left of every
+	// edge, it has nothing; right of every edge it has the winding there,
+	// in every row.
+	x0, x1, y0, y1 := right, left, bottom, top
+	for i := first; i < len(lines); i++ {
+		lx0, lx1, ly0, ly1 := minMax(lines[i].ax, lines[i].bx, lines[i].ay, lines[i].by)
+		if lx0 < x0 {
+			x0 = lx0
+		}
+		if lx1 > x1 {
+			x1 = lx1
+		}
+		if ly0 < y0 {
+			y0 = ly0
+		}
+		if ly1 > y1 {
+			y1 = ly1
+		}
+	}
+	y0, y1 = max(y0, top), min(y1, bottom)
+	reach := image.Rect(int(math.Floor(x0/256)), int(math.Floor(y0/256)), pc.rel.Max.X, int(math.Ceil(y1/256)))
+	if xr := int(math.Ceil(x1 / 256)); real == len(lines) && xr < reach.Max.X {
+		// Right of every edge, with no winding at the left side: the
+		// edges' windings cancel at every height (the shape's winding far
+		// right is 0) unless an edge right of the piece crosses its rows.
+		// Those make it worth a look when there are pixels to save.
+		if !beyond || (reach.Max.X-xr)*reach.Dy() >= coverCell*coverCell && s.cancel(lines[first:], top, bottom) {
+			reach.Max.X = xr
+		}
+	}
+	return lines, reach.Intersect(pc.rel)
+}
+
+// endRun ends a run of edges from y0 to y1 left of, above or below a
+// piece: with sum, as a change of the winding of its left side (s.steps);
+// otherwise as one vertical edge there, if it spans the piece's rows.
+func (s *edgeScratch) endRun(lines []edgeLine, sum bool, left, y0, y1, top, bottom float64) []edgeLine {
+	if sum {
+		s.steps = addStep(s.steps, y0, y1, top, bottom)
+	} else if y0 != y1 && max(y0, y1) > top && min(y0, y1) < bottom {
+		lines = append(lines, edgeLine{ax: left, ay: y0, bx: left, by: y1})
 	}
 	return lines
+}
+
+// cancel reports whether the windings of lines cancel at every height
+// from top to bottom.
+func (s *edgeScratch) cancel(lines []edgeLine, top, bottom float64) bool {
+	steps := s.steps[:0]
+	for _, l := range lines {
+		steps = addStep(steps, l.ay, l.by, top, bottom)
+	}
+	s.steps = steps
+	return zeroWinding(steps)
+}
+
+// minMax returns the smaller and larger of ax and bx, then of ay and by.
+func minMax(ax, bx, ay, by float64) (x0, x1, y0, y1 float64) {
+	x0, x1, y0, y1 = ax, bx, ay, by
+	if bx < ax {
+		x0, x1 = bx, ax
+	}
+	if by < ay {
+		y0, y1 = by, ay
+	}
+	return
+}
+
+// yStep is a change of the winding at the height y (on the grid) by d.
+type yStep struct {
+	y float64
+	d int32
+}
+
+// addStep appends the steps of an edge from the height y0 to y1 within
+// top and bottom: the winding grows by one from y0 to y1 when the edge
+// goes down (its area to its right is positive, see quad.frag).
+func addStep(steps []yStep, y0, y1, top, bottom float64) []yStep {
+	d := int32(1)
+	if y1 < y0 {
+		y0, y1, d = y1, y0, -1
+	}
+	if y0, y1 = max(y0, top), min(y1, bottom); y0 < y1 {
+		steps = append(steps, yStep{y0, d}, yStep{y1, -d})
+	}
+	return steps
+}
+
+// zeroWinding reports whether the steps, sorted here, leave the winding 0
+// at every height.
+func zeroWinding(steps []yStep) bool {
+	slices.SortFunc(steps, cmpStep)
+	w := 0
+	for k := 0; k < len(steps); {
+		for y := steps[k].y; k < len(steps) && steps[k].y == y; k++ {
+			w += int(steps[k].d)
+		}
+		if w != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func cmpStep(a, b yStep) int {
+	switch {
+	case a.y < b.y:
+		return -1
+	case a.y > b.y:
+		return 1
+	}
+	return 0
 }
 
 // edgePiece encodes a piece of a shape drawn from its edges, which reads
