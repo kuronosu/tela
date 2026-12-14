@@ -4002,7 +4002,7 @@ What is printed and where pages break:
 
 - The print: classes apply (print:hidden leaves an element out); h-screen is the height of a page's content area.
 - Pages break between lines of text (never through one, leaving at least two lines of a paragraph on each side when it can) and between boxes; break-before-page and break-after-page force a break, break-before-avoid, break-after-avoid and break-inside-avoid avoid one. A box too tall for a page is cut at the page's end.
-- A box split across pages has its background and borders cut at the break; the margins at a break are dropped.
+- A box split across pages has its background and borders cut at the break; the margins at a break are dropped. A box's bottom padding and border stay with its last line or child: a box whose padding does not fit the page, such as a table row, goes on whole to the next one.
 - Fixed elements are on every page; sticky ones stay where they are in the document; a scroll container prints what it shows, without scrollbars.
 - The rows of a table-header-group (kit's Table header) repeat at the top of every page the table goes on, and those of a table-footer-group after its last row on the page: a table's first ones, as in browsers. A table nested in another repeats its own below the outer table's header and above its footer.
 - [`PDFOptions`](#type-pdfoptions) Header and Footer number the pages in their margins.

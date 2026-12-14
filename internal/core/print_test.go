@@ -140,6 +140,36 @@ func TestPaginateParagraphLines(t *testing.T) {
 	wantCuts(t, paginate(t, 800, 110, div(lines(10, "pb-[10px]"))), 0, 100, 100, 210)
 }
 
+func TestPaginateBottomPadding(t *testing.T) {
+	// A page ends between boxes and between lines, never in a box's bottom
+	// padding or border, which stay with the box's content: a page whose
+	// end falls in them ends before the box, or between its lines, as
+	// Chromium prints (a break between a box's last child and its padding
+	// is no break opportunity, CSS Fragmentation 3, section 4.1).
+	//
+	// A paragraph with bottom padding: its last two lines (widows) go on
+	// with it to the next page.
+	para := div(block("100"), lines(4, "pb-[20px] border-b-4"), block("40"))
+	wantCuts(t, paginate(t, 400, 190, para), 0, 140, 140, 244)
+	// The bottom margin of a box's last child is no place to break either:
+	// the box goes on whole.
+	margin := div(block("100"), div(Class("pb-[20px] border-b-4"), div(Class("h-[50px] mb-[60px]"), lines(1, ""))), block("40"))
+	wantCuts(t, paginate(t, 400, 180, margin), 0, 100, 100, 274)
+	// A box with a height of its own is cut at the page's end in the empty
+	// space after its content, as far as its content box goes: its padding
+	// and border go on whole to the next page.
+	tall := div(block("100"), div(Class("h-[200px] pb-[20px] border-b-4"), lines(1, "")), block("40"))
+	wantCuts(t, paginate(t, 400, 285, tall), 0, 276, 276, 340)
+	wantCuts(t, paginate(t, 400, 298, tall), 0, 276, 276, 340)
+	wantCuts(t, paginate(t, 400, 130, tall), 0, 130, 130, 260, 260, 340)
+	// A line and a padding taller than a page go on to the next page, and
+	// when that one cannot hold them either, the padding is cut at its end
+	// (as a box too tall for a page) rather than the page cut through the
+	// line.
+	big := div(block("50"), lines(1, "pb-[100px]"))
+	wantCuts(t, paginate(t, 400, 100, big), 0, 50, 50, 150, 150, 170)
+}
+
 func TestPaginateTallBox(t *testing.T) {
 	// A monolithic box taller than a page is cut at the page's end.
 	wantCuts(t, paginate(t, 800, 1000, div(block("2500"))), 0, 1000, 1000, 2000, 2000, 2500)
@@ -354,6 +384,44 @@ func TestPrintRepeatsTableHeader(t *testing.T) {
 	} {
 		if got := p[c.page].RGBAAt(c.x, c.y); got != c.want {
 			t.Errorf("%s: page %d (%d,%d) is %v, want %v", c.what, c.page+1, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintRowPaddingStaysWithItsRow(t *testing.T) {
+	// A table as kit's Table lays it out: cells that are flex boxes with
+	// p-[8px] and a 1px bottom border around a line of 20px (rows of
+	// 37px), under a 40px header. Each page's end falls in a row's bottom
+	// padding, where nothing may break: the page ends after the row
+	// before, and the row starts the next page whole, under the repeated
+	// header, as Chromium moves a table row or a grid row that does not
+	// fit (no sliver of its padding and border).
+	cell := func(c string) Node {
+		return div(Class("flex items-center border-b border-[#000000] p-[8px] text-[16px] leading-[20px] "+c), Text("cell"))
+	}
+	kids := []Child{Class("grid grid-cols-2"),
+		div(Class("table-header-group"), div(Class("contents"), cell("h-[40px] bg-[#ff0000]"), cell("h-[40px] bg-[#ff0000]")))}
+	for i := range 20 {
+		bg := "bg-[#0000ff]"
+		if i%2 == 1 {
+			bg = "bg-[#00ff00]"
+		}
+		kids = append(kids, div(Class("contents"), cell(bg), cell(bg)))
+	}
+	pages := paginate(t, 400, 296, div(div(kids...)))
+	wantCuts(t, pages, 0, 262, 262, 484, 484, 706, 706, 780)
+	for i, pg := range pages[1:] {
+		img := rasterPage(pg, 400, 296)
+		if c := img.RGBAAt(150, 20); c != (color.RGBA{255, 0, 0, 255}) {
+			t.Errorf("page %d starts with %v, want the repeated header", i+2, c)
+		}
+		// Rows 6, 12 and 18 start the pages after the first: below the
+		// header, the top padding of the row.
+		for y := 40; y < 48; y++ {
+			if c := img.RGBAAt(150, y); c != (color.RGBA{0, 0, 255, 255}) {
+				t.Errorf("page %d at y %d is %v, want the top padding of its first row", i+2, y, c)
+				break
+			}
 		}
 	}
 }
