@@ -354,6 +354,8 @@ func (s shortcutsSection) Build() tela.Node {
 		{"Open a file", mod + " O"},
 		{"Save", mod + " S"},
 		{"Preferences", mod + " ,"},
+		{"Print the open note", mod + " P"},
+		{"Export it as a PDF", mod + " Shift E"},
 		{"Delete the open note", mod + " Shift D"},
 		{"Close the window", mod + " W"},
 		{"All, pinned and unsaved notes", mod + " 1 / 2 / 3"},

@@ -36,6 +36,7 @@
   - radio "Preview"
 - button "Lock note"
 - button "Pin note" [pressed]
+- button "Print or export"
 - button "Delete note"
 - textbox "Title": Welcome to Notes
 - textbox "Note text": "Everything you type is kept in your library, even if you close the app without saving. Use Open to read a text file into a new note, and Save to write a note to a file. Folders and tags are in the rail: pick a folder at the top of a note, and tag it by writing a hash and a word anywhere in its text, like the one below. #welcome"
