@@ -245,3 +245,79 @@ func TestSVGGlyph(t *testing.T) {
 		t.Error("glyph 4 is not in the document")
 	}
 }
+
+// visualText lays out the first text element of src with the standard
+// fonts and returns the first character of each cluster of each chunk, in
+// visual order (left to right).
+func visualText(t *testing.T, src string) []string {
+	t.Helper()
+	root, err := decode([]byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, fonts: stdFonts()}
+	indexIDs(root, c.ids)
+	var find func(e *element) *element
+	find = func(e *element) *element {
+		if e.tag == "text" {
+			return e
+		}
+		for _, ch := range e.children {
+			if f := find(ch); f != nil {
+				return f
+			}
+		}
+		return nil
+	}
+	e := find(root)
+	d := c.describeText(e, c.styleOf(e), c.ancestry(e)[1:], viewport{100, 100})
+	var out []string
+	for i := range d.chunks {
+		var b strings.Builder
+		for _, cl := range c.shapeChunk(d, &d.chunks[i]) {
+			b.WriteRune(cl.r)
+		}
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// TestTextUnicodeBidi checks unicode-bidi on text and tspan elements as
+// Chromium 159 shows them (ADR-332; usvg ignores the property): the text
+// element applies an override to all of its content, a tspan brackets its
+// own characters, a plaintext text element takes the direction of its
+// first strong character, and unicode-bidi is not inherited.
+func TestTextUnicodeBidi(t *testing.T) {
+	for _, tt := range []struct {
+		name, body string
+		want       []string
+	}{
+		{"override rtl", `<text direction="rtl" unicode-bidi="bidi-override">abc def</text>`, []string{"fed cba"}},
+		{"isolate-override rtl", `<text direction="rtl" unicode-bidi="isolate-override">abc def</text>`, []string{"fed cba"}},
+		{"override ltr", `<text direction="ltr" unicode-bidi="bidi-override">abc def</text>`, []string{"abc def"}},
+		{"isolate on text does nothing", `<text direction="rtl" unicode-bidi="isolate">abc def</text>`, []string{"abc def"}},
+		{"override in CSS", `<text style="direction: rtl; unicode-bidi: bidi-override">abc</text>`, []string{"cba"}},
+		{"tspan override", `<text>abc <tspan direction="rtl" unicode-bidi="bidi-override">def ghi</tspan> xyz</text>`, []string{"abc ihg fed xyz"}},
+		{"tspan embed", `<text>abc <tspan direction="rtl" unicode-bidi="embed">def ghi</tspan> xyz</text>`, []string{"abc def ghi xyz"}},
+		{"nested", `<text>ab<tspan unicode-bidi="bidi-override" direction="rtl">cd<tspan unicode-bidi="bidi-override" direction="ltr">ef</tspan>gh</tspan>ij</text>`,
+			[]string{"abhgefdcij"}},
+		{"embed inside override", `<text direction="rtl" unicode-bidi="bidi-override">ab<tspan unicode-bidi="embed" direction="ltr">cd</tspan>ef</text>`,
+			[]string{"fecdba"}},
+		{"not inherited", `<text>ab<tspan direction="rtl" unicode-bidi="bidi-override">cd<tspan unicode-bidi="normal">ef</tspan></tspan>gh</text>`,
+			[]string{"abfedcgh"}},
+		// Each chunk brackets its part of the element.
+		{"across chunks", `<text>ab<tspan direction="rtl" unicode-bidi="bidi-override">cd<tspan x="50">ef</tspan>gh</tspan></text>`,
+			[]string{"abdc", "hgfe"}},
+		{"plaintext text", `<text unicode-bidi="plaintext">مرحبا abc!</text>`, []string{"!abc ابحرم"}},
+		{"plaintext tspan", `<text>abc <tspan unicode-bidi="plaintext">مرحبا!</tspan> def</text>`, []string{"abc !ابحرم def"}},
+		{"display none inside", `<text>a<tspan direction="rtl" unicode-bidi="bidi-override">b<tspan display="none">x</tspan>cd</tspan>e</text>`,
+			[]string{"adcbe"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := visualText(t, `<svg xmlns="http://www.w3.org/2000/svg" font-family="sans-serif">`+tt.body+`</svg>`)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("visual %q, want %q", got, tt.want)
+			}
+		})
+	}
+}

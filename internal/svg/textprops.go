@@ -12,7 +12,7 @@ import (
 // inheritable property takes the value of the nearest element that
 // declares it, a property that is not inherited (alignment-baseline,
 // baseline-shift, text-decoration) that of the element itself or else of
-// its parent. A value that is not valid for the property is dropped where
+// its parent (unicode-bidi: of the element only, textbidi.go). A value that is not valid for the property is dropped where
 // it is declared (CSS), so it never hides an inherited one.
 
 // tprop identifies a text property.
@@ -36,7 +36,6 @@ const (
 	tTextAnchor
 	tWritingMode
 	tDirection
-	tUnicodeBidi
 	tGlyphOrientationVertical
 	tGlyphOrientationHorizontal
 	tTextRendering
@@ -52,6 +51,7 @@ const (
 	tAlignmentBaseline
 	tBaselineShift
 	tTextDecoration
+	tUnicodeBidi
 	numTextProps
 )
 

@@ -115,7 +115,7 @@ func (c *conv) layoutText(d *textDesc) *placedText {
 		if ch.path != nil {
 			x, y = 0, 0
 		}
-		clusters := c.shapeChunk(ch)
+		clusters := c.shapeChunk(d, ch)
 		if len(clusters) == 0 {
 			continue
 		}
@@ -282,9 +282,9 @@ func splitFields(s string) []string {
 	return out
 }
 
-// shapeChunk shapes the text of ch and returns its clusters in visual
-// order, each at the origin.
-func (c *conv) shapeChunk(ch *chunk) []tcluster {
+// shapeChunk shapes the text of chunk ch of d and returns its clusters in
+// visual order, each at the origin.
+func (c *conv) shapeChunk(d *textDesc, ch *chunk) []tcluster {
 	if c.fonts == nil || ch.text == "" {
 		return nil
 	}
@@ -299,6 +299,7 @@ func (c *conv) shapeChunk(ch *chunk) []tcluster {
 	if ch.spans[0].sp.rtl {
 		p.Style.Direction = text.DirectionRTL
 	}
+	p.Bidi, p.Style.Direction = chunkBidi(d, ch, p.Style.Direction)
 	l := text.NewLayout(c.fonts, p)
 	var out []tcluster
 	var runs []text.LineRun
