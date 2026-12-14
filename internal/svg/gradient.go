@@ -88,7 +88,7 @@ func gradAttr(chain []*element, name string, sameKind bool) (string, bool) {
 // gradient is invalid for this shape (an objectBoundingBox gradient on a
 // shape without width or height, or a singular transform), in which case
 // the paint's fallback applies.
-func (c *conv) gradient(g *element, sh *shape, alpha float32, vp viewport) (paintRes, bool) {
+func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32, vp viewport) (paintRes, bool) {
 	chain := c.gradChain(g)
 	// Stops.
 	var tmpl []stopTmpl
@@ -138,7 +138,7 @@ func (c *conv) gradient(g *element, sh *shape, alpha float32, vp viewport) (pain
 	}
 	G := gfx.Identity
 	if bboxUnits {
-		b := sh.bbox
+		b := bbox
 		if !(b.Width() > 0 && b.Height() > 0) {
 			return paintRes{}, false
 		}
@@ -241,7 +241,9 @@ func (c *conv) gradient(g *element, sh *shape, alpha float32, vp viewport) (pain
 		}
 		res.paint = gradSpace(gfx.Pt(cx, cy), gfx.Pt(fx, fy), r, fr)
 		res.space, res.hasSpace = G, true
-		res.fillPath = sh.path.Transform(inv)
+		if path != nil {
+			res.fillPath = path.Transform(inv)
+		}
 	}
 	return paintRes{kind: paintURL, grad: &res, alpha: alpha}, true
 }

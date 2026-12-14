@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 
 	"github.com/go-text/typesetting/font"
+	ot "github.com/go-text/typesetting/font/opentype"
 	"github.com/go-text/typesetting/language"
 )
 
@@ -34,6 +35,17 @@ type Query struct {
 	// among the installed ones, as Chromium's per-locale fonts do. Other
 	// languages leave the collection's order (SystemFontOptions.Lang).
 	Lang string
+	// Variations are explicit axis values (CSS font-variation-settings),
+	// set after the ones weight, stretch, style and the optical size give.
+	// Matching ignores them.
+	Variations []Variation
+}
+
+// Variation is the value of a variation axis of a font (CSS
+// font-variation-settings), such as {"wght", 650}.
+type Variation struct {
+	Tag   string // four ASCII characters
+	Value float32
 }
 
 func (q Query) weight() float32 {
@@ -476,6 +488,11 @@ func instance(tf *Typeface, q Query, size float32) *Face {
 			inst.Oblique = true
 		}
 	}
+	for _, v := range q.Variations {
+		if len(v.Tag) == 4 {
+			inst.Variations = append(inst.Variations, font.Variation{Tag: ot.MustNewTag(v.Tag), Value: v.Value})
+		}
+	}
 	// The weight or slope the face lacks is synthesized (synth.go), with
 	// the rounded size of the optical size.
 	inst.SyntheticBold, inst.SyntheticOblique = synthesis(tf, q, inst, inst.OpticalSize)
@@ -639,6 +656,11 @@ func queryKey(q Query, opsz float32) string {
 	if r := cjkRegion(q.Lang); r != "" {
 		// Only the region of a CJK language changes the candidates.
 		b = append(b, r...)
+	}
+	for _, v := range q.Variations {
+		b = append(b, 0)
+		b = append(b, v.Tag...)
+		b = binary.LittleEndian.AppendUint32(b, math.Float32bits(v.Value))
 	}
 	return string(b)
 }

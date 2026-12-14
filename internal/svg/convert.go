@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Normalization: the source elements become an immutable render tree of
@@ -18,6 +19,7 @@ type nodeKind uint8
 const (
 	kindGroup nodeKind = iota
 	kindShape
+	kindGlyphs // laid out text (textnode.go)
 )
 
 // node is a group or a shape of the render tree.
@@ -33,9 +35,10 @@ type node struct {
 	opacity     float32
 	clip        *clipRes
 	mask        *maskRes
-	children    []node // groups
-	sh          *shape // shapes
-	deps        uint8  // root dependencies of the subtree (fromRoot* bits)
+	children    []node     // groups
+	sh          *shape     // shapes
+	gl          *glyphNode // glyphs
+	deps        uint8      // root dependencies of the subtree (fromRoot* bits)
 }
 
 // shape is a filled and stroked path.
@@ -67,6 +70,36 @@ type conv struct {
 	useDepth         int
 	defaultRootColor gfx.Color
 	rootVP           viewport
+
+	// Text (text.go): fonts lays it out (nil: text is not drawn); the
+	// document has some; the use instances being converted, for the
+	// ancestry of text content; the characters and glyphs so far.
+	fonts     *text.Collection
+	hasText   bool
+	inst      []instFrame
+	textChars int
+	glyphs    int
+}
+
+// instFrame is a use instance being converted: its content inherits from
+// the use element.
+type instFrame struct{ target, use *element }
+
+// ancestry returns e and its ancestors in the tree being converted: in a
+// use instance, the parent of the referenced element is the use element.
+func (c *conv) ancestry(e *element) ancestry {
+	var out ancestry
+	k := len(c.inst) - 1
+	for a := e; a != nil && len(out) <= maxDepth+maxRefChain*maxDepth; {
+		out = append(out, a)
+		if k >= 0 && a == c.inst[k].target {
+			a = c.inst[k].use
+			k--
+			continue
+		}
+		a = a.parent
+	}
+	return out
 }
 
 func (c *conv) count() bool {
@@ -163,6 +196,11 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
 		var ok bool
 		if n, ok = c.shapeNode(e, &st, vp); !ok {
+			return node{}, false
+		}
+	case "text":
+		var ok bool
+		if n, ok = c.textNode(e, &st, vp); !ok {
 			return node{}, false
 		}
 	default:
@@ -268,13 +306,10 @@ func depsOf(n *node) uint8 {
 	var d uint8
 	if n.kind == kindShape {
 		sh := n.sh
-		d = sh.fromRoot & (fromRootFill | fromRootStroke | fromRootStrokeWidth)
-		if sh.fromRoot&fromRootColor != 0 && (usesColor(&sh.fill) || usesColor(&sh.stroke)) {
-			d |= fromRootColor
-		}
-		if (sh.fill.grad != nil && sh.fill.grad.tmpl != nil) || (sh.stroke.grad != nil && sh.stroke.grad.tmpl != nil) {
-			d |= fromRootColor
-		}
+		d = paintDeps(sh.fromRoot, &sh.fill, &sh.stroke)
+	}
+	if n.kind == kindGlyphs {
+		d = n.gl.deps
 	}
 	for i := range n.children {
 		d |= n.children[i].deps
@@ -286,6 +321,19 @@ func depsOf(n *node) uint8 {
 }
 
 func usesColor(p *paintRes) bool { return p.kind == paintCurrent }
+
+// paintDeps returns the root dependencies of a fill and a stroke whose
+// style has the root-dependency bits fromRoot.
+func paintDeps(fromRoot uint8, fill, stroke *paintRes) uint8 {
+	d := fromRoot & (fromRootFill | fromRootStroke | fromRootStrokeWidth)
+	if fromRoot&fromRootColor != 0 && (usesColor(fill) || usesColor(stroke)) {
+		d |= fromRootColor
+	}
+	if (fill.grad != nil && fill.grad.tmpl != nil) || (stroke.grad != nil && stroke.grad.tmpl != nil) {
+		d |= fromRootColor
+	}
+	return d
+}
 
 // viewportNode converts a nested svg element, or the symbol (or svg)
 // referenced by a use element (src is then the use, e the target): a
@@ -360,9 +408,11 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 	}
 	c.active[target] = true
 	c.useDepth++
+	c.inst = append(c.inst, instFrame{target, e})
 	defer func() {
 		delete(c.active, target)
 		c.useDepth--
+		c.inst = c.inst[:len(c.inst)-1]
 	}()
 	var inst node
 	switch target.tag {
@@ -456,8 +506,8 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		fromRoot: st.fromRoot,
 		color:    st.color,
 	}
-	sh.fill = c.paint(&st.fill, st.fillOpacity, sh, vp)
-	sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh, vp)
+	sh.fill = c.paint(&st.fill, st.fillOpacity, sh.bbox, &sh.path, vp)
+	sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
 	sh.stroke0 = strokeStyle(st, vp)
 	return node{kind: kindShape, sh: sh}, true
 }
@@ -564,8 +614,9 @@ func strokeStyle(st *style, vp viewport) gfx.StrokeStyle {
 	return s
 }
 
-// paint resolves a declared paint for sh.
-func (c *conv) paint(pd *paintDecl, alpha float32, sh *shape, vp viewport) paintRes {
+// paint resolves a declared paint for a shape of bounding box bbox and
+// path (nil for text, whose gradients are never drawn inside their space).
+func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path, vp viewport) paintRes {
 	switch pd.kind {
 	case paintNone:
 		return paintRes{kind: paintNone, alpha: alpha}
@@ -575,7 +626,7 @@ func (c *conv) paint(pd *paintDecl, alpha float32, sh *shape, vp viewport) paint
 		return paintRes{kind: paintCurrent, alpha: alpha}
 	case paintURL:
 		if g := c.lookup(pd.id); g != nil && (g.tag == "linearGradient" || g.tag == "radialGradient") {
-			if r, ok := c.gradient(g, sh, alpha, vp); ok {
+			if r, ok := c.gradient(g, bbox, path, alpha, vp); ok {
 				return r
 			}
 		}
@@ -601,6 +652,21 @@ type bboxAcc struct {
 }
 
 func (a *bboxAcc) add(n *node, m gfx.Affine, hasM bool) {
+	if n.kind == kindGlyphs {
+		if !n.gl.hasBBox {
+			return
+		}
+		r := n.gl.bbox
+		if hasM {
+			r = m.TransformRect(r)
+		}
+		if !a.ok {
+			a.r, a.ok = r, true
+			return
+		}
+		a.r = a.r.Union(r)
+		return
+	}
 	if n.kind == kindShape {
 		r := n.sh.bbox
 		if hasM {

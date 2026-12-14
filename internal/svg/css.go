@@ -119,7 +119,7 @@ func parseSheet(s string, rules []cssRule) []cssRule {
 		}
 		var decls []cssDecl
 		forEachDeclaration(body, func(name, value string, important bool) {
-			if _, ok := propNames[strings.ToLower(name)]; ok {
+			if isProp(strings.ToLower(name)) {
 				decls = append(decls, cssDecl{strings.ToLower(name), value, important})
 			}
 		})
