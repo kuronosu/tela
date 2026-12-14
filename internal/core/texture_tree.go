@@ -77,6 +77,17 @@ type texTree struct {
 func (t *Tree) updateTexture(el *Element) {
 	b := el.box
 	x := el.node.d.media.tex
+	if x == nil {
+		// A frame of a Snapshot (printsnap.go): an image, or nothing.
+		if b.med != nil && b.med.tex != nil {
+			t.dropTextureBox(b)
+		}
+		if img := el.node.d.img; b.img != img {
+			b.img = img
+			t.markMediaPaint(b)
+		}
+		return
+	}
 	if b.med != nil && b.med.tex != nil {
 		if b.med.tex.x == x {
 			return
@@ -119,6 +130,10 @@ func (t *Tree) textureView(x *Texture) *texView {
 // dropTextureBox forgets box b of a texture: it unmounts, or shows another
 // texture. The next paint lets go of the frame when it was the last one.
 func (t *Tree) dropTextureBox(b *Box) {
+	if b.med == nil || b.med.tex == nil {
+		b.img = nil // a frame of a Snapshot
+		return
+	}
 	v := b.med.tex
 	if i := slices.Index(v.boxes, b); i >= 0 {
 		v.boxes = slices.Delete(v.boxes, i, i+1)

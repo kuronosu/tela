@@ -651,3 +651,171 @@ func TestPrintSnapshotFromHandler(t *testing.T) {
 		t.Errorf("the field's value after printing is %q", got)
 	}
 }
+
+func TestPrintSnapshotScrollOffsets(t *testing.T) {
+	// A scroll container prints at the offset it has in the window, as
+	// Chromium prints an overflow box; a VirtualList scrolled to item 500
+	// prints the items the window shows, though its snapshot holds only
+	// the items it built, one after another. The window keeps its
+	// offsets.
+	var ref, box, list ElementRef
+	app := Component(func() Node {
+		ref, box, list = UseElementRef(), UseElementRef(), UseElementRef()
+		item := func(i int) Node {
+			bg := "bg-[#ffffff]"
+			switch i {
+			case 500:
+				bg = "bg-[#ff0000]"
+			case 501:
+				bg = "bg-[#00ff00]"
+			}
+			return div(Class("h-[20px] text-[12px] "+bg), Text(fmt.Sprintf("Item %d", i)))
+		}
+		return div(AttachRef(ref),
+			div(AttachRef(box), Class("h-[100px] w-[200px] overflow-auto"),
+				block("100", "bg-[#ff0000]"), block("100", "bg-[#00ff00]"), block("100", "bg-[#0000ff]")),
+			VirtualList(1000, func(int) float32 { return 20 }, item, AttachRef(list), Class("h-[100px] w-[200px]")))
+	})
+	tr := newTestTree(t, 400, 400, app, nil)
+	tr.Frame()
+	box.ScrollTo(0, 100)
+	list.ScrollTo(0, 500*20)
+	for i := 0; i < 4 && tr.Dirty(); i++ {
+		tr.Frame()
+	}
+	if _, y := list.ScrollOffset(); y != 10000 {
+		t.Fatalf("the list scrolled to %g, want 10000", y)
+	}
+	img := rasterPage(paginate(t, 400, 600, Snapshot(ref))[0], 400, 600)
+	red, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}
+	for _, c := range []struct {
+		x, y int
+		want color.RGBA
+		what string
+	}{
+		{150, 5, green, "the box's top"},
+		{150, 95, green, "the box's bottom"},
+		{150, 105, red, "item 500 at the list's top"},
+		{150, 125, green, "item 501 below it"},
+	} {
+		if got := img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: (%d,%d) is %v, want %v", c.what, c.x, c.y, got, c.want)
+		}
+	}
+	if _, y := box.ScrollOffset(); y != 100 {
+		t.Errorf("the window's box scrolled to %g after printing, want 100", y)
+	}
+}
+
+func TestPrintSnapshotInheritsFromAncestors(t *testing.T) {
+	// The printed element takes the text styles its ancestors pass down,
+	// from their classes evaluated on paper (their print: variants), and
+	// nothing else of them: not their background or padding.
+	var ref ElementRef
+	app := Component(func() Node {
+		ref = UseElementRef()
+		return div(Class("bg-[#0000ff] p-[50px] text-[#ff0000] print:text-[#00ff00] text-[30px] print:hidden"),
+			div(Class("p-2"), p(AttachRef(ref), Text("HHHH"))))
+	})
+	tr := newTestTree(t, 400, 300, app, nil)
+	tr.Frame()
+	img := rasterPage(paginate(t, 400, 600, Snapshot(ref))[0], 400, 600)
+	if c := img.RGBAAt(200, 200); c != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("the page is %v, want the canvas: an ancestor's background is not printed", c)
+	}
+	x0, y0, x1, y1 := 400, 600, 0, 0
+	for y := range 600 {
+		for x := range 400 {
+			if c := img.RGBAAt(x, y); c.G > 200 && c.R < 80 && c.B < 80 {
+				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+			}
+		}
+	}
+	if x1 < x0 {
+		t.Fatal("no green text: the ancestors' print:text color is not inherited")
+	}
+	if h := y1 - y0 + 1; h < 18 || x0 > 10 || y0 > 20 {
+		t.Errorf("the text is %d px tall at (%d, %d); want the ancestors' 30px font, at the page's top-left (no padding of theirs)", h, x0, y0)
+	}
+}
+
+func TestPrintSnapshotFloating(t *testing.T) {
+	// Popovers open in the window print where they show, relative to the
+	// printed element (here 100px below the window's top): a fixed one in
+	// a Portal on every page, as Chromium repeats fixed boxes, an absolute
+	// one once, with the document.
+	var ref, a1, a2 ElementRef
+	below := func(a *ElementRef) func(FloatInput) FloatResult {
+		return func(in FloatInput) FloatResult { return FloatResult{X: in.Anchor.X, Y: in.Anchor.Bottom()} }
+	}
+	app := Component(func() Node {
+		ref, a1, a2 = UseElementRef(), UseElementRef(), UseElementRef()
+		return div(block("100"),
+			div(AttachRef(ref), Class("relative"),
+				button(AttachRef(a1), Class("absolute left-[50px] top-[50px] w-[60px] h-[30px]")),
+				button(AttachRef(a2), Class("absolute left-[200px] top-[300px] w-[60px] h-[30px]")),
+				block("700"), block("700"),
+				Portal(div(Floating(FloatOptions{Anchor: a1, Place: below(&a1)}), Class("fixed top-0 left-0 w-[80px] h-[40px] bg-[#ff0000]"))),
+				div(Floating(FloatOptions{Anchor: a2, Place: below(&a2)}), Class("absolute top-0 left-0 w-[80px] h-[40px] bg-[#00ff00]"))))
+	})
+	tr := newTestTree(t, 400, 300, app, nil)
+	tr.Frame()
+	pages := paginate(t, 400, 1000, Snapshot(ref))
+	if len(pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(pages))
+	}
+	red, green, white := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}, color.RGBA{255, 255, 255, 255}
+	p0, p1 := rasterPage(pages[0], 400, 1000), rasterPage(pages[1], 400, 1000)
+	for _, c := range []struct {
+		img  *image.RGBA
+		x, y int
+		want color.RGBA
+		what string
+	}{
+		{p0, 90, 100, red, "the fixed popover below its anchor on page 1"},
+		{p1, 90, 100, red, "the fixed popover on page 2"},
+		{p0, 240, 350, green, "the absolute popover below its anchor on page 1"},
+		{p1, 240, 350, white, "no absolute popover on page 2"},
+	} {
+		if got := c.img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: (%d,%d) is %v, want %v", c.what, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintSnapshotTexture(t *testing.T) {
+	// A texture prints the frame it shows, a copy: the window's next frame
+	// does not change the snapshot taken before it. Before its first frame
+	// it prints nothing (its background).
+	var tex *Texture
+	var ref ElementRef
+	app := Component(func() Node {
+		tex, ref = UseTexture(), UseElementRef()
+		return div(AttachRef(ref), Class("p-4"), texture(tex, Class("w-40 h-20 bg-black")))
+	})
+	x := newWinHarness(t, Options{Root: app})
+	at := func(n Node) color.RGBA {
+		return rasterPage(paginate(t, 400, 300, n)[0], 400, 300).RGBAAt(96, 56)
+	}
+	if c := at(Snapshot(ref)); c != (color.RGBA{0, 0, 0, 255}) {
+		t.Errorf("a texture without a frame prints %v, want its background", c)
+	}
+	if err := tex.SubmitImage(solid(8, 4, texRed), nil); err != nil {
+		t.Fatal(err)
+	}
+	x.drain()
+	snap := Snapshot(ref)
+	if err := tex.SubmitImage(solid(8, 4, texGreen), nil); err != nil {
+		t.Fatal(err)
+	}
+	x.drain()
+	if c := x.pixel(96, 56); c != texGreen {
+		t.Fatalf("the window shows %v, want the green frame", c)
+	}
+	if c := at(snap); c != texRed {
+		t.Errorf("the snapshot taken over the red frame prints %v", c)
+	}
+	if c := at(Snapshot(ref)); c != texGreen {
+		t.Errorf("a snapshot of the green frame prints %v", c)
+	}
+}

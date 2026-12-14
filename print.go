@@ -249,13 +249,16 @@ func marginNode(f func(page, pages int) Node) func(page, pages int) core.Node {
 // It is frozen: the elements with the props of their last build, the
 // texts as they read now (a TextFn's too), a text field's value. No
 // component runs again, so no hook, effect or handler does, and nothing
-// of the window changes: no build, no layout, no state. What is not in
-// the elements is not printed: scroll offsets, hover and focus, the
-// popovers and menus placed by aria.UseFloating, textures (empty); a
-// canvas draws again with its function. The element is the root of the
-// printed tree, so the text styles its ancestors pass down are not (the
-// document's RootClass is). Call it on the UI thread, in a handler or an
-// effect; it returns nil when ref is attached to no mounted element.
+// of the window changes: no build, no layout, no state. What the window
+// shows beyond the props prints as Chromium prints the live page: a
+// scroll container at its scroll offset (what it shows), the text styles
+// the element's ancestors pass down (their classes evaluated on paper,
+// print: included; not their color scheme), the popovers and menus that
+// aria.UseFloating placed where they show next to the element (a fixed
+// one on every page), a texture's current frame. Hover and focus states
+// are not printed; a canvas draws again with its function. Call it on the
+// UI thread, in a handler or an effect; it returns nil when ref is
+// attached to no mounted element.
 //
 //	content := tela.UseElementRef()
 //	print := func() {
