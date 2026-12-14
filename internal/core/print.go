@@ -91,6 +91,13 @@ import (
 // footer is avoided. The body of the table is what it holds after the
 // header and before the footer, in tree order: an HTML caption, first in
 // the tree, is not.
+//
+// As in CSS 2.1 (section 17.2) and Chromium, a table's header is its first
+// header group and its footer its first footer group: a later one (the
+// heading row of a section of the body) is rows of the body, and a group
+// inside another group is rows of the outer one. A table in a row of
+// another is a table of its own: a page inside both bodies repeats both
+// headers, the outer one first, and both footers, the inner one first.
 
 // PrintOptions configures Paginate.
 type PrintOptions struct {
@@ -488,15 +495,17 @@ type pageBand struct {
 
 // rowGroup is a table's header or footer row group in the document
 // (TableGroup): the union r of its boxes, the table (their parent box),
-// whether it repeats, and where the table's body starts (before a footer)
-// or ends (after a header).
+// whether it is a group of the body (a table's later header or footer
+// group), whether it repeats, and where the table's body starts (before a
+// footer) or ends (after a header).
 type rowGroup struct {
 	el     *Element
 	foot   bool
 	r      gfx.Rect
 	table  *Box
+	body   bool
 	repeat bool
-	body   float32
+	bodyAt float32
 	band   pageBand
 }
 
@@ -626,9 +635,31 @@ func (t *Tree) pageCuts() []pageCut {
 // bands, and adds their break values: no break inside one, nor after a
 // header or before a footer.
 func (t *Tree) rowGroups(g *pageGeom, doc *scroller, ph float32) {
+	// A table's first header group and first footer group are its header
+	// and footer; a later one is a group of rows of its body (CSS 2.1
+	// section 17.2, as Chromium lays tables out).
+	var first map[*Box][2]*rowGroup
+	for _, rg := range g.groups {
+		if rg.table == nil {
+			continue
+		}
+		if first == nil {
+			first = map[*Box][2]*rowGroup{}
+		}
+		f, i := first[rg.table], 0
+		if rg.foot {
+			i = 1
+		}
+		if f[i] != nil {
+			rg.body = true
+			continue
+		}
+		f[i] = rg
+		first[rg.table] = f
+	}
 	for _, rg := range g.groups {
 		r, tb := rg.r, rg.table
-		if tb == nil || r.Height() <= printEps || r.Height() > ph/4+printEps {
+		if tb == nil || rg.body || r.Height() <= printEps || r.Height() > ph/4+printEps {
 			continue
 		}
 		// The body: the table's boxes after a header, or before a
@@ -644,7 +675,7 @@ func (t *Tree) rowGroups(g *pageGeom, doc *scroller, ph float32) {
 				seen = true
 				continue
 			}
-			if own != nil || seen == rg.foot {
+			if own != nil && !own.body || seen == rg.foot {
 				continue
 			}
 			body0, body1 = min(body0, k.u.Y0), max(body1, k.u.Y1)
@@ -653,9 +684,9 @@ func (t *Tree) rowGroups(g *pageGeom, doc *scroller, ph float32) {
 			continue // an empty table
 		}
 		rg.repeat = true
-		rg.body = body1
+		rg.bodyAt = body1
 		if rg.foot {
-			rg.body = body0
+			rg.bodyAt = body0
 		}
 		rg.band = t.bandOf(rg, doc)
 		g.inside = append(g.inside, ySpan{r.Y0, r.Y1})
@@ -700,7 +731,7 @@ func (t *Tree) bandOf(rg *rowGroup, doc *scroller) pageBand {
 func (g *pageGeom) headsAt(top float32) []pageBand {
 	var out []pageBand
 	for _, rg := range g.groups {
-		if rg.repeat && !rg.foot && rg.r.Y1 <= top+printEps && top < rg.body-printEps {
+		if rg.repeat && !rg.foot && rg.r.Y1 <= top+printEps && top < rg.bodyAt-printEps {
 			out = append(out, rg.band)
 		}
 	}
@@ -714,7 +745,7 @@ func (g *pageGeom) headsAt(top float32) []pageBand {
 func (g *pageGeom) feetBefore(top, limit float32) []*rowGroup {
 	var out []*rowGroup
 	for _, rg := range g.groups {
-		if rg.repeat && rg.foot && rg.body < limit-printEps && rg.r.Y0 > top+printEps && rg.r.Y1 > limit+printEps {
+		if rg.repeat && rg.foot && rg.bodyAt < limit-printEps && rg.r.Y0 > top+printEps && rg.r.Y1 > limit+printEps {
 			out = append(out, rg)
 		}
 	}
@@ -727,7 +758,7 @@ func (g *pageGeom) feetBefore(top, limit float32) []*rowGroup {
 func footBands(feet []*rowGroup, top, end float32) []pageBand {
 	var out []pageBand
 	for _, rg := range feet {
-		if rg.body < end-printEps && end < rg.r.Y0-printEps && end > top {
+		if rg.bodyAt < end-printEps && end < rg.r.Y0-printEps && end > top {
 			out = append(out, rg.band)
 		}
 	}
@@ -736,14 +767,17 @@ func footBands(feet []*rowGroup, top, end float32) []pageBand {
 }
 
 // rowGroupOf returns the header or footer row group (TableGroup) box bx is
-// a row of: the display: contents element with a TableGroup that it is
-// lifted out of, or bx's own element when it has one; nil for none.
+// a row of: the outermost display: contents element with a TableGroup that
+// it is lifted out of (a group inside another one is rows of it, as CSS's
+// table fixup makes it), or bx's own element when it has one and none
+// encloses it; nil for none.
 func rowGroupOf(bx *Box) *Element {
 	if bx.el == nil {
 		return nil
 	}
+	var g *Element
 	if bx.cs != nil && bx.cs.TableGroup != style.TableGroupNone {
-		return bx.el
+		g = bx.el
 	}
 	for e := bx.el.parent; e != nil; e = e.parent {
 		if e.kind != elemPrimitive {
@@ -751,13 +785,13 @@ func rowGroupOf(bx *Box) *Element {
 		}
 		cs := e.box.cs
 		if cs == nil || cs.Display != style.DisplayContents {
-			return nil
+			break
 		}
 		if cs.TableGroup != style.TableGroupNone {
-			return e
+			g = e
 		}
 	}
-	return nil
+	return g
 }
 
 // pageWalk collects the geometry of bx and its subtree for pagination:

@@ -193,7 +193,9 @@ var errNoDocument = errors.New("tela: a nil *Document; make one with tela.Pagina
 //     scrollbars.
 //   - The rows of a table-header-group (kit's Table header) repeat at the
 //     top of every page the table goes on, and those of a
-//     table-footer-group after its last row on the page.
+//     table-footer-group after its last row on the page: a table's first
+//     ones, as in browsers. A table nested in another repeats its own
+//     below the outer table's header and above its footer.
 //   - [PDFOptions] Header and Footer number the pages in their margins.
 func Paginate(root Component, opts PDFOptions) (doc *Document, err error) {
 	if root == nil {
