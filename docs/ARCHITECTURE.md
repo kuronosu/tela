@@ -365,7 +365,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 
 ## 11. Text
 
-- **Shaping, bidi, segmentation:** `go-text/typesetting`. A paragraph's bidi base level is its block's direction (`h.Dir`, ADR-090); `text-start`/`text-end` and the default alignment follow it.
+- **Shaping, bidi, segmentation:** `go-text/typesetting`. A paragraph's bidi base level is its block's direction (`h.Dir`, ADR-090); `text-start`/`text-end` and the default alignment follow it; `Paragraph.Bidi` adds embeds, isolates and overrides (ADR-332).
 - **Text layout (modeled on Linebender's Parley):** the layer above shaping that `go-text` does not provide:
   - styled runs → shaped lines;
   - line breaking per UAX #14 (word wrap, `break-words`, soft hyphens, hyphenation);

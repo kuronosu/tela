@@ -124,14 +124,23 @@ func isForcedBreakChar(r rune) bool {
 func (l *Layout) shape() {
 	pt := &l.text
 	n := len(pt.runes)
+	// The bidi input: the text, with the control codes of the bidi spans
+	// (bidiInput) when there are some.
+	in, idx := pt.runes, []int32(nil)
+	if len(l.bidi) > 0 {
+		in, idx = bidiInput(pt, l.bidi)
+	}
 	switch l.para.Direction {
 	case DirectionRTL:
 		l.base = 1
 	case DirectionAuto:
-		l.base = firstStrongDirection(pt.runes)
+		l.base = firstStrongDirection(in)
 	}
 	var bp bidi.Paragraph
-	levels := bidiLevels(&bp, pt.runes, l.base, make([]uint8, 0, n))
+	levels := bidiLevels(&bp, in, l.base, make([]uint8, 0, len(in)))
+	if idx != nil {
+		levels = dropControls(levels, idx, n)
+	}
 	scripts := make([]language.Script, n)
 	resolveScripts(pt.runes, scripts)
 	segs := segmentText(pt.runes)
