@@ -51,6 +51,122 @@ func bidiLevels(p *bidi.Paragraph, text []rune, base uint8, out []uint8) []uint8
 	return out
 }
 
+// The explicit formatting characters of UAX #9 (table 1).
+const (
+	bidiLRE = '‪'
+	bidiRLE = '‫'
+	bidiPDF = '‬'
+	bidiLRO = '‭'
+	bidiRLO = '‮'
+	bidiLRI = '⁦'
+	bidiRLI = '⁧'
+	bidiFSI = '⁨'
+	bidiPDI = '⁩'
+)
+
+// controls returns the bidi control codes that open and close the text of
+// b, as CSS Writing Modes 3 injects them (section 2.4.2): open in order,
+// close in order, and how many of each.
+func (b *BidiSpan) controls() (open, close [2]rune, n int) {
+	rtl := b.Direction == DirectionRTL
+	pick := func(l, r rune) rune {
+		if rtl {
+			return r
+		}
+		return l
+	}
+	switch b.UnicodeBidi {
+	case BidiEmbed:
+		return [2]rune{pick(bidiLRE, bidiRLE)}, [2]rune{bidiPDF}, 1
+	case BidiIsolate:
+		return [2]rune{pick(bidiLRI, bidiRLI)}, [2]rune{bidiPDI}, 1
+	case BidiOverride:
+		return [2]rune{pick(bidiLRO, bidiRLO)}, [2]rune{bidiPDF}, 1
+	case BidiIsolateOverride:
+		return [2]rune{bidiFSI, pick(bidiLRO, bidiRLO)}, [2]rune{bidiPDF, bidiPDI}, 2
+	case BidiPlaintext:
+		return [2]rune{bidiFSI}, [2]rune{bidiPDI}, 1
+	}
+	return open, close, 0
+}
+
+// bidiInput returns the input of the bidi algorithm for the processed text
+// with bidi spans: its runes with the control codes of every span around
+// the runes it holds (a rune belongs to the spans whose range holds the
+// source offset of the character that produced it), closed before each
+// paragraph separator and opened again after it, so that every bidi
+// paragraph is balanced (CSS Writing Modes 3, section 2.4.2). idx maps
+// each rune of the input to its rune in pt, or -1 for a control code: the
+// text and its offsets are unchanged, only the levels see the codes.
+func bidiInput(pt *procText, spans []BidiSpan) ([]rune, []int32) {
+	n := len(pt.runes)
+	in := make([]rune, 0, n+4*len(spans))
+	idx := make([]int32, 0, cap(in))
+	emit := func(r rune, i int32) {
+		in = append(in, r)
+		idx = append(idx, i)
+	}
+	openSpan := func(k int) {
+		o, _, c := spans[k].controls()
+		for _, r := range o[:c] {
+			emit(r, -1)
+		}
+	}
+	closeSpan := func(k int) {
+		_, cl, c := spans[k].controls()
+		for _, r := range cl[:c] {
+			emit(r, -1)
+		}
+	}
+	var open []int // the spans open at the current rune, outermost first
+	next := 0
+	for i := range n {
+		s := int(pt.src[i])
+		if i == 0 {
+			s = int(pt.first)
+		}
+		for len(open) > 0 && spans[open[len(open)-1]].End <= s {
+			closeSpan(open[len(open)-1])
+			open = open[:len(open)-1]
+		}
+		for ; next < len(spans) && spans[next].Start <= s; next++ {
+			if spans[next].End > s && spans[next].UnicodeBidi != BidiNormal {
+				openSpan(next)
+				open = append(open, next)
+			}
+		}
+		r := pt.runes[i]
+		if isParagraphSeparator(r) {
+			for k := len(open) - 1; k >= 0; k-- {
+				closeSpan(open[k])
+			}
+			emit(r, int32(i))
+			for _, k := range open {
+				openSpan(k)
+			}
+			continue
+		}
+		emit(r, int32(i))
+	}
+	for k := len(open) - 1; k >= 0; k-- {
+		closeSpan(open[k])
+	}
+	return in, idx
+}
+
+// dropControls returns the levels of the n runes of the text from the
+// levels of the bidi input that bidiInput made (idx), without those of its
+// control codes.
+func dropControls(levels []uint8, idx []int32, n int) []uint8 {
+	out := make([]uint8, n)
+	for k, i := range idx {
+		if i >= 0 {
+			out[i] = levels[k]
+		}
+	}
+	return out
+}
+
 // isParagraphSeparator reports the characters of bidi class B.
 func isParagraphSeparator(r rune) bool {
 	switch r {

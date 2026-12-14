@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Text (SVG 2, chapter 11, as resvg and usvg lay it out; ADR-321).
@@ -534,6 +535,7 @@ type chunk struct {
 	path       *textPathFlow
 	text       string
 	cp0        int // the index of its first code point in the text
+	laid0      int // the index of its first character among the laid out ones
 }
 
 // spanAt returns the span that holds the byte i.
@@ -552,6 +554,11 @@ type textDesc struct {
 	pos      []charPos
 	vertical bool
 	spans    []*tspan
+	// bidi are the elements inside the text with a unicode-bidi other
+	// than normal, in tree order; root is the text element's own
+	// unicode-bidi and direction (bidi.go).
+	bidi []bidiRange
+	root bidiRange
 }
 
 // describeText collects the text element e (with computed style st, in the
@@ -570,6 +577,7 @@ func (c *conv) describeText(e *element, st *style, up ancestry, vp viewport) *te
 			d.vertical = true
 		}
 	}
+	d.root = bidiOf(root)
 	var b collector
 	b.d, b.c, b.vp = d, c, vp
 	b.collect(root)
@@ -585,6 +593,7 @@ type collector struct {
 	split bool
 	flow  *textPathFlow
 	chunk int // bytes in the current chunk
+	laid  int // characters laid out (in chunks)
 }
 
 func (b *collector) collect(t *telem) {
@@ -599,7 +608,16 @@ func (b *collector) collect(t *telem) {
 				}
 				b.flow, b.split = flow, true
 			}
+			bi := -1
+			if r := bidiOf(k); r.span.UnicodeBidi != text.BidiNormal {
+				bi = len(b.d.bidi)
+				r.start = b.laid
+				b.d.bidi = append(b.d.bidi, r)
+			}
 			b.collect(k)
+			if bi >= 0 {
+				b.d.bidi[bi].end = b.laid
+			}
 			b.flow = nil
 			if k.tag == "textPath" {
 				b.split = true
@@ -626,7 +644,7 @@ func (b *collector) collect(t *telem) {
 			if p.hasX || p.hasY || b.split || len(b.d.chunks) == 0 {
 				b.chunk = 0
 				b.d.chunks = append(b.d.chunks, chunk{x: p.x, y: p.y, hasX: p.hasX, hasY: p.hasY,
-					anchor: chunkAnchor(sp, b.d.vertical), spans: []spanRange{{0, l, sp}}, path: b.flow, cp0: b.chars})
+					anchor: chunkAnchor(sp, b.d.vertical), spans: []spanRange{{0, l, sp}}, path: b.flow, cp0: b.chars, laid0: b.laid})
 				ch := &b.d.chunks[len(b.d.chunks)-1]
 				ch.text = string(r)
 			} else {
@@ -640,6 +658,7 @@ func (b *collector) collect(t *telem) {
 			}
 			b.split, newSpan = false, false
 			b.chars++
+			b.laid++
 			b.chunk += l
 		}
 	}

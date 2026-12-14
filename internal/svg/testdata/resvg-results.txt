@@ -1818,7 +1818,7 @@ text/tspan/with-x-and-y	pass	mean=0.053 bad=0.000%
 text/tspan/without-attributes	pass	mean=0.053 bad=0.000%
 text/tspan/xml-space-1	pass	mean=0.040 bad=0.000%
 text/tspan/xml-space-2	pass	mean=0.040 bad=0.000%
-text/unicode-bidi/bidi-override	fail	mean=0.626 bad=1.044%
+text/unicode-bidi/bidi-override	fail	mean=0.626 bad=1.010%
 text/word-spacing/-5	pass	mean=0.045 bad=0.000%
 text/word-spacing/0	pass	mean=0.045 bad=0.001%
 text/word-spacing/10	pass	mean=0.045 bad=0.001%
