@@ -161,11 +161,12 @@ func (p *paragraph) inlineStyle(k int) *style.ComputedStyle {
 // with the height of frags[i], in content box coordinates.
 func (p *paragraph) stitched(frags []text.InlineFragment, i int, cs *style.ComputedStyle, r gfx.Rect) gfx.Rect {
 	k := frags[i].Inline
-	rtl := p.lay.RTL()
+	rtl := p.lay.InlineRTL(k)
 	var before, total float32
 	first, last := -1, -1
 	// Fragments are by line, then left to right: text order is left to
-	// right within a line, or right to left in a right-to-left paragraph.
+	// right within a line, or right to left in a right-to-left inline (a
+	// right-to-left paragraph, or an inline element with Dir("rtl")).
 	for j := range frags {
 		f := &frags[j]
 		if f.Inline != k {

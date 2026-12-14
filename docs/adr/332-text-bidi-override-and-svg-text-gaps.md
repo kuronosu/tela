@@ -1,7 +1,7 @@
 # ADR-332: Bidi spans in text, and the SVG text gaps
 
 - **Date:** 2026-12-14
-- **Status:** Accepted. Amends ADR-321.
+- **Status:** Accepted. Amends ADR-321 and ADR-090.
 
 ## Decision
 
@@ -15,4 +15,4 @@ Chromium is the oracle where resvg differs (ADR-095). Keeping indices means the 
 
 ## What it changes
 
-`internal/text` (`Paragraph.Bidi`, `TextStyle.NoOpticalSize`), `internal/svg`, `cmd/tela/internal/appicon`. HTML inline `Dir` isolation (ADR-090) can now use `Bidi` but is not wired.
+`internal/text` (`Paragraph.Bidi`, `TextStyle.NoOpticalSize`), `internal/svg`, `cmd/tela/internal/appicon`. An inline element with `h.Dir` isolates its text in its direction (`"auto"` as the style resolved it), as HTML's `dir` does (ADR-090): a `text.Inline` has its own `UnicodeBidi` and `Direction`, since a span's offsets cannot tell an inline-block at the inline's edge from one next to it, and its direction picks its start edge (CSS 2.1 §8.6). Against Chromium 159 (`TestChromiumRTL/rtl_inline`), boxes are within 0.017 px.
