@@ -4004,7 +4004,7 @@ What is printed and where pages break:
 - Pages break between lines of text (never through one, leaving at least two lines of a paragraph on each side when it can) and between boxes; break-before-page and break-after-page force a break, break-before-avoid, break-after-avoid and break-inside-avoid avoid one. A box too tall for a page is cut at the page's end.
 - A box split across pages has its background and borders cut at the break; the margins at a break are dropped.
 - Fixed elements are on every page; sticky ones stay where they are in the document; a scroll container prints what it shows, without scrollbars.
-- The rows of a table-header-group (kit's Table header) repeat at the top of every page the table goes on, and those of a table-footer-group after its last row on the page.
+- The rows of a table-header-group (kit's Table header) repeat at the top of every page the table goes on, and those of a table-footer-group after its last row on the page: a table's first ones, as in browsers. A table nested in another repeats its own below the outer table's header and above its footer.
 - [`PDFOptions`](#type-pdfoptions) Header and Footer number the pages in their margins.
 
 #### func (*Document) DrawPage
@@ -6051,7 +6051,7 @@ func Snapshot(ref ElementRef) Node
 
 Snapshot returns the element ref is attached to (h.Ref), and everything under it, as the window shows it now: the root to give [`Paginate`](#func-paginate) or [`ExportPDF`](#func-exportpdf) to print the window's state. A component given to them is mounted anew, from its first state; a snapshot is what the components rendered, as a browser prints the page as it is.
 
-It is frozen: the elements with the props of their last build, the texts as they read now (a TextFn's too), a text field's value. No component runs again, so no hook, effect or handler does, and nothing of the window changes: no build, no layout, no state. What is not in the elements is not printed: scroll offsets, hover and focus, the popovers and menus placed by aria.UseFloating, textures (empty); a canvas draws again with its function. The element is the root of the printed tree, so the text styles its ancestors pass down are not (the document's RootClass is). Call it on the UI thread, in a handler or an effect; it returns nil when ref is attached to no mounted element.
+It is frozen: the elements with the props of their last build, the texts as they read now (a TextFn's too), a text field's value. No component runs again, so no hook, effect or handler does, and nothing of the window changes: no build, no layout, no state. What the window shows beyond the props prints as Chromium prints the live page: a scroll container at its scroll offset (what it shows), the text styles the element's ancestors pass down (their classes evaluated on paper, print: included; not their color scheme), the popovers and menus that aria.UseFloating placed where they show next to the element (a fixed one on every page), a texture's current frame. Hover and focus states are not printed; a canvas draws again with its function. Call it on the UI thread, in a handler or an effect; it returns nil when ref is attached to no mounted element.
 
 ```go
 content := tela.UseElementRef()
@@ -6133,9 +6133,12 @@ type PDFOptions struct {
     // the number of pages; its node is laid out at the paper's width and
     // the margin's height (h-full fills the margin), with the document's
     // fonts, theme and print: classes, at a scale of 1 whatever Scale,
-    // and clipped to the margin. nil, the default, draws nothing, as
-    // Puppeteer and a browser's print without headers and footers; one
-    // needs its margin.
+    // and clipped to the margin. The nodes of the pages are rendered in
+    // turn by one tree, as a component renders again with new props: a
+    // component in them keeps its state from page to page, and its
+    // effects run when their dependencies change. nil, the default,
+    // draws nothing, as Puppeteer and a browser's print without headers
+    // and footers; one needs its margin.
     //
     //	Footer: func(page, pages int) tela.Node {
     //	    return Div(Class("flex h-full items-center justify-end px-12 text-xs text-muted-foreground"),
