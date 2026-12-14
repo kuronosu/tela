@@ -111,10 +111,13 @@ type resources struct {
 	nextID  uint64
 
 	masker raster.Masker
+	// edge is the scratch of the shapes drawn from their edges (edges.go).
+	edge edgeScratch
 	// Scratch for rasterizing tiles, and for cutting a shape into pieces.
 	tmp, tmp2 []uint8
 	cells     []uint8
 	rectBuf   []image.Rectangle
+	runs      [2][]pieceRun
 }
 
 func (r *resources) init(l Limits) {
@@ -197,6 +200,7 @@ func (r *resources) endFrame() {
 	}
 	if cap(r.cells) > 1<<16 {
 		r.cells = nil
+		r.runs = [2][]pieceRun{}
 	}
 }
 

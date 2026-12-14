@@ -10,6 +10,7 @@ import (
 	"os"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -125,8 +126,37 @@ func TestLayoutMatchesShaders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := "vec4 rest[" + strconv.Itoa(InstanceSlots-1) + "];"; !strings.Contains(string(vert), want) {
-		t.Errorf("quad.vert does not declare an instance of %d slots (%q)", InstanceSlots, want)
+	// quad.vert reads the quad, the flags and the corners of coverage from
+	// edges.
+	m := regexp.MustCompile(`(?s)struct Instance \{(.*?)\n\};`).FindStringSubmatch(string(vert))
+	if m == nil {
+		t.Fatal("no struct Instance in quad.vert")
+	}
+	vslot := 0
+	wantV := map[string]int{"bounds": SlotBounds, "head": SlotHead, "corners": SlotShape}
+	for _, f := range regexp.MustCompile(`(?m)^\s*[ui]?vec4 (\w+)(?:\[(\d+)\])?;`).FindAllStringSubmatch(m[1], -1) {
+		if w, ok := wantV[f[1]]; ok {
+			if w != vslot {
+				t.Errorf("Instance.%s is at slot %d in quad.vert, %d in frame.go", f[1], vslot, w)
+			}
+			delete(wantV, f[1])
+		}
+		n := 1
+		if f[2] != "" {
+			n, _ = strconv.Atoi(f[2])
+		}
+		vslot += n
+	}
+	if vslot != InstanceSlots {
+		t.Errorf("struct Instance has %d slots in quad.vert, InstanceSlots is %d", vslot, InstanceSlots)
+	}
+	for name := range wantV {
+		t.Errorf("quad.vert has no Instance.%s", name)
+	}
+	if m := regexp.MustCompile(`const uint EDGES = (\d+)u;`).FindStringSubmatch(string(vert)); m == nil {
+		t.Error("quad.vert has no constant EDGES")
+	} else if got, _ := strconv.Atoi(m[1]); uint32(got) != FlagCoverEdges {
+		t.Errorf("EDGES is %d in quad.vert, FlagCoverEdges %d in frame.go", got, FlagCoverEdges)
 	}
 	if RampWidth != raster.RampSize {
 		t.Errorf("RampWidth is %d, raster.RampSize %d", RampWidth, raster.RampSize)
@@ -426,12 +456,12 @@ func TestEncodeRegion(t *testing.T) {
 	var e Encoder
 	size := image.Pt(200, 120)
 	full := e.Encode(dl, size, Options{})
-	all := append([]byte(nil), full.Instances...)
+	all := copyFrame(full)
 	region := image.Rect(30, 20, 90, 70)
 	f := e.Encode(dl, size, Options{Region: region})
 	n := instances(f)
-	if n == 0 || n >= len(all)/InstanceSize {
-		t.Fatalf("%d instances in the region, %d in the frame", n, len(all)/InstanceSize)
+	if n == 0 || n >= len(all.instances)/InstanceSize {
+		t.Fatalf("%d instances in the region, %d in the frame", n, len(all.instances)/InstanceSize)
 	}
 	for _, b := range batches(f) {
 		if !b.Scissor.In(region) || b.Scissor.Empty() {
@@ -440,10 +470,10 @@ func TestEncodeRegion(t *testing.T) {
 	}
 	// Every instance of the region is an instance of the full frame, byte
 	// for byte and in the same order: the pixels cannot differ.
-	subsequence(t, "gpu_rects", f.Instances, all)
+	subsequence(t, "gpu_rects", f, all)
 	// A region without area is the whole target; one outside draws
 	// nothing.
-	if f := e.Encode(dl, size, Options{Region: image.Rect(5, 5, 5, 50)}); !bytes.Equal(f.Instances, all) {
+	if f := e.Encode(dl, size, Options{Region: image.Rect(5, 5, 5, 50)}); !bytes.Equal(f.Instances, all.instances) {
 		t.Error("a region without area is not the whole target")
 	}
 	if f := e.Encode(dl, size, Options{Region: image.Rect(300, 0, 400, 100), Clear: &gfx.White}); len(f.Passes) != 0 {
@@ -462,14 +492,14 @@ func TestEncodeRegion(t *testing.T) {
 		dl := s.displayList()
 		size := image.Pt(2*s.W, 2*s.H)
 		e := Encoder{Limits: limits}
-		all := append([]byte(nil), e.Encode(dl, size, Options{Scale: 2}).Instances...)
+		all := copyFrame(e.Encode(dl, size, Options{Scale: 2}))
 		first := Encoder{Limits: limits}
 		for _, region := range []image.Rectangle{image.Rect(100, 60, 420, 300), image.Rect(0, 0, 130, 130), image.Rect(500, 300, 501, 600), image.Rect(256, 128, 512, 384)} {
 			f := e.Encode(dl, size, Options{Scale: 2, Region: region})
 			if uploads(f) != 0 {
 				t.Errorf("%s, region %v: %d uploads after a full frame", s.Name, region, uploads(f))
 			}
-			subsequence(t, s.Name, f.Instances, all)
+			subsequence(t, s.Name, f, all)
 			f = first.Encode(dl, size, Options{Scale: 2, Region: region})
 			for _, b := range batches(f) {
 				if !b.Scissor.In(region) {
@@ -478,8 +508,8 @@ func TestEncodeRegion(t *testing.T) {
 			}
 		}
 		f := first.Encode(dl, size, Options{Scale: 2})
-		if instances(f) != len(all)/InstanceSize {
-			t.Errorf("%s: a full frame after regions has %d instances, alone %d", s.Name, instances(f), len(all)/InstanceSize)
+		if instances(f) != len(all.instances)/InstanceSize {
+			t.Errorf("%s: a full frame after regions has %d instances, alone %d", s.Name, instances(f), len(all.instances)/InstanceSize)
 		}
 		// The pictures are at other places, but they are the same pictures.
 		a, b := (&atlasSim{t: t}), (&atlasSim{t: t})
@@ -497,22 +527,55 @@ func readsOf(sim *atlasSim, e *Encoder, dl *gfx.DisplayList, size image.Point) [
 	return sim.draw(e.Encode(dl, size, Options{Scale: 2}))
 }
 
+// frameCopy is what subsequence compares of a frame, which the next
+// Encode reuses: its instances and the edges they read.
+type frameCopy struct {
+	instances []byte
+	edges     []float32
+}
+
+func copyFrame(f *Frame) frameCopy {
+	return frameCopy{append([]byte(nil), f.Instances...), append([]float32(nil), f.Edges...)}
+}
+
 // subsequence checks that the instances of part are instances of all, in
 // the same order. The first ramp row of an instance is left out: the rows
 // of a frame's ramps are in the order the frame meets its gradients, and
-// a region meets fewer (the rows hold the same colors).
-func subsequence(t *testing.T, what string, part, all []byte) {
+// a region meets fewer (the rows hold the same colors). So is the place of
+// the edges of an instance whose coverage is computed from them
+// (FlagCoverEdges), for the same reason: the edges must be the same.
+func subsequence(t *testing.T, what string, part *Frame, all frameCopy) {
 	t.Helper()
 	const row = 16*SlotHead + 4
-	same := func(a, b []byte) bool {
-		return bytes.Equal(a[:row], b[:row]) && bytes.Equal(a[row+4:], b[row+4:])
+	const tex = 16 * SlotTex
+	edgesOf := func(in []byte, edges []float32) ([]float32, bool) {
+		flags := binary.LittleEndian.Uint32(in[16*SlotHead:])
+		if flags&FlagKindMask != FlagCoverAtlas || flags&FlagShapeLocal == 0 {
+			return nil, false
+		}
+		first, n := int(binary.LittleEndian.Uint32(in[tex:])), int(binary.LittleEndian.Uint32(in[tex+4:]))
+		return edges[EdgeSize*first : EdgeSize*(first+n)], true
 	}
-	rest := all
-	for i := 0; i < len(part)/InstanceSize; i++ {
-		in := part[i*InstanceSize : (i+1)*InstanceSize]
+	same := func(a, b []byte) bool {
+		if !bytes.Equal(a[:row], b[:row]) {
+			return false
+		}
+		ea, oka := edgesOf(a, part.Edges)
+		eb, okb := edgesOf(b, all.edges)
+		if oka != okb {
+			return false
+		}
+		if !oka {
+			return bytes.Equal(a[row+4:], b[row+4:])
+		}
+		return bytes.Equal(a[row+4:tex], b[row+4:tex]) && bytes.Equal(a[tex+8:], b[tex+8:]) && slices.Equal(ea, eb)
+	}
+	rest := all.instances
+	for i := 0; i < len(part.Instances)/InstanceSize; i++ {
+		in := part.Instances[i*InstanceSize : (i+1)*InstanceSize]
 		found := false
 		for len(rest) > 0 {
-			same := same(rest[:InstanceSize], in)
+			same := same(in, rest[:InstanceSize])
 			rest = rest[InstanceSize:]
 			if same {
 				found = true

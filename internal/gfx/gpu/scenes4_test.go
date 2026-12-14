@@ -1,6 +1,8 @@
 package gpu
 
 import (
+	"math"
+
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/gfxtest"
 )
@@ -313,5 +315,62 @@ var canvasScenes = []testScene{
 		b.FillRect(gfx.RectXYWH(150, 140, 90, 90), rose)
 		b.PopLayer()
 		b.FillRect(gfx.RectXYWH(180, 130, 170, 100), photoPattern(gfx.Scale(0.4, 0.4)))
+	}}},
+	// Paths whose coverage the shader computes from their edges (ADR-326):
+	// a particle field of dots and links at fractional positions and
+	// opacities, lines with every cap at many angles, a polygon in a
+	// rotation, the area under a chart's curve, a large disk in pieces,
+	// through a clip and in a layer; and next to them a star, which the
+	// atlas draws.
+	{clear: gfx.White, Scene: gfxtest.Scene{Name: "gpu_edge_shapes", W: 480, H: 320, Draw: func(b *gfx.Builder) {
+		b.FillPath(gfx.CirclePath(gfx.Pt(380.3, 230.6), 150.2), gfx.NonZero, gfx.LinearGradient{Start: gfx.Pt(240, 80), End: gfx.Pt(480, 320), Stops: stops(sky, indigo)})
+		for i := range 60 {
+			x, y := 13.37*float32(i%12)+20.3, 23.1*float32(i/12)+15.7
+			x2, y2 := x+31*float32(math.Cos(float64(i))), y+19*float32(math.Sin(float64(i)*1.3))
+			var l gfx.Path
+			l.MoveTo(gfx.Pt(x, y))
+			l.LineTo(gfx.Pt(x2, y2))
+			b.StrokePath(l, gfx.StrokeStyle{Width: 1}, sky.WithAlpha(0.2+0.6*float32(i%5)/5))
+			b.FillPath(gfx.CirclePath(gfx.Pt(x, y), 1.2+float32(i%4)*0.6), gfx.NonZero, indigo.WithAlpha(0.9))
+		}
+		for i := range 24 {
+			a := float64(i) * math.Pi / 12.3
+			c := gfx.Pt(240+float32(i%6)*36.4, 30+float32(i/6)*30.2)
+			var l gfx.Path
+			l.MoveTo(c)
+			l.LineTo(gfx.Pt(c.X+14*float32(math.Cos(a)), c.Y+14*float32(math.Sin(a))))
+			st := gfx.NewStrokeStyle(0.5 + float32(i%4)*1.7)
+			st.Cap = gfx.LineCap(i % 3)
+			b.StrokePath(l, st, rose)
+		}
+		b.PushTransform(gfx.RotateAbout(0.4, gfx.Pt(80, 230)))
+		var hex gfx.Path
+		for k := range 6 {
+			a := float64(k) * math.Pi / 3
+			pt := gfx.Pt(80+40*float32(math.Cos(a)), 230+40*float32(math.Sin(a)))
+			if k == 0 {
+				hex.MoveTo(pt)
+			} else {
+				hex.LineTo(pt)
+			}
+		}
+		hex.Close()
+		b.FillPath(hex, gfx.EvenOdd, emerald.WithAlpha(0.7))
+		b.PopTransform()
+		var area gfx.Path
+		area.MoveTo(gfx.Pt(150, 310))
+		for k := range 40 {
+			x := 150 + float32(k)*4.1
+			area.LineTo(gfx.Pt(x, 260-30*float32(math.Sin(float64(k)*0.4))-float32(k%3)*4.3))
+		}
+		area.LineTo(gfx.Pt(150+39*4.1, 310))
+		area.Close()
+		b.PushClipRRect(gfx.NewRRect(gfx.RectXYWH(140, 230, 150, 84), 18))
+		b.FillPath(area, gfx.NonZero, amber.WithAlpha(0.8))
+		b.PopClip()
+		b.PushLayer(0.6, gfx.SrcOver)
+		b.FillPath(gfx.CirclePath(gfx.Pt(330.7, 150.2), 22.4), gfx.NonZero, fuchsia)
+		b.FillPath(gfxtest.StarPath(380, 150, 26), gfx.NonZero, slate)
+		b.PopLayer()
 	}}},
 }
