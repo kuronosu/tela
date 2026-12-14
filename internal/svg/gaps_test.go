@@ -214,3 +214,12 @@ func TestMarkerCycleThroughUse(t *testing.T) {
 		t.Errorf("the marker path is stroked %d times, want 3:\n%s", n, got)
 	}
 }
+
+func TestDecorationPaintOrder(t *testing.T) {
+	got := dump(t, svgDoc(`<text x="10" y="50" fill="#008000" stroke="#0000ff" paint-order="stroke" text-decoration="underline">T</text>`), Options{Fonts: stdFonts()})
+	// The underline is the first part: stroked, then filled.
+	s, f := strings.Index(got, "StrokePath"), strings.Index(got, "FillPath")
+	if s < 0 || f < 0 || s > f {
+		t.Errorf("the underline takes the paint-order of the text:\n%s", got)
+	}
+}

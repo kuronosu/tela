@@ -1661,8 +1661,8 @@ text/text-decoration/underline-with-dy-on-arabic	pass	mean=0.032 bad=0.000%
 text/text-decoration/underline-with-rotate-list-3	pass	mean=0.024 bad=0.000%
 text/text-decoration/underline-with-rotate-list-4	pass	mean=0.070 bad=0.002%
 text/text-decoration/underline-with-y-list	pass	mean=0.049 bad=0.000%
-text/text-decoration/with-paint-order	fail	mean=0.619 bad=0.620%
-text/text-decoration/with-paint-order-on-tspan	fail	mean=0.593 bad=0.626%
+text/text-decoration/with-paint-order	pass	mean=0.120 bad=0.002%
+text/text-decoration/with-paint-order-on-tspan	pass	mean=0.093 bad=0.008%
 text/text-decoration/with-textLength-on-a-single-character	pass	mean=0.015 bad=0.000%
 text/text-rendering/geometricPrecision	pass	mean=0.079 bad=0.000%
 text/text-rendering/on-tspan	pass	mean=0.041 bad=0.000%
