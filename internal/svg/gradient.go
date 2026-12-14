@@ -3,6 +3,8 @@ package svg
 import (
 	"math"
 
+	"github.com/kuronosu/tela/internal/fmath"
+
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
@@ -34,6 +36,8 @@ type gradRes struct {
 	// tmpl is set when a stop's color is the root's currentColor: the
 	// drawer rebuilds the stops with the color of its Options.
 	tmpl []stopTmpl
+	// linear: color-interpolation is linearRGB.
+	linear bool
 }
 
 // stopTmpl is a gradient stop before its color is final.
@@ -175,8 +179,9 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 		}
 		return l.resolve(ax, vp, fontSize)
 	}
-	stops := finishStops(tmpl, c.defaultRootColor)
-	res := gradRes{}
+	linear := c.styleOf(g).ciLinear
+	stops := finishStops(tmpl, c.defaultRootColor, linear)
+	res := gradRes{linear: linear}
 	if dynamic {
 		res.tmpl = tmpl
 	}
@@ -289,9 +294,10 @@ func linearInUserSpace(G gfx.Affine, p1, p2 gfx.Point) (start, end gfx.Point, ok
 }
 
 // finishStops returns the gfx stops of tmpl, with currentColor stops
-// taking root, and intermediate stops that emulate unpremultiplied
+// taking root, the stops that make an interpolation in linearRGB (linear)
+// out of sRGB ones, and intermediate stops that emulate unpremultiplied
 // interpolation (see the package comment above).
-func finishStops(tmpl []stopTmpl, root gfx.Color) []gfx.GradientStop {
+func finishStops(tmpl []stopTmpl, root gfx.Color, linear bool) []gfx.GradientStop {
 	col := func(t stopTmpl) gfx.Color {
 		if t.current {
 			c := root
@@ -304,5 +310,64 @@ func finishStops(tmpl []stopTmpl, root gfx.Color) []gfx.GradientStop {
 	for i, t := range tmpl {
 		out[i] = gfx.GradientStop{Offset: t.off, Color: col(t)}
 	}
+	if linear {
+		out = linearRGBStops(out)
+	}
 	return gfx.UnpremultipliedStops(out)
+}
+
+// linearRGBStops returns stops whose interpolation in sRGB follows the
+// interpolation of stops in linearRGB within half a level: between each
+// pair, the midpoints where the two differ more are added, recursively
+// (ported from resvg's linear_rgb_stops, crates/resvg/src/path.rs;
+// Copyright 2018 the Resvg Authors, Apache-2.0 OR MIT). Colors are
+// unpremultiplied, as gfx.UnpremultipliedStops then takes them.
+func linearRGBStops(stops []gfx.GradientStop) []gfx.GradientStop {
+	const maxDepth = 8
+	const tolerance = 0.5 / 255
+	type rgba [4]float64
+	mix := func(a, b rgba, t float64) rgba {
+		var o rgba
+		for i := range o {
+			o[i] = a[i] + float64((b[i]-a[i])*t)
+		}
+		return o
+	}
+	conv := func(c rgba, f func(float64) float64) rgba { return rgba{f(c[0]), f(c[1]), f(c[2]), c[3]} }
+	toLinear := func(v float64) float64 {
+		if v <= 0.04045 {
+			return v / 12.92
+		}
+		return fmath.Pow((v+0.055)/1.055, 2.4)
+	}
+	toSRGB := func(v float64) float64 {
+		if v <= 0.0031308 {
+			return v * 12.92
+		}
+		return float64(1.055*fmath.Pow(v, 1/2.4)) - 0.055
+	}
+	var out []gfx.GradientStop
+	var split func(a, b rgba, p0, p1 float32, t0 float64, c0 rgba, t1 float64, c1 rgba, depth int)
+	split = func(a, b rgba, p0, p1 float32, t0 float64, c0 rgba, t1 float64, c1 rgba, depth int) {
+		t := (t0 + t1) / 2
+		exact := conv(mix(a, b, t), toSRGB)
+		approx := mix(c0, c1, 0.5)
+		if depth == maxDepth || (math.Abs(exact[0]-approx[0]) <= tolerance && math.Abs(exact[1]-approx[1]) <= tolerance && math.Abs(exact[2]-approx[2]) <= tolerance) {
+			return
+		}
+		split(a, b, p0, p1, t0, c0, t, exact, depth+1)
+		off := float32(float64(p0) + float64(float64(p1-p0)*t))
+		out = append(out, gfx.GradientStop{Offset: off, Color: gfx.Color{R: float32(exact[0]), G: float32(exact[1]), B: float32(exact[2]), A: float32(exact[3])}})
+		split(a, b, p0, p1, t, exact, t1, c1, depth+1)
+	}
+	of := func(c gfx.Color) rgba { return rgba{float64(c.R), float64(c.G), float64(c.B), float64(c.A)} }
+	for i := 0; i+1 < len(stops); i++ {
+		s0, s1 := stops[i], stops[i+1]
+		out = append(out, s0)
+		if s0.Offset < s1.Offset {
+			c0, c1 := of(s0.Color), of(s1.Color)
+			split(conv(c0, toLinear), conv(c1, toLinear), s0.Offset, s1.Offset, 0, c0, 1, c1, 0)
+		}
+	}
+	return append(out, stops[len(stops)-1])
 }

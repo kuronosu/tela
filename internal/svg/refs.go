@@ -59,7 +59,7 @@ func (c *conv) refCycles(root *element) map[*element]uint8 {
 	has := false
 	var find func(*element)
 	find = func(e *element) {
-		has = has || e.tag == "pattern" || e.tag == "marker"
+		has = has || e.tag == "pattern" || e.tag == "marker" || e.tag == "mask"
 		for _, ch := range e.children {
 			if !has {
 				find(ch)

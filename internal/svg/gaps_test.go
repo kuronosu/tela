@@ -139,3 +139,20 @@ func TestMaskModeAndBackground(t *testing.T) {
 		t.Errorf("background:\n%s", got)
 	}
 }
+
+func TestLinearRGBStops(t *testing.T) {
+	stops := linearRGBStops([]gfx.GradientStop{{Offset: 0, Color: gfx.Color{R: 1, A: 1}}, {Offset: 1, Color: gfx.Color{G: 1, A: 1}}})
+	if len(stops) < 10 {
+		t.Fatalf("%d stops", len(stops))
+	}
+	// The midpoint of red to green in linearRGB is about 0.735 in sRGB.
+	for _, s := range stops {
+		if s.Offset == 0.5 && math.Abs(float64(s.Color.R)-0.7354) > 0.002 {
+			t.Errorf("midpoint %v", s.Color)
+		}
+	}
+	got := dump(t, svgDoc(`<mask id="m" color-interpolation="linearRGB"><rect width="10" height="10" fill="#808080"/></mask><rect width="10" height="10" mask="url(#m)"/>`), Options{})
+	if !strings.Contains(got, "luminance(5 cmds") {
+		t.Errorf("a linearRGB mask converts its content:\n%s", got)
+	}
+}
