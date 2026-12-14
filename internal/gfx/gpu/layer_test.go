@@ -649,6 +649,43 @@ func TestEncodeMaskBackdropBounds(t *testing.T) {
 	}
 }
 
+// Layers whose filters, with those of the layers around them, reach tens
+// of thousands of pixels get targets cut where the rasterizer cuts its
+// surfaces (raster.FilterSurface): within a fixed distance of the target,
+// which a texture holds, however many filters add up.
+func TestEncodeFilterReach(t *testing.T) {
+	blurs := make([]gfx.Filter, 24)
+	for k := range blurs {
+		blurs[k] = gfx.Blur{StdDev: 1e9}
+	}
+	far := gfx.Rect{X0: -1 << 20, Y0: -1 << 20, X1: 1 << 20, Y1: 1 << 20}
+	f := encode(100, 80, Options{Scale: 2}, func(b *gfx.Builder) {
+		b.PushLayer(1, gfx.SrcOver, blurs...)
+		b.PushLayer(0.8, gfx.SrcOver, gfx.Blur{StdDev: 1e9}, gfx.DropShadow{Offset: gfx.Pt(1e9, -1e9), StdDev: 1e9, Color: rose})
+		b.FillRect(far, rose)
+		b.PopLayer()
+		b.PopLayer()
+	})
+	checkFrame(t, "reach", f)
+	if len(f.Unsupported) != 0 {
+		t.Fatalf("unsupported: %q", f.Unsupported)
+	}
+	target := image.Rect(0, 0, 100, 80) // device pixels
+	all := raster.FilterSurface(target, 1<<20, 1<<20, target)
+	clears := 0
+	for _, p := range f.Passes {
+		if p.Clear != nil && p.Target != 0 && p.Clear.Rect.Dx() > 1000 {
+			clears++
+			if p.Clear.Rect != all {
+				t.Errorf("a layer's target holds %v, want %v", p.Clear.Rect, all)
+			}
+		}
+	}
+	if clears != 2 || !all.In(image.Rect(-1300, -1300, 1400, 1400)) {
+		t.Errorf("%d layer targets of %v", clears, all)
+	}
+}
+
 // TestEncodeLayerFlush checks that passes go on in their target after an
 // atlas is emptied in the middle of a layer: the layer's target is cleared
 // once, by its first pass, and every instance reads its pictures as they

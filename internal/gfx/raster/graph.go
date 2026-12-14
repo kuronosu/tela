@@ -57,6 +57,7 @@ type graphLayer struct {
 	fdev   gfx.Affine // device -> filter space (remap)
 	remap  bool       // filter space is not device space
 	root   gfx.Affine // the Renderer's root before the layer
+	surf   image.Rectangle
 }
 
 // isGraphLayer reports whether the filters of a layer are graphs (the
@@ -176,6 +177,7 @@ func (r *Renderer) pushGraphLayer(i int, c gfx.PushLayer, op uint8) {
 	buf := r.getBuf(4 * surf.Dx() * surf.Dy())
 	st.layer, st.pix, st.stride, st.origin, st.surf, st.opacity = true, b.pix, b.stride, b.origin, buf, op
 	st.comp, st.surfRect, st.blend, st.mask = comp, surf, c.Blend, mask
+	gl.surf = surf
 	r.gls = append(r.gls, gl)
 	st.graph = len(r.gls)
 	b.pix, b.stride, b.origin, b.cm = buf, 4*surf.Dx(), surf.Min, clipMask{}
