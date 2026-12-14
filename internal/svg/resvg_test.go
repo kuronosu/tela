@@ -111,10 +111,8 @@ type unsupportedFeature struct {
 }
 
 var unsupportedFeatures = []unsupportedFeature{
-	{"marker", regexp.MustCompile(`<marker\b|\bmarker(-start|-mid|-end)?\s*[=:]`)},
 	{"foreignObject", regexp.MustCompile(`<foreignObject\b`)},
 	{"blend", regexp.MustCompile(`mix-blend-mode|\bisolation\s*[=:]`)},
-	{"context-paint", regexp.MustCompile(`context-(fill|stroke)`)},
 }
 
 // resvgFonts is what resvg's test renderer loads for text: the font files

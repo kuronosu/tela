@@ -71,13 +71,16 @@ type drawer struct {
 	rc   gfx.Color // the root's color: currentColor where it is inherited
 	// defaultRC is the root color the mask lists were recorded with.
 	defaultRC gfx.Color
+	// rel maps the current space into the user space of the nearest
+	// context element (context.go).
+	rel gfx.Affine
 }
 
 // record draws n into a new list, with the root color rc. defaultRC is
 // the root color the precomputed mask lists were recorded with.
 func record(n *node, opts *Options, rc, defaultRC gfx.Color) *gfx.DisplayList {
 	b := gfx.NewBuilder()
-	dr := drawer{b: b, opts: opts, rc: rc, defaultRC: defaultRC}
+	dr := drawer{b: b, opts: opts, rc: rc, defaultRC: defaultRC, rel: gfx.Identity}
 	dr.node(n)
 	return b.Finish()
 }
@@ -88,6 +91,7 @@ type shapePaint struct {
 	color gfx.Color
 	grad  *gradRes
 	pat   *patRes
+	inCtx bool // grad or pat is in the context element's space
 }
 
 // effective returns the paint p of a shape whose style has the
@@ -124,7 +128,7 @@ func (dr *drawer) effective(fromRoot uint8, color gfx.Color, p *paintRes, rootBi
 		return shapePaint{kind: paintColor, color: col}
 	case paintURL:
 		if p.grad != nil || p.pat != nil {
-			return shapePaint{kind: paintURL, grad: p.grad, pat: p.pat}
+			return shapePaint{kind: paintURL, grad: p.grad, pat: p.pat, inCtx: p.inCtx}
 		}
 	}
 	return shapePaint{}
@@ -173,7 +177,7 @@ func (dr *drawer) node(n *node) {
 		if sh.hidden {
 			fill, stroke = shapePaint{}, shapePaint{}
 		}
-		if fill.kind == paintNone && stroke.kind == paintNone && !filtered {
+		if fill.kind == paintNone && stroke.kind == paintNone && !filtered && (sh.markers == nil || sh.hidden) {
 			return
 		}
 	}
@@ -188,6 +192,13 @@ func (dr *drawer) node(n *node) {
 	if n.hasT {
 		b.PushTransform(n.t)
 	}
+	savedRel := dr.rel
+	if n.ctxRoot {
+		dr.rel = gfx.Identity
+	} else if n.hasT {
+		dr.rel = dr.rel.Mul(n.t)
+	}
+	defer func() { dr.rel = savedRel }()
 	if n.hasClipRect {
 		b.PushClipRect(n.clipRect)
 	}
@@ -207,7 +218,7 @@ func (dr *drawer) node(n *node) {
 	} else if opacity < 1 {
 		// A shape with one solid paint folds its opacity into the color
 		// (the same pixels, without a layer); anything else is a group.
-		fold := n.kind == kindShape &&
+		fold := n.kind == kindShape && n.sh.markers == nil &&
 			((fill.kind == paintColor && stroke.kind == paintNone) || (stroke.kind == paintColor && fill.kind == paintNone))
 		if !fold {
 			b.PushLayer(opacity, gfx.SrcOver)
@@ -238,9 +249,37 @@ func (dr *drawer) node(n *node) {
 	}
 }
 
-// shape draws the fill and the stroke of sh; opacity multiplies solid
-// paints (the caller folded the node's opacity into them).
+// shape draws the fill, the stroke and the markers of sh in its paint
+// order; opacity multiplies solid paints (the caller folded the node's
+// opacity into them).
 func (dr *drawer) shape(sh *shape, fill, stroke shapePaint, st gfx.StrokeStyle, opacity float32) {
+	var ok bool
+	if fill.inCtx {
+		if fill, ok = inContext(fill, dr.rel, &sh.path); !ok {
+			fill = shapePaint{}
+		}
+	}
+	if stroke.inCtx {
+		if stroke, ok = inContext(stroke, dr.rel, &sh.path); !ok {
+			stroke = shapePaint{}
+		}
+	}
+	for _, o := range sh.order {
+		switch o {
+		case orderFill:
+			dr.fill(sh, fill, opacity)
+		case orderStroke:
+			dr.stroke(sh, stroke, st, opacity)
+		case orderMarkers:
+			if sh.markers != nil && !sh.hidden {
+				dr.node(sh.markers)
+			}
+		}
+	}
+}
+
+// fill draws the fill of sh.
+func (dr *drawer) fill(sh *shape, fill shapePaint, opacity float32) {
 	b := dr.b
 	switch fill.kind {
 	case paintColor:
@@ -257,6 +296,11 @@ func (dr *drawer) shape(sh *shape, fill, stroke shapePaint, st gfx.StrokeStyle, 
 			b.FillPath(sh.path, sh.rule, dr.gradPaint(g))
 		}
 	}
+}
+
+// stroke draws the stroke of sh.
+func (dr *drawer) stroke(sh *shape, stroke shapePaint, st gfx.StrokeStyle, opacity float32) {
+	b := dr.b
 	switch stroke.kind {
 	case paintColor:
 		b.StrokePath(sh.path, st, stroke.color.MulAlpha(opacity))

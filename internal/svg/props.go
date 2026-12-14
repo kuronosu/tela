@@ -72,6 +72,8 @@ const (
 	paintColor
 	paintCurrent
 	paintURL
+	paintContextFill   // context-fill (context.go)
+	paintContextStroke // context-stroke
 )
 
 // paintDecl is a declared <paint>: none, a color, currentColor, or a
@@ -89,6 +91,12 @@ func parsePaint(s string) (paintDecl, bool) {
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, "none") {
 		return paintDecl{kind: paintNone}, true
+	}
+	switch s {
+	case "context-fill":
+		return paintDecl{kind: paintContextFill}, true
+	case "context-stroke":
+		return paintDecl{kind: paintContextStroke}, true
 	}
 	if id, rest, ok := scanFuncIRI(s); ok {
 		p := paintDecl{kind: paintURL, id: id}

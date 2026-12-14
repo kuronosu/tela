@@ -509,6 +509,7 @@ type tspan struct {
 	visible       bool
 	lang          string
 	rtl           bool
+	order         [3]uint8 // paint-order (fill and stroke; text has no markers)
 }
 
 // spanRange is a span in a chunk: bytes [start, end) of its text.
@@ -675,6 +676,8 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 	a := t.anc
 	st := t.st
 	sp := &tspan{st: &st, size: st.fontSize, visible: !st.hidden}
+	v, _, _ := a.find(tPaintOrder)
+	sp.order, _ = parsePaintOrder(v)
 	if v, _, ok := a.find(tTextAnchor); ok {
 		switch v {
 		case "middle":

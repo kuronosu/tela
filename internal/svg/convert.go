@@ -42,6 +42,7 @@ type node struct {
 	gl          *glyphNode         // glyphs
 	img         *imageNode         // images
 	deps        uint8              // root dependencies of the subtree (fromRoot* bits)
+	ctxRoot     bool               // its content space is a context element's user space (context.go)
 }
 
 // shape is a filled and stroked path.
@@ -51,6 +52,8 @@ type shape struct {
 	fill, stroke paintRes
 	rule         gfx.FillRule
 	stroke0      gfx.StrokeStyle // Width resolved; may be 0
+	markers      *node           // the instances of its markers (marker.go)
+	order        [3]uint8        // paint-order
 	hidden       bool            // visibility: hidden
 	fromRoot     uint8           // root-dependency bits of the style
 	color        gfx.Color       // computed color, unless fromRootColor
@@ -63,6 +66,7 @@ type paintRes struct {
 	alpha float32   // fill-opacity or stroke-opacity
 	grad  *gradRes
 	pat   *patRes
+	inCtx bool // grad or pat is in the context element's space (context.go)
 }
 
 // conv holds the state of one normalization.
@@ -90,6 +94,9 @@ type conv struct {
 	ld *loader
 	// cuts are the references that close cycles (refs.go).
 	cuts map[*element]uint8
+	// ctx is the context element of the content being converted
+	// (context.go).
+	ctx *ctxPaints
 }
 
 // instFrame is a use instance being converted: its content inherits from
@@ -176,6 +183,11 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	st := cascade(declsOf(e), parent, false)
 	if st.displayNone {
 		return node{}, false
+	}
+	if cut := c.cuts[e]; cut != 0 {
+		// A reference that closes a cycle (refs.go).
+		st.hasClipPath = st.hasClipPath && cut&cutClipPath == 0
+		st.hasMask = st.hasMask && cut&cutMask == 0
 	}
 	if c.cycles[e]&cycleFilter != 0 {
 		st.filter = nil
@@ -333,6 +345,9 @@ func depsOf(n *node) uint8 {
 	if n.kind == kindShape {
 		sh := n.sh
 		d = paintDeps(sh.fromRoot, &sh.fill, &sh.stroke)
+		if sh.markers != nil {
+			d |= sh.markers.deps
+		}
 	}
 	if n.kind == kindGlyphs {
 		d = n.gl.deps
@@ -446,7 +461,46 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		c.useDepth--
 		c.inst = c.inst[:len(c.inst)-1]
 	}()
+	// The use is the context element of its instance (context.go).
+	savedCtx := c.ctx
+	ctx := &ctxPaints{fill: c.ctxDecl(st.fill, st.color, false), stroke: c.ctxDecl(st.stroke, st.color, false), pending: true}
+	c.ctx = ctx
+	defer func() { c.ctx = savedCtx }()
+	inst, ok := c.useInstance(e, target, st, vp)
+	if !ok {
+		return node{}, false
+	}
+	if ctx.wantBBox {
+		// A context paint needs the instance's box: convert it again.
+		ctx.bbox, ctx.hasBBox = bboxOf(&node{kind: kindGroup, children: []node{inst}})
+		ctx.pending = false
+		if inst, ok = c.useInstance(e, target, st, vp); !ok {
+			return node{}, false
+		}
+	}
+	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
+	t := gfx.Identity
+	if v, ok := e.attr("transform"); ok {
+		if pt, ok := parseTransform(v); ok {
+			t = pt
+		}
+	}
+	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
+	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
+	if x != 0 || y != 0 {
+		t = t.Mul(gfx.Translate(x, y))
+	}
+	if t != gfx.Identity {
+		n.t, n.hasT = t, true
+	}
+	return n, true
+}
+
+// useInstance converts the element target that the use element e
+// instantiates.
+func (c *conv) useInstance(e, target *element, st *style, vp viewport) (node, bool) {
 	var inst node
+	var ok bool
 	switch target.tag {
 	case "symbol":
 		tst := cascade(declsOf(target), st, false)
@@ -482,22 +536,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	}
-	n := node{kind: kindGroup, children: []node{inst}}
-	t := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if pt, ok := parseTransform(v); ok {
-			t = pt
-		}
-	}
-	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
-	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
-	if x != 0 || y != 0 {
-		t = t.Mul(gfx.Translate(x, y))
-	}
-	if t != gfx.Identity {
-		n.t, n.hasT = t, true
-	}
-	return n, true
+	return inst, true
 }
 
 // lengthAttr resolves a length attribute, or returns def when it is
@@ -546,6 +585,8 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
 	}
 	sh.stroke0 = strokeStyle(st, vp)
+	sh.order = c.paintOrder(e)
+	sh.markers = c.shapeMarkers(e, st, sh, vp, cut)
 	return node{kind: kindShape, sh: sh}, true
 }
 
@@ -568,22 +609,11 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		}
 		return *e.path, true
 	case "rect":
-		w, h := l("width", axisX), l("height", axisY)
-		if !(w > 0 && h > 0) {
+		r, rx, ry, ok := c.rectGeometry(e, st, vp)
+		if !ok {
 			return gfx.Path{}, false
 		}
-		rx, okx := c.autoLength(e, "rx", axisX, vp, st)
-		ry, oky := c.autoLength(e, "ry", axisY, vp, st)
-		switch {
-		case !okx && !oky:
-			rx, ry = 0, 0
-		case !okx:
-			rx = ry
-		case !oky:
-			ry = rx
-		}
-		rx, ry = min(rx, w/2), min(ry, h/2)
-		return rectPath(l("x", axisX), l("y", axisY), w, h, rx, ry), true
+		return rectPath(r.X0, r.Y0, r.Width(), r.Height(), rx, ry), true
 	case "circle":
 		r := l("r", axisDiag)
 		if !(r > 0) {
@@ -612,6 +642,27 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		return p, true
 	}
 	return gfx.Path{}, false
+}
+
+// rectGeometry resolves the rectangle and the corner radii of a rect
+// element (clamped to half the size); ok is false when it has no area.
+func (c *conv) rectGeometry(e *element, st *style, vp viewport) (r gfx.Rect, rx, ry float32, ok bool) {
+	l := func(name string, ax axis) float32 { return c.lengthAttr(e, name, ax, vp, st, 0) }
+	w, h := l("width", axisX), l("height", axisY)
+	if !(w > 0 && h > 0) {
+		return gfx.Rect{}, 0, 0, false
+	}
+	rx, okx := c.autoLength(e, "rx", axisX, vp, st)
+	ry, oky := c.autoLength(e, "ry", axisY, vp, st)
+	switch {
+	case !okx && !oky:
+		rx, ry = 0, 0
+	case !okx:
+		rx = ry
+	case !oky:
+		ry = rx
+	}
+	return gfx.RectXYWH(l("x", axisX), l("y", axisY), w, h), min(rx, w/2), min(ry, h/2), true
 }
 
 // autoLength resolves rx or ry: ok is false for auto (missing, invalid or
@@ -661,6 +712,8 @@ func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path
 		return paintRes{kind: paintColor, color: pd.color, alpha: alpha}
 	case paintCurrent:
 		return paintRes{kind: paintCurrent, alpha: alpha}
+	case paintContextFill, paintContextStroke:
+		return c.contextPaint(pd.kind, alpha, vp)
 	case paintURL:
 		if g := c.lookup(pd.id); g != nil && (g.tag == "linearGradient" || g.tag == "radialGradient") {
 			if r, ok := c.gradient(g, bbox, path, alpha, vp); ok {

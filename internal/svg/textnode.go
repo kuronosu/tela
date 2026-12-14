@@ -31,6 +31,7 @@ type glyphPart struct {
 	hidden   bool
 	fromRoot uint8
 	color    gfx.Color
+	order    [3]uint8 // paint-order
 }
 
 // textNode converts a text element.
@@ -87,14 +88,16 @@ func (c *conv) addSpanParts(gl *glyphNode, ps *placedSpan, box gfx.Rect, vp view
 	deco(ps.overline, sp.overline)
 	deco(ps.underline, sp.underline)
 	if len(ps.runs) > 0 {
-		gl.parts = append(gl.parts, c.part(sp.st, ps.runs, gfx.Path{}, box, !sp.visible, vp))
+		p := c.part(sp.st, ps.runs, gfx.Path{}, box, !sp.visible, vp)
+		p.order = sp.order
+		gl.parts = append(gl.parts, p)
 	}
 	deco(ps.lineThrough, sp.lineThrough)
 }
 
 // part builds a part with the paints of st.
 func (c *conv) part(st *style, runs []placedRun, path gfx.Path, box gfx.Rect, hidden bool, vp viewport) glyphPart {
-	p := glyphPart{runs: runs, path: path, hidden: hidden || st.hidden, fromRoot: st.fromRoot, color: st.color}
+	p := glyphPart{runs: runs, path: path, hidden: hidden || st.hidden, fromRoot: st.fromRoot, color: st.color, order: defaultOrder}
 	p.stroke0 = strokeStyle(st, vp)
 	if runs != nil && (st.fill.kind == paintURL || (st.stroke.kind != paintNone && p.stroke0.Width > 0)) {
 		p.path = outlines(runs)
@@ -207,7 +210,7 @@ func (dr *drawer) glyphs(gl *glyphNode, opacity float32) {
 		if path.IsEmpty() {
 			continue
 		}
-		sh := shape{path: path, bbox: gl.bbox, rule: gfx.NonZero}
+		sh := shape{path: path, bbox: gl.bbox, rule: gfx.NonZero, order: p.order}
 		if fill.kind == paintURL && fill.grad != nil && fill.grad.hasSpace {
 			g := *fill.grad
 			if inv, ok := g.space.Invert(); ok {

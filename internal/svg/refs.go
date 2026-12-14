@@ -10,7 +10,10 @@ package svg
 // draws as if the property were not set). refCycles does the same, so the
 // same reference of a cycle is the one cut. What the search cannot see (a
 // use instance, which shares its elements with the original) is stopped
-// at conversion by conv.active.
+// at conversion by conv.active: an element of a use instance is the
+// original element, while usvg copies it, so a cycle through a use may be
+// cut one step later than usvg cuts it. Elements with display="none" are
+// not followed (usvg does not draw them either).
 
 const (
 	cutFill uint8 = 1 << iota // the element's fill
@@ -18,6 +21,8 @@ const (
 	cutMarkerStart
 	cutMarkerMid
 	cutMarkerEnd
+	cutClipPath
+	cutMask
 )
 
 var markerProps = [3]tprop{tMarkerStart, tMarkerMid, tMarkerEnd}
@@ -104,12 +109,12 @@ func (c *conv) refCycles(root *element) map[*element]uint8 {
 		d := declsOf(n)
 		if d.has(pClipPath) && !d.inherits(pClipPath) {
 			if t := link(d.clipPath, "clipPath"); t != nil {
-				out = append(out, ref{n, 0, t})
+				out = append(out, ref{n, cutClipPath, t})
 			}
 		}
 		if d.has(pMask) && !d.inherits(pMask) {
 			if t := link(d.mask, "mask"); t != nil {
-				out = append(out, ref{n, 0, t})
+				out = append(out, ref{n, cutMask, t})
 			}
 		}
 		return out
@@ -143,7 +148,7 @@ func (c *conv) refCycles(root *element) map[*element]uint8 {
 	var contentDesc func(n *element, f func(*element))
 	contentDesc = func(n *element, f func(*element)) {
 		for _, ch := range n.children {
-			if isResource(ch) || ch.tag == "defs" || (ch.tag == "symbol" && n.tag != "use") {
+			if isResource(ch) || ch.tag == "defs" || (ch.tag == "symbol" && n.tag != "use") || declsOf(ch).displayNone {
 				continue
 			}
 			f(ch)
@@ -156,20 +161,20 @@ func (c *conv) refCycles(root *element) map[*element]uint8 {
 		case "clipPath":
 			if d := declsOf(n); d.has(pClipPath) && !d.inherits(pClipPath) {
 				if t := link(d.clipPath, "clipPath"); t != nil {
-					out = append(out, ref{n, 0, t})
+					out = append(out, ref{n, cutClipPath, t})
 				}
 			}
 			contentDesc(n, func(ch *element) {
 				if d := declsOf(ch); d.has(pClipPath) && !d.inherits(pClipPath) {
 					if t := link(d.clipPath, "clipPath"); t != nil {
-						out = append(out, ref{ch, 0, t})
+						out = append(out, ref{ch, cutClipPath, t})
 					}
 				}
 			})
 		case "mask":
 			if d := declsOf(n); d.has(pMask) && !d.inherits(pMask) {
 				if t := link(d.mask, "mask"); t != nil {
-					out = append(out, ref{n, 0, t})
+					out = append(out, ref{n, cutMask, t})
 				}
 			}
 			contentDesc(n, func(ch *element) { out = pushRefs(ch, out) })
