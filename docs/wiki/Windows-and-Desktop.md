@@ -347,7 +347,10 @@ printIt := func() {
 	doc, err := tela.Paginate(Invoice(order), a4)
 	if err == nil {
 		err = desktop.Print(doc, func(r desktop.PrintResult, err error) {
-			if err == nil && r.Printed { // not printed and no error: canceled
+			switch {
+			case err != nil: // desktop.ErrUnsupported: no print service
+				setStatus.Set(err.Error())
+			case r.Printed: // false with a nil error: canceled
 				setStatus.Set("Sent to the printer")
 			}
 		})
@@ -366,12 +369,18 @@ printIt := func() {
 | `Margin` | `tela.PDFMargin{Top, Right, Bottom, Left}` in px (none by default) |
 | `Scale` | Scales the content, 0.1 to 2 |
 | `Title`, `Author`, `Subject`, `Keywords` | The document's metadata; `Title` names the print job |
+| `Header`, `Footer` | `func(page, pages int) tela.Node`: a tree drawn in each page's top or bottom margin, such as "Page 2 of 5" (give the pages that margin) |
 | `Fonts`, `Theme`, `ClassAliases`, `RootClass` | The look; by default the running app's (on its UI thread), else Tela's defaults |
 | `ColorScheme` | `tela.Dark` prints dark; the default prints light, as browsers do |
 
 The tree is laid out at the paper's width less the margins, and `h-screen` is
 the height of a page's content area. It is built from its first state: the
-props carry the data (`Invoice(order)`), not the window. In the classes:
+props carry the data (`Invoice(order)`), not the window. To print the window
+as it shows, its state and what the user typed included, give
+`tela.Snapshot(ref)`, in a handler, for the element `ref` is on: a frozen copy
+of what the components rendered, so none of them runs again and the window
+does not change (scroll offsets, hover and popovers are not in it). In the
+classes:
 
 - `print:` applies on pages only: `print:hidden` drops a toolbar (put it after
   the classes it overrides: a later `flex` wins).
@@ -384,14 +393,19 @@ props carry the data (`Invoice(order)`), not the window. In the classes:
   at the break; the margins at a break are dropped.
 - Fixed elements are on every page (a footer, a letterhead); sticky ones stay
   where they are; a scroll container prints what it shows.
+- `table-header-group` and `table-footer-group` mark a table's header and
+  footer rows (they are `display: contents`): they repeat at the top and the
+  bottom of every page the table goes on, as a browser repeats `<thead>`,
+  unless they are taller than a quarter of the page. kit's `Table` uses them.
 
-`desktop.Print` starts with the document's paper and orientation;
-`desktop.Title` names the job and `desktop.Parent` picks the window. On Linux
-and macOS the OS prints the PDF; on Windows Tela draws each page at the
-printer's resolution. Without a print service (Linux without the portal's
-printing) it returns an error wrapping `desktop.ErrUnsupported`.
-`tela snapshot --pdf out.pdf ./pkg` writes a screen as a PDF. Not done yet:
-table headers repeated on every page, and `@page` margin boxes (page numbers).
+`desktop.Print` writes the PDF on a goroutine of its own (the window keeps
+running) and then shows the dialog, starting with the document's paper and
+orientation; `desktop.Title` names the job and `desktop.Parent` picks the
+window. On Linux and macOS the OS prints the PDF; on Windows Tela draws each
+page at the printer's resolution, off the UI thread too. Without a print
+service (Linux without the portal's printing) `done` gets an error wrapping
+`desktop.ErrUnsupported`. `tela snapshot --pdf out.pdf ./pkg` writes a screen
+as a PDF.
 
 ## Message boxes
 

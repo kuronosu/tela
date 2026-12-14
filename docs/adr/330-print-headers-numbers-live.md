@@ -1,0 +1,19 @@
+# ADR-330: Repeated table headers, page numbers, printing a window
+
+- **Date:** 2026-12-14
+- **Status:** Accepted. Amends ADR-328, §10.
+
+## Decision
+
+- **Table headers.** Tailwind's `table-header-group` and `table-footer-group` make an element `display: contents` and a table's header or footer (`style.TableGroup`). On pages its rows repeat as a band of the document (as wide as the table, or an ancestor with nothing beside them) above or below every page the table's body goes on, as browsers repeat `thead` and `tfoot`; not when taller than a quarter of the page (Chromium's limit). kit's Table uses them.
+- **Page numbers.** `PDFOptions.Header` and `Footer`, `func(page, pages int) Node` (Puppeteer's templates): a tree per page laid out in its margin; none by default.
+- **A window's state.** `tela.Snapshot(ref)` returns the element as it shows: its primitives' last props and texts, field values, no components. Paginate mounts it; nothing of the window runs or changes. Rejected: a second Box tree (an Element owns its Box) and components remounted with copied hook state (effects run twice, refs move).
+- **Off the UI thread.** `desktop.Print` writes the PDF on a goroutine (counted as a run in flight) and opens the dialog when it is done; its errors reach `done`.
+
+## Why
+
+Pages are cuts of one layout: drawing rows again keeps it. A snapshot is what browsers print: the DOM, not the scripts.
+
+## Changes
+
+`internal/style`, `internal/core` (print.go, printsnap.go, desktop.go), `print.go`, `desktop/print.go`, kit's Table.

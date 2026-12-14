@@ -870,7 +870,7 @@ DismissPopupMenu closes the open native context menu without choosing (Escape, a
 func (a *App) Document(opts tela.PDFOptions) *tela.Document
 ```
 
-Document lays the root the app was mounted with out on pages ([`tela.Paginate`](API-Reference-tela#func-paginate)) as the app would on its UI thread: with the app's fonts, theme, class aliases and root class, in the light color scheme unless opts says otherwise. It is a new tree of the root, built from its first state, not the window's. It fails the test on an error.
+Document lays the root the app was mounted with out on pages ([`tela.Paginate`](API-Reference-tela#func-paginate)) as the app would on its UI thread: with the app's fonts, theme, class aliases and root class, in the light color scheme unless opts says otherwise. It is a new tree of the root, built from its first state, not the window's (an app prints what its window shows with tela.Snapshot). It fails the test on an error.
 
 #### func (*App) DoubleClick
 
