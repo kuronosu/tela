@@ -710,6 +710,43 @@ func TestPrintParallelFlows(t *testing.T) {
 			[]string{"100: 0-100 cccccc, 100-140 ff00ff, 140-300 0000ff", "300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"},
 			[]string{"100: 0-40 ff00ff, 40-70 00ff00, 70-300 ffffff", "300: 0-40 ffffff, 40-70 00ff00, 70-300 ffffff"})
 	})
+	t.Run("forced breaks at an item's ends", func(t *testing.T) {
+		// A break-after on an item's last child is the item's, so the
+		// row's, through the paddings around it and the rows it is in,
+		// and a break-before on its first child too (CSS Fragmentation 3,
+		// section 3.1): Chromium breaks before or after the row.
+		k40 := func(classes ...string) Node { return block("40", append([]string{"bg-[#ff00ff]"}, classes...)...) }
+		blue := func(kids ...Child) Node { return div(append([]Child{Class("flex-1 bg-[#0000ff]")}, kids...)...) }
+		after := block("30", "bg-[#00ff00]")
+		y5 := text(5, "flex-1")
+		next := []string{"100: 0-30 00ff00, 30-300 ffffff", "300: 0-30 00ff00, 30-300 ffffff"}
+		p := pagesOf(t, div(sp, div(Class(flex), blue(k40(), k40("break-after-page")), y5), after))
+		want(t, p, []string{"100: 0-100 cccccc, 100-180 ff00ff, 180-300 ffffff", "300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"}, next)
+		p = pagesOf(t, div(sp, div(Class(grid), div(Class("bg-[#0000ff]"), k40(), k40("break-after-page")), text(5, "")), after))
+		want(t, p, []string{"100: 0-100 cccccc, 100-180 ff00ff, 180-300 ffffff", "300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"}, next)
+		p = pagesOf(t, div(sp, div(Class(flex), blue(k40(), div(Class("pb-[10px]"), k40("break-after-page"))), y5), after))
+		want(t, p, []string{"100: 0-100 cccccc, 100-180 ff00ff, 180-190 0000ff, 190-300 ffffff"}, next)
+		p = pagesOf(t, div(sp, div(Class(flex), blue(k40("break-before-page"), k40()), y5), after))
+		want(t, p, []string{"100: 0-100 cccccc, 100-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff"},
+			[]string{"100: 0-80 ff00ff, 80-100 ffffff, 100-130 00ff00, 130-300 ffffff", "300: 0-100 ffff00, 100-130 00ff00, 130-300 ffffff"})
+		// The row goes on past the page: what follows it goes on a page
+		// of its own after the rests.
+		p = pagesOf(t, div(sp, div(Class(flex), blue(block("120", "bg-[#ff00ff]"), k40("break-after-page")), text(12, "flex-1")), after))
+		want(t, p, []string{"100: 0-100 cccccc, 100-260 ff00ff, 260-300 ffffff", "300: 0-100 cccccc, 100-300 ffff00"},
+			[]string{"100: 0-300 ffffff", "300: 0-40 ffff00, 40-300 ffffff"}, next)
+		// Through a row in an item, the outer item's last child with its
+		// bottom padding; a row in an item followed by a box breaks the
+		// item after it instead.
+		inner := div(Class(flex), div(Class("flex-1"), k40(), k40("break-after-page")), lines(3, "flex-1 bg-[#00ffff] text-[#00ffff]"))
+		p = pagesOf(t, div(sp, div(Class(flex), div(Class("flex-1 bg-[#0000ff] pb-[10px]"), inner), y5), after))
+		want(t, p, []string{"50: 0-100 cccccc, 100-180 ff00ff, 180-190 0000ff, 190-300 ffffff",
+			"150: 0-100 cccccc, 100-160 00ffff, 160-190 0000ff, 190-300 ffffff", "300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"},
+			[]string{"50: 0-30 00ff00, 30-300 ffffff", "150: 0-30 00ff00, 30-300 ffffff", "300: 0-30 00ff00, 30-300 ffffff"})
+		p = pagesOf(t, div(sp, div(Class(flex), blue(inner, block("20", "bg-[#ff00ff]")), y5), after))
+		want(t, p, []string{"50: 0-100 cccccc, 100-180 ff00ff, 180-300 0000ff", "150: 0-100 cccccc, 100-160 00ffff, 160-300 0000ff",
+			"300: 0-100 cccccc, 100-200 ffff00, 200-300 ffffff"},
+			[]string{"50: 0-20 ff00ff, 20-50 00ff00, 50-300 ffffff", "300: 0-20 ffffff, 20-50 00ff00, 50-300 ffffff"})
+	})
 	t.Run("item below the page's end", func(t *testing.T) {
 		// An item that starts after the page's end keeps its offset from
 		// it on the next page (items-end).

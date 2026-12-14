@@ -7,7 +7,7 @@
 
 A page that ends inside a row of a flex box laid out in rows or of a grid breaks each item on its own, as Chromium does (parallel flows, CSS Fragmentation 3): each item is a flow with its own gaps, break values, orphans, widows and forced breaks, and nested rows recurse. An item that cannot break where it may moves the page's end before the row when a gap fits. The next page shows each item's rest from where it broke, and what follows the row below the tallest rest. A page is drawn in slices: the document's part, then a strip per item, each clipped and shifted on its own, with its fills and the repeated bands of its own tables.
 
-Amended the same day: a split box's outline has the box's corners on every fragment, at its breaks too, while its background, border, shadow, mask and overflow clip have them only at its real ends (Chromium).
+Amended the same day: a split box's outline has the box's corners on every fragment, at its breaks too, while its background, border, shadow, mask and overflow clip have them only at its real ends (Chromium). A break-before on an item's first child and a break-after on its last one (through paddings and nested rows) are the item's, so the row's, as CSS propagates them.
 
 ## Why
 
