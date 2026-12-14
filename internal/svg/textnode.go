@@ -83,7 +83,9 @@ func (c *conv) addSpanParts(gl *glyphNode, ps *placedSpan, box gfx.Rect, vp view
 		if p.IsEmpty() || ds == nil {
 			return
 		}
-		gl.parts = append(gl.parts, c.part(ds.st, nil, p, box, !sp.visible, vp))
+		dp := c.part(ds.st, nil, p, box, !sp.visible, vp)
+		dp.order = ds.order
+		gl.parts = append(gl.parts, dp)
 	}
 	deco(ps.overline, sp.overline)
 	deco(ps.underline, sp.underline)
