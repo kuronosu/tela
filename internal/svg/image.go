@@ -412,8 +412,30 @@ func (c *conv) imageNode(e *element, st *style, vp viewport) (node, bool) {
 			a = pa
 		}
 	}
-	// The image's size fitted into the viewport (usvg's fit_view_box) and
-	// aligned in it.
+	in, ok := fitImage(d, gfx.RectXYWH(x, y, w, h), a)
+	if !ok {
+		return node{}, false
+	}
+	in.hidden = st.hidden
+	in.sampling = c.imageSampling(e)
+	return node{kind: kindImage, img: in}, true
+}
+
+// imageSampling returns the sampling of image-rendering on e.
+func (c *conv) imageSampling(e *element) gfx.Sampling {
+	if v, _, ok := c.ancestry(e).find(tImageRendering); ok {
+		switch v {
+		case "optimizeSpeed", "crisp-edges", "pixelated":
+			return gfx.SampleNearest
+		}
+	}
+	return gfx.SampleLinear
+}
+
+// fitImage places the image d in the viewport vp following a (usvg's
+// fit_view_box and aligned_pos): a sliced image is clipped to vp.
+func fitImage(d *imageData, vp gfx.Rect, a aspect) (*imageNode, bool) {
+	x, y, w, h := vp.X0, vp.Y0, vp.Width(), vp.Height()
 	fw, fh := w, h
 	if !a.none {
 		rw := float32(float64(h) * float64(d.w) / float64(d.h))
@@ -438,20 +460,10 @@ func (c *conv) imageNode(e *element, st *style, vp viewport) (node, bool) {
 		bbox: gfx.RectXYWH(ax, ay, fw, fh),
 	}
 	if a.slice {
-		in.clip, in.hasClip = gfx.RectXYWH(x, y, w, h), true
+		in.clip, in.hasClip = vp, true
 		in.bbox = in.clip
 	}
-	if !in.t.IsFinite() || !in.bbox.IsFinite() {
-		return node{}, false
-	}
-	in.hidden = st.hidden
-	if v, _, ok := c.ancestry(e).find(tImageRendering); ok {
-		switch v {
-		case "optimizeSpeed", "crisp-edges", "pixelated":
-			in.sampling = gfx.SampleNearest
-		}
-	}
-	return node{kind: kindImage, img: in}, true
+	return in, in.t.IsFinite() && in.bbox.IsFinite()
 }
 
 // optLength resolves an optional length attribute: ok is false when it is
