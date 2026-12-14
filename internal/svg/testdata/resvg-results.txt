@@ -806,7 +806,7 @@ painting/fill/transparent	pass	mean=0.006 bad=0.000%
 painting/fill/uppercase-rgb-color	pass	mean=0.160 bad=0.000%
 painting/fill/valid-FuncIRI-with-a-fallback-ICC-color	pass	mean=0.000 bad=0.000%
 painting/image-rendering/high-quality	unsupported:image	mean=99.950 bad=63.993%
-painting/image-rendering/on-feImage	unsupported:filter	mean=55.413 bad=51.840%
+painting/image-rendering/on-feImage	unsupported:image	mean=80.722 bad=51.840%
 painting/image-rendering/optimizeSpeed	unsupported:image	mean=99.843 bad=64.000%
 painting/image-rendering/optimizeSpeed-on-SVG	unsupported:image	mean=99.887 bad=63.931%
 painting/isolation/as-property	unsupported:blend	mean=14.055 bad=31.998%
@@ -875,7 +875,7 @@ painting/marker/the-marker-property-in-CSS	unsupported:marker	mean=1.395 bad=1.6
 painting/marker/with-a-large-stroke	unsupported:marker	mean=6.229 bad=5.167%
 painting/marker/with-a-text-child	unsupported:marker	mean=0.213 bad=0.488%
 painting/marker/with-an-image-child	unsupported:image	mean=14.876 bad=12.861%
-painting/marker/with-filter	unsupported:filter	mean=30.357 bad=23.040%
+painting/marker/with-filter	pass	mean=0.002 bad=0.000%
 painting/marker/with-invalid-markerUnits	unsupported:marker	mean=6.229 bad=5.167%
 painting/marker/with-markerUnits=userSpaceOnUse	unsupported:marker	mean=6.229 bad=5.167%
 painting/marker/with-viewBox-1	unsupported:marker	mean=0.172 bad=0.187%
@@ -1618,7 +1618,7 @@ text/letter-spacing/0	pass	mean=0.053 bad=0.000%
 text/letter-spacing/1mm	pass	mean=0.038 bad=0.000%
 text/letter-spacing/3	pass	mean=0.053 bad=0.000%
 text/letter-spacing/5percent	pass	mean=0.053 bad=0.000%
-text/letter-spacing/filter-bbox	unsupported:filter	mean=14.972 bad=15.893%
+text/letter-spacing/filter-bbox	pass	mean=0.254 bad=0.000%
 text/letter-spacing/large-negative	pass	mean=0.004 bad=0.000%
 text/letter-spacing/mixed-scripts	fail	mean=0.619 bad=0.860%
 text/letter-spacing/mixed-spacing	pass	mean=0.032 bad=0.013%
@@ -1683,7 +1683,7 @@ text/text/escaped-text-2	pass	mean=0.023 bad=0.000%
 text/text/escaped-text-3	pass	mean=0.090 bad=0.009%
 text/text/escaped-text-4	pass	mean=0.011 bad=0.000%
 text/text/fill-rule=evenodd	pass	mean=0.028 bad=0.000%
-text/text/filter-bbox	unsupported:filter	mean=21.702 bad=23.242%
+text/text/filter-bbox	pass	mean=0.356 bad=0.000%
 text/text/glyph-splitting	fail	mean=0.470 bad=0.756%
 text/text/ligatures-handling-in-mixed-fonts-1	pass	mean=0.049 bad=0.000%
 text/text/ligatures-handling-in-mixed-fonts-2	pass	mean=0.062 bad=0.000%
