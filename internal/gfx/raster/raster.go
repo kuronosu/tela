@@ -249,7 +249,8 @@ type savedState struct {
 	// number of device filters the layer pushed onto Renderer.dfs.
 	comp, surfRect image.Rectangle
 	nf             int
-	graph          int // 1 + the index of the layer's graphs in Renderer.gls, or 0
+	cut            uint8 // the sides where surfRect stops short of the filters' reach (cutSides)
+	graph          int   // 1 + the index of the layer's graphs in Renderer.gls, or 0
 }
 
 // NewRenderer returns a new Renderer. It is equivalent to new(Renderer).
@@ -647,7 +648,7 @@ func (r *Renderer) restore() {
 		surf, sr, comp, stride := st.surf, st.surfRect, st.comp, 4*st.surfRect.Dx()
 		if st.nf > 0 {
 			fs := r.dfs[len(r.dfs)-st.nf:]
-			r.applyFilters(surf, sr, fs)
+			r.applyFilters(surf, sr, fs, st.cut)
 			clear(fs)
 			r.dfs = r.dfs[:len(r.dfs)-st.nf]
 		}
