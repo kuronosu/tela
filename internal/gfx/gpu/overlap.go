@@ -26,14 +26,15 @@ import (
 //
 // The polygons are those of edges.go, on the rasterizer's grid, and the
 // analysis is exact: integers, with the rationals of crossings compared in
-// 128 bits. The edges of every contour are met by a sweep along y; where
-// two meet, both are cut there. A contour is cut into chains between its
-// cuts (or is one chain when nothing meets it); along a chain the
-// windings on either side do not change, since no edge crosses it. A ray
-// from one point of a chain, at a height halfway between two grid lines
-// (where no vertex lies), gives the winding left of it; the chain bounds
-// the union when the rule is inside on one side and outside on the other,
-// and is kept, turned the right way. A chain too short to hold such a
+// 128 bits. The edges of every contour are met by a sweep along the
+// longer side of the shape's box; where two meet, both are cut there. A
+// contour is cut into chains between its cuts (or is one chain when
+// nothing meets it); along a chain the windings on either side do not
+// change, since no edge crosses it. A ray from one point of a chain, at a
+// height halfway between two grid lines (where no vertex lies), gives the
+// winding left of it, from the edges of its band of heights; the chain
+// bounds the union when the rule is inside on one side and outside on the
+// other, and is kept, turned the right way. A chain too short to hold such a
 // height (between crossings less than a grid step apart) casts its ray in
 // float64, with a margin far above its error, or sends the shape to the
 // atlas. The points where chains end are rationals rounded to float64: the
@@ -42,27 +43,43 @@ import (
 // Where two edges lie along one line going opposite ways (a seam: a
 // canvas ring drawn without a moveTo between its arcs, a polygon that
 // turns back), the part they share bounds nothing and both are dropped.
-// Paths with edges along one line the same way (a contour drawn twice), or
-// with too many crossings, go through the atlas.
+// Paths with edges along one line the same way (a contour drawn twice),
+// with too many crossings, or whose boundary would cost more to find than
+// their picture to rasterize go through the atlas. A boundary found is
+// kept with the shape for the frames after (edges.go).
 
-// maxUnionCuts bounds the cuts of a shape: one whose edges meet more often (a
-// scribble that crosses itself everywhere) goes through the atlas.
-const maxUnionCuts = 2048
+// cutsPerEdge bounds the cuts of a shape: one whose edges meet more often,
+// on average (a scribble that crosses itself everywhere, a stroke wider
+// than its tight curve, whose inner joins all cross), costs more to bound
+// than to rasterize and goes through the atlas.
+const cutsPerEdge = 4
 
 // unionSize bounds the width and height of the polygons, on the grid:
 // with coordinates up to it the products of rayX fit in 64 bits.
 const unionSize = (maxEdgeShape + 2) << 8
 
-// maxUnionWork bounds the pairs of edges the sweep of a shape tests, and
-// the edges its rays test (chains times edges): a few milliseconds.
-const maxUnionWork = 1 << 22
+// The work of the analysis is the pairs of edges the sweep tests and the
+// edges the rays test, a few nanoseconds each. It is bounded by what
+// rasterizing the shape would cost, edges times rows and pixels plus a
+// picture's upload, in about the same units: a shape whose boundary costs
+// more than its picture (a small dot stroked wider than its radius, whose
+// inner joins all cross) goes through the atlas; and by maxUnionWork, a
+// millisecond or so.
+const (
+	workPerEdgeRow = 4
+	workPerPicture = 1024
+	maxUnionWork   = 1 << 19
+)
 
 // uEdge is an edge of the polygons, on the grid relative to the corner of
 // their box, so that the products of the analysis fit in 64 bits.
 type uEdge struct {
 	ax, ay, bx, by         int64
 	xmin, xmax, ymin, ymax int64
-	next, prev             int32 // the edges around it in its contour
+	// The range of the edge along the axis of the sweep, and along the
+	// other.
+	lo, hi, olo, ohi int64
+	next, prev       int32 // the edges around it in its contour
 }
 
 // uCut is a point where an edge meets another: at t = n/d of the edge
@@ -80,13 +97,20 @@ type uPoint struct {
 	edge int32
 }
 
-// unionScratch is what union works with.
+// unionScratch is what union works with: the edges of band b of heights
+// (band grid units tall) bands[at[b]:at[b+1]], and the work done so far,
+// which may not exceed budget.
 type unionScratch struct {
 	edges  []uEdge
 	order  []int32
 	active []int32
 	cuts   []uCut
 	chain  []uPoint
+	band   int64
+	at     []int32
+	bands  []int32
+	work   int
+	budget int
 }
 
 // cross returns the cross product of (ax, ay) and (bx, by).
@@ -115,7 +139,12 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	if x1-ox > unionSize || y1-oy > unionSize {
 		return false
 	}
-	// The edges, every contour closed.
+	w, h := int((x1-ox)>>8)+1, int((y1-oy)>>8)+1
+	u.budget = min(workPerEdgeRow*len(s.pts)*h+w*h+workPerPicture, maxUnionWork)
+	// The edges, every contour closed. The sweep goes along the longer
+	// side of the box: along the other, a wide shape of many edges (a
+	// dashed line) would keep them all active.
+	byX := x1-ox > y1-oy
 	u.edges = u.edges[:0]
 	for c := 0; c+1 < len(s.cont); c++ {
 		c0, c1 := int(s.cont[c]), int(s.cont[c+1])
@@ -133,46 +162,51 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 			}
 			e.xmin, e.xmax = min(e.ax, e.bx), max(e.ax, e.bx)
 			e.ymin, e.ymax = min(e.ay, e.by), max(e.ay, e.by)
+			e.lo, e.hi, e.olo, e.ohi = e.ymin, e.ymax, e.xmin, e.xmax
+			if byX {
+				e.lo, e.hi, e.olo, e.ohi = e.xmin, e.xmax, e.ymin, e.ymax
+			}
 			u.edges = append(u.edges, e)
 		}
 	}
 	E := u.edges
-	// Where edges meet: a sweep along y, each edge tested with those
-	// whose y range reaches its top and whose x range overlaps its own.
+	maxCuts := cutsPerEdge*len(E) + 64
+	// Where edges meet: a sweep, each edge tested with those whose range
+	// along it reaches its start and whose range along the other axis
+	// overlaps its own.
 	u.order = u.order[:0]
 	for i := range E {
 		u.order = append(u.order, int32(i))
 	}
 	slices.SortFunc(u.order, func(i, j int32) int {
 		switch a, b := &E[i], &E[j]; {
-		case a.ymin != b.ymin:
-			return cmpInt(a.ymin, b.ymin)
-		case a.xmin != b.xmin:
-			return cmpInt(a.xmin, b.xmin)
+		case a.lo != b.lo:
+			return cmpInt(a.lo, b.lo)
+		case a.olo != b.olo:
+			return cmpInt(a.olo, b.olo)
 		}
 		return cmpInt(int64(i), int64(j))
 	})
-	u.cuts, u.active = u.cuts[:0], u.active[:0]
-	work := 0
+	u.cuts, u.active, u.work = u.cuts[:0], u.active[:0], 0
 	for _, i := range u.order {
 		e := &E[i]
 		k := 0
 		for _, j := range u.active {
-			if E[j].ymax >= e.ymin {
+			if E[j].hi >= e.lo {
 				u.active[k] = j
 				k++
 			}
 		}
 		u.active = u.active[:k]
-		if work += k; work > maxUnionWork {
+		if u.work += k; u.work > u.budget {
 			return false
 		}
 		for _, j := range u.active {
-			if f := &E[j]; f.xmax >= e.xmin && f.xmin <= e.xmax && !u.meet(i, j) {
+			if f := &E[j]; f.ohi >= e.olo && f.olo <= e.ohi && !u.meet(i, j) {
 				return false
 			}
 		}
-		if len(u.cuts) > maxUnionCuts {
+		if len(u.cuts) > maxCuts {
 			return false
 		}
 		u.active = append(u.active, i)
@@ -193,10 +227,7 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	u.cuts = slices.CompactFunc(u.cuts, func(a, b uCut) bool {
 		return a.edge == b.edge && !tLess(a.n, a.d, b.n, b.d) && !tLess(b.n, b.d, a.n, a.d)
 	})
-	chains := len(u.cuts) + len(s.cont)
-	if chains*len(E) > maxUnionWork {
-		return false
-	}
+	u.bandEdges(y1 - oy)
 	// Each contour's chains, between consecutive cuts.
 	s.edges = s.edges[:0]
 	k := 0
@@ -235,6 +266,47 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 		l.ax, l.ay, l.bx, l.by = l.ax+fx, l.ay+fy, l.bx+fx, l.by+fy
 	}
 	return true
+}
+
+// bandEdges indexes the edges, h high at most, by bands of heights for
+// the rays: each edge is listed in the bands its y range reaches. A band
+// is as tall as the edges are on average, so that a ray tests the few
+// edges near its height and the edges listed are about twice as many as
+// the edges.
+func (u *unionScratch) bandEdges(h int64) {
+	E := u.edges
+	var sum int64
+	for i := range E {
+		sum += E[i].ymax - E[i].ymin
+	}
+	u.band = max(1, sum/int64(len(E)), h/1024+1)
+	nb := int(h/u.band) + 1
+	u.at = slices.Grow(u.at[:0], nb+1)[:nb+1]
+	clear(u.at)
+	for i := range E {
+		for b := E[i].ymin / u.band; b <= E[i].ymax/u.band; b++ {
+			u.at[b+1]++
+		}
+	}
+	for b := 1; b <= nb; b++ {
+		u.at[b] += u.at[b-1]
+	}
+	u.bands = slices.Grow(u.bands[:0], int(u.at[nb]))[:u.at[nb]]
+	next := append(u.active[:0], u.at[:nb]...) // the sweep is done with it
+	for i := range E {
+		for b := E[i].ymin / u.band; b <= E[i].ymax/u.band; b++ {
+			u.bands[next[b]] = int32(i)
+			next[b]++
+		}
+	}
+	u.active = next
+}
+
+// bandOf returns the edges whose y range may hold the height y, on the
+// grid: those of its band.
+func (u *unionScratch) bandOf(y float64) []int32 {
+	b := min(max(int(y/float64(u.band)), 0), len(u.at)-2)
+	return u.bands[u.at[b]:u.at[b+1]]
 }
 
 func cmpInt(a, b int64) int {
@@ -432,6 +504,8 @@ func (s *edgeScratch) keepChain(rule gfx.FillRule) bool {
 	}
 	var r ray
 	switch {
+	case u.work > u.budget:
+		return false
 	case ei >= 0:
 		r = u.rayExact(ei, y2)
 	case tall >= 0 && best > 4*rayEps:
@@ -500,9 +574,11 @@ func (u *unionScratch) rayExact(ei int32, y2 int64) ray {
 	e := &E[ei]
 	ne, de := rayX(e, y2)
 	r := ray{ok: true}
-	for j := range E {
+	band := u.bandOf(0.5 * float64(y2))
+	u.work += len(band)
+	for _, j := range band {
 		f := &E[j]
-		if int32(j) == ei || !(2*f.ymin < y2 && y2 < 2*f.ymax) {
+		if j == ei || !(2*f.ymin < y2 && y2 < 2*f.ymax) {
 			continue
 		}
 		nf, df := rayX(f, y2)
@@ -531,9 +607,11 @@ func (u *unionScratch) rayFloat(ei int32, y float64) ray {
 	}
 	xe := xAt(e)
 	r := ray{ok: true}
-	for j := range E {
+	band := u.bandOf(y)
+	u.work += len(band)
+	for _, j := range band {
 		f := &E[j]
-		if int32(j) == ei || f.ymin == f.ymax || !(float64(f.ymin) <= y && y < float64(f.ymax)) {
+		if j == ei || f.ymin == f.ymax || !(float64(f.ymin) <= y && y < float64(f.ymax)) {
 			continue
 		}
 		switch d := xAt(f) - xe; {
