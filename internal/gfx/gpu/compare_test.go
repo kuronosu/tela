@@ -364,7 +364,8 @@ type regionCase struct {
 }
 
 // regionCases returns the scenes of TestRegion: every primitive, then the
-// scenes of layers, filters and backdrop filters, whose regions cross
+// scenes of layers, filters, backdrop filters and filter graphs (drawn
+// from the images the regions before them kept), whose regions cross
 // layers, clips, blurred edges and glass panels, inside them, at their
 // edges and across several, and those of operators and patterns.
 func regionCases() []regionCase {
@@ -373,7 +374,7 @@ func regionCases() []regionCase {
 		s := &layerScenes[i]
 		switch s.Name {
 		case "gpu_blend_clips", "gpu_opacity", "gpu_masks", "gpu_filters", "gpu_blur_edges", "gpu_drop_shadows",
-			"gpu_backdrop", "gpu_backdrop_layers", "gpu_glass":
+			"gpu_backdrop", "gpu_backdrop_layers", "gpu_glass", "gpu_filter_graphs":
 			cases = append(cases, regionCase{name: s.Name, dl: s.displayList(), w: s.W, h: s.H})
 		}
 	}

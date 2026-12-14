@@ -104,7 +104,9 @@ type resources struct {
 	targetBytes int64
 	nextTarget  int
 
-	paths   pathTable
+	paths pathTable
+	// graphs keeps the results of layers of filter graphs (graphcache.go).
+	graphs  graphCache
 	styles  map[uint64][]*styleRec
 	shapes  map[coverKey]*coverShape
 	maskIDs map[maskDef]*maskID
@@ -190,6 +192,7 @@ func (r *resources) endFrame() {
 		}
 	}
 	r.paths.endFrame(r.mark)
+	r.graphs.endFrame(r, r.mark)
 	r.endFrameTargets(r.mark)
 	r.masker.EndFrame()
 	r.mark = r.frame

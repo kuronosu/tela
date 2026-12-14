@@ -244,19 +244,54 @@ func isGraph(fs []gfx.Filter) bool {
 
 // graphStream is where the streams of the images of filter graphs start
 // (gfx.Image.Stream): far above those core numbers from 1. The k-th graph
-// layer of a frame replaces the image of the k-th of the frame before.
+// layer of a frame that is not kept (graphcache.go) replaces the image of
+// the k-th of the frame before.
 const graphStream = 1 << 63
 
 // drawGraph draws the filtered content of the layer of the PushLayer at
 // index i, whose filters are graphs (gfx.FilterGraph, ADR-322), into its
-// target: the rasterizer renders the layer alone over the pixels comp, the
-// result is drawn as an image, and the layer's opacity, blend mode and mask
-// apply at PopLayer as for any layer. The destination of that render is the
-// pixels of the clips around the layer, so that the rasterizer cuts the
-// filter regions there as a render of the whole list does.
-//
-// perf: the content is rendered and uploaded again every frame.
+// target: the rasterizer renders the layer alone, the result is drawn as
+// an image over the pixels comp, and the layer's opacity, blend mode and
+// mask apply at PopLayer as for any layer. The destination of that render
+// is the pixels of the clips around the layer, so that the rasterizer cuts
+// the filter regions there as a render of the whole list does. The image
+// is kept for the frames after (graphcache.go): one that draws the same
+// layer rasterizes and uploads nothing.
 func (e *Encoder) drawGraph(i int, clips, comp image.Rectangle) {
+	st := e.top()
+	c := e.dl.At(i).(gfx.PushLayer)
+	dst := clips.Intersect(e.target).Union(comp)
+	cache := &e.res.graphs
+	en := cache.find(e.dl, i, &c, &st.ctm, dst, comp)
+	if en != nil {
+		cache.hits++
+	} else {
+		// Every pixel the layer can composite, whatever the region: the
+		// damage of later frames finds them.
+		all := st.bound.Intersect(dst).Union(comp)
+		img := e.renderGraph(i, dst, all)
+		budget := graphCacheTargets * 4 * int64(e.target.Dx()) * int64(e.target.Dy())
+		en = cache.store(e.res, e.dl, i, &c, &st.ctm, dst, all, budget, func(stream uint64) *gfx.Image {
+			return gfx.NewStreamImage(all.Dx(), all.Dy(), copyRect(img, all), false, stream)
+		})
+		if en == nil {
+			// Not kept: the pixels comp only, an image of the frame.
+			e.graphs++
+			en = &graphEntry{rect: comp, img: gfx.NewStreamImage(comp.Dx(), comp.Dy(), copyRect(img, comp), false, graphStream+uint64(e.graphs))}
+		}
+	}
+	en.used = e.res.frame
+	ctm := st.ctm
+	st.ctm = gfx.Identity
+	r := gfx.Rect{X0: float32(en.rect.Min.X), Y0: float32(en.rect.Min.Y), X1: float32(en.rect.Max.X), Y1: float32(en.rect.Max.Y)}
+	e.drawImage(gfx.DrawImage{Image: en.img, Src: en.img.Bounds(), Dst: r, Sampling: gfx.SampleNearest})
+	st.ctm = ctm
+}
+
+// renderGraph renders the layer of the PushLayer at index i, alone, with
+// the rasterizer: onto a transparent image of the pixels dst (its
+// destination), over the pixels region.
+func (e *Encoder) renderGraph(i int, dst, region image.Rectangle) *image.RGBA {
 	st := e.top()
 	var b gfx.Builder
 	b.PushTransform(st.ctm)
@@ -267,25 +302,23 @@ func (e *Encoder) drawGraph(i int, clips, comp image.Rectangle) {
 		return l
 	})
 	b.PopTransform()
-	dst := clips.Intersect(e.target).Union(comp)
 	n := 4 * dst.Dx() * dst.Dy()
 	if cap(e.graphPix) < n {
 		e.graphPix = make([]byte, n)
 	}
 	img := &image.RGBA{Pix: e.graphPix[:n], Stride: 4 * dst.Dx(), Rect: dst}
-	raster.Render(img, b.Finish(), raster.Options{Region: comp, GlyphCache: e.GlyphCache, Clear: &gfx.Transparent})
-	w, h := comp.Dx(), comp.Dy()
+	raster.Render(img, b.Finish(), raster.Options{Region: region, GlyphCache: e.GlyphCache, Clear: &gfx.Transparent})
+	return img
+}
+
+// copyRect returns a copy of the pixels rect of img.
+func copyRect(img *image.RGBA, rect image.Rectangle) []byte {
+	w, h := rect.Dx(), rect.Dy()
 	pix := make([]byte, 4*w*h)
 	for y := range h {
-		copy(pix[4*w*y:4*w*(y+1)], img.Pix[img.PixOffset(comp.Min.X, comp.Min.Y+y):])
+		copy(pix[4*w*y:4*w*(y+1)], img.Pix[img.PixOffset(rect.Min.X, rect.Min.Y+y):])
 	}
-	e.graphs++
-	im := gfx.NewStreamImage(w, h, pix, false, graphStream+uint64(e.graphs))
-	ctm := st.ctm
-	st.ctm = gfx.Identity
-	r := gfx.Rect{X0: float32(comp.Min.X), Y0: float32(comp.Min.Y), X1: float32(comp.Max.X), Y1: float32(comp.Max.Y)}
-	e.drawImage(gfx.DrawImage{Image: im, Src: im.Bounds(), Dst: r, Sampling: gfx.SampleNearest})
-	st.ctm = ctm
+	return pix
 }
 
 // fades reports whether the layer of the PushLayer c at index i, with the
