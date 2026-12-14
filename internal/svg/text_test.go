@@ -224,3 +224,24 @@ func TestTextPath(t *testing.T) {
 		t.Errorf("first glyph at %v,%v, want 30,50", g.X, g.Y)
 	}
 }
+
+func TestSVGGlyph(t *testing.T) {
+	doc := []byte(`<svg xmlns="http://www.w3.org/2000/svg" id="glyph3"><rect y="-800" width="500" height="800" fill="currentColor"/>` +
+		`<defs><g id="glyph5" transform="translate(100 0)"><rect y="-100" width="100" height="100"/></g></defs></svg>`)
+	l := drawSVGGlyph(doc, 3, 1000, gfx.White)
+	if l == nil {
+		t.Fatal("glyph 3: no list")
+	}
+	if b := l.Bounds(); math.Abs(float64(b.X1)-0.5) > 1e-4 || math.Abs(float64(b.Y0)+0.8) > 1e-4 {
+		t.Errorf("glyph 3 bounds %v, want 0,-0.8 to 0.5,0 in em", b)
+	}
+	if fp, ok := l.At(1).(gfx.FillPath); !ok || fp.Paint != gfx.Paint(gfx.White) {
+		t.Errorf("glyph 3 does not paint with the foreground: %v", l.At(1))
+	}
+	if l := drawSVGGlyph(doc, 5, 1000, gfx.Black); l == nil || math.Abs(float64(l.Bounds().X0)-0.1) > 1e-4 {
+		t.Errorf("glyph 5 (an element of the document): %v", l)
+	}
+	if l := drawSVGGlyph(doc, 4, 1000, gfx.Black); l != nil {
+		t.Error("glyph 4 is not in the document")
+	}
+}
