@@ -16,8 +16,8 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
-	"github.com/kuronosu/tela/internal/text"
 	"github.com/kuronosu/tela/internal/testutil/golden"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // The resvg conformance test (phase 32). resvg's test suite (Apache-2.0 OR
