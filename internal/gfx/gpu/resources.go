@@ -388,15 +388,27 @@ func samePath(a, b gfx.Path) bool {
 // pathID returns the number of p's content.
 func (r *resources) pathID(p gfx.Path) uint64 {
 	h := hashPath(p)
-	for _, rec := range r.paths.byHash[h] {
-		if samePath(rec.path, p) {
-			rec.used = r.frame
-			return rec.id
-		}
+	if id, ok := r.pathOf(h, p); ok {
+		return id
 	}
 	rec := &pathRec{id: r.newID(), path: p, used: r.frame}
 	r.paths.byHash[h] = append(r.paths.byHash[h], rec)
 	return rec.id
+}
+
+// knownPath returns the number of p's content, if it has one.
+func (r *resources) knownPath(p gfx.Path) (uint64, bool) { return r.pathOf(hashPath(p), p) }
+
+// pathOf returns the number of p's content, whose hash is h, if it has
+// one.
+func (r *resources) pathOf(h uint64, p gfx.Path) (uint64, bool) {
+	for _, rec := range r.paths.byHash[h] {
+		if samePath(rec.path, p) {
+			rec.used = r.frame
+			return rec.id, true
+		}
+	}
+	return 0, false
 }
 
 type styleRec struct {
