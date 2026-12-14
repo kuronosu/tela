@@ -177,7 +177,7 @@ tela/
 │   ├── platform/{wayland,x11,win32,cocoa,headless,remote,assoc}/
 │   │   └── wayland/protocols/   # generated from protocol XML (§15)
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
-│   ├── gfx/  gfx/raster/  svg/
+│   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
 │   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, only with the build tag telagpu (ADR-281)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
 │   ├── text/  canvas/  style/  layout/  anim/  gesture/  semantics/  core/
