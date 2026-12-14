@@ -512,6 +512,10 @@ type tspan struct {
 	lang          string
 	rtl           bool
 	order         [3]uint8 // paint-order (fill and stroke; text has no markers)
+	// adjust is font-size-adjust; size is the computed font size until
+	// layout adjusts it to the used one (adjustSize, textfont.go).
+	adjust   sizeAdjust
+	computed float32
 }
 
 // spanRange is a span in a chunk: bytes [start, end) of its text.
@@ -633,6 +637,11 @@ func (b *collector) collect(t *telem) {
 			continue
 		}
 		sp := b.c.spanStyle(t, b.vp)
+		if sp.adjust.zero() {
+			// font-size-adjust: 0 draws nothing, like font-size: 0.
+			b.chars += n
+			continue
+		}
 		b.d.spans = append(b.d.spans, sp)
 		newSpan := true
 		for _, r := range it.s {
@@ -695,7 +704,7 @@ func displayed(t *telem) bool {
 func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 	a := t.anc
 	st := t.st
-	sp := &tspan{st: &st, size: st.fontSize, visible: !st.hidden}
+	sp := &tspan{st: &st, size: st.fontSize, computed: st.fontSize, visible: !st.hidden}
 	v, _, _ := a.find(tPaintOrder)
 	sp.order, _ = parsePaintOrder(v)
 	if v, _, ok := a.find(tTextAnchor); ok {
@@ -765,6 +774,9 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 	sp.overline = c.decoration(t, "overline")
 	sp.lineThrough = c.decoration(t, "line-through")
 	sp.font = c.fontOf(t)
+	if v, _, ok := a.find(tFontSizeAdjust); ok {
+		sp.adjust, _ = parseSizeAdjust(v)
+	}
 	if v, _, ok := a.find(tDirection); ok && v == "rtl" {
 		sp.rtl = true
 	}
