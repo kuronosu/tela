@@ -218,6 +218,29 @@ func (p *painter) paintStitched(l *style.BackgroundLayer, cs *style.ComputedStyl
 	}
 }
 
+// fragGeom returns the geometry of fragment j of s, a box split across
+// pages with style cs and padding widths pad, on the page whose stitched
+// box starts at top (stitchPart.top), and its padding widths: the
+// fragments stitched together, each where the ones before it end, without
+// the top border, padding and corners of a fragment but the first, nor
+// the bottom ones of a fragment but the last (box-decoration-break:
+// slice).
+func (p *painter) fragGeom(cs *style.ComputedStyle, s *stitch, j int, top float32, pad layout.Insets) (boxGeom, layout.Insets) {
+	part := &s.parts[j]
+	y0 := top + part.f0 - part.top
+	g := p.geomOf(cs, gfx.Rect{X0: s.bx.u.X0, Y0: y0, X1: s.bx.u.X1, Y1: y0 + part.fh})
+	if j > 0 {
+		g.bw[0], pad.Top = 0, 0
+		g.border.Radii[0], g.border.Radii[1] = gfx.Point{}, gfx.Point{}
+	}
+	if j < len(s.parts)-1 {
+		g.bw[2], pad.Bottom = 0, 0
+		g.border.Radii[2], g.border.Radii[3] = gfx.Point{}, gfx.Point{}
+	}
+	g.padding = insetRRect(g.border, g.bw[0], g.bw[1], g.bw[2], g.bw[3])
+	return g, pad
+}
+
 // borderObscuresEdge reports whether every side of the border is present,
 // opaque and solid or double, so that it covers the edge of the border
 // box.

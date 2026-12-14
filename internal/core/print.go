@@ -130,9 +130,10 @@ import (
 // together, as Chromium paints them (stitch): as tall as the fragments,
 // each one's room below its page's part included and the margins dropped
 // at the breaks not, with the top border and padding of the first fragment
-// and the bottom ones of the last. The lists recorded before the cuts are
-// known are recorded again for them, each page's fragment clipped to the
-// part of the document it shows.
+// and the bottom ones of the last. A split box's mask is positioned in
+// each of its fragments, as Chromium masks them. The lists recorded before
+// the cuts are known are recorded again for them, each page's fragment
+// clipped to the part of the document it shows.
 // The last page is clipped at the end of its content area, not at the
 // document's end: the ink of its boxes below the end (a shadow, an
 // outline) shows, as in Chromium.
@@ -1885,10 +1886,11 @@ func (t *Tree) fillList(page int, frags []pageFrag) *gfx.DisplayList {
 
 // stitch is a box split across pages whose background image layers
 // (gradients, images) are positioned in its fragments stitched together,
-// as Chromium paints a box with box-decoration-break: slice: h is the sum
-// of the heights of its fragments (each to where it ends on its page, the
-// room it fills below the page's part included), parts its fragments in
-// page order.
+// as Chromium paints a box with box-decoration-break: slice, or whose mask
+// is positioned in each fragment (cssMaskSplit): h is the sum of the
+// heights of its fragments (each to where it ends on its page, the room it
+// fills below the page's part included), parts its fragments in page
+// order.
 type stitch struct {
 	bx    *Box
 	h     float32
@@ -1898,12 +1900,14 @@ type stitch struct {
 // stitchPart is the fragment of a stitched box on page page: the part of
 // the document it shows there, [y0, y1) (from where the one before ends:
 // the parts of a flow that goes on inside a row start before the end of
-// the page before), and where the top of the stitched box is in the
-// document on that page (where the part starts less the heights of the
-// fragments before it).
+// the page before), where the top of the stitched box is in the document
+// on that page (where the part starts less the heights of the fragments
+// before it), and where the fragment starts in the document (f0) and how
+// tall it is (fh).
 type stitchPart struct {
 	page        int
 	y0, y1, top float32
+	f0, fh      float32
 }
 
 // flowPage is the part of a flow on page page.
@@ -1913,11 +1917,11 @@ type flowPage struct {
 }
 
 // stitches returns the boxes split across the pages of cuts whose
-// backgrounds have image layers, with their fragments (nil for none): each
-// from the parts of its flow. Monolithic boxes are not split: a hard cut
-// slices them as laid out.
+// backgrounds have image layers or that have a mask, with their fragments
+// (nil for none): each from the parts of its flow. Monolithic boxes are
+// not split: a hard cut slices them as laid out.
 // perf: linear in the boxes, and in the pages and fragments of each box
-// with a background image.
+// with a background image or a mask.
 func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 	if len(cuts) < 2 {
 		return nil
@@ -1949,7 +1953,7 @@ func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 		fps := parts[f]
 		for _, bi := range f.own {
 			b := &g.boxes[bi]
-			if b.root || b.atom || len(b.bx.pcs.Backgrounds) == 0 || !(b.y1 > b.y0) {
+			if cs := b.bx.pcs; b.root || b.atom || len(cs.Backgrounds) == 0 && cs.Mask.IsNone() || !(b.y1 > b.y0) {
 				continue
 			}
 			if st := g.stitchOf(b, fps); st != nil {
@@ -1991,7 +1995,7 @@ func (g *pageGeom) stitchOf(b *pageBox, fps []flowPage) *stitch {
 			}
 			st = &stitch{bx: b.bx}
 		}
-		st.parts = append(st.parts, stitchPart{page: fps[k].page, y0: max(y0, prev), y1: y1, top: y0 - st.h})
+		st.parts = append(st.parts, stitchPart{page: fps[k].page, y0: max(y0, prev), y1: y1, top: y0 - st.h, f0: y0, fh: h})
 		st.h += h
 		prev = y1
 	}
