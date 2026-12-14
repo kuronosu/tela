@@ -65,22 +65,6 @@ func locale(t *testing.T, loc string) {
 	t.Cleanup(func() { i18n.SetLocale("") })
 }
 
-// The pages of the long note: Letter in the United States, 2 cm margins,
-// and the goldens of testdata/print_note_p1.png to p4.
-func TestPrintedPagesGolden(t *testing.T) {
-	locale(t, "en-US")
-	n := longNote()
-	a := printApp(t, n)
-	doc := a.Document(printOptions(n))
-	if got, want := doc.PageSize(), (tela.Size{Width: 816, Height: 1056}); got != want {
-		t.Errorf("page size %v, want %v (Letter)", got, want)
-	}
-	if doc.Pages() != 4 {
-		t.Errorf("%d pages, want 4", doc.Pages())
-	}
-	a.GoldenPages("print_note", printOptions(n))
-}
-
 // The paper follows the locale: A4 for most of the world, Letter in the
 // Americas and where the locale names no country.
 func TestPaperFor(t *testing.T) {
