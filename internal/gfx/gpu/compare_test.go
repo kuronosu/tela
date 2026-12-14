@@ -374,7 +374,7 @@ func regionCases() []regionCase {
 		s := &layerScenes[i]
 		switch s.Name {
 		case "gpu_blend_clips", "gpu_opacity", "gpu_masks", "gpu_filters", "gpu_blur_edges", "gpu_drop_shadows",
-			"gpu_backdrop", "gpu_backdrop_layers", "gpu_glass", "gpu_filter_graphs":
+			"gpu_backdrop", "gpu_backdrop_layers", "gpu_glass", "gpu_filter_graphs", "gpu_filter_reach":
 			cases = append(cases, regionCase{name: s.Name, dl: s.displayList(), w: s.W, h: s.H})
 		}
 	}
