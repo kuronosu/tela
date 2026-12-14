@@ -148,10 +148,13 @@ var mediaBounds = map[string][4]float64{
 	"png-rounded": {35, 0.9, 30, 0.55},
 	"svg-rounded": {65, 0.6, 55, 0.2},
 	// Text: glyph anti-aliasing (Skia's) against exact area coverage; the
-	// lines sit on the same device row as Chromium's (ADR-159).
+	// lines sit on the same device row as Chromium's (ADR-159). Covering the
+	// union where the contours of a glyph overlap (ADR-325) moved the means
+	// of the text cells by up to 0.01 (icon-button x1: 2.092 to 2.100) and
+	// those of the stroked icons down.
 	"icon-text":     {80, 2.1, 190, 2.3},
 	"icon-text-2xl": {145, 1.7, 160, 0.6},
-	"icon-button":   {160, 2.1, 175, 1.3},
+	"icon-button":   {160, 2.15, 175, 1.3},
 	"icon-stroke":   {210, 1.1, 185, 0.6},
 	"icon-inherit":  {50, 0.65, 40, 0.3},
 	// A 64 px mask image tiled at 20 px: Chromium's downscaling filter
