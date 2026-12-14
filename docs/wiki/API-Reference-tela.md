@@ -13,7 +13,7 @@ This page is generated from the doc comments of the package; the same text is on
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
+- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Snapshot`](#func-snapshot) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
 - [Types](#types)
   - [`type Animatable`](#type-animatable)
   - [`type AnimationOption`](#type-animationoption): [`Bounce`](#func-bounce) · [`Damping`](#func-damping) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`Initial`](#func-initial) · [`OnDone`](#func-ondone) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Velocity`](#func-velocity)
@@ -69,7 +69,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type MouseButton`](#type-mousebutton): [`String`](#func-mousebutton-string)
   - [`type MouseButtons`](#type-mousebuttons): [`Has`](#func-mousebuttons-has)
   - [`type MouseEvent`](#type-mouseevent): [`CmdOrCtrl`](#func-mouseevent-cmdorctrl) · [`DefaultPrevented`](#func-mouseevent-defaultprevented) · [`PreventDefault`](#func-mouseevent-preventdefault) · [`StopPropagation`](#func-mouseevent-stoppropagation)
-  - [`type Node`](#type-node): [`C`](#func-c) · [`CP`](#func-cp) · [`Memo`](#func-memo) · [`WithKey`](#func-withkey)
+  - [`type Node`](#type-node): [`C`](#func-c) · [`CP`](#func-cp) · [`Memo`](#func-memo) · [`Snapshot`](#func-snapshot) · [`WithKey`](#func-withkey)
   - [`type PDFMargin`](#type-pdfmargin)
   - [`type PDFOptions`](#type-pdfoptions)
   - [`type Path2D`](#type-path2d): [`MustPath`](#func-mustpath) · [`ParsePath`](#func-parsepath) · [`AddPath`](#func-path2d-addpath) · [`Arc`](#func-path2d-arc) · [`ArcTo`](#func-path2d-arcto) · [`BezierCurveTo`](#func-path2d-beziercurveto) · [`ClosePath`](#func-path2d-closepath) · [`Contains`](#func-path2d-contains) · [`Ellipse`](#func-path2d-ellipse) · [`LineTo`](#func-path2d-lineto) · [`MoveTo`](#func-path2d-moveto) · [`QuadraticCurveTo`](#func-path2d-quadraticcurveto) · [`Rect`](#func-path2d-rect) · [`RoundRect`](#func-path2d-roundrect)
@@ -4004,6 +4004,8 @@ What is printed and where pages break:
 - Pages break between lines of text (never through one, leaving at least two lines of a paragraph on each side when it can) and between boxes; break-before-page and break-after-page force a break, break-before-avoid, break-after-avoid and break-inside-avoid avoid one. A box too tall for a page is cut at the page's end.
 - A box split across pages has its background and borders cut at the break; the margins at a break are dropped.
 - Fixed elements are on every page; sticky ones stay where they are in the document; a scroll container prints what it shows, without scrollbars.
+- The rows of a table-header-group (kit's Table header) repeat at the top of every page the table goes on, and those of a table-footer-group after its last row on the page.
+- [`PDFOptions`](#type-pdfoptions) Header and Footer number the pages in their margins.
 
 #### func (*Document) DrawPage
 
@@ -6041,6 +6043,28 @@ func Chart(p ChartProps) tela.Node {
 
 Like [`CP`](#func-cp), it takes an optional last argument, the key h.Key(id).
 
+#### func Snapshot
+
+```go
+func Snapshot(ref ElementRef) Node
+```
+
+Snapshot returns the element ref is attached to (h.Ref), and everything under it, as the window shows it now: the root to give [`Paginate`](#func-paginate) or [`ExportPDF`](#func-exportpdf) to print the window's state. A component given to them is mounted anew, from its first state; a snapshot is what the components rendered, as a browser prints the page as it is.
+
+It is frozen: the elements with the props of their last build, the texts as they read now (a TextFn's too), a text field's value. No component runs again, so no hook, effect or handler does, and nothing of the window changes: no build, no layout, no state. What is not in the elements is not printed: scroll offsets, hover and focus, the popovers and menus placed by aria.UseFloating, textures (empty); a canvas draws again with its function. The element is the root of the printed tree, so the text styles its ancestors pass down are not (the document's RootClass is). Call it on the UI thread, in a handler or an effect; it returns nil when ref is attached to no mounted element.
+
+```go
+content := tela.UseElementRef()
+print := func() {
+    doc, err := tela.Paginate(tela.Snapshot(content), tela.PDFOptions{Format: "A4"})
+    if err == nil {
+        err = desktop.Print(doc, func(desktop.PrintResult, error) {})
+    }
+}
+return Div(Button(OnClick(print), Class("print:hidden"), Text("Print")),
+    Div(Ref(content), Class("p-6"), ...))
+```
+
 #### func WithKey
 
 ```go
@@ -6102,6 +6126,22 @@ type PDFOptions struct {
     // default) prints [Light], as browsers print; [Dark] prints dark. A
     // [Preview] root's scheme wins.
     ColorScheme ColorScheme
+    // Header and Footer draw what they return on every page, in its top
+    // and bottom margins: page numbers, a title, a date (Puppeteer's
+    // headerTemplate and footerTemplate, with their pageNumber and
+    // totalPages). Each is called with the page's number, from 1, and
+    // the number of pages; its node is laid out at the paper's width and
+    // the margin's height (h-full fills the margin), with the document's
+    // fonts, theme and print: classes, at a scale of 1 whatever Scale,
+    // and clipped to the margin. nil, the default, draws nothing, as
+    // Puppeteer and a browser's print without headers and footers; one
+    // needs its margin.
+    //
+    //	Footer: func(page, pages int) tela.Node {
+    //	    return Div(Class("flex h-full items-center justify-end px-12 text-xs text-muted-foreground"),
+    //	        Textf("Page %d of %d", page, pages))
+    //	},
+    Header, Footer func(page, pages int) Node
 }
 ```
 

@@ -4799,6 +4799,10 @@ type TableStyle struct {
     // Header, Body and Footer are the row groups (thead, tbody, tfoot) and
     // Row a row (tr); they have no box, so their classes are the inherited
     // ones: text color, font, and the `group` the cells' variants read.
+    // The header is table-header-group and the footer table-footer-group,
+    // display: contents elements that a table printed over several pages
+    // repeats on each page it goes on (tela.Paginate, ADR-330); contents
+    // does not.
     Header, Body, Footer, Row string
     // Head is a header cell (th) and Cell a body cell (td). Both are flex
     // containers that center their content vertically (`align-middle`). The

@@ -1,12 +1,16 @@
 package core
 
 import (
+	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/pdf"
+	"github.com/kuronosu/tela/internal/gfx/pdf/pdftest"
 	"github.com/kuronosu/tela/internal/gfx/raster"
 	"github.com/kuronosu/tela/internal/layout"
 )
@@ -291,5 +295,290 @@ func TestPrintScrollContainer(t *testing.T) {
 	}
 	if c := p1.RGBAAt(10, 10); c != green {
 		t.Errorf("page 2 starts with %v, want the block after the sticky box", c)
+	}
+}
+
+// printTable is a two-column grid of n rows of 100px under a 40px red
+// header group and, with foot, over a 30px yellow footer group: a table as
+// kit's Table lays it out (display: contents row groups and rows).
+func printTable(n int, foot bool, classes string) Node {
+	cell := func(c string) Node { return div(Class(c)) }
+	kids := []Child{Class("grid grid-cols-2 " + classes),
+		div(Class("table-header-group"), div(Class("contents"), cell("h-[40px] bg-[#ff0000]"), cell("h-[40px] bg-[#ff0000]"))),
+	}
+	var rows []Child
+	for i := range n {
+		bg := "bg-[#0000ff]"
+		if i%2 == 1 {
+			bg = "bg-[#00ff00]"
+		}
+		rows = append(rows, div(Class("contents"), cell("h-[100px] "+bg), cell("h-[100px] "+bg)))
+	}
+	kids = append(kids, div(append([]Child{Class("contents")}, rows...)...))
+	if foot {
+		kids = append(kids, div(Class("table-footer-group"), div(Class("contents"), cell("h-[30px] bg-[#ffff00]"), cell("h-[30px] bg-[#ffff00]"))))
+	}
+	return div(kids...)
+}
+
+func TestPrintRepeatsTableHeader(t *testing.T) {
+	// 20 rows of 100px after a 40px header and before a 30px footer, on
+	// pages of 1000px: three pages, each but the first starting with the
+	// header, each but the last ending with the footer after its last row.
+	pages := paginate(t, 400, 1000, printTable(20, true, ""))
+	wantCuts(t, pages, 0, 940, 940, 1840, 1840, 2070)
+	red, blue, green := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 0, 255, 255}, color.RGBA{0, 255, 0, 255}
+	yellow, white := color.RGBA{255, 255, 0, 255}, color.RGBA{255, 255, 255, 255}
+	p := make([]*image.RGBA, len(pages))
+	for i := range pages {
+		p[i] = rasterPage(pages[i], 400, 1000)
+	}
+	for _, c := range []struct {
+		page, x, y int
+		want       color.RGBA
+		what       string
+	}{
+		{0, 10, 20, red, "the header on page 1"},
+		{0, 10, 60, blue, "row 0 on page 1"},
+		{0, 390, 955, yellow, "the footer repeated after page 1's last row"},
+		{0, 10, 980, white, "below the repeated footer"},
+		{1, 10, 20, red, "the header repeated on page 2"},
+		{1, 390, 20, red, "the header's right column on page 2"},
+		{1, 10, 60, green, "row 9 below it"},
+		{1, 10, 930, green, "row 17, page 2's last"},
+		{1, 10, 955, yellow, "the footer repeated after page 2's last row"},
+		{2, 10, 20, red, "the header repeated on page 3"},
+		{2, 10, 60, blue, "row 18 below it"},
+		{2, 10, 255, yellow, "the footer itself on page 3"},
+		{2, 10, 300, white, "below the table"},
+	} {
+		if got := p[c.page].RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: page %d (%d,%d) is %v, want %v", c.what, c.page+1, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintTableHeaderBand(t *testing.T) {
+	// A box beside the header keeps the repeated band to the table's
+	// width: the box is not drawn again on page 2.
+	root := div(div(Class("flex items-start"),
+		div(Class("w-[100px] h-[40px] bg-[#ff00ff]")),
+		div(Class("flex-1"), printTable(12, false, "")),
+	))
+	pages := paginate(t, 400, 1000, root)
+	wantCuts(t, pages, 0, 940, 940, 1240)
+	p1 := rasterPage(pages[1], 400, 1000)
+	if c := p1.RGBAAt(50, 20); c != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("beside the repeated header: %v, want the canvas", c)
+	}
+	if c := p1.RGBAAt(150, 20); c != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("the repeated header: %v, want red", c)
+	}
+	// A card around the table brings its background to the band.
+	card := div(div(Class("bg-[#808080] px-[20px]"), printTable(12, false, "")))
+	pages = paginate(t, 400, 1000, card)
+	p1 = rasterPage(pages[1], 400, 1000)
+	if c := p1.RGBAAt(10, 20); c != (color.RGBA{128, 128, 128, 255}) {
+		t.Errorf("the card beside the repeated header: %v, want its background", c)
+	}
+}
+
+func TestPrintTableHeaderNotRepeated(t *testing.T) {
+	// A table that fits on a page, a header taller than a quarter of the
+	// page, and a header without a body: nothing is repeated.
+	wantCuts(t, paginate(t, 400, 1000, printTable(5, true, "")), 0, 1000)
+	tall := div(div(Class("grid"),
+		div(Class("table-header-group"), div(Class("h-[300px] bg-[#ff0000]"))),
+		div(Class("h-[500px]")), div(Class("h-[500px]"))))
+	pages := paginate(t, 400, 1000, tall)
+	wantCuts(t, pages, 0, 800, 800, 1300)
+	if c := rasterPage(pages[1], 400, 1000).RGBAAt(10, 20); c == (color.RGBA{255, 0, 0, 255}) {
+		t.Error("a header taller than a quarter of the page is repeated")
+	}
+	// The print: variant makes a group only on paper; another display
+	// class undoes it.
+	for _, cls := range []string{"print:table-header-group", "table-header-group print:contents"} {
+		root := div(div(Class("grid"),
+			div(Class(cls), div(Class("h-[40px] bg-[#ff0000]"))),
+			div(Class("contents"), block("600"), block("600"))))
+		got := rasterPage(paginate(t, 400, 1000, root)[1], 400, 1000).RGBAAt(10, 20)
+		if repeated := got == (color.RGBA{255, 0, 0, 255}); repeated != (cls == "print:table-header-group") {
+			t.Errorf("%q: page 2 starts with %v", cls, got)
+		}
+	}
+}
+
+// printPDF writes pages of w x h logical pixels as a PDF.
+func printPDF(t *testing.T, pages []PrintPage, w, h float32) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	pw := pdf.New(&buf, pdf.Options{})
+	for _, pg := range pages {
+		if err := pw.AddPage(pdf.Page{Size: gfx.Size{W: w * 0.75, H: h * 0.75}, List: pg.List}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestPrintPageNumbers(t *testing.T) {
+	// Five blocks of 300px on pages of 1000px with margins of 50px: a
+	// content area of 900px, three pages. The footer numbers them, the
+	// header is a band of red across the top margin.
+	root := div(block("300"), block("300"), block("300"), block("300"), block("300"), block("300"), block("300"))
+	pages := paginate(t, 400, 1000, root, func(o *PrintOptions) {
+		o.Margin = layout.Insets{Top: 50, Right: 20, Bottom: 50, Left: 20}
+		o.Header = func(page, pages int) Node { return div(Class("h-full bg-[#ff0000]")) }
+		o.Footer = func(page, pages int) Node {
+			return div(Class("flex h-full items-center justify-end px-[20px] text-[12px]"), Text(fmt.Sprintf("Page %d of %d", page, pages)))
+		}
+	})
+	wantCuts(t, pages, 0, 900, 900, 1800, 1800, 2100)
+	text := pdftest.Text(t, printPDF(t, pages, 400, 1000))
+	got := strings.Split(strings.TrimRight(text, "\f"), "\f")
+	if len(got) != 3 {
+		t.Fatalf("pdftotext finds %d pages, want 3: %q", len(got), text)
+	}
+	for i, pg := range got {
+		if want := fmt.Sprintf("Page %d of 3", i+1); strings.TrimSpace(pg) != want {
+			t.Errorf("page %d: text %q, want %q", i+1, pg, want)
+		}
+	}
+	img := rasterPage(pages[1], 400, 1000)
+	for _, c := range []struct {
+		x, y int
+		want color.RGBA
+	}{{5, 5, color.RGBA{255, 0, 0, 255}}, {395, 45, color.RGBA{255, 0, 0, 255}}, {200, 55, color.RGBA{255, 255, 255, 255}}} {
+		if got := img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("page 2 at (%d,%d): %v, want %v (the header fills the top margin, and only it)", c.x, c.y, got, c.want)
+		}
+	}
+	// A header or a footer needs its margin.
+	for _, o := range []PrintOptions{
+		{Paper: gfx.Size{W: 400, H: 1000}, Header: func(int, int) Node { return div() }},
+		{Paper: gfx.Size{W: 400, H: 1000}, Margin: layout.Insets{Top: 50}, Footer: func(int, int) Node { return div() }},
+	} {
+		if _, err := Paginate(div(), o); err == nil || !strings.Contains(err.Error(), "margin") {
+			t.Errorf("a header or footer without its margin: err = %v", err)
+		}
+	}
+}
+
+func TestPrintSnapshotLiveState(t *testing.T) {
+	// A counter incremented in the window, with a Value read by a TextFn,
+	// is printed as it shows: the new count. The window's tree is left as
+	// it was: no build, no frame owed, no effect run again or cleaned up,
+	// the ref still on the window's element.
+	var (
+		ref                ElementRef
+		setCount           Setter[int]
+		val                *Value[int]
+		effects, cleanups  int
+		builds, itemBuilds int
+	)
+	item := func() Node {
+		itemBuilds++
+		UseEffect(func() func() { effects++; return func() { cleanups++ } })
+		return p(Class("print:font-bold"), Text("an item"))
+	}
+	app := Component(func() Node {
+		builds++
+		n, set := UseState(0)
+		setCount = set
+		val = UseValue(1)
+		ref = UseElementRef()
+		UseEffect(func() func() { effects++; return func() { cleanups++ } }, n)
+		return div(AttachRef(ref), Class("p-4"),
+			p(Text(fmt.Sprintf("Count: %d", n))),
+			p(TextFn(func() string { return fmt.Sprintf("Value %d", val.Get()) })),
+			Component(item),
+			div(Class("hidden print:block"), Text("Printed only")))
+	})
+	tr := newTestTree(t, 400, 300, app, nil)
+	tr.Frame()
+	tr.FlushEffects()
+	setCount.Set(5)
+	val.Set(7)
+	tr.Frame()
+	tr.FlushEffects()
+	frame, b0, i0, e0, c0 := tr.LastFrame(), builds, itemBuilds, effects, cleanups
+	bounds := ref.Bounds()
+
+	root := Snapshot(ref)
+	if root == nil {
+		t.Fatal("Snapshot of a mounted element is nil")
+	}
+	pages := paginate(t, 400, 600, root)
+	text := pdftest.Text(t, printPDF(t, pages, 400, 600))
+	for _, s := range []string{"Count: 5", "Value 7", "an item", "Printed only"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("the printed page has no %q: %q", s, text)
+		}
+	}
+	if builds != b0 || itemBuilds != i0 || effects != e0 || cleanups != c0 {
+		t.Errorf("printing built (%d, %d) or ran effects (%d) or cleanups (%d); want none of them again (%d, %d, %d, %d)",
+			builds, itemBuilds, effects, cleanups, b0, i0, e0, c0)
+	}
+	if tr.Dirty() || tr.LastFrame() != frame {
+		t.Error("printing left the window's tree with work to do, or another frame")
+	}
+	if got := ref.Bounds(); got != bounds || ref.element() == nil || ref.element().tree != tr {
+		t.Errorf("the ref moved: bounds %v, want %v, element %v", got, bounds, ref.element())
+	}
+	// The window goes on with its state.
+	setCount.Update(func(n int) int { return n + 1 })
+	tr.Frame()
+	if text := tr.Inspect(); !strings.Contains(dump(&text), "Count: 6") {
+		t.Errorf("the window after printing:\n%s", dump(&text))
+	}
+	if Snapshot(ElementRef{}) != nil {
+		t.Error("Snapshot of a ref attached to nothing is not nil")
+	}
+}
+
+func TestPrintSnapshotFromHandler(t *testing.T) {
+	// The window's Print button prints what the window shows after two
+	// clicks and some typing: the count and the field's value, which no
+	// prop holds (the field is uncontrolled).
+	var pages []PrintPage
+	var perr error
+	effects := 0
+	app := Component(func() Node {
+		n, set := UseState(0)
+		ref := UseElementRef()
+		UseEffect(func() func() { effects++; return nil }, n)
+		return div(AttachRef(ref), Class("flex flex-col gap-2 p-2"),
+			button(Key("inc"), Class("print:hidden h-[30px]"), On("click", func(MouseEvent) { set.Update(func(n int) int { return n + 1 }) }), Text("Add")),
+			p(Text(fmt.Sprintf("Count: %d", n))),
+			input(Key("f"), Class("h-[30px] w-[200px]"), DefaultValue("")),
+			button(Key("print"), Class("print:hidden h-[30px]"), On("click", func(MouseEvent) {
+				pages, perr = Paginate(Snapshot(ref), PrintOptions{Config: Config{Fonts: testFonts}, Paper: gfx.Size{W: 400, H: 600}})
+			}), Text("Print")))
+	})
+	x := newInput(t, app, 400, 300)
+	x.w.SetFocused(true)
+	x.b.Drain(x.h)
+	x.click(x.center("inc"))
+	x.click(x.center("inc"))
+	x.click(x.center("f"))
+	x.typeText("draft")
+	x.frame()
+	e0 := effects
+	x.click(x.center("print"))
+	if perr != nil || len(pages) != 1 {
+		t.Fatalf("Paginate in the handler: %d pages, %v", len(pages), perr)
+	}
+	text := pdftest.Text(t, printPDF(t, pages, 400, 600))
+	if !strings.Contains(text, "Count: 2") || !strings.Contains(text, "draft") || strings.Contains(text, "Print") {
+		t.Errorf("the printed page: %q; want the count of 2, the field's draft, no buttons", text)
+	}
+	if effects != e0 {
+		t.Errorf("printing ran %d effects", effects-e0)
+	}
+	if got := x.value("f"); got != "draft" {
+		t.Errorf("the field's value after printing is %q", got)
 	}
 }
