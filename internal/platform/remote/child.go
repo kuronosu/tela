@@ -73,9 +73,12 @@ type Backend struct {
 	// (services.go), by token.
 	dialogs    map[uint32]func(*dec, error)
 	nextDialog uint32
-	handlers   map[string]func([]byte) ([]byte, error)
-	ran        bool
-	lost       error // why the connection ended; Run returns it
+	// printJobs are the jobs of the print dialogs in dialogs, by token,
+	// whose Render the host asks for (print.go).
+	printJobs map[uint32]platform.PrintJob
+	handlers  map[string]func([]byte) ([]byte, error)
+	ran       bool
+	lost      error // why the connection ended; Run returns it
 }
 
 var _ platform.Backend = (*Backend)(nil)
@@ -427,6 +430,12 @@ func (b *Backend) dispatch(t msgType, d *dec) error {
 		}
 		if err != nil {
 			return err
+		}
+		if in.kind == kindPrintPage && in.id != 0 {
+			// A band of a page to print (print.go), rendered off the UI
+			// thread as the contract calls Render.
+			go b.renderPrintPage(in)
+			return nil
 		}
 		b.mu.Lock()
 		if in.kind == kindDesktopDone && in.id == 0 {

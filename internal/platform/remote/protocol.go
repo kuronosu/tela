@@ -61,7 +61,9 @@ import (
 //     msgDropDone, the final effect of a drop, and the real window's
 //     alpha (PresentsAlpha) in msgWindowInfo.
 //   - 20: platform contract v18 (ADR-317): FrameEvent.Refresh.
-const ProtocolVersion = 20
+//   - 21: platform contract v19 (ADR-327; print.go): Desktop.Print, and
+//     the host's requests for the bands of the pages it prints.
+const ProtocolVersion = 21
 
 // magic opens the hello message.
 const magic = "TELA"
