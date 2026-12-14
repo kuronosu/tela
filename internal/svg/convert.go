@@ -35,10 +35,11 @@ type node struct {
 	opacity     float32
 	clip        *clipRes
 	mask        *maskRes
-	children    []node     // groups
-	sh          *shape     // shapes
-	gl          *glyphNode // glyphs
-	deps        uint8      // root dependencies of the subtree (fromRoot* bits)
+	filters     []*gfx.FilterGraph // filter property, in the local space
+	children    []node             // groups
+	sh          *shape             // shapes
+	gl          *glyphNode         // glyphs
+	deps        uint8              // root dependencies of the subtree (fromRoot* bits)
 }
 
 // shape is a filled and stroked path.
@@ -65,8 +66,10 @@ type paintRes struct {
 type conv struct {
 	ids              map[string]*element
 	nodes, points    int
+	prims            int // filter primitives (filter.go)
 	err              error
-	active           map[*element]bool // elements being instantiated or resolved (cycles)
+	active           map[*element]bool  // elements being instantiated or resolved (cycles)
+	cycles           map[*element]uint8 // references that close filter cycles (filter.go)
 	useDepth         int
 	defaultRootColor gfx.Color
 	rootVP           viewport
@@ -166,11 +169,14 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	if st.displayNone {
 		return node{}, false
 	}
+	if c.cycles[e]&cycleFilter != 0 {
+		st.filter = nil
+	}
 	var n node
 	switch e.tag {
 	case "g", "a":
 		n = node{kind: kindGroup, children: c.children(e, &st, vp)}
-		if len(n.children) == 0 {
+		if len(n.children) == 0 && st.filter == nil {
 			return node{}, false
 		}
 	case "switch":
@@ -280,8 +286,15 @@ func conditionsPass(e *element) bool {
 // when the clip or the mask hides everything.
 func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 	n.opacity = st.opacity
-	if st.hasClipPath || st.hasMask {
+	if st.hasClipPath || st.hasMask || st.filter != nil {
 		bbox, hasBBox := bboxOf(&n)
+		if st.filter != nil {
+			fs, show := c.filtersFor(st.filter, st, bbox, hasBBox, vp)
+			if !show {
+				return node{}, false
+			}
+			n.filters = fs
+		}
 		if st.hasClipPath {
 			clip, show := c.clipFor(st.clipPath, bbox, hasBBox)
 			if !show {

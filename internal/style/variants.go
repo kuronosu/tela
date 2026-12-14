@@ -134,6 +134,9 @@ type VariantContext struct {
 	// HighContrast selects the contrast-more: variants: the system asks
 	// for more contrast.
 	HighContrast bool
+	// Print selects the print: variants: the tree is laid out on pages,
+	// for a PDF or a printer (ADR-328).
+	Print bool
 	// Starting selects the starting: variants: the style is the starting
 	// style of an element that was not rendered before (CSS
 	// @starting-style), which its transitions start from.
@@ -163,6 +166,8 @@ type Condition struct {
 	MotionReduce, MotionSafe bool
 	// ContrastMore requires the system's high contrast (contrast-more:).
 	ContrastMore bool
+	// Print requires a tree laid out on pages (print:, CSS @media print).
+	Print bool
 	// Starting requires the starting style (starting:, CSS
 	// @starting-style): the rule applies only to the style an element's
 	// first transitions start from.
@@ -201,6 +206,7 @@ func (c Condition) Matches(v VariantContext) bool {
 		c.MotionReduce && !v.ReducedMotion,
 		c.MotionSafe && v.ReducedMotion,
 		c.ContrastMore && !v.HighContrast,
+		c.Print && !v.Print,
 		c.Starting && !v.Starting,
 		c.RTL && !v.RTL,
 		c.LTR && v.RTL,
@@ -221,6 +227,7 @@ func (c Condition) and(d Condition) Condition {
 	c.MotionReduce = c.MotionReduce || d.MotionReduce
 	c.MotionSafe = c.MotionSafe || d.MotionSafe
 	c.ContrastMore = c.ContrastMore || d.ContrastMore
+	c.Print = c.Print || d.Print
 	c.Starting = c.Starting || d.Starting
 	c.RTL = c.RTL || d.RTL
 	c.LTR = c.LTR || d.LTR
@@ -257,6 +264,8 @@ func parseVariant(th *Theme, name string) (Condition, error) {
 	case "contrast-less":
 		return Condition{}, &UnsupportedClassError{Class: name,
 			Reason: "no system reports a low-contrast preference, so contrast-less: would never apply; Tela reads only high contrast: use contrast-more:"}
+	case "print":
+		return Condition{Print: true}, nil
 	case "starting":
 		return Condition{Starting: true}, nil
 	case "rtl":
@@ -314,7 +323,7 @@ func parseVariant(th *Theme, name string) (Condition, error) {
 	case "before", "after", "file", "marker", "first-line", "first-letter", "backdrop":
 		return Condition{}, &UnsupportedClassError{Class: name,
 			Reason: "pseudo-elements are not supported; use regular nodes"}
-	case "print", "supports", "portrait", "landscape", "forced-colors":
+	case "supports", "portrait", "landscape", "forced-colors":
 		return Condition{}, &UnsupportedClassError{Class: name,
 			Reason: "the " + name + " variant is not supported"}
 	}
@@ -323,7 +332,7 @@ func parseVariant(th *Theme, name string) (Condition, error) {
 		strings.HasPrefix(name, "not-") || strings.HasPrefix(name, "nth-") || strings.HasPrefix(name, "supports-") ||
 		strings.HasPrefix(name, "*") || strings.HasPrefix(name, "[") {
 		return Condition{}, &UnsupportedClassError{Class: name,
-			Reason: "this variant is not supported; use explicit styles and the state, structural, aria and environment variants (hover:, group-hover:, first:, aria-expanded:, dark:, sm:, max-md:, motion-reduce:, contrast-more:)"}
+			Reason: "this variant is not supported; use explicit styles and the state, structural, aria and environment variants (hover:, group-hover:, first:, aria-expanded:, dark:, sm:, max-md:, motion-reduce:, contrast-more:, print:)"}
 	}
 	return Condition{}, &UnknownClassError{Class: name, Suggestion: suggestVariant(th, name), Variant: true}
 }
@@ -337,7 +346,7 @@ func variantNames(th *Theme) []string {
 			out = append(out, "group-"+sv.name, "peer-"+sv.name)
 		}
 	}
-	out = append(out, "enabled", "dark", "motion-reduce", "motion-safe", "contrast-more", "starting", "rtl", "ltr", "placeholder", "selection")
+	out = append(out, "enabled", "dark", "motion-reduce", "motion-safe", "contrast-more", "print", "starting", "rtl", "ltr", "placeholder", "selection")
 	for _, bp := range th.Keys(NamespaceBreakpoint) {
 		out = append(out, bp, "max-"+bp, "min-"+bp)
 	}

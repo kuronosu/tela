@@ -40,7 +40,8 @@ import (
 
 // isSticky reports whether bx is positioned sticky (the root never is).
 func isSticky(bx *Box) bool {
-	return bx.pcs != nil && bx.pcs.Position == style.PositionSticky && bx != bx.tree.rootBox
+	// On pages a sticky box stays where it is in flow (print.go).
+	return bx.pcs != nil && bx.pcs.Position == style.PositionSticky && bx != bx.tree.rootBox && bx.tree.pr == nil
 }
 
 // stickySpace returns the sticky scroll space of bx, created on first use;
