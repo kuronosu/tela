@@ -66,18 +66,13 @@ func isGraphLayer(fs []gfx.Filter) bool {
 	return ok
 }
 
-// hasGraphLayer reports whether dl has a layer of filter graphs. Every band
-// of a parallel render would evaluate such a layer whole (its pixels do not
+// hasGraphLayer reports whether dl has a layer of filter graphs, or the
+// list of one of its masks has (gfx.DisplayList.HasGraphs). Every band of
+// a parallel render would evaluate such a layer whole (its pixels do not
 // depend on the band), so Render draws the list on one goroutine, whose
-// pool splits the blurs and the per-pixel primitives instead.
-func hasGraphLayer(dl *gfx.DisplayList) bool {
-	for i := range dl.Len() {
-		if c, ok := dl.At(i).(gfx.PushLayer); ok && len(c.Filters) > 0 && isGraphLayer(c.Filters) {
-			return true
-		}
-	}
-	return false
-}
+// pool splits the blurs and the per-pixel primitives instead: the graph is
+// evaluated once per render.
+func hasGraphLayer(dl *gfx.DisplayList) bool { return dl.HasGraphs() }
 
 // coveredPixels returns the pixels of filter space that a local rectangle
 // covers under f (a positive scale and a translation), or an empty

@@ -32,6 +32,9 @@ type DisplayList struct {
 	// backdropReach is the largest root-space reach of the filters of a
 	// BackdropFilter.
 	backdropReach float32
+	// graphs: a layer of the list, or of the list of one of its masks,
+	// has filter graphs (HasGraphs).
+	graphs bool
 	// tags and srcs are the tag (Builder.SetTag) and the source index
 	// (AppendList) of each command. Each is nil when every command has the
 	// default (0, -1), and reach when every command has 0 (Builder.list).
@@ -128,6 +131,12 @@ func (d *DisplayList) LayerReach(i int) float32 {
 // for example by growing the region by the read bounds of the backdrop
 // filters that reach it (Backdrop).
 func (d *DisplayList) BackdropReach() float32 { return d.backdropReach }
+
+// HasGraphs reports whether a layer of the list has FilterGraphs, or a
+// layer of the list of one of its masks (at any depth): a renderer that
+// splits a render into bands would evaluate such a graph once per band, its
+// result being the same for every one.
+func (d *DisplayList) HasGraphs() bool { return d.graphs }
 
 // All iterates over (index, command) in order.
 func (d *DisplayList) All() iter.Seq2[int, Command] {
