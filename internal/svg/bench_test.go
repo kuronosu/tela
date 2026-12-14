@@ -143,3 +143,60 @@ func BenchmarkDrawText(b *testing.B) {
 		bld.Finish()
 	}
 }
+
+// Patterns and markers (ADR-323): a rounded rectangle filled with a
+// rotated pattern (the tile is rendered once, then the pattern is
+// sampled), and a 200-vertex polyline with a marker at every vertex.
+const benchPatternSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+	<pattern id="p" patternUnits="userSpaceOnUse" width="20" height="20" patternTransform="rotate(30)">
+		<rect width="10" height="10" fill="#6366f1"/><circle cx="15" cy="15" r="4" fill="#f43f5e"/></pattern>
+	<rect x="10" y="10" width="180" height="180" rx="20" fill="url(#p)" stroke="#000"/></svg>`
+
+func benchMarkersSVG() string {
+	var pts strings.Builder
+	for i := range 200 {
+		fmt.Fprintf(&pts, "%d,%d ", 10+i*9/10, 100+(i%2)*40-20)
+	}
+	return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">
+	<marker id="m" markerWidth="4" markerHeight="4" refX="2" refY="2" orient="auto"><path d="M0 0 L4 2 L0 4 Z" fill="#f43f5e"/></marker>
+	<polyline points="` + pts.String() + `" fill="none" stroke="#000" marker-start="url(#m)" marker-mid="url(#m)" marker-end="url(#m)"/></svg>`
+}
+
+func benchRasterSrc(b *testing.B, src string) {
+	d, err := Parse([]byte(src))
+	if err != nil {
+		b.Fatal(err)
+	}
+	bld := gfx.NewBuilder()
+	d.Draw(bld, gfx.RectXYWH(0, 0, 200, 200), Options{CurrentColor: gfx.Black})
+	list := bld.Finish()
+	img := image.NewRGBA(image.Rect(0, 0, 400, 400))
+	r := raster.NewRenderer()
+	b.ReportAllocs()
+	for b.Loop() {
+		r.Render(img, list, raster.Options{Scale: 2, Workers: 1})
+	}
+}
+
+func BenchmarkParsePattern(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := Parse([]byte(benchPatternSVG)); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkRasterPattern(b *testing.B) { benchRasterSrc(b, benchPatternSVG) }
+
+func BenchmarkParseMarkers(b *testing.B) {
+	src := []byte(benchMarkersSVG())
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := Parse(src); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkRasterMarkers(b *testing.B) { benchRasterSrc(b, benchMarkersSVG()) }

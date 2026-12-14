@@ -32,12 +32,15 @@
 // in selector lists; css.go); inheritance; switch (its first child whose
 // conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
 // without the newer color functions; filter, with every primitive resvg
-// supports and the CSS filter functions (filter.go; feImage draws
-// elements of the document, not images).
+// supports and the CSS filter functions (filter.go); image and feImage
+// with PNG, JPEG, GIF, WebP and SVG from data: URLs, or from files
+// through ParseOptions.Resolve (image.go); pattern (pattern.go); markers,
+// paint-order, context-fill and context-stroke (marker.go, context.go,
+// ADR-323).
 //
-// Ignored, like browsers ignore what they do not render: images,
-// patterns, markers, foreignObject, animation, scripts and external
-// references, and unknown elements and attributes.
+// Ignored, like browsers ignore what they do not render: foreignObject,
+// animation, scripts, files without a resolver, and unknown elements and
+// attributes.
 //
 // Rendering follows Chromium where SVG leaves room (it is the pixel
 // oracle of the tests): gradients interpolate unpremultiplied colors,
