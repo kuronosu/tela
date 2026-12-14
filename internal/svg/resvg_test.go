@@ -110,9 +110,9 @@ type unsupportedFeature struct {
 	re   *regexp.Regexp
 }
 
-var unsupportedFeatures = []unsupportedFeature{
-	{"foreignObject", regexp.MustCompile(`<foreignObject\b`)},
-}
+// The suite has no foreignObject case (Tela draws none, as resvg), and
+// mix-blend-mode and isolation are implemented: no feature is left.
+var unsupportedFeatures = []unsupportedFeature{}
 
 // resvgFonts is what resvg's test renderer loads for text: the font files
 // of fonts/ in sorted order and the family each generic name maps to
