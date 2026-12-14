@@ -20,7 +20,7 @@ func TestEqualDeep(t *testing.T) {
 			FillPath{p.Clone(), EvenOdd, White},
 			StrokePath{p.Clone(), StrokeStyle{Width: 2, MiterLimit: 4, Dashes: []float32{1, 2}}, Black},
 			DrawShadow{RRect: NewRRect(RectXYWH(0, 0, 9, 9), 2), Blur: 4, Color: Black},
-			DrawGlyphRun{Font: font, Size: 12, Origin: Pt(3, 4), Glyphs: []Glyph{{1, 0, 0}, {2, 5, 0}}, Paint: White},
+			DrawGlyphRun{Font: font, Size: 12, Origin: Pt(3, 4), Glyphs: []Glyph{{1, 0, 0, 0}, {2, 5, 0, 0}}, Paint: White},
 			PushClipPath{p.Clone(), NonZero},
 			PushTransform{Rotate(0.5)},
 			PushLayer{Opacity: 0.5, Filters: []Filter{Blur{2}, Brightness(1.2)}},

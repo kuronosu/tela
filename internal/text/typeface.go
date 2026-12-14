@@ -69,6 +69,12 @@ type Typeface struct {
 	head   tables.Head
 	base   []byte // the raw BASE table
 
+	// file and fileIndex are the font file (nil when read through
+	// go-text's copies: WOFF, dfont) and the index of the font in it, for
+	// Face.FontSource.
+	file      []byte
+	fileIndex int
+
 	// From post: the underline (the glyph names are not kept).
 	underlinePosition, underlineThickness int16
 
@@ -138,7 +144,7 @@ func ParseTypefaces(data []byte, family string) ([]*Typeface, error) {
 // as small stubs: see goTextLoader and goTextFont).
 func newTypeface(src tableSource, family string) (*Typeface, error) {
 	ld := src.ld
-	tf := &Typeface{faces: map[string]*Face{}}
+	tf := &Typeface{faces: map[string]*Face{}, file: src.data, fileIndex: src.index}
 
 	raw := func(tag string) []byte { return src.table(ot.MustNewTag(tag)) }
 	var err error
