@@ -757,8 +757,11 @@ func (pc *primConv) subregion(fe *element, ins []gfx.FilterInput) gfx.Rect {
 func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 	href, _ := fe.href()
 	id, ok := parseIRI(href)
+	if !ok {
+		return pc.imageFile(fe, href, sub)
+	}
 	target := pc.c.lookup(id)
-	if !ok || target == nil || pc.c.active[target] || pc.c.cycles[fe]&cycleHref != 0 {
+	if target == nil || pc.c.active[target] || pc.c.cycles[fe]&cycleHref != 0 {
 		return gfx.FeFlood{}
 	}
 	c := pc.c
@@ -780,6 +783,36 @@ func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 		wrap.t, wrap.hasT = gfx.Translate(sub.X0, sub.Y0), true
 	}
 	list := record(&wrap, &Options{}, c.defaultRootColor, c.defaultRootColor)
+	if list.Len() == 0 {
+		return gfx.FeFlood{}
+	}
+	return gfx.FeImage{List: list}
+}
+
+// imageFile is feImage of an image file or a data: URL (image.go): the
+// image fitted into the subregion with preserveAspectRatio, placed at its
+// top-left corner (usvg's convert_image_inner).
+func (pc *primConv) imageFile(fe *element, href string, sub gfx.Rect) gfx.FilterOp {
+	d := pc.c.ld.load(href)
+	if d == nil || !(d.w > 0 && d.h > 0) || sub.Empty() {
+		return gfx.FeFlood{}
+	}
+	a := defaultAspect
+	if v, ok := fe.attr("preserveAspectRatio"); ok {
+		if pa, ok := parseAspect(v); ok {
+			a = pa
+		}
+	}
+	in, ok := fitImage(d, gfx.Rect{X1: sub.Width(), Y1: sub.Height()}, a)
+	if !ok {
+		return gfx.FeFlood{}
+	}
+	in.sampling = pc.c.imageSampling(fe)
+	n := node{kind: kindImage, img: in, opacity: 1}
+	if sub.X0 != 0 || sub.Y0 != 0 {
+		n = node{kind: kindGroup, opacity: 1, children: []node{n}, t: gfx.Translate(sub.X0, sub.Y0), hasT: true}
+	}
+	list := record(&n, &Options{}, pc.c.defaultRootColor, pc.c.defaultRootColor)
 	if list.Len() == 0 {
 		return gfx.FeFlood{}
 	}
