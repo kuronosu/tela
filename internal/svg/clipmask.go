@@ -1,6 +1,10 @@
 package svg
 
 import (
+	"math"
+	"sync"
+
+	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
@@ -61,12 +65,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	c.active[e] = true
 	defer delete(c.active, e)
 	st := c.styleOf(e)
-	m := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if t, ok := parseTransform(v); ok {
-			m = t
-		}
-	}
+	m, _ := c.elemTransform(e, c.rootVP, st.fonts())
 	if v, _ := e.attr("clipPathUnits"); v == "objectBoundingBox" {
 		if !validBBox(bbox, hasBBox) {
 			return nil, false
@@ -76,15 +75,10 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	var pieces []clipPiece
 	for _, ch := range e.children {
 		cst := c.styleOf(ch)
-		if cst.displayNone || cst.hidden {
+		if cst.displayNone || cst.hidden || !conditionsPass(ch) {
 			continue
 		}
-		t := gfx.Identity
-		if v, ok := ch.attr("transform"); ok {
-			if pt, ok := parseTransform(v); ok {
-				t = pt
-			}
-		}
+		t, _ := c.elemTransform(ch, c.rootVP, cst.fonts())
 		var path gfx.Path
 		rule := cst.clipRule
 		switch ch.tag {
@@ -112,10 +106,8 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 			x := c.lengthAttr(ch, "x", axisX, c.rootVP, cst, 0)
 			y := c.lengthAttr(ch, "y", axisY, c.rootVP, cst, 0)
 			t = t.Mul(gfx.Translate(x, y))
-			if v, ok := target.attr("transform"); ok {
-				if pt, ok := parseTransform(v); ok {
-					t = t.Mul(pt)
-				}
+			if pt, ok := c.elemTransform(target, c.rootVP, tst.fonts()); ok {
+				t = t.Mul(pt)
 			}
 			path, _ = c.geometry(target, &tst, c.rootVP)
 			rule = tst.clipRule
@@ -208,7 +200,8 @@ type maskRes struct {
 	content node             // the region clip and content transform around the children
 	list    *gfx.DisplayList // content recorded with the default Options
 	mode    gfx.MaskMode
-	deps    uint8 // root dependencies of the content
+	deps    uint8    // root dependencies of the content
+	outer   *maskRes // the mask element's own mask, which masks the element too (resvg)
 }
 
 // maskFor resolves mask: url(#id) for an element with bounding box bbox.
@@ -274,10 +267,68 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 	}
 	if st.maskTypeAlpha {
 		res.mode = gfx.MaskAlpha
+	} else if st.ciLinear {
+		// color-interpolation: linearRGB on a luminance mask: the content's
+		// colors are taken to linearRGB before their luminance (resvg).
+		res.content = node{kind: kindGroup, opacity: 1, filters: []*gfx.FilterGraph{linearRGBGraph(r)}, children: []node{res.content}, deps: inner.deps}
 	}
 	res.list = record(&res.content, &Options{}, c.defaultRootColor, c.defaultRootColor)
 	if res.list.Len() == 0 {
 		return nil, false
 	}
+	if st.hasMask && c.cutOf(e)&cutMask == 0 {
+		// A mask on the mask element masks the element as well (resvg
+		// applies it to the masked content); one that cannot show
+		// anything hides the element.
+		outer, show := c.maskFor(st.mask, bbox, hasBBox, vp)
+		if !show {
+			return nil, false
+		}
+		res.outer = outer
+		if outer != nil {
+			outer.setMode(st.maskMode)
+			res.deps |= outer.deps
+		}
+	}
 	return res, true
 }
+
+// setMode applies the mask-mode of the element that references m.
+func (m *maskRes) setMode(mode uint8) {
+	switch mode {
+	case maskModeAlpha:
+		m.mode = gfx.MaskAlpha
+	case maskModeLuminance:
+		m.mode = gfx.MaskLuminance
+	}
+}
+
+// linearRGBGraph returns a filter graph over region r that turns sRGB
+// colors into linearRGB ones: a component transfer whose table holds the
+// conversion of every 8-bit value (resvg's SRGB_TO_LINEAR_RGB_TABLE,
+// rounded to 8 bits likewise).
+func linearRGBGraph(r gfx.Rect) *gfx.FilterGraph {
+	linearRGBOnce.Do(func() {
+		linearRGBTable = make([]float32, 256)
+		for i := range linearRGBTable {
+			v := float64(i) / 255
+			if v <= 0.04045 {
+				v /= 12.92
+			} else {
+				v = fmath.Pow((v+0.055)/1.055, 2.4)
+			}
+			linearRGBTable[i] = float32(math.Floor(float64(v*255)+0.5)) / 255
+		}
+	})
+	f := gfx.TransferFunc{Kind: gfx.TransferTable, Values: linearRGBTable}
+	return &gfx.FilterGraph{Region: r, Prims: []gfx.FilterPrim{{
+		Op:        gfx.FeComponentTransfer{Funcs: [4]gfx.TransferFunc{f, f, f, {}}},
+		In:        []gfx.FilterInput{gfx.SourceGraphic},
+		Subregion: r,
+	}}}
+}
+
+var (
+	linearRGBOnce  sync.Once
+	linearRGBTable []float32
+)

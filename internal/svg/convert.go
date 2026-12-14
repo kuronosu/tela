@@ -43,12 +43,15 @@ type node struct {
 	img         *imageNode         // images
 	deps        uint8              // root dependencies of the subtree (fromRoot* bits)
 	ctxRoot     bool               // its content space is a context element's user space (context.go)
+	blend       gfx.BlendMode      // mix-blend-mode
+	isolate     bool               // isolation: isolate
 }
 
 // shape is a filled and stroked path.
 type shape struct {
 	path         gfx.Path
-	bbox         gfx.Rect // fill bounding box, in the shape's local space
+	strokePath   *gfx.Path // the path to stroke when it differs (strokeLinear)
+	bbox         gfx.Rect  // fill bounding box, in the shape's local space
 	fill, stroke paintRes
 	rule         gfx.FillRule
 	stroke0      gfx.StrokeStyle // Width resolved; may be 0
@@ -80,6 +83,7 @@ type conv struct {
 	useDepth         int
 	defaultRootColor gfx.Color
 	rootVP           viewport
+	rootRect         gfx.Rect // the root's viewBox, or its size
 
 	// Text (text.go): fonts lays it out (nil: text is not drawn); the
 	// document has some; the use instances being converted, for the
@@ -93,7 +97,10 @@ type conv struct {
 	// ld loads the document's images (image.go).
 	ld *loader
 	// cuts are the references that close cycles (refs.go).
-	cuts map[*element]uint8
+	cuts map[cutKey]uint8
+	// useActive are the use targets being instantiated; a marker's
+	// content starts a new set (refs.go).
+	useActive map[*element]bool
 	// ctx is the context element of the content being converted
 	// (context.go).
 	ctx *ctxPaints
@@ -105,19 +112,45 @@ type instFrame struct{ target, use *element }
 
 // ancestry returns e and its ancestors in the tree being converted: in a
 // use instance, the parent of the referenced element is the use element.
-func (c *conv) ancestry(e *element) ancestry {
+func (c *conv) ancestry(e *element) ancestry { return ancestryIn(e, c.inst) }
+
+func ancestryIn(e *element, inst []instFrame) ancestry {
 	var out ancestry
-	k := len(c.inst) - 1
+	k := len(inst) - 1
 	for a := e; a != nil && len(out) <= maxDepth+maxRefChain*maxDepth; {
 		out = append(out, a)
-		if k >= 0 && a == c.inst[k].target {
-			a = c.inst[k].use
+		if k >= 0 && a == inst[k].target {
+			a = inst[k].use
 			k--
 			continue
 		}
 		a = a.parent
 	}
 	return out
+}
+
+// cutOf returns the cut references of e as it is being converted: in a
+// use instance, those of its copy there (refs.go).
+func (c *conv) cutOf(e *element) uint8 {
+	if len(c.cuts) == 0 {
+		return 0
+	}
+	return c.cuts[cutKey{instUse(e, c.inst), e}]
+}
+
+// instUse returns the use element of the innermost instance of inst that
+// e belongs to, or nil.
+func instUse(e *element, inst []instFrame) *element {
+	if len(inst) == 0 {
+		return nil
+	}
+	top := inst[len(inst)-1]
+	for a := e; a != nil; a = a.parent {
+		if a == top.target {
+			return top.use
+		}
+	}
+	return nil
 }
 
 func (c *conv) count() bool {
@@ -181,10 +214,12 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	st := cascade(declsOf(e), parent, false)
-	if st.displayNone {
+	if st.displayNone || !conditionsPass(e) {
+		// Conditional processing attributes hide any element but the
+		// root (usvg; Chromium ignores them on the root).
 		return node{}, false
 	}
-	if cut := c.cuts[e]; cut != 0 {
+	if cut := c.cutOf(e); cut != 0 {
 		// A reference that closes a cycle (refs.go).
 		st.hasClipPath = st.hasClipPath && cut&cutClipPath == 0
 		st.hasMask = st.hasMask && cut&cutMask == 0
@@ -238,15 +273,15 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	if e.tag != "svg" && e.tag != "use" {
-		if v, ok := e.attr("transform"); ok {
-			if t, ok := parseTransform(v); ok && t != gfx.Identity {
-				n.t, n.hasT = t, true
-			}
+		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+			n.t, n.hasT = t, true
 		}
 	}
 	if !c.count() {
 		return node{}, false
 	}
+	d := declsOf(e)
+	n.blend, n.isolate = d.blend, d.isolate
 	return c.effects(n, &st, vp)
 }
 
@@ -332,6 +367,9 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 			if !show {
 				return node{}, false
 			}
+			if m != nil {
+				m.setMode(st.maskMode)
+			}
 			n.mask = m
 		}
 	}
@@ -391,6 +429,19 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	y := c.lengthAttr(src, "y", axisY, vp, st, 0)
 	w := c.lengthAttrPct(src, "width", axisX, vp, st)
 	h := c.lengthAttrPct(src, "height", axisY, vp, st)
+	if e.tag == "symbol" {
+		// The symbol's x and y place it in the use's space (its x and y
+		// belong to the use node); its width and height apply where the
+		// use sets none (usvg).
+		x = c.lengthAttr(e, "x", axisX, vp, st, 0)
+		y = c.lengthAttr(e, "y", axisY, vp, st, 0)
+		if _, ok := src.attr("width"); !ok {
+			w = c.lengthAttrPct(e, "width", axisX, vp, st)
+		}
+		if _, ok := src.attr("height"); !ok {
+			h = c.lengthAttrPct(e, "height", axisY, vp, st)
+		}
+	}
 	if use != nil && e.tag == "svg" {
 		// The use's width and height override the svg's.
 		if _, ok := use.attr("width"); ok {
@@ -429,6 +480,12 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	if x != 0 || y != 0 {
 		n.t, n.hasT = gfx.Translate(x, y), true
 	}
+	if e.tag == "svg" {
+		// A nested svg's transform (SVG 2) maps its viewport.
+		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+			n.t, n.hasT = t.Mul(gfx.Translate(x, y)), true
+		}
+	}
 	if !st.overflowVisible {
 		n.clipRect, n.hasClipRect = gfx.Rect{X1: w, Y1: h}, true
 	}
@@ -445,7 +502,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	target := c.lookup(id)
-	if target == nil || c.active[target] || c.useDepth >= maxRefChain {
+	if target == nil || c.useActive[target] || c.useDepth >= maxRefChain {
 		return node{}, false
 	}
 	for a := e; a != nil; a = a.parent {
@@ -453,11 +510,14 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	}
-	c.active[target] = true
+	if c.useActive == nil {
+		c.useActive = map[*element]bool{}
+	}
+	c.useActive[target] = true
 	c.useDepth++
 	c.inst = append(c.inst, instFrame{target, e})
 	defer func() {
-		delete(c.active, target)
+		delete(c.useActive, target)
 		c.useDepth--
 		c.inst = c.inst[:len(c.inst)-1]
 	}()
@@ -479,12 +539,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		}
 	}
 	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
-	t := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if pt, ok := parseTransform(v); ok {
-			t = pt
-		}
-	}
+	t, _ := c.elemTransform(e, vp, st.fonts())
 	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
 	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
 	if x != 0 || y != 0 {
@@ -510,10 +565,6 @@ func (c *conv) useInstance(e, target *element, st *style, vp viewport) (node, bo
 		inst, ok = c.viewportNode(e, target, &tst, vp, e)
 		if !ok {
 			return node{}, false
-		}
-		// x and y belong to the use node below.
-		if inst.hasT {
-			inst.t, inst.hasT = gfx.Identity, false
 		}
 		if inst, ok = c.effects(inst, &tst, vp); !ok {
 			return node{}, false
@@ -577,7 +628,7 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		fromRoot: st.fromRoot,
 		color:    st.color,
 	}
-	cut := c.cuts[e]
+	cut := c.cutOf(e)
 	if cut&cutFill == 0 {
 		sh.fill = c.paint(&st.fill, st.fillOpacity, sh.bbox, &sh.path, vp)
 	}
@@ -585,6 +636,26 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
 	}
 	sh.stroke0 = strokeStyle(st, vp)
+	if v, ok := e.attr("pathLength"); ok && len(sh.stroke0.Dashes) > 0 {
+		// The author's length of the path scales the dashes (SVG 2); zero
+		// draws the stroke without dashes, as Chromium does.
+		if n, ok := parseNumber(v); ok && n >= 0 {
+			if n == 0 {
+				sh.stroke0.Dashes, sh.stroke0.DashOffset = nil, 0
+			} else if l := pathLength(path); l > 0 {
+				k := float64(l) / n
+				ds := make([]float32, len(sh.stroke0.Dashes))
+				for i, d := range sh.stroke0.Dashes {
+					ds[i] = float32(float64(d) * k)
+				}
+				sh.stroke0.Dashes = ds
+				sh.stroke0.DashOffset = float32(float64(sh.stroke0.DashOffset) * k)
+			}
+		}
+	}
+	if sp, ok := strokeLinear(path); ok {
+		sh.strokePath = &sp
+	}
 	sh.order = c.paintOrder(e)
 	sh.markers = c.shapeMarkers(e, st, sh, vp, cut)
 	return node{kind: kindShape, sh: sh}, true
@@ -733,54 +804,34 @@ func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path
 }
 
 // bboxOf returns the fill bounding box of n in its local space (before
-// n.t). ok is false when n has no geometry.
+// n.t). ok is false when n has no geometry. A child's box is mapped by
+// its transform as a rectangle, level by level, as Chromium and usvg
+// compute the bounding box of a group (a rotated child grows it).
 func bboxOf(n *node) (gfx.Rect, bool) {
-	var acc bboxAcc
-	acc.add(n, gfx.Identity, false)
-	return acc.r, acc.ok
-}
-
-type bboxAcc struct {
-	r  gfx.Rect
-	ok bool
-}
-
-func (a *bboxAcc) add(n *node, m gfx.Affine, hasM bool) {
-	if n.kind == kindGlyphs || n.kind == kindImage {
-		var r gfx.Rect
-		if n.kind == kindImage {
-			r = n.img.bbox
-		} else if r = n.gl.bbox; !n.gl.hasBBox {
-			return
-		}
-		if hasM {
-			r = m.TransformRect(r)
-		}
-		if !a.ok {
-			a.r, a.ok = r, true
-			return
-		}
-		a.r = a.r.Union(r)
-		return
+	switch n.kind {
+	case kindShape:
+		return n.sh.bbox, true
+	case kindImage:
+		return n.img.bbox, true
+	case kindGlyphs:
+		return n.gl.bbox, n.gl.hasBBox
 	}
-	if n.kind == kindShape {
-		r := n.sh.bbox
-		if hasM {
-			r = n.sh.path.Transform(m).Bounds()
-		}
-		if !a.ok {
-			a.r, a.ok = r, true
-			return
-		}
-		a.r = gfx.Rect{X0: min(a.r.X0, r.X0), Y0: min(a.r.Y0, r.Y0), X1: max(a.r.X1, r.X1), Y1: max(a.r.Y1, r.Y1)}
-		return
-	}
+	var r gfx.Rect
+	ok := false
 	for i := range n.children {
 		ch := &n.children[i]
-		cm, has := m, hasM
-		if ch.hasT {
-			cm, has = m.Mul(ch.t), true
+		cr, cok := bboxOf(ch)
+		if !cok {
+			continue
 		}
-		a.add(ch, cm, has)
+		if ch.hasT {
+			cr = ch.t.TransformRect(cr)
+		}
+		if !ok {
+			r, ok = cr, true
+			continue
+		}
+		r = gfx.Rect{X0: min(r.X0, cr.X0), Y0: min(r.Y0, cr.Y0), X1: max(r.X1, cr.X1), Y1: max(r.Y1, cr.Y1)}
 	}
+	return r, ok
 }
