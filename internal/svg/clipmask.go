@@ -276,7 +276,7 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 	if res.list.Len() == 0 {
 		return nil, false
 	}
-	if st.hasMask && c.cuts[e]&cutMask == 0 {
+	if st.hasMask && c.cutOf(e)&cutMask == 0 {
 		// A mask on the mask element masks the element as well (resvg
 		// applies it to the masked content); one that cannot show
 		// anything hides the element.

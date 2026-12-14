@@ -864,7 +864,7 @@ painting/marker/recursive-1	pass	mean=0.021 bad=0.000%
 painting/marker/recursive-2	pass	mean=0.021 bad=0.000%
 painting/marker/recursive-3	pass	mean=0.021 bad=0.000%
 painting/marker/recursive-4	pass	mean=0.021 bad=0.000%
-painting/marker/recursive-5	fail	mean=0.518 bad=0.446%
+painting/marker/recursive-5	pass	mean=0.051 bad=0.000%
 painting/marker/recursive-reference-via-display-none-element	pass	mean=0.017 bad=0.000%
 painting/marker/recursive-via-mask	pass	mean=0.009 bad=0.000%
 painting/marker/recursive-via-pattern	pass	mean=0.002 bad=0.000%

@@ -97,7 +97,10 @@ type conv struct {
 	// ld loads the document's images (image.go).
 	ld *loader
 	// cuts are the references that close cycles (refs.go).
-	cuts map[*element]uint8
+	cuts map[cutKey]uint8
+	// useActive are the use targets being instantiated; a marker's
+	// content starts a new set (refs.go).
+	useActive map[*element]bool
 	// ctx is the context element of the content being converted
 	// (context.go).
 	ctx *ctxPaints
@@ -109,19 +112,45 @@ type instFrame struct{ target, use *element }
 
 // ancestry returns e and its ancestors in the tree being converted: in a
 // use instance, the parent of the referenced element is the use element.
-func (c *conv) ancestry(e *element) ancestry {
+func (c *conv) ancestry(e *element) ancestry { return ancestryIn(e, c.inst) }
+
+func ancestryIn(e *element, inst []instFrame) ancestry {
 	var out ancestry
-	k := len(c.inst) - 1
+	k := len(inst) - 1
 	for a := e; a != nil && len(out) <= maxDepth+maxRefChain*maxDepth; {
 		out = append(out, a)
-		if k >= 0 && a == c.inst[k].target {
-			a = c.inst[k].use
+		if k >= 0 && a == inst[k].target {
+			a = inst[k].use
 			k--
 			continue
 		}
 		a = a.parent
 	}
 	return out
+}
+
+// cutOf returns the cut references of e as it is being converted: in a
+// use instance, those of its copy there (refs.go).
+func (c *conv) cutOf(e *element) uint8 {
+	if len(c.cuts) == 0 {
+		return 0
+	}
+	return c.cuts[cutKey{instUse(e, c.inst), e}]
+}
+
+// instUse returns the use element of the innermost instance of inst that
+// e belongs to, or nil.
+func instUse(e *element, inst []instFrame) *element {
+	if len(inst) == 0 {
+		return nil
+	}
+	top := inst[len(inst)-1]
+	for a := e; a != nil; a = a.parent {
+		if a == top.target {
+			return top.use
+		}
+	}
+	return nil
 }
 
 func (c *conv) count() bool {
@@ -190,7 +219,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		// root (usvg; Chromium ignores them on the root).
 		return node{}, false
 	}
-	if cut := c.cuts[e]; cut != 0 {
+	if cut := c.cutOf(e); cut != 0 {
 		// A reference that closes a cycle (refs.go).
 		st.hasClipPath = st.hasClipPath && cut&cutClipPath == 0
 		st.hasMask = st.hasMask && cut&cutMask == 0
@@ -473,7 +502,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	target := c.lookup(id)
-	if target == nil || c.active[target] || c.useDepth >= maxRefChain {
+	if target == nil || c.useActive[target] || c.useDepth >= maxRefChain {
 		return node{}, false
 	}
 	for a := e; a != nil; a = a.parent {
@@ -481,11 +510,14 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	}
-	c.active[target] = true
+	if c.useActive == nil {
+		c.useActive = map[*element]bool{}
+	}
+	c.useActive[target] = true
 	c.useDepth++
 	c.inst = append(c.inst, instFrame{target, e})
 	defer func() {
-		delete(c.active, target)
+		delete(c.useActive, target)
 		c.useDepth--
 		c.inst = c.inst[:len(c.inst)-1]
 	}()
@@ -596,7 +628,7 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		fromRoot: st.fromRoot,
 		color:    st.color,
 	}
-	cut := c.cuts[e]
+	cut := c.cutOf(e)
 	if cut&cutFill == 0 {
 		sh.fill = c.paint(&st.fill, st.fillOpacity, sh.bbox, &sh.path, vp)
 	}
