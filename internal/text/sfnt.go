@@ -22,6 +22,8 @@ type tableSource struct {
 	ld   *ot.Loader
 	data []byte // the whole file; nil when the tables are read through ld
 	dir  []byte // the table records of this font in data, 16 bytes each
+	// index is the index of the font in data (a collection).
+	index int
 }
 
 // newTableSource returns the source of the index-th font of data, which
@@ -29,7 +31,7 @@ type tableSource struct {
 func newTableSource(ld *ot.Loader, data []byte, index int) tableSource {
 	s := tableSource{ld: ld}
 	if dir := sfntDirectory(data, index); dir != nil {
-		s.data, s.dir = data, dir
+		s.data, s.dir, s.index = data, dir, index
 	}
 	return s
 }

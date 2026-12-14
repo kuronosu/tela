@@ -133,6 +133,17 @@ func baseCoord(b []byte, tag string) (int16, bool) {
 	return 0, false
 }
 
+// ScriptOffsets returns how far the font moves subscripts down and
+// superscripts up (OS/2 ySubscriptYOffset and ySuperscriptYOffset), in em,
+// and false when it does not say (no OS/2 table).
+func (f *Face) ScriptOffsets() (sub, super float32, ok bool) {
+	tf := f.tf
+	if !tf.hasScripts {
+		return 0, 0, false
+	}
+	return float32(float64(tf.subOffset) / f.upem), float32(float64(tf.superOffset) / f.upem), true
+}
+
 // noFontMetrics are the metrics of text that has no face because the
 // collection has no font at all: the ascent and descent computeMetrics
 // gives a font without vertical metrics (0.8 and 0.2 em), so lines keep a

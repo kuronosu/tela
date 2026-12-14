@@ -133,9 +133,9 @@ Contributions that break these are rejected.
 ├───────────────────────────────────────────────────────────────┤
 │ internal/canvas  Canvas drawing API (ADR-319)                 │
 ├───────────────────────────────────────────────────────────────┤
-│ internal/text    Fonts, shaping, paragraphs, glyph cache      │
-├───────────────────────────────────────────────────────────────┤
 │ internal/svg     SVG documents → DisplayList commands         │
+├───────────────────────────────────────────────────────────────┤
+│ internal/text    Fonts, shaping, paragraphs, glyph cache      │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/gfx     Geometry, color, paths, DisplayList          │
 │ internal/gfx/raster   CPU rasterizer, tiles, layers           │
@@ -150,7 +150,7 @@ Contributions that break these are rejected.
 A package may only import lower layers. Order, bottom to top:
 
 ```
-platform → gfx → svg → text → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
+platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
@@ -177,7 +177,7 @@ tela/
 │   ├── platform/{wayland,x11,win32,cocoa,headless,remote,assoc}/
 │   │   └── wayland/protocols/   # generated from protocol XML (§15)
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
-│   ├── gfx/  gfx/raster/  svg/
+│   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
 │   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, only with the build tag telagpu (ADR-281)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
 │   ├── text/  canvas/  style/  layout/  anim/  gesture/  semantics/  core/
@@ -414,7 +414,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 
 ### CPU rasterizer (initial and reference backend)
 
-- **Antialiasing:** analytic per-cell coverage. Axis-aligned rects and rounded rects have fast paths.
+- **Antialiasing:** analytic per-cell coverage; overlapping contours of one path cover their union (ADR-325). Axis-aligned rects and rounded rects have fast paths.
 - **Stroking:** path stroking (joins, caps, dashes) and curve flattening follow kurbo's algorithms; curves are flattened before offsetting (ADR-026).
 - **Color:** premultiplied RGBA8 in sRGB. **Blending happens in sRGB space, like browsers**, so colors and gradients match Tailwind on the web; blend modes follow W3C Compositing and Blending on those values (ADR-074). Colors are extended sRGB until rasterization: solid paints clip per channel, gradients interpolate unclipped stops and clip each pixel, as Chromium does (ADR-046).
 - **Determinism:** float code in `gfx`, `raster` and every layer that feeds them is fusion-safe (ADR-041) (explicit rounding conversions; transcendental functions from `internal/fmath`), so pixels are bit-identical across CPU architectures (ADR-027).
@@ -513,7 +513,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 - `Run` does not return when the last window closes; quitting is app policy (`core`/`tela`).
 - Backends share the OS-independent half of the loop (`internal/platform/internal/loop`: queue, wake/quit, frame pacing; ADR-050) and keep only their OS I/O.
 - **Desktop (phase 12, ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons; phase 13 adds drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179). The exact contract is in `doc.go`.
-- **Transparent windows** (contract v6, ADR-249): `WindowOptions.Transparent` with Frameless; `WindowState.Transparent` (false, and the window opaque, where the OS cannot); pointer input passes through the presented frame's pixels under alpha 64 (`platform.InputMask`): the Wayland input region, X11 SHAPE input, Win32 layered windows, Cocoa `ignoresMouseEvents`. **Built-in strings** (contract v8, ADR-251): `Desktop.SetStrings` gives backends the texts they show themselves in the app's language. **Launch sources** (contract v9, ADR-253): `LaunchEvent.Source` tells a launch another process forwarded from links and files the OS opened with the app; core holds app-scoped events until the main window's first commit, and a saved window position is fitted to the monitors present. **Resize handles** (contract v10, ADR-257): `h.WindowResize` marks a band inside an element's edges as resize hit regions; caption clicks come from every backend. Contract v11 (ADR-259): `LaunchEvent.AtStart`, menu access keys, registered roles. Contracts v13 and v14 (ADR-283, ADR-289): the GPU backend's optional `DmabufPresenter` and `Win32SurfacePresenter`. Contract v15 (ADR-297): `NotificationEvent.Earlier`, a toast of an earlier run. Contract v16 (ADR-298): start at login, tasks, recent documents. Contract v17 (ADR-304): `SystemSettings.LightMode`, so no preference is not light. Contract v19 (ADR-327): `Desktop.Print`. Contract v12 (ADR-261): resize handles take input over transparent pixels, portal content takes the press over hit regions, Win32 and Cocoa resizes stop at `platform.ResizeFloor`, and Wayland and X11 blur behind a transparent window's material backdrop (`ext-background-effect-v1`, `_KDE_NET_WM_BLUR_BEHIND_REGION`).
+- **Later contracts** (the full list in `doc.go`): v6 transparent windows, input passing through pixels under alpha 64 (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings in the app's language (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's `DmabufPresenter` and `Win32SurfacePresenter` (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327).
 - The IME is driven by `Window.SetTextInput` (cursor area, purpose, surrounding text; nil = no text field) and `ResetTextInput` (ADR-068).
 
 ### Backends

@@ -76,6 +76,26 @@ type ForegroundColorFont interface {
 	ColorGlyphUsesForeground(g GlyphID) bool
 }
 
+// FontSource is a Font that tells where its glyphs come from, for
+// consumers that embed fonts, such as the PDF writer (ADR-324). It is
+// optional: a consumer that needs it and does not find it works from the
+// outlines alone.
+type FontSource interface {
+	Font
+	// FontSource returns the bytes of the font file the face comes from
+	// (nil when they are not available; shared, they must not be
+	// modified), the index of the face in it (0 unless the file is a
+	// collection), and the variation coordinates of the instance,
+	// normalized to [-1, 1] per axis in the order of the fvar table (nil
+	// at the default instance). The outlines of GlyphOutline may differ
+	// from those of the file: they are the instance's, and they include
+	// any synthesized bold or slant.
+	FontSource() (data []byte, index int, coords []float32)
+	// Advance returns the advance width of glyph g in em, as shaping
+	// lays it out.
+	Advance(g GlyphID) float32
+}
+
 var nextFontKey atomic.Uint64
 
 // NewFontKey returns a process-unique, non-zero font key for a new Font.
@@ -87,6 +107,12 @@ type Glyph struct {
 	// X, Y is the pen position of the glyph relative to the run's Origin,
 	// in the run's (local) coordinate space.
 	X, Y float32
+	// Cluster is the byte offset in the run's Text where the characters the
+	// glyph shows start: the start of its cluster, shared by every glyph of
+	// the cluster. -1 marks a glyph that shows none of them (a hyphen added
+	// at a line break, an ellipsis). It is ignored when the run has no
+	// Text, and by rasterizers.
+	Cluster int32
 }
 
 // DrawGlyphRun draws glyphs of one font at one size. Glyph i is drawn with
@@ -106,12 +132,18 @@ type Glyph struct {
 // Rasterizers may snap the pen position to their device grid (see package
 // raster: x to a quarter of a device pixel and y to whole device pixels
 // under scale/translate transforms).
+//
+// Text, when not empty, is the text the glyphs show, for consumers that
+// keep text, such as the selectable text of a PDF (ADR-324): glyph i shows
+// Text from its Cluster to the next larger Cluster of the run's glyphs, or
+// to the end of Text. Rasterizers ignore it.
 type DrawGlyphRun struct {
 	Font   Font
 	Size   float32 // em size in local units
 	Origin Point   // baseline origin in the local coordinate space
 	Glyphs []Glyph
 	Paint  Paint
+	Text   string
 }
 
 func (DrawGlyphRun) isCommand()   {}
@@ -121,7 +153,8 @@ func (DrawGlyphRun) Name() string { return "DrawGlyphRun" }
 // glyph slice is copied. A nil Font or Paint panics. The run is dropped if
 // Size is not positive, a position is not finite, the paint is not finite,
 // or no glyph has non-empty bounds (Font.GlyphBounds). A fully transparent
-// Paint is kept (it draws nothing).
+// Paint is kept (it draws nothing). Text is dropped when a glyph's Cluster
+// lies outside it (below -1 or beyond its length).
 func (b *Builder) DrawGlyphRun(run DrawGlyphRun) {
 	b.begin()
 	if run.Font == nil {
@@ -136,10 +169,12 @@ func (b *Builder) DrawGlyphRun(run DrawGlyphRun) {
 		return
 	}
 	var local Rect
+	textOK := true
 	for _, g := range run.Glyphs {
 		if !finite(g.X) || !finite(g.Y) {
 			return
 		}
+		textOK = textOK && g.Cluster >= -1 && int64(g.Cluster) <= int64(len(run.Text))
 		gb := run.Font.GlyphBounds(g.ID)
 		if gb.Empty() || !gb.IsFinite() {
 			continue
@@ -158,6 +193,9 @@ func (b *Builder) DrawGlyphRun(run DrawGlyphRun) {
 	if bb, ok := b.drawBounds(local); ok {
 		run.Paint = p
 		run.Glyphs = slices.Clone(run.Glyphs)
+		if !textOK {
+			run.Text = ""
+		}
 		b.record(run, bb)
 	}
 }

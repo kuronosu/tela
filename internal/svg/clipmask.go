@@ -90,6 +90,8 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 		switch ch.tag {
 		case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
 			path, _ = c.geometry(ch, cst, c.rootVP)
+		case "text":
+			path, rule = c.textOutline(ch, cst), gfx.NonZero
 		case "use":
 			// A use in a clipPath may reference a shape directly.
 			href, _ := ch.href()
