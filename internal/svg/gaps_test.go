@@ -156,3 +156,24 @@ func TestLinearRGBStops(t *testing.T) {
 		t.Errorf("a linearRGB mask converts its content:\n%s", got)
 	}
 }
+
+func TestStrokeLinear(t *testing.T) {
+	var p gfx.Path
+	p.MoveTo(gfx.Pt(20, 160))
+	p.CubicTo(gfx.Pt(20.1, 160), gfx.Pt(160, 20), gfx.Pt(160.1, 20))
+	got, ok := strokeLinear(p)
+	if !ok {
+		t.Fatal("a cubic along a line is not stroked as lines")
+	}
+	for _, v := range got.Verbs() {
+		if v == gfx.CubicTo {
+			t.Errorf("a cubic is left: %v", got)
+		}
+	}
+	var c gfx.Path
+	c.MoveTo(gfx.Pt(0, 0))
+	c.CubicTo(gfx.Pt(0, 50), gfx.Pt(100, 50), gfx.Pt(100, 0))
+	if _, ok := strokeLinear(c); ok {
+		t.Error("a curved cubic is stroked as lines")
+	}
+}

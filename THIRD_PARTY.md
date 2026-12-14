@@ -35,6 +35,15 @@ their original copyright notice. Add one section per source project.
 - **Notes (text, ADR-321):** The text of `internal/svg` is ported from usvg 0.51.0 (crates.io): `text.go` from `parser/svgtree/text.rs` (white space: `trim_text`, `trim_text_nodes`, `tref`) and `parser/text.rs` (chunks and spans, the position and rotate lists, decorations, baseline shifts, the font of a span); `textlayout.go` from `text/layout.rs` (`form_glyph_clusters`, `apply_letter_spacing`, `apply_word_spacing`, `apply_length_adjust`, `resolve_clusters_positions_horizontal`, `resolve_baseline`, the alignment baseline shifts, decorations and bounding boxes, `apply_writing_mode`); `textpath.go` from `resolve_clusters_positions_path`. Each file keeps the Resvg Authors' copyright header. Diverges from usvg: shaping, font matching and fallback are package text's (each font run shaped separately, as Chromium does, where usvg shapes a whole chunk with every span's font); a span's box takes only its own clusters (as the test suite's newer references do); `direction: rtl` sets the base direction and turns `text-anchor` around (SVG 2, Chromium; usvg ignores it); the default font size is 16 (Chromium's medium; usvg's is 12). The path measure of `textPath` is Tela's.
 - **Notes (filters, ADR-322):** `internal/svg/filter.go` is ported from usvg 0.51.0's `parser/filter.rs` (filter and primitive regions, inputs and named results, the attributes of every primitive, the CSS filter functions) and its reference cycle search, keeping the Resvg Authors' copyright header. Where resvg's reference images of the test suite differ from that code (an invalid `url()` in a filter list makes the property ignored; a filter `href` to another element ends the chain), Tela follows the images.
 
+- **Notes (gaps, ADR-329):** ported from resvg 0.51.0: `linear_rgb_stops` of `crates/resvg/src/path.rs` (`linearRGBStops` in `internal/svg/gradient.go`, the stops of a `color-interpolation: linearRGB` gradient) and the sRGB to linearRGB table of `mask.rs` (computed, in `linearRGBGraph` of `internal/svg/clipmask.go`).
+
+## tiny-skia
+
+- **Source:** https://github.com/linebender/tiny-skia (tiny-skia-path 0.11.4 on crates.io), a port of Skia
+- **License:** BSD-3-Clause, Copyright 2006 The Android Open Source Project, 2020 Yevhenii Reizner
+- **Used in:** `internal/svg/strokelinear.go`
+- **Notes:** Ported from `stroker.rs` (`check_cubic_linear`, `cubic_in_line`, `check_quad_linear`, `quad_in_line`, `pt_to_line`) and `path_geometry.rs` (`find_cubic_max_curvature`, `formulate_f1_dot_f2`, `solve_cubic_poly`, `find_quad_max_curvature`, `find_unit_quad_roots`): SVG curves whose control points lie along a line are stroked as lines through their points of maximum curvature, as Skia (Chromium) and resvg stroke them. Diverges: products are rounded explicitly (ADR-041), cosines, arc cosines and cube roots come from `internal/fmath`, and the lines between the reduction points take the shape's join instead of round ones.
+
 ## filtra (ported code)
 
 - **Source:** https://github.com/LaurenzV/filtra (0.1.1 on crates.io: crates filtra, filtra_core, filtra_kernels)
