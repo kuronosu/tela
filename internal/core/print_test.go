@@ -748,14 +748,13 @@ func TestPrintParallelFlows(t *testing.T) {
 			block("30", "bg-[#000000]"))),
 			[]string{"50: 0-100 cccccc, 100-220 ff00ff, 220-300 808080", "300: 0-100 cccccc, 100-300 808080"},
 			[]string{"50: 0-240 ff00ff, 240-246 ff0000, 246-276 000000, 276-300 ffffff", "150: " + rest, "300: " + rest})
-		// An outline goes around the row's fragment, in every strip (the
-		// outline below the last fragment, which Chromium draws over the
-		// box after it, is not checked: Tela paints a box's outline with
-		// the box).
+		// An outline goes around the row's fragment, in every strip, and
+		// over the box after the row (its outline root paints it after
+		// its in-flow content, as Chromium does: paint.go, "Outlines").
 		want(t, pagesOf(t, div(sp, div(Class("mx-[20px] "+flex+" rounded-[20px] outline-4 outline-[#ff0000] bg-[#808080]"),
 			div(Class("flex-1"), kh(), kh(), kh()), e240("flex-1")), black)),
 			[]string{"100: 0-95 cccccc, 96-100 ff0000, 100-220 ff00ff, 220-295 808080, 296-300 ff0000", "300: 0-95 cccccc, 96-100 ff0000, 100-295 808080, 296-300 ff0000"},
-			[]string{"100: 0-4 ff0000, 4-239 ff00ff, 244-290 000000", "300: 0-4 ff0000, 4-239 808080, 244-290 000000"})
+			[]string{"100: 0-4 ff0000, 4-239 ff00ff, 240-244 ff0000, 244-290 000000", "300: 0-4 ff0000, 4-239 808080, 240-244 ff0000, 244-290 000000"})
 	})
 	t.Run("forced break in an item", func(t *testing.T) {
 		// A forced break inside an item breaks the row at the page's end

@@ -41,7 +41,8 @@ import (
 //     media.go), and
 //     its in-flow children, both clipped to the padding box with the
 //     inner radii when overflow is not visible;
-//  6. its outline, outside the border box.
+//  6. its outline, outside the border box: right after 5 for an outline
+//     root, else later, by its outline root (below, "Outlines").
 //
 // Boxes with visibility: hidden or collapse skip 1-6 for themselves but
 // still paint their children, which may be visible.
@@ -74,9 +75,10 @@ import (
 // A stacking context paints its own decorations (1-4), then its
 // descendants that are positioned or stacking contexts with a negative
 // z-index (lowest first, tree order among equals), then its content and
-// in-flow children (5), then those with z-index auto or 0 in tree order,
-// then those with a positive z-index (lowest first), and finally its
-// outline (6). Positioned boxes without a z-index paint like stacking
+// in-flow children (5), then the outlines of the boxes it paints in flow
+// and its own (6, below), then those with z-index auto or 0 in tree
+// order, then those with a positive z-index (lowest first), and finally
+// its scrollbars. Positioned boxes without a z-index paint like stacking
 // contexts but their own positioned descendants belong to the enclosing
 // stacking context. Such a hoisted box keeps the overflow clips of its
 // ancestors that are on its containing-block chain (an absolute box
@@ -88,6 +90,27 @@ import (
 // backgrounds of all in-flow descendants before any of their text; the
 // two differ only when a later sibling overlaps earlier text. Flex items
 // paint in box order, not in order-modified document order.
+//
+// # Outlines
+//
+// Like Blink (ADR-335), and as CSS 2 appendix E paints outlines after the
+// content, the outline of a box painted in flow is painted after every
+// in-flow box of its outline root: the nearest ancestor that is the root,
+// positioned or a stacking context, or that paints atomically as an inline
+// block (a flex or grid item, CSS Flexbox 1 section 4.3, or an atomic
+// inline: atomicFlow). The root paints them after its content and in-flow
+// children, in tree order with a box's descendants before it, then its own
+// outline (Blink's descendant and self outline phases, before the
+// normal-flow and positive z-order children), so a later block does not
+// cover an outline while a later positioned box does. Each is painted
+// under the overflow clips of its ancestors, in the scroll space of its
+// box, in chunks of its own as a hoisted box is (hoistChain), so a scroll
+// container or an overflow-hidden ancestor clips it and moves it with its
+// content without painting it before the blocks after the container. The
+// outlines of a paragraph's inline elements go with the paragraph's
+// unless it clips its content. Which boxes are outline items (Box.oitem,
+// ioutl) and which subtrees hold some (Box.outl) is decided when the boxes
+// are placed; the lists read it like the participants (record.go).
 //
 // # Effects
 //
@@ -159,6 +182,11 @@ type painter struct {
 	// apart: a box's decorations are being recorded in a list of their
 	// own (printDecorOf).
 	apart bool
+	// oitems is a stack of the outline items being painted (each outline
+	// root uses the part it appended), outlining reports that they are:
+	// the chunks it opens are theirs.
+	oitems    []*Box
+	outlining bool
 }
 
 // paintItem is a box painted by its stacking context out of tree order.
@@ -321,6 +349,9 @@ func (p *painter) place(bx *Box, parent *Box) {
 		t.lay.recull = true // the lists check what they culled (record.go)
 	}
 	bx.ink, bx.hasPart, bx.blendDesc = ink, part, blend
+	bx.oitem = hasOutline(bx.pcs)
+	bx.ioutl = bx.mode == modeParagraph && bx.para != nil && !clipsOverflow(bx.pcs) && bx.para.outlinedInline()
+	bx.outl = agg.outl
 	if stacking(bx) {
 		wt, parts = wt+parts, 0
 	}
@@ -348,6 +379,8 @@ func (p *painter) place(bx *Box, parent *Box) {
 type kidAgg struct {
 	wt, parts                 int
 	blend, part, content, unb bool
+	// outl: an outline item is among them or below them (Box.outl).
+	outl bool
 	// listed: a sticky box or a floating element is among them or below
 	// them (place.go).
 	listed   bool
@@ -363,6 +396,7 @@ type kidAgg struct {
 func (a *kidAgg) add(b *kidAgg) {
 	a.wt, a.parts = a.wt+b.wt, a.parts+b.parts
 	a.blend, a.part, a.content, a.unb = a.blend || b.blend, a.part || b.part, a.content || b.content, a.unb || b.unb
+	a.outl = a.outl || b.outl
 	a.listed = a.listed || b.listed
 	a.sub, a.ink = a.sub.Union(b.sub), a.ink.Union(b.ink)
 }
@@ -428,6 +462,9 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		}
 		pk := participant(k)
 		a.part = a.part || pk || k.hasPart
+		if !pk && !k.hiddenAtom && !atomicFlow(k) && (k.oitem || k.ioutl || k.outl) {
+			a.outl = true
+		}
 		switch {
 		case pk:
 		case chunked:
@@ -776,12 +813,13 @@ func (p *painter) stackBody(bx *Box) {
 		p.paintHoisted(bx, items[i].bx)
 	}
 	p.paintInner(bx)
+	p.paintOutlines(bx)
+	p.paintOutline(bx)
 	for ; i < len(items); i++ {
 		p.paintHoisted(bx, items[i].bx)
 	}
 	p.items = p.items[:start]
 	p.paintScrollbars(bx)
-	p.paintOutline(bx)
 }
 
 // paintHoisted paints a participant e of the stacking context root, under
@@ -850,10 +888,18 @@ func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 	}
 	switch p.enter(e.space, e, e, root) {
 	case enterSame:
+		if p.outlining {
+			p.outlineBody(e)
+			break
+		}
 		p.odep(e) // this list paints it, or holds its group
 		p.groupBody(e)
 	case enterNew:
-		p.hoistBody(e)
+		if p.outlining {
+			p.outlineBody(e)
+		} else {
+			p.hoistBody(e)
+		}
 		p.leave()
 	}
 	p.unwind(astart)
@@ -897,8 +943,14 @@ func (p *painter) hoistBody(e *Box) {
 	p.dep(e)
 	p.paintSelf(e)
 	p.paintInner(e)
+	root := outlineRoot(e)
+	if root {
+		p.paintOutlines(e)
+	}
 	p.paintScrollbars(e)
-	p.paintOutline(e)
+	if root || !e.oitem {
+		p.paintOutline(e)
+	}
 }
 
 // containingBlock returns the box whose padding box contains bx's layout
@@ -977,6 +1029,87 @@ func (p *painter) paintFlow(bx *Box) {
 		return
 	}
 	p.groupBody(bx)
+}
+
+// ---------------------------------------------------------------------
+// Outlines.
+
+// atomicFlow reports whether bx, painted in flow, paints atomically, as an
+// inline block: a flex or grid item (CSS Flexbox 1 section 4.3, Grid 1
+// section 6.2) or an atomic inline of a paragraph.
+func atomicFlow(bx *Box) bool {
+	return flexItem(bx) || bx.parent != nil && bx.parent.mode == modeParagraph
+}
+
+// outlineRoot reports whether bx paints the outlines of the boxes it
+// paints in flow (its outline items) and its own: the root, a positioned
+// box or stacking context, or a box that paints atomically.
+func outlineRoot(bx *Box) bool {
+	return bx.parent == nil || participant(bx) || atomicFlow(bx)
+}
+
+// paintOutlines paints the outlines of the outline items of outline root
+// bx, after its in-flow content, in tree order with a box's descendants
+// before it (Blink's descendant outline phase): each under the overflow
+// clips of its ancestors below bx and bx's own, in its scroll space, as a
+// hoisted box is painted (hoistChain), in chunks of their own.
+func (p *painter) paintOutlines(bx *Box) {
+	if !bx.outl {
+		return
+	}
+	start := len(p.oitems)
+	p.collectOutlines(bx)
+	end := len(p.oitems)
+	outlining := p.outlining
+	p.outlining = true
+	for _, e := range p.oitems[start:end] {
+		c0 := len(p.clips)
+		p.clipChain(bx, e, false)
+		clips := p.clips[c0:]
+		p.hoistChain(bx, e, clips, len(clips)-1, false)
+		p.clips = p.clips[:c0]
+	}
+	p.outlining = outlining
+	clear(p.oitems[start:end])
+	p.oitems = p.oitems[:start]
+}
+
+// collectOutlines appends to p.oitems the outline items below bx, a box
+// painted in flow by their outline root or the root itself: its children
+// painted in flow that do not paint atomically, after the items below
+// them. The list being recorded reads how each child is placed (whether it
+// is an item, has items below, paints atomically, is a participant) and
+// the children of those it looks into.
+func (p *painter) collectOutlines(bx *Box) {
+	for _, k := range bx.kids {
+		p.odep(k)
+		if k.ls.Display == layout.DisplayNone || k.hiddenAtom || participant(k) || atomicFlow(k) {
+			continue
+		}
+		if k.outl {
+			p.kdep(k)
+			p.collectOutlines(k)
+		}
+		if k.oitem && hasOutline(k.pcs) || k.ioutl {
+			// (A box whose outline appeared since it was placed paints it
+			// itself, hoistBody: the flags change when it is placed.)
+			p.oitems = append(p.oitems, k)
+		}
+	}
+}
+
+// outlineBody paints the outline of outline item e and those of its inline
+// elements in the list being recorded.
+func (p *painter) outlineBody(e *Box) {
+	p.dep(e)
+	if e.oitem {
+		p.paintOutline(e)
+	}
+	if e.ioutl && e.pcs.Visibility == style.VisibilityVisible && e.para != nil && e.para.lay != nil {
+		c := contentRect(p.rect(e), e.ld.Layout())
+		e.para.prepare(p.t, max(c.Width(), 0))
+		p.paintInlineOutlines(e.para, c.Origin())
+	}
 }
 
 // paintInner paints the content and the in-flow children of bx, clipped

@@ -739,9 +739,10 @@ func (t *Tree) animApply(bx *Box, old, u *style.ComputedStyle) {
 		// again, and the lists that place it see it (record.go).
 		L.needPlace = true
 		t.repaint = true
-	case inkCh:
-		// It paints beyond its border box: the boxes are placed again
-		// (their inks, what the lists culled).
+	case inkCh, hasOutline(old) != hasOutline(u):
+		// It paints beyond its border box, or starts or stops painting an
+		// outline (a color from transparent): the boxes are placed again
+		// (their inks, what the lists culled, the outline items).
 		L.needPlace = true
 		t.repaint = true
 	case changed:
