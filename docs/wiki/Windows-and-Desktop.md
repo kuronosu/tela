@@ -409,7 +409,8 @@ as a PDF.
 [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes) prints and exports a note this
 way (`print.go`): a component of its own that takes the note as a prop, `kit.Markdown` under a
 `kit.StyleProvider` whose recipe adds `break-after-avoid` to the headings and `break-inside-avoid` to code,
-tables and list items, paper by the locale, and a test of the PDF in poppler and Ghostscript.
+tables and list items, paper by the locale, page numbers in the footer, and a test of the PDF in poppler and
+Ghostscript.
 
 ## Message boxes
 

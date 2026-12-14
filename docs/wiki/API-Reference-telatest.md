@@ -2902,7 +2902,8 @@ const (
     // RecentDocuments: desktop.AddRecentDocument and
     // ClearRecentDocuments.
     RecentDocuments
-    // Printing: desktop.Print, as on Linux without the portal's printing.
+    // Printing: desktop.Print (its done gets the error), as on Linux
+    // without the portal's printing.
     Printing
 )
 ```
