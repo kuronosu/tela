@@ -171,53 +171,17 @@ func (b *Backend) startPrint(r *printRequest) {
 // run creates the document, the view and the operation, and runs it.
 func (r *printRequest) run() error {
 	b := r.b
-	data := darwin.CFDataCreate(0, &r.job.PDF[0], len(r.job.PDF))
-	if data == 0 {
-		return errors.New("cocoa: Print: CFDataCreate failed")
+	if err := r.load(); err != nil {
+		return err
 	}
-	provider := darwin.CGDataProviderCreateWithCFData(data)
-	darwin.CFRelease(data)
-	if provider == 0 {
-		return errors.New("cocoa: Print: CGDataProviderCreateWithCFData failed")
-	}
-	r.doc = darwin.CGPDFDocumentCreateWithProvider(provider)
-	darwin.CGDataProviderRelease(provider)
-	if r.doc == 0 {
-		return errors.New("cocoa: Print: CoreGraphics cannot read the job's PDF")
-	}
-	r.pages = min(r.job.Pages, int(darwin.CGPDFDocumentGetNumberOfPages(r.doc)))
-	if r.pages < 1 {
-		return errors.New("cocoa: Print: the job's PDF has no pages")
-	}
-
-	info := darwin.Send(darwin.SendClass(darwin.GetClass("NSPrintInfo"), prsel.sharedPrintInfo), prsel.copy)
+	info := r.newPrintInfo()
 	if info == 0 {
 		return errors.New("cocoa: Print: no NSPrintInfo")
 	}
 	defer darwin.Release(info)
-	if !r.job.Setup.Paper.Empty() {
-		p := platform.PortraitPaper(r.job.Setup.Paper)
-		darwin.Send(info, prsel.setPaperSize, darwin.CGSize{Width: p.W, Height: p.H})
+	if err := r.newView(info); err != nil {
+		return err
 	}
-	orientation := 0
-	if r.job.InitialOrientation() == platform.OrientationLandscape {
-		orientation = paperOrientationLandscape
-	}
-	darwin.Send(info, prsel.setOrientation, orientation) // swaps paperSize to lie as it says
-	for _, m := range []darwin.SEL{prsel.setTopMargin, prsel.setBottomMargin, prsel.setLeftMargin, prsel.setRightMargin} {
-		darwin.Send(info, m, darwin.CGFloat(0))
-	}
-	paper := darwin.SendPoint(info, prsel.paperSize) // an NSSize: two doubles, as a CGPoint
-	r.page = darwin.CGSize{Width: paper.X, Height: paper.Y}
-
-	r.view = darwin.Send(darwin.SendClass(printClasses.view, sel.alloc), sel.initWithFrame,
-		darwin.CGRect{Size: darwin.CGSize{Width: r.page.Width, Height: r.page.Height * float64(r.pages)}})
-	if r.view == 0 {
-		return errors.New("cocoa: Print: creating the print view failed")
-	}
-	printJobs.Lock()
-	printJobs.views[r.view] = r
-	printJobs.Unlock()
 	op := darwin.SendClass(darwin.GetClass("NSPrintOperation"), prsel.printOperationWithView, r.view, info)
 	if op == 0 {
 		return errors.New("cocoa: Print: creating the print operation failed")
@@ -245,6 +209,67 @@ func (r *printRequest) run() error {
 	}
 	activateApp()
 	r.finish(darwin.SendBool(op, prsel.runOperation))
+	return nil
+}
+
+// load reads the job's PDF into a CGPDFDocument.
+func (r *printRequest) load() error {
+	data := darwin.CFDataCreate(0, &r.job.PDF[0], len(r.job.PDF))
+	if data == 0 {
+		return errors.New("cocoa: Print: CFDataCreate failed")
+	}
+	provider := darwin.CGDataProviderCreateWithCFData(data)
+	darwin.CFRelease(data)
+	if provider == 0 {
+		return errors.New("cocoa: Print: CGDataProviderCreateWithCFData failed")
+	}
+	r.doc = darwin.CGPDFDocumentCreateWithProvider(provider)
+	darwin.CGDataProviderRelease(provider)
+	if r.doc == 0 {
+		return errors.New("cocoa: Print: CoreGraphics cannot read the job's PDF")
+	}
+	r.pages = min(r.job.Pages, int(darwin.CGPDFDocumentGetNumberOfPages(r.doc)))
+	if r.pages < 1 {
+		return errors.New("cocoa: Print: the job's PDF has no pages")
+	}
+	return nil
+}
+
+// newPrintInfo returns a copy (+1) of the shared print info with the
+// job's paper and orientation and no margins, or 0.
+func (r *printRequest) newPrintInfo() darwin.ID {
+	info := darwin.Send(darwin.SendClass(darwin.GetClass("NSPrintInfo"), prsel.sharedPrintInfo), prsel.copy)
+	if info == 0 {
+		return 0
+	}
+	if !r.job.Setup.Paper.Empty() {
+		p := platform.PortraitPaper(r.job.Setup.Paper)
+		darwin.Send(info, prsel.setPaperSize, darwin.CGSize{Width: p.W, Height: p.H})
+	}
+	orientation := 0
+	if r.job.InitialOrientation() == platform.OrientationLandscape {
+		orientation = paperOrientationLandscape
+	}
+	darwin.Send(info, prsel.setOrientation, orientation) // swaps paperSize to lie as it says
+	for _, m := range []darwin.SEL{prsel.setTopMargin, prsel.setBottomMargin, prsel.setLeftMargin, prsel.setRightMargin} {
+		darwin.Send(info, m, darwin.CGFloat(0))
+	}
+	return info
+}
+
+// newView creates the request's TelaPrintView, a sheet of info's paper
+// per page.
+func (r *printRequest) newView(info darwin.ID) error {
+	paper := darwin.SendPoint(info, prsel.paperSize) // an NSSize: two doubles, as a CGPoint
+	r.page = darwin.CGSize{Width: paper.X, Height: paper.Y}
+	r.view = darwin.Send(darwin.SendClass(printClasses.view, sel.alloc), sel.initWithFrame,
+		darwin.CGRect{Size: darwin.CGSize{Width: r.page.Width, Height: r.page.Height * float64(r.pages)}})
+	if r.view == 0 {
+		return errors.New("cocoa: Print: creating the print view failed")
+	}
+	printJobs.Lock()
+	printJobs.views[r.view] = r
+	printJobs.Unlock()
 	return nil
 }
 
