@@ -572,8 +572,9 @@ func (t *Tree) markMediaPaint(b *Box) {
 
 // svgOptions returns the options of the SVG document of bx: its text
 // color (with the TextColorFn that reaches it) as currentColor, as the
-// root's color too when the element sets its own text color, and the
-// fill, stroke and stroke width of its style as root overrides.
+// root's color too when the element sets its own text color, the fill,
+// stroke and stroke width of its style as root overrides, and the app's
+// fonts for the document's text.
 func (p *painter) svgOptions(bx *Box) svg.Options {
 	cs := bx.pcs
 	cur := cs.Text.Color
@@ -582,7 +583,7 @@ func (p *painter) svgOptions(bx *Box) svg.Options {
 			cur = c
 		}
 	}
-	o := svg.Options{CurrentColor: cur}
+	o := svg.Options{CurrentColor: cur, Fonts: p.t.fonts, FontsGen: p.t.fontsGen}
 	if cs.TextColorSet || cs.HasTextColorFn() {
 		o.Root.Color, o.Root.HasColor = cur, true
 	}
