@@ -50,8 +50,11 @@ type coverShape struct {
 	// pieces are the parts of rel that hold coverage (pieces.go), made
 	// when the shape is first drawn.
 	pieces []coverPiece
-	used   uint64
-	idle   uint16
+	// edge is the shape drawn from the boundary of its union, when it was
+	// (edges.go).
+	edge *edgeShape
+	used uint64
+	idle uint16
 }
 
 // coverSrc says where the pixels of an instance's own atlas tile come
@@ -113,24 +116,21 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	// A float32 minus its whole part is a float32.
 	fm := gfx.Affine{m[0], m[1], m[2], m[3], float32(tx - ix), float32(ty - iy)}
 	org := image.Pt(int(ix), int(iy))
-	if e.coverEdges(p, style, pe, st, org, &fm) {
+	r.edge.keyed, r.edge.looked = false, false
+	if !st.exact && e.coverEdges(p, rule, style, pe, st, org, &fm) {
 		return
 	}
-	key := coverKey{path: r.pathID(p), rule: rule, tol: math.Float32bits(raster.FlattenTolerance)}
-	for i, v := range fm {
-		key.m[i] = math.Float32bits(v)
-	}
-	if style != nil {
-		key.style, key.rule = r.styleID(style), gfx.NonZero
+	key := r.edge.key
+	if !r.edge.keyed {
+		key = r.shapeKey(p, rule, style, &fm)
 	}
 	sh := r.shapes[key]
 	if sh == nil {
-		sh = &coverShape{id: r.newID(), m: fm, path: p, rule: key.rule}
+		outline := p
 		if style != nil {
-			sh.path = r.masker.StrokeOutline(p, *style, fm)
+			outline = r.masker.StrokeOutline(p, *style, fm)
 		}
-		sh.rel = pathPixels(&fm, sh.path)
-		r.shapes[key] = sh
+		sh = r.coverShapeOf(key, outline, &fm)
 	}
 	sh.used = r.frame
 	vis := st.scissor.Sub(org).Intersect(sh.rel)
@@ -159,6 +159,37 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 		e.emit(&in, flags, st, quad, &e.src)
 	}
 	e.image = 0
+}
+
+// shapeKey returns the key of the coverage of the path p filled with rule,
+// or stroked with style, under fm (a transform without the whole pixels of
+// its translation).
+func (r *resources) shapeKey(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeStyle, fm *gfx.Affine) coverKey {
+	return r.shapeKeyOf(r.pathID(p), rule, style, fm)
+}
+
+// shapeKeyOf is shapeKey for the path numbered id.
+func (r *resources) shapeKeyOf(id uint64, rule gfx.FillRule, style *gfx.StrokeStyle, fm *gfx.Affine) coverKey {
+	key := coverKey{path: id, rule: rule, tol: math.Float32bits(raster.FlattenTolerance)}
+	for i, v := range fm {
+		key.m[i] = math.Float32bits(v)
+	}
+	if style != nil {
+		key.style, key.rule = r.styleID(style), gfx.NonZero
+	}
+	return key
+}
+
+// coverShapeOf returns the shape of key, made for the path outline (the
+// path filled: a stroke's outline) under fm if the atlas has none.
+func (r *resources) coverShapeOf(key coverKey, outline gfx.Path, fm *gfx.Affine) *coverShape {
+	sh := r.shapes[key]
+	if sh == nil {
+		sh = &coverShape{id: r.newID(), m: *fm, path: outline, rule: key.rule}
+		sh.rel = pathPixels(fm, outline)
+		r.shapes[key] = sh
+	}
+	return sh
 }
 
 // fullTile is the entry of a piece known to be covered entirely, and

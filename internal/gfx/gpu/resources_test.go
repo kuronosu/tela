@@ -437,12 +437,12 @@ func TestEncodeGlyphKeys(t *testing.T) {
 			o(b, 20, 40, 40, rose.WithAlpha(0.5))
 			o(b, 20, 70, 40, gfx.LinearGradient{Start: gfx.Pt(70, 20), End: gfx.Pt(90, 40), Stops: stops(sky, rose)})
 		}, 1, 0},
-		{"a rotation is a path per place", 1, func(b *gfx.Builder) {
+		{"a rotation is a path per place, drawn from its edges (ADR-333)", 1, func(b *gfx.Builder) {
 			b.PushTransform(gfx.Rotate(0.1))
 			o(b, 20, 20, 40, slate)
 			o(b, 20, 50, 40, slate)
 			b.PopTransform()
-		}, 2, 0},
+		}, 0, 0},
 		{"a sprite with the foreground per color, without it for all", 1, func(b *gfx.Builder) {
 			for i, col := range []gfx.Color{slate, rose, rose.WithAlpha(0.5)} {
 				b.DrawGlyphRun(font.Run("*%", 20, 10+float32(i)*50, 40, col))
@@ -458,7 +458,7 @@ func TestEncodeGlyphKeys(t *testing.T) {
 // TestEncodePathCache checks which paths share a picture: the same shape,
 // by content, under the same transform up to whole pixels.
 func TestEncodePathCache(t *testing.T) {
-	star := gfxtest.StarPath(30, 30, 20)
+	star := atlasPath(gfxtest.StarPath(30, 30, 20))
 	round := gfx.NewStrokeStyle(3)
 	round.Join = gfx.JoinRound
 	dashed := gfx.NewStrokeStyle(3)
@@ -512,7 +512,7 @@ func TestEncodePathCache(t *testing.T) {
 			again.Dashes = []float32{4, 2}
 			b.StrokePath(star, again, slate)
 		}, 0},
-		{"another path", func(b *gfx.Builder) { b.FillPath(gfxtest.StarPath(30, 30, 20.5), gfx.NonZero, slate) }, 1},
+		{"another path", func(b *gfx.Builder) { b.FillPath(atlasPath(gfxtest.StarPath(30, 30, 20.5)), gfx.NonZero, slate) }, 1},
 	} {
 		if n := frame(c.draw); n != c.want {
 			t.Errorf("%s: %d pictures, want %d", c.name, n, c.want)
@@ -527,10 +527,10 @@ func TestEncodePathCache(t *testing.T) {
 		}
 	}
 	// The tolerance of the flattening is part of what a picture is (of a
-	// path the atlas draws: two circles are not one monotone polygon).
+	// path the atlas draws).
 	old := raster.FlattenTolerance
 	raster.FlattenTolerance = 0.01
-	circles := appendPath(gfx.CirclePath(gfx.Pt(50, 50), 30), gfx.CirclePath(gfx.Pt(120, 50), 30))
+	circles := atlasPath(appendPath(gfx.CirclePath(gfx.Pt(50, 50), 30), gfx.CirclePath(gfx.Pt(120, 50), 30)))
 	n := frame(func(b *gfx.Builder) { b.FillPath(circles, gfx.NonZero, slate) })
 	raster.FlattenTolerance = old
 	if m := frame(func(b *gfx.Builder) { b.FillPath(circles, gfx.NonZero, slate) }); n != 1 || m != 1 {
@@ -672,7 +672,14 @@ func TestEncodePieces(t *testing.T) {
 		{"a star", gfxtest.StarPath(200, 200, 190), gfx.EvenOdd, 0},
 		{"a small star", gfxtest.StarPath(30, 30, 20.5), gfx.NonZero, 0},
 	}
-	for _, sc := range scenes {
+	// Each from its edges where it can be, and again three times over,
+	// through the atlas.
+	for k := range 2 * len(scenes) {
+		sc, viaAtlas := scenes[k%len(scenes)], k >= len(scenes)
+		if viaAtlas {
+			sc.name += ", three times over"
+			sc.path = atlasPath(sc.path)
+		}
 		dl := gfxtest.Build(func(b *gfx.Builder) { b.FillPath(sc.path, sc.rule, slate) })
 		want := make([]uint8, w*h)
 		var m raster.Masker
@@ -689,6 +696,9 @@ func TestEncodePieces(t *testing.T) {
 			tol := 0
 			if len(f.Edges) > 0 {
 				tol = 2
+				if viaAtlas {
+					t.Fatalf("%s, pages of %d: drawn from edges", sc.name, page)
+				}
 			}
 			differ := func(a, b uint8) bool { return int(a) > int(b)+tol || int(b) > int(a)+tol }
 			for i := range want {
@@ -748,13 +758,13 @@ func TestEncodePieces(t *testing.T) {
 	if n := instances(f); n < 1 || n > 4 || uploads(f) != 0 {
 		t.Errorf("a disc of 10000 pixels over a target of 100: %d instances, %d uploads, want up to 4 covered pieces", n, uploads(f))
 	}
-	// A shape that moves by a part of a pixel every frame (an animated
-	// row) is a new picture every frame, of its edges only.
+	// A shape of the atlas that moves by a part of a pixel every frame (an
+	// animated row) is a new picture every frame, of its edges only.
 	for i := range 3 {
 		e3 := &e2
 		dl := gfxtest.Build(func(b *gfx.Builder) {
 			b.PushTransform(gfx.Translate(0, 0.3*float32(i+1)))
-			b.FillPath(border, gfx.NonZero, slate)
+			b.FillPath(atlasPath(border), gfx.NonZero, slate)
 			b.PopTransform()
 		})
 		f := e3.Encode(dl, image.Pt(w, h), Options{})
@@ -762,6 +772,13 @@ func TestEncodePieces(t *testing.T) {
 			t.Errorf("a border moved by %.1f pixel: %d bytes uploaded, want its edges (under %d)", 0.3*float32(i+1), len(f.Data), w*h/5)
 		}
 	}
+}
+
+// atlasPath returns p three times over: the same coverage under either
+// rule, filled or stroked, but edges that run along one line the same way,
+// which only the atlas draws (ADR-333).
+func atlasPath(p gfx.Path) gfx.Path {
+	return appendPath(appendPath(p.Clone(), p), p)
 }
 
 // appendPath returns a with the elements of b after its own.
@@ -795,8 +812,8 @@ func TestEncodeFlush(t *testing.T) {
 		b.PushClipPath(gfx.CirclePath(gfx.Pt(110, 90), 96), gfx.NonZero)
 		for i := 0; i < 5; i++ {
 			text(b, "*%@", 22+float32(i)*3, 150.2, 30+float32(i)*30, rose)
-			b.FillPath(gfxtest.StarPath(40+float32(i)*30.3, 150, 22), gfx.EvenOdd, indigo)
-			b.StrokePath(gfxtest.TightCurve(30+float32(i)*20.7, 40), gfx.NewStrokeStyle(2+float32(i)), emerald)
+			b.FillPath(atlasPath(gfxtest.StarPath(40+float32(i)*30.3, 150, 22)), gfx.EvenOdd, indigo)
+			b.StrokePath(atlasPath(gfxtest.TightCurve(30+float32(i)*20.7, 40)), gfx.NewStrokeStyle(2+float32(i)), emerald)
 		}
 		b.PopClip()
 		b.PopClip()
