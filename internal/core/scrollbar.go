@@ -441,8 +441,8 @@ func overlayColor(dark bool, a float32) gfx.Color {
 // the pointer).
 func (p *painter) paintScrollbars(bx *Box) {
 	s := bx.scr
-	if s == nil || bx.pcs.Visibility != style.VisibilityVisible {
-		return
+	if s == nil || bx.pcs.Visibility != style.VisibilityVisible || p.t.pr != nil {
+		return // no scrollbars on paper (print.go)
 	}
 	if s.chunked || p.t.classicBars(bx.pcs) {
 		p.openLayer(layerBars, bx, p.space, nil, nil) // never kept: recorded on every paint
