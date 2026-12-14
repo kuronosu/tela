@@ -414,7 +414,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 
 ### CPU rasterizer (initial and reference backend)
 
-- **Antialiasing:** analytic per-cell coverage. Axis-aligned rects and rounded rects have fast paths.
+- **Antialiasing:** analytic per-cell coverage; overlapping contours of one path cover their union (ADR-325). Axis-aligned rects and rounded rects have fast paths.
 - **Stroking:** path stroking (joins, caps, dashes) and curve flattening follow kurbo's algorithms; curves are flattened before offsetting (ADR-026).
 - **Color:** premultiplied RGBA8 in sRGB. **Blending happens in sRGB space, like browsers**, so colors and gradients match Tailwind on the web; blend modes follow W3C Compositing and Blending on those values (ADR-074). Colors are extended sRGB until rasterization: solid paints clip per channel, gradients interpolate unclipped stops and clip each pixel, as Chromium does (ADR-046).
 - **Determinism:** float code in `gfx`, `raster` and every layer that feeds them is fusion-safe (ADR-041) (explicit rounding conversions; transcendental functions from `internal/fmath`), so pixels are bit-identical across CPU architectures (ADR-027).
