@@ -530,16 +530,63 @@ func (p *painter) paintBorder(cs *style.ComputedStyle, g *boxGeom) {
 // the offset, the outer one that plus the width.
 func (p *painter) paintOutline(bx *Box) {
 	cs := bx.pcs
-	o := &cs.Outline
-	if cs.Visibility != style.VisibilityVisible || o.Width <= 0 || o.Color.A == 0 ||
-		o.Style == style.BorderNone || o.Style == style.BorderHidden {
+	if !hasOutline(cs) {
 		return
+	}
+	if pr := p.t.pr; pr != nil {
+		if s := pr.stitch[bx]; s != nil {
+			p.paintOutlineSplit(cs, s)
+			return
+		}
 	}
 	g := p.geom(bx)
 	if g.border.Rect.Empty() {
 		return
 	}
 	p.paintOutlineOf(cs, &g)
+}
+
+// hasOutline reports whether a box with style cs paints an outline.
+func hasOutline(cs *style.ComputedStyle) bool {
+	o := &cs.Outline
+	return cs.Visibility == style.VisibilityVisible && o.Width > 0 && o.Color.A > 0 &&
+		o.Style != style.BorderNone && o.Style != style.BorderHidden
+}
+
+// paintOutlineSplit paints the outline of s, a box split across pages with
+// style cs, as Chromium paints it: closed around each of its fragments,
+// the fragments stitched together around the page's own (fragGeom), so a
+// page shows the edges of the fragments before and after its own that
+// reach into it. The document's list holds every page's outlines, each
+// clipped to the part of the document its page shows; a page's fill below
+// its part (p.page) holds its own.
+func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
+	const far = 1 << 24
+	for i, part := range s.parts {
+		if p.page != 0 && part.page != p.page-1 {
+			continue
+		}
+		if p.page == 0 {
+			vis := gfx.Rect{X0: -far, Y0: -far, X1: far, Y1: far}
+			if i > 0 {
+				vis.Y0 = part.y0
+			}
+			if i < len(s.parts)-1 {
+				vis.Y1 = part.y1
+			}
+			p.b.PushClipRect(vis)
+		}
+		for j := range s.parts {
+			// perf: every fragment on every page; only those next to the
+			// page's own reach into it.
+			if g, _ := p.fragGeom(cs, s, j, part.top, layout.Insets{}); !g.border.Rect.Empty() {
+				p.paintOutlineOf(cs, &g)
+			}
+		}
+		if p.page == 0 {
+			p.b.PopClip()
+		}
+	}
 }
 
 // paintOutlineOf paints the outline of style cs around the border box of
