@@ -14,7 +14,9 @@ import (
 // ComputedStyle.Text.Direction before the classes run, so the rtl: and
 // ltr: variants and the logical utilities see it. Layout mirrors flex,
 // grid, block and positioned layout with it (layout.Style.Direction) and
-// paragraphs take it as their base direction.
+// paragraphs take it as their base direction; an inline element with a
+// Dir isolates its text in the paragraph (text.Inline.UnicodeBidi,
+// paraAssembler.openInline).
 //
 // Components read the direction at their position with UseDirection
 // (ADR-155), as UseColorScheme reads the scheme: the Dir of the nearest
@@ -57,8 +59,10 @@ func parseDir(v string) (dirValue, bool) {
 // of the element's text (its value for an Input or Textarea), left to
 // right when there is none. The value is case-insensitive, and "" has no
 // effect (the element inherits its parent's direction, left to right at
-// the root). In dev mode any other value panics; otherwise it is ignored,
-// as HTML ignores an invalid dir.
+// the root). On an inline element in a paragraph, any of the three also
+// isolates its text (unicode-bidi: isolate, as HTML's dir). In dev mode
+// any other value panics; otherwise it is ignored, as HTML ignores an
+// invalid dir.
 func Dir(dir string) Prop {
 	v, ok := parseDir(dir)
 	if !ok && devNow() {

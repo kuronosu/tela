@@ -1,0 +1,26 @@
+<!doctype html>
+<html class="overflow-hidden">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="gallery.css">
+</head>
+<body class="h-screen overflow-auto bg-white">
+<div id="e0" class="space-y-2 p-3 text-sm"><p id="e1">User <span id="e2" class="font-bold" dir="rtl">إيان</span>: 3 posts</p><p id="e3">Total <span id="e4" class="bg-sky-100" dir="rtl">مرحبا</span> 120 USD</p><p id="e5">abc <span id="e6" class="rounded bg-amber-100 px-1" dir="rtl">def!<span id="e7" class="inline-block size-3 bg-rose-500"></span></span><span id="e8" class="inline-block size-3 bg-sky-500"></span> jkl</p><p id="e9">x <span id="e10" class="inline-block size-3 bg-emerald-500"></span><span id="e11" class="bg-amber-100" dir="rtl">abc</span> y</p><p id="e12" dir="rtl">مرحبا <span id="e13" class="bg-emerald-100" dir="ltr">C++ 2.0!</span> عالم</p><p id="e14">Auto: <span id="e15" class="bg-sky-100" dir="auto">مرحبا!</span> and <span id="e16" class="bg-sky-100" dir="auto">abc!</span> عالم</p><p id="e17">a <span id="e18" class="bg-amber-100" dir="rtl">ب <span id="e19" class="font-bold" dir="ltr">c!</span> ج</span> f</p><p id="e20">Label: <span id="e21" dir="rtl">زر <button id="e22" class="rounded bg-indigo-500 px-2 text-white">OK</button></span> end</p><p id="e23" class="w-56">aaa <span id="e24" class="border-s-2 border-amber-500 bg-amber-100 ps-2 pe-6" dir="rtl">bbbb cccc dddd eeee ffff gggg hhhh</span> iii <span id="e25" class="inline-block size-3 bg-rose-500"></span></p></div>
+<pre id="out" style="display: none"></pre>
+<script>
+const steps = [[]];
+document.fonts.ready.then(() => Promise.all([...document.fonts].map(f => f.load()))).then(() => {
+  const k = +(location.hash.slice(1) || 0);
+  for (const [id, x, y] of steps[k]) {
+    if (id < 0) document.body.scrollTo(x, y); else document.getElementById("e" + id).scrollTo(x, y);
+  }
+  const out = [];
+  for (let i = 0; i < 26; i++) {
+    const q = document.getElementById("e" + i).getBoundingClientRect();
+    out.push([q.left, q.top, q.width, q.height]);
+  }
+  document.getElementById("out").textContent = "BEGIN" + JSON.stringify(out) + "END";
+});
+</script>
+</body>
+</html>
