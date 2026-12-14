@@ -283,11 +283,11 @@ func (r *Renderer) renderMask(m gfx.Mask, comp image.Rectangle) []uint8 {
 		r.root = r.ctm
 		all := r.devBounds(m.List.Bounds()).Intersect(lim)
 		r.root = saved
-		dest := r.dest
-		if dest.Empty() && r.target != nil { // a color glyph's sprite
-			dest = r.target.Rect
-		}
-		rect, _ = MaskSurface(m.List, r.ctm, all, comp, dest)
+		// Cut around the destination, or inside a layer of filter graphs
+		// around its surface: comp and r.ctm are in its filter space,
+		// which a rotation or a lowered resolution makes other than
+		// device space.
+		rect, _ = MaskSurface(m.List, r.ctm, all, comp, r.filterBase())
 	}
 	b := &r.blit
 	pix := r.getBuf(4 * rect.Dx() * rect.Dy())
@@ -344,7 +344,9 @@ const (
 // cover when its list dl, drawn under m (the layer's local space to device
 // space), holds backdrop filters that spread pixels, which read their
 // shapes on that surface: for a layer that composites comp inside the
-// destination dest, with all the device bounds of the list. The mask's
+// destination dest, with all the device bounds of the list (inside a
+// layer of filter graphs, m, all, comp and dest are in its filter space,
+// dest its surface: filterBase). The mask's
 // surface is all of its bounds within maskCut of the destination, logical
 // (it does not depend on comp, so the pixels do not depend on the region
 // rendered), but only its pixels within the reach of the list's filters

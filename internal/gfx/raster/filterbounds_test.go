@@ -203,3 +203,106 @@ func TestFilterCutExact(t *testing.T) {
 		}
 	}
 }
+
+// A surface cut by FilterSurface is transparent beyond the cut through
+// every pass of every filter, as the GPU's single pass per axis reads it:
+// the pixels are those of surfaces that are not cut (a destination so
+// large that nothing is), where the content and each filter's result are
+// clipped at the cut. The passes of a box blur spread values beyond the
+// plane that the next pass reads; along a cut side the plane is padded
+// with transparency for them.
+func TestFilterCutTransparent(t *testing.T) {
+	// Three shifts of 512 px (maxOffset) bring what the first computes at
+	// the cut 1281 px beyond the destination about 255 px inside it.
+	wide, tall := image.Rect(0, 0, 320, 24), image.Rect(0, 0, 24, 320)
+	// Bars across the cut along x (or y), dense enough that the passes
+	// at the cut see content on both sides of it.
+	content := func(b *gfx.Builder, cut image.Rectangle, vertical bool) {
+		colors := []gfx.Color{rose, sky, amber, indigo}
+		lo, hi := cut.Min.X, cut.Max.X
+		if vertical {
+			lo, hi = cut.Min.Y, cut.Max.Y
+		}
+		for _, c := range []float32{float32(lo), float32(hi)} {
+			for k := range 8 {
+				p := c + float32(k)*7 - 27
+				r := gfx.Rect{X0: p, Y0: -40, X1: p + 4, Y1: 80}
+				if vertical {
+					r = gfx.Rect{X0: -40, Y0: p, X1: 80, Y1: p + 4}
+				}
+				b.FillRect(r, colors[k%4].WithAlpha(float32(k%3+2)/4))
+			}
+		}
+	}
+	shadows := func(dx, dy, s float32) []gfx.Filter {
+		return []gfx.Filter{
+			gfx.DropShadow{Offset: gfx.Pt(dx, dy), StdDev: s, Color: rose.WithAlpha(0.8)},
+			gfx.DropShadow{Offset: gfx.Pt(dx, dy), StdDev: s + 2, Color: sky.WithAlpha(0.7)},
+			gfx.DropShadow{Offset: gfx.Pt(dx, dy), StdDev: s / 2, Color: indigo},
+		}
+	}
+	for _, c := range []struct {
+		name     string
+		fs       []gfx.Filter
+		vertical bool
+	}{
+		{"shadows right", shadows(1e4, 0, 6), false},
+		{"shadows left", shadows(-1e4, 0, 4), false},
+		{"shadows down", shadows(0, 1e4, 5), true},
+		{"shadows up", shadows(0, -1e4, 8), true},
+		{"blur before shifts", append([]gfx.Filter{gfx.Blur{StdDev: 9}}, shadows(1e4, 0, 0)...), false},
+		{"shifts before a blur", append(shadows(-1e4, 0, 0), gfx.Blur{StdDev: 12}), false},
+		// Downsampled kernels, which already read transparent blocks
+		// beyond the plane.
+		{"downsampled blur before shifts", append([]gfx.Filter{gfx.Blur{StdDev: 60}}, shadows(1e4, 0, 0)...), false},
+		{"shifts before a downsampled blur", append(shadows(0, -1e4, 30), gfx.Blur{StdDev: 40}), true},
+	} {
+		small := wide
+		if c.vertical {
+			small = tall
+		}
+		cut := growXY(small, filterCut, filterCut)
+		got := image.NewRGBA(small)
+		NewRenderer().Render(got, build(func(b *gfx.Builder) {
+			b.PushLayer(1, gfx.SrcOver, c.fs...)
+			content(b, cut, c.vertical)
+			b.PopLayer()
+		}), Options{Workers: 1})
+		// The same filters, each in a layer of its own whose content and
+		// result are clipped at the cut, on a destination large enough
+		// that nothing is cut: its cut lies beyond the filters' reach of
+		// small.
+		want := image.NewRGBA(growXY(small, 600, 600))
+		NewRenderer().Render(want, build(func(b *gfx.Builder) {
+			clip := gfx.Rect{X0: float32(cut.Min.X), Y0: float32(cut.Min.Y), X1: float32(cut.Max.X), Y1: float32(cut.Max.Y)}
+			for k := len(c.fs) - 1; k >= 0; k-- {
+				b.PushClipRect(clip)
+				b.PushLayer(1, gfx.SrcOver, c.fs[k])
+			}
+			b.PushClipRect(clip)
+			content(b, cut, c.vertical)
+			b.PopClip()
+			for range c.fs {
+				b.PopLayer()
+				b.PopClip()
+			}
+		}), Options{Workers: 1, Region: small})
+		// The largest difference, and where.
+		worst, at, changed := 0, image.Point{}, false
+		for y := small.Min.Y; y < small.Max.Y; y++ {
+			for x := small.Min.X; x < small.Max.X; x++ {
+				g, w := pixel(got, x, y), pixel(want, x, y)
+				if d := int(max(absDiff(g.R, w.R), absDiff(g.G, w.G), absDiff(g.B, w.B), absDiff(g.A, w.A))); d > worst {
+					worst, at = d, image.Pt(x, y)
+				}
+				changed = changed || g.A != 0
+			}
+		}
+		if worst > 0 {
+			t.Errorf("%s: up to %d levels from the pixels uncut, at %v: %v, want %v", c.name, worst, at, pixel(got, at.X, at.Y), pixel(want, at.X, at.Y))
+		}
+		if !changed {
+			t.Errorf("%s: nothing reaches the destination", c.name)
+		}
+	}
+}
