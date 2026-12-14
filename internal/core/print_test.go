@@ -459,6 +459,21 @@ func TestPrintSlicesDecorations(t *testing.T) {
 	})
 }
 
+func TestPrintSplitMask(t *testing.T) {
+	// A split box's mask is positioned in each of its fragments, not in
+	// the fragments stitched together: half of each fragment shows
+	// (Chromium: mask-image linear-gradient(#000 50%, transparent 50%) on
+	// a box with five children of 120px with break-inside: avoid, half its
+	// width; the anti-aliased row at each edge is not checked).
+	k := block("120", "w-1/2 bg-[#ff00ff]")
+	box := div(Class("bg-[#0000ff] mask-[linear-gradient(#000_50%,transparent_50%)]"), k, k, k, k, k)
+	pages := paginate(t, 400, 300, div(block("100", "bg-[#cccccc]"), box))
+	wantCuts(t, pages, 0, 220, 220, 460, 460, 700)
+	wantRuns(t, "page 1", rasterPage(pages[0], 400, 300), "100: 0-99 cccccc, 100-200 ff00ff, 201-300 ffffff", "300: 0-99 cccccc, 100-200 0000ff, 201-300 ffffff")
+	wantRuns(t, "page 2", rasterPage(pages[1], 400, 300), "100: 0-150 ff00ff, 151-300 ffffff", "300: 0-150 0000ff, 151-300 ffffff")
+	wantRuns(t, "page 3", rasterPage(pages[2], 400, 300), "100: 0-120 ff00ff, 121-300 ffffff", "300: 0-120 0000ff, 121-300 ffffff")
+}
+
 func TestPrintStitchedBackgrounds(t *testing.T) {
 	// The background image of a box split across pages (a gradient here)
 	// is positioned in the box its fragments make stitched together, as
