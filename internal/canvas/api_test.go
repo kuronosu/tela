@@ -1286,6 +1286,86 @@ func TestClearRectHuge(t *testing.T) {
 	}
 }
 
+// Under a turned and very uneven transform, a huge rectangle clears what it
+// covers to the pixel: its edge through the canvas is where the transform
+// puts it, compared with the coverage of 32 x 32 points of every pixel,
+// mapped back to the rectangle's coordinates. Measured: within 6 levels;
+// when the corners that near keeps were drawn as they are, whole pixels
+// (255 levels) were wrong from the transforms 3 on.
+func TestClearRectHugeUneven(t *testing.T) {
+	turn := func(a float64) matrix { return rotation(a) }
+	scale := func(x, y float64) matrix { return matrix{a: x, d: y} }
+	at := matrix{a: 1, d: 1, e: 50, f: 25}
+	chain := func(ms ...matrix) matrix {
+		m := at
+		for _, n := range ms {
+			m = m.mul(n)
+		}
+		return m
+	}
+	transforms := []matrix{
+		chain(turn(1)),
+		chain(turn(1), scale(1e6, 1e-6)),
+		chain(scale(1e6, 1e-6), turn(1)),
+		chain(turn(0.3), scale(1e9, 1e-9), turn(1.1)),
+		chain(turn(-0.7), scale(1e-4, 1e4), turn(0.2), scale(3, 0.01)),
+		chain(matrix{a: 1e5, b: 1e5 + 1, c: 1e5 - 1, d: 1e5}),
+	}
+	const k = 32
+	most := 0
+	for n, m := range transforms {
+		inv, _ := m.invert()
+		for _, size := range []float64{1e3, 1e9, 1e15, 1e39, 1e300} {
+			for _, k2 := range []float32{1, 2} {
+				img := render(100, 50, k2, func(c *Canvas) {
+					c.FillRect(0, 0, 100, 50)
+					c.SetTransform(m.a, m.b, m.c, m.d, m.e, m.f)
+					c.ClearRect(0, -size, size, 2*size)
+				})
+				inside := func(px, py float64) bool {
+					x, y := inv.at(px/float64(k2), py/float64(k2))
+					return x >= 0 && x <= size && y >= -size && y <= size
+				}
+				worst, wx, wy := 0, 0, 0
+				for py := range img.Rect.Dy() {
+					for px := range img.Rect.Dx() {
+						// The rectangle's corners are far away: a pixel whose
+						// corners are all in or all out is so as a whole.
+						in, n := 0, 0
+						for _, c := range [4][2]int{{0, 0}, {1, 0}, {0, 1}, {1, 1}} {
+							if inside(float64(px+c[0]), float64(py+c[1])) {
+								in++
+							}
+						}
+						if in == 0 || in == 4 {
+							in, n = in/4, 1
+						} else {
+							in, n = 0, k*k
+							for j := range k {
+								for i := range k {
+									if inside(float64(px)+(float64(i)+0.5)/k, float64(py)+(float64(j)+0.5)/k) {
+										in++
+									}
+								}
+							}
+						}
+						want := 255 - (in*255+n/2)/n
+						d := int(img.RGBAAt(px, py).A) - want
+						if d = max(d, -d); d > worst {
+							worst, wx, wy = d, px, py
+						}
+					}
+				}
+				most = max(most, worst)
+				if worst > 12 {
+					t.Errorf("transform %d, size %g, scale %g: pixel (%d, %d) is %d levels away", n, size, k2, wx, wy, worst)
+				}
+			}
+		}
+	}
+	t.Logf("at most %d levels away", most)
+}
+
 func gfxPath(p *Path2D) *gfx.Path {
 	out := &gfx.Path{}
 	p.p.gfx(out, nil)

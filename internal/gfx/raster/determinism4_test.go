@@ -73,7 +73,7 @@ func compositingDigest() uint64 {
 // (GOAMD64=v1). Every architecture must reproduce it; check with
 //
 //	GOARCH=arm64 go test -exec qemu-aarch64-static -run Deterministic ./internal/gfx/raster
-const wantCompositingDigest uint64 = 0x438d1932b8b56c86
+const wantCompositingDigest uint64 = 0xca4993ba61610fcb
 
 func TestCompositingDeterministic(t *testing.T) {
 	if got := compositingDigest(); got != wantCompositingDigest {
