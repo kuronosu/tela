@@ -279,6 +279,82 @@ func TestGraphRegionIndependent(t *testing.T) {
 	}
 }
 
+// A layer of filter graphs inside another under a rotation is cut around
+// the outer layer's surface (filterBase), in its filter space, not the
+// destination, whose pixels are device space: under a half turn about a
+// point far from the origin, the two are thousands of pixels apart. The
+// half turn maps pixel centers to pixel centers, so the layers give the
+// pixels of the same list without it, turned.
+func TestNestedGraphInRotatedGraph(t *testing.T) {
+	const c = 1432 // the center of the content, in local space
+	far := gfx.Rect{X0: c - 900, Y0: c - 900, X1: c + 900, Y1: c + 900}
+	outer := gfx.Rect{X0: c - 32, Y0: c - 32, X1: c + 32, Y1: c + 32}
+	inner := gfx.Rect{X0: c - 120, Y0: c - 120, X1: c + 120, Y1: c + 120}
+	list := func(m gfx.Affine) *gfx.DisplayList {
+		return build(func(b *gfx.Builder) {
+			b.PushTransform(m)
+			b.PushLayer(1, gfx.SrcOver, graphOf(outer, false, gfx.FeOffset{DX: 3, DY: -2}, sg))
+			b.FillRRect(gfx.NewRRect(gfx.RectXYWH(c-28, c+4, 50, 24), 8), slate.WithAlpha(0.6))
+			// Content the inner offset brings in from beyond the outer
+			// region.
+			b.PushLayer(1, gfx.SrcOver, graphOf(inner, false, gfx.FeOffset{DX: 40, DY: 25}, sg))
+			b.FillRect(far, gfx.LinearGradient{Start: gfx.Pt(c-90, c-60), End: gfx.Pt(c+10, c), Stops: stops(indigo, amber.WithAlpha(0.5), rose)})
+			b.FillRRect(gfx.NewRRect(gfx.RectXYWH(c-70, c-50, 40, 30), 6), sky)
+			b.PopLayer()
+			b.PopLayer()
+			b.PopTransform()
+		})
+	}
+	// Device = 2c - local: the content's center is device pixel c, and
+	// filter space is local - 2c, so device pixel (x, y) is filter pixel
+	// (-1-x, -1-y).
+	turned := list(gfx.Affine{-1, 0, 0, -1, 2 * c, 2 * c})
+	dest := image.Rect(c-32, c-32, c+32, c+32)
+	got := image.NewRGBA(dest)
+	NewRenderer().Render(got, turned, Options{Workers: 1})
+	// Without the half turn, on the destination turned.
+	plain := image.NewRGBA(image.Rect(-dest.Max.X, -dest.Max.Y, -dest.Min.X, -dest.Min.Y))
+	NewRenderer().Render(plain, list(gfx.Translate(-2*c, -2*c)), Options{Workers: 1})
+	changed := false
+	for y := dest.Min.Y; y < dest.Max.Y; y++ {
+		for x := dest.Min.X; x < dest.Max.X; x++ {
+			g, w := pixel(got, x, y), pixel(plain, -1-x, -1-y)
+			if g != w {
+				t.Fatalf("(%d, %d) is %v, unturned %v", x, y, g, w)
+			}
+			changed = changed || g.A != 0
+		}
+	}
+	if !changed {
+		t.Fatal("nothing drawn")
+	}
+	// A region, and a larger destination, give the same pixels, turned
+	// or not.
+	for _, l := range []struct {
+		dl   *gfx.DisplayList
+		want *image.RGBA
+	}{{turned, got}, {list(gfx.Translate(-2*c, -2*c)), plain}} {
+		d := l.want.Rect
+		for _, opts := range []struct {
+			bounds, region image.Rectangle
+		}{
+			{d, image.Rect(d.Min.X+27, d.Min.Y+35, d.Min.X+52, d.Min.Y+41)},
+			{growXY(d, 300, 250), d},
+		} {
+			img := image.NewRGBA(opts.bounds)
+			NewRenderer().Render(img, l.dl, Options{Workers: 1, Region: opts.region})
+			r := opts.region.Intersect(d)
+			for y := r.Min.Y; y < r.Max.Y; y++ {
+				for x := r.Min.X; x < r.Max.X; x++ {
+					if g, w := pixel(img, x, y), pixel(l.want, x, y); g != w {
+						t.Fatalf("destination %v, region %v: (%d, %d) is %v, want %v", opts.bounds, opts.region, x, y, g, w)
+					}
+				}
+			}
+		}
+	}
+}
+
 // TestGraphInMask checks that a graph in the list of a mask, or in the
 // feImage list of a graph in one, at any depth, makes Render draw the list
 // on one goroutine, which evaluates it once, as one of the list itself
