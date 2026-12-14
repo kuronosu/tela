@@ -478,9 +478,9 @@ func TestEdgeCoverage(t *testing.T) {
 		}
 		t.Logf("%-12s %3d of %3d from edges (%2d through the atlas, %3d in a parallelogram), %7d pixels covered, %6d in part: %3d differ by more than a level, %3d are empty on one side only, the largest difference is %d",
 			class, sc.drawn, sc.shapes, sc.atlas, sc.oriented, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-		// Dense dashes (more than maxShapeEdges points or maxUnionContours
-		// dashes, or outlines that cross more than cutsPerEdge times per
-		// edge) go through the atlas.
+		// Dense dashes (more than maxUnionContours dashes, some found
+		// past maxShapeEdges points) and square caps along one line the
+		// same way go through the atlas: 9 of the 100.
 		if sc.drawn < sc.shapes*85/100 {
 			t.Errorf("%s: only %d of %d shapes drawn from edges", class, sc.drawn, sc.shapes)
 		}
