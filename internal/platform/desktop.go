@@ -237,6 +237,20 @@ type Desktop interface {
 	// ClearRecentDocuments removes the app's recent documents, and only
 	// the app's: other applications' entries stay.
 	ClearRecentDocuments(app HandlerApp) error
+
+	// --- Platform contract v19 (ADR-327; print.go). ---
+
+	// Print shows the OS's print dialog for job, modal to job.Parent, and
+	// prints it if the user confirms: the Linux portal and Cocoa print
+	// job.PDF, Win32 rasterizes the pages with job.Render at the
+	// printer's resolution. The OS's dialog applies the printer, copies,
+	// page ranges, paper and orientation the user picks. Asynchronous
+	// like the dialogs: done receives the outcome once the job reached the
+	// OS or the user canceled (Printed false, a nil error). ErrUnsupported
+	// where the session has no print service (no portal Print interface).
+	// An invalid job panics ([CheckPrintJob]). See "Printing" in the
+	// package documentation.
+	Print(job PrintJob, done func(PrintResult, error)) error
 }
 
 // FileFilter is one entry of a file dialog's type list.
@@ -715,6 +729,12 @@ func (UnsupportedDesktop) AddRecentDocument(app HandlerApp, path string) error {
 // ClearRecentDocuments checks app and returns ErrUnsupported.
 func (UnsupportedDesktop) ClearRecentDocuments(app HandlerApp) error {
 	CheckHandlerApp("ClearRecentDocuments", app, false)
+	return ErrUnsupported
+}
+
+// Print checks its arguments and returns ErrUnsupported.
+func (UnsupportedDesktop) Print(job PrintJob, done func(PrintResult, error)) error {
+	CheckPrintJob(job, done != nil)
 	return ErrUnsupported
 }
 

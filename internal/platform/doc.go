@@ -807,6 +807,10 @@
 // (the shared loop's Refresh hook), so nothing runs when a window moves or
 // a mode changes. Remote protocol 20 carries it.
 //
+// Contract v19 (ADR-327) adds [Desktop.Print]: the OS's print dialog
+// for a [PrintJob], a PDF and the pages rasterized on demand (see
+// "Printing"). Remote protocol 21 carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
@@ -1068,6 +1072,68 @@
 //     atomically, within GTK's limits (1000 items, 30 days); clearing
 //     removes the app's bookmark:application, and the bookmarks it leaves
 //     with none.
+//
+// # Printing
+//
+// [Desktop.Print] shows the OS's print dialog for a [PrintJob] and, when
+// the user confirms, prints it with the printer, copies, page ranges,
+// paper and orientation the dialog chose; the dialog's own controls
+// apply them, so the app never sees them, and [PrintResult] reports the
+// paper and orientation (for the app to keep). It follows the rules of
+// the dialogs: arguments checked first ([CheckPrintJob]), done once
+// through the loop, cancel is a zero result and a nil error. A job
+// carries the document twice, as the layers above make it: a PDF, which
+// the OSes that print documents get, and Render, which rasterizes a band
+// of a page at a resolution for the one that prints pixels. Render is
+// called off the UI thread.
+//
+//   - Linux (Wayland and X11): org.freedesktop.portal.Print.
+//     PreparePrint(parent, title, settings, page_setup, options) shows the
+//     dialog, with the job's paper and orientation as GTK's page setup
+//     (millimeters, a PWG name for common papers); its Response gives the
+//     chosen settings, the page setup and a token. Print(parent, title,
+//     fd, {token}) then hands the PDF, as a memfd, to the portal's
+//     backend, which prints it with those settings (GTK's GtkPrintJob;
+//     copies, ranges, scaling and orientation are applied by it and
+//     CUPS). done follows Print's Response. No portal Print interface:
+//     ErrUnsupported.
+//   - Win32: PrintDlgExW (comdlg32), owned by the parent window or the
+//     backend's hidden tray window (PrintDlgEx refuses no owner), started
+//     outside a delivery pass like the other dialogs, its DEVMODE first
+//     filled from the default printer (PD_RETURNDEFAULT) with the job's
+//     paper and orientation. Page ranges (PD_PAGENUMS, 1-based), copies
+//     and collation come back in PRINTDLGEX (not
+//     PD_USEDEVMODECOPIESANDCOLLATE: the backend prints the copies), and
+//     the paper and orientation in the DEVMODE, which the printer's DC is
+//     created with (CreateDCW from DEVNAMES and DEVMODE). Spooling runs on
+//     a goroutine locked to an OS thread: StartDocW, then per page
+//     StartPage, the page in bands rendered by Render at the printer's
+//     resolution (LOGPIXELSX, at most 600 dpi; the device stretches the
+//     rest), each flattened over white and sent as a bottom-up 24-bit
+//     DIB with StretchDIBits (some printer drivers take no top-down or
+//     32-bit DIBs), EndPage; EndDoc, or AbortDoc on an error. A page
+//     keeps its size and is centered on the paper (its physical size,
+//     PHYSICALWIDTH, less the PHYSICALOFFSET margins of the printable
+//     area), shrunk to fit a smaller paper, never enlarged; what falls in
+//     the unprintable margins is clipped by the device. done follows
+//     EndDoc.
+//   - Cocoa: an NSPrintOperation of a TelaPrintView, which draws the
+//     job's PDF (CGPDFDocumentCreateWithProvider) with
+//     CGContextDrawPDFPage: knowsPageRange: gives the pages and sizes the
+//     view to the paper's imageable area of the operation's NSPrintInfo
+//     (read after the panel closed, so the user's paper and orientation
+//     count), rectForPage: places page i, and drawRect: draws the current
+//     page fitted into it (CGPDFPageGetDrawingTransform: centered,
+//     shrunk, never enlarged). The print panel shows copies, page range,
+//     paper and orientation; AppKit's print system applies them. With a
+//     parent window (or the key window) the panel is a sheet
+//     (runOperationModalForWindow:delegate:didRunSelector:contextInfo:);
+//     without any window, runOperation runs from a run loop block, outside
+//     the handler (its modal loop keeps the shared loop's sources).
+//   - Headless: a Dialog of kind DialogPrint, answered like the other
+//     dialogs, with the job recorded; RenderPrintPage calls its Render.
+//     Remote (protocol 21): the host's backend prints; the host's Render
+//     asks the child for each band.
 //
 // # Trash
 //
@@ -1898,7 +1964,8 @@
 // (ADR-298: start at login, tasks and recent documents, served off the
 // host's UI thread), 18 with contract v17 (ADR-304: LightMode), 19
 // (ADR-310: desktop services across reloads), 20 with contract v18
-// (ADR-317: FrameEvent.Refresh):
+// (ADR-317: FrameEvent.Refresh), 21 with contract v19 (ADR-327:
+// Desktop.Print, the bands of its pages asked of the child):
 // everything is forwarded to the host's backend, which owns the real
 // windows: drags in both directions (the answer to a drag reaches the OS
 // one round trip late, so a drag entering a window is refused until the
