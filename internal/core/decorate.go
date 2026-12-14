@@ -15,6 +15,12 @@ import (
 // paintSelf paints the decorations of bx under its content: outer
 // shadows, background, inset shadows and border.
 func (p *painter) paintSelf(bx *Box) {
+	if d := p.printDecorOf(bx); d != nil {
+		// A box around a row a page goes on in (print.go).
+		d.self = p.recordApart(func() { p.paintSelf(bx) })
+		p.b.Marker(d.mark)
+		return
+	}
 	cs := bx.pcs
 	if cs.Visibility != style.VisibilityVisible {
 		return
@@ -536,6 +542,11 @@ func (p *painter) paintBorder(cs *style.ComputedStyle, g *boxGeom) {
 func (p *painter) paintOutline(bx *Box) {
 	cs := bx.pcs
 	if !hasOutline(cs) {
+		return
+	}
+	if d := p.printDecorOf(bx); d != nil {
+		d.outline = p.recordApart(func() { p.paintOutline(bx) })
+		p.b.Marker(d.mark | 1)
 		return
 	}
 	if pr := p.t.pr; pr != nil {
