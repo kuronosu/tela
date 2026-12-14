@@ -1,10 +1,12 @@
 package gpu
 
 import (
+	"bytes"
 	"fmt"
 	"image"
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"golang.org/x/image/font/sfnt"
@@ -476,8 +478,9 @@ func TestEdgeCoverage(t *testing.T) {
 		}
 		t.Logf("%-12s %3d of %3d from edges (%2d through the atlas, %3d in a parallelogram), %7d pixels covered, %6d in part: %3d differ by more than a level, %3d are empty on one side only, the largest difference is %d",
 			class, sc.drawn, sc.shapes, sc.atlas, sc.oriented, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-		// Dense dashes (more than maxShapeEdges points, or outlines that
-		// overlap more than maxUnionCuts times) go through the atlas.
+		// Dense dashes (more than maxShapeEdges points or maxUnionContours
+		// dashes, or outlines that cross more than cutsPerEdge times per
+		// edge) go through the atlas.
 		if sc.drawn < sc.shapes*85/100 {
 			t.Errorf("%s: only %d of %d shapes drawn from edges", class, sc.drawn, sc.shapes)
 		}
@@ -541,12 +544,21 @@ func TestEdgeShapes(t *testing.T) {
 		hatch.LineTo(gfx.Point{X: x, Y: 98})
 		hatch.LineTo(gfx.Point{X: x + 1.2, Y: 2})
 	}
-	var line gfx.Path
+	var line, grid, wave, small gfx.Path
 	line.MoveTo(gfx.Point{X: 10, Y: 10})
 	line.LineTo(gfx.Point{X: 80, Y: 50})
-	round, dashed := gfx.NewStrokeStyle(4), gfx.NewStrokeStyle(4)
+	grid.MoveTo(gfx.Point{X: 2, Y: 50.5})
+	grid.LineTo(gfx.Point{X: 98, Y: 50.5})
+	// Wider than tall: the sweep runs along x.
+	wave.MoveTo(gfx.Point{X: 5, Y: 50})
+	for k := range 12 {
+		wave.LineTo(gfx.Point{X: 12 + 7*float32(k), Y: 50 + 6*float32(1-2*(k%2))})
+	}
+	small.AddCircle(gfx.Point{X: 50.3, Y: 50.7}, 1.5)
+	round, dashed, dense := gfx.NewStrokeStyle(4), gfx.NewStrokeStyle(4), gfx.NewStrokeStyle(1)
 	round.Cap = gfx.CapRound
 	dashed.Dashes = []float32{5, 5}
+	dense.Dashes = []float32{0.3, 0.3}
 	for _, c := range []struct {
 		name  string
 		path  gfx.Path
@@ -576,8 +588,11 @@ func TestEdgeShapes(t *testing.T) {
 		{"circle, stroked (a ring)", circle, gfx.NonZero, &round, true},
 		{"polyline, stroked", polyline, gfx.NonZero, &round, true},
 		{"dashed line", line, gfx.NonZero, &dashed, true},
+		{"a zigzag stroked, wider than tall", wave, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, true},
 		{"a triangle twice (its edges doubled)", doubled, gfx.NonZero, nil, false},
 		{"a hatch stroked (thousands of crossings)", hatch, gfx.NonZero, &gfx.StrokeStyle{Width: 0.8}, false},
+		{"a line of 160 dashes", grid, gfx.NonZero, &dense, false},
+		{"a dot stroked wider than its radius (its inner joins all cross)", small, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, false},
 	} {
 		b := gfx.NewBuilder()
 		if c.style != nil {
@@ -590,6 +605,51 @@ func TestEdgeShapes(t *testing.T) {
 		_, edges, atlas, _ := edgeCoverageOf(t, f, image.Rect(0, 0, 100, 100))
 		if got := edges > 0; got != c.edges || (got && atlas > 0) || (!got && atlas == 0) {
 			t.Errorf("%s: %d instances from edges, %d from the atlas; want edges: %v", c.name, edges, atlas, c.edges)
+		}
+	}
+}
+
+// TestEdgesKept: a shape drawn from the boundary of its union keeps it, one
+// the atlas draws stays there: the frames after give the same instances
+// and edges, upload nothing, and the shape drawn twice a frame, whole
+// pixels apart, is one.
+func TestEdgesKept(t *testing.T) {
+	var ring, grid gfx.Path
+	ring.AddCircle(gfx.Point{X: 30.3, Y: 25.6}, 15)
+	grid.MoveTo(gfx.Point{X: 2, Y: 30.5})
+	grid.LineTo(gfx.Point{X: 98, Y: 30.5})
+	for _, c := range []struct {
+		name  string
+		path  gfx.Path
+		style gfx.StrokeStyle
+		edges bool
+	}{
+		{"a ring stroked", ring, gfx.StrokeStyle{Width: 4}, true},
+		{"a line of 160 dashes", grid, gfx.StrokeStyle{Width: 1, Dashes: []float32{0.3, 0.3}}, false},
+	} {
+		var e Encoder
+		var first frameCopy
+		for frame := range 3 {
+			b := gfx.NewBuilder()
+			for _, dy := range []float32{0, 50} {
+				b.PushTransform(gfx.Translate(0, dy))
+				b.StrokePath(c.path, c.style, gfx.Black)
+				b.PopTransform()
+			}
+			f := e.Encode(b.Finish(), image.Pt(100, 100), Options{})
+			_, edges, atlas, _ := edgeCoverageOf(t, f, image.Rect(0, 0, 100, 100))
+			if got := edges > 0; got != c.edges || (got && atlas > 0) || (!got && atlas == 0) {
+				t.Errorf("%s, frame %d: %d instances from edges, %d from the atlas; want edges: %v", c.name, frame, edges, atlas, c.edges)
+			}
+			if frame == 0 {
+				first = copyFrame(f)
+			} else if n := uploads(f); n != 0 || !bytes.Equal(f.Instances, first.instances) || !slices.Equal(f.Edges, first.edges) {
+				t.Errorf("%s, frame %d: %d uploads, or other instances or edges than the first frame's", c.name, frame, n)
+			}
+			e.EndFrame()
+		}
+		if n := len(e.res.shapes); n != 1 {
+			t.Errorf("%s: %d shapes kept, want 1", c.name, n)
 		}
 	}
 }
@@ -737,6 +797,9 @@ func glyphCases(t *testing.T, rng *rand.Rand, s string) []edgeCase {
 		}
 		c.m = m
 		out = append(out, c)
+		// A quarter turn: vertical runs where the glyph has flat ones.
+		c.class, c.m = "glyph turned", gfx.Translate(x+0.2*em, y-em).Mul(gfx.Rotate(math.Pi/2)).Mul(gfx.Scale(em, em))
+		out = append(out, c)
 	}
 	return out
 }
@@ -745,13 +808,18 @@ func glyphCases(t *testing.T, rng *rand.Rand, s string) []edgeCase {
 // edges, with the rasterizer's.
 func TestEdgeGlyphs(t *testing.T) {
 	rng := rand.New(rand.NewSource(3))
-	sc := checkEdgeCases(t, glyphCases(t, rng, "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789&@#$%?!ßéñøÅæœ€"))["glyph"]
-	t.Logf("glyphs: %d of %d from edges (%d through the atlas), %d pixels covered, %d in part: %d differ by more than a level, %d are empty on one side only, the largest difference is %d",
-		sc.drawn, sc.shapes, sc.atlas, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-	if sc.drawn != sc.shapes {
-		t.Errorf("%d glyphs of %d through the atlas", sc.atlas, sc.shapes)
-	}
-	if share := float64(sc.over1) / float64(sc.partial); share > 0.003 {
-		t.Errorf("%.3f%% of the pixels in part differ by more than a level", 100*share)
+	stats := checkEdgeCases(t, glyphCases(t, rng, "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789&@#$%?!ßéñøÅæœ€"))
+	for _, class := range []string{"glyph", "glyph turned"} {
+		sc := stats[class]
+		t.Logf("%s: %d of %d from edges (%d through the atlas), %d pixels covered, %d in part: %d differ by more than a level, %d are empty on one side only, the largest difference is %d",
+			class, sc.drawn, sc.shapes, sc.atlas, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
+		// Turned, a few glyphs have contours that overlap along a line the
+		// same way (a stem of each), which the atlas draws.
+		if class == "glyph" && sc.drawn != sc.shapes || sc.drawn < sc.shapes*95/100 {
+			t.Errorf("%s: %d of %d through the atlas", class, sc.atlas, sc.shapes)
+		}
+		if share := float64(sc.over1) / float64(sc.partial); share > 0.003 {
+			t.Errorf("%s: %.3f%% of the pixels in part differ by more than a level", class, 100*share)
+		}
 	}
 }
