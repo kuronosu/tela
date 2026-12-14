@@ -68,6 +68,11 @@ type Frame struct {
 	// weight per tap (see FilterTaps), and their color matrices
 	// (FilterSlotPost).
 	Taps []float32
+	// Edges holds the edges of the shapes whose coverage the quad shader
+	// computes (FlagCoverEdges), EdgeSize float32 values each: a line from
+	// (x0, y0) to (x1, y1) in device pixels relative to the origin of the
+	// instance that reads it, on the rasterizer's 1/256 pixel grid.
+	Edges []float32
 	// Unsupported names what the display list holds that this device
 	// cannot draw, each once, in the order met: a command name with the
 	// case in parentheses, such as an image or a layer larger than the
@@ -308,8 +313,9 @@ const (
 	// SlotTex holds four int32: what to add to a device pixel's x and y to
 	// get the texel of the instance's own pixels in their atlas page
 	// (FlagCoverAtlas: the coverage atlas; PaintSprite: the color atlas),
-	// and the same for the texel of the clip mask in the coverage atlas
-	// (FlagMask).
+	// or the first of its edges in Frame.Edges and their number
+	// (FlagCoverEdges), and what to add to get the texel of the clip mask
+	// in the coverage atlas (FlagMask).
 	SlotTex = 23
 
 	// InstanceSlots is the number of slots of an instance.
@@ -339,8 +345,17 @@ const (
 	FlagOuterShadow = 1
 	FlagInsetShadow = 2
 	FlagCoverAtlas  = 3
-	// FlagShapeLocal says the shape is a local shape.
+	// FlagShapeLocal says the shape is a local shape. With FlagCoverAtlas
+	// it makes FlagCoverEdges.
 	FlagShapeLocal = 1 << 2
+	// FlagCoverEdges says the coverage is computed from edges (edges.go):
+	// the area of the pixel inside the polygon of the edges SlotTex's first
+	// two values select in Frame.Edges (the first, and how many), rounded
+	// to 8 bits. The first two slots of SlotShape hold the corners of the
+	// parallelogram the instance is drawn in, x and y in the space of
+	// SlotBounds, in the order (x0, y0), (x1, y0), (x0, y1), (x1, y1) of
+	// the quad; the shader runs for the pixels inside both.
+	FlagCoverEdges = FlagCoverAtlas | FlagShapeLocal
 	// FlagClipShift is where the clip's form is: 0 none, ClipDevice or
 	// ClipLocal.
 	FlagClipShift = 3
@@ -505,6 +520,9 @@ const (
 	// box is shadowed.
 	BlurEmpty
 )
+
+// EdgeSize is the number of float32 values of an edge in Frame.Edges.
+const EdgeSize = 4
 
 const (
 	// RampWidth is the number of colors of a ramp row (raster.RampSize).
