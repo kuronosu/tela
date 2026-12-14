@@ -94,3 +94,22 @@ func TestAppPDF(t *testing.T) {
 		t.Errorf("Document has %d pages, want 2", n)
 	}
 }
+
+func TestAppPagesNumbered(t *testing.T) {
+	app := letterApp(t)
+	paper := letterPaper
+	paper.Header = func(page, pages int) tela.Node {
+		return Div(Class("flex h-full items-center justify-between px-8 text-[10px] text-muted-foreground"),
+			Span(Text("Acme Supplies")), Span(Text("Letter")))
+	}
+	paper.Footer = func(page, pages int) tela.Node {
+		return Div(Class("flex h-full items-center justify-center text-[10px] text-muted-foreground"), Textf("Page %d of %d", page, pages))
+	}
+	app.GoldenPages("print_numbered", paper)
+	text := pdftest.Text(t, app.PDF(paper))
+	for _, s := range []string{"Page 1 of 2", "Page 2 of 2", "Acme Supplies"} {
+		if !strings.Contains(text, s) {
+			t.Errorf("pdftotext: no %q in %q", s, text)
+		}
+	}
+}

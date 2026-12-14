@@ -1,12 +1,16 @@
 package core
 
 import (
+	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/pdf"
+	"github.com/kuronosu/tela/internal/gfx/pdf/pdftest"
 	"github.com/kuronosu/tela/internal/gfx/raster"
 	"github.com/kuronosu/tela/internal/layout"
 )
@@ -400,6 +404,65 @@ func TestPrintTableHeaderNotRepeated(t *testing.T) {
 		got := rasterPage(paginate(t, 400, 1000, root)[1], 400, 1000).RGBAAt(10, 20)
 		if repeated := got == (color.RGBA{255, 0, 0, 255}); repeated != (cls == "print:table-header-group") {
 			t.Errorf("%q: page 2 starts with %v", cls, got)
+		}
+	}
+}
+
+// printPDF writes pages of w x h logical pixels as a PDF.
+func printPDF(t *testing.T, pages []PrintPage, w, h float32) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	pw := pdf.New(&buf, pdf.Options{})
+	for _, pg := range pages {
+		if err := pw.AddPage(pdf.Page{Size: gfx.Size{W: w * 0.75, H: h * 0.75}, List: pg.List}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := pw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestPrintPageNumbers(t *testing.T) {
+	// Five blocks of 300px on pages of 1000px with margins of 50px: a
+	// content area of 900px, three pages. The footer numbers them, the
+	// header is a band of red across the top margin.
+	root := div(block("300"), block("300"), block("300"), block("300"), block("300"), block("300"), block("300"))
+	pages := paginate(t, 400, 1000, root, func(o *PrintOptions) {
+		o.Margin = layout.Insets{Top: 50, Right: 20, Bottom: 50, Left: 20}
+		o.Header = func(page, pages int) Node { return div(Class("h-full bg-[#ff0000]")) }
+		o.Footer = func(page, pages int) Node {
+			return div(Class("flex h-full items-center justify-end px-[20px] text-[12px]"), Text(fmt.Sprintf("Page %d of %d", page, pages)))
+		}
+	})
+	wantCuts(t, pages, 0, 900, 900, 1800, 1800, 2100)
+	text := pdftest.Text(t, printPDF(t, pages, 400, 1000))
+	got := strings.Split(strings.TrimRight(text, "\f"), "\f")
+	if len(got) != 3 {
+		t.Fatalf("pdftotext finds %d pages, want 3: %q", len(got), text)
+	}
+	for i, pg := range got {
+		if want := fmt.Sprintf("Page %d of 3", i+1); strings.TrimSpace(pg) != want {
+			t.Errorf("page %d: text %q, want %q", i+1, pg, want)
+		}
+	}
+	img := rasterPage(pages[1], 400, 1000)
+	for _, c := range []struct {
+		x, y int
+		want color.RGBA
+	}{{5, 5, color.RGBA{255, 0, 0, 255}}, {395, 45, color.RGBA{255, 0, 0, 255}}, {200, 55, color.RGBA{255, 255, 255, 255}}} {
+		if got := img.RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("page 2 at (%d,%d): %v, want %v (the header fills the top margin, and only it)", c.x, c.y, got, c.want)
+		}
+	}
+	// A header or a footer needs its margin.
+	for _, o := range []PrintOptions{
+		{Paper: gfx.Size{W: 400, H: 1000}, Header: func(int, int) Node { return div() }},
+		{Paper: gfx.Size{W: 400, H: 1000}, Margin: layout.Insets{Top: 50}, Footer: func(int, int) Node { return div() }},
+	} {
+		if _, err := Paginate(div(), o); err == nil || !strings.Contains(err.Error(), "margin") {
+			t.Errorf("a header or footer without its margin: err = %v", err)
 		}
 	}
 }
