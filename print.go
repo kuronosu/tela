@@ -187,9 +187,11 @@ var errNoDocument = errors.New("tela: a nil *Document; make one with tela.Pagina
 //     break-before-avoid, break-after-avoid and break-inside-avoid avoid
 //     one. A box too tall for a page is cut at the page's end.
 //   - A box split across pages has its background and borders cut at the
-//     break; the margins at a break are dropped. A box's bottom padding and
-//     border stay with its last line or child: a box whose padding does not
-//     fit the page, such as a table row, goes on whole to the next one.
+//     break, and its part on a page fills the page below the break, as in
+//     a browser (a card's background and sides run to the page's end); the
+//     margins at a break are dropped. A box's bottom padding and border
+//     stay with its last line or child: a box whose padding does not fit
+//     the page, such as a table row, goes on whole to the next one.
 //   - Fixed elements are on every page; sticky ones stay where they are in
 //     the document; a scroll container prints what it shows, without
 //     scrollbars.
