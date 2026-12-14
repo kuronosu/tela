@@ -15,6 +15,7 @@ import (
 const (
 	nsSVG   = "http://www.w3.org/2000/svg"
 	nsXLink = "http://www.w3.org/1999/xlink"
+	nsXML   = "http://www.w3.org/XML/1998/namespace"
 )
 
 // Limits that keep hostile documents bounded. Parse returns ErrTooComplex
@@ -28,6 +29,7 @@ const (
 	maxRefChain    = 32      // gradient href chains, nested use instances
 	maxPoints      = 4 << 20 // path points over all shapes and clip paths
 	maxStyleText   = 1 << 20 // bytes of <style> text
+	maxTextData    = 1 << 20 // bytes of character data kept for text (text.go)
 )
 
 // ErrTooComplex is returned by Parse for documents beyond the limits on
@@ -50,6 +52,11 @@ type element struct {
 	parent   *element
 	children []*element
 
+	// texts are the character data of the element (text.go): inside text
+	// elements all of it, elsewhere what is not only white space (for
+	// tref), each before the child at its index.
+	texts []textData
+
 	decl   *decls    // parsed presentation attributes and style, see props.go
 	sheet  []cssDecl // declarations of the style sheet rules that match, in cascade order
 	styled *style    // computed style at the element's own place in the tree
@@ -64,6 +71,12 @@ func (e *element) attr(name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// textData is character data of an element, before children[before].
+type textData struct {
+	before int
+	s      string
 }
 
 // href returns the element's link: href, or xlink:href when href is absent
@@ -91,6 +104,7 @@ func decode(data []byte) (*element, error) {
 	var css strings.Builder
 	var sheets []string
 	cssLen := 0
+	inText, textLen := 0, 0 // open text elements, kept character data
 	for {
 		tok, err := d.Token()
 		if err == io.EOF {
@@ -127,7 +141,14 @@ func decode(data []byte) (*element, error) {
 					if a.Name.Local == "href" {
 						e.attrs = append(e.attrs, attr{"xlink:href", a.Value})
 					}
+				case nsXML, "xml":
+					if a.Name.Local == "space" || a.Name.Local == "lang" {
+						e.attrs = append(e.attrs, attr{"xml:" + a.Name.Local, a.Value})
+					}
 				}
+			}
+			if e.tag == "text" {
+				inText++
 			}
 			if root == nil {
 				if e.tag != "svg" {
@@ -146,6 +167,16 @@ func decode(data []byte) (*element, error) {
 					return nil, ErrTooComplex
 				}
 				css.Write(t)
+			} else if skip == 0 && len(stack) > 0 && (inText > 0 || !onlySpace(t)) {
+				if textLen += len(t); textLen > maxTextData {
+					return nil, ErrTooComplex
+				}
+				e := stack[len(stack)-1]
+				if n := len(e.texts); n > 0 && e.texts[n-1].before == len(e.children) {
+					e.texts[n-1].s += string(t)
+				} else {
+					e.texts = append(e.texts, textData{len(e.children), string(t)})
+				}
 			}
 		case xml.EndElement:
 			if skip > 0 {
@@ -158,6 +189,9 @@ func decode(data []byte) (*element, error) {
 					// ends with it.
 					sheets = append(sheets, css.String())
 					css.Reset()
+				}
+				if stack[len(stack)-1].tag == "text" {
+					inText--
 				}
 				stack = stack[:len(stack)-1]
 			}
@@ -178,6 +212,16 @@ func decode(data []byte) (*element, error) {
 		}
 	}
 	return root, nil
+}
+
+// onlySpace reports whether b is XML white space only.
+func onlySpace(b []byte) bool {
+	for _, c := range b {
+		if !isSpace(c) {
+			return false
+		}
+	}
+	return true
 }
 
 // isCSS reports whether a <style> element holds CSS: no type, or
