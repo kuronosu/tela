@@ -75,6 +75,18 @@ import (
 // empty. The last page ends where the document does: at the end of a
 // page's content area when the document is shorter.
 //
+// Boxes side by side (the items of a flex row, the cells of a grid row)
+// break at the page's one cut, in a gap of every column. Chromium breaks
+// each of them on its own (parallel flows): a box beside a split one that
+// ends a little after the break stays whole on the page, a column of text
+// beside it fills the page, and the next page starts each column where it
+// broke, with what follows the row after its tallest rest. Here such a
+// box goes on to the next page from the cut, and an atom across it, or a
+// last line the widows keep, moves the page's end to a gap before it,
+// often before the row. Columns that break apart would make a page more
+// than one cut of the layout: a slice and a shift per column, and another
+// for what follows the row.
+//
 // # Painting
 //
 // A page is the frame composed with the root's content moved up by the
