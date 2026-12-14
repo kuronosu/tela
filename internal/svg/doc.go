@@ -100,7 +100,7 @@ type textSource struct {
 	root   *element
 	ids    map[string]*element
 	cycles map[*element]uint8
-	cuts   map[*element]uint8
+	cuts   map[cutKey]uint8
 	st     style
 	vp     viewport
 	rect   gfx.Rect

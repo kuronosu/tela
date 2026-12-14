@@ -201,3 +201,16 @@ func TestBlendAndIsolation(t *testing.T) {
 		t.Errorf("a document with blend modes is drawn isolated:\n%s", l)
 	}
 }
+
+func TestMarkerCycleThroughUse(t *testing.T) {
+	// usvg copies a use's target: the copy in marker1 draws marker2,
+	// whose copy draws no marker (its references close cycles).
+	src := `<marker id="m1" markerWidth="6" markerHeight="6"><use href="#p1"/></marker>
+<marker id="m2" markerWidth="6" markerHeight="6"><use href="#p1"/></marker>
+<defs><path id="p1" d="M1 1 5 3" stroke="#0000ff" marker-start="url(#m1)" marker-end="url(#m2)"/></defs>
+<path d="M10 10 L90 90" stroke="#008000" marker-start="url(#m1)" marker-end="url(#m2)"/>`
+	got := dump(t, svgDoc(src), Options{})
+	if n := strings.Count(got, "paint=#0000ff"); n != 3 {
+		t.Errorf("the marker path is stroked %d times, want 3:\n%s", n, got)
+	}
+}
