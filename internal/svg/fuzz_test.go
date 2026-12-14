@@ -41,7 +41,7 @@ func FuzzParse(f *testing.F) {
 		`<svg><path id="p" d="M0 0 C 1e9 1e9 -1e9 1e9 0 0"/><text><textPath href="#p" startOffset="-1e9">abc</textPath></text></svg>`,
 		`<svg><text id="t" textLength="1e30" lengthAdjust="spacingAndGlyphs" writing-mode="tb">x<tref href="#t"/></text></svg>`,
 		`<svg><clipPath id="c"><text font-size="1e9" text-decoration="underline overline line-through">W</text></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`,
-		`<svg><text style="font: italic small-caps bold condensed 1e-9px/1 serif; font-variation-settings: 'wght' 1e9" xml:space="preserve">	‮لا x</text></svg>`,
+		"<svg><text style=\"font: italic small-caps bold condensed 1e-9px/1 serif; font-variation-settings: 'wght' 1e9\" xml:space=\"preserve\">\t\u202e\u0644\u0627 x</text></svg>",
 	} {
 		f.Add([]byte(s))
 	}
