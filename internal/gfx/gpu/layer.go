@@ -186,13 +186,15 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 		// The content of a layer with filters is kept up to their reach
 		// beyond the pixels composited, and beyond the clip (which cuts
 		// the filtered result): the passes of a blur and of the filters
-		// after it read it there.
+		// after it read it there. As far as the rasterizer keeps it: a
+		// fixed distance beyond the target (raster.FilterSurface), however
+		// many filters, and layers around it, add up their reach.
 		first := len(e.dfs)
 		e.prepareFilters(c.Filters, &st.ctm)
 		nf = len(e.dfs) - first
 		rx, ry := filtersReach(e.dfs[first:])
 		lim = growXY(st.bound, rx, ry).Intersect(e.devBounds(e.contentBounds(i)))
-		surf = growXY(comp, rx, ry)
+		surf = raster.FilterSurface(comp, rx, ry, e.target)
 		in = surf.Intersect(lim)
 	}
 	fail := func(what string) {

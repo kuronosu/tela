@@ -245,9 +245,10 @@
 //   - A layer with filters renders its content over the region grown by the
 //     filters' device reach (DisplayList.Visit grows the root-space region
 //     by LayerReach likewise), and every pass of every filter runs over the
-//     composited pixels grown by the total reach, so the values a pass reads
-//     never depend on the region. A region therefore costs its area grown by
-//     the reach: tiles under a large blur redo work their neighbors do too.
+//     composited pixels grown by the total reach, cut at a fixed distance
+//     beyond the destination (filterCut), so the values a pass reads never
+//     depend on the region. A region therefore costs its area grown by the
+//     reach: tiles under a large blur redo work their neighbors do too.
 //   - Shadows cut their Gaussian at a fixed number of standard deviations
 //     and choose their quadrature nodes from the geometry alone; the zone a
 //     region evaluates only limits which pixels are computed.
