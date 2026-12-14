@@ -698,6 +698,14 @@ func (b *Builder) list() *DisplayList {
 		return d
 	}
 	d.cmds = append(make([]Command, 0, n), b.cmds...)
+	for _, c := range d.cmds {
+		if l, ok := c.(PushLayer); ok {
+			if _, g := GraphBounds(l.Filters); g || (l.Mask.List != nil && l.Mask.List.graphs) {
+				d.graphs = true
+				break
+			}
+		}
+	}
 	d.bounds = append(make([]Rect, 0, n), b.bounds...)
 	// match and srcs share one allocation.
 	srcs := -1

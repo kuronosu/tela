@@ -279,6 +279,80 @@ func TestGraphRegionIndependent(t *testing.T) {
 	}
 }
 
+// TestGraphInMask checks that a graph in the list of a mask, or in the
+// feImage list of a graph in one, at any depth, makes Render draw the list
+// on one goroutine, which evaluates it once, as one of the list itself
+// does: in bands, each would evaluate all of it. The pixels are those of
+// every band split and region.
+func TestGraphInMask(t *testing.T) {
+	r := gfx.Rect{X1: 300, Y1: 300}
+	noise := graphOf(r, false, gfx.FeTurbulence{BaseFreqX: 0.03, BaseFreqY: 0.05, Octaves: 2, Seed: 5})
+	build := func(draw func(b *gfx.Builder)) *gfx.DisplayList {
+		b := gfx.NewBuilder()
+		draw(b)
+		return b.Finish()
+	}
+	graphLayer := func(b *gfx.Builder) {
+		b.PushLayer(1, gfx.SrcOver, noise)
+		b.FillRect(r, gfx.Black)
+		b.PopLayer()
+	}
+	plain := build(func(b *gfx.Builder) { b.FillRect(r, gfx.Black.WithAlpha(0.7)) })
+	inMask := build(graphLayer)
+	inImage := build(func(b *gfx.Builder) {
+		b.PushLayer(1, gfx.SrcOver, graphOf(r, false, gfx.FeImage{List: inMask}))
+		b.FillRect(r, gfx.Black)
+		b.PopLayer()
+	})
+	nested := build(func(b *gfx.Builder) {
+		b.PushMaskLayer(gfx.Mask{List: inMask}, 1, gfx.SrcOver)
+		b.FillRect(r, gfx.Black)
+		b.PopLayer()
+	})
+	masked := func(mask *gfx.DisplayList) *gfx.DisplayList {
+		return build(func(b *gfx.Builder) {
+			b.FillRect(gfx.Rect{X1: 400, Y1: 400}, gfx.Color{G: 0.4, B: 0.8, A: 1})
+			b.PushTransform(gfx.Translate(30, 40))
+			b.PushMaskLayer(gfx.Mask{List: mask, Mode: gfx.MaskLuminance}, 0.9, gfx.SrcOver)
+			b.FillRect(r, gfx.Color{R: 1, G: 0.6, A: 1})
+			b.PopLayer()
+			b.PopTransform()
+		})
+	}
+	for _, c := range []struct {
+		name   string
+		mask   *gfx.DisplayList
+		graphs bool
+	}{{"plain", plain, false}, {"graph", inMask, true}, {"feImage", inImage, true}, {"nested", nested, true}} {
+		dl := masked(c.mask)
+		if dl.HasGraphs() != c.graphs {
+			t.Fatalf("%s: HasGraphs() = %v", c.name, dl.HasGraphs())
+		}
+		ref := image.NewRGBA(image.Rect(0, 0, 400, 400))
+		Render(ref, dl, Options{Workers: 1})
+		rd := NewRenderer()
+		rd.tune.bandRows = 16
+		got := image.NewRGBA(ref.Rect)
+		rd.Render(got, dl, Options{Workers: 4})
+		if banded := rd.par != nil; banded == c.graphs {
+			t.Errorf("%s: rendered in bands: %v", c.name, banded)
+		}
+		region := image.Rect(50, 130, 320, 171)
+		part := image.NewRGBA(ref.Rect)
+		rd.Render(part, dl, Options{Workers: 4, Region: region})
+		for y := range 400 {
+			for x := range 400 {
+				if gpx(got, x, y) != gpx(ref, x, y) {
+					t.Fatalf("%s: pixel (%d, %d) = %v, one goroutine %v", c.name, x, y, gpx(got, x, y), gpx(ref, x, y))
+				}
+				if image.Pt(x, y).In(region) && gpx(part, x, y) != gpx(ref, x, y) {
+					t.Fatalf("%s, region %v: pixel (%d, %d) = %v, full render %v", c.name, region, x, y, gpx(part, x, y), gpx(ref, x, y))
+				}
+			}
+		}
+	}
+}
+
 // Hostile graphs (huge regions, kernels, radii, octaves, standard
 // deviations) cost bounded memory and time: the resolution policy lowers
 // the resolution of what would exceed its limits.
