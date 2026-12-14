@@ -113,7 +113,7 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	// A float32 minus its whole part is a float32.
 	fm := gfx.Affine{m[0], m[1], m[2], m[3], float32(tx - ix), float32(ty - iy)}
 	org := image.Pt(int(ix), int(iy))
-	if e.coverEdges(p, style, pe, st, org, &fm) {
+	if !st.exact && e.coverEdges(p, rule, style, pe, st, org, &fm) {
 		return
 	}
 	key := coverKey{path: r.pathID(p), rule: rule, tol: math.Float32bits(raster.FlattenTolerance)}

@@ -224,6 +224,7 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 	e.layers = append(e.layers, rec)
 	st.layer = len(e.layers) - 1
 	st.scissor, st.bound, st.clip, st.mask, st.surf = in, lim, -1, -1, surf
+	st.exact = st.exact || showsClear(c.Filters)
 	e.lim = lim
 	if graph {
 		e.drawGraph(i, clips, comp)
@@ -235,6 +236,22 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 		// color matrix can make transparent pixels visible).
 		st.skip = true
 	}
+}
+
+// showsClear reports whether the filters fs give a transparent pixel, or
+// one of a level of alpha, a color: a color matrix whose alpha row adds a
+// constant or reads the color (whole at any alpha, unpremultiplied). Under
+// it a pixel that a shape's edges cover by a level where the rasterizer
+// covers none (they differ by a level or two, ADR-326) would show, so the
+// shapes there take the atlas (ADR-333). Filter graphs are the
+// rasterizer's (drawGraph).
+func showsClear(fs []gfx.Filter) bool {
+	for _, f := range fs {
+		if m, ok := f.(gfx.ColorMatrix); ok && (m.M[15] != 0 || m.M[16] != 0 || m.M[17] != 0 || m.M[19] != 0) {
+			return true
+		}
+	}
+	return false
 }
 
 // isGraph reports whether the filters of a layer are filter graphs (the

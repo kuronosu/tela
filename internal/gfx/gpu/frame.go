@@ -71,7 +71,8 @@ type Frame struct {
 	// Edges holds the edges of the shapes whose coverage the quad shader
 	// computes (FlagCoverEdges), EdgeSize float32 values each: a line from
 	// (x0, y0) to (x1, y1) in device pixels relative to the origin of the
-	// instance that reads it, on the rasterizer's 1/256 pixel grid.
+	// instance that reads it, on the rasterizer's 1/256 pixel grid but
+	// where contours cross (overlap.go).
 	Edges []float32
 	// Unsupported names what the display list holds that this device
 	// cannot draw, each once, in the order met: a command name with the

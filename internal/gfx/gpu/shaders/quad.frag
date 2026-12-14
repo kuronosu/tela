@@ -3,7 +3,7 @@
 // Fragment shader of the quad pipeline (ADR-282): rectangles and rounded
 // rectangles with analytic coverage, rounded-rectangle shadows in closed
 // form, coverage read from the atlas (glyphs, paths, strokes) or computed
-// from the edges of a convex polygon (ADR-326), solid and
+// from the edges of a polygon (ADR-326, ADR-333), solid and
 // gradient paints, images, image patterns and sprites, one anti-aliased
 // clip shape and one clip mask; and the pixels of a layer or of a filtered
 // backdrop, with an opacity, a mask and a blend mode (a Porter-Duff operator
@@ -71,7 +71,7 @@ layout(set = 0, binding = 2) uniform sampler2D ramps;
 layout(set = 0, binding = 3) uniform sampler2DArray coverage;
 layout(set = 0, binding = 4) uniform sampler2DArray sprites;
 
-// The edges of the convex polygons whose coverage is computed here: a line
+// The edges of the polygons whose coverage is computed here: a line
 // from xy to zw, relative to the origin of the instance that reads it.
 layout(std430, set = 0, binding = 6) readonly buffer Edges {
     vec4 items[];
@@ -269,7 +269,8 @@ float edgeArea(vec2 a, vec2 b) {
 // (relative to the origin) by the polygon of count edges from first on: the
 // area of the pixel inside it, the sum of the edges' terms of the
 // rasterizer's accumulation. Its winding is 0 or the same ±1 everywhere (a
-// monotone polygon, edges.go), so the rule does not matter.
+// monotone polygon, or the boundary of a union: edges.go, overlap.go), so
+// the rule does not matter.
 float edgeCover(int first, int count, vec2 px) {
     float a = 0.0;
     for (int i = first; i < first + count; i++) {

@@ -7,7 +7,12 @@ import (
 	"math/rand"
 	"testing"
 
+	"golang.org/x/image/font/sfnt"
+	"golang.org/x/image/math/fixed"
+
+	"github.com/kuronosu/tela/internal/assets/fonts/inter"
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/gfxtest"
 	"github.com/kuronosu/tela/internal/gfx/raster"
 )
 
@@ -123,38 +128,47 @@ func edgeCoverageOf(t *testing.T, f *Frame, rect image.Rectangle) (cov []uint8, 
 	return cov, edges, atlas, fills
 }
 
-// convexCase is a shape of TestEdgeCoverage: a path filled, or stroked with
-// style, under a transform.
-type convexCase struct {
-	name  string
-	path  gfx.Path
-	style *gfx.StrokeStyle
-	m     gfx.Affine
+// edgeCase is a shape of TestEdgeCoverage: a path filled with rule, or
+// stroked with style, under a transform; class names its kind.
+type edgeCase struct {
+	name, class string
+	path        gfx.Path
+	rule        gfx.FillRule
+	style       *gfx.StrokeStyle
+	m           gfx.Affine
+}
+
+// randomTransform returns one of the transforms of the shapes of
+// TestEdgeCoverage around c: none, scales, rotations, skews, plus a
+// fractional translation.
+func randomTransform(rng *rand.Rand, c gfx.Point) gfx.Affine {
+	t := gfx.Translate(rng.Float32()*3, rng.Float32()*3)
+	var m gfx.Affine
+	switch rng.Intn(5) {
+	case 0:
+		m = gfx.Identity
+	case 1:
+		s := 1 + float32(rng.Intn(3))*0.5
+		m = gfx.Scale(s, s)
+	case 2:
+		m = gfx.RotateAbout(rng.Float32()*6.3, c)
+	case 3:
+		m = gfx.Affine{1, 0.2 * rng.Float32(), 0.4*rng.Float32() - 0.2, 1, 0, 0}
+	default:
+		m = gfx.Scale(1+rng.Float32(), 0.5+rng.Float32())
+	}
+	return t.Mul(m)
 }
 
 // randomConvex returns n convex shapes: polygons, circles and ellipses,
 // rectangles, and lines stroked with every cap, from a pixel to hundreds of
 // pixels, at fractional positions, under scales, rotations and skews.
-func randomConvex(rng *rand.Rand, n int) []convexCase {
-	var out []convexCase
-	transforms := func(c gfx.Point) gfx.Affine {
-		switch rng.Intn(5) {
-		case 0:
-			return gfx.Identity
-		case 1:
-			s := 1 + float32(rng.Intn(3))*0.5
-			return gfx.Scale(s, s)
-		case 2:
-			return gfx.RotateAbout(rng.Float32()*6.3, c)
-		case 3:
-			return gfx.Affine{1, 0.2 * rng.Float32(), 0.4*rng.Float32() - 0.2, 1, 0, 0}
-		}
-		return gfx.Scale(1+rng.Float32(), 0.5+rng.Float32())
-	}
+func randomConvex(rng *rand.Rand, n int) []edgeCase {
+	var out []edgeCase
 	for i := range n {
 		size := float32(math.Pow(2, rng.Float64()*8.5)) // 1 to 360 px
 		cx, cy := 20+rng.Float32()*400, 20+rng.Float32()*300
-		var c convexCase
+		c := edgeCase{class: "convex"}
 		switch i % 5 {
 		case 0: // a regular polygon, with a random start
 			k := 3 + rng.Intn(10)
@@ -187,87 +201,300 @@ func randomConvex(rng *rand.Rand, n int) []convexCase {
 			c.style = &st
 			c.name = fmt.Sprintf("line(%v)", st.Cap)
 		}
-		c.m = gfx.Translate(rng.Float32()*3, rng.Float32()*3).Mul(transforms(gfx.Point{X: cx, Y: cy}))
+		c.m = randomTransform(rng, gfx.Point{X: cx, Y: cy})
 		out = append(out, c)
 	}
 	return out
 }
 
-// TestEdgeCoverage compares the coverage the shader computes from edges
-// with the rasterizer's own, for convex shapes of every kind: within a level
-// but for a few pixels, and never more than two.
-func TestEdgeCoverage(t *testing.T) {
-	rng := rand.New(rand.NewSource(7))
-	var total, over1, worst, drawn, oriented int
-	for i, c := range randomConvex(rng, 400) {
+// randomOverlapping returns n shapes that are not one monotone polygon,
+// whose contours cross, nest or touch: star polygons and concave stars,
+// rings of two ellipses of either turn (some crossing), strokes of closed
+// shapes, of polylines with every join and cap (sharp turns, crossings),
+// of dashed paths and of curves that loop, and closed curves that cross
+// themselves; with either rule, from a few pixels to hundreds, under the
+// transforms of randomTransform.
+func randomOverlapping(rng *rand.Rand, n int) []edgeCase {
+	var out []edgeCase
+	pt := func(x, y float64) gfx.Point { return gfx.Point{X: float32(x), Y: float32(y)} }
+	randomStyle := func(size float32) *gfx.StrokeStyle {
+		st := gfx.NewStrokeStyle(0.3 + rng.Float32()*size*float32(0.02+0.3*rng.Float64()))
+		st.Join, st.Cap = gfx.LineJoin(rng.Intn(3)), gfx.LineCap(rng.Intn(3))
+		if rng.Intn(4) == 0 {
+			st.MiterLimit = 1 + 9*rng.Float32()
+		}
+		return &st
+	}
+	for i := range n {
+		size := float32(math.Pow(2, 2+rng.Float64()*6.5)) // 4 to 360 px
+		cx, cy := 20+rng.Float64()*400, 20+rng.Float64()*300
+		sz := float64(size)
+		c := edgeCase{rule: gfx.FillRule(rng.Intn(2))}
+		switch i % 7 {
+		case 0: // a star polygon {k/j}, or a concave star of 2k points
+			k := 5 + rng.Intn(8)
+			a0 := rng.Float64() * 6.3
+			var js []int // the steps that trace one loop through every point
+			for j := 2; 2*j < k; j++ {
+				if a, b := k, j; func() bool {
+					for b != 0 {
+						a, b = b, a%b
+					}
+					return a == 1
+				}() {
+					js = append(js, j)
+				}
+			}
+			if rng.Intn(2) == 0 && len(js) > 0 {
+				j := js[rng.Intn(len(js))]
+				for v := range k {
+					a := a0 + 2*math.Pi*float64(v*j)/float64(k)
+					if p := pt(cx+sz*math.Cos(a), cy+sz*math.Sin(a)); v == 0 {
+						c.path.MoveTo(p)
+					} else {
+						c.path.LineTo(p)
+					}
+				}
+				c.name = fmt.Sprintf("star{%d/%d}", k, j)
+			} else {
+				inner := 0.2 + 0.6*rng.Float64()
+				for v := range 2 * k {
+					r := sz
+					if v%2 == 1 {
+						r *= inner
+					}
+					a := a0 + math.Pi*float64(v)/float64(k)
+					if p := pt(cx+r*math.Cos(a), cy+r*math.Sin(a)); v == 0 {
+						c.path.MoveTo(p)
+					} else {
+						c.path.LineTo(p)
+					}
+				}
+				c.name = fmt.Sprintf("star%d", k)
+			}
+			c.path.Close()
+			c.class = "star"
+		case 1: // two ellipses, the inner one either way, maybe off center
+			c.path.AddEllipse(pt(cx, cy), size, size*(0.4+0.6*rng.Float32()))
+			off := 0.0
+			if rng.Intn(3) == 0 {
+				off = sz * rng.Float64() // crossing the outer one, at times
+			}
+			r := sz * (0.2 + 0.75*rng.Float64())
+			sweep := 2 * math.Pi
+			if rng.Intn(2) == 0 {
+				sweep = -sweep
+			}
+			c.path.AddArc(gfx.Arc{Center: pt(cx+off, cy), Radii: pt(r, r*(0.5+0.5*rng.Float64())), SweepAngle: float32(sweep)}, 0)
+			c.path.Close()
+			c.name, c.class = fmt.Sprintf("ring(%v, %+.0f)", c.rule, sweep), "ring"
+		case 2: // a closed shape stroked: a ring of its own
+			switch rng.Intn(3) {
+			case 0:
+				c.path.AddEllipse(pt(cx, cy), size, size*(0.3+0.7*rng.Float32()))
+			case 1:
+				c.path.AddRRect(gfx.NewRRect(gfx.RectXYWH(float32(cx), float32(cy), size, size*(0.3+rng.Float32())), size*0.3*rng.Float32()))
+			default:
+				k := 3 + rng.Intn(6)
+				for v := range k {
+					a := 2 * math.Pi * float64(v) / float64(k)
+					if p := pt(cx+sz*math.Cos(a), cy+sz*math.Sin(a)); v == 0 {
+						c.path.MoveTo(p)
+					} else {
+						c.path.LineTo(p)
+					}
+				}
+				c.path.Close()
+			}
+			c.style, c.class, c.name = randomStyle(size), "stroked ring", "closed stroke"
+		case 3: // a polyline stroked: sharp turns, crossings
+			k := 3 + rng.Intn(10)
+			for v := range k {
+				if p := pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()); v == 0 {
+					c.path.MoveTo(p)
+				} else {
+					c.path.LineTo(p)
+				}
+			}
+			c.style, c.class = randomStyle(size), "polyline"
+			c.name = fmt.Sprintf("polyline%d(%v, %v)", k, c.style.Join, c.style.Cap)
+		case 4: // dashes of a line, a polyline, an ellipse or a curve
+			switch rng.Intn(4) {
+			case 0:
+				c.path.MoveTo(pt(cx, cy))
+				a := rng.Float64() * 6.3
+				c.path.LineTo(pt(cx+sz*math.Cos(a), cy+sz*math.Sin(a)))
+			case 1:
+				c.path.MoveTo(pt(cx, cy))
+				for range 2 + rng.Intn(4) {
+					c.path.LineTo(pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()))
+				}
+			case 2:
+				c.path.AddEllipse(pt(cx, cy), size, size*(0.3+0.7*rng.Float32()))
+			default:
+				c.path.MoveTo(pt(cx, cy))
+				c.path.CubicTo(pt(cx+sz*rng.Float64(), cy-sz*rng.Float64()), pt(cx-sz*rng.Float64(), cy+sz*rng.Float64()), pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()))
+			}
+			c.style = randomStyle(size)
+			d := 0.5 + 8*rng.Float32()
+			c.style.Dashes = []float32{d, 0.5 + 6*rng.Float32()}
+			if rng.Intn(3) == 0 {
+				c.style.Dashes = append(c.style.Dashes, d*rng.Float32(), 1+3*rng.Float32())
+			}
+			c.style.DashOffset = 10 * rng.Float32()
+			c.class, c.name = "dashes", fmt.Sprintf("dashes%v", c.style.Dashes)
+		case 5: // a curve stroked, which may loop
+			c.path.MoveTo(pt(cx, cy))
+			c.path.CubicTo(pt(cx+sz*rng.Float64(), cy-sz*rng.Float64()), pt(cx-sz*rng.Float64(), cy+sz*rng.Float64()), pt(cx+sz*rng.Float64(), cy+0.5*sz*rng.Float64()))
+			if rng.Intn(2) == 0 {
+				c.path.QuadTo(pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()), pt(cx, cy+sz*rng.Float64()))
+			}
+			c.style, c.class, c.name = randomStyle(size), "curve", "curve stroked"
+		default: // closed curves that cross themselves, one or two loops
+			for range 1 + rng.Intn(2) {
+				c.path.MoveTo(pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()))
+				for range 2 + rng.Intn(3) {
+					c.path.CubicTo(pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()), pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()), pt(cx+sz*rng.Float64(), cy+sz*rng.Float64()))
+				}
+				c.path.Close()
+			}
+			c.class, c.name = "blob", fmt.Sprintf("blob(%v)", c.rule)
+		}
+		c.m = randomTransform(rng, pt(cx, cy))
+		out = append(out, c)
+	}
+	return out
+}
+
+// edgeStats counts what checkEdgeCases found for a class of shapes.
+type edgeStats struct {
+	shapes, drawn, atlas, oriented int
+	pixels, partial, over1, worst  int
+	zero                           int // empty on one side only
+}
+
+// checkEdgeCases draws every case alone and compares the coverage of those
+// drawn from edges with the rasterizer's own, failing the test for any
+// pixel more than two levels off. It returns the counts by class.
+func checkEdgeCases(t *testing.T, cases []edgeCase) map[string]*edgeStats {
+	t.Helper()
+	stats := map[string]*edgeStats{}
+	size := image.Pt(1400, 1100)
+	var e Encoder
+	var k raster.Masker
+	for i, c := range cases {
+		sc := stats[c.class]
+		if sc == nil {
+			sc = &edgeStats{}
+			stats[c.class] = sc
+		}
+		sc.shapes++
 		b := gfx.NewBuilder()
 		b.PushTransform(c.m)
 		if c.style != nil {
 			b.StrokePath(c.path, *c.style, gfx.Black)
 		} else {
-			b.FillPath(c.path, gfx.NonZero, gfx.Black)
+			b.FillPath(c.path, c.rule, gfx.Black)
 		}
 		b.PopTransform()
-		dl := b.Finish()
-		size := image.Pt(1400, 1100)
-		var e Encoder
-		f := e.Encode(dl, size, Options{})
-		rect := image.Rectangle{Max: size}
+		f := e.Encode(b.Finish(), size, Options{})
+		// The pixels the shape may touch.
+		path, rule := c.path, c.rule
+		if c.style != nil {
+			path, rule = k.StrokeOutline(c.path, *c.style, c.m), gfx.NonZero
+		}
+		rect := pathPixels(&c.m, path).Inset(-2).Intersect(image.Rectangle{Max: size})
 		got, edges, atlas, _ := edgeCoverageOf(t, f, rect)
+		e.EndFrame()
 		if edges == 0 && atlas == 0 {
 			continue // a rectangle drawn as one, or nothing that shows
 		}
-		if edges == 0 || atlas != 0 {
-			t.Errorf("%d %s: %d instances from edges, %d from the atlas", i, c.name, edges, atlas)
+		if atlas != 0 {
+			if edges != 0 {
+				t.Errorf("%d %s: %d instances from edges, %d from the atlas", i, c.name, edges, atlas)
+			}
+			sc.atlas++
 			continue
 		}
-		drawn++
-		for i := range instances(f) {
-			bd, a := floats(f, i, SlotBounds), floats(f, i, SlotShape)
-			if head(f, i)[0]&FlagCoverEdges == FlagCoverEdges && (a[0] != bd[0] || a[1] != bd[1]) {
-				oriented++
+		sc.drawn++
+		for j := range instances(f) {
+			bd, a := floats(f, j, SlotBounds), floats(f, j, SlotShape)
+			if head(f, j)[0]&FlagCoverEdges == FlagCoverEdges && (a[0] != bd[0] || a[1] != bd[1]) {
+				sc.oriented++
+				break
 			}
 		}
 		want := make([]uint8, len(got))
-		var k raster.Masker
-		path := c.path
-		if c.style != nil {
-			path = k.StrokeOutline(c.path, *c.style, c.m)
-		}
-		k.Fill(want, rect, c.m, path, gfx.NonZero)
+		k.Fill(want, rect, c.m, path, rule)
+		k.EndFrame()
+		bad := 0
 		for j := range got {
 			d := int(got[j]) - int(want[j])
 			if d < 0 {
 				d = -d
 			}
 			if want[j] != 0 || got[j] != 0 {
-				total++
+				sc.pixels++
+			}
+			if (want[j] != 0 && want[j] != 255) || (got[j] != 0 && got[j] != 255) {
+				sc.partial++
 			}
 			if d > 1 {
-				over1++
+				sc.over1++
 			}
-			if d > worst {
-				worst = d
-				if d > 2 {
-					t.Errorf("%d %s: pixel %d,%d: %d from edges, %d by the rasterizer", i, c.name, j%rect.Dx(), j/rect.Dx(), got[j], want[j])
-				}
+			if (want[j] == 0) != (got[j] == 0) {
+				sc.zero++
+			}
+			sc.worst = max(sc.worst, d)
+			if d > 2 && bad < 3 {
+				bad++
+				t.Errorf("%d %s: pixel %d,%d: %d from edges, %d by the rasterizer", i, c.name, j%rect.Dx(), j/rect.Dx(), got[j], want[j])
 			}
 		}
 	}
-	t.Logf("%d shapes from edges (%d in a parallelogram of their own), %d pixels covered: %d differ by more than a level, the largest difference is %d", drawn, oriented, total, over1, worst)
-	if drawn < 300 {
-		t.Errorf("only %d shapes of 400 drawn from edges", drawn)
+	return stats
+}
+
+// TestEdgeCoverage compares the coverage the shader computes from edges
+// with the rasterizer's own, for convex shapes of every kind and for shapes
+// whose contours cross, nest or touch (ADR-333): within a level but for a
+// few pixels, and never more than two.
+func TestEdgeCoverage(t *testing.T) {
+	rng := rand.New(rand.NewSource(7))
+	convex := checkEdgeCases(t, randomConvex(rng, 400))["convex"]
+	if convex.drawn < 300 || convex.atlas != 0 {
+		t.Errorf("only %d shapes of 400 drawn from edges, %d through the atlas", convex.drawn, convex.atlas)
 	}
-	if oriented < 50 {
-		t.Errorf("only %d shapes in a parallelogram of their own", oriented)
+	if convex.oriented < 50 {
+		t.Errorf("only %d shapes in a parallelogram of their own", convex.oriented)
 	}
-	if share := float64(over1) / float64(total); share > 1e-4 {
-		t.Errorf("%.4f%% of the pixels differ by more than a level", 100*share)
+	stats := checkEdgeCases(t, randomOverlapping(rng, 700))
+	for _, class := range []string{"convex", "star", "ring", "stroked ring", "polyline", "dashes", "curve", "blob"} {
+		sc := stats[class]
+		if class == "convex" {
+			sc = convex
+		}
+		t.Logf("%-12s %3d of %3d from edges (%2d through the atlas, %3d in a parallelogram), %7d pixels covered, %6d in part: %3d differ by more than a level, %3d are empty on one side only, the largest difference is %d",
+			class, sc.drawn, sc.shapes, sc.atlas, sc.oriented, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
+		// Dense dashes (more than maxShapeEdges points, or outlines that
+		// overlap more than maxUnionCuts times) go through the atlas.
+		if sc.drawn < sc.shapes*85/100 {
+			t.Errorf("%s: only %d of %d shapes drawn from edges", class, sc.drawn, sc.shapes)
+		}
+		// Convex shapes have 0.18% of their pixels in part (neither empty
+		// nor full) more than a level off.
+		if share := float64(sc.over1) / float64(sc.partial); share > 0.003 {
+			t.Errorf("%s: %.3f%% of the pixels in part differ by more than a level", class, 100*share)
+		}
+	}
+	if share := float64(convex.over1) / float64(convex.pixels); share > 1e-4 {
+		t.Errorf("convex: %.4f%% of the pixels differ by more than a level", 100*share)
 	}
 }
 
-// TestEdgeShapes checks which paths are drawn from their edges: convex
-// polygons, curves and lines, and not what can overlap itself or has holes.
+// TestEdgeShapes checks which paths are drawn from their edges: every
+// kind (ADR-326, ADR-333), but for outlines that run twice along a line the
+// same way, and paths whose edges meet too often.
 func TestEdgeShapes(t *testing.T) {
 	poly := func(pts ...float32) gfx.Path {
 		var p gfx.Path
@@ -281,7 +508,7 @@ func TestEdgeShapes(t *testing.T) {
 		p.Close()
 		return p
 	}
-	var circle, two, arc, polyline, dot gfx.Path
+	var circle, two, arc, polyline, dot, ring, seam, doubled, hatch gfx.Path
 	circle.AddCircle(gfx.Point{X: 50, Y: 50}, 30)
 	two.AddCircle(gfx.Point{X: 30, Y: 30}, 10)
 	two.AddCircle(gfx.Point{X: 70, Y: 30}, 10)
@@ -291,6 +518,29 @@ func TestEdgeShapes(t *testing.T) {
 	polyline.LineTo(gfx.Point{X: 90, Y: 10})
 	dot.MoveTo(gfx.Point{X: 20, Y: 20})
 	dot.LineTo(gfx.Point{X: 20, Y: 20})
+	ring.AddCircle(gfx.Point{X: 50, Y: 50}, 40)
+	ring.AddCircle(gfx.Point{X: 50, Y: 50}, 20) // the same way round
+	// A canvas ring: arc(), then arc() the other way, no moveTo between.
+	seam.AddArc(gfx.Arc{Center: gfx.Point{X: 50, Y: 50}, Radii: gfx.Point{X: 40, Y: 40}, SweepAngle: 2 * math.Pi}, 0)
+	seam.AddArc(gfx.Arc{Center: gfx.Point{X: 50, Y: 50}, Radii: gfx.Point{X: 20, Y: 20}, SweepAngle: -2 * math.Pi}, 0)
+	seam.Close()
+	for range 2 {
+		doubled.MoveTo(gfx.Point{X: 10, Y: 10})
+		doubled.LineTo(gfx.Point{X: 90, Y: 20})
+		doubled.LineTo(gfx.Point{X: 40, Y: 80})
+		doubled.Close()
+	}
+	hatch.MoveTo(gfx.Point{X: 2, Y: 2})
+	for k := range 40 {
+		y := 2 + float32(k)*2.4
+		hatch.LineTo(gfx.Point{X: 98, Y: y})
+		hatch.LineTo(gfx.Point{X: 2, Y: y + 1.2})
+	}
+	for k := range 40 {
+		x := 2 + float32(k)*2.4
+		hatch.LineTo(gfx.Point{X: x, Y: 98})
+		hatch.LineTo(gfx.Point{X: x + 1.2, Y: 2})
+	}
 	var line gfx.Path
 	line.MoveTo(gfx.Point{X: 10, Y: 10})
 	line.LineTo(gfx.Point{X: 80, Y: 50})
@@ -300,39 +550,89 @@ func TestEdgeShapes(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		path  gfx.Path
+		rule  gfx.FillRule
 		style *gfx.StrokeStyle
 		edges bool
 	}{
-		{"triangle", poly(10, 10, 90, 20, 40, 80), nil, true},
-		{"triangle, the other way", poly(10, 10, 40, 80, 90, 20), nil, true},
-		{"circle", circle, nil, true},
-		{"open arc (filled: its chord closes it)", arc, nil, true},
-		{"line", line, &round, true},
-		{"line with butt caps", line, &gfx.StrokeStyle{Width: 3}, true},
-		{"a dot (a line of no length, round caps)", dot, &round, true},
-		{"the area under a curve (monotone along x)", poly(5, 90, 5, 40, 20, 60, 35, 20, 50, 55, 65, 30, 80, 70, 95, 45, 95, 90), nil, true},
-		{"a zigzag band (monotone along y)", poly(20, 5, 40, 30, 15, 60, 45, 95, 70, 95, 40, 60, 65, 30, 45, 5), nil, true},
-		{"a bow tie (monotone along x, its runs cross)", poly(10, 10, 90, 90, 90, 10, 10, 90), nil, false},
-		{"L shape (steps across inside a run)", poly(10, 10, 50, 10, 50, 40, 90, 40, 90, 80, 10, 80), nil, false},
-		{"U shape", poly(10, 10, 30, 10, 30, 70, 70, 70, 70, 10, 90, 10, 90, 90, 10, 90), nil, false},
-		{"star", poly(50, 5, 61, 40, 98, 40, 68, 62, 79, 96, 50, 75, 21, 96, 32, 62, 2, 40, 39, 40), nil, false},
-		{"pentagram (turns one way, twice around)", poly(50, 5, 79, 96, 2, 40, 98, 40, 21, 96), nil, false},
-		{"two circles", two, nil, false},
-		{"circle, stroked (a ring)", circle, &round, false},
-		{"polyline, stroked", polyline, &round, false},
-		{"dashed line", line, &dashed, false},
+		{"triangle", poly(10, 10, 90, 20, 40, 80), gfx.NonZero, nil, true},
+		{"triangle, the other way", poly(10, 10, 40, 80, 90, 20), gfx.NonZero, nil, true},
+		{"circle", circle, gfx.NonZero, nil, true},
+		{"open arc (filled: its chord closes it)", arc, gfx.NonZero, nil, true},
+		{"line", line, gfx.NonZero, &round, true},
+		{"line with butt caps", line, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, true},
+		{"a dot (a line of no length, round caps)", dot, gfx.NonZero, &round, true},
+		{"the area under a curve (monotone along x)", poly(5, 90, 5, 40, 20, 60, 35, 20, 50, 55, 65, 30, 80, 70, 95, 45, 95, 90), gfx.NonZero, nil, true},
+		{"a zigzag band (monotone along y)", poly(20, 5, 40, 30, 15, 60, 45, 95, 70, 95, 40, 60, 65, 30, 45, 5), gfx.NonZero, nil, true},
+		{"a bow tie (its runs cross)", poly(10, 10, 90, 90, 90, 10, 10, 90), gfx.NonZero, nil, true},
+		{"L shape", poly(10, 10, 50, 10, 50, 40, 90, 40, 90, 80, 10, 80), gfx.NonZero, nil, true},
+		{"U shape", poly(10, 10, 30, 10, 30, 70, 70, 70, 70, 10, 90, 10, 90, 90, 10, 90), gfx.NonZero, nil, true},
+		{"star", poly(50, 5, 61, 40, 98, 40, 68, 62, 79, 96, 50, 75, 21, 96, 32, 62, 2, 40, 39, 40), gfx.NonZero, nil, true},
+		{"pentagram", poly(50, 5, 79, 96, 2, 40, 98, 40, 21, 96), gfx.NonZero, nil, true},
+		{"pentagram, even-odd", poly(50, 5, 79, 96, 2, 40, 98, 40, 21, 96), gfx.EvenOdd, nil, true},
+		{"two circles", two, gfx.NonZero, nil, true},
+		{"a ring, even-odd", ring, gfx.EvenOdd, nil, true},
+		{"a ring filled in (nonzero, both the same way)", ring, gfx.NonZero, nil, true},
+		{"a ring with a seam", seam, gfx.NonZero, nil, true},
+		{"circle, stroked (a ring)", circle, gfx.NonZero, &round, true},
+		{"polyline, stroked", polyline, gfx.NonZero, &round, true},
+		{"dashed line", line, gfx.NonZero, &dashed, true},
+		{"a triangle twice (its edges doubled)", doubled, gfx.NonZero, nil, false},
+		{"a hatch stroked (thousands of crossings)", hatch, gfx.NonZero, &gfx.StrokeStyle{Width: 0.8}, false},
 	} {
 		b := gfx.NewBuilder()
 		if c.style != nil {
 			b.StrokePath(c.path, *c.style, gfx.Black)
 		} else {
-			b.FillPath(c.path, gfx.NonZero, gfx.Black)
+			b.FillPath(c.path, c.rule, gfx.Black)
 		}
 		var e Encoder
 		f := e.Encode(b.Finish(), image.Pt(100, 100), Options{})
 		_, edges, atlas, _ := edgeCoverageOf(t, f, image.Rect(0, 0, 100, 100))
 		if got := edges > 0; got != c.edges || (got && atlas > 0) || (!got && atlas == 0) {
 			t.Errorf("%s: %d instances from edges, %d from the atlas; want edges: %v", c.name, edges, atlas, c.edges)
+		}
+	}
+}
+
+// TestEdgesUnderFilters: under a color matrix that gives transparent pixels
+// a color, where a level of coverage the rasterizer does not give would
+// show, shapes take the atlas; under other filters, their edges.
+func TestEdgesUnderFilters(t *testing.T) {
+	shows := gfx.ColorMatrix{M: [20]float32{1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.8, 0.2}}
+	lum := gfx.ColorMatrix{M: [20]float32{15: 0.2125, 16: 0.7154, 17: 0.0721}}
+	for _, c := range []struct {
+		name    string
+		filters []gfx.Filter
+		edges   bool
+	}{
+		{"no filter", nil, true},
+		{"a blur and a grayscale", []gfx.Filter{gfx.Blur{StdDev: 2}, gfx.Grayscale(1)}, true},
+		{"a drop shadow", []gfx.Filter{gfx.DropShadow{Offset: gfx.Pt(2, 2), StdDev: 1, Color: gfx.Black}}, true},
+		{"an alpha that does not vanish", []gfx.Filter{gfx.Blur{StdDev: 1}, shows}, false},
+		{"the luminance to alpha", []gfx.Filter{lum}, false},
+	} {
+		for _, nested := range []bool{false, true} {
+			b := gfx.NewBuilder()
+			b.PushLayer(1, gfx.SrcOver, c.filters...)
+			if nested {
+				b.PushLayer(0.5, gfx.SrcOver)
+			}
+			b.FillPath(gfxtest.StarPath(50, 50, 40), gfx.NonZero, gfx.Black)
+			if nested {
+				b.PopLayer()
+			}
+			b.PopLayer()
+			var e Encoder
+			f := e.Encode(b.Finish(), image.Pt(100, 100), Options{})
+			edges := 0
+			for j := range instances(f) {
+				if head(f, j)[0]&FlagCoverEdges == FlagCoverEdges {
+					edges++
+				}
+			}
+			if got := edges > 0; got != c.edges || (!got && uploads(f) == 0) {
+				t.Errorf("%s (nested %v): %d instances from edges, %d uploads; want edges: %v", c.name, nested, edges, uploads(f), c.edges)
+			}
 		}
 	}
 }
@@ -381,5 +681,77 @@ func TestEdgesKeepNothing(t *testing.T) {
 		if d := int(got[j]) - int(want[j]); d > 2 || d < -2 {
 			t.Fatalf("a large disk: pixel %d,%d is %d, the rasterizer's %d", j%size.X, j/size.X, got[j], want[j])
 		}
+	}
+}
+
+// glyphCases returns the outlines of Inter's glyphs for the characters of s
+// as paths in em units (y down), filled with NonZero as the rasterizer
+// fills a glyph drawn as a path: large, turned or skewed, at fractional
+// positions. Inter is a variable font: many of its outlines overlap
+// themselves (the crossbar of an A, the stem and bowl of a b).
+func glyphCases(t *testing.T, rng *rand.Rand, s string) []edgeCase {
+	t.Helper()
+	f, err := sfnt.Parse(inter.Upright)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf sfnt.Buffer
+	upem := float32(f.UnitsPerEm())
+	var out []edgeCase
+	for _, r := range s {
+		gi, err := f.GlyphIndex(&buf, r)
+		if err != nil || gi == 0 {
+			t.Fatalf("no glyph for %q: %v", r, err)
+		}
+		segs, err := f.LoadGlyph(&buf, gi, fixed.I(int(f.UnitsPerEm())), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := edgeCase{class: "glyph", name: fmt.Sprintf("glyph %q", r), rule: gfx.NonZero}
+		pt := func(p fixed.Point26_6) gfx.Point {
+			return gfx.Point{X: float32(p.X) / 64 / upem, Y: float32(p.Y) / 64 / upem}
+		}
+		for _, sg := range segs {
+			switch sg.Op {
+			case sfnt.SegmentOpMoveTo:
+				c.path.MoveTo(pt(sg.Args[0]))
+			case sfnt.SegmentOpLineTo:
+				c.path.LineTo(pt(sg.Args[0]))
+			case sfnt.SegmentOpQuadTo:
+				c.path.QuadTo(pt(sg.Args[0]), pt(sg.Args[1]))
+			case sfnt.SegmentOpCubeTo:
+				c.path.CubicTo(pt(sg.Args[0]), pt(sg.Args[1]), pt(sg.Args[2]))
+			}
+		}
+		if c.path.IsEmpty() {
+			continue
+		}
+		em := 40 + 500*rng.Float32()
+		x, y := 40+300*rng.Float32(), em+40*rng.Float32()
+		m := gfx.Translate(x, y).Mul(gfx.Scale(em, em))
+		switch rng.Intn(3) {
+		case 1:
+			m = gfx.RotateAbout(rng.Float32()-0.5, gfx.Point{X: x, Y: y}).Mul(m)
+		case 2:
+			m = m.Mul(gfx.Affine{1, 0, -0.2, 1, 0, 0}) // oblique
+		}
+		c.m = m
+		out = append(out, c)
+	}
+	return out
+}
+
+// TestEdgeGlyphs compares the coverage of glyphs drawn as paths, from their
+// edges, with the rasterizer's.
+func TestEdgeGlyphs(t *testing.T) {
+	rng := rand.New(rand.NewSource(3))
+	sc := checkEdgeCases(t, glyphCases(t, rng, "AaBbCcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwXxYyZz0123456789&@#$%?!ßéñøÅæœ€"))["glyph"]
+	t.Logf("glyphs: %d of %d from edges (%d through the atlas), %d pixels covered, %d in part: %d differ by more than a level, %d are empty on one side only, the largest difference is %d",
+		sc.drawn, sc.shapes, sc.atlas, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
+	if sc.drawn != sc.shapes {
+		t.Errorf("%d glyphs of %d through the atlas", sc.atlas, sc.shapes)
+	}
+	if share := float64(sc.over1) / float64(sc.partial); share > 0.003 {
+		t.Errorf("%.3f%% of the pixels in part differ by more than a level", 100*share)
 	}
 }
