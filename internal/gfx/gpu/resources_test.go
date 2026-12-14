@@ -3,6 +3,7 @@ package gpu
 import (
 	"bytes"
 	"image"
+	"math"
 	"math/rand"
 	"reflect"
 	"testing"
@@ -623,6 +624,16 @@ func TestEncodePieces(t *testing.T) {
 	diag.LineTo(gfx.Pt(390, 371))
 	diag.LineTo(gfx.Pt(380, 395))
 	diag.Close()
+	// The area under a chart's curve: monotone along x, drawn from its
+	// edges in pieces that fold the edges left of them.
+	var chart gfx.Path
+	chart.MoveTo(gfx.Pt(12.5, 390))
+	for k := range 120 {
+		x := 12.5 + float32(k)*3.17
+		chart.LineTo(gfx.Pt(x, 200-150*float32(math.Sin(float64(k)*0.09))+float32(k%7)*3.3))
+	}
+	chart.LineTo(gfx.Pt(12.5+119*3.17, 390))
+	chart.Close()
 	var blob, loop gfx.Path
 	blob.MoveTo(gfx.Pt(20, 120))
 	blob.QuadTo(gfx.Pt(60, 0), gfx.Pt(120, 80))
@@ -657,6 +668,7 @@ func TestEncodePieces(t *testing.T) {
 		{"a blob of quadratic curves", blob, gfx.NonZero, 0},
 		{"a cubic loop", loop, gfx.EvenOdd, 0},
 		{"a disc", gfx.CirclePath(gfx.Pt(200.3, 190.7), 180), gfx.NonZero, 0.3},
+		{"the area under a curve", chart, gfx.EvenOdd, 0},
 		{"a star", gfxtest.StarPath(200, 200, 190), gfx.EvenOdd, 0},
 		{"a small star", gfxtest.StarPath(30, 30, 20.5), gfx.NonZero, 0},
 	}

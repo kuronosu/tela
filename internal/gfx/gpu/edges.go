@@ -94,10 +94,16 @@ type edgeScratch struct {
 	// the pieces of the shape.
 	edges  []fixPt // pairs: from, to
 	pieces []edgePiece
+	// Scratch of monotone: the steps along the axis, and the two runs.
+	du         []int64
+	runA, runB []fixPt
 }
 
 // point adds a point of the flattened polygon.
 func (s *edgeScratch) point(v gfx.Verb, pt gfx.Point) {
+	if !s.ok {
+		return
+	}
 	switch v {
 	case gfx.MoveTo:
 		if s.moves++; s.moves > 1 {
@@ -117,7 +123,7 @@ func (s *edgeScratch) point(v gfx.Verb, pt gfx.Point) {
 		return
 	}
 	x, y := apply(&s.m, pt.X, pt.Y)
-	if !(math.Abs(x) <= edgeLimit && math.Abs(y) <= edgeLimit) { // also NaN
+	if !(math.Abs(x) <= edgeLimit && math.Abs(y) <= edgeLimit) || len(s.pts) > maxShapeEdges { // also NaN
 		s.ok = false
 		return
 	}
@@ -208,33 +214,35 @@ func (t *turnCount) close() int {
 // the coordinate along the axis, grows) in one run and down in another,
 // with flat edges (along the other axis) only between the two runs, and
 // the runs do not cross. It is exact: the coordinates stay below 2^23.
-func monotone(pts []fixPt, byX bool) bool {
+func (s *edgeScratch) monotone(pts []fixPt, byX bool) bool {
 	n := len(pts)
-	uv := func(i int) (u, v int64) {
-		p := pts[(i%n+n)%n]
+	wrap := func(i int) int { // for i in [0, 2n)
+		if i >= n {
+			return i - n
+		}
+		return i
+	}
+	// The step of each edge along the axis, from point i to i+1.
+	du := s.du[:0]
+	for i, p := range pts {
+		q := pts[wrap(i+1)]
 		if byX {
-			return p.x, p.y
+			du = append(du, q.x-p.x)
+		} else {
+			du = append(du, q.y-p.y)
 		}
-		return p.y, p.x
 	}
-	du := func(i int) int64 { // the step of edge i, from point i to i+1
-		u0, _ := uv(i)
-		u1, _ := uv(i + 1)
-		return u1 - u0
-	}
-	// The start of the run up: an edge up whose last edge not flat is
-	// down.
-	start := -1
-	for i := range n {
-		if du(i) <= 0 {
-			continue
+	s.du = du
+	// The start of the run up: an edge up after the last edge down.
+	start, down := -1, false
+	for i := range 2 * n {
+		switch d := du[wrap(i)]; {
+		case d < 0:
+			down = true
+		case d > 0 && down:
+			start = wrap(i)
 		}
-		j := i - 1
-		for j > i-n && du(j) == 0 {
-			j--
-		}
-		if du(j) < 0 {
-			start = i
+		if start >= 0 {
 			break
 		}
 	}
@@ -242,99 +250,87 @@ func monotone(pts []fixPt, byX bool) bool {
 		return true // flat: no area
 	}
 	// Up, flat, down, flat, in this order around the polygon; top is the
-	// last point of the run up.
-	phase, top := 0, start
+	// last point of the run up, b1 the first of the run down and b0 its
+	// last.
+	phase, top, b1, b0 := 0, start, 0, 0
 	for k := range n {
-		switch d := du(start + k); {
+		i := start + k
+		switch d := du[wrap(i)]; {
 		case phase == 0 && d > 0:
-			top = start + k + 1
+			top = i + 1
 		case phase <= 1 && d == 0:
 			phase = 1
 		case phase <= 2 && d < 0:
-			phase = 2
+			if phase < 2 {
+				b1 = i
+			}
+			phase, b0 = 2, i+1
 		case phase >= 2 && d == 0:
 			phase = 3
 		default:
 			return false
 		}
 	}
-	return phase >= 2 && runsApart(uv, start, top, n)
+	if phase < 2 {
+		return false
+	}
+	// The two runs as u grows: the run up from start to top, the run down
+	// backwards from b0 to b1.
+	a, b := s.runA[:0], s.runB[:0]
+	for i := start; i <= top; i++ {
+		a = append(a, s.uv(pts[i%n], byX))
+	}
+	for i := b0; i >= b1; i-- {
+		b = append(b, s.uv(pts[i%n], byX))
+	}
+	s.runA, s.runB = a, b
+	return runsApart(a, b)
 }
 
-// runsApart reports whether the run up of a monotone polygon of n points,
-// from point a0 to point a1, and its run down, which starts after the flat
-// edges that follow a1 and ends before those that lead to a0, do not
-// cross: at every point of either, the other is on the same side (or
-// through it). Between two points of either, the distance along v between
-// the runs is linear, so the points tell.
-func runsApart(uv func(int) (int64, int64), a0, a1, n int) bool {
-	// The run down, walked backwards so that u grows: from b0, before the
-	// flat edges that end at a0, to b1, after those that start at a1.
-	b0 := a0
-	for {
-		u, _ := uv(b0 - 1)
-		if u0, _ := uv(b0); u != u0 {
-			break
-		}
-		b0--
+// uv returns p as (u, v): along the axis, and across.
+func (s *edgeScratch) uv(p fixPt, byX bool) fixPt {
+	if byX {
+		return p
 	}
-	b1 := a1
-	for {
-		u, _ := uv(b1 + 1)
-		if u0, _ := uv(b1); u != u0 {
-			break
-		}
-		b1++
-	}
-	bStart := b0 + n // the run down is bStart, bStart-1, ..., b1
-	lenA, lenB := a1-a0+1, bStart-b1+1
-	a := func(k int) (int64, int64) { return uv(a0 + k) }
-	b := func(k int) (int64, int64) { return uv(bStart - k) }
-	sign := 0
+	return fixPt{p.y, p.x}
+}
+
+// runsApart reports whether the runs a and b of a monotone polygon, as
+// (u, v) points from its lowest u to its highest, do not cross: at every
+// point of either, the other is on the same side (or through it). Between
+// two points of either, the distance along v between the runs is linear,
+// so the points tell.
+func runsApart(a, b []fixPt) bool {
+	sign := int64(0)
 	agree := func(d int64) bool {
-		s := 0
 		switch {
-		case d > 0:
-			s = 1
-		case d < 0:
-			s = -1
-		default:
+		case d == 0:
+			return true
+		case sign == 0:
+			sign = d
 			return true
 		}
-		if sign == 0 {
-			sign = s
-		}
-		return s == sign
+		return (d > 0) == (sign > 0)
 	}
-	// The sign of v of the run down minus v of the run up, at each point of
-	// the run up and then of the run down, times a length along u.
+	// The sign of v of b minus v of a, at each point of a and then of b,
+	// times a length along u.
 	j := 0
-	for k := range lenA {
-		u, v := a(k)
-		for j+2 < lenB {
-			if un, _ := b(j + 1); un >= u {
-				break
-			}
+	for _, p := range a {
+		for j+2 < len(b) && b[j+1].x < p.x {
 			j++
 		}
-		bu0, bv0 := b(j)
-		bu1, bv1 := b(j + 1)
-		if !agree((bv0-v)*(bu1-bu0) + (u-bu0)*(bv1-bv0)) {
+		b0, b1 := b[j], b[j+1]
+		if !agree((b0.y-p.y)*(b1.x-b0.x) + (p.x-b0.x)*(b1.y-b0.y)) {
 			return false
 		}
 	}
 	j = 0
-	for k := range lenB {
-		u, v := b(k)
-		for j+2 < lenA {
-			if un, _ := a(j + 1); un >= u {
-				break
-			}
+	for _, p := range b {
+		for j+2 < len(a) && a[j+1].x < p.x {
 			j++
 		}
-		au0, av0 := a(j)
-		au1, av1 := a(j + 1)
-		if !agree((v-av0)*(au1-au0) - (u-au0)*(av1-av0)) {
+		a0, a1 := a[j], a[j+1]
+		if !agree((p.y-a0.y)*(a1.x-a0.x) - (p.x-a0.x)*(a1.y-a0.y)) {
 			return false
 		}
 	}
@@ -395,6 +391,9 @@ func pixelArea(edges []fixPt, px, py int) float64 {
 func (e *Encoder) coverEdges(p gfx.Path, style *gfx.StrokeStyle, pe *paintEnc, st *state, org image.Point, fm *gfx.Affine) bool {
 	r := e.res
 	s := &r.edge
+	if len(p.Points()) > maxShapeEdges {
+		return false // more edges than worth summing per pixel
+	}
 	outline := p
 	if style != nil {
 		// A line is the only centerline whose outline is monotone: two
@@ -437,7 +436,7 @@ func (e *Encoder) coverEdges(p gfx.Path, style *gfx.StrokeStyle, pe *paintEnc, s
 	if len(pts) < 3 {
 		return true // no area
 	}
-	if len(pts) > maxShapeEdges || !(monotone(pts, false) || monotone(pts, true)) {
+	if len(pts) > maxShapeEdges || !(s.monotone(pts, false) || s.monotone(pts, true)) {
 		return false
 	}
 	// The edges that are not horizontal, and the pixels they span.
@@ -465,10 +464,17 @@ func (e *Encoder) coverEdges(p gfx.Path, style *gfx.StrokeStyle, pe *paintEnc, s
 	if vis.Empty() || !e.usePaint(pe) {
 		return true
 	}
-	r.edgePieces(rel)
+	// A shape of a few edges whose bounding box is mostly empty, a line
+	// stroked across, is one piece drawn in a parallelogram along it; the
+	// others are cut into pieces.
 	box, oriented := [4][2]float64{}, false
-	if len(s.pieces) == 1 && !s.pieces[0].full {
+	if len(s.edges) <= 2*pieceEdges {
 		box, oriented = s.orientedBox(org, rel)
+	}
+	if oriented {
+		s.pieces = append(s.pieces[:0], edgePiece{rel: rel})
+	} else {
+		r.edgePieces(rel)
 	}
 	for _, pc := range s.pieces {
 		if pc.rel.Overlaps(vis) {
@@ -494,7 +500,7 @@ func (s *edgeScratch) orientedBox(org image.Point, rel image.Rectangle) (box [4]
 	for i, a := range s.pts {
 		b := s.pts[(i+1)%len(s.pts)]
 		ex, ey := float64(b.x-a.x), float64(b.y-a.y)
-		if l := ex*ex + ey*ey; l > best {
+		if l := float64(ex*ex) + float64(ey*ey); l > best { // fusion-safe (ADR-041)
 			dx, dy, best = ex, ey, l
 		}
 	}
@@ -507,7 +513,7 @@ func (s *edgeScratch) orientedBox(org image.Point, rel image.Rectangle) (box [4]
 	s1, t1 := math.Inf(-1), math.Inf(-1)
 	for _, p := range s.pts {
 		x, y := float64(p.x)/256, float64(p.y)/256
-		u, v := x*dx+y*dy, y*dx-x*dy
+		u, v := float64(x*dx)+float64(y*dy), float64(y*dx)-float64(x*dy)
 		s0, s1 = min(s0, u), max(s1, u)
 		t0, t1 = min(t0, v), max(t1, v)
 	}
@@ -517,7 +523,7 @@ func (s *edgeScratch) orientedBox(org image.Point, rel image.Rectangle) (box [4]
 	}
 	// The point at (u, v) is u*d + v*n, n = (-dy, dx).
 	at := func(u, v float64) [2]float64 {
-		return [2]float64{float64(org.X) + u*dx - v*dy, float64(org.Y) + u*dy + v*dx}
+		return [2]float64{float64(org.X) + float64(u*dx) - float64(v*dy), float64(org.Y) + float64(u*dy) + float64(v*dx)}
 	}
 	return [4][2]float64{at(s0, t0), at(s1, t0), at(s0, t1), at(s1, t1)}, true
 }
