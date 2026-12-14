@@ -58,7 +58,7 @@ func TestDrawGlyphRunBounds(t *testing.T) {
 	f := newBoxFont()
 	dl := build(func(b *Builder) {
 		b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 20, Origin: Pt(10, 50), Paint: Black,
-			Glyphs: []Glyph{{5, 0, 0}, {0, 10, 0}, {10, 30, -5}}})
+			Glyphs: []Glyph{{5, 0, 0, 0}, {0, 10, 0, 0}, {10, 30, -5, 0}}})
 	})
 	if dl.Len() != 1 {
 		t.Fatalf("%d commands, want 1", dl.Len())
@@ -71,7 +71,7 @@ func TestDrawGlyphRunBounds(t *testing.T) {
 	dl = build(func(b *Builder) {
 		b.PushClipRect(Rect{0, 0, 100, 60})
 		b.PushTransform(Scale(2, 2))
-		b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 20, Origin: Pt(10, 50), Paint: Black, Glyphs: []Glyph{{5, 0, 0}, {10, 30, -5}}})
+		b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 20, Origin: Pt(10, 50), Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}, {10, 30, -5, 0}}})
 		b.PopTransform()
 		b.PopClip()
 	})
@@ -82,7 +82,7 @@ func TestDrawGlyphRunBounds(t *testing.T) {
 
 func TestDrawGlyphRunCopiesAndDrops(t *testing.T) {
 	f := newBoxFont()
-	gs := []Glyph{{5, 0, 0}, {7, 10, 0}}
+	gs := []Glyph{{5, 0, 0, 0}, {7, 10, 0, 0}}
 	dl := build(func(b *Builder) {
 		b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 10, Paint: Black, Glyphs: gs})
 	})
@@ -95,15 +95,15 @@ func TestDrawGlyphRunCopiesAndDrops(t *testing.T) {
 	nan := float32(math.NaN())
 	inf := float32(math.Inf(1))
 	dropped := []DrawGlyphRun{
-		{Font: f, Size: 0, Paint: Black, Glyphs: []Glyph{{5, 0, 0}}},
-		{Font: f, Size: -3, Paint: Black, Glyphs: []Glyph{{5, 0, 0}}},
-		{Font: f, Size: nan, Paint: Black, Glyphs: []Glyph{{5, 0, 0}}},
-		{Font: f, Size: 10, Origin: Pt(inf, 0), Paint: Black, Glyphs: []Glyph{{5, 0, 0}}},
-		{Font: f, Size: 10, Paint: Black, Glyphs: []Glyph{{5, 0, 0}, {6, nan, 0}}},
-		{Font: f, Size: 10, Paint: Color{nan, 0, 0, 1}, Glyphs: []Glyph{{5, 0, 0}}},
+		{Font: f, Size: 0, Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}}},
+		{Font: f, Size: -3, Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}}},
+		{Font: f, Size: nan, Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}}},
+		{Font: f, Size: 10, Origin: Pt(inf, 0), Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}}},
+		{Font: f, Size: 10, Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}, {6, nan, 0, 0}}},
+		{Font: f, Size: 10, Paint: Color{nan, 0, 0, 1}, Glyphs: []Glyph{{5, 0, 0, 0}}},
 		{Font: f, Size: 10, Paint: Black, Glyphs: nil},
-		{Font: f, Size: 10, Paint: Black, Glyphs: []Glyph{{0, 0, 0}, {0, 5, 0}}},            // only empty glyphs
-		{Font: f, Size: 10, Origin: Pt(500, 500), Paint: Black, Glyphs: []Glyph{{5, 0, 0}}}, // clipped away
+		{Font: f, Size: 10, Paint: Black, Glyphs: []Glyph{{0, 0, 0, 0}, {0, 5, 0, 0}}},         // only empty glyphs
+		{Font: f, Size: 10, Origin: Pt(500, 500), Paint: Black, Glyphs: []Glyph{{5, 0, 0, 0}}}, // clipped away
 	}
 	for i, run := range dropped {
 		dl := build(func(b *Builder) {
@@ -119,7 +119,7 @@ func TestDrawGlyphRunCopiesAndDrops(t *testing.T) {
 	// A transparent paint is kept (color glyphs paint themselves), clamped.
 	for _, p := range []Paint{Transparent, Color{2, -1, 0.5, 0}, LinearGradient{End: Pt(1, 0), Stops: []GradientStop{{0, Transparent}}}} {
 		dl := build(func(b *Builder) {
-			b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 10, Paint: p, Glyphs: []Glyph{{99, 0, 0}}})
+			b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 10, Paint: p, Glyphs: []Glyph{{99, 0, 0, 0}}})
 		})
 		if dl.Len() != 1 {
 			t.Errorf("paint %v: run dropped", p)
@@ -153,10 +153,50 @@ func TestDrawGlyphRunDump(t *testing.T) {
 	f := newBoxFont()
 	dl := build(func(b *Builder) {
 		b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 14, Origin: Pt(10.5, 20), Paint: MustParseHex("#336699"),
-			Glyphs: []Glyph{{5, 0, 0}, {7, 8.25, -1}, {0, 15, 0}}})
+			Glyphs: []Glyph{{5, 0, 0, 0}, {7, 8.25, -1, 0}, {0, 15, 0, 0}}})
 	})
 	want := `DrawGlyphRun font="Box Sans" size=14 origin=(10.5,20) paint=#336699 glyphs=3[5@(0,0) 7@(8.25,-1) 0@(15,0)] bounds=[10.5,9.2,28.55,20]` + "\n"
 	if got := dl.String(); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// A run keeps its Text when every cluster lies in it, and Equal compares
+// it; a cluster out of the text drops the text (the glyphs still draw).
+func TestDrawGlyphRunText(t *testing.T) {
+	f := newBoxFont()
+	run := func(text string, clusters ...int32) DrawGlyphRun {
+		r := DrawGlyphRun{Font: f, Size: 10, Paint: Black, Text: text}
+		for i, c := range clusters {
+			r.Glyphs = append(r.Glyphs, Glyph{ID: 5, X: float32(10 * i), Cluster: c})
+		}
+		return r
+	}
+	for _, c := range []struct {
+		in   DrawGlyphRun
+		want string
+	}{
+		{run("ab", 0, 1), "ab"},
+		{run("ab", 1, 0), "ab"},     // right to left
+		{run("ab", 0, -1, 2), "ab"}, // a glyph without text; a cluster at the end
+		{run("ab", 0, 3), ""},       // out of the text
+		{run("ab", -2, 1), ""},      // negative
+		{run("", 0, 0), ""},         // no text
+		{run("fi", 0), "fi"},        // a ligature
+	} {
+		dl := build(func(b *Builder) { b.DrawGlyphRun(c.in) })
+		if got := dl.At(0).(DrawGlyphRun).Text; got != c.want {
+			t.Errorf("%q %v: Text %q, want %q", c.in.Text, c.in.Glyphs, got, c.want)
+		}
+	}
+	at := func(r DrawGlyphRun) Command { return build(func(b *Builder) { b.DrawGlyphRun(r) }).At(0) }
+	if Equal(at(run("ab", 0, 1)), at(run("ac", 0, 1))) {
+		t.Error("runs that show different text are equal")
+	}
+	if Equal(at(run("ab", 0, 1)), at(run("ab", 1, 0))) {
+		t.Error("runs whose glyphs have different clusters are equal")
+	}
+	if !Equal(at(run("ab", 0, 1)), at(run("ab", 0, 1))) {
+		t.Error("equal runs differ")
 	}
 }

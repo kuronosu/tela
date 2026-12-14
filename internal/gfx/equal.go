@@ -5,7 +5,9 @@ import "slices"
 // Equal reports whether two commands are the same command with the same
 // values: drawn in the same state, they paint the same pixels. Slices
 // (paths, stops, dashes, filters, glyphs) are compared element by element,
-// after a fast path for shared ones; images and fonts by identity.
+// after a fast path for shared ones; images and fonts by identity. The text
+// of glyph runs (their Text and the Clusters of their glyphs) is compared
+// too, for the consumers that keep it.
 func Equal(a, b Command) bool {
 	return a != nil && a.equal(b)
 }
@@ -43,7 +45,7 @@ func (a DrawShadow) equal(c Command) bool {
 func (a DrawGlyphRun) equal(c Command) bool {
 	b, ok := c.(DrawGlyphRun)
 	return ok && a.Font.FontKey() == b.Font.FontKey() && a.Size == b.Size && a.Origin == b.Origin &&
-		sameSlice(a.Glyphs, b.Glyphs) && PaintEqual(a.Paint, b.Paint)
+		sameSlice(a.Glyphs, b.Glyphs) && PaintEqual(a.Paint, b.Paint) && a.Text == b.Text
 }
 
 func (a PushClipRect) equal(c Command) bool {
