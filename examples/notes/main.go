@@ -143,6 +143,12 @@
 //   - A router (route.go): router.Router holds the places (the overview of a
 //     filter, a note), so the mouse's back and forward buttons and Alt+Left
 //     and Alt+Right (Cmd+[ and Cmd+] on a Mac) move between them.
+//   - Printing and PDF (print.go, ADR-328): Print… (desktop.Print) and
+//     Export as PDF… (desktop.SaveFile, tela.ExportPDF) in the note's header
+//     menu, a card's context menu, File on a Mac and on Ctrl+P and
+//     Ctrl+Shift+E. The page is a component of its own (title, date, the
+//     note as kit.Markdown under a print recipe with page breaks), on A4 or
+//     Letter by locale.
 //   - Desktop surfaces: "Open at login" in Preferences (desktop.SetStartAtLogin;
 //     a program started at login that keeps running in the tray stays hidden,
 //     Launch.AtLogin), desktop.AddRecentDocument for the files it opens and
