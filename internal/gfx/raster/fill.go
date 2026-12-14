@@ -57,10 +57,19 @@ func (e *edge) xAt(y int64) int64 {
 	return e.x0 + (y-e.y0)*(e.x1-e.x0)/(e.y1-e.y0)
 }
 
+// edgeKey is the top of edges[i], to sort the edges.
+type edgeKey struct {
+	y0 int64
+	i  int32
+}
+
 // pathFiller collects the edges of one fill, then rasterizes them.
 type pathFiller struct {
 	edges  []edge
+	sorted []edge // the other buffer of edges, for the sort
+	keys   []edgeKey
 	active []int32
+	ax     []int64 // x of the active edges at the top of the row
 	acc    []int64 // accumulation row: acc[i] belongs to column cx0+i
 	mask   []uint8
 
@@ -244,7 +253,14 @@ func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
 	}
 	mask := f.mask[:w]
 
-	slices.SortFunc(f.edges, func(a, b edge) int {
+	// Sort the edges by their top. Sorting keys and gathering moves less
+	// than sorting the edges, and gives the same order (the same algorithm
+	// sees the same comparisons), equal tops included.
+	keys := f.keys[:0]
+	for i := range f.edges {
+		keys = append(keys, edgeKey{f.edges[i].y0, int32(i)})
+	}
+	slices.SortFunc(keys, func(a, b edgeKey) int {
 		switch {
 		case a.y0 < b.y0:
 			return -1
@@ -253,46 +269,57 @@ func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
 		}
 		return 0
 	})
-	active := f.active[:0]
+	sorted := f.sorted[:0]
+	for _, k := range keys {
+		sorted = append(sorted, f.edges[k.i])
+	}
+	f.edges, f.sorted, f.keys = sorted, f.edges[:0], keys[:0]
+	// The active edges, and their x at the top of the row: an edge that
+	// goes on from the row above starts where its piece there ended.
+	active, ax := f.active[:0], f.ax[:0]
 	next := 0
 	for y := ry0; y < ry1; y++ {
 		top := int64(y) << fracBits
 		bot := top + one
 		for next < len(f.edges) && f.edges[next].y0 < bot {
-			if f.edges[next].y1 > top {
+			if e := &f.edges[next]; e.y1 > top {
 				active = append(active, int32(next))
+				ax = append(ax, e.xAt(max(e.y0, top)))
 			}
 			next++
 		}
 		n := 0
 		u := &f.u
 		u.pieces = u.pieces[:0]
-		for _, ei := range active {
+		for i, ei := range active {
+			// Every active edge has a piece in the row: y0 < bot, y1 > top.
 			e := &f.edges[ei]
-			if ya, yb := max(e.y0, top), min(e.y1, bot); ya < yb {
-				pc := piece{e: e, ya: ya, yb: yb, xa: e.xAt(ya), xb: e.xAt(yb)}
-				accumulatePiece(acc, &pc, int64(e.dir), int64(cx0), w)
-				u.pieces = append(u.pieces, pc)
-			}
+			ya, yb := max(e.y0, top), min(e.y1, bot)
+			pc := piece{e: e, ya: ya, yb: yb, xa: ax[i], xb: e.xAt(yb)}
+			accumulatePiece(acc, &pc, int64(e.dir), int64(cx0), w)
+			u.pieces = append(u.pieces, pc)
 			if e.y1 > bot {
-				active[n] = ei
+				active[n], ax[n] = ei, pc.xb
 				n++
 			}
 		}
-		active = active[:n]
+		active, ax = active[:n], ax[:n]
 
 		var lo, hi int
-		if !sweepAll && u.simple(top, bot) {
-			lo, hi = coverRow(acc, mask, w, rule)
-		} else {
+		switch {
+		case sweepAll:
 			lo, hi = u.overlapRow(acc, mask, top, bot, int64(cx0), w, rule)
+		case u.simple(top, bot):
+			lo, hi = coverRow(acc, mask, w, rule)
+		default:
+			lo, hi = u.cover(acc, mask, top, bot, int64(cx0), w, rule)
 		}
 		acc[w] = 0
 		if lo < hi {
 			b.mask(y, cx0+lo, mask[lo:hi])
 		}
 	}
-	f.active = active[:0]
+	f.active, f.ax = active[:0], ax[:0]
 }
 
 // coverage converts an accumulated signed area (units of 1/fullCov square
@@ -314,18 +341,25 @@ func coverage(s int64, rule gfx.FillRule) uint8 {
 
 // coverRow writes the coverage of the prefix sums of acc[:w] to mask,
 // clearing acc as it goes, and returns the range of mask that is not zero.
+// The coverage changes only where acc is not zero: most of a row is not.
 // (A function of its own, so that its loop keeps its variables in
 // registers.)
 func coverRow(acc []int64, mask []uint8, w int, rule gfx.FillRule) (lo, hi int) {
+	acc, mask = acc[:w], mask[:w]
 	var s int64
+	var c uint8
 	lo = w
-	for i := 0; i < w; i++ {
-		s += acc[i]
-		acc[i] = 0
-		c := coverage(s, rule)
+	for i := range acc {
+		if a := acc[i]; a != 0 {
+			s += a
+			acc[i] = 0
+			c = coverage(s, rule)
+		}
 		mask[i] = c
 		if c != 0 {
-			lo = min(lo, i)
+			if lo == w {
+				lo = i
+			}
 			hi = i + 1
 		}
 	}
