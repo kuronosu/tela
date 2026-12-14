@@ -2,6 +2,7 @@ package raster
 
 import (
 	"fmt"
+	"hash/fnv"
 	"image"
 	"runtime"
 	"testing"
@@ -315,6 +316,83 @@ func TestGraphHostile(t *testing.T) {
 				t.Errorf("%T: %d MiB allocated", g.Prims[len(g.Prims)-1].Op, alloc>>20)
 			}
 		}
+	}
+}
+
+// graphDigest hashes the pixels of every primitive, in both color spaces,
+// under a scale with a fraction and under a rotation (filter space and the
+// resampling back), with exponents, square roots and trigonometry in the
+// lighting and the turbulence's float arithmetic: an operation fused into
+// a multiply-add on some architecture changes it (ADR-027, ADR-041).
+func graphDigest() uint64 {
+	h := fnv.New64a()
+	r := gfx.Rect{X0: 4, Y0: 4, X1: 60, Y1: 52}
+	a := gfx.FilterInput(0)
+	spot := gfx.LightSource{Kind: gfx.LightSpot, X: 10, Y: 8, Z: 30, PointsAtX: 40, PointsAtY: 40,
+		SpecularExponent: 1.7, LimitingConeAngle: 35, HasCone: true}
+	ops := []struct {
+		op gfx.FilterOp
+		in []gfx.FilterInput
+	}{
+		{gfx.FeGaussianBlur{StdDevX: 2.3, StdDevY: 0.7}, []gfx.FilterInput{sg}},
+		{gfx.FeGaussianBlur{StdDevX: 24, StdDevY: 3}, []gfx.FilterInput{sg}},
+		{gfx.FeDropShadow{DX: 3.5, DY: -2.25, StdDevX: 1.5, StdDevY: 1.5, Color: gfx.Color{B: 0.6, A: 0.7}}, []gfx.FilterInput{sg}},
+		{gfx.FeOffset{DX: 5.5, DY: -3.25}, []gfx.FilterInput{sg}},
+		{gfx.FeColorMatrix{M: [20]float32{0.3, 0.6, 0.1, 0, 0.05, 0.2, 0.7, 0.1, 0, 0, 0.1, 0.2, 0.7, 0, 0.1, 0, 0, 0, 0.9, 0}}, []gfx.FilterInput{sg}},
+		{gfx.FeComponentTransfer{Funcs: [4]gfx.TransferFunc{{Kind: gfx.TransferGamma, Amplitude: 1.3, Exponent: 0.45, Offset: 0.02},
+			{Kind: gfx.TransferTable, Values: []float32{0, 0.8, 0.3, 1}}, {Kind: gfx.TransferDiscrete, Values: []float32{0.2, 0.9, 0.5}},
+			{Kind: gfx.TransferLinear, Slope: 0.8, Intercept: 0.1}}}, []gfx.FilterInput{sg}},
+		{gfx.FeComposite{Op: gfx.CompositeArithmetic, K: [4]float32{0.4, 0.7, -0.3, 0.05}}, []gfx.FilterInput{sg, gfx.SourceAlpha}},
+		{gfx.FeBlend{Mode: gfx.SoftLight}, []gfx.FilterInput{sg, gfx.SourceAlpha}},
+		{gfx.FeConvolveMatrix{OrderX: 3, OrderY: 3, Kernel: []float32{1, -2, 1, 0.5, 3, -0.5, 1, 2, -1}, Divisor: 0, Bias: 0.1,
+			TargetX: -1, TargetY: -1, Edge: gfx.EdgeWrap}, []gfx.FilterInput{sg}},
+		{gfx.FeMorphology{Dilate: true, RX: 2.5, RY: 1}, []gfx.FilterInput{sg}},
+		{gfx.FeMorphology{RX: 1, RY: 3}, []gfx.FilterInput{sg}},
+		{gfx.FeDisplacementMap{Scale: 9.5, XChannel: 0, YChannel: 3}, []gfx.FilterInput{sg, sg}},
+		{gfx.FeTurbulence{BaseFreqX: 0.07, BaseFreqY: 0.031, Octaves: 4, Seed: 7.6, Stitch: true}, nil},
+		{gfx.FeTurbulence{BaseFreqX: 0.05, BaseFreqY: 0.05, Octaves: 3, Seed: -2, Fractal: true}, nil},
+		{gfx.FeLighting{SurfaceScale: 3.3, Constant: 1.2, Color: gfx.Color{R: 1, G: 0.9, B: 0.6, A: 1},
+			Light: gfx.LightSource{Kind: gfx.LightDistant, Azimuth: 37, Elevation: 41}}, []gfx.FilterInput{sg}},
+		{gfx.FeLighting{Specular: true, SurfaceScale: 5, Constant: 0.9, Exponent: 13.5, Color: gfx.White,
+			Light: gfx.LightSource{Kind: gfx.LightPoint, X: 20, Y: 12, Z: 18}}, []gfx.FilterInput{sg}},
+		{gfx.FeLighting{SurfaceScale: 2, Constant: 1, Color: gfx.White, Light: spot}, []gfx.FilterInput{sg}},
+		{gfx.FeTile{}, []gfx.FilterInput{a}},
+	}
+	for _, m := range []gfx.Affine{gfx.Scale(1.37, 1.37), gfx.RotateAbout(0.4, gfx.Pt(32, 32)).Mul(gfx.Scale(1.2, 0.9))} {
+		for _, lin := range []bool{false, true} {
+			for _, o := range ops {
+				g := graphOf(r, lin, o.op, o.in...)
+				if _, ok := o.op.(gfx.FeTile); ok {
+					sub := gfx.Rect{X0: 10, Y0: 12, X1: 23, Y1: 21}
+					g = &gfx.FilterGraph{Region: r, Prims: []gfx.FilterPrim{
+						{Op: gfx.FeOffset{DX: 1}, In: []gfx.FilterInput{sg}, Subregion: sub, LinearRGB: lin},
+						{Op: o.op, In: o.in, Subregion: r, LinearRGB: lin},
+					}}
+				}
+				img := renderGraph(96, 96, func(b *gfx.Builder) {
+					b.PushTransform(m)
+					b.PushLayer(1, gfx.SrcOver, g)
+					b.FillPath(gfx.CirclePath(gfx.Pt(30, 28), 17), gfx.NonZero, gfx.LinearGradient{Start: gfx.Pt(10, 10), End: gfx.Pt(50, 46),
+						Stops: []gfx.GradientStop{{Offset: 0, Color: gfx.Color{R: 0.9, G: 0.2, B: 0.4, A: 1}}, {Offset: 1, Color: gfx.Color{G: 0.5, B: 0.9, A: 0.6}}}})
+					b.PopLayer()
+					b.PopTransform()
+				})
+				h.Write(img.Pix)
+			}
+		}
+	}
+	return h.Sum64()
+}
+
+// wantGraphDigest is graphDigest() recorded on amd64 (GOAMD64=v1). Every
+// architecture must reproduce it; check with
+//
+//	GOARCH=arm64 go test -exec qemu-aarch64-static -run Deterministic ./internal/gfx/raster
+const wantGraphDigest uint64 = 0x55013ea842dcf726
+
+func TestGraphDeterministic(t *testing.T) {
+	if got := graphDigest(); got != wantGraphDigest {
+		t.Errorf("graphDigest = %#x, want %#x (the same on every architecture)", got, wantGraphDigest)
 	}
 }
 
