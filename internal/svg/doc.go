@@ -94,6 +94,7 @@ const maxFontTrees = 4
 
 type fontTree struct {
 	fonts *text.Collection
+	gen   uint64
 	root  *node
 	ok    bool // false: the text did not fit the limits, the tree is Parse's
 }
@@ -225,17 +226,18 @@ func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
 	return n, true
 }
 
-// tree returns the render tree to draw with fonts: Parse's, or for a
-// document with text the tree converted with fonts.
-func (d *Doc) tree(fonts *text.Collection) *node {
+// tree returns the render tree to draw with the fonts of opts: Parse's, or
+// for a document with text the tree converted with those fonts.
+func (d *Doc) tree(opts *Options) *node {
 	s := d.src
+	fonts := opts.Fonts
 	if s == nil || fonts == nil {
 		return &d.root
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, t := range s.trees {
-		if t.fonts == fonts {
+		if t.fonts == fonts && t.gen == opts.FontsGen {
 			if i > 0 {
 				copy(s.trees[1:i+1], s.trees[:i])
 				s.trees[0] = t
@@ -249,7 +251,7 @@ func (d *Doc) tree(fonts *text.Collection) *node {
 	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
-	t := fontTree{fonts: fonts, root: &n, ok: c.err == nil}
+	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}
 	if !ok && t.ok {
 		t.root = &node{kind: kindGroup}
 	}
@@ -360,7 +362,7 @@ func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
 		return
 	}
 	dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
-	root := d.tree(opts.Fonts)
+	root := d.tree(&opts)
 	clip := !d.overflowVis
 	if clip {
 		b.PushClipRect(dst)
@@ -380,7 +382,7 @@ func (d *Doc) Record(opts Options) *gfx.DisplayList {
 	if d.noRender {
 		return nil
 	}
-	return record(d.tree(opts.Fonts), &opts, d.rootColorFor(&opts), d.defaultRootColor)
+	return record(d.tree(&opts), &opts, d.rootColorFor(&opts), d.defaultRootColor)
 }
 
 // DrawRecorded places a list from Record into b like Draw does.

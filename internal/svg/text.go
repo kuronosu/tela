@@ -1,3 +1,12 @@
+// Copyright 2019 the Resvg Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// The collection of text content is modeled on usvg 0.51's
+// parser/svgtree/text.rs (white space: trim_text, the trimming across
+// nodes of trim_text_nodes) and parser/text.rs (chunks, spans, the
+// position and rotate lists, decorations, baseline shifts and fonts).
+// See THIRD_PARTY.md.
+
 package svg
 
 import (

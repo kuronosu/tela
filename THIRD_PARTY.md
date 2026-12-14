@@ -32,6 +32,14 @@ their original copyright notice. Add one section per source project.
 - **License:** Apache-2.0 OR MIT, Copyright 2018 the Resvg Authors
 - **Used in:** `internal/svg/`
 - **Notes:** Design reference only, for the normalization rules of static SVG (`use` and `symbol` instancing and recursion checks, the attributes and stops gradients take from their `href` chains, units, invalid geometry and references). No source was copied: the parser, the cascade and the converters are written from scratch against SVG 2 and CSS, and follow Chromium (the test oracle) where the two differ. The test SVGs in `internal/svg/testdata/chromium/cells` are written for Tela, not taken from resvg's test suite. Listed here as a courtesy to the project.
+- **Notes (text, ADR-321):** The text of `internal/svg` is ported from usvg 0.51.0 (crates.io): `text.go` from `parser/svgtree/text.rs` (white space: `trim_text`, `trim_text_nodes`, `tref`) and `parser/text.rs` (chunks and spans, the position and rotate lists, decorations, baseline shifts, the font of a span); `textlayout.go` from `text/layout.rs` (`form_glyph_clusters`, `apply_letter_spacing`, `apply_word_spacing`, `apply_length_adjust`, `resolve_clusters_positions_horizontal`, `resolve_baseline`, the alignment baseline shifts, decorations and bounding boxes, `apply_writing_mode`); `textpath.go` from `resolve_clusters_positions_path`. Each file keeps the Resvg Authors' copyright header. Diverges from usvg: shaping, font matching and fallback are package text's (each font run shaped separately, as Chromium does, where usvg shapes a whole chunk with every span's font); a span's box takes only its own clusters (as the test suite's newer references do); `direction: rtl` sets the base direction and turns `text-anchor` around (SVG 2, Chromium; usvg ignores it); the default font size is 16 (Chromium's medium; usvg's is 12). The path measure of `textPath` is Tela's.
+
+## unicode-vo
+
+- **Source:** https://crates.io/crates/unicode-vo (0.1.0)
+- **License:** MIT OR Apache-2.0, Copyright 2018 Reizner Evgeniy
+- **Used in:** `internal/svg/vertical_tables.go`
+- **Notes:** The table of characters whose Unicode Vertical_Orientation is U (upright), generated from the crate's `lib.rs` (Unicode's VerticalOrientation data) as merged ranges, keeping the copyright line. Used for upright glyphs in vertical SVG text, as usvg does.
 
 ## kurbo
 

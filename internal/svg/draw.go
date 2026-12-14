@@ -58,6 +58,10 @@ type Options struct {
 	// Fonts lays out the document's text (text, tspan, textPath, tref).
 	// Without fonts, text is not drawn; documents without text ignore it.
 	Fonts *text.Collection
+	// FontsGen changes when the same styles may resolve to other fonts in
+	// Fonts (fonts added, the desktop's families changed): the text is
+	// laid out again.
+	FontsGen uint64
 }
 
 // drawer emits a render tree into a Builder.

@@ -36,10 +36,17 @@ func FuzzParse(f *testing.F) {
 		`<svg><mask id="m"><rect width="1" height="1" mask="url(#m)"/></mask><rect width="1" height="1" mask="url(#m)"/></svg>`,
 		`<svg><rect width="10" height="10" stroke="#000" stroke-dasharray="1e-9" stroke-width="1e9"/></svg>`,
 		`<svg><polyline points="0,0 1e9,1e9 -1e9,1e9" stroke="#000" stroke-linejoin="miter" stroke-miterlimit="1e9"/></svg>`,
+		// Text (ADR-321).
+		`<svg><text x="1 2 3" dy="1e9 -1e9" rotate="1e9 0" letter-spacing="-1e9">a<tspan baseline-shift="1e30">b</tspan>c</text></svg>`,
+		`<svg><path id="p" d="M0 0 C 1e9 1e9 -1e9 1e9 0 0"/><text><textPath href="#p" startOffset="-1e9">abc</textPath></text></svg>`,
+		`<svg><text id="t" textLength="1e30" lengthAdjust="spacingAndGlyphs" writing-mode="tb">x<tref href="#t"/></text></svg>`,
+		`<svg><clipPath id="c"><text font-size="1e9" text-decoration="underline overline line-through">W</text></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`,
+		`<svg><text style="font: italic small-caps bold condensed 1e-9px/1 serif; font-variation-settings: 'wght' 1e9" xml:space="preserve">	‮لا x</text></svg>`,
 	} {
 		f.Add([]byte(s))
 	}
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	fonts := stdFonts()
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 1<<16 {
 			return
@@ -58,7 +65,8 @@ func FuzzParse(f *testing.F) {
 		d.Intrinsic()
 		for _, opts := range []Options{
 			{CurrentColor: gfx.Black},
-			{Root: Root{Fill: Paint{Kind: PaintCurrentColor}, Stroke: Paint{Kind: PaintColor, Color: gfx.White}, StrokeWidth: 2, HasStrokeWidth: true, Color: gfx.White, HasColor: true}},
+			{CurrentColor: gfx.Black, Fonts: fonts},
+			{Fonts: fonts, Root: Root{Fill: Paint{Kind: PaintCurrentColor}, Stroke: Paint{Kind: PaintColor, Color: gfx.White}, StrokeWidth: 2, HasStrokeWidth: true, Color: gfx.White, HasColor: true}},
 		} {
 			b := gfx.NewBuilder()
 			d.Draw(b, gfx.RectXYWH(0, 0, 32, 32), opts)
