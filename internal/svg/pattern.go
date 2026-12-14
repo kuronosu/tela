@@ -164,7 +164,7 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 		inner.t, inner.hasT = gfx.Scale(bbox.Width(), bbox.Height()), true
 	}
 	c.active[content] = true
-	inner.children = c.children(content, c.styleOf(content), vp)
+	c.resourceContent(func() { inner.children = c.children(content, c.styleOf(content), vp) })
 	delete(c.active, content)
 	if len(inner.children) == 0 {
 		return paintRes{}, false

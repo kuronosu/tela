@@ -96,10 +96,13 @@ type conv struct {
 
 	// ld loads the document's images (image.go).
 	ld *loader
-	// cuts are the references that close cycles (refs.go).
-	cuts map[cutKey]uint8
-	// useActive are the use targets being instantiated; a marker's
-	// content starts a new set (refs.go).
+	// cuts are the references that close cycles (refs.go); inst[instBase:]
+	// are the use instances inside the content of the resource being
+	// converted, which key them.
+	cuts     *cutSet
+	instBase int
+	// useActive are the use targets being instantiated; a resource's
+	// content starts a new set (resourceContent).
 	useActive map[*element]bool
 	// ctx is the context element of the content being converted
 	// (context.go).
@@ -132,10 +135,24 @@ func ancestryIn(e *element, inst []instFrame) ancestry {
 // cutOf returns the cut references of e as it is being converted: in a
 // use instance, those of its copy there (refs.go).
 func (c *conv) cutOf(e *element) uint8 {
-	if len(c.cuts) == 0 {
+	if c.cuts == nil || len(c.cuts.m) == 0 {
 		return 0
 	}
-	return c.cuts[cutKey{instUse(e, c.inst), e}]
+	return c.cuts.m[cutKey{c.cuts.chainOf(e, c.inst[c.instBase:], false), e}]
+}
+
+// resourceContent runs f, which converts the content of a resource (or
+// the resource itself), with the use instances around it out of the
+// chains that key the cuts: a resource's content is not copied by the
+// uses that draw it (refs.go). Its own use instances are copies of their
+// own (usvg copies them): a target being instantiated around the resource
+// may be used again inside it, so they start a new set of active targets;
+// refCycles cut the cycles, and the resource stays active.
+func (c *conv) resourceContent(f func()) {
+	saved, savedUse := c.instBase, c.useActive
+	c.instBase, c.useActive = len(c.inst), nil
+	f()
+	c.instBase, c.useActive = saved, savedUse
 }
 
 // instUse returns the use element of the innermost instance of inst that
