@@ -7,7 +7,11 @@
 // 512 px, scaled down by averaging the source pixels each destination
 // pixel covers). The same source gives the same bytes on every machine:
 // the scaling is integer arithmetic, the rasterizer is deterministic
-// (ADR-027) and the PNG encoder is the standard library's.
+// (ADR-027) and the PNG encoder is the standard library's. Text in an SVG
+// is drawn with Tela's deterministic fonts (internal/stdfonts: Inter for
+// sans-serif, Source Serif 4 for serif, JetBrains Mono for monospace),
+// never the machine's; an icon that needs another font has its text
+// converted to paths.
 package appicon
 
 import (
@@ -22,9 +26,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
+	"github.com/kuronosu/tela/internal/stdfonts"
 	"github.com/kuronosu/tela/internal/svg"
 )
 
@@ -92,7 +98,7 @@ func Decode(data []byte, ext string) (*Source, error) {
 	case ".svg":
 		doc, err := svg.Parse(data)
 		if err != nil {
-			return nil, fmt.Errorf("not a usable SVG (%v); export it as plain SVG without text, images or filters", err)
+			return nil, fmt.Errorf("not a usable SVG (%v); export it as plain SVG", err)
 		}
 		s.svg = doc
 		if !hasAlpha(s.drawSVG(64)) {
@@ -158,10 +164,14 @@ func (s *Source) Render(size int) *image.NRGBA {
 	return out
 }
 
+// fonts are the fonts of text in icons: the deterministic set, created on
+// first use (a Collection is safe for concurrent use).
+var fonts = sync.OnceValue(stdfonts.NewCollection)
+
 // drawSVG renders the vector source into a transparent size x size image.
 func (s *Source) drawSVG(size int) *image.RGBA {
 	b := gfx.NewBuilder()
-	s.svg.Draw(b, gfx.RectXYWH(0, 0, float32(size), float32(size)), svg.Options{CurrentColor: gfx.Black})
+	s.svg.Draw(b, gfx.RectXYWH(0, 0, float32(size), float32(size)), svg.Options{CurrentColor: gfx.Black, Fonts: fonts()})
 	img := image.NewRGBA(image.Rect(0, 0, size, size))
 	clear := gfx.Transparent
 	raster.Render(img, b.Finish(), raster.Options{Clear: &clear})

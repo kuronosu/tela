@@ -270,3 +270,33 @@ func TestHicolor(t *testing.T) {
 		}
 	}
 }
+
+// TestSVGText checks that text in an SVG icon is drawn, with the
+// deterministic fonts: a white letter on a blue square covers white
+// pixels in the middle, and two renders give the same bytes.
+func TestSVGText(t *testing.T) {
+	src := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+<rect width="100" height="100" fill="#2563eb"/>
+<text x="50" y="80" font-family="sans-serif" font-size="80" font-weight="700" text-anchor="middle" fill="#fff">T</text>
+</svg>`)
+	s, err := Decode(src, ".svg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := s.Render(64)
+	// The stem of the T: white in the middle, below its bar.
+	if c := img.NRGBAAt(32, 40); c.R < 240 || c.G < 240 || c.B < 240 {
+		t.Errorf("pixel in the stem of the T %v, want white", c)
+	}
+	if c := img.NRGBAAt(8, 56); c.B < 200 || c.R > 80 {
+		t.Errorf("pixel beside the T %v, want the blue of the background", c)
+	}
+	a, err := s.PNG(48)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, _ := Decode(src, ".svg")
+	if b, _ := s2.PNG(48); !bytes.Equal(a, b) {
+		t.Error("two renders of the same icon with text differ")
+	}
+}
