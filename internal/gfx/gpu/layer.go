@@ -224,7 +224,7 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 	st.scissor, st.bound, st.clip, st.mask, st.surf = in, lim, -1, -1, surf
 	e.lim = lim
 	if graph {
-		e.drawGraph(i, c, clips, comp)
+		e.drawGraph(i, clips, comp)
 		st.skip = true
 		return
 	}
@@ -247,7 +247,7 @@ func isGraph(fs []gfx.Filter) bool {
 // layer of a frame replaces the image of the k-th of the frame before.
 const graphStream = 1 << 63
 
-// drawGraph draws the filtered content of the layer of the PushLayer c at
+// drawGraph draws the filtered content of the layer of the PushLayer at
 // index i, whose filters are graphs (gfx.FilterGraph, ADR-322), into its
 // target: the rasterizer renders the layer alone over the pixels comp, the
 // result is drawn as an image, and the layer's opacity, blend mode and mask
@@ -256,7 +256,7 @@ const graphStream = 1 << 63
 // filter regions there as a render of the whole list does.
 //
 // perf: the content is rendered and uploaded again every frame.
-func (e *Encoder) drawGraph(i int, c gfx.PushLayer, clips, comp image.Rectangle) {
+func (e *Encoder) drawGraph(i int, clips, comp image.Rectangle) {
 	st := e.top()
 	var b gfx.Builder
 	b.PushTransform(st.ctm)
