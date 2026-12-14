@@ -1120,11 +1120,12 @@
 //   - Cocoa: an NSPrintOperation of a TelaPrintView, which draws the
 //     job's PDF (CGPDFDocumentCreateWithProvider) with
 //     CGContextDrawPDFPage: knowsPageRange: gives the pages and sizes the
-//     view to the paper's imageable area of the operation's NSPrintInfo
-//     (read after the panel closed, so the user's paper and orientation
-//     count), rectForPage: places page i, and drawRect: draws the current
-//     page fitted into it (centered, shrunk, never enlarged, as on
-//     Win32), its margins 0. The print panel shows copies, page range,
+//     view to one sheet of the operation's paper per page (read after the
+//     panel closed, so the user's paper and orientation count; margins 0,
+//     the printer clips its unprintable edges), rectForPage: places sheet
+//     i, and drawRect: draws the current page fitted into it (centered,
+//     shrunk, never enlarged, as on Win32). The PDF's MediaBox is taken
+//     to be the job's PageSize. The print panel shows copies, page range,
 //     paper, orientation and a preview; AppKit's print system applies
 //     them. With a parent window on screen the panel is a sheet
 //     (runOperationModalForWindow:delegate:didRunSelector:contextInfo:);
