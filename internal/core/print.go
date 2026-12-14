@@ -91,8 +91,11 @@ import (
 // left, a line its widows keep), the break is not one the row may break
 // at, and the page ends before the row if a gap fits. A forced break
 // inside an item breaks the row there even when it fits the page (the
-// other items go on to their ends); an item that starts after the page's
-// end keeps its offset from it on the next page. The next page shows
+// other items go on to their ends); a break value before an item's first
+// child or after its last one (through the paddings and rows around it)
+// is the item's, so a break before or after the row, as CSS propagates it
+// to the container; an item that starts after the page's end keeps its
+// offset from it on the next page. The next page shows
 // each item that goes on from where it broke, and what follows the row
 // below the tallest of these rests. Its part of the flow is shifted as if
 // the rests were one box ending where the row ends: PrintPage.Top, where
@@ -786,7 +789,11 @@ func (t *Tree) pageCuts() []pageCut {
 	t.pageWalk(g, t.rootBox, doc, g.doc, nil, -1)
 	t.rowGroups(g, doc, ph)
 	for i := len(g.flows) - 1; i >= 0; i-- {
-		g.flows[i].prepare() // the items' flows before the rows'
+		f := g.flows[i]
+		f.prepare() // the items' flows before the rows'
+		if f != g.doc {
+			g.propagate(f)
+		}
 	}
 	var cuts []pageCut
 	at := flowAt{}
@@ -1483,6 +1490,31 @@ func (f *pageFlow) prepare() {
 		}
 	}
 	f.gaps = f.findGaps()
+}
+
+// propagate gives the flow an item of a row is in the break values at the
+// start and the end of the item's own flow f (prepared): a break-before
+// before the first place f may break (its first child's) is the item's,
+// so the row's, and a break-after past the last one (its last child's,
+// through the boxes and paddings around it) too, as CSS propagates them
+// to the container (CSS Fragmentation 3, section 3.1) and Chromium breaks
+// the row there. Rows inside the item recurse: an item's own values are
+// in the flow it is an item of.
+func (g *pageGeom) propagate(f *pageFlow) {
+	item := &g.boxes[f.item]
+	up := g.boxes[item.parent].flow
+	for _, m := range f.marks {
+		if m.line {
+			continue
+		}
+		i := gapAt(f.gaps, m)
+		switch {
+		case !m.after && i < 0:
+			up.marks = append(up.marks, breakMark{y: item.y0, b: m.b})
+		case m.after && (i < 0 || f.gaps[i].g1 >= f.y1-printEps):
+			up.marks = append(up.marks, breakMark{y: item.y1, b: m.b, after: true})
+		}
+	}
 }
 
 // spans reports whether box b goes on across y.
