@@ -486,7 +486,8 @@ type variationSetting struct {
 // decoStyle is the paint of a text decoration: the fill and stroke of the
 // element that declares it.
 type decoStyle struct {
-	st *style
+	st    *style
+	order [3]uint8 // the paint-order of the element that declares it
 }
 
 // tspan is the style of the characters of one element (usvg's TextSpan).
@@ -819,7 +820,10 @@ func (c *conv) decoration(t *telem, kind string) *decoStyle {
 	for k := t; k != nil; k = k.parent {
 		if has(k.e) || k.tag == "text" {
 			st := k.st
-			return &decoStyle{st: &st}
+			ds := &decoStyle{st: &st}
+			v, _, _ := k.anc.find(tPaintOrder)
+			ds.order, _ = parsePaintOrder(v)
+			return ds
 		}
 	}
 	return nil
@@ -963,10 +967,8 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 		if !ok || p.IsEmpty() {
 			return nil
 		}
-		if v, ok := target.attr("transform"); ok {
-			if m, ok := parseTransform(v); ok && m != gfx.Identity {
-				p = p.Transform(m)
-			}
+		if m, ok := c.elemTransform(target, vp, c.styleOf(target).fonts()); ok {
+			p = p.Transform(m)
 		}
 		path = p
 		if v, ok := target.attr("pathLength"); ok {

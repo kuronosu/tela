@@ -471,7 +471,13 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 	saved := c.ctx
 	c.ctx = ctx
 	c.active[m] = true
+	// The content's use instances are copies of their own (usvg copies
+	// them): a target being instantiated around the marker may be used
+	// again inside it. refCycles cut the cycles; the marker stays active.
+	savedUse := c.useActive
+	c.useActive = nil
 	content := c.children(m, mst, vp)
+	c.useActive = savedUse
 	delete(c.active, m)
 	c.ctx = saved
 	if len(content) == 0 {
