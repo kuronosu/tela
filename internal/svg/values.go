@@ -141,6 +141,7 @@ const (
 	uIn
 	uPt
 	uPc
+	uScale // a factor of the parent's font size (font-size keywords)
 )
 
 // length is a number with a unit, as written.

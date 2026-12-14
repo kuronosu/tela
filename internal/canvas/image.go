@@ -312,7 +312,7 @@ func (c *Canvas) DrawIcon(icon Icon, x, y, width, height float64) {
 		d.dst = gfx.Rect{X0: a.X, Y0: a.Y, X1: b.X, Y1: b.Y}
 	}
 	k := ink{alpha: c.alpha()}
-	opts := svg.Options{CurrentColor: gfx.Transparent}
+	opts := svg.Options{CurrentColor: gfx.Transparent, Fonts: r.frame.Fonts, FontsGen: r.frame.FontsGen}
 	switch s := c.FillStyle.(type) {
 	case nil:
 	case gfx.Color:

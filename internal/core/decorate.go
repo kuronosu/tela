@@ -323,7 +323,7 @@ func (p *painter) paintBgDoc(l *style.BackgroundLayer, doc *svg.Doc, area gfx.Re
 	cb := clip.Rect
 	ax, ay := p.bgAxes(l, area, cb, tw, th, true)
 	p.pushClipRRect(clip)
-	list := doc.Record(svg.Options{CurrentColor: gfx.Black})
+	list := doc.Record(svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen})
 	p.eachTile(ax, ay, cb, true, func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list) })
 	p.b.PopClip()
 }

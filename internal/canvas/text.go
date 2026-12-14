@@ -326,6 +326,8 @@ const (
 type iconKey struct {
 	doc   *svg.Doc
 	color gfx.Color
+	fonts *text.Collection // the document's text, when it has some
+	gen   uint64
 }
 
 // begin starts a draw of frame f: what was shaped with other fonts is
@@ -338,7 +340,7 @@ func (tc *textCache) begin(f *Frame) {
 
 // icon returns the list of doc with the color of opts.
 func (tc *textCache) icon(doc *svg.Doc, opts svg.Options) *gfx.DisplayList {
-	k := iconKey{doc, opts.CurrentColor}
+	k := iconKey{doc, opts.CurrentColor, opts.Fonts, opts.FontsGen}
 	list, ok := tc.icons[k]
 	if !ok {
 		list = doc.Record(opts)
