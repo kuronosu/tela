@@ -623,6 +623,32 @@ func TestEncodeBackdrop(t *testing.T) {
 	}
 }
 
+// A mask whose list holds a backdrop filter over huge bounds gets a target
+// as large as the pixels composited grown by the filter's reach, the
+// rasterizer's surface (raster.MaskSurface), not the list's bounds, which
+// no texture holds.
+func TestEncodeMaskBackdropBounds(t *testing.T) {
+	far := gfx.Rect{X0: -1 << 21, Y0: -1 << 21, X1: 1 << 21, Y1: 1 << 21}
+	mask := gfx.Mask{List: gfxtest.Build(func(b *gfx.Builder) {
+		b.FillRect(far, gfx.LinearGradient{Start: gfx.Pt(-50, 0), End: gfx.Pt(50, 30), Stops: gfxtest.Stops(gfx.Black, gfx.Transparent)})
+		b.BackdropFilter(gfx.NewRRect(far, 0), gfx.Blur{StdDev: 4})
+	})}
+	f := encode(100, 80, Options{Scale: 2}, func(b *gfx.Builder) {
+		b.PushMaskLayer(mask, 1, gfx.SrcOver)
+		b.FillRect(far, rose)
+		b.PopLayer()
+	})
+	checkFrame(t, "mask", f)
+	if len(f.Unsupported) != 0 {
+		t.Fatalf("unsupported: %q", f.Unsupported)
+	}
+	comp := image.Rect(0, 0, 100, 80)
+	want, _ := raster.MaskSurface(mask.List, gfx.Scale(2, 2), image.Rect(-coordLimit, -coordLimit, coordLimit, coordLimit), comp, comp)
+	if f.Passes[0].Clear == nil || f.Passes[0].Clear.Rect != want || !want.In(image.Rect(-40, -40, 140, 120)) {
+		t.Errorf("the mask's target holds %+v, want %v, within the reach of the frame", f.Passes[0].Clear, want)
+	}
+}
+
 // TestEncodeLayerFlush checks that passes go on in their target after an
 // atlas is emptied in the middle of a layer: the layer's target is cleared
 // once, by its first pass, and every instance reads its pictures as they
