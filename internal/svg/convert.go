@@ -51,7 +51,7 @@ type node struct {
 type shape struct {
 	path         gfx.Path
 	strokePath   *gfx.Path // the path to stroke when it differs (strokeLinear)
-	bbox         gfx.Rect // fill bounding box, in the shape's local space
+	bbox         gfx.Rect  // fill bounding box, in the shape's local space
 	fill, stroke paintRes
 	rule         gfx.FillRule
 	stroke0      gfx.StrokeStyle // Width resolved; may be 0

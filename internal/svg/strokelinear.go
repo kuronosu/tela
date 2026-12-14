@@ -192,7 +192,8 @@ func evalCubic(c [4]gfx.Point, t float32) gfx.Point {
 	return gfx.Pt(f(c[0].X, c[1].X, c[2].X, c[3].X), f(c[0].Y, c[1].Y, c[2].Y, c[3].Y))
 }
 
-// f1DotF2 returns the coefficients of F'·F'' of one coordinate.
+// f1DotF2 returns the coefficients, in one coordinate, of the dot product
+// of the first and second derivatives of the cubic.
 func f1DotF2(p0, p1, p2, p3 float32) [4]float32 {
 	a := p1 - p0
 	b := p2 - 2*p1 + p0

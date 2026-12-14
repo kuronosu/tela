@@ -24,13 +24,18 @@
 // ellipse, line, polyline, polygon; g and a; defs, use (x, y, href and
 // xlink:href) and symbol; linearGradient and radialGradient (units,
 // gradientTransform, href inheritance, pad/reflect/repeat, fx/fy/fr);
-// clipPath and mask; text, tspan, tref and textPath with every text
-// property resvg supports (text.go); opacity, fill-opacity, stroke-opacity; fill, stroke
-// and every stroke property; transform; display and visibility;
-// presentation attributes, the style attribute and style sheets in style
-// elements (type, class, id and universal selectors and their compounds,
-// in selector lists; css.go); inheritance; switch (its first child whose
-// conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
+// clipPath and mask (mask-type, mask-mode, a mask's own mask,
+// color-interpolation linearRGB in masks and gradients); text, tspan, tref
+// and textPath with every text property resvg supports (text.go);
+// opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
+// property (pathLength scales dashes); transform, also on the root and in
+// CSS, about transform-origin (transform.go); mix-blend-mode and
+// isolation; display and visibility; presentation attributes, the style
+// attribute and style sheets in style elements (type, class, id,
+// attribute and universal selectors, :first-child, compounds,
+// combinators, selector lists and specificity; css.go); inheritance;
+// entities with markup; switch and conditional attributes (as usvg
+// evaluates them); CSS units; CSS Color 4 colors
 // without the newer color functions; filter, with every primitive resvg
 // supports and the CSS filter functions (filter.go); image and feImage
 // with PNG, JPEG, GIF, WebP and SVG from data: URLs, or from files
@@ -47,8 +52,9 @@
 // invalid references to clip paths and masks are ignored, an
 // objectBoundingBox gradient on a shape without width or height uses the
 // paint's fallback, a document without viewBox but with a size is scaled
-// to the box it is drawn into, and stroke-linejoin values Chromium does
-// not support (miter-clip, arcs) are dropped.
+// to the box it is drawn into, stroke-linejoin values Chromium does not
+// support (miter-clip, arcs) are dropped, and images and pattern tiles are
+// sampled bilinearly (ADR-329).
 package svg
 
 import (
