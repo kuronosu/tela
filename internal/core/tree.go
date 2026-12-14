@@ -156,6 +156,9 @@ type Stats struct {
 // (and SetWake) must be used from one goroutine, the UI thread.
 type Tree struct {
 	fonts *text.Collection
+	// fontsGen counts the times the fonts resolved the same styles to
+	// other faces (reshapeText): SVG documents lay their text out again.
+	fontsGen uint64
 	// layoutCS holds the style mapLayoutStyle resolves the layout-phase
 	// deferred props in, while it maps it (stylemap.go).
 	layoutCS style.ComputedStyle
@@ -649,6 +652,7 @@ func (t *Tree) rescaleText() { t.eachTextBox(t.rescaleBox) }
 // resolve the same styles to other faces (the desktop's families changed,
 // fonts.go).
 func (t *Tree) reshapeText() {
+	t.fontsGen++ // SVG documents lay their text out again (svgOptions)
 	t.eachTextBox(func(b *Box) {
 		if p := b.para; p != nil {
 			p.reshape(t, b)

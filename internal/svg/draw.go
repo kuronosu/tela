@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // PaintKind is the kind of a root paint override (Root.Fill, Root.Stroke).
@@ -54,6 +55,13 @@ type Options struct {
 	CurrentColor gfx.Color
 	// Root overrides inherited properties on the root element.
 	Root Root
+	// Fonts lays out the document's text (text, tspan, textPath, tref).
+	// Without fonts, text is not drawn; documents without text ignore it.
+	Fonts *text.Collection
+	// FontsGen changes when the same styles may resolve to other fonts in
+	// Fonts (fonts added, the desktop's families changed): the text is
+	// laid out again.
+	FontsGen uint64
 }
 
 // drawer emits a render tree into a Builder.
@@ -81,10 +89,12 @@ type shapePaint struct {
 	grad  *gradRes
 }
 
-// effective returns the paint p of sh after the root override ov.
-func (dr *drawer) effective(sh *shape, p *paintRes, rootBit uint8, ov Paint) shapePaint {
+// effective returns the paint p of a shape whose style has the
+// root-dependency bits fromRoot and the color color, after the root
+// override ov.
+func (dr *drawer) effective(fromRoot uint8, color gfx.Color, p *paintRes, rootBit uint8, ov Paint) shapePaint {
 	kind, col := p.kind, p.color
-	if sh.fromRoot&rootBit != 0 && ov.Kind != PaintUnset {
+	if fromRoot&rootBit != 0 && ov.Kind != PaintUnset {
 		switch ov.Kind {
 		case PaintNone:
 			kind = paintNone
@@ -102,8 +112,8 @@ func (dr *drawer) effective(sh *shape, p *paintRes, rootBit uint8, ov Paint) sha
 		}
 		return shapePaint{kind: paintColor, color: col}
 	case paintCurrent:
-		col = sh.color
-		if sh.fromRoot&fromRootColor != 0 {
+		col = color
+		if fromRoot&fromRootColor != 0 {
 			col = dr.rc
 		}
 		col.A *= p.alpha
@@ -149,8 +159,8 @@ func (dr *drawer) node(n *node) {
 		if sh.hidden {
 			return
 		}
-		fill = dr.effective(sh, &sh.fill, fromRootFill, dr.opts.Root.Fill)
-		stroke = dr.effective(sh, &sh.stroke, fromRootStroke, dr.opts.Root.Stroke)
+		fill = dr.effective(sh.fromRoot, sh.color, &sh.fill, fromRootFill, dr.opts.Root.Fill)
+		stroke = dr.effective(sh.fromRoot, sh.color, &sh.stroke, fromRootStroke, dr.opts.Root.Stroke)
 		st = sh.stroke0
 		if sh.fromRoot&fromRootStrokeWidth != 0 && dr.opts.Root.HasStrokeWidth {
 			st.Width = dr.opts.Root.StrokeWidth
@@ -161,6 +171,9 @@ func (dr *drawer) node(n *node) {
 		if fill.kind == paintNone && stroke.kind == paintNone {
 			return
 		}
+	}
+	if n.kind == kindGlyphs && len(n.gl.parts) == 0 {
+		return
 	}
 	// Order (CSS): transform, viewport clip, clip-path, then mask and
 	// opacity in one layer.
@@ -186,9 +199,12 @@ func (dr *drawer) node(n *node) {
 			layer, opacity = true, 1
 		}
 	}
-	if n.kind == kindShape {
+	switch n.kind {
+	case kindShape:
 		dr.shape(n.sh, fill, stroke, st, opacity)
-	} else {
+	case kindGlyphs:
+		dr.glyphs(n.gl, opacity)
+	default:
 		for i := range n.children {
 			dr.node(&n.children[i])
 		}
