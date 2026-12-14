@@ -71,6 +71,10 @@ type Typeface struct {
 
 	// From post: the underline (the glyph names are not kept).
 	underlinePosition, underlineThickness int16
+	// subOffset and superOffset are OS/2 ySubscriptYOffset and
+	// ySuperscriptYOffset (hasScripts: the table has them).
+	subOffset, superOffset int16
+	hasScripts             bool
 
 	// cff extracts CFF and CFF2 outlines through go-text; a font.Face is not
 	// safe for concurrent use, so it is guarded by cffMu. CFF2 faces set the
@@ -160,7 +164,14 @@ func newTypeface(src tableSource, family string) (*Typeface, error) {
 			tf.hmtx = newHmtx(raw("hmtx"), n, tf.nGlyphs-n)
 		}
 	}
-	if os2, _, err := tables.ParseOs2(raw("OS/2")); err == nil {
+	if os2raw := raw("OS/2"); len(os2raw) >= 26 {
+		if os2, _, err := tables.ParseOs2(os2raw); err == nil {
+			tf.os2, tf.hasOS2 = os2, true
+		}
+		tf.subOffset = int16(binary.BigEndian.Uint16(os2raw[16:]))
+		tf.superOffset = int16(binary.BigEndian.Uint16(os2raw[24:]))
+		tf.hasScripts = true
+	} else if os2, _, err := tables.ParseOs2(os2raw); err == nil {
 		tf.os2, tf.hasOS2 = os2, true
 	}
 	tf.base = raw("BASE")
