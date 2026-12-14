@@ -187,6 +187,10 @@ type state struct {
 	// fade, when not 0, is the opacity of a layer drawn without a target:
 	// the one rectangle it holds is faded by it (pushLayer).
 	fade uint8
+	// exact says a filter of a layer around gives transparent pixels a
+	// color (showsClear): paths there take the atlas, whose coverage is
+	// the rasterizer's, not their edges (edges.go).
+	exact bool
 }
 
 // softClip is a rectangle or rounded rectangle clip whose edges do not
