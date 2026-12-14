@@ -10,8 +10,8 @@
 //
 // The Encoder turns a display list into a Frame: passes over targets, each
 // of batches of instances, in a byte layout the shaders read, with the
-// gradient ramps they look up, the kernels of their filters and the pixels
-// new in the textures they read. It knows no
+// gradient ramps they look up, the kernels of their filters, the edges of
+// the paths they cover and the pixels new in the textures they read. It knows no
 // graphics API, has no build tag and is tested without a GPU. The geometry
 // it computes on the CPU (snapping to the rasterizer's 1/256 pixel grid,
 // inverse transforms, gradient coefficients) is in float64 and fusion-safe
@@ -32,7 +32,10 @@
 //   - FillRect, FillRRect and DrawShadow: the coverage of a rectangle or
 //     rounded rectangle, and the closed-form shadow of one (ADR-017),
 //     computed by the shader.
-//   - FillPath and StrokePath: coverage rasterized on the CPU by the
+//   - FillPath and StrokePath: for a path that is one monotone polygon once
+//     flattened (convex shapes, lines with any cap, the area under a
+//     curve), the coverage the shader computes from its edges (edges.go,
+//     ADR-326); otherwise coverage rasterized on the CPU by the
 //     rasterizer's own code (raster.Masker) and read from the coverage
 //     atlas (cover.go).
 //   - DrawGlyphRun: the rasterizer's cached masks and sprites, under its
@@ -208,8 +211,8 @@
 // frame, but for the targets a BackdropCache keeps (below).
 //
 // The coverage atlas is an array texture of 8-bit pages (atlas.go) packed
-// in shelves. It holds glyph masks, the coverage of paths and strokes, and
-// clip masks, each found again by what makes its pixels (the rasterizer's
+// in shelves. It holds glyph masks, the coverage of the paths and strokes
+// the shader does not compute from their edges, and clip masks, each found again by what makes its pixels (the rasterizer's
 // glyph key; a path's content, its transform up to whole pixels, its rule
 // or stroke style; the chain of a mask's clips). A picture larger than
 // half a page is cut into tiles, and a tile that is empty or entirely
@@ -334,9 +337,13 @@
 // rasterizer's, bit for bit: the same flattening at raster.FlattenTolerance,
 // the same grid, the same rules, the same stroke outlines, the same glyph
 // cache. A path is rasterized without the whole pixels of its translation
-// and placed at them, which moves a picture and not its values. Nested
-// masks multiply with the rasterizer's rounding; a clip carried by the
-// instance multiplies in another order, a level at most.
+// and placed at them, which moves a picture and not its values. A path the
+// shader covers from its edges has the same polygon, flattened and
+// snapped like the rasterizer's, and the exact area of each pixel inside
+// it, in float32 where the rasterizer truncates to its grid: within two
+// levels of the rasterizer's (TestEdgeCoverage). Nested masks multiply
+// with the rasterizer's rounding; a clip carried by the instance
+// multiplies in another order, a level at most.
 //
 // An image is sampled with the rasterizer's arithmetic: the pixel that
 // contains the point, or four pixels with weights quantized to 1/256 and

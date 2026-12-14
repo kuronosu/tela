@@ -34,6 +34,7 @@ const (
 	pVisibility
 	pClipRule
 	pFontSize
+	pColorInterpFilters
 	// Not inherited.
 	pOpacity
 	pDisplay
@@ -43,6 +44,10 @@ const (
 	pStopOpacity
 	pOverflow
 	pMaskType
+	pFilter
+	pFloodColor
+	pFloodOpacity
+	pLightingColor
 	numProps
 )
 
@@ -55,6 +60,8 @@ var propNames = map[string]prop{
 	"clip-rule": pClipRule, "font-size": pFontSize, "opacity": pOpacity, "display": pDisplay,
 	"clip-path": pClipPath, "mask": pMask, "stop-color": pStopColor, "stop-opacity": pStopOpacity,
 	"overflow": pOverflow, "mask-type": pMaskType,
+	"filter": pFilter, "flood-color": pFloodColor, "flood-opacity": pFloodOpacity,
+	"lighting-color": pLightingColor, "color-interpolation-filters": pColorInterpFilters,
 }
 
 // paintKind is the kind of an SVG <paint>.
@@ -129,6 +136,13 @@ type decls struct {
 	hidden, displayNone, overflowVisible, maskTypeAlpha bool
 	clipPath, mask                                      string     // "" with the bit set: none
 	texts                                               []textDecl // text properties (textprops.go)
+
+	// Filters (filter.go): the filter list (nil: none), flood and
+	// lighting colors, and color-interpolation-filters.
+	filter                    []filterItem
+	floodColor, lightingColor colorVal
+	floodOpacity              float32
+	cifSRGB                   bool
 }
 
 func (d *decls) has(p prop) bool { return d.set&(1<<p) != 0 }
@@ -329,6 +343,23 @@ func (d *decls) declare(p prop, value string) {
 		default:
 			ok = false
 		}
+	case pFilter:
+		d.filter, ok = parseFilterList(value)
+	case pFloodColor:
+		d.floodColor, ok = parseColor(value)
+	case pLightingColor:
+		d.lightingColor, ok = parseColor(value)
+	case pFloodOpacity:
+		d.floodOpacity, ok = parseAlpha(value)
+	case pColorInterpFilters:
+		switch value {
+		case "sRGB":
+			d.cifSRGB = true
+		case "linearRGB", "auto":
+			d.cifSRGB = false
+		default:
+			ok = false
+		}
 	case pClipPath, pMask:
 		id := "" // none
 		if value != "none" {
@@ -410,6 +441,7 @@ type style struct {
 	fontSize                   float32
 	rootFontSize               float32
 	fromRoot                   uint8
+	cifSRGB                    bool // color-interpolation-filters: sRGB
 
 	// Not inherited.
 	opacity                      float32
@@ -419,6 +451,9 @@ type style struct {
 	hasClipPath, hasMask         bool
 	stopColor                    colorVal
 	stopOpacity                  float32
+	filter                       []filterItem // nil: none
+	floodColor, lightingColor    colorVal
+	floodOpacity                 float32
 }
 
 // initialStyle is the style the root inherits from: the initial values.
@@ -436,6 +471,9 @@ func initialStyle() style {
 		opacity:       1,
 		stopColor:     colorVal{c: gfx.Black},
 		stopOpacity:   1,
+		floodColor:    colorVal{c: gfx.Black},
+		floodOpacity:  1,
+		lightingColor: colorVal{c: gfx.White},
 	}
 }
 
@@ -449,6 +487,7 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	s.opacity, s.displayNone, s.overflowVisible, s.maskTypeAlpha = 1, false, false, false
 	s.clipPath, s.mask, s.hasClipPath, s.hasMask = "", "", false, false
 	s.stopColor, s.stopOpacity = colorVal{c: gfx.Black}, 1
+	s.filter, s.floodColor, s.floodOpacity, s.lightingColor = nil, colorVal{c: gfx.Black}, 1, colorVal{c: gfx.White}
 
 	own := func(p prop) bool { return d.has(p) && !d.inherits(p) }
 	fromRoot := func(p prop, bit uint8) {
@@ -524,6 +563,9 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	if own(pVisibility) {
 		s.hidden = d.hidden
 	}
+	if own(pColorInterpFilters) {
+		s.cifSRGB = d.cifSRGB
+	}
 	// Non-inherited: own value, or the parent's for inherit.
 	pick := func(p prop) (mine, inh bool) { return own(p), d.has(p) && d.inherits(p) }
 	if m, i := pick(pOpacity); m {
@@ -565,6 +607,26 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 		s.stopOpacity = d.stopOpacity
 	} else if i {
 		s.stopOpacity = parent.stopOpacity
+	}
+	if m, i := pick(pFilter); m {
+		s.filter = d.filter
+	} else if i {
+		s.filter = parent.filter
+	}
+	if m, i := pick(pFloodColor); m {
+		s.floodColor = d.floodColor
+	} else if i {
+		s.floodColor = parent.floodColor
+	}
+	if m, i := pick(pFloodOpacity); m {
+		s.floodOpacity = d.floodOpacity
+	} else if i {
+		s.floodOpacity = parent.floodOpacity
+	}
+	if m, i := pick(pLightingColor); m {
+		s.lightingColor = d.lightingColor
+	} else if i {
+		s.lightingColor = parent.lightingColor
 	}
 	return s
 }

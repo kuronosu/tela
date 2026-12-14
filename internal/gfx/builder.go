@@ -118,6 +118,10 @@ type frame struct {
 	// mute: the block is recorded but its content shows nothing (an
 	// unbounded layer at opacity 0) and is dropped.
 	mute bool
+	// graph: the layer's filters are FilterGraphs, whose regions cover
+	// graphBounds in root space.
+	graph       bool
+	graphBounds Rect
 }
 
 // NewBuilder returns an empty Builder.
@@ -507,7 +511,14 @@ func (b *Builder) pushLayer(name string, opacity float32, blend BlendMode, mask 
 	if int(blend) >= len(blendNames) {
 		panic(fmt.Sprintf("gfx.Builder.%s: unknown BlendMode(%d); use the BlendMode constants", name, blend))
 	}
-	fs, ok := sanitizeFilters(filters)
+	var fs []Filter
+	var ok bool
+	if _, graph := GraphBounds(filters); graph {
+		ok = graphFilters(name, filters)
+		fs = append([]Filter(nil), filters...)
+	} else {
+		fs, ok = sanitizeFilters(filters)
+	}
 	if b.suppressed() || !ok || !finite(opacity) || (opacity <= 0 && !blend.Unbounded()) {
 		b.open(kindLayer, name, true)
 		return
@@ -528,6 +539,19 @@ func (b *Builder) openLayer(name string, c PushLayer) {
 		content = content.Intersect(b.ctm.TransformRect(c.Mask.List.Bounds()))
 		skip = content.Empty() && !unbounded
 	}
+	// A FilterGraph paints its regions whatever the content (a flood needs
+	// none) and moves content anywhere within them: the layer is bounded
+	// by the regions, and its content by the regions only.
+	regions, graph := GraphBounds(c.Filters)
+	if graph {
+		regions = b.ctm.TransformRect(regions)
+		if regions.Empty() || !regions.IsFinite() {
+			// The result is transparent: an unbounded operator still
+			// clears its clip (with a transparent source).
+			skip = skip || !unbounded
+			content, graph = Rect{}, false
+		}
+	}
 	f := b.open(kindLayer, name, skip)
 	if skip {
 		return
@@ -545,6 +569,13 @@ func (b *Builder) openLayer(name string, c PushLayer) {
 		}
 	}
 	f.idx = b.recordPush(c)
+	if graph && !f.mute {
+		f.graph, f.graphBounds = true, regions
+		f.reach = graphReach(regions)
+		b.reach[f.idx] = f.reach
+		b.clip = regions
+		return
+	}
 	f.reach = FiltersOutset(c.Filters) * b.ctm.MaxScale()
 	b.reach[f.idx] = f.reach
 	// The filters read the content up to reach beyond the clip active at
@@ -577,6 +608,9 @@ func (b *Builder) pop(kind stackKind, name string, c Command) {
 	switch {
 	case f.unbounded:
 		acc = f.visible
+	case f.graph:
+		// The graphs paint their regions whatever the content.
+		acc = f.graphBounds.Intersect(f.visible)
 	case kind == kindLayer && !acc.Empty():
 		// A layer can only paint where its content is, grown by the reach of
 		// its filters, and never outside the clip active at PushLayer nor

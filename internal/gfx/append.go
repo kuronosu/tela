@@ -125,3 +125,76 @@ func (b *Builder) appendBounds(m Affine, r Rect) (Rect, bool) {
 	r = m.TransformRect(r).Intersect(b.clip)
 	return r, !r.Empty()
 }
+
+// Replay records the commands [from, to) of dl with the Builder's methods,
+// which compute their bounds, closing at the end the blocks left open;
+// edit, when not nil, may change the PushLayers (k is their index in dl).
+// Markers are dropped. A renderer that draws part of a list elsewhere (the
+// PDF writer's fallbacks, the GPU's filter graphs) records it with Replay.
+func (b *Builder) Replay(dl *DisplayList, from, to int, edit func(k int, l PushLayer) PushLayer) {
+	depth := b.Depth()
+	var open []uint8
+	for k := max(from, 0); k < to && k < dl.Len(); k++ {
+		switch c := dl.At(k).(type) {
+		case FillRect:
+			b.FillRect(c.Rect, c.Paint)
+		case FillRRect:
+			b.FillRRect(c.RRect, c.Paint)
+		case FillPath:
+			b.FillPath(c.Path, c.Rule, c.Paint)
+		case StrokePath:
+			b.StrokePath(c.Path, c.Style, c.Paint)
+		case DrawImage:
+			b.DrawImage(c.Image, c.Src, c.Dst, c.Sampling)
+		case DrawShadow:
+			b.DrawShadow(c)
+		case DrawGlyphRun:
+			b.DrawGlyphRun(c)
+		case BackdropFilter:
+			b.BackdropFilterOpacity(c.Shape, c.Opacity, c.Filters...)
+		case PushClipRect:
+			b.PushClipRect(c.Rect)
+			open = append(open, 'c')
+		case PushClipRRect:
+			b.PushClipRRect(c.RRect)
+			open = append(open, 'c')
+		case PushClipPath:
+			b.PushClipPath(c.Path, c.Rule)
+			open = append(open, 'c')
+		case PushTransform:
+			b.PushTransform(c.Affine)
+			open = append(open, 't')
+		case PushLayer:
+			if edit != nil {
+				c = edit(k, c)
+			}
+			if c.Mask.List != nil {
+				b.PushMaskLayer(c.Mask, c.Opacity, c.Blend, c.Filters...)
+			} else {
+				b.PushLayer(c.Opacity, c.Blend, c.Filters...)
+			}
+			open = append(open, 'l')
+		case PopClip, PopTransform, PopLayer:
+			if len(open) == 0 {
+				continue // its push was before from
+			}
+			replayPop(b, open[len(open)-1])
+			open = open[:len(open)-1]
+		}
+	}
+	for len(open) > 0 && b.Depth() > depth {
+		replayPop(b, open[len(open)-1])
+		open = open[:len(open)-1]
+	}
+}
+
+func replayPop(b *Builder, kind uint8) {
+	switch kind {
+	case 'c':
+		b.PopClip()
+	case 't':
+		b.PopTransform()
+	case 'l':
+		b.PopLayer()
+	}
+}

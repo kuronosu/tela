@@ -42,6 +42,10 @@ func FuzzParse(f *testing.F) {
 		`<svg><text id="t" textLength="1e30" lengthAdjust="spacingAndGlyphs" writing-mode="tb">x<tref href="#t"/></text></svg>`,
 		`<svg><clipPath id="c"><text font-size="1e9" text-decoration="underline overline line-through">W</text></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`,
 		"<svg><text style=\"font: italic small-caps bold condensed 1e-9px/1 serif; font-variation-settings: 'wght' 1e9\" xml:space=\"preserve\">\t\u202e\u0644\u0627 x</text></svg>",
+		// Filters (ADR-322).
+		`<svg><filter id="f" x="-1e30" width="1e31" filterUnits="userSpaceOnUse" primitiveUnits="objectBoundingBox"><feGaussianBlur stdDeviation="1e30 0"/><feMorphology radius="1e9"/><feTurbulence baseFrequency="1e9" numOctaves="1e9"/><feTile/></filter><rect width="1" height="1e9" filter="url(#f) blur(1e30px)" transform="rotate(30)"/></svg>`,
+		`<svg><filter id="f" href="#f"><feConvolveMatrix order="64 1" kernelMatrix="1 2" targetX="1e9"/><feDisplacementMap in="a" in2="SourceAlpha" scale="1e30"/><feComposite operator="arithmetic" k1="1e30" k4="-1e30" result="a"/></filter><g filter="url(#f)"><circle r="5"/></g></svg>`,
+		`<svg><filter id="f"><feImage href="#r"/><feSpotLight/><feDiffuseLighting><feSpotLight x="1e30" limitingConeAngle="1e9"/></feDiffuseLighting></filter><filter id="h" href="#f"/><rect id="r" width="9" height="9" filter="url(#h)"/><use href="#r" filter="drop-shadow(1e9px 0 1e9px red) hue-rotate(1e30turn)"/></svg>`,
 	} {
 		f.Add([]byte(s))
 	}

@@ -31,11 +31,13 @@
 // elements (type, class, id and universal selectors and their compounds,
 // in selector lists; css.go); inheritance; switch (its first child whose
 // conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
-// without the newer color functions.
+// without the newer color functions; filter, with every primitive resvg
+// supports and the CSS filter functions (filter.go; feImage draws
+// elements of the document, not images).
 //
 // Ignored, like browsers ignore what they do not render: images,
-// filters, patterns, markers, foreignObject, animation, scripts and
-// external references, and unknown elements and attributes.
+// patterns, markers, foreignObject, animation, scripts and external
+// references, and unknown elements and attributes.
 //
 // Rendering follows Chromium where SVG leaves room (it is the pixel
 // oracle of the tests): gradients interpolate unpremultiplied colors,
@@ -83,13 +85,14 @@ type Doc struct {
 // textSource is what the conversion of a document with text needs, and
 // the trees converted with the last font collections.
 type textSource struct {
-	root  *element
-	ids   map[string]*element
-	st    style
-	vp    viewport
-	defRC gfx.Color
-	ld    *loader
-	cuts  map[*element]uint8
+	root   *element
+	ids    map[string]*element
+	cycles map[*element]uint8
+	cuts   map[*element]uint8
+	st     style
+	vp     viewport
+	defRC  gfx.Color
+	ld     *loader
 
 	mu    sync.Mutex
 	trees []fontTree // most recent first
@@ -148,6 +151,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	}
 	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, ld: ld}
 	indexIDs(root, c.ids)
+	c.cycles = filterCycles(root, c.lookup)
 
 	d := &Doc{aspect: defaultAspect}
 	init := initialStyle()
@@ -220,7 +224,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		}
 		d.imagePixels = *ld.budget
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld, cuts: c.cuts}
+			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, defRC: d.defaultRootColor, ld: ld}
 		}
 	}
 	return d, nil
@@ -228,12 +232,17 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 
 // convertRoot converts the children of the root element.
 func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
+	if c.cycles[root]&cycleFilter != 0 {
+		rs := *st
+		rs.filter = nil
+		st = &rs
+	}
 	n := node{kind: kindGroup, children: c.children(root, st, vp)}
 	if c.err != nil {
 		return node{}, false
 	}
 	n, ok := c.effects(n, st, vp)
-	if !ok || len(n.children) == 0 || c.err != nil {
+	if !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil {
 		return node{}, false
 	}
 	return n, true
@@ -261,7 +270,7 @@ func (d *Doc) tree(opts *Options) *node {
 			return t.root
 		}
 	}
-	c := &conv{ids: s.ids, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld, cuts: s.cuts}
+	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, fonts: fonts, ld: s.ld}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
 	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}

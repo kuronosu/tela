@@ -168,7 +168,7 @@ func (p *painter) rasterLayer(i, j int, bm string, pdfOK bool) {
 		c := p.dl.At(i).(gfx.PushLayer)
 		img := p.render(region, func(b *gfx.Builder) {
 			b.PushTransform(p.ctm)
-			replay(b, p.dl, i, j+1, func(k int, l gfx.PushLayer) gfx.PushLayer {
+			b.Replay(p.dl, i, j+1, func(k int, l gfx.PushLayer) gfx.PushLayer {
 				if k == i {
 					l.Opacity, l.Blend = 1, gfx.SrcOver
 				}
@@ -201,7 +201,7 @@ func (p *painter) backdrop(i int) {
 func (p *painter) rootUpTo(end int) func(b *gfx.Builder) {
 	return func(b *gfx.Builder) {
 		b.PushTransform(p.rootCTM)
-		replay(b, p.dl, p.root+1, end, nil)
+		b.Replay(p.dl, p.root+1, end, nil)
 		b.PopTransform()
 	}
 }
@@ -210,7 +210,7 @@ func (p *painter) rootUpTo(end int) func(b *gfx.Builder) {
 func (p *painter) rasterCommand(i int) {
 	img := p.render(p.rootBounds(i), func(b *gfx.Builder) {
 		b.PushTransform(p.ctm)
-		replay(b, p.dl, i, i+1, nil)
+		b.Replay(p.dl, i, i+1, nil)
 		b.PopTransform()
 	}, nil)
 	p.place(img, 1)
@@ -312,75 +312,4 @@ func (p *painter) place(r rasterImage, alpha float32) {
 	p.op("cm")
 	p.op("/" + p.res.use(resXObject, xo) + " Do")
 	p.restore()
-}
-
-// replay records the commands [from, to) of dl with the Builder's
-// methods, closing at the end the blocks left open; edit, when not nil,
-// may change the PushLayers (k is their index in dl). Markers are dropped.
-func replay(b *gfx.Builder, dl *gfx.DisplayList, from, to int, edit func(k int, l gfx.PushLayer) gfx.PushLayer) {
-	depth := b.Depth()
-	var open []uint8
-	for k := max(from, 0); k < to && k < dl.Len(); k++ {
-		switch c := dl.At(k).(type) {
-		case gfx.FillRect:
-			b.FillRect(c.Rect, c.Paint)
-		case gfx.FillRRect:
-			b.FillRRect(c.RRect, c.Paint)
-		case gfx.FillPath:
-			b.FillPath(c.Path, c.Rule, c.Paint)
-		case gfx.StrokePath:
-			b.StrokePath(c.Path, c.Style, c.Paint)
-		case gfx.DrawImage:
-			b.DrawImage(c.Image, c.Src, c.Dst, c.Sampling)
-		case gfx.DrawShadow:
-			b.DrawShadow(c)
-		case gfx.DrawGlyphRun:
-			b.DrawGlyphRun(c)
-		case gfx.BackdropFilter:
-			b.BackdropFilterOpacity(c.Shape, c.Opacity, c.Filters...)
-		case gfx.PushClipRect:
-			b.PushClipRect(c.Rect)
-			open = append(open, 'c')
-		case gfx.PushClipRRect:
-			b.PushClipRRect(c.RRect)
-			open = append(open, 'c')
-		case gfx.PushClipPath:
-			b.PushClipPath(c.Path, c.Rule)
-			open = append(open, 'c')
-		case gfx.PushTransform:
-			b.PushTransform(c.Affine)
-			open = append(open, 't')
-		case gfx.PushLayer:
-			if edit != nil {
-				c = edit(k, c)
-			}
-			if c.Mask.List != nil {
-				b.PushMaskLayer(c.Mask, c.Opacity, c.Blend, c.Filters...)
-			} else {
-				b.PushLayer(c.Opacity, c.Blend, c.Filters...)
-			}
-			open = append(open, 'l')
-		case gfx.PopClip, gfx.PopTransform, gfx.PopLayer:
-			if len(open) == 0 {
-				continue // its push was before from
-			}
-			pop(b, open[len(open)-1])
-			open = open[:len(open)-1]
-		}
-	}
-	for len(open) > 0 && b.Depth() > depth {
-		pop(b, open[len(open)-1])
-		open = open[:len(open)-1]
-	}
-}
-
-func pop(b *gfx.Builder, kind uint8) {
-	switch kind {
-	case 'c':
-		b.PopClip()
-	case 't':
-		b.PopTransform()
-	case 'l':
-		b.PopLayer()
-	}
 }
