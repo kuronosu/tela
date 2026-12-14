@@ -180,14 +180,59 @@ func (p *painter) lineMask(l *text.Layout, li int, origin gfx.Point) *gfx.Displa
 // under intersect, where it changes nothing. ok is false when the mask
 // changes nothing (every layer was skipped).
 func (p *painter) cssMask(bx *Box) (list *gfx.DisplayList, ok bool) {
-	m := &bx.pcs.Mask
+	pad := bx.ld.Layout().Padding
+	if pr := p.t.pr; pr != nil {
+		if s := pr.stitch[bx]; s != nil {
+			return p.cssMaskSplit(bx, s, pad)
+		}
+	}
 	g := p.geom(bx)
+	return p.cssMaskIn(bx, &g, pad)
+}
+
+// cssMaskSplit returns the mask of bx, a box split across pages (stitch
+// s), as Chromium masks the fragments of a box: its layers positioned and
+// clipped in each fragment (fragGeom). The document's list holds the mask
+// of every page's fragment, clipped to the part of the document its page
+// shows; a page's fill below its part (p.page) holds its own.
+func (p *painter) cssMaskSplit(bx *Box, s *stitch, pad layout.Insets) (*gfx.DisplayList, bool) {
+	const far = 1 << 24
+	b := p.t.lay.builder()
+	for i, part := range s.parts {
+		if p.page != 0 && part.page != p.page-1 {
+			continue
+		}
+		g, fp := p.fragGeom(bx.pcs, s, i, part.top, pad)
+		m, ok := p.cssMaskIn(bx, &g, fp)
+		vis := gfx.Rect{X0: -far, Y0: -far, X1: far, Y1: far}
+		if p.page == 0 {
+			if i > 0 {
+				vis.Y0 = part.y0
+			}
+			if i < len(s.parts)-1 {
+				vis.Y1 = part.y1
+			}
+		}
+		b.PushClipRect(vis)
+		if ok {
+			b.AppendList(m, nil)
+		} else {
+			b.FillRect(vis, gfx.White) // a mask that changes nothing
+		}
+		b.PopClip()
+	}
+	return p.finishMask(b), true
+}
+
+// cssMaskIn is cssMask for bx with geometry g and padding widths pad.
+func (p *painter) cssMaskIn(bx *Box, g *boxGeom, pad layout.Insets) (list *gfx.DisplayList, ok bool) {
+	m := &bx.pcs.Mask
 	box := func(b style.BackgroundBox) gfx.RRect {
 		switch b {
 		case style.BackgroundPaddingBox:
 			return g.padding
 		case style.BackgroundContentBox:
-			return p.contentRRect(bx, &g)
+			return p.contentRRectOf(g, pad)
 		}
 		return g.border
 	}
