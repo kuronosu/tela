@@ -53,6 +53,7 @@ type parallel struct {
 	scale  float32
 	glyphs *GlyphCache
 	strk   *strokeCache
+	dest   image.Rectangle // Renderer.dest
 	area   image.Rectangle // the pixels to render
 	rows   int             // band height
 	nbands int32
@@ -146,7 +147,7 @@ func (r *Renderer) renderParallel(dst *image.RGBA, dl *gfx.DisplayList, s float3
 		p.workers = append(p.workers, w)
 	}
 	p.dst, p.dl, p.scale, p.area, p.rows, p.nbands = dst, dl, s, area, rows, int32(nbands)
-	p.glyphs, p.strk, p.from, p.snap = r.glyphs, r.strk, r.from, r.snap
+	p.glyphs, p.strk, p.from, p.snap, p.dest = r.glyphs, r.strk, r.from, r.snap, r.dest
 	p.next.Store(0)
 	p.failed.Store(false)
 	p.pval, p.pset = nil, false
@@ -212,7 +213,7 @@ func (p *parallel) bands(r *Renderer) {
 		}
 	}()
 	area := p.area
-	r.glyphs, r.strk, r.from, r.snap = p.glyphs, p.strk, p.from, p.snap
+	r.glyphs, r.strk, r.from, r.snap, r.dest = p.glyphs, p.strk, p.from, p.snap, p.dest
 	defer func() { r.from, r.snap = 0, nil }()
 	root := gfx.Scale(p.scale, p.scale)
 	for !p.failed.Load() {
@@ -282,7 +283,7 @@ func (r *Renderer) renderPhased(dst *image.RGBA, dl *gfx.DisplayList, s float32,
 	}
 	p.pool.n = workers
 	p.dst, p.dl, p.scale, p.area, p.nbands = dst, dl, s, area, int32(workers)
-	p.glyphs, p.strk, p.from, p.snap = r.glyphs, r.strk, r.from, r.snap
+	p.glyphs, p.strk, p.from, p.snap, p.dest = r.glyphs, r.strk, r.from, r.snap, r.dest
 	p.failed.Store(false)
 	p.pval, p.pset = nil, false
 	p.ph = newPhaser(bfs, workers, p.comp, p.pool, dst, area)
@@ -320,7 +321,7 @@ func (p *parallel) phaseBand(r *Renderer, k int) {
 	area, n := p.area, int(p.nbands)
 	y0 := area.Min.Y + k*area.Dy()/n
 	y1 := area.Min.Y + (k+1)*area.Dy()/n
-	r.glyphs, r.strk = p.glyphs, p.strk
+	r.glyphs, r.strk, r.dest = p.glyphs, p.strk, p.dest
 	r.ph = p.ph
 	r.render(p.dst, p.dl, gfx.Scale(p.scale, p.scale), image.Rect(area.Min.X, y0, area.Max.X, y1))
 }
