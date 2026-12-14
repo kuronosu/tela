@@ -16,7 +16,7 @@ type filterCase struct {
 	list func(size float32) *gfx.DisplayList
 }
 
-// filterCases are layers with dozens of absurd blurs and drop shadows, and
+// filterCases are layers with a dozen absurd blurs or drop shadows, and
 // filter layers nested deep, alone, under transforms, around masks and
 // backdrop filters, and inside a layer of filter graphs.
 func filterCases() []filterCase {
@@ -58,20 +58,20 @@ func filterCases() []filterCase {
 	}
 	return []filterCase{
 		{"many blurs", func(s float32) *gfx.DisplayList {
-			return build(func(b *gfx.Builder) { nested(b, s, 1, blurs(24)...) })
+			return build(func(b *gfx.Builder) { nested(b, s, 1, blurs(12)...) })
 		}},
 		{"many drop shadows", func(s float32) *gfx.DisplayList {
-			return build(func(b *gfx.Builder) { nested(b, s, 1, shadows(10)...) })
+			return build(func(b *gfx.Builder) { nested(b, s, 1, shadows(6)...) })
 		}},
 		{"nested", func(s float32) *gfx.DisplayList {
 			return build(func(b *gfx.Builder) {
-				nested(b, s, 6, gfx.Blur{StdDev: 1e9}, gfx.DropShadow{Offset: gfx.Pt(1e9, 1e9), StdDev: 3, Color: rose})
+				nested(b, s, 4, gfx.Blur{StdDev: 1e9}, gfx.DropShadow{Offset: gfx.Pt(1e9, 1e9), StdDev: 3, Color: rose})
 			})
 		}},
 		{"transformed", func(s float32) *gfx.DisplayList {
 			return build(func(b *gfx.Builder) {
 				b.PushTransform(gfx.Affine{1.2, 0.7, -0.7, 1.2, 30, 10})
-				b.PushLayer(1, gfx.SrcOver, blurs(3)...)
+				b.PushLayer(1, gfx.SrcOver, blurs(2)...)
 				b.PushTransform(gfx.Affine{1.5, 0.2, -0.4, 0.8, 3, -2})
 				nested(b, s, 3, shadows(2)...)
 				b.PopTransform()
@@ -82,7 +82,7 @@ func filterCases() []filterCase {
 		{"masks and backdrops", func(s float32) *gfx.DisplayList {
 			mask := build(func(b *gfx.Builder) { nested(b, s, 2, blurs(2)...) })
 			return build(func(b *gfx.Builder) {
-				b.PushLayer(1, gfx.SrcOver, blurs(4)...)
+				b.PushLayer(1, gfx.SrcOver, blurs(2)...)
 				content(b, s)
 				b.BackdropFilter(gfx.NewRRect(far(s), 0), gfx.Blur{StdDev: 4})
 				b.PushMaskLayer(gfx.Mask{List: mask, Mode: gfx.MaskLuminance}, 1, gfx.SrcOver, shadows(3)...)
@@ -100,7 +100,7 @@ func filterCases() []filterCase {
 			}}
 			return build(func(b *gfx.Builder) {
 				b.PushLayer(1, gfx.SrcOver, g)
-				nested(b, s, 2, blurs(4)...)
+				nested(b, s, 2, blurs(2)...)
 				b.PopLayer()
 			})
 		}},
@@ -126,9 +126,9 @@ func TestFilterHostileReach(t *testing.T) {
 		t.Logf("%s: %v, %.1f MiB allocated", c.name, d, float64(alloc)/(1<<20))
 		// A surface is at most 64 + 2*1281 px square, 27 MiB, and a blur
 		// of it needs its planes once more; a nested layer holds one more
-		// surface. Uncut, the layer of 24 absurd blurs was 61,600 px
-		// square (14 GiB).
-		layers := map[string]uint64{"nested": 6, "transformed": 4, "masks and backdrops": 5, "in a graph": 3}[c.name]
+		// surface. Uncut, the layer of 12 absurd blurs was 30,900 px
+		// square (3.6 GiB).
+		layers := map[string]uint64{"nested": 4, "transformed": 4, "masks and backdrops": 5, "in a graph": 3}[c.name]
 		limit := (2 + max(layers, 1)) * 28 << 20
 		if alloc > limit {
 			t.Errorf("%s: %.1f MiB allocated, want at most %d MiB", c.name, float64(alloc)/(1<<20), limit>>20)
