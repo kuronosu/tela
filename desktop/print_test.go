@@ -5,12 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"io"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/gfx/pdf/pdftest"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -107,18 +111,91 @@ func TestPrintTitleOption(t *testing.T) {
 }
 
 func TestPrintUnsupported(t *testing.T) {
+	// The dialog cannot be shown: done says so, after the PDF is written.
 	app := printer(t)
 	app.Unsupported(telatest.Printing)
 	app.Click(telatest.ByRole("button", "Print"))
-	app.ExpectText("not shown: desktop: Print: desktop: unsupported operation")
+	app.ExpectText("error desktop: Print: desktop: unsupported operation")
 	if len(app.PrintDialogs()) != 0 {
 		t.Error("a dialog opened")
 	}
+	var got error
 	doc, err := tela.Paginate(invoice(), tela.PDFOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := desktop.Print(doc, func(desktop.PrintResult, error) {}); err == nil || !strings.Contains(err.Error(), "running app") && !errors.Is(err, desktop.ErrUnsupported) {
-		t.Errorf("Print outside the app's handlers: %v", err)
+	if err := desktop.Print(doc, func(_ desktop.PrintResult, err error) { got = err }); err != nil {
+		t.Fatalf("Print on the UI thread of a running app: %v", err)
 	}
+	app.PrintDialogs() // settles: the PDF is written, done runs
+	if !errors.Is(got, desktop.ErrUnsupported) {
+		t.Errorf("done got %v, want ErrUnsupported", got)
+	}
+}
+
+func TestPrintNoApp(t *testing.T) {
+	doc, err := tela.Paginate(invoice(), tela.PDFOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := desktop.Print(doc, func(desktop.PrintResult, error) { t.Error("done ran without an app") }); err == nil || !strings.Contains(err.Error(), "running app") {
+		t.Errorf("Print without an app: %v", err)
+	}
+}
+
+func TestPrintOffTheUIThread(t *testing.T) {
+	// The PDF is written on a goroutine of its own: the app runs frames
+	// meanwhile. The writer waits for the effect of the frame that shows
+	// "preparing", which could never run if Print wrote on the UI thread.
+	shown := make(chan struct{})
+	var once sync.Once
+	restore := desktop.SetWritePDF(func(doc *tela.Document, w io.Writer) error {
+		select {
+		case <-shown:
+		case <-time.After(20 * time.Second):
+			return errors.New("no frame ran while the PDF was written")
+		}
+		return doc.WritePDF(w)
+	})
+	defer restore()
+	app := telatest.MountFunc(t, func() tela.Node {
+		status, setStatus := tela.UseState("idle")
+		count, setCount := tela.UseState(0)
+		content := tela.UseElementRef()
+		tela.UseEffect(func() func() {
+			if status == "preparing" {
+				once.Do(func() { close(shown) })
+			}
+			return nil
+		}, status)
+		print := func() {
+			doc, err := tela.Paginate(tela.Snapshot(content), tela.PDFOptions{Format: "A5", Title: "Count"})
+			if err != nil {
+				setStatus.Set(err.Error())
+				return
+			}
+			setStatus.Set("preparing")
+			if err := desktop.Print(doc, func(r desktop.PrintResult, err error) {
+				setStatus.Set(fmt.Sprintf("printed=%v err=%v", r.Printed, err))
+			}); err != nil {
+				setStatus.Set(err.Error())
+			}
+		}
+		return Div(Button(OnClick(func() { setCount.Set(count + 1) }), Text("Add")),
+			Button(OnClick(print), Text("Print")), P(Text(status)),
+			Div(Ref(content), Textf("Count %d", count)))
+	})
+	app.Click(telatest.ByRole("button", "Add"))
+	app.Click(telatest.ByRole("button", "Add"))
+	app.Click(telatest.ByRole("button", "Print"))
+	ds := app.PrintDialogs()
+	if len(ds) != 1 {
+		t.Fatalf("%d print dialogs, want 1", len(ds))
+	}
+	app.ExpectText("preparing")
+	if text := pdftest.Text(t, ds[0].PDF); !strings.Contains(text, "Count 2") {
+		t.Errorf("the job prints %q, want the window's count, 2", text)
+	}
+	app.AnswerPrintDialog(desktop.PrintResult{Printed: true})
+	app.ExpectText("printed=true err=<nil>")
 }
