@@ -122,24 +122,28 @@ import (
 // padding or corners on the page), under the repeated footers and clipped
 // to their fragments; and the boxes that end on the page whose ink (a
 // shadow, an outline) reaches below its end, as Chromium shows it down to
-// the end of the page's content area. In an item's column, the
-// fill below the item's part paints the boxes around the row too (its
-// container and their ancestors in the flow), as their fragments go on
-// beside the item: to the page's end when the row breaks there, to the
-// end of the tallest rest when the row ends on the page; an item that
-// ends there and is stretched to the row's height fills its column to that
-// end. The image layers of a split box's background (gradients, images)
-// are positioned, on each page, in the box its fragments make stitched
-// together, as Chromium paints them (stitch): as tall as the fragments,
-// each one's room below its page's part included and the margins dropped
-// at the breaks not, with the top border and padding of the first fragment
-// and the bottom ones of the last. A split box's mask is positioned in
-// each of its fragments, and its outline goes around each of them, closed,
-// the fragments stitched together around the page's own (a page shows the
+// the end of the page's content area. In an item's column, the fill below
+// the item's part paints the boxes around the row too (its container and
+// their ancestors in the flow), as their fragments go on beside the item:
+// to the page's end when the row breaks there, to the end of the tallest
+// rest when the row ends on the page; an item that ends there and is
+// stretched to the row's height fills its column to that end. The image
+// layers of a split box's background (gradients, images) are positioned,
+// on each page, in the box its fragments make stitched together, as
+// Chromium paints them (stitch): as tall as the fragments, each one's room
+// below its page's part included and the margins dropped at the breaks
+// not, with the top border and padding of the first fragment and the
+// bottom ones of the last. A split box's mask is positioned in each of its
+// fragments, and its outline goes around each of them, closed, the
+// fragments stitched together around the page's own (a page shows the
 // edges of the fragments next to its own that reach into it), as Chromium
-// masks and outlines them. The lists recorded before
-// the cuts are known are recorded again for them, each page's fragment
-// clipped to the part of the document it shows.
+// masks and outlines them. The lists recorded before the cuts are known
+// are recorded again for them, each page's fragment clipped to the part of
+// the document it shows. That list is one for all of a page's slices: in
+// the column of an item whose rest is shorter than the tallest, the boxes
+// around the row are drawn shifted as the item is, so a gradient or image
+// of theirs there is where the item's rest puts it, not where the row's
+// fragment does (a background color, a side border, the same).
 // The last page is clipped at the end of its content area, not at the
 // document's end: the ink of its boxes below the end (a shadow, an
 // outline) shows, as in Chromium.
@@ -453,18 +457,17 @@ func ParserWithAliases(base *style.Parser, aliases map[string]string) *style.Par
 // x over the paper).
 type printState struct {
 	x0, x1 float32
-	// cut is the page being composed: its repeated bands.
-	cut pageCut
 	// parts are the parts of the document's flows the page shows (each a
 	// clip and a shift of the document's chunks), fills the lists of the
-	// fragments below them (pageParts); fillsDrawn reports that the page's
-	// first chunk of the document drew them.
+	// fragments below them, bands the header and footer rows they repeat
+	// (pageParts); fillsDrawn reports that the page's first chunk of the
+	// document drew the fills.
 	parts, fills, bands []printSlice
 	fillsDrawn          bool
 	// geom is what pagination read of the document (pageCuts).
 	geom *pageGeom
-	// stitch holds the boxes split across pages whose backgrounds are
-	// positioned in their fragments stitched together (stitches).
+	// stitch holds the boxes split across pages whose backgrounds, masks
+	// or outlines are painted per fragment (stitches).
 	stitch map[*Box]*stitch
 }
 
@@ -502,7 +505,6 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 		saved = doc.soff
 		doc.soff = gfx.Point{Y: c.top - c.headH()} // the document starts below the repeated headers
 	}
-	t.pr.cut = c
 	t.pr.parts, t.pr.fills, t.pr.bands = t.pageParts(&c)
 	t.pr.fillsDrawn = false
 	frame := t.composite()
@@ -564,16 +566,14 @@ const printEps = 1.0 / 64
 
 // pageCut is a page: the part of the document it shows, [top, end) of the
 // document's flow (whose cut, flow, holds those of the rows it breaks
-// inside of or goes on in), the header and footer bands it repeats above
-// and below it, in order, the room below the document's part to the end
-// of the page's content area (the footers are drawn in it), the index of
-// the page, and whether it is the last one (whose part of the document is
-// clipped at the end of its content area: the ink below the document's
-// end shows). flow is nil for a document of one page.
+// inside of or goes on in, and the room below it), the header and footer
+// bands it repeats above and below it, in order, the index of the page,
+// and whether it is the last one (whose part of the document is clipped at
+// the end of its content area: the ink below the document's end shows).
+// flow is nil for a document without a scrolling root.
 type pageCut struct {
 	top, end    float32
 	heads, feet []pageBand
-	room        float32
 	flow        *flowCut
 	page        int
 	last        bool
@@ -797,7 +797,6 @@ func (t *Tree) pageCuts() []pageCut {
 			cuts = append(cuts, c)
 			break
 		}
-		c.room = ph - c.headH() - (end - top)
 		if nt := g.effTop(next); !moved(&at, next) || next.row == nil && nt >= docEnd-printEps {
 			// The end (or float precision far down a document): with
 			// nothing after the page but empty space, the last page.
