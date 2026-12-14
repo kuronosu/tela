@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"io"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/internal/platform"
@@ -31,7 +32,10 @@ type PrintResult struct {
 //	    return err
 //	}
 //	desktop.Print(doc, func(r desktop.PrintResult, err error) {
-//	    if err == nil && r.Printed {
+//	    switch {
+//	    case errors.Is(err, desktop.ErrUnsupported):
+//	        setStatus("This desktop cannot print; export a PDF instead")
+//	    case err == nil && r.Printed:
 //	        setStatus("Sent to the printer")
 //	    }
 //	})
@@ -40,13 +44,16 @@ type PrintResult struct {
 // the job with [Title], else the document's title; [Parent] makes it
 // modal to a window. The other options are ignored. On Linux and macOS
 // the OS prints the document's PDF; on Windows Tela draws each page at
-// the printer's resolution, off the UI thread.
+// the printer's resolution. Both happen off the UI thread: the PDF is
+// written on a goroutine of its own, while the app goes on running
+// frames, and the dialog opens when it is done.
 //
-// Same rules as [OpenFile]: call it on the UI thread; done runs later on
-// the UI thread, exactly once, with Printed false and a nil error when the
-// user canceled. The returned error says the dialog could not be shown
-// (errors.Is(err, [ErrUnsupported]): on Linux, no XDG Desktop Portal with
-// printing), and done is then never called. Tests answer the dialog with
+// Call it on the UI thread. It returns at once; done runs later on the UI
+// thread, exactly once: with Printed false and a nil error when the user
+// canceled, and with the error when the PDF could not be written or the
+// dialog could not be shown (errors.Is(err, [ErrUnsupported]): on Linux,
+// no XDG Desktop Portal with printing). The returned error says no app
+// runs, and done is then never called. Tests answer the dialog with
 // telatest's App.AnswerPrintDialog.
 func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOption) error {
 	switch {
@@ -60,36 +67,48 @@ func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOpti
 	if err != nil {
 		return err
 	}
-	// perf: the PDF is written on the UI thread; a long document could be
-	// written on another goroutine before the dialog opens.
-	var buf bytes.Buffer
-	if err := doc.WritePDF(&buf); err != nil {
-		return wrap("Print", err)
-	}
+	parent := window(d, c.parent) // the window of the handler, while it runs
 	title := c.title
 	if title == "" {
 		title = doc.Title()
 	}
-	size := doc.PageSize()
-	orient := platform.OrientationPortrait
-	if size.Width > size.Height {
-		orient = platform.OrientationLandscape
-	}
-	pt := platform.PrintSize{W: float64(size.Width) * 0.75, H: float64(size.Height) * 0.75}
-	job := platform.PrintJob{
-		Parent:   d.PlatformWindow(window(d, c.parent)),
-		Title:    title,
-		PDF:      buf.Bytes(),
-		Pages:    doc.Pages(),
-		PageSize: pt,
-		Render:   renderPage(doc),
-		Setup:    platform.PageSetup{Paper: platform.PortraitPaper(pt), Orientation: orient},
-	}
-	err = d.Services().Print(job, func(r platform.PrintResult, err error) {
-		done(printResult(r), wrap("Print", err))
+	write := writePDF
+	var buf bytes.Buffer
+	var werr error
+	d.Background(fmt.Sprintf("desktop.Print writing the PDF of %q", title), func() {
+		werr = write(doc, &buf)
+	}, func() {
+		if werr != nil {
+			done(PrintResult{}, wrap("Print", werr))
+			return
+		}
+		size := doc.PageSize()
+		orient := platform.OrientationPortrait
+		if size.Width > size.Height {
+			orient = platform.OrientationLandscape
+		}
+		pt := platform.PrintSize{W: float64(size.Width) * 0.75, H: float64(size.Height) * 0.75}
+		job := platform.PrintJob{
+			Parent:   d.PlatformWindow(parent),
+			Title:    title,
+			PDF:      buf.Bytes(),
+			Pages:    doc.Pages(),
+			PageSize: pt,
+			Render:   renderPage(doc),
+			Setup:    platform.PageSetup{Paper: platform.PortraitPaper(pt), Orientation: orient},
+		}
+		err := d.Services().Print(job, func(r platform.PrintResult, err error) {
+			done(printResult(r), wrap("Print", err))
+		})
+		if err != nil {
+			done(PrintResult{}, wrap("Print", err))
+		}
 	})
-	return wrap("Print", err)
+	return nil
 }
+
+// writePDF writes a print job's PDF; tests make it wait.
+var writePDF = func(doc *tela.Document, w io.Writer) error { return doc.WritePDF(w) }
 
 // renderPage returns the Render of a print job of doc: a band of a page at
 // a DPI, with a panic returned as the error that ends the job.

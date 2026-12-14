@@ -425,3 +425,32 @@ func (t *Tree) closeDetached() {
 		}
 	}
 }
+
+// Background runs work on a goroutine of its own and then, on the UI
+// thread, then (in order with the app's updates; dropped when the app
+// ended meanwhile): what package desktop does off the UI thread before a
+// dialog, such as writing the PDF a print dialog prints. Until work
+// returns the app counts it as a run in flight, as a UseAsync run
+// (telatest settles after it), named what. Call it on the UI thread.
+func (d Desktop) Background(what string, work, then func()) {
+	t := d.h.tree
+	r := &backgroundRun{what: what}
+	t.asyncStarted(r)
+	go func() {
+		work()
+		// The result is queued before the run ends, as a UseAsync run's
+		// (asyncwait.go): a settle never sees neither.
+		h := d.h
+		t.enqueue(update{post: func() {
+			if !h.ended {
+				then()
+			}
+		}})
+		t.asyncEnded(r)
+	}()
+}
+
+// backgroundRun is a Background call in flight.
+type backgroundRun struct{ what string }
+
+func (r *backgroundRun) describeAsync() string { return r.what }
