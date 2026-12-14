@@ -25,9 +25,11 @@ In order. Each phase ends with verifiable criteria and is not done unless they p
 
 Vector output on the `DisplayList`. Owner's scope (2026-12-13): all of resvg's text, vertical included; every filter primitive; native print dialogs. The resvg cases are fetched, not vendored: `TestResvg` skips without them.
 
-- [x] A resvg conformance test (`internal/svg`, `TestResvg`) with a committed result per case; baseline 778 of 1850 cases pass
+- [x] A resvg conformance test (`internal/svg`, `TestResvg`) with a committed result per case; baseline 778 of 1850 cases pass, 1181 after SVG text
 - [ ] SVG gaps the resvg baseline found (66 cases): `transform-origin`, `rem`, `color-interpolation=linearRGB` on gradients and masks, `mask-type`/`mask-mode`, recursive masks, `pathLength` dashes, negative `stroke-width`, `shape-rendering`, `systemLanguage`, CSS attribute and combined selectors with specificity, `transform` in `style`, root `transform` with a viewBox, symbol size and x/y, nested `svg` with a transform and clip or opacity, `preserveAspectRatio=none`, `rgba` percent alpha, a FuncIRI fallback, ENTITY references
-- [ ] SVG text: `text`, `tspan`, `tref`, `textPath`, positions, anchors, baselines, spacing, `textLength`, decorations, fonts, vertical writing modes; `internal/svg` moves above `internal/text` (ADR-321)
+- [x] SVG text (ADR-321): `text`, `tspan`, `tref`, `textPath`, positions, anchors, baselines, spacing, `textLength`, decorations, fonts, OpenType SVG glyphs, vertical writing modes; `internal/svg` above `internal/text`; 388 of 416 resvg text cases pass, the rest differ by design (default font size 16, not 12; per-font shaping and `direction` as Chromium) or wait for filters, patterns and `paint-order`
+- [ ] SVG text gaps: `font-size-adjust`, `font-optical-sizing: none`, `glyph-orientation-*` and `text-rendering: optimizeSpeed` are parsed but not drawn, no `unicode-bidi` override (`internal/text` has none), no text in app icons (`appicon` passes no fonts)
+- [ ] The size budget of `examples/hello` (ADR-320): SVG text adds about 247 KB (22,270,681 bytes against 22,100,000); the owner decides a new budget by ADR at the end of the phase, when filters, patterns and PDF export are in
 - [ ] SVG filters: every `fe*` primitive and filter functions, a filter-graph layer in `gfx`, the CPU rasterizer runs it, the GPU takes its result from the CPU (ADR-322)
 - [ ] SVG images (`data:` and files beside the document), patterns and markers (ADR-323)
 - [x] A vector PDF writer over the DisplayList (`internal/gfx/pdf`, ADR-324): fonts as TrueType CID subsets, text selectable (glyph runs carry text and clusters), gradients, clip, opacity, blend, masks; filters, blurred shadows and backdrops rasterized; checked with poppler and Ghostscript
