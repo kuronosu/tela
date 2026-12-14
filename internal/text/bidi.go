@@ -2,6 +2,7 @@ package text
 
 import (
 	"fmt"
+	"slices"
 	"unicode"
 
 	"github.com/go-text/typesetting/bidi"
@@ -90,67 +91,175 @@ func (b *BidiSpan) controls() (open, close [2]rune, n int) {
 	return open, close, 0
 }
 
+// bidiInlines are the inlines with a unicode-bidi other than normal
+// (Inline.UnicodeBidi), while NewLayout shapes: the control codes of each
+// (spans, tree order), the nearest of them around each (parent, -1 for
+// none) and the innermost of them that holds each rune of the processed
+// text (rune, -1 for none).
+type bidiInlines struct {
+	spans  []BidiSpan
+	parent []int32
+	rune   []int32
+}
+
+// inlineBidi returns the inlines of p with a unicode-bidi other than
+// normal, and which of them hold each rune of pt, the processed text, in
+// tree order: a character by its source offset, an inline box by its
+// index, and the placeholder of an empty inline (tags, see
+// addPlaceholders) when that inline is the one or inside it. Offsets alone
+// cannot tell a box or a placeholder at the edge of an inline from one
+// next to it. Nil when p has none.
+func inlineBidi(p *Paragraph, pt *procText, tags []int32) *bidiInlines {
+	var idx []int // the inlines with a unicode-bidi, indices into p.Inlines
+	for i := range p.Inlines {
+		if p.Inlines[i].UnicodeBidi != BidiNormal {
+			idx = append(idx, i)
+		}
+	}
+	if len(idx) == 0 {
+		return nil
+	}
+	b := &bidiInlines{spans: make([]BidiSpan, len(idx)), parent: make([]int32, len(idx)), rune: make([]int32, len(pt.runes))}
+	ends := make([]int, len(idx)) // the end of each one's subtree in p.Inlines
+	for k, i := range idx {
+		in := &p.Inlines[i]
+		b.spans[k] = BidiSpan{Start: in.Start, End: in.End, Direction: in.Direction, UnicodeBidi: in.UnicodeBidi}
+		e := i + 1
+		for e < len(p.Inlines) && p.Inlines[e].Depth > in.Depth {
+			e++
+		}
+		ends[k] = e
+		b.parent[k] = -1
+		for j := k - 1; j >= 0; j-- {
+			if i < ends[j] { // idx[j] < i: inside the subtree of idx[j]
+				b.parent[k] = int32(j)
+				break
+			}
+		}
+	}
+	nb := int32(len(p.Boxes))
+	for r := range pt.runes {
+		b.rune[r] = -1
+		bi := pt.box[r]
+		s := pt.src[r]
+		if r == 0 {
+			s = pt.first
+		}
+		// The innermost is the last one in tree order that holds the
+		// rune. perf: a test per rune and inline with a unicode-bidi.
+		for k := len(idx) - 1; k >= 0; k-- {
+			in := &p.Inlines[idx[k]]
+			var holds bool
+			switch {
+			case bi < 0:
+				holds = int32(in.Start) <= s && s < int32(in.End)
+			case bi < nb:
+				holds = int32(in.BoxStart) <= bi && bi < int32(in.BoxEnd)
+			default:
+				e := int(tags[bi-nb])
+				holds = idx[k] <= e && e < ends[k]
+			}
+			if holds {
+				b.rune[r] = int32(k)
+				break
+			}
+		}
+	}
+	return b
+}
+
 // bidiInput returns the input of the bidi algorithm for the processed text
 // with bidi spans: its runes with the control codes of every span around
 // the runes it holds (a rune belongs to the spans whose range holds the
-// source offset of the character that produced it), closed before each
-// paragraph separator and opened again after it, so that every bidi
-// paragraph is balanced (CSS Writing Modes 3, section 2.4.2). idx maps
-// each rune of the input to its rune in pt, or -1 for a control code: the
-// text and its offsets are unchanged, only the levels see the codes.
-func bidiInput(pt *procText, spans []BidiSpan) ([]rune, []int32) {
+// source offset of the character that produced it, and to the inlines of
+// inl that hold it, inside those spans), closed before each paragraph
+// separator and opened again after it, so that every bidi paragraph is
+// balanced (CSS Writing Modes 3, section 2.4.2). idx maps each rune of the
+// input to its rune in pt, or -1 for a control code: the text and its
+// offsets are unchanged, only the levels see the codes. inl may be nil.
+func bidiInput(pt *procText, spans []BidiSpan, inl *bidiInlines) ([]rune, []int32) {
 	n := len(pt.runes)
-	in := make([]rune, 0, n+4*len(spans))
+	ns := len(spans)
+	extra := 4 * ns
+	if inl != nil {
+		extra += 4 * len(inl.spans)
+	}
+	in := make([]rune, 0, n+extra)
 	idx := make([]int32, 0, cap(in))
 	emit := func(r rune, i int32) {
 		in = append(in, r)
 		idx = append(idx, i)
 	}
-	openSpan := func(k int) {
-		o, _, c := spans[k].controls()
-		for _, r := range o[:c] {
-			emit(r, -1)
+	// A span is k < ns for spans[k], ns+k for inl.spans[k].
+	span := func(k int32) *BidiSpan {
+		if int(k) < ns {
+			return &spans[k]
+		}
+		return &inl.spans[int(k)-ns]
+	}
+	// cur holds the spans whose codes are open, outermost first; closeTo
+	// closes them down to the first k.
+	var cur, next []int32
+	closeTo := func(k int) {
+		for len(cur) > k {
+			_, cl, c := span(cur[len(cur)-1]).controls()
+			for _, r := range cl[:c] {
+				emit(r, -1)
+			}
+			cur = cur[:len(cur)-1]
 		}
 	}
-	closeSpan := func(k int) {
-		_, cl, c := spans[k].controls()
-		for _, r := range cl[:c] {
-			emit(r, -1)
+	openAll := func(ks []int32) {
+		for _, k := range ks {
+			o, _, c := span(k).controls()
+			for _, r := range o[:c] {
+				emit(r, -1)
+			}
+			cur = append(cur, k)
 		}
 	}
-	var open []int // the spans open at the current rune, outermost first
-	next := 0
+	var open []int // the spans that hold the current rune, outermost first
+	nextSpan := 0
 	for i := range n {
 		s := int(pt.src[i])
 		if i == 0 {
 			s = int(pt.first)
 		}
 		for len(open) > 0 && spans[open[len(open)-1]].End <= s {
-			closeSpan(open[len(open)-1])
 			open = open[:len(open)-1]
 		}
-		for ; next < len(spans) && spans[next].Start <= s; next++ {
-			if spans[next].End > s && spans[next].UnicodeBidi != BidiNormal {
-				openSpan(next)
-				open = append(open, next)
+		for ; nextSpan < ns && spans[nextSpan].Start <= s; nextSpan++ {
+			if spans[nextSpan].End > s && spans[nextSpan].UnicodeBidi != BidiNormal {
+				open = append(open, nextSpan)
 			}
+		}
+		next = next[:0]
+		for _, k := range open {
+			next = append(next, int32(k))
+		}
+		if inl != nil {
+			m := len(next)
+			for k := inl.rune[i]; k >= 0; k = inl.parent[k] {
+				next = append(next, int32(ns)+k)
+			}
+			slices.Reverse(next[m:])
 		}
 		r := pt.runes[i]
 		if isParagraphSeparator(r) {
-			for k := len(open) - 1; k >= 0; k-- {
-				closeSpan(open[k])
-			}
+			closeTo(0)
 			emit(r, int32(i))
-			for _, k := range open {
-				openSpan(k)
-			}
+			openAll(next)
 			continue
 		}
+		k := 0
+		for k < len(cur) && k < len(next) && cur[k] == next[k] {
+			k++
+		}
+		closeTo(k)
+		openAll(next[k:])
 		emit(r, int32(i))
 	}
-	for k := len(open) - 1; k >= 0; k-- {
-		closeSpan(open[k])
-	}
+	closeTo(0)
 	return in, idx
 }
 
