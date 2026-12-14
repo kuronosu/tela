@@ -186,6 +186,12 @@ var errNoDocument = errors.New("tela: a nil *Document; make one with tela.Pagina
 //     boxes; break-before-page and break-after-page force a break,
 //     break-before-avoid, break-after-avoid and break-inside-avoid avoid
 //     one. A box too tall for a page is cut at the page's end.
+//   - The items of a flex row or a grid row break each on its own, as in a
+//     browser: a column that ends on the page leaves its rest empty, one
+//     that goes on breaks between its own lines and boxes, and the next
+//     page shows what follows the row below the longest column's rest. An
+//     item that cannot break and does not fit moves the row to the next
+//     page.
 //   - A box split across pages has its background and borders cut at the
 //     break, and its part on a page fills the page below the break, as in
 //     a browser (a card's background and sides run to the page's end); the

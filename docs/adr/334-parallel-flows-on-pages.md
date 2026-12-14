@@ -1,0 +1,16 @@
+# ADR-334: The items of a row break each on its own on a page
+
+- **Date:** 2026-12-14
+- **Status:** Accepted. Amends ADR-328 and ADR-330.
+
+## Decision
+
+A page that ends inside a row of a flex box laid out in rows or of a grid breaks each item on its own, as Chromium does (parallel flows, CSS Fragmentation 3): each item is a flow with its own gaps, break values, orphans, widows and forced breaks, and nested rows recurse. An item that cannot break where it may moves the page's end before the row when a gap fits. The next page shows each item's rest from where it broke, and what follows the row below the tallest rest. A page is drawn in slices: the document's part, then a strip per item, each clipped and shifted on its own, with its fills and the repeated bands of its own tables.
+
+## Why
+
+Chromium's PDFs of such rows, nested rows and nested tables (TestPrintParallelFlows, TestPrintNestedTables) differed from Tela's one cut per page: columns broke early, and a short item beside a long one moved to the next page.
+
+## Changes
+
+`internal/core/print.go` (`pageFlow`, `pageRow`, `flowCut`). `PrintPage.Top` after a broken row is the row's end less the tallest rest: it can be before the end of the page before.

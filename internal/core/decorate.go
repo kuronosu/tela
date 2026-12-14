@@ -218,6 +218,29 @@ func (p *painter) paintStitched(l *style.BackgroundLayer, cs *style.ComputedStyl
 	}
 }
 
+// fragGeom returns the geometry of fragment j of s, a box split across
+// pages with style cs and padding widths pad, on the page whose stitched
+// box starts at top (stitchPart.top), and its padding widths: the
+// fragments stitched together, each where the ones before it end, without
+// the top border, padding and corners of a fragment but the first, nor
+// the bottom ones of a fragment but the last (box-decoration-break:
+// slice).
+func (p *painter) fragGeom(cs *style.ComputedStyle, s *stitch, j int, top float32, pad layout.Insets) (boxGeom, layout.Insets) {
+	part := &s.parts[j]
+	y0 := top + part.f0 - part.top
+	g := p.geomOf(cs, gfx.Rect{X0: s.bx.u.X0, Y0: y0, X1: s.bx.u.X1, Y1: y0 + part.fh})
+	if j > 0 {
+		g.bw[0], pad.Top = 0, 0
+		g.border.Radii[0], g.border.Radii[1] = gfx.Point{}, gfx.Point{}
+	}
+	if j < len(s.parts)-1 {
+		g.bw[2], pad.Bottom = 0, 0
+		g.border.Radii[2], g.border.Radii[3] = gfx.Point{}, gfx.Point{}
+	}
+	g.padding = insetRRect(g.border, g.bw[0], g.bw[1], g.bw[2], g.bw[3])
+	return g, pad
+}
+
 // borderObscuresEdge reports whether every side of the border is present,
 // opaque and solid or double, so that it covers the edge of the border
 // box.
@@ -507,16 +530,63 @@ func (p *painter) paintBorder(cs *style.ComputedStyle, g *boxGeom) {
 // the offset, the outer one that plus the width.
 func (p *painter) paintOutline(bx *Box) {
 	cs := bx.pcs
-	o := &cs.Outline
-	if cs.Visibility != style.VisibilityVisible || o.Width <= 0 || o.Color.A == 0 ||
-		o.Style == style.BorderNone || o.Style == style.BorderHidden {
+	if !hasOutline(cs) {
 		return
+	}
+	if pr := p.t.pr; pr != nil {
+		if s := pr.stitch[bx]; s != nil {
+			p.paintOutlineSplit(cs, s)
+			return
+		}
 	}
 	g := p.geom(bx)
 	if g.border.Rect.Empty() {
 		return
 	}
 	p.paintOutlineOf(cs, &g)
+}
+
+// hasOutline reports whether a box with style cs paints an outline.
+func hasOutline(cs *style.ComputedStyle) bool {
+	o := &cs.Outline
+	return cs.Visibility == style.VisibilityVisible && o.Width > 0 && o.Color.A > 0 &&
+		o.Style != style.BorderNone && o.Style != style.BorderHidden
+}
+
+// paintOutlineSplit paints the outline of s, a box split across pages with
+// style cs, as Chromium paints it: closed around each of its fragments,
+// the fragments stitched together around the page's own (fragGeom), so a
+// page shows the edges of the fragments before and after its own that
+// reach into it. The document's list holds every page's outlines, each
+// clipped to the part of the document its page shows; a page's fill below
+// its part (p.page) holds its own.
+func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
+	const far = 1 << 24
+	for i, part := range s.parts {
+		if p.page != 0 && part.page != p.page-1 {
+			continue
+		}
+		if p.page == 0 {
+			vis := gfx.Rect{X0: -far, Y0: -far, X1: far, Y1: far}
+			if i > 0 {
+				vis.Y0 = part.y0
+			}
+			if i < len(s.parts)-1 {
+				vis.Y1 = part.y1
+			}
+			p.b.PushClipRect(vis)
+		}
+		for j := range s.parts {
+			// perf: every fragment on every page; only those next to the
+			// page's own reach into it.
+			if g, _ := p.fragGeom(cs, s, j, part.top, layout.Insets{}); !g.border.Rect.Empty() {
+				p.paintOutlineOf(cs, &g)
+			}
+		}
+		if p.page == 0 {
+			p.b.PopClip()
+		}
+	}
 }
 
 // paintOutlineOf paints the outline of style cs around the border box of
