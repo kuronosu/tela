@@ -214,13 +214,19 @@ func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32
 	}
 	fr := coord("fr", axisDiag, length{0, uPercent})
 	if !(r > 0) {
-		// r = 0 paints the last stop's color; a negative r is an error.
-		if r == 0 {
-			return c.stopPaint(tmpl[len(tmpl)-1], alpha), true
-		}
-		return paintRes{}, false
+		// r = 0 paints the last stop's color, and so does a negative r
+		// (Chromium, usvg).
+		return c.stopPaint(tmpl[len(tmpl)-1], alpha), true
 	}
 	fr = max(fr, 0)
+	if fx == cx && fy == cy && fr == r && spread == gfx.SpreadPad {
+		// Two equal circles: the first stop's color inside, the last
+		// one's outside (Skia's degenerate cone, which Chromium and resvg
+		// paint).
+		first, last := stops[0], stops[len(stops)-1]
+		stops = []gfx.GradientStop{{Offset: 0, Color: first.Color}, {Offset: 1, Color: first.Color}, {Offset: 1, Color: last.Color}}
+		fr, res.tmpl = 0, nil
+	}
 	focal := fx != cx || fy != cy || fr != 0
 	gradSpace := func(center, f gfx.Point, rad, frad float32) gfx.Paint {
 		if !focal {

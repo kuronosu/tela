@@ -631,7 +631,7 @@ paint-servers/radialGradient/default-attributes	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/focal-point-correction	pass	mean=0.001 bad=0.000%
 paint-servers/radialGradient/fr=-1	pass	mean=0.002 bad=0.000%
 paint-servers/radialGradient/fr=0.2	pass	mean=0.002 bad=0.000%
-paint-servers/radialGradient/fr=0.5	fail	mean=67.058 bad=64.000%
+paint-servers/radialGradient/fr=0.5	pass	mean=0.002 bad=0.000%
 paint-servers/radialGradient/fr=0.7	pass	mean=0.002 bad=0.000%
 paint-servers/radialGradient/fx-resolving-1	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/fx-resolving-2	pass	mean=0.000 bad=0.000%
@@ -651,7 +651,7 @@ paint-servers/radialGradient/invalid-gradientUnits	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/invalid-spreadMethod	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/invalid-xlink-href	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/many-stops	pass	mean=0.009 bad=0.000%
-paint-servers/radialGradient/negative-r	fail	mean=61.280 bad=64.000%
+paint-servers/radialGradient/negative-r	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/no-stops	pass	mean=0.005 bad=0.000%
 paint-servers/radialGradient/recursive-xlink-href	pass	mean=0.000 bad=0.000%
 paint-servers/radialGradient/self-recursive-xlink-href	pass	mean=0.000 bad=0.000%
