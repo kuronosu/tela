@@ -840,20 +840,19 @@ func TestPrintRowPaddingStaysWithItsRow(t *testing.T) {
 
 func TestPrintTableHeaderBand(t *testing.T) {
 	// A box beside the header keeps the repeated band to the table's
-	// width: the box is not drawn again on page 2.
+	// width: the box is not drawn again on page 2. The table, an item of
+	// a row, repeats its header in its column (the runs of Chromium 159's
+	// PDF of a thead and a tbody whose rows have break-inside: avoid).
 	root := div(div(Class("flex items-start"),
 		div(Class("w-[100px] h-[40px] bg-[#ff00ff]")),
 		div(Class("flex-1"), printTable(12, false, "")),
 	))
 	pages := paginate(t, 400, 1000, root)
 	wantCuts(t, pages, 0, 1000, 900, 1240)
+	wantRuns(t, "page 1", rasterPage(pages[0], 400, 1000), "50: 0-40 ff00ff, 40-1000 ffffff",
+		"150: 0-40 ff0000, 40-140 0000ff, 140-240 00ff00, 240-340 0000ff, 340-440 00ff00, 440-540 0000ff, 540-640 00ff00, 640-740 0000ff, 740-840 00ff00, 840-940 0000ff, 940-1000 ffffff")
 	p1 := rasterPage(pages[1], 400, 1000)
-	if c := p1.RGBAAt(50, 20); c != (color.RGBA{255, 255, 255, 255}) {
-		t.Errorf("beside the repeated header: %v, want the canvas", c)
-	}
-	if c := p1.RGBAAt(150, 20); c != (color.RGBA{255, 0, 0, 255}) {
-		t.Errorf("the repeated header: %v, want red", c)
-	}
+	wantRuns(t, "page 2", p1, "50: 0-1000 ffffff", "150: 0-40 ff0000, 40-140 00ff00, 140-240 0000ff, 240-340 00ff00, 340-1000 ffffff")
 	// A card around the table brings its background to the band.
 	card := div(div(Class("bg-[#808080] px-[20px]"), printTable(12, false, "")))
 	pages = paginate(t, 400, 1000, card)
