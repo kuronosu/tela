@@ -134,10 +134,12 @@ import (
 // below its page's part included and the margins dropped at the breaks
 // not, with the top border and padding of the first fragment and the
 // bottom ones of the last. A split box's mask is positioned in each of its
-// fragments, and its outline goes around each of them, closed, the
-// fragments stitched together around the page's own (a page shows the
-// edges of the fragments next to its own that reach into it), as Chromium
-// masks and outlines them. The lists recorded before the cuts are known
+// fragments, and its outline goes around each of them, closed, with the
+// box's corners on every fragment (its background, border, shadow, mask
+// and overflow clip have them only at the box's real ends), the fragments
+// stitched together around the page's own (a page shows the edges of the
+// fragments next to its own that reach into it), as Chromium masks and
+// outlines them. The lists recorded before the cuts are known
 // are recorded again for them, each page's fragment clipped to the part of
 // the document it shows. That list is one for all of a page's slices: in
 // the column of an item whose rest is shorter than the tallest, the boxes
