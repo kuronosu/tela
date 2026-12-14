@@ -764,7 +764,7 @@ func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 	c := pc.c
 	c.active[target] = true
 	defer delete(c.active, target)
-	parent := c.styleOf(target)
+	var parent *style
 	if target.parent != nil {
 		parent = c.styleOf(target.parent)
 	} else {
