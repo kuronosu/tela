@@ -396,17 +396,18 @@ func TestPrintRowPaddingStaysWithItsRow(t *testing.T) {
 	// before, and the row starts the next page whole, under the repeated
 	// header, as Chromium moves a table row or a grid row that does not
 	// fit (no sliver of its padding and border).
-	cell := func(c string) Node {
-		return div(Class("flex items-center border-b border-[#000000] p-[8px] text-[16px] leading-[20px] "+c), Text("cell"))
+	cell := func(c, text string) Node {
+		return div(Class("flex items-center border-b border-[#000000] p-[8px] text-[16px] leading-[20px] "+c), Text(text))
 	}
 	kids := []Child{Class("grid grid-cols-2"),
-		div(Class("table-header-group"), div(Class("contents"), cell("h-[40px] bg-[#ff0000]"), cell("h-[40px] bg-[#ff0000]")))}
+		div(Class("table-header-group"), div(Class("contents"), cell("h-[40px] bg-[#ff0000]", "head"), cell("h-[40px] bg-[#ff0000]", "head")))}
 	for i := range 20 {
 		bg := "bg-[#0000ff]"
 		if i%2 == 1 {
 			bg = "bg-[#00ff00]"
 		}
-		kids = append(kids, div(Class("contents"), cell(bg), cell(bg)))
+		label := fmt.Sprintf("r%d", i)
+		kids = append(kids, div(Class("contents"), cell(bg, label), cell(bg, label)))
 	}
 	pages := paginate(t, 400, 296, div(div(kids...)))
 	wantCuts(t, pages, 0, 262, 262, 484, 484, 706, 706, 780)
@@ -422,6 +423,26 @@ func TestPrintRowPaddingStaysWithItsRow(t *testing.T) {
 				t.Errorf("page %d at y %d is %v, want the top padding of its first row", i+2, y, c)
 				break
 			}
+		}
+	}
+	// The text of each page: the header and its rows, each row on one
+	// page only.
+	text := strings.Split(strings.TrimRight(pdftest.Text(t, printPDF(t, pages, 400, 296)), "\f"), "\f")
+	byPage := [][2]int{{0, 6}, {6, 12}, {12, 18}, {18, 20}}
+	if len(text) != len(byPage) {
+		t.Fatalf("pdftotext finds %d pages, want %d", len(text), len(byPage))
+	}
+	for i, rows := range byPage {
+		want := map[string]int{"head": 2}
+		for r := rows[0]; r < rows[1]; r++ {
+			want[fmt.Sprintf("r%d", r)] = 2
+		}
+		got := map[string]int{}
+		for _, w := range strings.Fields(text[i]) {
+			got[w]++
+		}
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("page %d has the words %v, want %v", i+1, got, want)
 		}
 	}
 }
