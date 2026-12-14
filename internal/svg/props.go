@@ -166,6 +166,19 @@ type decls struct {
 	maskMode uint8
 	bg       colorVal
 	hasBG    bool
+
+	// mix-blend-mode and isolation (CSS only, as usvg reads them).
+	blend   gfx.BlendMode
+	isolate bool
+}
+
+// blendModes are the values of mix-blend-mode.
+var blendModes = map[string]gfx.BlendMode{
+	"normal": gfx.SrcOver, "multiply": gfx.Multiply, "screen": gfx.Screen, "overlay": gfx.Overlay,
+	"darken": gfx.Darken, "lighten": gfx.Lighten, "color-dodge": gfx.ColorDodge, "color-burn": gfx.ColorBurn,
+	"hard-light": gfx.HardLight, "soft-light": gfx.SoftLight, "difference": gfx.Difference,
+	"exclusion": gfx.Exclusion, "hue": gfx.Hue, "saturation": gfx.Saturation, "color": gfx.ColorBlend,
+	"luminosity": gfx.Luminosity, "plus-lighter": gfx.PlusLighter,
 }
 
 // mask-mode values.
@@ -264,6 +277,17 @@ func (d *decls) declareExtra(name, value string) {
 			}
 		}
 		d.maskMode = modes[0]
+	case "mix-blend-mode":
+		if m, ok := blendModes[strings.TrimSpace(value)]; ok {
+			d.blend = m
+		}
+	case "isolation":
+		switch strings.TrimSpace(value) {
+		case "isolate":
+			d.isolate = true
+		case "auto":
+			d.isolate = false
+		}
 	case "background-color":
 		if c, ok := parseColor(value); ok {
 			d.bg, d.hasBG = c, true

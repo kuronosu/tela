@@ -112,7 +112,6 @@ type unsupportedFeature struct {
 
 var unsupportedFeatures = []unsupportedFeature{
 	{"foreignObject", regexp.MustCompile(`<foreignObject\b`)},
-	{"blend", regexp.MustCompile(`mix-blend-mode|\bisolation\s*[=:]`)},
 }
 
 // resvgFonts is what resvg's test renderer loads for text: the font files

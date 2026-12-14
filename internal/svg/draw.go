@@ -215,10 +215,12 @@ func (dr *drawer) node(n *node) {
 			b.PushMaskLayer(gfx.Mask{List: dr.maskList(m), Mode: m.mode}, 1, gfx.SrcOver)
 			outerMasks++
 		}
-		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, gfx.SrcOver, filters...)
+		b.PushMaskLayer(gfx.Mask{List: dr.maskList(n.mask), Mode: n.mask.mode}, opacity, n.blend, filters...)
 		layer, opacity = true, 1
-	} else if filtered {
-		b.PushLayer(opacity, gfx.SrcOver, filters...)
+	} else if filtered || n.blend != gfx.SrcOver || n.isolate {
+		// mix-blend-mode blends the element's group with what is below it
+		// in the nearest isolated group; isolation: isolate makes one.
+		b.PushLayer(opacity, n.blend, filters...)
 		layer, opacity = true, 1
 	} else if opacity < 1 {
 		// A shape with one solid paint folds its opacity into the color
