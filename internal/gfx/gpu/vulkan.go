@@ -181,6 +181,7 @@ type vkDevice struct {
 	instances hostBuffer // the instances of the frame (a storage buffer)
 	segments  hostBuffer // Frame.RampSegments (a storage buffer)
 	taps      hostBuffer // Frame.Taps (a storage buffer)
+	edges     hostBuffer // Frame.Edges (a storage buffer)
 	staging   hostBuffer // pixels on their way to the textures
 	readback  hostBuffer // pixels on their way back
 	// scratch holds the pixels a Shift moves, between its two copies: a
@@ -516,13 +517,13 @@ func (d *vkDevice) init() error {
 	}
 
 	// Descriptors (the bindings of shaders/quad.frag and filter.frag). Set
-	// 0: the instances, the ramp segments, the ramps, the two atlases and
-	// the kernels. Set 1: the textures of a batch (an image or a layer,
+	// 0: the instances, the ramp segments, the ramps, the two atlases, the
+	// kernels and the edges of paths. Set 1: the textures of a batch (an image or a layer,
 	// its mask, the copy of its backdrop; the source of a filter and a
 	// drop shadow's content).
 	if d.setLayout, err = dev.CreateDescriptorSetLayout(&vk.DescriptorSetLayoutCreateInfo{
 		SType:        vk.StructureTypeDescriptorSetLayoutCreateInfo,
-		BindingCount: 6,
+		BindingCount: 7,
 		PBindings: unsafe.SliceData([]vk.DescriptorSetLayoutBinding{
 			{Binding: 0, DescriptorType: vk.DescriptorTypeStorageBuffer, DescriptorCount: 1, StageFlags: vk.ShaderStageVertex | vk.ShaderStageFragment},
 			{Binding: 1, DescriptorType: vk.DescriptorTypeStorageBuffer, DescriptorCount: 1, StageFlags: vk.ShaderStageFragment},
@@ -530,6 +531,7 @@ func (d *vkDevice) init() error {
 			{Binding: 3, DescriptorType: vk.DescriptorTypeCombinedImageSampler, DescriptorCount: 1, StageFlags: vk.ShaderStageFragment},
 			{Binding: 4, DescriptorType: vk.DescriptorTypeCombinedImageSampler, DescriptorCount: 1, StageFlags: vk.ShaderStageFragment},
 			{Binding: 5, DescriptorType: vk.DescriptorTypeStorageBuffer, DescriptorCount: 1, StageFlags: vk.ShaderStageFragment},
+			{Binding: 6, DescriptorType: vk.DescriptorTypeStorageBuffer, DescriptorCount: 1, StageFlags: vk.ShaderStageFragment},
 		}),
 	}); err != nil {
 		return fmt.Errorf("creating the descriptor set layout: %w", err)
@@ -550,7 +552,7 @@ func (d *vkDevice) init() error {
 		MaxSets:       1,
 		PoolSizeCount: 2,
 		PPoolSizes: unsafe.SliceData([]vk.DescriptorPoolSize{
-			{Type: vk.DescriptorTypeStorageBuffer, DescriptorCount: 3},
+			{Type: vk.DescriptorTypeStorageBuffer, DescriptorCount: 4},
 			{Type: vk.DescriptorTypeCombinedImageSampler, DescriptorCount: 3},
 		}),
 	}); err != nil {
@@ -615,6 +617,9 @@ func (d *vkDevice) init() error {
 		return err
 	}
 	if err := d.growBuffer(&d.taps, 64*8, vk.BufferUsageStorageBuffer); err != nil {
+		return err
+	}
+	if err := d.growBuffer(&d.edges, 64*4*EdgeSize, vk.BufferUsageStorageBuffer); err != nil {
 		return err
 	}
 	if err := d.growRamps(8); err != nil {
@@ -776,7 +781,7 @@ func (d *vkDevice) Close() {
 			d.destroyTexture(&d.atlases[i].tex)
 		}
 		d.destroyTexture(&d.ramps)
-		for _, b := range []*hostBuffer{&d.instances, &d.segments, &d.taps, &d.staging, &d.readback} {
+		for _, b := range []*hostBuffer{&d.instances, &d.segments, &d.taps, &d.edges, &d.staging, &d.readback} {
 			d.destroyBuffer(b)
 		}
 		for _, p := range []vk.Pipeline{d.quad, d.blend, d.plain, d.opaque, d.filter[0], d.filter[1]} {
@@ -1088,6 +1093,11 @@ func (d *vkDevice) writeSet() {
 			SType: vk.StructureTypeWriteDescriptorSet, DstSet: d.set, DstBinding: 5, DescriptorCount: 1,
 			DescriptorType: vk.DescriptorTypeStorageBuffer,
 			PBufferInfo:    &vk.DescriptorBufferInfo{Buffer: d.taps.buf, Range: vk.WholeSize},
+		},
+		{
+			SType: vk.StructureTypeWriteDescriptorSet, DstSet: d.set, DstBinding: 6, DescriptorCount: 1,
+			DescriptorType: vk.DescriptorTypeStorageBuffer,
+			PBufferInfo:    &vk.DescriptorBufferInfo{Buffer: d.edges.buf, Range: vk.WholeSize},
 		},
 	}, nil)
 }
@@ -1842,6 +1852,12 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	}
 	if n := len(f.Taps); n > 0 {
 		copy(d.taps.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.Taps[0])), 4*n))
+	}
+	if err := d.growBuffer(&d.edges, 4*len(f.Edges), vk.BufferUsageStorageBuffer); err != nil {
+		return fmt.Errorf("gpu: %w", err)
+	}
+	if n := len(f.Edges); n > 0 {
+		copy(d.edges.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.Edges[0])), 4*n))
 	}
 	rampRows := len(f.Ramps) / (4 * RampWidth)
 	// perf: the ramps are uploaded whole whenever they differ from the
