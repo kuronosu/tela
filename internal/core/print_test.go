@@ -383,6 +383,114 @@ func TestPrintTableHeaderBand(t *testing.T) {
 	}
 }
 
+func TestPrintNestedTables(t *testing.T) {
+	// A table in a row of another, both going on across the breaks: each
+	// page repeats both headers, the outer one first, and both footers,
+	// the inner one first, as Chromium does. The inner bands are as wide
+	// as the inner table's cell (a cell beside it starts its row).
+	row := func(cells ...Node) Node { return div(append([]Child{Class("contents")}, printChildren(cells)...)...) }
+	cell := func(c string) Node { return div(Class(c)) }
+	var rows []Node
+	for i := range 20 {
+		bg := "bg-[#0000ff]"
+		if i%2 == 1 {
+			bg = "bg-[#00ff00]"
+		}
+		rows = append(rows, row(cell("h-[100px] "+bg), cell("h-[100px] "+bg)))
+	}
+	inner := div(Class("grid grid-cols-2"),
+		div(Class("table-header-group"), row(cell("h-[40px] bg-[#ff00ff]"), cell("h-[40px] bg-[#ff00ff]"))),
+		row(rows...),
+		div(Class("table-footer-group"), row(cell("h-[30px] bg-[#00ffff]"), cell("h-[30px] bg-[#00ffff]"))))
+	outer := div(Class("grid grid-cols-[100px_1fr]"),
+		div(Class("table-header-group"), row(cell("h-[40px] bg-[#ff0000]"), cell("h-[40px] bg-[#ff0000]"))),
+		row(
+			row(cell("h-[100px] bg-[#808080]"), cell("h-[100px] bg-[#808080]")),
+			row(cell("self-start h-[20px] bg-[#000000]"), div(inner)),
+			row(cell("h-[100px] bg-[#808080]"), cell("h-[100px] bg-[#808080]"))),
+		div(Class("table-footer-group"), row(cell("h-[30px] bg-[#ffff00]"), cell("h-[30px] bg-[#ffff00]"))))
+	pages := paginate(t, 400, 1000, div(outer))
+	wantCuts(t, pages, 0, 880, 880, 1680, 1680, 2340)
+	red, magenta, cyan, yellow := color.RGBA{255, 0, 0, 255}, color.RGBA{255, 0, 255, 255}, color.RGBA{0, 255, 255, 255}, color.RGBA{255, 255, 0, 255}
+	green, gray, white := color.RGBA{0, 255, 0, 255}, color.RGBA{128, 128, 128, 255}, color.RGBA{255, 255, 255, 255}
+	p := make([]*image.RGBA, len(pages))
+	for i := range pages {
+		p[i] = rasterPage(pages[i], 400, 1000)
+	}
+	for _, c := range []struct {
+		page, x, y int
+		want       color.RGBA
+		what       string
+	}{
+		{0, 200, 895, cyan, "the inner footer after page 1's last row"},
+		{0, 200, 925, yellow, "the outer footer below it"},
+		{0, 50, 895, white, "beside the inner footer"},
+		{1, 200, 20, red, "the outer header at page 2's top"},
+		{1, 200, 60, magenta, "the inner header below it"},
+		{1, 50, 60, white, "beside the inner header"},
+		{1, 200, 100, green, "the inner rows below the headers"},
+		{1, 200, 895, cyan, "the inner footer after page 2's last row"},
+		{1, 200, 925, yellow, "the outer footer below it"},
+		{2, 200, 20, red, "the outer header at page 3's top"},
+		{2, 200, 60, magenta, "the inner header below it"},
+		{2, 200, 595, cyan, "the inner footer itself on page 3"},
+		{2, 200, 650, gray, "the outer table's last row"},
+		{2, 200, 725, yellow, "the outer footer itself"},
+	} {
+		if got := p[c.page].RGBAAt(c.x, c.y); got != c.want {
+			t.Errorf("%s: page %d (%d,%d) is %v, want %v", c.what, c.page+1, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintTableGroupsOfOneTable(t *testing.T) {
+	// A table's first header group is its header; a later one, such as
+	// the heading row of a section of the body, is rows of the body (CSS
+	// 2.1 section 17.2, Chromium): it is not repeated, and a page may
+	// break right after it.
+	section := func(head string) Node {
+		kids := []Child{Class("contents"), div(Class("table-header-group"), div(Class("h-[30px] "+head)))}
+		for range 6 {
+			kids = append(kids, block("100", "bg-[#0000ff]"))
+		}
+		return div(kids...)
+	}
+	table := div(Class("grid"),
+		div(Class("table-header-group"), div(Class("h-[40px] bg-[#ff0000]"))),
+		section("bg-[#ff00ff]"), section("bg-[#00ffff]"))
+	pages := paginate(t, 400, 1000, div(table))
+	if len(pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(pages))
+	}
+	p1 := rasterPage(pages[1], 400, 1000)
+	if c := p1.RGBAAt(10, 20); c != (color.RGBA{255, 0, 0, 255}) {
+		t.Errorf("page 2 starts with %v, want the table's header", c)
+	}
+	if c := p1.RGBAAt(10, 55); c == (color.RGBA{255, 0, 255, 255}) || c == (color.RGBA{0, 255, 255, 255}) {
+		t.Errorf("a section's heading row is repeated below the header on page 2: %v", c)
+	}
+	// A group inside another group is rows of it: one header of 300px,
+	// taller than a quarter of the page, is not repeated, though each of
+	// its parts is shorter.
+	nested := div(div(Class("grid"),
+		div(Class("table-header-group"), div(Class("h-[150px] bg-[#ff0000]")),
+			div(Class("table-header-group"), div(Class("h-[150px] bg-[#ff00ff]")))),
+		block("600"), block("600")))
+	pages = paginate(t, 400, 1000, nested)
+	if c := rasterPage(pages[1], 400, 1000).RGBAAt(10, 20); c != (color.RGBA{255, 255, 255, 255}) {
+		t.Errorf("a 300px header made of two nested groups is repeated: page 2 starts with %v", c)
+	}
+}
+
+// printChildren converts nodes to children.
+func printChildren(ns []Node) []Child {
+	out := make([]Child, len(ns))
+	for i, n := range ns {
+		out[i] = n
+	}
+	return out
+}
+
 func TestPrintTableHeaderNotRepeated(t *testing.T) {
 	// A table that fits on a page, a header taller than a quarter of the
 	// page, and a header without a body: nothing is repeated.
