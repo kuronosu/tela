@@ -78,6 +78,8 @@ type App struct {
 // appShared is what the windows of one app share: the end of the app, the
 // settling state and the dev messages.
 type appShared struct {
+	// root is the component the app was mounted with (print.go).
+	root tela.Component
 	stop func() // ends the delivery of tela.Post
 	// stopStrings ends the host's following of the app's language (ADR-251).
 	stopStrings func()
@@ -137,7 +139,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	if err != nil {
 		tb.Fatalf("telatest: Mount: %v", err)
 	}
-	a := &App{tb: tb, cfg: cfg, dev: cfg.devMode(), sh: &appShared{views: map[*headless.Window]*App{}, tex: newTexState()}}
+	a := &App{tb: tb, cfg: cfg, dev: cfg.devMode(), sh: &appShared{root: root, views: map[*headless.Window]*App{}, tex: newTexState()}}
 	size := platform.Size{W: cfg.width, H: cfg.height}
 	a.backend = headless.New(headless.Options{
 		Size:     size,
