@@ -548,6 +548,63 @@ func TestPrintSplitClipPath(t *testing.T) {
 	wantRuns(t, "page 2", p[1], "150: 0-58 ffffff, 59-240 ff00ff, 240-290 000000", "250: 0-58 ffffff, 59-240 0000ff, 240-290 000000")
 }
 
+func TestPrintRepeatedHeaderInSplitEffects(t *testing.T) {
+	// The fragment of a box around a table starts at the page's top, above
+	// the repeated header, and goes on below the repeated footer, as
+	// Chromium lays it out: its mask and clip path are in the page's own
+	// fragment over the repeated rows too, and the fragments stitched
+	// together, which a clip path and a background are as tall as, count
+	// them. Chromium: a table whose rows (a thead of 40px, ten of 50px, a
+	// tfoot of 30px) have break-inside: avoid, in the box with the effect
+	// (its anti-aliased rows at each edge are not checked).
+	cell := func(h, bg string) Node { return div(Class("contents"), block(h, "bg-["+bg+"]")) }
+	table := func(foot bool) Node {
+		kids := []Child{Class("grid"), div(Class("table-header-group"), cell("40", "#ff8080"))}
+		for i := range 10 {
+			kids = append(kids, cell("50", []string{"#0000ff", "#00ff00"}[i%2]))
+		}
+		if foot {
+			kids = append(kids, div(Class("table-footer-group"), cell("30", "#ff80ff")))
+		}
+		return div(kids...)
+	}
+	sp, black := block("50", "bg-[#cccccc]"), block("50", "bg-[#000000]")
+	check := func(what string, root Node, pages ...[]string) {
+		t.Helper()
+		got := paginate(t, 400, 300, root)
+		if len(got) != len(pages) {
+			t.Fatalf("%s: %d pages, want %d", what, len(got), len(pages))
+		}
+		for i, cols := range pages {
+			wantRuns(t, fmt.Sprintf("%s, page %d", what, i+1), rasterPage(got[i], 400, 300), cols...)
+		}
+	}
+	mask := "mask-[linear-gradient(#000_20px,transparent_20px,transparent_60px,#000_60px)]"
+	check("mask", div(sp, div(Class(mask), table(false)), black),
+		[]string{"200: 0-49 cccccc, 50-70 ff8080, 71-110 ffffff, 111-139 0000ff, 140-189 00ff00"},
+		[]string{"200: 0-20 ff8080, 21-60 ffffff, 61-89 0000ff, 90-139 00ff00"},
+		[]string{"200: 0-20 ff8080, 21-60 ffffff, 61-90 00ff00, 90-140 000000, 140-300 ffffff"})
+	check("mask from the bottom", div(sp, div(Class("mask-[linear-gradient(to_top,#000_10px,transparent_10px,transparent_50px,#000_50px)]"), table(true)), black),
+		[]string{"200: 50-89 ff8080, 90-139 0000ff, 190-239 0000ff, 240-250 ff80ff, 251-300 ffffff"},
+		[]string{"200: 0-39 ff8080, 40-89 00ff00, 190-239 0000ff, 240-250 ff80ff, 251-300 ffffff"},
+		[]string{"200: 0-39 ff8080, 140-170 00ff00, 171-210 ffffff, 211-220 ff80ff, 220-270 000000"})
+	check("clip path", div(sp, div(Class("[clip-path:circle(150px_at_50%_120px)]"), table(false)), black),
+		[]string{"100: 0-50 cccccc, 50-57 ffffff, 59-90 ff8080, 90-140 0000ff, 240-281 00ff00, 283-300 ffffff"},
+		[]string{"100: 0-7 ffffff, 9-40 ff8080, 40-90 0000ff, 190-231 00ff00, 233-300 ffffff", "200: 240-270 0000ff, 270-300 ffffff"},
+		[]string{"100: 0-7 ffffff, 9-40 ff8080, 40-90 00ff00, 90-140 000000"})
+	g4 := "bg-linear-[#ff0000_25%,#00ff00_25%,#00ff00_50%,#0000ff_50%,#0000ff_75%,#ffff00_75%]"
+	check("gradient", div(sp, div(Class("px-[20px] "+g4), table(false)), black),
+		[]string{"10: 0-49 cccccc, 50-210 ff0000, 211-300 00ff00"},
+		[]string{"10: 0-70 00ff00, 71-230 0000ff, 231-300 ffff00"},
+		[]string{"10: 0-90 ffff00, 90-140 000000, 140-300 ffffff"})
+	// The table in an item of a row, whose container has the mask.
+	k := block("120", "bg-[#ff00ff]")
+	check("row", div(sp, div(Class("flex items-start "+mask), div(Class("flex-1"), table(false)), div(Class("flex-1"), k, k, k, k)), black),
+		[]string{"100: 50-70 ff8080, 71-110 ffffff, 111-139 0000ff", "300: 50-70 ff00ff, 71-110 ffffff, 111-290 ff00ff"},
+		[]string{"100: 0-20 ff8080, 21-60 ffffff, 61-89 0000ff", "300: 0-20 ff00ff, 21-60 ffffff, 61-240 ff00ff, 240-300 ffffff"},
+		[]string{"100: 0-20 ff8080, 21-60 ffffff, 61-90 00ff00, 90-140 000000", "300: 0-90 ffffff, 90-140 000000"})
+}
+
 func TestPrintStitchedBackgrounds(t *testing.T) {
 	// The background image of a box split across pages (a gradient here)
 	// is positioned in the box its fragments make stitched together, as

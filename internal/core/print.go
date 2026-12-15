@@ -166,10 +166,13 @@ import (
 // filter) and overflow clips, and those of every split box with a clip
 // path or a mask, are bracket markers around what they apply to
 // (gfx.Builder.BracketMarker), which each slice pushes for its page's own
-// fragment, at the row's shift in an item's strip (composeDecor); a
-// repeated band, for the fragment its rows are in. Opacity, filters and
-// blending stay in the document's list: moved, a strip would show the
-// same.
+// fragment, at the row's shift in an item's strip (composeDecor), and at
+// the shift of the page's part of the flow in the repeated bands of a
+// table in it: the fragment of a box around a table holds the headers and
+// footers that the page repeats (stitchOf), as Chromium lays it out, so
+// its effects, background images and outline count and cover them.
+// Opacity, filters and blending stay in the document's list: moved, a
+// strip would show the same.
 // The last page is clipped at the end of its content area, not at the
 // document's end: the ink of its boxes below the end (a shadow, an
 // outline) shows, as in Chromium.
@@ -524,6 +527,7 @@ type printState struct {
 // effects of every split box).
 type printDecor struct {
 	bx              *Box
+	at, next        int // its subtree in pageGeom.boxes
 	id              uint32
 	deco, fx, oclip bool
 	self, outline   *gfx.DisplayList
@@ -614,9 +618,9 @@ func (d *printDecor) onPage(t *Tree, page int, outline bool) *gfx.DisplayList {
 // row's rests overlap the part of the box the page before shows);
 // elsewhere its decorations as the document's list would draw them. An
 // opening bracket pushes the box's effects or overflow clip, for the
-// fragment of a split box on the page (the one a repeated band's rows are
-// in, for a band), as Chromium applies them to each fragment; the closing
-// one pops them.
+// fragment of a split box on the page, as Chromium applies them to each
+// fragment; the closing one pops them. In a repeated band, the boxes
+// around its table are where the page's part of the flow is (own).
 func (t *Tree) composeDecor(id uint32) {
 	pr := t.pr
 	if pr == nil {
@@ -644,6 +648,9 @@ func (t *Tree) composeDecor(id uint32) {
 				break
 			}
 		}
+		if !in && sl.band && d.at <= sl.table && sl.table < d.next {
+			dy, in = sl.own, true
+		}
 	}
 	b := t.lay.comp
 	if kind == markFX || kind == markClip {
@@ -653,11 +660,7 @@ func (t *Tree) composeDecor(id uint32) {
 			// Nothing of it shows: a block for the closing bracket.
 			b.PushClipRect(gfx.Rect{})
 		default:
-			page := pr.page
-			if s, sl := pr.stitch[d.bx], pr.cur; s != nil && sl != nil && sl.band {
-				page = s.pageAt(sl.src)
-			}
-			p := painter{t: t, b: b, scale: float64(t.scale), page: page + 1, dy: dy}
+			p := painter{t: t, b: b, scale: float64(t.scale), page: pr.page + 1, dy: dy}
 			if kind == markFX {
 				pops = p.pushEffects(d.bx)
 			} else if !p.pushOverflowClip(d.bx) {
@@ -742,10 +745,12 @@ type printSlice struct {
 	dy     float32
 	list   *gfx.DisplayList
 	around []printAround
-	// band: the slice is a repeated band, whose rows start at src in the
-	// document.
-	band bool
-	src  float32
+	// band: the slice is a repeated band of the rows of table (an index in
+	// pageGeom.boxes); own is how far the part of its flow the page shows is
+	// shifted from it, for the boxes around the table drawn apart.
+	band  bool
+	table int
+	own   float32
 }
 
 // printSlices returns the parts of the document a page shows of chunk l,
@@ -825,14 +830,16 @@ func (c *pageCut) headH() float32 { return bandsH(c.heads) }
 
 // pageBand is the rows of a repeated header or footer: the document's
 // [y0, y1) over [x0, x1], or over the whole page when full.
+// table is the index of its table in pageGeom.boxes.
 type pageBand struct {
 	y0, y1, x0, x1 float32
 	full           bool
+	table          int
 }
 
 // rowGroup is a table's header or footer row group in the document
-// (TableGroup): the union r of its boxes, the table (their parent box)
-// and the flow it is in, whether it is a group of the body (a table's
+// (TableGroup): the union r of its boxes, the table (their parent box, at
+// index at of pageGeom.boxes) and the flow it is in, whether it is a group of the body (a table's
 // later header or footer group), whether it repeats, and where the
 // table's body starts (before a footer) or ends (after a header).
 type rowGroup struct {
@@ -840,6 +847,7 @@ type rowGroup struct {
 	foot   bool
 	r      gfx.Rect
 	table  *Box
+	at     int
 	flow   *pageFlow
 	body   bool
 	repeat bool
@@ -1047,19 +1055,22 @@ func (t *Tree) pageCuts() []pageCut {
 // (printDecor), with their marks, nil for none: the boxes around the rows
 // that the pages of cuts go on in (each row's container and its ancestors
 // in the row's flow) that have decorations or an outline, effects that
-// depend on where they are painted or an overflow clip, and the boxes of
-// stitch (split across pages) that have a clip path or a mask.
+// depend on where they are painted or an overflow clip, the boxes of
+// stitch (split across pages) that have a clip path or a mask, and those
+// around a table with a repeated header or footer that have background
+// images or an outline.
 func (g *pageGeom) decors(cuts []pageCut, stitch map[*Box]*stitch) (map[*Box]*printDecor, []*printDecor) {
 	var byBox map[*Box]*printDecor
 	var list []*printDecor
-	add := func(bx *Box) *printDecor {
+	add := func(i int) *printDecor {
+		bx := g.boxes[i].bx
 		if d := byBox[bx]; d != nil {
 			return d
 		}
 		if byBox == nil {
 			byBox = map[*Box]*printDecor{}
 		}
-		d := &printDecor{bx: bx, id: printDecorMark | uint32(len(list))*markKinds, page: -1}
+		d := &printDecor{bx: bx, at: i, next: g.boxes[i].next, id: printDecorMark | uint32(len(list))*markKinds, page: -1}
 		byBox[bx], list = d, append(list, d)
 		return d
 	}
@@ -1069,7 +1080,7 @@ func (g *pageGeom) decors(cuts []pageCut, stitch map[*Box]*stitch) (map[*Box]*pr
 			for _, j := range g.chain(fc.f, rc.row.box) {
 				bx := g.boxes[j].bx
 				if cs := bx.pcs; decorated(cs) || placedFX(cs) || clipsOverflow(cs) {
-					d := add(bx)
+					d := add(j)
 					d.deco, d.fx, d.oclip = decorated(cs), placedFX(cs), clipsOverflow(cs)
 				}
 			}
@@ -1094,8 +1105,19 @@ func (g *pageGeom) decors(cuts []pageCut, stitch map[*Box]*stitch) (map[*Box]*pr
 	}
 	for _, f := range g.flows {
 		for _, bi := range f.own {
-			if bx := g.boxes[bi].bx; stitch[bx] != nil && placedFX(bx.pcs) && (!bx.pcs.ClipPath.IsNone() || !bx.pcs.Mask.IsNone()) {
-				add(bx).fx = true
+			bx := g.boxes[bi].bx
+			if stitch[bx] == nil {
+				continue
+			}
+			cs := bx.pcs
+			if placedFX(cs) && (!cs.ClipPath.IsNone() || !cs.Mask.IsNone()) {
+				add(int(bi)).fx = true
+			}
+			if len(cs.Backgrounds) > 0 || hasOutline(cs) {
+				i, next := int(bi), g.boxes[bi].next
+				if slices.ContainsFunc(g.groups, func(rg *rowGroup) bool { return rg.repeat && i <= rg.at && rg.at < next }) {
+					add(i).deco = true
+				}
 			}
 		}
 	}
@@ -1456,7 +1478,7 @@ func (t *Tree) rowGroups(g *pageGeom, doc *scroller, ph float32) {
 // wide as its table, or as the outermost ancestor of the table that has
 // nothing else beside the rows (the whole page when none has).
 func (t *Tree) bandOf(rg *rowGroup, doc *scroller) pageBand {
-	b := pageBand{y0: rg.r.Y0, y1: rg.r.Y1, x0: rg.table.u.X0, x1: rg.table.u.X1}
+	b := pageBand{y0: rg.r.Y0, y1: rg.r.Y1, x0: rg.table.u.X0, x1: rg.table.u.X1, table: rg.at}
 	for a := rg.table; a != t.rootBox; {
 		p := a.parent
 		if p == nil {
@@ -1583,7 +1605,7 @@ func (t *Tree) pageWalk(g *pageGeom, bx *Box, doc *scroller, f, up *pageFlow, pa
 			edges = up
 		}
 		if ge := rowGroupOf(bx); ge != nil {
-			g.addGroup(ge, bx, edges)
+			g.addGroup(ge, bx, edges, parent)
 		}
 		edges.bottoms = append(edges.bottoms, r.Y1)
 		if cs.BreakBefore != style.BreakAuto {
@@ -1737,14 +1759,14 @@ func (t *Tree) pageRows(bx *Box, doc *scroller) []*pageRow {
 }
 
 // addGroup adds bx, a box of the row group of element ge, to the group;
-// f is the flow its table is in.
-func (g *pageGeom) addGroup(ge *Element, bx *Box, f *pageFlow) {
+// f is the flow its table is in, at the table's index in g.boxes.
+func (g *pageGeom) addGroup(ge *Element, bx *Box, f *pageFlow, at int) {
 	rg := g.byEl[ge]
 	if rg == nil {
 		if g.byEl == nil {
 			g.byEl = map[*Element]*rowGroup{}
 		}
-		rg = &rowGroup{el: ge, foot: ge.box.cs.TableGroup == style.TableFooterGroup, r: bx.u, table: bx.parent, flow: f}
+		rg = &rowGroup{el: ge, foot: ge.box.cs.TableGroup == style.TableFooterGroup, r: bx.u, table: bx.parent, at: at, flow: f}
 		g.byEl[ge] = rg
 		g.groups = append(g.groups, rg)
 		return
@@ -2116,8 +2138,8 @@ func (t *Tree) pageParts(c *pageCut) (parts, fills, bands []printSlice) {
 func (e *pageEmit) flow(fc *flowCut, x0, x1 float32) {
 	at, y := fc.at, fc.at
 	dy := at - fc.top
-	e.band(fc.heads, x0, x1, at-fc.headH())
-	e.band(fc.feet, x0, x1, at+fc.end-fc.top)
+	e.band(fc.heads, x0, x1, at-fc.headH(), dy)
+	e.band(fc.feet, x0, x1, at+fc.end-fc.top, dy)
 	if rc := fc.cont; rc != nil {
 		end, move := at+fc.band, float32(0)
 		if rc == fc.brk {
@@ -2175,14 +2197,16 @@ func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move fl
 
 // band adds bands, stacked from page y y in the strip [x0, x1]: each the
 // document's rows of a header or a footer drawn again (as wide as its
-// table, or as the ancestors with nothing beside it).
-func (e *pageEmit) band(bands []pageBand, x0, x1, y float32) {
+// table, or as the ancestors with nothing beside it), beside a part of
+// their flow shifted by dy.
+func (e *pageEmit) band(bands []pageBand, x0, x1, y, dy float32) {
 	for _, b := range bands {
 		bx0, bx1 := x0, x1
 		if !b.full {
 			bx0, bx1 = max(b.x0, x0), min(b.x1, x1)
 		}
-		e.bands = append(e.bands, printSlice{clip: gfx.Rect{X0: bx0, X1: bx1, Y0: y, Y1: y + b.y1 - b.y0}, dy: y - b.y0 - e.base, band: true, src: b.y0})
+		e.bands = append(e.bands, printSlice{clip: gfx.Rect{X0: bx0, X1: bx1, Y0: y, Y1: y + b.y1 - b.y0}, dy: y - b.y0 - e.base,
+			around: e.around(y - b.y0), band: true, table: b.table, own: dy - (y - b.y0)})
 		y += b.y1 - b.y0
 	}
 }
@@ -2386,7 +2410,7 @@ func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 			if cs := b.bx.pcs; b.root || b.atom || len(cs.Backgrounds) == 0 && cs.Mask.IsNone() && cs.ClipPath.IsNone() && !hasOutline(cs) || !(b.y1 > b.y0) {
 				continue
 			}
-			if st := g.stitchOf(b, fps); st != nil {
+			if st := g.stitchOf(int(bi), fps); st != nil {
 				if out == nil {
 					out = map[*Box]*stitch{}
 				}
@@ -2397,21 +2421,11 @@ func (g *pageGeom) stitches(cuts []pageCut) map[*Box]*stitch {
 	return out
 }
 
-// pageAt returns the page of the fragment of s whose part of the document
-// holds y (the parts the document's list draws on each page, stitchPart's
-// y0 and y1).
-func (s *stitch) pageAt(y float32) int {
-	for i := range s.parts[:len(s.parts)-1] {
-		if y < s.parts[i].y1 {
-			return s.parts[i].page
-		}
-	}
-	return s.parts[len(s.parts)-1].page
-}
-
-// stitchOf returns the fragments of box b over fps, the parts of its flow
-// in page order, nil when it is whole on a page.
-func (g *pageGeom) stitchOf(b *pageBox, fps []flowPage) *stitch {
+// stitchOf returns the fragments of box i over fps, the parts of its flow
+// in page order, nil when it is whole on a page. The headers that a page
+// repeats of the tables in it are in its fragment there.
+func (g *pageGeom) stitchOf(i int, fps []flowPage) *stitch {
+	b := &g.boxes[i]
 	// The first part that ends after the box's top.
 	k, _ := slices.BinarySearchFunc(fps, b.y0, func(fp flowPage, y float32) int {
 		if fp.fc.end > y+printEps {
@@ -2424,7 +2438,13 @@ func (g *pageGeom) stitchOf(b *pageBox, fps []flowPage) *stitch {
 	for ; k < len(fps) && (st == nil || fps[k].fc.top < b.y1-printEps); k++ {
 		fc := fps[k].fc
 		y0, y1 := max(b.y0, fc.top), min(b.y1, fc.end)
-		h := max(y1-y0, 0)
+		f0 := y0
+		for _, hd := range fc.heads {
+			if i <= hd.table && hd.table < b.next {
+				f0 -= hd.y1 - hd.y0
+			}
+		}
+		h := max(y1-y0, 0) + y0 - f0
 		for _, fr := range fc.frags {
 			if fr.bx == b.bx && !fr.ink {
 				h += fr.grow
@@ -2437,7 +2457,7 @@ func (g *pageGeom) stitchOf(b *pageBox, fps []flowPage) *stitch {
 			}
 			st = &stitch{bx: b.bx}
 		}
-		st.parts = append(st.parts, stitchPart{page: fps[k].page, y0: max(y0, prev), y1: y1, top: y0 - st.h, f0: y0, fh: h})
+		st.parts = append(st.parts, stitchPart{page: fps[k].page, y0: max(y0, prev), y1: y1, top: f0 - st.h, f0: f0, fh: h})
 		st.h += h
 		prev = y1
 	}
