@@ -34,7 +34,12 @@ import (
 // height halfway between two grid lines (where no vertex lies), gives the
 // winding left of it, from the edges of its band of heights; the chain
 // bounds the union when the rule is inside on one side and outside on the
-// other, and is kept, turned the right way. A chain too short to hold such a
+// other, and is kept, turned the right way. Past a cut where the contour
+// crosses other edges inside them and it, the windings beside it change by
+// one for each, one way or the other by the side each is crossed to: the
+// next chain takes them from this one, and a contour costs a ray at its
+// first chain and one after each cut at the end of an edge or along one
+// (a cog icon's 380 cuts, 2 rays). A chain too short to hold such a
 // height (between crossings less than a grid step apart) casts its ray in
 // float64, with a margin far above its error, or sends the shape to the
 // atlas. The points where chains end are rationals rounded to float64: the
@@ -60,8 +65,9 @@ import (
 // through the atlas. A stroke wider than its tight curve, whose inner
 // joins all cross, and square-capped dashes overlapping along a curve cut
 // their edges 5 to 10 times each; found once and kept, their boundary
-// costs a third of their first picture in the atlas. A boundary of more
-// than maxShapeEdges edges goes there too.
+// costs a third of their first picture in the atlas, or less. A boundary
+// of more than maxShapeEdges edges goes there too. (A closed shape as small
+// as its stroke is wide needs no cuts: filledIn.)
 const cutsPerEdge = 16
 
 // unionSize bounds the width and height of the polygons, on the grid:
@@ -72,9 +78,11 @@ const unionSize = (maxEdgeShape + 2) << 8
 // edges the rays test, a few nanoseconds each. It is bounded by what
 // rasterizing the shape would cost, edges times rows and pixels plus a
 // picture's upload, in about the same units: a shape whose boundary costs
-// more than its picture (a small dot stroked wider than its radius, whose
-// inner joins all cross) goes through the atlas; and by maxUnionWork, a
-// millisecond or so.
+// more than its picture goes through the atlas; and by maxUnionWork, a
+// millisecond or so. With a ray for each contour, not for each chain,
+// hardly any shape comes near it (none of those of TestEdgeCoverage and
+// TestEdgeDots): the crossings that make the sweep long cost the rasterizer
+// more.
 const (
 	workPerEdgeRow = 4
 	workPerPicture = 1024
@@ -116,11 +124,15 @@ type uEdge struct {
 
 // uCut is a point where an edge meets another: at t = n/d of the edge
 // (0 <= n < d: a meeting at the end of an edge is a cut at the start of
-// the next one), and the point, on the grid relative to the corner.
+// the next one), and the point, on the grid relative to the corner. step is
+// the change of the windings beside the edge there, when plain: the edge
+// and those it meets at the point all cross inside them.
 type uCut struct {
-	edge int32
-	n, d int64
-	x, y float64
+	edge  int32
+	step  int32
+	plain bool
+	n, d  int64
+	x, y  float64
 }
 
 // uPoint is a point of a chain, and the edge from it to the next one.
@@ -271,17 +283,28 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 		}
 		return 0
 	})
-	// Once each: three edges may meet at one point.
-	u.cuts = slices.CompactFunc(u.cuts, func(a, b uCut) bool {
-		return a.edge == b.edge && !tLess(a.n, a.d, b.n, b.d) && !tLess(b.n, b.d, a.n, a.d)
-	})
+	// Once each, the steps summed: three edges may meet at one point.
+	k := 0
+	for i := range u.cuts {
+		b := &u.cuts[i]
+		if k > 0 {
+			if a := &u.cuts[k-1]; a.edge == b.edge && !tLess(a.n, a.d, b.n, b.d) && !tLess(b.n, b.d, a.n, a.d) {
+				a.step, a.plain = a.step+b.step, a.plain && b.plain
+				continue
+			}
+		}
+		u.cuts[k] = *b
+		k++
+	}
+	u.cuts = u.cuts[:k]
 	u.bandEdges(y1 - oy)
 	u.rowY2 = 0
 	// Each contour's chains, between consecutive cuts.
 	s.edges = s.edges[:0]
-	k := 0
+	k = 0
 	for c := 0; c+1 < len(s.cont); c++ {
 		c0, c1 := s.cont[c], s.cont[c+1]
+		var sd sides
 		first := k
 		for k < len(u.cuts) && u.cuts[k].edge < c1 {
 			k++
@@ -295,17 +318,26 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 			}
 			ch = append(ch, uPoint{float64(E[c0].ax), float64(E[c0].ay), -1})
 			u.chain = ch
-			if !s.keepChain(rule) {
+			if !s.keepChain(rule, &sd) {
 				return false
 			}
 			continue
 		}
+		var start sides
 		for j := range cuts {
+			sd.cross(&cuts[j])
 			// With one cut, the whole contour from it back to it.
 			u.chain = u.walk(u.chain[:0], &cuts[j], &cuts[(j+1)%len(cuts)])
-			if !s.keepChain(rule) {
+			if !s.keepChain(rule, &sd) {
 				return false
 			}
+			if j == 0 {
+				start = sd
+			}
+		}
+		// Once around, the windings are those it started with.
+		if sd.cross(&cuts[0]); sd.known && start.known && sd.w != start.w {
+			return false
 		}
 	}
 	if len(s.edges) > maxShapeEdges {
@@ -316,6 +348,86 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	for i := range s.edges {
 		l := &s.edges[i]
 		l.ax, l.ay, l.bx, l.by = l.ax+fx, l.ay+fy, l.bx+fx, l.by+fy
+	}
+	return true
+}
+
+// filledIn finds the boundary of the stroke of the path p whose outline the
+// polygons of s are, into s.edges, when it is the outer one of two
+// contours: p is closed, and style at least as wide as the shorter side of
+// its box, so that every point p encloses is within half a width of it,
+// along that side, and the stroke leaves no hole; the outer contour is
+// convex, so that p is too, and the stroke fills it up to p; and it holds
+// the inner contour. It is the dot of an icon, a circle smaller than its
+// stroke: each join of the inner contour goes through the center line and
+// crosses all the others, tens of crossings an edge, which the analysis
+// would find only to drop them.
+func (s *edgeScratch) filledIn(p gfx.Path, style *gfx.StrokeStyle, fm *gfx.Affine) bool {
+	if len(s.cont) != 3 || len(style.Dashes) > 0 || len(s.pts) > maxConvexPoints {
+		return false
+	}
+	// One subpath, closed: an open one has one contour, and two open ones
+	// may have two.
+	verbs := p.Verbs()
+	if len(verbs) == 0 || verbs[len(verbs)-1] != gfx.Close || slices.Contains(verbs[1:], gfx.MoveTo) || slices.Index(verbs, gfx.Close) != len(verbs)-1 {
+		return false
+	}
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, q := range p.Points() {
+		x0, x1 = min(x0, float64(q.X)), max(x1, float64(q.X))
+		y0, y1 = min(y0, float64(q.Y)), max(y1, float64(q.Y))
+	}
+	// A hole narrower than a step of the grid is none: the sides of a
+	// circle as wide as its stroke are a float32 rounding apart.
+	if !((min(x1-x0, y1-y0)-float64(style.Width))*float64(fm.MaxScale()) <= 1.0/256) {
+		return false
+	}
+	a, b := s.pts[:s.cont[1]], s.pts[s.cont[1]:]
+	if !s.convexHolds(a, b) {
+		if a, b = b, a; !s.convexHolds(a, b) {
+			return false
+		}
+	}
+	s.edges = s.edges[:0]
+	for i, q := range a {
+		if r := a[(i+1)%len(a)]; q.y != r.y {
+			s.edges = append(s.edges, edgeLine{float64(q.x), float64(q.y), float64(r.x), float64(r.y), i == 0})
+		}
+	}
+	return true
+}
+
+// maxConvexPoints bounds the points of the outlines filledIn looks at,
+// whose test multiplies those of the two contours.
+const maxConvexPoints = 512
+
+// convexHolds reports whether the polygon a is convex and holds every point
+// of b, exactly, on the grid.
+func (s *edgeScratch) convexHolds(a, b []fixPt) bool {
+	// Every turn the same way, and once around (monotone): the products
+	// are below 2^48.
+	var way int64
+	for i, p := range a {
+		q, r := a[(i+1)%len(a)], a[(i+2)%len(a)]
+		switch c := cross(q.x-p.x, q.y-p.y, r.x-q.x, r.y-q.y); {
+		case c == 0:
+		case way == 0:
+			way = c
+		case (c > 0) != (way > 0):
+			return false
+		}
+	}
+	if way == 0 || !s.monotone(a, false) {
+		return false
+	}
+	for i, p := range a {
+		q := a[(i+1)%len(a)]
+		dx, dy := q.x-p.x, q.y-p.y
+		for _, r := range b {
+			if c := cross(dx, dy, r.x-p.x, r.y-p.y); c != 0 && (c > 0) != (way > 0) {
+				return false
+			}
+		}
 	}
 	return true
 }
@@ -425,14 +537,24 @@ func (u *unionScratch) meet(i, j int32) {
 	if den == 0 || follows {
 		return // parallel, or meeting at their common point only
 	}
-	tn, un := cross(qx, qy, sx, sy), cross(qx, qy, rx, ry)
+	tn, un, way := cross(qx, qy, sx, sy), cross(qx, qy, rx, ry), den
 	if den < 0 {
 		den, tn, un = -den, -tn, -un
 	}
 	if tn < 0 || tn > den || un < 0 || un > den {
 		return
 	}
+	n := len(u.cuts)
 	u.cutAt(i, tn, den, j, un, den)
+	if tn > 0 && tn < den && un > 0 && un < den {
+		// Each crosses the other inside both.
+		step := int32(1)
+		if way < 0 {
+			step = -1
+		}
+		u.cuts[n].step, u.cuts[n].plain = step, true
+		u.cuts[n+1].step, u.cuts[n+1].plain = -step, true
+	}
 }
 
 // collinear cuts the edges i and j, which lie on one line, where they
@@ -554,12 +676,74 @@ const (
 	floatEps = 1e-6
 )
 
+// sides are the windings beside a chain, if known, whatever way its edges
+// go: an edge has one more on one side (right of it when it goes down,
+// left when it goes up) than on the other, where it is w. With seams other
+// edges along its line (the chain is then a part of one edge), it has along
+// more: the sum of 1 for those that go its way and -1 for the others; low
+// is the lowest of their numbers.
+type sides struct {
+	known bool
+	w     int64
+	along int64
+	seams int
+	low   int32
+}
+
+// cross takes the sides of a chain to the next one of its contour, past the
+// cut c between them: known still when the cut is plain. Edges along the
+// line end only at cuts that are not.
+func (sd *sides) cross(c *uCut) {
+	sd.w += int64(c.step)
+	sd.known = sd.known && c.plain
+}
+
 // keepChain decides whether the chain u.chain bounds the union under rule
 // and adds its edges to s.edges if it does, turned so that the inside is
-// on the same hand for all. It reports false when no point of the chain
-// can be tested.
-func (s *edgeScratch) keepChain(rule gfx.FillRule) bool {
+// on the same hand for all. Its sides are sd when known, otherwise found by
+// a ray, and left in sd. It reports false when no point of the chain can be
+// tested.
+func (s *edgeScratch) keepChain(rule gfx.FillRule, sd *sides) bool {
 	u := &s.u
+	ch := u.chain
+	if !sd.known {
+		if ok, flat := u.castRay(sd); !ok || flat {
+			return ok
+		}
+	}
+	lo, hi := inside(sd.w, rule), inside(sd.w+1+sd.along, rule)
+	switch {
+	case lo == hi:
+		return true // the same on both sides: not on the boundary
+	case sd.seams > 0 && sd.low < ch[0].edge:
+		return true // kept by the edge along the line numbered first
+	}
+	// Inside right of the chain, its edges must go down there (the
+	// winding of the edges then grows from 0 to 1 left to right): as they
+	// go when it is inside where they have one more.
+	brk := true
+	add := func(p, q *uPoint) {
+		if p.y != q.y {
+			s.edges = append(s.edges, edgeLine{p.x, p.y, q.x, q.y, brk})
+			brk = false
+		}
+	}
+	if hi {
+		for k := 0; k+1 < len(ch); k++ {
+			add(&ch[k], &ch[k+1])
+		}
+	} else {
+		for k := len(ch) - 1; k > 0; k-- {
+			add(&ch[k], &ch[k-1])
+		}
+	}
+	return true
+}
+
+// castRay finds the windings beside the chain u.chain by a ray, into sd. ok
+// is false when no point of the chain can be tested; flat is true, and sd
+// left unknown, when all its edges are horizontal: they add no area.
+func (u *unionScratch) castRay(sd *sides) (ok, flat bool) {
 	ch := u.chain
 	// A part of the chain on an edge that is not horizontal, with a
 	// height halfway between two grid lines strictly inside it, where no
@@ -589,7 +773,7 @@ func (s *edgeScratch) keepChain(rule gfx.FillRule) bool {
 	var r ray
 	switch {
 	case u.work > u.budget:
-		return false
+		return false, false
 	case ei >= 0:
 		r = u.rayExact(ei, y2)
 	case tall >= 0 && best > 4*rayEps:
@@ -597,46 +781,21 @@ func (s *edgeScratch) keepChain(rule gfx.FillRule) bool {
 		ei = p.edge
 		r = u.rayFloat(ei, 0.5*(p.y+q.y))
 	case tall >= 0:
-		return false
+		return false, false
 	default:
-		return true // only horizontal edges: they add no area
+		return true, true
 	}
 	if !r.ok {
-		return false
+		return false, false
 	}
-	// The windings left of the chain and right of it, and of the edges
-	// along its line, if any (see the top of the file).
+	// r.w is the winding left of the edge: where it has one less when it
+	// goes down.
 	dir := edgeDir(&u.edges[ei])
-	w, right := r.w, r.w+dir+r.seam
-	switch {
-	case inside(w, rule) == inside(right, rule):
-		return true // the same on both sides: not on the boundary
-	case r.seams > 0 && r.low < ei:
-		return true // kept by the edge along the line numbered first
+	*sd = sides{known: true, w: r.w, along: r.seam * dir, seams: r.seams, low: r.low}
+	if dir < 0 {
+		sd.w = r.w + dir + r.seam
 	}
-	// Inside right of the chain, its edges must go down there (the
-	// winding of the edges then grows from 0 to 1 left to right).
-	want := int64(-1)
-	if inside(right, rule) {
-		want = 1
-	}
-	brk := true
-	add := func(p, q *uPoint) {
-		if p.y != q.y {
-			s.edges = append(s.edges, edgeLine{p.x, p.y, q.x, q.y, brk})
-			brk = false
-		}
-	}
-	if want == dir {
-		for k := 0; k+1 < len(ch); k++ {
-			add(&ch[k], &ch[k+1])
-		}
-	} else {
-		for k := len(ch) - 1; k > 0; k-- {
-			add(&ch[k], &ch[k-1])
-		}
-	}
-	return true
+	return true, false
 }
 
 // ray is what a ray from a point of a chain on the edge e finds: w, the

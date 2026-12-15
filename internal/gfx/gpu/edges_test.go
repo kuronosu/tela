@@ -478,11 +478,9 @@ func TestEdgeCoverage(t *testing.T) {
 		}
 		t.Logf("%-12s %3d of %3d from edges (%2d through the atlas, %3d in a parallelogram), %7d pixels covered, %6d in part: %3d differ by more than a level, %3d are empty on one side only, the largest difference is %d",
 			class, sc.drawn, sc.shapes, sc.atlas, sc.oriented, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
-		// Dense dashes found past maxShapeEdges points, many apart on a
-		// thin line (thinPixels), and shapes whose boundary costs more to
-		// find than their picture go through the atlas: 6 of the 100
-		// dashes, 3 polylines, 1 blob.
-		if sc.drawn < sc.shapes*85/100 {
+		// Dense dashes found past maxShapeEdges points and many apart on a
+		// thin line (thinPixels) go through the atlas: 5 of the 100 dashes.
+		if sc.drawn < sc.shapes*90/100 {
 			t.Errorf("%s: only %d of %d shapes drawn from edges", class, sc.drawn, sc.shapes)
 		}
 		// Convex shapes have 0.18% of their pixels in part (neither empty
@@ -493,6 +491,92 @@ func TestEdgeCoverage(t *testing.T) {
 	}
 	if share := float64(convex.over1) / float64(convex.pixels); share > 1e-4 {
 		t.Errorf("convex: %.4f%% of the pixels differ by more than a level", 100*share)
+	}
+}
+
+// randomDots returns n small closed shapes stroked about as wide as they
+// are, or wider: circles (the dots of an icon), ellipses, rounded
+// rectangles, polygons, concave ones among them, and lines there and back,
+// with every join, whose strokes leave no hole, and some just narrow enough
+// to leave one.
+func randomDots(rng *rand.Rand, n int) []edgeCase {
+	var out []edgeCase
+	pt := func(x, y float64) gfx.Point { return gfx.Point{X: float32(x), Y: float32(y)} }
+	for i := range n {
+		r := math.Pow(2, rng.Float64()*6-2) // 0.25 to 16 px
+		cx, cy := 60+rng.Float64()*100, 60+rng.Float64()*100
+		ry := r * (0.3 + 0.7*rng.Float64())
+		c := edgeCase{class: "dot"}
+		least := 2 * ry // the smaller side of the shape's box
+		switch i % 6 {
+		case 0:
+			c.path.AddCircle(pt(cx, cy), float32(r))
+			c.name, least = "circle", 2*r
+		case 1:
+			c.path.AddEllipse(pt(cx, cy), float32(r), float32(ry))
+			c.name = "ellipse"
+		case 2:
+			c.path.AddRRect(gfx.NewRRect(gfx.RectXYWH(float32(cx), float32(cy), float32(2*r), float32(2*ry)), float32(0.8*ry*rng.Float64())))
+			c.name = "rounded rectangle"
+		case 3: // a triangle of any shape
+			x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+			for j := range 3 {
+				x, y := cx+2*r*rng.Float64(), cy+2*r*rng.Float64()
+				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+				if j == 0 {
+					c.path.MoveTo(pt(x, y))
+				} else {
+					c.path.LineTo(pt(x, y))
+				}
+			}
+			c.path.Close()
+			c.name, least = "triangle", min(x1-x0, y1-y0)
+		case 4: // a line there and back
+			a := rng.Float64() * 6.3
+			c.path.MoveTo(pt(cx, cy))
+			c.path.LineTo(pt(cx+2*r*math.Cos(a), cy+2*r*math.Sin(a)))
+			c.path.Close()
+			c.name, least = "line", r
+		default: // a star of four points
+			for j := range 8 {
+				q := r
+				if j%2 == 1 {
+					q *= 0.4
+				}
+				a := math.Pi * float64(j) / 4
+				if p := pt(cx+q*math.Cos(a), cy+q*math.Sin(a)); j == 0 {
+					c.path.MoveTo(p)
+				} else {
+					c.path.LineTo(p)
+				}
+			}
+			c.path.Close()
+			c.name, least = "star", 2*r
+		}
+		st := gfx.NewStrokeStyle(float32(least * []float64{0.8, 0.98, 1, 1.02, 1.5, 4}[rng.Intn(6)]))
+		st.Join = gfx.LineJoin(rng.Intn(3))
+		c.style = &st
+		c.name = fmt.Sprintf("%s (%.2f px, stroke %.2f, %v)", c.name, least, st.Width, st.Join)
+		c.m = randomTransform(rng, pt(cx, cy))
+		out = append(out, c)
+	}
+	return out
+}
+
+// TestEdgeDots compares the coverage of closed shapes stroked about as wide
+// as they are, whose inner contour is all crossings, with the
+// rasterizer's: those that leave no hole are their outer contour, without
+// an analysis (filledIn), and none of the others costs the atlas a picture.
+func TestEdgeDots(t *testing.T) {
+	cases := randomDots(rand.New(rand.NewSource(5)), 600)
+	sc := checkEdgeCases(t, cases)["dot"]
+	t.Logf("%d of %d from edges (%d through the atlas), %d pixels covered, %d in part: %d differ by more than a level, %d are empty on one side only, the largest difference is %d",
+		sc.drawn, sc.shapes, sc.atlas, sc.pixels, sc.partial, sc.over1, sc.zero, sc.worst)
+	if sc.drawn != sc.shapes {
+		t.Errorf("%d of %d drawn from edges", sc.drawn, sc.shapes)
+	}
+	if share := float64(sc.over1) / float64(sc.partial); share > 0.003 {
+		t.Errorf("%.3f%% of the pixels in part differ by more than a level", 100*share)
 	}
 }
 
@@ -594,7 +678,7 @@ func TestEdgeShapes(t *testing.T) {
 		{"a triangle twice (its edges doubled, kept once)", doubled, gfx.NonZero, nil, true},
 		{"a hatch stroked (thousands of crossings)", hatch, gfx.NonZero, &gfx.StrokeStyle{Width: 0.8}, false},
 		{"a line of 160 dashes (thin, and apart)", grid, gfx.NonZero, &dense, false},
-		{"a dot stroked wider than its radius (its inner joins all cross)", small, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, false},
+		{"a dot stroked wider than its radius (its inner joins all cross)", small, gfx.NonZero, &gfx.StrokeStyle{Width: 3}, true},
 	} {
 		b := gfx.NewBuilder()
 		if c.style != nil {
