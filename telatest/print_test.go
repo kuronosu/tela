@@ -2,6 +2,7 @@ package telatest_test
 
 import (
 	"bytes"
+	"image"
 	"image/color"
 	"strings"
 	"testing"
@@ -110,6 +111,35 @@ func TestAppPagesNumbered(t *testing.T) {
 	for _, s := range []string{"Page 1 of 2", "Page 2 of 2", "Acme Supplies"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("pdftotext: no %q in %q", s, text)
+		}
+	}
+}
+
+// A snapshot of a dark window prints light, and dark, its margins too,
+// when the app asks for it with ColorScheme (ADR-330).
+func TestSnapshotColorScheme(t *testing.T) {
+	var ref tela.ElementRef
+	var scheme tela.ColorScheme
+	telatest.MountFunc(t, func() tela.Node {
+		ref, scheme = tela.UseElementRef(), tela.UseColorScheme()
+		return Div(Class("p-4"), Div(Ref(ref), Class("bg-card h-20")))
+	}, telatest.RootClass("bg-background text-foreground"), telatest.ColorScheme(tela.Dark))
+	for _, c := range []struct {
+		scheme tela.ColorScheme
+		dark   bool
+	}{{tela.System, false}, {scheme, true}} {
+		doc, err := tela.Paginate(tela.Snapshot(ref), tela.PDFOptions{
+			Width: 200, Height: 200, Margin: tela.PDFMargin{Top: 20, Left: 20, Right: 20, Bottom: 20},
+			RootClass: "bg-background text-foreground", ColorScheme: c.scheme,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		page := doc.RenderPage(0, 96)
+		for _, at := range []image.Point{{5, 5}, {50, 50}, {50, 150}} { // margin, card, below it
+			if got := page.RGBAAt(at.X, at.Y); (got.R < 60) != c.dark {
+				t.Errorf("ColorScheme %v: %v at %v, want dark %v", c.scheme, got, at, c.dark)
+			}
 		}
 	}
 }
