@@ -1004,6 +1004,51 @@ func TestPrintParallelFlows(t *testing.T) {
 	})
 }
 
+func TestPrintRowStripEdges(t *testing.T) {
+	// The strips of a row's items on a page leave no seam between them
+	// where an edge is inside a pixel: three columns of a third of 400px
+	// (133.33) on a page without margins, on one whose content area starts
+	// at 37.8px (1cm) and on a zoomed one. Chromium paints the container
+	// once: its background has one color across the page.
+	k := func() Node { return block("120", "mx-[10px] bg-[#ff00ff]") }
+	col := func(classes string) Node { return div(Class("flex-1 "+classes), k(), k(), k()) }
+	for _, c := range []struct {
+		name, container, item string
+		margin, zoom          float32
+	}{
+		{"container", "bg-[#202020]", "", 0, 1},
+		{"translucent container", "bg-[#202020]/50", "", 0, 1},
+		{"container with opacity", "bg-[#202020] opacity-50", "", 0, 1},
+		{"items side by side", "", "bg-[#202020]", 0, 1},
+		{"margin", "bg-[#202020]", "", 37.8, 1},
+		{"zoom", "bg-[#202020]", "", 20, 0.95},
+	} {
+		root := div(Class("bg-[#ffffff]"), block("100", "bg-[#cccccc]"), div(Class("flex items-start "+c.container), col(c.item), col(c.item), col(c.item)))
+		m, z := c.margin, c.zoom
+		w, h := 400*z+2*m, 300*z+2*m
+		pages := paginate(t, w, h, root, func(o *PrintOptions) {
+			o.Margin, o.Zoom = layout.Insets{Top: m, Right: m, Bottom: m, Left: m}, z
+		})
+		if len(pages) != 2 {
+			t.Fatalf("%s: %d pages, want 2", c.name, len(pages))
+		}
+		img := rasterPage(pages[0], int(w), int(h))
+		// Between the columns' boxes, and below them in their fills.
+		for _, r := range [][3]float32{{126, 141, 150}, {260, 274, 150}, {5, 395, 280}} {
+			x0, x1, y := int(m+r[0]*z), int(m+r[1]*z), int(m+r[2]*z)
+			want := img.RGBAAt(x0, y)
+			if want == (color.RGBA{255, 255, 255, 255}) {
+				t.Errorf("%s: (%d,%d) is white, want the background", c.name, x0, y)
+			}
+			for x := x0; x <= x1; x++ {
+				if got := img.RGBAAt(x, y); got != want {
+					t.Errorf("%s: (%d,%d) is %v, want %v as beside it", c.name, x, y, got, want)
+				}
+			}
+		}
+	}
+}
+
 func TestPrintScrollContainer(t *testing.T) {
 	// A scroll container prints what it shows, whole, without
 	// scrollbars; a sticky box stays where it is in flow.

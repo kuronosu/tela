@@ -361,6 +361,7 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 	paper := gfx.Rect{X1: opts.Paper.W, Y1: opts.Paper.H}
 	// The slice of a page reaches the paper's left and right edges.
 	t.pr.x0, t.pr.x1 = -m.Left/zoom-1, (opts.Paper.W-m.Left)/zoom+1
+	t.pr.place = place
 	pages := make([]PrintPage, 0, len(cuts))
 	for _, c := range cuts {
 		pages = append(pages, PrintPage{List: t.printPage(c, paper, place), Top: c.top, End: c.end})
@@ -485,9 +486,10 @@ func ParserWithAliases(base *style.Parser, aliases map[string]string) *style.Par
 // printState is the state of a Tree laid out on pages (Tree.pr, nil for
 // every other tree): the part of the document the page being composed
 // shows, in window coordinates (y from 0 to the page's end less its top;
-// x over the paper).
+// x over the paper, on which place puts them).
 type printState struct {
 	x0, x1 float32
+	place  gfx.Affine
 	// parts are the parts of the document's flows the page shows (each a
 	// clip and a shift of the document's chunks), fills the lists of the
 	// fragments below them, bands the header and footer rows they repeat
@@ -2171,26 +2173,35 @@ func (e *pageEmit) flow(fc *flowCut, x0, x1 float32) {
 	}
 }
 
+// snapX rounds x to a whole pixel of the paper.
+func (pr *printState) snapX(x float32) float32 {
+	s, o := float64(pr.place[0]), float64(pr.place[4])
+	return float32((gfx.RoundDevice(float64(x)*s+o) - o) / s)
+}
+
 // row collects the slices of the items of rc, from top down to bottom: each
 // in a strip of its own, from halfway to the item before it to halfway to
 // the one after (the outermost to the strip's sides); an item not on the
-// page is the fill of the boxes around it.
+// page is the fill of the boxes around it. The edges between strips are on
+// whole pixels of the paper: two anti-aliased clips that meet inside a
+// pixel would let the paper show through the boxes around the row, a seam
+// that Chromium, which paints them once, does not have.
+// (At a resolution where an edge is inside a pixel again, 150 dpi, the
+// seam is back.)
 func (e *pageEmit) row(fc *flowCut, rc *rowCut, x0, x1, top, bottom, dy, move float32) {
 	e.levels = append(e.levels, emitLevel{f: fc.f, row: rc.row, dy: dy, move: move})
-	r := rc.row
+	r, sx0 := rc.row, x0
 	for n, k := range r.byX {
-		sx0, sx1 := x0, x1
-		if n > 0 {
-			sx0 = max(x0, (r.x1[r.byX[n-1]]+r.x0[k])/2)
-		}
+		sx1 := x1
 		if n < len(r.byX)-1 {
-			sx1 = min(x1, (r.x1[k]+r.x0[r.byX[n+1]])/2)
+			sx1 = max(x0, min(x1, e.t.pr.snapX((r.x1[k]+r.x0[r.byX[n+1]])/2)))
 		}
 		if sub := rc.items[k]; sub != nil {
 			e.flow(sub, sx0, sx1)
 		} else {
 			e.fills(nil, sx0, sx1, top, bottom, 0)
 		}
+		sx0 = sx1
 	}
 	e.levels = e.levels[:len(e.levels)-1]
 }
