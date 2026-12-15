@@ -6052,7 +6052,7 @@ func Snapshot(ref ElementRef) Node
 
 Snapshot returns the element ref is attached to (h.Ref), and everything under it, as the window shows it now: the root to give [`Paginate`](#func-paginate) or [`ExportPDF`](#func-exportpdf) to print the window's state. A component given to them is mounted anew, from its first state; a snapshot is what the components rendered, as a browser prints the page as it is.
 
-It is frozen: the elements with the props of their last build, the texts as they read now (a TextFn's too), a text field's value. No component runs again, so no hook, effect or handler does, and nothing of the window changes: no build, no layout, no state. What the window shows beyond the props prints as Chromium prints the live page: a scroll container at its scroll offset (what it shows), the text styles the element's ancestors pass down (their classes evaluated on paper, print: included; not their color scheme), the popovers and menus that aria.UseFloating placed where they show next to the element (a fixed one on every page), a texture's current frame. Hover and focus states are not printed; a canvas draws again with its function. Call it on the UI thread, in a handler or an effect; it returns nil when ref is attached to no mounted element.
+It is frozen: the elements with the props of their last build, the texts as they read now (a TextFn's too), a text field's value. No component runs again, so no hook, effect or handler does, and nothing of the window changes: no build, no layout, no state. What the window shows beyond the props prints as Chromium prints the live page: a scroll container at its scroll offset (what it shows), the text styles the element's ancestors pass down (their classes evaluated on paper, print: included; not their color scheme, which is [`PDFOptions`](#type-pdfoptions).ColorScheme's), the popovers and menus that aria.UseFloating placed where they show next to the element (a fixed one on every page), a texture's current frame. Hover and focus states are not printed; a canvas draws again with its function. Call it on the UI thread, in a handler or an effect; it returns nil when ref is attached to no mounted element.
 
 ```go
 content := tela.UseElementRef()
@@ -6124,8 +6124,9 @@ type PDFOptions struct {
     // ("bg-background text-foreground"); "": the running app's.
     RootClass string
     // ColorScheme is the color scheme of the classes: [System] (the
-    // default) prints [Light], as browsers print; [Dark] prints dark. A
-    // [Preview] root's scheme wins.
+    // default) prints [Light], as browsers print; [Dark] prints dark, the
+    // root's background on the whole paper; what [UseColorScheme] returns
+    // prints in the window's. A [Preview] root's scheme wins.
     ColorScheme ColorScheme
     // Header and Footer draw what they return on every page, in its top
     // and bottom margins: page numbers, a title, a date (Puppeteer's
