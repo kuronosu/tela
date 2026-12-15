@@ -591,7 +591,7 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 	case sh != nil && sh.edge == nil:
 		return false // the atlas has its picture
 	case sh == nil:
-		if !s.union(rule) {
+		if !(style != nil && s.filledIn(p, style, fm)) && !s.union(rule) {
 			return false
 		}
 		if !s.keyed {
