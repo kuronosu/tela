@@ -114,6 +114,12 @@ func TestMarkupEntities(t *testing.T) {
 	if strings.Count(got, "paint=#00ff00") != 2 || !strings.Contains(got, "paint=#0000ff") {
 		t.Errorf("entities:\n%s", got)
 	}
+	// White space before the DOCTYPE's end; brackets in values and comments.
+	src = `<!DOCTYPE svg [ <!-- it's ]> --> <!ENTITY b "a]>b"> <!ENTITY R "<rect width='1' height='1' fill='#00ff00'/>"> ] >
+<svg xmlns="http://www.w3.org/2000/svg">&R;&R;</svg>`
+	if got := dump(t, src, Options{}); strings.Count(got, "paint=#00ff00") != 2 {
+		t.Errorf("white space before the end of the DOCTYPE:\n%s", got)
+	}
 	big := `<!DOCTYPE svg [<!ENTITY R "<g>` + strings.Repeat("<g/>", 1000) + `</g>">]><svg xmlns="http://www.w3.org/2000/svg">` +
 		strings.Repeat("&R;", 300) + `</svg>`
 	if _, err := Parse([]byte(big)); err != ErrTooComplex {

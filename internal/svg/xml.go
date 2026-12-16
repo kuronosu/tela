@@ -289,6 +289,39 @@ func declareEntities(m map[string]string, dir xml.Directive) error {
 	}
 }
 
+// subsetEnd returns the index of the bracket that closes the internal DTD
+// subset that starts at data[i], and the index after the DOCTYPE's >,
+// which white space may precede; -1 when it is not closed. Brackets in
+// quoted values and comments do not close it.
+func subsetEnd(data []byte, i int) (bracket, end int) {
+	for i < len(data) {
+		switch ch := data[i]; {
+		case ch == '"' || ch == '\'':
+			j := bytes.IndexByte(data[i+1:], ch)
+			if j < 0 {
+				return -1, -1
+			}
+			i += 1 + j
+		case bytes.HasPrefix(data[i:], []byte("<!--")):
+			j := bytes.Index(data[i+4:], []byte("-->"))
+			if j < 0 {
+				return -1, -1
+			}
+			i += 4 + j + 2
+		case ch == ']':
+			j := i + 1
+			for j < len(data) && strings.IndexByte(" \t\r\n", data[j]) >= 0 {
+				j++
+			}
+			if j < len(data) && data[j] == '>' {
+				return i, j + 1
+			}
+		}
+		i++
+	}
+	return -1, -1
+}
+
 // expandMarkupEntities replaces the references to the general entities of
 // the internal DTD subset whose replacement text holds markup (elements,
 // as in <!ENTITY Rect "<rect .../>">) with that text, in the document
@@ -305,12 +338,11 @@ func expandMarkupEntities(data []byte) ([]byte, error) {
 	if open < 0 || (gt >= 0 && gt < open) {
 		return data, nil // no internal subset
 	}
-	end := bytes.Index(data[i+open:], []byte("]>"))
+	bracket, end := subsetEnd(data, i+open+1)
 	if end < 0 {
 		return data, nil
 	}
-	end += i + open + 2
-	subset := string(data[i+open+1 : end-2])
+	subset := string(data[i+open+1 : bracket])
 	var names, values []string
 	for s := subset; ; {
 		k := strings.Index(s, "<!ENTITY")
