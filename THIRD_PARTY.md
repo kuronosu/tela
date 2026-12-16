@@ -502,3 +502,17 @@ their original copyright notice. Add one section per source project.
 - **License:** Apache-2.0 OR MIT, Copyright 2015-2026 The Khronos Group Inc.
 - **Used in:** `internal/vk/` (`structs.go`, `enums.go`, `handles.go`, the command names of `funcs.go`; `layout_table_test.go` and `internal/layoutgen/c/layout.c`, which are generated)
 - **Notes:** The hand-written Vulkan bindings of the GPU backend (ADR-281). The structs, constants and command names of the subset Tela uses are transcribed from the header: same members in the same order, same values, the names in Go's form. The header itself is not vendored and no generator of bindings is used; `internal/vk/internal/layoutgen` reads an installed copy to write the C program and the table that check every struct layout and constant value against it. `structs.go` and `enums.go` carry the notice. The comments are Tela's own.
+
+## minimp3 (ported code)
+
+- **Source:** https://github.com/lieff/minimp3 (commit 71eb11b5cd7c22f33204188610ace5fdcb92e6c3, `minimp3.h` and `minimp3_ex.h`)
+- **License:** CC0-1.0 (public domain dedication)
+- **Used in:** `internal/audio/mp3/` (`header.go`, `layer12.go`, `layer3.go`, `frame.go`, `tables.go`, `sync.go`, `info.go`)
+- **Notes:** The MP3 decoder of `audio` (ADR-338): the scalar code of `minimp3.h` with its float output (headers, Layers I, II and III, the synthesis filter bank, the tables), which gives the same samples bit by bit on amd64, and from `minimp3_ex.h` the Xing and LAME tag. Each file keeps the notice. Diverges from minimp3: the Huffman decoder reads 64 bits at a time; free format goes up to 640 kbit/s at 32 kHz; the bands of mixed blocks at 8 kHz add up; a damaged frame, or one without its bit reservoir, is silence instead of nothing; the filter bank keeps both channels of a mono stream for a stereo frame that follows; the sync accepts fewer headers at the start and while playing, and asks more of those after garbage. The reading of the source, the index, the seeking and the trimming of several files in a row (`stream.go`, `mp3.go`) are Tela's. Its test vectors are not included.
+
+  ```
+  https://github.com/lieff/minimp3
+  To the extent possible under law, the author(s) have dedicated all copyright and related and neighboring rights to this software to the public domain worldwide.
+  This software is distributed without any warranty.
+  See <http://creativecommons.org/publicdomain/zero/1.0/>.
+  ```
