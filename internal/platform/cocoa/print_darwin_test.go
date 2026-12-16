@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"fmt"
 	"image"
+	"os"
+	"path/filepath"
+	"regexp"
 	"testing"
 	"unsafe"
 
@@ -46,13 +49,16 @@ func testPDF(w, h int, colors [][3]float64) []byte {
 	return b.Bytes()
 }
 
-// TestPrintViewToPDF prints a job's view to PDF data without a panel
-// (+[NSPrintOperation PDFOperationWithView:insideRect:toData:printInfo:]):
-// knowsPageRange:, rectForPage: and drawRect: run as they do for a
-// printer, and the output's pages hold the job's pages where they belong.
+// TestPrintViewToPDF prints a job's view to a PDF file without a panel, as
+// the panel's Save as PDF does: the operation Print makes, with the job
+// disposition NSPrintSaveJob. knowsPageRange:, rectForPage: and drawRect:
+// run as they do for a printer, and the output's pages hold the job's
+// pages where they belong. (PDFOperationWithView:insideRect:toData:printInfo:
+// would not do: it copies a rectangle to one page and asks for no pages.)
 func TestPrintViewToPDF(t *testing.T) {
 	newBackend(t)
 	pdf := testPDF(200, 300, [][3]float64{{1, 0, 0}, {0, 0, 1}})
+	file := filepath.Join(t.TempDir(), "print.pdf")
 	onMain(func() {
 		pool := darwin.PoolPush()
 		defer darwin.PoolPop(pool)
@@ -77,22 +83,30 @@ func TestPrintViewToPDF(t *testing.T) {
 			return
 		}
 		t.Logf("paper of the print info: %+v, pages %d", r.page, r.pages)
-		data := darwin.SendClass(darwin.GetClass("NSMutableData"), darwin.Sel("data"))
-		bounds := darwin.CGRect{Size: darwin.CGSize{Width: r.page.Width, Height: r.page.Height * 2}}
-		op := darwin.SendClass(darwin.GetClass("NSPrintOperation"), darwin.Sel("PDFOperationWithView:insideRect:toData:printInfo:"),
-			r.view, bounds, data, info)
+		darwin.Send(info, darwin.Sel("setJobDisposition:"), axStrConst("NSPrintSaveJob", "NSPrintSaveJob"))
+		darwin.Send(darwin.Send(info, darwin.Sel("dictionary")), darwin.Sel("setObject:forKey:"),
+			darwin.SendClass(darwin.GetClass("NSURL"), darwin.Sel("fileURLWithPath:"), darwin.AutoString(file)),
+			axStrConst("NSPrintJobSavingURL", "NSJobSavingURL"))
+		op := darwin.SendClass(darwin.GetClass("NSPrintOperation"), prsel.printOperationWithView, r.view, info)
 		if op == 0 {
-			t.Error("PDFOperationWithView returned nil")
+			t.Error("printOperationWithView returned nil")
 			return
 		}
 		darwin.Send(op, prsel.setShowsPrintPanel, false)
 		darwin.Send(op, prsel.setShowsProgressPanel, false)
-		if !darwin.SendBool(op, prsel.runOperation) {
-			t.Error("runOperation of the PDF operation failed")
+		darwin.Send(op, prsel.setCanSpawnSeparateThread, false)
+		ran := darwin.SendBool(op, prsel.runOperation)
+		t.Logf("runOperation: %v; paper of the operation: %+v", ran, r.page)
+		if !ran {
+			t.Error("runOperation of the save operation failed")
 			return
 		}
-		out := darwin.Bytes(data)
-		t.Logf("%d bytes of PDF", len(out))
+		out, err := os.ReadFile(file)
+		if err != nil {
+			t.Errorf("the output: %v", err)
+			return
+		}
+		t.Logf("%d bytes of PDF, %q", len(out), regexp.MustCompile(`/MediaBox ?\[[^]]*\]`).FindAll(out, -1))
 		check := printRequest{job: platform.PrintJob{PDF: out, Pages: 99}}
 		if err := check.load(); err != nil {
 			t.Errorf("reading the output: %v", err)

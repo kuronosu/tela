@@ -68,8 +68,11 @@ func TestPDFText(t *testing.T) {
 	if err := os.WriteFile(file, doc, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := exec.LookPath("pdftotext"); err != nil {
-		t.Skip("needs pdftotext and pdffonts (poppler-utils)")
+	// Both: Git for Windows has a pdftotext of its own, not poppler's.
+	for _, tool := range []string{"pdftotext", "pdffonts"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip("needs pdftotext and pdffonts (poppler-utils)")
+		}
 	}
 	out, err := exec.Command("pdftotext", file, "-").CombinedOutput()
 	if err != nil {
