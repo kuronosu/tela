@@ -139,8 +139,6 @@ type deviceCaps struct {
 	paperW     int
 	paperH     int
 	offX, offY int
-	horzRes    int // HORZRES, the printable area's width
-	vertRes    int // VERTRES
 }
 
 // pagePlacement is where a page is printed: rasterized at dpi into src
