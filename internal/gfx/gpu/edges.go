@@ -16,13 +16,14 @@ import (
 // links of a particle field, a chart's cursor): through the coverage atlas
 // each would cost, every frame, a rasterization on the CPU, an upload and a
 // picture kept for idleFrames frames that nothing draws again. A path is
-// drawn from its edges instead: the shader computes per pixel the area of the pixel inside the
-// polygon, as the sum over its edges of the signed area of the pixel right
-// of each (edgeArea in shaders/quad.frag), the rasterizer's accumulation
-// (raster/fill.go) evaluated for one pixel. Nothing of such a shape is kept
-// between frames and nothing is uploaded but its edges: a shape drawn again
-// is flattened again (and, if it overlaps itself, its boundary found
-// again), which costs about what finding its pictures does.
+// drawn from its edges instead: the shader computes per pixel the area of
+// the pixel inside the polygon, as the sum over its edges of the signed
+// area of the pixel right of each (edgeArea in shaders/quad.frag), the
+// rasterizer's accumulation (raster/fill.go) evaluated for one pixel.
+// Nothing is uploaded but its edges, and nothing of a convex dot or a line
+// is kept between frames: it is flattened again, which costs about what
+// finding its pictures does. A shape that costs more to cut into pieces
+// keeps them (coverEdges).
 //
 // The polygon is the one the rasterizer fills: the path (for a stroke, its
 // outline from the rasterizer's cache) flattened by gfx.Flattener at the
@@ -45,20 +46,22 @@ import (
 // A shape larger than a few cells is cut along a grid as the atlas path cuts
 // one (pieces.go): the rectangles no edge comes near are plain fills or
 // nothing, and each of the others reads only the edges that reach its
-// pixels. An edge left of a piece covers each of its rows by the part of
-// the row it spans, whatever its x, and one above or below it covers
-// nothing either way: a run of such edges in the polygon's order telescopes
-// into one vertical edge at the piece's left side, from where the run
-// starts to where it ends, and the runs together into the winding of that
-// side, a vertical edge for each span where it is not 0. An edge right of
-// the piece adds nothing. A piece reads the edges that cross it and those
-// of its left side, however many edges the shape has; it is drawn in the
-// rows they reach and from the first column they reach (and to the last,
-// when the winding right of them is 0), since a pixel no edge reaches has
-// nothing: the side of a panel's border, a pixel or two thick, is drawn in
-// those rows, not in the cell's sixteen. The pieces of a row that read
-// only the same winding of their left side, a long side between its
-// corners, are one.
+// pixels, and is cut in two, again and again, while that saves the pixels
+// enough sums to pay for an instance more (cutPiece): what a piece costs is
+// its pixels times its edges. An edge left of a piece covers each of its
+// rows by the part of the row it spans, whatever its x, and one above or
+// below it covers nothing either way: a run of such edges in the polygon's
+// order telescopes into one vertical edge at the piece's left side, from
+// where the run starts to where it ends, and the runs together into the
+// winding of that side, a vertical edge for each span where it is not 0. An
+// edge right of the piece adds nothing. A piece reads the edges that cross
+// it and those of its left side, however many edges the shape has; it is
+// drawn in the rows they reach and from the first column they reach (and to
+// the last, when the winding right of them is 0), since a pixel no edge
+// reaches has nothing: the side of a panel's border, a pixel or two thick,
+// is drawn in those rows, not in the cell's sixteen. The pieces of a row
+// that read only the same winding of their left side, a long side between
+// its corners, are one.
 
 // maxEdgeShape bounds the width and height of a shape drawn from its edges,
 // in device pixels, and maxShapeEdges the number of its edges: a larger one
@@ -68,13 +71,25 @@ const (
 	maxShapeEdges = 4096
 )
 
-// pieceEdges is the number of edges above which a small shape is cut into
-// pieces anyway, so that no pixel sums too many.
-const pieceEdges = 32
+// simpleEdges is the most edges of a simple shape: a monotone one is cut
+// into pieces again every frame, not kept, and one mostly empty in its
+// bounding box is a single piece.
+const simpleEdges = 64
 
 // edgePieceSize bounds the width and height of the pieces of a shape drawn
 // from its edges that hold edges (edgePieces).
 const edgePieceSize = 4 * coverCell
+
+// maxEdgePieces bounds the pieces of a shape drawn from its edges: one cut
+// into more goes through the atlas. They are more than the atlas's
+// maxPieces, for which a large piece costs no more than its pixels: here
+// every pixel of a piece sums its edges, so that a long line drawn in few
+// pieces sums hundreds of them at millions of pixels. (The area under a
+// chart of 300 points over 2700 x 1200 pixels, in six tiles of the atlas:
+// 290 million sums, 49 ms a frame on the UHD 630. The line of one of 1,000
+// points sums ten times that, and the driver resets a device that takes
+// more than 640 ms.)
+const maxEdgePieces = 8192
 
 // edgeLimit bounds the coordinates of a polygon's points relative to the
 // whole pixels of its translation, in pixels: beyond it the shape goes
@@ -88,9 +103,10 @@ type fixPt struct{ x, y int64 }
 
 // edgePiece is a part of a shape drawn from its edges: the pixels rel,
 // relative to the whole pixels of its translation; full: all covered.
+// even: no edge comes near it, so it is full or empty (edgePieces).
 type edgePiece struct {
-	rel  image.Rectangle
-	full bool
+	rel        image.Rectangle
+	full, even bool
 }
 
 // edgeLine is an edge given to the shader, on the grid relative to the
@@ -117,7 +133,9 @@ type edgeScratch struct {
 	// their contours, and the pieces of the shape.
 	edges  []edgeLine
 	pieces []edgePiece
-	// steps is the scratch of pieceLines, rowsAt of joinRows.
+	// steps is the scratch of pieceLines, rowsAt of joinRows, and split of
+	// cutPiece: the edges of the pieces being cut in two.
+	split  []edgeLine
 	steps  []yStep
 	rowsAt []int32
 	// Scratch of monotone: the steps along the axis, and the two runs.
@@ -447,7 +465,12 @@ func clampAvg64(a, b float64) float64 {
 // the polygon of the edges, in pixels relative to the shape's origin.
 func pixelArea(edges []edgeLine, px, py int) float64 {
 	a := 0.0
-	for _, l := range edges {
+	top, bottom := float64(py)*256, float64(py+1)*256
+	for i := range edges {
+		l := &edges[i]
+		if (l.ay <= top && l.by <= top) || (l.ay >= bottom && l.by >= bottom) {
+			continue // not in the pixel's row
+		}
 		a += edgeArea64(l.ax/256-float64(px), l.ay/256-float64(py), l.bx/256-float64(px), l.by/256-float64(py))
 	}
 	return math.Abs(a)
@@ -500,12 +523,12 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 	if len(p.Points()) > maxShapeEdges {
 		return false // more edges than worth summing per pixel
 	}
-	// A path that cannot be one monotone polygon once flattened, and a
-	// stroke, whose outline is two contours unless it is open, is drawn
-	// from the boundary of its union, which its shape keeps; or from the
-	// atlas, if the shape is there.
+	// A path that cannot be one monotone polygon once flattened, or is one
+	// of many edges, and a stroke, whose outline is two contours unless it
+	// is open, is drawn from what its shape keeps; or from the atlas, if
+	// the shape is there.
 	fill := rule
-	if style != nil || !monotoneControl(p) {
+	if style != nil || len(p.Points()) > simpleEdges || !monotoneControl(p) {
 		if sh := e.keptShape(p, fill, style, fm); sh != nil {
 			if sh.edge == nil {
 				return false
@@ -566,32 +589,43 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		return false
 	}
 	// The edges the shader reads: the polygon's own when it is one
-	// monotone polygon, whose winding is 0 or ±1 everywhere, drawn as they
-	// are found every frame; otherwise the boundary of what the rule
-	// covers (overlap.go), which the shape keeps.
+	// monotone polygon, whose winding is 0 or ±1 everywhere; otherwise the
+	// boundary of what the rule covers (overlap.go). The shape keeps them
+	// cut into pieces, but for a monotone polygon of few edges, cut again
+	// every frame: a canvas draws thousands, new ones each time, and
+	// cutting one costs about what finding it again does. The smooth line
+	// of a chart, a thousand edges, costs thirty times that.
 	s.edges = s.edges[:0]
-	if len(s.cont) == 2 && (s.monotone(s.pts, false) || s.monotone(s.pts, true)) {
+	mono := len(s.cont) == 2 && (s.monotone(s.pts, false) || s.monotone(s.pts, true))
+	if mono {
 		for i, a := range s.pts {
 			b := s.pts[(i+1)%len(s.pts)]
 			if a.y != b.y {
 				s.edges = append(s.edges, edgeLine{float64(a.x), float64(a.y), float64(b.x), float64(b.y), i == 0})
 			}
 		}
-		vis := st.scissor.Sub(org).Intersect(rel)
-		if len(s.edges) == 0 || vis.Empty() || !e.usePaint(pe) {
+		if vis := st.scissor.Sub(org).Intersect(rel); len(s.edges) == 0 || vis.Empty() {
+			return true
+		} else if len(s.edges) <= simpleEdges {
+			if !r.cutEdges(&s.shape, rel, vis) {
+				return false
+			}
+			e.drawEdges(&s.shape, pe, st, org)
 			return true
 		}
-		e.drawEdges(r.cutEdges(&s.shape, rel, vis), pe, st, org)
-		return true
 	}
-	// A shape union gives to the atlas (overlap.go) is drawn there from now
-	// on.
+	// A shape given to the atlas, by union (overlap.go) or for its many
+	// pieces, is drawn there from now on.
 	sh := e.keptShape(p, fill, style, fm)
 	switch {
 	case sh != nil && sh.edge == nil:
 		return false // the atlas has its picture
 	case sh == nil:
-		if !s.union(rule) {
+		if !mono && !(style != nil && s.filledIn(p, style, fm)) && !s.union(rule) {
+			return false
+		}
+		es := &s.shape
+		if !r.cutEdges(es, rel, image.Rectangle{}) {
 			return false
 		}
 		if !s.keyed {
@@ -599,7 +633,6 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		}
 		sh = r.coverShapeOf(s.key, outline, fm)
 		sh.used = r.frame
-		es := r.cutEdges(&s.shape, rel, image.Rectangle{})
 		sh.edge = &edgeShape{
 			rel: es.rel, box: es.box, oriented: es.oriented,
 			pieces: slices.Clone(es.pieces), spans: slices.Clone(es.spans), lines: slices.Clone(es.lines),
@@ -613,33 +646,157 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 // into the pieces of es, and finds the edges of those that overlap vis, or
 // of all when vis is empty. A shape of a few edges whose bounding box is
 // mostly empty, a line stroked across, is one piece drawn in a
-// parallelogram along it.
-func (r *resources) cutEdges(es *edgeShape, rel, vis image.Rectangle) *edgeShape {
+// parallelogram along it. It reports false for a shape of more than
+// maxEdgePieces pieces. The pieces, but for those outside vis left out,
+// depend on the shape only.
+func (r *resources) cutEdges(es *edgeShape, rel, vis image.Rectangle) bool {
 	s := &r.edge
 	es.rel, es.oriented = rel, false
-	if len(s.edges) > 0 && len(s.edges) <= 2*pieceEdges {
+	es.pieces, es.spans, es.lines = es.pieces[:0], es.spans[:0], es.lines[:0]
+	if len(s.edges) > 0 && len(s.edges) <= simpleEdges {
 		es.box, es.oriented = s.orientedBox(rel)
 	}
 	if es.oriented {
-		s.pieces = append(s.pieces[:0], edgePiece{rel: rel})
-	} else if len(s.edges) > 0 {
-		r.edgePieces(rel)
-	} else {
-		s.pieces = s.pieces[:0]
+		es.lines, _, _ = s.pieceLines(s.edges, rel, false, es.lines, false)
+		es.add(edgePiece{rel: rel}, 0)
+		return true
 	}
-	es.pieces, es.spans, es.lines = append(es.pieces[:0], s.pieces...), es.spans[:0], es.lines[:0]
-	for i := range es.pieces {
-		pc := &es.pieces[i]
-		first := int32(len(es.lines))
-		if !pc.full && (vis.Empty() || pc.rel.Overlaps(vis)) {
-			es.lines, pc.rel = s.pieceLines(*pc, es.lines, !es.oriented)
+	if len(s.edges) == 0 {
+		return true
+	}
+	if !r.edgePieces(rel) {
+		return false
+	}
+	s.split = s.split[:0]
+	s.cutPieces(es, s.pieces, s.edges, false, vis)
+	s.joinRows(es)
+	// Not for a part of the pieces: what draws a shape depends on no region.
+	return !vis.Empty() || len(es.pieces) <= maxEdgePieces
+}
+
+// fewPieces and fewEdges are the pieces and edges cutPieces does not divide
+// further.
+const (
+	fewPieces = 2
+	fewEdges  = 16
+)
+
+// cutPieces adds the pieces of a shape to es, those that overlap vis or all
+// when it is empty, each with the edges it reads of from (beyond is
+// pieceLines'). It divides them in two, by the middle of the pixels they
+// span, and gives each half the edges that reach its own: a piece looks at
+// the few around it, not at all those of a long curve.
+func (s *edgeScratch) cutPieces(es *edgeShape, pieces []edgePiece, from []edgeLine, beyond bool, vis image.Rectangle) {
+	var all image.Rectangle
+	for i := range pieces {
+		all = all.Union(pieces[i].rel)
+	}
+	if !vis.Empty() && !all.Overlaps(vis) {
+		return
+	}
+	if len(pieces) > fewPieces && len(from) > fewEdges {
+		// Twice the middle, and twice the center of each piece.
+		mid, k := all.Min.Add(all.Max), 0
+		for i, pc := range pieces {
+			if c := pc.rel.Min.Add(pc.rel.Max); (all.Dx() >= all.Dy() && c.X < mid.X) || (all.Dx() < all.Dy() && c.Y < mid.Y) {
+				pieces[i], pieces[k] = pieces[k], pc
+				k++
+			}
 		}
-		es.spans = append(es.spans, [2]int32{first, int32(len(es.lines))})
+		if k > 0 && k < len(pieces) {
+			for _, half := range [2][]edgePiece{pieces[:k], pieces[k:]} {
+				var rel image.Rectangle
+				for i := range half {
+					rel = rel.Union(half[i].rel)
+				}
+				at := len(s.split)
+				var past bool
+				s.split, _, past = s.pieceLines(from, rel, beyond, s.split, true)
+				s.cutPieces(es, half, s.split[at:], past, vis)
+				s.split = s.split[:at]
+			}
+			return
+		}
 	}
-	if !es.oriented {
-		s.joinRows(es)
+	for _, pc := range pieces {
+		if !vis.Empty() && !pc.rel.Overlaps(vis) {
+			continue
+		}
+		if pc.even {
+			// One pixel tells. A piece that is neither is drawn from its
+			// edges like the rest.
+			a := pixelArea(from, pc.rel.Min.X, pc.rel.Min.Y)
+			if a < 1e-6 {
+				continue
+			}
+			if a > 1-1e-6 {
+				es.add(edgePiece{rel: pc.rel, full: true}, len(es.lines))
+				continue
+			}
+		}
+		s.cutPiece(es, pc.rel, from, beyond)
 	}
-	return es
+}
+
+// add appends to es the piece pc, whose edges are its lines from first on.
+func (es *edgeShape) add(pc edgePiece, first int) {
+	es.pieces = append(es.pieces, pc)
+	es.spans = append(es.spans, [2]int32{int32(first), int32(len(es.lines))})
+}
+
+// splitSums is the edges summed, over all the pixels of a piece, that an
+// instance more must save: one costs the devices about 50 ns and its
+// encoding as much, what the UHD 630 takes for 370 sums and the RTX 3060 Ti
+// for 6,000.
+const splitSums = 4096
+
+// minSplit is the least width or height of a piece that is cut in two.
+const minSplit = 8
+
+// cutPiece adds to es what the edges from, the shape's or those of a piece
+// that holds rel, cover of the pixels rel: one piece, or the halves of rel,
+// cut the same way, when together they sum fewer edges: where the line of a
+// chart crosses a piece from corner to corner, most of its pixels sum all
+// the edges of the piece and are near none. beyond is pieceLines'. It
+// returns the cost of what it added: the edges summed, and splitSums for
+// each piece.
+func (s *edgeScratch) cutPiece(es *edgeShape, rel image.Rectangle, from []edgeLine, beyond bool) int {
+	first, pieces := len(es.lines), len(es.pieces)
+	es.lines, rel, beyond = s.pieceLines(from, rel, beyond, es.lines, true)
+	n := len(es.lines) - first
+	if n == 0 {
+		return 0
+	}
+	w, h := rel.Dx(), rel.Dy()
+	cost := n*w*h + splitSums
+	// Two halves cost two instances at least.
+	if cost <= 3*splitSums || max(w, h) < minSplit || pieces >= maxEdgePieces {
+		es.add(edgePiece{rel: rel}, first)
+		return cost
+	}
+	// The halves take their edges from this piece's, kept aside.
+	at := len(s.split)
+	s.split = append(s.split, es.lines[first:]...)
+	es.lines = es.lines[:first]
+	a, b := rel, rel
+	if w >= h {
+		a.Max.X = rel.Min.X + w/2
+		b.Min.X = a.Max.X
+	} else {
+		a.Max.Y = rel.Min.Y + h/2
+		b.Min.Y = a.Max.Y
+	}
+	halves := s.cutPiece(es, a, s.split[at:at+n], beyond)
+	halves += s.cutPiece(es, b, s.split[at:at+n], beyond)
+	if halves >= cost {
+		es.pieces, es.spans = es.pieces[:pieces], es.spans[:pieces]
+		es.lines = append(es.lines[:first], s.split[at:at+n]...)
+		es.add(edgePiece{rel: rel}, first)
+	} else {
+		cost = halves
+	}
+	s.split = s.split[:at]
+	return cost
 }
 
 // joinRows joins the pieces of es in a row that read nothing but the
@@ -791,22 +948,26 @@ func (s *edgeScratch) orientedBox(rel image.Rectangle) (box [4][2]float64, ok bo
 	return [4][2]float64{at(s0, t0), at(s1, t0), at(s0, t1), at(s1, t1)}, true
 }
 
-// pieceLines appends to lines the edges the piece pc of the shape of s
+// pieceLines appends to lines the edges the piece of the pixels rel of the
+// shape whose edges are from (or of a larger piece, whose edges from are)
 // reads, in units of the grid: those that reach it, and for the runs of
 // edges left of it, or above or below it, vertical edges at its left side
 // (see the top of the file). With trim, the runs are summed into the
-// winding they give that side, and it returns the pixels of pc the edges
-// may cover; otherwise each run is one edge, and it returns pc's.
-func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine, trim bool) ([]edgeLine, image.Rectangle) {
-	left, right := float64(pc.rel.Min.X)*256, float64(pc.rel.Max.X)*256
-	top, bottom := float64(pc.rel.Min.Y)*256, float64(pc.rel.Max.Y)*256
+// winding they give that side, and it returns the pixels of rel the edges
+// may cover; otherwise each run is one edge, and it returns rel.
+//
+// beyond: an edge of the shape that crosses the rows of rel, right of it,
+// may be missing from from; and what pieceLines returns last is that of the
+// edges it appended.
+func (s *edgeScratch) pieceLines(from []edgeLine, rel image.Rectangle, beyond bool, lines []edgeLine, trim bool) ([]edgeLine, image.Rectangle, bool) {
+	left, right := float64(rel.Min.X)*256, float64(rel.Max.X)*256
+	top, bottom := float64(rel.Min.Y)*256, float64(rel.Max.Y)*256
 	first := len(lines)
 	s.steps = s.steps[:0]
 	run, ry0, ry1 := false, 0.0, 0.0
-	// beyond: an edge right of the piece crosses its rows.
-	beyond := false
-	for i := range s.edges {
-		l := &s.edges[i]
+	gap := true // the edge before was not appended
+	for i := range from {
+		l := &from[i]
 		if l.brk && run {
 			lines, run = s.endRun(lines, trim, left, ry0, ry1, top, bottom), false
 		}
@@ -814,49 +975,52 @@ func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine, trim bool) ([]e
 			if !run {
 				run, ry0 = true, l.ay
 			}
-			ry1 = l.by
+			ry1, gap = l.by, true
 			continue
 		}
 		if run {
 			lines, run = s.endRun(lines, trim, left, ry0, ry1, top, bottom), false
 		}
 		if min(l.ax, l.bx) >= right {
-			beyond = true
+			beyond, gap = true, true
 			continue // right of every pixel: nothing
 		}
-		lines = append(lines, edgeLine{ax: l.ax, ay: l.ay, bx: l.bx, by: l.by})
+		lines = append(lines, edgeLine{l.ax, l.ay, l.bx, l.by, l.brk || gap})
+		gap = false
 	}
 	if run {
 		lines = s.endRun(lines, trim, left, ry0, ry1, top, bottom)
 	}
 	// The runs, summed: the left side's winding, one vertical edge for
-	// each unit of it over each span where it holds.
+	// each unit of it over each span where it holds, however many runs meet
+	// inside the span: joinRows compares the edges of neighbors.
 	real, steps := len(lines), s.steps
 	if len(steps) > 2 {
 		slices.SortFunc(steps, cmpStep)
 	}
-	w := 0
+	w, since := 0, 0.0
 	for k := 0; k < len(steps); {
-		y := steps[k].y
+		y, was := steps[k].y, w
 		for ; k < len(steps) && steps[k].y == y; k++ {
 			w += int(steps[k].d)
 		}
-		if k == len(steps) || w == 0 {
+		if w == was {
 			continue
 		}
-		a, b := y, steps[k].y
-		if w < 0 {
+		a, b := since, y
+		if was < 0 {
 			a, b = b, a
 		}
-		for range max(w, -w) {
-			lines = append(lines, edgeLine{ax: left, ay: a, bx: left, by: b})
+		for range max(was, -was) {
+			lines = append(lines, edgeLine{left, a, left, b, true})
 		}
+		since = y
 	}
 	switch {
 	case len(lines) == first:
-		return lines, image.Rectangle{}
+		return lines, image.Rectangle{}, beyond
 	case !trim:
-		return lines, pc.rel
+		return lines, rel, beyond
 	}
 	// The pixels the edges may cover. A pixel sums the edges left of it
 	// and those that cross it: in a row no edge reaches, or left of every
@@ -879,7 +1043,7 @@ func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine, trim bool) ([]e
 		}
 	}
 	y0, y1 = max(y0, top), min(y1, bottom)
-	reach := image.Rect(int(math.Floor(x0/256)), int(math.Floor(y0/256)), pc.rel.Max.X, int(math.Ceil(y1/256)))
+	reach := image.Rect(int(math.Floor(x0/256)), int(math.Floor(y0/256)), rel.Max.X, int(math.Ceil(y1/256)))
 	if xr := int(math.Ceil(x1 / 256)); real == len(lines) && xr < reach.Max.X {
 		// Right of every edge, with no winding at the left side: the
 		// edges' windings cancel at every height (the shape's winding far
@@ -889,7 +1053,7 @@ func (s *edgeScratch) pieceLines(pc edgePiece, lines []edgeLine, trim bool) ([]e
 			reach.Max.X = xr
 		}
 	}
-	return lines, reach.Intersect(pc.rel)
+	return lines, reach.Intersect(rel), beyond
 }
 
 // endRun ends a run of edges from y0 to y1 left of, above or below a
@@ -899,7 +1063,7 @@ func (s *edgeScratch) endRun(lines []edgeLine, sum bool, left, y0, y1, top, bott
 	if sum {
 		s.steps = addStep(s.steps, y0, y1, top, bottom)
 	} else if y0 != y1 && max(y0, y1) > top && min(y0, y1) < bottom {
-		lines = append(lines, edgeLine{ax: left, ay: y0, bx: left, by: y1})
+		lines = append(lines, edgeLine{left, y0, left, y1, true})
 	}
 	return lines
 }
@@ -1016,23 +1180,15 @@ func (e *Encoder) edgePiece(pc edgePiece, lines []edgeLine, pe *paintEnc, st *st
 	e.emit(&in, FlagCoverEdges|flags, st, quad, &e.src)
 }
 
-// edgePieces cuts the shape of r.edge, whose pixels are rel, into its
-// pieces (see the top of the file and pieces.go).
-func (r *resources) edgePieces(rel image.Rectangle) {
+// edgePieces cuts the shape of r.edge, whose pixels are rel, into the
+// pieces cutPiece starts from (see the top of the file and pieces.go). It
+// reports false when they are more than maxEdgePieces.
+func (r *resources) edgePieces(rel image.Rectangle) bool {
 	s := &r.edge
 	s.pieces = s.pieces[:0]
-	tile := r.atlas[AtlasCoverage].tile // the largest piece, as in the atlas
-	whole := func() {
-		s.pieces = s.pieces[:0]
-		for y := rel.Min.Y; y < rel.Max.Y; y += tile {
-			for x := rel.Min.X; x < rel.Max.X; x += tile {
-				s.pieces = append(s.pieces, edgePiece{rel: image.Rect(x, y, x+tile, y+tile).Intersect(rel)})
-			}
-		}
-	}
-	if (rel.Dx() <= 4*coverCell && rel.Dy() <= 4*coverCell && len(s.edges) <= 2*pieceEdges) || tile < coverCell {
-		whole()
-		return
+	if rel.Dx() <= edgePieceSize && rel.Dy() <= edgePieceSize {
+		s.pieces = append(s.pieces, edgePiece{rel: rel})
+		return true
 	}
 	g := pieceGrid{org: rel.Min, w: (rel.Dx() + coverCell - 1) / coverCell, h: (rel.Dy() + coverCell - 1) / coverCell, runs: &r.runs}
 	if n := g.w * g.h; cap(r.cells) < n {
@@ -1051,32 +1207,17 @@ func (r *resources) edgePieces(rel image.Rectangle) {
 			g.line(float64(a.x)/256, float64(a.y)/256, float64(b.x)/256, float64(b.y)/256, pieceDepth)
 		}
 	}
-	// The rectangles no edge touches are inside or outside: one pixel
-	// tells. One that is neither is drawn from its edges like the rest.
-	r.rectBuf = g.rects(0, rel, 0, r.rectBuf[:0])
-	for _, u := range r.rectBuf {
-		switch a := pixelArea(s.edges, u.Min.X, u.Min.Y); {
-		case a < 1e-6:
-		case a > 1-1e-6:
-			s.pieces = append(s.pieces, edgePiece{rel: u, full: true})
-		default:
-			for cy := (u.Min.Y - g.org.Y) / coverCell; g.org.Y+cy*coverCell < u.Max.Y; cy++ {
-				for cx := (u.Min.X - g.org.X) / coverCell; g.org.X+cx*coverCell < u.Max.X; cx++ {
-					g.marked[cy*g.w+cx] = cellEdge | cellUneven
-				}
-			}
-		}
-	}
 	// The pieces along the edges are smaller than the atlas's: every
 	// pixel of a piece sums the edges that reach it, those of a shape's
-	// corner too in a piece that spans a whole side.
-	for class := uint8(1); class <= 2; class++ {
-		r.rectBuf = g.rects(class, rel, min(tile, edgePieceSize), r.rectBuf[:0])
+	// corner too in a piece that spans a whole side. Where nothing but
+	// vertical edges cross the cells from top to bottom, the sides of a
+	// panel's border, a piece is as long as they are: its pixels sum the
+	// same few.
+	for class, limit := range [3]int{0, maxEdgeShape, edgePieceSize} {
+		r.rectBuf = g.rects(uint8(class), rel, limit, r.rectBuf[:0])
 		for _, u := range r.rectBuf {
-			s.pieces = append(s.pieces, edgePiece{rel: u})
+			s.pieces = append(s.pieces, edgePiece{rel: u, even: class == 0})
 		}
 	}
-	if len(s.pieces) > maxPieces {
-		whole()
-	}
+	return len(s.pieces) <= maxEdgePieces
 }

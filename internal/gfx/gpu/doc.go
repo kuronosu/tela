@@ -32,12 +32,11 @@
 //   - FillRect, FillRRect and DrawShadow: the coverage of a rectangle or
 //     rounded rectangle, and the closed-form shadow of one (ADR-017),
 //     computed by the shader.
-//   - FillPath and StrokePath: for a path that is one monotone polygon once
-//     flattened (convex shapes, lines with any cap, the area under a
-//     curve), the coverage the shader computes from its edges (edges.go,
-//     ADR-326); otherwise coverage rasterized on the CPU by the
-//     rasterizer's own code (raster.Masker) and read from the coverage
-//     atlas (cover.go).
+//   - FillPath and StrokePath: the coverage the shader computes from the
+//     edges of the path once flattened, or of the boundary of what it
+//     covers (edges.go, overlap.go; ADR-326, ADR-333); for a few kinds of
+//     path, coverage rasterized on the CPU by the rasterizer's own code
+//     (raster.Masker) and read from the coverage atlas (cover.go).
 //   - DrawGlyphRun: the rasterizer's cached masks and sprites, under its
 //     own keys, read from the atlases; the glyphs it does not cache are
 //     paths, and display lists encoded in place (glyph.go).
