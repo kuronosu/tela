@@ -26,8 +26,7 @@ import (
 // h-full and h-screen are the height of a page's content area, as in a
 // browser's print, and the document is the root's content, as tall as it
 // lays out. Sticky boxes of the document are painted where they are in flow
-// (those of a container that overflows only sideways where they stick in
-// it, sticky.go),
+// (those of a scroll container where they stick in it, sticky.go),
 // scrollbars are not painted, and every box is recorded (no culling).
 //
 // # Where pages break
