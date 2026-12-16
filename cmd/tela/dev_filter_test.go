@@ -18,7 +18,7 @@ func TestWatchSet(t *testing.T) {
 	s := newWatchSet(tmp)
 	s.setDeps(depSet{
 		modules: []string{mod, other},
-		embeds:  []string{filepath.Join(mod, "ui", "logo.png"), filepath.Join(mod, ".hidden", "emb", "x.txt")},
+		embeds:  []string{filepath.Join(mod, "ui", "logo.png"), filepath.Join(mod, ".hidden", "emb", "x.txt"), filepath.Join(mod, "pkg", "testdata", "emb", "y.txt")},
 		pkgDirs: []string{mod, filepath.Join(mod, "testdata", "app")},
 	})
 	s.setAssets([]string{assets})
@@ -52,6 +52,13 @@ func TestWatchSet(t *testing.T) {
 		{j(mod, "4913"), false, false},
 		{j(mod, "main.go___jb_tmp___"), false, false},
 		{j(mod, "pkg"), true, true},
+		// Directories that tests make in testdata and remove (the macOS
+		// watcher reports every removed directory).
+		{j(mod, "pkg", "testdata", "tmp-1"), true, false},
+		{j(mod, "testdata", "tmp-1", "sub"), true, false},
+		{j(mod, "testdata", "app"), true, true},
+		{j(mod, "testdata"), true, true},
+		{j(mod, "pkg", "testdata", "emb"), true, true},
 		{"/elsewhere/x.go", false, false},
 	} {
 		if got := s.relevant(c.path, c.dir); got != c.want {
