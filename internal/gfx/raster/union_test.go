@@ -1,9 +1,11 @@
 package raster
 
 import (
+	"cmp"
 	"fmt"
 	"image"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -140,11 +142,11 @@ func TestOverlappingContours(t *testing.T) {
 	t.Logf("largest difference: %d levels", worst)
 }
 
-// TestSimpleRowsUnchanged checks that the rows that simple lets through
-// keep the integral, bit for bit, and that overlapRow changes only the
-// pixels where it is not exact: every row swept gives the same pixels, for
-// the overlapping cases and for paths without overlaps (a circle, an outline
-// with a hole, glyphs, strokes) under transforms.
+// TestSimpleRowsUnchanged checks that the groups that are not swept give what
+// the sweep gives, and that it changes only the pixels where the integral is
+// not exact: every row swept gives the same pixels, for the overlapping
+// cases and for paths without overlaps (a circle, an outline with a hole,
+// glyphs, strokes) under transforms.
 func TestSimpleRowsUnchanged(t *testing.T) {
 	ring := polygons{
 		{{X: 3, Y: 2.3}, {X: 20.6, Y: 3.1}, {X: 21.2, Y: 19.8}, {X: 2.7, Y: 20.2}},
@@ -178,5 +180,285 @@ func TestSimpleRowsUnchanged(t *testing.T) {
 			sweepAll = false
 			sameImages(t, fmt.Sprintf("draw %d under %v", n, m), got, want)
 		}
+	}
+}
+
+// rowReference covers the row y of edges (sorted as rasterize leaves them)
+// on the columns from x0 on as union.go defines it, without its shortcuts:
+// the integral if no chains overlap, or else the sweep of all the pieces of
+// the row, strip by strip, with the windings of every pixel.
+func rowReference(edges []edge, rule gfx.FillRule, y, x0, w int) []uint8 {
+	top := int64(y) << fracBits
+	bot := top + one
+	var ps []piece
+	acc := make([]int64, w+1)
+	for i := range edges {
+		if e := &edges[i]; e.y0 < bot && e.y1 > top {
+			ya, yb := max(e.y0, top), min(e.y1, bot)
+			xa, xb := int32(e.xAt(ya)), int32(e.xAt(yb))
+			ps = append(ps, piece{min(xa, xb), max(xa, xb), xa, xb, int32(ya), int32(yb), int32(i), e.dir, e.chain})
+			accumulatePiece(acc, &ps[len(ps)-1], int64(e.dir), int64(x0), w)
+		}
+	}
+	cov := make([]uint8, w)
+	coverRow(acc[:w], cov, rule)
+	levels := []int64{top, bot}
+	for _, p := range ps {
+		levels = append(levels, int64(p.ya), int64(p.yb))
+	}
+	slices.Sort(levels)
+	levels = slices.Compact(levels)
+	if chainsApart(ps, levels) {
+		return cov
+	}
+
+	at := func(k int, y int64) int64 { return edges[ps[k].i].xAt(y) }
+	union := make([]int64, w+1)
+	seen := make([]int, w) // the winding categories of each column
+	type run struct{ st, from int64 }
+	runs := make([]run, len(ps))
+	end := func(k int, y int64) {
+		if r := runs[k]; r.st != 0 && y > r.from {
+			accumulatePart(union, &ps[k], r.from, y, r.st, int64(x0), w)
+		}
+		runs[k].st = 0
+	}
+	var s []int
+	for li, L := range levels[:len(levels)-1] {
+		target := levels[li+1]
+		for first := true; L < target; first = false {
+			// The pieces that start here (at a level, not at a crossing),
+			// and the strip where those that end go on into them.
+			var starts, on []int
+			for k := range ps {
+				if first && int64(ps[k].ya) == L {
+					starts = append(starts, k)
+				}
+			}
+			follows := L > top
+			var ends int
+			for _, k := range s {
+				if int64(ps[k].yb) > L {
+					on = append(on, k)
+					continue
+				}
+				ends++
+				j := slices.IndexFunc(starts, func(j int) bool { return ps[j].chain == ps[k].chain && ps[j].xa == ps[k].xb })
+				if j < 0 {
+					follows = false
+					continue
+				}
+				on = append(on, starts[j])
+			}
+			follows = follows && ends == len(starts) &&
+				slices.IsSortedFunc(on, func(a, b int) int { return cmp.Compare(at(a, target), at(b, target)) })
+			var rest []int
+			for _, k := range s {
+				if int64(ps[k].yb) <= L {
+					end(k, L)
+				} else {
+					rest = append(rest, k)
+				}
+			}
+			L2 := target
+			if follows {
+				s = on
+			} else {
+				s = append(rest, starts...)
+				for {
+					slices.SortStableFunc(s, func(a, b int) int {
+						ea, eb := &edges[ps[a].i], &edges[ps[b].i]
+						return cmp.Or(cmp.Compare(at(a, L)+at(a, L2), at(b, L)+at(b, L2)), cmp.Compare(at(a, L), at(b, L)),
+							cmp.Compare(ea.x0, eb.x0), cmp.Compare(ea.y0, eb.y0), cmp.Compare(ea.x1, eb.x1), cmp.Compare(ea.y1, eb.y1), cmp.Compare(ea.dir, eb.dir))
+					})
+					c := L2
+					for i := 1; i < len(s) && L2-L > 1; i++ {
+						dt, db := at(s[i-1], L)-at(s[i], L), at(s[i-1], L2)-at(s[i], L2)
+						if dt < 0 && db > 0 || dt > 0 && db < 0 {
+							c = min(c, max(L+(L2-L)*dt/(dt-db), L+1))
+						}
+					}
+					if c == L2 {
+						break
+					}
+					L2 = c
+				}
+			}
+			// The windings between the pieces, and where the rule's inside
+			// starts and ends.
+			see := func(wn, lo, hi int64) {
+				for c := range w {
+					if l := int64(x0+c) << fracBits; l+one > lo && l < hi {
+						seen[c] |= 1 << category(wn)
+					}
+				}
+			}
+			const far = 1 << 40
+			var wn int64
+			lo := int64(-far)
+			for _, k := range s {
+				see(wn, lo, max(at(k, L), at(k, L2)))
+				lo = min(at(k, L), at(k, L2))
+				was := inside(wn, rule)
+				wn += int64(ps[k].dir)
+				var st int64
+				if now := inside(wn, rule); now != was {
+					st = map[bool]int64{true: 1, false: -1}[now]
+				}
+				if st != runs[k].st {
+					end(k, L)
+					runs[k] = run{st, L}
+				}
+			}
+			see(wn, lo, far)
+			L = L2
+		}
+	}
+	for _, k := range s {
+		end(k, bot)
+	}
+	var sum int64
+	for c := range cov {
+		if sum += union[c]; !exact[rule][seen[c]] {
+			cov[c] = coverage(sum, gfx.NonZero)
+		}
+	}
+	return cov
+}
+
+// chainsApart reports whether the x ranges of the chains of ps do not
+// overlap and the windings between them are 0 and one of magnitude 1.
+func chainsApart(ps []piece, levels []int64) bool {
+	var cs []piece // a chain as a piece: its ranges, i and dir
+	for _, p := range ps {
+		i := slices.IndexFunc(cs, func(c piece) bool { return c.chain == p.chain })
+		if i < 0 {
+			cs = append(cs, p)
+			continue
+		}
+		c := &cs[i]
+		c.xl, c.xr, c.ya, c.yb = min(c.xl, p.xl), max(c.xr, p.xr), min(c.ya, p.ya), max(c.yb, p.yb)
+	}
+	slices.SortStableFunc(cs, func(a, b piece) int { return cmp.Or(cmp.Compare(a.xl, b.xl), cmp.Compare(a.xr, b.xr)) })
+	for i := 1; i < len(cs); i++ {
+		if cs[i-1].xr > cs[i].xl {
+			return false
+		}
+	}
+	var sign int32
+	for i, y := range levels[:len(levels)-1] {
+		var w int32
+		for _, c := range cs {
+			if int64(c.ya) <= y && int64(c.yb) >= levels[i+1] {
+				w += c.dir
+			}
+			if w != 0 && sign == 0 {
+				sign = w
+			}
+			if w != 0 && w != sign {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// tangledPath returns a random path of contours that overlap, cross, touch
+// and share lines, on a grid that may be coarse, in [0, w] x [0, h].
+func tangledPath(rng *rand.Rand, w, h float32) gfx.Path {
+	snap := []float32{1, 4, 8, 16, 256, 4096}[rng.IntN(6)]
+	f := func(lo, hi float32) float32 { return float32(int((lo+rng.Float32()*(hi-lo))*snap)) / snap }
+	var p gfx.Path
+	for range 1 + rng.IntN(6) {
+		x, y, d := f(0, w), f(0, h), 2+rng.Float32()*[]float32{4, 24}[rng.IntN(2)]
+		p.MoveTo(gfx.Pt(x, y))
+		switch rng.IntN(4) {
+		case 0: // a rectangle, of either orientation
+			x1, y1 := x+f(-d, d), y+f(0, d)
+			p.LineTo(gfx.Pt(x1, y))
+			p.LineTo(gfx.Pt(x1, y1))
+			p.LineTo(gfx.Pt(x, y1))
+		case 1: // a polygon that crosses itself
+			for range 2 + rng.IntN(7) {
+				p.LineTo(gfx.Pt(x+f(-d, d), y+f(-d, d)))
+			}
+		case 2: // short steps, many of them flat or upright
+			for range 3 + rng.IntN(20) {
+				switch rng.IntN(4) {
+				case 0:
+					x += f(-d, d)
+				case 1:
+					y += f(-1, 1)
+				default:
+					x, y = x+f(-2, 2), y+f(-1, 1)
+				}
+				p.LineTo(gfx.Pt(x, y))
+			}
+		case 3:
+			p.CubicTo(gfx.Pt(x+f(-d, d), y+f(-d, d)), gfx.Pt(x+f(-d, d), y+f(-d, d)), gfx.Pt(x+f(-d, d), y+f(-d, d)))
+		}
+		p.Close()
+	}
+	return p
+}
+
+// TestUnionReference compares the coverage of random paths and strokes, with
+// both rules, whole, in bands and in regions, with rowReference, bit for
+// bit: what union.go leaves out of the sweep changes nothing.
+func TestUnionReference(t *testing.T) {
+	const W, H = 56, 14
+	cases := 6000
+	if testing.Short() {
+		cases = 1200
+	}
+	rng := rand.New(rand.NewPCG(3, 38))
+	var r Renderer
+	for n := range cases {
+		p := tangledPath(rng, W, H)
+		rule := gfx.FillRule(rng.IntN(2))
+		stroke := rng.IntN(3) == 0
+		st := gfx.NewStrokeStyle(0.3 + 4*rng.Float32())
+		st.Join, st.Cap = gfx.LineJoin(rng.IntN(3)), gfx.LineCap(rng.IntN(3))
+		if rng.IntN(4) == 0 {
+			st.Dashes = []float32{3, 2}
+		}
+		m := gfx.Identity
+		if rng.IntN(2) == 0 {
+			m = gfx.RotateAbout(6*rng.Float32(), gfx.Pt(W/2, H/2))
+		}
+		dl := build(func(b *gfx.Builder) {
+			b.PushTransform(m)
+			if stroke {
+				b.StrokePath(p, st, gfx.Black)
+			} else {
+				b.FillPath(p, rule, gfx.Black)
+			}
+			b.PopTransform()
+		})
+		if stroke {
+			rule = gfx.NonZero
+		}
+		img := image.NewRGBA(image.Rect(0, 0, W, H))
+		r.fill.reset()
+		r.Render(img, dl, Options{Workers: 1})
+		want := image.NewRGBA(img.Rect)
+		for y := range H {
+			for x, c := range rowReference(r.fill.edges, rule, y, 0, W) {
+				want.Pix[want.PixOffset(x, y)+3] = c
+			}
+		}
+		what := fmt.Sprintf("case %d, rule %v, stroke %v", n, rule, stroke)
+		sameImages(t, what, img, want)
+		region := image.Rect(rng.IntN(W/2), rng.IntN(H/2), W/2+rng.IntN(W/2)+1, H/2+rng.IntN(H/2)+1)
+		part := image.NewRGBA(img.Rect)
+		for _, b := range []image.Rectangle{{region.Min, image.Pt(region.Max.X, H/2)}, {image.Pt(region.Min.X, H/2), region.Max}} {
+			r.Render(part, dl, Options{Region: b, Workers: 1})
+		}
+		cut := image.NewRGBA(img.Rect)
+		for y := region.Min.Y; y < region.Max.Y; y++ {
+			i, j := img.PixOffset(region.Min.X, y), img.PixOffset(region.Max.X, y)
+			copy(cut.Pix[i:j], img.Pix[i:j])
+		}
+		sameImages(t, what+", in two regions", part, cut)
 	}
 }
