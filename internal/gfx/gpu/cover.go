@@ -51,10 +51,13 @@ type coverShape struct {
 	// when the shape is first drawn.
 	pieces []coverPiece
 	// edge is the shape drawn from the boundary of its union, when it was
-	// (edges.go).
-	edge *edgeShape
-	used uint64
-	idle uint16
+	// (edges.go), and atlas says that its edges cannot draw it: without
+	// either, only layers that take the atlas for every shape (state.exact)
+	// drew it, which says nothing of how to draw it elsewhere.
+	edge  *edgeShape
+	atlas bool
+	used  uint64
+	idle  uint16
 }
 
 // coverSrc says where the pixels of an instance's own atlas tile come
@@ -138,6 +141,7 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	}
 	r.edge.outline = gfx.Path{}
 	sh.used = r.frame
+	sh.atlas = sh.atlas || !st.exact // coverEdges did not draw it
 	vis := st.scissor.Sub(org).Intersect(sh.rel)
 	if vis.Empty() {
 		return
