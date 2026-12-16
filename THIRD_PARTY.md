@@ -345,6 +345,13 @@ their original copyright notice. Add one section per source project.
 - **License:** MIT, Copyright (c) 2019 Yusuke Inuzuka
 - **Used in:** `kit/markdown.go` (`kit.Markdown` parses CommonMark with the GFM extensions: tables, task lists, strikethrough, linkify), a module dependency, not vendored code (ARCHITECTURE §2, ADR-298). Its types stay out of Tela's API. The decoding of backslash escapes and entities of a text is goldmark's own HTML writer; the default look follows Tailwind CSS Typography's `prose` (MIT, Copyright (c) Tailwind Labs, Inc.), scaled to an app.
 
+## jfreymuth/vorbis (ported code)
+
+- **Source:** https://github.com/jfreymuth/vorbis (commit 8e67b20ce3e838bb7a92123fe7992a25b9fcdbfe)
+- **License:** MIT, Copyright (c) 2016 Johann Freymuth
+- **Used in:** `internal/audio/vorbis/`
+- **Notes:** Ported: the decoding of the packets of Vorbis (bit reader, codebooks, floors of type 0 and 1, residues, coupling, window) and the inverse MDCT, which is after stb_vorbis by Sean Barrett (public domain). Each file keeps the copyright notice. Diverges: the headers are checked (codebooks of no entries or dimensions, overfull codes, indices of books, floors, residues, submaps, mappings and channels that do not exist, books without vectors where vectors are read, floors with two points in one place, block sizes) and their tables are limited, where upstream panicked or allocated gigabytes; codewords are assigned as libvorbis does, with a table of 9 bits; floors of type 0 are corrected (four mistakes, see `floor0.go`); a packet that ends early counts up to there; nothing is allocated per packet; the overlap is per channel and by the sizes of the blocks.
+
 ## modernc.org/sqlite (dependency of examples/notes)
 
 - **Source:** https://gitlab.com/cznic/sqlite (v1.62.0), SQLite translated to Go; it pulls `modernc.org/libc`, `modernc.org/mathutil` and `modernc.org/memory` (BSD-3-Clause, Copyright (c) The Sqlite, Libc, Mathutil and Memory Authors), `github.com/google/uuid` (BSD-3-Clause, Google LLC), `github.com/remyoudompheng/bigfft` (BSD-3-Clause, The Go Authors), `github.com/mattn/go-isatty` and `github.com/dustin/go-humanize` and `github.com/ncruces/go-strftime` (MIT)
