@@ -1,8 +1,7 @@
 package raster
 
 import (
-	"math"
-	"sort"
+	"math/bits"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
@@ -24,88 +23,142 @@ import (
 // order with a running winding and covers only the spans the rule says are
 // inside, so it covers the union; vello_cpu applies the rule to the
 // integral, as Tela did. Tela keeps the integral where it is exact and
-// covers the union where it is not:
+// covers the union where it is not.
 //
-//   - simple decides, from the monotone chains of the row (the lines of a
-//     subpath between two turns in y), that every pixel of the row is
-//     exact: chains whose x ranges in the row do not overlap, whose
-//     windings, in x order and for every part of the row where the same
-//     chains are present, are 0 and one value of magnitude 1. Most rows of
-//     most paths pass, and cost only that check.
-//   - overlapRow sweeps the other rows: it cuts them into strips at every
-//     end of a piece and at every crossing, where the pieces keep their x
-//     order (a strip where every piece goes on into the next one of its
-//     chain extends the one above), walks each strip's pieces with a
-//     running winding, and
-//     accumulates, into a second row, only the parts of pieces where the
-//     rule's inside starts or ends: the union's boundary, whose integral is
-//     the covered area. It also records the windings that reach each pixel,
-//     so that only the pixels where the integral is not exact take the
-//     union's value; the others keep theirs, bit for bit.
-//   - cover takes the rows simple does not, and gives overlapRow's result
-//     for less: where no pieces cross in the row (most of the rows of
-//     strokes and of paths that turn back), overlapRow's strips are the
-//     row's cut at the ends of its pieces, which cover walks without the
-//     sweep's machinery, and it keeps the integral without computing the
-//     union where every pixel's windings are exact. It sweeps the rows
-//     where pieces cross.
+// The union of a row is defined by the sweep of all its pieces (sweep): the
+// row is cut into strips at every end of a piece and at every crossing,
+// where the pieces keep their x order (a strip where every piece goes on
+// into the next one of its chain, in the same order, extends the one above),
+// the pieces of each strip are walked with a running winding, and the parts
+// of pieces where the rule's inside starts or ends, the union's boundary,
+// are accumulated apart. The windings that reach each pixel say whether its
+// integral is exact; if not, it takes the union's value (patch).
+//
+// Most of a row needs none of that, and the rest of this file finds out what
+// does, with the same result bit for bit:
+//
+//   - split keeps the pieces of the row in x order and divides them into
+//     groups that close: the winding is 0 on both sides of a group at every
+//     height, and no two groups share a pixel column, so neither the
+//     integral nor the union of one reaches another. Only the columns of
+//     groups are composited. A row whose monotone chains (the lines of a
+//     subpath between two turns in y) do not overlap in x, with no windings
+//     but 0 and one value of magnitude 1, is done: most rows of most paths.
+//   - In other rows, a group whose chains stay apart (strict) is exact too.
+//   - In the rest of the groups, apart cuts the strips only at the ends of
+//     the group's own pieces, and finds whether pieces cross. If not, these
+//     strips give the windings and the boundary that the sweep would.
+//   - Groups where pieces cross are swept, together, since each crossing
+//     cuts the strips of all of them, and at the heights where pieces of
+//     any group end (levels, breaks).
+//
+// The groups left out of a sweep can only differ from it by the rounding of
+// x: at a height where the sweep would have cut them and apart did not, two
+// lines that nearly touch may swap. keepOrder looks at those, and if some
+// do, the whole row is swept (rare).
 //
 // Every value is an integer: the result is the same on every architecture,
 // and does not depend on the region (the windings and their boundaries are
 // geometric; a curve culled to its chord (flattenCulled) changes neither
 // inside the clip).
 
-// sweepAll makes every row take overlapRow, for the tests that check that
-// simple only skips rows whose pixels overlapRow leaves as they are.
+// sweepAll makes every group of every row be swept, for the tests that
+// compare the result with that of the groups left out.
 var sweepAll bool
 
-// chainSpan is a monotone chain within one row: its direction, the x range
-// and the y range of its pieces in the row.
-type chainSpan struct {
-	dir, xmin, xmax, ys, ye int64
+// group is a run of the pieces of a row, in x order, that closes: at every
+// height of the row its winding is 0 on both sides of it, and no other piece
+// of the row reaches the pixel columns it touches.
+type group struct {
+	i0, i1     int // its pieces
+	xmin, xmax int32
+	whole      bool // every piece crosses the whole row
+	simple     bool // see split
+	strict     bool // simple, and its chains do not even touch
+	swept      bool // swept: its marks and parts are the sweep's
+	m0, m1     int  // its marks, if not swept
+	p0, p1     int  // its parts, if not swept
 }
 
-// unionRow holds the scratch of the rows with overlapping contours.
+// block is a monotone chain within a group: its direction and the heights
+// of its pieces in the row, and the x where they start.
+type block struct {
+	chain, dir int32
+	ys, ye     int32
+	h          int32 // the sum of the heights of its pieces
+	x          int32
+	xmax, i    int32 // only in chainsOf: i is its first edge
+}
+
+// columns is a range of pixel columns, relative to unionRow.cx0.
+type columns struct{ c0, c1 int32 }
+
+// heights is a set of heights strictly inside a row, as offsets from its top.
+type heights [one / 64]uint64
+
+func (h *heights) set(y int64) { h[y>>6&(one/64-1)] |= 1 << (y & 63) }
+
+func (h *heights) has(y int64) bool { return h[y>>6&(one/64-1)]>>(y&63)&1 != 0 }
+
+// after returns the first height of h above y (0 <= y < one), or one.
+func (h *heights) after(y int64) int64 {
+	y++
+	for i := y >> 6; i < int64(len(h)); i++ {
+		if b := h[i] >> (y & 63); b != 0 {
+			return y + int64(bits.TrailingZeros64(b))
+		}
+		y = (i + 1) << 6
+	}
+	return one
+}
+
+// unionRow holds the pieces of a row and the scratch of its groups.
 type unionRow struct {
-	pieces []piece // the pieces of the current row
-	sw     []sweep // their state in overlapRow
+	pieces []piece // the pieces of the current row, in x order
+	groups []group
+	spans  []columns // the columns the groups touch
+	levels heights   // where a piece starts or ends
 
-	slot       []int32 // by chain: its index in chains, or -1
-	chains     []chainSpan
-	chainOrder []int32 // chains in x order
-	events     []int64
+	// Scratch of split: the net direction of the pieces that start and end
+	// at each height, and the last group that each chain was seen in.
+	jumps  [one]int32
+	seen   []uint64
+	stamp  uint64
+	blocks []block
 
-	order   []int32 // the pieces by their top
-	bottoms []int64 // scratch of goesOn
-	subs    []int32
-	levels  []int64
-	lx      []int64    // x of the pieces at the levels (atLevel), by piece
-	strip   []int32    // the pieces in the current strip, in x order
-	strip2  []int32    // the pieces of the strip above (cover)
-	xs      [][2]int64 // x of the pieces at the top and bottom of a strip (cover)
-	parts   []part     // the union's boundary (cover)
-	acc     []int64    // the union's accumulation row
-	marks   []mark
-	cand    []mark  // the marks that can make a column's integral wrong
-	colCats []uint8 // categoriesOf, for the columns from on
-	from    int32
-	cx0     int64
-	w       int
-	rule    gfx.FillRule
+	// The groups that are not simple (overlaps).
+	sw     []sweep // the state of the pieces
+	strip  []int32 // the pieces in the current strip, in x order
+	marks  []mark
+	parts  []part // the union's boundary
+	near   []nearPair
+	order  []int32 // the swept pieces, by their top
+	lv     []int64 // the heights that cut the sweep's strips
+	breaks heights // where goesOn fails because of a group not swept
+	cuts   []int64 // where the sweep cut strips at crossings
+	ats    []int64 // scratch of goesOn
+	subs   []int32
+	bad    []uint64 // scratch of patch
+
+	top, bot, cx0 int64
+	w             int
+	rule          gfx.FillRule
 }
 
-// sweep is the state of a piece in overlapRow: x at the top and the bottom
-// of the current strip, and the run of strips where the piece bounds the
-// union the same way (run: +1 entering it, -1 leaving it, 0 inside or
-// outside); the x range of the piece, and of those it follows, in the span
-// of strips being walked, and the one it follows (-1: none). Apart from the
-// pieces, so that the rows that do not need it do not write it.
+// sweep is the state of a piece in a group that is not simple: x at the top
+// and the bottom of the current strip, and the run of strips where the piece
+// bounds the union the same way (run: +1 entering it, -1 leaving it, 0
+// inside or outside). Only for the sweep: x at the level li (atLevel), the x
+// range of the piece, and of those it follows, in the span of strips being
+// walked, and the one it follows (-1: none).
 type sweep struct {
 	xt, xbot int64
 	mid      int64 // xt + xbot
 	runFrom  int64
 	run      int64
 	lo, hi   int64
+	x        int64
+	li       int32
 	pred     int32
 }
 
@@ -116,353 +169,747 @@ type mark struct {
 	p0, p1 int32
 }
 
-// simple reports whether the integral of every pixel of the row [top, bot)
-// is its exact coverage (see the comment at the top).
-func (u *unionRow) simple(top, bot int64) bool {
-	ps := u.pieces
-	if len(ps) <= 1 {
-		return true
-	}
-	full := true
-	for i := range ps {
-		if ps[i].ya != top || ps[i].yb != bot {
-			full = false
-			break
-		}
-	}
-	if full {
-		// Every piece crosses the whole row: each is a chain of its own.
-		if len(ps) == 2 {
-			a, b := &ps[0], &ps[1]
-			return a.e.dir != b.e.dir && (max(a.xa, a.xb) <= min(b.xa, b.xb) || max(b.xa, b.xb) <= min(a.xa, a.xb))
-		}
-		return u.simpleFull()
-	}
-	cs := u.chains[:0]
-	for i := range u.pieces {
-		p := &u.pieces[i]
-		id := int(p.e.chain)
-		if id >= len(u.slot) {
-			n := len(u.slot)
-			u.slot = append(u.slot, make([]int32, id+1-n)...)
-			for j := n; j < len(u.slot); j++ {
-				u.slot[j] = -1
-			}
-		}
-		x0, x1 := min(p.xa, p.xb), max(p.xa, p.xb)
-		if s := u.slot[id]; s >= 0 {
-			c := &cs[s]
-			c.xmin, c.xmax = min(c.xmin, x0), max(c.xmax, x1)
-			c.ys, c.ye = min(c.ys, p.ya), max(c.ye, p.yb)
-		} else {
-			u.slot[id] = int32(len(cs))
-			cs = append(cs, chainSpan{dir: int64(p.e.dir), xmin: x0, xmax: x1, ys: p.ya, ye: p.yb})
-		}
-	}
-	for i := range u.pieces {
-		u.slot[u.pieces[i].e.chain] = -1
-	}
-	u.chains = cs
-	if len(cs) <= 1 {
-		return true
-	}
-	// x order; chains whose ranges overlap may cross.
-	ix := u.chainOrder[:0]
-	for i := range cs {
-		ix = append(ix, int32(i))
-		for j := i; j > 0; j-- {
-			a, b := &cs[ix[j]], &cs[ix[j-1]]
-			if a.xmin > b.xmin || a.xmin == b.xmin && a.xmax >= b.xmax {
-				break
-			}
-			ix[j], ix[j-1] = ix[j-1], ix[j]
-		}
-	}
-	u.chainOrder = ix
-	ev := u.events[:0]
-	for i, k := range ix {
-		c := &cs[k]
-		if i > 0 && cs[ix[i-1]].xmax > c.xmin {
-			return false
-		}
-		if c.ys > top {
-			ev = append(ev, c.ys)
-		}
-		if c.ye < bot {
-			ev = append(ev, c.ye)
-		}
-	}
-	// The chains present stay the same between two ends of chains: check
-	// the windings of each such part of the row.
-	u.events = ev
-	if ev := u.events; len(ev) <= 16 {
-		for i := 1; i < len(ev); i++ {
-			for j := i; j > 0 && ev[j] < ev[j-1]; j-- {
-				ev[j], ev[j-1] = ev[j-1], ev[j]
-			}
-		}
-	} else {
-		sort.Sort((*int64Order)(&u.events))
-	}
-	ev = append(compact(u.events), bot)
-	u.events = ev
-	var sign int64
-	y0 := top
-	for _, y1 := range ev {
-		if y1 == y0 {
-			continue
-		}
-		var w int64
-		for _, k := range ix {
-			c := &cs[k]
-			if c.ys > y0 || c.ye < y1 {
-				continue
-			}
-			w += c.dir
-			if w != 0 {
-				if sign == 0 {
-					sign = w
-				}
-				if w != sign {
-					return false
-				}
-			}
-		}
-		y0 = y1
-	}
-	return true
-}
-
-// simpleFull is simple for a row whose pieces all cross it.
-func (u *unionRow) simpleFull() bool {
-	ps := u.pieces
-	ix := u.chainOrder[:0]
-	for i := range ps {
-		ix = append(ix, int32(i))
-		for j := i; j > 0; j-- {
-			a, b := &ps[ix[j]], &ps[ix[j-1]]
-			if min(a.xa, a.xb) >= min(b.xa, b.xb) {
-				break
-			}
-			ix[j], ix[j-1] = ix[j-1], ix[j]
-		}
-	}
-	u.chainOrder = ix
-	var w, sign int64
-	for i, k := range ix {
-		p := &ps[k]
-		if i > 0 {
-			if q := &ps[ix[i-1]]; max(q.xa, q.xb) > min(p.xa, p.xb) {
-				return false
-			}
-		}
-		w += int64(p.e.dir)
-		if w != 0 {
-			if sign == 0 {
-				sign = w
-			}
-			if w != sign {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// cover writes the coverage of a row that simple did not let through to
-// mask, as overlapRow does, and clears acc; it returns the range of mask
-// that is not zero.
-//
-// It cuts the row at the ends of its pieces, as overlapRow does. If the
-// pieces of every such strip keep their x order from its top to its bottom
-// (x by xAt at the two heights, as overlapRow takes them, and no two pieces
-// equal at both), overlapRow finds no crossing: its strips are these, or
-// spans of them (a span's marks cover the columns of its strips' marks),
-// its order in each is this one, so it records the same windings for each
-// column, and the runs of the pieces on the union's boundary change only
-// at the levels where it starts a new strip (the windings beside a piece
-// change only where a piece that is not a continuation starts or ends), as
-// they do here. Then the row takes the integral where every column is
-// exact, or the union's coverage from those runs, without the sweep; the
-// rows where pieces cross are swept (with the levels and x computed here).
-func (u *unionRow) cover(acc []int64, mask []uint8, top, bot, cx0 int64, w int, rule gfx.FillRule) (lo, hi int) {
-	u.cx0, u.w, u.rule = cx0, w, rule
-	ps := u.pieces
-	lv, ord := u.levelsOf(top, bot)
-	if cap(u.xs) < len(ps) {
-		u.xs = make([][2]int64, len(ps), 2*len(ps))
-	}
-	if cap(u.sw) < len(ps) {
-		u.sw = make([]sweep, len(ps), 2*len(ps))
-	}
-	xs, sw := u.xs[:len(ps)], u.sw[:len(ps)]
-	u.sw = sw
-	u.marks = u.marks[:0]
-	u.parts = u.parts[:0]
-	s, above := u.strip[:0], u.strip2[:0]
-	next := 0
-	for li := 0; li+1 < len(lv); li++ {
-		y0 := lv[li]
-		s, above = above[:0], s
-		for _, k := range above {
-			if ps[k].yb > y0 {
-				xs[k][0] = xs[k][1]
-				xs[k][1] = u.atLevel(k, li+1)
-				s = append(s, k)
-			}
-		}
-		starts := next
-		for ; next < len(ord) && ps[ord[next]].ya == y0; next++ {
-			k := ord[next]
-			xs[k] = [2]int64{ps[k].xa, u.atLevel(k, li+1)}
-			sw[k].run, sw[k].runFrom = 0, y0
-			s = append(s, k)
-		}
-		for i := 1; i < len(s); i++ {
-			for j := i; j > 0; j-- {
-				a, b := &xs[s[j]], &xs[s[j-1]]
-				if a[0] > b[0] || a[0] == b[0] && a[1] >= b[1] {
-					break
-				}
-				s[j], s[j-1] = s[j-1], s[j]
-			}
-		}
-		for j := 1; j < len(s); j++ {
-			p, q := &xs[s[j-1]], &xs[s[j]]
-			if q[1] == p[1] && q[0] == p[0] {
-				// Two pieces that coincide: overlapRow may go on with the
-				// span above, in its order.
-				u.strip, u.strip2 = s[:0], above[:0]
-				return u.overlapRow(acc, mask, top, bot, cx0, w, rule)
-			}
-			if q[1] < p[1] {
-				// A crossing: sweep from here, as overlapRow would (the
-				// order changes, so it starts a new strip at y0).
-				u.strip2 = s[:0]
-				if cap(u.acc) < w+1 {
-					u.acc = make([]int64, w+1)
-				}
-				u.acc = u.acc[:w+1]
-				for _, r := range u.parts {
-					accumulatePart(u.acc, &ps[r.k], r.y0, r.y1, r.sg, cx0, w)
-				}
-				for _, k := range above {
-					sw[k].xbot = u.atLevel(k, li)
-				}
-				return u.sweepFrom(acc, mask, w, rule, li, above, starts)
-			}
-		}
-		for _, k := range above {
-			if q := &sw[k]; ps[k].yb <= y0 && q.run != 0 {
-				u.parts = append(u.parts, part{k, q.run, q.runFrom, ps[k].yb})
-			}
-		}
-		if len(s) == 0 {
-			u.mark(catZero, 0, 0, false, false)
-			continue
-		}
-		u.mark(catZero, 0, max(xs[s[0]][0], xs[s[0]][1]), false, true)
-		var wn int64
-		for j, k := range s {
-			p := &xs[k]
-			in0 := inside(wn, rule)
-			wn += int64(ps[k].e.dir)
-			var st int64
-			if in1 := inside(wn, rule); in0 != in1 {
-				st = -1
-				if in1 {
-					st = 1
-				}
-			}
-			// The piece bounds the union the same way from runFrom on, as
-			// overlapRow's runs (a change can only come at a level where
-			// overlapRow starts a new strip).
-			if q := &sw[k]; st != q.run {
-				if q.run != 0 && y0 > q.runFrom {
-					u.parts = append(u.parts, part{k, q.run, q.runFrom, y0})
-				}
-				q.run, q.runFrom = st, y0
-			}
-			lo := min(p[0], p[1])
-			if j+1 == len(s) {
-				u.mark(category(wn), lo, 0, true, false)
-			} else {
-				q := &xs[s[j+1]]
-				u.mark(category(wn), lo, max(q[0], q[1]), true, true)
-			}
-		}
-	}
-	u.strip, u.strip2 = s[:0], above[:0]
-	for _, k := range s {
-		if q := &sw[k]; q.run != 0 {
-			u.parts = append(u.parts, part{k, q.run, q.runFrom, ps[k].yb})
-		}
-	}
-	if u.marksExact(rule) {
-		return coverRow(acc, mask, w, rule)
-	}
-	if cap(u.acc) < w+1 {
-		u.acc = make([]int64, w+1)
-	}
-	u.acc = u.acc[:w+1]
-	for _, r := range u.parts {
-		accumulatePart(u.acc, &ps[r.k], r.y0, r.y1, r.sg, cx0, w)
-	}
-	return u.finish(acc, mask, w, rule)
-}
-
-// part is a run of a piece on the union's boundary (cover): its part
-// between the heights y0 and y1, with the sign sg.
+// part is a run of a piece on the union's boundary: its part between the
+// heights y0 and y1, with the sign sg.
 type part struct {
 	k      int32
 	sg     int64
 	y0, y1 int64
 }
 
-// marksExact reports whether the windings that u.marks record for every
-// column are exact under rule: a column is not where it sees windings of
-// both signs, or 0 and one of magnitude 2 or more (or, for EvenOdd, one of
-// magnitude 3 or more anywhere).
-func (u *unionRow) marksExact(rule gfx.FillRule) bool {
-	all := 0
-	for _, m := range u.marks {
-		all |= 1 << m.cat
+// nearPair says that the pieces p and q, neighbors between y0 and y1, p on
+// the left, come closer than nearGap at one of the two heights.
+type nearPair struct {
+	p, q   int32
+	y0, y1 int64
+}
+
+// nearGap is a distance, in fixed point, that two lines have to keep at two
+// heights for their x rounded at any height between (xAt, off by less than
+// 1 each) to stay apart: more than 2 of it are left for the lines, and more
+// than 0 for x rounded again.
+const nearGap = 4
+
+// spanGap is the number of empty columns that split the coverage of a row
+// into spans composited apart.
+const spanGap = 4
+
+// row writes the coverage of the row [top, bot), whose pieces are u.pieces
+// and whose accumulation is acc, to mask, clearing acc, and returns the
+// spans of mask it wrote; the rest of the row is not covered.
+func (u *pathFiller) row(acc []int64, mask []uint8, top, bot, cx0 int64, w int, rule gfx.FillRule) []columns {
+	u.top, u.bot, u.cx0, u.w, u.rule = top, bot, cx0, w, rule
+	sortPieces(u.pieces)
+	simple := u.split()
+	spans := u.spans[:0]
+	strict := true
+	for i := range u.groups {
+		g := &u.groups[i]
+		c0, c1 := u.columnsOf(g)
+		if c0 >= c1 {
+			continue
+		}
+		strict = strict && g.strict
+		if n := len(spans); n > 0 && c0-int(spans[n-1].c1) < spanGap {
+			spans[n-1].c1 = int32(c1)
+		} else {
+			spans = append(spans, columns{int32(c0), int32(c1)})
+		}
 	}
-	if exact[rule][all] {
-		return true
+	u.spans = spans
+	for _, s := range spans {
+		coverRow(acc[s.c0:s.c1], mask[s.c0:s.c1], rule)
+		acc[s.c1] = 0 // the rest of the sum, which is 0 past a group
 	}
-	const (
-		pos  = 1<<catP1 | 1<<catP2 | 1<<catP3
-		neg  = 1<<catN1 | 1<<catN2 | 1<<catN3
-		high = 1<<catP2 | 1<<catN2 | 1<<catP3 | 1<<catN3
-	)
-	if rule == gfx.EvenOdd && all&(1<<catP3|1<<catN3) != 0 {
-		return false
+	if !simple && !strict || sweepAll {
+		u.overlaps(mask)
 	}
-	// The pairs of marks that make a column wrong: one of 0 and one of
-	// magnitude 2 or more, one positive and one negative.
-	zh := all&(1<<catZero) != 0 && all&high != 0
-	pn := all&pos != 0 && all&neg != 0
-	ms := u.marks
-	for i := range ms {
-		a := &ms[i]
-		bit := 1 << a.cat
-		if zh && bit&high != 0 {
-			for j := range ms {
-				if b := &ms[j]; b.cat == catZero && b.p0 < a.p1 && a.p0 < b.p1 {
-					return false
+	return spans
+}
+
+// columnsOf returns the columns of the row that g touches.
+func (u *unionRow) columnsOf(g *group) (c0, c1 int) {
+	return int(max(int64(g.xmin)>>fracBits-u.cx0, 0)), int(min((int64(g.xmax)+one-1)>>fracBits-u.cx0, int64(u.w)))
+}
+
+// sortPieces sorts the pieces of a row by xl, then xr, then edge. Those that
+// go on from the row above are nearly in order.
+func sortPieces(ps []piece) {
+	for i := 1; i < len(ps); i++ {
+		if !ps[i].less(&ps[i-1]) {
+			continue
+		}
+		p := ps[i]
+		j := i
+		for ; j > 0 && p.less(&ps[j-1]); j-- {
+			ps[j] = ps[j-1]
+		}
+		ps[j] = p
+	}
+}
+
+func (p *piece) less(q *piece) bool {
+	if p.xl != q.xl {
+		return p.xl < q.xl
+	}
+	if p.xr != q.xr {
+		return p.xr < q.xr
+	}
+	return p.i < q.i
+}
+
+// split divides the row into its groups and reports whether the integral of
+// every pixel of the row is its exact coverage by their chains alone: the x
+// ranges of the monotone chains of the row do not overlap, and the windings,
+// for every part of the row where the same chains are present, are 0 and one
+// value of magnitude 1.
+func (u *pathFiller) split() bool {
+	ps := u.pieces
+	top, bot := int32(u.top), int32(u.bot)
+	groups, bs := u.groups[:0], u.blocks[:0]
+	all, strict := true, true
+	sign := int32(0)
+	for i := 0; i < len(ps); {
+		// Two chains that start and end together, and close: most groups.
+		i0, b0 := i, len(bs)
+		var xm [2]int32
+		for range 2 {
+			if i == len(ps) {
+				break
+			}
+			p := &ps[i]
+			b := block{chain: p.chain, dir: p.dir, ys: p.ya, ye: p.yb, h: p.yb - p.ya, x: p.xl}
+			m := p.xr
+			for i++; i < len(ps) && ps[i].chain == b.chain; i++ {
+				q := &ps[i]
+				b.ys, b.ye, b.h, m = min(b.ys, q.ya), max(b.ye, q.yb), b.h+q.yb-q.ya, max(m, q.xr)
+			}
+			xm[len(bs)-b0] = m
+			bs = append(bs, b)
+		}
+		if len(bs)-b0 == 2 {
+			a, b := &bs[b0], &bs[b0+1]
+			if a.dir != b.dir && a.ys == b.ys && a.ye == b.ye && a.h == a.ye-a.ys && b.h == a.h && xm[0] <= b.x && (i == len(ps) || gap(xm[1], ps[i].xl)) {
+				g := group{i0: i0, i1: i, xmin: a.x, xmax: xm[1], whole: i-i0 == 2 && a.ys == top && a.ye == bot, simple: true, strict: xm[0] < b.x}
+				strict = strict && g.strict
+				if sign == 0 {
+					sign = a.dir
+				}
+				all = all && sign == a.dir
+				groups = append(groups, g)
+				continue
+			}
+		}
+		g, d := u.closeGroup(i0, &bs, b0)
+		i = g.i1
+		strict = strict && g.strict
+		if sign == 0 {
+			sign = d
+		}
+		all = all && g.simple && sign == d
+		groups = append(groups, g)
+	}
+	u.groups, u.blocks = groups, bs
+	if all && !strict {
+		// A chain in two groups goes over what is between them. (It changes
+		// nothing in strict groups.)
+		u.stamp++
+		for i := range bs {
+			if u.sawChain(bs[i].chain) {
+				return false
+			}
+		}
+	}
+	return all
+}
+
+// gap reports whether what starts at x1 is past the columns of what ends
+// at x0.
+func gap(x0, x1 int32) bool { return x1 > x0 && x1>>fracBits >= (x0+one-1)>>fracBits }
+
+// sawChain records that the chain c was seen since the last change of
+// u.stamp, and reports whether it had been.
+func (u *unionRow) sawChain(c int32) bool {
+	if int(c) >= len(u.seen) {
+		u.seen = append(u.seen, make([]uint64, int(c)+1-len(u.seen))...)
+	}
+	was := u.seen[c] == u.stamp
+	u.seen[c] = u.stamp
+	return was
+}
+
+// closeGroup returns the group that starts at the piece i, its winding if it
+// is simple, and puts its chains in bs from b0 on.
+func (u *unionRow) closeGroup(i int, blocks *[]block, b0 int) (group, int32) {
+	ps := u.pieces
+	top, bot := int32(u.top), int32(u.bot)
+	g := group{i0: i, xmin: ps[i].xl, whole: true, simple: true, strict: true}
+	bs := (*blocks)[:b0]
+	u.stamp++
+	odd := false
+	xm := ps[i].xl
+	var atTop int32 // the winding right of the pieces at the row's top
+	open := 0       // the heights where it changes
+	for {
+		p := &ps[i]
+		if p.ya == top {
+			atTop += p.dir
+		} else {
+			open += u.jump(p.ya-top, p.dir)
+			g.whole = false
+		}
+		if p.yb != bot {
+			open += u.jump(p.yb-top, -p.dir)
+			g.whole = false
+		}
+		if n := len(bs); n > b0 && bs[n-1].chain == p.chain {
+			b := &bs[n-1]
+			b.ys, b.ye, b.h = min(b.ys, p.ya), max(b.ye, p.yb), b.h+p.yb-p.ya
+		} else {
+			if n > b0 && p.xl <= xm {
+				g.strict = false
+				g.simple = g.simple && p.xl == xm
+			}
+			odd = u.sawChain(p.chain) || odd
+			bs = append(bs, block{chain: p.chain, dir: p.dir, ys: p.ya, ye: p.yb, h: p.yb - p.ya})
+		}
+		xm = max(xm, p.xr)
+		if i++; i == len(ps) || atTop == 0 && open == 0 && gap(xm, ps[i].xl) {
+			break
+		}
+	}
+	g.i1, g.xmax = i, xm
+	if atTop != 0 || open != 0 { // cannot happen: every subpath is closed
+		u.jumps = [one]int32{}
+		g.xmin, g.xmax = -coordLimit<<fracBits, coordLimit<<fracBits
+		g.simple = false
+	}
+	if g.simple && odd {
+		g.strict = false
+		bs, g.simple = chainsOf(bs[:b0], ps[g.i0:g.i1])
+	}
+	*blocks = bs
+	d := int32(0)
+	if g.simple {
+		d = u.oneWinding(bs[b0:])
+	}
+	g.simple = d != 0
+	g.strict = g.strict && g.simple
+	return g, d
+}
+
+// jump adds d to the change of the winding at the height y and returns how
+// many more heights have one.
+func (u *unionRow) jump(y, d int32) int {
+	j := &u.jumps[y&(one-1)]
+	was := *j
+	*j += d
+	switch {
+	case was == 0:
+		return 1
+	case *j == 0:
+		return -1
+	}
+	return 0
+}
+
+// chainsOf appends to bs the chains of the pieces of a group, in x order, and
+// reports whether their x ranges do not overlap. closeGroup finds that out by
+// itself unless the pieces of a chain are not together in x order.
+func chainsOf(bs []block, ps []piece) ([]block, bool) {
+	b0 := len(bs)
+	for i := range ps {
+		// Chains in the order of their first edges, to break ties.
+		p := &ps[i]
+		j := b0
+		for j < len(bs) && bs[j].chain != p.chain {
+			j++
+		}
+		if j == len(bs) {
+			bs = append(bs, block{chain: p.chain, dir: p.dir, ys: p.ya, ye: p.yb, h: p.yb - p.ya, x: p.xl, xmax: p.xr, i: p.i})
+			continue
+		}
+		b := &bs[j]
+		b.ys, b.ye, b.h = min(b.ys, p.ya), max(b.ye, p.yb), b.h+p.yb-p.ya
+		b.x, b.xmax, b.i = min(b.x, p.xl), max(b.xmax, p.xr), min(b.i, p.i)
+	}
+	less := func(a, b *block) bool {
+		if a.x != b.x {
+			return a.x < b.x
+		}
+		if a.xmax != b.xmax {
+			return a.xmax < b.xmax
+		}
+		return a.i < b.i
+	}
+	for i := b0 + 1; i < len(bs); i++ {
+		for j := i; j > b0 && less(&bs[j], &bs[j-1]); j-- {
+			bs[j], bs[j-1] = bs[j-1], bs[j]
+		}
+	}
+	for i := b0 + 1; i < len(bs); i++ {
+		if bs[i-1].xmax > bs[i].x {
+			return bs, false
+		}
+	}
+	return bs, true
+}
+
+// oneWinding returns the winding other than 0 between the blocks bs, in x
+// order, at every height of the row, or 0 if there are several.
+func (u *unionRow) oneWinding(bs []block) int32 {
+	var ends heights
+	for i := range bs {
+		b := &bs[i]
+		if b.h != b.ye-b.ys {
+			return 0 // a part of the chain is in another group
+		}
+		if int64(b.ys) > u.top {
+			ends.set(int64(b.ys) - u.top)
+		}
+		if int64(b.ye) < u.bot {
+			ends.set(int64(b.ye) - u.top)
+		}
+	}
+	var sign int32
+	for y0 := u.top; y0 < u.bot; {
+		y1 := u.top + ends.after(y0-u.top)
+		var w int32
+		for i := range bs {
+			b := &bs[i]
+			if int64(b.ys) > y0 || int64(b.ye) < y1 {
+				continue
+			}
+			w += b.dir
+			if w != 0 {
+				if sign == 0 {
+					sign = w
+				}
+				if w != sign {
+					return 0
 				}
 			}
 		}
-		if pn && bit&neg != 0 {
-			for j := range ms {
-				if b := &ms[j]; 1<<b.cat&pos != 0 && b.p0 < a.p1 && a.p0 < b.p1 {
-					return false
+		y0 = y1
+	}
+	return sign
+}
+
+// overlaps gives the pixels of mask where the integral is not exact the
+// coverage of the union, in a row with groups that are not strict.
+func (u *pathFiller) overlaps(mask []uint8) {
+	ps := u.pieces
+	if cap(u.sw) < len(ps) {
+		u.sw = make([]sweep, len(ps), 2*len(ps))
+	}
+	u.sw = u.sw[:len(ps)]
+	u.marks, u.parts, u.near, u.cuts = u.marks[:0], u.parts[:0], u.near[:0], u.cuts[:0]
+	u.levels, u.breaks = heights{}, heights{}
+	for i := range ps {
+		if y := int64(ps[i].ya); y > u.top {
+			u.levels.set(y - u.top)
+		}
+		if y := int64(ps[i].yb); y < u.bot {
+			u.levels.set(y - u.top)
+		}
+	}
+	swept, strict := false, false
+	for i := range u.groups {
+		g := &u.groups[i]
+		if g.strict && !sweepAll {
+			strict = true
+			continue
+		}
+		m, p, n := len(u.marks), len(u.parts), len(u.near)
+		if sweepAll || !u.apart(g) {
+			g.swept, swept = true, true
+			u.marks, u.parts, u.near = u.marks[:m], u.parts[:p], u.near[:n]
+			continue
+		}
+		g.m0, g.m1, g.p0, g.p1 = m, len(u.marks), p, len(u.parts)
+	}
+	m, p := len(u.marks), len(u.parts)
+	if swept {
+		if strict {
+			u.findBreaks()
+		}
+		u.sweep()
+	}
+	if !u.keepOrder() {
+		// Rare: sweep the whole row.
+		for i := range u.groups {
+			u.groups[i].swept = true
+		}
+		m, p = 0, 0
+		u.marks, u.parts = u.marks[:0], u.parts[:0]
+		u.breaks = heights{}
+		u.sweep()
+	}
+	for i := range u.groups {
+		g := &u.groups[i]
+		if g.swept {
+			u.patch(mask, g, u.marks[m:], u.parts[p:])
+		} else if !g.simple {
+			u.patch(mask, g, u.marks[g.m0:g.m1], u.parts[g.p0:g.p1])
+		}
+	}
+}
+
+// apart walks the strips of the group g, cut at the ends of its pieces, and
+// records its windings and the parts of its pieces on the union's boundary.
+// It reports false, with the records incomplete, if two pieces cross in a
+// strip, or coincide.
+func (u *pathFiller) apart(g *group) bool {
+	ps, sw := u.pieces, u.sw
+	top, bot := u.top, u.bot
+	var lv heights
+	if !g.whole {
+		for i := g.i0; i < g.i1; i++ {
+			if y := int64(ps[i].ya); y > top {
+				lv.set(y - top)
+			}
+			if y := int64(ps[i].yb); y < bot {
+				lv.set(y - top)
+			}
+		}
+	}
+	var breaks heights
+	s := u.strip[:0]
+	defer func() { u.strip = s[:0] }()
+	for y0 := top; y0 < bot; {
+		y1 := top + lv.after(y0-top)
+		starts := u.subs[:0]
+		for k := g.i0; k < g.i1; k++ {
+			if p := &ps[k]; int64(p.ya) == y0 {
+				q := &sw[k]
+				q.xt, q.xbot, q.run, q.runFrom = int64(p.xa), u.at(p, y1), 0, y0
+				starts = append(starts, int32(k))
+			}
+		}
+		u.subs = starts
+		// The pieces that go on, and in the place of those that end here the
+		// next ones of their chains; moved is whether goesOn would fail.
+		moved := false
+		n := 0
+		for _, k := range s {
+			p := &ps[k]
+			if int64(p.yb) > y0 {
+				q := &sw[k]
+				q.xt, q.xbot = q.xbot, u.at(p, y1)
+				s[n] = k
+				n++
+				continue
+			}
+			u.endRun(k, y0)
+			j := 0
+			for j < len(starts) && (ps[starts[j]].chain != p.chain || ps[starts[j]].xa != p.xb) {
+				j++
+			}
+			if j == len(starts) {
+				moved = true
+				continue
+			}
+			s[n] = starts[j]
+			n++
+			starts[j] = starts[len(starts)-1]
+			starts = starts[:len(starts)-1]
+		}
+		moved = moved || len(starts) > 0
+		s = append(s[:n], starts...)
+		for i := 1; i < len(s); i++ {
+			for j := i; j > 0; j-- {
+				a, b := &sw[s[j]], &sw[s[j-1]]
+				if a.xt > b.xt || a.xt == b.xt && a.xbot >= b.xbot {
+					break
 				}
+				s[j], s[j-1] = s[j-1], s[j]
+				moved = true
+			}
+		}
+		if moved && y0 > top {
+			breaks.set(y0 - top)
+		}
+		for j := 1; j < len(s); j++ {
+			p, q := &sw[s[j-1]], &sw[s[j]]
+			d0, d1 := q.xt-p.xt, q.xbot-p.xbot
+			if d1 < 0 || d0 == 0 && d1 == 0 {
+				return false
+			}
+			if (d0 < nearGap || d1 < nearGap) && len(u.groups) > 1 {
+				u.near = append(u.near, nearPair{s[j-1], s[j], y0, y1})
+			}
+		}
+		if len(s) == 0 {
+			u.mark(catZero, 0, 0, false, false)
+		} else {
+			u.mark(catZero, 0, max(sw[s[0]].xt, sw[s[0]].xbot), false, true)
+		}
+		var w int64
+		for j, k := range s {
+			q := &sw[k]
+			in0 := inside(w, u.rule)
+			w += int64(ps[k].dir)
+			var st int64
+			if in1 := inside(w, u.rule); in0 != in1 {
+				st = -1
+				if in1 {
+					st = 1
+				}
+			}
+			if st != q.run {
+				u.endRun(k, y0)
+				q.run, q.runFrom = st, y0
+			}
+			lo := min(q.xt, q.xbot)
+			if j+1 == len(s) {
+				u.mark(category(w), lo, 0, true, false)
+			} else {
+				r := &sw[s[j+1]]
+				u.mark(category(w), lo, max(r.xt, r.xbot), true, true)
+			}
+		}
+		y0 = y1
+	}
+	for _, k := range s {
+		u.endRun(k, bot)
+	}
+	for i, b := range breaks {
+		u.breaks[i] |= b
+	}
+	return true
+}
+
+// keepOrder reports whether the pieces of u.near keep their order at every
+// height where the sweep of the whole row would cut its strips.
+func (u *pathFiller) keepOrder() bool {
+	for i := range u.near {
+		n := &u.near[i]
+		p, q := &u.pieces[n.p], &u.pieces[n.q]
+		for y := n.y0; ; {
+			y = u.top + u.levels.after(y-u.top)
+			if y >= n.y1 {
+				break
+			}
+			if u.at(p, y) >= u.at(q, y) {
+				return false
+			}
+		}
+		for _, y := range u.cuts {
+			if n.y0 < y && y < n.y1 && u.at(p, y) >= u.at(q, y) {
+				return false
 			}
 		}
 	}
 	return true
+}
+
+// sweep walks the strips of all the groups marked swept, which begin and end
+// where pieces of the row do (u.levels) and where pieces cross, and records
+// their windings and the parts of their pieces on the union's boundary.
+func (u *pathFiller) sweep() {
+	ps, sw := u.pieces, u.sw
+	lv := u.lv[:0]
+	for y := int64(0); y < one; y = u.levels.after(y) {
+		lv = append(lv, u.top+y)
+	}
+	lv = append(lv, u.bot)
+	u.lv = lv
+	s := u.strip[:0]
+	// The pieces by their top (most start at the row's).
+	ord := u.order[:0]
+	for pass := range 2 {
+		n := len(ord)
+		for i := range u.groups {
+			g := &u.groups[i]
+			if !g.swept || g.whole && pass == 1 {
+				continue
+			}
+			for k := g.i0; k < g.i1; k++ {
+				if (int64(ps[k].ya) == u.top) == (pass == 0) {
+					sw[k].li = -1
+					ord = append(ord, int32(k))
+				}
+			}
+		}
+		if pass == 1 {
+			for i := n + 1; i < len(ord); i++ {
+				for j := i; j > n && ps[ord[j]].ya < ps[ord[j-1]].ya; j-- {
+					ord[j], ord[j-1] = ord[j-1], ord[j]
+				}
+			}
+		}
+	}
+	u.order = ord
+	next := 0
+	// Strips: between two levels, or less where pieces cross. The strips
+	// whose pieces only go on into the next ones of their chains, in the
+	// same order, make one span, walked once.
+	var span int64 // where the span not walked yet starts, if open
+	open := false
+	for li := 0; li+1 < len(lv); li++ {
+		L, target := lv[li], lv[li+1]
+		for L < target {
+			if open && u.goesOn(s, ord, &next, L, li+1) {
+				L = target
+				continue
+			}
+			if open {
+				u.walk(s, span)
+			}
+			n := 0
+			for _, k := range s {
+				if yb := int64(ps[k].yb); yb <= L {
+					u.endRun(k, yb)
+				} else {
+					sw[k].xt = sw[k].xbot // the bottom of the last strip
+					s[n] = k
+					n++
+				}
+			}
+			s = s[:n]
+			for ; next < len(ord) && int64(ps[ord[next]].ya) <= L; next++ {
+				k := ord[next]
+				sw[k].run, sw[k].runFrom, sw[k].xt = 0, L, int64(ps[k].xa)
+				s = append(s, k)
+			}
+			// Cut the strip at the first crossing until its pieces keep
+			// their order (a strip of 1/256 pixel is taken as it is).
+			L2 := target
+			for {
+				for _, k := range s {
+					q := &sw[k]
+					if L2 == target {
+						q.xbot = u.atLevel(k, li+1)
+					} else {
+						q.xbot = u.at(&ps[k], L2)
+					}
+					q.mid = q.xt + q.xbot
+				}
+				for i := 1; i < len(s); i++ {
+					for j := i; j > 0 && u.before(s[j], s[j-1]); j-- {
+						s[j], s[j-1] = s[j-1], s[j]
+					}
+				}
+				c := crossing(sw, s, L, L2)
+				if c >= L2 {
+					break
+				}
+				L2 = c
+				u.cuts = append(u.cuts, c)
+			}
+			for _, k := range s {
+				q := &sw[k]
+				q.lo, q.hi, q.pred = min(q.xt, q.xbot), max(q.xt, q.xbot), -1
+			}
+			span, open = L, true
+			L = L2
+		}
+	}
+	if open {
+		u.walk(s, span)
+	}
+	for _, k := range s {
+		u.endRun(k, int64(ps[k].yb))
+	}
+	u.strip = s[:0]
+}
+
+// findBreaks puts in u.breaks the heights where a piece of a strict group
+// ends and no piece of its chain goes on from there, or starts and goes on
+// from none. (apart does it for the groups it walks, where the order of the
+// pieces may change too.)
+func (u *unionRow) findBreaks() {
+	for i := range u.groups {
+		g := &u.groups[i]
+		if !g.strict || g.whole {
+			continue
+		}
+		ps := u.pieces[g.i0:g.i1]
+		for i := range ps {
+			p := &ps[i]
+			up, down := int64(p.ya) == u.top, int64(p.yb) == u.bot
+			for j := 0; j < len(ps) && !(up && down); j++ {
+				if q := &ps[j]; q.chain == p.chain {
+					up = up || q.yb == p.ya && q.xb == p.xa
+					down = down || q.ya == p.yb && q.xa == p.xb
+				}
+			}
+			if !up {
+				u.breaks.set(int64(p.ya) - u.top)
+			}
+			if !down {
+				u.breaks.set(int64(p.yb) - u.top)
+			}
+		}
+	}
+}
+
+// atLevel returns the x of the piece k at the level li, computed once
+// (goesOn and the strips both ask).
+func (u *pathFiller) atLevel(k int32, li int) int64 {
+	q := &u.sw[k]
+	if int(q.li) != li {
+		q.li, q.x = int32(li), u.at(&u.pieces[k], u.lv[li])
+	}
+	return q.x
+}
+
+// patch gives the columns of mask that the group g touches, and whose
+// integral is not exact by the windings that marks records for them, the
+// coverage of the union, whose boundary is parts.
+func (u *pathFiller) patch(mask []uint8, g *group, marks []mark, parts []part) {
+	all := 0
+	for i := range marks {
+		all |= 1 << marks[i].cat
+	}
+	c0, c1 := u.columnsOf(g)
+	if c0 >= c1 || exact[u.rule][all] {
+		return
+	}
+	// The columns that see windings of both signs, or 0 and one of
+	// magnitude 2 or more (or, for EvenOdd, one of 3 or more at all), as
+	// exact says, by words of 64.
+	b0, b1 := c1, c0
+	bad := u.bad[:0]
+	for from := c0; from < c1; from += 64 {
+		var in [numCats]uint64
+		for i := range marks {
+			m := &marks[i]
+			lo, hi := max(int(m.p0)-from, 0), min(int(m.p1), c1)-from
+			if lo < min(hi, 64) {
+				in[m.cat] |= ^uint64(0) << lo & (^uint64(0) >> (64 - min(hi, 64)))
+			}
+		}
+		three := in[catP3] | in[catN3]
+		b := in[catZero]&(in[catP2]|in[catN2]|three) | (in[catP1]|in[catP2]|in[catP3])&(in[catN1]|in[catN2]|in[catN3])
+		if u.rule == gfx.EvenOdd {
+			b |= three
+		}
+		if b != 0 {
+			b0 = min(b0, from+bits.TrailingZeros64(b))
+			b1 = from + 64 - bits.LeadingZeros64(b)
+		}
+		bad = append(bad, b)
+	}
+	u.bad = bad
+	if b0 >= b1 {
+		return
+	}
+	n := b1 - b0
+	acc := u.acc[:n+1] // clear again: coverRow took the row's integral
+	for i := range parts {
+		r := &parts[i]
+		accumulatePart(acc, &u.pieces[r.k], r.y0, r.y1, r.sg, u.cx0+int64(b0), n)
+	}
+	var sum int64
+	for i := range n {
+		sum += acc[i]
+		acc[i] = 0
+		if c := b0 + i; bad[(c-c0)>>6]>>((c-c0)&63)&1 != 0 {
+			mask[c] = coverage(sum, gfx.NonZero)
+		}
+	}
+	acc[n] = 0
 }
 
 // Winding categories of the parts of a pixel: 0, 1, -1, 2, -2, 3 or more,
@@ -524,281 +971,10 @@ var exact = func() (t [2][1 << numCats]bool) {
 	return t
 }()
 
-// overlapRow writes the coverage of the row [top, bot) to mask, from acc
-// (the integral) where it is exact and from the union's boundary elsewhere,
-// and clears acc. It returns the range of mask that is not zero.
-func (u *unionRow) overlapRow(acc []int64, mask []uint8, top, bot, cx0 int64, w int, rule gfx.FillRule) (lo, hi int) {
-	u.cx0, u.w, u.rule = cx0, w, rule
-	if cap(u.acc) < w+1 {
-		u.acc = make([]int64, w+1)
-	}
-	u.acc = u.acc[:w+1]
-	u.marks = u.marks[:0]
-	// The pieces by their top (most start at the row's), and the heights
-	// where one starts or ends.
-	ps := u.pieces
-	if cap(u.sw) < len(ps) {
-		u.sw = make([]sweep, len(ps), 2*len(ps))
-	}
-	u.sw = u.sw[:len(ps)]
-	u.levelsOf(top, bot)
-	return u.sweepFrom(acc, mask, w, rule, 0, u.strip[:0], 0)
-}
-
-// sweepFrom is overlapRow from the level li on, where the pieces s are
-// those of the strip above (with their x at the level in xbot, their runs
-// open) and ord[next:] those that start there or below; the marks and the
-// union's boundary above the level are already in u.marks and u.acc.
-func (u *unionRow) sweepFrom(acc []int64, mask []uint8, w int, rule gfx.FillRule, li int, s []int32, next int) (lo, hi int) {
-	ps, sw := u.pieces, u.sw
-	lv, ord := u.levels, u.order
-	// Strips: between two levels, or less where pieces cross. The strips
-	// whose pieces only go on into the next ones of their chains, in the
-	// same order, make one span, walked once.
-	var span int64 // where the span not walked yet starts, if open
-	open := false
-	for ; li+1 < len(lv); li++ {
-		L, target := lv[li], lv[li+1]
-		for L < target {
-			if open && u.goesOn(s, ord, &next, L, li+1) {
-				L = target
-				continue
-			}
-			if open {
-				u.walk(s, span)
-			}
-			n := 0
-			for _, k := range s {
-				if yb := ps[k].yb; yb <= L {
-					u.endRun(k, yb)
-				} else {
-					sw[k].xt = sw[k].xbot // the bottom of the last strip
-					s[n] = k
-					n++
-				}
-			}
-			s = s[:n]
-			for ; next < len(ord) && ps[ord[next]].ya <= L; next++ {
-				k := ord[next]
-				sw[k].run, sw[k].runFrom, sw[k].xt = 0, L, ps[k].xa
-				s = append(s, k)
-			}
-			// Cut the strip at the first crossing until its pieces keep
-			// their order (a strip of 1/256 pixel is taken as it is).
-			L2 := target
-			for {
-				for _, k := range s {
-					q := &sw[k]
-					if L2 == target {
-						q.xbot = u.atLevel(k, li+1)
-					} else {
-						q.xbot = ps[k].at(L2)
-					}
-					q.mid = q.xt + q.xbot
-				}
-				for i := 1; i < len(s); i++ {
-					for j := i; j > 0 && u.before(s[j], s[j-1]); j-- {
-						s[j], s[j-1] = s[j-1], s[j]
-					}
-				}
-				if L2-L <= 1 {
-					break
-				}
-				c := crossing(sw, s, L, L2)
-				if c >= L2 {
-					break
-				}
-				L2 = c
-			}
-			for _, k := range s {
-				q := &sw[k]
-				q.lo, q.hi, q.pred = min(q.xt, q.xbot), max(q.xt, q.xbot), -1
-			}
-			span, open = L, true
-			L = L2
-		}
-	}
-	if open {
-		u.walk(s, span)
-	}
-	for _, k := range s {
-		u.endRun(k, ps[k].yb)
-	}
-	u.strip = s[:0]
-
-	return u.finish(acc, mask, w, rule)
-}
-
-// finish writes the coverage of the row to mask, from acc (the integral)
-// where it is exact and from u.acc (the union's boundary) elsewhere, after
-// u.marks, and clears both rows. It returns the range of mask that is not
-// zero.
-func (u *unionRow) finish(acc []int64, mask []uint8, w int, rule gfx.FillRule) (lo, hi int) {
-	lo, hi = coverRow(acc, mask, w, rule)
-	// Only the columns that a winding of 2 or more reaches, or both 1 and
-	// -1, can be wrong; elsewhere the union's coverage is not needed.
-	cand := u.cand[:0]
-	var signs int
-	for _, m := range u.marks {
-		switch m.cat {
-		case catZero:
-		case catP1:
-			signs |= 1
-		case catN1:
-			signs |= 2
-		default:
-			cand = append(cand, m)
-		}
-	}
-	if signs == 3 {
-		for _, m := range u.marks {
-			if m.cat == catN1 {
-				cand = append(cand, m)
-			}
-		}
-	}
-	u.cand = cand
-	if len(cand) <= 16 {
-		for i := 1; i < len(cand); i++ {
-			for j := i; j > 0 && cand[j].p0 < cand[j-1].p0; j-- {
-				cand[j], cand[j-1] = cand[j-1], cand[j]
-			}
-		}
-	} else {
-		sort.Sort((*markOrder)(&u.cand))
-	}
-
-	var un int64
-	ex := &exact[rule]
-	i := 0
-	changed := false
-	for ci := 0; ci < len(cand) && i < w; {
-		for end := min(int(cand[ci].p0), w); i < end; i++ {
-			un += u.acc[i]
-			u.acc[i] = 0
-		}
-		// The candidates that overlap from here.
-		end := int(cand[ci].p1)
-		for ci++; ci < len(cand) && int(cand[ci].p0) <= end; ci++ {
-			end = max(end, int(cand[ci].p1))
-		}
-		end = min(end, w)
-		cats := u.colCats[:0] // the categories of the columns [i, end), once needed
-		for ; i < end; i++ {
-			un += u.acc[i]
-			u.acc[i] = 0
-			c := mask[i]
-			cu := coverage(un, gfx.NonZero)
-			if cu == c {
-				continue
-			}
-			if len(cats) == 0 {
-				cats = u.categoriesOf(i, end)
-			}
-			if !ex[cats[i-int(u.from)]] {
-				mask[i] = cu
-				changed = true
-			}
-		}
-	}
-	clear(u.acc[i:])
-	if changed {
-		lo, hi = 0, w
-		for lo < hi && mask[lo] == 0 {
-			lo++
-		}
-		for hi > lo && mask[hi-1] == 0 {
-			hi--
-		}
-	}
-	return lo, hi
-}
-
-// categoriesOf returns the sets of the winding categories of the parts of
-// the row that reach the columns [from, to), from u.marks; element i
-// belongs to column from+i.
-func (u *unionRow) categoriesOf(from, to int) []uint8 {
-	cats := u.colCats[:0]
-	for range to - from {
-		cats = append(cats, 0)
-	}
-	for _, m := range u.marks {
-		for c := max(int(m.p0), from); c < min(int(m.p1), to); c++ {
-			cats[c-from] |= 1 << m.cat
-		}
-	}
-	u.colCats, u.from = cats, int32(from)
-	return cats
-}
-
-// levelsOf returns the heights of the row [top, bot) where a piece starts
-// or ends, in order, with top and bot, and the pieces by their top (most
-// start at the row's).
-func (u *unionRow) levelsOf(top, bot int64) (lv []int64, ord []int32) {
-	ps := u.pieces
-	ord = u.order[:0]
-	lv = append(u.levels[:0], top)
-	for i := range ps {
-		if ps[i].ya == top {
-			ord = append(ord, int32(i))
-		} else {
-			lv = append(lv, ps[i].ya)
-		}
-		if ps[i].yb != bot {
-			lv = append(lv, ps[i].yb)
-		}
-	}
-	if n := len(ord); n < len(ps) {
-		for i := range ps {
-			if ps[i].ya != top {
-				ord = append(ord, int32(i))
-			}
-		}
-		for i := n + 1; i < len(ord); i++ {
-			for j := i; j > n && ps[ord[j]].ya < ps[ord[j-1]].ya; j-- {
-				ord[j], ord[j-1] = ord[j-1], ord[j]
-			}
-		}
-	}
-	u.order = ord
-	for i := 2; i < len(lv); i++ {
-		for j := i; j > 1 && lv[j] < lv[j-1]; j-- {
-			lv[j], lv[j-1] = lv[j-1], lv[j]
-		}
-	}
-	lv = append(compact(lv), bot)
-	u.levels = lv
-	n := len(ps) * len(lv)
-	if cap(u.lx) < n {
-		u.lx = make([]int64, n, 2*n)
-	}
-	u.lx = u.lx[:n]
-	for i := range u.lx {
-		u.lx[i] = unknownX
-	}
-	return lv, ord
-}
-
-// unknownX marks the entries of unionRow.lx not computed yet: no x is that
-// small.
-const unknownX = math.MinInt64
-
-// atLevel returns the x of piece k at the level li of the row (levelsOf),
-// computed once (cover and overlapRow both ask).
-func (u *unionRow) atLevel(k int32, li int) int64 {
-	i := int(k)*len(u.levels) + li
-	if x := u.lx[i]; x != unknownX {
-		return x
-	}
-	x := u.pieces[k].at(u.levels[li])
-	u.lx[i] = x
-	return x
-}
-
 // before orders the pieces of a strip: by the x of their middle, then by
 // their top, then by their geometry, so that the order does not depend on
 // the order the pieces came in.
-func (u *unionRow) before(i, j int32) bool {
+func (u *pathFiller) before(i, j int32) bool {
 	p, q := &u.sw[i], &u.sw[j]
 	if p.mid != q.mid {
 		return p.mid < q.mid
@@ -806,7 +982,7 @@ func (u *unionRow) before(i, j int32) bool {
 	if p.xt != q.xt {
 		return p.xt < q.xt
 	}
-	a, b := u.pieces[i].e, u.pieces[j].e
+	a, b := &u.edges[u.pieces[i].i], &u.edges[u.pieces[j].i]
 	switch {
 	case a.x0 != b.x0:
 		return a.x0 < b.x0
@@ -824,6 +1000,9 @@ func (u *unionRow) before(i, j int32) bool {
 // s (in order) cross, at least L+1, or L2 if they keep their order. The
 // first crossing is between two pieces that are neighbors at L.
 func crossing(sw []sweep, s []int32, L, L2 int64) int64 {
+	if L2-L <= 1 {
+		return L2
+	}
 	c := L2
 	for i := 1; i < len(s); i++ {
 		p, q := &sw[s[i-1]], &sw[s[i]]
@@ -839,19 +1018,23 @@ func crossing(sw []sweep, s []int32, L, L2 int64) int64 {
 
 // goesOn extends the span to the strip [L, L2] if, at L, every piece of
 // the strip s that ends there goes on into the next piece of its chain, no
-// other piece starts there, and the pieces keep their order down to L2, the
-// level li. The pieces that go on take the place of those they follow.
-func (u *unionRow) goesOn(s, ord []int32, next *int, L int64, li int) bool {
+// other piece of the row starts there (u.breaks: of those not swept), and
+// the pieces keep their order down to L2, the level li. The pieces that go
+// on take the place of those they follow.
+func (u *pathFiller) goesOn(s, ord []int32, next *int, L int64, li int) bool {
+	if u.breaks.has(L - u.top) {
+		return false
+	}
 	ps := u.pieces
 	starts := 0
-	for k := *next; k < len(ord) && ps[ord[k]].ya <= L; k++ {
+	for k := *next; k < len(ord) && int64(ps[ord[k]].ya) <= L; k++ {
 		starts++
 	}
 	if starts > 0 {
 		// The ends of chains at L.
 		ends := 0
 		for _, k := range s {
-			if ps[k].yb <= L {
+			if int64(ps[k].yb) <= L {
 				ends++
 			}
 		}
@@ -859,30 +1042,30 @@ func (u *unionRow) goesOn(s, ord []int32, next *int, L int64, li int) bool {
 			return false
 		}
 	}
-	at := u.bottoms[:0]
+	at := u.ats[:0]
 	sub := u.subs[:0]
 	for _, k := range s {
 		p := &ps[k]
-		if p.yb > L {
+		if int64(p.yb) > L {
 			at = append(at, u.atLevel(k, li))
 			sub = append(sub, k)
 			continue
 		}
 		q := int32(-1)
 		for j := *next; j < *next+starts; j++ {
-			if c := &ps[ord[j]]; c.e.chain == p.e.chain && c.xa == p.xb {
+			if c := &ps[ord[j]]; c.chain == p.chain && c.xa == p.xb {
 				q = ord[j]
 				break
 			}
 		}
 		if q < 0 {
-			u.bottoms, u.subs = at, sub
+			u.ats, u.subs = at, sub
 			return false
 		}
 		at = append(at, u.atLevel(q, li))
 		sub = append(sub, q)
 	}
-	u.bottoms, u.subs = at, sub
+	u.ats, u.subs = at, sub
 	for i := 1; i < len(at); i++ {
 		if at[i] < at[i-1] {
 			return false
@@ -908,7 +1091,7 @@ func (u *unionRow) goesOn(s, ord []int32, next *int, L int64, li int) bool {
 // records the windings that reach each pixel and moves the runs of the
 // pieces (and of those they follow in the span) where the union's
 // boundary changes.
-func (u *unionRow) walk(s []int32, S int64) {
+func (u *pathFiller) walk(s []int32, S int64) {
 	ps := u.pieces
 	if len(s) == 0 {
 		u.mark(catZero, 0, 0, false, false)
@@ -919,7 +1102,7 @@ func (u *unionRow) walk(s []int32, S int64) {
 	var w int64
 	for j, k := range s {
 		in0 := inside(w, u.rule)
-		w += int64(ps[k].e.dir)
+		w += int64(ps[k].dir)
 		in1 := inside(w, u.rule)
 		var st int64
 		if in0 != in1 {
@@ -930,12 +1113,12 @@ func (u *unionRow) walk(s []int32, S int64) {
 		}
 		for x, now := k, true; ; now = false {
 			q := &sw[x]
-			if from := max(ps[x].ya, S); st != q.run {
+			if from := max(int64(ps[x].ya), S); st != q.run {
 				u.endRun(x, from)
 				q.run, q.runFrom = st, from
 			}
 			if !now {
-				u.endRun(x, ps[x].yb)
+				u.endRun(x, int64(ps[x].yb))
 			}
 			if q.pred < 0 {
 				break
@@ -948,33 +1131,6 @@ func (u *unionRow) walk(s []int32, S int64) {
 			u.mark(category(w), sw[k].lo, sw[s[j+1]].hi, true, true)
 		}
 	}
-}
-
-// int64Order and markOrder sort with package sort, whose code every binary
-// has: the generic sorts of package slices would add 11 KB to each. Through
-// a pointer to a field of unionRow, they do not allocate.
-type (
-	int64Order []int64
-	markOrder  []mark
-)
-
-func (o *int64Order) Len() int           { return len(*o) }
-func (o *int64Order) Less(i, j int) bool { return (*o)[i] < (*o)[j] }
-func (o *int64Order) Swap(i, j int)      { (*o)[i], (*o)[j] = (*o)[j], (*o)[i] }
-func (o *markOrder) Len() int            { return len(*o) }
-func (o *markOrder) Less(i, j int) bool  { return (*o)[i].p0 < (*o)[j].p0 }
-func (o *markOrder) Swap(i, j int)       { (*o)[i], (*o)[j] = (*o)[j], (*o)[i] }
-
-// compact removes the repeats of a sorted list.
-func compact(s []int64) []int64 {
-	n := min(len(s), 1)
-	for i := 1; i < len(s); i++ {
-		if s[i] != s[n-1] {
-			s[n] = s[i]
-			n++
-		}
-	}
-	return s[:n]
 }
 
 func inside(w int64, rule gfx.FillRule) bool {
@@ -1000,10 +1156,10 @@ func (u *unionRow) mark(k int, lo, hi int64, hasLo, hasHi bool) {
 	}
 }
 
-// endRun accumulates the run of piece k up to Y, if it bounds the union.
+// endRun records the run of piece k up to Y, if it bounds the union.
 func (u *unionRow) endRun(k int32, Y int64) {
 	if q := &u.sw[k]; q.run != 0 && Y > q.runFrom {
-		accumulatePart(u.acc, &u.pieces[k], q.runFrom, Y, q.run, u.cx0, u.w)
+		u.parts = append(u.parts, part{k, q.run, q.runFrom, Y})
 	}
 }
 
@@ -1012,14 +1168,14 @@ func (u *unionRow) endRun(k int32, Y int64) {
 // those of the whole piece, and a cell cut by Y0 or Y1 takes the part of its
 // line within them. The whole piece gives exactly what accumulatePiece does.
 func accumulatePart(acc []int64, p *piece, Y0, Y1, sg, cx0 int64, w int) {
-	if Y0 == p.ya && Y1 == p.yb {
+	if Y0 == int64(p.ya) && Y1 == int64(p.yb) {
 		accumulatePiece(acc, p, sg, cx0, w)
 		return
 	}
-	ya, yb, xa, xb := p.ya, p.yb, p.xa, p.xb
+	ya, yb, xa, xb := int64(p.ya), int64(p.yb), int64(p.xa), int64(p.xb)
 	if xa == xb {
 		q := *p
-		q.ya, q.yb = Y0, Y1
+		q.ya, q.yb = int32(Y0), int32(Y1)
 		accumulatePiece(acc, &q, sg, cx0, w)
 		return
 	}
@@ -1029,7 +1185,7 @@ func accumulatePart(acc []int64, p *piece, Y0, Y1, sg, cx0 int64, w int) {
 		sg = -sg
 	}
 	dx, dyl := xr-xl, yr-yl
-	yAt := func(X int64) int64 { return yl + (X-xl)*dyl/dx }
+	yAt := func(X int64) int64 { return yl + div((X-xl)*dyl, dx) }
 	// clip returns the part of the walk from ys to ye within [Y0, Y1], in
 	// the walk's order.
 	clip := func(ys, ye int64) (a, b int64, ok bool) {
@@ -1051,7 +1207,7 @@ func accumulatePart(acc []int64, p *piece, Y0, Y1, sg, cx0 int64, w int) {
 		case ye:
 			return xe
 		}
-		return xs + (y-ys)*(xe-xs)/(ye-ys)
+		return xs + div((y-ys)*(xe-xs), ye-ys)
 	}
 
 	cl := xl >> fracBits

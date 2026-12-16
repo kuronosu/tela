@@ -14,3 +14,5 @@ Strokes, glyphs of variable fonts and canvas paths overlap themselves; the integ
 ## Changes
 
 `internal/gfx/raster` (`union.go`, `fill.go`); goldens and digests where contours overlap; the GPU backend's coverage masks follow. Strokes of text and paths cost more to fill (rows with overlaps are swept).
+
+**Amended 2026-12-15 (same pixels, less work):** a row is divided into groups of pieces that share no pixel column and close (winding 0 on both sides). Only groups where pieces cross are swept; the rest keep the integral, or take the union from strips of their own. A check finds the rare row where x rounded at a height of another group would have swapped two lines, and sweeps it whole, so the result is that of sweeping every piece, bit for bit (`TestUnionReference`). Sweeping the crossing groups without regard for the rest of the row (no heights of other groups, no check) moves pixels and was no faster.
