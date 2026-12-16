@@ -258,18 +258,9 @@ func (f *Face) HasRune(r rune) bool { return f.tf.HasRune(r) }
 
 var _ gfx.FontSource = (*Face)(nil)
 
-// FontSource implements gfx.FontSource: the font file, the index of the
-// font in it and the normalized coordinates of the instance (a synthetic
-// face gives those of its base; its outlines add the synthesis).
-func (f *Face) FontSource() (data []byte, index int, coords []float32) {
-	if len(f.coords) > 0 {
-		coords = make([]float32, len(f.coords))
-		for i, c := range f.coords {
-			coords[i] = float32(c) / (1 << 14)
-		}
-	}
-	return f.tf.file, f.tf.fileIndex, coords
-}
+// FontSource implements gfx.FontSource: the font file and the index of the
+// font in it (a synthetic face gives those of its base).
+func (f *Face) FontSource() (data []byte, index int) { return f.tf.file, f.tf.fileIndex }
 
 // Advance returns the horizontal advance of glyph g in em, at the face's
 // coordinates. Variable advances are rounded to whole font units, as in

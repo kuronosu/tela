@@ -176,3 +176,37 @@ func TestGraphCacheBudget(t *testing.T) {
 		}
 	}
 }
+
+// TestGraphPixKept checks that the frames of an animation of filter graphs
+// render into one buffer, which the first frame that renders none, or a
+// rest, gives up.
+func TestGraphPixKept(t *testing.T) {
+	scene := gfxtest.Build(filterGraphs)
+	moved := func(k int) *gfx.DisplayList {
+		return gfxtest.Build(func(b *gfx.Builder) {
+			b.PushTransform(gfx.Translate(float32(k)/2, 0))
+			b.AppendList(scene, nil)
+			b.PopTransform()
+		})
+	}
+	var e Encoder
+	graphFrame(t, &e, moved(0), image.Rectangle{})
+	if len(e.graphPix) == 0 {
+		t.Fatal("no buffer kept after a frame that rendered graphs")
+	}
+	first := &e.graphPix[0]
+	for k := 1; k < 4; k++ {
+		graphFrame(t, &e, moved(k), image.Rectangle{})
+		if len(e.graphPix) == 0 || &e.graphPix[0] != first {
+			t.Errorf("frame %d: another buffer", k)
+		}
+	}
+	graphFrame(t, &e, moved(3), image.Rectangle{}) // from the cache
+	if e.graphPix != nil {
+		t.Error("the buffer is kept after a frame that rendered no graph")
+	}
+	graphFrame(t, &e, moved(4), image.Rectangle{})
+	if e.Rest(moved(4)); e.graphPix != nil {
+		t.Error("the buffer is kept at rest")
+	}
+}

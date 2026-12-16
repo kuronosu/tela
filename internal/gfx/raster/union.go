@@ -553,7 +553,7 @@ func (u *unionRow) cell(lines []line, rule gfx.FillRule) (a uint8, ok bool) {
 		for i := range s {
 			if x := s[i].mid; x > at {
 				lo, hi = min(lo, wind), max(hi, wind)
-				if inside(wind, rule) {
+				if Inside(wind, rule) {
 					length += x - at
 				}
 				at = x
@@ -562,7 +562,7 @@ func (u *unionRow) cell(lines []line, rule gfx.FillRule) (a uint8, ok bool) {
 		}
 		if at < 2*one*one {
 			lo, hi = min(lo, wind), max(hi, wind)
-			if inside(wind, rule) {
+			if Inside(wind, rule) {
 				length += 2*one*one - at
 			}
 		}
@@ -571,13 +571,6 @@ func (u *unionRow) cell(lines []line, rule gfx.FillRule) (a uint8, ok bool) {
 	}
 	u.strip = s
 	return coverage(int64(area+one/2)>>fracBits, gfx.NonZero), exactBetween(lo, hi, rule)
-}
-
-func inside(w int32, rule gfx.FillRule) bool {
-	if rule == gfx.EvenOdd {
-		return w&1 != 0
-	}
-	return w != 0
 }
 
 // exactBetween reports whether the integral of a pixel whose parts have

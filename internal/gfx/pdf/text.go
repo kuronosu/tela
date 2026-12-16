@@ -42,22 +42,23 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 		fg = col
 	}
 	fnt := p.w.fontFor(run.Font)
-	texts, widths := clusterTexts(run)
+	texts, widths := p.w.clusterTexts(run)
 	type glyph struct {
 		f     *font
 		cid   uint16
 		color bool
+		shows bool // characters
 	}
 	gs := make([]glyph, len(run.Glyphs))
 	anyOutline, anyColor := false, false
 	for k, g := range run.Glyphs {
-		color := run.Font.ColorGlyph(g.ID, fg) != nil
+		color := fnt.isColor(g.ID)
 		_, outline := run.Font.GlyphOutline(g.ID)
 		outline = outline && !color
 		anyOutline = anyOutline || outline
 		anyColor = anyColor || color
 		f, cid := fnt.cidFor(run.Font, g.ID, texts[k], widths[k], color, run.Text == "")
-		gs[k] = glyph{f, cid, color}
+		gs[k] = glyph{f, cid, color, texts[k] != "" || run.Text == ""}
 	}
 	if hidden { // text only
 		anyOutline, anyColor = false, false
@@ -101,14 +102,14 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 	// back over the previous one, as a mark is, and a gap where a glyph
 	// without characters is, as the start of a new word.
 	order := make([]int, 0, len(run.Glyphs))
-	for k := range run.Glyphs {
-		if texts[k] != "" || run.Text == "" {
+	for k := range gs {
+		if gs[k].shows {
 			order = append(order, k)
 		}
 	}
 	second := len(order)
-	for k := range run.Glyphs {
-		if texts[k] == "" && run.Text != "" {
+	for k := range gs {
+		if !gs[k].shows {
 			order = append(order, k)
 		}
 	}
@@ -179,7 +180,7 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 		}
 		for _, g := range run.Glyphs {
 			path, ok := run.Font.GlyphOutline(g.ID)
-			if !ok || run.Font.ColorGlyph(g.ID, fg) != nil {
+			if !ok || fnt.isColor(g.ID) {
 				continue
 			}
 			p.save()
@@ -244,7 +245,7 @@ func (p *painter) glyphForm(key glyphFormKey, fnt gfx.Font, fg gfx.Color) int {
 		sp.st.tr = -1
 		sp.run(0, dl.Len())
 		n = p.w.o.alloc()
-		p.w.o.stream(n, formDict(dl.Bounds(), "DeviceRGB", &sp.res), sp.b, false)
+		p.w.o.stream(n, formDict(dl.Bounds(), "DeviceRGB", &sp.res), sp.b)
 	}
 	p.w.glyphFms[key] = n
 	return n
@@ -256,56 +257,58 @@ func (p *painter) glyphForm(key glyphFormKey, fnt gfx.Font, fg gfx.Color) int {
 // cannot (right-to-left text, fewer characters than glyphs), the first
 // shows them all, as wide as the cluster. Marks show none, unless a cluster
 // has nothing else: shapers put them anywhere in a cluster. Glyphs without
-// a cluster show nothing.
-func clusterTexts(run gfx.DrawGlyphRun) (out []string, widths []float32) {
-	out = make([]string, len(run.Glyphs))
-	widths = make([]float32, len(run.Glyphs))
-	for k, g := range run.Glyphs {
-		widths[k] = advanceOf(run.Font, g.ID)
+// a cluster show nothing. The results are the Writer's until its next run.
+func (w *Writer) clusterTexts(run gfx.DrawGlyphRun) (out []string, widths []float32) {
+	out, widths = w.texts[:0], w.widths[:0]
+	for _, g := range run.Glyphs {
+		out, widths = append(out, ""), append(widths, advanceOf(run.Font, g.ID))
 	}
-	if run.Text == "" {
-		return out, widths
-	}
+	w.texts, w.widths = out, widths
+	// The glyphs by cluster, in their order: cluster<<32 | index.
 	n := int32(len(run.Text))
-	owners := map[int32][]int{} // cluster -> the glyphs that show its text
+	cs := w.clusters[:0]
 	for k, g := range run.Glyphs {
-		c := g.Cluster
-		if c < 0 || c >= n {
-			continue
-		}
-		switch o := owners[c]; {
-		case len(o) == 0 || widths[o[0]] == 0 && widths[k] > 0:
-			owners[c] = []int{k}
-		case widths[k] > 0:
-			owners[c] = append(o, k)
+		if g.Cluster >= 0 && g.Cluster < n {
+			cs = append(cs, uint64(g.Cluster)<<32|uint64(k))
 		}
 	}
-	// A cluster's text ends where the next larger cluster starts.
-	starts := make([]int32, 0, len(owners))
-	for c := range owners {
-		starts = append(starts, c)
-	}
-	slices.Sort(starts)
-	for i, c := range starts {
-		end := n
-		if i+1 < len(starts) {
-			end = starts[i+1]
+	w.clusters = cs
+	slices.Sort(cs)
+	for len(cs) > 0 {
+		// The cluster's glyphs, and its text, which ends where the next
+		// larger cluster starts.
+		c, end, next := cs[0]>>32, n, 1
+		for next < len(cs) && cs[next]>>32 == c {
+			next++
 		}
-		s, gs := normalizeText(run.Text[c:end]), owners[c]
-		if len(gs) == 1 {
-			out[gs[0]] = s
-			continue
+		gs := cs[:next]
+		if cs = cs[next:]; len(cs) > 0 {
+			end = int32(cs[0] >> 32)
 		}
-		if rs := []rune(s); len(rs) >= len(gs) && !strings.ContainsFunc(s, rightToLeft) {
-			for j, k := range gs {
-				out[k] = string(rs[j*len(rs)/len(gs) : (j+1)*len(rs)/len(gs)])
+		// The glyphs that show it: those that advance, or else the first.
+		first := int(uint32(gs[0]))
+		owners := gs[:0]
+		for _, g := range gs {
+			if k := uint32(g); widths[k] > 0 {
+				owners = append(owners, uint64(k))
 			}
-			continue
 		}
-		out[gs[0]] = s
-		for _, k := range gs[1:] {
-			widths[gs[0]] += widths[k]
+		if len(owners) > 0 {
+			first = int(owners[0])
 		}
+		s := normalizeText(run.Text[c:end])
+		if len(owners) > 1 {
+			if rs := []rune(s); len(rs) >= len(owners) && !strings.ContainsFunc(s, rightToLeft) {
+				for j, k := range owners {
+					out[k] = string(rs[j*len(rs)/len(owners) : (j+1)*len(rs)/len(owners)])
+				}
+				continue
+			}
+			for _, k := range owners[1:] {
+				widths[first] += widths[k]
+			}
+		}
+		out[first] = s
 	}
 	return out, widths
 }

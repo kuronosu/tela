@@ -274,6 +274,17 @@ func TestText(t *testing.T) {
 	}
 }
 
+// A font is asked for the list of a color glyph once to know that it is
+// one, and once to draw it, however often a document shows it.
+func TestColorGlyphOnce(t *testing.T) {
+	before := gfxtest.FontA.Colors.Load()
+	draw := func(b *gfx.Builder) { b.DrawGlyphRun(gfxtest.FontA.Run("%A%%", 20, 10, 40, gfxtest.Slate)) }
+	writeDoc(t, Options{}, page(draw), page(draw))
+	if n := gfxtest.FontA.Colors.Load() - before; n != 2 {
+		t.Errorf("ColorGlyph called %d times, want 2", n)
+	}
+}
+
 // Glyph runs that a page shows in a gradient fill with the gradient.
 func TestTextGradient(t *testing.T) {
 	_, ops := one(t, func(b *gfx.Builder) {
@@ -316,6 +327,7 @@ func TestClusterTexts(t *testing.T) {
 		defer delete(gfxtest.FontA.Glyphs, mark)
 	}
 	type g = gfx.Glyph
+	w := New(nil, Options{})
 	for _, c := range []struct {
 		name, text string
 		gs         []gfx.Glyph
@@ -329,7 +341,7 @@ func TestClusterTexts(t *testing.T) {
 		{"a mark", "xyz", []g{{ID: mark}, {ID: o}, {ID: i, Cluster: 2}}, []string{"", "xy", "z"}, -1},
 		{"right to left", "لا", []g{{ID: o}, {ID: a}}, []string{"لا", ""}, 0},
 	} {
-		got, widths := clusterTexts(gfx.DrawGlyphRun{Font: gfxtest.FontA, Size: 10, Glyphs: c.gs, Text: c.text})
+		got, widths := w.clusterTexts(gfx.DrawGlyphRun{Font: gfxtest.FontA, Size: 10, Glyphs: c.gs, Text: c.text})
 		if !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}

@@ -3,10 +3,12 @@ package raster
 import "sync"
 
 // workPool runs the stages of a large blur (rows, column strips, block
-// rows) on several goroutines. It serves the goroutine that renders alone:
-// a list with backdrop filters computed between the phases of a phased
-// render (phase.go), or a sequential Render with Options.Workers other
-// than 1. Band workers never use one: their bands already run in parallel.
+// rows), and the rows of the per-pixel primitives of filter graphs
+// (graphRun.rows), on several goroutines. It serves the goroutine that
+// renders alone: a list with backdrop filters computed between the phases
+// of a phased render (phase.go), or a sequential Render with
+// Options.Workers other than 1. Band workers never use one: their bands
+// already run in parallel.
 //
 // Each stage writes disjoint parts of shared buffers (rows, strips) and
 // reads only data that no goroutine writes during the stage, and every

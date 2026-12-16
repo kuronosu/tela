@@ -24,12 +24,11 @@ import (
 // fimg is an image of a graph evaluation.
 type fimg struct {
 	rect image.Rectangle // its pixels
-	pix  []uint8         // premultiplied RGBA, 4*rect.Dx()*rect.Dy() bytes
+	pix  []uint8         // premultiplied RGBA, 4*rect.Dx()*rect.Dy() bytes, a buffer of the evaluation
 	lin  bool            // linearRGB values
 	conv []uint8         // the same pixels in the other space, or nil
 	cell image.Rectangle // the subregion, not clipped to the region (feTile)
 	uses int             // reads left
-	own  bool            // pix is a buffer of the evaluation
 }
 
 // graphRun is the state of one graph's evaluation.
@@ -86,7 +85,6 @@ func (r *Renderer) runGraph(g *gfx.FilterGraph, gl *graphLayer, surf []uint8, sr
 	if src.uses > 0 || e.res[n+1].uses > 0 {
 		src.rect, src.cell, src.uses = e.region, e.region, src.uses+e.res[n+1].uses
 		src.pix = r.getBuf(4 * e.region.Dx() * e.region.Dy())
-		src.own = true
 		copyPlane(src.pix, e.region, surf, srect)
 	}
 	for k := range n {
@@ -94,7 +92,7 @@ func (r *Renderer) runGraph(g *gfx.FilterGraph, gl *graphLayer, surf []uint8, sr
 			e.prim(k)
 		}
 	}
-	out := e.read(SourceIndex(n-1), false)
+	out := e.read(gfx.FilterInput(n-1), false)
 	clear(surf)
 	copyPlane(surf, srect, out, e.res[n-1].rect)
 	e.release(n - 1)
@@ -102,9 +100,6 @@ func (r *Renderer) runGraph(g *gfx.FilterGraph, gl *graphLayer, surf []uint8, sr
 		e.free(&e.res[k])
 	}
 }
-
-// SourceIndex is a FilterInput as an int (for readability).
-func SourceIndex(k int) gfx.FilterInput { return gfx.FilterInput(k) }
 
 // slot returns the index in e.res of an input.
 func (e *graphRun) slot(in gfx.FilterInput) int {
@@ -138,7 +133,6 @@ func (e *graphRun) input(in gfx.FilterInput) *fimg {
 		src := &e.res[len(e.g.Prims)]
 		im.rect, im.cell = src.rect, src.cell
 		im.pix = e.r.getBuf(len(src.pix))
-		im.own = true
 		for i := 3; i < len(src.pix); i += 4 {
 			im.pix[i] = src.pix[i]
 		}
@@ -156,7 +150,7 @@ func (e *graphRun) release(k int) {
 }
 
 func (e *graphRun) free(im *fimg) {
-	if im.own && im.pix != nil {
+	if im.pix != nil {
 		e.r.putBuf(im.pix)
 	}
 	if im.conv != nil {
@@ -228,7 +222,7 @@ func (e *graphRun) prim(k int) {
 	}
 	out := &e.res[k]
 	uses := out.uses
-	*out = fimg{rect: dst, cell: sub, lin: space, uses: uses, own: true}
+	*out = fimg{rect: dst, cell: sub, lin: space, uses: uses}
 	out.pix = e.r.getBuf(4 * dst.Dx() * dst.Dy())
 	if !dst.Empty() {
 		e.compute(p, out, space, lin)
@@ -289,20 +283,10 @@ func (e *graphRun) compute(p *gfx.FilterPrim, out *fimg, space, lin bool) {
 			e.done(s, so)
 			e.done(b, bo)
 		}
-	case gfx.FeColorMatrix:
+	case gfx.FeColorMatrix, gfx.FeComponentTransfer, gfx.FeConvolveMatrix:
 		if arity(1) {
 			in, owned := e.inView(p, 0, dst, space)
-			var m [20]float64
-			for i, v := range op.M {
-				m[i] = float64(v)
-			}
-			matrixPlane(out.pix, in, &m)
-			e.done(in, owned)
-		}
-	case gfx.FeComponentTransfer:
-		if arity(1) {
-			in, owned := e.inView(p, 0, dst, space)
-			transferPlane(out.pix, in, &op)
+			e.rows(dst, func(lo, hi int) { opPlane(out.pix, in, dst, lo, hi, p.Op) })
 			e.done(in, owned)
 		}
 	case gfx.FeGaussianBlur:
@@ -317,14 +301,6 @@ func (e *graphRun) compute(p *gfx.FilterPrim, out *fimg, space, lin bool) {
 		if arity(1) {
 			e.morphology(p, out, space, &op)
 		}
-	case gfx.FeConvolveMatrix:
-		if arity(1) {
-			in, owned := e.inView(p, 0, dst, space)
-			if !convolvePlane(out.pix, in, dst, &op) {
-				copy(out.pix, in)
-			}
-			e.done(in, owned)
-		}
 	case gfx.FeDisplacementMap:
 		if arity(2) {
 			// The map is read in the primitive's space, the moved pixels
@@ -332,7 +308,9 @@ func (e *graphRun) compute(p *gfx.FilterPrim, out *fimg, space, lin bool) {
 			im := e.input(p.In[0])
 			src := e.read(p.In[0], space)
 			m, mo := e.inView(p, 1, dst, lin)
-			displacePlane(out.pix, dst, src, im.rect, m, float64(op.Scale)*e.sx, float64(op.Scale)*e.sy, op.XChannel, op.YChannel)
+			e.rows(dst, func(lo, hi int) {
+				displacePlane(out.pix, dst, lo, hi, src, im.rect, m, float64(op.Scale)*e.sx, float64(op.Scale)*e.sy, op.XChannel, op.YChannel)
+			})
 			e.done(m, mo)
 		}
 	case gfx.FeLighting:
@@ -427,13 +405,21 @@ func (e *graphRun) dropShadow(p *gfx.FilterPrim, out *fimg, space bool, op *gfx.
 			0, 0, 0, 0, rgb[2],
 			0, 0, 0, float64(c.A), 0,
 		}
-		matrixPlane(shadow, shadow, &m)
+		matrixPlane(shadow, shadow, 0, len(shadow), &m)
 	}
 	offsetPlane(out.pix, out.rect, shadow, srect, dx, dy)
 	r.putBuf(shadow)
 	in, owned := e.view(src, im.rect, out.rect)
 	mergeOver(out.pix, in)
 	e.done(in, owned)
+}
+
+// rows calls fn over the rows of a plane of rect, as byte offsets in it,
+// split among the pool's goroutines, for the primitives whose pixels depend
+// on their inputs alone.
+func (e *graphRun) rows(rect image.Rectangle, fn func(lo, hi int)) {
+	w := rect.Dx()
+	e.r.blurS.par.run(&e.r.blurS, rect.Dy(), pixelRows(w), func(_ *blurScratch, lo, hi int) { fn(4*w*lo, 4*w*hi) })
 }
 
 // graphKernel returns the kernel of a blur of standard deviation s in a

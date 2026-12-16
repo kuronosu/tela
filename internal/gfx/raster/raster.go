@@ -453,9 +453,10 @@ func (r *Renderer) takeSnap() {
 	}
 }
 
-// blurPool returns the pool that splits the stages of large blurs among
-// workers goroutines (0 means GOMAXPROCS) when this Renderer renders alone,
-// or nil for one goroutine.
+// blurPool returns the pool that splits the stages of large blurs, and the
+// rows of the primitives of filter graphs, among workers goroutines (0
+// means GOMAXPROCS) when this Renderer renders alone, or nil for one
+// goroutine.
 func (r *Renderer) blurPool(workers int) *workPool {
 	if workers == 0 {
 		workers = runtime.GOMAXPROCS(0)
@@ -769,7 +770,7 @@ func (r *Renderer) coverRect(rect gfx.Rect) {
 // fillRectDevice fills a device-space rectangle (x0 <= x1, y0 <= y1). The
 // parts beyond ±coordLimit are outside every region, so clamping is exact.
 func (r *Renderer) fillRectDevice(x0, y0, x1, y1 float64) {
-	r.fillRectFixed(fix(clampLim(x0)), fix(clampLim(y0)), fix(clampLim(x1)), fix(clampLim(y1)))
+	r.fillRectFixed(Snap(clampLim(x0)), Snap(clampLim(y0)), Snap(clampLim(x1)), Snap(clampLim(y1)))
 }
 
 // fillRectFixed fills the fixed-point rectangle [X0, X1) x [Y0, Y1). The
@@ -833,7 +834,7 @@ func rectCovX(x int, X0, X1 int64) int64 {
 // fillPath fills a local-space path under the current transform.
 func (r *Renderer) fillPath(p gfx.Path, rule gfx.FillRule) {
 	m := r.ctm
-	tol, ok := flattenTolerance(&m)
+	tol, ok := PathTolerance(&m)
 	if !ok {
 		return
 	}
@@ -848,20 +849,6 @@ func (r *Renderer) fillPath(p gfx.Path, rule gfx.FillRule) {
 	}
 	f.closePath()
 	f.rasterize(rule, &r.blit)
-}
-
-// flattenTolerance returns the local-space flattening tolerance that keeps
-// the device-space error of a path under m within FlattenTolerance. ok is
-// false for a degenerate or non-finite m.
-func flattenTolerance(m *gfx.Affine) (tol float32, ok bool) {
-	// The Frobenius norm bounds the largest stretch of m (and is at most
-	// sqrt(2) times it). The squares are exact products.
-	a, b, c, d := float64(m[0]), float64(m[1]), float64(m[2]), float64(m[3])
-	norm := math.Sqrt(a*a + b*b + c*c + d*d)
-	if !(norm > 0) || math.IsInf(norm, 0) {
-		return 0, false
-	}
-	return float32(float64(FlattenTolerance) / norm), true
 }
 
 // cullMargin is how far, in device pixels, outside the clip a curve must lie

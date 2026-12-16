@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
@@ -81,7 +82,7 @@ func (p *painter) softMaskShading(sh shading, lb gfx.Rect) int {
 	c = append(c, '/')
 	c = append(c, res.use(resShading, sh.alpha)...)
 	c = append(c, " sh\nQ\n"...)
-	w.o.stream(form, formDict(lb, "DeviceGray", &res), c, false)
+	w.o.stream(form, formDict(lb, "DeviceGray", &res), c)
 	return w.gstate(fmt.Sprintf("/SMask<</Type/Mask/S/Luminosity/G %d 0 R>>", form))
 }
 
@@ -94,27 +95,34 @@ func (w *Writer) maskedPattern(sh shading, m gfx.Affine) int {
 	var gres resources
 	group := w.o.alloc()
 	gc := []byte("/" + gres.use(resShading, sh.color) + " sh\n")
-	w.o.stream(group, formDict(bb, "DeviceRGB", &gres), gc, false)
+	w.o.stream(group, formDict(bb, "DeviceRGB", &gres), gc)
 	var mres resources
 	mask := w.o.alloc()
 	mc := []byte("/" + mres.use(resXObject, sh.alpha) + " Do\n")
-	w.o.stream(mask, formDict(bb, "DeviceGray", &mres), mc, false)
+	w.o.stream(mask, formDict(bb, "DeviceGray", &mres), mc)
 	gs := w.gstate(fmt.Sprintf("/SMask<</Type/Mask/S/Luminosity/G %d 0 R>>", mask))
 	var res resources
 	c := []byte("/" + res.use(resGS, gs) + " gs /" + res.use(resXObject, group) + " Do\n")
+	return w.tilingPattern(bb, 2*f(bb.Width()), 2*f(bb.Height()), m, &res, c)
+}
+
+// tilingPattern writes a tiling pattern whose cell is bbox, drawn by the
+// content c with the resources res, every xs and ys units of a space that m
+// maps to the stream's default space.
+func (w *Writer) tilingPattern(bbox gfx.Rect, xs, ys float64, m gfx.Affine, res *resources, c []byte) int {
 	var d []byte
 	d = append(d, "/Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox["...)
-	d = appendNums(d, f(bb.X0), f(bb.Y0), f(bb.X1), f(bb.Y1))
+	d = appendNums(d, f(bbox.X0), f(bbox.Y0), f(bbox.X1), f(bbox.Y1))
 	d = append(d, "]/XStep "...)
-	d = appendNum(d, 2*f(bb.Width()))
+	d = appendNum(d, xs)
 	d = append(d, "/YStep "...)
-	d = appendNum(d, 2*f(bb.Height()))
+	d = appendNum(d, ys)
 	d = append(d, "/Matrix["...)
-	d = appendNums(d, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
+	d = appendMatrix(d, m)
 	d = append(d, "]/Resources"...)
 	d = res.appendDict(d)
 	n := w.o.alloc()
-	w.o.stream(n, d, c, false)
+	w.o.stream(n, d, c)
 	return n
 }
 
@@ -123,7 +131,7 @@ func (w *Writer) maskedPattern(sh shading, m gfx.Affine) int {
 func formDict(bbox gfx.Rect, cs string, res *resources) []byte {
 	var d []byte
 	d = append(d, "/Type/XObject/Subtype/Form/BBox["...)
-	d = appendNums(d, clampf(bbox.X0, 1e7), clampf(bbox.Y0, 1e7), clampf(bbox.X1, 1e7), clampf(bbox.Y1, 1e7))
+	d = appendNums(d, clampf(bbox.X0), clampf(bbox.Y0), clampf(bbox.X1), clampf(bbox.Y1))
 	d = append(d, ']')
 	if cs != "" {
 		d = append(d, "/Group<</Type/Group/S/Transparency/I true/CS/"...)
@@ -140,7 +148,7 @@ func formDict(bbox gfx.Rect, cs string, res *resources) []byte {
 func (w *Writer) shadingPattern(sh int, m gfx.Affine) int {
 	var e []byte
 	e = fmt.Appendf(e, "/Type/Pattern/PatternType 2/Shading %d 0 R/Matrix[", sh)
-	e = appendNums(e, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
+	e = appendMatrix(e, m)
 	e = append(e, ']')
 	return w.gstate(string(e)) // the same dedup, for any dictionary
 }
@@ -377,14 +385,6 @@ func (w *Writer) rampFunctions(stops []gfx.GradientStop, interp gfx.ColorSpace, 
 	if varies {
 		uniform = 1
 	}
-	constFn := func(vals ...float64) []byte {
-		var d []byte
-		d = append(d, "<</FunctionType 2/Domain[0 1]/N 1/C0["...)
-		d = appendNums(d, vals...)
-		d = append(d, "]/C1["...)
-		d = appendNums(d, vals...)
-		return append(d, "]>>"...)
-	}
 	lineFn := func(c0, c1 []float64) []byte {
 		var d []byte
 		d = append(d, "<</FunctionType 2/Domain[0 1]/N 1/C0["...)
@@ -396,7 +396,8 @@ func (w *Writer) rampFunctions(stops []gfx.GradientStop, interp gfx.ColorSpace, 
 	colorOf := func(pc piece) []byte {
 		if pc.k < 0 {
 			c := unpremul8(pc.c)
-			return constFn(f(c.R), f(c.G), f(c.B))
+			v := []float64{f(c.R), f(c.G), f(c.B)}
+			return lineFn(v, v)
 		}
 		if pc.k < len(segStops) && interp == gfx.InterpSRGB {
 			s0, s1 := segStops[pc.k][0].Color, segStops[pc.k][1].Color
@@ -429,12 +430,13 @@ func (w *Writer) rampFunctions(stops []gfx.GradientStop, interp gfx.ColorSpace, 
 			}
 		}
 		n := w.o.alloc()
-		w.o.stream(n, fmt.Appendf(nil, "/FunctionType 0/Domain[0 1]/Range[0 1 0 1 0 1]/Size[%d]/BitsPerSample 16/Encode[0 %d]", len(lut), len(lut)-1), data, false)
+		w.o.stream(n, fmt.Appendf(nil, "/FunctionType 0/Domain[0 1]/Range[0 1 0 1 0 1]/Size[%d]/BitsPerSample 16/Encode[0 %d]", len(lut), len(lut)-1), data)
 		return fmt.Appendf(nil, "%d 0 R", n)
 	}
 	alphaOf := func(pc piece) []byte {
 		if pc.k < 0 {
-			return constFn(float64(pc.c[3]) / 255)
+			v := []float64{float64(pc.c[3]) / 255}
+			return lineFn(v, v)
 		}
 		lut := rp.Segments[pc.k].Colors
 		// Alpha interpolates linearly in every interpolation space.
@@ -482,19 +484,15 @@ const padReach = 1.0 / 1024
 // periodic returns a function over [k0, k1] that repeats fn (over [0, 1])
 // on every unit interval, mirrored on the odd ones for SpreadReflect.
 func (w *Writer) periodic(fn int, k0, k1 float64, spread gfx.SpreadMode) int {
+	periods := int(k1 - k0)
+	if periods < 1 {
+		periods, k1 = 1, k0+1
+	}
 	n := w.o.alloc()
 	var d []byte
 	d = append(d, "<</FunctionType 3/Domain["...)
 	d = appendNums(d, k0, k1)
 	d = append(d, "]/Functions["...)
-	periods := int(k1 - k0)
-	if periods < 1 {
-		periods, k1 = 1, k0+1
-		d = d[:0]
-		d = append(d, "<</FunctionType 3/Domain["...)
-		d = appendNums(d, k0, k1)
-		d = append(d, "]/Functions["...)
-	}
 	for k := range periods {
 		if k > 0 {
 			d = append(d, ' ')
@@ -555,7 +553,7 @@ func (w *Writer) conic(g gfx.ConicGradient, rp raster.Ramp, lb gfx.Rect) (sh sha
 			edges = append(edges, s)
 		}
 	}
-	sortFloats(edges)
+	slices.Sort(edges)
 	at := func(t float64) [4]uint8 { return rampAt(&rp, t) }
 	varies := false
 	for _, e := range edges {
@@ -586,43 +584,34 @@ func (w *Writer) conic(g gfx.ConicGradient, rp raster.Ramp, lb gfx.Rect) (sh sha
 		}
 		return c
 	}
-	mesh := func() []byte {
-		var data []byte
-		vertex := func(x, y float64, t float64) {
-			c := colorAt(t)
-			data = append(data, 0)
-			data = binary.BigEndian.AppendUint32(data, enc(x, x0, x1))
-			data = binary.BigEndian.AppendUint32(data, enc(y, y0, y1))
-			u := unpremul8(c)
-			for _, v := range [3]float32{u.R, u.G, u.B} {
-				data = binary.BigEndian.AppendUint16(data, uint16(math.Round(f(min(max(v, 0), 1))*65535)))
-			}
+	var data []byte
+	vertex := func(x, y float64, t float64) {
+		c := colorAt(t)
+		data = append(data, 0)
+		data = binary.BigEndian.AppendUint32(data, enc(x, x0, x1))
+		data = binary.BigEndian.AppendUint32(data, enc(y, y0, y1))
+		u := unpremul8(c)
+		for _, v := range [3]float32{u.R, u.G, u.B} {
+			data = binary.BigEndian.AppendUint16(data, uint16(math.Round(f(min(max(v, 0), 1))*65535)))
 		}
-		const eps = 1e-9
-		for i := 0; i+1 < len(edges); i++ {
-			a, b := edges[i], edges[i+1]
-			if !(b > a) {
-				continue
-			}
-			pa := conicPoint(cx, cy, R, f(g.StartAngle), a)
-			pb := conicPoint(cx, cy, R, f(g.StartAngle), b)
-			vertex(cx, cy, (a+b)/2)
-			vertex(pa.X, pa.Y, a+eps)
-			vertex(pb.X, pb.Y, b-eps)
-		}
-		return data
 	}
-	dict := func(cs string, comps int) []byte {
-		var d []byte
-		d = fmt.Appendf(d, "/ShadingType 4/ColorSpace/%s/BitsPerCoordinate 32/BitsPerComponent 16/BitsPerFlag 8/Decode[", cs)
-		d = appendNums(d, x0, x1, y0, y1)
-		for range comps {
-			d = append(d, " 0 1"...)
+	const eps = 1e-9
+	for i := 0; i+1 < len(edges); i++ {
+		a, b := edges[i], edges[i+1]
+		if !(b > a) {
+			continue
 		}
-		return append(d, ']')
+		pa := conicPoint(cx, cy, R, f(g.StartAngle), a)
+		pb := conicPoint(cx, cy, R, f(g.StartAngle), b)
+		vertex(cx, cy, (a+b)/2)
+		vertex(pa.X, pa.Y, a+eps)
+		vertex(pb.X, pb.Y, b-eps)
 	}
+	d := []byte("/ShadingType 4/ColorSpace/DeviceRGB/BitsPerCoordinate 32/BitsPerComponent 16/BitsPerFlag 8/Decode[")
+	d = appendNums(d, x0, x1, y0, y1)
+	d = append(d, " 0 1 0 1 0 1]"...)
 	sh.color = w.o.alloc()
-	w.o.stream(sh.color, dict("DeviceRGB", 3), mesh(), false)
+	w.o.stream(sh.color, d, data)
 	if varies {
 		// The alpha is drawn as wedges of flat gray, each overlapping the
 		// next by half its angle so that no seam shows between them: the
@@ -660,7 +649,7 @@ func (w *Writer) conic(g gfx.ConicGradient, rp raster.Ramp, lb gfx.Rect) (sh sha
 		sh.alphaForm = true
 		sh.bbox = gfx.Rect{X0: float32(x0), Y0: float32(y0), X1: float32(x1), Y1: float32(y1)}
 		var res resources
-		w.o.stream(sh.alpha, formDict(sh.bbox, "", &res), c, false)
+		w.o.stream(sh.alpha, formDict(sh.bbox, "", &res), c)
 	}
 	sh.uniform = uniform
 	return sh, true
@@ -692,14 +681,6 @@ func rampAt(rp *raster.Ramp, t float64) [4]uint8 {
 	return s.Colors[min(max(i, 0), raster.RampSize-1)]
 }
 
-func sortFloats(v []float64) {
-	for i := 1; i < len(v); i++ {
-		for j := i; j > 0 && v[j] < v[j-1]; j-- {
-			v[j], v[j-1] = v[j-1], v[j]
-		}
-	}
-}
-
 // listPattern returns a tiling pattern whose cell is the tile of a list
 // pattern, written as vector content (0 when it paints nothing). The cell's
 // stream is drawn at every tile, so it is not culled; what it rasterizes
@@ -720,20 +701,7 @@ func (p *painter) listPattern(lp gfx.ListPattern) int {
 	sp.glyphDepth = p.glyphDepth
 	sp.st.tr = -1
 	sp.run(0, t.List().Len())
-	m := p.def.Mul(base)
-	var d []byte
-	d = append(d, "/Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 "...)
-	d = appendNums(d, f(w), f(h))
-	d = append(d, "]/XStep "...)
-	d = appendNum(d, f(w))
-	d = append(d, "/YStep "...)
-	d = appendNum(d, f(h))
-	d = append(d, "/Matrix["...)
-	d = appendNums(d, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
-	d = append(d, "]/Resources"...)
-	d = sp.res.appendDict(d)
-	n := p.w.o.alloc()
-	p.w.o.stream(n, d, sp.b, false)
+	n := p.w.tilingPattern(gfx.Rect{X1: w, Y1: h}, f(w), f(h), p.def.Mul(base), &sp.res, sp.b)
 	if p.pg.tiles == nil {
 		p.pg.tiles = map[tileKey]int{}
 	}
@@ -772,18 +740,5 @@ func (p *painter) imagePattern(ip gfx.ImagePattern, lb gfx.Rect) int {
 	name := res.use(resXObject, xo)
 	var c []byte
 	c = fmt.Appendf(c, "q %d 0 0 %d 0 %d cm /%s Do Q\n", iw, -ih, ih, name)
-	var d []byte
-	d = append(d, "/Type/Pattern/PatternType 1/PaintType 1/TilingType 1/BBox[0 0 "...)
-	d = appendNums(d, w, h)
-	d = append(d, "]/XStep "...)
-	d = appendNum(d, xs)
-	d = append(d, "/YStep "...)
-	d = appendNum(d, ys)
-	d = append(d, "/Matrix["...)
-	d = appendNums(d, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
-	d = append(d, "]/Resources"...)
-	d = res.appendDict(d)
-	n := p.w.o.alloc()
-	p.w.o.stream(n, d, c, false)
-	return n
+	return p.w.tilingPattern(gfx.Rect{X1: float32(iw), Y1: float32(ih)}, xs, ys, m, &res, c)
 }

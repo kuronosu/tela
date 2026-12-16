@@ -86,8 +86,8 @@ func (r *Renderer) clipRect(rect gfx.Rect) {
 	}
 	x0, y0 := apply(m, gfx.Pt(rect.X0, rect.Y0))
 	x1, y1 := apply(m, gfx.Pt(rect.X1, rect.Y1))
-	X0, Y0 := fix(clampLim(min(x0, x1))), fix(clampLim(min(y0, y1)))
-	X1, Y1 := fix(clampLim(max(x0, x1))), fix(clampLim(max(y0, y1)))
+	X0, Y0 := Snap(clampLim(min(x0, x1))), Snap(clampLim(min(y0, y1)))
+	X1, Y1 := Snap(clampLim(max(x0, x1))), Snap(clampLim(max(y0, y1)))
 	// The pixels that the rectangle touches, and those it covers fully.
 	outer := image.Rect(int(X0>>fracBits), int(Y0>>fracBits), int((X1+one-1)>>fracBits), int((Y1+one-1)>>fracBits))
 	full := rectNoSwap(int((X0+one-1)>>fracBits), int((Y0+one-1)>>fracBits), int(X1>>fracBits), int(Y1>>fracBits))
@@ -238,7 +238,7 @@ func (r *Renderer) pushLayer(i int, c gfx.PushLayer) {
 		// neither content, filters nor mask matter.
 		c.Filters, c.Mask = nil, gfx.Mask{}
 	}
-	if len(c.Filters) > 0 && isGraphLayer(c.Filters) {
+	if gfx.IsGraph(c.Filters) {
 		r.pushGraphLayer(i, c, op)
 		return
 	}
@@ -399,7 +399,7 @@ func maskReach(dl *gfx.DisplayList, m *gfx.Affine) (int, int) {
 		gy += dev(ny)
 	}
 	for i := range dl.Len() {
-		if c, ok := dl.At(i).(gfx.PushLayer); ok && len(c.Filters) > 0 && !isGraphLayer(c.Filters) {
+		if c, ok := dl.At(i).(gfx.PushLayer); ok && len(c.Filters) > 0 && !gfx.IsGraph(c.Filters) {
 			if reach := dl.LayerReach(i); reach > 0 {
 				add(reach, len(c.Filters))
 			}

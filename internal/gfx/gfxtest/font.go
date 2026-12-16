@@ -94,8 +94,8 @@ func (f *TestFont) advance(g gfx.GlyphID) float32 {
 
 // FontSource and Advance implement gfx.FontSource: the font has advances and
 // no file.
-func (f *TestFont) FontSource() (data []byte, index int, coords []float32) { return nil, 0, nil }
-func (f *TestFont) Advance(g gfx.GlyphID) float32                          { return f.advance(g) }
+func (f *TestFont) FontSource() (data []byte, index int) { return nil, 0 }
+func (f *TestFont) Advance(g gfx.GlyphID) float32        { return f.advance(g) }
 
 // Shape lays out s on one line at the given size: each character's glyph,
 // advanced by its em advance times size.
