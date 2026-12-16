@@ -24,22 +24,21 @@ const (
 	orderMarkers
 )
 
-// parsePaintOrder parses paint-order. Like svgtypes it never fails: a
-// value it cannot read is the default order (fill, stroke, markers).
 var defaultOrder = [3]uint8{orderFill, orderStroke, orderMarkers}
 
-func parsePaintOrder(s string) ([3]uint8, bool) {
-	def := defaultOrder
-	order := def
+// parsePaintOrder parses paint-order. Like svgtypes it never fails: a
+// value it cannot read is the default order (fill, stroke, markers).
+func parsePaintOrder(s string) [3]uint8 {
+	order := defaultOrder
 	f := strings.Fields(s)
 	if len(f) > 3 {
-		return def, true
+		return defaultOrder
 	}
 	for count, name := range f {
 		var k uint8
 		switch name {
 		case "normal":
-			return def, true
+			return defaultOrder
 		case "fill":
 			k = orderFill
 		case "stroke":
@@ -47,7 +46,7 @@ func parsePaintOrder(s string) ([3]uint8, bool) {
 		case "markers":
 			k = orderMarkers
 		default:
-			return def, true
+			return defaultOrder
 		}
 		i := -1
 		for j := count; j < 3; j++ {
@@ -56,13 +55,13 @@ func parsePaintOrder(s string) ([3]uint8, bool) {
 			}
 		}
 		if i < 0 {
-			return def, true
+			return defaultOrder
 		}
 		// Move k to position count, keeping the others in order.
 		copy(order[count+1:i+1], order[count:i])
 		order[count] = k
 	}
-	return order, true
+	return order
 }
 
 // Markers (SVG 2, section 11.6, as usvg places them).
@@ -379,13 +378,14 @@ func parseOrient(s string) (kind int, deg float32) {
 	return 0, float32(v)
 }
 
-// shapeMarkers converts the markers of the shape element e, whose path
-// is sh.path, into a group of instances; nil when it has none.
-func (c *conv) shapeMarkers(e *element, st *style, sh *shape, vp viewport, cut uint8) *node {
+// shapeMarkers converts the markers of the shape element e, with the
+// ancestry anc and the path sh.path, into a group of instances; nil when
+// it has none.
+func (c *conv) shapeMarkers(e *element, anc ancestry, st *style, sh *shape, vp viewport, cut uint8) *node {
 	if st.hidden {
 		return nil
 	}
-	anc := c.ancestry(e)
+	c.chargeAncestry(anc)
 	var refs [3]*element
 	any := false
 	for i, p := range markerProps {
@@ -442,13 +442,7 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 	vbT := gfx.Identity
 	if v, ok := m.attr("viewBox"); ok {
 		if vb, ok := parseViewBox(v); ok && !vb.Empty() {
-			a := defaultAspect
-			if pa, ok := m.attr("preserveAspectRatio"); ok {
-				if pa, ok := parseAspect(pa); ok {
-					a = pa
-				}
-			}
-			vbT = viewBoxTransform(vb, gfx.Rect{X1: w, Y1: h}, a)
+			vbT = viewBoxTransform(vb, gfx.Rect{X1: w, Y1: h}, aspectOf(m))
 		}
 	}
 	var clip gfx.Rect
@@ -502,7 +496,7 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 		if c.err != nil {
 			return
 		}
-		if placed++; placed > 1 && !c.charge(size, 1, 1) || !c.count() {
+		if placed++; placed > 1 && !c.charge(size, 1) || !c.count() {
 			return
 		}
 		a := deg
@@ -544,9 +538,8 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 	}
 }
 
-// paintOrder returns the paint-order of e.
-func (c *conv) paintOrder(e *element) [3]uint8 {
-	v, _, _ := c.ancestry(e).find(tPaintOrder)
-	o, _ := parsePaintOrder(v)
-	return o
+// paintOrder returns the paint-order of a's element.
+func (a ancestry) paintOrder() [3]uint8 {
+	v, _, _ := a.find(tPaintOrder)
+	return parsePaintOrder(v)
 }

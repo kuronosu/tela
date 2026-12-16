@@ -20,7 +20,7 @@ func TestParsePaintOrder(t *testing.T) {
 		"stroke stroke":       {F, S, M}, // a duplicate: the default
 		"stroke x":            {F, S, M},
 	} {
-		if got, _ := parsePaintOrder(in); got != want {
+		if got := parsePaintOrder(in); got != want {
 			t.Errorf("paint-order %q: %v, want %v", in, got, want)
 		}
 	}

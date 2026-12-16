@@ -47,33 +47,6 @@ type stopTmpl struct {
 	current bool      // c is the root's currentColor (c.A holds the opacity)
 }
 
-// gradChain returns the gradient e and the gradients it links to with
-// href, in order, without cycles.
-func (c *conv) gradChain(e *element) []*element {
-	chain := []*element{e}
-	for len(chain) < maxRefChain {
-		href, ok := chain[len(chain)-1].href()
-		if !ok {
-			break
-		}
-		id, ok := parseIRI(href)
-		if !ok {
-			break
-		}
-		next := c.lookup(id)
-		if next == nil || (next.tag != "linearGradient" && next.tag != "radialGradient") {
-			break
-		}
-		for _, g := range chain {
-			if g == next {
-				return chain
-			}
-		}
-		chain = append(chain, next)
-	}
-	return chain
-}
-
 // gradAttr returns attribute name from the first element of chain that
 // has it; sameKind restricts the search to gradients of chain[0]'s kind.
 func gradAttr(chain []*element, name string, sameKind bool) (string, bool) {
@@ -93,7 +66,7 @@ func gradAttr(chain []*element, name string, sameKind bool) (string, bool) {
 // shape without width or height, or a singular transform), in which case
 // the paint's fallback applies.
 func (c *conv) gradient(g *element, bbox gfx.Rect, path *gfx.Path, alpha float32, vp viewport) (paintRes, bool) {
-	chain := c.gradChain(g)
+	chain, _ := c.hrefChain(g, func(e *element) bool { return e.tag == "linearGradient" || e.tag == "radialGradient" })
 	// Stops.
 	var tmpl []stopTmpl
 	dynamic := false
@@ -343,6 +316,8 @@ func linearRGBStops(stops []gfx.GradientStop) []gfx.GradientStop {
 		return o
 	}
 	conv := func(c rgba, f func(float64) float64) rgba { return rgba{f(c[0]), f(c[1]), f(c[2]), c[3]} }
+	// Not gfx.SRGBToLinear64 and LinearToSRGB64, which mirror negative
+	// components: a currentColor outside sRGB has them.
 	toLinear := func(v float64) float64 {
 		if v <= 0.04045 {
 			return v / 12.92

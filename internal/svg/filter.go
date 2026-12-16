@@ -264,7 +264,7 @@ func (c *conv) filtersFor(items []filterItem, st *style, bbox gfx.Rect, hasBBox 
 		if !obb {
 			continue
 		}
-		g := c.filterFunc(&it, st, bbox, vp)
+		g := filterFunc(&it, st, bbox, vp)
 		if c.chargeGraph(g) {
 			gs = append(gs, g)
 		}
@@ -288,7 +288,7 @@ func (c *conv) chargeGraph(g *gfx.FilterGraph) bool {
 
 // filterFunc converts a CSS filter function to a graph of one primitive
 // whose region is the element's bounding box, outset (usvg).
-func (c *conv) filterFunc(it *filterItem, st *style, bbox gfx.Rect, vp viewport) *gfx.FilterGraph {
+func filterFunc(it *filterItem, st *style, bbox gfx.Rect, vp viewport) *gfx.FilterGraph {
 	frac := [4]float32{-0.1, -0.1, 1.2, 1.2}
 	var op gfx.FilterOp
 	rgb := func(f gfx.TransferFunc) gfx.FilterOp {
@@ -371,57 +371,20 @@ func hueRotate(deg float64) [20]float32 {
 
 var identityMatrix = matrixOf(1, 0, 0, 0, 1, 0, 0, 0, 1)
 
-// filterChain returns the filter e and the filters it links to with href,
-// in order, without cycles. A link to another element ends the chain.
-func (c *conv) filterChain(e *element) []*element {
-	chain := []*element{e}
-	for len(chain) < maxRefChain {
-		href, ok := chain[len(chain)-1].href()
-		if !ok {
-			break
-		}
-		id, ok := parseIRI(href)
-		if !ok {
-			break
-		}
-		next := c.lookup(id)
-		if next == nil || next.tag != "filter" {
-			break
-		}
-		for _, g := range chain {
-			if g == next {
-				return chain
-			}
-		}
-		chain = append(chain, next)
-	}
-	return chain
-}
-
 // filterElement converts the filter element e for an element with
 // bounding box bbox (valid when obb). ok is false for an invalid filter:
 // an empty region, objectBoundingBox units without a bounding box, or no
 // primitives.
 func (c *conv) filterElement(e *element, bbox gfx.Rect, obb bool, vp viewport) (*gfx.FilterGraph, bool) {
-	chain := c.filterChain(e)
-	attr := func(name string, valid func(string) bool) (string, bool) {
-		for _, f := range chain {
-			if v, ok := f.attr(name); ok && valid(v) {
-				return v, true
-			}
-		}
-		return "", false
-	}
-	isUnits := func(v string) bool { return v == "userSpaceOnUse" || v == "objectBoundingBox" }
-	units, _ := attr("filterUnits", isUnits)
-	pUnits, _ := attr("primitiveUnits", isUnits)
+	chain, _ := c.hrefChain(e, func(e *element) bool { return e.tag == "filter" })
+	units, _ := chainAttr(chain, "filterUnits", validUnits)
+	pUnits, _ := chainAttr(chain, "primitiveUnits", validUnits)
 	filterOBB := units != "userSpaceOnUse"
 	primOBB := pUnits == "objectBoundingBox"
 	st := c.styleOf(e)
-	isLength := func(v string) bool { _, ok := parseLength(v); return ok }
 	coord := func(name string, ax axis, def float32) float32 {
 		l := length{def, uPercent}
-		if v, ok := attr(name, isLength); ok {
+		if v, ok := chainAttr(chain, name, validLength); ok {
 			l, _ = parseLength(v)
 		}
 		return unitLength(l, filterOBB, ax, vp, st)
@@ -437,13 +400,7 @@ func (c *conv) filterElement(e *element, bbox gfx.Rect, obb bool, vp viewport) (
 		r = gfx.RectXYWH(bbox.X0+float32(r.X0*bbox.Width()), bbox.Y0+float32(r.Y0*bbox.Height()),
 			float32(r.Width()*bbox.Width()), float32(r.Height()*bbox.Height()))
 	}
-	var prims *element
-	for _, f := range chain {
-		if len(f.children) > 0 {
-			prims = f
-			break
-		}
-	}
+	prims := chainContent(chain)
 	if prims == nil || (primOBB && !obb) {
 		return nil, false
 	}
@@ -562,14 +519,6 @@ func numPair(e *element, name string, def float32) (float32, float32) {
 	return def, def
 }
 
-// color resolves a <color> property value of a primitive's style.
-func (pc *primConv) color(v colorVal, st *style) gfx.Color {
-	if v.current {
-		return st.color
-	}
-	return v.c
-}
-
 // prim converts a filter primitive element, if it is one.
 func (pc *primConv) prim(fe *element) {
 	st := pc.c.styleOf(fe)
@@ -633,10 +582,10 @@ func (pc *primConv) prim(fe *element) {
 	case "feDropShadow":
 		sx, sy := numPair(fe, "stdDeviation", 2)
 		op = gfx.FeDropShadow{DX: numAttr(fe, "dx", 2) * pc.scaleX, DY: numAttr(fe, "dy", 2) * pc.scaleY,
-			StdDevX: sx * pc.scaleX, StdDevY: sy * pc.scaleY, Color: pc.flood(st)}
+			StdDevX: sx * pc.scaleX, StdDevY: sy * pc.scaleY, Color: flood(st)}
 		ins = in()
 	case "feFlood":
-		op = gfx.FeFlood{Color: pc.flood(st)}
+		op = gfx.FeFlood{Color: flood(st)}
 	case "feGaussianBlur":
 		sx, sy := numPair(fe, "stdDeviation", 0)
 		op, ins = gfx.FeGaussianBlur{StdDevX: sx * pc.scaleX, StdDevY: sy * pc.scaleY}, in()
@@ -673,7 +622,7 @@ func (pc *primConv) prim(fe *element) {
 			break
 		}
 		l := gfx.FeLighting{Specular: fe.tag == "feSpecularLighting", SurfaceScale: numAttr(fe, "surfaceScale", 1),
-			Color: pc.color(st.lightingColor, st), Light: light}
+			Color: st.lightingColor.resolve(st), Light: light}
 		if l.Specular {
 			l.Constant, l.Exponent = numAttr(fe, "specularConstant", 1), numAttr(fe, "specularExponent", 1)
 		} else {
@@ -697,8 +646,8 @@ const maxOctavesSVG = 64
 
 // flood returns the flood color with flood-opacity of a primitive's
 // style.
-func (pc *primConv) flood(st *style) gfx.Color {
-	col := pc.color(st.floodColor, st)
+func flood(st *style) gfx.Color {
+	col := st.floodColor.resolve(st)
 	col.A = float32(float64(col.A) * float64(st.floodOpacity))
 	return col
 }
@@ -769,9 +718,8 @@ func (pc *primConv) subregion(fe *element, ins []gfx.FilterInput) gfx.Rect {
 }
 
 // image converts feImage: a reference to an element draws it with its
-// origin at the subregion's top-left corner (usvg); anything else, an
-// image file included, gives transparent black (images are not
-// supported: this is where they would be decoded).
+// origin at the subregion's top-left corner (usvg), anything else is an
+// image (imageFile). What cannot be drawn gives transparent black.
 func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 	href, _ := fe.href()
 	id, ok := parseIRI(href)
@@ -779,7 +727,7 @@ func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 		return pc.imageFile(fe, href, sub)
 	}
 	target := pc.c.lookup(id)
-	if target == nil || pc.c.active[target] || pc.c.cycles[fe]&cycleHref != 0 {
+	if target == nil || pc.c.active[target] || pc.c.cycles[cutKey{e: fe}]&cycleHref != 0 {
 		return gfx.FeFlood{}
 	}
 	c := pc.c
@@ -817,13 +765,7 @@ func (pc *primConv) imageFile(fe *element, href string, sub gfx.Rect) gfx.Filter
 	if d == nil || !(d.w > 0 && d.h > 0) || sub.Empty() {
 		return gfx.FeFlood{}
 	}
-	a := defaultAspect
-	if v, ok := fe.attr("preserveAspectRatio"); ok {
-		if pa, ok := parseAspect(v); ok {
-			a = pa
-		}
-	}
-	in, ok := fitImage(d, gfx.Rect{X1: sub.Width(), Y1: sub.Height()}, a)
+	in, ok := fitImage(d, gfx.Rect{X1: sub.Width(), Y1: sub.Height()}, aspectOf(fe))
 	if !ok {
 		return gfx.FeFlood{}
 	}
@@ -847,14 +789,10 @@ func (pc *primConv) imageFile(fe *element, href string, sub gfx.Rect) gfx.Filter
 // are normal (usvg).
 func blendModeOf(fe *element) gfx.BlendMode {
 	v, _ := fe.attr("mode")
-	modes := map[string]gfx.BlendMode{
-		"multiply": gfx.Multiply, "screen": gfx.Screen, "overlay": gfx.Overlay, "darken": gfx.Darken,
-		"lighten": gfx.Lighten, "color-dodge": gfx.ColorDodge, "color-burn": gfx.ColorBurn,
-		"hard-light": gfx.HardLight, "soft-light": gfx.SoftLight, "difference": gfx.Difference,
-		"exclusion": gfx.Exclusion, "hue": gfx.Hue, "saturation": gfx.Saturation, "color": gfx.ColorBlend,
-		"luminosity": gfx.Luminosity,
+	if m := blendModes[v]; m != gfx.PlusLighter {
+		return m
 	}
-	return modes[v]
+	return gfx.SrcOver
 }
 
 // colorMatrixOf returns the matrix of feColorMatrix (identity when the
@@ -988,15 +926,20 @@ const (
 )
 
 // filterCycles returns the references that close cycles.
-func filterCycles(root *element, lookup func(string) *element) map[*element]uint8 {
-	type ref struct {
-		user   *element
-		bit    uint8
-		target *element
+func filterCycles(root *element, lookup func(string) *element) map[cutKey]uint8 {
+	hasImage := false
+	var find func(*element)
+	find = func(e *element) {
+		hasImage = hasImage || e.tag == "feImage"
+		for _, ch := range e.children {
+			if !hasImage {
+				find(ch)
+			}
+		}
 	}
-	cycles := map[*element]uint8{}
-	const inProgress, done = 1, 2
-	state := map[*element]uint8{}
+	if find(root); !hasImage {
+		return nil
+	}
 	// content returns the filter of e's href chain that has primitives.
 	content := func(e *element) *element {
 		if e.tag != "filter" {
@@ -1020,18 +963,18 @@ func filterCycles(root *element, lookup func(string) *element) map[*element]uint
 		}
 		return e
 	}
-	pushRefs := func(n *element, out []ref) []ref {
+	pushRefs := func(n *element, out []cycleRef) []cycleRef {
 		for _, it := range declsOf(n).filter {
 			if it.fn != "url" {
 				continue
 			}
 			if t := lookup(it.id); t != nil && t.tag == "filter" {
-				out = append(out, ref{n, cycleFilter, t})
+				out = append(out, cycleRef{cutKey{e: n}, cycleFilter, t})
 			}
 		}
 		if d := declsOf(n); d.has(pMask) && !d.inherits(pMask) {
 			if t := lookup(d.mask); t != nil && t.tag == "mask" {
-				out = append(out, ref{n, 0, t})
+				out = append(out, cycleRef{cutKey{e: n}, 0, t})
 			}
 		}
 		return out
@@ -1051,16 +994,21 @@ func filterCycles(root *element, lookup func(string) *element) map[*element]uint
 			contentDesc(ch, f)
 		}
 	}
-	graphic := map[string]bool{"circle": true, "ellipse": true, "image": true, "line": true, "path": true,
-		"polygon": true, "polyline": true, "rect": true, "text": true, "use": true, "g": true, "switch": true, "svg": true}
-	refsOf := func(n *element) []ref {
-		var out []ref
+	graphic := func(tag string) bool {
+		switch tag {
+		case "image", "text", "use", "g", "switch", "svg":
+			return true
+		}
+		return isShapeTag(tag)
+	}
+	refsOf := func(n *element) []cycleRef {
+		var out []cycleRef
 		switch n.tag {
 		case "clipPath":
 		case "mask", "pattern", "marker":
 			if d := declsOf(n); n.tag == "mask" && d.has(pMask) && !d.inherits(pMask) {
 				if t := lookup(d.mask); t != nil && t.tag == "mask" {
-					out = append(out, ref{n, 0, t})
+					out = append(out, cycleRef{cutKey{e: n}, 0, t})
 				}
 			}
 			contentDesc(n, func(ch *element) { out = pushRefs(ch, out) })
@@ -1071,8 +1019,8 @@ func filterCycles(root *element, lookup func(string) *element) map[*element]uint
 					if ch.tag == "feImage" {
 						if href, ok := ch.href(); ok {
 							if id, ok := parseIRI(href); ok {
-								if t := lookup(id); t != nil && graphic[t.tag] {
-									out = append(out, ref{ch, cycleHref, t})
+								if t := lookup(id); t != nil && graphic(t.tag) {
+									out = append(out, cycleRef{cutKey{e: ch}, cycleHref, t})
 								}
 							}
 						}
@@ -1087,58 +1035,5 @@ func filterCycles(root *element, lookup func(string) *element) map[*element]uint
 		}
 		return out
 	}
-	type frame struct {
-		n    *element
-		refs []ref
-	}
-	visit := func(start *element) {
-		start = content(start)
-		if state[start] != 0 {
-			return
-		}
-		state[start] = inProgress
-		stack := []frame{{start, refsOf(start)}}
-		for len(stack) > 0 {
-			top := &stack[len(stack)-1]
-			if len(top.refs) == 0 {
-				state[top.n] = done
-				stack = stack[:len(stack)-1]
-				continue
-			}
-			r := top.refs[0]
-			top.refs = top.refs[1:]
-			t := content(r.target)
-			switch state[t] {
-			case inProgress:
-				cycles[r.user] |= r.bit
-			case done:
-			default:
-				state[t] = inProgress
-				stack = append(stack, frame{t, refsOf(t)})
-			}
-		}
-	}
-	hasImage := false
-	var find func(*element)
-	find = func(e *element) {
-		hasImage = hasImage || e.tag == "feImage"
-		for _, ch := range e.children {
-			find(ch)
-		}
-	}
-	if find(root); !hasImage {
-		return nil
-	}
-	var walk func(*element)
-	walk = func(e *element) {
-		switch e.tag {
-		case "clipPath", "mask", "pattern", "filter", "marker":
-			visit(e)
-		}
-		for _, ch := range e.children {
-			walk(ch)
-		}
-	}
-	walk(root)
-	return cycles
+	return searchCycles(root, content, refsOf)
 }

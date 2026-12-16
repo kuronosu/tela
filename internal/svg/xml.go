@@ -2,14 +2,15 @@ package svg
 
 import (
 	"bytes"
-	"slices"
-
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"github.com/kuronosu/tela/internal/gfx"
 	"io"
+	"iter"
+	"slices"
 	"strings"
+
+	"github.com/kuronosu/tela/internal/gfx"
 )
 
 // Namespaces.
@@ -251,32 +252,7 @@ func isCSS(e *element) bool {
 // (<!DOCTYPE svg [ <!ENTITY name "value"> ]>, as Adobe Illustrator writes
 // them) to m. Parameter entities and external entities are ignored.
 func declareEntities(m map[string]string, dir xml.Directive) error {
-	s := string(dir)
-	for {
-		i := strings.Index(s, "<!ENTITY")
-		if i < 0 {
-			return nil
-		}
-		s = strings.TrimLeft(s[i+len("<!ENTITY"):], " \t\r\n")
-		if strings.HasPrefix(s, "%") { // parameter entity
-			continue
-		}
-		j := strings.IndexAny(s, " \t\r\n")
-		if j <= 0 {
-			return nil
-		}
-		name := s[:j]
-		s = strings.TrimLeft(s[j:], " \t\r\n")
-		if s == "" || (s[0] != '"' && s[0] != '\'') {
-			continue // SYSTEM or PUBLIC: external, ignored
-		}
-		q := s[0]
-		k := strings.IndexByte(s[1:], q)
-		if k < 0 {
-			return nil
-		}
-		value := s[1 : 1+k]
-		s = s[2+k:]
+	for name, value := range entityDecls(string(dir)) {
 		if strings.IndexByte(value, '<') >= 0 {
 			continue // markup: expanded before decoding (expandMarkupEntities)
 		}
@@ -285,6 +261,42 @@ func declareEntities(m map[string]string, dir xml.Directive) error {
 		}
 		if _, ok := m[name]; !ok { // the first declaration is binding
 			m[name] = value
+		}
+	}
+	return nil
+}
+
+// entityDecls yields the names and values of the internal general entities
+// that an internal DTD subset declares, up to a malformed declaration.
+func entityDecls(s string) iter.Seq2[string, string] {
+	return func(yield func(name, value string) bool) {
+		for {
+			i := strings.Index(s, "<!ENTITY")
+			if i < 0 {
+				return
+			}
+			s = strings.TrimLeft(s[i+len("<!ENTITY"):], " \t\r\n")
+			if strings.HasPrefix(s, "%") { // parameter entity
+				continue
+			}
+			j := strings.IndexAny(s, " \t\r\n")
+			if j <= 0 {
+				return
+			}
+			name := s[:j]
+			s = strings.TrimLeft(s[j:], " \t\r\n")
+			if s == "" || (s[0] != '"' && s[0] != '\'') {
+				continue // SYSTEM or PUBLIC: external, ignored
+			}
+			k := strings.IndexByte(s[1:], s[0])
+			if k < 0 {
+				return
+			}
+			value := s[1 : 1+k]
+			s = s[2+k:]
+			if !yield(name, value) {
+				return
+			}
 		}
 	}
 }
@@ -342,32 +354,8 @@ func expandMarkupEntities(data []byte) ([]byte, error) {
 	if end < 0 {
 		return data, nil
 	}
-	subset := string(data[i+open+1 : bracket])
 	var names, values []string
-	for s := subset; ; {
-		k := strings.Index(s, "<!ENTITY")
-		if k < 0 {
-			break
-		}
-		s = strings.TrimLeft(s[k+len("<!ENTITY"):], " \t\r\n")
-		if strings.HasPrefix(s, "%") {
-			continue
-		}
-		j := strings.IndexAny(s, " \t\r\n")
-		if j <= 0 {
-			break
-		}
-		name := s[:j]
-		s = strings.TrimLeft(s[j:], " \t\r\n")
-		if s == "" || (s[0] != '"' && s[0] != '\'') {
-			continue
-		}
-		q := strings.IndexByte(s[1:], s[0])
-		if q < 0 {
-			break
-		}
-		value := s[1 : 1+q]
-		s = s[2+q:]
+	for name, value := range entityDecls(string(data[i+open+1 : bracket])) {
 		if strings.IndexByte(value, '<') < 0 || slices.Contains(names, name) {
 			continue
 		}

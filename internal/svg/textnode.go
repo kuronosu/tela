@@ -85,7 +85,7 @@ func (c *conv) chargePart(p *glyphPart) bool {
 	for _, r := range p.runs {
 		var one float64
 		c.under(r.m, func() { one = 0.15 * c.cover(r.size, r.size) })
-		if !c.charge(cost{paint: (one + 0.0001) * float64(len(r.glyphs))}, 1, 1) {
+		if !c.charge(cost{paint: (one + 0.0001) * float64(len(r.glyphs))}, 1) {
 			return false
 		}
 	}
@@ -209,15 +209,7 @@ func (dr *drawer) glyphs(gl *glyphNode, opacity float32) {
 		if p.hidden {
 			continue
 		}
-		fill := dr.effective(p.fromRoot, p.color, &p.fill, fromRootFill, dr.opts.Root.Fill)
-		stroke := dr.effective(p.fromRoot, p.color, &p.stroke, fromRootStroke, dr.opts.Root.Stroke)
-		st := p.stroke0
-		if p.fromRoot&fromRootStrokeWidth != 0 && dr.opts.Root.HasStrokeWidth {
-			st.Width = dr.opts.Root.StrokeWidth
-		}
-		if !(st.Width > 0) {
-			stroke = shapePaint{}
-		}
+		fill, stroke, st := dr.paints(p.fromRoot, p.color, &p.fill, &p.stroke, p.stroke0)
 		if fill.kind == paintNone && stroke.kind == paintNone {
 			continue
 		}
