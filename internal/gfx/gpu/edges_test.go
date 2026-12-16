@@ -981,6 +981,77 @@ func TestEdgesKept(t *testing.T) {
 	}
 }
 
+// TestEdgesKeptBounded: the edges kept take at most maxEdgeBytes, whatever
+// the frames draw, and the count of them is right. Lines that change every
+// frame, some 2 MiB of them, do not push out the one that stays; and a page
+// of more lines than fit, the same every frame, gives the same instances and
+// edges every time, those kept and those cut again.
+func TestEdgesKeptBounded(t *testing.T) {
+	rng := rand.New(rand.NewSource(5))
+	style := gfx.StrokeStyle{Width: 2}
+	lines := func(n int) []gfx.Path {
+		ps := make([]gfx.Path, n)
+		for i := range ps {
+			ps[i] = chartLine(rng, 1000, 2700, 1000, false)
+		}
+		return ps
+	}
+	encode := func(e *Encoder, ps ...gfx.Path) *Frame {
+		b := gfx.NewBuilder()
+		for _, p := range ps {
+			b.StrokePath(p, style, gfx.Black)
+		}
+		f := e.Encode(b.Finish(), image.Pt(2880, 1800), Options{})
+		if uploads(f) != 0 {
+			t.Fatalf("%d uploads: a line takes the atlas", uploads(f))
+		}
+		var sum int64
+		for _, sh := range e.res.shapes {
+			sum += sh.edgeBytes()
+		}
+		if sum != e.res.edgeBytes || sum > maxEdgeBytes {
+			t.Fatalf("frame %d: %d bytes of edges kept, counted as %d; the limit is %d", e.res.frame, sum, e.res.edgeBytes, maxEdgeBytes)
+		}
+		return f
+	}
+
+	var e Encoder
+	stays := lines(1)[0]
+	encode(&e, stays)
+	var kept *edgeShape
+	for _, sh := range e.res.shapes {
+		kept = sh.edge
+	}
+	for range 15 {
+		e.EndFrame()
+		encode(&e, append(lines(2), stays)...)
+		found := false
+		for _, sh := range e.res.shapes {
+			found = found || sh.edge == kept
+		}
+		if !found {
+			t.Fatalf("frame %d: the line that stays was cut again", e.res.frame)
+		}
+	}
+
+	e = Encoder{}
+	page := lines(24)
+	first := copyFrame(encode(&e, page...))
+	if n := len(e.res.shapes); n == 0 || n == len(page) {
+		t.Fatalf("%d of %d lines kept, want some", n, len(page))
+	}
+	e.EndFrame()
+	if f := encode(&e, page...); !bytes.Equal(f.Instances, first.instances) || !slices.Equal(f.Edges, first.edges) {
+		t.Error("the second frame of the page has other instances or edges than the first")
+	}
+	for range idleFrames + 2 {
+		e.EndFrame()
+	}
+	if e.res.edgeBytes != 0 || len(e.res.shapes) != 0 {
+		t.Errorf("idle: %d bytes of %d shapes kept", e.res.edgeBytes, len(e.res.shapes))
+	}
+}
+
 // TestEdgesUnderFilters: under a color matrix that gives transparent pixels
 // a color, where a level of coverage the rasterizer does not give would
 // show, shapes take the atlas; under other filters, their edges.

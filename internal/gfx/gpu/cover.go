@@ -360,11 +360,7 @@ func (e *Encoder) flush(ai int) {
 func (r *resources) bound() {
 	const limit = 1 << 14
 	if len(r.shapes) > limit {
-		for k, s := range r.shapes {
-			if s.used+1 < r.frame {
-				delete(r.shapes, k)
-			}
-		}
+		r.dropShapes()
 	}
 	if len(r.maskIDs) > limit {
 		for k, m := range r.maskIDs {

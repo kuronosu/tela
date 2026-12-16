@@ -13,6 +13,8 @@ Amended again (dense dashes): edges along one line the same way (a contour drawn
 
 Amended 2026-12-15 (what a pixel sums): a piece's draw costs its pixels times its edges, 0.27 ns each on the UHD 630. A piece is cut in two, again and again, while that saves more sums than an instance is worth (4096), and a shape has up to 8192 pieces: past 512 it was drawn in tiles of 1024 px, each pixel summing every edge of the tile (the area under 300 points over 2700 x 1200 px: 49 ms a frame on the UHD 630, whose driver resets the device after 640; a line of 1,000 points sums ten times that). The sides of a border are one instance each way. A contour casts one ray, the windings carried across its crossings, and a closed path no wider than its stroke is its outer contour, without an analysis.
 
+Amended 2026-12-15 (what is kept): the edges kept take at most 16 MiB, in the process's memory. When one more does not fit, the shapes that neither this frame nor the one before it drew go, once a frame, and a shape there is still no room for is cut again by the frames that draw it. A line of 1,000 points across 2880 x 1800 px takes 0.9 MiB, and a canvas that draws a new one every frame kept the 60 of the last second (53 MiB; ten lines, 530); the dashboard's session, under the limit, keeps 9.2 MiB at most.
+
 A shape that stays is not moved to the atlas after some frames. It would draw 2 to 3 times faster on the UHD 630, but a level apart from the frames before it: a region drawn again must have the full frame's pixels (TestRegion), so what draws a shape depends on the shape alone.
 
 ## Why
