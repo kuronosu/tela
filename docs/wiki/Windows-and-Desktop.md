@@ -333,6 +333,95 @@ runs): no running app, or a desktop without the service. Cancel is not an error:
 the OS has asked about overwriting; the app writes the file. Call these from
 handlers and effects; from a goroutine, wrap the call in `tela.Post`.
 
+## Printing and PDF
+
+A component prints as a browser prints a page. `tela.Paginate` lays it out on
+pages, in a tree of its own, and returns a `*tela.Document`; `tela.ExportPDF`
+writes it as a PDF (text you can select and search, vectors, the fonts
+embedded); `desktop.Print` shows the OS's print dialog for it.
+
+```go
+var a4 = tela.PDFOptions{Format: "A4", Margin: tela.PDFMargin{Top: 48, Right: 48, Bottom: 48, Left: 48}, Title: "Invoice"}
+
+printIt := func() {
+	doc, err := tela.Paginate(Invoice(order), a4)
+	if err == nil {
+		err = desktop.Print(doc, func(r desktop.PrintResult, err error) {
+			switch {
+			case err != nil: // desktop.ErrUnsupported: no print service
+				setStatus.Set(err.Error())
+			case r.Printed: // false with a nil error: canceled
+				setStatus.Set("Sent to the printer")
+			}
+		})
+	}
+	if err != nil {
+		setStatus.Set(err.Error())
+	}
+}
+```
+
+| `PDFOptions` | Does |
+|---|---|
+| `Format` | The paper: `"Letter"` (the default, as Puppeteer's), `"Legal"`, `"Tabloid"`, `"Ledger"`, `"A0"` to `"A6"` |
+| `Width`, `Height` | A paper of another size, in px (96 per inch) |
+| `Landscape` | Turns the paper |
+| `Margin` | `tela.PDFMargin{Top, Right, Bottom, Left}` in px (none by default) |
+| `Scale` | Scales the content, 0.1 to 2 |
+| `Title`, `Author`, `Subject`, `Keywords` | The document's metadata; `Title` names the print job |
+| `Header`, `Footer` | `func(page, pages int) tela.Node`: a tree drawn in each page's top or bottom margin, such as "Page 2 of 5" (give the pages that margin) |
+| `Fonts`, `Theme`, `ClassAliases`, `RootClass` | The look; by default the running app's (on its UI thread), else Tela's defaults |
+| `ColorScheme` | The default prints light whatever the window shows, as browsers do; `tela.Dark` prints dark, margins included; `tela.UseColorScheme()`'s value prints as the window is |
+
+The tree is laid out at the paper's width less the margins, and `h-screen` is
+the height of a page's content area. It is built from its first state: the
+props carry the data (`Invoice(order)`), not the window. To print the window
+as it shows, its state and what the user typed included, give
+`tela.Snapshot(ref)`, in a handler, for the element `ref` is on: a frozen copy
+of what the components rendered, scroll offsets and open popovers included
+(hover and focus are not), so none of them runs again and the window does not
+change. It prints light unless `ColorScheme` says otherwise. In the classes:
+
+- `print:` applies on pages only: `print:hidden` drops a toolbar (put it after
+  the classes it overrides: a later `flex` wins).
+- `break-before-page` and `break-after-page` start a new page;
+  `break-inside-avoid` keeps a card or a table row whole;
+  `break-before-avoid` and `break-after-avoid` keep a heading with what follows.
+- Pages break between lines of text (leaving two lines of a paragraph on each
+  side when they can) and between boxes. A box taller than a page is cut at
+  the page's end. The items of a flex row or a grid row break each on its
+  own, as in a browser: a short column ends on the page, a long one goes on,
+  and what follows the row starts below the longest column on the next page.
+  Backgrounds and borders of a box split across pages are cut
+  at the break, and the box's part on a page fills the page below the break
+  (a gradient or image spans its parts put together, as in a browser); the
+  margins at a break are dropped. A box's bottom padding and border stay
+  with its last line: a table row whose padding does not fit goes on whole to
+  the next page, as in a browser.
+- Fixed elements are on every page (a footer, a letterhead); sticky ones stay
+  where they are. A scroll container prints what it shows: in one piece, with
+  its sticky elements stuck, when it scrolls vertically; one that overflows
+  only sideways, such as a wide table, breaks across pages like any box, cut
+  at its edge.
+- `table-header-group` and `table-footer-group` mark a table's header and
+  footer rows (they are `display: contents`): they repeat at the top and the
+  bottom of every page the table goes on, as a browser repeats `<thead>`,
+  unless they are taller than a quarter of the page. kit's `Table` uses them.
+
+`desktop.Print` writes the PDF on a goroutine of its own (the window keeps
+running) and then shows the dialog, starting with the document's paper and
+orientation; `desktop.Title` names the job and `desktop.Parent` picks the
+window. On Linux and macOS the OS prints the PDF; on Windows Tela draws each
+page at the printer's resolution, off the UI thread too. Without a print
+service (Linux without the portal's printing) `done` gets an error wrapping
+`desktop.ErrUnsupported`. `tela snapshot --pdf out.pdf ./pkg` writes a screen
+as a PDF.
+[`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes) prints and exports a note this
+way (`print.go`): a component of its own that takes the note as a prop, `kit.Markdown` under a
+`kit.StyleProvider` whose recipe adds `break-after-avoid` to the headings and `break-inside-avoid` to code,
+tables and list items, paper by the locale, page numbers in the footer, and a test of the PDF in poppler and
+Ghostscript.
+
 ## Message boxes
 
 `desktop.ShowMessage` shows a message box with a fixed set of buttons and calls

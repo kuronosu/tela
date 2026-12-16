@@ -28,7 +28,7 @@ func TestLostInFlight(t *testing.T) {
 				g := gfx.LinearGradient{Start: gfx.Pt(0, 0), End: gfx.Pt(200, 0), Stops: []gfx.GradientStop{{Offset: 0, Color: sky}, {Offset: 1, Color: rose.WithAlpha(float32(i+1) / 50)}}}
 				b.FillRect(gfx.RectXYWH(0, float32(3*i), 200, 3), g)
 			}
-			b.FillPath(gfx.CirclePath(gfx.Pt(100, 60), float32(20+n)), gfx.NonZero, rose)
+			b.FillPath(atlasPath(gfx.CirclePath(gfx.Pt(100, 60), float32(20+n))), gfx.NonZero, rose)
 			b.PushLayer(0.5, gfx.SrcOver)
 			for i, img := range imgs {
 				b.DrawImage(img, gfx.Rect{}, gfx.RectXYWH(float32(10+20*i), 10, 90, 70), gfx.SampleLinear)

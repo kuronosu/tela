@@ -59,9 +59,10 @@ import (
 // # Groups
 //
 // A box whose painting (its decorations, content, in-flow descendants,
-// scrollbars and outline; a stacking context's participants too) weighs
-// groupMin or more, counting the boxes it paints in its list and the
-// participants its stacking context paints, outside the groups in it
+// scrollbars and the outlines it paints, paint.go "Outlines"; a stacking
+// context's participants too) weighs groupMin or more, counting the boxes
+// it paints in its list and the participants its stacking context paints,
+// outside the groups in it
 // (Box.wt; a Texture and a Canvas weigh groupMin), is a group: a layer whose
 // list holds only that painting, in the scroll space, interest rect and
 // culling of the list around it, which holds its marker. A group stays one while it paints more than itself, so
@@ -163,6 +164,10 @@ const (
 	inBlend                // isolates blending descendants
 	inDeferred             // a deferred layer
 	inAnimated             // a layout animation runs
+	inAtomic               // paints atomically (atomicFlow)
+	inOItem                // its outline is painted by its outline root (Box.oitem)
+	inIOutl                // and its inline elements' (Box.ioutl)
+	inOutl                 // has outline items below (Box.outl)
 )
 
 // paintOut is what the lists that place a box read. It is comparable.
@@ -184,6 +189,11 @@ const (
 	outContains             // contains positioned descendants
 	outDeferred             // a deferred layer
 	outGroup                // a group
+	outAtomic               // paints atomically (atomicFlow)
+	outOItem                // its outline is painted by its outline root (Box.oitem)
+	outIOutl                // and its inline elements' (Box.ioutl)
+	outOutl                 // has outline items below (Box.outl)
+	outOutline              // paints an outline now (hasOutline)
 )
 
 // cullDep is a box that a culling list tested against the interest rect
@@ -302,6 +312,18 @@ func (p *painter) inputsIn(bx *Box) paintIn {
 	if deferredLayer(bx) {
 		in.flags |= inDeferred
 	}
+	if atomicFlow(bx) {
+		in.flags |= inAtomic
+	}
+	if bx.oitem {
+		in.flags |= inOItem
+	}
+	if bx.ioutl {
+		in.flags |= inIOutl
+	}
+	if bx.outl {
+		in.flags |= inOutl
+	}
 	return in
 }
 
@@ -341,6 +363,21 @@ func (p *painter) inputsOut(bx *Box) paintOut {
 	}
 	if bx.grp {
 		f |= outGroup
+	}
+	if atomicFlow(bx) {
+		f |= outAtomic
+	}
+	if bx.oitem {
+		f |= outOItem
+	}
+	if bx.ioutl {
+		f |= outIOutl
+	}
+	if bx.outl {
+		f |= outOutl
+	}
+	if hasOutline(bx.pcs) {
+		f |= outOutline
 	}
 	out.flags = f
 	return out
@@ -667,7 +704,8 @@ func (p *painter) canRecord(l *layer) (at int, ok bool) {
 			return -1, placed(b) && b.scr != nil && b.scr.chunked && b.scr == l.space
 		}
 		e := l.hoist
-		if !placed(e) || !placed(l.sc) || !participant(e) {
+		if !placed(e) || !placed(l.sc) || participant(e) != !l.outl {
+			// An outline item is painted in flow (paint.go, "Outlines").
 			return -1, false
 		}
 		if l.lead == e {
@@ -721,6 +759,18 @@ func (p *painter) recordLayer(l *layer, clips []*Box, at int) {
 			break
 		}
 		e := l.hoist
+		if l.outl {
+			// The chunk of an outline item, or of a clipping ancestor of
+			// one (paint.go, "Outlines").
+			p.outlining = true
+			if l.lead == e {
+				p.outlineBody(e)
+			} else {
+				p.hoistChain(l.sc, e, clips, at, true)
+			}
+			p.outlining = false
+			break
+		}
 		if l.lead == e {
 			p.hoistBody(e)
 			break
@@ -786,7 +836,7 @@ func (L *layerState) bury() {
 
 // take returns the old child of l with the given identity, removing it
 // from the pool, or nil.
-func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box) *layer {
+func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box, outl bool) *layer {
 	n := len(l.pool)
 	for i := range n {
 		j := l.pi + i
@@ -794,7 +844,7 @@ func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box
 			j -= n
 		}
 		k := l.pool[j]
-		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist {
+		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist && k.outl == outl {
 			l.pool[j] = nil
 			l.pi = j + 1
 			k.pooled = false

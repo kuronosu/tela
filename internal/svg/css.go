@@ -8,14 +8,17 @@ import (
 // Style sheets: a minimal subset of CSS for the <style> elements of a
 // document (ADR-098).
 //
-// Supported selectors are compounds of a type selector or *, .class and
-// #id (path.cls, #a.b, *), in selector lists separated by commas.
-// Selectors with combinators, attribute selectors, pseudo-classes or
-// pseudo-elements are skipped (they match nothing here, while a browser
-// would match some elements); a rule whose selector list has no
-// supported selector is dropped, and so is one with a syntax error. At
-// rules (@media, @import, @font-face...) are skipped with their blocks.
-// Declarations are limited to the properties of props.go.
+// Supported selectors (those of usvg's simplecss): compounds of a type
+// selector or *, .class, #id, attribute selectors ([a], [a=v], [a~=v],
+// [a|=v], [a^=v], [a$=v], [a*=v]) and :first-child, joined by the
+// descendant, child (>), next-sibling (+) and subsequent-sibling (~)
+// combinators, in selector lists separated by commas. Selectors with
+// other pseudo-classes or pseudo-elements are skipped (they match nothing
+// here, while a browser would match some elements); a rule whose
+// selector list has no supported selector is dropped, and so is one with
+// a syntax error. At rules (@media, @import, @font-face...) are skipped
+// with their blocks. Declarations are limited to the properties of
+// props.go.
 //
 // The cascade of one element: its presentation attributes, then the
 // declarations of the rules that match it by specificity (ids, classes,
@@ -40,26 +43,111 @@ type cssDecl struct {
 	important   bool
 }
 
-// selector is a compound selector: an optional type (or *), classes and
-// ids.
+// selector is a complex selector: compounds joined by combinators.
 type selector struct {
-	tag     string // "" for * or no type selector
-	classes []string
-	ids     []string
+	parts []compound // left to right
+	combs []byte     // combs[i] joins parts[i] and parts[i+1]: ' ', '>', '+' or '~'
+}
+
+// compound is a compound selector: an optional type (or *), classes, ids,
+// attribute selectors and :first-child.
+type compound struct {
+	tag        string // "" for * or no type selector
+	classes    []string
+	ids        []string
+	attrs      []attrSel
+	firstChild bool
+}
+
+// attrSel is an attribute selector: [name], or [name op value].
+type attrSel struct {
+	name, value string
+	op          byte // 0 (exists), '=', '~', '|', '^', '$' or '*'
 }
 
 // specificity returns the selector's specificity as one comparable
-// number (ids, classes, types; each count is small).
+// number (ids, then classes, attributes and pseudo-classes, then types;
+// each count is small).
 func (s *selector) specificity() int {
-	t := 0
-	if s.tag != "" {
-		t = 1
+	var ids, cls, types int
+	for _, p := range s.parts {
+		ids += len(p.ids)
+		cls += len(p.classes) + len(p.attrs)
+		if p.firstChild {
+			cls++
+		}
+		if p.tag != "" {
+			types++
+		}
 	}
-	return len(s.ids)<<20 | len(s.classes)<<10 | t
+	return ids<<20 | cls<<10 | types
 }
 
-// matches reports whether the selector matches e.
-func (s *selector) matches(e *element) bool {
+// last is the rightmost compound, the one that matches the element.
+func (s *selector) last() *compound { return &s.parts[len(s.parts)-1] }
+
+// matches reports whether the selector matches e. Each element visited
+// costs one of the index's tests.
+func (s *selector) matches(e *element, ix *sheetIndex) bool {
+	return s.matchFrom(len(s.parts)-1, e, ix)
+}
+
+// matchFrom reports whether parts[:i+1] match with parts[i] at e.
+func (s *selector) matchFrom(i int, e *element, ix *sheetIndex) bool {
+	if ix.tests--; ix.tests < 0 || !s.parts[i].matches(e) {
+		return false
+	}
+	if i == 0 {
+		return true
+	}
+	switch s.combs[i-1] {
+	case '>':
+		return e.parent != nil && s.matchFrom(i-1, e.parent, ix)
+	case ' ':
+		for a := e.parent; a != nil; a = a.parent {
+			if s.matchFrom(i-1, a, ix) {
+				return true
+			}
+			if ix.tests < 0 {
+				return false
+			}
+		}
+		return false
+	case '+':
+		p := prevSibling(e)
+		return p != nil && s.matchFrom(i-1, p, ix)
+	case '~':
+		for p := prevSibling(e); p != nil; p = prevSibling(p) {
+			if s.matchFrom(i-1, p, ix) {
+				return true
+			}
+			if ix.tests < 0 {
+				return false
+			}
+		}
+	}
+	return false
+}
+
+// prevSibling returns the element before e among its parent's children.
+func prevSibling(e *element) *element {
+	if e.parent == nil {
+		return nil
+	}
+	ch := e.parent.children
+	for i, c := range ch {
+		if c == e {
+			if i == 0 {
+				return nil
+			}
+			return ch[i-1]
+		}
+	}
+	return nil
+}
+
+// matches reports whether the compound matches e.
+func (s *compound) matches(e *element) bool {
 	if s.tag != "" && s.tag != e.tag {
 		return false
 	}
@@ -86,7 +174,40 @@ func (s *selector) matches(e *element) bool {
 			}
 		}
 	}
+	for _, a := range s.attrs {
+		if !a.matches(e) {
+			return false
+		}
+	}
+	if s.firstChild && e.parent != nil && e.parent.children[0] != e {
+		return false
+	}
 	return true
+}
+
+// matches reports whether the attribute selector matches e.
+func (a *attrSel) matches(e *element) bool {
+	v, ok := e.attr(a.name)
+	if !ok {
+		return false
+	}
+	switch a.op {
+	case 0:
+		return true
+	case '=':
+		return v == a.value
+	case '~':
+		return slices.Contains(strings.Fields(v), a.value)
+	case '|':
+		return v == a.value || strings.HasPrefix(v, a.value+"-")
+	case '^':
+		return a.value != "" && strings.HasPrefix(v, a.value)
+	case '$':
+		return a.value != "" && strings.HasSuffix(v, a.value)
+	case '*':
+		return a.value != "" && strings.Contains(v, a.value)
+	}
+	return false
 }
 
 // parseSheet appends the rules of the CSS text s to rules.
@@ -119,7 +240,7 @@ func parseSheet(s string, rules []cssRule) []cssRule {
 		}
 		var decls []cssDecl
 		forEachDeclaration(body, func(name, value string, important bool) {
-			if _, ok := propNames[strings.ToLower(name)]; ok {
+			if isProp(strings.ToLower(name)) {
 				decls = append(decls, cssDecl{strings.ToLower(name), value, important})
 			}
 		})
@@ -136,17 +257,22 @@ func parseSheet(s string, rules []cssRule) []cssRule {
 
 // stripComments removes /* */ comments; an unclosed one runs to the end.
 func stripComments(s string) string {
-	for {
-		i := strings.Index(s, "/*")
-		if i < 0 {
-			return s
-		}
+	i := strings.Index(s, "/*")
+	if i < 0 {
+		return s
+	}
+	var b strings.Builder
+	for ; i >= 0; i = strings.Index(s, "/*") {
+		b.WriteString(s[:i])
 		j := strings.Index(s[i+2:], "*/")
 		if j < 0 {
-			return s[:i]
+			return b.String()
 		}
-		s = s[:i] + " " + s[i+2+j+2:]
+		b.WriteByte(' ')
+		s = s[i+2+j+2:]
 	}
+	b.WriteString(s)
+	return b.String()
 }
 
 // blockEnd returns the index of the brace that closes the block opened at
@@ -203,7 +329,7 @@ func parseSelectorList(s string) ([]selector, bool) {
 		if part == "" {
 			return nil, false
 		}
-		sel, supported, ok := parseCompound(part)
+		sel, supported, ok := parseSelector(part)
 		if !ok {
 			return nil, false
 		}
@@ -214,15 +340,57 @@ func parseSelectorList(s string) ([]selector, bool) {
 	return out, true
 }
 
-// parseCompound parses a compound selector. supported is false for valid
-// selectors outside the subset (combinators, attributes, pseudo-classes).
-func parseCompound(s string) (sel selector, supported, ok bool) {
+// maxCompounds bounds the compounds of one selector.
+const maxCompounds = 32
+
+// parseSelector parses a complex selector. supported is false for valid
+// selectors outside the subset (other pseudo-classes, pseudo-elements).
+func parseSelector(s string) (sel selector, supported, ok bool) {
 	i := 0
-	if s[0] == '*' {
-		i = 1
-	} else if isIdentStart(s[0]) {
-		j := identEnd(s, 0)
-		sel.tag, i = s[:j], j
+	for {
+		var c compound
+		var sup bool
+		c, i, sup, ok = parseCompound(s, i)
+		if !ok {
+			return selector{}, false, false
+		}
+		if !sup {
+			return selector{}, false, true
+		}
+		sel.parts = append(sel.parts, c)
+		if len(sel.parts) > maxCompounds {
+			return selector{}, false, true
+		}
+		// A combinator: white space, or >, + or ~ with optional white
+		// space around it.
+		j := skipSpace(s, i)
+		if j == len(s) {
+			return sel, true, true
+		}
+		comb := byte(' ')
+		if s[j] == '>' || s[j] == '+' || s[j] == '~' {
+			comb = s[j]
+			j = skipSpace(s, j+1)
+		} else if j == i {
+			return selector{}, false, false
+		}
+		if j == len(s) {
+			return selector{}, false, false
+		}
+		sel.combs = append(sel.combs, comb)
+		i = j
+	}
+}
+
+// parseCompound parses the compound selector at s[i:]. supported is false
+// for valid selectors outside the subset.
+func parseCompound(s string, i int) (sel compound, end int, supported, ok bool) {
+	start := i
+	if i < len(s) && s[i] == '*' {
+		i++
+	} else if i < len(s) && isIdentStart(s[i]) {
+		j := identEnd(s, i)
+		sel.tag, i = s[i:j], j
 	}
 	for i < len(s) {
 		c := s[i]
@@ -230,7 +398,7 @@ func parseCompound(s string) (sel selector, supported, ok bool) {
 		case '.', '#':
 			j := identEnd(s, i+1)
 			if j == i+1 {
-				return selector{}, false, false
+				return compound{}, i, false, false
 			}
 			if c == '.' {
 				sel.classes = append(sel.classes, s[i+1:j])
@@ -238,15 +406,81 @@ func parseCompound(s string) (sel selector, supported, ok bool) {
 				sel.ids = append(sel.ids, s[i+1:j])
 			}
 			i = j
-		case ' ', '\t', '\n', '\r', '\f', '>', '+', '~', '[', ':':
-			// A combinator, an attribute selector or a pseudo-class:
-			// valid CSS that this subset does not match.
-			return selector{}, false, true
+		case '[':
+			a, j, ok := parseAttrSel(s, i+1)
+			if !ok {
+				return compound{}, i, false, false
+			}
+			sel.attrs = append(sel.attrs, a)
+			i = j
+		case ':':
+			if strings.HasPrefix(s[i:], "::") {
+				return compound{}, i, false, true
+			}
+			j := identEnd(s, i+1)
+			if j == i+1 {
+				return compound{}, i, false, false
+			}
+			if !strings.EqualFold(s[i+1:j], "first-child") {
+				// Other pseudo-classes match nothing here.
+				return compound{}, i, false, true
+			}
+			sel.firstChild = true
+			i = j
+		case ' ', '\t', '\n', '\r', '\f', '>', '+', '~':
+			if i == start {
+				return compound{}, i, false, false
+			}
+			return sel, i, true, true
 		default:
-			return selector{}, false, false
+			return compound{}, i, false, false
 		}
 	}
-	return sel, true, true
+	if i == start {
+		return compound{}, i, false, false
+	}
+	return sel, i, true, true
+}
+
+// parseAttrSel parses an attribute selector after its '[' at s[i:]; end
+// is after its ']'.
+func parseAttrSel(s string, i int) (a attrSel, end int, ok bool) {
+	i = skipSpace(s, i)
+	j := identEnd(s, i)
+	if j == i {
+		return attrSel{}, i, false
+	}
+	a.name = s[i:j]
+	i = skipSpace(s, j)
+	if i < len(s) && s[i] == ']' {
+		return a, i + 1, true
+	}
+	if i < len(s) && s[i] == '=' {
+		a.op, i = '=', i+1
+	} else if i+1 < len(s) && s[i+1] == '=' && strings.IndexByte("~|^$*", s[i]) >= 0 {
+		a.op, i = s[i], i+2
+	} else {
+		return attrSel{}, i, false
+	}
+	i = skipSpace(s, i)
+	if i < len(s) && (s[i] == '"' || s[i] == '\'') {
+		k := strings.IndexByte(s[i+1:], s[i])
+		if k < 0 {
+			return attrSel{}, i, false
+		}
+		a.value, i = s[i+1:i+1+k], i+2+k
+	} else {
+		k := identEnd(s, i)
+		if k == i {
+			return attrSel{}, i, false
+		}
+		a.value, i = s[i:k], k
+	}
+	i = skipSpace(s, i)
+	if i >= len(s) || s[i] != ']' {
+		return attrSel{}, i, false
+	}
+	return a, i + 1, true
 }
 
 func isIdentStart(c byte) bool {
@@ -287,13 +521,14 @@ func indexRules(rules []cssRule) *sheetIndex {
 		tests: maxSelectorTests}
 	for i := range rules {
 		r := &rules[i]
+		k := r.sel.last()
 		switch {
-		case len(r.sel.ids) > 0:
-			ix.byID[r.sel.ids[0]] = append(ix.byID[r.sel.ids[0]], r)
-		case len(r.sel.classes) > 0:
-			ix.byClass[r.sel.classes[0]] = append(ix.byClass[r.sel.classes[0]], r)
-		case r.sel.tag != "":
-			ix.byTag[r.sel.tag] = append(ix.byTag[r.sel.tag], r)
+		case len(k.ids) > 0:
+			ix.byID[k.ids[0]] = append(ix.byID[k.ids[0]], r)
+		case len(k.classes) > 0:
+			ix.byClass[k.classes[0]] = append(ix.byClass[k.classes[0]], r)
+		case k.tag != "":
+			ix.byTag[k.tag] = append(ix.byTag[k.tag], r)
 		default:
 			ix.universal = append(ix.universal, r)
 		}
@@ -311,7 +546,7 @@ func (ix *sheetIndex) match(e *element) []cssDecl {
 			return
 		}
 		for _, r := range rs {
-			if r.sel.matches(e) && !slices.Contains(hits, r) {
+			if r.sel.matches(e, ix) && !slices.Contains(hits, r) {
 				hits = append(hits, r)
 			}
 		}

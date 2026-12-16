@@ -372,7 +372,15 @@ func kindDefaults(k Kind) []Op {
 	return kindOps[k]
 }
 
-func display(d Display) Op { return op(func(e *env) { e.s.Display = d }) }
+func display(d Display) Op {
+	return op(func(e *env) { e.s.Display, e.s.TableGroup = d, TableGroupNone })
+}
+
+// tableGroup is the op of table-header-group and table-footer-group: a
+// display: contents row group that pages repeat (ADR-330).
+func tableGroup(g TableGroup) Op {
+	return op(func(e *env) { e.s.Display, e.s.TableGroup = DisplayContents, g })
+}
 
 func initKindDefaults() {
 	// div, p, h1-h6, root: display: block, the HTML default (section 9).

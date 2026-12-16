@@ -82,6 +82,9 @@ const (
 	// RecentDocuments: desktop.AddRecentDocument and
 	// ClearRecentDocuments.
 	RecentDocuments
+	// Printing: desktop.Print (its done gets the error), as on Linux
+	// without the portal's printing.
+	Printing
 )
 
 // Unsupported makes the headless desktop lack the given services from now
@@ -140,8 +143,10 @@ func headlessServices(services []DesktopService) ([]headless.Service, error) {
 			hs = append(hs, headless.ServiceTasks)
 		case RecentDocuments:
 			hs = append(hs, headless.ServiceRecentDocuments)
+		case Printing:
+			hs = append(hs, headless.ServicePrint)
 		default:
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks or RecentDocuments", s)
+			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments or Printing", s)
 		}
 	}
 	return hs, nil

@@ -157,6 +157,7 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 	// a layer with filters, grown by their reach first; that clip for an
 	// unbounded operator, whatever the content) in device pixels.
 	bb := e.devBounds(e.dl.BoundsAt(i))
+	clips := st.bound // the clips around the layer, for a filter graph's cut
 	// outer is the state the composite is drawn in: the clips around the
 	// layer, inside its bounds.
 	if !e.narrow(st, bb) {
@@ -180,17 +181,20 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 	comp := st.scissor // the pixels the layer composites onto
 	surf, in, lim := comp, comp, st.bound
 	nf := 0
-	if len(c.Filters) > 0 {
+	graph := gfx.IsGraph(c.Filters)
+	if len(c.Filters) > 0 && !graph {
 		// The content of a layer with filters is kept up to their reach
 		// beyond the pixels composited, and beyond the clip (which cuts
 		// the filtered result): the passes of a blur and of the filters
-		// after it read it there.
+		// after it read it there. As far as the rasterizer keeps it: a
+		// fixed distance beyond the target (raster.FilterSurface), however
+		// many filters, and layers around it, add up their reach.
 		first := len(e.dfs)
 		e.prepareFilters(c.Filters, &st.ctm)
 		nf = len(e.dfs) - first
 		rx, ry := filtersReach(e.dfs[first:])
 		lim = growXY(st.bound, rx, ry).Intersect(e.devBounds(e.contentBounds(i)))
-		surf = growXY(comp, rx, ry)
+		surf = raster.FilterSurface(comp, rx, ry, e.target)
 		in = surf.Intersect(lim)
 	}
 	fail := func(what string) {
@@ -220,12 +224,114 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 	e.layers = append(e.layers, rec)
 	st.layer = len(e.layers) - 1
 	st.scissor, st.bound, st.clip, st.mask, st.surf = in, lim, -1, -1, surf
+	st.exact = st.exact || showsClear(c.Filters)
 	e.lim = lim
+	if graph {
+		e.drawGraph(i, clips, comp)
+		st.skip = true
+		return
+	}
 	if in.Empty() {
 		// No content can show, but the filters still run at PopLayer (a
 		// color matrix can make transparent pixels visible).
 		st.skip = true
 	}
+}
+
+// showsClear reports whether the filters fs give a transparent pixel, or
+// one of a level of alpha, a color: a color matrix whose alpha row adds a
+// constant or reads the color (whole at any alpha, unpremultiplied). Under
+// it a pixel that a shape's edges cover by a level where the rasterizer
+// covers none (they differ by a level or two, ADR-326) would show, so the
+// shapes there take the atlas (ADR-333). Filter graphs are the
+// rasterizer's (drawGraph).
+func showsClear(fs []gfx.Filter) bool {
+	for _, f := range fs {
+		if m, ok := f.(gfx.ColorMatrix); ok && (m.M[15] != 0 || m.M[16] != 0 || m.M[17] != 0 || m.M[19] != 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// graphStream is where the streams of the images of filter graphs start
+// (gfx.Image.Stream): far above those core numbers from 1. The k-th graph
+// layer of a frame that is not kept (graphcache.go) replaces the image of
+// the k-th of the frame before.
+const graphStream = 1 << 63
+
+// drawGraph draws the filtered content of the layer of the PushLayer at
+// index i, whose filters are graphs (gfx.FilterGraph, ADR-322), into its
+// target: the rasterizer renders the layer alone, the result is drawn as
+// an image over the pixels comp, and the layer's opacity, blend mode and
+// mask apply at PopLayer as for any layer. The destination of that render
+// is the pixels of the clips around the layer, so that the rasterizer cuts
+// the filter regions there as a render of the whole list does. The image
+// is kept for the frames after (graphcache.go): one that draws the same
+// layer rasterizes and uploads nothing.
+func (e *Encoder) drawGraph(i int, clips, comp image.Rectangle) {
+	st := e.top()
+	c := e.dl.At(i).(gfx.PushLayer)
+	dst := clips.Intersect(e.target).Union(comp)
+	cache := &e.res.graphs
+	en := cache.find(e.dl, i, &c, &st.ctm, dst, comp)
+	if en != nil {
+		cache.hits++
+	} else {
+		// Every pixel the layer can composite, whatever the region: the
+		// damage of later frames finds them.
+		all := st.bound.Intersect(dst).Union(comp)
+		img := e.renderGraph(i, dst, all)
+		budget := graphCacheTargets * 4 * int64(e.target.Dx()) * int64(e.target.Dy())
+		en = cache.store(e.res, e.dl, i, &c, &st.ctm, dst, all, budget, func(stream uint64) *gfx.Image {
+			return gfx.NewStreamImage(all.Dx(), all.Dy(), copyRect(img, all), false, stream)
+		})
+		if en == nil {
+			// Not kept: the pixels comp only, an image of the frame.
+			e.graphs++
+			en = &graphEntry{rect: comp, img: gfx.NewStreamImage(comp.Dx(), comp.Dy(), copyRect(img, comp), false, graphStream+uint64(e.graphs))}
+		}
+	}
+	en.used = e.res.frame
+	ctm := st.ctm
+	st.ctm = gfx.Identity
+	r := gfx.Rect{X0: float32(en.rect.Min.X), Y0: float32(en.rect.Min.Y), X1: float32(en.rect.Max.X), Y1: float32(en.rect.Max.Y)}
+	e.drawImage(gfx.DrawImage{Image: en.img, Src: en.img.Bounds(), Dst: r, Sampling: gfx.SampleNearest})
+	st.ctm = ctm
+}
+
+// renderGraph renders the layer of the PushLayer at index i, alone, with
+// the rasterizer: onto a transparent image of the pixels dst (its
+// destination), over the pixels region.
+func (e *Encoder) renderGraph(i int, dst, region image.Rectangle) *image.RGBA {
+	st := e.top()
+	var b gfx.Builder
+	b.PushTransform(st.ctm)
+	b.Replay(e.dl, i, e.dl.Match(i)+1, func(k int, l gfx.PushLayer) gfx.PushLayer {
+		if k == i {
+			l.Opacity, l.Blend, l.Mask = 1, gfx.SrcOver, gfx.Mask{}
+		}
+		return l
+	})
+	b.PopTransform()
+	e.graphRendered = true
+	n := 4 * dst.Dx() * dst.Dy()
+	if cap(e.graphPix) < n {
+		e.graphPix = make([]byte, n)
+	}
+	img := &image.RGBA{Pix: e.graphPix[:n], Stride: 4 * dst.Dx(), Rect: dst}
+	raster.Render(img, b.Finish(), raster.Options{Region: region, GlyphCache: e.GlyphCache, Clear: &gfx.Transparent})
+	return img
+}
+
+// copyRect returns a copy of the pixels rect of img.
+func copyRect(img *image.RGBA, rect image.Rectangle) []byte {
+	w, h := rect.Dx(), rect.Dy()
+	pix := make([]byte, 4*w*h)
+	for y := range h {
+		copy(pix[4*w*y:4*w*(y+1)], img.Pix[img.PixOffset(rect.Min.X, rect.Min.Y+y):])
+	}
+	return pix
 }
 
 // fades reports whether the layer of the PushLayer c at index i, with the
@@ -378,11 +484,15 @@ func (e *Encoder) renderMask(m gfx.Mask, comp, lim image.Rectangle) (t *poolTarg
 	ctm := e.top().ctm
 	rect := comp
 	if m.List.BackdropReach() > 0 {
-		// Its backdrop filters read their whole shapes on the mask's
-		// surface: all of it is drawn, so that they never see the region.
+		// Its backdrop filters read their shapes on the mask's surface:
+		// the rasterizer's (raster.MaskSurface), drawn where it can change
+		// the pixels composited, so that the target follows them, not
+		// the list's bounds.
 		box := image.Rect(-coordLimit, -coordLimit, coordLimit, coordLimit)
 		all := boundsUnder(&ctm, m.List.Bounds()).Intersect(box)
-		rect, lim = all.Union(comp), all.Union(lim)
+		var logical image.Rectangle
+		rect, logical = raster.MaskSurface(m.List, ctm, all, comp, e.target)
+		lim = logical.Union(lim)
 	}
 	if t, ok = e.acquireTarget(rect.Size(), FormatRGBA8); !ok {
 		return nil, org, false

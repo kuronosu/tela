@@ -395,7 +395,11 @@ func (st *sbixStrike) resolveHops(gid tables.GlyphID, hops int) tables.BitmapGly
 
 // choose returns the strike to draw at ppem device pixels per em: the
 // smallest at least that large, else the largest (a ppem of 0 or less, or
-// not a number, chooses the largest).
+// not a number, chooses the largest). This is Skia's chooseBitmapStrike,
+// which Chromium draws with: Chromium 159 shows the 128 px strike of
+// resvg's sbix case at 96 ppem, where usvg takes the largest (512 px) and
+// scales it down; Tela's render is within a mean of 0.06 levels of
+// Chromium's, resvg's reference 0.53 (ADR-332).
 func (b *bitmapGlyph) choose(ppem float32) *strikeGlyph {
 	if ppem > 0 {
 		for i := range b.strikes {

@@ -13,7 +13,8 @@ import (
 // larger than the pixels it composites: the filters move content by up to
 // their reach (blur radius, drop-shadow offset), so the surface extends that
 // far beyond the region being rendered and beyond the clip active at
-// PushLayer (the clip applies to the filtered result, not to the content).
+// PushLayer (the clip applies to the filtered result, not to the content),
+// up to filterCut beyond the destination.
 // At PopLayer the filters run over the whole surface in list order, and the
 // result is composited with the layer's opacity through the clip, exactly as
 // for a layer without filters.
@@ -127,6 +128,46 @@ func growXY(rect image.Rectangle, dx, dy int) image.Rectangle {
 	return image.Rect(rect.Min.X-dx, rect.Min.Y-dy, rect.Max.X+dx, rect.Max.Y+dy).Intersect(lim)
 }
 
+// filterCut is how far beyond the destination the surface of a filter
+// layer extends at most: as far as any one filter reaches
+// (filterSupportMax). The surface covers the pixels within the total reach
+// of the layer's filters of those it composites, which is what keeps the
+// pixels of a region those of a whole render, but each filter's reach is
+// capped, not their number nor the nesting of filter layers, whose reaches
+// add up: dozens of blurs in one layer would reach tens of thousands of
+// pixels. Cut at filterCut, a surface costs at most the destination grown
+// by it, and its pixels are still those of an uncut surface as long as the
+// reaches of a layer and the layers around it add up to at most filterCut:
+// only the content beyond it, which only filters adding up to more could
+// bring in, is lost (as resvg cuts filter regions to its canvas). Every
+// pass of every filter reads the surface as transparent beyond the cut,
+// as the GPU's single pass per axis does (blurPlaneCut). The cut is the
+// same for every region rendered, so regions still agree with whole
+// renders.
+const filterCut = filterSupportMax
+
+// FilterSurface returns the device pixels of the surface of a layer with
+// filters that composites comp, for a render whose destination is dest:
+// comp grown by rx and ry, the sum of its filters' device reaches along x
+// and y, cut filterCut beyond dest, and holding comp.
+func FilterSurface(comp image.Rectangle, rx, ry int, dest image.Rectangle) image.Rectangle {
+	return growXY(comp, rx, ry).Intersect(growXY(dest, filterCut, filterCut)).Union(comp)
+}
+
+// filterBase returns what the surfaces of filter layers are cut around
+// (FilterSurface): the destination, or inside a layer of filter graphs,
+// whose surface is rendered whole whatever the destination, that surface
+// (in filter space).
+func (r *Renderer) filterBase() image.Rectangle {
+	if n := len(r.gls); n > 0 {
+		return r.gls[n-1].surf
+	}
+	if r.dest.Empty() && r.target != nil { // a color glyph's sprite
+		return r.target.Rect
+	}
+	return r.dest
+}
+
 // pushFilterLayer starts a layer with filters; see the comment at the top of
 // this file. The state has been saved; op is the layer's 8-bit opacity.
 func (r *Renderer) pushFilterLayer(i int, c gfx.PushLayer, op uint8) {
@@ -148,16 +189,20 @@ func (r *Renderer) pushFilterLayer(i int, c gfx.PushLayer, op uint8) {
 		x, y := fs[k].reach()
 		rx, ry = rx+x, ry+y
 	}
-	region := growXY(r.region, rx, ry)
+	// It stops filterCut beyond the destination (FilterSurface), and so do
+	// the pixels that must be exact inside the layer, which the layers
+	// nested in it grow by their own reach.
+	surf := FilterSurface(comp, rx, ry, r.filterBase())
+	cut := cutSides(surf, growXY(comp, rx, ry)) // where it stops short
+	region := growXY(r.region, rx, ry).Intersect(surf)
 	bound := growXY(r.bound.Intersect(bbDev), rx, ry).Intersect(r.devBounds(r.contentBounds(i)))
 	in := region.Intersect(bound) // where the content is drawn (inside surf)
-	surf := growXY(comp, rx, ry)
 
 	mask := r.renderMask(c.Mask, comp)
 	st := &r.stack[len(r.stack)-1] // after the mask: rendering it may grow the stack
 	buf := r.getBuf(4 * surf.Dx() * surf.Dy())
 	st.layer, st.pix, st.stride, st.origin, st.surf, st.opacity = true, b.pix, b.stride, b.origin, buf, op
-	st.comp, st.surfRect, st.nf, st.blend, st.mask = comp, surf, len(fs), c.Blend, mask
+	st.comp, st.surfRect, st.nf, st.blend, st.mask, st.cut = comp, surf, len(fs), c.Blend, mask, cut
 	b.pix, b.stride, b.origin, b.cm = buf, 4*surf.Dx(), surf.Min, clipMask{}
 	b.clip, r.region, r.bound = in, region, bound
 	r.surfBounds = surf
@@ -169,16 +214,18 @@ func (r *Renderer) pushFilterLayer(i int, c gfx.PushLayer, op uint8) {
 }
 
 // applyFilters runs the device filters fs over a premultiplied surface of
-// rect's size.
-func (r *Renderer) applyFilters(pix []uint8, rect image.Rectangle, fs []devFilter) {
-	r.applyFiltersOut(pix, rect, fs, rect)
+// rect's size, cut along the sides cut (blurPlaneCut): the surface of a
+// filter layer stopped by FilterSurface short of its filters' reach, which
+// is transparent beyond them, through every pass of every filter.
+func (r *Renderer) applyFilters(pix []uint8, rect image.Rectangle, fs []devFilter, cut uint8) {
+	r.applyFiltersOut(pix, rect, fs, rect, cut)
 }
 
 // applyFiltersOut is applyFilters computing only the pixels of out (device
 // coordinates, inside rect): each filter computes the pixels that the
 // filters after it read, out grown by their reach. The other pixels of the
 // surface are left with unspecified values.
-func (r *Renderer) applyFiltersOut(pix []uint8, rect image.Rectangle, fs []devFilter, out image.Rectangle) {
+func (r *Renderer) applyFiltersOut(pix []uint8, rect image.Rectangle, fs []devFilter, out image.Rectangle, cut uint8) {
 	w, h := rect.Dx(), rect.Dy()
 	for k := range fs {
 		need := out
@@ -190,9 +237,9 @@ func (r *Renderer) applyFiltersOut(pix []uint8, rect image.Rectangle, fs []devFi
 		f := &fs[k]
 		switch f.kind {
 		case filterBlur:
-			r.blurS.blurPlaneOut(pix, 4*w, w, h, 4, rect.Min.X, rect.Min.Y, need, &f.kx, &f.ky)
+			r.blurS.blurPlaneCut(pix, 4*w, w, h, 4, rect.Min.X, rect.Min.Y, need, &f.kx, &f.ky, cut)
 		case filterDrop:
-			r.dropShadow(pix, rect, need, f)
+			r.dropShadow(pix, rect, need, f, cut)
 		case filterMatrix:
 			colorMatrix(pix, &f.m)
 		}
@@ -200,14 +247,15 @@ func (r *Renderer) applyFiltersOut(pix []uint8, rect image.Rectangle, fs []devFi
 }
 
 // dropShadow paints the blurred, offset, tinted alpha of the surface behind
-// its content: out = content over (color * blurred alpha).
-func (r *Renderer) dropShadow(pix []uint8, rect, need image.Rectangle, f *devFilter) {
+// its content: out = content over (color * blurred alpha). cut is
+// applyFilters'.
+func (r *Renderer) dropShadow(pix []uint8, rect, need image.Rectangle, f *devFilter, cut uint8) {
 	w, h := rect.Dx(), rect.Dy()
 	a := r.getBuf(w * h)
 	for i := range a {
 		a[i] = pix[4*i+3]
 	}
-	r.blurS.blurPlaneOut(a, w, w, h, 1, rect.Min.X, rect.Min.Y, need, &f.kx, &f.ky)
+	r.blurS.blurPlaneCut(a, w, w, h, 1, rect.Min.X, rect.Min.Y, need, &f.kx, &f.ky, cut)
 	c0, c1, c2, c3 := uint32(f.color[0]), uint32(f.color[1]), uint32(f.color[2]), uint32(f.color[3])
 	for i, sa := range a {
 		if sa == 0 {

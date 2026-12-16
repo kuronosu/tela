@@ -26,6 +26,9 @@ type Editor struct {
 	OnPin    func()
 	// OnDelete asks to delete the note.
 	OnDelete func()
+	// OnPrint and OnExport are the items of the Print menu: the system's
+	// print dialog, and a PDF file (print.go).
+	OnPrint, OnExport func()
 	// OnLock is the lock button: it locks the note, or locks it again
 	// while it is unlocked, or unlocks it while it is locked (the Unlock
 	// button of the placeholder is the same). LockHint, when it is not
@@ -119,6 +122,7 @@ func (e Editor) Build() tela.Node {
 				If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
 				lockButton(n, e.LockHint, e.Busy, e.OnLock),
 				pinButton(n.Pinned, e.OnPin),
+				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: e.OnPrint, OnExport: e.OnExport}),
 				kit.Tooltip{
 					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
 						OnClick: e.OnDelete, Class: "size-7 text-muted-foreground"},
@@ -313,4 +317,29 @@ func (f newFolderForm) Build() tela.Node {
 			kit.Button{Type: "submit", Disabled: !valid, Children: Text("Create")},
 		),
 	)
+}
+
+// outputMenu is the printer button of the editor's header: a menu with
+// Print… and Export as PDF…, which print.go does. A locked note that is
+// unlocked can be printed but not exported, as it cannot be saved to a
+// file.
+type outputMenu struct {
+	Locked            bool
+	OnPrint, OnExport func()
+}
+
+func (m outputMenu) Build() tela.Node {
+	mod := useCmdName()
+	return kit.Tooltip{
+		Trigger: kit.DropdownMenu[string]{
+			Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Printer, AriaLabel: "Print or export",
+				Class: "size-7 text-muted-foreground"},
+			Align: "end",
+			Items: []kit.MenuItem[string]{
+				{Key: "print", Label: "Print…", Icon: icons.Printer, Shortcut: mod + "+P", OnSelect: m.OnPrint},
+				{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Shortcut: mod + "+Shift+E", Disabled: m.Locked, OnSelect: m.OnExport},
+			},
+		},
+		Content: Text("Print or export"), Placement: "bottom",
+	}
 }

@@ -14,8 +14,27 @@ func (b *Builder) Marker(id uint32) {
 	if b.suppressed() {
 		return
 	}
-	b.record(Marker{id}, b.clip)
+	b.record(Marker{ID: id}, b.clip)
 }
+
+// BracketMarker records a Bracket, a marker that AppendList hands to its
+// callback even inside a hidden block, where what the callback records is
+// dropped: a pair of them at the same depth, an opening and a closing one,
+// can open blocks around what is between them and close them, which stays
+// balanced when the blocks are hidden (their callback can ask Hidden).
+// Like Marker, it is not recorded inside a hidden block.
+func (b *Builder) BracketMarker(id uint32) {
+	b.begin()
+	if b.suppressed() {
+		return
+	}
+	b.record(Bracket{ID: id}, b.clip)
+}
+
+// Hidden reports whether what is recorded now is dropped: the innermost
+// open block is hidden (a clip that leaves nothing, a layer that shows
+// nothing, or a block inside one).
+func (b *Builder) Hidden() bool { return b.suppressed() }
 
 // SetTag sets the tag of the commands recorded from now on (see
 // DisplayList.Tag; push and pop pairs carry the tag of their push) and
@@ -35,11 +54,11 @@ func (b *Builder) SetTag(tag uint32) uint32 {
 // like the Builder methods do. Every recorded command gets the current tag
 // and, as its source (DisplayList.Source), its index in dl.
 //
-// For each Marker of dl that is not hidden, marker is called with the
-// marker, at its place: what it records (usually another AppendList,
-// possibly inside pushes it opens and closes) stands for the marker. While
-// it runs, commands recorded directly have source -1. A nil marker drops
-// the markers.
+// For each Marker of dl that is not hidden, and each Bracket (as the
+// Marker with its ID), marker is called with the marker, at its place: what it records (usually
+// another AppendList, possibly inside pushes it opens and closes) stands for
+// the marker. While it runs, commands recorded directly have source -1. A
+// nil marker drops the markers.
 func (b *Builder) AppendList(dl *DisplayList, marker func(Marker)) {
 	if dl == nil {
 		return
@@ -87,11 +106,18 @@ func (b *Builder) AppendList(dl *DisplayList, marker func(Marker)) {
 			b.PopLayer()
 		case Marker:
 			b.begin()
-			if b.suppressed() || marker == nil {
+			if marker == nil || b.suppressed() {
 				continue
 			}
 			b.src = -1
 			marker(c)
+		case Bracket:
+			b.begin()
+			if marker == nil {
+				continue
+			}
+			b.src = -1
+			marker(Marker(c))
 		}
 	}
 }
@@ -124,4 +150,77 @@ func (d *DisplayList) backdropRead(i int) Rect {
 func (b *Builder) appendBounds(m Affine, r Rect) (Rect, bool) {
 	r = m.TransformRect(r).Intersect(b.clip)
 	return r, !r.Empty()
+}
+
+// Replay records the commands [from, to) of dl with the Builder's methods,
+// which compute their bounds, closing at the end the blocks left open;
+// edit, when not nil, may change the PushLayers (k is their index in dl).
+// Markers are dropped. A renderer that draws part of a list elsewhere (the
+// PDF writer's fallbacks, the GPU's filter graphs) records it with Replay.
+func (b *Builder) Replay(dl *DisplayList, from, to int, edit func(k int, l PushLayer) PushLayer) {
+	depth := b.Depth()
+	var open []uint8
+	for k := max(from, 0); k < to && k < dl.Len(); k++ {
+		switch c := dl.At(k).(type) {
+		case FillRect:
+			b.FillRect(c.Rect, c.Paint)
+		case FillRRect:
+			b.FillRRect(c.RRect, c.Paint)
+		case FillPath:
+			b.FillPath(c.Path, c.Rule, c.Paint)
+		case StrokePath:
+			b.StrokePath(c.Path, c.Style, c.Paint)
+		case DrawImage:
+			b.DrawImage(c.Image, c.Src, c.Dst, c.Sampling)
+		case DrawShadow:
+			b.DrawShadow(c)
+		case DrawGlyphRun:
+			b.DrawGlyphRun(c)
+		case BackdropFilter:
+			b.BackdropFilterOpacity(c.Shape, c.Opacity, c.Filters...)
+		case PushClipRect:
+			b.PushClipRect(c.Rect)
+			open = append(open, 'c')
+		case PushClipRRect:
+			b.PushClipRRect(c.RRect)
+			open = append(open, 'c')
+		case PushClipPath:
+			b.PushClipPath(c.Path, c.Rule)
+			open = append(open, 'c')
+		case PushTransform:
+			b.PushTransform(c.Affine)
+			open = append(open, 't')
+		case PushLayer:
+			if edit != nil {
+				c = edit(k, c)
+			}
+			if c.Mask.List != nil {
+				b.PushMaskLayer(c.Mask, c.Opacity, c.Blend, c.Filters...)
+			} else {
+				b.PushLayer(c.Opacity, c.Blend, c.Filters...)
+			}
+			open = append(open, 'l')
+		case PopClip, PopTransform, PopLayer:
+			if len(open) == 0 {
+				continue // its push was before from
+			}
+			replayPop(b, open[len(open)-1])
+			open = open[:len(open)-1]
+		}
+	}
+	for len(open) > 0 && b.Depth() > depth {
+		replayPop(b, open[len(open)-1])
+		open = open[:len(open)-1]
+	}
+}
+
+func replayPop(b *Builder, kind uint8) {
+	switch kind {
+	case 'c':
+		b.PopClip()
+	case 't':
+		b.PopTransform()
+	case 'l':
+		b.PopLayer()
+	}
 }

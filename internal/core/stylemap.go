@@ -87,6 +87,9 @@ func (t *Tree) restyle(el *Element) {
 	if el.node.d.chrome {
 		chromeStyle(cs) // the fallback title bar (chrome.go)
 	}
+	if sp := el.node.d.snap; sp != nil && sp.inherit {
+		inheritOnly(cs) // an ancestor of a printed element (printsnap.go)
+	}
 	old := bx.cs
 	// before is the style the animations start from (beforeChange); old
 	// is what the rest compares with: the structure, the children's

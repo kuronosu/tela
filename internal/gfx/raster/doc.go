@@ -31,10 +31,12 @@
 //     approach of font-rs and vello_cpu): each line adds, per row and per
 //     cell, the signed area to its right to an accumulation row whose prefix
 //     sum is the winding-weighted coverage a. NonZero uses min(1, |a|) and
-//     EvenOdd uses |a - 2*round(a/2)|. Both are exact where edges do not
-//     cross inside a pixel; where they do, the accumulated value mixes the
-//     windings of the sub-pixel regions (as in every area-accumulation
-//     rasterizer) and EvenOdd can differ slightly from the true area.
+//     EvenOdd uses |a - 2*round(a/2)|. That is the exact area where a pixel
+//     sees the windings 0 and 1 (or -1), or only covered ones. Where
+//     contours overlap inside a pixel (windings 0 and 2, or 1 and -1), the
+//     rows concerned are swept with a running winding, as Skia's analytic
+//     rasterizer does, and those pixels take the area of the union, the
+//     part inside the fill rule (union.go, ADR-325).
 //   - Axis-aligned rectangles (under transforms that keep them axis-aligned)
 //     take a fast path whose coverage, the product of the horizontal and
 //     vertical overlaps on the same 1/256 grid, is bit-identical to the path
@@ -48,9 +50,8 @@
 //   - Strokes (StrokePath) are turned into outlines by gfx.Path.Stroke in
 //     local space, with a tolerance of FlattenTolerance divided by the
 //     transform's largest scale, and filled with NonZero. The outline
-//     self-overlaps; where a winding-2 region meets the outside inside one
-//     pixel, min(1, |a|) overestimates that pixel (measured: one pixel of a
-//     tight curve, 72 levels; see TestStrokeCoverage).
+//     overlaps itself (inner joins, the inner sides of curves): its
+//     coverage is that of the union (see TestStrokeCoverage).
 //
 // # Paints, clips and layers
 //
@@ -244,9 +245,10 @@
 //   - A layer with filters renders its content over the region grown by the
 //     filters' device reach (DisplayList.Visit grows the root-space region
 //     by LayerReach likewise), and every pass of every filter runs over the
-//     composited pixels grown by the total reach, so the values a pass reads
-//     never depend on the region. A region therefore costs its area grown by
-//     the reach: tiles under a large blur redo work their neighbors do too.
+//     composited pixels grown by the total reach, cut at a fixed distance
+//     beyond the destination (filterCut, transparent beyond for every
+//     pass), so the values a pass reads never depend on the region. A region therefore costs its area grown by the
+//     reach: tiles under a large blur redo work their neighbors do too.
 //   - Shadows cut their Gaussian at a fixed number of standard deviations
 //     and choose their quadrature nodes from the geometry alone; the zone a
 //     region evaluates only limits which pixels are computed.
@@ -396,5 +398,6 @@
 //
 // # Markers
 //
-// gfx.Marker, a placeholder of composed lists, paints nothing.
+// gfx.Marker and gfx.Bracket, placeholders of composed lists, paint
+// nothing.
 package raster

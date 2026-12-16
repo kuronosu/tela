@@ -592,6 +592,12 @@ func (t *Tree) syncStyleInputs(el *Element, old, d *desc) {
 		}
 		t.markAutoDir(el.parent)
 		t.dirChanged(el) // UseDirection readers (direction.go)
+		if (old.dir == dirNone) != (d.dir == dirNone) && bx.inPara != nil {
+			// An inline element with a Dir isolates its text, in any
+			// direction: its paragraph is assembled again, even when its
+			// style stays the same (paraAssembler.openInline).
+			t.markBoxes(el)
+		}
 	}
 	if !slices.Equal(old.classes, d.classes) {
 		bx.classesDirty = true

@@ -31,13 +31,45 @@ their original copyright notice. Add one section per source project.
 - **Source:** https://github.com/linebender/resvg (`crates/usvg/src/parser`, commit 5192641, design reference)
 - **License:** Apache-2.0 OR MIT, Copyright 2018 the Resvg Authors
 - **Used in:** `internal/svg/`
-- **Notes:** Design reference only, for the normalization rules of static SVG (`use` and `symbol` instancing and recursion checks, the attributes and stops gradients take from their `href` chains, units, invalid geometry and references). No source was copied: the parser, the cascade and the converters are written from scratch against SVG 2 and CSS, and follow Chromium (the test oracle) where the two differ. The test SVGs in `internal/svg/testdata/chromium/cells` are written for Tela, not taken from resvg's test suite. Listed here as a courtesy to the project.
+- **Notes:** Except for the ports listed below, design reference only, for the normalization rules of static SVG (`use` and `symbol` instancing and recursion checks, the attributes and stops gradients take from their `href` chains, units, invalid geometry and references). The parser, the cascade and the other converters are written from scratch against SVG 2 and CSS, and follow Chromium (the test oracle) where the two differ. The test SVGs in `internal/svg/testdata/chromium/cells` are written for Tela, not taken from resvg's test suite.
+- **Notes (text, ADR-321):** The text of `internal/svg` is ported from usvg 0.51.0 (crates.io): `text.go` from `parser/svgtree/text.rs` (white space: `trim_text`, `trim_text_nodes`, `tref`) and `parser/text.rs` (chunks and spans, the position and rotate lists, decorations, baseline shifts, the font of a span); `textlayout.go` from `text/layout.rs` (`form_glyph_clusters`, `apply_letter_spacing`, `apply_word_spacing`, `apply_length_adjust`, `resolve_clusters_positions_horizontal`, `resolve_baseline`, the alignment baseline shifts, decorations and bounding boxes, `apply_writing_mode`); `textpath.go` from `resolve_clusters_positions_path`. Each file keeps the Resvg Authors' copyright header. Diverges from usvg: shaping, font matching and fallback are package text's (each font run shaped separately, as Chromium does, where usvg shapes a whole chunk with every span's font); a span's box takes only its own clusters (as the test suite's newer references do); `direction: rtl` sets the base direction and turns `text-anchor` around (SVG 2, Chromium; usvg ignores it); the default font size is 16 (Chromium's medium; usvg's is 12). The path measure of `textPath` is Tela's.
+- **Notes (filters, ADR-322):** `internal/svg/filter.go` is ported from usvg 0.51.0's `parser/filter.rs` (filter and primitive regions, inputs and named results, the attributes of every primitive, the CSS filter functions) and its reference cycle search, keeping the Resvg Authors' copyright header. Where resvg's reference images of the test suite differ from that code (an invalid `url()` in a filter list makes the property ignored; a filter `href` to another element ends the chain), Tela follows the images.
+- **Notes (images, markers and cycles, ADR-323):** ported from usvg 0.51.0: the angles of `marker.go` from `parser/marker.rs` (`calc_vertex_angles`, `start_tangent`, `end_tangent`, `calc_angle`, `get_subpath_start`, `get_prev_vertex`) and its rect and ellipse paths from `parser/shapes.rs`; `refs.go` from the cycle search of `parser/svgtree/parse.rs` (`CycleSearch`, `references`, `for_each_content_descendant`, `push_references`), following a `use` into its target where usvg has copied it; `fitImage` of `image.go` from `parser/image.rs` and `tree/geom.rs` (`fit_view_box`, `aligned_pos`); and, from earlier work, `conditionsPass` of `convert.go` from `parser/switch.rs` and `namedFontSize` of `textprops.go` from `parser/units.rs`. Each carries the Resvg Authors' copyright notice.
+- **Notes (gaps, ADR-329):** ported from resvg 0.51.0: `linear_rgb_stops` of `crates/resvg/src/path.rs` (`linearRGBStops` in `internal/svg/gradient.go`, the stops of a `color-interpolation: linearRGB` gradient) and the sRGB to linearRGB table of `mask.rs` (computed, in `linearRGBGraph` of `internal/svg/clipmask.go`).
+
+## svgtypes
+
+- **Source:** https://github.com/linebender/svgtypes (0.16.2 on crates.io)
+- **License:** Apache-2.0 OR MIT, Copyright 2018 the SVG Types Authors
+- **Used in:** `internal/svg/marker.go`
+- **Notes:** `parsePaintOrder` is ported from `paint_order.rs` (Copyright 2022), keeping the copyright header.
+
+## tiny-skia
+
+- **Source:** https://github.com/linebender/tiny-skia (tiny-skia-path 0.11.4 on crates.io), a port of Skia
+- **License:** BSD-3-Clause, Copyright 2006 The Android Open Source Project, 2020 Yevhenii Reizner
+- **Used in:** `internal/svg/strokelinear.go`
+- **Notes:** Ported from `stroker.rs` (`check_cubic_linear`, `cubic_in_line`, `check_quad_linear`, `quad_in_line`, `pt_to_line`) and `path_geometry.rs` (`find_cubic_max_curvature`, `formulate_f1_dot_f2`, `solve_cubic_poly`, `find_quad_max_curvature`, `find_unit_quad_roots`): SVG curves whose control points lie along a line are stroked as lines through their points of maximum curvature, as Skia (Chromium) and resvg stroke them. Diverges: products are rounded explicitly (ADR-041), cosines, arc cosines and cube roots come from `internal/fmath`, and the lines between the reduction points take the shape's join instead of round ones.
+
+## filtra (ported code)
+
+- **Source:** https://github.com/LaurenzV/filtra (0.1.1 on crates.io: crates filtra, filtra_core, filtra_kernels)
+- **License:** Apache-2.0 OR MIT, Copyright the filtra Authors
+- **Used in:** `internal/gfx/raster/graphrun.go`, `graphops.go`, `graphlight.go`
+- **Notes:** resvg's filter engine. Ported: the planning of a graph (subregions, color space conversions through 8-bit tables, which primitives keep their input's space), and the arithmetic of the primitives (composite arithmetic rounding, component transfer, color matrix, convolution, morphology, displacement, tile, offset, lighting with Sobel normals and light cone, turbulence from the SVG 1.1 reference code). Diverges: blurs above a standard deviation of 20 use the rasterizer's box and downsampled kernels; morphology uses a van Herk running extreme; filter space follows the rasterizer's device transform, and the resolution is lowered against Tela's cost limits; float to integer conversions saturate so that results are the same on every architecture.
+
+## unicode-vo
+
+- **Source:** https://crates.io/crates/unicode-vo (0.1.0)
+- **License:** MIT OR Apache-2.0, Copyright 2018 Reizner Evgeniy
+- **Used in:** `internal/svg/vertical_tables.go`
+- **Notes:** The table of characters whose Unicode Vertical_Orientation is U (upright), generated from the crate's `lib.rs` (Unicode's VerticalOrientation data) as merged ranges, keeping the copyright line. Used for upright glyphs in vertical SVG text, as usvg does.
 
 ## kurbo
 
 - **Source:** https://github.com/linebender/kurbo (v0.13.1, commit 9366cda)
 - **License:** Apache-2.0 OR MIT
-- **Used in:** `internal/gfx/flatten.go`, `internal/gfx/arc.go`, `internal/gfx/stroke.go`, `internal/gfx/dash.go`
+- **Used in:** `internal/gfx/flatten.go`, `internal/gfx/arc.go`, `internal/gfx/stroke.go`, `internal/gfx/dash.go`, `kurboArcs` in `internal/svg/geom.go`
 - **Notes:** Ported from `bezpath.rs` (`flatten`), `quadbez.rs` (`estimate_subdiv`, `determine_subdiv_t`, the parabola-integral approximations), `cubicbez.rs` (`to_quads`, `subsegment`) and `arc.rs` (`Arc::append_iter`, `sample_ellipse`). Diverges from kurbo in `Flatten`: it works on float64 internally and emits float32 points; it spends 90% of the tolerance as a safety margin; it splits cubics at inflections and sharp turns (near-cusps) before subdividing, because kurbo's own output exceeds the tolerance across strong inflections and at cusp tips; and it emits the turning point of collinear curves that fold back on themselves. Each ported file keeps the Kurbo Authors' copyright header.
 - **Notes (stroking):** `Path.Stroke` follows `stroke.rs` (`stroke`, `StrokeCtx::do_join`, `finish`, `finish_closed`, `round_cap`, `square_cap`: forward and backward offset paths, miter point and limit test, caps) and the `PathSeg::tangents` rule of `bezpath.rs`; dashing follows `stroke.rs` (`dash`, `DashIterator`: offset normalization, per-subpath restart, joining the dash that runs through the start of a closed subpath with the first one). Diverges from kurbo: curves are flattened (with `Flatten`'s algorithm) and stroked as polylines with round joins between their pieces, instead of fitting cubics to the offset curve (`offset_cubic`, `fit_to_bezpath_opt`); the first or last piece of a curve at a butt/square cap or a miter/bevel join is skewed onto the true end normal, splitting the curve near that end when needed; inner joins go through the center point unless the inner miter point is provably covered by both adjacent pieces, so the NonZero winding never drops to zero inside the stroke; round joins and caps are emitted as polygons (by angle bisection) and the output contains only lines; the tolerance is respected everywhere (kurbo uses a fixed 1e-3 for joins and caps); zero-length subpaths and zero-length dashes draw SVG dots with round or square caps; arc lengths use adaptive Gauss-Legendre quadrature instead of kurbo's `arclen`/`inv_arclen`; dashes are emitted in path order (no stash reordering); a pattern that would produce more than 65536 dashes is ignored.
 

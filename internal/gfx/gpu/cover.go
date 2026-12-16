@@ -50,8 +50,14 @@ type coverShape struct {
 	// pieces are the parts of rel that hold coverage (pieces.go), made
 	// when the shape is first drawn.
 	pieces []coverPiece
-	used   uint64
-	idle   uint16
+	// edge is the shape drawn from the boundary of its union, when it was
+	// (edges.go), and atlas says that its edges cannot draw it: without
+	// either, only layers that take the atlas for every shape (state.exact)
+	// drew it, which says nothing of how to draw it elsewhere.
+	edge  *edgeShape
+	atlas bool
+	used  uint64
+	idle  uint16
 }
 
 // coverSrc says where the pixels of an instance's own atlas tile come
@@ -68,10 +74,14 @@ type coverSrc struct {
 	full  bool
 	rows  bool
 	// ...or a part of a picture in memory, whose first pixel is the device
-	// pixel org, with stride bytes per row.
+	// pixel org, with stride bytes per row...
 	pix    []uint8
 	org    image.Point
 	stride int
+	// ...or, with edges, no picture: the coverage is computed from count
+	// edges of Frame.Edges from first on (edges.go).
+	edges        bool
+	first, count int
 }
 
 // pathPixels returns the device pixels the path can touch under m: those
@@ -108,24 +118,30 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	}
 	// A float32 minus its whole part is a float32.
 	fm := gfx.Affine{m[0], m[1], m[2], m[3], float32(tx - ix), float32(ty - iy)}
-	key := coverKey{path: r.pathID(p), rule: rule, tol: math.Float32bits(raster.FlattenTolerance)}
-	for i, v := range fm {
-		key.m[i] = math.Float32bits(v)
+	org := image.Pt(int(ix), int(iy))
+	r.edge.keyed, r.edge.looked, r.edge.stroked = false, false, false
+	if !st.exact && e.coverEdges(p, rule, style, pe, st, org, &fm) {
+		r.edge.outline = gfx.Path{}
+		return
 	}
-	if style != nil {
-		key.style, key.rule = r.styleID(style), gfx.NonZero
+	key := r.edge.key
+	if !r.edge.keyed {
+		key = r.shapeKey(p, rule, style, &fm)
 	}
 	sh := r.shapes[key]
 	if sh == nil {
-		sh = &coverShape{id: r.newID(), m: fm, path: p, rule: key.rule}
-		if style != nil {
-			sh.path = r.masker.StrokeOutline(p, *style, fm)
+		outline := p
+		switch {
+		case r.edge.stroked:
+			outline = r.edge.outline // coverEdges computed it
+		case style != nil:
+			outline = r.masker.StrokeOutline(p, *style, fm)
 		}
-		sh.rel = pathPixels(&fm, sh.path)
-		r.shapes[key] = sh
+		sh = r.coverShapeOf(key, outline, &fm)
 	}
+	r.edge.outline = gfx.Path{}
 	sh.used = r.frame
-	org := image.Pt(int(ix), int(iy))
+	sh.atlas = sh.atlas || !st.exact // coverEdges did not draw it
 	vis := st.scissor.Sub(org).Intersect(sh.rel)
 	if vis.Empty() {
 		return
@@ -154,8 +170,47 @@ func (e *Encoder) cover(m *gfx.Affine, p gfx.Path, rule gfx.FillRule, style *gfx
 	e.image = 0
 }
 
-// fullTile is the entry of a piece known to be covered entirely.
-var fullTile = atlasEntry{state: tileFull}
+// shapeKey returns the key of the coverage of the path p filled with rule,
+// or stroked with style, under fm (a transform without the whole pixels of
+// its translation).
+func (r *resources) shapeKey(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeStyle, fm *gfx.Affine) coverKey {
+	return r.shapeKeyOf(r.pathID(p), rule, style, fm)
+}
+
+// shapeKeyOf is shapeKey for the path numbered id.
+func (r *resources) shapeKeyOf(id uint64, rule gfx.FillRule, style *gfx.StrokeStyle, fm *gfx.Affine) coverKey {
+	key := coverKey{path: id, rule: rule, tol: math.Float32bits(raster.FlattenTolerance)}
+	for i, v := range fm {
+		key.m[i] = math.Float32bits(v)
+	}
+	if style != nil {
+		key.style, key.rule = r.styleID(style), gfx.NonZero
+	}
+	return key
+}
+
+// coverShapeOf returns the shape of key, made for the path outline (the
+// path filled: a stroke's outline, which the shape keeps a copy of, since
+// the Masker's may be its scratch) under fm if the atlas has none.
+func (r *resources) coverShapeOf(key coverKey, outline gfx.Path, fm *gfx.Affine) *coverShape {
+	sh := r.shapes[key]
+	if sh == nil {
+		if key.style != 0 {
+			outline = outline.Clone()
+		}
+		sh = &coverShape{id: r.newID(), m: *fm, path: outline, rule: key.rule}
+		sh.rel = pathPixels(fm, outline)
+		r.shapes[key] = sh
+	}
+	return sh
+}
+
+// fullTile is the entry of a piece known to be covered entirely, and
+// edgeTile that of one whose coverage is computed from edges.
+var (
+	fullTile = atlasEntry{state: tileFull}
+	edgeTile = atlasEntry{state: tileEdges}
+)
 
 // picture encodes a picture in memory: a glyph's mask (pix holds the
 // coverage of the device pixels rect, painted with pe) or, when pe is nil,
@@ -202,8 +257,11 @@ func (e *Encoder) picture(key atlasKey, rect image.Rectangle, pix []uint8, st *s
 func (e *Encoder) acquire(s *coverSrc) *atlasEntry {
 	r := e.res
 	a := &r.atlas[s.atlas]
-	if s.full {
+	switch {
+	case s.full:
 		return &fullTile
+	case s.edges:
+		return &edgeTile
 	}
 	if ent := a.get(&s.key, r.frame); ent != nil {
 		return ent
@@ -306,11 +364,7 @@ func (e *Encoder) flush(ai int) {
 func (r *resources) bound() {
 	const limit = 1 << 14
 	if len(r.shapes) > limit {
-		for k, s := range r.shapes {
-			if s.used+1 < r.frame {
-				delete(r.shapes, k)
-			}
-		}
+		r.dropShapes()
 	}
 	if len(r.maskIDs) > limit {
 		for k, m := range r.maskIDs {

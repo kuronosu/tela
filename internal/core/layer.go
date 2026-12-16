@@ -138,6 +138,12 @@ type layer struct {
 	// clipping ancestor), sc the stacking context that painted it; nil for
 	// other layers.
 	hoist, sc *Box
+	// outl reports a chunk opened for an outline item (hoist: its box)
+	// by its outline root (sc) (paint.go, "Outlines").
+	outl bool
+	// upright reports a group of a printed tree that no transform applies
+	// to: the pages it is not on skip it (print.go: appendPrinted).
+	upright bool
 	// kids are the layers whose markers its list holds, in order; pool
 	// holds the old kids while it is recorded, pi the next one to look at.
 	kids, pool []*layer
@@ -191,7 +197,7 @@ type layerState struct {
 	// placing the boxes first.
 	needFull, needPlace bool
 	// noCull records every box (tests: the culling must not change the
-	// pixels).
+	// pixels; pages, print.go).
 	noCull bool
 	free   []*gfx.Builder
 	// freeIDs are the ids of freed layers, dead the layers that the
@@ -451,9 +457,10 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 		interest = p.interestOf(space)
 	}
 	cull := p.cull && kind != layerDeferred // everything in a deferred layer is recorded
+	outl := p.outlining && kind == layerChunk
 	var l *layer
 	if up != nil && len(up.pool) > 0 {
-		l = up.take(kind, box, space, lead, hoist)
+		l = up.take(kind, box, space, lead, hoist, outl)
 	}
 	if l == nil && kind == layerGroup {
 		l = p.adopt(box, space)
@@ -471,7 +478,8 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 			box.glayer = l
 		}
 	}
-	l.parent, l.lead, l.hoist, l.up = p.space, lead, hoist, up
+	l.parent, l.lead, l.hoist, l.up, l.outl = p.space, lead, hoist, up, outl
+	l.upright = p.t.pr != nil && kind == layerGroup && box.parent.upright()
 	if up != nil {
 		up.kids = append(up.kids, l)
 	}
@@ -617,6 +625,10 @@ func (t *Tree) composite() *gfx.DisplayList {
 // composeLayer appends the layer of marker m where it stands.
 func (t *Tree) composeLayer(m gfx.Marker) {
 	L := &t.lay
+	if m.ID&printDecorMark != 0 {
+		t.composeDecor(m.ID) // the decorations of a box on pages (print.go)
+		return
+	}
 	if int(m.ID) >= len(L.layers) {
 		return
 	}
@@ -639,6 +651,27 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 	L.compCur = idx
 	switch l.kind {
 	case layerChunk:
+		if t.pr != nil {
+			// A page shows its part of the document, and the bands of
+			// the table headers and footers it repeats (print.go).
+			if parts := t.printSlices(l); parts != nil {
+				for i := range parts {
+					sl := &parts[i]
+					dl := l.dl
+					if sl.list != nil {
+						dl = sl.list // the fragments below the page's part
+					}
+					t.pr.cur = sl
+					b.PushClipRect(sl.clip)
+					b.PushTransform(gfx.Translate(in.d.X, in.d.Y+sl.dy))
+					t.appendPrinted(dl)
+					b.PopTransform()
+					b.PopClip()
+				}
+				t.pr.cur = nil
+				break
+			}
+		}
 		// A sticky or floating space's chunk always has its translation,
 		// so that the damage sees it move when its offset starts or stops
 		// (a pushed block bounds its content, damage.go).
@@ -656,6 +689,10 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 		b.AppendList(l.dl, L.marker)
 		p.popEffects(pops)
 	default:
+		if l.upright {
+			t.appendPrinted(l.dl)
+			break
+		}
 		b.AppendList(l.dl, L.marker)
 	}
 	b.SetTag(prevTag)

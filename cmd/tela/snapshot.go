@@ -15,6 +15,7 @@ import (
 const snapshotUsage = `Usage:
 
 	tela snapshot [--size WxH] [--scale N] [--dark] [--preview NAME] [-o out.png] <pkg>
+	tela snapshot --pdf out.pdf [--dark] [--preview NAME] <pkg>
 	tela snapshot --film SPAN [--every DUR] [--apng film-anim.png] [--click LOC | --hover LOC | --press KEY] [flags] <pkg>
 
 Renders a package's screen headlessly, with Tela's own renderer and fonts
@@ -102,6 +103,11 @@ Flags:
 	--every DUR      with --film: the time between frames (default 50ms;
 	                 at least 1ms). Browsers play an animated PNG's frames
 	                 shorter than 20 ms slower
+	--pdf file       write the screen laid out on Letter pages without
+	                 margins as a PDF instead of a PNG, as tela.ExportPDF
+	                 does (the print: classes apply; light unless --dark,
+	                 the App or the preview sets a color scheme). Without
+	                 -o, --film, --size or --scale
 	--apng file      with --film: also write the animated PNG
 	--click LOC      with --film: film what a click on the element starts
 	--hover LOC      with --film: film what moving the pointer over it starts
@@ -114,6 +120,7 @@ type snapshotOptions struct {
 	renderOptions
 	Out  string
 	APNG string // with Film: the animated PNG to write
+	PDF  string // the PDF to write instead of the PNG
 	// ActArg is the flag's value of the action, for the output.
 	ActArg string
 }
@@ -123,12 +130,15 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 	opts := snapshotOptions{Out: "snapshot.png"}
 	var size, film, every, click, hover, press string
 	outSet := false
+	var flags *flag.FlagSet
 	pkg, err := parseFlags("snapshot", args, func(fs *flag.FlagSet) {
+		flags = fs
 		opts.register(fs, &size, true)
 		fs.Func("o", "", func(v string) error { opts.Out, outSet = v, true; return nil })
 		fs.StringVar(&film, "film", "", "")
 		fs.StringVar(&every, "every", "", "")
 		fs.StringVar(&opts.APNG, "apng", "", "")
+		fs.StringVar(&opts.PDF, "pdf", "", "")
 		fs.StringVar(&click, "click", "", "")
 		fs.StringVar(&hover, "hover", "", "")
 		fs.StringVar(&press, "press", "", "")
@@ -143,6 +153,16 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 	if outSet && opts.Out == "" {
 		return opts, errors.New("empty -o: give an output file such as -o snapshot.png")
 	}
+	given := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	switch {
+	case given["pdf"] && opts.PDF == "":
+		return opts, errors.New("empty --pdf: give an output file such as --pdf out.pdf")
+	case given["pdf"] && (outSet || film != ""):
+		return opts, errors.New("--pdf writes the PDF instead of the PNG: give --pdf alone, without -o or --film")
+	case given["pdf"] && (given["size"] || given["scale"]):
+		return opts, errors.New("--pdf writes the screen on Letter pages, not in a window: give --pdf without --size or --scale")
+	}
 	if film == "" {
 		switch {
 		case every != "":
@@ -154,14 +174,14 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 		}
 		return opts, nil
 	}
-	given := 0
+	acts := 0
 	for _, v := range []string{click, hover, press} {
 		if v != "" {
-			given++
+			acts++
 		}
 	}
 	switch {
-	case given > 1:
+	case acts > 1:
 		return opts, errors.New("a film starts with one action: give one of --click, --hover and --press")
 	case click != "" || hover != "":
 		op, v := "click", click
@@ -211,19 +231,23 @@ func runSnapshot(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// snapshot renders opts.Pkg to opts.Out.
+// snapshot renders opts.Pkg to opts.Out, or, laid out on pages, to opts.PDF.
 func snapshot(opts snapshotOptions, stdout, stderr io.Writer) error {
-	out, err := filepath.Abs(opts.Out)
+	out, err := outputFile(opts.Out, "snapshot.png")
 	if err != nil {
 		return err
-	}
-	if st, err := os.Stat(out); err == nil && st.IsDir() {
-		return fmt.Errorf("%s is a directory; give a file name such as %s", out, filepath.Join(out, "snapshot.png"))
 	}
 	if opts.Film > 0 {
 		return snapshotFilm(opts, out, stdout, stderr)
 	}
-	res, err := runInPackage(modeSnapshot, opts.renderOptions, "png", stderr)
+	mode, ext := modeSnapshot, "png"
+	if opts.PDF != "" {
+		if out, err = outputFile(opts.PDF, "snapshot.pdf"); err != nil {
+			return err
+		}
+		mode, ext = modePDF, "pdf"
+	}
+	res, err := runInPackage(mode, opts.renderOptions, ext, stderr)
 	if err != nil {
 		return err
 	}
@@ -232,6 +256,19 @@ func snapshot(opts snapshotOptions, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "wrote %s%s\n", out, res.describe())
 	return nil
+}
+
+// outputFile returns the absolute path of an output file, which must not be
+// a directory; name is the example file name of the error.
+func outputFile(path, name string) (string, error) {
+	out, err := filepath.Abs(path)
+	if err != nil {
+		return "", err
+	}
+	if st, err := os.Stat(out); err == nil && st.IsDir() {
+		return "", fmt.Errorf("%s is a directory; give a file name such as %s", out, filepath.Join(out, name))
+	}
+	return out, nil
 }
 
 // describe returns ` (preview "Login"; others: Settings)` for a Previews

@@ -563,7 +563,7 @@ func TestPaintFallbacks(t *testing.T) {
 	got := dump(t, src, Options{})
 	for _, want := range []string{
 		"paint=#11223380",
-		"paint=#00ff00",
+		"paint=tile(6x6 1 commands", // a pattern draws: its fallback is not used
 		"paint=#0000ff",
 		"paint=#00ffff",
 	} {
@@ -602,7 +602,7 @@ func TestGradientResolution(t *testing.T) {
 
 func TestUnpremultipliedStops(t *testing.T) {
 	tm := []stopTmpl{{off: 0, c: gfx.Color{R: 1, G: 1, B: 1, A: 1}}, {off: 1, c: gfx.Color{A: 0}}}
-	stops := finishStops(tm, gfx.Black)
+	stops := finishStops(tm, gfx.Black, false)
 	if len(stops) < 3 {
 		t.Fatalf("no intermediate stops: %v", stops)
 	}
@@ -626,7 +626,7 @@ func TestUnpremultipliedStops(t *testing.T) {
 		}
 	}
 	// Equal alphas or equal colors need nothing.
-	if n := len(finishStops([]stopTmpl{{off: 0, c: gfx.Color{R: 1, A: 1}}, {off: 1, c: gfx.Color{B: 1, A: 1}}}, gfx.Black)); n != 2 {
+	if n := len(finishStops([]stopTmpl{{off: 0, c: gfx.Color{R: 1, A: 1}}, {off: 1, c: gfx.Color{B: 1, A: 1}}}, gfx.Black, false)); n != 2 {
 		t.Errorf("%d stops for equal alphas", n)
 	}
 }

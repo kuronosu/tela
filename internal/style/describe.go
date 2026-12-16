@@ -424,6 +424,7 @@ func descInitStatic() {
 		"inline": ds("display", "inline"), "flex": ds("display", "flex"),
 		"inline-flex": ds("display", "inline-flex"), "grid": ds("display", "grid"),
 		"inline-grid": ds("display", "inline-grid"), "contents": ds("display", "contents"),
+		"table-header-group": ds("display", "table-header-group"), "table-footer-group": ds("display", "table-footer-group"),
 		"flow-root": ds("display", "flow-root"), "hidden": ds("display", "none"),
 		"static": ds("position", "static"), "fixed": ds("position", "fixed"),
 		"absolute": ds("position", "absolute"), "relative": ds("position", "relative"),
@@ -1413,7 +1414,8 @@ func descInitVariantWords() {
 		"odd": "on odd children", "even": "on even children",
 		"dark": "in dark mode", "motion-reduce": "when the user prefers reduced motion",
 		"motion-safe": "unless the user prefers reduced motion", "contrast-more": "in high contrast",
-		"rtl": "in right-to-left text", "ltr": "in left-to-right text",
+		"print": "when printed or exported to PDF (@media print)",
+		"rtl":   "in right-to-left text", "ltr": "in left-to-right text",
 		"starting": "on the first frame (@starting-style)",
 	}
 }

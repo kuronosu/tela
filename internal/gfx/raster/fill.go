@@ -27,20 +27,17 @@ const (
 // curve and the polyline that replaces it before rasterization.
 var FlattenTolerance float32 = 0.1
 
-// fix snaps a device coordinate, already clamped to ±coordLimit, to the
-// fixed-point grid (round half up). v*one is exact.
-func fix(v float64) int64 { return int64(math.Floor(v*one + 0.5)) }
-
 // cov8 converts an area in units of 1/65536 square pixels (0..65536) to an
 // 8-bit coverage, rounding to nearest.
 func cov8(a int64) uint8 { return uint8((a*255 + 1<<15) >> 16) }
 
 // edge is a line of the path being filled, in fixed point, oriented
 // downward: y0 < y1. dir is +1 if the original line went down, -1 if it went
-// up.
+// up. chain numbers the monotone chains of the path: consecutive lines of a
+// subpath that go the same way share it (union.go).
 type edge struct {
 	x0, y0, x1, y1 int64
-	dir            int64
+	dir, chain     int32
 }
 
 // xAt returns the x coordinate of the edge at height y (y0 <= y <= y1),
@@ -53,24 +50,54 @@ func (e *edge) xAt(y int64) int64 {
 	case e.y1:
 		return e.x1
 	}
-	return e.x0 + (y-e.y0)*(e.x1-e.x0)/(e.y1-e.y0)
+	return e.x0 + div((y-e.y0)*(e.x1-e.x0), e.y1-e.y0)
+}
+
+// div is n/d for 0 < |d| < 2^31, in 32 bits when n fits (d is never -1 then
+// with n = -2^31): on many processors a 64-bit division costs several times
+// a 32-bit one, and the lines of shapes up to a hundred pixels or so need no
+// more.
+func div(n, d int64) int64 {
+	if int64(int32(n)) == n {
+		return int64(int32(n) / int32(d))
+	}
+	return n / d
+}
+
+// edgeKey is the top of edges[i], to sort the edges.
+type edgeKey struct {
+	y0 int64
+	i  int32
 }
 
 // pathFiller collects the edges of one fill, then rasterizes them.
 type pathFiller struct {
 	edges  []edge
-	active []int32
+	sorted []edge // the other buffer of edges, for the sort
+	keys   []edgeKey
 	acc    []int64 // accumulation row: acc[i] belongs to column cx0+i
 	mask   []uint8
 
 	// Subpath state while adding a flattened path, in device space.
 	start, last [2]float64
 	open        bool
+
+	// Chains while adding edges: the number of the last one, the direction
+	// of the last edge (0 at the start of a subpath) and where the edges of
+	// the current subpath start.
+	chain    int32
+	lastDir  int32
+	subStart int
+
+	unionRow // the pieces of the current row, and their groups (union.go)
 }
 
 func (f *pathFiller) reset() {
 	f.edges = f.edges[:0]
 	f.open = false
+	f.chain = 0
+	f.lastDir = 0
+	f.subStart = 0
 }
 
 // moveTo starts a new subpath, closing the previous one.
@@ -93,6 +120,22 @@ func (f *pathFiller) closePath() {
 		f.addLine(f.last[0], f.last[1], f.start[0], f.start[1])
 	}
 	f.last = f.start
+	f.endChains()
+}
+
+// endChains ends the chains of the current subpath. Its first and last
+// chains meet at its start, so they are one if they go the same way.
+func (f *pathFiller) endChains() {
+	if n := len(f.edges); n > f.subStart {
+		first, last := &f.edges[f.subStart], f.edges[n-1].chain
+		if last != first.chain && f.edges[n-1].dir == first.dir {
+			for i := n - 1; i > f.subStart && f.edges[i].chain == last; i-- {
+				f.edges[i].chain = first.chain
+			}
+		}
+	}
+	f.subStart = len(f.edges)
+	f.lastDir = 0
 }
 
 // addLine clips the device-space line to the fixed box ±coordLimit and
@@ -164,7 +207,7 @@ func clampLim(x float64) float64 { return min(max(x, -coordLimit), coordLimit) }
 
 // addFixed snaps a line inside the box and stores it as an edge.
 func (f *pathFiller) addFixed(x0, y0, x1, y1 float64) {
-	e := edge{x0: fix(x0), y0: fix(y0), x1: fix(x1), y1: fix(y1), dir: 1}
+	e := edge{x0: Snap(x0), y0: Snap(y0), x1: Snap(x1), y1: Snap(y1), dir: 1}
 	if e.y0 == e.y1 {
 		return
 	}
@@ -172,6 +215,11 @@ func (f *pathFiller) addFixed(x0, y0, x1, y1 float64) {
 		e.x0, e.y0, e.x1, e.y1 = e.x1, e.y1, e.x0, e.y0
 		e.dir = -1
 	}
+	if e.dir != f.lastDir {
+		f.chain++
+		f.lastDir = e.dir
+	}
+	e.chain = f.chain
 	f.edges = append(f.edges, e)
 }
 
@@ -210,56 +258,64 @@ func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
 	}
 	mask := f.mask[:w]
 
-	slices.SortFunc(f.edges, func(a, b edge) int {
-		switch {
-		case a.y0 < b.y0:
-			return -1
-		case a.y0 > b.y0:
-			return 1
-		}
-		return 0
-	})
-	active := f.active[:0]
+	// Sort the edges by their top. Sorting keys and gathering moves less
+	// than sorting the edges, and gives the same order (the same algorithm
+	// sees the same comparisons), equal tops included.
+	keys := f.keys[:0]
+	for i := range f.edges {
+		keys = append(keys, edgeKey{f.edges[i].y0, int32(i)})
+	}
+	slices.SortFunc(keys, func(a, b edgeKey) int { return int(a.y0 - b.y0) })
+	sorted := f.sorted[:0]
+	for _, k := range keys {
+		sorted = append(sorted, f.edges[k.i])
+	}
+	f.edges, f.sorted, f.keys = sorted, f.edges[:0], keys[:0]
+	edges := f.edges
+	u := &f.unionRow
+	u.pieces = u.pieces[:0]
 	next := 0
 	for y := ry0; y < ry1; y++ {
 		top := int64(y) << fracBits
 		bot := top + one
-		for next < len(f.edges) && f.edges[next].y0 < bot {
-			if f.edges[next].y1 > top {
-				active = append(active, int32(next))
-			}
-			next++
-		}
+		// The pieces of the row: those of the edges that go on from the row
+		// above, which start where they ended there, in the order they had,
+		// and those of the edges that start here.
+		ps := u.pieces
 		n := 0
-		for _, ei := range active {
-			e := &f.edges[ei]
-			accumulateRow(acc, e, top, int64(cx0), w)
-			if e.y1 > bot {
-				active[n] = ei
-				n++
+		for i := range ps {
+			p := &ps[i]
+			e := &edges[p.i]
+			if e.y1 <= top {
+				continue
+			}
+			yb := min(e.y1, bot)
+			xa, xb := p.xb, int32(e.xAt(yb))
+			q := &ps[n]
+			if n != i {
+				q.i, q.dir, q.chain = p.i, p.dir, p.chain
+			}
+			q.xl, q.xr, q.xa, q.xb = min(xa, xb), max(xa, xb), xa, xb
+			q.ya, q.yb = int32(top), int32(yb)
+			n++
+		}
+		ps = ps[:n]
+		for ; next < len(edges) && edges[next].y0 < bot; next++ {
+			if e := &edges[next]; e.y1 > top {
+				ya, yb := max(e.y0, top), min(e.y1, bot)
+				xa, xb := int32(e.xAt(ya)), int32(e.xAt(yb))
+				ps = append(ps, piece{min(xa, xb), max(xa, xb), xa, xb, int32(ya), int32(yb), int32(next), e.dir, e.chain})
 			}
 		}
-		active = active[:n]
-
-		// Prefix sum -> coverage, clearing the accumulator as we go.
-		var s int64
-		lo, hi := w, 0
-		for i := 0; i < w; i++ {
-			s += acc[i]
-			acc[i] = 0
-			c := coverage(s, rule)
-			mask[i] = c
-			if c != 0 {
-				lo = min(lo, i)
-				hi = i + 1
-			}
+		u.pieces = ps
+		for i := range ps {
+			accumulatePiece(acc, &ps[i], int64(ps[i].dir), int64(cx0), w)
 		}
-		acc[w] = 0
-		if lo < hi {
-			b.mask(y, cx0+lo, mask[lo:hi])
+		for _, s := range f.row(acc, mask, top, int64(cx0), w, rule) {
+			b.mask(y, cx0+int(s.c0), mask[s.c0:s.c1])
 		}
 	}
-	f.active = active[:0]
+	u.pieces = u.pieces[:0]
 }
 
 // coverage converts an accumulated signed area (units of 1/fullCov square
@@ -279,24 +335,46 @@ func coverage(s int64, rule gfx.FillRule) uint8 {
 	return uint8((s*255 + fullCov/2) >> (2*fracBits + 1))
 }
 
-// accumulateRow adds the contribution of edge e within the pixel row whose
-// top is top (fixed point) to acc, whose element i belongs to pixel column
-// cx0+i; w columns are kept and acc has w+1 elements.
-//
-// For a piece of the edge inside one cell, from (xs, ys) to (xe, ye) with x
-// relative to the cell's left side, the cell gets dy*(2*one - xs - xe) (twice
-// the area to the right of the piece, times one) and the next cell gets the
-// rest, dy*(xs + xe), so that every cell to the right sees the full
-// dy*2*one. Pieces left of cx0 add their whole dy*2*one to acc[0]; pieces
-// right of the kept columns are dropped.
-func accumulateRow(acc []int64, e *edge, top, cx0 int64, w int) {
-	ya := max(e.y0, top)
-	yb := min(e.y1, top+one)
-	if ya >= yb {
-		return
+// coverRow writes the coverage of the prefix sums of acc to mask, clearing
+// acc as it goes. The coverage changes only where acc is not zero: most of
+// a row is not. (A function of its own, so that its loop keeps its variables
+// in registers.)
+func coverRow(acc []int64, mask []uint8, rule gfx.FillRule) {
+	mask = mask[:len(acc)]
+	var s int64
+	var c uint8
+	for i, a := range acc {
+		if a != 0 {
+			s += a
+			acc[i] = 0
+			c = coverage(s, rule)
+		}
+		mask[i] = c
 	}
-	xa, xb := e.xAt(ya), e.xAt(yb)
-	sg := e.dir
+}
+
+// piece is the part of the edge i within one pixel row: from (xa, ya) to
+// (xb, yb), ya < yb, both on the edge (xAt); dir and chain are the edge's.
+// xl and xr are the smaller and the larger of xa and xb. Coordinates are
+// below 2^29 (coordLimit); in 32 bits a piece is cheap to move.
+type piece struct {
+	xl, xr         int32
+	xa, xb, ya, yb int32
+	i, dir, chain  int32
+}
+
+// accumulatePiece adds the contribution of the piece p, with sign sg, to
+// acc, whose element i belongs to pixel column cx0+i; w columns are kept and
+// acc has w+1 elements.
+//
+// For a part of the piece inside one cell, from (xs, ys) to (xe, ye) with x
+// relative to the cell's left side, the cell gets dy*(2*one - xs - xe) (twice
+// the area to the right of the part, times one) and the next cell gets the
+// rest, dy*(xs + xe), so that every cell to the right sees the full
+// dy*2*one. Parts left of cx0 add their whole dy*2*one to acc[0]; parts
+// right of the kept columns are dropped.
+func accumulatePiece(acc []int64, p *piece, sg, cx0 int64, w int) {
+	ya, yb, xa, xb := int64(p.ya), int64(p.yb), int64(p.xa), int64(p.xb)
 	if xa == xb {
 		c := xa >> fracBits
 		i := c - cx0
@@ -311,8 +389,8 @@ func accumulateRow(acc []int64, e *edge, top, cx0 int64, w int) {
 		}
 		return
 	}
-	// Walk left to right; if the edge goes right to left, swap the ends and
-	// negate the sign (every piece's dy changes sign).
+	// Walk left to right; if the piece goes right to left, swap the ends and
+	// negate the sign (every part's dy changes sign).
 	xl, yl, xr, yr := xa, ya, xb, yb
 	if xl > xr {
 		xl, yl, xr, yr = xr, yr, xl, yl
@@ -321,10 +399,10 @@ func accumulateRow(acc []int64, e *edge, top, cx0 int64, w int) {
 	dx, dyl := xr-xl, yr-yl
 	// yAt returns y at the vertical cell boundary X (xl < X < xr), in closed
 	// form, so that the split at cx0 matches a full walk exactly.
-	yAt := func(X int64) int64 { return yl + (X-xl)*dyl/dx }
+	yAt := func(X int64) int64 { return yl + div((X-xl)*dyl, dx) }
 
 	cl := xl >> fracBits
-	cr := (xr - 1) >> fracBits // last cell with a piece of positive width
+	cr := (xr - 1) >> fracBits // last cell with a part of positive width
 	end := cx0 + int64(w)      // first column not kept
 	c := cl
 	ys := yl

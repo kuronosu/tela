@@ -15,6 +15,12 @@ import (
 // paintSelf paints the decorations of bx under its content: outer
 // shadows, background, inset shadows and border.
 func (p *painter) paintSelf(bx *Box) {
+	if d := p.printDecorOf(bx); d != nil && d.deco {
+		// A box around a row a page goes on in (print.go).
+		d.self = p.recordApart(func() { p.paintSelf(bx) })
+		p.b.Marker(d.id + markSelf)
+		return
+	}
 	cs := bx.pcs
 	if cs.Visibility != style.VisibilityVisible {
 		return
@@ -26,6 +32,11 @@ func (p *painter) paintSelf(bx *Box) {
 	var mask func() *gfx.DisplayList
 	if cs.BackgroundClip == style.BackgroundText {
 		mask = func() *gfx.DisplayList { return p.textMask(bx) }
+	}
+	if pr := p.t.pr; pr != nil && pr.stitch != nil {
+		// A box split across pages (print.go).
+		p.stitch = pr.stitch[bx]
+		defer func() { p.stitch = nil }()
 	}
 	p.paintDecor(cs, &g, bx.ld.Layout().Padding, bx == p.t.rootBox, mask)
 }
@@ -150,7 +161,11 @@ func (p *painter) paintBackground(cs *style.ComputedStyle, g *boxGeom, pad layou
 		if blend {
 			p.b.PushLayer(1, cs.BackgroundBlend)
 		}
-		p.paintBgLayer(l, p.bgBox(g, pad, l.Origin).Rect, clip, "background")
+		if p.stitch != nil {
+			p.paintStitched(l, cs, pad, clip)
+		} else {
+			p.paintBgLayer(l, p.bgBox(g, pad, l.Origin).Rect, clip, "background")
+		}
 		if blend {
 			p.b.PopLayer()
 		}
@@ -158,6 +173,75 @@ func (p *painter) paintBackground(cs *style.ComputedStyle, g *boxGeom, pad layou
 	if group {
 		p.b.PopLayer()
 	}
+}
+
+// paintStitched paints background image layer l of p.stitch, a box split
+// across pages with style cs and padding widths pad, clipped to its
+// painting area clip, as Chromium paints the fragments of a box
+// with box-decoration-break: slice: positioned in the box its fragments
+// make stitched together, whose top border and padding are those of its
+// first fragment and whose bottom ones those of its last (a fragment has
+// no border or padding where it is split), so the origin box of every
+// fragment but the first starts at the stitched box's top, and of every
+// one but the last ends at its bottom. The document's list holds the
+// fragment of every page, each clipped to the part of the document its
+// page shows; a page's fragments below its part (p.page) hold its own.
+func (p *painter) paintStitched(l *style.BackgroundLayer, cs *style.ComputedStyle, pad layout.Insets, clip gfx.RRect) {
+	s := p.stitch
+	u := s.bx.u
+	for i, part := range s.parts {
+		if !part.on(p.page) {
+			continue
+		}
+		first, last := i == 0, i == len(s.parts)-1
+		sg := p.geomOf(cs, gfx.Rect{X0: u.X0, Y0: part.top, X1: u.X1, Y1: part.top + s.h})
+		fp := pad
+		if !first {
+			sg.bw[0], fp.Top = 0, 0
+		}
+		if !last {
+			sg.bw[2], fp.Bottom = 0, 0
+		}
+		sg.padding = insetRRect(sg.border, sg.bw[0], sg.bw[1], sg.bw[2], sg.bw[3])
+		area := p.bgBox(&sg, fp, l.Origin).Rect
+		if p.page != 0 {
+			p.paintBgLayer(l, area, clip, "background")
+			continue
+		}
+		// perf: each fragment tiles the whole painting area; the clip
+		// drops what its page does not show.
+		p.b.PushClipRect(s.shown(i))
+		p.paintBgLayer(l, area, clip, "background")
+		p.b.PopClip()
+	}
+}
+
+// fragRect returns the border box of fragment j of s, a box split across
+// pages, on the page whose stitched box starts at top (stitchPart.top):
+// the fragments stitched together, each where the ones before it end.
+func fragRect(s *stitch, j int, top float32) gfx.Rect {
+	part := &s.parts[j]
+	y0 := top + part.f0 - part.top
+	return gfx.Rect{X0: s.bx.u.X0, Y0: y0, X1: s.bx.u.X1, Y1: y0 + part.fh}
+}
+
+// fragGeom returns the geometry of fragment j of s, a box split across
+// pages with style cs and padding widths pad, on the page whose stitched
+// box starts at top (fragRect), and its padding widths: without the top
+// border, padding and corners of a fragment but the first, nor the bottom
+// ones of a fragment but the last (box-decoration-break: slice).
+func (p *painter) fragGeom(cs *style.ComputedStyle, s *stitch, j int, top float32, pad layout.Insets) (boxGeom, layout.Insets) {
+	g := p.geomOf(cs, fragRect(s, j, top))
+	if j > 0 {
+		g.bw[0], pad.Top = 0, 0
+		g.border.Radii[0], g.border.Radii[1] = gfx.Point{}, gfx.Point{}
+	}
+	if j < len(s.parts)-1 {
+		g.bw[2], pad.Bottom = 0, 0
+		g.border.Radii[2], g.border.Radii[3] = gfx.Point{}, gfx.Point{}
+	}
+	g.padding = insetRRect(g.border, g.bw[0], g.bw[1], g.bw[2], g.bw[3])
+	return g, pad
 }
 
 // borderObscuresEdge reports whether every side of the border is present,
@@ -323,7 +407,7 @@ func (p *painter) paintBgDoc(l *style.BackgroundLayer, doc *svg.Doc, area gfx.Re
 	cb := clip.Rect
 	ax, ay := p.bgAxes(l, area, cb, tw, th, true)
 	p.pushClipRRect(clip)
-	list := doc.Record(svg.Options{CurrentColor: gfx.Black})
+	list := doc.Record(svg.Options{CurrentColor: gfx.Black, Fonts: p.t.fonts, FontsGen: p.t.fontsGen})
 	p.eachTile(ax, ay, cb, true, func(tile gfx.Rect) { doc.DrawRecorded(p.b, tile, list) })
 	p.b.PopClip()
 }
@@ -449,16 +533,70 @@ func (p *painter) paintBorder(cs *style.ComputedStyle, g *boxGeom) {
 // the offset, the outer one that plus the width.
 func (p *painter) paintOutline(bx *Box) {
 	cs := bx.pcs
-	o := &cs.Outline
-	if cs.Visibility != style.VisibilityVisible || o.Width <= 0 || o.Color.A == 0 ||
-		o.Style == style.BorderNone || o.Style == style.BorderHidden {
+	if !hasOutline(cs) {
 		return
+	}
+	if d := p.printDecorOf(bx); d != nil && d.deco {
+		d.outline = p.recordApart(func() { p.paintOutline(bx) })
+		p.b.Marker(d.id + markOutline)
+		return
+	}
+	if pr := p.t.pr; pr != nil {
+		if s := pr.stitch[bx]; s != nil {
+			p.paintOutlineSplit(cs, s)
+			return
+		}
 	}
 	g := p.geom(bx)
 	if g.border.Rect.Empty() {
 		return
 	}
 	p.paintOutlineOf(cs, &g)
+}
+
+// hasOutline reports whether a box with style cs paints an outline.
+func hasOutline(cs *style.ComputedStyle) bool {
+	o := &cs.Outline
+	return cs.Visibility == style.VisibilityVisible && o.Width > 0 && o.Color.A > 0 &&
+		o.Style != style.BorderNone && o.Style != style.BorderHidden
+}
+
+// paintOutlineSplit paints the outline of s, a box split across pages with
+// style cs, as Chromium paints it: closed around each of its fragments,
+// with the box's corners on every fragment (at its breaks too, where its
+// background and border have none), the fragments stitched together
+// around the page's own (fragRect), so a page shows the edges of the
+// fragments before and after its own that reach into it. The document's
+// list holds every page's outlines, each clipped to the part of the
+// document its page shows; a page's fill below its part (p.page) holds
+// its own.
+func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
+	// More than the outline reaches out of a fragment: its offset (a negative
+	// one, larger than the fragment, turns the outline inside out, past its
+	// edges) and width, snapped, and the bounds of its dashes (strokeSide: a
+	// stroke's bounds hold its miters).
+	reach := max(cs.Outline.Offset, -cs.Outline.Offset) + 3*cs.Outline.Width + 5
+	for i, part := range s.parts {
+		if !part.on(p.page) {
+			continue
+		}
+		vis := s.shown(i)
+		if p.page == 0 {
+			p.b.PushClipRect(vis)
+		}
+		for j := range s.parts {
+			r := fragRect(s, j, part.top)
+			if p.page == 0 && !r.Outset(reach).Intersects(vis) {
+				continue // clipped whole
+			}
+			if g := p.geomOf(cs, r); !g.border.Rect.Empty() {
+				p.paintOutlineOf(cs, &g)
+			}
+		}
+		if p.page == 0 {
+			p.b.PopClip()
+		}
+	}
 }
 
 // paintOutlineOf paints the outline of style cs around the border box of

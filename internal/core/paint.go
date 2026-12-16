@@ -41,7 +41,8 @@ import (
 //     media.go), and
 //     its in-flow children, both clipped to the padding box with the
 //     inner radii when overflow is not visible;
-//  6. its outline, outside the border box.
+//  6. its outline, outside the border box: right after 5 for an outline
+//     root, else later, by its outline root (below, "Outlines").
 //
 // Boxes with visibility: hidden or collapse skip 1-6 for themselves but
 // still paint their children, which may be visible.
@@ -74,9 +75,10 @@ import (
 // A stacking context paints its own decorations (1-4), then its
 // descendants that are positioned or stacking contexts with a negative
 // z-index (lowest first, tree order among equals), then its content and
-// in-flow children (5), then those with z-index auto or 0 in tree order,
-// then those with a positive z-index (lowest first), and finally its
-// outline (6). Positioned boxes without a z-index paint like stacking
+// in-flow children (5), then the outlines of the boxes it paints in flow
+// and its own (6, below), then those with z-index auto or 0 in tree
+// order, then those with a positive z-index (lowest first), and finally
+// its scrollbars. Positioned boxes without a z-index paint like stacking
 // contexts but their own positioned descendants belong to the enclosing
 // stacking context. Such a hoisted box keeps the overflow clips of its
 // ancestors that are on its containing-block chain (an absolute box
@@ -88,6 +90,27 @@ import (
 // backgrounds of all in-flow descendants before any of their text; the
 // two differ only when a later sibling overlaps earlier text. Flex items
 // paint in box order, not in order-modified document order.
+//
+// # Outlines
+//
+// Like Blink (ADR-335), and as CSS 2 appendix E paints outlines after the
+// content, the outline of a box painted in flow is painted after every
+// in-flow box of its outline root: the nearest ancestor that is the root,
+// positioned or a stacking context, or that paints atomically as an inline
+// block (a flex or grid item, CSS Flexbox 1 section 4.3, or an atomic
+// inline: atomicFlow). The root paints them after its content and in-flow
+// children, in tree order with a box's descendants before it, then its own
+// outline (Blink's descendant and self outline phases, before the
+// normal-flow and positive z-order children), so a later block does not
+// cover an outline while a later positioned box does. Each is painted
+// under the overflow clips of its ancestors, in the scroll space of its
+// box, in chunks of its own as a hoisted box is (hoistChain), so a scroll
+// container or an overflow-hidden ancestor clips it and moves it with its
+// content without painting it before the blocks after the container. The
+// outlines of a paragraph's inline elements go with the paragraph's
+// unless it clips its content. Which boxes are outline items (Box.oitem,
+// ioutl) and which subtrees hold some (Box.outl) is decided when the boxes
+// are placed; the lists read it like the participants (record.go).
 //
 // # Effects
 //
@@ -103,7 +126,9 @@ import (
 // by the box's opacity on its own (and not drawn at opacity 0): the
 // filtered backdrop at opacity a, then the box's content in a layer at
 // opacity a, which is how Chromium composites them (ADR-084). The box's
-// filters and blend mode do not apply to its backdrop.
+// filters and blend mode do not apply to its backdrop. On pages, the
+// effects of some boxes are bracket markers that each slice of a page
+// pushes for it (print.go, "Painting").
 //
 // # Pixel snapping
 //
@@ -150,6 +175,23 @@ type painter struct {
 	layer    *layer
 	targets  []target
 	acts     []uint8 // scratch of paintHoisted
+	// Pages (print.go): page is the page, from 1, whose fragments below
+	// its parts of the document fillList paints (0: the document's
+	// list), and stitch the box split across pages whose decorations
+	// paintSelf paints, nil for none.
+	page   int
+	stitch *stitch
+	// apart: a box's decorations are being recorded in a list of their
+	// own (printDecorOf). dy: the effects and overflow clips pushed are
+	// moved down by dy (composeDecor: from where the document's list draws
+	// a box to where its row's fragment is).
+	apart bool
+	dy    float32
+	// oitems is a stack of the outline items being painted (each outline
+	// root uses the part it appended), outlining reports that they are:
+	// the chunks it opens are theirs.
+	oitems    []*Box
+	outlining bool
 }
 
 // paintItem is a box painted by its stacking context out of tree order.
@@ -204,9 +246,16 @@ func (p *painter) place(bx *Box, parent *Box) {
 		if cb := containingBlock(bx); cb != nil && (bx.pcs.Position != style.PositionFixed || cb != t.rootBox) {
 			space = contentSpace(cb)
 		}
+		if t.pr != nil {
+			loc.X -= paperSlide(bx, parent)
+		}
 	}
 	bx.space = space
 	bx.u = gfx.RectFromOriginSize(loc, l.Size)
+	if t.pr != nil && stuckOnPaper(bx) {
+		off := p.stickyOffset(bx, space)
+		bx.u = bx.u.Translate(off.X, off.Y)
+	}
 	switch {
 	case parent == nil:
 		if !p.part {
@@ -312,6 +361,9 @@ func (p *painter) place(bx *Box, parent *Box) {
 		t.lay.recull = true // the lists check what they culled (record.go)
 	}
 	bx.ink, bx.hasPart, bx.blendDesc = ink, part, blend
+	bx.oitem = hasOutline(bx.pcs)
+	bx.ioutl = bx.mode == modeParagraph && bx.para != nil && !clipsOverflow(bx.pcs) && bx.para.outlinedInline()
+	bx.outl = agg.outl
 	if stacking(bx) {
 		wt, parts = wt+parts, 0
 	}
@@ -339,6 +391,8 @@ func (p *painter) place(bx *Box, parent *Box) {
 type kidAgg struct {
 	wt, parts                 int
 	blend, part, content, unb bool
+	// outl: an outline item is among them or below them (Box.outl).
+	outl bool
 	// listed: a sticky box or a floating element is among them or below
 	// them (place.go).
 	listed   bool
@@ -354,6 +408,7 @@ type kidAgg struct {
 func (a *kidAgg) add(b *kidAgg) {
 	a.wt, a.parts = a.wt+b.wt, a.parts+b.parts
 	a.blend, a.part, a.content, a.unb = a.blend || b.blend, a.part || b.part, a.content || b.content, a.unb || b.unb
+	a.outl = a.outl || b.outl
 	a.listed = a.listed || b.listed
 	a.sub, a.ink = a.sub.Union(b.sub), a.ink.Union(b.ink)
 }
@@ -419,6 +474,9 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		}
 		pk := participant(k)
 		a.part = a.part || pk || k.hasPart
+		if !pk && !k.hiddenAtom && !atomicFlow(k) && (k.oitem || k.ioutl || k.outl) {
+			a.outl = true
+		}
 		switch {
 		case pk:
 		case chunked:
@@ -490,6 +548,11 @@ func (p *painter) offset(s *scroller) {
 		p.t.scr.moved = true
 	}
 	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{})
+	if p.t.pr != nil {
+		// Pages move the document, and break a container that overflows only
+		// sideways: its content is placed at its offset (paperSlide).
+		s.chunked = s.box == p.t.rootBox || s.chunked && (s.max.Y > printEps || s.box.mode == modeField)
+	}
 }
 
 // update places again, on a frame that only repaints, what can change
@@ -505,8 +568,15 @@ func (p *painter) update(marked []*Box) {
 	t := p.t
 	for _, bx := range marked {
 		if s := bx.scr; s != nil && bx.pcs != nil {
+			was := s.soff
 			p.offset(s)
 			p.placeScroller(bx, s)
+			if t.pr != nil && !s.chunked && s.soff != was {
+				// Its content has no layer: it is placed again (paperSlide).
+				t.placeAll()
+				t.stampText(bx.el)
+				t.lay.needPlace = true
+			}
 		}
 	}
 	if len(t.stickies) > 0 {
@@ -747,7 +817,16 @@ func (p *painter) paintStacked(bx *Box) {
 		// what is around: no culling inside.
 		p.cull = false
 	}
-	p.stackBody(bx)
+	if d := p.printDecorOf(bx); d != nil && d.spill {
+		// Each page filters its fragment of the box alone (print.go).
+		b := p.b
+		p.b = gfx.NewBuilder()
+		p.stackBody(bx)
+		d.body, p.b = p.b.Finish(), b
+		b.Marker(d.id + markBody)
+	} else {
+		p.stackBody(bx)
+	}
 	p.popEffects(pops)
 	p.cull = cull
 }
@@ -766,12 +845,13 @@ func (p *painter) stackBody(bx *Box) {
 		p.paintHoisted(bx, items[i].bx)
 	}
 	p.paintInner(bx)
+	p.paintOutlines(bx)
+	p.paintOutline(bx)
 	for ; i < len(items); i++ {
 		p.paintHoisted(bx, items[i].bx)
 	}
 	p.items = p.items[:start]
 	p.paintScrollbars(bx)
-	p.paintOutline(bx)
 }
 
 // paintHoisted paints a participant e of the stacking context root, under
@@ -833,17 +913,28 @@ func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 		}
 		here = false
 		p.odep(c)
-		if p.pushOverflowClip(c) {
+		switch p.openOverflowClip(c) {
+		case clipPushed:
 			act |= 2
+		case clipBracket:
+			act |= 4
 		}
 		p.acts = append(p.acts, act)
 	}
 	switch p.enter(e.space, e, e, root) {
 	case enterSame:
+		if p.outlining {
+			p.outlineBody(e)
+			break
+		}
 		p.odep(e) // this list paints it, or holds its group
 		p.groupBody(e)
 	case enterNew:
-		p.hoistBody(e)
+		if p.outlining {
+			p.outlineBody(e)
+		} else {
+			p.hoistBody(e)
+		}
 		p.leave()
 	}
 	p.unwind(astart)
@@ -855,6 +946,9 @@ func (p *painter) unwind(astart int) {
 	for k := len(p.acts) - 1; k >= astart; k-- {
 		if p.acts[k]&2 != 0 {
 			p.b.PopClip()
+		}
+		if p.acts[k]&4 != 0 {
+			p.closeOverflowClip(clipBracket)
 		}
 		if p.acts[k]&1 != 0 {
 			p.leave()
@@ -880,6 +974,12 @@ func (p *painter) groupBody(e *Box) {
 // hoistBody paints hoisted box e in the list being recorded (and an
 // in-flow box that is not a participant: paintFlow, a group's recording).
 func (p *painter) hoistBody(e *Box) {
+	if d := p.printDecorOf(e); d != nil && d.abs != nil {
+		// Pages place it on its own (print.go).
+		d.body = p.recordApart(func() { p.hoistBody(e) })
+		p.b.Marker(d.id + markBody)
+		return
+	}
 	if stacking(e) {
 		p.paintStacked(e)
 		return
@@ -887,8 +987,14 @@ func (p *painter) hoistBody(e *Box) {
 	p.dep(e)
 	p.paintSelf(e)
 	p.paintInner(e)
+	root := outlineRoot(e)
+	if root {
+		p.paintOutlines(e)
+	}
 	p.paintScrollbars(e)
-	p.paintOutline(e)
+	if root || !e.oitem {
+		p.paintOutline(e)
+	}
 }
 
 // containingBlock returns the box whose padding box contains bx's layout
@@ -969,12 +1075,93 @@ func (p *painter) paintFlow(bx *Box) {
 	p.groupBody(bx)
 }
 
+// ---------------------------------------------------------------------
+// Outlines.
+
+// atomicFlow reports whether bx, painted in flow, paints atomically, as an
+// inline block: a flex or grid item (CSS Flexbox 1 section 4.3, Grid 1
+// section 6.2) or an atomic inline of a paragraph.
+func atomicFlow(bx *Box) bool {
+	return flexItem(bx) || bx.parent != nil && bx.parent.mode == modeParagraph
+}
+
+// outlineRoot reports whether bx paints the outlines of the boxes it
+// paints in flow (its outline items) and its own: the root, a positioned
+// box or stacking context, or a box that paints atomically.
+func outlineRoot(bx *Box) bool {
+	return bx.parent == nil || participant(bx) || atomicFlow(bx)
+}
+
+// paintOutlines paints the outlines of the outline items of outline root
+// bx, after its in-flow content, in tree order with a box's descendants
+// before it (Blink's descendant outline phase): each under the overflow
+// clips of its ancestors below bx and bx's own, in its scroll space, as a
+// hoisted box is painted (hoistChain), in chunks of their own.
+func (p *painter) paintOutlines(bx *Box) {
+	if !bx.outl {
+		return
+	}
+	start := len(p.oitems)
+	p.collectOutlines(bx)
+	end := len(p.oitems)
+	outlining := p.outlining
+	p.outlining = true
+	for _, e := range p.oitems[start:end] {
+		c0 := len(p.clips)
+		p.clipChain(bx, e, false)
+		clips := p.clips[c0:]
+		p.hoistChain(bx, e, clips, len(clips)-1, false)
+		p.clips = p.clips[:c0]
+	}
+	p.outlining = outlining
+	clear(p.oitems[start:end])
+	p.oitems = p.oitems[:start]
+}
+
+// collectOutlines appends to p.oitems the outline items below bx, a box
+// painted in flow by their outline root or the root itself: its children
+// painted in flow that do not paint atomically, after the items below
+// them. The list being recorded reads how each child is placed (whether it
+// is an item, has items below, paints atomically, is a participant) and
+// the children of those it looks into.
+func (p *painter) collectOutlines(bx *Box) {
+	for _, k := range bx.kids {
+		p.odep(k)
+		if k.ls.Display == layout.DisplayNone || k.hiddenAtom || participant(k) || atomicFlow(k) {
+			continue
+		}
+		if k.outl {
+			p.kdep(k)
+			p.collectOutlines(k)
+		}
+		if k.oitem && hasOutline(k.pcs) || k.ioutl {
+			// (A box whose outline appeared since it was placed paints it
+			// itself, hoistBody: the flags change when it is placed.)
+			p.oitems = append(p.oitems, k)
+		}
+	}
+}
+
+// outlineBody paints the outline of outline item e and those of its inline
+// elements in the list being recorded.
+func (p *painter) outlineBody(e *Box) {
+	p.dep(e)
+	if e.oitem {
+		p.paintOutline(e)
+	}
+	if e.ioutl && e.pcs.Visibility == style.VisibilityVisible && e.para != nil && e.para.lay != nil {
+		c := p.textRect(e)
+		e.para.prepare(p.t, max(c.Width(), 0))
+		p.paintInlineOutlines(e.para, c.Origin())
+	}
+}
+
 // paintInner paints the content and the in-flow children of bx, clipped
 // by its overflow clip. The content of a scroll container that can move
 // is its content layer (layer.go): painted unscrolled in a list of its
 // own, which the compositor moves by the scroll offset.
 func (p *painter) paintInner(bx *Box) {
-	clipped := clipsOverflow(bx.pcs) && p.pushOverflowClip(bx)
+	clipped := p.openOverflowClip(bx)
 	st := enterSame
 	if s := bx.scr; s != nil && s.chunked {
 		st = p.enter(s, bx, nil, nil)
@@ -987,9 +1174,7 @@ func (p *painter) paintInner(bx *Box) {
 		p.innerBody(bx)
 		p.leave()
 	}
-	if clipped {
-		p.b.PopClip()
-	}
+	p.closeOverflowClip(clipped)
 }
 
 // innerBody paints the content and the in-flow children of bx in the list
@@ -998,12 +1183,22 @@ func (p *painter) innerBody(bx *Box) {
 	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && bx.para.decorated() {
 		// Line by line, with the atomic inlines (its children) and the
 		// decorations of its inline elements (inline.go).
-		c := contentRect(p.rect(bx), bx.ld.Layout())
+		c := p.textRect(bx)
 		bx.para.prepare(p.t, max(c.Width(), 0))
 		p.paintParagraph(bx, c.Origin(), bx.pcs.Visibility == style.VisibilityVisible)
 	} else {
 		if bx.pcs.Visibility == style.VisibilityVisible {
 			p.paintContent(bx)
+		}
+		if bx.runs != nil && p.t.pr != nil && bx.upright() {
+			for kids := range slices.Chunk(bx.kids, aggChunk) {
+				p.recordRun(func() {
+					for _, k := range kids {
+						p.paintFlow(k)
+					}
+				})
+			}
+			return
 		}
 		if bx.runs == nil || !p.cull {
 			for _, k := range bx.kids {
@@ -1028,11 +1223,13 @@ func (p *painter) innerBody(bx *Box) {
 // ---------------------------------------------------------------------
 // Effects and clips.
 
-// effect kinds pushed by pushEffects.
+// effect kinds pushed by pushEffects; pushedBracket: a bracket marker
+// instead (print.go, printDecor).
 const (
 	pushedTransform = 1 << iota
 	pushedClip
 	pushedLayer
+	pushedBracket
 )
 
 // pushEffects opens the transform, the clip path and the layer of a
@@ -1043,6 +1240,11 @@ const (
 func (p *painter) pushEffects(bx *Box) int {
 	if bx == p.t.rootBox {
 		return 0
+	}
+	if d := p.printDecorOf(bx); d != nil && d.fx {
+		// Pushed where each page shows the box (print.go).
+		p.b.BracketMarker(d.id + markFX)
+		return pushedBracket
 	}
 	cs := bx.pcs
 	pops := 0
@@ -1058,6 +1260,7 @@ func (p *painter) pushEffects(bx *Box) int {
 		// (ADR-084). It is drawn outside the layer, which would be its
 		// backdrop root, so it is faded by itself, as Chromium does.
 		if g := p.geom(bx); !g.border.Rect.Empty() {
+			g.border.Rect = g.border.Rect.Translate(0, p.dy)
 			p.b.BackdropFilterOpacity(g.border, cs.Opacity, cs.BackdropFilter.List()...)
 		}
 	}
@@ -1065,7 +1268,7 @@ func (p *painter) pushEffects(bx *Box) int {
 		// The mask multiplies the group after its filters, before its
 		// opacity and blending (CSS: filter, clip, mask, opacity).
 		if m, ok := p.cssMask(bx); ok {
-			p.b.PushMaskLayer(gfx.Mask{List: m, Mode: gfx.MaskAlpha}, cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
+			p.b.PushMaskLayer(gfx.Mask{List: p.moved(m), Mode: gfx.MaskAlpha}, cs.Opacity, cs.MixBlendMode, cs.Filter.List()...)
 			return pops | pushedLayer
 		}
 	}
@@ -1077,6 +1280,10 @@ func (p *painter) pushEffects(bx *Box) int {
 }
 
 func (p *painter) popEffects(pops int) {
+	if pops&pushedBracket != 0 {
+		p.b.BracketMarker(printDecorMark + markClose)
+		return
+	}
 	if pops&pushedLayer != 0 {
 		p.b.PopLayer()
 	}
@@ -1093,15 +1300,65 @@ func clipsOverflow(cs *style.ComputedStyle) bool {
 	return cs.OverflowX.Clips() || cs.OverflowY.Clips()
 }
 
-// pushOverflowClip pushes the overflow clip of bx (overflowClip). It
-// reports whether it pushed one: the root's (the viewport's) is not pushed
-// when it covers the whole window.
+// What openOverflowClip opened.
+const (
+	clipNone    = iota
+	clipPushed  // the clip
+	clipBracket // a bracket marker (print.go, printDecor)
+)
+
+// openOverflowClip opens the overflow clip of bx when it clips its
+// overflow: pushed (pushOverflowClip), or, for a box around a row a page
+// goes on in, a bracket marker, pushed where each page shows the box
+// (print.go). It returns what closeOverflowClip closes.
+func (p *painter) openOverflowClip(bx *Box) uint8 {
+	switch {
+	case !clipsOverflow(bx.pcs):
+		return clipNone
+	case bx != p.t.rootBox:
+		if d := p.printDecorOf(bx); d != nil && d.oclip {
+			p.b.BracketMarker(d.id + markClip)
+			return clipBracket
+		}
+	}
+	if p.pushOverflowClip(bx) {
+		return clipPushed
+	}
+	return clipNone
+}
+
+// closeOverflowClip closes what openOverflowClip opened.
+func (p *painter) closeOverflowClip(c uint8) {
+	switch c {
+	case clipPushed:
+		p.b.PopClip()
+	case clipBracket:
+		p.b.BracketMarker(printDecorMark + markClose)
+	}
+}
+
+// moved returns list l moved down by p.dy.
+func (p *painter) moved(l *gfx.DisplayList) *gfx.DisplayList {
+	if p.dy == 0 || l == nil {
+		return l
+	}
+	b := p.t.lay.builder()
+	b.PushTransform(gfx.Translate(0, p.dy))
+	b.AppendList(l, nil)
+	b.PopTransform()
+	return p.finishMask(b)
+}
+
+// pushOverflowClip pushes the overflow clip of bx (overflowClip), moved
+// down by p.dy. It reports whether it pushed one: the root's (the
+// viewport's) is not pushed when it covers the whole window.
 func (p *painter) pushOverflowClip(bx *Box) bool {
 	c := p.overflowClip(bx)
 	if bx == p.t.rootBox && c.IsRect() && c.Rect.ContainsRect(gfx.Rect{X1: p.t.viewport.W, Y1: p.t.viewport.H}) {
 		// The viewport's clip is the window: nothing to cut.
 		return false
 	}
+	c.Rect = c.Rect.Translate(0, p.dy)
 	if c.IsRect() {
 		p.b.PushClipRect(c.Rect)
 	} else {
@@ -1303,7 +1560,6 @@ func insetRRect(rr gfx.RRect, top, right, bottom, left float32) gfx.RRect {
 
 // paintContent paints the content of a leaf box in its content box.
 func (p *painter) paintContent(bx *Box) {
-	l := bx.ld.Layout()
 	switch bx.mode {
 	case modeParagraph:
 		para := bx.para
@@ -1312,7 +1568,7 @@ func (p *painter) paintContent(bx *Box) {
 		}
 		// A paragraph that scrolls its own text paints it unscrolled in
 		// its content layer (paintInner).
-		c := contentRect(p.rect(bx), l)
+		c := p.textRect(bx)
 		para.prepare(p.t, max(c.Width(), 0))
 		// The static selection (textsel.go): its highlight under the
 		// text, the selected text again in the selection's color.

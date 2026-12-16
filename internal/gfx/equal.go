@@ -5,7 +5,9 @@ import "slices"
 // Equal reports whether two commands are the same command with the same
 // values: drawn in the same state, they paint the same pixels. Slices
 // (paths, stops, dashes, filters, glyphs) are compared element by element,
-// after a fast path for shared ones; images and fonts by identity.
+// after a fast path for shared ones; images and fonts by identity. The text
+// of glyph runs (their Text and the Clusters of their glyphs) is compared
+// too, for the consumers that keep it.
 func Equal(a, b Command) bool {
 	return a != nil && a.equal(b)
 }
@@ -43,7 +45,7 @@ func (a DrawShadow) equal(c Command) bool {
 func (a DrawGlyphRun) equal(c Command) bool {
 	b, ok := c.(DrawGlyphRun)
 	return ok && a.Font.FontKey() == b.Font.FontKey() && a.Size == b.Size && a.Origin == b.Origin &&
-		sameSlice(a.Glyphs, b.Glyphs) && PaintEqual(a.Paint, b.Paint)
+		sameSlice(a.Glyphs, b.Glyphs) && PaintEqual(a.Paint, b.Paint) && a.Text == b.Text && a.TextOnly == b.TextOnly
 }
 
 func (a PushClipRect) equal(c Command) bool {
@@ -97,6 +99,11 @@ func (a Marker) equal(c Command) bool {
 	return ok && a == b
 }
 
+func (a Bracket) equal(c Command) bool {
+	b, ok := c.(Bracket)
+	return ok && a == b
+}
+
 // PaintEqual reports whether two paints are the same paint.
 func PaintEqual(a, b Paint) bool {
 	switch a := a.(type) {
@@ -118,6 +125,9 @@ func PaintEqual(a, b Paint) bool {
 			a.Radius == b.Radius && a.Interp == b.Interp && a.Spread == b.Spread && sameSlice(a.Stops, b.Stops)
 	case ImagePattern:
 		b, ok := b.(ImagePattern)
+		return ok && a == b
+	case ListPattern:
+		b, ok := b.(ListPattern)
 		return ok && a == b
 	}
 	return false

@@ -70,7 +70,7 @@ func textDigest() uint64 {
 // architecture must reproduce it; check with
 //
 //	GOARCH=arm64 go test -exec qemu-aarch64-static -run Deterministic ./internal/gfx/raster
-const wantTextDigest uint64 = 0x7c1c30e5e92a6d6d
+const wantTextDigest uint64 = 0xcea254750096e00d
 
 func TestTextDeterministic(t *testing.T) {
 	if got := textDigest(); got != wantTextDigest {

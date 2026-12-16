@@ -106,6 +106,41 @@ var rtlScenes = []*posScene{
 		mean: [2]float64{0.95, 0.75}, maxd: [2]int{255, 255},
 	},
 	{
+		// Inline elements with dir isolate their text (unicode-bidi:
+		// isolate): a name in a sentence (HTML's <bdi> example), a
+		// neutral at the end of an isolate, numbers after one, dir="auto",
+		// nested isolates, inline-blocks and a button inside and next to
+		// isolates (compared by their boxes), and a wrapped isolate whose
+		// start edge (padding, border) is on its right, the start in its
+		// own direction (CSS 2.1 section 8.6), followed by a marker that
+		// shows where its lines broke.
+		name: "rtl_inline", w: 500, h: 330, arabic: true,
+		root: iel("div", "space-y-2 p-3 text-sm",
+			iel("p", "", itext("User "), noGeom(idir("rtl", iel("span", "font-bold", itext("إيان")))), itext(": 3 posts")),
+			iel("p", "", itext("Total "), noGeom(idir("rtl", iel("span", "bg-sky-100", itext("مرحبا")))), itext(" 120 USD")),
+			iel("p", "", itext("abc "), noGeom(idir("rtl", iel("span", "rounded bg-amber-100 px-1", itext("def!"),
+				iel("span", "inline-block size-3 bg-rose-500")))),
+				iel("span", "inline-block size-3 bg-sky-500"), itext(" jkl")),
+			iel("p", "", itext("x "), iel("span", "inline-block size-3 bg-emerald-500"),
+				noGeom(idir("rtl", iel("span", "bg-amber-100", itext("abc")))), itext(" y")),
+			idir("rtl", iel("p", "", itext("مرحبا "), noGeom(idir("ltr", iel("span", "bg-emerald-100", itext("C++ 2.0!")))), itext(" عالم"))),
+			iel("p", "", itext("Auto: "), noGeom(idir("auto", iel("span", "bg-sky-100", itext("مرحبا!")))), itext(" and "),
+				noGeom(idir("auto", iel("span", "bg-sky-100", itext("abc!")))), itext(" عالم")),
+			iel("p", "", itext("a "), noGeom(idir("rtl", iel("span", "bg-amber-100", itext("ب "),
+				noGeom(idir("ltr", iel("span", "font-bold", itext("c!")))), itext(" ج")))), itext(" f")),
+			iel("p", "", itext("Label: "), noGeom(idir("rtl", iel("span", "", itext("زر "),
+				iel("button", "rounded bg-indigo-500 px-2 text-white", itext("OK"))))), itext(" end")),
+			iel("p", "w-56", itext("aaa "), noGeom(idir("rtl", iel("span", "border-s-2 border-amber-500 bg-amber-100 ps-2 pe-6",
+				itext("bbbb cccc dddd eeee ffff gggg hhhh")))), itext(" iii "), iel("span", "inline-block size-3 bg-rose-500")),
+		),
+		steps: [][]posScroll{{}},
+		// Every box within 0.02 px of Chromium 159 (measured 0.017, the
+		// inline-blocks after text: glyph advances); pixels differ by
+		// glyph anti-aliasing (measured mean 0.87 and 0.67).
+		geom: 0.06,
+		mean: [2]float64{0.95, 0.75}, maxd: [2]int{255, 255},
+	},
+	{
 		// Right-to-left scroll containers: the scroll origin is at the
 		// right and scrollLeft goes negative toward the left (scrollTo
 		// takes Chromium's coordinates); a sticky box at the inline

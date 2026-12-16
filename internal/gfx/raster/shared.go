@@ -27,6 +27,33 @@ const ShadowCutoff = shadowK
 // shadow below it is the shape's coverage, unblurred.
 const MinSigma = sigmaMin
 
+// PathTolerance returns the local-space flattening tolerance that keeps
+// the device-space error of a path under m within FlattenTolerance. ok is
+// false for a degenerate or non-finite m.
+func PathTolerance(m *gfx.Affine) (tol float32, ok bool) {
+	// The Frobenius norm bounds the largest stretch of m (and is at most
+	// sqrt(2) times it). The squares are exact products.
+	a, b, c, d := float64(m[0]), float64(m[1]), float64(m[2]), float64(m[3])
+	norm := math.Sqrt(a*a + b*b + c*c + d*d)
+	if !(norm > 0) || math.IsInf(norm, 0) {
+		return 0, false
+	}
+	return float32(float64(FlattenTolerance) / norm), true
+}
+
+// Snap snaps a device coordinate, already clamped to a range that keeps it
+// exact, to the fixed-point grid of fills, 1/256 of a pixel (round half
+// up). v*one is exact.
+func Snap(v float64) int64 { return int64(math.Floor(v*one + 0.5)) }
+
+// Inside reports whether the winding w is inside under rule.
+func Inside[W int32 | int64](w W, rule gfx.FillRule) bool {
+	if rule == gfx.EvenOdd {
+		return w&1 != 0
+	}
+	return w != 0
+}
+
 // Ramp is the color lookup of a gradient's stops, the one the rasterizer
 // paints with (see the comment at the top of gradient.go): one table of
 // RampSize premultiplied RGBA8 colors per segment, a segment being two
@@ -173,14 +200,17 @@ func (k *Masker) Fill(dst []uint8, rect image.Rectangle, m gfx.Affine, p gfx.Pat
 // StrokeOutline returns the outline whose NonZero fill under m is the
 // coverage of StrokePath: gfx.Path.Stroke at the tolerance the Renderer
 // uses for m, from the Masker's cache of outlines. The outline depends on
-// the linear part of m only. It is shared with the cache and must not be
-// modified; it is empty when nothing is stroked.
+// the linear part of m only. It is shared with the cache or with the
+// Masker's scratch memory (an outline the cache does not keep, see
+// strokecache.go): it must not be modified, and it is valid until the
+// Masker's next StrokeOutline (Clone keeps it longer). It is empty when
+// nothing is stroked.
 func (k *Masker) StrokeOutline(p gfx.Path, style gfx.StrokeStyle, m gfx.Affine) gfx.Path {
 	s := m.MaxScale()
 	if !(s > 0) {
 		return gfx.Path{}
 	}
-	return k.r.strokes.stroke(p, style, FlattenTolerance/s)
+	return k.r.strokes.stroke(p, style, FlattenTolerance/s, &k.r.strokeScr)
 }
 
 // Rect writes the coverage of a rectangle clip (PushClipRect, and the

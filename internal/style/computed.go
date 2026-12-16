@@ -395,6 +395,49 @@ const (
 	FieldSizingContent
 )
 
+// Break is where a tree laid out on pages (ADR-328) may end a page next
+// to or inside a box: a value of the CSS break-before, break-after and
+// break-inside properties (break-before-*, break-after-*,
+// break-inside-*). Tela lays out no columns, so the column values (column,
+// avoid-column) are BreakAuto, as CSS has them outside a multi-column
+// container; left, right and all force a page break like page, and
+// avoid-page is avoid. break-inside is BreakAuto or BreakAvoid.
+type Break uint8
+
+const (
+	// BreakAuto lets the page break there when it must (the default).
+	BreakAuto Break = iota
+	// BreakAvoid avoids a page break there: one is taken only when no
+	// other place fits the page.
+	BreakAvoid
+	// BreakPage forces a page break there (before or after the box).
+	BreakPage
+)
+
+var breakNames = [...]string{"auto", "avoid", "page"}
+
+func (b Break) String() string { return enumName(breakNames[:], int(b)) }
+
+// TableGroup marks the header or footer row group of a table, which a tree
+// laid out on pages repeats on every page the table goes on (ADR-330).
+// Tela has no table layout: the classes table-header-group and
+// table-footer-group make the element display: contents (its rows are the
+// items of the grid or flex container around it, as kit's Table lays its
+// rows out) and set it; any other display class clears it.
+type TableGroup uint8
+
+const (
+	TableGroupNone TableGroup = iota
+	// TableHeaderGroup is CSS's display: table-header-group (thead).
+	TableHeaderGroup
+	// TableFooterGroup is CSS's display: table-footer-group (tfoot).
+	TableFooterGroup
+)
+
+var tableGroupNames = [...]string{"none", "table-header-group", "table-footer-group"}
+
+func (g TableGroup) String() string { return enumName(tableGroupNames[:], int(g)) }
+
 // SelectionColors are the ::selection colors set by selection:* classes;
 // a color not set keeps the platform's.
 type SelectionColors struct {
@@ -627,6 +670,9 @@ type ComputedStyle struct {
 	// Layout and box.
 	Display  Display
 	Position Position
+	// TableGroup is set by table-header-group and table-footer-group,
+	// whose Display is DisplayContents (ADR-330). Not inherited.
+	TableGroup TableGroup
 	// InlineOrigin reports an absolutely positioned or fixed box whose
 	// display was inline-level before blockification (CSS 2.1 section
 	// 9.7): in a paragraph its static position is its place on its line,
@@ -758,6 +804,10 @@ type ComputedStyle struct {
 	// AnimProps are the other animation longhands that classes set
 	// (duration-*, ease-*, repeat-*, direction-*, fill-mode-*, ADR-256).
 	AnimProps AnimationProps
+
+	// Fragmentation: where a tree laid out on pages may break before,
+	// after and inside the box (ADR-328). Not inherited.
+	BreakBefore, BreakAfter, BreakInside Break
 
 	// Interaction (cursor, pointer-events and user-select are inherited).
 	Cursor        Cursor

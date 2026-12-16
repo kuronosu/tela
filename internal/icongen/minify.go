@@ -53,7 +53,15 @@ func (n *mnode) isSVG() bool { return n.uri == nsSVG || n.uri == "" }
 // document that declares entities is not rewritten: Minify returns
 // ErrNotMinifiable. src must be a valid SVG document; Minify reports
 // malformed XML but does not check anything else.
-func Minify(src []byte) ([]byte, error) {
+//
+// The selectors of a style sheet may depend on some of that (a data-*
+// attribute, the position among siblings of which one is a title): Generate
+// checks the result, and minifies such a document with minify's selected.
+func Minify(src []byte) ([]byte, error) { return minify(src, false) }
+
+// minify is Minify. With selected, the SVG elements and attributes that a
+// selector may match stay, as written.
+func minify(src []byte, selected bool) ([]byte, error) {
 	d := xml.NewDecoder(bytes.NewReader(src))
 	d.Strict = true
 	d.Entity = map[string]string{}
@@ -127,7 +135,7 @@ func Minify(src []byte) ([]byte, error) {
 		return nil, errors.New("no svg element")
 	}
 
-	m := &minifier{used: map[string]bool{}}
+	m := &minifier{used: map[string]bool{}, selected: selected}
 	m.scan(root)
 	m.collectRefs(root)
 	root = m.prune(root, map[string]string{"xml": nsXML})
@@ -141,6 +149,7 @@ func Minify(src []byte) ([]byte, error) {
 }
 
 type minifier struct {
+	selected bool            // see minify
 	hasStyle bool            // a style element exists: classes and ids may be selected
 	refs     string          // every attribute value (but ids) and text: "#id" is searched in it
 	used     map[string]bool // prefixes of the kept elements and attributes
@@ -231,7 +240,7 @@ func (m *minifier) pruneIn(n *mnode, ns map[string]string, preserve bool) *mnode
 		}
 		return n
 	}
-	if !n.isSVG() || droppedElements[n.name.Local] {
+	if !n.isSVG() || droppedElements[n.name.Local] && !m.selected {
 		return nil
 	}
 	local := make(map[string]string, len(ns))
@@ -255,7 +264,7 @@ func (m *minifier) pruneIn(n *mnode, ns map[string]string, preserve bool) *mnode
 			out.children = append(out.children, k)
 		}
 	}
-	if n.name.Local == "defs" && len(out.children) == 0 {
+	if n.name.Local == "defs" && len(out.children) == 0 && !m.selected {
 		return nil
 	}
 	return out
@@ -277,6 +286,8 @@ func (m *minifier) keepAttr(a xml.Attr, ns map[string]string) (xml.Attr, bool) {
 		return a, a.Name.Space == "xlink" || a.Name.Space == "xml" || ns[a.Name.Space] == nsXLink
 	}
 	switch name := a.Name.Local; {
+	case m.selected:
+		return a, true
 	case name == "class":
 		if !m.hasStyle {
 			return a, false

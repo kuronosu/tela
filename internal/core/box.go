@@ -145,6 +145,14 @@ type Box struct {
 	// (painter.collect skips subtrees without them).
 	ink     gfx.Rect
 	hasPart bool
+	// Outlines (paint.go, "Outlines"): oitem reports that the box paints
+	// an outline, which its outline root paints after its in-flow
+	// content when the box is painted in flow, ioutl that its inline
+	// elements do (a paragraph that does not clip), and outl that a
+	// descendant painted in flow by the same outline root is either:
+	// decided when the box is placed (a style that starts or stops
+	// painting an outline places the boxes again, anim.go).
+	oitem, ioutl, outl bool
 	// blendDesc reports descendants with a mix-blend-mode in the box's
 	// stacking context scope (not inside nested stacking contexts): a
 	// stacking context with them is an isolated group (cssfx.go).
@@ -865,10 +873,17 @@ func (a *paraAssembler) reset() {
 func (a *paraAssembler) openInline(el *Element) int {
 	cs := el.box.cs
 	left, right := inlineEdges(cs, el.box.tree.scale)
-	a.inlines = append(a.inlines, text.Inline{
+	in := text.Inline{
 		ID: len(a.inlines), Start: a.n, End: a.n, BoxStart: len(a.boxes), BoxEnd: len(a.boxes),
 		Depth: a.open, Style: cs.TextStyle(), Left: left, Right: right,
-	})
+	}
+	if d := el.node.d; d != nil && d.dir != dirNone {
+		// HTML's dir isolates the text of an inline element
+		// (unicode-bidi: isolate) in its direction, dir="auto" as the
+		// style phase resolved it (ADR-090).
+		in.UnicodeBidi, in.Direction = text.BidiIsolate, cs.Text.Direction
+	}
+	a.inlines = append(a.inlines, in)
 	a.inl = append(a.inl, el)
 	a.open++
 	a.stack = append(a.stack, len(a.inlines)-1)
@@ -1142,7 +1157,8 @@ func sameInlinesBy(a, b []text.Inline, same func(a, b *text.TextStyle) bool) boo
 	for i := range a {
 		x, y := &a[i], &b[i]
 		if x.ID != y.ID || x.Start != y.Start || x.End != y.End || x.BoxStart != y.BoxStart || x.BoxEnd != y.BoxEnd ||
-			x.Depth != y.Depth || x.Left != y.Left || x.Right != y.Right || !same(&x.Style, &y.Style) {
+			x.Depth != y.Depth || x.Left != y.Left || x.Right != y.Right || x.UnicodeBidi != y.UnicodeBidi ||
+			x.Direction != y.Direction || !same(&x.Style, &y.Style) {
 			return false
 		}
 	}

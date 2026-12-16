@@ -25,6 +25,9 @@ type Context struct {
 	// HighContrast selects contrast-more: (the system's high contrast,
 	// CSS prefers-contrast: more; ADR-209).
 	HighContrast bool
+	// Print selects the print: variants: the tree is laid out on pages
+	// (ADR-328).
+	Print bool
 	// Lang is the language of the root's text (ADR-269): the app's
 	// default language, a BCP 47 tag, or "" when it is unknown.
 	Lang string
@@ -248,6 +251,7 @@ func Compute(cx *Context, in Input) *ComputedStyle {
 		Dark:          dark,
 		ReducedMotion: cx.ReducedMotion,
 		HighContrast:  cx.HighContrast,
+		Print:         cx.Print,
 		Starting:      in.Starting,
 		RTL:           s.Text.Direction == text.DirectionRTL,
 		State:         in.State, Group: in.Group, Peer: in.Peer,

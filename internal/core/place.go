@@ -214,12 +214,14 @@ type placeSnap struct {
 	space                *scroller
 	hasPart, blend, grp  bool
 	layerSC, hidden      bool
+	oitem, ioutl, outl   bool
 	wt, parts            uint16
 }
 
 func snapOf(b *Box) placeSnap {
 	return placeSnap{pcs: b.pcs, u: b.u, ink: b.ink, hitSub: b.hitSub, hitB: b.hitBounds, space: b.space,
-		hasPart: b.hasPart, blend: b.blendDesc, grp: b.grp, layerSC: b.layerSC, hidden: b.hiddenAtom, wt: b.wt, parts: b.parts}
+		hasPart: b.hasPart, blend: b.blendDesc, grp: b.grp, layerSC: b.layerSC, hidden: b.hiddenAtom, wt: b.wt, parts: b.parts,
+		oitem: b.oitem, ioutl: b.ioutl, outl: b.outl}
 }
 
 // checkPlace panics if a full place gives a box other than what the

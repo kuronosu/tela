@@ -419,3 +419,31 @@ func TestGenerateDeprecated(t *testing.T) {
 		}
 	}
 }
+
+// TestGenerateSelected: what the selectors of a style sheet depend on is
+// not minified away, and is when they do not.
+func TestGenerateSelected(t *testing.T) {
+	doc := func(css, body string) string {
+		return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:i="i" viewBox="0 0 4 4" version="1.1"><style>` + css + `</style>` + body + `</svg>`
+	}
+	for _, c := range []struct{ name, css, body, want string }{
+		{"data attribute", `[data-name="a"]{fill:red}`, `<rect data-name="a" i:x="1" width="4" height="4"/>`,
+			`<rect data-name="a" width="4" height="4"/>`},
+		{"first child", `g path:first-child{fill:red}`, `<g><title>a</title><path d="M0 0h4v4z"/></g>`,
+			`<title>a</title><path d="M0 0h4v4z"/>`},
+		{"sibling", `g+rect{fill:red}`, `<g/><title>q</title><rect width="4" height="4"/>`, `<title>q</title><rect`},
+		{"as written", `[d="M0  0h4v4z"]{fill:red}`, `<path d="M0  0h4v4z"/>`, `<path d="M0  0h4v4z"/>`},
+		{"not needed", `.a{fill:red}`, `<title>a</title><rect class="a" data-name="a" width="4" height="4"/>`,
+			`</style><rect class="a" width="4" height="4"/></svg>`},
+	} {
+		src := doc(c.css, c.body)
+		res, err := Generate(fstest.MapFS{"a.svg": {Data: []byte(src)}}, Options{Package: "icons", Minify: true})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		if got := res.Icons[0].SVG; !strings.Contains(got, c.want) || strings.Contains(got, "i:x") {
+			t.Errorf("%s: got %s, want %s in it", c.name, got, c.want)
+		}
+	}
+}

@@ -2,7 +2,8 @@
 
 // Fragment shader of the quad pipeline (ADR-282): rectangles and rounded
 // rectangles with analytic coverage, rounded-rectangle shadows in closed
-// form, coverage read from the atlas (glyphs, paths, strokes), solid and
+// form, coverage read from the atlas (glyphs, paths, strokes) or computed
+// from the edges of a polygon (ADR-326, ADR-333), solid and
 // gradient paints, images, image patterns and sprites, one anti-aliased
 // clip shape and one clip mask; and the pixels of a layer or of a filtered
 // backdrop, with an opacity, a mask and a blend mode (a Porter-Duff operator
@@ -69,6 +70,12 @@ layout(set = 0, binding = 2) uniform sampler2D ramps;
 // are read texel by texel.
 layout(set = 0, binding = 3) uniform sampler2DArray coverage;
 layout(set = 0, binding = 4) uniform sampler2DArray sprites;
+
+// The edges of the polygons whose coverage is computed here: a line
+// from xy to zw, relative to the origin of the instance that reads it.
+layout(std430, set = 0, binding = 6) readonly buffer Edges {
+    vec4 items[];
+} edges;
 
 // The image of the batch, or the layer its instances paint, read texel by
 // texel; the mask of the layer; and the copy of the pixels under it that a
@@ -256,6 +263,21 @@ float edgeArea(vec2 a, vec2 b) {
     float slope = (b.x - a.x) / (b.y - a.y);
     float xa = a.x + (ya - a.y) * slope, xb = a.x + (yb - a.y) * slope;
     return (yb - ya) * clampAvg(1.0 - xa, 1.0 - xb);
+}
+
+// edgeCover returns the 8-bit coverage of the pixel whose corner is px
+// (relative to the origin) by the polygon of count edges from first on: the
+// area of the pixel inside it, the sum of the edges' terms of the
+// rasterizer's accumulation. Its winding is 0 or the same ±1 everywhere (a
+// monotone polygon, or the boundary of a union: edges.go, overlap.go), so
+// the rule does not matter.
+float edgeCover(int first, int count, vec2 px) {
+    float a = 0.0;
+    for (int i = first; i < first + count; i++) {
+        vec4 e = edges.items[i];
+        a += edgeArea(e.xy - px, e.zw - px);
+    }
+    return to8(min(abs(a), 1.0));
 }
 
 // arcCover returns the area of the pixel inside an ellipse of radii r,
@@ -892,8 +914,17 @@ void main() {
         // every pixel entirely: the values the paths below compute there.
         cov = 255.0;
     } else if (kind == KIND_ATLAS) {
-        // The rasterizer's own coverage.
-        cov = floor(texelFetch(coverage, ivec3(px + IT.tex.xy, int(IT.origin.z)), 0).r * 255.0 + 0.5);
+        if ((flags & SHAPE_LOCAL) != 0u) {
+            // A polygon's edges, in the parallelogram the vertex shader
+            // drew, inside the quad.
+            if (any(lessThan(center, IT.bounds.xy)) || any(greaterThan(center, IT.bounds.zw))) {
+                discard;
+            }
+            cov = edgeCover(IT.tex.x, IT.tex.y, rel - 0.5);
+        } else {
+            // The rasterizer's own coverage.
+            cov = floor(texelFetch(coverage, ivec3(px + IT.tex.xy, int(IT.origin.z)), 0).r * 255.0 + 0.5);
+        }
     } else {
         cov = cover8(IT.shape, (flags & SHAPE_LOCAL) != 0u, rel);
         if (kind != 0u) {

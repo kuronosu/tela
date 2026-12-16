@@ -191,7 +191,7 @@ func (b *Backend) startToastActivator() {
 	if b.desk.initCOM() != nil {
 		return
 	}
-	inbox := &toastInbox{hwnd: b.msgHwnd}
+	inbox := &toastInbox{hwnd: b.msgHwnd, msg: wmTelaToast}
 	factory, callback := newToastActivatorObjects(inbox)
 	id := guidOf(clsid)
 	var cookie uint32

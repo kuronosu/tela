@@ -190,45 +190,13 @@ type toastEntry struct {
 
 // toastInbox carries the events from the delegates, on WinRT's threads, to
 // the UI thread.
-type toastInbox struct {
-	hwnd   uintptr // the message-only window
-	mu     sync.Mutex
-	events []queuedToastEvent
-	posted bool // a wmTelaToast is in the queue
-	closed bool // Run returned
-}
+type toastInbox = uiInbox[queuedToastEvent]
 
 // queuedToastEvent is a toast event with the serial of the toast object
 // that raised it: the events of a replaced toast are dropped.
 type queuedToastEvent struct {
 	toastEvent
 	serial uint64
-}
-
-func (q *toastInbox) push(e queuedToastEvent) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.closed {
-		return
-	}
-	q.events = append(q.events, e)
-	if !q.posted {
-		q.posted = postMessage(q.hwnd, wmTelaToast, 0, 0)
-	}
-}
-
-func (q *toastInbox) take() []queuedToastEvent {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	ev := q.events
-	q.events, q.posted = nil, false
-	return ev
-}
-
-func (q *toastInbox) close() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.closed, q.events = true, nil
 }
 
 // --- HSTRING and activation ---
@@ -444,7 +412,7 @@ func (b *Backend) openToasts() error {
 		}
 		s2.release()
 	}
-	t.inbox = &toastInbox{hwnd: b.msgHwnd}
+	t.inbox = &toastInbox{hwnd: b.msgHwnd, msg: wmTelaToast}
 	t.entries = map[platform.NotificationID]*toastEntry{}
 	t.group = toastGroup(b.start)
 	return nil

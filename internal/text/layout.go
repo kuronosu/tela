@@ -27,9 +27,13 @@ type Layout struct {
 	styles []TextStyle
 	sinfo  []styleInfo
 	text   procText
-	segs   []uint8 // per boundary of text.runes: seg* flags (grapheme, line and word boundaries)
-	base   uint8   // paragraph embedding level: 0 LTR, 1 RTL
-	scale  float32 // display scale the line boxes are quantized for (Paragraph.Scale)
+	segs   []uint8    // per boundary of text.runes: seg* flags (grapheme, line and word boundaries)
+	base   uint8      // paragraph embedding level: 0 LTR, 1 RTL
+	bidi   []BidiSpan // Paragraph.Bidi, while NewLayout shapes
+	scale  float32    // display scale the line boxes are quantized for (Paragraph.Scale)
+	// bidiInl are the inlines with a unicode-bidi, while NewLayout shapes
+	// (nil when none has one).
+	bidiInl *bidiInlines
 
 	runs     []run
 	clusters []cluster
@@ -291,6 +295,7 @@ func NewLayout(c *Collection, p *Paragraph) *Layout {
 	}
 	l.boxes = slices.Clone(p.Boxes)
 	l.nboxes = len(p.Boxes)
+	l.bidi = p.Bidi
 	for i := range l.boxes {
 		if b := &l.boxes[i]; b.Anchor {
 			b.Width, b.Height, b.Descent, b.Align = 0, 0, 0, BoxBaseline
@@ -307,8 +312,10 @@ func NewLayout(c *Collection, p *Paragraph) *Layout {
 	for _, e := range tags {
 		l.boxes = append(l.boxes, InlineBox{ID: -1, At: p.Inlines[e].End})
 	}
+	l.bidiInl = inlineBidi(p, &l.text, tags)
 	l.resolveStyles()
 	l.shape()
+	l.bidi, l.bidiInl = nil, nil
 	l.setupInlines(p, tags)
 	l.glueAnchors()
 	l.BreakLines(float32(math.Inf(1)))
