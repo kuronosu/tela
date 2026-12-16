@@ -2,6 +2,7 @@ package gpu
 
 import (
 	"image"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
@@ -66,23 +67,11 @@ type graphCache struct {
 // PushLayer c at index i of dl drawn under ctm into dst.
 func (en *graphEntry) matches(dl *gfx.DisplayList, i int, c *gfx.PushLayer, ctm *gfx.Affine, dst image.Rectangle) bool {
 	end := dl.Match(i)
-	if en.ctm != *ctm || en.dst != dst || len(en.content) != end-i-1 || !sameFilters(en.filters, c.Filters) {
+	if en.ctm != *ctm || en.dst != dst || len(en.content) != end-i-1 || !slices.Equal(en.filters, c.Filters) {
 		return false
 	}
 	for k := i + 1; k < end; k++ {
 		if !gfx.Equal(en.content[k-i-1], dl.At(k)) {
-			return false
-		}
-	}
-	return true
-}
-
-func sameFilters(a, b []gfx.Filter) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for k := range a {
-		if a[k] != b[k] {
 			return false
 		}
 	}
@@ -170,14 +159,7 @@ func (g *graphCache) drop(r *resources, en *graphEntry) {
 	}
 	g.bytes -= en.bytes()
 	key := en.filters[0].(*gfx.FilterGraph)
-	list := g.byGraph[key]
-	for k, o := range list {
-		if o == en {
-			list = append(list[:k], list[k+1:]...)
-			break
-		}
-	}
-	clear(list[len(list):cap(list)])
+	list := slices.DeleteFunc(g.byGraph[key], func(o *graphEntry) bool { return o == en })
 	if len(list) == 0 {
 		delete(g.byGraph, key)
 	} else {

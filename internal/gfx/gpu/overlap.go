@@ -1,11 +1,13 @@
 package gpu
 
 import (
+	"cmp"
 	"math"
 	"math/bits"
 	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/raster"
 )
 
 // The boundary of what a path covers, for the shapes that are not one
@@ -119,7 +121,7 @@ type uEdge struct {
 	// The range of the edge along the axis of the sweep, and along the
 	// other.
 	lo, hi, olo, ohi int64
-	next, prev       int32 // the edges around it in its contour
+	next             int32 // the edge after it in its contour
 }
 
 // uCut is a point where an edge meets another: at t = n/d of the edge
@@ -213,12 +215,9 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 			if i+1 < c1 {
 				b = s.pts[i+1]
 			}
-			e := uEdge{ax: a.x - ox, ay: a.y - oy, bx: b.x - ox, by: b.y - oy, next: int32(i + 1), prev: int32(i - 1)}
+			e := uEdge{ax: a.x - ox, ay: a.y - oy, bx: b.x - ox, by: b.y - oy, next: int32(i + 1)}
 			if i+1 == c1 {
 				e.next = int32(c0)
-			}
-			if i == c0 {
-				e.prev = int32(c1 - 1)
 			}
 			e.xmin, e.xmax = min(e.ax, e.bx), max(e.ax, e.bx)
 			e.ymin, e.ymax = min(e.ay, e.by), max(e.ay, e.by)
@@ -241,11 +240,11 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	slices.SortFunc(u.order, func(i, j int32) int {
 		switch a, b := &E[i], &E[j]; {
 		case a.lo != b.lo:
-			return cmpInt(a.lo, b.lo)
+			return cmp.Compare(a.lo, b.lo)
 		case a.olo != b.olo:
-			return cmpInt(a.olo, b.olo)
+			return cmp.Compare(a.olo, b.olo)
 		}
-		return cmpInt(int64(i), int64(j))
+		return cmp.Compare(i, j)
 	})
 	u.cuts, u.active, u.work = u.cuts[:0], u.active[:0], 0
 	for _, i := range u.order {
@@ -275,7 +274,7 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	slices.SortFunc(u.cuts, func(a, b uCut) int {
 		switch {
 		case a.edge != b.edge:
-			return cmpInt(int64(a.edge), int64(b.edge))
+			return cmp.Compare(a.edge, b.edge)
 		case tLess(a.n, a.d, b.n, b.d):
 			return -1
 		case tLess(b.n, b.d, a.n, a.d):
@@ -511,16 +510,6 @@ func (u *unionScratch) bandOf(y float64) []int32 {
 	return u.bands[u.at[b]:u.at[b+1]]
 }
 
-func cmpInt(a, b int64) int {
-	switch {
-	case a < b:
-		return -1
-	case a > b:
-		return 1
-	}
-	return 0
-}
-
 // meet cuts the edges i and j where they meet, if they do.
 func (u *unionScratch) meet(i, j int32) {
 	E := u.edges
@@ -711,7 +700,7 @@ func (s *edgeScratch) keepChain(rule gfx.FillRule, sd *sides) bool {
 			return ok
 		}
 	}
-	lo, hi := inside(sd.w, rule), inside(sd.w+1+sd.along, rule)
+	lo, hi := raster.Inside(sd.w, rule), raster.Inside(sd.w+1+sd.along, rule)
 	switch {
 	case lo == hi:
 		return true // the same on both sides: not on the boundary
@@ -876,7 +865,7 @@ func (u *unionScratch) rayRow(ei int32, y2 int64) ray {
 			}
 		}
 		// The products are below 2^62 (rayX).
-		slices.SortFunc(u.row, func(a, b rowCross) int { return cmpInt(a.n*b.d, b.n*a.d) })
+		slices.SortFunc(u.row, func(a, b rowCross) int { return cmp.Compare(a.n*b.d, b.n*a.d) })
 		var w int64
 		for k := range u.row {
 			u.row[k].before = w
@@ -890,7 +879,7 @@ func (u *unionScratch) rayRow(ei int32, y2 int64) ray {
 	u.work += bits.Len(uint(len(row)))
 	// The first edge at the x of ei or right of it: ei crosses the height,
 	// so there is one.
-	k, _ := slices.BinarySearchFunc(row, ei, func(c rowCross, _ int32) int { return cmpInt(c.n*de, ne*c.d) })
+	k, _ := slices.BinarySearchFunc(row, ei, func(c rowCross, _ int32) int { return cmp.Compare(c.n*de, ne*c.d) })
 	r := ray{w: row[k].before, ok: true}
 	for ; k < len(row) && row[k].n*de == ne*row[k].d; k++ {
 		j := row[k].j
@@ -966,12 +955,4 @@ func edgeDir(e *uEdge) int64 {
 		return 1
 	}
 	return -1
-}
-
-// inside reports whether the winding w is inside under rule.
-func inside(w int64, rule gfx.FillRule) bool {
-	if rule == gfx.EvenOdd {
-		return w&1 != 0
-	}
-	return w != 0
 }

@@ -86,7 +86,7 @@ func (r *Renderer) fillRRectFast(rr gfx.RRect) bool {
 	if !(x0 >= -lim && x1 <= lim && y0 >= -lim && y1 <= lim) {
 		return false
 	}
-	X0, Y0, X1, Y1 := fix(x0), fix(y0), fix(x1), fix(y1)
+	X0, Y0, X1, Y1 := Snap(x0), Snap(y0), Snap(x1), Snap(y1)
 	if X0 >= X1 || Y0 >= Y1 {
 		return true // snapped to nothing, like the same rectangle as a path
 	}

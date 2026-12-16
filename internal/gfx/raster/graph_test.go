@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"bytes"
 	"fmt"
 	"hash/fnv"
 	"image"
@@ -274,6 +275,49 @@ func TestGraphRegionIndependent(t *testing.T) {
 						t.Fatalf("list %d, %+v: pixel (%d, %d) = %v, full render %v", k, opts, x, y, gpx(got, x, y), gpx(ref, x, y))
 					}
 				}
+			}
+		}
+	}
+}
+
+// The primitives whose rows the pool splits give the same pixels for any
+// number of goroutines.
+func TestGraphWorkers(t *testing.T) {
+	const size = 300 // chunks of 55 rows at least (graphRun.rows)
+	r := gfx.Rect{X1: size, Y1: size}
+	kernel := []float32{1, -2, 1, 0.5, 3, -0.5, 1, 2, -1, 0.3, 0, 0.7, 1, -1, 2}
+	ops := []gfx.FilterOp{
+		gfx.FeColorMatrix{M: [20]float32{0.3, 0.6, 0.1, 0, 0.05, 0.2, 0.7, 0.1, 0, 0, 0.1, 0.2, 0.7, 0, 0.1, 0, 0, 0, 0.9, 0}},
+		gfx.FeComponentTransfer{Funcs: [4]gfx.TransferFunc{{Kind: gfx.TransferGamma, Amplitude: 1.3, Exponent: 0.45, Offset: 0.02},
+			{Kind: gfx.TransferTable, Values: []float32{0, 0.8, 0.3, 1}}, {Kind: gfx.TransferDiscrete, Values: []float32{0.2, 0.9, 0.5}},
+			{Kind: gfx.TransferLinear, Slope: 0.8, Intercept: 0.1}}},
+		gfx.FeDisplacementMap{Scale: 60, XChannel: 0, YChannel: 2},
+		gfx.FeDropShadow{DX: 5, DY: 3, StdDevX: 2, StdDevY: 2, Color: gfx.Color{B: 0.6, A: 0.7}},
+	}
+	for _, edge := range []gfx.EdgeMode{gfx.EdgeDuplicate, gfx.EdgeWrap, gfx.EdgeMirror, gfx.EdgeNone} {
+		for _, alpha := range []bool{false, true} {
+			ops = append(ops, gfx.FeConvolveMatrix{OrderX: 5, OrderY: 3, Kernel: kernel, Bias: 0.1, TargetX: 4, TargetY: -1, Edge: edge, PreserveAlpha: alpha})
+		}
+	}
+	for _, op := range ops {
+		in := []gfx.FilterInput{sg, sg}
+		if _, ok := op.(gfx.FeDisplacementMap); !ok {
+			in = in[:1]
+		}
+		b := gfx.NewBuilder()
+		b.PushLayer(1, gfx.SrcOver, graphOf(r, false, op, in...))
+		b.FillRect(r, gfx.LinearGradient{End: gfx.Pt(size, 2*size), Stops: []gfx.GradientStop{
+			{Color: gfx.Color{R: 0.9, G: 0.2, B: 0.4, A: 1}}, {Offset: 1, Color: gfx.Color{G: 0.5, B: 0.9, A: 0.2}}}})
+		b.FillPath(gfx.CirclePath(gfx.Pt(150, 160), 90), gfx.EvenOdd, gfx.Color{R: 0.2, G: 1, B: 0.3, A: 0.7})
+		b.PopLayer()
+		dl := b.Finish()
+		ref := image.NewRGBA(image.Rect(0, 0, size, size))
+		Render(ref, dl, Options{Workers: 1})
+		for _, n := range []int{2, 3, 5, 12} {
+			got := image.NewRGBA(ref.Rect)
+			Render(got, dl, Options{Workers: n})
+			if !bytes.Equal(got.Pix, ref.Pix) {
+				t.Errorf("%+v: %d goroutines give other pixels than one", op, n)
 			}
 		}
 	}
@@ -646,6 +690,10 @@ func BenchmarkGraph(b *testing.B) {
 		}{
 			{"blur4", gfx.FeGaussianBlur{StdDevX: 4, StdDevY: 4}, []gfx.FilterInput{gfx.SourceGraphic}},
 			{"blur32", gfx.FeGaussianBlur{StdDevX: 32, StdDevY: 32}, []gfx.FilterInput{gfx.SourceGraphic}},
+			{"matrix", gfx.FeColorMatrix{M: [20]float32{0: 0.5, 1: 0.5, 6: 0.7, 12: 0.9, 18: 0.8}}, []gfx.FilterInput{gfx.SourceGraphic}},
+			{"transfer", gfx.FeComponentTransfer{Funcs: [4]gfx.TransferFunc{{Kind: gfx.TransferGamma, Amplitude: 1, Exponent: 0.5}}}, []gfx.FilterInput{gfx.SourceGraphic}},
+			{"convolve", gfx.FeConvolveMatrix{OrderX: 3, OrderY: 3, Kernel: []float32{1, 2, 1, 2, 4, 2, 1, 2, 1}, TargetX: -1, TargetY: -1}, []gfx.FilterInput{gfx.SourceGraphic}},
+			{"displace", gfx.FeDisplacementMap{Scale: 20, XChannel: 0, YChannel: 3}, []gfx.FilterInput{gfx.SourceGraphic, gfx.SourceGraphic}},
 			{"turbulence4", gfx.FeTurbulence{BaseFreqX: 0.02, BaseFreqY: 0.02, Octaves: 4}, nil},
 			{"diffuse", gfx.FeLighting{SurfaceScale: 5, Constant: 1, Color: gfx.White,
 				Light: gfx.LightSource{Kind: gfx.LightPoint, X: 150, Y: 60, Z: 200}}, []gfx.FilterInput{gfx.SourceGraphic}},

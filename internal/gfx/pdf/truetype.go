@@ -3,7 +3,6 @@ package pdf
 import (
 	"encoding/binary"
 	"math"
-	"sort"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
@@ -34,7 +33,6 @@ type ttPoint struct {
 func ttContours(p gfx.Path) [][]ttPoint {
 	var out [][]ttPoint
 	var cur []ttPoint
-	var last gfx.Point
 	flush := func() {
 		// The closing point repeats the first one: TrueType closes
 		// contours itself.
@@ -52,21 +50,16 @@ func ttContours(p gfx.Path) [][]ttPoint {
 		case gfx.MoveTo:
 			flush()
 			cur = append(cur, pt(s.P[0], true))
-			last = s.P[0]
 		case gfx.LineTo:
 			cur = append(cur, pt(s.P[1], true))
-			last = s.P[1]
 		case gfx.QuadTo:
 			cur = append(cur, pt(s.P[1], false), pt(s.P[2], true))
-			last = s.P[2]
 		case gfx.CubicTo:
 			cur = appendCubic(cur, s.P)
-			last = s.P[3]
 		case gfx.Close:
 			flush()
 		}
 	}
-	_ = last
 	flush()
 	return out
 }
@@ -248,6 +241,7 @@ func buildTrueType(paths []gfx.Path, widths []int32, upem int, info sfntInfo) tt
 	post := make([]byte, 32)
 	binary.BigEndian.PutUint32(post, 0x00030000)
 
+	// In the order of their tags, as the directory needs them.
 	tables := []struct {
 		tag  string
 		data []byte
@@ -255,7 +249,6 @@ func buildTrueType(paths []gfx.Path, widths []int32, upem int, info sfntInfo) tt
 		{"cmap", cmap}, {"glyf", glyf}, {"head", head}, {"hhea", hhea},
 		{"hmtx", hmtx}, {"loca", locaB}, {"maxp", maxp}, {"post", post},
 	}
-	sort.Slice(tables, func(i, j int) bool { return tables[i].tag < tables[j].tag })
 	nt := len(tables)
 	sr, es := 1, 0
 	for sr*2 <= nt {

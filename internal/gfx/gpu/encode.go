@@ -124,12 +124,15 @@ type Encoder struct {
 	pipeline Pipeline
 	// glyphDepth is the nesting of color glyphs drawn as lists.
 	glyphDepth int
-	// graphs counts the layers of filter graphs in the frame, and
-	// graphPix is the rasterizer's destination for them (drawGraph).
-	graphs   int
-	graphPix []byte
-	src      coverSrc
-	glyph    raster.Glyph
+	// graphs counts the layers of filter graphs of the list that the cache
+	// does not keep (drawGraph). graphPix is the rasterizer's destination
+	// for the layers it renders, and graphRendered whether the frame has
+	// rendered one.
+	graphs        int
+	graphPix      []byte
+	graphRendered bool
+	src           coverSrc
+	glyph         raster.Glyph
 
 	// noPlain draws everything PipelinePlain and PipelineOpaque would
 	// with PipelineQuad, and copies with PipelineFilter (the tests compare
@@ -456,6 +459,7 @@ func (e *Encoder) Rest(lists ...*gfx.DisplayList) *Frame {
 	res.tmp, res.tmp2, res.cells, res.rectBuf = nil, nil, nil, nil
 	res.masker.Trim()
 	e.passes, e.marks, e.clears, e.batches, e.uploads = nil, nil, nil, nil, nil
+	e.graphPix = nil
 	e.dataPeak, e.dataIdle = 0, 0
 	f := &e.frame
 	*f = Frame{Releases: append(f.Releases[:0], res.released...)}
@@ -513,9 +517,10 @@ func (e *Encoder) EndFrame() {
 		e.dataIdle = 0
 	}
 	e.dataPeak = 0
-	if e.graphs == 0 {
-		e.graphPix = nil // no filter graph in the frame
+	if !e.graphRendered {
+		e.graphPix = nil // no filter graph, or all from the cache
 	}
+	e.graphRendered = false
 }
 
 // Memory returns what the Encoder's resources hold on the device.
@@ -1081,7 +1086,7 @@ func apply(m *gfx.Affine, x, y float32) (float64, float64) {
 func clampLim(x float64) float64 { return min(max(x, -coordLimit), coordLimit) }
 
 // snap rounds a device coordinate to the 1/256 pixel grid of the
-// rasterizer (raster's fix: round half up).
+// rasterizer (raster.Snap).
 func snap(v float64) float64 { return math.Floor(v*256+0.5) / 256 }
 
 // shapeFor returns the shape of rr under m and the device pixels it can

@@ -513,7 +513,7 @@ func (b *Builder) pushLayer(name string, opacity float32, blend BlendMode, mask 
 	}
 	var fs []Filter
 	var ok bool
-	if _, graph := GraphBounds(filters); graph {
+	if IsGraph(filters) {
 		ok = graphFilters(name, filters)
 		fs = append([]Filter(nil), filters...)
 	} else {
@@ -700,7 +700,7 @@ func (b *Builder) list() *DisplayList {
 	d.cmds = append(make([]Command, 0, n), b.cmds...)
 	for _, c := range d.cmds {
 		if l, ok := c.(PushLayer); ok {
-			if _, g := GraphBounds(l.Filters); g || (l.Mask.List != nil && l.Mask.List.graphs) {
+			if IsGraph(l.Filters) || (l.Mask.List != nil && l.Mask.List.graphs) {
 				d.graphs = true
 				break
 			}

@@ -31,15 +31,13 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
-// Page sizes in points (1/72 inch), portrait.
-var (
-	A4     = gfx.Size{W: 595.2756, H: 841.8898}
-	Letter = gfx.Size{W: 612, H: 792}
-)
+// A4 is the size of a portrait A4 page in points (1/72 inch).
+var A4 = gfx.Size{W: 595.2756, H: 841.8898}
 
 // DefaultRasterDPI is the resolution of rasterized fallbacks when
 // Options.RasterDPI is 0.
@@ -47,9 +45,9 @@ const DefaultRasterDPI = 192
 
 // Options configures a document.
 type Options struct {
-	// Title, Author, Subject, Keywords and Creator go into the document
-	// information dictionary when not empty. The producer is "Tela".
-	Title, Author, Subject, Keywords, Creator string
+	// Title, Author, Subject and Keywords go into the document information
+	// dictionary when not empty. The producer is "Tela".
+	Title, Author, Subject, Keywords string
 	// RasterDPI is the resolution, in dots per inch of the printed page,
 	// at which the effects PDF cannot express are rasterized. 0 means
 	// DefaultRasterDPI; values are clamped to [36, 1200].
@@ -88,6 +86,11 @@ type Writer struct {
 	fonts    []*font
 	fontOf   map[uint64]*font
 	glyphFms map[glyphFormKey]int
+
+	// Scratch of clusterTexts.
+	texts    []string
+	widths   []float32
+	clusters []uint64
 }
 
 // New returns a Writer that writes a document to w. Nothing is written
@@ -158,7 +161,7 @@ func (w *Writer) AddPage(p Page) error {
 	if p.List != nil {
 		pt.run(0, p.List.Len())
 	}
-	w.o.stream(content, nil, pt.b, false)
+	w.o.stream(content, nil, pt.b)
 	var d []byte
 	d = append(d, "<</Type/Page/Parent "...)
 	d = appendRef(d, w.pageTo)
@@ -209,8 +212,8 @@ func (w *Writer) Close() error {
 	info := w.o.alloc()
 	d = append(d[:0], "<</Producer(Tela)"...)
 	for _, kv := range [...]struct{ k, v string }{
-		{"Title", w.opts.Title}, {"Author", w.opts.Author}, {"Subject", w.opts.Subject},
-		{"Keywords", w.opts.Keywords}, {"Creator", w.opts.Creator},
+		{"Title", w.opts.Title}, {"Author", w.opts.Author},
+		{"Subject", w.opts.Subject}, {"Keywords", w.opts.Keywords},
 	} {
 		if kv.v != "" {
 			d = appendName(d, kv.k)
@@ -265,14 +268,7 @@ var resNames = [5]struct{ dict, prefix string }{
 // (without the slash).
 func (r *resources) use(kind, num int) string {
 	l := r.kinds[kind]
-	found := false
-	for _, n := range l {
-		if n == num {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !slices.Contains(l, num) {
 		r.kinds[kind] = append(l, num)
 	}
 	return fmt.Sprintf("%s%d", resNames[kind].prefix, num)
