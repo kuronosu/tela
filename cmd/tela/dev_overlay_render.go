@@ -366,11 +366,7 @@ func (m *overlayModel) renderOn(canvas string, size platform.Size, scale float64
 	t.SetViewport(gfx.Size{W: size.W, H: size.H})
 	t.SetScale(float32(scale))
 	t.Mount(core.NodeOf(m.view(size, g)))
-	dl, _ := t.Frame()
-	for i := 1; i < core.MaxRenderFrames && t.Dirty(); i++ {
-		dl, _ = t.Frame()
-	}
-	img := t.Rasterize(dl, float32(scale))
+	img := t.Rasterize(t.Settle(), float32(scale))
 	t.FlushEffects()
 	t.Unmount()
 	return img

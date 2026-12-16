@@ -773,7 +773,7 @@ func itemDefiniteness(c *flexConsts, it *flexItem) boolSize {
 	mainDefinite := c.hasDefiniteMain || it.basisDefinite
 	crossAuto := it.marginAuto.crossStart(dir) || it.marginAuto.crossEnd(dir)
 	cs := it.sizeStyle.cross(dir)
-	stretched := !crossAuto && (cs.isStretch() || (it.alignSelf == AlignStretch && cs.isAuto()))
+	stretched := !crossAuto && (cs.isStretch() || (it.alignSelf == AlignStretch && cs.IsAuto()))
 	crossDefinite := stretched || it.size.cross(dir).ok || (!dir.isRow() && c.crossAvailDefinite)
 	if dir.isRow() {
 		return boolSize{mainDefinite, crossDefinite}
@@ -1313,7 +1313,7 @@ func usedCrossSizes(lines []flexLine, c *flexConsts) {
 			it := &line.items[i]
 			crossStretch := it.sizeStyle.cross(dir).isStretch()
 			if !it.marginAuto.crossStart(dir) && !it.marginAuto.crossEnd(dir) &&
-				(crossStretch || (it.alignSelf == AlignStretch && it.sizeStyle.cross(dir).isAuto())) {
+				(crossStretch || (it.alignSelf == AlignStretch && it.sizeStyle.cross(dir).IsAuto())) {
 				// The max size here ignores the aspect ratio; Chrome and
 				// Firefox agree.
 				maxIgnoringRatio := it.st.maxSize().resolve(c.nodeInner)

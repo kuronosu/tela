@@ -109,7 +109,7 @@ func (a *App) PrintDialogs() []PrintDialog {
 
 // pxSize converts a size in points to logical pixels.
 func pxSize(s platform.PrintSize) tela.Size {
-	return tela.Size{Width: float32(s.W / 0.75), Height: float32(s.H / 0.75)}
+	return tela.Size{Width: float32(s.W / platform.PointsPerPx), Height: float32(s.H / platform.PointsPerPx)}
 }
 
 // printDialog returns the oldest open print dialog, failing the test
@@ -144,7 +144,7 @@ func (a *App) AnswerPrintDialog(r desktop.PrintResult) {
 		res.Setup = d.Print.Setup
 		res.Setup.Orientation = d.Print.InitialOrientation()
 		if r.Paper != (tela.Size{}) {
-			res.Setup.Paper = platform.PrintSize{W: float64(r.Paper.Width) * 0.75, H: float64(r.Paper.Height) * 0.75}
+			res.Setup.Paper = platform.PrintSize{W: float64(r.Paper.Width) * platform.PointsPerPx, H: float64(r.Paper.Height) * platform.PointsPerPx}
 			res.Setup.Orientation = platform.OrientationPortrait
 			if r.Landscape {
 				res.Setup.Orientation = platform.OrientationLandscape
