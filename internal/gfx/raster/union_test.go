@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"image"
+	"math"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -142,11 +143,11 @@ func TestOverlappingContours(t *testing.T) {
 	t.Logf("largest difference: %d levels", worst)
 }
 
-// TestSimpleRowsUnchanged checks that the groups that are not swept give what
-// the sweep gives, and that it changes only the pixels where the integral is
-// not exact: every row swept gives the same pixels, for the overlapping
-// cases and for paths without overlaps (a circle, an outline with a hole,
-// glyphs, strokes) under transforms.
+// TestSimpleRowsUnchanged checks that the groups whose pixels are not looked
+// at (split) give what their pixels give, and that the union changes only the
+// pixels where the integral is not exact: every pixel looked at gives the
+// same image, for the overlapping cases and for paths without overlaps (a
+// circle, an outline with a hole, glyphs, strokes) under transforms.
 func TestSimpleRowsUnchanged(t *testing.T) {
 	ring := polygons{
 		{{X: 3, Y: 2.3}, {X: 20.6, Y: 3.1}, {X: 21.2, Y: 19.8}, {X: 2.7, Y: 20.2}},
@@ -175,192 +176,75 @@ func TestSimpleRowsUnchanged(t *testing.T) {
 				b.PopTransform()
 			}
 			got := coverageImage(24, 24, 1, d)
-			sweepAll = true
+			allCells = true
 			want := coverageImage(24, 24, 1, d)
-			sweepAll = false
+			allCells = false
 			sameImages(t, fmt.Sprintf("draw %d under %v", n, m), got, want)
 		}
 	}
 }
 
-// rowReference covers the row y of edges (sorted as rasterize leaves them)
-// on the columns from x0 on as union.go defines it, without its shortcuts:
-// the integral if no chains overlap, or else the sweep of all the pieces of
-// the row, strip by strip, with the windings of every pixel.
-func rowReference(edges []edge, rule gfx.FillRule, y, x0, w int) []uint8 {
-	top := int64(y) << fracBits
-	bot := top + one
-	var ps []piece
-	acc := make([]int64, w+1)
-	for i := range edges {
-		if e := &edges[i]; e.y0 < bot && e.y1 > top {
-			ya, yb := max(e.y0, top), min(e.y1, bot)
-			xa, xb := int32(e.xAt(ya)), int32(e.xAt(yb))
-			ps = append(ps, piece{min(xa, xb), max(xa, xb), xa, xb, int32(ya), int32(yb), int32(i), e.dir, e.chain})
-			accumulatePiece(acc, &ps[len(ps)-1], int64(e.dir), int64(x0), w)
+// exactUnion returns the coverage of the pixel (x, y), from 0 to 255, by
+// what edges cover under rule: the area of the union, in floating point. It
+// shares nothing with union.go: the pixel is cut at every height where an
+// edge ends, crosses another or crosses a side of the pixel, and between two
+// of them the length covered is linear, so its middle gives the area.
+func exactUnion(edges []edge, rule gfx.FillRule, x, y int) float64 {
+	top, bot := float64(y), float64(y+1)
+	left, right := float64(x), float64(x+1)
+	type line struct{ x0, y0, x1, y1, w float64 }
+	var ls []line
+	at := func(l line, y float64) float64 { return l.x0 + (y-l.y0)*(l.x1-l.x0)/(l.y1-l.y0) }
+	ys := []float64{top, bot}
+	cut := func(y float64) {
+		if y > top && y < bot {
+			ys = append(ys, y)
 		}
 	}
-	cov := make([]uint8, w)
-	coverRow(acc[:w], cov, rule)
-	levels := []int64{top, bot}
-	for _, p := range ps {
-		levels = append(levels, int64(p.ya), int64(p.yb))
-	}
-	slices.Sort(levels)
-	levels = slices.Compact(levels)
-	if chainsApart(ps, levels) {
-		return cov
-	}
-
-	at := func(k int, y int64) int64 { return edges[ps[k].i].xAt(y) }
-	union := make([]int64, w+1)
-	seen := make([]int, w) // the winding categories of each column
-	type run struct{ st, from int64 }
-	runs := make([]run, len(ps))
-	end := func(k int, y int64) {
-		if r := runs[k]; r.st != 0 && y > r.from {
-			accumulatePart(union, &ps[k], r.from, y, r.st, int64(x0), w)
-		}
-		runs[k].st = 0
-	}
-	var s []int
-	for li, L := range levels[:len(levels)-1] {
-		target := levels[li+1]
-		for first := true; L < target; first = false {
-			// The pieces that start here (at a level, not at a crossing),
-			// and the strip where those that end go on into them.
-			var starts, on []int
-			for k := range ps {
-				if first && int64(ps[k].ya) == L {
-					starts = append(starts, k)
-				}
-			}
-			follows := L > top
-			var ends int
-			for _, k := range s {
-				if int64(ps[k].yb) > L {
-					on = append(on, k)
-					continue
-				}
-				ends++
-				j := slices.IndexFunc(starts, func(j int) bool { return ps[j].chain == ps[k].chain && ps[j].xa == ps[k].xb })
-				if j < 0 {
-					follows = false
-					continue
-				}
-				on = append(on, starts[j])
-			}
-			follows = follows && ends == len(starts) &&
-				slices.IsSortedFunc(on, func(a, b int) int { return cmp.Compare(at(a, target), at(b, target)) })
-			var rest []int
-			for _, k := range s {
-				if int64(ps[k].yb) <= L {
-					end(k, L)
-				} else {
-					rest = append(rest, k)
-				}
-			}
-			L2 := target
-			if follows {
-				s = on
-			} else {
-				s = append(rest, starts...)
-				for {
-					slices.SortStableFunc(s, func(a, b int) int {
-						ea, eb := &edges[ps[a].i], &edges[ps[b].i]
-						return cmp.Or(cmp.Compare(at(a, L)+at(a, L2), at(b, L)+at(b, L2)), cmp.Compare(at(a, L), at(b, L)),
-							cmp.Compare(ea.x0, eb.x0), cmp.Compare(ea.y0, eb.y0), cmp.Compare(ea.x1, eb.x1), cmp.Compare(ea.y1, eb.y1), cmp.Compare(ea.dir, eb.dir))
-					})
-					c := L2
-					for i := 1; i < len(s) && L2-L > 1; i++ {
-						dt, db := at(s[i-1], L)-at(s[i], L), at(s[i-1], L2)-at(s[i], L2)
-						if dt < 0 && db > 0 || dt > 0 && db < 0 {
-							c = min(c, max(L+(L2-L)*dt/(dt-db), L+1))
-						}
-					}
-					if c == L2 {
-						break
-					}
-					L2 = c
-				}
-			}
-			// The windings between the pieces, and where the rule's inside
-			// starts and ends.
-			see := func(wn, lo, hi int64) {
-				for c := range w {
-					if l := int64(x0+c) << fracBits; l+one > lo && l < hi {
-						seen[c] |= 1 << category(wn)
-					}
-				}
-			}
-			const far = 1 << 40
-			var wn int64
-			lo := int64(-far)
-			for _, k := range s {
-				see(wn, lo, max(at(k, L), at(k, L2)))
-				lo = min(at(k, L), at(k, L2))
-				was := inside(wn, rule)
-				wn += int64(ps[k].dir)
-				var st int64
-				if now := inside(wn, rule); now != was {
-					st = map[bool]int64{true: 1, false: -1}[now]
-				}
-				if st != runs[k].st {
-					end(k, L)
-					runs[k] = run{st, L}
-				}
-			}
-			see(wn, lo, far)
-			L = L2
-		}
-	}
-	for _, k := range s {
-		end(k, bot)
-	}
-	var sum int64
-	for c := range cov {
-		if sum += union[c]; !exact[rule][seen[c]] {
-			cov[c] = coverage(sum, gfx.NonZero)
-		}
-	}
-	return cov
-}
-
-// chainsApart reports whether the x ranges of the chains of ps do not
-// overlap and the windings between them are 0 and one of magnitude 1.
-func chainsApart(ps []piece, levels []int64) bool {
-	var cs []piece // a chain as a piece: its ranges, i and dir
-	for _, p := range ps {
-		i := slices.IndexFunc(cs, func(c piece) bool { return c.chain == p.chain })
-		if i < 0 {
-			cs = append(cs, p)
+	for _, e := range edges {
+		l := line{float64(e.x0) / one, float64(e.y0) / one, float64(e.x1) / one, float64(e.y1) / one, float64(e.dir)}
+		if l.y1 <= top || l.y0 >= bot || min(l.x0, l.x1) >= right {
 			continue
 		}
-		c := &cs[i]
-		c.xl, c.xr, c.ya, c.yb = min(c.xl, p.xl), max(c.xr, p.xr), min(c.ya, p.ya), max(c.yb, p.yb)
-	}
-	slices.SortStableFunc(cs, func(a, b piece) int { return cmp.Or(cmp.Compare(a.xl, b.xl), cmp.Compare(a.xr, b.xr)) })
-	for i := 1; i < len(cs); i++ {
-		if cs[i-1].xr > cs[i].xl {
-			return false
+		cut(l.y0)
+		cut(l.y1)
+		for _, side := range []float64{left, right} {
+			if (l.x0 < side) != (l.x1 < side) {
+				cut(l.y0 + (side-l.x0)*(l.y1-l.y0)/(l.x1-l.x0))
+			}
 		}
+		for _, m := range ls {
+			// The two lines at the heights both have.
+			y0, y1 := max(l.y0, m.y0), min(l.y1, m.y1)
+			if d0, d1 := at(l, y0)-at(m, y0), at(l, y1)-at(m, y1); y0 < y1 && d0*d1 < 0 {
+				cut(y0 + (y1-y0)*d0/(d0-d1))
+			}
+		}
+		ls = append(ls, l)
 	}
-	var sign int32
-	for i, y := range levels[:len(levels)-1] {
-		var w int32
+	slices.Sort(ys)
+	area := 0.0
+	type cross struct{ x, w float64 }
+	var cs []cross
+	for i := 1; i < len(ys); i++ {
+		y := (ys[i-1] + ys[i]) / 2
+		cs = cs[:0]
+		for _, l := range ls {
+			if l.y0 < y && y < l.y1 {
+				cs = append(cs, cross{min(max(at(l, y), left), right), l.w})
+			}
+		}
+		slices.SortFunc(cs, func(a, b cross) int { return cmp.Compare(a.x, b.x) })
+		cs = append(cs, cross{right, 0})
+		w, from := 0.0, left
 		for _, c := range cs {
-			if int64(c.ya) <= y && int64(c.yb) >= levels[i+1] {
-				w += c.dir
+			if w != 0 && (rule == gfx.NonZero || int(w)&1 != 0) {
+				area += (c.x - from) * (ys[i] - ys[i-1])
 			}
-			if w != 0 && sign == 0 {
-				sign = w
-			}
-			if w != 0 && w != sign {
-				return false
-			}
+			w, from = w+c.w, c.x
 		}
 	}
-	return true
+	return area * 255
 }
 
 // tangledPath returns a random path of contours that overlap, cross, touch
@@ -402,63 +286,239 @@ func tangledPath(rng *rand.Rand, w, h float32) gfx.Path {
 	return p
 }
 
-// TestUnionReference compares the coverage of random paths and strokes, with
-// both rules, whole, in bands and in regions, with rowReference, bit for
-// bit: what union.go leaves out of the sweep changes nothing.
-func TestUnionReference(t *testing.T) {
+// flatPath returns a random path of lines that are nearly horizontal and
+// cross near their ends.
+func flatPath(rng *rand.Rand, w, h float32) gfx.Path {
+	f := func(lo, hi float32) float32 { return lo + rng.Float32()*(hi-lo) }
+	var p gfx.Path
+	y := f(1, h-1)
+	p.MoveTo(gfx.Pt(f(0, w), y))
+	for range 4 + rng.IntN(6) {
+		p.LineTo(gfx.Pt(f(0, w), y+f(-1, 1)))
+	}
+	p.Close()
+	return p
+}
+
+// unionCase returns a random path and a list that fills or strokes it.
+func unionCase(rng *rand.Rand, w, h float32) (dl *gfx.DisplayList, rule gfx.FillRule, what string) {
+	p := tangledPath(rng, w, h)
+	if rng.IntN(4) == 0 {
+		p = flatPath(rng, w, h)
+	}
+	rule = gfx.FillRule(rng.IntN(2))
+	stroke := rng.IntN(3) == 0
+	st := gfx.NewStrokeStyle(0.3 + 4*rng.Float32())
+	st.Join, st.Cap = gfx.LineJoin(rng.IntN(3)), gfx.LineCap(rng.IntN(3))
+	if rng.IntN(4) == 0 {
+		st.Dashes = []float32{3, 2}
+	}
+	m := gfx.Identity
+	if rng.IntN(2) == 0 {
+		m = gfx.RotateAbout(6*rng.Float32(), gfx.Pt(w/2, h/2))
+	}
+	dl = build(func(b *gfx.Builder) {
+		b.PushTransform(m)
+		if stroke {
+			b.StrokePath(p, st, gfx.Black)
+		} else {
+			b.FillPath(p, rule, gfx.Black)
+		}
+		b.PopTransform()
+	})
+	if stroke {
+		rule = gfx.NonZero
+	}
+	return dl, rule, fmt.Sprintf("rule %v, stroke %v", rule, stroke)
+}
+
+// TestUnionExact compares the coverage of random paths and strokes with
+// exactUnion, from the same snapped edges, and checks that looking at every
+// pixel changes none.
+func TestUnionExact(t *testing.T) {
 	const W, H = 56, 14
-	cases := 6000
+	cases := 3000
 	if testing.Short() {
-		cases = 1200
+		cases = 600
 	}
 	rng := rand.New(rand.NewPCG(3, 38))
 	var r Renderer
-	for n := range cases {
-		p := tangledPath(rng, W, H)
-		rule := gfx.FillRule(rng.IntN(2))
-		stroke := rng.IntN(3) == 0
-		st := gfx.NewStrokeStyle(0.3 + 4*rng.Float32())
-		st.Join, st.Cap = gfx.LineJoin(rng.IntN(3)), gfx.LineCap(rng.IntN(3))
-		if rng.IntN(4) == 0 {
-			st.Dashes = []float32{3, 2}
-		}
-		m := gfx.Identity
-		if rng.IntN(2) == 0 {
-			m = gfx.RotateAbout(6*rng.Float32(), gfx.Pt(W/2, H/2))
-		}
-		dl := build(func(b *gfx.Builder) {
-			b.PushTransform(m)
-			if stroke {
-				b.StrokePath(p, st, gfx.Black)
-			} else {
-				b.FillPath(p, rule, gfx.Black)
-			}
-			b.PopTransform()
-		})
-		if stroke {
-			rule = gfx.NonZero
-		}
+	worst := 0.0
+	check := func(what string, dl *gfx.DisplayList, rule gfx.FillRule, most float64) {
 		img := image.NewRGBA(image.Rect(0, 0, W, H))
 		r.fill.reset()
 		r.Render(img, dl, Options{Workers: 1})
-		want := image.NewRGBA(img.Rect)
 		for y := range H {
-			for x, c := range rowReference(r.fill.edges, rule, y, 0, W) {
-				want.Pix[want.PixOffset(x, y)+3] = c
+			for x := range W {
+				got, want := img.Pix[img.PixOffset(x, y)+3], exactUnion(r.fill.edges, rule, x, y)
+				d := math.Abs(float64(got) - want)
+				worst = max(worst, d)
+				if d > most {
+					t.Errorf("%s: pixel (%d, %d) = %d, want %.1f", what, x, y, got, want)
+				}
 			}
 		}
-		what := fmt.Sprintf("case %d, rule %v, stroke %v", n, rule, stroke)
-		sameImages(t, what, img, want)
-		region := image.Rect(rng.IntN(W/2), rng.IntN(H/2), W/2+rng.IntN(W/2)+1, H/2+rng.IntN(H/2)+1)
-		part := image.NewRGBA(img.Rect)
-		for _, b := range []image.Rectangle{{region.Min, image.Pt(region.Max.X, H/2)}, {image.Pt(region.Min.X, H/2), region.Max}} {
-			r.Render(part, dl, Options{Region: b, Workers: 1})
+		all := image.NewRGBA(img.Rect)
+		allCells = true
+		r.Render(all, dl, Options{Workers: 1})
+		allCells = false
+		sameImages(t, what+", every pixel looked at", all, img)
+	}
+	// Lines that cross within 1/256 pixel of a corner.
+	flat := polygons{{{X: 5.255187, Y: 6.053863}, {X: 4.174091, Y: 5.2912564}, {X: 18.57174, Y: 5.4926977}, {X: 27.09729, Y: 5.277714}, {X: 18.608877, Y: 6.7199383}, {X: 18.97577, Y: 6.383193}, {X: 36.5929, Y: 6.3693438}}}
+	for _, rule := range []gfx.FillRule{gfx.NonZero, gfx.EvenOdd} {
+		check("the corner, rule "+fmt.Sprint(rule), build(func(b *gfx.Builder) { b.FillPath(flat.path(), rule, gfx.Black) }), rule, 4)
+	}
+	for n := range cases {
+		dl, rule, what := unionCase(rng, W, H)
+		check(fmt.Sprintf("case %d, %s", n, what), dl, rule, 4)
+	}
+	// A line of 8 points per pixel column, with up to 60 lines in a pixel:
+	// each is cut at the sides of the pixel at 1/256 of its height.
+	for n := range 6 {
+		p := gfx.Path{}
+		p.MoveTo(gfx.Pt(4, 7))
+		for i := range 8 * 24 {
+			p.LineTo(gfx.Pt(4+float32(i)/8, 7+3*rng.Float32()-1.5))
 		}
-		cut := image.NewRGBA(img.Rect)
-		for y := region.Min.Y; y < region.Max.Y; y++ {
-			i, j := img.PixOffset(region.Min.X, y), img.PixOffset(region.Max.X, y)
-			copy(cut.Pix[i:j], img.Pix[i:j])
+		check(fmt.Sprintf("dense line %d", n), build(func(b *gfx.Builder) { b.StrokePath(p, gfx.NewStrokeStyle(1.5), gfx.Black) }), gfx.NonZero, 6)
+	}
+	t.Logf("largest difference: %.1f levels", worst)
+}
+
+// TestUnionRegion checks that a path gives the same pixels whole, in bands
+// and in regions, with its curves outside the region flattened or replaced
+// by their chords (flattenCulled): curves far from the region, whose lines
+// end at heights of the rows where others cross inside it.
+func TestUnionRegion(t *testing.T) {
+	const W, H = 820, 14
+	cases := 20000
+	if testing.Short() {
+		cases = 4000
+	}
+	rng := rand.New(rand.NewPCG(9, 10))
+	f := func(lo, hi float32) float32 { return lo + rng.Float32()*(hi-lo) }
+	var r Renderer
+	for n := range cases {
+		var p gfx.Path
+		for range 1 + rng.IntN(3) {
+			p.MoveTo(gfx.Pt(f(0, 50), f(0, H)))
+			p.CubicTo(gfx.Pt(f(0, 50), f(0, H)), gfx.Pt(f(0, 50), f(0, H)), gfx.Pt(f(0, 50), f(0, H)))
+			if n%2 == 1 { // lines from the curves to the region
+				p.LineTo(gfx.Pt(f(760, 820), f(0, H)))
+				p.LineTo(gfx.Pt(f(760, 820), f(0, H)))
+			}
+			p.Close()
 		}
-		sameImages(t, what+", in two regions", part, cut)
+		p.MoveTo(gfx.Pt(f(760, 820), f(0, H)))
+		for range 3 + rng.IntN(4) {
+			p.LineTo(gfx.Pt(f(760, 820), f(0, H)))
+		}
+		p.Close()
+		rule := gfx.FillRule(rng.IntN(2))
+		dl := build(func(b *gfx.Builder) { b.FillPath(p, rule, gfx.Black) })
+		full, part := image.NewRGBA(image.Rect(0, 0, W, H)), image.NewRGBA(image.Rect(0, 0, W, H))
+		r.Render(full, dl, Options{Workers: 1})
+		region := image.Rect(755+rng.IntN(40), 0, W, H)
+		cut := 1 + rng.IntN(H-1)
+		r.Render(part, dl, Options{Workers: 1, Region: image.Rect(region.Min.X, 0, W, cut)})
+		r.Render(part, dl, Options{Workers: 1, Region: image.Rect(region.Min.X, cut, W, H)})
+		for y := range H {
+			clear(full.Pix[full.PixOffset(0, y):full.PixOffset(region.Min.X, y)])
+		}
+		sameImages(t, fmt.Sprintf("case %d, rule %v, region %v", n, rule, region), part, full)
+	}
+	// Near curves, every path culled.
+	old := nearMargin
+	nearMargin = -1 << 20
+	defer func() { nearMargin = old }()
+	for n := range cases / 5 {
+		const W, H = 56, 14
+		dl, _, what := unionCase(rng, W, H)
+		full, part := image.NewRGBA(image.Rect(0, 0, W, H)), image.NewRGBA(image.Rect(0, 0, W, H))
+		r.Render(full, dl, Options{Workers: 1})
+		x, y := 1+rng.IntN(W-1), 1+rng.IntN(H-1)
+		for _, b := range []image.Rectangle{{Max: image.Pt(x, y)}, image.Rect(x, 0, W, y), image.Rect(0, y, x, H), image.Rect(x, y, W, H)} {
+			r.Render(part, dl, Options{Workers: 1, Region: b})
+		}
+		sameImages(t, fmt.Sprintf("case %d, %s, in four regions", n, what), part, full)
+	}
+}
+
+// linePixels returns the number of pixels of a w x h image that each edge
+// touches, summed: what accumulating them costs.
+func linePixels(edges []edge, w, h int64) int {
+	n := 0
+	for i := range edges {
+		e := &edges[i]
+		for y := max(e.y0>>fracBits, 0); y <= min((e.y1-1)>>fracBits, h-1); y++ {
+			xa, xb := e.xAt(max(e.y0, y<<fracBits)), e.xAt(min(e.y1, (y+1)<<fracBits))
+			n += int(max(min(max(xa, xb)>>fracBits, w-1)-max(min(xa, xb)>>fracBits, 0)+1, 0))
+		}
+	}
+	return n
+}
+
+// TestUnionWork bounds the work of the union by that of accumulating the
+// same lines: for the lines and areas of charts of some thousand points, at
+// any amplitude, for a tangle of lines that cross all over the image (an SVG
+// of 6 KB that took seconds when the crossings of a row cut all its lines),
+// and for thousands of lines in a narrow band: a pixel with more than fewLines
+// has 64 strips at most, each walked twice at most (again if lines cross).
+func TestUnionWork(t *testing.T) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	line := func(n int, at func(i int) (x, y float64)) gfx.Path {
+		var p gfx.Path
+		for i := range n {
+			x, y := at(i)
+			if q := gfx.Pt(float32(x), float32(y)); i == 0 {
+				p.MoveTo(q)
+			} else {
+				p.LineTo(q)
+			}
+		}
+		return p
+	}
+	type work struct {
+		name  string
+		path  gfx.Path
+		width float32 // 0: filled
+		most  float64 // lines looked at per pixel of a line
+	}
+	var cases []work
+	for _, n := range []int{600, 2000, 5000} {
+		for _, amp := range []float64{2, 40, 280} {
+			p := line(n, func(i int) (float64, float64) { return 600 * float64(i) / float64(n-1), 150 + amp*(rng.Float64()-0.5) })
+			cases = append(cases, work{fmt.Sprintf("%d points, amplitude %g", n, amp), p, 2, 20})
+			p = p.Clone()
+			p.LineTo(gfx.Pt(600, 300))
+			p.LineTo(gfx.Pt(0, 300))
+			p.Close()
+			cases = append(cases, work{fmt.Sprintf("area under %d points, amplitude %g", n, amp), p, 0, 20})
+		}
+	}
+	cases = append(cases, work{"tangle", line(500, func(i int) (float64, float64) {
+		return 6 * math.Mod(float64(i)*37.1, 100), 3 * math.Mod(float64(i)*61.7, 100)
+	}), 1, 20})
+	for _, w := range []float64{1, 12, 40} {
+		cases = append(cases, work{fmt.Sprintf("2000 lines in %g pixels", w), line(2000, func(i int) (float64, float64) {
+			return 300 + w*rng.Float64(), 300 * float64(i%2)
+		}), 0.1, 128})
+	}
+	for _, c := range cases {
+		dl := build(func(b *gfx.Builder) {
+			if c.width > 0 {
+				b.StrokePath(c.path, gfx.NewStrokeStyle(c.width), gfx.Black)
+			} else {
+				b.FillPath(c.path, gfx.NonZero, gfx.Black)
+			}
+		})
+		var r Renderer
+		r.Render(image.NewRGBA(image.Rect(0, 0, 600, 300)), dl, Options{Workers: 1})
+		got := float64(r.fill.work) / float64(linePixels(r.fill.edges, 600, 300))
+		t.Logf("%s: %.1f", c.name, got)
+		if got > c.most {
+			t.Errorf("%s: the union looks at %.1f lines for each pixel of a line, want at most %g", c.name, got, c.most)
+		}
 	}
 }
