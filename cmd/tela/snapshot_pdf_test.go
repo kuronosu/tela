@@ -23,6 +23,22 @@ func TestParseSnapshotPDF(t *testing.T) {
 			t.Errorf("%v: error = %v, want one about --pdf alone", args, err)
 		}
 	}
+	// The flags of the window's image do nothing on paper, also with their
+	// default values.
+	for _, args := range [][]string{
+		{"--pdf", "out.pdf", "--size", "400x300", "pkg"},
+		{"--pdf", "out.pdf", "--scale", "2", "pkg"},
+		{"pkg", "--scale=1", "--pdf=out.pdf"},
+	} {
+		if _, err := parseSnapshotArgs(args); err == nil || !strings.Contains(err.Error(), "without --size or --scale") {
+			t.Errorf("%v: error = %v, want one about --size and --scale", args, err)
+		}
+	}
+	for _, args := range [][]string{{"--pdf=", "pkg"}, {"--pdf", "", "-o", "a.png", "pkg"}} {
+		if _, err := parseSnapshotArgs(args); err == nil || !strings.Contains(err.Error(), "empty --pdf") {
+			t.Errorf("%v: error = %v, want one about the empty --pdf", args, err)
+		}
+	}
 }
 
 // tela snapshot --pdf writes the screen as a PDF document: its text is

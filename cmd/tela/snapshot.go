@@ -106,7 +106,8 @@ Flags:
 	--pdf file       write the screen laid out on Letter pages without
 	                 margins as a PDF instead of a PNG, as tela.ExportPDF
 	                 does (the print: classes apply; light unless --dark,
-	                 the App or the preview sets a color scheme)
+	                 the App or the preview sets a color scheme). Without
+	                 -o, --film, --size or --scale
 	--apng file      with --film: also write the animated PNG
 	--click LOC      with --film: film what a click on the element starts
 	--hover LOC      with --film: film what moving the pointer over it starts
@@ -129,7 +130,9 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 	opts := snapshotOptions{Out: "snapshot.png"}
 	var size, film, every, click, hover, press string
 	outSet := false
+	var flags *flag.FlagSet
 	pkg, err := parseFlags("snapshot", args, func(fs *flag.FlagSet) {
+		flags = fs
 		opts.register(fs, &size, true)
 		fs.Func("o", "", func(v string) error { opts.Out, outSet = v, true; return nil })
 		fs.StringVar(&film, "film", "", "")
@@ -150,8 +153,15 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 	if outSet && opts.Out == "" {
 		return opts, errors.New("empty -o: give an output file such as -o snapshot.png")
 	}
-	if opts.PDF != "" && (outSet || film != "") {
+	given := map[string]bool{}
+	flags.Visit(func(f *flag.Flag) { given[f.Name] = true })
+	switch {
+	case given["pdf"] && opts.PDF == "":
+		return opts, errors.New("empty --pdf: give an output file such as --pdf out.pdf")
+	case given["pdf"] && (outSet || film != ""):
 		return opts, errors.New("--pdf writes the PDF instead of the PNG: give --pdf alone, without -o or --film")
+	case given["pdf"] && (given["size"] || given["scale"]):
+		return opts, errors.New("--pdf writes the screen on Letter pages, not in a window: give --pdf without --size or --scale")
 	}
 	if film == "" {
 		switch {
@@ -164,14 +174,14 @@ func parseSnapshotArgs(args []string) (snapshotOptions, error) {
 		}
 		return opts, nil
 	}
-	given := 0
+	acts := 0
 	for _, v := range []string{click, hover, press} {
 		if v != "" {
-			given++
+			acts++
 		}
 	}
 	switch {
-	case given > 1:
+	case acts > 1:
 		return opts, errors.New("a film starts with one action: give one of --click, --hover and --press")
 	case click != "" || hover != "":
 		op, v := "click", click
