@@ -97,6 +97,51 @@ func TestPDFText(t *testing.T) {
 	}
 }
 
+// Glyphs that show several letters (the forms of beh, teh and noon without
+// their dots, lam and alef) keep each one's text, in logical order.
+func TestPDFTextArabic(t *testing.T) {
+	if _, err := exec.LookPath("pdftotext"); err != nil {
+		t.Skip("needs pdftotext (poppler-utils)")
+	}
+	for _, s := range []string{
+		"لغة البرمجة جو هي لغة سريعة وبسيطة",
+		"السلام عليكم ورحمة الله وبركاته",
+		"مرحبا بالعالم هذا نص عربي للتجربة",
+		"تثبيت بنت بيت ثلاث نبيل",
+		"السلام عليكم لا إله abc",
+	} {
+		l := simple(t, s, ParagraphStyle{Direction: DirectionRTL}, TextStyle{Families: []string{"Noto Sans Arabic", "Inter"}, Size: 20, Paint: gfx.Black}, 500)
+		b := gfx.NewBuilder()
+		l.Paint(b, gfx.Pt(10, 10))
+		var buf bytes.Buffer
+		pw := pdf.New(&buf, pdf.Options{})
+		if err := pw.AddPage(pdf.Page{Size: gfx.Size{W: 400, H: 60}, List: b.Finish()}); err != nil {
+			t.Fatal(err)
+		}
+		if err := pw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		file := filepath.Join(t.TempDir(), "a.pdf")
+		if err := os.WriteFile(file, buf.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := exec.Command("pdftotext", file, "-").CombinedOutput()
+		if err != nil {
+			t.Fatalf("pdftotext: %v\n%s", err, out)
+		}
+		// pdftotext marks the directions.
+		got := strings.Map(func(r rune) rune {
+			if r >= 0x202A && r <= 0x202E || r == '\f' {
+				return -1
+			}
+			return r
+		}, string(out))
+		if strings.TrimSpace(got) != s {
+			t.Errorf("pdftotext: %q, want %q", strings.TrimSpace(got), s)
+		}
+	}
+}
+
 // poppler draws the text as Tela does: the TrueType programs the writer
 // builds from the outlines (quadratic and cubic, variable instances and
 // synthetic faces) give the same shapes.

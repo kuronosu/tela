@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"testing"
 
@@ -297,6 +298,59 @@ func TestMetadata(t *testing.T) {
 	doc := writeDoc(t, Options{Title: "Report", Author: "Ünïcode"}, page(func(b *gfx.Builder) {}))
 	wants(t, "info", string(doc), "/Title(Report)", "/Author<FEFF", "/Producer(Tela)")
 	wantsNot(t, "info", string(doc), "/CreationDate", "/ID")
+	doc = writeDoc(t, Options{Title: `A (b) \ (`, Subject: "x\ny"}, Page{Size: A4}, page(func(b *gfx.Builder) {}))
+	qpdfCheck(t, doc) // pages without a list, and with an empty one
+	wants(t, "info", string(doc), `/Title(A \(b\) \\ \()`, `/Subject(x\ny)`, "/Count 2")
+}
+
+// TestClusterTexts: the glyphs that advance share the characters of their
+// cluster, or the first shows them at the cluster's width; a glyph shows
+// each text it stands for with a CID of its own.
+func TestClusterTexts(t *testing.T) {
+	const o, a, i = gfxtest.GlyphO, gfxtest.GlyphA, gfxtest.GlyphI
+	adv := gfxtest.FontA.Advance
+	mark := gfxtest.GlyphLoop // no advance
+	if adv(mark) != 0 {
+		mark = 1000
+		gfxtest.FontA.Glyphs[mark] = &gfxtest.TestGlyph{}
+		defer delete(gfxtest.FontA.Glyphs, mark)
+	}
+	type g = gfx.Glyph
+	for _, c := range []struct {
+		name, text string
+		gs         []gfx.Glyph
+		want       []string
+		wide       int // the glyph as wide as its cluster, or -1
+	}{
+		{"one each", "ab", []g{{ID: o}, {ID: a, Cluster: 1}}, []string{"a", "b"}, -1},
+		{"two glyphs, two characters", "xyz", []g{{ID: o}, {ID: a}, {ID: i, Cluster: 2}}, []string{"x", "y", "z"}, -1},
+		{"two glyphs, three characters", "xyz", []g{{ID: o}, {ID: a}}, []string{"x", "yz"}, -1},
+		{"two glyphs, one character", "ำข", []g{{ID: o}, {ID: a}, {ID: i, Cluster: 3}}, []string{"ำ", "", "ข"}, 0},
+		{"a mark", "xyz", []g{{ID: mark}, {ID: o}, {ID: i, Cluster: 2}}, []string{"", "xy", "z"}, -1},
+		{"right to left", "لا", []g{{ID: o}, {ID: a}}, []string{"لا", ""}, 0},
+	} {
+		got, widths := clusterTexts(gfx.DrawGlyphRun{Font: gfxtest.FontA, Size: 10, Glyphs: c.gs, Text: c.text})
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+		for k, g := range c.gs {
+			want := adv(g.ID)
+			if k == c.wide {
+				want = adv(o) + adv(a)
+			}
+			if widths[k] != want {
+				t.Errorf("%s: glyph %d is %v wide, want %v", c.name, k, widths[k], want)
+			}
+		}
+	}
+	f := newFont(gfxtest.FontA)
+	_, c1 := f.cidFor(f.src, o, "a", 1, false, false)
+	_, c2 := f.cidFor(f.src, o, "b", 1, false, false)
+	_, c3 := f.cidFor(f.src, o, "a", 1, false, false)
+	_, c4 := f.cidFor(f.src, o, "", 1, false, true)
+	if c1 == c2 || c1 != c3 || c4 != c1 {
+		t.Errorf("CIDs %d %d %d %d", c1, c2, c3, c4)
+	}
 }
 
 func TestEmptyAndErrors(t *testing.T) {

@@ -27,9 +27,10 @@ type glyphFormKey struct {
 // glyphRun writes a DrawGlyphRun as text: outline glyphs are shown in the
 // run's paint with a font built from their outlines; color glyphs are
 // drawn as form XObjects of their display lists, under invisible text that
-// keeps them selectable. Glyphs show the characters of their clusters
-// (ToUnicode); where a font's glyph already maps to other characters, the
-// run is marked with its ActualText too.
+// keeps them selectable. One glyph of each cluster shows its characters
+// (ToUnicode): every pair of a glyph and its characters is a CID of its
+// own, so that no ActualText is needed, which viewers read differently in
+// right-to-left text or not at all.
 func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 	col, solid := run.Paint.(gfx.Color)
 	hidden := solid && !(col.A > 0)
@@ -41,25 +42,22 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 		fg = col
 	}
 	fnt := p.w.fontFor(run.Font)
-	texts := clusterTexts(run)
+	texts, widths := clusterTexts(run)
 	type glyph struct {
 		f     *font
 		cid   uint16
 		color bool
 	}
 	gs := make([]glyph, len(run.Glyphs))
-	conflict, anyOutline, anyColor := false, false, false
+	anyOutline, anyColor := false, false
 	for k, g := range run.Glyphs {
 		color := run.Font.ColorGlyph(g.ID, fg) != nil
 		_, outline := run.Font.GlyphOutline(g.ID)
 		outline = outline && !color
 		anyOutline = anyOutline || outline
 		anyColor = anyColor || color
-		f, cid := fnt.cidFor(run.Font, g.ID, color)
+		f, cid := fnt.cidFor(run.Font, g.ID, texts[k], widths[k], color, run.Text == "")
 		gs[k] = glyph{f, cid, color}
-		if texts[k] != "" && !f.setText(cid, texts[k]) {
-			conflict = true
-		}
 	}
 	if hidden { // text only
 		anyOutline, anyColor = false, false
@@ -71,13 +69,6 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 	ox, oy := f(run.Origin.X), f(run.Origin.Y)
 	visible := anyOutline && !fnt.restricted
 
-	if conflict {
-		var t []byte
-		t = append(t, "/Span<</ActualText"...)
-		t = appendText(t, normalizeText(run.Text))
-		t = append(t, ">>BDC"...)
-		p.op(string(t))
-	}
 	patterned := false
 	if visible && !solid {
 		lb, ok := p.localBounds(i)
@@ -104,10 +95,11 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 	var cur *font
 	mode, open := -1, false
 	//
-	// The glyphs that show characters come first, then those that show
-	// none (marks, the other glyphs of a cluster) on a line of their own:
-	// text extraction reads a glyph placed back over the previous one, as
-	// a mark is, as the start of a new word.
+	// The glyphs that show characters come first, each as wide as its
+	// cluster, then those that show none (marks, the other glyphs of a
+	// cluster) on a line of their own: text extraction reads a glyph placed
+	// back over the previous one, as a mark is, and a gap where a glyph
+	// without characters is, as the start of a new word.
 	order := make([]int, 0, len(run.Glyphs))
 	for k := range run.Glyphs {
 		if texts[k] != "" || run.Text == "" {
@@ -235,9 +227,6 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 			p.restore()
 		}
 	}
-	if conflict {
-		p.op("EMC")
-	}
 }
 
 // glyphForm returns the form XObject of a color glyph, drawn at the
@@ -261,29 +250,39 @@ func (p *painter) glyphForm(key glyphFormKey, fnt gfx.Font, fg gfx.Color) int {
 	return n
 }
 
-// clusterTexts returns the characters each glyph of the run shows: the
-// text of its cluster for one glyph of the cluster, the first that
-// advances (not a mark: shapers put marks anywhere in a cluster), nothing
-// for the others and for glyphs without a cluster.
-func clusterTexts(run gfx.DrawGlyphRun) []string {
-	out := make([]string, len(run.Glyphs))
+// clusterTexts returns the characters each glyph of the run shows, and the
+// width, in em, that it shows them at. The glyphs of a cluster that advance
+// share its characters, in their order from left to right. Where they
+// cannot (right-to-left text, fewer characters than glyphs), the first
+// shows them all, as wide as the cluster. Marks show none, unless a cluster
+// has nothing else: shapers put them anywhere in a cluster. Glyphs without
+// a cluster show nothing.
+func clusterTexts(run gfx.DrawGlyphRun) (out []string, widths []float32) {
+	out = make([]string, len(run.Glyphs))
+	widths = make([]float32, len(run.Glyphs))
+	for k, g := range run.Glyphs {
+		widths[k] = advanceOf(run.Font, g.ID)
+	}
 	if run.Text == "" {
-		return out
+		return out, widths
 	}
 	n := int32(len(run.Text))
-	owner := map[int32]int{} // cluster -> the glyph that shows its text
+	owners := map[int32][]int{} // cluster -> the glyphs that show its text
 	for k, g := range run.Glyphs {
 		c := g.Cluster
 		if c < 0 || c >= n {
 			continue
 		}
-		if o, ok := owner[c]; !ok || advanceOf(run.Font, run.Glyphs[o].ID) == 0 && advanceOf(run.Font, g.ID) > 0 {
-			owner[c] = k
+		switch o := owners[c]; {
+		case len(o) == 0 || widths[o[0]] == 0 && widths[k] > 0:
+			owners[c] = []int{k}
+		case widths[k] > 0:
+			owners[c] = append(o, k)
 		}
 	}
 	// A cluster's text ends where the next larger cluster starts.
-	starts := make([]int32, 0, len(owner))
-	for c := range owner {
+	starts := make([]int32, 0, len(owners))
+	for c := range owners {
 		starts = append(starts, c)
 	}
 	slices.Sort(starts)
@@ -292,9 +291,30 @@ func clusterTexts(run gfx.DrawGlyphRun) []string {
 		if i+1 < len(starts) {
 			end = starts[i+1]
 		}
-		out[owner[c]] = normalizeText(run.Text[c:end])
+		s, gs := normalizeText(run.Text[c:end]), owners[c]
+		if len(gs) == 1 {
+			out[gs[0]] = s
+			continue
+		}
+		if rs := []rune(s); len(rs) >= len(gs) && !strings.ContainsFunc(s, rightToLeft) {
+			for j, k := range gs {
+				out[k] = string(rs[j*len(rs)/len(gs) : (j+1)*len(rs)/len(gs)])
+			}
+			continue
+		}
+		out[gs[0]] = s
+		for _, k := range gs[1:] {
+			widths[gs[0]] += widths[k]
+		}
 	}
-	return out
+	return out, widths
+}
+
+// rightToLeft reports the characters of the blocks of right-to-left
+// scripts.
+func rightToLeft(r rune) bool {
+	return r >= 0x590 && r < 0x900 || r >= 0xFB1D && r < 0xFE00 || r >= 0xFE70 && r < 0xFF00 ||
+		r >= 0x10800 && r < 0x11000 || r >= 0x1E800 && r < 0x1F000
 }
 
 // normalizeText makes the text of a cluster what a reader of the page
