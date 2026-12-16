@@ -9,6 +9,7 @@ package svg
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -37,6 +38,8 @@ type tglyph struct {
 // tcluster is a glyph cluster (usvg's GlyphCluster).
 type tcluster struct {
 	byteIdx  int // in the chunk's text
+	text     string
+	span     int // index of its span in the chunk, or -1
 	cp       int // code point index in the chunk
 	r        rune
 	face     *text.Face
@@ -65,6 +68,7 @@ type placedRun struct {
 	face   *text.Face
 	size   float32
 	glyphs []gfx.Glyph
+	text   string // what the glyphs show; their Clusters index it
 }
 
 // placedSpan is a span laid out: its glyphs and decorations in user space.
@@ -138,11 +142,12 @@ func (c *conv) layoutText(d *textDesc) *placedText {
 		if d.vertical && ch.path == nil {
 			textT = rotateAt(90, x, y)
 		}
+		bySpan := clustersBySpan(ch, clusters)
 		for si := range ch.spans {
 			sr := &ch.spans[si]
 			sp := sr.sp
 			face := c.primaryFace(sp)
-			deco := decorationSpans(sr, clusters)
+			deco := decorationSpans(bySpan[si], clusters)
 			spanT := textT.Mul(gfx.Translate(x, y))
 			if ch.path == nil {
 				spanT = spanT.Mul(gfx.Translate(0, baselineOf(sp, face, d.vertical)))
@@ -178,14 +183,26 @@ func (c *conv) layoutText(d *textDesc) *placedText {
 					}
 				}
 			}
-			c.placeGlyphs(&ps, sr, clusters, spanT)
-			out.addBBox(spanBBox(sr, clusters, spanT))
+			c.placeGlyphs(&ps, bySpan[si], clusters, spanT)
+			out.addBBox(spanBBox(bySpan[si], clusters, spanT))
 			out.spans = append(out.spans, ps)
 		}
 		if d.vertical && ch.path == nil {
 			curX, curY = curY, curX
 		}
 		lastX, lastY = x+curX, y+curY
+	}
+	return out
+}
+
+// clustersBySpan returns the indices of the clusters of each span of ch, in
+// visual order.
+func clustersBySpan(ch *chunk, clusters []tcluster) [][]int {
+	out := make([][]int, len(ch.spans))
+	for i := range clusters {
+		if k := clusters[i].span; k >= 0 {
+			out[k] = append(out[k], i)
+		}
 	}
 	return out
 }
@@ -305,7 +322,16 @@ func (c *conv) shapeChunk(d *textDesc, ch *chunk) []tcluster {
 	}
 	p.Bidi, p.Style.Direction = chunkBidi(d, ch, p.Style.Direction)
 	l := text.NewLayout(c.fonts, p)
-	var out []tcluster
+	// The code point index of each byte.
+	cps := make([]int32, len(ch.text))
+	n := int32(-1)
+	for i := range len(ch.text) {
+		if utf8.RuneStart(ch.text[i]) {
+			n++
+		}
+		cps[i] = n
+	}
+	out := make([]tcluster, 0, l.NumClusters())
 	var runs []text.LineRun
 	for li := 0; li < l.NumLines(); li++ {
 		runs = l.LineRuns(li, runs[:0])
@@ -318,9 +344,10 @@ func (c *conv) shapeChunk(d *textDesc, ch *chunk) []tcluster {
 				if k.Flags&text.ClusterNewline != 0 {
 					return
 				}
-				cl := tcluster{byteIdx: k.TextStart, face: run.Face, size: run.Size, t: gfx.Identity, pathT: gfx.Identity, visible: true}
+				cl := tcluster{byteIdx: k.TextStart, text: ch.text[k.TextStart:k.TextEnd], face: run.Face, size: run.Size, t: gfx.Identity, pathT: gfx.Identity, visible: true}
 				cl.r, _ = utf8.DecodeRuneInString(ch.text[k.TextStart:])
-				cl.cp = utf8.RuneCountInString(ch.text[:k.TextStart])
+				cl.cp = int(cps[k.TextStart])
+				cl.span = ch.spanIndex(k.TextStart)
 				if run.Face != nil {
 					m := run.Face.Metrics()
 					cl.ascent = float32(m.Ascent * run.Size)
@@ -455,18 +482,19 @@ func applyWordSpacing(ch *chunk, clusters []tcluster) {
 // applyLengthAdjust applies textLength and lengthAdjust to the clusters of
 // each span that has one.
 func applyLengthAdjust(ch *chunk, clusters []tcluster) {
-	for _, sr := range ch.spans {
+	var bySpan [][]int
+	for si, sr := range ch.spans {
 		sp := sr.sp
 		if !sp.hasTextLength {
 			continue
 		}
-		var idx []int
+		if bySpan == nil {
+			bySpan = clustersBySpan(ch, clusters)
+		}
+		idx := bySpan[si]
 		var width float32
-		for i := range clusters {
-			if b := clusters[i].byteIdx; b >= sr.start && b < sr.end {
-				idx = append(idx, i)
-				width += clusters[i].width
-			}
+		for _, i := range idx {
+			width += clusters[i].width
 		}
 		if len(idx) == 0 {
 			continue
@@ -515,12 +543,7 @@ func relativeShifts(d *textDesc, ch *chunk, clusters []tcluster) (shifts [][2]fl
 	for i := range order {
 		order[i] = i
 	}
-	// Insertion sort by byte index: the visual order is almost logical.
-	for i := 1; i < len(order); i++ {
-		for j := i; j > 0 && clusters[order[j]].byteIdx < clusters[order[j-1]].byteIdx; j-- {
-			order[j], order[j-1] = order[j-1], order[j]
-		}
-	}
+	slices.SortStableFunc(order, func(a, b int) int { return clusters[a].byteIdx - clusters[b].byteIdx })
 	shifts = make([][2]float32, len(clusters))
 	var sx, sy float32
 	for _, i := range order {
@@ -636,31 +659,17 @@ type decoSpan struct {
 	t     gfx.Affine
 }
 
-// decorationSpans splits the clusters of a span where a relative shift
-// breaks the line (usvg's collect_decoration_spans).
-func decorationSpans(sr *spanRange, clusters []tcluster) []decoSpan {
+// decorationSpans splits the clusters idx of a span where a relative shift
+// or a cluster of another span breaks the line (usvg's
+// collect_decoration_spans).
+func decorationSpans(idx []int, clusters []tcluster) []decoSpan {
 	var out []decoSpan
-	started := false
-	var cur decoSpan
-	for i := range clusters {
+	for k, i := range idx {
 		cl := &clusters[i]
-		if cl.byteIdx >= sr.start && cl.byteIdx < sr.end {
-			if started && cl.relShift {
-				out = append(out, cur)
-				started = false
-			}
-			if !started {
-				cur, started = decoSpan{width: cl.advance, t: cl.t}, true
-			} else {
-				cur.width += cl.advance
-			}
-		} else if started {
-			out = append(out, cur)
-			started = false
+		if k == 0 || cl.relShift || idx[k-1] != i-1 {
+			out = append(out, decoSpan{t: cl.t})
 		}
-	}
-	if started {
-		out = append(out, cur)
+		out[len(out)-1].width += cl.advance
 	}
 	return out
 }
@@ -688,12 +697,12 @@ func decorationPath(dy, thick float32, spans []decoSpan, spanT gfx.Affine) gfx.P
 // to descent over the advance of each visible cluster of the span (usvg
 // 0.51 took every cluster of the chunk; the test suite's newer references,
 // such as baseline-shift/object-bounding-box, take the span's).
-func spanBBox(sr *spanRange, clusters []tcluster, spanT gfx.Affine) gfx.Rect {
+func spanBBox(idx []int, clusters []tcluster, spanT gfx.Affine) gfx.Rect {
 	var r gfx.Rect
 	ok := false
-	for i := range clusters {
+	for _, i := range idx {
 		cl := &clusters[i]
-		if !cl.visible || cl.byteIdx < sr.start || cl.byteIdx >= sr.end {
+		if !cl.visible {
 			continue
 		}
 		adv := cl.advance
@@ -714,32 +723,58 @@ func spanBBox(sr *spanRange, clusters []tcluster, spanT gfx.Affine) gfx.Rect {
 	return r
 }
 
-// placeGlyphs adds the glyphs of the clusters of span sr to ps: one run
+// placeGlyphs adds the glyphs of the clusters idx of a span to ps: one run
 // per face for the clusters that are only moved, one per cluster for those
 // turned, scaled or on a path.
-func (c *conv) placeGlyphs(ps *placedSpan, sr *spanRange, clusters []tcluster, spanT gfx.Affine) {
+func (c *conv) placeGlyphs(ps *placedSpan, idx []int, clusters []tcluster, spanT gfx.Affine) {
 	var cur *placedRun
-	for i := range clusters {
+	var runIdx []int // the clusters of cur
+	done := func() {
+		if cur != nil {
+			cur.setText(runIdx, clusters)
+		}
+		cur, runIdx = nil, runIdx[:0]
+	}
+	defer done()
+	for _, i := range idx {
 		cl := &clusters[i]
-		if !cl.visible || cl.face == nil || len(cl.glyphs) == 0 || cl.byteIdx < sr.start || cl.byteIdx >= sr.end {
+		if !cl.visible || cl.face == nil || len(cl.glyphs) == 0 {
 			continue
 		}
 		m := spanT.Mul(cl.transform())
 		if m.IsTranslate() {
 			if cur == nil || cur.face != cl.face || cur.size != cl.size || !cur.m.IsIdentity() {
+				done()
 				ps.runs = append(ps.runs, placedRun{m: gfx.Identity, face: cl.face, size: cl.size})
 				cur = &ps.runs[len(ps.runs)-1]
 			}
 			for _, g := range cl.glyphs {
-				cur.glyphs = append(cur.glyphs, gfx.Glyph{ID: g.id, X: m[4] + g.x, Y: m[5] + g.y})
+				cur.glyphs = append(cur.glyphs, gfx.Glyph{ID: g.id, X: m[4] + g.x, Y: m[5] + g.y, Cluster: int32(cl.byteIdx)})
 			}
+			runIdx = append(runIdx, i)
 			continue
 		}
-		run := placedRun{m: m, face: cl.face, size: cl.size}
+		done()
+		run := placedRun{m: m, face: cl.face, size: cl.size, text: cl.text}
 		for _, g := range cl.glyphs {
 			run.glyphs = append(run.glyphs, gfx.Glyph{ID: g.id, X: g.x, Y: g.y})
 		}
 		ps.runs = append(ps.runs, run)
-		cur = nil
+	}
+}
+
+// setText gives the run the text of its clusters idx, in logical order,
+// and makes its glyphs' Clusters, offsets in the chunk, offsets in it.
+func (r *placedRun) setText(idx []int, clusters []tcluster) {
+	slices.SortFunc(idx, func(a, b int) int { return clusters[a].byteIdx - clusters[b].byteIdx })
+	var b strings.Builder
+	at := make(map[int32]int32, len(idx))
+	for _, i := range idx {
+		at[int32(clusters[i].byteIdx)] = int32(b.Len())
+		b.WriteString(clusters[i].text)
+	}
+	r.text = b.String()
+	for i := range r.glyphs {
+		r.glyphs[i].Cluster = at[r.glyphs[i].Cluster]
 	}
 }

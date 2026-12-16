@@ -13,9 +13,11 @@ import (
 
 // font is a PDF font of a gfx.Font: a Type0 font with Identity-H encoding
 // over a CIDFontType2 whose TrueType program the Writer builds, at Close,
-// from the outlines of the glyphs the pages used. CIDs are given in the
-// order of first use (CID 0 is .notdef) and are the glyph indices of the
-// program (CIDToGIDMap /Identity). Color glyphs and glyphs without an
+// from the outlines of the glyphs the pages used. A CID is a glyph that
+// shows certain characters (none: a mark, or a glyph after the first of a
+// cluster) at a certain width. CIDs are given in the order of first use
+// (CID 0 is .notdef) and are the glyph indices of the program (CIDToGIDMap
+// /Identity). Color glyphs and glyphs without an
 // outline are empty in the program: their text is shown invisibly. A font
 // that runs out of CIDs continues in next.
 type font struct {
@@ -24,11 +26,23 @@ type font struct {
 	gids       []gfx.GlyphID
 	empty      []bool
 	widths     []int32 // in 1/1000 em
-	cids       map[gfx.GlyphID]uint16
-	uni        map[uint16]string
-	restricted bool // the font does not allow embedding
+	cids       map[cidKey]uint16
+	byGlyph    map[gfx.GlyphID]uint16 // the first CID of each glyph
+	uni        []string               // the characters of the CIDs, from 1
+	restricted bool                   // the font does not allow embedding
 	info       sfntInfo
 	next       *font
+}
+
+// cidKey is what a CID stands for; width is in 1/1000 em.
+type cidKey struct {
+	glyph gfx.GlyphID
+	text  string
+	width int32
+}
+
+func newFont(src gfx.Font) *font {
+	return &font{src: src, cids: map[cidKey]uint16{}, byGlyph: map[gfx.GlyphID]uint16{}}
 }
 
 // fontFor returns the PDF font of src.
@@ -36,7 +50,7 @@ func (w *Writer) fontFor(src gfx.Font) *font {
 	if f, ok := w.fontOf[src.FontKey()]; ok {
 		return f
 	}
-	f := &font{src: src, cids: map[gfx.GlyphID]uint16{}, uni: map[uint16]string{}}
+	f := newFont(src)
 	if fs, ok := src.(gfx.FontSource); ok {
 		if data, index, _ := fs.FontSource(); data != nil {
 			f.info = parseSfnt(data, index)
@@ -53,26 +67,35 @@ func (w *Writer) fontFor(src gfx.Font) *font {
 // maxCIDs is the number of glyphs one PDF font holds (CID 0 is .notdef).
 const maxCIDs = 0xFFFE
 
-// cidFor returns the font of the chain and the CID of glyph g, assigning
-// one at the glyph's first use.
-func (f *font) cidFor(src gfx.Font, g gfx.GlyphID, color bool) (*font, uint16) {
+// cidFor returns the font of the chain and the CID of glyph g showing the
+// characters s, as wide as width (em), assigning one at its first use. With
+// anyText the characters do not matter.
+func (f *font) cidFor(src gfx.Font, g gfx.GlyphID, s string, width float32, color, anyText bool) (*font, uint16) {
+	key := cidKey{g, s, int32(math.Round(float64(width) * 1000))}
 	last := f
 	for h := f; h != nil; h = h.next {
-		if c, ok := h.cids[g]; ok {
+		if c, ok := h.cids[key]; ok {
+			return h, c
+		}
+		if c, ok := h.byGlyph[g]; ok && anyText {
 			return h, c
 		}
 		last = h
 	}
 	if len(last.gids) >= maxCIDs {
-		last.next = &font{src: src, cids: map[gfx.GlyphID]uint16{}, uni: map[uint16]string{}, restricted: f.restricted, info: f.info}
+		last.next = newFont(src)
 		last = last.next
+		last.restricted, last.info = f.restricted, f.info
 	}
 	c := uint16(len(last.gids) + 1)
 	last.gids = append(last.gids, g)
 	last.empty = append(last.empty, color)
-	adv := advanceOf(src, g)
-	last.widths = append(last.widths, int32(math.Round(float64(adv)*1000)))
-	last.cids[g] = c
+	last.widths = append(last.widths, key.width)
+	last.uni = append(last.uni, s)
+	last.cids[key] = c
+	if _, ok := last.byGlyph[g]; !ok {
+		last.byGlyph[g] = c
+	}
 	return last, c
 }
 
@@ -96,16 +119,6 @@ func (f *font) width(cid uint16) int32 {
 		return 0
 	}
 	return f.widths[cid-1]
-}
-
-// setText maps cid to the characters s, unless it maps to others already
-// (false).
-func (f *font) setText(cid uint16, s string) bool {
-	if t, ok := f.uni[cid]; ok {
-		return t == s
-	}
-	f.uni[cid] = s
-	return true
 }
 
 // ref returns the object number of the Type0 font, reserving it and
@@ -201,7 +214,7 @@ func (f *font) write(w *Writer) {
 	d = append(d, ">>"...)
 	w.o.obj(desc, d)
 
-	w.o.stream(uni, nil, toUnicode(f.uni, len(f.gids)), false)
+	w.o.stream(uni, nil, toUnicode(f.uni), false)
 }
 
 // psName makes a PostScript name of a font name: letters, digits and
@@ -229,15 +242,15 @@ func psName(s string) string {
 	return n
 }
 
-// toUnicode returns the ToUnicode CMap of the CIDs 1 to n that have
-// characters.
-func toUnicode(m map[uint16]string, n int) []byte {
+// toUnicode returns the ToUnicode CMap of the CIDs from 1, whose characters
+// uni holds.
+func toUnicode(uni []string) []byte {
 	var b []byte
 	b = append(b, "/CIDInit/ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo<</Registry(Adobe)/Ordering(UCS)/Supplement 0>>def\n/CMapName/Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000><FFFF>\nendcodespacerange\n"...)
 	var entries []uint16
-	for c := 1; c <= n; c++ {
-		if s, ok := m[uint16(c)]; ok && s != "" {
-			entries = append(entries, uint16(c))
+	for i, s := range uni {
+		if s != "" {
+			entries = append(entries, uint16(i+1))
 		}
 	}
 	for len(entries) > 0 {
@@ -245,7 +258,7 @@ func toUnicode(m map[uint16]string, n int) []byte {
 		b = fmt.Appendf(b, "%d beginbfchar\n", k)
 		for _, c := range entries[:k] {
 			b = fmt.Appendf(b, "<%04X><", c)
-			for _, r := range m[c] {
+			for _, r := range uni[c-1] {
 				if !validRune(r) {
 					r = 0xFFFD
 				}

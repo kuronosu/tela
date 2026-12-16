@@ -1,3 +1,13 @@
+// Copyright 2018 the Resvg Authors
+// Copyright 2022 the SVG Types Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Ported from usvg 0.51.0: the angles of markers at the vertices of a path
+// (parser/marker.rs: calc_vertex_angles, start_tangent, end_tangent,
+// calc_angle, get_subpath_start, get_prev_vertex) and the paths of a rect
+// and an ellipse whose vertices they mark (parser/shapes.rs); from svgtypes
+// 0.16.2, parsePaintOrder (paint_order.rs). See THIRD_PARTY.md.
+
 package svg
 
 import (
@@ -407,6 +417,7 @@ func (c *conv) shapeMarkers(e *element, st *style, sh *shape, vp viewport, cut u
 		return nil
 	}
 	g.deps = depsOf(g)
+	c.chargeLayer(g, gfx.Rect{})
 	return g
 }
 
@@ -471,29 +482,27 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 	saved := c.ctx
 	c.ctx = ctx
 	c.active[m] = true
+	sx, sy := float32(math.Hypot(float64(vbT[0]), float64(vbT[1]))), float32(math.Hypot(float64(vbT[2]), float64(vbT[3])))
+	before := c.spent
 	var content []node
-	c.resourceContent(func() { content = c.children(m, mst, vp) })
+	c.addWork(m.size)
+	c.under(gfx.Scale(float32(sx*scale), float32(sy*scale)), func() {
+		c.resourceContent(func() { content = c.children(m, mst, vp) })
+	})
 	delete(c.active, m)
 	c.ctx = saved
 	if len(content) == 0 {
 		return
 	}
-	size := 0
-	var count func([]node)
-	count = func(ns []node) {
-		for i := range ns {
-			size++
-			count(ns[i].children)
-		}
-	}
-	count(content)
-	sx, sy := float32(math.Hypot(float64(vbT[0]), float64(vbT[1]))), float32(math.Hypot(float64(vbT[2]), float64(vbT[3])))
+	// What one instance takes to draw: its nodes, the markers, masks and
+	// images in it included.
+	size := c.spent.minus(before)
+	placed := 0
 	place := func(p gfx.Point, idx int) {
 		if c.err != nil {
 			return
 		}
-		if c.nodes += size; c.nodes > maxNodes {
-			c.err = ErrTooComplex
+		if placed++; placed > 1 && !c.charge(size, 1, 1) || !c.count() {
 			return
 		}
 		a := deg
@@ -510,6 +519,7 @@ func (c *conv) markerInstances(m *element, k int, segs []markerSeg, strokeWidth 
 		t = t.Mul(gfx.Scale(float32(sx*scale), float32(sy*scale))).Mul(gfx.Translate(-refX, -refY))
 		inst := node{kind: kindGroup, opacity: 1, t: t, hasT: true, children: content, clipRect: clip, hasClipRect: hasClip}
 		inst.deps = depsOf(&inst)
+		c.chargeLayer(&inst, gfx.Rect{})
 		g.children = append(g.children, inst)
 	}
 	switch k {

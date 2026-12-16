@@ -1,3 +1,10 @@
+// Copyright 2021 the Resvg Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// The search of cycles is ported from usvg 0.51.0's parser/svgtree/parse.rs
+// (CycleSearch, references, for_each_content_descendant, push_references).
+// See THIRD_PARTY.md.
+
 package svg
 
 // Reference cycles through patterns and markers (usvg's CycleSearch).
