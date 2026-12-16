@@ -2,7 +2,6 @@ package svg
 
 import (
 	"bytes"
-	"compress/gzip"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -20,6 +19,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Images (the image element, SVG 2 section 5.7, as usvg converts it).
@@ -212,15 +212,9 @@ func (ld *loader) svg(data []byte) *imageData {
 	if ld.depth+1 > maxImageDepth {
 		return nil
 	}
-	if len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b {
-		zr, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return nil
-		}
-		data, err = io.ReadAll(io.LimitReader(zr, maxSVGZ+1))
-		if err != nil || len(data) > maxSVGZ {
-			return nil
-		}
+	data, ok := text.Gunzip(data, maxSVGZ)
+	if !ok {
+		return nil
 	}
 	// Nested documents resolve data: URLs only, like usvg's.
 	if ld.work != nil {
@@ -323,8 +317,8 @@ func percentDecode(s string) []byte {
 	out := make([]byte, 0, len(s))
 	for i := 0; i < len(s); i++ {
 		if s[i] == '%' && i+2 < len(s) {
-			if h, ok1 := unhex(s[i+1]); ok1 {
-				if l, ok2 := unhex(s[i+2]); ok2 {
+			if h, ok1 := gfx.HexDigit(s[i+1]); ok1 {
+				if l, ok2 := gfx.HexDigit(s[i+2]); ok2 {
 					out = append(out, h<<4|l)
 					i += 2
 					continue
@@ -334,18 +328,6 @@ func percentDecode(s string) []byte {
 		out = append(out, s[i])
 	}
 	return out
-}
-
-func unhex(c byte) (byte, bool) {
-	switch {
-	case c >= '0' && c <= '9':
-		return c - '0', true
-	case c >= 'a' && c <= 'f':
-		return c - 'a' + 10, true
-	case c >= 'A' && c <= 'F':
-		return c - 'A' + 10, true
-	}
-	return 0, false
 }
 
 // forgivingBase64 decodes base64 as the fetch standard does: ASCII white
@@ -401,8 +383,8 @@ func (c *conv) imageNode(e *element, st *style, vp viewport) (node, bool) {
 	}
 	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
 	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
-	w, hasW := c.optLength(e, "width", axisX, vp, st)
-	h, hasH := c.optLength(e, "height", axisY, vp, st)
+	w, hasW := optLength(e, "width", axisX, vp, st)
+	h, hasH := optLength(e, "height", axisY, vp, st)
 	switch {
 	case hasW && !hasH:
 		h = float32(float64(d.h) * float64(w/d.w))
@@ -414,13 +396,7 @@ func (c *conv) imageNode(e *element, st *style, vp viewport) (node, bool) {
 	if !(w > 0 && h > 0) {
 		return node{}, false
 	}
-	a := defaultAspect
-	if v, ok := e.attr("preserveAspectRatio"); ok {
-		if pa, ok := parseAspect(v); ok {
-			a = pa
-		}
-	}
-	in, ok := fitImage(d, gfx.RectXYWH(x, y, w, h), a)
+	in, ok := fitImage(d, gfx.RectXYWH(x, y, w, h), aspectOf(e))
 	if !ok {
 		return node{}, false
 	}
@@ -437,7 +413,7 @@ func (c *conv) imageNode(e *element, st *style, vp viewport) (node, bool) {
 func (c *conv) chargeImage(in *imageNode) bool {
 	d := in.data
 	if d.doc == nil {
-		return c.charge(cost{paint: 4 * c.cover(in.bbox.Width(), in.bbox.Height())}, 1, 1)
+		return c.charge(cost{paint: 4 * c.cover(in.bbox.Width(), in.bbox.Height())}, 1)
 	}
 	c.hasText = c.hasText || d.doc.src != nil // it needs the fonts too
 	k, layers := d.doc.costWith(c.fonts, c.fontsGen, c.work)
@@ -445,7 +421,7 @@ func (c *conv) chargeImage(in *imageNode) bool {
 	var a float64
 	c.under(in.t, func() { a = c.pages(d.w, d.h, 1e9) })
 	// Areas grow with the square of the size, lengths with the size.
-	return c.charge(k, 1, max(a, math.Sqrt(a)))
+	return c.charge(k, max(a, math.Sqrt(a)))
 }
 
 // imageSampling returns the sampling of image-rendering on e.
@@ -493,20 +469,6 @@ func fitImage(d *imageData, vp gfx.Rect, a aspect) (*imageNode, bool) {
 		in.bbox = in.clip
 	}
 	return in, in.t.IsFinite() && in.bbox.IsFinite()
-}
-
-// optLength resolves an optional length attribute: ok is false when it is
-// missing or invalid (auto).
-func (c *conv) optLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
-	v, ok := e.attr(name)
-	if !ok {
-		return 0, false
-	}
-	l, ok := parseLength(v)
-	if !ok {
-		return 0, false
-	}
-	return l.resolve(ax, vp, st.fonts()), true
 }
 
 // image draws an image node.

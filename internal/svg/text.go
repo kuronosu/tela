@@ -10,6 +10,7 @@
 package svg
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -76,7 +77,6 @@ func spaceOf(e *element, def xmlSpace) xmlSpace {
 type telem struct {
 	e      *element
 	tag    string // "text", "tspan" or "textPath"
-	tref   bool
 	st     style
 	anc    ancestry // e, its parent, ... (for the text properties)
 	items  []titem
@@ -140,7 +140,6 @@ func (c *conv) collectContent(t *telem, space xmlSpace, depth int) {
 		k.st = cascade(declsOf(ch), &t.st, false)
 		sp := spaceOf(ch, space)
 		if tag == "tref" {
-			k.tref = true
 			if href, ok := ch.href(); ok {
 				if id, ok := parseIRI(href); ok {
 					if target := c.lookup(id); target != nil && knownTree(target) {
@@ -353,10 +352,10 @@ func (c *conv) positions(root *telem, total int, vp viewport) []charPos {
 	walk = func(t *telem) {
 		if t.tag != "textPath" {
 			n := countChars(t)
-			c.positionList(t, "x", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.x, p.hasX = v, true })
-			c.positionList(t, "y", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.y, p.hasY = v, true })
-			c.positionList(t, "dx", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dx = v })
-			c.positionList(t, "dy", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dy = v })
+			positionList(t, "x", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.x, p.hasX = v, true })
+			positionList(t, "y", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.y, p.hasY = v, true })
+			positionList(t, "dx", axisX, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dx = v })
+			positionList(t, "dy", axisY, vp, list[offset:offset+n], func(p *charPos, v float32) { p.dy = v })
 		}
 		for _, it := range t.items {
 			if it.el != nil {
@@ -400,7 +399,7 @@ func (c *conv) positions(root *telem, total int, vp viewport) []charPos {
 // positionList sets the values of the length list attribute name of t.e
 // on the characters of dst. A list with an invalid value is ignored
 // (usvg); values past the characters are unused.
-func (c *conv) positionList(t *telem, name string, ax axis, vp viewport, dst []charPos, set func(*charPos, float32)) {
+func positionList(t *telem, name string, ax axis, vp viewport, dst []charPos, set func(*charPos, float32)) {
 	v, ok := t.e.attr(name)
 	if !ok {
 		return
@@ -481,20 +480,10 @@ type fontSpec struct {
 	stretch   float32
 	smallCaps bool
 	kerning   bool
-	features  []featureSetting
+	features  []text.Feature
 	numeric   string // font-variant-numeric
-	variation []variationSetting
+	variation []text.Variation
 	noOpsz    bool // font-optical-sizing: none
-}
-
-type featureSetting struct {
-	tag   string
-	value uint32
-}
-
-type variationSetting struct {
-	tag   string
-	value float32
 }
 
 // decoStyle is the paint of a text decoration: the fill and stroke of the
@@ -539,7 +528,6 @@ type spanRange struct {
 
 // textPathFlow is the path a chunk is laid out along.
 type textPathFlow struct {
-	path        gfx.Path
 	m           *measured
 	startOffset float32
 }
@@ -734,8 +722,7 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 	a := t.anc
 	st := t.st
 	sp := &tspan{st: &st, size: st.fontSize, computed: st.fontSize, visible: !st.hidden}
-	v, _, _ := a.find(tPaintOrder)
-	sp.order, _ = parsePaintOrder(v)
+	sp.order = a.paintOrder()
 	if v, _, ok := a.find(tTextAnchor); ok {
 		switch v {
 		case "middle":
@@ -799,10 +786,10 @@ func (c *conv) spanStyle(t *telem, vp viewport) *tspan {
 			sp.spacingGlyphs = v == "spacingAndGlyphs"
 		}
 	}
-	sp.underline = c.decoration(t, "underline")
-	sp.overline = c.decoration(t, "overline")
-	sp.lineThrough = c.decoration(t, "line-through")
-	sp.font = c.fontOf(t)
+	sp.underline = decoration(t, "underline")
+	sp.overline = decoration(t, "overline")
+	sp.lineThrough = decoration(t, "line-through")
+	sp.font = fontOf(t)
 	if v, _, ok := a.find(tFontSizeAdjust); ok {
 		sp.adjust, _ = parseSizeAdjust(v)
 	}
@@ -854,18 +841,10 @@ func (c *conv) styleOfAncestor(a ancestry, i int) *style {
 // characters, or nil: a decoration declared on any ancestor applies, with
 // the fill and stroke of the nearest element inside the text that
 // declares it, else of the text element (usvg's resolve_decoration).
-func (c *conv) decoration(t *telem, kind string) *decoStyle {
+func decoration(t *telem, kind string) *decoStyle {
 	has := func(e *element) bool {
-		v, ok := declsOf(e).text(tTextDecoration)
-		if !ok {
-			return false
-		}
-		for _, f := range strings.Fields(v) {
-			if f == kind {
-				return true
-			}
-		}
-		return false
+		v, _ := declsOf(e).text(tTextDecoration)
+		return slices.Contains(strings.Fields(v), kind)
 	}
 	found := false
 	for _, e := range t.anc {
@@ -880,17 +859,14 @@ func (c *conv) decoration(t *telem, kind string) *decoStyle {
 	for k := t; k != nil; k = k.parent {
 		if has(k.e) || k.tag == "text" {
 			st := k.st
-			ds := &decoStyle{st: &st}
-			v, _, _ := k.anc.find(tPaintOrder)
-			ds.order, _ = parsePaintOrder(v)
-			return ds
+			return &decoStyle{st: &st, order: k.anc.paintOrder()}
 		}
 	}
 	return nil
 }
 
 // fontOf resolves the font of t's characters.
-func (c *conv) fontOf(t *telem) fontSpec {
+func fontOf(t *telem) fontSpec {
 	a := t.anc
 	f := fontSpec{weight: 400, stretch: 100, kerning: true}
 	if v, _, ok := a.find(tFontFamily); ok {
@@ -946,29 +922,29 @@ func (c *conv) fontOf(t *telem) fontSpec {
 
 // parseFeatureSettings parses font-feature-settings: normal, or a list of
 // quoted four-letter tags with an optional value (on, off or an integer).
-func parseFeatureSettings(v string) ([]featureSetting, bool) {
+func parseFeatureSettings(v string) ([]text.Feature, bool) {
 	if v == "normal" {
 		return nil, true
 	}
-	var out []featureSetting
+	var out []text.Feature
 	for _, part := range splitList(v) {
 		part = strings.TrimSpace(part)
 		if len(part) < 6 || (part[0] != '"' && part[0] != '\'') || part[5] != part[0] {
 			return nil, false
 		}
-		f := featureSetting{tag: part[1:5], value: 1}
+		f := text.Feature{Tag: part[1:5], Value: 1}
 		switch rest := strings.TrimSpace(part[6:]); rest {
 		case "", "on":
 		case "off":
-			f.value = 0
+			f.Value = 0
 		default:
 			n, ok := parseNumber(rest)
 			if !ok || n < 0 || n != float64(int64(n)) {
 				return nil, false
 			}
-			f.value = uint32(min(n, 1<<16))
+			f.Value = uint32(min(n, 1<<16))
 		}
-		for _, r := range f.tag {
+		for _, r := range f.Tag {
 			if r < 0x20 || r > 0x7e {
 				return nil, false
 			}
@@ -981,11 +957,11 @@ func parseFeatureSettings(v string) ([]featureSetting, bool) {
 // parseVariationSettings parses font-variation-settings: normal, or a list
 // of quoted four-letter tags with a number; invalid entries are skipped
 // (usvg).
-func parseVariationSettings(v string) []variationSetting {
+func parseVariationSettings(v string) []text.Variation {
 	if v == "normal" {
 		return nil
 	}
-	var out []variationSetting
+	var out []text.Variation
 	for _, part := range splitList(v) {
 		part = strings.TrimSpace(part)
 		if len(part) < 6 || (part[0] != '"' && part[0] != '\'') || part[5] != part[0] {
@@ -995,7 +971,7 @@ func parseVariationSettings(v string) []variationSetting {
 		if !ok {
 			continue
 		}
-		out = append(out, variationSetting{tag: part[1:5], value: float32(n)})
+		out = append(out, text.Variation{Tag: part[1:5], Value: float32(n)})
 	}
 	return out
 }
@@ -1018,19 +994,14 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 		}
 		id, ok := parseIRI(href)
 		target := c.lookup(id)
-		if !ok || target == nil {
-			return nil
-		}
-		switch target.tag {
-		case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
-		default:
+		if !ok || target == nil || !isShapeTag(target.tag) {
 			return nil
 		}
 		p, ok := c.geometry(target, c.styleOf(target), vp)
 		if !ok || p.IsEmpty() {
 			return nil
 		}
-		if m, ok := c.elemTransform(target, vp, c.styleOf(target).fonts(), func() (gfx.Rect, bool) { return p.Bounds(), true }); ok {
+		if m, ok := elemTransform(target, vp, c.styleOf(target).fonts(), func() (gfx.Rect, bool) { return p.Bounds(), true }); ok {
 			p = p.Transform(m)
 		}
 		path = p
@@ -1044,7 +1015,7 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 		return nil
 	}
 	// side (SVG 2) is ignored, as Chromium and resvg do.
-	flow := &textPathFlow{path: path, m: measure(path)}
+	flow := &textPathFlow{m: measure(path)}
 	length := flow.m.total
 	if v, ok := e.attr("startOffset"); ok {
 		if l, ok := parseLength(v); ok {

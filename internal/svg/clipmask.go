@@ -4,7 +4,6 @@ import (
 	"math"
 	"sync"
 
-	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
@@ -65,7 +64,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	c.active[e] = true
 	defer delete(c.active, e)
 	st := c.styleOf(e)
-	m, _ := c.elemTransform(e, c.rootVP, st.fonts(), nil)
+	m, _ := elemTransform(e, c.rootVP, st.fonts(), nil)
 	if v, _ := e.attr("clipPathUnits"); v == "objectBoundingBox" {
 		if !validBBox(bbox, hasBBox) {
 			return nil, false
@@ -94,12 +93,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 			href, _ := ch.href()
 			tid, ok := parseIRI(href)
 			target := c.lookup(tid)
-			if !ok || target == nil {
-				continue
-			}
-			switch target.tag {
-			case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
-			default:
+			if !ok || target == nil || !isShapeTag(target.tag) {
 				continue
 			}
 			tst := cascade(declsOf(target), cst, false)
@@ -110,7 +104,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 			y := c.lengthAttr(ch, "y", axisY, c.rootVP, cst, 0)
 			offset = gfx.Translate(x, y)
 			path, _ = c.geometry(target, &tst, c.rootVP)
-			usedT, _ = c.elemTransform(target, c.rootVP, tst.fonts(), func() (gfx.Rect, bool) { return path.Bounds(), true })
+			usedT, _ = elemTransform(target, c.rootVP, tst.fonts(), func() (gfx.Rect, bool) { return path.Bounds(), true })
 			rule = tst.clipRule
 		default:
 			continue
@@ -121,7 +115,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 		if !c.countPoints(path) || !c.count() {
 			return nil, false
 		}
-		t, _ := c.elemTransform(ch, c.rootVP, cst.fonts(), func() (gfx.Rect, bool) {
+		t, _ := elemTransform(ch, c.rootVP, cst.fonts(), func() (gfx.Rect, bool) {
 			return offset.Mul(usedT).TransformRect(path.Bounds()), true
 		})
 		t = t.Mul(offset).Mul(usedT)
@@ -333,12 +327,7 @@ func linearRGBGraph(r gfx.Rect) *gfx.FilterGraph {
 	linearRGBOnce.Do(func() {
 		linearRGBTable = make([]float32, 256)
 		for i := range linearRGBTable {
-			v := float64(i) / 255
-			if v <= 0.04045 {
-				v /= 12.92
-			} else {
-				v = fmath.Pow((v+0.055)/1.055, 2.4)
-			}
+			v := gfx.SRGBToLinear64(float64(i) / 255)
 			linearRGBTable[i] = float32(math.Floor(float64(v*255)+0.5)) / 255
 		}
 	})

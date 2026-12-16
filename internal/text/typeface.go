@@ -102,10 +102,11 @@ type Typeface struct {
 
 	// The SVG table (svgglyph.go): its bytes, the document list parsed
 	// once, and the glyphs found in it.
-	svgRaw    []byte
-	svgOnce   sync.Once
-	svgRecs   []svgDocRecord
-	svgGlyphs glyphSlots[svgGlyph]
+	svgRaw     []byte
+	svgOnce    sync.Once
+	svgRecs    []svgDocRecord
+	svgDocData []svgDocData // of each of svgRecs
+	svgGlyphs  glyphSlots[svgGlyph]
 
 	// goTextNoGvar is set when go-text was given the stubs of glyf and
 	// loca and no gvar of a variable font (gotextglyf.go); goTextSrc then

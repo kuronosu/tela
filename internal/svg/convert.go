@@ -82,8 +82,8 @@ type conv struct {
 	ids              map[string]*element
 	points           int
 	err              error
-	active           map[*element]bool  // elements being instantiated or resolved (cycles)
-	cycles           map[*element]uint8 // references that close filter cycles (filter.go)
+	active           map[*element]bool // elements being instantiated or resolved (cycles)
+	cycles           map[cutKey]uint8  // references that close filter cycles (filter.go)
 	useDepth         int
 	defaultRootColor gfx.Color
 	rootVP           viewport
@@ -139,9 +139,12 @@ type instFrame struct{ target, use *element }
 // use instance, the parent of the referenced element is the use element.
 func (c *conv) ancestry(e *element) ancestry {
 	a := ancestryIn(e, c.inst)
-	c.addWork(8 * len(a))
+	c.chargeAncestry(a)
 	return a
 }
+
+// chargeAncestry charges a walk of a.
+func (c *conv) chargeAncestry(a ancestry) { c.addWork(8 * len(a)) }
 
 func ancestryIn(e *element, inst []instFrame) ancestry {
 	var out ancestry
@@ -268,7 +271,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		st.hasClipPath = st.hasClipPath && cut&cutClipPath == 0
 		st.hasMask = st.hasMask && cut&cutMask == 0
 	}
-	if c.cycles[e]&cycleFilter != 0 {
+	if c.cycles[cutKey{e: e}]&cycleFilter != 0 {
 		st.filter = nil
 	}
 	savedM := c.m
@@ -324,7 +327,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	if e.tag != "svg" && e.tag != "use" {
-		if t, ok := c.elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) { return bboxOf(&n) }); ok {
+		if t, ok := elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) { return bboxOf(&n) }); ok {
 			n.t, n.hasT = t, true
 		}
 	}
@@ -518,13 +521,7 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 			if vb.Empty() {
 				return node{}, false // a zero-size viewBox disables rendering
 			}
-			a := defaultAspect
-			if pa, ok := e.attr("preserveAspectRatio"); ok {
-				if pa, ok := parseAspect(pa); ok {
-					a = pa
-				}
-			}
-			content.t, content.hasT = viewBoxTransform(vb, gfx.Rect{X1: w, Y1: h}, a), true
+			content.t, content.hasT = viewBoxTransform(vb, gfx.Rect{X1: w, Y1: h}, aspectOf(e)), true
 			inner = viewport{vb.Width(), vb.Height()}
 		}
 	}
@@ -549,7 +546,7 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	}
 	if e.tag == "svg" {
 		// A nested svg's transform (SVG 2) maps its viewport.
-		if t, ok := c.elemTransform(e, vp, st.fonts(), nil); ok {
+		if t, ok := elemTransform(e, vp, st.fonts(), nil); ok {
 			n.t, n.hasT = t.Mul(gfx.Translate(x, y)), true
 		}
 	}
@@ -608,7 +605,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
 	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
 	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
-	t, _ := c.elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) {
+	t, _ := elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) {
 		b, ok := bboxOf(&n)
 		return b.Translate(x, y), ok
 	})
@@ -627,24 +624,16 @@ func (c *conv) useInstance(e, target *element, st *style, vp viewport) (node, bo
 	var inst node
 	var ok bool
 	switch target.tag {
-	case "symbol":
+	case "symbol", "svg":
 		tst := cascade(declsOf(target), st, false)
 		if tst.displayNone {
 			return node{}, false
 		}
-		inst, ok = c.viewportNode(e, target, &tst, vp, e)
-		if !ok {
-			return node{}, false
+		src := target
+		if target.tag == "symbol" {
+			src = e
 		}
-		if inst, ok = c.effects(inst, &tst, vp); !ok {
-			return node{}, false
-		}
-	case "svg":
-		tst := cascade(declsOf(target), st, false)
-		if tst.displayNone {
-			return node{}, false
-		}
-		inst, ok = c.viewportNode(target, target, &tst, vp, e)
+		inst, ok = c.viewportNode(src, target, &tst, vp, e)
 		if !ok {
 			return node{}, false
 		}
@@ -663,15 +652,29 @@ func (c *conv) useInstance(e, target *element, st *style, vp viewport) (node, bo
 // lengthAttr resolves a length attribute, or returns def when it is
 // missing or invalid.
 func (c *conv) lengthAttr(e *element, name string, ax axis, vp viewport, st *style, def float32) float32 {
+	if v, ok := optLength(e, name, ax, vp, st); ok {
+		return v
+	}
+	return def
+}
+
+// optLength resolves an optional length attribute: ok is false when it is
+// missing or invalid (auto).
+func optLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
+	l, ok := attrLength(e, name)
+	if !ok {
+		return 0, false
+	}
+	return l.resolve(ax, vp, st.fonts()), true
+}
+
+// attrLength parses a length attribute.
+func attrLength(e *element, name string) (length, bool) {
 	v, ok := e.attr(name)
 	if !ok {
-		return def
+		return length{}, false
 	}
-	l, ok := parseLength(v)
-	if !ok {
-		return def
-	}
-	return l.resolve(ax, vp, st.fonts())
+	return parseLength(v)
 }
 
 // lengthAttrPct is lengthAttr with 100% as the default (width and height
@@ -729,8 +732,9 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 	if !sh.hidden && !c.chargePath(path, &sh.fill, &sh.stroke, sh.stroke0) {
 		return node{}, false
 	}
-	sh.order = c.paintOrder(e)
-	sh.markers = c.shapeMarkers(e, st, sh, vp, cut)
+	anc := c.ancestry(e)
+	sh.order = anc.paintOrder()
+	sh.markers = c.shapeMarkers(e, anc, st, sh, vp, cut)
 	return node{kind: kindShape, sh: sh}, true
 }
 
@@ -765,8 +769,8 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		}
 		return ellipsePath(l("cx", axisX), l("cy", axisY), r, r), true
 	case "ellipse":
-		rx, okx := c.autoLength(e, "rx", axisX, vp, st)
-		ry, oky := c.autoLength(e, "ry", axisY, vp, st)
+		rx, okx := autoLength(e, "rx", axisX, vp, st)
+		ry, oky := autoLength(e, "ry", axisY, vp, st)
 		switch {
 		case !okx && !oky:
 			return gfx.Path{}, false
@@ -796,8 +800,8 @@ func (c *conv) rectGeometry(e *element, st *style, vp viewport) (r gfx.Rect, rx,
 	if !(w > 0 && h > 0) {
 		return gfx.Rect{}, 0, 0, false
 	}
-	rx, okx := c.autoLength(e, "rx", axisX, vp, st)
-	ry, oky := c.autoLength(e, "ry", axisY, vp, st)
+	rx, okx := autoLength(e, "rx", axisX, vp, st)
+	ry, oky := autoLength(e, "ry", axisY, vp, st)
 	switch {
 	case !okx && !oky:
 		rx, ry = 0, 0
@@ -811,12 +815,8 @@ func (c *conv) rectGeometry(e *element, st *style, vp viewport) (r gfx.Rect, rx,
 
 // autoLength resolves rx or ry: ok is false for auto (missing, invalid or
 // negative).
-func (c *conv) autoLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
-	v, ok := e.attr(name)
-	if !ok {
-		return 0, false
-	}
-	l, ok := parseLength(v)
+func autoLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
+	l, ok := attrLength(e, name)
 	if !ok || l.v < 0 {
 		return 0, false
 	}

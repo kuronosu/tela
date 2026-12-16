@@ -74,58 +74,12 @@ func (c *conv) patShares(chain []*element) bool {
 // resolution beyond 8 million pixels.
 const maxTilePages = 8
 
-// patChain returns the pattern e and the elements it links to with href,
-// in order, without cycles. ok is false when a link is not a pattern.
+// patChain is the href chain of the pattern e; ok is false when a link is
+// not a pattern.
 func (c *conv) patChain(e *element) (chain []*element, ok bool) {
-	chain = []*element{e}
-	for len(chain) < maxRefChain {
-		href, has := chain[len(chain)-1].href()
-		if !has {
-			break
-		}
-		id, valid := parseIRI(href)
-		if !valid {
-			break
-		}
-		next := c.lookup(id)
-		if next == nil {
-			break
-		}
-		if next.tag != "pattern" {
-			return nil, false
-		}
-		for _, p := range chain {
-			if p == next {
-				return chain, true
-			}
-		}
-		chain = append(chain, next)
-	}
-	return chain, true
+	chain, foreign := c.hrefChain(e, func(e *element) bool { return e.tag == "pattern" })
+	return chain, !foreign
 }
-
-// patContent returns the pattern of chain whose children are the tile's.
-func patContent(chain []*element) *element {
-	for _, p := range chain {
-		if len(p.children) > 0 {
-			return p
-		}
-	}
-	return nil
-}
-
-// patAttr returns the value of attribute name from the first element of
-// chain where valid accepts it: an invalid value counts as missing.
-func patAttr(chain []*element, name string, valid func(string) bool) (string, bool) {
-	for _, p := range chain {
-		if v, ok := p.attr(name); ok && valid(v) {
-			return v, true
-		}
-	}
-	return "", false
-}
-
-func validUnits(v string) bool { return v == "userSpaceOnUse" || v == "objectBoundingBox" }
 
 // pattern resolves the pattern element e for a shape with bounding box
 // bbox. ok is false when the paint's fallback applies.
@@ -134,7 +88,7 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 	if !ok {
 		return paintRes{}, false
 	}
-	content := patContent(chain)
+	content := chainContent(chain)
 	if content == nil {
 		return paintRes{}, false
 	}
@@ -143,21 +97,21 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 		return paintRes{kind: paintNone, alpha: alpha}, true
 	}
 	bboxUnits := true
-	if v, ok := patAttr(chain, "patternUnits", validUnits); ok {
+	if v, ok := chainAttr(chain, "patternUnits", validUnits); ok {
 		bboxUnits = v == "objectBoundingBox"
 	}
 	bboxContent := false
-	if v, ok := patAttr(chain, "patternContentUnits", validUnits); ok {
+	if v, ok := chainAttr(chain, "patternContentUnits", validUnits); ok {
 		bboxContent = v == "objectBoundingBox"
 	}
 	var vb gfx.Rect
 	hasVB := false
-	if v, ok := patAttr(chain, "viewBox", func(v string) bool { r, ok := parseViewBox(v); return ok && !r.Empty() }); ok {
+	if v, ok := chainAttr(chain, "viewBox", func(v string) bool { r, ok := parseViewBox(v); return ok && !r.Empty() }); ok {
 		vb, _ = parseViewBox(v)
 		hasVB = true
 	}
 	a := defaultAspect
-	if v, ok := patAttr(chain, "preserveAspectRatio", func(v string) bool { _, ok := parseAspect(v); return ok }); ok {
+	if v, ok := chainAttr(chain, "preserveAspectRatio", func(v string) bool { _, ok := parseAspect(v); return ok }); ok {
 		a, _ = parseAspect(v)
 	}
 	pt := gfx.Identity
@@ -170,7 +124,7 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 	}
 	fontSize := c.styleOf(e).fonts()
 	num := func(name string, ax axis) float32 {
-		v, ok := patAttr(chain, name, func(v string) bool { _, ok := parseLength(v); return ok })
+		v, ok := chainAttr(chain, name, validLength)
 		if !ok {
 			return 0
 		}
@@ -225,7 +179,7 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 	}
 	savedTile := c.tilePages
 	c.under(pt, func() { c.tilePages = c.pages(w, h, maxTilePages) })
-	c.charge(cost{paint: 0.5 * c.tilePages}, 1, 1) // the tile's own pixels
+	c.charge(cost{paint: 0.5 * c.tilePages}, 1) // the tile's own pixels
 	c.under(contentT, func() {
 		c.resourceContent(func() { inner.children = c.children(content, c.styleOf(content), vp) })
 	})
@@ -263,11 +217,7 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 // depends on root properties that these Options change.
 func (dr *drawer) patPaint(p *patRes) gfx.Paint {
 	tile := p.tile
-	r := &dr.opts.Root
-	if (p.deps&fromRootFill != 0 && r.Fill.Kind != PaintUnset) ||
-		(p.deps&fromRootStroke != 0 && r.Stroke.Kind != PaintUnset) ||
-		(p.deps&fromRootStrokeWidth != 0 && r.HasStrokeWidth) ||
-		(p.deps&fromRootColor != 0 && dr.rc != dr.defaultRC) {
+	if dr.changes(p.deps) {
 		if tile = dr.tiles[p.core]; tile == nil {
 			tile = gfx.NewTile(record(&p.content, dr.opts, dr.rc, dr.defaultRC), p.w, p.h)
 			if dr.tiles == nil {

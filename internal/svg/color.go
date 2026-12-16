@@ -12,6 +12,14 @@ type colorVal struct {
 	current bool
 }
 
+// resolve returns the color v has in the style st.
+func (v colorVal) resolve(st *style) gfx.Color {
+	if v.current {
+		return st.color
+	}
+	return v.c
+}
+
 // parseColor parses a CSS Color 4 color as SVG uses it: a named color,
 // transparent, currentColor, #rgb, #rgba, #rrggbb, #rrggbbaa, rgb(),
 // rgba(), hsl() and hsla() (legacy comma syntax and modern space syntax
