@@ -1004,6 +1004,66 @@ func TestPrintParallelFlows(t *testing.T) {
 	})
 }
 
+func TestPrintAbsoluteAroundBrokenRow(t *testing.T) {
+	// An absolutely positioned box in the container of a row that breaks
+	// across pages belongs to the container, not to the items whose strips
+	// it is in: its insets are from the edges of the container's fragments
+	// stitched together (200+240), and it goes on from one fragment to the
+	// next. On page 2 the rest of the left item is 240px, the right one's
+	// 40. Runs of Chromium 159's PDF as in TestPrintSlicesDecorations
+	// (the box is at x 150-250, over both items).
+	k := func() Node { return block("120", "bg-[#ff00ff]") }
+	sp, black := block("100", "bg-[#cccccc]"), block("50", "bg-[#000000]")
+	left := func() Node { return div(Class("flex-1"), k(), k(), k()) }
+	right := func(kids ...Child) Node {
+		return div(append([]Child{Class("flex-1 h-[240px] bg-[#ffff00] text-transparent text-[16px] leading-[20px]"), Text("x")}, kids...)...)
+	}
+	row := "flex items-start bg-[#808080] "
+	abs := func(classes string, kids ...Child) Node {
+		return div(append([]Child{Class("absolute left-[150px] w-[100px] bg-[#0000ff] " + classes)}, kids...)...)
+	}
+	in := func(classes string, kids ...Child) Node {
+		return div(sp, div(Class("relative "+row), left(), right(), abs(classes, kids...)), black)
+	}
+	whole := "190: 100-220 ff00ff, 220-300 808080"
+	wholeR := "210: 100-300 ffff00"
+	for _, c := range []struct {
+		name         string
+		root         Node
+		page1, page2 []string
+	}{
+		{"top", in("top-[300px] h-[40px]"), []string{whole, wholeR},
+			[]string{"190: 0-100 ff00ff, 100-140 0000ff, 140-240 ff00ff, 240-290 000000", "210: 0-40 ffff00, 40-100 808080, 100-140 0000ff, 140-240 808080, 240-290 000000"}},
+		{"bottom", in("bottom-0 h-[40px]"), []string{whole, wholeR},
+			[]string{"190: 0-200 ff00ff, 200-240 0000ff, 240-290 000000", "210: 0-40 ffff00, 40-200 808080, 200-240 0000ff, 240-290 000000"}},
+		{"percentage", in("top-1/2 h-[40px]"), []string{whole, wholeR},
+			[]string{"190: 0-20 ff00ff, 20-60 0000ff, 60-240 ff00ff", "210: 0-20 ffff00, 20-60 0000ff, 60-240 808080"}},
+		{"top and bottom", in("inset-y-[10px]"), []string{"190: 100-110 ff00ff, 110-300 0000ff", "210: 100-110 ffff00, 110-300 0000ff"},
+			[]string{"190: 0-230 0000ff, 230-240 ff00ff, 240-290 000000", "210: 0-230 0000ff, 230-240 808080, 240-290 000000"}},
+		{"across the page's end", in("top-[170px] h-[80px]"), []string{"190: 100-220 ff00ff, 220-270 808080, 270-300 0000ff", "210: 100-270 ffff00, 270-300 0000ff"},
+			[]string{"190: 0-50 0000ff, 50-240 ff00ff, 240-290 000000", "210: 0-50 0000ff, 50-240 808080, 240-290 000000"}},
+		{"on the first page", in("top-[20px] h-[40px]"), []string{"190: 100-120 ff00ff, 120-160 0000ff, 160-220 ff00ff, 220-300 808080", "210: 100-120 ffff00, 120-160 0000ff, 160-300 ffff00"},
+			[]string{"190: 0-240 ff00ff, 240-290 000000", "210: 0-40 ffff00, 40-240 808080, 240-290 000000"}},
+		{"no insets", div(sp, div(Class("relative bg-[#808080]"), div(Class("flex items-start"), left(), right()), abs("h-[20px]")), black), []string{whole, wholeR},
+			[]string{"190: 0-240 ff00ff, 240-260 0000ff, 260-290 000000", "210: 0-40 ffff00, 40-240 808080, 240-260 0000ff, 260-290 000000"}},
+		{"in an item", div(sp, div(Class("relative "+row), left(), right(abs("bottom-0 h-[40px]"))), black), []string{whole, wholeR},
+			[]string{"190: 0-200 ff00ff, 200-240 0000ff, 240-290 000000", "210: 0-40 ffff00, 40-200 808080, 200-240 0000ff, 240-290 000000"}},
+		{"positioned boxes in it", in("top-[230px] h-[40px] overflow-hidden", div(Class("absolute left-0 top-[20px] w-[50px] h-[100px] bg-[#00ffff]"))), []string{whole, wholeR},
+			[]string{"190: 0-30 ff00ff, 30-50 0000ff, 50-70 00ffff, 70-240 ff00ff", "210: 0-30 ffff00, 30-70 0000ff, 70-240 808080"}},
+		{"in an item of a row", div(sp, div(Class("flex items-start"), div(Class("relative flex-[2] "+row), left(), right(), div(Class("absolute left-[100px] w-[60px] h-[40px] top-[300px] bg-[#0000ff]"))),
+			div(Class("flex-1"), k(), k(), k())), black), []string{"110: 100-220 ff00ff, 220-300 808080", "140: 100-300 ffff00"},
+			[]string{"110: 0-100 ff00ff, 100-140 0000ff, 140-240 ff00ff", "140: 0-40 ffff00, 40-100 808080, 100-140 0000ff, 140-240 808080", "300: 0-240 ff00ff, 240-290 000000"}},
+	} {
+		pages := paginate(t, 400, 300, c.root)
+		if len(pages) != 2 {
+			t.Errorf("%s: %d pages, want 2", c.name, len(pages))
+			continue
+		}
+		wantRuns(t, c.name+", page 1", rasterPage(pages[0], 400, 300), c.page1...)
+		wantRuns(t, c.name+", page 2", rasterPage(pages[1], 400, 300), c.page2...)
+	}
+}
+
 func TestPrintRowStripEdges(t *testing.T) {
 	// The strips of a row's items on a page leave no seam between them
 	// where an edge is inside a pixel: three columns of a third of 400px

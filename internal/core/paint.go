@@ -947,6 +947,12 @@ func (p *painter) groupBody(e *Box) {
 // hoistBody paints hoisted box e in the list being recorded (and an
 // in-flow box that is not a participant: paintFlow, a group's recording).
 func (p *painter) hoistBody(e *Box) {
+	if d := p.printDecorOf(e); d != nil && d.abs != nil {
+		// Pages place it on its own (print.go).
+		d.body = p.recordApart(func() { p.hoistBody(e) })
+		p.b.Marker(d.id + markBody)
+		return
+	}
 	if stacking(e) {
 		p.paintStacked(e)
 		return
