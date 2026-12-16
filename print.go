@@ -67,8 +67,9 @@ type PDFOptions struct {
 	// ("bg-background text-foreground"); "": the running app's.
 	RootClass string
 	// ColorScheme is the color scheme of the classes: [System] (the
-	// default) prints [Light], as browsers print; [Dark] prints dark. A
-	// [Preview] root's scheme wins.
+	// default) prints [Light], as browsers print; [Dark] prints dark, the
+	// root's background on the whole paper; what [UseColorScheme] returns
+	// prints in the window's. A [Preview] root's scheme wins.
 	ColorScheme ColorScheme
 	// Header and Footer draw what they return on every page, in its top
 	// and bottom margins: page numbers, a title, a date (Puppeteer's
@@ -265,7 +266,8 @@ func marginNode(f func(page, pages int) Node) func(page, pages int) core.Node {
 // shows beyond the props prints as Chromium prints the live page: a
 // scroll container at its scroll offset (what it shows), the text styles
 // the element's ancestors pass down (their classes evaluated on paper,
-// print: included; not their color scheme), the popovers and menus that
+// print: included; not their color scheme, which is
+// [PDFOptions].ColorScheme's), the popovers and menus that
 // aria.UseFloating placed where they show next to the element (a fixed
 // one on every page), a texture's current frame. Hover and focus states
 // are not printed; a canvas draws again with its function. Call it on the
