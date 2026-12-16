@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -66,6 +67,11 @@ func TestLivePrintCancel(t *testing.T) {
 				fail("the print dialog did not open")
 				return
 			}
+			// Cancel is lost on a dialog that is still being made.
+			if !waitVisible(dlg) {
+				fail("the print dialog did not show")
+				return
+			}
 			postMessage(dlg, wmCommand, idCancel, 0)
 		}()
 	})
@@ -81,4 +87,14 @@ func TestLivePrintCancel(t *testing.T) {
 	if rendered.Load() {
 		t.Error("Render was called for a canceled job")
 	}
+}
+
+// waitVisible waits for window h to show.
+func waitVisible(h uintptr) bool {
+	for deadline := time.Now().Add(dialogTime); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if r, _, _ := procIsWindowVisible.Call(h); r != 0 {
+			return true
+		}
+	}
+	return false
 }

@@ -373,6 +373,10 @@ func (s *spoolJob) spool(job platform.PrintJob, inbox *printInbox) (platform.Pri
 	di := docInfo{docName: utf16(title)}
 	di.size = int32(unsafe.Sizeof(di))
 	if r, _, e := procStartDocW.Call(dc, uintptr(unsafe.Pointer(&di))); int32(r) <= 0 {
+		if e == windows.ERROR_CANCELLED {
+			// A printer that writes a file asks for its name here.
+			return platform.PrintResult{}, nil
+		}
 		return platform.PrintResult{}, winError("StartDocW", e)
 	}
 	runtime.KeepAlive(di)
