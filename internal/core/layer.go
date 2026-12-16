@@ -141,6 +141,9 @@ type layer struct {
 	// outl reports a chunk opened for an outline item (hoist: its box)
 	// by its outline root (sc) (paint.go, "Outlines").
 	outl bool
+	// upright reports a group of a printed tree that no transform applies
+	// to: the pages it is not on skip it (print.go: appendPrinted).
+	upright bool
 	// kids are the layers whose markers its list holds, in order; pool
 	// holds the old kids while it is recorded, pi the next one to look at.
 	kids, pool []*layer
@@ -476,6 +479,7 @@ func (p *painter) openLayer(kind layerKind, box *Box, space *scroller, lead, hoi
 		}
 	}
 	l.parent, l.lead, l.hoist, l.up, l.outl = p.space, lead, hoist, up, outl
+	l.upright = p.t.pr != nil && kind == layerGroup && box.parent.upright()
 	if up != nil {
 		up.kids = append(up.kids, l)
 	}
@@ -660,7 +664,7 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 					t.pr.cur = sl
 					b.PushClipRect(sl.clip)
 					b.PushTransform(gfx.Translate(in.d.X, in.d.Y+sl.dy))
-					b.AppendList(dl, L.marker)
+					t.appendPrinted(dl)
 					b.PopTransform()
 					b.PopClip()
 				}
@@ -685,6 +689,10 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 		b.AppendList(l.dl, L.marker)
 		p.popEffects(pops)
 	default:
+		if l.upright {
+			t.appendPrinted(l.dl)
+			break
+		}
 		b.AppendList(l.dl, L.marker)
 	}
 	b.SetTag(prevTag)

@@ -699,6 +699,16 @@ func TestPrintRowWithMonolithicItem(t *testing.T) {
 	wantRuns(t, "page 3", rasterPage(pages[2], 400, 300), "100: 0-120 ff00ff, 120-300 ffffff", "300: 0-300 ffffff")
 }
 
+func TestPrintDeepRows(t *testing.T) {
+	// Each row is cut once on a page, also when no item may break on it: a
+	// second cut of it would double the work at every level of nested rows.
+	n := block("700", "bg-[#0000ff]")
+	for range 40 {
+		n = div(Class("flex items-start"), div(Class("flex-1"), n), block("20", "w-px"))
+	}
+	wantCuts(t, paginate(t, 400, 300, div(block("20"), n)), 0, 20, 20, 320, 320, 620, 620, 720)
+}
+
 func TestPrintParallelFlows(t *testing.T) {
 	// The items of a flex line or a grid row that go on past a page's end
 	// break each on its own, as Chromium breaks them (parallel flows, CSS

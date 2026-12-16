@@ -78,10 +78,7 @@ func Render(root Node, opts RenderOptions) (*gfx.DisplayList, *image.RGBA) {
 	t.SetScale(opts.Scale)
 	t.SetTransparentCanvas(opts.Transparent)
 	t.Mount(root)
-	dl, _ := t.Frame()
-	for i := 1; i < MaxRenderFrames && t.Dirty(); i++ {
-		dl, _ = t.Frame()
-	}
+	dl := t.Settle()
 	if last := t.AwaitAsync(opts.AsyncWait()); last != nil {
 		dl = last
 	}
@@ -97,6 +94,16 @@ func Render(root Node, opts RenderOptions) (*gfx.DisplayList, *image.RGBA) {
 	t.FlushEffects()
 	t.Unmount()
 	return dl, img
+}
+
+// Settle runs a frame, and more while the tree has work, at most
+// MaxRenderFrames in all, and returns the display list of the last one.
+func (t *Tree) Settle() *gfx.DisplayList {
+	dl, _ := t.Frame()
+	for i := 1; i < MaxRenderFrames && t.Dirty(); i++ {
+		dl, _ = t.Frame()
+	}
+	return dl
 }
 
 // Rasterize renders a display list of this tree (from Frame) into a new

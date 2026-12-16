@@ -184,5 +184,8 @@ func PortraitPaper(s PrintSize) PrintSize {
 	return s
 }
 
+// PointsPerPx is the number of points in a logical pixel (96 per inch).
+const PointsPerPx = 72.0 / 96
+
 // PointsPerMM is the number of points in a millimeter.
 const PointsPerMM = 72 / 25.4

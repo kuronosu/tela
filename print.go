@@ -13,6 +13,7 @@ import (
 	"github.com/kuronosu/tela/internal/gfx/pdf"
 	"github.com/kuronosu/tela/internal/gfx/raster"
 	"github.com/kuronosu/tela/internal/layout"
+	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/text"
 )
 
@@ -152,7 +153,7 @@ func (o PDFOptions) paper() (gfx.Size, error) {
 	if o.Landscape {
 		s.W, s.H = s.H, s.W
 	}
-	if pt := float32(14400 / 0.75); s.W > pt || s.H > pt {
+	if pt := float32(platform.MaxPrintPoints / platform.PointsPerPx); s.W > pt || s.H > pt {
 		return s, fmt.Errorf("tela: PDFOptions: the paper is %gx%g px; a PDF page is at most %g px (200 inches) a side", s.W, s.H, pt)
 	}
 	return s, nil
@@ -377,7 +378,7 @@ func (d *Document) WritePDF(w io.Writer) error {
 		return errNoDocument
 	}
 	pw := pdf.New(w, d.meta)
-	size := gfx.Size{W: d.paper.W * 0.75, H: d.paper.H * 0.75}
+	size := gfx.Size{W: d.paper.W * platform.PointsPerPx, H: d.paper.H * platform.PointsPerPx}
 	for _, pg := range d.pages {
 		if err := pw.AddPage(pdf.Page{Size: size, List: pg.List}); err != nil {
 			return err
@@ -389,11 +390,7 @@ func (d *Document) WritePDF(w io.Writer) error {
 // RenderPage returns page (from 0) as an image at dpi dots per inch (96:
 // a device pixel per logical pixel), over white paper.
 func (d *Document) RenderPage(page int, dpi float64) *image.RGBA {
-	w, h := d.pagePixels(dpi)
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for i := range img.Pix {
-		img.Pix[i] = 0xff
-	}
+	img := platform.NewPrintBand(image.Rectangle{Max: d.pagePixels(dpi)})
 	d.DrawPage(page, dpi, img)
 	return img
 }
@@ -414,13 +411,12 @@ func (d *Document) DrawPage(page int, dpi float64, dst *image.RGBA) {
 }
 
 // pagePixels returns the size of a page in device pixels at dpi.
-func (d *Document) pagePixels(dpi float64) (w, h int) {
+func (d *Document) pagePixels(dpi float64) image.Point {
 	if !(dpi > 0) || math.IsInf(dpi, 0) {
 		panic(fmt.Sprintf("tela: Document: the resolution is %g dpi; give a positive, finite one (96 is a device pixel per logical pixel)", dpi))
 	}
 	if d == nil {
 		panic(errNoDocument.Error())
 	}
-	side := func(px float32) int { return max(1, int(math.Round(float64(px)*0.75*dpi/72))) }
-	return side(d.paper.W), side(d.paper.H)
+	return platform.PagePixels(platform.PrintSize{W: float64(d.paper.W) * platform.PointsPerPx, H: float64(d.paper.H) * platform.PointsPerPx}, dpi)
 }

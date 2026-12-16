@@ -364,7 +364,7 @@ func (s *Style) aspectRatio() opt {
 // box with a preferred aspect ratio is its min-content size, capped by its
 // max size; ADR-268).
 func (s *Style) ratioGrowsHeight() bool {
-	return s.aspectRatio().ok && s.MinHeight.isAuto() && !s.isScrollContainer() && !s.Replaced
+	return s.aspectRatio().ok && s.MinHeight.IsAuto() && !s.isScrollContainer() && !s.Replaced
 }
 
 func (s *Style) isScrollContainer() bool {
@@ -411,7 +411,7 @@ func (d dimSize) cross(dir FlexDirection) Dim {
 }
 
 // isAuto reports whether d is auto for a size property.
-func (d Dim) isAuto() bool { return d.Unit == UnitInitial || d.Unit == UnitAuto }
+func (d Dim) IsAuto() bool { return d.Unit == UnitInitial || d.Unit == UnitAuto }
 
 // isStretch reports whether d is the stretch keyword.
 func (d Dim) isStretch() bool { return d.Unit == UnitStretch }
