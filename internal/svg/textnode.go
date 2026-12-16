@@ -65,8 +65,32 @@ func (c *conv) textNode(e *element, st *style, vp viewport) (node, bool) {
 		for i := range pt.spans {
 			c.addSpanParts(gl, &pt.spans[i], box, vp)
 		}
+		for i := range gl.parts {
+			if !c.chargePart(&gl.parts[i]) {
+				return node{}, false
+			}
+		}
 	}
 	return node{kind: kindGlyphs, gl: gl}, true
+}
+
+// chargePart charges a part to the document's budget: its path, or its
+// glyphs at their size.
+func (c *conv) chargePart(p *glyphPart) bool {
+	if !p.path.IsEmpty() {
+		return c.countPoints(p.path) && c.chargePath(p.path, &p.fill, &p.stroke, p.stroke0)
+	}
+	if p.fill.kind == paintNone {
+		return c.err == nil
+	}
+	for _, r := range p.runs {
+		var one float64
+		c.under(r.m, func() { one = 0.5 * c.cover(r.size, r.size) })
+		if !c.charge(cost{paint: (one + 0.0001) * float64(len(r.glyphs))}, 1, 1) {
+			return false
+		}
+	}
+	return c.err == nil
 }
 
 // styleDeps returns the root dependencies of the paints of st.

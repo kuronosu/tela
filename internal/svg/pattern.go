@@ -34,6 +34,10 @@ type patRes struct {
 	deps    uint8      // root dependencies of the content
 }
 
+// maxTilePages bounds the cost of a tile: the rasterizer draws it at a lower
+// resolution beyond 8 million pixels.
+const maxTilePages = 8
+
 // patChain returns the pattern e and the elements it links to with href,
 // in order, without cycles. ok is false when a link is not a pattern.
 func (c *conv) patChain(e *element) (chain []*element, ok bool) {
@@ -164,15 +168,34 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 		inner.t, inner.hasT = gfx.Scale(bbox.Width(), bbox.Height()), true
 	}
 	c.active[content] = true
-	c.resourceContent(func() { inner.children = c.children(content, c.styleOf(content), vp) })
+	for _, p := range chain {
+		c.addWork(p.size)
+	}
+	t := pt
+	if inner.hasT {
+		t = t.Mul(inner.t)
+	}
+	savedTile := c.tilePages
+	c.under(pt, func() { c.tilePages = c.pages(w, h, maxTilePages) })
+	c.charge(cost{paint: 0.5 * c.tilePages}, 1, 1) // the tile's own pixels
+	c.under(t, func() {
+		c.resourceContent(func() { inner.children = c.children(content, c.styleOf(content), vp) })
+	})
 	delete(c.active, content)
 	if len(inner.children) == 0 {
+		c.tilePages = savedTile
 		return paintRes{}, false
 	}
 	inner.deps = depsOf(&inner)
+	c.under(pt, func() { c.chargeLayer(&inner, gfx.Rect{X1: w, Y1: h}) })
 	res := &patRes{content: inner, w: w, h: h, t: pt.Mul(gfx.Translate(x, y)), deps: inner.deps}
 	if alpha < 1 {
 		res.content = node{kind: kindGroup, opacity: alpha, children: []node{inner}, deps: inner.deps}
+		c.under(pt, func() { c.chargeLayer(&res.content, gfx.Rect{X1: w, Y1: h}) })
+	}
+	c.tilePages = savedTile
+	if c.err != nil {
+		return paintRes{}, false
 	}
 	res.tile = gfx.NewTile(record(&res.content, &Options{}, c.defaultRootColor, c.defaultRootColor), w, h)
 	if res.tile.List().Len() == 0 {

@@ -63,6 +63,7 @@ type element struct {
 	decl   *decls    // parsed presentation attributes and style, see props.go
 	sheet  []cssDecl // declarations of the style sheet rules that match, in cascade order
 	styled *style    // computed style at the element's own place in the tree
+	size   int       // bytes of the attributes that each conversion reads again
 	path   *gfx.Path // parsed d or points (they do not depend on the context)
 }
 
@@ -152,6 +153,13 @@ func decode(data []byte) (*element, error) {
 					if a.Name.Local == "space" || a.Name.Local == "lang" {
 						e.attrs = append(e.attrs, attr{"xml:" + a.Name.Local, a.Value})
 					}
+				}
+			}
+			for _, a := range e.attrs {
+				switch a.name {
+				case "d", "points", "href", "xlink:href", "style", "class", "id": // read once
+				default:
+					e.size += len(a.value)
 				}
 			}
 			if e.tag == "text" {

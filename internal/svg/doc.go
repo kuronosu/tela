@@ -96,6 +96,10 @@ type Doc struct {
 	// of the documents it nests included.
 	imagePixels int64
 
+	// cost is what drawing the document takes (budget.go), without its
+	// text: that is in the trees of src.
+	cost cost
+
 	// src is the source of a document with text, converted again per font
 	// collection (nil without text).
 	src *textSource
@@ -113,6 +117,8 @@ type textSource struct {
 	rect   gfx.Rect
 	defRC  gfx.Color
 	ld     *loader
+	base   gfx.Affine // conv.m and page
+	page   float64
 
 	mu    sync.Mutex
 	trees []fontTree // most recent first
@@ -125,6 +131,7 @@ type fontTree struct {
 	fonts *text.Collection
 	gen   uint64
 	root  *node
+	cost  cost
 	ok    bool // false: the text did not fit the limits, the tree is Parse's
 }
 
@@ -169,7 +176,13 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, ld: ld}
+	if ld.work == nil {
+		ld.work = new(int)
+	}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, ld: ld, work: ld.work, m: gfx.Identity}
+	if ld.depth > 0 && !c.addWork(elemWork/2*countElements(root)) {
+		return nil, c.err
+	}
 	indexIDs(root, c.ids)
 	c.cycles = filterCycles(root, c.lookup)
 
@@ -248,6 +261,10 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		d.rootT = gfx.Translate(ox, oy).Mul(t).Mul(gfx.Translate(-ox, -oy))
 		d.hasRootT = d.rootT != gfx.Identity
 	}
+	c.m, c.page = gfx.Identity, float64(c.rootRect.Width())*float64(c.rootRect.Height())
+	if d.hasRootT {
+		c.m = d.rootT
+	}
 	c.cuts = c.refCycles(root)
 	if st.displayNone {
 		d.noRender = true
@@ -258,13 +275,13 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 			return nil, c.err
 		}
 		if ok {
-			d.root = n
+			d.root, d.cost = n, c.spent
 		} else if !c.hasText {
 			d.noRender = true
 		}
 		d.imagePixels = *ld.budget
 		if c.hasText {
-			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, rect: c.rootRect, defRC: d.defaultRootColor, ld: ld}
+			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, rect: c.rootRect, defRC: d.defaultRootColor, ld: ld, base: c.m, page: c.page}
 		}
 	}
 	return d, nil
@@ -324,32 +341,64 @@ func (c *conv) background(root *element, st *style) (node, bool) {
 	return node{kind: kindShape, sh: sh, opacity: 1}, true
 }
 
+// countElements returns the elements of the tree of e.
+func countElements(e *element) int {
+	n := 1
+	for _, ch := range e.children {
+		n += countElements(ch)
+	}
+	return n
+}
+
 // tree returns the render tree to draw with the fonts of opts: Parse's, or
 // for a document with text the tree converted with those fonts.
 func (d *Doc) tree(opts *Options) *node {
+	n, _ := d.treeWith(opts.Fonts, opts.FontsGen, nil)
+	return n
+}
+
+// drawTree is tree for drawing with opts, whose fonts it drops when the
+// text does not fit the limits: the SVG images draw theirs neither.
+func (d *Doc) drawTree(opts *Options) *node {
+	n := d.tree(opts)
+	if n == &d.root {
+		opts.Fonts = nil
+	}
+	return n
+}
+
+// costWith returns what drawing the document with fonts takes, and how deep
+// it nests layers. Laying out its text is charged to work.
+func (d *Doc) costWith(fonts *text.Collection, gen uint64, work *int) (cost, int32) {
+	n, k := d.treeWith(fonts, gen, work)
+	return k, n.layers
+}
+
+// treeWith is tree and the cost of its result; the work of a conversion is
+// charged to work, if any.
+func (d *Doc) treeWith(fonts *text.Collection, gen uint64, work *int) (*node, cost) {
 	s := d.src
-	fonts := opts.Fonts
 	if s == nil || fonts == nil {
-		return &d.root
+		return &d.root, d.cost
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for i, t := range s.trees {
-		if t.fonts == fonts && t.gen == opts.FontsGen {
+		if t.fonts == fonts && t.gen == gen {
 			if i > 0 {
 				copy(s.trees[1:i+1], s.trees[:i])
 				s.trees[0] = t
 			}
 			if !t.ok {
-				return &d.root
+				return &d.root, d.cost
 			}
-			return t.root
+			return t.root, t.cost
 		}
 	}
-	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, rootRect: s.rect, fonts: fonts, ld: s.ld}
+	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, rootRect: s.rect, fonts: fonts, fontsGen: gen, ld: s.ld, work: work, m: s.base, page: s.page}
 	st := s.st
 	n, ok := c.convertRoot(s.root, &st, s.vp)
-	t := fontTree{fonts: fonts, gen: opts.FontsGen, root: &n, ok: c.err == nil}
+	t := fontTree{fonts: fonts, gen: gen, root: &n, cost: c.spent, ok: c.err == nil}
 	if !ok && t.ok {
 		t.root = &node{kind: kindGroup}
 	}
@@ -358,9 +407,9 @@ func (d *Doc) tree(opts *Options) *node {
 	}
 	s.trees = append([]fontTree{t}, s.trees...)
 	if !t.ok {
-		return &d.root
+		return &d.root, d.cost
 	}
-	return t.root
+	return t.root, t.cost
 }
 
 // usesBlend reports whether an element of e's tree has a mix-blend-mode.
@@ -487,8 +536,8 @@ func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
 	if d.noRender || dst.Empty() || !dst.IsFinite() {
 		return
 	}
+	root := d.drawTree(&opts)
 	dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
-	root := d.tree(&opts)
 	clip := !d.overflowVis
 	if clip {
 		b.PushClipRect(dst)
@@ -514,7 +563,7 @@ func (d *Doc) Record(opts Options) *gfx.DisplayList {
 	if d.noRender {
 		return nil
 	}
-	return record(d.tree(&opts), &opts, d.rootColorFor(&opts), d.defaultRootColor)
+	return record(d.drawTree(&opts), &opts, d.rootColorFor(&opts), d.defaultRootColor)
 }
 
 // DrawRecorded places a list from Record into b like Draw does.

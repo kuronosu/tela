@@ -74,6 +74,9 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	}
 	var pieces []clipPiece
 	for _, ch := range e.children {
+		if !c.addWork(elemWork + ch.size) {
+			return nil, false
+		}
 		cst := c.styleOf(ch)
 		if cst.displayNone || cst.hidden || !conditionsPass(ch) {
 			continue
@@ -117,9 +120,11 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 		if path.IsEmpty() || !path.IsFinite() {
 			continue
 		}
-		if !c.countPoints(path) {
+		if !c.countPoints(path) || !c.count() {
 			return nil, false
 		}
+		white := paintRes{kind: paintColor}
+		c.under(m.Mul(t), func() { c.chargePath(path, &white, &paintRes{}, gfx.StrokeStyle{}) })
 		p := clipPiece{path: path, rule: rule, m: m.Mul(t)}
 		if cst.hasClipPath {
 			cl, show := c.clipFor(cst.clipPath, path.Bounds(), true)
@@ -255,11 +260,19 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		}
 		inner.t, inner.hasT = bboxTransform(bbox), true
 	}
-	c.resourceContent(func() { inner.children = c.children(e, st, vp) })
+	c.addWork(e.size)
+	it := gfx.Identity
+	if inner.hasT {
+		it = inner.t
+	}
+	c.under(it, func() {
+		c.resourceContent(func() { inner.children = c.children(e, st, vp) })
+	})
 	if len(inner.children) == 0 {
 		return nil, false
 	}
 	inner.deps = depsOf(&inner)
+	c.chargeLayer(&inner, gfx.Rect{})
 	res = &maskRes{
 		content: node{kind: kindGroup, clipRect: r, hasClipRect: true, opacity: 1, children: []node{inner}, deps: inner.deps},
 		mode:    gfx.MaskLuminance,
@@ -271,6 +284,10 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		// color-interpolation: linearRGB on a luminance mask: the content's
 		// colors are taken to linearRGB before their luminance (resvg).
 		res.content = node{kind: kindGroup, opacity: 1, filters: []*gfx.FilterGraph{linearRGBGraph(r)}, children: []node{res.content}, deps: inner.deps}
+	}
+	res.content.layers = inner.layers
+	if c.err != nil {
+		return nil, false
 	}
 	res.list = record(&res.content, &Options{}, c.defaultRootColor, c.defaultRootColor)
 	if res.list.Len() == 0 {
