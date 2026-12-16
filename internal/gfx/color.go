@@ -53,7 +53,7 @@ func ParseHex(s string) (Color, error) {
 	}
 	var v [8]uint8
 	for i := 0; i < len(digits); i++ {
-		d, ok := hexDigit(digits[i])
+		d, ok := HexDigit(digits[i])
 		if !ok {
 			return Color{}, fmt.Errorf("gfx: invalid hex color %q: %q at position %d is not a hex digit (0-9, a-f)", s, digits[i], i+1)
 		}
@@ -85,7 +85,8 @@ func MustParseHex(s string) Color {
 	return c
 }
 
-func hexDigit(c byte) (uint8, bool) {
+// HexDigit returns the value of a hexadecimal digit.
+func HexDigit(c byte) (uint8, bool) {
 	switch {
 	case c >= '0' && c <= '9':
 		return c - '0', true
@@ -247,13 +248,14 @@ func matVec(m *[3][3]float64, x, y, z float64) (float64, float64, float64) {
 // piecewise sRGB transfer function. Values outside [0, 1] (extended sRGB)
 // are extended symmetrically around zero rather than clamped, as CSS Color 4
 // does.
-func SRGBToLinear(v float32) float32 { return float32(srgbToLinear(float64(v))) }
+func SRGBToLinear(v float32) float32 { return float32(SRGBToLinear64(float64(v))) }
 
 // LinearToSRGB converts a linear-light component to its sRGB encoding. It is
 // the inverse of SRGBToLinear, also symmetric around zero.
-func LinearToSRGB(v float32) float32 { return float32(linearToSRGB(float64(v))) }
+func LinearToSRGB(v float32) float32 { return float32(LinearToSRGB64(float64(v))) }
 
-func srgbToLinear(v float64) float64 {
+// SRGBToLinear64 is SRGBToLinear in float64.
+func SRGBToLinear64(v float64) float64 {
 	a := math.Abs(v)
 	if !(a > 0.04045) { // also NaN
 		return v / 12.92
@@ -261,7 +263,8 @@ func srgbToLinear(v float64) float64 {
 	return math.Copysign(fmath.Pow((a+0.055)/1.055, 2.4), v)
 }
 
-func linearToSRGB(v float64) float64 {
+// LinearToSRGB64 is LinearToSRGB in float64.
+func LinearToSRGB64(v float64) float64 {
 	a := math.Abs(v)
 	if !(a > 0.0031308) { // also NaN
 		return v * 12.92
@@ -298,7 +301,7 @@ func OklabToLinearSRGB(l, a, b float32) (r, g, bb float32) {
 // roughly in [-0.4, 0.4].
 func (c Color) ToOklab() (l, a, b float32) {
 	l64, a64, b64 := linToOklab(
-		srgbToLinear(float64(c.R)), srgbToLinear(float64(c.G)), srgbToLinear(float64(c.B)))
+		SRGBToLinear64(float64(c.R)), SRGBToLinear64(float64(c.G)), SRGBToLinear64(float64(c.B)))
 	return float32(l64), float32(a64), float32(b64)
 }
 
@@ -306,7 +309,7 @@ func (c Color) ToOklab() (l, a, b float32) {
 // in degrees in [0, 360); it is 0 for achromatic colors.
 func (c Color) ToOKLCH() (l, ch, h float32) {
 	l64, a, b := linToOklab(
-		srgbToLinear(float64(c.R)), srgbToLinear(float64(c.G)), srgbToLinear(float64(c.B)))
+		SRGBToLinear64(float64(c.R)), SRGBToLinear64(float64(c.G)), SRGBToLinear64(float64(c.B)))
 	c64, h64 := labToLCH(a, b)
 	return float32(l64), float32(c64), float32(h64)
 }
@@ -358,5 +361,5 @@ func oklabColor(l, a, b float64, alpha float32) Color {
 	}
 	l = min(max(l, 0), 1)
 	r, g, bb := oklabToLin(l, a, b)
-	return Color{float32(linearToSRGB(r)), float32(linearToSRGB(g)), float32(linearToSRGB(bb)), alpha}
+	return Color{float32(LinearToSRGB64(r)), float32(LinearToSRGB64(g)), float32(LinearToSRGB64(bb)), alpha}
 }
