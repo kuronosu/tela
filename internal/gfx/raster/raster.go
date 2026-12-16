@@ -891,7 +891,9 @@ func (r *Renderer) pathNear(p gfx.Path) bool {
 // the same pixels inside the clip: above, below or right of the clip neither
 // contributes; left of it, each row only sees the net signed height that the
 // polyline spans in that row, which telescopes to the chord's (the margin
-// keeps the snapped points in the cells that are lumped). This bounds the
+// keeps the snapped points in the cells that are lumped), and the union of
+// what overlaps itself (union.go) only the winding that this leaves at each
+// height, the chord's too. This bounds the
 // work for huge paths, of which only a small part is visible, without
 // changing a single pixel, whatever the region.
 func (r *Renderer) flattenCulled(p gfx.Path, tol float32) {

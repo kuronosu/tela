@@ -315,7 +315,7 @@ func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
 		for i := range ps {
 			accumulatePiece(acc, &ps[i], int64(ps[i].dir), int64(cx0), w)
 		}
-		for _, s := range f.row(acc, mask, top, bot, int64(cx0), w, rule) {
+		for _, s := range f.row(acc, mask, top, int64(cx0), w, rule) {
 			b.mask(y, cx0+int(s.c0), mask[s.c0:s.c1])
 		}
 	}
@@ -365,17 +365,6 @@ type piece struct {
 	xl, xr         int32
 	xa, xb, ya, yb int32
 	i, dir, chain  int32
-}
-
-// at returns x on the piece p at height y (p.ya <= y <= p.yb).
-func (f *pathFiller) at(p *piece, y int64) int64 {
-	switch int32(y) {
-	case p.ya:
-		return int64(p.xa)
-	case p.yb:
-		return int64(p.xb)
-	}
-	return f.edges[p.i].xAt(y)
 }
 
 // accumulatePiece adds the contribution of the piece p, with sign sg, to
