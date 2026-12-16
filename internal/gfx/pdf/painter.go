@@ -86,8 +86,12 @@ func (p *painter) nums(vs ...float64) {
 }
 
 func appendCM(b []byte, m gfx.Affine) []byte {
-	b = appendNums(b, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
-	return append(b, " cm\n"...)
+	return append(appendMatrix(b, m), " cm\n"...)
+}
+
+// appendMatrix appends the six numbers of m.
+func appendMatrix(b []byte, m gfx.Affine) []byte {
+	return appendNums(b, f(m[0]), f(m[1]), f(m[2]), f(m[3]), f(m[4]), f(m[5]))
 }
 
 func f(v float32) float64 { return float64(v) }
@@ -195,14 +199,13 @@ func (p *painter) run(from, to int) {
 // rect appends a rectangle, its coordinates kept within reach of PDF
 // readers.
 func (p *painter) rect(r gfx.Rect) {
-	const lim = 1e7
-	x0, y0 := clampf(r.X0, lim), clampf(r.Y0, lim)
-	x1, y1 := clampf(r.X1, lim), clampf(r.Y1, lim)
+	x0, y0, x1, y1 := clampf(r.X0), clampf(r.Y0), clampf(r.X1), clampf(r.Y1)
 	p.nums(x0, y0, x1-x0, y1-y0)
 	p.op("re")
 }
 
-func clampf(v float32, lim float64) float64 { return min(max(float64(v), -lim), lim) }
+// clampf keeps a coordinate within reach of PDF readers.
+func clampf(v float32) float64 { return min(max(float64(v), -1e7), 1e7) }
 
 func (p *painter) rrect(rr gfx.RRect) {
 	if rr.IsRect() {

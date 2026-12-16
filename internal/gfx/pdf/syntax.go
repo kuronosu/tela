@@ -54,27 +54,22 @@ func (o *objects) obj(num int, body []byte) {
 
 // stream writes object num as a stream: dict holds the entries of its
 // dictionary other than Length and Filter (without the << >>). The data are
-// compressed with Flate unless raw.
-func (o *objects) stream(num int, dict []byte, data []byte, raw bool) {
-	if !raw {
-		o.zbuf.Reset()
-		if o.zw == nil {
-			o.zw, _ = zlib.NewWriterLevel(&o.zbuf, zlib.BestCompression)
-		} else {
-			o.zw.Reset(&o.zbuf)
-		}
-		o.zw.Write(data)
-		o.zw.Close()
-		data = o.zbuf.Bytes()
+// compressed with Flate.
+func (o *objects) stream(num int, dict []byte, data []byte) {
+	o.zbuf.Reset()
+	if o.zw == nil {
+		o.zw, _ = zlib.NewWriterLevel(&o.zbuf, zlib.BestCompression)
+	} else {
+		o.zw.Reset(&o.zbuf)
 	}
+	o.zw.Write(data)
+	o.zw.Close()
+	data = o.zbuf.Bytes()
 	o.offsets[num] = o.off
 	var h []byte
 	h = fmt.Appendf(h, "%d 0 obj\n<<", num)
 	h = append(h, dict...)
-	if !raw {
-		h = append(h, "/Filter/FlateDecode"...)
-	}
-	h = fmt.Appendf(h, "/Length %d>>\nstream\n", len(data))
+	h = fmt.Appendf(h, "/Filter/FlateDecode/Length %d>>\nstream\n", len(data))
 	o.write(h)
 	o.write(data)
 	o.write([]byte("\nendstream\nendobj\n"))
@@ -94,11 +89,7 @@ func (o *objects) xref(root, info int) {
 		}
 		b = fmt.Appendf(b, "%010d 00000 n \n", off)
 	}
-	b = fmt.Appendf(b, "trailer\n<</Size %d/Root %d 0 R", len(o.offsets), root)
-	if info > 0 {
-		b = fmt.Appendf(b, "/Info %d 0 R", info)
-	}
-	b = fmt.Appendf(b, ">>\nstartxref\n%d\n%%%%EOF\n", start)
+	b = fmt.Appendf(b, "trailer\n<</Size %d/Root %d 0 R/Info %d 0 R>>\nstartxref\n%d\n%%%%EOF\n", len(o.offsets), root, info, start)
 	o.write(b)
 }
 
@@ -190,20 +181,16 @@ func appendText(b []byte, s string) []byte {
 	return append(b, '>')
 }
 
-// appendUTF16Hex appends s as UTF-16BE in hex digits.
+// appendUTF16Hex appends s as UTF-16BE in hex digits, invalid UTF-8 as
+// U+FFFD.
 func appendUTF16Hex(b []byte, s string) []byte {
 	for _, r := range s {
-		if r == 0xFFFD || !validRune(r) {
-			r = 0xFFFD
-		}
 		for _, u := range utf16.AppendRune(nil, r) {
 			b = fmt.Appendf(b, "%04X", u)
 		}
 	}
 	return b
 }
-
-func validRune(r rune) bool { return r >= 0 && r <= 0x10FFFF && (r < 0xD800 || r > 0xDFFF) }
 
 // appendRef appends an indirect reference.
 func appendRef(b []byte, num int) []byte { return fmt.Appendf(b, "%d 0 R", num) }
