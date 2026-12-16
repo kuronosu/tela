@@ -37,6 +37,7 @@ func (c *conv) ctxDecl(d paintDecl, col gfx.Color, cut bool) paintDecl {
 	case paintCurrent:
 		return paintDecl{kind: paintColor, color: col}
 	case paintContextFill, paintContextStroke:
+		c.ctxReads++
 		if c.ctx == nil {
 			return paintDecl{kind: paintNone}
 		}
@@ -60,6 +61,7 @@ func (c *conv) shapeContext(st *style, sh *shape, cut uint8) *ctxPaints {
 
 // contextPaint resolves context-fill or context-stroke.
 func (c *conv) contextPaint(kind paintKind, alpha float32, vp viewport) paintRes {
+	c.ctxReads++
 	if c.ctx == nil {
 		return paintRes{kind: paintNone, alpha: alpha}
 	}

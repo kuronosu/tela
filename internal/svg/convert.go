@@ -115,6 +115,8 @@ type conv struct {
 	// filterLayers is the deepest nesting of layers in the feImage content
 	// of the filters being resolved.
 	filterLayers int
+	// pats are the patterns resolved so far (pattern.go).
+	pats map[patKey]*patRes
 	// cuts are the references that close cycles (refs.go); inst[instBase:]
 	// are the use instances inside the content of the resource being
 	// converted, which key them.
@@ -124,8 +126,9 @@ type conv struct {
 	// content starts a new set (resourceContent).
 	useActive map[*element]bool
 	// ctx is the context element of the content being converted
-	// (context.go).
-	ctx *ctxPaints
+	// (context.go), and ctxReads how many paints depended on it.
+	ctx      *ctxPaints
+	ctxReads int
 }
 
 // instFrame is a use instance being converted: its content inherits from
