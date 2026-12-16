@@ -41,14 +41,8 @@ import (
 // PrintDlgEx flags (commdlg.h).
 const (
 	pdPageNums          = 0x00000002
-	pdNoSelection       = 0x00000004
 	pdCollate           = 0x00000010
-	pdReturnDefault     = 0x00000400
-	pdHidePrintToFile   = 0x00100000
-	pdNoCurrentPage     = 0x00800000
-	startPageGeneral    = 0xffffffff
 	pdResultPrint       = 1
-	maxPrintPageRanges  = 64
 	wmTelaPrint         = 0x8000 + 0x43 // to the message-only window: a spooled job's outcome
 	devmodeFieldsOffset = 72
 	dmOrientation       = 0x1
@@ -86,36 +80,6 @@ var (
 	procSetStretchBltMode = gdi32.NewProc("SetStretchBltMode")
 	procSetBrushOrgEx     = gdi32.NewProc("SetBrushOrgEx")
 )
-
-// printDlgEx is PRINTDLGEXW. Its fields are 4 bytes or pointers, so Go's
-// layout is C's on 32 and 64 bits (commdlg.h packs it by bytes on 32-bit
-// Windows, where nothing needs padding).
-type printDlgEx struct {
-	structSize     uint32
-	hwndOwner      uintptr
-	devMode        uintptr
-	devNames       uintptr
-	dc             uintptr
-	flags          uint32
-	flags2         uint32
-	exclusionFlags uint32
-	nPageRanges    uint32
-	nMaxPageRanges uint32
-	pageRanges     *printPageRange
-	minPage        uint32
-	maxPage        uint32
-	copies         uint32
-	instance       uintptr
-	printTemplate  *uint16
-	callback       uintptr
-	nPropertyPages uint32
-	propertyPages  uintptr
-	startPage      uint32
-	resultAction   uint32
-}
-
-// printPageRange is PRINTPAGERANGE: 1-based pages.
-type printPageRange struct{ from, to uint32 }
 
 // docInfo is DOCINFOW.
 type docInfo struct {
@@ -250,14 +214,10 @@ func (b *Backend) showPrintDialog(job platform.PrintJob) (*spoolJob, error) {
 		}
 		owner = hwnd
 	}
-	ranges := make([]printPageRange, maxPrintPageRanges)
-	pd := printDlgEx{hwndOwner: owner}
-	pd.structSize = uint32(unsafe.Sizeof(pd))
-	pd.startPage = startPageGeneral
 
 	// The default printer's settings, with the job's paper and
 	// orientation. Without a default printer the dialog starts empty.
-	pd.flags = pdReturnDefault
+	pd := newPrintDlg(owner, job.Pages)
 	if r, _, _ := procPrintDlgExW.Call(uintptr(unsafe.Pointer(&pd))); int32(uint32(r)) >= 0 && pd.devMode != 0 {
 		presetDevmode(pd.devMode, job)
 	}
@@ -266,13 +226,8 @@ func (b *Backend) showPrintDialog(job platform.PrintJob) (*spoolJob, error) {
 		globalFree(pd.devNames)
 	}()
 
-	pd.flags = pdNoSelection | pdNoCurrentPage | pdHidePrintToFile
-	pd.nMaxPageRanges = maxPrintPageRanges
-	pd.pageRanges = &ranges[0]
-	pd.minPage, pd.maxPage = 1, uint32(job.Pages)
-	pd.copies = 1
+	pd.askPrint()
 	r, _, _ := procPrintDlgExW.Call(uintptr(unsafe.Pointer(&pd)))
-	runtime.KeepAlive(ranges)
 	if hr := int32(uint32(r)); hr < 0 {
 		return nil, hresultError("PrintDlgExW", hr)
 	}
@@ -285,7 +240,7 @@ func (b *Backend) showPrintDialog(job platform.PrintJob) (*spoolJob, error) {
 	}
 	var chosen []pageRange
 	if pd.flags&pdPageNums != 0 {
-		for _, rg := range ranges[:min(pd.nPageRanges, maxPrintPageRanges)] {
+		for _, rg := range unsafe.Slice(pd.pageRanges, min(pd.nPageRanges, maxPrintPageRanges)) {
 			chosen = append(chosen, pageRange{int(rg.from) - 1, int(rg.to) - 1})
 		}
 	}

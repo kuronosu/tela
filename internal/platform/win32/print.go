@@ -3,6 +3,8 @@ package win32
 import (
 	"image"
 	"math"
+	"structs"
+	"unsafe"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -16,6 +18,80 @@ import (
 // 1200 dpi gets 600-dpi pixels, which the device stretches (StretchDIBits)
 // at a quarter of the memory and rasterizing time.
 const maxPrintDPI = 600
+
+// PrintDlgEx flags (commdlg.h) of the calls that newPrintDlg and askPrint
+// prepare.
+const (
+	pdNoSelection      = 0x00000004
+	pdNoWarning        = 0x00000080
+	pdReturnDefault    = 0x00000400
+	pdHidePrintToFile  = 0x00100000
+	pdNoCurrentPage    = 0x00800000
+	startPageGeneral   = 0xffffffff
+	maxPrintPageRanges = 64
+)
+
+// printDlgEx is PRINTDLGEXW. Its fields are 4 bytes or pointers, so Go's
+// layout is C's on 32 and 64 bits (commdlg.h packs it by bytes on 32-bit
+// Windows, where nothing needs padding).
+type printDlgEx struct {
+	_              structs.HostLayout
+	structSize     uint32
+	hwndOwner      uintptr
+	devMode        uintptr
+	devNames       uintptr
+	dc             uintptr
+	flags          uint32
+	flags2         uint32
+	exclusionFlags uint32
+	nPageRanges    uint32
+	nMaxPageRanges uint32
+	pageRanges     *printPageRange
+	minPage        uint32
+	maxPage        uint32
+	copies         uint32
+	instance       uintptr
+	printTemplate  *uint16
+	callback       uintptr
+	nPropertyPages uint32
+	propertyPages  uintptr
+	startPage      uint32
+	resultAction   uint32
+}
+
+// printPageRange is PRINTPAGERANGE: 1-based pages.
+type printPageRange struct {
+	_        structs.HostLayout
+	from, to uint32
+}
+
+// newPrintDlg returns the PRINTDLGEXW of the call that reads the default
+// printer's settings (PD_RETURNDEFAULT: no dialog), for a dialog owned by
+// the window owner, over pages pages. PrintDlgEx checks the whole structure
+// also then: without PD_NOPAGENUMS it answers E_INVALIDARG unless there is
+// room for page ranges. PD_NOWARNING: without a printer, only the dialog's
+// own call says so.
+func newPrintDlg(owner uintptr, pages int) printDlgEx {
+	pd := printDlgEx{
+		hwndOwner:      owner,
+		flags:          pdReturnDefault | pdNoWarning,
+		nMaxPageRanges: maxPrintPageRanges,
+		pageRanges:     &make([]printPageRange, maxPrintPageRanges)[0],
+		minPage:        1,
+		maxPage:        uint32(pages),
+		copies:         1,
+		startPage:      startPageGeneral,
+	}
+	pd.structSize = uint32(unsafe.Sizeof(pd))
+	return pd
+}
+
+// askPrint makes pd, after the call of newPrintDlg, the structure of the
+// one that shows the dialog, on the DEVMODE and DEVNAMES that call returned.
+func (pd *printDlgEx) askPrint() {
+	pd.flags = pdNoSelection | pdNoCurrentPage | pdHidePrintToFile
+	pd.nPageRanges, pd.copies, pd.resultAction = 0, 1, 0
+}
 
 // pageRange is a range of pages, 0-based, both ends included.
 type pageRange struct{ from, to int }

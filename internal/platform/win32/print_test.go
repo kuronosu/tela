@@ -4,6 +4,7 @@ import (
 	"image"
 	"slices"
 	"testing"
+	"unsafe"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -112,5 +113,80 @@ func TestDevmodePaper(t *testing.T) {
 	}
 	if p := paperOf(deviceCaps{dpiX: 600, dpiY: 600, paperW: 7016, paperH: 4961}); p.W < 595 || p.W > 596 || p.H < 841 || p.H > 842 {
 		t.Errorf("paperOf a landscape A4 = %v, want A4 portrait", p)
+	}
+}
+
+// TestPrintDlgExLayout pins PRINTDLGEXW, whose size PrintDlgExW checks
+// (lStructSize) and whose fields it reads by offset.
+func TestPrintDlgExLayout(t *testing.T) {
+	var pd printDlgEx
+	w64 := unsafe.Sizeof(uintptr(0)) == 8
+	pick := func(a, b uintptr) uintptr {
+		if w64 {
+			return a
+		}
+		return b
+	}
+	for name, tc := range map[string]struct{ got, want uintptr }{
+		"size":           {unsafe.Sizeof(pd), pick(136, 84)},
+		"hwndOwner":      {unsafe.Offsetof(pd.hwndOwner), pick(8, 4)},
+		"flags":          {unsafe.Offsetof(pd.flags), pick(40, 20)},
+		"nPageRanges":    {unsafe.Offsetof(pd.nPageRanges), pick(52, 32)},
+		"pageRanges":     {unsafe.Offsetof(pd.pageRanges), pick(64, 40)},
+		"copies":         {unsafe.Offsetof(pd.copies), pick(80, 52)},
+		"instance":       {unsafe.Offsetof(pd.instance), pick(88, 56)},
+		"nPropertyPages": {unsafe.Offsetof(pd.nPropertyPages), pick(112, 68)},
+		"startPage":      {unsafe.Offsetof(pd.startPage), pick(128, 76)},
+		"resultAction":   {unsafe.Offsetof(pd.resultAction), pick(132, 80)},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("PRINTDLGEXW %s = %d, want %d", name, tc.got, tc.want)
+		}
+	}
+}
+
+// printDlgFault returns the rule of PRINTDLGEXW's documentation that pd
+// breaks on input ("" for none): PrintDlgEx answers E_INVALIDARG then, and
+// the dialog opens without the job's paper and orientation.
+func printDlgFault(pd printDlgEx) string {
+	const pdNoPageNums = 0x00000008
+	switch {
+	case pd.structSize != uint32(unsafe.Sizeof(pd)):
+		return "lStructSize is the structure's size"
+	case pd.hwndOwner == 0:
+		return "hwndOwner must be a valid window"
+	case pd.flags&pdNoPageNums == 0 && pd.nMaxPageRanges == 0:
+		return "without PD_NOPAGENUMS, nMaxPageRanges must be greater than zero"
+	case pd.flags&pdNoPageNums == 0 && pd.pageRanges == nil:
+		return "without PD_NOPAGENUMS, lpPageRanges must be non-NULL"
+	case pd.nPageRanges > pd.nMaxPageRanges:
+		return "nPageRanges ranges fit in lpPageRanges"
+	case pd.flags&pdReturnDefault != 0 && (pd.devMode != 0 || pd.devNames != 0):
+		return "with PD_RETURNDEFAULT, hDevMode and hDevNames must be NULL"
+	case pd.startPage != startPageGeneral:
+		return "nStartPage is START_PAGE_GENERAL or the index of a page given"
+	case pd.resultAction != 0:
+		return "dwResultAction is zero on input"
+	}
+	return ""
+}
+
+func TestPrintDlgCalls(t *testing.T) {
+	pd := newPrintDlg(0x1234, 7)
+	if f := printDlgFault(pd); f != "" {
+		t.Errorf("the call for the default printer's settings: %s", f)
+	}
+	if pd.flags&pdReturnDefault == 0 {
+		t.Error("the first call shows a dialog (no PD_RETURNDEFAULT)")
+	}
+	// What that call returned: the printer's settings, which the job's paper
+	// and orientation are written in, and what it may have left.
+	pd.devMode, pd.devNames, pd.copies, pd.resultAction = 1, 2, 3, 1
+	pd.askPrint()
+	if f := printDlgFault(pd); f != "" {
+		t.Errorf("the call that shows the dialog: %s", f)
+	}
+	if pd.flags&pdReturnDefault != 0 || pd.devMode != 1 || pd.devNames != 2 || pd.copies != 1 || pd.minPage != 1 || pd.maxPage != 7 {
+		t.Errorf("the call that shows the dialog: %+v; want the settings of the first one, a copy and pages 1 to 7", pd)
 	}
 }
