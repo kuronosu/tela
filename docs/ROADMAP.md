@@ -12,27 +12,37 @@
 ## Current status
 
 - **Done:** phases 1–32. Latest version `v0.14.13` (2026-12-16, phase 32: SVG and PDF, ADR-321 to ADR-337). Versions follow ADR-208: a release that breaks the public API raises the minor version, any other the patch; the owner may release a small break, such as a rename, as a patch.
-- **Phase in progress:** none; the owner picks the next (in order: Audio and video; Game input).
+- **Phase in progress:** 33, Audio, on `phase-33`. Next, in order: Video; Game input.
 - **Website:** `https://telaui.dev` is live with the landing page and the punched-card logo (ADR-206, ADR-207), and serves the docs of the latest release tag. Only tags deploy it: a release tag `v*`, or a site tag `site-YYYY-MM-DD` for a change to the site between releases, which the owner pushes (ADR-229).
-- **Next step:** the owner pushes `main` (phase 32 merged) and the tag `v0.14.13`, which deploys the site, then opens the next phase. Phase 32's print dialogs wait for a Linux portal with a print backend, a Mac and a Windows printer (`docs/LIMITATIONS.md`). Phase 28's DevTools window and `tela mcp --attach` wait for a live check on a real desktop (`docs/LIMITATIONS.md`). Phase 27's Windows and macOS surfaces wait for their live checks (`docs/LIMITATIONS.md`). Phase 26's Mac checks wait for a macOS CI run or a Mac (`docs/LIMITATIONS.md`). The GPU backend's Windows code ran without windows on an Intel Arc laptop (2026-11-23); its windowed live check waits. Phase 30's Windows windowed tests run on the owner's Intel Arc laptop next (Smart App Control blocks some test programs). R11–R13 of the 2026-10-31 complexity review are still not started.
+- **Next step:** the owner pushes `main` (phase 32 merged) and the tag `v0.14.13`, which deploys the site. Phase 32's print dialogs wait for a Linux portal with a print backend, a Mac and a Windows printer (`docs/LIMITATIONS.md`). Phase 28's DevTools window and `tela mcp --attach` wait for a live check on a real desktop (`docs/LIMITATIONS.md`). Phase 27's Windows and macOS surfaces wait for their live checks (`docs/LIMITATIONS.md`). Phase 26's Mac checks wait for a macOS CI run or a Mac (`docs/LIMITATIONS.md`). The GPU backend's Windows code ran without windows on an Intel Arc laptop (2026-11-23); its windowed live check waits. Phase 30's Windows windowed tests run on the owner's Intel Arc laptop next (Smart App Control blocks some test programs). R11–R13 of the 2026-10-31 complexity review are still not started.
 - **Machine and process notes:** live window checks run in a separate headless sway with a virtual pointer, not in the owner's Hyprland session (Hyprland 0.56 changes antialiased edges by ±1–2 levels when compositing; method in the session memory); no Wine on the host (it froze it once): Wine runs in a Docker container limited to 4 CPUs and 8 GB (Ubuntu 24.04 with `wine` and `wine64`, `LANG=C.UTF-8`, the host's Go mounted read-only), as CI's job runs it; the owner runs `go test` once at the end of a batch of agent work, not during it; the race detector on `internal/core` takes about 15 minutes in one process (2026-11-09; run it with `-timeout 30m`, or shard it; longer since phase 24's `TELA_CHECK_SEMANTICS` and `TELA_CHECK_LAYOUT` are on in core's tests), the arm64 run of `internal/gfx/raster` passes the 10-minute default timeout in one process, so it runs sharded; CI runs the full `go test ./...` with `-timeout 20m` because `examples/dashboard` alone takes 7–9 minutes on a 4-vCPU runner (its damage checks play one scale each by default, `TELA_CHECK_DAMAGE=1` plays all, `TELA_PERF=1` adds the x2 sessions) (build the test binary once, split `-test.run` across processes, one per `TestDamageMatchesFullRender` scene). Under qemu, `internal/gfx/raster` takes about 9.5 minutes on a loaded machine: run the arm64 check with `-timeout 40m`. Subagents never push; the main session pushes the work branch when the owner allows it (ADR-220).
 
 ## Phases
 
 In order. Each phase ends with verifiable criteria and is not done unless they pass with `CGO_ENABLED=0`. Before starting a task, read the matching row in ARCHITECTURE §20 (references). What needs hardware or a desktop the project does not have goes to [Live checks](#live-checks-not-blocking) and does not block the phase. Phases 1–32 are done (HISTORY.md).
 
-### Audio and video
+### Phase 33: Audio
 
-Highest uncertainty of the roadmap: pure-Go decoders limit the codecs.
+On branch `phase-33`; ADR-338. The owner split video off and chose the package, the codecs and the extras (2026-12-16).
 
-- [ ] Audio playback and capture: pure-Go decoders (WAV, MP3, OGG/Vorbis, FLAC, Opus where one exists), output through ALSA/PulseAudio/PipeWire, WASAPI, CoreAudio
-- [ ] A low-latency output stream the application fills from its own callback (a mixer, a game engine, a synthesizer), besides file playback; the ADR states the latency each backend reaches (added 2026-11-23 for applications that render their own content)
+- [ ] Decoders and encoders (`internal/audio/…`): WAV and FLAC both ways, MP3, Ogg with Vorbis and Opus; tags, exact seeks, gapless
+- [ ] Drivers (`internal/audio/device`): PulseAudio's protocol, WASAPI, CoreAudio, a fake one; output and input, device list and changes
+- [ ] Package `audio`: `UsePlayer`, `OpenOutput`, `OpenInput`, `Devices`, decoding and recording to WAV and FLAC; `telatest`'s audio
+- [ ] Now playing and media keys: `audio.UseMediaSession` over platform contract v20 (MPRIS, SMTC, `MPNowPlayingInfoCenter`), remote protocol 22
+- [ ] `examples/player` plays files; wiki page, `docs/llms` recipe; CI's step against a PulseAudio server; the latency of each backend in the documentation
+
+**Done when:** `examples/player` plays, seeks and pauses an audio file with synced controls, an output stream filled by a callback plays at the latency the documentation states, and captured audio is written to WAV and FLAC, on Linux; Windows and macOS go to the live checks.
+
+### Video
+
+Highest uncertainty of the roadmap: pure-Go decoders limit the codecs. Split from Audio on 2026-12-16 (the owner).
+
 - [ ] Video playback: patent-free subset first (VP8/VP9/AV1 if a pure-Go decoder is viable), A/V sync, a `Video` component with `kit` controls; an ADR settles codec scope before work starts. Pure-Go decoders produce CPU frames, so `Video` shows them through External textures' element and its copy path; the GPU imports of that phase serve frames a hardware decoder leaves on the GPU. The Windows shared-handle import (it needs a keyed mutex or a fence, and the Intel Arc laptop to run on) and X11's fixed 60 Hz pacing, which could follow `FrameEvent.Refresh` (ADR-317), are here. Textures take 8-bit RGB only (ADR-315): NV12 and other YUV frames (BT.601/709, limited or full range), converted in the shader and in the copy, are this phase's
 - [ ] Dmabuf imports on an Intel Arc (Meteor Lake, Linux 7.2, Mesa 26.2.5): `TestImportStrides` (`internal/gfx/gpu`), `TestVulkanDrawsTheScene` and `TestPainterOnTheWindow` (`examples/texture`) read wrong pixels, so the gate fails on that machine, and so do `internal/core`'s five `TestTextureGPU*` with `telagpu` (found 2026-11-24, cause not looked for). There, `TestPlain` (`internal/gfx/gpu`) also fails now and then under GPU contention, in blur scenes: 2 of 445 runs before phase 31, 4 of 317 after its GPU work, cause unknown. Reading a frame back is slow there: 8.4 ms for 297,000 pixels (`examples/canvas`, 2400x1900), where a window that shows no dmabufs, or `TELA_DEBUG`, reads every frame back (perhaps no cached and coherent memory type: `vulkan.go` then takes an uncached one; not checked)
 - [ ] `TestTextureSurfaceCopy` (`internal/core`) fails now and then when the machine is busy: the window still shows the frame before (about 1 of 100 runs, before phase 31 too; 2026-11-24); under load in phase 32 `TestTextureDmabufCopy` (AR24, XB24: frame 0 or 1 shows black or the frame before) and `TestTextureDmabufGone` (no warning) failed too
 - [ ] 3D (exploratory, ADR first; transforms stay 2D until then) lives here or in the backlog; an application can already show its own 3D rendering through External textures
 
-**Done when:** a "player" example plays an audio file and a video with synced controls.
+**Done when:** the "player" example plays a video with synced controls.
 
 ### Game input
 
@@ -70,7 +80,7 @@ In [`LIMITATIONS.md`](LIMITATIONS.md) (ADR-290): small gaps no phase is planned 
 
 Not planned; the owner can reopen any of them.
 
-- No margin collapsing, floats or tables (ARCHITECTURE §10); 3D transforms are out of scope (see Audio and video).
+- No margin collapsing, floats or tables (ARCHITECTURE §10); 3D transforms are out of scope (see Video).
 - Linux file dialogs need the XDG Desktop Portal (`xdg-desktop-portal` with a backend) and have no fallback dialog (the owner's choice, 2026-10-27).
 - Phase 22 decisions: Linux and Windows associations have no Editor/Viewer/Shell roles and macOS cannot clear a user's default (ADR-262); on Windows, and on file systems without an atomic exchange (NFS, SMB, FAT), a store write in the instant between its check and the rename can still be lost (ADR-262); KDE's `org_kde_kwin_blur` is LGPL, so older KWin Wayland versions get no blur (ADR-261); a FixedSize Win32 transparent window has no thick frame, and macOS's own resize loop does no edge snapping (ADR-261); `looks/aqua`'s Default and Link buttons keep macOS's accent at 2.8–4.6:1 (ADR-264); a date range under RTL reads start-to-end from the right, as in Chromium (ADR-264).
 - Phase 25 decision (the owner, 2026-11-16): shadows under a skew stay different between the backends. The GPU evaluates them in the element's local space, as CSS defines (blur, then transform); the CPU rasterizer blurs the transformed shape in device space with the two marginal sigmas, as Skia does for a non-composited layer, and differs by up to 15 levels over the whole shadow. Skews with shadows are rare in a UI; the comparison test has overrides with this cause.
@@ -112,6 +122,7 @@ Optional, outside the core module. Until `tela add` exists (see "Deferred") they
 
 Out of scope for now, but kept open: a decision to add the platform items needs an ADR amending the non-goals in ARCHITECTURE §1, and the platform layer must not preclude them.
 
+- **ALSA without a sound server, and PipeWire's own protocol** (the owner, 2026-12-16): added to `internal/audio/device` when something needs them; PipeWire is reached through its PulseAudio server meanwhile
 - **WebAssembly / web:** a canvas-backed backend
 - **Android / iOS:** touch, virtual keyboard, app lifecycle, safe areas
 - **Touch input on the desktop** (ADR-265, ADR-267): no backend reports `PointerTouch` (Wayland's `wl_touch` is not bound, Win32 and X11 deliver touches as emulated mouse input), so there is no touch text selection (long press, handles) and no long-press drag of a selection with a touch `StartDrag` (Wayland `start_drag` with the touch-down serial)
