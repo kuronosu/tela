@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"math"
 	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -115,7 +114,7 @@ func checkPrintBand(job platform.PrintJob, page int, dpi float64, band image.Rec
 	switch {
 	case page < 0 || page >= job.Pages:
 		return fmt.Errorf("remote: print page %d of a job of %d", page, job.Pages)
-	case !(dpi > 0 && dpi <= 10000) || math.IsInf(dpi, 0):
+	case !(dpi > 0 && dpi <= 10000):
 		return fmt.Errorf("remote: print resolution %v dpi", dpi)
 	case band.Empty() || !band.In(image.Rectangle{Max: platform.PagePixels(job.PageSize, dpi)}):
 		return fmt.Errorf("remote: print band %v outside the page", band)

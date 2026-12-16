@@ -31,7 +31,7 @@ func TestPrintOrder(t *testing.T) {
 
 // a4At600 is an A4 printer at 600 dpi with margins of 100 pixels
 // (about 4 mm) on each side.
-var a4At600 = deviceCaps{dpiX: 600, dpiY: 600, paperW: 4961, paperH: 7016, offX: 100, offY: 100, horzRes: 4761, vertRes: 6816}
+var a4At600 = deviceCaps{dpiX: 600, dpiY: 600, paperW: 4961, paperH: 7016, offX: 100, offY: 100}
 
 func TestPlacePage(t *testing.T) {
 	// An A4 page on A4 paper: its size, the device's resolution, the

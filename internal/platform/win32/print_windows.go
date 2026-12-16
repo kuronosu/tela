@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"image"
 	"runtime"
-	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -55,8 +54,6 @@ const (
 
 // GetDeviceCaps indices (wingdi.h).
 const (
-	capHorzRes         = 8
-	capVertRes         = 10
 	capLogPixelsX      = 88
 	capLogPixelsY      = 90
 	capPhysicalWidth   = 110
@@ -91,45 +88,7 @@ type docInfo struct {
 }
 
 // printInbox carries the outcomes of spooled jobs to the UI thread.
-type printInbox struct {
-	hwnd   uintptr // the message-only window
-	mu     sync.Mutex
-	done   []func()
-	posted bool // a wmTelaPrint is in the queue
-	closed bool // Run returned: jobs abort, outcomes are dropped
-}
-
-func (q *printInbox) push(fn func()) {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	if q.closed {
-		return
-	}
-	q.done = append(q.done, fn)
-	if !q.posted {
-		q.posted = postMessage(q.hwnd, wmTelaPrint, 0, 0)
-	}
-}
-
-func (q *printInbox) take() []func() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	fns := q.done
-	q.done, q.posted = nil, false
-	return fns
-}
-
-func (q *printInbox) isClosed() bool {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	return q.closed
-}
-
-func (q *printInbox) close() {
-	q.mu.Lock()
-	defer q.mu.Unlock()
-	q.closed, q.done = true, nil
-}
+type printInbox = uiInbox[func()]
 
 // maxBandBytes bounds the RGBA pixels of one band of a page.
 const maxBandBytes = 16 << 20
@@ -154,7 +113,7 @@ func (d desktop) Print(job platform.PrintJob, done func(platform.PrintResult, er
 		return err
 	}
 	if b.desk.prints == nil {
-		b.desk.prints = &printInbox{hwnd: b.msgHwnd}
+		b.desk.prints = &printInbox{hwnd: b.msgHwnd, msg: wmTelaPrint}
 	}
 	b.queueModal(func() {
 		s, err := b.showPrintDialog(job)
@@ -472,6 +431,5 @@ func readDeviceCaps(dc uintptr) deviceCaps {
 		dpiX: get(capLogPixelsX), dpiY: get(capLogPixelsY),
 		paperW: get(capPhysicalWidth), paperH: get(capPhysicalHeight),
 		offX: get(capPhysicalOffsetX), offY: get(capPhysicalOffsetY),
-		horzRes: get(capHorzRes), vertRes: get(capVertRes),
 	}
 }
