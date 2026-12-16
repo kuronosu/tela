@@ -65,8 +65,10 @@ import (
 // the gap, or a first child that does; break-after-page on one that ends
 // there), else the last one that nothing avoids, else the last one
 // avoided; when no gap has a place to end, the last one ends after its
-// last box (a padding goes on to the next page); else a hard cut at the
-// page's end (a box taller than a page is cut where it must).
+// last box (a padding goes on to the next page); else, when the first line
+// or monolithic box does not fit after what is before it on the page (the
+// top padding of its boxes), it goes on to the next page; else a hard cut
+// at the page's end (a box taller than a page is cut where it must).
 // Avoided gaps: those at a box with break-before-avoid or
 // break-after-avoid, those inside a box with break-inside-avoid, and those
 // that would leave fewer than two lines of a paragraph on a page (CSS's
@@ -94,7 +96,9 @@ import (
 // container on one line, else the items' highest margin edge: an
 // alignment or a margin between) and cannot break where it may, or only
 // where it avoids, goes whole to the next page, where it starts at the
-// top, as Chromium breaks before it. A forced break
+// top, as Chromium breaks before it (one that starts on a later page of the
+// row breaks on it, where it avoids too, and only what does not fit after
+// its top padding goes on). A forced break
 // inside an item breaks the row there even when it fits the page (the
 // other items go on to their ends); a break value before an item's first
 // child or after its last one (through the paddings and rows around it)
@@ -1053,6 +1057,12 @@ type pageGeom struct {
 	// filtered reports that a box has filters, spills that those of one draw
 	// out of it over the edge of a page's part (findSpills).
 	filtered, spills bool
+	// ph is the height of a page's content area; below reports, while a page
+	// is cut, that it has something before the part being cut: the items of
+	// a row that starts after the top of its flow's part, or what is after
+	// the rests of one.
+	ph    float32
+	below bool
 }
 
 // pageBox is a box of the document (bx): its vertical extent and those of
@@ -1193,7 +1203,7 @@ func (t *Tree) pageCuts() []pageCut {
 		return []pageCut{{top: 0, end: ph}}
 	}
 	docEnd := t.viewport.H + doc.max.Y
-	g := &pageGeom{}
+	g := &pageGeom{ph: ph}
 	g.doc = g.newFlow(0, docEnd)
 	t.pageWalk(g, t.rootBox, doc, g.doc, nil, -1)
 	t.rowGroups(g, doc, ph)
@@ -1594,7 +1604,10 @@ func (g *pageGeom) cutRests(f *pageFlow, a flowAt, room float32) (*flowCut, *flo
 		band = max(band, sub.headH()+sub.end-sub.top)
 	}
 	if !more {
+		was := g.below
+		g.below = was || band > printEps
 		pc, next, pok, pav := g.cutIn(f, flowAt{y: row.y1}, room-band, true)
+		g.below = was
 		pc.top, pc.band, pc.cont = row.y1-band, band, rc
 		return pc, next, pok, pav
 	}
@@ -1669,7 +1682,9 @@ func (f *pageFlow) avoidsAt(y0, y1 float32) bool {
 // its last box (looseEnd: a box's bottom padding goes on to the next page,
 // which is better than a hard cut through a line), else the row breaks
 // each item as well as it can (one at the top of a page can be pushed no
-// further), else a hard cut at limit.
+// further), else what crosses limit goes whole to the next page (pushed), as
+// Chromium breaks before the first line or image that does not fit after
+// the top padding of a box, else a hard cut at limit.
 // perf: tries gaps from the last; each try is linear in the boxes of f.
 func (g *pageGeom) pick(f *pageFlow, gaps []gap, forced bool, top, limit float32, row *pageRow) flowBreak {
 	plain := func(i int, y float32, ok bool) flowBreak {
@@ -1711,7 +1726,29 @@ func (g *pageGeom) pick(f *pageFlow, gaps []gap, forced bool, top, limit float32
 		b.ok = false
 		return b
 	}
+	if y, ok := g.pushed(f, top, limit); ok {
+		return flowBreak{end: y, next: &flowAt{y: y}}
+	}
 	return flowBreak{end: limit, next: &flowAt{y: limit}}
+}
+
+// pushed returns where the atoms of f across limit start, when a page
+// whose part of f goes from top to limit, without a gap to end at, leaves
+// them whole for the next page: they are not at the page's top already, and
+// they fit a page (one taller is cut where it must).
+func (g *pageGeom) pushed(f *pageFlow, top, limit float32) (float32, bool) {
+	i := slices.IndexFunc(f.atoms, func(a ySpan) bool { return a.y1 > top+printEps })
+	if i < 0 {
+		return 0, false
+	}
+	y, end := f.atoms[i].y0, f.atoms[i].y1
+	for _, a := range f.atoms[i+1:] {
+		if a.y0 >= end-printEps {
+			break
+		}
+		end = max(end, a.y1)
+	}
+	return y, y < limit-printEps && end-y <= g.ph+printEps && (y > top+printEps || g.below && y > top-printEps)
 }
 
 // cutRow returns the break of f inside row, which goes on past limit, the
@@ -1731,6 +1768,8 @@ func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32, strict 
 	nexts := make([]*flowAt, len(row.items))
 	b := flowBreak{end: limit, brk: rc, ok: true}
 	more := false
+	defer func(was bool) { g.below = was }(g.below)
+	g.below = g.below || row.y0 > top+printEps
 	for k, it := range row.items {
 		sub, next, ok, av := g.cut(it, flowAt{y: y0}, limit-y0)
 		if (!ok || av) && it.y0 > line+printEps && it.y0 < limit-printEps {
