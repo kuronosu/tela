@@ -181,7 +181,7 @@ func (e *Encoder) pushLayer(i int, c gfx.PushLayer) {
 	comp := st.scissor // the pixels the layer composites onto
 	surf, in, lim := comp, comp, st.bound
 	nf := 0
-	graph := len(c.Filters) > 0 && isGraph(c.Filters)
+	graph := gfx.IsGraph(c.Filters)
 	if len(c.Filters) > 0 && !graph {
 		// The content of a layer with filters is kept up to their reach
 		// beyond the pixels composited, and beyond the clip (which cuts
@@ -254,13 +254,6 @@ func showsClear(fs []gfx.Filter) bool {
 	return false
 }
 
-// isGraph reports whether the filters of a layer are filter graphs (the
-// Builder records no other filter with one).
-func isGraph(fs []gfx.Filter) bool {
-	_, ok := fs[0].(*gfx.FilterGraph)
-	return ok
-}
-
 // graphStream is where the streams of the images of filter graphs start
 // (gfx.Image.Stream): far above those core numbers from 1. The k-th graph
 // layer of a frame that is not kept (graphcache.go) replaces the image of
@@ -321,6 +314,7 @@ func (e *Encoder) renderGraph(i int, dst, region image.Rectangle) *image.RGBA {
 		return l
 	})
 	b.PopTransform()
+	e.graphRendered = true
 	n := 4 * dst.Dx() * dst.Dy()
 	if cap(e.graphPix) < n {
 		e.graphPix = make([]byte, n)

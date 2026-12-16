@@ -1,6 +1,7 @@
 package gpu
 
 import (
+	"cmp"
 	"image"
 	"math"
 	"slices"
@@ -187,8 +188,7 @@ func (s *edgeScratch) point(v gfx.Verb, pt gfx.Point) {
 		s.ok = false
 		return
 	}
-	// raster's fix: x*256 is exact.
-	s.pts = append(s.pts, fixPt{int64(math.Floor(x*256 + 0.5)), int64(math.Floor(y*256 + 0.5))})
+	s.pts = append(s.pts, fixPt{raster.Snap(x), raster.Snap(y)})
 }
 
 // clean drops from the contours of s the points that repeat the one
@@ -219,19 +219,6 @@ func (s *edgeScratch) clean() {
 	}
 	s.pts = out
 	s.cont = append(s.cont[:k], int32(len(out)))
-}
-
-// flattenTolerance is the local-space tolerance at which the rasterizer
-// flattens a path under m (raster's flattenTolerance): the device-space
-// error stays within raster.FlattenTolerance. ok is false for a degenerate
-// or infinite m.
-func flattenTolerance(m *gfx.Affine) (float32, bool) {
-	a, b, c, d := float64(m[0]), float64(m[1]), float64(m[2]), float64(m[3])
-	norm := math.Sqrt(a*a + b*b + c*c + d*d)
-	if !(norm > 0) || math.IsInf(norm, 0) {
-		return 0, false
-	}
-	return float32(float64(raster.FlattenTolerance) / norm), true
 }
 
 // monotoneControl is a quick test of a path that may be monotone once
@@ -368,17 +355,17 @@ func (s *edgeScratch) monotone(pts []fixPt, byX bool) bool {
 	// backwards from b0 to b1.
 	a, b := s.runA[:0], s.runB[:0]
 	for i := start; i <= top; i++ {
-		a = append(a, s.uv(pts[i%n], byX))
+		a = append(a, uv(pts[i%n], byX))
 	}
 	for i := b0; i >= b1; i-- {
-		b = append(b, s.uv(pts[i%n], byX))
+		b = append(b, uv(pts[i%n], byX))
 	}
 	s.runA, s.runB = a, b
 	return runsApart(a, b)
 }
 
 // uv returns p as (u, v): along the axis, and across.
-func (s *edgeScratch) uv(p fixPt, byX bool) fixPt {
+func uv(p fixPt, byX bool) fixPt {
 	if byX {
 		return p
 	}
@@ -603,7 +590,7 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		s.outline, s.stroked = outline, true
 		rule = gfx.NonZero
 	}
-	tol, ok := flattenTolerance(fm)
+	tol, ok := raster.PathTolerance(fm)
 	if !ok {
 		return false
 	}
@@ -1195,15 +1182,7 @@ func zeroWinding(steps []yStep) bool {
 	return true
 }
 
-func cmpStep(a, b yStep) int {
-	switch {
-	case a.y < b.y:
-		return -1
-	case a.y > b.y:
-		return 1
-	}
-	return 0
-}
+func cmpStep(a, b yStep) int { return cmp.Compare(a.y, b.y) }
 
 // edgePiece encodes a piece of a shape drawn from its edges, which reads
 // lines: in the parallelogram box (relative to org) if oriented, otherwise

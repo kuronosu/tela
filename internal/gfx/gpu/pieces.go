@@ -72,7 +72,7 @@ type pieceGrid struct {
 	org    image.Point // the first pixel of the first cell
 	w, h   int         // in cells
 	marked []uint8
-	// runs is the scratch of rects (nil: its own).
+	// runs is the scratch of rects.
 	runs *[2][]pieceRun
 }
 
@@ -235,12 +235,7 @@ func (g *pieceGrid) rects(want uint8, bounds image.Rectangle, limit int, out []i
 	if limit > 0 {
 		maxCells = max(limit/coverCell, 1)
 	}
-	var own [2][]pieceRun
-	runs := g.runs
-	if runs == nil {
-		runs = &own
-	}
-	prev, cur := runs[0][:0], runs[1][:0]
+	prev, cur := g.runs[0][:0], g.runs[1][:0]
 	for cy := 0; cy < g.h; cy++ {
 		cur = cur[:0]
 		row := g.marked[cy*g.w : (cy+1)*g.w]
@@ -273,7 +268,7 @@ func (g *pieceGrid) rects(want uint8, bounds image.Rectangle, limit int, out []i
 		}
 		prev, cur = cur, prev
 	}
-	runs[0], runs[1] = prev, cur
+	g.runs[0], g.runs[1] = prev, cur
 	return out
 }
 
