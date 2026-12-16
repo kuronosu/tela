@@ -152,6 +152,34 @@ func TestPrintWriteFails(t *testing.T) {
 	}
 }
 
+func TestPrintMisuse(t *testing.T) {
+	// The mistakes panic at the call, with what to do, not later from the
+	// event loop.
+	done := func(desktop.PrintResult, error) {}
+	for name, tc := range map[string]struct {
+		print func()
+		want  string
+	}{
+		"no function": {func() { desktop.Print(new(tela.Document), nil) }, "pass the function"},
+		"nil":         {func() { desktop.Print(nil, done) }, "pass a document made by tela.Paginate"},
+		"zero":        {func() { desktop.Print(new(tela.Document), done) }, "the document has no pages; pass a document made by tela.Paginate"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			telatest.MountFunc(t, func() tela.Node { return Text("app") })
+			defer func() {
+				if got := fmt.Sprint(recover()); !strings.Contains(got, tc.want) {
+					t.Errorf("panic %q, want one with %q", got, tc.want)
+				}
+			}()
+			tc.print()
+		})
+	}
+	doc, err := tela.Paginate(Div(), tela.PDFOptions{})
+	if err != nil || doc.Pages() != 1 {
+		t.Errorf("an empty document has %d pages (%v), want 1: it prints", doc.Pages(), err)
+	}
+}
+
 func TestPrintNoApp(t *testing.T) {
 	doc, err := tela.Paginate(invoice(), tela.PDFOptions{})
 	if err != nil {
