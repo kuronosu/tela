@@ -230,6 +230,15 @@ func (w *Writer) Close() error {
 type pageInfo struct {
 	area  gfx.Rect
 	scale float64
+	tiles map[tileKey]int // the patterns written for list patterns
+}
+
+// tileKey identifies the tiling pattern of a list pattern: its tile and
+// where it is drawn.
+type tileKey struct {
+	tile      *gfx.Tile
+	base, def gfx.Affine
+	depth     int
 }
 
 // resources lists the named resources a content stream uses. Every

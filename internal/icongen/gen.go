@@ -276,7 +276,13 @@ func convert(fsys fs.FS, name string, opt Options) (Icon, error) {
 		case err != nil:
 			return Icon{}, fmt.Errorf("cannot minify: %w (pass -minify=false to keep the files as they are)", err)
 		default:
-			if err := Equivalent(data, min); err != nil {
+			err := Equivalent(data, min)
+			if err != nil && bytes.Contains(min, []byte("style")) {
+				if min, err = minify(data, true); err == nil {
+					err = Equivalent(data, min)
+				}
+			}
+			if err != nil {
 				return Icon{}, fmt.Errorf("the minified document does not draw like the original: %w (pass -minify=false to keep the files as they are)", err)
 			}
 			doc = min

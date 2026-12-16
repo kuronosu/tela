@@ -45,7 +45,7 @@ func (a DrawShadow) equal(c Command) bool {
 func (a DrawGlyphRun) equal(c Command) bool {
 	b, ok := c.(DrawGlyphRun)
 	return ok && a.Font.FontKey() == b.Font.FontKey() && a.Size == b.Size && a.Origin == b.Origin &&
-		sameSlice(a.Glyphs, b.Glyphs) && PaintEqual(a.Paint, b.Paint) && a.Text == b.Text
+		sameSlice(a.Glyphs, b.Glyphs) && PaintEqual(a.Paint, b.Paint) && a.Text == b.Text && a.TextOnly == b.TextOnly
 }
 
 func (a PushClipRect) equal(c Command) bool {

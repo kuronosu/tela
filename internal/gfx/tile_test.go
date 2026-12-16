@@ -1,6 +1,9 @@
 package gfx
 
-import "testing"
+import (
+	"runtime"
+	"testing"
+)
 
 func TestListPatternBuilder(t *testing.T) {
 	content := NewBuilder()
@@ -26,6 +29,46 @@ func TestListPatternBuilder(t *testing.T) {
 		}
 	}()
 	b.FillRect(RectXYWH(0, 0, 50, 50), ListPattern{Transform: Identity})
+}
+
+// TestTileMemory: the images of all tiles together stay within a limit,
+// those used least recently dropped first.
+func TestTileMemory(t *testing.T) {
+	saved := tiles.limit
+	tiles.limit = tiles.bytes + 10*400
+	defer func() { tiles.limit = saved }()
+	calls := 0
+	render := func() *Image { calls++; return NewImagePremul(1, 1, make([]uint8, 4)) }
+	ts := make([]*Tile, 100)
+	for i := range ts {
+		ts[i] = NewTile(nil, 1, 1)
+		ts[i].TileImage(10, 10, render) // 400 bytes
+		ts[0].TileImage(10, 10, render)
+		if tiles.bytes > tiles.limit {
+			t.Fatalf("%d bytes kept after %d tiles, limit %d", tiles.bytes, i+1, tiles.limit)
+		}
+	}
+	if calls != 100 {
+		t.Errorf("%d renders, want 100: the first tile was in use", calls)
+	}
+	ts[50].TileImage(10, 10, render)
+	if calls != 101 {
+		t.Errorf("%d renders, want 101: tile 50 had been dropped", calls)
+	}
+	for _, tl := range ts {
+		for i := range tl.images {
+			tl.TileImage(i+1, 1, render)
+			tl.TileImage(5, 20, render)
+		}
+	}
+	n := 0
+	for e := tiles.use.Front(); e != nil; e = e.Next() {
+		n += e.Value.(tileUse).bytes
+	}
+	if n != tiles.bytes {
+		t.Errorf("%d bytes counted, %d listed", tiles.bytes, n)
+	}
+	runtime.KeepAlive(ts)
 }
 
 func TestTileImageCache(t *testing.T) {

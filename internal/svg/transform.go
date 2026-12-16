@@ -11,18 +11,45 @@ import (
 // style attribute or a style sheet, which beats the attribute; CSS
 // syntax, with units), and transform-origin (CSS Transforms 1), which
 // usvg and Chromium apply to every transform of an element: transform,
-// gradientTransform and patternTransform. A percentage of the origin is
-// one of the nearest viewport (transform-box: view-box), as usvg does.
+// gradientTransform and patternTransform. Percentages of the origin and of
+// translations refer to the reference box, transform-box: the nearest
+// viewport (view-box, the initial value), or the element's bounding box
+// (fill-box), whose corner is then the origin's zero, as in Chromium.
+
+// cssTransform is a parsed transform: t, and what percentages of the
+// reference box add to its translation. pct maps the box's size / 100.
+type cssTransform struct {
+	t   gfx.Affine
+	pct [4]float32
+}
+
+// in returns the transform for a reference box of w by h.
+func (t *cssTransform) in(w, h float32) gfx.Affine {
+	m := t.t
+	if t.pct != [4]float32{} {
+		x, y := w/100, h/100
+		m[4] += float32(t.pct[0]*x) + float32(t.pct[2]*y)
+		m[5] += float32(t.pct[1]*x) + float32(t.pct[3]*y)
+	}
+	return m
+}
 
 // elemTransform returns the transform of e about its origin, and whether
-// it has one that is not the identity. vp and f resolve the origin.
-func (c *conv) elemTransform(e *element, vp viewport, f fonts) (gfx.Affine, bool) {
+// it has one that is not the identity. vp and f resolve lengths; box
+// returns the bounding box of e in its own space, or is nil where
+// transform-box is ignored.
+func (c *conv) elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)) (gfx.Affine, bool) {
 	t, ok := ownTransform(e)
 	if !ok {
 		return gfx.Identity, false
 	}
-	t = aboutOrigin(e, t, vp, f)
-	return t, t != gfx.Identity
+	var at gfx.Point
+	if declsOf(e).fillBox && box != nil {
+		b, _ := box()
+		vp, at = viewport{b.Width(), b.Height()}, gfx.Pt(b.X0, b.Y0)
+	}
+	m := aboutOrigin(e, t.in(vp.w, vp.h), vp, f, at)
+	return m, m != gfx.Identity
 }
 
 // paintTransform returns the gradientTransform or patternTransform (name)
@@ -38,32 +65,36 @@ func (c *conv) paintTransform(chain []*element, name string, vp viewport) (gfx.A
 		if !ok {
 			continue
 		}
-		return aboutOrigin(e, t, vp, c.styleOf(e).fonts()), true
+		return aboutOrigin(e, t, vp, c.styleOf(e).fonts(), gfx.Point{}), true
 	}
 	return gfx.Identity, false
 }
 
 // ownTransform returns the transform declared for e: in CSS, else in its
 // transform attribute. An invalid value counts as none.
-func ownTransform(e *element) (gfx.Affine, bool) {
+func ownTransform(e *element) (cssTransform, bool) {
 	if d := declsOf(e); d.hasCSSTransform {
 		return d.cssTransform, true
 	}
 	if v, ok := e.attr("transform"); ok {
 		if t, ok := parseTransform(v); ok {
-			return t, true
+			return cssTransform{t: t}, true
 		}
 	}
-	return gfx.Identity, false
+	return cssTransform{t: gfx.Identity}, false
 }
 
-// aboutOrigin returns t applied about e's transform-origin.
-func aboutOrigin(e *element, t gfx.Affine, vp viewport, f fonts) gfx.Affine {
-	d := declsOf(e)
-	if !d.hasOrigin || t == gfx.Identity {
+// aboutOrigin returns t applied about e's transform-origin, in the
+// reference box of size vp at at.
+func aboutOrigin(e *element, t gfx.Affine, vp viewport, f fonts, at gfx.Point) gfx.Affine {
+	if t == gfx.Identity {
 		return t
 	}
-	ox, oy := d.origin[0].resolve(axisX, vp, f), d.origin[1].resolve(axisY, vp, f)
+	ox, oy := at.X, at.Y
+	if d := declsOf(e); d.hasOrigin {
+		ox += d.origin[0].resolve(axisX, vp, f)
+		oy += d.origin[1].resolve(axisY, vp, f)
+	}
 	if ox == 0 && oy == 0 {
 		return t
 	}
@@ -136,15 +167,18 @@ func parseTransformOrigin(s string) ([2]length, bool) {
 
 // parseCSSTransform parses the transform property in CSS syntax: none or
 // a list of transform functions whose arguments are separated by commas
-// and may have units (px for lengths; deg, grad, rad or turn for angles).
-// SVG's own syntax, which CSS does not accept in places (rotate with a
-// center, arguments without commas), is accepted as well.
-func parseCSSTransform(s string) (gfx.Affine, bool) {
+// and may have units (px for lengths, percentages in translations; deg,
+// grad, rad or turn for angles). SVG's own syntax, which CSS does not
+// accept in places (rotate with a center, arguments without commas), is
+// accepted as well. Of the 3D functions, those with a 2D equivalent are
+// read: an element of an SVG is flat.
+func parseCSSTransform(s string) (cssTransform, bool) {
+	none := cssTransform{t: gfx.Identity}
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, "none") {
-		return gfx.Identity, true
+		return none, true
 	}
-	m := gfx.Identity
+	m := none
 	i := 0
 	for i < len(s) {
 		i = skipSpace(s, i)
@@ -157,30 +191,114 @@ func parseCSSTransform(s string) (gfx.Affine, bool) {
 		}
 		name := strings.ToLower(s[i:j])
 		if j >= len(s) || s[j] != '(' {
-			return gfx.Identity, false
+			return none, false
 		}
 		end := strings.IndexByte(s[j:], ')')
 		if end < 0 {
-			return gfx.Identity, false
+			return none, false
 		}
 		var args []float32
 		var units []string
 		for _, a := range strings.FieldsFunc(s[j+1:j+end], func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' }) {
 			v, k, ok := scanNumber(a, 0)
 			if !ok {
-				return gfx.Identity, false
+				return none, false
 			}
 			args = append(args, float32(v))
 			units = append(units, strings.ToLower(a[k:]))
 		}
+		var ok bool
+		if name, args, units, ok = flatTransform(name, args, units); !ok {
+			return none, false
+		}
+		// The percentages of a translation, apart.
+		var px, py float32
+		for k := range args {
+			if units[k] != "%" {
+				continue
+			}
+			switch {
+			case name == "scale" || name == "scalex" || name == "scaley":
+				args[k] /= 100
+			case k == 0 && (name == "translate" || name == "translatex"):
+				px, args[k] = args[k], 0
+			case name == "translatey" || name == "translate" && k == 1:
+				py, args[k] = args[k], 0
+			default:
+				return none, false
+			}
+			units[k] = ""
+		}
 		t, ok := cssTransformOf(name, args, units)
 		if !ok {
-			return gfx.Identity, false
+			return none, false
 		}
-		m = m.Mul(t)
+		m.pct[0] += float32(m.t[0] * px)
+		m.pct[1] += float32(m.t[1] * px)
+		m.pct[2] += float32(m.t[2] * py)
+		m.pct[3] += float32(m.t[3] * py)
+		m.t = m.t.Mul(t)
 		i = j + end + 1
 	}
 	return m, true
+}
+
+// flatTransform returns the 2D function that a 3D transform function is
+// the same as for something flat, and other functions as they are. ok is
+// false for those that turn it out of its plane, and for invalid ones.
+func flatTransform(name string, a []float32, units []string) (string, []float32, []string, bool) {
+	n := len(a)
+	number := func(i int) bool { return units[i] == "" || units[i] == "%" }
+	angle := func(i int) bool { return units[i] != "" && units[i] != "%" || a[i] == 0 }
+	length := func(i int) bool { return units[i] == "px" || units[i] == "" && a[i] == 0 }
+	switch name {
+	case "rotatez":
+		return "rotate", a, units, n == 1 && angle(0)
+	case "rotate3d":
+		if n != 4 || a[0] != 0 || a[1] != 0 || units[0] != "" || units[1] != "" || units[2] != "" || !angle(3) {
+			return name, a, units, false
+		}
+		// The axis is a direction; none is no rotation.
+		v := a[3]
+		switch {
+		case a[2] < 0:
+			v = -v
+		case a[2] == 0:
+			v = 0
+		}
+		return "rotate", []float32{v}, units[3:], true
+	case "translate3d":
+		if n != 3 || !length(2) {
+			return name, a, units, false
+		}
+		return "translate", a[:2], units[:2], true
+	case "translatez":
+		return "translate", []float32{0}, []string{""}, n == 1 && length(0)
+	case "scale3d":
+		if n != 3 || !number(2) {
+			return name, a, units, false
+		}
+		return "scale", a[:2], units[:2], true
+	case "scalez":
+		return "scale", []float32{1}, []string{""}, n == 1 && number(0)
+	case "matrix3d":
+		if n != 16 {
+			return name, a, units, false
+		}
+		for i, v := range a {
+			switch i {
+			case 0, 1, 4, 5, 12, 13: // the 2D matrix
+				continue
+			case 10, 14: // the scale and the translation along z
+				continue
+			}
+			if v != 0 && (i != 15 || v != 1) || i == 15 && v != 1 || units[i] != "" {
+				return name, a, units, false
+			}
+		}
+		return "matrix", []float32{a[0], a[1], a[4], a[5], a[12], a[13]}, make([]string, 6), true
+	}
+	return name, a, units, true
 }
 
 // cssTransformOf returns the transform of one CSS transform function.

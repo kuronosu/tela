@@ -103,3 +103,17 @@ func TestStyleSheetLimits(t *testing.T) {
 		t.Errorf("4096 rules on 2000 elements: err = %v, want ErrTooComplex", err)
 	}
 }
+
+func TestStripComments(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "a{}": "a{}", "a/*b*/c": "a c", "/**/a/* * / */": " a ", "a/*b": "a", "a/*/b*/c": "a c", "/*a*//*b*/c": "  c",
+	} {
+		if got := stripComments(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	many := strings.Repeat("/**/", 20000)
+	if n := testing.AllocsPerRun(1, func() { stripComments(many) }); n > 100 {
+		t.Errorf("%v allocations for 20000 comments: each copies the rest", n)
+	}
+}

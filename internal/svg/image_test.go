@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -146,5 +147,51 @@ func TestImageLimits(t *testing.T) {
 	}
 	if !strings.Contains(inner, "data:") {
 		t.Fatal("bad test")
+	}
+}
+
+// TestPatternTilesShared: the shapes that a pattern fills share its tile,
+// however many and wherever they are, unless the tile depends on their
+// size.
+func TestPatternTilesShared(t *testing.T) {
+	rects := func(attrs string) string {
+		var b strings.Builder
+		for i := range 200 {
+			fmt.Fprintf(&b, `<g transform="translate(%d 0)"><rect x="%d" width="5" height="5" %s/></g>`, i%7, i%90, attrs)
+		}
+		return b.String()
+	}
+	body := `<path d="M0 0L100 100" stroke="currentColor"/>`
+	for _, c := range []struct {
+		name, doc string
+		opts      Options
+		tiles     int
+	}{
+		{"user space", `<pattern id="p" patternUnits="userSpaceOnUse" width="100" height="100">` + body + `</pattern>` + rects(`fill="url(#p)"`), Options{}, 1},
+		{"recolored", `<pattern id="p" patternUnits="userSpaceOnUse" width="100" height="100">` + body + `</pattern>` + rects(`fill="url(#p)"`), Options{CurrentColor: gfx.Color{R: 1, A: 1}}, 1},
+		{"bounding box", `<pattern id="p" width=".5" height=".5">` + body + `</pattern>` + rects(`fill="url(#p)"`), Options{}, 1},
+		{"opacity", `<pattern id="p" patternUnits="userSpaceOnUse" width="9" height="9">` + body + `</pattern>` + rects(`fill="url(#p)" fill-opacity=".5"`) + rects(`fill="url(#p)"`), Options{}, 2},
+		{"uses", `<pattern id="p" patternUnits="userSpaceOnUse" width="9" height="9">` + body + `</pattern><defs><g id="g">` + rects(`fill="url(#p)"`) + `</g></defs><use href="#g"/><use href="#g" x="3"/>`, Options{}, 1},
+	} {
+		d, err := Parse([]byte(svgDoc(c.doc)))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		l := d.Record(c.opts)
+		tiles := map[*gfx.Tile]bool{}
+		offsets := map[gfx.Affine]bool{}
+		for i := range l.Len() {
+			if f, ok := l.At(i).(gfx.FillPath); ok {
+				p := f.Paint.(gfx.ListPattern)
+				tiles[p.Tile], offsets[p.Transform] = true, true
+			}
+		}
+		if len(tiles) != c.tiles {
+			t.Errorf("%s: %d tiles, want %d", c.name, len(tiles), c.tiles)
+		}
+		if c.name == "bounding box" && len(offsets) != 90 {
+			t.Errorf("%s: %d offsets, want 90", c.name, len(offsets))
+		}
 	}
 }

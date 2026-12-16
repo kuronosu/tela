@@ -19,6 +19,9 @@ import (
 // tile at device resolution (ADR-323). fill-opacity and stroke-opacity
 // apply to the tile's content as a layer.
 //
+// The shapes of a drawing usually share a few patterns: they share their
+// tiles too (patCache), each with its own t.
+//
 // A pattern that cannot be resolved (an href to an element that is not a
 // pattern, no children, a width or height that is not positive, an
 // objectBoundingBox pattern on a shape without width or height) gives the
@@ -32,7 +35,44 @@ type patRes struct {
 	t       gfx.Affine // tile space to user space
 	tile    *gfx.Tile  // content recorded with the default Options
 	deps    uint8      // root dependencies of the content
+	core    *patRes    // the first of those that share content and tile
 }
+
+// patKey is what the tile of a pattern depends on: the pattern, the size
+// of the bounding box if it uses it, and where its content is converted;
+// scale, the linear part of conv.m, is there for its cost.
+type patKey struct {
+	e      *element
+	alpha  float32
+	bw, bh float32
+	vp     viewport
+	scale  [4]float32
+	depth  int
+}
+
+// patShares reports whether the content of chain converts the same for
+// every shape with the same patKey, if it has no context paints: not in
+// another resource, nor when the pattern is inside an element being
+// instantiated.
+func (c *conv) patShares(chain []*element) bool {
+	if len(c.active) > 0 {
+		return false
+	}
+	for _, p := range chain {
+		for _, f := range c.inst {
+			for a := p; a != nil; a = a.parent {
+				if a == f.target {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// maxTilePages bounds the cost of a tile: the rasterizer draws it at a lower
+// resolution beyond 8 million pixels.
+const maxTilePages = 8
 
 // patChain returns the pattern e and the elements it links to with href,
 // in order, without cycles. ok is false when a link is not a pattern.
@@ -156,6 +196,21 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 			return paintRes{}, false
 		}
 	}
+	for _, p := range chain {
+		c.addWork(p.size)
+	}
+	t := pt.Mul(gfx.Translate(x, y))
+	shares := c.patShares(chain)
+	key := patKey{e: e, alpha: alpha, vp: vp, scale: [4]float32(c.m[:4]), depth: c.useDepth}
+	if needBBox {
+		key.bw, key.bh = bbox.Width(), bbox.Height()
+	}
+	if r := c.pats[key]; r != nil && shares {
+		res := *r
+		res.t = t
+		return paintRes{kind: paintURL, pat: &res, alpha: alpha}, c.err == nil
+	}
+	ctxReads := c.ctxReads
 	inner := node{kind: kindGroup, opacity: 1}
 	switch {
 	case hasVB:
@@ -164,19 +219,42 @@ func (c *conv) pattern(e *element, bbox gfx.Rect, alpha float32, vp viewport) (p
 		inner.t, inner.hasT = gfx.Scale(bbox.Width(), bbox.Height()), true
 	}
 	c.active[content] = true
-	c.resourceContent(func() { inner.children = c.children(content, c.styleOf(content), vp) })
+	contentT := pt
+	if inner.hasT {
+		contentT = pt.Mul(inner.t)
+	}
+	savedTile := c.tilePages
+	c.under(pt, func() { c.tilePages = c.pages(w, h, maxTilePages) })
+	c.charge(cost{paint: 0.5 * c.tilePages}, 1, 1) // the tile's own pixels
+	c.under(contentT, func() {
+		c.resourceContent(func() { inner.children = c.children(content, c.styleOf(content), vp) })
+	})
 	delete(c.active, content)
 	if len(inner.children) == 0 {
+		c.tilePages = savedTile
 		return paintRes{}, false
 	}
 	inner.deps = depsOf(&inner)
-	res := &patRes{content: inner, w: w, h: h, t: pt.Mul(gfx.Translate(x, y)), deps: inner.deps}
+	c.under(pt, func() { c.chargeLayer(&inner, gfx.Rect{X1: w, Y1: h}) })
+	res := &patRes{content: inner, w: w, h: h, t: t, deps: inner.deps}
 	if alpha < 1 {
 		res.content = node{kind: kindGroup, opacity: alpha, children: []node{inner}, deps: inner.deps}
+		c.under(pt, func() { c.chargeLayer(&res.content, gfx.Rect{X1: w, Y1: h}) })
+	}
+	c.tilePages = savedTile
+	if c.err != nil {
+		return paintRes{}, false
 	}
 	res.tile = gfx.NewTile(record(&res.content, &Options{}, c.defaultRootColor, c.defaultRootColor), w, h)
 	if res.tile.List().Len() == 0 {
 		return paintRes{kind: paintNone, alpha: alpha}, true
+	}
+	res.core = res
+	if shares && c.ctxReads == ctxReads {
+		if c.pats == nil {
+			c.pats = map[patKey]*patRes{}
+		}
+		c.pats[key] = res
 	}
 	return paintRes{kind: paintURL, pat: res, alpha: alpha}, true
 }
@@ -190,7 +268,13 @@ func (dr *drawer) patPaint(p *patRes) gfx.Paint {
 		(p.deps&fromRootStroke != 0 && r.Stroke.Kind != PaintUnset) ||
 		(p.deps&fromRootStrokeWidth != 0 && r.HasStrokeWidth) ||
 		(p.deps&fromRootColor != 0 && dr.rc != dr.defaultRC) {
-		tile = gfx.NewTile(record(&p.content, dr.opts, dr.rc, dr.defaultRC), p.w, p.h)
+		if tile = dr.tiles[p.core]; tile == nil {
+			tile = gfx.NewTile(record(&p.content, dr.opts, dr.rc, dr.defaultRC), p.w, p.h)
+			if dr.tiles == nil {
+				dr.tiles = map[*patRes]*gfx.Tile{}
+			}
+			dr.tiles[p.core] = tile
+		}
 	}
 	return gfx.ListPattern{Tile: tile, Transform: p.t}
 }

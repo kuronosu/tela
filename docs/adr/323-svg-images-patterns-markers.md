@@ -7,7 +7,7 @@
 
 `internal/svg` draws `image` (PNG, JPEG, GIF, WebP and nested SVG, from `data:` URLs or files), `pattern`, markers, `paint-order` and `context-fill`/`context-stroke`, as usvg does. `ParseWith(data, ParseOptions{Resolve})` reads files through a resolver; `FSResolver(fsys, name)` resolves paths relative to the document inside one `fs.FS` and never leaves it. `Parse` resolves none. `core` passes the file system an SVG asset comes from, so an SVG from `tela.Assets` or `SrcFS` shows its images; bytes show none. Decoded pixels are capped at 64 Mi per document, and SVG images nest 4 deep.
 
-`gfx.ListPattern{Tile, Transform}` is a paint: a display list repeated over a tile. The rasterizer and the GPU render the tile once per device scale at device resolution (resvg's `render_pattern_pixmap`; at most 8 Mi pixels; the last two sizes are cached in the `Tile`) and sample it as an image pattern. The PDF writer emits a vector tiling pattern.
+`gfx.ListPattern{Tile, Transform}` is a paint: a display list repeated over a tile. The rasterizer and the GPU render the tile once per device scale at device resolution (resvg's `render_pattern_pixmap`; at most 8 Mi pixels; the last two sizes are cached in the `Tile`, 128 MiB over all tiles; shapes filled with one pattern share its tile) and sample it as an image pattern. The PDF writer emits a vector tiling pattern.
 
 ## Why
 
