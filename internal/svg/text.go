@@ -10,6 +10,7 @@
 package svg
 
 import (
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -37,12 +38,20 @@ import (
 // with Options.Fonts; textlayout.go), so the parse of a document is font
 // independent and only its draws shape text.
 
-// Limits for hostile text, beyond which the rest is not drawn.
+// Limits for hostile text: the text elements beyond them are not drawn.
 const (
-	maxTextChars  = 1 << 20 // code points over all text elements of a document
+	maxTextChars  = 1 << 19 // code points over all text elements, a chunk counting as chunkChars more
 	maxTextGlyphs = 1 << 20 // glyphs laid out over all text elements of a draw
 	maxPathLength = 1 << 16 // segments of a textPath's path that are measured
+	chunkChars    = 8       // what laying out a chunk costs, in characters
 )
+
+// chargeText charges n characters to the document's budget (budget.go);
+// false when its text is over the limit.
+func (c *conv) chargeText(n int) bool {
+	c.textChars += n
+	return c.textChars <= maxTextChars && c.addWork(charWork*n)
+}
 
 // xmlSpace is the value of xml:space.
 type xmlSpace uint8
@@ -103,12 +112,15 @@ func (c *conv) collectContent(t *telem, space xmlSpace, depth int) {
 	ti := 0
 	emit := func(upTo int) {
 		for ; ti < len(e.texts) && e.texts[ti].before <= upTo; ti++ {
+			if !c.chargeText(utf8.RuneCountInString(e.texts[ti].s)) {
+				return
+			}
 			t.items = append(t.items, titem{s: trimSpaces(e.texts[ti].s, space), depth: depth})
 		}
 	}
 	for i, ch := range e.children {
 		emit(i)
-		if c.err != nil {
+		if !c.addWork(elemWork+ch.size) || c.textChars > maxTextChars {
 			return
 		}
 		tag := ch.tag
@@ -134,7 +146,7 @@ func (c *conv) collectContent(t *telem, space xmlSpace, depth int) {
 					if target := c.lookup(id); target != nil && knownTree(target) {
 						var b strings.Builder
 						allText(target, &b, 0)
-						if b.Len() > 0 {
+						if b.Len() > 0 && c.chargeText(utf8.RuneCountInString(b.String())) {
 							k.items = append(k.items, titem{s: trimSpaces(b.String(), sp), depth: depth + 1})
 						}
 					}
@@ -528,6 +540,7 @@ type spanRange struct {
 // textPathFlow is the path a chunk is laid out along.
 type textPathFlow struct {
 	path        gfx.Path
+	m           *measured
 	startOffset float32
 }
 
@@ -539,18 +552,27 @@ type chunk struct {
 	spans      []spanRange
 	path       *textPathFlow
 	text       string
-	cp0        int // the index of its first code point in the text
-	laid0      int // the index of its first character among the laid out ones
+	buf        []byte // text while it is collected
+	cp0        int    // the index of its first code point in the text
+	laid0      int    // the index of its first character among the laid out ones
 }
 
 // spanAt returns the span that holds the byte i.
 func (ch *chunk) spanAt(i int) *tspan {
-	for k := range ch.spans {
-		if i >= ch.spans[k].start && i < ch.spans[k].end {
-			return ch.spans[k].sp
-		}
+	if k := ch.spanIndex(i); k >= 0 {
+		return ch.spans[k].sp
 	}
 	return nil
+}
+
+// spanIndex returns the index of the span that holds the byte i, or -1.
+// The spans follow each other.
+func (ch *chunk) spanIndex(i int) int {
+	k := sort.Search(len(ch.spans), func(k int) bool { return i < ch.spans[k].end })
+	if k == len(ch.spans) || i < ch.spans[k].start {
+		return -1
+	}
+	return k
 }
 
 // textDesc is a text element ready to be laid out.
@@ -570,11 +592,10 @@ type textDesc struct {
 // ancestry up) into chunks.
 func (c *conv) describeText(e *element, st *style, up ancestry, vp viewport) *textDesc {
 	root := c.collectText(e, st, up)
-	total := countChars(root)
-	if c.textChars += total; c.textChars > maxTextChars {
-		c.err = ErrTooComplex
+	if c.textChars > maxTextChars || c.err != nil {
 		return nil
 	}
+	total := countChars(root)
 	d := &textDesc{pos: c.positions(root, total, vp)}
 	if v, _, ok := root.anc.find(tWritingMode); ok {
 		switch v {
@@ -586,6 +607,13 @@ func (c *conv) describeText(e *element, st *style, up ancestry, vp viewport) *te
 	var b collector
 	b.d, b.c, b.vp = d, c, vp
 	b.collect(root)
+	for i := range d.chunks {
+		ch := &d.chunks[i]
+		ch.text, ch.buf = string(ch.buf), nil
+	}
+	if !c.chargeText(chunkChars * len(d.chunks)) {
+		return nil
+	}
 	return d
 }
 
@@ -656,10 +684,10 @@ func (b *collector) collect(t *telem) {
 				b.d.chunks = append(b.d.chunks, chunk{x: p.x, y: p.y, hasX: p.hasX, hasY: p.hasY,
 					anchor: chunkAnchor(sp, b.d.vertical), spans: []spanRange{{0, l, sp}}, path: b.flow, cp0: b.chars, laid0: b.laid})
 				ch := &b.d.chunks[len(b.d.chunks)-1]
-				ch.text = string(r)
+				ch.buf = utf8.AppendRune(nil, r)
 			} else {
 				ch := &b.d.chunks[len(b.d.chunks)-1]
-				ch.text += string(r)
+				ch.buf = utf8.AppendRune(ch.buf, r)
 				if newSpan {
 					ch.spans = append(ch.spans, spanRange{b.chunk, b.chunk + l, sp})
 				} else {
@@ -1012,21 +1040,22 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 			}
 		}
 	}
-	if path.IsEmpty() || !path.IsFinite() || !c.countPoints(path) {
+	if path.IsEmpty() || !path.IsFinite() || !c.countPoints(path) || !c.addWork(measureWork*len(path.Points())) {
 		return nil
 	}
 	// side (SVG 2) is ignored, as Chromium and resvg do.
-	flow := &textPathFlow{path: path}
+	flow := &textPathFlow{path: path, m: measure(path)}
+	length := flow.m.total
 	if v, ok := e.attr("startOffset"); ok {
 		if l, ok := parseLength(v); ok {
 			switch {
 			case l.u == uPercent:
-				flow.startOffset = float32(float64(pathLength(path)) * float64(l.v) / 100)
+				flow.startOffset = float32(float64(float32(length)) * float64(l.v) / 100)
 			default:
 				off := float64(l.resolve(axisX, vp, t.st.fonts()))
 				switch {
 				case hasAuthor && authorLen > 0:
-					flow.startOffset = float32(off * float64(pathLength(path)) / authorLen)
+					flow.startOffset = float32(off * float64(float32(length)) / authorLen)
 				case hasAuthor && off != 0:
 					flow.startOffset = 3.4e38
 					if off < 0 {

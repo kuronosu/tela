@@ -40,7 +40,7 @@ func (c *conv) textNode(e *element, st *style, vp viewport) (node, bool) {
 	anc := c.ancestry(e)
 	d := c.describeText(e, st, anc[1:], vp)
 	if d == nil || c.err != nil {
-		return node{}, false
+		return node{}, false // over the limits: not drawn
 	}
 	gl := &glyphNode{}
 	// The dependencies come from the spans, so that they do not depend on
@@ -57,7 +57,6 @@ func (c *conv) textNode(e *element, st *style, vp viewport) (node, bool) {
 	if c.fonts != nil {
 		pt := c.layoutText(d)
 		if c.glyphs > maxTextGlyphs {
-			c.err = ErrTooComplex
 			return node{}, false
 		}
 		gl.bbox, gl.hasBBox = pt.bbox, pt.hasBBox
@@ -85,7 +84,7 @@ func (c *conv) chargePart(p *glyphPart) bool {
 	}
 	for _, r := range p.runs {
 		var one float64
-		c.under(r.m, func() { one = 0.5 * c.cover(r.size, r.size) })
+		c.under(r.m, func() { one = 0.15 * c.cover(r.size, r.size) })
 		if !c.charge(cost{paint: (one + 0.0001) * float64(len(r.glyphs))}, 1, 1) {
 			return false
 		}
@@ -226,7 +225,7 @@ func (dr *drawer) glyphs(gl *glyphNode, opacity float32) {
 			// A stroked glyph fills its outline too: glyph runs may be
 			// snapped to the device grid, and the stroke must sit on the
 			// fill.
-			dr.glyphRuns(p.runs, fill.color.MulAlpha(opacity))
+			dr.glyphRuns(p.runs, fill.color.MulAlpha(opacity), false)
 			continue
 		}
 		path := p.path
@@ -245,18 +244,20 @@ func (dr *drawer) glyphs(gl *glyphNode, opacity float32) {
 			fill.grad = &g
 		}
 		dr.shape(&sh, fill, stroke, st, opacity)
+		dr.glyphRuns(p.runs, gfx.Transparent, true) // the characters, for PDFs
 	}
 }
 
-// glyphRuns draws runs with a solid color.
-func (dr *drawer) glyphRuns(runs []placedRun, col gfx.Color) {
+// glyphRuns draws runs with a solid color; textOnly when their outlines
+// are drawn and they give the text.
+func (dr *drawer) glyphRuns(runs []placedRun, col gfx.Color, textOnly bool) {
 	b := dr.b
 	for _, r := range runs {
 		identity := r.m == gfx.Identity
 		if !identity {
 			b.PushTransform(r.m)
 		}
-		b.DrawGlyphRun(gfx.DrawGlyphRun{Font: r.face, Size: r.size, Glyphs: r.glyphs, Paint: col})
+		b.DrawGlyphRun(gfx.DrawGlyphRun{Font: r.face, Size: r.size, Glyphs: r.glyphs, Paint: col, Text: r.text, TextOnly: textOnly})
 		if !identity {
 			b.PopTransform()
 		}

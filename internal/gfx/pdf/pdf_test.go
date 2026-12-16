@@ -281,6 +281,18 @@ func TestTextGradient(t *testing.T) {
 	wants(t, "gradient text", ops, "/Pattern cs", " TJ")
 }
 
+// TestTextOnly: glyphs drawn as paths keep their characters, invisible.
+func TestTextOnly(t *testing.T) {
+	run := gfxtest.FontA.Run("A", 30, 10, 50, gfx.Transparent)
+	run.Text = "A"
+	_, ops := one(t, func(b *gfx.Builder) { b.DrawGlyphRun(run) })
+	wantsNot(t, "transparent", ops, "Tj", "TJ")
+	run.TextOnly = true
+	_, ops = one(t, func(b *gfx.Builder) { b.DrawGlyphRun(run) })
+	wants(t, "text only", ops, "3 Tr", "TJ")
+	wantsNot(t, "text only", ops, "0 Tr")
+}
+
 func TestMetadata(t *testing.T) {
 	doc := writeDoc(t, Options{Title: "Report", Author: "Ünïcode"}, page(func(b *gfx.Builder) {}))
 	wants(t, "info", string(doc), "/Title(Report)", "/Author<FEFF", "/Producer(Tela)")
