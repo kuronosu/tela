@@ -17,13 +17,13 @@ import (
 // Painting and filtering are estimated in pages: 1 is a translucent solid
 // fill of the whole document, about 3.5 ms for a million pixels on two
 // cores. The factors were measured there too: a document at maxPaint takes
-// some 4 s to render at that size, and one at maxFilter 7 s. Of 12,000 SVG
+// some 4 s to render at that size, and one at maxFilter 7 s. Of 23,000 SVG
 // files of a Linux desktop (icons, web and editor assets) the most
 // expensive takes 260 pages of paint and 1100 of filters. A document beyond
 // the limits is ErrTooComplex, except for filters, which normal exports
 // stack (a shadow per layer): the elements whose filters do not fit any
-// more are drawn without them. How often a
-// path crosses itself is not estimated: the rasterizer bounds that work.
+// more are drawn without them. How often a path crosses itself is not
+// estimated: the rasterizer bounds that work.
 const (
 	// maxPaint is in pages: 1000 full-page fills or 500 gradients, or 2
 	// million points of strokes.
@@ -35,7 +35,7 @@ const (
 	// maxWork bounds the conversion itself, also of what ends up drawing
 	// nothing and of the documents nested in SVG images: in bytes of
 	// source, with elemWork for an element converted and charWork for a
-	// character laid out; about 2 s.
+	// character laid out; under a second.
 	maxWork  = 1 << 28
 	elemWork = 512
 	charWork = 256
