@@ -6,7 +6,6 @@ import (
 	"hash/fnv"
 	"math"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
@@ -29,6 +28,7 @@ type font struct {
 	cids       map[cidKey]uint16
 	byGlyph    map[gfx.GlyphID]uint16 // the first CID of each glyph
 	uni        []string               // the characters of the CIDs, from 1
+	colors     map[gfx.GlyphID]bool   // which glyphs are color glyphs (isColor)
 	restricted bool                   // the font does not allow embedding
 	info       sfntInfo
 	next       *font
@@ -42,7 +42,7 @@ type cidKey struct {
 }
 
 func newFont(src gfx.Font) *font {
-	return &font{src: src, cids: map[cidKey]uint16{}, byGlyph: map[gfx.GlyphID]uint16{}}
+	return &font{src: src, cids: map[cidKey]uint16{}, byGlyph: map[gfx.GlyphID]uint16{}, colors: map[gfx.GlyphID]bool{}}
 }
 
 // fontFor returns the PDF font of src.
@@ -52,7 +52,7 @@ func (w *Writer) fontFor(src gfx.Font) *font {
 	}
 	f := newFont(src)
 	if fs, ok := src.(gfx.FontSource); ok {
-		if data, index, _ := fs.FontSource(); data != nil {
+		if data, index := fs.FontSource(); data != nil {
 			f.info = parseSfnt(data, index)
 		}
 	}
@@ -62,6 +62,18 @@ func (w *Writer) fontFor(src gfx.Font) *font {
 	f.restricted = (t&0x0002 != 0 && t&0x000C == 0) || t&0x0200 != 0
 	w.fontOf[src.FontKey()] = f
 	return f
+}
+
+// isColor reports whether glyph g is a color glyph, which does not depend
+// on the foreground. The font is asked once per glyph: an SVG glyph parses
+// its document each time.
+func (f *font) isColor(g gfx.GlyphID) bool {
+	c, ok := f.colors[g]
+	if !ok {
+		c = f.src.ColorGlyph(g, gfx.Black) != nil
+		f.colors[g] = c
+	}
+	return c
 }
 
 // maxCIDs is the number of glyphs one PDF font holds (CID 0 is .notdef).
@@ -133,9 +145,6 @@ func (f *font) ref(w *Writer) int {
 
 // write writes the font's objects.
 func (f *font) write(w *Writer) {
-	if f.num == 0 {
-		return
-	}
 	paths := make([]gfx.Path, len(f.gids))
 	for k, g := range f.gids {
 		if f.empty[k] || f.restricted {
@@ -208,13 +217,13 @@ func (f *font) write(w *Writer) {
 	d = append(d, "/StemV 80"...)
 	if !f.restricted {
 		file := w.o.alloc()
-		w.o.stream(file, fmt.Appendf(nil, "/Length1 %d", len(tt.data)), tt.data, false)
+		w.o.stream(file, fmt.Appendf(nil, "/Length1 %d", len(tt.data)), tt.data)
 		d = fmt.Appendf(d, "/FontFile2 %d 0 R", file)
 	}
 	d = append(d, ">>"...)
 	w.o.obj(desc, d)
 
-	w.o.stream(uni, nil, toUnicode(f.uni), false)
+	w.o.stream(uni, nil, toUnicode(f.uni))
 }
 
 // psName makes a PostScript name of a font name: letters, digits and
@@ -258,14 +267,7 @@ func toUnicode(uni []string) []byte {
 		b = fmt.Appendf(b, "%d beginbfchar\n", k)
 		for _, c := range entries[:k] {
 			b = fmt.Appendf(b, "<%04X><", c)
-			for _, r := range uni[c-1] {
-				if !validRune(r) {
-					r = 0xFFFD
-				}
-				for _, u := range utf16.AppendRune(nil, r) {
-					b = fmt.Appendf(b, "%04X", u)
-				}
-			}
+			b = appendUTF16Hex(b, uni[c-1])
 			b = append(b, ">\n"...)
 		}
 		b = append(b, "endbfchar\n"...)
@@ -276,12 +278,10 @@ func toUnicode(uni []string) []byte {
 }
 
 // sfntInfo is what the Writer reads from a font file: units per em, the
-// PostScript name, the embedding permissions, the ascent, descent and cap
-// height.
+// embedding permissions, the ascent, descent and cap height.
 type sfntInfo struct {
 	ok                         bool
 	upem                       int
-	psName                     string
 	fsType                     uint16
 	ascent, descent, capHeight int16
 }
@@ -355,38 +355,6 @@ func parseSfnt(data []byte, index int) (info sfntInfo) {
 		if v, _ := u16(os2, 0); v >= 2 {
 			c, _ := u16(os2, 88)
 			info.capHeight = int16(c)
-		}
-	}
-	if name := table("name"); name != nil {
-		count, _ := u16(name, 2)
-		so, _ := u16(name, 4)
-		for i := 0; i < int(count); i++ {
-			r := 6 + 12*i
-			pid, _ := u16(name, r)
-			nid, _ := u16(name, r+6)
-			ln, _ := u16(name, r+8)
-			off, ok := u16(name, r+10)
-			if !ok || nid != 6 {
-				continue
-			}
-			s0 := int(so) + int(off)
-			if s0+int(ln) > len(name) {
-				continue
-			}
-			raw := name[s0 : s0+int(ln)]
-			switch pid {
-			case 3, 0:
-				var us []uint16
-				for k := 0; k+1 < len(raw); k += 2 {
-					us = append(us, binary.BigEndian.Uint16(raw[k:]))
-				}
-				info.psName = string(utf16.Decode(us))
-			case 1:
-				info.psName = string(raw)
-			}
-			if info.psName != "" {
-				break
-			}
 		}
 	}
 	info.ok = true

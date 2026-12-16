@@ -84,11 +84,11 @@ func (w *Writer) encodeImage(pix []byte, stride int, r image.Rectangle, interp b
 			md = append(md, "/Interpolate true"...)
 		}
 		md = fmt.Appendf(md, "/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent 8/Columns %d>>", iw)
-		w.o.stream(m, md, alpha, false)
+		w.o.stream(m, md, alpha)
 		d = fmt.Appendf(d, "/SMask %d 0 R", m)
 	}
 	d = fmt.Appendf(d, "/DecodeParms<</Predictor 15/Colors 3/BitsPerComponent 8/Columns %d>>", iw)
-	w.o.stream(n, d, rgb, false)
+	w.o.stream(n, d, rgb)
 	return n
 }
 

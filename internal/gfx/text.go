@@ -84,13 +84,11 @@ type FontSource interface {
 	Font
 	// FontSource returns the bytes of the font file the face comes from
 	// (nil when they are not available; shared, they must not be
-	// modified), the index of the face in it (0 unless the file is a
-	// collection), and the variation coordinates of the instance,
-	// normalized to [-1, 1] per axis in the order of the fvar table (nil
-	// at the default instance). The outlines of GlyphOutline may differ
-	// from those of the file: they are the instance's, and they include
-	// any synthesized bold or slant.
-	FontSource() (data []byte, index int, coords []float32)
+	// modified) and the index of the face in it (0 unless the file is a
+	// collection). The outlines of GlyphOutline may differ from those of
+	// the file: they are the variation instance's, and they include any
+	// synthesized bold or slant.
+	FontSource() (data []byte, index int)
 	// Advance returns the advance width of glyph g in em, as shaping
 	// lays it out.
 	Advance(g GlyphID) float32

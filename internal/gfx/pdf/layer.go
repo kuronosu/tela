@@ -83,7 +83,7 @@ func (p *painter) layer(i, j int) {
 	sp.base, sp.root, sp.rootCTM = p.base, i, p.ctm
 	sp.run(i+1, j)
 	form := p.w.o.alloc()
-	p.w.o.stream(form, formDict(lb, "DeviceRGB", &sp.res), sp.b, false)
+	p.w.o.stream(form, formDict(lb, "DeviceRGB", &sp.res), sp.b)
 
 	var e []byte
 	if c.Blend != gfx.SrcOver {
@@ -148,7 +148,7 @@ func (p *painter) softMask(m gfx.Mask) string {
 	sp.cull = false
 	sp.run(0, m.List.Len())
 	form := p.w.o.alloc()
-	p.w.o.stream(form, formDict(m.List.Bounds(), "DeviceRGB", &sp.res), sp.b, false)
+	p.w.o.stream(form, formDict(m.List.Bounds(), "DeviceRGB", &sp.res), sp.b)
 	s := "Alpha"
 	if m.Mode == gfx.MaskLuminance {
 		s = "Luminosity"
