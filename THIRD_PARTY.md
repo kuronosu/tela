@@ -352,6 +352,20 @@ their original copyright notice. Add one section per source project.
 - **Used in:** `internal/audio/vorbis/`
 - **Notes:** Ported: the decoding of the packets of Vorbis (bit reader, codebooks, floors of type 0 and 1, residues, coupling, window) and the inverse MDCT, which is after stb_vorbis by Sean Barrett (public domain). Each file keeps the copyright notice. Diverges: the headers are checked (codebooks of no entries or dimensions, overfull codes, indices of books, floors, residues, submaps, mappings and channels that do not exist, books without vectors where vectors are read, floors with two points in one place, block sizes) and their tables are limited, where upstream panicked or allocated gigabytes; codewords are assigned as libvorbis does, with a table of 9 bits; floors of type 0 are corrected (four mistakes, see `floor0.go`); a packet that ends early counts up to there; nothing is allocated per packet; the overlap is per channel and by the sizes of the blocks.
 
+## pion/opus (dependency)
+
+- **Source:** https://github.com/pion/opus (v0.2.0)
+- **License:** MIT, Copyright (c) 2026 The Pion community; parts are after libopus, BSD-2-Clause and BSD-3-Clause (Copyright Xiph.Org Foundation, Skype Limited, CSIRO, Jean-Marc Valin, Gregory Maxwell, Mark Borgerding)
+- **Used in:** `internal/audio/opus/`
+- **Notes:** A Go module dependency, not vendored, with no dependencies of its own in a build (its tests use testify). Decodes the packets of one or two channels; the container, the streams of more channels, the gain and the choice of what to conceal are Tela's.
+
+## libopus opus_compare (ported test code)
+
+- **Source:** https://gitlab.xiph.org/xiph/opus (tag v1.6.1, `src/opus_compare.c`)
+- **License:** BSD-2-Clause, Copyright (c) 2011-2012 Xiph.Org Foundation, Mozilla Corporation
+- **Used in:** `internal/audio/opus/compare_test.go`
+- **Notes:** The quality measure of the test vectors of RFC 8251, for 48 kHz, with a fast Fourier transform in place of the sums. Keeps the copyright notice. The vectors (https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz) are not vendored: `TestVectors` reads them from the user cache.
+
 ## modernc.org/sqlite (dependency of examples/notes)
 
 - **Source:** https://gitlab.com/cznic/sqlite (v1.62.0), SQLite translated to Go; it pulls `modernc.org/libc`, `modernc.org/mathutil` and `modernc.org/memory` (BSD-3-Clause, Copyright (c) The Sqlite, Libc, Mathutil and Memory Authors), `github.com/google/uuid` (BSD-3-Clause, Google LLC), `github.com/remyoudompheng/bigfft` (BSD-3-Clause, The Go Authors), `github.com/mattn/go-isatty` and `github.com/dustin/go-humanize` and `github.com/ncruces/go-strftime` (MIT)
