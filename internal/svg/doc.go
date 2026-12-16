@@ -246,12 +246,13 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	if d.hasViewBox {
 		c.rootRect = d.viewBox
 	}
-	if t, ok := ownTransform(root); ok && t != gfx.Identity {
+	if ct, ok := ownTransform(root); ok && ct != (cssTransform{t: gfx.Identity}) {
 		// usvg: the root's origin is resolved against its size, and is
 		// 50% 50% by default (CSS's initial value; other elements have
 		// no layout box, so theirs is 0 0).
 		sz := d.Size()
 		svp := viewport{sz.W, sz.H}
+		t := ct.in(sz.W, sz.H)
 		f := st.fonts()
 		o := [2]length{{50, uPercent}, {50, uPercent}}
 		if rd.hasOrigin {
