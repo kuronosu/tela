@@ -41,7 +41,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
-- Where contours of one path overlap (strokes that cross themselves, variable fonts' glyphs), edges have the coverage of their union, as Chromium, instead of being too dark or leaving a gap. Strokes cost the CPU rasterizer about 19% more (ADR-325).
+- Where contours of one path overlap (strokes that cross themselves, variable fonts' glyphs), edges have the coverage of their union, as Chromium, instead of being too dark or leaving a gap. Strokes cost the CPU rasterizer about 7% more, and dense chart lines up to 5 times as much (ADR-325, ADR-337).
 - A mask holding a backdrop filter, or a filter with a huge blur, no longer allocates a surface far beyond the window, which could exhaust the memory.
 - A canvas's huge `ClearRect` under a turned, uneven transform clears to the pixel.
 
