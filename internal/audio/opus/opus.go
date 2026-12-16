@@ -22,8 +22,9 @@ const (
 	rate      = 48000
 	maxFrames = rate * 120 / 1000 // of a packet
 	// warmup is what is decoded before the target of a seek for the state of
-	// the decoder to converge (RFC 7845, 4.6).
-	warmup = rate * 80 / 1000
+	// the decoder to converge. RFC 7845, 4.6, asks for 80 ms at least; with
+	// twice that a hybrid stream comes about 18 times closer.
+	warmup = rate * 160 / 1000
 )
 
 var errHeader = fmt.Errorf("opus: %w: the headers are damaged", pcm.ErrFormat)
@@ -35,7 +36,7 @@ var errHeader = fmt.Errorf("opus: %w: the headers are damaged", pcm.ErrFormat)
 // and 255 (up to 8 without positions, given in their order).
 //
 // After a seek the samples are not bit for bit the ones that decoding from
-// the start gives there: the decoder has 80 ms to come close to its state.
+// the start gives there: the decoder has 160 ms to come close to its state.
 func NewDecoder(r io.Reader) (pcm.Decoder, error) {
 	d, err := ogg.NewDecoder(r, new(stream))
 	if err != nil {

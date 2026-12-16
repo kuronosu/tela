@@ -180,9 +180,9 @@ func TestChannels(t *testing.T) {
 }
 
 // After a seek Vorbis gives the same samples, and Opus close ones: it has
-// 80 ms to come to the state it would have. The bound is the one of the
+// 160 ms to come to the state it would have. The bound is the one of the
 // steady tones of the fixtures, which SILK predicts from far behind, with an
-// RMS level of 0.09 to 0.14: from the start of the samples given, -18 dB of
+// RMS level of 0.09 to 0.14: from the start of the samples given, -38 dB of
 // it at worst.
 func TestSeek(t *testing.T) {
 	eachFixture(t, func(t *testing.T, f *fixture, data []byte) {
@@ -229,8 +229,8 @@ func TestSeek(t *testing.T) {
 		}
 		if f.isOpus() {
 			t.Logf("the largest difference is %.2g, the RMS one of 62 ms %.2g", worst, worstRMS)
-			if worst > .07 || worstRMS > .012 {
-				t.Error("want up to 0.07 and 0.012")
+			if worst > .005 || worstRMS > .0015 {
+				t.Error("want up to 0.005 and 0.0015")
 			}
 		}
 		for _, at := range []int64{f.frames, f.frames + 1e9} {
