@@ -98,11 +98,6 @@ func (p *placedText) addBBox(r gfx.Rect) {
 
 func deg2rad(a float32) float32 { return float32(float64(a) * math.Pi / 180) }
 
-// rotateAt is a rotation by deg degrees around (x, y).
-func rotateAt(deg, x, y float32) gfx.Affine {
-	return gfx.Translate(x, y).Mul(gfx.Rotate(deg2rad(deg))).Mul(gfx.Translate(-x, -y))
-}
-
 // layoutText lays out d with the conversion's fonts.
 func (c *conv) layoutText(d *textDesc) *placedText {
 	out := &placedText{}
@@ -140,7 +135,7 @@ func (c *conv) layoutText(d *textDesc) *placedText {
 		}
 		textT := gfx.Identity
 		if d.vertical && ch.path == nil {
-			textT = rotateAt(90, x, y)
+			textT = gfx.RotateAbout(deg2rad(90), gfx.Pt(x, y))
 		}
 		bySpan := clustersBySpan(ch, clusters)
 		for si := range ch.spans {
@@ -183,7 +178,7 @@ func (c *conv) layoutText(d *textDesc) *placedText {
 					}
 				}
 			}
-			c.placeGlyphs(&ps, bySpan[si], clusters, spanT)
+			placeGlyphs(&ps, bySpan[si], clusters, spanT)
 			out.addBBox(spanBBox(bySpan[si], clusters, spanT))
 			out.spans = append(out.spans, ps)
 		}
@@ -235,12 +230,8 @@ func textStyleOf(sp *tspan) text.TextStyle {
 		st.Features = append(st.Features, text.Feature{Tag: "kern", Value: 0})
 	}
 	st.Numeric, _ = numericVariant(f.numeric)
-	for _, fs := range f.features {
-		st.Features = append(st.Features, text.Feature{Tag: fs.tag, Value: fs.value})
-	}
-	for _, v := range f.variation {
-		st.Variations = append(st.Variations, text.Variation{Tag: v.tag, Value: v.value})
-	}
+	st.Features = append(st.Features, f.features...)
+	st.Variations = slices.Clone(f.variation)
 	return st
 }
 
@@ -250,7 +241,7 @@ func textStyleOf(sp *tspan) text.TextStyle {
 func numericVariant(v string) (text.NumericVariant, bool) {
 	var n text.NumericVariant
 	var groups uint8
-	for _, f := range splitFields(v) {
+	for _, f := range strings.FieldsFunc(v, func(r rune) bool { return r < utf8.RuneSelf && isSpace(byte(r)) }) {
 		var bit text.NumericVariant
 		var group uint8
 		switch f {
@@ -285,22 +276,6 @@ func numericVariant(v string) (text.NumericVariant, bool) {
 		n |= bit
 	}
 	return n, groups != 0 || strings.TrimSpace(v) == "normal"
-}
-
-func splitFields(s string) []string {
-	var out []string
-	start := -1
-	for i := 0; i <= len(s); i++ {
-		if i == len(s) || isSpace(s[i]) {
-			if start >= 0 {
-				out = append(out, s[start:i])
-				start = -1
-			}
-		} else if start < 0 {
-			start = i
-		}
-	}
-	return out
 }
 
 // shapeChunk shapes the text of chunk ch of d and returns its clusters in
@@ -391,7 +366,7 @@ func applyWritingMode(clusters []tcluster) {
 		cl := &clusters[i]
 		mid := float32(cl.ascent+cl.descent) / 2
 		if upright(cl.r) {
-			cl.pathT = gfx.Translate(0, mid).Mul(rotateAt(-90, cl.width/2, -mid))
+			cl.pathT = gfx.Translate(0, mid).Mul(gfx.RotateAbout(deg2rad(-90), gfx.Pt(cl.width/2, -mid)))
 			cl.ascent, cl.descent = cl.width/2, -cl.width/2
 		} else {
 			cl.t = cl.t.Mul(gfx.Translate(0, mid))
@@ -401,19 +376,16 @@ func applyWritingMode(clusters []tcluster) {
 
 // upright reports whether r is upright in vertical text.
 func upright(r rune) bool {
-	lo, hi := 0, len(uprightRanges)
-	for lo < hi {
-		m := (lo + hi) / 2
+	_, ok := slices.BinarySearchFunc(uprightRanges[:], r, func(u [2]rune, r rune) int {
 		switch {
-		case r < uprightRanges[m][0]:
-			hi = m
-		case r > uprightRanges[m][1]:
-			lo = m + 1
-		default:
-			return true
+		case r < u[0]:
+			return 1
+		case r > u[1]:
+			return -1
 		}
-	}
-	return false
+		return 0
+	})
+	return ok
 }
 
 // noSpacing are the scripts letter-spacing does not apply to (cursive
@@ -726,7 +698,7 @@ func spanBBox(idx []int, clusters []tcluster, spanT gfx.Affine) gfx.Rect {
 // placeGlyphs adds the glyphs of the clusters idx of a span to ps: one run
 // per face for the clusters that are only moved, one per cluster for those
 // turned, scaled or on a path.
-func (c *conv) placeGlyphs(ps *placedSpan, idx []int, clusters []tcluster, spanT gfx.Affine) {
+func placeGlyphs(ps *placedSpan, idx []int, clusters []tcluster, spanT gfx.Affine) {
 	var cur *placedRun
 	var runIdx []int // the clusters of cur
 	done := func() {

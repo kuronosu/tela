@@ -38,7 +38,7 @@ func (t *cssTransform) in(w, h float32) gfx.Affine {
 // it has one that is not the identity. vp and f resolve lengths; box
 // returns the bounding box of e in its own space, or is nil where
 // transform-box is ignored.
-func (c *conv) elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)) (gfx.Affine, bool) {
+func elemTransform(e *element, vp viewport, f fonts, box func() (gfx.Rect, bool)) (gfx.Affine, bool) {
 	t, ok := ownTransform(e)
 	if !ok {
 		return gfx.Identity, false
@@ -292,7 +292,11 @@ func flatTransform(name string, a []float32, units []string) (string, []float32,
 			case 10, 14: // the scale and the translation along z
 				continue
 			}
-			if v != 0 && (i != 15 || v != 1) || i == 15 && v != 1 || units[i] != "" {
+			want := float32(0)
+			if i == 15 {
+				want = 1
+			}
+			if v != want || units[i] != "" {
 				return name, a, units, false
 			}
 		}

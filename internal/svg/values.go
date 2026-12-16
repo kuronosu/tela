@@ -338,6 +338,17 @@ func parseAspect(s string) (aspect, bool) {
 	return a, true
 }
 
+// aspectOf returns the preserveAspectRatio of e, the default when it is
+// missing or invalid.
+func aspectOf(e *element) aspect {
+	if v, ok := e.attr("preserveAspectRatio"); ok {
+		if a, ok := parseAspect(v); ok {
+			return a
+		}
+	}
+	return defaultAspect
+}
+
 func alignOf(s string) (uint8, bool) {
 	switch s {
 	case "Min":
