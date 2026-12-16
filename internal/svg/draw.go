@@ -74,6 +74,8 @@ type drawer struct {
 	// rel maps the current space into the user space of the nearest
 	// context element (context.go).
 	rel gfx.Affine
+	// tiles are the tiles recorded with opts (patPaint).
+	tiles map[*patRes]*gfx.Tile
 }
 
 // record draws n into a new list, with the root color rc. defaultRC is
