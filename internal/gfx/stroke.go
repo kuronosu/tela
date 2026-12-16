@@ -314,12 +314,9 @@ type subpath struct {
 	dotDir v2
 }
 
-// pathSubpaths converts p to float64 subpaths. A Close adds the closing line
-// when the subpath does not end at its start.
-func pathSubpaths(p Path) []subpath { return appendSubpaths(nil, p) }
-
-// appendSubpaths is pathSubpaths appending to subs, whose elements beyond
-// its length lend their storage to the new ones.
+// appendSubpaths appends the subpaths of p, in float64, to subs, whose
+// elements beyond its length lend their storage to the new ones. A Close
+// adds the closing line when the subpath does not end at its start.
 func appendSubpaths(subs []subpath, p Path) []subpath {
 	cur := -1
 	add := func(at Point) {

@@ -27,10 +27,6 @@ const (
 // curve and the polyline that replaces it before rasterization.
 var FlattenTolerance float32 = 0.1
 
-// fix snaps a device coordinate, already clamped to ±coordLimit, to the
-// fixed-point grid (round half up). v*one is exact.
-func fix(v float64) int64 { return int64(math.Floor(v*one + 0.5)) }
-
 // cov8 converts an area in units of 1/65536 square pixels (0..65536) to an
 // 8-bit coverage, rounding to nearest.
 func cov8(a int64) uint8 { return uint8((a*255 + 1<<15) >> 16) }
@@ -211,7 +207,7 @@ func clampLim(x float64) float64 { return min(max(x, -coordLimit), coordLimit) }
 
 // addFixed snaps a line inside the box and stores it as an edge.
 func (f *pathFiller) addFixed(x0, y0, x1, y1 float64) {
-	e := edge{x0: fix(x0), y0: fix(y0), x1: fix(x1), y1: fix(y1), dir: 1}
+	e := edge{x0: Snap(x0), y0: Snap(y0), x1: Snap(x1), y1: Snap(y1), dir: 1}
 	if e.y0 == e.y1 {
 		return
 	}

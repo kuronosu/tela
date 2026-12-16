@@ -27,6 +27,33 @@ const ShadowCutoff = shadowK
 // shadow below it is the shape's coverage, unblurred.
 const MinSigma = sigmaMin
 
+// PathTolerance returns the local-space flattening tolerance that keeps
+// the device-space error of a path under m within FlattenTolerance. ok is
+// false for a degenerate or non-finite m.
+func PathTolerance(m *gfx.Affine) (tol float32, ok bool) {
+	// The Frobenius norm bounds the largest stretch of m (and is at most
+	// sqrt(2) times it). The squares are exact products.
+	a, b, c, d := float64(m[0]), float64(m[1]), float64(m[2]), float64(m[3])
+	norm := math.Sqrt(a*a + b*b + c*c + d*d)
+	if !(norm > 0) || math.IsInf(norm, 0) {
+		return 0, false
+	}
+	return float32(float64(FlattenTolerance) / norm), true
+}
+
+// Snap snaps a device coordinate, already clamped to a range that keeps it
+// exact, to the fixed-point grid of fills, 1/256 of a pixel (round half
+// up). v*one is exact.
+func Snap(v float64) int64 { return int64(math.Floor(v*one + 0.5)) }
+
+// Inside reports whether the winding w is inside under rule.
+func Inside[W int32 | int64](w W, rule gfx.FillRule) bool {
+	if rule == gfx.EvenOdd {
+		return w&1 != 0
+	}
+	return w != 0
+}
+
 // Ramp is the color lookup of a gradient's stops, the one the rasterizer
 // paints with (see the comment at the top of gradient.go): one table of
 // RampSize premultiplied RGBA8 colors per segment, a segment being two
