@@ -257,3 +257,31 @@ func TestPaperNames(t *testing.T) {
 		}
 	}
 }
+
+func TestPortalSetup(t *testing.T) {
+	wmm, hmm := 210.0, 297.0
+	a4 := platform.PrintSize{W: wmm * platform.PointsPerMM, H: hmm * platform.PointsPerMM}
+	w, h := dbus.MakeVariant(wmm), dbus.MakeVariant(hmm)
+	landscape := dbus.MakeVariant("landscape")
+	for name, tc := range map[string]struct {
+		v    dbus.Variant
+		want platform.PageSetup
+	}{
+		"complete": {dbus.MakeVariant(map[string]dbus.Variant{"Width": w, "Height": h, "Orientation": landscape}),
+			platform.PageSetup{Paper: a4, Orientation: platform.OrientationLandscape}},
+		// A portal may leave any key out: what is there counts.
+		"empty": {dbus.MakeVariant(map[string]dbus.Variant{}), platform.PageSetup{Orientation: platform.OrientationPortrait}},
+		"no orientation": {dbus.MakeVariant(map[string]dbus.Variant{"Width": w, "Height": h}),
+			platform.PageSetup{Paper: a4, Orientation: platform.OrientationPortrait}},
+		"no height": {dbus.MakeVariant(map[string]dbus.Variant{"Width": w, "Orientation": landscape}),
+			platform.PageSetup{Orientation: platform.OrientationLandscape}},
+		"another type": {dbus.MakeVariant("A4"), platform.PageSetup{}},
+		"missing":      {dbus.Variant{}, platform.PageSetup{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := portalSetup(tc.v); got != tc.want {
+				t.Errorf("portalSetup = %+v, want %+v", got, tc.want)
+			}
+		})
+	}
+}
