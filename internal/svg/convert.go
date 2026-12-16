@@ -698,7 +698,7 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
 	}
 	sh.stroke0 = strokeStyle(st, vp)
-	if v, ok := e.attr("pathLength"); ok && len(sh.stroke0.Dashes) > 0 {
+	if v, ok := e.attr("pathLength"); ok && len(sh.stroke0.Dashes) > 0 && c.addWork(measureWork*len(path.Points())) {
 		// The author's length of the path scales the dashes (SVG 2); zero
 		// draws the stroke without dashes, as Chromium does.
 		if n, ok := parseNumber(v); ok && n >= 0 {

@@ -1,8 +1,9 @@
 package svg
 
 import (
-	"errors"
 	"math"
+	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -182,11 +183,76 @@ func TestTextTreeCache(t *testing.T) {
 	}
 }
 
+// TestTextLimits: the text beyond the limits is not drawn; the rest of the
+// document is.
 func TestTextLimits(t *testing.T) {
-	big := strings.Repeat("ab ", maxTextChars/3+1)
-	_, err := Parse([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><text>` + big + `</text></svg>`))
-	if !errors.Is(err, ErrTooComplex) {
-		t.Errorf("%d characters: err %v, want ErrTooComplex", len(big), err)
+	for _, c := range []struct{ name, big string }{
+		{"one text", `<text>` + strings.Repeat("ab ", maxTextChars/3+1) + `</text>`},
+		{"trefs", `<defs><text id="t">` + strings.Repeat("ab ", 1000) + `</text></defs><text>` + strings.Repeat(`<tref href="#t"/>`, 5000) + `</text>`},
+		{"chunks", `<text x="` + strings.Repeat("1 ", maxTextChars/8) + `">` + strings.Repeat("ab ", maxTextChars/20) + `</text>`},
+	} {
+		d, err := Parse([]byte(svgDoc(`<text y="20">first</text>` + c.big + `<rect width="5" height="5"/>`)))
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		l := d.Record(Options{Fonts: stdFonts()})
+		if got := l.String(); l.Len() != 2 || !strings.Contains(got, "DrawGlyphRun") || !strings.Contains(got, "FillPath") {
+			t.Errorf("%s: %d commands, want the first text and the rectangle", c.name, l.Len())
+		}
+	}
+}
+
+// TestTextLinear: laying out a long text allocates in proportion to it.
+func TestTextLinear(t *testing.T) {
+	const n = 20000
+	for _, c := range []struct{ name, body string }{
+		{"one chunk", `<text font-size="1">` + strings.Repeat("hello wor ", n/10) + `</text>`},
+		{"spans", `<text font-size="1">` + strings.Repeat(`<tspan fill="red">hello wor </tspan>`, n/10) + `</text>`},
+	} {
+		d := parseText(t, c.body)
+		fonts := stdFonts()
+		d.Record(Options{Fonts: fonts, FontsGen: 1})
+		var m0, m1 runtime.MemStats
+		runtime.ReadMemStats(&m0)
+		d.Record(Options{Fonts: fonts, FontsGen: 2})
+		runtime.ReadMemStats(&m1)
+		if per := (m1.TotalAlloc - m0.TotalAlloc) / n; per > 4000 {
+			t.Errorf("%s: %d bytes allocated per character", c.name, per)
+		}
+	}
+}
+
+// TestTextOfRuns: the glyph runs carry the text they show, also where the
+// glyphs are placed one by one or drawn as paths.
+func TestTextOfRuns(t *testing.T) {
+	for _, c := range []struct {
+		body string
+		want []string
+	}{
+		{`<text y="20">Total revenue 2024</text>`, []string{"Total revenue 2024"}},
+		{`<text y="20">ab<tspan fill="red">cd</tspan></text>`, []string{"ab", "cd"}},
+		{`<text y="20" rotate="10">ab</text>`, []string{"a", "b"}},
+		{`<text y="20">שלום</text>`, []string{"שלום"}},
+		{`<text y="20" stroke="red">ab</text>`, []string{"ab"}},
+		{`<linearGradient id="g"><stop stop-color="red"/><stop offset="1"/></linearGradient><text y="20" fill="url(#g)">ab</text>`, []string{"ab"}},
+	} {
+		var got []string
+		for _, r := range glyphRuns(t, parseText(t, c.body), Options{Fonts: stdFonts()}) {
+			got = append(got, r.Text)
+			for i, g := range r.Glyphs {
+				// The clusters of these texts are characters.
+				if rs := []rune(r.Text); len(rs) == len(r.Glyphs) && g.Cluster != int32(len(string(rs[:i]))) && !strings.HasPrefix(r.Text, "ש") {
+					t.Errorf("%s: glyph %d has cluster %d", c.body, i, g.Cluster)
+				}
+			}
+			if pathed := strings.Contains(c.body, "stroke=") || strings.Contains(c.body, "url("); r.TextOnly != pathed || pathed != (r.Paint == gfx.Paint(gfx.Transparent)) {
+				t.Errorf("%s: TextOnly %v, paint %v", c.body, r.TextOnly, r.Paint)
+			}
+		}
+		if !slices.Equal(got, c.want) {
+			t.Errorf("%s: texts %q, want %q", c.body, got, c.want)
+		}
 	}
 }
 

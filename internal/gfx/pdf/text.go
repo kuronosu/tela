@@ -32,7 +32,8 @@ type glyphFormKey struct {
 // run is marked with its ActualText too.
 func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 	col, solid := run.Paint.(gfx.Color)
-	if solid && !(col.A > 0) {
+	hidden := solid && !(col.A > 0)
+	if hidden && !(run.TextOnly && run.Text != "") {
 		return // a transparent text color hides color glyphs too
 	}
 	fg := gfx.Transparent
@@ -59,6 +60,9 @@ func (p *painter) glyphRun(i int, run gfx.DrawGlyphRun) {
 		if texts[k] != "" && !f.setText(cid, texts[k]) {
 			conflict = true
 		}
+	}
+	if hidden { // text only
+		anyOutline, anyColor = false, false
 	}
 	s := f(run.Size)
 	if !(s > 0) {
