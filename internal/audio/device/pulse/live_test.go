@@ -225,12 +225,15 @@ func TestLivePlay(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	elapsed := liveStereo.Frames(time.Since(start))
-	if last < elapsed-liveStereo.Frames(150*time.Millisecond) || last > elapsed {
+	// A null sink tells of no delay, and it has the cycle it plays: the
+	// position is ahead by that.
+	const cycle = 25 * time.Millisecond
+	if last < elapsed-liveStereo.Frames(150*time.Millisecond) || last > elapsed+liveStereo.Frames(cycle) {
 		t.Errorf("after %d frames of time the position is %d", elapsed, last)
 	}
 
 	// What the monitor captured at the time of a position is the frame of that
-	// number, give or take the cycle of the server's that it does not tell of.
+	// number, give or take that cycle.
 	lo, hi := time.Hour, -time.Hour
 	rec.mu.Lock()
 	for _, m := range moments {
@@ -241,7 +244,7 @@ func TestLivePlay(t *testing.T) {
 	}
 	rec.mu.Unlock()
 	t.Logf("the position is from %v to %v off what is heard", lo, hi)
-	if lo < -25*time.Millisecond || hi > 25*time.Millisecond {
+	if lo < -cycle || hi > cycle {
 		t.Error("the position is not what is heard")
 	}
 
