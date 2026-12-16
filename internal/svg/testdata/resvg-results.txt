@@ -717,7 +717,7 @@ painting/context/on-shape-with-zero-size-bbox	pass	mean=0.004 bad=0.000%
 painting/context/with-gradient-and-gradient-transform	pass	mean=0.033 bad=0.000%
 painting/context/with-gradient-in-nested-use	pass	mean=0.026 bad=0.000%
 painting/context/with-gradient-in-use	pass	mean=0.051 bad=0.000%
-painting/context/with-gradient-on-marker	pass	mean=0.026 bad=0.000%
+painting/context/with-gradient-on-marker	pass	mean=0.027 bad=0.000%
 painting/context/with-gradient-on-text-decoration-in-use	pass	mean=0.077 bad=0.000%
 painting/context/with-pattern-and-transform-in-use	pass	mean=0.172 bad=0.000%
 painting/context/with-pattern-in-use	pass	mean=0.592 bad=0.023%
