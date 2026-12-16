@@ -280,7 +280,7 @@ tela snapshot --pdf out.pdf [--dark] [--preview NAME] <pkg>
 | `--film SPAN` | Film the first `SPAN` (`600ms`, `1.5s`) of the app's clock instead of a still: see [Film](#film) |
 | `--every DUR` | With `--film`: the time between frames (default `50ms`, at least `1ms`) |
 | `--apng file` | With `--film`: also write every frame as an animated PNG |
-| `--pdf file` | Write the screen laid out on Letter pages without margins as a PDF instead of a PNG, as `tela.ExportPDF` does: the `print:` classes apply; light unless `--dark`, the `App` or the preview sets a color scheme |
+| `--pdf file` | Write the screen laid out on Letter pages without margins as a PDF instead of a PNG, as `tela.ExportPDF` does: the `print:` classes apply; light unless `--dark`, the `App` or the preview sets a color scheme. Without `-o`, `--film`, `--size` or `--scale` |
 | `--click LOC`, `--hover LOC`, `--press KEY` | With `--film`: film what that action starts instead of the mount |
 
 ```bash
