@@ -95,14 +95,14 @@ func TestPDFText(t *testing.T) {
 			t.Errorf("pdffonts: a font is not embedded: %s", line)
 		}
 	}
+	testPDFArabic(t)
 }
 
-// Glyphs that show several letters (the forms of beh, teh and noon without
-// their dots, lam and alef) keep each one's text, in logical order.
-func TestPDFTextArabic(t *testing.T) {
-	if _, err := exec.LookPath("pdftotext"); err != nil {
-		t.Skip("needs pdftotext (poppler-utils)")
-	}
+// testPDFArabic: glyphs that show several letters (the forms of beh, teh
+// and noon without their dots, lam and alef) keep each one's text, in
+// logical order.
+func testPDFArabic(t *testing.T) {
+	t.Helper()
 	for _, s := range []string{
 		"لغة البرمجة جو هي لغة سريعة وبسيطة",
 		"السلام عليكم ورحمة الله وبركاته",
