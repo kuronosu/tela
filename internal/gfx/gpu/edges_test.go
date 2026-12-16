@@ -930,6 +930,47 @@ func TestEdgeSums(t *testing.T) {
 	}
 }
 
+// TestEdgeBoxSums bounds what the pixels of a turned shape sum: one of few
+// edges whose bounding box is mostly empty is one piece along its longest
+// edge, and a panel of 2400 x 1200 px with small corners summed 92 million
+// edges in it, 14 ms a frame on the UHD 630. A long line stays one piece.
+func TestEdgeBoxSums(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		w, h   float32
+		radius float32
+		one    bool
+	}{
+		{"a line", 2400, 3, 0, true},
+		{"a wide line", 2400, 40, 0, true},
+		{"a panel", 2400, 1200, 0, false},
+		{"a panel with corners", 2400, 1200, 8, false},
+		{"a card with corners", 600, 400, 8, false},
+	} {
+		for _, turn := range []float32{0.2, 0.5, 0.8} { // radians
+			var p gfx.Path
+			p.AddRRect(gfx.NewRRect(gfx.RectXYWH(1440-c.w/2, 900-c.h/2, c.w, c.h), c.radius))
+			b := gfx.NewBuilder()
+			b.FillPath(p.Transform(gfx.RotateAbout(turn, gfx.Pt(1440, 900))), gfx.NonZero, gfx.Black)
+			var e Encoder
+			f := e.Encode(b.Finish(), image.Pt(2880, 1800), Options{})
+			pieces, sums := 0, 0.0
+			for j := range instances(f) {
+				if head(f, j)[0]&FlagCoverEdges == FlagCoverEdges {
+					// The parallelogram the instance is drawn in.
+					x, y := floats(f, j, SlotShape), floats(f, j, SlotShape+1)
+					area := math.Abs(float64((x[2]-x[0])*(y[1]-x[1]) - (x[3]-x[1])*(y[0]-x[0])))
+					pieces, sums = pieces+1, sums+area*float64(slotInts(f, j, SlotTex)[1])
+				}
+			}
+			t.Logf("%-20s turned %.1f: %3d pieces, %6.0f thousand sums", c.name, turn, pieces, sums/1e3)
+			if uploads(f) != 0 || (pieces == 1) != c.one || sums > 1e6 {
+				t.Errorf("%s turned %v: %d pieces from edges sum %.0f edges, %d uploads; want one piece: %v, and at most a million sums", c.name, turn, pieces, sums, uploads(f), c.one)
+			}
+		}
+	}
+}
+
 // TestEdgesKept: a shape drawn from the boundary of its union keeps it, and
 // so does a monotone one of many edges; one the atlas draws stays there:
 // the frames after give the same instances
