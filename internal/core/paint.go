@@ -799,7 +799,16 @@ func (p *painter) paintStacked(bx *Box) {
 		// what is around: no culling inside.
 		p.cull = false
 	}
-	p.stackBody(bx)
+	if d := p.printDecorOf(bx); d != nil && d.spill {
+		// Each page filters its fragment of the box alone (print.go).
+		b := p.b
+		p.b = gfx.NewBuilder()
+		p.stackBody(bx)
+		d.body, p.b = p.b.Finish(), b
+		b.Marker(d.id + markBody)
+	} else {
+		p.stackBody(bx)
+	}
 	p.popEffects(pops)
 	p.cull = cull
 }

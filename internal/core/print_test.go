@@ -1004,6 +1004,71 @@ func TestPrintParallelFlows(t *testing.T) {
 	})
 }
 
+func TestPrintFilterSpill(t *testing.T) {
+	// What a filter draws out of a box (a drop shadow, a blur) shows below
+	// the page's part, in the room the break leaves, and not over what the
+	// next page starts with: the filter applies to the box's fragment on
+	// the page. Past the page's own end it goes on at the next page's top.
+	// Runs of Chromium 159's PDF (Skia's anti-aliased rows and its
+	// rounding, fe01fe for ff00ff, aside).
+	k := func(classes ...string) Node {
+		return block("120", append([]string{"w-1/2 bg-[#ff00ff]"}, classes...)...)
+	}
+	sp := block("100", "bg-[#cccccc]")
+	const red = " drop-shadow-[0_20px_0_#ff0000] "
+	for _, c := range []struct {
+		name         string
+		root         Node
+		page1, page2 []string
+	}{
+		{"a box that ends on the page", div(sp, block("150", "bg-[#0000ff]"+red), k()),
+			[]string{"300: 100-250 0000ff, 250-270 ff0000, 270-300 ffffff"}, []string{"100: 0-120 ff00ff", "300: 0-300 ffffff"}},
+		{"transformed", div(sp, block("150", "mx-[20px] translate-x-[10px] bg-[#0000ff]"+red), k()),
+			[]string{"385: 100-250 0000ff, 250-270 ff0000, 270-300 ffffff"}, []string{"100: 0-120 ff00ff", "385: 0-300 ffffff"}},
+		{"on what is in it", div(sp, div(Class(red), k(), block("30", "w-1/2 bg-[#0000ff]")), k()),
+			[]string{"100: 100-220 ff00ff, 220-250 0000ff, 250-270 ff0000, 270-300 ffffff"}, []string{"100: 0-120 ff00ff, 120-300 ffffff"}},
+		{"split, without a background", div(sp, div(Class(red), k(), k(), k())),
+			[]string{"100: 100-220 ff00ff, 220-240 ff0000, 240-300 ffffff"}, []string{"100: 0-240 ff00ff, 240-260 ff0000, 260-300 ffffff"}},
+		{"split, with a background", div(sp, div(Class("bg-[#0000ff]"+red), k(), k(), k())),
+			[]string{"100: 100-220 ff00ff, 220-300 0000ff", "300: 100-300 0000ff"}, []string{"100: 0-240 ff00ff, 240-260 ff0000", "300: 0-240 0000ff, 240-260 ff0000"}},
+		{"one in another, translucent", div(sp, div(Class("drop-shadow-[0_20px_0_rgb(255_0_0/50%)]"), k("drop-shadow-[0_10px_0_rgb(0_0_255/50%)]"), k(), k())),
+			[]string{"100: 100-220 ff00ff, 220-230 7f3fbf, 230-240 ff7f7f, 240-250 ffbfbf, 250-300 ffffff"}, []string{"100: 0-240 ff00ff, 240-260 ff7f7f, 260-300 ffffff"}},
+		{"in an item of a row", div(sp, div(Class("flex items-start"), div(Class("flex-1"), block("130", "bg-[#0000ff]"+red), block("120", "bg-[#ff00ff]")), div(Class("flex-1"), k(), k()))),
+			[]string{"100: 100-230 0000ff, 230-250 ff0000, 250-300 ffffff"}, []string{"100: 0-120 ff00ff, 120-300 ffffff"}},
+		{"around a broken row", div(sp, div(Class("flex items-start"+red), div(Class("flex-1"), k(), k(), k()), div(Class("flex-1"), k(), k())), block("10", "bg-[#000000] w-1/4")),
+			[]string{"50: 100-220 ff00ff, 220-240 ff0000, 240-300 ffffff", "250: 100-220 ff00ff, 220-240 ff0000, 240-300 ffffff"},
+			[]string{"50: 0-240 ff00ff, 240-260 ff0000", "250: 0-120 ff00ff, 120-140 ff0000, 140-300 ffffff"}},
+		{"over the page's end", div(block("270", "bg-[#cccccc]"), block("20", "bg-[#0000ff] drop-shadow-[0_30px_0_#ff0000]"), k()),
+			[]string{"300: 270-290 0000ff, 290-300 ffffff"}, []string{"100: 0-20 ff0000, 20-120 ff00ff", "300: 0-20 ff0000, 20-300 ffffff"}},
+	} {
+		pages := paginate(t, 400, 300, c.root)
+		if len(pages) != 2 {
+			t.Errorf("%s: %d pages, want 2", c.name, len(pages))
+			continue
+		}
+		wantRuns(t, c.name+", page 1", rasterPage(pages[0], 400, 300), c.page1...)
+		wantRuns(t, c.name+", page 2", rasterPage(pages[1], 400, 300), c.page2...)
+	}
+
+	// A blurred box split at 220 reads its fragment alone: nothing of the
+	// next page's, with no seam where the part and the fill below it meet,
+	// and it fades at the page's end, where the fragment ends.
+	pages := paginate(t, 400, 300, div(sp, div(Class("bg-[#0000ff] blur-[8px]"), k(), k(), k())))
+	img := rasterPage(pages[0], 400, 300)
+	at := func(y int) int { return int(img.RGBAAt(100, y).R) }
+	for y := 201; y < 240; y++ {
+		if d := at(y-1) - at(y); d < 0 || d > 20 {
+			t.Errorf("split blur: red goes from %d to %d at row %d, want a fade", at(y-1), at(y), y)
+		}
+	}
+	if c := at(260); c != 0 {
+		t.Errorf("split blur: red is %d at row 260, want 0: the background alone", c)
+	}
+	if c := at(299); c < 60 {
+		t.Errorf("split blur: red is %d at the page's end, want it faded to the paper", c)
+	}
+}
+
 func TestPrintAbsoluteAroundBrokenRow(t *testing.T) {
 	// An absolutely positioned box in the container of a row that breaks
 	// across pages belongs to the container, not to the items whose strips
