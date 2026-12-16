@@ -706,8 +706,8 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 // into the pieces of es, and finds the edges of those that overlap vis, or
 // of all when vis is empty. A shape of a few edges whose bounding box is
 // mostly empty, a line stroked across, is one piece drawn in a
-// parallelogram along it. It reports false for a shape of more than
-// maxEdgePieces pieces. The pieces, but for those outside vis left out,
+// parallelogram along it (orientedBox). It reports false for a shape of more
+// than maxEdgePieces pieces. The pieces, but for those outside vis left out,
 // depend on the shape only.
 func (r *resources) cutEdges(es *edgeShape, rel, vis image.Rectangle) bool {
 	s := &r.edge
@@ -966,12 +966,20 @@ func (e *Encoder) drawEdges(es *edgeShape, pe *paintEnc, st *state, org image.Po
 // is less than √2/2 from it.
 const boxMargin = 0.75
 
+// maxBoxSums is the most edges summed, over all its pixels, by a shape drawn
+// as one piece along its longest edge: 128 times what an instance more must
+// save (splitSums). A line has few pixels, 3,000 px of one 40 px wide half a
+// million sums; a panel turned by 30 degrees leaves as much of its bounding
+// box empty, and summed its 32 edges at each of its three million pixels,
+// where cutting it leaves half a million sums along its sides.
+const maxBoxSums = 128 * splitSums
+
 // orientedBox returns the corners, in the order of the strip quad.vert
 // draws and relative to the whole pixels of the shape's translation, of a
 // rectangle along the shape's longest edge that holds the center of every
 // pixel the shape touches, and whether it is enough smaller than rel
-// (whose pixels the shape spans) to be worth it: a line stroked across,
-// whose bounding box is mostly empty.
+// (whose pixels the shape spans) to be worth it, and its pixels sum few
+// edges: a line stroked across, whose bounding box is mostly empty.
 func (s *edgeScratch) orientedBox(rel image.Rectangle) (box [4][2]float64, ok bool) {
 	var dx, dy, best float64
 	for c := 0; c+1 < len(s.cont); c++ {
@@ -998,7 +1006,7 @@ func (s *edgeScratch) orientedBox(rel image.Rectangle) (box [4][2]float64, ok bo
 		t0, t1 = min(t0, v), max(t1, v)
 	}
 	s0, s1, t0, t1 = s0-boxMargin, s1+boxMargin, t0-boxMargin, t1+boxMargin
-	if (s1-s0)*(t1-t0) > 0.75*float64(rel.Dx()*rel.Dy()) {
+	if area := (s1 - s0) * (t1 - t0); area > 0.75*float64(rel.Dx()*rel.Dy()) || area*float64(len(s.edges)) > maxBoxSums {
 		return box, false
 	}
 	// The point at (u, v) is u*d + v*n, n = (-dy, dx).
