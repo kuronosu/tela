@@ -285,7 +285,8 @@ func appendArcMode(p *gfx.Path, p0 gfx.Point, rx, ry, phi float64, large, sweep 
 }
 
 // kurboArcs is the number of cubics kurbo's Arc::append_iter gives an arc
-// of radii rx, ry and sweep dt at usvg's tolerance, 0.1.
+// of radii rx, ry and sweep dt at usvg's tolerance, 0.1 (ported from kurbo
+// 0.13.1, arc.rs; Copyright 2019 the Kurbo Authors, Apache-2.0 OR MIT).
 func kurboArcs(rx, ry, dt float64) int {
 	nErr := max(math.Pow(1.1163*max(rx, ry)/0.1, 1.0/6), 3.999999)
 	return min(max(int(math.Ceil(nErr*math.Abs(dt)/(2*math.Pi))), 1), 64)

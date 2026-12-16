@@ -1,3 +1,13 @@
+// Copyright 2018 the Resvg Authors
+// Copyright 2022 the SVG Types Authors
+// SPDX-License-Identifier: Apache-2.0 OR MIT
+//
+// Ported from usvg 0.51.0: the angles of markers at the vertices of a path
+// (parser/marker.rs: calc_vertex_angles, start_tangent, end_tangent,
+// calc_angle, get_subpath_start, get_prev_vertex) and the paths of a rect
+// and an ellipse whose vertices they mark (parser/shapes.rs); from svgtypes
+// 0.16.2, parsePaintOrder (paint_order.rs). See THIRD_PARTY.md.
+
 package svg
 
 import (
