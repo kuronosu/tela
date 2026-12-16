@@ -37,11 +37,34 @@ import (
 // stuck while their items scroll under them (the next header covers the
 // previous one, as in a flat HTML list), and the list keeps the last
 // sticky item above its window mounted (virtual.go).
+//
+// On pages (print.go) a sticky box of the document stays where it is in
+// flow. One in a scroll container that prints what it shows sticks there as
+// in a window, and one in a container that overflows only sideways, whose
+// content has no scroll space, is placed where it sticks (stuckOnPaper).
 
-// isSticky reports whether bx is positioned sticky (the root never is).
+// isSticky reports whether bx is positioned sticky (the root never is) and
+// painted in a sticky scroll space.
 func isSticky(bx *Box) bool {
-	// On pages a sticky box stays where it is in flow (print.go).
-	return bx.pcs != nil && bx.pcs.Position == style.PositionSticky && bx != bx.tree.rootBox && bx.tree.pr == nil
+	if bx.pcs == nil || bx.pcs.Position != style.PositionSticky || bx == bx.tree.rootBox {
+		return false
+	}
+	if bx.tree.pr == nil {
+		return true
+	}
+	sb := stickyContainer(bx)
+	return sb != nil && sb != bx.tree.rootBox && sb.scr.chunked
+}
+
+// stuckOnPaper reports whether bx is a sticky box that a page shows at its
+// sticky offset without a sticky scroll space: its container overflows only
+// sideways (scroller.chunked).
+func stuckOnPaper(bx *Box) bool {
+	if bx.pcs.Position != style.PositionSticky {
+		return false
+	}
+	sb := stickyContainer(bx)
+	return sb != nil && !sb.scr.chunked
 }
 
 // stickySpace returns the sticky scroll space of bx, created on first use;
@@ -137,6 +160,9 @@ func (p *painter) stickyOffset(bx *Box, up *scroller) gfx.Point {
 		area := gfx.Rect{X0: port.X0, Y0: port.Y0, X1: port.X1 + s.max.X, Y1: port.Y1 + s.max.Y}
 		if s.rtl {
 			area.X0, area.X1 = port.X0-s.max.X, port.X1 // the content overflows to the left
+		}
+		if space != s {
+			area = area.Translate(-s.soff.X, -s.soff.Y) // placed at its offset, on paper
 		}
 		block = area.InsetEdges(sl.Padding.Left, sl.Padding.Top, sl.Padding.Right, sl.Padding.Bottom)
 	} else {

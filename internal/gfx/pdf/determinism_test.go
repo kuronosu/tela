@@ -27,7 +27,7 @@ func documentDigest(t *testing.T) uint64 {
 //
 // A change of the Writer's output changes it: record the new value after
 // looking at the documents (the viewer test).
-const wantDocumentDigest uint64 = 0xd537949b2922cb49
+const wantDocumentDigest uint64 = 0x1511fc94f47a3f63
 
 func TestDocumentDeterministic(t *testing.T) {
 	if got := documentDigest(t); got != wantDocumentDigest {

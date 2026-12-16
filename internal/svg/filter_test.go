@@ -1,7 +1,6 @@
 package svg
 
 import (
-	"errors"
 	"fmt"
 	"image"
 	"strings"
@@ -21,6 +20,7 @@ func TestFilters(t *testing.T) {
 		{"element", `<filter id="f"><feGaussianBlur stdDeviation="2"/><feOffset dx="3"/></filter>` + rect + ` filter="url(#f)"/>`, 1},
 		{"functions", rect + ` filter="blur(2px) drop-shadow(2px 2px 1px red) grayscale(50%)"/>`, 3},
 		{"list", `<filter id="f"><feFlood flood-color="red"/></filter>` + rect + ` filter="url(#f) invert(1) url(#f)"/>`, 3},
+		{"quoted references", `<filter id="f"><feFlood flood-color="red"/></filter>` + rect + ` style="filter:url('#f') url( &quot;#f&quot; )"/>`, 2},
 		{"empty group", `<filter id="f" filterUnits="userSpaceOnUse"><feFlood flood-color="red"/></filter><g filter="url(#f)"/>`, 1},
 		{"empty group, bounding box units", `<filter id="f"><feFlood flood-color="red"/></filter><g filter="url(#f)"/>`, 0},
 		{"missing reference", rect + ` filter="url(#nothing)"/>`, 0},
@@ -37,15 +37,17 @@ func TestFilters(t *testing.T) {
 }
 
 func TestFilterLimits(t *testing.T) {
-	// Primitives over all the graphs of a document.
+	// The filters of a document past the budget are left out, not the
+	// document; the others stay.
 	flood := strings.Repeat(`<feFlood/>`, 100)
 	many := `<filter id="f">` + strings.Repeat(flood, 11) + `</filter><rect width="1" height="1" filter="url(#f)"/>`
-	if _, err := Parse([]byte(svgDoc(many))); !errors.Is(err, ErrTooComplex) {
-		t.Errorf("many primitives: %v", err)
+	if got := dump(t, svgDoc(many), Options{}); strings.Contains(got, "graph(") || !strings.Contains(got, "FillPath") {
+		t.Errorf("a filter of many primitives:\n%s", got)
 	}
-	uses := `<filter id="f">` + flood + `</filter>` + strings.Repeat(`<rect width="1" height="1" filter="url(#f)"/>`, 11)
-	if _, err := Parse([]byte(svgDoc(uses))); !errors.Is(err, ErrTooComplex) {
-		t.Errorf("a filter used many times: %v", err)
+	full := `<filter id="f"><feGaussianBlur stdDeviation="1"/></filter>` + strings.Repeat(`<rect width="100" height="100" filter="url(#f)"/>`, 300)
+	got := dump(t, svgDoc(full), Options{})
+	if n, k := strings.Count(got, "graph("), strings.Count(got, "FillPath"); n < 50 || n > 150 || k != 300 {
+		t.Errorf("300 blurs over the whole document: %d filters on %d shapes", n, k)
 	}
 	// Huge values render, in bounded time, without panicking.
 	var sb strings.Builder

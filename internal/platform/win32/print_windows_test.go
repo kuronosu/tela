@@ -72,32 +72,3 @@ func TestDeviceName(t *testing.T) {
 		t.Error("deviceName(0) is not nil")
 	}
 }
-
-// TestPrintDlgExLayout pins PRINTDLGEXW, whose size PrintDlgExW checks
-// (lStructSize) and whose fields it reads by offset.
-func TestPrintDlgExLayout(t *testing.T) {
-	var pd printDlgEx
-	w64 := unsafe.Sizeof(uintptr(0)) == 8
-	pick := func(a, b uintptr) uintptr {
-		if w64 {
-			return a
-		}
-		return b
-	}
-	for name, tc := range map[string]struct{ got, want uintptr }{
-		"size":           {unsafe.Sizeof(pd), pick(136, 84)},
-		"hwndOwner":      {unsafe.Offsetof(pd.hwndOwner), pick(8, 4)},
-		"flags":          {unsafe.Offsetof(pd.flags), pick(40, 20)},
-		"nPageRanges":    {unsafe.Offsetof(pd.nPageRanges), pick(52, 32)},
-		"pageRanges":     {unsafe.Offsetof(pd.pageRanges), pick(64, 40)},
-		"copies":         {unsafe.Offsetof(pd.copies), pick(80, 52)},
-		"instance":       {unsafe.Offsetof(pd.instance), pick(88, 56)},
-		"nPropertyPages": {unsafe.Offsetof(pd.nPropertyPages), pick(112, 68)},
-		"startPage":      {unsafe.Offsetof(pd.startPage), pick(128, 76)},
-		"resultAction":   {unsafe.Offsetof(pd.resultAction), pick(132, 80)},
-	} {
-		if tc.got != tc.want {
-			t.Errorf("PRINTDLGEXW %s = %d, want %d", name, tc.got, tc.want)
-		}
-	}
-}

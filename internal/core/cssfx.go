@@ -168,7 +168,7 @@ func (p *painter) maskText(bx *Box) {
 	}
 	clipped := clipsOverflow(bx.pcs) && p.pushOverflowClip(bx)
 	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && bx.pcs.Visibility == style.VisibilityVisible {
-		c := contentRect(p.rect(bx), bx.ld.Layout())
+		c := p.textRect(bx)
 		bx.para.prepare(p.t, max(c.Width(), 0))
 		bx.para.lay.PaintWith(p.b, c.Origin(), float32(p.scale), gfx.Black)
 	}

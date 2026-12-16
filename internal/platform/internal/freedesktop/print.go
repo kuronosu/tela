@@ -193,20 +193,26 @@ func paperName(w, h float64) (name, display string) {
 
 // portalSetup reads the page-setup of PreparePrint's results: the paper
 // (Width and Height in millimeters) and the orientation. Zero when it is
-// missing or unreadable.
+// missing or unreadable; without its paper or its orientation, no paper
+// or portrait.
 func portalSetup(v dbus.Variant) platform.PageSetup {
 	var m map[string]dbus.Variant
 	if v.Signature().String() == "" || v.Store(&m) != nil {
 		return platform.PageSetup{}
 	}
+	// Store panics for the zero Variant of a key that is not there.
+	read := func(key string, dst any) bool {
+		v, ok := m[key]
+		return ok && v.Store(dst) == nil
+	}
 	var s platform.PageSetup
 	var w, h float64
-	if m["Width"].Store(&w) == nil && m["Height"].Store(&h) == nil && w > 0 && h > 0 &&
+	if read("Width", &w) && read("Height", &h) && w > 0 && h > 0 &&
 		w < platform.MaxPrintPoints && h < platform.MaxPrintPoints {
 		s.Paper = platform.PrintSize{W: w * platform.PointsPerMM, H: h * platform.PointsPerMM}
 	}
 	var o string
-	if m["Orientation"].Store(&o) == nil && strings.Contains(o, "landscape") {
+	if read("Orientation", &o) && strings.Contains(o, "landscape") {
 		s.Orientation = platform.OrientationLandscape
 	} else {
 		s.Orientation = platform.OrientationPortrait

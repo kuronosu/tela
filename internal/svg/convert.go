@@ -31,20 +31,25 @@ type node struct {
 	hasT bool
 	// clipRect is a viewport clip in the local space (nested svg, symbol,
 	// mask region).
-	clipRect    gfx.Rect
-	hasClipRect bool
-	opacity     float32
-	clip        *clipRes
-	mask        *maskRes
-	filters     []*gfx.FilterGraph // filter property, in the local space
-	children    []node             // groups
-	sh          *shape             // shapes
-	gl          *glyphNode         // glyphs
-	img         *imageNode         // images
-	deps        uint8              // root dependencies of the subtree (fromRoot* bits)
-	ctxRoot     bool               // its content space is a context element's user space (context.go)
-	blend       gfx.BlendMode      // mix-blend-mode
-	isolate     bool               // isolation: isolate
+	clipRect     gfx.Rect
+	hasClipRect  bool
+	opacity      float32
+	clip         *clipRes
+	mask         *maskRes
+	filters      []*gfx.FilterGraph // filter property, in the local space
+	children     []node             // groups
+	sh           *shape             // shapes
+	gl           *glyphNode         // glyphs
+	img          *imageNode         // images
+	deps         uint8              // root dependencies of the subtree (fromRoot* bits)
+	box          gfx.Rect           // groups: bboxOf, once effects has set it (boxed)
+	boxed        bool
+	hasBox       bool
+	layers       int32         // the layers nested in it, its own included (budget.go)
+	filterLayers int           // those of its filters' feImage content
+	ctxRoot      bool          // its content space is a context element's user space (context.go)
+	blend        gfx.BlendMode // mix-blend-mode
+	isolate      bool          // isolation: isolate
 }
 
 // shape is a filled and stroked path.
@@ -75,8 +80,7 @@ type paintRes struct {
 // conv holds the state of one normalization.
 type conv struct {
 	ids              map[string]*element
-	nodes, points    int
-	prims            int // filter primitives (filter.go)
+	points           int
 	err              error
 	active           map[*element]bool  // elements being instantiated or resolved (cycles)
 	cycles           map[*element]uint8 // references that close filter cycles (filter.go)
@@ -96,6 +100,23 @@ type conv struct {
 
 	// ld loads the document's images (image.go).
 	ld *loader
+	// The budget (budget.go): what the tree takes to draw so far, and the
+	// work of the conversion, shared with the documents it nests. m maps
+	// the current user space to the document's, whose area is page.
+	spent cost
+	work  *int
+	m     gfx.Affine
+	page  float64
+	// tilePages is the size in pages of the pattern tile being converted,
+	// at most maxTilePages.
+	tilePages float64
+	// fontsGen is Options.FontsGen.
+	fontsGen uint64
+	// filterLayers is the deepest nesting of layers in the feImage content
+	// of the filters being resolved.
+	filterLayers int
+	// pats are the patterns resolved so far (pattern.go).
+	pats map[patKey]*patRes
 	// cuts are the references that close cycles (refs.go); inst[instBase:]
 	// are the use instances inside the content of the resource being
 	// converted, which key them.
@@ -105,8 +126,9 @@ type conv struct {
 	// content starts a new set (resourceContent).
 	useActive map[*element]bool
 	// ctx is the context element of the content being converted
-	// (context.go).
-	ctx *ctxPaints
+	// (context.go), and ctxReads how many paints depended on it.
+	ctx      *ctxPaints
+	ctxReads int
 }
 
 // instFrame is a use instance being converted: its content inherits from
@@ -115,7 +137,11 @@ type instFrame struct{ target, use *element }
 
 // ancestry returns e and its ancestors in the tree being converted: in a
 // use instance, the parent of the referenced element is the use element.
-func (c *conv) ancestry(e *element) ancestry { return ancestryIn(e, c.inst) }
+func (c *conv) ancestry(e *element) ancestry {
+	a := ancestryIn(e, c.inst)
+	c.addWork(8 * len(a))
+	return a
+}
 
 func ancestryIn(e *element, inst []instFrame) ancestry {
 	var out ancestry
@@ -171,7 +197,7 @@ func instUse(e *element, inst []instFrame) *element {
 }
 
 func (c *conv) count() bool {
-	if c.nodes++; c.nodes > maxNodes {
+	if c.spent.nodes++; c.spent.nodes > maxNodes {
 		c.err = ErrTooComplex
 	}
 	return c.err == nil
@@ -227,7 +253,8 @@ func (c *conv) children(e *element, st *style, vp viewport) []node {
 // convert converts a rendered element (a container, a shape or use) with
 // parent style parent. ok is false when it renders nothing.
 func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
-	if c.err != nil {
+	// Charged before anything is drawn: a use of nothing costs as well.
+	if c.err != nil || !c.addWork(elemWork+e.size) {
 		return node{}, false
 	}
 	st := cascade(declsOf(e), parent, false)
@@ -243,6 +270,13 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	}
 	if c.cycles[e]&cycleFilter != 0 {
 		st.filter = nil
+	}
+	savedM := c.m
+	defer func() { c.m = savedM }()
+	if e.tag != "svg" { // viewportNode does it
+		if t, ok := ownTransform(e); ok {
+			c.m = c.m.Mul(t.t)
+		}
 	}
 	var n node
 	switch e.tag {
@@ -290,7 +324,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	if e.tag != "svg" && e.tag != "use" {
-		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+		if t, ok := c.elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) { return bboxOf(&n) }); ok {
 			n.t, n.hasT = t, true
 		}
 	}
@@ -335,7 +369,9 @@ func init() {
 	}
 }
 
-// conditionsPass evaluates the conditional processing attributes of e.
+// conditionsPass evaluates the conditional processing attributes of e
+// (ported, with svgFeatures, from usvg 0.51.0's parser/switch.rs; Copyright
+// 2018 the Resvg Authors, Apache-2.0 OR MIT).
 func conditionsPass(e *element) bool {
 	if _, ok := e.attr("requiredExtensions"); ok {
 		return false
@@ -363,10 +399,14 @@ func conditionsPass(e *element) bool {
 // when the clip or the mask hides everything.
 func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 	n.opacity = st.opacity
+	bbox, hasBBox := bboxOf(&n)
+	n.box, n.hasBox, n.boxed = bbox, hasBBox, true
 	if st.hasClipPath || st.hasMask || st.filter != nil {
-		bbox, hasBBox := bboxOf(&n)
 		if st.filter != nil {
+			saved := c.filterLayers
+			c.filterLayers = 0
 			fs, show := c.filtersFor(st.filter, st, bbox, hasBBox, vp)
+			n.filterLayers, c.filterLayers = c.filterLayers, saved
 			if !show {
 				return node{}, false
 			}
@@ -391,7 +431,7 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 		}
 	}
 	n.deps = depsOf(&n)
-	return n, true
+	return n, c.chargeLayer(&n, bbox)
 }
 
 // depsOf returns the root dependencies of n's subtree.
@@ -488,7 +528,17 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 			inner = viewport{vb.Width(), vb.Height()}
 		}
 	}
+	savedM := c.m
+	if e.tag == "svg" {
+		if t, ok := ownTransform(e); ok {
+			c.m = c.m.Mul(t.t)
+		}
+	}
+	if content.hasT {
+		c.m = c.m.Mul(content.t)
+	}
 	content.children = c.children(e, st, inner)
+	c.m = savedM
 	if len(content.children) == 0 || !c.count() {
 		return node{}, false
 	}
@@ -499,7 +549,7 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	}
 	if e.tag == "svg" {
 		// A nested svg's transform (SVG 2) maps its viewport.
-		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+		if t, ok := c.elemTransform(e, vp, st.fonts(), nil); ok {
 			n.t, n.hasT = t.Mul(gfx.Translate(x, y)), true
 		}
 	}
@@ -556,9 +606,12 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		}
 	}
 	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
-	t, _ := c.elemTransform(e, vp, st.fonts())
 	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
 	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
+	t, _ := c.elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) {
+		b, ok := bboxOf(&n)
+		return b.Translate(x, y), ok
+	})
 	if x != 0 || y != 0 {
 		t = t.Mul(gfx.Translate(x, y))
 	}
@@ -653,7 +706,7 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
 	}
 	sh.stroke0 = strokeStyle(st, vp)
-	if v, ok := e.attr("pathLength"); ok && len(sh.stroke0.Dashes) > 0 {
+	if v, ok := e.attr("pathLength"); ok && len(sh.stroke0.Dashes) > 0 && c.addWork(measureWork*len(path.Points())) {
 		// The author's length of the path scales the dashes (SVG 2); zero
 		// draws the stroke without dashes, as Chromium does.
 		if n, ok := parseNumber(v); ok && n >= 0 {
@@ -672,6 +725,9 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 	}
 	if sp, ok := strokeLinear(path); ok {
 		sh.strokePath = &sp
+	}
+	if !sh.hidden && !c.chargePath(path, &sh.fill, &sh.stroke, sh.stroke0) {
+		return node{}, false
 	}
 	sh.order = c.paintOrder(e)
 	sh.markers = c.shapeMarkers(e, st, sh, vp, cut)
@@ -825,6 +881,9 @@ func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path
 // its transform as a rectangle, level by level, as Chromium and usvg
 // compute the bounding box of a group (a rotated child grows it).
 func bboxOf(n *node) (gfx.Rect, bool) {
+	if n.boxed {
+		return n.box, n.hasBox
+	}
 	switch n.kind {
 	case kindShape:
 		return n.sh.bbox, true

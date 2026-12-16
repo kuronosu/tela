@@ -108,6 +108,9 @@ func dumpArgs(sb *strings.Builder, c Command) {
 		attr("origin", fmtPt(c.Origin))
 		attr("paint", fmtPaint(c.Paint))
 		attr("glyphs", fmtGlyphs(c.Glyphs))
+		if c.TextOnly {
+			attr("textOnly", "true")
+		}
 	case PushClipRect:
 		attr("rect", fmtRect(c.Rect))
 	case PushClipRRect:

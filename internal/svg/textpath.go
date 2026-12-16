@@ -139,6 +139,9 @@ func measure(p gfx.Path) *measured {
 	return m
 }
 
+// measureWork is the work of measuring a point of a path (budget.go).
+const measureWork = 1024
+
 // pathLength returns the length of p.
 func pathLength(p gfx.Path) float32 { return float32(measure(p).total) }
 
@@ -199,7 +202,7 @@ func (m *measured) at(off float64) (x, y, angle float32, ok bool) {
 // resolve_clusters_positions_path) and returns where the next chunk starts.
 func (c *conv) positionsOnPath(d *textDesc, ch *chunk, clusters []tcluster) (float32, float32) {
 	shifts, _, _ := relativeShifts(d, ch, clusters)
-	m := measure(ch.path.path)
+	m := ch.path.m
 	var chunkOff float32
 	if !d.vertical {
 		chunkOff = ch.x
@@ -213,6 +216,16 @@ func (c *conv) positionsOnPath(d *textDesc, ch *chunk, clusters []tcluster) (flo
 	start := float32(chunkOff+ch.path.startOffset) + anchorOffset(ch.anchor, length)
 	var lastX, lastY float32
 	adv := start
+	// The baseline of each span, once.
+	baselines := map[*tspan]float32{}
+	baseline := func(sp *tspan) float32 {
+		b, ok := baselines[sp]
+		if !ok {
+			b = baselineOf(sp, c.primaryFace(sp), d.vertical)
+			baselines[sp] = b
+		}
+		return b
+	}
 	for i := range clusters {
 		cl := &clusters[i]
 		half := cl.width / 2
@@ -228,7 +241,7 @@ func (c *conv) positionsOnPath(d *textDesc, ch *chunk, clusters []tcluster) (flo
 		cl.t = gfx.Translate(x-half, y).Mul(rotateAt(angle, half, 0))
 		var shift float32
 		if sp := ch.spanAt(cl.byteIdx); sp != nil {
-			shift = -baselineOf(sp, c.primaryFace(sp), d.vertical)
+			shift = -baseline(sp)
 		}
 		if dy := shifts[i][1]; dy != 0 || shift != 0 {
 			cl.t = cl.t.Mul(gfx.Translate(0, dy-shift))
