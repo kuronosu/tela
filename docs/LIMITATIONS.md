@@ -57,7 +57,7 @@ This session gates v1.0's "macOS supported". Items a phase adds after the sessio
 
 - [ ] Every example at Retina scale; trackpad scrolling, momentum and gestures; Cmd shortcuts and word movement
 - [ ] A Control-click on a one-button trackpad opens a kit context menu
-- [ ] Printing (ADR-327): `TestPrintViewToPDF`; a sheet and an app-modal panel, paper and orientation returned
+- [ ] Printing (ADR-327): a sheet and an app-modal panel, paper and orientation returned
 - [ ] `looks/gallery` in its aqua designs, and `detect.Look()` choosing by `kern.osproductversion`
 - [ ] Keyboard: the ISO swap of kVK_ISO_Section and the grave key, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without the IME, the Caps Lock `flagsChanged:` pattern, the Globe/Fn key's keycode on new keyboards
 - [ ] Japanese through the macOS IME, and dead keys with real key presses (CI's synthetic events start a dead-key composition but do not finish it)
