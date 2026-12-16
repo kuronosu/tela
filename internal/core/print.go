@@ -2946,7 +2946,7 @@ func (s *stitch) shown(i int) gfx.Rect {
 		r.Y0 = s.parts[i].y0
 	}
 	if i < len(s.parts)-1 {
-		r.Y1 = s.parts[i].y1
+		r.Y1 = max(s.parts[i].y1, r.Y0) // empty on a page that shows nothing of the box
 	}
 	return r
 }
