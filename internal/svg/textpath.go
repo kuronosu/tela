@@ -238,7 +238,7 @@ func (c *conv) positionsOnPath(d *textDesc, ch *chunk, clusters []tcluster) (flo
 		}
 		cl.relShift = true
 		orig := cl.t
-		cl.t = gfx.Translate(x-half, y).Mul(rotateAt(angle, half, 0))
+		cl.t = gfx.Translate(x-half, y).Mul(gfx.RotateAbout(deg2rad(angle), gfx.Pt(half, 0)))
 		var shift float32
 		if sp := ch.spanAt(cl.byteIdx); sp != nil {
 			shift = -baseline(sp)

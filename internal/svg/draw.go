@@ -136,6 +136,30 @@ func (dr *drawer) effective(fromRoot uint8, color gfx.Color, p *paintRes, rootBi
 	return shapePaint{}
 }
 
+// paints returns the paints and the stroke style of a shape or a part of a
+// text after the root overrides.
+func (dr *drawer) paints(fromRoot uint8, color gfx.Color, f, s *paintRes, st gfx.StrokeStyle) (fill, stroke shapePaint, _ gfx.StrokeStyle) {
+	r := &dr.opts.Root
+	fill = dr.effective(fromRoot, color, f, fromRootFill, r.Fill)
+	if fromRoot&fromRootStrokeWidth != 0 && r.HasStrokeWidth {
+		st.Width = r.StrokeWidth
+	}
+	if st.Width > 0 {
+		stroke = dr.effective(fromRoot, color, s, fromRootStroke, r.Stroke)
+	}
+	return fill, stroke, st
+}
+
+// changes reports whether the Options change content with the root
+// dependencies deps from what was recorded with the default ones.
+func (dr *drawer) changes(deps uint8) bool {
+	r := &dr.opts.Root
+	return (deps&fromRootFill != 0 && r.Fill.Kind != PaintUnset) ||
+		(deps&fromRootStroke != 0 && r.Stroke.Kind != PaintUnset) ||
+		(deps&fromRootStrokeWidth != 0 && r.HasStrokeWidth) ||
+		(deps&fromRootColor != 0 && dr.rc != dr.defaultRC)
+}
+
 // gradPaint returns the paint of g, with its stops rebuilt when they use
 // the root's currentColor.
 func (dr *drawer) gradPaint(g *gradRes) gfx.Paint {
@@ -167,15 +191,7 @@ func (dr *drawer) node(n *node) {
 		if sh.hidden && !filtered {
 			return
 		}
-		fill = dr.effective(sh.fromRoot, sh.color, &sh.fill, fromRootFill, dr.opts.Root.Fill)
-		stroke = dr.effective(sh.fromRoot, sh.color, &sh.stroke, fromRootStroke, dr.opts.Root.Stroke)
-		st = sh.stroke0
-		if sh.fromRoot&fromRootStrokeWidth != 0 && dr.opts.Root.HasStrokeWidth {
-			st.Width = dr.opts.Root.StrokeWidth
-		}
-		if !(st.Width > 0) {
-			stroke = shapePaint{}
-		}
+		fill, stroke, st = dr.paints(sh.fromRoot, sh.color, &sh.fill, &sh.stroke, sh.stroke0)
 		if sh.hidden {
 			fill, stroke = shapePaint{}, shapePaint{}
 		}
@@ -352,11 +368,7 @@ func (dr *drawer) stroke(sh *shape, stroke shapePaint, st gfx.StrokeStyle, opaci
 // maskList returns the recorded list of m, recording it again when the
 // content depends on root properties that these Options change.
 func (dr *drawer) maskList(m *maskRes) *gfx.DisplayList {
-	r := &dr.opts.Root
-	if (m.deps&fromRootFill != 0 && r.Fill.Kind != PaintUnset) ||
-		(m.deps&fromRootStroke != 0 && r.Stroke.Kind != PaintUnset) ||
-		(m.deps&fromRootStrokeWidth != 0 && r.HasStrokeWidth) ||
-		(m.deps&fromRootColor != 0 && dr.rc != dr.defaultRC) {
+	if dr.changes(m.deps) {
 		return record(&m.content, dr.opts, dr.rc, dr.defaultRC)
 	}
 	return m.list

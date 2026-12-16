@@ -1,6 +1,7 @@
 package svg
 
 import (
+	"slices"
 	"strings"
 )
 
@@ -182,8 +183,7 @@ func validText(p tprop, v string) bool {
 		_, rest, ok := scanFuncIRI(v)
 		return ok && rest == ""
 	case tPaintOrder:
-		_, ok := parsePaintOrder(v)
-		return ok
+		return true
 	case tFontVariantNumeric:
 		_, ok := numericVariant(v)
 		return ok
@@ -194,14 +194,7 @@ func validText(p tprop, v string) bool {
 	return v != ""
 }
 
-func oneOf(v string, values ...string) bool {
-	for _, x := range values {
-		if v == x {
-			return true
-		}
-	}
-	return false
-}
+func oneOf(v string, values ...string) bool { return slices.Contains(values, v) }
 
 // fontWeightValue returns the weight v gives an element whose parent has
 // the weight parent (CSS Fonts 4: bolder and lighter are relative).
@@ -282,6 +275,7 @@ func (d *decls) declareFont(v string) {
 		tok := rest[:end]
 		rest = rest[end:]
 		_, isStretch := fontStretchValue(tok)
+		_, isWeight := fontWeightValue(tok, 400)
 		switch {
 		case tok == "normal":
 			continue
@@ -291,7 +285,7 @@ func (d *decls) declareFont(v string) {
 		case variant == "" && tok == "small-caps":
 			variant = tok
 			continue
-		case weight == "" && (oneOf(tok, "bold", "bolder", "lighter") || isWeightNumber(tok)):
+		case weight == "" && isWeight:
 			weight = tok
 			continue
 		case stretch == "" && isStretch && !strings.HasSuffix(tok, "%"):
@@ -334,13 +328,6 @@ func (d *decls) declareFont(v string) {
 		d.declare(pFontSize, size)
 		return
 	}
-}
-
-// isWeightNumber reports whether tok is a font-weight number (1 to 1000,
-// without a unit).
-func isWeightNumber(tok string) bool {
-	n, ok := parseNumber(tok)
-	return ok && n >= 1 && n <= 1000
 }
 
 // validFontSize reports whether v is a font-size: a non-negative length or

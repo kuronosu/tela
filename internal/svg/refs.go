@@ -7,6 +7,8 @@
 
 package svg
 
+import "slices"
+
 // Reference cycles through patterns and markers (usvg's CycleSearch).
 //
 // A pattern's content may paint with the pattern, a marker's content may
@@ -124,15 +126,7 @@ func (c *conv) refCycles(root *element) *cutSet {
 	if find(root); !has {
 		return nil
 	}
-	type ref struct {
-		user   cutKey
-		bit    uint8
-		target *element
-	}
-	set := &cutSet{m: map[cutKey]uint8{}, chains: map[chainLink]int32{}}
-	cuts := set.m
-	const inProgress, done = 1, 2
-	state := map[*element]uint8{}
+	set := &cutSet{chains: map[chainLink]int32{}}
 	// content returns the pattern of e's href chain whose children are
 	// used (usvg's with_content).
 	content := func(e *element) *element {
@@ -143,17 +137,10 @@ func (c *conv) refCycles(root *element) *cutSet {
 		if !ok {
 			return e
 		}
-		if p := patContent(chain); p != nil {
+		if p := chainContent(chain); p != nil {
 			return p
 		}
 		return e
-	}
-	isResource := func(e *element) bool {
-		switch e.tag {
-		case "clipPath", "mask", "pattern", "marker", "filter":
-			return true
-		}
-		return false
 	}
 	link := func(id, tag string) *element {
 		if t := c.lookup(id); t != nil && t.tag == tag {
@@ -161,22 +148,22 @@ func (c *conv) refCycles(root *element) *cutSet {
 		}
 		return nil
 	}
-	ownLinks := func(n *element, inst []instFrame, out []ref) []ref {
+	ownLinks := func(n *element, inst []instFrame, out []cycleRef) []cycleRef {
 		d := declsOf(n)
 		k := cutKey{set.chainOf(n, inst, true), n}
 		if d.has(pClipPath) && !d.inherits(pClipPath) {
 			if t := link(d.clipPath, "clipPath"); t != nil {
-				out = append(out, ref{k, cutClipPath, t})
+				out = append(out, cycleRef{k, cutClipPath, t})
 			}
 		}
 		if d.has(pMask) && !d.inherits(pMask) {
 			if t := link(d.mask, "mask"); t != nil {
-				out = append(out, ref{k, cutMask, t})
+				out = append(out, cycleRef{k, cutMask, t})
 			}
 		}
 		return out
 	}
-	pushRefs := func(n *element, inst []instFrame, out []ref) []ref {
+	pushRefs := func(n *element, inst []instFrame, out []cycleRef) []cycleRef {
 		out = ownLinks(n, inst, out)
 		k := cutKey{set.chainOf(n, inst, true), n}
 		st := c.styleOf(n)
@@ -194,7 +181,7 @@ func (c *conv) refCycles(root *element) *cutSet {
 		for i, pd := range [2]*paintDecl{&st.fill, &st.stroke} {
 			if pd.kind == paintURL {
 				if t := link(pd.id, "pattern"); t != nil {
-					out = append(out, ref{k, cutFill << i, t})
+					out = append(out, cycleRef{k, cutFill << i, t})
 				}
 			}
 		}
@@ -209,7 +196,7 @@ func (c *conv) refCycles(root *element) *cutSet {
 			if !inClip {
 				for i, p := range markerProps {
 					if t := c.markerRef(anc, p); t != nil {
-						out = append(out, ref{k, cutMarkerStart << i, t})
+						out = append(out, cycleRef{k, cutMarkerStart << i, t})
 					}
 				}
 			}
@@ -246,26 +233,26 @@ func (c *conv) refCycles(root *element) *cutSet {
 			}
 		}
 	}
-	refsOf := func(n *element) []ref {
-		var out []ref
+	refsOf := func(n *element) []cycleRef {
+		var out []cycleRef
 		switch n.tag {
 		case "clipPath":
 			if d := declsOf(n); d.has(pClipPath) && !d.inherits(pClipPath) {
 				if t := link(d.clipPath, "clipPath"); t != nil {
-					out = append(out, ref{cutKey{0, n}, cutClipPath, t})
+					out = append(out, cycleRef{cutKey{0, n}, cutClipPath, t})
 				}
 			}
 			contentDesc(n, nil, func(ch *element, inst []instFrame) {
 				if d := declsOf(ch); d.has(pClipPath) && !d.inherits(pClipPath) {
 					if t := link(d.clipPath, "clipPath"); t != nil {
-						out = append(out, ref{cutKey{set.chainOf(ch, inst, true), ch}, cutClipPath, t})
+						out = append(out, cycleRef{cutKey{set.chainOf(ch, inst, true), ch}, cutClipPath, t})
 					}
 				}
 			})
 		case "mask":
 			if d := declsOf(n); d.has(pMask) && !d.inherits(pMask) {
 				if t := link(d.mask, "mask"); t != nil {
-					out = append(out, ref{cutKey{0, n}, cutMask, t})
+					out = append(out, cycleRef{cutKey{0, n}, cutMask, t})
 				}
 			}
 			contentDesc(n, nil, func(ch *element, inst []instFrame) { out = pushRefs(ch, inst, out) })
@@ -274,9 +261,39 @@ func (c *conv) refCycles(root *element) *cutSet {
 		}
 		return out
 	}
+	set.m = searchCycles(root, content, refsOf)
+	return set
+}
+
+// isResource reports the elements whose references refCycles and
+// filterCycles follow (a filter has none for the former).
+func isResource(e *element) bool {
+	switch e.tag {
+	case "clipPath", "mask", "pattern", "marker", "filter":
+		return true
+	}
+	return false
+}
+
+// cycleRef is a reference to target: bit is the reference among those of
+// user.
+type cycleRef struct {
+	user   cutKey
+	bit    uint8
+	target *element
+}
+
+// searchCycles visits the resources of the tree of root in document order,
+// depth first along their references (refsOf), and returns those that lead
+// to a resource being visited. content returns the element that holds the
+// content of a resource.
+func searchCycles(root *element, content func(*element) *element, refsOf func(*element) []cycleRef) map[cutKey]uint8 {
+	cuts := map[cutKey]uint8{}
+	const inProgress, done = 1, 2
+	state := map[*element]uint8{}
 	type frame struct {
 		n    *element
-		refs []ref
+		refs []cycleRef
 	}
 	visit := func(start *element) {
 		start = content(start)
@@ -307,8 +324,7 @@ func (c *conv) refCycles(root *element) *cutSet {
 	}
 	var walk func(*element)
 	walk = func(e *element) {
-		switch e.tag {
-		case "clipPath", "mask", "pattern", "marker":
+		if isResource(e) {
 			visit(e)
 		}
 		for _, ch := range e.children {
@@ -316,8 +332,53 @@ func (c *conv) refCycles(root *element) *cutSet {
 		}
 	}
 	walk(root)
-	return set
+	return cuts
 }
+
+// hrefChain returns e and the elements it links to with href, in order,
+// without cycles, up to a link to an element that same rejects (foreign).
+func (c *conv) hrefChain(e *element, same func(*element) bool) (chain []*element, foreign bool) {
+	chain = []*element{e}
+	for len(chain) < maxRefChain {
+		href, _ := chain[len(chain)-1].href()
+		id, _ := parseIRI(href)
+		next := c.lookup(id)
+		if next == nil || slices.Contains(chain, next) {
+			break
+		}
+		if !same(next) {
+			return chain, true
+		}
+		chain = append(chain, next)
+	}
+	return chain, false
+}
+
+// chainContent returns the first element of chain that has children, or
+// nil.
+func chainContent(chain []*element) *element {
+	for _, e := range chain {
+		if len(e.children) > 0 {
+			return e
+		}
+	}
+	return nil
+}
+
+// chainAttr returns the value of attribute name from the first element of
+// chain where valid accepts it: an invalid value counts as missing.
+func chainAttr(chain []*element, name string, valid func(string) bool) (string, bool) {
+	for _, e := range chain {
+		if v, ok := e.attr(name); ok && valid(v) {
+			return v, true
+		}
+	}
+	return "", false
+}
+
+func validUnits(v string) bool { return v == "userSpaceOnUse" || v == "objectBoundingBox" }
+
+func validLength(v string) bool { _, ok := parseLength(v); return ok }
 
 // useTarget returns the element a use refers to when it draws an instance
 // of it: not one of its ancestors (in the tree of instances inst), nor a

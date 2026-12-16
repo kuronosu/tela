@@ -110,7 +110,7 @@ type Doc struct {
 type textSource struct {
 	root   *element
 	ids    map[string]*element
-	cycles map[*element]uint8
+	cycles map[cutKey]uint8
 	cuts   *cutSet
 	st     style
 	vp     viewport
@@ -186,7 +186,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	indexIDs(root, c.ids)
 	c.cycles = filterCycles(root, c.lookup)
 
-	d := &Doc{aspect: defaultAspect}
+	d := &Doc{aspect: aspectOf(root)}
 	init := initialStyle()
 	st := cascade(declsOf(root), &init, true)
 	root.styled = &st
@@ -219,11 +219,6 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 		if vb, ok := parseViewBox(v); ok {
 			d.viewBox, d.hasViewBox = vb, true
 			d.noRender = vb.Empty()
-		}
-	}
-	if v, ok := root.attr("preserveAspectRatio"); ok {
-		if a, ok := parseAspect(v); ok {
-			d.aspect = a
 		}
 	}
 	// Percentages resolve against the viewBox, else the intrinsic size,
@@ -290,7 +285,7 @@ func parse(data []byte, ld *loader) (doc *Doc, err error) {
 
 // convertRoot converts the children of the root element.
 func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
-	if c.cycles[root]&cycleFilter != 0 {
+	if c.cycles[cutKey{e: root}]&cycleFilter != 0 {
 		rs := *st
 		rs.filter = nil
 		st = &rs
@@ -324,21 +319,11 @@ func (c *conv) background(root *element, st *style) (node, bool) {
 	if !d.hasBG {
 		return node{}, false
 	}
-	col := d.bg.c
-	if d.bg.current {
-		col = st.color
-	}
+	col := d.bg.resolve(st)
 	if !(col.A > 0) || c.rootRect.Empty() {
 		return node{}, false
 	}
-	var p gfx.Path
-	r := c.rootRect
-	p.MoveTo(gfx.Pt(r.X0, r.Y0))
-	p.LineTo(gfx.Pt(r.X1, r.Y0))
-	p.LineTo(gfx.Pt(r.X1, r.Y1))
-	p.LineTo(gfx.Pt(r.X0, r.Y1))
-	p.Close()
-	sh := &shape{path: p, bbox: r, fill: paintRes{kind: paintColor, color: col, alpha: 1}, stroke: paintRes{kind: paintNone}, order: [3]uint8{orderFill, orderStroke, orderMarkers}}
+	sh := &shape{path: gfx.RectPath(c.rootRect), bbox: c.rootRect, fill: paintRes{kind: paintColor, color: col, alpha: 1}, stroke: paintRes{kind: paintNone}, order: defaultOrder}
 	return node{kind: kindShape, sh: sh, opacity: 1}, true
 }
 
@@ -534,11 +519,19 @@ func (d *Doc) rootColorFor(opts *Options) gfx.Color {
 // Draw records the document into b, fitted into dst (logical px) by
 // Transform and clipped to dst unless the root's overflow is visible.
 func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
+	d.place(b, dst, func() {
+		root := d.drawTree(&opts)
+		dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
+		dr.node(root)
+	})
+}
+
+// place calls draw, which draws the document in its user space into b, in
+// the transform, the clip and the layer that fit it into dst.
+func (d *Doc) place(b *gfx.Builder, dst gfx.Rect, draw func()) {
 	if d.noRender || dst.Empty() || !dst.IsFinite() {
 		return
 	}
-	root := d.drawTree(&opts)
-	dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
 	clip := !d.overflowVis
 	if clip {
 		b.PushClipRect(dst)
@@ -547,7 +540,7 @@ func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
 		b.PushLayer(1, gfx.SrcOver)
 	}
 	b.PushTransform(d.Transform(dst))
-	dr.node(root)
+	draw()
 	b.PopTransform()
 	if d.blends {
 		b.PopLayer()
@@ -569,23 +562,7 @@ func (d *Doc) Record(opts Options) *gfx.DisplayList {
 
 // DrawRecorded places a list from Record into b like Draw does.
 func (d *Doc) DrawRecorded(b *gfx.Builder, dst gfx.Rect, list *gfx.DisplayList) {
-	if list == nil || d.noRender || dst.Empty() || !dst.IsFinite() {
-		return
-	}
-	clip := !d.overflowVis
-	if clip {
-		b.PushClipRect(dst)
-	}
-	if d.blends {
-		b.PushLayer(1, gfx.SrcOver)
-	}
-	b.PushTransform(d.Transform(dst))
-	b.AppendList(list, nil)
-	b.PopTransform()
-	if d.blends {
-		b.PopLayer()
-	}
-	if clip {
-		b.PopClip()
+	if list != nil {
+		d.place(b, dst, func() { b.AppendList(list, nil) })
 	}
 }

@@ -100,8 +100,6 @@ func absMax(d gfx.Point) float32 {
 	return max(float32(math.Abs(float64(d.X))), float32(math.Abs(float64(d.Y))))
 }
 
-func sub(a, b gfx.Point) gfx.Point { return gfx.Pt(a.X-b.X, a.Y-b.Y) }
-
 // degenerate reports a vector that cannot be normalized.
 func degenerate(v gfx.Point) bool {
 	l := math.Sqrt(float64(mul32(v.X, v.X) + mul32(v.Y, v.Y)))
@@ -112,14 +110,14 @@ func degenerate(v gfx.Point) bool {
 // through its outermost points (a quad whose control point is degenerate
 // counts as a line too).
 func quadInLine(q [3]gfx.Point) bool {
-	if degenerate(sub(q[1], q[0])) || degenerate(sub(q[2], q[1])) {
+	if degenerate(q[1].Sub(q[0])) || degenerate(q[2].Sub(q[1])) {
 		return true
 	}
 	ptMax := float32(-1)
 	o1, o2 := 0, 0
 	for i := 0; i < 2; i++ {
 		for j := i + 1; j < 3; j++ {
-			if m := absMax(sub(q[j], q[i])); ptMax < m {
+			if m := absMax(q[j].Sub(q[i])); ptMax < m {
 				o1, o2, ptMax = i, j, m
 			}
 		}
@@ -134,7 +132,7 @@ func quadInLine(q [3]gfx.Point) bool {
 func cubicInLine(c [4]gfx.Point) bool {
 	n := 0
 	for i := 0; i < 3; i++ {
-		if degenerate(sub(c[i+1], c[i])) {
+		if degenerate(c[i+1].Sub(c[i])) {
 			n++
 		}
 	}
@@ -145,7 +143,7 @@ func cubicInLine(c [4]gfx.Point) bool {
 	o1, o2 := 0, 0
 	for i := 0; i < 3; i++ {
 		for j := i + 1; j < 4; j++ {
-			if m := absMax(sub(c[j], c[i])); ptMax < m {
+			if m := absMax(c[j].Sub(c[i])); ptMax < m {
 				o1, o2, ptMax = i, j, m
 			}
 		}

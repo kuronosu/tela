@@ -56,12 +56,11 @@ func (c cost) minus(o cost) cost {
 	return cost{c.nodes - o.nodes, c.paint - o.paint, c.filter - o.filter}
 }
 
-// charge adds n times what k takes, drawn at paintScale times its size.
-func (c *conv) charge(k cost, n int, paintScale float64) bool {
-	f := float64(n)
-	c.spent.nodes += int(min(float64(k.nodes)*f, maxNodes+1))
-	c.spent.paint += k.paint * f * paintScale
-	c.spent.filter += k.filter * f * paintScale
+// charge adds what k takes, drawn at paintScale times its size.
+func (c *conv) charge(k cost, paintScale float64) bool {
+	c.spent.nodes += min(k.nodes, maxNodes+1)
+	c.spent.paint += k.paint * paintScale
+	c.spent.filter += k.filter * paintScale
 	if !(c.spent.nodes <= maxNodes && c.spent.paint <= maxPaint && c.spent.filter <= maxFilter) {
 		c.err = ErrTooComplex
 	}
@@ -164,7 +163,7 @@ func (c *conv) chargePath(path gfx.Path, fill, stroke *paintRes, s gfx.StrokeSty
 		w := float64(s.Width)
 		k.paint += su*c.cover(float32(min(length+w, math.MaxFloat32)), s.Width) + 0.02*edges + 0.0005*n
 	}
-	return c.charge(k, 1, 1)
+	return c.charge(k, 1)
 }
 
 func sumOf(v []float32) float64 {
@@ -263,7 +262,7 @@ func (c *conv) chargeLayer(n *node, bbox gfx.Rect) bool {
 			c.err = ErrTooComplex
 			return false
 		}
-		return c.charge(cost{paint: u * c.cover(bbox.Width(), bbox.Height())}, 1, 1)
+		return c.charge(cost{paint: u * c.cover(bbox.Width(), bbox.Height())}, 1)
 	}
 	return c.err == nil
 }

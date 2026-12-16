@@ -582,22 +582,8 @@ func oklabToLinear(l, a, b float64) (float64, float64, float64) {
 	return matVec(&lmsToLin, l_*l_*l_, m_*m_*m_, s_*s_*s_)
 }
 
-// srgbToLinear decodes an extended sRGB component, symmetrically around
-// zero (CSS Color 4), like gfx.SRGBToLinear.
-func srgbToLinear(v float64) float64 {
-	a := math.Abs(v)
-	if !(a > 0.04045) { // also NaN
-		return v / 12.92
-	}
-	return math.Copysign(fmath.Pow((a+0.055)/1.055, 2.4), v)
-}
-
-// linearToSRGB encodes a linear component, symmetrically around zero;
-// values outside [0, 1] give values outside [0, 1] (clipped by the caller).
-func linearToSRGB(v float64) float64 {
-	a := math.Abs(v)
-	if !(a > 0.0031308) { // also NaN
-		return v * 12.92
-	}
-	return math.Copysign(float64(1.055*fmath.Pow(a, 1/2.4))-0.055, v)
-}
+// srgbToLinear and linearToSRGB are the transfer functions of sRGB,
+// symmetrical around zero (CSS Color 4); values outside [0, 1] give values
+// outside [0, 1] (clipped by the caller).
+func srgbToLinear(v float64) float64 { return gfx.SRGBToLinear64(v) }
+func linearToSRGB(v float64) float64 { return gfx.LinearToSRGB64(v) }
