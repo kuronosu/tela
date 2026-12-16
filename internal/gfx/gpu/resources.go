@@ -111,6 +111,10 @@ type resources struct {
 	shapes  map[coverKey]*coverShape
 	maskIDs map[maskDef]*maskID
 	nextID  uint64
+	// edgeBytes is the memory of the shapes kept as edges, and swept the
+	// last frame that dropped shapes to make room for one (roomForEdges).
+	edgeBytes int64
+	swept     uint64
 
 	masker raster.Masker
 	// edge is the scratch of the shapes drawn from their edges (edges.go).
@@ -164,7 +168,7 @@ func (r *resources) endFrame() {
 		if s.used > r.mark {
 			s.idle = 0
 		} else if s.idle++; s.idle > idleFrames {
-			delete(r.shapes, k)
+			r.dropShape(k, s)
 		}
 	}
 	for k, m := range r.maskIDs {

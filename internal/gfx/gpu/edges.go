@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"unsafe"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
@@ -494,6 +495,61 @@ type edgeShape struct {
 	lines    []edgeLine
 }
 
+// maxEdgeBytes bounds the memory of the edgeShapes kept, outlines included.
+// A smooth line of 1,000 points across a window of 2880 x 1800 pixels takes
+// 0.9 MiB: the pages of charts that stay keep all theirs, and a canvas that
+// draws a new line every frame holds this much at most, not the 60 lines of
+// idleFrames, 53 MiB for one and 530 for ten.
+const maxEdgeBytes = 16 << 20
+
+// bytes returns the memory of what es keeps.
+func (es *edgeShape) bytes() int64 {
+	return int64(len(es.pieces))*int64(unsafe.Sizeof(edgePiece{})) +
+		int64(len(es.spans))*int64(unsafe.Sizeof([2]int32{})) +
+		int64(len(es.lines))*int64(unsafe.Sizeof(edgeLine{}))
+}
+
+// pathBytes returns the memory of p.
+func pathBytes(p gfx.Path) int64 {
+	return int64(len(p.Points()))*int64(unsafe.Sizeof(gfx.Point{})) + int64(len(p.Verbs()))*int64(unsafe.Sizeof(gfx.MoveTo))
+}
+
+// edgeBytes returns what sh counts for in resources.edgeBytes.
+func (sh *coverShape) edgeBytes() int64 {
+	if sh.edge == nil {
+		return 0
+	}
+	return sh.edge.bytes() + pathBytes(sh.path)
+}
+
+// roomForEdges reports whether n bytes more of edges fit in maxEdgeBytes,
+// after dropping, once a frame, the shapes that neither this frame nor the
+// one before it drew. A shape there is no room for is cut again by every
+// frame that draws it, into the same pieces.
+func (r *resources) roomForEdges(n int64) bool {
+	if r.edgeBytes+n > maxEdgeBytes && r.swept != r.frame {
+		r.swept = r.frame
+		r.dropShapes()
+	}
+	return r.edgeBytes+n <= maxEdgeBytes
+}
+
+// dropShapes drops the shapes that neither this frame nor the one before it
+// drew.
+func (r *resources) dropShapes() {
+	for k, sh := range r.shapes {
+		if sh.used+1 < r.frame {
+			r.dropShape(k, sh)
+		}
+	}
+}
+
+// dropShape drops sh, the shape of the key k.
+func (r *resources) dropShape(k coverKey, sh *coverShape) {
+	r.edgeBytes -= sh.edgeBytes()
+	delete(r.shapes, k)
+}
+
 // keptShape returns the atlas's shape of the path p, filled with rule or
 // stroked with style under fm, if it has one, and keeps its key in the
 // scratch for cover. A path no shape was made of is not numbered: a shape
@@ -628,6 +684,10 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 		if !r.cutEdges(es, rel, image.Rectangle{}) {
 			return false
 		}
+		if !r.roomForEdges(es.bytes() + pathBytes(outline)) {
+			e.drawEdges(es, pe, st, org)
+			return true
+		}
 		if !s.keyed {
 			s.key, s.keyed = r.shapeKey(p, fill, style, fm), true
 		}
@@ -637,6 +697,7 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 			rel: es.rel, box: es.box, oriented: es.oriented,
 			pieces: slices.Clone(es.pieces), spans: slices.Clone(es.spans), lines: slices.Clone(es.lines),
 		}
+		r.edgeBytes += sh.edgeBytes()
 	}
 	e.drawEdges(sh.edge, pe, st, org)
 	return true
