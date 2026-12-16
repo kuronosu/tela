@@ -580,9 +580,7 @@ func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
 		if !part.on(p.page) {
 			continue
 		}
-		// Upright, as the clip is: a page that shows nothing of the box has an
-		// end before its start.
-		vis := s.shown(i).Abs()
+		vis := s.shown(i)
 		if p.page == 0 {
 			p.b.PushClipRect(vis)
 		}

@@ -2090,8 +2090,9 @@ func TestPrintLiveTexture(t *testing.T) {
 		tex.OnResize(func(TextureSize) { told++ })
 		return div(Class("p-4"), show())
 	})})
-	buf, released := solid(8, 4, texRed), false
-	if err := tex.SubmitImage(buf, func() { released = true }); err != nil {
+	buf := solid(8, 4, texRed)
+	var rel texReleases
+	if err := tex.SubmitImage(buf, rel.fn("red")); err != nil {
 		t.Fatal(err)
 	}
 	x.drain()
@@ -2106,8 +2107,8 @@ func TestPrintLiveTexture(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.drain()
-	if !released {
-		t.Fatal("the pages hold the producer's frame")
+	if got := rel.got(t, tex); got != "red" {
+		t.Fatalf("released %q, want red: the pages hold the producer's frame", got)
 	}
 	copy(buf.Pix, solid(8, 4, texGreen).Pix)
 	img := rasterPage(pages[0], 400, 300)
