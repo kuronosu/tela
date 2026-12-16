@@ -88,7 +88,7 @@ func (p *painter) clipBox(bx *Box) (r gfx.Rect, ok bool) {
 		if s := pr.stitch[bx]; s != nil {
 			ok = false
 			for _, part := range s.parts {
-				if part.page == p.page-1 {
+				if part.on(p.page) {
 					r.Y0, r.Y1, ok = part.f0, part.f0+s.h, true
 					break
 				}
@@ -231,22 +231,16 @@ func (p *painter) cssMask(bx *Box) (list *gfx.DisplayList, ok bool) {
 // as the document's list draws them), the mask of every page's fragment,
 // clipped to the part of the document its page shows.
 func (p *painter) cssMaskSplit(bx *Box, s *stitch, pad layout.Insets) (*gfx.DisplayList, bool) {
-	const far = 1 << 24
 	b := p.t.lay.builder()
 	for i, part := range s.parts {
-		if p.page != 0 && part.page != p.page-1 {
+		if !part.on(p.page) {
 			continue
 		}
 		g, fp := p.fragGeom(bx.pcs, s, i, part.top, pad)
 		m, ok := p.cssMaskIn(bx, &g, fp)
-		vis := gfx.Rect{X0: -far, Y0: -far, X1: far, Y1: far}
+		vis := gfx.Rect{X0: -printFar, Y0: -printFar, X1: printFar, Y1: printFar}
 		if p.page == 0 {
-			if i > 0 {
-				vis.Y0 = part.y0
-			}
-			if i < len(s.parts)-1 {
-				vis.Y1 = part.y1
-			}
+			vis = s.shown(i)
 		}
 		b.PushClipRect(vis)
 		if ok {

@@ -231,22 +231,23 @@ func runSnapshot(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
-// snapshot renders opts.Pkg to opts.Out.
+// snapshot renders opts.Pkg to opts.Out, or, laid out on pages, to opts.PDF.
 func snapshot(opts snapshotOptions, stdout, stderr io.Writer) error {
-	out, err := filepath.Abs(opts.Out)
+	out, err := outputFile(opts.Out, "snapshot.png")
 	if err != nil {
 		return err
-	}
-	if st, err := os.Stat(out); err == nil && st.IsDir() {
-		return fmt.Errorf("%s is a directory; give a file name such as %s", out, filepath.Join(out, "snapshot.png"))
 	}
 	if opts.Film > 0 {
 		return snapshotFilm(opts, out, stdout, stderr)
 	}
+	mode, ext := modeSnapshot, "png"
 	if opts.PDF != "" {
-		return snapshotPDF(opts, stdout, stderr)
+		if out, err = outputFile(opts.PDF, "snapshot.pdf"); err != nil {
+			return err
+		}
+		mode, ext = modePDF, "pdf"
 	}
-	res, err := runInPackage(modeSnapshot, opts.renderOptions, "png", stderr)
+	res, err := runInPackage(mode, opts.renderOptions, ext, stderr)
 	if err != nil {
 		return err
 	}
@@ -257,24 +258,17 @@ func snapshot(opts snapshotOptions, stdout, stderr io.Writer) error {
 	return nil
 }
 
-// snapshotPDF writes the screen of opts.Pkg laid out on pages to opts.PDF.
-func snapshotPDF(opts snapshotOptions, stdout, stderr io.Writer) error {
-	out, err := filepath.Abs(opts.PDF)
+// outputFile returns the absolute path of an output file, which must not be
+// a directory; name is the example file name of the error.
+func outputFile(path, name string) (string, error) {
+	out, err := filepath.Abs(path)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if st, err := os.Stat(out); err == nil && st.IsDir() {
-		return fmt.Errorf("%s is a directory; give a file name such as %s", out, filepath.Join(out, "snapshot.pdf"))
+		return "", fmt.Errorf("%s is a directory; give a file name such as %s", out, filepath.Join(out, name))
 	}
-	res, err := runInPackage(modePDF, opts.renderOptions, "pdf", stderr)
-	if err != nil {
-		return err
-	}
-	if err := writeFileAtomic(out, res.Output); err != nil {
-		return err
-	}
-	fmt.Fprintf(stdout, "wrote %s%s\n", out, res.describe())
-	return nil
+	return out, nil
 }
 
 // describe returns ` (preview "Login"; others: Settings)` for a Previews
