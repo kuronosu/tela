@@ -504,13 +504,10 @@ func ParserWithAliases(base *style.Parser, aliases map[string]string) *style.Par
 type printState struct {
 	x0, x1 float32
 	place  gfx.Affine
-	// parts are the parts of the document's flows the page shows (each a
-	// clip and a shift of the document's chunks), fills the lists of the
-	// fragments below them, bands the header and footer rows they repeat
-	// (pageParts); fillsDrawn reports that the page's first chunk of the
-	// document drew the fills.
-	parts, fills, bands []printSlice
-	fillsDrawn          bool
+	// next are the slices that the next chunk of the document draws on the
+	// page, rest those of every one after the first, which draws the fills
+	// (pageParts).
+	next, rest []printSlice
 	// geom is what pagination read of the document (pageCuts).
 	geom *pageGeom
 	// stitch holds the boxes split across pages whose backgrounds, masks
@@ -894,8 +891,8 @@ func (t *Tree) printPage(c pageCut, paper gfx.Rect, place gfx.Affine) *gfx.Displ
 		saved = doc.soff
 		doc.soff = gfx.Point{Y: c.top - c.headH()} // the document starts below the repeated headers
 	}
-	t.pr.parts, t.pr.fills, t.pr.bands = t.pageParts(&c)
-	t.pr.fillsDrawn, t.pr.page = false, c.page
+	t.pr.next, t.pr.rest = t.pageParts(&c)
+	t.pr.page = c.page
 	frame := t.composite()
 	if doc != nil {
 		doc.soff = saved
@@ -937,14 +934,9 @@ func (t *Tree) printSlices(l *layer) []printSlice {
 	if l.parent != nil || !t.inDoc(l.space) {
 		return nil
 	}
-	out := make([]printSlice, 0, len(t.pr.parts)+len(t.pr.fills)+len(t.pr.bands))
-	out = append(out, t.pr.parts...)
-	if !t.pr.fillsDrawn {
-		// The footers are drawn over them.
-		t.pr.fillsDrawn = true
-		out = append(out, t.pr.fills...)
-	}
-	return append(out, t.pr.bands...)
+	out := t.pr.next
+	t.pr.next = t.pr.rest
+	return out
 }
 
 // ---------------------------------------------------------------------
@@ -2523,14 +2515,19 @@ type emitLevel struct {
 // pageParts returns the slices of the document page c shows (see
 // "Painting" at the top of print.go): the parts of its flows, each the
 // document's chunks clipped and shifted, the fills below them, each a list
-// (fillList), and the bands of the headers and footers they repeat.
-func (t *Tree) pageParts(c *pageCut) (parts, fills, bands []printSlice) {
+// (fillList), and the bands of the headers and footers they repeat, drawn
+// over the fills: first with the fills, rest without them, never nil.
+func (t *Tree) pageParts(c *pageCut) (first, rest []printSlice) {
 	if c.flow == nil {
-		return nil, nil, nil
+		return []printSlice{}, []printSlice{}
 	}
 	e := pageEmit{t: t, g: t.pr.geom, c: c, base: c.flow.at - c.top}
 	e.flow(c.flow, t.pr.x0, t.pr.x1, pageTop{y: -printFar})
-	return e.parts, e.fill, e.bands
+	rest = append(append([]printSlice{}, e.parts...), e.bands...)
+	if first = rest; len(e.fill) > 0 {
+		first = slices.Concat(e.parts, e.fill, e.bands)
+	}
+	return first, rest
 }
 
 // flow collects the slices of part fc in the strip [x0, x1]: the rests of
