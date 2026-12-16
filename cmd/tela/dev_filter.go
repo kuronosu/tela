@@ -138,7 +138,9 @@ func (s *watchSet) relevant(path string, dir bool) bool {
 		return false
 	}
 	if dir {
-		return true // it may have held packages
+		// It may have held packages. In testdata only the app's own count:
+		// tests make and remove directories there while they run.
+		return !inTestdata(mod, path) || s.holdsDep(path)
 	}
 	switch base {
 	case "go.mod", "go.sum", "go.work", "go.work.sum":
@@ -150,11 +152,31 @@ func (s *watchSet) relevant(path string, dir bool) bool {
 	}
 	// Go files in testdata are not part of any build, unless the app is
 	// a package there (built directly, as tela's own test apps are).
+	return !inTestdata(mod, path) || s.pkgDirs[filepath.Dir(path)]
+}
+
+// inTestdata reports whether path, inside the module directory mod, is a
+// testdata directory or inside one.
+func inTestdata(mod, path string) bool {
 	rel, err := filepath.Rel(mod, path)
-	if err != nil {
-		return false
+	return err == nil && slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "testdata")
+}
+
+// holdsDep reports whether the directory dir is or holds a package
+// directory of the app, or holds an embedded file. s.mu is held.
+func (s *watchSet) holdsDep(dir string) bool {
+	in := []string{dir}
+	for d := range s.pkgDirs {
+		if under(d, in) != "" {
+			return true
+		}
 	}
-	return !slices.Contains(strings.Split(filepath.ToSlash(rel), "/"), "testdata") || s.pkgDirs[filepath.Dir(path)]
+	for f := range s.embeds {
+		if under(f, in) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // editorTemp reports whether a file name is an editor's temporary or
