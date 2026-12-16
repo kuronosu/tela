@@ -170,6 +170,20 @@ func TestPaginateBottomPadding(t *testing.T) {
 	wantCuts(t, paginate(t, 400, 100, big), 0, 50, 50, 150, 150, 170)
 }
 
+func TestPaginateTopPadding(t *testing.T) {
+	// The first line or monolithic box of a box that does not fit after its
+	// top padding goes on to the next page, as in Chromium, and the padding
+	// stays: a line is never cut where it could be whole.
+	pad := func(classes string, kids ...Child) Node {
+		return div(div(append([]Child{Class(classes)}, kids...)...), block("30"))
+	}
+	wantCuts(t, paginate(t, 400, 300, pad("pt-[290px]", lines(3, ""))), 0, 290, 290, 380)
+	wantCuts(t, paginate(t, 400, 300, pad("pt-[20px]", block("290"))), 0, 20, 20, 310, 310, 340)
+	wantCuts(t, paginate(t, 400, 300, pad("mt-[290px]", lines(3, ""))), 0, 290, 290, 380)
+	// One taller than a page is cut where it must, from where it starts.
+	wantCuts(t, paginate(t, 400, 300, pad("pt-[20px]", block("400"))), 0, 300, 300, 450)
+}
+
 func TestPaginateTallBox(t *testing.T) {
 	// A monolithic box taller than a page is cut at the page's end.
 	wantCuts(t, paginate(t, 800, 1000, div(block("2500"))), 0, 1000, 1000, 2000, 2000, 2500)
@@ -984,6 +998,44 @@ func TestPrintParallelFlows(t *testing.T) {
 		want(t, pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), y("pt-[150px]", block("100", "bg-[#00ffff]"))))), moves...)
 		moves[1] = []string{"100: 0-240 ff00ff, 240-300 0000ff", "300: 0-250 ffff00, 250-300 ffffff"}
 		want(t, pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), y("pt-[190px]", lines(3, "text-[#ffff00]"))))), moves...)
+	})
+	t.Run("item that does not fit a later page of its row", func(t *testing.T) {
+		// An item that starts on the second page of its row, where its first
+		// line or monolithic box does not fit: it goes on to the next page,
+		// never cut, and the item's top padding stays, as in Chromium.
+		y := func(n int) Node { return lines(n, "bg-[#ffff00] text-[#ffff00]") }
+		c := func(n int) Node { return lines(n, "bg-[#00ffff] text-[#00ffff]") }
+		at := func(classes string, kids ...Child) Node {
+			return div(sp, div(Class("flex items-end"), div(Class("flex-1"), y(26)), div(append([]Child{Class("flex-1 " + classes)}, kids...)...)), block("30", "bg-[#00ff00]"))
+		}
+		first := []string{"100: 0-100 cccccc, 100-300 ffff00", "300: 0-100 cccccc, 100-300 ffffff"}
+		want(t, pagesOf(t, at("bg-[#0000ff] pt-[20px] pb-[5px]", c(1))), first,
+			[]string{"100: 0-300 ffff00", "300: 0-275 ffffff, 275-295 0000ff"},
+			[]string{"100: 0-40 ffff00, 40-70 00ff00, 70-300 ffffff", "300: 0-20 00ffff, 20-25 0000ff, 25-40 ffffff, 40-70 00ff00, 70-300 ffffff"})
+		want(t, pagesOf(t, at("", block("60", "bg-[#00ffff]"))), first,
+			[]string{"100: 0-300 ffff00", "300: 0-300 ffffff"},
+			[]string{"100: 0-40 ffff00, 40-60 ffffff, 60-90 00ff00, 90-300 ffffff", "300: 0-60 00ffff, 60-90 00ff00, 90-300 ffffff"})
+		// The lines of a row in it.
+		row := div(Class("flex items-start"), div(Class("flex-1"), c(1)), lines(1, "flex-1 bg-[#008080] text-[#008080]"))
+		want(t, pagesOf(t, at("bg-[#0000ff] pt-[10px]", row)), append(first, "350: 0-100 cccccc, 100-300 ffffff"),
+			[]string{"100: 0-300 ffff00", "250: 0-290 ffffff, 290-300 0000ff", "350: 0-290 ffffff, 290-300 0000ff"},
+			[]string{"100: 0-40 ffff00, 40-70 00ff00, 70-300 ffffff", "250: 0-20 00ffff, 20-40 ffffff, 40-70 00ff00", "350: 0-20 008080, 20-40 ffffff, 40-70 00ff00"})
+		// Beside a forced break, which breaks the row where it is.
+		forced := div(Class("flex items-start"), div(Class("flex-1"), block("40", "bg-[#ffff00]"), block("40", "break-before-page bg-[#ffff00]")), block("250", "flex-1 bg-[#00ffff]"))
+		want(t, pagesOf(t, div(sp, forced, block("30", "bg-[#00ff00]"))),
+			[]string{"100: 0-100 cccccc, 100-140 ffff00, 140-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff"},
+			[]string{"100: 0-40 ffff00, 40-250 ffffff, 250-280 00ff00, 280-300 ffffff", "300: 0-250 00ffff, 250-280 00ff00, 280-300 ffffff"})
+	})
+	t.Run("row that does not fit after a padding", func(t *testing.T) {
+		pad := func(h string, kids ...Child) Node {
+			return div(append([]Child{Class("bg-[#0000ff] pt-[" + h + "px]")}, kids...)...)
+		}
+		p := pagesOf(t, pad("290", div(Class(flex), div(Class("flex-1"), lines(3, "bg-[#00ffff] text-[#00ffff]")), text(2, "flex-1"))))
+		want(t, p, []string{"100: 0-290 0000ff", "300: 0-290 0000ff"},
+			[]string{"100: 0-60 00ffff, 60-300 ffffff", "300: 0-40 ffff00, 40-60 0000ff, 60-300 ffffff"})
+		p = pagesOf(t, pad("20", div(Class(flex), div(Class("flex-1"), lines(3, "bg-[#00ffff] text-[#00ffff]")), block("290", "flex-1 bg-[#ffff00]"))))
+		want(t, p, []string{"100: 0-20 0000ff, 20-80 00ffff, 80-300 0000ff", "300: 0-300 0000ff"},
+			[]string{"100: 0-290 0000ff, 290-300 ffffff", "300: 0-290 ffff00, 290-300 ffffff"})
 	})
 	t.Run("item below the page's end", func(t *testing.T) {
 		// An item that starts after the page's end keeps its offset from
