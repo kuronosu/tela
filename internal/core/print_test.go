@@ -1247,6 +1247,149 @@ func TestPrintScrollContainer(t *testing.T) {
 	}
 }
 
+// snapshotScrolled returns what ref shows on the pages of 400 by 300 px of
+// a window that shows root, with the container scrolled to at.
+func snapshotScrolled(t *testing.T, at gfx.Point, root func(scroller ElementRef) Node) (*Tree, []PrintPage) {
+	t.Helper()
+	var ref, sc ElementRef
+	tr := newTestTree(t, 400, 300, Component(func() Node {
+		ref, sc = UseElementRef(), UseElementRef()
+		return div(AttachRef(ref), root(sc))
+	}), nil)
+	tr.Frame()
+	sc.ScrollTo(at.X, at.Y)
+	for i := 0; i < 4 && tr.Dirty(); i++ {
+		tr.Frame()
+	}
+	if x, y := sc.ScrollOffset(); x != at.X || y != at.Y {
+		t.Fatalf("scrolled to (%g,%g), want %v", x, y, at)
+	}
+	return tr, paginate(t, 400, 300, Snapshot(ref))
+}
+
+func TestPrintSidewaysOverflow(t *testing.T) {
+	// A container that overflows only sideways breaks across pages like
+	// any box and shows its content at its scroll offset up to its edge,
+	// with its sticky boxes stuck and its table's header repeated. Runs of
+	// Chromium 159's PDF as in TestPrintSlicesDecorations, without the
+	// room it leaves for a scrollbar under an overflow-x: auto box.
+	colors := []string{"#ff0000", "#00ff00", "#0000ff", "#ffff00"}
+	rows := func(first string, w2 int) []Child {
+		var out []Child
+		for i := range 12 {
+			out = append(out, div(Class("flex w-[1600px]"),
+				block("40", "shrink-0 "+first+" bg-["+colors[i%4]+"]"),
+				block("40", fmt.Sprintf("shrink-0 bg-[#00ffff] w-[%dpx]", w2)),
+				block("40", "grow bg-[#ff00ff]")))
+		}
+		return out
+	}
+	cell := func(h int, bg string) Node { return block(fmt.Sprint(h), "bg-["+bg+"]") }
+	table := func() []Child {
+		kids := []Child{Class("grid grid-cols-2 w-[1000px]"),
+			div(Class("table-header-group"), div(Class("contents"), cell(40, "#ff0000"), cell(40, "#00ffff")))}
+		for i, h := range []int{100, 100, 130, 130, 50} {
+			kids = append(kids, div(Class("contents"), cell(h, []string{"#0000ff", "#00ff00"}[i%2]), cell(h, "#00ffff")))
+		}
+		return []Child{div(kids...)}
+	}
+	line := func() []Child {
+		var kids []Child
+		for i := range 20 {
+			if i > 0 {
+				kids = append(kids, Text("\n"))
+			}
+			kids = append(kids, span(Class("inline-block align-top h-[20px] w-[150px] bg-[#00ffff]")),
+				span(Class("inline-block align-top h-[20px] w-[900px] bg-[#ff00ff]")))
+		}
+		return kids
+	}
+	for _, c := range []struct {
+		name, classes string
+		x             float32
+		kids          []Child
+		pages         [][]string
+	}{
+		{"hidden", "overflow-hidden", 0, rows("w-[100px]", 150), [][]string{
+			{"50: 0-60 cccccc, 60-100 ff0000, 100-140 00ff00, 140-180 0000ff, 180-220 ffff00, 220-260 ff0000, 260-300 00ff00",
+				"200: 0-60 cccccc, 60-300 00ffff", "390: 0-60 cccccc, 60-300 ff00ff"},
+			{"50: 0-40 0000ff, 40-80 ffff00, 80-120 ff0000, 120-160 00ff00, 160-200 0000ff, 200-240 ffff00, 240-270 888888, 270-300 ffffff",
+				"200: 0-240 00ffff, 240-270 888888, 270-300 ffffff", "390: 0-240 ff00ff, 240-270 888888, 270-300 ffffff"},
+		}},
+		{"scrolled", "overflow-x-auto", 120, rows("w-[100px]", 150), [][]string{
+			{"50: 0-60 cccccc, 60-300 00ffff", "200: 0-60 cccccc, 60-300 ff00ff", "390: 0-60 cccccc, 60-300 ff00ff"},
+			{"50: 0-240 00ffff, 240-270 888888, 270-300 ffffff", "200: 0-240 ff00ff, 240-270 888888, 270-300 ffffff"},
+		}},
+		{"sticky column", "overflow-x-auto", 120, rows("sticky left-0 w-[60px]", 200), [][]string{
+			{"50: 0-60 cccccc, 60-100 ff0000, 100-140 00ff00, 140-180 0000ff, 180-220 ffff00, 220-260 ff0000, 260-300 00ff00",
+				"200: 0-60 cccccc, 60-300 ff00ff"},
+			{"50: 0-40 0000ff, 40-80 ffff00, 80-120 ff0000, 120-160 00ff00, 160-200 0000ff, 200-240 ffff00, 240-270 888888, 270-300 ffffff",
+				"200: 0-240 ff00ff, 240-270 888888, 270-300 ffffff"},
+		}},
+		{"table", "overflow-x-auto", 300, table(), [][]string{
+			{"50: 0-60 cccccc, 60-100 ff0000, 100-200 0000ff, 200-300 00ff00", "390: 0-60 cccccc, 60-300 00ffff"},
+			{"50: 0-40 ff0000, 40-170 0000ff, 170-300 00ff00", "390: 0-300 00ffff"},
+			{"50: 0-40 ff0000, 40-90 0000ff, 90-120 888888, 120-300 ffffff", "390: 0-90 00ffff, 90-120 888888, 120-300 ffffff"},
+		}},
+		{"paragraph", "overflow-x-auto whitespace-pre w-[300px] text-[16px] leading-[20px]", 100, line(), [][]string{
+			{"20: 0-60 cccccc, 60-300 00ffff", "100: 0-60 cccccc, 60-300 ff00ff", "290: 0-60 cccccc, 60-300 ff00ff", "350: 0-60 cccccc, 60-300 ffffff"},
+			{"20: 0-160 00ffff, 160-190 888888", "100: 0-160 ff00ff", "290: 0-160 ff00ff", "350: 0-160 ffffff"},
+		}},
+	} {
+		_, pages := snapshotScrolled(t, gfx.Point{X: c.x}, func(sc ElementRef) Node {
+			return div(block("60", "bg-[#cccccc]"), div(append([]Child{AttachRef(sc), Class(c.classes)}, c.kids...)...), block("30", "bg-[#888888]"))
+		})
+		if len(pages) != len(c.pages) {
+			t.Errorf("%s: %d pages, want %d", c.name, len(pages), len(c.pages))
+			continue
+		}
+		for i, cols := range c.pages {
+			wantRuns(t, fmt.Sprintf("%s, page %d", c.name, i+1), rasterPage(pages[i], 400, 300), cols...)
+		}
+	}
+}
+
+func TestPrintSidewaysOverflowAsInTheWindow(t *testing.T) {
+	// On one page, what a container scrolled sideways prints is what the
+	// window shows: its text, boxes out of flow that it contains and others
+	// that it does not, a popover, a sticky box, a scroller in it, right to
+	// left too.
+	for dir, x := range map[string]float32{"ltr": 90, "rtl": -90} {
+		tr, pages := snapshotScrolled(t, gfx.Point{X: x}, func(sc ElementRef) Node {
+			anchor := UseElementRef()
+			below := func(in FloatInput) FloatResult { return FloatResult{X: in.Anchor.X, Y: in.Anchor.Bottom()} }
+			return div(Class("relative h-[300px] bg-white text-[16px] leading-[20px]"), Dir(dir),
+				div(AttachRef(sc), Class("overflow-x-hidden border-2 rounded-lg p-2 mt-4"),
+					div(Class("w-[900px]"),
+						p(Text("The quick brown fox jumps over the lazy dog and runs away from it, again and again and again.")),
+						div(Class("relative h-[60px] bg-[#ffeeaa]"), div(AttachRef(anchor), Class("absolute left-[150px] top-2 w-[80px] h-[30px] bg-[#0000ff]")),
+							div(Floating(FloatOptions{Anchor: anchor, Place: below}), Class("absolute top-0 left-0 w-[40px] h-[10px] bg-[#ff8800]"))),
+						div(Class("absolute left-[20px] top-[200px] w-[80px] h-[30px] bg-[#ff0000]")),
+						div(Class("absolute left-[120px] top-[200px] w-[80px] h-[30px] bg-[#00ffff]"), div(Class("fixed left-[220px] top-[240px] w-[80px] h-[30px] bg-[#ff00ff]")), div(Class("fixed w-[10px] h-[10px] bg-black"))),
+						div(Class("fixed mt-2 w-[10px] h-[10px] bg-black")),
+						div(Class("flex"), div(Class("sticky start-0 w-[70px] bg-[#00ff00]"), Text("stuck")), div(Class("w-[300px]"), Text("beside it"))),
+						div(Class("overflow-x-hidden whitespace-pre w-[200px] bg-[#dddddd]"), Text("a line that does not fit in its box"))),
+				))
+		})
+		win := image.NewRGBA(image.Rect(0, 0, 400, 300))
+		dl, _ := tr.Frame()
+		raster.Render(win, dl, raster.Options{Scale: 1, Workers: 1})
+		if len(pages) != 1 {
+			t.Fatalf("%s: %d pages, want 1", dir, len(pages))
+		}
+		page := rasterPage(pages[0], 400, 300)
+		n := 0
+		for i := range win.Pix {
+			if d := int(win.Pix[i]) - int(page.Pix[i]); d > 1 || d < -1 {
+				n++
+			}
+		}
+		if n > 0 {
+			t.Errorf("%s: the page differs from the window in %d values", dir, n)
+		}
+	}
+}
+
 // printTable is a two-column grid of n rows of 100px under a 40px red
 // header group and, with foot, over a 30px yellow footer group: a table as
 // kit's Table lays it out (display: contents row groups and rows).

@@ -25,7 +25,9 @@ import (
 // at that width; the root is the viewport as in a window (scroll.go), so
 // h-full and h-screen are the height of a page's content area, as in a
 // browser's print, and the document is the root's content, as tall as it
-// lays out. Sticky boxes are laid out and painted where they are in flow,
+// lays out. Sticky boxes of the document are painted where they are in flow
+// (those of a container that overflows only sideways where they stick in
+// it, sticky.go),
 // scrollbars are not painted, and every box is recorded (no culling).
 //
 // # Where pages break
@@ -34,9 +36,9 @@ import (
 // what a page must not cut (the atoms): the line boxes of paragraphs,
 // replaced content (images, icons, canvases, textures, text fields), and
 // boxes that are monolithic on paper (empty boxes such as rules, bars and
-// swatches; scroll containers whose content overflows, which print what
-// they show; transformed boxes). A gap is an interval no atom crosses:
-// between two lines of a paragraph (empty), or between block-level boxes
+// swatches; scroll containers whose content overflows downwards, which
+// print what they show; transformed boxes). A gap is an interval no atom
+// crosses: between two lines of a paragraph (empty), or between block-level boxes
 // in any layout (block children, flex column items, the rows of a grid or
 // of a wrapped flex line), but never through the line boxes of a column
 // beside it. A cut in a gap ends the page after the last box that ends in
@@ -872,6 +874,42 @@ func (t *Tree) docScroller() *scroller {
 		return s
 	}
 	return nil
+}
+
+// A container that overflows only sideways breaks across pages like any
+// box: its content has no scroll space of its own there (painter.offset),
+// so the boxes and the text in it are placed at its offset, and its overflow
+// clip cuts what does not show.
+
+// slide returns how far left such a container places its content (zero for
+// every other box, and in a window).
+func (b *Box) slide() float32 {
+	if s := b.scr; s != nil && !s.chunked {
+		return s.soff.X
+	}
+	return 0
+}
+
+// paperSlide returns how far left of its place in parent, its layout
+// parent, the slides put bx: parent's, or, for a box out of flow whose
+// containing block is further up, none of those between, which parent has
+// (those of its own chain of containing blocks).
+func paperSlide(bx, parent *Box) float32 {
+	cb := containingBlock(bx)
+	if cb == parent || cb == nil {
+		return parent.slide()
+	}
+	d := float32(0)
+	for a := containingBlock(parent); a != nil && a != cb; a = containingBlock(a) {
+		d -= a.slide()
+	}
+	return d
+}
+
+// textRect returns the content rect of paragraph bx, where its text is
+// painted.
+func (p *painter) textRect(bx *Box) gfx.Rect {
+	return contentRect(p.rect(bx), bx.ld.Layout()).Translate(-bx.slide(), 0)
 }
 
 // inDoc reports whether scroll space s moves with the document's content.
