@@ -760,7 +760,7 @@ func TestEdgesAlongOneLine(t *testing.T) {
 }
 
 // TestEdgeBorders: a panel's border (a ring of two rounded rectangles) is
-// drawn from its edges in the rows and columns they reach, each long side
+// drawn from its edges in the rows and columns they reach, each side
 // between the corners by one instance, with the rasterizer's coverage
 // (checkEdgeCases): a pixel no edge reaches is not drawn at all.
 func TestEdgeBorders(t *testing.T) {
@@ -804,7 +804,7 @@ func TestEdgeBorders(t *testing.T) {
 		sc, th, r := float64(c.m.MaxScale()), float64(sizes[i].th), float64(sizes[i].r)
 		corner := int(math.Ceil(sc*(r+th))) + 2*coverCell
 		want := 2*(bounds.Dx()+bounds.Dy())*int(math.Ceil(sc*th)+3) + 4*corner*corner
-		px, long := 0, 0
+		px, long, tall := 0, 0, 0
 		for j := range instances(f) {
 			if head(f, j)[0]&FlagCoverEdges != FlagCoverEdges {
 				continue
@@ -815,6 +815,9 @@ func TestEdgeBorders(t *testing.T) {
 			if w > bounds.Dx()/2 {
 				long++
 			}
+			if h > bounds.Dy()/2 && w <= edgePieceSize {
+				tall++
+			}
 		}
 		e.EndFrame()
 		if px > want {
@@ -822,6 +825,10 @@ func TestEdgeBorders(t *testing.T) {
 		}
 		if long != 2 {
 			t.Errorf("%s: %d instances span half its width, want 2 (its top and bottom)", c.name, long)
+		}
+		// A side shorter than its corners and their cells is several.
+		if bounds.Dy() > 4*corner && tall != 2 {
+			t.Errorf("%s: %d instances span half its height, want 2 (its left and right)", c.name, tall)
 		}
 	}
 }
@@ -847,12 +854,93 @@ func reversed(p gfx.Path) gfx.Path {
 	return out
 }
 
-// TestEdgesKept: a shape drawn from the boundary of its union keeps it, one
-// the atlas draws stays there: the frames after give the same instances
+// chartLine returns the points of a chart n points long over w x h pixels,
+// each at a height of its own: open, or with the area under it.
+func chartLine(rng *rand.Rand, n int, w, h float64, area bool) (p gfx.Path) {
+	for i := range n {
+		if q := gfx.Pt(float32(w*float64(i)/float64(n-1)), float32(h*rng.Float64())); i == 0 {
+			p.MoveTo(q)
+		} else {
+			p.LineTo(q)
+		}
+	}
+	if area {
+		p.LineTo(gfx.Pt(float32(w), float32(1.2*h)))
+		p.LineTo(gfx.Pt(0, float32(1.2*h)))
+		p.Close()
+	}
+	return p
+}
+
+// TestEdgeSums bounds what the pixels of a shape sum, however many edges it
+// has: the line of a chart of a thousand points summed 2.8 thousand million
+// edges a frame when its pieces were those of the atlas, about half a second
+// on the UHD 630. No shape takes the atlas, and the coverage is the
+// rasterizer's.
+func TestEdgeSums(t *testing.T) {
+	st := gfx.StrokeStyle{Width: 2}
+	size := image.Pt(2880, 1800)
+	rng := rand.New(rand.NewSource(3))
+	for _, n := range []int{30, 100, 300, 1000} {
+		for _, area := range []bool{false, true} {
+			b := gfx.NewBuilder()
+			b.PushTransform(gfx.Translate(20.3, 20.4))
+			if p := chartLine(rng, n, 2700, 1000, area); area {
+				b.FillPath(p, gfx.NonZero, gfx.Black)
+			} else {
+				b.StrokePath(p, st, gfx.Black)
+			}
+			b.PopTransform()
+			var e Encoder
+			f := e.Encode(b.Finish(), size, Options{})
+			pieces, px, sums := 0, 0, 0
+			for j := range instances(f) {
+				if head(f, j)[0]&FlagCoverEdges == FlagCoverEdges {
+					bd := floats(f, j, SlotBounds)
+					a := int(bd[2]-bd[0]) * int(bd[3]-bd[1])
+					pieces, px, sums = pieces+1, px+a, sums+a*int(slotInts(f, j, SlotTex)[1])
+				}
+			}
+			t.Logf("%4d points, area %-5v: %4d pieces, %.1f million pixels, %4.1f million sums", n, area, pieces, float64(px)/1e6, float64(sums)/1e6)
+			if pieces == 0 || uploads(f) != 0 {
+				t.Errorf("%d points, area %v: %d pieces from edges, %d uploads", n, area, pieces, uploads(f))
+			}
+			if sums > 10*px {
+				t.Errorf("%d points, area %v: %d sums at %d pixels, want at most 10 each", n, area, sums, px)
+			}
+		}
+	}
+	var cases []edgeCase
+	for i := range 12 {
+		c := edgeCase{class: "chart", name: "chart", path: chartLine(rng, 20+40*i, 900, 500, i%2 == 0), m: gfx.Translate(20.3, 20.4)}
+		if i%2 == 1 {
+			c.style = &st
+		}
+		cases = append(cases, c)
+	}
+	sc := checkEdgeCases(t, cases)["chart"]
+	t.Logf("%d of %d from edges, %d pixels in part: %d differ by more than a level, the largest difference is %d", sc.drawn, sc.shapes, sc.partial, sc.over1, sc.worst)
+	if sc.drawn != sc.shapes {
+		t.Errorf("%d of %d charts drawn from edges", sc.drawn, sc.shapes)
+	}
+	// Several edges cross most of these pixels, each truncated to the grid
+	// by the rasterizer: 0.45%, however the shape is cut into pieces.
+	if share := float64(sc.over1) / float64(sc.partial); share > 0.006 {
+		t.Errorf("%.3f%% of the pixels in part differ by more than a level", 100*share)
+	}
+}
+
+// TestEdgesKept: a shape drawn from the boundary of its union keeps it, and
+// so does a monotone one of many edges; one the atlas draws stays there:
+// the frames after give the same instances
 // and edges, upload nothing, and the shape drawn twice a frame, whole
 // pixels apart, is one.
 func TestEdgesKept(t *testing.T) {
-	var ring, grid gfx.Path
+	var ring, grid, smooth gfx.Path
+	smooth.MoveTo(gfx.Point{X: 3, Y: 40})
+	for x := float32(3); x < 90; x += 20 {
+		smooth.CubicTo(gfx.Point{X: x + 8, Y: 0}, gfx.Point{X: x + 12, Y: 50}, gfx.Point{X: x + 20, Y: 25})
+	}
 	ring.AddCircle(gfx.Point{X: 30.3, Y: 25.6}, 15)
 	grid.MoveTo(gfx.Point{X: 2, Y: 30.5})
 	grid.LineTo(gfx.Point{X: 98, Y: 30.5})
@@ -863,6 +951,7 @@ func TestEdgesKept(t *testing.T) {
 		edges bool
 	}{
 		{"a ring stroked", ring, gfx.StrokeStyle{Width: 4}, true},
+		{"a smooth line", smooth, gfx.StrokeStyle{Width: 1.5}, true},
 		{"a line of 160 dashes", grid, gfx.StrokeStyle{Width: 1, Dashes: []float32{0.3, 0.3}}, false},
 	} {
 		var e Encoder
