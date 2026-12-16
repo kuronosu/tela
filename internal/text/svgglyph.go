@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"io"
 	"sort"
+	"sync"
 	"sync/atomic"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -40,7 +41,7 @@ func svgGlyphRenderer() SVGGlyphRenderer {
 // decompressed.
 const maxSVGGlyphDoc = 4 << 20
 
-// svgGlyph is the SVG document of a glyph, decompressed, with the bounds
+// svgGlyph is the SVG document of a glyph (svgDocData), with the bounds
 // and the foreground use of its drawing.
 type svgGlyph struct {
 	doc    []byte
@@ -54,6 +55,31 @@ var notSVG = &svgGlyph{}
 type svgDocRecord struct {
 	first, last uint16
 	off, n      uint32
+}
+
+// svgDocData is the document of a record, decompressed once for all its
+// glyphs; ok is false when it cannot be.
+type svgDocData struct {
+	once sync.Once
+	doc  []byte
+	ok   bool
+}
+
+// Gunzip returns data decompressed if it is gzipped, else data itself; ok
+// is false for a corrupt stream and for one of more than limit bytes.
+func Gunzip(data []byte, limit int) (_ []byte, ok bool) {
+	if len(data) < 2 || data[0] != 0x1f || data[1] != 0x8b {
+		return data, true
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(data))
+	if err != nil {
+		return nil, false
+	}
+	data, err = io.ReadAll(io.LimitReader(zr, int64(limit)+1))
+	if err != nil || len(data) > limit {
+		return nil, false
+	}
+	return data, true
 }
 
 // svgDocs parses the document list of the SVG table once.
@@ -83,7 +109,7 @@ func (tf *Typeface) svgDocs() []svgDocRecord {
 			recs = append(recs, d)
 		}
 		sort.Slice(recs, func(i, j int) bool { return recs[i].first < recs[j].first })
-		tf.svgRecs = recs
+		tf.svgRecs, tf.svgDocData = recs, make([]svgDocData, len(recs))
 		tf.svgGlyphs = newGlyphSlots[svgGlyph](tf.nGlyphs)
 	})
 	return tf.svgRecs
@@ -122,18 +148,12 @@ func (f *Face) loadSVG(recs []svgDocRecord, g gfx.GlyphID) *svgGlyph {
 		return notSVG
 	}
 	r := recs[i]
-	doc := f.tf.svgRaw[r.off : r.off+r.n]
-	if len(doc) > 2 && doc[0] == 0x1f && doc[1] == 0x8b {
-		zr, err := gzip.NewReader(bytes.NewReader(doc))
-		if err != nil {
-			return notSVG
-		}
-		d, err := io.ReadAll(io.LimitReader(zr, maxSVGGlyphDoc+1))
-		if err != nil || len(d) > maxSVGGlyphDoc {
-			return notSVG
-		}
-		doc = d
+	d := &f.tf.svgDocData[i]
+	d.once.Do(func() { d.doc, d.ok = Gunzip(f.tf.svgRaw[r.off:r.off+r.n], maxSVGGlyphDoc) })
+	if !d.ok {
+		return notSVG
 	}
+	doc := d.doc
 	render := svgGlyphRenderer()
 	l := render(doc, g, f.tf.upem, gfx.Black)
 	if l == nil || l.Len() == 0 {
