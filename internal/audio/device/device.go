@@ -19,8 +19,15 @@
 // silence and Stats counts.
 //
 // The methods of a driver and its streams are safe from any goroutine but
-// that of the process function. Close of a stream returns once its function
-// does not run any more and will not again.
+// that of the process function. Stop and Close of a stream wait for a call of
+// its function that is under way, so a caller must not hold a lock the
+// function takes; once they returned it does not run any more (until Start,
+// after Stop). Start, Stop, Flush and Close do not wait for the system: what
+// it refuses later ends the stream, with the error given to Config.Failed.
+//
+// To go to another place of what is played: Stop, Flush, change what Process
+// reads, Start. Nothing of the old place is heard after it, and nothing of
+// the new one is lost.
 package device
 
 import (
@@ -47,7 +54,9 @@ type Config struct {
 	Device string
 	// Format is the format of the samples of Process. A zero Rate or
 	// Channels takes the device's own, which costs no conversion and gives
-	// the lowest latency.
+	// the lowest latency. The speakers of 3 to 8 channels are those of FLAC:
+	// L R C; L R BL BR; L R C BL BR; L R C LFE BL BR; L R C LFE BC SL SR;
+	// L R C LFE BL BR SL SR.
 	Format pcm.Format
 	// Latency is the time asked for between Process and the speaker (or
 	// the microphone and Process): the driver takes the nearest it can give
@@ -78,7 +87,8 @@ type Driver interface {
 	// Devices lists the devices there are now, the default ones first.
 	Devices() ([]Info, error)
 	// Watch calls changed, on a goroutine of the driver's and never after
-	// stop returned, when the list of Devices changes.
+	// stop returned, when the list of Devices changes. changed must not
+	// call stop.
 	Watch(changed func()) (stop func(), err error)
 	// Close closes every stream and the connection to the system.
 	Close() error
@@ -109,12 +119,16 @@ type Stream interface {
 	Start() error
 	Stop() error
 	// Flush drops what is buffered and was not heard, such as before a
-	// seek: the next samples heard are those of the next Process.
+	// seek: the next samples heard are those of the next Process. Those
+	// that a Process under way gives are dropped too.
 	Flush() error
 	// Position is the frame that the speaker plays at the time at, counted
 	// from the first one Process gave (dropped ones included), for an
 	// output; for an input, the frame captured at the time at. ok is false
-	// before the device tells one. It never goes back while the stream runs.
+	// before the device tells one. It never goes back, and holds while the
+	// stream is stopped. After a Flush it goes on over what the device had
+	// already taken and jumps to the first frame after the dropped ones when
+	// that one is heard.
 	Position() (frame int64, at time.Time, ok bool)
 	// Latency is the time between Process and the speaker that the stream
 	// has now, as the system reports it.
