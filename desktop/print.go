@@ -95,7 +95,7 @@ func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOpti
 		if size.Width > size.Height {
 			orient = platform.OrientationLandscape
 		}
-		pt := platform.PrintSize{W: float64(size.Width) * 0.75, H: float64(size.Height) * 0.75}
+		pt := platform.PrintSize{W: float64(size.Width) * platform.PointsPerPx, H: float64(size.Height) * platform.PointsPerPx}
 		job := platform.PrintJob{
 			Parent:   d.PlatformWindow(parent),
 			Title:    title,
@@ -136,7 +136,7 @@ func renderPage(doc *tela.Document) func(page int, dpi float64, dst *image.RGBA)
 func printResult(r platform.PrintResult) PrintResult {
 	out := PrintResult{Printed: r.Printed, Landscape: r.Setup.Orientation == platform.OrientationLandscape}
 	if p := r.Setup.Paper; !p.Empty() {
-		out.Paper = tela.Size{Width: float32(p.W / 0.75), Height: float32(p.H / 0.75)}
+		out.Paper = tela.Size{Width: float32(p.W / platform.PointsPerPx), Height: float32(p.H / platform.PointsPerPx)}
 	}
 	return out
 }

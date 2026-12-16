@@ -225,7 +225,7 @@ func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Nod
 	if own {
 		// A height style of its own (or a sizing keyword) is the
 		// algorithm's.
-		if h := st.Height; !h.isAuto() && (h.resolveSize(in.parent.h).ok || h.isSizingKeyword()) {
+		if h := st.Height; !h.IsAuto() && (h.resolveSize(in.parent.h).ok || h.isSizingKeyword()) {
 			return algo(e, n, st, in)
 		}
 		if !w.ok {
