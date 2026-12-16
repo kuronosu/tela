@@ -55,92 +55,97 @@ func (d *DisplayList) Dump(w io.Writer) error {
 	return nil
 }
 
+// writeAttr writes " name=v". Inlined, its calls in dumpArgs would take
+// 40 KB of every app: the linker keeps String, and so Dump.
+//
+//go:noinline
+func writeAttr(sb *strings.Builder, name, v string) {
+	sb.WriteByte(' ')
+	sb.WriteString(name)
+	sb.WriteByte('=')
+	sb.WriteString(v)
+}
+
 func dumpArgs(sb *strings.Builder, c Command) {
-	attr := func(name, v string) {
-		sb.WriteByte(' ')
-		sb.WriteString(name)
-		sb.WriteByte('=')
-		sb.WriteString(v)
-	}
 	switch c := c.(type) {
 	case FillRect:
-		attr("rect", fmtRect(c.Rect))
-		attr("paint", fmtPaint(c.Paint))
+		writeAttr(sb, "rect", fmtRect(c.Rect))
+		writeAttr(sb, "paint", fmtPaint(c.Paint))
 	case FillRRect:
-		attr("rect", fmtRect(c.RRect.Rect))
-		attr("r", fmtRadii(c.RRect))
-		attr("paint", fmtPaint(c.Paint))
+		writeAttr(sb, "rect", fmtRect(c.RRect.Rect))
+		writeAttr(sb, "r", fmtRadii(c.RRect))
+		writeAttr(sb, "paint", fmtPaint(c.Paint))
 	case FillPath:
-		attr("path", fmtPath(c.Path))
-		attr("rule", c.Rule.String())
-		attr("paint", fmtPaint(c.Paint))
+		writeAttr(sb, "path", fmtPath(c.Path))
+		writeAttr(sb, "rule", c.Rule.String())
+		writeAttr(sb, "paint", fmtPaint(c.Paint))
 	case StrokePath:
-		attr("path", fmtPath(c.Path))
-		attr("width", fmtF(c.Style.Width))
-		attr("join", c.Style.Join.String())
-		attr("cap", c.Style.Cap.String())
+		writeAttr(sb, "path", fmtPath(c.Path))
+		writeAttr(sb, "width", fmtF(c.Style.Width))
+		writeAttr(sb, "join", c.Style.Join.String())
+		writeAttr(sb, "cap", c.Style.Cap.String())
 		if c.Style.MiterLimit != DefaultMiterLimit {
-			attr("miter", fmtF(c.Style.MiterLimit))
+			writeAttr(sb, "miter", fmtF(c.Style.MiterLimit))
 		}
 		if len(c.Style.Dashes) > 0 {
-			attr("dashes", fmtList(c.Style.Dashes))
-			attr("dashOffset", fmtF(c.Style.DashOffset))
+			writeAttr(sb, "dashes", fmtList(c.Style.Dashes))
+			writeAttr(sb, "dashOffset", fmtF(c.Style.DashOffset))
 		}
-		attr("paint", fmtPaint(c.Paint))
+		writeAttr(sb, "paint", fmtPaint(c.Paint))
 	case DrawImage:
-		attr("image", fmt.Sprintf("%dx%d", c.Image.w, c.Image.h))
-		attr("src", fmtRect(c.Src))
-		attr("dst", fmtRect(c.Dst))
-		attr("sampling", c.Sampling.String())
+		writeAttr(sb, "image", fmt.Sprintf("%dx%d", c.Image.w, c.Image.h))
+		writeAttr(sb, "src", fmtRect(c.Src))
+		writeAttr(sb, "dst", fmtRect(c.Dst))
+		writeAttr(sb, "sampling", c.Sampling.String())
 	case DrawShadow:
-		attr("rect", fmtRect(c.RRect.Rect))
-		attr("r", fmtRadii(c.RRect))
-		attr("offset", fmtPt(c.Offset))
-		attr("blur", fmtF(c.Blur))
-		attr("spread", fmtF(c.Spread))
-		attr("color", c.Color.String())
+		writeAttr(sb, "rect", fmtRect(c.RRect.Rect))
+		writeAttr(sb, "r", fmtRadii(c.RRect))
+		writeAttr(sb, "offset", fmtPt(c.Offset))
+		writeAttr(sb, "blur", fmtF(c.Blur))
+		writeAttr(sb, "spread", fmtF(c.Spread))
+		writeAttr(sb, "color", c.Color.String())
 		if c.Inset {
 			sb.WriteString(" inset")
 		}
 	case DrawGlyphRun:
-		attr("font", strconv.Quote(c.Font.FontName()))
-		attr("size", fmtF(c.Size))
-		attr("origin", fmtPt(c.Origin))
-		attr("paint", fmtPaint(c.Paint))
-		attr("glyphs", fmtGlyphs(c.Glyphs))
+		writeAttr(sb, "font", strconv.Quote(c.Font.FontName()))
+		writeAttr(sb, "size", fmtF(c.Size))
+		writeAttr(sb, "origin", fmtPt(c.Origin))
+		writeAttr(sb, "paint", fmtPaint(c.Paint))
+		writeAttr(sb, "glyphs", fmtGlyphs(c.Glyphs))
 		if c.TextOnly {
-			attr("textOnly", "true")
+			writeAttr(sb, "textOnly", "true")
 		}
 	case PushClipRect:
-		attr("rect", fmtRect(c.Rect))
+		writeAttr(sb, "rect", fmtRect(c.Rect))
 	case PushClipRRect:
-		attr("rect", fmtRect(c.RRect.Rect))
-		attr("r", fmtRadii(c.RRect))
+		writeAttr(sb, "rect", fmtRect(c.RRect.Rect))
+		writeAttr(sb, "r", fmtRadii(c.RRect))
 	case PushClipPath:
-		attr("path", fmtPath(c.Path))
-		attr("rule", c.Rule.String())
+		writeAttr(sb, "path", fmtPath(c.Path))
+		writeAttr(sb, "rule", c.Rule.String())
 	case PushTransform:
-		attr("affine", fmtList(c.Affine[:]))
+		writeAttr(sb, "affine", fmtList(c.Affine[:]))
 	case PushLayer:
-		attr("opacity", fmtF(c.Opacity))
-		attr("blend", c.Blend.String())
+		writeAttr(sb, "opacity", fmtF(c.Opacity))
+		writeAttr(sb, "blend", c.Blend.String())
 		if len(c.Filters) > 0 {
-			attr("filters", fmtFilters(c.Filters))
+			writeAttr(sb, "filters", fmtFilters(c.Filters))
 		}
 		if c.Mask.List != nil {
-			attr("mask", fmt.Sprintf("%s(%d cmds %s)", c.Mask.Mode, c.Mask.List.Len(), fmtRect(c.Mask.List.Bounds())))
+			writeAttr(sb, "mask", fmt.Sprintf("%s(%d cmds %s)", c.Mask.Mode, c.Mask.List.Len(), fmtRect(c.Mask.List.Bounds())))
 		}
 	case BackdropFilter:
-		attr("rect", fmtRect(c.Shape.Rect))
-		attr("r", fmtRadii(c.Shape))
-		attr("filters", fmtFilters(c.Filters))
+		writeAttr(sb, "rect", fmtRect(c.Shape.Rect))
+		writeAttr(sb, "r", fmtRadii(c.Shape))
+		writeAttr(sb, "filters", fmtFilters(c.Filters))
 		if c.Opacity != 1 {
-			attr("opacity", fmtF(c.Opacity))
+			writeAttr(sb, "opacity", fmtF(c.Opacity))
 		}
 	case Marker:
-		attr("id", strconv.FormatUint(uint64(c.ID), 10))
+		writeAttr(sb, "id", strconv.FormatUint(uint64(c.ID), 10))
 	case Bracket:
-		attr("id", strconv.FormatUint(uint64(c.ID), 10))
+		writeAttr(sb, "id", strconv.FormatUint(uint64(c.ID), 10))
 	}
 }
 
