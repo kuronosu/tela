@@ -79,7 +79,7 @@ func isProp(name string) bool {
 
 // extraProps are the CSS properties outside propNames and textPropNames
 // that declareAny records.
-var extraProps = map[string]bool{"transform": true, "transform-origin": true, "mask-mode": true, "background-color": true,
+var extraProps = map[string]bool{"transform": true, "transform-origin": true, "transform-box": true, "mask-mode": true, "background-color": true,
 	"mix-blend-mode": true, "isolation": true}
 
 func (p tprop) inherited() bool { return p < tAlignmentBaseline }
@@ -354,7 +354,9 @@ func validFontSize(v string) bool {
 }
 
 // namedFontSize returns the scale of a font-size keyword relative to the
-// parent's size, as usvg resolves them (1.2 per step from medium).
+// parent's size, as usvg resolves them (1.2 per step from medium; ported
+// from usvg 0.51.0's parser/units.rs, Copyright 2019 the Resvg Authors,
+// Apache-2.0 OR MIT).
 func namedFontSize(v string) (float64, bool) {
 	steps := map[string]int{"xx-small": -3, "x-small": -2, "small": -1, "medium": 0, "large": 1,
 		"x-large": 2, "xx-large": 3, "smaller": -1, "larger": 1}

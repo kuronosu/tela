@@ -26,7 +26,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `desktop.Print` shows the OS's print dialog for a document: the portal on Linux, `PrintDlgEx` on Windows, `NSPrintOperation` on macOS (ADR-327; platform contract v19, remote protocol 21).
 - `tela.Snapshot(ref)` prints what a window shows now: its state, field values, scroll offsets and open popovers, without running its components again (ADR-330).
 - The `print:` variant, `break-before-*`, `break-after-*` and `break-inside-*`, and `table-header-group` and `table-footer-group`, whose rows repeat on every page (kit's `Table` uses them). The items of a row break across pages each on its own, as in Chromium (ADR-334).
-- SVG: text with everything resvg draws (`tspan`, `textPath`, vertical writing, decorations, `textLength`), every filter primitive, images, patterns, markers, `paint-order`, `transform-origin` and CSS transforms, full selectors, `mask-mode`, `pathLength` and blend modes. 1,780 of resvg's 1,850 test cases pass; most of the others follow Chromium instead (ADR-321, ADR-322, ADR-323, ADR-329, ADR-332).
+- SVG: text with everything resvg draws (`tspan`, `textPath`, vertical writing, decorations, `textLength`), every filter primitive, images, patterns, markers, `paint-order`, `transform-origin` and CSS transforms, `transform-box`, full selectors, `mask-mode`, `pathLength` and blend modes. 1,780 of resvg's 1,850 test cases pass; most of the others follow Chromium instead (ADR-321, ADR-322, ADR-323, ADR-329, ADR-332).
 - `telatest`: `App.Document`, `PDF`, `Pages` and `GoldenPages`; `PrintDialogs`, `AnswerPrintDialog` and `PrintDialogPage`; the `Printing` service.
 - `tela snapshot --pdf out.pdf` writes a screen as a PDF.
 - `examples/notes` prints a note and exports it as PDF.
@@ -36,6 +36,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An inline element with `Dir` isolates its text from the text around it, as HTML's `dir` does: a name in another direction no longer reorders its neighbors (ADR-332).
 - Outlines are painted after the content of the box that holds them, as Chromium does: a later block no longer covers a focus ring (ADR-335).
 - With `-tags telagpu`, paths, strokes, dashes and borders are drawn by the GPU from their edges instead of being rasterized on the CPU and uploaded: a moving canvas at 2400x1900 went from 9–16 ms a frame to 1–3 (ADR-326, ADR-333).
+- An SVG document's limits count what drawing it takes, each use of a mask, marker or image included: a small file that asks for minutes or gigabytes is refused as too complex. Filters past the limit are left out, and the element is still drawn (ADR-095).
 - The binary of every app grows by about 1.1 MB, most of it SVG text and filters (ADR-336).
 
 ### Fixed

@@ -712,6 +712,10 @@ func (p *painter) listPattern(lp gfx.ListPattern) int {
 	if !ok || t.List() == nil {
 		return 0
 	}
+	key := tileKey{t, base, p.def, p.glyphDepth}
+	if n := p.pg.tiles[key]; n != 0 {
+		return n
+	}
 	sp := newPainter(p.w, p.pg, t.List(), base, inv)
 	sp.glyphDepth = p.glyphDepth
 	sp.st.tr = -1
@@ -730,6 +734,10 @@ func (p *painter) listPattern(lp gfx.ListPattern) int {
 	d = sp.res.appendDict(d)
 	n := p.w.o.alloc()
 	p.w.o.stream(n, d, sp.b, false)
+	if p.pg.tiles == nil {
+		p.pg.tiles = map[tileKey]int{}
+	}
+	p.pg.tiles[key] = n
 	return n
 }
 

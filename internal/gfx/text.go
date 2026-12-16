@@ -136,7 +136,9 @@ type Glyph struct {
 // Text, when not empty, is the text the glyphs show, for consumers that
 // keep text, such as the selectable text of a PDF (ADR-324): glyph i shows
 // Text from its Cluster to the next larger Cluster of the run's glyphs, or
-// to the end of Text. Rasterizers ignore it.
+// to the end of Text. Rasterizers ignore it. TextOnly, with a transparent
+// Color as Paint, is for glyphs drawn by other commands, as paths: a
+// consumer that keeps text adds Text here, invisible.
 type DrawGlyphRun struct {
 	Font   Font
 	Size   float32 // em size in local units
@@ -144,6 +146,8 @@ type DrawGlyphRun struct {
 	Glyphs []Glyph
 	Paint  Paint
 	Text   string
+
+	TextOnly bool
 }
 
 func (DrawGlyphRun) isCommand()   {}

@@ -170,6 +170,20 @@ func TestPaginateBottomPadding(t *testing.T) {
 	wantCuts(t, paginate(t, 400, 100, big), 0, 50, 50, 150, 150, 170)
 }
 
+func TestPaginateTopPadding(t *testing.T) {
+	// The first line or monolithic box of a box that does not fit after its
+	// top padding goes on to the next page, as in Chromium, and the padding
+	// stays: a line is never cut where it could be whole.
+	pad := func(classes string, kids ...Child) Node {
+		return div(div(append([]Child{Class(classes)}, kids...)...), block("30"))
+	}
+	wantCuts(t, paginate(t, 400, 300, pad("pt-[290px]", lines(3, ""))), 0, 290, 290, 380)
+	wantCuts(t, paginate(t, 400, 300, pad("pt-[20px]", block("290"))), 0, 20, 20, 310, 310, 340)
+	wantCuts(t, paginate(t, 400, 300, pad("mt-[290px]", lines(3, ""))), 0, 290, 290, 380)
+	// One taller than a page is cut where it must, from where it starts.
+	wantCuts(t, paginate(t, 400, 300, pad("pt-[20px]", block("400"))), 0, 300, 300, 450)
+}
+
 func TestPaginateTallBox(t *testing.T) {
 	// A monolithic box taller than a page is cut at the page's end.
 	wantCuts(t, paginate(t, 800, 1000, div(block("2500"))), 0, 1000, 1000, 2000, 2000, 2500)
@@ -985,6 +999,44 @@ func TestPrintParallelFlows(t *testing.T) {
 		moves[1] = []string{"100: 0-240 ff00ff, 240-300 0000ff", "300: 0-250 ffff00, 250-300 ffffff"}
 		want(t, pagesOf(t, div(sp, div(Class(flex), left(3, "flex-1"), y("pt-[190px]", lines(3, "text-[#ffff00]"))))), moves...)
 	})
+	t.Run("item that does not fit a later page of its row", func(t *testing.T) {
+		// An item that starts on the second page of its row, where its first
+		// line or monolithic box does not fit: it goes on to the next page,
+		// never cut, and the item's top padding stays, as in Chromium.
+		y := func(n int) Node { return lines(n, "bg-[#ffff00] text-[#ffff00]") }
+		c := func(n int) Node { return lines(n, "bg-[#00ffff] text-[#00ffff]") }
+		at := func(classes string, kids ...Child) Node {
+			return div(sp, div(Class("flex items-end"), div(Class("flex-1"), y(26)), div(append([]Child{Class("flex-1 " + classes)}, kids...)...)), block("30", "bg-[#00ff00]"))
+		}
+		first := []string{"100: 0-100 cccccc, 100-300 ffff00", "300: 0-100 cccccc, 100-300 ffffff"}
+		want(t, pagesOf(t, at("bg-[#0000ff] pt-[20px] pb-[5px]", c(1))), first,
+			[]string{"100: 0-300 ffff00", "300: 0-275 ffffff, 275-295 0000ff"},
+			[]string{"100: 0-40 ffff00, 40-70 00ff00, 70-300 ffffff", "300: 0-20 00ffff, 20-25 0000ff, 25-40 ffffff, 40-70 00ff00, 70-300 ffffff"})
+		want(t, pagesOf(t, at("", block("60", "bg-[#00ffff]"))), first,
+			[]string{"100: 0-300 ffff00", "300: 0-300 ffffff"},
+			[]string{"100: 0-40 ffff00, 40-60 ffffff, 60-90 00ff00, 90-300 ffffff", "300: 0-60 00ffff, 60-90 00ff00, 90-300 ffffff"})
+		// The lines of a row in it.
+		row := div(Class("flex items-start"), div(Class("flex-1"), c(1)), lines(1, "flex-1 bg-[#008080] text-[#008080]"))
+		want(t, pagesOf(t, at("bg-[#0000ff] pt-[10px]", row)), append(first, "350: 0-100 cccccc, 100-300 ffffff"),
+			[]string{"100: 0-300 ffff00", "250: 0-290 ffffff, 290-300 0000ff", "350: 0-290 ffffff, 290-300 0000ff"},
+			[]string{"100: 0-40 ffff00, 40-70 00ff00, 70-300 ffffff", "250: 0-20 00ffff, 20-40 ffffff, 40-70 00ff00", "350: 0-20 008080, 20-40 ffffff, 40-70 00ff00"})
+		// Beside a forced break, which breaks the row where it is.
+		forced := div(Class("flex items-start"), div(Class("flex-1"), block("40", "bg-[#ffff00]"), block("40", "break-before-page bg-[#ffff00]")), block("250", "flex-1 bg-[#00ffff]"))
+		want(t, pagesOf(t, div(sp, forced, block("30", "bg-[#00ff00]"))),
+			[]string{"100: 0-100 cccccc, 100-140 ffff00, 140-300 ffffff", "300: 0-100 cccccc, 100-300 ffffff"},
+			[]string{"100: 0-40 ffff00, 40-250 ffffff, 250-280 00ff00, 280-300 ffffff", "300: 0-250 00ffff, 250-280 00ff00, 280-300 ffffff"})
+	})
+	t.Run("row that does not fit after a padding", func(t *testing.T) {
+		pad := func(h string, kids ...Child) Node {
+			return div(append([]Child{Class("bg-[#0000ff] pt-[" + h + "px]")}, kids...)...)
+		}
+		p := pagesOf(t, pad("290", div(Class(flex), div(Class("flex-1"), lines(3, "bg-[#00ffff] text-[#00ffff]")), text(2, "flex-1"))))
+		want(t, p, []string{"100: 0-290 0000ff", "300: 0-290 0000ff"},
+			[]string{"100: 0-60 00ffff, 60-300 ffffff", "300: 0-40 ffff00, 40-60 0000ff, 60-300 ffffff"})
+		p = pagesOf(t, pad("20", div(Class(flex), div(Class("flex-1"), lines(3, "bg-[#00ffff] text-[#00ffff]")), block("290", "flex-1 bg-[#ffff00]"))))
+		want(t, p, []string{"100: 0-20 0000ff, 20-80 00ffff, 80-300 0000ff", "300: 0-300 0000ff"},
+			[]string{"100: 0-290 0000ff, 290-300 ffffff", "300: 0-290 ffff00, 290-300 ffffff"})
+	})
 	t.Run("item below the page's end", func(t *testing.T) {
 		// An item that starts after the page's end keeps its offset from
 		// it on the next page (items-end).
@@ -1192,6 +1244,170 @@ func TestPrintScrollContainer(t *testing.T) {
 	}
 	if c := p1.RGBAAt(10, 10); c != green {
 		t.Errorf("page 2 starts with %v, want the block after the sticky box", c)
+	}
+}
+
+// snapshotScrolled returns what ref shows on the pages of 400 by 300 px of
+// a window that shows root, with the container scrolled to at.
+func snapshotScrolled(t *testing.T, at gfx.Point, root func(scroller ElementRef) Node) (*Tree, []PrintPage) {
+	t.Helper()
+	var ref, sc ElementRef
+	tr := newTestTree(t, 400, 300, Component(func() Node {
+		ref, sc = UseElementRef(), UseElementRef()
+		return div(AttachRef(ref), root(sc))
+	}), nil)
+	tr.Frame()
+	sc.ScrollTo(at.X, at.Y)
+	for i := 0; i < 4 && tr.Dirty(); i++ {
+		tr.Frame()
+	}
+	if x, y := sc.ScrollOffset(); x != at.X || y != at.Y {
+		t.Fatalf("scrolled to (%g,%g), want %v", x, y, at)
+	}
+	return tr, paginate(t, 400, 300, Snapshot(ref))
+}
+
+func TestPrintSidewaysOverflow(t *testing.T) {
+	// A container that overflows only sideways breaks across pages like
+	// any box and shows its content at its scroll offset up to its edge,
+	// with its sticky boxes stuck and its table's header repeated. Runs of
+	// Chromium 159's PDF as in TestPrintSlicesDecorations, without the
+	// room it leaves for a scrollbar under an overflow-x: auto box.
+	colors := []string{"#ff0000", "#00ff00", "#0000ff", "#ffff00"}
+	rows := func(first string, w2 int) []Child {
+		var out []Child
+		for i := range 12 {
+			out = append(out, div(Class("flex w-[1600px]"),
+				block("40", "shrink-0 "+first+" bg-["+colors[i%4]+"]"),
+				block("40", fmt.Sprintf("shrink-0 bg-[#00ffff] w-[%dpx]", w2)),
+				block("40", "grow bg-[#ff00ff]")))
+		}
+		return out
+	}
+	cell := func(h int, bg string) Node { return block(fmt.Sprint(h), "bg-["+bg+"]") }
+	table := func() []Child {
+		kids := []Child{Class("grid grid-cols-2 w-[1000px]"),
+			div(Class("table-header-group"), div(Class("contents"), cell(40, "#ff0000"), cell(40, "#00ffff")))}
+		for i, h := range []int{100, 100, 130, 130, 50} {
+			kids = append(kids, div(Class("contents"), cell(h, []string{"#0000ff", "#00ff00"}[i%2]), cell(h, "#00ffff")))
+		}
+		return []Child{div(kids...)}
+	}
+	line := func() []Child {
+		var kids []Child
+		for i := range 20 {
+			if i > 0 {
+				kids = append(kids, Text("\n"))
+			}
+			kids = append(kids, span(Class("inline-block align-top h-[20px] w-[150px] bg-[#00ffff]")),
+				span(Class("inline-block align-top h-[20px] w-[900px] bg-[#ff00ff]")))
+		}
+		return kids
+	}
+	for _, c := range []struct {
+		name, classes string
+		x             float32
+		kids          []Child
+		pages         [][]string
+	}{
+		{"hidden", "overflow-hidden", 0, rows("w-[100px]", 150), [][]string{
+			{"50: 0-60 cccccc, 60-100 ff0000, 100-140 00ff00, 140-180 0000ff, 180-220 ffff00, 220-260 ff0000, 260-300 00ff00",
+				"200: 0-60 cccccc, 60-300 00ffff", "390: 0-60 cccccc, 60-300 ff00ff"},
+			{"50: 0-40 0000ff, 40-80 ffff00, 80-120 ff0000, 120-160 00ff00, 160-200 0000ff, 200-240 ffff00, 240-270 888888, 270-300 ffffff",
+				"200: 0-240 00ffff, 240-270 888888, 270-300 ffffff", "390: 0-240 ff00ff, 240-270 888888, 270-300 ffffff"},
+		}},
+		{"scrolled", "overflow-x-auto", 120, rows("w-[100px]", 150), [][]string{
+			{"50: 0-60 cccccc, 60-300 00ffff", "200: 0-60 cccccc, 60-300 ff00ff", "390: 0-60 cccccc, 60-300 ff00ff"},
+			{"50: 0-240 00ffff, 240-270 888888, 270-300 ffffff", "200: 0-240 ff00ff, 240-270 888888, 270-300 ffffff"},
+		}},
+		{"sticky column", "overflow-x-auto", 120, rows("sticky left-0 w-[60px]", 200), [][]string{
+			{"50: 0-60 cccccc, 60-100 ff0000, 100-140 00ff00, 140-180 0000ff, 180-220 ffff00, 220-260 ff0000, 260-300 00ff00",
+				"200: 0-60 cccccc, 60-300 ff00ff"},
+			{"50: 0-40 0000ff, 40-80 ffff00, 80-120 ff0000, 120-160 00ff00, 160-200 0000ff, 200-240 ffff00, 240-270 888888, 270-300 ffffff",
+				"200: 0-240 ff00ff, 240-270 888888, 270-300 ffffff"},
+		}},
+		{"table", "overflow-x-auto", 300, table(), [][]string{
+			{"50: 0-60 cccccc, 60-100 ff0000, 100-200 0000ff, 200-300 00ff00", "390: 0-60 cccccc, 60-300 00ffff"},
+			{"50: 0-40 ff0000, 40-170 0000ff, 170-300 00ff00", "390: 0-300 00ffff"},
+			{"50: 0-40 ff0000, 40-90 0000ff, 90-120 888888, 120-300 ffffff", "390: 0-90 00ffff, 90-120 888888, 120-300 ffffff"},
+		}},
+		{"paragraph", "overflow-x-auto whitespace-pre w-[300px] text-[16px] leading-[20px]", 100, line(), [][]string{
+			{"20: 0-60 cccccc, 60-300 00ffff", "100: 0-60 cccccc, 60-300 ff00ff", "290: 0-60 cccccc, 60-300 ff00ff", "350: 0-60 cccccc, 60-300 ffffff"},
+			{"20: 0-160 00ffff, 160-190 888888", "100: 0-160 ff00ff", "290: 0-160 ff00ff", "350: 0-160 ffffff"},
+		}},
+	} {
+		_, pages := snapshotScrolled(t, gfx.Point{X: c.x}, func(sc ElementRef) Node {
+			return div(block("60", "bg-[#cccccc]"), div(append([]Child{AttachRef(sc), Class(c.classes)}, c.kids...)...), block("30", "bg-[#888888]"))
+		})
+		if len(pages) != len(c.pages) {
+			t.Errorf("%s: %d pages, want %d", c.name, len(pages), len(c.pages))
+			continue
+		}
+		for i, cols := range c.pages {
+			wantRuns(t, fmt.Sprintf("%s, page %d", c.name, i+1), rasterPage(pages[i], 400, 300), cols...)
+		}
+	}
+}
+
+func TestPrintSidewaysOverflowAsInTheWindow(t *testing.T) {
+	// On one page, what a container scrolled sideways prints is what the
+	// window shows: its text, boxes out of flow that it contains and others
+	// that it does not, a popover, a sticky box, a scroller in it, right to
+	// left too.
+	for dir, x := range map[string]float32{"ltr": 90, "rtl": -90} {
+		tr, pages := snapshotScrolled(t, gfx.Point{X: x}, func(sc ElementRef) Node {
+			anchor := UseElementRef()
+			below := func(in FloatInput) FloatResult { return FloatResult{X: in.Anchor.X, Y: in.Anchor.Bottom()} }
+			return div(Class("relative h-[300px] bg-white text-[16px] leading-[20px]"), Dir(dir),
+				div(AttachRef(sc), Class("overflow-x-hidden border-2 rounded-lg p-2 mt-4"),
+					div(Class("w-[900px]"),
+						p(Text("The quick brown fox jumps over the lazy dog and runs away from it, again and again and again.")),
+						div(Class("relative h-[60px] bg-[#ffeeaa]"), div(AttachRef(anchor), Class("absolute left-[150px] top-2 w-[80px] h-[30px] bg-[#0000ff]")),
+							div(Floating(FloatOptions{Anchor: anchor, Place: below}), Class("absolute top-0 left-0 w-[40px] h-[10px] bg-[#ff8800]"))),
+						div(Class("absolute left-[20px] top-[200px] w-[80px] h-[30px] bg-[#ff0000]")),
+						div(Class("absolute left-[120px] top-[200px] w-[80px] h-[30px] bg-[#00ffff]"), div(Class("fixed left-[220px] top-[240px] w-[80px] h-[30px] bg-[#ff00ff]")), div(Class("fixed w-[10px] h-[10px] bg-black"))),
+						div(Class("fixed mt-2 w-[10px] h-[10px] bg-black")),
+						div(Class("flex"), div(Class("sticky start-0 w-[70px] bg-[#00ff00]"), Text("stuck")), div(Class("w-[300px]"), Text("beside it"))),
+						div(Class("overflow-x-hidden whitespace-pre w-[200px] bg-[#dddddd]"), Text("a line that does not fit in its box"))),
+				))
+		})
+		win := image.NewRGBA(image.Rect(0, 0, 400, 300))
+		dl, _ := tr.Frame()
+		raster.Render(win, dl, raster.Options{Scale: 1, Workers: 1})
+		if len(pages) != 1 {
+			t.Fatalf("%s: %d pages, want 1", dir, len(pages))
+		}
+		page := rasterPage(pages[0], 400, 300)
+		n := 0
+		for i := range win.Pix {
+			if d := int(win.Pix[i]) - int(page.Pix[i]); d > 1 || d < -1 {
+				n++
+			}
+		}
+		if n > 0 {
+			t.Errorf("%s: the page differs from the window in %d values", dir, n)
+		}
+	}
+}
+
+func TestPrintStickyInScroller(t *testing.T) {
+	// A container that scrolls down prints what it shows, with its sticky
+	// header stuck at its top, also on a later page. Runs of Chromium
+	// 159's PDF as in TestPrintSlicesDecorations.
+	want := []string{"200: 0-30 000000, 30-60 0000ff, 60-90 00ff00, 90-120 0000ff, 120-150 00ff00, 150-180 0000ff, 180-200 00ff00, 200-300 ffffff",
+		"350: 0-300 ffffff"}
+	for page, above := range []string{"0", "250"} {
+		_, pages := snapshotScrolled(t, gfx.Point{Y: 300}, func(sc ElementRef) Node {
+			kids := []Child{AttachRef(sc), Class("h-[200px] w-[300px] overflow-auto bg-white"), block("30", "sticky top-0 bg-black")}
+			for i := range 40 {
+				kids = append(kids, block("30", []string{"bg-[#0000ff]", "bg-[#00ff00]"}[i%2]))
+			}
+			return div(block(above, "bg-[#cccccc]"), div(kids...))
+		})
+		if len(pages) != page+1 {
+			t.Fatalf("%spx above it: %d pages, want %d", above, len(pages), page+1)
+		}
+		wantRuns(t, above+"px above it", rasterPage(pages[page], 400, 300), want...)
 	}
 }
 
@@ -1847,6 +2063,47 @@ func TestPrintSnapshotFloating(t *testing.T) {
 	} {
 		if got := c.img.RGBAAt(c.x, c.y); got != c.want {
 			t.Errorf("%s: (%d,%d) is %v, want %v", c.what, c.x, c.y, got, c.want)
+		}
+	}
+}
+
+func TestPrintLiveTexture(t *testing.T) {
+	// A texture given to Paginate itself (not in a Snapshot), in the
+	// document and in a margin: the pages keep the frame it showed when they
+	// were made, though the producer draws again in its buffer, which the
+	// next frame of the window released.
+	var tex *Texture
+	told := 0
+	show := func() Node { return texture(tex, Class("w-40 h-20 bg-black")) }
+	x := newWinHarness(t, Options{Root: Component(func() Node {
+		tex = UseTexture()
+		tex.OnResize(func(TextureSize) { told++ })
+		return div(Class("p-4"), show())
+	})})
+	buf, released := solid(8, 4, texRed), false
+	if err := tex.SubmitImage(buf, func() { released = true }); err != nil {
+		t.Fatal(err)
+	}
+	x.drain()
+	size, was := tex.Size(), told
+	pages := paginate(t, 400, 300, div(Class("w-80 h-60"), texture(tex, Class("w-80 h-40")), show()), func(o *PrintOptions) {
+		o.Margin.Top, o.Header = 100, func(int, int) Node { return show() }
+	})
+	if told != was || tex.Size() != size {
+		t.Errorf("printing told the producer of a size %d times, Size is %+v, want none and %+v", told-was, tex.Size(), size)
+	}
+	if err := tex.SubmitImage(solid(8, 4, texGreen), nil); err != nil {
+		t.Fatal(err)
+	}
+	x.drain()
+	if !released {
+		t.Fatal("the pages hold the producer's frame")
+	}
+	copy(buf.Pix, solid(8, 4, texGreen).Pix)
+	img := rasterPage(pages[0], 400, 300)
+	for name, at := range map[string]image.Point{"document": {80, 140}, "header": {80, 40}} {
+		if c := img.RGBAAt(at.X, at.Y); c != texRed {
+			t.Errorf("the texture of the %s prints %v after its buffer was drawn in again, want the red frame", name, c)
 		}
 	}
 }

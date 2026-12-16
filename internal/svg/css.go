@@ -257,17 +257,22 @@ func parseSheet(s string, rules []cssRule) []cssRule {
 
 // stripComments removes /* */ comments; an unclosed one runs to the end.
 func stripComments(s string) string {
-	for {
-		i := strings.Index(s, "/*")
-		if i < 0 {
-			return s
-		}
+	i := strings.Index(s, "/*")
+	if i < 0 {
+		return s
+	}
+	var b strings.Builder
+	for ; i >= 0; i = strings.Index(s, "/*") {
+		b.WriteString(s[:i])
 		j := strings.Index(s[i+2:], "*/")
 		if j < 0 {
-			return s[:i]
+			return b.String()
 		}
-		s = s[:i] + " " + s[i+2+j+2:]
+		b.WriteByte(' ')
+		s = s[i+2+j+2:]
 	}
+	b.WriteString(s)
+	return b.String()
 }
 
 // blockEnd returns the index of the brace that closes the block opened at
