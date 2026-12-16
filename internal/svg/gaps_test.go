@@ -54,9 +54,16 @@ func TestCSSTransform(t *testing.T) {
 		{"scale(2px)", gfx.Identity, false},
 		{"translate(1em)", gfx.Identity, false},
 		{"bogus(1)", gfx.Identity, false},
+		{"translate3d(10px, 20px, 5%)", gfx.Identity, false},
+		{"translate3d(10px, 20px)", gfx.Identity, false},
+		{"rotateZ(30)", gfx.Identity, false},
+		{"scaleZ(2, 3)", gfx.Identity, false},
+		{"rotate(10%)", gfx.Identity, false},
+		{"rotateX(60deg)", gfx.Identity, false}, // not flat
 	}
 	for _, c := range cases {
-		got, ok := parseCSSTransform(c.in)
+		ct, ok := parseCSSTransform(c.in)
+		got := ct.in(200, 100)
 		if ok != c.ok {
 			t.Errorf("%q: ok %v", c.in, ok)
 			continue
@@ -84,6 +91,64 @@ func TestElementTransforms(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestTransformsAsChromium: CSS transforms, transform-box and its
+// percentages, with the matrices of Chromium 159 (getScreenCTM) for a
+// rectangle in a viewBox of 200x100.
+func TestTransformsAsChromium(t *testing.T) {
+	cases := []struct {
+		attrs string
+		want  gfx.Affine
+	}{
+		{`style="transform:rotateZ(30deg)"`, gfx.Affine{.866, .5, -.5, .866, 0, 0}},
+		{`style="transform:ROTATEZ(30DEG)"`, gfx.Affine{.866, .5, -.5, .866, 0, 0}},
+		{`style="transform:rotate3d(0,0,1,30deg)"`, gfx.Affine{.866, .5, -.5, .866, 0, 0}},
+		{`style="transform:rotate3d(0,0,-2,30deg)"`, gfx.Affine{.866, -.5, .5, .866, 0, 0}},
+		{`style="transform:rotate3d(0,0,0,30deg) translateX(3px)"`, gfx.Translate(3, 0)},
+		{`style="transform:translate3d(10px,20px,5px)"`, gfx.Translate(10, 20)},
+		{`style="transform:translate3d(10%,20%,5px)"`, gfx.Translate(20, 20)},
+		{`style="transform:translateZ(5px) translateX(3px)"`, gfx.Translate(3, 0)},
+		{`style="transform:scaleZ(3) translateX(3px)"`, gfx.Translate(3, 0)},
+		{`style="transform:scale3d(2,3,4)"`, gfx.Scale(2, 3)},
+		{`style="transform:scale3d(50%,2,1)"`, gfx.Scale(.5, 2)},
+		{`style="transform:scale(50%)"`, gfx.Scale(.5, .5)},
+		{`style="transform:matrix3d(1,2,0,0,3,4,0,0,0,0,9,0,5,6,8,1)"`, gfx.Affine{1, 2, 3, 4, 5, 6}},
+		{`style="transform:translate(10%,20%)"`, gfx.Translate(20, 20)},
+		{`style="transform:translate(50%)"`, gfx.Translate(100, 0)},
+		{`style="transform:translateX(10%) scale(2) translateY(10%)"`, gfx.Affine{2, 0, 0, 2, 20, 20}},
+		{`style="transform:scale(2) translate(10%,10%)"`, gfx.Affine{2, 0, 0, 2, 40, 20}},
+		{`style="transform:rotate(30deg);transform-origin:center"`, gfx.Affine{.866, .5, -.5, .866, 38.397, -43.301}},
+		{`style="transform:rotate(30deg);transform-box:fill-box"`, gfx.Affine{.866, .5, -.5, .866, 17.679, -5.981}},
+		{`style="transform:rotate(30deg);transform-box:fill-box;transform-origin:center"`, gfx.Affine{.866, .5, -.5, .866, 25.359, -14.641}},
+		{`style="transform:rotate(30deg);transform-box:fill-box;transform-origin:5px 100%"`, gfx.Affine{.866, .5, -.5, .866, 28.349, -5.801}},
+		{`style="transform:translate(50%,10%);transform-box:fill-box"`, gfx.Translate(20, 2)},
+		{`style="transform-box:fill-box;transform-origin:center" transform="rotate(30)"`, gfx.Affine{.866, .5, -.5, .866, 25.359, -14.641}},
+		{`style="transform-box:fill-box;transform-origin:right bottom" transform="scale(2)"`, gfx.Affine{2, 0, 0, 2, -60, -50}},
+		{`transform-box="fill-box" transform-origin="center" transform="rotate(30)"`, gfx.Affine{.866, .5, -.5, .866, 38.397, -43.301}},
+	}
+	check := func(body string, want gfx.Affine) {
+		d := mustParse(t, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -20 200 100">`+body+`</svg>`)
+		l := d.Record(Options{})
+		got := gfx.Identity
+		for i := range l.Len() {
+			if p, ok := l.At(i).(gfx.PushTransform); ok {
+				got = got.Mul(p.Affine)
+			}
+		}
+		for i := range got {
+			if math.Abs(float64(got[i]-want[i])) > 2e-3 {
+				t.Errorf("%s: %v, want %v", body, got, want)
+				break
+			}
+		}
+	}
+	for _, c := range cases {
+		check(`<rect x="20" y="30" width="40" height="20" `+c.attrs+`/>`, c.want)
+	}
+	center := ` style="transform-box:fill-box;transform-origin:center" transform="rotate(30)"`
+	check(`<g`+center+`><rect x="20" y="30" width="40" height="20"/><circle cx="80" cy="60" r="5"/></g>`, gfx.Affine{.866, .5, -.5, .866, 30.784, -19.886})
+	check(`<defs><rect id="r" width="40" height="20"/></defs><use href="#r"`+center+`/>`, gfx.Affine{.866, .5, -.5, .866, 7.679, -8.66})
 }
 
 func TestRootTransform(t *testing.T) {

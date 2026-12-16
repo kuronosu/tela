@@ -65,7 +65,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	c.active[e] = true
 	defer delete(c.active, e)
 	st := c.styleOf(e)
-	m, _ := c.elemTransform(e, c.rootVP, st.fonts())
+	m, _ := c.elemTransform(e, c.rootVP, st.fonts(), nil)
 	if v, _ := e.attr("clipPathUnits"); v == "objectBoundingBox" {
 		if !validBBox(bbox, hasBBox) {
 			return nil, false
@@ -81,8 +81,8 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 		if cst.displayNone || cst.hidden || !conditionsPass(ch) {
 			continue
 		}
-		t, _ := c.elemTransform(ch, c.rootVP, cst.fonts())
 		var path gfx.Path
+		offset, usedT := gfx.Identity, gfx.Identity // of a use and its shape
 		rule := cst.clipRule
 		switch ch.tag {
 		case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
@@ -108,11 +108,9 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 			}
 			x := c.lengthAttr(ch, "x", axisX, c.rootVP, cst, 0)
 			y := c.lengthAttr(ch, "y", axisY, c.rootVP, cst, 0)
-			t = t.Mul(gfx.Translate(x, y))
-			if pt, ok := c.elemTransform(target, c.rootVP, tst.fonts()); ok {
-				t = t.Mul(pt)
-			}
+			offset = gfx.Translate(x, y)
 			path, _ = c.geometry(target, &tst, c.rootVP)
+			usedT, _ = c.elemTransform(target, c.rootVP, tst.fonts(), func() (gfx.Rect, bool) { return path.Bounds(), true })
 			rule = tst.clipRule
 		default:
 			continue
@@ -123,6 +121,10 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 		if !c.countPoints(path) || !c.count() {
 			return nil, false
 		}
+		t, _ := c.elemTransform(ch, c.rootVP, cst.fonts(), func() (gfx.Rect, bool) {
+			return offset.Mul(usedT).TransformRect(path.Bounds()), true
+		})
+		t = t.Mul(offset).Mul(usedT)
 		white := paintRes{kind: paintColor}
 		c.under(m.Mul(t), func() { c.chargePath(path, &white, &paintRes{}, gfx.StrokeStyle{}) })
 		p := clipPiece{path: path, rule: rule, m: m.Mul(t)}

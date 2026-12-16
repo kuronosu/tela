@@ -275,7 +275,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 	defer func() { c.m = savedM }()
 	if e.tag != "svg" { // viewportNode does it
 		if t, ok := ownTransform(e); ok {
-			c.m = c.m.Mul(t)
+			c.m = c.m.Mul(t.t)
 		}
 	}
 	var n node
@@ -324,7 +324,7 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	if e.tag != "svg" && e.tag != "use" {
-		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+		if t, ok := c.elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) { return bboxOf(&n) }); ok {
 			n.t, n.hasT = t, true
 		}
 	}
@@ -529,7 +529,7 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	savedM := c.m
 	if e.tag == "svg" {
 		if t, ok := ownTransform(e); ok {
-			c.m = c.m.Mul(t)
+			c.m = c.m.Mul(t.t)
 		}
 	}
 	if content.hasT {
@@ -547,7 +547,7 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	}
 	if e.tag == "svg" {
 		// A nested svg's transform (SVG 2) maps its viewport.
-		if t, ok := c.elemTransform(e, vp, st.fonts()); ok {
+		if t, ok := c.elemTransform(e, vp, st.fonts(), nil); ok {
 			n.t, n.hasT = t.Mul(gfx.Translate(x, y)), true
 		}
 	}
@@ -604,9 +604,12 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		}
 	}
 	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
-	t, _ := c.elemTransform(e, vp, st.fonts())
 	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
 	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
+	t, _ := c.elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) {
+		b, ok := bboxOf(&n)
+		return b.Translate(x, y), ok
+	})
 	if x != 0 || y != 0 {
 		t = t.Mul(gfx.Translate(x, y))
 	}

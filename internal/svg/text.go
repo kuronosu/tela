@@ -1030,7 +1030,7 @@ func (c *conv) textPath(t *telem, vp viewport) *textPathFlow {
 		if !ok || p.IsEmpty() {
 			return nil
 		}
-		if m, ok := c.elemTransform(target, vp, c.styleOf(target).fonts()); ok {
+		if m, ok := c.elemTransform(target, vp, c.styleOf(target).fonts(), func() (gfx.Rect, bool) { return p.Bounds(), true }); ok {
 			p = p.Transform(m)
 		}
 		path = p

@@ -155,12 +155,13 @@ type decls struct {
 	cifSRGB                   bool
 	ciLinear                  bool // color-interpolation: linearRGB
 
-	// Transforms (transform.go): a transform declared in CSS, and
-	// transform-origin.
-	cssTransform    gfx.Affine
+	// Transforms (transform.go): a transform declared in CSS,
+	// transform-origin and transform-box.
+	cssTransform    cssTransform
 	hasCSSTransform bool
 	origin          [2]length
 	hasOrigin       bool
+	fillBox         bool // transform-box
 
 	// maskMode is mask-mode (maskMode*); bg is the root's background-color.
 	maskMode uint8
@@ -259,6 +260,15 @@ func (d *decls) declareExtra(name, value string) {
 	case "transform-origin":
 		if o, ok := parseTransformOrigin(value); ok {
 			d.origin, d.hasOrigin = o, true
+		}
+	case "transform-box":
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "fill-box", "content-box", "stroke-box", "border-box":
+			// The stroke is left out of the last two: their center is the
+			// same.
+			d.fillBox = true
+		case "view-box":
+			d.fillBox = false
 		}
 	case "mask-mode":
 		// A list of layers: an SVG mask is one layer, the first. An
