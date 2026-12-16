@@ -399,7 +399,10 @@ change. It prints light unless `ColorScheme` says otherwise. In the classes:
   with its last line: a table row whose padding does not fit goes on whole to
   the next page, as in a browser.
 - Fixed elements are on every page (a footer, a letterhead); sticky ones stay
-  where they are; a scroll container prints what it shows.
+  where they are. A scroll container prints what it shows: in one piece when
+  it scrolls vertically; one that overflows
+  only sideways, such as a wide table, breaks across pages like any box, cut
+  at its edge.
 - `table-header-group` and `table-footer-group` mark a table's header and
   footer rows (they are `display: contents`): they repeat at the top and the
   bottom of every page the table goes on, as a browser repeats `<thead>`,

@@ -200,8 +200,10 @@ var errNoDocument = errors.New("tela: a nil *Document; make one with tela.Pagina
 //     stay with its last line or child: a box whose padding does not fit
 //     the page, such as a table row, goes on whole to the next one.
 //   - Fixed elements are on every page; sticky ones stay where they are in
-//     the document; a scroll container prints what it shows, without
-//     scrollbars.
+//     the document. A scroll container prints what it shows, without
+//     scrollbars: in one piece when it
+//     scrolls vertically; one that overflows only sideways, such as a wide
+//     table, breaks across pages like any box.
 //   - The rows of a table-header-group (kit's Table header) repeat at the
 //     top of every page the table goes on, and those of a
 //     table-footer-group after its last row on the page: a table's first

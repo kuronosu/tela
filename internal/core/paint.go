@@ -246,9 +246,16 @@ func (p *painter) place(bx *Box, parent *Box) {
 		if cb := containingBlock(bx); cb != nil && (bx.pcs.Position != style.PositionFixed || cb != t.rootBox) {
 			space = contentSpace(cb)
 		}
+		if t.pr != nil {
+			loc.X -= paperSlide(bx, parent)
+		}
 	}
 	bx.space = space
 	bx.u = gfx.RectFromOriginSize(loc, l.Size)
+	if t.pr != nil && stuckOnPaper(bx) {
+		off := p.stickyOffset(bx, space)
+		bx.u = bx.u.Translate(off.X, off.Y)
+	}
 	switch {
 	case parent == nil:
 		if !p.part {
@@ -540,8 +547,12 @@ func (p *painter) offset(s *scroller) {
 		p.t.semGeomBox(s.box) // its content moved
 		p.t.scr.moved = true
 	}
-	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{}) ||
-		p.t.pr != nil && s.box == p.t.rootBox // pages move the document (print.go)
+	s.chunked = s.max.X > 0 || s.max.Y > 0 || off != (gfx.Point{})
+	if p.t.pr != nil {
+		// Pages move the document, and break a container that overflows only
+		// sideways: its content is placed at its offset (paperSlide).
+		s.chunked = s.box == p.t.rootBox || s.chunked && (s.max.Y > printEps || s.box.mode == modeField)
+	}
 }
 
 // update places again, on a frame that only repaints, what can change
@@ -557,8 +568,15 @@ func (p *painter) update(marked []*Box) {
 	t := p.t
 	for _, bx := range marked {
 		if s := bx.scr; s != nil && bx.pcs != nil {
+			was := s.soff
 			p.offset(s)
 			p.placeScroller(bx, s)
+			if t.pr != nil && !s.chunked && s.soff != was {
+				// Its content has no layer: it is placed again (paperSlide).
+				t.placeAll()
+				t.stampText(bx.el)
+				t.lay.needPlace = true
+			}
 		}
 	}
 	if len(t.stickies) > 0 {
@@ -1132,7 +1150,7 @@ func (p *painter) outlineBody(e *Box) {
 		p.paintOutline(e)
 	}
 	if e.ioutl && e.pcs.Visibility == style.VisibilityVisible && e.para != nil && e.para.lay != nil {
-		c := contentRect(p.rect(e), e.ld.Layout())
+		c := p.textRect(e)
 		e.para.prepare(p.t, max(c.Width(), 0))
 		p.paintInlineOutlines(e.para, c.Origin())
 	}
@@ -1165,7 +1183,7 @@ func (p *painter) innerBody(bx *Box) {
 	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && bx.para.decorated() {
 		// Line by line, with the atomic inlines (its children) and the
 		// decorations of its inline elements (inline.go).
-		c := contentRect(p.rect(bx), bx.ld.Layout())
+		c := p.textRect(bx)
 		bx.para.prepare(p.t, max(c.Width(), 0))
 		p.paintParagraph(bx, c.Origin(), bx.pcs.Visibility == style.VisibilityVisible)
 	} else {
@@ -1532,7 +1550,6 @@ func insetRRect(rr gfx.RRect, top, right, bottom, left float32) gfx.RRect {
 
 // paintContent paints the content of a leaf box in its content box.
 func (p *painter) paintContent(bx *Box) {
-	l := bx.ld.Layout()
 	switch bx.mode {
 	case modeParagraph:
 		para := bx.para
@@ -1541,7 +1558,7 @@ func (p *painter) paintContent(bx *Box) {
 		}
 		// A paragraph that scrolls its own text paints it unscrolled in
 		// its content layer (paintInner).
-		c := contentRect(p.rect(bx), l)
+		c := p.textRect(bx)
 		para.prepare(p.t, max(c.Width(), 0))
 		// The static selection (textsel.go): its highlight under the
 		// text, the selected text again in the selection's color.
