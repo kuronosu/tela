@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Fixed
+
+- `tela dev` and `tela mcp` no longer rebuild when a directory inside `testdata` goes away, unless it held a package or an embedded file of the app: on macOS, running the module's tests beside them could start a rebuild for every temporary directory.
+
 ## [0.14.13] - 2026-12-16
 
 Phase 32: SVG and PDF (ADR-321 to ADR-337).
