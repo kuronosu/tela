@@ -1095,6 +1095,56 @@ func TestEdgesUnderFilters(t *testing.T) {
 	}
 }
 
+// TestEdgesBesideFilters: a shape drawn under a filter that takes the atlas
+// for it is drawn from its edges elsewhere, before and after it, on this
+// frame and the next ones. Taking the atlas's picture where it has one, a
+// region drawn again was a level apart from the full frame before it.
+func TestEdgesBesideFilters(t *testing.T) {
+	shows := gfx.ColorMatrix{M: [20]float32{1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0.8, 0.2}}
+	var line gfx.Path
+	line.MoveTo(gfx.Pt(5, 5))
+	line.LineTo(gfx.Pt(90, 40))
+	curve := chartLine(rand.New(rand.NewSource(1)), 40, 90, 45, false)
+	for _, c := range []struct {
+		name string
+		draw func(b *gfx.Builder)
+	}{
+		{"a line", func(b *gfx.Builder) { b.StrokePath(line, gfx.StrokeStyle{Width: 3}, gfx.Black) }},
+		{"a polyline", func(b *gfx.Builder) { b.StrokePath(curve, gfx.StrokeStyle{Width: 2}, gfx.Black) }},
+		{"a star", func(b *gfx.Builder) { b.FillPath(gfxtest.StarPath(50, 25, 20), gfx.NonZero, gfx.Black) }},
+	} {
+		for _, first := range []bool{false, true} {
+			b := gfx.NewBuilder()
+			for k := range 2 {
+				if (k == 0) == first {
+					b.PushTransform(gfx.Translate(0, 100))
+					b.PushLayer(1, gfx.SrcOver, shows)
+					c.draw(b)
+					b.PopLayer()
+					b.PopTransform()
+				} else {
+					c.draw(b)
+				}
+			}
+			dl := b.Finish()
+			var e Encoder
+			for frame, region := range []image.Rectangle{{}, image.Rect(0, 0, 100, 50), {}} {
+				f := e.Encode(dl, image.Pt(100, 200), Options{Region: region})
+				edges := 0
+				for j := range instances(f) {
+					if head(f, j)[0]&FlagCoverEdges == FlagCoverEdges {
+						edges++
+					}
+				}
+				if edges == 0 {
+					t.Errorf("%s (the filter first: %v), frame %d: drawn from the atlas", c.name, first, frame)
+				}
+				e.EndFrame()
+			}
+		}
+	}
+}
+
 // TestEdgesKeepNothing: frames of convex paths that move upload nothing and
 // keep nothing to find them again, and a large one is cut into pieces whose
 // insides are plain fills.

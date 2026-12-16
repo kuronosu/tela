@@ -585,10 +585,9 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 	// the shape is there.
 	fill := rule
 	if style != nil || len(p.Points()) > simpleEdges || !monotoneControl(p) {
-		if sh := e.keptShape(p, fill, style, fm); sh != nil {
-			if sh.edge == nil {
-				return false
-			}
+		if sh := e.keptShape(p, fill, style, fm); sh != nil && sh.atlas {
+			return false
+		} else if sh != nil && sh.edge != nil {
 			e.drawEdges(sh.edge, pe, st, org)
 			return true
 		}
@@ -674,9 +673,9 @@ func (e *Encoder) coverEdges(p gfx.Path, rule gfx.FillRule, style *gfx.StrokeSty
 	// pieces, is drawn there from now on.
 	sh := e.keptShape(p, fill, style, fm)
 	switch {
-	case sh != nil && sh.edge == nil:
-		return false // the atlas has its picture
-	case sh == nil:
+	case sh != nil && sh.atlas:
+		return false
+	case sh == nil || sh.edge == nil:
 		if !mono && !(style != nil && s.filledIn(p, style, fm)) && !s.union(rule) {
 			return false
 		}
