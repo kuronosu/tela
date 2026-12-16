@@ -1390,6 +1390,27 @@ func TestPrintSidewaysOverflowAsInTheWindow(t *testing.T) {
 	}
 }
 
+func TestPrintStickyInScroller(t *testing.T) {
+	// A container that scrolls down prints what it shows, with its sticky
+	// header stuck at its top, also on a later page. Runs of Chromium
+	// 159's PDF as in TestPrintSlicesDecorations.
+	want := []string{"200: 0-30 000000, 30-60 0000ff, 60-90 00ff00, 90-120 0000ff, 120-150 00ff00, 150-180 0000ff, 180-200 00ff00, 200-300 ffffff",
+		"350: 0-300 ffffff"}
+	for page, above := range []string{"0", "250"} {
+		_, pages := snapshotScrolled(t, gfx.Point{Y: 300}, func(sc ElementRef) Node {
+			kids := []Child{AttachRef(sc), Class("h-[200px] w-[300px] overflow-auto bg-white"), block("30", "sticky top-0 bg-black")}
+			for i := range 40 {
+				kids = append(kids, block("30", []string{"bg-[#0000ff]", "bg-[#00ff00]"}[i%2]))
+			}
+			return div(block(above, "bg-[#cccccc]"), div(kids...))
+		})
+		if len(pages) != page+1 {
+			t.Fatalf("%spx above it: %d pages, want %d", above, len(pages), page+1)
+		}
+		wantRuns(t, above+"px above it", rasterPage(pages[page], 400, 300), want...)
+	}
+}
+
 // printTable is a two-column grid of n rows of 100px under a 40px red
 // header group and, with foot, over a 30px yellow footer group: a table as
 // kit's Table lays it out (display: contents row groups and rows).

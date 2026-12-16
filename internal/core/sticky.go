@@ -39,8 +39,9 @@ import (
 // sticky item above its window mounted (virtual.go).
 //
 // On pages (print.go) a sticky box of the document stays where it is in
-// flow, and one in a container that overflows only sideways, whose content
-// has no scroll space, is placed where it sticks (stuckOnPaper).
+// flow. One in a scroll container that prints what it shows sticks there as
+// in a window, and one in a container that overflows only sideways, whose
+// content has no scroll space, is placed where it sticks (stuckOnPaper).
 
 // isSticky reports whether bx is positioned sticky (the root never is) and
 // painted in a sticky scroll space.
@@ -51,7 +52,8 @@ func isSticky(bx *Box) bool {
 	if bx.tree.pr == nil {
 		return true
 	}
-	return false
+	sb := stickyContainer(bx)
+	return sb != nil && sb != bx.tree.rootBox && sb.scr.chunked
 }
 
 // stuckOnPaper reports whether bx is a sticky box that a page shows at its
