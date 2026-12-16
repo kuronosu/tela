@@ -371,16 +371,16 @@ printIt := func() {
 | `Title`, `Author`, `Subject`, `Keywords` | The document's metadata; `Title` names the print job |
 | `Header`, `Footer` | `func(page, pages int) tela.Node`: a tree drawn in each page's top or bottom margin, such as "Page 2 of 5" (give the pages that margin) |
 | `Fonts`, `Theme`, `ClassAliases`, `RootClass` | The look; by default the running app's (on its UI thread), else Tela's defaults |
-| `ColorScheme` | `tela.Dark` prints dark; the default prints light, as browsers do |
+| `ColorScheme` | The default prints light whatever the window shows, as browsers do; `tela.Dark` prints dark, margins included; `tela.UseColorScheme()`'s value prints as the window is |
 
 The tree is laid out at the paper's width less the margins, and `h-screen` is
 the height of a page's content area. It is built from its first state: the
 props carry the data (`Invoice(order)`), not the window. To print the window
 as it shows, its state and what the user typed included, give
 `tela.Snapshot(ref)`, in a handler, for the element `ref` is on: a frozen copy
-of what the components rendered, so none of them runs again and the window
-does not change (scroll offsets, hover and popovers are not in it). In the
-classes:
+of what the components rendered, scroll offsets and open popovers included
+(hover and focus are not), so none of them runs again and the window does not
+change. It prints light unless `ColorScheme` says otherwise. In the classes:
 
 - `print:` applies on pages only: `print:hidden` drops a toolbar (put it after
   the classes it overrides: a later `flex` wins).
