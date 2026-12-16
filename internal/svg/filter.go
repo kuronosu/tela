@@ -114,6 +114,9 @@ func parseFilterFunc(name, args string) (filterItem, bool) {
 	it := filterItem{fn: name}
 	switch name {
 	case "url":
+		if n := len(args); n >= 2 && (args[0] == '"' || args[0] == '\'') && args[n-1] == args[0] {
+			args = strings.TrimSpace(args[1 : n-1])
+		}
 		if len(args) < 2 || args[0] != '#' || strings.ContainsAny(args, " \t\n\r") {
 			return it, false
 		}

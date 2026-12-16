@@ -20,6 +20,7 @@ func TestFilters(t *testing.T) {
 		{"element", `<filter id="f"><feGaussianBlur stdDeviation="2"/><feOffset dx="3"/></filter>` + rect + ` filter="url(#f)"/>`, 1},
 		{"functions", rect + ` filter="blur(2px) drop-shadow(2px 2px 1px red) grayscale(50%)"/>`, 3},
 		{"list", `<filter id="f"><feFlood flood-color="red"/></filter>` + rect + ` filter="url(#f) invert(1) url(#f)"/>`, 3},
+		{"quoted references", `<filter id="f"><feFlood flood-color="red"/></filter>` + rect + ` style="filter:url('#f') url( &quot;#f&quot; )"/>`, 2},
 		{"empty group", `<filter id="f" filterUnits="userSpaceOnUse"><feFlood flood-color="red"/></filter><g filter="url(#f)"/>`, 1},
 		{"empty group, bounding box units", `<filter id="f"><feFlood flood-color="red"/></filter><g filter="url(#f)"/>`, 0},
 		{"missing reference", rect + ` filter="url(#nothing)"/>`, 0},
