@@ -67,13 +67,26 @@ func isGraphLayer(fs []gfx.Filter) bool {
 	return ok
 }
 
-// hasGraphLayer reports whether dl has a layer of filter graphs, or the
-// list of one of its masks has (gfx.DisplayList.HasGraphs). Every band of
-// a parallel render would evaluate such a layer whole (its pixels do not
-// depend on the band), so Render draws the list on one goroutine, whose
-// pool splits the blurs and the per-pixel primitives instead: the graph is
-// evaluated once per render.
-func hasGraphLayer(dl *gfx.DisplayList) bool { return dl.HasGraphs() }
+// hasGraphLayer reports whether a layer of dl that shows in the region clip
+// of a render at scale s has filter graphs, or the list of its mask has
+// (gfx.DisplayList.HasGraphs). Every band of a parallel render would
+// evaluate such a layer whole (its pixels do not depend on the band), so
+// Render draws the list on one goroutine, whose pool splits the blurs and
+// the per-pixel primitives instead: the graph is evaluated once per render.
+// One the region does not reach is evaluated by no band: a filtered icon
+// elsewhere in a window does not take a list off its bands.
+func hasGraphLayer(dl *gfx.DisplayList, s float32, clip image.Rectangle) bool {
+	found := false
+	if dl.HasGraphs() {
+		dl.Visit(rootClip(gfx.Scale(s, s), clip), func(_ int, c gfx.Command) {
+			if l, ok := c.(gfx.PushLayer); ok && !found {
+				_, found = gfx.GraphBounds(l.Filters)
+				found = found || l.Mask.List != nil && l.Mask.List.HasGraphs()
+			}
+		})
+	}
+	return found
+}
 
 // coveredPixels returns the pixels of filter space that a local rectangle
 // covers under f (a positive scale and a translation), or an empty

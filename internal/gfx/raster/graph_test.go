@@ -429,6 +429,77 @@ func TestGraphInMask(t *testing.T) {
 	}
 }
 
+// A list is rendered in bands when the region shows no layer with graphs,
+// wherever the list has one, and on one goroutine when it does: where the
+// graph's region reaches, also when that is under a blur that spreads it.
+// The pixels are those of the full render either way.
+func TestGraphOutsideRegion(t *testing.T) {
+	icon := gfx.Rect{X0: 10, Y0: 10, X1: 60, Y1: 60}
+	noise := graphOf(icon, false, gfx.FeTurbulence{BaseFreqX: 0.1, BaseFreqY: 0.1, Octaves: 2, Seed: 3})
+	list := func(blur float32, mask, backdrop bool) *gfx.DisplayList {
+		b := gfx.NewBuilder()
+		b.FillRect(gfx.Rect{X1: 400, Y1: 400}, gfx.Color{G: 0.4, B: 0.8, A: 1})
+		if blur > 0 {
+			b.PushLayer(1, gfx.SrcOver, gfx.Blur{StdDev: blur})
+		}
+		if mask {
+			m := gfx.NewBuilder()
+			m.PushLayer(1, gfx.SrcOver, noise)
+			m.FillRect(icon, gfx.Black)
+			m.PopLayer()
+			b.PushMaskLayer(gfx.Mask{List: m.Finish()}, 1, gfx.SrcOver)
+		} else {
+			b.PushLayer(1, gfx.SrcOver, noise)
+		}
+		b.FillRect(icon, gfx.White)
+		b.PopLayer()
+		if blur > 0 {
+			b.PopLayer()
+		}
+		b.FillRRect(gfx.NewRRect(gfx.Rect{X0: 90, Y0: 90, X1: 310, Y1: 310}, 40), gfx.White)
+		if backdrop {
+			b.BackdropFilter(gfx.NewRRect(gfx.Rect{X0: 150, Y0: 150, X1: 250, Y1: 250}, 8), gfx.Blur{StdDev: 3})
+		}
+		return b.Finish()
+	}
+	for _, c := range []struct {
+		name   string
+		dl     *gfx.DisplayList
+		region image.Rectangle
+		bands  bool
+	}{
+		{"the whole list", list(0, false, false), image.Rectangle{}, false},
+		{"over the icon", list(0, false, false), image.Rect(50, 50, 300, 300), false},
+		{"beside the icon", list(0, false, false), image.Rect(70, 0, 400, 400), true},
+		{"beside a blurred icon", list(8, false, false), image.Rect(70, 0, 400, 400), false},
+		{"over a masked icon", list(0, true, false), image.Rect(50, 50, 300, 300), false},
+		{"beside a masked icon", list(0, true, false), image.Rect(70, 0, 400, 400), true},
+		{"a backdrop beside the icon", list(0, false, true), image.Rect(70, 70, 400, 400), true},
+		{"a backdrop and the icon", list(0, false, true), image.Rect(50, 50, 400, 400), false},
+	} {
+		ref := image.NewRGBA(image.Rect(0, 0, 400, 400))
+		Render(ref, c.dl, Options{Workers: 1})
+		rd := NewRenderer()
+		rd.tune.bandRows = 16
+		got := image.NewRGBA(ref.Rect)
+		rd.Render(got, c.dl, Options{Workers: 4, Region: c.region})
+		if banded := rd.par != nil; banded != c.bands {
+			t.Errorf("%s: rendered in bands: %v, want %v", c.name, banded, c.bands)
+		}
+		in := c.region
+		if in.Empty() {
+			in = ref.Rect
+		}
+		for y := in.Min.Y; y < in.Max.Y; y++ {
+			for x := in.Min.X; x < in.Max.X; x++ {
+				if gpx(got, x, y) != gpx(ref, x, y) {
+					t.Fatalf("%s: pixel (%d, %d) = %v, full render %v", c.name, x, y, gpx(got, x, y), gpx(ref, x, y))
+				}
+			}
+		}
+	}
+}
+
 // Hostile graphs (huge regions, kernels, radii, octaves, standard
 // deviations) cost bounded memory and time: the resolution policy lowers
 // the resolution of what would exceed its limits.

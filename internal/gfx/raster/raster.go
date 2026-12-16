@@ -385,7 +385,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 			return backdropRegion(dl, s, clip, full, bc, false, opts.Snap.At)
 		})
 		rendered := false
-		if opts.Workers != 1 && !hasGraphLayer(dl) {
+		if opts.Workers != 1 && !hasGraphLayer(dl, s, grown) {
 			if bfs, ok := phaseBarriers(dl, from); ok {
 				rendered = r.renderPhased(target, dl, s, grown, opts.Workers, bfs, bc)
 			}
@@ -402,7 +402,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 		return
 	}
 	prepare(dst, clip, func() image.Rectangle { return clip })
-	if opts.Workers != 1 && hasGraphLayer(dl) {
+	if opts.Workers != 1 && hasGraphLayer(dl, s, clip) {
 		r.blurS.par = r.blurPool(opts.Workers)
 		r.render(dst, dl, gfx.Scale(s, s), clip)
 		r.blurS.par = nil
@@ -481,6 +481,17 @@ func (r *Renderer) scratchImage(rect image.Rectangle) *image.RGBA {
 	return &image.RGBA{Pix: r.scratch[:n], Stride: 4 * rect.Dx(), Rect: rect}
 }
 
+// rootClip returns the device pixels clip in the root space of a list drawn
+// under root, grown by one device pixel so that float32 rounding in the
+// list's bounds can never cull a command that touches a pixel of clip.
+func rootClip(root gfx.Affine, clip image.Rectangle) gfx.Rect {
+	sx, sy, tx, ty := float64(root[0]), float64(root[3]), float64(root[4]), float64(root[5])
+	return gfx.Rect{
+		X0: float32((float64(clip.Min.X-1) - tx) / sx), Y0: float32((float64(clip.Min.Y-1) - ty) / sy),
+		X1: float32((float64(clip.Max.X+1) - tx) / sx), Y1: float32((float64(clip.Max.Y+1) - ty) / sy),
+	}
+}
+
 // render renders dl onto the device pixels clip of dst (clip lies inside
 // dst.Rect and the ±coordLimit box and is not empty) on the calling
 // goroutine. root maps the root space of dl to device space: the display
@@ -505,14 +516,6 @@ func (r *Renderer) render(dst *image.RGBA, dl *gfx.DisplayList, root gfx.Affine,
 	r.region, r.bound = clip, image.Rect(-coordLimit, -coordLimit, coordLimit, coordLimit)
 	r.dfs, r.kw = r.dfs[:0], r.kw[:0]
 
-	// The clip in root space, grown by one device pixel so that float32
-	// rounding in the list's bounds can never cull a command that touches
-	// a pixel of the region.
-	sx, sy, tx, ty := float64(root[0]), float64(root[3]), float64(root[4]), float64(root[5])
-	rootClip := gfx.Rect{
-		X0: float32((float64(clip.Min.X-1) - tx) / sx), Y0: float32((float64(clip.Min.Y-1) - ty) / sy),
-		X1: float32((float64(clip.Max.X+1) - tx) / sx), Y1: float32((float64(clip.Max.Y+1) - ty) / sy),
-	}
 	defer func() {
 		// Do not retain dst, the list or the paints.
 		r.blit.pix, r.blit.sh, r.blit.solid, r.blit.cm, r.blit.a8 = nil, nil, nil, clipMask{}, nil
@@ -527,7 +530,7 @@ func (r *Renderer) render(dst *image.RGBA, dl *gfx.DisplayList, root gfx.Affine,
 		r.dfs = r.dfs[:0]
 	}()
 	r.phNext = 0
-	dl.Visit(rootClip, r.visitFn)
+	dl.Visit(rootClip(root, clip), r.visitFn)
 	if !r.snapped {
 		r.takeSnap() // nothing at or after the snapshot's command was visited
 	}
