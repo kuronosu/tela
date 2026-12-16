@@ -284,8 +284,12 @@ func (t *Tree) dropTextures() {
 // Sizes.
 
 // syncTextureSizes measures the textures after a layout, in the frame and
-// before its paint, and calls OnResize for the ones whose size changed.
+// before its paint, and calls OnResize for the ones whose size changed. The
+// size on paper is not told: pages show the frame there is (bindTextures).
 func (t *Tree) syncTextureSizes() {
+	if t.cx.Print {
+		return
+	}
 	for i := 0; i < len(t.tex.views); i++ { // OnResize runs the app's code
 		v := t.tex.views[i]
 		var size TextureSize

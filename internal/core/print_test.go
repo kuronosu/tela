@@ -2073,9 +2073,11 @@ func TestPrintLiveTexture(t *testing.T) {
 	// were made, though the producer draws again in its buffer, which the
 	// next frame of the window released.
 	var tex *Texture
+	told := 0
 	show := func() Node { return texture(tex, Class("w-40 h-20 bg-black")) }
 	x := newWinHarness(t, Options{Root: Component(func() Node {
 		tex = UseTexture()
+		tex.OnResize(func(TextureSize) { told++ })
 		return div(Class("p-4"), show())
 	})})
 	buf, released := solid(8, 4, texRed), false
@@ -2083,9 +2085,13 @@ func TestPrintLiveTexture(t *testing.T) {
 		t.Fatal(err)
 	}
 	x.drain()
-	pages := paginate(t, 400, 300, show(), func(o *PrintOptions) {
+	size, was := tex.Size(), told
+	pages := paginate(t, 400, 300, div(Class("w-80 h-60"), texture(tex, Class("w-80 h-40")), show()), func(o *PrintOptions) {
 		o.Margin.Top, o.Header = 100, func(int, int) Node { return show() }
 	})
+	if told != was || tex.Size() != size {
+		t.Errorf("printing told the producer of a size %d times, Size is %+v, want none and %+v", told-was, tex.Size(), size)
+	}
 	if err := tex.SubmitImage(solid(8, 4, texGreen), nil); err != nil {
 		t.Fatal(err)
 	}
