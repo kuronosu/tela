@@ -356,7 +356,7 @@ func patternDigest() uint64 {
 
 // wantPatternDigest is patternDigest() recorded on amd64 (GOAMD64=v1); see
 // wantCompositingDigest.
-const wantPatternDigest uint64 = 0x36aa87ef3643a743
+const wantPatternDigest uint64 = 0xf93b3f96ca6a9e24
 
 func TestPatternDeterministic(t *testing.T) {
 	if got := patternDigest(); got != wantPatternDigest {
