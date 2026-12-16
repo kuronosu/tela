@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"io"
 	"io/fs"
+	"math"
 	"net/url"
 	"path"
 	"strings"
@@ -130,6 +131,7 @@ const (
 type loader struct {
 	resolve func(string) ([]byte, error)
 	depth   int
+	work    *int   // the work of the conversions, theirs included (budget.go)
 	budget  *int64 // decoded pixels so far
 	cache   map[string]*imageData
 }
@@ -221,7 +223,12 @@ func (ld *loader) svg(data []byte) *imageData {
 		}
 	}
 	// Nested documents resolve data: URLs only, like usvg's.
-	doc, err := parse(data, &loader{depth: ld.depth + 1, budget: ld.budget})
+	if ld.work != nil {
+		if *ld.work += len(data); *ld.work > maxWork {
+			return nil
+		}
+	}
+	doc, err := parse(data, &loader{depth: ld.depth + 1, budget: ld.budget, work: ld.work})
 	if err != nil || doc.noRender {
 		return nil
 	}
@@ -379,6 +386,7 @@ type imageNode struct {
 	bbox     gfx.Rect // the element's bounding box
 	sampling gfx.Sampling
 	hidden   bool
+	layers   int // the layers nested in an SVG image
 }
 
 // imageNode converts an image element.
@@ -418,7 +426,26 @@ func (c *conv) imageNode(e *element, st *style, vp viewport) (node, bool) {
 	}
 	in.hidden = st.hidden
 	in.sampling = c.imageSampling(e)
+	if !c.chargeImage(in) {
+		return node{}, false
+	}
 	return node{kind: kindImage, img: in}, true
+}
+
+// chargeImage charges a use of the image in: the area of a raster image, or
+// all that the document of an SVG image draws, at the size it has here.
+func (c *conv) chargeImage(in *imageNode) bool {
+	d := in.data
+	if d.doc == nil {
+		return c.charge(cost{paint: 4 * c.cover(in.bbox.Width(), in.bbox.Height())}, 1, 1)
+	}
+	c.hasText = c.hasText || d.doc.src != nil // it needs the fonts too
+	k, layers := d.doc.costWith(c.fonts, c.fontsGen, c.work)
+	in.layers = int(layers)
+	var a float64
+	c.under(in.t, func() { a = c.pages(d.w, d.h, 1e9) })
+	// Areas grow with the square of the size, lengths with the size.
+	return c.charge(k, 1, max(a, math.Sqrt(a)))
 }
 
 // imageSampling returns the sampling of image-rendering on e.

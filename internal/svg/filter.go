@@ -21,13 +21,13 @@ import (
 // as usvg converts them (resvg is the reference of the tests), and the
 // CSS filter functions, each a graph of one primitive.
 
-// Limits on filters: beyond maxFilterPrims, Parse returns ErrTooComplex;
-// a longer filter property is invalid, and longer kernels and tables are
-// dropped or cut. The rasterizer bounds the cost of each graph itself.
+// Limits on filters: a longer filter property is invalid, and longer
+// kernels and tables are dropped or cut. The filters of a document share
+// the budget maxFilter (budget.go): one that does not fit is left out. The
+// rasterizer bounds the cost of each graph itself.
 const (
-	maxFilterPrims = 1024 // primitives over all the graphs of a document
-	maxFilterList  = 64   // entries of one filter property
-	maxKernelLen   = 4096 // feConvolveMatrix kernel and transfer table values
+	maxFilterList = 64   // entries of one filter property
+	maxKernelLen  = 4096 // feConvolveMatrix kernel and transfer table values
 )
 
 // filterItem is an entry of a filter property: url(#id) or a filter
@@ -253,17 +253,18 @@ func (c *conv) filtersFor(items []filterItem, st *style, bbox gfx.Rect, hasBBox 
 				invalid = true
 				continue
 			}
-			gs = append(gs, g)
+			if c.chargeGraph(g) {
+				gs = append(gs, g)
+			}
 			continue
 		}
 		if !obb {
 			continue
 		}
 		g := c.filterFunc(&it, st, bbox, vp)
-		if !c.chargePrims(1) {
-			return nil, false
+		if c.chargeGraph(g) {
+			gs = append(gs, g)
 		}
-		gs = append(gs, g)
 	}
 	if len(gs) == 0 && invalid {
 		return nil, false
@@ -271,12 +272,15 @@ func (c *conv) filtersFor(items []filterItem, st *style, bbox gfx.Rect, hasBBox 
 	return gs, true
 }
 
-// chargePrims counts n primitives against the document's budget.
-func (c *conv) chargePrims(n int) bool {
-	if c.prims += n; c.prims > maxFilterPrims {
-		c.err = ErrTooComplex
+// chargeGraph charges g to the document's budget; false when it does not
+// fit, and then its element is drawn without it.
+func (c *conv) chargeGraph(g *gfx.FilterGraph) bool {
+	p := c.graphPages(g)
+	if len(g.Prims) > maxGraphPrims || c.spent.filter+p > maxFilter {
+		return false
 	}
-	return c.err == nil
+	c.spent.filter += p
+	return true
 }
 
 // filterFunc converts a CSS filter function to a graph of one primitive
@@ -448,15 +452,26 @@ func (c *conv) filterElement(e *element, bbox gfx.Rect, obb bool, vp viewport) (
 		pc.scaleX, pc.scaleY = bbox.Width(), bbox.Height()
 	}
 	for _, fe := range prims.children {
-		if c.err != nil {
+		if c.err != nil || !c.addWork(elemWork+treeSize(fe)) {
 			return nil, false
 		}
-		pc.prim(fe)
+		if pc.prim(fe); len(g.Prims) > maxGraphPrims {
+			break // chargeGraph leaves the filter out
+		}
 	}
-	if len(g.Prims) == 0 || !c.chargePrims(len(g.Prims)) {
+	if len(g.Prims) == 0 {
 		return nil, false
 	}
 	return g, true
+}
+
+// treeSize is the size of the attributes of e and its descendants.
+func treeSize(e *element) int {
+	n := e.size
+	for _, ch := range e.children {
+		n += 64 + treeSize(ch)
+	}
+	return n
 }
 
 // unitLength converts a length of filter or primitive units: in
@@ -774,7 +789,9 @@ func (pc *primConv) image(fe *element, sub gfx.Rect) gfx.FilterOp {
 		init := initialStyle()
 		parent = &init
 	}
-	n, ok := c.convert(target, parent, c.rootVP)
+	var n node
+	c.under(gfx.Identity, func() { n, ok = c.convert(target, parent, c.rootVP) })
+	c.filterLayers = max(c.filterLayers, int(n.layers))
 	if !ok || c.err != nil {
 		return gfx.FeFlood{}
 	}
@@ -808,6 +825,10 @@ func (pc *primConv) imageFile(fe *element, href string, sub gfx.Rect) gfx.Filter
 		return gfx.FeFlood{}
 	}
 	in.sampling = pc.c.imageSampling(fe)
+	if !pc.c.chargeImage(in) {
+		return gfx.FeFlood{}
+	}
+	pc.c.filterLayers = max(pc.c.filterLayers, in.layers)
 	n := node{kind: kindImage, img: in, opacity: 1}
 	if sub.X0 != 0 || sub.Y0 != 0 {
 		n = node{kind: kindGroup, opacity: 1, children: []node{n}, t: gfx.Translate(sub.X0, sub.Y0), hasT: true}

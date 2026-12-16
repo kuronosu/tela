@@ -26,7 +26,7 @@ func drawSVGGlyph(doc []byte, glyph gfx.GlyphID, upem int, fg gfx.Color) *gfx.Di
 	if err != nil {
 		return nil
 	}
-	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, defaultRootColor: gfx.Black}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, defaultRootColor: gfx.Black, m: gfx.Identity, page: float64(upem) * float64(upem)}
 	indexIDs(root, c.ids)
 	e := c.ids["glyph"+strconv.Itoa(int(glyph))]
 	if e == nil {
