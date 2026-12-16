@@ -47,6 +47,10 @@ type texView struct {
 	// (texFrame.refs).
 	cur *texFrame
 	old []*texFrame
+	// frozen is a copy of cur's picture, which the boxes of a printed tree
+	// draw: its pages outlive the frame, whose memory is the producer's
+	// again once the window shows another one.
+	frozen *gfx.Image
 	// visible: a box is displayed and meets the window, as of the last
 	// frame; on: and the window gets frames.
 	visible, on bool
@@ -177,11 +181,17 @@ func (t *Tree) bindTextures(take bool) {
 			if v.cur = cur; cur != nil {
 				cur.refs++
 			}
+			v.frozen = nil
 		}
 		x.mu.Unlock()
 		var img *gfx.Image
 		if cur != nil {
-			img = cur.img
+			if img = cur.img; t.cx.Print {
+				if v.frozen == nil {
+					v.frozen = frozenFrame(img)
+				}
+				img = v.frozen
+			}
 		}
 		for _, b := range v.boxes {
 			if b.img == img && (b.rinN == 0 || b.rin.img == img) {

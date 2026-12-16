@@ -1851,6 +1851,41 @@ func TestPrintSnapshotFloating(t *testing.T) {
 	}
 }
 
+func TestPrintLiveTexture(t *testing.T) {
+	// A texture given to Paginate itself (not in a Snapshot), in the
+	// document and in a margin: the pages keep the frame it showed when they
+	// were made, though the producer draws again in its buffer, which the
+	// next frame of the window released.
+	var tex *Texture
+	show := func() Node { return texture(tex, Class("w-40 h-20 bg-black")) }
+	x := newWinHarness(t, Options{Root: Component(func() Node {
+		tex = UseTexture()
+		return div(Class("p-4"), show())
+	})})
+	buf, released := solid(8, 4, texRed), false
+	if err := tex.SubmitImage(buf, func() { released = true }); err != nil {
+		t.Fatal(err)
+	}
+	x.drain()
+	pages := paginate(t, 400, 300, show(), func(o *PrintOptions) {
+		o.Margin.Top, o.Header = 100, func(int, int) Node { return show() }
+	})
+	if err := tex.SubmitImage(solid(8, 4, texGreen), nil); err != nil {
+		t.Fatal(err)
+	}
+	x.drain()
+	if !released {
+		t.Fatal("the pages hold the producer's frame")
+	}
+	copy(buf.Pix, solid(8, 4, texGreen).Pix)
+	img := rasterPage(pages[0], 400, 300)
+	for name, at := range map[string]image.Point{"document": {80, 140}, "header": {80, 40}} {
+		if c := img.RGBAAt(at.X, at.Y); c != texRed {
+			t.Errorf("the texture of the %s prints %v after its buffer was drawn in again, want the red frame", name, c)
+		}
+	}
+}
+
 func TestPrintSnapshotTexture(t *testing.T) {
 	// A texture prints the frame it shows, a copy: the window's next frame
 	// does not change the snapshot taken before it. Before its first frame
