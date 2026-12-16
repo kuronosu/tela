@@ -253,6 +253,17 @@ type FeTurbulence struct {
 	Stitch, Fractal      bool
 }
 
+// IsGraph reports whether fs, the filters of a layer, are filter graphs: a
+// recorded layer whose filters include one holds only graphs.
+func IsGraph(fs []Filter) bool {
+	for _, f := range fs {
+		if _, ok := f.(*FilterGraph); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // GraphBounds returns the union of the regions of the FilterGraphs of fs,
 // and whether fs holds any.
 func GraphBounds(fs []Filter) (Rect, bool) {

@@ -77,7 +77,7 @@ func dashPath(t *testing.T, p Path, pattern []float32, offset float32) []dashOut
 	if !ok || st.Dashes == nil {
 		t.Fatalf("invalid pattern %v", pattern)
 	}
-	subs, ok := dashSubpaths(pathSubpaths(p), st.Dashes, st.DashOffset, 0.01)
+	subs, ok := dashSubpaths(appendSubpaths(nil, p), st.Dashes, st.DashOffset, 0.01)
 	if !ok {
 		t.Fatal("dashing refused")
 	}
@@ -229,7 +229,7 @@ func TestDashOnCurves(t *testing.T) {
 	}
 	// The cubic circle is slightly longer than the true circle.
 	var total float64
-	for _, sp := range pathSubpaths(circ) {
+	for _, sp := range appendSubpaths(nil, circ) {
 		for k := range sp.segs {
 			total += sp.segs[k].measure(1e-9).l
 		}

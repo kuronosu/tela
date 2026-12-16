@@ -180,12 +180,29 @@ func premulPack(o []uint8, v [4]float64) {
 	o[3] = pack8(a)
 }
 
+// opPlane writes the bytes lo to hi, whole rows, of the result over rect of
+// a primitive whose pixels depend on those of its only input, in.
+func opPlane(out, in []uint8, rect image.Rectangle, lo, hi int, op gfx.FilterOp) {
+	switch op := op.(type) {
+	case gfx.FeColorMatrix:
+		var m [20]float64
+		for i, v := range op.M {
+			m[i] = float64(v)
+		}
+		matrixPlane(out, in, lo, hi, &m)
+	case gfx.FeComponentTransfer:
+		transferPlane(out, in, lo, hi, &op)
+	case gfx.FeConvolveMatrix:
+		convolvePlane(out, in, rect, lo, hi, &op)
+	}
+}
+
 // matrixPlane applies a 4x5 color matrix to the unpremultiplied colors of
-// in; out may be in.
-func matrixPlane(out, in []uint8, m *[20]float64) {
+// the bytes lo to hi of in; out may be in.
+func matrixPlane(out, in []uint8, lo, hi int, m *[20]float64) {
 	var last, res [4]uint8
 	valid := false
-	for i := 0; i+3 < len(in); i += 4 {
+	for i := lo; i < hi; i += 4 {
 		p := [4]uint8{in[i], in[i+1], in[i+2], in[i+3]}
 		if valid && p == last {
 			copy(out[i:i+4], res[:])
@@ -252,10 +269,9 @@ func transferRegions(f *gfx.TransferFunc) [][2]float64 {
 }
 
 // transferPlane applies feComponentTransfer: each channel, unpremultiplied,
-// is remapped by the piecewise linear function of its regions. The results
-// of the 256 values of each channel (and of each alpha for the colors) are
-// tabulated.
-func transferPlane(out, in []uint8, op *gfx.FeComponentTransfer) {
+// is remapped by the piecewise linear function of its regions. It writes the
+// bytes lo to hi.
+func transferPlane(out, in []uint8, lo, hi int, op *gfx.FeComponentTransfer) {
 	var regs [4][][2]float64
 	for c := range 4 {
 		regs[c] = transferRegions(&op.Funcs[c])
@@ -277,7 +293,7 @@ func transferPlane(out, in []uint8, op *gfx.FeComponentTransfer) {
 	// Colors depend on their alpha: tabulate per pixel value pair lazily.
 	var last, res [4]uint8
 	valid := false
-	for i := 0; i+3 < len(in); i += 4 {
+	for i := lo; i < hi; i += 4 {
 		p := [4]uint8{in[i], in[i+1], in[i+2], in[i+3]}
 		if valid && p == last {
 			copy(out[i:i+4], res[:])
@@ -293,15 +309,16 @@ func transferPlane(out, in []uint8, op *gfx.FeComponentTransfer) {
 }
 
 // convolvePlane is feConvolveMatrix over the pixels in (rectangle rect, the
-// image the edge modes extend), written to out. It returns false for an
-// invalid kernel, which makes the primitive a copy of its input.
-func convolvePlane(out, in []uint8, rect image.Rectangle, op *gfx.FeConvolveMatrix) bool {
+// image the edge modes extend). It writes the bytes lo to hi, which are
+// whole rows; with an invalid kernel they are a copy of the input.
+func convolvePlane(out, in []uint8, rect image.Rectangle, lo, hi int, op *gfx.FeConvolveMatrix) {
 	cols, rows := op.OrderX, op.OrderY
 	if cols <= 0 || rows <= 0 {
 		cols, rows = 3, 3
 	}
 	if cols > maxKernel || rows > maxKernel || cols*rows > maxKernel || len(op.Kernel) != cols*rows {
-		return false
+		copy(out[lo:hi], in[lo:hi])
+		return
 	}
 	tx, ty := op.TargetX, op.TargetY
 	if tx < 0 || tx >= cols {
@@ -338,25 +355,18 @@ func convolvePlane(out, in []uint8, rect image.Rectangle, op *gfx.FeConvolveMatr
 		case gfx.EdgeDuplicate:
 			return min(max(i, 0), n-1), true
 		case gfx.EdgeWrap:
-			m := i % n
-			if m < 0 {
-				m += n
-			}
-			return m, true
+			return tile(int64(i), n, true), true
 		case gfx.EdgeMirror:
-			m := i % (2 * n)
-			if m < 0 {
-				m += 2 * n
-			}
-			if m >= n {
-				m = 2*n - 1 - m
-			}
-			return m, true
+			return mirror(i, n), true
 		}
 		return 0, false
 	}
 	bias := float64(op.Bias)
-	for y := range h {
+	var unit [256]float64 // of 8-bit values in [0, 1]
+	for i := range unit {
+		unit[i] = float64(i) / 255
+	}
+	for y := lo / (4 * w); y < hi/(4*w); y++ {
 		for x := range w {
 			var s [4]float64
 			for r := range rows {
@@ -381,14 +391,14 @@ func convolvePlane(out, in []uint8, rect image.Rectangle, op *gfx.FeConvolveMatr
 						s[2] += float64(wt * v[2])
 					} else {
 						for ch := range 4 {
-							s[ch] += float64(wt * float64(float64(p[ch])/255))
+							s[ch] += float64(wt * unit[p[ch]])
 						}
 					}
 				}
 			}
 			o := out[4*(y*w+x) : 4*(y*w+x)+4]
 			if op.PreserveAlpha {
-				a := float64(in[4*(y*w+x)+3]) / 255
+				a := unit[in[4*(y*w+x)+3]]
 				premulPack(o, [4]float64{s[0] + bias, s[1] + bias, s[2] + bias, a})
 				continue
 			}
@@ -400,18 +410,17 @@ func convolvePlane(out, in []uint8, rect image.Rectangle, op *gfx.FeConvolveMatr
 			o[3] = pack8(float64(a * 255))
 		}
 	}
-	return true
 }
 
 // displacePlane is feDisplacementMap: the pixel of src (rectangle srect) at
 // each pixel of rect moved by the channels xc and yc of m (over rect,
 // unpremultiplied, minus 0.5) times the scales, rounded half away from
-// zero.
-func displacePlane(out []uint8, rect image.Rectangle, src []uint8, srect image.Rectangle, m []uint8, scx, scy float64, xc, yc uint8) {
+// zero. It writes the bytes lo to hi, which are whole rows.
+func displacePlane(out []uint8, rect image.Rectangle, lo, hi int, src []uint8, srect image.Rectangle, m []uint8, scx, scy float64, xc, yc uint8) {
 	lim := math.MaxFloat32
 	scx, scy = min(max(scx, -lim), lim), min(max(scy, -lim), lim)
 	w := rect.Dx()
-	for y := rect.Min.Y; y < rect.Max.Y; y++ {
+	for y := rect.Min.Y + lo/(4*w); y < rect.Min.Y+hi/(4*w); y++ {
 		for x := rect.Min.X; x < rect.Max.X; x++ {
 			i := 4 * ((y-rect.Min.Y)*w + x - rect.Min.X)
 			c := unpremul(m[i : i+4])

@@ -182,7 +182,7 @@ func (e *graphRun) lighting(out []uint8, rect image.Rectangle, in []uint8, op *g
 }
 
 // pixelRows is the fewest rows of width w a goroutine of the pool takes in
-// the per-pixel primitives (lighting, turbulence).
+// the per-pixel primitives.
 func pixelRows(w int) int { return max(4, (1<<14)/max(w, 1)) }
 
 // Turbulence (SVG 1.1's reference code, as filtra keeps it).

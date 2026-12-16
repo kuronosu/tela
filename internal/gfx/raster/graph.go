@@ -60,19 +60,14 @@ type graphLayer struct {
 	surf   image.Rectangle
 }
 
-// isGraphLayer reports whether the filters of a layer are graphs (the
-// Builder keeps graphs alone).
-func isGraphLayer(fs []gfx.Filter) bool {
-	_, ok := fs[0].(*gfx.FilterGraph)
-	return ok
-}
-
 // hasGraphLayer reports whether a layer of dl that shows in the region clip
 // of a render at scale s has filter graphs, or the list of its mask has
 // (gfx.DisplayList.HasGraphs). Every band of a parallel render would
 // evaluate such a layer whole (its pixels do not depend on the band), so
-// Render draws the list on one goroutine, whose pool splits the blurs and
-// the per-pixel primitives instead: the graph is evaluated once per render.
+// Render draws the list on one goroutine, whose pool splits the primitives
+// that cost the most instead (blurs, color matrices, component transfers,
+// convolutions, displacement maps, lighting and turbulence; the others run
+// on that goroutine): the graph is evaluated once per render.
 // One the region does not reach is evaluated by no band: a filtered icon
 // elsewhere in a window does not take a list off its bands.
 func hasGraphLayer(dl *gfx.DisplayList, s float32, clip image.Rectangle) bool {
@@ -80,8 +75,7 @@ func hasGraphLayer(dl *gfx.DisplayList, s float32, clip image.Rectangle) bool {
 	if dl.HasGraphs() {
 		dl.Visit(rootClip(gfx.Scale(s, s), clip), func(_ int, c gfx.Command) {
 			if l, ok := c.(gfx.PushLayer); ok && !found {
-				_, found = gfx.GraphBounds(l.Filters)
-				found = found || l.Mask.List != nil && l.Mask.List.HasGraphs()
+				found = gfx.IsGraph(l.Filters) || l.Mask.List != nil && l.Mask.List.HasGraphs()
 			}
 		})
 	}
