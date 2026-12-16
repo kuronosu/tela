@@ -17,7 +17,7 @@
 //     of the Tela release that made them);
 //   - removes from the tests, declaration by declaration, whatever uses a
 //     package of this repository's internal/ tree or compares a pixel golden
-//     (Golden, GoldenScales), and whatever depends on a declaration removed
+//     (Golden, GoldenScales, GoldenPages), and whatever depends on a declaration removed
 //     that way; the text goldens (AriaGolden) stay;
 //   - records the requirements of the example's go.mod besides tela in
 //     requires.txt, so "tela new" writes them to the new go.mod.
@@ -362,7 +362,7 @@ func cutTests(sources map[string][]byte, log func(string)) (map[string][]byte, e
 					if id, ok := n.X.(*ast.Ident); ok && bannedNames[id.Name] {
 						u.banned = true
 					}
-					if isTest && (n.Sel.Name == "Golden" || n.Sel.Name == "GoldenScales") {
+					if isTest && (n.Sel.Name == "Golden" || n.Sel.Name == "GoldenScales" || n.Sel.Name == "GoldenPages") {
 						u.banned = true
 					}
 					// The selector's own name is a field or method, not a

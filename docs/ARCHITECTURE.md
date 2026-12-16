@@ -120,6 +120,7 @@ Contributions that break these are rejected.
 │                 shortcuts, single instance, registration,     │
 │                 secrets, native menus (ADR-213); trash        │
 │                 (ADR-216); the app menu bar, roles (ADR-226)  │
+│                 printing (ADR-327, ADR-328)                   │
 ├───────────────────────────────────────────────────────────────┤
 │ tela   +   h    Public API: Run, App, Window, hooks │ elements│
 ├───────────────────────────────────────────────────────────────┤
@@ -133,9 +134,9 @@ Contributions that break these are rejected.
 ├───────────────────────────────────────────────────────────────┤
 │ internal/canvas  Canvas drawing API (ADR-319)                 │
 ├───────────────────────────────────────────────────────────────┤
-│ internal/text    Fonts, shaping, paragraphs, glyph cache      │
-├───────────────────────────────────────────────────────────────┤
 │ internal/svg     SVG documents → DisplayList commands         │
+├───────────────────────────────────────────────────────────────┤
+│ internal/text    Fonts, shaping, paragraphs, glyph cache      │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/gfx     Geometry, color, paths, DisplayList          │
 │ internal/gfx/raster   CPU rasterizer, tiles, layers           │
@@ -150,7 +151,7 @@ Contributions that break these are rejected.
 A package may only import lower layers. Order, bottom to top:
 
 ```
-platform → gfx → svg → text → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
+platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
@@ -177,7 +178,7 @@ tela/
 │   ├── platform/{wayland,x11,win32,cocoa,headless,remote,assoc}/
 │   │   └── wayland/protocols/   # generated from protocol XML (§15)
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
-│   ├── gfx/  gfx/raster/  svg/
+│   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
 │   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, only with the build tag telagpu (ADR-281)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
 │   ├── text/  canvas/  style/  layout/  anim/  gesture/  semantics/  core/
@@ -311,7 +312,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 - **Variants:**
   - State: `hover:`, `active:`, `focus:`, `focus-visible:`, `focus-within:`, `disabled:`, `checked:` (an element whose `h.AriaChecked` is true: Tela has no native checkbox; ADR-100), and the `aria-*` variants `aria-busy:`, `aria-checked:`, `aria-disabled:`, `aria-expanded:`, `aria-hidden:`, `aria-invalid:`, `aria-pressed:`, `aria-readonly:`, `aria-required:`, `aria-selected:` (also `group-aria-*:`, `peer-aria-*:`), which match when the element's `h.Aria…` prop is true (ADR-097, ADR-131), and `aria-[sort=ascending|descending|other|none]:` for `h.AriaSort` (ADR-131, ADR-248) and `aria-[current=page]:` (also `step`, `location`, `date`, `time`, `true`) for `h.AriaCurrent` (ADR-171).
   - Structural: `first:`, `last:`, `odd:`, `even:`, `group-hover:`/`group-*` (ancestor has class `group`), `peer-*` (preceding siblings only).
-  - Environment: `dark:`, `motion-reduce:`, `contrast-more:` (the system's high contrast, ADR-209), breakpoints `sm: md: lg: xl: 2xl:` (window width at least), their `max-sm:` … `max-2xl:` (window width below the breakpoint), the arbitrary `min-[600px]:` and `max-[40rem]:`, all stackable (`md:max-xl:`; ADR-097), `starting:` (CSS `@starting-style`, §12), `rtl:`/`ltr:` (the element's direction, ADR-090).
+  - Environment: `dark:`, `motion-reduce:`, `contrast-more:` (the system's high contrast, ADR-209), `print:` (on pages, ADR-328), breakpoints `sm: md: lg: xl: 2xl:` (window width at least), their `max-sm:` … `max-2xl:` (window width below the breakpoint), the arbitrary `min-[600px]:` and `max-[40rem]:`, all stackable (`md:max-xl:`; ADR-097), `starting:` (CSS `@starting-style`, §12), `rtl:`/`ltr:` (the element's direction, ADR-090).
 - **Arbitrary values:** `w-[320px]`, `bg-[#1e1e2e]`, `grid-cols-[200px_1fr]`. The only arbitrary properties are `[clip-path:…]` (ADR-079), the animation longhands `[animation-delay:…]`, `[animation-duration:…]`, `[animation-timing-function:…]`, `[animation-iteration-count:…]`, `[animation-direction:…]`, `[animation-fill-mode:…]` and `[animation-play-state:…]` (ADR-248, ADR-256, ADR-263), and the grid's `[grid-template-areas:…]` and `[grid-area:…]` (ADR-268). **Color opacity:** `bg-white/15`.
 - **Parsing:**
   - Each class string is parsed once and interned (cache: `string` → slice of ops on `ComputedStyle`).
@@ -349,13 +350,13 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 |---|---|
 | `float`, `clear` | flex or grid |
 | Margin collapsing | `gap`, or `space-y-*` (a margin on every child but the last, as in Tailwind v4: ADR-070) |
-| `display: table` | `kit` Table built on grid |
+| `display: table` | `kit` Table built on grid; `table-header-group`, `table-footer-group` are `contents` repeated on pages (ADR-330) |
 | Cascade, specificity, selectors, `!important`, `@layer` | Explicit styles and variants |
 | `::before` / `::after` / `content` / counters | Regular nodes |
 | CSS variables / `var()` (an app's own) | Theme tokens and arbitrary values; the theme's own variables (`var(--color-*)`, `var(--radius)`, `var(--spacing)`) work in arbitrary values (ADR-202) |
 | `box-sizing: content-box` | Nothing: always `border-box` |
 | `@import`, `@supports`, vendor prefixes, quirks | Nothing |
-| `@media print`, `@page` | Nothing |
+| `@page`, other `@media print` rules | `print:`, `break-*` and `tela.PDFOptions` (ADR-328, ADR-330) |
 | SVG `url()` filters, `clip-path` with `url()`, `path()` or reference boxes | Native filters and basic shapes `[clip-path:inset()/circle()/ellipse()/polygon()]` |
 | Units `cm`, `in`, `pt`, `pc`, `ex` | Supported units (below) |
 | Vertical `writing-mode`, ruby, multi-column, `shape-outside` | Nothing |
@@ -364,7 +365,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 
 ## 11. Text
 
-- **Shaping, bidi, segmentation:** `go-text/typesetting`. A paragraph's bidi base level is its block's direction (`h.Dir`, ADR-090); `text-start`/`text-end` and the default alignment follow it.
+- **Shaping, bidi, segmentation:** `go-text/typesetting`. A paragraph's bidi base level is its block's direction (`h.Dir`, ADR-090); `text-start`/`text-end` and the default alignment follow it; `Paragraph.Bidi` adds embeds, isolates and overrides, and an inline with `h.Dir` is an isolate (ADR-332).
 - **Text layout (modeled on Linebender's Parley):** the layer above shaping that `go-text` does not provide:
   - styled runs → shaped lines;
   - line breaking per UAX #14 (word wrap, `break-words`, soft hyphens, hyphenation);
@@ -408,13 +409,13 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
   - Shapes: `FillRect`, `FillRRect`, `FillPath`, `StrokePath`.
   - Content: `DrawGlyphRun`, `DrawImage`.
   - Shadows: `DrawShadow` (incl. inset).
-  - State: `PushClip(RRect|Path)`/`PopClip`, `PushTransform`/`PopTransform`, `PushLayer(opacity, blend, filter, mask)`/`PopLayer`, `BackdropFilter`. A mask is painted content (a display list) used as alpha or luminance coverage of the layer (ADR-074).
-- **Paints:** solid color or gradient (linear, radial, two-point focal, conic; with stops and an interpolation color space, Oklab by default like Tailwind v4's named utilities, sRGB for gradients written as CSS text unless they say `in oklab`; ADR-023, ADR-158). Linear, radial and focal gradients pad, reflect or repeat (ADR-095). Images tile (ADR-319).
+  - State: `PushClip(RRect|Path)`/`PopClip`, `PushTransform`/`PopTransform`, `PushLayer(opacity, blend, filter, mask)`/`PopLayer`, `BackdropFilter`. A mask is painted content (a display list) used as alpha or luminance coverage of the layer (ADR-074). A layer's filter may be an SVG filter graph, evaluated by the rasterizer (ADR-322).
+- **Paints:** solid color or gradient (linear, radial, two-point focal, conic; with stops and an interpolation color space, Oklab by default like Tailwind v4's named utilities, sRGB for gradients written as CSS text unless they say `in oklab`; ADR-023, ADR-158). Linear, radial and focal gradients pad, reflect or repeat (ADR-095). Images tile (ADR-319); display lists tile as SVG patterns (ADR-323).
 - **Coordinates:** float32 in logical pixels; display scale is applied at raster time.
 
 ### CPU rasterizer (initial and reference backend)
 
-- **Antialiasing:** analytic per-cell coverage. Axis-aligned rects and rounded rects have fast paths.
+- **Antialiasing:** analytic per-cell coverage; overlapping contours of one path cover their union (ADR-325, ADR-337). Axis-aligned rects and rounded rects have fast paths.
 - **Stroking:** path stroking (joins, caps, dashes) and curve flattening follow kurbo's algorithms; curves are flattened before offsetting (ADR-026).
 - **Color:** premultiplied RGBA8 in sRGB. **Blending happens in sRGB space, like browsers**, so colors and gradients match Tailwind on the web; blend modes follow W3C Compositing and Blending on those values (ADR-074). Colors are extended sRGB until rasterization: solid paints clip per channel, gradients interpolate unclipped stops and clip each pixel, as Chromium does (ADR-046).
 - **Determinism:** float code in `gfx`, `raster` and every layer that feeds them is fusion-safe (ADR-041) (explicit rounding conversions; transcendental functions from `internal/fmath`), so pixels are bit-identical across CPU architectures (ADR-027).
@@ -435,7 +436,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 
 - Consumes the **same DisplayList**; nothing above `gfx` changes.
 - **Fixed set of precompiled shaders** (rounded rect with border and analytic shadow as one primitive, like GPUI's quads; gradient; blur; glyph atlas; image; composite).
-- **Design** (ADR-282): an encoder without build tags turns a list into passes and instance batches, and a device (Vulkan first) executes them. One instanced quad pipeline (with a plain one for the insides of shapes, ADR-287) draws rectangles, rounded rectangles, analytic shadows, images and coverage masks, with solid paints or gradient ramps baked by the rasterizer's code; glyphs, paths, strokes and path clips are coverage rasterized on the CPU into an atlas. Layers and backdrop filters use blur, color matrix, blend and composite passes on pooled targets.
+- **Design** (ADR-282): an encoder without build tags turns a list into passes and instance batches, and a device (Vulkan first) executes them. One instanced quad pipeline (with a plain one for the insides of shapes, ADR-287) draws rectangles, rounded rectangles, analytic shadows, images and coverage masks, with solid paints or gradient ramps baked by the rasterizer's code; glyphs, path clips and the paths and strokes the shader cannot cover are coverage rasterized on the CPU into an atlas, the others covered by the shader from their edges, or from the boundary of their union where contours cross or nest (ADR-326, ADR-333). Layers and backdrop filters use blur, color matrix, blend and composite passes on pooled targets.
 - Vulkan (Linux, Windows), Metal (macOS), optional D3D11 (Windows), via purego/syscall.
 - **Opt-in** (ADR-281): compiled only with the tag `telagpu`, chosen at run time with `TELA_RENDERER=cpu|gpu` (the GPU by default under the tag, the CPU rasterizer when no device initializes). Without the tag a Linux binary stays static.
 - **Presenting** (ADR-281): the renderer (`internal/gfx/gpu`, over the Vulkan bindings of the leaf `internal/vk`) draws into images it owns. It reads the damage back into the framebuffer for `Window.Present`, or, on Linux, exports the images as dmabufs for an optional window capability (`zwp_linux_dmabuf_v1`, DRI3 with Present), since Vulkan's own Wayland and XCB surfaces need libwayland and libxcb. Windows presents through a `VK_KHR_win32_surface` swapchain on the HWND (ADR-289), macOS will through a `CAMetalLayer`.
@@ -513,7 +514,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 - `Run` does not return when the last window closes; quitting is app policy (`core`/`tela`).
 - Backends share the OS-independent half of the loop (`internal/platform/internal/loop`: queue, wake/quit, frame pacing; ADR-050) and keep only their OS I/O.
 - **Desktop (phase 12, ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons; phase 13 adds drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179). The exact contract is in `doc.go`.
-- **Transparent windows** (contract v6, ADR-249): `WindowOptions.Transparent` with Frameless; `WindowState.Transparent` (false, and the window opaque, where the OS cannot); pointer input passes through the presented frame's pixels under alpha 64 (`platform.InputMask`): the Wayland input region, X11 SHAPE input, Win32 layered windows, Cocoa `ignoresMouseEvents`. **Built-in strings** (contract v8, ADR-251): `Desktop.SetStrings` gives backends the texts they show themselves in the app's language. **Launch sources** (contract v9, ADR-253): `LaunchEvent.Source` tells a launch another process forwarded from links and files the OS opened with the app; core holds app-scoped events until the main window's first commit, and a saved window position is fitted to the monitors present. **Resize handles** (contract v10, ADR-257): `h.WindowResize` marks a band inside an element's edges as resize hit regions; caption clicks come from every backend. Contract v11 (ADR-259): `LaunchEvent.AtStart`, menu access keys, registered roles. Contracts v13 and v14 (ADR-283, ADR-289): the GPU backend's optional `DmabufPresenter` and `Win32SurfacePresenter`. Contract v15 (ADR-297): `NotificationEvent.Earlier`, a toast of an earlier run. Contract v16 (ADR-298): start at login, tasks, recent documents. Contract v17 (ADR-304): `SystemSettings.LightMode`, so no preference is not light. Contract v12 (ADR-261): resize handles take input over transparent pixels, portal content takes the press over hit regions, Win32 and Cocoa resizes stop at `platform.ResizeFloor`, and Wayland and X11 blur behind a transparent window's material backdrop (`ext-background-effect-v1`, `_KDE_NET_WM_BLUR_BEHIND_REGION`).
+- **Later contracts** (the full list in `doc.go`): v6 transparent windows, input passing through pixels under alpha 64 (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings in the app's language (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's `DmabufPresenter` and `Win32SurfacePresenter` (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327).
 - The IME is driven by `Window.SetTextInput` (cursor area, purpose, surrounding text; nil = no text field) and `ResetTextInput` (ADR-068).
 
 ### Backends
@@ -525,7 +526,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 | `win32` | `x/sys/windows` + `syscall.NewCallback` | `CreateWindowExW`, `GetMessageW` loop, `SetDIBitsToDevice`/`StretchDIBits` (GPU frames through a Vulkan swapchain on the HWND, ADR-289), per-monitor DPI v2, IMM32, Win32 clipboard, `DwmFlush` for pacing. |
 | `cocoa` | `purego` + ObjC runtime | `NSApplication`, `NSWindow`, layer-hosting `NSView`, present via `CALayer.contents` (an IOSurface swap chain written only where damaged, ADR-278; a `CGImage` as fallback), `NSTextInputClient` (IME), a display link (`NSView.displayLink`, `CVDisplayLink` on macOS 13). Main thread only. |
 | `headless` | Memory | Tests, snapshots, CLI. Configurable size and scale, controllable clock |
-| `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); later protocols add window control and keyed child windows (3–4, ADR-184, ADR-187), phase 13's services held by the host (5, ADR-214, ADR-216), the quit request and app menu bar (6, ADR-225), tray templates and title bar layout (7, ADR-237, ADR-238), desktop fonts (8, ADR-244), accessibility (9, ADR-246), contracts v6 to v17 (10–18), desktop services kept across reloads (19, ADR-310) and contract v18 (20, ADR-317) |
+| `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); later protocols add window control and keyed child windows (3–4, ADR-184, ADR-187), phase 13's services held by the host (5, ADR-214, ADR-216), the quit request and app menu bar (6, ADR-225), tray templates and title bar layout (7, ADR-237, ADR-238), desktop fonts (8, ADR-244), accessibility (9, ADR-246), contracts v6 to v17 (10–18), desktop services kept across reloads (19, ADR-310) and contracts v18–v19 (20–21, ADR-317/327) |
 
 - **Linux backend selection:** `WAYLAND_DISPLAY` set → Wayland; else `DISPLAY` → X11. Override with `TELA_BACKEND=wayland|x11|headless`.
 - **HiDPI:** everything works in logical pixels. The framebuffer is allocated in physical pixels (`PhysicalSize(logical, scale)`); fractional scales (Wayland `wp_fractional_scale_v1` + `wp_viewporter`, Windows per-monitor DPI) render on the device pixel grid like integer ones (ADR-075).
@@ -553,7 +554,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 
 | Command | Does |
 |---|---|
-| `tela snapshot <pkg> [--size WxH] [--scale 2] [--dark] [--film SPAN [--click LOC]] -o out.png` | Headless render to PNG |
+| `tela snapshot <pkg> [--size WxH] [--scale 2] [--dark] [--film SPAN [--click LOC]] [-o out.png \| --pdf out.pdf]` | Headless render to PNG, or pages as a PDF (ADR-328) |
 | `tela inspect <pkg> [--aria\|--layout]` | Aria snapshot (YAML, default) or layout tree as JSON (geometry and computed style) |
 | `tela lint [-json] [-tests] [packages]` | Static form of the dev-mode checks on constant strings: unknown classes (aliases and theme colors of the linted packages known), roles, aria tokens, duplicate or missing keys, hook misuse; `file:line:col: rule: message`, exit 1 on findings, `//tela:ignore rule` (ADR-173); `tela lsp` serves its checks, completion and hover to editors, keeping the module between lints (ADR-301) |
 | `tela dev [pkg] [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--debug] [-v]` | Watch, rebuild in the background, swap the app process under a window that never closes, keeping hook and engine state; errors as an overlay over the last good frame. Go can't swap code in a process, so the restart is made invisible (ADR-111); state outside the tree: `App.DevState` (ADR-114); `--debug` keeps DWARF for `dlv attach` (ADR-310) |
@@ -586,7 +587,7 @@ func TestCounter(t *testing.T) {
 - Regenerate goldens with `TELA_UPDATE=1 go test ./...` (ADR-022). On failure, `*_actual.png` and `*_diff.png` are written.
 - Controllable clock (`app.Advance(300*time.Millisecond)`) for animations; `NoSettle()` captures their frames: with it, actions, screenshots and the queries (`AriaSnapshot`, `Count`, `Bounds`, `Stats`, `Cursor`) handle only the work due, and only the wait before an action settles fully (ADR-080, ADR-097).
 - **Auto-wait (from Playwright):** actions and expectations wait for pending frames, running animations and `UseAsync` runs to settle (ADR-307) (with a timeout) before acting or asserting; under `NoSettle` an expectation's first try handles only the work due and the clock moves only between failed tries.
-- `app.AriaSnapshot()` returns `tela inspect`'s YAML. `SubmitTexture`, `StepTexture` and `FakeTextureDevice` drive textures (ADR-318).
+- `app.AriaSnapshot()` returns `tela inspect`'s YAML. `SubmitTexture`, `StepTexture` and `FakeTextureDevice` drive textures (ADR-318); `GoldenPages` and `AnswerPrintDialog` printing (ADR-328).
 - State assertions without strings (ADR-086): `app.Expect(loc, telatest.Checked(true), telatest.Disabled(false))` (also `Pressed`, `Selected`, `Expanded`, `Focused`, `Invalid`, `Sort`, `Current`, `HasName`, `HasValue`, `HasRange`); `app.ExpectAccessible()` runs axe-like rules (ADR-306); `ByTestID` finds elements by `h.TestID`; `Bounds` returns a `tela.Rect`; `ClickAt`, `DragFromTo`, `PixelAt`, `Measure`, `GoldenScales` and `MountFunc` shorten the rest.
 - `PlatformKeys(goos)` gives one app another platform's key conventions (text field bindings, `CmdOrCtrl`, what `ControlOrMeta` presses), so Mac behavior is tested on any OS (ADR-221).
 - Several windows (ADR-183): `app.Windows()`, `app.Window(title)` and `app.WaitForWindow(f)` return an `*App` scoped to one window; `ExpectWindowState`, `RequestClose`, `HitRegions` and `ExpectQuit` cover window-level behavior through the headless window manager; `RequestQuit`, `SetTitleBarControls`, `AppMenuBar` and `ChooseAppMenuItem` the macOS integration, and `WithUnsupported` plays platforms without a service (ADR-226).

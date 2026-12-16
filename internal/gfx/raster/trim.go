@@ -114,6 +114,7 @@ func (r *Renderer) endFrame(all bool) {
 		r.shd = shadowScratch{age: r.shd.age}
 	}
 	r.strokes.endFrame(all)
+	r.strokeScr.endFrame(all)
 	r.pool.endFrame(all)
 	if p := r.par; p != nil {
 		for _, w := range p.workers {
@@ -148,7 +149,7 @@ func (p *workPool) endFrame(all bool) {
 // outlines, for tests and memory measurements. It must not be called while
 // r renders.
 func (r *Renderer) ScratchBytes() int {
-	n := cap(r.scratch) + r.blurS.bytes() + r.shd.bytes() + r.strokes.size()
+	n := cap(r.scratch) + r.blurS.bytes() + r.shd.bytes() + r.strokes.size() + r.strokeScr.bytes()
 	for _, f := range r.free {
 		n += cap(f.b)
 	}

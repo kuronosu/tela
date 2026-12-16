@@ -47,6 +47,10 @@ type texView struct {
 	// (texFrame.refs).
 	cur *texFrame
 	old []*texFrame
+	// frozen is a copy of cur's picture, which the boxes of a printed tree
+	// draw: its pages outlive the frame, whose memory is the producer's
+	// again once the window shows another one.
+	frozen *gfx.Image
 	// visible: a box is displayed and meets the window, as of the last
 	// frame; on: and the window gets frames.
 	visible, on bool
@@ -77,6 +81,17 @@ type texTree struct {
 func (t *Tree) updateTexture(el *Element) {
 	b := el.box
 	x := el.node.d.media.tex
+	if x == nil {
+		// A frame of a Snapshot (printsnap.go): an image, or nothing.
+		if b.med != nil && b.med.tex != nil {
+			t.dropTextureBox(b)
+		}
+		if img := el.node.d.img; b.img != img {
+			b.img = img
+			t.markMediaPaint(b)
+		}
+		return
+	}
 	if b.med != nil && b.med.tex != nil {
 		if b.med.tex.x == x {
 			return
@@ -119,6 +134,10 @@ func (t *Tree) textureView(x *Texture) *texView {
 // dropTextureBox forgets box b of a texture: it unmounts, or shows another
 // texture. The next paint lets go of the frame when it was the last one.
 func (t *Tree) dropTextureBox(b *Box) {
+	if b.med == nil || b.med.tex == nil {
+		b.img = nil // a frame of a Snapshot
+		return
+	}
 	v := b.med.tex
 	if i := slices.Index(v.boxes, b); i >= 0 {
 		v.boxes = slices.Delete(v.boxes, i, i+1)
@@ -162,11 +181,17 @@ func (t *Tree) bindTextures(take bool) {
 			if v.cur = cur; cur != nil {
 				cur.refs++
 			}
+			v.frozen = nil
 		}
 		x.mu.Unlock()
 		var img *gfx.Image
 		if cur != nil {
-			img = cur.img
+			if img = cur.img; t.cx.Print {
+				if v.frozen == nil {
+					v.frozen = frozenFrame(img)
+				}
+				img = v.frozen
+			}
 		}
 		for _, b := range v.boxes {
 			if b.img == img && (b.rinN == 0 || b.rin.img == img) {
@@ -259,8 +284,12 @@ func (t *Tree) dropTextures() {
 // Sizes.
 
 // syncTextureSizes measures the textures after a layout, in the frame and
-// before its paint, and calls OnResize for the ones whose size changed.
+// before its paint, and calls OnResize for the ones whose size changed. The
+// size on paper is not told: pages show the frame there is (bindTextures).
 func (t *Tree) syncTextureSizes() {
+	if t.cx.Print {
+		return
+	}
 	for i := 0; i < len(t.tex.views); i++ { // OnResize runs the app's code
 		v := t.tex.views[i]
 		var size TextureSize

@@ -13,7 +13,7 @@ This page is generated from the doc comments of the package; the same text is on
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`AddRecentDocument`](#func-addrecentdocument) · [`AppID`](#func-appid) · [`AppStatus`](#func-appstatus) · [`CacheDir`](#func-cachedir) · [`ClearRecentDocuments`](#func-clearrecentdocuments) · [`ClipboardTypes`](#func-clipboardtypes) · [`ConfigDir`](#func-configdir) · [`DataDir`](#func-datadir) · [`DefaultName`](#func-defaultname) · [`DeleteSecret`](#func-deletesecret) · [`Directory`](#func-directory) · [`FileType`](#func-filetype) · [`Filter`](#func-filter) · [`Filters`](#func-filters) · [`FlushAll`](#func-flushall) · [`ForApp`](#func-forapp) · [`LoadPlacement`](#func-loadplacement) · [`LogDir`](#func-logdir) · [`Logger`](#func-logger) · [`MakeDefault`](#func-makedefault) · [`MessagePreview`](#func-messagepreview) · [`MoveToTrash`](#func-movetotrash) · [`Notify`](#func-notify) · [`OnCrash`](#func-oncrash) · [`OpenFile`](#func-openfile) · [`OpenFiles`](#func-openfiles) · [`OpenStore`](#func-openstore) · [`Parent`](#func-parent) · [`ParseKeys`](#func-parsekeys) · [`PerformRole`](#func-performrole) · [`PersistApp`](#func-persistapp) · [`PickFolder`](#func-pickfolder) · [`PopupMenu`](#func-popupmenu) · [`ReadClipboard`](#func-readclipboard) · [`ReadClipboardText`](#func-readclipboardtext) · [`Register`](#func-register) · [`RegisterApp`](#func-registerapp) · [`RegistrationStatus`](#func-registrationstatus) · [`Replace`](#func-replace) · [`SaveFile`](#func-savefile) · [`SavePlacement`](#func-saveplacement) · [`Secret`](#func-secret) · [`SetAppID`](#func-setappid) · [`SetLogLevel`](#func-setloglevel) · [`SetSecret`](#func-setsecret) · [`SetStartAtLogin`](#func-setstartatlogin) · [`SetTasks`](#func-settasks) · [`Settings`](#func-settings) · [`ShowMessage`](#func-showmessage) · [`SingleInstance`](#func-singleinstance) · [`StartsAtLogin`](#func-startsatlogin) · [`StateDir`](#func-statedir) · [`Title`](#func-title) · [`URLScheme`](#func-urlscheme) · [`Unregister`](#func-unregister) · [`UnregisterApp`](#func-unregisterapp) · [`UseLaunch`](#func-uselaunch) · [`UseSavePlacement`](#func-usesaveplacement) · [`UseSetting`](#func-usesetting) · [`UseStoreSetting`](#func-usestoresetting) · [`WriteClipboard`](#func-writeclipboard) · [`WriteClipboardText`](#func-writeclipboardtext)
+- [Functions](#functions): [`AddRecentDocument`](#func-addrecentdocument) · [`AppID`](#func-appid) · [`AppStatus`](#func-appstatus) · [`CacheDir`](#func-cachedir) · [`ClearRecentDocuments`](#func-clearrecentdocuments) · [`ClipboardTypes`](#func-clipboardtypes) · [`ConfigDir`](#func-configdir) · [`DataDir`](#func-datadir) · [`DefaultName`](#func-defaultname) · [`DeleteSecret`](#func-deletesecret) · [`Directory`](#func-directory) · [`FileType`](#func-filetype) · [`Filter`](#func-filter) · [`Filters`](#func-filters) · [`FlushAll`](#func-flushall) · [`ForApp`](#func-forapp) · [`LoadPlacement`](#func-loadplacement) · [`LogDir`](#func-logdir) · [`Logger`](#func-logger) · [`MakeDefault`](#func-makedefault) · [`MessagePreview`](#func-messagepreview) · [`MoveToTrash`](#func-movetotrash) · [`Notify`](#func-notify) · [`OnCrash`](#func-oncrash) · [`OpenFile`](#func-openfile) · [`OpenFiles`](#func-openfiles) · [`OpenStore`](#func-openstore) · [`Parent`](#func-parent) · [`ParseKeys`](#func-parsekeys) · [`PerformRole`](#func-performrole) · [`PersistApp`](#func-persistapp) · [`PickFolder`](#func-pickfolder) · [`PopupMenu`](#func-popupmenu) · [`Print`](#func-print) · [`ReadClipboard`](#func-readclipboard) · [`ReadClipboardText`](#func-readclipboardtext) · [`Register`](#func-register) · [`RegisterApp`](#func-registerapp) · [`RegistrationStatus`](#func-registrationstatus) · [`Replace`](#func-replace) · [`SaveFile`](#func-savefile) · [`SavePlacement`](#func-saveplacement) · [`Secret`](#func-secret) · [`SetAppID`](#func-setappid) · [`SetLogLevel`](#func-setloglevel) · [`SetSecret`](#func-setsecret) · [`SetStartAtLogin`](#func-setstartatlogin) · [`SetTasks`](#func-settasks) · [`Settings`](#func-settings) · [`ShowMessage`](#func-showmessage) · [`SingleInstance`](#func-singleinstance) · [`StartsAtLogin`](#func-startsatlogin) · [`StateDir`](#func-statedir) · [`Title`](#func-title) · [`URLScheme`](#func-urlscheme) · [`Unregister`](#func-unregister) · [`UnregisterApp`](#func-unregisterapp) · [`UseLaunch`](#func-uselaunch) · [`UseSavePlacement`](#func-usesaveplacement) · [`UseSetting`](#func-usesetting) · [`UseStoreSetting`](#func-usestoresetting) · [`WriteClipboard`](#func-writeclipboard) · [`WriteClipboardText`](#func-writeclipboardtext)
 - [Types](#types)
   - [`type Answer`](#type-answer): [`String`](#func-answer-string)
   - [`type AppMenuBar`](#type-appmenubar): [`Build`](#func-appmenubar-build)
@@ -35,6 +35,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type MessageKind`](#type-messagekind): [`String`](#func-messagekind-string)
   - [`type Notification`](#type-notification)
   - [`type NotificationAction`](#type-notificationaction)
+  - [`type PrintResult`](#type-printresult)
   - [`type RegisterOption`](#type-registeroption): [`ForApp`](#func-forapp) · [`Replace`](#func-replace)
   - [`type Registration`](#type-registration): [`RegistrationStatus`](#func-registrationstatus)
   - [`type Role`](#type-role): [`Label`](#func-role-label) · [`String`](#func-role-string)
@@ -568,6 +569,33 @@ _ = tela.C(func() tela.Node {
     )
 })
 ```
+
+### func Print
+
+```go
+func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOption) error
+```
+
+Print shows the OS's print dialog for doc, a tree laid out on pages ([`tela.Paginate`](API-Reference-tela#func-paginate)), and prints it on the printer the user chooses:
+
+```go
+doc, err := tela.Paginate(Invoice(order), tela.PDFOptions{Format: "A4", Title: "Invoice 42"})
+if err != nil {
+    return err
+}
+desktop.Print(doc, func(r desktop.PrintResult, err error) {
+    switch {
+    case errors.Is(err, desktop.ErrUnsupported):
+        setStatus("This desktop cannot print; export a PDF instead")
+    case err == nil && r.Printed:
+        setStatus("Sent to the printer")
+    }
+})
+```
+
+The dialog starts with the document's paper and orientation, and names the job with [`Title`](#func-title), else the document's title; [`Parent`](#func-parent) makes it modal to a window. The other options are ignored. On Linux and macOS the OS prints the document's PDF; on Windows Tela draws each page at the printer's resolution. Both happen off the UI thread: the PDF is written on a goroutine of its own, while the app goes on running frames, and the dialog opens when it is done.
+
+Call it on the UI thread. It returns at once; done runs later on the UI thread, exactly once: with Printed false and a nil error when the user canceled, and with the error when the PDF could not be written or the dialog could not be shown (errors.Is(err, [`ErrUnsupported`](#variables)): on Linux, no XDG Desktop Portal with printing). The returned error says no app runs, and done is then never called. Tests answer the dialog with telatest's App.AnswerPrintDialog.
 
 ### func ReadClipboard
 
@@ -1940,6 +1968,25 @@ type NotificationAction struct {
 ```
 
 NotificationAction is a button of a notification.
+
+### type PrintResult
+
+```go
+type PrintResult struct {
+    // Printed is set when the user chose to print and the job reached the
+    // OS (the printer itself may still fail later, which is not
+    // reported). False with a nil error: the user canceled.
+    Printed bool
+    // Paper is the paper the user chose, in logical pixels as it is named
+    // (portrait: A4 is 793.7 × 1122.5 whatever the orientation), where the
+    // OS tells; zero otherwise.
+    Paper tela.Size
+    // Landscape is set when the user turned the paper.
+    Landscape bool
+}
+```
+
+PrintResult is the outcome of a print dialog ([`Print`](#func-print)).
 
 ### type RegisterOption
 

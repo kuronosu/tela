@@ -72,7 +72,13 @@ type pieceGrid struct {
 	org    image.Point // the first pixel of the first cell
 	w, h   int         // in cells
 	marked []uint8
+	// runs is the scratch of rects.
+	runs *[2][]pieceRun
 }
+
+// pieceRun is a run of cells of a row that rects gathers: from x0 to x1,
+// extending the rectangle at.
+type pieceRun struct{ x0, x1, at int }
 
 // mark marks the cells the box of two points touches, with a pixel of
 // margin, as holding an edge that makes their rows differ; or, with
@@ -229,8 +235,7 @@ func (g *pieceGrid) rects(want uint8, bounds image.Rectangle, limit int, out []i
 	if limit > 0 {
 		maxCells = max(limit/coverCell, 1)
 	}
-	type run struct{ x0, x1, at int } // cells; at: the rectangle it extends
-	var prev, cur []run
+	prev, cur := g.runs[0][:0], g.runs[1][:0]
 	for cy := 0; cy < g.h; cy++ {
 		cur = cur[:0]
 		row := g.marked[cy*g.w : (cy+1)*g.w]
@@ -259,10 +264,11 @@ func (g *pieceGrid) rects(want uint8, bounds image.Rectangle, limit int, out []i
 				at = len(out)
 				out = append(out, image.Rect(g.org.X+x0*coverCell, y0, g.org.X+cx*coverCell, y1).Intersect(bounds))
 			}
-			cur = append(cur, run{x0, cx, at})
+			cur = append(cur, pieceRun{x0, cx, at})
 		}
 		prev, cur = cur, prev
 	}
+	g.runs[0], g.runs[1] = prev, cur
 	return out
 }
 
@@ -285,7 +291,7 @@ func (r *resources) buildPieces(sh *coverShape, tile int) {
 		whole() // an icon, a glyph: one picture; or an atlas of tiny pages
 		return
 	}
-	g := pieceGrid{org: rel.Min, w: (rel.Dx() + coverCell - 1) / coverCell, h: (rel.Dy() + coverCell - 1) / coverCell}
+	g := pieceGrid{org: rel.Min, w: (rel.Dx() + coverCell - 1) / coverCell, h: (rel.Dy() + coverCell - 1) / coverCell, runs: &r.runs}
 	if g.w > maxPieceCells || g.h > maxPieceCells || g.w*g.h > maxPieceCells {
 		whole() // larger than any target: only what is seen of it is worth a look
 		return

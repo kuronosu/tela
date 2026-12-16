@@ -22,8 +22,17 @@ func TestStyleSheetCascade(t *testing.T) {
 		{"important style attribute last", `<style>rect{fill:#ff0000 !important}</style><rect style="fill:#00ff00 !important" width="1" height="1"/>`, "#00ff00"},
 		{"inherited from group", `<style>.g{fill:#00ff00}</style><g class="g"><rect width="1" height="1"/></g>`, "#00ff00"},
 		{"invalid value keeps earlier", `<style>rect{fill:#00ff00} .a{fill:bogus}</style><rect class="a" width="1" height="1"/>`, "#00ff00"},
-		{"descendant skipped", `<style>g rect{fill:#ff0000} rect{fill:#00ff00}</style><g><rect width="1" height="1"/></g>`, "#00ff00"},
-		{"list with unsupported keeps the rest", `<style>g > rect, .a{fill:#00ff00}</style><rect class="a" width="1" height="1"/>`, "#00ff00"},
+		{"descendant", `<style>g rect{fill:#00ff00} rect{fill:#ff0000}</style><g><g><rect width="1" height="1"/></g></g>`, "#00ff00"},
+		{"descendant does not match", `<style>circle rect{fill:#ff0000} rect{fill:#00ff00}</style><g><rect width="1" height="1"/></g>`, "#00ff00"},
+		{"child", `<style>svg > rect{fill:#00ff00}</style><rect width="1" height="1"/>`, "#00ff00"},
+		{"child is not a grandchild", `<style>svg > rect{fill:#ff0000}</style><g><rect fill="#00ff00" width="1" height="1"/></g>`, "#00ff00"},
+		{"next sibling", `<style>circle + rect{fill:#00ff00}</style><circle r="0"/><rect width="1" height="1"/>`, "#00ff00"},
+		{"subsequent sibling", `<style>circle ~ rect{fill:#00ff00}</style><circle r="0"/><g/><rect width="1" height="1"/>`, "#00ff00"},
+		{"attribute", `<style>[x]{fill:#00ff00}</style><rect x="0" width="1" height="1"/>`, "#00ff00"},
+		{"attribute value", `<style>[data-k="a b"]{fill:#ff0000} [data-k~=b]{fill:#00ff00}</style><rect data-k="a b" width="1" height="1"/>`, "#00ff00"},
+		{"first-child", `<style>rect:first-child{fill:#00ff00}</style><g><rect width="1" height="1"/><rect fill="none" width="1" height="1"/></g>`, "#00ff00"},
+		{"specificity sums compounds", `<style>g#g1 * g rect{fill:#00ff00} g#g1 * rect{fill:#ff0000}</style><g id="g1"><g><g><rect width="1" height="1"/></g></g></g>`, "#00ff00"},
+		{"list with unsupported keeps the rest", `<style>rect:hover, .a{fill:#00ff00}</style><rect class="a" width="1" height="1"/>`, "#00ff00"},
 		{"syntax error drops the rule", `<style>rect{fill:#00ff00} .a..b, rect{fill:#ff0000}</style><rect class="a" width="1" height="1"/>`, "#00ff00"},
 		{"at rules skipped", `<style>@import url(x.css); @media screen { rect{fill:#ff0000} } rect{fill:#00ff00}</style><rect width="1" height="1"/>`, "#00ff00"},
 		{"comments and cdata", `<style><![CDATA[ /* rect{fill:#ff0000} */ rect{fill:#00ff00} ]]></style><rect width="1" height="1"/>`, "#00ff00"},
@@ -92,5 +101,19 @@ func TestStyleSheetLimits(t *testing.T) {
 	sb.WriteString(`</svg>`)
 	if _, err := Parse([]byte(sb.String())); err != ErrTooComplex {
 		t.Errorf("4096 rules on 2000 elements: err = %v, want ErrTooComplex", err)
+	}
+}
+
+func TestStripComments(t *testing.T) {
+	for in, want := range map[string]string{
+		"": "", "a{}": "a{}", "a/*b*/c": "a c", "/**/a/* * / */": " a ", "a/*b": "a", "a/*/b*/c": "a c", "/*a*//*b*/c": "  c",
+	} {
+		if got := stripComments(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	many := strings.Repeat("/**/", 20000)
+	if n := testing.AllocsPerRun(1, func() { stripComments(many) }); n > 100 {
+		t.Errorf("%v allocations for 20000 comments: each copies the rest", n)
 	}
 }

@@ -20,6 +20,35 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.13] - 2026-12-16
+
+Phase 32: SVG and PDF (ADR-321 to ADR-337).
+
+### Added
+
+- Printing and PDF: `tela.Paginate` lays a component out on pages and `tela.ExportPDF` writes it as a PDF with vectors and selectable text. `PDFOptions` has Puppeteer's names (`Format`, `Margin`, `Scale`, `Landscape`, `Header` and `Footer` with the page number and count); pages print light unless `ColorScheme` says otherwise. `tela.Document` gives the pages as pixels too (ADR-324, ADR-328, ADR-330).
+- `desktop.Print` shows the OS's print dialog for a document: the portal on Linux, `PrintDlgEx` on Windows, `NSPrintOperation` on macOS (ADR-327; platform contract v19, remote protocol 21).
+- `tela.Snapshot(ref)` prints what a window shows now: its state, field values, scroll offsets and open popovers, without running its components again (ADR-330).
+- The `print:` variant, `break-before-*`, `break-after-*` and `break-inside-*`, and `table-header-group` and `table-footer-group`, whose rows repeat on every page (kit's `Table` uses them). The items of a row break across pages each on its own, as in Chromium (ADR-334).
+- SVG: text with everything resvg draws (`tspan`, `textPath`, vertical writing, decorations, `textLength`), every filter primitive, images, patterns, markers, `paint-order`, `transform-origin` and CSS transforms, `transform-box`, full selectors, `mask-mode`, `pathLength` and blend modes. 1,780 of resvg's 1,850 test cases pass; most of the others follow Chromium instead (ADR-321, ADR-322, ADR-323, ADR-329, ADR-332).
+- `telatest`: `App.Document`, `PDF`, `Pages` and `GoldenPages`; `PrintDialogs`, `AnswerPrintDialog` and `PrintDialogPage`; the `Printing` service.
+- `tela snapshot --pdf out.pdf` writes a screen as a PDF.
+- `examples/notes` prints a note and exports it as PDF.
+
+### Changed
+
+- An inline element with `Dir` isolates its text from the text around it, as HTML's `dir` does: a name in another direction no longer reorders its neighbors (ADR-332).
+- Outlines are painted after the content of the box that holds them, as Chromium does: a later block no longer covers a focus ring (ADR-335).
+- With `-tags telagpu`, paths, strokes, dashes and borders are drawn by the GPU from their edges instead of being rasterized on the CPU and uploaded: a moving canvas at 2400x1900 went from 9–16 ms a frame to 1–3 (ADR-326, ADR-333).
+- An SVG document's limits count what drawing it takes, each use of a mask, marker or image included: a small file that asks for minutes or gigabytes is refused as too complex. Filters past the limit are left out, and the element is still drawn (ADR-095).
+- The binary of every app grows by about 1.1 MB, most of it SVG text and filters (ADR-336).
+
+### Fixed
+
+- Where contours of one path overlap (strokes that cross themselves, variable fonts' glyphs), edges have the coverage of their union, as Chromium, instead of being too dark or leaving a gap. Strokes cost the CPU rasterizer about 7% more, and dense chart lines up to 5 times as much (ADR-325, ADR-337).
+- A mask holding a backdrop filter, or a filter with a huge blur, no longer allocates a surface far beyond the window, which could exhaust the memory.
+- A canvas's huge `ClearRect` under a turned, uneven transform clears to the pixel.
+
 ## [0.14.12] - 2026-11-24
 
 Phase 31: Canvas (ADR-319, ADR-320).
@@ -1336,7 +1365,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.12...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.13...HEAD
+[0.14.13]: https://github.com/kuronosu/tela/compare/v0.14.12...v0.14.13
 [0.14.12]: https://github.com/kuronosu/tela/compare/v0.14.11...v0.14.12
 [0.14.11]: https://github.com/kuronosu/tela/compare/v0.14.10...v0.14.11
 [0.14.10]: https://github.com/kuronosu/tela/compare/v0.14.9...v0.14.10

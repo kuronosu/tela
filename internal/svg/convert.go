@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Normalization: the source elements become an immutable render tree of
@@ -18,6 +19,8 @@ type nodeKind uint8
 const (
 	kindGroup nodeKind = iota
 	kindShape
+	kindGlyphs // laid out text (textnode.go)
+	kindImage  // an image element (image.go)
 )
 
 // node is a group or a shape of the render tree.
@@ -28,23 +31,37 @@ type node struct {
 	hasT bool
 	// clipRect is a viewport clip in the local space (nested svg, symbol,
 	// mask region).
-	clipRect    gfx.Rect
-	hasClipRect bool
-	opacity     float32
-	clip        *clipRes
-	mask        *maskRes
-	children    []node // groups
-	sh          *shape // shapes
-	deps        uint8  // root dependencies of the subtree (fromRoot* bits)
+	clipRect     gfx.Rect
+	hasClipRect  bool
+	opacity      float32
+	clip         *clipRes
+	mask         *maskRes
+	filters      []*gfx.FilterGraph // filter property, in the local space
+	children     []node             // groups
+	sh           *shape             // shapes
+	gl           *glyphNode         // glyphs
+	img          *imageNode         // images
+	deps         uint8              // root dependencies of the subtree (fromRoot* bits)
+	box          gfx.Rect           // groups: bboxOf, once effects has set it (boxed)
+	boxed        bool
+	hasBox       bool
+	layers       int32         // the layers nested in it, its own included (budget.go)
+	filterLayers int           // those of its filters' feImage content
+	ctxRoot      bool          // its content space is a context element's user space (context.go)
+	blend        gfx.BlendMode // mix-blend-mode
+	isolate      bool          // isolation: isolate
 }
 
 // shape is a filled and stroked path.
 type shape struct {
 	path         gfx.Path
-	bbox         gfx.Rect // fill bounding box, in the shape's local space
+	strokePath   *gfx.Path // the path to stroke when it differs (strokeLinear)
+	bbox         gfx.Rect  // fill bounding box, in the shape's local space
 	fill, stroke paintRes
 	rule         gfx.FillRule
 	stroke0      gfx.StrokeStyle // Width resolved; may be 0
+	markers      *node           // the instances of its markers (marker.go)
+	order        [3]uint8        // paint-order
 	hidden       bool            // visibility: hidden
 	fromRoot     uint8           // root-dependency bits of the style
 	color        gfx.Color       // computed color, unless fromRootColor
@@ -52,25 +69,138 @@ type shape struct {
 
 // paintRes is a fill or stroke paint resolved for a shape.
 type paintRes struct {
-	kind  paintKind // paintURL: grad holds the gradient
+	kind  paintKind // paintURL: grad holds the gradient, or pat the pattern
 	color gfx.Color // paintColor
 	alpha float32   // fill-opacity or stroke-opacity
 	grad  *gradRes
+	pat   *patRes
+	inCtx bool // grad or pat is in the context element's space (context.go)
 }
 
 // conv holds the state of one normalization.
 type conv struct {
 	ids              map[string]*element
-	nodes, points    int
+	points           int
 	err              error
 	active           map[*element]bool // elements being instantiated or resolved (cycles)
+	cycles           map[cutKey]uint8  // references that close filter cycles (filter.go)
 	useDepth         int
 	defaultRootColor gfx.Color
 	rootVP           viewport
+	rootRect         gfx.Rect // the root's viewBox, or its size
+
+	// Text (text.go): fonts lays it out (nil: text is not drawn); the
+	// document has some; the use instances being converted, for the
+	// ancestry of text content; the characters and glyphs so far.
+	fonts     *text.Collection
+	hasText   bool
+	inst      []instFrame
+	textChars int
+	glyphs    int
+
+	// ld loads the document's images (image.go).
+	ld *loader
+	// The budget (budget.go): what the tree takes to draw so far, and the
+	// work of the conversion, shared with the documents it nests. m maps
+	// the current user space to the document's, whose area is page.
+	spent cost
+	work  *int
+	m     gfx.Affine
+	page  float64
+	// tilePages is the size in pages of the pattern tile being converted,
+	// at most maxTilePages.
+	tilePages float64
+	// fontsGen is Options.FontsGen.
+	fontsGen uint64
+	// filterLayers is the deepest nesting of layers in the feImage content
+	// of the filters being resolved.
+	filterLayers int
+	// pats are the patterns resolved so far (pattern.go).
+	pats map[patKey]*patRes
+	// cuts are the references that close cycles (refs.go); inst[instBase:]
+	// are the use instances inside the content of the resource being
+	// converted, which key them.
+	cuts     *cutSet
+	instBase int
+	// useActive are the use targets being instantiated; a resource's
+	// content starts a new set (resourceContent).
+	useActive map[*element]bool
+	// ctx is the context element of the content being converted
+	// (context.go), and ctxReads how many paints depended on it.
+	ctx      *ctxPaints
+	ctxReads int
+}
+
+// instFrame is a use instance being converted: its content inherits from
+// the use element.
+type instFrame struct{ target, use *element }
+
+// ancestry returns e and its ancestors in the tree being converted: in a
+// use instance, the parent of the referenced element is the use element.
+func (c *conv) ancestry(e *element) ancestry {
+	a := ancestryIn(e, c.inst)
+	c.chargeAncestry(a)
+	return a
+}
+
+// chargeAncestry charges a walk of a.
+func (c *conv) chargeAncestry(a ancestry) { c.addWork(8 * len(a)) }
+
+func ancestryIn(e *element, inst []instFrame) ancestry {
+	var out ancestry
+	k := len(inst) - 1
+	for a := e; a != nil && len(out) <= maxDepth+maxRefChain*maxDepth; {
+		out = append(out, a)
+		if k >= 0 && a == inst[k].target {
+			a = inst[k].use
+			k--
+			continue
+		}
+		a = a.parent
+	}
+	return out
+}
+
+// cutOf returns the cut references of e as it is being converted: in a
+// use instance, those of its copy there (refs.go).
+func (c *conv) cutOf(e *element) uint8 {
+	if c.cuts == nil || len(c.cuts.m) == 0 {
+		return 0
+	}
+	return c.cuts.m[cutKey{c.cuts.chainOf(e, c.inst[c.instBase:], false), e}]
+}
+
+// resourceContent runs f, which converts the content of a resource (or
+// the resource itself), with the use instances around it out of the
+// chains that key the cuts: a resource's content is not copied by the
+// uses that draw it (refs.go). Its own use instances are copies of their
+// own (usvg copies them): a target being instantiated around the resource
+// may be used again inside it, so they start a new set of active targets;
+// refCycles cut the cycles, and the resource stays active.
+func (c *conv) resourceContent(f func()) {
+	saved, savedUse := c.instBase, c.useActive
+	c.instBase, c.useActive = len(c.inst), nil
+	f()
+	c.instBase, c.useActive = saved, savedUse
+}
+
+// instUse returns the use element of the innermost instance of inst that
+// e belongs to, or nil.
+func instUse(e *element, inst []instFrame) *element {
+	if len(inst) == 0 {
+		return nil
+	}
+	top := inst[len(inst)-1]
+	for a := e; a != nil; a = a.parent {
+		if a == top.target {
+			return top.use
+		}
+	}
+	return nil
 }
 
 func (c *conv) count() bool {
-	if c.nodes++; c.nodes > maxNodes {
+	if c.spent.nodes++; c.spent.nodes > maxNodes {
 		c.err = ErrTooComplex
 	}
 	return c.err == nil
@@ -126,18 +256,36 @@ func (c *conv) children(e *element, st *style, vp viewport) []node {
 // convert converts a rendered element (a container, a shape or use) with
 // parent style parent. ok is false when it renders nothing.
 func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
-	if c.err != nil {
+	// Charged before anything is drawn: a use of nothing costs as well.
+	if c.err != nil || !c.addWork(elemWork+e.size) {
 		return node{}, false
 	}
 	st := cascade(declsOf(e), parent, false)
-	if st.displayNone {
+	if st.displayNone || !conditionsPass(e) {
+		// Conditional processing attributes hide any element but the
+		// root (usvg; Chromium ignores them on the root).
 		return node{}, false
+	}
+	if cut := c.cutOf(e); cut != 0 {
+		// A reference that closes a cycle (refs.go).
+		st.hasClipPath = st.hasClipPath && cut&cutClipPath == 0
+		st.hasMask = st.hasMask && cut&cutMask == 0
+	}
+	if c.cycles[cutKey{e: e}]&cycleFilter != 0 {
+		st.filter = nil
+	}
+	savedM := c.m
+	defer func() { c.m = savedM }()
+	if e.tag != "svg" { // viewportNode does it
+		if t, ok := ownTransform(e); ok {
+			c.m = c.m.Mul(t.t)
+		}
 	}
 	var n node
 	switch e.tag {
 	case "g", "a":
 		n = node{kind: kindGroup, children: c.children(e, &st, vp)}
-		if len(n.children) == 0 {
+		if len(n.children) == 0 && st.filter == nil {
 			return node{}, false
 		}
 	case "switch":
@@ -165,19 +313,29 @@ func (c *conv) convert(e *element, parent *style, vp viewport) (node, bool) {
 		if n, ok = c.shapeNode(e, &st, vp); !ok {
 			return node{}, false
 		}
+	case "text":
+		var ok bool
+		if n, ok = c.textNode(e, &st, vp); !ok {
+			return node{}, false
+		}
+	case "image":
+		var ok bool
+		if n, ok = c.imageNode(e, &st, vp); !ok {
+			return node{}, false
+		}
 	default:
 		return node{}, false
 	}
 	if e.tag != "svg" && e.tag != "use" {
-		if v, ok := e.attr("transform"); ok {
-			if t, ok := parseTransform(v); ok && t != gfx.Identity {
-				n.t, n.hasT = t, true
-			}
+		if t, ok := elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) { return bboxOf(&n) }); ok {
+			n.t, n.hasT = t, true
 		}
 	}
 	if !c.count() {
 		return node{}, false
 	}
+	d := declsOf(e)
+	n.blend, n.isolate = d.blend, d.isolate
 	return c.effects(n, &st, vp)
 }
 
@@ -214,7 +372,9 @@ func init() {
 	}
 }
 
-// conditionsPass evaluates the conditional processing attributes of e.
+// conditionsPass evaluates the conditional processing attributes of e
+// (ported, with svgFeatures, from usvg 0.51.0's parser/switch.rs; Copyright
+// 2018 the Resvg Authors, Apache-2.0 OR MIT).
 func conditionsPass(e *element) bool {
 	if _, ok := e.attr("requiredExtensions"); ok {
 		return false
@@ -242,8 +402,19 @@ func conditionsPass(e *element) bool {
 // when the clip or the mask hides everything.
 func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 	n.opacity = st.opacity
-	if st.hasClipPath || st.hasMask {
-		bbox, hasBBox := bboxOf(&n)
+	bbox, hasBBox := bboxOf(&n)
+	n.box, n.hasBox, n.boxed = bbox, hasBBox, true
+	if st.hasClipPath || st.hasMask || st.filter != nil {
+		if st.filter != nil {
+			saved := c.filterLayers
+			c.filterLayers = 0
+			fs, show := c.filtersFor(st.filter, st, bbox, hasBBox, vp)
+			n.filterLayers, c.filterLayers = c.filterLayers, saved
+			if !show {
+				return node{}, false
+			}
+			n.filters = fs
+		}
 		if st.hasClipPath {
 			clip, show := c.clipFor(st.clipPath, bbox, hasBBox)
 			if !show {
@@ -256,11 +427,14 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 			if !show {
 				return node{}, false
 			}
+			if m != nil {
+				m.setMode(st.maskMode)
+			}
 			n.mask = m
 		}
 	}
 	n.deps = depsOf(&n)
-	return n, true
+	return n, c.chargeLayer(&n, bbox)
 }
 
 // depsOf returns the root dependencies of n's subtree.
@@ -268,13 +442,13 @@ func depsOf(n *node) uint8 {
 	var d uint8
 	if n.kind == kindShape {
 		sh := n.sh
-		d = sh.fromRoot & (fromRootFill | fromRootStroke | fromRootStrokeWidth)
-		if sh.fromRoot&fromRootColor != 0 && (usesColor(&sh.fill) || usesColor(&sh.stroke)) {
-			d |= fromRootColor
+		d = paintDeps(sh.fromRoot, &sh.fill, &sh.stroke)
+		if sh.markers != nil {
+			d |= sh.markers.deps
 		}
-		if (sh.fill.grad != nil && sh.fill.grad.tmpl != nil) || (sh.stroke.grad != nil && sh.stroke.grad.tmpl != nil) {
-			d |= fromRootColor
-		}
+	}
+	if n.kind == kindGlyphs {
+		d = n.gl.deps
 	}
 	for i := range n.children {
 		d |= n.children[i].deps
@@ -287,6 +461,25 @@ func depsOf(n *node) uint8 {
 
 func usesColor(p *paintRes) bool { return p.kind == paintCurrent }
 
+// paintDeps returns the root dependencies of a fill and a stroke whose
+// style has the root-dependency bits fromRoot.
+func paintDeps(fromRoot uint8, fill, stroke *paintRes) uint8 {
+	d := fromRoot & (fromRootFill | fromRootStroke | fromRootStrokeWidth)
+	if fromRoot&fromRootColor != 0 && (usesColor(fill) || usesColor(stroke)) {
+		d |= fromRootColor
+	}
+	if (fill.grad != nil && fill.grad.tmpl != nil) || (stroke.grad != nil && stroke.grad.tmpl != nil) {
+		d |= fromRootColor
+	}
+	if fill.pat != nil {
+		d |= fill.pat.deps
+	}
+	if stroke.pat != nil {
+		d |= stroke.pat.deps
+	}
+	return d
+}
+
 // viewportNode converts a nested svg element, or the symbol (or svg)
 // referenced by a use element (src is then the use, e the target): a
 // viewport at x, y of size width x height, clipped unless overflow is
@@ -296,6 +489,19 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	y := c.lengthAttr(src, "y", axisY, vp, st, 0)
 	w := c.lengthAttrPct(src, "width", axisX, vp, st)
 	h := c.lengthAttrPct(src, "height", axisY, vp, st)
+	if e.tag == "symbol" {
+		// The symbol's x and y place it in the use's space (its x and y
+		// belong to the use node); its width and height apply where the
+		// use sets none (usvg).
+		x = c.lengthAttr(e, "x", axisX, vp, st, 0)
+		y = c.lengthAttr(e, "y", axisY, vp, st, 0)
+		if _, ok := src.attr("width"); !ok {
+			w = c.lengthAttrPct(e, "width", axisX, vp, st)
+		}
+		if _, ok := src.attr("height"); !ok {
+			h = c.lengthAttrPct(e, "height", axisY, vp, st)
+		}
+	}
 	if use != nil && e.tag == "svg" {
 		// The use's width and height override the svg's.
 		if _, ok := use.attr("width"); ok {
@@ -315,17 +521,21 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 			if vb.Empty() {
 				return node{}, false // a zero-size viewBox disables rendering
 			}
-			a := defaultAspect
-			if pa, ok := e.attr("preserveAspectRatio"); ok {
-				if pa, ok := parseAspect(pa); ok {
-					a = pa
-				}
-			}
-			content.t, content.hasT = viewBoxTransform(vb, gfx.Rect{X1: w, Y1: h}, a), true
+			content.t, content.hasT = viewBoxTransform(vb, gfx.Rect{X1: w, Y1: h}, aspectOf(e)), true
 			inner = viewport{vb.Width(), vb.Height()}
 		}
 	}
+	savedM := c.m
+	if e.tag == "svg" {
+		if t, ok := ownTransform(e); ok {
+			c.m = c.m.Mul(t.t)
+		}
+	}
+	if content.hasT {
+		c.m = c.m.Mul(content.t)
+	}
 	content.children = c.children(e, st, inner)
+	c.m = savedM
 	if len(content.children) == 0 || !c.count() {
 		return node{}, false
 	}
@@ -333,6 +543,12 @@ func (c *conv) viewportNode(src, e *element, st *style, vp viewport, use *elemen
 	n := node{kind: kindGroup, children: []node{content}}
 	if x != 0 || y != 0 {
 		n.t, n.hasT = gfx.Translate(x, y), true
+	}
+	if e.tag == "svg" {
+		// A nested svg's transform (SVG 2) maps its viewport.
+		if t, ok := elemTransform(e, vp, st.fonts(), nil); ok {
+			n.t, n.hasT = t.Mul(gfx.Translate(x, y)), true
+		}
 	}
 	if !st.overflowVisible {
 		n.clipRect, n.hasClipRect = gfx.Rect{X1: w, Y1: h}, true
@@ -350,7 +566,7 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 		return node{}, false
 	}
 	target := c.lookup(id)
-	if target == nil || c.active[target] || c.useDepth >= maxRefChain {
+	if target == nil || c.useActive[target] || c.useDepth >= maxRefChain {
 		return node{}, false
 	}
 	for a := e; a != nil; a = a.parent {
@@ -358,36 +574,66 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	}
-	c.active[target] = true
+	if c.useActive == nil {
+		c.useActive = map[*element]bool{}
+	}
+	c.useActive[target] = true
 	c.useDepth++
+	c.inst = append(c.inst, instFrame{target, e})
 	defer func() {
-		delete(c.active, target)
+		delete(c.useActive, target)
 		c.useDepth--
+		c.inst = c.inst[:len(c.inst)-1]
 	}()
+	// The use is the context element of its instance (context.go).
+	savedCtx := c.ctx
+	ctx := &ctxPaints{fill: c.ctxDecl(st.fill, st.color, false), stroke: c.ctxDecl(st.stroke, st.color, false), pending: true}
+	c.ctx = ctx
+	defer func() { c.ctx = savedCtx }()
+	inst, ok := c.useInstance(e, target, st, vp)
+	if !ok {
+		return node{}, false
+	}
+	if ctx.wantBBox {
+		// A context paint needs the instance's box: convert it again.
+		ctx.bbox, ctx.hasBBox = bboxOf(&node{kind: kindGroup, children: []node{inst}})
+		ctx.pending = false
+		if inst, ok = c.useInstance(e, target, st, vp); !ok {
+			return node{}, false
+		}
+	}
+	n := node{kind: kindGroup, children: []node{inst}, ctxRoot: true}
+	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
+	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
+	t, _ := elemTransform(e, vp, st.fonts(), func() (gfx.Rect, bool) {
+		b, ok := bboxOf(&n)
+		return b.Translate(x, y), ok
+	})
+	if x != 0 || y != 0 {
+		t = t.Mul(gfx.Translate(x, y))
+	}
+	if t != gfx.Identity {
+		n.t, n.hasT = t, true
+	}
+	return n, true
+}
+
+// useInstance converts the element target that the use element e
+// instantiates.
+func (c *conv) useInstance(e, target *element, st *style, vp viewport) (node, bool) {
 	var inst node
+	var ok bool
 	switch target.tag {
-	case "symbol":
+	case "symbol", "svg":
 		tst := cascade(declsOf(target), st, false)
 		if tst.displayNone {
 			return node{}, false
 		}
-		inst, ok = c.viewportNode(e, target, &tst, vp, e)
-		if !ok {
-			return node{}, false
+		src := target
+		if target.tag == "symbol" {
+			src = e
 		}
-		// x and y belong to the use node below.
-		if inst.hasT {
-			inst.t, inst.hasT = gfx.Identity, false
-		}
-		if inst, ok = c.effects(inst, &tst, vp); !ok {
-			return node{}, false
-		}
-	case "svg":
-		tst := cascade(declsOf(target), st, false)
-		if tst.displayNone {
-			return node{}, false
-		}
-		inst, ok = c.viewportNode(target, target, &tst, vp, e)
+		inst, ok = c.viewportNode(src, target, &tst, vp, e)
 		if !ok {
 			return node{}, false
 		}
@@ -400,36 +646,35 @@ func (c *conv) use(e *element, st *style, vp viewport) (node, bool) {
 			return node{}, false
 		}
 	}
-	n := node{kind: kindGroup, children: []node{inst}}
-	t := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if pt, ok := parseTransform(v); ok {
-			t = pt
-		}
-	}
-	x := c.lengthAttr(e, "x", axisX, vp, st, 0)
-	y := c.lengthAttr(e, "y", axisY, vp, st, 0)
-	if x != 0 || y != 0 {
-		t = t.Mul(gfx.Translate(x, y))
-	}
-	if t != gfx.Identity {
-		n.t, n.hasT = t, true
-	}
-	return n, true
+	return inst, true
 }
 
 // lengthAttr resolves a length attribute, or returns def when it is
 // missing or invalid.
 func (c *conv) lengthAttr(e *element, name string, ax axis, vp viewport, st *style, def float32) float32 {
+	if v, ok := optLength(e, name, ax, vp, st); ok {
+		return v
+	}
+	return def
+}
+
+// optLength resolves an optional length attribute: ok is false when it is
+// missing or invalid (auto).
+func optLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
+	l, ok := attrLength(e, name)
+	if !ok {
+		return 0, false
+	}
+	return l.resolve(ax, vp, st.fonts()), true
+}
+
+// attrLength parses a length attribute.
+func attrLength(e *element, name string) (length, bool) {
 	v, ok := e.attr(name)
 	if !ok {
-		return def
+		return length{}, false
 	}
-	l, ok := parseLength(v)
-	if !ok {
-		return def
-	}
-	return l.resolve(ax, vp, st.fonts())
+	return parseLength(v)
 }
 
 // lengthAttrPct is lengthAttr with 100% as the default (width and height
@@ -456,9 +701,40 @@ func (c *conv) shapeNode(e *element, st *style, vp viewport) (node, bool) {
 		fromRoot: st.fromRoot,
 		color:    st.color,
 	}
-	sh.fill = c.paint(&st.fill, st.fillOpacity, sh, vp)
-	sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh, vp)
+	cut := c.cutOf(e)
+	if cut&cutFill == 0 {
+		sh.fill = c.paint(&st.fill, st.fillOpacity, sh.bbox, &sh.path, vp)
+	}
+	if cut&cutStroke == 0 {
+		sh.stroke = c.paint(&st.stroke, st.strokeOpacity, sh.bbox, &sh.path, vp)
+	}
 	sh.stroke0 = strokeStyle(st, vp)
+	if v, ok := e.attr("pathLength"); ok && len(sh.stroke0.Dashes) > 0 && c.addWork(measureWork*len(path.Points())) {
+		// The author's length of the path scales the dashes (SVG 2); zero
+		// draws the stroke without dashes, as Chromium does.
+		if n, ok := parseNumber(v); ok && n >= 0 {
+			if n == 0 {
+				sh.stroke0.Dashes, sh.stroke0.DashOffset = nil, 0
+			} else if l := pathLength(path); l > 0 {
+				k := float64(l) / n
+				ds := make([]float32, len(sh.stroke0.Dashes))
+				for i, d := range sh.stroke0.Dashes {
+					ds[i] = float32(float64(d) * k)
+				}
+				sh.stroke0.Dashes = ds
+				sh.stroke0.DashOffset = float32(float64(sh.stroke0.DashOffset) * k)
+			}
+		}
+	}
+	if sp, ok := strokeLinear(path); ok {
+		sh.strokePath = &sp
+	}
+	if !sh.hidden && !c.chargePath(path, &sh.fill, &sh.stroke, sh.stroke0) {
+		return node{}, false
+	}
+	anc := c.ancestry(e)
+	sh.order = anc.paintOrder()
+	sh.markers = c.shapeMarkers(e, anc, st, sh, vp, cut)
 	return node{kind: kindShape, sh: sh}, true
 }
 
@@ -481,22 +757,11 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		}
 		return *e.path, true
 	case "rect":
-		w, h := l("width", axisX), l("height", axisY)
-		if !(w > 0 && h > 0) {
+		r, rx, ry, ok := c.rectGeometry(e, st, vp)
+		if !ok {
 			return gfx.Path{}, false
 		}
-		rx, okx := c.autoLength(e, "rx", axisX, vp, st)
-		ry, oky := c.autoLength(e, "ry", axisY, vp, st)
-		switch {
-		case !okx && !oky:
-			rx, ry = 0, 0
-		case !okx:
-			rx = ry
-		case !oky:
-			ry = rx
-		}
-		rx, ry = min(rx, w/2), min(ry, h/2)
-		return rectPath(l("x", axisX), l("y", axisY), w, h, rx, ry), true
+		return rectPath(r.X0, r.Y0, r.Width(), r.Height(), rx, ry), true
 	case "circle":
 		r := l("r", axisDiag)
 		if !(r > 0) {
@@ -504,8 +769,8 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 		}
 		return ellipsePath(l("cx", axisX), l("cy", axisY), r, r), true
 	case "ellipse":
-		rx, okx := c.autoLength(e, "rx", axisX, vp, st)
-		ry, oky := c.autoLength(e, "ry", axisY, vp, st)
+		rx, okx := autoLength(e, "rx", axisX, vp, st)
+		ry, oky := autoLength(e, "ry", axisY, vp, st)
 		switch {
 		case !okx && !oky:
 			return gfx.Path{}, false
@@ -527,14 +792,31 @@ func (c *conv) geometry(e *element, st *style, vp viewport) (gfx.Path, bool) {
 	return gfx.Path{}, false
 }
 
+// rectGeometry resolves the rectangle and the corner radii of a rect
+// element (clamped to half the size); ok is false when it has no area.
+func (c *conv) rectGeometry(e *element, st *style, vp viewport) (r gfx.Rect, rx, ry float32, ok bool) {
+	l := func(name string, ax axis) float32 { return c.lengthAttr(e, name, ax, vp, st, 0) }
+	w, h := l("width", axisX), l("height", axisY)
+	if !(w > 0 && h > 0) {
+		return gfx.Rect{}, 0, 0, false
+	}
+	rx, okx := autoLength(e, "rx", axisX, vp, st)
+	ry, oky := autoLength(e, "ry", axisY, vp, st)
+	switch {
+	case !okx && !oky:
+		rx, ry = 0, 0
+	case !okx:
+		rx = ry
+	case !oky:
+		ry = rx
+	}
+	return gfx.RectXYWH(l("x", axisX), l("y", axisY), w, h), min(rx, w/2), min(ry, h/2), true
+}
+
 // autoLength resolves rx or ry: ok is false for auto (missing, invalid or
 // negative).
-func (c *conv) autoLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
-	v, ok := e.attr(name)
-	if !ok {
-		return 0, false
-	}
-	l, ok := parseLength(v)
+func autoLength(e *element, name string, ax axis, vp viewport, st *style) (float32, bool) {
+	l, ok := attrLength(e, name)
 	if !ok || l.v < 0 {
 		return 0, false
 	}
@@ -564,8 +846,9 @@ func strokeStyle(st *style, vp viewport) gfx.StrokeStyle {
 	return s
 }
 
-// paint resolves a declared paint for sh.
-func (c *conv) paint(pd *paintDecl, alpha float32, sh *shape, vp viewport) paintRes {
+// paint resolves a declared paint for a shape of bounding box bbox and
+// path (nil for text, whose gradients are never drawn inside their space).
+func (c *conv) paint(pd *paintDecl, alpha float32, bbox gfx.Rect, path *gfx.Path, vp viewport) paintRes {
 	switch pd.kind {
 	case paintNone:
 		return paintRes{kind: paintNone, alpha: alpha}
@@ -573,9 +856,15 @@ func (c *conv) paint(pd *paintDecl, alpha float32, sh *shape, vp viewport) paint
 		return paintRes{kind: paintColor, color: pd.color, alpha: alpha}
 	case paintCurrent:
 		return paintRes{kind: paintCurrent, alpha: alpha}
+	case paintContextFill, paintContextStroke:
+		return c.contextPaint(pd.kind, alpha, vp)
 	case paintURL:
 		if g := c.lookup(pd.id); g != nil && (g.tag == "linearGradient" || g.tag == "radialGradient") {
-			if r, ok := c.gradient(g, sh, alpha, vp); ok {
+			if r, ok := c.gradient(g, bbox, path, alpha, vp); ok {
+				return r
+			}
+		} else if g != nil && g.tag == "pattern" {
+			if r, ok := c.pattern(g, bbox, alpha, vp); ok {
 				return r
 			}
 		}
@@ -588,37 +877,37 @@ func (c *conv) paint(pd *paintDecl, alpha float32, sh *shape, vp viewport) paint
 }
 
 // bboxOf returns the fill bounding box of n in its local space (before
-// n.t). ok is false when n has no geometry.
+// n.t). ok is false when n has no geometry. A child's box is mapped by
+// its transform as a rectangle, level by level, as Chromium and usvg
+// compute the bounding box of a group (a rotated child grows it).
 func bboxOf(n *node) (gfx.Rect, bool) {
-	var acc bboxAcc
-	acc.add(n, gfx.Identity, false)
-	return acc.r, acc.ok
-}
-
-type bboxAcc struct {
-	r  gfx.Rect
-	ok bool
-}
-
-func (a *bboxAcc) add(n *node, m gfx.Affine, hasM bool) {
-	if n.kind == kindShape {
-		r := n.sh.bbox
-		if hasM {
-			r = n.sh.path.Transform(m).Bounds()
-		}
-		if !a.ok {
-			a.r, a.ok = r, true
-			return
-		}
-		a.r = gfx.Rect{X0: min(a.r.X0, r.X0), Y0: min(a.r.Y0, r.Y0), X1: max(a.r.X1, r.X1), Y1: max(a.r.Y1, r.Y1)}
-		return
+	if n.boxed {
+		return n.box, n.hasBox
 	}
+	switch n.kind {
+	case kindShape:
+		return n.sh.bbox, true
+	case kindImage:
+		return n.img.bbox, true
+	case kindGlyphs:
+		return n.gl.bbox, n.gl.hasBBox
+	}
+	var r gfx.Rect
+	ok := false
 	for i := range n.children {
 		ch := &n.children[i]
-		cm, has := m, hasM
-		if ch.hasT {
-			cm, has = m.Mul(ch.t), true
+		cr, cok := bboxOf(ch)
+		if !cok {
+			continue
 		}
-		a.add(ch, cm, has)
+		if ch.hasT {
+			cr = ch.t.TransformRect(cr)
+		}
+		if !ok {
+			r, ok = cr, true
+			continue
+		}
+		r = gfx.Rect{X0: min(r.X0, cr.X0), Y0: min(r.Y0, cr.Y0), X1: max(r.X1, cr.X1), Y1: max(r.Y1, cr.Y1)}
 	}
+	return r, ok
 }

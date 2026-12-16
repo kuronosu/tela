@@ -221,13 +221,27 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 		size  float32
 		style = -1
 		x0    float32
+		// lo and hi are the source range of the run's clusters, its Text
+		// (lo > hi while it has none): the glyphs' Clusters are source
+		// offsets until flush makes them relative to lo.
+		lo, hi = int32(len(l.src)), int32(0)
 	)
 	flush := func() {
 		if face != nil && len(gs) > 0 {
 			p := over.glyph(l, style)
-			b.DrawGlyphRun(gfx.DrawGlyphRun{Font: face, Size: size, Origin: gfx.Pt(origin.X+x0, by), Glyphs: gs, Paint: p})
+			var text string
+			if lo < hi {
+				text = l.src[lo:hi]
+				for i := range gs {
+					if gs[i].Cluster >= 0 {
+						gs[i].Cluster -= lo
+					}
+				}
+			}
+			b.DrawGlyphRun(gfx.DrawGlyphRun{Font: face, Size: size, Origin: gfx.Pt(origin.X+x0, by), Glyphs: gs, Paint: p, Text: text})
 		}
 		gs = gs[:0]
+		lo, hi = int32(len(l.src)), 0
 	}
 	start := func(f *Face, sz float32, s int, x float32) {
 		if f == face && sz == size && (s == style || samePaint(over.glyph(l, s), over.glyph(l, style))) {
@@ -248,7 +262,7 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 		dx, dy := l.clusterOff(hc)
 		start(h.face, h.size, int(ln.hyphen), ln.hyx+dx)
 		for _, g := range h.glyphs {
-			gs = append(gs, gfx.Glyph{ID: g.id, X: ln.hyx + dx - x0, Y: dy})
+			gs = append(gs, gfx.Glyph{ID: g.id, X: ln.hyx + dx - x0, Y: dy, Cluster: -1})
 		}
 	}
 	for k := ln.i0; k < ln.i1; k++ {
@@ -263,7 +277,7 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 			start(e.face, e.size, int(e.style), x)
 			ls := l.styles[e.style].LetterSpacing
 			for _, g := range e.glyphs {
-				gs = append(gs, gfx.Glyph{ID: g.id, X: x - x0})
+				gs = append(gs, gfx.Glyph{ID: g.id, X: x - x0, Cluster: -1})
 				x += g.adv + ls
 			}
 		case itemText:
@@ -280,9 +294,11 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 					dx, dy := l.clusterOff(c)
 					x := l.cx[c] + dx
 					start(r.face, r.size, int(cl.style), x)
+					s0, s1 := l.text.src[cl.r0], l.text.src[cl.r1]
+					lo, hi = min(lo, s0), max(hi, s1)
 					for g := cl.g0; g < cl.g1; g++ {
 						gd := &l.glyphs[g]
-						gs = append(gs, gfx.Glyph{ID: gd.id, X: x + gd.dx - x0, Y: gd.dy + dy})
+						gs = append(gs, gfx.Glyph{ID: gd.id, X: x + gd.dx - x0, Y: gd.dy + dy, Cluster: s0})
 						x += gd.adv
 					}
 				}

@@ -68,9 +68,22 @@ type Typeface struct {
 	hhea   tables.Hhea
 	head   tables.Head
 	base   []byte // the raw BASE table
+	// lastResort is head flags bit 14: a last resort font (macOS's
+	// LastResort), whose glyphs show only which characters are missing.
+	lastResort bool
+
+	// file and fileIndex are the font file (nil when read through
+	// go-text's copies: WOFF, dfont) and the index of the font in it, for
+	// Face.FontSource.
+	file      []byte
+	fileIndex int
 
 	// From post: the underline (the glyph names are not kept).
 	underlinePosition, underlineThickness int16
+	// subOffset and superOffset are OS/2 ySubscriptYOffset and
+	// ySuperscriptYOffset (hasScripts: the table has them).
+	subOffset, superOffset int16
+	hasScripts             bool
 
 	// cff extracts CFF and CFF2 outlines through go-text; a font.Face is not
 	// safe for concurrent use, so it is guarded by cffMu. CFF2 faces set the
@@ -86,6 +99,14 @@ type Typeface struct {
 	bitmapID                  uint64 // the key of its images in bitmapImages
 	bitmapTabs                *bitmapTables
 	bitmapGlyphs              glyphSlots[bitmapGlyph]
+
+	// The SVG table (svgglyph.go): its bytes, the document list parsed
+	// once, and the glyphs found in it.
+	svgRaw     []byte
+	svgOnce    sync.Once
+	svgRecs    []svgDocRecord
+	svgDocData []svgDocData // of each of svgRecs
+	svgGlyphs  glyphSlots[svgGlyph]
 
 	// goTextNoGvar is set when go-text was given the stubs of glyf and
 	// loca and no gvar of a variable font (gotextglyf.go); goTextSrc then
@@ -138,7 +159,7 @@ func ParseTypefaces(data []byte, family string) ([]*Typeface, error) {
 // as small stubs: see goTextLoader and goTextFont).
 func newTypeface(src tableSource, family string) (*Typeface, error) {
 	ld := src.ld
-	tf := &Typeface{faces: map[string]*Face{}}
+	tf := &Typeface{faces: map[string]*Face{}, file: src.data, fileIndex: src.index}
 
 	raw := func(tag string) []byte { return src.table(ot.MustNewTag(tag)) }
 	var err error
@@ -147,6 +168,9 @@ func newTypeface(src tableSource, family string) (*Typeface, error) {
 		return nil, err
 	}
 	tf.upem = int(tf.head.Upem()) // font.Font.Upem
+	if h := raw("head"); len(h) >= 18 {
+		tf.lastResort = binary.BigEndian.Uint16(h[16:])&(1<<14) != 0
+	}
 	maxp, _, err := tables.ParseMaxp(raw("maxp"))
 	if err != nil {
 		return nil, err
@@ -160,10 +184,18 @@ func newTypeface(src tableSource, family string) (*Typeface, error) {
 			tf.hmtx = newHmtx(raw("hmtx"), n, tf.nGlyphs-n)
 		}
 	}
-	if os2, _, err := tables.ParseOs2(raw("OS/2")); err == nil {
+	if os2raw := raw("OS/2"); len(os2raw) >= 26 {
+		if os2, _, err := tables.ParseOs2(os2raw); err == nil {
+			tf.os2, tf.hasOS2 = os2, true
+		}
+		tf.subOffset = int16(binary.BigEndian.Uint16(os2raw[16:]))
+		tf.superOffset = int16(binary.BigEndian.Uint16(os2raw[24:]))
+		tf.hasScripts = true
+	} else if os2, _, err := tables.ParseOs2(os2raw); err == nil {
 		tf.os2, tf.hasOS2 = os2, true
 	}
 	tf.base = raw("BASE")
+	tf.svgRaw = raw("SVG ")
 	if post := raw("post"); len(post) >= 32 { // the header of tables.ParsePost
 		tf.underlinePosition = int16(binary.BigEndian.Uint16(post[8:]))
 		tf.underlineThickness = int16(binary.BigEndian.Uint16(post[10:]))
@@ -285,7 +317,9 @@ func (tf *Typeface) NumGlyphs() int { return tf.nGlyphs }
 // IsColor reports whether the font has color glyphs: COLR, or PNG
 // bitmaps (CBDT, sbix). Emoji presentation prefers such fonts and text
 // presentation (VS15) avoids them.
-func (tf *Typeface) IsColor() bool { return tf.ft.COLR != nil || tf.bitmaps() != nil }
+func (tf *Typeface) IsColor() bool {
+	return tf.ft.COLR != nil || tf.bitmaps() != nil || tf.hasSVG()
+}
 
 // HasRune reports whether the cmap maps r to a glyph.
 func (tf *Typeface) HasRune(r rune) bool {

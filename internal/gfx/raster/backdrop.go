@@ -139,7 +139,7 @@ func (r *Renderer) filterBackdrop(b *blitter, in, out image.Rectangle, fs []devF
 			}
 		}
 	})
-	r.applyFiltersOut(buf, win, fs, out)
+	r.applyFiltersOut(buf, win, fs, out, 0)
 	return buf, win, out
 }
 

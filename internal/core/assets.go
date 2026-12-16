@@ -311,7 +311,7 @@ func findAsset(u, p string, fss []fs.FS) (*imageAsset, error) {
 		if err != nil {
 			return nil, fmt.Errorf("image %q in %s: %v", u, describeFS(fsys), err)
 		}
-		a, err := decodeAsset(data)
+		a, err := decodeAsset(data, fsys, p)
 		if err != nil {
 			return nil, fmt.Errorf("image %q in %s cannot be decoded: %v", u, describeFS(fsys), err)
 		}

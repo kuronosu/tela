@@ -13,7 +13,7 @@ This page is generated from the doc comments of the package; the same text is on
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
+- [Functions](#functions): [`Animate`](#func-animate) · [`Assets`](#func-assets) · [`BackgroundGradient`](#func-backgroundgradient) · [`BackgroundGradientFn`](#func-backgroundgradientfn) · [`Bg`](#func-bg) · [`BgFn`](#func-bgfn) · [`BgImage`](#func-bgimage) · [`BorderColor`](#func-bordercolor) · [`BorderWidth`](#func-borderwidth) · [`Bottom`](#func-bottom) · [`Bounce`](#func-bounce) · [`Box`](#func-box) · [`BoxShadow`](#func-boxshadow) · [`C`](#func-c) · [`CP`](#func-cp) · [`CreateContext`](#func-createcontext) · [`CubicBezier`](#func-cubicbezier) · [`Damping`](#func-damping) · [`DefaultLang`](#func-defaultlang) · [`DefaultTheme`](#func-defaulttheme) · [`DevMode`](#func-devmode) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`ExportPDF`](#func-exportpdf) · [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontSize`](#func-fontsize) · [`FontWeight`](#func-fontweight) · [`Gap`](#func-gap) · [`Height`](#func-height) · [`HeightFn`](#func-heightfn) · [`Hex`](#func-hex) · [`HyphenationPatterns`](#func-hyphenationpatterns) · [`Initial`](#func-initial) · [`Label`](#func-label) · [`Labels`](#func-labels) · [`LabelsChanged`](#func-labelschanged) · [`Left`](#func-left) · [`LinearGradient`](#func-lineargradient) · [`Main`](#func-main) · [`MapValue`](#func-mapvalue) · [`Margin`](#func-margin) · [`MaxHeight`](#func-maxheight) · [`MaxWidth`](#func-maxwidth) · [`Memo`](#func-memo) · [`MergeProps`](#func-mergeprops) · [`MinHeight`](#func-minheight) · [`MinWidth`](#func-minwidth) · [`MustPath`](#func-mustpath) · [`MustSVG`](#func-mustsvg) · [`OKLCH`](#func-oklch) · [`OnDone`](#func-ondone) · [`Opacity`](#func-opacity) · [`OpacityFn`](#func-opacityfn) · [`OpenPath`](#func-openpath) · [`OpenURL`](#func-openurl) · [`Padding`](#func-padding) · [`PaddingXY`](#func-paddingxy) · [`Paginate`](#func-paginate) · [`ParsePath`](#func-parsepath) · [`ParseSVG`](#func-parsesvg) · [`Post`](#func-post) · [`Quit`](#func-quit) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`Radius`](#func-radius) · [`ResizeBand`](#func-resizeband) · [`ResizeEdges`](#func-resizeedges) · [`Right`](#func-right) · [`Rotate`](#func-rotate) · [`Run`](#func-run) · [`Scale`](#func-scale) · [`SetColorScheme`](#func-setcolorscheme) · [`SetDefaultLang`](#func-setdefaultlang) · [`SetLabelSource`](#func-setlabelsource) · [`SetTheme`](#func-settheme) · [`Snapshot`](#func-snapshot) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Stop`](#func-stop) · [`StopAt`](#func-stopat) · [`StopPropagation`](#func-stoppropagation) · [`SyncFile`](#func-syncfile) · [`TextColor`](#func-textcolor) · [`TextColorFn`](#func-textcolorfn) · [`Toggle`](#func-toggle) · [`Top`](#func-top) · [`Translate`](#func-translate) · [`TranslateFn`](#func-translatefn) · [`UseAccentColor`](#func-useaccentcolor) · [`UseAsync`](#func-useasync) · [`UseBounds`](#func-usebounds) · [`UseCallback`](#func-usecallback) · [`UseCloseRequest`](#func-usecloserequest) · [`UseColorScheme`](#func-usecolorscheme) · [`UseContext`](#func-usecontext) · [`UseDebounced`](#func-usedebounced) · [`UseDirection`](#func-usedirection) · [`UseEffect`](#func-useeffect) · [`UseEffectDo`](#func-useeffectdo) · [`UseElementRef`](#func-useelementref) · [`UseGo`](#func-usego) · [`UseHighContrast`](#func-usehighcontrast) · [`UseID`](#func-useid) · [`UseInterval`](#func-useinterval) · [`UseLabels`](#func-uselabels) · [`UseLayoutEffect`](#func-uselayouteffect) · [`UseMemo`](#func-usememo) · [`UseMount`](#func-usemount) · [`UseNativeMenus`](#func-usenativemenus) · [`UseOnce`](#func-useonce) · [`UsePlatformKeys`](#func-useplatformkeys) · [`UsePresence`](#func-usepresence) · [`UsePresenceTween`](#func-usepresencetween) · [`UseQuitRequest`](#func-usequitrequest) · [`UseReducedMotion`](#func-usereducedmotion) · [`UseReducer`](#func-usereducer) · [`UseRef`](#func-useref) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseState`](#func-usestate) · [`UseStateSet`](#func-usestateset) · [`UseStateUpdate`](#func-usestateupdate) · [`UseTextScale`](#func-usetextscale) · [`UseTexture`](#func-usetexture) · [`UseTheme`](#func-usetheme) · [`UseTimeout`](#func-usetimeout) · [`UseTween`](#func-usetween) · [`UseUpdateEffect`](#func-useupdateeffect) · [`UseValue`](#func-usevalue) · [`UseWindow`](#func-usewindow) · [`Velocity`](#func-velocity) · [`WH`](#func-wh) · [`Width`](#func-width) · [`WidthFn`](#func-widthfn) · [`WithKey`](#func-withkey) · [`ZIndex`](#func-zindex)
 - [Types](#types)
   - [`type Animatable`](#type-animatable)
   - [`type AnimationOption`](#type-animationoption): [`Bounce`](#func-bounce) · [`Damping`](#func-damping) · [`Duration`](#func-duration) · [`Ease`](#func-ease) · [`Initial`](#func-initial) · [`OnDone`](#func-ondone) · [`Spring`](#func-spring) · [`Stiffness`](#func-stiffness) · [`Velocity`](#func-velocity)
@@ -40,6 +40,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Dispatcher`](#type-dispatcher): [`UseReducer`](#func-usereducer) · [`Dispatch`](#func-dispatcher-dispatch)
   - [`type Dmabuf`](#type-dmabuf)
   - [`type DmabufPlane`](#type-dmabufplane)
+  - [`type Document`](#type-document): [`Paginate`](#func-paginate) · [`DrawPage`](#func-document-drawpage) · [`PageSize`](#func-document-pagesize) · [`Pages`](#func-document-pages) · [`RenderPage`](#func-document-renderpage) · [`Title`](#func-document-title) · [`WritePDF`](#func-document-writepdf)
   - [`type DragEvent`](#type-dragevent): [`CmdOrCtrl`](#func-dragevent-cmdorctrl) · [`DefaultPrevented`](#func-dragevent-defaultprevented) · [`PreventDefault`](#func-dragevent-preventdefault) · [`StopPropagation`](#func-dragevent-stoppropagation)
   - [`type DropEffect`](#type-dropeffect)
   - [`type Easing`](#type-easing): [`CubicBezier`](#func-cubicbezier)
@@ -68,7 +69,9 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type MouseButton`](#type-mousebutton): [`String`](#func-mousebutton-string)
   - [`type MouseButtons`](#type-mousebuttons): [`Has`](#func-mousebuttons-has)
   - [`type MouseEvent`](#type-mouseevent): [`CmdOrCtrl`](#func-mouseevent-cmdorctrl) · [`DefaultPrevented`](#func-mouseevent-defaultprevented) · [`PreventDefault`](#func-mouseevent-preventdefault) · [`StopPropagation`](#func-mouseevent-stoppropagation)
-  - [`type Node`](#type-node): [`C`](#func-c) · [`CP`](#func-cp) · [`Memo`](#func-memo) · [`WithKey`](#func-withkey)
+  - [`type Node`](#type-node): [`C`](#func-c) · [`CP`](#func-cp) · [`Memo`](#func-memo) · [`Snapshot`](#func-snapshot) · [`WithKey`](#func-withkey)
+  - [`type PDFMargin`](#type-pdfmargin)
+  - [`type PDFOptions`](#type-pdfoptions)
   - [`type Path2D`](#type-path2d): [`MustPath`](#func-mustpath) · [`ParsePath`](#func-parsepath) · [`AddPath`](#func-path2d-addpath) · [`Arc`](#func-path2d-arc) · [`ArcTo`](#func-path2d-arcto) · [`BezierCurveTo`](#func-path2d-beziercurveto) · [`ClosePath`](#func-path2d-closepath) · [`Contains`](#func-path2d-contains) · [`Ellipse`](#func-path2d-ellipse) · [`LineTo`](#func-path2d-lineto) · [`MoveTo`](#func-path2d-moveto) · [`QuadraticCurveTo`](#func-path2d-quadraticcurveto) · [`Rect`](#func-path2d-rect) · [`RoundRect`](#func-path2d-roundrect)
   - [`type PatternRepeat`](#type-patternrepeat)
   - [`type Point`](#type-point)
@@ -558,6 +561,20 @@ func DevMode() bool
 ```
 
 DevMode reports whether dev mode is on where it is called: in a build, the mode of the tree being built (App.Dev, telatest.NoDev); elsewhere the process default, on unless the program is a release build, with TELA_DEV=1 or TELA_DEV=0 overriding both (ADR-085, ADR-093). Component libraries use it to check their own props the way Tela checks classes and roles: panic with the fix in dev mode, fall back quietly otherwise. It is a lookup and costs nothing.
+
+### func ExportPDF
+
+```go
+func ExportPDF(w io.Writer, root Component, opts PDFOptions) error
+```
+
+ExportPDF lays root out on pages ([`Paginate`](#func-paginate)) and writes them to w as a PDF document: text as text (selectable, searchable, with the fonts embedded), shapes and gradients as vectors, the effects PDF cannot express (blurs, filters) as images.
+
+```go
+f, err := os.Create("invoice.pdf")
+...
+err = tela.ExportPDF(f, Invoice(order), tela.PDFOptions{Format: "A4", Margin: tela.PDFMargin{Top: 48, Right: 48, Bottom: 48, Left: 48}, Title: "Invoice"})
+```
 
 ### func Label
 
@@ -3963,6 +3980,82 @@ type DmabufPlane struct {
 }
 ```
 
+### type Document
+
+```go
+type Document struct {
+    // contains filtered or unexported fields
+}
+```
+
+Document is a tree laid out on pages ([`Paginate`](#func-paginate)): write it as a PDF, draw its pages, or print it (desktop.Print). It is immutable, and its methods are safe from any goroutine.
+
+#### func Paginate
+
+```go
+func Paginate(root Component, opts PDFOptions) (doc *Document, err error)
+```
+
+Paginate lays root out on pages as PDFOptions say and returns them. root is a node or a component, as for [`App`](#type-app).Root. The tree is built and laid out once, effects run and clean up, and the UseAsync runs in flight are waited for (up to 5 seconds), as in a snapshot (telatest.Render); transitions and animations show their first state. Call it on the UI thread of a running app (a handler or an effect) to print with the app's fonts and theme, or anywhere without an app.
+
+What is printed and where pages break:
+
+- The print: classes apply (print:hidden leaves an element out); h-screen is the height of a page's content area.
+- Pages break between lines of text (never through one, leaving at least two lines of a paragraph on each side when it can) and between boxes; break-before-page and break-after-page force a break, break-before-avoid, break-after-avoid and break-inside-avoid avoid one. A box too tall for a page is cut at the page's end.
+- The items of a flex row or a grid row break each on its own, as in a browser: a column that ends on the page leaves its rest empty, one that goes on breaks between its own lines and boxes, and the next page shows what follows the row below the longest column's rest. An item that cannot break and does not fit moves the row to the next page.
+- A box split across pages has its background and borders cut at the break, and its part on a page fills the page below the break, as in a browser (a card's background and sides run to the page's end); the margins at a break are dropped. A box's bottom padding and border stay with its last line or child: a box whose padding does not fit the page, such as a table row, goes on whole to the next one.
+- Fixed elements are on every page; sticky ones stay where they are in the document. A scroll container prints what it shows, without scrollbars: in one piece, with its sticky elements stuck, when it scrolls vertically; one that overflows only sideways, such as a wide table, breaks across pages like any box.
+- The rows of a table-header-group (kit's Table header) repeat at the top of every page the table goes on, and those of a table-footer-group after its last row on the page: a table's first ones, as in browsers. A table nested in another repeats its own below the outer table's header and above its footer.
+- [`PDFOptions`](#type-pdfoptions) Header and Footer number the pages in their margins.
+
+#### func (*Document) DrawPage
+
+```go
+func (d *Document) DrawPage(page int, dpi float64, dst *image.RGBA)
+```
+
+DrawPage draws page (from 0) at dpi dots per inch into dst, compositing over its pixels: the page covers the rectangle from (0, 0) of the size RenderPage returns, and dst may hold any part of it (a band). It panics for a page out of range or a dpi that is not positive and finite.
+
+#### func (*Document) PageSize
+
+```go
+func (d *Document) PageSize() Size
+```
+
+PageSize returns the size of the pages in logical pixels (the paper as it lies: landscape swaps the sides).
+
+#### func (*Document) Pages
+
+```go
+func (d *Document) Pages() int
+```
+
+Pages returns the number of pages, at least 1.
+
+#### func (*Document) RenderPage
+
+```go
+func (d *Document) RenderPage(page int, dpi float64) *image.RGBA
+```
+
+RenderPage returns page (from 0) as an image at dpi dots per inch (96: a device pixel per logical pixel), over white paper.
+
+#### func (*Document) Title
+
+```go
+func (d *Document) Title() string
+```
+
+Title returns the document's title (PDFOptions.Title).
+
+#### func (*Document) WritePDF
+
+```go
+func (d *Document) WritePDF(w io.Writer) error
+```
+
+WritePDF writes the document to w as a PDF. The output is the same for the same document: no dates or random IDs.
+
 ### type DragEvent
 
 ```go
@@ -5951,6 +6044,28 @@ func Chart(p ChartProps) tela.Node {
 
 Like [`CP`](#func-cp), it takes an optional last argument, the key h.Key(id).
 
+#### func Snapshot
+
+```go
+func Snapshot(ref ElementRef) Node
+```
+
+Snapshot returns the element ref is attached to (h.Ref), and everything under it, as the window shows it now: the root to give [`Paginate`](#func-paginate) or [`ExportPDF`](#func-exportpdf) to print the window's state. A component given to them is mounted anew, from its first state; a snapshot is what the components rendered, as a browser prints the page as it is.
+
+It is frozen: the elements with the props of their last build, the texts as they read now (a TextFn's too), a text field's value. No component runs again, so no hook, effect or handler does, and nothing of the window changes: no build, no layout, no state. What the window shows beyond the props prints as Chromium prints the live page: a scroll container at its scroll offset (what it shows), the text styles the element's ancestors pass down (their classes evaluated on paper, print: included; not their color scheme, which is [`PDFOptions`](#type-pdfoptions).ColorScheme's), the popovers and menus that aria.UseFloating placed where they show next to the element (a fixed one on every page), a texture's current frame. Hover and focus states are not printed; a canvas draws again with its function. Call it on the UI thread, in a handler or an effect; it returns nil when ref is attached to no mounted element.
+
+```go
+content := tela.UseElementRef()
+print := func() {
+    doc, err := tela.Paginate(tela.Snapshot(content), tela.PDFOptions{Format: "A4"})
+    if err == nil {
+        err = desktop.Print(doc, func(desktop.PrintResult, error) {})
+    }
+}
+return Div(Button(OnClick(print), Class("print:hidden"), Text("Print")),
+    Div(Ref(content), Class("p-6"), ...))
+```
+
 #### func WithKey
 
 ```go
@@ -5964,6 +6079,80 @@ Map(cards, func(c CardData) tela.Node {
     return tela.WithKey(Card{Title: c.Title}, c.ID)
 })
 ```
+
+### type PDFMargin
+
+```go
+type PDFMargin struct{ Top, Right, Bottom, Left float32 }
+```
+
+PDFMargin is the margin of each side of a page, in logical pixels.
+
+### type PDFOptions
+
+```go
+type PDFOptions struct {
+    // Format names the paper: "Letter" (the default), "Legal", "Tabloid",
+    // "Ledger", or "A0" to "A6"; the case does not matter.
+    Format string
+    // Width and Height give the paper's size instead, in logical pixels
+    // (A4 is 793.7 × 1122.5): both or neither.
+    Width, Height float32
+    // Landscape turns the paper: its sides swap.
+    Landscape bool
+    // Margin is the space between the paper's edges and the content, in
+    // logical pixels; the zero value has none.
+    Margin PDFMargin
+    // Scale scales the content on the paper, from 0.1 to 2 (0 means 1):
+    // the tree is laid out at the paper's width less the margins, divided
+    // by it.
+    Scale float32
+    // Title, Author, Subject and Keywords are the document's metadata
+    // (Title also names a print job).
+    Title, Author, Subject, Keywords string
+    // Fonts are fonts the text uses first, as [App].Fonts (then the
+    // installed fonts). nil: the running app's fonts, else the default
+    // ones.
+    Fonts []Font
+    // Theme is the theme of the classes; nil: the running app's, else
+    // [DefaultTheme]. A [Preview] root's theme wins.
+    Theme *Theme
+    // ClassAliases are the class aliases, as [App].ClassAliases; nil: the
+    // running app's.
+    ClassAliases map[string]string
+    // RootClass is the class of the root element, as [App].RootClass
+    // ("bg-background text-foreground"); "": the running app's.
+    RootClass string
+    // ColorScheme is the color scheme of the classes: [System] (the
+    // default) prints [Light], as browsers print; [Dark] prints dark, the
+    // root's background on the whole paper; what [UseColorScheme] returns
+    // prints in the window's. A [Preview] root's scheme wins.
+    ColorScheme ColorScheme
+    // Header and Footer draw what they return on every page, in its top
+    // and bottom margins: page numbers, a title, a date (Puppeteer's
+    // headerTemplate and footerTemplate, with their pageNumber and
+    // totalPages). Each is called with the page's number, from 1, and
+    // the number of pages; its node is laid out at the paper's width and
+    // the margin's height (h-full fills the margin), with the document's
+    // fonts, theme and print: classes, at a scale of 1 whatever Scale,
+    // and clipped to the margin. The nodes of the pages are rendered in
+    // turn by one tree, as a component renders again with new props: a
+    // component in them keeps its state from page to page, and its
+    // effects run when their dependencies change. nil, the default,
+    // draws nothing, as Puppeteer and a browser's print without headers
+    // and footers; one needs its margin.
+    //
+    //	Footer: func(page, pages int) tela.Node {
+    //	    return Div(Class("flex h-full items-center justify-end px-12 text-xs text-muted-foreground"),
+    //	        Textf("Page %d of %d", page, pages))
+    //	},
+    Header, Footer func(page, pages int) Node
+}
+```
+
+PDFOptions configures [`Paginate`](#func-paginate) and [`ExportPDF`](#func-exportpdf), with the names of Puppeteer's page.pdf: the paper, its orientation, the margins and the scale, the document's metadata, and how the tree looks. Sizes are in logical pixels, CSS's px: 96 per inch.
+
+The zero value prints US Letter in portrait without margins at a scale of 1, as Puppeteer and Playwright do, in the light color scheme with the running app's fonts, theme, class aliases and root class (when called on its UI thread), else the default fonts and theme.
 
 ### type Path2D
 

@@ -276,8 +276,10 @@
 // they refer to. Decoded images are kept in a cache of 16 MiB shared by
 // every face (they are needed only when the glyph cache misses). Only PNG
 // images are drawn: black-and-white and grayscale bitmaps and sbix JPEG
-// or TIFF images draw the glyph's outline, if any. SVG glyphs are not
-// supported either: ColorGlyph returns nil for them.
+// or TIFF images draw the glyph's outline, if any. SVG glyphs (the SVG
+// table, gzipped documents included) are drawn by the renderer that
+// RegisterSVGGlyphRenderer sets, which internal/svg registers (ADR-321);
+// without one they draw their outline.
 //
 // # Paragraph layout
 //
@@ -308,8 +310,12 @@
 //     or rewritten.
 //  2. Bidi (bidi.go): go-text's UAX #9 per bidi paragraph (split at
 //     newlines), with a base direction from ParagraphStyle (auto: the first
-//     strong character, P2 and P3). Rule L1 is applied per line, rule L2 on
-//     the items of each line.
+//     strong character, P2 and P3). Paragraph.Bidi and Inline.UnicodeBidi
+//     (unicode-bidi; an inline's in tree order, so its boxes and empty
+//     inlines are inside it) add the control codes of CSS Writing Modes
+//     to the bidi input only, so overrides and isolates change levels,
+//     never the text or its offsets (ADR-332). Rule L1 is applied per
+//     line, rule L2 on the items of each line.
 //  3. Scripts (script.go): UAX #24 with Common and Inherited characters
 //     resolved from their neighbors and paired brackets.
 //  4. Items and shaping (shape.go): runs of one bidi level, script and

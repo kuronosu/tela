@@ -792,6 +792,12 @@ loc := i18n.UseLocale()
 Div(Dir(i18n.Dir(loc).String()), ...)
 ```
 
+On an inline element in text (a Span, an A, a Strong...), Dir also isolates the element's text from the text around it, as HTML's dir does (and its bdi element): text in another direction, such as a user's name, keeps its own order and does not reorder its neighbors:
+
+```go
+P(Text("User "), Span(Dir("auto"), Text(name)), Text(": 3 posts"))
+```
+
 Any other value panics in dev mode and is ignored otherwise.
 
 ### func Disabled

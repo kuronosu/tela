@@ -19,18 +19,20 @@ import (
 //     after it, so it stays with the content before it, as Blink keeps an
 //     empty inline's tags on the line), except forced breaks, which it
 //     follows.
-//   - Breaking: the start edge of an inline (Left in a left-to-right
-//     paragraph, Right in a right-to-left one) is attached to its first
-//     cluster and the end edge to its last one (Layout.ext), so an edge
-//     goes to the line of the content next to it and counts when fitting
-//     it; an edge attached to white space that hangs or is removed at the
-//     end of a line still counts.
+//   - Breaking: the start edge of an inline (Left when its direction is
+//     left to right, Right otherwise; its direction is the paragraph's,
+//     or that of the nearest inline with a unicode-bidi around it, CSS
+//     2.1 section 8.6) is attached to its first cluster and the end edge
+//     to its last one (Layout.ext), so an edge goes to the line of the
+//     content next to it and counts when fitting it; an edge attached to
+//     white space that hangs or is removed at the end of a line still
+//     counts.
 //   - Fragments: after bidi reordering, an inline has one fragment per
 //     maximal run of visually adjacent clusters it holds on a line. Like
 //     Blink (InlineLayoutStateStack::UpdateFragmentedBoxDataEdges), the
 //     leftmost fragment on a line takes the inline's left edge and the
 //     rightmost its right edge, when the inline has that edge on the line:
-//     in a left-to-right paragraph the left edge is the start edge (on the
+//     in a left-to-right inline the left edge is the start edge (on the
 //     line of its first cluster), in a right-to-left one the end edge.
 //     Positions add the edges' widths where the fragments open and close
 //     (ComputeInlinePositions), so the clusters inside move and the
@@ -52,6 +54,7 @@ type inlineData struct {
 	style       uint16 // index into Layout.styles
 	left, right float32
 	sIn, eIn    float32 // start and end edges: left and right swapped in RTL
+	rtl         bool    // its direction is right to left (Inline.Direction)
 	c0, c1      int32   // first cluster and last cluster + 1; c0 is -1 without clusters
 }
 
@@ -224,21 +227,25 @@ func (l *Layout) setupInlines(p *Paragraph, tags []int32) {
 		return
 	}
 	l.inlines = make([]inlineData, len(p.Inlines))
-	rtl := l.base == 1
 	var stack []int32
 	edges := false
 	for i, in := range p.Inlines {
 		d := &l.inlines[i]
 		stack = stack[:in.Depth]
 		d.parent = -1
+		d.rtl = l.base == 1
 		if in.Depth > 0 {
 			d.parent = stack[in.Depth-1]
+			d.rtl = l.inlines[d.parent].rtl
+		}
+		if in.UnicodeBidi != BidiNormal {
+			d.rtl = in.Direction == DirectionRTL
 		}
 		stack = append(stack, int32(i))
 		d.style = uint16(l.istyle + i)
 		d.left, d.right = finiteOr0(in.Left), finiteOr0(in.Right)
 		d.sIn, d.eIn = d.left, d.right
-		if rtl {
+		if d.rtl {
 			d.sIn, d.eIn = d.right, d.left
 		}
 		d.c0, d.c1 = -1, -1
@@ -324,7 +331,6 @@ func (l *Layout) buildFrags() {
 	}
 	seen := l.fseen[:len(l.inlines)]
 	clear(seen)
-	rtl := l.base == 1
 	for li := range l.lines {
 		ln := &l.lines[li]
 		ln.f0 = int32(len(l.frags))
@@ -398,7 +404,7 @@ func (l *Layout) buildFrags() {
 				seen[fr.inline] = mark
 				s, e := l.inlineEdges(fr.inline, li)
 				fr.left = s
-				if rtl {
+				if l.inlines[fr.inline].rtl {
 					fr.left = e
 				}
 			}
@@ -410,7 +416,7 @@ func (l *Layout) buildFrags() {
 				seen[fr.inline] = mark
 				s, e := l.inlineEdges(fr.inline, li)
 				fr.right = e
-				if rtl {
+				if l.inlines[fr.inline].rtl {
 					fr.right = s
 				}
 			}
@@ -659,6 +665,17 @@ func (l *Layout) InlineFragments(dst []InlineFragment) []InlineFragment {
 		})
 	}
 	return dst
+}
+
+// InlineRTL reports whether inline i (an index into Paragraph.Inlines) is
+// right to left: the direction of its start and end edges (Left or Right
+// first, see Inline), and the order in which its fragments are slices of
+// one box (box-decoration-break: slice).
+func (l *Layout) InlineRTL(i int) bool {
+	if i < 0 || i >= len(l.inlines) {
+		return l.base == 1
+	}
+	return l.inlines[i].rtl
 }
 
 // InlineAt returns the innermost inline (an index into Paragraph.Inlines)

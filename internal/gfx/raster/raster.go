@@ -149,10 +149,17 @@ type Renderer struct {
 	// filters read.
 	surfBounds image.Rectangle
 
-	dfs   []devFilter // device filters of the open filter layers
-	kw    []int64     // kernel weights of dfs
-	blurS blurScratch
-	shd   shadowScratch
+	dfs []devFilter // device filters of the open filter layers
+	kw  []int64     // kernel weights of dfs
+	// Filter graphs (graph.go): the open graph layers, and scratch of
+	// their evaluation.
+	gls    []graphLayer
+	gres   []fimg
+	gneed  []bool
+	gkw    []int64
+	gmorph []uint8
+	blurS  blurScratch
+	shd    shadowScratch
 
 	// Path flattening state; emitFn is the method value of emit, created
 	// once so that flattening does not allocate.
@@ -181,8 +188,12 @@ type Renderer struct {
 	// or for a worker, sprite or filter Renderer, its owner's.
 	strokes     strokeCache
 	strk        *strokeCache
+	strokeScr   strokeScratch
 	glyphDepth  int
 	spriteDepth int
+	// dest is the bounds of the destination of the current Render (not of
+	// the scratch copy it may render on), where filter graphs are cut.
+	dest image.Rectangle
 
 	// bdc is the cache of filtered backdrops of the current Render
 	// (Options.Backdrops) while it renders.
@@ -239,6 +250,8 @@ type savedState struct {
 	// number of device filters the layer pushed onto Renderer.dfs.
 	comp, surfRect image.Rectangle
 	nf             int
+	cut            uint8 // the sides where surfRect stops short of the filters' reach (cutSides)
+	graph          int   // 1 + the index of the layer's graphs in Renderer.gls, or 0
 }
 
 // NewRenderer returns a new Renderer. It is equivalent to new(Renderer).
@@ -301,6 +314,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 	}
 	r.glyphs = opts.GlyphCache
 	r.strk = &r.strokes
+	r.dest = dst.Rect
 	r.from = from
 	defer func() { r.from, r.snap = 0, nil }()
 	src := dst // the pixels the render starts from
@@ -371,7 +385,7 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 			return backdropRegion(dl, s, clip, full, bc, false, opts.Snap.At)
 		})
 		rendered := false
-		if opts.Workers != 1 {
+		if opts.Workers != 1 && !hasGraphLayer(dl, s, grown) {
 			if bfs, ok := phaseBarriers(dl, from); ok {
 				rendered = r.renderPhased(target, dl, s, grown, opts.Workers, bfs, bc)
 			}
@@ -388,6 +402,12 @@ func (r *Renderer) Render(dst *image.RGBA, dl *gfx.DisplayList, opts Options) {
 		return
 	}
 	prepare(dst, clip, func() image.Rectangle { return clip })
+	if opts.Workers != 1 && hasGraphLayer(dl, s, clip) {
+		r.blurS.par = r.blurPool(opts.Workers)
+		r.render(dst, dl, gfx.Scale(s, s), clip)
+		r.blurS.par = nil
+		return
+	}
 	if opts.Workers != 1 && r.renderParallel(dst, dl, s, clip, opts.Workers) {
 		return
 	}
@@ -433,9 +453,10 @@ func (r *Renderer) takeSnap() {
 	}
 }
 
-// blurPool returns the pool that splits the stages of large blurs among
-// workers goroutines (0 means GOMAXPROCS) when this Renderer renders alone,
-// or nil for one goroutine.
+// blurPool returns the pool that splits the stages of large blurs, and the
+// rows of the primitives of filter graphs, among workers goroutines (0
+// means GOMAXPROCS) when this Renderer renders alone, or nil for one
+// goroutine.
 func (r *Renderer) blurPool(workers int) *workPool {
 	if workers == 0 {
 		workers = runtime.GOMAXPROCS(0)
@@ -459,6 +480,17 @@ func (r *Renderer) scratchImage(rect image.Rectangle) *image.RGBA {
 		r.scratch = make([]uint8, n)
 	}
 	return &image.RGBA{Pix: r.scratch[:n], Stride: 4 * rect.Dx(), Rect: rect}
+}
+
+// rootClip returns the device pixels clip in the root space of a list drawn
+// under root, grown by one device pixel so that float32 rounding in the
+// list's bounds can never cull a command that touches a pixel of clip.
+func rootClip(root gfx.Affine, clip image.Rectangle) gfx.Rect {
+	sx, sy, tx, ty := float64(root[0]), float64(root[3]), float64(root[4]), float64(root[5])
+	return gfx.Rect{
+		X0: float32((float64(clip.Min.X-1) - tx) / sx), Y0: float32((float64(clip.Min.Y-1) - ty) / sy),
+		X1: float32((float64(clip.Max.X+1) - tx) / sx), Y1: float32((float64(clip.Max.Y+1) - ty) / sy),
+	}
 }
 
 // render renders dl onto the device pixels clip of dst (clip lies inside
@@ -485,14 +517,6 @@ func (r *Renderer) render(dst *image.RGBA, dl *gfx.DisplayList, root gfx.Affine,
 	r.region, r.bound = clip, image.Rect(-coordLimit, -coordLimit, coordLimit, coordLimit)
 	r.dfs, r.kw = r.dfs[:0], r.kw[:0]
 
-	// The clip in root space, grown by one device pixel so that float32
-	// rounding in the list's bounds can never cull a command that touches
-	// a pixel of the region.
-	sx, sy, tx, ty := float64(root[0]), float64(root[3]), float64(root[4]), float64(root[5])
-	rootClip := gfx.Rect{
-		X0: float32((float64(clip.Min.X-1) - tx) / sx), Y0: float32((float64(clip.Min.Y-1) - ty) / sy),
-		X1: float32((float64(clip.Max.X+1) - tx) / sx), Y1: float32((float64(clip.Max.Y+1) - ty) / sy),
-	}
 	defer func() {
 		// Do not retain dst, the list or the paints.
 		r.blit.pix, r.blit.sh, r.blit.solid, r.blit.cm, r.blit.a8 = nil, nil, nil, clipMask{}, nil
@@ -507,7 +531,7 @@ func (r *Renderer) render(dst *image.RGBA, dl *gfx.DisplayList, root gfx.Affine,
 		r.dfs = r.dfs[:0]
 	}()
 	r.phNext = 0
-	dl.Visit(rootClip, r.visitFn)
+	dl.Visit(rootClip(root, clip), r.visitFn)
 	if !r.snapped {
 		r.takeSnap() // nothing at or after the snapshot's command was visited
 	}
@@ -605,7 +629,7 @@ func (r *Renderer) visit(i int, c gfx.Command) {
 		if !r.skipping {
 			r.backdropFilter(i, c)
 		}
-	case gfx.Marker:
+	case gfx.Marker, gfx.Bracket:
 		// A placeholder of a composed list: it paints nothing.
 	default:
 		panic(fmt.Sprintf("raster: %s is not implemented yet", c.Name()))
@@ -629,9 +653,13 @@ func (r *Renderer) restore() {
 		surf, sr, comp, stride := st.surf, st.surfRect, st.comp, 4*st.surfRect.Dx()
 		if st.nf > 0 {
 			fs := r.dfs[len(r.dfs)-st.nf:]
-			r.applyFilters(surf, sr, fs)
+			r.applyFilters(surf, sr, fs, st.cut)
 			clear(fs)
 			r.dfs = r.dfs[:len(r.dfs)-st.nf]
+		}
+		if st.graph > 0 {
+			r.endGraphLayer(st)
+			surf, sr, comp, stride = st.surf, st.surfRect, st.comp, 4*st.surfRect.Dx()
 		}
 		b.pix, b.stride, b.origin = st.pix, st.stride, st.origin
 		b.clip, b.cm = st.clip, st.cm
@@ -700,7 +728,7 @@ func (r *Renderer) strokePath(c gfx.StrokePath) {
 	if !(s > 0) {
 		return
 	}
-	outline := r.strk.stroke(c.Path, c.Style, FlattenTolerance/s)
+	outline := r.strk.stroke(c.Path, c.Style, FlattenTolerance/s, &r.strokeScr)
 	if outline.IsEmpty() {
 		return
 	}
@@ -742,7 +770,7 @@ func (r *Renderer) coverRect(rect gfx.Rect) {
 // fillRectDevice fills a device-space rectangle (x0 <= x1, y0 <= y1). The
 // parts beyond ±coordLimit are outside every region, so clamping is exact.
 func (r *Renderer) fillRectDevice(x0, y0, x1, y1 float64) {
-	r.fillRectFixed(fix(clampLim(x0)), fix(clampLim(y0)), fix(clampLim(x1)), fix(clampLim(y1)))
+	r.fillRectFixed(Snap(clampLim(x0)), Snap(clampLim(y0)), Snap(clampLim(x1)), Snap(clampLim(y1)))
 }
 
 // fillRectFixed fills the fixed-point rectangle [X0, X1) x [Y0, Y1). The
@@ -806,7 +834,7 @@ func rectCovX(x int, X0, X1 int64) int64 {
 // fillPath fills a local-space path under the current transform.
 func (r *Renderer) fillPath(p gfx.Path, rule gfx.FillRule) {
 	m := r.ctm
-	tol, ok := flattenTolerance(&m)
+	tol, ok := PathTolerance(&m)
 	if !ok {
 		return
 	}
@@ -821,20 +849,6 @@ func (r *Renderer) fillPath(p gfx.Path, rule gfx.FillRule) {
 	}
 	f.closePath()
 	f.rasterize(rule, &r.blit)
-}
-
-// flattenTolerance returns the local-space flattening tolerance that keeps
-// the device-space error of a path under m within FlattenTolerance. ok is
-// false for a degenerate or non-finite m.
-func flattenTolerance(m *gfx.Affine) (tol float32, ok bool) {
-	// The Frobenius norm bounds the largest stretch of m (and is at most
-	// sqrt(2) times it). The squares are exact products.
-	a, b, c, d := float64(m[0]), float64(m[1]), float64(m[2]), float64(m[3])
-	norm := math.Sqrt(a*a + b*b + c*c + d*d)
-	if !(norm > 0) || math.IsInf(norm, 0) {
-		return 0, false
-	}
-	return float32(float64(FlattenTolerance) / norm), true
 }
 
 // cullMargin is how far, in device pixels, outside the clip a curve must lie
@@ -867,7 +881,9 @@ func (r *Renderer) pathNear(p gfx.Path) bool {
 // the same pixels inside the clip: above, below or right of the clip neither
 // contributes; left of it, each row only sees the net signed height that the
 // polyline spans in that row, which telescopes to the chord's (the margin
-// keeps the snapped points in the cells that are lumped). This bounds the
+// keeps the snapped points in the cells that are lumped), and the union of
+// what overlaps itself (union.go) only the winding that this leaves at each
+// height, the chord's too. This bounds the
 // work for huge paths, of which only a small part is visible, without
 // changing a single pixel, whatever the region.
 func (r *Renderer) flattenCulled(p gfx.Path, tol float32) {

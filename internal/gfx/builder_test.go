@@ -965,8 +965,8 @@ func goldenList() *DisplayList {
 
 	f := newBoxFont()
 	b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 16, Origin: Pt(20, 170), Paint: MustParseHex("#0f172a"),
-		Glyphs: []Glyph{{6, 0, 0}, {0, 9.5, 0}, {8, 13.25, 0}, {99, 26.5, 0.5}}})
-	b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 24, Origin: Pt(20, 200), Glyphs: []Glyph{{5, 0, 0}, {9, 12, 0}},
+		Glyphs: []Glyph{{6, 0, 0, 0}, {0, 9.5, 0, 0}, {8, 13.25, 0, 0}, {99, 26.5, 0.5, 0}}})
+	b.DrawGlyphRun(DrawGlyphRun{Font: f, Size: 24, Origin: Pt(20, 200), Glyphs: []Glyph{{5, 0, 0, 0}, {9, 12, 0, 0}},
 		Paint: LinearGradient{Start: Pt(20, 0), End: Pt(60, 0), Stops: []GradientStop{{0, White}, {1, Black}}}})
 
 	b.PushClipPath(blobPath().Transform(Translate(90, 0)), NonZero)

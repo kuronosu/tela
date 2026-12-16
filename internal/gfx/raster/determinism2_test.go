@@ -67,7 +67,7 @@ func shadowDigest() uint64 {
 // architecture must reproduce it; check with
 //
 //	GOARCH=arm64 go test -exec qemu-aarch64-static -run Deterministic ./internal/gfx/raster
-const wantShadowDigest uint64 = 0x180a72af7b7c2294
+const wantShadowDigest uint64 = 0x10ee4ca70e0ea656
 
 func TestShadowDeterministic(t *testing.T) {
 	if got := shadowDigest(); got != wantShadowDigest {

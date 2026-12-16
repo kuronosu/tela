@@ -135,7 +135,7 @@ func LayoutJSON(root tela.Component, opts ...Option) (js []byte, err error) {
 	return buf.Bytes(), nil
 }
 
-// framed mounts root in a new tree of the given size and runs a frame.
+// framed mounts root in a new tree of the given size and settles it.
 func framed(root tela.Component, cfg config, size gfx.Size) *core.Tree {
 	cc := cfg.coreConfig()
 	cc.IDPrefix = "r-"
@@ -143,10 +143,7 @@ func framed(root tela.Component, cfg config, size gfx.Size) *core.Tree {
 	t.SetViewport(size)
 	t.SetScale(float32(cfg.scale))
 	t.Mount(core.NodeOf(root))
-	t.Frame()
-	for i := 1; i < core.MaxRenderFrames && t.Dirty(); i++ {
-		t.Frame()
-	}
+	t.Settle()
 	t.AwaitAsync(cfg.timeout)
 	return t
 }

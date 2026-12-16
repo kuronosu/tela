@@ -108,6 +108,9 @@ type desc struct {
 	dir dirValue
 	// lang is the Lang prop (lang.go), a well-formed BCP 47 tag or "".
 	lang string
+	// snap is what a node of a Snapshot carries of its live element that
+	// is not a prop (printsnap.go); nil for every other node.
+	snap *snapProps
 
 	// Primitives and fragments: the children as given. A zero node is a
 	// hole: it renders nothing but keeps the positions of the siblings

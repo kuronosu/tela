@@ -22,7 +22,8 @@ import (
 // then opacity and blending). inset() with or without radii, circle() and
 // ellipse() are rounded-rectangle clips; polygon() is a path clip with its
 // fill rule. Hit-testing applies the same shape (hit.go: stacked), in the
-// box's coordinates after its transform is undone.
+// box's coordinates after its transform is undone. On pages, the shape of
+// a box split across pages is resolved in each fragment (clipBox).
 //
 // # mix-blend-mode
 //
@@ -56,7 +57,13 @@ func (p *painter) pushClipPath(bx *Box) bool {
 	if cp.IsNone() {
 		return false
 	}
-	g := cp.Resolve(p.rect(bx))
+	r, ok := p.clipBox(bx)
+	if !ok {
+		// A box split across pages with no fragment on this one.
+		p.b.PushClipRect(gfx.Rect{})
+		return true
+	}
+	g := cp.Resolve(r)
 	switch {
 	case g.IsPoly:
 		p.b.PushClipPath(g.Path(), g.Rule)
@@ -66,6 +73,32 @@ func (p *painter) pushClipPath(bx *Box) bool {
 		p.b.PushClipRRect(g.RRect)
 	}
 	return true
+}
+
+// clipBox returns the reference box of the clip path of bx, moved down by
+// p.dy: its unsnapped border box, or, for a box split across pages on page
+// p.page (print.go: a fill, or a slice of the page), its fragment there as
+// Chromium resolves it: as wide as the box, from the fragment's top, as
+// tall as its fragments stitched together (stitch.h), so that every
+// fragment is clipped by the whole shape, unlike a sliced background; ok
+// is false when it has no fragment on that page.
+func (p *painter) clipBox(bx *Box) (r gfx.Rect, ok bool) {
+	r = p.rect(bx)
+	if pr := p.t.pr; pr != nil && p.page != 0 {
+		if s := pr.stitch[bx]; s != nil {
+			ok = false
+			for _, part := range s.parts {
+				if part.on(p.page) {
+					r.Y0, r.Y1, ok = part.f0, part.f0+s.h, true
+					break
+				}
+			}
+			if !ok {
+				return r, false
+			}
+		}
+	}
+	return r.Translate(0, p.dy), true
 }
 
 // inClipPath reports whether point pt (in the coordinates bx is painted
@@ -135,7 +168,7 @@ func (p *painter) maskText(bx *Box) {
 	}
 	clipped := clipsOverflow(bx.pcs) && p.pushOverflowClip(bx)
 	if bx.mode == modeParagraph && bx.para != nil && bx.para.lay != nil && bx.pcs.Visibility == style.VisibilityVisible {
-		c := contentRect(p.rect(bx), bx.ld.Layout())
+		c := p.textRect(bx)
 		bx.para.prepare(p.t, max(c.Width(), 0))
 		bx.para.lay.PaintWith(p.b, c.Origin(), float32(p.scale), gfx.Black)
 	}
@@ -180,14 +213,55 @@ func (p *painter) lineMask(l *text.Layout, li int, origin gfx.Point) *gfx.Displa
 // under intersect, where it changes nothing. ok is false when the mask
 // changes nothing (every layer was skipped).
 func (p *painter) cssMask(bx *Box) (list *gfx.DisplayList, ok bool) {
-	m := &bx.pcs.Mask
+	pad := bx.ld.Layout().Padding
+	if pr := p.t.pr; pr != nil {
+		if s := pr.stitch[bx]; s != nil {
+			return p.cssMaskSplit(bx, s, pad)
+		}
+	}
 	g := p.geom(bx)
+	return p.cssMaskIn(bx, &g, pad)
+}
+
+// cssMaskSplit returns the mask of bx, a box split across pages (stitch
+// s), as Chromium masks the fragments of a box: its layers positioned and
+// clipped in each fragment (fragGeom). On page p.page (the slices of a
+// page push the mask of a split box for it, print.go, and its fills hold
+// it), the page's own fragment; with no page (a deferred layer's effects,
+// as the document's list draws them), the mask of every page's fragment,
+// clipped to the part of the document its page shows.
+func (p *painter) cssMaskSplit(bx *Box, s *stitch, pad layout.Insets) (*gfx.DisplayList, bool) {
+	b := p.t.lay.builder()
+	for i, part := range s.parts {
+		if !part.on(p.page) {
+			continue
+		}
+		g, fp := p.fragGeom(bx.pcs, s, i, part.top, pad)
+		m, ok := p.cssMaskIn(bx, &g, fp)
+		vis := gfx.Rect{X0: -printFar, Y0: -printFar, X1: printFar, Y1: printFar}
+		if p.page == 0 {
+			vis = s.shown(i)
+		}
+		b.PushClipRect(vis)
+		if ok {
+			b.AppendList(m, nil)
+		} else {
+			b.FillRect(vis, gfx.White) // a mask that changes nothing
+		}
+		b.PopClip()
+	}
+	return p.finishMask(b), true
+}
+
+// cssMaskIn is cssMask for bx with geometry g and padding widths pad.
+func (p *painter) cssMaskIn(bx *Box, g *boxGeom, pad layout.Insets) (list *gfx.DisplayList, ok bool) {
+	m := &bx.pcs.Mask
 	box := func(b style.BackgroundBox) gfx.RRect {
 		switch b {
 		case style.BackgroundPaddingBox:
 			return g.padding
 		case style.BackgroundContentBox:
-			return p.contentRRect(bx, &g)
+			return p.contentRRectOf(g, pad)
 		}
 		return g.border
 	}

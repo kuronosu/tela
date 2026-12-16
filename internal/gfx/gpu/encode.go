@@ -124,8 +124,15 @@ type Encoder struct {
 	pipeline Pipeline
 	// glyphDepth is the nesting of color glyphs drawn as lists.
 	glyphDepth int
-	src        coverSrc
-	glyph      raster.Glyph
+	// graphs counts the layers of filter graphs of the list that the cache
+	// does not keep (drawGraph). graphPix is the rasterizer's destination
+	// for the layers it renders, and graphRendered whether the frame has
+	// rendered one.
+	graphs        int
+	graphPix      []byte
+	graphRendered bool
+	src           coverSrc
+	glyph         raster.Glyph
 
 	// noPlain draws everything PipelinePlain and PipelineOpaque would
 	// with PipelineQuad, and copies with PipelineFilter (the tests compare
@@ -183,6 +190,10 @@ type state struct {
 	// fade, when not 0, is the opacity of a layer drawn without a target:
 	// the one rectangle it holds is faded by it (pushLayer).
 	fade uint8
+	// exact says a filter of a layer around gives transparent pixels a
+	// color (showsClear): paths there take the atlas, whose coverage is
+	// the rasterizer's, not their edges (edges.go).
+	exact bool
 }
 
 // softClip is a rectangle or rounded rectangle clip whose edges do not
@@ -241,7 +252,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 	clear(e.masks)
 	e.masks = e.masks[:0]
 	e.stack = e.stack[:0]
-	e.flushes, e.image, e.glyphDepth = 0, 0, 0
+	e.flushes, e.image, e.glyphDepth, e.graphs = 0, 0, 0, 0
 	e.sources, e.pipeline = [3]Source{}, PipelineQuad
 	clear(e.layers)
 	e.layers = e.layers[:0]
@@ -264,6 +275,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 		Imports:      f.Imports[:0],
 		Targets:      f.Targets[:0],
 		Taps:         f.Taps[:0],
+		Edges:        f.Edges[:0],
 		Unsupported:  f.Unsupported[:0],
 	}
 	res.released = res.released[:0]
@@ -428,6 +440,7 @@ func (e *Encoder) Rest(lists ...*gfx.DisplayList) *Frame {
 	for _, dl := range lists {
 		res.markImages(dl, 0)
 	}
+	res.graphs.markImages(res) // bounded, and costly to make again
 	for id, im := range res.images {
 		if im.used != res.frame {
 			res.releaseImage(id, im)
@@ -446,6 +459,7 @@ func (e *Encoder) Rest(lists ...*gfx.DisplayList) *Frame {
 	res.tmp, res.tmp2, res.cells, res.rectBuf = nil, nil, nil, nil
 	res.masker.Trim()
 	e.passes, e.marks, e.clears, e.batches, e.uploads = nil, nil, nil, nil, nil
+	e.graphPix = nil
 	e.dataPeak, e.dataIdle = 0, 0
 	f := &e.frame
 	*f = Frame{Releases: append(f.Releases[:0], res.released...)}
@@ -503,6 +517,10 @@ func (e *Encoder) EndFrame() {
 		e.dataIdle = 0
 	}
 	e.dataPeak = 0
+	if !e.graphRendered {
+		e.graphPix = nil // no filter graph, or all from the cache
+	}
+	e.graphRendered = false
 }
 
 // Memory returns what the Encoder's resources hold on the device.
@@ -534,7 +552,8 @@ func (e *Encoder) Memory() Memory {
 func (e *Encoder) Trim() {
 	e.res = nil
 	e.ramps = nil
-	e.frame.Data, e.frame.Images, e.frame.Taps = nil, nil, nil
+	e.frame.Data, e.frame.Images, e.frame.Taps, e.frame.Edges = nil, nil, nil, nil
+	e.graphPix = nil
 }
 
 func appendOnce(list []string, name string) []string {
@@ -640,7 +659,7 @@ func (e *Encoder) visit(i int, c gfx.Command) {
 		}
 	case gfx.PopTransform, gfx.PopClip:
 		e.stack = e.stack[:len(e.stack)-1]
-	case gfx.Marker:
+	case gfx.Marker, gfx.Bracket:
 		// A placeholder of a composed list: it paints nothing.
 	}
 }
@@ -898,12 +917,15 @@ func (e *Encoder) emitPiece(in *instance, flags uint32, st *state, quad, piece i
 	out.floats(SlotBounds, float64(piece.Min.X), float64(piece.Min.Y), float64(piece.Max.X), float64(piece.Max.Y))
 	page, maskPage := 0, 0
 	if own != nil {
-		if own.state == tileFull {
+		switch own.state {
+		case tileFull:
 			// Covered entirely: the tile's rectangle, filled.
 			flags &^= FlagKindMask
 			full := shape{rect: [4]float64{float64(src.rect.Min.X), float64(src.rect.Min.Y), float64(src.rect.Max.X), float64(src.rect.Max.Y)}}
 			full.put(&out, SlotShape, ox, oy)
-		} else {
+		case tileEdges:
+			out[SlotTex][0], out[SlotTex][1] = uint32(int32(src.first)), uint32(int32(src.count))
+		default:
 			out[SlotTex][0], out[SlotTex][1] = uint32(int32(own.x-src.rect.Min.X)), uint32(int32(own.y-src.rect.Min.Y))
 			page = own.page
 		}
@@ -1064,7 +1086,7 @@ func apply(m *gfx.Affine, x, y float32) (float64, float64) {
 func clampLim(x float64) float64 { return min(max(x, -coordLimit), coordLimit) }
 
 // snap rounds a device coordinate to the 1/256 pixel grid of the
-// rasterizer (raster's fix: round half up).
+// rasterizer (raster.Snap).
 func snap(v float64) float64 { return math.Floor(v*256+0.5) / 256 }
 
 // shapeFor returns the shape of rr under m and the device pixels it can

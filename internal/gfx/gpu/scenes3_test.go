@@ -563,6 +563,117 @@ var layerScenes = []testScene{
 	// A dashboard of glass panels at the size of a screen: 3840x2160 at
 	// scale 2, the frame of BenchmarkGlass.
 	{clear: gfx.Black, Scene: gfxtest.Scene{Name: "gpu_dashboard", W: 1920, H: 1080, Draw: glassDashboard}},
+	// SVG filter graphs (ADR-322), which the rasterizer evaluates: a shadow
+	// of offset, blur and merge, turbulence, lighting, a morphology; under
+	// a rotation, with an opacity, a blend mode and a mask, clipped and
+	// in a group.
+	{clear: gfx.White, Scene: gfxtest.Scene{Name: "gpu_filter_graphs", W: 360, H: 200, Draw: filterGraphs}},
+	// Filters whose reaches add up to more than a layer's surface keeps
+	// beyond the target (raster.FilterSurface): drop shadows of the largest
+	// offset, three in a row, bring content from beyond that cut, along x
+	// both ways and along y, after and before a blur. Both renderers read
+	// the surface as transparent beyond the cut, through every pass.
+	{clear: gfx.White, Scene: gfxtest.Scene{Name: "gpu_filter_reach", W: 400, H: 300, Draw: filterReach}},
+}
+
+func filterReach(b *gfx.Builder) {
+	gfxtest.Checker(b, gfx.RectXYWH(0, 0, 400, 300), 10)
+	colors := []gfx.Color{rose, sky, amber, indigo, emerald, slate}
+	// Bars across the band, along one axis, around the cut at each scale
+	// TestCompare renders: 1281 device pixels beyond the target's edge at
+	// base (dir -1: before it), and nothing nearer the target, whose
+	// pixels and shadows would cover what the cut brings.
+	marks := func(base, dir float32, band gfx.Rect, vertical bool) {
+		for i, scale := range []float32{1, 1.5, 2} {
+			c := base + dir*1281/scale
+			for k, span := range [][2]float32{{-15, -5}, {-3, 2}, {5, 14}} {
+				r := gfx.Rect{X0: c + span[0], Y0: band.Y0, X1: c + span[1], Y1: band.Y1}
+				if vertical {
+					r = gfx.Rect{X0: band.X0, Y0: c + span[0], X1: band.X1, Y1: c + span[1]}
+				}
+				b.FillRect(r, colors[(i+k)%len(colors)].WithAlpha(float32(3+k)/5))
+			}
+		}
+	}
+	shadows := func(dx, dy, s float32) []gfx.Filter {
+		return []gfx.Filter{
+			gfx.DropShadow{Offset: gfx.Pt(dx, dy), StdDev: s, Color: rose.WithAlpha(0.8)},
+			gfx.DropShadow{Offset: gfx.Pt(dx, dy), StdDev: s + 1, Color: sky.WithAlpha(0.7)},
+			gfx.DropShadow{Offset: gfx.Pt(dx, dy), StdDev: s / 2, Color: indigo},
+		}
+	}
+	band := func(r gfx.Rect, fs []gfx.Filter, base, dir float32, vertical bool) {
+		b.PushClipRect(r)
+		b.PushLayer(1, gfx.SrcOver, fs...)
+		marks(base, dir, r, vertical)
+		b.PopLayer()
+		b.PopClip()
+	}
+	// The offsets stop at 512 device pixels: what the first shadow
+	// computes at the cut reaches the target about 255 pixels inside its
+	// edge, through the third.
+	band(gfx.RectXYWH(0, 0, 300, 64), shadows(1e4, 0, 3), 0, -1, false)
+	band(gfx.RectXYWH(0, 72, 300, 64), shadows(-1e4, 0, 2.5), 400, 1, false)
+	band(gfx.RectXYWH(308, 0, 92, 300), shadows(0, 1e4, 3.5), 0, -1, true)
+	// A blur after the shadows, and one before shifts.
+	band(gfx.RectXYWH(0, 144, 300, 72), append(shadows(1e4, 0, 3), gfx.Blur{StdDev: 2}), 0, -1, false)
+	band(gfx.RectXYWH(0, 224, 300, 76), append([]gfx.Filter{gfx.Blur{StdDev: 5}}, shadows(-1e4, 0, 0)...), 400, 1, false)
+}
+
+func filterGraphs(b *gfx.Builder) {
+	gfxtest.Checker(b, gfx.RectXYWH(0, 0, 360, 200), 10)
+	all := []gfx.FilterInput{gfx.SourceGraphic}
+	shadow := &gfx.FilterGraph{Region: gfx.RectXYWH(0, 0, 110, 100), Prims: []gfx.FilterPrim{
+		{Op: gfx.FeOffset{DX: 6, DY: 5}, In: []gfx.FilterInput{gfx.SourceAlpha}, Subregion: gfx.RectXYWH(0, 0, 110, 100)},
+		{Op: gfx.FeGaussianBlur{StdDevX: 3, StdDevY: 3}, In: []gfx.FilterInput{0}, Subregion: gfx.RectXYWH(0, 0, 110, 100), LinearRGB: true},
+		{Op: gfx.FeMerge{}, In: []gfx.FilterInput{1, gfx.SourceGraphic}, Subregion: gfx.RectXYWH(0, 0, 110, 100), LinearRGB: true},
+	}}
+	noise := &gfx.FilterGraph{Region: gfx.RectXYWH(0, 0, 100, 90), Prims: []gfx.FilterPrim{
+		{Op: gfx.FeTurbulence{BaseFreqX: 0.05, BaseFreqY: 0.08, Octaves: 3, Seed: 4, Fractal: true}, Subregion: gfx.RectXYWH(0, 0, 100, 90), LinearRGB: true},
+		{Op: gfx.FeComposite{Op: gfx.CompositeIn}, In: []gfx.FilterInput{0, gfx.SourceGraphic}, Subregion: gfx.RectXYWH(0, 0, 100, 90), LinearRGB: true},
+	}}
+	light := &gfx.FilterGraph{Region: gfx.RectXYWH(0, 0, 100, 90), Prims: []gfx.FilterPrim{
+		{Op: gfx.FeGaussianBlur{StdDevX: 2, StdDevY: 2}, In: []gfx.FilterInput{gfx.SourceAlpha}, Subregion: gfx.RectXYWH(0, 0, 100, 90)},
+		{Op: gfx.FeLighting{Specular: true, SurfaceScale: 4, Constant: 1, Exponent: 12, Color: gfx.White,
+			Light: gfx.LightSource{Kind: gfx.LightPoint, X: 20, Y: 10, Z: 60}}, In: []gfx.FilterInput{0}, Subregion: gfx.RectXYWH(0, 0, 100, 90)},
+		{Op: gfx.FeComposite{Op: gfx.CompositeIn}, In: []gfx.FilterInput{1, gfx.SourceAlpha}, Subregion: gfx.RectXYWH(0, 0, 100, 90)},
+		{Op: gfx.FeComposite{Op: gfx.CompositeArithmetic, K: [4]float32{0, 1, 1, 0}}, In: []gfx.FilterInput{gfx.SourceGraphic, 2}, Subregion: gfx.RectXYWH(0, 0, 100, 90)},
+	}}
+	thick := &gfx.FilterGraph{Region: gfx.RectXYWH(0, 0, 100, 90), Prims: []gfx.FilterPrim{
+		{Op: gfx.FeMorphology{Dilate: true, RX: 3, RY: 2}, In: all, Subregion: gfx.RectXYWH(0, 0, 100, 90)},
+	}}
+	shape := func(x, y float32) {
+		b.FillPath(gfxtest.StarPath(x+45, y+42, 36), gfx.NonZero, gfx.LinearGradient{Start: gfx.Pt(x, y), End: gfx.Pt(x+90, y+84), Stops: stops(rose, indigo)})
+	}
+	b.PushLayer(1, gfx.SrcOver, shadow)
+	shape(0, 0)
+	b.PopLayer()
+	b.PushTransform(gfx.Translate(120, 0))
+	b.PushLayer(0.8, gfx.Multiply, noise)
+	shape(0, 0)
+	b.PopLayer()
+	b.PopTransform()
+	b.PushTransform(gfx.Translate(285, 10).Mul(gfx.Rotate(0.4)))
+	b.PushLayer(1, gfx.SrcOver, light, thick)
+	shape(0, 0)
+	b.PopLayer()
+	b.PopTransform()
+	b.PushClipRRect(gfx.NewRRect(gfx.RectXYWH(10.5, 105.5, 150, 85), 18))
+	b.PushTransform(gfx.Translate(20, 100))
+	b.PushMaskLayer(maskOf(gfx.MaskAlpha, func(mb *gfx.Builder) {
+		mb.FillRect(gfx.RectXYWH(0, 0, 100, 90), gfx.LinearGradient{Start: gfx.Pt(0, 0), End: gfx.Pt(100, 0), Stops: stops(gfx.White, gfx.White.WithAlpha(0.2))})
+	}), 0.9, gfx.SrcOver, shadow)
+	shape(0, 0)
+	b.PopLayer()
+	b.PopTransform()
+	b.PopClip()
+	b.PushLayer(0.7, gfx.SrcOver)
+	b.PushTransform(gfx.Translate(190, 105).Mul(gfx.Scale(1.4, 0.9)))
+	b.PushLayer(1, gfx.Screen, thick)
+	shape(0, 0)
+	b.PopLayer()
+	b.PopTransform()
+	b.PopLayer()
 }
 
 // glassDesktop paints the glass composition for a window of w x h.

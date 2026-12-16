@@ -1,6 +1,9 @@
 package svg
 
 import (
+	"math"
+	"sync"
+
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
@@ -61,12 +64,7 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	c.active[e] = true
 	defer delete(c.active, e)
 	st := c.styleOf(e)
-	m := gfx.Identity
-	if v, ok := e.attr("transform"); ok {
-		if t, ok := parseTransform(v); ok {
-			m = t
-		}
-	}
+	m, _ := elemTransform(e, c.rootVP, st.fonts(), nil)
 	if v, _ := e.attr("clipPathUnits"); v == "objectBoundingBox" {
 		if !validBBox(bbox, hasBBox) {
 			return nil, false
@@ -75,32 +73,27 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 	}
 	var pieces []clipPiece
 	for _, ch := range e.children {
+		if !c.addWork(elemWork + ch.size) {
+			return nil, false
+		}
 		cst := c.styleOf(ch)
-		if cst.displayNone || cst.hidden {
+		if cst.displayNone || cst.hidden || !conditionsPass(ch) {
 			continue
 		}
-		t := gfx.Identity
-		if v, ok := ch.attr("transform"); ok {
-			if pt, ok := parseTransform(v); ok {
-				t = pt
-			}
-		}
 		var path gfx.Path
+		offset, usedT := gfx.Identity, gfx.Identity // of a use and its shape
 		rule := cst.clipRule
 		switch ch.tag {
 		case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
 			path, _ = c.geometry(ch, cst, c.rootVP)
+		case "text":
+			path, rule = c.textOutline(ch, cst), gfx.NonZero
 		case "use":
 			// A use in a clipPath may reference a shape directly.
 			href, _ := ch.href()
 			tid, ok := parseIRI(href)
 			target := c.lookup(tid)
-			if !ok || target == nil {
-				continue
-			}
-			switch target.tag {
-			case "path", "rect", "circle", "ellipse", "line", "polyline", "polygon":
-			default:
+			if !ok || target == nil || !isShapeTag(target.tag) {
 				continue
 			}
 			tst := cascade(declsOf(target), cst, false)
@@ -109,13 +102,9 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 			}
 			x := c.lengthAttr(ch, "x", axisX, c.rootVP, cst, 0)
 			y := c.lengthAttr(ch, "y", axisY, c.rootVP, cst, 0)
-			t = t.Mul(gfx.Translate(x, y))
-			if v, ok := target.attr("transform"); ok {
-				if pt, ok := parseTransform(v); ok {
-					t = t.Mul(pt)
-				}
-			}
+			offset = gfx.Translate(x, y)
 			path, _ = c.geometry(target, &tst, c.rootVP)
+			usedT, _ = elemTransform(target, c.rootVP, tst.fonts(), func() (gfx.Rect, bool) { return path.Bounds(), true })
 			rule = tst.clipRule
 		default:
 			continue
@@ -123,9 +112,15 @@ func (c *conv) clipFor(id string, bbox gfx.Rect, hasBBox bool) (res *clipRes, sh
 		if path.IsEmpty() || !path.IsFinite() {
 			continue
 		}
-		if !c.countPoints(path) {
+		if !c.countPoints(path) || !c.count() {
 			return nil, false
 		}
+		t, _ := elemTransform(ch, c.rootVP, cst.fonts(), func() (gfx.Rect, bool) {
+			return offset.Mul(usedT).TransformRect(path.Bounds()), true
+		})
+		t = t.Mul(offset).Mul(usedT)
+		white := paintRes{kind: paintColor}
+		c.under(m.Mul(t), func() { c.chargePath(path, &white, &paintRes{}, gfx.StrokeStyle{}) })
 		p := clipPiece{path: path, rule: rule, m: m.Mul(t)}
 		if cst.hasClipPath {
 			cl, show := c.clipFor(cst.clipPath, path.Bounds(), true)
@@ -206,7 +201,8 @@ type maskRes struct {
 	content node             // the region clip and content transform around the children
 	list    *gfx.DisplayList // content recorded with the default Options
 	mode    gfx.MaskMode
-	deps    uint8 // root dependencies of the content
+	deps    uint8    // root dependencies of the content
+	outer   *maskRes // the mask element's own mask, which masks the element too (resvg)
 }
 
 // maskFor resolves mask: url(#id) for an element with bounding box bbox.
@@ -260,11 +256,19 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 		}
 		inner.t, inner.hasT = bboxTransform(bbox), true
 	}
-	inner.children = c.children(e, st, vp)
+	c.addWork(e.size)
+	it := gfx.Identity
+	if inner.hasT {
+		it = inner.t
+	}
+	c.under(it, func() {
+		c.resourceContent(func() { inner.children = c.children(e, st, vp) })
+	})
 	if len(inner.children) == 0 {
 		return nil, false
 	}
 	inner.deps = depsOf(&inner)
+	c.chargeLayer(&inner, gfx.Rect{})
 	res = &maskRes{
 		content: node{kind: kindGroup, clipRect: r, hasClipRect: true, opacity: 1, children: []node{inner}, deps: inner.deps},
 		mode:    gfx.MaskLuminance,
@@ -272,10 +276,70 @@ func (c *conv) maskFor(id string, bbox gfx.Rect, hasBBox bool, vp viewport) (res
 	}
 	if st.maskTypeAlpha {
 		res.mode = gfx.MaskAlpha
+	} else if st.ciLinear {
+		// color-interpolation: linearRGB on a luminance mask: the content's
+		// colors are taken to linearRGB before their luminance (resvg).
+		res.content = node{kind: kindGroup, opacity: 1, filters: []*gfx.FilterGraph{linearRGBGraph(r)}, children: []node{res.content}, deps: inner.deps}
+	}
+	res.content.layers = inner.layers
+	if c.err != nil {
+		return nil, false
 	}
 	res.list = record(&res.content, &Options{}, c.defaultRootColor, c.defaultRootColor)
 	if res.list.Len() == 0 {
 		return nil, false
 	}
+	cut := uint8(0)
+	c.resourceContent(func() { cut = c.cutOf(e) })
+	if st.hasMask && cut&cutMask == 0 {
+		// A mask on the mask element masks the element as well (resvg
+		// applies it to the masked content); one that cannot show
+		// anything hides the element.
+		outer, show := c.maskFor(st.mask, bbox, hasBBox, vp)
+		if !show {
+			return nil, false
+		}
+		res.outer = outer
+		if outer != nil {
+			outer.setMode(st.maskMode)
+			res.deps |= outer.deps
+		}
+	}
 	return res, true
 }
+
+// setMode applies the mask-mode of the element that references m.
+func (m *maskRes) setMode(mode uint8) {
+	switch mode {
+	case maskModeAlpha:
+		m.mode = gfx.MaskAlpha
+	case maskModeLuminance:
+		m.mode = gfx.MaskLuminance
+	}
+}
+
+// linearRGBGraph returns a filter graph over region r that turns sRGB
+// colors into linearRGB ones: a component transfer whose table holds the
+// conversion of every 8-bit value (resvg's SRGB_TO_LINEAR_RGB_TABLE,
+// rounded to 8 bits likewise; resvg 0.51.0's mask.rs, Copyright 2019 the
+// Resvg Authors, Apache-2.0 OR MIT).
+func linearRGBGraph(r gfx.Rect) *gfx.FilterGraph {
+	linearRGBOnce.Do(func() {
+		linearRGBTable = make([]float32, 256)
+		for i := range linearRGBTable {
+			v := gfx.SRGBToLinear64(float64(i) / 255)
+			linearRGBTable[i] = float32(math.Floor(float64(v*255)+0.5)) / 255
+		}
+	})
+	f := gfx.TransferFunc{Kind: gfx.TransferTable, Values: linearRGBTable}
+	return &gfx.FilterGraph{Region: r, Prims: []gfx.FilterPrim{{
+		Op:        gfx.FeComponentTransfer{Funcs: [4]gfx.TransferFunc{f, f, f, {}}},
+		In:        []gfx.FilterInput{gfx.SourceGraphic},
+		Subregion: r,
+	}}}
+}
+
+var (
+	linearRGBOnce  sync.Once
+	linearRGBTable []float32
+)

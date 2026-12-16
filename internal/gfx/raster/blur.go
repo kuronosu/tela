@@ -584,6 +584,49 @@ func (s *blurScratch) blurPlane(pix []uint8, stride, w, h, nch, ox, oy int, kx, 
 // coordinates); the other pixels of the plane are left with unspecified
 // values. The pixels of out are those blurPlane gives.
 func (s *blurScratch) blurPlaneOut(pix []uint8, stride, w, h, nch, ox, oy int, out image.Rectangle, kx, ky *gaussKernel) {
+	s.blurPlaneCut(pix, stride, w, h, nch, ox, oy, out, kx, ky, 0)
+}
+
+// Sides of a plane (cutSides).
+const (
+	cutLeft = 1 << iota
+	cutTop
+	cutRight
+	cutBottom
+)
+
+// cutSides returns the sides along which the plane rect stops inside full,
+// the plane it would be without a cut.
+func cutSides(rect, full image.Rectangle) uint8 {
+	var c uint8
+	if rect.Min.X > full.Min.X {
+		c |= cutLeft
+	}
+	if rect.Min.Y > full.Min.Y {
+		c |= cutTop
+	}
+	if rect.Max.X < full.Max.X {
+		c |= cutRight
+	}
+	if rect.Max.Y < full.Max.Y {
+		c |= cutBottom
+	}
+	return c
+}
+
+// blurPlaneCut is blurPlaneOut for a plane cut along the sides cut (a
+// mask of cutLeft ... cutBottom): beyond those, the pixels are transparent
+// through every pass, as if the plane went on with transparent pixels.
+// The passes of a full-resolution box kernel spread values beyond the
+// plane that their next pass reads back; at the plane's other sides they
+// stop there, which changes only the pixels within the support of those
+// sides. A plane whose sides lie that far from every pixel that counts
+// (the surface of a filter layer that is not cut) needs no more; one cut
+// short of that (raster.FilterSurface) gets, along its cut sides, what the
+// GPU's single pass per axis reads there: transparency. The downsampled
+// kernels already read transparent blocks beyond the plane (blurDown), and
+// the exact ones have a single pass.
+func (s *blurScratch) blurPlaneCut(pix []uint8, stride, w, h, nch, ox, oy int, out image.Rectangle, kx, ky *gaussKernel, cut uint8) {
 	s.age.use()
 	out = out.Intersect(image.Rect(0, 0, w, h))
 	if out.Empty() || (kx.identity() && ky.identity()) {
@@ -600,8 +643,22 @@ func (s *blurScratch) blurPlaneOut(pix []uint8, stride, w, h, nch, ox, oy int, o
 	// kernel spread values on the side opposite to the shift before the
 	// last pass moves them back.
 	sx, sy := kx.support(), ky.support()
-	work := image.Rect(nz.Min.X-sx, nz.Min.Y-sy, nz.Max.X+sx, nz.Max.Y+sy).Intersect(image.Rect(0, 0, w, h))
-	o := out.Intersect(work)
+	plane := image.Rect(0, 0, w, h)
+	ext := plane // the plane the passes run over: grown along cut sides
+	if cut&cutLeft != 0 {
+		ext.Min.X -= sx
+	}
+	if cut&cutTop != 0 {
+		ext.Min.Y -= sy
+	}
+	if cut&cutRight != 0 {
+		ext.Max.X += sx
+	}
+	if cut&cutBottom != 0 {
+		ext.Max.Y += sy
+	}
+	work := image.Rect(nz.Min.X-sx, nz.Min.Y-sy, nz.Max.X+sx, nz.Max.Y+sy).Intersect(ext)
+	o := out.Intersect(work).Intersect(plane)
 	if o.Empty() {
 		return
 	}
@@ -609,7 +666,7 @@ func (s *blurScratch) blurPlaneOut(pix []uint8, stride, w, h, nch, ox, oy int, o
 		s.blurDown(pix, stride, nch, ox, oy, nz, o, kx, ky)
 		return
 	}
-	s.blurRect(pix, stride, nch, work, o, kx, ky)
+	s.blurRect(pix, stride, w, h, nch, work, o, kx, ky)
 }
 
 // nonzeroBounds returns the bounds of the pixels of a plane with a nonzero
@@ -665,20 +722,31 @@ func lastNonzero(b []uint8) int {
 	return -1
 }
 
-// blurRect blurs the pixels o of the plane at full resolution; work
-// contains o and every nonzero pixel within the kernels' support of it.
-// The horizontal passes run over the rows that the vertical passes read,
-// and the vertical passes over the columns of o: an output reads only
-// values within the support, all computed from pixels of work.
-func (s *blurScratch) blurRect(pix []uint8, stride, nch int, work, o image.Rectangle, kx, ky *gaussKernel) {
+// blurRect blurs the pixels o of the plane of pw x ph pixels at full
+// resolution; work contains o and every nonzero pixel within the kernels'
+// support of it, and may extend beyond the plane, whose pixels are
+// transparent there (blurPlaneCut). The horizontal passes run over the
+// rows that the vertical passes read, and the vertical passes over the
+// columns of o: an output reads only values within the support, all
+// computed from pixels of work.
+func (s *blurScratch) blurRect(pix []uint8, stride, pw, ph, nch int, work, o image.Rectangle, kx, ky *gaussKernel) {
 	ry0, ry1 := max(o.Min.Y-ky.support(), work.Min.Y), min(o.Max.Y+ky.support(), work.Max.Y)
 	w, h := work.Dx(), ry1-ry0
 	rowN := w * nch
 	a := grow16(&s.a, rowN*h)
+	// The values of work inside the plane: [c0, c1) of each row in it.
+	c0, c1 := (max(work.Min.X, 0)-work.Min.X)*nch, (min(work.Max.X, pw)-work.Min.X)*nch
 	s.par.run(s, h, rowGrain, func(_ *blurScratch, lo, hi int) {
 		for y := lo; y < hi; y++ {
 			dst := a[y*rowN : (y+1)*rowN]
-			src := pix[(ry0+y)*stride+work.Min.X*nch:]
+			if py := ry0 + y; py < 0 || py >= ph {
+				clear(dst)
+				continue
+			}
+			clear(dst[:c0])
+			clear(dst[c1:])
+			dst = dst[c0:c1]
+			src := pix[(ry0+y)*stride+work.Min.X*nch+c0:]
 			for i := range dst {
 				dst[i] = uint16(src[i]) << 8
 			}

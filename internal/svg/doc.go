@@ -11,6 +11,12 @@
 // Tailwind's stroke-[1.5] or fill-current on an <svg>) do not need a new
 // Parse.
 //
+// Text is the exception: it is laid out when the fonts are known, so Parse
+// stays font independent. A document with text keeps its source tree, and
+// Draw and Record with Options.Fonts convert it again with those fonts,
+// once per font collection (the last few are cached), so later draws only
+// walk the tree (text.go; ADR-321).
+//
 // # Scope
 //
 // Supported: the svg root (width, height, viewBox, preserveAspectRatio,
@@ -18,29 +24,45 @@
 // ellipse, line, polyline, polygon; g and a; defs, use (x, y, href and
 // xlink:href) and symbol; linearGradient and radialGradient (units,
 // gradientTransform, href inheritance, pad/reflect/repeat, fx/fy/fr);
-// clipPath and mask; opacity, fill-opacity, stroke-opacity; fill, stroke
-// and every stroke property; transform; display and visibility;
-// presentation attributes, the style attribute and style sheets in style
-// elements (type, class, id and universal selectors and their compounds,
-// in selector lists; css.go); inheritance; switch (its first child whose
-// conditions pass, as usvg evaluates them); CSS units; CSS Color 4 colors
-// without the newer color functions.
+// clipPath and mask (mask-type, mask-mode, a mask's own mask,
+// color-interpolation linearRGB in masks and gradients); text, tspan, tref
+// and textPath with every text property resvg supports (text.go);
+// opacity, fill-opacity, stroke-opacity; fill, stroke and every stroke
+// property (pathLength scales dashes); transform, also on the root and in
+// CSS, about transform-origin (transform.go); mix-blend-mode and
+// isolation; display and visibility; presentation attributes, the style
+// attribute and style sheets in style elements (type, class, id,
+// attribute and universal selectors, :first-child, compounds,
+// combinators, selector lists and specificity; css.go); inheritance;
+// entities with markup; switch and conditional attributes (as usvg
+// evaluates them); CSS units; CSS Color 4 colors
+// without the newer color functions; filter, with every primitive resvg
+// supports and the CSS filter functions (filter.go); image and feImage
+// with PNG, JPEG, GIF, WebP and SVG from data: URLs, or from files
+// through ParseOptions.Resolve (image.go); pattern (pattern.go); markers,
+// paint-order, context-fill and context-stroke (marker.go, context.go,
+// ADR-323).
 //
-// Ignored, like browsers ignore what they do not render: text, images,
-// filters, patterns, markers, foreignObject, animation, scripts and
-// external references, and unknown elements and attributes.
+// Ignored, like browsers ignore what they do not render: foreignObject,
+// animation, scripts, files without a resolver, and unknown elements and
+// attributes; also glyph-orientation-vertical, glyph-orientation-horizontal
+// and text-rendering, which change nothing in Chromium 159 (ADR-332).
 //
 // Rendering follows Chromium where SVG leaves room (it is the pixel
 // oracle of the tests): gradients interpolate unpremultiplied colors,
 // invalid references to clip paths and masks are ignored, an
 // objectBoundingBox gradient on a shape without width or height uses the
 // paint's fallback, a document without viewBox but with a size is scaled
-// to the box it is drawn into, and stroke-linejoin values Chromium does
-// not support (miter-clip, arcs) are dropped.
+// to the box it is drawn into, stroke-linejoin values Chromium does not
+// support (miter-clip, arcs) are dropped, and images and pattern tiles are
+// sampled bilinearly (ADR-329).
 package svg
 
 import (
+	"sync"
+
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // Doc is a parsed SVG document. It is immutable and safe for concurrent
@@ -60,6 +82,57 @@ type Doc struct {
 	defaultRootColor gfx.Color
 
 	rootPaints RootPaints
+
+	// rootT is the root's transform (SVG 2) about its origin, in the
+	// space of the document's Size, outside the viewBox mapping.
+	rootT    gfx.Affine
+	hasRootT bool
+
+	// blends: an element has a mix-blend-mode; Draw isolates the
+	// document, as browsers isolate an SVG image.
+	blends bool
+
+	// imagePixels counts the pixels its images decoded (image.go), those
+	// of the documents it nests included.
+	imagePixels int64
+
+	// cost is what drawing the document takes (budget.go), without its
+	// text: that is in the trees of src.
+	cost cost
+
+	// src is the source of a document with text, converted again per font
+	// collection (nil without text).
+	src *textSource
+}
+
+// textSource is what the conversion of a document with text needs, and
+// the trees converted with the last font collections.
+type textSource struct {
+	root   *element
+	ids    map[string]*element
+	cycles map[cutKey]uint8
+	cuts   *cutSet
+	st     style
+	vp     viewport
+	rect   gfx.Rect
+	defRC  gfx.Color
+	ld     *loader
+	base   gfx.Affine // conv.m and page
+	page   float64
+
+	mu    sync.Mutex
+	trees []fontTree // most recent first
+}
+
+// maxFontTrees is how many font collections a document keeps trees for.
+const maxFontTrees = 4
+
+type fontTree struct {
+	fonts *text.Collection
+	gen   uint64
+	root  *node
+	cost  cost
+	ok    bool // false: the text did not fit the limits, the tree is Parse's
 }
 
 // RootPaints are the paints of the root element of a document, from its own
@@ -94,14 +167,26 @@ func rootPaint(p *paintDecl, hasColor bool) Paint {
 // limits on size and nesting (ErrTooComplex). Unsupported content is
 // skipped, not reported.
 func Parse(data []byte) (doc *Doc, err error) {
+	return parse(data, &loader{budget: new(int64)})
+}
+
+// parse is Parse with the loader of the document's images (image.go).
+func parse(data []byte, ld *loader) (doc *Doc, err error) {
 	root, err := decode(data)
 	if err != nil {
 		return nil, err
 	}
-	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}}
+	if ld.work == nil {
+		ld.work = new(int)
+	}
+	c := &conv{ids: map[string]*element{}, active: map[*element]bool{}, ld: ld, work: ld.work, m: gfx.Identity}
+	if ld.depth > 0 && !c.addWork(elemWork/2*countElements(root)) {
+		return nil, c.err
+	}
 	indexIDs(root, c.ids)
+	c.cycles = filterCycles(root, c.lookup)
 
-	d := &Doc{aspect: defaultAspect}
+	d := &Doc{aspect: aspectOf(root)}
 	init := initialStyle()
 	st := cascade(declsOf(root), &init, true)
 	root.styled = &st
@@ -136,11 +221,6 @@ func Parse(data []byte) (doc *Doc, err error) {
 			d.noRender = vb.Empty()
 		}
 	}
-	if v, ok := root.attr("preserveAspectRatio"); ok {
-		if a, ok := parseAspect(v); ok {
-			d.aspect = a
-		}
-	}
 	// Percentages resolve against the viewBox, else the intrinsic size,
 	// else the default object size (300 x 150).
 	vp := viewport{300, 150}
@@ -155,25 +235,180 @@ func Parse(data []byte) (doc *Doc, err error) {
 			vp.h = d.height
 		}
 	}
+	d.blends = usesBlend(root)
 	c.rootVP = vp
+	c.rootRect = gfx.Rect{X1: vp.w, Y1: vp.h}
+	if d.hasViewBox {
+		c.rootRect = d.viewBox
+	}
+	if ct, ok := ownTransform(root); ok && ct != (cssTransform{t: gfx.Identity}) {
+		// usvg: the root's origin is resolved against its size, and is
+		// 50% 50% by default (CSS's initial value; other elements have
+		// no layout box, so theirs is 0 0).
+		sz := d.Size()
+		svp := viewport{sz.W, sz.H}
+		t := ct.in(sz.W, sz.H)
+		f := st.fonts()
+		o := [2]length{{50, uPercent}, {50, uPercent}}
+		if rd.hasOrigin {
+			o = rd.origin
+		}
+		ox, oy := o[0].resolve(axisX, svp, f), o[1].resolve(axisY, svp, f)
+		d.rootT = gfx.Translate(ox, oy).Mul(t).Mul(gfx.Translate(-ox, -oy))
+		d.hasRootT = d.rootT != gfx.Identity
+	}
+	c.m, c.page = gfx.Identity, float64(c.rootRect.Width())*float64(c.rootRect.Height())
+	if d.hasRootT {
+		c.m = d.rootT
+	}
+	c.cuts = c.refCycles(root)
 	if st.displayNone {
 		d.noRender = true
 	}
 	if !d.noRender {
-		n := node{kind: kindGroup, children: c.children(root, &st, vp)}
+		n, ok := c.convertRoot(root, &st, vp)
 		if c.err != nil {
 			return nil, c.err
 		}
-		if n, ok := c.effects(n, &st, vp); ok && len(n.children) > 0 {
-			d.root = n
-		} else {
+		if ok {
+			d.root, d.cost = n, c.spent
+		} else if !c.hasText {
 			d.noRender = true
 		}
-		if c.err != nil {
-			return nil, c.err
+		d.imagePixels = *ld.budget
+		if c.hasText {
+			d.src = &textSource{root: root, ids: c.ids, cycles: c.cycles, cuts: c.cuts, st: st, vp: vp, rect: c.rootRect, defRC: d.defaultRootColor, ld: ld, base: c.m, page: c.page}
 		}
 	}
 	return d, nil
+}
+
+// convertRoot converts the children of the root element.
+func (c *conv) convertRoot(root *element, st *style, vp viewport) (node, bool) {
+	if c.cycles[cutKey{e: root}]&cycleFilter != 0 {
+		rs := *st
+		rs.filter = nil
+		st = &rs
+	}
+	n := node{kind: kindGroup, children: c.children(root, st, vp)}
+	if c.err != nil {
+		return node{}, false
+	}
+	n, ok := c.effects(n, st, vp)
+	empty := !ok || (len(n.children) == 0 && n.filters == nil) || c.err != nil
+	if bg, has := c.background(root, st); has && c.err == nil {
+		// Under the root's own effects, as usvg draws it.
+		g := node{kind: kindGroup, opacity: 1, children: []node{bg}}
+		if !empty {
+			g.children = append(g.children, n)
+		}
+		g.deps = depsOf(&g)
+		return g, true
+	}
+	if empty {
+		return node{}, false
+	}
+	return n, true
+}
+
+// background returns the root's background-color as a shape filling its
+// viewBox (or its size without one), as usvg draws it; Chromium also
+// fills the bars that preserveAspectRatio leaves.
+func (c *conv) background(root *element, st *style) (node, bool) {
+	d := declsOf(root)
+	if !d.hasBG {
+		return node{}, false
+	}
+	col := d.bg.resolve(st)
+	if !(col.A > 0) || c.rootRect.Empty() {
+		return node{}, false
+	}
+	sh := &shape{path: gfx.RectPath(c.rootRect), bbox: c.rootRect, fill: paintRes{kind: paintColor, color: col, alpha: 1}, stroke: paintRes{kind: paintNone}, order: defaultOrder}
+	return node{kind: kindShape, sh: sh, opacity: 1}, true
+}
+
+// countElements returns the elements of the tree of e.
+func countElements(e *element) int {
+	n := 1
+	for _, ch := range e.children {
+		n += countElements(ch)
+	}
+	return n
+}
+
+// tree returns the render tree to draw with the fonts of opts: Parse's, or
+// for a document with text the tree converted with those fonts.
+func (d *Doc) tree(opts *Options) *node {
+	n, _ := d.treeWith(opts.Fonts, opts.FontsGen, nil)
+	return n
+}
+
+// drawTree is tree for drawing with opts, whose fonts it drops when the
+// text does not fit the limits: the SVG images draw theirs neither.
+func (d *Doc) drawTree(opts *Options) *node {
+	n := d.tree(opts)
+	if n == &d.root {
+		opts.Fonts = nil
+	}
+	return n
+}
+
+// costWith returns what drawing the document with fonts takes, and how deep
+// it nests layers. Laying out its text is charged to work.
+func (d *Doc) costWith(fonts *text.Collection, gen uint64, work *int) (cost, int32) {
+	n, k := d.treeWith(fonts, gen, work)
+	return k, n.layers
+}
+
+// treeWith is tree and the cost of its result; the work of a conversion is
+// charged to work, if any.
+func (d *Doc) treeWith(fonts *text.Collection, gen uint64, work *int) (*node, cost) {
+	s := d.src
+	if s == nil || fonts == nil {
+		return &d.root, d.cost
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i, t := range s.trees {
+		if t.fonts == fonts && t.gen == gen {
+			if i > 0 {
+				copy(s.trees[1:i+1], s.trees[:i])
+				s.trees[0] = t
+			}
+			if !t.ok {
+				return &d.root, d.cost
+			}
+			return t.root, t.cost
+		}
+	}
+	c := &conv{ids: s.ids, cycles: s.cycles, cuts: s.cuts, active: map[*element]bool{}, defaultRootColor: s.defRC, rootVP: s.vp, rootRect: s.rect, fonts: fonts, fontsGen: gen, ld: s.ld, work: work, m: s.base, page: s.page}
+	st := s.st
+	n, ok := c.convertRoot(s.root, &st, s.vp)
+	t := fontTree{fonts: fonts, gen: gen, root: &n, cost: c.spent, ok: c.err == nil}
+	if !ok && t.ok {
+		t.root = &node{kind: kindGroup}
+	}
+	if len(s.trees) >= maxFontTrees {
+		s.trees = s.trees[:maxFontTrees-1]
+	}
+	s.trees = append([]fontTree{t}, s.trees...)
+	if !t.ok {
+		return &d.root, d.cost
+	}
+	return t.root, t.cost
+}
+
+// usesBlend reports whether an element of e's tree has a mix-blend-mode.
+func usesBlend(e *element) bool {
+	if declsOf(e).blend != gfx.SrcOver {
+		return true
+	}
+	for _, ch := range e.children {
+		if usesBlend(ch) {
+			return true
+		}
+	}
+	return false
 }
 
 // indexIDs maps ids to elements; the first element with an id wins, like
@@ -226,6 +461,10 @@ func (d *Doc) Size() gfx.Size {
 	return gfx.Size{W: w, H: h}
 }
 
+// ImageBytes returns the memory the document's decoded raster images take
+// (4 bytes a pixel), those of the SVG images it shows included.
+func (d *Doc) ImageBytes() int { return 4 * int(d.imagePixels) }
+
 // ViewBox returns the root's viewBox and whether it has a valid one.
 func (d *Doc) ViewBox() (gfx.Rect, bool) { return d.viewBox, d.hasViewBox }
 
@@ -245,6 +484,17 @@ func (d *Doc) UsesCurrentColor() bool { return d.root.deps&fromRootColor != 0 }
 // documents too), and without either the user space is px at dst's
 // origin.
 func (d *Doc) Transform(dst gfx.Rect) gfx.Affine {
+	if d.hasRootT {
+		// The root's transform applies in the space of its size, between
+		// the viewBox mapping and the placement into dst.
+		sz := d.Size()
+		s := gfx.Rect{X1: sz.W, Y1: sz.H}
+		inner := gfx.Identity
+		if d.hasViewBox && !d.viewBox.Empty() {
+			inner = viewBoxTransform(d.viewBox, s, d.aspect)
+		}
+		return viewBoxTransform(s, dst, d.aspect).Mul(d.rootT).Mul(inner)
+	}
 	switch {
 	case d.hasViewBox && !d.viewBox.Empty():
 		return viewBoxTransform(d.viewBox, dst, d.aspect)
@@ -269,17 +519,32 @@ func (d *Doc) rootColorFor(opts *Options) gfx.Color {
 // Draw records the document into b, fitted into dst (logical px) by
 // Transform and clipped to dst unless the root's overflow is visible.
 func (d *Doc) Draw(b *gfx.Builder, dst gfx.Rect, opts Options) {
+	d.place(b, dst, func() {
+		root := d.drawTree(&opts)
+		dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
+		dr.node(root)
+	})
+}
+
+// place calls draw, which draws the document in its user space into b, in
+// the transform, the clip and the layer that fit it into dst.
+func (d *Doc) place(b *gfx.Builder, dst gfx.Rect, draw func()) {
 	if d.noRender || dst.Empty() || !dst.IsFinite() {
 		return
 	}
-	dr := drawer{b: b, opts: &opts, rc: d.rootColorFor(&opts), defaultRC: d.defaultRootColor}
 	clip := !d.overflowVis
 	if clip {
 		b.PushClipRect(dst)
 	}
+	if d.blends {
+		b.PushLayer(1, gfx.SrcOver)
+	}
 	b.PushTransform(d.Transform(dst))
-	dr.node(&d.root)
+	draw()
 	b.PopTransform()
+	if d.blends {
+		b.PopLayer()
+	}
 	if clip {
 		b.PopClip()
 	}
@@ -292,22 +557,12 @@ func (d *Doc) Record(opts Options) *gfx.DisplayList {
 	if d.noRender {
 		return nil
 	}
-	return record(&d.root, &opts, d.rootColorFor(&opts), d.defaultRootColor)
+	return record(d.drawTree(&opts), &opts, d.rootColorFor(&opts), d.defaultRootColor)
 }
 
 // DrawRecorded places a list from Record into b like Draw does.
 func (d *Doc) DrawRecorded(b *gfx.Builder, dst gfx.Rect, list *gfx.DisplayList) {
-	if list == nil || d.noRender || dst.Empty() || !dst.IsFinite() {
-		return
-	}
-	clip := !d.overflowVis
-	if clip {
-		b.PushClipRect(dst)
-	}
-	b.PushTransform(d.Transform(dst))
-	b.AppendList(list, nil)
-	b.PopTransform()
-	if clip {
-		b.PopClip()
+	if list != nil {
+		d.place(b, dst, func() { b.AppendList(list, nil) })
 	}
 }

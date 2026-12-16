@@ -29,6 +29,48 @@ const (
 	DirectionAuto
 )
 
+// UnicodeBidi is the CSS unicode-bidi of an inline element (CSS Writing
+// Modes 3, section 2.4): how its text takes part in the bidi algorithm.
+// The layout brackets the element's text with the bidi control codes of
+// section 2.4.2 for the bidi algorithm only, so the text, its byte offsets
+// and every cursor position stay those of the source.
+type UnicodeBidi uint8
+
+const (
+	// BidiNormal adds nothing: the text is reordered with the text around
+	// it. It is the zero value, like CSS's initial value.
+	BidiNormal UnicodeBidi = iota
+	// BidiEmbed opens an embedding level in the element's direction (LRE
+	// or RLE ... PDF).
+	BidiEmbed
+	// BidiIsolate isolates the text in the element's direction (LRI or
+	// RLI ... PDI): to the text around it, it is one neutral character.
+	BidiIsolate
+	// BidiOverride orders every character strictly in the element's
+	// direction, ignoring the characters' own directions (LRO or RLO ...
+	// PDF); characters keep their glyphs (right-to-left text mirrors
+	// brackets).
+	BidiOverride
+	// BidiIsolateOverride is BidiIsolate outside and BidiOverride inside
+	// (FSI, LRO or RLO ... PDF, PDI).
+	BidiIsolateOverride
+	// BidiPlaintext isolates the text with the direction of its first
+	// strong character, ignoring the element's direction (FSI ... PDI).
+	BidiPlaintext
+)
+
+// BidiSpan is an inline element whose unicode-bidi is not normal: its
+// value and direction (DirectionRTL, anything else left to right) over the
+// bytes [Start, End) of the paragraph text. A block container's
+// bidi-override and isolate-override are a BidiSpan over the whole text
+// (CSS applies them to an anonymous inline around its content), and its
+// plaintext is DirectionAuto.
+type BidiSpan struct {
+	Start, End  int
+	Direction   Direction
+	UnicodeBidi UnicodeBidi
+}
+
 // TextAlign is the CSS text-align of a paragraph.
 type TextAlign uint8
 
@@ -297,6 +339,12 @@ type TextStyle struct {
 	// Features are applied after the ones Numeric implies.
 	Features []Feature
 	Numeric  NumericVariant
+	// Variations are explicit axis values of variable fonts (CSS
+	// font-variation-settings), applied after those of Weight, Stretch
+	// and Style.
+	Variations []Variation
+	// NoOpticalSize is CSS font-optical-sizing: none (Query.NoOpticalSize).
+	NoOpticalSize bool
 	// Language is a BCP 47 tag (HTML's lang, ADR-269), used by shaping
 	// (locl: the Japanese, Chinese or Korean forms of a pan-CJK font), by
 	// font fallback (Query.Lang: the CJK families of its region first) and
@@ -323,7 +371,8 @@ func (s *TextStyle) query() Query {
 	if len(fams) == 0 {
 		fams = []string{"sans-serif"}
 	}
-	return Query{Families: fams, Weight: s.Weight, Style: s.Style, Stretch: s.Stretch, Lang: s.Language}
+	return Query{Families: fams, Weight: s.Weight, Style: s.Style, Stretch: s.Stretch, Lang: s.Language, Variations: s.Variations,
+		NoOpticalSize: s.NoOpticalSize}
 }
 
 func (s *TextStyle) paint() gfx.Paint {
@@ -338,8 +387,8 @@ func (s *TextStyle) paint() gfx.Paint {
 func (s *TextStyle) shapesLike(t *TextStyle) bool {
 	return slices.Equal(s.Families, t.Families) && s.size() == t.size() &&
 		s.Weight == t.Weight && s.Style == t.Style && s.Stretch == t.Stretch &&
-		s.LetterSpacing == t.LetterSpacing && slices.Equal(s.Features, t.Features) &&
-		s.Numeric == t.Numeric && s.Language == t.Language
+		s.LetterSpacing == t.LetterSpacing && slices.Equal(s.Features, t.Features) && slices.Equal(s.Variations, t.Variations) &&
+		s.Numeric == t.Numeric && s.Language == t.Language && s.NoOpticalSize == t.NoOpticalSize
 }
 
 // Span applies a style to the bytes [Start, End) of the paragraph text.
@@ -416,8 +465,9 @@ type InlineBox struct {
 //
 // Left and Right are the space its left and right edges take on the line
 // (margin, border and padding in the inline axis, logical px): the start
-// edge (left in a left-to-right paragraph, right in a right-to-left one)
-// sits on the first line the inline is on, before its first character,
+// edge (left in a left-to-right inline, right in a right-to-left one; see
+// UnicodeBidi) sits on the first line the inline is on, before its first
+// character,
 // and the end edge on its last line, after its last character
 // (box-decoration-break: slice). An edge counts for line breaking with
 // the character next to it, and makes text shaping break at the inline's
@@ -430,6 +480,19 @@ type InlineBox struct {
 // available font and line height contribute to the height of each line it
 // is on (its strut), and the font's quantized ascent and descent are the
 // content area of its fragments.
+//
+// UnicodeBidi and Direction are the inline's CSS unicode-bidi and
+// direction, as on an element with HTML's dir (an isolate in its
+// direction, ADR-090). With a unicode-bidi other than normal, the
+// inline's content, in tree order (its text, its boxes and the
+// placeholders of the empty inlines inside it), is bracketed with the
+// control codes of a BidiSpan of that value and direction (DirectionRTL,
+// anything else left to right), inside the Paragraph.Bidi spans that hold
+// it; Direction is then also its direction and that of the inlines
+// inside it without their own, which decides which of their edges is the
+// start edge (CSS 2.1, section 8.6). With normal, Direction is ignored:
+// an inline has the direction of the nearest inline around it with
+// another unicode-bidi, else the paragraph's.
 type Inline struct {
 	// ID is the caller's identifier.
 	ID               int
@@ -441,6 +504,8 @@ type Inline struct {
 	Depth       int
 	Style       TextStyle
 	Left, Right float32
+	UnicodeBidi UnicodeBidi
+	Direction   Direction
 }
 
 // Paragraph is the input of NewLayout: a UTF-8 string, styled spans
@@ -456,7 +521,12 @@ type Inline struct {
 //
 // Inlines are in tree order (an inline before the inlines it contains,
 // siblings in text order) and properly nested: an inline that starts
-// inside another one (in text and in boxes) ends inside it.
+// inside another one (in text and in boxes) ends inside it. Bidi spans
+// are in tree order and properly nested too, on rune boundaries; an inline
+// box belongs to the bidi spans whose range holds its offset (Start <= At
+// < End). An inline with a unicode-bidi (Inline.UnicodeBidi) is a bidi
+// span by tree order instead, which offsets cannot give for a box at its
+// edges, and it is inside the spans of Bidi.
 //
 // Scale is the display scale (device pixels per logical pixel) the line
 // boxes are quantized for: font ascents and descents round to whole device
@@ -471,7 +541,10 @@ type Paragraph struct {
 	Spans   []Span
 	Boxes   []InlineBox
 	Inlines []Inline
-	Scale   float32
+	// Bidi are the elements with a unicode-bidi other than normal, but
+	// for the inlines, which have their own (Inline.UnicodeBidi).
+	Bidi  []BidiSpan
+	Scale float32
 
 	open []int // the inlines OpenInline opened and CloseInline did not close
 }
@@ -558,6 +631,24 @@ func (p *Paragraph) validate() {
 			prevEnd, prevBoxEnd = in.End, in.BoxEnd
 		}
 		stack = append(stack, i)
+	}
+	var open []int // the bidi spans that contain the next one, outermost first
+	for i, b := range p.Bidi {
+		if b.End < b.Start || b.Start < 0 || b.End > len(p.Text) || !runeBoundary(p.Text, b.Start) || !runeBoundary(p.Text, b.End) {
+			panic(fmt.Sprintf("text.NewLayout: Paragraph.Bidi[%d] = [%d, %d) is not a range of rune boundaries of the text (%d bytes)", i, b.Start, b.End, len(p.Text)))
+		}
+		// Pop the spans that do not contain b: b must follow them.
+		for n := len(open); n > 0; n = len(open) {
+			o := p.Bidi[open[n-1]]
+			if o.Start <= b.Start && b.End <= o.End {
+				break
+			}
+			if b.Start < o.End {
+				panic(fmt.Sprintf("text.NewLayout: Paragraph.Bidi[%d] = [%d, %d) overlaps Bidi[%d] = [%d, %d) or comes before it; bidi spans must be nested and in tree order", i, b.Start, b.End, open[n-1], o.Start, o.End))
+			}
+			open = open[:n-1]
+		}
+		open = append(open, i)
 	}
 }
 

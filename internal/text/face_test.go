@@ -256,3 +256,30 @@ func TestFaceInterning(t *testing.T) {
 		t.Errorf("FontName = %q", got)
 	}
 }
+
+// TestNoOpticalSize checks font-optical-sizing: none: Inter's opsz axis
+// stays at its default whatever the size, so every size shares one face,
+// which is not the face of an optical size away from the default.
+func TestNoOpticalSize(t *testing.T) {
+	c := NewDefaultCollection()
+	q := Query{Families: []string{"Inter"}, Weight: 700, NoOpticalSize: true}
+	a, b := c.Face(q, 32), c.Face(q, 20)
+	if a != b {
+		t.Errorf("opsz none at 32 and 20 px: different faces %s and %s", a.FontName(), b.FontName())
+	}
+	auto := c.Face(Query{Families: []string{"Inter"}, Weight: 700}, 32)
+	if a == auto {
+		t.Errorf("opsz none and auto at 32 px share the face %s", a.FontName())
+	}
+	if got := a.FontName(); got != "Inter (wght 700)" {
+		t.Errorf("FontName = %q, want Inter at its default optical size", got)
+	}
+	// A layout keeps the setting per span.
+	l := NewLayout(c, &Paragraph{Text: "ab", Default: TextStyle{Families: []string{"Inter"}, Weight: 700, Size: 32},
+		Spans: []Span{{Start: 1, End: 2, Style: TextStyle{Families: []string{"Inter"}, Weight: 700, Size: 32, NoOpticalSize: true}}}})
+	var runs []LineRun
+	runs = l.LineRuns(0, runs)
+	if len(runs) != 2 || runs[0].Face != auto || runs[1].Face != a {
+		t.Errorf("runs %+v, want the auto face then the none face", runs)
+	}
+}

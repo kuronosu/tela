@@ -36,10 +36,25 @@ func FuzzParse(f *testing.F) {
 		`<svg><mask id="m"><rect width="1" height="1" mask="url(#m)"/></mask><rect width="1" height="1" mask="url(#m)"/></svg>`,
 		`<svg><rect width="10" height="10" stroke="#000" stroke-dasharray="1e-9" stroke-width="1e9"/></svg>`,
 		`<svg><polyline points="0,0 1e9,1e9 -1e9,1e9" stroke="#000" stroke-linejoin="miter" stroke-miterlimit="1e9"/></svg>`,
+		// Text (ADR-321).
+		`<svg><text x="1 2 3" dy="1e9 -1e9" rotate="1e9 0" letter-spacing="-1e9">a<tspan baseline-shift="1e30">b</tspan>c</text></svg>`,
+		`<svg><path id="p" d="M0 0 C 1e9 1e9 -1e9 1e9 0 0"/><text><textPath href="#p" startOffset="-1e9">abc</textPath></text></svg>`,
+		`<svg><text id="t" textLength="1e30" lengthAdjust="spacingAndGlyphs" writing-mode="tb">x<tref href="#t"/></text></svg>`,
+		`<svg><clipPath id="c"><text font-size="1e9" text-decoration="underline overline line-through">W</text></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`,
+		"<svg><text style=\"font: italic small-caps bold condensed 1e-9px/1 serif; font-variation-settings: 'wght' 1e9\" xml:space=\"preserve\">\t\u202e\u0644\u0627 x</text></svg>",
+		// Filters (ADR-322).
+		`<svg><filter id="f" x="-1e30" width="1e31" filterUnits="userSpaceOnUse" primitiveUnits="objectBoundingBox"><feGaussianBlur stdDeviation="1e30 0"/><feMorphology radius="1e9"/><feTurbulence baseFrequency="1e9" numOctaves="1e9"/><feTile/></filter><rect width="1" height="1e9" filter="url(#f) blur(1e30px)" transform="rotate(30)"/></svg>`,
+		`<svg><filter id="f" href="#f"><feConvolveMatrix order="64 1" kernelMatrix="1 2" targetX="1e9"/><feDisplacementMap in="a" in2="SourceAlpha" scale="1e30"/><feComposite operator="arithmetic" k1="1e30" k4="-1e30" result="a"/></filter><g filter="url(#f)"><circle r="5"/></g></svg>`,
+		`<svg><filter id="f"><feImage href="#r"/><feSpotLight/><feDiffuseLighting><feSpotLight x="1e30" limitingConeAngle="1e9"/></feDiffuseLighting></filter><filter id="h" href="#f"/><rect id="r" width="9" height="9" filter="url(#h)"/><use href="#r" filter="drop-shadow(1e9px 0 1e9px red) hue-rotate(1e30turn)"/></svg>`,
+		// Images, patterns and markers (ADR-323).
+		`<svg><image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgABhqAAAYagCAYAAACoUgvIAAAADElEQVR4nGNgoAwAAABAAAG3NHzvAAAAAElFTkSuQmCC" width="9"/><image href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cimage href='data:image/svg+xml,%253Csvg/%253E' width='1e30'/%3E%3C/svg%3E" preserveAspectRatio="xMidYMid slice" height="1e-30"/><image href="data:;base64,====" x="1e30"/><image href="../../etc/passwd"/></svg>`,
+		`<svg><pattern id="p" href="#q" width="1e-9" height="1e9" patternTransform="scale(1e30)" viewBox="0 0 1e-30 1"><rect width="1" height="1" fill="url(#q)" stroke="url(#p)"/></pattern><pattern id="q" href="#p" patternUnits="userSpaceOnUse" width="1" height="1"><use href="#r"/></pattern><rect id="r" width="1e9" height="1" fill="url(#p)"/><text fill="url(#q)" stroke="url(#p)">x</text></svg>`,
+		`<svg><marker id="m" markerWidth="1e30" orient="auto-start-reverse" viewBox="0 0 1e-30 1e-30"><path d="M0 0 1 1 2 0 A 1e9 1 0 1 1 3 3 Z Z" marker-mid="url(#n)" fill="context-stroke" stroke="context-fill"/></marker><marker id="n" markerUnits="userSpaceOnUse"><use href="#s" marker-start="url(#m)"/></marker><path id="s" d="M0 0 L1 1 L2 2 L3 3 L4 4 L5 5" style="marker: url(#m)" paint-order="markers stroke" stroke="url(#p)"/></svg>`,
 	} {
 		f.Add([]byte(s))
 	}
 	img := image.NewRGBA(image.Rect(0, 0, 32, 32))
+	fonts := stdFonts()
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 1<<16 {
 			return
@@ -58,7 +73,8 @@ func FuzzParse(f *testing.F) {
 		d.Intrinsic()
 		for _, opts := range []Options{
 			{CurrentColor: gfx.Black},
-			{Root: Root{Fill: Paint{Kind: PaintCurrentColor}, Stroke: Paint{Kind: PaintColor, Color: gfx.White}, StrokeWidth: 2, HasStrokeWidth: true, Color: gfx.White, HasColor: true}},
+			{CurrentColor: gfx.Black, Fonts: fonts},
+			{Fonts: fonts, Root: Root{Fill: Paint{Kind: PaintCurrentColor}, Stroke: Paint{Kind: PaintColor, Color: gfx.White}, StrokeWidth: 2, HasStrokeWidth: true, Color: gfx.White, HasColor: true}},
 		} {
 			b := gfx.NewBuilder()
 			d.Draw(b, gfx.RectXYWH(0, 0, 32, 32), opts)

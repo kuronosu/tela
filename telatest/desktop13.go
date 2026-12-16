@@ -21,7 +21,7 @@ import (
 // isFileDialog reports whether d is a file dialog (not a message box or a
 // popup menu).
 func isFileDialog(d headless.Dialog) bool {
-	return d.Kind != headless.DialogMessageBox && d.Kind != headless.DialogPopupMenu
+	return d.Kind != headless.DialogMessageBox && d.Kind != headless.DialogPopupMenu && d.Kind != headless.DialogPrint
 }
 
 // ---------------------------------------------------------------------

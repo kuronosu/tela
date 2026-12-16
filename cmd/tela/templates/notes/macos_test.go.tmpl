@@ -69,7 +69,8 @@ func TestMacAppMenuBar(t *testing.T) {
 		t.Errorf("app items = %+v, want Settings… on Cmd+,", items)
 	}
 	file := bar[0].Submenu
-	want := [][2]string{{"New Note", "CmdOrCtrl+N"}, {"Open…", "CmdOrCtrl+O"}, {"Save", "CmdOrCtrl+S"}, {"Delete Note", "CmdOrCtrl+Shift+D"}, {"", ""}, {"Close Window", "CmdOrCtrl+W"}}
+	want := [][2]string{{"New Note", "CmdOrCtrl+N"}, {"Open…", "CmdOrCtrl+O"}, {"Save", "CmdOrCtrl+S"}, {"Delete Note", "CmdOrCtrl+Shift+D"}, {"", ""},
+		{"Export as PDF…", "CmdOrCtrl+Shift+E"}, {"Print…", "CmdOrCtrl+P"}, {"", ""}, {"Close Window", "CmdOrCtrl+W"}}
 	if len(file) != len(want) {
 		t.Fatalf("File menu = %+v", file)
 	}

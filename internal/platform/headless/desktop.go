@@ -30,6 +30,7 @@ const (
 	ServiceStartAtLogin                   // SetStartAtLogin, StartsAtLogin (contract v16)
 	ServiceTasks                          // SetTasks (contract v16)
 	ServiceRecentDocuments                // AddRecentDocument, ClearRecentDocuments (contract v16)
+	ServicePrint                          // Print (contract v19)
 	serviceCount
 )
 
@@ -42,9 +43,10 @@ const (
 	DialogPickFolder
 	DialogMessageBox
 	DialogPopupMenu // Window.PopupMenu
+	DialogPrint     // Desktop.Print (contract v19, print.go)
 )
 
-var dialogKindNames = [...]string{"OpenFiles", "SaveFile", "PickFolder", "MessageBox", "PopupMenu"}
+var dialogKindNames = [...]string{"OpenFiles", "SaveFile", "PickFolder", "MessageBox", "PopupMenu", "Print"}
 
 func (k DialogKind) String() string {
 	if int(k) < len(dialogKindNames) {
@@ -53,16 +55,20 @@ func (k DialogKind) String() string {
 	return fmt.Sprintf("DialogKind(%d)", uint8(k))
 }
 
-// Dialog is a file dialog or message box the app asked for.
+// Dialog is a file dialog, message box, popup menu or print dialog the
+// app asked for.
 type Dialog struct {
 	// ID numbers the dialogs of a backend from 1, in request order.
 	ID   int
 	Kind DialogKind
 	// File holds the options of the file dialogs, Message those of a
-	// message box, Popup those of a popup menu.
+	// message box, Popup those of a popup menu, Print the job of a print
+	// dialog (its PDF a copy; Render is the app's, which a test may call
+	// as a rasterizing backend would).
 	File    platform.FileDialogOptions
 	Message platform.MessageBoxOptions
 	Popup   Popup
+	Print   platform.PrintJob
 }
 
 // Popup is a popup menu the app asked for (Window.PopupMenu).
@@ -85,6 +91,9 @@ type DialogResponse struct {
 	// Item is the chosen item of a popup menu: an enabled item without a
 	// submenu, or 0 when the user dismissed the menu.
 	Item platform.MenuItemID
+	// Print is the outcome of a print dialog: Printed with the setup the
+	// user chose, or the zero value when the user canceled.
+	Print platform.PrintResult
 	// Err, if set, is reported instead (a failed dialog).
 	Err error
 }
@@ -234,6 +243,13 @@ func (b *Backend) AnswerDialog(id int, r DialogResponse) {
 
 // checkResponse panics if r is not an answer a real dialog d could give.
 func checkResponse(d Dialog, r DialogResponse) {
+	if d.Kind == DialogPrint {
+		checkPrintResponse(d, r)
+		return
+	}
+	if r.Print != (platform.PrintResult{}) {
+		panic(fmt.Sprintf("headless: dialog %d (%v) answered with a print result", d.ID, d.Kind))
+	}
 	if d.Kind == DialogPopupMenu {
 		if len(r.Paths) > 0 {
 			panic(fmt.Sprintf("headless: dialog %d is a popup menu, answered with paths", d.ID))

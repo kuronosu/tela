@@ -154,7 +154,14 @@ func TestScreenReadsOnlyTheTestWindow(t *testing.T) {
 			return
 		}
 		defer b.Quit()
-		procSetWindowPos.Call(over.hwnd, 0 /* HWND_TOP */, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+		// Above every window that is not topmost, over last. HWND_TOP is not
+		// enough: without the focus, Windows leaves the windows below those
+		// of the application that has it (a CI runner's terminal).
+		for _, w := range []*Window{under, over} {
+			for _, after := range []uintptr{hwndTopmost, hwndNoTopmost} {
+				procSetWindowPos.Call(w.hwnd, after, 0, 0, 0, 0, swpNoMove|swpNoSize|swpNoActivate)
+			}
+		}
 		ur, or := getWindowRect(under.hwnd).image(), getWindowRect(over.hwnd).image()
 		if !ur.Overlaps(or) {
 			t.Fatalf("the windows do not overlap: %v and %v", ur, or)

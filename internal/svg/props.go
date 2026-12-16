@@ -34,6 +34,8 @@ const (
 	pVisibility
 	pClipRule
 	pFontSize
+	pColorInterpFilters
+	pColorInterp
 	// Not inherited.
 	pOpacity
 	pDisplay
@@ -43,6 +45,10 @@ const (
 	pStopOpacity
 	pOverflow
 	pMaskType
+	pFilter
+	pFloodColor
+	pFloodOpacity
+	pLightingColor
 	numProps
 )
 
@@ -55,6 +61,9 @@ var propNames = map[string]prop{
 	"clip-rule": pClipRule, "font-size": pFontSize, "opacity": pOpacity, "display": pDisplay,
 	"clip-path": pClipPath, "mask": pMask, "stop-color": pStopColor, "stop-opacity": pStopOpacity,
 	"overflow": pOverflow, "mask-type": pMaskType,
+	"filter": pFilter, "flood-color": pFloodColor, "flood-opacity": pFloodOpacity,
+	"lighting-color": pLightingColor, "color-interpolation-filters": pColorInterpFilters,
+	"color-interpolation": pColorInterp,
 }
 
 // paintKind is the kind of an SVG <paint>.
@@ -65,6 +74,8 @@ const (
 	paintColor
 	paintCurrent
 	paintURL
+	paintContextFill   // context-fill (context.go)
+	paintContextStroke // context-stroke
 )
 
 // paintDecl is a declared <paint>: none, a color, currentColor, or a
@@ -82,6 +93,12 @@ func parsePaint(s string) (paintDecl, bool) {
 	s = strings.TrimSpace(s)
 	if strings.EqualFold(s, "none") {
 		return paintDecl{kind: paintNone}, true
+	}
+	switch s {
+	case "context-fill":
+		return paintDecl{kind: paintContextFill}, true
+	case "context-stroke":
+		return paintDecl{kind: paintContextStroke}, true
 	}
 	if id, rest, ok := scanFuncIRI(s); ok {
 		p := paintDecl{kind: paintURL, id: id}
@@ -127,8 +144,50 @@ type decls struct {
 	dashes                                              []length // nil: none
 	color, stopColor                                    colorVal
 	hidden, displayNone, overflowVisible, maskTypeAlpha bool
-	clipPath, mask                                      string // "" with the bit set: none
+	clipPath, mask                                      string     // "" with the bit set: none
+	texts                                               []textDecl // text properties (textprops.go)
+
+	// Filters (filter.go): the filter list (nil: none), flood and
+	// lighting colors, and color-interpolation-filters.
+	filter                    []filterItem
+	floodColor, lightingColor colorVal
+	floodOpacity              float32
+	cifSRGB                   bool
+	ciLinear                  bool // color-interpolation: linearRGB
+
+	// Transforms (transform.go): a transform declared in CSS,
+	// transform-origin and transform-box.
+	cssTransform    cssTransform
+	hasCSSTransform bool
+	origin          [2]length
+	hasOrigin       bool
+	fillBox         bool // transform-box
+
+	// maskMode is mask-mode (maskMode*); bg is the root's background-color.
+	maskMode uint8
+	bg       colorVal
+	hasBG    bool
+
+	// mix-blend-mode and isolation (CSS only, as usvg reads them).
+	blend   gfx.BlendMode
+	isolate bool
 }
+
+// blendModes are the values of mix-blend-mode.
+var blendModes = map[string]gfx.BlendMode{
+	"normal": gfx.SrcOver, "multiply": gfx.Multiply, "screen": gfx.Screen, "overlay": gfx.Overlay,
+	"darken": gfx.Darken, "lighten": gfx.Lighten, "color-dodge": gfx.ColorDodge, "color-burn": gfx.ColorBurn,
+	"hard-light": gfx.HardLight, "soft-light": gfx.SoftLight, "difference": gfx.Difference,
+	"exclusion": gfx.Exclusion, "hue": gfx.Hue, "saturation": gfx.Saturation, "color": gfx.ColorBlend,
+	"luminosity": gfx.Luminosity, "plus-lighter": gfx.PlusLighter,
+}
+
+// mask-mode values.
+const (
+	maskModeSource uint8 = iota // match-source: the mask's mask-type
+	maskModeAlpha
+	maskModeLuminance
+)
 
 func (d *decls) has(p prop) bool { return d.set&(1<<p) != 0 }
 
@@ -146,25 +205,104 @@ func declsOf(e *element) *decls {
 	for _, a := range e.attrs {
 		if p, ok := propNames[a.name]; ok {
 			d.declare(p, a.value)
+		} else if a.name == "transform-origin" {
+			d.declareExtra(a.name, a.value)
+		} else if p, ok := textPropNames[a.name]; ok && !p.cssOnly() {
+			d.declareText(p, a.value)
 		}
 	}
 	st, hasStyle := e.attr("style")
 	for _, important := range [2]bool{false, true} {
 		for _, sd := range e.sheet {
 			if sd.important == important {
-				d.declare(propNames[sd.name], sd.value)
+				d.declareAny(sd.name, sd.value)
 			}
 		}
 		if hasStyle {
 			forEachDeclaration(st, func(name, value string, imp bool) {
-				if p, ok := propNames[strings.ToLower(name)]; ok && imp == important {
-					d.declare(p, value)
+				if imp == important {
+					d.declareAny(strings.ToLower(name), value)
 				}
 			})
 		}
 	}
 	e.decl = d
 	return d
+}
+
+// declareAny records a declaration of the property name (a CSS
+// declaration: the font shorthand included).
+func (d *decls) declareAny(name, value string) {
+	if p, ok := propNames[name]; ok {
+		d.declare(p, value)
+	} else if p, ok := textPropNames[name]; ok {
+		d.declareText(p, value)
+	} else if extraProps[name] {
+		d.declareExtra(name, value)
+	} else if name == "font" {
+		d.declareText(numTextProps, value)
+	} else if name == "marker" {
+		// The shorthand is not a presentation attribute (SVG 2, section
+		// 11.6.2).
+		for _, p := range [...]tprop{tMarkerStart, tMarkerMid, tMarkerEnd} {
+			d.declareText(p, value)
+		}
+	}
+}
+
+// declareExtra records a declaration of one of extraProps.
+func (d *decls) declareExtra(name, value string) {
+	switch name {
+	case "transform":
+		if t, ok := parseCSSTransform(value); ok {
+			d.cssTransform, d.hasCSSTransform = t, true
+		}
+	case "transform-origin":
+		if o, ok := parseTransformOrigin(value); ok {
+			d.origin, d.hasOrigin = o, true
+		}
+	case "transform-box":
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "fill-box", "content-box", "stroke-box", "border-box":
+			// The stroke is left out of the last two: their center is the
+			// same.
+			d.fillBox = true
+		case "view-box":
+			d.fillBox = false
+		}
+	case "mask-mode":
+		// A list of layers: an SVG mask is one layer, the first. An
+		// invalid item drops the declaration.
+		var modes []uint8
+		for _, v := range strings.Split(value, ",") {
+			switch strings.TrimSpace(v) {
+			case "alpha":
+				modes = append(modes, maskModeAlpha)
+			case "luminance":
+				modes = append(modes, maskModeLuminance)
+			case "match-source":
+				modes = append(modes, maskModeSource)
+			default:
+				return
+			}
+		}
+		d.maskMode = modes[0]
+	case "mix-blend-mode":
+		if m, ok := blendModes[strings.TrimSpace(value)]; ok {
+			d.blend = m
+		}
+	case "isolation":
+		switch strings.TrimSpace(value) {
+		case "isolate":
+			d.isolate = true
+		case "auto":
+			d.isolate = false
+		}
+	case "background-color":
+		if c, ok := parseColor(value); ok {
+			d.bg, d.hasBG = c, true
+		}
+	}
 }
 
 // forEachDeclaration splits a declaration block (a style attribute) into
@@ -238,6 +376,10 @@ func (d *decls) declare(p prop, value string) {
 	case pStrokeDashoffset:
 		d.dashOffset, ok = parseLength(value)
 	case pFontSize:
+		if f, named := namedFontSize(value); named {
+			d.fontSize = length{float32(f), uScale}
+			break
+		}
 		d.fontSize, ok = parseLength(value)
 		ok = ok && d.fontSize.v >= 0
 	case pStrokeLinecap:
@@ -301,6 +443,32 @@ func (d *decls) declare(p prop, value string) {
 			d.maskTypeAlpha = false
 		case "alpha":
 			d.maskTypeAlpha = true
+		default:
+			ok = false
+		}
+	case pFilter:
+		d.filter, ok = parseFilterList(value)
+	case pFloodColor:
+		d.floodColor, ok = parseColor(value)
+	case pLightingColor:
+		d.lightingColor, ok = parseColor(value)
+	case pFloodOpacity:
+		d.floodOpacity, ok = parseAlpha(value)
+	case pColorInterp:
+		switch value {
+		case "linearRGB":
+			d.ciLinear = true
+		case "sRGB", "auto":
+			d.ciLinear = false
+		default:
+			ok = false
+		}
+	case pColorInterpFilters:
+		switch value {
+		case "sRGB":
+			d.cifSRGB = true
+		case "linearRGB", "auto":
+			d.cifSRGB = false
 		default:
 			ok = false
 		}
@@ -385,15 +553,21 @@ type style struct {
 	fontSize                   float32
 	rootFontSize               float32
 	fromRoot                   uint8
+	cifSRGB                    bool // color-interpolation-filters: sRGB
+	ciLinear                   bool // color-interpolation: linearRGB
 
 	// Not inherited.
 	opacity                      float32
 	displayNone, overflowVisible bool
 	maskTypeAlpha                bool
+	maskMode                     uint8
 	clipPath, mask               string
 	hasClipPath, hasMask         bool
 	stopColor                    colorVal
 	stopOpacity                  float32
+	filter                       []filterItem // nil: none
+	floodColor, lightingColor    colorVal
+	floodOpacity                 float32
 }
 
 // initialStyle is the style the root inherits from: the initial values.
@@ -411,6 +585,9 @@ func initialStyle() style {
 		opacity:       1,
 		stopColor:     colorVal{c: gfx.Black},
 		stopOpacity:   1,
+		floodColor:    colorVal{c: gfx.Black},
+		floodOpacity:  1,
+		lightingColor: colorVal{c: gfx.White},
 	}
 }
 
@@ -422,8 +599,10 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	s := *parent
 	// Non-inherited properties start from their initial values.
 	s.opacity, s.displayNone, s.overflowVisible, s.maskTypeAlpha = 1, false, false, false
+	s.maskMode = d.maskMode
 	s.clipPath, s.mask, s.hasClipPath, s.hasMask = "", "", false, false
 	s.stopColor, s.stopOpacity = colorVal{c: gfx.Black}, 1
+	s.filter, s.floodColor, s.floodOpacity, s.lightingColor = nil, colorVal{c: gfx.Black}, 1, colorVal{c: gfx.White}
 
 	own := func(p prop) bool { return d.has(p) && !d.inherits(p) }
 	fromRoot := func(p prop, bit uint8) {
@@ -435,6 +614,8 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 		switch d.fontSize.u {
 		case uPercent:
 			s.fontSize = float32(float64(d.fontSize.v) * float64(parent.fontSize) / 100)
+		case uScale:
+			s.fontSize = float32(float64(d.fontSize.v) * float64(parent.fontSize))
 		default:
 			s.fontSize = d.fontSize.resolve(axisX, viewport{}, parent.fonts())
 		}
@@ -497,6 +678,12 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 	if own(pVisibility) {
 		s.hidden = d.hidden
 	}
+	if own(pColorInterp) {
+		s.ciLinear = d.ciLinear
+	}
+	if own(pColorInterpFilters) {
+		s.cifSRGB = d.cifSRGB
+	}
 	// Non-inherited: own value, or the parent's for inherit.
 	pick := func(p prop) (mine, inh bool) { return own(p), d.has(p) && d.inherits(p) }
 	if m, i := pick(pOpacity); m {
@@ -538,6 +725,26 @@ func cascade(d *decls, parent *style, isRoot bool) style {
 		s.stopOpacity = d.stopOpacity
 	} else if i {
 		s.stopOpacity = parent.stopOpacity
+	}
+	if m, i := pick(pFilter); m {
+		s.filter = d.filter
+	} else if i {
+		s.filter = parent.filter
+	}
+	if m, i := pick(pFloodColor); m {
+		s.floodColor = d.floodColor
+	} else if i {
+		s.floodColor = parent.floodColor
+	}
+	if m, i := pick(pFloodOpacity); m {
+		s.floodOpacity = d.floodOpacity
+	} else if i {
+		s.floodOpacity = parent.floodOpacity
+	}
+	if m, i := pick(pLightingColor); m {
+		s.lightingColor = d.lightingColor
+	} else if i {
+		s.lightingColor = parent.lightingColor
 	}
 	return s
 }

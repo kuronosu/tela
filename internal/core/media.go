@@ -27,7 +27,11 @@ import (
 // (SrcBytes) or a file of any fs.FS (SrcFS). An Icon (style.KindSVG)
 // takes the text of an SVG document (IconSrc). The format is detected by
 // content: PNG, JPEG, GIF (its first frame) and WebP are decoded into a
-// gfx.Image; SVG is parsed into an svg.Doc and stays vector.
+// gfx.Image; SVG is parsed into an svg.Doc and stays vector. The images
+// a document refers to are its data: URLs and, for a document read from a
+// file system (SrcPath, SrcFS), the files of that file system relative to
+// its path (ADR-323); a document given as bytes or text resolves only
+// data: URLs.
 //
 // Decoding happens once per content, when the element is mounted or its
 // source changes (not when it is painted): the result is cached by
@@ -205,7 +209,7 @@ func rasterAsset(img *gfx.Image) *imageAsset {
 
 // docAsset returns the asset of an SVG document parsed from srcLen bytes.
 func docAsset(doc *svg.Doc, srcLen int) *imageAsset {
-	return &imageAsset{doc: doc, cost: 16 * srcLen}
+	return &imageAsset{doc: doc, cost: 16*srcLen + doc.ImageBytes()}
 }
 
 // natural returns the natural width and height of the image (0 when it
@@ -240,10 +244,16 @@ func (a *imageAsset) size() (w, h float32) {
 }
 
 // decodeAsset decodes PNG, JPEG, GIF (first frame), WebP or SVG data,
-// recognized by their content.
-func decodeAsset(data []byte) (*imageAsset, error) {
+// recognized by their content. An SVG document read from a file system
+// resolves the images it refers to there, relative to its own path
+// (svg.FSResolver; fsys nil for bytes: only data: URLs then).
+func decodeAsset(data []byte, fsys fs.FS, name string) (*imageAsset, error) {
 	if isSVG(data) {
-		doc, err := svg.Parse(data)
+		var opts svg.ParseOptions
+		if fsys != nil {
+			opts.Resolve = svg.FSResolver(fsys, name)
+		}
+		doc, err := svg.ParseWith(data, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -338,7 +348,7 @@ func loadSource(s *srcSpec) (*imageAsset, error) {
 		if len(s.data) == 0 {
 			return nil, errors.New("SrcBytes got no data")
 		}
-		a, err := cachedMedia(sha256.Sum256(s.data), func() (*imageAsset, error) { return decodeAsset(s.data) })
+		a, err := cachedMedia(sha256.Sum256(s.data), func() (*imageAsset, error) { return decodeAsset(s.data, nil, "") })
 		if err != nil {
 			return nil, fmt.Errorf("the %d bytes of SrcBytes cannot be decoded: %v", len(s.data), err)
 		}
@@ -356,7 +366,7 @@ func loadSource(s *srcSpec) (*imageAsset, error) {
 			if err != nil {
 				return nil, fmt.Errorf("%q in %s: %v", s.path, describeFS(s.fsys), err)
 			}
-			a, err := decodeAsset(data)
+			a, err := decodeAsset(data, s.fsys, p)
 			if err != nil {
 				return nil, fmt.Errorf("%q in %s cannot be decoded: %v", s.path, describeFS(s.fsys), err)
 			}
@@ -572,8 +582,9 @@ func (t *Tree) markMediaPaint(b *Box) {
 
 // svgOptions returns the options of the SVG document of bx: its text
 // color (with the TextColorFn that reaches it) as currentColor, as the
-// root's color too when the element sets its own text color, and the
-// fill, stroke and stroke width of its style as root overrides.
+// root's color too when the element sets its own text color, the fill,
+// stroke and stroke width of its style as root overrides, and the app's
+// fonts for the document's text.
 func (p *painter) svgOptions(bx *Box) svg.Options {
 	cs := bx.pcs
 	cur := cs.Text.Color
@@ -582,7 +593,7 @@ func (p *painter) svgOptions(bx *Box) svg.Options {
 			cur = c
 		}
 	}
-	o := svg.Options{CurrentColor: cur}
+	o := svg.Options{CurrentColor: cur, Fonts: p.t.fonts, FontsGen: p.t.fontsGen}
 	if cs.TextColorSet || cs.HasTextColorFn() {
 		o.Root.Color, o.Root.HasColor = cur, true
 	}

@@ -254,7 +254,7 @@ func (r *Renderer) cachedGlyph(run *glyphRun, id gfx.GlyphID, gb gfx.Rect, lx, l
 // pixels and a nil mask if nothing is covered.
 func (r *Renderer) glyphMask(p gfx.Path, sx, sy float32, ox float64) (image.Rectangle, []uint8) {
 	m := gfx.Affine{sx, 0, 0, sy, float32(ox), 0} // ox is a multiple of 1/4: exact
-	tol, ok := flattenTolerance(&m)
+	tol, ok := PathTolerance(&m)
 	if !ok {
 		return image.Rectangle{}, nil
 	}

@@ -104,17 +104,26 @@ type resources struct {
 	targetBytes int64
 	nextTarget  int
 
-	paths   pathTable
+	paths pathTable
+	// graphs keeps the results of layers of filter graphs (graphcache.go).
+	graphs  graphCache
 	styles  map[uint64][]*styleRec
 	shapes  map[coverKey]*coverShape
 	maskIDs map[maskDef]*maskID
 	nextID  uint64
+	// edgeBytes is the memory of the shapes kept as edges, and swept the
+	// last frame that dropped shapes to make room for one (roomForEdges).
+	edgeBytes int64
+	swept     uint64
 
 	masker raster.Masker
+	// edge is the scratch of the shapes drawn from their edges (edges.go).
+	edge edgeScratch
 	// Scratch for rasterizing tiles, and for cutting a shape into pieces.
 	tmp, tmp2 []uint8
 	cells     []uint8
 	rectBuf   []image.Rectangle
+	runs      [2][]pieceRun
 }
 
 func (r *resources) init(l Limits) {
@@ -159,7 +168,7 @@ func (r *resources) endFrame() {
 		if s.used > r.mark {
 			s.idle = 0
 		} else if s.idle++; s.idle > idleFrames {
-			delete(r.shapes, k)
+			r.dropShape(k, s)
 		}
 	}
 	for k, m := range r.maskIDs {
@@ -187,6 +196,7 @@ func (r *resources) endFrame() {
 		}
 	}
 	r.paths.endFrame(r.mark)
+	r.graphs.endFrame(r, r.mark)
 	r.endFrameTargets(r.mark)
 	r.masker.EndFrame()
 	r.mark = r.frame
@@ -197,6 +207,7 @@ func (r *resources) endFrame() {
 	}
 	if cap(r.cells) > 1<<16 {
 		r.cells = nil
+		r.runs = [2][]pieceRun{}
 	}
 }
 
@@ -381,15 +392,27 @@ func samePath(a, b gfx.Path) bool {
 // pathID returns the number of p's content.
 func (r *resources) pathID(p gfx.Path) uint64 {
 	h := hashPath(p)
-	for _, rec := range r.paths.byHash[h] {
-		if samePath(rec.path, p) {
-			rec.used = r.frame
-			return rec.id
-		}
+	if id, ok := r.pathOf(h, p); ok {
+		return id
 	}
 	rec := &pathRec{id: r.newID(), path: p, used: r.frame}
 	r.paths.byHash[h] = append(r.paths.byHash[h], rec)
 	return rec.id
+}
+
+// knownPath returns the number of p's content, if it has one.
+func (r *resources) knownPath(p gfx.Path) (uint64, bool) { return r.pathOf(hashPath(p), p) }
+
+// pathOf returns the number of p's content, whose hash is h, if it has
+// one.
+func (r *resources) pathOf(h uint64, p gfx.Path) (uint64, bool) {
+	for _, rec := range r.paths.byHash[h] {
+		if samePath(rec.path, p) {
+			rec.used = r.frame
+			return rec.id, true
+		}
+	}
+	return 0, false
 }
 
 type styleRec struct {
