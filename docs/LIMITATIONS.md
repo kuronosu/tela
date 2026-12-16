@@ -80,7 +80,7 @@ This session gates v1.0's "macOS supported". Items a phase adds after the sessio
 The VM has no GPU and runs at scale 1.
 
 - [ ] Scales above 1 (per-monitor DPI), the UIA bridge's bounding rectangles included
-- [ ] Printing (ADR-327): live `TestLivePrintCancel`; several pages to Microsoft Print to PDF with copies, ranges, landscape; no printer installed
+- [ ] Printing (ADR-327): copies and page ranges; no printer installed
 - [ ] Narrator on `login` (NVDA is checked; Narrator keeps no speech log)
 - [ ] Windows 11 rounded corners and Mica (the VM draws square corners and a solid backdrop); a frameless window with a client-area backdrop extends its DWM frame, which may hide the snap layouts flyout again
 - [ ] The tray and notification icons' alpha, by eye
