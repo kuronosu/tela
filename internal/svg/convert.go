@@ -369,7 +369,9 @@ func init() {
 	}
 }
 
-// conditionsPass evaluates the conditional processing attributes of e.
+// conditionsPass evaluates the conditional processing attributes of e
+// (ported, with svgFeatures, from usvg 0.51.0's parser/switch.rs; Copyright
+// 2018 the Resvg Authors, Apache-2.0 OR MIT).
 func conditionsPass(e *element) bool {
 	if _, ok := e.attr("requiredExtensions"); ok {
 		return false

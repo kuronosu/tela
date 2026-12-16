@@ -327,7 +327,8 @@ func (m *maskRes) setMode(mode uint8) {
 // linearRGBGraph returns a filter graph over region r that turns sRGB
 // colors into linearRGB ones: a component transfer whose table holds the
 // conversion of every 8-bit value (resvg's SRGB_TO_LINEAR_RGB_TABLE,
-// rounded to 8 bits likewise).
+// rounded to 8 bits likewise; resvg 0.51.0's mask.rs, Copyright 2019 the
+// Resvg Authors, Apache-2.0 OR MIT).
 func linearRGBGraph(r gfx.Rect) *gfx.FilterGraph {
 	linearRGBOnce.Do(func() {
 		linearRGBTable = make([]float32, 256)

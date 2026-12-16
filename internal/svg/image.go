@@ -460,7 +460,9 @@ func (c *conv) imageSampling(e *element) gfx.Sampling {
 }
 
 // fitImage places the image d in the viewport vp following a (usvg's
-// fit_view_box and aligned_pos): a sliced image is clipped to vp.
+// fit_view_box and aligned_pos): a sliced image is clipped to vp. Ported
+// from usvg 0.51.0 (parser/image.rs, tree/geom.rs; Copyright 2018 the Resvg
+// Authors, Apache-2.0 OR MIT).
 func fitImage(d *imageData, vp gfx.Rect, a aspect) (*imageNode, bool) {
 	x, y, w, h := vp.X0, vp.Y0, vp.Width(), vp.Height()
 	fw, fh := w, h
