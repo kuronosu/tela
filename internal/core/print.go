@@ -358,6 +358,7 @@ func Paginate(root Node, opts PrintOptions) ([]PrintPage, error) {
 		// perf: records the whole document again; only the lists of
 		// these boxes need it.
 		p := painter{t: t, scale: float64(t.scale)}
+		t.pr.runs = nil
 		t.recordAll(&p)
 	}
 	m := opts.Margin
@@ -507,6 +508,8 @@ type printState struct {
 	// stitch holds the boxes split across pages whose backgrounds, masks
 	// or outlines are painted per fragment (stitches).
 	stitch map[*Box]*stitch
+	// runs are the lists of the runs of children (recordRun).
+	runs []*gfx.DisplayList
 	// page is the page being composed, cur the slice of the document being
 	// composed, fx what the open bracket markers pushed (composeDecor),
 	// innermost last.
@@ -626,6 +629,7 @@ const (
 	markClose          // closes the innermost one opened
 	markBody           // the whole box (printAbs), or what its filters apply to (spill)
 	markFill           // the same in a fill: the index is of printSource.fills
+	markRun            // a run of children (recordRun): the index is of printState.runs
 	markKinds   = 8
 )
 
@@ -667,6 +671,49 @@ func (p *painter) recordApart(paint func()) *gfx.DisplayList {
 	dl := p.b.Finish()
 	p.b, p.apart = b, false
 	return dl
+}
+
+// recordRun records what paint records, the painting of a run of the
+// children of a box, in a list of its own, a marker in the one being
+// recorded: the pages that show nothing of it skip it whole (appendPrinted),
+// so that a page does not look at every command of a long table.
+func (p *painter) recordRun(paint func()) {
+	pr, b := p.t.pr, p.b
+	p.b = gfx.NewBuilder()
+	paint()
+	pr.runs = append(pr.runs, p.b.Finish())
+	p.b = b
+	b.Marker(printDecorMark | uint32(len(pr.runs)-1)*markKinds | markRun)
+}
+
+// upright reports whether no transform applies to the children of bx (nil:
+// the window's). In a transform, what AppendList drops is not what the
+// bounds of a list say: it cuts the bounding boxes of a rotated command and
+// of the clips around it apart.
+func (bx *Box) upright() bool {
+	for ; bx != nil; bx = bx.parent {
+		if !bx.pcs.Transform.IsIdentity() || deferredLayer(bx) {
+			return false
+		}
+	}
+	return true
+}
+
+// appendPrinted appends dl, a list of a printed tree whose blocks and
+// brackets are closed in it and that no transform applies to (upright), to
+// the page being composed, unless the clip there (the slice's) holds nothing
+// of its bounds: every command would be dropped. A list with a marker out of
+// any clip is unbounded, so it is never skipped.
+func (t *Tree) appendPrinted(dl *gfx.DisplayList) {
+	b := t.lay.comp
+	// The clip is the Builder's, which drops the empty block. The pixel
+	// around is for the rounding of the bounds (the reach of filters).
+	b.PushClipRect(dl.Bounds().Outset(1))
+	hidden := b.Hidden()
+	b.PopClip()
+	if !hidden {
+		b.AppendList(dl, t.lay.marker)
+	}
 }
 
 // onPage returns the decorations (or the outline) of d, a box split across
@@ -722,6 +769,10 @@ func (t *Tree) composeDecor(id uint32) {
 			t.composeSpill(s.d, sl.src)
 			t.lay.comp.PopTransform()
 		}
+		return
+	}
+	if kind == markRun {
+		t.appendPrinted(pr.runs[i])
 		return
 	}
 	if i >= len(pr.geom.decors) {
@@ -1587,7 +1638,7 @@ func (g *pageGeom) cutIn(f *pageFlow, a flowAt, room float32, open bool) (*flowC
 		// A forced break inside an item of a row ends the item there, as
 		// Chromium breaks it: the row breaks at the page's end, each other
 		// item where it may, unless a forced break of f comes first.
-		b := g.cutRow(f, r, top, limit, false)
+		b := g.cutRow(f, r, top, limit)
 		return &flowCut{f: f, top: top, end: b.end, brk: b.brk}, b.next, true, false
 	}
 	if !forced && f.y1 <= limit+printEps {
@@ -1717,7 +1768,7 @@ func (g *pageGeom) pick(f *pageFlow, gaps []gap, forced bool, top, limit float32
 	}
 	var inside flowBreak
 	if row != nil {
-		inside = g.cutRow(f, row, top, limit, true)
+		inside = g.cutRow(f, row, top, limit)
 	}
 	for _, avoid := range [2]bool{false, true} {
 		if inside.ok && inside.avoided == avoid {
@@ -1740,9 +1791,7 @@ func (g *pageGeom) pick(f *pageFlow, gaps []gap, forced bool, top, limit float32
 		}
 	}
 	if row != nil {
-		b := g.cutRow(f, row, top, limit, false)
-		b.ok = false
-		return b
+		return inside
 	}
 	if y, ok := g.pushed(f, top, limit); ok {
 		return flowBreak{end: y, next: &flowAt{y: y}}
@@ -1775,12 +1824,12 @@ func (g *pageGeom) pushed(f *pageFlow, top, limit float32) (float32, bool) {
 // a flex line or a grid row (parallel flows), and the page's part of f
 // ends at limit (the row's fragment fills the page). An item that starts
 // after the row's line and cannot break where it may, or only where it
-// avoids, goes whole to the next page. With strict, every other item must
-// end on the page or break where it may (one that cannot, a monolithic
-// item taller than what is left, moves the row to the next page); the
-// break is avoided when an item's is, or when a box of f with
-// break-inside: avoid goes on across the row.
-func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32, strict bool) flowBreak {
+// avoids, goes whole to the next page. The break is ok when every other
+// item ends on the page or breaks where it may (one that cannot, a
+// monolithic item taller than what is left, moves the row to the next page
+// when a gap fits: pick), and avoided when an item's is, or when a box of f
+// with break-inside: avoid goes on across the row.
+func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32) flowBreak {
 	y0, line := max(row.y0, top), max(row.line, top)
 	rc := &rowCut{row: row, items: make([]*flowCut, len(row.items))}
 	nexts := make([]*flowAt, len(row.items))
@@ -1797,9 +1846,6 @@ func (g *pageGeom) cutRow(f *pageFlow, row *pageRow, top, limit float32, strict 
 			// there), as Chromium breaks before it: its part shows nothing
 			// of it.
 			sub, next, ok, av = &flowCut{f: it, top: y0, end: it.y0}, &flowAt{y: it.y0}, true, false
-		}
-		if strict && !ok {
-			return flowBreak{}
 		}
 		b.ok, b.avoided = b.ok && ok, b.avoided || av
 		rc.items[k], nexts[k] = sub, next
@@ -3022,12 +3068,16 @@ func (f *pageFlow) findGaps() []gap {
 			out[i].avoid = true
 		}
 	}
-	// perf: gaps times break-inside boxes; a sweep would be linear.
 	for _, s := range f.inside {
-		for i := range out {
-			if gp := &out[i]; gp.g0 > s.y0+printEps && gp.g1 < s.y1-printEps {
-				gp.avoid = true
+		// The gaps inside it, in order: the first one, up to its end.
+		i, _ := slices.BinarySearchFunc(out, s.y0+printEps, func(gp gap, y float32) int {
+			if gp.g0 > y {
+				return 1
 			}
+			return -1
+		})
+		for ; i < len(out) && out[i].g1 < s.y1-printEps; i++ {
+			out[i].avoid = true
 		}
 	}
 	return out

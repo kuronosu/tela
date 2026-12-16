@@ -1190,6 +1190,16 @@ func (p *painter) innerBody(bx *Box) {
 		if bx.pcs.Visibility == style.VisibilityVisible {
 			p.paintContent(bx)
 		}
+		if bx.runs != nil && p.t.pr != nil && bx.upright() {
+			for kids := range slices.Chunk(bx.kids, aggChunk) {
+				p.recordRun(func() {
+					for _, k := range kids {
+						p.paintFlow(k)
+					}
+				})
+			}
+			return
+		}
 		if bx.runs == nil || !p.cull {
 			for _, k := range bx.kids {
 				p.paintFlow(k)

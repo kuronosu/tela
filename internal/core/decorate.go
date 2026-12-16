@@ -571,17 +571,27 @@ func hasOutline(cs *style.ComputedStyle) bool {
 // document its page shows; a page's fill below its part (p.page) holds
 // its own.
 func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
+	// More than the outline reaches out of a fragment: its offset (a negative
+	// one, larger than the fragment, turns the outline inside out, past its
+	// edges) and width, snapped, and the bounds of its dashes (strokeSide: a
+	// stroke's bounds hold its miters).
+	reach := max(cs.Outline.Offset, -cs.Outline.Offset) + 3*cs.Outline.Width + 5
 	for i, part := range s.parts {
 		if !part.on(p.page) {
 			continue
 		}
+		// Upright, as the clip is: a page that shows nothing of the box has an
+		// end before its start.
+		vis := s.shown(i).Abs()
 		if p.page == 0 {
-			p.b.PushClipRect(s.shown(i))
+			p.b.PushClipRect(vis)
 		}
 		for j := range s.parts {
-			// perf: every fragment on every page; only those next to the
-			// page's own reach into it.
-			if g := p.geomOf(cs, fragRect(s, j, part.top)); !g.border.Rect.Empty() {
+			r := fragRect(s, j, part.top)
+			if p.page == 0 && !r.Outset(reach).Intersects(vis) {
+				continue // clipped whole
+			}
+			if g := p.geomOf(cs, r); !g.border.Rect.Empty() {
 				p.paintOutlineOf(cs, &g)
 			}
 		}
