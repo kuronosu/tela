@@ -61,6 +61,8 @@ func Print(doc *tela.Document, done func(PrintResult, error), opts ...DialogOpti
 		panic("desktop.Print(doc, nil): pass the function that receives the outcome, such as desktop.Print(doc, func(r desktop.PrintResult, err error) { ... })")
 	case doc == nil:
 		panic("desktop.Print(nil, ...): pass a document made by tela.Paginate")
+	case doc.Pages() == 0:
+		panic("desktop.Print(doc, ...): the document has no pages; pass a document made by tela.Paginate")
 	}
 	c := dialogOptions("Print", opts)
 	d, err := running("Print")
