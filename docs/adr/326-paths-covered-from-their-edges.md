@@ -7,6 +7,8 @@
 
 A filled path, or a stroked line, whose polygon flattened and snapped like the rasterizer's is monotone along x or y (one run up and one down that do not cross, tested exactly in integers) skips the coverage atlas: the quad shader sums, per pixel, the signed area right of each edge, read from a storage buffer of edges. Large shapes are cut like atlas pieces; a line's quad is a parallelogram along it. Nothing is cached, rasterized on the CPU or uploaded. Other paths keep the atlas.
 
+Amended 2026-12-15: a monotone polygon of more than 64 edges keeps its pieces as ADR-333's shapes do. A canvas's dots and links, thousands a frame and never drawn again, have fewer; the smooth line of a chart has a thousand, and cutting it again cost 0.65 ms of every frame that drew it (now 0.02).
+
 ## Why
 
 An animated canvas makes new paths every frame: at 2400x1900, examples/canvas spent its GPU frames aging thousands of unused atlas entries, rasterizing on the CPU and uploading 419 pictures (p50: RTX 8.9 ms, UHD 12.5 ms, CPU rasterizer 3.2 ms; after: 1.2 and 2.4 ms). Such a polygon has winding 0 or ±1, so the sum is the exact area under either rule and the union coverage of ADR-325: within two levels of the rasterizer's.
