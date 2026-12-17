@@ -10,7 +10,7 @@ import "time"
 // The window-scoped events are delivered with the Window they belong to.
 // App-scoped events ([WakeEvent], [SettingsEvent], [NotificationEvent],
 // [TrayEvent], [ShortcutEvent], [ShortcutStatusEvent], [LaunchEvent],
-// [QuitRequestedEvent], [AppMenuEvent]) are delivered with a nil Window.
+// [QuitRequestedEvent], [AppMenuEvent], [MediaSessionEvent]) are delivered with a nil Window.
 type Event interface {
 	isEvent()
 }
@@ -460,6 +460,7 @@ func (ShortcutStatusEvent) isEvent() {}
 func (LaunchEvent) isEvent()         {}
 func (AppMenuEvent) isEvent()        {}
 func (QuitRequestedEvent) isEvent()  {}
+func (MediaSessionEvent) isEvent()   {}
 func (WindowStateEvent) isEvent()    {}
 func (NotificationEvent) isEvent()   {}
 func (TrayEvent) isEvent()           {}
