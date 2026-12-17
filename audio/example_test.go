@@ -99,6 +99,45 @@ func ExampleUsePlayer() {
 	// Output: true
 }
 
+// A queue that starts silent. A song that is chosen, and the one after a song
+// that ends, is another turn, and the effect of the turn plays it, also when it is
+// the same song again. The effect is after UsePlayer, which has loaded the source
+// by then.
+func ExampleUsePlayer_queue() {
+	t := &exampleT{}
+	defer t.close()
+	songs := []audio.Source{audio.Bytes(tone(3)), audio.Bytes(tone(2)), audio.Bytes(tone(2))}
+
+	queue := func() tela.Node {
+		type turn struct{ song, n int } // n counts them, 0 before the first
+		now, setNow := tela.UseState(turn{})
+		play := func(song int) { setNow.Set(turn{song % len(songs), now.n + 1}) }
+
+		p := audio.UsePlayer(songs[now.song], audio.OnEnded(func() { play(now.song + 1) }))
+		tela.UseEffectDo(func() {
+			if now.n > 0 {
+				p.Seek(0) // the same song may be playing
+				p.Play()
+			}
+		}, now.n)
+
+		return Div(Map([]int{0, 1, 2}, func(i int) tela.Node {
+			return Button(Key(i), OnClick(func() { play(i) }), Textf("Song %d", i+1))
+		}), P(Textf("Song %d, paused: %v", now.song+1, p.Paused.Get())))
+	}
+
+	app := telatest.MountFunc(t, queue)
+	app.ExpectText("Song 1, paused: true")
+	app.Click(telatest.ByRole("button", "Song 2"))
+	app.ExpectText("Song 2, paused: false")
+	app.Advance(2500 * time.Millisecond)
+	app.ExpectText("Song 3, paused: false") // the same sound as the second
+	app.Advance(2 * time.Second)
+	app.ExpectText("Song 1, paused: false")
+	fmt.Println(len(app.Audio().Sounds()), "streams")
+	// Output: 2 streams
+}
+
 // A synthesizer: the notes are made as they are heard.
 func ExampleOpenOutput() {
 	t := &exampleT{}

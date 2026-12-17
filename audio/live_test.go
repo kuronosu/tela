@@ -395,3 +395,95 @@ func livePlayer(t *testing.T, on liveSound, rate int) {
 		t.Errorf("OnEnded came %v before the silence", d)
 	}
 }
+
+// TestLiveShortSound plays sounds that end before the server says where its
+// stream is, such as the click of a button: each is heard, the first one too.
+func TestLiveShortSound(t *testing.T) {
+	if os.Getenv("TELA_LIVE") == "" {
+		t.Skip("a live test: set TELA_LIVE=1 on a machine with sound")
+	}
+	const ms = time.Millisecond
+	on := openLive(t)
+	sys := system.New(auto.Open)
+	defer func() {
+		sys.End()
+		time.Sleep(200 * ms)
+	}()
+	for _, length := range []time.Duration{10 * ms, 60 * ms, 150 * ms} {
+		f := Format{Rate: on.rate, Channels: 1}
+		tone := make([]float32, f.Frames(length))
+		for i := range tone {
+			tone[i] = float32(on.amp * math.Sin(2*math.Pi*600*float64(i)/float64(on.rate)))
+		}
+		var file bytes.Buffer
+		e, err := NewEncoder(&file, WAV, f)
+		if err == nil {
+			err = errors.Join(e.Write(tone), e.Close())
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p *Player
+		ended := 0
+		b := headless.New(headless.Options{})
+		host, err := core.NewHost(b, core.Options{
+			Services: map[any]any{system.Key: sys},
+			Root: tela.C(func() tela.Node {
+				p = UsePlayer(Bytes(file.Bytes()), OutputDevice(on.device), OnEnded(func() { ended++ }))
+				return nil
+			}),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		drv, err := sys.Acquire("Tela tests", "dev.telaui.tests")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mu sync.Mutex
+		loud := 0 // samples
+		channels := 1
+		in, err := on.listen(drv, func(s []float32) {
+			mu.Lock()
+			defer mu.Unlock()
+			for i := 0; i < len(s); i += channels {
+				if math.Abs(float64(s[i])) > on.amp/10 {
+					loud++
+				}
+			}
+		})
+		if err != nil {
+			t.Skipf("nothing to listen with: %v", err)
+		}
+		channels = in.Format().Channels
+		silence, err := drv.OpenOutput(device.Config{Device: on.device, Latency: 50 * ms, Name: "silence", Process: func([]float32) {}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		silence.Start()
+		in.Start()
+		for i := range 3 {
+			mu.Lock()
+			loud = 0
+			mu.Unlock()
+			p.Seek(0)
+			p.Play()
+			for end := time.Now().Add(700 * ms); time.Now().Before(end); time.Sleep(5 * ms) {
+				b.Wake()
+				b.Advance(5 * ms)
+				b.Drain(host)
+			}
+			mu.Lock()
+			heard := time.Duration(float64(loud) / float64(in.Format().Rate) * float64(time.Second))
+			mu.Unlock()
+			// A sine is above a tenth of its peak 94% of the time.
+			if heard < length*8/10 || ended != i+1 {
+				t.Errorf("a sound of %v, time %d: %v of it was heard, ended %d times (error %v)", length, i+1, heard, ended, p.Err.Latest())
+			}
+		}
+		host.Tree().Unmount()
+		in.Close()
+		silence.Close()
+		sys.Release()
+	}
+}

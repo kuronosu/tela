@@ -44,7 +44,7 @@ func TestDevStateOfAPlayer(t *testing.T) {
 	long, other := encoded(t, audio.WAV, mono, sine(4*time.Second, 440)), encoded(t, audio.WAV, mono, sine(time.Second, 440))
 	src := audio.Bytes(long)
 	view := func() tela.Node {
-		p = audio.UsePlayer(src, audio.Autoplay())
+		p = audio.UsePlayer(src, audio.Autoplay(true))
 		return P(TextFn(func() string { return p.Tags.Get().Title }))
 	}
 	root := tela.C(view)

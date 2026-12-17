@@ -254,7 +254,7 @@ func TestMediaSessionFollowsThePlayer(t *testing.T) {
 func TestMediaSessionLoopJumps(t *testing.T) {
 	src := audio.Bytes(encoded(t, audio.WAV, mono, sine(10*time.Second, 440)))
 	app := telatest.Mount(t, tela.C(func() tela.Node {
-		p := audio.UsePlayer(src, audio.Loop(true), audio.Autoplay())
+		p := audio.UsePlayer(src, audio.Loop(true), audio.Autoplay(true))
 		audio.UseMediaSession(audio.MediaSession{Player: p})
 		return Div(Text("loop"))
 	}))
@@ -380,7 +380,7 @@ func TestMediaSessionCostsNothingWhilePlaying(t *testing.T) {
 	src := audio.Bytes(encoded(t, audio.WAV, mono, sine(time.Minute, 440)))
 	with := func(session bool) (telatest.Stats, int) {
 		app := telatest.Mount(t, tela.C(func() tela.Node {
-			p := audio.UsePlayer(src, audio.Autoplay())
+			p := audio.UsePlayer(src, audio.Autoplay(true))
 			if session {
 				audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: func() {}})
 			}
