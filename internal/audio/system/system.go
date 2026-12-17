@@ -47,6 +47,8 @@ type System struct {
 	ended   bool
 	members []Member
 
+	holds map[*byte]func() bool // Hold
+
 	working atomic.Int64
 	test    bool
 	outside map[*byte]time.Time // Outside, since when, in a test
@@ -216,6 +218,57 @@ func (s *System) End() {
 	}
 }
 
+// Hold says, until done is called, that something has work left when the app
+// ends: while ending reports it, [System.Rest] waits.
+func (s *System) Hold(ending func() bool) (done func()) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.holds == nil {
+		s.holds = map[*byte]func() bool{}
+	}
+	k := new(byte)
+	s.holds[k] = ending
+	return func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		delete(s.holds, k)
+	}
+}
+
+// How long Rest waits for a fade, which takes the latency of its device, and for
+// what Hold says.
+const (
+	fadeLimit = 300 * time.Millisecond
+	holdLimit = 2 * time.Second
+)
+
+// Rest waits, when the app ended and before its process does, for what that
+// would cut: the fades of the players that closed, which would be clicks, and the
+// files of the recordings. With nothing of it, it returns at once.
+func (s *System) Rest() {
+	for start := time.Now(); time.Since(start) < s.unfinished(); {
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// unfinished is how long to wait for what is not finished, 0 for nothing.
+func (s *System) unfinished() time.Duration {
+	s.mu.Lock()
+	for _, ending := range s.holds {
+		if ending() {
+			s.mu.Unlock()
+			return holdLimit
+		}
+	}
+	s.mu.Unlock()
+	for _, m := range s.Members() {
+		if state, _ := m.State(); state == Ending {
+			return fadeLimit
+		}
+	}
+	return 0
+}
+
 // ---- The goroutines ----
 
 // patience is how long a goroutine in code of the app's counts as working.
@@ -313,6 +366,13 @@ func (w *Worker) Ring() {
 	if w.alive {
 		w.ring()
 	}
+}
+
+// Alive reports whether its goroutine is there.
+func (w *Worker) Alive() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.alive
 }
 
 func (w *Worker) ring() {

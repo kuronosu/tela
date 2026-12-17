@@ -165,3 +165,46 @@ func TestOutside(t *testing.T) {
 	close(release)
 	waitFor(t, "its end", func() bool { return s.working.Load() == 0 })
 }
+
+type member struct{ state atomic.Int32 }
+
+func (m *member) State() (State, string) { return State(m.state.Load()), "a sound" }
+func (m *member) Refresh()               {}
+func (m *member) End()                   {}
+
+// What the end of the app waits for.
+func TestRest(t *testing.T) {
+	s := New(nil)
+	rest := func() time.Duration {
+		start := time.Now()
+		s.Rest()
+		return time.Since(start)
+	}
+	m := &member{}
+	s.Join(m)
+	var ending atomic.Bool
+	done := s.Hold(ending.Load)
+	for _, state := range []State{Idle, Waiting, Running} {
+		m.state.Store(int32(state))
+		if took := rest(); took >= fadeLimit {
+			t.Errorf("state %v: waited %v", state, took)
+		}
+	}
+
+	m.state.Store(int32(Ending))
+	time.AfterFunc(20*time.Millisecond, func() { m.state.Store(int32(Idle)) })
+	if took := rest(); took < 15*time.Millisecond {
+		t.Errorf("cut a fade after %v", took)
+	}
+	m.state.Store(int32(Ending))
+	if took := rest(); took < fadeLimit || took > holdLimit {
+		t.Errorf("waited %v for a fade that does not end", took)
+	}
+	s.Leave(m)
+
+	ending.Store(true)
+	time.AfterFunc(fadeLimit+20*time.Millisecond, done)
+	if took := rest(); took < fadeLimit || took > holdLimit {
+		t.Errorf("waited %v for a recording", took)
+	}
+}

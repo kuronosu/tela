@@ -77,6 +77,10 @@ func (d Desktop) Services() platform.Desktop { return d.h.backend.Desktop() }
 // events are on.
 func (d Desktop) Now() time.Duration { return d.h.backend.Now() }
 
+// Post runs f on the UI thread, in order with the state updates of the main
+// window, which lasts as long as the app. Safe from any goroutine.
+func (d Desktop) Post(f func()) { d.h.tree.enqueue(update{post: f}) }
+
 // Ended reports whether the app's loop is over (the backend must not be
 // called).
 func (d Desktop) Ended() bool { return d.h.ended }
