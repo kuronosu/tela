@@ -266,7 +266,7 @@ func (c *conn) command(m *message) {
 		on(m, nil)
 	case cmdRequest:
 		if s, n := c.output(m.u32()), m.u32(); s != nil {
-			s.wanted(int(n))
+			s.wanted(n)
 		}
 	case cmdStarted:
 		if s := c.output(m.u32()); s != nil {

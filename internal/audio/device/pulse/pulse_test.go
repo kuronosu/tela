@@ -707,3 +707,149 @@ func TestSteadyState(t *testing.T) {
 	close(stop)
 	<-ended
 }
+
+// TestRestartOnMonitor restarts the server with no microphone: its default
+// source is then what the speakers play, which no follower asked for.
+func TestRestartOnMonitor(t *testing.T) {
+	v := newTestServer(t)
+	d := openTest(t)
+	d.patience = 600 * time.Millisecond
+	var rec recorder
+	failed := make(chan error, 2)
+	in, err := d.OpenInput(device.Config{Process: rec.process, Failed: func(err error) { failed <- err }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.Start()
+	v.stream()
+	v.die()
+	mics := v.sources
+	v.with(func() { v.sources, v.defSrc = mics[:1], "speakers.monitor" })
+	v.listen()
+	v.wait("a stream", func() bool { return len(v.streams) > 0 })
+	v.wait("the end of those streams", func() bool {
+		for _, s := range v.streams {
+			if !s.corked {
+				t.Fatalf("it records %s", s.device)
+			}
+			if !s.deleted {
+				return false
+			}
+		}
+		return true
+	})
+	// The microphone is there a moment later.
+	v.with(func() { v.sources, v.defSrc = mics, "mic" })
+	v.wait("the microphone", func() bool {
+		for _, s := range v.streams {
+			if !s.deleted && s.device == "mic" && !s.corked {
+				return true
+			}
+		}
+		return false
+	})
+	v.die()
+	v.with(func() { v.sources, v.defSrc = mics[:1], "speakers.monitor" })
+	v.listen()
+	if err := <-failed; !errors.Is(err, device.ErrNoDevice) {
+		t.Errorf("with no microphone: %v", err)
+	}
+	if err := in.Start(); !errors.Is(err, device.ErrNoDevice) {
+		t.Errorf("Start after it: %v", err)
+	}
+	// One that asks for the monitor gets it.
+	if _, err := d.OpenInput(device.Config{Device: "speakers.monitor", Process: rec.process}); err != nil {
+		t.Error(err)
+	}
+}
+
+// TestHostileRequests has the server ask for more than any buffer holds.
+func TestHostileRequests(t *testing.T) {
+	v := newTestServer(t)
+	d := openTest(t)
+	var o ones
+	s, err := d.OpenOutput(device.Config{Format: mono, Latency: 100 * time.Millisecond, Process: o.process})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := v.stream()
+	s.Start()
+	for _, n := range []uint32{1 << 31, 1<<32 - 1, 4} {
+		v.event(cmdRequest, ts, func(p *packet) { p.u32(n) })
+	}
+	v.wait("samples", func() bool { return len(ts.samples) > 4800 })
+	time.Sleep(200 * time.Millisecond)
+	s.Stop()
+	if n := o.n.Load(); n > 3*maxBuffer/sampleSize {
+		t.Errorf("it gave %d samples", n)
+	}
+}
+
+// TestOpenedTooLate has the answer about a stream come when it has failed, or
+// when its driver is closed.
+func TestOpenedTooLate(t *testing.T) {
+	v := newTestServer(t)
+	d := openTest(t)
+	var o ones
+	s, err := d.OpenOutput(device.Config{Format: mono, Process: o.process})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := s.(*stream)
+	ts := v.stream()
+	st.fail(device.ErrNoDevice)
+	v.wait("the end of the stream", func() bool { return ts.deleted })
+	if err := st.open(d.conn, "", time.Second); err != nil { // as recover does
+		t.Fatal(err)
+	}
+	v.wait("the end of the late one", func() bool {
+		for _, s := range v.streams {
+			if !s.deleted {
+				return false
+			}
+		}
+		return len(v.streams) == 2
+	})
+}
+
+// TestBadNames has names that would end the connection of every stream of the
+// app.
+func TestBadNames(t *testing.T) {
+	v := newTestServer(t)
+	d := openTest(t)
+	var o ones
+	if _, err := d.OpenOutput(device.Config{Device: "spea\x00kers", Process: o.process}); !errors.Is(err, device.ErrNoDevice) {
+		t.Errorf("a device with a NUL in its name: %v", err)
+	}
+	s, err := d.OpenOutput(device.Config{Name: "a\x00b" + strings.Repeat("\u00e9", 10<<20), Process: o.process})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := v.stream()
+	s.Close()
+	v.with(func() {
+		if n := len(ts.props["media.name"]); n > maxProp || n < maxProp-1 {
+			t.Errorf("a name of %d bytes", n)
+		}
+		if v.clients != 1 {
+			t.Errorf("%d connections", v.clients)
+		}
+	})
+}
+
+// TestCloseWhileOpening closes the driver before the server answers.
+func TestCloseWhileOpening(t *testing.T) {
+	v := newTestServer(t)
+	v.silent[cmdCreatePlayback] = true
+	d := openTest(t)
+	opened := make(chan error, 1)
+	go func() {
+		_, err := d.OpenOutput(device.Config{Process: func([]float32) {}})
+		opened <- err
+	}()
+	waitFor(t, "the stream", func() bool { d.mu.Lock(); defer d.mu.Unlock(); return len(d.streams) == 1 })
+	d.Close()
+	if err := <-opened; err != device.ErrClosed {
+		t.Errorf("it opened with %v", err)
+	}
+}
