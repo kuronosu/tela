@@ -326,6 +326,14 @@ VirtualList(100_000, func(int) float32 { return 65 }, func(i int) tela.Component
   a chart, a gauge, a sketch pad, a particle field that costs no CPU at rest.
   See [Canvas](https://github.com/kuronosu/tela/wiki/Canvas) and
   [`examples/canvas`](examples/canvas).
+- **Audio**: `audio.UsePlayer` plays WAV, FLAC, MP3, Ogg Vorbis and Opus with
+  the names and rules of HTML's audio element and its state in `Value`s, so a
+  seek bar moves without building anything; `audio.UseMediaSession` puts the
+  app in the system's "now playing" and answers the media keys;
+  `audio.OpenOutput` and `OpenInput` make and capture samples, and `Record`
+  writes the microphone to a file. PipeWire and PulseAudio, WASAPI and
+  CoreAudio, without cgo. See [Audio](https://github.com/kuronosu/tela/wiki/Audio)
+  and [`examples/player`](examples/player).
 - **Icons and images**: `h.Icon` draws SVG as vectors, colored by the text
   color; `Img` takes files, `embed.FS`, bytes and SVG, with `h.Tint`. The
   separate module `github.com/kuronosu/tela/icons/lucide` has Lucide's whole

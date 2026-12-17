@@ -1,0 +1,294 @@
+# Audio
+
+[Package `audio`](https://pkg.go.dev/github.com/kuronosu/tela/audio) plays and
+records sound: music and effects from files, samples that a function makes as
+they are heard, and the microphone. It talks to PipeWire or PulseAudio on Linux,
+WASAPI on Windows and CoreAudio on macOS, in Go, without cgo. It is above
+`desktop` and nothing below it imports it, so an app without sound does not pay
+for it.
+
+The player follows the names and the rules of HTML's `<audio>` element, which is
+what most code and most agents already know:
+
+```go
+func Song() tela.Node {
+	p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
+	label := "Pause"
+	if p.Paused.Get() {
+		label = "Play"
+	}
+	return Div(
+		Button(OnClick(p.Toggle), Text(label)),
+		TextFn(func() string { return fmt.Sprintf("%.0f s", p.CurrentTime.Get()) }))
+}
+```
+
+[`examples/player`](https://github.com/kuronosu/tela/tree/main/examples/player)
+is a music player with a queue, a seek bar, volume, the media keys and files that
+the user opens or drops on the window, with the tests that go with them.
+
+## Playing
+
+`audio.UsePlayer(src, options...)` returns a `*audio.Player`, the same one on
+every build, and closes it when the component unmounts. Its state is in
+[`tela.Value`](Hooks#observable-values-usevalue) fields that only the player
+sets: `CurrentTime` and `Duration` (seconds), `Paused`, `Ended`, `Waiting`
+(should play and has no data yet), `Volume`, `Muted`, `Tags` and `Err`. The
+methods are `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`,
+`SetMuted(bool)` and `Time()` (exact, by the device's clock). None of them
+waits, and all are safe from any goroutine.
+
+Where you read a Value decides what it costs:
+
+- `Paused`, `Err`, `Duration` and `Tags` change rarely: read them with `Get` in
+  the build, and the component builds again when they change.
+- `CurrentTime` changes about ten times a second while it plays. Read it in an
+  `h.TextFn` or a style function and a tick builds nothing; read it in the
+  build and the component builds ten times a second.
+- In a handler read with `Latest`, which applies what is queued.
+
+The rules are HTML's: a new `src` stops the sound and loads the other, paused
+unless there is `audio.Autoplay()`, and the volume stays; `Play` before there is
+data plays when there is; `Play` after the end starts over; `Seek` goes to the
+nearest place there is; pausing, seeking and changing the volume make no noise
+(a short fade avoids the click). A paused player costs nothing but its memory:
+no goroutine, no timer, no frame.
+
+| Option | |
+|---|---|
+| `audio.Autoplay()` | Plays each source as soon as it is loaded |
+| `audio.Loop(true)` | Starts over at the end, without a gap |
+| `audio.InitialVolume(v)` | The volume of a new player |
+| `audio.OnEnded(f)`, `audio.OnError(f)` | Run on the UI thread |
+| `audio.OutputDevice(id)` | A device of `audio.Devices`; without it, the default one, which the player follows |
+| `audio.Name(s)` | Its name in the system's volume mixer |
+| `audio.Latency(d)` | The time between the player and the speaker |
+
+### A seek bar and a volume
+
+`kit.Slider` has a `ValueSource` for exactly this: it follows a `tela.Value`,
+repaints its knob and range on each tick and builds nothing.
+
+```go
+func Transport(p *audio.Player) tela.Node {
+	volume := p.Volume.Get() * 100
+	return Div(Class("flex flex-col gap-3"),
+		kit.Slider{
+			AriaLabel: "Seek", ValueSource: p.CurrentTime, Max: p.Duration.Get(), Step: 1,
+			OnValueChange: p.Seek,
+		},
+		kit.Slider{
+			AriaLabel: "Volume", Value: &volume, Step: 5,
+			OnValueChange: func(v float64) { p.SetVolume(v / 100) },
+		})
+}
+```
+
+A text with the time reads `CurrentTime` in a `TextFn`. Its paragraph is laid
+out again on each tick (a few boxes); the bar is only painted. When `aria-valuenow`
+must follow the music for assistive technologies, the component that holds the
+slider builds once a second on a counter of its own, as `examples/player` does.
+
+## Sources and formats
+
+A source is a comparable value, so it can be a prop and a dependency; one made
+again on every build from the same arguments is the same source, and the player
+does not load it again.
+
+| Source | Is |
+|---|---|
+| `audio.Path("sounds/intro.ogg")` | A file of the file systems registered with `tela.Assets`, as `h.SrcPath` |
+| `audio.FS(fsys, name)` | A file of any `fs.FS` (an `embed.FS`, `os.DirFS`) |
+| `audio.File(path)` | A file of the computer, such as one chosen with `desktop.OpenFile` |
+| `audio.Bytes(data)` | An encoded sound in memory |
+| `audio.Stream(key, open)` | A stream that is read once, such as a network radio; it opens at the first `Play`, cannot seek, and has an infinite `Duration` |
+
+The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
+and II), **Ogg Vorbis and Ogg Opus**. **AAC (M4A) and WMA do not play**
+(`audio.ErrUnsupported`): AAC has patents, and Tela does not ship what a
+project could not redistribute. A file that does not open or decode sets
+`Player.Err` and calls `OnError`; `Play` tries again.
+
+`Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
+`Track` and `Cover`, the encoded image of its front cover, which `h.SrcBytes`
+shows. A short sound without a picture (the click of a button) is a player too:
+`Seek(0)` and `Play`.
+
+Each player is a stream of its own, so the system mixes it with the others and
+with the other apps, and gives it its volume slider, named by `audio.Name`, the
+title of the recording or the app's. Tela does not mix nor resample.
+
+## Media keys and "now playing"
+
+`audio.UseMediaSession` puts what a player plays in the system's media controls
+(the shell's player widget on Linux, the volume flyout and lock screen on
+Windows, the Now Playing center on macOS) and makes the keyboard's media keys
+work. It is the web's Media Session API:
+
+```go
+audio.UseMediaSession(audio.MediaSession{
+	Player: p,
+	Title:  "Midnight Drive", Artist: "Neon Harbor", // empty: the file's Tags, then the app's title
+	Artwork:    cover,                               // PNG or JPEG; empty: the Tags' cover
+	OnNext:     next,                                // nil: the button is not offered
+	OnPrevious: previous,
+})
+```
+
+- The session exists while the component is mounted and the player has a
+  source. The system gets the state, the position and the duration **when they
+  change** (a play, a pause, a seek, a loop, a new source), never per tick: it
+  counts the time itself, so a session costs nothing while the sound plays.
+- The actions are play, pause, stop (a pause and a seek to the start), seeking
+  for a sound that has an end, next and previous when there is a function for
+  them, the player's volume and raising the app's main window. `Raise` shows it
+  if it is hidden, so an app in the tray comes back from the shell's widget.
+- An app has one session. With several components, it is the one whose player
+  started last, and it goes back to another when that is unmounted.
+- Every action runs on the UI thread. Where the system has no sessions (a Linux
+  without a session bus), the hook does nothing.
+
+## Synthesizing: `OpenOutput`
+
+For a synthesizer, a game's engine or a mixer, `audio.OpenOutput` calls a
+function that fills the samples as they are heard. It opens stopped, in the
+device's own format and with its lowest latency unless `StreamOptions` says
+otherwise.
+
+```go
+tela.UseGo(func(ctx context.Context) {
+	const rate = 48000
+	var phase float64
+	out, err := audio.OpenOutput(audio.StreamOptions{
+		Name:   "Synthesizer",
+		Format: audio.Format{Rate: rate, Channels: 1},
+	}, func(samples []float32) {
+		for i := range samples {
+			samples[i] = float32(0.2 * math.Sin(phase))
+			phase = math.Mod(phase+2*math.Pi*440/rate, 2*math.Pi)
+		}
+	})
+	if err != nil {
+		return // there is no sound in this computer
+	}
+	defer out.Close()
+	out.Start()
+	<-ctx.Done()
+}, tela.Once)
+```
+
+The function runs on a goroutine of its own, many times a second, and fills the
+whole slice (interleaved, at first all zero, which is silence). It must not wait
+for a channel, a file or a lock, nor allocate much: a late one is heard as a gap
+(`Output.Underruns` counts them). Tell it things with an atomic. Samples that
+jump are heard as a click: raise and lower a sound over a few milliseconds.
+`Output.Time` is the device's clock, for what must follow the sound.
+
+## Recording: `Record` and `OpenInput`
+
+`audio.Record(ctx, w, codec, opts)` writes what the microphone hears to a writer
+as WAV or FLAC until `ctx` ends, and finishes the file. Run it in a goroutine
+that ends with the state it depends on:
+
+```go
+tela.UseGo(func(ctx context.Context) {
+	if !recording {
+		return
+	}
+	f, err := os.Create(path)
+	if err == nil {
+		err = errors.Join(audio.Record(ctx, f, audio.FLAC, audio.StreamOptions{}), f.Close())
+	}
+	if errors.Is(err, audio.ErrPermission) {
+		setStatus.Set("Allow the microphone in the system's settings")
+	}
+}, recording)
+```
+
+`audio.OpenInput(opts, f)` gives the samples to a function, as `OpenOutput` takes
+them from one (a meter, a recognizer).
+
+The microphone is a permission:
+
+- **macOS**: declare why in `tela.App`: `Services: tela.Services{Microphone: "Record voice notes"}`.
+  Tela turns it into the `NSMicrophoneUsageDescription` and the entitlement; the
+  first use of the microphone without it ends the process.
+- **Windows**: the user allows desktop apps in Settings, Privacy and security,
+  Microphone. Without it the call returns `audio.ErrPermission`, and the error
+  says to allow it there.
+- **Linux**: a sandbox needs the permission declared in the same `Services`; a
+  plain session needs none.
+
+Test for `audio.ErrPermission` and `audio.ErrNoDevice` with `errors.Is` and say
+what the user can do; `App.Audio().DenyMicrophone(true)` plays the refusal in a
+test.
+
+## Devices
+
+`audio.UseDevices()` lists the speakers and microphones (`ID`, `Name`, `Input`,
+`Default`, `Format`) and builds the component again when they change, so a
+picker follows a headset being plugged in. `audio.Devices()` is the same list
+once. A player or stream with no device follows the default one when the user
+changes it, and one whose device goes away goes on in the default one; give
+`OutputDevice(id)` or `StreamOptions.Device` to choose.
+
+## Decoding and encoding
+
+`audio.Open(src)` and `audio.NewDecoder(r)` give a `*Decoder` that reads the
+samples of a file (`Read` fills interleaved float32 frames, `Seek`, `Format`,
+`Duration`, `Tags`) for a waveform, a conversion or a mixer. `audio.NewEncoder`
+writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(16|24)`. Close what you
+open.
+
+## Testing
+
+Each app that `telatest` mounts has a speaker and a microphone of its own, on the
+app's clock, which moves only while nothing of the sound has work to do, so what
+is heard is the same on every run. A test binary never opens the machine's
+devices.
+
+```go
+app := telatest.Mount(t, tela.C(Song))
+app.Click(telatest.ByRole("button", "Play"))
+app.Advance(2 * time.Second)
+app.ExpectText("2 s")
+if s := app.Audio().Sounds(); len(s) != 1 || !s[0].Playing || s[0].Peak() == 0 {
+	t.Error("the song does not play")
+}
+```
+
+`app.Audio().Sounds()` lists a `Sound` for each stream (`Samples`, `Duration()`,
+`Peak()`), `Speak(samples)` makes the microphone hear, and the devices can be
+plugged, unplugged and chosen. A session is read with `app.MediaSession()`, and
+the media keys are `app.SendMediaAction("toggle")` and `app.SeekMedia(d)`. The
+helpers are in [Testing](Testing#desktop-integration-in-tests). Test a paused
+player with `app.ExpectIdle()`: nothing is pending.
+
+## Latency and cost
+
+A player asks for a long latency, which wakes the computer less; an `Output` asks
+for the lowest, which a synthesizer wants. What each system gets, and why a pause
+and a seek are heard when they are, is in the
+[package documentation](https://pkg.go.dev/github.com/kuronosu/tela/audio#hdr-Latency).
+The connection to the sound server opens with the first sound and closes some
+seconds after the last. The package and its decoders add about 1.7 MB to the
+binary of an app, and an app that never imports `audio` pays nothing.
+
+## What is not there
+
+- **AAC, M4A, WMA** and any other format of the list above: convert them, or
+  decode them with a package of your own and give `Bytes` or an `Output` the
+  samples.
+- **Video.** Tela has no video element yet.
+- **Effects**: no reverb, equalizer or pitch-preserving rate (`playbackRate`);
+  an `Output` can do them to its own samples.
+- ALSA without a sound server and PipeWire's own protocol: PipeWire is reached
+  through its PulseAudio server.
+
+## See also
+
+- [Hooks](Hooks): `UseValue`, `UseGo`.
+- [Desktop Integration](Desktop-Integration): the tray, global shortcuts and
+  launches that go with a player that lives in the background.
+- [Testing](Testing): the helpers of sound and of media sessions.
+- The API: [`audio`](https://pkg.go.dev/github.com/kuronosu/tela/audio).

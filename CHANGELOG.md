@@ -25,9 +25,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Package `audio` (ADR-338, ADR-339): `UsePlayer` plays WAV, FLAC, MP3, Ogg Vorbis and Ogg Opus from files, memory or a network stream, with the names and rules of HTML's audio element and its state in Values, so a seek bar moves without building anything. Pausing, seeking and changing the volume make no click, loops have no gap, and a paused player costs nothing. It plays on PipeWire and PulseAudio, WASAPI and CoreAudio.
 - `audio.OpenOutput` and `OpenInput` play and capture samples with a function, `Record` writes the microphone to a WAV or FLAC file, `Open`, `NewDecoder` and `NewEncoder` read and write files, and `Devices` and `UseDevices` list the speakers and microphones.
 - `telatest`: each app has its own fake speaker and microphone on its clock (`App.Audio`, `WithAudioDevices`), and a player that plays is named by `PendingSound`.
+- `audio.UseMediaSession` shows what a player plays in the system's media controls (MPRIS, the System Media Transport Controls, Now Playing) and answers the media keys: play, pause, stop, seeks, next and previous, volume and raising the window. The system gets state, position and duration at changes only, so it costs nothing while the sound plays (ADR-340).
+- `telatest`: `App.MediaSession`, `SendMediaAction`, `SeekMedia` and `SetMediaVolume` read the media session and use the media keys, and `Unsupported(telatest.MediaSessions)` plays a system without sessions.
+- `examples/player` plays real sound: six original pieces in Opus, Ogg Vorbis, MP3 and FLAC (composed by `examples/player/gen`), the user's files from an "Open files" button or dropped on the window, the volume and mute of the player, and the media keys.
 
 ### Fixed
 
+- `audio.Player.Tags` is set when a file loads; it stayed empty.
 - `tela dev` and `tela mcp` no longer rebuild when a directory inside `testdata` goes away, unless it held a package or an embedded file of the app: on macOS, running the module's tests beside them could start a rebuild for every temporary directory.
 
 ## [0.14.13] - 2026-12-16
