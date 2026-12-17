@@ -22,7 +22,8 @@ type MediaSession struct {
 	State string
 	// Duration is 0 when it is unknown. Position is the one the OS shows
 	// now, which moves with the app's clock while State is "playing", at
-	// Rate.
+	// Rate. After a pause it is right to a few milliseconds, the fade of the
+	// sound: compare it with some margin.
 	Duration, Position time.Duration
 	Rate               float64
 	// Actions are the ones the app handles, named as SendMediaAction

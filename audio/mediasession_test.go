@@ -171,7 +171,9 @@ func TestMediaSessionActions(t *testing.T) {
 
 	app.SendMediaAction("toggle")
 	app.Advance(time.Second)
-	if m := state(); m.State != "paused" || m.Position != 5*time.Second || !r.Paused.Latest() {
+	// The session has the place of the pause or that of the end of its 5 ms
+	// fade, whichever the sound had reached when it was told.
+	if m := state(); m.State != "paused" || m.Position < 5*time.Second || m.Position > 5005*time.Millisecond || !r.Paused.Latest() {
 		t.Errorf("paused: %q at %v", m.State, m.Position)
 	}
 	app.SendMediaAction("play")
