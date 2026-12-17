@@ -25,11 +25,11 @@ In order. Each phase ends with verifiable criteria and is not done unless they p
 
 On branch `phase-33`; ADR-338. The owner split video off and chose the package, the codecs and the extras (2026-12-16).
 
-- [ ] Decoders and encoders (`internal/audio/…`): WAV and FLAC both ways, MP3, Ogg with Vorbis and Opus; tags, exact seeks, gapless
-- [ ] Drivers (`internal/audio/device`): PulseAudio's protocol, WASAPI, CoreAudio, a fake one; output and input, device list and changes
-- [ ] Package `audio`: `UsePlayer`, `OpenOutput`, `OpenInput`, `Devices`, decoding and recording to WAV and FLAC; `telatest`'s audio
-- [ ] Now playing and media keys: `audio.UseMediaSession` over platform contract v20 (MPRIS, SMTC, `MPNowPlayingInfoCenter`), remote protocol 22
-- [ ] `examples/player` plays files; wiki page, `docs/llms` recipe; CI's step against a PulseAudio server; the latency of each backend in the documentation
+- [x] Decoders and encoders (`internal/audio/…`): WAV and FLAC both ways, MP3, Ogg with Vorbis and Opus; tags, exact seeks, gapless
+- [x] Drivers (`internal/audio/device`): PulseAudio's protocol, WASAPI, CoreAudio, a fake one; output and input, device list and changes
+- [x] Package `audio`: `UsePlayer`, `OpenOutput`, `OpenInput`, `Devices`, decoding and recording to WAV and FLAC; `telatest`'s audio
+- [x] Now playing and media keys: `audio.UseMediaSession` over platform contract v20 (MPRIS, SMTC, `MPNowPlayingInfoCenter`), remote protocol 22
+- [x] `examples/player` plays files; wiki page, `docs/llms` recipe; CI's step against a PulseAudio server; the latency of each backend in the documentation
 
 **Done when:** `examples/player` plays, seeks and pauses an audio file with synced controls, an output stream filled by a callback plays at the latency the documentation states, and captured audio is written to WAV and FLAC, on Linux; Windows and macOS go to the live checks.
 
