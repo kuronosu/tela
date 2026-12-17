@@ -86,10 +86,10 @@ func (tr *Transport) Current() *Track {
 
 // Select plays track i from its start.
 func (tr *Transport) Select(i int) {
-	if i == tr.Track.Latest() {
+	queue, now := tr.Queue.Latest(), tr.Track.Latest()
+	if queue[i].Source == queue[min(now, len(queue)-1)].Source { // the player does not load it again
 		tr.Player.Seek(0)
 		tr.Player.Play()
-		return
 	}
 	tr.autoplay = true
 	tr.Track.Set(i)

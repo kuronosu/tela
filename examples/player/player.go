@@ -100,7 +100,7 @@ func (c Cover) Build() tela.Node {
 // paint-phase closures, so a tick of the sound repaints them and nothing builds
 // nor lays out; dragging stores each position in it through OnValueChange,
 // which costs a repaint too. The elapsed time is a TextFn of CurrentTime: it
-// builds nothing, but its small paragraph is laid out again on each tick.
+// builds nothing, and its small paragraph is laid out when the text changes.
 //
 // The component builds when the track or its duration changes (the slider's
 // maximum) and once a second while it plays, on Beat, so that aria-valuenow
