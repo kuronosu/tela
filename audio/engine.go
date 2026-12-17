@@ -423,7 +423,9 @@ func (t *track) load() {
 		t.goal = 0
 	}
 	t.seekGoal()
+	tags := t.tags
 	t.mu.Unlock()
+	t.p.publishTags(t, tags)
 	t.p.publish(t)
 	t.helm.Poke()
 }

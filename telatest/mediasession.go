@@ -89,6 +89,17 @@ func (a *App) SeekMedia(pos time.Duration) {
 	}, "seekto")
 }
 
+// SetMediaVolume sets the volume of the app's media session as the user does
+// with the volume of the OS's media controls (only MPRIS has one; the others
+// never send it), from 0 to 1, and settles the app. It fails the test when the
+// app has no session or its session has no volume.
+func (a *App) SetMediaVolume(volume float64) {
+	a.tb.Helper()
+	a.mediaEvent("SetMediaVolume", func(s *platform.MediaSession) (platform.MediaSessionEvent, bool) {
+		return platform.MediaSessionEvent{Action: platform.MediaSetVolume, Volume: volume}, s.HasVolume && s.Can(platform.MediaSetVolume)
+	}, "setvolume")
+}
+
 func (a *App) mediaEvent(what string, event func(*platform.MediaSession) (platform.MediaSessionEvent, bool), action string) {
 	a.tb.Helper()
 	a.mustRun()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -71,6 +72,10 @@ func (d Desktop) IsZero() bool { return d.h == nil }
 
 // Services returns the backend's desktop services.
 func (d Desktop) Services() platform.Desktop { return d.h.backend.Desktop() }
+
+// Now is the backend's clock, the one MediaSession.At and the times of the
+// events are on.
+func (d Desktop) Now() time.Duration { return d.h.backend.Now() }
 
 // Ended reports whether the app's loop is over (the backend must not be
 // called).

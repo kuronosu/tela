@@ -1,6 +1,7 @@
 package telatest_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -66,4 +67,20 @@ func TestMediaSession(t *testing.T) {
 	mustFail(t, func(tb testing.TB) {
 		telatest.Mount(tb, tela.C(func() tela.Node { return h.Div() })).SendMediaAction("play")
 	}, "no media session")
+}
+
+func TestMediaSessionUnsupported(t *testing.T) {
+	var err error
+	a := telatest.Mount(t, tela.C(func() tela.Node {
+		w := tela.UseWindow()
+		tela.UseMount(func() func() {
+			d, _ := core.DesktopOf(w)
+			err = d.Services().SetMediaSession(&platform.MediaSession{Title: "A song"})
+			return nil
+		})
+		return h.Div(h.Text("player"))
+	}), telatest.WithUnsupported(telatest.MediaSessions))
+	if !errors.Is(err, platform.ErrUnsupported) || a.MediaSession() != nil {
+		t.Errorf("SetMediaSession returned %v, the session is %+v", err, a.MediaSession())
+	}
 }
