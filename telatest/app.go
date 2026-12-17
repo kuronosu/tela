@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/internal/audio/system"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
@@ -102,6 +103,9 @@ type appShared struct {
 
 	// tex is what the app's textures report to the test (texture.go).
 	tex *texState
+
+	// audio is where the app plays and captures (audio.go).
+	audio *audioState
 }
 
 // Mount shows root in a headless window and returns the running app. The
@@ -139,7 +143,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	if err != nil {
 		tb.Fatalf("telatest: Mount: %v", err)
 	}
-	a := &App{tb: tb, cfg: cfg, dev: cfg.devMode(), sh: &appShared{root: root, views: map[*headless.Window]*App{}, tex: newTexState()}}
+	a := &App{tb: tb, cfg: cfg, dev: cfg.devMode(), sh: &appShared{root: root, views: map[*headless.Window]*App{}, tex: newTexState(), audio: newAudioState(cfg)}}
 	size := platform.Size{W: cfg.width, H: cfg.height}
 	a.backend = headless.New(headless.Options{
 		Size:     size,
@@ -172,6 +176,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	copts.Root = rootNode
 	copts.Instrument = cfg.instrument
 	copts.StartLaunch, copts.StartAtLogin = cfg.start, cfg.startAtLogin
+	copts.Services = map[any]any{system.Key: a.sh.audio.sys}
 	copts.ErrorLog = testWriter{tb}
 	if copts.Window.Title == "" {
 		copts.Window.Title = "telatest"
@@ -297,6 +302,7 @@ func (a *App) end() {
 	sh.stop()
 	sh.stopStrings()
 	a.host.Tree().Unmount()
+	a.sh.audio.end()
 	a.host.SetInstrument(false) // the node constructors stop capturing call stacks
 	a.host.Window().Close()
 	a.backend.Quit()
@@ -473,7 +479,7 @@ func (a *App) pendingWork() bool {
 			return true
 		}
 	}
-	return false
+	return a.soundEnding()
 }
 
 // nextDeadline returns the earliest deadline (a long press, a fade) of
@@ -508,6 +514,9 @@ func (a *App) nextStep(now time.Duration) time.Duration {
 			step = at - now
 		}
 	}
+	if step == 0 && a.soundEnding() {
+		return a.backend.FrameInterval()
+	}
 	return step
 }
 
@@ -541,10 +550,15 @@ func (a *App) settle() {
 	}
 	var st stall
 	var asyncSince time.Time
+	a.sh.audio.sys.Touch()
 	for {
+		a.syncSound()
 		a.deliver()
 		if a.sh.closed {
 			return // the app quit
+		}
+		if a.sh.audio.sys.Busy() {
+			continue
 		}
 		// The runs in flight are read before the work: a run queues its
 		// result before it ends (core's endRun), so a run that ends between
@@ -599,7 +613,7 @@ func (a *App) settle() {
 			a.sh.busy = true
 			break
 		}
-		a.backend.Advance(step)
+		a.passTime(step)
 		a.backend.Wake()
 	}
 	a.flushDev()
@@ -651,10 +665,15 @@ func (a *App) flush() {
 	start := a.backend.Now()
 	limit := min(a.cfg.timeout, DefaultTimeout)
 	var st stall
+	a.sh.audio.sys.Touch()
 	for {
+		a.syncSound()
 		a.deliver()
 		if a.sh.closed {
 			return // the app quit
+		}
+		if a.sh.audio.sys.Busy() {
+			continue
 		}
 		if !a.workDue() {
 			break
@@ -672,7 +691,7 @@ func (a *App) flush() {
 		if now+step-start > limit {
 			break // a goroutine that sets state all the time (app time, as settle)
 		}
-		a.backend.Advance(step)
+		a.passTime(step)
 		a.backend.Wake()
 	}
 	a.flushDev()
@@ -692,13 +711,17 @@ func (a *App) advance(d time.Duration) {
 	a.askTextureFrames()
 	target := a.backend.Now() + d
 	a.backend.Wake() // let the deadlines that are already due fire
+	a.sh.audio.sys.Touch()
 	for {
+		a.syncSound()
 		a.deliver()
 		if a.sh.closed {
 			return // the app quit
 		}
+		a.syncSound() // what it woke starts now, not a step later
 		now := a.backend.Now()
 		if now >= target {
+			a.refreshSound()
 			break
 		}
 		next := target
@@ -711,7 +734,7 @@ func (a *App) advance(d time.Duration) {
 		if t, ok := a.host.PausedWork(); ok && t > now && t < next {
 			next = t // a paced commit of a window without frames
 		}
-		a.backend.Advance(next - now)
+		a.passTime(a.soundStep(next - now))
 		a.backend.Wake()
 	}
 	a.flushDev()
@@ -761,6 +784,9 @@ func (a *App) idleStep() (time.Duration, bool) {
 	frame := a.backend.FrameInterval()
 	due := a.workDue()
 	if !due {
+		if a.soundPlaying() {
+			return soundWait, true
+		}
 		if at, ok := a.nextWaitDeadline(); ok {
 			return max(at-a.backend.Now(), frame), true
 		}

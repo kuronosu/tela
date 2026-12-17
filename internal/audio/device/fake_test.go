@@ -267,3 +267,97 @@ func TestFakeConcurrent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// What telatest needs of the fake: the function after each Process, the
+// microphone fed before it opens, the limit of what is kept, the list of all.
+func TestFakeForTests(t *testing.T) {
+	f := NewFake()
+	f.Keep(20 * ms)
+	var c counting
+	s := fakeOutput(t, f, Config{Process: c.process})
+	var at []int64
+	f.Processed(func() {
+		p, _, _ := s.Position()
+		at = append(at, p)
+		if len(at) == 4 {
+			s.Stop() // it may use the stream
+		}
+	})
+	s.Start()
+	f.Advance(100 * ms)
+	if want := []int64{0, 0, 480, 960}; !slices.Equal(at, want) {
+		t.Errorf("after each Process the position is %v, want %v", at, want)
+	}
+	s.Start()
+	f.Advance(90 * ms)
+	heard := s.Heard()
+	if n := mono.Duration(int64(len(heard))); n < 20*ms || n > 40*ms {
+		t.Errorf("kept %v of 110 ms", n)
+	}
+	numbered(t, heard, int(c.n)-960-len(heard)+1)
+
+	f.Feed([]float32{1, 2, 3})
+	var got []float32
+	in, err := f.OpenInput(Config{Format: mono, Process: func(b []float32) { got = append(got, b...) }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Feed([]float32{4})
+	in.Start()
+	f.Advance(50 * ms)
+	if len(got) < 5 || !slices.Equal(got[:5], []float32{1, 2, 3, 4, 0}) {
+		t.Errorf("captured %v", got[:min(len(got), 5)])
+	}
+	s.Close()
+	if n := len(f.Streams()); n != 1 {
+		t.Errorf("%d open streams, want 1", n)
+	}
+	if all := f.Opened(); len(all) != 2 || !all[0].Closed() || all[1].Closed() {
+		t.Error("Opened does not list the closed output and the open input")
+	}
+}
+
+// Cut replaces what is buffered from 5 ms on, without a gap, and the position
+// goes over the frames that were dropped.
+func TestCut(t *testing.T) {
+	f := NewFake()
+	var c counting
+	s := fakeOutput(t, f, Config{Process: c.process})
+	cuts := 0
+	s.Cut(func(int64) { cuts++ })
+	s.Start()
+	f.Advance(50 * ms)
+	// 2400 frames were heard, and 3360 given; the next one is 3361.
+	s.Cut(func(frame int64) {
+		cuts++
+		if frame != 2640 {
+			t.Errorf("cut at %d, want 2640", frame)
+		}
+	})
+	s.Cut(func(frame int64) {
+		cuts++
+		if frame != 3360 {
+			t.Errorf("cut again at %d, want where the last one was, 3360", frame)
+		}
+	})
+	if cuts != 2 {
+		t.Errorf("%d cuts were done, want those of the running stream, 2", cuts)
+	}
+	f.Advance(5*ms - 1)
+	if p, _, _ := s.Position(); p >= 2640 {
+		t.Errorf("position %d before the cut", p)
+	}
+	f.Advance(5*ms + 1)
+	if p, _, _ := s.Position(); p != 3360+240 {
+		t.Errorf("position %d after the cut, want 3600", p)
+	}
+	heard := s.Heard()
+	if len(heard) != 2880 {
+		t.Fatalf("%d frames were heard", len(heard))
+	}
+	numbered(t, heard[:2640], 1)
+	numbered(t, heard[2640:], 3361)
+	if st := s.Stats(); st.Underruns != 0 {
+		t.Errorf("%d underruns", st.Underruns)
+	}
+}

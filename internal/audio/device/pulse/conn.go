@@ -117,9 +117,10 @@ func (c *conn) send(cmd uint32, args func(*packet), on reply) {
 }
 
 // sendSamples writes a message of samples: b has room for the header before
-// them.
-func (c *conn) sendSamples(channel uint32, b []byte) {
+// them. They replace the last back bytes that were sent.
+func (c *conn) sendSamples(channel uint32, b []byte, back int) {
 	putHeader(b, channel)
+	putOffset(b, -int64(back))
 	c.wmu.Lock()
 	c.write(b)
 	c.wmu.Unlock()

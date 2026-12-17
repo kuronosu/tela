@@ -27,7 +27,8 @@
 //
 // To go to another place of what is played: Stop, Flush, change what Process
 // reads, Start. Nothing of the old place is heard after it, and nothing of
-// the new one is lost.
+// the new one is lost. A server may stop a stream, and start it, in the middle
+// of a sound, which is a click: [Cutter] is for what must not be one.
 package device
 
 import (
@@ -137,6 +138,24 @@ type Stream interface {
 	Stats() Stats
 	// Close stops the stream, dropping what is buffered.
 	Close() error
+}
+
+// Cutter is an output that can change what it was given while it plays, as far as
+// the device has not taken it. A driver that can offers it: without it, a change
+// is heard once all that was given has played.
+type Cutter interface {
+	// Cut drops the samples given from a frame on, and calls change with that
+	// frame between two calls of Process, on its goroutine. The frames before it
+	// are heard, and right after them, without a gap, what the next Process
+	// gives: so a sound can fade out from what it was given at that frame. It is
+	// as near to what the speaker plays as can be changed safely, some
+	// milliseconds ahead, or the number of frames given when nothing can be
+	// taken back. The dropped frames count, as those of a Flush, also for
+	// Position.
+	//
+	// It does not wait, and change may run before it returns. It does nothing
+	// on a stopped stream, and a Stop before change runs forgets it.
+	Cut(change func(frame int64))
 }
 
 // Stats counts the events of a stream.

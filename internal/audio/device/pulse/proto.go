@@ -144,6 +144,11 @@ func putHeader(b []byte, channel uint32) {
 	binary.BigEndian.PutUint32(b[4:], channel)
 }
 
+// putOffset writes in the header of a message of samples where they go: so many
+// bytes after the last ones, or over them if it is negative (the flags are 0,
+// PA_SEEK_RELATIVE).
+func putOffset(b []byte, offset int64) { binary.BigEndian.PutUint64(b[8:], uint64(offset)) }
+
 func (p *packet) raw32(v uint32) { p.b = binary.BigEndian.AppendUint32(p.b, v) }
 func (p *packet) raw64(v uint64) { p.b = binary.BigEndian.AppendUint64(p.b, v) }
 

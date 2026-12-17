@@ -251,6 +251,61 @@ func TestPositionAndFlush(t *testing.T) {
 	}
 }
 
+// TestCut replaces what the server has and its device is not about to take,
+// without stopping.
+func TestCut(t *testing.T) {
+	v := newTestServer(t)
+	d := openTest(t)
+	var o ones
+	s, err := d.OpenOutput(device.Config{Format: mono, Latency: 200 * time.Millisecond, Process: o.process})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := v.stream()
+	cut := func() int64 {
+		t.Helper()
+		at := make(chan int64, 1)
+		s.(device.Cutter).Cut(func(frame int64) { at <- frame })
+		select {
+		case f := <-at:
+			return f
+		case <-time.After(5 * time.Second):
+			t.Fatal("the cut was not done")
+			return 0
+		}
+	}
+	s.(device.Cutter).Cut(func(int64) { t.Error("a stopped stream was cut") })
+	s.Start()
+	v.wait("a full buffer", func() bool { return len(ts.samples) == 9600 })
+	v.play(ts, 480*4) // 10 ms
+	waitFor(t, "the position", func() bool { p, _, _ := s.Position(); return p >= 480 })
+
+	// A quarter of the buffer, 50 ms, and 5 more are left to the device, and
+	// what passed since the server told its place.
+	asked := time.Now()
+	from := cut()
+	if least := int64(480 + 55*48); from < least || from > least+mono.Frames(time.Since(asked)+150*time.Millisecond) {
+		t.Errorf("cut at %d, want %d and a little more", from, least)
+	}
+	v.wait("the samples instead", func() bool { return len(ts.samples) == 480+9600 && ts.samples[10079] == float32(20160-from) })
+	v.with(func() {
+		ordered(t, ts.samples[:from], 1)
+		ordered(t, ts.samples[from:], 10080+1)
+		if ts.corks > 1 || ts.flushes != 0 {
+			t.Errorf("%d corks and %d flushes", ts.corks, ts.flushes)
+		}
+	})
+	given := 10080 + (10080 - from)
+	// Again at once: the server has not told its place, or it is before the
+	// last cut, and nothing of it is taken back.
+	if again := cut(); again < 10080 || again > given {
+		t.Errorf("cut again at %d, want 10080 to %d", again, given)
+	}
+	if st := s.Stats(); st != (device.Stats{}) {
+		t.Errorf("stats %+v", st)
+	}
+}
+
 func TestUnderruns(t *testing.T) {
 	v := newTestServer(t)
 	d := openTest(t)

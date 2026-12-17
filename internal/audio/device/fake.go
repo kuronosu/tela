@@ -35,6 +35,10 @@ type Fake struct {
 	late      time.Time // Process does not run until then
 	closed    bool
 	callbacks []func() // to run once mu is free
+	opened    []*FakeStream
+	keep      time.Duration
+	feed      []float32 // for the first input
+	processed func()
 }
 
 type fakeWatcher struct {
@@ -84,11 +88,17 @@ func (f *Fake) Advance(d time.Duration) {
 	end := f.now.Add(max(d, 0))
 	for {
 		// Everything due now, and then the first moment something else is.
-		next := end
+		next, ran := end, false
 		for _, s := range slices.Clone(f.streams) {
 			for n := s.due(); n > 0; n = s.due() {
 				s.call(n)
+				ran = true
 			}
+		}
+		if ran {
+			continue // it may have opened or started another
+		}
+		for _, s := range f.streams {
 			if at, ok := s.next(); ok && at.Before(next) {
 				next = at
 			}
@@ -131,6 +141,40 @@ func (f *Fake) Late(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.late = f.now.Add(d)
+}
+
+// Keep limits what Heard returns to the last d of each stream, or a little
+// more; 0 is all of it.
+func (f *Fake) Keep(d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.keep = d
+}
+
+// Processed sets a function that Advance calls after each Process, on its
+// goroutine: it waits for what the Process woke, so that nothing it does
+// depends on how fast the goroutines run. It may call the streams' methods.
+func (f *Fake) Processed(fn func()) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.processed = fn
+}
+
+// Feed gives samples to the open inputs, as [FakeStream.Feed], or if there is
+// none to the next one that opens.
+func (f *Fake) Feed(samples []float32) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	open := false
+	for _, s := range f.streams {
+		if s.input {
+			s.feed = append(s.feed, samples...)
+			open = true
+		}
+	}
+	if !open {
+		f.feed = append(f.feed, samples...)
+	}
 }
 
 // Deny makes OpenInput fail with ErrPermission, or not any more.
@@ -254,6 +298,13 @@ func (f *Fake) Streams() []*FakeStream {
 	return slices.Clone(f.streams)
 }
 
+// Opened returns every stream that was opened, the closed ones included.
+func (f *Fake) Opened() []*FakeStream {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.opened)
+}
+
 // ---- Driver ----
 
 // Name implements [Driver].
@@ -293,6 +344,10 @@ func (f *Fake) open(c Config, input bool) (Stream, error) {
 	s.block = max(format.Frames(min(f.latency, 10*time.Millisecond)), 1)
 	s.buffer = max(format.Frames(f.latency), s.block)
 	f.streams = append(f.streams, s)
+	f.opened = append(f.opened, s)
+	if input {
+		s.feed, f.feed = f.feed, nil
+	}
 	return s, nil
 }
 
@@ -360,19 +415,22 @@ type FakeStream struct {
 	calling sync.Mutex // held while Process runs
 
 	// The fields below are guarded by f.mu.
-	device         string
-	running        bool
-	closed         bool
-	err            error
-	stats          Stats
-	dry            bool
-	given, done    int64 // frames given by Process (or to it), and heard (or captured)
-	told           bool  // the device told a position
-	since          time.Time
-	run            int64     // frames passed since since
-	buffered, kept []float32 // an output's samples to hear, and those heard
-	feed           []float32 // an input's samples to capture
-	gen            int
+	device      string
+	running     bool
+	closed      bool
+	err         error
+	stats       Stats
+	dry         bool
+	given, done int64 // frames given by Process (or to it), and heard (or captured)
+	// After the frame jumpFrom comes the frame jumpTo, after a Cut.
+	jumping          bool
+	jumpFrom, jumpTo int64
+	told             bool // the device told a position
+	since            time.Time
+	run              int64     // frames passed since since
+	buffered, kept   []float32 // an output's samples to hear, and those heard
+	feed             []float32 // an input's samples to capture
+	gen              int
 }
 
 // Config is what the stream was opened with.
@@ -388,6 +446,13 @@ func (s *FakeStream) Device() string {
 	return s.device
 }
 
+// Closed tells whether the stream is closed, or ended by itself.
+func (s *FakeStream) Closed() bool {
+	s.f.mu.Lock()
+	defer s.f.mu.Unlock()
+	return s.err != nil
+}
+
 // Running tells whether the stream is started.
 func (s *FakeStream) Running() bool {
 	s.f.mu.Lock()
@@ -396,7 +461,7 @@ func (s *FakeStream) Running() bool {
 }
 
 // Heard returns every sample that an output played since it was opened, the
-// silence of its underruns included.
+// silence of its underruns included, but for [Fake.Keep].
 func (s *FakeStream) Heard() []float32 {
 	s.f.mu.Lock()
 	defer s.f.mu.Unlock()
@@ -424,11 +489,14 @@ func (s *FakeStream) due() int64 {
 		}
 		return 0
 	}
-	if free := s.buffer - (s.given - s.done); free >= s.block {
+	if free := s.buffer - s.queued(); free >= s.block {
 		return s.block
 	}
 	return 0
 }
+
+// queued is how many frames an output has to play.
+func (s *FakeStream) queued() int64 { return int64(len(s.buffered) / s.format.Channels) }
 
 // call runs Process for n frames.
 func (s *FakeStream) call(n int64) {
@@ -466,6 +534,11 @@ func (s *FakeStream) call(n int64) {
 			s.buffered = append(s.buffered, b...)
 		}
 	}
+	if fn := s.f.processed; ok && fn != nil {
+		s.f.mu.Unlock()
+		fn()
+		s.f.mu.Lock()
+	}
 }
 
 // next is when the stream needs something again.
@@ -477,7 +550,7 @@ func (s *FakeStream) next() (time.Time, bool) {
 	if s.input {
 		frames = s.buffer - (s.done - s.given)
 	} else {
-		left := s.given - s.done
+		left := s.queued()
 		frames = left - (s.buffer - s.block)
 		if frames <= 0 {
 			frames = left // late: until it runs dry
@@ -529,16 +602,23 @@ func (s *FakeStream) pass(t time.Time) {
 		s.dry = lost > 0
 		return
 	}
-	k := min(n, s.given-s.done)
+	k := min(n, s.queued())
 	s.kept = append(s.kept, s.buffered[:k*ch]...)
 	s.buffered = s.buffered[k*ch:]
 	s.done += k
+	if s.jumping && s.done >= s.jumpFrom {
+		s.done += s.jumpTo - s.jumpFrom
+		s.jumping = false
+	}
 	if k < n && s.told {
 		s.kept = append(s.kept, make([]float32, (n-k)*ch)...)
 		if !s.dry {
 			s.dry = true
 			s.stats.Underruns++
 		}
+	}
+	if keep := int(s.format.Frames(s.f.keep) * ch); keep > 0 && len(s.kept) > 2*keep {
+		s.kept = append([]float32(nil), s.kept[len(s.kept)-keep:]...)
 	}
 }
 
@@ -594,12 +674,38 @@ func (s *FakeStream) Flush() error {
 	}
 	s.gen++
 	s.buffered = nil
+	s.jumping = false
 	if s.input {
 		s.given = s.done
 	} else {
 		s.done = s.given
 	}
 	return nil
+}
+
+// fakeCut is how far ahead of the speaker a Cut is.
+const fakeCut = 5 * time.Millisecond
+
+// Cut implements [Cutter]: what is heard changes 5 ms later.
+func (s *FakeStream) Cut(change func(frame int64)) {
+	s.calling.Lock()
+	defer s.calling.Unlock()
+	s.f.mu.Lock()
+	if !s.running || s.input {
+		s.f.mu.Unlock()
+		return
+	}
+	from := min(s.done+s.format.Frames(fakeCut), s.given)
+	if s.jumping {
+		from = s.jumpTo // no nearer than the last one
+	} else if from < s.given {
+		s.jumping, s.jumpFrom = true, from
+	}
+	s.jumpTo = s.given
+	s.buffered = s.buffered[:len(s.buffered)-int(s.given-from)*s.format.Channels]
+	s.gen++
+	s.f.mu.Unlock()
+	change(from)
 }
 
 // Position implements [Stream]. The time is that of the fake.
@@ -634,4 +740,5 @@ func (s *FakeStream) Close() error {
 var (
 	_ Driver = (*Fake)(nil)
 	_ Stream = (*FakeStream)(nil)
+	_ Cutter = (*FakeStream)(nil)
 )
