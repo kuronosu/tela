@@ -55,9 +55,11 @@ type testStream struct {
 	target          uint32
 	corked, deleted bool
 	corks, flushes  int
+	timings         int       // requests for the position
 	samples         []float32 // what came, ever
 	written, read   int64     // bytes
 	latency         time.Duration
+	ahead           time.Duration // of a monitor, until its samples are heard
 	playing         bool
 }
 
@@ -314,10 +316,11 @@ func (v *testServer) command(m *message) {
 		defer v.send(cmdRequest, undefined, func(p *packet) { p.u32(s.channel); p.u32(more) })
 	case cmdGetPlaybackLatency, cmdGetRecordLatency:
 		s := stream()
+		s.timings++
 		asked := m.time()
 		reply = func(p *packet) {
 			if s.record {
-				p.usec(0)
+				p.usec(s.ahead)
 				p.usec(s.latency)
 			} else {
 				p.usec(s.latency)

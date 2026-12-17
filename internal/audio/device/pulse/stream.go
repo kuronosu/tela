@@ -26,6 +26,9 @@ const (
 	// late.
 	lowLatency    = 20 * time.Millisecond
 	lowLatencyMax = 200 * time.Millisecond
+	// minLatency is the least an output asks for: PulseAudio gives even 5 ms,
+	// and at that a busy machine came late 21 times in 30 s, and 0 to 2 at 10.
+	minLatency = 10 * time.Millisecond
 	// maxLatency keeps the sizes of the buffers in their fields; the server
 	// has 4 MiB for one.
 	maxLatency = 10 * time.Second
@@ -125,6 +128,8 @@ func newStream(d *Driver, cfg device.Config, out bool, f pcm.Format) *stream {
 	}
 	if s.ask <= 0 {
 		s.ask = lowLatency
+	} else if out {
+		s.ask = max(s.ask, minLatency)
 	}
 	s.on = s.onTiming
 	if !out {
@@ -491,11 +496,8 @@ func (s *stream) onTiming(m *message, err error) {
 		s.mu.Unlock()
 		return
 	}
-	lat := m.usec()     // to the speaker; of a monitor, for an input
+	lat := m.usec()     // to the speaker; for an input, only of a monitor: until its samples are heard
 	capture := m.usec() // from the microphone
-	if !s.out {
-		lat = capture
-	}
 	playing := m.bool()
 	m.time() // of the request
 	served := m.time()
@@ -524,14 +526,19 @@ func (s *stream) onTiming(m *message, err error) {
 		s.clock.Report(s.frames-s.format.Frames(queued+lat), at, playing)
 		s.taken, s.takenAt, s.takenIn, s.told = s.frames-max(written-read, 0)/int64(s.frame), at, s.epoch, true
 		s.primed = s.primed || playing
-		if s.full {
+		// Until it plays, lat is when it will begin: PulseAudio's null sink has
+		// up to 2 s of silence ahead that a new stream waits for.
+		if s.full && playing {
 			s.latency = queued + lat
 		}
 		return
 	}
-	s.clock.Report(s.given+s.format.Frames(queued+lat), at, playing)
+	// A monitor gives the samples before they are heard.
+	s.clock.Report(s.given+s.format.Frames(queued+capture)-s.format.Frames(lat), at, playing)
 	// A fragment waits until it is complete.
-	s.latency = queued + lat + s.duration(int64(s.target))
+	if playing {
+		s.latency = queued + capture + s.duration(int64(s.target))
+	}
 }
 
 // captured takes the samples of a message.

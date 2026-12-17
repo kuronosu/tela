@@ -129,13 +129,19 @@ func TestOutput(t *testing.T) {
 	if got := s.Latency(); got != 110*time.Millisecond {
 		t.Errorf("latency %v before it runs", got)
 	}
+	v.with(func() { ts.latency = 2 * time.Second })
 	if _, _, ok := s.Position(); ok || o.n.Load() != 0 {
 		t.Error("a stream that did not start has a position or asked for samples")
 	}
 	if err := s.Start(); err != nil {
 		t.Fatal(err)
 	}
-	v.wait("a full buffer", func() bool { return !ts.corked && len(ts.samples) == 4800 })
+	v.wait("a full buffer", func() bool { return !ts.corked && len(ts.samples) == 4800 && ts.timings > 0 })
+	// The device had 2 s of silence ahead of it, which is no latency.
+	if got := s.Latency(); got != 110*time.Millisecond {
+		t.Errorf("latency %v before it plays", got)
+	}
+	v.with(func() { ts.latency = 10 * time.Millisecond })
 	v.play(ts, 1000*4)
 	v.wait("what was asked", func() bool { return len(ts.samples) == 5800 })
 	if err := s.Stop(); err != nil {
@@ -497,6 +503,22 @@ func TestInput(t *testing.T) {
 		p, _, ok := s.Position()
 		return ok && p >= 240
 	})
+
+	// A monitor gives the samples before they are heard.
+	ahead := newStream(d, device.Config{}, false, mono)
+	ahead.running, ahead.given = true, 4800
+	var p packet
+	p.usec(50 * time.Millisecond)
+	p.usec(10 * time.Millisecond)
+	p.bool(false)
+	p.time(time.Now())
+	p.time(time.Now())
+	p.s64(0)
+	p.s64(0)
+	ahead.onTiming(&message{b: p.b}, nil)
+	if n, _, _ := ahead.Position(); n != 4800+480-2400 {
+		t.Errorf("a monitor is at %d, want %d", n, 4800+480-2400)
+	}
 
 	// More than the stream keeps, while Process is late, is lost.
 	late.Store(true)
