@@ -485,11 +485,11 @@ func (d *decoder) convert(dst []float32, src []byte) {
 		}
 	case kindF32:
 		for i := range dst {
-			dst[i] = math.Float32frombits(binary.LittleEndian.Uint32(src[i*4:]))
+			dst[i] = finite(math.Float32frombits(binary.LittleEndian.Uint32(src[i*4:])))
 		}
 	case kindF64:
 		for i := range dst {
-			dst[i] = float32(math.Float64frombits(binary.LittleEndian.Uint64(src[i*8:])))
+			dst[i] = finite(float32(math.Float64frombits(binary.LittleEndian.Uint64(src[i*8:]))))
 		}
 	case kindALaw:
 		for i := range dst {
@@ -553,4 +553,18 @@ func init() {
 			alaw[i] = int16(-t)
 		}
 	}
+}
+
+// finite makes a number of what is not one, since a NaN would go through the
+// system's mixer to the other apps: 0, or full scale for an infinity.
+func finite(v float32) float32 {
+	switch {
+	case v-v == 0:
+		return v
+	case v > 0:
+		return 1
+	case v < 0:
+		return -1
+	}
+	return 0
 }
