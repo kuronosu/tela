@@ -20,6 +20,12 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Added
+
+- Package `audio` (ADR-338, ADR-339): `UsePlayer` plays WAV, FLAC, MP3, Ogg Vorbis and Ogg Opus from files, memory or a network stream, with the names and rules of HTML's audio element and its state in Values, so a seek bar moves without building anything. Pausing, seeking and changing the volume make no click, loops have no gap, and a paused player costs nothing. Linux only for now (PipeWire and PulseAudio); elsewhere it fails with `ErrNoDevice`.
+- `audio.OpenOutput` and `OpenInput` play and capture samples with a function, `Record` writes the microphone to a WAV or FLAC file, `Open`, `NewDecoder` and `NewEncoder` read and write files, and `Devices` and `UseDevices` list the speakers and microphones.
+- `telatest`: each app has its own fake speaker and microphone on its clock (`App.Audio`, `WithAudioDevices`), and a player that plays is named by `PendingSound`.
+
 ### Fixed
 
 - `tela dev` and `tela mcp` no longer rebuild when a directory inside `testdata` goes away, unless it held a package or an embedded file of the app: on macOS, running the module's tests beside them could start a rebuild for every temporary directory.

@@ -70,6 +70,7 @@ the aliases for those).
 | `h` | `github.com/kuronosu/tela/h` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/h) | [API-Reference-h](API-Reference-h) |
 | `aria` | `github.com/kuronosu/tela/aria` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/aria) | [API-Reference-aria](API-Reference-aria) |
 | `desktop` | `github.com/kuronosu/tela/desktop` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/desktop) | [API-Reference-desktop](API-Reference-desktop) |
+| `audio` | `github.com/kuronosu/tela/audio` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/audio) | [API-Reference-audio](API-Reference-audio) |
 | `telatest` | `github.com/kuronosu/tela/telatest` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/telatest) | [API-Reference-telatest](API-Reference-telatest) |
 | `kit` | `github.com/kuronosu/tela/kit` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/kit) | [API-Reference-kit](API-Reference-kit) |
 

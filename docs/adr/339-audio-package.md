@@ -1,0 +1,21 @@
+# ADR-339: The audio package
+
+- **Date:** 2026-12-16
+- **Status:** Accepted (the API's shape: the owner's decision in ADR-338). Amends §17.
+
+## Decision
+
+- **Player.** `UsePlayer` follows HTML's audio element; its state is `tela.Value` fields that only it sets. Commands change what it should do and never wait: one goroutine decodes ahead, another moves the device's stream, and both end when it is paused. A `Stream` source is read once and opened at the first Play.
+- **No clicks.** PipeWire stops a corked stream in the middle of a cycle, so a stream stops only on silence. A pause, a seek and a change of source replace the samples the device has not taken with a 5 ms fade: `device.Cutter`, an optional method of a driver's streams. Without it the fade is heard a latency later.
+- **Streams.** `OpenOutput` and `OpenInput` open stopped, in the device's format and lowest latency unless asked.
+- **One driver per process** (`internal/audio/system`), opened by the first sound and closed 10 s after the last.
+- **Core** does not know of sound: `core.Owner` gives a hook of another package its app (post, a load to wait for, a service of `Options.Services`).
+- **telatest.** Each app has fake devices on its clock, which moves only while no goroutine of the sounds has work, so what is heard is deterministic. A test binary never opens the machine's devices.
+
+## Why
+
+A position read in closures paints and builds nothing. Fading through the buffer would delay a pause by 100 ms; stopping clicks.
+
+## Changes
+
+ARCHITECTURE §17. `audio`, `internal/audio/system`, `device.Cutter`, `telatest.App.Audio`.

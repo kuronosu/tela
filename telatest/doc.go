@@ -250,6 +250,28 @@
 // The frames that settling runs for other work move it too, as they move the
 // animations.
 //
+// # Sound
+//
+// Each app plays and captures on a fake speaker and microphone of its own
+// (ADR-339), whose time is the app's clock: [App.Advance] plays, and what is
+// heard does not depend on how fast the machine decodes it. [App.Audio] has what
+// was heard, feeds the microphone, plugs devices in and out, and denies the
+// permission; [WithAudioDevices] mounts the app in a computer with others, or
+// without sound.
+//
+//	app.Click(telatest.ByRole("button", "Play"))
+//	app.Advance(2 * time.Second)
+//	app.ExpectText("0:02")
+//	if !app.Audio().Sounds()[0].Playing {
+//	    t.Error("the song does not play")
+//	}
+//
+// Settling does not wait for a player that plays, and does not move the clock
+// for it; it is named by [PendingSound] and counts for [App.ExpectIdle]. The
+// waits of the expectations do, so one that a song does not meet plays it to its
+// end. Settling does wait for the files of the players, and not for the data of
+// an audio.Stream, which the test may control.
+//
 // # The clock
 //
 // The window's clock is manual: it starts at zero and moves only when the

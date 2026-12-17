@@ -1,0 +1,78 @@
+// Package audio plays and records sound (ADR-338, ADR-339): music and effects
+// from files, samples made as they are heard, and the microphone. It speaks to
+// the sound server of Linux (PipeWire or PulseAudio); on Windows and macOS
+// there is no driver yet, and what needs a device fails with [ErrNoDevice].
+//
+// # Playing
+//
+// [UsePlayer] returns a player of a source, with the names and the rules of
+// HTML's audio element. A source is a file of tela.Assets ([Path]), of any
+// file system ([FS]) or of the computer ([File]), data in memory ([Bytes]), or a
+// stream that is read once, such as a network radio ([Stream]).
+//
+//	func Song() tela.Node {
+//	    p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
+//	    label := "Pause"
+//	    if p.Paused.Get() {
+//	        label = "Play"
+//	    }
+//	    return Div(
+//	        Button(OnClick(p.Toggle), Text(label)),
+//	        TextFn(func() string { return fmt.Sprintf("%.0f s", p.CurrentTime.Get()) }))
+//	}
+//
+// Its state is in [tela.Value] fields, so that what shows the time changes
+// without building the component: read CurrentTime in a tela.TextFn or a style
+// function, and Paused or Err in the build. A sound without a picture, such as
+// the click of a button, is a player too: Seek(0) and Play.
+//
+// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; AAC
+// (M4A) and WMA do not ([ErrUnsupported]). The format is recognized by the
+// content of the file.
+//
+// # Samples
+//
+// [OpenOutput] calls a function that makes the samples, for a synthesizer, a
+// game's engine or a mixer, and [OpenInput] gives what the microphone hears to
+// one. Both open on the device's own format and with its lowest latency unless
+// [StreamOptions] says otherwise. [Open] and [NewDecoder] read the samples of a
+// file, and [NewEncoder] writes one, as [WAV] or [FLAC].
+//
+// [Record] writes what the microphone hears to a file, on a goroutine of
+// tela.UseGo.
+//
+// # Devices
+//
+// [UseDevices] lists the speakers and microphones, and builds the component
+// again when they change. What names no device follows the default one when the
+// user changes it, and one whose device goes away goes on in the default one.
+//
+// The system mixes the streams of every app and converts the samples to the
+// device's format. Each player and stream has its own volume in the system's
+// mixer, with its name.
+//
+// # Latency
+//
+// On PipeWire, an [Output] that asks for the lowest latency gets about 16 ms,
+// and goes up if the machine does not keep up. A player asks for 100 ms, which
+// wakes the computer less; pausing and seeking do not wait for them: what
+// was buffered is replaced, and the change is heard about 30 ms later, with a
+// fade that avoids a click.
+//
+// # What it costs
+//
+// A paused player runs nothing: no goroutine, no timer, no frame. One that
+// plays decodes ahead on a goroutine, and sets CurrentTime ten times a second.
+// The connection to the sound server opens with the first sound, and closes
+// some seconds after the last. This package and its decoders add about
+// 1.7 MB to the binary of an app.
+//
+// # tela dev and tests
+//
+// A reload of tela dev goes on with what plays, where it was, if its source is
+// the same.
+//
+// An app that telatest mounts plays on a speaker and a microphone of its own,
+// which the test looks at and whose time is the app's clock: see App.Audio. In a
+// test that mounts none, nothing opens the machine's devices.
+package audio
