@@ -10,8 +10,11 @@ import (
 	"image/png"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -325,5 +328,75 @@ func TestMediaSessionPlayerctl(t *testing.T) {
 		if e := h.event(x.args[0]); e != x.want {
 			t.Errorf("playerctl %q: event %+v, want %+v", x.args, e, x.want)
 		}
+	}
+}
+
+// TestMediaSessionLate asks for actions that the session cannot do any more
+// once the app's loop gets to them.
+func TestMediaSessionLate(t *testing.T) {
+	addr := privateBus(t)
+	h, _, _ := mediaHarness(t, addr)
+	s := platform.MediaSession{State: platform.MediaPlaying, Actions: platform.MediaPause | platform.MediaNext}
+	if err := h.d.SetMediaSession(&s); err != nil {
+		t.Fatal(err)
+	}
+	c := newMprisClient(t, addr, "org.mpris.MediaPlayer2.com.example.My-Player")
+	c.call(mprisPlayer + ".Next")
+	last := s
+	last.Actions = platform.MediaPause // the last track
+	h.d.SetMediaSession(&last)
+	h.quiet("an action the session has no more")
+	c.call(mprisPlayer + ".Pause")
+	h.d.SetMediaSession(nil)
+	h.quiet("an action of a session that ended")
+}
+
+// TestMediaArtworkLeftovers finds the artworks of apps that crashed.
+func TestMediaArtworkLeftovers(t *testing.T) {
+	h, _, dir := mediaHarness(t, privateBus(t))
+	old := time.Now().Add(-time.Hour)
+	file := func(name string, at time.Time) *os.File {
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { f.Close() })
+		if err := os.Chtimes(f.Name(), at, at); err != nil {
+			t.Fatal(err)
+		}
+		return f
+	}
+	file("tela-artwork-1.png", old)
+	shown := file("tela-artwork-2.png", old)
+	if err := syscall.Flock(int(shown.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	file("tela-artwork-3.png", time.Now()) // another app is about to lock it
+	file("other.png", old)
+	if err := syscall.Mkfifo(filepath.Join(dir, "tela-artwork-4.png"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := &platform.MediaSession{Artwork: pngFile(t, 2)}
+	if err := h.d.SetMediaSession(s); err != nil {
+		t.Fatal(err)
+	}
+	// The app's own is locked.
+	list := func() (names []string) {
+		files, _ := os.ReadDir(dir)
+		for _, f := range files {
+			if f.Name() != filepath.Base(h.d.media.art.path()) {
+				names = append(names, f.Name())
+			}
+		}
+		return names
+	}
+	want := []string{"other.png", "tela-artwork-2.png", "tela-artwork-3.png", "tela-artwork-4.png"}
+	if got := list(); !slices.Equal(got, want) {
+		t.Errorf("left %v, want %v", got, want)
+	}
+	os.Chtimes(h.d.media.art.path(), old, old)
+	removeOldArt(dir)
+	if _, err := os.Stat(h.d.media.art.path()); err != nil {
+		t.Errorf("a shown artwork was removed: %v", err)
 	}
 }
