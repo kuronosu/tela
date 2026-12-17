@@ -5,7 +5,7 @@
 
 ## Decision
 
-- **Player.** `UsePlayer` follows HTML's audio element; its state is `tela.Value` fields that only it sets. Commands change what it should do and never wait: one goroutine decodes ahead, another moves the device's stream, and both end when it is paused. A `Stream` source is read once and opened at the first Play.
+- **Player.** `UsePlayer` follows HTML's audio element; its state is `tela.Value` fields that only it sets. Commands change what it should do and never wait: one goroutine decodes ahead, another moves the device's stream, and both end when it is paused. An app that quits waits for a fade (0.3 s at most) and the file of a `Record` (2 s). A `Stream` source is read once and opened at the first Play.
 - **No clicks.** PipeWire stops a corked stream in the middle of a cycle, so a stream stops only on silence. A pause, a seek and a change of source replace the samples the device has not taken with a 5 ms fade: `device.Cutter`, which every driver has and `Config.Cuts` asks for. WASAPI cannot take samples back, so a stream that is cut gives the device 30 ms and keeps the rest.
 - **Streams.** `OpenOutput` and `OpenInput` open stopped, in the device's format and lowest latency unless asked.
 - **One driver per process** (`internal/audio/system`), opened by the first sound and closed 10 s after the last.
