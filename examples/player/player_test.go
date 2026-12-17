@@ -206,8 +206,8 @@ func TestProgressAdvancesWithoutBuilding(t *testing.T) {
 		t.Errorf("only %d frames for 30 ticks: the bar should be painted on (nearly) every tick", frames)
 	}
 	t.Logf("3 s: %d frames, %d layout passes, %d boxes laid out", frames, after.Layouts-before.Layouts, after.LaidOut-before.LaidOut)
-	// The label is a TextFn of CurrentTime, so its paragraph is laid out on a
-	// tick (a few boxes: it and its parents); the knob and the range are not.
+	// The label is a TextFn of CurrentTime, so its paragraph is laid out when
+	// its text changes (it and its parents); the knob and the range are not.
 	if got := after.LaidOut - before.LaidOut; got > frames*16 {
 		t.Errorf("%d boxes laid out in %d frames: the knob and the range move by paint, want only the label's paragraph", got, frames)
 	}
@@ -595,6 +595,25 @@ func TestOpenFiles(t *testing.T) {
 	a.Click(telatest.ByRole("button", "Next track")) // and the next one plays
 	titleIs(a, "Midnight Drive")
 	a.ExpectCount(telatest.ByRole("alert", ""), 0)
+}
+
+// TestTheSameFileTwice: the copies are two tracks with one source, which the
+// player does not load again.
+func TestTheSameFileTwice(t *testing.T) {
+	piece, _ := music.ReadFile("music/low-orbit.ogg")
+	orbit := tempCopy(t, t.TempDir(), "orbit.ogg", piece)
+	a := mount(t, windowW, windowH, Player{})
+	a.Click(telatest.ByRole("button", "Open files"))
+	a.AnswerFileDialog(orbit, orbit)
+	a.ExpectText("8 tracks")
+	a.Click(telatest.ByRole("button", "7 Low Orbit Neon Harbor 0:30"))
+	a.Advance(5 * time.Second)
+	a.ExpectText("0:05")
+	a.Click(pauseBtn)
+	a.Click(telatest.ByRole("button", "Next track"))
+	a.ExpectCount(pauseBtn, 1)
+	a.Advance(time.Second)
+	a.ExpectText("0:01")
 }
 
 // TestOpenFilesWithoutDialogs: where there are no file dialogs the card says
