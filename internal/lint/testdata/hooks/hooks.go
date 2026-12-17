@@ -4,6 +4,7 @@ package hooks
 import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
+	"github.com/kuronosu/tela/audio"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/oauth"
@@ -230,6 +231,13 @@ func Aria(cond bool) tela.Node {
 func OAuth(cond bool) tela.Node {
 	if cond {
 		oauth.UseSession(oauth.Config{}) // want hooks `hook oauth.UseSession is called conditionally`
+	}
+	return Div()
+}
+
+func Audio(cond bool) tela.Node {
+	if cond {
+		audio.UsePlayer(audio.Path("a.ogg")) // want hooks `hook audio.UsePlayer is called conditionally`
 	}
 	return Div()
 }

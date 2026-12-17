@@ -1,7 +1,7 @@
 // Package audio plays and records sound (ADR-338, ADR-339): music and effects
-// from files, samples made as they are heard, and the microphone. It speaks to
-// the sound server of Linux (PipeWire or PulseAudio); on Windows and macOS
-// there is no driver yet, and what needs a device fails with [ErrNoDevice].
+// from files, samples made as they are heard, and the microphone. It plays on
+// PipeWire or PulseAudio on Linux, on WASAPI on Windows and on CoreAudio on
+// macOS, without cgo.
 //
 // # Playing
 //
@@ -22,7 +22,7 @@
 //	}
 //
 // Its state is in [tela.Value] fields, so that what shows the time changes
-// without building the component: read CurrentTime in a tela.TextFn or a style
+// without building the component: read CurrentTime in an h.TextFn or a style
 // function, and Paused or Err in the build. A sound without a picture, such as
 // the click of a button, is a player too: Seek(0) and Play.
 //
@@ -55,9 +55,10 @@
 //
 // On PipeWire, an [Output] that asks for the lowest latency gets about 16 ms,
 // and goes up if the machine does not keep up. A player asks for 100 ms, which
-// wakes the computer less; pausing and seeking do not wait for them: what
-// was buffered is replaced, and the change is heard about 30 ms later, with a
-// fade that avoids a click.
+// wakes the computer less. Pausing and seeking do not wait for them there: what
+// was buffered is replaced, and the change is heard about 30 ms later. On Windows
+// and macOS it is heard once what was buffered has played. A short fade avoids
+// the click of a sound that is cut, on all of them.
 //
 // # What it costs
 //

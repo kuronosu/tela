@@ -13,7 +13,7 @@ import (
 
 // Player plays a sound: the handle of [UsePlayer], with the names of HTML's
 // audio element. Its fields are Values that the player sets and the
-// application reads: with Get in a build, or in a tela.TextFn or a style
+// application reads: with Get in a build, or in an h.TextFn or a style
 // function, which follow them without a build; with Latest in a handler. Do not
 // set them: the methods do.
 //
@@ -106,7 +106,8 @@ func OnError(f func(error)) PlayerOption { return func(o *playerOptions) { o.onE
 func OutputDevice(id string) PlayerOption { return func(o *playerOptions) { o.device = id } }
 
 // Latency is the time between the player and the speaker, about 100 ms
-// without it. Pausing and seeking do not wait for it, a change of volume does.
+// without it. A change of volume is heard after it, and on Windows and macOS a
+// pause and a seek too.
 // A longer one saves energy.
 func Latency(d time.Duration) PlayerOption {
 	return func(o *playerOptions) {
