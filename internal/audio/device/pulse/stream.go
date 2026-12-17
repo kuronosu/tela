@@ -32,6 +32,9 @@ const (
 	// maxLatency keeps the sizes of the buffers in their fields; the server
 	// has 4 MiB for one.
 	maxLatency = 10 * time.Second
+	// maxBuffer is the most bytes that a server keeps of a stream
+	// (MAX_MEMBLOCKQ_LENGTH), so the most it may ask for.
+	maxBuffer = 4 << 20
 )
 
 // stream is an output or an input. Its locks, in the order they are taken:
@@ -197,14 +200,21 @@ func asBytes(f []float32) []byte {
 func (s *stream) open(c *conn, name string, timeout time.Duration) error {
 	var mu sync.Mutex // between the reply and a timeout
 	gaveUp := false
+	var refused error
 	err := s.create(c, name, timeout, func(m *message) {
 		mu.Lock()
 		defer mu.Unlock()
-		channel := s.created(c, m, gaveUp)
-		if gaveUp && m.err == nil {
+		channel, eavesdrops := s.created(c, m, gaveUp)
+		if eavesdrops {
+			refused = errNoMicrophone
+		}
+		if (gaveUp || eavesdrops) && m.err == nil {
 			go s.delete(c, channel)
 		}
 	})
+	if err == nil {
+		err = refused
+	}
 	if errors.Is(err, errTimeout) {
 		mu.Lock()
 		gaveUp = true
@@ -221,8 +231,8 @@ func (s *stream) open(c *conn, name string, timeout time.Duration) error {
 	}
 	s.ctl.Lock()
 	defer s.ctl.Unlock()
-	if s.closed {
-		s.leave()
+	if s.check() != nil {
+		s.leave() // it was closed, or failed, meanwhile
 	} else if s.stop != nil {
 		s.cork(false)
 	}
@@ -278,9 +288,10 @@ func (s *stream) create(c *conn, name string, timeout time.Duration, got func(*m
 }
 
 // created installs the stream the server opened, on the reader's goroutine:
-// the server's requests for it come right after. It returns its channel.
-func (s *stream) created(c *conn, m *message, gaveUp bool) uint32 {
-	channel := m.u32()
+// the server's requests for it come right after. It returns its channel, and
+// whether it would record what the speakers play: such a one is not installed.
+func (s *stream) created(c *conn, m *message, gaveUp bool) (channel uint32, eavesdrops bool) {
+	channel = m.u32()
 	m.u32() // its index among all the streams
 	var missing uint32
 	if s.out {
@@ -299,7 +310,10 @@ func (s *stream) created(c *conn, m *message, gaveUp bool) uint32 {
 	m.bool() // suspended
 	lat := m.usec()
 	if m.err != nil || gaveUp {
-		return channel
+		return channel, false
+	}
+	if s.eavesdrops(name) {
+		return channel, true
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -308,14 +322,21 @@ func (s *stream) created(c *conn, m *message, gaveUp bool) uint32 {
 	}
 	s.conn, s.channel, s.device = c, channel, name
 	s.killedBy = false
-	s.wants = int(missing)
+	s.wants = int(min(missing, maxBuffer))
 	s.target = target
 	s.latency = lat + s.duration(int64(target))
 	s.asked = false
 	s.drop(time.Now())
 	c.attach(s, channel)
 	s.signal()
-	return channel
+	return channel, false
+}
+
+// eavesdrops tells whether the device of that name is the monitor of a sink,
+// which the stream did not ask for: without a microphone a server goes on with
+// what the speakers play.
+func (s *stream) eavesdrops(name string) bool {
+	return !s.out && isMonitor(name) && !isMonitor(s.cfg.Device)
 }
 
 // drop forgets what the server has and has not played. mu is held.
@@ -366,9 +387,9 @@ func (s *stream) signal() {
 
 // ---- What the server says, on the reader's goroutine ----
 
-func (s *stream) wanted(n int) {
+func (s *stream) wanted(n uint32) {
 	s.mu.Lock()
-	s.wants += n
+	s.wants = min(s.wants+int(min(n, maxBuffer)), maxBuffer)
 	s.mu.Unlock()
 	s.signal()
 }
@@ -409,12 +430,9 @@ func (s *stream) moved(name string, suspended bool, target uint32, lat time.Dura
 	s.stats.Moves++
 	s.device = name
 	s.due = true
-	// Without a microphone left the server goes on with what the speakers
-	// play, which is not what a follower of the default one asked for.
-	eavesdrops := !s.out && isMonitor(name) && !isMonitor(s.cfg.Device)
 	s.mu.Unlock()
 	s.suspended(suspended)
-	if eavesdrops {
+	if s.eavesdrops(name) {
 		go s.fail(fmt.Errorf("%w: the last microphone went away", device.ErrNoDevice))
 	}
 }
@@ -587,7 +605,7 @@ func (s *stream) work(stop, ended chan struct{}) {
 		gen := s.gen
 		n := 0
 		if s.out && s.conn != nil {
-			n = min(s.wants/s.frame, maxBlock)
+			n = max(min(s.wants/s.frame, maxBlock), 0)
 		} else if !s.out {
 			n = s.ring.read(buf[header:], s.format.Channels)
 		}

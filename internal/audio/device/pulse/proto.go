@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -173,8 +174,10 @@ func (p *packet) bools(v ...bool) {
 	}
 }
 
-// string writes s, "" as the null string.
+// string writes s up to its first NUL, which would end it for the server and
+// leave it with a message it does not understand; "" is the null string.
 func (p *packet) string(s string) {
+	s, _, _ = strings.Cut(s, "\x00")
 	if s == "" {
 		p.b = append(p.b, tagStringNull)
 		return
@@ -214,12 +217,19 @@ func (p *packet) time(t time.Time) {
 	p.raw32(uint32(t.Nanosecond() / 1000))
 }
 
+// maxProp is the most bytes of a property: the name of a stream may be the
+// title in a file, and a server drops a connection whose message is too large.
+const maxProp = 1024
+
 // props writes a property list; an entry without a value is left out.
 func (p *packet) props(list []prop) {
 	p.b = append(p.b, tagPropList)
 	for _, e := range list {
 		if e.value == "" {
 			continue
+		}
+		if len(e.value) > maxProp {
+			e.value = strings.ToValidUTF8(e.value[:maxProp], "")
 		}
 		p.string(e.key)
 		p.u32(uint32(len(e.value) + 1))

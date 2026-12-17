@@ -232,7 +232,7 @@ func (d *Driver) open(cfg device.Config, out bool) (device.Stream, error) {
 	}
 	if !out && cfg.Device == "" && info.isMonitor {
 		// The server's last resort is what the speakers play.
-		return nil, fmt.Errorf("%w: there is no microphone", device.ErrNoDevice)
+		return nil, errNoMicrophone
 	}
 	f, err := cfg.Resolve(pcm.Format{Rate: int(info.rate), Channels: int(info.channels)})
 	if err != nil {
@@ -246,8 +246,15 @@ func (d *Driver) open(cfg device.Config, out bool) (device.Stream, error) {
 	}
 	d.streams = append(d.streams, s)
 	d.mu.Unlock()
-	if err := s.open(c, cfg.Device, createTimeout); err != nil {
+	err = s.open(c, cfg.Device, createTimeout)
+	d.mu.Lock()
+	closed := d.closed
+	d.mu.Unlock()
+	if err != nil || closed {
 		s.Close()
+		if closed {
+			return nil, device.ErrClosed
+		}
 		return nil, openError(cfg.Device, out, err)
 	}
 	if s.ready(); s.orphan() || !c.alive() {
@@ -256,6 +263,8 @@ func (d *Driver) open(cfg device.Config, out bool) (device.Stream, error) {
 	}
 	return s, nil
 }
+
+var errNoMicrophone = fmt.Errorf("%w: there is no microphone", device.ErrNoDevice)
 
 // openError tells what an error of the server's means for a stream on the
 // device of that name.
