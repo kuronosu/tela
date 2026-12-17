@@ -461,7 +461,7 @@ func (t *track) seekSource(to int64) bool {
 
 // decode writes the next frames, at most n, into r.
 func (t *track) decode(r *ring, n int) {
-	got, err := t.dec.Read(t.buf[:n*t.format.Channels])
+	got, err := t.dec.read(t.buf[:n*t.format.Channels])
 	if err == io.EOF && t.around(r) {
 		return
 	}

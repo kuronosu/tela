@@ -47,6 +47,7 @@ type Decoder struct {
 	closer io.Closer // nil for NewDecoder's
 	once   sync.Once
 	closed error
+	err    error // for the next Read
 }
 
 // Open opens the sound of a source. Close the decoder when you are done.
@@ -298,17 +299,34 @@ func (d *Decoder) Duration() float64 {
 	return float64(n) / float64(d.Format().Rate)
 }
 
-// Read decodes into samples, whose length is a multiple of the channels, and
-// returns how many frames it wrote, which may be fewer than fit. At the end it
-// returns 0 and io.EOF.
+// Read fills samples, whose length is a multiple of the channels, and returns
+// how many frames it wrote: fewer than fit only at the end, after which it
+// returns 0 and io.EOF, or before an error, which the next call returns.
 func (d *Decoder) Read(samples []float32) (frames int, err error) {
-	if ch := d.Format().Channels; len(samples)%ch != 0 {
+	ch := d.Format().Channels
+	if len(samples)%ch != 0 {
 		return 0, fmt.Errorf("audio: Decoder.Read: %d samples are not whole frames of %d channels", len(samples), ch)
 	}
-	defer recovered(&err)
-	if len(samples) == 0 {
-		return 0, nil
+	if err, d.err = d.err, nil; err != nil {
+		return 0, err
 	}
+	for frames*ch < len(samples) {
+		n, err := d.read(samples[frames*ch:])
+		frames += n
+		if err != nil {
+			if frames > 0 {
+				d.err = err
+				return frames, nil
+			}
+			return 0, err
+		}
+	}
+	return frames, nil
+}
+
+// read decodes the next frames, as many as come at once.
+func (d *Decoder) read(samples []float32) (frames int, err error) {
+	defer recovered(&err)
 	return d.d.Read(samples)
 }
 
@@ -321,6 +339,7 @@ func (d *Decoder) Seek(t time.Duration) error {
 }
 
 func (d *Decoder) seekFrame(frame int64) (err error) {
+	d.err = nil
 	defer recovered(&err)
 	return d.d.SeekFrame(frame)
 }
