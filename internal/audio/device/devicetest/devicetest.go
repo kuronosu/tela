@@ -265,7 +265,7 @@ var contract = []struct {
 		p.stop(s)
 		p.stop(s)
 		b.Pass(20 * ms)
-		at, given, n := p.position(s), p.frames(), len(heard(t, b, 0))
+		at, n := p.position(s), len(heard(t, b, 0))
 		b.Pass(200 * ms)
 		if f := p.position(s); f != at {
 			t.Errorf("stopped, it went from %d to %d", at, f)
@@ -277,7 +277,7 @@ var contract = []struct {
 		p.pass(b, s, 300*ms)
 		heard(t, b, 0) // nothing was lost
 		p.stop(s)
-		given = p.frames()
+		given := p.frames()
 		if err := s.Flush(); err != nil {
 			t.Errorf("Flush: %v", err)
 		}
