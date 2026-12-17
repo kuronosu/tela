@@ -12,7 +12,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Variables](#variables)
-- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
   - [`type Codec`](#type-codec): [`String`](#func-codec-string)
   - [`type Decoder`](#type-decoder): [`NewDecoder`](#func-newdecoder) · [`Open`](#func-open) · [`Close`](#func-decoder-close) · [`Duration`](#func-decoder-duration) · [`Format`](#func-decoder-format) · [`Read`](#func-decoder-read) · [`Seek`](#func-decoder-seek) · [`Tags`](#func-decoder-tags)
@@ -21,6 +21,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type EncoderOption`](#type-encoderoption): [`Bits`](#func-bits)
   - [`type Format`](#type-format): [`Check`](#func-format-check) · [`Duration`](#func-format-duration) · [`Frames`](#func-format-frames)
   - [`type Input`](#type-input): [`OpenInput`](#func-openinput) · [`Close`](#func-input-close) · [`Format`](#func-input-format) · [`Latency`](#func-input-latency) · [`Overruns`](#func-input-overruns) · [`Start`](#func-input-start) · [`Stop`](#func-input-stop) · [`Time`](#func-input-time)
+  - [`type MediaSession`](#type-mediasession)
   - [`type Output`](#type-output): [`OpenOutput`](#func-openoutput) · [`Close`](#func-output-close) · [`Flush`](#func-output-flush) · [`Format`](#func-output-format) · [`Latency`](#func-output-latency) · [`Start`](#func-output-start) · [`Stop`](#func-output-stop) · [`Time`](#func-output-time) · [`Underruns`](#func-output-underruns)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
@@ -52,6 +53,14 @@ func Song() tela.Node {
 Its state is in [`tela.Value`](API-Reference-tela#type-value) fields, so that what shows the time changes without building the component: read CurrentTime in an h.TextFn or a style function, and Paused or Err in the build. A sound without a picture, such as the click of a button, is a player too: Seek(0) and Play.
 
 WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; AAC (M4A) and WMA do not ([`ErrUnsupported`](#variables)). The format is recognized by the content of the file.
+
+### Media keys
+
+[`UseMediaSession`](#func-usemediasession) shows what a player plays in the system's "now playing" (the shell's media controls, the lock screen) and makes the media keys work: play, pause, stop, seek, next and previous. The title, artist and cover come from the file's [`Tags`](#type-tags), or from the app.
+
+```go
+audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: next, OnPrevious: prev})
+```
 
 ### Samples
 
@@ -186,6 +195,29 @@ defer note.Close()
 fmt.Printf("%.0f s at %d Hz\n", note.Duration(), note.Format().Rate)
 // Output: 3 s at 48000 Hz
 ```
+
+### func UseMediaSession
+
+```go
+func UseMediaSession(s MediaSession)
+```
+
+UseMediaSession puts what a [`Player`](#type-player) plays in the system's media controls, and answers the media keys, for as long as the component is mounted and the player has a source:
+
+```go
+func Song(p SongProps) tela.Node {
+    player := audio.UsePlayer(audio.File(p.Path), audio.OnEnded(p.Next))
+    audio.UseMediaSession(audio.MediaSession{
+        Player: player, Title: p.Title, Artist: p.Artist,
+        OnNext: p.Next, OnPrevious: p.Previous,
+    })
+    ...
+}
+```
+
+The system gets the state, the position and the duration when they change (a play, a pause, a seek, a new source), not as the sound goes on: it counts the time itself. So the session costs nothing while the sound plays. The actions are Play, Pause, Stop (a pause and the start), the seeks for a sound that has an end, Next and Previous if there are functions for them, the player's volume and raising the app's main window.
+
+An app has one session. With several components, it is that of the player that was started last, and it goes back to another when it is unmounted. On a system without sessions, or in a picture of the app (tela snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the keys with SendMediaAction.
 
 ## Types
 
@@ -547,6 +579,28 @@ func (i *Input) Time() time.Duration
 ```
 
 Time is how much was captured, by the device's clock.
+
+### type MediaSession
+
+```go
+type MediaSession struct {
+    // Player is the player the session controls: its state, time and volume
+    // are the session's, and play, pause, stop and the seeks act on it.
+    Player *Player
+    // Title, Artist and Album are what the system shows. What is empty is the
+    // Tags of the Player's file, and the Title, else the app's title.
+    Title, Artist, Album string
+    // Artwork is the cover, a PNG or JPEG file. Empty: the cover of the Player's
+    // Tags, if it is one of them.
+    Artwork []byte
+    // OnNext and OnPrevious are called, on the UI thread, when the user asks for
+    // the next or the previous sound. A nil one is a button that the system
+    // does not offer.
+    OnNext, OnPrevious func()
+}
+```
+
+MediaSession is what the system shows of the sound an app plays, as the web's Media Session API does: its "now playing" (the lock screen, the media controls of the desktop's shell, a headset's buttons) and what the media keys do. [`UseMediaSession`](#func-usemediasession) makes one.
 
 ### type Output
 

@@ -15,6 +15,7 @@
 - [Internationalization](Internationalization)
 - [Icons](Icons)
 - [Canvas](Canvas)
+- [Audio](Audio)
 - [Aria](Aria)
 - [Kit](Kit)
 - [Windows and Desktop](Windows-and-Desktop)

@@ -49,6 +49,7 @@ func Counter() tela.Node {
 | [Internationalization](Internationalization) | Message catalogs (ICU), plurals, locale-aware numbers, dates and lists, switching the language at run time |
 | [Icons](Icons) | `h.Icon`, the Lucide set, generating an icon set from SVG files with `tela icons gen`, what icons cost in a binary |
 | [Canvas](Canvas) | `h.Canvas`: the 2D context of a browser's canvas as a Go function, when it draws, `Value`s and `RequestFrame`, colors and fonts from classes, pointer events and hit testing, compositing, and how it differs from the browser, `Texture`, images and icons |
+| [Audio](Audio) | `audio`: `UsePlayer` with HTML's names, a seek bar and volume, sources and formats (WAV, FLAC, MP3, Ogg Vorbis, Opus), media keys and "now playing", synthesizing with `OpenOutput`, recording, devices, testing with a fake sound card, and what is not there (AAC, video, effects) |
 | [Kit](Kit) | Ready-made components in the look of shadcn/ui: the shape of a component, controlled and uncontrolled values, trigger slots, customizing with theme tokens, recipes and classes, and every component with an example |
 | [Aria](Aria) | Behavior hooks: press, hover, focus, buttons, checkboxes and switches, and `UseFloating` for popovers, tooltips and menus |
 | [Windows and Desktop](Windows-and-Desktop) | Several windows with `tela.Window`, `UseWindow`, custom title bars, file dialogs, message boxes, notifications, the tray, settings, remembered window placement, app folders, what each platform lacks |
