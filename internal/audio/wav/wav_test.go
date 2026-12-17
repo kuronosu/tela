@@ -796,3 +796,20 @@ func TestEncoderWriters(t *testing.T) {
 		t.Errorf("the size in the header is %d, of %d", size, len(b)-8)
 	}
 }
+
+// TestNotNumbers plays a float file with samples that are not numbers.
+func TestNotNumbers(t *testing.T) {
+	inf := math.Inf(1)
+	var f32, f64 []byte
+	for _, v := range []float64{0.5, math.NaN(), inf, -inf, 2} {
+		f32 = binary.LittleEndian.AppendUint32(f32, math.Float32bits(float32(v)))
+		f64 = binary.LittleEndian.AppendUint64(f64, math.Float64bits(v))
+	}
+	want := []float32{0.5, 0, 1, -1, 2}
+	for bits, data := range map[int][]byte{32: f32, 64: f64} {
+		got, err := decodeBytes(t, riff("RIFF", chunk("fmt ", fmtBody(3, 1, 8000, bits)), chunk("data", data)), true)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("%d bits: %v, %v", bits, got, err)
+		}
+	}
+}
