@@ -108,11 +108,15 @@ var (
 //go:uintptrescapes
 func (o object) call(method uintptr, args ...uintptr) hresult {
 	var all arguments
+	if len(args) > len(all) {
+		panic("wasapi: too many arguments") // the callee takes them off the stack on 386
+	}
 	return o.quick(method, copy(all[:], args), all)
 }
 
-// arguments holds the most a method here has: Initialize, on 386.
-type arguments [7]uintptr
+// arguments holds the most a method here has: Initialize on 386, whose two
+// times take two words each.
+type arguments [8]uintptr
 
 // quick calls a method with the first n of args, without allocating. What an
 // argument points to must be on the heap, in an object that is used after the
