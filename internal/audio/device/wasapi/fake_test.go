@@ -19,7 +19,8 @@ type world struct {
 	clock   time.Time
 	list    []*speaker
 	eps     []*fakeEndpoint
-	bells   int // open
+	ever    []*fakeEndpoint // the closed ones too
+	bells   int             // open
 	waits   []*waiting
 	threads int
 	told    []func(change)
@@ -317,7 +318,7 @@ func (w *world) open(r request) (endpoint, error) {
 	if p, ok := lowPeriod(f.Frames(r.ask), e.facts.period, 16, sp.short, e.facts.period); ok {
 		e.facts.period, e.facts.buffer = p, 3*p
 	}
-	w.eps = append(w.eps, e)
+	w.eps, w.ever = append(w.eps, e), append(w.ever, e)
 	return e, nil
 }
 

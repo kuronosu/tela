@@ -120,6 +120,7 @@ func TestDaemon(t *testing.T) {
 	d := openDaemon(t)
 	t.Run("Play", func(t *testing.T) { checkPlay(t, d, "one", 200*time.Millisecond) }) // CI's machines stop for tens of milliseconds
 	t.Run("Latency", func(t *testing.T) { checkLatency(t, d, "one") })
+	t.Run("Cycle", func(t *testing.T) { checkCycle(t, d, "one") })
 	t.Run("NoMicrophone", func(t *testing.T) {
 		// The default source is the monitor of the default sink.
 		if _, err := d.OpenInput(device.Config{Process: func([]float32) {}}); !errors.Is(err, device.ErrNoDevice) {

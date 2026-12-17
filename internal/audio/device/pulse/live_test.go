@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -382,5 +383,56 @@ func TestLiveWatch(t *testing.T) {
 	list, _ := d.Devices()
 	for _, i := range list {
 		t.Logf("%+v", i)
+	}
+}
+
+func TestLiveCycle(t *testing.T) {
+	d, sink := liveSink(t)
+	checkCycle(t, d, sink)
+}
+
+// checkCycle opens and closes many streams, and lets go of them all.
+func checkCycle(t *testing.T, d *Driver, sink string) {
+	files := func() int { list, _ := os.ReadDir("/proc/self/fd"); return len(list) }
+	once := func(i int) {
+		var src counter
+		s := livePlayer(t, d, device.Config{Device: sink, Format: liveStereo, Cuts: i%2 == 0, Process: src.process})
+		if i%3 > 0 {
+			s.Start()
+		}
+		if i%50 == 0 {
+			time.Sleep(20 * time.Millisecond)
+		}
+		if i%5 == 0 {
+			s.Stop()
+			s.Flush()
+		}
+		s.Close()
+	}
+	once(0)
+	goroutines, open := runtime.NumGoroutine(), files()
+	start := time.Now()
+	for i := range 1000 {
+		once(i)
+	}
+	t.Logf("%v a stream", time.Since(start)/1000)
+	waitFor(t, "the end of the goroutines", func() bool { return runtime.NumGoroutine() <= goroutines })
+	if n := files(); n > open {
+		t.Errorf("%d files are open, after %d", n, open)
+	}
+	// The server has none of them.
+	c, err := d.connect()
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.streams) != 0 {
+		t.Errorf("%d streams are left", len(d.streams))
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.outputs)+len(c.pending) != 0 {
+		t.Errorf("%d streams and %d requests are left", len(c.outputs), len(c.pending))
 	}
 }

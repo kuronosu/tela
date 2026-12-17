@@ -50,6 +50,7 @@ type testDevice struct {
 type testStream struct {
 	channel         uint32
 	record          bool
+	channels        int
 	device          string
 	props           map[string]string
 	target          uint32
@@ -368,6 +369,7 @@ func (v *testServer) create(m *message, record bool) (reply func(*packet), faile
 	s := &testStream{record: record, channel: v.next}
 	v.next++
 	format, channels, rate := m.sampleSpec()
+	s.channels = int(channels)
 	cmap := slices.Clone(m.channelMap())
 	m.u32()
 	s.device = m.string()
