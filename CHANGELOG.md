@@ -31,7 +31,6 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
-- `audio.Player.Tags` is set when a file loads; it stayed empty.
 - `tela dev` and `tela mcp` no longer rebuild when a directory inside `testdata` goes away, unless it held a package or an embedded file of the app: on macOS, running the module's tests beside them could start a rebuild for every temporary directory.
 
 ## [0.14.13] - 2026-12-16
