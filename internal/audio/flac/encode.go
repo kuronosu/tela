@@ -24,7 +24,8 @@ const (
 
 type encoder struct {
 	w    io.Writer
-	seek io.Seeker
+	seek io.Seeker // nil when w cannot seek
+	base int64     // position of the header in the seeker
 	f    pcm.Format
 	bits int
 	err  error
@@ -79,9 +80,7 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 		return nil, fmt.Errorf("flac: the encoder writes 8 to 24 bits, not %d", bits)
 	}
 	e := &encoder{w: w, f: f, bits: bits, md5: md5.New()}
-	if s, ok := w.(io.Seeker); ok {
-		e.seek = s
-	}
+	e.seek, e.base = pcm.Patcher(w)
 	e.scale = float32(math.Ldexp(1, bits-1))
 	e.hi = 1<<(bits-1) - 1
 	e.lo = -1 << (bits - 1)
@@ -148,7 +147,7 @@ func (e *encoder) Write(samples []float32) error {
 		for c := 0; c < ch; c++ {
 			dst := e.chans[c][e.n : e.n+m]
 			for i := range dst {
-				dst[i] = quantize(samples[i*ch+c], e.scale, e.lo, e.hi)
+				dst[i] = pcm.Quantize(samples[i*ch+c], e.scale, e.lo, e.hi)
 			}
 		}
 		e.n += m
@@ -180,21 +179,6 @@ func (e *encoder) nextSize() int {
 	return blockSize
 }
 
-// quantize rounds x, scaled, to an integer and clips it to lo..hi.
-func quantize(x, scale float32, lo, hi int32) int32 {
-	v := x * scale
-	if v != v {
-		return 0
-	}
-	if v >= float32(hi) {
-		return hi
-	}
-	if v <= float32(lo) {
-		return lo
-	}
-	return int32(math.Round(float64(v)))
-}
-
 func (e *encoder) Close() error {
 	if e.closed {
 		return e.err
@@ -211,7 +195,7 @@ func (e *encoder) Close() error {
 	}
 	var b [34]byte
 	e.streamInfo(b[:])
-	if _, err := e.seek.Seek(8, io.SeekStart); err != nil {
+	if _, err := e.seek.Seek(e.base+8, io.SeekStart); err != nil {
 		e.err = err
 		return err
 	}

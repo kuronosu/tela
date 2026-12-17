@@ -6,6 +6,8 @@ import (
 	"io"
 	"math"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
@@ -76,7 +78,7 @@ func expected(s []float32, bits int) []float32 {
 	lo := -hi - 1
 	out := make([]float32, len(s))
 	for i, x := range s {
-		out[i] = float32(quantize(x, scale, lo, hi)) * (1 / scale)
+		out[i] = float32(pcm.Quantize(x, scale, lo, hi)) * (1 / scale)
 	}
 	return out
 }
@@ -385,8 +387,8 @@ func TestEncoderRounding(t *testing.T) {
 	for _, c := range cases {
 		scale := float32(math.Ldexp(1, c.bits-1))
 		hi := int32(1)<<(c.bits-1) - 1
-		if got := quantize(c.x, scale, -hi-1, hi); got != c.want {
-			t.Errorf("quantize(%v, %d bits) = %d, want %d", c.x, c.bits, got, c.want)
+		if got := pcm.Quantize(c.x, scale, -hi-1, hi); got != c.want {
+			t.Errorf("pcm.Quantize(%v, %d bits) = %d, want %d", c.x, c.bits, got, c.want)
 		}
 	}
 }
@@ -508,5 +510,44 @@ func BenchmarkDecodeLong(b *testing.B) {
 			}
 			b.ReportMetric(float64(frames)/44100/b.Elapsed().Seconds(), "xrealtime")
 		})
+	}
+}
+
+// TestEncoderWriters writes to a pipe, which is an *os.File whose Seek fails,
+// and to a file that has something before.
+func TestEncoderWriters(t *testing.T) {
+	f := pcm.Format{Rate: 8000, Channels: 1}
+	samples := makeSignal("noise", 500, 1, rand.New(rand.NewSource(1)))
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodeTo(t, pw, f, 16, samples, 100)
+	pw.Close()
+	b, err := io.ReadAll(pr)
+	pr.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Verify(bytes.NewReader(b)); err != ErrNoMD5 {
+		t.Errorf("a pipe: %v", err)
+	}
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	file.WriteString("before")
+	encodeTo(t, file, f, 16, samples, 100)
+	if b, err = os.ReadFile(file.Name()); err != nil {
+		t.Fatal(err)
+	}
+	b, ok := bytes.CutPrefix(b, []byte("before"))
+	if !ok {
+		t.Fatalf("%q", b[:20])
+	}
+	if err := Verify(bytes.NewReader(b)); err != nil {
+		t.Errorf("after something else: %v", err)
 	}
 }

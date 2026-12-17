@@ -10,7 +10,7 @@ import (
 )
 
 // Comments reads a comment header, without what the codec puts before it
-// (Vorbis I, 5.2.1; RFC 7845, 5.2). What follows a damaged part is left out.
+// (Vorbis I, 5.2.1; RFC 7845, 5.2), which is also FLAC's block of comments. What follows a damaged part is left out.
 func Comments(b []byte) pcm.Tags {
 	var t pcm.Tags
 	var artists []string
@@ -44,7 +44,7 @@ func Comments(b []byte) pcm.Tags {
 		case "ALBUM":
 			setText(&t.Album, value)
 		case "ARTIST":
-			if value = strings.ToValidUTF8(value, "�"); value != "" {
+			if value = text(value); value != "" {
 				artists = append(artists, value)
 			}
 		case "TRACKNUMBER":
@@ -54,7 +54,7 @@ func Comments(b []byte) pcm.Tags {
 			}
 		case "METADATA_BLOCK_PICTURE":
 			if p, err := base64.StdEncoding.DecodeString(value); err == nil {
-				if image, rank := picture(p); rank > best {
+				if image, rank := Picture(p); rank > best {
 					t.Cover, best = image, rank
 				}
 			}
@@ -67,13 +67,20 @@ func Comments(b []byte) pcm.Tags {
 // setText keeps the first value of a tag that is there twice.
 func setText(dst *string, value string) {
 	if *dst == "" {
-		*dst = strings.ToValidUTF8(value, "�")
+		*dst = text(value)
 	}
 }
 
-// picture returns the image of a picture block of FLAC, and how good it is
+// text makes the value of a comment one that can be shown and sent to the
+// system's media session: without zeros, and with a mark for what is not UTF-8.
+func text(value string) string {
+	value, _, _ = strings.Cut(value, "\x00")
+	return strings.TrimSpace(strings.ToValidUTF8(value, "�"))
+}
+
+// Picture returns the image of a picture block of FLAC, and how good it is
 // as a cover: 2 for the front cover, 1 for another picture, 0 for none.
-func picture(b []byte) (image []byte, rank int) {
+func Picture(b []byte) (image []byte, rank int) {
 	u32 := func() uint32 {
 		if len(b) < 4 {
 			b = nil

@@ -217,16 +217,7 @@ type pager struct {
 
 func newPager(r io.Reader) *pager {
 	p := &pager{r: r, limit: 1<<63 - 1}
-	if s, ok := r.(io.Seeker); ok {
-		// A pipe is an *os.File too, and fails here.
-		if base, err := s.Seek(0, io.SeekCurrent); err == nil {
-			if end, err := s.Seek(0, io.SeekEnd); err == nil && end >= base {
-				if _, err := s.Seek(base, io.SeekStart); err == nil {
-					p.seek, p.base, p.size = s, base, end-base
-				}
-			}
-		}
-	}
+	p.seek, p.base, p.size, p.err = pcm.Extent(r)
 	return p
 }
 

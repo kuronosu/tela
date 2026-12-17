@@ -284,3 +284,29 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// TestInflated reads a tag of compressed frames that are a thousand times as
+// long: 20 of 32 MB in 640 KB.
+func TestInflated(t *testing.T) {
+	var z bytes.Buffer
+	w := zlib.NewWriter(&z)
+	zero := make([]byte, 1<<20)
+	for range 32 {
+		w.Write(zero)
+	}
+	w.Close()
+	pack := func(id string, b []byte) []byte { return frame(3, id, 0x80, "\x00\x00\x00\x00"+string(b)) }
+	var frames [][]byte
+	for range 20 {
+		frames = append(frames, pack("PRIV", z.Bytes()))
+	}
+	frames = append(frames, frame(3, "TIT2", 0, "\x00T"))
+	b := tagOf(3, 0, frames...)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	check(t, "inflated", Parse(b).Tags, pcm.Tags{Title: "T"})
+	runtime.ReadMemStats(&after)
+	if used := after.TotalAlloc - before.TotalAlloc; used > 64<<20 {
+		t.Errorf("took %d MB", used>>20)
+	}
+}

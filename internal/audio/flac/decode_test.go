@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"math/rand"
+	"reflect"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
@@ -688,4 +689,92 @@ func FuzzDecoder(f *testing.F) {
 		}
 		Verify(bytes.NewReader(data))
 	})
+}
+
+// withBlocks returns a file with more blocks of metadata before the frames.
+func withBlocks(data []byte, blocks ...[]byte) []byte {
+	out := append([]byte("fLaC\x00"), data[5:8+34]...)
+	for _, b := range blocks {
+		out = append(out, b...)
+	}
+	out = append(out, 0x81, 0, 0, 0) // the last one, of padding
+	pos := 4
+	for last := false; !last; {
+		last = data[pos]&0x80 != 0
+		pos += 4 + int(data[pos+1])<<16 | int(data[pos+2])<<8 | int(data[pos+3])
+	}
+	return append(out, data[pos:]...)
+}
+
+func block(typ byte, body []byte) []byte {
+	return append([]byte{typ, byte(len(body) >> 16), byte(len(body) >> 8), byte(len(body))}, body...)
+}
+
+func pictureBlock(kind uint32, mime, image string) []byte {
+	b := binary.BigEndian.AppendUint32(nil, kind)
+	b = append(binary.BigEndian.AppendUint32(b, uint32(len(mime))), mime...)
+	b = binary.BigEndian.AppendUint32(b, 0)
+	b = append(b, make([]byte, 16)...)
+	return block(6, append(binary.BigEndian.AppendUint32(b, uint32(len(image))), image...))
+}
+
+func commentBlock(comments ...string) []byte {
+	b := binary.LittleEndian.AppendUint32(nil, 0)
+	b = binary.LittleEndian.AppendUint32(b, uint32(len(comments)))
+	for _, c := range comments {
+		b = append(binary.LittleEndian.AppendUint32(b, uint32(len(c))), c...)
+	}
+	return block(4, b)
+}
+
+func TestMoreTags(t *testing.T) {
+	data := readFile(t, "s16_mono_b576.flac")
+	for _, c := range []struct {
+		name   string
+		blocks [][]byte
+		want   pcm.Tags
+	}{
+		// Many taggers give the only picture the type 0, "other".
+		{"a picture of no type", [][]byte{pictureBlock(0, "image/png", "other")}, pcm.Tags{Cover: []byte("other")}},
+		{"the front one is better", [][]byte{pictureBlock(4, "image/png", "back"), commentBlock("title=T"), pictureBlock(3, "image/png", "front"), pictureBlock(3, "image/png", "more")},
+			pcm.Tags{Title: "T", Cover: []byte("front")}},
+		{"a link", [][]byte{pictureBlock(3, "-->", "http://example.com")}, pcm.Tags{}},
+		{"two artists", [][]byte{commentBlock("ARTIST=One", "ARTIST=Two", "TITLE= a ", "TITLE=b", "TRACKNUMBER=03/12")}, pcm.Tags{Title: "a", Artist: "One, Two", Track: 3}},
+		{"not UTF-8, and a zero", [][]byte{commentBlock("TITLE=Canci\xf3n", "ALBUM=A\x00B")}, pcm.Tags{Title: "Canci\uFFFDn", Album: "A"}},
+	} {
+		d, err := NewDecoder(bytes.NewReader(withBlocks(data, c.blocks...)))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := d.Tags(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestNoPositions opens a stream without a total and whose frames do not say
+// where they are: STREAMINFO has two sizes of block, and they count frames. The
+// length is not known, and it still seeks.
+func TestNoPositions(t *testing.T) {
+	data := readFile(t, "s16_mono_b576.flac")
+	d, err := NewDecoder(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := decodeAll(t, d, 4096)
+	data = stripped(t, data, true)
+	data[8], data[9] = 0, 16 // the smallest block
+	if d, err = NewDecoder(bytes.NewReader(data)); err != nil {
+		t.Fatal(err)
+	}
+	if d.Length() != -1 {
+		t.Errorf("Length is %d", d.Length())
+	}
+	const at = 1000
+	if err := d.SeekFrame(at); err != nil {
+		t.Fatal(err)
+	}
+	if got := decodeAll(t, d, 777); hashOf(got) != hashOf(all[at:]) {
+		t.Errorf("other samples after a seek, %d of %d", len(got), len(all)-at)
+	}
 }

@@ -13,12 +13,14 @@
 package wav
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
 	"math"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
@@ -68,7 +70,6 @@ type decoder struct {
 	dataLen   int64 // bytes of samples; -1 reads to the end of the source
 	remaining int64 // bytes not read yet, -1 unbounded
 	frames    int64 // total, -1 unknown
-	pos       int64 // frame of the next Read
 
 	buf       []byte
 	off, have int // buf[off:have] holds bytes read and not decoded
@@ -79,9 +80,6 @@ type decoder struct {
 // its samples. It seeks when r is an io.Seeker.
 func NewDecoder(r io.Reader) (pcm.Decoder, error) {
 	d := &decoder{r: r, dataLen: -1}
-	if s, ok := r.(io.Seeker); ok {
-		d.seek = s
-	}
 	if err := d.readHeader(); err != nil {
 		return nil, err
 	}
@@ -93,7 +91,7 @@ func (d *decoder) Format() pcm.Format { return d.f }
 func (d *decoder) Length() int64      { return d.frames }
 func (d *decoder) Tags() pcm.Tags     { return d.tags }
 
-// reader counts what is read from the source, so a source that cannot seek
+// counter counts what is read from the source, so a source that cannot seek
 // still has a position.
 type counter struct {
 	r io.Reader
@@ -108,23 +106,11 @@ func (c *counter) Read(p []byte) (int, error) {
 
 func (d *decoder) readHeader() error {
 	c := &counter{r: d.r}
-	var start int64
-	var fileEnd int64 = -1
-	if d.seek != nil {
-		var err error
-		start, err = d.seek.Seek(0, io.SeekCurrent)
-		if err != nil {
-			d.seek = nil
-		} else if end, err := d.seek.Seek(0, io.SeekEnd); err != nil {
-			d.seek = nil
-		} else {
-			fileEnd = end
-			if _, err := d.seek.Seek(start, io.SeekStart); err != nil {
-				return err
-			}
-		}
+	var fileSize int64 // if it can seek
+	var err error
+	if d.seek, d.base, fileSize, err = pcm.Extent(d.r); err != nil {
+		return err
 	}
-	d.base = start
 
 	var head [12]byte
 	if _, err := io.ReadFull(c, head[:]); err != nil {
@@ -146,7 +132,7 @@ func (d *decoder) readHeader() error {
 
 	var (
 		haveFmt, haveData bool
-		ds64Data          int64 = -1
+		ds64Data          int64
 		dataSize          uint32
 		dataPos           int64 // relative to base
 	)
@@ -167,9 +153,6 @@ func (d *decoder) readHeader() error {
 				return fmt.Errorf("wav: %w: truncated ds64 chunk", pcm.ErrFormat)
 			}
 			ds64Data = int64(binary.LittleEndian.Uint64(b[8:16]))
-			if ds64Data < 0 {
-				ds64Data = -1
-			}
 			if err := d.skip(c, size-28+size&1); err != nil {
 				goto done
 			}
@@ -199,10 +182,10 @@ func (d *decoder) readHeader() error {
 			haveData = true
 			dataPos = c.n
 			dataSize = uint32(size)
-			if big64 && dataSize == 0xFFFFFFFF && ds64Data >= 0 {
+			if big64 && dataSize == 0xFFFFFFFF && ds64Data > 0 {
 				d.dataLen = ds64Data
 			} else if dataSize == 0 || dataSize == 0xFFFFFFFF {
-				d.dataLen = -1
+				d.dataLen = -1 // a writer that did not go back to say it
 			} else {
 				d.dataLen = size
 			}
@@ -214,10 +197,10 @@ func (d *decoder) readHeader() error {
 			}
 			// Look for the rest (fmt after the data, LIST at the end),
 			// unless the data runs to the end.
-			if d.dataLen < 0 || dataPos+d.dataLen+d.dataLen&1 >= fileEnd-start {
+			if d.dataLen < 0 || d.dataLen >= fileSize-dataPos {
 				goto done
 			}
-			if _, err := d.seek.Seek(start+dataPos+d.dataLen+d.dataLen&1, io.SeekStart); err != nil {
+			if _, err := d.seek.Seek(d.base+dataPos+d.dataLen+d.dataLen&1, io.SeekStart); err != nil {
 				return err
 			}
 			c.n = dataPos + d.dataLen + d.dataLen&1
@@ -229,8 +212,7 @@ func (d *decoder) readHeader() error {
 				continue
 			}
 			n := min(size, maxChunkRead)
-			b := make([]byte, 0, min(n, 4096))
-			b, err := readUpTo(c, b, n)
+			b, err := io.ReadAll(io.LimitReader(c, n))
 			if err != nil || int64(len(b)) < n {
 				goto done
 			}
@@ -255,12 +237,8 @@ done:
 	}
 
 	if d.seek != nil {
-		d.dataStart = start + dataPos
-		avail := fileEnd - d.dataStart
-		if avail < 0 {
-			avail = 0
-		}
-		if d.dataLen < 0 || d.dataLen > avail {
+		d.dataStart = d.base + dataPos
+		if avail := fileSize - dataPos; d.dataLen < 0 || d.dataLen > avail {
 			d.dataLen = avail
 		}
 		if _, err := d.seek.Seek(d.dataStart, io.SeekStart); err != nil {
@@ -296,23 +274,6 @@ func (d *decoder) skip(c *counter, n int64) error {
 	return err
 }
 
-// readUpTo reads n bytes into b, growing it only with what the source gives.
-func readUpTo(r io.Reader, b []byte, n int64) ([]byte, error) {
-	lr := io.LimitReader(r, n)
-	var tmp [4096]byte
-	for int64(len(b)) < n {
-		m, err := lr.Read(tmp[:])
-		b = append(b, tmp[:m]...)
-		if err != nil {
-			if err == io.EOF {
-				err = nil
-			}
-			return b, err
-		}
-	}
-	return b, nil
-}
-
 var subFormatSuffix = [14]byte{0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71}
 
 func (d *decoder) parseFmt(b []byte) error {
@@ -335,10 +296,8 @@ func (d *decoder) parseFmt(b []byte) error {
 		}
 		tag = int(le.Uint16(b[24:26]))
 		extensible = true
-		mask := le.Uint32(b[20:24])
-		if mask != 0 && popcount(mask) != ch {
-			return fmt.Errorf("wav: %w: a channel mask of %d speakers for %d channels", pcm.ErrFormat, popcount(mask), ch)
-		}
+		// The mask, at 20, may have more speakers than there are channels, or
+		// fewer: the channels without one have no place, and play in theirs.
 	}
 	f := pcm.Format{Rate: rate, Channels: ch}
 	if err := f.Check(); err != nil {
@@ -392,14 +351,6 @@ func (d *decoder) parseFmt(b []byte) error {
 	return nil
 }
 
-func popcount(x uint32) int {
-	n := 0
-	for ; x != 0; x &= x - 1 {
-		n++
-	}
-	return n
-}
-
 func (d *decoder) parseInfo(b []byte) {
 	for len(b) >= 8 {
 		id := string(b[:4])
@@ -408,7 +359,7 @@ func (d *decoder) parseInfo(b []byte) {
 		if n < 0 || n > len(b) {
 			n = len(b)
 		}
-		v := strings.TrimSpace(strings.Trim(string(b[:n]), "\x00"))
+		v := text(b[:n])
 		switch id {
 		case "INAM":
 			d.tags.Title = v
@@ -417,9 +368,7 @@ func (d *decoder) parseInfo(b []byte) {
 		case "IPRD":
 			d.tags.Album = v
 		case "ITRK", "IPRT":
-			if i := strings.IndexByte(v, '/'); i >= 0 {
-				v = v[:i]
-			}
+			v, _, _ = strings.Cut(v, "/")
 			if t, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && t > 0 {
 				d.tags.Track = t
 			}
@@ -430,6 +379,17 @@ func (d *decoder) parseInfo(b []byte) {
 		}
 		b = b[n:]
 	}
+}
+
+// text decodes a text of LIST INFO, which ends in a zero and does not say its
+// encoding: UTF-8, as FFmpeg and Audacity write, or the code page of a Windows
+// system, which Latin-1 stands for.
+func text(b []byte) string {
+	b, _, _ = bytes.Cut(b, []byte{0})
+	if !utf8.Valid(b) {
+		return strings.TrimSpace(pcm.Latin1(b))
+	}
+	return strings.TrimSpace(string(b))
 }
 
 // fill reads once from the source into buf.
@@ -500,7 +460,6 @@ func (d *decoder) Read(dst []float32) (int, error) {
 		d.off += m * d.blk
 		n += m
 	}
-	d.pos += int64(n)
 	return n, nil
 }
 
@@ -559,7 +518,6 @@ func (d *decoder) SeekFrame(frame int64) error {
 	d.remaining = d.dataLen - frame*int64(d.blk)
 	d.off, d.have = 0, 0
 	d.err = nil
-	d.pos = frame
 	return nil
 }
 

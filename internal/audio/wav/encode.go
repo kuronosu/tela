@@ -23,7 +23,8 @@ const (
 
 type encoder struct {
 	w       io.Writer
-	seek    io.Seeker
+	seek    io.Seeker // nil when w cannot seek
+	base    int64     // position of the header in the seeker
 	f       pcm.Format
 	bits    int
 	float   bool
@@ -51,9 +52,7 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 		return nil, fmt.Errorf("wav: the encoder writes 16 or 24 bit integers and 32 bit floats, not %d bits", bits)
 	}
 	e := &encoder{w: w, f: f, bits: bits, float: bits == 32, bps: bits / 8}
-	if s, ok := w.(io.Seeker); ok {
-		e.seek = s
-	}
+	e.seek, e.base = pcm.Patcher(w)
 	e.buf = make([]byte, 4096*e.bps)
 
 	h := make([]byte, 0, 96)
@@ -100,21 +99,6 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 	return e, nil
 }
 
-// quantize rounds x, scaled, to an integer and clips it to lo..hi.
-func quantize(x, scale float32, lo, hi int32) int32 {
-	v := x * scale
-	if v != v {
-		return 0
-	}
-	if v >= float32(hi) {
-		return hi
-	}
-	if v <= float32(lo) {
-		return lo
-	}
-	return int32(math.Round(float64(v)))
-}
-
 func (e *encoder) Write(samples []float32) error {
 	if e.err != nil {
 		return e.err
@@ -132,11 +116,11 @@ func (e *encoder) Write(samples []float32) error {
 		switch e.bits {
 		case 16:
 			for i, x := range samples[:m] {
-				binary.LittleEndian.PutUint16(b[i*2:], uint16(int16(quantize(x, 32768, -32768, 32767))))
+				binary.LittleEndian.PutUint16(b[i*2:], uint16(int16(pcm.Quantize(x, 32768, -32768, 32767))))
 			}
 		case 24:
 			for i, x := range samples[:m] {
-				v := uint32(quantize(x, 8388608, -8388608, 8388607))
+				v := uint32(pcm.Quantize(x, 8388608, -8388608, 8388607))
 				b[i*3], b[i*3+1], b[i*3+2] = byte(v), byte(v>>8), byte(v>>16)
 			}
 		default:
@@ -175,7 +159,7 @@ func (e *encoder) Close() error {
 	total := int64(e.hdrLen) - 8 + e.dataLen + e.dataLen&1 // the RIFF size: all after the first 8 bytes
 	dataSizePos := int64(e.hdrLen - 4)
 	patch := func(pos int64, b []byte) error {
-		if _, err := e.seek.Seek(pos, io.SeekStart); err != nil {
+		if _, err := e.seek.Seek(e.base+pos, io.SeekStart); err != nil {
 			return err
 		}
 		_, err := e.w.Write(b)

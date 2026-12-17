@@ -12,6 +12,7 @@ import (
 	"math/rand"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -335,14 +336,48 @@ func TestExtensibleMask(t *testing.T) {
 	body = binary.LittleEndian.AppendUint16(body, 1)
 	body = append(body, subFormatSuffix[:]...)
 	b := riff("RIFF", chunk("fmt ", body), chunk("data", ramp16(60)))
-	got, err := decodeBytes(t, b, true)
-	if err != nil || len(got) != 60 {
-		t.Fatalf("%d samples, %v", len(got), err)
+	want, err := decodeBytes(t, b, true)
+	if err != nil || len(want) != 60 {
+		t.Fatalf("%d samples, %v", len(want), err)
 	}
-	// a mask of 5 speakers for 6 channels is damaged
-	bad := bytes.Replace(b, binary.LittleEndian.AppendUint32(nil, 0x3F), binary.LittleEndian.AppendUint32(nil, 0x1F), 1)
-	if _, err := decodeBytes(t, bad, true); !errors.Is(err, pcm.ErrFormat) {
-		t.Fatalf("bad mask: %v", err)
+	// Recorders write masks of other numbers of speakers, and everything plays
+	// them: the mask says where the channels go, not how many there are.
+	for _, mask := range []uint32{0, 0x1F, 0x63F, 0xFFFFFFFF} {
+		other := bytes.Replace(b, binary.LittleEndian.AppendUint32(nil, 0x3F), binary.LittleEndian.AppendUint32(nil, mask), 1)
+		if got, err := decodeBytes(t, other, true); err != nil || !slices.Equal(got, want) {
+			t.Errorf("mask %#x: %d samples, %v", mask, len(got), err)
+		}
+	}
+}
+
+// TestInfoText reads tags that are not UTF-8 or have zeros inside, which a
+// message of D-Bus, where the media session sends them, may not have.
+func TestInfoText(t *testing.T) {
+	info := func(id, s string) []byte { return chunk(id, []byte(s)) }
+	list := slices.Concat([]byte("INFO"), info("INAM", "Canci\xf3n\x00"), info("IART", "Señal \x00rest\x00"), info("ITRK", "3/12\x00"))
+	d, err := NewDecoder(bytes.NewReader(riff("RIFF", chunk("LIST", list), chunk("fmt ", fmtBody(1, 1, 8000, 16)), chunk("data", ramp16(4)))))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tags := d.Tags(); tags.Title != "Canción" || tags.Artist != "Señal" || tags.Track != 3 {
+		t.Errorf("%+v", tags)
+	}
+}
+
+// TestWrongDS64 opens files whose ds64 says that the data is longer than any
+// file, whose sum with its position overflowed, or nothing, as in the one of a
+// recording that was interrupted. Both play to the end.
+func TestWrongDS64(t *testing.T) {
+	for _, size := range []uint64{math.MaxUint64, math.MaxInt64, 0} {
+		ds := make([]byte, 28)
+		binary.LittleEndian.PutUint64(ds[8:], size)
+		b := riff("RF64", chunk("ds64", ds), chunk("fmt ", fmtBody(1, 1, 8000, 16)), chunk("data", ramp16(100)))
+		binary.LittleEndian.PutUint32(b[bytes.Index(b, []byte("data"))+4:], 0xFFFFFFFF)
+		for _, seek := range []bool{true, false} {
+			if got, err := decodeBytes(t, b, seek); err != nil || len(got) != 100 {
+				t.Errorf("%d, seek %v: %d samples, %v", size, seek, len(got), err)
+			}
+		}
 	}
 }
 
@@ -706,4 +741,58 @@ func FuzzDecoder(f *testing.F) {
 			d.Tags()
 		}
 	})
+}
+
+// TestEncoderWriters writes to a pipe, which is an *os.File whose Seek fails,
+// and to a file that has something before.
+func TestEncoderWriters(t *testing.T) {
+	f := pcm.Format{Rate: 8000, Channels: 1}
+	samples := []float32{0, 0.25, -0.5, 0.75}
+	encode := func(w io.Writer) {
+		e, err := NewEncoder(w, f, 16)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := errors.Join(e.Write(samples), e.Close()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pr, pw, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encode(pw)
+	pw.Close()
+	b, err := io.ReadAll(pr)
+	pr.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := decodeBytes(t, b, false); err != nil || !slices.Equal(got, samples) {
+		t.Errorf("a pipe: %v, %v", got, err)
+	}
+
+	file, err := os.Create(filepath.Join(t.TempDir(), "x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	file.WriteString("before")
+	encode(file)
+	file.WriteString("after")
+	b, err = os.ReadFile(file.Name())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, before := bytes.CutPrefix(b, []byte("before"))
+	b, after := bytes.CutSuffix(b, []byte("after"))
+	if !before || !after {
+		t.Fatalf("%q", b)
+	}
+	if got, err := decodeBytes(t, b, true); err != nil || !slices.Equal(got, samples) {
+		t.Errorf("after something else: %v, %v", got, err)
+	}
+	if size := binary.LittleEndian.Uint32(b[4:]); int(size) != len(b)-8 {
+		t.Errorf("the size in the header is %d, of %d", size, len(b)-8)
+	}
 }

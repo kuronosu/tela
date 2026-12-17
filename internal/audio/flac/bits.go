@@ -80,7 +80,6 @@ type source struct {
 	keep int   // the first byte that must stay in the buffer
 	abs  int64 // offset of buf[0] from the start of the stream
 	err  error // what ended the source: io.EOF or a read error
-	long bool  // a frame grew past maxFrameBytes
 }
 
 func newSource(r io.Reader) *source {
@@ -88,14 +87,14 @@ func newSource(r io.Reader) *source {
 }
 
 // more reads at least one more byte at the end of the buffer, growing it
-// when it is full. It returns false at the end of the source.
+// when it is full. It returns false at the end of the source, and for a frame
+// of more than maxFrameBytes.
 func (s *source) more() bool {
 	if s.err != nil {
 		return false
 	}
 	if s.end == len(s.buf) {
 		if s.end-s.keep >= maxFrameBytes {
-			s.long = true
 			return false
 		}
 		nb := make([]byte, 2*len(s.buf))
@@ -144,7 +143,6 @@ func (s *source) reset(abs int64) {
 	s.pos, s.end, s.keep = 0, 0, 0
 	s.abs = abs
 	s.err = nil
-	s.long = false
 }
 
 // offset is the position of the next unread byte from the start of the stream.
