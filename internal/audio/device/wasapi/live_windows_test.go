@@ -448,8 +448,11 @@ func TestLiveMicrophone(t *testing.T) {
 		calls++
 		mu.Unlock()
 	}})
-	if err != nil {
+	if errors.Is(err, device.ErrNoDevice) || errors.Is(err, device.ErrPermission) {
 		t.Skip(err)
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 	f := s.Format()
 	start := time.Now()
