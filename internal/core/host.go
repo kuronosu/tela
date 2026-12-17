@@ -397,7 +397,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		}
 		return
 	case platform.NotificationEvent, platform.TrayEvent, platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent,
-		platform.AppMenuEvent:
+		platform.AppMenuEvent, platform.MediaSessionEvent:
 		h.appEvent(e) // package desktop's listeners (desktop.go)
 		return
 	case platform.QuitRequestedEvent:
