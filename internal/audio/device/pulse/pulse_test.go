@@ -3,8 +3,11 @@
 package pulse
 
 import (
+	"bufio"
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -662,8 +665,13 @@ func TestSteadyState(t *testing.T) {
 		ask.u32(0)
 		ask.u32(block)
 		ask.finish(controlChannel)
+		r := bufio.NewReaderSize(b, 64<<10)
 		for {
-			if _, err := b.Read(buf); err != nil {
+			// One message at a time: two may come together.
+			if _, err := io.ReadFull(r, buf[:headerSize]); err != nil {
+				return
+			}
+			if _, err := io.ReadFull(r, buf[headerSize:headerSize+binary.BigEndian.Uint32(buf)]); err != nil {
 				return
 			}
 			if buf[4] == 0xFF { // a request for the position
