@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/godbus/dbus/v5"
@@ -41,7 +43,8 @@ import (
 //     client decodes data: URLs. Each artwork is a new file, since clients
 //     cache by URL, in $XDG_RUNTIME_DIR, which is the user's alone and is
 //     emptied at logout; in a Flatpak sandbox in its cache folder, which
-//     the host sees at the same path.
+//     the host sees at the same path. What an app that crashed left there
+//     goes with the next artwork.
 //   - playerctl's "position <seconds>" sends SetPosition with the
 //     mpris:trackid it read: it must be an object path and change with the
 //     track. One of an earlier track is ignored, as the specification
@@ -65,8 +68,8 @@ type mediaPlayer struct {
 
 	mu    sync.Mutex // guards the rest, read by godbus goroutines
 	s     *platform.MediaSession
-	track int    // counts the tracks, for mpris:trackid
-	art   string // the artwork's file, "" without one
+	track int      // counts the tracks, for mpris:trackid
+	art   *artwork // nil without one
 }
 
 // SetMediaSession exports an MPRIS player with s, updates it, or closes it.
@@ -154,9 +157,7 @@ func mprisName(appID string) string {
 // close drops the name and deletes the artwork's file.
 func (m *mediaPlayer) close() {
 	m.conn.Close()
-	if m.art != "" {
-		os.Remove(m.art)
-	}
+	m.art.remove()
 }
 
 // update replaces the session with s and signals what changed. UI thread,
@@ -167,7 +168,7 @@ func (m *mediaPlayer) update(s *platform.MediaSession) {
 	if c == 0 {
 		return // keeping m.s, so that a slow drift ends as a jump
 	}
-	art, oldArt := m.art, ""
+	art, oldArt := m.art, (*artwork)(nil)
 	if c&platform.MediaArtwork != 0 {
 		art, oldArt = artFile(s.Artwork), m.art
 	}
@@ -193,9 +194,7 @@ func (m *mediaPlayer) update(s *platform.MediaSession) {
 	if c&platform.MediaJump != 0 {
 		m.conn.Emit(mprisPath, mprisPlayer+".Seeked", s.PositionAt(now).Microseconds())
 	}
-	if oldArt != "" {
-		os.Remove(oldArt)
-	}
+	oldArt.remove()
 }
 
 func (m *mediaPlayer) now() time.Duration {
@@ -205,27 +204,70 @@ func (m *mediaPlayer) now() time.Duration {
 	return m.d.opts.Now()
 }
 
-// artFile writes an artwork to a new file and returns its path, "" for
-// none (a session without a picture beats none, when it cannot be
-// written).
-func artFile(p []byte) string {
-	if len(p) == 0 {
+// artwork is the file of an artwork. It stays open and locked, which tells
+// the next session of any app that its app did not crash (removeOldArt).
+type artwork struct{ f *os.File }
+
+func (a *artwork) path() string {
+	if a == nil {
 		return ""
+	}
+	return a.f.Name()
+}
+
+func (a *artwork) remove() {
+	if a != nil {
+		os.Remove(a.f.Name())
+		a.f.Close()
+	}
+}
+
+const artPrefix = "tela-artwork-"
+
+// removeOldArt deletes the artworks of dir that no running app shows: they
+// tell what the user played. One that was just written may not be locked yet.
+func removeOldArt(dir string) {
+	files, _ := filepath.Glob(filepath.Join(dir, artPrefix+"*"))
+	for _, name := range files {
+		if i, err := os.Lstat(name); err != nil || !i.Mode().IsRegular() || time.Since(i.ModTime()) < time.Minute {
+			continue
+		}
+		f, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+		if err != nil {
+			continue // another user's, in /tmp
+		}
+		if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+			os.Remove(name)
+		}
+		f.Close()
+	}
+}
+
+// artFile writes an artwork to a new file; nil for none (a session without a
+// picture beats none, when it cannot be written).
+func artFile(p []byte) *artwork {
+	if len(p) == 0 {
+		return nil
 	}
 	dir := os.Getenv("XDG_RUNTIME_DIR")
 	if inFlatpak() {
 		dir, _ = os.UserCacheDir()
 	}
-	f, err := os.CreateTemp(dir, "tela-artwork-*."+strings.TrimPrefix(platform.MediaArtworkType(p), "image/"))
+	if dir == "" {
+		dir = os.TempDir()
+	}
+	removeOldArt(dir)
+	f, err := os.CreateTemp(dir, artPrefix+"*."+strings.TrimPrefix(platform.MediaArtworkType(p), "image/"))
 	if err != nil {
-		return ""
+		return nil
 	}
-	_, err = f.Write(p)
-	if cerr := f.Close(); err != nil || cerr != nil {
-		os.Remove(f.Name())
-		return ""
+	a := &artwork{f}
+	syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) // without it the file only lasts less
+	if _, err = f.Write(p); err != nil {
+		a.remove()
+		return nil
 	}
-	return f.Name()
+	return a
 }
 
 // mediaSnapshot is what the D-Bus methods read.
@@ -239,7 +281,7 @@ type mediaSnapshot struct {
 func (m *mediaPlayer) snapshot() mediaSnapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return mediaSnapshot{s: m.s, appID: m.d.appID(), art: m.art, track: m.track, now: m.now()}
+	return mediaSnapshot{s: m.s, appID: m.d.appID(), art: m.art.path(), track: m.track, now: m.now()}
 }
 
 func (p mediaSnapshot) trackID() dbus.ObjectPath {
@@ -312,10 +354,11 @@ func (p mediaSnapshot) player() map[string]dbus.Variant {
 }
 
 // send queues the event f returns for the session, if any: a method of an
-// action the app does not handle has no effect.
+// action the app does not handle has no effect. Nor has one that the session
+// cannot do any more, or that outlived it, when the loop gets to it.
 func (m *mediaPlayer) send(f func(mediaSnapshot) (platform.MediaSessionEvent, bool)) *dbus.Error {
 	if e, ok := f(m.snapshot()); ok {
-		m.d.push(item{ev: e})
+		m.d.push(item{ev: e, ok: func() bool { return m.d.media == m && m.s.Can(e.Action) }})
 	}
 	return nil
 }

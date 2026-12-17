@@ -148,6 +148,8 @@ type Desktop struct {
 type item struct {
 	fn func()
 	ev platform.Event
+	// ok, when set, tells at the delivery whether ev still holds.
+	ok func() bool
 }
 
 var _ platform.Desktop = (*Desktop)(nil)
@@ -203,7 +205,7 @@ func (d *Desktop) Dispatch() {
 	for _, it := range items {
 		if it.fn != nil {
 			d.opts.Post(it.fn)
-		} else {
+		} else if it.ok == nil || it.ok() {
 			d.opts.Event(it.ev)
 		}
 	}
