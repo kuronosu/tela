@@ -22,6 +22,9 @@ const (
 	// between these, and the ring has at least minSlack more than a cycle.
 	minCycle = 2666 * time.Microsecond
 	maxCycle = 22 * time.Millisecond
+	// cutCycle is the longest one of a stream that is cut, since a cut is heard
+	// some two cycles later. Only the device's thread wakes more for it.
+	cutCycle = 11 * time.Millisecond
 	minSlack = 4 * time.Millisecond
 	// maxLatency bounds the ring.
 	maxLatency = 2 * time.Second

@@ -28,6 +28,10 @@ const (
 	// minNap is the shortest wait worth doing by the system's timer, whose
 	// tick is 15.6 ms, in place of one by the device's event.
 	minNap = 20 * time.Millisecond
+	// cutPeriods is how many periods of the samples of a stream that is cut the
+	// device has, at first: the one it plays, and two for the thread to wake in. It
+	// goes up by one each time they were not enough.
+	cutPeriods = 3
 )
 
 // lowPeriod chooses the period, in frames, of IAudioClient3's shared mode for
@@ -61,6 +65,42 @@ func nap(f pcm.Format, input bool, target, period int64) time.Duration {
 		return 0
 	}
 	return d
+}
+
+// queue is the samples that an output holds for its device.
+type queue struct {
+	buf  []float32
+	r, n int // the first one, and how many
+}
+
+func (q *queue) clear() { q.r, q.n = 0, 0 }
+
+func (q *queue) frames(f pcm.Format) int64 { return int64(q.n / f.Channels) }
+
+func (q *queue) push(b []float32) {
+	if q.n+len(b) > len(q.buf) {
+		all := make([]float32, q.n+len(b))
+		k := copy(all[:q.n], q.buf[q.r:])
+		copy(all[k:q.n], q.buf)
+		q.buf, q.r = all, 0
+	}
+	if len(b) == 0 {
+		return
+	}
+	k := copy(q.buf[(q.r+q.n)%len(q.buf):], b)
+	copy(q.buf, b[k:])
+	q.n += len(b)
+}
+
+// next is the first n samples, or those of them that are together.
+func (q *queue) next(n int) []float32 {
+	return q.buf[q.r:min(q.r+min(n, q.n), len(q.buf))]
+}
+
+// drop takes off the first n samples.
+func (q *queue) drop(n int) {
+	q.n -= n
+	q.r = (q.r + n) % len(q.buf)
 }
 
 // ---- Formats ----

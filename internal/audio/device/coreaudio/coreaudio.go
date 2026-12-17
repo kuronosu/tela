@@ -29,6 +29,15 @@
 // setting of each process, so other apps keep theirs; the streams of this one
 // on the same device share the smallest.
 //
+// # Cuts
+//
+// What waits in the ring can be changed, but for what the cycle under way and one
+// that may begin meanwhile read: a cut takes back the rest, and what Process gives
+// then is written over it (ring.put says why no cycle finds it half done). It is
+// heard one to two cycles later, and what the device takes. The cycle of a stream
+// that is cut is at most 11 ms, so that this is 24 to 35 ms with the speakers of
+// the tests; no Mac has said it yet.
+//
 // # Overloads
 //
 // CoreAudio tells of the cycles a device skips on its real-time thread

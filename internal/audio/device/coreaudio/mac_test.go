@@ -604,3 +604,4 @@ func (r *recorder) got() []uint32 {
 
 var _ system = (*fakeMac)(nil)
 var _ device.Driver = (*Driver)(nil)
+var _ device.Cutter = (*stream)(nil)

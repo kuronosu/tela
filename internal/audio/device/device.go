@@ -64,6 +64,10 @@ type Config struct {
 	// safely and Stream.Latency tells what it got. 0 is the lowest one that
 	// the device is expected to keep up with.
 	Latency time.Duration
+	// Cuts says that the stream will be cut ([Cutter]), and soon after it is
+	// asked. Keeping what was given where it can be taken back may cost the driver
+	// more wakeups, so it does not for the others.
+	Cuts bool
 	// Name is the stream's name in the system's mixer, App the app's, and
 	// AppID its ID, for its icon where the system shows one.
 	Name, App, AppID string
@@ -141,8 +145,9 @@ type Stream interface {
 }
 
 // Cutter is an output that can change what it was given while it plays, as far as
-// the device has not taken it. A driver that can offers it: without it, a change
-// is heard once all that was given has played.
+// the device has not taken it. The drivers of every system have it; without it,
+// or on one opened without Config.Cuts, a change is heard once all that was given
+// has played.
 type Cutter interface {
 	// Cut drops the samples given from a frame on, and calls change with that
 	// frame between two calls of Process, on its goroutine. The frames before it

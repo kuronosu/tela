@@ -15,7 +15,7 @@ import (
 )
 
 // plainDriver is a driver whose streams cannot take back what they were given
-// (device.Cutter), as those of Windows and macOS.
+// (device.Cutter), which no system's are: the contract allows it.
 type plainDriver struct{ *device.Fake }
 
 func (d plainDriver) OpenOutput(c device.Config) (device.Stream, error) {

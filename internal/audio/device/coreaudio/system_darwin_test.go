@@ -379,6 +379,65 @@ func TestRealPlay(t *testing.T) {
 	}
 }
 
+// TestRealCut cuts a stream like a player's at any moment of a cycle, and logs
+// how far ahead of the speaker, and what the ring had then.
+func TestRealCut(t *testing.T) {
+	d := openReal(t)
+	for _, f := range []pcm.Format{{}, {Rate: 44100, Channels: 2}, {Rate: 48000, Channels: 1}} {
+		q := &quiet{}
+		s, err := d.OpenOutput(device.Config{Latency: 100 * time.Millisecond, Cuts: true, Format: f, Process: q.process})
+		if errors.Is(err, device.ErrNoDevice) {
+			t.Skipf("no device to play on: %v", err)
+		}
+		if err != nil {
+			t.Errorf("%v: %v", f, err)
+			continue
+		}
+		q.f = s.Format()
+		s.Start()
+		for start := time.Now(); time.Since(start) < 3*time.Second; time.Sleep(time.Millisecond) {
+			if p, _, ok := s.Position(); ok && p > 0 {
+				break
+			}
+		}
+		time.Sleep(200 * time.Millisecond)
+		tell(t, s)
+		type cut struct{ from, given int64 }
+		done := make(chan cut, 1)
+		late := 0
+		for i := range 20 {
+			p, _, _ := s.Position()
+			start := time.Now()
+			s.(device.Cutter).Cut(func(frame int64) {
+				q.mu.Lock()
+				defer q.mu.Unlock()
+				done <- cut{frame, int64(q.frames)}
+			})
+			var c cut
+			select {
+			case c = <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the cut was not done")
+			}
+			took := time.Since(start)
+			time.Sleep(time.Duration(100+i%11) * time.Millisecond)
+			now, _, _ := s.Position()
+			t.Logf("at %d of %d, %v ahead of the speaker, after %v; %v later at %d", c.from, c.given, q.f.Duration(c.from-p), took, time.Since(start), now)
+			if c.from > c.given || c.from < p || now < p {
+				t.Errorf("cut at %+v, from %d to %d", c, p, now)
+			}
+			if now < c.given {
+				late++
+			}
+		}
+		tell(t, s)
+		if late > 5 {
+			t.Errorf("%d cuts of 20 were not heard in 100 ms", late)
+		}
+		s.Close()
+	}
+}
+
 func TestRealCapture(t *testing.T) {
 	d := openReal(t)
 	mediaType, err := avFoundation()

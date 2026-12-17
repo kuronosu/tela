@@ -62,12 +62,15 @@
 //
 // # Latency
 //
-// On PipeWire, an [Output] that asks for the lowest latency gets about 16 ms,
+// An [Output] that asks for the lowest latency gets about 16 ms on PipeWire, two
+// periods of 10 ms and what the device takes on Windows, and some 20 ms on macOS,
 // and goes up if the machine does not keep up. A player asks for 100 ms, which
-// wakes the computer less. Pausing and seeking do not wait for them there: what
-// was buffered is replaced, and the change is heard about 30 ms later. On Windows
-// and macOS it is heard once what was buffered has played. A short fade avoids
-// the click of a sound that is cut, on all of them.
+// wakes the computer less.
+//
+// Pausing and seeking do not wait for what was buffered: it is replaced, and the
+// change is heard 30 to 40 ms later on all of them, plus what the device takes,
+// which is a lot over Bluetooth or a remote desktop. A short fade avoids the click
+// of a sound that is cut.
 //
 // # What it costs
 //

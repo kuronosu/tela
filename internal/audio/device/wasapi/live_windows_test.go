@@ -289,6 +289,69 @@ func TestLivePlay(t *testing.T) {
 	}
 }
 
+// TestLiveCut cuts at any moment of a period: after the last frame that the
+// device had comes the first one given after the cut. The live test of package
+// audio listens to the player's, also in a format that Windows converts.
+func TestLiveCut(t *testing.T) {
+	d := live(t)
+	f := own(t, d)
+	in, rec := loopback(t, d, f)
+	defer in.Close()
+	src := source{ch: f.Channels}
+	s := livePlayer(t, d, device.Config{Latency: 100 * ms, Cuts: true, Process: src.process})
+	type cut struct{ from, given int64 }
+	var cuts []cut
+	done := make(chan cut, 1)
+	s.Start()
+	lo, hi := time.Hour, -time.Hour
+	for i := range 40 {
+		time.Sleep(100*ms + time.Duration(i%10)*ms) // the last one was heard
+		p, _, _ := s.Position()
+		s.Cut(func(frame int64) { done <- cut{frame, src.given()} })
+		c := <-done
+		cuts = append(cuts, c)
+		if c.from >= c.given {
+			t.Errorf("nothing was taken back: cut at %d of %d", c.from, c.given)
+		}
+		ahead := f.Duration(c.from - p)
+		lo, hi = min(lo, ahead), max(hi, ahead)
+	}
+	time.Sleep(200 * ms)
+	p, _, _ := s.Position()
+	end := src.given()
+	s.Close()
+	device := s.Latency() - 100*ms
+	t.Logf("a cut is heard from %v to %v after the call, %v of it of the device's; %+v", lo, hi, device, s.Stats())
+	if lo < 20*ms || hi > device+45*ms {
+		t.Error("the cuts are not where they can be")
+	}
+	if p < cuts[39].given || p > end {
+		t.Errorf("the position is %d, after a cut at %+v and with %d given", p, cuts[39], end)
+	}
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	last := int64(0)
+	for i := 0; i < len(rec.b); i += f.Channels {
+		n := int64(math.Round(float64(rec.b[i]) * liveScale))
+		if n == 0 && last == 0 {
+			continue
+		}
+		if n != last+1 {
+			if len(cuts) == 0 || last != cuts[0].from || n != cuts[0].given+1 {
+				if len(cuts) > 0 {
+					t.Errorf("%d was heard after %d, with a cut at %+v", n, last, cuts[0])
+				}
+				break // the end
+			}
+			cuts = cuts[1:]
+		}
+		last = n
+	}
+	if len(cuts) != 0 {
+		t.Errorf("%d cuts were not heard", len(cuts))
+	}
+}
+
 // sessionName is the name of a stream's session in the volume mixer.
 func sessionName(t *testing.T, s *stream) string {
 	var session object

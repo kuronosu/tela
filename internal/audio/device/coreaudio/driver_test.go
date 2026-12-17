@@ -200,6 +200,108 @@ func TestStopKeepsFlushDrops(t *testing.T) {
 	})
 }
 
+// TestCut replaces what waits in the ring from the second cycle on, without a
+// gap.
+func TestCut(t *testing.T) {
+	for _, f := range []pcm.Format{{Rate: 48000, Channels: 2}, {Rate: 44100, Channels: 2}} {
+		script(t, func(t *testing.T, m *fakeMac, d *Driver) {
+			m.withSpeakers()
+			s, src := play(t, d, device.Config{Latency: 100 * time.Millisecond, Cuts: true, Format: f})
+			c := s.(device.Cutter)
+			c.Cut(func(int64) { t.Error("a stopped stream was cut") })
+			s.Start()
+			time.Sleep(503 * time.Millisecond)
+			u := m.onlyUnit(t)
+			if got := m.cycle(speakers.id); got != 512 {
+				t.Errorf("the cycle is %d frames", got)
+			}
+			cut := func() (from, given int) {
+				t.Helper()
+				given, _ = src.given()
+				from = -1
+				c.Cut(func(frame int64) {
+					if from = int(frame); from > given {
+						t.Errorf("cut at %d of %d", from, given)
+					}
+				})
+				synctest.Wait()
+				if from < 0 {
+					t.Fatal("it was not cut")
+				}
+				return from, given
+			}
+			// The cuts come at any moment of a cycle.
+			next := 1
+			at := 0 // of the next one heard
+			for i := range 40 {
+				now := time.Since(m.epoch)
+				from, given := cut()
+				time.Sleep(time.Duration(60+i%11) * time.Millisecond)
+				frames, times := u.played(2)
+				for frames[at] == 0 {
+					at++
+				}
+				for ; frames[at] == next && next <= from; at++ {
+					next++
+				}
+				if next != from+1 || frames[at] != given+1 {
+					t.Fatalf("cut %d at %d of %d: after %d came %d", i, from, given, next-1, frames[at])
+				}
+				// Two cycles and what the device takes, at most three.
+				if after := times[at] - now; after < 10*time.Millisecond || after > 37*time.Millisecond {
+					t.Errorf("the cut was heard after %v", after)
+				}
+				next = given + 1
+				if p, want := position(t, s), heardAt(m, u); p < want-100 || p > want+100 {
+					t.Errorf("the position is %d, and %d is heard", p, want)
+				}
+			}
+			// Twice at once: the second one is where the first was.
+			from, given := cut()
+			if again, all := cut(); again != given || all <= given {
+				t.Errorf("cut at %d of %d, and then at %d of %d", from, given, again, all)
+			}
+			time.Sleep(100 * time.Millisecond)
+			if p, want := position(t, s), heardAt(m, u); p < want-100 || p > want+100 {
+				t.Errorf("the position is %d, and %d is heard", p, want)
+			}
+
+			// Process is late for what was cut: some of it plays, which counts.
+			if n := s.Stats().Underruns; n != 0 {
+				t.Errorf("%d underruns", n)
+			}
+			src.setLate(40 * time.Millisecond)
+			cut()
+			src.setLate(0)
+			time.Sleep(300 * time.Millisecond)
+			if n := s.Stats().Underruns; n != 1 {
+				t.Errorf("a cut that came late made %d underruns", n)
+			}
+			src.setLate(40 * time.Millisecond)
+			cut()
+			src.setLate(0)
+			time.Sleep(30 * time.Millisecond)
+			s.Flush() // before all of it was given again
+			time.Sleep(300 * time.Millisecond)
+			if p, want := position(t, s), heardAt(m, u); p < want-100 || p > want+100 {
+				t.Errorf("the position is %d, and %d is heard", p, want)
+			}
+
+			// A Stop before the worker did it forgets it.
+			src.setLate(5 * time.Millisecond)
+			for _, calls := src.given(); ; time.Sleep(100 * time.Microsecond) {
+				if _, n := src.given(); n > calls {
+					break
+				}
+			}
+			c.Cut(func(int64) { t.Error("a cut ran after Stop") })
+			s.Stop()
+			s.Start()
+			time.Sleep(100 * time.Millisecond)
+		})
+	}
+}
+
 func TestLatencyAsked(t *testing.T) {
 	for _, ask := range []time.Duration{0, 5, 30, 50, 100, 200, 1000, 5000} {
 		ask *= time.Millisecond

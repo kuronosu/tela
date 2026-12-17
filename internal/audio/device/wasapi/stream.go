@@ -43,8 +43,13 @@ type stream struct {
 	// look asks the thread to see whether the default device is another.
 	look bool
 	// since is the last Start: what the device says of before it is old.
-	since   time.Time
-	given   int64 // frames of Process, dropped ones included
+	since time.Time
+	// given is the frames of Process, dropped ones included, but for those that
+	// a Cut took back, which are taken: the device never knew of them. cut is the
+	// function of a Cut that the thread has to do.
+	given, taken int64
+	cut          func(frame int64)
+
 	clock   device.Clock
 	latency time.Duration
 	stats   device.Stats
@@ -54,8 +59,12 @@ type stream struct {
 	on      about
 	astray  bool          // its own device went away
 	ask     time.Duration // the latency asked of the device
-	target  int64         // the frames an output keeps in its buffer
+	target  int64         // the frames an output keeps waiting
+	depth   int64         // and how many of them in the device's buffer
+	raised  int64         // the periods that depth has gone up by
+	held    queue         // the others
 	started bool
+	placed  bool // it told its position since it started
 	// base is the frame that the endpoint's first one was.
 	base int64
 	// primed is set while a lack of samples is an underrun: for an output,
@@ -125,7 +134,10 @@ func (s *stream) settle(ep endpoint) {
 	s.resize()
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.base = s.given
+	if s.flush {
+		s.held.clear()
+	}
+	s.base = s.given - s.held.frames(s.format)
 	s.flush = false
 }
 
@@ -137,11 +149,21 @@ func (s *stream) resize() {
 		// It captures without its Process having to answer in time.
 		s.target = max(min(asked, s.on.buffer/2), s.on.period)
 	}
+	s.dig()
 	// Two periods may be more than was asked for: growing starts there.
 	s.ask = max(s.ask, s.format.Duration(s.target))
 	s.mu.Lock()
 	s.latency = s.format.Duration(s.target) + s.on.latency
 	s.mu.Unlock()
+}
+
+// dig sets how much of what waits the device has: all, but for a stream that is
+// cut, where it is what a cut cannot take back.
+func (s *stream) dig() {
+	s.depth = s.target
+	if s.cfg.Cuts && !s.input {
+		s.depth = min(s.target, (cutPeriods+s.raised)*s.on.period)
+	}
 }
 
 // ---- The thread ----
@@ -179,9 +201,12 @@ func (s *stream) loop() error {
 			s.mu.Unlock()
 			continue
 		}
-		flush, look := s.flush, s.look
+		flush, look, cut := s.flush, s.look, s.cut != nil
 		s.flush, s.look = false, false
 		s.mu.Unlock()
+		if flush {
+			s.held.clear()
+		}
 
 		if look {
 			s.follow()
@@ -201,6 +226,9 @@ func (s *stream) loop() error {
 		err := error(nil)
 		if flush {
 			err = s.empty()
+		}
+		if cut {
+			s.takeBack()
 		}
 		if err == nil {
 			err = s.turn()
@@ -237,8 +265,8 @@ func (s *stream) turn() error {
 		s.from = s.d.sys.now() // it may have taken long
 	}
 	s.lostAt, s.tries = time.Time{}, 0
-	limit := s.format.Duration(s.target) + 2*minNap // a device whose event is lost
-	s.ep.wait(nap(s.format, s.input, s.target, s.on.period), limit)
+	limit := s.format.Duration(s.depth) + 2*minNap // a device whose event is lost
+	s.ep.wait(nap(s.format, s.input, s.depth, s.on.period), limit)
 	s.woke = s.d.sys.now()
 	return nil
 }
@@ -249,6 +277,7 @@ func (s *stream) halt() {
 		s.ep.stop() // it fails with the device, and then the next use does
 		s.started = false
 	}
+	s.placed = false
 	s.primed = false
 }
 
@@ -284,11 +313,54 @@ func (s *stream) wanted() (gen uint32, ok bool) {
 	return s.gen, s.want && !s.flush && !s.closed
 }
 
-// feed fills the buffer of an output.
+// takeBack does a Cut: the device keeps what it has, and what is held for it
+// will not be heard.
+func (s *stream) takeBack() {
+	s.calling.Lock()
+	defer s.calling.Unlock()
+	s.mu.Lock()
+	change := s.cut
+	if change == nil || !s.want || s.flush || s.closed {
+		s.mu.Unlock()
+		return // it was stopped, or the loop does it after the flush
+	}
+	s.cut = nil
+	n := s.held.frames(s.format)
+	s.given -= n
+	frame := s.given + s.taken
+	s.taken += n
+	s.clock.Cut(s.given, n)
+	s.mu.Unlock()
+	s.held.clear()
+	change(frame)
+}
+
+// feed gives the device what it lacks of its depth, and has Process fill what
+// waits behind. A stream whose device does not have it all lets it go down to
+// half: it wakes for the device each period, and Process needs not.
 func (s *stream) feed() error {
+	least := s.target
+	if s.depth < s.target {
+		least = min(s.target, max(s.target/2, s.depth+s.on.period))
+	}
 	queued, err := s.left()
-	for err == nil && s.ep != nil && queued < s.target {
-		n := min(s.target-queued, maxBlock)
+	tell := !s.placed
+	for err == nil && s.ep != nil {
+		if room := s.depth - queued; room > 0 && s.held.n > 0 {
+			b := s.held.next(int(room) * s.format.Channels)
+			if err := s.ep.write(b); err != nil {
+				return err
+			}
+			queued += int64(len(b) / s.format.Channels)
+			s.held.drop(len(b))
+			s.lastsFor(queued)
+			continue
+		}
+		waits := queued + s.held.frames(s.format)
+		if waits >= least {
+			break
+		}
+		n := min(s.target-waits, maxBlock)
 		b := s.buf[:int(n)*s.format.Channels]
 		clear(b)
 		s.calling.Lock()
@@ -312,17 +384,11 @@ func (s *stream) feed() error {
 		if !ok {
 			return nil
 		}
-		// Process may have taken its time.
-		if queued, err = s.left(); err != nil || s.ep == nil {
-			return err
-		}
-		if err := s.ep.write(b); err != nil {
-			return err
-		}
-		queued += n
-		s.lastsFor(queued)
+		s.held.push(b)
+		tell = true
+		queued, err = s.left() // Process may have taken its time
 	}
-	if err != nil || s.ep == nil {
+	if err != nil || s.ep == nil || !tell {
 		return err
 	}
 	return s.report()
@@ -369,6 +435,7 @@ func (s *stream) report() error {
 	if !s.want || s.flush || at.Before(s.since) {
 		return nil
 	}
+	s.placed = true
 	frame := min(s.base+heard, s.given)
 	s.clock.Report(frame, at, true)
 	// What a Process now gives comes after all that waits.
@@ -378,12 +445,17 @@ func (s *stream) report() error {
 	return nil
 }
 
-// late counts an underrun, and asks for more latency if the app left that to
-// the driver. The stream is on no device after it if it has to open it again.
+// late counts an underrun, gives the device more of what waits, and asks for more
+// latency if the app left that to the driver. The stream is on no device after it
+// if it has to open it again.
 func (s *stream) late() {
 	s.mu.Lock()
 	s.stats.Underruns++
 	s.mu.Unlock()
+	if s.depth < s.target {
+		s.raised++
+		s.dig()
+	}
 	if s.cfg.Latency > 0 || s.ask >= lowLatencyMax {
 		return
 	}
@@ -505,7 +577,8 @@ func (s *stream) reopen() error {
 	}
 	s.mu.Lock()
 	if !s.input {
-		s.clock.Jump(s.given, s.d.sys.now())
+		// What was held for the old device plays on this one.
+		s.clock.Jump(s.given-s.held.frames(s.format), s.d.sys.now())
 	}
 	if ep.about().id != last {
 		s.stats.Moves++
@@ -518,6 +591,9 @@ func (s *stream) reopen() error {
 // unflush forgets a flush: there is nothing to drop on no device.
 func (s *stream) unflush() error {
 	s.mu.Lock()
+	if s.flush {
+		s.held.clear()
+	}
 	s.flush = false
 	s.mu.Unlock()
 	return nil
@@ -610,6 +686,7 @@ func (s *stream) Stop() error {
 	err := s.check()
 	if err == nil && s.want {
 		s.want = false
+		s.cut = nil
 		s.clock.Hold(s.d.sys.now())
 		s.wake()
 	}
@@ -637,6 +714,16 @@ func (s *stream) Flush() error {
 	}
 	s.wake()
 	return nil
+}
+
+// Cut implements device.Cutter. The thread does it, between two calls of Process.
+func (s *stream) Cut(change func(frame int64)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.want && !s.input {
+		s.cut = change
+		s.wake()
+	}
 }
 
 func (s *stream) Position() (int64, time.Time, bool) {

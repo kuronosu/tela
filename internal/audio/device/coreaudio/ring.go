@@ -130,12 +130,39 @@ func (r *ring) room() int {
 func (r *ring) samples() []float32 { return r.keep[0] }
 
 // write adds frames, which must have room. Only the writer calls it.
-func (r *ring) write(samples []float32) {
-	w := atomic.LoadUint64(&r.written)
-	i := int(w&r.mask) * int(r.stride)
+func (r *ring) write(samples []float32) { r.put(atomic.LoadUint64(&r.written), samples) }
+
+// put writes frames from the frame at on, which is at most written: over those
+// that wait there, and after them if there is room. Only the writer calls it.
+//
+// What it writes over is safe from no cycle by itself. The proc reads written,
+// copies as much as it was asked for, and then stores read, so a cycle that is
+// under way, or begins now, reads before read+want. The one after it begins a
+// whole cycle later: what is from [ring.reach] on has that time to be written.
+// Giving written back, to be read again when the samples are there, would be
+// worse: a cycle that passed it meanwhile would find less than nothing.
+//
+// written is stored after the samples, also when it stays as it was: a cycle
+// that loads it after that store has them all (the store releases, the load
+// acquires; on amd64 all do). One that loads it before may have old samples
+// among the new ones, each of them whole, since a float32 is written at once.
+func (r *ring) put(at uint64, samples []float32) {
+	i := int(at&r.mask) * int(r.stride)
 	n := copy(r.samples()[i:], samples)
 	copy(r.samples(), samples[n:])
-	atomic.StoreUint64(&r.written, w+uint64(len(samples))/r.stride)
+	atomic.StoreUint64(&r.written, max(atomic.LoadUint64(&r.written), at+uint64(len(samples))/r.stride))
+}
+
+// reach is the first frame that no cycle reads before one more has passed, if
+// they have at most cycle frames.
+func (r *ring) reach(cycle int) uint64 {
+	// A cycle logs what it took before it stores read.
+	read := max(atomic.LoadUint64(&r.read), atomic.LoadUint64(&r.floor))
+	if c, ok := r.last(); ok {
+		read = max(read, c.frame+c.got)
+		cycle = max(cycle, int(c.want))
+	}
+	return read + uint64(cycle)
 }
 
 // skip counts n frames as written and flushed, along with all before them.
