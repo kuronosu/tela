@@ -496,7 +496,7 @@ Check returns an error unless f can be played: 1 to \[MaxChannels\] channels at 
 func (f Format) Duration(frames int64) time.Duration
 ```
 
-Duration returns how long frames last, rounded down to a nanosecond. It does not overflow for any length a file can have.
+Duration returns how long frames last, rounded down to a nanosecond. What is longer than a [`time.Duration`](https://pkg.go.dev/time#Duration) can say, which only a damaged file claims to be, is the longest one.
 
 #### func (Format) Frames
 
@@ -1135,8 +1135,8 @@ type Tags struct {
     Title, Artist, Album string
     // Track is the number in the album, 0 if unknown.
     Track int
-    // Cover is the encoded image (JPEG, PNG) of its front cover, nil if
-    // there is none.
+    // Cover is the encoded image (JPEG, PNG) of its front cover, or of
+    // another picture if it has no front one, nil if there is none.
     Cover []byte
 }
 ```

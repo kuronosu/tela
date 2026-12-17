@@ -2918,7 +2918,7 @@ Check returns an error unless f can be played: 1 to \[MaxChannels\] channels at 
 func (f Format) Duration(frames int64) time.Duration
 ```
 
-Duration returns how long frames last, rounded down to a nanosecond. It does not overflow for any length a file can have.
+Duration returns how long frames last, rounded down to a nanosecond. What is longer than a [`time.Duration`](https://pkg.go.dev/time#Duration) can say, which only a damaged file claims to be, is the longest one.
 
 #### func (Format) Frames
 
