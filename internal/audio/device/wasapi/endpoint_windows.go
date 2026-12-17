@@ -3,6 +3,7 @@
 package wasapi
 
 import (
+	"runtime"
 	"time"
 	"unsafe"
 
@@ -49,6 +50,7 @@ type client struct {
 	service object // IAudioRenderClient or IAudioCaptureClient
 	clock   object // IAudioClock
 
+	wave      waveFormat
 	channels  int
 	frequency uint64 // of the clock
 
@@ -99,11 +101,12 @@ func (e *client) open(dev object, r request) (err error) {
 	}
 	e.facts.format, e.channels = f, f.Channels
 	mask, native := mix.native(f)
-	wave := floatFormat(f, mask)
+	e.wave = floatFormat(f, mask) // on the heap, which does not move
+	wave := &e.wave
 
 	ok := false
 	if modern && native && !r.loopback {
-		if ok, err = e.openShort(dev, &wave, f.Frames(r.ask)); err != nil {
+		if ok, err = e.openShort(dev, wave, f.Frames(r.ask)); err != nil {
 			return err
 		}
 	}
@@ -123,8 +126,11 @@ func (e *client) open(dev object, r request) (err error) {
 		}
 		args := append([]uintptr{shareModeShared, flags}, wide(reftime(room))...)
 		args = append(args, wide(0)...) // the period is the engine's
-		args = append(args, uintptr(unsafe.Pointer(&wave)), 0)
-		if err := e.client.call(cliInitialize, args...).check("Initialize"); err != nil {
+		// Converted here, and not in the call, nothing but KeepAlive holds it.
+		args = append(args, uintptr(unsafe.Pointer(wave)), 0)
+		hr := e.client.call(cliInitialize, args...)
+		runtime.KeepAlive(wave)
+		if err := hr.check("Initialize"); err != nil {
 			return err
 		}
 		var usual, least int64

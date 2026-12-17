@@ -4,6 +4,8 @@ package wasapi
 
 import (
 	"errors"
+	"runtime"
+	"syscall"
 	"testing"
 	"time"
 	"unsafe"
@@ -107,5 +109,25 @@ func TestNotifier(t *testing.T) {
 	o.call(5, 0)
 	if len(got) != 0 {
 		t.Error("an event after stop")
+	}
+}
+
+// TestCallArguments calls a COM method with as many arguments as the longest
+// one has on 386, where Initialize's two times take two words each.
+func TestCallArguments(t *testing.T) {
+	var got []uintptr
+	vtbl := [1]uintptr{syscall.NewCallback(func(this, a, b, c, d, e, f, g, h uintptr) uintptr {
+		got = []uintptr{a, b, c, d, e, f, g, h}
+		return uintptr(eNotFound)
+	})}
+	o := &struct{ vtbl *[1]uintptr }{&vtbl}
+	if hr := object(uintptr(unsafe.Pointer(o))).call(0, 1, 2, 3, 4, 5, 6, 7, 8); hr != eNotFound {
+		t.Errorf("it returned %v", hr)
+	}
+	runtime.KeepAlive(o)
+	for i, v := range got {
+		if v != uintptr(i+1) {
+			t.Fatalf("the arguments are %v", got)
+		}
 	}
 }
