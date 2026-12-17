@@ -59,6 +59,11 @@ type desktopState struct {
 	keys   shortcutState // shortcut_darwin.go
 	launch launchState   // launch_darwin.go: the app ID, single instance, launches
 	dock   dockState     // surfaces_darwin.go: the Dock menu's tasks
+
+	// The media session (mediasession_darwin.go) and its close; nil
+	// without one.
+	media    *mediaCenter
+	mediaEnd func()
 }
 
 // dsel holds the selectors of the desktop services.
@@ -178,6 +183,9 @@ func (b *Backend) stopDesktop() {
 		t.remove()
 	}
 	b.desk.trays = nil
+	if b.desk.mediaEnd != nil {
+		b.desk.mediaEnd()
+	}
 	b.stopNotifications()
 	b.stopShortcuts()
 	b.stopInstances()
