@@ -102,11 +102,13 @@ jobs:
           # The notes template of tela new (TestNewAppBuildsAndPasses) also
           # needs what examples/notes requires: SQLite.
           (cd examples/notes && go mod download)
-      - name: Install the PDF viewers
+      - name: Install the PDF viewers and PulseAudio
         # internal/gfx/pdf's viewer test renders its documents with poppler
-        # (pdftoppm, pdftotext, pdffonts) and Ghostscript (ADR-324); the
-        # tests skip when they are missing, as on Windows and macOS.
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils ghostscript
+        # (pdftoppm, pdftotext, pdffonts) and Ghostscript (ADR-324), and
+        # internal/audio/device/pulse's tests start a private PulseAudio
+        # server without devices (ADR-338); the tests skip when they are
+        # missing, as on Windows and macOS.
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils ghostscript pulseaudio
       - name: go test
         env:
           CGO_ENABLED: "0"
