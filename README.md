@@ -425,7 +425,8 @@ are done (ADR-208 sets how versions are numbered).
 | 30 | External textures: content an app renders itself, shown by `h.Texture`, without a copy on the Linux GPU backend | ✅ v0.14.11 |
 | 31 | Canvas: `h.Canvas`, the browser's 2D drawing API in a Go function, redrawn when something it reads changes; transitions of `fill` and `stroke` | ✅ v0.14.12 |
 | 32 | SVG and PDF: everything resvg draws (text, filters, patterns, markers), a vector PDF writer, pages with `print:` and break classes, the system's print dialogs | ✅ v0.14.13 |
-| — | Audio and video, game input, accessibility gaps | planned |
+| 33 | Audio: `audio.UsePlayer` for WAV, FLAC, MP3, Vorbis and Opus, sample streams, recording, media keys and now playing | ✅ v0.14.14 |
+| — | Video, game input, accessibility gaps | planned |
 
 ### What works today
 
