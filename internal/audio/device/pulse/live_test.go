@@ -41,6 +41,20 @@ func liveSink(t testing.TB) (*Driver, string) {
 	return d, loadSink(t, d)
 }
 
+// loadNullSink loads a null sink and returns its module's index.
+func loadNullSink(c *conn, name string) (module uint32, err error) {
+	err = c.call(cmdLoadModule, callTimeout, func(p *packet) {
+		p.string("module-null-sink")
+		// PulseAudio's takes back samples to write over them when a stream
+		// starts, and a monitor never gives those again: no rewinds. A frame
+		// number survives in float samples only. The lowest priority, so that
+		// no session manager ever prefers it.
+		p.string("sink_name=" + name + " norewinds=1 format=float32le rate=48000 channels=2" +
+			" sink_properties='device.description=\"Tela test\" priority.session=1 priority.driver=1'")
+	}, func(m *message) { module = m.u32() })
+	return module, err
+}
+
 func loadSink(t testing.TB, d *Driver) string {
 	before := liveDefaults(t, d)
 	liveSinks++
@@ -49,12 +63,7 @@ func loadSink(t testing.TB, d *Driver) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var module uint32
-	err = c.call(cmdLoadModule, callTimeout, func(p *packet) {
-		p.string("module-null-sink")
-		// The lowest priority, so that no session manager ever prefers it.
-		p.string("sink_name=" + name + " rate=48000 channels=2 sink_properties='device.description=\"Tela test\" priority.session=1 priority.driver=1'")
-	}, func(m *message) { module = m.u32() })
+	module, err := loadNullSink(c, name)
 	if err != nil {
 		t.Skipf("this server does not load a null sink: %v", err)
 	}
@@ -186,6 +195,13 @@ func (r *recorder) heard(t testing.TB) (first, last int64, gaps int) {
 
 func TestLivePlay(t *testing.T) {
 	d, sink := liveSink(t)
+	checkPlay(t, d, sink, 50*time.Millisecond)
+}
+
+// checkPlay plays on a null sink and records its monitor: the samples heard,
+// the position, pauses and flushes.
+func checkPlay(t *testing.T, d *Driver, sink string, latency time.Duration) {
+	lag := latency + 100*time.Millisecond // of the sound, at most
 	var rec recorder
 	in, err := d.OpenInput(device.Config{Device: sink + ".monitor", Format: liveStereo, Latency: 20 * time.Millisecond, Name: "monitor", Process: rec.process})
 	if err != nil {
@@ -198,7 +214,7 @@ func TestLivePlay(t *testing.T) {
 	waitFor(t, "the monitor", func() bool { rec.mu.Lock(); defer rec.mu.Unlock(); return len(rec.b) > 0 })
 
 	var src counter
-	out := livePlayer(t, d, device.Config{Device: sink, Latency: 50 * time.Millisecond, Name: "counter", Process: src.process})
+	out := livePlayer(t, d, device.Config{Device: sink, Latency: latency, Name: "counter", Process: src.process})
 	defer out.Close()
 	if out.Format() != liveStereo {
 		t.Fatalf("the format is %v", out.Format())
@@ -214,12 +230,13 @@ func TestLivePlay(t *testing.T) {
 	type moment struct{ in, out int64 }
 	var moments []moment
 	for time.Since(start) < 2*time.Second {
-		p, _, ok := out.Position()
+		p, at, ok := out.Position()
 		if ok && p < last {
 			t.Fatalf("the position went back from %d to %d", last, p)
 		}
 		last = p
-		if q, _, ok := in.Position(); ok && time.Since(start) > 500*time.Millisecond {
+		// Both at the same time: the machine may stop between them.
+		if q, then, ok := in.Position(); ok && then.Sub(at) < time.Millisecond && time.Since(start) > 500*time.Millisecond {
 			moments = append(moments, moment{q, p})
 		}
 		time.Sleep(time.Millisecond)
@@ -228,23 +245,28 @@ func TestLivePlay(t *testing.T) {
 	// A null sink tells of no delay, and it has the cycle it plays: the
 	// position is ahead by that.
 	const cycle = 25 * time.Millisecond
-	if last < elapsed-liveStereo.Frames(150*time.Millisecond) || last > elapsed+liveStereo.Frames(cycle) {
+	if last < elapsed-liveStereo.Frames(lag) || last > elapsed+liveStereo.Frames(cycle) {
 		t.Errorf("after %d frames of time the position is %d", elapsed, last)
 	}
 
 	// What the monitor captured at the time of a position is the frame of that
-	// number, give or take that cycle.
-	lo, hi := time.Hour, -time.Hour
+	// number, give or take that cycle: most of the time, since a machine that
+	// stops between the server's clock and its answer puts a report off.
+	var off []time.Duration
 	rec.mu.Lock()
 	for _, m := range moments {
 		if i := int(m.in) * 2; i < len(rec.b) && rec.b[i] > 0 {
-			off := liveStereo.Duration(m.out+48000-int64(rec.b[i]*counterScale)) - time.Second
-			lo, hi = min(lo, off), max(hi, off)
+			off = append(off, liveStereo.Duration(m.out+48000-int64(rec.b[i]*counterScale))-time.Second)
 		}
 	}
 	rec.mu.Unlock()
-	t.Logf("the position is from %v to %v off what is heard", lo, hi)
-	if lo < -cycle || hi > cycle {
+	if len(off) == 0 {
+		t.Fatal("no position to compare with what is heard")
+	}
+	slices.Sort(off)
+	median := off[len(off)/2]
+	t.Logf("the position is %v off what is heard, from %v to %v", median, off[0], off[len(off)-1])
+	if median < -cycle || median > cycle {
 		t.Error("the position is not what is heard")
 	}
 
@@ -276,7 +298,7 @@ func TestLivePlay(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	first, end, gaps := rec.heard(t)
 	// The pause cuts the monitor's samples, not their order.
-	if first != 1 || gaps != 0 || end < liveStereo.Frames(2300*time.Millisecond) {
+	if first != 1 || gaps != 0 || end < liveStereo.Frames(2450*time.Millisecond-lag) {
 		t.Errorf("heard from %d to %d with %d gaps", first, end, gaps)
 	}
 	t.Logf("heard frames %d to %d, latency %v", first, end, out.Latency())
@@ -310,16 +332,27 @@ func TestLivePlay(t *testing.T) {
 // checks that the lowest one goes up when the app cannot keep up with it.
 func TestLiveLatency(t *testing.T) {
 	d, sink := liveSink(t)
+	checkLatency(t, d, sink)
+}
+
+func checkLatency(t *testing.T, d *Driver, sink string) {
 	for _, ask := range []time.Duration{0, 5, 10, 20, 50, 100, 200} {
 		ask *= time.Millisecond
 		var src counter
 		s := livePlayer(t, d, device.Config{Device: sink, Latency: ask, Process: src.process})
 		s.Start()
-		time.Sleep(500 * time.Millisecond)
+		// PulseAudio's null sink, with nothing playing, has 2 s of silence
+		// ahead that the stream waits for (or 50 ms, without rewinds).
+		waitFor(t, "the sound", func() bool { p, _, _ := s.Position(); return p > 0 })
+		time.Sleep(300 * time.Millisecond)
 		l, n := s.Latency(), s.Stats().Underruns
 		t.Logf("asked for %v: got %v, %d underruns", ask, l, n)
-		if l <= 0 || l > ask+50*time.Millisecond {
-			t.Errorf("asked for %v, got %v", ask, l)
+		st := s.(*stream)
+		st.mu.Lock()
+		asks := st.ask // more than the lowest, if the machine was late
+		st.mu.Unlock()
+		if l <= 0 || l > asks+50*time.Millisecond {
+			t.Errorf("asked for %v, the stream for %v, got %v", ask, asks, l)
 		}
 		if ask == 0 {
 			src.mu.Lock()

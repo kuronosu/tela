@@ -11,16 +11,27 @@
 // # Latency
 //
 // The server splits the latency asked for between its own buffer and the
-// device's (ADJUST_LATENCY). Measured on PipeWire 1.6.12, 48 kHz stereo, a
-// null sink, as [device.Stream].Latency tells it: 16 ms for anything up to
-// 20 ms, 19 for 25, 22 for 30, 37 for 50, 70 for 100 and 120 for 200. PipeWire
-// never keeps less than 16 ms (three times its pulse.min.req, 256 samples),
-// and the cycle of its graph, 5 to 20 ms, comes on top where the device does
-// not tell of it. There were no underruns in 30 s at 16 ms, with 1.4% of a
-// core, nor at 70 ms, with 0.4%.
+// device's (ADJUST_LATENCY). Measured at 48 kHz stereo on a null sink, as
+// [device.Stream].Latency tells it:
+//
+//	asked           10   20   30   50  100  200 ms
+//	PulseAudio 17   10   20   30   50  100  200
+//	PipeWire 1.6    16   16   22   37   70  120
+//
+// PulseAudio gives what it is asked, so an output asks for 10 ms at least.
+// PipeWire never keeps less than 16 ms (three times its pulse.min.req, 256
+// samples), and the cycle of its graph, 5 to 20 ms, comes on top where the
+// device does not tell of it. Beside a busy process PipeWire did not run dry in
+// 30 s at 10 ms asked, and PulseAudio 0 to 2 times (never at 20); the stream
+// took 1.4% to 2.2% of a core then, and 0.4% at 100.
 //
 // A stream that asks for the lowest starts at 20 ms and goes up by half each
 // time its samples come late.
+//
+// The first sound may take longer. With nothing playing, PulseAudio's null
+// sink has up to 2 s of silence ahead, which the first stream of any client
+// waits for (pacat too); its ALSA sinks take that back, by their source. The
+// position holds meanwhile, and Latency leaves it out.
 //
 // # When the server goes away
 //
