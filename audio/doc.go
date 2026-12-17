@@ -30,6 +30,15 @@
 // (M4A) and WMA do not ([ErrUnsupported]). The format is recognized by the
 // content of the file.
 //
+// # Media keys
+//
+// [UseMediaSession] shows what a player plays in the system's "now playing" (the
+// shell's media controls, the lock screen) and makes the media keys work: play,
+// pause, stop, seek, next and previous. The title, artist and cover come from the
+// file's [Tags], or from the app.
+//
+//	audio.UseMediaSession(audio.MediaSession{Player: p, OnNext: next, OnPrevious: prev})
+//
 // # Samples
 //
 // [OpenOutput] calls a function that makes the samples, for a synthesizer, a

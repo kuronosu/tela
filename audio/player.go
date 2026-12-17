@@ -2,6 +2,7 @@ package audio
 
 import (
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -54,6 +55,7 @@ type Player struct {
 	shown  status // what the Values say
 	fresh  bool   // shown is not known
 	saved  *saved // tela dev: to go on with, if the source is the same
+	watch  []*observer
 }
 
 // saved is what tela dev keeps of a player.
@@ -233,6 +235,7 @@ func (p *Player) load(src Source, o playerOptions) {
 
 	old.close(false)
 	p.Tags.Set(Tags{})
+	p.changed()
 	var loading func()
 	if src.kind != sourceStream && !src.IsZero() {
 		loading = p.owner.Load("the sound " + src.String())
@@ -249,12 +252,19 @@ func (p *Player) close() {
 	t.close(false)
 }
 
-// publish sets the Values that changed in the track, if it is the player's.
+// publish sets the Values that changed in the track, if it is the player's, and
+// tells the watchers of what is more than the time going on.
 func (p *Player) publish(t *track) {
+	if p.publishValues(t) {
+		p.changed()
+	}
+}
+
+func (p *Player) publishValues(t *track) (changed bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || p.t.Load() != t {
-		return
+		return false
 	}
 	s, was, all := t.status(), p.shown, p.fresh
 	p.shown, p.fresh = s, false
@@ -264,6 +274,10 @@ func (p *Player) publish(t *track) {
 	set(p.Ended, s.ended, was.ended, all)
 	set(p.Waiting, s.waiting, was.waiting, all)
 	set(p.Err, s.err, was.err, all)
+	// The time going on is not news; going back is (a loop, a seek).
+	back := s.time < was.time-0.25
+	s.time, was.time = 0, 0
+	return all || back || s != was
 }
 
 func set[T comparable](v *tela.Value[T], x, was T, all bool) {
@@ -316,25 +330,28 @@ func (p *Player) Seek(seconds float64) {
 		return
 	}
 	p.do(func(t *track) { t.setTime(seconds) })
+	p.changed() // the time jumps
 }
 
 // SetVolume sets the volume, from 0 to 1. It multiplies the samples, as
 // HTML's does: half the volume is not half as loud to the ear, but 6 dB less.
 func (p *Player) SetVolume(v float64) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.volume = clampVolume(v)
 	p.Volume.Set(p.volume)
 	p.t.Load().setVolume(p.level())
+	p.mu.Unlock()
+	p.changed()
 }
 
 // SetMuted silences the player, which goes on playing, or not any more.
 func (p *Player) SetMuted(muted bool) {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	p.muted = muted
 	p.Muted.Set(muted)
 	p.t.Load().setVolume(p.level())
+	p.mu.Unlock()
+	p.changed()
 }
 
 // level is what the samples are multiplied by. p.mu is held.
@@ -354,4 +371,51 @@ func (p *Player) Time() time.Duration {
 		return time.Duration(goal * float64(time.Second))
 	}
 	return Format{Rate: rate, Channels: 1}.Duration(f)
+}
+
+// publishTags sets Tags, which the track read from the file, if it is still the
+// player's.
+func (p *Player) publishTags(t *track, tags Tags) {
+	p.mu.Lock()
+	current := !p.closed && p.t.Load() == t
+	if current {
+		p.Tags.Set(tags)
+	}
+	p.mu.Unlock()
+	if current {
+		p.changed()
+	}
+}
+
+// observer is a function that [Player.observe] calls.
+type observer struct{ f func() }
+
+// observe calls f, on any goroutine, when something changes in the player that
+// is not the time going on: its state, its duration, its source and tags, its
+// volume, or the time jumping (a seek, a loop). A media session follows the
+// player so. f must not wait. The returned function stops it.
+func (p *Player) observe(f func()) (stop func()) {
+	w := &observer{f}
+	p.mu.Lock()
+	p.watch = append(p.watch, w)
+	p.mu.Unlock()
+	return func() {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		p.watch = slices.DeleteFunc(p.watch, func(x *observer) bool { return x == w })
+	}
+}
+
+// changed calls the watchers. p.mu is not held.
+func (p *Player) changed() {
+	p.mu.Lock()
+	if len(p.watch) == 0 {
+		p.mu.Unlock()
+		return
+	}
+	ws := slices.Clone(p.watch)
+	p.mu.Unlock()
+	for _, w := range ws {
+		w.f()
+	}
 }
