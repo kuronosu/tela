@@ -58,6 +58,8 @@
 //     recently-used.xbel, written by package assoc; in a Flatpak sandbox
 //     start at login goes through org.freedesktop.portal.Background on a
 //     connection of its own. They block and are safe from any goroutine.
+//   - SetMediaSession: an MPRIS player (org.mpris.MediaPlayer2) on a
+//     connection of its own (mpris.go).
 //
 // # Threading
 //
