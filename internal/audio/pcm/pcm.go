@@ -16,6 +16,8 @@ package pcm
 import (
 	"errors"
 	"fmt"
+	"io"
+	"math"
 	"time"
 )
 
@@ -42,13 +44,17 @@ func (f Format) Check() error {
 	return nil
 }
 
-// Duration returns how long frames last, rounded down to a nanosecond. It
-// does not overflow for any length a file can have.
+// Duration returns how long frames last, rounded down to a nanosecond. What
+// is longer than a [time.Duration] can say, which only a damaged file claims
+// to be, is the longest one.
 func (f Format) Duration(frames int64) time.Duration {
 	if f.Rate <= 0 {
 		return 0
 	}
 	r := int64(f.Rate)
+	if frames/r >= int64(math.MaxInt64/time.Second) {
+		return math.MaxInt64
+	}
 	return time.Duration(frames/r)*time.Second + time.Duration(frames%r)*time.Second/time.Duration(r)
 }
 
@@ -106,8 +112,8 @@ type Tags struct {
 	Title, Artist, Album string
 	// Track is the number in the album, 0 if unknown.
 	Track int
-	// Cover is the encoded image (JPEG, PNG) of its front cover, nil if
-	// there is none.
+	// Cover is the encoded image (JPEG, PNG) of its front cover, or of
+	// another picture if it has no front one, nil if there is none.
 	Cover []byte
 }
 
@@ -119,4 +125,67 @@ type Encoder interface {
 	// Close writes what is left and the sizes of the header, when the
 	// destination is an io.Seeker. It does not close the destination.
 	Close() error
+}
+
+// Extent returns r as an io.Seeker, with the position it is at, which the
+// call leaves as it was, and how many bytes follow. s is nil if r cannot seek,
+// which an *os.File may not either: a pipe has a Seek that fails.
+func Extent(r io.Reader) (s io.Seeker, base, size int64, err error) {
+	s, ok := r.(io.Seeker)
+	if !ok {
+		return nil, 0, 0, nil
+	}
+	base, err = s.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, 0, 0, nil
+	}
+	end, err := s.Seek(0, io.SeekEnd)
+	if err != nil {
+		return nil, 0, 0, nil
+	}
+	if _, err := s.Seek(base, io.SeekStart); err != nil {
+		return nil, 0, 0, err
+	}
+	return s, base, max(0, end-base), nil
+}
+
+// Patcher returns w as an io.Seeker, with the position it is at, for an
+// encoder that goes back to its header. s is nil if w cannot seek, as in
+// [Extent].
+func Patcher(w io.Writer) (s io.Seeker, base int64) {
+	s, ok := w.(io.Seeker)
+	if !ok {
+		return nil, 0
+	}
+	base, err := s.Seek(0, io.SeekCurrent)
+	if err != nil {
+		return nil, 0
+	}
+	return s, base
+}
+
+// Quantize rounds x, scaled, to an integer and clips it to lo..hi. What is not
+// a number is 0.
+func Quantize(x, scale float32, lo, hi int32) int32 {
+	v := x * scale
+	if v != v {
+		return 0
+	}
+	if v >= float32(hi) {
+		return hi
+	}
+	if v <= float32(lo) {
+		return lo
+	}
+	return int32(math.Round(float64(v)))
+}
+
+// Latin1 decodes a text in ISO 8859-1, the encoding of the tags that do not
+// say theirs.
+func Latin1(b []byte) string {
+	r := make([]rune, len(b)) // every byte is a rune
+	for i, c := range b {
+		r[i] = rune(c)
+	}
+	return string(r)
 }

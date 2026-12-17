@@ -47,9 +47,6 @@ func grow(b []int32, n int) []int32 {
 	return b[:n]
 }
 
-// wastedBits is the size of the unary code of the wasted bits flag.
-func wastedBits(w int) int { return w }
-
 // encode finds the smallest way to write the samples x of bps bits.
 func (c *chanEnc) encode(e *encoder, x []int32, bps int) *subframe {
 	n := len(x)
@@ -75,7 +72,7 @@ func (c *chanEnc) encode(e *encoder, x []int32, bps int) *subframe {
 		}
 		x, bps, p.wasted = c.xs, bps-w, w
 	}
-	wb := wastedBits(p.wasted)
+	wb := p.wasted // the size of its unary code
 	p.x = x
 	p.bps = bps
 	if allEq {
@@ -137,7 +134,7 @@ func fixedResidual(res, x []int32, order int) {
 	}
 }
 
-// tukey returns the window of the length n that the reference encoder uses by
+// window returns the window of the length n that the reference encoder uses by
 // default: a Tukey window with a taper of half its length.
 func (e *encoder) window(n int) []float64 {
 	if w, ok := e.win[n]; ok {
@@ -461,7 +458,7 @@ func (c *chanEnc) refine(p *subframe, n int) {
 		p.params = append(p.params, uint8(bestK))
 		total += pb + bestB
 	}
-	wb := wastedBits(p.wasted)
+	wb := p.wasted // the size of its unary code
 	base := 8 + wb + order*p.bps + total
 	if p.kind == kindLPC {
 		base += 4 + 5 + order*p.prec

@@ -3,6 +3,8 @@ package mp3
 import (
 	"errors"
 	"io"
+
+	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
 // stream is a window over the source: the bytes from its position on, as many
@@ -26,24 +28,11 @@ const bufSize = 2 * ((syncMatches+1)*maxFrame + 1024)
 
 func newStream(r io.Reader) (*stream, error) {
 	s := &stream{src: r, end: -1, buf: make([]byte, bufSize)}
-	sk, ok := r.(io.Seeker)
-	if !ok {
-		return s, nil
+	sk, base, size, err := pcm.Extent(r)
+	if sk != nil {
+		s.seeker, s.base, s.end = sk, base, size
 	}
-	// A file that is a pipe has a Seek that fails.
-	base, err := sk.Seek(0, io.SeekCurrent)
-	if err != nil {
-		return s, nil
-	}
-	size, err := sk.Seek(0, io.SeekEnd)
-	if err != nil {
-		return s, nil
-	}
-	if _, err := sk.Seek(base, io.SeekStart); err != nil {
-		return nil, err
-	}
-	s.seeker, s.base, s.end = sk, base, max(0, size-base)
-	return s, nil
+	return s, err
 }
 
 // need reads until n bytes are at hand, at most bufSize/2, and reports whether

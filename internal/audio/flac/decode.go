@@ -19,12 +19,13 @@ package flac
 import (
 	"bytes"
 	"crypto/md5"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"io"
 	"math"
-	"strings"
 
+	"github.com/kuronosu/tela/internal/audio/ogg"
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
@@ -51,6 +52,7 @@ type decoder struct {
 	si         streamInfo
 	f          pcm.Format
 	tags       pcm.Tags
+	coverRank  int // of tags.Cover, see ogg.Picture
 	points     []seekPoint
 	firstFrame int64 // offset of the first frame from the start of the stream
 	endOffset  int64 // size of the stream in bytes, -1 if unknown
@@ -84,17 +86,12 @@ func NewDecoder(r io.Reader) (pcm.Decoder, error) {
 
 func newDecoder(r io.Reader) (*decoder, error) {
 	d := &decoder{s: newSource(r), endOffset: -1, length: -1}
-	if sk, ok := r.(io.Seeker); ok {
-		start, err := sk.Seek(0, io.SeekCurrent)
-		if err == nil {
-			var end int64
-			if end, err = sk.Seek(0, io.SeekEnd); err == nil {
-				_, err = sk.Seek(start, io.SeekStart)
-			}
-			if err == nil {
-				d.seek, d.base, d.endOffset = sk, start, end-start
-			}
-		}
+	sk, base, size, err := pcm.Extent(r)
+	if err != nil {
+		return nil, err
+	}
+	if sk != nil {
+		d.seek, d.base, d.endOffset = sk, base, size
 	}
 	if err := d.readMetadata(); err != nil {
 		return nil, err
@@ -238,8 +235,7 @@ func (d *decoder) parseStreamInfo(b []byte) error {
 	si.maxBlock = int(b[2])<<8 | int(b[3])
 	si.minFrame = int(b[4])<<16 | int(b[5])<<8 | int(b[6])
 	si.maxFrame = int(b[7])<<16 | int(b[8])<<8 | int(b[9])
-	v := uint64(b[10])<<56 | uint64(b[11])<<48 | uint64(b[12])<<40 | uint64(b[13])<<32 |
-		uint64(b[14])<<24 | uint64(b[15])<<16 | uint64(b[16])<<8 | uint64(b[17])
+	v := binary.BigEndian.Uint64(b[10:])
 	si.rate = int(v >> 44)
 	si.channels = int(v>>41&7) + 1
 	si.bps = int(v>>36&31) + 1
@@ -257,8 +253,8 @@ func (d *decoder) parseStreamInfo(b []byte) error {
 func (d *decoder) parseSeekTable(b []byte) {
 	for len(b) >= 18 {
 		p := seekPoint{
-			sample: int64(be64(b[0:8])),
-			offset: int64(be64(b[8:16])),
+			sample: int64(binary.BigEndian.Uint64(b)),
+			offset: int64(binary.BigEndian.Uint64(b[8:])),
 		}
 		b = b[18:]
 		if p.sample < 0 || p.offset < 0 || p.sample == math.MaxInt64 { // a placeholder, or damaged
@@ -271,82 +267,19 @@ func (d *decoder) parseSeekTable(b []byte) {
 	}
 }
 
-func be64(b []byte) uint64 {
-	return uint64(b[0])<<56 | uint64(b[1])<<48 | uint64(b[2])<<40 | uint64(b[3])<<32 |
-		uint64(b[4])<<24 | uint64(b[5])<<16 | uint64(b[6])<<8 | uint64(b[7])
-}
-
-func le32(b []byte) uint32 {
-	return uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24
+// parsePicture keeps the picture that is the best cover so far: the front
+// one, or else the first of any other kind. Those of the comments count less.
+func (d *decoder) parsePicture(b []byte) {
+	if image, rank := ogg.Picture(b); rank > d.coverRank {
+		d.tags.Cover, d.coverRank = image, rank
+	}
 }
 
 func (d *decoder) parseComments(b []byte) {
-	if len(b) < 4 {
-		return
+	cover := d.tags.Cover
+	if d.tags = ogg.Comments(b); cover != nil {
+		d.tags.Cover = cover
 	}
-	n := int(le32(b))
-	if n < 0 || n > len(b)-4 {
-		return
-	}
-	b = b[4+n:]
-	if len(b) < 4 {
-		return
-	}
-	count := le32(b)
-	b = b[4:]
-	for i := uint32(0); i < count && len(b) >= 4; i++ {
-		n := int(le32(b))
-		b = b[4:]
-		if n < 0 || n > len(b) {
-			return
-		}
-		key, val, ok := strings.Cut(string(b[:n]), "=")
-		b = b[n:]
-		if !ok {
-			continue
-		}
-		val = strings.TrimSpace(val)
-		switch strings.ToUpper(key) {
-		case "TITLE":
-			d.tags.Title = val
-		case "ARTIST":
-			d.tags.Artist = val
-		case "ALBUM":
-			d.tags.Album = val
-		case "TRACKNUMBER":
-			var t int
-			if _, err := fmt.Sscanf(val, "%d", &t); err == nil && t > 0 {
-				d.tags.Track = t
-			}
-		}
-	}
-}
-
-func (d *decoder) parsePicture(b []byte) {
-	if len(b) < 8 || d.tags.Cover != nil {
-		return
-	}
-	be := func(p []byte) int { return int(p[0])<<24 | int(p[1])<<16 | int(p[2])<<8 | int(p[3]) }
-	if be(b) != 3 { // the front cover
-		return
-	}
-	n := be(b[4:])
-	if n < 0 || len(b) < 8+n+4 {
-		return
-	}
-	mime := string(b[8 : 8+n])
-	b = b[8+n:]
-	n = be(b)
-	if n < 0 || len(b) < 4+n+20 {
-		return
-	}
-	b = b[4+n+16:]
-	n = be(b)
-	b = b[4:]
-	if n < 0 || n > len(b) || mime == "-->" {
-		return
-	}
-	d.tags.Cover = b[:n:n]
 }
 
 // Frame headers.
@@ -1020,16 +953,25 @@ func (d *decoder) locate(target int64) (abs, sample int64) {
 }
 
 // findLength finds the number of samples of a stream whose STREAMINFO does
-// not say, from the header of its last frame.
+// not say, from the header of its last frame. It is -1 if the frames do not
+// say where they are.
 func (d *decoder) findLength() int64 {
 	abs, _ := d.locate(math.MaxInt64)
 	_, sm, n, ok := d.probe(abs, d.endOffset)
-	d.s.reset(d.firstFrame)
-	d.seek.Seek(d.base+d.firstFrame, io.SeekStart)
-	if !ok {
-		return 0
+	start := func() {
+		d.s.reset(d.firstFrame)
+		d.seek.Seek(d.base+d.firstFrame, io.SeekStart)
 	}
-	return sm + int64(n)
+	start()
+	if ok {
+		return sm + int64(n)
+	}
+	_, frames := d.findSync()
+	start()
+	if frames {
+		return -1
+	}
+	return 0
 }
 
 // ErrNoMD5 is returned by [Verify] for a stream whose STREAMINFO has no MD5

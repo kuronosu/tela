@@ -26,6 +26,10 @@ const (
 	// maxTag is how much of a tag [Read] looks at. Past it there can only be
 	// pictures, and who reads one that big has other plans than a thumbnail.
 	maxTag = 32 << 20
+	// maxInflated is the most that the compressed frames of a tag may add up
+	// to: zlib makes a thousand bytes of one, and what is worth compressing in
+	// a tag is text.
+	maxInflated = 4 << 20
 )
 
 // The flags of the tag's header.
@@ -131,11 +135,12 @@ func Parse(b []byte) Tag {
 	}
 
 	var p parser
+	inflate := maxInflated
 	for len(b) > 0 && b[0] != 0 { // zeros are the padding
 		var id string
 		var data []byte
 		var ok bool
-		if id, data, b, ok = nextFrame(b, version, flags&tagUnsync != 0); !ok {
+		if id, data, b, ok = nextFrame(b, version, flags&tagUnsync != 0, &inflate); !ok {
 			break
 		}
 		p.frame(id, data)
@@ -147,8 +152,9 @@ func Parse(b []byte) Tag {
 }
 
 // nextFrame returns the first frame of b and what follows it. ok is false if
-// there is none. The data is nil if it cannot be read.
-func nextFrame(b []byte, version byte, unsync bool) (id string, data, rest []byte, ok bool) {
+// there is none. The data is nil if it cannot be read. inflate is how much the
+// compressed frames may still take.
+func nextFrame(b []byte, version byte, unsync bool, inflate *int) (id string, data, rest []byte, ok bool) {
 	if version == 2 {
 		if len(b) < 6 || !frameID(b[:3]) {
 			return "", nil, nil, false
@@ -208,7 +214,11 @@ func nextFrame(b []byte, version byte, unsync bool) (id string, data, rest []byt
 		if err != nil {
 			return id, nil, rest, true
 		}
-		data, _ = io.ReadAll(io.LimitReader(z, maxTag))
+		data, _ = io.ReadAll(io.LimitReader(z, int64(*inflate)+1))
+		if *inflate -= len(data); *inflate < 0 {
+			*inflate = 0
+			return id, nil, rest, true
+		}
 	}
 	return id, data, rest, true
 }
@@ -383,12 +393,7 @@ func decode(enc byte, b []byte) string {
 	case utf8Enc:
 		return strings.ToValidUTF8(string(b), string(utf8.RuneError))
 	}
-	// Latin-1, and any encoding that does not exist. Every byte is a rune.
-	r := make([]rune, len(b))
-	for i, c := range b {
-		r[i] = rune(c)
-	}
-	return string(r)
+	return pcm.Latin1(b) // and any encoding that does not exist
 }
 
 // ParseV1 reads an ID3v1 tag, b, of [V1Size] bytes. ok is false if it is not
