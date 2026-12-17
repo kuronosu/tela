@@ -408,6 +408,8 @@
 //     the Dock menu of the tasks (applicationDockMenu:, a click is a
 //     LaunchForwarded LaunchEvent), NSDocumentController's recent
 //     documents; any goroutine.
+//   - The media session: MPNowPlayingInfoCenter and
+//     MPRemoteCommandCenter (mediasession_darwin.go, ADR-340).
 //
 // # Shortcuts, single instance and launches
 //
