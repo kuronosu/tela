@@ -30,7 +30,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package audio plays and records sound (ADR-338, ADR-339): music and effects from files, samples made as they are heard, and the microphone. It speaks to the sound server of Linux (PipeWire or PulseAudio); on Windows and macOS there is no driver yet, and what needs a device fails with [`ErrNoDevice`](#variables).
+Package audio plays and records sound (ADR-338, ADR-339): music and effects from files, samples made as they are heard, and the microphone. It plays on PipeWire or PulseAudio on Linux, on WASAPI on Windows and on CoreAudio on macOS, without cgo.
 
 ### Playing
 
@@ -49,7 +49,7 @@ func Song() tela.Node {
 }
 ```
 
-Its state is in [`tela.Value`](API-Reference-tela#type-value) fields, so that what shows the time changes without building the component: read CurrentTime in a tela.TextFn or a style function, and Paused or Err in the build. A sound without a picture, such as the click of a button, is a player too: Seek(0) and Play.
+Its state is in [`tela.Value`](API-Reference-tela#type-value) fields, so that what shows the time changes without building the component: read CurrentTime in an h.TextFn or a style function, and Paused or Err in the build. A sound without a picture, such as the click of a button, is a player too: Seek(0) and Play.
 
 WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; AAC (M4A) and WMA do not ([`ErrUnsupported`](#variables)). The format is recognized by the content of the file.
 
@@ -67,11 +67,11 @@ The system mixes the streams of every app and converts the samples to the device
 
 ### Latency
 
-On PipeWire, an [`Output`](#type-output) that asks for the lowest latency gets about 16 ms, and goes up if the machine does not keep up. A player asks for 100 ms, which wakes the computer less; pausing and seeking do not wait for them: what was buffered is replaced, and the change is heard about 30 ms later, with a fade that avoids a click.
+On PipeWire, an [`Output`](#type-output) that asks for the lowest latency gets about 16 ms, and goes up if the machine does not keep up. A player asks for 100 ms, which wakes the computer less. Pausing and seeking do not wait for them there: what was buffered is replaced, and the change is heard about 30 ms later. On Windows and macOS it is heard once what was buffered has played. A short fade avoids the click of a sound that is cut, on all of them.
 
 ### What it costs
 
-A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes ahead on a goroutine, and sets CurrentTime ten times a second. The connection to the sound server opens with the first sound, and closes some seconds after the last. The decoders add about 1 MB to the binary of an app that imports this package.
+A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes ahead on a goroutine, and sets CurrentTime ten times a second. The connection to the sound server opens with the first sound, and closes some seconds after the last. This package and its decoders add about 1.7 MB to the binary of an app.
 
 ### tela dev and tests
 
@@ -372,7 +372,7 @@ UseDevices returns the devices of the computer, and builds the component again w
 ```go
 for _, d := range audio.UseDevices() {
     if !d.Input {
-        options = append(options, kit.Option{Value: d.ID, Label: d.Name})
+        items = append(items, kit.SelectItem[string]{Value: d.ID, Label: d.Name})
     }
 }
 ```
@@ -733,7 +733,7 @@ type Player struct {
 }
 ```
 
-Player plays a sound: the handle of [`UsePlayer`](#func-useplayer), with the names of HTML's audio element. Its fields are Values that the player sets and the application reads: with Get in a build, or in a tela.TextFn or a style function, which follow them without a build; with Latest in a handler. Do not set them: the methods do.
+Player plays a sound: the handle of [`UsePlayer`](#func-useplayer), with the names of HTML's audio element. Its fields are Values that the player sets and the application reads: with Get in a build, or in an h.TextFn or a style function, which follow them without a build; with Latest in a handler. Do not set them: the methods do.
 
 The methods do not wait, and are safe from any goroutine.
 
@@ -895,7 +895,7 @@ InitialVolume is the volume of a new player, from 0 to 1 (1 without it). [`Playe
 func Latency(d time.Duration) PlayerOption
 ```
 
-Latency is the time between the player and the speaker, about 100 ms without it. Pausing and seeking do not wait for it, a change of volume does. A longer one saves energy.
+Latency is the time between the player and the speaker, about 100 ms without it. A change of volume is heard after it, and on Windows and macOS a pause and a seek too. A longer one saves energy.
 
 #### func Loop
 

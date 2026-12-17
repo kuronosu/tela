@@ -41,7 +41,7 @@ func Devices() ([]Device, error) {
 //
 //	for _, d := range audio.UseDevices() {
 //	    if !d.Input {
-//	        options = append(options, kit.Option{Value: d.ID, Label: d.Name})
+//	        items = append(items, kit.SelectItem[string]{Value: d.ID, Label: d.Name})
 //	    }
 //	}
 func UseDevices() []Device {
