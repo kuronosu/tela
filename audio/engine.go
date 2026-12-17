@@ -74,9 +74,9 @@ type track struct {
 	killed bool // end now
 	volume float32
 	conf   outConf
-	// goal is the place to play from, in seconds, until the source is loaded
-	// and seekTo has it in frames; -1 for none. A seek has a number, and served
-	// is that of the one that next is for.
+	// The place to go to: goal, in seconds, until the source is loaded, and then
+	// seekTo, in frames, -1 for none. A seek has a number, and served is that of
+	// the one that next is for.
 	goal         float64
 	seekTo       int64
 	seek, served int
@@ -98,7 +98,8 @@ type track struct {
 	out     device.Stream
 	outConf outConf
 	shape   pcm.Format // of out
-	outErr  error      // it ended by itself
+	opens   int        // how many were opened
+	outErr  error      // the last one ended by itself
 	running bool
 	cutting bool // a cut was asked for, which process has not done
 	byGiven bool // and it is done where what was given ends
@@ -124,7 +125,6 @@ func newTrack(p *Player, sys *system.System, src Source) *track {
 	t.ctx, t.cancel = context.WithCancel(context.Background())
 	t.filler = sys.Worker(t.fill)
 	t.helm = sys.Worker(t.steer)
-	sys.Join(t)
 	return t
 }
 
@@ -143,11 +143,8 @@ func (t *track) ask(change func()) {
 
 // start opens the source, unless it is a stream, which waits to be played.
 func (t *track) start(loading func()) {
-	t.mu.Lock()
-	t.onLoad = loading
-	t.mu.Unlock()
-	t.filler.Poke()
-	t.helm.Poke()
+	t.sys.Join(t)
+	t.ask(func() { t.onLoad = loading })
 }
 
 func (t *track) setPlay(play bool) {
@@ -160,7 +157,7 @@ func (t *track) setPlay(play bool) {
 		if !play {
 			return
 		}
-		again := t.ended
+		again := t.ended || t.atEnd()
 		t.ended = false
 		switch {
 		case t.err != nil:
@@ -182,6 +179,16 @@ func (t *track) setPlay(play bool) {
 		}
 		t.seekGoal()
 	})
+}
+
+// atEnd reports whether it waits at the end of the sound, where a seek left it.
+// t.mu is held.
+func (t *track) atEnd() bool {
+	at := t.seekTo
+	if at < 0 {
+		at = t.hold
+	}
+	return t.loaded && !t.loop && !t.streamed() && at == t.length
 }
 
 // setTime goes to a place, in seconds.
@@ -463,14 +470,15 @@ func (t *track) seekSource(to int64) bool {
 
 // decode writes the next frames, at most n, into r.
 func (t *track) decode(r *ring, n int) {
+	at := t.at
 	got, err := t.dec.read(t.buf[:n*t.format.Channels])
 	if err == io.EOF && t.around(r) {
 		return
 	}
 	t.mu.Lock()
 	t.at += int64(got)
-	if t.served != t.seek && r == t.next {
-		t.mu.Unlock() // it is for a place that nobody wants any more
+	if r.eof || r.source() != at || r == t.next && t.served != t.seek {
+		t.mu.Unlock() // a loop that was turned off, or a seek: nobody wants it any more
 		return
 	}
 	before := r.ready()
@@ -556,10 +564,10 @@ func (t *track) steer() (stay bool) {
 		resume := ready || t.buffered()
 		switch {
 		case out != nil && (t.outErr != nil || t.killed):
-			err := t.outErr
+			err, play := t.outErr, t.play
 			t.mu.Unlock()
 			t.shut()
-			if err != nil {
+			if err != nil && play { // a paused one opens another when it plays
 				t.fail(t.silent(err), false)
 			}
 			continue
@@ -580,7 +588,9 @@ func (t *track) steer() (stay bool) {
 		case t.running:
 			quiet := t.quietAt
 			t.mu.Unlock()
-			if pos, _, ok := out.Position(); ok && pos < quiet {
+			// The position is 0 until the device tells one, so a sound that is
+			// shorter than the latency is not dropped before it is heard.
+			if pos, _, _ := out.Position(); pos < quiet {
 				return true
 			}
 			t.rest()
@@ -657,6 +667,9 @@ func (t *track) open() error {
 	t.mu.Lock()
 	conf, f := t.conf, t.format
 	asked := conf
+	t.opens++
+	this := t.opens
+	t.outErr = nil
 	t.mu.Unlock()
 	if conf.name == "" {
 		conf.name = t.title()
@@ -666,11 +679,12 @@ func (t *track) open() error {
 		Device: conf.device, Format: f, Latency: conf.latency, Cuts: true,
 		Name: conf.name, App: name, AppID: id,
 		Process: t.process,
-		Failed: func(err error) {
-			t.mu.Lock()
-			t.outErr = err
-			t.mu.Unlock()
-			t.helm.Poke()
+		Failed: func(err error) { // it may be before this returns, or after it is closed
+			t.ask(func() {
+				if t.opens == this {
+					t.outErr = err
+				}
+			})
 		},
 	})
 	if err != nil {
@@ -679,7 +693,7 @@ func (t *track) open() error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.out, t.outConf, t.shape, t.outErr = out, asked, f, nil
+	t.out, t.outConf, t.shape = out, asked, f
 	t.given, t.ticks, t.tail, t.cutting, t.byGiven = 0, 0, nil, false, false
 	t.contentAt = math.MaxInt64
 	t.past = make([]float32, f.Frames(t.pastTime())*int64(f.Channels))
@@ -777,8 +791,7 @@ func (t *track) cutAt(pos int64) {
 // given. t.mu is held.
 func (t *track) fadeOut(pos int64) []float32 {
 	ch := int64(t.shape.Channels)
-	tail := t.tails[0]
-	t.tails[0], t.tails[1] = t.tails[1], tail // t.tail may be a part of the other
+	tail := t.newTail()
 	size := int64(len(t.past)) / ch
 	n := 0
 	for i := max(pos, t.given-size); i < t.given && n < len(tail); i++ {
@@ -798,6 +811,13 @@ func (t *track) fadeOut(pos int64) []float32 {
 		tail[n] = tail[n-int(ch)]
 	}
 	return t.fall(tail)
+}
+
+// newTail returns a buffer for a tail, which the one that plays is not a part
+// of.
+func (t *track) newTail() []float32 {
+	t.tails[0], t.tails[1] = t.tails[1], t.tails[0]
+	return t.tails[0]
 }
 
 // fall makes samples go down to silence; it returns nil if they are it.
@@ -845,7 +865,7 @@ func (t *track) finish() {
 		t.fail(err, true)
 		return
 	}
-	if !t.play || t.closed || t.seekTo >= 0 {
+	if !t.play || t.closed || t.seekTo >= 0 || !t.cur.over() {
 		t.mu.Unlock()
 		t.helm.Poke()
 		return
@@ -918,7 +938,7 @@ func (t *track) playTail(dst []float32) int {
 // of the call before.
 func (t *track) decay(before []float32) []float32 {
 	ch := t.shape.Channels
-	tail := t.tails[0]
+	tail := t.newTail()
 	switch size := int64(len(t.past) / ch); {
 	case len(before) >= ch:
 		copy(tail, before[len(before)-ch:])

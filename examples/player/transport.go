@@ -61,11 +61,7 @@ func useTransport(startAt float64) *Transport {
 	track := queue[min(i, len(queue)-1)]
 	// The player starts paused: an example does not make a sound by itself. A
 	// track that is chosen, or that follows another, plays when it loads.
-	opts := []audio.PlayerOption{audio.InitialVolume(0.7), audio.OnEnded(tr.Next)}
-	if tr.autoplay {
-		opts = append(opts, audio.Autoplay())
-	}
-	tr.Player = audio.UsePlayer(track.Source, opts...)
+	tr.Player = audio.UsePlayer(track.Source, audio.InitialVolume(0.7), audio.Autoplay(tr.autoplay), audio.OnEnded(tr.Next))
 	tela.UseMount(func() func() {
 		if startAt > 0 {
 			tr.Player.Seek(startAt)

@@ -124,7 +124,7 @@ func running() (sys *system.System, name, id string) {
 			return s, name, id
 		}
 	}
-	return system.Process(), name, id
+	return process(), name, id
 }
 
 // State implements system.Member.
@@ -393,6 +393,7 @@ func Record(ctx context.Context, w io.Writer, codec Codec, opts StreamOptions, e
 	r := &recorder{}
 	onError := opts.OnError
 	sys, _, _ := running()
+	defer sys.Hold(func() bool { return ctx.Err() != nil })() // an app that ends waits for the file
 	bell := sys.Bell()
 	defer bell.End()
 	opts.OnError = func(err error) {

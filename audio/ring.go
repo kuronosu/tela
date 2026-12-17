@@ -88,7 +88,9 @@ func (r *ring) media(i int64) int64 {
 	return m
 }
 
-// cutLoop drops what a loop wrote after the end of the sound that comes next.
+// cutLoop drops what a loop wrote after the end of the sound that comes next. If
+// the device was given what is after it, a latency before it is heard, the end is
+// that of another time around.
 func (r *ring) cutLoop() {
 	if r.around == 0 {
 		return

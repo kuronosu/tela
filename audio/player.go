@@ -83,11 +83,16 @@ type playerOptions struct {
 // nothing from a lower one, which wakes the computer more often.
 const defaultLatency = 100 * time.Millisecond
 
-// Autoplay plays each source as soon as it is loaded.
-func Autoplay() PlayerOption { return func(o *playerOptions) { o.autoplay = true } }
+// Autoplay plays a source as soon as it is loaded, if autoplay is true in the
+// build that gives it, the first one too. A change of it alone does nothing. A
+// queue that starts silent calls Play in an effect instead: see the example of
+// UsePlayer.
+func Autoplay(autoplay bool) PlayerOption {
+	return func(o *playerOptions) { o.autoplay = autoplay }
+}
 
 // Loop starts over at the end, without a gap, while loop is true. The player
-// does not end then.
+// does not end then. Turned off, it ends at the end of this time around.
 func Loop(loop bool) PlayerOption { return func(o *playerOptions) { o.loop = loop } }
 
 // InitialVolume is the volume of a new player, from 0 to 1 (1 without it).
@@ -201,8 +206,16 @@ func systemOf(o core.Owner) *system.System {
 	if !o.Windowed() {
 		return system.None // a picture of the app
 	}
-	return system.Process()
+	return process()
 }
+
+// process returns the System of the process. An app that ends with a sound waits
+// for its fade.
+var process = sync.OnceValue(func() *system.System {
+	s := system.Process()
+	core.OnRunEnd(s.Rest)
+	return s
+})
 
 // load replaces the source.
 func (p *Player) load(src Source, o playerOptions) {
@@ -212,8 +225,12 @@ func (p *Player) load(src Source, o playerOptions) {
 	t.loop, t.conf = o.loop, o.conf()
 	t.play = o.autoplay && !src.IsZero()
 	old.mu.Lock()
-	if old.src.IsZero() {
-		t.play = t.play || old.play // it was asked to play before there was a source
+	if old.src.IsZero() && !src.IsZero() {
+		// What was asked before there was a source.
+		t.play = t.play || old.play
+		if src.kind != sourceStream {
+			t.goal = old.goal
+		}
 	}
 	old.mu.Unlock()
 	if s := p.saved; s != nil {

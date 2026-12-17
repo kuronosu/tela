@@ -289,8 +289,15 @@ func TestSeek(t *testing.T) {
 	}
 	s.app.Advance(100 * time.Millisecond)
 	s.expect(t, "past the end", 3, true, true, false)
+	s.Seek(3) // Play at the end starts over, whoever went there
+	s.expect(t, "at the end", 3, true, false, false)
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	s.expect(t, "playing from the start", 0.1, false, false, false)
+	s.Pause()
 	s.Seek(1)
-	s.expect(t, "back from the end", 1, true, false, false)
+	s.app.Advance(50 * time.Millisecond)
+	s.expect(t, "another place", 1, true, false, false)
 	s.Play()
 	s.app.Advance(100 * time.Millisecond)
 	s.expect(t, "playing from there", 1.1, false, false, false)
@@ -338,7 +345,7 @@ func TestLoopHasNoGap(t *testing.T) {
 	for i := range 10000 {
 		tone = append(tone, float32(0.5*math.Sin(2*math.Pi*float64(i)/100)))
 	}
-	loop := []audio.PlayerOption{audio.Loop(true), audio.Autoplay()}
+	loop := []audio.PlayerOption{audio.Loop(true), audio.Autoplay(true)}
 	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, tone)), loop)
 	if s.Paused.Get() {
 		t.Error("Autoplay does not play")
@@ -374,7 +381,7 @@ func TestLoopHasNoGap(t *testing.T) {
 }
 
 func TestLoopSwitchedWhilePlaying(t *testing.T) {
-	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, ramp(9600))), []audio.PlayerOption{audio.Autoplay()})
+	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, ramp(9600))), []audio.PlayerOption{audio.Autoplay(true)})
 	for i := range 11 {
 		s.opts.Set([]audio.PlayerOption{audio.Loop(i%2 == 0)})
 		s.app.Advance(150 * time.Millisecond)
@@ -421,7 +428,7 @@ func TestSourceChange(t *testing.T) {
 		t.Error("the same source was loaded again")
 	}
 	// With Autoplay the next one plays, and none is none.
-	s.opts.Set([]audio.PlayerOption{audio.Autoplay()})
+	s.opts.Set([]audio.PlayerOption{audio.Autoplay(true)})
 	s.setSrc.Set(audio.Bytes(a))
 	s.app.Advance(100 * time.Millisecond)
 	if s.Paused.Get() || s.CurrentTime.Get() < 0.08 {
@@ -438,17 +445,18 @@ func TestSourceChange(t *testing.T) {
 func TestPlayBeforeTheSource(t *testing.T) {
 	s := play(t, audio.Source{}, nil)
 	s.Play()
+	s.Seek(0.5)
 	s.settle()
 	s.app.ExpectIdle()
 	s.setSrc.Set(audio.Bytes(encoded(t, audio.WAV, mono, ramp(48000))))
 	s.app.Advance(200 * time.Millisecond)
-	if s.Paused.Get() || s.CurrentTime.Get() < 0.18 {
-		t.Errorf("paused %v at %v", s.Paused.Get(), s.CurrentTime.Get())
+	if now := s.CurrentTime.Get(); s.Paused.Get() || now < 0.68 || now > 0.7 { // it loads in the first frame
+		t.Errorf("paused %v at %v, want it to play from 0.5", s.Paused.Get(), now)
 	}
 }
 
 func TestUnmountWhilePlaying(t *testing.T) {
-	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, sine(2*time.Second, 440))), []audio.PlayerOption{audio.Autoplay()})
+	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, sine(2*time.Second, 440))), []audio.PlayerOption{audio.Autoplay(true)})
 	s.app.Advance(300 * time.Millisecond)
 	s.show.Set(false)
 	s.app.ExpectIdle()
@@ -482,7 +490,7 @@ func TestFailures(t *testing.T) {
 		{"AAC", audio.Bytes([]byte("\x00\x00\x00\x20ftypM4A \x00\x00\x00\x00")), audio.ErrUnsupported, "convert it"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			s := play(t, c.src, []audio.PlayerOption{audio.Autoplay()})
+			s := play(t, c.src, []audio.PlayerOption{audio.Autoplay(true)})
 			s.settle()
 			err := s.Err.Get()
 			if err == nil || c.is != nil && !errors.Is(err, c.is) || !strings.Contains(err.Error(), c.says) {
@@ -524,7 +532,7 @@ func TestFailureWhilePlaying(t *testing.T) {
 	src := audio.FS(&oneFile{func() (io.ReadSeeker, error) {
 		return broken{bytes.NewReader(data), int64(len(data) / 2), &mended}, nil
 	}}, "x.wav")
-	s := play(t, src, []audio.PlayerOption{audio.Autoplay()})
+	s := play(t, src, []audio.PlayerOption{audio.Autoplay(true)})
 	s.app.Advance(900 * time.Millisecond)
 	if s.Err.Get() != nil {
 		t.Fatalf("failed before what it had was heard: %v", s.Err.Get())
@@ -547,7 +555,7 @@ func TestFailureWhilePlaying(t *testing.T) {
 }
 
 func TestDeviceLoss(t *testing.T) {
-	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, sine(3*time.Second, 440))), []audio.PlayerOption{audio.Autoplay()})
+	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, sine(3*time.Second, 440))), []audio.PlayerOption{audio.Autoplay(true)})
 	card := s.app.Audio()
 	card.AddDevice(audio.Device{ID: "headphones", Default: true})
 	s.app.Advance(500 * time.Millisecond)
@@ -583,7 +591,7 @@ func TestDeviceLoss(t *testing.T) {
 }
 
 func TestOutputDevice(t *testing.T) {
-	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, sine(3*time.Second, 440))), []audio.PlayerOption{audio.Autoplay(), audio.Name("Music")},
+	s := play(t, audio.Bytes(encoded(t, audio.WAV, mono, sine(3*time.Second, 440))), []audio.PlayerOption{audio.Autoplay(true), audio.Name("Music")},
 		telatest.WithAudioDevices(audio.Device{ID: "a"}, audio.Device{ID: "b"}))
 	s.app.Advance(300 * time.Millisecond)
 	s.opts.Set([]audio.PlayerOption{audio.OutputDevice("b"), audio.Name("Music")})
@@ -760,7 +768,7 @@ func TestSlowStream(t *testing.T) {
 
 func TestStreamFails(t *testing.T) {
 	fails := errors.New("503 Service Unavailable")
-	s := play(t, stream("down", func(context.Context) (io.Reader, error) { return nil, fails }), []audio.PlayerOption{audio.Autoplay()})
+	s := play(t, stream("down", func(context.Context) (io.Reader, error) { return nil, fails }), []audio.PlayerOption{audio.Autoplay(true)})
 	s.settle()
 	if err := s.Err.Get(); !errors.Is(err, fails) || !s.Paused.Get() {
 		t.Errorf("Err %v, paused %v", err, s.Paused.Get())
@@ -777,7 +785,7 @@ func TestStreamIgnoresItsContext(t *testing.T) {
 		}
 		r, _ := io.Pipe()
 		return r, nil
-	}), []audio.PlayerOption{audio.Autoplay()})
+	}), []audio.PlayerOption{audio.Autoplay(true)})
 	<-opening
 	s.setSrc.Set(audio.Bytes(encoded(t, audio.WAV, mono, ramp(4800))))
 	s.app.Advance(50 * time.Millisecond)

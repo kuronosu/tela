@@ -199,7 +199,7 @@ func TestAudioDevices(t *testing.T) {
 func TestAudioInRender(t *testing.T) {
 	src := wave(t, 2*time.Second)
 	yaml, err := telatest.AriaSnapshot(tela.C(func() tela.Node {
-		p := audio.UsePlayer(src, audio.Autoplay())
+		p := audio.UsePlayer(src, audio.Autoplay(true))
 		return P(Textf("%g s, paused %v, error %v", p.Duration.Get(), p.Paused.Get(), p.Err.Get()))
 	}))
 	if err != nil || !strings.Contains(yaml, "paused false, error <nil>") {
