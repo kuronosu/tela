@@ -1,162 +1,156 @@
 package main
 
 import (
-	"context"
+	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/audio"
+	"github.com/kuronosu/tela/desktop"
 )
 
-// Track is a song of the queue.
-type Track struct {
-	Title, Artist string
-	Seconds       int
-	// From and To are the Tailwind gradient colors of its cover art
-	// (from-violet-500 to-fuchsia-600).
-	From, To string
-}
-
-var tracks = []Track{
-	{"Midnight Drive", "Neon Harbor", 222, "from-violet-500", "to-fuchsia-600"},
-	{"Paper Planes", "The Lanterns", 188, "from-sky-400", "to-indigo-600"},
-	{"Slow Tide", "Marlowe", 255, "from-teal-400", "to-emerald-700"},
-	{"Golden Hour", "Aster & Pine", 177, "from-amber-400", "to-rose-600"},
-	{"Static Bloom", "Okabe", 211, "from-rose-400", "to-purple-700"},
-	{"Low Orbit", "Neon Harbor", 302, "from-cyan-400", "to-slate-700"},
-}
-
-// Timing of the progress clock. The tests change them to run faster.
-var (
-	// tickEvery is how often the clock goroutine advances the progress.
-	tickEvery = 100 * time.Millisecond
-	// timeScale is how many seconds of music pass per second of real time.
-	timeScale = 1.0
-)
-
-// Transport is the state of the player: the queue position, whether it
-// plays, and the progress. They are [tela.Value]s, not UseState, because a
-// goroutine and several components need them:
+// Transport is the state of the player: the queue, the track that is selected
+// and the audio.Player that plays it. The player's Values are the ones that
+// the screen reads:
 //
-//   - Elapsed (seconds, fractional) is the ValueSource of the seek bar (a
-//     kit.Slider): its knob and range read it in paint-phase closures, so
-//     when it changes the bar is repainted and nothing is built or laid
-//     out.
-//   - Secs (whole seconds) changes once per second, and on a seek, and is
-//     the only thing the time label reads, in a TextFn, so its paragraph is
-//     laid out once per second instead of once per tick.
-//   - Beat counts the seconds the clock has played. The seek bar builds on
-//     it, once a second, so that the value assistive technologies read
-//     (aria-valuenow) is never more than a second old. A seek does not
-//     move it, so dragging the bar builds nothing.
-//   - Track and Playing are read in component bodies: a change rebuilds
-//     the components that show them.
+//   - Player.CurrentTime (seconds, about ten times a second while it plays) is
+//     the ValueSource of the seek bar (a kit.Slider): its knob and range read
+//     it in paint-phase closures, so a tick of the sound repaints them and
+//     nothing is built or laid out. The time label reads it in a TextFn.
+//   - Beat counts the seconds that it has played. The seek bar builds on it,
+//     once a second, so that the value assistive technologies read
+//     (aria-valuenow) is never more than a second old. A seek does not move
+//     it, so dragging the bar builds nothing.
+//   - Track, Queue and the player's Paused, Duration, Err and Volume are read
+//     in component bodies: a change rebuilds the components that show them.
 //
 // A *Transport is created once per player (see useTransport) and is
 // comparable, so it can sit in the fields of struct components.
 //
-// Code that is not a build (the clock, the event handlers) reads the
-// Values with Latest, which applies the changes that are queued but not
-// yet applied; Get is for builds, where it also subscribes.
+// Code that is not a build (event handlers) reads the Values with Latest,
+// which applies the changes that are queued but not yet applied; Get is for
+// builds, where it also subscribes.
 type Transport struct {
-	Track   *tela.Value[int]
-	Playing *tela.Value[bool]
-	Elapsed *tela.Value[float64]
-	Secs    *tela.Value[int]
-	Beat    *tela.Value[int]
+	Queue  *tela.Value[[]*Track]
+	Track  *tela.Value[int]
+	Beat   *tela.Value[int]
+	Notice *tela.Value[string] // a problem that is not the player's: a dialog that cannot open
+	Player *audio.Player
+
+	autoplay bool // the next source plays when it loads: a track was chosen
+	nextID   int
 }
 
-// useTransport is a custom hook: it calls hooks, so it must run in a
-// component body, in the same order on every build. It also starts the
-// clock goroutine, which stops when the player unmounts.
+// initialQueue is the six pieces, whose tags are read once.
+var initialQueue = sync.OnceValue(bundledTracks)
+
+// useTransport is a custom hook: it calls hooks, so it must run in a component
+// body, in the same order on every build. startAt is a place of the first
+// track, in seconds, to start paused at.
 func useTransport(startAt float64) *Transport {
 	tr := tela.UseOnce(func() *Transport { return &Transport{} })
 	// UseValue must be called on every build, in order, even though the
 	// Transport itself is created once.
+	tr.Queue = tela.UseValue(initialQueue())
 	tr.Track = tela.UseValue(0)
-	tr.Playing = tela.UseValue(true)
-	tr.Elapsed = tela.UseValue(startAt)
-	tr.Secs = tela.UseValue(int(startAt))
 	tr.Beat = tela.UseValue(0)
+	tr.Notice = tela.UseValue("")
 
-	// The clock: one goroutine for the life of the player, cancelled (ctx)
-	// when it unmounts. It reads the clock settings of this build, never the
-	// variables, which tests set and restore while a clock may still run.
-	every, scale := tickEvery, timeScale
-	tela.UseGo(func(ctx context.Context) {
-		tick := time.NewTicker(every)
-		defer tick.Stop()
-		last := time.Now()
-		for {
-			select {
-			case now := <-tick.C:
-				dt := now.Sub(last).Seconds() * scale
-				last = now
-				// Post runs on the UI thread, in order with the Value
-				// updates.
-				tela.Post(func() { tr.advance(dt) })
-			case <-ctx.Done():
-				return
-			}
+	queue, i := tr.Queue.Get(), tr.Track.Get()
+	track := queue[min(i, len(queue)-1)]
+	// The player starts paused: an example does not make a sound by itself. A
+	// track that is chosen, or that follows another, plays when it loads.
+	opts := []audio.PlayerOption{audio.InitialVolume(0.7), audio.OnEnded(tr.Next)}
+	if tr.autoplay {
+		opts = append(opts, audio.Autoplay())
+	}
+	tr.Player = audio.UsePlayer(track.Source, opts...)
+	tela.UseMount(func() func() {
+		if startAt > 0 {
+			tr.Player.Seek(startAt)
 		}
-	}, tela.Once)
+		return nil
+	})
+
+	// The system's now playing and the media keys.
+	audio.UseMediaSession(audio.MediaSession{
+		Player: tr.Player, Title: track.Title, Artist: track.Artist, Album: "Tela examples", Artwork: track.Artwork(),
+		OnNext: tr.Next, OnPrevious: tr.Prev,
+	})
 	return tr
 }
 
-// Current returns the track that is selected, for a build: it subscribes
-// the component to track changes.
-func (tr *Transport) Current() Track { return tracks[tr.Track.Get()] }
-
-// current is the selected track for code that is not a build.
-func (tr *Transport) current() Track { return tracks[tr.Track.Latest()] }
-
-// advance moves the progress by dt seconds while playing and goes to the
-// next track at the end. It runs on the UI thread.
-func (tr *Transport) advance(dt float64) {
-	if !tr.Playing.Latest() {
-		return
-	}
-	e := tr.Elapsed.Latest() + dt
-	if e >= float64(tr.current().Seconds) {
-		tr.Next()
-		return
-	}
-	tr.Elapsed.Set(e)
-	if s := int(e); s != tr.Secs.Latest() {
-		tr.Secs.Set(s)
-		tr.Beat.Update(func(n int) int { return n + 1 })
-	}
+// Current returns the track that is selected, for a build: it subscribes the
+// component to track changes.
+func (tr *Transport) Current() *Track {
+	queue := tr.Queue.Get()
+	return queue[min(tr.Track.Get(), len(queue)-1)]
 }
 
 // Select plays track i from its start.
 func (tr *Transport) Select(i int) {
+	if i == tr.Track.Latest() {
+		tr.Player.Seek(0)
+		tr.Player.Play()
+		return
+	}
+	tr.autoplay = true
 	tr.Track.Set(i)
-	tr.Playing.Set(true)
-	tr.Seek(0)
 }
 
 // Next plays the following track, wrapping around.
-func (tr *Transport) Next() { tr.Select((tr.Track.Latest() + 1) % len(tracks)) }
+func (tr *Transport) Next() { tr.Select((tr.Track.Latest() + 1) % len(tr.Queue.Latest())) }
 
 // Prev restarts the track, or goes to the previous one when it has just
 // started (the convention of every player).
 func (tr *Transport) Prev() {
-	if tr.Elapsed.Latest() > 3 {
-		tr.Seek(0)
+	if tr.Player.Time() > 3*time.Second {
+		tr.Player.Seek(0)
 		return
 	}
-	tr.Select((tr.Track.Latest() + len(tracks) - 1) % len(tracks))
+	n := len(tr.Queue.Latest())
+	tr.Select((tr.Track.Latest() + n - 1) % n)
 }
 
 // Toggle plays or pauses.
-func (tr *Transport) Toggle() { tr.Playing.Update(func(p bool) bool { return !p }) }
+func (tr *Transport) Toggle() { tr.Player.Toggle() }
 
-// SeekTo moves the progress to a number of seconds of the current track,
-// never to its very end.
+// SeekTo moves the player to a number of seconds, never to its very end.
 func (tr *Transport) SeekTo(seconds float64) {
-	e := min(max(seconds, 0), 0.999*float64(tr.current().Seconds))
-	tr.Elapsed.Set(e)
-	tr.Secs.Set(int(e))
+	end := tr.Player.Duration.Latest()
+	if end > 0 {
+		seconds = min(seconds, 0.999*end)
+	}
+	tr.Player.Seek(max(seconds, 0))
 }
 
-// Seek moves the progress to a fraction (0 to 1) of the current track.
-func (tr *Transport) Seek(frac float64) { tr.SeekTo(frac * float64(tr.current().Seconds)) }
+// Open asks for files of music, to add to the queue.
+func (tr *Transport) Open() {
+	err := desktop.OpenFiles(func(paths []string, err error) {
+		if err != nil {
+			tr.Notice.Set("Could not open the files: " + err.Error())
+			return
+		}
+		tr.Add(paths)
+	}, desktop.Title("Add music"), desktop.Filter("Music", "*.mp3", "*.ogg", "*.opus", "*.flac", "*.wav"))
+	if err != nil {
+		tr.Notice.Set("Could not open the files: " + err.Error() + ". Drop them on the window instead.")
+	}
+}
+
+// Add puts files at the end of the queue, with their own title, artist and
+// cover. Their tags are read off the UI thread, and the tracks appear as they
+// are.
+func (tr *Transport) Add(paths []string) {
+	tr.Notice.Set("")
+	base := tr.nextID
+	tr.nextID += len(paths)
+	go func() {
+		for i, p := range paths {
+			t := probe(audio.File(p), filepath.Base(p))
+			t.ID, t.Look = 100+base+i, looks[(base+i)%len(looks)]
+			tela.Post(func() { tr.Queue.Update(func(q []*Track) []*Track { return append(q[:len(q):len(q)], t) }) })
+		}
+	}()
+}
