@@ -56,7 +56,7 @@ type stream struct {
 	freed   bool
 
 	mu      sync.Mutex
-	opened  bool // first has ended: the keeper may run
+	opened  bool // first has ended, with a unit or not: the keeper may run
 	keeping bool // it runs
 	dirty   bool // there is something for it
 	running bool
@@ -129,7 +129,7 @@ func (s *stream) first() error {
 	err := s.adjust()
 	s.mu.Lock()
 	s.opened = true
-	if s.dirty && err == nil {
+	if s.dirty && (err == nil || s.closing) {
 		s.keepLocked()
 	}
 	s.mu.Unlock()
@@ -729,7 +729,7 @@ func (s *stream) leave() {
 		s.conv = nil
 	}
 	s.mu.Lock()
-	s.opened, s.closing = true, true
+	s.closing = true // the keeper waits for first to end
 	if s.retry != nil {
 		s.retry.Stop()
 	}

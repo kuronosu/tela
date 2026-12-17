@@ -850,3 +850,54 @@ func TestFailedCloses(t *testing.T) {
 		}
 	})
 }
+
+// TestWatchWithoutDevices is a Mac mini with nothing plugged in, and then
+// something.
+func TestWatchWithoutDevices(t *testing.T) {
+	script(t, func(t *testing.T, m *fakeMac, d *Driver) {
+		var calls atomic.Int32
+		stop, err := d.Watch(func() { calls.Add(1) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stop()
+		for i, change := range []func(){
+			func() { m.add(usb, false, true) },
+			func() { m.remove(usb.id) },
+			func() { m.add(usb, false, true) },
+		} {
+			change()
+			time.Sleep(200 * time.Millisecond)
+			if n := calls.Load(); n != int32(i+1) {
+				t.Errorf("after the change %d: %d calls", i+1, n)
+			}
+		}
+	})
+}
+
+// TestCloseWhileOpening closes the driver while the system opens a unit, which
+// a Bluetooth device takes its time for.
+func TestCloseWhileOpening(t *testing.T) {
+	for _, fails := range []bool{false, true} {
+		script(t, func(t *testing.T, m *fakeMac, d *Driver) {
+			m.withSpeakers()
+			m.slowOpen = time.Second
+			opened := make(chan error, 1)
+			go func() {
+				_, err := d.OpenOutput(device.Config{Process: func([]float32) {}})
+				opened <- err
+			}()
+			time.Sleep(500 * time.Millisecond)
+			if fails {
+				m.remove(speakers.id)
+			}
+			d.Close()
+			if l := m.leaks(); l != "" {
+				t.Errorf("Close did not wait: %s", l)
+			}
+			if err := <-opened; err != device.ErrClosed {
+				t.Errorf("the stream opened with %v", err)
+			}
+		})
+	}
+}

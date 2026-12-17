@@ -37,6 +37,7 @@ type fakeMac struct {
 	asked     int
 	noStart   error         // start fails
 	slowStart time.Duration // start takes this long
+	slowOpen  time.Duration // and open this
 	frozen    bool          // the units start but no cycle comes
 	noHost    bool          // the times say no host time
 	skip      int           // cycles to skip
@@ -267,6 +268,10 @@ type macUnit struct {
 }
 
 func (m *fakeMac) open(cfg unitConfig) (unit, error) {
+	m.mu.Lock()
+	slow := m.slowOpen
+	m.mu.Unlock()
+	time.Sleep(slow)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	h := m.hardware(cfg.device)

@@ -95,6 +95,7 @@ type Driver struct {
 	closing   chan struct{}
 	attending bool // a goroutine looks at the devices
 	again     bool // and must look once more
+	listed    bool // known is what the watchers know of
 	known     []device.Info
 	busy      int           // goroutines that ask the system
 	draining  bool          // no more of them come
@@ -124,14 +125,17 @@ func (d *Driver) spawn(f func()) {
 	d.busy++
 	d.mu.Unlock()
 	go func() {
-		defer func() {
-			d.mu.Lock()
-			d.busy--
-			d.rest()
-			d.mu.Unlock()
-		}()
+		defer d.done()
 		f()
 	}()
+}
+
+// done is the end of what busy counts.
+func (d *Driver) done() {
+	d.mu.Lock()
+	d.busy--
+	d.rest()
+	d.mu.Unlock()
 }
 
 // rest tells Close that nothing runs. mu is held.
@@ -190,11 +194,21 @@ func (d *Driver) open(cfg device.Config, out bool) (device.Stream, error) {
 		return nil, device.ErrClosed
 	}
 	d.streams = append(d.streams, s)
+	d.busy++ // Close waits for this unit too
 	d.mu.Unlock()
 	d.look() // and listen: what changes from here on is seen
-	if err := s.first(); err != nil {
+	err = s.first()
+	if d.isClosed() {
+		err = device.ErrClosed
+	} else if err != nil {
+		err = fmt.Errorf("opening an audio stream: %w", err)
+	}
+	if err != nil {
 		s.Close()
-		return nil, fmt.Errorf("opening an audio stream: %w", err)
+	}
+	d.done()
+	if err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -366,9 +380,8 @@ func (d *Driver) Watch(changed func()) (stop func(), err error) {
 		return nil, err
 	}
 	d.mu.Lock()
-	first := len(d.watchers) == 1
-	if first {
-		d.known = list
+	if !d.listed {
+		d.listed, d.known = true, list
 	}
 	d.mu.Unlock()
 	return stop, nil
@@ -377,6 +390,7 @@ func (d *Driver) Watch(changed func()) (stop func(), err error) {
 func (d *Driver) unwatch(w *watcher) {
 	d.mu.Lock()
 	d.watchers = slices.DeleteFunc(d.watchers, func(x *watcher) bool { return x == w })
+	d.listed = d.listed && len(d.watchers) > 0
 	d.mu.Unlock()
 	w.stop()
 	d.look()
@@ -464,7 +478,7 @@ func (d *Driver) attend() {
 		}
 		list, err := d.Devices()
 		d.mu.Lock()
-		changed := err == nil && d.known != nil && !slices.Equal(list, d.known)
+		changed := err == nil && d.listed && !slices.Equal(list, d.known)
 		if changed {
 			d.known = list
 		}
