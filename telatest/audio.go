@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/kuronosu/tela/audio"
 	"github.com/kuronosu/tela/internal/audio/device"
+	"github.com/kuronosu/tela/internal/audio/pcm"
 	"github.com/kuronosu/tela/internal/audio/system"
 )
 
@@ -14,6 +14,9 @@ import (
 // time is the app's clock. The goroutines of package audio (the decoder, what
 // moves the stream) are waited for at every step of it, so what is heard does
 // not depend on their speed.
+//
+// Package audio is not imported: the tests of an app without sound would build
+// its decoders, and need their modules.
 
 const (
 	// soundKept is how much of each sound the test can look at.
@@ -47,7 +50,7 @@ func newAudioState(cfg config) *audioState {
 }
 
 // withFormat completes a device of the test's.
-func withFormat(d audio.Device) audio.Device {
+func withFormat(d AudioDevice) AudioDevice {
 	if d.Name == "" {
 		d.Name = d.ID
 	}
@@ -160,6 +163,13 @@ func (a *App) refreshSound() {
 	a.deliver()
 }
 
+type (
+	// AudioDevice is audio.Device, a speaker or a microphone.
+	AudioDevice = device.Info
+	// AudioFormat is audio.Format, the rate and the channels of samples.
+	AudioFormat = pcm.Format
+)
+
 // Audio is the sound card of an app under test ([App.Audio]): what its
 // speakers play, what its microphone hears, and the devices there are.
 type Audio struct{ a *App }
@@ -183,7 +193,7 @@ type Sound struct {
 	// Device is the ID of the device it plays on.
 	Device string
 	// Format is the format of Samples.
-	Format audio.Format
+	Format AudioFormat
 	// Playing is whether its stream runs. A player's is stopped while it is
 	// paused, and after its end.
 	Playing bool
@@ -253,7 +263,7 @@ func (s *Audio) Speak(samples []float32) {
 // Devices returns the devices of the computer, as audio.Devices does: at first
 // a speaker ("speakers") and a microphone ("microphone"), or those of
 // [WithAudioDevices].
-func (s *Audio) Devices() []audio.Device {
+func (s *Audio) Devices() []AudioDevice {
 	d, _ := s.a.sh.audio.fake.Devices()
 	return d
 }
@@ -261,7 +271,7 @@ func (s *Audio) Devices() []audio.Device {
 // AddDevice plugs a device in. Its ID is what matters: a zero Format is 48 kHz,
 // stereo for a speaker and mono for a microphone. One with Default, and the
 // first of its kind, becomes the default.
-func (s *Audio) AddDevice(d audio.Device) {
+func (s *Audio) AddDevice(d AudioDevice) {
 	s.a.tb.Helper()
 	s.change(func() { s.a.sh.audio.fake.AddDevice(withFormat(d)) })
 }
@@ -308,6 +318,6 @@ func (s *Audio) change(f func()) {
 // WithAudioDevices mounts the app in a computer with these audio devices
 // instead of a speaker and a microphone: with none, one without sound. See
 // [Audio.AddDevice] for their fields.
-func WithAudioDevices(devices ...audio.Device) Option {
+func WithAudioDevices(devices ...AudioDevice) Option {
 	return func(c *config) { c.audioDevices = &devices }
 }

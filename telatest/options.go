@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela"
-	"github.com/kuronosu/tela/audio"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/stdfonts"
@@ -72,7 +71,7 @@ type config struct {
 	// texDevice: WithTextureDevice.
 	texDevice *FakeTextureDevice
 	// audioDevices: WithAudioDevices (nil: a speaker and a microphone).
-	audioDevices *[]audio.Device
+	audioDevices *[]AudioDevice
 }
 
 func newConfig(opts []Option) config {

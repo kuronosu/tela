@@ -10,7 +10,7 @@
 - **Streams.** `OpenOutput` and `OpenInput` open stopped, in the device's format and lowest latency unless asked.
 - **One driver per process** (`internal/audio/system`), opened by the first sound and closed 10 s after the last.
 - **Core** does not know of sound: `core.Owner` gives a hook of another package its app (post, a load to wait for, a service of `Options.Services`).
-- **telatest.** Each app has fake devices on its clock, which moves only while no goroutine of the sounds has work, so what is heard is deterministic. A test binary never opens the machine's devices.
+- **telatest.** Each app has fake devices on its clock, which moves only while no goroutine of the sounds has work, so what is heard is deterministic. A test binary never opens the machine's devices. It imports no decoder: the tests of an app without sound build none, and need no module for them.
 
 ## Why
 
