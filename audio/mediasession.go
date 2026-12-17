@@ -120,7 +120,7 @@ func (e *mediaEntry) mount(m *sessions) {
 		m.stop = m.d.Listen(m.event)
 	}
 	e.bind()
-	m.poke(e.owner)
+	m.poke()
 }
 
 func (e *mediaEntry) unmount() {
@@ -149,7 +149,7 @@ func (e *mediaEntry) update(s MediaSession) {
 		return // not mounted, or a picture of the app
 	}
 	e.bind()
-	e.m.poke(e.owner)
+	e.m.poke()
 }
 
 // bind follows the player of the spec.
@@ -163,14 +163,14 @@ func (e *mediaEntry) bind() {
 	e.bound = e.spec.Player
 	e.stopped = false
 	if e.bound != nil {
-		e.unwatch = e.bound.observe(func() { e.m.poke(e.owner) })
+		e.unwatch = e.bound.observe(e.m.poke)
 	}
 }
 
 // poke asks for a sync on the UI thread, one for all that come before it.
-func (m *sessions) poke(o core.Owner) {
+func (m *sessions) poke() {
 	if m.queued.CompareAndSwap(false, true) {
-		o.Post(m.sync)
+		m.d.Post(m.sync) // not to the window of a component, which may close first
 	}
 }
 

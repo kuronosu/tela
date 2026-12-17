@@ -202,6 +202,9 @@ func TestMediaSessionActions(t *testing.T) {
 
 	app.SendMediaAction("play") // from the end it starts over
 	app.Advance(3 * time.Second)
+	if m := state(); m.State != "playing" || m.Position != 3*time.Second {
+		t.Errorf("play at the end: %q at %v", m.State, m.Position)
+	}
 	app.SendMediaAction("stop")
 	if m := state(); m.State != "none" || m.Position != 0 || !r.Paused.Latest() {
 		t.Errorf("stop: %q at %v", m.State, m.Position)
@@ -404,5 +407,34 @@ func TestMediaSessionCostsNothingWhilePlaying(t *testing.T) {
 	}
 	if updates != 0 {
 		t.Errorf("the session was sent %d times while it played", updates)
+	}
+}
+
+// A window that closes pauses the app's player, which its session was about to
+// tell: the next one is told to the system all the same.
+func TestMediaSessionOfAWindowThatCloses(t *testing.T) {
+	src := jingle(t)
+	var open tela.Setter[bool]
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		on, set := tela.UseState(true)
+		open = set
+		p := audio.UsePlayer(src, audio.Autoplay(true))
+		controls := func() tela.Node {
+			tela.UseMount(func() func() { return p.Toggle })
+			audio.UseMediaSession(audio.MediaSession{Player: p})
+			return Div(Text("song"))
+		}
+		return Div(If(on, tela.Component(tela.Window{
+			Title: "Song", Width: 200, Height: 100, OnClose: func() { set.Set(false) }, Root: tela.C(controls)})))
+	}))
+	for i := range 3 {
+		if m := app.MediaSession(); m == nil || m.Title != "Jingle" {
+			t.Fatalf("time %d: the session is %+v", i+1, m)
+		}
+		open.Set(false)
+		if m := app.MediaSession(); m != nil {
+			t.Fatalf("time %d: the window is closed, and the session is %+v", i+1, m)
+		}
+		open.Set(true)
 	}
 }
