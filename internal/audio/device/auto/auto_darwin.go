@@ -3,12 +3,14 @@
 package auto
 
 import (
-	"fmt"
-
 	"github.com/kuronosu/tela/internal/audio/device"
+	"github.com/kuronosu/tela/internal/audio/device/coreaudio"
 )
 
-// open waits for the CoreAudio driver (ADR-338).
 func open(app, appID string) (device.Driver, error) {
-	return nil, fmt.Errorf("%w: Tela has no CoreAudio driver yet", device.ErrNoDevice)
+	d, err := coreaudio.Open(app, appID)
+	if err != nil {
+		return nil, err // not a nil *coreaudio.Driver in the interface
+	}
+	return d, nil
 }
