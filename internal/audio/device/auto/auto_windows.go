@@ -3,12 +3,16 @@
 package auto
 
 import (
-	"fmt"
-
 	"github.com/kuronosu/tela/internal/audio/device"
+	"github.com/kuronosu/tela/internal/audio/device/wasapi"
 )
 
-// open waits for the WASAPI driver (ADR-338).
-func open(app, appID string) (device.Driver, error) {
-	return nil, fmt.Errorf("%w: Tela has no WASAPI driver yet", device.ErrNoDevice)
+// open takes no ID: Windows' mixer shows the app's name and the icon of its
+// executable.
+func open(app, _ string) (device.Driver, error) {
+	d, err := wasapi.Open(app)
+	if err != nil {
+		return nil, err // not a nil *wasapi.Driver in the interface
+	}
+	return d, nil
 }
