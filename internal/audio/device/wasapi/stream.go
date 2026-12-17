@@ -207,7 +207,9 @@ func (s *stream) loop() error {
 		if flush {
 			s.held.clear()
 		}
-
+		if cut {
+			s.takeBack() // before it looks for a device, which may take long
+		}
 		if look {
 			s.follow()
 		}
@@ -226,9 +228,6 @@ func (s *stream) loop() error {
 		err := error(nil)
 		if flush {
 			err = s.empty()
-		}
-		if cut {
-			s.takeBack()
 		}
 		if err == nil {
 			err = s.turn()

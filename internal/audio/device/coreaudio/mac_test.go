@@ -29,6 +29,7 @@ type fakeMac struct {
 	listeners map[int]listener
 	next      int
 	units     []*macUnit
+	ever      []*macUnit // the closed ones too
 	opened    int
 	conv      int // converters open
 	sems      int
@@ -289,7 +290,7 @@ func (m *fakeMac) open(cfg unitConfig) (unit, error) {
 		m.t.Errorf("%d routes for %d channels", len(cfg.routes), want)
 	}
 	u := &macUnit{m: m, cfg: cfg}
-	m.units = append(m.units, u)
+	m.units, m.ever = append(m.units, u), append(m.ever, u)
 	m.opened++
 	return u, nil
 }
