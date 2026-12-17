@@ -663,7 +663,7 @@ func (t *track) open() error {
 	}
 	var out device.Stream
 	out, err = drv.OpenOutput(device.Config{
-		Device: conf.device, Format: f, Latency: conf.latency,
+		Device: conf.device, Format: f, Latency: conf.latency, Cuts: true,
 		Name: conf.name, App: name, AppID: id,
 		Process: t.process,
 		Failed: func(err error) {

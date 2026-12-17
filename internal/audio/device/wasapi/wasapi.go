@@ -26,6 +26,27 @@
 // 100 and 236 for 200, without underruns in 30 s of each. It took about 1% of
 // a core up to 20 ms, 0.3% at 100 ms and 0.2% at 200 ms.
 //
+// # Cuts
+//
+// What is in the engine's buffer cannot be taken back while the stream runs. So
+// the device of a stream that is cut (Config.Cuts) has three periods, the rest
+// of the latency waits here, and the thread wakes each period to hand one over. A
+// cut is heard 20 to 30 ms later, and what the device takes: 64 to 77 ms in all for
+// a pause or a seek of a player on "Remote Audio", and no sample was out of its
+// place. With two periods, and goroutines that kept every processor busy, samples
+// came late; with three, only with twice as many. The device gets one more each
+// time they do.
+//
+// It costs the wakeups, almost all of it the Go scheduler's: at 100 ms, 2.5% of a
+// core in that virtual machine in place of 0.8%, both counted in cycles (the
+// figures above are by the system's clock, which misses most of it). They come
+// when the engine has woken the processor anyway.
+//
+// Stop, Reset, the samples again and Start would cost nothing until a cut. In the
+// device's own format it was heard whole, if it all fitted in a period. But with
+// a rate that Windows converts, Reset also clears the converter: of 150 cuts, 24
+// to 89 clicked.
+//
 // # Threads
 //
 // A stream has a thread while it runs and none when it is stopped. All that
@@ -208,6 +229,12 @@ func (d *Driver) OpenOutput(cfg device.Config) (device.Stream, error) {
 // OpenInput implements device.Driver. Windows asks the user nothing: its
 // privacy settings either let desktop apps use the microphone or do not.
 func (d *Driver) OpenInput(cfg device.Config) (device.Stream, error) { return d.open(cfg, true, false) }
+
+// OpenLoopback captures what the default output plays, for the tests that listen
+// to it.
+func (d *Driver) OpenLoopback(cfg device.Config) (device.Stream, error) {
+	return d.open(cfg, true, true)
+}
 
 func (d *Driver) open(cfg device.Config, input, loopback bool) (device.Stream, error) {
 	if cfg.Process == nil {
@@ -460,4 +487,5 @@ func lastGone(err error) error {
 var (
 	_ device.Driver = (*Driver)(nil)
 	_ device.Stream = (*stream)(nil)
+	_ device.Cutter = (*stream)(nil)
 )

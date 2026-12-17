@@ -47,7 +47,14 @@ type Clock struct {
 	jumping, fresh bool
 	old            line
 	jump           int64
+	// What Cut took back: past are the frames of the cuts that were heard, and
+	// cuts are those to come, in order. told is the highest position returned.
+	past, told int64
+	cuts       []cut
 }
+
+// cut is n frames that were given and taken back before the frame at.
+type cut struct{ at, n int64 }
 
 // line is a position that runs, or not, from a report on.
 type line struct {
@@ -110,6 +117,19 @@ func (c *Clock) Jump(frame int64, at time.Time) {
 	c.jumping, c.fresh, c.jump = true, false, frame
 }
 
+// Cut says that the n frames from at on were taken back from the device, and
+// that it gets the next ones in their place ([Cutter]). To the other methods
+// those n do not count any more, and the next frame given is at; Position counts
+// them, from when the device hears at. A cut is not before the last one.
+func (c *Clock) Cut(at, n int64) {
+	c.limit = min(c.limit, at)
+	if i := len(c.cuts) - 1; i >= 0 && c.cuts[i].at == at {
+		c.cuts[i].n += n
+	} else if n != 0 {
+		c.cuts = append(c.cuts, cut{at, n})
+	}
+}
+
 // Position is the frame heard at the time now; ok is false before the first
 // report.
 func (c *Clock) Position(now time.Time) (frame int64, ok bool) {
@@ -125,5 +145,10 @@ func (c *Clock) Position(now time.Time) (frame int64, ok bool) {
 		}
 	}
 	c.last = max(c.last, v)
-	return c.last, true
+	for len(c.cuts) > 0 && c.cuts[0].at <= c.last {
+		c.past += c.cuts[0].n
+		c.cuts = append(c.cuts[:0], c.cuts[1:]...)
+	}
+	c.told = max(c.told, c.last+c.past)
+	return c.told, true
 }

@@ -76,7 +76,9 @@ The system mixes the streams of every app and converts the samples to the device
 
 ### Latency
 
-On PipeWire, an [`Output`](#type-output) that asks for the lowest latency gets about 16 ms, and goes up if the machine does not keep up. A player asks for 100 ms, which wakes the computer less. Pausing and seeking do not wait for them there: what was buffered is replaced, and the change is heard about 30 ms later. On Windows and macOS it is heard once what was buffered has played. A short fade avoids the click of a sound that is cut, on all of them.
+An [`Output`](#type-output) that asks for the lowest latency gets about 16 ms on PipeWire, two periods of 10 ms and what the device takes on Windows, and some 20 ms on macOS, and goes up if the machine does not keep up. A player asks for 100 ms, which wakes the computer less.
+
+Pausing and seeking do not wait for what was buffered: it is replaced, and the change is heard 30 to 40 ms later on all of them, plus what the device takes, which is a lot over Bluetooth or a remote desktop. A short fade avoids the click of a sound that is cut.
 
 ### What it costs
 
@@ -949,7 +951,7 @@ InitialVolume is the volume of a new player, from 0 to 1 (1 without it). [`Playe
 func Latency(d time.Duration) PlayerOption
 ```
 
-Latency is the time between the player and the speaker, about 100 ms without it. A change of volume is heard after it, and on Windows and macOS a pause and a seek too. A longer one saves energy.
+Latency is the time between the player and the speaker, about 100 ms without it. A change of volume is heard after it; a pause and a seek are heard at once whatever it is. A longer one saves energy.
 
 #### func Loop
 

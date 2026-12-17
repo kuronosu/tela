@@ -108,9 +108,8 @@ func OnError(f func(error)) PlayerOption { return func(o *playerOptions) { o.onE
 func OutputDevice(id string) PlayerOption { return func(o *playerOptions) { o.device = id } }
 
 // Latency is the time between the player and the speaker, about 100 ms
-// without it. A change of volume is heard after it, and on Windows and macOS a
-// pause and a seek too.
-// A longer one saves energy.
+// without it. A change of volume is heard after it; a pause and a seek are heard
+// at once whatever it is. A longer one saves energy.
 func Latency(d time.Duration) PlayerOption {
 	return func(o *playerOptions) {
 		if d > 0 {

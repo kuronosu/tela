@@ -77,3 +77,40 @@ func TestClock(t *testing.T) {
 	c.Report(1600, at(680), true)
 	want(690, 1600) // no more was given
 }
+
+// TestClockCut is a stream whose device hears 100 frames, and then those given
+// after a cut: the frames that were taken back count from there on.
+func TestClockCut(t *testing.T) {
+	t0 := time.Unix(100, 0)
+	at := func(ms int) time.Time { return t0.Add(time.Duration(ms) * time.Millisecond) }
+	c := NewClock(1000)
+	want := func(ms int, frame int64) {
+		t.Helper()
+		if got, ok := c.Position(at(ms)); !ok || got != frame {
+			t.Fatalf("at %d ms the position is %d (%v), want %d", ms, got, ok, frame)
+		}
+	}
+	c.Limit(200)
+	c.Report(0, at(0), true)
+	want(50, 50)
+	c.Cut(100, 100) // 100 to 199 are not heard: the next given is 200
+	want(90, 90)
+	c.Limit(150)
+	want(99, 99)
+	want(100, 200)
+	want(120, 220)
+	// Two more, the second where the first is, with nothing in between.
+	c.Cut(140, 10)
+	c.Cut(140, 0)
+	c.Cut(140, 5)
+	c.Limit(160)
+	want(139, 239)
+	want(145, 260)
+	// One to come, and a flush over it.
+	c.Cut(155, 5)
+	c.Limit(170)
+	c.Jump(170, at(150))
+	c.Limit(300)
+	c.Report(170, at(160), true)
+	want(161, 170+1+100+15+5)
+}

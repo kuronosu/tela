@@ -115,6 +115,24 @@ func TestOutputProc(t *testing.T) {
 				for i := range n {
 					queue = append(queue, b[i*channels:(i+1)*channels])
 				}
+			case k == 7:
+				// Over the last ones that wait, and maybe some more.
+				old := rnd.IntN(len(queue) + 1)
+				n := rnd.IntN(min(old+20, old+r.room()) + 1)
+				b := make([]float32, n*channels)
+				for i := range b {
+					next++
+					b[i] = float32(next)
+				}
+				at := len(queue) - old
+				r.put(r.written-uint64(old), b)
+				for i := range n {
+					if f := b[i*channels : (i+1)*channels]; at+i < len(queue) {
+						queue[at+i] = f
+					} else {
+						queue = append(queue, f)
+					}
+				}
 			case k == 5 && rnd.IntN(4) == 0:
 				n := rnd.IntN(5)
 				if n > r.room() {

@@ -49,6 +49,12 @@ func (c *counter) setHook(f func()) {
 	c.hook = f
 }
 
+func (c *counter) hooked() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.hook != nil
+}
+
 func play(t *testing.T, d *Driver, cfg device.Config) *stream {
 	t.Helper()
 	s, err := d.OpenOutput(cfg)
@@ -444,5 +450,180 @@ func TestWatch(t *testing.T) {
 	d.Close()
 	if _, err := d.Devices(); err != device.ErrClosed {
 		t.Errorf("the devices of a closed driver: %v", err)
+	}
+}
+
+// TestCut replaces what the device was not given yet, three periods ahead of
+// what it plays, without a gap.
+func TestCut(t *testing.T) {
+	w, d := newWorld(t)
+	var src counter
+	s := play(t, d, device.Config{Latency: 100 * ms, Cuts: true, Process: src.process})
+	s.Cut(func(int64) { t.Error("a stopped stream was cut") })
+	s.Start()
+	w.advance(t, d, 203*ms)
+	e := w.eps[0]
+	queued := func() int64 { n, _ := e.queued(); return n }
+	if n := queued(); n != 1440 {
+		t.Errorf("the device has %d frames", n)
+	}
+	var from int64
+	cut := func() {
+		t.Helper()
+		from = -1
+		s.Cut(func(frame int64) {
+			from = frame
+			if src.given() != s.given+s.taken { // the thread's, as this is
+				t.Errorf("%d frames given of %d", s.given+s.taken, src.given())
+			}
+		})
+		w.settle(t, d)
+	}
+	given := src.given()
+	if given < 9600+2400 || given > 9600+4800 {
+		t.Errorf("%d frames were given", given)
+	}
+	cut()
+	if from != 9600+1440 {
+		t.Errorf("cut at %d, want 11040", from)
+	}
+	w.advance(t, d, 27*ms)
+	if p := position(t, s); p < 10700 || p >= 11040 {
+		t.Errorf("before the cut at %d", p)
+	}
+	w.advance(t, d, 30*ms)
+	near := func(p, want int64) bool { return p > want-48 && p <= want } // the clock goes to it in parts
+	if p := position(t, s); !near(p, given+1440) {
+		t.Errorf("after the cut at %d, want %d", p, given+1440)
+	}
+	inOrder(t, e.played[:2*11040], 1)
+	inOrder(t, e.played[2*11040:], given+1)
+
+	// Twice at once: the second one has nothing to take but what came after.
+	given = src.given()
+	cut()
+	first, again := from, src.given()
+	cut()
+	if from != given && from != first || src.given() < again {
+		t.Errorf("cut at %d and then at %d, with %d given", first, from, given)
+	}
+	w.advance(t, d, 100*ms)
+	heard := e.played[2*11040:]
+	inOrder(t, heard[len(heard)-2*2400:], int64(heard[len(heard)-2*2400]))
+	if p := position(t, s); !near(p, int64(heard[len(heard)-2])) {
+		t.Errorf("at %d, and %v is heard", p, heard[len(heard)-2])
+	}
+
+	// What is held goes with the stream to another device, and the place too.
+	w.add("headphones", false)
+	w.makeDefault("headphones", false)
+	w.advance(t, d, 100*ms)
+	last, next := int64(heard[len(heard)-2]), w.eps[0]
+	if n := int64(next.played[0]); next == e || n <= last || n > last+1440+480+1 {
+		t.Errorf("after %d the other device began with %d", last, n)
+	}
+	end := inOrder(t, next.played, int64(next.played[0]))
+	if p := position(t, s); !near(p, end) {
+		t.Errorf("at %d, and %d is heard", p, end)
+	}
+
+	// A flush drops it.
+	given = src.given()
+	s.Flush()
+	w.settle(t, d)
+	n := len(next.played)
+	w.advance(t, d, 50*ms)
+	if inOrder(t, next.played[n:], given+1); position(t, s) < given {
+		t.Errorf("after the flush at %d, want %d or more", position(t, s), given)
+	}
+	if st := s.Stats(); st.Underruns != 0 {
+		t.Errorf("stats %+v", st)
+	}
+
+	// A Stop before the thread did it forgets it. Samples that come late raise
+	// what the device has.
+	in, out := make(chan struct{}), make(chan struct{})
+	src.setHook(func() { in <- struct{}{}; <-out })
+	go func() {
+		for range 60 {
+			w.step(ms)
+			time.Sleep(100 * time.Microsecond)
+		}
+	}()
+	<-in
+	src.setHook(nil)
+	s.Cut(func(int64) { t.Error("a cut ran after Stop") })
+	stopped := make(chan struct{})
+	go func() { s.Stop(); close(stopped) }()
+	for s.mu.Lock(); s.want; s.mu.Lock() {
+		s.mu.Unlock()
+		time.Sleep(50 * time.Microsecond)
+	}
+	s.mu.Unlock()
+	close(out)
+	<-stopped
+	w.settle(t, d)
+	s.Start()
+	w.advance(t, d, 50*ms)
+}
+
+// TestCutDepth gives the device more each time it ran out.
+func TestCutDepth(t *testing.T) {
+	w, d := newWorld(t)
+	var src counter
+	s := play(t, d, device.Config{Latency: 60 * ms, Cuts: true, Process: src.process})
+	s.Start()
+	w.advance(t, d, 100*ms)
+	for i, want := range []int64{1920, 2400, 2880, 2880} {
+		in, out := make(chan struct{}), make(chan struct{})
+		src.setHook(func() { in <- struct{}{}; <-out })
+		go func() {
+			<-in
+			src.setHook(nil)
+			w.step(120 * ms)
+			close(out)
+		}()
+		for len(in) == 0 && src.hooked() {
+			w.step(ms)
+			time.Sleep(100 * time.Microsecond)
+		}
+		w.advance(t, d, 100*ms)
+		if n := s.Stats().Underruns; n != int64(i+1) || s.depth != want {
+			t.Errorf("after %d underruns the device has %d frames, want %d", n, s.depth, want)
+		}
+	}
+	// With all in the device a cut is after what was given.
+	given := src.given()
+	at := make(chan int64, 1)
+	s.Cut(func(frame int64) { at <- frame })
+	w.settle(t, d)
+	if from := <-at; from != given {
+		t.Errorf("cut at %d of %d", from, given)
+	}
+}
+
+func TestQueue(t *testing.T) {
+	f := pcm.Format{Rate: 8000, Channels: 2}
+	var q queue
+	next, want := float32(0), float32(0)
+	for step := range 2000 {
+		b := make([]float32, step*7%11*2)
+		for i := range b {
+			next++
+			b[i] = next
+		}
+		q.push(b)
+		for q.frames(f) > int64(step%23) {
+			b := q.next(2 * (1 + step%5))
+			for _, v := range b {
+				if want++; v != want {
+					t.Fatalf("step %d: %v, want %v", step, v, want)
+				}
+			}
+			q.drop(len(b))
+		}
+	}
+	if len(q.buf) > 2*64 {
+		t.Errorf("it grew to %d", len(q.buf))
 	}
 }

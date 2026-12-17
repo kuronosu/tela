@@ -66,11 +66,18 @@ type stream struct {
 	tries   int       // since then
 	retry   *time.Timer
 
-	ring  *ring
-	gen   uint32 // changes when what waits is dropped
-	given int64  // frames of Process of an input; for an output, ring.written
-	mix   *downmix
-	hw    hardware // what Latency and the position count with
+	ring *ring
+	gen  uint32 // changes when what waits is dropped
+	// given is the frames of Process. For an output, those that a Cut took back,
+	// which are taken, do not count, and the dropped ones do: it is a frame of the
+	// ring, ring.written but after a cut, until Process has given again what was
+	// from there on. cutAt is the place of the last one, and cut the function of one
+	// that the worker has to do.
+	given, taken, cutAt int64
+	cut                 func(frame int64)
+
+	mix *downmix
+	hw  hardware // what Latency and the position count with
 	levels
 	slack   time.Duration
 	doubled int // times the lowest cycle was raised
@@ -196,7 +203,11 @@ func (s *stream) adjust() error {
 	}
 	s.holds = h
 	was := h.buffer
-	h.buffer = s.d.want(s, &h, cycleFrames(&h, s.cfg.Latency, doubled))
+	ask := s.cfg.Latency
+	if s.cfg.Cuts {
+		ask = min(ask, 4*cutCycle)
+	}
+	h.buffer = s.d.want(s, &h, cycleFrames(&h, ask, doubled))
 	if s.unit == nil {
 		if err := s.fit(h); err != nil {
 			return err
@@ -346,6 +357,7 @@ func (s *stream) work(stop, ended chan struct{}) {
 			return
 		default:
 		}
+		s.takeBack()
 		more := false
 		if s.out {
 			more = s.fill(buf)
@@ -358,11 +370,40 @@ func (s *stream) work(stop, ended chan struct{}) {
 	}
 }
 
+// takeBack does a Cut. What waits in the ring from its place on stays there
+// until fill writes over it, at once.
+func (s *stream) takeBack() {
+	s.mu.Lock()
+	change := s.cut
+	s.cut = nil
+	if change == nil || !s.running {
+		s.mu.Unlock()
+		return
+	}
+	dev := pcm.Format{Rate: s.hw.rate}
+	cycle := int(s.format.Frames(dev.Duration(int64(s.hw.buffer)))) + 1
+	if s.format.Rate != s.hw.rate {
+		cycle += 32 // as in outputLevels
+	}
+	from := min(max(int64(s.ring.reach(cycle)), s.cutAt), s.given)
+	n := s.given - from
+	frame := from + s.taken
+	s.given, s.cutAt = from, from
+	s.taken += n
+	s.clock.Cut(from, n)
+	s.mu.Unlock()
+	change(frame)
+}
+
 // fill gives the ring a block, if it lacks one.
 func (s *stream) fill(buf []float32) bool {
 	s.mu.Lock()
 	s.observe(time.Now())
-	n := min(s.target-s.ring.level(), s.ring.room(), maxBlock)
+	n := min(s.target-s.ring.level(), s.ring.room())
+	if old := int64(s.ring.written) - s.given; old > 0 {
+		n = int(old)
+	}
+	n = min(n, maxBlock)
 	gen, mix := s.gen, s.mix
 	s.mu.Unlock()
 	if n <= 0 {
@@ -377,11 +418,17 @@ func (s *stream) fill(buf []float32) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if gen == s.gen {
-		s.ring.write(buf)
-		s.clock.Limit(int64(s.ring.written))
+		again := int64(s.ring.written) > s.given
+		s.ring.put(uint64(s.given), buf)
+		if again && s.given == s.cutAt && atomic.LoadUint64(&s.ring.read) > uint64(s.given) {
+			s.stats.Underruns++ // what was cut has played
+		}
+		s.given += int64(n)
+		s.clock.Limit(s.given)
 	} else {
 		s.ring.skip(n)
-		s.clock.Jump(int64(s.ring.written), time.Now())
+		s.given = int64(s.ring.written)
+		s.clock.Jump(s.given, time.Now())
 	}
 	return true
 }
@@ -589,7 +636,24 @@ func (s *stream) flushLocked(now time.Time) {
 	if !s.live {
 		s.ring.drop(s.ring.written) // no cycle will
 	}
-	s.clock.Jump(int64(s.ring.written), now)
+	if old := int64(s.ring.written) - s.given; old > 0 {
+		// Of a cut that Process had not made up for: it never gave these.
+		s.given += old
+		s.taken -= old
+		s.clock.Cut(s.given, -old)
+	}
+	s.clock.Jump(s.given, now)
+}
+
+// Cut implements device.Cutter. The worker does it, between two calls of
+// Process.
+func (s *stream) Cut(change func(frame int64)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running && s.out {
+		s.cut = change
+		s.wake.wake()
+	}
 }
 
 func (s *stream) Position() (int64, time.Time, bool) {
@@ -650,6 +714,9 @@ func (s *stream) halt() {
 		s.wake.wake()
 		<-s.ended
 		s.stop, s.ended = nil, nil
+		s.mu.Lock()
+		s.cut = nil
+		s.mu.Unlock()
 	}
 }
 
