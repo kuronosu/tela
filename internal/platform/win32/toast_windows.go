@@ -376,28 +376,37 @@ func (b *Backend) startToasts() error {
 	return t.err
 }
 
-func (b *Backend) openToasts() error {
-	t := &b.desk.toast
-	switch {
-	case windowsBuild() < toastMinBuild:
-		return errToastsUnsupportedVersion
-	case !available(procRoInitialize), !available(procRoGetActivationFactory), !available(procRoActivateInstance),
-		!available(procWindowsCreateString), !available(procWindowsDeleteString), !available(procWindowsGetStringRawBuffer):
+// joinWinRT makes WinRT usable on the UI thread, in COM's single-threaded
+// apartment; each success is balanced with RoUninitialize.
+func (d *desktopState) joinWinRT() error {
+	if !available(procRoInitialize) || !available(procRoGetActivationFactory) || !available(procRoActivateInstance) ||
+		!available(procWindowsCreateString) || !available(procWindowsDeleteString) || !available(procWindowsGetStringRawBuffer) {
 		return errToastsNoWinRT
 	}
-	if err := b.desk.initCOM(); err != nil {
+	if err := d.initCOM(); err != nil {
 		return err
 	}
 	const roInitSingleThreaded = 0
 	r, _, _ := procRoInitialize.Call(roInitSingleThreaded)
 	switch hr := int32(uint32(r)); hr {
 	case sOK, sFalse:
-		t.roInit = true
+		return nil
 	case hrChangedMode:
 		return errToastsMultithreadedThread
 	default:
 		return hresultError("RoInitialize", hr)
 	}
+}
+
+func (b *Backend) openToasts() error {
+	t := &b.desk.toast
+	if windowsBuild() < toastMinBuild {
+		return errToastsUnsupportedVersion
+	}
+	if err := b.desk.joinWinRT(); err != nil {
+		return err
+	}
+	t.roInit = true
 	var err error
 	if t.statics, err = activationFactory(toastManagerRuntimeClass, &iidToastManagerStatics); err != nil {
 		return err

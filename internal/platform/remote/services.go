@@ -104,6 +104,8 @@ const (
 	dClearRecentDocuments // app
 	// Version 21 (print.go, ADR-327).
 	dPrint // dialog: print job; answer: print result
+	// Version 22 (mediasession.go, ADR-340).
+	dSetMediaSession // optional session, whether it keeps the last artwork
 )
 
 // Outcome codes of a desktop call.
@@ -667,6 +669,12 @@ func (h *Host) serveDesktop(c *Child, op uint8, token uint32, d *dec, result *fu
 			return err
 		}
 		return h.setAppMenu(c, menu, items, call)
+	case dSetMediaSession:
+		s, sameArt := d.mediaSession()
+		if err := d.end(); err != nil {
+			return err
+		}
+		return h.setMediaSession(c, s, sameArt, call)
 	case dPrint:
 		return h.servePrint(c, token, d, call, answer)
 	}
@@ -793,10 +801,12 @@ func (h *Host) removeTray(c *Child, id platform.TrayID, call func(func() error) 
 }
 
 // promoteServices gives the real trays the options of c, the new active
-// child, and its global shortcuts (phase13.go).
+// child, its global shortcuts (phase13.go) and its media session
+// (mediasession.go).
 func (h *Host) promoteServices(c *Child) {
 	defer h.promoteShortcuts(c)
 	h.promoteAppMenu(c)
+	h.promoteMedia(c)
 	for _, id := range c.trays {
 		t := h.trays[id]
 		if t == nil {
@@ -844,6 +854,7 @@ func (h *Host) dropServices(c *Child) {
 	}
 	c.trays, c.notes = nil, nil
 	h.dropShortcutClaims(c)
+	h.dropMedia(c)
 }
 
 // equalTray reports whether two decoded tray options are the same.
