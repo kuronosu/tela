@@ -739,6 +739,9 @@ func (h *Host) routeApp(e platform.Event) {
 		if se, ok := e.(platform.ShortcutEvent); ok && !h.holdsShortcut(c, se.ID) {
 			return // a shortcut this build did not register
 		}
+		if me, ok := e.(platform.MediaSessionEvent); ok && !h.holdsMedia(c, me.Action) {
+			return
+		}
 		c.sendEvent(0, e)
 	} else if fn := h.opts.OnUnhandled; fn != nil {
 		fn(nil, e)

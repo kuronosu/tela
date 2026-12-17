@@ -116,10 +116,17 @@ func TestMediaSessionAcrossReloads(t *testing.T) {
 	if title() != "Two" {
 		t.Errorf("the session ended at once with a build that has none yet (%q)", title())
 	}
+	// What the user asks of the old build's session is not for the new one.
+	p.hb.InjectApp(platform.MediaSessionEvent{Action: platform.MediaPause})
 	waitFor(t, "the session to end", func() bool { return title() == "" })
 	// Its session set later is shown.
 	mustSet(t, c, testSession("Three"))
 	if title() != "Three" {
 		t.Errorf("the session is %q, want Three", title())
+	}
+	e := platform.MediaSessionEvent{Action: platform.MediaPlay}
+	p.hb.InjectApp(e)
+	if got := c.waitEvent("MediaSessionEvent", isType[platform.MediaSessionEvent]); got != e {
+		t.Errorf("event %+v, want %+v", got, e)
 	}
 }
