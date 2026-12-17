@@ -12,6 +12,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"runtime"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/audio/ogg"
@@ -194,10 +195,12 @@ func TestHostileHeaders(t *testing.T) {
 		setup []byte
 		want  error
 	}{
-		"no entries":     {setup(func(w *bitWriter) { w.write(1, 16); w.write(0, 24) }), pcm.ErrFormat},
-		"no dimensions":  {setup(ordered(4, 0, 2)), pcm.ErrFormat},
-		"16M entries":    {setup(func(w *bitWriter) { w.write(1, 16); w.write(1<<24-1, 24) }), pcm.ErrUnsupported},
-		"2G values":      {setup(ordered(1<<15, 65535, 15)), pcm.ErrUnsupported},
+		"no entries":    {setup(func(w *bitWriter) { w.write(1, 16); w.write(0, 24) }), pcm.ErrFormat},
+		"no dimensions": {setup(ordered(4, 0, 2)), pcm.ErrFormat},
+		"16M entries":   {setup(func(w *bitWriter) { w.write(1, 16); w.write(1<<24-1, 24) }), pcm.ErrUnsupported},
+		"2G values":     {setup(ordered(1<<15, 65535, 15)), pcm.ErrUnsupported},
+		// 2^17 by 2^15, 0 in 32 bits.
+		"4G values":      {setup(ordered(1<<17, 1<<15, 17)), pcm.ErrUnsupported},
 		"too many codes": {setup(ordered(5, 1, 2)), pcm.ErrFormat},
 		"empty":          {[]byte("\x05vorbis"), pcm.ErrFormat},
 		"cut":            {h[2][:1000], pcm.ErrFormat},
@@ -205,6 +208,37 @@ func TestHostileHeaders(t *testing.T) {
 		if err := open(2, c.setup); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
+	}
+}
+
+// TestManyCodebooks opens a setup of 3 KB with 256 books of 2^18 entries and no
+// values, whose codes took 2 GB.
+func TestManyCodebooks(t *testing.T) {
+	h := headers(t)
+	w := &bitWriter{out: []byte("\x05vorbis"), bits: 7 * 8}
+	w.write(255, 8)
+	for range 256 {
+		w.write(codebookPattern, 24)
+		w.write(1, 16)
+		w.write(1<<18, 24)
+		w.write(1, 1)
+		w.write(17, 5)
+		w.write(1<<18, 19)
+		w.write(0, 4)
+	}
+	s := new(stream)
+	var err error
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	for i, p := range [][]byte{h[0], h[1], w.out} {
+		_, err = s.Header(i, p)
+	}
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, pcm.ErrUnsupported) {
+		t.Error(err)
+	}
+	if used := after.TotalAlloc - before.TotalAlloc; used > 128<<20 {
+		t.Errorf("took %d MB", used>>20)
 	}
 }
 

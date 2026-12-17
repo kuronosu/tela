@@ -17,7 +17,7 @@ const codebookPattern = 0x564342 // "BCV"
 // values all together.
 const (
 	maxEntries = 1 << 18 // of a codebook
-	maxValues  = 1 << 21 // of all the codebooks
+	maxValues  = 1 << 21 // of all the codebooks, with one more for every entry
 )
 
 type codebook struct {
@@ -38,7 +38,8 @@ func (c *codebook) readFrom(r *bitReader, values *int) error {
 	if c.dimensions == 0 || c.entries == 0 {
 		return errSetup
 	}
-	if c.entries > maxEntries {
+	// The code of a book takes memory for every entry, values or not.
+	if *values -= c.entries; c.entries > maxEntries || *values < 0 {
 		return errLarge
 	}
 	lengths := make([]uint8, c.entries)
@@ -77,10 +78,11 @@ func (c *codebook) readFrom(r *bitReader, values *int) error {
 	delta := float32Unpack(r.read(32))
 	valueBits := uint(r.read(4)) + 1
 	sequence := r.bool()
-	if *values -= c.entries * c.dimensions; *values < 0 {
+	if c.dimensions > *values/c.entries { // their product may not fit in an int
 		return errLarge
 	}
 	n := c.entries * c.dimensions
+	*values -= n
 	if lookupType == 1 {
 		n = lookup1Values(c.entries, c.dimensions)
 	}
