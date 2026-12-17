@@ -31,6 +31,7 @@ const (
 	ServiceTasks                          // SetTasks (contract v16)
 	ServiceRecentDocuments                // AddRecentDocument, ClearRecentDocuments (contract v16)
 	ServicePrint                          // Print (contract v19)
+	ServiceMediaSession                   // SetMediaSession (contract v20)
 	serviceCount
 )
 
@@ -152,6 +153,9 @@ type desktopState struct {
 
 	// Platform contract v16 (surfaces.go).
 	surfaces surfacesState
+
+	// Platform contract v20 (mediasession.go).
+	media mediaState
 }
 
 // Desktop returns the headless desktop services: nothing is shown; every
@@ -305,8 +309,10 @@ func (b *Backend) Trays() []TrayRecord {
 // changed a shortcut's binding later: another trigger, revoked) or a
 // LaunchEvent (another process of the app was started; ClaimInstance from
 // a second backend does the same), an AppMenuEvent (the user chose an
-// item of the app's menu bar; ChooseAppMenu) or a QuitRequestedEvent
-// (the user or the OS asks the app to quit; RequestQuit). The event must
+// item of the app's menu bar; ChooseAppMenu), a QuitRequestedEvent
+// (the user or the OS asks the app to quit; RequestQuit) or a
+// MediaSessionEvent (the user used the OS's media controls; one the
+// session set can send, see mediasession.go). The event must
 // be one a real backend could deliver: an open notification and an
 // existing action; an existing tray and an enabled item without a
 // submenu; a bound shortcut; a status for a registered shortcut (which it
@@ -374,6 +380,8 @@ func (b *Backend) InjectApp(e platform.Event) {
 	case platform.AppMenuEvent:
 		problem = b.checkAppMenuEvent(e)
 	case platform.QuitRequestedEvent:
+	case platform.MediaSessionEvent:
+		problem = b.checkMediaEvent(e)
 	case nil:
 		problem = "nil event"
 	default:
