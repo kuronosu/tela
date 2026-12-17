@@ -114,7 +114,7 @@ func (d Desktop) PlatformWindow(w WindowHandle) platform.Window {
 
 // Listen calls f with every app-scoped event of the backend
 // (platform.NotificationEvent, TrayEvent, ShortcutEvent, AppMenuEvent,
-// ShortcutStatusEvent, LaunchEvent), on the UI thread,
+// ShortcutStatusEvent, LaunchEvent, MediaSessionEvent), on the UI thread,
 // until stop is called. The listeners run in the order they were added;
 // one added or stopped while an event is delivered takes effect with the
 // next event.
