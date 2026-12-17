@@ -352,6 +352,30 @@ their original copyright notice. Add one section per source project.
 - **Used in:** `internal/audio/vorbis/`
 - **Notes:** Ported: the decoding of the packets of Vorbis (bit reader, codebooks, floors of type 0 and 1, residues, coupling, window) and the inverse MDCT, which is after stb_vorbis by Sean Barrett (public domain). Each file keeps the copyright notice. Diverges: the headers are checked (codebooks of no entries or dimensions, overfull codes, indices of books, floors, residues, submaps, mappings and channels that do not exist, books without vectors where vectors are read, floors with two points in one place, block sizes) and their tables are limited, where upstream panicked or allocated gigabytes; codewords are assigned as libvorbis does, with a table of 9 bits; floors of type 0 are corrected (four mistakes, see `floor0.go`); a packet that ends early counts up to there; nothing is allocated per packet; the overlap is per channel and by the sizes of the blocks.
 
+  ```
+  MIT License
+
+  Copyright (c) 2016 Johann Freymuth
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
+
 ## pion/opus (dependency)
 
 - **Source:** https://github.com/pion/opus (v0.2.0)
