@@ -48,15 +48,15 @@ Where you read a Value decides what it costs:
 - In a handler read with `Latest`, which applies what is queued.
 
 The rules are HTML's: a new `src` stops the sound and loads the other, paused
-unless there is `audio.Autoplay()`, and the volume stays; `Play` before there is
-data plays when there is; `Play` after the end starts over; `Seek` goes to the
+unless there is `audio.Autoplay(true)`, and the volume stays; `Play` before there
+is data plays when there is; `Play` at the end starts over; `Seek` goes to the
 nearest place there is; pausing, seeking and changing the volume make no noise
-(a short fade avoids the click). A paused player costs nothing but its memory:
-no goroutine, no timer, no frame.
+(a short fade avoids the click, also when the app quits). A paused player costs
+nothing but its memory: no goroutine, no timer, no frame.
 
 | Option | |
 |---|---|
-| `audio.Autoplay()` | Plays each source as soon as it is loaded |
+| `audio.Autoplay(true)` | Plays the source of this build as soon as it is loaded |
 | `audio.Loop(true)` | Starts over at the end, without a gap |
 | `audio.InitialVolume(v)` | The volume of a new player |
 | `audio.OnEnded(f)`, `audio.OnError(f)` | Run on the UI thread |
@@ -84,10 +84,34 @@ func Transport(p *audio.Player) tela.Node {
 }
 ```
 
-A text with the time reads `CurrentTime` in a `TextFn`. Its paragraph is laid
-out again on each tick (a few boxes); the bar is only painted. When `aria-valuenow`
+A text with the time reads `CurrentTime` in a `TextFn`. It is read on each tick,
+and its paragraph is laid out only when the text changes, such as once a second;
+the bar is only painted. When `aria-valuenow`
 must follow the music for assistive technologies, the component that holds the
 slider builds once a second on a counter of its own, as `examples/player` does.
+
+### A queue, and the next song
+
+A player that starts silent and then plays the song that the user chooses, and
+the one after it, gives its player the source of the current one and calls `Play`
+in an effect. Count the turns, because the same song may come twice in a row, and
+the player does not load the source that it has:
+
+```go
+func useQueue(songs []audio.Source) (p *audio.Player, play func(song int)) {
+	type turn struct{ song, n int } // n counts them, 0 before the first
+	now, setNow := tela.UseState(turn{})
+	play = func(song int) { setNow.Set(turn{song % len(songs), now.n + 1}) }
+	p = audio.UsePlayer(songs[now.song], audio.OnEnded(func() { play(now.song + 1) }))
+	tela.UseEffectDo(func() {
+		if now.n > 0 {
+			p.Seek(0) // the same song may be playing
+			p.Play()
+		}
+	}, now.n)
+	return p, play
+}
+```
 
 ## Sources and formats
 
@@ -199,11 +223,18 @@ tela.UseGo(func(ctx context.Context) {
 	if err == nil {
 		err = errors.Join(audio.Record(ctx, f, audio.FLAC, audio.StreamOptions{}), f.Close())
 	}
-	if errors.Is(err, audio.ErrPermission) {
+	switch {
+	case errors.Is(err, audio.ErrPermission):
 		setStatus.Set("Allow the microphone in the system's settings")
+	case err != nil:
+		setStatus.Set(err.Error())
+	default:
+		setStatus.Set("Saved")
 	}
-}, recording)
+}, recording, path)
 ```
+
+An app that quits while it records waits for the file, up to two seconds.
 
 `audio.OpenInput(opts, f)` gives the samples to a function, as `OpenOutput` takes
 them from one (a meter, a recognizer).
@@ -259,7 +290,9 @@ if s := app.Audio().Sounds(); len(s) != 1 || !s[0].Playing || s[0].Peak() == 0 {
 
 `app.Audio().Sounds()` lists a `Sound` for each stream (`Samples`, `Duration()`,
 `Peak()`), `Speak(samples)` makes the microphone hear, and the devices can be
-plugged, unplugged and chosen. A session is read with `app.MediaSession()`, and
+plugged, unplugged and chosen. `Speak` waits until the app records; wait for the
+file with `app.ExpectText("Saved")`, since a goroutine of the app's finishes it. A
+session is read with `app.MediaSession()`, and
 the media keys are `app.SendMediaAction("toggle")` and `app.SeekMedia(d)`. The
 helpers are in [Testing](Testing#desktop-integration-in-tests). Test a paused
 player with `app.ExpectIdle()`: nothing is pending.

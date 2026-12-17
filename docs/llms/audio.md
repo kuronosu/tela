@@ -1,6 +1,6 @@
 # Recipe: audio
 
-Questions: how to play a sound or a song, with a seek bar and volume; how to put an app in the system's "now playing" and answer the media keys; how to make samples (a synthesizer, a game) or record the microphone; which formats play; how to list and choose devices; how to test sound; what is not there (AAC, video, effects).
+Questions: how to play a sound, a song with a seek bar and volume, or a queue; how to put an app in the system's "now playing" and answer the media keys; how to make samples (a synthesizer, a game) or record the microphone; which formats play; how to list and choose devices; how to test sound; what is not there (AAC, video, effects).
 
 Package `audio` follows HTML's `<audio>`. `UsePlayer` returns a `*audio.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `Tags` (`Title`, `Artist`, `Album`, `Cover`), `Err`. The methods are `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. A paused player runs nothing.
 
@@ -34,16 +34,33 @@ func Song() tela.Node {
 
 **Where a Value is read is the cost.** `CurrentTime` changes about ten times a second: read it in a `TextFn`, a style function or a `kit.Slider{ValueSource: ...}` and a tick builds nothing; read it in the build and the component builds ten times a second. `Paused`, `Duration`, `Tags` and `Err` change rarely: read them with `Get` in the build. In a handler use `Latest`.
 
-**HTML's rules.** A new source stops and loads the other, paused unless `audio.Autoplay()`; the volume stays. `Play` before data plays when there is; after the end it starts over; `Seek` goes to the nearest place there is. Pausing, seeking and the volume make no click. `audio.Loop(true)`, `OnEnded(f)`, `OnError(f)`, `OutputDevice(id)`, `Name(s)` and `Latency(d)` are the other options. A Value that is not `Paused` after `Play` is `Waiting` until the data comes. An app that plays by itself on start is rude: start paused.
+**HTML's rules.** A new source stops and loads the other, paused unless `audio.Autoplay(true)`; the volume stays. `Play` before data plays when there is; at the end it starts over; `Seek` goes to the nearest place there is. Pausing, seeking and the volume make no click. `audio.Loop(true)`, `OnEnded(f)`, `OnError(f)`, `OutputDevice(id)`, `Name(s)` and `Latency(d)` are the other options. `Waiting`: it should play and has no data yet. Start paused.
 
 **Sources** (comparable, so a prop or a dependency): `audio.Path(name)` (a file of `tela.Assets`), `audio.FS(fsys, name)` (an `embed.FS`), `audio.File(path)` (a file of the user's, from `desktop.OpenFile`), `audio.Bytes(data)`, `audio.Stream(key, open)` (read once, no seeking). The format comes from the content: **WAV, FLAC, MP3, Ogg Vorbis and Opus play. AAC/M4A and WMA do not** (`audio.ErrUnsupported`, in `Player.Err`): convert them. `audio.Open(src)` gives the tags and the samples of a file without playing it.
 
-**Media keys and now playing.** One hook per player, in any component:
+**A queue, the media keys and now playing.** A queue plays in an effect, so it starts silent. Count the turns: the same song twice in a row is the same source, which neither loads again nor runs `Autoplay`. The session is one hook per player, in any component:
 
 ```go
 package main
 
-import "github.com/kuronosu/tela/audio"
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/audio"
+)
+
+func useQueue(songs []audio.Source) (p *audio.Player, play func(song int)) {
+	type turn struct{ song, n int } // n counts them, 0 before the first
+	now, setNow := tela.UseState(turn{})
+	play = func(song int) { setNow.Set(turn{song % len(songs), now.n + 1}) }
+	p = audio.UsePlayer(songs[now.song], audio.OnEnded(func() { play(now.song + 1) }))
+	tela.UseEffectDo(func() {
+		if now.n > 0 {
+			p.Seek(0) // the same song may be playing
+			p.Play()
+		}
+	}, now.n)
+	return p, play
+}
 
 func useSession(p *audio.Player, cover []byte, next, previous func()) {
 	audio.UseMediaSession(audio.MediaSession{
@@ -54,7 +71,7 @@ func useSession(p *audio.Player, cover []byte, next, previous func()) {
 }
 ```
 
-The system gets state, position and duration at changes only (it counts time itself), so it costs nothing while the sound plays. Play, pause, stop, seeks (for a sound that ends), volume and raising the main window need no code. With several sessions the player that started last is shown. Without sessions in the system it does nothing.
+The system gets state, position and duration at changes only (it counts time itself), so it costs nothing while the sound plays. Play, pause, stop, seeks (for a sound that ends), volume and raising the main window need no code. With several sessions the player that started last is shown.
 
 **Samples.** `audio.OpenOutput(audio.StreamOptions{Format: audio.Format{Rate: 48000, Channels: 1}}, func(samples []float32) {...})` calls the function on its own goroutine to fill the whole slice (interleaved, zeroed first). It must not wait, lock or allocate; tell it things with an atomic; ramp levels over milliseconds or it clicks. `Start`, `Close`, `Underruns`, `Time`. Open it in a `tela.UseGo` that ends on `ctx.Done()`. `audio.OpenInput` gives the microphone's samples to a function.
 
@@ -96,11 +113,11 @@ func TestSong(t *testing.T) {
 }
 ```
 
-`Sounds()` (`Samples`, `Duration()`, `Peak()`), `Speak(samples)`, `Devices`, `AddDevice`, `RemoveDevice`, `SetDefaultDevice`, `DenyMicrophone(true)`, `telatest.WithAudioDevices(...)`. `app.MediaSession()` (`Title`, `Artist`, `Artwork`, `State`, `Position`, `Actions`, `Updates`), `app.SendMediaAction("toggle"|"nexttrack"|...)`, `app.SeekMedia(d)`, `app.SetMediaVolume(v)`, `app.Unsupported(telatest.MediaSessions)`. A paused player is idle (`ExpectIdle`).
+`Sounds()` (`Samples`, `Duration()`, `Peak()`), `Speak(samples)`, `Devices`, `AddDevice`, `RemoveDevice`, `SetDefaultDevice`, `DenyMicrophone(true)`, `telatest.WithAudioDevices(...)`. `app.MediaSession()` (`Title`, `Artist`, `Artwork`, `State`, `Position`, `Actions`, `Updates`), `app.SendMediaAction("toggle"|"nexttrack"|...)`, `app.SeekMedia(d)`, `app.SetMediaVolume(v)`, `app.Unsupported(telatest.MediaSessions)`.
 
-**Not there:** AAC, video, effects, pitch-preserving rates, ALSA without a server. Latency numbers are in the package documentation.
+**Not there:** AAC, video, effects, pitch-preserving rates, ALSA without a server.
 
 ## Common mistakes
 
-- **A seek bar that builds ten times a second.** Symptom: the component that shows the time builds on every tick and the CPU is never idle. Cause: `p.CurrentTime.Get()` is read in the build. Fix: read it in a `TextFn` and give the slider `ValueSource: p.CurrentTime`. (lint: no)
+- **A seek bar that builds ten times a second.** Symptom: the CPU is never idle while it plays. Cause: `p.CurrentTime.Get()` is read in the build. Fix: read it in a `TextFn` and give the slider `ValueSource: p.CurrentTime`. (lint: no)
 - **Setting a player's Values.** Symptom: the time or the state jumps back. Cause: `p.Paused.Set(...)` or `p.CurrentTime.Set(...)`: only the player sets them. Fix: call `p.Pause()`, `p.Seek(s)`. (lint: no)
