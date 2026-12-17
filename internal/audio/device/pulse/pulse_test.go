@@ -361,6 +361,7 @@ func TestMoved(t *testing.T) {
 	})
 	waitFor(t, "the move", func() bool { return s.Stats().Moves == 1 })
 	// Its device goes away with nothing to move it to: the server ends it.
+	v.wait("samples to play", func() bool { return len(ts.samples) >= 100 })
 	v.play(ts, 400)
 	v.with(func() { v.defSink = "hdmi" })
 	v.event(cmdPlaybackKilled, ts, nil)
