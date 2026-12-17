@@ -21,7 +21,7 @@ import (
 // session of a replaced or lost build stays until the next one sets its
 // own, at most HostOptions.ReloadGrace, so the OS's controls neither
 // flicker nor move to another player. MediaSessionEvents go to the active
-// child.
+// child, unless the session is still that of another one.
 
 // hostMedia is the media session of the host's backend. UI thread.
 type hostMedia struct {
@@ -109,6 +109,11 @@ func (h *Host) promoteMedia(c *Child) {
 	if err := h.applyMedia(c, c.media, callSafe); err != nil && !errors.Is(err, errors.ErrUnsupported) {
 		h.reportError(fmt.Errorf("remote: setting the media session: %w", err))
 	}
+}
+
+// holdsMedia tells whether the session that the OS shows is c's and does a.
+func (h *Host) holdsMedia(c *Child, a platform.MediaAction) bool {
+	return h.media.owner == c && c.media != nil && c.media.Can(a)
 }
 
 // dropMedia ends the session of c, which was detached or lost, once the
