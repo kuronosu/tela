@@ -70,6 +70,10 @@ type Options struct {
 	// the desktop made it at login. Nil: the process's.
 	StartLaunch  *platform.Launch
 	StartAtLogin bool
+	// Services are what the app has of its own in place of the process's, by
+	// the keys of the packages that use them (Owner.Service): telatest's fake
+	// audio devices. The map is not written afterwards.
+	Services map[any]any
 }
 
 // Run opens a window on the platform's native backend (platform/auto),
@@ -231,6 +235,10 @@ type Host struct {
 	// start is Options.StartLaunch, startAtLogin Options.StartAtLogin.
 	start        *platform.Launch
 	startAtLogin bool
+	// name is the title the main window opened with, and ownServices
+	// Options.Services (owner.go).
+	name        string
+	ownServices map[any]any
 	// quitters are the UseQuitRequest handlers of the app (closereq.go).
 	quitters []*requestListener[QuitRequestEvent]
 	// ended: Run's loop is over, the backend must not be called.
@@ -318,7 +326,7 @@ func NewHost(b platform.Backend, opts Options) (*Host, error) {
 	// The log keeps its errors in the main tree's log while it is
 	// instrumented (instrument_log.go).
 	log := insHostLog{w: hostLog(errorLog(opts.ErrorLog)), t: t}
-	h := &Host{backend: b, win: win, tree: t, log: log, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin}
+	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin}
 	if t.dev {
 		h.uiG = goid()
 	}

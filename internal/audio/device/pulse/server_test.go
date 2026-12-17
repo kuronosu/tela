@@ -124,7 +124,13 @@ func (v *testServer) serve(nc net.Conn) {
 		v.mu.Lock()
 		if ch := binary.BigEndian.Uint32(h[4:]); ch != controlChannel {
 			if s := v.streams[ch]; s != nil {
-				s.written += int64(len(b))
+				off := int64(binary.BigEndian.Uint64(h[8:]))
+				if f := binary.BigEndian.Uint32(h[16:]); off > 0 || off < s.read-s.written || f != 0 {
+					v.t.Errorf("samples at %d bytes, with the flags %d, of %d", off, f, s.written-s.read)
+					off = 0
+				}
+				s.samples = s.samples[:len(s.samples)+int(off/4)]
+				s.written += int64(len(b)) + off
 				s.samples = append(s.samples, unsafe.Slice((*float32)(unsafe.Pointer(&b[0])), len(b)/4)...)
 			}
 		} else {

@@ -86,6 +86,12 @@ type stream struct {
 	// flushing counts the flushes of an input the server has not answered:
 	// what comes until then is from before them.
 	flushing int
+	// cut is the function of a Cut that the worker has to do; back is the bytes
+	// of the server's buffer that the next samples replace, after one. base is
+	// the first frame given after the last cut or flush.
+	cut  func(frame int64)
+	back int
+	base int64
 	timing
 	ring ring
 }
@@ -101,6 +107,12 @@ type timing struct {
 	full    bool   // it had just got all it wanted
 	at      time.Time
 	on      reply // onTiming, made once
+	// The device had taken the frames before taken, at takenAt, in the epoch
+	// takenIn.
+	taken   int64
+	takenAt time.Time
+	takenIn uint32
+	told    bool // it is known
 }
 
 func newStream(d *Driver, cfg device.Config, out bool, f pcm.Format) *stream {
@@ -307,9 +319,36 @@ func (s *stream) drop(now time.Time) {
 	s.epoch++
 	s.primed = false
 	s.due = true
+	s.wants -= s.back
+	s.back, s.base = 0, s.given
 	if s.out {
 		s.clock.Jump(s.given, now)
 	}
+}
+
+// takeBack drops the samples that the server has and its device will not take
+// yet, and returns the first of them, or the next to give. The worker calls it,
+// with order held.
+func (s *stream) takeBack() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	if s.conn == nil || !s.told || s.takenIn != s.epoch {
+		return s.given
+	}
+	// The device takes samples in cycles, of a quarter of the buffer at most,
+	// and may be about to.
+	margin := max(s.duration(int64(s.target))/4, 5*time.Millisecond) + 5*time.Millisecond
+	from := min(max(s.taken+s.format.Frames(now.Sub(s.takenAt)+margin), s.base), s.given)
+	if n := int(s.given-from) * s.frame; n > 0 {
+		s.back += n
+		s.wants += n
+		s.epoch++
+		s.due = true
+		s.base = s.given
+		s.clock.Jump(s.given, now)
+	}
+	return from
 }
 
 // signal wakes the worker, if there is one.
@@ -413,7 +452,7 @@ func (s *stream) lost(c *conn) {
 	s.conn = nil
 	now := time.Now()
 	s.lostAt = now
-	s.wants = 0
+	s.wants, s.back = 0, 0
 	s.epoch++
 	s.primed = false
 	s.clock.Hold(now)
@@ -483,6 +522,7 @@ func (s *stream) onTiming(m *message, err error) {
 		// less what waits in its buffer and in the device's. Its own indexes
 		// do not count what a flush dropped.
 		s.clock.Report(s.frames-s.format.Frames(queued+lat), at, playing)
+		s.taken, s.takenAt, s.takenIn, s.told = s.frames-max(written-read, 0)/int64(s.frame), at, s.epoch, true
 		s.primed = s.primed || playing
 		if s.full {
 			s.latency = queued + lat
@@ -527,6 +567,16 @@ func (s *stream) work(stop, ended chan struct{}) {
 		default:
 		}
 		s.mu.Lock()
+		cut := s.cut
+		s.cut = nil
+		s.mu.Unlock()
+		if cut != nil {
+			s.order.Lock()
+			from := s.takeBack()
+			s.order.Unlock()
+			cut(from)
+		}
+		s.mu.Lock()
 		gen := s.gen
 		n := 0
 		if s.out && s.conn != nil {
@@ -565,7 +615,9 @@ func (s *stream) play(b []float32, n int, gen uint32) {
 	s.mu.Lock()
 	c, channel := s.conn, s.channel
 	send := s.gen == gen && c != nil
+	back := 0
 	if send {
+		back, s.back = s.back, 0
 		// Counted before it is sent: its answer may come before the return.
 		s.given += int64(n)
 		s.wants -= n * s.frame
@@ -576,7 +628,7 @@ func (s *stream) play(b []float32, n int, gen uint32) {
 	}
 	s.mu.Unlock()
 	if send {
-		c.sendSamples(channel, asBytes(b))
+		c.sendSamples(channel, asBytes(b), back)
 	}
 }
 
@@ -688,6 +740,17 @@ func (s *stream) Flush() error {
 	return nil
 }
 
+// Cut implements device.Cutter. The worker does it, between two calls of
+// Process.
+func (s *stream) Cut(change func(frame int64)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running && s.out {
+		s.cut = change
+		s.signal()
+	}
+}
+
 func (s *stream) Position() (int64, time.Time, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -743,6 +806,9 @@ func (s *stream) halt() {
 		close(s.stop)
 		<-s.ended
 		s.stop, s.ended = nil, nil
+		s.mu.Lock()
+		s.cut = nil
+		s.mu.Unlock()
 	}
 }
 
