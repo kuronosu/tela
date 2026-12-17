@@ -553,7 +553,7 @@ func tempCopy(t *testing.T, dir, name string, data []byte) string {
 func TestOpenFiles(t *testing.T) {
 	cover, err := os.ReadFile("../../internal/audio/flac/testdata/s16_stereo_seek.flac") // tagged, with a cover
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	piece, _ := music.ReadFile("music/low-orbit.ogg")
 	dir := t.TempDir()

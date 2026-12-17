@@ -123,7 +123,7 @@ func TestMediaSessionOverTags(t *testing.T) {
 func TestMediaSessionFromTheFilesCover(t *testing.T) {
 	data, err := os.ReadFile("../internal/audio/flac/testdata/s16_stereo_seek.flac")
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	r := session(t, audio.Bytes(data), audio.MediaSession{})
 	m := r.app.MediaSession()
