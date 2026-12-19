@@ -769,6 +769,18 @@ Vector output on the `DisplayList`. Owner's scope (2026-12-13): all of resvg's t
 
 **Done when:** the new SVG features match their resvg test cases, and a page exports to a PDF that two viewers render identically.
 
+### Phase 33: Audio (`v0.14.14`)
+
+ADR-338 to ADR-340. The owner split video off and chose the package, the codecs and the extras (2026-12-16).
+
+- [x] Decoders and encoders (`internal/audio/…`): WAV and FLAC both ways, MP3, Ogg with Vorbis and Opus; tags, exact seeks, gapless
+- [x] Drivers (`internal/audio/device`): PulseAudio's protocol, WASAPI, CoreAudio, a fake one; output and input, device list and changes
+- [x] Package `audio`: `UsePlayer`, `OpenOutput`, `OpenInput`, `Devices`, decoding and recording to WAV and FLAC; `telatest`'s audio
+- [x] Now playing and media keys: `audio.UseMediaSession` over platform contract v20 (MPRIS, SMTC, `MPNowPlayingInfoCenter`), remote protocol 22
+- [x] `examples/player` plays files; wiki page, `docs/llms` recipe; CI's step against a PulseAudio server; the latency of each backend in the documentation
+
+**Done when:** `examples/player` plays, seeks and pauses an audio file with synced controls, an output stream filled by a callback plays at the latency the documentation states, and captured audio is written to WAV and FLAC, on Linux; Windows and macOS go to the live checks.
+
 ## Session log
 
 One line per session: date, what was done, what is pending. Append new sessions at the end.
@@ -930,3 +942,4 @@ One line per session: date, what was done, what is pending.
 - **2026-12-15/16 (phase 32, review and close):** three reviews (pages and printing, SVG and PDF, rasterizer and GPU) and their fixes: the union of overlapping contours defined pixel by pixel (ADR-337; 774 goldens changed by at most one level, approved by the owner), an SVG document's budget counts every use, the Windows print dialog opened with a preset (it answered `E_INVALIDARG`) and checked live with cancel and print to PDF. Then a simplify pass: 4 reviews, one set of changes per area, PDFs and pixels compared identical; a 10,000-row table paginates in 3.5 s (5.2). Found by it: a page that showed nothing of a split box could paint its outline. The macOS print test used a copy operation, which asks for no pages; it now saves through the app's own. Closed as `v0.14.13`; the owner approved the tag. Pending: the owner's push.
 - **2026-12-16 (CI fix):** `TestDevToolsEndToEnd` and `TestAttachEndToEnd` failed now and then on macOS: `tela dev` rebuilt for the temporary directories other packages' tests remove from `testdata` (kqueue reports every removed directory, inotify only those moved away). `watchSet.relevant` ignores them now, unless they held a package or an embedded file of the app; reproduced on Linux by moving directories away.
 - **2026-12-16 (phase 33):** Audio on `phase-33`: own WAV, FLAC, MP3 (from minimp3), Ogg and Vorbis decoders and `pion/opus`, drivers for PulseAudio's protocol, WASAPI and CoreAudio, package `audio`, media sessions (contract v20), `telatest`'s sound, `examples/player` with six pieces of its own; ADR-338 to ADR-340. The owner split video off and chose the package, the codecs and the extras. Three reviews (codecs, player, drivers) and their fixes: among them sounds shorter than the latency that were never heard, an input that recorded the speakers after its microphone left, WASAPI on 386, and a 3 KB Vorbis file that took 2.6 GB. Checked live on PipeWire, PulseAudio 17 (a container) and the Windows VM; nothing has run on a Mac. Found and not of this phase: `TestTextureNextFrameRefresh` could hang (fixed).
+- **2026-12-19 (phase 33 close, phase 34 opened):** Phase 33 closes as v0.14.14 (gate passes; merged into local `main`, the tag waits for the owner). Phase 34, Video, opens on `phase-34`: the owner chose VP8, VP9 and AV1 only, `gen2brain/vpx` and `gen2brain/gav1d` as dependencies, and X11 pacing and the Windows import in scope; the Intel Arc dmabuf failures moved to LIMITATIONS.md, 3D and hardware decoders to Deferred. No decoder speed measured yet.

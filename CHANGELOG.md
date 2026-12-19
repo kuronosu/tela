@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.14] - 2026-12-19
+
+Phase 33: Audio (ADR-338 to ADR-340).
+
 ### Added
 
 - Package `audio` (ADR-338, ADR-339): `UsePlayer` plays WAV, FLAC, MP3, Ogg Vorbis and Ogg Opus from files, memory or a network stream, with the names and rules of HTML's audio element and its state in Values, so a seek bar moves without building anything. Pausing, seeking and changing the volume make no click, loops have no gap, and a paused player costs nothing. `Autoplay(true)` plays a source as soon as it loads, and an app that quits fades its sound out. It plays on PipeWire and PulseAudio, WASAPI and CoreAudio.
@@ -1378,7 +1382,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.13...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.14...HEAD
+[0.14.14]: https://github.com/kuronosu/tela/compare/v0.14.13...v0.14.14
 [0.14.13]: https://github.com/kuronosu/tela/compare/v0.14.12...v0.14.13
 [0.14.12]: https://github.com/kuronosu/tela/compare/v0.14.11...v0.14.12
 [0.14.11]: https://github.com/kuronosu/tela/compare/v0.14.10...v0.14.11
