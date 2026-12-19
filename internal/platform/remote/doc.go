@@ -56,7 +56,8 @@
 //     started the drag) and MenuEvent, SettingsEvent (with the accent
 //     color, high contrast and text scale), and the app-scoped
 //     NotificationEvent, TrayEvent, ShortcutEvent, LaunchEvent,
-//     AppMenuEvent and QuitRequestedEvent (to the active child) and
+//     AppMenuEvent, MediaSessionEvent and QuitRequestedEvent (to the
+//     active child) and
 //     ShortcutStatusEvent (to the children holding the shortcut). WakeEvent, Wake and Quit are local. Event times and FrameEvent.Time are the host's clock, and
 //     [Backend.Now] equals it: the handshake measures the offset between
 //     the two processes' monotonic clocks (to within half a round trip).
@@ -138,6 +139,11 @@
 //     starting build under a suspended window, or one that gets no
 //     frames, gets its frame offscreen; and the real window's alpha
 //     (platform.AlphaPresenter) reaches the child windows.
+//   - Platform contract v20 (protocol 22, ADR-340; mediasession.go): the
+//     media session is the host backend's, which holds it across reloads:
+//     a starting build's is set at its promotion, and a replaced build's
+//     stays until the next one sets its own, at most
+//     HostOptions.ReloadGrace.
 //   - Run returns an error when the connection is lost.
 //
 // The child's loop is internal/loop's (queue, coalesced wake, quit,

@@ -345,6 +345,51 @@ their original copyright notice. Add one section per source project.
 - **License:** MIT, Copyright (c) 2019 Yusuke Inuzuka
 - **Used in:** `kit/markdown.go` (`kit.Markdown` parses CommonMark with the GFM extensions: tables, task lists, strikethrough, linkify), a module dependency, not vendored code (ARCHITECTURE §2, ADR-298). Its types stay out of Tela's API. The decoding of backslash escapes and entities of a text is goldmark's own HTML writer; the default look follows Tailwind CSS Typography's `prose` (MIT, Copyright (c) Tailwind Labs, Inc.), scaled to an app.
 
+## jfreymuth/vorbis (ported code)
+
+- **Source:** https://github.com/jfreymuth/vorbis (commit 8e67b20ce3e838bb7a92123fe7992a25b9fcdbfe)
+- **License:** MIT, Copyright (c) 2016 Johann Freymuth
+- **Used in:** `internal/audio/vorbis/`
+- **Notes:** Ported: the decoding of the packets of Vorbis (bit reader, codebooks, floors of type 0 and 1, residues, coupling, window) and the inverse MDCT, which is after stb_vorbis by Sean Barrett (public domain). Each file keeps the copyright notice. Diverges: the headers are checked (codebooks of no entries or dimensions, overfull codes, indices of books, floors, residues, submaps, mappings and channels that do not exist, books without vectors where vectors are read, floors with two points in one place, block sizes) and their tables are limited, where upstream panicked or allocated gigabytes; codewords are assigned as libvorbis does, with a table of 9 bits; floors of type 0 are corrected (four mistakes, see `floor0.go`); a packet that ends early counts up to there; nothing is allocated per packet; the overlap is per channel and by the sizes of the blocks.
+
+  ```
+  MIT License
+
+  Copyright (c) 2016 Johann Freymuth
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+  ```
+
+## pion/opus (dependency)
+
+- **Source:** https://github.com/pion/opus (v0.2.0)
+- **License:** MIT, Copyright (c) 2026 The Pion community; parts are after libopus, BSD-2-Clause and BSD-3-Clause (Copyright Xiph.Org Foundation, Skype Limited, CSIRO, Jean-Marc Valin, Gregory Maxwell, Mark Borgerding)
+- **Used in:** `internal/audio/opus/`
+- **Notes:** A Go module dependency, not vendored, with no dependencies of its own in a build (its tests use testify). Decodes the packets of one or two channels; the container, the streams of more channels, the gain and the choice of what to conceal are Tela's.
+
+## libopus opus_compare (ported test code)
+
+- **Source:** https://gitlab.xiph.org/xiph/opus (tag v1.6.1, `src/opus_compare.c`)
+- **License:** BSD-2-Clause, Copyright (c) 2011-2012 Xiph.Org Foundation, Mozilla Corporation
+- **Used in:** `internal/audio/opus/compare_test.go`
+- **Notes:** The quality measure of the test vectors of RFC 8251, for 48 kHz, with a fast Fourier transform in place of the sums. Keeps the copyright notice. The vectors (https://www.ietf.org/proceedings/98/slides/materials-98-codec-opus-newvectors-00.tar.gz) are not vendored: `TestVectors` reads them from the user cache.
+
 ## modernc.org/sqlite (dependency of examples/notes)
 
 - **Source:** https://gitlab.com/cznic/sqlite (v1.62.0), SQLite translated to Go; it pulls `modernc.org/libc`, `modernc.org/mathutil` and `modernc.org/memory` (BSD-3-Clause, Copyright (c) The Sqlite, Libc, Mathutil and Memory Authors), `github.com/google/uuid` (BSD-3-Clause, Google LLC), `github.com/remyoudompheng/bigfft` (BSD-3-Clause, The Go Authors), `github.com/mattn/go-isatty` and `github.com/dustin/go-humanize` and `github.com/ncruces/go-strftime` (MIT)
@@ -502,3 +547,17 @@ their original copyright notice. Add one section per source project.
 - **License:** Apache-2.0 OR MIT, Copyright 2015-2026 The Khronos Group Inc.
 - **Used in:** `internal/vk/` (`structs.go`, `enums.go`, `handles.go`, the command names of `funcs.go`; `layout_table_test.go` and `internal/layoutgen/c/layout.c`, which are generated)
 - **Notes:** The hand-written Vulkan bindings of the GPU backend (ADR-281). The structs, constants and command names of the subset Tela uses are transcribed from the header: same members in the same order, same values, the names in Go's form. The header itself is not vendored and no generator of bindings is used; `internal/vk/internal/layoutgen` reads an installed copy to write the C program and the table that check every struct layout and constant value against it. `structs.go` and `enums.go` carry the notice. The comments are Tela's own.
+
+## minimp3 (ported code)
+
+- **Source:** https://github.com/lieff/minimp3 (commit 71eb11b5cd7c22f33204188610ace5fdcb92e6c3, `minimp3.h` and `minimp3_ex.h`)
+- **License:** CC0-1.0 (public domain dedication)
+- **Used in:** `internal/audio/mp3/` (`header.go`, `layer12.go`, `layer3.go`, `frame.go`, `tables.go`, `sync.go`, `info.go`)
+- **Notes:** The MP3 decoder of `audio` (ADR-338): the scalar code of `minimp3.h` with its float output (headers, Layers I, II and III, the synthesis filter bank, the tables), which gives the same samples bit by bit on amd64, and from `minimp3_ex.h` the Xing and LAME tag. Each file keeps the notice. Diverges from minimp3: the Huffman decoder reads 64 bits at a time; free format goes up to 640 kbit/s at 32 kHz; the bands of mixed blocks at 8 kHz add up; a damaged frame, or one without its bit reservoir, is silence instead of nothing; the filter bank keeps both channels of a mono stream for a stereo frame that follows; the sync accepts fewer headers at the start and while playing, and asks more of those after garbage. The reading of the source, the index, the seeking and the trimming of several files in a row (`stream.go`, `mp3.go`) are Tela's. Its test vectors are not included.
+
+  ```
+  https://github.com/lieff/minimp3
+  To the extent possible under law, the author(s) have dedicated all copyright and related and neighboring rights to this software to the public domain worldwide.
+  This software is distributed without any warranty.
+  See <http://creativecommons.org/publicdomain/zero/1.0/>.
+  ```

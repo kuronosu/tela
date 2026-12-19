@@ -673,6 +673,10 @@
 //     of a notification alike; the executable's own icon, which the shell
 //     scales, and the balloon's large icon, read once when it shows, stay
 //     (ADR-234).
+//   - The media session: the SystemMediaTransportControls of the same
+//     hidden window (mediasession_windows.go, ADR-340), whose buttons and
+//     positions come on WinRT's threads and reach the UI thread through a
+//     private message.
 //
 // # Accessibility
 //

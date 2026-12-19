@@ -83,6 +83,13 @@ type desktopState struct {
 	// The outcomes of spooled print jobs (print_windows.go); nil until
 	// the first Print.
 	prints *printInbox
+
+	// The media session (mediasession_windows.go); nil without one. The
+	// functions are its, for the loop and desktopShutdown.
+	media         *mediaControls
+	mediaRequests func()
+	mediaEnd      func()
+	mediaErr      error // why there can be none
 }
 
 // postedMessage is a message to post later.
@@ -324,6 +331,10 @@ func (b *Backend) desktopMessage(hwnd uintptr, msg uint32, wparam, lparam uintpt
 		b.toastMessages()
 	case hwnd == b.msgHwnd && msg == wmTelaPrint:
 		b.printMessages()
+	case hwnd == b.msgHwnd && msg == wmTelaMedia:
+		if d.mediaRequests != nil {
+			d.mediaRequests()
+		}
 	case hwnd != d.hwnd || hwnd == 0:
 		return 0, false
 	case msg == wmTelaTray:
@@ -353,6 +364,9 @@ func (b *Backend) desktopShutdown() {
 	d := &b.desk
 	d.modal, d.later = nil, nil
 	b.printShutdown()
+	if d.mediaEnd != nil {
+		d.mediaEnd()
+	}
 	b.stopToastActivator()
 	b.toastShutdown()
 	for _, ic := range b.sortedIcons() {

@@ -62,6 +62,7 @@ var eventSamples = []platform.Event{
 	platform.AccessibilityEvent{Active: true},
 	platform.AccessActionEvent{Node: 1<<41 | 9, Action: platform.AccessActionSetSelection, Value: "ana@example.com", DX: -2.5, DY: 40,
 		Selection: platform.AccessSelection{Anchor: 7, Focus: 3}},
+	platform.MediaSessionEvent{Action: platform.MediaSeekTo, Position: 83 * time.Second, Offset: time.Second, Volume: 0.5}, // version 22
 	platform.CaptionClickEvent{Pos: platform.Point{X: 120.5, Y: 14}, Time: 42 * time.Millisecond},
 }
 

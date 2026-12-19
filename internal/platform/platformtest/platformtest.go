@@ -165,7 +165,7 @@ func (s *session) run(setup func(), h func(w platform.Window, e platform.Event))
 			} else {
 				switch e.(type) {
 				case platform.WakeEvent, platform.SettingsEvent, platform.NotificationEvent, platform.TrayEvent,
-					platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent:
+					platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent, platform.MediaSessionEvent:
 				default:
 					s.t.Errorf("window-scoped event %T delivered with a nil window", e)
 				}
@@ -1044,6 +1044,15 @@ func testIntegration(s *session) {
 		})
 		if err := d.SetAppMenu(nil, nil); err != nil && !errors.Is(err, platform.ErrUnsupported) {
 			s.t.Errorf("SetAppMenu(nil, nil) = %v", err)
+		}
+		// The media session (contract v20, ADR-340): none is set, so as not
+		// to take the user's media keys.
+		s.expectPanic("SetMediaSession with a rate of -1", func() { _ = d.SetMediaSession(&platform.MediaSession{Rate: -1}) })
+		s.expectPanic("SetMediaSession with an artwork that is no image", func() {
+			_ = d.SetMediaSession(&platform.MediaSession{Artwork: []byte("<svg/>")})
+		})
+		if err := d.SetMediaSession(nil); err != nil && !errors.Is(err, platform.ErrUnsupported) {
+			s.t.Errorf("SetMediaSession(nil) = %v", err)
 		}
 		// The trash: only paths that never reach the OS's trash.
 		if err := d.MoveToTrash("dev.telaui.relative"); !errors.Is(err, fs.ErrInvalid) {

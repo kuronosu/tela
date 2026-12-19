@@ -251,6 +251,21 @@ type Desktop interface {
 	// An invalid job panics ([CheckPrintJob]). See "Printing" in the
 	// package documentation.
 	Print(job PrintJob, done func(PrintResult, error)) error
+
+	// --- Platform contract v20 (ADR-340; mediasession.go). ---
+
+	// SetMediaSession shows what the app plays in the OS's media controls
+	// and gives it the media keys; what the user asks with them arrives as
+	// app-scoped MediaSessionEvents. An app has one session: each call
+	// replaces it, and nil ends it (it ends when Run returns too).
+	// Calling it with the values the OS has already, or with a position
+	// playback has reached since, does nothing; otherwise only what
+	// changed is sent. UI thread; it does not wait for the OS's answer
+	// beyond the first call. ErrUnsupported where the system has no media
+	// controls (no session bus, Windows before 10, macOS before 10.12.2).
+	// An invalid session panics ([CheckMediaSession]). See "Media
+	// session" in the package documentation.
+	SetMediaSession(s *MediaSession) error
 }
 
 // FileFilter is one entry of a file dialog's type list.
@@ -735,6 +750,12 @@ func (UnsupportedDesktop) ClearRecentDocuments(app HandlerApp) error {
 // Print checks its arguments and returns ErrUnsupported.
 func (UnsupportedDesktop) Print(job PrintJob, done func(PrintResult, error)) error {
 	CheckPrintJob(job, done != nil)
+	return ErrUnsupported
+}
+
+// SetMediaSession checks s and returns ErrUnsupported.
+func (UnsupportedDesktop) SetMediaSession(s *MediaSession) error {
+	CheckMediaSession(s)
 	return ErrUnsupported
 }
 

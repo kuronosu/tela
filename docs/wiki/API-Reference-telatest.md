@@ -13,9 +13,12 @@ This page is generated from the doc comments of the package; the same text is on
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`AccentColor`](#func-accentcolor) · [`Active`](#func-active) · [`ActiveDescendant`](#func-activedescendant) · [`AllowDev`](#func-allowdev) · [`Allowed`](#func-allowed) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`AriaSnapshot`](#func-ariasnapshot) · [`Backdrop`](#func-backdrop) · [`ByClass`](#func-byclass) · [`ByRole`](#func-byrole) · [`ByTestID`](#func-bytestid) · [`ByText`](#func-bytext) · [`Carrying`](#func-carrying) · [`CheckDamage`](#func-checkdamage) · [`Checked`](#func-checked) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ClientDecorations`](#func-clientdecorations) · [`ColorScheme`](#func-colorscheme) · [`Controls`](#func-controls) · [`Current`](#func-current) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Delay`](#func-delay) · [`Dev`](#func-dev) · [`DisableRules`](#func-disablerules) · [`Disabled`](#func-disabled) · [`DragFiles`](#func-dragfiles) · [`DragHTML`](#func-draghtml) · [`DragPNG`](#func-dragpng) · [`DragText`](#func-dragtext) · [`DragType`](#func-dragtype) · [`Exact`](#func-exact) · [`Exclude`](#func-exclude) · [`Expanded`](#func-expanded) · [`FixedSize`](#func-fixedsize) · [`Focused`](#func-focused) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`Fullscreen`](#func-fullscreen) · [`HasClass`](#func-hasclass) · [`HasName`](#func-hasname) · [`HasPopup`](#func-haspopup) · [`HasRange`](#func-hasrange) · [`HasText`](#func-hastext) · [`HasValue`](#func-hasvalue) · [`Hidden`](#func-hidden) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`Invalid`](#func-invalid) · [`LayoutJSON`](#func-layoutjson) · [`MaxSize`](#func-maxsize) · [`Maximized`](#func-maximized) · [`MinSize`](#func-minsize) · [`Minimized`](#func-minimized) · [`Modifiers`](#func-modifiers) · [`Monitors`](#func-monitors) · [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`MouseBack`](#func-mouseback) · [`MouseForward`](#func-mouseforward) · [`NewFakeFence`](#func-newfakefence) · [`NewFakeTextureDevice`](#func-newfaketexturedevice) · [`NoActiveDescendant`](#func-noactivedescendant) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`Pressed`](#func-pressed) · [`ReducedMotion`](#func-reducedmotion) · [`Render`](#func-render) · [`Right`](#func-right) · [`RootClass`](#func-rootclass) · [`Rules`](#func-rules) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Selected`](#func-selected) · [`Size`](#func-size) · [`Sort`](#func-sort) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`Steps`](#func-steps) · [`TempDesktopDirs`](#func-tempdesktopdirs) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Tolerance`](#func-tolerance) · [`Transparent`](#func-transparent) · [`WithRules`](#func-withrules) · [`WithTags`](#func-withtags) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
+- [Functions](#functions): [`AccentColor`](#func-accentcolor) · [`Active`](#func-active) · [`ActiveDescendant`](#func-activedescendant) · [`AllowDev`](#func-allowdev) · [`Allowed`](#func-allowed) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`AriaSnapshot`](#func-ariasnapshot) · [`Backdrop`](#func-backdrop) · [`ByClass`](#func-byclass) · [`ByRole`](#func-byrole) · [`ByTestID`](#func-bytestid) · [`ByText`](#func-bytext) · [`Carrying`](#func-carrying) · [`CheckDamage`](#func-checkdamage) · [`Checked`](#func-checked) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ClientDecorations`](#func-clientdecorations) · [`ColorScheme`](#func-colorscheme) · [`Controls`](#func-controls) · [`Current`](#func-current) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Delay`](#func-delay) · [`Dev`](#func-dev) · [`DisableRules`](#func-disablerules) · [`Disabled`](#func-disabled) · [`DragFiles`](#func-dragfiles) · [`DragHTML`](#func-draghtml) · [`DragPNG`](#func-dragpng) · [`DragText`](#func-dragtext) · [`DragType`](#func-dragtype) · [`Exact`](#func-exact) · [`Exclude`](#func-exclude) · [`Expanded`](#func-expanded) · [`FixedSize`](#func-fixedsize) · [`Focused`](#func-focused) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`Fullscreen`](#func-fullscreen) · [`HasClass`](#func-hasclass) · [`HasName`](#func-hasname) · [`HasPopup`](#func-haspopup) · [`HasRange`](#func-hasrange) · [`HasText`](#func-hastext) · [`HasValue`](#func-hasvalue) · [`Hidden`](#func-hidden) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`Invalid`](#func-invalid) · [`LayoutJSON`](#func-layoutjson) · [`MaxSize`](#func-maxsize) · [`Maximized`](#func-maximized) · [`MinSize`](#func-minsize) · [`Minimized`](#func-minimized) · [`Modifiers`](#func-modifiers) · [`Monitors`](#func-monitors) · [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`MouseBack`](#func-mouseback) · [`MouseForward`](#func-mouseforward) · [`NewFakeFence`](#func-newfakefence) · [`NewFakeTextureDevice`](#func-newfaketexturedevice) · [`NoActiveDescendant`](#func-noactivedescendant) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`Pressed`](#func-pressed) · [`ReducedMotion`](#func-reducedmotion) · [`Render`](#func-render) · [`Right`](#func-right) · [`RootClass`](#func-rootclass) · [`Rules`](#func-rules) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Selected`](#func-selected) · [`Size`](#func-size) · [`Sort`](#func-sort) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`Steps`](#func-steps) · [`TempDesktopDirs`](#func-tempdesktopdirs) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Tolerance`](#func-tolerance) · [`Transparent`](#func-transparent) · [`WithAudioDevices`](#func-withaudiodevices) · [`WithRules`](#func-withrules) · [`WithTags`](#func-withtags) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
 - [Types](#types)
-  - [`type App`](#type-app): [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`ActiveDrag`](#func-app-activedrag) · [`Advance`](#func-app-advance) · [`AnswerFileDialog`](#func-app-answerfiledialog) · [`AnswerMessage`](#func-app-answermessage) · [`AnswerPrintDialog`](#func-app-answerprintdialog) · [`AppMenuBar`](#func-app-appmenubar) · [`AppMenuItems`](#func-app-appmenuitems) · [`AriaGolden`](#func-app-ariagolden) · [`AriaSnapshot`](#func-app-ariasnapshot) · [`AriaSnapshotNodes`](#func-app-ariasnapshotnodes) · [`AriaSnapshotSources`](#func-app-ariasnapshotsources) · [`AskForFileDefaults`](#func-app-askforfiledefaults) · [`Audit`](#func-app-audit) · [`Backdrop`](#func-app-backdrop) · [`BackendStrings`](#func-app-backendstrings) · [`Blocked`](#func-app-blocked) · [`BlockedBy`](#func-app-blockedby) · [`Blocks`](#func-app-blocks) · [`Bounds`](#func-app-bounds) · [`BringToFront`](#func-app-bringtofront) · [`CancelDrag`](#func-app-canceldrag) · [`CaptionDrags`](#func-app-captiondrags) · [`ChooseAppMenuItem`](#func-app-chooseappmenuitem) · [`ChooseMenuItem`](#func-app-choosemenuitem) · [`ChoosePopupItem`](#func-app-choosepopupitem) · [`ClearAccentColor`](#func-app-clearaccentcolor) · [`Click`](#func-app-click) · [`ClickAt`](#func-app-clickat) · [`ClickNotification`](#func-app-clicknotification) · [`ClickNotificationAction`](#func-app-clicknotificationaction) · [`ClickTray`](#func-app-clicktray) · [`ClickTrayItem`](#func-app-clicktrayitem) · [`Clipboard`](#func-app-clipboard) · [`Close`](#func-app-close) · [`Closed`](#func-app-closed) · [`ComponentOf`](#func-app-componentof) · [`Components`](#func-app-components) · [`Count`](#func-app-count) · [`Cursor`](#func-app-cursor) · [`DefaultsAsked`](#func-app-defaultsasked) · [`DismissNotification`](#func-app-dismissnotification) · [`DismissPopupMenu`](#func-app-dismisspopupmenu) · [`Document`](#func-app-document) · [`DoubleClick`](#func-app-doubleclick) · [`Drag`](#func-app-drag) · [`DragBy`](#func-app-dragby) · [`DragFromTo`](#func-app-dragfromto) · [`DragTo`](#func-app-dragto) · [`DragToWindow`](#func-app-dragtowindow) · [`DropData`](#func-app-dropdata) · [`DropFiles`](#func-app-dropfiles) · [`DropOn`](#func-app-dropon) · [`DropOutside`](#func-app-dropoutside) · [`Expect`](#func-app-expect) · [`ExpectAccessible`](#func-app-expectaccessible) · [`ExpectAria`](#func-app-expectaria) · [`ExpectClosed`](#func-app-expectclosed) · [`ExpectCount`](#func-app-expectcount) · [`ExpectFocused`](#func-app-expectfocused) · [`ExpectIdle`](#func-app-expectidle) · [`ExpectNoText`](#func-app-expectnotext) · [`ExpectNoWindow`](#func-app-expectnowindow) · [`ExpectQuit`](#func-app-expectquit) · [`ExpectReleases`](#func-app-expectreleases) · [`ExpectRole`](#func-app-expectrole) · [`ExpectRunning`](#func-app-expectrunning) · [`ExpectText`](#func-app-expecttext) · [`ExpectTitle`](#func-app-expecttitle) · [`ExpectValue`](#func-app-expectvalue) · [`ExpectWindowCount`](#func-app-expectwindowcount) · [`ExpectWindowState`](#func-app-expectwindowstate) · [`FailSecrets`](#func-app-failsecrets) · [`FailShortcuts`](#func-app-failshortcuts) · [`FailSurfaces`](#func-app-failsurfaces) · [`FailTrash`](#func-app-failtrash) · [`FileDialogs`](#func-app-filedialogs) · [`Fill`](#func-app-fill) · [`Film`](#func-app-film) · [`Focus`](#func-app-focus) · [`Frames`](#func-app-frames) · [`GlobalShortcuts`](#func-app-globalshortcuts) · [`Golden`](#func-app-golden) · [`GoldenPages`](#func-app-goldenpages) · [`GoldenScales`](#func-app-goldenscales) · [`HasQuit`](#func-app-hasquit) · [`HitAt`](#func-app-hitat) · [`HitRegions`](#func-app-hitregions) · [`HoldAppEntry`](#func-app-holdappentry) · [`HoldAssociation`](#func-app-holdassociation) · [`Hover`](#func-app-hover) · [`HoverDrag`](#func-app-hoverdrag) · [`InjectLaunch`](#func-app-injectlaunch) · [`LastWindow`](#func-app-lastwindow) · [`LayoutJSON`](#func-app-layoutjson) · [`LayoutJSONOf`](#func-app-layoutjsonof) · [`LeaveDrag`](#func-app-leavedrag) · [`LongPress`](#func-app-longpress) · [`MainWindow`](#func-app-mainwindow) · [`Maximize`](#func-app-maximize) · [`Measure`](#func-app-measure) · [`MenuBar`](#func-app-menubar) · [`MessageBoxes`](#func-app-messageboxes) · [`Minimize`](#func-app-minimize) · [`Modal`](#func-app-modal) · [`MouseDown`](#func-app-mousedown) · [`MouseMove`](#func-app-mousemove) · [`MouseUp`](#func-app-mouseup) · [`MoveWindow`](#func-app-movewindow) · [`NodeLocator`](#func-app-nodelocator) · [`NodeOf`](#func-app-nodeof) · [`Notifications`](#func-app-notifications) · [`Now`](#func-app-now) · [`OpenedURLs`](#func-app-openedurls) · [`PDF`](#func-app-pdf) · [`Pages`](#func-app-pages) · [`Parent`](#func-app-parent) · [`Pending`](#func-app-pending) · [`PixelAt`](#func-app-pixelat) · [`Placement`](#func-app-placement) · [`PopupMenus`](#func-app-popupmenus) · [`Press`](#func-app-press) · [`PressShortcut`](#func-app-pressshortcut) · [`PrintDialogPage`](#func-app-printdialogpage) · [`PrintDialogs`](#func-app-printdialogs) · [`RecentDocuments`](#func-app-recentdocuments) · [`RegisteredApps`](#func-app-registeredapps) · [`Registrations`](#func-app-registrations) · [`ReleaseShortcut`](#func-app-releaseshortcut) · [`RequestClose`](#func-app-requestclose) · [`RequestQuit`](#func-app-requestquit) · [`Resize`](#func-app-resize) · [`ResizeStarts`](#func-app-resizestarts) · [`Restore`](#func-app-restore) · [`RunTask`](#func-app-runtask) · [`Screenshot`](#func-app-screenshot) · [`Scroll`](#func-app-scroll) · [`ScrollAt`](#func-app-scrollat) · [`Scrollables`](#func-app-scrollables) · [`SelectedText`](#func-app-selectedtext) · [`SetAccentColor`](#func-app-setaccentcolor) · [`SetClipboard`](#func-app-setclipboard) · [`SetCompositing`](#func-app-setcompositing) · [`SetDarkMode`](#func-app-setdarkmode) · [`SetDefaultHandler`](#func-app-setdefaulthandler) · [`SetFullscreen`](#func-app-setfullscreen) · [`SetHighContrast`](#func-app-sethighcontrast) · [`SetReducedMotion`](#func-app-setreducedmotion) · [`SetScale`](#func-app-setscale) · [`SetShortcutStatus`](#func-app-setshortcutstatus) · [`SetShortcutUnassigned`](#func-app-setshortcutunassigned) · [`SetStartsAtLogin`](#func-app-setstartsatlogin) · [`SetStoredSecret`](#func-app-setstoredsecret) · [`SetTextScale`](#func-app-settextscale) · [`SetTitleBarControls`](#func-app-settitlebarcontrols) · [`StartDrag`](#func-app-startdrag) · [`StartsAtLogin`](#func-app-startsatlogin) · [`Stats`](#func-app-stats) · [`StepTexture`](#func-app-steptexture) · [`StoredSecret`](#func-app-storedsecret) · [`SubmitTexture`](#func-app-submittexture) · [`TakesInput`](#func-app-takesinput) · [`Tap`](#func-app-tap) · [`Tasks`](#func-app-tasks) · [`TestIDOf`](#func-app-testidof) · [`Texture`](#func-app-texture) · [`TextureSize`](#func-app-texturesize) · [`TextureStats`](#func-app-texturestats) · [`Title`](#func-app-title) · [`TitleBar`](#func-app-titlebar) · [`Trashed`](#func-app-trashed) · [`Tray`](#func-app-tray) · [`Trays`](#func-app-trays) · [`Type`](#func-app-type) · [`Unmaximize`](#func-app-unmaximize) · [`Unsupported`](#func-app-unsupported) · [`WaitFor`](#func-app-waitfor) · [`WaitForWindow`](#func-app-waitforwindow) · [`Window`](#func-app-window) · [`WindowAt`](#func-app-windowat) · [`WindowMenus`](#func-app-windowmenus) · [`WindowSize`](#func-app-windowsize) · [`WindowState`](#func-app-windowstate) · [`Windows`](#func-app-windows)
+  - [`type App`](#type-app): [`Mount`](#func-mount) · [`MountApp`](#func-mountapp) · [`MountFunc`](#func-mountfunc) · [`ActiveDrag`](#func-app-activedrag) · [`Advance`](#func-app-advance) · [`AnswerFileDialog`](#func-app-answerfiledialog) · [`AnswerMessage`](#func-app-answermessage) · [`AnswerPrintDialog`](#func-app-answerprintdialog) · [`AppMenuBar`](#func-app-appmenubar) · [`AppMenuItems`](#func-app-appmenuitems) · [`AriaGolden`](#func-app-ariagolden) · [`AriaSnapshot`](#func-app-ariasnapshot) · [`AriaSnapshotNodes`](#func-app-ariasnapshotnodes) · [`AriaSnapshotSources`](#func-app-ariasnapshotsources) · [`AskForFileDefaults`](#func-app-askforfiledefaults) · [`Audio`](#func-app-audio) · [`Audit`](#func-app-audit) · [`Backdrop`](#func-app-backdrop) · [`BackendStrings`](#func-app-backendstrings) · [`Blocked`](#func-app-blocked) · [`BlockedBy`](#func-app-blockedby) · [`Blocks`](#func-app-blocks) · [`Bounds`](#func-app-bounds) · [`BringToFront`](#func-app-bringtofront) · [`CancelDrag`](#func-app-canceldrag) · [`CaptionDrags`](#func-app-captiondrags) · [`ChooseAppMenuItem`](#func-app-chooseappmenuitem) · [`ChooseMenuItem`](#func-app-choosemenuitem) · [`ChoosePopupItem`](#func-app-choosepopupitem) · [`ClearAccentColor`](#func-app-clearaccentcolor) · [`Click`](#func-app-click) · [`ClickAt`](#func-app-clickat) · [`ClickNotification`](#func-app-clicknotification) · [`ClickNotificationAction`](#func-app-clicknotificationaction) · [`ClickTray`](#func-app-clicktray) · [`ClickTrayItem`](#func-app-clicktrayitem) · [`Clipboard`](#func-app-clipboard) · [`Close`](#func-app-close) · [`Closed`](#func-app-closed) · [`ComponentOf`](#func-app-componentof) · [`Components`](#func-app-components) · [`Count`](#func-app-count) · [`Cursor`](#func-app-cursor) · [`DefaultsAsked`](#func-app-defaultsasked) · [`DismissNotification`](#func-app-dismissnotification) · [`DismissPopupMenu`](#func-app-dismisspopupmenu) · [`Document`](#func-app-document) · [`DoubleClick`](#func-app-doubleclick) · [`Drag`](#func-app-drag) · [`DragBy`](#func-app-dragby) · [`DragFromTo`](#func-app-dragfromto) · [`DragTo`](#func-app-dragto) · [`DragToWindow`](#func-app-dragtowindow) · [`DropData`](#func-app-dropdata) · [`DropFiles`](#func-app-dropfiles) · [`DropOn`](#func-app-dropon) · [`DropOutside`](#func-app-dropoutside) · [`Expect`](#func-app-expect) · [`ExpectAccessible`](#func-app-expectaccessible) · [`ExpectAria`](#func-app-expectaria) · [`ExpectClosed`](#func-app-expectclosed) · [`ExpectCount`](#func-app-expectcount) · [`ExpectFocused`](#func-app-expectfocused) · [`ExpectIdle`](#func-app-expectidle) · [`ExpectNoText`](#func-app-expectnotext) · [`ExpectNoWindow`](#func-app-expectnowindow) · [`ExpectQuit`](#func-app-expectquit) · [`ExpectReleases`](#func-app-expectreleases) · [`ExpectRole`](#func-app-expectrole) · [`ExpectRunning`](#func-app-expectrunning) · [`ExpectText`](#func-app-expecttext) · [`ExpectTitle`](#func-app-expecttitle) · [`ExpectValue`](#func-app-expectvalue) · [`ExpectWindowCount`](#func-app-expectwindowcount) · [`ExpectWindowState`](#func-app-expectwindowstate) · [`FailSecrets`](#func-app-failsecrets) · [`FailShortcuts`](#func-app-failshortcuts) · [`FailSurfaces`](#func-app-failsurfaces) · [`FailTrash`](#func-app-failtrash) · [`FileDialogs`](#func-app-filedialogs) · [`Fill`](#func-app-fill) · [`Film`](#func-app-film) · [`Focus`](#func-app-focus) · [`Frames`](#func-app-frames) · [`GlobalShortcuts`](#func-app-globalshortcuts) · [`Golden`](#func-app-golden) · [`GoldenPages`](#func-app-goldenpages) · [`GoldenScales`](#func-app-goldenscales) · [`HasQuit`](#func-app-hasquit) · [`HitAt`](#func-app-hitat) · [`HitRegions`](#func-app-hitregions) · [`HoldAppEntry`](#func-app-holdappentry) · [`HoldAssociation`](#func-app-holdassociation) · [`Hover`](#func-app-hover) · [`HoverDrag`](#func-app-hoverdrag) · [`InjectLaunch`](#func-app-injectlaunch) · [`LastWindow`](#func-app-lastwindow) · [`LayoutJSON`](#func-app-layoutjson) · [`LayoutJSONOf`](#func-app-layoutjsonof) · [`LeaveDrag`](#func-app-leavedrag) · [`LongPress`](#func-app-longpress) · [`MainWindow`](#func-app-mainwindow) · [`Maximize`](#func-app-maximize) · [`Measure`](#func-app-measure) · [`MediaSession`](#func-app-mediasession) · [`MenuBar`](#func-app-menubar) · [`MessageBoxes`](#func-app-messageboxes) · [`Minimize`](#func-app-minimize) · [`Modal`](#func-app-modal) · [`MouseDown`](#func-app-mousedown) · [`MouseMove`](#func-app-mousemove) · [`MouseUp`](#func-app-mouseup) · [`MoveWindow`](#func-app-movewindow) · [`NodeLocator`](#func-app-nodelocator) · [`NodeOf`](#func-app-nodeof) · [`Notifications`](#func-app-notifications) · [`Now`](#func-app-now) · [`OpenedURLs`](#func-app-openedurls) · [`PDF`](#func-app-pdf) · [`Pages`](#func-app-pages) · [`Parent`](#func-app-parent) · [`Pending`](#func-app-pending) · [`PixelAt`](#func-app-pixelat) · [`Placement`](#func-app-placement) · [`PopupMenus`](#func-app-popupmenus) · [`Press`](#func-app-press) · [`PressShortcut`](#func-app-pressshortcut) · [`PrintDialogPage`](#func-app-printdialogpage) · [`PrintDialogs`](#func-app-printdialogs) · [`RecentDocuments`](#func-app-recentdocuments) · [`RegisteredApps`](#func-app-registeredapps) · [`Registrations`](#func-app-registrations) · [`ReleaseShortcut`](#func-app-releaseshortcut) · [`RequestClose`](#func-app-requestclose) · [`RequestQuit`](#func-app-requestquit) · [`Resize`](#func-app-resize) · [`ResizeStarts`](#func-app-resizestarts) · [`Restore`](#func-app-restore) · [`RunTask`](#func-app-runtask) · [`Screenshot`](#func-app-screenshot) · [`Scroll`](#func-app-scroll) · [`ScrollAt`](#func-app-scrollat) · [`Scrollables`](#func-app-scrollables) · [`SeekMedia`](#func-app-seekmedia) · [`SelectedText`](#func-app-selectedtext) · [`SendMediaAction`](#func-app-sendmediaaction) · [`SetAccentColor`](#func-app-setaccentcolor) · [`SetClipboard`](#func-app-setclipboard) · [`SetCompositing`](#func-app-setcompositing) · [`SetDarkMode`](#func-app-setdarkmode) · [`SetDefaultHandler`](#func-app-setdefaulthandler) · [`SetFullscreen`](#func-app-setfullscreen) · [`SetHighContrast`](#func-app-sethighcontrast) · [`SetMediaVolume`](#func-app-setmediavolume) · [`SetReducedMotion`](#func-app-setreducedmotion) · [`SetScale`](#func-app-setscale) · [`SetShortcutStatus`](#func-app-setshortcutstatus) · [`SetShortcutUnassigned`](#func-app-setshortcutunassigned) · [`SetStartsAtLogin`](#func-app-setstartsatlogin) · [`SetStoredSecret`](#func-app-setstoredsecret) · [`SetTextScale`](#func-app-settextscale) · [`SetTitleBarControls`](#func-app-settitlebarcontrols) · [`StartDrag`](#func-app-startdrag) · [`StartsAtLogin`](#func-app-startsatlogin) · [`Stats`](#func-app-stats) · [`StepTexture`](#func-app-steptexture) · [`StoredSecret`](#func-app-storedsecret) · [`SubmitTexture`](#func-app-submittexture) · [`TakesInput`](#func-app-takesinput) · [`Tap`](#func-app-tap) · [`Tasks`](#func-app-tasks) · [`TestIDOf`](#func-app-testidof) · [`Texture`](#func-app-texture) · [`TextureSize`](#func-app-texturesize) · [`TextureStats`](#func-app-texturestats) · [`Title`](#func-app-title) · [`TitleBar`](#func-app-titlebar) · [`Trashed`](#func-app-trashed) · [`Tray`](#func-app-tray) · [`Trays`](#func-app-trays) · [`Type`](#func-app-type) · [`Unmaximize`](#func-app-unmaximize) · [`Unsupported`](#func-app-unsupported) · [`WaitFor`](#func-app-waitfor) · [`WaitForWindow`](#func-app-waitforwindow) · [`Window`](#func-app-window) · [`WindowAt`](#func-app-windowat) · [`WindowMenus`](#func-app-windowmenus) · [`WindowSize`](#func-app-windowsize) · [`WindowState`](#func-app-windowstate) · [`Windows`](#func-app-windows)
+  - [`type Audio`](#type-audio): [`AddDevice`](#func-audio-adddevice) · [`DenyMicrophone`](#func-audio-denymicrophone) · [`Devices`](#func-audio-devices) · [`RemoveDevice`](#func-audio-removedevice) · [`SetDefaultDevice`](#func-audio-setdefaultdevice) · [`Sounds`](#func-audio-sounds) · [`Speak`](#func-audio-speak)
+  - [`type AudioDevice`](#type-audiodevice)
+  - [`type AudioFormat`](#type-audioformat): [`Check`](#func-format-check) · [`Duration`](#func-format-duration) · [`Frames`](#func-format-frames)
   - [`type AuditOption`](#type-auditoption): [`DisableRules`](#func-disablerules) · [`Exclude`](#func-exclude) · [`WithRules`](#func-withrules) · [`WithTags`](#func-withtags)
   - [`type ClickOption`](#type-clickoption): [`Delay`](#func-delay) · [`MouseBack`](#func-mouseback) · [`MouseForward`](#func-mouseforward) · [`Right`](#func-right)
   - [`type Component`](#type-component)
@@ -37,11 +40,12 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type HitRegion`](#type-hitregion): [`String`](#func-hitregion-string)
   - [`type Hook`](#type-hook)
   - [`type Locator`](#type-locator): [`ByClass`](#func-byclass) · [`ByRole`](#func-byrole) · [`ByTestID`](#func-bytestid) · [`ByText`](#func-bytext) · [`Filter`](#func-locator-filter) · [`Nth`](#func-locator-nth) · [`String`](#func-locator-string)
+  - [`type MediaSession`](#type-mediasession)
   - [`type MenuItem`](#type-menuitem)
   - [`type MessageBox`](#type-messagebox)
   - [`type ModifiersOption`](#type-modifiersoption): [`Modifiers`](#func-modifiers)
   - [`type Notification`](#type-notification)
-  - [`type Option`](#type-option): [`AccentColor`](#func-accentcolor) · [`AllowDev`](#func-allowdev) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`Backdrop`](#func-backdrop) · [`CheckDamage`](#func-checkdamage) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ColorScheme`](#func-colorscheme) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Dev`](#func-dev) · [`FixedSize`](#func-fixedsize) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`MaxSize`](#func-maxsize) · [`MinSize`](#func-minsize) · [`Monitors`](#func-monitors) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`ReducedMotion`](#func-reducedmotion) · [`RootClass`](#func-rootclass) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Size`](#func-size) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Transparent`](#func-transparent) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
+  - [`type Option`](#type-option): [`AccentColor`](#func-accentcolor) · [`AllowDev`](#func-allowdev) · [`AlwaysOnTop`](#func-alwaysontop) · [`AppID`](#func-appid) · [`Backdrop`](#func-backdrop) · [`CheckDamage`](#func-checkdamage) · [`ClassAliases`](#func-classaliases) · [`ClassicScrollbars`](#func-classicscrollbars) · [`ColorScheme`](#func-colorscheme) · [`Dark`](#func-dark) · [`Debug`](#func-debug) · [`DebugClock`](#func-debugclock) · [`Dev`](#func-dev) · [`FixedSize`](#func-fixedsize) · [`Fonts`](#func-fonts) · [`Frameless`](#func-frameless) · [`FromApp`](#func-fromapp) · [`HighContrast`](#func-highcontrast) · [`Hyphenation`](#func-hyphenation) · [`Icon`](#func-icon) · [`InstantScroll`](#func-instantscroll) · [`Instrument`](#func-instrument) · [`MaxSize`](#func-maxsize) · [`MinSize`](#func-minsize) · [`Monitors`](#func-monitors) · [`NoCompositing`](#func-nocompositing) · [`NoDev`](#func-nodev) · [`NoServerDecorations`](#func-noserverdecorations) · [`NoSettle`](#func-nosettle) · [`OnClose`](#func-onclose) · [`OnQuit`](#func-onquit) · [`Placement`](#func-placement) · [`PlatformKeys`](#func-platformkeys) · [`PreferNativeMenus`](#func-prefernativemenus) · [`ReducedMotion`](#func-reducedmotion) · [`RootClass`](#func-rootclass) · [`Scale`](#func-scale) · [`Screen`](#func-screen) · [`Size`](#func-size) · [`StartHidden`](#func-starthidden) · [`StartLaunch`](#func-startlaunch) · [`TextScale`](#func-textscale) · [`Theme`](#func-theme) · [`ThemeTransitions`](#func-themetransitions) · [`Timeout`](#func-timeout) · [`Title`](#func-title) · [`TitleBar`](#func-titlebar) · [`TitleBarControls`](#func-titlebarcontrols) · [`TitleBarOverlay`](#func-titlebaroverlay) · [`Transparent`](#func-transparent) · [`WithAudioDevices`](#func-withaudiodevices) · [`WithTextureDevice`](#func-withtexturedevice) · [`WithUnsupported`](#func-withunsupported)
   - [`type Pending`](#type-pending): [`String`](#func-pending-string)
   - [`type PendingKind`](#type-pendingkind): [`String`](#func-pendingkind-string)
   - [`type PopupMenu`](#type-popupmenu)
@@ -50,6 +54,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Registration`](#type-registration)
   - [`type Rendering`](#type-rendering)
   - [`type Rule`](#type-rule): [`Rules`](#func-rules)
+  - [`type Sound`](#type-sound): [`Duration`](#func-sound-duration) · [`Peak`](#func-sound-peak)
   - [`type State`](#type-state): [`ActiveDescendant`](#func-activedescendant) · [`Checked`](#func-checked) · [`Controls`](#func-controls) · [`Current`](#func-current) · [`Disabled`](#func-disabled) · [`Expanded`](#func-expanded) · [`Focused`](#func-focused) · [`HasName`](#func-hasname) · [`HasPopup`](#func-haspopup) · [`HasRange`](#func-hasrange) · [`HasValue`](#func-hasvalue) · [`Invalid`](#func-invalid) · [`NoActiveDescendant`](#func-noactivedescendant) · [`Pressed`](#func-pressed) · [`Selected`](#func-selected) · [`Sort`](#func-sort)
   - [`type Stats`](#type-stats)
   - [`type TextOption`](#type-textoption): [`Exact`](#func-exact)
@@ -158,6 +163,21 @@ app.Golden("game.png")
 ```
 
 The frames that settling runs for other work move it too, as they move the animations.
+
+### Sound
+
+Each app plays and captures on a fake speaker and microphone of its own (ADR-339), whose time is the app's clock: [`App.Advance`](#func-app-advance) plays, and what is heard does not depend on how fast the machine decodes it. [`App.Audio`](#func-app-audio) has what was heard, feeds the microphone, plugs devices in and out, and denies the permission; [`WithAudioDevices`](#func-withaudiodevices) mounts the app in a computer with others, or without sound.
+
+```go
+app.Click(telatest.ByRole("button", "Play"))
+app.Advance(2 * time.Second)
+app.ExpectText("0:02")
+if !app.Audio().Sounds()[0].Playing {
+    t.Error("the song does not play")
+}
+```
+
+Settling does not wait for a player that plays, and does not move the clock for it; it is named by [`PendingSound`](#type-pendingkind) and counts for [`App.ExpectIdle`](#func-app-expectidle). The waits of the expectations do, so one that a song does not meet plays it to its end. Settling does wait for the files of the players, and not for the data of an audio.Stream, which the test may control.
 
 ### The clock
 
@@ -569,6 +589,22 @@ AskForFileDefaults plays Windows' rule for file types: while it is on, desktop.M
 app.AskForFileDefaults(true)
 r, _ := desktop.MakeDefault(desktop.FileType(".note", "application/x-notes-note", "Notes"))
 // r == desktop.DefaultAsked
+```
+
+#### func (*App) Audio
+
+```go
+func (a *App) Audio() *Audio
+```
+
+Audio returns the app's sound card. It is the app's own: parallel tests do not hear each other, and nothing is heard outside.
+
+```go
+app.Click(telatest.ByRole("button", "Play"))
+app.Advance(2 * time.Second)
+if s := app.Audio().Sounds(); len(s) != 1 || !s[0].Playing {
+    t.Error("the song does not play")
+}
 ```
 
 #### func (*App) Audit
@@ -1618,6 +1654,14 @@ fmt.Println("builds:", st.Builds, "frames:", st.Frames > 0)
 // Output: builds: 1 frames: true
 ```
 
+#### func (*App) MediaSession
+
+```go
+func (a *App) MediaSession() *MediaSession
+```
+
+MediaSession returns the app's media session after settling the app, nil when it has none.
+
 #### func (*App) MenuBar
 
 ```go
@@ -2121,6 +2165,14 @@ func (a *App) Scrollables() []uint64
 
 Scrollables returns the scroll containers of the window a user can scroll (overflow auto or scroll, with content that overflows), as the identities of their elements ([`App.AriaSnapshotNodes`](#func-app-ariasnapshotnodes); [`App.NodeLocator`](#func-app-nodelocator) turns one into a locator), the largest visible area first; hidden ones and those wholly outside the window are left out. It is for tools that scroll "the page" without naming an element, as `tela mcp`'s scroll does; tests scroll the container they mean with [`App.Scroll`](#func-app-scroll).
 
+#### func (*App) SeekMedia
+
+```go
+func (a *App) SeekMedia(pos time.Duration)
+```
+
+SeekMedia moves the playback position of the app's media session to pos as the user does in the OS's media controls, and settles the app. It fails the test when the app has no session or handles no seek.
+
 #### func (*App) SelectedText
 
 ```go
@@ -2128,6 +2180,18 @@ func (a *App) SelectedText() string
 ```
 
 SelectedText returns the text selected in the window outside text fields, as copying it gives it (what getSelection().toString() returns in a browser), "" when nothing is selected, after settling the app (under [`NoSettle`](#func-nosettle), handling only the work due). Select text with [`App.DragFromTo`](#func-app-dragfromto), double and triple clicks, or Ctrl+A ([`App.Press`](#func-app-press)); a text field's selection is its own ([`App.ExpectValue`](#func-app-expectvalue) and the field's ref).
+
+#### func (*App) SendMediaAction
+
+```go
+func (a *App) SendMediaAction(action string)
+```
+
+SendMediaAction asks action of the app's media session as the user does with a media key or the OS's media controls, and settles the app: "play", "pause", "toggle" (the play/pause key), "stop", "nexttrack", "previoustrack", "seekforward", "seekbackward" (both by the app's own step) or "raise". Where the app handles "play" and "pause", "toggle" is the one that applies, as on every OS. [`App.SeekMedia`](#func-app-seekmedia) goes to a position. It fails the test when the app has no session or does not handle the action.
+
+```go
+app.SendMediaAction("toggle")
+```
 
 #### func (*App) SetAccentColor
 
@@ -2191,6 +2255,14 @@ func (a *App) SetHighContrast(high bool)
 ```
 
 SetHighContrast changes whether the system asks for high contrast: the contrast-more: variants apply and tela.UseHighContrast reports it.
+
+#### func (*App) SetMediaVolume
+
+```go
+func (a *App) SetMediaVolume(volume float64)
+```
+
+SetMediaVolume sets the volume of the app's media session as the user does with the volume of the OS's media controls (only MPRIS has one; the others never send it), from 0 to 1, and settles the app. It fails the test when the app has no session or its session has no volume.
 
 #### func (*App) SetReducedMotion
 
@@ -2715,6 +2787,147 @@ for _, w := range app.Windows() {
 }
 ```
 
+### type Audio
+
+```go
+type Audio struct {
+    // contains filtered or unexported fields
+}
+```
+
+Audio is the sound card of an app under test ([`App.Audio`](#func-app-audio)): what its speakers play, what its microphone hears, and the devices there are.
+
+#### func (*Audio) AddDevice
+
+```go
+func (s *Audio) AddDevice(d AudioDevice)
+```
+
+AddDevice plugs a device in. Its ID is what matters: a zero Format is 48 kHz, stereo for a speaker and mono for a microphone. One with Default, and the first of its kind, becomes the default.
+
+#### func (*Audio) DenyMicrophone
+
+```go
+func (s *Audio) DenyMicrophone(deny bool)
+```
+
+DenyMicrophone makes the system refuse the microphone to the app (audio.ErrPermission) when it opens it, or not any more.
+
+#### func (*Audio) Devices
+
+```go
+func (s *Audio) Devices() []AudioDevice
+```
+
+Devices returns the devices of the computer, as audio.Devices does: at first a speaker ("speakers") and a microphone ("microphone"), or those of [`WithAudioDevices`](#func-withaudiodevices).
+
+#### func (*Audio) RemoveDevice
+
+```go
+func (s *Audio) RemoveDevice(id string)
+```
+
+RemoveDevice unplugs a device. What plays on it goes on in the default one; without any, it stops with audio.ErrNoDevice.
+
+#### func (*Audio) SetDefaultDevice
+
+```go
+func (s *Audio) SetDefaultDevice(id string)
+```
+
+SetDefaultDevice makes a device the default one, as the user does in the system's settings. What plays on the default device moves to it.
+
+#### func (*Audio) Sounds
+
+```go
+func (s *Audio) Sounds() []Sound
+```
+
+Sounds returns what the app played, a [`Sound`](#type-sound) for each stream in the order they were opened, closed ones included. A player opens one when it is first played, and another for each source. It does not move the clock, as other queries may: Samples is what was heard up to now.
+
+#### func (*Audio) Speak
+
+```go
+func (s *Audio) Speak(samples []float32)
+```
+
+Speak makes the microphone hear samples, interleaved in the format of the stream that the app captures (that of the microphone, 48 kHz mono, unless the app asks for another), and moves the clock for as long as they last. It waits until the app captures. Without it the microphone hears silence.
+
+```go
+app.Click(telatest.ByRole("button", "Record"))
+app.Audio().Speak(voice)
+app.Click(telatest.ByRole("button", "Stop"))
+```
+
+### type AudioDevice
+
+```go
+type AudioDevice = device.Info
+```
+
+AudioDevice is audio.Device, a speaker or a microphone.
+
+`AudioDevice` is an alias of `device.Info`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Info struct {
+    // ID names the device in [Config], the same on every start of the app
+    // where the system has such a name.
+    ID string
+    // Name is its name for people, in the system's language.
+    Name string
+    // Input tells a microphone from a speaker.
+    Input bool
+    // Default is set for the device that a stream with no Device uses.
+    Default bool
+    // Format is the device's own format.
+    Format pcm.Format
+}
+```
+
+### type AudioFormat
+
+```go
+type AudioFormat = pcm.Format
+```
+
+AudioFormat is audio.Format, the rate and the channels of samples.
+
+`AudioFormat` is an alias of `pcm.Format`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Format struct {
+    // Rate is the number of frames per second.
+    Rate int
+    // Channels is the number of samples per frame, 1 to [MaxChannels].
+    Channels int
+}
+```
+
+#### func (Format) Check
+
+```go
+func (f Format) Check() error
+```
+
+Check returns an error unless f can be played: 1 to \[MaxChannels\] channels at 1,000 to 768,000 Hz.
+
+#### func (Format) Duration
+
+```go
+func (f Format) Duration(frames int64) time.Duration
+```
+
+Duration returns how long frames last, rounded down to a nanosecond. What is longer than a [`time.Duration`](https://pkg.go.dev/time#Duration) can say, which only a damaged file claims to be, is the longest one.
+
+#### func (Format) Frames
+
+```go
+func (f Format) Frames(d time.Duration) int64
+```
+
+Frames returns how many whole frames d holds.
+
 ### type AuditOption
 
 ```go
@@ -2905,6 +3118,10 @@ const (
     // Printing: desktop.Print (its done gets the error), as on Linux
     // without the portal's printing.
     Printing
+    // MediaSessions: audio.UseMediaSession (and the platform's
+    // SetMediaSession), as on a Linux session without a session bus or a
+    // Windows before 10: the hook does nothing.
+    MediaSessions
 )
 ```
 
@@ -3606,6 +3823,37 @@ func (l Locator) String() string
 
 String describes the locator the way Playwright does.
 
+### type MediaSession
+
+```go
+type MediaSession struct {
+    // AppName is the player's name ("": the app ID).
+    AppName              string
+    Title, Artist, Album string
+    // Artwork is the cover, a PNG or JPEG file.
+    Artwork []byte
+    // State is "none", "paused" or "playing".
+    State string
+    // Duration is 0 when it is unknown. Position is the one the OS shows
+    // now, which moves with the app's clock while State is "playing", at
+    // Rate. After a pause it is right to a few milliseconds, the fade of the
+    // sound: compare it with some margin.
+    Duration, Position time.Duration
+    Rate               float64
+    // Actions are the ones the app handles, named as SendMediaAction
+    // takes them.
+    Actions []string
+    // Volume is the app's volume, from 0 to 1, when HasVolume.
+    HasVolume bool
+    Volume    float64
+    // Updates counts the changes the app sent to the OS since the session
+    // began. Playing on is none.
+    Updates int
+}
+```
+
+MediaSession is the app's media session as the OS's media controls have it. Its strings are the web's names.
+
 ### type MenuItem
 
 ```go
@@ -4199,6 +4447,14 @@ app := telatest.Mount(t, Widget{}, telatest.Transparent(), telatest.Size(360, 24
 app.Golden("widget.png") // a PNG with alpha: the card and its shadow
 ```
 
+#### func WithAudioDevices
+
+```go
+func WithAudioDevices(devices ...AudioDevice) Option
+```
+
+WithAudioDevices mounts the app in a computer with these audio devices instead of a speaker and a microphone: with none, one without sound. See [`Audio.AddDevice`](#func-audio-adddevice) for their fields.
+
 #### func WithTextureDevice
 
 ```go
@@ -4315,6 +4571,12 @@ const (
     // [App.ExpectIdle]; settling does not wait for it, and [App.Advance] runs
     // its frames.
     PendingCanvas
+    // PendingSound: a player of package audio that plays, or an output or
+    // input of it that runs. It counts for [App.ExpectIdle]: the sound card
+    // and the decoder run. Settling does not wait for it, and [App.Advance]
+    // plays it. A paused player is not pending; one that waits for the data of
+    // its source is named as [PendingGo], which is not counted.
+    PendingSound
 )
 ```
 
@@ -4438,6 +4700,45 @@ func Rules() []Rule
 ```
 
 Rules lists the rules of the audit with their IDs, impacts and tags, in the order a run reports them.
+
+### type Sound
+
+```go
+type Sound struct {
+    // Name is its name in the system's volume mixer: audio.Name's, or the title
+    // of the recording or of the app.
+    Name string
+    // Device is the ID of the device it plays on.
+    Device string
+    // Format is the format of Samples.
+    Format AudioFormat
+    // Playing is whether its stream runs. A player's is stopped while it is
+    // paused, and after its end.
+    Playing bool
+    // Samples is what the speaker played, interleaved, the silence of the
+    // moments in which there was nothing to play included: the last 30
+    // seconds of it. The time in which the stream was stopped is not there.
+    Samples []float32
+}
+```
+
+Sound is what an app played through one stream: that of an audio.Player, or an audio.Output.
+
+#### func (Sound) Duration
+
+```go
+func (s Sound) Duration() time.Duration
+```
+
+Duration is how long Samples lasts.
+
+#### func (Sound) Peak
+
+```go
+func (s Sound) Peak() float64
+```
+
+Peak is the highest level of Samples, 0 for silence and 1 for full scale.
 
 ### type State
 

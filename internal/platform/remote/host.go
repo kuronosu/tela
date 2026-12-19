@@ -141,6 +141,8 @@ type Host struct {
 	instances map[string]bool // app IDs the backend claimed for the children
 	// appMenu is the app menu bar set on the backend (appmenu.go).
 	appMenu hostAppMenu
+	// media is the media session set on the backend (mediasession.go).
+	media hostMedia
 	// lastActive is the child that became active last: the next build
 	// replaces it, and its start takes over its startup dialogs
 	// (reload.go).
@@ -541,7 +543,7 @@ func (h *Host) HandleEvent(w platform.Window, e platform.Event) {
 		}
 		return
 	case platform.NotificationEvent, platform.TrayEvent, platform.ShortcutEvent, platform.LaunchEvent,
-		platform.AppMenuEvent, platform.QuitRequestedEvent:
+		platform.AppMenuEvent, platform.QuitRequestedEvent, platform.MediaSessionEvent:
 		h.appEvent(e)
 		return
 	case platform.ShortcutStatusEvent:
@@ -736,6 +738,9 @@ func (h *Host) routeApp(e platform.Event) {
 	if c := h.active; c != nil {
 		if se, ok := e.(platform.ShortcutEvent); ok && !h.holdsShortcut(c, se.ID) {
 			return // a shortcut this build did not register
+		}
+		if me, ok := e.(platform.MediaSessionEvent); ok && !h.holdsMedia(c, me.Action) {
+			return
 		}
 		c.sendEvent(0, e)
 	} else if fn := h.opts.OnUnhandled; fn != nil {
@@ -1326,6 +1331,8 @@ type Child struct {
 	notes []platform.NotificationID
 	// appMenu is the app menu bar it set (appmenu.go), nil before any.
 	appMenu *appMenuBar
+	// media is the media session it set (mediasession.go), nil without one.
+	media *platform.MediaSession
 	// Its start (reload.go): from is the build it replaces (whose startup
 	// dialogs it takes over), startDialogs the dialogs it asked for while
 	// starting; firstSeen, its first frame came; startEnd, the host time

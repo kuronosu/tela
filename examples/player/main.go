@@ -1,20 +1,22 @@
-// Command player is a music player built on package kit: a card with cover
-// art, title, artist, a seek bar (kit.Slider), previous/play/next buttons
-// (kit.Button with kit.Tooltip), a mute kit.Toggle with a volume kit.Slider,
-// and a queue of tracks (kit.Card, a kit.Button per row).
+// Command player is a music player built on package kit that plays real
+// sound with package audio: a card with cover art, title, artist, a seek bar
+// (kit.Slider), previous/play/next buttons (kit.Button with kit.Tooltip), a mute
+// kit.Toggle with a volume kit.Slider, and a queue of tracks (kit.Card, a
+// kit.Button per row). It plays six short pieces of its own, in Opus, Ogg
+// Vorbis, MP3 and FLAC, and the files of the user's, which join the queue from
+// the "Open files" button or dropped on the window; audio.UseMediaSession puts
+// it in the system's media controls and answers the media keys.
 //
-// The progress is driven by a goroutine ticker through tela.UseValue (see
-// Transport): the seek bar is a kit.Slider whose ValueSource is that Value,
-// so every tick repaints its knob and range without building or laying out
-// a single component. The time label is an h.TextFn of a second Value that
-// changes once per second. Dragging the bar stores each position in the same
-// Value, which costs a repaint as well.
+// The progress is the audio.Player's CurrentTime, a tela.Value: the seek bar is
+// a kit.Slider whose ValueSource is that Value, so every tick of the sound
+// repaints its knob and range without building a single component (see
+// Transport). Dragging the bar seeks the player.
 //
-// The look is kit's default style with the dark color scheme forced (a
-// player is a dark app: App.ColorScheme) and the theme's tokens, so the
-// colors are bg-card, text-muted-foreground and the like; the cover art and
-// the violet accents are the example's own. Click or drag the bar to seek,
-// click a queue row to play it. The icons are Lucide's (examples/player/icons).
+// It starts paused, and never plays by itself. The look is kit's default style
+// with the dark color scheme forced (a player is a dark app: App.ColorScheme)
+// and the theme's tokens, so the colors are bg-card, text-muted-foreground and
+// the like; the cover art and the violet accents are the example's own. The
+// icons are Lucide's (examples/player/icons).
 //
 // `tela snapshot ./examples/player` renders it without a window.
 package main
@@ -26,8 +28,8 @@ import (
 )
 
 // Player is the page: the player card and, from the lg breakpoint, the
-// queue next to it, over a soft radial glow. StartAt is how many seconds
-// into the first track the player starts (a prop that seeds its state, as
+// queue next to it, over a soft radial glow. StartAt is how many seconds into
+// the first track the player starts, paused (a prop that seeds its state, as
 // in the preview below).
 type Player struct {
 	StartAt float64
@@ -37,17 +39,54 @@ func (p Player) Build() tela.Node { return page(useTransport(p.StartAt)) }
 
 // page is the content of the player for a transport.
 func page(tr *Transport) tela.Node {
-	return kit.StyleProvider{Style: playerStyle, Children: Div(
+	return kit.StyleProvider{Style: playerStyle, Children: DropZone{Tr: tr}}
+}
+
+// DropZone is the whole window, which takes the files that are dropped on it
+// and adds them to the queue; the ring says that a drag of files is over it.
+type DropZone struct{ Tr *Transport }
+
+func (z DropZone) Build() tela.Node {
+	tr := z.Tr
+	over, setOver := tela.UseState(0) // drags over the window, which enter and leave in pairs
+	accepts := func(dt *tela.DataTransfer) bool { return dt.Has("Files") }
+	ring := ""
+	if over > 0 {
+		ring = "ring-4 ring-inset ring-violet-400/50"
+	}
+	return Div(
 		Class("flex min-h-screen items-center justify-center gap-6 overflow-hidden",
-			"bg-background bg-radial-[at_25%_15%] from-violet-950/70 to-background to-70% px-6 py-3 text-foreground"),
+			"bg-background bg-radial-[at_25%_15%] from-violet-950/70 to-background to-70% px-6 py-3 text-foreground", ring),
+		OnDragEnter(func(e tela.DragEvent) {
+			if accepts(e.DataTransfer) {
+				setOver.Update(func(n int) int { return n + 1 })
+			}
+		}),
+		OnDragOver(func(e tela.DragEvent) {
+			if accepts(e.DataTransfer) {
+				e.PreventDefault() // accept: the drop comes here
+			}
+		}),
+		OnDragLeave(func(e tela.DragEvent) {
+			if accepts(e.DataTransfer) {
+				setOver.Update(func(n int) int { return max(n-1, 0) })
+			}
+		}),
+		OnDrop(func(e tela.DragEvent) {
+			setOver.Set(0)
+			if files := e.DataTransfer.Files(); len(files) > 0 {
+				tr.Add(files)
+			}
+		}),
 		NowPlaying{Tr: tr},
 		Queue{Tr: tr},
-	)}
+	)
 }
 
 // Preview is the screen of `tela snapshot` and `tela inspect`: the player
-// a minute and 24 seconds into the first track.
-func Preview() tela.Component { return Player{StartAt: 84} }
+// fourteen seconds into the first track, paused: the example never plays by
+// itself.
+func Preview() tela.Component { return Player{StartAt: 14} }
 
 var theme = kit.Theme()
 
