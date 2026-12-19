@@ -15,6 +15,7 @@
 - [Internationalization](Internationalization)
 - [Icons](Icons)
 - [Canvas](Canvas)
+- [Audio](Audio)
 - [Aria](Aria)
 - [Kit](Kit)
 - [Windows and Desktop](Windows-and-Desktop)
@@ -32,6 +33,7 @@
 - [package h](API-Reference-h)
 - [package aria](API-Reference-aria)
 - [package desktop](API-Reference-desktop)
+- [package audio](API-Reference-audio)
 - [package telatest](API-Reference-telatest)
 - [package kit](API-Reference-kit)
 

@@ -46,7 +46,8 @@
 // KeyEvent, IMEEvent, IMESessionEvent, WindowStateEvent, DragEvent,
 // DragDoneEvent, MenuEvent, AccessibilityEvent, AccessActionEvent,
 // CaptionClickEvent, and the app-scoped NotificationEvent, TrayEvent, ShortcutEvent,
-// ShortcutStatusEvent, LaunchEvent, QuitRequestedEvent and AppMenuEvent.
+// ShortcutStatusEvent, LaunchEvent, QuitRequestedEvent, AppMenuEvent and
+// MediaSessionEvent.
 //
 // # Threading
 //
@@ -811,6 +812,10 @@
 // for a [PrintJob], a PDF and the pages rasterized on demand (see
 // "Printing"). Remote protocol 21 carries it.
 //
+// Contract v20 (ADR-340) adds [Desktop.SetMediaSession] and
+// [MediaSessionEvent]: what the app plays in the OS's media controls, and
+// the media keys (see "Media session"). Remote protocol 22 carries them.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
@@ -1136,6 +1141,44 @@
 //     dialogs, with the job recorded; RenderPrintPage calls its Render.
 //     Remote (protocol 21): the host's backend prints; the host's Render
 //     asks the child for each band.
+//
+// # Media session
+//
+// [Desktop.SetMediaSession] tells the OS what the app plays, after the
+// web's Media Session: a [MediaSession] with the metadata, the state, the
+// position and the actions the app handles. The OS shows it with its media
+// controls and sends the media keys to the app that played last; what the
+// user asks for arrives as an app-scoped [MediaSessionEvent], which changes
+// nothing by itself: the app plays, pauses or seeks, and sets the session
+// again. An app has one session, for as long as it plays: nil ends it, and
+// so does the end of Run.
+//
+//   - The position is sent with the time it was read and the rate, and the
+//     OS counts on. A session is set at a change (a track, a pause, a seek),
+//     never per tick; setting it with nothing new is cheap, since backends
+//     send only what [MediaSession.Changes] finds (a position within a
+//     quarter of a second of the one the OS counts is no change).
+//   - What each OS can ask for differs, and the app's actions too, so
+//     every backend turns a request into an event with
+//     [MediaSession.Event], [MediaSession.SeekBy] and
+//     [MediaSession.SeekTo]: a play/pause key reaches an app that handles
+//     MediaPlay and MediaPause only, a dragged position one that only
+//     seeks by steps.
+//   - Linux (Wayland and X11, freedesktop): an MPRIS 2 player on the
+//     session bus. The only one with MediaRaise, MediaSetVolume and the
+//     volume. No session bus: ErrUnsupported.
+//   - Win32: the SystemMediaTransportControls of the backend's hidden
+//     window, so that no window of the app has to stay open. Windows
+//     before 10, or Wine: ErrUnsupported.
+//   - Cocoa: MPNowPlayingInfoCenter and MPRemoteCommandCenter, macOS
+//     10.12.2 and later.
+//   - Headless: Backend.MediaSession gives the session, and InjectApp
+//     sends an event.
+//   - Remote: the host holds the session, so it stays while the child is
+//     restarted; the next child's replaces it.
+//
+// The code is reached from SetMediaSession alone on every OS, so that the
+// linker leaves it out of an app that never calls it.
 //
 // # Trash
 //

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -72,6 +73,14 @@ func (d Desktop) IsZero() bool { return d.h == nil }
 // Services returns the backend's desktop services.
 func (d Desktop) Services() platform.Desktop { return d.h.backend.Desktop() }
 
+// Now is the backend's clock, the one MediaSession.At and the times of the
+// events are on.
+func (d Desktop) Now() time.Duration { return d.h.backend.Now() }
+
+// Post runs f on the UI thread, in order with the state updates of the main
+// window, which lasts as long as the app. Safe from any goroutine.
+func (d Desktop) Post(f func()) { d.h.tree.enqueue(update{post: f}) }
+
 // Ended reports whether the app's loop is over (the backend must not be
 // called).
 func (d Desktop) Ended() bool { return d.h.ended }
@@ -114,7 +123,7 @@ func (d Desktop) PlatformWindow(w WindowHandle) platform.Window {
 
 // Listen calls f with every app-scoped event of the backend
 // (platform.NotificationEvent, TrayEvent, ShortcutEvent, AppMenuEvent,
-// ShortcutStatusEvent, LaunchEvent), on the UI thread,
+// ShortcutStatusEvent, LaunchEvent, MediaSessionEvent), on the UI thread,
 // until stop is called. The listeners run in the order they were added;
 // one added or stopped while an event is delivered takes effect with the
 // next event.

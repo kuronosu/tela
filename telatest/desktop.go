@@ -85,6 +85,10 @@ const (
 	// Printing: desktop.Print (its done gets the error), as on Linux
 	// without the portal's printing.
 	Printing
+	// MediaSessions: audio.UseMediaSession (and the platform's
+	// SetMediaSession), as on a Linux session without a session bus or a
+	// Windows before 10: the hook does nothing.
+	MediaSessions
 )
 
 // Unsupported makes the headless desktop lack the given services from now
@@ -145,8 +149,10 @@ func headlessServices(services []DesktopService) ([]headless.Service, error) {
 			hs = append(hs, headless.ServiceRecentDocuments)
 		case Printing:
 			hs = append(hs, headless.ServicePrint)
+		case MediaSessions:
+			hs = append(hs, headless.ServiceMediaSession)
 		default:
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments or Printing", s)
+			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing or MediaSessions", s)
 		}
 	}
 	return hs, nil

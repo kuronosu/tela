@@ -113,6 +113,7 @@ type Desktop struct {
 	tokens         uint64            // portal request handle tokens
 	lastNote       platform.NotificationID
 	lastTray       platform.TrayID
+	media          *mediaPlayer // the media session's player (mpris.go), nil without one
 
 	// mu guards what godbus goroutines touch too.
 	mu       sync.Mutex
@@ -147,6 +148,8 @@ type Desktop struct {
 type item struct {
 	fn func()
 	ev platform.Event
+	// ok, when set, tells at the delivery whether ev still holds.
+	ok func() bool
 }
 
 var _ platform.Desktop = (*Desktop)(nil)
@@ -202,13 +205,13 @@ func (d *Desktop) Dispatch() {
 	for _, it := range items {
 		if it.fn != nil {
 			d.opts.Post(it.fn)
-		} else {
+		} else if it.ok == nil || it.ok() {
 			d.opts.Event(it.ev)
 		}
 	}
 }
 
-// Close removes the tray icons and closes the D-Bus connections. Pending
+// Close removes the tray icons, ends the media session and closes the D-Bus connections. Pending
 // dialog callbacks are never called. Later calls return
 // platform.ErrUnsupported. UI thread; idempotent.
 func (d *Desktop) Close() {
@@ -225,6 +228,10 @@ func (d *Desktop) Close() {
 	d.mu.Unlock()
 	for _, t := range trays {
 		t.close()
+	}
+	if d.media != nil {
+		d.media.close()
+		d.media = nil
 	}
 	d.closeIntegration()
 	if d.pre != nil {

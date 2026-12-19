@@ -76,9 +76,12 @@ type Backend struct {
 	// printJobs are the jobs of the print dialogs in dialogs, by token,
 	// whose Render the host asks for (print.go).
 	printJobs map[uint32]platform.PrintJob
-	handlers  map[string]func([]byte) ([]byte, error)
-	ran       bool
-	lost      error // why the connection ended; Run returns it
+	// media is the media session the host has from this child
+	// (mediasession.go). UI thread only.
+	media    *platform.MediaSession
+	handlers map[string]func([]byte) ([]byte, error)
+	ran      bool
+	lost     error // why the connection ended; Run returns it
 }
 
 var _ platform.Backend = (*Backend)(nil)
@@ -522,9 +525,14 @@ func checkHostEvent(id uint32, ev platform.Event) error {
 	switch e := ev.(type) {
 	case platform.SettingsEvent, platform.NotificationEvent, platform.TrayEvent,
 		platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent,
-		platform.QuitRequestedEvent, platform.AppMenuEvent:
+		platform.QuitRequestedEvent, platform.AppMenuEvent, platform.MediaSessionEvent:
 		if id != 0 {
 			return fmt.Errorf("remote: app-scoped %T for window %d", ev, id)
+		}
+		if me, ok := ev.(platform.MediaSessionEvent); ok {
+			if p := platform.CheckMediaSessionEvent(me); p != "" {
+				return fmt.Errorf("remote: invalid MediaSessionEvent: %s", p)
+			}
 		}
 		return nil
 	case platform.WakeEvent:

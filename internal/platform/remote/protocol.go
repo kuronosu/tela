@@ -63,7 +63,9 @@ import (
 //   - 20: platform contract v18 (ADR-317): FrameEvent.Refresh.
 //   - 21: platform contract v19 (ADR-327; print.go): Desktop.Print, and
 //     the host's requests for the bands of the pages it prints.
-const ProtocolVersion = 21
+//   - 22: platform contract v20 (ADR-340; mediasession.go):
+//     SetMediaSession and MediaSessionEvent.
+const ProtocolVersion = 22
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -399,6 +401,8 @@ const (
 	evAccessAction
 	// Version 11 (ADR-252).
 	evCaptionClick
+	// Version 22 (ADR-340).
+	evMediaSession
 )
 
 // event encodes ev. It panics on an event type it does not know, which
@@ -541,6 +545,12 @@ func (e *enc) event(ev platform.Event) {
 		e.u8(evCaptionClick)
 		e.point(ev.Pos)
 		e.dur(ev.Time)
+	case platform.MediaSessionEvent:
+		e.u8(evMediaSession)
+		e.u16(uint16(ev.Action))
+		e.dur(ev.Position)
+		e.dur(ev.Offset)
+		e.f64(ev.Volume)
 	default:
 		panic(fmt.Sprintf("remote: no wire encoding for event %T; add one to protocol.go", ev))
 	}
@@ -668,6 +678,8 @@ func (d *dec) event() platform.Event {
 		}
 	case evCaptionClick:
 		return platform.CaptionClickEvent{Pos: d.point(), Time: d.dur()}
+	case evMediaSession:
+		return platform.MediaSessionEvent{Action: platform.MediaAction(d.u16()), Position: d.dur(), Offset: d.dur(), Volume: d.f64()}
 	default:
 		if d.err == nil {
 			d.err = fmt.Errorf("remote: unknown event tag %d", tag)

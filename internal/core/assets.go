@@ -324,6 +324,30 @@ func findAsset(u, p string, fss []fs.FS) (*imageAsset, error) {
 	return nil, fmt.Errorf("image %q not found as %q in the registered asset file systems (tela.Assets, searched in order: %s); paths are relative to their roots", u, p, strings.Join(names, ", "))
 }
 
+// OpenAsset opens a file of the registered file systems that is not an image
+// (package audio), with the paths of url() and SrcPath.
+func OpenAsset(name string) (fs.File, error) {
+	p, err := assetPath(name)
+	if err != nil {
+		return nil, fmt.Errorf("%q is not a path of tela.Assets: write it relative to the root of a registered file system, without \"..\" and without a scheme", name)
+	}
+	assets.mu.Lock()
+	fss := append([]fs.FS(nil), assets.fss...)
+	assets.mu.Unlock()
+	names := make([]string, len(fss))
+	for i, fsys := range fss {
+		f, err := fsys.Open(p)
+		if !errors.Is(err, fs.ErrNotExist) {
+			return f, err
+		}
+		names[i] = describeFS(fsys)
+	}
+	if len(fss) == 0 {
+		return nil, fmt.Errorf("%q: no file system is registered; call tela.Assets(fsys) from an init function with the one that holds it: %w", name, fs.ErrNotExist)
+	}
+	return nil, fmt.Errorf("%q is not in the registered file systems (tela.Assets: %s); paths are relative to their roots: %w", name, strings.Join(names, ", "), fs.ErrNotExist)
+}
+
 // decodeImage decodes PNG, JPEG, GIF (first frame) and WebP data,
 // recognized by their signatures.
 func decodeImage(data []byte) (image.Image, error) {

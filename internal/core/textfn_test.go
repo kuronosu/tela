@@ -59,6 +59,9 @@ func TestTextFnUnchangedTextDoesNotLayOut(t *testing.T) {
 	if d := work(s0, tr.Stats()); d.Shapes != 0 || d.Breaks != 0 || d.Builds != 0 {
 		t.Errorf("an unchanged text did work: %+v", d)
 	}
+	if n := tr.Stats().LaidOut - s0.LaidOut; n != 0 {
+		t.Errorf("an unchanged text laid out %d boxes", n)
+	}
 	if tr.Dirty() {
 		t.Error("an unchanged text left the tree dirty")
 	}

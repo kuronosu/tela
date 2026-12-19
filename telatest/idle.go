@@ -99,6 +99,12 @@ const (
 	// [App.ExpectIdle]; settling does not wait for it, and [App.Advance] runs
 	// its frames.
 	PendingCanvas
+	// PendingSound: a player of package audio that plays, or an output or
+	// input of it that runs. It counts for [App.ExpectIdle]: the sound card
+	// and the decoder run. Settling does not wait for it, and [App.Advance]
+	// plays it. A paused player is not pending; one that waits for the data of
+	// its source is named as [PendingGo], which is not counted.
+	PendingSound
 )
 
 var pendingKindNames = [...]string{
@@ -108,6 +114,7 @@ var pendingKindNames = [...]string{
 	PendingDebug: "debug overlay", PendingLongPress: "long press", PendingCaret: "caret",
 	PendingTimer: "timer", PendingAutoscroll: "autoscroll", PendingAsync: "UseAsync", PendingGo: "UseGo",
 	PendingNextFrame: "NextFrame", PendingFence: "texture fence", PendingCanvas: "canvas",
+	PendingSound: "sound",
 }
 
 // String names the kind: "timer", "endless animation", "UseAsync".
@@ -220,7 +227,7 @@ func (a *App) pending() []Pending {
 			why = append(why, Pending{Kind: coreKinds[p.Kind], Window: title, What: p.What, In: p.In})
 		}
 	}
-	return why
+	return append(why, a.sh.audio.pending()...)
 }
 
 // asyncRuns names the UseAsync runs in flight in the trees of the app's

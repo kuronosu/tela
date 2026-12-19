@@ -237,18 +237,19 @@ func TestCounterLike(t *testing.T) {
 
 Recipes sit beside this file in `llms/`: `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read one when your task touches its area. `https://telaui.dev/llms-full.txt` is this file and every recipe in one.
 
-- [kit](llms/kit.md): the fields of every kit component, forms with errors, radio cards, selects, dialogs, menus, tables, toasts, calendars, customizing kit's look.
-- [settings-screen](llms/settings-screen.md): a whole settings screen to copy: sidebar shell, cards of switch rows, radio cards, select, Save with a toast.
-- [components](llms/components.md): struct and function components in depth, keyed lists, `VirtualList`, shortcuts, raw text fields, reducers and contexts, scroll to newest.
-- [styling](llms/styling.md): every supported class and variant with samples, what is not implemented, brand themes, aliases, colors in Go, fonts, icons.
-- [canvas](llms/canvas.md): charts, gauges, sketch pads and simulations drawn by a Go function with the browser's 2D context: when it draws, `Value`s, `RequestFrame`, hit testing, compositing, testing.
-- [animation](llms/animation.md): transitions, springs and tweens, drawers, enter and exit, layout animations, animated gradients, looking at motion.
-- [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparent windows and backdrops, file dialogs, message boxes, notifications, tray, settings, window placement, printing, PDF.
-- [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, links and file types, keyring secrets, trash, native menus, system contrast, text scale, accent.
-- [testing](llms/testing.md): `telatest` in full: locators, expectations, goldens, the clock, modifiers, idle checks, accessibility and layout audits.
-- [accessibility](llms/accessibility.md): roles, names and aria props, keyboard and focus, access keys, high contrast, `tela check` and `tela verify`.
-- [i18n](llms/i18n.md): translating, plurals, number, currency and date formatting, number skeletons, Tela's own texts, RTL, testing a locale.
-- [dev](llms/dev.md): `tela dev` reloads and kept state, `--debug` with Delve, DevTools, attaching an agent, `tela run` and `tela build`.
+- [kit](llms/kit.md): the fields of every kit component, forms with errors, radio cards, selects, dialogs, menus, tables, toasts, calendars, customizing its look.
+- [settings-screen](llms/settings-screen.md): a whole settings screen to copy: sidebar, switch rows, radio cards, select, Save with a toast.
+- [components](llms/components.md): struct and function components in depth, keyed lists, `VirtualList`, shortcuts, raw text fields, reducers, contexts, scroll to newest.
+- [styling](llms/styling.md): every supported class and variant, what is not implemented, brand themes, aliases, colors, fonts, icons.
+- [canvas](llms/canvas.md): charts, gauges, sketch pads and simulations drawn by a Go function with the browser's 2D context: when it draws, `Value`s, `RequestFrame`, hit testing, testing.
+- [audio](llms/audio.md): `UsePlayer` with a seek bar and volume, formats, media keys and now playing, synthesizing, recording, devices, testing.
+- [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
+- [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparent windows, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
+- [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, links and file types, secrets, trash, native menus, system contrast, text scale.
+- [testing](llms/testing.md): `telatest` in full: locators, expectations, goldens, the clock, modifiers, idle checks, audits.
+- [accessibility](llms/accessibility.md): roles, names and aria props, keyboard and focus, access keys, high contrast, `tela check`, `tela verify`.
+- [i18n](llms/i18n.md): translating, plurals, number, currency and date formatting, skeletons, Tela's own texts, RTL, testing a locale.
+- [dev](llms/dev.md): `tela dev` reloads and kept state, `--debug` with Delve, DevTools, attaching an agent, `tela run`, `tela build`.
 
 ## Common mistakes
 

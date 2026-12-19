@@ -16,8 +16,8 @@ func TestTextureNextFrameRefresh(t *testing.T) {
 	next := func() FrameTime {
 		t.Helper()
 		l := startTexLoop(a.tex, 1, nil)
-		waitingFrame(t, a.tex)
-		x.drain()
+		// NextFrame waits before the window hears of it: one drain may be early.
+		waitFor(t, "NextFrame to return", func() bool { x.drain(); return len(l.frames) == 1 })
 		ft := <-l.frames
 		if err := <-l.errs; err != nil {
 			t.Fatal(err)

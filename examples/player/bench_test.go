@@ -14,27 +14,25 @@ import (
 )
 
 // ticker is the player at 1416x846 and scale 2 (the window of the live
-// measurement, 2832x1692 device pixels) in a tree without a window, its
-// clock stopped: tick advances the progress by 0.1 s, runs the frame (a
-// layout of the bar and, once a second, a layout of the time label) and
-// brings the framebuffer to it (full: a full rasterization, the behavior
-// before damage tracking).
+// measurement, 2832x1692 device pixels) in a tree without a window, where no
+// sound plays: tick sets the player's CurrentTime ahead by 0.1 s, as the engine
+// does ten times a second, runs the frame (a layout of the bar and, once a
+// second, a layout of the time label) and brings the framebuffer to it (full: a
+// full rasterization, the behavior before damage tracking).
 type ticker struct {
-	t  *core.Tree
-	tr *Transport
-	fb *image.RGBA
-	r  raster.Renderer
+	t    *core.Tree
+	tr   *Transport
+	fb   *image.RGBA
+	r    raster.Renderer
+	time float64
 }
 
 func newTicker(tb testing.TB) *ticker {
-	old := tickEvery
-	tickEvery = time.Hour // no clock: the test ticks
-	tb.Cleanup(func() { tickEvery = old })
-	k := &ticker{t: core.NewTree(core.Config{}), fb: image.NewRGBA(image.Rect(0, 0, 2832, 1692))}
+	k := &ticker{t: core.NewTree(core.Config{}), fb: image.NewRGBA(image.Rect(0, 0, 2832, 1692)), time: 14}
 	k.t.SetViewport(gfx.Size{W: 1416, H: 846})
 	k.t.SetScale(2)
 	k.t.Mount(core.Component(func() tela.Node {
-		k.tr = useTransport(84)
+		k.tr = useTransport(14)
 		return page(k.tr)
 	}))
 	tb.Cleanup(k.t.Unmount)
@@ -53,7 +51,8 @@ func newTicker(tb testing.TB) *ticker {
 
 // tick returns the device pixels the tick rasterized.
 func (k *ticker) tick(full bool) int {
-	k.tr.advance(0.1)
+	k.time += 0.1
+	k.tr.Player.CurrentTime.Set(k.time) // what a tick of the engine does
 	k.t.Frame()
 	d := k.t.RasterizeFrame(k.fb, &k.r, full)
 	k.t.FlushEffects()
@@ -104,18 +103,17 @@ func TestTickRasterizesTheBar(t *testing.T) {
 	}
 }
 
-// TestTickDamage plays with the clock running fast and hovers the controls
+// TestTickDamage plays, ten ticks a second, and hovers the controls
 // at scale 2, checking every frame against a full rendering.
 //
 // Under -short only every fourth frame, and the last, is compared with a
 // full rendering (damagesample); every frame is still drawn incrementally.
 func TestTickDamage(t *testing.T) {
 	damagesample.Short(t, 4)
-	fast(t, 5*time.Millisecond, 10)
 	a := mount(t, windowW, windowH, Player{}, telatest.Scale(2), telatest.CheckDamage())
+	a.Click(playBtn)
 	for range 40 {
-		time.Sleep(3 * time.Millisecond)
-		a.Advance(16 * time.Millisecond)
+		a.Advance(100 * time.Millisecond)
 	}
 	a.Hover(telatest.ByRole("button", "Pause"))
 	a.Hover(seekBar)

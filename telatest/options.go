@@ -70,6 +70,8 @@ type config struct {
 	startAtLogin bool
 	// texDevice: WithTextureDevice.
 	texDevice *FakeTextureDevice
+	// audioDevices: WithAudioDevices (nil: a speaker and a microphone).
+	audioDevices *[]AudioDevice
 }
 
 func newConfig(opts []Option) config {
