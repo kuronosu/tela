@@ -1,8 +1,11 @@
 // Package link is what package video needs of package audio's player, which
 // it does not export (ADR-341): a video plays its sound on an audio.Player,
 // whose clock its frames follow, with a decoder of its own for the sound of
-// the container. Package audio sets the functions in its init; their values
-// are of its types, as any, since this package is below it.
+// the container. Package audio sets With, Streamed and Muted in its init, and
+// the functions that reach a player when it makes its first one (before
+// audio.UsePlayer returns it), so that an app that imports package audio and
+// plays nothing does not link the player; their values are of its types, as
+// any, since this package is below it.
 package link
 
 import (
@@ -33,7 +36,8 @@ var (
 	// of one Maker are equal when their src are.
 	With func(src any, m *Maker) any
 	// Open opens the data of an audio.Source on the goroutine of sys, as a
-	// player does.
+	// player does. It and the functions below but Muted are set by the first
+	// audio.UsePlayer.
 	Open func(src any, ctx context.Context, sys *system.System) (io.ReadCloser, error)
 	// Streamed reports whether an audio.Source is a Stream, which is read
 	// once.

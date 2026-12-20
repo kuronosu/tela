@@ -167,6 +167,7 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 	}
 	owner := core.CurrentOwner()
 	p := tela.UseOnce(func() *Player {
+		linkPlayer()
 		return &Player{owner: owner, volume: o.volume, muted: o.muted, fresh: true}
 	})
 	// The slots of the Values, whose pointers never change.
@@ -211,12 +212,21 @@ func systemOf(o core.Owner) *system.System {
 }
 
 // process returns the System of the process. An app that ends with a sound waits
-// for its fade.
-var process = sync.OnceValue(func() *system.System {
-	s := system.Process()
-	core.OnRunEnd(s.Rest)
-	return s
-})
+// for its fade. It is a function and not a sync.OnceValue variable: an init
+// that makes the closure would link the drivers into every app that imports
+// the package.
+func process() *system.System {
+	processOnce.Do(func() {
+		processSys = system.Process()
+		core.OnRunEnd(processSys.Rest)
+	})
+	return processSys
+}
+
+var (
+	processOnce sync.Once
+	processSys  *system.System
+)
 
 // load replaces the source.
 func (p *Player) load(src Source, o playerOptions) {
