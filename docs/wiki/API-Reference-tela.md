@@ -36,6 +36,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type CompositeOperation`](#type-compositeoperation): [`String`](#func-compositeoperation-string)
   - [`type CompositionEvent`](#type-compositionevent): [`DefaultPrevented`](#func-compositionevent-defaultprevented) · [`PreventDefault`](#func-compositionevent-preventdefault) · [`StopPropagation`](#func-compositionevent-stoppropagation)
   - [`type Context`](#type-context): [`CreateContext`](#func-createcontext) · [`Provider`](#func-context-provider)
+  - [`type D3DTexture`](#type-d3dtexture)
   - [`type DataTransfer`](#type-datatransfer): [`ClearData`](#func-datatransfer-cleardata) · [`Files`](#func-datatransfer-files) · [`Get`](#func-datatransfer-get) · [`GetData`](#func-datatransfer-getdata) · [`HTML`](#func-datatransfer-html) · [`Has`](#func-datatransfer-has) · [`Image`](#func-datatransfer-image) · [`Set`](#func-datatransfer-set) · [`SetData`](#func-datatransfer-setdata) · [`SetDragImage`](#func-datatransfer-setdragimage) · [`SetFiles`](#func-datatransfer-setfiles) · [`SetHTML`](#func-datatransfer-sethtml) · [`SetImage`](#func-datatransfer-setimage) · [`SetText`](#func-datatransfer-settext) · [`Text`](#func-datatransfer-text) · [`Types`](#func-datatransfer-types)
   - [`type DevState`](#type-devstate)
   - [`type Dispatcher`](#type-dispatcher): [`UseReducer`](#func-usereducer) · [`Dispatch`](#func-dispatcher-dispatch)
@@ -479,7 +480,8 @@ var (
     // component unmounted, or whose app quit.
     ErrTextureClosed = core.ErrTextureClosed
     // ErrTextureUnsupported is wrapped by the errors of Texture.Import for
-    // memory, formats and modifiers that cannot be shown, by those of
+    // memory, formats and modifiers that cannot be shown (a [D3DTexture]
+    // without Tela's GPU, or of another adapter), by those of
     // Texture.Submit for a buffer that only a GPU which is gone could read,
     // and by that of the fence of [SyncFile] where sync files do not exist.
     ErrTextureUnsupported = core.ErrTextureUnsupported
@@ -3691,6 +3693,83 @@ func (c *Context[T]) Provider(value T, children ...Child) Node
 ```
 
 Provider returns a node that gives value to the UseContext calls of its children's subtrees. It has no box: the children become children of the provider's parent, like a Fragment, and only Key is accepted as a prop.
+
+### type D3DTexture
+
+```go
+type D3DTexture = core.D3DTexture
+```
+
+D3DTexture is memory shared by a Direct3D texture on Windows, to import into a [`Texture`](#type-texture): the NT handle of a Direct3D 11 texture (IDXGIResource1::CreateSharedHandle of a texture made with D3D11_RESOURCE_MISC_SHARED_NTHANDLE and SHARED_KEYEDMUTEX, or SHARED) or of a Direct3D 12 committed resource (ID3D12Device::CreateSharedHandle, in a D3D12_HEAP_FLAG_SHARED heap), its size, its DXGI_FORMAT (B8G8R8A8_UNORM, R8G8B8A8_UNORM or their \_SRGB twins: the bytes are premultiplied sRGB whatever the twin), and the LUID of the adapter it was made on, which must be the one of Texture.Device:
+
+```go
+buf, err := tex.Import(tela.D3DTexture{
+    Handle: uintptr(handle), // IDXGIResource1::CreateSharedHandle
+    Width: 1280, Height: 720,
+    Format:     87, // DXGI_FORMAT_B8G8R8A8_UNORM
+    KeyedMutex: true,
+    Adapter:    tex.Device().LUID, // the D3D11 device was made on it
+})
+```
+
+The texture is a 2D one of one mip level, one array slice and one sample, bound as D3D11_BIND_SHADER_RESOURCE. Width, Height and Format must be its own: Tela cannot check them against it. The handle stays the application's: Import keeps nothing of it, and it may be closed once Import returned; the memory stays imported until the buffer is closed.
+
+Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Import in an effect or a goroutine: the GPU opens with the first window.
+
+With KeyedMutex, Tela acquires the texture's keyed mutex with Key before each of its reads and releases it with Key after them (VK_KHR_win32_keyed_mutex). The application releases it with Key (IDXGIKeyedMutex::ReleaseSync) once it drew the frame, before Submit, and acquires it again only after the frame's Release. Tela's GPU then waits for the application's, and so would the window's frame: the frame's [`Fence`](#type-fence) keeps it from waiting. A texture without a keyed mutex, and a Direct3D 12 resource, needs that Fence: Tela never reads its pixels before it signals. An ID3D11Fence or ID3D12Fence waited with an event does:
+
+```go
+// d3dFence is the event that the fence's SetEventOnCompletion signals
+// at the value that ends the frame.
+type d3dFence windows.Handle
+
+func (f d3dFence) Wait(ctx context.Context) error {
+    for {
+        r, err := windows.WaitForSingleObject(windows.Handle(f), 50)
+        switch {
+        case err != nil:
+            return err
+        case r == windows.WAIT_OBJECT_0:
+            return nil
+        case ctx.Err() != nil:
+            return ctx.Err()
+        }
+    }
+}
+```
+
+`D3DTexture` is an alias of `core.D3DTexture`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type D3DTexture struct {
+    // Handle is the NT handle (a HANDLE) of the shared texture:
+    // IDXGIResource1::CreateSharedHandle of a Direct3D 11 texture, or
+    // ID3D12Device::CreateSharedHandle of a Direct3D 12 committed resource.
+    // It stays the application's: Import keeps nothing of it, and it may be
+    // closed once Import returned.
+    Handle uintptr
+    // D3D12 says that Handle is of a Direct3D 12 resource; otherwise it is of
+    // a Direct3D 11 texture.
+    D3D12 bool
+    // Width and Height are the size of the texture in pixels, and Format its
+    // DXGI_FORMAT: B8G8R8A8_UNORM (87), R8G8B8A8_UNORM (28) or their _SRGB
+    // twins (91, 29).
+    Width, Height int
+    Format        uint32
+    // Opaque says that the alpha of its pixels means nothing: every pixel
+    // is opaque.
+    Opaque bool
+    // KeyedMutex says that the Direct3D 11 texture has a keyed mutex
+    // (D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX): Tela acquires it with Key
+    // before each of its reads and releases it with Key after them.
+    KeyedMutex bool
+    Key        uint64
+    // Adapter is the LUID of the adapter whose device made the texture, in
+    // the layout of TextureDevice.LUID: it must be the LUID of the device
+    // that draws the windows.
+    Adapter [8]byte
+}
+```
 
 ### type DataTransfer
 
@@ -7884,7 +7963,7 @@ Its methods are safe from any goroutine:
 
 - SubmitImage shows an \*image.RGBA, the pixels of a frame drawn by the CPU.
 - SubmitYUV shows a [`YUVFrame`](#type-yuvframe), the planes of a video decoder's frame, converted to RGB where they are drawn.
-- Import takes memory of the application's, a [`Dmabuf`](#type-dmabuf) or an [`IOSurface`](#type-iosurface), once per buffer, and Submit shows it as a frame: sampled by the GPU without a copy where Tela draws with one, copied otherwise. Submit's documentation says exactly what happens to a frame that arrives while another is pending: the latest finished frame wins.
+- Import takes memory of the application's, a [`Dmabuf`](#type-dmabuf), an [`IOSurface`](#type-iosurface) or a [`D3DTexture`](#type-d3dtexture), once per buffer, and Submit shows it as a frame: sampled by the GPU without a copy where Tela draws with one, copied otherwise. Submit's documentation says exactly what happens to a frame that arrives while another is pending: the latest finished frame wins.
 - Size and OnResize give the size in device pixels that a frame should have.
 - NextFrame blocks until the window starts its next frame, to render at its pace.
 - Device says which device to render on, and Stats counts the frames.
@@ -7955,7 +8034,7 @@ fmt.Println(app.PixelAt(80, 40))
 func (x *Texture) Device() TextureDevice
 ```
 
-Device describes the device that draws the app's windows. Without a GPU (a default build, or the CPU rasterizer chosen or fallen back to) it has no identity but MetalRegistryID, and its formats are those Import maps and copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and 'RGBA' on macOS, none on Windows. A GPU that imports nothing (Windows) has its identity alone.
+Device describes the device that draws the app's windows. Without a GPU (a default build, or the CPU rasterizer chosen or fallen back to) it has no identity but MetalRegistryID, and its formats are those Import maps and copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its identity alone.
 
 The GPU opens with the first window: call it in an effect or a goroutine, not in a build. The answer changes when the device is lost, or when the GPU failed for every window: ask again when Import or Submit returns an error that wraps ErrTextureUnsupported.
 
@@ -7967,13 +8046,13 @@ func (x *Texture) Import(m TextureMemory) (*TextureBuffer, error)
 
 Import imports memory that the application allocated, to submit it as frames (Submit): once per buffer, not per frame. The memory stays the application's, and Import keeps its own reference to it until the buffer is closed.
 
-A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. The GPU opens with the first window: a buffer imported before, in the first build, stays a mapped one, so import in an effect or a goroutine. An IOSurface is always copied so: no GPU of Tela's draws on macOS.
+A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. The GPU opens with the first window: a buffer imported before, in the first build, stays a mapped one, so import in an effect or a goroutine. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A D3DTexture is imported by the GPU alone: without it Import returns an error that wraps ErrTextureUnsupported.
 
 Import may be called from any goroutine, the UI thread included. It waits for the GPU's frame being drawn, if there is one, and for nothing else: not for the UI thread.
 
-A GPU may be lost while the app runs (its driver was reset). Nothing has to be imported again for linear buffers: they are mapped from then on. The others show nothing any more, and Submit returns an error that wraps ErrTextureUnsupported for them: ask Device again, and import buffers of a format it has.
+A GPU may be lost while the app runs (its driver was reset). Nothing has to be imported again for linear buffers: they are mapped from then on. The others, Direct3D textures included, show nothing any more, and Submit returns an error that wraps ErrTextureUnsupported for them: ask Device again, and import buffers of a format it has.
 
-It returns ErrTextureClosed once the component unmounted, an error that wraps ErrTextureUnsupported for memory that cannot be shown, which says what is, and another one for a Dmabuf that is wrong: a plane that ends beyond its descriptor's memory, a stride shorter than a row, a descriptor that is not a dma-buf.
+It returns ErrTextureClosed once the component unmounted, an error that wraps ErrTextureUnsupported for memory that cannot be shown, which says what is, and another one for a Dmabuf that is wrong: a plane that ends beyond its descriptor's memory, a stride shorter than a row, a descriptor that is not a dma-buf. A D3DTexture of another adapter than the device's is ErrTextureUnsupported; its size and format cannot be checked against the texture, and must be right.
 
 #### func (*Texture) NextFrame
 
@@ -8114,7 +8193,9 @@ type TextureDevice struct {
     RenderMajor, RenderMinor uint32
     // UUID is the Vulkan device UUID
     // (VkPhysicalDeviceIDProperties.deviceUUID), and LUID the adapter's
-    // locally unique identifier on Windows (its deviceLUID).
+    // locally unique identifier on Windows (its deviceLUID: a Windows LUID,
+    // LowPart then HighPart, little-endian), the adapter a D3DTexture must
+    // be made on (D3DTexture.Adapter).
     UUID [16]byte
     LUID [8]byte
     // MetalRegistryID is the registryID of the Metal device that drives the
@@ -8124,7 +8205,9 @@ type TextureDevice struct {
     // Formats are the formats Texture.Import takes for memory allocated on
     // this device, the preferred ones first, and ForeignFormats those for
     // memory of any other one, which must be memory this device can reach
-    // (system memory) or that can be mapped.
+    // (system memory) or that can be mapped. On Windows Formats are the
+    // DXGI formats of the D3DTextures the device imports, and there are no
+    // ForeignFormats: a texture of another adapter is not imported.
     Formats, ForeignFormats []TextureFormat
 }
 ```
@@ -8135,7 +8218,7 @@ type TextureDevice struct {
 type TextureFormat = core.TextureFormat
 ```
 
-TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM format modifier on Linux, the pixel format of an [`IOSurface`](#type-iosurface) on macOS.
+TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM format modifier on Linux, the pixel format of an [`IOSurface`](#type-iosurface) on macOS, the DXGI_FORMAT of a [`D3DTexture`](#type-d3dtexture) on Windows.
 
 `TextureFormat` is an alias of `core.TextureFormat`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -8143,7 +8226,9 @@ TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM forma
 type TextureFormat struct {
     // Fourcc is the DRM fourcc, such as 0x34325241 (AR24,
     // DRM_FORMAT_ARGB8888). On macOS it is the pixel format of the
-    // IOSurface, an OSType such as 0x42475241 ('BGRA'), and Modifier is 0.
+    // IOSurface, an OSType such as 0x42475241 ('BGRA'), and on Windows the
+    // DXGI_FORMAT of a D3DTexture, such as 87 (B8G8R8A8_UNORM); Modifier is
+    // then 0.
     Fourcc uint32
     // Modifier is the DRM format modifier; 0 is linear.
     Modifier uint64
@@ -8194,7 +8279,7 @@ type TextureFrame struct {
 type TextureMemory = core.TextureMemory
 ```
 
-TextureMemory is memory that Texture.Import imports: a [`Dmabuf`](#type-dmabuf) on Linux, an [`IOSurface`](#type-iosurface) on macOS. No other type implements it.
+TextureMemory is memory that Texture.Import imports: a [`Dmabuf`](#type-dmabuf) on Linux, an [`IOSurface`](#type-iosurface) on macOS, a [`D3DTexture`](#type-d3dtexture) on Windows. No other type implements it.
 
 `TextureMemory` is an alias of `core.TextureMemory`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
