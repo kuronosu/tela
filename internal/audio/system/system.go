@@ -37,6 +37,7 @@ const lingerTime = 10 * time.Second
 type System struct {
 	open   func(app, id string) (device.Driver, error)
 	linger time.Duration
+	pacer  device.Pacer // nil: device.Realtime
 
 	opening sync.Mutex // one at a time
 
@@ -63,7 +64,17 @@ func New(open func(app, id string) (device.Driver, error)) *System {
 func NewTest(f *device.Fake) *System {
 	s := New(func(string, string) (device.Driver, error) { return f, nil })
 	s.test = true
+	s.pacer = f
 	return s
+}
+
+// Pacer is the clock of what runs at the time of the sound without a device:
+// the machine's, or the fake devices' in a test.
+func (s *System) Pacer() device.Pacer {
+	if s.pacer == nil {
+		return device.Realtime
+	}
+	return s.pacer
 }
 
 // None is the System of a tree that nobody will hear: what plays on it waits

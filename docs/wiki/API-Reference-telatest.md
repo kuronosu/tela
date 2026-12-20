@@ -4593,6 +4593,10 @@ const (
     // plays it. A paused player is not pending; one that waits for the data of
     // its source is named as [PendingGo], which is not counted.
     PendingSound
+    // PendingVideo: a player of package video that plays: its frames and its
+    // sound, on the speaker or, without one, on the clock. It counts for
+    // [App.ExpectIdle], and is settled and played as [PendingSound] is.
+    PendingVideo
 )
 ```
 

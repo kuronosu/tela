@@ -45,6 +45,13 @@ func NewDecoder(r io.Reader) (pcm.Decoder, error) {
 	return d, nil
 }
 
+// NewStream returns a decoder of the packets of an Opus stream that is not in
+// Ogg, such as a track of a Matroska or MP4 file (package video): its
+// identification header (OpusHead) goes to Header(0, ...) and a comment
+// header (OpusTags) to Header(1, ...), and then each packet to Duration and
+// Decode. It does not drop the pre-skip, which the container's times say.
+func NewStream() ogg.Stream { return new(stream) }
+
 // stream is the ogg.Stream of Opus: several streams of one or two channels
 // in every packet.
 type stream struct {
