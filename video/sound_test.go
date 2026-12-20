@@ -25,6 +25,7 @@ import (
 //	ffmpeg -f lavfi -i "$V" -f lavfi -i "$A" -c:v libvpx-vp9 -crf 4 -b:v 0 -g 10 -c:a libopus -b:a 32k ramp-vp9-opus.webm
 //	ffmpeg -f lavfi -i "$V" -f lavfi -i "$A" -c:v libaom-av1 -crf 4 -cpu-used 8 -g 10 -c:a libopus -b:a 32k ramp-av1-opus.mp4
 //	ffmpeg -f lavfi -i "$V" -f lavfi -i "$A" -c:v libvpx-vp9 -crf 4 -b:v 0 -g 10 -c:a libvorbis -q:a 2 ramp-vp9-vorbis.mkv
+//	ffmpeg -f lavfi -i "$V" -f lavfi -i "$A" -c:v libvpx-vp9 -crf 4 -b:v 0 -g 10 -c:a aac -b:a 32k ramp-vp9-aac.mp4
 //	ffmpeg -f lavfi -i "$V" -c:v libx264 -crf 30 -g 10 h264.mp4
 var ramps = []string{"testdata/ramp-vp9-opus.webm", "testdata/ramp-av1-opus.mp4", "testdata/ramp-vp9-vorbis.mkv"}
 
