@@ -129,19 +129,85 @@ func TestSoundOfContainers(t *testing.T) {
 			from := f.Frames(1450 * time.Millisecond)
 			s.SeekFrame(from)
 			again := readAll(t, s)
-			best := math.Inf(1)
-			for shift := -f.Rate / 1000; shift <= f.Rate/1000; shift++ {
-				var worst float64
-				for i, v := range again {
-					j := (int(from) + i + shift) * f.Channels
-					if j >= 0 && j < len(all) {
-						worst = max(worst, math.Abs(float64(v-all[j])))
-					}
-				}
-				best = min(best, worst)
+			if d := differ(again, all, from, f); d > 0.02 {
+				t.Errorf("after a seek the samples differ by %v from those read from the start, 1 ms around", d)
 			}
-			if best > 0.02 {
-				t.Errorf("after a seek the samples differ by %v from those read from the start, 1 ms around", best)
+		})
+	}
+}
+
+// differ is how much the samples of got, read from the frame from, differ at
+// most from those of all, read from the start, where they match best within
+// a millisecond.
+func differ(got, all []float32, from int64, f pcm.Format) float64 {
+	best := math.Inf(1)
+	for shift := -f.Rate / 1000; shift <= f.Rate/1000; shift++ {
+		var worst float64
+		for i, v := range got {
+			j := (int(from) + i/f.Channels + shift) * f.Channels
+			if j >= 0 && j < len(all) {
+				worst = max(worst, math.Abs(float64(v-all[j+i%f.Channels])))
+			}
+		}
+		best = min(best, worst)
+	}
+	return best
+}
+
+// keyGrid is the demuxer of a file with a key frame every step: a seek goes
+// to the last one at or before its time, and the packets of every track are
+// read from there.
+type keyGrid struct {
+	media.Demuxer
+	step, from time.Duration
+}
+
+func (k *keyGrid) Seek(t time.Duration) (time.Duration, error) {
+	k.from = t / k.step * k.step
+	if _, err := k.Demuxer.Seek(k.from); err != nil {
+		return 0, err
+	}
+	return k.from, nil
+}
+
+func (k *keyGrid) ReadPacket() (media.Packet, error) {
+	for {
+		p, err := k.Demuxer.ReadPacket()
+		if err != nil || p.PTS >= k.from {
+			return p, err
+		}
+	}
+}
+
+// A seek gives the sound of its place wherever the demuxer lands before it:
+// the first packet read primes the codec (Vorbis's gives nothing, and the
+// next one overlaps with it), and decoding starts early enough for the packet
+// before the one that has the place.
+func TestSeekFromAnyKeyFrame(t *testing.T) {
+	for _, path := range ramps {
+		t.Run(path, func(t *testing.T) {
+			s := openSoundOf(t, path)
+			f := s.Format()
+			all := readAll(t, s)
+			s.dmx = &keyGrid{Demuxer: s.dmx, step: time.Millisecond}
+			got := make([]float32, f.Frames(20*time.Millisecond)*int64(f.Channels))
+			// In the first beep, from 0.5 to 0.6 s.
+			for to := 500 * time.Millisecond; to < 580*time.Millisecond; to += 3 * time.Millisecond {
+				from := f.Frames(to)
+				if err := s.SeekFrame(from); err != nil {
+					t.Fatal(err)
+				}
+				n, err := s.Read(got)
+				if err != nil || n != len(got)/f.Channels {
+					t.Fatalf("after a seek to %v: Read %d frames, %v", to, n, err)
+				}
+				if d := differ(got, all, from, f); d > 0.02 {
+					zeros := 0
+					for zeros < n && got[zeros*f.Channels] == 0 {
+						zeros++
+					}
+					t.Errorf("after a seek to %v the samples differ by %v from those read from the start (%v of silence first)", to, d, f.Duration(int64(zeros)))
+				}
 			}
 		})
 	}
