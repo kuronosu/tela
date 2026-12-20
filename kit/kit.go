@@ -148,6 +148,7 @@ type Style struct {
 	Toggle         ToggleStyle
 	ToggleGroup    ToggleGroupStyle
 	Tooltip        TooltipStyle
+	Video          VideoStyle
 	WindowControls WindowControlsStyle
 }
 
