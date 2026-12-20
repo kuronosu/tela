@@ -3748,8 +3748,9 @@ type D3DTexture struct {
     // It stays the application's: Import keeps nothing of it, and it may be
     // closed once Import returned.
     Handle uintptr
-    // D3D12 says that Handle is of a Direct3D 12 resource; otherwise it is of
-    // a Direct3D 11 texture.
+    // D3D12 says that Handle is of a Direct3D 12 resource, which is in
+    // D3D12_RESOURCE_STATE_COMMON when its frames are submitted; otherwise
+    // it is of a Direct3D 11 texture.
     D3D12 bool
     // Width and Height are the size of the texture in pixels, and Format its
     // DXGI_FORMAT: B8G8R8A8_UNORM (87), R8G8B8A8_UNORM (28) or their _SRGB
