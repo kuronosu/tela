@@ -379,34 +379,38 @@ func (e *engine) prepareWrap(r *reel) {
 
 // decode decodes the next packet into dst, and Flush at the end, which sets
 // *eof. It reports false when a stream has no packet yet. It lets go of fm
-// meanwhile, for the timer.
+// meanwhile, for the timer, which reads the reel: it changes it only once it
+// holds fm again.
 func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	e.fm.Unlock()
-	frames, ok := e.decodeNext(r, eof)
+	frames, end, ok := e.decodeNext(r)
 	e.fm.Lock()
 	*dst = append(*dst, frames...)
+	if end {
+		*eof = true
+	}
 	return ok
 }
 
-func (e *engine) decodeNext(r *reel, eof *bool) ([]media.Frame, bool) {
+// decodeNext decodes the next packet; end says that it was the last.
+func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, ok bool) {
 	p, err := r.next()
 	if err == errWait {
-		return nil, false
+		return nil, false, false
 	}
-	var frames []media.Frame
 	switch {
 	case err == io.EOF:
-		*eof = true
+		end = true
 		frames, err = r.dec.Flush()
 	case err != nil:
-		*eof = true
+		end = true
 	default:
 		frames, err = r.dec.Decode(p)
 	}
 	if err != nil {
 		e.warn(r, "decoding", err)
 	}
-	return frames, true
+	return frames, end, true
 }
 
 var errWait = fmt.Errorf("no packet yet")
