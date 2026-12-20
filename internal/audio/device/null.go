@@ -111,7 +111,10 @@ func (s *nullStream) Start() error {
 }
 
 func (s *nullStream) Stop() error {
+	s.calling.Lock() // after a Process under way
+	defer s.calling.Unlock()
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.running {
 		s.held = s.position(s.p.Now())
 		s.running = false
@@ -121,11 +124,7 @@ func (s *nullStream) Stop() error {
 			s.stop = nil
 		}
 	}
-	closed := s.closed
-	s.mu.Unlock()
-	s.calling.Lock() // a Process under way
-	s.calling.Unlock()
-	if closed {
+	if s.closed {
 		return ErrClosed
 	}
 	return nil

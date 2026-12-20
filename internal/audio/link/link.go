@@ -20,12 +20,12 @@ type Maker struct {
 	// Name is what plays, for the messages and the pending items of tests:
 	// "video".
 	Name string
-	// Open returns the decoder of the sound of the source, which open opens:
-	// an io.ReadSeeker, but for a stream (streamed), which is read once. Its
-	// errors are told as they are. The decoder may also have a method
+	// Open returns the decoder of the sound of src, the audio.Source that the
+	// player loads, whose data open opens: an io.ReadSeeker, but for a stream
+	// (streamed), which is read once. Its errors are told as they are. The decoder may also have a method
 	// Nowhere() bool, true when it has no sound to play: the player plays it
 	// on no device (device.NewNull), at the time of the system's pacer.
-	Open func(ctx context.Context, open func() (io.ReadCloser, error), streamed bool) (pcm.Decoder, io.Closer, error)
+	Open func(ctx context.Context, src any, open func() (io.ReadCloser, error), streamed bool) (pcm.Decoder, io.Closer, error)
 }
 
 var (
