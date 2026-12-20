@@ -2,6 +2,7 @@ package mp4_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
 	"io"
 	"math"
@@ -522,6 +523,105 @@ func withTables(n int, boxes ...[]byte) []byte {
 	inner := cat(trak[mdia+8:j], minf)
 	return cat(box("ftyp", []byte("isom")), box("moov", fullBox("mvhd", 0, 0, zeros(8), u32(1000), u32(0), zeros(80)),
 		box("trak", trak[8:mdia], box("mdia", inner))), box("mdat", zeros(n)))
+}
+
+// keyTables is a track of n samples of 1 ms in one chunk, each a key frame
+// shown cto ms after it is decoded.
+func keyTables(n int, cto uint32) []byte {
+	stss := binary.BigEndian.AppendUint32(nil, uint32(n))
+	stsz := cat(u32(0), u32(uint32(n)))
+	for i := range n {
+		stss = binary.BigEndian.AppendUint32(stss, uint32(i+1))
+		stsz = binary.BigEndian.AppendUint32(stsz, 1)
+	}
+	return withTables(n,
+		fullBox("stts", 0, 0, u32(1), u32(uint32(n)), u32(1)),
+		fullBox("ctts", 0, 0, u32(1), u32(uint32(n)), u32(cto)),
+		fullBox("stss", 0, 0, stss),
+		fullBox("stsc", 0, 0, u32(1), u32(1), u32(uint32(n)), u32(1)),
+		fullBox("stsz", 0, 0, stsz),
+		fullBox("stco", 0, 0, u32(1), u32(0)))
+}
+
+// TestSeekManyKeys seeks in a track whose key frames are all shown after
+// the time sought: the search walks the tables once, not once per key
+// frame (which took seconds for a file of half a megabyte).
+func TestSeekManyKeys(t *testing.T) {
+	const n = 60000
+	d := open(t, keyTables(n, 1<<30))
+	start := time.Now()
+	got, err := d.Seek(ms(n))
+	took := time.Since(start)
+	// No key frame is shown by then: the first one.
+	if err != nil || got != ms(1<<30) {
+		t.Errorf("seek: %v %v", got, err)
+	}
+	// Generous: the walk takes a millisecond; the quadratic one took seconds.
+	if took > time.Second {
+		t.Errorf("the seek took %v", took)
+	}
+	p, err := d.ReadPacket()
+	if err != nil || p.DTS != 0 || !p.Key {
+		t.Errorf("after the seek: %v %v %v", p.DTS, p.Key, err)
+	}
+}
+
+// TestSeekReordered compares the key frame each seek reaches with the one
+// found by hand: the last key frame in decode order, among those decoded at
+// or before the time, that is shown at or before it.
+func TestSeekReordered(t *testing.T) {
+	for _, stss := range []bool{true, false} {
+		v := video(1, 60)
+		v.noStss = !stss
+		for i := range v.samples {
+			v.samples[i].key = i%7 == 0 || i%11 == 3
+			v.samples[i].cto = int32(i%4*40 - 40)
+			if i%9 == 5 {
+				v.samples[i].cto = 400
+			}
+		}
+		b := (&movie{tracks: []*mtrack{v}, timescale: 1000}).bytes()
+		want := func(at time.Duration) time.Duration {
+			pts := func(i int) time.Duration { return ms(40*i + int(v.samples[i].cto)) }
+			last := 0
+			for i := range v.samples {
+				if ms(40*i) <= at {
+					last = i
+				}
+			}
+			first := -1
+			for i := last; i >= 0; i-- {
+				if !stss && last-i >= 64 {
+					return pts(i)
+				}
+				if v.samples[i].key || !stss {
+					if pts(i) <= at {
+						return pts(i)
+					}
+					first = i
+				}
+			}
+			if !stss {
+				return pts(0)
+			}
+			for i := range v.samples {
+				if v.samples[i].key {
+					return pts(i)
+				}
+			}
+			return pts(first)
+		}
+		d := open(t, b)
+		for at := ms(-50); at < ms(2600); at += ms(13) {
+			got, err := d.Seek(at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if w := want(max(at, 0)); got != w {
+				t.Errorf("stss %v: seek to %v reached %v, want %v", stss, at, got, w)
+			}
+		}
+	}
 }
 
 // TestFragmentsAfterMovie reads fragments whose movie box follows the media
