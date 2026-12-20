@@ -14,9 +14,10 @@ This page is generated from the doc comments of the package; the same text is on
 - [Variables](#variables)
 - Functions: [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
-  - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`Texture`](#func-player-texture) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle) · [`View`](#func-player-view)
+  - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`State`](#func-player-state) · [`Texture`](#func-player-texture) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle) · [`View`](#func-player-view)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
   - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
+  - [`type State`](#type-state)
   - [`type Tags`](#type-tags)
 
 ## Overview
@@ -197,6 +198,14 @@ func (p *Player) SetVolume(v float64)
 ```
 
 SetVolume sets the volume of the sound, from 0 to 1.
+
+#### func (*Player) State
+
+```go
+func (p *Player) State() State
+```
+
+State returns the Values that kit.Video follows: the same ones as the fields of the player.
 
 #### func (*Player) Texture
 
@@ -386,6 +395,21 @@ func (s Source) String() string
 ```
 
 String describes the source for a message: the name of its file, the key of a stream.
+
+### type State
+
+```go
+type State = struct {
+    CurrentTime, Duration *tela.Value[float64]
+    Paused, Ended         *tela.Value[bool]
+    Waiting, Muted        *tela.Value[bool]
+    Volume                *tela.Value[float64]
+    VideoWidth            *tela.Value[int]
+    Err                   *tela.Value[error]
+}
+```
+
+State is the Values of a Player that a controller follows, and what [`Player.State`](#func-player-state) returns. It is an alias of an unnamed struct type, which kit.VideoState is an alias of too: the two are the same type, so that kit.Video takes a Player through an interface without importing this package. Keep the two declarations the same.
 
 ### type Tags
 

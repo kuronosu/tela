@@ -59,6 +59,29 @@ type Player struct {
 	maker *link.Maker
 }
 
+// State is the Values of a Player that a controller follows, and what
+// [Player.State] returns. It is an alias of an unnamed struct type, which
+// kit.VideoState is an alias of too: the two are the same type, so that
+// kit.Video takes a Player through an interface without importing this
+// package. Keep the two declarations the same.
+type State = struct {
+	CurrentTime, Duration *tela.Value[float64]
+	Paused, Ended         *tela.Value[bool]
+	Waiting, Muted        *tela.Value[bool]
+	Volume                *tela.Value[float64]
+	VideoWidth            *tela.Value[int]
+	Err                   *tela.Value[error]
+}
+
+// State returns the Values that kit.Video follows: the same ones as the
+// fields of the player.
+func (p *Player) State() State {
+	return State{
+		CurrentTime: p.CurrentTime, Duration: p.Duration, Paused: p.Paused, Ended: p.Ended,
+		Waiting: p.Waiting, Muted: p.Muted, Volume: p.Volume, VideoWidth: p.VideoWidth, Err: p.Err,
+	}
+}
+
 // Tags are what a file says about itself (its Title, Artist and Album), as
 // in package audio.
 type Tags = audio.Tags
