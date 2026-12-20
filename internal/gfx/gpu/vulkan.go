@@ -231,8 +231,9 @@ type vkDevice struct {
 	keyedMutex bool
 	// chain is chained to the VkSubmitInfo of every submission of the
 	// frame being drawn: the keyed mutexes of the Direct3D textures it reads
-	// (vulkan_import.go). Set by draw, under resMu, which every submission
-	// but an Imported's read back holds; that one chains its own.
+	// (vulkan_import.go). Set by draw, under resMu. Not every submission
+	// holds resMu: an Imported's read back chains its own, and a swapchain's
+	// present runs on the UI thread as draw does, so it never overlaps one.
 	chain unsafe.Pointer
 	// held is what the work of a lost device may still use, destroyed once
 	// Close has waited for it (discard). Under mu.
