@@ -38,7 +38,8 @@ sets: `CurrentTime` and `Duration` (seconds), `Paused`, `Ended`, `Waiting`,
 `SetVolume(0..1)`, `SetMuted(bool)` and `Time()`. None of them waits, and all
 are safe from any goroutine. Read `CurrentTime` in a `TextFn` or give it to a
 `kit.Slider` as its `ValueSource`, as with [audio](Audio#a-seek-bar-and-a-volume),
-so that the time going on builds nothing.
+so that the time going on builds nothing. [`kit.Video`](Kit#video) is the
+controls over a player, with both done.
 
 The options are `Autoplay`, `Loop`, `Muted` (it starts muted, as HTML's
 attribute: a video that plays by itself usually is), `InitialVolume`,
@@ -128,9 +129,7 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 ## What is not there
 
 - **H.264, HEVC, AAC**: convert the file.
-- **Captions, fullscreen, playback rate, picture-in-picture.**
-- **`kit.Video`**, a player with controls: compose one from `View`, buttons and
-  a `kit.Slider`.
+- **Captions, playback rate, picture-in-picture.**
 - **Media keys** for a video: `audio.UseMediaSession` takes an `audio.Player`.
 
 ## See also
