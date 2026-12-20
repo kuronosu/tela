@@ -323,6 +323,9 @@ type sliderThumb struct {
 	vertical bool
 	rtl      bool // see sliderRange.rtl
 	class    string
+	// extra are more props for the knob, after the hook's (Video's seek
+	// bar makes its semantics follow the time with them).
+	extra tela.Prop
 }
 
 func (t sliderThumb) Build() tela.Node {
@@ -335,7 +338,7 @@ func (t sliderThumb) Build() tela.Node {
 	case t.rtl:
 		pos = "right-0"
 	}
-	return h.Div(cls("absolute", pos, t.class), res.ThumbProps(i),
+	return h.Div(cls("absolute", pos, t.class), res.ThumbProps(i), t.extra,
 		h.Style(tela.TranslateFn(func() (x, y float32) {
 			p := float32(t.pct(i)) / 100
 			if t.vertical {
