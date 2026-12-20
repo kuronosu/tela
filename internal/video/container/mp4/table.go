@@ -231,44 +231,101 @@ func mul(n uint64, d int64) int64 {
 	return int64(n) * d
 }
 
-// keyAt is the last key frame that is shown at or before d, and when it is
-// shown; the first key frame, with ok false, when none is.
+// ptsWalk gives the presentation times of samples asked for in increasing
+// order, walking stts and ctts once whatever their number: the entry of
+// each that holds the last sample asked for, and the samples before it.
+type ptsWalk struct {
+	t                    *track
+	stts, ctts           int    // entry
+	sttsFirst, cttsFirst uint64 // its first sample
+	dts                  int64  // the decode time of sttsFirst
+}
+
+// at is when sample k is shown, as seekSample(k) gives it; k is at least
+// the one asked for before.
+func (w *ptsWalk) at(k uint32) time.Duration {
+	t, kk := w.t, uint64(k)
+	dts := w.dts
+	for ; w.stts*8+8 <= len(t.stts); w.stts++ {
+		n, d := uint64(u32(t.stts, w.stts*8)), int64(u32(t.stts, w.stts*8+4))
+		if kk < w.sttsFirst+n {
+			dts = satAdd(w.dts, mul(kk-w.sttsFirst, d))
+			break
+		}
+		w.dts = satAdd(w.dts, mul(n, d))
+		w.sttsFirst += n
+		dts = w.dts
+	}
+	var cto int64
+	for ; w.ctts*8+8 <= len(t.ctts); w.ctts++ {
+		n := uint64(u32(t.ctts, w.ctts*8))
+		if kk < w.cttsFirst+n {
+			cto = int64(int32(u32(t.ctts, w.ctts*8+4)))
+			break
+		}
+		w.cttsFirst += n
+	}
+	return t.time(satAdd(dts, cto))
+}
+
+// keyAt is the last key frame, in decode order, among those decoded at or
+// before d, that is shown at or before d, and when it is shown; the first
+// key frame, with ok false, when none is. The tables are walked once, from
+// the start (a walk back from each key frame was quadratic in them).
 func (t *track) keyAt(d time.Duration) (k uint32, at time.Duration, ok bool) {
 	if t.n == 0 {
 		return 0, 0, false
 	}
 	s := t.sampleAt(d)
-	pts := func(k uint32) time.Duration {
-		c := t.seekSample(k)
-		var cto int64
-		if c.cttsLeft > 0 {
-			cto = int64(int32(u32(t.ctts, c.ctts*8+4)))
-		}
-		return t.time(satAdd(c.dts, cto))
-	}
+	w := ptsWalk{t: t}
 	if !t.hasStss {
-		for range 64 {
-			if p := pts(s); p <= d || s == 0 {
-				return s, p, p <= d
-			}
-			s--
+		// Every sample is a key frame: the last of the 64 up to s that is
+		// shown by d, else the one before them (or the first).
+		lo := s - min(s, 63)
+		if lo > 0 {
+			k, at = lo-1, w.at(lo-1)
 		}
-		return s, pts(s), false
+		for i := lo; i <= s; i++ {
+			p := w.at(i)
+			if i == 0 {
+				k, at = 0, p
+			}
+			if p <= d {
+				k, at, ok = i, p, true
+			}
+		}
+		return k, at, ok
 	}
 	nk := len(t.stss) / 4
-	if nk == 0 {
-		return 0, pts(0), false
+	last := uint32(0) // the last key frame walked, from 1
+	for i := 0; i < nk; i++ {
+		v := u32(t.stss, 4*i)
+		if v > s+1 {
+			break
+		}
+		if v == 0 || v > t.n || v <= last {
+			continue // out of the track or out of order
+		}
+		last = v
+		if p := w.at(v - 1); p <= d {
+			k, at, ok = v-1, p, true
+		}
 	}
-	i := sort.Search(nk, func(i int) bool { return u32(t.stss, 4*i) > s+1 }) - 1
-	for ; i >= 0; i-- {
-		k := u32(t.stss, 4*i)
-		if k == 0 || k > t.n {
-			continue
-		}
-		if p := pts(k - 1); p <= d {
-			return k - 1, p, true
-		}
+	if ok {
+		return k, at, true
+	}
+	if nk == 0 {
+		return 0, ptsWalk{t: t}.atFirst(0), false
 	}
 	k = max(u32(t.stss, 0), 1) - 1
-	return k, pts(k), false
+	return k, ptsWalk{t: t}.atFirst(k), false
+}
+
+// atFirst is at(k) on a new walk, which seekSample's times are for a k past
+// the track's samples too (0 then).
+func (w ptsWalk) atFirst(k uint32) time.Duration {
+	if k >= w.t.n {
+		return w.t.time(0)
+	}
+	return w.at(k)
 }
