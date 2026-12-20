@@ -161,7 +161,8 @@ func (d *Device) ImportWin32Image(mem *PhysicalDeviceMemoryProperties, w *Win32I
 		HandleType: w.HandleType,
 		Handle:     w.Handle,
 	}
-	// The size of a texture's memory is the OS's: AllocationSize is ignored.
+	// The memory of a texture is the image's whole: AllocationSize must be
+	// the size the image requires (VUID-VkMemoryAllocateInfo-allocationSize-01742).
 	if out.Memory, err = d.AllocateMemory(&MemoryAllocateInfo{
 		SType:           StructureTypeMemoryAllocateInfo,
 		PNext:           unsafe.Pointer(imp),

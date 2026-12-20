@@ -8,6 +8,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// dmabufs: the device imports dmabufs.
+const dmabufs = true
+
 // keepDmabuf returns d with a descriptor of its own, for closeDmabuf; ok is
 // false for what cannot be mapped (mapDmabuf), and when no descriptor is left:
 // it is then shown by the device alone.

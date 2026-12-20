@@ -13,7 +13,8 @@ import (
 )
 
 // The memory of textures imported by the GPU that draws the windows
-// (ADR-315, ADR-316): the Host's textureImporter, over gpu.Importer.
+// (ADR-315, ADR-316, ADR-345): the Host's textureImporter, over gpu.Importer
+// and, on Windows, gpu.D3DImporter.
 //
 // # Goroutines
 //
@@ -52,12 +53,14 @@ import (
 // (gpuTexture.Pixels), and the ones submitted from then on are copied as
 // those of a mapped buffer, on the goroutine that waited for them. What only
 // the device could read, a tiled layout, draws nothing, and Submit says so:
-// the application asks Texture.Device again and imports other buffers.
+// the application asks Texture.Device again and imports other buffers. So
+// does a Direct3D texture, which only the device reads.
 
 // gpuTextures is the textureImporter of a GPU.
 type gpuTextures struct {
 	id  gpu.Identified
-	imp gpu.Importer // nil for a device that imports nothing (Windows)
+	imp gpu.Importer // nil for a device that imports nothing
+	d3d gpu.D3DImporter
 	// closed: the GPU closed, or is about to.
 	closed atomic.Bool
 
@@ -71,7 +74,8 @@ func (g *GPU) textures() *gpuTextures {
 	if g.tex == nil && g.dev != nil {
 		if id, ok := g.dev.(gpu.Identified); ok {
 			imp, _ := g.dev.(gpu.Importer)
-			g.tex = &gpuTextures{id: id, imp: imp}
+			d3d, _ := g.dev.(gpu.D3DImporter)
+			g.tex = &gpuTextures{id: id, imp: imp, d3d: d3d}
 		}
 	}
 	return g.tex
@@ -121,6 +125,15 @@ func (x *gpuTextures) textureDevice() TextureDevice {
 			d.Formats = textureFormats(own, d.Formats)
 			d.ForeignFormats = textureFormats(foreign, d.ForeignFormats)
 		}
+		if x.d3d != nil {
+			// The DXGI formats of the Direct3D textures it imports.
+			var formats []gpu.DmabufFormat
+			for _, f := range x.d3d.D3DFormats() {
+				formats = append(formats, gpu.DmabufFormat{Fourcc: f})
+			}
+			d.GPU = d.GPU || len(formats) > 0
+			d.Formats = textureFormats(formats, d.Formats)
+		}
 		if x.gone() {
 			return copyTextureDevice() // meanwhile
 		}
@@ -149,8 +162,11 @@ func textureFormats(pairs []gpu.DmabufFormat, more []TextureFormat) []TextureFor
 
 // importTexture implements textureImporter.
 func (x *gpuTextures) importTexture(m TextureMemory, stream uint64) (textureContent, error) {
+	if t, ok := m.(D3DTexture); ok {
+		return x.importD3D(t, stream)
+	}
 	d, ok := m.(Dmabuf)
-	if !ok || x.imp == nil || x.gone() {
+	if !ok || !dmabufs || x.imp == nil || x.gone() {
 		return nil, nil
 	}
 	desc := gpu.DmabufDescriptor{Width: d.Width, Height: d.Height, Fourcc: d.Fourcc, Modifier: d.Modifier, Stream: stream}
@@ -172,12 +188,43 @@ func (x *gpuTextures) importTexture(m TextureMemory, stream uint64) (textureCont
 	return c, nil
 }
 
-// gpuTexture is a dmabuf imported by a GPU: the content of the images that
-// draw its frames.
+// importD3D is importTexture of a Direct3D texture, which only the device
+// reads: without one that imports it, nothing does.
+func (x *gpuTextures) importD3D(t D3DTexture, stream uint64) (textureContent, error) {
+	if x.d3d == nil || x.gone() {
+		return nil, nil
+	}
+	im, err := x.d3d.ImportD3D(gpu.D3DDescriptor{
+		Handle:     t.Handle,
+		D3D12:      t.D3D12,
+		Width:      t.Width,
+		Height:     t.Height,
+		Format:     t.Format,
+		Opaque:     t.Opaque,
+		KeyedMutex: t.KeyedMutex,
+		Key:        t.Key,
+		Adapter:    t.Adapter,
+		Stream:     stream,
+	})
+	switch {
+	case err == nil:
+	case x.gone():
+		return nil, nil // meanwhile
+	case errors.Is(err, gpu.ErrImportUnsupported):
+		return nil, fmt.Errorf("tela: Texture.Import: %s: %w: %w", t.describe(), err, ErrTextureUnsupported)
+	default:
+		return nil, fmt.Errorf("tela: Texture.Import: %s: %w", t.describe(), err)
+	}
+	return &gpuTexture{x: x, im: im, d3d: true}, nil
+}
+
+// gpuTexture is a dmabuf or a Direct3D texture imported by a GPU: the
+// content of the images that draw its frames.
 type gpuTexture struct {
 	x        *gpuTextures
 	im       *gpu.Imported
 	modifier uint64
+	d3d      bool // a Direct3D texture
 	// reads counts the calls of Pixels (tests: frames the GPU draws have
 	// none).
 	reads atomic.Int32
@@ -226,6 +273,9 @@ func (c *gpuTexture) deviceGone() bool { return c.x.gone() }
 // readable implements deviceTexture.
 func (c *gpuTexture) readable() error {
 	const again = "ask Texture.Device again and import buffers of a format it has"
+	if c.d3d {
+		return fmt.Errorf("the GPU that imported the Direct3D texture is gone, and nothing else reads it: %s: %w", again, ErrTextureUnsupported)
+	}
 	if !c.kept {
 		return fmt.Errorf("the GPU that imported the buffer is gone, and nothing else reads its layout (modifier 0x%x): %s: %w", c.modifier, again, ErrTextureUnsupported)
 	}
