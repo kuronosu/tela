@@ -24,6 +24,10 @@ type clip struct {
 	v    kit.Video
 	// box is the classes of the box around the player (480 px wide by default).
 	box string
+	// extra comes after the player, in the same box.
+	extra tela.Child
+	// source replaces the file src when it is not the zero Source.
+	source video.Source
 }
 
 func (c clip) Build() tela.Node {
@@ -31,7 +35,11 @@ func (c clip) Build() tela.Node {
 	if src == "" {
 		src = rampWebM
 	}
-	p := video.UsePlayer(video.File(src), c.opts...)
+	source := video.File(src)
+	if !c.source.IsZero() {
+		source = c.source
+	}
+	p := video.UsePlayer(source, c.opts...)
 	if c.on != nil {
 		c.on(p)
 	}
@@ -41,7 +49,7 @@ func (c clip) Build() tela.Node {
 	if box == "" {
 		box = "w-[480px] p-4"
 	}
-	return h.Div(h.Class(box), v)
+	return h.Div(h.Class(box), v, c.extra)
 }
 
 func mountVideo(t *testing.T, c clip, opts ...telatest.Option) *telatest.App {
