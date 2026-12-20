@@ -28,6 +28,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type CanvasStyle`](#type-canvasstyle)
   - [`type ChangeEvent`](#type-changeevent): [`DefaultPrevented`](#func-changeevent-defaultprevented) · [`PreventDefault`](#func-changeevent-preventdefault) · [`StopPropagation`](#func-changeevent-stoppropagation)
   - [`type Child`](#type-child)
+  - [`type Chroma`](#type-chroma)
   - [`type CloseRequestEvent`](#type-closerequestevent): [`DefaultPrevented`](#func-closerequestevent-defaultprevented) · [`PreventDefault`](#func-closerequestevent-preventdefault)
   - [`type Color`](#type-color): [`Hex`](#func-hex) · [`OKLCH`](#func-oklch) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`UseAccentColor`](#func-useaccentcolor) · [`Clamp`](#func-color-clamp) · [`IsFinite`](#func-color-isfinite) · [`IsOpaque`](#func-color-isopaque) · [`MulAlpha`](#func-color-mulalpha) · [`NRGBA8`](#func-color-nrgba8) · [`Premul8`](#func-color-premul8) · [`Premultiplied`](#func-color-premultiplied) · [`String`](#func-color-string) · [`ToOKLCH`](#func-color-tooklch) · [`ToOklab`](#func-color-tooklab) · [`WithAlpha`](#func-color-withalpha)
   - [`type ColorScheme`](#type-colorscheme): [`UseColorScheme`](#func-usecolorscheme) · [`String`](#func-colorscheme-string)
@@ -98,7 +99,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type TextAlign`](#type-textalign)
   - [`type TextBaseline`](#type-textbaseline)
   - [`type TextMetrics`](#type-textmetrics)
-  - [`type Texture`](#type-texture): [`UseTexture`](#func-usetexture) · [`Device`](#func-texture-device) · [`Import`](#func-texture-import) · [`NextFrame`](#func-texture-nextframe) · [`OnResize`](#func-texture-onresize) · [`Size`](#func-texture-size) · [`Stats`](#func-texture-stats) · [`Submit`](#func-texture-submit) · [`SubmitImage`](#func-texture-submitimage)
+  - [`type Texture`](#type-texture): [`UseTexture`](#func-usetexture) · [`Device`](#func-texture-device) · [`Import`](#func-texture-import) · [`NextFrame`](#func-texture-nextframe) · [`OnResize`](#func-texture-onresize) · [`Size`](#func-texture-size) · [`Stats`](#func-texture-stats) · [`Submit`](#func-texture-submit) · [`SubmitImage`](#func-texture-submitimage) · [`SubmitYUV`](#func-texture-submityuv)
   - [`type TextureBuffer`](#type-texturebuffer): [`Close`](#func-texturebuffer-close)
   - [`type TextureDevice`](#type-texturedevice)
   - [`type TextureFormat`](#type-textureformat)
@@ -116,6 +117,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type WindowHandle`](#type-windowhandle): [`UseWindow`](#func-usewindow) · [`ActiveElement`](#func-windowhandle-activeelement) · [`Close`](#func-windowhandle-close) · [`Destroy`](#func-windowhandle-destroy) · [`Focus`](#func-windowhandle-focus) · [`Hide`](#func-windowhandle-hide) · [`IsZero`](#func-windowhandle-iszero) · [`Maximize`](#func-windowhandle-maximize) · [`Minimize`](#func-windowhandle-minimize) · [`Placement`](#func-windowhandle-placement) · [`SetFullscreen`](#func-windowhandle-setfullscreen) · [`Show`](#func-windowhandle-show) · [`State`](#func-windowhandle-state) · [`ToggleMaximize`](#func-windowhandle-togglemaximize) · [`Unmaximize`](#func-windowhandle-unmaximize)
   - [`type WindowPlacement`](#type-windowplacement)
   - [`type WindowState`](#type-windowstate)
+  - [`type YUVFrame`](#type-yuvframe)
+  - [`type YUVMatrix`](#type-yuvmatrix)
 
 ## Overview
 
@@ -371,6 +374,41 @@ const (
 ```
 
 The alignments of [`ElementRef`](#type-elementref).ScrollToIndex. The first and last items include the list's padding: AlignStart on item 0 scrolls to the very top, AlignEnd on the last item to the very bottom.
+
+```go
+const (
+    // Chroma420 has Cb and Cr at half the width and half the height of the
+    // picture, rounded up: almost every video. It is the zero Chroma.
+    Chroma420 = core.Chroma420
+    // Chroma422 has them at half the width and the full height.
+    Chroma422 = core.Chroma422
+    // Chroma440 has them at the full width and half the height.
+    Chroma440 = core.Chroma440
+    // Chroma444 has them at the full size.
+    Chroma444 = core.Chroma444
+    // ChromaMono has no chroma: grays, from the Y plane alone.
+    ChromaMono = core.ChromaMono
+)
+```
+
+The chroma layouts of a [`YUVFrame`](#type-yuvframe).
+
+```go
+const (
+    // MatrixAuto, the zero YUVMatrix, is for a stream that does not say:
+    // BT709 for a picture at least 1280 pixels wide or more than 576 tall,
+    // else BT601, as players guess.
+    MatrixAuto = core.MatrixAuto
+    // BT601 is the matrix of standard definition (ITU-R BT.601).
+    BT601 = core.BT601
+    // BT709 is the matrix of high definition (ITU-R BT.709).
+    BT709 = core.BT709
+    // BT2020 is the non-constant luminance matrix of ITU-R BT.2020.
+    BT2020 = core.BT2020
+)
+```
+
+The matrices of a [`YUVFrame`](#type-yuvframe).
 
 ```go
 const (
@@ -3058,6 +3096,38 @@ type Child interface {
     Build() Node
 }
 ```
+
+### type Chroma
+
+```go
+type Chroma = core.Chroma
+```
+
+Chroma is the layout of the chroma planes of a [`YUVFrame`](#type-yuvframe).
+
+`Chroma` is an alias of `core.Chroma`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Chroma uint8
+```
+
+```go
+const (
+    // Chroma420 has Cb and Cr at half the width and half the height of the
+    // picture, rounded up: almost every video. It is the zero Chroma.
+    Chroma420 Chroma = iota
+    // Chroma422 has them at half the width and the full height.
+    Chroma422
+    // Chroma440 has them at the full width and half the height.
+    Chroma440
+    // Chroma444 has them at the full size.
+    Chroma444
+    // ChromaMono has no chroma: a picture in grays, of the Y plane alone.
+    ChromaMono
+)
+```
+
+The chroma layouts, as the decoders of video/vp8, vp9 and av1 give them.
 
 ### type CloseRequestEvent
 
@@ -7808,11 +7878,12 @@ type Texture = core.Texture
 
 Texture is a handle on content that the application renders itself, with the graphics API it chooses (a 3D view, a decoded video, a map, an emulator's screen): the application pushes frames to it, and h.Texture shows the latest one as an element. [`UseTexture`](#func-usetexture) returns one; h.Texture has an example.
 
-The application allocates every buffer and draws on its own device; Tela never exposes its own. Pixels are 8-bit RGB in sRGB, with premultiplied alpha, the first row at the top.
+The application allocates every buffer and draws on its own device; Tela never exposes its own. Pixels are 8-bit RGB in sRGB, with premultiplied alpha, the first row at the top, or Y'CbCr planes (SubmitYUV).
 
 Its methods are safe from any goroutine:
 
 - SubmitImage shows an \*image.RGBA, the pixels of a frame drawn by the CPU.
+- SubmitYUV shows a [`YUVFrame`](#type-yuvframe), the planes of a video decoder's frame, converted to RGB where they are drawn.
 - Import takes memory of the application's, a [`Dmabuf`](#type-dmabuf) or an [`IOSurface`](#type-iosurface), once per buffer, and Submit shows it as a frame: sampled by the GPU without a copy where Tela draws with one, copied otherwise. Submit's documentation says exactly what happens to a frame that arrives while another is pending: the latest finished frame wins.
 - Size and OnResize give the size in device pixels that a frame should have.
 - NextFrame blocks until the window starts its next frame, to render at its pace.
@@ -7977,6 +8048,20 @@ The pixels are 8-bit sRGB with premultiplied alpha, the first row at the top, as
 release (nil for none) is called exactly once, also when SubmitImage returns an error: see TextureFrame.Release.
 
 It returns ErrTextureClosed once the component unmounted, and an error for an image that is nil, empty or shorter than its bounds.
+
+#### func (*Texture) SubmitYUV
+
+```go
+func (x *Texture) SubmitYUV(f YUVFrame, release func()) error
+```
+
+SubmitYUV shows the picture of f, from the next frame of the window on, with the rules of SubmitImage and Submit: it never blocks, the latest finished frame wins, and release, when not nil, is called exactly once, also when SubmitYUV returns an error (see TextureFrame.Release).
+
+With a release the planes are not copied: Tela reads them, and the application must not write to them, until release is called. They are read where they lie: by the GPU, which uploads them and converts each pixel it samples, and by the CPU rasterizer, which converts the frame into pixels of its own the first time it draws it. Without a release the planes are copied before SubmitYUV returns, and f is the application's again.
+
+The conversion is the same on every machine and renderer: chroma upsampled bilinearly from the centre of the pixels it covers, the matrix of ITU-T H.273 in integers, rounded to 8 bits. The R'G'B' values are shown as sRGB, as players do: BT.2020's colors are not mapped to the display's gamut, and no transfer function is converted (no HDR). The frame is opaque.
+
+It returns ErrTextureClosed once the component unmounted, and an error that says what is wrong with a frame of no pixels, a layout, depth or matrix out of range, or a plane too short for its size and stride.
 
 ### type TextureBuffer
 
@@ -9162,3 +9247,79 @@ type WindowState struct {
     Transparent bool
 }
 ```
+
+### type YUVFrame
+
+```go
+type YUVFrame = core.YUVFrame
+```
+
+YUVFrame is a picture in Y'CbCr planes, the frame of a video decoder, to show with Texture.SubmitYUV: its size, the layout of its chroma planes ([`Chroma`](#type-chroma)), the bits of a sample (8 to 12; above 8, two bytes per sample, little-endian), the planes and their strides, the matrix ([`YUVMatrix`](#type-yuvmatrix)) and the range.
+
+```go
+err := tex.SubmitYUV(tela.YUVFrame{
+    Width: 1920, Height: 1080, // Chroma420, 8 bits
+    Planes: [3][]byte{y, cb, cr},
+    Stride: [3]int{yStride, cStride, cStride},
+    Matrix: tela.BT709,
+}, frame.Release)
+```
+
+Its fields say what the frame's samples mean: Tela converts them the same way on every machine, in the GPU's shader and on the CPU alike (Texture.SubmitYUV).
+
+`YUVFrame` is an alias of `core.YUVFrame`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type YUVFrame struct {
+    // Width and Height are the size of the picture in pixels (luma samples).
+    Width, Height int
+    // Chroma is the layout of the Cb and Cr planes; the zero value is 4:2:0.
+    Chroma Chroma
+    // BitDepth is the bits of a sample, 8 to 12; 0 means 8. Above 8 bits a
+    // sample takes two bytes, little-endian, its value in the low BitDepth
+    // bits (the bits above are ignored), as decoders give them.
+    BitDepth int
+    // Planes are the Y, Cb and Cr planes (Cb and Cr nil for ChromaMono), and
+    // Stride the bytes from a row of a plane to the next; a Stride of 0 means
+    // rows that follow each other without padding.
+    Planes [3][]byte
+    Stride [3]int
+    // Matrix is the matrix of the conversion to RGB.
+    Matrix YUVMatrix
+    // FullRange says the samples span their whole range (0 to 255 at 8 bits),
+    // as JPEG's do, instead of the limited range of video (16 to 235 for Y,
+    // 16 to 240 for Cb and Cr).
+    FullRange bool
+}
+```
+
+### type YUVMatrix
+
+```go
+type YUVMatrix = core.YUVMatrix
+```
+
+YUVMatrix is the matrix that turns the samples of a [`YUVFrame`](#type-yuvframe) into RGB, which a video stream tells (the matrix coefficients of ITU-T H.273).
+
+`YUVMatrix` is an alias of `core.YUVMatrix`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type YUVMatrix uint8
+```
+
+```go
+const (
+    // MatrixAuto, the zero YUVMatrix, is for a stream that does not say:
+    // BT709 for a picture at least 1280 pixels wide or more than 576 tall,
+    // else BT601, as players guess.
+    MatrixAuto YUVMatrix = iota
+    // BT601 is the matrix of standard definition (ITU-R BT.601, SMPTE 170M).
+    BT601
+    // BT709 is the matrix of high definition (ITU-R BT.709).
+    BT709
+    // BT2020 is the non-constant luminance matrix of ITU-R BT.2020.
+    BT2020
+)
+```
+
+The matrices.

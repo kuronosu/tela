@@ -32,7 +32,8 @@ func allScenes() []testScene {
 		out = append(out, testScene{Scene: s, clear: gfx.White})
 	}
 	out = append(out, testScene{Scene: gfxtest.Scene{Name: "showcase", W: 960, H: 640}, clear: gfx.White,
-		list: func() *gfx.DisplayList { return showcase.Scene(960, 640) }})
+		list: func() *gfx.DisplayList { return showcase.Scene(960, 640) }},
+		testScene{Scene: gfxtest.YUVScene, clear: gfx.White})
 	return append(append(append(append(out, gpuScenes...), textureScenes...), layerScenes...), canvasScenes...)
 }
 

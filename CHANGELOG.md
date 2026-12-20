@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Added
+
+- `Texture.SubmitYUV` shows a video decoder's frame as it comes, in Y'CbCr planes (`tela.YUVFrame`: 4:2:0, 4:2:2, 4:4:0, 4:4:4 or mono, 8 to 12 bits, BT.601, BT.709 or BT.2020, limited or full range), converted to RGB where it is drawn, the same on every machine: in the GPU's shader, or by the CPU rasterizer on every core; `telatest`'s `App.SubmitTextureYUV` submits one (ADR-342).
+
 ### Changed
 
 - X11 windows are paced at the refresh rate of the monitor they are on, as `FrameEvent.Refresh` reports it, and not at 60 Hz (ADR-343); a 144 Hz monitor gets 144 frames a second.

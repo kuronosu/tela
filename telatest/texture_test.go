@@ -96,6 +96,74 @@ func TestSubmitTextureGolden(t *testing.T) {
 	}
 }
 
+// bars709 are the 75% color bars of BT.709 in 8-bit limited range (SMPTE RP
+// 219): white, yellow, cyan, green, magenta, red, blue, as Y, Cb, Cr, and
+// the colors they show, 191 for 75%.
+var bars709 = []struct {
+	y, cb, cr byte
+	rgb       color.RGBA
+}{
+	{180, 128, 128, color.RGBA{191, 191, 191, 255}},
+	{168, 44, 136, color.RGBA{191, 191, 0, 255}},
+	{145, 147, 44, color.RGBA{0, 191, 191, 255}},
+	{133, 63, 52, color.RGBA{0, 191, 0, 255}},
+	{63, 193, 204, color.RGBA{191, 0, 191, 255}},
+	{51, 109, 212, color.RGBA{191, 0, 0, 255}},
+	{28, 212, 120, color.RGBA{0, 0, 191, 255}},
+}
+
+// barsFrame returns a w x h frame of the bars, 4:2:0 at 8 bits, rows
+// without padding, its bars 2*k chroma samples wide.
+func barsFrame(w, h int) tela.YUVFrame {
+	cw, ch := (w+1)/2, (h+1)/2
+	f := tela.YUVFrame{Width: w, Height: h, Matrix: tela.BT709,
+		Planes: [3][]byte{make([]byte, w*h), make([]byte, cw*ch), make([]byte, cw*ch)}}
+	for y := range h {
+		for x := range w {
+			f.Planes[0][y*w+x] = bars709[x*len(bars709)/w].y
+		}
+	}
+	for y := range ch {
+		for x := range cw {
+			b := bars709[2*x*len(bars709)/w]
+			f.Planes[1][y*cw+x], f.Planes[2][y*cw+x] = b.cb, b.cr
+		}
+	}
+	return f
+}
+
+func TestSubmitTextureYUV(t *testing.T) {
+	app := telatest.Mount(t, tela.C(camera), telatest.Size(320, 260))
+	screen := telatest.ByTestID("screen")
+	size := app.TextureSize(screen)
+	f := barsFrame(size.Width, size.Height)
+	app.SubmitTextureYUV(screen, f)
+	clear(f.Planes[0]) // the planes are the test's again
+	if st := app.TextureStats(screen); st.Submitted != 1 || st.Shown != 1 {
+		t.Errorf("after one frame: %+v", st)
+	}
+	// The middle of each bar shows its color, within the level of rounding.
+	r := app.Bounds(screen)
+	for i, b := range bars709 {
+		x := r.X + float32(2*i+1)*r.Width/float32(2*len(bars709))
+		got := app.PixelAt(x, r.Y+r.Height/2)
+		if d := max(diff8(got.R, b.rgb.R), diff8(got.G, b.rgb.G), diff8(got.B, b.rgb.B)); d > 1 || got.A != 255 {
+			t.Errorf("bar %d shows %v, want %v", i, got, b.rgb)
+		}
+	}
+	app.Golden("texture_yuv.png")
+	app.ExpectReleases(0) // copied: no Release to count
+
+	mustFail(t, func(tb testing.TB) {
+		app := telatest.Mount(tb, tela.C(camera), telatest.Size(320, 260))
+		f := barsFrame(64, 36)
+		f.Planes[2] = f.Planes[2][:10]
+		app.SubmitTextureYUV(telatest.ByTestID("screen"), f)
+	}, "SubmitTextureYUV", "the Cr plane has 10 bytes")
+}
+
+func diff8(a, b uint8) int { return max(int(a)-int(b), int(b)-int(a)) }
+
 func TestSubmitTextureErrors(t *testing.T) {
 	mustFail(t, func(tb testing.TB) {
 		app := telatest.Mount(tb, tela.C(camera), telatest.Size(320, 260))
