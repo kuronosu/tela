@@ -235,8 +235,10 @@ type Video struct {
 	// Class is added after the recipe's classes to the player's root;
 	// PictureClass to the picture, BarClass to the control bar.
 	Class, PictureClass, BarClass string
-	// Props are more props for the root element.
-	Props tela.Child
+	// Props are more props for the root element, PictureProps for the
+	// picture: its test ID, an object-cover class, an AriaLabel that names
+	// it for assistive technologies (it says nothing without one).
+	Props, PictureProps tela.Child
 }
 
 // The icons Video draws, from Lucide (ISC, see THIRD_PARTY.md); each is
@@ -433,13 +435,8 @@ func (vp videoPlayer) Build() tela.Node {
 
 	idleStart := paused && failure == nil && (ended || p.CurrentTime.Latest() < 0.05)
 	hasPicture := p.VideoWidth.Get() > 0
-	pic := []tela.Child{cls(s.Picture, when(full, s.PictureFullscreen), when(!hasPicture, "aspect-video"), v.PictureClass),
-		h.AriaHidden(true)}
-	if full {
-		// The picture fills the window, with bars: its ratio is not the
-		// box's (View's aspect-[w/h] class is replaced by this one).
-		pic = append(pic, h.Class("object-contain"))
-	}
+	pic := []tela.Child{cls(s.Picture, when(full, s.PictureFullscreen), when(!hasPicture, "aspect-video"), v.PictureClass)}
+	pic = append(pic, v.PictureProps)
 
 	kids := []tela.Child{
 		cls(s.Root, when(full, s.Fullscreen), when(playing && !visible, s.IdleHidden), when(failure != nil, s.ErrorRoot), v.Class),

@@ -32,7 +32,7 @@ func newTicker(tb testing.TB) *ticker {
 	k.t.SetViewport(gfx.Size{W: 1416, H: 846})
 	k.t.SetScale(2)
 	k.t.Mount(core.Component(func() tela.Node {
-		k.tr = useTransport(14)
+		k.tr = useTransport(0, 14)
 		return page(k.tr)
 	}))
 	tb.Cleanup(k.t.Unmount)

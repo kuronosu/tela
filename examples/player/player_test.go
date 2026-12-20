@@ -59,8 +59,8 @@ func TestPieces(t *testing.T) {
 		{"Low Orbit", "Neon Harbor", ".ogg"},
 	}
 	q := queue()
-	if len(q) != len(want) {
-		t.Fatalf("%d pieces, want %d", len(q), len(want))
+	if len(q) != len(want)+len(bundledClips) {
+		t.Fatalf("%d tracks, want %d pieces and %d video", len(q), len(want), len(bundledClips))
 	}
 	total := 0
 	for i, w := range want {
@@ -253,7 +253,10 @@ func TestNextPrevAndQueue(t *testing.T) {
 	// Prev within the first seconds goes back a track.
 	a.Click(prev)
 	titleIs(a, "Midnight Drive")
-	// Prev wraps around from the first track.
+	// Prev wraps around from the first track, to the last: the video, which
+	// has just started, so that Prev goes on to the track before it.
+	a.Click(prev)
+	titleIs(a, "Twelve Bars")
 	a.Click(prev)
 	titleIs(a, "Low Orbit")
 	// Later in a track, Prev restarts it.
@@ -277,7 +280,7 @@ func TestNextPrevAndQueue(t *testing.T) {
 // Vorbis: each is heard, and none says it does not play.
 func TestPlaysEveryFormat(t *testing.T) {
 	a := mount(t, windowW, windowH, Player{})
-	for i, tr := range queue() {
+	for i, tr := range queue()[:len(bundled)] { // the video has its own tests
 		a.Click(telatest.ByRole("button", "").Filter(telatest.HasText(tr.Title)))
 		titleIs(a, tr.Title)
 		a.Advance(2 * time.Second)
@@ -562,14 +565,14 @@ func TestOpenFiles(t *testing.T) {
 	broken := tempCopy(t, dir, "broken.mp3", []byte("this is not music"))
 
 	a := mount(t, windowW, windowH, Player{})
-	a.ExpectText("6 tracks")
+	a.ExpectText("7 tracks")
 	a.Click(telatest.ByRole("button", "Open files"))
 	if d := a.FileDialogs(); len(d) != 1 || d[0].Kind != telatest.OpenFilesDialog {
 		t.Fatalf("dialogs %+v", d)
 	}
 	a.AnswerFileDialog(etude, orbit)
-	a.ExpectText("8 tracks")
-	a.ExpectRole("button", "7 Tela etude The Tones 0:00")
+	a.ExpectText("9 tracks")
+	a.ExpectRole("button", "8 Tela etude The Tones 0:00")
 	a.Golden("player_added.png")
 
 	// They play, with their own title and cover.
@@ -585,7 +588,7 @@ func TestOpenFiles(t *testing.T) {
 	if got := a.DropFiles(seekBar, broken); got == tela.DropNone {
 		t.Fatal("the drop was refused")
 	}
-	a.ExpectText("9 tracks")
+	a.ExpectText("10 tracks")
 	a.Click(telatest.ByRole("button", "").Filter(telatest.HasText("broken")))
 	a.ExpectText("This file does not play")
 	a.ExpectCount(pauseBtn, 0)
@@ -605,8 +608,8 @@ func TestTheSameFileTwice(t *testing.T) {
 	a := mount(t, windowW, windowH, Player{})
 	a.Click(telatest.ByRole("button", "Open files"))
 	a.AnswerFileDialog(orbit, orbit)
-	a.ExpectText("8 tracks")
-	a.Click(telatest.ByRole("button", "7 Low Orbit Neon Harbor 0:30"))
+	a.ExpectText("9 tracks")
+	a.Click(telatest.ByRole("button", "8 Low Orbit Neon Harbor 0:30"))
 	a.Advance(5 * time.Second)
 	a.ExpectText("0:05")
 	a.Click(pauseBtn)

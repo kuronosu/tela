@@ -12,10 +12,11 @@
 - group "Volume":
   - slider "Volume"
 - heading "Up next" [level=2]
-- text: 6 tracks
+- text: 7 tracks
 - button "1 Midnight Drive Neon Harbor 0:29"
 - button "2 Paper Planes The Lanterns 0:29"
 - button "3 Slow Tide Marlowe 0:27"
 - button "4 Golden Hour Aster & Pine 0:31"
 - button "5 Static Bloom Okabe 0:27"
 - button "6 Low Orbit Neon Harbor 0:30"
+- button "7 Twelve Bars Aster & Pine 0:12"
