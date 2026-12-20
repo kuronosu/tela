@@ -36,10 +36,10 @@ On branch `phase-34`. The owner's scope (2026-12-19): VP8, VP9 and AV1, which ar
 - [x] `kit.Video`: the picture, a big play button, a seek bar and the time that follow the player without building (0 builds in 1.2 s), volume, fullscreen, buffering and error states, auto-hiding bar, the web players' keys, `ExpectAccessible` and `tela check`/`verify` clean; in the kit gallery
 - [x] `telatest`: the app's fake speaker moves the video's clock, timers fire when the clock advances, `PendingVideo` names a playing video for `ExpectIdle`
 - [x] X11's fixed 60 Hz pacing follows `FrameEvent.Refresh` (ADR-343, amending ADR-317); its first live check on a real window waits
-- [ ] The Windows shared-handle import of textures (it needs a keyed mutex or a fence, and the Intel Arc laptop to run on)
+- [x] The Windows import of Direct3D shared textures (ADR-345, proposed): `tela.D3DTexture` with a keyed mutex and the CPU fence, DXGI formats and their sRGB twins, the adapter's LUID checked, Vulkan's `VK_KHR_external_memory_win32`; compiled and checked for windows/amd64 and arm64, logic tested on Linux; none of it has run on Windows
 - [x] `examples/player` plays video as well: a 12 s original clip (VP9 and Opus, 130 KB, made by `examples/player/gen/video.sh` from synthetic sources), the user's files, `kit.Video`'s controls; wiki page and `docs/llms` recipe; the cost of each codec in `video/codecs`' documentation
 - [ ] CI fetches the codecs' test vectors so that they run there (a CI step: needs the owner's approval, ADR-290); the vectors skip without their cache
-- [ ] Live checks of phase 34: `kit.Video`'s fullscreen on real Win32, Cocoa, Wayland and X11 windows; the player on Windows and macOS (WASAPI and CoreAudio clocks); the Windows texture import on an Intel Arc
+- [ ] Live checks of phase 34: `kit.Video`'s fullscreen on real Win32, Cocoa, Wayland and X11 windows; the player on Windows and macOS (WASAPI and CoreAudio clocks); the Windows texture import on an Intel Arc (`go test -c -tags telagpu ./internal/gfx/gpu`, then `TELA_LIVE=1 gpu.test.exe -test.run TestLiveD3D11 -test.v`, send the log; a D3D12 path and a window-level test are not written)
 
 **Done when:** `examples/player` plays a video (VP8, VP9 and AV1) with synced controls and sound on Linux; Windows and macOS go to the live checks.
 
