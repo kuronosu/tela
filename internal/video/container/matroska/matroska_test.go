@@ -158,6 +158,37 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// TestTagDuration reads the DURATION tag of a track, and gives no duration
+// for one whose fields do not fit in a time.Duration.
+func TestTagDuration(t *testing.T) {
+	for _, c := range []struct {
+		tag  string
+		want time.Duration
+	}{
+		{"01:02:03.5", time.Hour + 2*time.Minute + 3500*time.Millisecond},
+		{"00:00:02.000000000", 2 * time.Second},
+		{"00:00:1.25", 1250 * time.Millisecond},
+		{"1000000:00:00", 1e6 * time.Hour},
+		{"1000001:00:00", 0},
+		{"00:9223372036854775807:00", 0},
+		{"00:153722867280912931:00", 0},
+		{"1000000:1000000:00", 1e6*time.Hour + 1e6*time.Minute},
+		{"1000000:1000000:999999999.5", 1e6*time.Hour + 1e6*time.Minute + 999999999500*time.Millisecond},
+		{"00:1000001:00", 0},
+		{"00:00:9223372036.854775807", 0},
+		{"00:00:1e300", 0},
+		{"00:00:NaN", 0},
+		{"00:00:Inf", 0},
+		{"00:-1:00", 0},
+	} {
+		c0 := makeClip()
+		c0.f.tags = tags(nil, 101, map[string]string{"DURATION": c.tag})
+		if got := open(t, c0.f.bytes()).Tracks()[0].Duration; got != c.want {
+			t.Errorf("DURATION %q: %v, want %v", c.tag, got, c.want)
+		}
+	}
+}
+
 func TestLacings(t *testing.T) {
 	for _, l := range []int{xiph, ebml, fixed} {
 		c := makeClip(l)

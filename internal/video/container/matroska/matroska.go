@@ -673,7 +673,10 @@ func (d *demuxer) readTags(b []byte) {
 	})
 }
 
-// parseClock reads HH:MM:SS.nnnnnnnnn.
+// parseClock reads HH:MM:SS.nnnnnnnnn, 0 when it is not that. The fields
+// are bounded so that their sum fits in a time.Duration: 10^6 hours
+// (3.6·10^18 ns), 10^6 minutes (6·10^16) and 10^9 seconds (10^18) stay
+// under 9.2·10^18.
 func parseClock(s string) time.Duration {
 	parts := strings.Split(s, ":")
 	if len(parts) != 3 {
@@ -682,7 +685,8 @@ func parseClock(s string) time.Duration {
 	h, err1 := strconv.Atoi(parts[0])
 	m, err2 := strconv.Atoi(parts[1])
 	sec, err3 := strconv.ParseFloat(parts[2], 64)
-	if err1 != nil || err2 != nil || err3 != nil || h < 0 || h > 1e6 || m < 0 || sec < 0 {
+	if err1 != nil || err2 != nil || err3 != nil || h < 0 || h > 1e6 ||
+		m < 0 || m > 1e6 || !(sec >= 0 && sec <= 1e9) { // NaN fails too
 		return 0
 	}
 	whole := int64(sec)
