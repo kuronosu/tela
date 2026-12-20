@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Changed
+
+- X11 windows are paced at the refresh rate of the monitor they are on, as `FrameEvent.Refresh` reports it, and not at 60 Hz (ADR-343); a 144 Hz monitor gets 144 frames a second.
+
 ## [0.14.14] - 2026-12-19
 
 Phase 33: Audio (ADR-338 to ADR-340).
