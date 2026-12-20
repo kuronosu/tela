@@ -392,6 +392,9 @@ func TestYUVCheck(t *testing.T) {
 		{func(p *YUV) { p.Stride[0] = 9 }, "the Y plane has a stride of 9"},
 		{func(p *YUV) { p.Planes[2] = p.Planes[2][:5] }, "the Cr plane has 5 bytes"},
 		{func(p *YUV) { p.Planes[1] = nil }, "the Cb plane has 0 bytes"},
+		// (h-1)*stride overflows int: the plane must still be refused.
+		{func(p *YUV) { p.Stride[0] = 1 << 62 }, "the Y plane has"},
+		{func(p *YUV) { p.Stride[0] = math.MaxInt }, "the Y plane has"},
 	}
 	for _, c := range cases {
 		p := ok()
