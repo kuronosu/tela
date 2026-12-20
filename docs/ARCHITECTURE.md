@@ -72,7 +72,7 @@ Contributions that break these are rejected.
 | `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portal, notifications, tray; ADR-178) and accessibility (AT-SPI) |
 | `github.com/yuin/goldmark` | `kit.Markdown` (ADR-298) |
 | `github.com/pion/opus` | Opus in `audio` (ADR-338) |
-| `github.com/gen2brain/vpx`, `github.com/gen2brain/gav1d` | VP8 and VP9, and AV1, in `video` (ADR-341); pure-Go ports of libvpx and dav1d, with Go assembly and a `noasm` tag |
+| `github.com/gen2brain/vpx`, `github.com/gen2brain/gav1d` | VP8, VP9 and AV1 in `video` (ADR-341) |
 | `github.com/jezek/xgb` | X11 client; a patched copy of its core, `xproto` and `bigreq` is vendored under `internal/` (ADR-025). XInput2 and XKB are hand-written on its connection |
 
 **Porting code** from projects in §20 is allowed when the license is compatible (MIT, BSD, Apache-2.0, Unlicense). Keep the original copyright notice in the ported file and list it in `THIRD_PARTY.md`.
@@ -124,7 +124,7 @@ Contributions that break these are rejected.
 │                 (ADR-216); the app menu bar, roles (ADR-226)  │
 │                 printing (ADR-327, ADR-328)                   │
 │ audio           Player, streams, now playing (ADR-338)        │
-│ video           Player, frames, containers (ADR-341)          │
+│ video           Player, frames (ADR-341)                      │
 ├───────────────────────────────────────────────────────────────┤
 │ tela   +   h    Public API: Run, App, Window, hooks │ elements│
 ├───────────────────────────────────────────────────────────────┤
@@ -162,8 +162,8 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 - Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` for macOS bundles (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, the macOS bindings over purego (ADR-222), `internal/vk`, the Vulkan bindings (ADR-281), and `internal/watch`, the file watcher of stores and `tela dev` (ADR-253, ADR-259)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
 - **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `update`, `router`, `oauth` (ADR-298), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
-- `internal/audio/…` (ADR-338) imports only leaf packages; `audio` and `telatest` import it. `internal/video/…` (ADR-341) imports only leaf packages and `internal/audio/…`; `video` and `telatest` import it.
-- `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core` (whose role check reads `internal/semantics`) for their validation functions, type-checks with the standard library, and is used only by `cmd/tela` and by the test that checks `docs/llms.txt` (`internal/gen/llmsdoc`, ADR-177). `internal/gate` (the repository's verification gate, ADR-290) is a `main` package run with `go run`: it imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) that imports only the public packages; nothing in the core module imports it.
+- `internal/audio/…` (ADR-338) imports only leaf packages, `internal/video/…` (ADR-341) also those; `audio`, `video` and `telatest` import them.
+- `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core` (whose role check reads `internal/semantics`) for their validation functions, type-checks with the standard library, and is used only by `cmd/tela` and the test of `docs/llms.txt` (`internal/gen/llmsdoc`, ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
 - **Everything else lives in `internal/`** until its API stabilizes. Making a package public needs an ADR.
 
 ### Repository layout
@@ -172,7 +172,7 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 tela/
 ├── tela.go, app.go, hooks.go, node.go, events.go   # package tela
 ├── h/                    # elements and props (designed for dot-import)
-├── desktop/              # OS services: dialogs, tray, notifications, paths, settings store (ADR-178); clipboard, shortcuts, launches, registration, secrets, menus (ADR-213), trash (ADR-216), the app menu bar and roles (ADR-226)
+├── desktop/              # OS services: dialogs, tray, notifications, paths, settings, clipboard, shortcuts, secrets, menus (ADR-178, ADR-213, ADR-216, ADR-226)
 ├── audio/                # sound (ADR-338)
 ├── video/                # video (ADR-341)
 ├── router/, oauth/       # navigation, sign-in (ADR-298)
@@ -188,12 +188,12 @@ tela/
 │   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
 │   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, only with the build tag telagpu (ADR-281)
 │   ├── audio/            # codecs, device drivers
-│   ├── video/            # containers, frame clock (ADR-341)
+│   ├── video/            # containers (ADR-341)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
 │   ├── text/  canvas/  style/  layout/  anim/  gesture/  semantics/  core/
 │   ├── style/gen/        # go:generate from Tailwind v4 theme (§10)
 │   ├── assets/fonts/     # font files, one package per family (go:embed)
-│   ├── assets/hyphen/    # TeX hyphenation patterns, compiled by go:generate into one package per language, imported only by hyphen/ and tests (ADR-270)
+│   ├── assets/hyphen/    # TeX hyphenation patterns, one package per language (ADR-270)
 │   └── stdfonts/         # the deterministic font set of tests, telatest and cmd/tela (ADR-244)
 ├── cmd/tela/
 ├── fonts/                # opt-in embedded fonts: inter, jetbrainsmono, notoemoji, notoarabic, a serif, standard (ADR-244)
@@ -201,7 +201,7 @@ tela/
 ├── icons/lucide/         # separate module (own go.mod): Lucide as tela.Icon variables (ADR-102)
 ├── looks/               # separate module (own go.mod): platform looks for kit, Windows 11, GNOME, KDE (ADR-197)
 ├── examples/             # full screens: dashboard, login, settings, chat…
-├── site/                 # project website, telaui.dev: Astro + Starlight, own go.mod, built from docs/wiki (ADR-206)
+├── site/                 # telaui.dev: Astro + Starlight, own go.mod, built from docs/wiki (ADR-206)
 └── docs/
 ```
 
