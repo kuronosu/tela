@@ -18,9 +18,10 @@ import "github.com/kuronosu/tela/internal/core"
 //     CPU.
 //   - SubmitYUV shows a [YUVFrame], the planes of a video decoder's frame,
 //     converted to RGB where they are drawn.
-//   - Import takes memory of the application's, a [Dmabuf] or an
-//     [IOSurface], once per buffer, and Submit shows it as a frame: sampled by the GPU without a
-//     copy where Tela draws with one, copied otherwise. Submit's
+//   - Import takes memory of the application's, a [Dmabuf], an
+//     [IOSurface] or a [D3DTexture], once per buffer, and Submit shows it as
+//     a frame: sampled by the GPU without a copy where Tela draws with one,
+//     copied otherwise. Submit's
 //     documentation says exactly what happens to a frame that arrives while
 //     another is pending: the latest finished frame wins.
 //   - Size and OnResize give the size in device pixels that a frame should
@@ -98,7 +99,8 @@ const (
 type TextureFrame = core.TextureFrame
 
 // TextureMemory is memory that Texture.Import imports: a [Dmabuf] on Linux,
-// an [IOSurface] on macOS. No other type implements it.
+// an [IOSurface] on macOS, a [D3DTexture] on Windows. No other type
+// implements it.
 type TextureMemory = core.TextureMemory
 
 // Dmabuf is memory shared by a Linux dma-buf, to import into a [Texture]:
@@ -158,6 +160,67 @@ type DmabufPlane = core.DmabufPlane
 // [ErrTextureUnsupported].
 type IOSurface = core.IOSurface
 
+// D3DTexture is memory shared by a Direct3D texture on Windows, to import
+// into a [Texture]: the NT handle of a Direct3D 11 texture
+// (IDXGIResource1::CreateSharedHandle of a texture made with
+// D3D11_RESOURCE_MISC_SHARED_NTHANDLE and SHARED_KEYEDMUTEX, or SHARED) or of
+// a Direct3D 12 committed resource (ID3D12Device::CreateSharedHandle, in a
+// D3D12_HEAP_FLAG_SHARED heap), its size, its DXGI_FORMAT
+// (B8G8R8A8_UNORM, R8G8B8A8_UNORM or their _SRGB twins: the bytes are
+// premultiplied sRGB whatever the twin), and the LUID of the adapter it was
+// made on, which must be the one of Texture.Device:
+//
+//	buf, err := tex.Import(tela.D3DTexture{
+//	    Handle: uintptr(handle), // IDXGIResource1::CreateSharedHandle
+//	    Width: 1280, Height: 720,
+//	    Format:     87, // DXGI_FORMAT_B8G8R8A8_UNORM
+//	    KeyedMutex: true,
+//	    Adapter:    tex.Device().LUID, // the D3D11 device was made on it
+//	})
+//
+// The texture is a 2D one of one mip level, one array slice and one sample,
+// bound as D3D11_BIND_SHADER_RESOURCE. Width, Height and Format must be its
+// own: Tela cannot check them against it. The handle stays the
+// application's: Import keeps nothing of it, and it may be closed once Import
+// returned; the memory stays imported until the buffer is closed.
+//
+// Only the GPU that draws the windows reads it (a build with -tags telagpu,
+// and a Vulkan device with VK_KHR_external_memory_win32), sampling it where
+// it lies; an _SRGB texture is copied once per frame on the GPU. Without that
+// GPU, of another adapter, and on other systems, Import returns an error
+// that wraps [ErrTextureUnsupported]: submit pixels with
+// Texture.SubmitImage instead. Import in an effect or a goroutine: the GPU
+// opens with the first window.
+//
+// With KeyedMutex, Tela acquires the texture's keyed mutex with Key before
+// each of its reads and releases it with Key after them
+// (VK_KHR_win32_keyed_mutex). The application releases it with Key
+// (IDXGIKeyedMutex::ReleaseSync) once it drew the frame, before Submit, and
+// acquires it again only after the frame's Release. Tela's GPU then waits
+// for the application's, and so would the window's frame: the frame's
+// [Fence] keeps it from waiting. A texture without a keyed mutex, and a
+// Direct3D 12 resource, needs that Fence: Tela never reads its pixels before
+// it signals. An ID3D11Fence or ID3D12Fence waited with an event does:
+//
+//	// d3dFence is the event that the fence's SetEventOnCompletion signals
+//	// at the value that ends the frame.
+//	type d3dFence windows.Handle
+//
+//	func (f d3dFence) Wait(ctx context.Context) error {
+//	    for {
+//	        r, err := windows.WaitForSingleObject(windows.Handle(f), 50)
+//	        switch {
+//	        case err != nil:
+//	            return err
+//	        case r == windows.WAIT_OBJECT_0:
+//	            return nil
+//	        case ctx.Err() != nil:
+//	            return ctx.Err()
+//	        }
+//	    }
+//	}
+type D3DTexture = core.D3DTexture
+
 // Fence tells when the pixels of a frame given to Texture.Submit are
 // finished: Wait blocks until they are, or returns an error, which drops the
 // frame. Tela waits on a goroutine of its own and never reads the pixels
@@ -209,7 +272,8 @@ type TextureStats = core.TextureStats
 type TextureDevice = core.TextureDevice
 
 // TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM
-// format modifier on Linux, the pixel format of an [IOSurface] on macOS.
+// format modifier on Linux, the pixel format of an [IOSurface] on macOS, the
+// DXGI_FORMAT of a [D3DTexture] on Windows.
 type TextureFormat = core.TextureFormat
 
 // FrameTime tells when a window's frame is shown (Texture.NextFrame).
@@ -220,7 +284,8 @@ var (
 	// component unmounted, or whose app quit.
 	ErrTextureClosed = core.ErrTextureClosed
 	// ErrTextureUnsupported is wrapped by the errors of Texture.Import for
-	// memory, formats and modifiers that cannot be shown, by those of
+	// memory, formats and modifiers that cannot be shown (a [D3DTexture]
+	// without Tela's GPU, or of another adapter), by those of
 	// Texture.Submit for a buffer that only a GPU which is gone could read,
 	// and by that of the fence of [SyncFile] where sync files do not exist.
 	ErrTextureUnsupported = core.ErrTextureUnsupported
