@@ -138,7 +138,7 @@ func Name(name string) PlayerOption {
 //     computer's clock.
 //
 // A paused player costs nothing but its memory: no goroutine, no timer. One
-// that plays decodes a few frames ahead.
+// that plays decodes up to 200 ms of frames ahead.
 func UsePlayer(src Source, opts ...PlayerOption) *Player {
 	var o options
 	for _, f := range opts {

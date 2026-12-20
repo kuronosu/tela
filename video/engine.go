@@ -26,8 +26,10 @@ import (
 // plays silence on no device, whose clock is the computer's.
 //
 // It runs on a goroutine of the audio system (a system.Worker), which exists
-// only while there is something to do: it decodes a few frames ahead, submits
-// each to the texture when its time comes, and sets a timer for the next one.
+// only while there is something to do: it decodes up to ahead of frames past
+// the clock, submits each to the texture when its time comes, and sets a timer
+// for the next one. The timer (tick) submits the frame that comes due while
+// the worker decodes, which a key frame may take longer than an interval to.
 // Paused, it shows the frame of the place where the player is and ends, with
 // no timer: nothing runs. The player's changes (play, pause, a seek, a loop)
 // wake it.
@@ -43,8 +45,12 @@ const (
 	// vsync, a frame of a 60 Hz display later. The clock is what the speaker
 	// plays, its latency already counted.
 	lead = 16 * time.Millisecond
-	// maxQueue is how many frames are decoded ahead of the one on screen.
-	maxQueue = 4
+	// ahead is how far past the clock frames are decoded while a video plays,
+	// maxQueue frames at most (about 25 MB at 1080p): longer than a key frame
+	// takes to decode on one core, which would otherwise make the frames after
+	// it late.
+	ahead    = 200 * time.Millisecond
+	maxQueue = 8
 	// seekAhead is the longest jump forward that decodes on instead of
 	// seeking; a jump back always seeks, but to the start of a loop.
 	seekAhead = time.Second
@@ -74,11 +80,14 @@ type engine struct {
 	session *session    // of src's sound, from its load
 	loading func()      // the Load of the first frame, until it is shown
 	stop    func() bool // the timer
+	warned  map[string]bool
 
-	// Of the worker only.
+	// fm guards r, the queue and shown of r, and showing: the worker holds it
+	// but while it decodes, and the timer while it shows a frame. It comes
+	// before mu.
+	fm      sync.Mutex
 	r       *reel
 	showing bool // a frame is on the texture
-	warned  map[string]bool
 }
 
 // session is what the load of the sound of a source found.
@@ -204,6 +213,8 @@ func (e *engine) step() (stay bool) {
 	}
 	closed, gen, src, loop, sess := e.closed, e.gen, e.src, e.loop, e.session
 	e.mu.Unlock()
+	e.fm.Lock()
+	defer e.fm.Unlock()
 	if closed {
 		e.drop(false)
 		e.loaded()
@@ -248,6 +259,25 @@ func (e *engine) step() (stay bool) {
 	if !playing {
 		return false
 	}
+	// Decode ahead, so that a frame that takes longer than an interval to
+	// decode, a key frame, does not make the next ones late: the timer shows
+	// those meanwhile.
+	e.scheduleNext(r)
+	for !r.eof && len(r.queue) < maxQueue {
+		if n := len(r.queue); n > 0 && r.queue[n-1].PTS >= link.Time(e.sound)+lead+ahead {
+			break
+		}
+		if !e.decode(r, &r.queue, &r.eof) {
+			break // a stream waits for its packets
+		}
+	}
+	e.scheduleNext(r)
+	return true
+}
+
+// scheduleNext sets the timer to the time of the next frame, or of the end.
+func (e *engine) scheduleNext(r *reel) {
+	target := link.Time(e.sound) + lead
 	var wait time.Duration
 	switch {
 	case len(r.queue) > 0:
@@ -261,16 +291,34 @@ func (e *engine) step() (stay bool) {
 		}
 	}
 	e.schedule(min(max(wait, time.Millisecond), idlePoll))
-	return true
 }
 
-// schedule wakes the engine after d on the clock of the system.
+// schedule sets the timer, on the clock of the system, to after d.
 func (e *engine) schedule(d time.Duration) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if !e.closed {
-		e.stop = e.pacer.AfterFunc(d, e.work.Poke)
+	if e.stop != nil {
+		e.stop()
+		e.stop = nil
 	}
+	if !e.closed {
+		e.stop = e.pacer.AfterFunc(d, e.tick)
+	}
+}
+
+// tick is the timer: it shows the frame whose time came, which the worker may
+// be decoding past, sets the timer of the next one, and wakes the worker to
+// decode on. The first frame after a start or a seek is the worker's to show.
+func (e *engine) tick() {
+	e.fm.Lock()
+	if r := e.r; r != nil && r.shown && link.Playing(e.sound) {
+		if f, ok := r.pick(link.Time(e.sound) + lead); ok {
+			e.present(r, f)
+		}
+		e.scheduleNext(r)
+	}
+	e.fm.Unlock()
+	e.work.Poke()
 }
 
 // place moves r to target, if the clock jumped there (a seek, a loop), and
@@ -330,11 +378,20 @@ func (e *engine) prepareWrap(r *reel) {
 }
 
 // decode decodes the next packet into dst, and Flush at the end, which sets
-// *eof. It reports false when a stream has no packet yet.
+// *eof. It reports false when a stream has no packet yet. It lets go of fm
+// meanwhile, for the timer.
 func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
+	e.fm.Unlock()
+	frames, ok := e.decodeNext(r, eof)
+	e.fm.Lock()
+	*dst = append(*dst, frames...)
+	return ok
+}
+
+func (e *engine) decodeNext(r *reel, eof *bool) ([]media.Frame, bool) {
 	p, err := r.next()
 	if err == errWait {
-		return false
+		return nil, false
 	}
 	var frames []media.Frame
 	switch {
@@ -349,8 +406,7 @@ func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	if err != nil {
 		e.warn(r, "decoding", err)
 	}
-	*dst = append(*dst, frames...)
-	return true
+	return frames, true
 }
 
 var errWait = fmt.Errorf("no packet yet")
@@ -581,14 +637,15 @@ var bigEndian = binary.NativeEndian.Uint16([]byte{1, 0}) != 1
 // warning: the player goes on without the frames it could not make.
 func (e *engine) warn(r *reel, doing string, err error) {
 	key := doing + " " + fmt.Sprint(r.gen)
+	e.mu.Lock()
 	if e.warned[key] {
+		e.mu.Unlock()
 		return
 	}
 	if e.warned == nil {
 		e.warned = map[string]bool{}
 	}
 	e.warned[key] = true
-	e.mu.Lock()
 	src := e.src.String()
 	e.mu.Unlock()
 	e.owner.Warn("video: "+doing+" "+src, func() string {

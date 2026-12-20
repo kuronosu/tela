@@ -61,7 +61,9 @@ Seek goes exactly to its time: the frame shown is the one that covers it, decode
 
 ### What it costs
 
-A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes a few frames ahead on one goroutine, which the decoder of VP9 or AV1 spreads over half of GOMAXPROCS (at most 4), and submits each to the texture with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
+A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an interval to decode does not make the next ones late; a timer submits each to the texture when its time comes, with no copy: the planes go to the GPU, or to the CPU rasterizer's conversion. A file that can seek is read twice, by the sound and by the picture.
+
+A 1080p VP9 video at 30 frames a second, in a 1280x720 window, takes about half of one core of an i5-10400 with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales every frame.
 
 ### tela dev and tests
 
@@ -154,7 +156,7 @@ It follows the rules of HTML's video element, and those of audio.UsePlayer:
 - Play before there is data plays when there is. Play after the end starts over. Seek shows the frame of that time, also while paused.
 - The sound is the clock: a frame is shown when the speaker plays its time, and a late one is dropped. A muted video goes on at that pace; one without sound, or without a device to play it on, follows the computer's clock.
 
-A paused player costs nothing but its memory: no goroutine, no timer. One that plays decodes a few frames ahead.
+A paused player costs nothing but its memory: no goroutine, no timer. One that plays decodes up to 200 ms of frames ahead.
 
 #### func (*Player) Pause
 
