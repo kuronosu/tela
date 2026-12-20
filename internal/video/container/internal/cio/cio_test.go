@@ -138,6 +138,28 @@ func TestFilter(t *testing.T) {
 	}
 }
 
+// TestFilterStaleHeld: a packet of known duration that ends before the
+// time replaces the one of unknown duration held before it, so that the
+// held one does not come out later, out of order.
+func TestFilterStaleHeld(t *testing.T) {
+	var f Filter
+	f.Reset(100*time.Millisecond, -1)
+	var q []media.Packet
+	for _, p := range []media.Packet{
+		{Track: 2, PTS: 10 * time.Millisecond},                                  // held back
+		{Track: 2, PTS: 50 * time.Millisecond, Duration: 20 * time.Millisecond}, // ends before: the held one goes too
+		{Track: 2, PTS: 120 * time.Millisecond},
+	} {
+		q = f.Push(q, p)
+	}
+	if len(q) != 1 || q[0].PTS != 120*time.Millisecond {
+		for _, p := range q {
+			t.Logf("passed: %v", p.PTS)
+		}
+		t.Errorf("%d packets passed, want the one at 120 ms", len(q))
+	}
+}
+
 func TestIndex(t *testing.T) {
 	var x Index
 	for i := range MaxIndex + 10 {

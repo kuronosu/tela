@@ -92,7 +92,9 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 				return media.Packet{}, err
 			}
 			if h.id == idSimpleBlock {
-				d.block(b, true, -1, false)
+				if err := d.block(b, true, -1, false); err != nil {
+					return media.Packet{}, err
+				}
 				continue
 			}
 			var block []byte
@@ -109,7 +111,9 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 				return nil
 			})
 			if block != nil {
-				d.block(block, false, dur, !ref)
+				if err := d.block(block, false, dur, !ref); err != nil {
+					return media.Packet{}, err
+				}
 			}
 		default:
 			if err := d.r.SeekTo(h.end()); err != nil {
@@ -124,15 +128,17 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 
 // block queues the frames of a block. dur is its duration in ticks, -1
 // when unknown; key is a BlockGroup's (a SimpleBlock says it in its
-// flags). A damaged block is dropped.
-func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) {
+// flags). A damaged block is dropped, a frame that zlib cannot inflate too;
+// a block whose frames come to more than their budget (see [decode]) is
+// an error.
+func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) error {
 	num, n := vint(b, false)
 	if n == 0 || len(b) < n+3 {
-		return
+		return nil
 	}
 	t := d.byNum[num]
 	if t == nil {
-		return
+		return nil
 	}
 	rel := int64(int16(binary.BigEndian.Uint16(b[n:])))
 	flags := b[n+2]
@@ -141,7 +147,11 @@ func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) {
 	}
 	frames, ok := laces(b[n+3:], int(flags>>1)&3)
 	if !ok {
-		return
+		return nil
+	}
+	drop, err := d.decode(t, frames)
+	if err != nil {
+		return err
 	}
 	pts := cio.Time(d.clusterTime+rel, d.scale, 1e9) - t.delay
 	var each time.Duration
@@ -152,14 +162,8 @@ func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) {
 		each = t.defaultDur
 	}
 	for i, f := range frames {
-		if t.strip != nil {
-			f = append(append(make([]byte, 0, len(t.strip)+len(f)), t.strip...), f...)
-		}
-		if t.zlib {
-			var err error
-			if f, err = inflate(f, cio.MaxPacket); err != nil {
-				continue
-			}
+		if drop != nil && drop[i] {
+			continue
 		}
 		at := pts + time.Duration(i)*each
 		d.queue = d.filter.Push(d.queue, media.Packet{
@@ -171,6 +175,59 @@ func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) {
 			Data:     f,
 		})
 	}
+	return nil
+}
+
+// decode undoes, in place, the header stripping and the zlib compression
+// of the frames of a block; drop says which frames zlib could not inflate
+// (nil when none). The frames come to cio.MaxPacket at most after each,
+// and stripping adds at most maxStripped beyond the first frame's: past
+// either the block is an error, found before its frames are allocated.
+func (d *demuxer) decode(t *track, frames [][]byte) (drop []bool, err error) {
+	if s := int64(len(t.strip)); s > 0 {
+		if int64(len(frames)-1)*s > maxStripped {
+			return nil, errf("%d frames stripped of %d bytes each", len(frames), s)
+		}
+		total := int64(0)
+		for _, f := range frames {
+			total += s + int64(len(f))
+		}
+		if total > cio.MaxPacket {
+			return nil, errf("a block of %d bytes after header stripping", total)
+		}
+		for i, f := range frames {
+			frames[i] = append(append(make([]byte, 0, int(s)+len(f)), t.strip...), f...)
+		}
+	}
+	if !t.zlib {
+		return nil, nil
+	}
+	sizes := make([]int64, len(frames))
+	budget := int64(cio.MaxPacket)
+	for i, f := range frames {
+		n, err := d.z.size(f, budget)
+		switch {
+		case err != nil:
+			if drop == nil {
+				drop = make([]bool, len(frames))
+			}
+			drop[i] = true
+		case n < 0:
+			return nil, errf("a block of more than %d bytes after zlib", cio.MaxPacket)
+		default:
+			sizes[i] = n
+			budget -= n
+		}
+	}
+	for i, f := range frames {
+		if drop != nil && drop[i] {
+			continue
+		}
+		if frames[i], err = d.z.inflate(f, sizes[i]); err != nil {
+			return nil, err // not reached: size read it whole
+		}
+	}
+	return drop, nil
 }
 
 // laces splits the data of a block into its frames: kind 0 is no lacing,
