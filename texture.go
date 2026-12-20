@@ -10,12 +10,14 @@ import "github.com/kuronosu/tela/internal/core"
 //
 // The application allocates every buffer and draws on its own device; Tela
 // never exposes its own. Pixels are 8-bit RGB in sRGB, with premultiplied
-// alpha, the first row at the top.
+// alpha, the first row at the top, or Y'CbCr planes (SubmitYUV).
 //
 // Its methods are safe from any goroutine:
 //
 //   - SubmitImage shows an *image.RGBA, the pixels of a frame drawn by the
 //     CPU.
+//   - SubmitYUV shows a [YUVFrame], the planes of a video decoder's frame,
+//     converted to RGB where they are drawn.
 //   - Import takes memory of the application's, a [Dmabuf] or an
 //     [IOSurface], once per buffer, and Submit shows it as a frame: sampled by the GPU without a
 //     copy where Tela draws with one, copied otherwise. Submit's
@@ -35,6 +37,60 @@ type Texture = core.Texture
 // (Texture.Import), to be shown by Texture.Submit any number of times. Close
 // gives back what Tela holds of it, once no frame of it is held.
 type TextureBuffer = core.TextureBuffer
+
+// YUVFrame is a picture in Y'CbCr planes, the frame of a video decoder, to
+// show with Texture.SubmitYUV: its size, the layout of its chroma planes
+// ([Chroma]), the bits of a sample (8 to 12; above 8, two bytes per sample,
+// little-endian), the planes and their strides, the matrix ([YUVMatrix]) and
+// the range.
+//
+//	err := tex.SubmitYUV(tela.YUVFrame{
+//	    Width: 1920, Height: 1080, // Chroma420, 8 bits
+//	    Planes: [3][]byte{y, cb, cr},
+//	    Stride: [3]int{yStride, cStride, cStride},
+//	    Matrix: tela.BT709,
+//	}, frame.Release)
+//
+// Its fields say what the frame's samples mean: Tela converts them the same
+// way on every machine, in the GPU's shader and on the CPU alike
+// (Texture.SubmitYUV).
+type YUVFrame = core.YUVFrame
+
+// Chroma is the layout of the chroma planes of a [YUVFrame].
+type Chroma = core.Chroma
+
+// The chroma layouts of a [YUVFrame].
+const (
+	// Chroma420 has Cb and Cr at half the width and half the height of the
+	// picture, rounded up: almost every video. It is the zero Chroma.
+	Chroma420 = core.Chroma420
+	// Chroma422 has them at half the width and the full height.
+	Chroma422 = core.Chroma422
+	// Chroma440 has them at the full width and half the height.
+	Chroma440 = core.Chroma440
+	// Chroma444 has them at the full size.
+	Chroma444 = core.Chroma444
+	// ChromaMono has no chroma: grays, from the Y plane alone.
+	ChromaMono = core.ChromaMono
+)
+
+// YUVMatrix is the matrix that turns the samples of a [YUVFrame] into RGB,
+// which a video stream tells (the matrix coefficients of ITU-T H.273).
+type YUVMatrix = core.YUVMatrix
+
+// The matrices of a [YUVFrame].
+const (
+	// MatrixAuto, the zero YUVMatrix, is for a stream that does not say:
+	// BT709 for a picture at least 1280 pixels wide or more than 576 tall,
+	// else BT601, as players guess.
+	MatrixAuto = core.MatrixAuto
+	// BT601 is the matrix of standard definition (ITU-R BT.601).
+	BT601 = core.BT601
+	// BT709 is the matrix of high definition (ITU-R BT.709).
+	BT709 = core.BT709
+	// BT2020 is the non-constant luminance matrix of ITU-R BT.2020.
+	BT2020 = core.BT2020
+)
 
 // TextureFrame describes a frame given to Texture.Submit: the [Fence] that
 // tells when its pixels are finished, nil if they are, and Release, called

@@ -60,9 +60,11 @@ type texFrame struct {
 	img *gfx.Image
 	// buf is the imported buffer of a frame made by Submit, nil for
 	// SubmitImage; pix are pixels of the Texture's own, given back to its
-	// spares with the frame (a copy).
-	buf *TextureBuffer
-	pix []byte
+	// spares with the frame (a copy, or a YUV frame converted), and planes
+	// the planes of a YUV frame copied (texture_yuv.go).
+	buf    *TextureBuffer
+	pix    []byte
+	planes []byte
 	// release is the application's Release, nil for none; at is when the
 	// frame was submitted.
 	release func()
