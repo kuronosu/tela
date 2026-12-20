@@ -33,11 +33,13 @@ On branch `phase-34`. The owner's scope (2026-12-19): VP8, VP9 and AV1, which ar
 - [ ] YUV on an integrated GPU: a frame drawn scaled costs 3 to 4 times an RGBA image on the UHD 630 (4K at half size 14.5 ms against 3.9; 1080p at its size 5.5 ms), and a frame drawn again converts again: convert once per submitted frame into an RGBA texture, or share the chroma fetches (about two fifths less); decide with the player running. Only centred chroma siting; no transfer function, HDR, alpha plane or YUV dmabuf
 - [x] Package `video` (ADR-344): `UsePlayer` with HTMLVideoElement's names, the sound's output as the master clock, `View` and `Texture`, exact seeks, loop with no gap, H.264 and a missing codec import say so in `Err`; 1080p VP9 with sound at 300 of 300 frames shown, 42% of a core with the GPU backend and 147% with the CPU rasterizer
 - [ ] Player gaps: the PulseAudio stream's clock jumps at start now and then (2 to 4 frames dropped in the first 200 ms; audio's clock smoothing); `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys or now-playing; the decoding-ahead timer has no deterministic test (fake time does not move while the worker decodes); a seekable file is read twice
-- [ ] `kit.Video` with controls: play and pause, a seek bar, volume, fullscreen
+- [x] `kit.Video`: the picture, a big play button, a seek bar and the time that follow the player without building (0 builds in 1.2 s), volume, fullscreen, buffering and error states, auto-hiding bar, the web players' keys, `ExpectAccessible` and `tela check`/`verify` clean; in the kit gallery
 - [x] `telatest`: the app's fake speaker moves the video's clock, timers fire when the clock advances, `PendingVideo` names a playing video for `ExpectIdle`
 - [x] X11's fixed 60 Hz pacing follows `FrameEvent.Refresh` (ADR-343, amending ADR-317); its first live check on a real window waits
 - [ ] The Windows shared-handle import of textures (it needs a keyed mutex or a fence, and the Intel Arc laptop to run on)
-- [ ] `examples/player` plays video as well; wiki page, `docs/llms` recipe, CI's tests with the vectors; the cost of each codec on each backend in the documentation
+- [x] `examples/player` plays video as well: a 12 s original clip (VP9 and Opus, 130 KB, made by `examples/player/gen/video.sh` from synthetic sources), the user's files, `kit.Video`'s controls; wiki page and `docs/llms` recipe; the cost of each codec in `video/codecs`' documentation
+- [ ] CI fetches the codecs' test vectors so that they run there (a CI step: needs the owner's approval, ADR-290); the vectors skip without their cache
+- [ ] Live checks of phase 34: `kit.Video`'s fullscreen on real Win32, Cocoa, Wayland and X11 windows; the player on Windows and macOS (WASAPI and CoreAudio clocks); the Windows texture import on an Intel Arc
 
 **Done when:** `examples/player` plays a video (VP8, VP9 and AV1) with synced controls and sound on Linux; Windows and macOS go to the live checks.
 
