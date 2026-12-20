@@ -62,7 +62,19 @@ var (
 	ticks [2]uint32 // numer and denom of mach_timebase_info
 )
 
-var load = sync.OnceValue(func() (err error) {
+// load loads the frameworks and the functions of this file, once (see
+// privacy_darwin.go for why it is not a sync.OnceValue variable).
+func load() error {
+	loaded.once.Do(func() { loaded.err = loadFrameworks() })
+	return loaded.err
+}
+
+var loaded struct {
+	once sync.Once
+	err  error
+}
+
+func loadFrameworks() (err error) {
 	if err := darwin.Load(); err != nil {
 		return err
 	}
@@ -138,7 +150,7 @@ var load = sync.OnceValue(func() (err error) {
 		notifyErr = status("kAudioHardwarePropertyRunLoop", st)
 	}
 	return nil
-})
+}
 
 // notifyErr is why the changes may not be told, for the tests' log.
 var notifyErr error
@@ -376,8 +388,18 @@ var listeners struct {
 
 // heard is an AudioObjectPropertyListenerProc (AudioHardware.h). It runs on a
 // thread of the HAL's.
-var heard = sync.OnceValue(func() uintptr {
-	return purego.NewCallback(func(object, n uint32, addresses, data uintptr) uintptr {
+func heard() uintptr {
+	heardProc.once.Do(makeHeard)
+	return heardProc.p
+}
+
+var heardProc struct {
+	once sync.Once
+	p    uintptr
+}
+
+func makeHeard() {
+	heardProc.p = purego.NewCallback(func(object, n uint32, addresses, data uintptr) uintptr {
 		listeners.Lock()
 		changed := listeners.calls[data]
 		listeners.Unlock()
@@ -386,7 +408,7 @@ var heard = sync.OnceValue(func() uintptr {
 		}
 		return 0
 	})
-})
+}
 
 func (mac) listen(object uint32, changed func()) (stop func()) {
 	addresses := []propertyAddress{
@@ -610,8 +632,18 @@ const moreLater = 'l'<<24 | 'a'<<16 | 't'<<8 | 'e'
 
 // feed is an AudioConverterComplexInputDataProc. It runs within
 // AudioConverterFillComplexBuffer, so on the goroutine that called it.
-var feed = sync.OnceValue(func() uintptr {
-	return purego.NewCallback(func(ref uintptr, packets *uint32, list *bufferList, descriptions, data uintptr) uintptr {
+func feed() uintptr {
+	feedProc.once.Do(makeFeed)
+	return feedProc.p
+}
+
+var feedProc struct {
+	once sync.Once
+	p    uintptr
+}
+
+func makeFeed() {
+	feedProc.p = purego.NewCallback(func(ref uintptr, packets *uint32, list *bufferList, descriptions, data uintptr) uintptr {
 		converters.Lock()
 		c := converters.all[data]
 		converters.Unlock()
@@ -627,7 +659,7 @@ var feed = sync.OnceValue(func() uintptr {
 		c.pending = 0
 		return 0
 	})
-})
+}
 
 func (mac) convert(from, to, channels int) (converter, error) {
 	c := &rateConverter{from: from, to: to, channels: channels}

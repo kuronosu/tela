@@ -35,6 +35,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"sync"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
@@ -408,8 +409,16 @@ func (p *pager) last(lo, hi int64, match func(*page) bool) (page, bool, error) {
 }
 
 // crcTables are of the polynomial 0x04c11db7, without reflection, for eight
-// bytes at a time.
-var crcTables = func() (t [8][256]uint32) {
+// bytes at a time. crcOnce makes them on first use and not in an init, which
+// would run in every app that links the package through kit, also one that
+// plays nothing.
+var (
+	crcTables [8][256]uint32
+	crcOnce   sync.Once
+)
+
+func makeCRCTables() {
+	t := &crcTables
 	for i := range 256 {
 		c := uint32(i) << 24
 		for range 8 {
@@ -423,10 +432,10 @@ var crcTables = func() (t [8][256]uint32) {
 			t[k][i] = c<<8 ^ t[0][c>>24]
 		}
 	}
-	return t
-}()
+}
 
 func crc(c uint32, b []byte) uint32 {
+	crcOnce.Do(makeCRCTables)
 	t := &crcTables
 	for ; len(b) >= 8; b = b[8:] {
 		c ^= binary.BigEndian.Uint32(b)
