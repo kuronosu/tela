@@ -31,6 +31,7 @@ func defaultSpecs(modPath string) []pkgSpec {
 		{Dir: "telatest", ImportPath: modPath + "/telatest", Out: "docs/wiki/API-Reference-telatest.md", Page: "API-Reference-telatest"},
 		{Dir: "desktop", ImportPath: modPath + "/desktop", Out: "docs/wiki/API-Reference-desktop.md", Page: "API-Reference-desktop"},
 		{Dir: "audio", ImportPath: modPath + "/audio", Out: "docs/wiki/API-Reference-audio.md", Page: "API-Reference-audio"},
+		{Dir: "video", ImportPath: modPath + "/video", Out: "docs/wiki/API-Reference-video.md", Page: "API-Reference-video"},
 		{Dir: "kit", ImportPath: modPath + "/kit", Out: "docs/wiki/API-Reference-kit.md", Page: "API-Reference-kit"},
 	}
 }
