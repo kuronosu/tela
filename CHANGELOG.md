@@ -23,6 +23,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Added
 
 - `Texture.SubmitYUV` shows a video decoder's frame as it comes, in Y'CbCr planes (`tela.YUVFrame`: 4:2:0, 4:2:2, 4:4:0, 4:4:4 or mono, 8 to 12 bits, BT.601, BT.709 or BT.2020, limited or full range), converted to RGB where it is drawn, the same on every machine: in the GPU's shader, or by the CPU rasterizer on every core; `telatest`'s `App.SubmitTextureYUV` submits one (ADR-342).
+- Package `video` (ADR-341): `UsePlayer` plays VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, with the names and rules of HTML's video element and those of `audio.UsePlayer` (`VideoWidth` and `VideoHeight` besides), and `Player.View` shows its frames. The sound is the clock: each frame is shown when the speaker plays its time, late ones are dropped, a seek shows the exact frame also while paused, loops have no gap, and a paused video runs nothing. A video without sound, or without a device, plays on the computer's clock; H.264 and codecs that the app did not import say so in `Err`.
+- `telatest`: a video that plays is named by `PendingVideo`.
 
 ### Changed
 

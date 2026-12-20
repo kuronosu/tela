@@ -250,6 +250,14 @@ func DecoderFor(t Track) (Decoder, error) {
 	return f(t)
 }
 
+// Registered reports whether a decoder of the codec was registered, without
+// making one.
+func Registered(c Codec) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	return registry[c] != nil
+}
+
 // Source is what a container reads: a file or memory that can be sought.
 type Source interface {
 	io.Reader

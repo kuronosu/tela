@@ -312,7 +312,7 @@ binary of an app, and an app that never imports `audio` pays nothing.
 - **AAC, M4A, WMA** and any other format of the list above: convert them, or
   decode them with a package of your own and give `Bytes` or an `Output` the
   samples.
-- **Video.** Tela has no video element yet.
+- **Video** is [package `video`](Video), whose player plays its sound on this one.
 - **Effects**: no reverb, equalizer or pitch-preserving rate (`playbackRate`);
   an `Output` can do them to its own samples.
 - ALSA without a sound server and PipeWire's own protocol: PipeWire is reached
