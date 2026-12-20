@@ -34,6 +34,7 @@ var newPages = []struct {
 	{"Toast", 600, false, false},
 	{"ToggleGroup", 950, true, false},
 	{"Tooltip", 800, false, false},
+	{"Video", 1100, false, false},
 }
 
 // TestGoldenNewPages renders each page in English, Spanish and Arabic

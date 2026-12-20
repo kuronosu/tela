@@ -1,6 +1,6 @@
 # Recipe: video
 
-Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; what is not there (H.264, captions, fullscreen).
+Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; what is not there (H.264, captions).
 
 Package `video` follows HTML's `<video>` and has the names of `audio.UsePlayer`. `UsePlayer` returns a `*video.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `VideoWidth`, `VideoHeight`, `Tags`, `Err`. The methods are `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. `View(props...)` shows the frames. A paused player runs nothing.
 
@@ -74,7 +74,7 @@ func TestTrailer(t *testing.T) {
 }
 ```
 
-**Not there:** H.264, HEVC, AAC, captions, fullscreen, playback rate, `kit.Video`, media keys for a video.
+**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC, AAC, captions, playback rate, media keys for a video (`audio.UseMediaSession` takes an `audio.Player`).
 
 ## Common mistakes
 

@@ -1,18 +1,23 @@
 package main
 
 import (
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/audio"
 	"github.com/kuronosu/tela/desktop"
+	"github.com/kuronosu/tela/video"
 )
 
 // Transport is the state of the player: the queue, the track that is selected
-// and the audio.Player that plays it. The player's Values are the ones that
-// the screen reads:
+// and the player that plays it: an audio.Player for music, a video.Player for
+// a file with a picture. Both exist all the time, as hooks must; the one that
+// the track does not need has no source, and waits. The Values below are the
+// audio player's; the video player's are shown by kit.Video, which reads them
+// itself (a seek bar that builds nothing per tick, as this one).
+//
+// The audio player's Values are the ones that the screen reads:
 //
 //   - Player.CurrentTime (seconds, about ten times a second while it plays) is
 //     the ValueSource of the seek bar (a kit.Slider): its knob and range read
@@ -36,7 +41,8 @@ type Transport struct {
 	Track  *tela.Value[int]
 	Beat   *tela.Value[int]
 	Notice *tela.Value[string] // a problem that is not the player's: a dialog that cannot open
-	Player *audio.Player
+	Player *audio.Player       // the music
+	Video  *video.Player       // the video, which kit.Video shows and drives
 
 	autoplay bool // the next source plays when it loads: a track was chosen
 	nextID   int
@@ -47,29 +53,41 @@ var initialQueue = sync.OnceValue(bundledTracks)
 
 // useTransport is a custom hook: it calls hooks, so it must run in a component
 // body, in the same order on every build. startAt is a place of the first
-// track, in seconds, to start paused at.
-func useTransport(startAt float64) *Transport {
+// track, in seconds, to start paused at, and start the track.
+func useTransport(start int, startAt float64) *Transport {
 	tr := tela.UseOnce(func() *Transport { return &Transport{} })
 	// UseValue must be called on every build, in order, even though the
 	// Transport itself is created once.
 	tr.Queue = tela.UseValue(initialQueue())
-	tr.Track = tela.UseValue(0)
+	tr.Track = tela.UseValue(start)
 	tr.Beat = tela.UseValue(0)
 	tr.Notice = tela.UseValue("")
 
 	queue, i := tr.Queue.Get(), tr.Track.Get()
 	track := queue[min(i, len(queue)-1)]
 	// The player starts paused: an example does not make a sound by itself. A
-	// track that is chosen, or that follows another, plays when it loads.
-	tr.Player = audio.UsePlayer(track.Source, audio.InitialVolume(0.7), audio.Autoplay(tr.autoplay), audio.OnEnded(tr.Next))
+	// track that is chosen, or that follows another, plays when it loads. The
+	// player of the other kind has the zero source, which stops it.
+	var music audio.Source
+	var clip video.Source
+	if track.Video {
+		clip = track.VSource
+	} else {
+		music = track.Source
+	}
+	tr.Player = audio.UsePlayer(music, audio.InitialVolume(0.7), audio.Autoplay(tr.autoplay && !track.Video), audio.OnEnded(tr.Next))
+	tr.Video = video.UsePlayer(clip, video.InitialVolume(0.7), video.Autoplay(tr.autoplay && track.Video), video.OnEnded(tr.Next))
 	tela.UseMount(func() func() {
 		if startAt > 0 {
-			tr.Player.Seek(startAt)
+			tr.Seek(startAt)
 		}
 		return nil
 	})
 
-	// The system's now playing and the media keys.
+	// The system's now playing and the media keys, for music: the session
+	// takes an audio.Player, and a video.Player is not one, so a video is not
+	// in the system's media controls (the session waits while the audio
+	// player has no source).
 	audio.UseMediaSession(audio.MediaSession{
 		Player: tr.Player, Title: track.Title, Artist: track.Artist, Album: "Tela examples", Artwork: track.Artwork(),
 		OnNext: tr.Next, OnPrevious: tr.Prev,
@@ -84,15 +102,59 @@ func (tr *Transport) Current() *Track {
 	return queue[min(tr.Track.Get(), len(queue)-1)]
 }
 
+// playing is whether the track that is selected plays, for a build: it
+// subscribes to the Paused of the player that the track uses.
+func (tr *Transport) playing() bool {
+	if tr.Current().Video {
+		return !tr.Video.Paused.Get()
+	}
+	return !tr.Player.Paused.Get()
+}
+
 // Select plays track i from its start.
 func (tr *Transport) Select(i int) {
 	queue, now := tr.Queue.Latest(), tr.Track.Latest()
-	if queue[i].Source == queue[min(now, len(queue)-1)].Source { // the player does not load it again
-		tr.Player.Seek(0)
-		tr.Player.Play()
+	cur, next := queue[min(now, len(queue)-1)], queue[i]
+	if cur.Video == next.Video && cur.Source == next.Source && cur.VSource == next.VSource { // the player does not load it again
+		tr.Seek(0)
+		tr.Play()
+	}
+	if cur.Video != next.Video {
+		// The volume is the listener's, not the file's: it goes to the other player.
+		if next.Video {
+			tr.Video.SetVolume(tr.Player.Volume.Latest())
+			tr.Video.SetMuted(tr.Player.Muted.Latest())
+		} else {
+			tr.Player.SetVolume(tr.Video.Volume.Latest())
+			tr.Player.SetMuted(tr.Video.Muted.Latest())
+		}
 	}
 	tr.autoplay = true
 	tr.Track.Set(i)
+}
+
+// Latest is the track that is selected, for a handler: it does not subscribe.
+func (tr *Transport) Latest() *Track {
+	queue := tr.Queue.Latest()
+	return queue[min(tr.Track.Latest(), len(queue)-1)]
+}
+
+// Seek moves the player of the track that is selected, never to its very end.
+func (tr *Transport) Seek(seconds float64) {
+	if tr.Latest().Video {
+		tr.Video.Seek(seconds)
+		return
+	}
+	tr.SeekTo(seconds)
+}
+
+// Play plays the track that is selected.
+func (tr *Transport) Play() {
+	if tr.Latest().Video {
+		tr.Video.Play()
+		return
+	}
+	tr.Player.Play()
 }
 
 // Next plays the following track, wrapping around.
@@ -101,8 +163,12 @@ func (tr *Transport) Next() { tr.Select((tr.Track.Latest() + 1) % len(tr.Queue.L
 // Prev restarts the track, or goes to the previous one when it has just
 // started (the convention of every player).
 func (tr *Transport) Prev() {
-	if tr.Player.Time() > 3*time.Second {
-		tr.Player.Seek(0)
+	at := tr.Player.Time()
+	if tr.Latest().Video {
+		at = tr.Video.Time()
+	}
+	if at > 3*time.Second {
+		tr.Seek(0)
 		return
 	}
 	n := len(tr.Queue.Latest())
@@ -110,7 +176,13 @@ func (tr *Transport) Prev() {
 }
 
 // Toggle plays or pauses.
-func (tr *Transport) Toggle() { tr.Player.Toggle() }
+func (tr *Transport) Toggle() {
+	if tr.Latest().Video {
+		tr.Video.Toggle()
+		return
+	}
+	tr.Player.Toggle()
+}
 
 // SeekTo moves the player to a number of seconds, never to its very end.
 func (tr *Transport) SeekTo(seconds float64) {
@@ -121,7 +193,7 @@ func (tr *Transport) SeekTo(seconds float64) {
 	tr.Player.Seek(max(seconds, 0))
 }
 
-// Open asks for files of music, to add to the queue.
+// Open asks for files of music or video, to add to the queue.
 func (tr *Transport) Open() {
 	err := desktop.OpenFiles(func(paths []string, err error) {
 		if err != nil {
@@ -129,7 +201,7 @@ func (tr *Transport) Open() {
 			return
 		}
 		tr.Add(paths)
-	}, desktop.Title("Add music"), desktop.Filter("Music", "*.mp3", "*.ogg", "*.opus", "*.flac", "*.wav"))
+	}, desktop.Title("Add music and video"), desktop.Filter("Music and video", "*.mp3", "*.ogg", "*.opus", "*.flac", "*.wav", "*.webm", "*.mkv", "*.mp4", "*.ivf"))
 	if err != nil {
 		tr.Notice.Set("Could not open the files: " + err.Error() + ". Drop them on the window instead.")
 	}
@@ -144,7 +216,7 @@ func (tr *Transport) Add(paths []string) {
 	tr.nextID += len(paths)
 	go func() {
 		for i, p := range paths {
-			t := probe(audio.File(p), filepath.Base(p))
+			t := probeFile(p)
 			t.ID, t.Look = 100+base+i, looks[(base+i)%len(looks)]
 			tela.Post(func() { tr.Queue.Update(func(q []*Track) []*Track { return append(q[:len(q):len(q)], t) }) })
 		}

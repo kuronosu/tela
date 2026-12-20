@@ -1,6 +1,6 @@
 # player
 
-A music player built on package `kit` that plays real sound with package `audio`: a card with cover art, title, artist, a seek bar (`kit.Slider`) with elapsed and total time, previous / play-pause / next buttons (`kit.Button` with a `kit.Tooltip`), a mute `kit.Toggle` with a volume `kit.Slider`, and a queue of tracks in a `kit.Card` (from the `lg` breakpoint, 1024 px, up).
+A music and video player built on package `kit` that plays real sound with package `audio` and video with package `video`: a card with cover art, title, artist, a seek bar (`kit.Slider`) with elapsed and total time, previous / play-pause / next buttons (`kit.Button` with a `kit.Tooltip`), a mute `kit.Toggle` with a volume `kit.Slider`, and a queue of tracks in a `kit.Card` (from the `lg` breakpoint, 1024 px, up). A video shows its picture in the main area, with the controls of `kit.Video`.
 
 It starts paused: an example does not make a sound by itself. Press play, click a row of the queue, or use the media keys of the keyboard.
 
@@ -13,6 +13,14 @@ Six short pieces (27 to 31 seconds, 700 KB in all), composed for this example an
 ```
 CGO_ENABLED=0 go run ./examples/player/gen -o examples/player/music
 ```
+
+## The video
+
+One piece of video, `clips/golden-hour.webm`: twelve bars that move with a sine over a gradient, 640x360, 24 frames a second, 12 seconds, VP9 with Opus (130 KB). It is the project's own: the picture comes from ffmpeg's synthetic sources only (`gradients`, `drawbox`), and the sound is a piece of Golden Hour re-encoded. `gen/video.sh` has the exact ffmpeg command, and makes the same file again (`examples/player/gen/video.sh`).
+
+It is the seventh track of the queue. Selecting it swaps the card for the theater: `kit.Video{Player: tr.Video}` over the `video.Player` that `useTransport` makes next to the audio one (`video.UsePlayer`; the one that the selected track does not use has no source and does nothing), with the previous and next buttons in the bar's `Action` slot. The bar hides while it plays and the pointer rests; the seek bar, the time and the buffering follow the player without building. Volume and mute go from one player to the other when the track changes. The files that you open or drop are tried with `audio.Open` first, and one that is a video (`audio.ErrUnsupported` for a WebM, Matroska or MP4) joins the queue as a video and learns its length when it plays; one with a codec that Tela does not play (H.264) says so in the picture's error panel, with "Try again".
+
+The system's media controls and the media keys are the music's only: `audio.UseMediaSession` takes an `*audio.Player`, so a video does not show in them. (The keyboard of `kit.Video` has its own keys: Space or K, the arrows, J and L, M and F.)
 
 ## Your files
 
@@ -34,5 +42,5 @@ The look: kit's default style with the dark color scheme forced by `App.ColorSch
 ## Run it
 
 - In a window: `CGO_ENABLED=0 go run ./examples/player` (1280x800).
-- Without a window: `CGO_ENABLED=0 go run ./cmd/tela snapshot --size 1280x800 --scale 2 -o player.png ./examples/player` (the preview is fourteen seconds into the first track, paused; the theme and the dark scheme come from `var App`).
-- Tests: `CGO_ENABLED=0 go test ./examples/player`. The app runs on telatest's fake sound card, whose clock is the app's, so what is heard follows the buttons (`App.Audio().Sounds()`) and nothing sounds outside. They check the six formats play, the progress, pause (no frames and nothing pending while paused), next/previous/queue, seeking by click, drag and keyboard, the end of a track, the volume and mute (by what is heard), the media session and the media keys, opening and dropping files (with a cover, and one that does not play), the tooltips, the sound ending with the player, the aria snapshot (`testdata/player.aria.yml`), the damage of a tick, and the goldens (`testdata/player_x1.png`, `player_x2.png`, `player_playing.png`, `player_added.png`; regenerate with `TELA_UPDATE=1 CGO_ENABLED=0 go test -run 'TestGolden|TestOpenFiles' ./examples/player`).
+- Without a window: `CGO_ENABLED=0 go run ./cmd/tela snapshot --size 1280x800 --scale 2 -o player.png ./examples/player` (the preview is fourteen seconds into the first track, paused; `--preview Video` is four seconds into the video; the theme and the dark scheme come from `var App`).
+- Tests: `CGO_ENABLED=0 go test ./examples/player`. The app runs on telatest's fake sound card, whose clock is the app's, so what is heard follows the buttons (`App.Audio().Sounds()`) and nothing sounds outside. They check the six formats play (`video_test.go` has the video: the picture, its sound, the controls, the turns with the music, files of the user's),  the progress, pause (no frames and nothing pending while paused), next/previous/queue, seeking by click, drag and keyboard, the end of a track, the volume and mute (by what is heard), the media session and the media keys, opening and dropping files (with a cover, and one that does not play), the tooltips, the sound ending with the player, the aria snapshot (`testdata/player.aria.yml`), the damage of a tick, and the goldens (`testdata/player_x1.png`, `player_x2.png`, `player_playing.png`, `player_added.png`, `player_video_*.png`; regenerate with `TELA_UPDATE=1 CGO_ENABLED=0 go test -run 'TestGolden|TestOpenFiles' ./examples/player`).
