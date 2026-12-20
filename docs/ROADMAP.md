@@ -23,7 +23,7 @@ In order. Each phase ends with verifiable criteria and is not done unless they p
 
 ### Phase 34: Video
 
-On branch `phase-34`. The owner's scope (2026-12-19): VP8, VP9 and AV1, which are royalty-free (no H.264, no AAC); `github.com/gen2brain/vpx` and `github.com/gen2brain/gav1d` (pure-Go ports of libvpx and dav1d, with Go assembly and a `noasm` tag) as approved dependencies, each behind its own import so an app links only the codecs it uses; the player, X11's pacing and the Windows import are in, the Intel Arc dmabuf failures are not (LIMITATIONS.md), nor are hardware decoders. Pure-Go decoders produce CPU frames, so `Video` shows them through External textures' element and its copy path (ADR-315).
+On branch `phase-34`. The owner's scope (2026-12-19): VP8, VP9 and AV1, which are royalty-free (no H.264, no AAC); `github.com/gen2brain/vpx` and `github.com/gen2brain/gav1d` (pure-Go ports of libvpx and dav1d, with Go assembly and a `noasm` tag) as approved dependencies, each behind its own import so an app links only the codecs it uses; the player, X11's pacing and the Windows import are in, the Intel Arc dmabuf failures are not (they stay open at the end of this section), nor are hardware decoders. Pure-Go decoders produce CPU frames, so `Video` shows them through External textures' element and its copy path (ADR-315).
 
 - [ ] An ADR first (codec scope, the two dependencies and what they cost in binary size, the package and its API), and a measurement of each decoder at 1080p on the owner's machine with and without `noasm` (not measured yet) and against the official test vectors
 - [ ] Containers (`internal/video/…`): WebM and Matroska, MP4 and IVF, with the Opus and Vorbis tracks of `audio`; exact seeks, durations, tracks and tags
