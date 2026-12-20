@@ -45,8 +45,11 @@
 // Every size is checked against the box that holds it and what is left of
 // the file before anything is allocated; boxes are read whole only up to
 // [maxMoov] and [maxMoof], a packet up to cio.MaxPacket, a fragment's
-// samples up to [maxFragSamples]. Boxes are walked to a fixed depth, never
-// recursively.
+// samples up to [maxFragSamples]. A sample of a fragment takes four bytes
+// of its movie fragment box, or one of the media box that follows it when
+// its run gives nothing per sample, so the packets of the fragments and the
+// seek index grow with the file, not with what its counts claim. Boxes are
+// walked to a fixed depth, never recursively.
 package mp4
 
 import (
@@ -73,9 +76,14 @@ type demuxer struct {
 	next    int
 	dts     []int64 // per track, for fragments without tfdt
 
-	filter  cio.Filter
+	trafs []int // the tracks of the last fragment parsed
+
+	filter cio.Filter
+	// The packets the filter let through, from queue[head]; the array is
+	// kept, so that a fragment's packets do not allocate one each.
 	queue   []media.Packet
-	index   []fragEntry
+	head    int
+	index   fragIndex
 	indexed bool
 	closed  bool
 }
@@ -250,9 +258,13 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 		return media.Packet{}, io.ErrClosedPipe
 	}
 	for {
-		if len(d.queue) > 0 {
-			p := d.queue[0]
-			d.queue = d.queue[1:]
+		if d.head < len(d.queue) {
+			p := d.queue[d.head]
+			d.queue[d.head] = media.Packet{}
+			d.head++
+			if d.head == len(d.queue) {
+				d.queue, d.head = d.queue[:0], 0
+			}
 			return p, nil
 		}
 		if t := d.nextTable(); t != nil {
@@ -364,19 +376,20 @@ func (d *demuxer) nextFragment() error {
 			}
 			return err
 		}
-		if d.frag, err = d.parseMoof(b, h.pos, d.dts, d.frag[:0]); err != nil {
-			return err
-		}
-		d.next = 0
 		// The media box that follows is skipped once its samples are read,
 		// so that the next fragment is found without seeking back.
+		var room int64
 		if d.fragPos >= 0 {
 			if mdat, err := readHeader(d.r); err == nil && mdat.typ == "mdat" {
-				d.fragPos = mdat.end()
+				room, d.fragPos = d.room(mdat), mdat.end()
 			} else if err == nil {
 				d.ahead = &mdat
 			}
 		}
+		if d.frag, err = d.parseMoof(b, h.pos, d.dts, d.frag[:0], room); err != nil {
+			return err
+		}
+		d.next = 0
 		return nil
 	}
 }
@@ -425,10 +438,10 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 			keyed = false
 		}
 	}
-	if !keyed && len(d.index) > 0 {
+	if !keyed && len(d.index.frags) > 0 {
 		first := time.Duration(math.MaxInt64)
-		for _, f := range d.index[0].first {
-			first = min(first, f)
+		for _, r := range d.index.recsOf(0) {
+			first = min(first, r.firstShown)
 		}
 		tables := false
 		for _, tr := range d.m.tracks {
@@ -436,7 +449,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 		}
 		inTables = tables && target < first
 	}
-	d.queue, d.frag, d.next, d.ahead = d.queue[:0], d.frag[:0], 0, nil
+	d.queue, d.head, d.frag, d.next, d.ahead = d.queue[:0], 0, d.frag[:0], 0, nil
 	d.filter.Off()
 	if inTables {
 		for i, tr := range d.m.tracks {
@@ -458,29 +471,39 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	for _, tr := range d.m.tracks {
 		tr.cur.done = true
 	}
-	start := -1
-	for ti := range d.m.tracks {
-		e := -1
-		for i, f := range d.index {
-			if f.first[ti] == math.MaxInt64 {
+	// Each track from the last fragment it starts in at or before the
+	// target (the first it has, without one), the video from that of its
+	// key frame; the seek goes to the first of them.
+	x := &d.index
+	from := make([]int, len(d.m.tracks))
+	stop := make([]bool, len(d.m.tracks))
+	for i := range from {
+		from[i] = -1
+	}
+	keyFrag := -1
+	for i := range x.frags {
+		for _, r := range x.recsOf(i) {
+			if r.firstShown == math.MaxInt64 || stop[r.ti] {
 				continue
 			}
-			if e < 0 || f.first[ti] <= target {
-				e = i
+			if from[r.ti] < 0 || r.firstShown <= target {
+				from[r.ti] = i
 			}
-			if f.first[ti] > target {
-				break
-			}
+			stop[r.ti] = r.firstShown > target
 		}
-		if ti == d.video && keyed {
-			for i, f := range d.index {
-				for _, k := range f.keys {
-					if k == target {
-						e = i
-					}
+		if keyed {
+			for _, k := range x.keysOf(i) {
+				if k == target {
+					keyFrag = i
 				}
 			}
 		}
+	}
+	if keyFrag >= 0 {
+		from[d.video] = keyFrag
+	}
+	start := -1
+	for _, e := range from {
 		if e >= 0 && (start < 0 || e < start) {
 			start = e
 		}
@@ -489,8 +512,17 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 		d.fragPos = -1
 		return target, nil
 	}
-	d.fragPos = d.index[start].pos
-	copy(d.dts, d.index[start].dts)
+	d.fragPos = x.frags[start].pos
+	// The decode times before the fragment, for those without tfdt.
+	for i, tr := range d.m.tracks {
+		d.dts[i] = tr.tabDTS
+	}
+	for _, r := range x.recs[:x.frags[start].rec] {
+		d.dts[r.ti] = r.end
+	}
+	for _, r := range x.recsOf(start) {
+		d.dts[r.ti] = r.dts
+	}
 	vid := -1
 	if keyed {
 		vid = d.m.tracks[d.video].info.ID
@@ -503,13 +535,11 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 // first one (ok false); exists is whether there is one.
 func (d *demuxer) fragKey(t time.Duration) (at time.Duration, ok, exists bool) {
 	first := time.Duration(math.MaxInt64)
-	for _, f := range d.index {
-		for _, k := range f.keys {
-			exists = true
-			first = min(first, k)
-			if k <= t && (!ok || k > at) {
-				at, ok = k, true
-			}
+	for _, k := range d.index.keys {
+		exists = true
+		first = min(first, k)
+		if k <= t && (!ok || k > at) {
+			at, ok = k, true
 		}
 	}
 	if !ok && exists {

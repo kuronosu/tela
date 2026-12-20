@@ -525,6 +525,127 @@ func withTables(n int, boxes ...[]byte) []byte {
 		box("trak", trak[8:mdia], box("mdia", inner))), box("mdat", zeros(n)))
 }
 
+// fragMovie is the movie box of a fragmented file whose tracks have no
+// sample of their own.
+func fragMovie(tracks ...*mtrack) []byte {
+	for _, t := range tracks {
+		t.samples = nil
+	}
+	b := (&movie{tracks: tracks, timescale: 1000, mvex: true}).bytes()
+	return b[:len(b)-8] // no mdat
+}
+
+// TestFragmentBudget checks that what a fragmented file yields grows with
+// its size: samples that take no byte of their movie fragment box take one
+// of the media box that follows it at least, and the seek index holds a
+// fragment's tracks only when it has them. Each case once took hundreds of
+// MB for less than one.
+func TestFragmentBudget(t *testing.T) {
+	keys := func(n uint32) []byte { // a fragment of n key frames of trex's defaults
+		return box("moof", box("traf", fullBox("tfhd", 0, 0x20000, u32(1)), fullBox("trun", 0, 0, u32(n))))
+	}
+	v := video(1, 1)
+	v.trex = trex(1, 1, 0, 0) // 1 ms, no byte, a key frame
+	movie := fragMovie(v)
+	var tracks []*mtrack
+	for i := range 128 {
+		tr := video(uint32(i+1), 1)
+		tr.trex = trex(uint32(i+1), 1, 0, 0)
+		tracks = append(tracks, tr)
+	}
+	many := fragMovie(tracks...)
+	repeat := func(b []byte, part []byte, n int) []byte {
+		b = append([]byte(nil), b...)
+		for range n {
+			b = append(b, part...)
+		}
+		return b
+	}
+	for _, c := range []struct {
+		name string
+		b    []byte
+		per  int // bytes allocated per byte of the file, at most
+	}{
+		{"fragments of no byte", cat(repeat(movie, keys(1<<18), 40), box("free", zeros(300<<10))), 16},
+		{"fragments of no byte and small media", cat(repeat(movie, cat(keys(1<<18), box("mdat", zeros(16))), 40), box("free", zeros(300<<10))), 16},
+		{"empty fragments of many tracks", repeat(many, box("moof"), 100000), 16},
+		// The most samples a fragment may have, each of a byte of its media
+		// box: a sample is some 50 bytes in memory, once for the index and
+		// once for reading.
+		{"a fragment of samples of a byte", cat(movie, keys(1<<18), box("mdat", zeros(1<<18))), 160},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			packets := 0
+			n := probetest.Allocated(func() {
+				d := open(t, c.b)
+				if _, err := d.Seek(time.Hour); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.Seek(0); err != nil {
+					t.Fatal(err)
+				}
+				for {
+					if _, err := d.ReadPacket(); err != nil {
+						if err != io.EOF && !errors.Is(err, media.ErrFormat) {
+							t.Errorf("read: %v", err)
+						}
+						break
+					}
+					packets++
+					if packets > len(c.b) {
+						break
+					}
+				}
+			})
+			t.Logf("%d bytes: %d packets, %d bytes allocated", len(c.b), packets, n)
+			if packets > len(c.b) {
+				t.Errorf("more packets than bytes: %d", packets)
+			}
+			if limit := uint64(8<<20 + c.per*len(c.b)); n > limit {
+				t.Errorf("%d bytes allocated for %d", n, len(c.b))
+			}
+		})
+	}
+}
+
+// TestFragmentDefaults reads runs whose samples all take tfhd's or trex's
+// defaults: as many as the media box that follows holds.
+func TestFragmentDefaults(t *testing.T) {
+	v := video(1, 1)
+	v.trex = trex(1, 40, 3, 0) // 40 ms, 3 bytes, a key frame
+	movie := fragMovie(v)
+	for _, c := range []struct {
+		claim, want int
+	}{{10, 10}, {1000, 10}} {
+		run := func(off uint32) []byte {
+			return box("moof", box("traf", fullBox("tfhd", 0, 0x20000, u32(1)),
+				fullBox("tfdt", 1, 0, u64(0)), fullBox("trun", 0, 1, u32(uint32(c.claim)), u32(off))))
+		}
+		moof := run(uint32(len(run(0)) + 8))
+		var data []byte
+		for i := range 10 {
+			data = append(data, 7, byte(i), 9)
+		}
+		b := cat(movie, moof, box("mdat", data))
+		ps := probetest.ReadAll(t, open(t, b))
+		if len(ps) != c.want {
+			t.Fatalf("a run of %d: %d packets, want %d", c.claim, len(ps), c.want)
+		}
+		for i, p := range ps {
+			if p.PTS != ms(40*i) || !p.Key || !bytes.Equal(p.Data, data[3*i:3*i+3]) {
+				t.Errorf("packet %d: %v key %v %x", i, p.PTS, p.Key, p.Data)
+			}
+		}
+		d := open(t, b)
+		if got, err := d.Seek(ms(210)); err != nil || got != ms(200) {
+			t.Errorf("seek: %v %v", got, err)
+		}
+		if p, err := d.ReadPacket(); err != nil || p.PTS != ms(200) {
+			t.Errorf("after the seek: %v %v", p.PTS, err)
+		}
+	}
+}
+
 // keyTables is a track of n samples of 1 ms in one chunk, each a key frame
 // shown cto ms after it is decoded.
 func keyTables(n int, cto uint32) []byte {

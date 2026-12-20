@@ -3,6 +3,7 @@ package mp4
 import (
 	"math"
 	"math/bits"
+	"slices"
 	"sort"
 	"time"
 )
@@ -35,9 +36,14 @@ const (
 )
 
 // parseMoof reads the samples of a movie fragment that starts at pos, in
-// file order. dts holds the decode time of the next sample of each track,
-// for the fragments without a tfdt, and is moved past them.
-func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample) ([]sample, error) {
+// file order, and lists in d.trafs the tracks it has a traf of. dts holds
+// the decode time of the next sample of each track, for the fragments
+// without a tfdt, and is moved past them. room is the size of the media box
+// that follows the fragment: the samples of runs that give nothing per
+// sample take a byte of it at least, so no more than it holds are read
+// (those runs would make a few bytes of the box any number of samples).
+func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample, room int64) ([]sample, error) {
+	d.trafs = d.trafs[:0]
 	prevEnd := pos
 	first := true
 	err := children(b, func(c box) error {
@@ -73,6 +79,7 @@ func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample) ([]s
 			return nil // a track the movie does not have
 		}
 		t := d.m.tracks[ti]
+		d.trafs = append(d.trafs, ti)
 		base := pos
 		if !first && flags&tfDefaultBaseMoof == 0 {
 			base = prevEnd
@@ -126,16 +133,18 @@ func (d *demuxer) parseMoof(b []byte, pos int64, dts []int64, out []sample) ([]s
 				return errf("short trun")
 			}
 			per := 4 * bits.OnesCount32(flags&(trDuration|trSize|trFlags|trCTO))
+			if per == 0 {
+				cost := uint64(max(def.size, 1))
+				n = uint32(min(uint64(n), uint64(room)/cost))
+				room -= int64(uint64(n) * cost)
+			}
 			switch {
 			case uint64(n)+uint64(len(out)) > maxFragSamples:
 				return errf("a fragment of more than %d samples", maxFragSamples)
 			case per > 0 && uint64(n)*uint64(per) > uint64(len(p.b)):
 				return errf("trun of %d samples in %d bytes", n, len(run))
-			case per == 0 && uint64(n) > uint64(d.r.Remaining())+uint64(d.r.Pos()):
-				// Samples that take no byte of the box take a byte of the
-				// file at least.
-				return errf("trun of %d samples", n)
 			}
+			out = slices.Grow(out, int(n)) // n is checked: once, not by steps
 			for i := uint32(0); i < n; i++ {
 				s := sample{t: t, off: at, size: def.size, dur: def.duration, dts: dts[ti]}
 				fl := def.flags
@@ -179,26 +188,66 @@ func (d *demuxer) trackIndex(id uint32) int {
 	return -1
 }
 
-// fragEntry is a fragment in the seek index.
-type fragEntry struct {
-	pos int64
-	// dts is the decode time of each track before the fragment, first the
-	// time its first sample is shown (math.MaxInt64 when it has none).
-	dts   []int64
-	first []time.Duration
-	// keys are the times of the key frames of the seek track.
+// fragIndex is the seek index of a fragmented file. Its memory follows the
+// boxes it was read from, whatever the number of tracks: a movie fragment
+// box without a track of the movie has no entry, a track has a record only
+// in the fragments with a traf of it, and a key frame is a sample, which
+// takes four bytes of its movie fragment box or one of the media box that
+// follows it.
+type fragIndex struct {
+	frags []fragEntry
+	recs  []fragRec
+	// keys are the times of the key frames of the seek track, fragment
+	// after fragment.
 	keys []time.Duration
+}
+
+// fragEntry is a fragment: where its movie fragment box starts, and its
+// first record and key frame.
+type fragEntry struct {
+	pos       int64
+	rec, keys int
+}
+
+// fragRec is a track in a fragment: its decode time before the fragment and
+// after it, and when its first sample is shown (math.MaxInt64 for none).
+type fragRec struct {
+	ti         int
+	dts, end   int64
+	firstShown time.Duration
+}
+
+// recsOf is the records of fragment i.
+func (x *fragIndex) recsOf(i int) []fragRec {
+	end := len(x.recs)
+	if i+1 < len(x.frags) {
+		end = x.frags[i+1].rec
+	}
+	return x.recs[x.frags[i].rec:end]
+}
+
+// keysOf is the key frames of fragment i.
+func (x *fragIndex) keysOf(i int) []time.Duration {
+	end := len(x.keys)
+	if i+1 < len(x.frags) {
+		end = x.frags[i+1].keys
+	}
+	return x.keys[x.frags[i].keys:end]
 }
 
 // buildIndex reads every movie fragment box once, skipping the media.
 func (d *demuxer) buildIndex() error {
-	dts := make([]int64, len(d.m.tracks))
+	nt := len(d.m.tracks)
+	dts, prev := make([]int64, nt), make([]int64, nt)
 	for i, t := range d.m.tracks {
-		dts[i] = t.tabDTS
+		dts[i], prev[i] = t.tabDTS, t.tabDTS
 	}
+	first := make([]time.Duration, nt)
+	seen := make([]int, nt) // the last fragment with the track, from 1
+	x := &d.index
 	pos := d.fragStart
 	var samples []sample
-	for pos >= 0 && len(d.index) < maxIndex {
+	for moofs := 0; pos >= 0 && moofs < maxIndex; {
 		if err := d.r.SeekTo(pos); err != nil {
 			return err
 		}
@@ -206,36 +255,60 @@ func (d *demuxer) buildIndex() error {
 		if err != nil {
 			break
 		}
+		next := h.end()
 		if h.typ == "moof" {
+			moofs++
 			b, err := d.r.Bytes(h.size-(h.data-h.pos), maxMoof)
 			if err != nil {
 				break
 			}
-			e := fragEntry{pos: h.pos, dts: append([]int64(nil), dts...), first: make([]time.Duration, len(dts))}
-			samples, err = d.parseMoof(b, h.pos, dts, samples[:0])
+			var room int64
+			if next >= 0 {
+				if m, err := readHeader(d.r); err == nil && m.typ == "mdat" {
+					room, next = d.room(m), m.end()
+				}
+			}
+			samples, err = d.parseMoof(b, h.pos, dts, samples[:0], room)
 			if err != nil {
 				break
 			}
-			for i := range e.first {
-				e.first[i] = math.MaxInt64
-			}
-			for _, s := range samples {
-				ti := d.trackIndex(uint32(s.t.info.ID))
-				pts := s.t.time(satAdd(s.dts, s.cto))
-				e.first[ti] = min(e.first[ti], pts)
-				if ti == d.video && s.key {
-					e.keys = append(e.keys, pts)
+			e := fragEntry{pos: h.pos, rec: len(x.recs), keys: len(x.keys)}
+			for _, ti := range d.trafs {
+				if seen[ti] != moofs {
+					seen[ti], first[ti] = moofs, math.MaxInt64
+					x.recs = append(x.recs, fragRec{ti: ti})
 				}
 			}
-			d.index = append(d.index, e)
+			for _, s := range samples {
+				pts := s.t.time(satAdd(s.dts, s.cto))
+				first[s.t.idx] = min(first[s.t.idx], pts)
+				if s.t.idx == d.video && s.key {
+					x.keys = append(x.keys, pts)
+				}
+			}
+			for i := e.rec; i < len(x.recs); i++ {
+				r := &x.recs[i]
+				r.dts, r.end, r.firstShown = prev[r.ti], dts[r.ti], first[r.ti]
+				prev[r.ti] = dts[r.ti]
+			}
+			if len(x.recs) > e.rec {
+				x.frags = append(x.frags, e)
+			}
 		}
-		if h.size < 0 {
-			break
-		}
-		pos = h.end()
+		pos = next
 	}
 	return nil
 }
 
-// maxIndex bounds the fragments the seek index holds.
+// room is what the media box h, whose data the reader is at, holds for the
+// samples of the fragment before it.
+func (d *demuxer) room(h header) int64 {
+	n := d.r.Remaining()
+	if h.size >= 0 {
+		n = min(n, h.size-(h.data-h.pos))
+	}
+	return n
+}
+
+// maxIndex bounds the movie fragment boxes the seek index reads.
 const maxIndex = 1 << 20

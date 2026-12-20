@@ -21,6 +21,7 @@ const (
 // entries of their boxes, read in place: nothing is allocated per sample.
 type track struct {
 	info      media.Track
+	idx       int // in movie.tracks
 	timescale uint64
 	// The edit list: the leading empty edits, and the media time the first
 	// real edit starts at.
@@ -135,6 +136,7 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 			}
 			ids[t.info.ID] = true
 			t.trex = trexes[uint32(t.info.ID)]
+			t.idx = len(m.tracks)
 			m.tracks = append(m.tracks, t)
 		case "udta":
 			if meta := find(c.data, "meta"); meta != nil {
