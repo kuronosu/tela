@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -603,6 +604,47 @@ func TestSeekNoKeyFrame(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestSaturatedTimes gives times at the limit of time.Duration: an empty
+// edit longer than it, a decode time at the end of the int64 range. Times
+// stay there instead of turning negative.
+func TestSaturatedTimes(t *testing.T) {
+	t.Run("empty edits", func(t *testing.T) {
+		v := video(1, 10)
+		// Three empty edits of 2^32 s: more than time.Duration holds.
+		v.edits = []edit{{0xffffffff, -1}, {0xffffffff, -1}, {0xffffffff, -1}, {400, 0}}
+		d := open(t, (&movie{tracks: []*mtrack{v}, timescale: 1}).bytes())
+		for _, p := range probetest.ReadAll(t, d) {
+			if p.PTS < 0 || p.DTS < 0 {
+				t.Errorf("packet at %v, decoded at %v", p.PTS, p.DTS)
+			}
+		}
+		if got, err := d.Seek(time.Second); err != nil || got < 0 {
+			t.Errorf("seek: %v %v", got, err)
+		}
+	})
+	t.Run("fragments", func(t *testing.T) {
+		v, a := video(1, 30), sound(2, 60)
+		for i := range v.samples {
+			v.samples[i].cto = 100
+		}
+		b := fragmented(v, a, false, func(i int, tf []ftraf) { tf[0].tfdt = math.MaxInt64 - 50 + int64(i) })
+		d := open(t, b)
+		for _, p := range probetest.ReadAll(t, d) {
+			if p.Track == 1 && (p.PTS < 0 || p.DTS < 0) {
+				t.Errorf("a video packet at %v, decoded at %v", p.PTS, p.DTS)
+			}
+		}
+		for _, at := range []time.Duration{0, time.Hour} {
+			if got, err := d.Seek(at); err != nil || got < 0 {
+				t.Errorf("seek to %v: %v %v", at, got, err)
+			}
+			if p, err := d.ReadPacket(); err != nil || p.Track == 1 && p.PTS < 0 {
+				t.Errorf("after a seek to %v: %v %v", at, p.PTS, err)
+			}
+		}
+	})
 }
 
 // TestFFprobe compares two files with ffprobe's view of them
