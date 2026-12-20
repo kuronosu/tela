@@ -16,6 +16,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/video"
 )
 
@@ -129,7 +130,8 @@ type VideoLabels struct {
 	Error, Retry string
 	// Position is how the seek bar says where it is, as its
 	// aria-valuetext; the default is "1 minute 5 seconds of 3 minutes".
-	// total is 0 when the length is not known.
+	// total is 0 when the length is not known (a stream, or a video that is
+	// not loaded yet).
 	Position func(elapsed, total float64) string
 }
 
@@ -197,19 +199,23 @@ type VideoIcons struct {
 // The control bar hides after about 2.5 seconds without the pointer moving or
 // a key while the video plays (never while it is paused, the pointer is on
 // the bar or a control is being pressed, or the keyboard focus is on a
-// control), and shows again at any movement, press or key. It fades with a
+// control: a shortcut's key, with the focus on the player itself, does not
+// keep it), and shows again at any movement, press or key. It fades with a
 // transition, which motion-reduce: turns off.
 //
 // The keyboard works as in the web's players, anywhere inside the player (a
-// press on the picture focuses it): Space and K play and pause (Space only
-// when no control has the focus, where it presses it), Left and Right seek
+// press on the picture focuses it): Space and K play and pause (Space on a button presses it, and on a
+// slider's knob plays), Left and Right seek
 // by 5 seconds, J and L by 10, Up and Down change the volume by 10%, M mutes,
 // F toggles fullscreen, Escape leaves it, Home and End go to the start and the
 // end, and 0 to 9 to that tenth of the video. A press on the picture plays
 // and pauses, and a double press toggles fullscreen.
 //
 // Fullscreen is the window's: the button asks the OS to make the window
-// fullscreen and the player covers it. It is left out where the app has no
+// fullscreen and the player covers it, whatever the Class says (it is not
+// applied while fullscreen), and the keyboard focus stays in the player until
+// Escape or the button leaves it. A player that goes away while it has the
+// window fullscreen leaves it. The button is left out where the app has no
 // window (tela snapshot), and with HideFullscreen.
 //
 // Every text and icon can be replaced (Labels, Icons), and the look is
@@ -232,8 +238,8 @@ type Video struct {
 	// Labels and Icons replace the texts and the icons.
 	Labels VideoLabels
 	Icons  VideoIcons
-	// Class is added after the recipe's classes to the player's root;
-	// PictureClass to the picture, BarClass to the control bar.
+	// Class is added after the recipe's classes to the player's root, except
+	// while it is fullscreen; PictureClass to the picture, BarClass to the control bar.
 	Class, PictureClass, BarClass string
 	// Props are more props for the root element, PictureProps for the
 	// picture: its test ID, an object-cover class, an AriaLabel that names
@@ -292,33 +298,56 @@ func (vp videoPlayer) Build() tela.Node {
 	if title == "" {
 		title = "Video"
 	}
-	rootRef := tela.UseElementRef()
-	ring := aria.UseFocusRing(aria.FocusRingOptions{Within: true, Ref: rootRef})
-	size := tela.UseSize(rootRef)
 	win := tela.UseWindow()
 	onScreen := win.State().Fullscreen
 	canFull := !v.HideFullscreen && !win.IsZero()
 	asked, setAsked := tela.UseState(false) // this player asked the window for fullscreen
 	full := canFull && asked && onScreen
+	// While it is fullscreen the focus stays in the player: Tab wraps around
+	// its controls, and nothing under it can take the focus (ADR-160).
+	scope := aria.UseFocusScope(aria.FocusScopeOptions{Contain: full})
+	rootRef := scope.Ref
+	size := tela.UseSize(rootRef)
+	// What the window has been asked, read when the player goes away.
+	wants := tela.UseRef(false)
 	// The OS can leave fullscreen by itself (F11, Escape): the player is then
 	// not the one that asked for it any more.
 	tela.UseEffect(func() func() {
 		if !onScreen {
 			setAsked.Set(false)
+			wants.Current = false
 		}
 		return nil
 	}, onScreen)
+	// A player that goes away while it has the window fullscreen gives it back:
+	// nothing else would leave it.
+	tela.UseMount(func() func() {
+		return func() {
+			if wants.Current {
+				win.SetFullscreen(false)
+			}
+		}
+	})
+
+	// The controls hide while it plays and nothing moves.
+	shown, setShown := tela.UseState(true)
+	over, setOver := tela.UseState(false)
 	toggleFull := func() {
 		if !canFull {
 			return
 		}
 		setAsked.Set(!full)
+		wants.Current = !full
+		// The layout changes under the pointer, which gets no leave from it.
+		setOver.Set(false)
 		win.SetFullscreen(!full)
 	}
-
-	// The controls hide while it plays and nothing moves.
-	shown, setShown := tela.UseState(true)
-	over, setOver := tela.UseState(false)
+	// The keyboard focus is on a control of the player (not on the player
+	// itself, where a key shortcut leaves it) and shows: the controls stay.
+	onControl, setOnControl := tela.UseState(false)
+	updateFocus := func() {
+		setOnControl.Set(core.FocusVisibleWithin(rootRef) && !rootRef.Focused())
+	}
 	pressing, setPressing := tela.UseState(false)
 	act := tela.UseOnce(func() *videoActivity { return &videoActivity{} })
 	scrub := tela.UseValue(-1.0) // the time of a seek bar that is dragged, -1 when it is not
@@ -328,7 +357,7 @@ func (vp videoPlayer) Build() tela.Node {
 	if delay == 0 {
 		delay = videoHideAfter
 	}
-	hold := delay < 0 || !playing || over || pressing || ring.FocusVisible
+	hold := delay < 0 || !playing || over || pressing || onControl
 	wake := func() {
 		act.idle = 0
 		setShown.Set(true)
@@ -373,13 +402,15 @@ func (vp videoPlayer) Build() tela.Node {
 	}
 	onKey := func(e tela.KeyboardEvent) {
 		wake()
+		updateFocus()
 		if e.DefaultPrevented() || e.Ctrl || e.Alt || e.Meta {
 			return
 		}
 		handled := true
 		switch e.Key {
 		case " ":
-			// A control that has the focus presses itself on Space.
+			// A control that has the focus presses itself on Space (a slider's
+			// knob plays: videoSpace); the player itself plays.
 			if !rootRef.Focused() {
 				return
 			}
@@ -433,15 +464,22 @@ func (vp videoPlayer) Build() tela.Node {
 		}
 	}
 
-	idleStart := paused && failure == nil && (ended || p.CurrentTime.Latest() < 0.05)
+	// Not started: paused at its start, or ended. The time is read with Get
+	// while it is paused, so that a seek by keys (or by the seek bar) shows or
+	// hides the big button; while it plays it is not read, and nothing builds
+	// on each tick.
+	idleStart := paused && failure == nil && (ended || p.CurrentTime.Get() < 0.05)
 	hasPicture := p.VideoWidth.Get() > 0
 	pic := []tela.Child{cls(s.Picture, when(full, s.PictureFullscreen), when(!hasPicture, "aspect-video"), v.PictureClass)}
 	pic = append(pic, v.PictureProps)
 
 	kids := []tela.Child{
-		cls(s.Root, when(full, s.Fullscreen), when(playing && !visible, s.IdleHidden), when(failure != nil, s.ErrorRoot), v.Class),
-		tela.MergeProps(ring.Props, h.Ref(rootRef), h.TabIndex(-1), h.Role("group"), h.AriaLabel(title),
-			h.OnKeyDown(onKey), h.OnPointerMove(wake), h.OnPointerDown(wake)),
+		// The app's classes size and decorate the inline player; the fullscreen
+		// one covers the window whatever they say.
+		cls(s.Root, when(!full, v.Class), when(full, s.Fullscreen), when(playing && !visible, s.IdleHidden), when(failure != nil, s.ErrorRoot)),
+		tela.MergeProps(scope.Props, h.TabIndex(-1), h.Role("group"), h.AriaLabel(title),
+			h.OnKeyDown(onKey), h.OnPointerMove(wake), h.OnPointerDown(func() { wake(); updateFocus() }),
+			h.OnFocus(updateFocus), h.OnBlur(func() { setOnControl.Set(false) })),
 		v.Props,
 		p.View(pic...),
 		h.Div(cls(s.Surface), h.OnClick(p.Toggle), h.OnDoubleClick(toggleFull)),
@@ -451,19 +489,21 @@ func (vp videoPlayer) Build() tela.Node {
 	// empty when it is not shown, so that the others are not remounted (and
 	// the pointer's hover with them) when one comes or goes.
 	var layer, errLayer, bar, hider tela.Child
+	buffering := failure == nil && waiting && playing
 	switch {
 	case failure != nil:
-	case waiting && playing:
-		layer = h.Div(cls(s.Center), h.Role("status"), h.AriaLabel(lb.Buffering),
-			h.Icon(iconOr(ic.Spinner, toastLoader), cls(s.Spinner)))
+	case buffering:
+		layer = h.Div(cls(s.Center), h.Icon(iconOr(ic.Spinner, toastLoader), cls(s.Spinner), h.AriaHidden(true)))
 	case idleStart:
 		big, label, solid := iconOr(ic.Play, videoPlay), lb.Play, s.Filled
 		if ended {
 			big, label, solid = iconOr(ic.Replay, videoReplay), lb.Replay, ""
 		}
 		layer = h.Div(cls(s.Center),
-			Button{Variant: Ghost, Icon: big, IconClass: joinClass(s.PlayIcon, solid), AriaLabel: label, OnClick: p.Play, Class: s.PlayButton,
-				Props: tela.MergeProps(h.AriaHidden(true), h.TabIndex(-1))})
+			Button{Variant: Ghost, Icon: big, IconClass: joinClass(s.PlayIcon, solid), AriaLabel: label, Class: s.PlayButton,
+				// The button goes away when it plays: the keys stay with the player.
+				OnClick: func() { rootRef.Focus(); p.Play() },
+				Props:   tela.MergeProps(h.AriaHidden(true), h.TabIndex(-1))})
 	}
 	if failure != nil {
 		errLayer = videoError{p: p, err: failure, s: s, lb: lb, ic: ic}
@@ -478,7 +518,10 @@ func (vp videoPlayer) Build() tela.Node {
 	if playing && !hold && shown {
 		hider = videoAutoHide{act: act, delay: delay, hide: func() { setShown.Set(false) }}
 	}
-	kids = append(kids, layer, errLayer, bar, hider)
+	// What assistive technologies are told while it waits: the region is there
+	// before the text, which is what a live region announces.
+	status := h.Div(cls("sr-only"), h.Role("status"), h.If(buffering, h.Text(lb.Buffering)))
+	kids = append(kids, status, layer, errLayer, bar, hider)
 	return h.Div(kids...)
 }
 
@@ -559,6 +602,7 @@ func (b videoBar) Build() tela.Node {
 			AriaLabel: lb.Volume, Value: &shown, Step: 5, Class: s.Volume,
 			TrackClass: s.VolumeTrack, RangeClass: s.VolumeRange, ThumbClass: s.VolumeThumb,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
+			Props:       h.OnKeyDown(videoSpace(p)),
 			OnValueChange: func(v float64) {
 				p.SetVolume(v / 100)
 				if v > 0 && p.Muted.Latest() {
@@ -624,17 +668,25 @@ func (b videoSeek) Build() tela.Node {
 	if total < 30 {
 		step = 0.1
 	}
-	pos := func() float64 { return videoPos(p, b.scrub) }
+	// A video whose length is not known has no place to show: the bar is at its
+	// start and disabled.
+	clamp := func(t float64) float64 {
+		if !canSeek {
+			return 0
+		}
+		return min(max(t, 0), maxV)
+	}
+	pos := func() float64 { return clamp(videoPos(p, b.scrub)) }
 	posNow := func() float64 {
 		if v := b.scrub.Latest(); v >= 0 {
-			return v
+			return clamp(v)
 		}
-		return p.CurrentTime.Latest()
+		return clamp(p.CurrentTime.Latest())
 	}
 	lastSeek := tela.UseRef(-1.0)
 	var res aria.SliderResult
 	so := aria.SliderOptions{
-		Values:     &[]float64{min(max(posNow(), 0), maxV)},
+		Values:     &[]float64{posNow()},
 		LiveValues: func() []float64 { return []float64{posNow()} },
 		OnValuesChange: func(v []float64) {
 			b.scrub.Set(v[0])
@@ -652,7 +704,7 @@ func (b videoSeek) Build() tela.Node {
 			b.scrub.Set(-1)
 		},
 		Min: 0, Max: maxV, Step: step, Disabled: !canSeek,
-		FormatValue: func(v float64) string { return lb.Position(v, p.Duration.Latest()) },
+		FormatValue: func(v float64) string { return lb.Position(v, videoTotal(p.Duration.Latest())) },
 		AriaLabel:   lb.Seek,
 	}
 	res = aria.UseSlider(so)
@@ -661,16 +713,41 @@ func (b videoSeek) Build() tela.Node {
 		if maxV <= 0 {
 			return 0
 		}
-		return min(max(pos(), 0), maxV) / maxV * 100
+		return pos() / maxV * 100
 	}
 	// The semantics follow the time without a build of the bar.
-	live := tela.MergeProps(h.AriaValueNowFn(func() float64 { return min(max(pos(), 0), maxV) }),
-		h.AriaValueTextFn(func() string { return lb.Position(pos(), p.Duration.Get()) }))
+	live := tela.MergeProps(h.AriaValueNowFn(pos),
+		h.AriaValueTextFn(func() string { return lb.Position(pos(), videoTotal(p.Duration.Get())) }))
 	return h.Div(cls(r.Root, r.Orientations[Horizontal], when(!canSeek, r.Disabled), s.Seek), res.Props, res.TrackProps,
+		// Space plays and pauses from the knob, as in the web's players.
+		h.OnKeyDown(videoSpace(p)),
 		h.Div(cls(r.Track, r.TrackOrientations[Horizontal], s.SeekTrack),
 			sliderRange{pct: pct, n: 1, track: track,
 				class: joinClass(r.Range, r.RangeOrientations[Horizontal], s.SeekRange)}),
 		sliderThumb{res: res, pct: pct, i: 0, track: track, class: joinClass(r.Thumb, s.SeekThumb), extra: live})
+}
+
+// videoTotal is the length a label is told: 0 when it is not known (a stream,
+// a video that is not loaded).
+func videoTotal(d float64) float64 {
+	if d > 0 && !math.IsInf(d, 0) {
+		return d
+	}
+	return 0
+}
+
+// videoSpace is the key handler of the sliders: a slider's knob does nothing
+// with Space, which plays and pauses as it does anywhere else in the player.
+func videoSpace(p *video.Player) func(tela.KeyboardEvent) {
+	return func(e tela.KeyboardEvent) {
+		if e.Key != " " || e.DefaultPrevented() || e.Ctrl || e.Alt || e.Meta {
+			return
+		}
+		if !e.Repeat {
+			p.Toggle()
+		}
+		e.PreventDefault()
+	}
 }
 
 // videoError is the layer of a video that does not play: the reason, as an

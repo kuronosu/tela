@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
@@ -41,14 +42,23 @@ func (g GalleryVideo) Build() tela.Node {
 			ExitFullscreen: tr("video.exitFullscreen", "Exit fullscreen"), Buffering: tr("video.buffering", "Buffering"),
 			Error: tr("video.error", "This video does not play"), Retry: tr("video.retry", "Try again"),
 			Position: func(elapsed, total float64) string {
+				if total <= 0 { // the length is not known: a stream
+					return gallerySeconds(elapsed)
+				}
 				return tr("video.position", "{elapsed} of {total}", "elapsed", gallerySeconds(elapsed), "total", gallerySeconds(total))
 			},
 		},
 	}
 }
 
-// gallerySeconds is seconds as m:ss.
-func gallerySeconds(s float64) string { return fmt.Sprintf("%d:%02d", int(s)/60, int(s)%60) }
+// gallerySeconds is seconds as m:ss; a time that is not a number, not finite
+// or negative is 0:00.
+func gallerySeconds(s float64) string {
+	if math.IsNaN(s) || math.IsInf(s, 0) || s < 0 {
+		s = 0
+	}
+	return fmt.Sprintf("%d:%02d", int(s)/60, int(s)%60)
+}
 
 func videoPage() tela.Node {
 	tr := useTr()
