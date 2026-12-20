@@ -238,6 +238,7 @@ func (r *resources) markImages(dl *gfx.DisplayList, depth int) {
 		case gfx.DrawImage:
 			if c.Image != nil {
 				r.markImage(c.Image.ID())
+				r.markImage(c.Image.ID() | yuvID) // its planes (yuv.go)
 			}
 		case gfx.PushLayer:
 			r.markImages(c.Mask.List, depth+1)
