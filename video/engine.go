@@ -31,8 +31,9 @@ import (
 // for the next one. The timer (tick) submits the frame that comes due while
 // the worker decodes, which a key frame may take longer than an interval to.
 // Paused, it shows the frame of the place where the player is and ends, with
-// no timer: nothing runs. The player's changes (play, pause, a seek, a loop)
-// wake it.
+// no timer: nothing runs. The player's changes (a new source, play, pause, a
+// seek) wake it. While it is paused, its clock moves only for a seek: else the
+// frame on screen stays, which a pause leaves as it was (place).
 //
 // A seekable source is read twice: by the sound's decoder, and by the
 // engine's own demuxer, which can go to the frame of a seek while the sound is
@@ -59,6 +60,11 @@ const (
 	// plays.
 	endPoll  = 4 * time.Millisecond
 	idlePoll = 100 * time.Millisecond
+	// settle is how far back the clock of a paused player may be from where
+	// the engine last saw it play, without a seek: the pause takes effect at
+	// what the speaker plays when it comes, which the clock read before had
+	// estimated.
+	settle = 50 * time.Millisecond
 )
 
 // engine shows the frames of a player's video.
@@ -77,8 +83,14 @@ type engine struct {
 	gen     int          // changes with src
 	loop    bool
 	closed  bool
-	session *session    // of src's sound, from its load
-	loading func()      // the Load of the first frame, until it is shown
+	session *session // of src's sound, from its load
+	// seeks counts the calls of Player.Seek: the clock of a paused player
+	// moves for one, and else only settles where the pause left it.
+	seeks int
+	// loading is the Load of the first frame of the source of loadGen, until
+	// it is shown.
+	loading func()
+	loadGen int
 	stop    func() bool // the timer
 	warned  map[string]bool
 
@@ -100,15 +112,20 @@ type session struct {
 // reel is a video open for its frames.
 type reel struct {
 	gen     int
-	session *session // of a stream
-	ctx     context.Context
-	cancel  context.CancelFunc
-	dmx     media.Demuxer // nil for a stream, whose packets come by feed
-	closer  io.Closer
-	feed    *feed
-	track   media.Track
-	dec     media.Decoder
-	none    bool // there is nothing to show: no video, or it failed
+	session *session // the one when it opened, nil if none was
+	// renew is whether another load of the sound opens it again: that of a
+	// stream, whose packets come from it, and that of a file that could not
+	// be opened (Play after an error).
+	renew  bool
+	seeks  int // the engine's when it last looked
+	ctx    context.Context
+	cancel context.CancelFunc
+	dmx    media.Demuxer // nil for a stream, whose packets come by feed
+	closer io.Closer
+	feed   *feed
+	track  media.Track
+	dec    media.Decoder
+	none   bool // there is nothing to show: no video, or it failed
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -141,6 +158,9 @@ func (e *engine) attach(sound *audio.Player) {
 // ---- What the player asks for ----
 
 // setSource shows the frames of src, the audio.Source of the player's sound.
+// It is called before the player loads src, so that the session of its load
+// finds it (setSession), and does not wake the engine: the load does, once
+// the player plays src, whose clock the engine reads.
 func (e *engine) setSource(src audio.Source) {
 	e.mu.Lock()
 	if e.closed || src == e.src && e.gen > 0 {
@@ -150,23 +170,36 @@ func (e *engine) setSource(src audio.Source) {
 	old := e.loading
 	e.src, e.loading = src, nil
 	e.gen++
-	if e.session != nil && e.session.src != src {
+	if s := e.session; s != nil && s.src != src {
 		e.session = nil
+		if s.feed != nil {
+			s.feed.close()
+		}
 	}
 	if !src.IsZero() && !link.Streamed(src) {
-		e.loading = e.owner.Load("the video " + src.String())
+		e.loading, e.loadGen = e.owner.Load("the video "+src.String()), e.gen
 	}
 	e.mu.Unlock()
 	e.gate.reset(false)
 	if old != nil {
 		old()
 	}
-	e.work.Poke()
 }
 
+// setLoop says whether the player loops. It is called before the player of
+// the sound loops (the gate), and does not wake the engine: one that plays
+// wakes at its next frame, and Play wakes a paused one.
 func (e *engine) setLoop(loop bool) {
 	e.mu.Lock()
 	e.loop = loop
+	e.mu.Unlock()
+	e.gate.setLoop(loop)
+}
+
+// sought says that Player.Seek moved the clock, after it did.
+func (e *engine) sought() {
+	e.mu.Lock()
+	e.seeks++
 	e.mu.Unlock()
 	e.work.Poke()
 }
@@ -180,21 +213,35 @@ func (e *engine) close() {
 	e.work.Poke()
 }
 
-// setSession is called by the load of the sound of src.
+// setSession is called by the load of the sound of src. That of another
+// source, which the player left while it loaded, is dropped.
 func (e *engine) setSession(s *session) {
 	e.mu.Lock()
-	if s.src == e.src {
+	ours := s.src == e.src
+	if ours {
 		e.session = s
 	}
 	e.mu.Unlock()
+	if !ours {
+		if s.feed != nil {
+			s.feed.close()
+		}
+		return
+	}
 	e.work.Poke()
 }
 
-// loaded ends the Load of the first frame.
-func (e *engine) loaded() {
+// loaded ends the Load of the first frame of the source of gen, or of any
+// with -1: a step for a source that the player left ends nothing.
+func (e *engine) loaded(gen int) {
 	e.mu.Lock()
 	f := e.loading
-	e.loading = nil
+	if gen >= 0 && gen != e.loadGen {
+		f = nil
+	}
+	if f != nil {
+		e.loading = nil
+	}
 	e.mu.Unlock()
 	if f != nil {
 		f()
@@ -211,33 +258,34 @@ func (e *engine) step() (stay bool) {
 		e.stop()
 		e.stop = nil
 	}
-	closed, gen, src, loop, sess := e.closed, e.gen, e.src, e.loop, e.session
+	closed, gen, src, loop, sess, seeks := e.closed, e.gen, e.src, e.loop, e.session, e.seeks
 	e.mu.Unlock()
 	e.fm.Lock()
 	defer e.fm.Unlock()
 	if closed {
 		e.drop(false)
-		e.loaded()
+		e.loaded(-1)
 		return false
 	}
 	r := e.r
-	if r != nil && (r.gen != gen || r.feed != nil && r.session != sess) {
+	if r != nil && (r.gen != gen || r.renew && r.session != sess) {
 		e.drop(true)
 		r = nil
 	}
 	if src.IsZero() {
-		e.loaded()
+		e.loaded(gen)
 		return false
 	}
 	if r == nil {
 		if r = e.open(gen, src, sess); r == nil {
 			return false // a stream's sound has not loaded yet: it wakes the engine
 		}
+		r.seeks = seeks
 		e.r = r
+		e.gate.setOpen(r.none)
 	}
 	if r.none {
-		e.gate.setOpen(true)
-		e.loaded()
+		e.loaded(gen)
 		return false
 	}
 	playing := link.Playing(e.sound)
@@ -246,15 +294,16 @@ func (e *engine) step() (stay bool) {
 	if playing {
 		target += lead
 	}
-	e.place(r, clock, target, playing, loop)
+	e.place(r, clock, target, playing, loop, r.seeks != seeks)
+	r.seeks = seeks
 	if f, ok := r.pick(target); ok {
 		e.present(r, f)
 	}
-	if r.shown {
-		e.gate.show(clock)
-	}
 	if r.shown || r.eof {
-		e.loaded() // the first frame is on screen, or there is none
+		// The frame of the clock is on screen, or there is none to show: the
+		// sound of a seek goes on, and the first frame is no longer awaited.
+		e.gate.show(clock)
+		e.loaded(gen)
 	}
 	if !playing {
 		return false
@@ -322,12 +371,20 @@ func (e *engine) tick() {
 }
 
 // place moves r to target, if the clock jumped there (a seek, a loop), and
-// decodes until the frame after it is known.
-func (e *engine) place(r *reel, clock, target time.Duration, playing, loop bool) {
+// decodes until the frame after it is known. sought is whether Player.Seek
+// was called since the last look.
+func (e *engine) place(r *reel, clock, target time.Duration, playing, loop, sought bool) {
 	back := r.clock >= 0 && clock < r.clock-time.Millisecond
+	if !playing && !sought && clock >= r.clock-settle {
+		// The clock of a paused player moves for a seek; else it only
+		// settles where the pause left it, near where the last look saw it
+		// play, and the frame on screen stays. (It may have gone around a
+		// loop just before the pause.)
+		back = false
+	}
 	// A seek while paused, to before the frame on screen, which a frame
 	// shown ahead of its time (lead) may be.
-	before := r.clock >= 0 && !playing && clock != r.clock && r.shown && r.showing > target
+	before := r.clock >= 0 && !playing && sought && r.shown && r.showing > target
 	switch {
 	case back && r.wrap != nil && clock < seekAhead:
 		r.swap() // the start of a loop
@@ -379,34 +436,38 @@ func (e *engine) prepareWrap(r *reel) {
 
 // decode decodes the next packet into dst, and Flush at the end, which sets
 // *eof. It reports false when a stream has no packet yet. It lets go of fm
-// meanwhile, for the timer.
+// meanwhile, for the timer, which reads the reel: it changes it only once it
+// holds fm again.
 func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	e.fm.Unlock()
-	frames, ok := e.decodeNext(r, eof)
+	frames, end, ok := e.decodeNext(r)
 	e.fm.Lock()
 	*dst = append(*dst, frames...)
+	if end {
+		*eof = true
+	}
 	return ok
 }
 
-func (e *engine) decodeNext(r *reel, eof *bool) ([]media.Frame, bool) {
+// decodeNext decodes the next packet; end says that it was the last.
+func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, ok bool) {
 	p, err := r.next()
 	if err == errWait {
-		return nil, false
+		return nil, false, false
 	}
-	var frames []media.Frame
 	switch {
 	case err == io.EOF:
-		*eof = true
+		end = true
 		frames, err = r.dec.Flush()
 	case err != nil:
-		*eof = true
+		end = true
 	default:
 		frames, err = r.dec.Decode(p)
 	}
 	if err != nil {
 		e.warn(r, "decoding", err)
 	}
-	return frames, true
+	return frames, end, true
 }
 
 var errWait = fmt.Errorf("no packet yet")
@@ -502,14 +563,20 @@ func (r *reel) release() {
 // ---- Opening and closing ----
 
 // open opens the video of src for its frames. It returns nil while a stream's
-// sound has not loaded, and a reel with none set when there is no picture.
-func (e *engine) open(gen int, src audio.Source, sess *session) *reel {
-	r := &reel{gen: gen, clock: -1, showing: -1}
+// sound has not loaded, and a reel with none set when there is no picture,
+// which holds nothing open.
+func (e *engine) open(gen int, src audio.Source, sess *session) (r *reel) {
+	r = &reel{gen: gen, session: sess, clock: -1, showing: -1}
+	defer func() {
+		if r != nil && r.none {
+			r.free()
+		}
+	}()
 	if link.Streamed(src) {
 		if sess == nil || sess.src != src {
 			return nil
 		}
-		r.session = sess
+		r.renew = true
 		if sess.video == nil {
 			r.none = true
 			return r
@@ -519,12 +586,13 @@ func (e *engine) open(gen int, src audio.Source, sess *session) *reel {
 		r.ctx, r.cancel = context.WithCancel(context.Background())
 		rc, err := link.Open(src, r.ctx, e.sys)
 		if err != nil {
-			r.none = true // the sound's load says why
+			// The sound's load says why; once it loads again, so does this.
+			r.none, r.renew = true, true
 			return r
 		}
 		dmx, closer, err := openFile(rc)
 		if err != nil {
-			r.none = true
+			r.none, r.renew = true, true
 			return r
 		}
 		r.dmx, r.closer = dmx, closer
@@ -554,19 +622,9 @@ func (e *engine) open(gen int, src audio.Source, sess *session) *reel {
 // drop closes the reel; clear takes its frame off the texture, for another
 // source.
 func (e *engine) drop(clear bool) {
-	r := e.r
-	e.r = nil
-	if r != nil {
-		r.release()
-		if r.dec != nil {
-			r.dec.Close()
-		}
-		if r.closer != nil {
-			r.closer.Close()
-		}
-		if r.cancel != nil {
-			r.cancel()
-		}
+	if r := e.r; r != nil {
+		e.r = nil
+		r.free()
 	}
 	if clear {
 		if e.showing {
@@ -575,6 +633,27 @@ func (e *engine) drop(clear bool) {
 		}
 		e.width.Set(0)
 		e.height.Set(0)
+	}
+}
+
+// free closes what r holds: its frames, its decoder, its file, and the feed
+// of its stream, whose sound goes on without giving it packets.
+func (r *reel) free() {
+	r.release()
+	if r.dec != nil {
+		r.dec.Close()
+		r.dec = nil
+	}
+	if r.closer != nil {
+		r.closer.Close()
+		r.closer = nil
+	}
+	r.dmx = nil
+	if r.cancel != nil {
+		r.cancel()
+	}
+	if r.feed != nil {
+		r.feed.close()
 	}
 }
 

@@ -14,12 +14,17 @@ const gateLimit = time.Second
 // gate holds the sound of a seek until the frame of its place is shown, so
 // that both start together: the sound decoder waits in its first Read after
 // the seek, and the frames' engine opens it when it showed the frame of that
-// time, or has none to show.
+// time, or has none to show (show).
+//
+// It also tells the sound decoder whether the player loops: the start of the
+// next time around is no seek to wait for, since the engine decodes its
+// frames before the end.
 type gate struct {
 	mu      sync.Mutex
 	at      time.Duration // the place of the last seek
 	shown   time.Duration // the time whose frame was shown last, -1 for none
 	open    bool          // no frame to wait for: no video, or it failed
+	loop    bool          // the player loops
 	changed chan struct{} // closed at each change
 	poke    func()        // wakes the engine, which shows the frame
 }
@@ -41,7 +46,8 @@ func (g *gate) want(t time.Duration) {
 	g.poke()
 }
 
-// show says that the frame of t is on screen.
+// show says that the frame of t is on screen, or that none will be: the
+// video has no frame there.
 func (g *gate) show(t time.Duration) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -68,6 +74,19 @@ func (g *gate) setOpen(open bool) {
 		g.open = open
 		g.change()
 	}
+}
+
+// setLoop says whether the player loops, and loops whether it does.
+func (g *gate) setLoop(loop bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.loop = loop
+}
+
+func (g *gate) loops() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.loop
 }
 
 // wait returns when the frame of t is shown, there is none to wait for,
