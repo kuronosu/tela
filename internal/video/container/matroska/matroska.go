@@ -23,8 +23,12 @@
 //
 // Hostile input: every element is checked against the source's size before
 // it is read, header elements are read whole only up to [maxHeader], the
-// Cues up to [maxCues] and a block up to cio.MaxPacket. Elements are
-// walked to a fixed depth, never recursively.
+// Cues up to [maxCues] and a block up to cio.MaxPacket. The frames of a
+// block after header stripping and zlib come to cio.MaxPacket at most, and
+// the CodecPrivates of all the tracks after zlib to maxHeader: past either,
+// the block or the file is an error, and what zlib would give is measured
+// before it is allocated. Elements are walked to a fixed depth, never
+// recursively.
 package matroska
 
 import (
@@ -45,6 +49,12 @@ const (
 	maxHeader = 16 << 20
 	maxCues   = 64 << 20
 	maxTracks = 128
+	// maxStripped is the most bytes header stripping adds to a laced block
+	// beyond its first frame. A stripped header is a few bytes (a start
+	// code, a sync word), which 256 frames bring far below this; a strip of
+	// megabytes repeated in 256 empty frames of a few bytes would come to
+	// gigabytes.
+	maxStripped = 64 << 10
 )
 
 type track struct {
@@ -67,6 +77,7 @@ type demuxer struct {
 	byNum    map[uint64]*track
 	tags     map[string]string
 	video    *track // the track seeks find key frames in
+	z        inflater
 	seekHead map[uint32]int64
 	heads    map[int64]bool // the SeekHeads read
 	first    int64          // the first Cluster, -1 when there is none
@@ -314,7 +325,12 @@ func (d *demuxer) readTracks(b []byte) error {
 		if len(d.tracks) >= maxTracks {
 			return errf("more than %d tracks", maxTracks)
 		}
-		t, err := d.readTrack(e.data)
+		// The CodecPrivates of all the tracks share one budget.
+		used := 0
+		for _, t := range d.tracks {
+			used += len(t.info.CodecPrivate)
+		}
+		t, err := d.readTrack(e.data, maxHeader-int64(used))
 		if err != nil {
 			return err
 		}
@@ -330,7 +346,9 @@ func (d *demuxer) readTracks(b []byte) error {
 	})
 }
 
-func (d *demuxer) readTrack(b []byte) (*track, error) {
+// readTrack reads a TrackEntry; budget is the most bytes its CodecPrivate
+// may inflate to.
+func (d *demuxer) readTrack(b []byte, budget int64) (*track, error) {
 	t := &track{info: media.Track{Default: true}}
 	var num, typ uint64
 	var codecID, lang, bcp string
@@ -451,7 +469,7 @@ func (d *demuxer) readTrack(b []byte) (*track, error) {
 			t.info.PreSkip = int(min(delay, 1e10) * 48000 / 1e9)
 		}
 	}
-	if err := t.readEncodings(encodings); err != nil {
+	if err := t.readEncodings(encodings, &d.z, budget); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -459,7 +477,8 @@ func (d *demuxer) readTrack(b []byte) (*track, error) {
 
 // readEncodings takes the header stripping and the zlib compression of a
 // track; an encrypted one cannot be played and says so in its codec name.
-func (t *track) readEncodings(b []byte) error {
+// A CodecPrivate that inflates to more than budget bytes is an error.
+func (t *track) readEncodings(b []byte, z *inflater, budget int64) error {
 	return children(b, func(e elem) error {
 		if e.id != idEncoding {
 			return nil
@@ -499,11 +518,16 @@ func (t *track) readEncodings(b []byte) error {
 				t.zlib = true
 			}
 			if scope&2 != 0 && t.info.CodecPrivate != nil {
-				p, err := inflate(t.info.CodecPrivate, maxHeader)
+				n, err := z.size(t.info.CodecPrivate, budget)
 				if err != nil {
 					return err
 				}
-				t.info.CodecPrivate = p
+				if n < 0 {
+					return errf("CodecPrivates of more than %d bytes", maxHeader)
+				}
+				if t.info.CodecPrivate, err = z.inflate(t.info.CodecPrivate, n); err != nil {
+					return err
+				}
 			}
 		default:
 			t.info.Codec = media.CodecUnknown
@@ -513,17 +537,55 @@ func (t *track) readEncodings(b []byte) error {
 	})
 }
 
-func inflate(b []byte, limit int64) ([]byte, error) {
-	zr, err := zlib.NewReader(bytes.NewReader(b))
-	if err != nil {
+// inflater undoes zlib in two passes: the first measures what the data
+// inflates to and reads nothing past a limit, so that data over its budget
+// allocates nothing, and the second inflates into a slice of that size,
+// with no growing. Its decompressor is reused.
+type inflater struct {
+	zr io.ReadCloser
+}
+
+func (z *inflater) reader(b []byte) (io.Reader, error) {
+	if z.zr == nil {
+		zr, err := zlib.NewReader(bytes.NewReader(b))
+		if err != nil {
+			return nil, errf("zlib: %v", err)
+		}
+		z.zr = zr
+		return zr, nil
+	}
+	if err := z.zr.(zlib.Resetter).Reset(bytes.NewReader(b), nil); err != nil {
 		return nil, errf("zlib: %v", err)
 	}
-	out, err := io.ReadAll(io.LimitReader(zr, limit+1))
+	return z.zr, nil
+}
+
+// size is how many bytes b inflates to, -1 when more than limit; damaged
+// data is an error.
+func (z *inflater) size(b []byte, limit int64) (int64, error) {
+	r, err := z.reader(b)
 	if err != nil {
-		return nil, errf("zlib: %v", err)
+		return 0, err
 	}
-	if int64(len(out)) > limit {
-		return nil, errf("zlib: more than %d bytes", limit)
+	n, err := io.Copy(io.Discard, io.LimitReader(r, limit+1))
+	if err != nil {
+		return 0, errf("zlib: %v", err)
+	}
+	if n > limit {
+		return -1, nil
+	}
+	return n, nil
+}
+
+// inflate inflates b, which size measured at n bytes.
+func (z *inflater) inflate(b []byte, n int64) ([]byte, error) {
+	r, err := z.reader(b)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, n)
+	if _, err := io.ReadFull(r, out); err != nil {
+		return nil, errf("zlib: %v", err)
 	}
 	return out, nil
 }

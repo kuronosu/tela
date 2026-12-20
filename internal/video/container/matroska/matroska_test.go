@@ -2,6 +2,7 @@ package matroska_test
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"io"
 	"os"
@@ -388,6 +389,139 @@ func TestEncodings(t *testing.T) {
 	if tr := open(t, f.bytes()).Tracks()[0]; tr.Codec != media.CodecUnknown || tr.CodecName != "VP8 (encrypted)" {
 		t.Errorf("encrypted: %+v", tr)
 	}
+}
+
+func deflate(b []byte) []byte {
+	var z bytes.Buffer
+	w := zlib.NewWriter(&z)
+	_, _ = w.Write(b)
+	_ = w.Close()
+	return z.Bytes()
+}
+
+// encoding is the ContentEncodings of a track: algo 3 is header stripping
+// with settings, 0 zlib; scope 1 is the frames, 2 the CodecPrivate.
+func encoding(scope, algo uint64, settings []byte) []byte {
+	comp := [][]byte{uintEl(idCompAlgo, algo)}
+	if settings != nil {
+		comp = append(comp, el(idCompSetting, settings))
+	}
+	return el(idEncodings, el(idEncoding, uintEl(idEncScope, scope), uintEl(0x5033, 0), el(idCompression, comp...)))
+}
+
+// TestEncodingsLaced undoes the header stripping and the zlib compression of
+// each frame of laced blocks.
+func TestEncodingsLaced(t *testing.T) {
+	frames := [][]byte{[]byte("one"), []byte("two!"), {}, []byte("four")}
+	for _, c := range []struct {
+		name string
+		enc  []byte
+		in   func([]byte) []byte
+		out  func([]byte) []byte
+	}{
+		{"stripping", encoding(1, 3, []byte{0x0b, 0x77}), func(f []byte) []byte { return f },
+			func(f []byte) []byte { return cat([]byte{0x0b, 0x77}, f) }},
+		{"zlib", encoding(1, 0, nil), deflate, func(f []byte) []byte { return f }},
+	} {
+		for _, lacing := range []int{xiph, ebml} {
+			var in [][]byte
+			for _, f := range frames {
+				in = append(in, c.in(f))
+			}
+			f := file{tracks: [][]byte{audioTrack(1, "A_OPUS", 48000, 2, c.enc)},
+				clusters: []cluster{{blocks: [][]byte{simpleBlock(1, 0, true, lacing, in...)}}}}
+			got := probetest.ReadAll(t, open(t, f.bytes()))
+			if len(got) != len(frames) {
+				t.Fatalf("%s, lacing %d: %d packets", c.name, lacing, len(got))
+			}
+			for i, p := range got {
+				if !bytes.Equal(p.Data, c.out(frames[i])) {
+					t.Errorf("%s, lacing %d: frame %d is %x", c.name, lacing, i, p.Data)
+				}
+			}
+		}
+	}
+	// A frame that zlib cannot inflate is dropped, the others stay.
+	f := file{tracks: [][]byte{audioTrack(1, "A_OPUS", 48000, 2, encoding(1, 0, nil))},
+		clusters: []cluster{{blocks: [][]byte{simpleBlock(1, 0, true, xiph, deflate([]byte("a")), []byte("junk"), deflate([]byte("c")))}}}}
+	got := probetest.ReadAll(t, open(t, f.bytes()))
+	if len(got) != 2 || string(got[0].Data) != "a" || string(got[1].Data) != "c" {
+		t.Errorf("a damaged frame: %d packets", len(got))
+	}
+}
+
+// TestEncodingsBudget: the frames of a block after header stripping or zlib
+// have a budget, and so have the CodecPrivates of the tracks after zlib, so
+// that a small file cannot make the demuxer allocate far more than it holds.
+func TestEncodingsBudget(t *testing.T) {
+	// 256 empty frames in a few bytes, each given 1 MB of stripped header.
+	empty := make([][]byte, 256)
+	for i := range empty {
+		empty[i] = []byte{}
+	}
+	// 256 frames of 1 MB of zeros, 1 KB each with zlib.
+	zeros := make([][]byte, 256)
+	z := deflate(make([]byte, 1<<20))
+	for i := range zeros {
+		zeros[i] = z
+	}
+	for _, c := range []struct {
+		name  string
+		enc   []byte
+		block []byte
+	}{
+		{"stripping", encoding(1, 3, bytes.Repeat([]byte{7}, 1<<20)), simpleBlock(1, 0, true, fixed, empty...)},
+		{"zlib", encoding(1, 0, nil), simpleBlock(1, 0, true, xiph, zeros...)},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := file{tracks: [][]byte{audioTrack(1, "A_OPUS", 48000, 2, c.enc)},
+				clusters: []cluster{{blocks: [][]byte{c.block, simpleBlock(1, 0, true, noLacing, []byte{1})}}}}
+			b := f.bytes()
+			var err error
+			n := probetest.Allocated(func() {
+				d := open(t, b)
+				_, err = d.ReadPacket()
+			})
+			if !errors.Is(err, media.ErrFormat) {
+				t.Errorf("read: %v", err)
+			}
+			t.Logf("a file of %d KB: %d KB allocated", len(b)>>10, n>>10)
+			if n > 8<<20 {
+				t.Errorf("a file of %d KB: %d MB allocated", len(b)>>10, n>>20)
+			}
+		})
+	}
+
+	// 16 tracks, each with a CodecPrivate of 4 MB of zeros, 4 KB with zlib.
+	t.Run("CodecPrivate", func(t *testing.T) {
+		priv := deflate(make([]byte, 4<<20))
+		f := file{clusters: []cluster{{blocks: [][]byte{simpleBlock(1, 0, true, noLacing, []byte{1})}}}}
+		for i := range 16 {
+			f.tracks = append(f.tracks, audioTrack(uint64(i+1), "A_OPUS", 48000, 2, el(idCodecPriv, priv), encoding(2, 0, nil)))
+		}
+		b := f.bytes()
+		var err error
+		n := probetest.Allocated(func() {
+			var d media.Demuxer
+			if d, err = matroska.Open(bytes.NewReader(b)); err == nil {
+				_ = d.Tracks()
+			}
+		})
+		if !errors.Is(err, media.ErrFormat) {
+			t.Errorf("open: %v", err)
+		}
+		t.Logf("a file of %d KB: %d MB allocated", len(b)>>10, n>>20)
+		if n > 40<<20 {
+			t.Errorf("a file of %d KB: %d MB allocated", len(b)>>10, n>>20)
+		}
+		// Within the budget, the CodecPrivates are inflated.
+		f.tracks = f.tracks[:2]
+		for _, tr := range open(t, f.bytes()).Tracks() {
+			if len(tr.CodecPrivate) != 4<<20 {
+				t.Errorf("track %d: a CodecPrivate of %d bytes", tr.ID, len(tr.CodecPrivate))
+			}
+		}
+	})
 }
 
 func TestCodecs(t *testing.T) {
