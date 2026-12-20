@@ -32,7 +32,8 @@ import (
 // the worker decodes, which a key frame may take longer than an interval to.
 // Paused, it shows the frame of the place where the player is and ends, with
 // no timer: nothing runs. The player's changes (a new source, play, pause, a
-// seek) wake it.
+// seek) wake it. While it is paused, its clock moves only for a seek: else the
+// frame on screen stays, which a pause leaves as it was (place).
 //
 // A seekable source is read twice: by the sound's decoder, and by the
 // engine's own demuxer, which can go to the frame of a seek while the sound is
@@ -59,6 +60,11 @@ const (
 	// plays.
 	endPoll  = 4 * time.Millisecond
 	idlePoll = 100 * time.Millisecond
+	// settle is how far back the clock of a paused player may be from where
+	// the engine last saw it play, without a seek: the pause takes effect at
+	// what the speaker plays when it comes, which the clock read before had
+	// estimated.
+	settle = 50 * time.Millisecond
 )
 
 // engine shows the frames of a player's video.
@@ -78,6 +84,9 @@ type engine struct {
 	loop    bool
 	closed  bool
 	session *session // of src's sound, from its load
+	// seeks counts the calls of Player.Seek: the clock of a paused player
+	// moves for one, and else only settles where the pause left it.
+	seeks int
 	// loading is the Load of the first frame of the source of loadGen, until
 	// it is shown.
 	loading func()
@@ -108,6 +117,7 @@ type reel struct {
 	// stream, whose packets come from it, and that of a file that could not
 	// be opened (Play after an error).
 	renew  bool
+	seeks  int // the engine's when it last looked
 	ctx    context.Context
 	cancel context.CancelFunc
 	dmx    media.Demuxer // nil for a stream, whose packets come by feed
@@ -186,6 +196,14 @@ func (e *engine) setLoop(loop bool) {
 	e.gate.setLoop(loop)
 }
 
+// sought says that Player.Seek moved the clock, after it did.
+func (e *engine) sought() {
+	e.mu.Lock()
+	e.seeks++
+	e.mu.Unlock()
+	e.work.Poke()
+}
+
 // close ends the engine, which drops its frames.
 func (e *engine) close() {
 	e.mu.Lock()
@@ -240,7 +258,7 @@ func (e *engine) step() (stay bool) {
 		e.stop()
 		e.stop = nil
 	}
-	closed, gen, src, loop, sess := e.closed, e.gen, e.src, e.loop, e.session
+	closed, gen, src, loop, sess, seeks := e.closed, e.gen, e.src, e.loop, e.session, e.seeks
 	e.mu.Unlock()
 	e.fm.Lock()
 	defer e.fm.Unlock()
@@ -262,6 +280,7 @@ func (e *engine) step() (stay bool) {
 		if r = e.open(gen, src, sess); r == nil {
 			return false // a stream's sound has not loaded yet: it wakes the engine
 		}
+		r.seeks = seeks
 		e.r = r
 		e.gate.setOpen(r.none)
 	}
@@ -275,7 +294,8 @@ func (e *engine) step() (stay bool) {
 	if playing {
 		target += lead
 	}
-	e.place(r, clock, target, playing, loop)
+	e.place(r, clock, target, playing, loop, r.seeks != seeks)
+	r.seeks = seeks
 	if f, ok := r.pick(target); ok {
 		e.present(r, f)
 	}
@@ -351,12 +371,20 @@ func (e *engine) tick() {
 }
 
 // place moves r to target, if the clock jumped there (a seek, a loop), and
-// decodes until the frame after it is known.
-func (e *engine) place(r *reel, clock, target time.Duration, playing, loop bool) {
+// decodes until the frame after it is known. sought is whether Player.Seek
+// was called since the last look.
+func (e *engine) place(r *reel, clock, target time.Duration, playing, loop, sought bool) {
 	back := r.clock >= 0 && clock < r.clock-time.Millisecond
+	if !playing && !sought && clock >= r.clock-settle {
+		// The clock of a paused player moves for a seek; else it only
+		// settles where the pause left it, near where the last look saw it
+		// play, and the frame on screen stays. (It may have gone around a
+		// loop just before the pause.)
+		back = false
+	}
 	// A seek while paused, to before the frame on screen, which a frame
 	// shown ahead of its time (lead) may be.
-	before := r.clock >= 0 && !playing && clock != r.clock && r.shown && r.showing > target
+	before := r.clock >= 0 && !playing && sought && r.shown && r.showing > target
 	switch {
 	case back && r.wrap != nil && clock < seekAhead:
 		r.swap() // the start of a loop
