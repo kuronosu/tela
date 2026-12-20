@@ -120,6 +120,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Video`](#type-video): [`Build`](#func-video-build)
   - [`type VideoIcons`](#type-videoicons)
   - [`type VideoLabels`](#type-videolabels)
+  - [`type VideoPlayer`](#type-videoplayer)
+  - [`type VideoState`](#type-videostate)
   - [`type VideoStyle`](#type-videostyle)
   - [`type WindowControls`](#type-windowcontrols): [`Build`](#func-windowcontrols-build)
   - [`type WindowControlsStyle`](#type-windowcontrolsstyle)
@@ -6034,9 +6036,9 @@ TabsLine is the Variant of a [`Tabs`](#type-tabs) list that draws no background 
 
 ```go
 type Video struct {
-    // Player is the player to show and drive. Required: a nil one panics
-    // in dev mode.
-    Player *video.Player
+    // Player is the player to show and drive: the *videoCtl of
+    // video.UsePlayer. Required: a nil one panics in dev mode.
+    Player VideoPlayer
     // Title names the player for assistive technologies ("Video" by
     // default).
     Title string
@@ -6061,7 +6063,7 @@ type Video struct {
 }
 ```
 
-Video is a video player with controls: the picture of a [`video.Player`](API-Reference-video#type-player), a control bar over it with play and pause, a seek bar, the time, the volume with a mute button and a fullscreen button, a big play button before it starts, a spinner while it waits for data, and a message with a retry button when it does not play. The application makes the player with video.UsePlayer (and imports the codecs it plays, video/codecs for the three) and gives it here; the player's own state drives the controls.
+Video is a video player with controls: the picture of a video.Player (anything that is a [`VideoPlayer`](#type-videoplayer)), a control bar over it with play and pause, a seek bar, the time, the volume with a mute button and a fullscreen button, a big play button before it starts, a spinner while it waits for data, and a message with a retry button when it does not play. The application makes the player with video.UsePlayer (and imports the codecs it plays, video/codecs for the three) and gives it here; the player's own state drives the controls.
 
 ```go
 func Trailer() tela.Node {
@@ -6126,6 +6128,46 @@ type VideoLabels struct {
 ```
 
 VideoLabels are the texts of [`Video`](#type-video), in English by default. An empty field keeps its English text: set them to translate the player.
+
+### type VideoPlayer
+
+```go
+type VideoPlayer interface {
+    // State returns the values the controls follow.
+    State() VideoState
+    // View shows the frames: the h.Texture of the player, with the ratio of
+    // the video once it is known, and props after its own.
+    View(props ...tela.Child) tela.Node
+    // Play plays from where it is, or from the start after the end, and
+    // tries again after an error; Toggle pauses what plays and plays what
+    // is paused.
+    Play()
+    Toggle()
+    // Seek goes to a time, in seconds from the start.
+    Seek(seconds float64)
+    // SetVolume sets the volume, from 0 to 1; SetMuted silences the sound
+    // without changing it.
+    SetVolume(v float64)
+    SetMuted(muted bool)
+}
+```
+
+VideoPlayer is what [`Video`](#type-video) needs of a player: a \*video.Player is one. It is an interface so that package kit does not import package video, which would link every audio and video decoder into every app that uses kit, whether it shows a video or not.
+
+### type VideoState
+
+```go
+type VideoState = struct {
+    CurrentTime, Duration *tela.Value[float64]
+    Paused, Ended         *tela.Value[bool]
+    Waiting, Muted        *tela.Value[bool]
+    Volume                *tela.Value[float64]
+    VideoWidth            *tela.Value[int]
+    Err                   *tela.Value[error]
+}
+```
+
+VideoState is the state of a [`VideoPlayer`](#type-videoplayer), as Values that the player sets and [`Video`](#type-video) reads. It is an alias of an unnamed struct type, which video.State is an alias of too: both are the same type, so that neither package imports the other. The fields are those of video.Player, whose documentation says what they mean.
 
 ### type VideoStyle
 

@@ -516,7 +516,9 @@ kit.ColorInput{DefaultValue: new(tela.Hex("#6366f1")), OnValueCommit: save}
 ### Video
 
 `Video` is the controls over a `*video.Player` (see [Video](Video)): the app makes
-the player with `video.UsePlayer` and passes it. The picture keeps its ratio, and
+the player with `video.UsePlayer` and passes it (`Player` is a `kit.VideoPlayer`, an
+interface that a `*video.Player` satisfies, so `kit` does not import `video` and
+the apps that show no video do not link its decoders). The picture keeps its ratio, and
 over it are a big play button before the start and at the end, a buffering
 spinner, and a bar with play and pause, the seek bar, the elapsed and total time
 (`1:05 / 3:00`, and `h:mm:ss` over an hour), the mute button and the volume, and a
