@@ -172,9 +172,11 @@ func drawFull(img *gfx.Image, w, h int) *gfx.DisplayList {
 }
 
 // BenchmarkYUV measures a window frame that shows a new frame of a video,
-// 4:2:0 at 8 bits, at its size: its planes uploaded and converted
-// (upload), and the same frame drawn again (draw: the conversion alone).
-// The draw time is the device's, the wait for the GPU included; the
+// 4:2:0 at 8 bits: at its size, its planes uploaded and converted (upload)
+// and the same frame drawn again (draw: the conversion alone); at half its
+// size, drawn again (half: four pixels converted per pixel shown). And, to
+// compare, the frame's pixels drawn again as an image (rgba, rgba_half).
+// The time is the device's, the wait for the GPU included; the
 // rasterizer's conversion is gfx's BenchmarkYUV.
 func BenchmarkYUV(b *testing.B) {
 	if err := vk.Load(); err != nil {
@@ -189,6 +191,11 @@ func BenchmarkYUV(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	modes := []struct {
+		name               string
+		upload, rgba, half bool
+	}{{"upload", true, false, false}, {"draw", false, false, false}, {"half", false, false, true},
+		{"rgba", false, true, false}, {"rgba_half", false, true, true}}
 	for _, info := range devices {
 		dev, err := OpenVulkan(inst, info)
 		if err != nil {
@@ -202,22 +209,30 @@ func BenchmarkYUV(b *testing.B) {
 				gfxtest.YUVBars(size.w, size.h, gfx.YUV420, 8, gfx.BT709, false),
 				noisePicture(size.w, size.h, gfx.YUV420, 8, gfx.BT709, false, 1),
 			}
-			for _, mode := range []string{"upload", "draw"} {
-				b.Run(fmt.Sprintf("%s/%s/%s", deviceLabel(info.Name), size.name, mode), func(b *testing.B) {
-					target, err := dev.NewTarget(size.w, size.h)
+			rgba := gfx.NewStreamImage(size.w, size.h, gfx.NewYUVImage(pics[0], 0).Pix(), true, 6)
+			for _, mode := range modes {
+				b.Run(fmt.Sprintf("%s/%s/%s", deviceLabel(info.Name), size.name, mode.name), func(b *testing.B) {
+					w, h := size.w, size.h
+					if mode.half {
+						w, h = w/2, h/2
+					}
+					target, err := dev.NewTarget(w, h)
 					if err != nil {
 						b.Fatal(err)
 					}
 					defer target.Close()
 					var r Renderer
 					img := gfx.NewYUVImage(pics[0], 5)
+					if mode.rgba {
+						img = rgba
+					}
 					var draw time.Duration
 					n := 0
 					for b.Loop() {
-						if mode == "upload" {
+						if mode.upload {
 							img = gfx.NewYUVImage(pics[n%2], 5)
 						}
-						res, err := r.Render(target, drawFull(img, size.w, size.h), Options{})
+						res, err := r.Render(target, drawFull(img, w, h), Options{})
 						if err != nil {
 							b.Fatal(err)
 						}
