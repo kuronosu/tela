@@ -38,6 +38,22 @@ func reelOf[T any](p *Player, f func(r *reel) T) T {
 	return f(p.e.r)
 }
 
+// counting counts the seeks and the packets of a demuxer.
+type counting struct {
+	media.Demuxer
+	seeks, reads *atomic.Int32
+}
+
+func (c counting) Seek(t time.Duration) (time.Duration, error) {
+	c.seeks.Add(1)
+	return c.Demuxer.Seek(t)
+}
+
+func (c counting) ReadPacket() (media.Packet, error) {
+	c.reads.Add(1)
+	return c.Demuxer.ReadPacket()
+}
+
 // An unmounted player leaves nothing: no goroutine, no stream, no member of
 // the audio system, no frame held; and a seek while it plays holds the sound
 // until its frame is shown, without waiting for gateLimit.
@@ -79,6 +95,53 @@ func TestUnmountEndsEverything(t *testing.T) {
 		}
 	}
 	app.ExpectReleases(0)
+	app.ExpectIdle()
+}
+
+// A pause leaves the frame on screen, which may be one shown ahead of its
+// time (lead): the clock settles where the pause left it, and what changes
+// while it is paused (the volume, here) neither seeks nor decodes again. A
+// seek while paused, to before that frame, shows the frame of its place.
+func TestPauseKeepsTheFrame(t *testing.T) {
+	p, app := mountPlayer(t, File(ramp))
+	var seeks, reads atomic.Int32
+	p.Play()
+	app.Advance(100 * time.Millisecond)
+	reelOf(p, func(r *reel) any {
+		r.dmx = counting{r.dmx, &seeks, &reads}
+		return nil
+	})
+	ahead := false
+	for range 200 {
+		app.Advance(time.Millisecond)
+		if ahead = reelOf(p, func(r *reel) bool { return r.showing > p.Time() }); ahead {
+			break
+		}
+	}
+	if !ahead {
+		t.Fatal("no frame was shown ahead of the clock")
+	}
+	showing := reelOf(p, func(r *reel) time.Duration { return r.showing })
+	read := reads.Load()
+	p.Pause()
+	app.Advance(50 * time.Millisecond)
+	p.SetVolume(0.5)
+	app.Advance(10 * time.Millisecond)
+	app.Pending()
+	if n, k := seeks.Load(), reads.Load()-read; n != 0 || k != 0 {
+		t.Errorf("paused, the engine sought %d times and read %d packets", n, k)
+	}
+	if got := reelOf(p, func(r *reel) time.Duration { return r.showing }); got != showing {
+		t.Errorf("paused at %v, the frame of %v replaced that of %v", p.Time(), got, showing)
+	}
+
+	at := p.Time()
+	p.Seek(at.Seconds())
+	app.Advance(10 * time.Millisecond)
+	app.Pending()
+	if got := reelOf(p, func(r *reel) time.Duration { return r.showing }); got > at || seeks.Load() != 1 {
+		t.Errorf("a seek to %v while paused shows the frame of %v (%d seeks)", at, got, seeks.Load())
+	}
 	app.ExpectIdle()
 }
 
