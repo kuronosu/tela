@@ -603,3 +603,9 @@ func TestVideoAccessible(t *testing.T) {
 		})
 	}
 }
+
+// *video.Player is a kit.VideoPlayer, and video.State is kit.VideoState: the
+// two packages declare the same struct type, one in each, so that package kit
+// does not import package video.
+var _ kit.VideoPlayer = (*video.Player)(nil)
+var _ kit.VideoState = video.State{}
