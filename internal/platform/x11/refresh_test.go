@@ -5,6 +5,7 @@ package x11
 import (
 	"image"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -84,6 +85,40 @@ func TestParseResources(t *testing.T) {
 	}
 	if got := parseResources(rep[:32+20+32+10]); len(got.crtcs) != 3 || len(got.modes) != 1 {
 		t.Errorf("truncated in the second mode: %+v", got)
+	}
+}
+
+// The rate of a mode, with the flags that change how many lines a refresh
+// sends; the other flags (sync polarities, CSync, pixel multiplex) do not.
+func TestModeRefresh(t *testing.T) {
+	const (
+		interlace  = randrModeInterlace
+		doubleScan = randrModeDoubleScan
+		others     = 1<<0 | 1<<3 | 1<<6 | 1<<11 | 1<<13 // +HSync -VSync CSync PixelMultiplex DivideClock
+	)
+	for _, tt := range []struct {
+		name           string
+		dotClock       uint32
+		htotal, vtotal uint16
+		flags          uint32
+		want           time.Duration
+	}{
+		{"1080p60", 148500000, 2200, 1125, 0, hz60},
+		{"59.94", 148351648, 2200, 1125, others, 16683333},
+		{"143.98", 596445789, 2720, 1523, others, 6945409},
+		{"1080i: a refresh per field", 74250000, 2200, 1125, interlace, hz60},
+		{"double scan: each line twice", 12588000, 400, 262, doubleScan, 16650779},
+		{"interlaced and double scan", 25175000, 800, 525, interlace | doubleScan | others, 16683217},
+		{"virtual: no timings", 0, 0, 0, 0, 0},
+		{"no htotal", 148500000, 0, 1125, 0, 0},
+		{"no dot clock", 0, 2200, 1125, 0, 0},
+		{"10 kHz", 1000000, 10, 10, 0, 100000},
+		{"above 10 kHz", 1000000, 10, 9, 0, 0},
+		{"below 1 Hz", 1000, 100, 100, 0, 0},
+	} {
+		if got := modeRefresh(tt.dotClock, tt.htotal, tt.vtotal, tt.flags); got != tt.want {
+			t.Errorf("%s: modeRefresh = %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -204,6 +239,62 @@ func TestFrameRefresh(t *testing.T) {
 	g.f.crtcs = nil
 	frame("RRScreenChangeNotify", 0, 3, notify(89))
 	frame("an event of another extension", 0, 3, notify(91))
+}
+
+// TestFramePacedAtRefresh: the frame timer of a window follows the rate of
+// its CRTC, from the frame that reported it, and is 60 Hz when it is
+// unknown.
+func TestFramePacedAtRefresh(t *testing.T) {
+	g := newRig(t)
+	clock := time.Second
+	g.b.timers.now = func() time.Duration { return clock }
+	g.b.randr = randrState{checked: true, ok: true, opcode: 139, firstEvent: 89, current: true}
+	hz50 := platform.RefreshInterval(50)
+	g.f.crtcs = []crtc{{image.Rect(0, 0, 1920, 1080), hz144}, {image.Rect(1920, 0, 3840, 1080), hz50}}
+	w := fakeWindow(g.b, 7, image.Pt(300, 200), platform.WindowOptions{})
+	if ev, _ := g.feed(); !strings.Contains(ev, "frame") {
+		t.Fatalf("no first frame: %q", ev)
+	}
+	g.present(w)
+	at := func(x int16) xproto.ConfigureNotifyEvent {
+		return xproto.ConfigureNotifyEvent{Event: 7, Window: 7, X: x, Y: 10, Width: 300, Height: 200}
+	}
+	// frame requests a frame after evs and checks when it comes: not
+	// before the interval since the last one, and then with Refresh.
+	frame := func(what string, interval, refresh time.Duration, evs ...xgb.Event) {
+		t.Helper()
+		for _, e := range evs {
+			g.b.translate(xevent{ev: e})
+		}
+		g.b.endBatch()
+		w.RequestFrame()
+		last := w.LastFrame()
+		if d, ok := g.b.nextDeadline(); !ok || d != last+interval {
+			t.Errorf("%s: deadline %v, %v; want %v after the last frame", what, d-last, ok, interval)
+		}
+		clock = last + interval - 1
+		var got refreshes
+		g.b.dispatch(&got)
+		if len(got) != 0 || g.b.ready() {
+			t.Errorf("%s: a frame before the interval", what)
+		}
+		clock++
+		g.b.dispatch(&got)
+		if len(got) != 1 || got[0] != refresh {
+			t.Errorf("%s: frames with %v, want one with %v", what, got, refresh)
+		}
+	}
+	frame("position unknown", FrameInterval, 0)
+	frame("placed on the 144 Hz one", FrameInterval, hz144, at(100))
+	frame("at its rate", hz144, hz144)
+	frame("again", hz144, hz144)
+	frame("moved to the 50 Hz one", hz144, hz50, at(2000))
+	frame("at the new rate", hz50, hz50)
+	g.f.crtcs = nil
+	notify := make(xgb.RawEvent, 32)
+	notify[0] = 90 // RRNotify: the CRTCs are gone
+	frame("CRTCs changed", hz50, 0, notify)
+	frame("rate unknown", FrameInterval, 0)
 }
 
 // TestCRTCsWire: the requests and replies over a connection, and the
