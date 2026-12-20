@@ -17,7 +17,6 @@ import (
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/core"
-	"github.com/kuronosu/tela/video"
 )
 
 // VideoStyle is the recipe of [Video]. The controls lie over the picture,
@@ -174,8 +173,51 @@ type VideoIcons struct {
 	Error, Spinner                tela.Icon
 }
 
+// VideoPlayer is what [Video] needs of a player: a *video.Player is one. It
+// is an interface so that package kit does not import package video, which
+// would link every audio and video decoder into every app that uses kit,
+// whether it shows a video or not.
+type VideoPlayer interface {
+	// State returns the values the controls follow.
+	State() VideoState
+	// View shows the frames: the h.Texture of the player, with the ratio of
+	// the video once it is known, and props after its own.
+	View(props ...tela.Child) tela.Node
+	// Play plays from where it is, or from the start after the end, and
+	// tries again after an error; Toggle pauses what plays and plays what
+	// is paused.
+	Play()
+	Toggle()
+	// Seek goes to a time, in seconds from the start.
+	Seek(seconds float64)
+	// SetVolume sets the volume, from 0 to 1; SetMuted silences the sound
+	// without changing it.
+	SetVolume(v float64)
+	SetMuted(muted bool)
+}
+
+// VideoState is the state of a [VideoPlayer], as Values that the player sets
+// and [Video] reads. It is an alias of an unnamed struct type, which
+// video.State is an alias of too: both are the same type, so that neither
+// package imports the other. The fields are those of video.Player, whose
+// documentation says what they mean.
+type VideoState = struct {
+	CurrentTime, Duration *tela.Value[float64]
+	Paused, Ended         *tela.Value[bool]
+	Waiting, Muted        *tela.Value[bool]
+	Volume                *tela.Value[float64]
+	VideoWidth            *tela.Value[int]
+	Err                   *tela.Value[error]
+}
+
+// videoCtl is the player as the controls use it: its methods and its state.
+type videoCtl struct {
+	VideoPlayer
+	VideoState
+}
+
 // Video is a video player with controls: the picture of a
-// [video.Player], a control bar over it with play and pause, a seek bar,
+// video.Player (anything that is a [VideoPlayer]), a control bar over it with play and pause, a seek bar,
 // the time, the volume with a mute button and a fullscreen button, a big
 // play button before it starts, a spinner while it waits for data, and a
 // message with a retry button when it does not play. The application makes
@@ -221,9 +263,9 @@ type VideoIcons struct {
 // Every text and icon can be replaced (Labels, Icons), and the look is
 // Style.Video.
 type Video struct {
-	// Player is the player to show and drive. Required: a nil one panics
-	// in dev mode.
-	Player *video.Player
+	// Player is the player to show and drive: the *videoCtl of
+	// video.UsePlayer. Required: a nil one panics in dev mode.
+	Player VideoPlayer
 	// Title names the player for assistive technologies ("Video" by
 	// default).
 	Title string
@@ -293,7 +335,7 @@ func (vp videoPlayer) Build() tela.Node {
 	v := vp.v
 	s := &UseStyle().Video
 	lb, ic := v.Labels.orDefault(), v.Icons
-	p := v.Player
+	p := &videoCtl{v.Player, v.Player.State()}
 	title := v.Title
 	if title == "" {
 		title = "Video"
@@ -550,7 +592,7 @@ func (a videoAutoHide) Build() tela.Node {
 
 // videoBar holds what the control bar needs from the player.
 type videoBar struct {
-	p                      *video.Player
+	p                      *videoCtl
 	s                      *VideoStyle
 	lb                     VideoLabels
 	ic                     VideoIcons
@@ -637,7 +679,7 @@ func (b videoBar) pos() float64 { return videoPos(b.p, b.scrub) }
 
 // videoPos reads the position to show: the seek bar's dragged time, else the
 // player's CurrentTime. It subscribes what calls it in a closure.
-func videoPos(p *video.Player, scrub *tela.Value[float64]) float64 {
+func videoPos(p *videoCtl, scrub *tela.Value[float64]) float64 {
 	if v := scrub.Get(); v >= 0 {
 		return v
 	}
@@ -650,7 +692,7 @@ func videoPos(p *video.Player, scrub *tela.Value[float64]) float64 {
 // built. While it is dragged it shows the dragged time (scrub) and seeks on
 // release, or, if the video is paused, every 1% of the way too.
 type videoSeek struct {
-	p     *video.Player
+	p     *videoCtl
 	s     *VideoStyle
 	lb    VideoLabels
 	scrub *tela.Value[float64]
@@ -738,7 +780,7 @@ func videoTotal(d float64) float64 {
 
 // videoSpace is the key handler of the sliders: a slider's knob does nothing
 // with Space, which plays and pauses as it does anywhere else in the player.
-func videoSpace(p *video.Player) func(tela.KeyboardEvent) {
+func videoSpace(p *videoCtl) func(tela.KeyboardEvent) {
 	return func(e tela.KeyboardEvent) {
 		if e.Key != " " || e.DefaultPrevented() || e.Ctrl || e.Alt || e.Meta {
 			return
@@ -753,7 +795,7 @@ func videoSpace(p *video.Player) func(tela.KeyboardEvent) {
 // videoError is the layer of a video that does not play: the reason, as an
 // alert, and a button that tries again (Play does).
 type videoError struct {
-	p   *video.Player
+	p   *videoCtl
 	err error
 	s   *VideoStyle
 	lb  VideoLabels
