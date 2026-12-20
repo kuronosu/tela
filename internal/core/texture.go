@@ -128,9 +128,11 @@ type Texture struct {
 	// age and maxAge are the ages of the frames presented (Stats).
 	age, maxAge time.Duration
 	// bufs are the open imported buffers; spare are pixel buffers of copies
-	// let go, for the next ones.
-	bufs  map[*TextureBuffer]struct{}
-	spare [][]byte
+	// and conversions let go, for the next ones, and spareP those of the
+	// planes of YUV frames copied (texture_yuv.go).
+	bufs   map[*TextureBuffer]struct{}
+	spare  [][]byte
+	spareP [][]byte
 	// rq are the Release calls and buffers to free that wait for the
 	// release goroutine, which runs while rqOn is set.
 	rq   []texRelease
@@ -368,6 +370,9 @@ func (x *Texture) submit(f *texFrame, fence Fence) error {
 		if f.pix != nil {
 			x.recycle(f.pix)
 		}
+		if f.planes != nil {
+			x.recycleOf(&x.spareP, f.planes)
+		}
 		x.mu.Unlock()
 		x.reject(f.release, fence)
 		return err
@@ -519,6 +524,10 @@ func (x *Texture) letGo(f *texFrame) {
 		x.recycle(f.pix)
 		f.pix = nil
 	}
+	if f.planes != nil {
+		x.recycleOf(&x.spareP, f.planes)
+		f.planes = nil
+	}
 	r := texRelease{release: f.release}
 	if b := f.buf; b != nil {
 		b.held = false
@@ -588,11 +597,14 @@ func (x *Texture) app() *Tree {
 
 // pixels returns a buffer of n bytes for a copy, a spare one when there is
 // one of that size.
-func (x *Texture) pixels(n int) []byte {
+func (x *Texture) pixels(n int) []byte { return x.spareOf(&x.spare, n) }
+
+// spareOf returns a buffer of n bytes from the spares of list, or a new one.
+func (x *Texture) spareOf(list *[][]byte, n int) []byte {
 	x.mu.Lock()
-	for i := len(x.spare) - 1; i >= 0; i-- {
-		if b := x.spare[i]; len(b) == n {
-			x.spare = slices.Delete(x.spare, i, i+1)
+	for i := len(*list) - 1; i >= 0; i-- {
+		if b := (*list)[i]; len(b) == n {
+			*list = slices.Delete(*list, i, i+1)
 			x.mu.Unlock()
 			return b
 		}
@@ -603,31 +615,36 @@ func (x *Texture) pixels(n int) []byte {
 
 // recycle keeps the pixel buffer b for the next copy, in the place of the
 // spares of another size (the texture was resized). x.mu is held.
-func (x *Texture) recycle(b []byte) {
+func (x *Texture) recycle(b []byte) { x.recycleOf(&x.spare, b) }
+
+// recycleOf keeps b among the spares of list. x.mu is held.
+func (x *Texture) recycleOf(list *[][]byte, b []byte) {
 	if x.closed {
 		return
 	}
-	x.spare = slices.DeleteFunc(x.spare, func(s []byte) bool { return len(s) != len(b) })
-	if len(x.spare) < texMaxSpare {
-		x.spare = append(x.spare, b)
+	*list = slices.DeleteFunc(*list, func(s []byte) bool { return len(s) != len(b) })
+	if len(*list) < texMaxSpare {
+		*list = append(*list, b)
 	}
 }
 
-// spareBytes returns what the spare pixel buffers hold, and trim releases
-// them: the windows that show the texture rest.
+// spareBytes returns what the spare buffers hold, and trim releases them:
+// the windows that show the texture rest.
 func (x *Texture) spareBytes() int {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	n := 0
-	for _, b := range x.spare {
-		n += len(b)
+	for _, l := range [][][]byte{x.spare, x.spareP} {
+		for _, b := range l {
+			n += len(b)
+		}
 	}
 	return n
 }
 
 func (x *Texture) trim() {
 	x.mu.Lock()
-	x.spare = nil
+	x.spare, x.spareP = nil, nil
 	x.mu.Unlock()
 }
 
@@ -660,7 +677,7 @@ func (x *Texture) close() {
 	x.waiters = nil
 	x.onResize = nil
 	x.size, x.primary = TextureSize{}, nil
-	x.spare = nil
+	x.spare, x.spareP = nil, nil
 	for b := range x.bufs {
 		x.closeBuffer(b)
 	}
