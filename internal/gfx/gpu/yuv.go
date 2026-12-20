@@ -20,8 +20,16 @@ import (
 // would be larger than the device's goes the CPU's way: the image's pixels,
 // converted by gfx.YUV.ToRGBA, are uploaded instead.
 //
-// perf: the four taps of a scaled frame convert four pixels of nine fetches
-// each; neighbors share most of them.
+// A 1920x1080 4:2:0 frame drawn at its size takes 0.23 ms on an RTX 3060 Ti
+// and 5.5 ms on a UHD 630, against 0.20 and 3.6 ms for its pixels as an
+// image; uploading a new one adds 0.6 ms (BenchmarkYUV, with 3840x2160).
+//
+// perf: a frame drawn scaled converts four pixels of nine fetches for each
+// pixel it shows, and one drawn again converts them again: a 3840x2160
+// frame shown at half its size takes 14.5 ms on the UHD 630, against 3.9 ms
+// for its pixels. Sharing the chroma fetches of the four taps would save
+// two fifths; converting such a frame once into an RGBA texture, the cost
+// of the image path.
 
 // yuvID marks the IDs of the textures of the planes of images.
 const yuvID = 1 << 62
