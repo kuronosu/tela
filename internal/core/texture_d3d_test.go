@@ -267,6 +267,6 @@ func (goneTexture) Pixels() []byte    { return nil }
 func (goneTexture) closeTexture()     {}
 func (goneTexture) deviceGone() bool  { return true }
 func (goneTexture) read([]byte) error { return errors.New("not readable") }
-func (goneTexture) readable() error   { return d3dGoneErr }
+func (goneTexture) readable() error   { return errD3DGone }
 
-var d3dGoneErr = fmt.Errorf("the GPU that imported the Direct3D texture is gone, and nothing else reads it: ask Texture.Device again: %w", ErrTextureUnsupported)
+var errD3DGone = fmt.Errorf("the GPU that imported the Direct3D texture is gone, and nothing else reads it: ask Texture.Device again: %w", ErrTextureUnsupported)
