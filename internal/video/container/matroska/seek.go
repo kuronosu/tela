@@ -10,10 +10,6 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// maxBack bounds how many cue points or clusters a seek steps back over to
-// find a key frame before scanning from the first cluster.
-const maxBack = 64
-
 // Seek positions at the Cluster of the last key frame of the video track at
 // or before t (of t without video), and drops what precedes it.
 func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
@@ -35,9 +31,12 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 		vid = d.video.info.ID
 		i := cand.Last(t)
 		found := false
-		// Each step back scans up to where the one before started.
+		// Each step back scans up to where the one before started, and
+		// goes twice as far back as the one before: a key frame n
+		// candidates back costs the block headers of at most 2n of them,
+		// in log2(n) scans, wherever it is in the file.
 		end := int64(-1)
-		for range maxBack {
+		for step := 1; ; step *= 2 {
 			from := d.first
 			if i >= 0 {
 				from = cand.Pos[i]
@@ -50,11 +49,11 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 				target, start, found = at, pos, true
 				break
 			}
-			if i < 0 {
+			if i < 0 || from <= d.first {
 				break
 			}
 			end = from
-			i--
+			i -= step
 		}
 		if !found {
 			// None at or before t: the first key frame.
