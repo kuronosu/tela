@@ -9,7 +9,10 @@
 
 package mp3
 
-import "encoding/binary"
+import (
+	"encoding/binary"
+	"sync"
+)
 
 // The decoding of Layer III up to the filter bank.
 
@@ -43,9 +46,14 @@ type granule struct {
 }
 
 // longBands40 is bandsLong in the arrays that [granule.bands] points to.
-var longBands40 [8][40]uint8
+// bandsOnce makes it on first use and not in an init, which would run in
+// every app that links the package through kit, also one that plays nothing.
+var (
+	longBands40 [8][40]uint8
+	bandsOnce   sync.Once
+)
 
-func init() {
+func makeLongBands40() {
 	for i := range bandsLong {
 		copy(longBands40[i][:], bandsLong[i][:])
 	}
@@ -55,6 +63,7 @@ func init() {
 // far back its main data begins and the bits it has, or ok = false if it
 // cannot be.
 func readSideInfo(bs *bitReader, gr *[4]granule, h header) (begin, bits int, ok bool) {
+	bandsOnce.Do(makeLongBands40)
 	nch := h.channels()
 	count := nch
 	scfsi := 0

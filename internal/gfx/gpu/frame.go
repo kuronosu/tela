@@ -5,6 +5,8 @@ import (
 	"image"
 	"math"
 	"slices"
+
+	"github.com/kuronosu/tela/internal/gfx"
 )
 
 // A Frame is what the Encoder makes of a display list and what a Device
@@ -180,6 +182,9 @@ type ImageUpload struct {
 	// From, when not nil, is the imported buffer the pixels are copied
 	// from on the device, and Pix is nil (Imported.Copied).
 	From *Imported
+	// YUV, when not nil, is a picture whose planes make the texture, of
+	// the size YUVTexture gives, and Pix is nil (yuv.go).
+	YUV *gfx.YUV
 }
 
 // A Pass draws into one target. A target may be drawn into by several
@@ -306,6 +311,9 @@ const (
 	// SlotSigma is a shadow's standard deviations along x and y, and the
 	// size of a pixel along them, in the frame of its Gaussian.
 	SlotSigma = 21
+	// SlotYUV, in the place of SlotBlur, describes the planes of an image
+	// with FlagYUV (yuvSlots slots, yuv.go).
+	SlotYUV = SlotBlur
 	// SlotOrigin holds the origin of the instance's coordinates, x and y
 	// (the top-left corner of the quad, before a clip mask split it), then
 	// the atlas page of the instance's own pixels and the page of its clip
@@ -408,6 +416,10 @@ const (
 	FlagPattern = 1 << 16
 	FlagRepeatX = 1 << 17
 	FlagRepeatY = 1 << 18
+	// FlagYUV says that the image a DrawImage samples is a texture of Y'CbCr
+	// planes (yuv.go), which SlotYUV describes: each texel it reads is
+	// converted to RGBA first.
+	FlagYUV = 1 << 19
 )
 
 // The paint kinds.

@@ -135,7 +135,7 @@ func (c *core) work(f func()) {
 	}
 	if procAvSetCharacteristics.Find() == nil {
 		index := uint32(0)
-		h, _, _ := procAvSetCharacteristics.Call(uintptr(unsafe.Pointer(proAudio)), uintptr(unsafe.Pointer(&index)))
+		h, _, _ := procAvSetCharacteristics.Call(uintptr(unsafe.Pointer(&proAudio[0])), uintptr(unsafe.Pointer(&index)))
 		if h != 0 {
 			defer procAvRevertCharacteristics.Call(h)
 		}
@@ -143,7 +143,9 @@ func (c *core) work(f func()) {
 	f()
 }
 
-var proAudio = windows.StringToUTF16Ptr("Pro Audio")
+// proAudio is "Pro Audio" in UTF-16, static data: windows.StringToUTF16Ptr
+// would run in an init in every app that links the driver through kit.
+var proAudio = [...]uint16{'P', 'r', 'o', ' ', 'A', 'u', 'd', 'i', 'o', 0}
 
 // ---- The devices ----
 

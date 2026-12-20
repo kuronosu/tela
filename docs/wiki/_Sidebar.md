@@ -16,6 +16,7 @@
 - [Icons](Icons)
 - [Canvas](Canvas)
 - [Audio](Audio)
+- [Video](Video)
 - [Aria](Aria)
 - [Kit](Kit)
 - [Windows and Desktop](Windows-and-Desktop)
@@ -34,6 +35,7 @@
 - [package aria](API-Reference-aria)
 - [package desktop](API-Reference-desktop)
 - [package audio](API-Reference-audio)
+- [package video](API-Reference-video)
 - [package telatest](API-Reference-telatest)
 - [package kit](API-Reference-kit)
 

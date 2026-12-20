@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"unsafe"
 
+	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/vk"
 )
 
@@ -220,10 +221,20 @@ type vkDevice struct {
 	// exportCache is what the driver said of the exports, asked once
 	// (vulkan_export_linux.go).
 	exportCache
-	// imports are the dmabufs imported, and importCache what the driver
-	// said of the imports, asked once (vulkan_import_linux.go).
+	// imports are the dmabufs or the Direct3D textures imported, and
+	// importCache what the driver said of the imports, asked once
+	// (vulkan_import_linux.go, vulkan_import_windows.go); nil when the
+	// device was created without the extensions they need. keyedMutex: the
+	// device has VK_KHR_win32_keyed_mutex.
 	imports map[*vkImported]struct{}
 	importCache
+	keyedMutex bool
+	// chain is chained to the VkSubmitInfo of every submission of the
+	// frame being drawn: the keyed mutexes of the Direct3D textures it reads
+	// (vulkan_import.go). Set by draw, under resMu. Not every submission
+	// holds resMu: an Imported's read back chains its own, and a swapchain's
+	// present runs on the UI thread as draw does, so it never overlaps one.
+	chain unsafe.Pointer
 	// held is what the work of a lost device may still use, destroyed once
 	// Close has waited for it (discard). Under mu.
 	held []func()
@@ -429,15 +440,20 @@ func (d *vkDevice) init() error {
 	}
 	// The extensions of the dmabufs, on the devices that have them (Linux):
 	// what presenting without a copy needs (export.go), and drawing an
-	// application's buffers (import.go). And on Windows those of a swapchain
-	// on a window (swapchain.go), when the instance makes surfaces of
-	// windows.
+	// application's buffers (import.go). On Windows those of drawing
+	// Direct3D textures (import.go), and of a swapchain on a window
+	// (swapchain.go), when the instance makes surfaces of windows.
 	var extensions []string
 	if names, ok := vk.DmabufExtensions(&d.info); ok && exportSupported {
 		extensions = append(extensions, names...)
 		d.exports = map[*vkExport]struct{}{}
 		d.imports = map[*vkImported]struct{}{}
 		d.foreign = d.info.HasExtension(vk.ExtQueueFamilyForeignExtensionName)
+	}
+	if names, keyed, ok := vk.Win32MemoryExtensions(&d.info); ok && win32ImportSupported {
+		extensions = append(extensions, names...)
+		d.imports = map[*vkImported]struct{}{}
+		d.keyedMutex = keyed
 	}
 	if names, incremental, ok := vk.SwapchainExtensions(&d.info); ok && surfaceSupported && d.inst.HasWin32Surface() {
 		extensions = append(extensions, names...)
@@ -1400,6 +1416,7 @@ func (d *vkDevice) submitWith(wait vk.Semaphore, waitStage vk.PipelineStageFlags
 	if signal != 0 {
 		info.SignalSemaphoreCount, info.PSignalSemaphores = 1, &signal
 	}
+	info.PNext = d.chain
 	if err := dev.QueueSubmit(d.queue, []vk.SubmitInfo{info}, d.fence); err != nil {
 		return fmt.Errorf("gpu: submitting: %w", err)
 	}
@@ -1686,9 +1703,28 @@ func (t *vkTarget) Draw(f *Frame) error {
 
 // stagedImage is a new image on its way to its texture.
 type stagedImage struct {
-	im  *vkImage
-	up  *ImageUpload
-	off int // of its pixels in the staging buffer
+	im     *vkImage
+	up     *ImageUpload
+	off    int    // of its pixels in the staging buffer
+	planes [3]int // of the planes of a picture, from off (stageYUV)
+}
+
+// yuvRegions returns the copies of the planes of p, staged at off plus
+// planes, to their places in its texture (yuv.go).
+func yuvRegions(p *gfx.YUV, off int, planes [3]int) []vk.BufferImageCopy {
+	_, _, crX, crY := YUVTexture(p)
+	at := [3]vk.Offset3D{{}, {X: 0, Y: int32(p.Height)}, {X: int32(crX), Y: int32(crY)}}
+	regions := make([]vk.BufferImageCopy, p.NumPlanes())
+	for i := range regions {
+		w, h := p.PlaneSize(i)
+		regions[i] = vk.BufferImageCopy{
+			BufferOffset:     uint64(off + planes[i]),
+			ImageSubresource: colorLayers,
+			ImageOffset:      at[i],
+			ImageExtent:      vk.Extent3D{Width: uint32(w), Height: uint32(h), Depth: 1},
+		}
+	}
+	return regions
 }
 
 // surfaceOf returns the surface of a target of a frame drawn into t: the
@@ -1890,12 +1926,23 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 		if d.images[up.ID] != nil {
 			continue // an image never changes
 		}
-		if up.Width < 1 || up.Height < 1 || up.Width > d.maxSize || up.Height > d.maxSize || up.From == nil && len(up.Pix) != 4*up.Width*up.Height {
+		if up.Width < 1 || up.Height < 1 || up.Width > d.maxSize || up.Height > d.maxSize || up.From == nil && up.YUV == nil && len(up.Pix) != 4*up.Width*up.Height {
 			return fmt.Errorf("gpu: an image of %dx%d with %d bytes: the size must be between 1 and %d", up.Width, up.Height, len(up.Pix), d.maxSize)
 		}
 		kind := imageKind{w: up.Width, h: up.Height, format: targetFormat}
-		if up.From != nil {
+		switch {
+		case up.From != nil:
 			kind = up.From.mem.(*vkImported).kind
+		case up.YUV != nil:
+			// The planes of a picture (yuv.go): R8 and R8G8 are formats every
+			// device samples and copies to ("Required Format Support").
+			if w, h, _, _ := YUVTexture(up.YUV); w != up.Width || h != up.Height || up.YUV.Check() != nil {
+				return fmt.Errorf("gpu: the planes of a %dx%d picture in a texture of %dx%d", up.YUV.Width, up.YUV.Height, up.Width, up.Height)
+			}
+			kind.format = coverageFormat
+			if up.YUV.SampleBytes() == 2 {
+				kind.format = vk.FormatR8G8Unorm
+			}
 		}
 		im, err := d.newImage(kind)
 		if err != nil {
@@ -1918,7 +1965,11 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	staged := dataOff + (len(f.Data)+3)&^3
 	for i := range created {
 		created[i].off = staged
-		staged += len(created[i].up.Pix)
+		if p := created[i].up.YUV; p != nil {
+			staged += yuvStaged(p)
+		} else {
+			staged += len(created[i].up.Pix)
+		}
 	}
 	if staged == 0 && len(d.staging.bytes) > 1<<20 {
 		// What a large upload needed is not kept when frames stop
@@ -1937,7 +1988,11 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 			copy(d.staging.bytes[rampOff:], f.Ramps)
 		}
 		copy(d.staging.bytes[dataOff:], f.Data)
-		for _, c := range created {
+		for i, c := range created {
+			if p := c.up.YUV; p != nil {
+				created[i].planes = stageYUV(d.staging.bytes[c.off:], p)
+				continue
+			}
 			copy(d.staging.bytes[c.off:], c.up.Pix)
 		}
 	}
@@ -1946,6 +2001,8 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	if len(f.Passes) == 0 && !rampUpload && len(created) == 0 {
 		return nil // nothing to record
 	}
+	d.chain = d.frameChain(f, created)
+	defer func() { d.chain = nil }()
 	prelude := func(cb vk.CommandBuffer) {
 		toDst := func(img vk.Image, from vk.ImageLayout) {
 			stage, access := vk.PipelineStageFlags(vk.PipelineStageFragmentShader), vk.AccessFlags(vk.AccessShaderRead)
@@ -1975,6 +2032,11 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 			toDst(c.im.tex.img, vk.ImageLayoutUndefined)
 			if c.up.From != nil {
 				d.copyImport(cb, c.up.From.mem.(*vkImported), c.im.tex.img)
+				toRead(c.im.tex.img)
+				continue
+			}
+			if p := c.up.YUV; p != nil {
+				dev.CmdCopyBufferToImage(cb, d.staging.buf, c.im.tex.img, vk.ImageLayoutTransferDstOptimal, yuvRegions(p, c.off, c.planes))
 				toRead(c.im.tex.img)
 				continue
 			}

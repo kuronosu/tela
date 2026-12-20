@@ -108,9 +108,10 @@ import (
 // copies the whole framebuffer, PresentDmabuf after a Present updates the
 // whole window.
 //
-// Pacing is unchanged: the 60 Hz timer of the backend. PresentCompleteNotify
-// would be a display signal for the loop (VsyncDone), but no present is
-// made, and so none completes, while the window is unmapped or iconified;
+// Pacing is unchanged: the timer of the backend, at the CRTC's refresh
+// rate (refresh.go). PresentCompleteNotify would be a display signal for
+// the loop (VsyncDone), but no present is made, and so none completes,
+// while the window is unmapped or iconified;
 // it comes once a second for a window Xwayland does not draw; the loop's
 // gate has no timeout for a signal that never comes; and the PutImage
 // path, which may take over at any frame, has none. It is selected only

@@ -1,0 +1,139 @@
+# Video
+
+[Package `video`](https://pkg.go.dev/github.com/kuronosu/tela/video) plays VP8,
+VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, in
+Go, without cgo. It is above [`audio`](Audio), whose player plays the sound of a
+video and gives the clock that its frames follow.
+
+The player has the names and the rules of HTML's `<video>` element, which are
+those of `audio.UsePlayer` with two more:
+
+```go
+import (
+	"github.com/kuronosu/tela/video"
+	_ "github.com/kuronosu/tela/video/codecs" // VP8, VP9 and AV1
+)
+
+func Trailer() tela.Node {
+	v := video.UsePlayer(video.Path("clips/trailer.webm"))
+	label := "Pause"
+	if v.Paused.Get() {
+		label = "Play"
+	}
+	return Div(Class("flex flex-col gap-2"),
+		v.View(Class("w-full rounded-lg bg-black"), AriaLabel("Trailer")),
+		Button(OnClick(v.Toggle), Text(label)),
+		TextFn(func() string { return fmt.Sprintf("%.0f s", v.CurrentTime.Get()) }))
+}
+```
+
+## Playing
+
+`video.UsePlayer(src, options...)` returns a `*video.Player`, the same one on
+every build, and closes it when the component unmounts. Its state is in
+[`tela.Value`](Hooks#observable-values-usevalue) fields that only the player
+sets: `CurrentTime` and `Duration` (seconds), `Paused`, `Ended`, `Waiting`,
+`Volume`, `Muted`, `VideoWidth` and `VideoHeight` (pixels, 0 until known),
+`Tags` and `Err`. The methods are `Play`, `Pause`, `Toggle`, `Seek(seconds)`,
+`SetVolume(0..1)`, `SetMuted(bool)` and `Time()`. None of them waits, and all
+are safe from any goroutine. Read `CurrentTime` in a `TextFn` or give it to a
+`kit.Slider` as its `ValueSource`, as with [audio](Audio#a-seek-bar-and-a-volume),
+so that the time going on builds nothing. [`kit.Video`](Kit#video) is the
+controls over a player, with both done.
+
+The options are `Autoplay`, `Loop`, `Muted` (it starts muted, as HTML's
+attribute: a video that plays by itself usually is), `InitialVolume`,
+`OnEnded`, `OnError`, `OutputDevice` and `Name`. A new source loads paused
+unless `Autoplay(true)`, and shows its first frame.
+
+## The picture
+
+`v.View(props...)` is an `h.Texture` with `object-contain` and, once the size is
+known, the video's ratio (`aspect-[W/H]`): give it one size, such as `w-full`,
+and a background for the bars. Its props go after these and win over them, so
+`aspect-video` or `object-cover` replace them. Before the first frame it shows
+its background. `v.Texture()` is the texture, for an `h.Texture` of your own.
+
+The frames go to the texture without a copy: the GPU uploads the planes and
+converts them, or the CPU rasterizer converts each frame once (see
+`Texture.SubmitYUV`).
+
+## Sync
+
+The sound is the clock. A frame is submitted when the speaker plays its time
+(`Time()`, which counts the latency of the device), 16 ms ahead, so that the
+window's next frame and the compositor's vsync show it on time. A frame that
+comes late is dropped and the next one is shown.
+
+- **Muted**, the sound plays at volume 0 on the same clock.
+- **Without a sound track**, or **without a device** to play it on, the video
+  follows the computer's clock.
+- **Seek** shows the frame that covers its time, decoded from the key frame
+  before it, also while paused; the sound waits for it and starts with it.
+- **Loop** has no gap: the first frames of the next time around are decoded
+  before the end.
+
+## Codecs and sources
+
+The decoders are not linked unless the app imports them: `video/vp8`,
+`video/vp9`, `video/av1`, or `video/codecs` for the three (what each adds to
+the binary, and how fast it decodes, is in
+[their documentation](https://pkg.go.dev/github.com/kuronosu/tela/video/codecs)).
+A file of a codec that is not imported sets `Err` to an error that names the
+import. H.264 and HEVC do not play (`errors.Is(err, video.ErrUnsupported)`):
+convert them, as with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
+A sound that Tela does not decode, such as AAC, is left out with a dev warning,
+and the picture plays alone. Of several tracks of a kind, the default one plays.
+
+The sources are those of audio: `video.Path`, `FS`, `File`, `Bytes` and
+`Stream(key, open)`. A `Stream` is read once: it plays WebM as a live encoder
+writes it, IVF, and an MP4 whose index comes first (ffmpeg's
+`-movflags +faststart`, or a fragmented one); another MP4 fails with
+`video.ErrNotSeekable`. A stream does not seek or loop.
+
+## Cost
+
+A paused player runs nothing: no goroutine, no timer, no frame. One that plays
+decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one
+goroutine (the VP9 and AV1 decoders spread a frame over half of GOMAXPROCS, at
+most 4 and 8), and sets `CurrentTime` ten times a second. A file that can seek
+is read twice, by the sound and by the picture. A 1080p VP9 video at 30 frames
+a second, in a 1280x720 window, takes about half of one core of an i5-10400
+with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales
+every frame.
+
+## Testing
+
+A video plays on the fake speaker and clock of the app that
+[`telatest`](Testing) mounts, so its frames are the same on every run: advance
+the clock, and read the pixels or the texture's counters.
+
+```go
+var v *video.Player
+app := telatest.MountFunc(t, func() tela.Node {
+	v = video.UsePlayer(video.File("testdata/clip.webm"))
+	return Div(v.View(Class("w-[320px]"), TestID("video")))
+})
+app.ExpectIdle() // paused: nothing runs
+v.Play()
+app.Advance(time.Second)
+if st := app.TextureStats(telatest.ByTestID("video")); st.Shown == 0 {
+	t.Error("no frame was shown")
+}
+```
+
+A video that plays is pending as `telatest.PendingVideo`. Its sound is in
+`app.Audio().Sounds()`; a video without sound opens none. The headless captures
+(`tela snapshot`, `telatest.Render`) show its first frame.
+
+## What is not there
+
+- **H.264, HEVC, AAC**: convert the file.
+- **Captions, playback rate, picture-in-picture.**
+- **Media keys** for a video: `audio.UseMediaSession` takes an `audio.Player`.
+
+## See also
+
+- [Audio](Audio): the player whose rules this one follows.
+- [Canvas](Canvas): `Texture` and what it shows.
+- The API: [`video`](https://pkg.go.dev/github.com/kuronosu/tela/video).

@@ -128,9 +128,11 @@ type Texture struct {
 	// age and maxAge are the ages of the frames presented (Stats).
 	age, maxAge time.Duration
 	// bufs are the open imported buffers; spare are pixel buffers of copies
-	// let go, for the next ones.
-	bufs  map[*TextureBuffer]struct{}
-	spare [][]byte
+	// and conversions let go, for the next ones, and spareP those of the
+	// planes of YUV frames copied (texture_yuv.go).
+	bufs   map[*TextureBuffer]struct{}
+	spare  [][]byte
+	spareP [][]byte
 	// rq are the Release calls and buffers to free that wait for the
 	// release goroutine, which runs while rqOn is set.
 	rq   []texRelease
@@ -368,6 +370,9 @@ func (x *Texture) submit(f *texFrame, fence Fence) error {
 		if f.pix != nil {
 			x.recycle(f.pix)
 		}
+		if f.planes != nil {
+			x.recycleOf(&x.spareP, f.planes)
+		}
 		x.mu.Unlock()
 		x.reject(f.release, fence)
 		return err
@@ -519,6 +524,10 @@ func (x *Texture) letGo(f *texFrame) {
 		x.recycle(f.pix)
 		f.pix = nil
 	}
+	if f.planes != nil {
+		x.recycleOf(&x.spareP, f.planes)
+		f.planes = nil
+	}
 	r := texRelease{release: f.release}
 	if b := f.buf; b != nil {
 		b.held = false
@@ -588,11 +597,14 @@ func (x *Texture) app() *Tree {
 
 // pixels returns a buffer of n bytes for a copy, a spare one when there is
 // one of that size.
-func (x *Texture) pixels(n int) []byte {
+func (x *Texture) pixels(n int) []byte { return x.spareOf(&x.spare, n) }
+
+// spareOf returns a buffer of n bytes from the spares of list, or a new one.
+func (x *Texture) spareOf(list *[][]byte, n int) []byte {
 	x.mu.Lock()
-	for i := len(x.spare) - 1; i >= 0; i-- {
-		if b := x.spare[i]; len(b) == n {
-			x.spare = slices.Delete(x.spare, i, i+1)
+	for i := len(*list) - 1; i >= 0; i-- {
+		if b := (*list)[i]; len(b) == n {
+			*list = slices.Delete(*list, i, i+1)
 			x.mu.Unlock()
 			return b
 		}
@@ -603,31 +615,36 @@ func (x *Texture) pixels(n int) []byte {
 
 // recycle keeps the pixel buffer b for the next copy, in the place of the
 // spares of another size (the texture was resized). x.mu is held.
-func (x *Texture) recycle(b []byte) {
+func (x *Texture) recycle(b []byte) { x.recycleOf(&x.spare, b) }
+
+// recycleOf keeps b among the spares of list. x.mu is held.
+func (x *Texture) recycleOf(list *[][]byte, b []byte) {
 	if x.closed {
 		return
 	}
-	x.spare = slices.DeleteFunc(x.spare, func(s []byte) bool { return len(s) != len(b) })
-	if len(x.spare) < texMaxSpare {
-		x.spare = append(x.spare, b)
+	*list = slices.DeleteFunc(*list, func(s []byte) bool { return len(s) != len(b) })
+	if len(*list) < texMaxSpare {
+		*list = append(*list, b)
 	}
 }
 
-// spareBytes returns what the spare pixel buffers hold, and trim releases
-// them: the windows that show the texture rest.
+// spareBytes returns what the spare buffers hold, and trim releases them:
+// the windows that show the texture rest.
 func (x *Texture) spareBytes() int {
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	n := 0
-	for _, b := range x.spare {
-		n += len(b)
+	for _, l := range [][][]byte{x.spare, x.spareP} {
+		for _, b := range l {
+			n += len(b)
+		}
 	}
 	return n
 }
 
 func (x *Texture) trim() {
 	x.mu.Lock()
-	x.spare = nil
+	x.spare, x.spareP = nil, nil
 	x.mu.Unlock()
 }
 
@@ -660,7 +677,7 @@ func (x *Texture) close() {
 	x.waiters = nil
 	x.onResize = nil
 	x.size, x.primary = TextureSize{}, nil
-	x.spare = nil
+	x.spare, x.spareP = nil, nil
 	for b := range x.bufs {
 		x.closeBuffer(b)
 	}
@@ -862,11 +879,13 @@ func (x *Texture) askable() *texView {
 // The device.
 
 // TextureFormat is a pixel format of imported memory: a DRM fourcc and a
-// DRM format modifier, or the pixel format of an IOSurface.
+// DRM format modifier, the pixel format of an IOSurface, or a DXGI_FORMAT.
 type TextureFormat struct {
 	// Fourcc is the DRM fourcc, such as 0x34325241 (AR24,
 	// DRM_FORMAT_ARGB8888). On macOS it is the pixel format of the
-	// IOSurface, an OSType such as 0x42475241 ('BGRA'), and Modifier is 0.
+	// IOSurface, an OSType such as 0x42475241 ('BGRA'), and on Windows the
+	// DXGI_FORMAT of a D3DTexture, such as 87 (B8G8R8A8_UNORM); Modifier is
+	// then 0.
 	Fourcc uint32
 	// Modifier is the DRM format modifier; 0 is linear.
 	Modifier uint64
@@ -891,7 +910,9 @@ type TextureDevice struct {
 	RenderMajor, RenderMinor uint32
 	// UUID is the Vulkan device UUID
 	// (VkPhysicalDeviceIDProperties.deviceUUID), and LUID the adapter's
-	// locally unique identifier on Windows (its deviceLUID).
+	// locally unique identifier on Windows (its deviceLUID: a Windows LUID,
+	// LowPart then HighPart, little-endian), the adapter a D3DTexture must
+	// be made on (D3DTexture.Adapter).
 	UUID [16]byte
 	LUID [8]byte
 	// MetalRegistryID is the registryID of the Metal device that drives the
@@ -901,7 +922,9 @@ type TextureDevice struct {
 	// Formats are the formats Texture.Import takes for memory allocated on
 	// this device, the preferred ones first, and ForeignFormats those for
 	// memory of any other one, which must be memory this device can reach
-	// (system memory) or that can be mapped.
+	// (system memory) or that can be mapped. On Windows Formats are the
+	// DXGI formats of the D3DTextures the device imports, and there are no
+	// ForeignFormats: a texture of another adapter is not imported.
 	Formats, ForeignFormats []TextureFormat
 }
 
@@ -909,8 +932,8 @@ type TextureDevice struct {
 // (a default build, or the CPU rasterizer chosen or fallen back to) it has
 // no identity but MetalRegistryID, and its formats are those Import maps and
 // copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and
-// 'RGBA' on macOS, none on Windows. A GPU that imports nothing (Windows) has
-// its identity alone.
+// 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its
+// identity alone.
 //
 // The GPU opens with the first window: call it in an effect or a goroutine,
 // not in a build. The answer changes when the device is lost, or when the

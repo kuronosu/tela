@@ -9,6 +9,8 @@
 
 package mp3
 
+import "sync"
+
 // The decoding of Layers I and II.
 
 // scaleInfo is the side information of a frame of Layer I or II. The arrays
@@ -33,9 +35,13 @@ var (
 	allocCodes  = [...]uint8{0, 17, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0, 17, 18, 3, 19, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 16, 0, 17, 18, 3, 19, 4, 5, 16, 0, 17, 18, 16, 0, 17, 18, 19, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0, 17, 18, 3, 19, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16}
 	dequantL12  [18 * 3]float32
 	dequantStep = [18]float32{3, 7, 15, 31, 63, 127, 255, 511, 1023, 2047, 4095, 8191, 16383, 32767, 65535, 3, 5, 9}
+	// dequantOnce makes dequantL12 on first use and not in an init, which
+	// would run in every app that links the package through kit, also one
+	// that plays nothing.
+	dequantOnce sync.Once
 )
 
-func init() {
+func makeDequantL12() {
 	for i, x := range dequantStep {
 		dequantL12[3*i] = 9.53674316e-07 / x
 		dequantL12[3*i+1] = 7.56931807e-07 / x
@@ -83,6 +89,7 @@ func (s *scaleInfo) allocTable(h header) []allocRange {
 }
 
 func (s *scaleInfo) read(h header, bs *bitReader) {
+	dequantOnce.Do(makeDequantL12)
 	alloc := s.allocTable(h)
 	next, bits := 0, 0
 	var codes []uint8

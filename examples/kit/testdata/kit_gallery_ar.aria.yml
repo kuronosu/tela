@@ -1,5 +1,5 @@
 - banner:
-  - text: Tela kit 38 components Style
+  - text: Tela kit 39 components Style
   - radiogroup "Style":
     - radio "Default" [checked]
     - radio "Rounded"
@@ -46,6 +46,7 @@
   - tab "Toggle"
   - tab "Toggle Group"
   - tab "Tooltip"
+  - tab "Video"
 - tabpanel "Internationalization":
   - heading "Internationalization" [level=1]
   - paragraph: Messages, plurals and formats in English, Spanish and Arabic. The Language menu in the header switches the whole window, and its direction.

@@ -99,7 +99,13 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 		in.floats(SlotPaint+2, ulo, uhi, vlo, vhi)
 		flags |= PaintImageLinear << FlagPaintShift
 	}
-	e.image = e.useImage(img, img)
+	if p := e.yuvOf(img); p != nil {
+		putYUV(&in, p)
+		flags |= FlagYUV
+		e.image = e.useYUV(img, p)
+	} else {
+		e.image = e.useImage(img, img)
+	}
 	e.emitShape(&in, flags, st, quad, sh.inside(), false)
 	e.image = 0
 }
@@ -148,6 +154,16 @@ func (e *Encoder) useImage(img, base *gfx.Image) uint64 {
 		}
 		r.setBase(id, im, base.ID())
 	}
+	e.addImage(up, im)
+	return id
+}
+
+// addImage records the texture of a new image, im, which the frame uploads
+// with up, and gives up those it replaces or that no longer fit the budget.
+func (e *Encoder) addImage(up ImageUpload, im *imageTex) {
+	r := e.res
+	f := &e.frame
+	id := up.ID
 	r.images[id] = im
 	r.imageBytes += im.bytes
 	if i := slices.Index(f.Releases, id); i >= 0 {
@@ -159,9 +175,10 @@ func (e *Encoder) useImage(img, base *gfx.Image) uint64 {
 	}
 	if im.stream != 0 {
 		// The frames of the stream before this one are not drawn again: a
-		// stream holds one texture, not those of a second of frames.
+		// stream holds one texture, not those of a second of frames. (The
+		// texture of a frame's planes has the image's ID with yuvID.)
 		for k, o := range r.images {
-			if o.stream == im.stream && k < id && o.used != r.frame {
+			if o.stream == im.stream && k&^yuvID < id&^yuvID && o.used != r.frame {
 				e.giveUp(k, o)
 			}
 		}
@@ -179,7 +196,6 @@ func (e *Encoder) useImage(img, base *gfx.Image) uint64 {
 		}
 		e.giveUp(oldID, old)
 	}
-	return id
 }
 
 // giveUp releases the texture of an image that the frame being encoded has

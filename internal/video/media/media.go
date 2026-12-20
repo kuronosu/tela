@@ -1,0 +1,265 @@
+// Package media holds the types that the pieces of video share (ADR-341):
+// what a container says about its tracks, the packets it gives, the frames
+// a decoder returns and the registry of decoders. It imports nothing from
+// Tela, so containers, decoders and the player stay apart.
+package media
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"sync"
+	"time"
+)
+
+// Codec names what a track holds.
+type Codec int
+
+// The codecs of ADR-341, and those of the audio tracks that a video file
+// carries (decoded by internal/audio).
+const (
+	CodecUnknown Codec = iota
+	VP8
+	VP9
+	AV1
+	Opus
+	Vorbis
+)
+
+func (c Codec) String() string {
+	switch c {
+	case VP8:
+		return "VP8"
+	case VP9:
+		return "VP9"
+	case AV1:
+		return "AV1"
+	case Opus:
+		return "Opus"
+	case Vorbis:
+		return "Vorbis"
+	}
+	return "unknown"
+}
+
+// Kind is what a track carries.
+type Kind int
+
+const (
+	KindOther Kind = iota
+	KindVideo
+	KindAudio
+	KindSubtitle
+)
+
+// Track describes one stream of a file.
+type Track struct {
+	// ID is the track's number in the file, the Track of its packets.
+	ID   int
+	Kind Kind
+	// Codec is CodecUnknown, with CodecName set, for a codec Tela does not know
+	// (H.264, AAC): the player says which it is.
+	Codec     Codec
+	CodecName string
+	// Language is a BCP 47 tag or "" when the file does not say.
+	Language string
+	Default  bool
+
+	// Video: the coded size in pixels, the display size when the file says it
+	// (0 means Width and Height), and the nominal frame rate (0 when unknown
+	// or variable).
+	Width, Height               int
+	DisplayWidth, DisplayHeight int
+	FrameRate                   float64
+
+	// Audio: the sample rate and the number of channels.
+	SampleRate int
+	Channels   int
+	// PreSkip is the number of samples of an Opus track to drop at its start.
+	PreSkip int
+
+	// CodecPrivate is what the decoder needs before the first packet: the
+	// Matroska CodecPrivate, the MP4 sample entry's configuration box
+	// (av1C, vpcC, dOps) as it is, without its header, or the three headers
+	// of a Vorbis track as Xiph lacing.
+	CodecPrivate []byte
+	// Duration is the track's length, 0 when the file does not say.
+	Duration time.Duration
+}
+
+// Packet is one coded access unit: a frame of video or a packet of audio.
+type Packet struct {
+	Track int
+	// PTS is when it is shown, DTS when it is decoded; they differ only for
+	// codecs that reorder frames. Both count from the start of the file.
+	PTS, DTS time.Duration
+	// Duration is how long it lasts, 0 when unknown.
+	Duration time.Duration
+	// Key is whether it can be decoded alone.
+	Key  bool
+	Data []byte
+}
+
+// Demuxer reads the packets of a container, in the order of the file.
+type Demuxer interface {
+	// Tracks lists the tracks of the file, in its order.
+	Tracks() []Track
+	// Duration is how long the file lasts, 0 when it does not say.
+	Duration() time.Duration
+	// ReadPacket returns the next packet of any track, and io.EOF at the end.
+	// Its Data belongs to the caller.
+	ReadPacket() (Packet, error)
+	// Seek positions the demuxer at the last key frame of the video track at
+	// or before t (at t for a file with no video), and the audio from there
+	// on, so that ReadPacket returns what follows: the caller decodes forward
+	// and drops what comes before t. It returns the time it reached.
+	Seek(t time.Duration) (time.Duration, error)
+	// Tags is what the file says about itself: "title" and the like, in
+	// lowercase keys.
+	Tags() map[string]string
+	Close() error
+}
+
+// Errors of containers and decoders.
+var (
+	// ErrFormat is a file that is not what its format says, or is damaged.
+	ErrFormat = errors.New("video: damaged or unsupported file")
+	// ErrUnsupported is a codec or a feature Tela does not decode.
+	ErrUnsupported = errors.New("video: unsupported")
+	// ErrNoSeek is a source that cannot be sought (Seek needs an io.ReadSeeker).
+	ErrNoSeek = errors.New("video: the source cannot be sought")
+)
+
+// Chroma is how the chroma samples of a Frame sit against the luma ones.
+type Chroma int
+
+// The chroma layouts of a Frame.
+const (
+	Chroma420  Chroma = iota // Cb and Cr at half the width and the height
+	Chroma422                // half the width, the full height
+	Chroma440                // the full width, half the height
+	Chroma444                // the full size
+	ChromaMono               // luma only
+)
+
+// Matrix is the matrix of the conversion from YCbCr to RGB, as the stream
+// tells it (ITU-T H.273 matrix coefficients).
+type Matrix int
+
+const (
+	MatrixUnspecified Matrix = iota
+	MatrixBT601
+	MatrixBT709
+	MatrixBT2020
+)
+
+// Frame is a decoded picture in YCbCr: planes of 8-bit samples, or, above 8
+// bits, of 16-bit samples in native endianness. Release gives its memory
+// back to the decoder; nothing reads the frame after it.
+type Frame struct {
+	// Width and Height are the picture's size in luma samples, cropped.
+	Width, Height int
+	Chroma        Chroma
+	// BitDepth is 8, 10 or 12.
+	BitDepth int
+	// Planes are Y, Cb and Cr (Cb and Cr nil for ChromaMono); Stride is the
+	// distance between rows in bytes.
+	Planes [3][]byte
+	Stride [3]int
+	Matrix Matrix
+	// FullRange is whether the samples span the whole range of their depth
+	// (JPEG style) instead of the studio range.
+	FullRange bool
+	// PTS is when the picture is shown, from the packet that made it.
+	PTS time.Duration
+	// Release may be nil.
+	Release func()
+}
+
+// Done gives the frame's memory back.
+func (f *Frame) Done() {
+	if f != nil && f.Release != nil {
+		f.Release()
+		f.Release = nil
+	}
+}
+
+// Decoder turns the packets of one video track into frames. It is not safe
+// for concurrent use.
+type Decoder interface {
+	// Decode takes a packet and returns the frames that are ready, in the
+	// order they are shown: none for a codec that holds frames back.
+	Decode(p Packet) ([]Frame, error)
+	// Flush returns the frames that the decoder holds back, at the end of the
+	// stream.
+	Flush() ([]Frame, error)
+	// Reset forgets every frame and reference, for a seek: the next packet is
+	// a key frame.
+	Reset()
+	Close() error
+}
+
+// NewDecoder makes the decoder of a track.
+type NewDecoder func(Track) (Decoder, error)
+
+var (
+	mu       sync.RWMutex
+	registry = map[Codec]NewDecoder{}
+)
+
+// Register adds the decoder of a codec; the packages video/vp8, video/vp9
+// and video/av1 call it from init. A second registration of a codec panics.
+func Register(c Codec, f NewDecoder) {
+	mu.Lock()
+	defer mu.Unlock()
+	if _, ok := registry[c]; ok {
+		panic(fmt.Sprintf("media: %v registered twice", c))
+	}
+	registry[c] = f
+}
+
+// ErrNotRegistered is an error that names the import that a codec needs.
+type ErrNotRegistered struct{ Codec Codec }
+
+func (e ErrNotRegistered) Error() string {
+	var pkg string
+	switch e.Codec {
+	case VP8:
+		pkg = "video/vp8"
+	case VP9:
+		pkg = "video/vp9"
+	case AV1:
+		pkg = "video/av1"
+	}
+	if pkg == "" {
+		return fmt.Sprintf("video: no decoder for %v", e.Codec)
+	}
+	return fmt.Sprintf("video: no decoder for %v: import _ \"github.com/kuronosu/tela/%s\" (or video/codecs)", e.Codec, pkg)
+}
+
+func (e ErrNotRegistered) Is(target error) bool { return target == ErrUnsupported }
+
+// DecoderFor makes the decoder of a track, or returns an ErrNotRegistered.
+func DecoderFor(t Track) (Decoder, error) {
+	mu.RLock()
+	f := registry[t.Codec]
+	mu.RUnlock()
+	if f == nil {
+		return nil, ErrNotRegistered{t.Codec}
+	}
+	return f(t)
+}
+
+// Registered reports whether a decoder of the codec was registered, without
+// making one.
+func Registered(c Codec) bool {
+	mu.RLock()
+	defer mu.RUnlock()
+	return registry[c] != nil
+}
+
+// Source is what a container reads: a file or memory that can be sought.
+type Source interface {
+	io.Reader
+	io.Seeker
+}

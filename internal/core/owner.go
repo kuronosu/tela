@@ -29,6 +29,12 @@ func (o Owner) Load(what string) (done func()) {
 	return func() { o.t.asyncEnded(r) }
 }
 
+// Warn reports a dev warning of the app once per key, as Desktop.Warn does,
+// from any goroutine: on the UI thread, in order with the state updates.
+func (o Owner) Warn(key string, msg func() string) {
+	o.t.enqueue(update{post: func() { o.t.warnOnce(key, msg) }})
+}
+
 // Service returns the app's own service for key (Options.Services), or nil.
 func (o Owner) Service(key any) any {
 	if o.t.wv == nil {

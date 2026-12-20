@@ -54,8 +54,8 @@ func TestSidebarKeyboard(t *testing.T) {
 	a.ExpectFocused(tabFor("Badge"))
 
 	a.Press("End")
-	a.ExpectFocused(tabFor("Tooltip"))
-	a.ExpectCount(heading("Tooltip"), 1)
+	a.ExpectFocused(tabFor("Video"))
+	a.ExpectCount(heading("Video"), 1)
 	a.Press("Home")
 	a.ExpectFocused(tabFor("Introduction"))
 	a.ExpectRole("heading", "Hello, kit.")
@@ -70,7 +70,7 @@ func TestSidebarKeyboard(t *testing.T) {
 	// The ends wrap.
 	a.Press("Home")
 	a.Press("ArrowUp")
-	a.ExpectFocused(tabFor("Tooltip"))
+	a.ExpectFocused(tabFor("Video"))
 	a.Press("ArrowDown")
 	a.ExpectFocused(tabFor("Introduction"))
 }

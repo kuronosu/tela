@@ -158,6 +158,9 @@ func TestAudioPending(t *testing.T) {
 	if got := telatest.PendingSound.String(); got != "sound" {
 		t.Errorf("PendingSound = %q", got)
 	}
+	if got := telatest.PendingVideo.String(); got != "video" {
+		t.Errorf("PendingVideo = %q", got)
+	}
 }
 
 // Under NoSettle nothing moves the clock, and the player follows the actions.

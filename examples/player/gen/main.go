@@ -8,6 +8,8 @@
 // It needs ffmpeg with libvorbis, libopus and libmp3lame on the PATH. The
 // pieces are written in a mix of formats (Ogg Vorbis, Opus, MP3 and FLAC), so
 // that the example plays all of them, with the title and the artist as tags.
+// The video of the example, which reuses a piece of Golden Hour, has its own
+// command, video.sh, in this folder.
 package main
 
 import (
