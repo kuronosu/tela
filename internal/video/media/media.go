@@ -135,11 +135,11 @@ type Chroma int
 
 // The chroma layouts of a Frame.
 const (
-	Chroma420 Chroma = iota // Cb and Cr at half the width and the height
-	Chroma422               // half the width, the full height
-	Chroma440               // the full width, half the height
-	Chroma444               // the full size
-	ChromaMono              // luma only
+	Chroma420  Chroma = iota // Cb and Cr at half the width and the height
+	Chroma422                // half the width, the full height
+	Chroma440                // the full width, half the height
+	Chroma444                // the full size
+	ChromaMono               // luma only
 )
 
 // Matrix is the matrix of the conversion from YCbCr to RGB, as the stream
