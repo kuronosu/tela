@@ -79,7 +79,7 @@ func (f closerFunc) Close() error { return f() }
 // openSource opens src, whose name its errors have.
 func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, error) {
 	if m := src.maker; m != nil {
-		d, c, err := m.Open(ctx, func() (io.ReadCloser, error) {
+		d, c, err := m.Open(ctx, src, func() (io.ReadCloser, error) {
 			r, err := src.open(ctx, sys)
 			if err != nil {
 				return nil, fmt.Errorf("%s: opening %v: %w", m.Name, src, err)
