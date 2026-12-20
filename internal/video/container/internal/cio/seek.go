@@ -1,6 +1,7 @@
 package cio
 
 import (
+	"math"
 	"time"
 
 	"github.com/kuronosu/tela/internal/video/media"
@@ -48,8 +49,12 @@ func (f *Filter) Push(q []media.Packet, p media.Packet) []media.Packet {
 	if f.done[p.Track] {
 		return append(q, p)
 	}
+	end := p.PTS + p.Duration
+	if p.Duration > 0 && end < p.PTS { // a saturated time: it never ends
+		end = math.MaxInt64
+	}
 	switch {
-	case p.Duration > 0 && p.PTS+p.Duration <= f.t:
+	case p.Duration > 0 && end <= f.t:
 		// It ends before t, so the one held before it does too.
 		delete(f.held, p.Track)
 		return q
