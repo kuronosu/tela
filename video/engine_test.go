@@ -1,13 +1,19 @@
 package video
 
 import (
+	"bytes"
+	"context"
+	"io"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/audio"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/audio/link"
+	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -76,6 +82,100 @@ func TestUnmountEndsEverything(t *testing.T) {
 	app.ExpectIdle()
 }
 
+// Play after the end, and a Seek(0) near the end once the sound was decoded
+// to it, hold the sound until the first frame is shown, as any seek: only the
+// start of a loop does not, whose frames are decoded before the end.
+func TestReplayWaitsForTheFirstFrame(t *testing.T) {
+	p, app := mountPlayer(t, File(ramp))
+	at := func() time.Duration {
+		p.e.gate.mu.Lock()
+		defer p.e.gate.mu.Unlock()
+		return p.e.gate.at
+	}
+	before := gateTimeouts.Load()
+	defer func() {
+		if n := gateTimeouts.Load() - before; n != 0 {
+			t.Errorf("%d seeks waited for their frame until gateLimit", n)
+		}
+	}()
+	p.Play()
+	app.Advance(200 * time.Millisecond)
+	p.Seek(1.5)
+	app.Advance(700 * time.Millisecond)
+	if !p.Ended.Get() || at() != 1500*time.Millisecond {
+		t.Fatalf("ended %v at %v, the gate at %v", p.Ended.Get(), p.Time(), at())
+	}
+	p.Play()
+	app.Advance(50 * time.Millisecond)
+	if at() != 0 {
+		t.Errorf("Play after the end: the sound did not wait for the first frame (the gate at %v)", at())
+	}
+
+	p.Seek(1.5)
+	app.Advance(350 * time.Millisecond)
+	if at() != 1500*time.Millisecond {
+		t.Fatalf("the gate at %v after a seek to 1.5 s", at())
+	}
+	p.Seek(0)
+	app.Advance(50 * time.Millisecond)
+	if at() != 0 {
+		t.Errorf("Seek(0) near the end: the sound did not wait for the first frame (the gate at %v)", at())
+	}
+}
+
+// An autoplayed stream: the engine has its source before the player of the
+// sound opens it, so the session of the load is the engine's and the frames
+// play.
+func TestAutoplayedStream(t *testing.T) {
+	data, err := os.ReadFile(ramp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p *Player
+	var opens, early atomic.Int32
+	src := Stream("live", func(context.Context) (io.ReadCloser, error) {
+		opens.Add(1)
+		p.e.mu.Lock()
+		if p.e.src.IsZero() {
+			early.Add(1)
+		}
+		p.e.mu.Unlock()
+		return io.NopCloser(bytes.NewReader(data)), nil
+	})
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		p = UsePlayer(src, Autoplay(true))
+		return p.View(h.Class("w-[64px]"))
+	}))
+	app.Advance(300 * time.Millisecond)
+	app.Pending()
+	if opens.Load() != 1 || early.Load() != 0 {
+		t.Errorf("opened %d times, %d before the engine had the source", opens.Load(), early.Load())
+	}
+	p.e.mu.Lock()
+	sess := p.e.session
+	p.e.mu.Unlock()
+	if sess == nil || p.VideoWidth.Latest() != 64 || !reelOf(p, func(r *reel) bool { return r != nil && r.shown }) {
+		t.Errorf("the session %v, VideoWidth %d: the frames do not play", sess != nil, p.VideoWidth.Latest())
+	}
+}
+
+// The packets of a stream's video that no reel takes are dropped.
+func TestFeedDropsWhatNoReelTakes(t *testing.T) {
+	pokes := 0
+	f := &feed{track: 1, poke: func() { pokes++ }}
+	f.push(media.Packet{Track: 1, Data: []byte{1}})
+	f.push(media.Packet{Track: 2, Data: []byte{2}})
+	if _, ok, _ := f.next(); !ok || pokes != 1 {
+		t.Fatalf("the feed does not give its packet (%d pokes)", pokes)
+	}
+	f.push(media.Packet{Track: 1, Data: []byte{3}})
+	f.close()
+	f.push(media.Packet{Track: 1, Data: []byte{4}})
+	if p, ok, _ := f.next(); ok || pokes != 2 {
+		t.Errorf("a closed feed gives %v (%d pokes)", p.Data, pokes)
+	}
+}
+
 // Play after an error opens the source again, its frames too: the file was
 // not there when the player mounted.
 func TestPlayAfterAnErrorOpensTheFrames(t *testing.T) {
@@ -111,5 +211,27 @@ func TestNoPictureHoldsNothing(t *testing.T) {
 	p, _ := mountPlayer(t, File("testdata/h264.mp4"))
 	if !reelOf(p, func(r *reel) bool { return r != nil && r.none && r.dmx == nil && r.closer == nil && r.dec == nil }) {
 		t.Error("the engine holds the file of a video it does not show")
+	}
+}
+
+// A step for a source that the player left does not end the Load of the
+// first frame of the new one.
+func TestLoadOfTheNewSource(t *testing.T) {
+	p, _ := mountPlayer(t, File(ramp))
+	// An engine of the app whose worker does nothing: the test is its steps.
+	e := newEngine(p.e.owner, p.tex, nil, nil)
+	e.work = link.System(p.sound).Worker(func() bool { return false })
+	e.gate = newGate(func() {})
+	with := func(path string) audio.Source { return link.With(File(path).a, p.maker).(audio.Source) }
+	e.setSource(with(ramp))
+	old := e.gen
+	e.setSource(with("testdata/ramp-av1-opus.mp4"))
+	e.loaded(old)
+	if e.loading == nil {
+		t.Error("a step for the source before ended the Load of the new one")
+	}
+	e.loaded(e.gen)
+	if e.loading != nil {
+		t.Error("the step for the new source did not end its Load")
 	}
 }

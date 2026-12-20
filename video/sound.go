@@ -368,15 +368,15 @@ func abs(x int64) int64 {
 }
 
 // SeekFrame implements pcm.Decoder. The next Read waits until the frame of the
-// place is shown, but when it starts over after the end (a loop), whose frame
-// the player has ready.
+// place is shown, but when a loop starts over after the end, whose frame the
+// player has ready. Play after the end, or a Seek(0) there, waits.
 func (s *sound) SeekFrame(f int64) error {
 	if s.video != nil {
 		return pcm.ErrNotSeekable // a stream
 	}
 	// The player goes around at the end of the sound when it loops, without
 	// reading its end when it knows the length.
-	around := f == 0 && (s.done || s.length >= 0 && s.pos >= s.length)
+	around := f == 0 && s.gate != nil && s.gate.loops() && (s.done || s.length >= 0 && s.pos >= s.length)
 	s.pend, s.err, s.next, s.state, s.done = nil, nil, -1, 0, false
 	s.pos = max(f, 0)
 	s.waitFrom = !around && s.gate != nil
