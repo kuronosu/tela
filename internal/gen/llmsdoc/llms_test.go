@@ -53,6 +53,7 @@ var recipeMaxBytes = map[string]int{
 	"settings-screen":     9_500,
 	"styling":             11_000,
 	"testing":             7_500,
+	"video":               5_000,
 	"windows":             16_000,
 }
 
