@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.15] - 2026-12-20
+
+Phase 34: Video (ADR-341 to ADR-345).
+
 ### Added
 
 - `Texture.SubmitYUV` shows a video decoder's frame as it comes, in Y'CbCr planes (`tela.YUVFrame`: 4:2:0, 4:2:2, 4:4:0, 4:4:4 or mono, 8 to 12 bits, BT.601, BT.709 or BT.2020, limited or full range), converted to RGB where it is drawn, the same on every machine: in the GPU's shader, or by the CPU rasterizer on every core; `telatest`'s `App.SubmitTextureYUV` submits one (ADR-342).
@@ -1395,7 +1399,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.14...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.15...HEAD
+[0.14.15]: https://github.com/kuronosu/tela/compare/v0.14.14...v0.14.15
 [0.14.14]: https://github.com/kuronosu/tela/compare/v0.14.13...v0.14.14
 [0.14.13]: https://github.com/kuronosu/tela/compare/v0.14.12...v0.14.13
 [0.14.12]: https://github.com/kuronosu/tela/compare/v0.14.11...v0.14.12
