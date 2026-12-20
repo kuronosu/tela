@@ -82,15 +82,26 @@ func (s *System) Pacer() device.Pacer {
 var None = &System{}
 
 // Process returns the System of the process. In the binary of a test, which
-// must not make a sound, its driver does not open.
-var Process = sync.OnceValue(func() *System {
-	if testBinary() {
-		return New(func(string, string) (device.Driver, error) {
-			return nil, fmt.Errorf("%w: a test plays on no device of the machine; mount the app with telatest, whose App.Audio plays the speakers and the microphone", device.ErrNoDevice)
-		})
-	}
-	return New(auto.Open)
-})
+// must not make a sound, its driver does not open. It is a function and not a
+// sync.OnceValue variable, whose closure an init would make: the drivers are
+// linked only into an app that plays or records.
+func Process() *System {
+	process.once.Do(func() {
+		if testBinary() {
+			process.s = New(func(string, string) (device.Driver, error) {
+				return nil, fmt.Errorf("%w: a test plays on no device of the machine; mount the app with telatest, whose App.Audio plays the speakers and the microphone", device.ErrNoDevice)
+			})
+			return
+		}
+		process.s = New(auto.Open)
+	})
+	return process.s
+}
+
+var process struct {
+	once sync.Once
+	s    *System
+}
 
 // testBinary tells a binary of go test, as core.ReleaseBuild does.
 func testBinary() bool {
