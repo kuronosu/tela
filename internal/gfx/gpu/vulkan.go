@@ -221,10 +221,19 @@ type vkDevice struct {
 	// exportCache is what the driver said of the exports, asked once
 	// (vulkan_export_linux.go).
 	exportCache
-	// imports are the dmabufs imported, and importCache what the driver
-	// said of the imports, asked once (vulkan_import_linux.go).
+	// imports are the dmabufs or the Direct3D textures imported, and
+	// importCache what the driver said of the imports, asked once
+	// (vulkan_import_linux.go, vulkan_import_windows.go); nil when the
+	// device was created without the extensions they need. keyedMutex: the
+	// device has VK_KHR_win32_keyed_mutex.
 	imports map[*vkImported]struct{}
 	importCache
+	keyedMutex bool
+	// chain is chained to the VkSubmitInfo of every submission of the
+	// frame being drawn: the keyed mutexes of the Direct3D textures it reads
+	// (vulkan_import.go). Set by draw, under resMu, which every submission
+	// but an Imported's read back holds; that one chains its own.
+	chain unsafe.Pointer
 	// held is what the work of a lost device may still use, destroyed once
 	// Close has waited for it (discard). Under mu.
 	held []func()
@@ -430,15 +439,20 @@ func (d *vkDevice) init() error {
 	}
 	// The extensions of the dmabufs, on the devices that have them (Linux):
 	// what presenting without a copy needs (export.go), and drawing an
-	// application's buffers (import.go). And on Windows those of a swapchain
-	// on a window (swapchain.go), when the instance makes surfaces of
-	// windows.
+	// application's buffers (import.go). On Windows those of drawing
+	// Direct3D textures (import.go), and of a swapchain on a window
+	// (swapchain.go), when the instance makes surfaces of windows.
 	var extensions []string
 	if names, ok := vk.DmabufExtensions(&d.info); ok && exportSupported {
 		extensions = append(extensions, names...)
 		d.exports = map[*vkExport]struct{}{}
 		d.imports = map[*vkImported]struct{}{}
 		d.foreign = d.info.HasExtension(vk.ExtQueueFamilyForeignExtensionName)
+	}
+	if names, keyed, ok := vk.Win32MemoryExtensions(&d.info); ok && win32ImportSupported {
+		extensions = append(extensions, names...)
+		d.imports = map[*vkImported]struct{}{}
+		d.keyedMutex = keyed
 	}
 	if names, incremental, ok := vk.SwapchainExtensions(&d.info); ok && surfaceSupported && d.inst.HasWin32Surface() {
 		extensions = append(extensions, names...)
@@ -1401,6 +1415,7 @@ func (d *vkDevice) submitWith(wait vk.Semaphore, waitStage vk.PipelineStageFlags
 	if signal != 0 {
 		info.SignalSemaphoreCount, info.PSignalSemaphores = 1, &signal
 	}
+	info.PNext = d.chain
 	if err := dev.QueueSubmit(d.queue, []vk.SubmitInfo{info}, d.fence); err != nil {
 		return fmt.Errorf("gpu: submitting: %w", err)
 	}
@@ -1985,6 +2000,8 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	if len(f.Passes) == 0 && !rampUpload && len(created) == 0 {
 		return nil // nothing to record
 	}
+	d.chain = d.frameChain(f, created)
+	defer func() { d.chain = nil }()
 	prelude := func(cb vk.CommandBuffer) {
 		toDst := func(img vk.Image, from vk.ImageLayout) {
 			stage, access := vk.PipelineStageFlags(vk.PipelineStageFragmentShader), vk.AccessFlags(vk.AccessShaderRead)

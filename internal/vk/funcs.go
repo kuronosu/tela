@@ -154,6 +154,9 @@ type deviceFuncs struct {
 	// Importing dmabufs (dmabuf_import.go).
 	GetMemoryFdPropertiesKHR uintptr `vk:"optional"` // VK_KHR_external_memory_fd
 
+	// Importing Direct3D textures (win32_import.go).
+	GetMemoryWin32HandlePropertiesKHR uintptr `vk:"optional"` // VK_KHR_external_memory_win32
+
 	// Presenting to a window (surface.go).
 	CreateSwapchainKHR    uintptr `vk:"optional"` // VK_KHR_swapchain
 	DestroySwapchainKHR   uintptr `vk:"optional"`

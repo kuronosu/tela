@@ -1396,6 +1396,45 @@ type ExternalMemoryBufferCreateInfo struct {
 	HandleTypes ExternalMemoryHandleTypeFlags
 }
 
+// --- Importing Direct3D textures (ADR-345): VK_KHR_external_memory_win32
+// and VK_KHR_win32_keyed_mutex, whose structs are in vulkan_win32.h. Their
+// wrappers are in win32_import.go. ---
+
+// ImportMemoryWin32HandleInfoKHR is VkImportMemoryWin32HandleInfoKHR.
+// Handle is an NT handle of the OS, not Go memory; Name, a pointer to a
+// UTF-16 name, is never used (0).
+type ImportMemoryWin32HandleInfoKHR struct {
+	_          structs.HostLayout
+	SType      StructureType
+	PNext      unsafe.Pointer
+	HandleType ExternalMemoryHandleTypeFlags
+	Handle     uintptr
+	Name       uintptr
+}
+
+// MemoryWin32HandlePropertiesKHR is VkMemoryWin32HandlePropertiesKHR.
+type MemoryWin32HandlePropertiesKHR struct {
+	_              structs.HostLayout
+	SType          StructureType
+	PNext          unsafe.Pointer
+	MemoryTypeBits uint32
+}
+
+// Win32KeyedMutexAcquireReleaseInfoKHR is
+// VkWin32KeyedMutexAcquireReleaseInfoKHR, chained to a [SubmitInfo].
+type Win32KeyedMutexAcquireReleaseInfoKHR struct {
+	_                structs.HostLayout
+	SType            StructureType
+	PNext            unsafe.Pointer
+	AcquireCount     uint32
+	PAcquireSyncs    *DeviceMemory
+	PAcquireKeys     *uint64
+	PAcquireTimeouts *uint32
+	ReleaseCount     uint32
+	PReleaseSyncs    *DeviceMemory
+	PReleaseKeys     *uint64
+}
+
 // --- Presenting to a window (ADR-289): VK_KHR_surface,
 // VK_KHR_win32_surface (whose struct is in vulkan_win32.h), VK_KHR_swapchain
 // and VK_KHR_incremental_present. Their wrappers are in surface.go. ---

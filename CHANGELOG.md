@@ -27,6 +27,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `kit.Video`, a player with controls over a `*video.Player`: the picture, a big play button, a seek bar and a time that follow the player without building a component on a tick, volume and mute, the window's fullscreen, a buffering indicator, an error panel with "Try again", a bar that hides after 2.5 seconds while it plays (`motion-reduce` aware), a web player's keys (Space/K, arrows, J/L, M, F, Home/End), and the seek bar's `aria-valuetext` in words. The gallery has its page (`examples/kit`).
 - `examples/player` plays video too: one clip of its own (`clips/golden-hour.webm`, made by `gen/video.sh` from ffmpeg's synthetic sources) and the video files that are opened or dropped show their picture with `kit.Video`'s controls; the system's media controls stay the music's, because `audio.UseMediaSession` takes an `*audio.Player`.
 - `telatest`: a video that plays is named by `PendingVideo`.
+- `Texture.Import` takes a `tela.D3DTexture` on Windows: the NT handle of a Direct3D 11 texture or a Direct3D 12 resource (B8G8R8A8 or R8G8B8A8, UNORM or sRGB) of the adapter of `Texture.Device().LUID`, which the GPU samples where it lies, without a copy (sRGB ones are copied once per frame on the GPU), waiting for its keyed mutex or for the frame's `Fence`. It needs `-tags telagpu` and a Vulkan device with `VK_KHR_external_memory_win32`; elsewhere `Import` returns `ErrTextureUnsupported` (ADR-345).
 
 ### Changed
 

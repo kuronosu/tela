@@ -34,10 +34,6 @@ func (c *exportCache) forget() { *c = exportCache{} }
 // modifiers it cannot render with.
 const exportUsage = vk.ImageUsageTransferDst | vk.ImageUsageTransferSrc
 
-// bgraFormat is the Vulkan format of the DRM formats XRGB8888 and
-// ARGB8888: B, G, R, A in memory. A copy into it converts (a blit).
-const bgraFormat = vk.FormatB8G8R8A8Unorm
-
 // exportVkFormat returns the Vulkan format with the bytes of a DRM format.
 func exportVkFormat(fourcc uint32) vk.Format {
 	if fourcc == FourccXRGB8888 || fourcc == FourccARGB8888 {
