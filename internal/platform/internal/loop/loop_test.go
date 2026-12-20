@@ -423,6 +423,40 @@ func TestRefresh(t *testing.T) {
 
 // With PaceAtRefresh, a window is paced at the Refresh of its last frame,
 // each window at its own, and at Interval while it is unknown.
+// TestPaceKeepsTheGrid checks that a frame woken late does not push the
+// next one back: the interval counts from the deadline.
+func TestPaceKeepsTheGrid(t *testing.T) {
+	r := newRig(t, nil)
+	r.l.opts.Refresh = func(*win) time.Duration { return 4 * time.Millisecond }
+	r.l.opts.PaceAtRefresh = true
+	a := r.window("a")
+	r.l.Enqueue(a, platform.ConfigureEvent{Metrics: metrics})
+	r.expect("a configure 10x10; a frame 0s")
+	deadline := func(want time.Duration) {
+		t.Helper()
+		if d, ok := r.l.Pace(); !ok || d != want {
+			t.Errorf("Pace = %v, %v; want %v", d, ok, want)
+		}
+	}
+	a.RequestFrame()
+	deadline(4 * time.Millisecond)
+	r.clock = 4500 * time.Microsecond // the timer woke 0.5ms late
+	r.expect("a frame 4.5ms")
+	a.RequestFrame()
+	deadline(8 * time.Millisecond) // not 8.5ms
+	r.clock = 8500 * time.Microsecond
+	r.expect("a frame 8.5ms")
+	a.RequestFrame()
+	deadline(12 * time.Millisecond)
+
+	// Idle for long: the next frame is due at once and the count starts
+	// again from it.
+	r.clock = 50 * time.Millisecond
+	r.expect("a frame 50ms")
+	a.RequestFrame()
+	deadline(54 * time.Millisecond)
+}
+
 func TestPaceAtRefresh(t *testing.T) {
 	r := newRig(t, nil)
 	refresh := map[string]time.Duration{"a": 4 * time.Millisecond, "b": 25 * time.Millisecond}

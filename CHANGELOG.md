@@ -31,7 +31,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
-- X11 windows are paced at the refresh rate of the monitor they are on, as `FrameEvent.Refresh` reports it, and not at 60 Hz (ADR-343); a 144 Hz monitor gets 144 frames a second.
+- X11 windows are paced at the refresh rate of the monitor they are on, as `FrameEvent.Refresh` reports it, and not at 60 Hz (ADR-343); a 144 Hz monitor gets 144 frames a second. A frame that a timer wakes late no longer delays the next: the interval counts from its deadline, on every backend that waits for a timer.
 
 ## [0.14.14] - 2026-12-19
 

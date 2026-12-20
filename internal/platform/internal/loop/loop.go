@@ -458,7 +458,7 @@ func (l *Loop[W]) Deliver(h platform.Handler) int {
 	var due []W
 	for _, w := range l.windows {
 		if s := w.LoopState(); s.due(now, l.interval(s)) {
-			s.framed(now)
+			s.framed(now, l.interval(s))
 			due = append(due, w)
 		}
 	}
@@ -517,7 +517,7 @@ func (l *Loop[W]) Pace() (deadline time.Duration, ok bool) {
 		if l.opts.Pace != nil && l.opts.Pace(w, now) {
 			continue
 		}
-		if t := s.last + l.interval(s); !ok || t < deadline {
+		if t := s.grid + l.interval(s); !ok || t < deadline {
 			deadline, ok = t, true
 		}
 	}
