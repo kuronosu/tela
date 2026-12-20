@@ -32,7 +32,7 @@ On branch `phase-34`. The owner's scope (2026-12-19): VP8, VP9 and AV1, which ar
 - [ ] Package `video`: `UsePlayer` with HTMLVideoElement's names over `audio`'s player (the audio clock is the master, frames dropped or repeated to follow it), the frame shown by `h.Texture`; its time, buffering and state in Values
 - [ ] `kit.Video` with controls: play and pause, a seek bar, volume, fullscreen
 - [ ] `telatest`: a fake clock for frames and a video that plays deterministically, as for sound (ADR-339)
-- [ ] X11's fixed 60 Hz pacing follows `FrameEvent.Refresh` (ADR-317)
+- [x] X11's fixed 60 Hz pacing follows `FrameEvent.Refresh` (ADR-343, amending ADR-317); its first live check on a real window waits
 - [ ] The Windows shared-handle import of textures (it needs a keyed mutex or a fence, and the Intel Arc laptop to run on)
 - [ ] `examples/player` plays video as well; wiki page, `docs/llms` recipe, CI's tests with the vectors; the cost of each codec on each backend in the documentation
 
