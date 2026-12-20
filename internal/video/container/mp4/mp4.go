@@ -397,8 +397,10 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 		}
 		d.indexed = true
 	}
-	// The key frame in the tables and the one in the fragments.
-	target, inTables := t, true
+	// The key frame in the tables and the one in the fragments. A video
+	// track without any is sought as a file without video: at t, from the
+	// packets that hold it.
+	target, inTables, keyed := t, true, false
 	if d.video >= 0 {
 		v := d.m.tracks[d.video]
 		var tk, fk time.Duration
@@ -407,6 +409,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 			_, tk, tOK = v.keyAt(t)
 		}
 		fk, fOK, fAny = d.fragKey(t)
+		keyed = true
 		switch {
 		case tOK && fOK:
 			target, inTables = max(tk, fk), tk >= fk
@@ -418,8 +421,11 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 			target = tk
 		case fAny:
 			target, inTables = fk, false
+		default:
+			keyed = false
 		}
-	} else if len(d.index) > 0 {
+	}
+	if !keyed && len(d.index) > 0 {
 		first := time.Duration(math.MaxInt64)
 		for _, f := range d.index[0].first {
 			first = min(first, f)
@@ -435,7 +441,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	if inTables {
 		for i, tr := range d.m.tracks {
 			k := tr.sampleAt(target)
-			if i == d.video {
+			if i == d.video && keyed {
 				k, _, _ = tr.keyAt(t)
 			}
 			tr.cur = tr.seekSample(k)
@@ -466,7 +472,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 				break
 			}
 		}
-		if ti == d.video {
+		if ti == d.video && keyed {
 			for i, f := range d.index {
 				for _, k := range f.keys {
 					if k == target {
@@ -486,7 +492,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	d.fragPos = d.index[start].pos
 	copy(d.dts, d.index[start].dts)
 	vid := -1
-	if d.video >= 0 {
+	if keyed {
 		vid = d.m.tracks[d.video].info.ID
 	}
 	d.filter.Reset(target, vid)
