@@ -27,9 +27,9 @@ import (
 // functions the app gave (and the ones that ran), and the frames that let
 // producers go.
 type texState struct {
-	// given counts the Release functions given to Submit and SubmitImage,
-	// released the ones that were called, and double the calls beyond the
-	// first of a function.
+	// given counts the Release functions given to Submit, SubmitImage and
+	// SubmitYUV, released the ones that were called, and double the calls
+	// beyond the first of a function.
 	given, released, double atomic.Int64
 	// releasing is above 0 while the clock moves (App.Advance, StepTexture,
 	// the waits): the frames then pace the goroutines in NextFrame.
@@ -99,7 +99,7 @@ func (a *App) askTextureFrames() {
 
 // checkReleased fails the test when a Release function was called twice or
 // never, once the app unmounted: Tela promises exactly one call for every
-// frame given to Submit and SubmitImage.
+// frame given to Submit, SubmitImage and SubmitYUV.
 func (a *App) checkReleased() {
 	s := a.sh.tex
 	deadline := time.Now().Add(a.cfg.timeout)
@@ -107,10 +107,10 @@ func (a *App) checkReleased() {
 		time.Sleep(time.Millisecond) // the release goroutine runs in real time
 	}
 	if n := s.given.Load() - s.released.Load(); n > 0 {
-		a.tb.Errorf("telatest: %d of the %d Release functions given to Texture.Submit and SubmitImage were not called after the app unmounted: Tela calls the Release of every frame once, whatever happens to the frame (this is a bug of Tela)", n, s.given.Load())
+		a.tb.Errorf("telatest: %d of the %d Release functions given to Texture.Submit, SubmitImage and SubmitYUV were not called after the app unmounted: Tela calls the Release of every frame once, whatever happens to the frame (this is a bug of Tela)", n, s.given.Load())
 	}
 	if n := s.double.Load(); n > 0 {
-		a.tb.Errorf("telatest: %d Release function(s) given to Texture.Submit and SubmitImage were called more than once: Tela calls the Release of every frame exactly once (this is a bug of Tela)", n)
+		a.tb.Errorf("telatest: %d Release function(s) given to Texture.Submit, SubmitImage and SubmitYUV were called more than once: Tela calls the Release of every frame exactly once (this is a bug of Tela)", n)
 	}
 }
 
@@ -159,6 +159,29 @@ func (a *App) SubmitTexture(l Locator, img *image.RGBA) {
 	x := a.Texture(l)
 	if err := x.SubmitImage(img, nil); err != nil {
 		a.fatalf("SubmitTexture(%s): %v", l, err)
+	}
+	a.settleAfter()
+}
+
+// SubmitTextureYUV shows f, a picture in Y'CbCr planes, in the texture that
+// l locates, as a video player's producer would with SubmitYUV: the planes
+// are copied, so they are the test's again when it returns, and the frame is
+// shown, the app settled, when it returns. Its pixels are those of
+// SubmitYUV's conversion, the same on every machine, so a golden of it is
+// too. It fails the test with SubmitYUV's error when the texture is closed
+// or f is not a frame it shows (a plane too short for its size, a depth out
+// of range).
+//
+//	app.SubmitTextureYUV(telatest.ByTestID("video"), tela.YUVFrame{
+//	    Width: 320, Height: 180, // 4:2:0, 8 bits, rows without padding
+//	    Planes: [3][]byte{y, cb, cr},
+//	    Matrix: tela.BT709,
+//	})
+func (a *App) SubmitTextureYUV(l Locator, f tela.YUVFrame) {
+	a.tb.Helper()
+	x := a.Texture(l)
+	if err := x.SubmitYUV(f, nil); err != nil {
+		a.fatalf("SubmitTextureYUV(%s): %v", l, err)
 	}
 	a.settleAfter()
 }
@@ -254,9 +277,9 @@ func (a *App) waitParked(x *tela.Texture, n int, why func() string) int {
 }
 
 // ExpectReleases fails the test unless the Release functions that the app
-// gave to Texture.Submit and SubmitImage add up: every frame that Tela does
-// not hold any more had its Release called exactly once, and held are the
-// frames it still holds (the one on screen, per texture shown with a
+// gave to Texture.Submit, SubmitImage and SubmitYUV add up: every frame that
+// Tela does not hold any more had its Release called exactly once, and held
+// are the frames it still holds (the one on screen, per texture shown with a
 // Release; the ones waiting for the next frame or for a fence). It waits,
 // settling the app, for the calls that run on a goroutine of Tela's, until
 // the [Timeout]. Call it with 0 after the textures unmounted
@@ -275,7 +298,7 @@ func (a *App) ExpectReleases(held int) {
 		}
 		given, released := s.given.Load(), s.released.Load()
 		if got := int(given - released); got != held {
-			return false, fmt.Sprintf("ExpectReleases(%d): %d Release functions were given to Texture.Submit and SubmitImage and %d were called: Tela holds %d frame(s). It holds the frame on screen until another replaces it, and the ones that wait", held, given, released, got)
+			return false, fmt.Sprintf("ExpectReleases(%d): %d Release functions were given to Texture.Submit, SubmitImage and SubmitYUV and %d were called: Tela holds %d frame(s). It holds the frame on screen until another replaces it, and the ones that wait", held, given, released, got)
 		}
 		return true, ""
 	})
