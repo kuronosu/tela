@@ -14,7 +14,7 @@ const gateLimit = time.Second
 // gate holds the sound of a seek until the frame of its place is shown, so
 // that both start together: the sound decoder waits in its first Read after
 // the seek, and the frames' engine opens it when it showed the frame of that
-// time, or has none to show.
+// time, or has none to show (show).
 //
 // It also tells the sound decoder whether the player loops: the start of the
 // next time around is no seek to wait for, since the engine decodes its
@@ -46,7 +46,8 @@ func (g *gate) want(t time.Duration) {
 	g.poke()
 }
 
-// show says that the frame of t is on screen.
+// show says that the frame of t is on screen, or that none will be: the
+// video has no frame there.
 func (g *gate) show(t time.Duration) {
 	g.mu.Lock()
 	defer g.mu.Unlock()

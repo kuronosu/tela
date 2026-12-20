@@ -299,11 +299,11 @@ func (e *engine) step() (stay bool) {
 	if f, ok := r.pick(target); ok {
 		e.present(r, f)
 	}
-	if r.shown {
-		e.gate.show(clock)
-	}
 	if r.shown || r.eof {
-		e.loaded(gen) // the first frame is on screen, or there is none
+		// The frame of the clock is on screen, or there is none to show: the
+		// sound of a seek goes on, and the first frame is no longer awaited.
+		e.gate.show(clock)
+		e.loaded(gen)
 	}
 	if !playing {
 		return false
