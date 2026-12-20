@@ -21,6 +21,7 @@ const (
 // entries of their boxes, read in place: nothing is allocated per sample.
 type track struct {
 	info      media.Track
+	idx       int // in movie.tracks
 	timescale uint64
 	// The edit list: the leading empty edits, and the media time the first
 	// real edit starts at.
@@ -45,13 +46,15 @@ type trex struct {
 	duration, size, flags uint32
 }
 
+// time is when the track's tick v is, saturated as cio.Time is: an empty
+// edit or a media time near the limits does not wrap around.
 func (t *track) time(v int64) time.Duration {
-	return cio.Time(v-t.mediaTime, 1, t.timescale) + t.empty
+	return time.Duration(satAdd(int64(cio.Time(satAdd(v, -t.mediaTime), 1, t.timescale)), int64(t.empty)))
 }
 
 // ticks is the inverse of time.
 func (t *track) ticks(d time.Duration) int64 {
-	return cio.Ticks(d-t.empty, 1, t.timescale) + t.mediaTime
+	return satAdd(cio.Ticks(time.Duration(satAdd(int64(d), -int64(t.empty))), 1, t.timescale), t.mediaTime)
 }
 
 // movie is what the moov box says.
@@ -133,6 +136,7 @@ func parseMoov(b []byte, size int64) (*movie, error) {
 			}
 			ids[t.info.ID] = true
 			t.trex = trexes[uint32(t.info.ID)]
+			t.idx = len(m.tracks)
 			m.tracks = append(m.tracks, t)
 		case "udta":
 			if meta := find(c.data, "meta"); meta != nil {
@@ -314,14 +318,14 @@ func (t *track) readEdits(b []byte, movieScale uint64) {
 			return
 		}
 		if mt == -1 {
-			t.empty += cio.Time(int64(min(dur, math.MaxInt64)), 1, movieScale)
+			t.empty = time.Duration(satAdd(int64(t.empty), int64(cio.Time(int64(min(dur, math.MaxInt64)), 1, movieScale))))
 			continue
 		}
 		t.mediaTime = max(mt, 0)
 		// The edit's length is the track's, as ffmpeg reads it: an Opus
 		// track's pre-skip is not part of it.
 		if dur > 0 {
-			t.info.Duration = t.empty + cio.Time(int64(min(dur, math.MaxInt64)), 1, movieScale)
+			t.info.Duration = time.Duration(satAdd(int64(t.empty), int64(cio.Time(int64(min(dur, math.MaxInt64)), 1, movieScale))))
 		} else if t.info.Duration > 0 {
 			t.info.Duration = max(t.info.Duration-cio.Time(t.mediaTime, 1, t.timescale), 0)
 		}
