@@ -6051,8 +6051,8 @@ type Video struct {
     // Labels and Icons replace the texts and the icons.
     Labels VideoLabels
     Icons  VideoIcons
-    // Class is added after the recipe's classes to the player's root;
-    // PictureClass to the picture, BarClass to the control bar.
+    // Class is added after the recipe's classes to the player's root, except
+    // while it is fullscreen; PictureClass to the picture, BarClass to the control bar.
     Class, PictureClass, BarClass string
     // Props are more props for the root element, PictureProps for the
     // picture: its test ID, an object-cover class, an AriaLabel that names
@@ -6072,11 +6072,11 @@ func Trailer() tela.Node {
 
 The picture has the video's ratio and the width the Class gives it (w-full by default). The seek bar and the elapsed time follow the player's CurrentTime and Duration without the component being built on each tick, as kit.Slider's ValueSource does: only the knob, the range and the text repaint. Dragging the seek bar shows the dragged time and seeks when the pointer is released (while paused, also every one percent of the way, to show the frames); a key on the knob seeks at once.
 
-The control bar hides after about 2.5 seconds without the pointer moving or a key while the video plays (never while it is paused, the pointer is on the bar or a control is being pressed, or the keyboard focus is on a control), and shows again at any movement, press or key. It fades with a transition, which motion-reduce: turns off.
+The control bar hides after about 2.5 seconds without the pointer moving or a key while the video plays (never while it is paused, the pointer is on the bar or a control is being pressed, or the keyboard focus is on a control: a shortcut's key, with the focus on the player itself, does not keep it), and shows again at any movement, press or key. It fades with a transition, which motion-reduce: turns off.
 
-The keyboard works as in the web's players, anywhere inside the player (a press on the picture focuses it): Space and K play and pause (Space only when no control has the focus, where it presses it), Left and Right seek by 5 seconds, J and L by 10, Up and Down change the volume by 10%, M mutes, F toggles fullscreen, Escape leaves it, Home and End go to the start and the end, and 0 to 9 to that tenth of the video. A press on the picture plays and pauses, and a double press toggles fullscreen.
+The keyboard works as in the web's players, anywhere inside the player (a press on the picture focuses it): Space and K play and pause (Space on a button presses it, and on a slider's knob plays), Left and Right seek by 5 seconds, J and L by 10, Up and Down change the volume by 10%, M mutes, F toggles fullscreen, Escape leaves it, Home and End go to the start and the end, and 0 to 9 to that tenth of the video. A press on the picture plays and pauses, and a double press toggles fullscreen.
 
-Fullscreen is the window's: the button asks the OS to make the window fullscreen and the player covers it. It is left out where the app has no window (tela snapshot), and with HideFullscreen.
+Fullscreen is the window's: the button asks the OS to make the window fullscreen and the player covers it, whatever the Class says (it is not applied while fullscreen), and the keyboard focus stays in the player until Escape or the button leaves it. A player that goes away while it has the window fullscreen leaves it. The button is left out where the app has no window (tela snapshot), and with HideFullscreen.
 
 Every text and icon can be replaced (Labels, Icons), and the look is Style.Video.
 
@@ -6119,7 +6119,8 @@ type VideoLabels struct {
     Error, Retry string
     // Position is how the seek bar says where it is, as its
     // aria-valuetext; the default is "1 minute 5 seconds of 3 minutes".
-    // total is 0 when the length is not known.
+    // total is 0 when the length is not known (a stream, or a video that is
+    // not loaded yet).
     Position func(elapsed, total float64) string
 }
 ```

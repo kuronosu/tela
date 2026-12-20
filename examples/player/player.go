@@ -86,14 +86,34 @@ func (p TheaterSkips) Build() tela.Node {
 
 // Learn gives a video that was opened its length, which it learns when it
 // loads: the queue shows it from then on. It draws nothing.
+//
+// The player still has the length of the video before when the track
+// changes: its own effect, which loads the new source, runs after this one.
+// So the first length is learned only once the player's has changed since the
+// track did (it goes to 0 and then to the new one).
 type Learn struct{ Tr *Transport }
+
+// learnSeen is what Learn knows of the track it looks at: the length the
+// player had when it first looked, and whether it has changed since.
+type learnSeen struct {
+	track *Track
+	stale float64
+	fresh bool
+}
 
 func (p Learn) Build() tela.Node {
 	tr := p.Tr
 	track := tr.Current()
 	d := tr.Video.Duration.Get()
+	seen := tela.UseRef(learnSeen{})
 	tela.UseEffect(func() func() {
-		if track.Video && track.Length == 0 && d > 0 && d < 1e9 {
+		if seen.Current.track != track {
+			seen.Current = learnSeen{track: track, stale: d}
+		}
+		if d != seen.Current.stale {
+			seen.Current.fresh = true
+		}
+		if seen.Current.fresh && track.Video && track.Length == 0 && d > 0 && d < 1e9 {
 			track.Length = d
 			tr.Queue.Update(func(q []*Track) []*Track { return append([]*Track(nil), q...) }) // the rows read it
 		}

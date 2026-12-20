@@ -524,8 +524,8 @@ fullscreen button (the window's). The seek bar and the time follow the player
 without building a component on a tick; dragging shows the time under the pointer
 and seeks on release (while paused, as it goes). The bar hides after 2.5 seconds
 without the pointer moving while the video plays (`HideDelay`; not while it is
-paused, under the pointer, with the focus inside or being dragged) and fades,
-at once with `motion-reduce`. An `Err` of the player shows its message with a
+paused, under the pointer, with the keyboard focus on one of its controls or being
+dragged; a shortcut's key does not keep it) and fades, at once with `motion-reduce`. An `Err` of the player shows its message with a
 "Try again" button (`role="alert"`).
 
 ```go
@@ -534,11 +534,13 @@ kit.Video{Player: p, Title: "Trailer", Class: "w-[640px] rounded-xl"}
 kit.Video{Player: p, HideDelay: -1, Action: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Captions, AriaLabel: "Captions"}}
 ```
 
-The keys are a web player's: Space or K play and pause (Space only with the focus
-on the player, so a button keeps its own), Left and Right 5 seconds, J and L 10,
-Up and Down the volume, M mute, F fullscreen (Escape leaves it), Home and End,
+The keys are a web player's: Space or K play and pause (Space on a button
+presses it, on a slider's knob it plays), Left and Right 5 seconds, J and L 10,
+Up and Down the volume, M mute, F fullscreen (Escape leaves it from anywhere in the player), Home and End,
 and 0 to 9 jump to a tenth. A click on the picture plays and pauses, a double click
-goes fullscreen. The seek bar is a slider with the time in words as its value
+goes fullscreen. Fullscreen covers the window whatever `Class` says (it is not
+applied then), keeps the focus inside the player, and ends with the player: one
+that unmounts gives the window back. The seek bar is a slider with the time in words as its value
 (`aria-valuetext` "1 minute 5 seconds of 3 minutes"); `Labels` and `Icons` replace
 the text and the icons, `Action` is a slot at the bar's end, and `VideoStyle` has
 the recipes (the overlay is white over black, in both color schemes, as the

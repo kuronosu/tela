@@ -8,8 +8,6 @@ Package `video` follows HTML's `<video>` and has the names of `audio.UsePlayer`.
 package main
 
 import (
-	"fmt"
-
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
@@ -19,19 +17,11 @@ import (
 
 func Trailer() tela.Node {
 	v := video.UsePlayer(video.Path("clips/trailer.webm"), video.Muted(true), video.Autoplay(true))
-	label := "Pause"
-	if v.Paused.Get() {
-		label = "Play"
-	}
-	return Div(Class("flex flex-col gap-2 p-4"),
-		v.View(Class("w-full rounded-lg bg-black"), AriaLabel("Trailer")),
-		Div(Class("flex items-center gap-2"),
-			Button(OnClick(v.Toggle), Text(label)),
-			kit.Slider{AriaLabel: "Seek", ValueSource: v.CurrentTime, Max: v.Duration.Get(), Step: 1, OnValueChange: v.Seek},
-			Span(TextFn(func() string { return fmt.Sprintf("%.0f s", v.CurrentTime.Get()) }))),
-	)
+	return Div(Class("p-4"), kit.Video{Player: v, Title: "Trailer", Class: "max-w-3xl"})
 }
 ```
+
+Controls of your own: read the time in `TextFn` or a slider's `ValueSource`, never `Get()` in the build (it builds ten times a second). A seek bar seeks on `OnValueCommit` (a `[]float64`), not on each `OnValueChange` (a seek restarts the sound), and its `Max` is `v.Duration.Latest()` only when that is above 0 and not `+Inf` (a stream); `kit.Video` does all this.
 
 **Codecs are imports.** Without `video/vp8`, `video/vp9`, `video/av1` (or `video/codecs` for the three) a file of that codec sets `Err` to an error that names the import. H.264 and HEVC do not play: `errors.Is(err, video.ErrUnsupported)`; convert with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track is left out with a dev warning and the picture plays alone.
 
