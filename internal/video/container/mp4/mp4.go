@@ -327,7 +327,16 @@ func (d *demuxer) nextFragment() error {
 		}
 		var h header
 		if d.ahead != nil {
+			// The reader has moved since the header was read (to the samples
+			// of the movie box or of the fragment before): back to its data.
+			// A source that cannot seek has not, or cannot read the file.
 			h, d.ahead = *d.ahead, nil
+			if err := d.r.SeekTo(h.data); err != nil {
+				if cio.ErrTruncated(err) {
+					return io.EOF
+				}
+				return err
+			}
 		} else {
 			if err := d.r.SeekTo(d.fragPos); err != nil {
 				if cio.ErrTruncated(err) {

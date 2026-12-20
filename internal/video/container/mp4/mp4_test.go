@@ -455,19 +455,7 @@ func TestDamaged(t *testing.T) {
 // nothing large is allocated for them.
 func TestHostile(t *testing.T) {
 	ftyp := box("ftyp", []byte("isom"))
-	stbl := func(boxes ...[]byte) []byte {
-		tr := video(1, 1)
-		trak := tr.trak([]uint64{0})
-		// Replace the sample table.
-		i := bytes.Index(trak, []byte("stbl")) - 4
-		minf := box("minf", box("stbl", append([][]byte{fullBox("stsd", 0, 0, u32(1), tr.entry)}, boxes...)...))
-		j := bytes.Index(trak, []byte("minf")) - 4
-		_ = i
-		mdia := bytes.Index(trak, []byte("mdia")) - 4
-		inner := cat(trak[mdia+8:j], minf)
-		return cat(ftyp, box("moov", fullBox("mvhd", 0, 0, zeros(8), u32(1000), u32(0), zeros(80)),
-			box("trak", trak[8:mdia], box("mdia", inner))), box("mdat", zeros(100)))
-	}
+	stbl := func(boxes ...[]byte) []byte { return withTables(100, boxes...) }
 	for _, c := range []struct {
 		name string
 		b    []byte
@@ -520,6 +508,78 @@ func TestHostile(t *testing.T) {
 			}
 		})
 	}
+}
+
+// withTables is a file of one video track whose sample table is boxes
+// (with its stsd), followed by an mdat of n zeros.
+func withTables(n int, boxes ...[]byte) []byte {
+	tr := video(1, 1)
+	trak := tr.trak([]uint64{0})
+	minf := box("minf", box("stbl", append([][]byte{fullBox("stsd", 0, 0, u32(1), tr.entry)}, boxes...)...))
+	j := bytes.Index(trak, []byte("minf")) - 4
+	mdia := bytes.Index(trak, []byte("mdia")) - 4
+	inner := cat(trak[mdia+8:j], minf)
+	return cat(box("ftyp", []byte("isom")), box("moov", fullBox("mvhd", 0, 0, zeros(8), u32(1000), u32(0), zeros(80)),
+		box("trak", trak[8:mdia], box("mdia", inner))), box("mdat", zeros(n)))
+}
+
+// TestFragmentsAfterMovie reads fragments whose movie box follows the media
+// of its own samples, and two movie fragment boxes in a row: the header read
+// ahead of each is read again where it is.
+func TestFragmentsAfterMovie(t *testing.T) {
+	t.Run("movie after its media", func(t *testing.T) {
+		v, a := video(1, 30), sound(2, 60)
+		v.trex = trex(v.id, 0, 0, 0x10000)
+		a.trex = trex(a.id, 960, 0, 0)
+		allV, allA := v.samples, a.samples
+		v.samples, a.samples = allV[:10], allA[:20]
+		v.perChunk, a.perChunk = []int{10}, []int{20}
+		b := (&movie{tracks: []*mtrack{v, a}, timescale: 1000, mvex: true, moovLast: true}).bytes()
+		v.samples, a.samples = allV, allA
+		for f := 1; f < 3; f++ {
+			b = append(b, fragment(uint64(len(b)), uint32(f), []ftraf{
+				{track: v, samples: allV[f*10 : f*10+10], tfdt: int64(f * 400)},
+				{track: a, samples: allA[f*20 : f*20+20], tfdt: int64(f * 20 * 960)},
+			})...)
+		}
+		same(t, probetest.ReadAll(t, open(t, b)), expect(v), expect(a))
+		checkSeeks(t, open(t, b), seeks)
+	})
+	t.Run("two fragments in a row", func(t *testing.T) {
+		// The first fragment as usual, then the movie fragment boxes of the
+		// second and the third in a row, then their media boxes. Their
+		// trafs give the absolute base of their data.
+		v, a := video(1, 30), sound(2, 60)
+		head := fragmented(v, a, false, nil)
+		first := bytes.Index(head, []byte("moof"))
+		head = head[:first+bytes.Index(head[first+4:], []byte("moof"))] // up to the second moof
+		tf := func(f int) []ftraf {
+			return []ftraf{
+				{track: v, samples: v.samples[f*10 : f*10+10], tfdt: int64(f * 400), baseOffset: true},
+				{track: a, samples: a.samples[f*20 : f*20+20], tfdt: int64(f * 20 * 960), baseOffset: true},
+			}
+		}
+		media := func(trafs []ftraf) []byte {
+			var b []byte
+			for _, tf := range trafs {
+				for _, s := range tf.samples {
+					b = append(b, s.data...)
+				}
+			}
+			return box("mdat", b)
+		}
+		// fragment(pos) writes the moof at pos and its data right after: a
+		// moof whose data is at x is that of fragment(x - its length - 8).
+		data1, data2 := media(tf(1)), media(tf(2))
+		n1, n2 := len(fragment(0, 2, tf(1)))-len(data1), len(fragment(0, 3, tf(2)))-len(data2)
+		at1 := len(head) + n1 + n2 + 8
+		at2 := at1 + len(data1)
+		moof1 := fragment(uint64(at1-n1-8), 2, tf(1))[:n1]
+		moof2 := fragment(uint64(at2-n2-8), 3, tf(2))[:n2]
+		b := cat(head, moof1, moof2, data1, data2)
+		same(t, probetest.ReadAll(t, open(t, b)), expect(v), expect(a))
+		checkSeeks(t, open(t, b), seeks)
+	})
 }
 
 // TestFFprobe compares two files with ffprobe's view of them
