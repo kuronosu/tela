@@ -269,3 +269,65 @@ func TestVideoAccessible(t *testing.T) {
 	a.Advance(500 * time.Millisecond)
 	a.ExpectAccessible()
 }
+
+// TestVideoLengthOfTheNextVideo: a video that follows another learns its own
+// length, not the other's, whichever is longer: the player still has the
+// length of the first for a moment when the track changes.
+func TestVideoLengthOfTheNextVideo(t *testing.T) {
+	webm, err := os.ReadFile("../../video/testdata/ramp-vp9-opus.webm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long, err := music.ReadFile("clips/golden-hour.webm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	ramp := tempCopy(t, dir, "ramp.webm", webm)
+	slow := tempCopy(t, dir, "slow.webm", long)
+
+	a := mount(t, windowW, windowH, Player{})
+	a.Click(telatest.ByRole("button", "Open files"))
+	a.AnswerFileDialog(ramp, slow)
+	a.ExpectText("9 tracks")
+	openVideo(t, a) // Twelve Bars, 12 seconds
+	a.Advance(time.Second)
+	wake(a)
+	a.Click(telatest.ByRole("button", "Next track")) // ramp: 2 seconds
+	titleIs(a, "ramp")
+	a.Advance(500 * time.Millisecond)
+	a.ExpectRole("button", "8 ramp Video 0:02")
+	wake(a)
+	a.Click(telatest.ByRole("button", "Next track")) // slow: 12 seconds
+	titleIs(a, "slow")
+	a.Advance(500 * time.Millisecond)
+	a.ExpectRole("button", "9 slow Video 0:12")
+	a.ExpectRole("button", "8 ramp Video 0:02")
+}
+
+// TestVideoFullscreenEndsWithTheVideo: the video that is fullscreen and goes
+// on to a song, by its end or by the Next button, does not leave the song's
+// card in a fullscreen window.
+func TestVideoFullscreenEndsWithTheVideo(t *testing.T) {
+	a := mount(t, windowW, windowH, Player{})
+	openVideo(t, a)
+	wake(a)
+	a.Click(telatest.ByRole("button", "Enter fullscreen"))
+	a.ExpectWindowState(telatest.Fullscreen(true))
+	a.Advance(13 * time.Second)
+	titleIs(a, "Midnight Drive")
+	a.ExpectWindowState(telatest.Fullscreen(false))
+
+	openVideo(t, a)
+	wake(a)
+	a.Click(telatest.ByRole("button", "Enter fullscreen"))
+	a.ExpectWindowState(telatest.Fullscreen(true))
+	a.Press("Escape") // from a button of the bar: Escape leaves it from anywhere in the player
+	a.ExpectWindowState(telatest.Fullscreen(false))
+	wake(a)
+	a.Click(telatest.ByRole("button", "Enter fullscreen"))
+	a.ExpectWindowState(telatest.Fullscreen(true))
+	a.Click(telatest.ByRole("button", "Next track"))
+	titleIs(a, "Midnight Drive")
+	a.ExpectWindowState(telatest.Fullscreen(false))
+}
