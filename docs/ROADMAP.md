@@ -38,6 +38,11 @@ On branch `phase-34`. The owner's scope (2026-12-19): VP8, VP9 and AV1, which ar
 
 **Done when:** `examples/player` plays a video (VP8, VP9 and AV1) with synced controls and sound on Linux; Windows and macOS go to the live checks.
 
+Open and left out of this phase by the owner (2026-12-19; `docs/LIMITATIONS.md` is at its word budget, so they stay here until a phase or a limitation entry takes them):
+
+- [ ] Dmabuf imports on an Intel Arc (Meteor Lake, Linux 7.2, Mesa 26.2.5): `TestImportStrides` (`internal/gfx/gpu`), `TestVulkanDrawsTheScene` and `TestPainterOnTheWindow` (`examples/texture`) read wrong pixels, so the gate fails on that machine, and so do `internal/core`'s five `TestTextureGPU*` with `telagpu` (found 2026-11-24, cause not looked for). There, `TestPlain` (`internal/gfx/gpu`) also fails now and then under GPU contention, in blur scenes: 2 of 445 runs before phase 31, 4 of 317 after its GPU work, cause unknown. Reading a frame back is slow there: 8.4 ms for 297,000 pixels (`examples/canvas`, 2400x1900), where a window that shows no dmabufs, or `TELA_DEBUG`, reads every frame back (perhaps no cached and coherent memory type: `vulkan.go` then takes an uncached one; not checked)
+- [ ] `TestTextureSurfaceCopy` (`internal/core`) fails now and then when the machine is busy: the window still shows the frame before (about 1 of 100 runs, before phase 31 too; 2026-11-24); under load in phase 32 `TestTextureDmabufCopy` (AR24, XB24: frame 0 or 1 shows black or the frame before) and `TestTextureDmabufGone` (no warning) failed too
+
 ### Game input
 
 What an application that draws its own frames (External textures) needs from the window and the input devices, found on 2026-11-23 when asking whether an application could build a game engine on Tela. Today a window can go fullscreen; there is no pointer lock or relative motion and no gamepad. Opened at the owner's request (ADR-267).
