@@ -37,9 +37,9 @@ type Stage struct{ Tr *Transport }
 
 func (p Stage) Build() tela.Node {
 	if p.Tr.Current().Video {
-		return Theater{Tr: p.Tr}
+		return Theater(p)
 	}
-	return NowPlaying{Tr: p.Tr}
+	return NowPlaying(p)
 }
 
 // Theater is a video: its picture with kit.Video's controls (the player's
