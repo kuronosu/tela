@@ -221,8 +221,9 @@ func (p *YUV) Check() error {
 		switch s := p.Stride[i]; {
 		case s < row:
 			return fmt.Errorf("the %s plane has a stride of %d bytes, less than its rows of %d samples of %d bytes", names[i], s, w, p.SampleBytes())
-		case len(p.Planes[i]) < (h-1)*s+row:
-			return fmt.Errorf("the %s plane has %d bytes, and %d rows of %d bytes with a stride of %d take %d", names[i], len(p.Planes[i]), h, row, s, (h-1)*s+row)
+		// Not (h-1)*s+row > len: a huge stride overflows it and passes.
+		case len(p.Planes[i]) < row || (h > 1 && s > (len(p.Planes[i])-row)/(h-1)):
+			return fmt.Errorf("the %s plane has %d bytes, fewer than its %d rows of %d bytes with a stride of %d take", names[i], len(p.Planes[i]), h, row, s)
 		}
 	}
 	return nil

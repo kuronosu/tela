@@ -142,9 +142,13 @@ func (d *Device) ImportWin32Image(mem *PhysicalDeviceMemoryProperties, w *Win32I
 	// The types the handle can be imported as, when the driver says: some
 	// do not for the handles of textures, and the import itself tells.
 	switch b, err := d.GetMemoryWin32HandlePropertiesKHR(w.HandleType, w.Handle); {
-	case err == ErrorDeviceLost:
+	case err == ErrorDeviceLost, err == ErrorInvalidExternalHandle:
 		return fail("reading the memory types of the handle", err)
-	case err == nil && b&bits != 0:
+	case err == nil && b&bits == 0:
+		// The driver lists the types the handle can be imported as, and the
+		// image takes none of them.
+		return fail("choosing a memory type", fmt.Errorf("the handle imports as %#x and the image takes %#x", b, req.MemoryTypeBits))
+	case err == nil:
 		bits &= b
 	}
 	typ, local := mem.FindMemoryType(bits, MemoryPropertyDeviceLocal)
