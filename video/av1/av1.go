@@ -25,7 +25,8 @@
 //
 // The track's CodecPrivate (an av1C record, in a Matroska or MP4 file) carries
 // the sequence header: when the first key frame has none, the decoder gives
-// it to the library before it. A stream of spatial layers (L2T1 and the like)
+// it to the library before it, and again after a Reset, which makes the
+// library forget it. A stream of spatial layers (L2T1 and the like)
 // gives the highest layer of each temporal unit, as libaom does; the lower
 // layers are dropped, and the operating point is the first of the stream.
 //
@@ -78,7 +79,8 @@ const maxThreads = 8
 
 // New makes the AV1 decoder of a track. The track's CodecPrivate, an av1C
 // record, carries the sequence header; the decoder gives it to the library
-// before the first key frame that lacks one, as an MP4 may leave it out.
+// before the first key frame that lacks one, as an MP4 may leave it out, and
+// before the first after each Reset.
 func New(t media.Track) (media.Decoder, error) {
 	if t.Codec != media.AV1 {
 		return nil, fmt.Errorf("video/av1: %w: the track is %v", media.ErrUnsupported, t.Codec)
@@ -88,6 +90,7 @@ func New(t media.Track) (media.Decoder, error) {
 	d.depth = max(d.d.FrameThreads, 1)
 	if len(t.CodecPrivate) > 4 && t.CodecPrivate[0] == 0x81 { // marker and version of av1C
 		d.config = t.CodecPrivate[4:]
+		d.sendConfig = true
 	}
 	return d, nil
 }
@@ -107,8 +110,12 @@ type decoder struct {
 	d      av1.Decoder
 	depth  int // the frames sent whose picture is not taken yet, at most
 	queued int
-	config []byte    // the sequence header of the av1C, nil once sent
-	pts    codec.PTS // the flag is whether the unit has a spatial layer above the first
+	config []byte // the sequence header of the av1C
+	// sendConfig is whether the next key frame needs config before it when
+	// it has no sequence header of its own: the first one, and the first
+	// after a Reset, whose Flush drops the library's.
+	sendConfig bool
+	pts        codec.PTS // the flag is whether the unit has a spatial layer above the first
 	// held is the last picture of a unit with spatial layers, until the next
 	// picture says it is the highest of its unit.
 	held    *media.Frame
@@ -124,11 +131,11 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	if len(data) == 0 {
 		return nil, fmt.Errorf("video/av1: %w: an empty packet", media.ErrFormat)
 	}
-	if d.config != nil && p.Key {
+	if d.sendConfig && p.Key {
 		if !hasSequenceHeader(data) {
 			data = append(append([]byte(nil), d.config...), data...)
 		}
-		d.config = nil
+		d.sendConfig = false
 	}
 	layers := spatialLayers(data)
 	d.pts.Push(p.PTS, layers > 1)
@@ -209,6 +216,7 @@ func (d *decoder) Reset() {
 	}
 	d.queued = 0
 	d.pts.Reset()
+	d.sendConfig = d.config != nil
 }
 
 func (d *decoder) Close() error {

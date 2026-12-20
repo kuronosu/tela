@@ -50,6 +50,8 @@ func (f *Filter) Push(q []media.Packet, p media.Packet) []media.Packet {
 	}
 	switch {
 	case p.Duration > 0 && p.PTS+p.Duration <= f.t:
+		// It ends before t, so the one held before it does too.
+		delete(f.held, p.Track)
 		return q
 	case p.Duration <= 0 && p.PTS < f.t:
 		f.held[p.Track] = p

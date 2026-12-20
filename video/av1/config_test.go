@@ -35,9 +35,11 @@ func obus(t *testing.T, data []byte) (out [][]byte) {
 	return out
 }
 
-// TestCodecPrivate takes the sequence header out of the key frames, as an MP4
-// may have it, and gives it in the track's av1C: the frames are the same.
-func TestCodecPrivate(t *testing.T) {
+// stripped reads the clip and takes the sequence header out of its key
+// frames, as an MP4 may have it: the packets, and the av1C record that
+// carries the header. The key frames are those of the clip, one in 5.
+func stripped(t *testing.T) (orig, out []media.Packet, av1C []byte) {
+	t.Helper()
 	b, err := os.ReadFile("testdata/av1-160x90.ivf")
 	if err != nil {
 		t.Fatal(err)
@@ -46,43 +48,85 @@ func TestCodecPrivate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hashes := func(track media.Track, pkts []media.Packet) (out []string) {
-		d, err := New(track)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer d.Close()
-		codectest.Decode(t, d, pkts, func(f media.Frame) { out = append(out, codectest.Hash(f)) })
-		return out
-	}
-	want := hashes(media.Track{Codec: media.AV1}, pkts)
-
 	var seq []byte
-	stripped := make([]media.Packet, len(pkts))
+	out = make([]media.Packet, len(pkts))
 	for i, p := range pkts {
-		stripped[i] = p
-		stripped[i].Data = nil
+		out[i] = p
+		out[i].Data = nil
+		out[i].Key = i%5 == 0
 		for _, o := range obus(t, p.Data) {
 			if o[0]>>3&15 == 1 {
 				seq = o
 				continue
 			}
-			stripped[i].Data = append(stripped[i].Data, o...)
+			out[i].Data = append(out[i].Data, o...)
 		}
-		if hasSequenceHeader(stripped[i].Data) {
+		if hasSequenceHeader(out[i].Data) {
 			t.Fatal("a sequence header is left")
 		}
 	}
 	if seq == nil {
 		t.Fatal("no sequence header in the clip")
 	}
-	got := hashes(media.Track{Codec: media.AV1, CodecPrivate: append([]byte{0x81, 0, 0, 0}, seq...)}, stripped)
+	return pkts, out, append([]byte{0x81, 0, 0, 0}, seq...)
+}
+
+func hashes(t *testing.T, track media.Track, pkts []media.Packet) (out []string) {
+	t.Helper()
+	d, err := New(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	codectest.Decode(t, d, pkts, func(f media.Frame) { out = append(out, codectest.Hash(f)) })
+	return out
+}
+
+// TestCodecPrivate gives the sequence header in the track's av1C only: the
+// frames are the same.
+func TestCodecPrivate(t *testing.T) {
+	pkts, stripped, av1C := stripped(t)
+	want := hashes(t, media.Track{Codec: media.AV1}, pkts)
+	got := hashes(t, media.Track{Codec: media.AV1, CodecPrivate: av1C}, stripped)
 	if len(want) != 10 || len(got) != len(want) {
 		t.Fatalf("%d frames, want %d", len(got), len(want))
 	}
 	for i := range want {
 		if got[i] != want[i] {
 			t.Errorf("frame %d differs", i)
+		}
+	}
+}
+
+// TestCodecPrivateAfterReset: a seek (Reset) loses the library's sequence
+// header, so the decoder gives the av1C's again before the next key frame.
+func TestCodecPrivateAfterReset(t *testing.T) {
+	_, stripped, av1C := stripped(t)
+	track := media.Track{Codec: media.AV1, CodecPrivate: av1C}
+	want := hashes(t, track, stripped[5:])
+	d, err := New(track)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	for _, p := range stripped[:3] {
+		fs, err := d.Decode(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range fs {
+			f.Done()
+		}
+	}
+	d.Reset()
+	var got []string
+	codectest.Decode(t, d, stripped[5:], func(f media.Frame) { got = append(got, codectest.Hash(f)) })
+	if len(want) != 5 || len(got) != len(want) {
+		t.Fatalf("%d frames after Reset, want %d", len(got), len(want))
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("frame %d after Reset differs", i)
 		}
 	}
 }
