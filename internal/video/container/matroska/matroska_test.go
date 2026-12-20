@@ -310,6 +310,46 @@ func TestSeek(t *testing.T) {
 	checkSeeks(t, open(t, c.f.bytes()), c)
 }
 
+// TestSeekSparseKeys seeks in clusters of one frame each with no Cues, and
+// key frames far apart, as a recording of MediaRecorder or WebRTC may have
+// them: the seek finds the last key frame at or before the time however far
+// back it is, reading the headers of the blocks and not their data.
+func TestSeekSparseKeys(t *testing.T) {
+	f := file{tracks: [][]byte{videoTrack(1, "V_VP9", 64, 48)}}
+	for i := range 200 {
+		f.clusters = append(f.clusters, cluster{time: uint64(i * 40), blocks: [][]byte{
+			simpleBlock(1, 0, i == 0 || i == 70, noLacing, bytes.Repeat([]byte{byte(i)}, 16<<10))}})
+	}
+	b := f.bytes()
+	c := &probetest.Counter{R: bytes.NewReader(b)}
+	d, err := matroska.Open(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []struct{ at, want time.Duration }{
+		{ms(150 * 40), ms(70 * 40)},
+		{ms(199 * 40), ms(70 * 40)},
+		{ms(70 * 40), ms(70 * 40)},
+		{ms(70*40 - 1), 0},
+		{ms(30 * 40), 0},
+		{time.Hour, ms(70 * 40)},
+	} {
+		c.N = 0
+		got, err := d.Seek(s.at)
+		if err != nil || got != s.want {
+			t.Errorf("seek to %v: %v %v, want %v", s.at, got, err, s.want)
+			continue
+		}
+		t.Logf("seek to %v read %d bytes of %d", s.at, c.N, len(b))
+		if c.N > int64(len(b))/4 {
+			t.Errorf("seek to %v read %d bytes of %d", s.at, c.N, len(b))
+		}
+		if p, err := d.ReadPacket(); err != nil || p.PTS != s.want || !p.Key {
+			t.Errorf("after the seek to %v: %v %v %v", s.at, p.PTS, p.Key, err)
+		}
+	}
+}
+
 func TestSeekAudio(t *testing.T) {
 	c := makeClip()
 	c.f.tracks = c.f.tracks[1:]
