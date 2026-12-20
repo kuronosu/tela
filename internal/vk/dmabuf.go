@@ -74,6 +74,9 @@ func (d *Device) forgetDisabled(info *DeviceCreateInfo) {
 	if !enabled[ExtImageDrmFormatModifierExtensionName] {
 		d.fn.GetImageDrmFormatModifierPropertiesEXT = 0
 	}
+	if !enabled[KhrExternalMemoryWin32ExtensionName] {
+		d.fn.GetMemoryWin32HandlePropertiesKHR = 0 // win32_import.go
+	}
 }
 
 // GetPhysicalDeviceFormatProperties2 is vkGetPhysicalDeviceFormatProperties2:

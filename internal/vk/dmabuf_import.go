@@ -75,3 +75,34 @@ func (i *Instance) GetPhysicalDeviceID(pd PhysicalDevice) (DeviceID, bool) {
 	}
 	return out, true
 }
+
+// ImportedMemory is an image or a buffer whose memory somebody else
+// allocated: a dmabuf ([Device.ImportDmabufImage],
+// [Device.ImportDmabufBuffer]) or a Direct3D texture
+// ([Device.ImportWin32Image]).
+type ImportedMemory struct {
+	Image  Image  // of ImportDmabufImage and ImportWin32Image
+	Buffer Buffer // of ImportDmabufBuffer
+	Memory DeviceMemory
+	// Local reports that the memory is the device's own
+	// ([MemoryPropertyDeviceLocal]): on a discrete GPU, not system memory
+	// behind its bus.
+	Local bool
+}
+
+// DestroyImported destroys the image or the buffer and frees its memory.
+// The device must have finished using them.
+func (d *Device) DestroyImported(m *ImportedMemory) {
+	if m.Image != 0 {
+		d.DestroyImage(m.Image)
+		m.Image = 0
+	}
+	if m.Buffer != 0 {
+		d.DestroyBuffer(m.Buffer)
+		m.Buffer = 0
+	}
+	if m.Memory != 0 {
+		d.FreeMemory(m.Memory)
+		m.Memory = 0
+	}
+}
