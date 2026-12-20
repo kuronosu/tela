@@ -1024,6 +1024,29 @@ var layoutTable = []structLayout{
 		{"pNext", unsafe.Offsetof(ExternalMemoryBufferCreateInfo{}.PNext), unsafe.Sizeof(ExternalMemoryBufferCreateInfo{}.PNext), 8, 8},
 		{"handleTypes", unsafe.Offsetof(ExternalMemoryBufferCreateInfo{}.HandleTypes), unsafe.Sizeof(ExternalMemoryBufferCreateInfo{}.HandleTypes), 16, 4},
 	}},
+	{"VkImportMemoryWin32HandleInfoKHR", reflect.TypeOf(ImportMemoryWin32HandleInfoKHR{}), 40, 8, false, []fieldLayout{
+		{"sType", unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.SType), unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.SType), 0, 4},
+		{"pNext", unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.PNext), unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.PNext), 8, 8},
+		{"handleType", unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.HandleType), unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.HandleType), 16, 4},
+		{"handle", unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.Handle), unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.Handle), 24, 8},
+		{"name", unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.Name), unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.Name), 32, 8},
+	}},
+	{"VkMemoryWin32HandlePropertiesKHR", reflect.TypeOf(MemoryWin32HandlePropertiesKHR{}), 24, 8, false, []fieldLayout{
+		{"sType", unsafe.Offsetof(MemoryWin32HandlePropertiesKHR{}.SType), unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{}.SType), 0, 4},
+		{"pNext", unsafe.Offsetof(MemoryWin32HandlePropertiesKHR{}.PNext), unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{}.PNext), 8, 8},
+		{"memoryTypeBits", unsafe.Offsetof(MemoryWin32HandlePropertiesKHR{}.MemoryTypeBits), unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{}.MemoryTypeBits), 16, 4},
+	}},
+	{"VkWin32KeyedMutexAcquireReleaseInfoKHR", reflect.TypeOf(Win32KeyedMutexAcquireReleaseInfoKHR{}), 72, 8, false, []fieldLayout{
+		{"sType", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.SType), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.SType), 0, 4},
+		{"pNext", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PNext), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PNext), 8, 8},
+		{"acquireCount", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.AcquireCount), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.AcquireCount), 16, 4},
+		{"pAcquireSyncs", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireSyncs), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireSyncs), 24, 8},
+		{"pAcquireKeys", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireKeys), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireKeys), 32, 8},
+		{"pAcquireTimeouts", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireTimeouts), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireTimeouts), 40, 8},
+		{"releaseCount", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.ReleaseCount), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.ReleaseCount), 48, 4},
+		{"pReleaseSyncs", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseSyncs), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseSyncs), 56, 8},
+		{"pReleaseKeys", unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseKeys), unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseKeys), 64, 8},
+	}},
 	{"VkSurfaceCapabilitiesKHR", reflect.TypeOf(SurfaceCapabilitiesKHR{}), 52, 4, false, []fieldLayout{
 		{"minImageCount", unsafe.Offsetof(SurfaceCapabilitiesKHR{}.MinImageCount), unsafe.Sizeof(SurfaceCapabilitiesKHR{}.MinImageCount), 0, 4},
 		{"maxImageCount", unsafe.Offsetof(SurfaceCapabilitiesKHR{}.MaxImageCount), unsafe.Sizeof(SurfaceCapabilitiesKHR{}.MaxImageCount), 4, 4},
@@ -2893,6 +2916,46 @@ var (
 	_ = [1]struct{}{}[unsafe.Sizeof(ExternalMemoryBufferCreateInfo{}.PNext)-8]
 	_ = [1]struct{}{}[unsafe.Offsetof(ExternalMemoryBufferCreateInfo{}.HandleTypes)-16]
 	_ = [1]struct{}{}[unsafe.Sizeof(ExternalMemoryBufferCreateInfo{}.HandleTypes)-4]
+	_ = [1]struct{}{}[unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{})-40]
+	_ = [1]struct{}{}[unsafe.Alignof(ImportMemoryWin32HandleInfoKHR{})-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.SType)-0]
+	_ = [1]struct{}{}[unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.SType)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.HandleType)-16]
+	_ = [1]struct{}{}[unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.HandleType)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.Handle)-24]
+	_ = [1]struct{}{}[unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.Handle)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(ImportMemoryWin32HandleInfoKHR{}.Name)-32]
+	_ = [1]struct{}{}[unsafe.Sizeof(ImportMemoryWin32HandleInfoKHR{}.Name)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{})-24]
+	_ = [1]struct{}{}[unsafe.Alignof(MemoryWin32HandlePropertiesKHR{})-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(MemoryWin32HandlePropertiesKHR{}.SType)-0]
+	_ = [1]struct{}{}[unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{}.SType)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(MemoryWin32HandlePropertiesKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(MemoryWin32HandlePropertiesKHR{}.MemoryTypeBits)-16]
+	_ = [1]struct{}{}[unsafe.Sizeof(MemoryWin32HandlePropertiesKHR{}.MemoryTypeBits)-4]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{})-72]
+	_ = [1]struct{}{}[unsafe.Alignof(Win32KeyedMutexAcquireReleaseInfoKHR{})-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.SType)-0]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.SType)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.AcquireCount)-16]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.AcquireCount)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireSyncs)-24]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireSyncs)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireKeys)-32]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireKeys)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireTimeouts)-40]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PAcquireTimeouts)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.ReleaseCount)-48]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.ReleaseCount)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseSyncs)-56]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseSyncs)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseKeys)-64]
+	_ = [1]struct{}{}[unsafe.Sizeof(Win32KeyedMutexAcquireReleaseInfoKHR{}.PReleaseKeys)-8]
 	_ = [1]struct{}{}[unsafe.Sizeof(SurfaceCapabilitiesKHR{})-52]
 	_ = [1]struct{}{}[unsafe.Alignof(SurfaceCapabilitiesKHR{})-4]
 	_ = [1]struct{}{}[unsafe.Offsetof(SurfaceCapabilitiesKHR{}.MinImageCount)-0]
@@ -3448,6 +3511,11 @@ var constTable = []constValue{
 	{"VK_STRUCTURE_TYPE_MEMORY_FD_PROPERTIES_KHR", u64(StructureTypeMemoryFdPropertiesKHR), 0x3b9beb11},
 	{"VK_STRUCTURE_TYPE_IMAGE_DRM_FORMAT_MODIFIER_EXPLICIT_CREATE_INFO_EXT", u64(StructureTypeImageDrmFormatModifierExplicitCreateInfoEXT), 0x3b9d3334},
 	{"VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT", u64(ErrorInvalidDrmFormatModifierPlaneLayoutEXT), 0xffffffffc462ccd0},
+	{"VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR", u64(StructureTypeImportMemoryWin32HandleInfoKHR), 0x3b9be728},
+	{"VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR", u64(StructureTypeMemoryWin32HandlePropertiesKHR), 0x3b9be72a},
+	{"VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR", u64(StructureTypeWin32KeyedMutexAcquireReleaseInfoKHR), 0x3b9beef8},
+	{"VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT", u64(ExternalMemoryHandleTypeD3D11Texture), 0x8},
+	{"VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT", u64(ExternalMemoryHandleTypeD3D12Resource), 0x40},
 	{"VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR", u64(StructureTypeSwapchainCreateInfoKHR), 0x3b9acde8},
 	{"VK_STRUCTURE_TYPE_PRESENT_INFO_KHR", u64(StructureTypePresentInfoKHR), 0x3b9acde9},
 	{"VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR", u64(StructureTypeWin32SurfaceCreateInfoKHR), 0x3b9aed28},
@@ -3474,6 +3542,8 @@ var stringConstTable = []stringConst{
 	{"VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME", ExtImageDrmFormatModifierExtensionName, "VK_EXT_image_drm_format_modifier"},
 	{"VK_KHR_IMAGE_FORMAT_LIST_EXTENSION_NAME", KhrImageFormatListExtensionName, "VK_KHR_image_format_list"},
 	{"VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME", ExtQueueFamilyForeignExtensionName, "VK_EXT_queue_family_foreign"},
+	{"VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME", KhrExternalMemoryWin32ExtensionName, "VK_KHR_external_memory_win32"},
+	{"VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME", KhrWin32KeyedMutexExtensionName, "VK_KHR_win32_keyed_mutex"},
 	{"VK_KHR_SURFACE_EXTENSION_NAME", KhrSurfaceExtensionName, "VK_KHR_surface"},
 	{"VK_KHR_WIN32_SURFACE_EXTENSION_NAME", KhrWin32SurfaceExtensionName, "VK_KHR_win32_surface"},
 	{"VK_KHR_SWAPCHAIN_EXTENSION_NAME", KhrSwapchainExtensionName, "VK_KHR_swapchain"},
