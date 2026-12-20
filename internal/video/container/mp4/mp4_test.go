@@ -1,0 +1,620 @@
+package mp4_test
+
+import (
+	"bytes"
+	"errors"
+	"io"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela/internal/video/container/internal/probetest"
+	"github.com/kuronosu/tela/internal/video/container/mp4"
+	"github.com/kuronosu/tela/internal/video/media"
+)
+
+// video is n frames of 40 ms at a time scale of 1000, a key frame every 10.
+func video(id uint32, n int) *mtrack {
+	t := &mtrack{id: id, handler: "vide", timescale: 1000, lang: "eng", tkW: 128, tkH: 48,
+		entry: visual("vp09", 64, 48, vpcC()), duration: uint64(40 * n)}
+	for i := range n {
+		t.samples = append(t.samples, msample{data: bytes.Repeat([]byte{byte(id), byte(i)}, 5+i%7), dur: 40, key: i%10 == 0})
+	}
+	return t
+}
+
+// sound is n Opus packets of 20 ms, whose first 312 samples are skipped.
+func sound(id uint32, n int) *mtrack {
+	t := &mtrack{id: id, handler: "soun", timescale: 48000, noCtts: true, noStss: true,
+		entry: audio("Opus", 2, 48000, dOps(2, 312)), edits: []edit{{0, 312}}, duration: uint64(960 * n)}
+	for i := range n {
+		t.samples = append(t.samples, msample{data: bytes.Repeat([]byte{byte(id), byte(i)}, 3+i%5), dur: 960, key: true})
+	}
+	return t
+}
+
+// expect is what the demuxer should return for t: the time of each sample.
+func expect(t *mtrack) []media.Packet {
+	var mediaTime int64
+	var empty time.Duration
+	for _, e := range t.edits {
+		if e.mediaTime == -1 {
+			empty += time.Duration(e.dur) * time.Millisecond // movie scale 1000
+			continue
+		}
+		mediaTime = e.mediaTime
+		break
+	}
+	at := func(v int64) time.Duration {
+		return time.Duration(v-mediaTime)*time.Second/time.Duration(t.timescale) + empty
+	}
+	var out []media.Packet
+	var dts int64
+	for _, s := range t.samples {
+		cto := int64(s.cto)
+		if t.noCtts {
+			cto = 0
+		}
+		out = append(out, media.Packet{
+			Track: int(t.id), PTS: at(dts + cto), DTS: at(dts),
+			Duration: time.Duration(s.dur) * time.Second / time.Duration(t.timescale),
+			Key:      s.key || t.noStss, Data: s.data,
+		})
+		dts += int64(s.dur)
+	}
+	return out
+}
+
+func open(t *testing.T, b []byte) media.Demuxer {
+	t.Helper()
+	d, err := mp4.Open(bytes.NewReader(b))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// same compares packets, ignoring the order of tracks: each track's own
+// order must match.
+func same(t *testing.T, got []media.Packet, want ...[]media.Packet) {
+	t.Helper()
+	byTrack := map[int][]media.Packet{}
+	for _, p := range got {
+		byTrack[p.Track] = append(byTrack[p.Track], p)
+	}
+	for _, w := range want {
+		if len(w) == 0 {
+			continue
+		}
+		g := byTrack[w[0].Track]
+		if len(g) != len(w) {
+			t.Errorf("track %d: %d packets, want %d", w[0].Track, len(g), len(w))
+		}
+		for i := range min(len(g), len(w)) {
+			if g[i].PTS != w[i].PTS || g[i].DTS != w[i].DTS || g[i].Duration != w[i].Duration ||
+				g[i].Key != w[i].Key || !bytes.Equal(g[i].Data, w[i].Data) {
+				t.Errorf("track %d packet %d: %v %v %v key %v %x, want %v %v %v key %v %x", w[0].Track, i,
+					g[i].PTS, g[i].DTS, g[i].Duration, g[i].Key, g[i].Data,
+					w[i].PTS, w[i].DTS, w[i].Duration, w[i].Key, w[i].Data)
+				return
+			}
+		}
+	}
+}
+
+// inFileOrder checks that the packets come as their data sits in b.
+func inFileOrder(t *testing.T, b []byte, ps []media.Packet) {
+	t.Helper()
+	last := -1
+	for i, p := range ps {
+		at := bytes.Index(b[max(last, 0):], p.Data)
+		if at < 0 {
+			t.Fatalf("packet %d is not after the one before", i)
+		}
+		last += at + 1
+	}
+}
+
+func TestProgressive(t *testing.T) {
+	v, a := video(1, 30), sound(2, 60)
+	v.samples[3].cto, v.samples[4].cto = 80, -40 // reordered, as B frames
+	v.cttsV1 = true
+	m := &movie{tracks: []*mtrack{v, a}, timescale: 1000, duration: 1200,
+		udta: ilst(item("\xa9nam", "A title"), item("\xa9ART", "An artist"),
+			box("trkn", box("data", u32(0), u32(0), u16(0), u16(3), u16(12), u16(0))))}
+	b := m.bytes()
+	d := open(t, b)
+	tr := d.Tracks()
+	if len(tr) != 2 {
+		t.Fatalf("%d tracks", len(tr))
+	}
+	vt, at := tr[0], tr[1]
+	if vt.ID != 1 || vt.Kind != media.KindVideo || vt.Codec != media.VP9 || vt.CodecName != "VP9" ||
+		vt.Width != 64 || vt.Height != 48 || vt.DisplayWidth != 128 || vt.DisplayHeight != 48 ||
+		vt.FrameRate != 25 || vt.Language != "en" || !vt.Default || vt.Duration != 1200*time.Millisecond ||
+		!bytes.Equal(vt.CodecPrivate, vpcC()[8:]) {
+		t.Errorf("video %+v", vt)
+	}
+	if at.ID != 2 || at.Kind != media.KindAudio || at.Codec != media.Opus || at.SampleRate != 48000 ||
+		at.Channels != 2 || at.PreSkip != 312 || at.Language != "" || !bytes.Equal(at.CodecPrivate, dOps(2, 312)[8:]) {
+		t.Errorf("audio %+v", at)
+	}
+	if d.Duration() != 1200*time.Millisecond {
+		t.Errorf("duration %v", d.Duration())
+	}
+	tags := d.Tags()
+	if tags["title"] != "A title" || tags["artist"] != "An artist" || tags["track"] != "3/12" {
+		t.Errorf("tags %v", tags)
+	}
+	ps := probetest.ReadAll(t, d)
+	same(t, ps, expect(v), expect(a))
+	inFileOrder(t, b, ps)
+	if ps[0].Track != 1 || ps[1].Track != 2 || ps[1].PTS != -312*time.Second/48000 {
+		t.Errorf("the first packets: %+v %+v", ps[0], ps[1])
+	}
+}
+
+func TestTables(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		edit func(v, a *mtrack, m *movie)
+	}{
+		{"chunks", func(v, a *mtrack, m *movie) { v.perChunk = []int{3, 3, 2, 5}; a.perChunk = []int{7, 1} }},
+		{"stz2-16", func(v, a *mtrack, m *movie) { v.stz2 = 16; a.stz2 = 16 }},
+		{"stz2-8", func(v, a *mtrack, m *movie) { v.stz2 = 8; a.stz2 = 8 }},
+		{"stz2-4", func(v, a *mtrack, m *movie) {
+			for i := range v.samples {
+				v.samples[i].data = bytes.Repeat([]byte{byte(i)}, i%15)
+			}
+			v.stz2 = 4
+		}},
+		{"one size", func(v, a *mtrack, m *movie) {
+			for i := range a.samples {
+				a.samples[i].data = []byte{2, byte(i), 3}
+			}
+			a.constSize = true
+			a.perChunk = []int{4}
+		}},
+		{"co64", func(v, a *mtrack, m *movie) { v.co64, a.co64 = true, true }},
+		{"ctts v0", func(v, a *mtrack, m *movie) { v.samples[1].cto = 40 }},
+		{"no stss", func(v, a *mtrack, m *movie) { v.noStss = true }},
+		{"empty edit", func(v, a *mtrack, m *movie) { v.edits = []edit{{500, -1}, {1200, 0}} }},
+		{"moov last", func(v, a *mtrack, m *movie) { m.moovLast = true }},
+		{"varying durations", func(v, a *mtrack, m *movie) {
+			for i := range v.samples {
+				v.samples[i].dur = uint32(30 + i%3*10)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v, a := video(1, 30), sound(2, 60)
+			m := &movie{tracks: []*mtrack{v, a}, timescale: 1000}
+			c.edit(v, a, m)
+			b := m.bytes()
+			ps := probetest.ReadAll(t, open(t, b))
+			same(t, ps, expect(v), expect(a))
+			inFileOrder(t, b, ps)
+		})
+	}
+}
+
+func TestOneWay(t *testing.T) {
+	v, a := video(1, 30), sound(2, 60)
+	m := &movie{tracks: []*mtrack{v, a}, timescale: 1000}
+	d, err := mp4.Open(probetest.OneWay(bytes.NewReader(m.bytes())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+	if _, err := d.Seek(0); !errors.Is(err, media.ErrNoSeek) {
+		t.Errorf("seek: %v", err)
+	}
+	m.moovLast = true
+	if _, err := mp4.Open(probetest.OneWay(bytes.NewReader(m.bytes()))); !errors.Is(err, media.ErrNoSeek) {
+		t.Errorf("the movie box after the media: %v", err)
+	}
+}
+
+// seekCase is a seek and what follows it: the first video packet and the
+// first audio packet.
+type seekCase struct {
+	at, reached, video, audio time.Duration
+}
+
+func checkSeeks(t *testing.T, d media.Demuxer, cases []seekCase) {
+	t.Helper()
+	for _, c := range cases {
+		got, err := d.Seek(c.at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != c.reached {
+			t.Errorf("seek to %v reached %v, want %v", c.at, got, c.reached)
+		}
+		ps := probetest.ReadAll(t, d)
+		var firstV, firstA time.Duration
+		seenV, seenA := false, false
+		for _, p := range ps {
+			if p.Track == 1 && !seenV {
+				firstV, seenV = p.PTS, true
+				if !p.Key {
+					t.Errorf("seek to %v: the first video packet is not a key frame", c.at)
+				}
+			}
+			if p.Track == 2 && !seenA {
+				firstA, seenA = p.PTS, true
+			}
+		}
+		if firstV != c.video || firstA != c.audio {
+			t.Errorf("seek to %v: video from %v, audio from %v; want %v, %v", c.at, firstV, firstA, c.video, c.audio)
+		}
+	}
+}
+
+func ms(v int) time.Duration { return time.Duration(v) * time.Millisecond }
+
+// The Opus packets start at -6.5 ms and last 20.
+func opusAt(i int) time.Duration { return time.Duration(i*960-312) * time.Second / 48000 }
+
+var seeks = []seekCase{
+	{ms(600), ms(400), ms(400), opusAt(20)},
+	{ms(400), ms(400), ms(400), opusAt(20)},
+	{ms(399), 0, 0, opusAt(0)},
+	{0, 0, 0, opusAt(0)},
+	{-time.Second, 0, 0, opusAt(0)},
+	{ms(1100), ms(800), ms(800), opusAt(40)},
+	{time.Hour, ms(800), ms(800), opusAt(40)},
+}
+
+func TestSeek(t *testing.T) {
+	v, a := video(1, 30), sound(2, 60)
+	a.perChunk = []int{5}
+	m := &movie{tracks: []*mtrack{v, a}, timescale: 1000}
+	checkSeeks(t, open(t, m.bytes()), seeks)
+
+	// Without video, the audio at the time.
+	d := open(t, (&movie{tracks: []*mtrack{sound(2, 60)}, timescale: 1000}).bytes())
+	got, err := d.Seek(ms(500))
+	if err != nil || got != ms(500) {
+		t.Fatalf("seek %v %v", got, err)
+	}
+	if p, err := d.ReadPacket(); err != nil || p.PTS > ms(500) || p.PTS+p.Duration <= ms(500) {
+		t.Errorf("after a seek to 500 ms: %v %v", p.PTS, err)
+	}
+}
+
+// fragmented is the movie of video and sound in fragments of 400 ms; with
+// tables, the first fragment is in the movie box, as ffmpeg's
+// frag_keyframe writes it.
+func fragmented(v, a *mtrack, tables bool, edit func(i int, tf []ftraf)) []byte {
+	v.trex = trex(v.id, 0, 0, 0x10000)
+	a.trex = trex(a.id, 960, 0, 0)
+	allV, allA := v.samples, a.samples
+	if tables {
+		v.samples, a.samples = allV[:10], allA[:20]
+		v.perChunk, a.perChunk = []int{10}, []int{20}
+	} else {
+		v.samples, a.samples = nil, nil
+	}
+	m := &movie{tracks: []*mtrack{v, a}, timescale: 1000, mvex: true}
+	b := m.bytes()
+	if !tables {
+		// No mdat for an empty movie.
+		b = b[:len(b)-8]
+	}
+	v.samples, a.samples = allV, allA
+	first := 0
+	if tables {
+		first = 1
+	}
+	seq := uint32(1)
+	for f := first; f*10 < len(allV); f++ {
+		tf := []ftraf{
+			{track: v, samples: allV[f*10 : min(f*10+10, len(allV))], tfdt: int64(f * 400)},
+			{track: a, samples: allA[f*20 : min(f*20+20, len(allA))], tfdt: int64(f * 20 * 960)},
+		}
+		if edit != nil {
+			edit(f, tf)
+		}
+		b = append(b, fragment(uint64(len(b)), seq, tf)...)
+		seq++
+	}
+	return b
+}
+
+func TestFragments(t *testing.T) {
+	for _, c := range []struct {
+		name   string
+		tables bool
+		edit   func(i int, tf []ftraf)
+	}{
+		{"plain", false, nil},
+		{"in the movie too", true, nil},
+		{"no tfdt", false, func(i int, tf []ftraf) { tf[0].tfdt, tf[1].tfdt = -1, -1 }},
+		{"base offsets", false, func(i int, tf []ftraf) { tf[0].baseOffset, tf[1].baseOffset = true, true }},
+		{"base from the moof", false, func(i int, tf []ftraf) { tf[0].noDefault, tf[1].noDefault = true, true }},
+		{"defaults", false, func(i int, tf []ftraf) {
+			// Durations and flags from trex: sizes only, the first a key frame.
+			tf[1].trunFlags = 0x001 | 0x200
+			tf[0].trunFlags = 0x001 | 0x100 | 0x200
+			tf[0].firstFlags = true
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			v, a := video(1, 30), sound(2, 60)
+			b := fragmented(v, a, c.tables, c.edit)
+			d := open(t, b)
+			ps := probetest.ReadAll(t, d)
+			wv, wa := expect(v), expect(a)
+			same(t, ps, wv, wa)
+			inFileOrder(t, b, ps)
+			checkSeeks(t, open(t, b), seeks)
+		})
+	}
+}
+
+func TestFragmentsOneWay(t *testing.T) {
+	for _, tables := range []bool{false, true} {
+		v, a := video(1, 30), sound(2, 60)
+		b := fragmented(v, a, tables, nil)
+		d, err := mp4.Open(probetest.OneWay(bytes.NewReader(b)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+	}
+}
+
+func TestSidx(t *testing.T) {
+	v, a := video(1, 30), sound(2, 60)
+	b := fragmented(v, a, false, nil)
+	// A segment index after the movie box: 3 references of 400 ms at a
+	// scale of 1000, from 100 ms.
+	moov := bytes.Index(b, []byte("moof")) - 4
+	sidx := fullBox("sidx", 0, 0, u32(1), u32(1000), u32(100), u32(0), u16(0), u16(3),
+		u32(0), u32(400), u32(0x90000000), u32(0), u32(400), u32(0x90000000), u32(0), u32(400), u32(0x90000000))
+	b = cat(b[:moov], sidx, b[moov:])
+	// The fragments moved: their data offsets are from their moof, so
+	// nothing else changes.
+	d := open(t, b)
+	if d.Duration() != ms(1300) {
+		t.Errorf("duration %v", d.Duration())
+	}
+	same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+}
+
+func TestCodecs(t *testing.T) {
+	esds := func(oti byte, dsi []byte) []byte {
+		dc := cat(u8(oti), u8(0x15), zeros(3), u32(0), u32(0), u8(5), u8(byte(len(dsi))), dsi)
+		es := cat(u16(1), u8(0), u8(4), u8(byte(len(dc))), dc)
+		return fullBox("esds", 0, 0, u8(3), u8(byte(len(es))), es)
+	}
+	vorbisHeaders := []byte{2, 3, 4, 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'}
+	for _, c := range []struct {
+		entry   []byte
+		handler string
+		codec   media.Codec
+		name    string
+		private []byte
+	}{
+		{visual("avc1", 64, 48, box("avcC", u8(1))), "vide", media.CodecUnknown, "H.264", nil},
+		{visual("hvc1", 64, 48), "vide", media.CodecUnknown, "H.265", nil},
+		{visual("vp08", 64, 48, vpcC()), "vide", media.VP8, "VP8", vpcC()[8:]},
+		{visual("av01", 64, 48, box("av1C", u8(0x81), u8(0), u8(0), u8(0))), "vide", media.AV1, "AV1", []byte{0x81, 0, 0, 0}},
+		{audio("mp4a", 2, 44100, esds(0x40, []byte{0x12, 0x10})), "soun", media.CodecUnknown, "AAC", nil},
+		{audio("mp4a", 2, 44100, esds(0x6b, nil)), "soun", media.CodecUnknown, "MP3", nil},
+		{audio("mp4a", 2, 44100, esds(0xdd, vorbisHeaders)), "soun", media.Vorbis, "Vorbis", vorbisHeaders},
+		{audio("ac-3", 2, 48000), "soun", media.CodecUnknown, "AC-3", nil},
+		{box("tx3g", zeros(8)), "sbtl", media.CodecUnknown, "MPEG-4 Timed Text", nil},
+		{box("abcd", zeros(8)), "meta", media.CodecUnknown, "abcd", nil},
+	} {
+		tr := video(1, 3)
+		tr.entry, tr.handler = c.entry, c.handler
+		d := open(t, (&movie{tracks: []*mtrack{tr}, timescale: 1000}).bytes())
+		got := d.Tracks()[0]
+		if got.Codec != c.codec || got.CodecName != c.name || !bytes.Equal(got.CodecPrivate, c.private) {
+			t.Errorf("%s: %v %q %x", c.name, got.Codec, got.CodecName, got.CodecPrivate)
+		}
+		if c.name == "Vorbis" && (got.SampleRate != 44100 || got.Channels != 2 || got.Kind != media.KindAudio) {
+			t.Errorf("Vorbis: %+v", got)
+		}
+		if c.name == "MPEG-4 Timed Text" && got.Kind != media.KindSubtitle {
+			t.Errorf("subtitles: %v", got.Kind)
+		}
+		if n := len(probetest.ReadAll(t, d)); n != 3 {
+			t.Errorf("%s: %d packets", c.name, n)
+		}
+	}
+}
+
+func TestDamaged(t *testing.T) {
+	v, a := video(1, 30), sound(2, 60)
+	b := (&movie{tracks: []*mtrack{v, a}, timescale: 1000}).bytes()
+	// Cut: the packets before the cut.
+	d := open(t, b[:len(b)-10])
+	if n := len(probetest.ReadAll(t, d)); n == 0 || n >= 90 {
+		t.Errorf("a cut file: %d packets", n)
+	}
+	for _, c := range []struct {
+		name string
+		b    []byte
+	}{
+		{"nothing", nil},
+		{"no moov", box("ftyp", []byte("isom"))},
+		{"cut moov", b[:200]},
+		{"moof first", cat(box("ftyp", []byte("isom")), box("moof"))},
+		{"bad size", cat(box("ftyp", []byte("isom")), u32(3), []byte("moov"))},
+	} {
+		if _, err := mp4.Open(bytes.NewReader(c.b)); !errors.Is(err, media.ErrFormat) {
+			t.Errorf("%s: %v", c.name, err)
+		}
+	}
+}
+
+// TestHostile builds files whose sizes and counts lie, and checks that
+// nothing large is allocated for them.
+func TestHostile(t *testing.T) {
+	ftyp := box("ftyp", []byte("isom"))
+	stbl := func(boxes ...[]byte) []byte {
+		tr := video(1, 1)
+		trak := tr.trak([]uint64{0})
+		// Replace the sample table.
+		i := bytes.Index(trak, []byte("stbl")) - 4
+		minf := box("minf", box("stbl", append([][]byte{fullBox("stsd", 0, 0, u32(1), tr.entry)}, boxes...)...))
+		j := bytes.Index(trak, []byte("minf")) - 4
+		_ = i
+		mdia := bytes.Index(trak, []byte("mdia")) - 4
+		inner := cat(trak[mdia+8:j], minf)
+		return cat(ftyp, box("moov", fullBox("mvhd", 0, 0, zeros(8), u32(1000), u32(0), zeros(80)),
+			box("trak", trak[8:mdia], box("mdia", inner))), box("mdat", zeros(100)))
+	}
+	for _, c := range []struct {
+		name string
+		b    []byte
+	}{
+		{"a billion samples of one size", stbl(
+			fullBox("stts", 0, 0, u32(1), u32(0xffffffff), u32(1)),
+			fullBox("stsc", 0, 0, u32(1), u32(1), u32(0xffffffff), u32(1)),
+			fullBox("stsz", 0, 0, u32(1), u32(0xffffffff)),
+			fullBox("stco", 0, 0, u32(1), u32(0)))},
+		{"a table that claims more entries", stbl(
+			fullBox("stts", 0, 0, u32(0x10000000), u32(1), u32(1)))},
+		{"a sample of 4 GB", stbl(
+			fullBox("stts", 0, 0, u32(1), u32(1), u32(1)),
+			fullBox("stsc", 0, 0, u32(1), u32(1), u32(1), u32(1)),
+			fullBox("stsz", 0, 0, u32(0xfffffff0), u32(1)),
+			fullBox("stco", 0, 0, u32(1), u32(0)))},
+		{"a moov of 2 GB", cat(ftyp, u32(0x7fffffff), []byte("moov"), zeros(100))},
+		{"a 64-bit moov", cat(ftyp, u32(1), []byte("moov"), u64(1<<40), zeros(100))},
+		{"a fragment of a billion samples", func() []byte {
+			v := video(1, 1)
+			v.samples = nil
+			v.trex = trex(1, 1, 1, 0)
+			m := (&movie{tracks: []*mtrack{v}, timescale: 1000, mvex: true}).bytes()
+			m = m[:len(m)-8]
+			return cat(m, box("moof", box("traf", fullBox("tfhd", 0, 0x20000, u32(1)),
+				fullBox("trun", 0, 0, u32(0xffffffff)))), box("mdat", zeros(10)))
+		}()},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			n := probetest.Allocated(func() {
+				d, err := mp4.Open(bytes.NewReader(c.b))
+				if err != nil {
+					if !errors.Is(err, media.ErrFormat) {
+						t.Errorf("open: %v", err)
+					}
+					return
+				}
+				for range 1000 {
+					if _, err := d.ReadPacket(); err != nil {
+						if err != io.EOF && !errors.Is(err, media.ErrFormat) {
+							t.Errorf("read: %v", err)
+						}
+						break
+					}
+				}
+				_, _ = d.Seek(time.Hour)
+			})
+			if n > 2<<20 {
+				t.Errorf("%d bytes allocated", n)
+			}
+		})
+	}
+}
+
+// TestFFprobe compares two files with ffprobe's view of them
+// (testdata/*.ffprobe; see package probetest for the command). They were
+// made by
+//
+//	ffmpeg -f lavfi -i testsrc=size=64x48:rate=10:duration=2 -f lavfi -i sine=frequency=440:sample_rate=48000:duration=2 -c:v libaom-av1 -cpu-used 8 -g 5 -b:v 50k -c:a libopus -b:a 24k -metadata title="AV1 test" av1-opus.mp4
+//	ffmpeg -f lavfi -i testsrc=size=64x48:rate=10:duration=2 -f lavfi -i sine=frequency=440:sample_rate=48000:duration=2 -c:v libvpx-vp9 -g 5 -b:v 50k -c:a libopus -b:a 24k -movflags +frag_keyframe+empty_moov+default_base_moof+global_sidx vp9-opus-frag.mp4
+//
+// ffmpeg reads MP4 in the order of time, not of the file, so only each
+// track's order is compared.
+func TestFFprobe(t *testing.T) {
+	for _, c := range []struct {
+		file     string
+		duration time.Duration
+	}{
+		{"av1-opus.mp4", 2 * time.Second},
+		{"vp9-opus-frag.mp4", 2006542968}, // ffprobe: 2.006543
+	} {
+		t.Run(c.file, func(t *testing.T) {
+			b, err := os.ReadFile("testdata/" + c.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, err := probetest.Read("testdata/" + c.file + ".ffprobe")
+			if err != nil {
+				t.Fatal(err)
+			}
+			d := open(t, b)
+			if c.duration != 0 && d.Duration() != c.duration {
+				t.Errorf("duration %v, want %v", d.Duration(), c.duration)
+			}
+			probetest.Check(t, d, p, false)
+			probetest.CheckSeeks(t, d, p)
+		})
+	}
+	d := open(t, mustRead(t, "testdata/av1-opus.mp4"))
+	if d.Tags()["title"] != "AV1 test" {
+		t.Errorf("tags %v", d.Tags())
+	}
+	if tr := d.Tracks(); tr[1].PreSkip != 312 || tr[0].FrameRate != 10 {
+		t.Errorf("tracks %+v", tr)
+	}
+}
+
+func mustRead(t *testing.T, name string) []byte {
+	b, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func FuzzOpen(f *testing.F) {
+	v, a := video(1, 12), sound(2, 10)
+	f.Add((&movie{tracks: []*mtrack{v, a}, timescale: 1000, udta: ilst(item("\xa9nam", "x"))}).bytes())
+	v, a = video(1, 12), sound(2, 10)
+	v.perChunk, v.stz2, v.co64 = []int{3, 2}, 8, true
+	f.Add((&movie{tracks: []*mtrack{v, a}, timescale: 1000, moovLast: true}).bytes())
+	f.Add(fragmented(video(1, 25), sound(2, 50), false, nil))
+	f.Add(fragmented(video(1, 25), sound(2, 50), true, func(i int, tf []ftraf) { tf[0].tfdt = -1 }))
+	for _, name := range []string{"av1-opus.mp4", "vp9-opus-frag.mp4"} {
+		if b, err := os.ReadFile("testdata/" + name); err == nil {
+			f.Add(b)
+		}
+	}
+	at := []time.Duration{ms(500), 0, time.Hour}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		probetest.Exercise(t, data, mp4.Open, at)
+	})
+}
+
+// TestLargeSeek seeks in 20 MB of fragments: the index reads the movie
+// fragment boxes, not the media.
+func TestLargeSeek(t *testing.T) {
+	v, a := video(1, 2000), sound(2, 4000)
+	for i := range v.samples {
+		v.samples[i].data = bytes.Repeat([]byte{1, byte(i)}, 5<<10)
+	}
+	b := fragmented(v, a, false, nil)
+	c := &probetest.Counter{R: bytes.NewReader(b)}
+	d, err := mp4.Open(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.N = 0
+	got, err := d.Seek(ms(70350))
+	if err != nil || got != ms(70000) {
+		t.Fatalf("seek: %v %v", got, err)
+	}
+	if c.N > int64(len(b))/20 {
+		t.Errorf("the seek read %d bytes of %d", c.N, len(b))
+	}
+	t.Logf("the seek read %d bytes of %d", c.N, len(b))
+	if p, err := d.ReadPacket(); err != nil || p.Track != 1 || p.PTS != ms(70000) || !p.Key {
+		t.Errorf("after the seek: %v %v", p.PTS, err)
+	}
+}
