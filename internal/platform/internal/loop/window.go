@@ -133,16 +133,18 @@ func (s *WindowState) due(now, interval time.Duration) bool {
 	return s.vsyncDone || !s.hasFramed || now-s.grid >= interval
 }
 
-// framed records a FrameEvent at now. A frame that became due by the
-// interval rule counts the next interval from its deadline, not from now:
-// a timer wakes a little late, and counting from the wake would add that
-// delay to every frame and run the loop slower than the display. One
-// that is late by a whole interval or more starts the count again.
-func (s *WindowState) framed(now, interval time.Duration) {
+// framed records a FrameEvent at now. With keepGrid (PaceAtRefresh), a
+// frame that became due by the interval rule counts the next interval from
+// its deadline, not from now: a timer wakes a little late, and counting
+// from the wake would add that delay to every frame and run the loop
+// slower than the display. One that is late by a whole interval or more
+// starts the count again. Without it, frames are at least an interval
+// apart.
+func (s *WindowState) framed(now, interval time.Duration, keepGrid bool) {
 	byInterval := s.requested && !s.forced && !s.vsyncDone && s.hasFramed
 	s.requested, s.forced, s.vsyncDone = false, false, false
 	s.last, s.hasFramed = now, true
-	if byInterval && now-s.grid < 2*interval {
+	if keepGrid && byInterval && now-s.grid < 2*interval {
 		s.grid += interval
 	} else {
 		s.grid = now

@@ -458,7 +458,7 @@ func (l *Loop[W]) Deliver(h platform.Handler) int {
 	var due []W
 	for _, w := range l.windows {
 		if s := w.LoopState(); s.due(now, l.interval(s)) {
-			s.framed(now, l.interval(s))
+			s.framed(now, l.interval(s), l.opts.PaceAtRefresh)
 			due = append(due, w)
 		}
 	}
