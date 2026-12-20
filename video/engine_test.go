@@ -3,6 +3,7 @@ package video
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"sync/atomic"
@@ -53,6 +54,12 @@ func (c counting) ReadPacket() (media.Packet, error) {
 	c.reads.Add(1)
 	return c.Demuxer.ReadPacket()
 }
+
+// failing is a decoder whose every packet fails.
+type failing struct{ media.Decoder }
+
+func (failing) Decode(media.Packet) ([]media.Frame, error) { return nil, errors.New("damaged") }
+func (failing) Flush() ([]media.Frame, error)              { return nil, nil }
 
 // An unmounted player leaves nothing: no goroutine, no stream, no member of
 // the audio system, no frame held; and a seek while it plays holds the sound
@@ -183,6 +190,27 @@ func TestReplayWaitsForTheFirstFrame(t *testing.T) {
 	app.Advance(50 * time.Millisecond)
 	if at() != 0 {
 		t.Errorf("Seek(0) near the end: the sound did not wait for the first frame (the gate at %v)", at())
+	}
+}
+
+// A video whose frames all fail to decode does not hold the sound of a seek
+// until gateLimit: there is no frame to wait for.
+func TestSeekWithoutFrames(t *testing.T) {
+	p, app := mountPlayer(t, File(ramp))
+	reelOf(p, func(r *reel) any {
+		r.dec = failing{r.dec}
+		return nil
+	})
+	before := gateTimeouts.Load()
+	p.Play()
+	app.Advance(100 * time.Millisecond)
+	p.Seek(1.2)
+	app.Advance(100 * time.Millisecond)
+	if n := gateTimeouts.Load() - before; n != 0 {
+		t.Errorf("%d seeks waited for a frame until gateLimit", n)
+	}
+	if now := p.Time(); now < 1250*time.Millisecond {
+		t.Errorf("the sound is at %v 100 ms after a seek to 1.2 s", now)
 	}
 }
 
