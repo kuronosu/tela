@@ -20,6 +20,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
@@ -492,10 +493,12 @@ func (d *decoder) convert(dst []float32, src []byte) {
 			dst[i] = finite(float32(math.Float64frombits(binary.LittleEndian.Uint64(src[i*8:]))))
 		}
 	case kindALaw:
+		g711Once.Do(makeG711)
 		for i := range dst {
 			dst[i] = float32(alaw[src[i]]) * (1.0 / 32768)
 		}
 	case kindMuLaw:
+		g711Once.Do(makeG711)
 		for i := range dst {
 			dst[i] = float32(mulaw[src[i]]) * (1.0 / 32768)
 		}
@@ -521,10 +524,15 @@ func (d *decoder) SeekFrame(frame int64) error {
 	return nil
 }
 
-// Tables of G.711, per ITU-T G.711.
-var alaw, mulaw [256]int16
+// Tables of G.711, per ITU-T G.711. g711Once makes them on first use and not
+// in an init, which would run in every app that links the package through
+// kit, also one that plays nothing.
+var (
+	alaw, mulaw [256]int16
+	g711Once    sync.Once
+)
 
-func init() {
+func makeG711() {
 	for i := 0; i < 256; i++ {
 		u := ^i
 		t := ((u & 0x0F) << 3) + 0x84
