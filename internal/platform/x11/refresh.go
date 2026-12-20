@@ -10,7 +10,10 @@ import (
 	"github.com/kuronosu/tela/internal/platform/x11/internal/xgb"
 )
 
-// FrameEvent.Refresh: the refresh rate of the CRTC a window is on.
+// FrameEvent.Refresh: the refresh rate of the CRTC a window is on, which
+// also paces its frames (loop.Options.PaceAtRefresh): a window that moves
+// to another CRTC, or whose CRTC changes mode, is paced at the new rate
+// from its second frame there.
 //
 // RandR has no rate on its monitors (RRGetMonitors, screens.go), so the
 // CRTCs are read with their modes: RRGetScreenResourcesCurrent (RandR 1.3;

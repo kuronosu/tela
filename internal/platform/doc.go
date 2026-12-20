@@ -1476,8 +1476,9 @@
 // itself. A pump goroutine calls WaitForEvent and sends each event on a
 // channel. The UI thread blocks in a select over that channel, a wake
 // channel (buffer 1, non-blocking send from Wake), and a frame timer that is
-// armed only while a frame is requested and due later (a fixed 60 Hz
-// period, FrameInterval; X11 has no frame callbacks without the Present
+// armed only while a frame is requested and due later (at the refresh
+// interval of the RandR CRTC that shows most of the window, FrameInterval's
+// 60 Hz when unknown; X11 has no frame callbacks without the Present
 // extension). Sizes are physical (ConfigureNotify); the scale comes
 // from Xft.dpi / 96 when set, else 1; logical = LogicalSize(physical,
 // scale). Present uses PutImage (MIT-SHM later), keeping a copy for Expose.

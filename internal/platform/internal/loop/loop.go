@@ -38,8 +38,10 @@
 // ConfigureEvent was delivered since its last FrameEvent (forced), or a
 // frame was requested, no display signal is outstanding, and one of these
 // holds: a display signal arrived since the last FrameEvent; the window never
-// had a FrameEvent; the last one is at least one Interval old ("has not drawn
-// recently": deliver on the next pass).
+// had a FrameEvent; the last one is at least one interval old ("has not drawn
+// recently": deliver on the next pass). The interval is Options.Interval,
+// or with Options.PaceAtRefresh the Refresh of the window's last FrameEvent
+// when it was known.
 //
 // Backends without display signals (X11 core protocol, headless) get plain
 // interval pacing from this rule. Wayland uses wl_surface.frame callbacks as
@@ -48,7 +50,7 @@
 // event calls [WindowState.VsyncDone]. A requested frame that is not due and
 // whose Pace hook arranges no signal (Wayland before the first buffer, or
 // while a configure waits for its buffer; every request on X11 and headless)
-// becomes due at lastFrame + Interval, the deadline Pace returns for the
+// becomes due at lastFrame + interval, the deadline Pace returns for the
 // backend's poll timeout or timer. Nothing is armed while no frame is
 // requested, so an idle loop never wakes up (0% CPU).
 //
@@ -118,6 +120,13 @@ type Options[W Window] struct {
 	// interval of the output the window is on, or 0 when unknown. It is
 	// called right before each FrameEvent.
 	Refresh func(w W) time.Duration
+	// PaceAtRefresh makes the timer pacing of a window follow its output:
+	// its interval is the Refresh of its latest FrameEvent, or Interval
+	// while that is 0 (unknown, or no frame yet). A window that moves to
+	// another output is paced at the new rate from the frame after the
+	// first one that reports it. X11, whose timer is its only pacing, sets
+	// it; headless, whose Refresh only describes, does not.
+	PaceAtRefresh bool
 	// Lock, if set, guards the loop state together with the backend's own;
 	// see the package documentation.
 	Lock sync.Locker
@@ -180,6 +189,14 @@ func (l *Loop[W]) unlock() {
 
 // Interval returns the pacing interval.
 func (l *Loop[W]) Interval() time.Duration { return l.opts.Interval }
+
+// interval returns the pacing interval of the window whose state is s.
+func (l *Loop[W]) interval(s *WindowState) time.Duration {
+	if s.pace > 0 {
+		return s.pace
+	}
+	return l.opts.Interval
+}
 
 // --- any goroutine ---
 
@@ -440,7 +457,7 @@ func (l *Loop[W]) Deliver(h platform.Handler) int {
 	now := l.opts.Now()
 	var due []W
 	for _, w := range l.windows {
-		if s := w.LoopState(); s.due(now, l.opts.Interval) {
+		if s := w.LoopState(); s.due(now, l.interval(s)) {
 			s.framed(now)
 			due = append(due, w)
 		}
@@ -455,6 +472,9 @@ func (l *Loop[W]) Deliver(h platform.Handler) int {
 		closed := w.LoopState().closed
 		if !closed && l.opts.Refresh != nil {
 			ev.Refresh = l.opts.Refresh(w)
+			if l.opts.PaceAtRefresh {
+				w.LoopState().pace = ev.Refresh
+			}
 		}
 		l.unlock()
 		if closed {
@@ -474,7 +494,7 @@ func (l *Loop[W]) Ready() bool {
 	}
 	now := l.opts.Now()
 	for _, w := range l.windows {
-		if w.LoopState().due(now, l.opts.Interval) {
+		if s := w.LoopState(); s.due(now, l.interval(s)) {
 			return true
 		}
 	}
@@ -491,13 +511,13 @@ func (l *Loop[W]) Pace() (deadline time.Duration, ok bool) {
 	now := l.opts.Now()
 	for _, w := range l.windows {
 		s := w.LoopState()
-		if !s.visible() || s.forced || !s.requested || s.vsyncPending || s.due(now, l.opts.Interval) {
+		if !s.visible() || s.forced || !s.requested || s.vsyncPending || s.due(now, l.interval(s)) {
 			continue
 		}
 		if l.opts.Pace != nil && l.opts.Pace(w, now) {
 			continue
 		}
-		if t := s.last + l.opts.Interval; !ok || t < deadline {
+		if t := s.last + l.interval(s); !ok || t < deadline {
 			deadline, ok = t, true
 		}
 	}

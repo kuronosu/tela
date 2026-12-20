@@ -20,7 +20,8 @@ type WindowState struct {
 	forced     bool // a ConfigureEvent was delivered since the last FrameEvent
 	hasFramed  bool // a FrameEvent was delivered
 	last       time.Duration
-	needsFull  bool // the next Present is full (after a ConfigureEvent)
+	pace       time.Duration // the interval Options.PaceAtRefresh set; 0: Options.Interval
+	needsFull  bool          // the next Present is full (after a ConfigureEvent)
 
 	vsyncPending bool // a display signal (frame callback) is outstanding
 	vsyncDone    bool // a display signal arrived since the last FrameEvent

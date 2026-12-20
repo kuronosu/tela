@@ -69,8 +69,8 @@ type FrameEvent struct {
 	// the change, and no frame is delivered for it. It describes the
 	// display and promises no frames: FrameEvents follow RequestFrame,
 	// and a backend's pacing may be slower or faster than the window's
-	// output (X11's is a 60 Hz timer on every display, Win32's the
-	// compositor's).
+	// output (X11's is a timer at this rate, 60 Hz when it is unknown;
+	// Win32's the compositor's).
 	Refresh time.Duration
 }
 

@@ -24,9 +24,11 @@ import (
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
 )
 
-// FrameInterval is the frame pacing interval: a fixed 60 Hz. The core
-// protocol has no vsync signal; the Present extension (or the CRTC's
-// refresh rate, refresh.go) can replace this later.
+// FrameInterval is the frame pacing interval of a window whose refresh
+// rate is not known: 60 Hz. The core protocol has no vsync signal, so a
+// window is paced by a timer at the refresh rate of the RandR CRTC that
+// shows most of it (refresh.go), and at this interval when there is none
+// (no RandR 1.3, a mode without timings, a window not mapped yet).
 const FrameInterval = time.Second / 60
 
 const (
@@ -295,9 +297,10 @@ func checkPixelLayout(setup *xproto.SetupInfo, screen *xproto.ScreenInfo) error 
 	return nil
 }
 
-// initLoop creates the shared loop: timer pacing at FrameInterval (the core
-// protocol has no frame callbacks), Wake and Quit through the notify
-// channel. It also links the keyboard to the backend.
+// initLoop creates the shared loop: timer pacing at the refresh rate of
+// each window's CRTC, FrameInterval when unknown (the core protocol has no
+// frame callbacks), Wake and Quit through the notify channel. It also
+// links the keyboard to the backend.
 func (b *Backend) initLoop() {
 	b.kbd.b = b
 	b.loop = loop.New(loop.Options[*Window]{
@@ -305,6 +308,9 @@ func (b *Backend) initLoop() {
 		Notify:   b.signal,
 		Interval: FrameInterval,
 		Refresh:  (*Window).refresh,
+		// The frames of a window follow its CRTC: a 24, 25 or 50 fps
+		// video on a 120 or 144 Hz display needs its real rate.
+		PaceAtRefresh: true,
 	})
 }
 
