@@ -53,7 +53,7 @@ type sound struct {
 	length int64 // in frames, -1 if unknown
 	tags   pcm.Tags
 	// preroll is how far before a seek's target decoding starts, for the
-	// codec's state.
+	// codec's state: the demuxer goes to the key frame at or before it.
 	preroll time.Duration
 	// video takes the packets of the video track when the source is a
 	// stream, which only this decoder reads; nil otherwise.
@@ -88,7 +88,10 @@ func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink
 		}
 		info := codec.Info()
 		s.track, s.codec, s.format = a.ID, codec, info.Format
-		s.preroll = info.Format.Duration(int64(info.Warmup + info.MaxFrames))
+		// The packet whose output has the target starts up to a packet before
+		// it, and the one before that may give nothing but what the next one
+		// overlaps with: the first one of Vorbis after a reset.
+		s.preroll = info.Format.Duration(int64(info.Warmup + 2*info.MaxFrames))
 		s.buf = make([]float32, info.MaxFrames*info.Format.Channels)
 	} else {
 		s.format = pcm.Format{Rate: silentRate, Channels: 1}
@@ -320,12 +323,14 @@ func (s *sound) readPacket() error {
 	}
 	n, state := s.codec.Duration(p.Data, s.state)
 	s.state = state
+	ch := s.format.Channels
+	buf := s.buf[:n*ch]
+	// Also a packet that gives nothing: the first one of Vorbis after a reset
+	// gives the block that the next one overlaps with, as ogg.Decoder does.
+	s.codec.Decode(buf, p.Data)
 	if n == 0 {
 		return nil
 	}
-	ch := s.format.Channels
-	buf := s.buf[:n*ch]
-	s.codec.Decode(buf, p.Data)
 	at := s.frames(p.PTS)
 	if s.next >= 0 && abs(at-s.next) <= s.frames(jitter) {
 		at = s.next
