@@ -382,6 +382,7 @@ func TestWrongDS64(t *testing.T) {
 }
 
 func TestG711(t *testing.T) {
+	g711Once.Do(makeG711)
 	// Known values of the standard: mu-law 0xFF is 0, 0x00 is -32124, 0x80 is 32124; A-law 0xD5 is 8, 0x55 is -8.
 	if mulaw[0xFF] != 0 || mulaw[0x00] != -32124 || mulaw[0x80] != 32124 {
 		t.Fatalf("mu-law %d %d %d", mulaw[0xFF], mulaw[0], mulaw[0x80])
