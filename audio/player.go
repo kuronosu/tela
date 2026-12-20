@@ -72,6 +72,7 @@ type PlayerOption func(*playerOptions)
 
 type playerOptions struct {
 	autoplay, loop bool
+	muted          bool // at first: link.Muted, for package video
 	volume         float64
 	onEnded        func()
 	onError        func(error)
@@ -166,7 +167,7 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 	}
 	owner := core.CurrentOwner()
 	p := tela.UseOnce(func() *Player {
-		return &Player{owner: owner, volume: o.volume, fresh: true}
+		return &Player{owner: owner, volume: o.volume, muted: o.muted, fresh: true}
 	})
 	// The slots of the Values, whose pointers never change.
 	currentTime := tela.UseValue(0.0)
@@ -175,7 +176,7 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 	ended := tela.UseValue(false)
 	waiting := tela.UseValue(false)
 	volume := tela.UseValue(o.volume)
-	muted := tela.UseValue(false)
+	muted := tela.UseValue(o.muted)
 	tags := tela.UseValue(Tags{})
 	failure := tela.UseValue[error](nil)
 	if p.CurrentTime == nil {
