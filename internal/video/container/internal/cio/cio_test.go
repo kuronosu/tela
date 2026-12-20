@@ -160,6 +160,17 @@ func TestFilterStaleHeld(t *testing.T) {
 	}
 }
 
+// TestFilterSaturatedEnd checks that a packet whose end overflows is not
+// taken for one that ends before the seek time.
+func TestFilterSaturatedEnd(t *testing.T) {
+	var f Filter
+	f.Reset(100*time.Millisecond, -1)
+	q := f.Push(nil, media.Packet{Track: 2, PTS: time.Duration(math.MaxInt64 - 5), Duration: 20 * time.Millisecond})
+	if len(q) != 1 {
+		t.Errorf("%d packets passed, want the one that ends after the seek time", len(q))
+	}
+}
+
 func TestIndex(t *testing.T) {
 	var x Index
 	for i := range MaxIndex + 10 {
