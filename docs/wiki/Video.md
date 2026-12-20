@@ -93,9 +93,13 @@ writes it, IVF, and an MP4 whose index comes first (ffmpeg's
 ## Cost
 
 A paused player runs nothing: no goroutine, no timer, no frame. One that plays
-decodes a few frames ahead on one goroutine (the VP9 and AV1 decoders spread a
-frame over half of GOMAXPROCS, at most 4), and sets `CurrentTime` ten times a
-second. A file that can seek is read twice, by the sound and by the picture.
+decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one
+goroutine (the VP9 and AV1 decoders spread a frame over half of GOMAXPROCS, at
+most 4 and 8), and sets `CurrentTime` ten times a second. A file that can seek
+is read twice, by the sound and by the picture. A 1080p VP9 video at 30 frames
+a second, in a 1280x720 window, takes about half of one core of an i5-10400
+with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales
+every frame.
 
 ## Testing
 
