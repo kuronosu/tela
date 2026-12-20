@@ -14,18 +14,48 @@ import (
 	"github.com/kuronosu/tela/internal/darwin"
 )
 
-var (
-	selAuthorization  = sync.OnceValue(func() darwin.SEL { return darwin.Sel("authorizationStatusForMediaType:") })
-	selRequestAccess  = sync.OnceValue(func() darwin.SEL { return darwin.Sel("requestAccessForMediaType:completionHandler:") })
-	selMainBundle     = sync.OnceValue(func() darwin.SEL { return darwin.Sel("mainBundle") })
-	selBundlePath     = sync.OnceValue(func() darwin.SEL { return darwin.Sel("bundlePath") })
-	selBundleWithPath = sync.OnceValue(func() darwin.SEL { return darwin.Sel("bundleWithPath:") })
-	selInfoKey        = sync.OnceValue(func() darwin.SEL { return darwin.Sel("objectForInfoDictionaryKey:") })
-)
+// The values made once in this package are not package-level sync.OnceValue
+// variables, whose closures an init makes: that would link the driver into
+// every app that imports package audio, through kit, also one that plays
+// nothing. A function reads each, with a sync.Once.
+
+// sels are the selectors of the privacy checks.
+func sels() *selectors {
+	privacySels.once.Do(func() {
+		s := &privacySels.selectors
+		s.authorization = darwin.Sel("authorizationStatusForMediaType:")
+		s.requestAccess = darwin.Sel("requestAccessForMediaType:completionHandler:")
+		s.mainBundle = darwin.Sel("mainBundle")
+		s.bundlePath = darwin.Sel("bundlePath")
+		s.bundleWithPath = darwin.Sel("bundleWithPath:")
+		s.infoKey = darwin.Sel("objectForInfoDictionaryKey:")
+	})
+	return &privacySels.selectors
+}
+
+type selectors struct {
+	authorization, requestAccess, mainBundle, bundlePath, bundleWithPath, infoKey darwin.SEL
+}
+
+var privacySels struct {
+	once sync.Once
+	selectors
+}
 
 // avFoundation opens AVFoundation, which only a capture needs, and returns
 // AVMediaTypeAudio (AVMediaFormat.h).
-var avFoundation = sync.OnceValues(func() (mediaType darwin.ID, err error) {
+func avFoundation() (mediaType darwin.ID, err error) {
+	avf.once.Do(func() { avf.mediaType, avf.err = openAVFoundation() })
+	return avf.mediaType, avf.err
+}
+
+var avf struct {
+	once      sync.Once
+	mediaType darwin.ID
+	err       error
+}
+
+func openAVFoundation() (mediaType darwin.ID, err error) {
 	lib, err := purego.Dlopen("/System/Library/Frameworks/AVFoundation.framework/AVFoundation", purego.RTLD_NOW|purego.RTLD_GLOBAL)
 	if err != nil {
 		return 0, err
@@ -41,7 +71,7 @@ var avFoundation = sync.OnceValues(func() (mediaType darwin.ID, err error) {
 		return 0, fmt.Errorf("AVFoundation has no AVCaptureDevice")
 	}
 	return mediaType, nil
-})
+}
 
 func (mac) askMicrophone() error {
 	mediaType, err := avFoundation()
@@ -57,7 +87,7 @@ type macPrivacy struct{ mediaType darwin.ID }
 
 func (p *macPrivacy) status() int {
 	defer pool()()
-	return darwin.SendInt(darwin.ID(darwin.GetClass("AVCaptureDevice")), selAuthorization(), p.mediaType)
+	return darwin.SendInt(darwin.ID(darwin.GetClass("AVCaptureDevice")), sels().authorization, p.mediaType)
 }
 
 func (p *macPrivacy) ask() bool {
@@ -65,27 +95,27 @@ func (p *macPrivacy) ask() bool {
 	// The handler runs on a queue of the system's.
 	block := darwin.NewBlock(func(_ darwin.Block, granted bool) { answer <- granted })
 	end := pool()
-	darwin.SendClass(darwin.GetClass("AVCaptureDevice"), selRequestAccess(), p.mediaType, block)
+	darwin.SendClass(darwin.GetClass("AVCaptureDevice"), sels().requestAccess, p.mediaType, block)
 	end()
 	block.Release() // the method copied it
 	return <-answer
 }
 
 func mainBundle() darwin.ID {
-	return darwin.SendClass(darwin.GetClass("NSBundle"), selMainBundle())
+	return darwin.SendClass(darwin.GetClass("NSBundle"), sels().mainBundle)
 }
 
 func infoText(bundle darwin.ID) string {
 	if bundle == 0 {
 		return ""
 	}
-	return darwin.GoString(darwin.Send(bundle, selInfoKey(), darwin.AutoString(micUsage)))
+	return darwin.GoString(darwin.Send(bundle, sels().infoKey, darwin.AutoString(micUsage)))
 }
 
 func (p *macPrivacy) bundled() bool {
 	defer pool()()
 	b := mainBundle()
-	return b != 0 && strings.HasSuffix(darwin.GoString(darwin.Send(b, selBundlePath())), ".app")
+	return b != 0 && strings.HasSuffix(darwin.GoString(darwin.Send(b, sels().bundlePath)), ".app")
 }
 
 func (p *macPrivacy) usage() string {
@@ -113,5 +143,5 @@ func (p *macPrivacy) responsible() (app, usage string, other, ok bool) {
 		return "", "", true, true
 	}
 	defer pool()()
-	return app, infoText(darwin.SendClass(darwin.GetClass("NSBundle"), selBundleWithPath(), darwin.AutoString(app))), true, true
+	return app, infoText(darwin.SendClass(darwin.GetClass("NSBundle"), sels().bundleWithPath, darwin.AutoString(app))), true, true
 }
