@@ -213,6 +213,123 @@ func TestSeekFromAnyKeyFrame(t *testing.T) {
 	}
 }
 
+// reordered gives the packets of a list, in its order.
+type reordered struct {
+	media.Demuxer
+	packets []media.Packet
+}
+
+func (r *reordered) ReadPacket() (media.Packet, error) {
+	if len(r.packets) == 0 {
+		return media.Packet{}, io.EOF
+	}
+	p := r.packets[0]
+	r.packets = r.packets[1:]
+	return p, nil
+}
+
+// packetsOf reads the packets of a ramp, times times one after the other: the
+// video's and the sound's apart.
+func packetsOf(t *testing.T, path string, times int) (dmx media.Demuxer, c contents, video, sound []media.Packet) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dmx, closer, err := openFile(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { closer.Close() })
+	if c, err = choose(dmx.Tracks()); err != nil {
+		t.Fatal(err)
+	}
+	for k := range times {
+		if _, err := dmx.Seek(0); err != nil {
+			t.Fatal(err)
+		}
+		for {
+			p, err := dmx.ReadPacket()
+			if err == io.EOF {
+				break
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			p.PTS += time.Duration(k) * 2 * time.Second
+			if p.Track == c.video.ID {
+				video = append(video, p)
+			} else {
+				sound = append(sound, p)
+			}
+		}
+	}
+	return dmx, c, video, sound
+}
+
+// The sound of a file that stores it far from its picture, as an MP4 may
+// (the packets come in the order of their offsets): the picture of 3 s, then
+// their sound, and so on, for 6 s (the ramp three times).
+func TestSoundStoredApart(t *testing.T) {
+	dmx, c, video, sound := packetsOf(t, ramps[0], 3)
+	var order []media.Packet
+	for _, end := range []time.Duration{3 * time.Second, 6 * time.Second} {
+		for len(video) > 0 && video[0].PTS < end {
+			order, video = append(order, video[0]), video[1:]
+		}
+		for len(sound) > 0 && sound[0].PTS < end {
+			order, sound = append(order, sound[0]), sound[1:]
+		}
+	}
+	track := *c.sound
+	track.Duration = 6 * time.Second // as the file would say
+	s, err := newSound(context.Background(), &reordered{dmx, order}, &track, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.length = s.frames(6 * time.Second)
+	at := onsets(readAll(t, s), s.format)
+	ok := len(at) == 6
+	for k := 0; ok && k < 6; k++ {
+		ok = within(at[k], time.Duration(k)*time.Second+500*time.Millisecond, 3*time.Millisecond)
+	}
+	if !ok {
+		t.Errorf("the beeps start at %v, want 0.5 s, 1.5 s ... 5.5 s", at)
+	}
+}
+
+// A file whose sound ends before its picture plays silence to its end,
+// whether it says where its sound ends or not.
+func TestSoundEndsBeforeThePicture(t *testing.T) {
+	for _, stated := range []time.Duration{time.Second, 0} {
+		dmx, c, video, sound := packetsOf(t, ramps[0], 1)
+		var order []media.Packet
+		for len(video) > 0 || len(sound) > 0 {
+			if len(video) > 0 && (len(sound) == 0 || video[0].PTS <= sound[0].PTS) {
+				order, video = append(order, video[0]), video[1:]
+				continue
+			}
+			if sound[0].PTS < time.Second {
+				order = append(order, sound[0])
+			}
+			sound = sound[1:]
+		}
+		track := *c.sound
+		track.Duration = stated
+		s, err := newSound(context.Background(), &reordered{dmx, order}, &track, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := readAll(t, s)
+		if got := int64(len(all) / s.format.Channels); got != s.Length() {
+			t.Errorf("stated %v: %d frames, want the %d of the file", stated, got, s.Length())
+		}
+		if at := onsets(all, s.format); len(at) != 1 || !within(at[0], 500*time.Millisecond, 3*time.Millisecond) {
+			t.Errorf("stated %v: the beeps start at %v, want 0.5 s only", stated, at)
+		}
+	}
+}
+
 func TestSilentSound(t *testing.T) {
 	f, err := os.Open("../internal/video/container/ivf/testdata/av1.ivf")
 	if err != nil {
