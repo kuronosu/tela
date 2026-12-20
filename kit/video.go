@@ -67,9 +67,11 @@ type VideoStyle struct {
 	// Volume is the volume slider's root (its width), VolumeTrack,
 	// VolumeRange and VolumeThumb its parts.
 	Volume, VolumeTrack, VolumeRange, VolumeThumb string
-	// Error is the layer over a video that does not play, with ErrorIcon,
-	// ErrorText and ErrorButton (a retry) in it.
-	Error, ErrorIcon, ErrorText, ErrorButton string
+	// ErrorRoot is added to the root while the video does not play, so that
+	// the message and the retry button fit a small picture. Error is the
+	// layer over the video, with ErrorIcon, ErrorText and ErrorButton (a
+	// retry) in it.
+	ErrorRoot, Error, ErrorIcon, ErrorText, ErrorButton string
 }
 
 func init() {
@@ -102,9 +104,10 @@ func init() {
 		VolumeTrack: "bg-white/30",
 		VolumeRange: "bg-white",
 		VolumeThumb: "size-3.5 border-white ring-white/40",
+		ErrorRoot:   "min-h-52",
 		Error:       "absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/85 p-6 text-center",
 		ErrorIcon:   "size-8 text-white/80",
-		ErrorText:   "max-w-md text-sm break-words text-white",
+		ErrorText:   "line-clamp-3 max-w-md text-sm break-words text-white",
 		ErrorButton: "border-white/30 bg-white/10 text-white hover:bg-white/20 hover:text-white dark:bg-white/10 dark:hover:bg-white/20",
 	}
 }
@@ -439,7 +442,7 @@ func (vp videoPlayer) Build() tela.Node {
 	}
 
 	kids := []tela.Child{
-		cls(s.Root, when(full, s.Fullscreen), when(playing && !visible, s.IdleHidden), v.Class),
+		cls(s.Root, when(full, s.Fullscreen), when(playing && !visible, s.IdleHidden), when(failure != nil, s.ErrorRoot), v.Class),
 		tela.MergeProps(ring.Props, h.Ref(rootRef), h.TabIndex(-1), h.Role("group"), h.AriaLabel(title),
 			h.OnKeyDown(onKey), h.OnPointerMove(wake), h.OnPointerDown(wake)),
 		v.Props,

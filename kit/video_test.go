@@ -570,3 +570,28 @@ func TestVideoStateGoldens(t *testing.T) {
 		a.Golden("video_error_light.png")
 	})
 }
+
+// TestVideoAccessible runs the accessibility audit (contrast, targets of 24x24
+// at least, names, focus) on the player in each of its states, in both
+// schemes.
+func TestVideoAccessible(t *testing.T) {
+	for _, dark := range []bool{false, true} {
+		var opts []telatest.Option
+		if dark {
+			opts = append(opts, telatest.Dark())
+		}
+		t.Run(fmt.Sprintf("dark=%v", dark), func(t *testing.T) {
+			a := mountVideo(t, clip{opts: loop}, opts...)
+			a.ExpectAccessible() // not started
+			a.Click(vPlay)
+			a.Advance(time.Second)
+			a.ExpectAccessible() // playing
+			a.Click(vPause)
+			a.ExpectAccessible() // paused
+			narrow := mountVideo(t, clip{opts: loop, box: "w-[300px] p-2"}, append(opts, telatest.Size(320, 300))...)
+			narrow.ExpectAccessible()
+			bad := mountVideo(t, clip{src: "testdata/missing.webm"}, opts...)
+			bad.ExpectAccessible() // does not play
+		})
+	}
+}

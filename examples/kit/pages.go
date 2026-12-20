@@ -56,4 +56,5 @@ var pages = []page{
 	{"Toggle", "Toggle", "kit.Toggle", "A button that stays pressed.", tela.C(togglePage), false},
 	{"ToggleGroup", "Toggle Group", "kit.ToggleGroup[K]", "A row of toggle buttons that share a choice: the segmented control and the formatting toolbar.", tela.C(toggleGroupPage), false},
 	{"Tooltip", "Tooltip", "kit.Tooltip", "A small label that explains its trigger, on hover or keyboard focus.", tela.C(tooltipPage), false},
+	{"Video", "Video", "kit.Video", "A video player: the picture of a video.Player with a seek bar, time, volume, fullscreen and the keys of the web's players.", tela.C(videoPage), false},
 }
