@@ -244,7 +244,7 @@ func (t *track) keyAt(d time.Duration) (k uint32, at time.Duration, ok bool) {
 		if c.cttsLeft > 0 {
 			cto = int64(int32(u32(t.ctts, c.ctts*8+4)))
 		}
-		return t.time(c.dts + cto)
+		return t.time(satAdd(c.dts, cto))
 	}
 	if !t.hasStss {
 		for range 64 {

@@ -221,7 +221,7 @@ func (d *demuxer) buildIndex() error {
 			}
 			for _, s := range samples {
 				ti := d.trackIndex(uint32(s.t.info.ID))
-				pts := s.t.time(s.dts + s.cto)
+				pts := s.t.time(satAdd(s.dts, s.cto))
 				e.first[ti] = min(e.first[ti], pts)
 				if ti == d.video && s.key {
 					e.keys = append(e.keys, pts)
