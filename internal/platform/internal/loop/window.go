@@ -20,6 +20,7 @@ type WindowState struct {
 	forced     bool // a ConfigureEvent was delivered since the last FrameEvent
 	hasFramed  bool // a FrameEvent was delivered
 	last       time.Duration
+	grid       time.Duration // when the interval rule counts from: the last frame's deadline, not its delivery
 	pace       time.Duration // the interval Options.PaceAtRefresh set; 0: Options.Interval
 	needsFull  bool          // the next Present is full (after a ConfigureEvent)
 
@@ -129,13 +130,23 @@ func (s *WindowState) due(now, interval time.Duration) bool {
 	if !s.requested || s.vsyncPending {
 		return false
 	}
-	return s.vsyncDone || !s.hasFramed || now-s.last >= interval
+	return s.vsyncDone || !s.hasFramed || now-s.grid >= interval
 }
 
-// framed records a FrameEvent at now.
-func (s *WindowState) framed(now time.Duration) {
+// framed records a FrameEvent at now. A frame that became due by the
+// interval rule counts the next interval from its deadline, not from now:
+// a timer wakes a little late, and counting from the wake would add that
+// delay to every frame and run the loop slower than the display. One
+// that is late by a whole interval or more starts the count again.
+func (s *WindowState) framed(now, interval time.Duration) {
+	byInterval := s.requested && !s.forced && !s.vsyncDone && s.hasFramed
 	s.requested, s.forced, s.vsyncDone = false, false, false
 	s.last, s.hasFramed = now, true
+	if byInterval && now-s.grid < 2*interval {
+		s.grid += interval
+	} else {
+		s.grid = now
+	}
 }
 
 // prepare is called for a queued window item right before delivery. It
