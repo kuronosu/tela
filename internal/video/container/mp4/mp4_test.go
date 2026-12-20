@@ -582,6 +582,29 @@ func TestFragmentsAfterMovie(t *testing.T) {
 	})
 }
 
+// TestSeekNoKeyFrame seeks in fragments that flag no key frame: the seek
+// reaches the time asked, and the first packets hold it.
+func TestSeekNoKeyFrame(t *testing.T) {
+	v, a := video(1, 30), sound(2, 60)
+	b := fragmented(v, a, false, func(i int, tf []ftraf) { tf[0].trunFlags = 0x001 | 0x100 | 0x200 })
+	d := open(t, b)
+	for _, at := range []time.Duration{ms(800), ms(820), ms(390), 0} {
+		got, err := d.Seek(at)
+		if err != nil || got != at {
+			t.Fatalf("seek to %v: %v %v", at, got, err)
+		}
+		seen := map[int]bool{}
+		for _, p := range probetest.ReadAll(t, d) {
+			if !seen[p.Track] {
+				seen[p.Track] = true
+				if p.PTS > at || p.PTS+p.Duration <= at {
+					t.Errorf("seek to %v: track %d from %v to %v", at, p.Track, p.PTS, p.PTS+p.Duration)
+				}
+			}
+		}
+	}
+}
+
 // TestFFprobe compares two files with ffprobe's view of them
 // (testdata/*.ffprobe; see package probetest for the command). They were
 // made by
