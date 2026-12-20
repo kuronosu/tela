@@ -1,11 +1,14 @@
-// Command player is a music player built on package kit that plays real
-// sound with package audio: a card with cover art, title, artist, a seek bar
+// Command player is a music and video player built on package kit that plays
+// real sound with package audio and video with package video: a card with cover art, title, artist, a seek bar
 // (kit.Slider), previous/play/next buttons (kit.Button with kit.Tooltip), a mute
 // kit.Toggle with a volume kit.Slider, and a queue of tracks (kit.Card, a
 // kit.Button per row). It plays six short pieces of its own, in Opus, Ogg
 // Vorbis, MP3 and FLAC, and the files of the user's, which join the queue from
 // the "Open files" button or dropped on the window; audio.UseMediaSession puts
-// it in the system's media controls and answers the media keys.
+// it in the system's media controls and answers the media keys. A video (one
+// of its own, clips/golden-hour.webm, made by gen/video.sh, and the ones of the
+// user's) shows its picture in the main area, with the controls of kit.Video;
+// the media session is the music's only, because it takes an *audio.Player.
 //
 // The progress is the audio.Player's CurrentTime, a tela.Value: the seek bar is
 // a kit.Slider whose ValueSource is that Value, so every tick of the sound
@@ -33,9 +36,12 @@ import (
 // in the preview below).
 type Player struct {
 	StartAt float64
+	// Track is the track to start at (the first without it): a preview of the
+	// video starts at the last.
+	Track int
 }
 
-func (p Player) Build() tela.Node { return page(useTransport(p.StartAt)) }
+func (p Player) Build() tela.Node { return page(useTransport(p.Track, p.StartAt)) }
 
 // page is the content of the player for a transport.
 func page(tr *Transport) tela.Node {
@@ -78,14 +84,21 @@ func (z DropZone) Build() tela.Node {
 				tr.Add(files)
 			}
 		}),
-		NowPlaying{Tr: tr},
+		Stage{Tr: tr},
 		Queue{Tr: tr},
 	)
 }
 
-// Preview is the screen of `tela snapshot` and `tela inspect`: the player
-// fourteen seconds into the first track, paused: the example never plays by
-// itself.
+// Previews are the screens of `tela snapshot` and `tela inspect`: the player
+// fourteen seconds into the first track, paused (the example never plays by
+// itself), and the same four seconds into the video.
+var Previews = tela.Previews{
+	"Music": {Root: Player{StartAt: 14}},
+	"Video": {Root: Player{Track: 6, StartAt: 4}},
+}
+
+// Preview is the music: the screen that the tests and `tela snapshot` without
+// --preview start from.
 func Preview() tela.Component { return Player{StartAt: 14} }
 
 var theme = kit.Theme()
