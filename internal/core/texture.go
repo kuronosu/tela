@@ -879,11 +879,13 @@ func (x *Texture) askable() *texView {
 // The device.
 
 // TextureFormat is a pixel format of imported memory: a DRM fourcc and a
-// DRM format modifier, or the pixel format of an IOSurface.
+// DRM format modifier, the pixel format of an IOSurface, or a DXGI_FORMAT.
 type TextureFormat struct {
 	// Fourcc is the DRM fourcc, such as 0x34325241 (AR24,
 	// DRM_FORMAT_ARGB8888). On macOS it is the pixel format of the
-	// IOSurface, an OSType such as 0x42475241 ('BGRA'), and Modifier is 0.
+	// IOSurface, an OSType such as 0x42475241 ('BGRA'), and on Windows the
+	// DXGI_FORMAT of a D3DTexture, such as 87 (B8G8R8A8_UNORM); Modifier is
+	// then 0.
 	Fourcc uint32
 	// Modifier is the DRM format modifier; 0 is linear.
 	Modifier uint64
@@ -908,7 +910,9 @@ type TextureDevice struct {
 	RenderMajor, RenderMinor uint32
 	// UUID is the Vulkan device UUID
 	// (VkPhysicalDeviceIDProperties.deviceUUID), and LUID the adapter's
-	// locally unique identifier on Windows (its deviceLUID).
+	// locally unique identifier on Windows (its deviceLUID: a Windows LUID,
+	// LowPart then HighPart, little-endian), the adapter a D3DTexture must
+	// be made on (D3DTexture.Adapter).
 	UUID [16]byte
 	LUID [8]byte
 	// MetalRegistryID is the registryID of the Metal device that drives the
@@ -918,7 +922,9 @@ type TextureDevice struct {
 	// Formats are the formats Texture.Import takes for memory allocated on
 	// this device, the preferred ones first, and ForeignFormats those for
 	// memory of any other one, which must be memory this device can reach
-	// (system memory) or that can be mapped.
+	// (system memory) or that can be mapped. On Windows Formats are the
+	// DXGI formats of the D3DTextures the device imports, and there are no
+	// ForeignFormats: a texture of another adapter is not imported.
 	Formats, ForeignFormats []TextureFormat
 }
 
@@ -926,8 +932,8 @@ type TextureDevice struct {
 // (a default build, or the CPU rasterizer chosen or fallen back to) it has
 // no identity but MetalRegistryID, and its formats are those Import maps and
 // copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and
-// 'RGBA' on macOS, none on Windows. A GPU that imports nothing (Windows) has
-// its identity alone.
+// 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its
+// identity alone.
 //
 // The GPU opens with the first window: call it in an effect or a goroutine,
 // not in a build. The answer changes when the device is lost, or when the

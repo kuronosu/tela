@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -18,7 +17,11 @@ import (
 	"github.com/kuronosu/tela/internal/vk"
 )
 
-// The dmabufs the Vulkan device imports (import.go, ADR-316).
+// The dmabufs the Vulkan device imports (import.go, ADR-316); what they
+// share with Direct3D textures is in vulkan_import.go.
+
+// win32ImportSupported: Direct3D textures are Windows'.
+const win32ImportSupported = false
 
 // importCache is what a device asked its driver of the imports, once: the
 // modifiers it samples images with, by Vulkan format, whether it copies
@@ -34,10 +37,6 @@ type importCache struct {
 // forget drops what the driver said, when the device closes.
 func (c *importCache) forget() { *c = importCache{} }
 
-// importUsage is how an imported image is used: sampled by the shaders, and
-// copied from to read it back.
-const importUsage = vk.ImageUsageSampled | vk.ImageUsageTransferSrc
-
 // importFourccs are the formats imported.
 var importFourccs = [...]uint32{FourccARGB8888, FourccXRGB8888, FourccABGR8888, FourccXBGR8888}
 
@@ -46,23 +45,6 @@ func (f DmabufFormat) fourccString() string {
 	c := f.Fourcc
 	return string([]byte{byte(c), byte(c >> 8), byte(c >> 16), byte(c >> 24)})
 }
-
-// vkImported is an imported dmabuf.
-type vkImported struct {
-	d    *vkDevice
-	mem  *vk.ImportedMemory // an image, or for a copied one a buffer
-	kind imageKind
-	// view and set are the image's. A copied one has none.
-	view vk.ImageView
-	set  vk.DescriptorSet
-	pool *imagePool
-	// off and stride place the rows of a copied one in its buffer, and size
-	// is the buffer's.
-	off, stride, size int
-	closed            atomic.Bool // set under d.mu
-}
-
-var _ Importer = (*vkDevice)(nil)
 
 // askImports asks the driver, once, for the layouts it imports.
 func (d *vkDevice) askImports() {
@@ -174,11 +156,8 @@ func (d *vkDevice) Import(desc DmabufDescriptor) (*Imported, error) {
 		}
 	}
 	d.imports[m] = struct{}{}
-	return newImported(d, &desc, m.mem.Image == 0, m), nil
+	return newImported(d, &desc, m.copied, m), nil
 }
-
-// unsupported marks an error as one of what the device does not take.
-func unsupported(err error) error { return fmt.Errorf("%w: %w", ErrImportUnsupported, err) }
 
 // importLayout checks a descriptor and returns what it says to the driver.
 // What it says is never trusted: a driver is handed only a layout that lies
@@ -297,7 +276,7 @@ func (d *vkDevice) importBuffer(l *vk.DmabufLayout) (*vkImported, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &vkImported{d: d, mem: mem, kind: imageKind{w: int(l.Width), h: int(l.Height), format: l.Format},
+	return &vkImported{d: d, mem: mem, kind: imageKind{w: int(l.Width), h: int(l.Height), format: l.Format}, copied: true,
 		off: int(p.Offset), stride: int(p.Stride), size: int(size)}, nil
 }
 
@@ -402,292 +381,4 @@ func openDRM(dev uint64) (int, error) {
 		}
 	}
 	return -1, unix.ENOENT
-}
-
-// ---------------------------------------------------------------------------
-// Closing
-// ---------------------------------------------------------------------------
-
-func (m *vkImported) open() bool { return !m.closed.Load() && !m.d.closed }
-
-func (m *vkImported) close() {
-	d := m.d
-	// Every submission is waited for under the locks: none reads the memory
-	// once they are taken, and no frame that does is about to be submitted.
-	d.resMu.Lock()
-	defer d.resMu.Unlock()
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if m.closed.Load() || d.closed {
-		return
-	}
-	m.closed.Store(true)
-	delete(d.imports, m)
-	if d.lost.Load() {
-		// Work may still run: the memory goes when the device is closed,
-		// which waits for it.
-		d.held = append(d.held, m.destroy)
-		return
-	}
-	m.destroy()
-}
-
-// destroy destroys the buffer's objects. Nothing that reads them is in
-// flight.
-func (m *vkImported) destroy() {
-	d := m.d
-	if m.pool != nil {
-		d.freeImageSet(m.set, m.pool)
-		m.set, m.pool = 0, nil
-	}
-	if m.view != 0 {
-		d.dev.DestroyImageView(m.view)
-		m.view = 0
-	}
-	d.dev.DestroyImported(m.mem)
-}
-
-// ---------------------------------------------------------------------------
-// Drawing
-// ---------------------------------------------------------------------------
-
-// checkImports returns an error when a frame reads an imported buffer the
-// device does not have.
-func (d *vkDevice) checkImports(f *Frame) error {
-	check := func(im *Imported, copied bool) error {
-		m, ok := im.mem.(*vkImported)
-		if !ok || m.d != d || im.copied != copied {
-			return errors.New("gpu: a frame reads a buffer imported by another device")
-		}
-		if !m.open() {
-			return errors.New("gpu: a frame reads an imported buffer that was closed")
-		}
-		return nil
-	}
-	for _, im := range f.Imports {
-		if err := check(im, false); err != nil {
-			return err
-		}
-	}
-	for i := range f.Images {
-		if im := f.Images[i].From; im != nil {
-			if err := check(im, true); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-// importFamily is the queue family of whoever else uses imported memory.
-func (d *vkDevice) importFamily() uint32 {
-	if d.foreign {
-		return vk.QueueFamilyForeignEXT
-	}
-	return vk.QueueFamilyExternal
-}
-
-// take records the barrier that takes an imported image from whoever drew
-// it, into a layout: from the general layout, the one other APIs leave and
-// read, with its pixels kept.
-func (m *vkImported) take(cb vk.CommandBuffer, to vk.ImageLayout) {
-	d := m.d
-	stage, access := layoutSync(to)
-	b := transition(m.mem.Image, vk.ImageLayoutGeneral, to, 0, access)
-	b.SubresourceRange = planeRange
-	b.SrcQueueFamilyIndex, b.DstQueueFamilyIndex = d.importFamily(), d.info.GraphicsQueueFamily
-	d.dev.CmdPipelineBarrier(cb, vk.PipelineStageTopOfPipe, stage, 0, nil, nil, []vk.ImageMemoryBarrier{b})
-}
-
-// give records the barrier that gives it back.
-func (m *vkImported) give(cb vk.CommandBuffer, from vk.ImageLayout) {
-	d := m.d
-	stage, _ := layoutSync(from)
-	b := transition(m.mem.Image, from, vk.ImageLayoutGeneral, 0, 0)
-	b.SubresourceRange = planeRange
-	b.SrcQueueFamilyIndex, b.DstQueueFamilyIndex = d.info.GraphicsQueueFamily, d.importFamily()
-	d.dev.CmdPipelineBarrier(cb, stage, vk.PipelineStageBottomOfPipe, 0, nil, nil, []vk.ImageMemoryBarrier{b})
-}
-
-// planeRange is the one subresource of an image with a modifier.
-var planeRange = vk.ImageSubresourceRange{AspectMask: vk.ImageAspectColor, LevelCount: 1, LayerCount: 1}
-
-// takeImports records what takes the buffers a frame samples.
-func (d *vkDevice) takeImports(cb vk.CommandBuffer, f *Frame) {
-	for _, im := range f.Imports {
-		im.mem.(*vkImported).take(cb, vk.ImageLayoutShaderReadOnlyOptimal)
-	}
-}
-
-// giveImports records what gives them back.
-func (d *vkDevice) giveImports(cb vk.CommandBuffer, f *Frame) {
-	for _, im := range f.Imports {
-		im.mem.(*vkImported).give(cb, vk.ImageLayoutShaderReadOnlyOptimal)
-	}
-}
-
-// bufferBarriers returns what takes a copied buffer from whoever drew it,
-// and what gives it back.
-func (m *vkImported) bufferBarriers() (take, give vk.BufferMemoryBarrier) {
-	d := m.d
-	take = vk.BufferMemoryBarrier{
-		SType:               vk.StructureTypeBufferMemoryBarrier,
-		DstAccessMask:       vk.AccessTransferRead,
-		SrcQueueFamilyIndex: d.importFamily(),
-		DstQueueFamilyIndex: d.info.GraphicsQueueFamily,
-		Buffer:              m.mem.Buffer,
-		Size:                vk.WholeSize,
-	}
-	give = take
-	give.DstAccessMask = 0
-	give.SrcQueueFamilyIndex, give.DstQueueFamilyIndex = take.DstQueueFamilyIndex, take.SrcQueueFamilyIndex
-	return take, give
-}
-
-// copyImport records the copy of a copied buffer's pixels into the texture
-// of an image, which is in the layout of a copy's destination.
-func (d *vkDevice) copyImport(cb vk.CommandBuffer, m *vkImported, into vk.Image) {
-	take, give := m.bufferBarriers()
-	d.dev.CmdPipelineBarrier(cb, vk.PipelineStageTopOfPipe, vk.PipelineStageTransfer, 0, nil, []vk.BufferMemoryBarrier{take}, nil)
-	d.dev.CmdCopyBufferToImage(cb, m.mem.Buffer, into, vk.ImageLayoutTransferDstOptimal, []vk.BufferImageCopy{{
-		BufferOffset:     uint64(m.off),
-		BufferRowLength:  uint32(m.stride / 4),
-		ImageSubresource: colorLayers,
-		ImageExtent:      vk.Extent3D{Width: uint32(m.kind.w), Height: uint32(m.kind.h), Depth: 1},
-	}})
-	d.dev.CmdPipelineBarrier(cb, vk.PipelineStageTransfer, vk.PipelineStageBottomOfPipe, 0, nil, []vk.BufferMemoryBarrier{give}, nil)
-}
-
-// ---------------------------------------------------------------------------
-// Reading back
-// ---------------------------------------------------------------------------
-
-// pixels reads the buffer back, with objects of its own: it may run while
-// the device's goroutine records or draws.
-func (m *vkImported) pixels() []byte {
-	d := m.d
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if m.closed.Load() || d.closed || d.lost.Load() {
-		return nil
-	}
-	out, err := m.read()
-	if err != nil {
-		_ = d.check(err) // a lost device stays lost; there is no other use for the error
-		return nil
-	}
-	return out
-}
-
-// read is pixels, under the lock.
-//
-// perf: every read makes a command buffer and a buffer of the size of the
-// image: a window that stays on the CPU rasterizer pays that per frame.
-func (m *vkImported) read() ([]byte, error) {
-	d := m.d
-	dev := d.dev
-	w, h := m.kind.w, m.kind.h
-	copied := m.mem.Image == 0
-	n := 4 * w * h
-	if copied {
-		n = m.size - m.off
-	}
-	var buf hostBuffer
-	pool, err := dev.CreateCommandPool(&vk.CommandPoolCreateInfo{
-		SType:            vk.StructureTypeCommandPoolCreateInfo,
-		QueueFamilyIndex: d.info.GraphicsQueueFamily,
-	})
-	if err != nil {
-		return nil, err
-	}
-	fence := vk.Fence(0)
-	free := func() {
-		d.destroyBuffer(&buf)
-		if fence != 0 {
-			dev.DestroyFence(fence)
-		}
-		dev.DestroyCommandPool(pool) // frees the command buffer
-	}
-	defer func() {
-		if free != nil {
-			free()
-		}
-	}()
-	if fence, err = dev.CreateFence(&vk.FenceCreateInfo{SType: vk.StructureTypeFenceCreateInfo}); err != nil {
-		fence = 0
-		return nil, err
-	}
-	if err := d.newBuffer(&buf, n, vk.BufferUsageTransferDst); err != nil {
-		return nil, err
-	}
-	cbs, err := dev.AllocateCommandBuffers(&vk.CommandBufferAllocateInfo{
-		SType:              vk.StructureTypeCommandBufferAllocateInfo,
-		CommandPool:        pool,
-		Level:              vk.CommandBufferLevelPrimary,
-		CommandBufferCount: 1,
-	})
-	if err != nil {
-		return nil, err
-	}
-	cb := cbs[0]
-	if err := dev.BeginCommandBuffer(cb, &vk.CommandBufferBeginInfo{
-		SType: vk.StructureTypeCommandBufferBeginInfo,
-		Flags: vk.CommandBufferUsageOneTimeSubmit,
-	}); err != nil {
-		return nil, err
-	}
-	if copied {
-		take, give := m.bufferBarriers()
-		dev.CmdPipelineBarrier(cb, vk.PipelineStageTopOfPipe, vk.PipelineStageTransfer, 0, nil, []vk.BufferMemoryBarrier{take}, nil)
-		dev.CmdCopyBuffer(cb, m.mem.Buffer, buf.buf, []vk.BufferCopy{{SrcOffset: uint64(m.off), Size: uint64(n)}})
-		dev.CmdPipelineBarrier(cb, vk.PipelineStageTransfer, vk.PipelineStageBottomOfPipe, 0, nil, []vk.BufferMemoryBarrier{give}, nil)
-	} else {
-		m.take(cb, vk.ImageLayoutTransferSrcOptimal)
-		dev.CmdCopyImageToBuffer(cb, m.mem.Image, vk.ImageLayoutTransferSrcOptimal, buf.buf, []vk.BufferImageCopy{{
-			ImageSubresource: colorLayers,
-			ImageExtent:      vk.Extent3D{Width: uint32(w), Height: uint32(h), Depth: 1},
-		}})
-		m.give(cb, vk.ImageLayoutTransferSrcOptimal)
-	}
-	dev.CmdPipelineBarrier(cb, vk.PipelineStageTransfer, vk.PipelineStageHost, 0, []vk.MemoryBarrier{{
-		SType:         vk.StructureTypeMemoryBarrier,
-		SrcAccessMask: vk.AccessTransferWrite,
-		DstAccessMask: vk.AccessHostRead,
-	}}, nil, nil)
-	if err := dev.EndCommandBuffer(cb); err != nil {
-		return nil, err
-	}
-	if err := dev.QueueSubmit(d.queue, []vk.SubmitInfo{{
-		SType:              vk.StructureTypeSubmitInfo,
-		CommandBufferCount: 1,
-		PCommandBuffers:    &cb,
-	}}, fence); err != nil {
-		return nil, err
-	}
-	if err := d.wait(fence); err != nil {
-		// As in submitWith: the work may still run.
-		d.lost.Store(true)
-		d.held = append(d.held, free)
-		free = nil
-		return nil, err
-	}
-	stride := 4 * w
-	if copied {
-		stride = m.stride
-	}
-	out := make([]byte, 4*w*h)
-	for y := range h {
-		copy(out[4*w*y:4*w*(y+1)], buf.bytes[stride*y:])
-	}
-	if m.kind.format == bgraFormat {
-		for i := 0; i < len(out); i += 4 {
-			out[i], out[i+2] = out[i+2], out[i]
-		}
-	}
-	if m.kind.opaque {
-		for i := 3; i < len(out); i += 4 {
-			out[i] = 255
-		}
-	}
-	return out, nil
 }
