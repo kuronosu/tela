@@ -31,8 +31,9 @@ const (
 	// jitter is how far a packet's time may be from the end of the one before
 	// it and still follow it without a gap or an overlap.
 	jitter = 10 * time.Millisecond
-	// behind is how far the sound may be behind the file before it is taken
-	// for absent there: a track that ended before the video, or a hole.
+	// behind is how far the sound may be behind the other tracks, where it
+	// may be absent (sound.absent), before it is taken for absent there:
+	// silence plays up to them, less behind.
 	behind = 2 * time.Second
 	// silentRate is the format of the silence of a video without sound.
 	silentRate = 48000
@@ -51,7 +52,10 @@ type sound struct {
 	codec  ogg.Stream    // nil for silence
 	format pcm.Format
 	length int64 // in frames, -1 if unknown
-	tags   pcm.Tags
+	// last is where the sound track ends, as the file says, in frames; -1 if
+	// it does not say.
+	last int64
+	tags pcm.Tags
 	// preroll is how far before a seek's target decoding starts, for the
 	// codec's state: the demuxer goes to the key frame at or before it.
 	preroll time.Duration
@@ -80,7 +84,7 @@ type sound struct {
 // for none). A file whose duration is known and that has no sound needs no
 // packets, unless they go to video.
 func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink, g *gate) (*sound, error) {
-	s := &sound{dmx: dmx, track: -1, video: video, gate: g, ctx: ctx, next: -1}
+	s := &sound{dmx: dmx, track: -1, video: video, gate: g, ctx: ctx, next: -1, last: -1}
 	if a != nil {
 		codec, err := newCodec(*a)
 		if err != nil {
@@ -93,6 +97,9 @@ func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink
 		// overlaps with: the first one of Vorbis after a reset.
 		s.preroll = info.Format.Duration(int64(info.Warmup + 2*info.MaxFrames))
 		s.buf = make([]float32, info.MaxFrames*info.Format.Channels)
+		if a.Duration > 0 {
+			s.last = s.frames(a.Duration)
+		}
 	} else {
 		s.format = pcm.Format{Rate: silentRate, Channels: 1}
 	}
@@ -245,7 +252,7 @@ func (s *sound) Read(dst []float32) (int, error) {
 			}
 			k = min(last-s.pos, int64(len(out))/ch)
 			clear(out[:k*ch])
-		case s.pos < s.end-s.frames(behind) || s.codec == nil && s.pos < s.end:
+		case s.codec == nil && s.pos < s.end, s.absent() && s.pos < s.end-s.frames(behind):
 			// The file went on without sound: silence up to it.
 			lim := s.end
 			if s.codec != nil {
@@ -271,6 +278,18 @@ func (s *sound) Read(dst []float32) (int, error) {
 		return 0, io.EOF
 	}
 	return int(n), nil
+}
+
+// absent reports whether the sound may be absent where it is: then the
+// packets of the other tracks, once they are behind ahead of it, make it
+// silence there. In a file, only past the end of its sound track: a file may
+// store its sound far from its picture (an MP4's packets come in the order of
+// their offsets), so the sound of a place may come after the picture of the
+// seconds after it. Where the file does not say where its sound ends, the
+// sound is read on to its next packet, or to the end. A stream is read once,
+// and its picture cannot wait for a sound that may not come: there, always.
+func (s *sound) absent() bool {
+	return s.video != nil || s.last >= 0 && s.pos >= s.last
 }
 
 // fromPending copies what was decoded and is not before pos into out, after
