@@ -383,6 +383,20 @@ their original copyright notice. Add one section per source project.
 - **Used in:** `internal/audio/opus/`
 - **Notes:** A Go module dependency, not vendored, with no dependencies of its own in a build (its tests use testify). Decodes the packets of one or two channels; the container, the streams of more channels, the gain and the choice of what to conceal are Tela's.
 
+## gen2brain/vpx (dependency)
+
+- **Source:** https://github.com/gen2brain/vpx (v0.4.1), a port of libvpx and libwebp to Go
+- **License:** BSD-3-Clause, Copyright (c) 2010 The WebM Project authors (libvpx) and Google Inc. (libwebp); with parts after webpkit (see its `COPYING.webpkit`)
+- **Used in:** `video/vp8` and `video/vp9`
+- **Notes:** A Go module dependency, not vendored, with no dependencies of its own. Its VP8 and VP9 decoders are the codecs of the video player (ADR-341); Tela uses only its `vp8` and `vp9` packages, not its `webp`. Hot loops are Go assembly for amd64, arm64 and riscv64 (Go's own toolchain, no cgo); `-tags noasm` gives pure Go. The WebM patent grant (its `PATENTS` file) applies to the codecs. The version is pinned and checked against the VP8 and VP9 test vectors of libvpx (`TestVectors`, read from the user cache, not vendored).
+
+## gen2brain/gav1d (dependency)
+
+- **Source:** https://github.com/gen2brain/gav1d (v0.4.1), a port of dav1d to Go
+- **License:** BSD-2-Clause, Copyright (c) 2018-2025 VideoLAN and dav1d authors, and (c) 2016 Alliance for Open Media (libaom, which its encoder's transform follows)
+- **Used in:** `video/av1`
+- **Notes:** A Go module dependency, not vendored, with no dependencies of its own. Its AV1 decoder is the codec of the video player (ADR-341); Tela uses only its `av1` package, not its `avif`. Hot loops are Go assembly for amd64, arm64 and riscv64 (Go's own toolchain, no cgo); `-tags noasm` gives pure Go. The AV1 patent notice of its `PATENTS` file applies. The version is pinned and checked against the AV1 test vectors of libaom (`TestVectors`, read from the user cache, not vendored).
+
 ## libopus opus_compare (ported test code)
 
 - **Source:** https://gitlab.xiph.org/xiph/opus (tag v1.6.1, `src/opus_compare.c`)
