@@ -155,6 +155,12 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 		return p
 	})
 	as := link.With(src.a, p.maker).(audio.Source)
+	// The engine knows the source and the loop before the player of the
+	// sound loads and loops (the effects run in this order): the session of
+	// the load finds the source it is for, and the sound decoder knows the
+	// start of a loop from that of a replay.
+	tela.UseEffect(func() func() { p.e.setSource(as); return nil }, as)
+	tela.UseEffect(func() func() { p.e.setLoop(o.loop); return nil }, o.loop)
 	sound := audio.UsePlayer(as, append(o.audio,
 		audio.Autoplay(o.autoplay),
 		audio.Loop(o.loop && !link.Streamed(as)),
@@ -165,10 +171,11 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 		p.Waiting, p.Volume, p.Muted, p.Tags, p.Err = sound.Waiting, sound.Volume, sound.Muted, sound.Tags, sound.Err
 		p.e.attach(sound)
 	}
-	tela.UseEffect(func() func() { p.e.setSource(as); return nil }, as)
-	tela.UseEffect(func() func() { p.e.setLoop(o.loop); return nil }, o.loop)
 	tela.UseEffect(func() func() {
+		// What the player of the sound does wakes the engine: a new source
+		// once it plays it, a seek, play and pause.
 		stop := link.Observe(sound, p.e.work.Poke)
+		p.e.work.Poke()
 		return func() {
 			stop()
 			p.e.close()

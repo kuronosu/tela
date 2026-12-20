@@ -137,7 +137,8 @@ func (c closers) Close() error {
 }
 
 // feed takes the packets of the video of a stream, which the sound decoder
-// reads, to the engine.
+// reads, to the engine. Once no reel takes them (close), it drops them: the
+// sound of a live stream goes on, and they would pile up.
 type feed struct {
 	track int
 	poke  func()
@@ -145,6 +146,7 @@ type feed struct {
 	mu      sync.Mutex
 	packets []media.Packet
 	ended   bool
+	closed  bool
 }
 
 func (f *feed) push(p media.Packet) {
@@ -152,9 +154,22 @@ func (f *feed) push(p media.Packet) {
 		return
 	}
 	f.mu.Lock()
-	f.packets = append(f.packets, p)
+	closed := f.closed
+	if !closed {
+		f.packets = append(f.packets, p)
+	}
 	f.mu.Unlock()
-	f.poke()
+	if !closed {
+		f.poke()
+	}
+}
+
+// close drops the packets, those there are and those that come: no reel
+// takes them.
+func (f *feed) close() {
+	f.mu.Lock()
+	f.closed, f.packets = true, nil
+	f.mu.Unlock()
 }
 
 func (f *feed) end() {
