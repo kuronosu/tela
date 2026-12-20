@@ -21,8 +21,8 @@ import (
 // buffer the device reads is, so that an application behaves the same with
 // and without the GPU.
 
-// TextureMemory is memory that Texture.Import imports: a Dmabuf or an
-// IOSurface.
+// TextureMemory is memory that Texture.Import imports: a Dmabuf, an
+// IOSurface or a D3DTexture (texture_d3d.go).
 type TextureMemory interface{ textureMemory() }
 
 // Dmabuf is memory shared by a Linux dma-buf (Texture.Import).
@@ -227,7 +227,9 @@ type TextureBuffer struct {
 // and copied by the CPU for every frame that becomes ready, on a goroutine of
 // Tela's. The GPU opens with the first window: a buffer imported before, in
 // the first build, stays a mapped one, so import in an effect or a goroutine.
-// An IOSurface is always copied so: no GPU of Tela's draws on macOS.
+// An IOSurface is always copied so: no GPU of Tela's draws on macOS. A
+// D3DTexture is imported by the GPU alone: without it Import returns an error
+// that wraps ErrTextureUnsupported.
 //
 // Import may be called from any goroutine, the UI thread included. It waits
 // for the GPU's frame being drawn, if there is one, and for nothing else: not
@@ -235,15 +237,17 @@ type TextureBuffer struct {
 //
 // A GPU may be lost while the app runs (its driver was reset). Nothing has to
 // be imported again for linear buffers: they are mapped from then on. The
-// others show nothing any more, and Submit returns an error that wraps
-// ErrTextureUnsupported for them: ask Device again, and import buffers of a
-// format it has.
+// others, Direct3D textures included, show nothing any more, and Submit
+// returns an error that wraps ErrTextureUnsupported for them: ask Device
+// again, and import buffers of a format it has.
 //
 // It returns ErrTextureClosed once the component unmounted, an error that
 // wraps ErrTextureUnsupported for memory that cannot be shown, which says
 // what is, and another one for a Dmabuf that is wrong: a plane that ends
 // beyond its descriptor's memory, a stride shorter than a row, a descriptor
-// that is not a dma-buf.
+// that is not a dma-buf. A D3DTexture of another adapter than the device's
+// is ErrTextureUnsupported; its size and format cannot be checked against
+// the texture, and must be right.
 func (x *Texture) Import(m TextureMemory) (*TextureBuffer, error) {
 	var d Dmabuf
 	switch m := m.(type) {
@@ -261,8 +265,15 @@ func (x *Texture) Import(m TextureMemory) (*TextureBuffer, error) {
 			return nil, errors.New("tela: Texture.Import of a nil *IOSurface; pass a tela.IOSurface")
 		}
 		return x.importSurface(*m)
+	case D3DTexture:
+		return x.importD3D(m)
+	case *D3DTexture:
+		if m == nil {
+			return nil, errors.New("tela: Texture.Import of a nil *D3DTexture; pass a tela.D3DTexture")
+		}
+		return x.importD3D(*m)
 	default:
-		return nil, errors.New("tela: Texture.Import(nil): pass the memory to import, such as a tela.Dmabuf or a tela.IOSurface")
+		return nil, errors.New("tela: Texture.Import(nil): pass the memory to import, such as a tela.Dmabuf, a tela.IOSurface or a tela.D3DTexture")
 	}
 	if x.isClosed() {
 		return nil, ErrTextureClosed

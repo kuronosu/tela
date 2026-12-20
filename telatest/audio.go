@@ -95,11 +95,15 @@ func (s *audioState) end() {
 func (s *audioState) pending() []Pending {
 	var out []Pending
 	for _, m := range s.sys.Members() {
+		kind := PendingSound
+		if v, ok := m.(interface{ Video() bool }); ok && v.Video() {
+			kind = PendingVideo
+		}
 		switch state, what := m.State(); state {
 		case system.Running:
-			out = append(out, Pending{Kind: PendingSound, What: what + ", playing"})
+			out = append(out, Pending{Kind: kind, What: what + ", playing"})
 		case system.Ending:
-			out = append(out, Pending{Kind: PendingSound, What: what + ", fading out"})
+			out = append(out, Pending{Kind: kind, What: what + ", fading out"})
 		case system.Waiting:
 			out = append(out, Pending{Kind: PendingGo, What: what + ", waiting for its data"})
 		}

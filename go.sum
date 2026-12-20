@@ -1,5 +1,9 @@
 github.com/ebitengine/purego v0.11.2 h1:WWiTx8rD8zYdOwSj8O/NiNbsOvSAgJMTlyV1XlbUSeU=
 github.com/ebitengine/purego v0.11.2/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
+github.com/gen2brain/gav1d v0.4.1 h1:OLeEWchwnoV2sHdCYuUJ3NmVzCfFbA1zWUEYKz8hYhY=
+github.com/gen2brain/gav1d v0.4.1/go.mod h1:5tgr8NUHPGhwU8PcIMDnP1iESRIsxYRgm/HAUg8WwlY=
+github.com/gen2brain/vpx v0.4.1 h1:h4+3kYWRxkGGVHT70lV4Uw7C746Cs2SG3AuHNQRtCaE=
+github.com/gen2brain/vpx v0.4.1/go.mod h1:NlJvTOzTX5yJZpis/fWJaZdEMFSVogFssLX/WuQbJP8=
 github.com/go-text/typesetting v0.3.6-0.20261006155729-e49e2bdf1e4b h1:+YpMAu+RHFD0dpib3oSbF7itU7TiZ4YffS0LMfXWQLw=
 github.com/go-text/typesetting v0.3.6-0.20261006155729-e49e2bdf1e4b/go.mod h1:4xCar1jOQWppRqQHqtLTUghn73m8dsbk9tUFioaHdHU=
 github.com/go-text/typesetting-utils v0.0.0-20260922124329-7d4869a3934e h1:ARqqlg1JI1oiFHTGKXqh08omHnZuPrMcwtrEGELOW/E=

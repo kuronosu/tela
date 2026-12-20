@@ -410,6 +410,97 @@ func TestRefresh(t *testing.T) {
 	if len(got) != 1 || got[0] != 0 {
 		t.Errorf("Refresh = %v without a hook, want 0", got)
 	}
+	// Without PaceAtRefresh, the Refresh reported does not pace.
+	r.l.opts.Refresh = func(*win) time.Duration { return 4 * time.Millisecond }
+	a.RequestFrame()
+	r.clock += time.Second
+	r.expect("a frame 2s")
+	a.RequestFrame()
+	if d, ok := r.l.Pace(); !ok || d != 2*time.Second+10*time.Millisecond {
+		t.Errorf("Pace = %v, %v; want the Interval deadline", d, ok)
+	}
+}
+
+// With PaceAtRefresh, a window is paced at the Refresh of its last frame,
+// each window at its own, and at Interval while it is unknown.
+// TestPaceKeepsTheGrid checks that a frame woken late does not push the
+// next one back: the interval counts from the deadline.
+func TestPaceKeepsTheGrid(t *testing.T) {
+	r := newRig(t, nil)
+	r.l.opts.Refresh = func(*win) time.Duration { return 4 * time.Millisecond }
+	r.l.opts.PaceAtRefresh = true
+	a := r.window("a")
+	r.l.Enqueue(a, platform.ConfigureEvent{Metrics: metrics})
+	r.expect("a configure 10x10; a frame 0s")
+	deadline := func(want time.Duration) {
+		t.Helper()
+		if d, ok := r.l.Pace(); !ok || d != want {
+			t.Errorf("Pace = %v, %v; want %v", d, ok, want)
+		}
+	}
+	a.RequestFrame()
+	deadline(4 * time.Millisecond)
+	r.clock = 4500 * time.Microsecond // the timer woke 0.5ms late
+	r.expect("a frame 4.5ms")
+	a.RequestFrame()
+	deadline(8 * time.Millisecond) // not 8.5ms
+	r.clock = 8500 * time.Microsecond
+	r.expect("a frame 8.5ms")
+	a.RequestFrame()
+	deadline(12 * time.Millisecond)
+
+	// Idle for long: the next frame is due at once and the count starts
+	// again from it.
+	r.clock = 50 * time.Millisecond
+	r.expect("a frame 50ms")
+	a.RequestFrame()
+	deadline(54 * time.Millisecond)
+}
+
+func TestPaceAtRefresh(t *testing.T) {
+	r := newRig(t, nil)
+	refresh := map[string]time.Duration{"a": 4 * time.Millisecond, "b": 25 * time.Millisecond}
+	r.l.opts.Refresh = func(w *win) time.Duration { return refresh[w.name] }
+	r.l.opts.PaceAtRefresh = true
+	a, b := r.window("a"), r.window("b")
+	r.l.Enqueue(a, platform.ConfigureEvent{Metrics: metrics})
+	r.l.Enqueue(b, platform.ConfigureEvent{Metrics: metrics})
+	r.expect("a configure 10x10; b configure 10x10; a frame 0s; b frame 0s")
+
+	deadline := func(want time.Duration) {
+		t.Helper()
+		if d, ok := r.l.Pace(); !ok || d != want {
+			t.Errorf("Pace = %v, %v; want %v", d, ok, want)
+		}
+	}
+	// a faster than Interval, b slower.
+	a.RequestFrame()
+	b.RequestFrame()
+	deadline(4 * time.Millisecond)
+	r.clock = 4 * time.Millisecond
+	r.expect("a frame 4ms")
+	deadline(25 * time.Millisecond) // b's, not 10ms
+	r.clock = 10 * time.Millisecond
+	if got := r.pass(); got != "" {
+		t.Errorf("b is due at Interval, not at its refresh: %q", got)
+	}
+	r.clock = 25 * time.Millisecond
+	r.expect("b frame 25ms")
+
+	// The rate changes (another output): the next interval is the one
+	// the last frame reported.
+	refresh["a"] = 0
+	a.RequestFrame()
+	r.clock = 29 * time.Millisecond
+	r.expect("a frame 29ms") // still due at 4ms; reports unknown
+	a.RequestFrame()
+	deadline(39 * time.Millisecond) // Interval
+	r.clock = 38 * time.Millisecond
+	if r.l.Ready() {
+		t.Errorf("due before Interval with the rate unknown")
+	}
+	r.clock = 39 * time.Millisecond
+	r.expect("a frame 39ms")
 }
 
 func TestRemoveDropsEvents(t *testing.T) {

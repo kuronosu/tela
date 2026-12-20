@@ -205,7 +205,7 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 
 ## kit
 
-`kit` is a set of components with shadcn/ui's ("new-york-v4") look, on the `aria` behavior hooks: keyboard, focus and roles are done. Use them for every control; build layout and decoration with `h` around them. Components: `kit.Button`, `Badge`, `Alert`, `Card`, `Avatar`, `AvatarGroup`, `Separator`, `Skeleton`, `Markdown`, `Label`, `Input`, `Textarea`, `Field`, `FieldSet`, `Checkbox`, `Switch`, `RadioGroup`, `Toggle`, `ToggleGroup`, `Slider`, `Progress`, `Select`, `Tabs`, `Table`, `Dialog`, `AlertDialog`, `Popover`, `TitleBar`, `WindowControls`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `Menubar`, `Toaster`, `Calendar`, `RangeCalendar`, `DatePicker`, `DateRangePicker`, `ColorPicker`, `ColorInput`, `StyleProvider`. There is no `kit.Sheet`, `Accordion`, `Breadcrumb`, `Sidebar` or `Combobox`: compose them from `Div`, `kit.Dialog`, `kit.Popover`, `aria.UseCombobox`. The recipe kit has the fields of each, forms, overlays, tables, toasts and customization; recipe settings-screen is a whole screen to copy.
+`kit` is a set of components with shadcn/ui's ("new-york-v4") look, on the `aria` behavior hooks: keyboard, focus and roles are done. Use them for every control; build layout and decoration with `h` around them. Components: `kit.Button`, `Badge`, `Alert`, `Card`, `Avatar`, `AvatarGroup`, `Separator`, `Skeleton`, `Markdown`, `Label`, `Input`, `Textarea`, `Field`, `FieldSet`, `Checkbox`, `Switch`, `RadioGroup`, `Toggle`, `ToggleGroup`, `Slider`, `Progress`, `Select`, `Tabs`, `Table`, `Dialog`, `AlertDialog`, `Popover`, `TitleBar`, `WindowControls`, `Tooltip`, `DropdownMenu`, `ContextMenu`, `Menubar`, `Toaster`, `Calendar`, `RangeCalendar`, `DatePicker`, `DateRangePicker`, `ColorPicker`, `ColorInput`, `Video`, `StyleProvider`. No `kit.Sheet`, `Accordion`, `Breadcrumb`, `Sidebar` or `Combobox`: compose them from `Div`, `kit.Dialog`, `kit.Popover`, `aria.UseCombobox`. The recipe kit has the fields of each, forms, overlays, tables, toasts and customization; recipe settings-screen is a whole screen to copy.
 
 **Rules that hold for every component:**
 - Each is a struct; its fields are its props. `Class` adds classes to the root after the component's own (last wins); parts have `...Class` fields. `Props` takes one more `h` prop for the root (`Props: TestID("save")`).
@@ -242,9 +242,10 @@ Recipes sit beside this file in `llms/`: `https://telaui.dev/llms/<name>.md`, or
 - [components](llms/components.md): struct and function components in depth, keyed lists, `VirtualList`, shortcuts, raw text fields, reducers, contexts, scroll to newest.
 - [styling](llms/styling.md): every supported class and variant, what is not implemented, brand themes, aliases, colors, fonts, icons.
 - [canvas](llms/canvas.md): charts, gauges, sketch pads and simulations drawn by a Go function with the browser's 2D context: when it draws, `Value`s, `RequestFrame`, hit testing, testing.
-- [audio](llms/audio.md): `UsePlayer` with a seek bar and volume, formats, media keys and now playing, synthesizing, recording, devices, testing.
+- [audio](llms/audio.md): `UsePlayer`, formats, media keys, synthesis, recording, devices, testing.
+- [video](llms/video.md): `UsePlayer`, codecs, sync, tests.
 - [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
-- [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparent windows, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
+- [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparency, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
 - [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, links and file types, secrets, trash, native menus, system contrast, text scale.
 - [testing](llms/testing.md): `telatest` in full: locators, expectations, goldens, the clock, modifiers, idle checks, audits.
 - [accessibility](llms/accessibility.md): roles, names and aria props, keyboard and focus, access keys, high contrast, `tela check`, `tela verify`.

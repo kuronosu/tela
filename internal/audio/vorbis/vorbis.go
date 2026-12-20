@@ -29,6 +29,12 @@ func NewDecoder(r io.Reader) (pcm.Decoder, error) {
 	return d, nil
 }
 
+// NewStream returns a decoder of the packets of a Vorbis stream that is not in
+// Ogg, such as a track of a Matroska or MP4 file (package video): its three
+// headers go to Header, in order, and then each packet to Duration and
+// Decode.
+func NewStream() ogg.Stream { return new(stream) }
+
 // stream is the ogg.Stream of Vorbis.
 type stream struct {
 	channels, rate int

@@ -184,11 +184,13 @@
 // # Frames
 //
 // The core protocol has no frame callbacks, so frames are paced by a timer
-// at a fixed 60 Hz: a requested frame is delivered on the next iteration
-// if the window has not had a frame in the last interval, otherwise when
-// the interval elapses. A ConfigureEvent's frame is delivered immediately.
-// FrameEvent.Refresh is the interval of the RandR CRTC that shows most of
-// the window (refresh.go), which the timer does not follow.
+// at the refresh interval of the window, the FrameEvent.Refresh of its last
+// frame: that of the RandR CRTC that shows most of it (refresh.go), or
+// 60 Hz (FrameInterval) when unknown. A requested frame is delivered on the
+// next iteration if the window has not had a frame in the last interval,
+// otherwise when the interval elapses. A ConfigureEvent's frame is
+// delivered immediately. The timer follows the rate, not the phase, of the
+// display: nothing tells when a CRTC's vertical blank comes.
 // The Present extension's PresentCompleteNotify, which windows that
 // present dmabufs receive, is not used as a display signal: it comes once
 // a second for a window Xwayland does not draw, the loop's gate has no

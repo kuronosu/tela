@@ -4,17 +4,21 @@ import (
 	"encoding/binary"
 	"io"
 	"math/bits"
+	"sync"
 )
 
 // CRCs of RFC 9639 §8.1: CRC-8 (x^8+x^2+x+1) of the frame header and CRC-16
 // (x^16+x^15+x^2+1) of the whole frame, both starting at 0, most significant
-// bit first.
+// bit first. crcOnce makes the tables on first use and not in an init, which
+// would run in every app that links the package through kit, also one that
+// plays nothing.
 var (
 	crc8Table  [256]uint8
 	crc16Table [4][256]uint16
+	crcOnce    sync.Once
 )
 
-func init() {
+func makeCRCTables() {
 	for i := 0; i < 256; i++ {
 		c := uint8(i)
 		for j := 0; j < 8; j++ {
@@ -45,6 +49,7 @@ func init() {
 }
 
 func crc8(b []byte) uint8 {
+	crcOnce.Do(makeCRCTables)
 	var c uint8
 	for _, x := range b {
 		c = crc8Table[c^x]
@@ -53,6 +58,7 @@ func crc8(b []byte) uint8 {
 }
 
 func crc16(b []byte) uint16 {
+	crcOnce.Do(makeCRCTables)
 	var c uint16
 	for len(b) >= 4 {
 		c = crc16Table[3][byte(c>>8)^b[0]] ^ crc16Table[2][byte(c)^b[1]] ^ crc16Table[1][b[2]] ^ crc16Table[0][b[3]]

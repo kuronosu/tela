@@ -18,6 +18,9 @@ import (
 // and after a flush, then one each time a block has been heard. The same
 // steps give the same calls, and so does the same time in other steps.
 //
+// It is a [Pacer] too: the functions of AfterFunc run inside Advance, on its
+// goroutine, at their time, after the Process calls due then.
+//
 // The other methods are safe from any goroutine, with Advance running too.
 // Failed and the functions of Watch run on the goroutine that caused them:
 // that of RemoveDevice, AddDevice or SetDefault.
@@ -39,6 +42,12 @@ type Fake struct {
 	keep      time.Duration
 	feed      []float32 // for the first input
 	processed func()
+	timers    []*fakeTimer // of AfterFunc, in the order they were made
+}
+
+type fakeTimer struct {
+	at time.Time
+	f  func()
 }
 
 type fakeWatcher struct {
@@ -98,6 +107,21 @@ func (f *Fake) Advance(d time.Duration) {
 		if ran {
 			continue // it may have opened or started another
 		}
+		if t := f.dueTimer(); t != nil {
+			fn := f.processed
+			f.mu.Unlock()
+			t.f()
+			if fn != nil {
+				fn()
+			}
+			f.mu.Lock()
+			continue
+		}
+		for _, t := range f.timers {
+			if t.at.Before(next) {
+				next = t.at
+			}
+		}
 		for _, s := range f.streams {
 			if at, ok := s.next(); ok && at.Before(next) {
 				next = at
@@ -116,6 +140,42 @@ func (f *Fake) Advance(d time.Duration) {
 			s.pass(next)
 		}
 		f.now = next
+	}
+}
+
+// dueTimer takes the first timer that is due away, nil if none. f.mu is held.
+func (f *Fake) dueTimer() *fakeTimer {
+	first := -1
+	for i, t := range f.timers {
+		if !t.at.After(f.now) && (first < 0 || t.at.Before(f.timers[first].at)) {
+			first = i
+		}
+	}
+	if first < 0 {
+		return nil
+	}
+	t := f.timers[first]
+	f.timers = slices.Delete(f.timers, first, first+1)
+	return t
+}
+
+// AfterFunc implements [Pacer]: fn runs inside the Advance that passes d, on
+// its goroutine, and then the function of Processed. Of two that are due at
+// once, the one made first runs first.
+func (f *Fake) AfterFunc(d time.Duration, fn func()) (stop func() bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	t := &fakeTimer{at: f.now.Add(max(d, 0)), f: fn}
+	f.timers = append(f.timers, t)
+	return func() bool {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		i := slices.Index(f.timers, t)
+		if i < 0 {
+			return false
+		}
+		f.timers = slices.Delete(f.timers, i, i+1)
+		return true
 	}
 }
 
@@ -151,8 +211,8 @@ func (f *Fake) Keep(d time.Duration) {
 	f.keep = d
 }
 
-// Processed sets a function that Advance calls after each Process, on its
-// goroutine: it waits for what the Process woke, so that nothing it does
+// Processed sets a function that Advance calls after each Process and each
+// function of AfterFunc, on its goroutine: it waits for what the Process woke, so that nothing it does
 // depends on how fast the goroutines run. It may call the streams' methods.
 func (f *Fake) Processed(fn func()) {
 	f.mu.Lock()

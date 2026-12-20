@@ -16,6 +16,7 @@ import (
 	"unsafe"
 	"weak"
 
+	"github.com/kuronosu/tela/internal/audio/link"
 	"github.com/kuronosu/tela/internal/audio/system"
 	"github.com/kuronosu/tela/internal/core"
 )
@@ -33,6 +34,9 @@ type Source struct {
 	name, data string
 	fsys       fs.FS
 	stream     *streamSource
+	// maker decodes the sound of the data instead of the player: that of a
+	// video (package video, through link.With).
+	maker *link.Maker
 }
 
 type sourceKind uint8

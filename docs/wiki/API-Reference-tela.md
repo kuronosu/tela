@@ -28,6 +28,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type CanvasStyle`](#type-canvasstyle)
   - [`type ChangeEvent`](#type-changeevent): [`DefaultPrevented`](#func-changeevent-defaultprevented) · [`PreventDefault`](#func-changeevent-preventdefault) · [`StopPropagation`](#func-changeevent-stoppropagation)
   - [`type Child`](#type-child)
+  - [`type Chroma`](#type-chroma)
   - [`type CloseRequestEvent`](#type-closerequestevent): [`DefaultPrevented`](#func-closerequestevent-defaultprevented) · [`PreventDefault`](#func-closerequestevent-preventdefault)
   - [`type Color`](#type-color): [`Hex`](#func-hex) · [`OKLCH`](#func-oklch) · [`RGB`](#func-rgb) · [`RGBA`](#func-rgba) · [`UseAccentColor`](#func-useaccentcolor) · [`Clamp`](#func-color-clamp) · [`IsFinite`](#func-color-isfinite) · [`IsOpaque`](#func-color-isopaque) · [`MulAlpha`](#func-color-mulalpha) · [`NRGBA8`](#func-color-nrgba8) · [`Premul8`](#func-color-premul8) · [`Premultiplied`](#func-color-premultiplied) · [`String`](#func-color-string) · [`ToOKLCH`](#func-color-tooklch) · [`ToOklab`](#func-color-tooklab) · [`WithAlpha`](#func-color-withalpha)
   - [`type ColorScheme`](#type-colorscheme): [`UseColorScheme`](#func-usecolorscheme) · [`String`](#func-colorscheme-string)
@@ -35,6 +36,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type CompositeOperation`](#type-compositeoperation): [`String`](#func-compositeoperation-string)
   - [`type CompositionEvent`](#type-compositionevent): [`DefaultPrevented`](#func-compositionevent-defaultprevented) · [`PreventDefault`](#func-compositionevent-preventdefault) · [`StopPropagation`](#func-compositionevent-stoppropagation)
   - [`type Context`](#type-context): [`CreateContext`](#func-createcontext) · [`Provider`](#func-context-provider)
+  - [`type D3DTexture`](#type-d3dtexture)
   - [`type DataTransfer`](#type-datatransfer): [`ClearData`](#func-datatransfer-cleardata) · [`Files`](#func-datatransfer-files) · [`Get`](#func-datatransfer-get) · [`GetData`](#func-datatransfer-getdata) · [`HTML`](#func-datatransfer-html) · [`Has`](#func-datatransfer-has) · [`Image`](#func-datatransfer-image) · [`Set`](#func-datatransfer-set) · [`SetData`](#func-datatransfer-setdata) · [`SetDragImage`](#func-datatransfer-setdragimage) · [`SetFiles`](#func-datatransfer-setfiles) · [`SetHTML`](#func-datatransfer-sethtml) · [`SetImage`](#func-datatransfer-setimage) · [`SetText`](#func-datatransfer-settext) · [`Text`](#func-datatransfer-text) · [`Types`](#func-datatransfer-types)
   - [`type DevState`](#type-devstate)
   - [`type Dispatcher`](#type-dispatcher): [`UseReducer`](#func-usereducer) · [`Dispatch`](#func-dispatcher-dispatch)
@@ -98,7 +100,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type TextAlign`](#type-textalign)
   - [`type TextBaseline`](#type-textbaseline)
   - [`type TextMetrics`](#type-textmetrics)
-  - [`type Texture`](#type-texture): [`UseTexture`](#func-usetexture) · [`Device`](#func-texture-device) · [`Import`](#func-texture-import) · [`NextFrame`](#func-texture-nextframe) · [`OnResize`](#func-texture-onresize) · [`Size`](#func-texture-size) · [`Stats`](#func-texture-stats) · [`Submit`](#func-texture-submit) · [`SubmitImage`](#func-texture-submitimage)
+  - [`type Texture`](#type-texture): [`UseTexture`](#func-usetexture) · [`Device`](#func-texture-device) · [`Import`](#func-texture-import) · [`NextFrame`](#func-texture-nextframe) · [`OnResize`](#func-texture-onresize) · [`Size`](#func-texture-size) · [`Stats`](#func-texture-stats) · [`Submit`](#func-texture-submit) · [`SubmitImage`](#func-texture-submitimage) · [`SubmitYUV`](#func-texture-submityuv)
   - [`type TextureBuffer`](#type-texturebuffer): [`Close`](#func-texturebuffer-close)
   - [`type TextureDevice`](#type-texturedevice)
   - [`type TextureFormat`](#type-textureformat)
@@ -116,6 +118,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type WindowHandle`](#type-windowhandle): [`UseWindow`](#func-usewindow) · [`ActiveElement`](#func-windowhandle-activeelement) · [`Close`](#func-windowhandle-close) · [`Destroy`](#func-windowhandle-destroy) · [`Focus`](#func-windowhandle-focus) · [`Hide`](#func-windowhandle-hide) · [`IsZero`](#func-windowhandle-iszero) · [`Maximize`](#func-windowhandle-maximize) · [`Minimize`](#func-windowhandle-minimize) · [`Placement`](#func-windowhandle-placement) · [`SetFullscreen`](#func-windowhandle-setfullscreen) · [`Show`](#func-windowhandle-show) · [`State`](#func-windowhandle-state) · [`ToggleMaximize`](#func-windowhandle-togglemaximize) · [`Unmaximize`](#func-windowhandle-unmaximize)
   - [`type WindowPlacement`](#type-windowplacement)
   - [`type WindowState`](#type-windowstate)
+  - [`type YUVFrame`](#type-yuvframe)
+  - [`type YUVMatrix`](#type-yuvmatrix)
 
 ## Overview
 
@@ -374,6 +378,41 @@ The alignments of [`ElementRef`](#type-elementref).ScrollToIndex. The first and 
 
 ```go
 const (
+    // Chroma420 has Cb and Cr at half the width and half the height of the
+    // picture, rounded up: almost every video. It is the zero Chroma.
+    Chroma420 = core.Chroma420
+    // Chroma422 has them at half the width and the full height.
+    Chroma422 = core.Chroma422
+    // Chroma440 has them at the full width and half the height.
+    Chroma440 = core.Chroma440
+    // Chroma444 has them at the full size.
+    Chroma444 = core.Chroma444
+    // ChromaMono has no chroma: grays, from the Y plane alone.
+    ChromaMono = core.ChromaMono
+)
+```
+
+The chroma layouts of a [`YUVFrame`](#type-yuvframe).
+
+```go
+const (
+    // MatrixAuto, the zero YUVMatrix, is for a stream that does not say:
+    // BT709 for a picture at least 1280 pixels wide or more than 576 tall,
+    // else BT601, as players guess.
+    MatrixAuto = core.MatrixAuto
+    // BT601 is the matrix of standard definition (ITU-R BT.601).
+    BT601 = core.BT601
+    // BT709 is the matrix of high definition (ITU-R BT.709).
+    BT709 = core.BT709
+    // BT2020 is the non-constant luminance matrix of ITU-R BT.2020.
+    BT2020 = core.BT2020
+)
+```
+
+The matrices of a [`YUVFrame`](#type-yuvframe).
+
+```go
+const (
     // WindowMinimize minimizes the window.
     WindowMinimize = core.WindowMinimize
     // WindowMaximize maximizes the window, or restores it when it is
@@ -441,7 +480,8 @@ var (
     // component unmounted, or whose app quit.
     ErrTextureClosed = core.ErrTextureClosed
     // ErrTextureUnsupported is wrapped by the errors of Texture.Import for
-    // memory, formats and modifiers that cannot be shown, by those of
+    // memory, formats and modifiers that cannot be shown (a [D3DTexture]
+    // without Tela's GPU, or of another adapter), by those of
     // Texture.Submit for a buffer that only a GPU which is gone could read,
     // and by that of the fence of [SyncFile] where sync files do not exist.
     ErrTextureUnsupported = core.ErrTextureUnsupported
@@ -3059,6 +3099,38 @@ type Child interface {
 }
 ```
 
+### type Chroma
+
+```go
+type Chroma = core.Chroma
+```
+
+Chroma is the layout of the chroma planes of a [`YUVFrame`](#type-yuvframe).
+
+`Chroma` is an alias of `core.Chroma`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Chroma uint8
+```
+
+```go
+const (
+    // Chroma420 has Cb and Cr at half the width and half the height of the
+    // picture, rounded up: almost every video. It is the zero Chroma.
+    Chroma420 Chroma = iota
+    // Chroma422 has them at half the width and the full height.
+    Chroma422
+    // Chroma440 has them at the full width and half the height.
+    Chroma440
+    // Chroma444 has them at the full size.
+    Chroma444
+    // ChromaMono has no chroma: a picture in grays, of the Y plane alone.
+    ChromaMono
+)
+```
+
+The chroma layouts, as the decoders of video/vp8, vp9 and av1 give them.
+
 ### type CloseRequestEvent
 
 ```go
@@ -3621,6 +3693,84 @@ func (c *Context[T]) Provider(value T, children ...Child) Node
 ```
 
 Provider returns a node that gives value to the UseContext calls of its children's subtrees. It has no box: the children become children of the provider's parent, like a Fragment, and only Key is accepted as a prop.
+
+### type D3DTexture
+
+```go
+type D3DTexture = core.D3DTexture
+```
+
+D3DTexture is memory shared by a Direct3D texture on Windows, to import into a [`Texture`](#type-texture): the NT handle of a Direct3D 11 texture (IDXGIResource1::CreateSharedHandle of a texture made with D3D11_RESOURCE_MISC_SHARED_NTHANDLE and SHARED_KEYEDMUTEX, or SHARED) or of a Direct3D 12 committed resource (ID3D12Device::CreateSharedHandle, in a D3D12_HEAP_FLAG_SHARED heap), its size, its DXGI_FORMAT (B8G8R8A8_UNORM, R8G8B8A8_UNORM or their \_SRGB twins: the bytes are premultiplied sRGB whatever the twin), and the LUID of the adapter it was made on, which must be the one of Texture.Device:
+
+```go
+buf, err := tex.Import(tela.D3DTexture{
+    Handle: uintptr(handle), // IDXGIResource1::CreateSharedHandle
+    Width: 1280, Height: 720,
+    Format:     87, // DXGI_FORMAT_B8G8R8A8_UNORM
+    KeyedMutex: true,
+    Adapter:    tex.Device().LUID, // the D3D11 device was made on it
+})
+```
+
+The texture is a 2D one of one mip level, one array slice and one sample, bound as D3D11_BIND_SHADER_RESOURCE. Width, Height and Format must be its own: Tela cannot check them against it. The handle stays the application's: Import keeps nothing of it, and it may be closed once Import returned; the memory stays imported until the buffer is closed.
+
+Only the GPU that draws the windows reads it (a build with -tags telagpu, and a Vulkan device with VK_KHR_external_memory_win32), sampling it where it lies; an \_SRGB texture is copied once per frame on the GPU. Without that GPU, of another adapter, and on other systems, Import returns an error that wraps [`ErrTextureUnsupported`](#variables): submit pixels with Texture.SubmitImage instead. Import in an effect or a goroutine: the GPU opens with the first window.
+
+With KeyedMutex, Tela acquires the texture's keyed mutex with Key before each of its reads and releases it with Key after them (VK_KHR_win32_keyed_mutex). The application releases it with Key (IDXGIKeyedMutex::ReleaseSync) once it drew the frame, before Submit, and acquires it again only after the frame's Release. Tela's GPU then waits for the application's, and so would the window's frame: the frame's [`Fence`](#type-fence) keeps it from waiting. A texture without a keyed mutex, and a Direct3D 12 resource, needs that Fence: Tela never reads its pixels before it signals. An ID3D11Fence or ID3D12Fence waited with an event does:
+
+```go
+// d3dFence is the event that the fence's SetEventOnCompletion signals
+// at the value that ends the frame.
+type d3dFence windows.Handle
+
+func (f d3dFence) Wait(ctx context.Context) error {
+    for {
+        r, err := windows.WaitForSingleObject(windows.Handle(f), 50)
+        switch {
+        case err != nil:
+            return err
+        case r == windows.WAIT_OBJECT_0:
+            return nil
+        case ctx.Err() != nil:
+            return ctx.Err()
+        }
+    }
+}
+```
+
+`D3DTexture` is an alias of `core.D3DTexture`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type D3DTexture struct {
+    // Handle is the NT handle (a HANDLE) of the shared texture:
+    // IDXGIResource1::CreateSharedHandle of a Direct3D 11 texture, or
+    // ID3D12Device::CreateSharedHandle of a Direct3D 12 committed resource.
+    // It stays the application's: Import keeps nothing of it, and it may be
+    // closed once Import returned.
+    Handle uintptr
+    // D3D12 says that Handle is of a Direct3D 12 resource, which is in
+    // D3D12_RESOURCE_STATE_COMMON when its frames are submitted; otherwise
+    // it is of a Direct3D 11 texture.
+    D3D12 bool
+    // Width and Height are the size of the texture in pixels, and Format its
+    // DXGI_FORMAT: B8G8R8A8_UNORM (87), R8G8B8A8_UNORM (28) or their _SRGB
+    // twins (91, 29).
+    Width, Height int
+    Format        uint32
+    // Opaque says that the alpha of its pixels means nothing: every pixel
+    // is opaque.
+    Opaque bool
+    // KeyedMutex says that the Direct3D 11 texture has a keyed mutex
+    // (D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX): Tela acquires it with Key
+    // before each of its reads and releases it with Key after them.
+    KeyedMutex bool
+    Key        uint64
+    // Adapter is the LUID of the adapter whose device made the texture, in
+    // the layout of TextureDevice.LUID: it must be the LUID of the device
+    // that draws the windows.
+    Adapter [8]byte
+}
+```
 
 ### type DataTransfer
 
@@ -7808,12 +7958,13 @@ type Texture = core.Texture
 
 Texture is a handle on content that the application renders itself, with the graphics API it chooses (a 3D view, a decoded video, a map, an emulator's screen): the application pushes frames to it, and h.Texture shows the latest one as an element. [`UseTexture`](#func-usetexture) returns one; h.Texture has an example.
 
-The application allocates every buffer and draws on its own device; Tela never exposes its own. Pixels are 8-bit RGB in sRGB, with premultiplied alpha, the first row at the top.
+The application allocates every buffer and draws on its own device; Tela never exposes its own. Pixels are 8-bit RGB in sRGB, with premultiplied alpha, the first row at the top, or Y'CbCr planes (SubmitYUV).
 
 Its methods are safe from any goroutine:
 
 - SubmitImage shows an \*image.RGBA, the pixels of a frame drawn by the CPU.
-- Import takes memory of the application's, a [`Dmabuf`](#type-dmabuf) or an [`IOSurface`](#type-iosurface), once per buffer, and Submit shows it as a frame: sampled by the GPU without a copy where Tela draws with one, copied otherwise. Submit's documentation says exactly what happens to a frame that arrives while another is pending: the latest finished frame wins.
+- SubmitYUV shows a [`YUVFrame`](#type-yuvframe), the planes of a video decoder's frame, converted to RGB where they are drawn.
+- Import takes memory of the application's, a [`Dmabuf`](#type-dmabuf), an [`IOSurface`](#type-iosurface) or a [`D3DTexture`](#type-d3dtexture), once per buffer, and Submit shows it as a frame: sampled by the GPU without a copy where Tela draws with one, copied otherwise. Submit's documentation says exactly what happens to a frame that arrives while another is pending: the latest finished frame wins.
 - Size and OnResize give the size in device pixels that a frame should have.
 - NextFrame blocks until the window starts its next frame, to render at its pace.
 - Device says which device to render on, and Stats counts the frames.
@@ -7884,7 +8035,7 @@ fmt.Println(app.PixelAt(80, 40))
 func (x *Texture) Device() TextureDevice
 ```
 
-Device describes the device that draws the app's windows. Without a GPU (a default build, or the CPU rasterizer chosen or fallen back to) it has no identity but MetalRegistryID, and its formats are those Import maps and copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and 'RGBA' on macOS, none on Windows. A GPU that imports nothing (Windows) has its identity alone.
+Device describes the device that draws the app's windows. Without a GPU (a default build, or the CPU rasterizer chosen or fallen back to) it has no identity but MetalRegistryID, and its formats are those Import maps and copies: AR24, XR24, AB24 and XB24 in linear memory on Linux, 'BGRA' and 'RGBA' on macOS, none on Windows. A GPU that imports nothing has its identity alone.
 
 The GPU opens with the first window: call it in an effect or a goroutine, not in a build. The answer changes when the device is lost, or when the GPU failed for every window: ask again when Import or Submit returns an error that wraps ErrTextureUnsupported.
 
@@ -7896,13 +8047,13 @@ func (x *Texture) Import(m TextureMemory) (*TextureBuffer, error)
 
 Import imports memory that the application allocated, to submit it as frames (Submit): once per buffer, not per frame. The memory stays the application's, and Import keeps its own reference to it until the buffer is closed.
 
-A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. The GPU opens with the first window: a buffer imported before, in the first build, stays a mapped one, so import in an effect or a goroutine. An IOSurface is always copied so: no GPU of Tela's draws on macOS.
+A Dmabuf is imported by the GPU that draws the windows when it takes its format and reaches its memory (Device), and its frames are drawn without the CPU. Otherwise a Dmabuf with one linear plane (modifier 0) is mapped, and copied by the CPU for every frame that becomes ready, on a goroutine of Tela's. The GPU opens with the first window: a buffer imported before, in the first build, stays a mapped one, so import in an effect or a goroutine. An IOSurface is always copied so: no GPU of Tela's draws on macOS. A D3DTexture is imported by the GPU alone: without it Import returns an error that wraps ErrTextureUnsupported.
 
 Import may be called from any goroutine, the UI thread included. It waits for the GPU's frame being drawn, if there is one, and for nothing else: not for the UI thread.
 
-A GPU may be lost while the app runs (its driver was reset). Nothing has to be imported again for linear buffers: they are mapped from then on. The others show nothing any more, and Submit returns an error that wraps ErrTextureUnsupported for them: ask Device again, and import buffers of a format it has.
+A GPU may be lost while the app runs (its driver was reset). Nothing has to be imported again for linear buffers: they are mapped from then on. The others, Direct3D textures included, show nothing any more, and Submit returns an error that wraps ErrTextureUnsupported for them: ask Device again, and import buffers of a format it has.
 
-It returns ErrTextureClosed once the component unmounted, an error that wraps ErrTextureUnsupported for memory that cannot be shown, which says what is, and another one for a Dmabuf that is wrong: a plane that ends beyond its descriptor's memory, a stride shorter than a row, a descriptor that is not a dma-buf.
+It returns ErrTextureClosed once the component unmounted, an error that wraps ErrTextureUnsupported for memory that cannot be shown, which says what is, and another one for a Dmabuf that is wrong: a plane that ends beyond its descriptor's memory, a stride shorter than a row, a descriptor that is not a dma-buf. A D3DTexture of another adapter than the device's is ErrTextureUnsupported; its size and format cannot be checked against the texture, and must be right.
 
 #### func (*Texture) NextFrame
 
@@ -7978,6 +8129,20 @@ release (nil for none) is called exactly once, also when SubmitImage returns an 
 
 It returns ErrTextureClosed once the component unmounted, and an error for an image that is nil, empty or shorter than its bounds.
 
+#### func (*Texture) SubmitYUV
+
+```go
+func (x *Texture) SubmitYUV(f YUVFrame, release func()) error
+```
+
+SubmitYUV shows the picture of f, from the next frame of the window on, with the rules of SubmitImage and Submit: it never blocks, the latest finished frame wins, and release, when not nil, is called exactly once, also when SubmitYUV returns an error (see TextureFrame.Release).
+
+With a release the planes are not copied: Tela reads them, and the application must not write to them, until release is called. They are read where they lie: by the GPU, which uploads them and converts each pixel it samples, and by the CPU rasterizer, which converts the frame into pixels of its own the first time it draws it. Without a release the planes are copied before SubmitYUV returns, and f is the application's again.
+
+The conversion is the same on every machine and renderer: chroma upsampled bilinearly from the centre of the pixels it covers, the matrix of ITU-T H.273 in integers, rounded to 8 bits. The R'G'B' values are shown as sRGB, as players do: BT.2020's colors are not mapped to the display's gamut, and no transfer function is converted (no HDR). The frame is opaque.
+
+It returns ErrTextureClosed once the component unmounted, and an error that says what is wrong with a frame of no pixels, a layout, depth or matrix out of range, or a plane too short for its size and stride.
+
 ### type TextureBuffer
 
 ```go
@@ -8029,7 +8194,9 @@ type TextureDevice struct {
     RenderMajor, RenderMinor uint32
     // UUID is the Vulkan device UUID
     // (VkPhysicalDeviceIDProperties.deviceUUID), and LUID the adapter's
-    // locally unique identifier on Windows (its deviceLUID).
+    // locally unique identifier on Windows (its deviceLUID: a Windows LUID,
+    // LowPart then HighPart, little-endian), the adapter a D3DTexture must
+    // be made on (D3DTexture.Adapter).
     UUID [16]byte
     LUID [8]byte
     // MetalRegistryID is the registryID of the Metal device that drives the
@@ -8039,7 +8206,9 @@ type TextureDevice struct {
     // Formats are the formats Texture.Import takes for memory allocated on
     // this device, the preferred ones first, and ForeignFormats those for
     // memory of any other one, which must be memory this device can reach
-    // (system memory) or that can be mapped.
+    // (system memory) or that can be mapped. On Windows Formats are the
+    // DXGI formats of the D3DTextures the device imports, and there are no
+    // ForeignFormats: a texture of another adapter is not imported.
     Formats, ForeignFormats []TextureFormat
 }
 ```
@@ -8050,7 +8219,7 @@ type TextureDevice struct {
 type TextureFormat = core.TextureFormat
 ```
 
-TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM format modifier on Linux, the pixel format of an [`IOSurface`](#type-iosurface) on macOS.
+TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM format modifier on Linux, the pixel format of an [`IOSurface`](#type-iosurface) on macOS, the DXGI_FORMAT of a [`D3DTexture`](#type-d3dtexture) on Windows.
 
 `TextureFormat` is an alias of `core.TextureFormat`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -8058,7 +8227,9 @@ TextureFormat is a pixel format of imported memory: a DRM fourcc and a DRM forma
 type TextureFormat struct {
     // Fourcc is the DRM fourcc, such as 0x34325241 (AR24,
     // DRM_FORMAT_ARGB8888). On macOS it is the pixel format of the
-    // IOSurface, an OSType such as 0x42475241 ('BGRA'), and Modifier is 0.
+    // IOSurface, an OSType such as 0x42475241 ('BGRA'), and on Windows the
+    // DXGI_FORMAT of a D3DTexture, such as 87 (B8G8R8A8_UNORM); Modifier is
+    // then 0.
     Fourcc uint32
     // Modifier is the DRM format modifier; 0 is linear.
     Modifier uint64
@@ -8109,7 +8280,7 @@ type TextureFrame struct {
 type TextureMemory = core.TextureMemory
 ```
 
-TextureMemory is memory that Texture.Import imports: a [`Dmabuf`](#type-dmabuf) on Linux, an [`IOSurface`](#type-iosurface) on macOS. No other type implements it.
+TextureMemory is memory that Texture.Import imports: a [`Dmabuf`](#type-dmabuf) on Linux, an [`IOSurface`](#type-iosurface) on macOS, a [`D3DTexture`](#type-d3dtexture) on Windows. No other type implements it.
 
 `TextureMemory` is an alias of `core.TextureMemory`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -9162,3 +9333,79 @@ type WindowState struct {
     Transparent bool
 }
 ```
+
+### type YUVFrame
+
+```go
+type YUVFrame = core.YUVFrame
+```
+
+YUVFrame is a picture in Y'CbCr planes, the frame of a video decoder, to show with Texture.SubmitYUV: its size, the layout of its chroma planes ([`Chroma`](#type-chroma)), the bits of a sample (8 to 12; above 8, two bytes per sample, little-endian), the planes and their strides, the matrix ([`YUVMatrix`](#type-yuvmatrix)) and the range.
+
+```go
+err := tex.SubmitYUV(tela.YUVFrame{
+    Width: 1920, Height: 1080, // Chroma420, 8 bits
+    Planes: [3][]byte{y, cb, cr},
+    Stride: [3]int{yStride, cStride, cStride},
+    Matrix: tela.BT709,
+}, frame.Release)
+```
+
+Its fields say what the frame's samples mean: Tela converts them the same way on every machine, in the GPU's shader and on the CPU alike (Texture.SubmitYUV).
+
+`YUVFrame` is an alias of `core.YUVFrame`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type YUVFrame struct {
+    // Width and Height are the size of the picture in pixels (luma samples).
+    Width, Height int
+    // Chroma is the layout of the Cb and Cr planes; the zero value is 4:2:0.
+    Chroma Chroma
+    // BitDepth is the bits of a sample, 8 to 12; 0 means 8. Above 8 bits a
+    // sample takes two bytes, little-endian, its value in the low BitDepth
+    // bits (the bits above are ignored), as decoders give them.
+    BitDepth int
+    // Planes are the Y, Cb and Cr planes (Cb and Cr nil for ChromaMono), and
+    // Stride the bytes from a row of a plane to the next; a Stride of 0 means
+    // rows that follow each other without padding.
+    Planes [3][]byte
+    Stride [3]int
+    // Matrix is the matrix of the conversion to RGB.
+    Matrix YUVMatrix
+    // FullRange says the samples span their whole range (0 to 255 at 8 bits),
+    // as JPEG's do, instead of the limited range of video (16 to 235 for Y,
+    // 16 to 240 for Cb and Cr).
+    FullRange bool
+}
+```
+
+### type YUVMatrix
+
+```go
+type YUVMatrix = core.YUVMatrix
+```
+
+YUVMatrix is the matrix that turns the samples of a [`YUVFrame`](#type-yuvframe) into RGB, which a video stream tells (the matrix coefficients of ITU-T H.273).
+
+`YUVMatrix` is an alias of `core.YUVMatrix`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type YUVMatrix uint8
+```
+
+```go
+const (
+    // MatrixAuto, the zero YUVMatrix, is for a stream that does not say:
+    // BT709 for a picture at least 1280 pixels wide or more than 576 tall,
+    // else BT601, as players guess.
+    MatrixAuto YUVMatrix = iota
+    // BT601 is the matrix of standard definition (ITU-R BT.601, SMPTE 170M).
+    BT601
+    // BT709 is the matrix of high definition (ITU-R BT.709).
+    BT709
+    // BT2020 is the non-constant luminance matrix of ITU-R BT.2020.
+    BT2020
+)
+```
+
+The matrices.

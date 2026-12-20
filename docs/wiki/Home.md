@@ -49,7 +49,8 @@ func Counter() tela.Node {
 | [Internationalization](Internationalization) | Message catalogs (ICU), plurals, locale-aware numbers, dates and lists, switching the language at run time |
 | [Icons](Icons) | `h.Icon`, the Lucide set, generating an icon set from SVG files with `tela icons gen`, what icons cost in a binary |
 | [Canvas](Canvas) | `h.Canvas`: the 2D context of a browser's canvas as a Go function, when it draws, `Value`s and `RequestFrame`, colors and fonts from classes, pointer events and hit testing, compositing, and how it differs from the browser, `Texture`, images and icons |
-| [Audio](Audio) | `audio`: `UsePlayer` with HTML's names, a seek bar and volume, sources and formats (WAV, FLAC, MP3, Ogg Vorbis, Opus), media keys and "now playing", synthesizing with `OpenOutput`, recording, devices, testing with a fake sound card, and what is not there (AAC, video, effects) |
+| [Audio](Audio) | `audio`: `UsePlayer` with HTML's names, a seek bar and volume, sources and formats (WAV, FLAC, MP3, Ogg Vorbis, Opus), media keys and "now playing", synthesizing with `OpenOutput`, recording, devices, testing with a fake sound card, and what is not there (AAC, effects) |
+| [Video](Video) | `video`: `UsePlayer` and `View` with HTML's names, the codecs to import, how the frames follow the sound, sources and streams, testing, and what is not there (H.264, captions, fullscreen) |
 | [Kit](Kit) | Ready-made components in the look of shadcn/ui: the shape of a component, controlled and uncontrolled values, trigger slots, customizing with theme tokens, recipes and classes, and every component with an example |
 | [Aria](Aria) | Behavior hooks: press, hover, focus, buttons, checkboxes and switches, and `UseFloating` for popovers, tooltips and menus |
 | [Windows and Desktop](Windows-and-Desktop) | Several windows with `tela.Window`, `UseWindow`, custom title bars, file dialogs, message boxes, notifications, the tray, settings, remembered window placement, app folders, what each platform lacks |
@@ -72,6 +73,7 @@ the aliases for those).
 | `aria` | `github.com/kuronosu/tela/aria` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/aria) | [API-Reference-aria](API-Reference-aria) |
 | `desktop` | `github.com/kuronosu/tela/desktop` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/desktop) | [API-Reference-desktop](API-Reference-desktop) |
 | `audio` | `github.com/kuronosu/tela/audio` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/audio) | [API-Reference-audio](API-Reference-audio) |
+| `video` | `github.com/kuronosu/tela/video` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/video) | [API-Reference-video](API-Reference-video) |
 | `telatest` | `github.com/kuronosu/tela/telatest` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/telatest) | [API-Reference-telatest](API-Reference-telatest) |
 | `kit` | `github.com/kuronosu/tela/kit` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/kit) | [API-Reference-kit](API-Reference-kit) |
 

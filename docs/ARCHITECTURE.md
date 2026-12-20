@@ -72,6 +72,7 @@ Contributions that break these are rejected.
 | `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portal, notifications, tray; ADR-178) and accessibility (AT-SPI) |
 | `github.com/yuin/goldmark` | `kit.Markdown` (ADR-298) |
 | `github.com/pion/opus` | Opus in `audio` (ADR-338) |
+| `github.com/gen2brain/vpx`, `github.com/gen2brain/gav1d` | VP8, VP9 and AV1 in `video` (ADR-341) |
 | `github.com/jezek/xgb` | X11 client; a patched copy of its core, `xproto` and `bigreq` is vendored under `internal/` (ADR-025). XInput2 and XKB are hand-written on its connection |
 
 **Porting code** from projects in §20 is allowed when the license is compatible (MIT, BSD, Apache-2.0, Unlicense). Keep the original copyright notice in the ported file and list it in `THIRD_PARTY.md`.
@@ -123,6 +124,7 @@ Contributions that break these are rejected.
 │                 (ADR-216); the app menu bar, roles (ADR-226)  │
 │                 printing (ADR-327, ADR-328)                   │
 │ audio           Player, streams, now playing (ADR-338)        │
+│ video           Player, frames (ADR-341)                      │
 ├───────────────────────────────────────────────────────────────┤
 │ tela   +   h    Public API: Run, App, Window, hooks │ elements│
 ├───────────────────────────────────────────────────────────────┤
@@ -153,15 +155,15 @@ Contributions that break these are rejected.
 A package may only import lower layers. Order, bottom to top:
 
 ```
-platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → audio → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
+platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → audio → video → update → router → oauth → i18n → aria → kit → telatest → cmd/tela
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
 - Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` for macOS bundles (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, the macOS bindings over purego (ADR-222), `internal/vk`, the Vulkan bindings (ADR-281), and `internal/watch`, the file watcher of stores and `tela dev` (ADR-253, ADR-259)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
-- **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `update`, `router`, `oauth` (ADR-298), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
-- `internal/audio/…` (ADR-338) imports only leaf packages; `audio` and `telatest` import it.
-- `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core` (whose role check reads `internal/semantics`) for their validation functions, type-checks with the standard library, and is used only by `cmd/tela` and by the test that checks `docs/llms.txt` (`internal/gen/llmsdoc`, ADR-177). `internal/gate` (the repository's verification gate, ADR-290) is a `main` package run with `go run`: it imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) that imports only the public packages; nothing in the core module imports it.
+- **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `update`, `router`, `oauth` (ADR-298), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
+- `internal/audio/…` (ADR-338) imports only leaf packages, `internal/video/…` (ADR-341) also those; `audio`, `video` and `telatest` import them.
+- `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core` (whose role check reads `internal/semantics`) for their validation functions, type-checks with the standard library, and is used only by `cmd/tela` and the test of `docs/llms.txt` (`internal/gen/llmsdoc`, ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
 - **Everything else lives in `internal/`** until its API stabilizes. Making a package public needs an ADR.
 
 ### Repository layout
@@ -170,8 +172,9 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 tela/
 ├── tela.go, app.go, hooks.go, node.go, events.go   # package tela
 ├── h/                    # elements and props (designed for dot-import)
-├── desktop/              # OS services: dialogs, tray, notifications, paths, settings store (ADR-178); clipboard, shortcuts, launches, registration, secrets, menus (ADR-213), trash (ADR-216), the app menu bar and roles (ADR-226)
+├── desktop/              # OS services: dialogs, tray, notifications, paths, settings, clipboard, shortcuts, secrets, menus (ADR-178, ADR-213, ADR-216, ADR-226)
 ├── audio/                # sound (ADR-338)
+├── video/                # video (ADR-341)
 ├── router/, oauth/       # navigation, sign-in (ADR-298)
 ├── i18n/                 # message catalogs, plurals, locale formatting (ADR-087)
 │   └── internal/gen/     # go:generate: date and list patterns, week data, number formats and currencies from vendored CLDR JSON
@@ -185,11 +188,12 @@ tela/
 │   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
 │   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, only with the build tag telagpu (ADR-281)
 │   ├── audio/            # codecs, device drivers
+│   ├── video/            # containers (ADR-341)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
 │   ├── text/  canvas/  style/  layout/  anim/  gesture/  semantics/  core/
 │   ├── style/gen/        # go:generate from Tailwind v4 theme (§10)
 │   ├── assets/fonts/     # font files, one package per family (go:embed)
-│   ├── assets/hyphen/    # TeX hyphenation patterns, compiled by go:generate into one package per language, imported only by hyphen/ and tests (ADR-270)
+│   ├── assets/hyphen/    # TeX hyphenation patterns, one package per language (ADR-270)
 │   └── stdfonts/         # the deterministic font set of tests, telatest and cmd/tela (ADR-244)
 ├── cmd/tela/
 ├── fonts/                # opt-in embedded fonts: inter, jetbrainsmono, notoemoji, notoarabic, a serif, standard (ADR-244)
@@ -197,7 +201,7 @@ tela/
 ├── icons/lucide/         # separate module (own go.mod): Lucide as tela.Icon variables (ADR-102)
 ├── looks/               # separate module (own go.mod): platform looks for kit, Windows 11, GNOME, KDE (ADR-197)
 ├── examples/             # full screens: dashboard, login, settings, chat…
-├── site/                 # project website, telaui.dev: Astro + Starlight, own go.mod, built from docs/wiki (ADR-206)
+├── site/                 # telaui.dev: Astro + Starlight, own go.mod, built from docs/wiki (ADR-206)
 └── docs/
 ```
 
@@ -445,8 +449,8 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 - Vulkan (Linux, Windows), Metal (macOS), optional D3D11 (Windows), via purego/syscall.
 - **Opt-in** (ADR-281): compiled only with the tag `telagpu`, chosen at run time with `TELA_RENDERER=cpu|gpu` (the GPU by default under the tag, the CPU rasterizer when no device initializes). Without the tag a Linux binary stays static.
 - **Presenting** (ADR-281): the renderer (`internal/gfx/gpu`, over the Vulkan bindings of the leaf `internal/vk`) draws into images it owns. It reads the damage back into the framebuffer for `Window.Present`, or, on Linux, exports the images as dmabufs for an optional window capability (`zwp_linux_dmabuf_v1`, DRI3 with Present), since Vulkan's own Wayland and XCB surfaces need libwayland and libxcb. Windows presents through a `VK_KHR_win32_surface` swapchain on the HWND (ADR-289), macOS will through a `CAMetalLayer`.
-- **In core** (ADR-284): the Host owns one device and renderer, with a target per window; a frame renders its damage on the GPU and reads it back into the framebuffer. Dmabufs imported into textures are drawn by that device (ADR-316). Any GPU error draws the frame with the CPU rasterizer and leaves the window on it. The GPU is the default on every hardware device, integrated ones included; a software device only with `TELA_RENDERER=gpu` (ADR-288). A window that presents dmabufs gets its frames without a copy, from a swapchain of exported images that receive the damage from the target (ADR-285); a Win32 window is presented through a swapchain on it, whose images receive the damage the same way (ADR-289); the others, transparent windows included, are read back. The GPU keeps filtered backdrops between frames and skips hidden and repeated work (ADR-286).
-- The CPU rasterizer stays the reference for goldens and headless; GPU output is compared with it within a tolerance kept in the comparison test (ADR-282).
+- **In core** (ADR-284): the Host owns one device and renderer, with a target per window; a frame renders its damage on the GPU and reads it back into the framebuffer. Imported dmabufs and Windows Direct3D textures are drawn by that device (ADR-316, ADR-345). Any GPU error draws the frame with the CPU rasterizer and leaves the window on it. The GPU is the default on every hardware device, integrated ones included; a software device only with `TELA_RENDERER=gpu` (ADR-288). A window that presents dmabufs gets its frames without a copy, from a swapchain of exported images that receive the damage from the target (ADR-285); a Win32 window is presented through a swapchain on it, whose images receive the damage the same way (ADR-289); the others, transparent windows included, are read back. The GPU keeps filtered backdrops between frames and skips hidden and repeated work (ADR-286).
+- The CPU rasterizer stays the reference for goldens and headless; GPU output is compared with it within the comparison test's tolerance (ADR-282).
 
 ## 14. Input, events and focus
 

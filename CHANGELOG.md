@@ -20,6 +20,23 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.15] - 2026-12-20
+
+Phase 34: Video (ADR-341 to ADR-345).
+
+### Added
+
+- `Texture.SubmitYUV` shows a video decoder's frame as it comes, in Y'CbCr planes (`tela.YUVFrame`: 4:2:0, 4:2:2, 4:4:0, 4:4:4 or mono, 8 to 12 bits, BT.601, BT.709 or BT.2020, limited or full range), converted to RGB where it is drawn, the same on every machine: in the GPU's shader, or by the CPU rasterizer on every core; `telatest`'s `App.SubmitTextureYUV` submits one (ADR-342).
+- Package `video` (ADR-341): `UsePlayer` plays VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF, with their Opus or Vorbis sound, with the names and rules of HTML's video element and those of `audio.UsePlayer` (`VideoWidth` and `VideoHeight` besides), and `Player.View` shows its frames. The sound is the clock: each frame is shown when the speaker plays its time, late ones are dropped, a seek shows the exact frame also while paused, loops have no gap, and a paused video runs nothing. A video without sound, or without a device, plays on the computer's clock; H.264 and codecs that the app did not import say so in `Err`.
+- `kit.Video`, a player with controls over a `*video.Player` (it takes a `kit.VideoPlayer`, which a `*video.Player` is, so that an app that uses kit but shows no video does not link the decoders): the picture, a big play button, a seek bar and a time that follow the player without building a component on a tick, volume and mute, the window's fullscreen, a buffering indicator, an error panel with "Try again", a bar that hides after 2.5 seconds while it plays (`motion-reduce` aware), a web player's keys (Space/K, arrows, J/L, M, F, Home/End), and the seek bar's `aria-valuetext` in words. The gallery has its page (`examples/kit`).
+- `examples/player` plays video too: one clip of its own (`clips/golden-hour.webm`, made by `gen/video.sh` from ffmpeg's synthetic sources) and the video files that are opened or dropped show their picture with `kit.Video`'s controls; the system's media controls stay the music's, because `audio.UseMediaSession` takes an `*audio.Player`.
+- `telatest`: a video that plays is named by `PendingVideo`.
+- `Texture.Import` takes a `tela.D3DTexture` on Windows: the NT handle of a Direct3D 11 texture or a Direct3D 12 resource (B8G8R8A8 or R8G8B8A8, UNORM or sRGB) of the adapter of `Texture.Device().LUID`, which the GPU samples where it lies, without a copy (sRGB ones are copied once per frame on the GPU), waiting for its keyed mutex or for the frame's `Fence`. It needs `-tags telagpu` and a Vulkan device with `VK_KHR_external_memory_win32`; elsewhere `Import` returns `ErrTextureUnsupported` (ADR-345).
+
+### Changed
+
+- X11 windows are paced at the refresh rate of the monitor they are on, as `FrameEvent.Refresh` reports it, and not at 60 Hz (ADR-343); a 144 Hz monitor gets 144 frames a second. A frame that the timer wakes late no longer delays the next: the interval counts from its deadline.
+
 ## [0.14.14] - 2026-12-19
 
 Phase 33: Audio (ADR-338 to ADR-340).
@@ -1382,7 +1399,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.14...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.15...HEAD
+[0.14.15]: https://github.com/kuronosu/tela/compare/v0.14.14...v0.14.15
 [0.14.14]: https://github.com/kuronosu/tela/compare/v0.14.13...v0.14.14
 [0.14.13]: https://github.com/kuronosu/tela/compare/v0.14.12...v0.14.13
 [0.14.12]: https://github.com/kuronosu/tela/compare/v0.14.11...v0.14.12

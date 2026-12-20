@@ -858,6 +858,30 @@ const (
 	ErrorInvalidDrmFormatModifierPlaneLayoutEXT Result = -1000158000 // VK_ERROR_INVALID_DRM_FORMAT_MODIFIER_PLANE_LAYOUT_EXT
 )
 
+// --- Importing Direct3D textures (ADR-345): VK_KHR_external_memory_win32
+// and VK_KHR_win32_keyed_mutex (vulkan_win32.h). ---
+
+// Names of the extensions of importing Direct3D textures.
+const (
+	KhrExternalMemoryWin32ExtensionName = "VK_KHR_external_memory_win32" // VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME
+	KhrWin32KeyedMutexExtensionName     = "VK_KHR_win32_keyed_mutex"     // VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME
+)
+
+// The structure types of importing Direct3D textures.
+const (
+	StructureTypeImportMemoryWin32HandleInfoKHR       StructureType = 1000073000 // VK_STRUCTURE_TYPE_IMPORT_MEMORY_WIN32_HANDLE_INFO_KHR
+	StructureTypeMemoryWin32HandlePropertiesKHR       StructureType = 1000073002 // VK_STRUCTURE_TYPE_MEMORY_WIN32_HANDLE_PROPERTIES_KHR
+	StructureTypeWin32KeyedMutexAcquireReleaseInfoKHR StructureType = 1000075000 // VK_STRUCTURE_TYPE_WIN32_KEYED_MUTEX_ACQUIRE_RELEASE_INFO_KHR
+)
+
+// The handles of Direct3D textures: the NT handle of a Direct3D 11 texture
+// (IDXGIResource1::CreateSharedHandle) and of a Direct3D 12 committed
+// resource (ID3D12Device::CreateSharedHandle).
+const (
+	ExternalMemoryHandleTypeD3D11Texture  ExternalMemoryHandleTypeFlags = 0x8  // VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT
+	ExternalMemoryHandleTypeD3D12Resource ExternalMemoryHandleTypeFlags = 0x40 // VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT
+)
+
 // --- Presenting to a window (ADR-289): VK_KHR_surface,
 // VK_KHR_win32_surface, VK_KHR_swapchain and VK_KHR_incremental_present. ---
 

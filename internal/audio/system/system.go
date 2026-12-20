@@ -37,6 +37,7 @@ const lingerTime = 10 * time.Second
 type System struct {
 	open   func(app, id string) (device.Driver, error)
 	linger time.Duration
+	pacer  device.Pacer // nil: device.Realtime
 
 	opening sync.Mutex // one at a time
 
@@ -63,7 +64,17 @@ func New(open func(app, id string) (device.Driver, error)) *System {
 func NewTest(f *device.Fake) *System {
 	s := New(func(string, string) (device.Driver, error) { return f, nil })
 	s.test = true
+	s.pacer = f
 	return s
+}
+
+// Pacer is the clock of what runs at the time of the sound without a device:
+// the machine's, or the fake devices' in a test.
+func (s *System) Pacer() device.Pacer {
+	if s.pacer == nil {
+		return device.Realtime
+	}
+	return s.pacer
 }
 
 // None is the System of a tree that nobody will hear: what plays on it waits
@@ -71,15 +82,26 @@ func NewTest(f *device.Fake) *System {
 var None = &System{}
 
 // Process returns the System of the process. In the binary of a test, which
-// must not make a sound, its driver does not open.
-var Process = sync.OnceValue(func() *System {
-	if testBinary() {
-		return New(func(string, string) (device.Driver, error) {
-			return nil, fmt.Errorf("%w: a test plays on no device of the machine; mount the app with telatest, whose App.Audio plays the speakers and the microphone", device.ErrNoDevice)
-		})
-	}
-	return New(auto.Open)
-})
+// must not make a sound, its driver does not open. It is a function and not a
+// sync.OnceValue variable, whose closure an init would make: the drivers are
+// linked only into an app that plays or records.
+func Process() *System {
+	process.once.Do(func() {
+		if testBinary() {
+			process.s = New(func(string, string) (device.Driver, error) {
+				return nil, fmt.Errorf("%w: a test plays on no device of the machine; mount the app with telatest, whose App.Audio plays the speakers and the microphone", device.ErrNoDevice)
+			})
+			return
+		}
+		process.s = New(auto.Open)
+	})
+	return process.s
+}
+
+var process struct {
+	once sync.Once
+	s    *System
+}
 
 // testBinary tells a binary of go test, as core.ReleaseBuild does.
 func testBinary() bool {

@@ -85,6 +85,7 @@ type track struct {
 	loaded    bool
 	onLoad    func() // told once, when the first load ends
 	format    pcm.Format
+	nowhere   bool  // it has no sound: it plays on no device (a silent video)
 	length    int64 // -1 if unknown
 	tags      Tags
 	ended     bool
@@ -96,6 +97,7 @@ type track struct {
 
 	// The stream. Only steer calls its methods, but for Position.
 	out     device.Stream
+	devOut  bool // out is the driver's, which it acquired
 	outConf outConf
 	shape   pcm.Format // of out
 	opens   int        // how many were opened
@@ -267,8 +269,14 @@ func (t *track) State() (system.State, string) {
 	case t.running:
 		s = system.Ending
 	}
+	if m := t.src.maker; m != nil {
+		return s, fmt.Sprintf("a %s of %v", m.Name, t.src)
+	}
 	return s, fmt.Sprintf("a player of %v", t.src)
 }
+
+// Video reports whether the track plays the sound of a video, for telatest.
+func (t *track) Video() bool { return t.src.maker != nil }
 
 // waiting reports whether it should play and has nothing to. t.mu is held.
 func (t *track) waiting() bool {
@@ -426,6 +434,9 @@ func (t *track) load() {
 	t.loaded = true
 	t.decodeErr = nil
 	t.format, t.length, t.tags = f, d.d.Length(), d.Tags()
+	if n, ok := d.d.(interface{ Nowhere() bool }); ok {
+		t.nowhere = n.Nowhere()
+	}
 	if t.streamed() {
 		t.goal = 0
 	}
@@ -657,15 +668,12 @@ func (t *track) buffered() bool {
 	return t.seekTo < 0 && t.loaded && t.cur != nil && t.cur.ready() && !t.cur.over()
 }
 
-// open opens the stream.
+// open opens the stream: one of the driver, or one that plays on no device for
+// what has no sound (a silent video), and for a video that has no device.
 func (t *track) open() error {
 	name, id := t.p.owner.App()
-	drv, err := t.sys.Acquire(name, id)
-	if err != nil {
-		return err
-	}
 	t.mu.Lock()
-	conf, f := t.conf, t.format
+	conf, f, nowhere := t.conf, t.format, t.nowhere
 	asked := conf
 	t.opens++
 	this := t.opens
@@ -674,8 +682,7 @@ func (t *track) open() error {
 	if conf.name == "" {
 		conf.name = t.title()
 	}
-	var out device.Stream
-	out, err = drv.OpenOutput(device.Config{
+	cfg := device.Config{
 		Device: conf.device, Format: f, Latency: conf.latency, Cuts: true,
 		Name: conf.name, App: name, AppID: id,
 		Process: t.process,
@@ -686,14 +693,31 @@ func (t *track) open() error {
 				}
 			})
 		},
-	})
+	}
+	var out device.Stream
+	var err error
+	acquired := false
+	if !nowhere {
+		out, err = t.openDevice(cfg)
+		acquired = err == nil
+		if err != nil && t.src.maker != nil {
+			// A video goes on without its sound, as a browser's does.
+			key := "audio: no device for " + t.src.String()
+			t.p.owner.Warn(key, func() string {
+				return fmt.Sprintf("%s: %s plays without its sound: %v", t.src.maker.Name, t.src, refine(err, false))
+			})
+			nowhere = true
+		}
+	}
+	if nowhere {
+		out, err = device.NewNull(t.sys.Pacer(), cfg)
+	}
 	if err != nil {
-		t.sys.Release()
 		return err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.out, t.outConf, t.shape = out, asked, f
+	t.out, t.devOut, t.outConf, t.shape = out, acquired, asked, f
 	t.given, t.ticks, t.tail, t.cutting, t.byGiven = 0, 0, nil, false, false
 	t.contentAt = math.MaxInt64
 	t.past = make([]float32, f.Frames(t.pastTime())*int64(f.Channels))
@@ -701,6 +725,20 @@ func (t *track) open() error {
 		t.tails[i] = make([]float32, f.Frames(fadeTime)*int64(f.Channels))
 	}
 	return nil
+}
+
+// openDevice opens an output of the driver, which it acquires while it is open.
+func (t *track) openDevice(cfg device.Config) (device.Stream, error) {
+	drv, err := t.sys.Acquire(cfg.App, cfg.AppID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := drv.OpenOutput(cfg)
+	if err != nil {
+		t.sys.Release()
+		return nil, err
+	}
+	return out, nil
 }
 
 // title names the stream in the system's mixer.
@@ -718,7 +756,9 @@ func (t *track) title() string {
 func (t *track) shut() {
 	pos, _, ok := t.out.Position()
 	t.out.Close()
-	t.sys.Release()
+	if t.devOut {
+		t.sys.Release()
+	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if t.running {

@@ -117,6 +117,12 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Trigger`](#type-trigger): [`LoadingTrigger`](#func-loadingtrigger)
   - [`type TriggerFunc`](#type-triggerfunc): [`WithTriggerProps`](#func-triggerfunc-withtriggerprops)
   - [`type Variant`](#type-variant)
+  - [`type Video`](#type-video): [`Build`](#func-video-build)
+  - [`type VideoIcons`](#type-videoicons)
+  - [`type VideoLabels`](#type-videolabels)
+  - [`type VideoPlayer`](#type-videoplayer)
+  - [`type VideoState`](#type-videostate)
+  - [`type VideoStyle`](#type-videostyle)
   - [`type WindowControls`](#type-windowcontrols): [`Build`](#func-windowcontrols-build)
   - [`type WindowControlsStyle`](#type-windowcontrolsstyle)
 
@@ -4368,6 +4374,7 @@ type Style struct {
     Toggle         ToggleStyle
     ToggleGroup    ToggleGroupStyle
     Tooltip        TooltipStyle
+    Video          VideoStyle
     WindowControls WindowControlsStyle
 }
 ```
@@ -6024,6 +6031,200 @@ const TabsLine Variant = "line"
 ```
 
 TabsLine is the Variant of a [`Tabs`](#type-tabs) list that draws no background and underlines the selected tab (shadcn's tabsListVariants "line"). The other variant, Default, is the muted pill.
+
+### type Video
+
+```go
+type Video struct {
+    // Player is the player to show and drive: the *videoCtl of
+    // video.UsePlayer. Required: a nil one panics in dev mode.
+    Player VideoPlayer
+    // Title names the player for assistive technologies ("Video" by
+    // default).
+    Title string
+    // HideDelay is how long the controls stay after the last movement or
+    // key while the video plays: 2.5 seconds by default; a negative value
+    // keeps them always.
+    HideDelay time.Duration
+    // HideFullscreen leaves the fullscreen button and its keys out.
+    HideFullscreen bool
+    // Action is more controls in the bar, before the fullscreen button.
+    Action tela.Component
+    // Labels and Icons replace the texts and the icons.
+    Labels VideoLabels
+    Icons  VideoIcons
+    // Class is added after the recipe's classes to the player's root, except
+    // while it is fullscreen; PictureClass to the picture, BarClass to the control bar.
+    Class, PictureClass, BarClass string
+    // Props are more props for the root element, PictureProps for the
+    // picture: its test ID, an object-cover class, an AriaLabel that names
+    // it for assistive technologies (it says nothing without one).
+    Props, PictureProps tela.Child
+}
+```
+
+Video is a video player with controls: the picture of a video.Player (anything that is a [`VideoPlayer`](#type-videoplayer)), a control bar over it with play and pause, a seek bar, the time, the volume with a mute button and a fullscreen button, a big play button before it starts, a spinner while it waits for data, and a message with a retry button when it does not play. The application makes the player with video.UsePlayer (and imports the codecs it plays, video/codecs for the three) and gives it here; the player's own state drives the controls.
+
+```go
+func Trailer() tela.Node {
+    v := video.UsePlayer(video.Path("clips/trailer.webm"))
+    return kit.Video{Player: v, Title: "Trailer", Class: "max-w-3xl"}
+}
+```
+
+The picture has the video's ratio and the width the Class gives it (w-full by default). The seek bar and the elapsed time follow the player's CurrentTime and Duration without the component being built on each tick, as kit.Slider's ValueSource does: only the knob, the range and the text repaint. Dragging the seek bar shows the dragged time and seeks when the pointer is released (while paused, also every one percent of the way, to show the frames); a key on the knob seeks at once.
+
+The control bar hides after about 2.5 seconds without the pointer moving or a key while the video plays (never while it is paused, the pointer is on the bar or a control is being pressed, or the keyboard focus is on a control: a shortcut's key, with the focus on the player itself, does not keep it), and shows again at any movement, press or key. It fades with a transition, which motion-reduce: turns off.
+
+The keyboard works as in the web's players, anywhere inside the player (a press on the picture focuses it): Space and K play and pause (Space on a button presses it, and on a slider's knob plays), Left and Right seek by 5 seconds, J and L by 10, Up and Down change the volume by 10%, M mutes, F toggles fullscreen, Escape leaves it, Home and End go to the start and the end, and 0 to 9 to that tenth of the video. A press on the picture plays and pauses, and a double press toggles fullscreen.
+
+Fullscreen is the window's: the button asks the OS to make the window fullscreen and the player covers it, whatever the Class says (it is not applied while fullscreen), and the keyboard focus stays in the player until Escape or the button leaves it. A player that goes away while it has the window fullscreen leaves it. The button is left out where the app has no window (tela snapshot), and with HideFullscreen.
+
+Every text and icon can be replaced (Labels, Icons), and the look is Style.Video.
+
+#### func (Video) Build
+
+```go
+func (v Video) Build() tela.Node
+```
+
+Build returns the player.
+
+### type VideoIcons
+
+```go
+type VideoIcons struct {
+    Play, Pause, Replay           tela.Icon
+    Volume, VolumeLow, VolumeMute tela.Icon
+    Fullscreen, ExitFullscreen    tela.Icon
+    Error, Spinner                tela.Icon
+}
+```
+
+VideoIcons are the icons of [`Video`](#type-video); an empty field keeps the Lucide icon.
+
+### type VideoLabels
+
+```go
+type VideoLabels struct {
+    Play, Pause, Replay string
+    Mute, Unmute        string
+    // Volume names the volume slider; Seek the seek bar.
+    Volume, Seek string
+    // Fullscreen and ExitFullscreen name the fullscreen button.
+    Fullscreen, ExitFullscreen string
+    // Buffering is what assistive technologies are told while the video
+    // waits for data.
+    Buffering string
+    // Error is said before the reason a video does not play, and Retry
+    // names the button that tries again.
+    Error, Retry string
+    // Position is how the seek bar says where it is, as its
+    // aria-valuetext; the default is "1 minute 5 seconds of 3 minutes".
+    // total is 0 when the length is not known (a stream, or a video that is
+    // not loaded yet).
+    Position func(elapsed, total float64) string
+}
+```
+
+VideoLabels are the texts of [`Video`](#type-video), in English by default. An empty field keeps its English text: set them to translate the player.
+
+### type VideoPlayer
+
+```go
+type VideoPlayer interface {
+    // State returns the values the controls follow.
+    State() VideoState
+    // View shows the frames: the h.Texture of the player, with the ratio of
+    // the video once it is known, and props after its own.
+    View(props ...tela.Child) tela.Node
+    // Play plays from where it is, or from the start after the end, and
+    // tries again after an error; Toggle pauses what plays and plays what
+    // is paused.
+    Play()
+    Toggle()
+    // Seek goes to a time, in seconds from the start.
+    Seek(seconds float64)
+    // SetVolume sets the volume, from 0 to 1; SetMuted silences the sound
+    // without changing it.
+    SetVolume(v float64)
+    SetMuted(muted bool)
+}
+```
+
+VideoPlayer is what [`Video`](#type-video) needs of a player: a \*video.Player is one. It is an interface so that package kit does not import package video, which would link every audio and video decoder into every app that uses kit, whether it shows a video or not.
+
+### type VideoState
+
+```go
+type VideoState = struct {
+    CurrentTime, Duration *tela.Value[float64]
+    Paused, Ended         *tela.Value[bool]
+    Waiting, Muted        *tela.Value[bool]
+    Volume                *tela.Value[float64]
+    VideoWidth            *tela.Value[int]
+    Err                   *tela.Value[error]
+}
+```
+
+VideoState is the state of a [`VideoPlayer`](#type-videoplayer), as Values that the player sets and [`Video`](#type-video) reads. It is an alias of an unnamed struct type, which video.State is an alias of too: both are the same type, so that neither package imports the other. The fields are those of video.Player, whose documentation says what they mean.
+
+### type VideoStyle
+
+```go
+type VideoStyle struct {
+    // Root is the player: the picture, clipped to its corners, with the
+    // controls over it.
+    Root string
+    // Fullscreen is added to the root while the window shows the video
+    // fullscreen: it covers the window.
+    Fullscreen string
+    // Picture is added to the picture (the h.Texture of Player.View).
+    // PictureFullscreen is added instead of the ratio the video has, while
+    // it is fullscreen: the picture is as large as the window, with bars.
+    Picture, PictureFullscreen string
+    // Surface is the layer over the picture that a press toggles playing
+    // on, and a double press toggles fullscreen. IdleHidden is added to
+    // the root while the controls are hidden during playback: the pointer
+    // is hidden too.
+    Surface, IdleHidden string
+    // Center is the layer that centers the big play button, the spinner of
+    // a video that waits and the picture of a failed one; the pointer goes
+    // through it.
+    Center string
+    // PlayButton is the big play button, over the picture while the video
+    // has not started, and the replay button when it ended. PlayIcon is
+    // its icon's size; Filled is added to the play icon, which is drawn solid.
+    PlayButton, PlayIcon string
+    // Spinner is the buffering indicator.
+    Spinner string
+    // Bar is the control bar at the bottom: a gradient that makes the
+    // controls readable over any picture, which fades away with
+    // BarHidden, added to it while the controls are hidden.
+    Bar, BarHidden string
+    // Row is each row of the bar: the seek bar, then the buttons.
+    Row string
+    // Button is added to each button of the bar; Icon is its icon's size,
+    // and Filled is added to the play and pause icons.
+    Button, Icon, Filled string
+    // Time is the elapsed and total time, in tabular numbers.
+    Time string
+    // Seek is the seek bar's root: its height is its target. SeekTrack,
+    // SeekRange and SeekThumb are added to the slider's track, range and
+    // knob (the active style's Slider is their base).
+    Seek, SeekTrack, SeekRange, SeekThumb string
+    // Volume is the volume slider's root (its width), VolumeTrack,
+    // VolumeRange and VolumeThumb its parts.
+    Volume, VolumeTrack, VolumeRange, VolumeThumb string
+    // ErrorRoot is added to the root while the video does not play, so that
+    // the message and the retry button fit a small picture. Error is the
+    // layer over the video, with ErrorIcon, ErrorText and ErrorButton (a
+    // retry) in it.
+    ErrorRoot, Error, ErrorIcon, ErrorText, ErrorButton string
+}
+```
+
+VideoStyle is the recipe of [`Video`](#type-video). The controls lie over the picture, which is dark whatever the color scheme, so their colors are white and black with an alpha, not tokens; change them here to give the player a look of your own (an accent color for the seek bar's range, say).
 
 ### type WindowControls
 

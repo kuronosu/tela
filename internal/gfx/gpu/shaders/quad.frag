@@ -116,6 +116,9 @@ const uint SEGMENTS_SHIFT = 16u;
 const uint PATTERN = 65536u;
 const uint REPEAT_X = 131072u;
 const uint REPEAT_Y = 262144u;
+// Or, for a DrawImage, that the image is a texture of Y'CbCr planes, which
+// the blur shape's slots describe (yuvTexel).
+const uint YUV = 524288u;
 
 const uint PAINT_IMAGE = 5u;
 const uint PAINT_NEAREST = 6u;
@@ -605,6 +608,69 @@ uvec4 texel8(ivec2 p, ivec2 size) {
     return uvec4(texelFetch(image, clamp(p, ivec2(0), size - 1), 0) * 255.0 + 0.5);
 }
 
+// yuvSample returns the sample at the texel p of a texture of planes: its
+// one or two bytes (R8, R8G8), little-endian, in the bits of mask.
+int yuvSample(ivec2 p, int mask) {
+    ivec2 b = ivec2(texelFetch(image, p, 0).rg * 255.0 + 0.5);
+    return (b.x | (b.y << 8)) & mask;
+}
+
+// yuvChroma returns the sum of the chroma samples of the plane at `at` in
+// the texture: those of columns c0.x and c1.x, rows c0.y and c1.y, with
+// their weights in quarters (w0 + w1 = 4 along each axis).
+int yuvChroma(ivec2 at, ivec2 c0, ivec2 c1, ivec2 w0, ivec2 w1, int mask) {
+    int s = w0.y * yuvSample(at + c0, mask);
+    if (w1.y != 0) {
+        s += w1.y * yuvSample(at + ivec2(c0.x, c1.y), mask);
+    }
+    s *= w0.x;
+    if (w1.x != 0) {
+        int t = w0.y * yuvSample(at + ivec2(c1.x, c0.y), mask);
+        if (w1.y != 0) {
+            t += w1.y * yuvSample(at + c1, mask);
+        }
+        s += w1.x * t;
+    }
+    return s;
+}
+
+// yuvTexel converts the pixel p of a picture in planes, clamped to it, with
+// the integers of gfx.YUV's conversion (internal/gfx/yuv.go), which every
+// term keeps below 2^30: the rasterizer's pixel, to the bit. The slots of
+// SlotYUV (gpu/yuv.go) are in those of the blur shape.
+uvec4 yuvTexel(ivec2 p) {
+    ivec4 dims = ivec4(IT.blur.rect);   // the picture's size, the chroma's
+    ivec4 lay = ivec4(IT.blur.radX);    // Cr's place, layout, mask
+    ivec4 k0 = ivec4(IT.blur.radY);     // Y, RV, GU, GV
+    ivec3 k1 = ivec3(IT.blur.inv.xyz);  // BU, YOffset, COffset
+    p = clamp(p, ivec2(0), dims.xy - 1);
+    int t = k0.x * (yuvSample(p, lay.w) - k1.y) + 524288;
+    if ((lay.z & 4) != 0) {
+        uint v = uint(clamp(t >> 20, 0, 255));
+        return uvec4(v, v, v, 255u);
+    }
+    // Along a halved axis, p lies at chroma coordinate (2p-1)/4 (centred
+    // siting): between floor of that and the next, with weights 4-f and f.
+    ivec2 c0 = p, w1 = ivec2(0);
+    ivec2 q = 2 * p - 1;
+    if ((lay.z & 1) != 0) {
+        c0.x = q.x >> 2;
+        w1.x = q.x & 3;
+    }
+    if ((lay.z & 2) != 0) {
+        c0.y = q.y >> 2;
+        w1.y = q.y & 3;
+    }
+    ivec2 c1 = min(c0 + 1, dims.zw - 1);
+    c0 = max(c0, ivec2(0));
+    ivec2 w0 = 4 - w1;
+    int off = 16 * k1.z;
+    int u = yuvChroma(ivec2(0, dims.y), c0, c1, w0, w1, lay.w) - off;
+    int v = yuvChroma(lay.xy, c0, c1, w0, w1, lay.w) - off;
+    ivec3 rgb = ivec3(t + k0.y * v, t - k0.z * u - k0.w * v, t + k1.x * u) >> 20;
+    return uvec4(uvec3(clamp(rgb, 0, 255)), 255u);
+}
+
 // imageColor samples the batch's image at the image coordinates uv: the
 // pixel that contains the point, or the four around it with weights
 // quantized to 1/256 and summed in integers. A DrawImage (raster's
@@ -613,13 +679,15 @@ uvec4 texel8(ivec2 p, ivec2 size) {
 // where the encoder keeps the taps at -1 or above, and is transparent beyond
 // one that does not, for each of the four pixels.
 vec4 imageColor(vec2 uv, vec2 rel, uint flags, bool nearest) {
-    ivec2 size = textureSize(image, 0);
+    bool yuv = (flags & YUV) != 0u && (flags & PATTERN) == 0u;
+    ivec2 size = yuv ? ivec2(IT.blur.rect.xy) : textureSize(image, 0);
     ivec2 i, j;   // the taps: columns i.x and j.x, rows i.y and j.y,
     uvec2 wi, wj; // and their weights
     if ((flags & PATTERN) == 0u) {
         vec2 lo = IT.paint2.xz, hi = IT.paint2.yw;
         if (nearest) {
-            return texelFetch(image, clamp(ivec2(clamp(floor(uv), lo, hi)), ivec2(0), size - 1), 0);
+            ivec2 p = clamp(ivec2(clamp(floor(uv), lo, hi)), ivec2(0), size - 1);
+            return yuv ? vec4(yuvTexel(p)) / 255.0 : texelFetch(image, p, 0);
         }
         vec2 f = floor(clamp(uv - 0.5, lo, hi) * 256.0);
         i = ivec2(f) >> 8;
@@ -658,6 +726,21 @@ vec4 imageColor(vec2 uv, vec2 rel, uint flags, bool nearest) {
         wi.y = i.y >= 0 && i.y < size.y ? wi.y : 0u;
         wj.x = j.x >= 0 && j.x < size.x ? wj.x : 0u;
         wj.y = j.y >= 0 && j.y < size.y ? wj.y : 0u;
+    }
+    if (yuv) {
+        // The taps of no weight are not converted: a frame drawn at its
+        // size converts one per pixel.
+        uvec4 sum = yuvTexel(i) * (wi.x * wi.y);
+        if (wj.x != 0u) {
+            sum += yuvTexel(ivec2(j.x, i.y)) * (wj.x * wi.y);
+        }
+        if (wj.y != 0u) {
+            sum += yuvTexel(ivec2(i.x, j.y)) * (wi.x * wj.y);
+            if (wj.x != 0u) {
+                sum += yuvTexel(j) * (wj.x * wj.y);
+            }
+        }
+        return vec4((sum + 32768u) >> 16) / 255.0;
     }
     uvec4 sum = texel8(i, size) * (wi.x * wi.y)
               + texel8(ivec2(j.x, i.y), size) * (wj.x * wi.y)
