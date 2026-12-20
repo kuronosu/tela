@@ -100,15 +100,19 @@ type session struct {
 // reel is a video open for its frames.
 type reel struct {
 	gen     int
-	session *session // of a stream
-	ctx     context.Context
-	cancel  context.CancelFunc
-	dmx     media.Demuxer // nil for a stream, whose packets come by feed
-	closer  io.Closer
-	feed    *feed
-	track   media.Track
-	dec     media.Decoder
-	none    bool // there is nothing to show: no video, or it failed
+	session *session // the one when it opened, nil if none was
+	// renew is whether another load of the sound opens it again: that of a
+	// stream, whose packets come from it, and that of a file that could not
+	// be opened (Play after an error).
+	renew  bool
+	ctx    context.Context
+	cancel context.CancelFunc
+	dmx    media.Demuxer // nil for a stream, whose packets come by feed
+	closer io.Closer
+	feed   *feed
+	track  media.Track
+	dec    media.Decoder
+	none   bool // there is nothing to show: no video, or it failed
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -221,7 +225,7 @@ func (e *engine) step() (stay bool) {
 		return false
 	}
 	r := e.r
-	if r != nil && (r.gen != gen || r.feed != nil && r.session != sess) {
+	if r != nil && (r.gen != gen || r.renew && r.session != sess) {
 		e.drop(true)
 		r = nil
 	}
@@ -234,9 +238,9 @@ func (e *engine) step() (stay bool) {
 			return false // a stream's sound has not loaded yet: it wakes the engine
 		}
 		e.r = r
+		e.gate.setOpen(r.none)
 	}
 	if r.none {
-		e.gate.setOpen(true)
 		e.loaded()
 		return false
 	}
@@ -506,14 +510,20 @@ func (r *reel) release() {
 // ---- Opening and closing ----
 
 // open opens the video of src for its frames. It returns nil while a stream's
-// sound has not loaded, and a reel with none set when there is no picture.
-func (e *engine) open(gen int, src audio.Source, sess *session) *reel {
-	r := &reel{gen: gen, clock: -1, showing: -1}
+// sound has not loaded, and a reel with none set when there is no picture,
+// which holds nothing open.
+func (e *engine) open(gen int, src audio.Source, sess *session) (r *reel) {
+	r = &reel{gen: gen, session: sess, clock: -1, showing: -1}
+	defer func() {
+		if r != nil && r.none {
+			r.free()
+		}
+	}()
 	if link.Streamed(src) {
 		if sess == nil || sess.src != src {
 			return nil
 		}
-		r.session = sess
+		r.renew = true
 		if sess.video == nil {
 			r.none = true
 			return r
@@ -523,12 +533,13 @@ func (e *engine) open(gen int, src audio.Source, sess *session) *reel {
 		r.ctx, r.cancel = context.WithCancel(context.Background())
 		rc, err := link.Open(src, r.ctx, e.sys)
 		if err != nil {
-			r.none = true // the sound's load says why
+			// The sound's load says why; once it loads again, so does this.
+			r.none, r.renew = true, true
 			return r
 		}
 		dmx, closer, err := openFile(rc)
 		if err != nil {
-			r.none = true
+			r.none, r.renew = true, true
 			return r
 		}
 		r.dmx, r.closer = dmx, closer
@@ -558,19 +569,9 @@ func (e *engine) open(gen int, src audio.Source, sess *session) *reel {
 // drop closes the reel; clear takes its frame off the texture, for another
 // source.
 func (e *engine) drop(clear bool) {
-	r := e.r
-	e.r = nil
-	if r != nil {
-		r.release()
-		if r.dec != nil {
-			r.dec.Close()
-		}
-		if r.closer != nil {
-			r.closer.Close()
-		}
-		if r.cancel != nil {
-			r.cancel()
-		}
+	if r := e.r; r != nil {
+		e.r = nil
+		r.free()
 	}
 	if clear {
 		if e.showing {
@@ -579,6 +580,23 @@ func (e *engine) drop(clear bool) {
 		}
 		e.width.Set(0)
 		e.height.Set(0)
+	}
+}
+
+// free closes what r holds: its frames, its decoder, its file.
+func (r *reel) free() {
+	r.release()
+	if r.dec != nil {
+		r.dec.Close()
+		r.dec = nil
+	}
+	if r.closer != nil {
+		r.closer.Close()
+		r.closer = nil
+	}
+	r.dmx = nil
+	if r.cancel != nil {
+		r.cancel()
 	}
 }
 
