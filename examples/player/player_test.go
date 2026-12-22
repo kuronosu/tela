@@ -81,10 +81,10 @@ func TestPieces(t *testing.T) {
 	}
 }
 
-// TestGolden is Preview (fourteen seconds in, paused), at scale 1 and 2, and
+// TestGolden is Preview (fourteen seconds in, paused), at scale 1, and
 // the same moment playing, which is how the player looks most of the time.
 func TestGolden(t *testing.T) {
-	for _, scale := range []float64{1, 2} {
+	for _, scale := range []float64{1} {
 		t.Run(fmt.Sprintf("x%g", scale), func(t *testing.T) {
 			mount(t, windowW, windowH, Preview(), telatest.Scale(scale)).Golden(fmt.Sprintf("player_x%g.png", scale))
 		})

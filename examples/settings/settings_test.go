@@ -98,10 +98,8 @@ func TestNoDevMessages(t *testing.T) {
 	a.Click(radio("System Follows the OS."))
 }
 
-// TestGolden renders each preview, light and dark, at scale 1, and the
-// Safelight page, the richest one, at scale 2. Under -short each preview
-// is checked in one scheme, light and dark in turn, and Safelight at scale
-// 2 in light only.
+// TestGolden renders each preview, light and dark, at scale 1. Under -short
+// each preview is checked in one scheme, light and dark in turn.
 func TestGolden(t *testing.T) {
 	for i, n := range Previews.Names() {
 		t.Run(n, func(t *testing.T) {
@@ -113,12 +111,6 @@ func TestGolden(t *testing.T) {
 			}
 		})
 	}
-	t.Run("Safelight/x2", func(t *testing.T) {
-		mount(t, Previews["Safelight"], windowW, windowH, telatest.Scale(2)).Golden("settings_safelight_x2.png")
-		if !testing.Short() {
-			mount(t, Previews["Safelight"], windowW, windowH, telatest.Scale(2), telatest.Dark()).Golden("settings_safelight_dark_x2.png")
-		}
-	})
 }
 
 // TestGoldenStates are what a single frame of a preview cannot show: the

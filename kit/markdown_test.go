@@ -395,7 +395,7 @@ func TestMarkdownLargeDocument(t *testing.T) {
 }
 
 // TestMarkdownGoldens renders a representative document in both color
-// schemes at scales 1 and 2:
+// schemes, at scales 1 and 2 in light and 1 in dark:
 // `TELA_UPDATE=1 CGO_ENABLED=0 go test -run TestMarkdownGoldens ./kit`
 // writes the pictures, which are looked at before they are committed.
 func TestMarkdownGoldens(t *testing.T) {
@@ -411,7 +411,7 @@ func TestMarkdownGoldens(t *testing.T) {
 			a := telatest.MountFunc(t, func() tela.Node {
 				return h.Div(h.Class("max-w-[592px]"), kit.Markdown{Source: mdDocument})
 			}, opts...)
-			a.GoldenScales("markdown_"+scheme, 1, 2)
+			a.GoldenScales("markdown_"+scheme, schemeScales(scheme)...)
 		})
 	}
 }

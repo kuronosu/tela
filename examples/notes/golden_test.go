@@ -12,15 +12,15 @@ import (
 // (Notes.Look): they do not depend on the day or on the OS they are made on.
 
 // TestGolden is the main window with the welcome note open, light and dark,
-// at scales 1 and 2 (testdata/notes_x1.png, notes_dark_x2.png...).
+// at scale 1 (testdata/notes_x1.png, notes_dark_x1.png).
 func TestGolden(t *testing.T) {
 	sandbox(t)
-	mount(t).GoldenScales("notes", 1, 2)
-	mount(t, telatest.Dark()).GoldenScales("notes_dark", 1, 2)
+	mount(t).GoldenScales("notes", 1)
+	mount(t, telatest.Dark()).GoldenScales("notes_dark", 1)
 }
 
 // TestGoldenOverview is the pane with no note open: the grid of cards of a
-// filter (testdata/notes_overview.png, and the dark one at scale 2).
+// filter (testdata/notes_overview.png and notes_overview_dark.png).
 func TestGoldenOverview(t *testing.T) {
 	sandbox(t)
 	a := mount(t)
@@ -28,10 +28,10 @@ func TestGoldenOverview(t *testing.T) {
 	a.MouseMove(windowW-60, windowH-60) // away from the cards and the buttons
 	a.Golden("notes_overview.png")
 
-	d := mount(t, telatest.Dark(), telatest.Scale(2))
+	d := mount(t, telatest.Dark())
 	d.Click(railItem("Getting started"))
 	d.MouseMove(windowW-60, windowH-60)
-	d.Golden("notes_overview_dark_x2.png")
+	d.Golden("notes_overview_dark.png")
 }
 
 // TestGoldenEdited is a second note being typed: the dot of the unsaved

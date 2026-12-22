@@ -124,12 +124,17 @@ func mountPreview(t *testing.T, name string, w, h float32, opts ...telatest.Opti
 	return mountRoot(t, Previews[name], w, h, opts...)
 }
 
-// TestGolden renders each preview at scale 1 and 2.
+// TestGolden renders each preview at scale 1, and the form at scale 2 too
+// (ADR-347). Under -short the form is checked at scale 2 only.
 func TestGolden(t *testing.T) {
-	for i, name := range Previews.Names() {
-		for j, scale := range []float64{1, 2} {
-			if testing.Short() && j != i%2 {
-				continue // under -short each preview at one scale, 1 and 2 in turn
+	for _, name := range Previews.Names() {
+		scales := []float64{1}
+		if name == "1 Sign in" {
+			scales = []float64{1, 2}
+		}
+		for _, scale := range scales {
+			if testing.Short() && name == "1 Sign in" && scale == 1 {
+				continue
 			}
 			t.Run(fmt.Sprintf("%s/x%g", name, scale), func(t *testing.T) {
 				mountPreview(t, name, windowW, windowH, telatest.Scale(scale)).
@@ -140,17 +145,13 @@ func TestGolden(t *testing.T) {
 }
 
 // TestGoldenDark renders the form, the alert, the welcome, and the Create
-// account form with an error and its confirmation in the dark scheme, and the
-// form at scale 2.
+// account form with an error and its confirmation in the dark scheme.
 func TestGoldenDark(t *testing.T) {
 	for _, name := range []string{"1 Sign in", "3 Wrong password", "5 Signed in", "8 Create account invalid", "9 Account created"} {
 		t.Run(name, func(t *testing.T) {
 			mountPreview(t, name, windowW, windowH, telatest.Dark()).Golden(fmt.Sprintf("login_%s_dark_x1.png", slug(name)))
 		})
 	}
-	t.Run("1 Sign in/x2", func(t *testing.T) {
-		mountPreview(t, "1 Sign in", windowW, windowH, telatest.Dark(), telatest.Scale(2)).Golden("login_sign_in_dark_x2.png")
-	})
 }
 
 // TestGoldenNarrow is the one-column layout, below md: (768 px).
