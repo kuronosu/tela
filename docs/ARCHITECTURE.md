@@ -593,7 +593,7 @@ func TestCounter(t *testing.T) {
 }
 ```
 
-- Regenerate goldens with `TELA_UPDATE=1 go test ./...` (ADR-022). On failure, `*_actual.png` and `*_diff.png` are written.
+- Regenerate goldens with `TELA_UPDATE=1 go test ./...` (ADR-022, ADR-346). On failure, `*_actual.png` and `*_diff.png` appear.
 - Controllable clock (`app.Advance(300*time.Millisecond)`) for animations; `NoSettle()` captures their frames: with it, actions, screenshots and the queries (`AriaSnapshot`, `Count`, `Bounds`, `Stats`, `Cursor`) handle only the work due, and only the wait before an action settles fully (ADR-080, ADR-097).
 - **Auto-wait (from Playwright):** actions and expectations wait for pending frames, running animations and `UseAsync` runs to settle (ADR-307) (with a timeout) before acting or asserting; under `NoSettle` an expectation's first try handles only the work due and the clock moves only between failed tries.
 - `app.AriaSnapshot()` returns `tela inspect`'s YAML. `SubmitTexture`, `StepTexture` and `FakeTextureDevice` drive textures (ADR-318); `GoldenPages` and `AnswerPrintDialog` printing (ADR-328); `Audio` sound (ADR-339).

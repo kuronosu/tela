@@ -83,6 +83,12 @@ func Image(t testing.TB, name string, img image.Image, opts ...Option) {
 
 	got := toNRGBA(img)
 	if os.Getenv(UpdateEnv) == "1" {
+		if want, err := readPNG(goldenPath); err == nil && want.Rect == got.Rect && bytes.Equal(want.Pix, got.Pix) {
+			// The same pixels: the file stays as it is, whoever encoded it.
+			removeStale(actualPath, diffPath)
+			t.Logf("golden: %s is unchanged", goldenPath)
+			return
+		}
 		if err := writePNG(goldenPath, got); err != nil {
 			t.Fatalf("golden: cannot write %s: %v", goldenPath, err)
 		}
@@ -249,7 +255,7 @@ func writePNG(path string, img image.Image) error {
 		return err
 	}
 	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
+	if err := encodePNG(&buf, img); err != nil {
 		return err
 	}
 	return os.WriteFile(path, buf.Bytes(), 0o644)
