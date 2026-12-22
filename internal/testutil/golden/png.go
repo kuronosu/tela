@@ -66,11 +66,19 @@ func WritePNG(t testing.TB, path string, img image.Image) {
 	writeEncoded(t, path, img, png.DefaultCompression)
 }
 
-// WriteBestPNG writes img to path with the best compression, for the
-// reference pictures that are committed.
+// WriteBestPNG writes img to path as the goldens are written (a flush after
+// every row, best compression: ADR-346), for the reference pictures that are
+// committed.
 func WriteBestPNG(t testing.TB, path string, img image.Image) {
 	t.Helper()
-	writeEncoded(t, path, img, png.BestCompression)
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := encodePNG(f, img); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func writeEncoded(t testing.TB, path string, img image.Image, level png.CompressionLevel) {
