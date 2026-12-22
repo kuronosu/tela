@@ -316,8 +316,8 @@
 // checked: or an aria-*: variant, [&_svg]: classes are on the icon slot, a
 // has-[>svg]: padding is a Go condition, and a border with no color (shadcn
 // sets the border color of every element in its base layer) is
-// border-border. Every component has a golden image in light and dark at
-// scales 1 and 2 in testdata, and a page in testdata/chromium written with
+// border-border. Every component has a golden image in light at scales 1
+// and 2 and in dark at scale 1 in testdata, and a page in testdata/chromium written with
 // shadcn's markup, rendered by Chromium with Tailwind 4.3.3, which the
 // tests compare with Tela's rendering: boxes to a few hundredths of a pixel
 // and the pixels to the anti-aliasing of text. The color picker has no

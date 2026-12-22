@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Changed
+
+- Goldens are written as PNGs flushed after every row (ADR-346): the same pixels, readable by any decoder, so that git stores a changed golden as a short delta, and `TELA_UPDATE=1` leaves a golden whose pixels did not change as it is. A golden an older version wrote stays as it is until its pixels change.
+
 ## [0.14.15] - 2026-12-20
 
 Phase 34: Video (ADR-341 to ADR-345).

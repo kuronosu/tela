@@ -24,8 +24,8 @@ import (
 // boundary) the compressed bytes of the rows a change does not reach are the
 // same, so the delta is a few rows. Measured on the 774 goldens that ADR-337
 // changed by 17 pixels each: 16 MB a version as written by image/png, 1.6 MB
-// with this encoder, at the same size for a first version (the flush costs
-// 5 bytes a row, the lost matches across rows about as much again).
+// with this encoder; a first version is about 6% larger (the flush costs 5
+// bytes a row, the lost matches across rows about as much again).
 func encodePNG(w io.Writer, src image.Image) error {
 	img := toNRGBA(src)
 	width, height := img.Rect.Dx(), img.Rect.Dy()
@@ -46,7 +46,8 @@ func encodePNG(w io.Writer, src image.Image) error {
 
 	// The filtered rows: a filter byte, then width*bpp bytes, for each of the
 	// five filters; the one with the smallest sum of absolute values (read as
-	// signed bytes) is written, the first on a tie, as image/png chooses.
+	// signed bytes) is written, the first on a tie: the heuristic of image/png,
+	// not its order of tries.
 	stride := width * bpp
 	prev := make([]byte, stride) // the unfiltered row above, zeros above the first
 	cur := make([]byte, stride)
