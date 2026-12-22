@@ -102,8 +102,8 @@ func TestEncodePNGDeterministic(t *testing.T) {
 
 // TestEncodePNGLocalChange is why the encoder exists (ADR-346): a change of
 // one pixel leaves most of the file as it was, so that git stores the new
-// version as a short delta. The rows after the window of deflate (32 KiB, 40
-// rows here) the change can reach encode to the same bytes.
+// version as a short delta. The rows after the window of deflate (32 KiB, about
+// 54 rows of 601 bytes here) the change can reach encode to the same bytes.
 func TestEncodePNGLocalChange(t *testing.T) {
 	const w, h = 200, 300
 	img := noisyImage(w, h, true)

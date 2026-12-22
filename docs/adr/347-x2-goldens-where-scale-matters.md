@@ -11,7 +11,7 @@
 
 ## Why
 
-The 330 `_x2` goldens were 39 MB of the 109 MB at the tip and 148 MB of 364 MB of PNG in the history. The examples' windows were 31 files, 12 MB at the tip and 84 MB of history, because a design change redoes files of 1 MB, and they compose components whose `_x2` (kit, raster, text) is checked where it is made. In the history an `_x2` changed without its `_x1` in 13 commits, almost all in the rasterizer, text and core goldens, which stay.
+The 330 `_x2` goldens were 39 MB of the 109 MB at the tip and 148 MB of 364 MB of PNG in the history. The examples' windows were 31 files, 12 MB at the tip and 84 MB of history, because a design change redoes files of 1 MB, and they compose components whose `_x2` (kit, raster, text) is checked where it is made. In the history an `_x2` changed without its `_x1` in 8 to 16 commits, depending on how they are counted: partial `-short` regenerations of kit's and the examples' goldens as much as the rasterizer, text and core goldens, which stay.
 
 ## Changes
 
