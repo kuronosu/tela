@@ -294,7 +294,7 @@ func TestMenubarAccessKeysGolden(t *testing.T) {
 		app := telatest.MountFunc(t, page, opts...)
 		app.Press("Alt+e")
 		app.ExpectFocused(barItem("Undo"))
-		app.GoldenScales("menubar_access_keys_"+scheme, 1, 2)
+		app.GoldenScales("menubar_access_keys_"+scheme, schemeScales(scheme)...)
 	}
 }
 

@@ -28,9 +28,10 @@ import (
 // of its registry (the pinned commit, kit.ShadcnCommit). Both are shown in
 // a light panel and in a dark one. A sheet is used three ways:
 //
-//   - sheet.golden: the sheet in light and in dark, at scales 1 and 2, as
-//     testdata/<name>_{light,dark}_x{1,2}.png (look at them: the goldens are
-//     how the look is reviewed);
+//   - sheet.golden: the sheet in light at scales 1 and 2 and in dark at
+//     scale 1, as testdata/<name>_{light_x1,light_x2,dark_x1}.png (look at
+//     them: the goldens are how the look is reviewed; the scheme and the scale
+//     do not depend on each other, ADR-347);
 //   - sheet.chromium: the sheet against Chromium. With TELA_CHROMIUM=1 it
 //     writes the page, compiles its CSS with the Tailwind CLI 4.3.3
 //     (TELA_TAILWIND=/path/to/node_modules/.bin/tailwindcss) and takes
@@ -53,7 +54,7 @@ import (
 //
 // TELA_CHROMIUM_DUMP=dir writes Tela's rendering of every sheet there.
 //
-// Under -short, sheet.golden checks light at scale 1 and dark at scale 2,
+// Under -short, sheet.golden checks light at scale 2 and dark at scale 1,
 // and sheet.chromium compares each sheet at one scale (shortScaleIndex).
 //
 // The tests run in parallel (t.Parallel), except those that set i18n's
@@ -243,21 +244,34 @@ func (s *sheet) heights(t testing.TB) (light, dark int) {
 	return light, dark
 }
 
-// golden checks the sheet's golden images: light and dark, scales 1 and 2.
+// schemeScales are the display scales a golden is checked at in a color
+// scheme: light at 1 and 2, dark at 1 (ADR-347).
+func schemeScales(scheme string) []float64 {
+	if scheme == "dark" {
+		return []float64{1}
+	}
+	return []float64{1, 2}
+}
+
+// golden checks the sheet's golden images: light at scales 1 and 2, dark at
+// scale 1 (ADR-347).
 func (s *sheet) golden(t *testing.T) {
 	t.Helper()
 	w := s.pageWidth()
 	light, _ := s.heights(t)
-	schemes, scales := []string{"light", "dark"}, []float64{1, 2}
+	schemes := []string{"light", "dark"}
 	if s.rtl {
-		schemes, scales = schemes[:1], scales[:1]
+		schemes = schemes[:1]
 	}
-	for i, scheme := range schemes {
-		scales := scales
-		if testing.Short() && len(scales) > 1 {
-			// Under -short, light at scale 1 and dark at scale 2: both
-			// schemes and both scales, half the goldens.
-			scales = scales[i%len(scales) : i%len(scales)+1]
+	for _, scheme := range schemes {
+		scales := []float64{1}
+		if scheme == "light" && !s.rtl {
+			scales = []float64{1, 2}
+			if testing.Short() {
+				// Under -short, light at scale 2 and dark at scale 1: both
+				// schemes and both scales, half the goldens.
+				scales = scales[1:]
+			}
 		}
 		opts := []telatest.Option{telatest.Size(float32(w), float32(light)), telatest.Theme(s.themeOf()),
 			telatest.RootClass("bg-background text-foreground")}

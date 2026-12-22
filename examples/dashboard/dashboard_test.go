@@ -77,21 +77,25 @@ func TestNoDevMessages(t *testing.T) {
 }
 
 // TestGolden is the overview (the "1 Overview" preview, with the peak's
-// tooltip open) in light and dark, at scale 1 and 2. Under -short it is
-// light at scale 1 and dark at scale 2: both schemes, both scales.
+// tooltip open) in light at scales 1 and 2 and in dark at scale 1 (ADR-347).
+// Under -short it is light at scale 2 and dark at scale 1: both schemes,
+// both scales.
 func TestGolden(t *testing.T) {
 	t.Parallel()
-	for i, sc := range schemes {
-		for j, scale := range []float64{1, 2} {
-			if testing.Short() && i != j {
-				continue
-			}
-			t.Run(fmt.Sprintf("%s_x%g", sc, scale), func(t *testing.T) {
-				a := mountPreview(t, "1 Overview", append(scheme(sc), telatest.Scale(scale))...)
-				a.ExpectCount(telatest.ByRole("tooltip", "$7,710 · peak"), 1)
-				a.Golden(fmt.Sprintf("overview_%s_x%g.png", sc, scale))
-			})
+	for _, c := range []struct {
+		sc    string
+		scale float64
+		short bool // checked under -short too
+	}{{"light", 1, false}, {"light", 2, true}, {"dark", 1, true}} {
+		if testing.Short() && !c.short {
+			continue
 		}
+		sc, scale := c.sc, c.scale
+		t.Run(fmt.Sprintf("%s_x%g", sc, scale), func(t *testing.T) {
+			a := mountPreview(t, "1 Overview", append(scheme(sc), telatest.Scale(scale))...)
+			a.ExpectCount(telatest.ByRole("tooltip", "$7,710 · peak"), 1)
+			a.Golden(fmt.Sprintf("overview_%s_x%g.png", sc, scale))
+		})
 	}
 }
 

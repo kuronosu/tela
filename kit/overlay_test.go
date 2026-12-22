@@ -50,7 +50,8 @@ func pageUnder(over ...tela.Child) func() tela.Node {
 }
 
 // openGolden checks the window with an overlay open: the whole window in
-// light and dark at scales 1 and 2, testdata/<name>_open_<scheme>_x<scale>.png.
+// light at scales 1 and 2 and dark at scale 1 (schemeScales),
+// testdata/<name>_open_<scheme>_x<scale>.png.
 // open is called with the mounted app, to open the overlay when it is not
 // open by default.
 func openGolden(t *testing.T, name string, w, hgt float32, page func() tela.Node, open func(*telatest.App)) {
@@ -64,7 +65,7 @@ func openGolden(t *testing.T, name string, w, hgt float32, page func() tela.Node
 		if open != nil {
 			open(app)
 		}
-		app.GoldenScales(fmt.Sprintf("%s_open_%s", name, scheme), 1, 2)
+		app.GoldenScales(fmt.Sprintf("%s_open_%s", name, scheme), schemeScales(scheme)...)
 	}
 }
 

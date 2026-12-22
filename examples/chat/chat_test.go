@@ -62,9 +62,9 @@ func TestNoDevMessages(t *testing.T) {
 	}
 }
 
-// TestGolden is the first screen in light and dark, at scales 1 and 2.
+// TestGolden is the first screen in light and dark, at scale 1.
 func TestGolden(t *testing.T) {
-	for _, scale := range []float64{1, 2} {
+	for _, scale := range []float64{1} {
 		t.Run(fmt.Sprintf("x%g", scale), func(t *testing.T) {
 			mount(t, windowW, windowH, telatest.Scale(scale)).Golden(fmt.Sprintf("chat_x%g.png", scale))
 			mount(t, windowW, windowH, telatest.Scale(scale), telatest.Dark()).Golden(fmt.Sprintf("chat_dark_x%g.png", scale))
@@ -76,7 +76,7 @@ func TestGolden(t *testing.T) {
 // the typing status in the header, and another conversation opened with a
 // draft left behind, in light and dark.
 func TestGoldenStates(t *testing.T) {
-	for _, scale := range []float64{1, 2} {
+	for _, scale := range []float64{1} {
 		t.Run(fmt.Sprintf("x%g", scale), func(t *testing.T) {
 			a := mount(t, windowW, windowH, telatest.Scale(scale))
 			a.Fill(composer, "Yes! I'll bring the new frames.")

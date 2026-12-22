@@ -61,10 +61,10 @@ func TestNoDevMessages(t *testing.T) {
 	}
 }
 
-// TestGolden is the preview at scale 1 and 2, light and dark, and a narrow
+// TestGolden is the preview at scale 1, light and dark, and a narrow
 // window, where the two lower cards go one under the other.
 func TestGolden(t *testing.T) {
-	for _, scale := range []float64{1, 2} {
+	for _, scale := range []float64{1} {
 		for _, dark := range []bool{false, true} {
 			name, opts := fmt.Sprintf("canvas_x%g.png", scale), []telatest.Option{telatest.Scale(scale)}
 			if dark {

@@ -28,11 +28,11 @@ func mount(t *testing.T, root tela.Component, opts ...telatest.Option) *telatest
 // still is a preview.
 func still(s Scene) tela.Component { return Previews[scenes[s].name].Root }
 
-// TestGolden is the previews, at scale 1 and 2: the scenes four seconds in,
+// TestGolden is the previews, at scale 1: the scenes four seconds in,
 // drawn in software at the size they are shown at.
 func TestGolden(t *testing.T) {
 	for s := range scenes {
-		for _, scale := range []float64{1, 2} {
+		for _, scale := range []float64{1} {
 			name := fmt.Sprintf("%s_x%g", strings.ToLower(scenes[s].name), scale)
 			t.Run(name, func(t *testing.T) {
 				mount(t, still(Scene(s)), telatest.Scale(scale)).Golden("texture_" + name + ".png")

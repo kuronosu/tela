@@ -122,7 +122,7 @@ func TestTableStickySheet(t *testing.T) {
 			})
 		}, opts...)
 		app.Scroll(telatest.ByTestID("s-table"), 150, 100)
-		app.GoldenScales("table_sticky_"+sc, 1, 2)
+		app.GoldenScales("table_sticky_"+sc, schemeScales(sc)...)
 	}
 }
 

@@ -301,7 +301,7 @@ func TestTableVirtualGolden(t *testing.T) {
 		app.Scroll(telatest.ByTestID("v-r0c0"), 0, 1000*37)
 		app.MouseMove(2, 2)
 		app.Advance(2 * time.Second) // the scrollbar fades
-		app.GoldenScales("table_virtual_"+sc, 1, 2)
+		app.GoldenScales("table_virtual_"+sc, schemeScales(sc)...)
 	}
 }
 
@@ -415,6 +415,6 @@ func TestTableVirtualClassicScrollbarsGolden(t *testing.T) {
 		app.Scroll(telatest.ByTestID("v-r0c0"), 0, 1000*37)
 		app.MouseMove(2, 2)
 		app.Advance(2 * time.Second)
-		app.GoldenScales("table_virtual_classic_"+sc, 1, 2)
+		app.GoldenScales("table_virtual_classic_"+sc, schemeScales(sc)...)
 	}
 }

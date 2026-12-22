@@ -599,7 +599,7 @@ The class strings are shadcn/ui's own, from the pinned commit
 (`kit.ShadcnCommit`), with the translations Tela needs (`data-[state=checked]:`
 is `checked:` or an `aria-*:` variant, `[&_svg]:` classes sit on the icon slot, a
 border with no color is `border-border`). Every component has a golden image in
-light and dark at scales 1 and 2, and a page written with shadcn's markup,
+light at scales 1 and 2 and in dark at scale 1, and a page written with shadcn's markup,
 rendered by Chromium with Tailwind 4.3.3, that the tests compare with Tela's
 rendering: boxes to a few hundredths of a pixel and the pixels to the
 anti-aliasing of text.

@@ -609,5 +609,5 @@ func TestSaveShortcut(t *testing.T) {
 
 Write one test per behavior, and use `telatest.Dev()` so mistakes the
 framework would only report fail the test. The `examples/` directory has
-complete suites: goldens at scale 1 and 2, aria snapshots, interaction tests
+complete suites: goldens at scale 1 (and 2 for a few scenes), aria snapshots, interaction tests
 and, for `counter`, a comparison with Chromium.
