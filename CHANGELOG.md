@@ -20,9 +20,15 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.16] - 2026-12-22
+
+A smaller download (ADR-346 to ADR-349). v0.14.14 and v0.14.15 were never published: this version carries their changes.
+
 ### Changed
 
 - Goldens are written as PNGs flushed after every row (ADR-346): the same pixels, readable by any decoder, so that git stores a changed golden as a short delta, and `TELA_UPDATE=1` leaves a golden whose pixels did not change as it is. A golden an older version wrote stays as it is until its pixels change.
+- `go get` no longer downloads Tela's test data and the images of its documentation: they are left out of the module zip, which was 113 MB in v0.14.13 (ADR-348). Tela's own tests need a clone of the repository; `docs/llms.txt` is still in the module.
+- The repository's history was rewritten without old goldens, so a clone weighs 117 MiB: clone it again. The tags up to v0.14.15 moved to `refs/archive/tags/`; the published versions still download through the Go proxy, not with `GOPROXY=direct` (ADR-349).
 
 ## [0.14.15] - 2026-12-20
 
@@ -1403,57 +1409,58 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.15...HEAD
-[0.14.15]: https://github.com/kuronosu/tela/compare/v0.14.14...v0.14.15
-[0.14.14]: https://github.com/kuronosu/tela/compare/v0.14.13...v0.14.14
-[0.14.13]: https://github.com/kuronosu/tela/compare/v0.14.12...v0.14.13
-[0.14.12]: https://github.com/kuronosu/tela/compare/v0.14.11...v0.14.12
-[0.14.11]: https://github.com/kuronosu/tela/compare/v0.14.10...v0.14.11
-[0.14.10]: https://github.com/kuronosu/tela/compare/v0.14.9...v0.14.10
-[0.14.9]: https://github.com/kuronosu/tela/compare/v0.14.8...v0.14.9
-[0.14.8]: https://github.com/kuronosu/tela/compare/v0.14.7...v0.14.8
-[0.14.7]: https://github.com/kuronosu/tela/compare/v0.14.6...v0.14.7
-[0.14.6]: https://github.com/kuronosu/tela/compare/v0.14.5...v0.14.6
-[0.14.5]: https://github.com/kuronosu/tela/compare/v0.14.4...v0.14.5
-[0.14.4]: https://github.com/kuronosu/tela/compare/v0.14.3...v0.14.4
-[0.14.3]: https://github.com/kuronosu/tela/compare/v0.14.2...v0.14.3
-[0.14.2]: https://github.com/kuronosu/tela/compare/v0.14.1...v0.14.2
-[0.14.1]: https://github.com/kuronosu/tela/compare/v0.14.0...v0.14.1
-[0.14.0]: https://github.com/kuronosu/tela/compare/v0.13.7...v0.14.0
-[0.13.7]: https://github.com/kuronosu/tela/compare/v0.13.6...v0.13.7
-[0.13.6]: https://github.com/kuronosu/tela/compare/v0.13.5...v0.13.6
-[0.13.5]: https://github.com/kuronosu/tela/compare/v0.13.4...v0.13.5
-[0.13.4]: https://github.com/kuronosu/tela/compare/v0.13.3...v0.13.4
-[0.13.3]: https://github.com/kuronosu/tela/compare/v0.13.2...v0.13.3
-[0.13.2]: https://github.com/kuronosu/tela/compare/v0.13.1...v0.13.2
-[0.13.1]: https://github.com/kuronosu/tela/compare/v0.13.0...v0.13.1
-[0.13.0]: https://github.com/kuronosu/tela/compare/v0.12.6...v0.13.0
-[0.12.6]: https://github.com/kuronosu/tela/compare/v0.12.5...v0.12.6
-[0.12.5]: https://github.com/kuronosu/tela/compare/v0.12.4...v0.12.5
-[0.12.4]: https://github.com/kuronosu/tela/compare/v0.12.3...v0.12.4
-[0.12.3]: https://github.com/kuronosu/tela/compare/v0.12.2...v0.12.3
-[0.12.2]: https://github.com/kuronosu/tela/compare/v0.12.1...v0.12.2
-[0.12.1]: https://github.com/kuronosu/tela/compare/v0.12.0...v0.12.1
-[0.12.0]: https://github.com/kuronosu/tela/compare/v0.11.0...v0.12.0
-[0.11.0]: https://github.com/kuronosu/tela/compare/v0.10.4...v0.11.0
-[0.10.4]: https://github.com/kuronosu/tela/compare/v0.10.3...v0.10.4
-[0.10.3]: https://github.com/kuronosu/tela/compare/v0.10.2...v0.10.3
-[0.10.2]: https://github.com/kuronosu/tela/compare/v0.10.1...v0.10.2
-[0.10.1]: https://github.com/kuronosu/tela/compare/v0.10.0...v0.10.1
-[0.10.0]: https://github.com/kuronosu/tela/compare/v0.9.2...v0.10.0
-[0.9.2]: https://github.com/kuronosu/tela/compare/v0.9.1...v0.9.2
-[0.9.1]: https://github.com/kuronosu/tela/compare/v0.9.0...v0.9.1
-[0.9.0]: https://github.com/kuronosu/tela/compare/v0.8.2...v0.9.0
-[0.8.2]: https://github.com/kuronosu/tela/compare/v0.8.1...v0.8.2
-[0.8.1]: https://github.com/kuronosu/tela/compare/v0.8.0...v0.8.1
-[0.8.0]: https://github.com/kuronosu/tela/compare/v0.7.0...v0.8.0
-[0.7.0]: https://github.com/kuronosu/tela/compare/v0.6.0...v0.7.0
-[0.6.0]: https://github.com/kuronosu/tela/compare/v0.5.2...v0.6.0
-[0.5.2]: https://github.com/kuronosu/tela/compare/v0.5.1...v0.5.2
-[0.5.1]: https://github.com/kuronosu/tela/compare/v0.5.0...v0.5.1
-[0.5.0]: https://github.com/kuronosu/tela/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/kuronosu/tela/compare/v0.3.1...v0.4.0
-[0.3.1]: https://github.com/kuronosu/tela/compare/v0.3.0...v0.3.1
-[0.3.0]: https://github.com/kuronosu/tela/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/kuronosu/tela/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/kuronosu/tela/releases/tag/v0.1.0
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.16...HEAD
+[0.14.16]: https://github.com/kuronosu/tela/commits/v0.14.16
+[0.14.15]: https://github.com/kuronosu/tela/compare/9badcf5311a5...415af14a5c54
+[0.14.14]: https://github.com/kuronosu/tela/compare/50ecf0f4e40f...9badcf5311a5
+[0.14.13]: https://github.com/kuronosu/tela/compare/27d2f11f3fca...50ecf0f4e40f
+[0.14.12]: https://github.com/kuronosu/tela/compare/8c28d0fd6b91...27d2f11f3fca
+[0.14.11]: https://github.com/kuronosu/tela/compare/9140a8594604...8c28d0fd6b91
+[0.14.10]: https://github.com/kuronosu/tela/compare/522c5df78b18...9140a8594604
+[0.14.9]: https://github.com/kuronosu/tela/compare/f7d79ada4906...522c5df78b18
+[0.14.8]: https://github.com/kuronosu/tela/compare/5ecb0ab8c297...f7d79ada4906
+[0.14.7]: https://github.com/kuronosu/tela/compare/e233d6414e47...5ecb0ab8c297
+[0.14.6]: https://github.com/kuronosu/tela/compare/9dbd637e1840...e233d6414e47
+[0.14.5]: https://github.com/kuronosu/tela/compare/0a90cc8fd6d1...9dbd637e1840
+[0.14.4]: https://github.com/kuronosu/tela/compare/0763f99791f6...0a90cc8fd6d1
+[0.14.3]: https://github.com/kuronosu/tela/compare/94448c484a02...0763f99791f6
+[0.14.2]: https://github.com/kuronosu/tela/compare/6adb3f7b5b77...94448c484a02
+[0.14.1]: https://github.com/kuronosu/tela/compare/b61ab4ba7c08...6adb3f7b5b77
+[0.14.0]: https://github.com/kuronosu/tela/compare/69f32afad63e...b61ab4ba7c08
+[0.13.7]: https://github.com/kuronosu/tela/compare/bd13f319e6f5...69f32afad63e
+[0.13.6]: https://github.com/kuronosu/tela/compare/6ca765eec581...bd13f319e6f5
+[0.13.5]: https://github.com/kuronosu/tela/compare/31942eed7490...6ca765eec581
+[0.13.4]: https://github.com/kuronosu/tela/compare/f83006ad72e0...31942eed7490
+[0.13.3]: https://github.com/kuronosu/tela/compare/0b9079dc5607...f83006ad72e0
+[0.13.2]: https://github.com/kuronosu/tela/compare/1c6fdd344ef8...0b9079dc5607
+[0.13.1]: https://github.com/kuronosu/tela/compare/762599617ea9...1c6fdd344ef8
+[0.13.0]: https://github.com/kuronosu/tela/compare/02a7f3451f58...762599617ea9
+[0.12.6]: https://github.com/kuronosu/tela/compare/1fdb385c0866...02a7f3451f58
+[0.12.5]: https://github.com/kuronosu/tela/compare/d0e4da8d6d01...1fdb385c0866
+[0.12.4]: https://github.com/kuronosu/tela/compare/064c17e2607d...d0e4da8d6d01
+[0.12.3]: https://github.com/kuronosu/tela/compare/8b591f6d4334...064c17e2607d
+[0.12.2]: https://github.com/kuronosu/tela/compare/5cbc6f8c238e...8b591f6d4334
+[0.12.1]: https://github.com/kuronosu/tela/compare/67d482501a75...5cbc6f8c238e
+[0.12.0]: https://github.com/kuronosu/tela/compare/b6b81799732c...67d482501a75
+[0.11.0]: https://github.com/kuronosu/tela/compare/6df200aba3bf...b6b81799732c
+[0.10.4]: https://github.com/kuronosu/tela/compare/aa3d4166baf5...6df200aba3bf
+[0.10.3]: https://github.com/kuronosu/tela/compare/af9d1a17fed2...aa3d4166baf5
+[0.10.2]: https://github.com/kuronosu/tela/compare/deb534e2d554...af9d1a17fed2
+[0.10.1]: https://github.com/kuronosu/tela/compare/c094ab48460f...deb534e2d554
+[0.10.0]: https://github.com/kuronosu/tela/compare/27fc71120919...c094ab48460f
+[0.9.2]: https://github.com/kuronosu/tela/compare/35a6450ea361...27fc71120919
+[0.9.1]: https://github.com/kuronosu/tela/compare/3f3db9457cd6...35a6450ea361
+[0.9.0]: https://github.com/kuronosu/tela/compare/f116cab5dd62...3f3db9457cd6
+[0.8.2]: https://github.com/kuronosu/tela/compare/e27ad7c2df3c...f116cab5dd62
+[0.8.1]: https://github.com/kuronosu/tela/compare/92afd5b34be2...e27ad7c2df3c
+[0.8.0]: https://github.com/kuronosu/tela/compare/bc1f753340c7...92afd5b34be2
+[0.7.0]: https://github.com/kuronosu/tela/compare/d8cd2787b3e8...bc1f753340c7
+[0.6.0]: https://github.com/kuronosu/tela/compare/98b19f8a3cac...d8cd2787b3e8
+[0.5.2]: https://github.com/kuronosu/tela/compare/dc43ae2e4a6c...98b19f8a3cac
+[0.5.1]: https://github.com/kuronosu/tela/compare/8a4bf5d5df00...dc43ae2e4a6c
+[0.5.0]: https://github.com/kuronosu/tela/compare/924310601c7e...8a4bf5d5df00
+[0.4.0]: https://github.com/kuronosu/tela/compare/098ce31c59a0...924310601c7e
+[0.3.1]: https://github.com/kuronosu/tela/compare/fc44fd2ce0e1...098ce31c59a0
+[0.3.0]: https://github.com/kuronosu/tela/compare/2d5e5ade4e42...fc44fd2ce0e1
+[0.2.0]: https://github.com/kuronosu/tela/compare/62f7226b7219...2d5e5ade4e42
+[0.1.0]: https://github.com/kuronosu/tela/commit/62f7226b7219
