@@ -12,14 +12,9 @@ func sortFunc[T any](s []T, less func(a, b *T) bool) {
 	}
 	for ; gap > 0; gap /= 3 {
 		for i := gap; i < len(s); i++ {
-			if !less(&s[i], &s[i-gap]) {
-				continue
+			for j := i; j >= gap && less(&s[j], &s[j-gap]); j -= gap {
+				s[j], s[j-gap] = s[j-gap], s[j]
 			}
-			v, j := s[i], i
-			for ; j >= gap && less(&v, &s[j-gap]); j -= gap {
-				s[j] = s[j-gap]
-			}
-			s[j] = v
 		}
 	}
 }

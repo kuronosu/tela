@@ -22,6 +22,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 	"github.com/kuronosu/tela/web"
 )
 
@@ -360,7 +361,8 @@ func TestPageHeadersAndBase(t *testing.T) {
 			t.Errorf("the policy %q has no %s", policy, s)
 		}
 	}
-	if strings.Count(policy, "sha256-") != 1 || strings.Contains(policy, "'unsafe-eval'") {
+	// The script of the page, and the one that the GPU renderer adds.
+	if strings.Count(policy, "sha256-") != 2 || !strings.Contains(policy, webjs.Policy()) || strings.Contains(policy, "'unsafe-eval'") {
 		t.Errorf("the policy is %q", policy)
 	}
 	if w.Header().Get("Referrer-Policy") == "" || w.Header().Get("Cross-Origin-Embedder-Policy") != "" {
@@ -431,9 +433,9 @@ func TestRender(t *testing.T) {
 	if strings.Contains(body, "<title>App") || w.Code != 200 {
 		t.Errorf("%d %s", w.Code, body)
 	}
-	// The script of index.html runs, and not one that came with the rendered
-	// HTML.
-	if n := strings.Count(w.Header().Get("Content-Security-Policy"), "sha256-"); n != 1 {
+	// The script of index.html runs, and the GPU renderer's, and not one that
+	// came with the rendered HTML.
+	if n := strings.Count(w.Header().Get("Content-Security-Policy"), "sha256-"); n != 2 {
 		t.Errorf("%d inline scripts may run", n)
 	}
 	if cc := w.Header().Get("Cache-Control"); cc != "private, no-cache" {

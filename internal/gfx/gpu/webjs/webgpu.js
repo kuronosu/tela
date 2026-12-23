@@ -256,6 +256,7 @@
 	return {
 		open,
 		get error() { return error; },
+		get why() { return Error(error); },
 		get blind() { return blind; },
 		get ready() { return !!uniform; },
 		get info() { return [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'WebGPU'; },

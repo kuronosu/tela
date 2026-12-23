@@ -140,6 +140,10 @@ type webSurface struct {
 	gen int
 }
 
+// ErrUnavailable is returned by Open when the browser gives the program no
+// GPU device, or one whose frames a page does not show.
+var ErrUnavailable = errors.New("gpu: no GPU")
+
 // Open opens the browser's GPU device. It waits for the browser, so it must
 // not be called inside one of its callbacks.
 func Open(cfg Config) (Device, error) { return Start(cfg).Wait(cfg.Lost) }
@@ -174,12 +178,12 @@ func (o *Opening) start(cfg Config) (err error) {
 		doc.Get("head").Call("append", el) // which runs it
 		el.Call("remove")
 		if script = js.Global().Get(webjs.Name); !script.Truthy() {
-			return fmt.Errorf("%w: the page's Content-Security-Policy refuses the renderer's script: add %s to its script-src", ErrUnavailable, webjs.Policy())
+			return fmt.Errorf("%w: the page's Content-Security-Policy refuses the renderer's script: add the hash that the browser's error names to its script-src", ErrUnavailable)
 		}
 	}
 	code, opts := js.Global().Get("Object").New(), js.Global().Get("Object").New()
-	for name, src := range map[string]string{"vertex": vertexWGSL, "quad": quadWGSL, "plain": plainWGSL, "filter": filterWGSL, "blit": blitWGSL} {
-		code.Set(name, src)
+	for i, src := range [...]string{vertexWGSL, quadWGSL, plainWGSL, filterWGSL, blitWGSL} {
+		code.Set([...]string{"vertex", "quad", "plain", "filter", "blit"}[i], src)
 	}
 	opts.Set("code", code)
 	opts.Set("force", !cfg.HardwareOnly)
@@ -297,14 +301,8 @@ func (d *webDevice) lose(why string) error {
 	return d.err
 }
 
-// flush executes the pending commands.
-func (d *webDevice) flush() (err error) {
-	if err := d.usable(); err != nil {
-		return err
-	}
-	if len(d.cmds) == 0 {
-		return nil
-	}
+// try runs f, whose JavaScript exception loses the device.
+func (d *webDevice) try(f func()) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			e, ok := r.(js.Error)
@@ -314,17 +312,30 @@ func (d *webDevice) flush() (err error) {
 			err = d.lose(e.Error())
 		}
 	}()
+	f()
+	return nil
+}
+
+// flush executes the pending commands.
+func (d *webDevice) flush() error {
+	if err := d.usable(); err != nil {
+		return err
+	}
+	if len(d.cmds) == 0 {
+		return nil
+	}
 	d.cmds = append(d.cmds, opEnd)
 	at := len(d.buf)
 	d.buf = append(d.buf, bytesOf(d.cmds)...)
 	d.cmds = d.cmds[:0]
-	d.grow(len(d.buf))
-	js.CopyBytesToJS(d.staging, d.buf)
-	d.buf = d.buf[:0]
-	if d.run.Invoke(at/4).Int() != 0 {
-		return d.lose(d.obj.Get("error").String())
-	}
-	return nil
+	return d.try(func() {
+		d.grow(len(d.buf))
+		js.CopyBytesToJS(d.staging, d.buf)
+		d.buf = d.buf[:0]
+		if d.run.Invoke(at/4).Int() != 0 {
+			panic(js.Error{Value: d.obj.Get("why")})
+		}
+	})
 }
 
 // grow makes the staging array hold n bytes.
@@ -521,25 +532,17 @@ func (d *webDevice) addImage(up *ImageUpload) error {
 }
 
 // writeRows writes rows of pixels, stride bytes apart, into a texture.
-func (d *webDevice) writeRows(slot int32, pix []byte, x, y, w, h, stride, row int) (err error) {
-	defer func() {
-		if r := recover(); r != nil {
-			e, ok := r.(js.Error)
-			if !ok {
-				panic(r)
-			}
-			err = d.lose(e.Error())
+func (d *webDevice) writeRows(slot int32, pix []byte, x, y, w, h, stride, row int) error {
+	return d.try(func() {
+		rows := max(1, directUpload/stride)
+		for at := 0; at < h; at += rows {
+			n := min(rows, h-at)
+			part := pix[at*stride : (at+n-1)*stride+row]
+			d.grow(len(part))
+			js.CopyBytesToJS(d.staging, part)
+			d.obj.Call("write", slot, d.staging, x, y+at, w, n, stride)
 		}
-	}()
-	rows := max(1, directUpload/stride)
-	for at := 0; at < h; at += rows {
-		n := min(rows, h-at)
-		part := pix[at*stride : (at+n-1)*stride+row]
-		d.grow(len(part))
-		js.CopyBytesToJS(d.staging, part)
-		d.obj.Call("write", slot, d.staging, x, y+at, w, n, stride)
-	}
-	return nil
+	})
 }
 
 func (d *webDevice) releaseResources() {
@@ -894,7 +897,7 @@ func (d *webDevice) group(slots [3]int32) int32 {
 // ReadPixels: see Target. The browser gives the pixels at once only through
 // a canvas, which costs more than the frame: it is for tests, and for what
 // reads a window's pixels once in a while.
-func (t *webTarget) ReadPixels(dst *image.RGBA, rects ...image.Rectangle) (err error) {
+func (t *webTarget) ReadPixels(dst *image.RGBA, rects ...image.Rectangle) error {
 	if err := t.usable(); err != nil {
 		return err
 	}
@@ -902,34 +905,25 @@ func (t *webTarget) ReadPixels(dst *image.RGBA, rects ...image.Rectangle) (err e
 	if err := d.flush(); err != nil {
 		return err
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			e, ok := r.(js.Error)
-			if !ok {
-				panic(r)
-			}
-			err = d.lose(e.Error())
-		}
-	}()
 	whole := image.Rectangle{Max: t.Size()}.Intersect(dst.Rect)
-	for _, r := range rects {
-		if r = r.Intersect(whole); r.Empty() {
-			continue
+	return d.try(func() {
+		for _, r := range rects {
+			if r = r.Intersect(whole); r.Empty() {
+				continue
+			}
+			got := d.obj.Call("read", t.surf.slot, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
+			color, alpha := make([]byte, 4*r.Dx()*r.Dy()), make([]byte, 4*r.Dx()*r.Dy())
+			js.CopyBytesToGo(color, got.Index(0))
+			js.CopyBytesToGo(alpha, got.Index(1))
+			for i := 3; i < len(color); i += 4 {
+				color[i] = alpha[i-1]
+			}
+			row := 4 * r.Dx()
+			for y := range r.Dy() {
+				copy(dst.Pix[dst.PixOffset(r.Min.X, r.Min.Y+y):][:row], color[y*row:])
+			}
 		}
-		got := d.obj.Call("read", t.surf.slot, r.Min.X, r.Min.Y, r.Dx(), r.Dy())
-		color := make([]byte, 4*r.Dx()*r.Dy())
-		js.CopyBytesToGo(color, got.Index(0))
-		alpha := make([]byte, len(color))
-		js.CopyBytesToGo(alpha, got.Index(1))
-		for i := 3; i < len(color); i += 4 {
-			color[i] = alpha[i-1]
-		}
-		row := 4 * r.Dx()
-		for y := range r.Dy() {
-			copy(dst.Pix[dst.PixOffset(r.Min.X, r.Min.Y+y):][:row], color[y*row:])
-		}
-	}
-	return nil
+	})
 }
 
 // Shift: see Target.

@@ -90,11 +90,15 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 	}()
 }
 
-// goneGPU runs after a device was lost, by err.
-func (h *Host) goneGPU(err error) {
-	if h.gpu.losses++; h.gpu.losses <= gpuReopens && !h.ended && !errors.Is(err, gpu.ErrUnavailable) {
-		time.AfterFunc(gpuReopen, func() { h.tree.enqueue(update{post: h.openGPU}) })
+// goneGPU runs after a device was lost, by err, and reports whether another
+// one will be opened.
+func (h *Host) goneGPU(err error) bool {
+	h.gpu.losses++
+	if h.gpu.losses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
+		return false
 	}
+	time.AfterFunc(gpuReopen, func() { h.tree.enqueue(update{post: h.openGPU}) })
+	return true
 }
 
 // surfacePresenter is a window that takes frames from the GPU.

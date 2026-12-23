@@ -8,11 +8,6 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
-// ErrUnavailable is returned by Open when the program has no GPU device
-// backend: it was built without the tag telagpu, or for a system whose
-// backend does not exist yet (macOS).
-var ErrUnavailable = errors.New("gpu: no GPU backend in this build (it needs the build tag telagpu, on Linux or Windows)")
-
 // ErrResourcesLost is returned by Target.Draw for a frame that draws with
 // textures the device does not hold as the frame's Encoder left them: a
 // frame of the Encoder was not drawn, another Encoder drew in between, or

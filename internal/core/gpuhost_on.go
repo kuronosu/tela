@@ -45,7 +45,7 @@ type hostGPU struct {
 	trace  bool
 	// present is the value of EnvPresent: "", "copy" or "dmabuf".
 	present string
-	// losses counts the devices lost. A browser gives another one
+	// losses counts the devices lost: a browser gives another one
 	// (gpuwin_js.go).
 	losses int
 	// quitting: the app quits (Host.Quit), and the swapchains on the
@@ -100,13 +100,13 @@ func (v *winView) chain() *GPUSwapchain {
 }
 
 // openGPU opens the GPU for the Host's windows, unless TELA_RENDERER (a
-// page's telaOptions.renderer) asks
-// for the CPU rasterizer or the backend is the headless one: the device
-// the main window's display server composites with, when it names one and
-// TELA_GPU_DEVICE names none, else the first discrete one, else the first
-// integrated one. A software device is used only when TELA_RENDERER=gpu
-// asks for it (ADR-288). When no device initializes, one line of the error
-// log says why and the CPU rasterizer draws the app.
+// page's telaOptions.renderer) asks for the CPU rasterizer or the backend is
+// the headless one: the device the main window's display server composites
+// with, when it names one and TELA_GPU_DEVICE names none, else the first
+// discrete one, else the first integrated one; in a page, the browser's. A
+// software device is used only when TELA_RENDERER=gpu asks for it
+// (ADR-288). When no device initializes, one line of the error log says why
+// and the CPU rasterizer draws the app.
 func (h *Host) openGPU() {
 	if h.gpu.g != nil || h.backend.Name() == "headless" {
 		return
@@ -144,6 +144,10 @@ func (h *Host) openedGPU(g *GPU, err error, trace bool) {
 		if trace || os.Getenv("TELA_GPU_DEVICE") != "" {
 			fmt.Fprintf(h.log, "tela: using the CPU rasterizer, %s=gpu draws with the GPU: %s\n", EnvRenderer, oneLine(err))
 		}
+		return
+	case onPage && errors.Is(err, gpu.ErrUnavailable) && !trace && os.Getenv(EnvRenderer) == "":
+		// Many browsers have no WebGPU: nothing the console's reader can
+		// change.
 		return
 	case err != nil:
 		fmt.Fprintf(h.log, "tela: no GPU renderer, using the CPU rasterizer: %s\n", oneLine(err))
@@ -243,9 +247,12 @@ func (h *Host) endLostGPU() {
 // rasterizer is asked for them (lagGPU): their next frame is its, in full
 // (layerState.rasGPU).
 func (h *Host) lostGPU(err error) {
-	fmt.Fprintf(h.log, "tela: the GPU device is lost, the app is drawn by the CPU rasterizer from now on: %s\n", oneLine(err))
 	h.closeGPU()
-	h.goneGPU(err)
+	until := "from now on"
+	if h.goneGPU(err) {
+		until = "until another opens"
+	}
+	fmt.Fprintf(h.log, "tela: the GPU device is lost, the app is drawn by the CPU rasterizer %s: %s\n", until, oneLine(err))
 }
 
 // closeGPU releases the windows' targets and buffers and closes the GPU.

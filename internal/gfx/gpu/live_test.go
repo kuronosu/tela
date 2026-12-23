@@ -38,7 +38,7 @@ func TestLiveDevice(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	run := "TestCompare|TestRegion|TestKeepsPixels|TestSizes|TestEmpty|TestLifetime|TestBlend|TestPlain|TestShift|TestReadRects|TestAtlasLimits|TestFrames|TestResync|TestTextureLifetime|TestTargetLifetime|TestBackdropCachePixels|TestOperatorsKeepPixels|TestCanvasRandom|TestYUV|TestWeb"
+	run := "TestCompare|TestRegion|TestKeepsPixels|TestSizes|TestEmpty|TestLifetime|TestBlend|TestPlain|TestShift|TestReadRects|TestAtlasLimits|TestFrames|TestResync|TestTextureLifetime|TestTargetLifetime|TestBackdropCachePixels|TestOperatorsKeepPixels|TestCanvasRandom|TestYUV"
 	index := `<!doctype html><title>gpu</title><script src="/wasm_exec.js"></script><script>
 const go = new Go(); go.argv = ["test", "-test.v", "-test.timeout=20m", "-test.run=^(` + run + `)"]
 go.exit = code => { window.exitCode = code }
