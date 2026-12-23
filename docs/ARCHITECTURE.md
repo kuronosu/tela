@@ -6,13 +6,13 @@
 
 ## 1. What Tela is
 
-A desktop UI framework written **only in Go**:
+A UI framework written **only in Go**:
 
 - **No cgo, no webview, no native toolkits** (GTK, Qt, Cocoa widgets, Win32 controls). Tela draws every pixel, like Flutter or a browser.
 - **Layout and styling as expressive as modern CSS**: the subset covered by Tailwind CSS.
 - **JSX/React-like API**: function components, hooks, Tailwind-style classes.
 - **Built so an agent (LLM) can create beautiful UIs** without blind trial and error.
-- **Platforms**: Linux (Wayland, X11), Windows, macOS, and the browser (WebAssembly, ADR-350).
+- **Platforms**: Linux (Wayland, X11), Windows, macOS, browsers (ADR-350).
 
 ```go
 import (
@@ -46,11 +46,9 @@ func main() {
 
 - Not a browser: no HTML, DOM, JavaScript, or full CSS cascade.
 - No native look per OS; Tela has its own design system.
-- No mobile apps in early versions (the platform layer does not preclude them).
+- No mobile apps in early versions.
 
 ## 2. Hard constraints
-
-Contributions that break these are rejected.
 
 1. **`CGO_ENABLED=0` always**, for every build, test and CI job.
 2. **OS access only through:**
@@ -408,9 +406,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 - **Layout animations (from Motion):**
   - `AnimateLayout()` on a Box animates any change in its laid-out position/size (reorder, expand) from old box to new box, FLIP style, using transforms: layout runs once per change, and the box is drawn through a translation and scale (radii and shadows corrected, nested animated boxes counter-scaled) that goes to the identity; its frames only composite (ADR-081).
   - `LayoutID("x")` animates an element between two places in the tree (shared element transition): a box that mounts starts from the box of the element with its ID that unmounted in the same commit or is exiting.
-  - Trivial for Tela because it owns layout and knows both boxes.
-- **Performance:** animating `transform` and `opacity` only touches layer compositing. Animating layout properties is possible but costlier.
-
+  
 ## 13. Graphics and rendering
 
 ### DisplayList
@@ -524,18 +520,18 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 - `Run` does not return when the last window closes; quitting is app policy (`core`/`tela`).
 - Backends share the OS-independent half of the loop (`internal/platform/internal/loop`: queue, wake/quit, frame pacing; ADR-050) and keep only their OS I/O.
 - **Desktop (phase 12, ADR-178):** windows also take state (minimize, maximize, fullscreen, visibility, always-on-top, min/max size, position where the OS allows it), a parent and modality, hit regions for custom title bars, and on Windows 11 title bar colors and a system backdrop (Mica, Acrylic; ADR-187); backends expose OS services (open URI, file dialogs, message boxes, notifications, tray icons; phase 13 adds drag and drop, clipboard formats, native menus, global shortcuts, single instance, scheme and file-type registration and secrets, ADR-209; contract v3, ADR-210: registration lives in `internal/platform/assoc` and works without a running app, and secrets and registration block and are safe from any goroutine; `MoveToTrash` too, which never deletes, ADR-216; `Desktop.SetAppID` gives the services the app's ID, and `RegisterApp` writes the app's own desktop entry, which the Linux GlobalShortcuts portal needs, ADR-217). The Linux services are shared by Wayland and X11 over D-Bus. `Backend.Desktop()` returns them; window control methods are requests whose outcome arrives as `WindowStateEvent`/`ConfigureEvent` (ADR-179). The exact contract is in `doc.go`.
-- **Later contracts** (the full list in `doc.go`): v6 transparent windows, input passing through pixels under alpha 64 (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings in the app's language (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's `DmabufPresenter` and `Win32SurfacePresenter` (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340).
+- **Later contracts** (all in `doc.go`): v6 transparent windows, input passing through pixels under alpha 64 (ADR-249); v7 caption clicks (ADR-252); v8 built-in strings in the app's language (ADR-251); v9 launch sources (ADR-253); v10 resize handles (ADR-257); v11 `LaunchEvent.AtStart`, menu access keys, roles (ADR-259); v12 resize floors and blur behind transparent windows (ADR-261); v13–v14 the GPU's `DmabufPresenter` and `Win32SurfacePresenter` (ADR-283, ADR-289); v15 `NotificationEvent.Earlier` (ADR-297); v16 start at login, tasks, recent documents (ADR-298); v17 `SystemSettings.LightMode` (ADR-304); v18 `FrameEvent.Refresh` (ADR-317); v19 `Desktop.Print` (ADR-327); v20 `Desktop.SetMediaSession` (ADR-340).
 - The IME is driven by `Window.SetTextInput` (cursor area, purpose, surrounding text; nil = no text field) and `ResetTextInput` (ADR-068).
 
 ### Backends
 
 | Backend | Transport | Notes |
 |---|---|---|
-| `wayland` (primary on Linux) | Protocol over `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` | `xdg_shell`, `wl_shm` (memfd buffers), `wp_viewporter` + `wp_fractional_scale_v1`, `xdg-decoration` (if absent, the window reports `ClientSideDecorations` and core draws a fallback title bar unless the app has a `WindowDrag` area of its own, ADR-238), `wp_cursor_shape_v1`, `wl_data_device` (clipboard), `zwp_text_input_v3` (IME), `zwp_linux_dmabuf_v1` (GPU frames without a copy, ADR-283). **Protocol bindings are generated from the official XML** (a Go `wayland-scanner`, see `rajveermalviya/go-wayland`), so adding a protocol is trivial. The keyboard's XKB keymap is read by a **minimal pure-Go XKB subset** (`internal/platform/internal/xkb`, ADR-052; reference: `kbvm`, a pure-Rust XKB implementation) |
+| `wayland` (primary on Linux) | Protocol over `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY` | `xdg_shell`, `wl_shm` (memfd buffers), `wp_viewporter` + `wp_fractional_scale_v1`, `xdg-decoration` (if absent, the window reports `ClientSideDecorations` and core draws a fallback title bar unless the app has a `WindowDrag` area of its own, ADR-238), `wp_cursor_shape_v1`, `wl_data_device` (clipboard), `zwp_text_input_v3` (IME), `zwp_linux_dmabuf_v1` (GPU frames without a copy, ADR-283). **Protocol bindings are generated from the official XML** (a Go `wayland-scanner`, see `rajveermalviya/go-wayland`). The keyboard's XKB keymap is read by a **minimal pure-Go XKB subset** (`internal/platform/internal/xkb`, ADR-052; reference: `kbvm`, a pure-Rust XKB implementation) |
 | `x11` (Linux fallback) | X11 protocol over socket, via a patched copy of `jezek/xgb` vendored under `internal/` (ADR-025) | `PutImage` (MIT-SHM later), DRI3 1.2 with Present for GPU frames without a copy (file descriptors passed by a patch to the vendored xgb; ADR-283), XInput2 for smooth scrolling, XKB or core keyboard mapping, `_NET_WM_*`, selections for clipboard, XIM for the IME (ADR-231) |
 | `win32` | `x/sys/windows` + `syscall.NewCallback` | `CreateWindowExW`, `GetMessageW` loop, `SetDIBitsToDevice`/`StretchDIBits` (GPU frames through a Vulkan swapchain on the HWND, ADR-289), per-monitor DPI v2, IMM32, Win32 clipboard, `DwmFlush` for pacing. |
 | `cocoa` | `purego` + ObjC runtime | `NSApplication`, `NSWindow`, layer-hosting `NSView`, present via `CALayer.contents` (an IOSurface swap chain written only where damaged, ADR-278; a `CGImage` as fallback), `NSTextInputClient` (IME), a display link (`NSView.displayLink`, `CVDisplayLink` on macOS 13). Main thread only. |
-| `web` (`js/wasm`) | `syscall/js` | A `<canvas>` that fills the page, `requestAnimationFrame`, pointer events, a hidden text field for the IME, an ARIA tree (ADR-350) |
+| `web` (`js/wasm`) | `syscall/js` | A `<canvas>`, a hidden text field for the IME, an ARIA tree (ADR-350) |
 | `headless` | Memory | Tests, snapshots, CLI. Configurable size and scale, controllable clock |
 | `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); later protocols add window control and keyed child windows (3–4, ADR-184, ADR-187), phase 13's services held by the host (5, ADR-214, ADR-216), the quit request and app menu bar (6, ADR-225), tray templates and title bar layout (7, ADR-237, ADR-238), desktop fonts (8, ADR-244), accessibility (9, ADR-246), contracts v6 to v17 (10–18), desktop services kept across reloads (19, ADR-310) and contracts v18–v20 (20–22) |
 
@@ -619,8 +615,7 @@ func TestCounter(t *testing.T) {
 ### For agents (LLMs)
 
 - `docs/llms.txt`: a short core with an index of recipes in `docs/llms/`, type-checked (ADR-313).
-- `examples/`: full, beautiful screens to imitate.
-- Errors with suggestions (§3).
+- `examples/`: full screens to imitate.
 - `kit` components as editable source (`tela add` is deferred, ADR-129).
 - **Agent loop:** write UI → `tela snapshot` → look at the PNG → `tela inspect` if something is off → fix → `tela check`. Or drive the same loop interactively through `tela mcp`.
 
@@ -646,7 +641,7 @@ func TestCounter(t *testing.T) {
 
 ## 19. Conventions
 
-- **Language:** everything in English: code, identifiers, comments, commits and docs.
+- **Language:** everything in English.
 - **Public API:**
   - React/Tailwind names when an equivalent exists.
   - Functional options for configuration.
@@ -656,11 +651,8 @@ func TestCounter(t *testing.T) {
  Every `On…` handler takes a `func()` or a `func` of its event, or the `tela.StopPropagation(f)` wrapper (ADR-097); `Class` takes several strings and a `tela.StyleProp` is a child (ADR-091).
 - **Errors:** programmer errors detectable in dev mode panic with an actionable message; likely mistakes that work as written are dev warnings; platform/resource errors are returned as `error`. Dev mode is on unless the binary is a release build (ADR-085).
 - **Tests:** each `internal/` package is tested without upper layers. Layout is checked against fixtures ported from Taffy.
-- **Third-party code:** see §2 and §20.
 
 ## 20. References by layer
-
-Implementation references, not dependencies.
 
 | Layer | Reference | What to take |
 |---|---|---|
@@ -695,4 +687,4 @@ Implementation references, not dependencies.
 
 ## 21. Decision log (ADR)
 
-The decisions live in [`docs/adr/`](adr/README.md), one file per ADR, with an index of one line each (ADR-165). They are append-only: a changed decision gets a new ADR ("Supersedes ADR-NNN" or "Amends ADR-NNN") and a minimal edit of the section above that it changes. Read the index, then only the ADRs a task touches.
+The decisions live in [`docs/adr/`](adr/README.md), one file per ADR, with an index of one line each (ADR-165). They are append-only: a changed decision gets a new ADR ("Supersedes ADR-NNN" or "Amends ADR-NNN") and a minimal edit of the section above that it changes.
