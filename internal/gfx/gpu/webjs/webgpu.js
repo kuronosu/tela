@@ -64,6 +64,10 @@
 		queue.writeTexture({ texture: textures[none].t }, new Uint8Array([255, 128, 64, 255]), {}, [1, 1]);
 		await queue.onSubmittedWorkDone();
 		if (error || read(none, 0, 0, 1, 1)[0].slice(0, 3).join() == '255,128,64') return;
+		// Nothing comes back from a device just lost either, which says so in
+		// a moment.
+		await new Promise((ok) => setTimeout(ok, 200));
+		if (error) return;
 		blind = true;
 		fail('the browser does not show what the GPU draws');
 	};
