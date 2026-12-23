@@ -73,6 +73,8 @@ type handler struct {
 //     the user's cookies ([TrustOrigins] makes exceptions).
 //   - A request has a limit of size and of time ([MaxRequest], [Timeout]); its
 //     body must be JSON.
+//   - A client that sends nothing of its request, or takes nothing of an answer,
+//     for a minute is cut off. A slow one is not, nor a [Stream] that is quiet.
 //   - A panic or an unexpected error is logged, and the client gets no more than
 //     a reference to it.
 //   - Pages have a Content-Security-Policy that runs the app's own scripts and
@@ -144,7 +146,9 @@ func TrustOrigins(origins ...string) HandlerOption {
 //	web.Handle("POST /hooks/payments", payments)
 //
 // None of what this package does for its functions is around it: not [Use], nor
-// the check of the origin. The pattern has the whole path, [BasePath] included.
+// the check of the origin, nor a limit to how long a client takes to read the
+// answer. A body that stops arriving for a minute ends in an error, as theirs.
+// The pattern has the whole path, [BasePath] included.
 func Handle(pattern string, to http.Handler) HandlerOption {
 	return func(h *handler) {
 		if h.mux == nil {
@@ -154,13 +158,15 @@ func Handle(pattern string, to http.Handler) HandlerOption {
 	}
 }
 
-func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (h *handler) ServeHTTP(to http.ResponseWriter, r *http.Request) {
+	r = limitBody(to, r)
 	if h.mux != nil {
 		if _, pattern := h.mux.Handler(r); pattern != "" {
-			h.mux.ServeHTTP(w, r)
+			h.mux.ServeHTTP(to, r)
 			return
 		}
 	}
+	w := limitWriter(to, r)
 	hd := w.Header()
 	hd.Set("X-Content-Type-Options", "nosniff")
 	path, ok := strings.CutPrefix(r.URL.Path, h.base)
@@ -179,14 +185,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.serveSite(w, r, path)
 }
 
-// bodyTime is how long a client has to send a request, and resultTime to take
-// the result, whatever the server's own limits.
-const (
-	bodyTime   = 30 * time.Second
-	resultTime = 2 * time.Minute
-)
-
-func (h *handler) serveFunc(w http.ResponseWriter, r *http.Request, name string) {
+func (h *handler) serveFunc(w *clientWriter, r *http.Request, name string) {
 	hd := w.Header()
 	hd.Set("Cache-Control", "no-store")
 	hd.Set("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
@@ -270,7 +269,6 @@ func (h *handler) serveFunc(w http.ResponseWriter, r *http.Request, name string)
 		}
 	}
 	hd.Set("Content-Type", jsonType)
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(resultTime))
 	writeText(w, r, http.StatusOK, out, nil)
 }
 
@@ -309,7 +307,7 @@ func loopback(host string) bool {
 
 // readRequest returns the encoded request of r, or the error and the status for
 // it.
-func readRequest(w http.ResponseWriter, r *http.Request, d *decl) (body []byte, status int, _ *Error) {
+func readRequest(w *clientWriter, r *http.Request, d *decl) (body []byte, status int, _ *Error) {
 	switch {
 	case r.Method == "POST":
 	case r.Method == "GET" && d.kind == kindQuery:
@@ -339,11 +337,10 @@ func readRequest(w http.ResponseWriter, r *http.Request, d *decl) (body []byte, 
 	if r.ContentLength > d.maxRequest {
 		return nil, 0, d.tooLarge()
 	}
-	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(time.Now().Add(bodyTime)) // a writer without deadlines has no slow client either
-	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, d.maxRequest))
-	_ = rc.SetReadDeadline(time.Time{})
+	// net/http's own writer, which it tells that the body is too large.
+	body, err := io.ReadAll(http.MaxBytesReader(w.ResponseWriter, r.Body, d.maxRequest))
 	if err != nil {
+		w.Header().Set("Connection", "close") // and does not wait for the rest
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			return nil, 0, d.tooLarge()
 		}
@@ -452,9 +449,6 @@ func writeText(w http.ResponseWriter, r *http.Request, status int, b, gz []byte)
 // clients call again.
 type stopping struct{}
 
-// writeTime is how long a client has to take a message of a stream.
-const writeTime = 30 * time.Second
-
 func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d *decl, run runner, x *exchange, body []byte) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -471,7 +465,6 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 			w.Header().Set("X-Accel-Buffering", "no") // nginx: pass each line on
 			w.WriteHeader(http.StatusOK)
 		}
-		_ = rc.SetWriteDeadline(time.Now().Add(writeTime))
 		_, err := io.WriteString(w, strings.Join(parts, "")+"\n")
 		if err == nil {
 			if err = rc.Flush(); errors.Is(err, http.ErrNotSupported) {
