@@ -224,6 +224,7 @@ func buildSite(goBin string, opts buildOptions, t *buildTarget, dir string, stde
 	if err != nil {
 		return err
 	}
+	site.NoFiles = !usesFiles(t)
 	opts.Trimpath = true
 	opts.Ldflags = webLdflags(opts, t.goflags)
 	wasm, err := buildWasm(goBin, opts, stderr)
@@ -267,6 +268,47 @@ func importers(t *buildTarget, path string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// usesFiles reports whether the app may open files: one of its packages, or
+// of the modules it brings, imports os or a package of Tela's that keeps or
+// opens files. What Tela's own packages import does not count: they open
+// only what those have, and answer an error without files.
+func usesFiles(t *buildTarget) bool {
+	seen := map[string]bool{}
+	var walk func(p listedPackage)
+	walk = func(p listedPackage) {
+		for _, path := range p.Imports {
+			if d, ok := t.deps[path]; ok && !d.Standard && !seen[path] {
+				seen[path] = true
+				walk(d)
+			}
+		}
+	}
+	for _, name := range []string{"", "/h", "/aria", "/i18n", "/kit", "/router"} {
+		if p, ok := t.deps[telaModule+name]; ok {
+			seen[p.ImportPath] = true
+			walk(p)
+		}
+	}
+	opens := func(p listedPackage) bool {
+		return slices.ContainsFunc(p.Imports, func(path string) bool {
+			switch strings.TrimPrefix(path, telaModule) {
+			case "os", "io/ioutil", "/desktop", "/audio", "/video", "/update", "/oauth":
+				return true
+			}
+			return false
+		})
+	}
+	if opens(t.pkg) {
+		return true
+	}
+	for path, p := range t.deps {
+		if !p.Standard && !seen[path] && opens(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // sizeReport is the table of what a visitor downloads.

@@ -73,18 +73,20 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// TestLoaderSize keeps the loader under 2 KB compressed, and the page with it
-// and its style under 3: every visit pays for them before the program.
+// TestLoaderSize keeps the loader under 2.25 KB compressed, the page with it
+// and its style under 3.2, and the file system of the programs that use files
+// under 4: every visit pays for them before the program.
 func TestLoaderSize(t *testing.T) {
 	loader := len(Gzip(stripJS([]byte(loaderJS))))
-	b, err := Site{Title: "App"}.Page(Program{Name: "app.0123456789ab.wasm", Size: 20e6, Copies: []string{".br", ".gz"}})
+	files := len(Gzip(stripJS(filesJS)))
+	b, err := Site{Title: "App", NoFiles: true}.Page(Program{Name: "app.0123456789ab.wasm", Size: 20e6, Copies: []string{".br", ".gz"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	page := len(Gzip(b))
-	t.Logf("loader %d bytes, page %d", loader, page)
-	if loader > 2048 || page > 3000 {
-		t.Errorf("compressed, the loader is %d bytes (at most 2048) and the page without wasm_exec.js %d (at most 3000)", loader, page)
+	t.Logf("loader %d bytes, page %d, files.js %d", loader, page, files)
+	if loader > 2304 || page > 3200 || files > 4096 {
+		t.Errorf("compressed, the loader is %d bytes (at most 2304), the page without wasm_exec.js %d (at most 3200) and files.js %d (at most 4096)", loader, page, files)
 	}
 }
 

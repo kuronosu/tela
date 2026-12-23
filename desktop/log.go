@@ -16,10 +16,7 @@ import (
 // becomes <name>.log.1, that one <name>.log.2, and so on; the file that
 // would be number logKeep+1 is removed. At most (logKeep+1)*logMaxSize
 // bytes of log stay on disk.
-const (
-	logMaxSize = 5 << 20
-	logKeep    = 3
-)
+const logKeep = 3
 
 // What the logger writes its text to, and whether the process has it:
 // replaced by the tests.
@@ -44,7 +41,8 @@ var logging struct {
 //   - JSON lines to LogDir()/<app ID>.log ([LogDir], [AppID]): the file
 //     opens when the first record is written, and a failure to open it
 //     (no folder, no space) leaves the standard error alone, without
-//     panicking or returning an error. It rotates by size: at 5 MB the
+//     panicking or returning an error. It rotates by size: at 5 MB (256 KB
+//     in a browser) the
 //     file becomes <app ID>.log.1, the older ones shift up, and three old
 //     files are kept. [FlushAll] (and so the end of tela.Run) closes it,
 //     and the next record opens it again. On Windows it is opened shared

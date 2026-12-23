@@ -39,6 +39,9 @@ type Site struct {
 	// and empty for one that follows the system's.
 	Scheme string
 	Icons  []Icon
+	// NoFiles leaves out the file system that Go's os package calls
+	// (files.js, 3 KB compressed), for a program that uses no files.
+	NoFiles bool
 	// WasmExec is Go's wasm_exec.js (WasmExec).
 	WasmExec []byte
 }
@@ -71,6 +74,9 @@ var pageCSS string
 
 //go:embed loader.js
 var loaderJS string
+
+//go:embed files.js
+var filesJS []byte
 
 //go:embed dev.js
 var devJS string
@@ -126,6 +132,9 @@ func (s Site) Page(p Program) ([]byte, error) {
 			return nil, err
 		}
 		exec = stripJS(s.WasmExec)
+		if !s.NoFiles {
+			loader = slices.Concat(stripJS(filesJS), []byte("\n"), loader)
+		}
 	}
 	scheme := s.Scheme
 	if scheme == "" {

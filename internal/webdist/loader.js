@@ -55,7 +55,7 @@
 	};
 
 	const go = new Go();
-	Object.assign(go.env, dev?.env);
+	Object.assign(go.env, window.telaFiles?.env, dev?.env); // files.js, for a program that uses files
 	// Once the program ended, the timers and listeners it left must not call
 	// into it. (A timer repeats until its entry is gone, so they go first.)
 	const end = () => {
@@ -138,6 +138,7 @@
 			}
 			throw new Error('the host has no ' + cfg.wasm);
 		}
+		const kept = window.telaFiles?.open(); // read while the program arrives
 		// The browser keeps its compiled code for the next visit only for the
 		// response as it came: a clone is counted, and a response is made
 		// anew only for a host that does not know the type.
@@ -155,6 +156,7 @@
 			: WebAssembly.instantiate(await wasm.arrayBuffer(), go.importObject);
 		const { instance } = await load;
 		await parsed;
+		await kept;
 		// The first frame sizes the canvas: the bar, under it, is done.
 		const seen = new MutationObserver(() => {
 			seen.disconnect();

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,6 +105,35 @@ func TestImporters(t *testing.T) {
 	}}
 	if got := importers(bt, "net/http"); !slices.Equal(got, []string{"app", "b"}) {
 		t.Errorf("importers %v", got)
+	}
+}
+
+func TestUsesFiles(t *testing.T) {
+	const tela = "github.com/kuronosu/tela"
+	deps := map[string]listedPackage{
+		"os":                    {ImportPath: "os", Standard: true},
+		tela:                    {ImportPath: tela, Imports: []string{"os", tela + "/internal/core"}},
+		tela + "/kit":           {ImportPath: tela + "/kit", Imports: []string{tela, tela + "/desktop"}},
+		tela + "/desktop":       {ImportPath: tela + "/desktop", Imports: []string{"os"}},
+		tela + "/internal/core": {ImportPath: tela + "/internal/core", Imports: []string{"os"}},
+		"app/notes":             {ImportPath: "app/notes", Imports: []string{"fmt"}},
+		"lib":                   {ImportPath: "lib", Imports: []string{"os"}},
+	}
+	for _, tc := range []struct {
+		imports []string
+		drop    string // not in the program
+		want    bool
+	}{
+		{[]string{tela, tela + "/kit", "app/notes"}, "lib", false},
+		{[]string{tela, "os"}, "lib", true},
+		{[]string{tela, tela + "/desktop"}, "lib", true},
+		{[]string{tela, "lib"}, "", true},
+	} {
+		bt := &buildTarget{pkg: listedPackage{ImportPath: "app", Imports: tc.imports}, deps: maps.Clone(deps)}
+		delete(bt.deps, tc.drop)
+		if got := usesFiles(bt); got != tc.want {
+			t.Errorf("%v: %v", tc.imports, got)
+		}
 	}
 }
 
