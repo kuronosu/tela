@@ -8,6 +8,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/stdfonts"
 	"github.com/kuronosu/tela/internal/text"
+	"github.com/kuronosu/tela/internal/webfont"
 )
 
 // What the program knows of the fonts of a page before they are here holds
@@ -48,6 +49,16 @@ func TestWebFamilies(t *testing.T) {
 		}
 		t.Logf("%s: %d missed, %d in vain", f.name, missed, idle)
 		have = append(have, tfs[0])
+	}
+}
+
+// The program's table of the characters of a small file is the one the files
+// are cut with.
+func TestWebLatin(t *testing.T) {
+	for r := rune(0); r < 0x30000; r++ {
+		if a, b := inRanges(webLatin, r), webfont.InRanges(webfont.Latin, r); a != b {
+			t.Fatalf("%U: webLatin says %v, webfont.Latin %v", r, a, b)
+		}
 	}
 }
 

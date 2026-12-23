@@ -74,7 +74,8 @@ func alignTracks(contentSize, paddingStart, borderStart float32, tracks []gridTr
 // selfAlignment resolves an item's justify-self (inline) or align-self:
 // its own value, else the container's justify-items or align-items, else
 // start for an item sized in that axis (or with an aspect ratio, in the
-// block axis) and stretch otherwise. self-start and self-end resolve
+// block axis, or a replaced one: an image is not stretched, css-grid-2
+// section 6.2) and stretch otherwise. self-start and self-end resolve
 // against the item's direction.
 func selfAlignment(own, container Align, sized bool, itemDir, dir Direction, inline bool) Align {
 	a := own
@@ -161,8 +162,8 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 	minSize := st.minSize().resolve(areaOpts).or(pbSum.opts()).maybeMaxF(pbSum).applyAspectRatio(ratio)
 	maxSize := st.maxSize().resolve(areaOpts).applyAspectRatio(ratio)
 
-	hAlign := selfAlignment(st.JustifySelf, gs.justifyItems, inherent.w.ok || st.Width.isSizingKeyword(), st.Direction, gs.dir, true)
-	vAlign := selfAlignment(st.AlignSelf, gs.alignItems, inherent.h.ok || st.Height.isSizingKeyword() || ratio.ok, st.Direction, gs.dir, false)
+	hAlign := selfAlignment(st.JustifySelf, gs.justifyItems, inherent.w.ok || st.Width.isSizingKeyword() || st.Replaced, st.Direction, gs.dir, true)
+	vAlign := selfAlignment(st.AlignSelf, gs.alignItems, inherent.h.ok || st.Height.isSizingKeyword() || ratio.ok || st.Replaced, st.Direction, gs.dir, false)
 
 	// Both horizontal and vertical margins resolve against the width of
 	// the grid area.

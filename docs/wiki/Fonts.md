@@ -126,14 +126,19 @@ fonts beside the program instead, and the page fetches a file when text first
 needs it, so an app without `Fonts` draws Inter, with JetBrains Mono for code
 and Noto for emoji and Arabic:
 
-| File | Brotli |
-|---|---|
-| Inter, upright | 368 KB |
-| Inter, italic | 403 KB |
-| JetBrains Mono | 125 KB |
-| Source Serif 4, upright | 437 KB |
-| Noto Sans Arabic | 369 KB |
-| Noto Color Emoji | 2.4 MB |
+| Font | Western Europe | Whole |
+|---|---|---|
+| Inter, upright | 127 KB | 368 KB |
+| Inter, italic | 138 KB | 403 KB |
+| JetBrains Mono, upright | 52 KB | 125 KB |
+| Source Serif 4, upright | 209 KB | 437 KB |
+| Noto Sans Arabic | | 369 KB |
+| Noto Color Emoji | | 2.4 MB |
+
+The sizes are of the brotli copies. Text gets the small file of the characters
+of western European languages first, and the whole font once it has another, such
+as `ő` or `Ж`: it looks the same with either. The page's own HTML uses the same
+files as the program, so a visitor downloads each once.
 
 Tela's font packages put nothing in the program there. The browser keeps the
 files, so a new version of the app does not download them again. While a file is

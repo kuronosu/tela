@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -87,8 +88,10 @@ func (t *Tree) AwaitAsync(limit time.Duration) (dl *gfx.DisplayList) {
 		}
 	})
 	defer t.SetWake(nil)
+	// A run may end before it is looked for: its result is in the queue.
+	loads := slices.ContainsFunc(t.readyFx, func(s *effectSlot) bool { return s.kind == hookAsync })
 	t.FlushEffects() // starts the runs of the last frame's UseAsync
-	if !t.AsyncInFlight() {
+	if !loads && !t.AsyncInFlight() {
 		// Nothing to wait for: the render is what its frames made it (the
 		// state that passive effects set is rendered only when the tree
 		// needs further frames, as Render documents).

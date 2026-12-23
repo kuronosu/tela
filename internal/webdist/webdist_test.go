@@ -172,14 +172,16 @@ func TestWrite(t *testing.T) {
 // the app's own under theirs.
 func TestWriteFonts(t *testing.T) {
 	dir := t.TempDir()
-	s := Site{Title: "App", FirstFont: "fonts/inter.0123456789ab.ttf", Fonts: []Font{
-		{"Inter", "fonts/inter.0123456789ab.ttf", []byte("inter")}, {"", "fonts/Mine.ttf", []byte("mine")},
-	}}
-	if err := os.MkdirAll(filepath.Join(dir, "fonts"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for _, old := range []string{"inter.ba9876543210.ttf", "inter.ba9876543210.ttf.gz", "Other.ttf"} {
-		if err := os.WriteFile(filepath.Join(dir, "fonts", old), []byte("old"), 0o644); err != nil {
+	const whole, latin = "tela.0123456789abcdef.ttf", "tela.fedcba9876543210.ttf"
+	slice := bytes.Repeat([]byte("latin "), 300)
+	s := Site{Title: "App", FirstFont: latin, Fonts: []Font{
+		{Family: "Inter", Name: whole, Data: bytes.Repeat([]byte("inter "), 400), LatinName: latin, Latin: slice},
+		{Family: "Inter", Name: "tela.00000000000000aa.ttf", Data: []byte("italic"), Italic: true}, {Name: "fonts/Mine.ttf", Data: slice},
+	},
+		// The page rendered ahead has the same slice.
+		Files: []File{{Name: latin, Type: "font/ttf", Data: slice}}}
+	for _, old := range []string{"tela.1111111111111111.ttf", "tela.1111111111111111.ttf.gz", "Other.ttf"} {
+		if err := os.WriteFile(filepath.Join(dir, old), []byte("old"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -187,32 +189,49 @@ func TestWriteFonts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Font != s.FirstFont || r.FontRaw != 5 || r.FontGzip == 0 {
-		t.Errorf("the report has %+v", r)
+	if len(r.Files) != 1 || r.Files[0].Name != latin || r.Files[0].Raw != int64(len(slice)) || r.Files[0].Gzip == 0 {
+		t.Errorf("the report has the files %+v, want the first font", r.Files)
 	}
-	want := []string{"Mine.ttf", "Mine.ttf.gz", "Other.ttf", "inter.0123456789ab.ttf", "inter.0123456789ab.ttf.gz"}
-	if got := names(t, filepath.Join(dir, "fonts")); !slices.Equal(got, want) {
+	want := []string{"Other.ttf", "tela.00000000000000aa.ttf", whole, whole + ".gz", latin, latin + ".gz"}
+	got := slices.DeleteFunc(names(t, dir), func(n string) bool { return !strings.Contains(n, ".ttf") })
+	if !slices.Equal(got, want) {
 		t.Errorf("fonts %v, want %v", got, want)
 	}
 	page, err := os.ReadFile(filepath.Join(dir, PageName))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"font":"fonts/inter.0123456789ab.ttf"`, `"fonts":{"":["fonts/Mine.ttf"],"Inter":["fonts/inter.0123456789ab.ttf"]}`} {
+	for _, want := range []string{`"font":"` + latin + `"`,
+		`"fonts":{"":[{"url":"fonts/Mine.ttf"}],"Inter":[{"url":"` + whole + `","latin":"` + latin + `"},{"url":"tela.00000000000000aa.ttf","italic":true}]}`} {
 		if !strings.Contains(string(page), want) {
 			t.Errorf("the page has no %s", want)
 		}
 	}
-	for path, cache := range map[string]string{"/fonts/inter.0123456789ab.ttf": "immutable", "/fonts/Mine.ttf": "no-cache"} {
+	for path, cache := range map[string]string{"/" + whole: "immutable", "/fonts/Mine.ttf": "no-cache"} {
 		w := httptest.NewRecorder()
 		Files(dir).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
 		if h := w.Result().Header; h.Get("Content-Type") != "font/ttf" || !strings.Contains(h.Get("Cache-Control"), cache) {
 			t.Errorf("%s: %v", path, h)
 		}
 	}
+	// A file of the app keeps its name, so its copies follow its bytes.
+	s.Fonts[2].Data = bytes.Repeat([]byte("other "), 300)
+	if _, err := s.Write(dir, []byte("program"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "fonts", "Mine.ttf.gz")); !bytes.Equal(b, Gzip(s.Fonts[2].Data)) {
+		t.Error("the copy of a changed font is the old one's")
+	}
+	// A site without a program has only what its pages name.
+	if _, err := (Site{Title: "App", Fonts: s.Fonts, Files: s.Files, Screens: []Screen{{Path: "/"}}}).Write(dir, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); slices.Contains(got, whole) || !slices.Contains(got, latin) {
+		t.Errorf("the site without a program has %v", got)
+	}
 	for _, f := range Fonts() {
-		if !fontFile.MatchString(filepath.Base(f.Name)) {
-			t.Errorf("%s is not a name that a later build replaces", f.Name)
+		if !builtFile.MatchString(f.Name) || f.LatinName != "" && !builtFile.MatchString(f.LatinName) {
+			t.Errorf("%s, %s: a later build does not replace it", f.Name, f.LatinName)
 		}
 	}
 }
@@ -324,4 +343,121 @@ func TestSizes(t *testing.T) {
 			t.Errorf("no error for %q", bad)
 		}
 	}
+}
+
+// screens are the pages of an app of two routes, as internal/webhtml writes
+// them.
+func screens() Site {
+	return Site{Title: "App", Description: "An app", WasmExec: []byte("exec()"), Light: "#ffffff", Dark: "#0a0a0a",
+		Icons: []Icon{{Name: "icon.svg", Type: "image/svg+xml", Data: []byte("<svg/>")}},
+		Screens: []Screen{
+			{Path: "/", Lang: "en", Head: `<style id="tela-css">.t0{}</style>`, Root: ` class="t0"`, Body: "<h1>Home</h1>", Title: "Home"},
+			{Path: "/about", Head: `<base href="../"><style id="tela-css"></style>`, Body: "<p>About</p>", Title: "About", Description: "What it is."},
+			{Path: "*", Head: `<base href="/">`, Body: "<p>Lost</p>"},
+		},
+		Files: []File{{Name: "tela.0123456789abcdef.ttf", Type: "font/ttf", Data: bytes.Repeat([]byte("font "), 1000)}, {Name: "tela.0123456789abcdee.png", Type: "image/png", Data: []byte("png")}},
+	}
+}
+
+func read(t *testing.T, elem ...string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(elem...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestWriteStatic: a site without a program is its screens, and what an
+// older build with one left is gone.
+func TestWriteStatic(t *testing.T) {
+	dir := t.TempDir()
+	s := screens()
+	s.Screens = append(s.Screens, Screen{Path: "/old/page"})
+	if _, err := s.Write(dir, []byte("wasm"), ""); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(dir, "old", "index.html")
+	if err := os.WriteFile(mine, []byte("<p>by hand</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = screens()
+	r, err := s.Write(dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"404.html", "about/index.html", "icon.svg", "index.html", "old/index.html", "tela.0123456789abcdee.png", "tela.0123456789abcdef.ttf", "tela.0123456789abcdef.ttf.gz"}
+	if got := tree(t, dir); !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
+	}
+	if r.Program != "" || len(r.Pages) != 3 || len(r.Files) != 2 || r.Files[0].Gzip == 0 || r.Files[1].Gzip != 0 {
+		t.Errorf("report %+v", r)
+	}
+	home, about := read(t, dir, "index.html"), read(t, dir, "about", "index.html")
+	for _, want := range []string{`<html lang="en">`, `<title>App</title>`, `content="An app"`, `<body class="t0"><h1>Home</h1></body>`, `<link rel="icon" href="icon.svg"`, `name="theme-color"`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("no %s in\n%s", want, home)
+		}
+	}
+	if strings.Contains(home, "<script") || strings.Contains(home, "manifest") || strings.Contains(home, "tela-bar") {
+		t.Errorf("a page without a program:\n%s", home)
+	}
+	if !strings.Contains(about, `<title>About · App</title>`) || !strings.Contains(about, `content="What it is."`) || strings.Index(about, "<base") > strings.Index(about, "href=\"icon") {
+		t.Errorf("a route's page:\n%s", about)
+	}
+
+	h := Files(dir)
+	for path, want := range map[string]struct {
+		status int
+		body   string
+	}{"/": {200, "Home"}, "/about": {200, "About"}, "/about/": {200, "About"}, "/nope": {404, "Lost"}} {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Accept", "text/html")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want.status || !strings.Contains(w.Body.String(), "<p>"+want.body) && !strings.Contains(w.Body.String(), "<h1>"+want.body) {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	if _, err := (Site{Screens: []Screen{{Path: "/../x"}}}).Write(dir, nil, ""); err == nil {
+		t.Error("a route out of the folder has no error")
+	}
+}
+
+// TestWriteAhead: the pages of a program show their screen until it starts,
+// and those of the other addresses none.
+func TestWriteAhead(t *testing.T) {
+	dir := t.TempDir()
+	r, err := screens().Write(dir, []byte("wasm"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"404.html", "about/index.html", r.Program, r.Program + ".gz", "icon.svg", "index.html", "manifest.webmanifest", "tela.0123456789abcdee.png", "tela.0123456789abcdef.ttf", "tela.0123456789abcdef.ttf.gz"}
+	if got := tree(t, dir); !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
+	}
+	about, other := read(t, dir, "about", "index.html"), read(t, dir, "404.html")
+	if !strings.Contains(about, `<div id="tela"><div id="tela-ahead"><p>About</p></div></div>`) || !strings.Contains(about, `("about");`) || !strings.Contains(about, r.Program) || strings.Contains(about, `id="tela-end"><b>`) {
+		t.Errorf("a page with a screen:\n%s", about)
+	}
+	if !strings.Contains(other, "<canvas>") || strings.Contains(other, "Lost") || strings.Contains(other, `id="tela-ahead"`) {
+		t.Errorf("the page of any address:\n%s", other)
+	}
+}
+
+// tree are the files below dir, sorted.
+func tree(t *testing.T, dir string) (out []string) {
+	t.Helper()
+	err := filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			rel, _ := filepath.Rel(dir, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
 }

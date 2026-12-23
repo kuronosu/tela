@@ -1,18 +1,18 @@
 package webdist
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"regexp"
+	"path"
+	"sync"
 
 	"github.com/kuronosu/tela/internal/assets/fonts/inter"
 	"github.com/kuronosu/tela/internal/assets/fonts/jetbrainsmono"
 	"github.com/kuronosu/tela/internal/assets/fonts/notocoloremoji"
 	"github.com/kuronosu/tela/internal/assets/fonts/notosansarabic"
 	"github.com/kuronosu/tela/internal/assets/fonts/sourceserif4"
+	"github.com/kuronosu/tela/internal/webfont"
 )
 
-// Font is a font file of a site, which the program fetches when its text
+// Font is a font of a site, whose file the program fetches when its text
 // first needs it (ADR-353).
 type Font struct {
 	// Family is the family of Tela's that the program looks the file up by
@@ -21,39 +21,75 @@ type Font struct {
 	Family string
 	Name   string // the file's path in the site
 	Data   []byte
+	Italic bool
+	// Latin is a smaller file with the characters of webfont.Latin, and
+	// LatinName its path: the program asks for it first, and for the whole
+	// file when its text has another character. The pages rendered ahead
+	// name the same two (internal/webhtml).
+	LatinName string
+	Latin     []byte
 }
-
-// fontFile matches the names of Tela's fonts, and their copies.
-var fontFile = regexp.MustCompile(`^[a-z-]+\.[0-9a-f]{12}\.ttf(\.br|\.gz)?(\.tmp)?$`)
-
-// fontDir is the folder of a site that has Tela's fonts.
-const fontDir = "fonts"
 
 // Fonts returns Tela's fonts, for the text of an app that brings none: the
 // first is the one that every app without a sans-serif font of its own
 // draws with.
-func Fonts() []Font {
-	var out []Font
-	add := func(family, name string, data []byte) {
-		h := sha256.Sum256(data)
-		out = append(out, Font{family, fontDir + "/" + name + "." + hex.EncodeToString(h[:6]) + ".ttf", data})
+func Fonts() []Font { return append([]Font(nil), telaFonts()...) }
+
+var telaFonts = sync.OnceValue(func() (out []Font) {
+	add := func(family string, data []byte, italic, cut bool) {
+		f := Font{Family: family, Name: webfont.FileName(data, ".ttf"), Data: data, Italic: italic}
+		if cut {
+			latin, _, err := webfont.Subset(data, webfont.Latin)
+			if err != nil {
+				panic(err) // a test cuts them
+			}
+			f.LatinName, f.Latin = webfont.FileName(latin, ".ttf"), latin
+		}
+		out = append(out, f)
 	}
-	add(inter.Family, "inter", inter.Upright)
-	add(inter.Family, "inter-italic", inter.Italic)
-	add(jetbrainsmono.Family, "jetbrains-mono", jetbrainsmono.Upright)
-	add(jetbrainsmono.Family, "jetbrains-mono-italic", jetbrainsmono.Italic)
-	add(notosansarabic.Family, "noto-sans-arabic", notosansarabic.Data)
-	add(notocoloremoji.Family, "noto-color-emoji", notocoloremoji.Data)
-	add(sourceserif4.Family, "source-serif", sourceserif4.Upright)
-	add(sourceserif4.Family, "source-serif-italic", sourceserif4.Italic)
+	add(inter.Family, inter.Upright, false, true)
+	add(inter.Family, inter.Italic, true, true)
+	add(jetbrainsmono.Family, jetbrainsmono.Upright, false, true)
+	add(jetbrainsmono.Family, jetbrainsmono.Italic, true, true)
+	add(notosansarabic.Family, notosansarabic.Data, false, false)
+	add(notocoloremoji.Family, notocoloremoji.Data, false, false)
+	add(sourceserif4.Family, sourceserif4.Upright, false, true)
+	add(sourceserif4.Family, sourceserif4.Italic, true, true)
 	return out
+})
+
+// First is the name of the file that text asks for first.
+func (f Font) First() string {
+	if f.LatinName != "" {
+		return f.LatinName
+	}
+	return f.Name
 }
 
-// fontNames are the files of each family, for the loader.
-func (s Site) fontNames() map[string][]string {
-	m := map[string][]string{}
+// fontFile is a file as the loader and the program know it.
+type fontFile struct {
+	URL    string `json:"url"`
+	Latin  string `json:"latin,omitempty"`
+	Italic bool   `json:"italic,omitempty"`
+}
+
+// fontFiles are the files of each family, for the loader.
+func (s Site) fontFiles() map[string][]fontFile {
+	m := map[string][]fontFile{}
 	for _, f := range s.Fonts {
-		m[f.Family] = append(m[f.Family], f.Name)
+		m[f.Family] = append(m[f.Family], fontFile{f.Name, f.LatinName, f.Italic})
 	}
 	return m
+}
+
+// FontFiles are the files of s.Fonts.
+func (s Site) FontFiles() []File {
+	var out []File
+	for _, f := range s.Fonts {
+		out = append(out, File{Name: f.Name, Type: types[path.Ext(f.Name)], Data: f.Data})
+		if f.LatinName != "" {
+			out = append(out, File{Name: f.LatinName, Type: "font/ttf", Data: f.Latin})
+		}
+	}
+	return out
 }

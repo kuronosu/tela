@@ -41,6 +41,9 @@ type genFeatures struct {
 	// PDF: telatest has App.PDF (ADR-328), so tela snapshot --pdf can lay
 	// the screen out on pages.
 	PDF bool
+	// Site: telatest has SiteJSON (ADR-352), so tela build -web can render
+	// the pages of the app.
+	Site bool
 }
 
 // detectFeatures asks the go command about the package in dir: the
@@ -48,7 +51,7 @@ type genFeatures struct {
 func detectFeatures(goBin, dir string) genFeatures {
 	cmd := exec.Command(goBin, "list", "-e", "-deps", "-f", "{{.ImportPath}}|{{.Dir}}", ".", "github.com/kuronosu/tela/telatest")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	cmd.Env = hostEnv()
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	if cmd.Run() != nil {
@@ -69,6 +72,7 @@ func detectFeatures(goBin, dir string) genFeatures {
 			f.PendingKinds = hasFunc(pkgDir, "func (a *App) Pending() []Pending")
 			f.Scrollables = hasFunc(pkgDir, "func (a *App) Scrollables() []uint64")
 			f.PDF = hasFunc(pkgDir, "func (a *App) PDF(")
+			f.Site = hasFunc(pkgDir, "func SiteJSON(")
 		}
 	}
 	return f

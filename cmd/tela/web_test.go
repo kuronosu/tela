@@ -157,7 +157,7 @@ var x = tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/missing.ttf", "../out.ttf"
 	for file, want := range map[string]struct {
 		first string
 		own   []string
-	}{"plain.go": {"fonts/inter.", nil}, "fonts.go": {"", []string{"fonts/Lora.ttf"}}} {
+	}{"plain.go": {webdist.Fonts()[0].LatinName, nil}, "fonts.go": {"", []string{"fonts/Lora.ttf"}}} {
 		var s webdist.Site
 		p := listedPackage{ImportPath: "app", Dir: dir, GoFiles: []string{file}, Imports: []string{telaImportPath}}
 		if err := webFonts(&s, &buildTarget{pkg: p}); err != nil {
@@ -169,7 +169,7 @@ var x = tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/missing.ttf", "../out.ttf"
 				own = append(own, f.Name)
 			}
 		}
-		if !strings.HasPrefix(s.FirstFont, want.first) || (want.first == "") != (s.FirstFont == "") || !slices.Equal(own, want.own) {
+		if s.FirstFont != want.first || !slices.Equal(own, want.own) {
 			t.Errorf("%s: the first font is %q and the app's %q, want %q and %q", file, s.FirstFont, own, want.first, want.own)
 		}
 	}

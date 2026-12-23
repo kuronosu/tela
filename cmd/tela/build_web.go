@@ -212,7 +212,7 @@ func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir strin
 	for _, i := range site.Icons {
 		files[i.Name] = i.Data
 	}
-	for _, f := range site.Fonts {
+	for _, f := range site.FontFiles() {
 		files[f.Name] = f.Data
 	}
 	for name, data := range files {
@@ -231,6 +231,21 @@ func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir strin
 func buildSite(goBin string, opts buildOptions, t *buildTarget, dir string, stderr io.Writer) error {
 	site, err := webSite(goBin, opts, t, stderr)
 	if err != nil {
+		return err
+	}
+	static, err := addPages(&site, opts, stderr)
+	if err != nil {
+		return err
+	}
+	if static {
+		if opts.Size {
+			return errors.New("-size lists the packages of the program, and this site has none (-static=false adds it)")
+		}
+		brotli, _ := findBrotli("brotli")
+		r, err := site.Write(dir, nil, brotli)
+		if err == nil {
+			fmt.Fprint(stderr, sizeReport(r))
+		}
 		return err
 	}
 	site.NoFiles = !usesFiles(t)
@@ -320,23 +335,30 @@ func usesFiles(t *buildTarget) bool {
 	return false
 }
 
-// sizeReport is the table of what a visitor downloads.
+// sizeRowsOfPages is how many pages and files sizeReport lists.
+const sizeRowsOfPages = 12
+
+// sizeReport is the table of what a visitor downloads: the program, and the
+// pages, of which one visit takes one, with the files that they refer to.
 func sizeReport(r webdist.Report) string {
 	var b strings.Builder
-	row := func(name, raw, gz, br string) { fmt.Fprintf(&b, "%-28s %10s %10s %10s\n", name, raw, gz, br) }
-	row("", "raw", "gzip", "brotli")
-	br := "-"
-	if r.Brotli > 0 {
-		br = byteSize(r.Brotli)
-	}
-	row(r.Program, byteSize(r.Raw), byteSize(r.Gzip), br)
-	row(webdist.PageName, byteSize(r.PageRaw), byteSize(r.PageGzip), "-")
-	if r.Font != "" {
-		br := "-"
-		if r.FontBrotli > 0 {
-			br = byteSize(r.FontBrotli)
+	size := func(n int64) string {
+		if n == 0 {
+			return "-"
 		}
-		row(r.Font, byteSize(r.FontRaw), byteSize(r.FontGzip), br)
+		return byteSize(n)
+	}
+	row := func(name string, raw, gz, br string) { fmt.Fprintf(&b, "%-28s %10s %10s %10s\n", name, raw, gz, br) }
+	row("", "raw", "gzip", "brotli")
+	if r.Program != "" {
+		row(r.Program, size(r.Raw), size(r.Gzip), size(r.Brotli))
+	}
+	for i, f := range slices.Concat(r.Pages, r.Files) {
+		if i == sizeRowsOfPages {
+			fmt.Fprintf(&b, "and %d files more\n", len(r.Pages)+len(r.Files)-i)
+			break
+		}
+		row(f.Name, size(f.Raw), size(f.Gzip), size(f.Brotli))
 	}
 	return b.String()
 }

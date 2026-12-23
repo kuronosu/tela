@@ -301,7 +301,7 @@ func (ff *fontFiles) err() error {
 func (s *FontSource) Err() error {
 	var errs []error
 	for _, r := range s.Remote {
-		if _, f, err := r.current(); err != nil {
+		if f, _, _, err := r.current(); err != nil {
 			errs = append(errs, err)
 		} else if f != nil {
 			errs = append(errs, f.err())

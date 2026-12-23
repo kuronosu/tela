@@ -1,6 +1,7 @@
 package text
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"sync"
@@ -25,12 +26,29 @@ type RemoteFile struct {
 	// Italic says that the file is the family's italic, which only italic
 	// text asks for.
 	Italic bool
+	// Slice is a smaller file with part of the font's characters, which is
+	// fetched first; Fetch gets the whole file once text has another one,
+	// and it then replaces the slice. nil for a font without one. Text of
+	// the slice's characters must be laid out with it as with the whole.
+	Slice *RemoteSlice
 
 	mu    sync.Mutex
+	whole remotePart
+	slice remotePart
+	colls []*Collection
+}
+
+// RemoteSlice is a file with the characters of a font that Covers reports.
+type RemoteSlice struct {
+	Fetch  func(done func(data []byte, err error))
+	Covers func(r rune) bool
+}
+
+// remotePart is the state of a file that is fetched.
+type remotePart struct {
 	state remoteState
 	files *fontFiles // once it arrived
 	err   error
-	colls []*Collection
 }
 
 type remoteState uint8
@@ -41,29 +59,63 @@ const (
 	remoteDone // it arrived, or failed
 )
 
-// ask starts to get the file, when nothing did yet, and returns its state.
-func (r *RemoteFile) ask(family string, log Logger) (state remoteState, files *fontFiles) {
+// ask starts to get the file, when nothing did yet, or its slice when it has
+// one, and returns what is at hand and whether something is on its way.
+func (r *RemoteFile) ask(family string, log Logger) (files *fontFiles, waiting bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.state == remoteIdle {
-		r.state = remoteAsked
-		r.Fetch(func(data []byte, err error) { r.arrive(family, data, err, log) })
+	if r.Slice != nil && r.whole.state == remoteIdle && r.slice.err == nil {
+		r.start(&r.slice, r.Slice.Fetch, family, log)
+	} else {
+		r.start(&r.whole, r.Fetch, family, log)
 	}
-	return r.state, r.files
+	return r.files(), r.asked()
 }
 
-func (r *RemoteFile) arrive(family string, data []byte, err error, log Logger) {
+// askWhole starts to get the whole file when only the slice is asked for
+// and it lacks a character of cluster, and reports whether it is on its way.
+func (r *RemoteFile) askWhole(cluster []rune, family string, log Logger) bool {
 	r.mu.Lock()
-	if r.state == remoteDone {
+	defer r.mu.Unlock()
+	if r.Slice == nil || r.whole.state == remoteDone || !slices.ContainsFunc(cluster, func(c rune) bool { return !isIgnorable(c) && !r.Slice.Covers(c) }) {
+		return false
+	}
+	r.start(&r.whole, r.Fetch, family, log)
+	return true
+}
+
+// start begins a download. r.mu must be held, like for files and asked.
+func (r *RemoteFile) start(p *remotePart, fetch func(func([]byte, error)), family string, log Logger) {
+	if p.state == remoteIdle {
+		p.state = remoteAsked
+		fetch(func(data []byte, err error) { r.arrive(p, family, data, err, log) })
+	}
+}
+
+// files is the whole font or else its slice, nil when neither is here.
+func (r *RemoteFile) files() *fontFiles {
+	if r.whole.files != nil {
+		return r.whole.files
+	}
+	return r.slice.files
+}
+
+func (r *RemoteFile) asked() bool {
+	return r.whole.state == remoteAsked || r.slice.state == remoteAsked && r.whole.files == nil
+}
+
+func (r *RemoteFile) arrive(p *remotePart, family string, data []byte, err error, log Logger) {
+	r.mu.Lock()
+	if p.state == remoteDone {
 		r.mu.Unlock()
 		return
 	}
-	r.state = remoteDone
+	p.state = remoteDone
 	if err != nil {
-		r.err = fmt.Errorf("text: font family %q: %w", family, err)
-		report(log, r.err)
+		p.err = fmt.Errorf("text: font family %q: %w", family, err)
+		report(log, p.err)
 	} else {
-		r.files = filesFor(family, [][]byte{data})
+		p.files = filesFor(family, [][]byte{data})
 	}
 	colls := slices.Clone(r.colls)
 	r.mu.Unlock()
@@ -72,10 +124,12 @@ func (r *RemoteFile) arrive(family string, data []byte, err error, log Logger) {
 	}
 }
 
-func (r *RemoteFile) current() (remoteState, *fontFiles, error) {
+// current returns what ask does, without asking, and the errors so far; idle
+// says that nothing was asked for.
+func (r *RemoteFile) current() (files *fontFiles, waiting, idle bool, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.state, r.files, r.err
+	return r.files(), r.asked(), r.whole.state == remoteIdle && r.slice.state == remoteIdle, errors.Join(r.whole.err, r.slice.err)
 }
 
 // watch makes the file tell c when it arrives.
@@ -98,24 +152,30 @@ func (s *FontSource) filesOf(style Style, log Logger) (files []*fontFiles, waiti
 		}
 		return files, false
 	}
-	italic := style != StyleNormal
-	if !slices.ContainsFunc(s.Remote, func(r *RemoteFile) bool { return r.Italic == italic }) {
-		italic = !italic // the family has one of the two only
-	}
+	italic := s.italicFor(style)
 	for _, r := range s.Remote {
 		if r.Italic != italic {
-			if _, f, _ := r.current(); f != nil {
+			if f, _, _, _ := r.current(); f != nil {
 				files = append(files, f) // it stands in for the other until that arrives
 			}
 			continue
 		}
-		state, f := r.ask(s.Family, log)
+		f, asked := r.ask(s.Family, log)
 		if f != nil {
 			files = append(files, f)
 		}
-		waiting = waiting || state == remoteAsked
+		waiting = waiting || asked
 	}
 	return files, waiting
+}
+
+// italicFor reports whether text of style is drawn with the italic files.
+func (s *FontSource) italicFor(style Style) bool {
+	italic := style != StyleNormal
+	if !slices.ContainsFunc(s.Remote, func(r *RemoteFile) bool { return r.Italic == italic }) {
+		return !italic // the family has one of the two only
+	}
+	return italic
 }
 
 // lacks reports that the source cannot draw cluster as far as it is known
@@ -125,7 +185,10 @@ func (s *FontSource) lacks(cluster []rune) bool {
 		return false
 	}
 	for _, r := range s.Remote {
-		if _, f, _ := r.current(); f != nil {
+		r.mu.Lock()
+		here := r.whole.files != nil
+		r.mu.Unlock()
+		if here {
 			return false // the font itself says
 		}
 	}
@@ -140,8 +203,8 @@ func (s *FontSource) lacks(cluster []rune) bool {
 // idle reports that the files of the source are neither here nor asked for.
 func (s *FontSource) idle() bool {
 	return s.Remote != nil && !slices.ContainsFunc(s.Remote, func(r *RemoteFile) bool {
-		state, _, _ := r.current()
-		return state != remoteIdle
+		_, _, idle, _ := r.current()
+		return !idle
 	})
 }
 
@@ -151,6 +214,22 @@ func (s *famSlot) lacks(cluster []rune) bool {
 }
 
 func (s *famSlot) idle() bool { return s.remote((*FontSource).idle) }
+
+// needsWhole asks for the whole files of a slot whose face, a slice of the
+// font (RemoteFile.Slice), lacks cluster, and reports whether one is on its
+// way.
+func (s *famSlot) needsWhole(cluster []rune, style Style, log Logger) (waiting bool) {
+	for i := range s.alts {
+		for _, src := range s.alts[i].srcs {
+			for _, r := range src.Remote {
+				if r.Slice != nil && r.Italic == src.italicFor(style) && !src.lacks(cluster) && r.askWhole(cluster, src.Family, log) {
+					waiting = true
+				}
+			}
+		}
+	}
+	return waiting
+}
 
 func (s *famSlot) remote(ok func(*FontSource) bool) bool {
 	for i := range s.alts {
@@ -197,8 +276,8 @@ func (c *Collection) HasRemoteFonts() bool {
 // arrive yet.
 func (c *Collection) WaitingForFonts() bool {
 	return c.anyRemote(func(r *RemoteFile) bool {
-		state, _, _ := r.current()
-		return state == remoteAsked
+		_, waiting, _, _ := r.current()
+		return waiting
 	})
 }
 

@@ -1,0 +1,36 @@
+/* What Tela gives an element without classes (Tailwind's Preflight, with
+   Tela's own differences), without weight: any class wins. */
+*,::before,::after,::backdrop{box-sizing:border-box;margin:0;padding:0;border:0 solid}
+html{line-height:1.5;-webkit-text-size-adjust:100%;tab-size:4;-webkit-tap-highlight-color:transparent}
+:where(div,p,h1,h2,h3,h4,h5,h6,form,nav,main,aside,section,article,blockquote,ul,li,.tela-block){display:flow-root}
+:where(h1,h2,h3,h4,h5,h6){font-size:inherit;font-weight:inherit}
+:where(ul){list-style:none}
+:where(a){color:inherit;text-decoration:inherit}
+:where(a:any-link,button){cursor:pointer}
+:where(strong){font-weight:bolder}
+:where(del){text-decoration:none}
+:where(blockquote){quotes:none}
+:where(img,svg){display:block;vertical-align:middle}
+/* In a row Tela keeps an icon at its size; Chromium presses an svg to 0. */
+:where(svg){width:1em;height:1em;flex-shrink:0}
+:where(img){max-width:100%;width:auto;height:auto}
+:where(.tela-canvas){max-width:none;width:auto}
+:where(button,input,textarea){font:inherit;font-feature-settings:inherit;letter-spacing:inherit;color:inherit;background-color:transparent;border-radius:0;opacity:1}
+:where(button){display:inline-block;text-align:center}
+:where(input){overflow:clip}
+:where(input[type=search]){-webkit-appearance:none;outline-offset:0}
+:where(input::-webkit-search-decoration,input::-webkit-search-cancel-button){-webkit-appearance:none}
+:where(input[type=number]){-moz-appearance:textfield}
+:where(input::-webkit-inner-spin-button){-webkit-appearance:none}
+:where(textarea){overflow:auto;resize:none;white-space:pre-wrap;overflow-wrap:break-word}
+::placeholder{opacity:1;color:color-mix(in oklab,currentcolor 50%,transparent)}
+:where(label){cursor:default}
+.tela-root{position:relative;min-height:100svh}
+.tela-full{height:100svh}
+.tela-gap{display:flow-root;border:0}
+.tela-over{position:fixed;inset:0;z-index:2147483647;pointer-events:none}
+:where(.tela-over *){pointer-events:auto}
+.tela-in{display:contents}
+.tela-in>source{display:none}
+.tela-defs{position:absolute;width:0;height:0}
+@media (prefers-reduced-motion:reduce){*,::before,::after{transition-duration:0s!important}}

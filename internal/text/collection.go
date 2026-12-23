@@ -786,7 +786,7 @@ func (cs *candidates) first(slots []*famSlot, cluster []rune, waiting *bool, ok 
 		if f != nil && ok(f) {
 			return f
 		}
-		*waiting = *waiting || s.waiting
+		*waiting = s.needsWhole(cluster, cs.q.Style, cs.log) || *waiting || s.waiting
 	}
 	return nil
 }

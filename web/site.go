@@ -1,0 +1,379 @@
+//go:build !js
+
+package web
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"html"
+	"io"
+	"io/fs"
+	"log/slog"
+	"mime"
+	"net/http"
+	"path"
+	"regexp"
+	"runtime/debug"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+// site serves the files of a built app.
+type site struct {
+	files fs.FS
+	// tags are the ETags of files without a hash in their name, by path.
+	tags sync.Map // string -> fileTag
+}
+
+// fileTag is the ETag of a file as it was at a time and with a size.
+type fileTag struct {
+	mod  time.Time
+	size int64
+	tag  string
+}
+
+// hashed is a name that changes with its content.
+var hashed = regexp.MustCompile(`\.[0-9a-f]{8,64}\.[^/]+$`)
+
+// types are the content types of what an app has, the same on every system: the
+// tables that package mime reads differ.
+var types = map[string]string{
+	".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
+	".css": "text/css; charset=utf-8", ".json": "application/json", ".map": "application/json",
+	".wasm": "application/wasm", ".webmanifest": "application/manifest+json",
+	".txt": "text/plain; charset=utf-8", ".md": "text/markdown; charset=utf-8", ".xml": "application/xml", ".csv": "text/csv; charset=utf-8", ".pdf": "application/pdf",
+	".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+	".webp": "image/webp", ".avif": "image/avif", ".ico": "image/x-icon",
+	".woff": "font/woff", ".woff2": "font/woff2", ".ttf": "font/ttf", ".otf": "font/otf",
+	".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav", ".flac": "audio/flac",
+	".mp4": "video/mp4", ".webm": "video/webm", ".zip": "application/zip", ".gz": "application/gzip", ".br": "application/octet-stream",
+}
+
+func typeOf(name string) string {
+	ext := strings.ToLower(path.Ext(name))
+	if t := types[ext]; t != "" {
+		return t
+	}
+	if t := mime.TypeByExtension(ext); t != "" {
+		return t
+	}
+	return "application/octet-stream"
+}
+
+// serveSite answers a path that is not a function's: a file, or a page.
+func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string) {
+	if r.Method != "GET" && r.Method != "HEAD" {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	name = strings.TrimSuffix(name, "/")
+	if h.site == nil || name != "" && !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || dotted(name) || strings.HasPrefix(name+"/", "_tela/") {
+		http.NotFound(w, r)
+		return
+	}
+	if name != "" && path.Ext(name) != ".html" && h.site.serveFile(w, r, name) {
+		return
+	}
+	if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && ext != ".html" {
+		http.NotFound(w, r) // a file that is not there, and not a screen
+		return
+	}
+	h.servePage(w, r, name)
+}
+
+// dotted reports whether a part of the path is hidden: a .env or a .git that was
+// left in the folder.
+func dotted(name string) bool {
+	for part := range strings.SplitSeq(name, "/") {
+		if strings.HasPrefix(part, ".") && part != ".well-known" {
+			return true
+		}
+	}
+	return false
+}
+
+// serveFile serves a file, compressed if there is a compressed one beside it,
+// and reports whether there is such a file.
+func (s *site) serveFile(w http.ResponseWriter, r *http.Request, name string) bool {
+	info, err := fs.Stat(s.files, name)
+	if err != nil || !info.Mode().IsRegular() {
+		return false
+	}
+	hd := w.Header()
+	from := name
+	for _, enc := range []struct{ name, ext string }{{"br", ".br"}, {"gzip", ".gz"}} {
+		i, err := fs.Stat(s.files, name+enc.ext)
+		if err != nil || !i.Mode().IsRegular() {
+			continue
+		}
+		if len(hd.Values("Vary")) == 0 {
+			hd.Add("Vary", "Accept-Encoding")
+		}
+		if from == name && accepts(r, enc.name) {
+			from, info = name+enc.ext, i
+			hd.Set("Content-Encoding", enc.name)
+		}
+	}
+	f, err := s.files.Open(from)
+	if err != nil {
+		hd.Del("Content-Encoding")
+		return false
+	}
+	defer f.Close()
+	content, ok := f.(io.ReadSeeker)
+	if !ok {
+		b, err := io.ReadAll(f)
+		if err != nil {
+			hd.Del("Content-Encoding")
+			return false
+		}
+		content = bytes.NewReader(b)
+	}
+	if hashed.MatchString(name) {
+		hd.Set("Cache-Control", "public, max-age=31536000, immutable")
+		hd.Set("ETag", `"`+path.Base(from)+`"`)
+	} else {
+		hd.Set("Cache-Control", "no-cache")
+		tag, err := s.tag(from, info, content)
+		if err != nil {
+			hd.Del("Content-Encoding")
+			return false
+		}
+		hd.Set("ETag", tag)
+	}
+	hd.Set("Content-Type", typeOf(name))
+	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
+	if strings.HasPrefix(typeOf(name), "image/svg") || strings.Contains(typeOf(name), "xml") {
+		// Opened as a page of its own, it would run its scripts.
+		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox")
+	}
+	if hd.Get("Content-Encoding") != "" {
+		// ServeContent leaves it out, in case the writer compresses; the page
+		// shows how much of the program arrived with it.
+		hd.Set("Content-Length", strconv.FormatInt(info.Size(), 10))
+	}
+	http.ServeContent(w, r, name, time.Time{}, content)
+	return true
+}
+
+// tag returns the ETag of a file from its content, computed once while its time
+// and its size stay.
+func (s *site) tag(name string, info fs.FileInfo, content io.ReadSeeker) (string, error) {
+	if v, ok := s.tags.Load(name); ok {
+		if t := v.(fileTag); t.size == info.Size() && t.mod.Equal(info.ModTime()) {
+			return t.tag, nil
+		}
+	}
+	sum := sha256.New()
+	if _, err := io.Copy(sum, content); err != nil {
+		return "", err
+	}
+	if _, err := content.Seek(0, io.SeekStart); err != nil {
+		return "", err
+	}
+	tag := `"` + base64.RawURLEncoding.EncodeToString(sum.Sum(nil)[:12]) + `"`
+	s.tags.Store(name, fileTag{info.ModTime(), info.Size(), tag})
+	return tag, nil
+}
+
+// servePage answers the path of a screen.
+//
+// perf: reads, changes and compresses the page each time, about 0.1 ms.
+func (h *handler) servePage(w http.ResponseWriter, r *http.Request, name string) {
+	doc, status := h.site.page(name)
+	if doc == nil {
+		http.NotFound(w, r)
+		return
+	}
+	// Of the file, not of what Render adds: a script that got into it with
+	// something a user wrote must not run.
+	scripts := inlineScripts(doc)
+	if h.render != nil {
+		if p := h.rendered(r); p != nil {
+			doc = p.into(doc)
+			if p.Status != 0 {
+				status = p.Status
+			}
+		}
+	}
+	doc = withBase(doc, h.base)
+	hd := w.Header()
+	h.pageHeaders(hd, scripts)
+	hd.Set("Content-Type", types[".html"])
+	hd.Set("Cache-Control", "no-cache")
+	if h.render != nil {
+		hd.Set("Cache-Control", "private, no-cache")
+		hd.Add("Vary", "Cookie")
+	}
+	tag := `W/"` + hash(doc) + `"`
+	hd.Set("ETag", tag)
+	if status == http.StatusOK && hasTag(r.Header.Get("If-None-Match"), tag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	writeText(w, r, status, doc)
+}
+
+// page returns the HTML for a path: its own, or the app's.
+func (s *site) page(name string) (doc []byte, status int) {
+	tries := []string{"index.html"}
+	if name != "" {
+		tries = []string{name, name + ".html", path.Join(name, "index.html"), "index.html"}
+		if path.Ext(name) != ".html" {
+			tries = tries[1:]
+		}
+	}
+	for _, t := range tries {
+		b, err := fs.ReadFile(s.files, t)
+		if err != nil {
+			continue
+		}
+		if path.Ext(name) == ".html" && t != name {
+			return b, http.StatusNotFound // a file that is not there
+		}
+		return b, http.StatusOK
+	}
+	return nil, 0
+}
+
+// rendered calls the function of Render, whose failure is not the page's.
+func (h *handler) rendered(r *http.Request) (p *Page) {
+	defer func() {
+		if v := recover(); v != nil {
+			slog.Error("web: rendering "+r.URL.Path+" failed", "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
+			p = nil
+		}
+	}()
+	p, err := h.render(r)
+	if err == nil {
+		return p
+	}
+	if e, ok := errors.AsType[*Error](err); ok {
+		return &Page{Status: e.Code.status()}
+	}
+	if c, ok := errors.AsType[Code](err); ok {
+		return &Page{Status: c.status()}
+	}
+	slog.Error("web: rendering "+r.URL.Path+" failed", "error", err)
+	return nil
+}
+
+// into puts the page in the HTML of index.html.
+func (p *Page) into(doc []byte) []byte {
+	if p.Title != "" {
+		title := []byte("<title>" + html.EscapeString(p.Title) + "</title>")
+		start, after := element(doc, "title")
+		if end := indexFold(doc[after:], "</title>"); start >= 0 && end >= 0 {
+			doc = splice(doc, start, after+end+len("</title>"), title)
+		} else {
+			doc = intoHead(doc, title)
+		}
+	}
+	if p.Head != "" {
+		if i := indexFold(doc, "</head>"); i >= 0 {
+			doc = splice(doc, i, i, []byte(p.Head))
+		} else {
+			doc = intoHead(doc, []byte(p.Head))
+		}
+	}
+	if p.Body != "" {
+		if start, after := element(doc, "body"); start >= 0 {
+			doc = splice(doc, after, after, []byte(p.Body))
+		} else {
+			doc = append(bytes.Clone(doc), p.Body...)
+		}
+	}
+	return doc
+}
+
+// withBase gives a page without a base element one with the app's base path:
+// what the relative URLs of index.html are relative to on /notes/3, and where
+// the program finds its server.
+func withBase(doc []byte, base string) []byte {
+	if start, _ := element(doc, "base"); start >= 0 {
+		return doc
+	}
+	return intoHead(doc, []byte(`<base href="`+html.EscapeString(base)+`">`))
+}
+
+// intoHead puts b at the start of the head element, before any URL.
+func intoHead(doc, b []byte) []byte {
+	for _, name := range []string{"head", "html", "!doctype"} {
+		if start, after := element(doc, name); start >= 0 {
+			return splice(doc, after, after, b)
+		}
+	}
+	return splice(doc, 0, 0, b)
+}
+
+func splice(doc []byte, from, to int, b []byte) []byte {
+	out := make([]byte, 0, len(doc)-(to-from)+len(b))
+	return append(append(append(out, doc[:from]...), b...), doc[to:]...)
+}
+
+// element finds the first start tag of an element: where it starts and where
+// its content does, or -1. It is no parser of HTML: the document is the app's
+// own index.html, and a comment is the only thing in it that could look like a
+// tag.
+func element(doc []byte, name string) (start, after int) {
+	for i := 0; i < len(doc); i++ {
+		if doc[i] != '<' {
+			continue
+		}
+		if bytes.HasPrefix(doc[i:], []byte("<!--")) {
+			end := bytes.Index(doc[i:], []byte("-->"))
+			if end < 0 {
+				return -1, 0
+			}
+			i += end + 2
+			continue
+		}
+		rest := doc[i+1:]
+		if len(rest) > len(name) && bytes.EqualFold(rest[:len(name)], []byte(name)) && strings.IndexByte(" \t\r\n/>", rest[len(name)]) >= 0 {
+			quote := byte(0)
+			for j := len(name); j < len(rest); j++ {
+				switch c := rest[j]; {
+				case quote != 0:
+					if c == quote {
+						quote = 0
+					}
+				case c == '"' || c == '\'':
+					quote = c
+				case c == '>':
+					return i, i + 1 + j + 1
+				}
+			}
+			return -1, 0
+		}
+	}
+	return -1, 0
+}
+
+func indexFold(doc []byte, s string) int { return bytes.Index(bytes.ToLower(doc), []byte(s)) }
+
+// inlineScripts returns the sources for a Content-Security-Policy that allow the
+// scripts written in the page, which 'self' does not.
+func inlineScripts(doc []byte) (sources []string) {
+	for {
+		start, after := element(doc, "script")
+		if start < 0 {
+			return sources
+		}
+		end := indexFold(doc[after:], "</script")
+		if end < 0 {
+			return sources
+		}
+		tag := bytes.ToLower(doc[start:after])
+		if code := doc[after : after+end]; len(code) > 0 && !bytes.Contains(tag, []byte(" src=")) && !bytes.Contains(tag, []byte("json")) {
+			sum := sha256.Sum256(code)
+			sources = append(sources, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+		}
+		doc = doc[after+end:]
+	}
+}

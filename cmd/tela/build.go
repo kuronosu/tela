@@ -27,8 +27,8 @@ const buildUsage = `Usage:
 	tela build [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
 	           [-console] [-tags list] [-ldflags flags] [-gcflags flags]
 	           [-trimpath] [-v] [pkg]
-	tela build -web [-size] [-o folder] [-name NAME] [-version V]
-	           [-icon file] [build flags] [pkg]
+	tela build -web [-static[=false]] [-size] [-o folder] [-name NAME]
+	           [-version V] [-icon file] [build flags] [pkg]
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
 the target GOOS and GOARCH of the environment, so GOOS=darwin
@@ -71,15 +71,29 @@ With -web (or GOOS=js GOARCH=wasm) the output is a web app: a folder,
 <package>-web or the one of -o, that any web host serves, from its root or
 from a folder below it:
 
-	index.html              the page, with the loader inside
-	404.html                the same page, which static hosts (GitHub Pages)
-	                        show for the address of a screen inside the app
+	index.html              the page: the app's first screen as HTML and CSS,
+	                        and the loader of its program
+	<path>/index.html       the same for each path of the app's router.Routes
+	                        without parameters
+	404.html                the page without a screen, or the one of the
+	                        route "*" on a site without a program, which static
+	                        hosts (GitHub Pages) show for any other address
 	app.<hash>.wasm         the program; its name changes with its content,
 	                        so a host may let browsers keep it forever
 	app.<hash>.wasm.br, .gz the program compressed, for hosts that serve such
 	                        copies; on a host that compresses nothing the
 	                        page fetches one and unpacks it
+	tela.<hash>.*           the fonts and images that the pages show
 	manifest.webmanifest, icon.svg, icon-192.png, icon-512.png
+
+The pages are real HTML, rendered on this machine from the package's var App:
+text that search engines and screen readers find, and what a visitor sees
+until the program has started. When nothing in them needs a program (no
+handler, effect, timer or loading, no texture or video), the site is only
+those pages, a few kilobytes each, and the command says so; otherwise it
+names what needs the program. -static leaves the program out anyway, and
+waits for what the pages load; -static=false always adds it. A package
+without a var App gets an empty page.
 
 The title, the description and the icon are the App's (Title or -name,
 Description, icon.svg or icon.png). The page has the background of
@@ -127,6 +141,8 @@ Flags:
 	               current folder). Otherwise the executable file, or a folder
 	               to write it in (default: named after the package, in the
 	               current folder)
+	-static        (with -web) only the pages, without the program; =false:
+	               with it also when no page needs it
 	-id ID         the app's ID (CFBundleIdentifier): letters, digits,
 	               hyphens and periods, such as com.example.notes
 	-name NAME     the app's name (CFBundleName and the bundle's file name; the
@@ -227,6 +243,9 @@ type buildOptions struct {
 	// Web builds for the browser (-web: GOOS=js GOARCH=wasm), and Size
 	// lists the largest packages of that program (-size, build only).
 	Web, Size bool
+	// Static asks for a site without a program, or for one with it
+	// (-static); without it, the app says which.
+	Static optBool
 	// Addr and NoOpen are of the server of tela run -web.
 	Addr   string
 	NoOpen bool
@@ -265,6 +284,7 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	fs.BoolVar(&o.Console, "console", false, "")
 	fs.BoolVar(&o.Web, "web", false, "")
 	fs.BoolVar(&o.Size, "size", false, "")
+	fs.Var(&o.Static, "static", "")
 	pkgs, err := parsePositionals("build", fs, args)
 	if err != nil {
 		return o, err
@@ -659,6 +679,9 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 	}
 	if opts.Size {
 		return "", errors.New("-size lists the packages of a web build; add -web")
+	}
+	if opts.Static.set {
+		return "", errors.New("-static is about the pages of a web build; add -web")
 	}
 	if t.goos != "darwin" {
 		return buildPlain(goBin, opts, t, stderr)

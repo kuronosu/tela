@@ -4,7 +4,7 @@
 //
 // CONFIG: wasm, the program's file; z, its precompressed copies as
 // [extension, DecompressionStream format]; size, its bytes; title; fonts, the
-// font files by family; font, the one to fetch at once.
+// font files by family (fontFile in fonts.go); font, the one to fetch at once.
 ((cfg) => {
 	const d = document;
 	const dev = window.telaDev; // tela dev -web's script (dev.js)
@@ -129,11 +129,14 @@
 
 	// The fonts of the page, which internal/core fetches as text needs them:
 	// get answers null when the host has no such file.
+	// The page's own text may have one already (@font-face, ahead of the
+	// program): then the answer is the browser's copy, as it is.
 	const fonts = cfg.fonts || {};
 	const font = async (path) => {
 		const r = await get(path);
-		const ours = Object.values(fonts).flat().includes(path);
-		return (await (ours ? open(path, r) : r))?.arrayBuffer();
+		const ours = Object.values(fonts).flat().some((f) => f.url == path || f.latin == path);
+		const paged = d.querySelector(`link[as=font][href="${path}"]`);
+		return (await (ours && !paged ? open(path, r) : r))?.arrayBuffer();
 	};
 	let first; // the download of cfg.font, begun before the program runs
 	window.telaFonts = {
@@ -178,10 +181,11 @@
 		const { instance } = await load;
 		await parsed;
 		await kept;
-		// The first frame sizes the canvas: the bar, under it, is done.
+		// The first frame sizes its canvas, which is in the page or takes the
+		// place of a screen rendered ahead: the bar is done.
 		const app = d.getElementById('tela');
 		const seen = new MutationObserver(() => {
-			if (!app.querySelector('canvas')?.style.width) return;
+			if (!app.querySelector('canvas')?.style.width || d.getElementById('tela-ahead')) return;
 			seen.disconnect();
 			performance.mark('tela-frame');
 			requestAnimationFrame(() => bar.remove());

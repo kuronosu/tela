@@ -18,17 +18,18 @@ var types = map[string]string{
 	".json": "application/json",
 	".png":  "image/png",
 	".svg":  "image/svg+xml",
+	".wasm": "application/wasm",
 	".ttf":  "font/ttf",
 	".otf":  "font/otf",
-	".wasm": "application/wasm",
 
 	".webmanifest": "application/manifest+json",
 }
 
 // Files serves the site in dir as a good static host does: a compressed copy
 // (name.br, name.gz) to a browser that takes it, the program cached forever
-// (its name has its hash) and the rest checked on each visit, and the page
-// for the address of a screen inside the app, which is no file.
+// (its name has its hash) and the rest checked on each visit, the page of a
+// route (about/index.html), and for another address, which is no file, the
+// page that any may have: 404.html.
 func Files(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -40,16 +41,29 @@ func Files(dir string) http.Handler {
 		if name == "" {
 			name = PageName
 		}
-		if serveFile(w, r, dir, name) {
+		if serveFile(w, r, dir, name) || serveFile(w, r, dir, path.Join(name, PageName)) {
 			return
 		}
 		if path.Ext(name) == "" || strings.Contains(r.Header.Get("Accept"), "text/html") {
-			if serveFile(w, r, dir, PageName) {
+			if _, err := os.Stat(filepath.Join(dir, ManifestName)); err != nil {
+				w = &notFound{ResponseWriter: w} // a site without a program
+			}
+			if serveFile(w, r, dir, NotFoundName) || serveFile(w, r, dir, PageName) {
 				return
 			}
 		}
 		http.NotFound(w, r)
 	})
+}
+
+// notFound answers a page with the status 404.
+type notFound struct{ http.ResponseWriter }
+
+func (w *notFound) WriteHeader(code int) {
+	if code == http.StatusOK {
+		code = http.StatusNotFound
+	}
+	w.ResponseWriter.WriteHeader(code)
 }
 
 // serveFile answers with the file name of dir and reports whether there is
@@ -67,7 +81,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, dir, name string) bool {
 	if t := types[path.Ext(name)]; t != "" {
 		h.Set("Content-Type", t)
 	}
-	if b := path.Base(name); programFile.MatchString(b) || fontFile.MatchString(b) {
+	if builtFile.MatchString(path.Base(name)) {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		h.Set("Cache-Control", "no-cache")

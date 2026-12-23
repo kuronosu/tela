@@ -69,7 +69,7 @@ func sitePage(t *testing.T, wasm []byte, head, body, argv string) (map[string][]
 	index := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>test</title>` + head + `
 <style>html,body{margin:0;height:100%}</style></head><body>` + body + `
 <script src="/wasm_exec.js"></script><script>
-window.telaFonts = { files: { Inter: ["/inter.ttf"] }, get: path => fetch(path).then(r => r.arrayBuffer()) }
+window.telaFonts = { files: { Inter: [{ url: "/inter.ttf" }] }, get: path => fetch(path).then(r => r.arrayBuffer()) }
 window.rafs = 0; window.timers = 0
 const raf = window.requestAnimationFrame, st = window.setTimeout
 window.requestAnimationFrame = f => { rafs++; return raf.call(window, f) }

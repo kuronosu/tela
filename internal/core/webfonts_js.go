@@ -40,28 +40,44 @@ func webFiles(family string, urls []string) []*text.RemoteFile {
 		if !list.Truthy() {
 			return nil
 		}
+		var out []*text.RemoteFile
 		for i := range list.Length() {
-			urls = append(urls, list.Index(i).String())
+			f := list.Index(i) // fontFile of internal/webdist
+			latin := ""
+			if l := f.Get("latin"); l.Truthy() {
+				latin = l.String()
+			}
+			out = append(out, webFile(f.Get("url").String(), latin, f.Get("italic").Truthy()))
 		}
+		return out
 	}
-	webFilesMu.Lock()
-	defer webFilesMu.Unlock()
 	var out []*text.RemoteFile
 	for _, url := range urls {
-		f := webFilesByURL[url]
-		if f == nil {
-			name := strings.ToLower(url[strings.LastIndexByte(url, '/')+1:])
-			f = &text.RemoteFile{
-				Italic: strings.Contains(name, "italic") || strings.Contains(name, "oblique"),
-				Fetch:  func(done func([]byte, error)) { go func() { done(fetchFont(url)) }() },
-			}
-			webFilesByURL[url] = f
-		}
-		if !slices.Contains(out, f) {
+		name := strings.ToLower(url[strings.LastIndexByte(url, '/')+1:])
+		if f := webFile(url, "", strings.Contains(name, "italic") || strings.Contains(name, "oblique")); !slices.Contains(out, f) {
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// webFile returns the file at url, with the slice for webLatin at latin, if
+// it is not "".
+func webFile(url, latin string, italic bool) *text.RemoteFile {
+	webFilesMu.Lock()
+	defer webFilesMu.Unlock()
+	if f := webFilesByURL[url]; f != nil {
+		return f
+	}
+	fetch := func(url string) func(func([]byte, error)) {
+		return func(done func([]byte, error)) { go func() { done(fetchFont(url)) }() }
+	}
+	f := &text.RemoteFile{Italic: italic, Fetch: fetch(url)}
+	if latin != "" {
+		f.Slice = &text.RemoteSlice{Fetch: fetch(latin), Covers: func(r rune) bool { return inRanges(webLatin, r) }}
+	}
+	webFilesByURL[url] = f
+	return f
 }
 
 // fetchFont gets the file at url, trying again a few times: a font that is

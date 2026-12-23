@@ -695,6 +695,9 @@ func (vl *vlist) visibleRange() (v0, v1 int, ok, guess bool) {
 // wantRange returns the range to build: the visible items and the
 // overscan; guess reports that the list is not laid out yet.
 func (vl *vlist) wantRange() (lo, hi int, guess bool) {
+	if m := vl.tree.markup; m != nil {
+		return 0, min(vl.sizes.len(), m.items) - 1, false // markup.go
+	}
 	v0, v1, ok, guess := vl.visibleRange()
 	if !ok {
 		return 0, -1, false

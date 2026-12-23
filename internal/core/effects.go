@@ -168,7 +168,7 @@ func UseGo(f func(ctx context.Context), deps ...any) {
 		run = &goRun{el: current, i: current.hookIdx}
 	}
 	useEffect(hookGo, func() func() {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(Owner{t}.context())
 		r := &goRun{el: run.el, i: run.i} // one per goroutine: a rerun overlaps the last one's end
 		t.goStarted(r)
 		go func() {
@@ -197,6 +197,10 @@ func (t *Tree) app() *Tree {
 // Tree's lists for the next commit.
 func (t *Tree) queueEffects(el *Element) {
 	for _, s := range el.fx {
+		if t.markup != nil && !(t.markup.loads && s.kind == hookAsync) {
+			s.pending = false // markup.go: no effect runs
+			continue
+		}
 		if s.layout {
 			t.layoutFx = append(t.layoutFx, s)
 		} else {

@@ -10,6 +10,7 @@ package webdist
 
 import (
 	"bytes"
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -39,9 +40,9 @@ type Site struct {
 	// and empty for one that follows the system's.
 	Scheme string
 	Icons  []Icon
-	// Fonts are the font files beside the program (Fonts), and FirstFont
-	// the name of the one that the page asks for while the program loads:
-	// that of the app's first text.
+	// Fonts are the fonts beside the program (Fonts), and FirstFont the name
+	// of the file that the page asks for while the program loads: that of
+	// the app's first text.
 	Fonts     []Font
 	FirstFont string
 	// NoFiles leaves out the file system that Go's os package calls
@@ -49,6 +50,32 @@ type Site struct {
 	NoFiles bool
 	// WasmExec is Go's wasm_exec.js (WasmExec).
 	WasmExec []byte
+	// Screens are the app's pages rendered ahead as HTML (ADR-352): the
+	// first paint of a program, or a site without one. Files are what they
+	// refer to.
+	Screens []Screen
+	Files   []File
+}
+
+// Screen is a screen of the app as HTML, as internal/webhtml writes it:
+// the Path is "/", "/about" or, for the addresses that the app does not
+// have, "*"; Head is for the head element, before any URL; Root are the
+// attributes of the element around Body.
+type Screen struct {
+	Path               string
+	Title, Description string
+	Lang, Dir          string
+	Head, Root, Body   string
+	// DarkRoot and DarkBody are Root and Body in a dark window, when they
+	// are others.
+	DarkRoot, DarkBody string
+}
+
+// File is a file that a Screen refers to. Its name changes with its
+// content.
+type File struct {
+	Name, Type string
+	Data       []byte
 }
 
 // Icon is an image of the app.
@@ -76,6 +103,12 @@ var pageHTML string
 
 //go:embed page.css
 var pageCSS string
+
+//go:embed ahead.css
+var aheadCSS string // of a page with a screen that a program takes over
+
+//go:embed ahead.js
+var aheadJS string // of the same
 
 //go:embed loader.js
 var loaderJS string
@@ -125,20 +158,29 @@ type link struct {
 
 // Page returns the page that runs p; without a name, it runs only the
 // DevScript (no build is good yet).
-func (s Site) Page(p Program) ([]byte, error) {
+func (s Site) Page(p Program) ([]byte, error) { return s.page(p, nil) }
+
+// page returns the page of a screen, or without one the page of p that any
+// address may have. Without a program it is the screen alone.
+func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 	copies := [][2]string{}
 	for _, ext := range p.Copies {
 		copies = append(copies, [2]string{ext, formats[ext]})
 	}
-	var exec, loader []byte
+	var exec, first, loader []byte
 	if p.Name != "" {
 		var err error
 		config := map[string]any{"wasm": p.Name, "z": copies, "size": p.Size, "title": s.Title}
 		if len(s.Fonts) > 0 {
-			config["fonts"], config["font"] = s.fontNames(), s.FirstFont
+			config["fonts"], config["font"] = s.fontFiles(), s.FirstFont
 		}
 		if loader, err = configure(loaderJS, config); err != nil {
 			return nil, err
+		}
+		if ahead != nil {
+			if first, err = configure(aheadJS, strings.Trim(ahead.Path, "/")); err != nil {
+				return nil, err
+			}
 		}
 		exec = stripJS(s.WasmExec)
 		if !s.NoFiles {
@@ -150,6 +192,9 @@ func (s Site) Page(p Program) ([]byte, error) {
 		scheme = "light dark"
 	}
 	style := strings.TrimSpace(pageCSS)
+	if ahead != nil {
+		style += "\n" + strings.TrimSpace(aheadCSS)
+	}
 	var themes []themeColor
 	switch {
 	case s.Light != "" && s.Light == s.Dark, s.Scheme == "light" && s.Light != "":
@@ -162,19 +207,39 @@ func (s Site) Page(p Program) ([]byte, error) {
 		style = "html { background: " + s.Light + " }\n@media (prefers-color-scheme: dark) { html { background: " + s.Dark + " } }\n" + style
 		themes = []themeColor{{s.Light, "(prefers-color-scheme: light)"}, {s.Dark, "(prefers-color-scheme: dark)"}}
 	}
+	var screen struct {
+		Path, Lang, Dir      string
+		Head, Body, DarkBody template.HTML
+		Root, DarkRoot       template.HTMLAttr
+	}
+	if a := ahead; a != nil {
+		screen.Path, screen.Lang, screen.Dir = a.Path, a.Lang, a.Dir
+		screen.Head, screen.Body, screen.Root = template.HTML(a.Head), template.HTML(a.Body), template.HTMLAttr(a.Root)
+		screen.DarkBody, screen.DarkRoot = template.HTML(a.DarkBody), template.HTMLAttr(a.DarkRoot)
+		if a.Path != "/" {
+			s.Description = cmp.Or(a.Description, s.Description)
+			if a.Title != "" && a.Title != s.Title {
+				s.Title = a.Title + " · " + s.Title
+			}
+		}
+		s.Description = cmp.Or(s.Description, a.Description)
+	}
 	var buf bytes.Buffer
 	err := pageTemplate.Execute(&buf, struct {
 		Site
+		Static         bool // no program: the screen is the page
+		Screen         any
 		Scheme         string
 		Themes         []themeColor
 		Links          []link
 		Style          template.CSS
+		Ahead          template.JS
 		Script, Loader template.JS
 		DevScript      string
 		ManifestName   string
 	}{
-		Site: s, Scheme: scheme, Themes: themes, Links: s.links(), Style: template.CSS(style),
-		Script: template.JS(exec), Loader: template.JS(loader),
+		Site: s, Static: p.Name == "" && p.DevScript == "" && ahead != nil, Screen: screen, Scheme: scheme, Themes: themes, Links: s.links(), Style: template.CSS(style),
+		Ahead: template.JS(first), Script: template.JS(exec), Loader: template.JS(loader),
 		DevScript: p.DevScript, ManifestName: ManifestName,
 	})
 	return buf.Bytes(), err

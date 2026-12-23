@@ -20,19 +20,23 @@ import (
 // its text needs, when it needs them, and shows no missing glyphs before.
 func TestLiveFonts(t *testing.T) {
 	fonts := Fonts()
-	site := Site{Title: "Fonts", NoFiles: true, FirstFont: fonts[0].Name,
+	site := Site{Title: "Fonts", NoFiles: true, FirstFont: fonts[0].First(),
 		Fonts: append(fonts, Font{Name: "mine.ttf", Data: sourceserif4.Upright})}
 	files := Files(liveSite(t, "fonts", site))
+	short := map[string]string{"mine.ttf": "mine"}
+	for _, f := range fonts {
+		short[f.Name], short[f.LatinName] = f.Family, f.Family+" latin"
+	}
 	var mu sync.Mutex
 	var asked []string
 	hold := make(chan struct{})
 	url := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, ".ttf") {
-			name, _, _ := strings.Cut(path.Base(r.URL.Path), ".")
+			name := short[path.Base(r.URL.Path)]
 			mu.Lock()
 			asked = append(asked, name)
 			mu.Unlock()
-			if name != "inter" {
+			if name != "Inter latin" {
 				<-hold
 			}
 		}
@@ -54,7 +58,7 @@ func TestLiveFonts(t *testing.T) {
 	}
 	p := filesPage{chromium.Launch(t, chromium.Options{}), t}
 	p.open(url)
-	want("inter")
+	want("Inter latin")
 	// ink is the number of dark or colored pixels of row i.
 	ink := func(i int) (n, colored int) {
 		t.Helper()
@@ -90,22 +94,22 @@ func TestLiveFonts(t *testing.T) {
 	// Text on its way: an emoji's place stays empty, monospace text is
 	// drawn with the font at hand.
 	p.Click(100, 400)
-	want("inter", "noto-color-emoji")
+	want("Inter latin", "Noto Color Emoji")
 	time.Sleep(300 * time.Millisecond)
 	if n, _ := ink(1); n != 0 {
 		t.Errorf("%d pixels where the emoji will be, want none", n)
 	}
 	p.Click(100, 400)
-	want("inter", "noto-color-emoji", "jetbrains-mono")
+	want("Inter latin", "Noto Color Emoji", "JetBrains Mono latin")
 	drawn(2, false)
 	close(hold)
 	drawn(1, true)
 
 	p.Click(100, 400) // the app's own file
-	want("inter", "noto-color-emoji", "jetbrains-mono", "mine")
+	want("Inter latin", "Noto Color Emoji", "JetBrains Mono latin", "mine")
 	drawn(3, false)
 	p.Click(100, 400)
-	want("inter", "noto-color-emoji", "jetbrains-mono", "mine", "noto-sans-arabic")
+	want("Inter latin", "Noto Color Emoji", "JetBrains Mono latin", "mine", "Noto Sans Arabic")
 	drawn(4, false)
 	if es := append(p.Errors(), p.Console()...); len(es) > 0 {
 		t.Errorf("the page says %q", es)

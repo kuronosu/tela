@@ -40,6 +40,10 @@ type renderOptions struct {
 	Act         *filmAct
 	// Spec is the JSON checkSpec of tela check and tela verify.
 	Spec string
+	// Tags are the build tags, and Kind which pages to render, of tela
+	// build -web (pages.go).
+	Tags string
+	Kind siteKind
 }
 
 // parseFlags parses args with flags defined by setup, and returns the single

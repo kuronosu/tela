@@ -350,9 +350,9 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, f := range site.Fonts {
+	for _, f := range site.FontFiles() {
 		if path.Clean("/"+r.URL.Path) == "/"+f.Name {
-			send("font/ttf", f.Data)
+			send(f.Type, f.Data)
 			return
 		}
 	}

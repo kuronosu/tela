@@ -23,7 +23,7 @@ import (
 // says which one it needs.
 func webFonts(s *webdist.Site, t *buildTarget) error {
 	s.Fonts = webdist.Fonts()
-	s.FirstFont = s.Fonts[0].Name
+	s.FirstFont = s.Fonts[0].First()
 	for _, p := range append([]listedPackage{t.pkg}, ownPackages(t)...) {
 		if !importsPath(p, telaImportPath) {
 			continue
