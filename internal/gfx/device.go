@@ -1,6 +1,10 @@
 package gfx
 
-import "math"
+import (
+	"math"
+
+	"github.com/kuronosu/tela/internal/fmath"
+)
 
 // DeviceTolerance returns how far a device coordinate v (in device pixels)
 // computed from float32 logical values may be from the value it stands for:
@@ -8,7 +12,7 @@ import "math"
 // (|v|/2^20: 0.1 px at 100,000 px), capped at 1/8 px. raster.GridTolerance
 // is the same bound.
 func DeviceTolerance(v float64) float64 {
-	return min(max(1.0/1024, math.Abs(v)/(1<<20)), 1.0/8)
+	return fmath.Min(fmath.Max(1.0/1024, math.Abs(v)/(1<<20)), 1.0/8)
 }
 
 // RoundDevice rounds a device coordinate v to whole device pixels, halves

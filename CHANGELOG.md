@@ -32,6 +32,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 - An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own.
 
+- Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
+
 ### Fixed
 
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.

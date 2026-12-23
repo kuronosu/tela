@@ -1,5 +1,8 @@
 #version 450
 
+// Its twin for WebGPU is plain.frag.wgsl: a change here is made there too
+// (TestShaderTwins).
+//
 // Fragment shader of the plain pipeline: the insides of shapes that
 // quad.frag would draw without coverage, clips or a paint of its own
 // (FULL), in a shader small enough for the device to keep many pixels in

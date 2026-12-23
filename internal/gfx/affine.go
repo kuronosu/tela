@@ -135,7 +135,7 @@ func (a Affine) TransformRect(r Rect) Rect {
 		x1 := float32(a[0]*r.X1) + a[4]
 		y0 := float32(a[3]*r.Y0) + a[5]
 		y1 := float32(a[3]*r.Y1) + a[5]
-		return Rect{min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)}
+		return Rect{fmath.Min32(x0, x1), fmath.Min32(y0, y1), fmath.Max32(x0, x1), fmath.Max32(y0, y1)}
 	}
 	p0 := a.Apply(Point{r.X0, r.Y0})
 	p1 := a.Apply(Point{r.X1, r.Y0})

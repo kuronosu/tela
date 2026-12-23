@@ -1,4 +1,4 @@
-//go:build telagpu && (linux || windows)
+//go:build js || (telagpu && (linux || windows))
 
 package gpu
 
@@ -12,17 +12,12 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/gfxtest"
 	"github.com/kuronosu/tela/internal/gfx/raster"
-	"github.com/kuronosu/tela/internal/vk"
 )
-
-// hasBackend reports whether this build has a device backend.
-const hasBackend = true
 
 // The tolerance of GPU output against the CPU rasterizer's (ADR-282), on
 // premultiplied 8-bit channels: all pixels but a small share differ by at
@@ -97,80 +92,6 @@ func toleranceOf(scene string) tolerance {
 		return tol
 	}
 	return tolerance{levels: tolLevels, share: tolShare, hard: tolHard}
-}
-
-// messages collects what the validation layer and the drivers report.
-type messages struct {
-	mu   sync.Mutex
-	list []vk.DebugMessage
-}
-
-func (m *messages) add(msg vk.DebugMessage) {
-	m.mu.Lock()
-	m.list = append(m.list, msg)
-	m.mu.Unlock()
-}
-
-// report fails the test for every message when validating, and logs them
-// otherwise.
-func (m *messages) report(t testing.TB) {
-	t.Helper()
-	m.mu.Lock()
-	list := m.list
-	m.list = nil
-	m.mu.Unlock()
-	for _, msg := range list {
-		if validating() {
-			t.Errorf("%s", msg)
-		} else {
-			t.Logf("%s", msg)
-		}
-	}
-}
-
-func validating() bool { return os.Getenv("TELA_VK_VALIDATE") == "1" }
-
-// eachDevice runs f as a subtest for every physical device, with a device
-// that is closed afterwards; what Vulkan reports until then, objects left
-// alive included, fails the test under TELA_VK_VALIDATE=1. It skips
-// without Vulkan.
-func eachDevice(t *testing.T, f func(t *testing.T, dev Device)) {
-	t.Helper()
-	if err := vk.Load(); err != nil {
-		t.Skipf("Vulkan is not available: %v", err)
-	}
-	msgs := &messages{}
-	inst, err := vk.NewInstance(vk.InstanceConfig{AppName: "tela gpu tests", Validation: validating(), Debug: msgs.add})
-	if err != nil {
-		if validating() {
-			t.Fatalf("TELA_VK_VALIDATE=1: %v", err)
-		}
-		t.Skipf("no Vulkan instance: %v", err)
-	}
-	defer func() {
-		inst.Destroy()
-		msgs.report(t)
-	}()
-	devices, err := inst.Devices()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(devices) == 0 {
-		t.Skip("Vulkan has no usable physical device (Vulkan 1.1 with a graphics queue)")
-	}
-	for _, info := range devices {
-		t.Run(deviceLabel(info.Name), func(t *testing.T) {
-			dev, err := OpenVulkan(inst, info)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer func() {
-				dev.Close()
-				msgs.report(t)
-			}()
-			f(t, dev)
-		})
-	}
 }
 
 // deviceLabel shortens a device name to a word for test and file names.

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"syscall/js"
 	"time"
 
@@ -53,6 +54,17 @@ var (
 	_ platform.Backend        = (*Backend)(nil)
 	_ platform.HistoryBackend = (*Backend)(nil)
 )
+
+// The page's option takes the place of the environment variable that chooses
+// the renderer of a program (core.EnvRenderer), which core reads before there
+// is a backend.
+func init() {
+	if o := global.Get("telaOptions"); o.Truthy() {
+		if r := o.Get("renderer"); r.Type() == js.TypeString {
+			_ = os.Setenv("TELA_RENDERER", r.String())
+		}
+	}
+}
 
 // New returns the backend of the page the program runs in.
 // platform.ErrUnavailable: there is no page (a worker, Node).

@@ -1,5 +1,8 @@
 #version 450
 
+// Its twin for WebGPU is quad.vert.wgsl: a change here is made there too
+// (TestShaderTwins).
+//
 // Vertex shader of the quad and filter pipelines (ADR-282): one instance
 // is one rectangle of pixels of the target, drawn as a triangle strip of
 // four vertices without vertex buffers; or, for an instance whose coverage

@@ -1,4 +1,4 @@
-//go:build telagpu && (linux || windows)
+//go:build js || (telagpu && (linux || windows))
 
 package gpu
 
@@ -346,7 +346,6 @@ func TestTargetLifetime(t *testing.T) {
 	const w, h = 300, 200
 	plain := gfxtest.Build(func(b *gfx.Builder) { busy(b, gfx.RectXYWH(0, 0, 300, 200)) })
 	eachDevice(t, func(t *testing.T, dev Device) {
-		vd := dev.(*vkDevice)
 		target, err := dev.NewTarget(w, h)
 		if err != nil {
 			t.Fatal(err)
@@ -361,15 +360,15 @@ func TestTargetLifetime(t *testing.T) {
 			if res.Unsupported != nil {
 				t.Fatalf("%s: not drawn: %v", what, res.Unsupported)
 			}
-			if len(vd.offscreen) != len(r.enc.res.targets) {
-				t.Errorf("%s: the device holds %d offscreen targets, the renderer's pool %d", what, len(vd.offscreen), len(r.enc.res.targets))
+			if offscreenTargets(dev) != len(r.enc.res.targets) {
+				t.Errorf("%s: the device holds %d offscreen targets, the renderer's pool %d", what, offscreenTargets(dev), len(r.enc.res.targets))
 			}
 			return res
 		}
 		dl := layeredScene(0)
 		frame("the first frame", dl, Options{Clear: &gfx.White})
 		within(t, "the first frame", readAll(t, target), renderCPU(w, h, dl, 1, gfx.White))
-		n := len(vd.offscreen)
+		n := offscreenTargets(dev)
 		if n < 4 {
 			t.Fatalf("a frame of layers and filters left %d offscreen targets", n)
 		}
@@ -378,8 +377,8 @@ func TestTargetLifetime(t *testing.T) {
 		for i := 0; i < 5; i++ {
 			res := frame("a frame again", layeredScene(float32(i%2)), Options{Clear: &gfx.White})
 			r.EndFrame()
-			if len(vd.offscreen) != n || (i > 1 && res.Uploads != 0) {
-				t.Errorf("frame %d: %d offscreen targets (the first frame left %d), %d uploads", i, len(vd.offscreen), n, res.Uploads)
+			if offscreenTargets(dev) != n || (i > 1 && res.Uploads != 0) {
+				t.Errorf("frame %d: %d offscreen targets (the first frame left %d), %d uploads", i, offscreenTargets(dev), n, res.Uploads)
 			}
 		}
 		// A region inside the glass: one more target, for the grown region.
@@ -391,15 +390,15 @@ func TestTargetLifetime(t *testing.T) {
 			r.EndFrame()
 		}
 		frame("a frame without layers", plain, Options{Clear: &gfx.White})
-		if len(vd.offscreen) != 0 {
-			t.Errorf("%d offscreen targets after %d frames without layers", len(vd.offscreen), idleFrames)
+		if offscreenTargets(dev) != 0 {
+			t.Errorf("%d offscreen targets after %d frames without layers", offscreenTargets(dev), idleFrames)
 		}
 		// Layers again, then at rest.
 		frame("layers again", dl, Options{Clear: &gfx.White})
 		within(t, "layers again", readAll(t, target), renderCPU(w, h, dl, 1, gfx.White))
 		r.Trim()
-		if len(vd.offscreen) != 0 {
-			t.Errorf("%d offscreen targets after Trim", len(vd.offscreen))
+		if offscreenTargets(dev) != 0 {
+			t.Errorf("%d offscreen targets after Trim", offscreenTargets(dev))
 		}
 		// A frame lost between two frames of layers: the device starts over
 		// with the renderer.
@@ -409,7 +408,7 @@ func TestTargetLifetime(t *testing.T) {
 		within(t, "after a lost frame", readAll(t, target), renderCPU(w, h, dl, 1, gfx.White))
 		// The device is closed with its offscreen targets alive, and the
 		// target after it.
-		if len(vd.offscreen) == 0 {
+		if offscreenTargets(dev) == 0 {
 			t.Error("no offscreen target is alive when the device is closed")
 		}
 		dev.Close()

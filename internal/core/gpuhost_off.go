@@ -1,4 +1,4 @@
-//go:build !telagpu
+//go:build !telagpu && !js
 
 package core
 
@@ -26,6 +26,10 @@ func (h *Host) openGPU() {
 		fmt.Fprintf(h.log, "tela: %s=gpu: this build has no GPU renderer (it needs the build tag telagpu); using the CPU rasterizer\n", EnvRenderer)
 	}
 }
+
+// prefetchGPU asks for the device before the app starts, where that takes
+// long (gpuwin_js.go).
+func prefetchGPU() {}
 
 func (h *Host) closeGPU()   { h.gpu = hostGPU{} }
 func (h *Host) endLostGPU() {}
