@@ -108,17 +108,23 @@ func TestTouchActionOfThePage(t *testing.T) {
 	row := func(key, class string, args ...Child) Node {
 		return div(append([]Child{Key(key), Class("h-10 w-full shrink-0 " + class)}, args...)...)
 	}
+	var own ElementRef
 	follow := []Child{On("pointerdown", nop), On("pointermove", nop)}
-	x := newScrollHost(t, div(Class("flex h-full flex-col"),
-		row("plain", ""),
-		row("none", "touch-none"),
-		row("inside", "touch-pan-y", div(Class("h-full touch-pinch-zoom"))),
-		row("follow", "", follow...),
-		row("follow y", "touch-pan-y", follow...),
-		row("up", "touch-pan-up touch-pinch-zoom", follow...),
-		row("list", "touch-pan-y overflow-y-auto", div(Class("h-[500px]"))),
-		row("list in none", "touch-none", div(Class("h-full overflow-y-auto"), div(Class("h-[500px]")))),
-	), 300, 600, Config{})
+	x := newScrollHost(t, Component(func() Node {
+		own = UseElementRef()
+		return div(Class("flex h-full flex-col"),
+			row("plain", ""),
+			row("none", "touch-none"),
+			row("inside", "touch-pan-y", div(Class("h-full touch-pinch-zoom"))),
+			row("follow", "", follow...),
+			row("follow y", "touch-pan-y", follow...),
+			row("up", "touch-pan-up touch-pinch-zoom", follow...),
+			row("list", "touch-pan-y overflow-y-auto", div(Class("h-[500px]"))),
+			// As aria.UsePress does with a finger.
+			row("releases", "touch-none", AttachRef(own), On("pointerdown", func(e PointerEvent) { ReleasePointerCapture(own, e.PointerID) })),
+			row("list in none", "touch-none", div(Class("h-full overflow-y-auto"), div(Class("h-[500px]")))),
+		)
+	}), 300, 600, Config{})
 	up, down, left, right := platform.Point{X: 2, Y: -20}, platform.Point{X: 2, Y: 20}, platform.Point{X: -20, Y: 2}, platform.Point{X: 20, Y: 2}
 	for _, tc := range []struct {
 		key  string
@@ -132,6 +138,7 @@ func TestTouchActionOfThePage(t *testing.T) {
 		{"follow y", [4]bool{false, false, true, true}, false},
 		{"up", [4]bool{true, false, true, true}, true},
 		{"list", [4]bool{true, false, true, true}, false}, // at its start
+		{"releases", [4]bool{true, true, true, true}, false},
 		{"list in none", [4]bool{true, true, true, true}, false},
 	} {
 		at := mustFind(t, x.tree(), tc.key).Rect

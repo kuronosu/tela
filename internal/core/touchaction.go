@@ -77,5 +77,5 @@ func (h *Host) TouchZooms(w platform.Window, id platform.PointerID) bool {
 		return true
 	}
 	ps := v.tree.in.ptrs[pointerKey{platform.PointerTouch, id}]
-	return ps == nil || touchAt(ps.capture).TouchAction&style.TouchPinchZoom != 0
+	return ps == nil || touchAt(ps.down).TouchAction&style.TouchPinchZoom != 0
 }
