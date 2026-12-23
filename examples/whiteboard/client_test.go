@@ -47,7 +47,7 @@ func TestPendingOverConfirmed(t *testing.T) {
 	if c.confirmed.items["a"].X != 99 {
 		t.Error("the server's word is lost")
 	}
-	u, _ := c.take("token")
+	u, _ := c.take(new(sent))
 	c.receive(from(1, u.Changes[0].Ops...))
 	if it := c.Item("a"); it.X != 10 || c.State().Saving {
 		t.Errorf("confirmed: %v, saving %v", it.X, c.State().Saving)
@@ -67,8 +67,7 @@ func TestRefused(t *testing.T) {
 	c := joined(note("a", "one"))
 	must(t, c.Do(set(SetText, Item{ID: "a", Text: "no"})))
 	must(t, c.Do(set(SetTone, Item{ID: "a", Tone: Red})))
-	u, _ := c.take("token")
-	c.posts(u, Answer{Refused: []Refusal{{N: 1, Why: "not that"}}}, nil)
+	c.receive(Event{Refused: []Refusal{{N: 1, Why: "not that"}}})
 	it, s := c.Item("a"), c.State()
 	if it.Text != "one" || it.Tone != Red || !s.Saving || s.Refusals != 1 || s.Refused != "not that" {
 		t.Errorf("%q %v, %+v", it.Text, it.Tone, s)
@@ -79,21 +78,18 @@ func TestRefused(t *testing.T) {
 		t.Errorf("undone: %+v", it)
 	}
 
-	// An error of the whole request refuses all of it; a lost one, nothing.
+	// One that was sent is not given up when the connection is lost: the next
+	// one gets it too, and one connection gets it once.
 	c = joined(note("a", "one"))
 	must(t, c.Do(set(SetText, Item{ID: "a", Text: "again"})))
-	u, _ = c.take("token")
-	c.posts(u, Answer{}, web.Unavailable)
-	if !c.State().Saving {
-		t.Error("a change was given up with the connection")
-	}
-	again, ok := c.take("token")
-	if !ok || len(again.Changes) != len(u.Changes) {
-		t.Fatalf("sent again: %v %+v", ok, again)
-	}
-	c.posts(again, Answer{}, web.Internal)
-	if c.State().Saving || c.Item("a").Text != "one" {
-		t.Error("a refused request is still there")
+	for range 2 {
+		var s sent
+		if u, _ := c.take(&s); len(u.Changes) != 1 || !c.State().Saving {
+			t.Errorf("sent: %+v", u)
+		}
+		if u, some := c.take(&s); some {
+			t.Errorf("sent twice: %+v", u)
+		}
 	}
 }
 
@@ -103,9 +99,9 @@ func TestSnapshotSettles(t *testing.T) {
 	for _, id := range []string{"a", "b"} {
 		must(t, c.Do(add(note(id, id))))
 	}
-	c.take("token")
+	c.take(new(sent))
 	c.receive(Event{Snapshot: &Snapshot{Me: Person{ID: 1}, Items: []*Item{new(note("a", "a"))}, Last: 1}})
-	u, _ := c.take("other")
+	u, _ := c.take(new(sent))
 	if len(u.Changes) != 1 || u.Changes[0].N != 2 || len(c.Items()) != 2 {
 		t.Errorf("sent again: %+v; shown: %d", u.Changes, len(c.Items()))
 	}
@@ -117,7 +113,7 @@ func TestUndoIsOnesOwn(t *testing.T) {
 	must(t, c.Do(set(SetTone, Item{ID: "b", Tone: Red})))
 	c.receive(from(2, set(SetPlace, Item{ID: "b", X: 50}), set(SetText, Item{ID: "a", Text: "Ben's"}), set(SetTone, Item{ID: "b", Tone: Blue})))
 	// Ana's changes of b are pending, so they are still over Ben's.
-	u, _ := c.take("token")
+	u, _ := c.take(new(sent))
 	for _, ch := range u.Changes {
 		ch.By = 1
 		c.receive(Event{Changes: []Change{ch}})
@@ -191,20 +187,20 @@ func TestBeforeJoining(t *testing.T) {
 func TestStroke(t *testing.T) {
 	c := joined()
 	c.Begin(Item{Kind: KindPen, X: 100, Y: 100, Line: 2})
-	sent := 0
+	var s sent
+	points := 0
 	for i := range 50 {
 		c.Extend(100-float64(i), 100+float64(i)/2)
 		if i%10 == 9 {
-			u, ok := c.take("token")
+			u, ok := c.take(&s)
 			if !ok || len(u.Now.Draw.Item.Points) != 0 {
 				t.Fatalf("message %d: %v %+v", i, ok, u.Now)
 			}
-			sent += u.Now.Draw.More.Len()
-			c.posts(u, Answer{}, nil)
+			points += u.Now.Draw.More.Len()
 		}
 	}
-	if items := c.Items(); sent != 50 || len(items) != 1 || c.Item(items[0].ID) != nil {
-		t.Errorf("%d points sent, %d items shown", sent, len(items))
+	if items := c.Items(); points != 50 || len(items) != 1 || c.Item(items[0].ID) != nil {
+		t.Errorf("%d points sent, %d items shown", points, len(items))
 	}
 	id, err := c.Finish()
 	must(t, err)

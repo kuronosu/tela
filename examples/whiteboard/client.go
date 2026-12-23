@@ -32,14 +32,10 @@ type Client struct {
 	view      *Doc     // with pending done to it
 	pending   []Change // not confirmed yet, the oldest first
 	last      int      // the N of the last change made
-	posted    int      // the N of the last one that this connection took
 	undo      []step
 	redo      []step
 	others    []Person // by ID; a Drawing has all its points
-
-	now      Doing // of this person; its Draw has all its points
-	unsent   bool  // there may be something that was not sent
-	sentDraw int   // how many points of now.Draw were
+	now       Doing    // of this person; its Draw has all its points
 }
 
 // Views are what a Client shows, as Values: a Canvas that reads one draws again
@@ -97,13 +93,9 @@ type step struct {
 	title string
 }
 
-// How often a client sends: 20 times a second at most, and when nothing happens
-// often enough for the server to know that it is there (maxSilence).
-const (
-	postGap   = 50 * time.Millisecond
-	postRetry = time.Second
-	postIdle  = 20 * time.Second
-)
+// sendGap is the time between two messages of a client, which sends none when
+// nothing happens.
+const sendGap = 35 * time.Millisecond
 
 const maxUndo = 200
 
@@ -199,7 +191,7 @@ func (c *Client) Begin(it Item) {
 	if it.Kind == KindPen {
 		it.Points = Points{0, 0}
 	}
-	c.now.Draw, c.sentDraw = &Drawing{Item: it}, 0
+	c.now.Draw = &Drawing{Item: it}
 	c.moves()
 }
 
@@ -233,7 +225,7 @@ func (c *Client) Extend(x, y float64) {
 		next.Z = 0
 		next = c.mine(next)
 		px, py = int32((round(x-next.X))*10), int32((round(y-next.Y))*10)
-		d, c.sentDraw = &Drawing{Item: next}, 0
+		d = &Drawing{Item: next}
 	}
 	// Another Drawing, and the same points with one after them: the one there
 	// was may be on its way to the server.
@@ -451,7 +443,6 @@ func (c *Client) moves() {
 
 // sends is after a change of what there is to send.
 func (c *Client) sends() {
-	c.unsent = true
 	select {
 	case c.wake <- struct{}{}:
 	default: // it is awake
@@ -503,7 +494,7 @@ func (c *Client) show(items bool) {
 	if c.views.State == nil {
 		return
 	}
-	// Not Saving, which changes with every answer of the server.
+	// Not Saving, which changes with every word of the server.
 	state := c.state
 	state.Saving = false
 	c.views.State.Set(state)
@@ -515,29 +506,24 @@ func (c *Client) show(items bool) {
 // run is the connection: it joins the board, listens, and joins again when the
 // connection is lost.
 func (c *Client) run(ctx context.Context) {
-	stop := func() {}
-	defer func() { stop() }()
-	lost := func(error) {
-		stop()
-		c.phase(Offline, "")
-	}
-	for ev, err := range Join.Call(ctx, c.visit, web.Reconnect(lost)) {
-		if err != nil {
-			stop()
-			c.phase(Failed, err.Error())
-			return
+	err := Live.Call(ctx, c.visit, func(ctx context.Context, conn *web.Conn[Update, Event]) error {
+		// The sender ends with its connection, and does not take c.wake from
+		// the next one.
+		var sender sync.WaitGroup
+		defer sender.Wait()
+		for {
+			ev, err := conn.Receive()
+			if err != nil {
+				return err
+			}
+			c.receive(ev)
+			if ev.Snapshot != nil {
+				sender.Go(func() { c.send(ctx, conn.Send) })
+			}
 		}
-		c.receive(ev)
-		if ev.Snapshot != nil {
-			// What is sent belongs to this connection, and ends with it.
-			posts, cancel := context.WithCancel(ctx)
-			ended := make(chan struct{})
-			go func() {
-				defer close(ended)
-				c.post(posts, ev.Snapshot.Token)
-			}()
-			stop = func() { cancel(); <-ended }
-		}
+	}, web.Reconnect(func(error) { c.phase(Offline, "") }))
+	if err != nil && ctx.Err() == nil {
+		c.phase(Failed, err.Error())
 	}
 }
 
@@ -567,17 +553,21 @@ func (c *Client) showPeople(came bool) {
 func (c *Client) receive(ev Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	items := len(ev.Changes) > 0
+	items := len(ev.Changes)+len(ev.Refused) > 0
 	again := items && len(c.pending) > 0 // the view has to be made again
 	if s := ev.Snapshot; s != nil {
 		items, again = true, true
 		c.confirmed, c.seq = newDoc(s.Title, s.Items), s.Seq
 		c.state.Phase, c.state.Err, c.state.Tone = Online, "", s.Me.Tone
 		c.me, c.others = s.Me.ID, nil
-		// This connection was sent nothing yet. What the one before was sent
-		// may have arrived: those changes are in the snapshot.
-		c.posted, c.sentDraw, c.unsent = 0, 0, true
+		// What the connection before was sent may have arrived: those changes
+		// are in the snapshot. The rest is sent again.
 		c.settle(s.Last)
+	}
+	for _, no := range ev.Refused {
+		c.pending = slices.DeleteFunc(c.pending, func(ch Change) bool { return ch.N == no.N })
+		c.state.Refusals++
+		c.state.Refused = no.Why
 	}
 	for _, ch := range ev.Changes {
 		c.seq = ch.Seq
@@ -645,102 +635,73 @@ func (c *Client) meet(ev Event) (came, doing bool) {
 	return came, doing
 }
 
-// post sends what there is to send, one request at a time and in order, until
-// ctx ends.
-func (c *Client) post(ctx context.Context, token string) {
-	idle := time.NewTicker(postIdle)
-	defer idle.Stop()
+// sent is what went over a connection.
+type sent struct {
+	some bool  // the first message went
+	last int   // the N of the last change
+	now  Doing // as it was
+}
+
+// send sends what the person does, until the connection ends. What waits is not
+// messages but the difference to the last one, so on a slow network there are
+// fewer, and none is old.
+func (c *Client) send(ctx context.Context, send func(Update) error) {
+	var s sent
 	for {
-		if u, ok := c.take(token); ok {
-			answer, err := Post.Call(ctx, u)
-			if ctx.Err() != nil {
-				return
-			}
-			wait := time.After(c.posts(u, answer, err))
+		u, some := c.take(&s)
+		if !some {
 			select {
-			case <-wait:
+			case <-c.wake:
 				continue
 			case <-ctx.Done():
 				return
 			}
 		}
+		if err := send(u); errors.Is(err, web.TooLarge) {
+			// It did not go, and would not the next time.
+			var no []Refusal
+			for _, ch := range u.Changes {
+				no = append(no, Refusal{ch.N, err.Error()})
+			}
+			c.receive(Event{Refused: no})
+		} else if err != nil {
+			return
+		}
 		select {
-		case <-c.wake:
-		case <-idle.C:
-			c.mu.Lock()
-			c.unsent = true // to say that this client is there
-			c.mu.Unlock()
+		case <-time.After(sendGap):
 		case <-ctx.Done():
 			return
 		}
 	}
 }
 
-// maxPost is about how many bytes of changes go together; what a person did
-// while there was no connection may take several requests.
-const maxPost = 500_000
+// maxSend is about how many bytes of changes go together; what a person did
+// while there was no connection may take several messages.
+const maxSend = 500_000
 
-// take returns what to send now, false for nothing.
-func (c *Client) take(token string) (Update, bool) {
+// take returns what to send over a connection that sent s, false for nothing.
+// The first message goes even if it says nothing: this client has the board.
+func (c *Client) take(s *sent) (u Update, some bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if !c.unsent {
-		return Update{}, false
-	}
-	c.unsent = false
-	u, size := Update{Board: c.visit.Board, Token: token}, 0
+	size := 0
 	for _, ch := range c.pending {
-		if ch.N <= c.posted {
+		if ch.N <= s.last {
 			continue
 		}
-		if size += weigh(ch.Ops); size > maxPost && len(u.Changes) > 0 {
+		if size += weigh(ch.Ops); size > maxSend && len(u.Changes) > 0 {
 			// What the person does now goes after all that they did: a line
 			// that is finished is not taken away before it is on the board.
-			c.unsent = true
 			return u, true
 		}
-		u.Changes = append(u.Changes, ch)
+		u.Changes, s.last = append(u.Changes, ch), ch.N
 	}
-	now := c.now
-	now.Draw = now.Draw.since(c.sentDraw)
-	if d := now.Drag; d != nil && len(d.IDs) > maxDrag {
-		now.Drag = &Drag{IDs: d.IDs[:maxDrag], From: d.From, To: d.To}
-	}
-	u.Now = &now
-	return u, true
-}
-
-// posts is after sending u, and returns how long to wait before the next one.
-func (c *Client) posts(u Update, answer Answer, err error) time.Duration {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	switch {
-	case errors.Is(err, web.Unavailable), errors.Is(err, web.TimedOut), errors.Is(err, web.TooMany):
-		// The server may have it. It does nothing twice, so ask again.
-		c.unsent = true
-		return postRetry
-	case errors.Is(err, web.Unauthorized):
-		// It does not know this connection any more, and Join will say so.
-		return postRetry
-	case err != nil:
-		for _, ch := range u.Changes {
-			answer.Refused = append(answer.Refused, Refusal{ch.N, err.Error()})
+	if now := c.now; !s.some || now != s.now {
+		now.Draw = now.Draw.since(s.now.Draw)
+		if d := now.Drag; d != nil && len(d.IDs) > maxDrag {
+			now.Drag = &Drag{IDs: d.IDs[:maxDrag], From: d.From, To: d.To}
 		}
+		u.Now, s.now, s.some = &now, c.now, true
 	}
-	if n := len(u.Changes); n > 0 {
-		c.posted = u.Changes[n-1].N
-	}
-	if u.Now != nil && u.Now.Draw != nil && c.now.Draw != nil && u.Now.Draw.Item.ID == c.now.Draw.Item.ID {
-		c.sentDraw = u.Now.Draw.From + u.Now.Draw.More.Len()
-	}
-	for _, r := range answer.Refused {
-		c.pending = slices.DeleteFunc(c.pending, func(ch Change) bool { return ch.N == r.N })
-		c.state.Refusals++
-		c.state.Refused = r.Why
-	}
-	if len(answer.Refused) > 0 {
-		c.rebase()
-		c.show(true)
-	}
-	return postGap
+	return u, u.Now != nil || len(u.Changes) > 0
 }

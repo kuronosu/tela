@@ -3,12 +3,14 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"errors"
+	"io"
 	"reflect"
 	"strconv"
+	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kuronosu/tela/web"
@@ -65,7 +67,7 @@ func next(t *testing.T, r *room, p *person) Event {
 
 func change(n int, ops ...Op) []Change { return []Change{{N: n, Ops: ops}} }
 
-// A change that comes again, because its answer was lost, is done once: on the
+// A change that comes again, because the word on it was lost, is done once: on the
 // same connection, on the next one, and after the server started again.
 func TestRepeats(t *testing.T) {
 	dir := t.TempDir()
@@ -81,8 +83,8 @@ func TestRepeats(t *testing.T) {
 	move := change(1, set(SetPlace, Item{ID: "a", X: 10}))
 	post := func(r *room, p *person, changes []Change) {
 		t.Helper()
-		if answer, err := r.post(Update{Token: p.token, Changes: changes}); err != nil || answer.Refused != nil {
-			t.Fatalf("%+v, %v", answer, err)
+		if err := r.do(p, Update{Changes: changes}); err != nil || p.refused != nil {
+			t.Fatalf("%+v, %v", p.refused, err)
 		}
 	}
 	post(r, ana, move)
@@ -100,8 +102,9 @@ func TestRepeats(t *testing.T) {
 	if _, _, err := r.next(ana); !errors.Is(err, web.Unavailable) {
 		t.Errorf("the old connection: %v", err)
 	}
-	if _, err := r.post(Update{Token: ana.token, Changes: move}); !errors.Is(err, web.Unauthorized) {
-		t.Errorf("with the old token: %v", err)
+	late := Update{Changes: change(9, remove("a")), Now: &Doing{Here: true}}
+	if err := r.do(ana, late); !errors.Is(err, web.Unavailable) || r.seq != 2 || again.Here {
+		t.Errorf("over the old connection: %v, %+v", err, again.Doing)
 	}
 	if ev := next(t, r, again); ev.Snapshot.Last != 1 || len(ev.People) != 1 {
 		t.Errorf("joined again: %+v", ev)
@@ -133,14 +136,11 @@ func TestJoinInABurst(t *testing.T) {
 	go func() {
 		defer close(done)
 		for n := 1; n <= changes; n++ {
-			r.mu.Lock()
-			ana.calls = bucket{} // this test is not about the rate
-			r.mu.Unlock()
 			op := add(note("n"+strconv.Itoa(n), ""))
 			if n%3 == 0 {
 				op = remove("n" + strconv.Itoa(n-1))
 			}
-			if _, err := r.post(Update{Token: ana.token, Changes: change(n, op)}); err != nil {
+			if err := r.do(ana, Update{Changes: change(n, op)}); err != nil {
 				t.Error(err)
 				return
 			}
@@ -185,40 +185,37 @@ func TestSlowReader(t *testing.T) {
 	h := freshBoards(t, "")
 	r := openRoom(t, h, newBoard(t, h, new(note("a", ""))))
 	ana, slow := enter(t, r, "Ana"), enter(t, r, "Slow")
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
 	stuck, free := make(chan struct{}), make(chan struct{})
 	ended := make(chan error, 1)
 	go func() {
 		first := true
-		ended <- r.listen(ctx, slow, func(Event) error {
+		ended <- r.tell(slow, func(Event) error {
 			if first {
 				close(stuck)
 				first = false
 			}
 			<-free
 			return nil
-		})
+		}, nil)
 	}()
 	<-stuck
 	line := Item{ID: "line", Kind: KindPen, Points: make(Points, 2*maxPoints)}
-	must(t, second(r.post(Update{Token: ana.token, Changes: change(1, add(line))})))
+	must(t, r.do(ana, Update{Changes: change(1, add(line))}))
 	n, left := 1, []int(nil)
 	for out := false; !out; n++ {
 		if n > 10*maxBehind/line.weight() {
 			t.Fatal("the slow one is still there")
 		}
 		// A person who moves counts once, however often.
-		must(t, second(r.post(Update{Token: ana.token, Now: &Doing{X: float64(n), Here: true}})))
+		must(t, r.do(ana, Update{Now: &Doing{X: float64(n), Here: true}}))
 		points := make(Points, 2*maxPoints)
 		points[0] = int32(n)
-		must(t, second(r.post(Update{Token: ana.token, Changes: change(n+1, set(SetPoints, Item{ID: "line", Points: points}))})))
+		must(t, r.do(ana, Update{Changes: change(n+1, set(SetPoints, Item{ID: "line", Points: points}))}))
 		left = append(left, next(t, r, ana).Left...)
 		r.mu.Lock()
 		if slow.behind > maxBehind+line.weight()+1000 || len(slow.news) > 2 {
 			t.Fatalf("it has %d bytes and %d people waiting", slow.behind, len(slow.news))
 		}
-		ana.calls, ana.bytes = bucket{}, bucket{}
 		out = slow.out
 		r.mu.Unlock()
 	}
@@ -234,8 +231,6 @@ func TestSlowReader(t *testing.T) {
 	}
 }
 
-func second[T any](_ T, err error) error { return err }
-
 // Others see a line grow. Each message has what is new of it, and one that
 // joins halfway gets it all.
 func TestDrawingGrows(t *testing.T) {
@@ -246,7 +241,7 @@ func TestDrawingGrows(t *testing.T) {
 	line := Item{ID: "line", Kind: KindPen}
 	draw := func(from int, more ...int32) {
 		t.Helper()
-		must(t, second(r.post(Update{Token: ana.token, Now: &Doing{Draw: &Drawing{Item: line, From: from, More: more}}})))
+		must(t, r.do(ana, Update{Now: &Doing{Draw: &Drawing{Item: line, From: from, More: more}}}))
 	}
 	seen := func(p *person) *Drawing { return next(t, r, p).People[0].Draw }
 
@@ -256,7 +251,7 @@ func TestDrawingGrows(t *testing.T) {
 	}
 	draw(2, 2, 2)
 	draw(3, 3, 3)
-	draw(3, 3, 3, 4, 4) // the answer to the one before was lost
+	draw(3, 3, 3, 4, 4) // some of it comes twice
 	if d := seen(ben); d.From != 2 || !reflect.DeepEqual(d.More, Points{2, 2, 3, 3, 4, 4}) || d.Item.Points != nil {
 		t.Errorf("then: %+v", d)
 	}
@@ -270,7 +265,7 @@ func TestDrawingGrows(t *testing.T) {
 
 	// It is finished: in one event, it is on the board and not in the hand.
 	line.Points = Points{0, 0, 4, 4}
-	must(t, second(r.post(Update{Token: ana.token, Changes: change(1, add(line)), Now: &Doing{}})))
+	must(t, r.do(ana, Update{Changes: change(1, add(line)), Now: &Doing{}}))
 	if ev := next(t, r, late); len(ev.Changes) != 1 || len(ev.People) != 1 || ev.People[0].Draw != nil {
 		t.Errorf("finished: %+v", ev)
 	}
@@ -298,29 +293,64 @@ func TestRates(t *testing.T) {
 	now := time.Now()
 	var b bucket
 	for i := range 5 {
-		if ok := b.take(1, 2, 4, now); ok != (i < 4) {
-			t.Errorf("take %d: %v", i, ok)
+		if d := b.take(1, 2, 4, now); (d == 0) != (i < 4) || d > 501*time.Millisecond {
+			t.Errorf("take %d: %v", i, d)
 		}
 	}
-	if !b.take(2, 2, 4, now.Add(time.Second)) || b.take(1, 2, 4, now.Add(time.Second)) {
+	if b.take(2, 2, 4, now.Add(time.Second)) != 0 || b.take(1, 2, 4, now.Add(time.Second)) == 0 {
 		t.Error("a second gives two")
 	}
 
-	h := freshBoards(t, "")
-	r := openRoom(t, h, newBoard(t, h))
-	ana, ben := enter(t, r, "Ana"), enter(t, r, "Ben")
-	var err error
-	for n := 0; err == nil && n < 1e6; n++ {
-		_, err = r.post(Update{Token: ana.token, Now: &Doing{X: float64(n)}})
-	}
-	if !errors.Is(err, web.TooMany) {
-		t.Errorf("without end: %v", err)
-	}
-	must(t, second(r.post(Update{Token: ben.token, Now: &Doing{}}))) // it is Ana's limit
-	_, err = r.post(Update{Token: ben.token, Changes: make([]Change, bytesBurst/changeWeight+1)})
-	if !errors.Is(err, web.TooLarge) {
-		t.Errorf("many changes of nothing: %v", err)
-	}
+	// Who says too much is heard slowly, whatever it is, and nobody else is.
+	synctest.Test(t, func(t *testing.T) {
+		h := freshBoards(t, "")
+		r := openRoom(t, h, newBoard(t, h, new(note("a", ""))))
+		ana, ben := enter(t, r, "Ana"), enter(t, r, "Ben")
+		says := func(p *person, n int, f func(i int) Update) time.Duration {
+			t.Helper()
+			begin, i := time.Now(), 0
+			err := r.hear(t.Context(), p, func() (Update, error) {
+				if i++; i > n {
+					return Update{}, io.EOF
+				}
+				return f(i), nil
+			})
+			if err != io.EOF {
+				t.Error(err)
+			}
+			return time.Since(begin)
+		}
+		if d := says(ana, sayBurst+10*sayRate, func(i int) Update { return Update{Now: &Doing{X: float64(i)}} }); d < 9*time.Second || d > 11*time.Second {
+			t.Errorf("many moves took %v", d)
+		}
+		if ana.X != sayBurst+10*sayRate {
+			t.Errorf("the last one was not heard: %v", ana.X)
+		}
+		if d := says(ben, sayBurst, func(int) Update { return Update{Now: &Doing{}} }); d != 0 {
+			t.Errorf("Ben waited %v", d)
+		}
+		// Of 1.2 million bytes each: two at once, and 4 s for each other one.
+		line := Item{ID: "a", Kind: KindNote, Text: strings.Repeat("x", 1_200_000)}
+		if d := says(ana, 4, func(i int) Update { return Update{Changes: change(i, set(SetText, line))} }); d < 5*time.Second || d > 7*time.Second {
+			t.Errorf("large changes took %v", d)
+		}
+		if len(ana.refused) != 4 {
+			t.Errorf("%d were refused", len(ana.refused))
+		}
+		err := r.hear(t.Context(), ben, func() (Update, error) {
+			return Update{Changes: make([]Change, bytesBurst/changeWeight+1)}, nil
+		})
+		if !errors.Is(err, web.TooLarge) {
+			t.Errorf("many changes of nothing: %v", err)
+		}
+		// Refusals that are not taken do not fill the memory either.
+		for n := 1; !ben.out; n++ {
+			if n > 2*maxBehind/changeWeight {
+				t.Fatal("Ben is still there")
+			}
+			must(t, r.do(ben, Update{Changes: change(n, Op{Do: "what"})}))
+		}
+	})
 }
 
 func TestPeople(t *testing.T) {
@@ -339,37 +369,31 @@ func TestPeople(t *testing.T) {
 	if _, err := r.join(Visit{Name: "One more", Session: rand.Text()}); !errors.Is(err, web.Conflict) {
 		t.Errorf("one too many: %v", err)
 	}
-	if _, err := r.post(Update{Token: "", Now: &Doing{}}); !errors.Is(err, web.Unauthorized) {
-		t.Errorf("without a token: %v", err)
-	}
-
-	// Who says nothing for a long time is taken for gone.
 	next(t, r, people[1])
 	r.mu.Lock()
-	people[0].heard = time.Now().Add(-maxSilence - time.Second)
+	r.drop(people[0])
 	r.mu.Unlock()
-	if _, _, err := r.next(people[0]); !errors.Is(err, web.Unavailable) {
-		t.Errorf("silent: %v", err)
-	}
 	if ev := next(t, r, people[1]); !reflect.DeepEqual(ev.Left, []int{people[0].ID}) {
 		t.Errorf("the others see %+v", ev.Left)
 	}
+	enter(t, r, "One more")
 }
 
-// A refused change leaves the others of its request alone.
+// A refused change leaves the others of its message alone.
 func TestRefusedAlone(t *testing.T) {
 	h := freshBoards(t, "")
 	r := openRoom(t, h, newBoard(t, h))
 	ana := enter(t, r, "Ana")
+	next(t, r, ana)
 	bad := note("bad", "")
 	bad.Tone = -1
-	answer, err := r.post(Update{Token: ana.token, Changes: []Change{
+	err := r.do(ana, Update{Changes: []Change{
 		{N: 1, Ops: []Op{add(note("a", ""))}},
 		{N: 2, Ops: []Op{add(note("b", "")), add(bad)}},
 		{N: 3, Ops: []Op{add(note("c", ""))}},
 	}})
-	if err != nil || len(answer.Refused) != 1 || answer.Refused[0].N != 2 {
-		t.Errorf("%+v, %v", answer, err)
+	if ev := next(t, r, ana); err != nil || len(ev.Refused) != 1 || ev.Refused[0].N != 2 || len(ev.Changes) != 2 {
+		t.Errorf("%+v, %v", ev, err)
 	}
 	if r.doc.items["a"] == nil || r.doc.items["b"] != nil || r.doc.items["c"] == nil {
 		t.Errorf("the board has %+v", contents(r.doc))

@@ -35,8 +35,8 @@ func TestSaved(t *testing.T) {
 	r, err := h.open(id)
 	must(t, err)
 	ana := enter(t, r, "Ana")
-	must(t, second(r.post(Update{Token: ana.token, Changes: change(1,
-		add(note("new", "Kept")), Op{Do: Rename, Item: Item{Text: "Roof"}}, remove("sample-1"))})))
+	must(t, r.do(ana, Update{Changes: change(1,
+		add(note("new", "Kept")), Op{Do: Rename, Item: Item{Text: "Roof"}}, remove("sample-1"))}))
 	want := contents(r.doc)
 	h.close(r)
 	if len(h.rooms) != 0 {
@@ -59,7 +59,7 @@ func TestFlush(t *testing.T) {
 	id := newBoard(t, h)
 	r := openRoom(t, h, id)
 	ana := enter(t, r, "Ana")
-	must(t, second(r.post(Update{Token: ana.token, Changes: change(1, add(note("a", "Kept")))})))
+	must(t, r.do(ana, Update{Changes: change(1, add(note("a", "Kept")))}))
 	r.mu.Lock()
 	if !r.dirty || !r.timer {
 		t.Error("the change is not going to be saved")
@@ -108,7 +108,7 @@ func TestCannotSave(t *testing.T) {
 	r, err := h.open(id)
 	must(t, err)
 	ana := enter(t, r, "Ana")
-	must(t, second(r.post(Update{Token: ana.token, Changes: change(1, add(note("a", "")))})))
+	must(t, r.do(ana, Update{Changes: change(1, add(note("a", "")))}))
 	h.store.dir = filepath.Join(dir, "gone")
 	h.close(r)
 	if h.rooms[id] != r || !r.dirty {

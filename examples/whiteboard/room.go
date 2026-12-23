@@ -4,7 +4,7 @@ package main
 
 import (
 	"context"
-	"crypto/rand"
+	"errors"
 	"log/slog"
 	"slices"
 	"sync"
@@ -40,29 +40,20 @@ type room struct {
 	timer    bool // it is going to be saved
 }
 
-// person is a connection to a room. What it has to be told waits here for its
-// own goroutine to send it, so that a slow one makes nobody wait.
+// person is a connection to a room. What it has to be told waits here for tell
+// to send it, so that a slow one makes nobody wait.
 type person struct {
 	Person
-	token   string
 	session *session
 	wake    chan struct{}
 
 	out     bool // it is not in the room any more
 	fresh   bool // it needs a snapshot
 	changes []Change
-	behind  int          // the weight of changes
-	news    map[int]bool // the IDs of who moved, came or left: only the last of it counts
-	// points is how many points of whose drawing it has.
-	points map[int]drawn
-
-	heard        time.Time // when it last said something
-	calls, bytes bucket
-}
-
-type drawn struct {
-	item string
-	n    int
+	refused []Refusal
+	behind  int              // the weight of both
+	news    map[int]bool     // the IDs of who moved, came or left: only the last of it counts
+	draws   map[int]*Drawing // what others draw, by their ID, as far as it was told
 }
 
 // The limits of a room, and of what each person on it may send.
@@ -73,8 +64,8 @@ const (
 	maxBehind    = 4 << 20 // bytes of changes that a slow client has not taken
 	changeWeight = 100     // of a change that has nothing in it
 
-	// A second, and at once.
-	callsRate, callsBurst = 40, 80
+	// A second, and at once. Who is faster waits.
+	sayRate, sayBurst     = 40, 80
 	bytesRate, bytesBurst = 300_000, 2 * maxWeight
 )
 
@@ -83,12 +74,9 @@ const (
 	// and so how much a crash can lose.
 	saveDelay = 2 * time.Second
 	saveRetry = 15 * time.Second
-	// eventGap is the time between two events to a client.
-	eventGap = 40 * time.Millisecond
-	// maxSilence is after how long without a word (postIdle) a person is
-	// taken for gone. A browser lets the timers of a hidden tab run once a
-	// minute.
-	maxSilence = 100 * time.Second
+	// eventGap is the time between two events to a client. It is less than
+	// sendGap, so that of someone who moves every message is passed on.
+	eventGap = 30 * time.Millisecond
 )
 
 func newHub(s *store) *hub { return &hub{store: s, rooms: map[string]*room{}} }
@@ -225,8 +213,8 @@ func (r *room) join(v Visit) (*person, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	p := &person{
-		Person: Person{Name: v.Name}, token: rand.Text(), wake: make(chan struct{}, 1),
-		fresh: true, news: map[int]bool{}, points: map[int]drawn{}, heard: time.Now(),
+		Person: Person{Name: v.Name}, wake: make(chan struct{}, 1),
+		fresh: true, news: map[int]bool{}, draws: map[int]*Drawing{},
 	}
 	i := slices.IndexFunc(r.sessions, func(s *session) bool { return s.Key == v.Session })
 	if i < 0 {
@@ -253,7 +241,7 @@ func (r *room) join(v Visit) (*person, error) {
 		p.news[other.ID] = true
 	}
 	r.people = append(r.people, p)
-	r.tell(p)
+	r.moved(p)
 	return p, nil
 }
 
@@ -278,15 +266,15 @@ func (r *room) drop(p *person) {
 	if p.out {
 		return
 	}
-	p.out, p.changes = true, nil
+	p.out, p.changes, p.refused = true, nil, nil
 	r.people = slices.DeleteFunc(r.people, func(q *person) bool { return q == p })
-	r.tell(p)
+	r.moved(p)
 	p.poke()
 }
 
-// tell notes for the others that p came, left or did something. However often,
+// moved notes for the others that p came, left or did something. However often,
 // it is one note until they are told. r.mu is held.
-func (r *room) tell(p *person) {
+func (r *room) moved(p *person) {
 	for _, q := range r.people {
 		if q != p {
 			q.news[p.ID] = true
@@ -302,15 +290,14 @@ func (p *person) poke() {
 	}
 }
 
-// listen sends p what happens, until ctx ends or p is out of the room.
-func (r *room) listen(ctx context.Context, p *person, send func(Event) error) error {
+// tell sends p what happens, until p is out of the room or left has the reason
+// why hear ended.
+func (r *room) tell(p *person, send func(Event) error, left <-chan error) error {
 	defer func() {
 		r.mu.Lock()
 		r.drop(p)
 		r.mu.Unlock()
 	}()
-	silence := time.NewTicker(maxSilence / 4)
-	defer silence.Stop()
 	for {
 		ev, some, err := r.next(p)
 		if err != nil {
@@ -319,20 +306,44 @@ func (r *room) listen(ctx context.Context, p *person, send func(Event) error) er
 		if some {
 			// It may wait here for a slow client. What happens meanwhile is
 			// noted, and goes in the next event.
-			if err := send(ev); err != nil {
-				return err
+			if send(ev) != nil {
+				return <-left // once it has what p said before
 			}
 			select {
 			case <-time.After(eventGap):
-			case <-ctx.Done():
-				return ctx.Err()
+			case err := <-left:
+				return err
 			}
 		}
 		select {
 		case <-p.wake:
-		case <-silence.C:
-		case <-ctx.Done():
-			return ctx.Err()
+		case err := <-left:
+			return err
+		}
+	}
+}
+
+// hear does what p says, until the connection ends. What someone says too fast
+// is read later, and waits on their side meanwhile: no change is lost.
+func (r *room) hear(ctx context.Context, p *person, receive func() (Update, error)) error {
+	var says, bytes bucket
+	for {
+		u, err := receive()
+		if err != nil {
+			return err
+		}
+		cost := 0
+		for _, ch := range u.Changes {
+			cost += changeWeight + weigh(ch.Ops)
+		}
+		if cost > bytesBurst {
+			return web.Errorf(web.TooLarge, "That is too much at once.")
+		}
+		if err := errors.Join(says.wait(ctx, 1, sayRate, sayBurst), bytes.wait(ctx, cost, bytesRate, bytesBurst)); err != nil {
+			return err
+		}
+		if err := r.do(p, u); err != nil {
+			return err
 		}
 	}
 }
@@ -344,114 +355,91 @@ var errAgain = web.Errorf(web.Unavailable, "The connection was lost.")
 func (r *room) next(p *person) (ev Event, some bool, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if time.Since(p.heard) > maxSilence {
-		r.drop(p)
-	}
 	if p.out {
 		return ev, false, errAgain
 	}
-	some = p.fresh || len(p.changes)+len(p.news) > 0
+	some = p.fresh || len(p.changes)+len(p.refused)+len(p.news) > 0
 	if p.fresh {
 		// The board as it is now has the changes that wait. No other can come
 		// between them and the ones that follow: r.mu is held.
 		p.fresh, p.changes = false, nil
-		ev.Snapshot = &Snapshot{Me: p.Person, Token: p.token, Title: r.doc.Title, Items: r.doc.Items(), Seq: r.seq, Last: p.session.Last}
+		ev.Snapshot = &Snapshot{Me: p.Person, Title: r.doc.Title, Items: r.doc.Items(), Seq: r.seq, Last: p.session.Last}
 		ev.Snapshot.Me.Doing = Doing{}
 	}
-	ev.Changes, p.changes, p.behind = p.changes, nil, 0
+	ev.Changes, ev.Refused = p.changes, p.refused
+	p.changes, p.refused, p.behind = nil, nil, 0
 	for _, q := range r.people {
 		if !p.news[q.ID] {
 			continue
 		}
 		delete(p.news, q.ID)
 		who := q.Person
-		if d := who.Draw; d != nil {
-			has := p.points[q.ID]
-			if has.item != d.Item.ID || has.n > d.Item.Points.Len() {
-				has = drawn{item: d.Item.ID}
-			}
-			who.Draw = d.since(has.n)
-			p.points[q.ID] = drawn{d.Item.ID, d.Item.Points.Len()}
-		} else {
-			delete(p.points, q.ID)
-		}
+		who.Draw = q.Draw.since(p.draws[q.ID])
+		p.draws[q.ID] = q.Draw
 		ev.People = append(ev.People, who)
 	}
 	for id := range p.news { // who is not in the room
 		ev.Left = append(ev.Left, id)
-		delete(p.points, id)
+		delete(p.draws, id)
 	}
 	clear(p.news)
 	return ev, some, nil
 }
 
-// post does what a person sends.
-func (r *room) post(u Update) (Answer, error) {
+// do does what a person says.
+func (r *room) do(p *person, u Update) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	i := slices.IndexFunc(r.people, func(p *person) bool { return p.token == u.Token })
-	if i < 0 {
-		return Answer{}, web.Errorf(web.Unauthorized, "Join the board first.")
+	if p.out {
+		return errAgain // another connection may have its place
 	}
-	p := r.people[i]
-	p.heard = time.Now()
-	cost := 0
-	for _, ch := range u.Changes {
-		cost += changeWeight + weigh(ch.Ops)
-	}
-	switch {
-	case cost > bytesBurst:
-		return Answer{}, web.Errorf(web.TooLarge, "That is too much at once.")
-	case !p.calls.take(1, callsRate, callsBurst, p.heard), !p.bytes.take(cost, bytesRate, bytesBurst, p.heard):
-		return Answer{}, web.Errorf(web.TooMany, "That is too fast.")
-	}
-	var answer Answer
 	for _, ch := range u.Changes {
 		if ch.N <= p.session.Last {
-			continue // done before: its answer was lost
+			continue // done before, over a connection that was lost
 		}
 		did, _, err := r.doc.change(ch.Ops)
 		if err != nil {
-			answer.Refused = append(answer.Refused, Refusal{ch.N, err.Error()})
+			p.refused = append(p.refused, Refusal{ch.N, err.Error()})
+			r.owes(p, changeWeight)
 			continue
 		}
 		p.session.Last = ch.N
 		r.seq++
-		r.spread(Change{N: ch.N, Ops: did, Seq: r.seq, By: p.ID})
+		// For p too: that is how its client knows that it is done.
+		ch = Change{N: ch.N, Ops: did, Seq: r.seq, By: p.ID}
+		for _, q := range slices.Clone(r.people) {
+			if !q.fresh { // or it gets the whole board
+				q.changes = append(q.changes, ch)
+				r.owes(q, changeWeight+weigh(did))
+			}
+		}
 		r.dirty = true
 		r.saveIn(saveDelay)
 	}
-	if u.Now != nil {
-		now := *u.Now
-		if err := now.check(); err != nil {
-			return answer, err
-		}
-		if d := now.Draw; d != nil {
-			now.Draw = p.Draw.extend(d)
-			if now.Draw == nil || now.Draw.Item.check() != nil || r.doc.items[d.Item.ID] != nil {
-				now.Draw = nil // it is wrong, or finished and on the board
-			}
-		}
-		p.Doing = now
-		r.tell(p)
+	if u.Now == nil {
+		return nil
 	}
-	return answer, nil
+	now := *u.Now
+	if !now.valid() {
+		now = Doing{}
+	}
+	if d := now.Draw; d != nil {
+		now.Draw = p.Draw.extend(d)
+		if now.Draw == nil || now.Draw.Item.check() != nil || r.doc.items[d.Item.ID] != nil {
+			now.Draw = nil // it is wrong, or finished and on the board
+		}
+	}
+	p.Doing = now
+	r.moved(p)
+	return nil
 }
 
-// spread leaves a change for everyone, p too: that is how its client knows that
-// it is done. Who has too much waiting is dropped, and joins again when it can:
-// the board as it is then is less than all that led to it. r.mu is held.
-func (r *room) spread(ch Change) {
-	size := changeWeight + weigh(ch.Ops)
-	for _, q := range slices.Clone(r.people) {
-		if q.fresh {
-			continue // it gets the whole board
-		}
-		q.changes = append(q.changes, ch)
-		if q.behind += size; q.behind > maxBehind {
-			r.drop(q)
-			continue
-		}
-		q.poke()
+// owes is after something of that weight was left for p to be told. Who has too
+// much waiting is dropped, and joins again when it can: the board as it is then
+// is less than all that led to it. r.mu is held.
+func (r *room) owes(p *person, weight int) {
+	if p.behind += weight; p.behind > maxBehind {
+		r.drop(p)
 	}
+	p.poke()
 }

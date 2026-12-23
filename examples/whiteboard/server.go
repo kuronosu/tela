@@ -49,7 +49,7 @@ func init() {
 	// The handler runs for as long as the person is on the board. When the
 	// server stops, web ends it and waits for it, and so for the board to be
 	// saved.
-	Join.Handle(func(ctx context.Context, v Visit, send func(Event) error) error {
+	Live.Handle(func(ctx context.Context, v Visit, c *web.Conn[Event, Update]) error {
 		name, err := checkName(v.Name)
 		if err != nil {
 			return err
@@ -73,17 +73,9 @@ func init() {
 		if err != nil {
 			return err
 		}
-		return r.listen(ctx, p, send)
-	})
-	Post.Handle(func(_ context.Context, u Update) (Answer, error) {
-		h := boards()
-		h.mu.Lock()
-		r := h.rooms[u.Board]
-		h.mu.Unlock()
-		if r == nil || r.load() != nil {
-			return Answer{}, web.Errorf(web.Unauthorized, "Join the board first.")
-		}
-		return r.post(u)
+		left := make(chan error, 1)
+		go func() { left <- r.hear(ctx, p, c.Receive) }()
+		return r.tell(p, c.Send, left)
 	})
 	atExit = func() { boards().flush() }
 
@@ -99,14 +91,30 @@ type bucket struct {
 	at   time.Time
 }
 
-func (b *bucket) take(cost int, rate, burst float64, now time.Time) bool {
+// take returns how long to wait until there is room for cost, 0 when it took it.
+func (b *bucket) take(cost int, rate, burst float64, now time.Time) time.Duration {
 	b.used = max(b.used-now.Sub(b.at).Seconds()*rate, 0)
 	b.at = now
-	if b.used+float64(cost) > burst {
-		return false
+	if over := b.used + float64(cost) - burst; over > 0 {
+		return time.Duration(over/rate*float64(time.Second)) + time.Millisecond
 	}
 	b.used += float64(cost)
-	return true
+	return 0
+}
+
+// wait takes cost when there is room for it. A cost over burst never has any.
+func (b *bucket) wait(ctx context.Context, cost int, rate, burst float64) error {
+	for {
+		d := b.take(cost, rate, burst, time.Now())
+		if d == 0 {
+			return nil
+		}
+		select {
+		case <-time.After(d):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // visitors counts what each address does before it is on a board. People of one
@@ -144,7 +152,7 @@ func (v *visitors) may(ctx context.Context, what int) bool {
 		v.seen[who] = b
 	}
 	l := visitLimits[what]
-	return b[what].take(1, l.rate, l.burst, now)
+	return b[what].take(1, l.rate, l.burst, now) == 0
 }
 
 // address is where a request comes from. The last address of X-Forwarded-For is

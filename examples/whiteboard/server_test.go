@@ -5,15 +5,15 @@ package main
 import (
 	"context"
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	mathrand "math/rand/v2"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,27 +23,60 @@ import (
 
 // testServer is the app's server, which can be cut off.
 type testServer struct {
-	*httptest.Server
-	down atomic.Bool
+	net.Listener
+	handler http.Handler
+	calls   sync.WaitGroup // those that run
+	down    atomic.Bool
+
+	mu    sync.Mutex
+	conns []net.Conn
 }
 
 func serve(t *testing.T) *testServer {
 	t.Helper()
-	s, h := &testServer{}, web.Handler()
-	s.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.down.Load() {
-			w.WriteHeader(http.StatusServiceUnavailable)
-			return
-		}
-		h.ServeHTTP(w, r)
-	}))
-	must(t, web.SetServer(s.URL))
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	must(t, err)
+	s := &testServer{Listener: l, handler: web.Handler()}
+	server := &http.Server{Handler: s}
+	go server.Serve(s)
+	must(t, web.SetServer("http://"+l.Addr().String()))
 	t.Cleanup(func() {
 		web.SetServer("")
-		s.CloseClientConnections()
-		s.Close()
+		server.Close()
+		s.cut()
+		s.calls.Wait() // the last one of a board saves it
 	})
 	return s
+}
+
+func (s *testServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.calls.Add(1)
+	defer s.calls.Done()
+	if s.down.Load() {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
+	s.handler.ServeHTTP(w, r)
+}
+
+func (s *testServer) Accept() (net.Conn, error) {
+	c, err := s.Listener.Accept()
+	if err == nil {
+		s.mu.Lock()
+		s.conns = append(s.conns, c)
+		s.mu.Unlock()
+	}
+	return c, err
+}
+
+// cut ends every connection that there is.
+func (s *testServer) cut() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, c := range s.conns {
+		c.Close()
+	}
+	s.conns = nil
 }
 
 // connect runs a client until the test ends.
@@ -189,7 +222,7 @@ func TestConverge(t *testing.T) {
 					}()
 				}
 				if round == 1 {
-					server.CloseClientConnections() // in the middle of it
+					server.cut() // in the middle of it
 				}
 				for range clients {
 					if err := <-done; err != nil {
@@ -204,7 +237,7 @@ func TestConverge(t *testing.T) {
 
 			// The server stops, once the board is saved, and another one starts.
 			server.down.Store(true)
-			server.CloseClientConnections()
+			server.cut()
 			waitFor(t, "the board is let go", func() bool { return roomOf(h.Load(), id) == nil })
 			burst(2) // without a server
 			h.Store(newHub(openStore(dir)))
@@ -272,10 +305,12 @@ func TestJoinRefused(t *testing.T) {
 		"long name":  {Board: newBoardID, Name: strings.Repeat("x", maxName+1), Session: rand.Text()},
 		"no session": {Board: newBoardID, Name: "Ana", Session: "1"},
 	} {
-		for _, err := range Join.Call(t.Context(), v) {
-			if !errors.Is(err, web.Invalid) {
-				t.Errorf("%s: %v", name, err)
-			}
+		err := Live.Call(t.Context(), v, func(_ context.Context, c *web.Conn[Update, Event]) error {
+			_, err := c.Receive()
+			return err
+		})
+		if !errors.Is(err, web.Invalid) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }
@@ -318,66 +353,4 @@ func TestAddress(t *testing.T) {
 			t.Errorf("%s for %q is %s, want %s", c.from, c.forwarded, got, c.want)
 		}
 	}
-}
-
-// Whatever a client sends, the board stays one that can be shown, sent and
-// saved.
-func FuzzPost(f *testing.F) {
-	for _, body := range []string{
-		`"Changes":[{"n":1,"ops":[{"do":"add","it":{"id":"b","k":"note","x":5}}]}]`,
-		`"Changes":[{"n":1,"ops":[{"do":"set","set":1,"it":{"id":"a","x":"NaN"}}]}]`,
-		`"Changes":[{"n":1,"ops":[{"do":"set","set":511,"it":{"id":"a","x":1e308,"t":"\u0000","p":[1,2]}}]}]`,
-		`"Changes":[{"n":1,"ops":[{"do":"set","set":4,"it":{"id":"line","p":[1,2,3]}}]},{"n":2,"ops":[{"do":"del","it":{"id":"a"}}]}]`,
-		`"Changes":[{"n":1,"ops":[{"do":"name","it":{"t":"  "}},{"do":"what"}]}]`,
-		`"Now":{"x":"Infinity","here":true}`,
-		`"Now":{"draw":{"it":{"id":"new","k":"pen"},"more":[0,0,1,1]}}`,
-		`"Now":{"draw":{"it":{"id":"new","k":"pen"},"from":-1,"more":[0]}}`,
-		`"Now":{"draw":{"it":{"id":"new","k":"pen","p":[1,1]},"from":1,"more":[5,5,5]}}`,
-		`"Now":{"drag":{"ids":["a",""],"from":{"w":0},"to":{"w":-1}}}`,
-	} {
-		f.Add(body)
-	}
-	server := web.Handler()
-	f.Fuzz(func(t *testing.T, body string) {
-		h := freshBoards(t, "")
-		id := newBoard(t, h, new(note("a", "one")), &Item{ID: "line", Kind: KindPen, Points: Points{0, 0, 10, 10}})
-		r, err := h.open(id)
-		must(t, err)
-		defer h.close(r)
-		ana, ben := enter(t, r, "Ana"), enter(t, r, "Ben")
-		next(t, r, ben)
-		for range 2 { // what comes twice too
-			req := httptest.NewRequest("POST", "/_tela/fn/board.post", strings.NewReader(
-				fmt.Sprintf(`{"Board":%q,"Token":%q,%s}`, id, ana.token, body)))
-			req.Header.Set("Content-Type", "application/json")
-			w := httptest.NewRecorder()
-			server.ServeHTTP(w, req)
-			if w.Code == http.StatusInternalServerError {
-				t.Fatalf("%s", w.Body)
-			}
-		}
-		r.mu.Lock()
-		weight := 0
-		for _, it := range r.doc.Items() {
-			if err := it.check(); err != nil {
-				t.Errorf("%+v: %v", it, err)
-			}
-			weight += it.weight()
-		}
-		if weight != r.doc.weight {
-			t.Errorf("it weighs %d and says %d", weight, r.doc.weight)
-		}
-		r.mu.Unlock()
-		// Ben's client takes it, and has the same.
-		c := joined(note("a", "one"), Item{ID: "line", Kind: KindPen, Points: Points{0, 0, 10, 10}})
-		ev := next(t, r, ben)
-		if _, err := json.Marshal(ev); err != nil { // it has no NaN
-			t.Fatal(err)
-		}
-		c.receive(ev)
-		c.Items()
-		if !reflect.DeepEqual(contents(c.confirmed), contents(r.doc)) {
-			t.Errorf("Ben has %+v, and the board %+v", contents(c.confirmed), contents(r.doc))
-		}
-	})
 }

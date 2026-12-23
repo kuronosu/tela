@@ -37,9 +37,10 @@ The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board 
 
 - **A change is an `Op`**: add, set some properties, remove. The server puts them in order, and the last one wins for each property, so one person can move a note while another writes in it.
 - **The client shows two layers**: what the server confirmed, and on top what the person did that is on its way. Their own changes show at once and never jump back; one that the server refuses goes.
-- **Joining is a stream** (`Join`): the board as it is, and then each change after it. When the connection is lost the client joins again, gets the board again, and sends what was not confirmed. Changes have numbers, so none is done twice.
-- **What people do now** (their pointer, a line half drawn, a note being dragged) goes with the same messages and is not kept. Only the latest of it waits for a slow client, and of a line only the new points are sent.
-- **A slow client waits alone.** Each has its own list of what it was not told; when that is too long the client is dropped, and joins again when it can.
+- **A board is one `web.Socket`** (`Live`), open while the person is there. Down come the board as it is, then each change after it, what the others do, and which of one's own changes were refused; up go one's changes and what one does. The connection says who speaks, and its end that they left.
+- **When the connection is lost** the client joins again, gets the board again, and sends what was not confirmed. Changes have numbers, so none is done twice.
+- **What people do now** (their pointer, a line half drawn, a note being dragged) goes with the same messages, some 28 a second at most and none at rest, and is not kept. A message is made when it can go, from what changed since the one before, so on a slow network the old places are what is left out. Of a line only the new points are sent.
+- **A slow client waits alone.** Each has its own list of what it was not told; when that is too long the client is dropped, and joins again when it can. One that says too much is read slowly.
 - **Undo is one's own**: it makes new changes that take back the person's last one, but for what someone else changed since.
 
 ## What to read
@@ -48,8 +49,8 @@ The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board 
 |---|---|
 | `app.go` | The `tela.App`, the routes and `web.Main` |
 | `item.go`, `doc.go` | What a board has, how it changes, and the checks and limits, which both sides run |
-| `api.go` | The functions, and what crosses with them |
-| `client.go` | The board for a screen: `useClient`, whose `tela.Value`s a `Canvas` draws from without a build |
+| `api.go` | The functions and the socket, and what crosses with them |
+| `client.go` | The connection, and the board for a screen: `useClient`, whose `tela.Value`s a `Canvas` draws from without a build |
 | `pages.go` | The start page, which is HTML, and what comes before a board: the name, a board that is not there |
 | `screen.go` | A board on the screen: five canvases, one over another, each drawn again only when what it reads changes |
 | `view.go` | Pan and zoom, and the steps of the grid and the rulers |
@@ -69,10 +70,12 @@ The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board 
 
 ## Behind a proxy
 
+It has to pass WebSockets on; for nginx, [Web Apps](../../docs/wiki/Web-Apps.md) has the lines.
+
 How many boards a visitor may make counts by address. The server believes `X-Forwarded-For` only from a proxy on its computer or in its private network, and takes the last address in it. With another proxy in front of that one, everyone seems to come from it: raise `visitLimits` or have your proxy pass the visitor's address on.
 
 A crash can lose the last two seconds of changes. Stopping the server (SIGTERM, Ctrl+C) loses none.
 
 ## Tests
 
-`CGO_ENABLED=0 go test ./examples/whiteboard`. `TestConverge` has three people do things by chance over HTTP, with connections that are cut and a server that starts again, and compares what each has at the end. `go test -fuzz FuzzPost ./examples/whiteboard` sends the server what no client would. `tools_test.go` and `text_test.go` use the board as a person does, with someone else on it, and `screen_test.go` compares the screens with the pictures in `testdata`.
+`CGO_ENABLED=0 go test ./examples/whiteboard`. `TestConverge` has three people do things by chance over HTTP, with connections that are cut and a server that starts again, and compares what each has at the end. `live_test.go` cuts a line and a drag in the middle, lets a computer vanish and a client flood, over a network in memory and with a clock of `testing/synctest`; `go test -fuzz FuzzLive ./examples/whiteboard` sends the server what no client would. `tools_test.go` and `text_test.go` use the board as a person does, with someone else on it, and `screen_test.go` compares the screens with the pictures in `testdata`.

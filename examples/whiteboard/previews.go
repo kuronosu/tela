@@ -26,7 +26,7 @@ const previewID, previewEmpty = "SAMPLE", "EMPTY"
 func preview(path, name string) tela.Preview {
 	here := &device{Name: name, Server: "https://whiteboard.telaui.dev", Boards: []opened{{previewID, sampleTitle}, {previewEmpty, "Kitchen wall"}}}
 	root := tela.C(func() tela.Node {
-		// What makes a picture waits for a UseAsync, and not for a stream.
+		// What makes a picture waits for a UseAsync, and not for a socket.
 		came := tela.UseOnce(func() chan struct{} { return make(chan struct{}) })
 		tela.UseAsync(func(ctx context.Context) (none struct{}, err error) {
 			if path == "/b/"+previewID || path == "/b/"+previewEmpty {
@@ -41,20 +41,16 @@ func preview(path, name string) tela.Preview {
 		return web.WithFakes(previewDevice.Provider(here, router.Router{Initial: path, Children: routes}),
 			MakeBoard.Fake(func(context.Context, NewBoard) (string, error) { return previewID, nil }),
 			FindBoard.Fake(func(_ context.Context, id string) (BoardInfo, error) { return BoardInfo{previewTitle(id)}, nil }),
-			Join.Fake(func(ctx context.Context, v Visit, send func(Event) error) error {
-				err := send(Event{Snapshot: previewBoard(v), People: []Person{
+			Live.Fake(func(_ context.Context, v Visit, c *web.Conn[Event, Update]) error {
+				err := c.Send(Event{Snapshot: previewBoard(v), People: []Person{
 					{ID: 2, Name: "Ben", Tone: Blue, Doing: Doing{X: 1130, Y: 292, Here: true}},
 					{ID: 3, Name: "Chloe", Tone: Green, Doing: Doing{X: 640, Y: 480, Here: true}},
 				}})
-				if err != nil {
-					return err
+				for err == nil {
+					_, err = c.Receive()
+					seen.Do(func() { close(came) }) // a client first speaks when it has the board
 				}
-				<-ctx.Done()
-				return ctx.Err()
-			}),
-			Post.Fake(func(context.Context, Update) (Answer, error) {
-				seen.Do(func() { close(came) }) // a client first posts when it has the board
-				return Answer{}, nil
+				return err
 			}),
 		)
 	})
@@ -69,7 +65,7 @@ func previewTitle(id string) string {
 }
 
 func previewBoard(v Visit) *Snapshot {
-	s := &Snapshot{Me: Person{ID: 1, Name: v.Name, Tone: Red}, Token: "token", Title: previewTitle(v.Board)}
+	s := &Snapshot{Me: Person{ID: 1, Name: v.Name, Tone: Red}, Title: previewTitle(v.Board)}
 	if v.Board == previewID {
 		s.Items = sample()
 	}
