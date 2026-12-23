@@ -422,6 +422,13 @@ func testNewApp(t *testing.T, name string) {
 			t.Errorf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 		}
 	}
+	if name == "web" {
+		// Its tests use what only the server has: the browser's vet leaves them out.
+		env = append(env, "GOOS=js", "GOARCH=wasm")
+		if out, err := goRun("vet", "./..."); err != nil {
+			t.Errorf("GOOS=js go vet: %v\n%s", err, out)
+		}
+	}
 	if name != "counter" {
 		return
 	}

@@ -27,6 +27,11 @@ func (w *Window) listenInput() {
 	w.ls.on(w.host, "keyup", w.keyUp)
 	w.ls.on(w.host, "focusin", func(js.Value) { w.setFocused(true); w.b.pump() })
 	w.ls.on(w.host, "focusout", func(e js.Value) {
+		if w.acc.moving {
+			// The element with the focus was removed or moved by the ARIA tree's
+			// update: the window keeps the keyboard, and settleFocus puts it back.
+			return
+		}
 		to := e.Get("relatedTarget")
 		if to.Truthy() && w.host.Call("contains", to).Bool() {
 			return
