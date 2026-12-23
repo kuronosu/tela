@@ -1243,8 +1243,10 @@ or the file of `-o`, with the site in it, for `linux/amd64` or the platform of
 [Web Apps](Web-Apps).
 
 `tela run -web` serves at `localhost`, from port 8080 up; `-addr :8080` serves
-to your network, such as a phone. It opens the browser when it runs in a
-terminal, unless `-no-open`.
+to your network, such as a phone. Without an `-addr` of the network, a request
+for a host that is not `localhost` is refused, as in `tela dev -web`: a page of
+another site could give a name of its own to your computer and read the app. It
+opens the browser when it runs in a terminal, unless `-no-open`.
 
 #### Simple pages
 

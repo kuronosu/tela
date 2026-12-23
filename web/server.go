@@ -44,6 +44,7 @@ type handler struct {
 	isolate bool
 	pages   *pages
 	mux     *http.ServeMux // of Handle, nil without any
+	local   bool           // webshell.Site.Local
 	// missing has the names of the functions reported to have no handler.
 	missing sync.Map
 }
@@ -83,6 +84,7 @@ type handler struct {
 // It panics when the options cannot work.
 func Handler(opts ...HandlerOption) http.Handler {
 	h := newOptions(opts)
+	h.local = h.site.shell().local
 	h.cross = http.NewCrossOriginProtection()
 	for _, o := range h.origins {
 		if err := h.cross.AddTrustedOrigin(o); err != nil {
@@ -160,6 +162,10 @@ func Handle(pattern string, to http.Handler) HandlerOption {
 
 func (h *handler) ServeHTTP(to http.ResponseWriter, r *http.Request) {
 	r = limitBody(to, r)
+	if h.local && !loopback(r.Host) {
+		http.Error(to, "This server is for this computer alone: open http://localhost and its port.", http.StatusForbidden)
+		return
+	}
 	if h.mux != nil {
 		if _, pattern := h.mux.Handler(r); pattern != "" {
 			h.mux.ServeHTTP(to, r)

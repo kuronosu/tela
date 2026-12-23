@@ -6,9 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -400,7 +398,7 @@ func (d *webDev) built(res webBuild, deps []listedPackage, since time.Time, keep
 	}
 	if serves {
 		site.DevKey = d.key
-		err := writeServed(d.siteDir, site, d.program(res.gen, st.Size()))
+		err := writeServed(d.siteDir, site, d.program(res.gen, st.Size()), d.opts.Addr)
 		if err == nil {
 			err = d.server.restart(res.server.exe, d.siteDir)
 		}
@@ -532,18 +530,6 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	send("text/html; charset=utf-8", page)
-}
-
-// localHost reports whether the request names this machine, or the host of
-// -addr: an address of any other name is another site's.
-func localHost(r *http.Request, addr string) bool {
-	local := func(hostport string) bool {
-		u := url.URL{Host: hostport}
-		ip := net.ParseIP(u.Hostname())
-		return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
-	}
-	// Any other -addr serves to a network on purpose.
-	return addr != "" && !local(addr) || local(r.Host)
 }
 
 // maxPost bounds what a page sends.

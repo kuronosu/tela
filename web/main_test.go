@@ -144,6 +144,31 @@ func TestMainIsItsOwnServer(t *testing.T) {
 	}
 }
 
+// The server of tela run -web and tela dev -web answers no other host, whose
+// name may be one that a page of another site made resolve to this computer: to
+// the browser that page and the app are one origin.
+func TestLocalServer(t *testing.T) {
+	health := Handle("GET /health", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "well") }))
+	app := Pages(tela.App{Root: h.P(h.Text("the app"))})
+	for more, local := range map[string]bool{`"local":true`: true, `"routes":[]`: false} {
+		s := Handler(app, health, Site(fstest.MapFS{webshell.Name: builtSite(more), "app.wasm": {Data: []byte("asm")}}))
+		for _, path := range []string{"/", "/app.wasm", "/health", "/_tela/fn/main.who"} {
+			for host, own := range map[string]bool{
+				"localhost:8080": true, "127.0.0.1:8080": true, "[::1]:8080": true, "app.localhost:8080": true,
+				"evil.example:8080": false, "127.0.0.1.evil.example": false, "localhost.evil.example": false, "192.168.1.2:8080": false, "": false,
+			} {
+				w, r := httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)
+				r.Host = host
+				r.Header.Set("Origin", "http://"+host)
+				s.ServeHTTP(w, r)
+				if want := !local || own; (w.Code == 200) != want || !want && w.Code != 403 {
+					t.Errorf("%s: %s of %q: %d", more, path, host, w.Code)
+				}
+			}
+		}
+	}
+}
+
 // builtSite is the webshell.Name file of an app, with more of its fields.
 func builtSite(more string) *fstest.MapFile {
 	page, err := webshell.Plain.Fill(webshell.Screen{Lang: webshell.MarkLang, Head: webshell.MarkHead, Root: webshell.MarkRoot, Body: webshell.MarkBody + webshell.MarkEnd})

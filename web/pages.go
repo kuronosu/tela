@@ -551,6 +551,7 @@ type shell struct {
 	routes                       []string
 	devKey                       string
 	fonts                        *webshell.Fonts
+	local                        bool
 	version                      string // of the file
 }
 
@@ -588,7 +589,7 @@ func readShell(files fs.FS) (*shell, error) {
 	if err := json.Unmarshal(b, &in); err != nil {
 		return nil, err
 	}
-	sh := &shell{routes: in.Routes, devKey: in.DevKey, fonts: in.Fonts}
+	sh := &shell{routes: in.Routes, devKey: in.DevKey, fonts: in.Fonts, local: in.Local}
 	if sh.plain, err = webshell.Parse(in.Plain); err != nil {
 		return nil, err
 	}

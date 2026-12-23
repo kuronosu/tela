@@ -66,8 +66,9 @@ type Site struct {
 	// the addresses of its router, for it: Write adds the webshell.Name file.
 	Served bool
 	Routes []string
-	// DevKey is webshell.Site's.
+	// DevKey and Local are webshell.Site's.
 	DevKey string
+	Local  bool
 }
 
 // Screen is a screen of the app as HTML, as internal/webhtml writes it:
@@ -189,7 +190,7 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) { return s.write(p,
 // app's server makes.
 func (s Site) Shell(p Program) ([]byte, error) {
 	marks := &Screen{Lang: webshell.MarkLang, Head: webshell.MarkHead, Root: webshell.MarkRoot, Body: webshell.MarkBody}
-	out := webshell.Site{Routes: s.Routes, DevKey: s.DevKey, Fonts: s.PageFonts}
+	out := webshell.Site{Routes: s.Routes, DevKey: s.DevKey, Local: s.Local, Fonts: s.PageFonts}
 	plain, err := s.write(Program{DevScript: p.DevScript}, marks, true)
 	if err != nil {
 		return nil, err

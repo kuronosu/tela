@@ -22,6 +22,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/testutil/chromium"
 	"github.com/kuronosu/tela/internal/webdist"
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 func TestParseWebArgs(t *testing.T) {
@@ -353,6 +354,27 @@ func TestLocalHost(t *testing.T) {
 	} {
 		if got := localHost(&http.Request{Host: tc.host}, tc.addr); got != tc.want {
 			t.Errorf("-addr %q, host %q: %v", tc.addr, tc.host, got)
+		}
+		w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil)
+		r.Host = tc.host
+		onlyLocal(http.NotFoundHandler(), tc.addr).ServeHTTP(w, r)
+		if (w.Code == 404) != tc.want || !tc.want && w.Code != 403 {
+			t.Errorf("tela run -web -addr %q, host %q: %d", tc.addr, tc.host, w.Code)
+		}
+	}
+	// The app's own server is asked directly too, on its port.
+	for addr, want := range map[string]bool{"": true, "localhost:80": true, "[::1]:80": true, ":9000": false, "192.168.1.2:9000": false} {
+		dir := t.TempDir()
+		if err := writeServed(dir, webdist.Site{}, webdist.Program{}, addr); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, webshell.Name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var site webshell.Site
+		if err := json.Unmarshal(b, &site); err != nil || site.Local != want {
+			t.Errorf("-addr %q: the server is for this machine only: %v, %v", addr, site.Local, err)
 		}
 	}
 }
