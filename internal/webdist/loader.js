@@ -74,9 +74,27 @@
 		if (code) crashed();
 		else fail(cfg.title + ' has closed', 'You can close this page too.', 'Open again');
 	};
-	const trap = (e) => (e.error || e.reason) instanceof WebAssembly.RuntimeError && crashed();
-	addEventListener('error', trap);
-	addEventListener('unhandledrejection', trap);
+	// An error that leaves the program half way, a trap or the browser's stack
+	// that was full, ends it: the next event would find it in the middle of a
+	// function. A full stack has no room for a call: it is noted without one,
+	// and told later, by the next event if need be.
+	let broken, timer;
+	const tell = () => {
+		flush('log');
+		dev?.output(broken + '\n' + broken.stack + '\n');
+		crashed();
+	};
+	const resume = go._resume;
+	go._resume = () => {
+		try {
+			if (!broken) resume.call(go);
+		} catch (e) {
+			if (!go.exited) broken = e;
+			throw e;
+		} finally {
+			if (broken) timer ||= setTimeout(tell);
+		}
+	};
 
 	// get fetches a file of the app: null when the host has none (some answer
 	// every unknown path with a page).
@@ -191,7 +209,11 @@
 			requestAnimationFrame(() => bar.remove());
 		});
 		seen.observe(app, { attributes: true, childList: true, subtree: true });
-		go.run(instance);
+		go.run(instance).catch((e) => {
+			broken = e;
+			tell();
+			throw e;
+		});
 	};
 
 	parsed.then(() => over || d.body.prepend(bar));

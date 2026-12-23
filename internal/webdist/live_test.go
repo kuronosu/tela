@@ -36,6 +36,46 @@ func wasmExec(t *testing.T) []byte {
 	return b
 }
 
+// TestLiveBroken has the browser throw in the middle of the program, as it does
+// when its stack is full: the page says that the app stopped, and the program is
+// not called again.
+func TestLiveBroken(t *testing.T) {
+	live(t)
+	fake := `;
+		Go = class extends Go { constructor() { super(); window.go = this; } };
+		window.calls = 0;
+		WebAssembly.instantiateStreaming = async () => ({ instance: Object.create(WebAssembly.Instance.prototype, { exports: { value: {
+			mem: { buffer: new ArrayBuffer(1 << 16) }, getsp: () => 0, run() {},
+			resume() { calls++; const f = () => f(); f(); },
+		} } }) });`
+	page, err := Site{Title: "App", WasmExec: append(wasmExec(t), fake...)}.Page(Program{Name: "app.wasm", Size: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/app.wasm" {
+			w.Header().Set("Content-Type", "application/wasm")
+			return
+		}
+		w.Header().Set("Content-Type", "text/html")
+		w.Write(page)
+	}))
+	defer srv.Close()
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(srv.URL)
+	p.Wait(`window.go && go._inst`, 10*time.Second)
+	var got string
+	p.Eval(`(() => {
+		const said = [];
+		for (let i = 0; i < 3; i++) try { go._resume(); said.push('nothing'); } catch (e) { said.push(e.name); }
+		return said + ' ' + calls;
+	})()`, &got)
+	if got != "RangeError,nothing,nothing 1" {
+		t.Errorf("three events: %s", got)
+	}
+	p.Wait(`document.getElementById("tela-end")?.textContent.includes("stopped working")`, 10*time.Second)
+}
+
 // TestLiveDoubleSlash opens https://site//other-host/x on a host that
 // answers every path with the page: a base made of that path would name
 // other-host, and the page would run the program of whoever owns it.
