@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"errors"
 	"io"
 	"io/fs"
@@ -88,4 +89,71 @@ func TestOpenAsset(t *testing.T) {
 			t.Errorf("%s: %v, %v", name, f, err)
 		}
 	}
+}
+
+// The goroutines of an app's hooks, and Owner.Go's, carry the app in their
+// context, and what is Shared in one app is not in another.
+func TestOwnerInContext(t *testing.T) {
+	if _, ok := OwnerOf(context.Background()); ok {
+		t.Error("a plain context has an app")
+	}
+	key := new(byte)
+	n := 0
+	mount := func() (*Tree, Owner, chan Owner) {
+		var o Owner
+		got := make(chan Owner, 3)
+		send := func(ctx context.Context) {
+			c, _ := OwnerOf(ctx)
+			got <- c
+		}
+		tr := NewTree(Config{})
+		tr.Mount(Component(func() Node {
+			o = CurrentOwner()
+			UseGo(send, Once)
+			UseAsync(func(ctx context.Context) (int, error) { send(ctx); return 0, nil }, Once)
+			return nil
+		}))
+		t.Cleanup(tr.Unmount)
+		tr.Frame()
+		tr.FlushEffects()
+		o.Go("a load", send)
+		return tr, o, got
+	}
+	_, a, gotA := mount()
+	_, b, gotB := mount()
+	for range 3 {
+		if o := <-gotA; o != a {
+			t.Error("a context has another app than its own")
+		}
+		if o := <-gotB; o != b {
+			t.Error("a context has another app than its own")
+		}
+	}
+	make := func() any { n++; return n }
+	if a.Shared(key, make) != 1 || a.Shared(key, make) != 1 || b.Shared(key, make) != 2 || a.Main() != a {
+		t.Error("Shared is not one value per app")
+	}
+}
+
+// Canceling Owner.Go ends its load at once, even when the function does not
+// look at its context.
+func TestOwnerGoCancel(t *testing.T) {
+	var o Owner
+	tr := NewTree(Config{})
+	tr.Mount(Component(func() Node { o = CurrentOwner(); return nil }))
+	defer tr.Unmount()
+	hold, ended := make(chan struct{}), make(chan error, 1)
+	cancel := o.Go("a load", func(ctx context.Context) { <-hold; ended <- ctx.Err() })
+	if !tr.AsyncInFlight() {
+		t.Error("no load in flight")
+	}
+	cancel()
+	if tr.AsyncInFlight() {
+		t.Error("the load goes on after cancel")
+	}
+	close(hold)
+	if err := <-ended; err != context.Canceled {
+		t.Errorf("the context ended with %v", err)
+	}
+	cancel() // again: nothing
 }
