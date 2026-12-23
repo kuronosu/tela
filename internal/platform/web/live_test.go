@@ -489,6 +489,22 @@ func TestLiveAccessibility(t *testing.T) {
 	a.wait(`[...document.querySelectorAll("#tela-root [aria-live]")].some(e => e.textContent.includes("1 so far"))`)
 }
 
+// The keyboard stays in the app when the element that has it goes: the DOM's
+// focus leaves the page with it, which must not count as leaving the window.
+func TestLiveFocusedElementGoes(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	time.Sleep(accessDelayForTests)
+	a.Eval(`[...document.querySelectorAll("#tela-root [role=button], #tela-root button")].find(b => b.textContent == "Once").focus()`, nil)
+	a.expect("document.activeElement.textContent", "Once")
+	a.log()
+	a.Press(chromium.Enter, 0)
+	a.wait(`![...document.querySelectorAll("#tela-root [role=button], #tela-root button")].some(b => b.textContent == "Once")`)
+	a.expect("document.getElementById('tela-root').contains(document.activeElement)", "true")
+	a.log()
+	a.Press(chromium.Letter('q'), 0)
+	a.wait(`log.includes("key q")`)
+}
+
 func TestLiveHistory(t *testing.T) {
 	a := launchApp(t, chromium.Options{}, "/about?x=1")
 	a.expect("state.location", "/about?x=1")
