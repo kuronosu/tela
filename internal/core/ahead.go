@@ -33,12 +33,19 @@ type aheadState struct {
 	focus, click *aheadRef
 }
 
-// takeAhead gives the app the fields and the focus, before its first frame is
-// drawn.
-func (h *Host) takeAhead(s aheadState) {
+// takeAhead gives the app the fields and the focus, once, and reports whether
+// there were any. The page is in use, with the keyboard's focus, until the first
+// frame takes its place, which may wait for fonts (awaitsFonts), so this is just
+// before; or at the first press on the app, which lies over the page and has
+// the keyboard from then on.
+func (h *Host) takeAhead(v *winView) bool {
+	if v != h.main || h.ahead != nil {
+		return false
+	}
+	s := h.readAhead()
 	h.ahead = &s
 	if len(s.fields) == 0 && s.focus == nil {
-		return
+		return false
 	}
 	t, m := h.tree, h.win.Metrics()
 	t.SetScale(float32(m.Scale))
@@ -48,17 +55,15 @@ func (h *Host) takeAhead(s aheadState) {
 			_ = t.fillElement(el, f.value) // what a read-only field refuses is dropped
 		}
 	}
-	f := s.focus
-	if f == nil {
-		return
+	if f := s.focus; f != nil {
+		if el := t.findAhead(*f); el != nil && t.focusable(el) {
+			t.focusElement(el)
+			if f.start >= 0 && el.box.fld != nil {
+				t.selectInField(el.box.fld, codePoints(f.value, f.start), codePoints(f.value, f.end))
+			}
+		}
 	}
-	el := t.findAhead(*f)
-	if el == nil || !t.focusable(el) {
-		return
-	}
-	if t.focusElement(el); f.start >= 0 && el.box.fld != nil {
-		t.selectInField(el.box.fld, codePoints(f.value, f.start), codePoints(f.value, f.end))
-	}
+	return true
 }
 
 // pressAhead presses the button, once its app is laid out.

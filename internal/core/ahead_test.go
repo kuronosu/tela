@@ -3,21 +3,28 @@ package core
 import (
 	"testing"
 
+	"github.com/kuronosu/tela/internal/assets/fonts/inter"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 // openAhead opens root as the program of a page in which the visitor did s.
 func openAhead(t *testing.T, root Node, s aheadState) *inputHarness {
 	t.Helper()
+	return openPage(t, root, testFonts, func() aheadState { return s })
+}
+
+func openPage(t *testing.T, root Node, fonts *text.Collection, read func() aheadState) *inputHarness {
+	t.Helper()
 	b := headless.New(headless.Options{Size: platform.Size{W: 300, H: 300}})
-	h, err := NewHost(b, Options{Config: Config{Fonts: testFonts}, Root: root})
+	h, err := NewHost(b, Options{Config: Config{Fonts: fonts}, Root: root})
 	if err != nil {
 		t.Fatal(err)
 	}
 	x := &inputHarness{t: t, b: b, h: h, w: h.Window().(*headless.Window)}
 	t.Cleanup(h.stopTimer)
-	h.takeAhead(s)
+	h.readAhead = read
 	x.w.SetFocused(true)
 	b.Drain(h)
 	x.settle()
@@ -93,5 +100,47 @@ func TestAhead(t *testing.T) {
 		aheadState{fields: []aheadRef{{at: 0, of: 1, words: "A", value: "x"}, {at: 3, of: 9, words: "B", value: "x"}}, focus: &aheadRef{at: 0, of: 1, words: "A", start: -1, end: -1}})
 	if x.value("a") != "kept" || focusedName(x.tree()) != "a" {
 		t.Errorf("a read-only field: %q, focus on %s", x.value("a"), focusedName(x.tree()))
+	}
+}
+
+// The page stays in use while the first frame waits for a font: what is typed
+// in it until then is the app's too, and a press on the app is the end of it.
+func TestAheadDuringTheWaitForFonts(t *testing.T) {
+	for _, press := range []bool{false, true} {
+		var arrive func([]byte, error)
+		fonts := text.NewCollection()
+		if err := fonts.AddSource(&text.FontSource{Family: "Inter", Generics: []string{"sans-serif"},
+			Remote: []*text.RemoteFile{{Fetch: func(done func([]byte, error)) { arrive = done }}}}); err != nil {
+			t.Fatal(err)
+		}
+		n, reads := 0, 0
+		field := aheadRef{at: 0, of: 1, words: "Name", value: "A", start: 1, end: 1}
+		x := openPage(t, div(input(Key("name"), Placeholder("Name"), Class("h-10 w-40")),
+			button(Key("add"), Class("h-10"), On("click", func(MouseEvent) { n++ }), Text("Add"))), fonts,
+			func() aheadState {
+				reads++
+				return aheadState{fields: []aheadRef{field}, focus: &field, click: &aheadRef{button: true, at: 0, of: 1, words: "Add"}}
+			})
+		if arrive == nil || x.h.Presents() != 0 || reads != 0 {
+			t.Fatalf("%d frames before the font, and the page read %d times", x.h.Presents(), reads)
+		}
+		field.value, field.start, field.end = "Ana", 3, 3 // typed while the font comes
+		if press {
+			x.click(x.center("name"))
+			field.value = "Anabel" // of nobody: the app has the keyboard
+			x.typeText("!")
+			if got := x.value("name"); got != "Ana!" || reads != 1 {
+				t.Errorf("typed after a press: %q, the page read %d times", got, reads)
+			}
+		}
+		arrive(inter.Upright, nil)
+		x.settle()
+		want := "Ana"
+		if press {
+			want = "Ana!"
+		}
+		if got := x.value("name"); got != want || focusedName(x.tree()) != "name" || n != 1 || reads != 1 || x.h.Presents() == 0 {
+			t.Errorf("press %v: the field has %q, the focus is on %s, %d clicks, the page read %d times", press, got, focusedName(x.tree()), n, reads)
+		}
 	}
 }
