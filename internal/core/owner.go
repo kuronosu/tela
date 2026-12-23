@@ -1,5 +1,11 @@
 package core
 
+import (
+	"context"
+	"sync"
+	"time"
+)
+
 // What the packages above core that work on goroutines of their own need of
 // an app (package audio, ADR-339): the way back to the UI thread of a
 // component's app, whichever of several it is, loads that a capture waits
@@ -18,6 +24,14 @@ func CurrentOwner() Owner { return Owner{currentElement("CurrentOwner").tree} }
 // event loop: not in a tree that is only drawn (tela snapshot).
 func (o Owner) Windowed() bool { return o.t.wv != nil }
 
+// OnWindowState calls f, on the UI thread, with the state of the component's
+// window when it changes, and sometimes when it did not, until stop is called:
+// for a hook that has to know it without building its component again, as
+// reading WindowHandle.State does. UI thread only.
+func (o Owner) OnWindowState(f func(WindowState)) (stop func()) {
+	return addListener(&o.t.onState, &Ref[func(WindowState)]{Current: f})
+}
+
 // Post runs f on the UI thread, in order with the state updates.
 func (o Owner) Post(f func()) { o.t.enqueue(update{post: f}) }
 
@@ -33,6 +47,65 @@ func (o Owner) Load(what string) (done func()) {
 // from any goroutine: on the UI thread, in order with the state updates.
 func (o Owner) Warn(key string, msg func() string) {
 	o.t.enqueue(update{post: func() { o.t.warnOnce(key, msg) }})
+}
+
+// Main returns the Owner of the app's main window: one for all the windows of
+// an app, where state that they share belongs.
+func (o Owner) Main() Owner { return Owner{o.t.app()} }
+
+// Shared returns the value stored under key in the app (of all its windows,
+// unlike TreeLocal's), making it with init the first time. key is compared
+// with ==; use a pointer to a package variable or a type of the package.
+func (o Owner) Shared(key any, init func() any) any {
+	t := o.t.app()
+	t.sharedMu.Lock()
+	defer t.sharedMu.Unlock()
+	v, ok := t.shared[key]
+	if !ok {
+		v = init()
+		if t.shared == nil {
+			t.shared = map[any]any{}
+		}
+		t.shared[key] = v
+	}
+	return v
+}
+
+// Now returns the frame clock of the app's main window, the time base of
+// UseInterval: the time of the last event or frame it handled. UI thread
+// only.
+func (o Owner) Now() time.Duration { return o.t.app().clock() }
+
+// Go runs f on a goroutine of its own as UseGo does (its posts go to the app,
+// a panic is a crash report) and counts it as a load named what (Load). The
+// ctx of f carries the Owner (OwnerOf). cancel cancels it and ends the load
+// at once, whether or not f returns.
+func (o Owner) Go(what string, f func(ctx context.Context)) (cancel func()) {
+	ctx, stop := context.WithCancel(o.context())
+	done := sync.OnceFunc(o.Load(what))
+	go func() {
+		defer crashRecover(PanicGo) // logtee.go
+		defer done()
+		goWithApp(ctx, o.t.app(), f)
+	}()
+	return func() { stop(); done() }
+}
+
+// ownerKey is the key of the Owner in a context.
+type ownerKey struct{}
+
+// context returns the context that the goroutines of a component's app start
+// from: background, with the Owner of the app's main window.
+func (o Owner) context() context.Context {
+	return context.WithValue(context.Background(), ownerKey{}, o.Main())
+}
+
+// OwnerOf returns the app whose UseAsync, UseGo or Owner.Go made ctx (its main
+// window's Owner), and whether one did: how a package finds the app of a call
+// that is given nothing but a context, with several apps in a process.
+func OwnerOf(ctx context.Context) (Owner, bool) {
+	o, ok := ctx.Value(ownerKey{}).(Owner)
+	return o, ok
 }
 
 // Service returns the app's own service for key (Options.Services), or nil.

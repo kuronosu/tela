@@ -1,0 +1,118 @@
+//go:build !js
+
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/cookiejar"
+	"net/url"
+	"sync"
+)
+
+// exchange is the HTTP side of a call that a handler can reach.
+type exchange struct {
+	r *http.Request
+	// secure: the browser takes a cookie that is only for https.
+	secure bool
+
+	mu sync.Mutex
+	// put sends a cookie to the caller; it fails when the answer has begun.
+	put func(*http.Cookie) error
+	// set are the cookies that the call set, which its request does not have.
+	set []*http.Cookie
+}
+
+type exchangeKey struct{}
+
+func withExchange(ctx context.Context, x *exchange) context.Context {
+	return context.WithValue(ctx, exchangeKey{}, x)
+}
+
+func exchangeOf(ctx context.Context, who string) *exchange {
+	x, ok := ctx.Value(exchangeKey{}).(*exchange)
+	if !ok {
+		panic(who + ": this is not the context of a call; pass the ctx that the handler got, or one made from it")
+	}
+	return x
+}
+
+// Request returns the HTTP request of the call that ctx is the context of, for
+// its headers, its cookies and its address; the body was read already. A call
+// in process has a request too, with the cookies that the functions of the app
+// set before (see [SetCookie]) and no headers. It is for server files: the
+// browser's program does not have it.
+func Request(ctx context.Context) *http.Request { return exchangeOf(ctx, "web.Request").r }
+
+// SetCookie sends a cookie with the answer of the call that ctx is the context
+// of. In process the app keeps it, until it ends, and gives it to the calls that
+// follow, as a browser would. It fails in a [Stream] that sent something
+// already. For who is signed in, use [Sessions].
+func SetCookie(ctx context.Context, c *http.Cookie) error {
+	x := exchangeOf(ctx, "web.SetCookie")
+	if err := c.Valid(); err != nil {
+		return err
+	}
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	if err := x.put(c); err != nil {
+		return err
+	}
+	x.set = append(x.set, c)
+	return nil
+}
+
+// cookie returns the value of a cookie, as this call left it.
+func (x *exchange) cookie(name string) (string, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	for i := len(x.set) - 1; i >= 0; i-- {
+		if c := x.set[i]; c.Name == name {
+			return c.Value, c.MaxAge >= 0
+		}
+	}
+	c, err := x.r.Cookie(name)
+	if err != nil {
+		return "", false
+	}
+	return c.Value, true
+}
+
+var errBegun = errors.New("web: the answer has begun, and a cookie goes before it; set it before the stream sends anything")
+
+// localURL is where a call in process seems to go: no server has this name.
+var localURL = &url.URL{Scheme: "https", Host: "app.localhost", Path: "/"}
+
+// localContext gives a handler that runs in process the request it would have on
+// a server, with the cookies of the app. A handler that calls another function
+// shares its own request with it.
+func (d *decl) localContext(ctx context.Context, app *appState) context.Context {
+	if _, ok := ctx.Value(exchangeKey{}).(*exchange); ok {
+		return ctx
+	}
+	var jar http.CookieJar
+	if app != nil {
+		app.mu.Lock()
+		if app.local == nil {
+			app.local, _ = cookiejar.New(nil)
+		}
+		jar = app.local.(http.CookieJar)
+		app.mu.Unlock()
+	} else {
+		jar, _ = cookiejar.New(nil) // nobody to keep them for
+	}
+	u := *localURL
+	u.Path += funcPath + d.name
+	r := (&http.Request{
+		Method: "POST", URL: &u, Host: u.Host, RequestURI: u.Path, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
+		Header: http.Header{}, Body: http.NoBody, RemoteAddr: "127.0.0.1:0",
+	}).WithContext(ctx)
+	for _, c := range jar.Cookies(&u) {
+		r.AddCookie(c)
+	}
+	return withExchange(ctx, &exchange{r: r, secure: true, put: func(c *http.Cookie) error {
+		jar.SetCookies(&u, []*http.Cookie{c})
+		return nil
+	}})
+}

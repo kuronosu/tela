@@ -168,7 +168,7 @@ func UseGo(f func(ctx context.Context), deps ...any) {
 		run = &goRun{el: current, i: current.hookIdx}
 	}
 	useEffect(hookGo, func() func() {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(Owner{t}.context())
 		r := &goRun{el: run.el, i: run.i} // one per goroutine: a rerun overlaps the last one's end
 		t.goStarted(r)
 		go func() {

@@ -171,7 +171,7 @@ func (s *asyncSlot[T]) run() {
 	}
 	s.gen++
 	gen := s.gen
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(Owner{s.app}.context())
 	s.cancel = cancel
 	f := s.f
 	s.mu.Unlock()

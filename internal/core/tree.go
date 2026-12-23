@@ -203,6 +203,10 @@ type Tree struct {
 	goRuns map[*goRun]struct{}
 	// locals are the values of TreeLocal (engine.go).
 	locals map[any]any
+	// shared are the values of Owner.Shared (owner.go), in the main
+	// window's tree; any goroutine, under sharedMu.
+	sharedMu sync.Mutex
+	shared   map[any]any
 	// autoDirs are the elements with Dir("auto") and whether their text
 	// was right to left when they were last styled (direction.go).
 	autoDirs map[*Element]bool
@@ -410,6 +414,8 @@ type Tree struct {
 	wins   []*windowSlot
 	winQ   []*windowSlot
 	wstate *Value[WindowState]
+	// onState are the functions of Owner.OnWindowState (owner.go).
+	onState []*requestListener[WindowState]
 	// reg counts the mounted elements with custom title bar props
 	// (winregion.go); chrome is the fallback title bar (chrome.go).
 	reg    regionState
