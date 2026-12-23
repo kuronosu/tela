@@ -192,11 +192,8 @@ func wheelZoom(delta float64) float64 {
 
 // start returns what a press at p does.
 func (s *stage) start(p pt, e tela.PointerEvent) *action {
-	if e.Button == tela.MouseButtonRight {
-		return nil
-	}
 	tool := s.tool.Latest()
-	if tool == Hand || s.space || e.Button == tela.MouseButtonMiddle {
+	if tool == Hand || s.space || e.Button == tela.MouseButtonMiddle || e.Button == tela.MouseButtonRight {
 		return s.panning(p)
 	}
 	slop, reach := float64(mouseSlop), float64(mouseReach)

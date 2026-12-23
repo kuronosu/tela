@@ -233,7 +233,23 @@ func TestPanAndZoom(t *testing.T) {
 	d.drag(250, 225, 300, 225)
 	d.s.space = false
 	at(pt{300, 225})
-	d.at(d.only(), Box{200, 200, 100, 50}) // nothing moved it
+	d.at(d.only(), Box{200, 200, 100, 50})    // nothing moved it
+	for _, tool := range []string{"v", "p"} { // whatever the tool, and on an item too
+		d.Press(tool)
+		for _, b := range []tela.MouseButton{tela.MouseButtonRight, tela.MouseButtonMiddle} {
+			for _, x := range []float32{20, -20} {
+				d.s.down(tela.PointerEvent{LocalX: 300, LocalY: 225, Button: b})
+				d.s.move(tela.PointerEvent{LocalX: 300 + x, LocalY: 225})
+				d.s.up(tela.PointerEvent{LocalX: 300 + x, LocalY: 225, Button: b})
+				if x > 0 {
+					at(pt{320, 225})
+				}
+			}
+		}
+	}
+	d.Press("v")
+	at(pt{300, 225})
+	d.at(d.only(), Box{200, 200, 100, 50})
 	for range 5 {
 		d.s.wheel(tela.WheelEvent{LocalX: 300, LocalY: 225, DeltaY: -53, Ctrl: true})
 	}

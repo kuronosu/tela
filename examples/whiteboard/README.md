@@ -26,7 +26,7 @@ A shared whiteboard: notes, pen strokes, shapes, arrows and text on a board with
 | Tool | Key | |
 |---|---|---|
 | Select | V | Click, Shift+click or a frame around; drag to move, the corners to resize; the arrow keys nudge |
-| Hand | H | Also with Space held, or the middle button |
+| Hand | H | Also with Space held, or the middle or the right button |
 | Pen, note, text | P, N, T | A double click or Enter writes in a note, a shape or a text |
 | Rectangle, ellipse, arrow | R, O, A | |
 | Eraser | E | |
