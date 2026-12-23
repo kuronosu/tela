@@ -2,7 +2,6 @@ package semantics
 
 import (
 	"encoding/json"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -28,14 +27,13 @@ type SnapshotLine struct {
 	Src string
 }
 
-// snapRoleRe matches an ARIA role at the start of a key.
-var snapRoleRe = regexp.MustCompile(`^[a-z]+`)
+// roleAtStart returns the ARIA role at the start of a key.
+func roleAtStart(key string) string { return snapRoleRe.get(`^[a-z]+`).FindString(key) }
 
-// snapStatesRe matches the states after the name.
-var snapStatesRe = regexp.MustCompile(`^(?: \[[a-z]+(?:=[a-z0-9]+)?\])*$`)
-
-// snapSrcRe matches the source token that ends a key.
-var snapSrcRe = regexp.MustCompile(` \[src=([^\]\s]+)\]$`)
+// isStates reports whether s is the states after the name.
+func isStates(s string) bool {
+	return snapStatesRe.get(`^(?: \[[a-z]+(?:=[a-z0-9]+)?\])*$`).MatchString(s)
+}
 
 // ParseSnapshotLine parses one line of the YAML of [Snapshot]. ok is false
 // for the lines that are not an element with a role (text, /url, a line it
@@ -78,7 +76,7 @@ func ParseSnapshotLine(line string) (l SnapshotLine, ok bool) {
 			l.Key = body
 		}
 	}
-	l.Role = snapRoleRe.FindString(l.Key)
+	l.Role = roleAtStart(l.Key)
 	if l.Role == "" || l.Key == "text" {
 		return l, false // "- text: ..." or "- /url: ..."
 	}
@@ -86,7 +84,8 @@ func ParseSnapshotLine(line string) (l SnapshotLine, ok bool) {
 	// The source token ends the key: it comes off before the name, whose
 	// end a name printed as a regular expression finds from what follows
 	// it (states only).
-	if m := snapSrcRe.FindStringSubmatchIndex(after); m != nil {
+	// The source token that ends the key.
+	if m := snapSrcRe.get(` \[src=([^\]\s]+)\]$`).FindStringSubmatchIndex(after); m != nil {
 		l.Src = after[m[2]:m[3]]
 		l.Key = l.Key[:len(l.Key)-(len(after)-m[0])]
 		after = after[:m[0]]
@@ -107,7 +106,7 @@ func ParseSnapshotLine(line string) (l SnapshotLine, ok bool) {
 		// for the name "/").
 		i := -1
 		for j := 2; j <= len(after); j++ {
-			if after[j-1] == '/' && snapStatesRe.MatchString(after[j:]) {
+			if after[j-1] == '/' && isStates(after[j:]) {
 				i = j
 				break
 			}
@@ -118,7 +117,7 @@ func ParseSnapshotLine(line string) (l SnapshotLine, ok bool) {
 		l.Name, l.HasName = after[1:i], true
 		after = after[i:]
 	}
-	if !snapStatesRe.MatchString(after) {
+	if !isStates(after) {
 		return l, false
 	}
 	l.States = after

@@ -2,9 +2,9 @@ package core
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"fmt"
+	"hash/maphash"
 	"io/fs"
 	"math"
 	"reflect"
@@ -348,7 +348,7 @@ func loadSource(s *srcSpec) (*imageAsset, error) {
 		if len(s.data) == 0 {
 			return nil, errors.New("SrcBytes got no data")
 		}
-		a, err := cachedMedia(sha256.Sum256(s.data), func() (*imageAsset, error) { return decodeAsset(s.data, nil, "") })
+		a, err := cachedMedia(contentKey(s.data), func() (*imageAsset, error) { return decodeAsset(s.data, nil, "") })
 		if err != nil {
 			return nil, fmt.Errorf("the %d bytes of SrcBytes cannot be decoded: %v", len(s.data), err)
 		}
@@ -467,17 +467,27 @@ func hasInterface(t reflect.Type) bool {
 	return has
 }
 
+// contentKey is a key for the bytes of an image or an icon within the
+// process: two hashes with seeds of their own, 128 bits. crypto/sha256 would
+// serve too, but brings the crypto packages to every program (30 KB of a web
+// app's download).
+func contentKey(b []byte) [2]uint64 {
+	return [2]uint64{maphash.Bytes(contentSeeds[0], b), maphash.Bytes(contentSeeds[1], b)}
+}
+
+var contentSeeds = [2]maphash.Seed{maphash.MakeSeed(), maphash.MakeSeed()}
+
 // reportKey is the key of a source's load error in reportOnce.
 func (s *srcSpec) reportKey() string {
 	switch s.kind {
 	case srcPath:
 		return "img-path:" + s.path
 	case srcBytes:
-		return fmt.Sprintf("img-bytes:%x", sha256.Sum256(s.data))
+		return fmt.Sprintf("img-bytes:%v", contentKey(s.data))
 	case srcFS:
 		return fmt.Sprintf("img-fs:%s:%s", describeFS(s.fsys), s.path)
 	case srcIcon:
-		return fmt.Sprintf("icon:%x", sha256.Sum256([]byte(s.icon)))
+		return fmt.Sprintf("icon:%v", contentKey([]byte(s.icon)))
 	}
 	return "img"
 }

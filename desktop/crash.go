@@ -98,7 +98,9 @@ var crashes struct {
 // second instance ends at the claim, so it never makes the runtime's
 // file, which only the end of Run (endCapture) removes.
 func runStartLogs(rs core.RunStart) bool {
-	core.SetLogTee(logTela)
+	if !lazyTee {
+		core.SetLogTee(logTela)
+	}
 	crashes.hooks.Do(func() {
 		core.OnFirstCommit(onFirstCommit)
 		core.OnPanic(panicReport)

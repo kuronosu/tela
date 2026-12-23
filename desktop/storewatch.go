@@ -2,8 +2,8 @@ package desktop
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
+	"hash/maphash"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -285,14 +285,18 @@ func (s *Store) merge(data []byte, stamp fileStamp) (notify func()) {
 type fileStamp struct {
 	ok     bool // taken by a reload that merged the file, or by a write
 	exists bool // false: there was no file
-	sum    [sha256.Size]byte
+	sum    [2]uint64
 	// own: the version a write of this store put in place.
 	own bool
 }
 
+// stampSeeds are the seeds of the hashes of a stamp, which is compared only
+// within the process.
+var stampSeeds = [2]maphash.Seed{maphash.MakeSeed(), maphash.MakeSeed()}
+
 // stampOf returns the stamp of a file whose content is data.
 func stampOf(data []byte) fileStamp {
-	return fileStamp{ok: true, exists: true, sum: sha256.Sum256(data)}
+	return fileStamp{ok: true, exists: true, sum: [2]uint64{maphash.Bytes(stampSeeds[0], data), maphash.Bytes(stampSeeds[1], data)}}
 }
 
 // same reports whether a and b are the same version of the file: both

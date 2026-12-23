@@ -823,7 +823,7 @@ func (cs *candidates) defaultFace() *Face {
 func (cs *candidates) systemDefault() *Face {
 	cs.sysOnce.Do(func() {
 		s := cs.sys
-		if s == nil {
+		if s == nil || !hasSystemFonts {
 			return
 		}
 		s.ensureIndex()

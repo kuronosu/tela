@@ -7,9 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // The log file rotates when it would pass logMaxSize bytes: <name>.log
@@ -57,8 +60,8 @@ var logging struct {
 // Tela's own messages (dev warnings, platform errors) are written to the
 // file too, at the Warn level (the Error level for the errors of the
 // app's content) with the attribute component=tela, once tela.Run
-// started; they keep their place on the standard error as they were. The
-// logger is safe from any goroutine, and is the same value on every call.
+// started (in a browser, once the app called Logger); they keep their place
+// on the standard error as they were. The logger is safe from any goroutine, and is the same value on every call.
 //
 //	desktop.Logger().Info("note saved", "id", note.ID, "bytes", len(body))
 //
@@ -66,6 +69,9 @@ var logging struct {
 // record: the file is named after the app ID the first record finds.
 func Logger() *slog.Logger {
 	logging.once.Do(initLogging)
+	if lazyTee {
+		core.SetLogTee(logTela)
+	}
 	return logging.logger
 }
 
@@ -74,6 +80,11 @@ func Logger() *slog.Logger {
 // Tela's own messages reach the file (they are warnings and errors). Safe
 // from any goroutine.
 func SetLogLevel(l slog.Level) { logging.level.Set(l) }
+
+// lazyTee leaves Tela's own messages out of the file until the app asks for
+// its logger: in a browser they are in the console, and a program that
+// keeps no log should not download what writes one.
+const lazyTee = runtime.GOOS == "js"
 
 func initLogging() {
 	logging.file = &rotatingFile{
@@ -89,6 +100,8 @@ func initLogging() {
 		hs = append(hs, slog.NewTextHandler(stderrOut, opts))
 	}
 	logging.logger = slog.New(slog.NewMultiHandler(hs...))
+	end := closeLog
+	endLog.Store(&end)
 }
 
 // logFilePath returns the path of the log file: LogDir()/<app ID>.log.
@@ -196,9 +209,11 @@ func (r *rotatingFile) close() {
 }
 
 // closeLog closes the process's log file, when it is open (FlushAll).
-func closeLog() {
-	logging.once.Do(initLogging)
-	logging.file.close()
+func closeLog() error {
+	if f := logging.file; f != nil { // nil: a test started the logger over
+		f.close()
+	}
+	return nil
 }
 
 // rotate shifts the files up and starts a new one. This process closes

@@ -346,7 +346,7 @@ func (t *Tree) RasterizeFrameGPU(fb *image.RGBA, s *GPUSurface, r *raster.Render
 		return t.rasterizeApp(dst, r, true)
 	}
 	var d Damage
-	if t.dbg.flags == 0 {
+	if !hasDebug || t.dbg.flags == 0 {
 		d = draw(fb, full)
 	} else {
 		// The overlays are drawn over the frame read back.
