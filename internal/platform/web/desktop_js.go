@@ -15,11 +15,16 @@ import (
 type desktop struct {
 	platform.UnsupportedDesktop
 	b     *Backend
-	notes map[platform.NotificationID]js.Value
+	notes map[platform.NotificationID]*note
 	next  platform.NotificationID
-	fs    []js.Func
-	// printing is the frame of the last print job.
-	printing js.Value
+	// printed takes the last print job out of the page.
+	printed func()
+}
+
+// note is a notification that shows.
+type note struct {
+	v  js.Value
+	ls listeners
 }
 
 // scripts are the schemes that run code, or show an address made here as if
@@ -83,27 +88,32 @@ func (d *desktop) show(id platform.NotificationID, n platform.Notification) erro
 	// Chromium on Android has the constructor only for service workers,
 	// and throws.
 	return try(func() {
-		note := global.Get("Notification").New(n.Title, props("body", n.Body))
+		x := &note{v: global.Get("Notification").New(n.Title, props("body", n.Body))}
 		if d.notes == nil {
-			d.notes = map[platform.NotificationID]js.Value{}
+			d.notes = map[platform.NotificationID]*note{}
 		}
-		d.notes[id] = note
-		on := func(name string, f func()) {
-			fn := js.FuncOf(func(js.Value, []js.Value) any { f(); d.b.pump(); return nil })
-			d.fs = append(d.fs, fn)
-			note.Set(name, fn)
-		}
-		on("onclick", func() {
+		d.notes[id] = x
+		x.ls.on(x.v, "click", func(js.Value) {
 			_ = try(func() { global.Call("focus") })
 			d.event(id, platform.NotificationActivated)
+			d.b.pump()
 		})
-		on("onclose", func() {
-			if d.notes[id].Truthy() {
-				delete(d.notes, id)
-				d.event(id, platform.NotificationClosed)
-			}
+		x.ls.on(x.v, "close", func(js.Value) {
+			d.forget(id)
+			d.event(id, platform.NotificationClosed)
+			d.b.pump()
 		})
 	})
+}
+
+// forget returns the notification id and stops listening to it.
+func (d *desktop) forget(id platform.NotificationID) *note {
+	x := d.notes[id]
+	if x != nil {
+		delete(d.notes, id)
+		x.ls.release()
+	}
+	return x
 }
 
 func (d *desktop) event(id platform.NotificationID, kind platform.NotificationEventKind) {
@@ -112,9 +122,8 @@ func (d *desktop) event(id platform.NotificationID, kind platform.NotificationEv
 
 // CloseNotification: see platform.Desktop.
 func (d *desktop) CloseNotification(id platform.NotificationID) error {
-	if note, ok := d.notes[id]; ok {
-		delete(d.notes, id)
-		note.Call("close")
+	if x := d.forget(id); x != nil {
+		x.v.Call("close")
 	}
 	return nil
 }
@@ -143,10 +152,13 @@ func (d *desktop) Print(job platform.PrintJob, done func(platform.PrintResult, e
 			err = errors.Join(errors.New("web: the browser did not print the document"), err)
 		}
 		// The frame stays while the dialog may be up: until the next job.
-		if d.printing.Truthy() {
-			d.printing.Call("remove")
+		if d.printed != nil {
+			d.printed()
 		}
-		d.printing = fr
+		d.printed = func() {
+			fr.Call("remove")
+			global.Get("URL").Call("revokeObjectURL", url)
+		}
 		d.b.loop.Post(func() { done(platform.PrintResult{Printed: err == nil}, err) })
 		d.b.pump()
 		return nil
@@ -161,10 +173,7 @@ func (d *desktop) release() {
 	for id := range d.notes {
 		_ = d.CloseNotification(id)
 	}
-	for _, f := range d.fs {
-		f.Release()
-	}
-	if d.printing.Truthy() {
-		d.printing.Call("remove")
+	if d.printed != nil {
+		d.printed()
 	}
 }

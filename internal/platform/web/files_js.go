@@ -77,19 +77,12 @@ func mountAll(files js.Value) []string {
 	}
 	paths := make([]string, files.Length())
 	list := make([]js.Value, files.Length())
-	seen := map[string]int{}
-	names := map[int]string{}
+	names := make([]string, files.Length())
 	for i := range list {
 		list[i] = files.Index(i)
-		// Two files of a drop or a paste may have one name.
-		name := fileName(list[i])
-		if n := seen[name]; n > 0 {
-			ext := filepath.Ext(name)
-			name = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(name, ext), n+1, ext)
-		}
-		seen[fileName(list[i])]++
-		names[i] = name
+		names[i] = fileName(list[i])
 	}
+	names = distinct(names)
 	i := -1
 	dir := mount(list, func(js.Value) string { i++; return names[i] })
 	for i := range paths {

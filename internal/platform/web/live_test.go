@@ -83,14 +83,14 @@ WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => 
 
 func TestLiveConformance(t *testing.T) {
 	live(t)
-	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=TestConformance"]`)
+	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=TestConformance|TestReleases"]`)
 	p := chromium.Launch(t, chromium.Options{})
 	p.Open(chromium.Serve(t, files, index))
 	p.Wait("window.exitCode !== undefined", 90*time.Second)
 	out := strings.Join(p.Console(), "\n")
 	var code int
 	p.Eval("window.exitCode", &code)
-	if code != 0 || !strings.Contains(out, "--- PASS: TestConformance") {
+	if code != 0 || !strings.Contains(out, "--- PASS: TestConformance") || !strings.Contains(out, "--- PASS: TestReleases") {
 		t.Errorf("exit code %d\n%s\n%q", code, out, p.Errors())
 	}
 	t.Log(out)
