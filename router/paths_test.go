@@ -31,14 +31,18 @@ func TestStaticPaths(t *testing.T) {
 func TestNoOtherHost(t *testing.T) {
 	from := Location{Path: "/a/b"}
 	for to, want := range map[string]string{
-		"//evil.example/x":             "/evil.example/x",
-		"///evil.example":              "/evil.example",
-		`/\evil.example`:               "/evil.example",
-		`\\evil.example`:               "/evil.example",
-		"/\t/evil.example":             "/evil.example",
-		"\n//evil.example?q=//x#//y":   "/evil.example?q=//x#//y",
-		"/ok//twice":                   "/ok//twice",
-		"/sign-in?next=//evil.example": "/sign-in?next=//evil.example",
+		"//evil.example/x":              "/evil.example/x",
+		"///evil.example":               "/evil.example",
+		`/\evil.example`:                "/evil.example",
+		`\\evil.example`:                "/evil.example",
+		"/\t/evil.example":              "/evil.example",
+		"\n//evil.example?q=//x#//y":    "/evil.example?q=//x#//y",
+		`/./\evil.example`:              "/./%5Cevil.example",
+		"/.\t/\\evil.example":           "/./%5Cevil.example",
+		`/x/../\evil.example/p?q=\1#\2`: `/x/../%5Cevil.example/p?q=\1#\2`,
+		`./\evil.example`:               "/evil.example",
+		"/ok//twice":                    "/ok//twice",
+		"/sign-in?next=//evil.example":  "/sign-in?next=//evil.example",
 	} {
 		if got := resolveTo(to, nil, from).String(); got != want {
 			t.Errorf("%q goes to %q, want %q", to, got, want)

@@ -43,7 +43,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
-- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host.
+- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host, and a backslash in one is written `%5C`, which `UseParams` gives decoded.
 - `underline-offset-*` moves the underline: it had no effect except in HTML pages.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `aria.UseSlider` and `kit.Slider`: a knob pressed off its center reaches both ends of the track (it stopped at 98 of 100).

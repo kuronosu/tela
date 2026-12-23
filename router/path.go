@@ -57,11 +57,14 @@ func parseLocation(s string) Location {
 // another host where one is made of it (a link, a redirect, the page's
 // history): "//example.com/x" and "/\\example.com/x" name the host
 // example.com, and a URL loses its tabs and line breaks before that is seen.
+// A backslash further on is escaped: a path loses its "." and ".." on the way,
+// which would bring it to the start.
 func (l Location) clean() Location {
 	l = Location{Path: noControls(l.Path), Query: noControls(l.Query), Hash: noControls(l.Hash)}
 	if p := l.Path; len(p) > 1 && isSlash(p[0]) && isSlash(p[1]) {
 		l.Path = "/" + strings.TrimLeft(p, `/\`)
 	}
+	l.Path = strings.ReplaceAll(l.Path, `\`, "%5C")
 	return l
 }
 

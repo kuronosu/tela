@@ -235,7 +235,10 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 	}
 	hd.Set("Cache-Control", cache)
 	if m.location != "" {
-		http.Redirect(w, r, m.location, m.status)
+		// Not http.Redirect, which cleans the path: "/./\example.com" would
+		// name another host.
+		hd.Set("Location", m.location)
+		w.WriteHeader(m.status)
 		return
 	}
 	h.pageHeaders(hd, m.policy)
@@ -288,7 +291,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 
 	about := page.About
 	if page.Redirect != "" {
-		m.location = p.base + strings.TrimLeft(page.Redirect, `/\`)
+		m.location = inHeader(p.base + strings.TrimLeft(page.Redirect, `/\`))
 		if m.status = http.StatusFound; about.Status == 301 || about.Status == 303 || about.Status == 307 || about.Status == 308 {
 			m.status = about.Status
 		}
@@ -350,6 +353,20 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	m.tag = `W/"` + hash(m.doc) + `"`
 	m.policy = h.securityPolicy(scripts)
 	return m
+}
+
+// inHeader escapes what a location may have and a URL in a header may not: a
+// backslash first of all, which browsers read as a slash.
+func inHeader(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		if c := s[i]; c <= ' ' || c >= 0x7f || strings.IndexByte("\\\"<>^`{|}", c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 var hostName = regexp.MustCompile(`^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
