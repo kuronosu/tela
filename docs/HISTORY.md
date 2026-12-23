@@ -797,6 +797,32 @@ ADR-341 to ADR-345. The owner chose VP8, VP9 and AV1 only (royalty-free; no H.26
 
 **Done when:** `examples/player` plays a video (VP8, VP9 and AV1) with synced controls and sound on Linux; Windows and macOS go to the live checks.
 
+### Phase 35: Web (`v0.14.17`)
+
+ADR-350 to ADR-356. One app for the desktop and the browser, from a page of text to a whole application with a server. Opened by the owner on 2026-12-23, after a prototype and a look at expo/exact, and finished without them the same day.
+
+- [x] The backend (`internal/platform/web`): frames, pointer, touch, wheel, keyboard, IME through a hidden field, clipboard, cursors, settings, an ARIA tree with the reader's actions, the browser's address and history under `router`
+- [x] Files over a file system in memory kept in IndexedDB, file dialogs, fonts fetched when text needs them (ADR-353)
+- [x] `tela build`, `run` and `dev` with `-web` and `-server`; `tela new -template web`
+- [x] Screens as HTML and CSS (ADR-352): no program for a page that needs none, else its first paint; 102 comparisons with Chromium (390, 800 and 1440 px, light and dark) within 0.077 px
+- [x] Package `web` (ADR-351): `Query`, `Mutation`, `Stream`, hooks, sessions, `web.Handler`; pages made on the server with their answers and `web.Main` (ADR-355)
+- [x] A WebGPU device (ADR-354), bit for bit within the GPU tolerances on an RTX 3060 Ti and a UHD 630; the CPU rasterizer without it, with vectors on wasm (ADR-356)
+- [x] `examples/board` in a browser, with its server, and in a window (in a headless sway only its sign-in screen was looked at, alone and with a server's address); the guide `Web-Apps` and the recipe `docs/llms/web.md`
+- [x] Two independent reviews: nine security findings (one cookie jar for every visitor of a server that followed the guide's own recipe; a 3 KB Markdown table that took 1.8 GB, also in v0.14.16) and nine of the browser backend (text typed at the hand-over lost, stale lists after `Invalidates`, a black canvas after the browser's GPU process restarts), all fixed with tests
+
+Measured against the first prototype in the same session, Chromium 1440x900, localhost, medians of five rounds, three for the longest block (i5-10400; WebGPU on the UHD 630); the prototype drew nothing before its first frame:
+
+| `examples/dashboard` | Prototype | CPU | WebGPU |
+|---|---|---|---|
+| Something on screen, x1 / x2 | 1192 / 1956 ms | 136 / 144 ms | 276 / 248 ms |
+| First frame of the program, x1 / x2 | 1189 / 1949 ms | 1168 / 1336 ms | 1186 / 1207 ms |
+| Script of 60 wheel steps, x1 / x2 | 551 / 2473 ms | 474 / 587 ms | 270 / 199 ms |
+| Longest block while scrolling, x1 / x2 | 178 / 626 ms | 162 / 172 ms | none over 50 ms |
+
+A light app gains little: the first frame of `examples/chat` at x2 went from 725 to 743 ms (CPU) and 827 ms (WebGPU). `examples/hello` is 3.99 MB with brotli and its font 127 kB (4.44 MB without fonts before). Pages of `examples/board` without a program are 2.5 to 2.9 kB with gzip.
+
+**Done when:** one app runs as a desktop program and in a browser with a server; a page of text is served as HTML with no program; the measurements are repeated and recorded with the gain; the gate and the suite pass.
+
 ## Session log
 
 One line per session: date, what was done, what is pending. Append new sessions at the end.
@@ -963,3 +989,4 @@ One line per session: date, what was done, what is pending.
 - **2026-12-22 (repository size):** A clone weighed 397 MB, 365 MB of it PNG goldens, 250 MB of those goldens that changed: ADR-337 changed 774 by 17 pixels each and added 71 MB, because `image/png` is one deflate stream and git could not delta it. ADR-346: goldens are written with a flush after every row (a second version of 190 of them cost 1.6 MB instead of 16), an update keeps a golden whose pixels did not change, and the 1252 committed goldens `image/png` wrote were re-encoded pixel for pixel (+6 MB). The owner chose to rewrite the history with the goldens only at the tip (measured 120 MB a clone after ADR-347); the rewritten clone is `~/Work/tela-slim`, and the owner force-pushes it. `_x2` goldens reviewed (330 files, 39 MB at the tip, 148 MB of history): ADR-347 keeps them where the scale matters and removes 95 (kit's dark sheets, most of the examples' windows).
 - **2026-12-22 (light history and module zip):** The rewritten tags of `~/Work/tela-slim` broke the checksums of the published versions (`GOPROXY=direct` answered `SECURITY ERROR` for the four tried), so the owner chose the light `main` without them: the original `main` and tags go to `refs/archive/*`, `proxy.golang.org` had all 52 published zips, and releases go on from v0.14.16 (ADR-349). `testdata` over 100 KB and `docs/images` got a `go.mod` that leaves them out of the module zip (ADR-348). The changelog's links compare commit hashes of the original history.
 - **2026-12-23 (after v0.14.16):** The owner archived the old history in `refs/archive/*`, force-pushed the light `main` and tagged v0.14.16. The first CI run of phase 34 showed two failing tests, now fixed: the golden of `kit.Video`'s error state held the text of an error of the OS (another on Windows), and Aqua's Sequoia look inherited the play button's backdrop blur.
+- **2026-12-23 (phase 35):** Web, opened by the owner to be finished without them, on `phase-35`: subagents built it, two of them reviewed it, and what they found was fixed. A network failure stopped the agents between 07:00 and 09:30. `TestVideoLengthOfTheNextVideo` and the texture copy tests, blamed on load, had mistakes of their own in how they waited. An agent opened `examples/board` on the owner's desktop for two minutes by mistake. Closed as v0.14.17; the merge, the tag, the review of ADR-350 to ADR-356 and a CI job for the browser tests wait for the owner.

@@ -20,6 +20,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.17] - 2026-12-23
+
 ### Added
 
 - Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
@@ -27,7 +29,6 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Web pages without a program (ADR-352): `tela build -web` renders the package's `var App` to HTML and CSS, one page for each path of its `router.Routes`. A site whose pages need no program is only those pages, about 5 kB each; for any other app they are what a visitor and a search engine see until the program has started, and the build names what needs it. `-static` leaves the program out, `-static=false` always adds it. `telatest.SiteJSON` returns the pages.
 - Files in a browser (ADR-353): `os`, `desktop.Setting`, `desktop.Store`, `desktop.Logger` and crash reports work in a web app and last after a reload. File dialogs, dropped files and "save as" give paths that `os` reads and writes; a file saved where the browser cannot write is downloaded. A page has no safe place for secrets, so `desktop.SetSecret` answers `ErrUnsupported`.
 - Text in a browser without fonts in the program (ADR-353): `tela build -web` puts Tela's fonts beside the program and the page fetches each when text first needs it: a small file for the languages of western Europe, and the whole font for other characters. `tela.FontURL` names font files to fetch, for other scripts or an app's own look.
-
 - Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
 - Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
 - What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
@@ -39,7 +40,6 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A `w-full` field or image no longer keeps what is around it wide, as in a browser: a flex item, a grid column or a `w-fit` box that holds one can become narrower than the field's own 200 px or the image's natural width, so forms fit a phone. It holds for a width in percent of `Input`, `Textarea` (not with `field-sizing-content`) and images, and for an image's max width in percent, which is every image's by default; `min-w-*` keeps it wider.
 - Lines break where a browser breaks them (Chromium's rules between ASCII characters): not after the slashes of `https://example.com/a/b`, `and/or` or `1/2`, so a URL without `break-words` overflows a narrow box; after the hyphens of a date or a phone number, and before punctuation that follows a space.
 - Text that ends in a newline (`whitespace-pre`, `pre-wrap`, `pre-line`) has no empty line at its end, as in a browser; a `Textarea` keeps it.
-
 - Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
 - The CPU rasterizer draws faster on every system, with the same pixels: rounded clips and shadows cost their edges and not their area, and gradients, blurs, layers and scaled images have tighter loops. In a browser it uses WebAssembly's vector instructions too (ADR-356): `tela build`, `run` and `dev` with `-web` turn them on with Go 1.27, and the page then needs Chrome 91, Firefox 89 or Safari 16.4; `GOEXPERIMENT=nosimd` leaves them out.
 
@@ -1446,7 +1446,8 @@ Phase 1: pixels on screen.
   backends.
 - `examples/shapes` and `tela snapshot`.
 
-[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.16...HEAD
+[Unreleased]: https://github.com/kuronosu/tela/compare/v0.14.17...HEAD
+[0.14.17]: https://github.com/kuronosu/tela/compare/v0.14.16...v0.14.17
 [0.14.16]: https://github.com/kuronosu/tela/commits/v0.14.16
 [0.14.15]: https://github.com/kuronosu/tela/compare/9badcf5311a5...415af14a5c54
 [0.14.14]: https://github.com/kuronosu/tela/compare/50ecf0f4e40f...9badcf5311a5

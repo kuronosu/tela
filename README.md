@@ -427,6 +427,7 @@ are done (ADR-208 sets how versions are numbered).
 | 32 | SVG and PDF: everything resvg draws (text, filters, patterns, markers), a vector PDF writer, pages with `print:` and break classes, the system's print dialogs | ✅ v0.14.13 |
 | 33 | Audio: `audio.UsePlayer` for WAV, FLAC, MP3, Vorbis and Opus, sample streams, recording, media keys and now playing | ✅ v0.14.14 |
 | 34 | Video: `video.UsePlayer` for VP8, VP9 and AV1 in WebM, Matroska, MP4 and IVF with sound as the clock, YUV frames in textures, `kit.Video`, X11 paced at the refresh, Direct3D texture import | ✅ v0.14.15 |
+| 35 | Web: the same app in a browser (WebGPU or CPU), pages as HTML without a program, package `web` for a client and a server, `tela build`, `run` and `dev` with `-web` | ✅ v0.14.17 |
 | — | Game input, accessibility gaps | planned |
 
 ### What works today
