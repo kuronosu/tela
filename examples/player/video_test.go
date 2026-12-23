@@ -23,9 +23,10 @@ var (
 
 // wake moves the pointer over the picture, as a person does before reaching for
 // a control: the bar hides while the video plays and nothing moves, and a
-// hidden one cannot be pressed.
+// hidden one cannot be pressed. It finds the picture and not the title, which
+// is another for each video.
 func wake(a *telatest.App) {
-	r := a.Bounds(videoTitle)
+	r := a.Bounds(videoPicture)
 	a.MouseMove(r.X+r.Width/2, r.Y+r.Height/2)
 }
 
@@ -294,15 +295,26 @@ func TestVideoLengthOfTheNextVideo(t *testing.T) {
 	a.Advance(time.Second)
 	wake(a)
 	a.Click(telatest.ByRole("button", "Next track")) // ramp: 2 seconds
-	titleIs(a, "ramp")
 	a.Advance(500 * time.Millisecond)
-	a.ExpectRole("button", "8 ramp Video 0:02")
+	showsNow(t, a, `heading "ramp"`, `button "ramp Video 0:02"`)
 	wake(a)
 	a.Click(telatest.ByRole("button", "Next track")) // slow: 12 seconds
-	titleIs(a, "slow")
 	a.Advance(500 * time.Millisecond)
-	a.ExpectRole("button", "9 slow Video 0:12")
-	a.ExpectRole("button", "8 ramp Video 0:02")
+	showsNow(t, a, `heading "slow"`, `button "slow Video 0:12"`, `button "8 ramp Video 0:02"`)
+}
+
+// showsNow checks the app as it is, without the waits of the Expect functions:
+// those let the sound play on between their tries, on to the next tracks and
+// around the queue, until one that was not meant matches. The row of the track
+// that plays has an icon in place of its number.
+func showsNow(t *testing.T, a *telatest.App, want ...string) {
+	t.Helper()
+	snap := a.AriaSnapshot()
+	for _, w := range want {
+		if !strings.Contains(snap, w) {
+			t.Fatalf("%s is not on screen now:\n%s", w, snap)
+		}
+	}
 }
 
 // TestVideoFullscreenEndsWithTheVideo: the video that is fullscreen and goes
