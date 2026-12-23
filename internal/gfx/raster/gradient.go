@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 
@@ -107,14 +108,13 @@ func (g *gradShader) shadeSpan(x, y int, dst []uint8) {
 	n := len(dst) / 4
 	switch g.kind {
 	case gradLinear:
+		if g.spread == gfx.SpreadPad {
+			g.linearSpan(x, p0, dst)
+			return
+		}
 		for i := 0; i < n; i++ {
 			X := float64(x+i) + 0.5
-			t := float64(g.pa*X) + p0
-			if g.spread != gfx.SpreadPad {
-				t = spreadT(t, g.spread)
-			}
-			c := rp.at(t)
-			copy(dst[4*i:4*i+4], c[:])
+			putPixel(dst[4*i:], rp.at(spreadT(float64(g.pa*X)+p0, g.spread)))
 		}
 	case gradRadial:
 		for i := 0; i < n; i++ {
@@ -125,8 +125,7 @@ func (g *gradShader) shadeSpan(x, y int, dst []uint8) {
 			if g.spread != gfx.SpreadPad {
 				t = spreadT(t, g.spread)
 			}
-			c := rp.at(t)
-			copy(dst[4*i:4*i+4], c[:])
+			putPixel(dst[4*i:], rp.at(t))
 		}
 	case gradConic:
 		for i := 0; i < n; i++ {
@@ -136,8 +135,7 @@ func (g *gradShader) shadeSpan(x, y int, dst []uint8) {
 			// The angle from up (-Y), clockwise on screen (y down).
 			t := float64(fmath.Atan2(u, -v)*(1/(2*math.Pi))) - g.start
 			t -= math.Floor(t)
-			c := rp.at(t)
-			copy(dst[4*i:4*i+4], c[:])
+			putPixel(dst[4*i:], rp.at(t))
 		}
 	case gradFocal:
 		for i := 0; i < n; i++ {
@@ -153,9 +151,59 @@ func (g *gradShader) shadeSpan(x, y int, dst []uint8) {
 			if g.spread != gfx.SpreadPad {
 				t = spreadT(t, g.spread)
 			}
-			c := rp.at(t)
-			d[0], d[1], d[2], d[3] = c[0], c[1], c[2], c[3]
+			putPixel(d, rp.at(t))
 		}
+	}
+}
+
+func putPixel(d []uint8, c *[4]uint8) {
+	binary.LittleEndian.PutUint32(d, binary.LittleEndian.Uint32(c[:]))
+}
+
+// minGradRun is the length from which finding a run costs less than its
+// pixels.
+const minGradRun = 12
+
+// linearSpan is shadeSpan for a padded linear gradient. Along a row t is
+// monotonic, its rounding included, so that the entry of the ramp is too: a
+// run of pixels with one entry is filled at once. Its end is guessed from
+// the inverse of t and corrected by the entries on both sides of it, which
+// makes it exact. Shorter runs than minGradRun take the entries one
+// by one.
+func (g *gradShader) linearSpan(x int, p0 float64, dst []uint8) {
+	rp, pa := g.ramp, g.pa
+	n := len(dst) / 4
+	at := func(i int) float64 { return float64(pa*(float64(x+i)+0.5)) + p0 }
+	if pa == 0 && n > 0 {
+		fillColor(dst, *rp.at(p0))
+		return
+	}
+	if !(rp.steps*math.Abs(pa) < 1.0/minGradRun) {
+		for i := 0; i < n; i++ {
+			X := float64(x+i) + 0.5
+			putPixel(dst[4*i:], rp.at(float64(pa*X)+p0))
+		}
+		return
+	}
+	k := rp.place(at(0))
+	for i := 0; i < n; {
+		// The pixel after the one where t leaves the entry k.
+		e := n
+		if g := float64((rp.end(k, pa > 0)-p0)/pa) - float64(x) + 0.5; g < float64(n) {
+			e = max(int(max(g, 0)), i+1)
+		}
+		for e > i+1 && rp.place(at(e-1)) != k {
+			e--
+		}
+		next := k
+		for e < n {
+			if next = rp.place(at(e)); next != k {
+				break
+			}
+			e++
+		}
+		fillColor(dst[4*i:4*e], *rp.entry(k))
+		i, k = e, next
 	}
 }
 
@@ -375,6 +423,7 @@ type ramp struct {
 	first, last [4]uint8 // pad colors
 	segs        []rampSeg
 	opaque      bool
+	steps       float64 // entries per unit of t, at most
 }
 
 // rampSeg is the part of a ramp between two stops with offsets o0 < o1. The
@@ -386,13 +435,44 @@ type rampSeg struct {
 	lut         [rampSize][4]uint8
 }
 
-// at returns the premultiplied color at t.
-func (rp *ramp) at(t float64) [4]uint8 {
+// place returns the entry of the ramp at t: i of the segment k is
+// k*rampSize + i, the pad before the first is -1 and the one after the last
+// len(segs)*rampSize. It does not decrease with t.
+func (rp *ramp) place(t float64) int {
 	if !(t >= rp.lo) { // also NaN
-		return rp.first
+		return -1
+	}
+	segs := rp.segs
+	if t >= rp.hi {
+		return len(segs) * rampSize
+	}
+	k := 0
+	for k+1 < len(segs) && t >= segs[k+1].o0 {
+		k++
+	}
+	s := &segs[k]
+	i := int(float64(t*s.scale) + s.bias)
+	return k*rampSize + min(max(i, 0), rampSize-1)
+}
+
+// entry returns the premultiplied color of a place.
+func (rp *ramp) entry(p int) *[4]uint8 {
+	switch {
+	case p < 0:
+		return &rp.first
+	case p >= len(rp.segs)*rampSize:
+		return &rp.last
+	}
+	return &rp.segs[p/rampSize].lut[p%rampSize]
+}
+
+// at returns the premultiplied color at t: entry(place(t)).
+func (rp *ramp) at(t float64) *[4]uint8 {
+	if !(t >= rp.lo) { // also NaN
+		return &rp.first
 	}
 	if t >= rp.hi {
-		return rp.last
+		return &rp.last
 	}
 	segs := rp.segs
 	k := 0
@@ -401,7 +481,34 @@ func (rp *ramp) at(t float64) [4]uint8 {
 	}
 	s := &segs[k]
 	i := int(float64(t*s.scale) + s.bias)
-	return s.lut[min(max(i, 0), rampSize-1)]
+	return &s.lut[min(max(i, 0), rampSize-1)]
+}
+
+// end returns about where t leaves the place p as it grows, or as it
+// decreases.
+func (rp *ramp) end(p int, grows bool) float64 {
+	n := len(rp.segs)
+	switch {
+	case p < 0:
+		if grows {
+			return rp.lo
+		}
+		return math.Inf(-1)
+	case p >= n*rampSize:
+		if grows {
+			return math.Inf(1)
+		}
+		return rp.hi
+	}
+	k, i := p/rampSize, p%rampSize
+	s := &rp.segs[k]
+	switch {
+	case !grows:
+		return max(s.o0, (float64(i)-s.bias)/s.scale)
+	case k+1 < n:
+		return min(rp.segs[k+1].o0, (float64(i+1)-s.bias)/s.scale)
+	}
+	return min(rp.hi, (float64(i+1)-s.bias)/s.scale)
 }
 
 func (rp *ramp) matches(stops []gfx.GradientStop, interp gfx.ColorSpace) bool {
@@ -446,6 +553,7 @@ func newRamp(stops []gfx.GradientStop, interp gfx.ColorSpace) *ramp {
 		}
 		o0, o1 := float64(s0.Offset), float64(s1.Offset)
 		scale := (rampSize - 1) / (o1 - o0)
+		rp.steps = max(rp.steps, scale)
 		rp.segs = append(rp.segs, rampSeg{o0: o0, scale: scale, bias: 0.5 - float64(o0*scale)})
 		seg := &rp.segs[len(rp.segs)-1]
 		a, b := newInterpColor(s0.Color, interp), newInterpColor(s1.Color, interp)

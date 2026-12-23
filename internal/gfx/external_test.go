@@ -2,6 +2,7 @@ package gfx
 
 import (
 	"bytes"
+	"image"
 	"testing"
 )
 
@@ -43,6 +44,9 @@ func TestImageNoCopy(t *testing.T) {
 	}
 	if st := NewStreamImage(1, 1, pix, true, 7); st.Stream() != 7 || img.Stream() != 0 {
 		t.Errorf("streams %d and %d, want 7 and 0", st.Stream(), img.Stream())
+	}
+	if o, known := NewImage(image.NewYCbCr(image.Rect(0, 0, 2, 2), image.YCbCrSubsampleRatio420)).KnownOpaque(); !o || !known {
+		t.Errorf("a photograph: KnownOpaque() = %v, %v, want true, true", o, known)
 	}
 	if _, known := NewImagePremul(1, 1, pix).KnownOpaque(); known {
 		t.Error("an ordinary image claims to be known")

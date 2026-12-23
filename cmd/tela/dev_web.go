@@ -11,6 +11,7 @@ import (
 	"os/signal"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,9 +102,10 @@ func devWebMain(goBin string, opts devOptions, stdout, stderr io.Writer) (int, e
 	if err != nil {
 		return 1, err
 	}
-	b.env = append(b.env, buildTempEnv(tmp, target.gotmpdir)...)
-	h := *b
-	h.outDir, h.env = filepath.Join(tmp, "server"), append(b.env[:len(b.env):len(b.env)], hostPlatform()...)
+	temp := buildTempEnv(tmp, target.gotmpdir)
+	b.env = append(b.env, temp...)
+	h := *b // without the page's environment: its target and its experiments
+	h.outDir, h.env = filepath.Join(tmp, "server"), slices.Concat(goEnv(), hostPlatform(), temp)
 	siteDir := filepath.Join(tmp, "site")
 	for _, dir := range []string{h.outDir, siteDir} {
 		if err := os.Mkdir(dir, 0o700); err != nil {

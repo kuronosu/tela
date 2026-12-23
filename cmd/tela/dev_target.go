@@ -161,6 +161,9 @@ func resolveDevTarget(goBin string, opts devOptions) (*devTarget, error) {
 		there = readGoEnv(goBin, t.modDir, goEnv())
 	}
 	t.goflags, t.gocache, t.gotmpdir = there.flags, there.gocache, there.gotmpdir
+	if opts.Web {
+		t.env = append(t.env[:len(t.env):len(t.env)], simdEnv(there.version, there.experiments)...)
+	}
 	rel, err := filepath.Rel(t.modDir, p.Dir)
 	if err != nil {
 		return nil, err

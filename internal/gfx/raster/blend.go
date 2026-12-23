@@ -51,12 +51,28 @@ import (
 // blend mode. The active clip mask interpolates the result.
 func (b *blitter) compositeLayer(y, x int, src []uint8, op uint8, mask []uint8, mode gfx.BlendMode) {
 	n := len(src) / 4
+	if b.cm.data == nil {
+		b.compositeLayerRow(y, x, src, op, mask, nil, mode)
+		return
+	}
+	lo, hi := b.cm.split(y, x, n)
+	if lo > 0 {
+		b.compositeLayerRow(y, x, src[:4*lo], op, head(mask, lo), b.cm.row(y, x, lo), mode)
+	}
+	if lo < hi {
+		b.compositeLayerRow(y, x+lo, src[4*lo:4*hi], op, head(tail(mask, lo), hi-lo), nil, mode)
+	}
+	if hi < n {
+		b.compositeLayerRow(y, x+hi, src[4*hi:], op, tail(mask, hi), b.cm.row(y, x+hi, n-hi), mode)
+	}
+}
+
+// compositeLayerRow is compositeLayer with the clip mask cm of the pixels
+// (nil for none).
+func (b *blitter) compositeLayerRow(y, x int, src []uint8, op uint8, mask, cm []uint8, mode gfx.BlendMode) {
+	n := len(src) / 4
 	row := b.pix[b.offset(x, y):]
 	row = row[: 4*n : 4*n]
-	var cm []uint8
-	if b.cm.data != nil && !b.cm.innerSpan(y, x, n) {
-		cm = b.cm.row(y, x, n)
-	}
 	if mode == gfx.SrcOver {
 		// A masked source-over layer: the coverage is opacity × mask ×
 		// clip, rounded once per pixel by blendPixel.

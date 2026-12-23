@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -24,6 +25,43 @@ import (
 	"github.com/kuronosu/tela/internal/webdist"
 	"github.com/kuronosu/tela/internal/webshell"
 )
+
+// simdBuild is what the build information of a program says of simdEnv.
+var simdBuild = []byte("build\tGOEXPERIMENT=simd\n")
+
+// The vector instructions are on for Go 1.27 alone, unless the user says no.
+func TestSimdEnv(t *testing.T) {
+	for _, tc := range []struct{ version, experiments, want string }{
+		{"go1.27", "", "GOEXPERIMENT=simd"},
+		{"go1.27.5", "", "GOEXPERIMENT=simd"},
+		{"go1.27-devel_0123456789", "", "GOEXPERIMENT=simd"},
+		{"go1.27.5", "jsonv2", "GOEXPERIMENT=jsonv2,simd"},
+		{"go1.27.5", "jsonv2,simd", ""},
+		{"go1.27.5", "nosimd", ""},
+		{"go1.27.5", "none", ""},
+		{"go1.28", "", ""},
+		{"go1.270", "", ""},
+		{"devel go1.29-0123456789", "", ""},
+		{"", "", ""},
+	} {
+		if got := strings.Join(simdEnv(tc.version, tc.experiments), " "); got != tc.want {
+			t.Errorf("simdEnv(%q, %q) = %q, want %q", tc.version, tc.experiments, got, tc.want)
+		}
+	}
+}
+
+// The page of an app has them, and its server, built with the same options for
+// another target, does not.
+func TestSimdEnvOfServer(t *testing.T) {
+	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}}
+	if env := o.env(); !slices.Contains(env, "GOEXPERIMENT=simd") {
+		t.Error("the page is built without")
+	}
+	o.Env = slices.Concat(o.Env, hostPlatform())
+	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") {
+		t.Error("the server is built with them")
+	}
+}
 
 func TestParseWebArgs(t *testing.T) {
 	o, err := parseBuildArgs([]string{"-web", "-size", "-o", "out", "./app"})
@@ -439,6 +477,9 @@ func TestBuildWeb(t *testing.T) {
 	page, err := os.ReadFile(filepath.Join(site, "index.html"))
 	if err != nil || program == "" {
 		t.Fatalf("the site has %v: %v", entries, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(site, program)); err != nil || bytes.Contains(b, simdBuild) != (simdEnv(runtime.Version(), "") != nil) {
+		t.Errorf("vector instructions in the program: %v, %v", bytes.Contains(b, simdBuild), err)
 	}
 	for _, want := range []string{program, "<title>Web App</title>", "For the test", "icon.svg", `content="dark"`, "html { background: #0f172b }"} {
 		if !bytes.Contains(page, []byte(want)) {

@@ -519,7 +519,7 @@ func (r *Renderer) render(dst *image.RGBA, dl *gfx.DisplayList, root gfx.Affine,
 
 	defer func() {
 		// Do not retain dst, the list or the paints.
-		r.blit.pix, r.blit.sh, r.blit.solid, r.blit.cm, r.blit.a8 = nil, nil, nil, clipMask{}, nil
+		r.blit.pix, r.blit.sh, r.blit.solid, r.blit.surf, r.blit.cm, r.blit.a8 = nil, nil, nil, nil, clipMask{}, nil
 		r.dl, r.target = nil, nil
 		r.grad.ramp, r.img.img = nil, nil
 		r.pat = patternShader{}
@@ -697,6 +697,16 @@ func (r *Renderer) restore() {
 // getBuf returns a zeroed buffer of n bytes, reusing a released one when
 // possible (the smallest that fits).
 func (r *Renderer) getBuf(n int) []uint8 {
+	b, dirty := r.takeBuf(n)
+	if dirty {
+		clear(b)
+	}
+	return b
+}
+
+// takeBuf is getBuf for a caller that writes every byte: dirty says that
+// the buffer holds old values.
+func (r *Renderer) takeBuf(n int) (b []uint8, dirty bool) {
 	best := -1
 	for i := range r.free {
 		if c := cap(r.free[i].b); c >= n && (best < 0 || c < cap(r.free[best].b)) {
@@ -704,14 +714,13 @@ func (r *Renderer) getBuf(n int) []uint8 {
 		}
 	}
 	if best < 0 {
-		return make([]uint8, n)
+		return make([]uint8, n), false
 	}
-	b := r.free[best].b[:n]
+	b = r.free[best].b[:n]
 	last := len(r.free) - 1
 	r.free[best], r.free[last] = r.free[last], freeBuf{}
 	r.free = r.free[:last]
-	clear(b)
-	return b
+	return b, true
 }
 
 // putBuf releases a buffer from getBuf. Its age starts again: it was used

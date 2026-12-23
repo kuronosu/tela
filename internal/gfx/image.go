@@ -69,6 +69,11 @@ func NewImage(src image.Image) *Image {
 		}
 		return img
 	}
+	switch src.(type) {
+	case *image.YCbCr, *image.Gray, *image.Gray16, *image.CMYK:
+		// These have no alpha: nobody scans the pixels for it.
+		img.opaque, img.known = true, true
+	}
 	dst := &image.RGBA{Pix: img.pix, Stride: 4 * img.w, Rect: image.Rect(0, 0, img.w, img.h)}
 	draw.Draw(dst, dst.Rect, src, b.Min, draw.Src)
 	return img

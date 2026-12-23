@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"encoding/binary"
 	"image"
 	"math"
 
@@ -77,7 +78,8 @@ type clipMask struct {
 	stride int
 	rect   image.Rectangle // the pixels data covers
 	// inner is a rectangle where the mask is known to be 255 everywhere,
-	// so spans inside it skip the multiplication. It may be empty.
+	// so spans inside it skip the multiplication; data holds nothing valid
+	// there (split). It may be empty.
 	inner image.Rectangle
 }
 
@@ -86,11 +88,15 @@ func (m *clipMask) row(y, x, n int) []uint8 {
 	return m.data[i : i+n : i+n]
 }
 
-// innerSpan reports whether the n pixels of row y starting at x are inside
-// m.inner.
-func (m *clipMask) innerSpan(y, x, n int) bool {
-	in := m.inner
-	return y >= in.Min.Y && y < in.Max.Y && x >= in.Min.X && x+n <= in.Max.X
+// split returns the part [lo, hi) of the n pixels of row y starting at x
+// that lies in m.inner, where the coverage is 255 and data must not be
+// read; lo = hi = n when there is none.
+func (m *clipMask) split(y, x, n int) (lo, hi int) {
+	in := &m.inner
+	if y < in.Min.Y || y >= in.Max.Y || x >= in.Max.X || x+n <= in.Min.X {
+		return n, n
+	}
+	return max(in.Min.X-x, 0), min(in.Max.X-x, n)
 }
 
 // blitter composites shaded, coverage-weighted spans onto a surface with
@@ -115,9 +121,11 @@ type blitter struct {
 	a8       []uint8
 	a8Stride int
 	a8Origin image.Point
+	a8Inner  image.Rectangle // left out: the inner of the mask in a8
 
 	sh       shader
 	solid    *solidShader // sh, when it is a solid color
+	surf     *surfShader  // sh, when it is a buffer of pixels
 	scratch  []uint8      // shadeSpan output for non-solid shaders
 	cmBuf    []uint8      // coverage times clip mask
 	blendBuf []uint8      // blended layer row before the clip interpolates it
@@ -137,40 +145,22 @@ func (b *blitter) offset(x, y int) int {
 func (b *blitter) setShader(sh shader) {
 	b.sh = sh
 	b.solid, _ = sh.(*solidShader)
-}
-
-// div65025 returns round(v / 65025) for the blend numerators below. 65025
-// is odd, so v/65025 is never exactly halfway between two integers.
-func div65025(v uint32) uint32 { return (v + 32512) / 65025 }
-
-// blendPixel composites the premultiplied color s at coverage cov (0-255)
-// over d: d = s*cov/255 + d*(1 - s.a*cov/255²), each channel computed
-// exactly over the common denominator 255² and rounded once.
-func blendPixel(d []uint8, s0, s1, s2, s3 uint32, cov uint32) {
-	k := 65025 - s3*cov
-	c := cov * 255
-	d[0] = uint8(div65025(s0*c + uint32(d[0])*k))
-	d[1] = uint8(div65025(s1*c + uint32(d[1])*k))
-	d[2] = uint8(div65025(s2*c + uint32(d[2])*k))
-	d[3] = uint8(div65025(s3*c + uint32(d[3])*k))
+	b.surf, _ = sh.(*surfShader)
 }
 
 // masked returns the coverage cov (or the per-pixel coverages cv, if not
-// nil) multiplied by the clip mask, for n pixels of row y starting at x.
+// nil) multiplied by the clip mask, for n pixels of row y starting at x,
+// outside the mask's inner rectangle.
 func (b *blitter) masked(y, x, n int, cov uint8, cv []uint8) []uint8 {
-	if cap(b.cmBuf) < n {
-		b.cmBuf = make([]uint8, n)
-	}
-	out := b.cmBuf[:n]
 	m := b.cm.row(y, x, n)
+	if cv == nil && cov == 255 {
+		return m
+	}
+	out := grow(&b.cmBuf, n)
 	if cv == nil {
-		for i := range out {
-			out[i] = mul8(cov, m[i])
-		}
+		scaleCov(out, m, cov)
 	} else {
-		for i := range out {
-			out[i] = mul8(cv[i], m[i])
-		}
+		mulCov(out, cv, m)
 	}
 	return out
 }
@@ -181,27 +171,25 @@ func (b *blitter) run(y, x, n int, cov uint8) {
 		return
 	}
 	if b.toMask {
+		if in := &b.a8Inner; cov == 255 && y >= in.Min.Y && y < in.Max.Y && x < in.Max.X && x+n > in.Min.X {
+			b.maskWrite(y, x, in.Min.X-x, cov, nil)
+			b.maskWrite(y, in.Max.X, x+n-in.Max.X, cov, nil)
+			return
+		}
 		b.maskWrite(y, x, n, cov, nil)
 		return
 	}
 	if b.cm.data != nil {
-		in := b.cm.inner
-		if y >= in.Min.Y && y < in.Max.Y && x < in.Max.X && x+n > in.Min.X {
-			// Only the parts outside the inner rectangle need the mask.
-			if x < in.Min.X {
-				k := in.Min.X - x
-				b.blend(y, x, b.masked(y, x, k, cov, nil))
-				x, n = in.Min.X, n-k
-			}
-			if x+n > in.Max.X {
-				k := x + n - in.Max.X
-				b.blend(y, in.Max.X, b.masked(y, in.Max.X, k, cov, nil))
-				n -= k
-			}
-			b.runDirect(y, x, n, cov)
-			return
+		lo, hi := b.cm.split(y, x, n)
+		if lo > 0 {
+			b.blend(y, x, b.masked(y, x, lo, cov, nil))
 		}
-		b.blend(y, x, b.masked(y, x, n, cov, nil))
+		if lo < hi {
+			b.runDirect(y, x+lo, hi-lo, cov)
+		}
+		if hi < n {
+			b.blend(y, x+hi, b.masked(y, x+hi, n-hi, cov, nil))
+		}
 		return
 	}
 	b.runDirect(y, x, n, cov)
@@ -210,15 +198,26 @@ func (b *blitter) run(y, x, n int, cov uint8) {
 // mask composites len(mask) pixels of row y starting at x, pixel i with
 // coverage mask[i].
 func (b *blitter) mask(y, x int, mask []uint8) {
-	if len(mask) == 0 {
+	n := len(mask)
+	if n == 0 {
 		return
 	}
 	if b.toMask {
-		b.maskWrite(y, x, len(mask), 0, mask)
+		b.maskWrite(y, x, n, 0, mask)
 		return
 	}
-	if b.cm.data != nil && !b.cm.innerSpan(y, x, len(mask)) {
-		mask = b.masked(y, x, len(mask), 0, mask)
+	if b.cm.data != nil {
+		lo, hi := b.cm.split(y, x, n)
+		if lo > 0 {
+			b.blend(y, x, b.masked(y, x, lo, 0, mask[:lo]))
+		}
+		if lo < hi {
+			b.blend(y, x+lo, mask[lo:hi])
+		}
+		if hi < n {
+			b.blend(y, x+hi, b.masked(y, x+hi, n-hi, 0, mask[hi:]))
+		}
+		return
 	}
 	b.blend(y, x, mask)
 }
@@ -226,18 +225,55 @@ func (b *blitter) mask(y, x int, mask []uint8) {
 // maskWrite stores coverage (cov, or cv if not nil) multiplied by the active
 // clip mask into the mask being rasterized.
 func (b *blitter) maskWrite(y, x, n int, cov uint8, cv []uint8) {
+	if n <= 0 {
+		return
+	}
 	i := (y-b.a8Origin.Y)*b.a8Stride + x - b.a8Origin.X
 	dst := b.a8[i : i+n : i+n]
-	switch {
-	case b.cm.data != nil:
-		copy(dst, b.masked(y, x, n, cov, cv))
-	case cv != nil:
-		copy(dst, cv)
-	default:
-		for j := range dst {
-			dst[j] = cov
+	if b.cm.data != nil {
+		lo, hi := b.cm.split(y, x, n)
+		if hi < n {
+			copy(dst[hi:], b.masked(y, x+hi, n-hi, cov, tail(cv, hi)))
 		}
+		if lo > 0 {
+			copy(dst[:lo], b.masked(y, x, lo, cov, head(cv, lo)))
+		}
+		if dst = dst[lo:hi]; len(dst) == 0 {
+			return
+		}
+		cv = tail(cv, lo)
 	}
+	if cv != nil {
+		copy(dst, cv)
+		return
+	}
+	fillCov(dst, cov)
+}
+
+// head and tail are s[:i] and s[i:] of a slice that may be nil.
+func head(s []uint8, i int) []uint8 {
+	if s == nil {
+		return nil
+	}
+	return s[:i]
+}
+
+func tail(s []uint8, i int) []uint8 {
+	if s == nil {
+		return nil
+	}
+	return s[i:]
+}
+
+// fillCov sets every byte of dst to cov.
+func fillCov(dst []uint8, cov uint8) {
+	if len(dst) < 8 {
+		for i := range dst {
+			dst[i] = cov
+		}
+		return
+	}
+	fillWords(dst, uint64(cov)*0x0101010101010101)
 }
 
 // runDirect composites a run without the clip mask.
@@ -252,74 +288,43 @@ func (b *blitter) runDirect(y, x, n int, cov uint8) {
 			fillColor(row, s.c)
 			return
 		}
-		if n >= lutMinRun {
-			lut := b.blendLUT(s.c, cov)
-			for i := 0; i < len(row); i += 4 {
-				d := row[i : i+4 : i+4]
-				d[0], d[1], d[2], d[3] = lut[0][d[0]], lut[1][d[1]], lut[2][d[2]], lut[3][d[3]]
-			}
-			return
-		}
-		// Constant source and coverage: hoist the source terms.
-		c := uint32(cov) * 255
-		k := 65025 - uint32(s.c[3])*uint32(cov)
-		t0, t1, t2, t3 := uint32(s.c[0])*c+32512, uint32(s.c[1])*c+32512, uint32(s.c[2])*c+32512, uint32(s.c[3])*c+32512
-		for i := 0; i < len(row); i += 4 {
-			d := row[i : i+4 : i+4]
-			d[0] = uint8((t0 + uint32(d[0])*k) / 65025)
-			d[1] = uint8((t1 + uint32(d[1])*k) / 65025)
-			d[2] = uint8((t2 + uint32(d[2])*k) / 65025)
-			d[3] = uint8((t3 + uint32(d[3])*k) / 65025)
-		}
+		b.blendColor(row, s.c, cov)
 		return
 	}
-	src := b.shade(x, y, n)
-	full := cov == 255 && b.sh.opaque()
-	for i := 0; i < len(row); i += 4 {
-		if full {
-			copy(row[i:i+4], src[i:i+4])
-			continue
-		}
-		blendPixel(row[i:i+4:i+4], uint32(src[i]), uint32(src[i+1]), uint32(src[i+2]), uint32(src[i+3]), uint32(cov))
+	if cov == 255 && b.sh.opaque() {
+		b.sh.shadeSpan(x, y, row)
+		return
 	}
+	blendPixels(row, b.shade(x, y, n), cov, nil)
 }
 
-// fillColor sets every pixel of row to c, doubling the filled prefix with
-// copy (a memmove) instead of storing pixel by pixel.
+// fillColor sets every pixel of row to c.
 func fillColor(row []uint8, c [4]uint8) {
-	if len(row) == 0 {
+	if len(row) < 8 {
+		if len(row) >= 4 {
+			row[0], row[1], row[2], row[3] = c[0], c[1], c[2], c[3]
+		}
 		return
 	}
-	row[0], row[1], row[2], row[3] = c[0], c[1], c[2], c[3]
-	for n := 4; n < len(row); n *= 2 {
-		copy(row[n:], row[:n])
-	}
+	v := uint64(binary.LittleEndian.Uint32(c[:]))
+	fillWords(row, v|v<<32)
 }
 
-// lutMinRun is the run length from which a translucent solid run is blended
-// through lookup tables: building them costs about 1024 divisions, which
-// pays off when they are reused (the rows of a rectangle share them).
-const lutMinRun = 64
-
-// blendLUT returns, for each channel, the table d -> the result of
-// blendPixel for source color c at coverage cov over a destination channel
-// value d. The last tables are cached, so consecutive rows of one shape
-// build them once.
-func (b *blitter) blendLUT(c [4]uint8, cov uint8) *[4][256]uint8 {
-	if b.lutValid && b.lutColor == c && b.lutCov == cov {
-		return &b.lut
+// fillWords fills dst, 8 bytes or more, with the bytes of v, the first and
+// the last four alike: dst holds whole pixels, or equal bytes.
+func fillWords(dst []uint8, v uint64) {
+	n := len(dst)
+	i := 0
+	for ; i+8 <= min(n, 64); i += 8 {
+		binary.LittleEndian.PutUint64(dst[i:], v)
 	}
-	cc := uint32(cov) * 255
-	k := 65025 - uint32(c[3])*uint32(cov)
-	for ch := 0; ch < 4; ch++ {
-		t := uint32(c[ch])*cc + 32512
-		tab := &b.lut[ch]
-		for d := range tab {
-			tab[d] = uint8((t + uint32(d)*k) / 65025)
+	if i == 64 {
+		for ; i < n; i *= 2 {
+			copy(dst[i:], dst[:i])
 		}
+		return
 	}
-	b.lutValid, b.lutColor, b.lutCov = true, c, cov
-	return &b.lut
+	binary.LittleEndian.PutUint64(dst[n-8:], v)
 }
 
 // blend composites len(mask) pixels of row y starting at x, pixel i with
@@ -331,33 +336,10 @@ func (b *blitter) blend(y, x int, mask []uint8) {
 	row := b.pix[b.offset(x, y):]
 	row = row[:4*len(mask)]
 	if s := b.solid; s != nil {
-		s0, s1, s2, s3 := uint32(s.c[0]), uint32(s.c[1]), uint32(s.c[2]), uint32(s.c[3])
-		opaque := s3 == 255
-		for i, m := range mask {
-			switch {
-			case m == 0:
-				continue
-			case m == 255 && opaque:
-				d := row[4*i : 4*i+4 : 4*i+4]
-				d[0], d[1], d[2], d[3] = s.c[0], s.c[1], s.c[2], s.c[3]
-			default:
-				blendPixel(row[4*i:4*i+4:4*i+4], s0, s1, s2, s3, uint32(m))
-			}
-		}
+		blendSolid(row, s.c, mask)
 		return
 	}
-	src := b.shade(x, y, len(mask))
-	opaque := b.sh.opaque()
-	for i, m := range mask {
-		switch {
-		case m == 0:
-			continue
-		case m == 255 && opaque:
-			copy(row[4*i:4*i+4], src[4*i:4*i+4])
-		default:
-			blendPixel(row[4*i:4*i+4:4*i+4], uint32(src[4*i]), uint32(src[4*i+1]), uint32(src[4*i+2]), uint32(src[4*i+3]), uint32(m))
-		}
-	}
+	blendPixels(row, b.shade(x, y, len(mask)), 255, mask)
 }
 
 // composite blends n premultiplied source pixels (src, 4 bytes each) onto
@@ -365,34 +347,37 @@ func (b *blitter) blend(y, x int, mask []uint8) {
 // how a layer is composited at PopLayer.
 func (b *blitter) composite(y, x int, src []uint8, op uint8) {
 	n := len(src) / 4
-	row := b.pix[b.offset(x, y):]
-	row = row[: 4*n : 4*n]
-	var m []uint8
-	if b.cm.data != nil && !b.cm.innerSpan(y, x, n) {
-		m = b.cm.row(y, x, n)
+	if b.cm.data == nil {
+		b.compositeRow(y, x, src, op, nil)
+		return
 	}
-	for i := 0; i < n; i++ {
-		s := src[4*i : 4*i+4 : 4*i+4]
-		if s[3] == 0 { // premultiplied: R, G, B are 0 too
-			continue
-		}
-		cov := op
-		if m != nil {
-			cov = mul8(op, m[i])
-		}
-		d := row[4*i : 4*i+4 : 4*i+4]
-		switch {
-		case cov == 0:
-		case cov == 255 && s[3] == 255:
-			d[0], d[1], d[2], d[3] = s[0], s[1], s[2], s[3]
-		default:
-			blendPixel(d, uint32(s[0]), uint32(s[1]), uint32(s[2]), uint32(s[3]), uint32(cov))
-		}
+	lo, hi := b.cm.split(y, x, n)
+	if lo > 0 {
+		b.compositeRow(y, x, src[:4*lo], op, b.cm.row(y, x, lo))
+	}
+	if lo < hi {
+		b.compositeRow(y, x+lo, src[4*lo:4*hi], op, nil)
+	}
+	if hi < n {
+		b.compositeRow(y, x+hi, src[4*hi:], op, b.cm.row(y, x+hi, n-hi))
 	}
 }
 
-// shade runs the shader for n pixels into the scratch buffer.
+// compositeRow is composite with the clip mask m of the pixels (nil for
+// none).
+func (b *blitter) compositeRow(y, x int, src []uint8, op uint8, m []uint8) {
+	n := len(src) / 4
+	row := b.pix[b.offset(x, y):]
+	row = row[: 4*n : 4*n]
+	blendPixels(row, src, op, m)
+}
+
+// shade returns the shader's colors of n pixels, to be read only: in the
+// scratch buffer, or where they are.
 func (b *blitter) shade(x, y, n int) []uint8 {
+	if b.surf != nil {
+		return b.surf.span(x, y, n)
+	}
 	if cap(b.scratch) < 4*n {
 		b.scratch = make([]uint8, 4*n)
 	}
@@ -414,9 +399,6 @@ func Clear(dst *image.RGBA, r image.Rectangle, c gfx.Color) {
 	p := premul8(c)
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		i := dst.PixOffset(r.Min.X, y)
-		row := dst.Pix[i : i+4*r.Dx()]
-		for j := 0; j < len(row); j += 4 {
-			row[j], row[j+1], row[j+2], row[j+3] = p[0], p[1], p[2], p[3]
-		}
+		fillColor(dst.Pix[i:i+4*r.Dx()], p)
 	}
 }
