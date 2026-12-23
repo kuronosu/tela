@@ -9,13 +9,15 @@ import (
 	"strings"
 	"syscall/js"
 	"unsafe"
+
+	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 )
 
 // The WebGPU device of a browser (ADR-354). It executes the frames the
 // Vulkan device does, with the shaders of shaders/*.wgsl, and has two
 // halves. This one follows the Encoder's resources (which texture is in
 // which slot, what it holds) and writes a frame as one block of bytes: what
-// the shaders read, then the commands, as words. The other, webgpu.js, is a
+// the shaders read, then the commands, as words. The other, webjs/webgpu.js, is a
 // loop over those words that calls the browser. Each crossing between Go
 // and JavaScript costs about as much as 200 bytes of pixels, and a batch
 // needs four calls, so a frame crosses twice: the block is copied out, and
@@ -27,9 +29,6 @@ import (
 // wrong it says later, so an error comes with a call after the one that
 // caused it, or, when none follows, through Config.Lost. Any error loses the
 // device: nothing is known of what it drew since.
-
-//go:embed webgpu.js
-var webgpuJS string
 
 var (
 	//go:embed shaders/quad.vert.wgsl
@@ -153,11 +152,19 @@ func Open(cfg Config) (Device, error) {
 
 func (d *webDevice) open(cfg Config) (err error) {
 	defer caught(&err)
-	script := js.Global().Get("telaGPU")
+	script := js.Global().Get(webjs.Name)
 	if !script.Truthy() {
-		// A page with a Content-Security-Policy refuses this, unless it says
-		// 'unsafe-eval': it has to hold the script itself.
-		script = js.Global().Get("Function").New("return (" + webgpuJS + "\n)").Invoke()
+		doc := js.Global().Get("document")
+		if !doc.Truthy() {
+			return fmt.Errorf("%w: there is no page", ErrUnavailable)
+		}
+		el := doc.Call("createElement", "script")
+		el.Set("text", webjs.Script())
+		doc.Get("head").Call("append", el) // which runs it
+		el.Call("remove")
+		if script = js.Global().Get(webjs.Name); !script.Truthy() {
+			return fmt.Errorf("%w: the page's Content-Security-Policy refuses the renderer's script: add %s to its script-src", ErrUnavailable, webjs.Policy())
+		}
 	}
 	code := js.Global().Get("Object").New()
 	for name, src := range map[string]string{"vertex": vertexWGSL, "quad": quadWGSL, "plain": plainWGSL, "filter": filterWGSL, "blit": blitWGSL} {
@@ -170,8 +177,10 @@ func (d *webDevice) open(cfg Config) (err error) {
 		opts.Set("power", cfg.Device)
 	}
 	opts.Set("changed", d.fn(func(js.Value, []js.Value) any {
-		if !d.closed && d.name != "" && cfg.Lost != nil {
-			cfg.Lost()
+		if d.run.Truthy() && d.err == nil {
+			if err := d.lose(d.obj.Get("error").String()); cfg.Lost != nil {
+				cfg.Lost(err)
+			}
 		}
 		return nil
 	}))
@@ -285,9 +294,14 @@ func (d *webDevice) grow(n int) {
 	}
 }
 
+// cmd writes a command. Inlined, its 30 calls are 50 KB of the program.
+//
+//go:noinline
 func (d *webDevice) cmd(words ...int32) { d.cmds = append(d.cmds, words...) }
 
 // data appends b to the pending block and returns where it is.
+//
+//go:noinline
 func (d *webDevice) data(b []byte) int32 {
 	at := len(d.buf)
 	d.buf = append(d.buf, b...)
@@ -315,6 +329,8 @@ func bytesOf[T int32 | float32](s []T) []byte {
 }
 
 // newTexture makes the texture t, transparent, in a free slot.
+//
+//go:noinline
 func (d *webDevice) newTexture(t webTexture) webTexture {
 	if n := len(d.slots); n > 0 {
 		t.slot, d.slots = d.slots[n-1], d.slots[:n-1]
@@ -327,6 +343,8 @@ func (d *webDevice) newTexture(t webTexture) webTexture {
 }
 
 // destroy destroys a texture, if there is one.
+//
+//go:noinline
 func (d *webDevice) destroy(t *webTexture) {
 	if t.slot == 0 {
 		return
@@ -895,4 +913,40 @@ func (t *webTarget) Shift(r image.Rectangle, dx, dy int) error {
 	d.cmd(opCopy, t.surf.slot, int32(from.Min.X), int32(from.Min.Y), d.scratch.slot, 0, 0, w, h, 1)
 	d.cmd(opCopy, d.scratch.slot, 0, 0, t.surf.slot, int32(r.Min.X), int32(r.Min.Y), w, h, 1)
 	return nil
+}
+
+// Canvas presents targets on a canvas of the page.
+type Canvas struct {
+	d *webDevice
+	n int32
+}
+
+// NewCanvas makes a canvas without a context one that dev presents on.
+func NewCanvas(dev Device, canvas js.Value) (c *Canvas, err error) {
+	d := dev.(*webDevice)
+	if err := d.usable(); err != nil {
+		return nil, err
+	}
+	defer caught(&err)
+	return &Canvas{d: d, n: int32(d.obj.Call("surface", canvas).Int())}, nil
+}
+
+// Present shows t on the canvas, which takes its size: everything drawn
+// into t so far, at the browser's next frame.
+func (c *Canvas) Present(t Target) error {
+	w := t.(*webTarget)
+	if err := w.usable(); err != nil {
+		return err
+	}
+	c.d.cmd(opPresent, c.n, w.surf.slot)
+	return c.d.flush()
+}
+
+// Close ends the canvas's use. It keeps what it shows until it leaves the
+// page.
+func (c *Canvas) Close() {
+	if c.d != nil && c.d.usable() == nil {
+		c.d.obj.Call("drop", c.n)
+	}
+	c.d = nil
 }

@@ -9,7 +9,7 @@ import (
 
 // pointers is the pointer input of a window.
 type pointers struct {
-	ls listeners // of the canvas
+	ls listeners // of Window.pad
 	// buttons are the ones held by the mouse, or the pen: the DOM sends
 	// pointerdown for the first only, and pointermove for the others.
 	buttons map[int]platform.Buttons
@@ -22,7 +22,7 @@ type pointers struct {
 
 // listenInput follows the window's input.
 func (w *Window) listenInput() {
-	w.listenCanvas()
+	w.listenPointer()
 	w.ls.on(w.host, "keydown", w.keyDown)
 	w.ls.on(w.host, "keyup", w.keyUp)
 	w.ls.on(w.host, "focusin", func(js.Value) { w.setFocused(true); w.b.pump() })
@@ -41,13 +41,12 @@ func (w *Window) listenInput() {
 	})
 }
 
-// listenCanvas follows the pointer over the window's canvas.
-func (w *Window) listenCanvas() {
+// listenPointer follows the pointer over the window.
+func (w *Window) listenPointer() {
 	p := &w.ptr
-	p.ls.release()
 	p.buttons = map[int]platform.Buttons{}
 	p.shown = platform.CursorDefault
-	c := w.canvas
+	c := w.pad
 	p.ls.on(c, "pointerdown", w.pointerDown)
 	p.ls.on(c, "pointermove", w.pointerMove)
 	p.ls.on(c, "pointerup", func(e js.Value) { w.pointerUp(e) })
@@ -140,7 +139,7 @@ func (w *Window) pointerDown(e js.Value) {
 	}
 	p.buttons[id] = held
 	// A touch is captured by its target already.
-	_ = try(func() { w.canvas.Call("setPointerCapture", id) })
+	_ = try(func() { w.pad.Call("setPointerCapture", id) })
 	w.pointer(e, platform.PointerDown, btn, held)
 	w.b.pump()
 }
@@ -228,7 +227,7 @@ func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerB
 		w.f.toggleMaximized()
 		return true
 	}
-	w.f.startDrag(e, w.canvas, edge)
+	w.f.startDrag(e, w.pad, edge)
 	return true
 }
 

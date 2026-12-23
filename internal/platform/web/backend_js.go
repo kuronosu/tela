@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"syscall/js"
 	"time"
 
@@ -65,6 +66,13 @@ func New() (platform.Backend, error) {
 	opts := global.Get("telaOptions")
 	if err := b.page.init(opts); err != nil {
 		return nil, err
+	}
+	if opts.Truthy() {
+		if r := opts.Get("renderer"); r.Type() == js.TypeString {
+			// What chooses the renderer of a program (core.EnvRenderer): a
+			// page has no environment to set it in.
+			_ = os.Setenv("TELA_RENDERER", r.String())
+		}
 	}
 	b.loop = loop.New(loop.Options[*Window]{
 		Now:     b.Now,

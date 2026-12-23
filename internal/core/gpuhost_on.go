@@ -1,4 +1,4 @@
-//go:build telagpu
+//go:build telagpu || js
 
 package core
 
@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -44,6 +45,9 @@ type hostGPU struct {
 	trace  bool
 	// present is the value of EnvPresent: "", "copy" or "dmabuf".
 	present string
+	// losses counts the devices lost. A browser gives another one
+	// (gpuwin_js.go).
+	losses int
 	// quitting: the app quits (Host.Quit), and the swapchains on the
 	// windows are gone, before the backend destroys the windows when its
 	// loop ends: the frames handled until then are read back, and no
@@ -63,8 +67,9 @@ type viewGPU struct {
 	// that does not present dmabufs, and until its first frame on the GPU.
 	chain *GPUSwapchain
 	// wsurf presents the frames of a Win32 window through a swapchain on
-	// the window (gpuwin.go); nil for other windows, and until the first
-	// frame on the GPU.
+	// the window (gpuwin.go), and those of a page's on its canvas
+	// (gpuwin_js.go); nil for other windows, and until the first frame on
+	// the GPU.
 	wsurf *GPUWindowSurface
 	// copied: presenting without a copy failed for this window, whose
 	// frames are read back from then on.
@@ -82,7 +87,20 @@ type viewGPU struct {
 	lag bool
 }
 
-// openGPU opens the GPU for the Host's windows, unless TELA_RENDERER asks
+// onPage: the program runs in a browser.
+const onPage = runtime.GOOS == "js"
+
+// chain returns gpu.chain. In a browser it is a nil that the compiler knows,
+// so that nothing of GPUSwapchain is in the program.
+func (v *winView) chain() *GPUSwapchain {
+	if onPage {
+		return nil
+	}
+	return v.gpu.chain
+}
+
+// openGPU opens the GPU for the Host's windows, unless TELA_RENDERER (a
+// page's telaOptions.renderer) asks
 // for the CPU rasterizer or the backend is the headless one: the device
 // the main window's display server composites with, when it names one and
 // TELA_GPU_DEVICE names none, else the first discrete one, else the first
@@ -110,7 +128,14 @@ func (h *Host) openGPU() {
 			cfg.DRM, cfg.HasDRM = gpu.DRMNode{Major: fb.DeviceMajor, Minor: fb.DeviceMinor}, true
 		}
 	}
-	g, err := OpenGPUWith(cfg, func(msg string) { fmt.Fprintln(h.log, "tela: gpu:", msg) })
+	h.startGPU(cfg, func(g *GPU, err error) { h.openedGPU(g, err, trace) })
+}
+
+func (h *Host) logGPU(msg string) { fmt.Fprintln(h.log, "tela: gpu:", msg) }
+
+// openedGPU makes g, which openGPU opened, the renderer of the windows, or
+// says why there is none.
+func (h *Host) openedGPU(g *GPU, err error, trace bool) {
 	switch {
 	case errors.Is(err, gpu.ErrSoftwareDevice):
 		// A machine whose only Vulkan device is a software one (a virtual
@@ -186,7 +211,7 @@ func (h *Host) GPUWindow(w platform.Window) GPUWindow {
 	if s := v.gpu.surf; s != nil {
 		out.Direct = s.Held() && s.Stats.Direct
 	}
-	if c := v.gpu.chain; c != nil {
+	if c := v.chain(); c != nil {
 		out.Stats = c.Stats
 		for _, b := range c.bufs {
 			if b.buf.Busy() {
@@ -220,6 +245,7 @@ func (h *Host) endLostGPU() {
 func (h *Host) lostGPU(err error) {
 	fmt.Fprintf(h.log, "tela: the GPU device is lost, the app is drawn by the CPU rasterizer from now on: %s\n", oneLine(err))
 	h.closeGPU()
+	h.goneGPU()
 }
 
 // closeGPU releases the windows' targets and buffers and closes the GPU.
@@ -254,8 +280,8 @@ func (v *winView) lagGPU() {
 // presented from: the window is hidden, minimized or closed. Its next
 // frame is drawn in full into a new one.
 func (v *winView) dropGPU() {
-	if v.gpu.chain != nil {
-		v.gpu.chain.Release()
+	if v.chain() != nil {
+		v.chain().Release()
 	}
 	if v.gpu.wsurf != nil && !v.os.Minimized {
 		// A minimized window keeps its swapchain: what the OS shows of it
@@ -298,7 +324,7 @@ func (h *Host) quitGPU() {
 // instead (platform, "Presenting dmabufs"), and that frame must present
 // whether or not anything changed.
 func (v *winView) shownGPU() {
-	if v.gpu.chain != nil || v.gpu.wsurf != nil {
+	if v.chain() != nil || v.gpu.wsurf != nil {
 		v.gpu.owed = true
 	}
 }
@@ -322,9 +348,9 @@ func (h *Host) direct(v *winView) bool {
 	if v.gpu.copied || h.gpu.present == "copy" {
 		return false
 	}
-	if p, ok := v.win.(platform.Win32SurfacePresenter); ok {
+	if p, ok := v.win.(surfacePresenter); ok {
 		// A Win32 window: a swapchain on the window (gpuwin.go), unless the
-		// app quits (quitGPU).
+		// app quits (quitGPU). A page's: its canvas (gpuwin_js.go).
 		if h.gpu.quitting {
 			return false
 		}
@@ -342,15 +368,18 @@ func (h *Host) direct(v *winView) bool {
 		v.gpu.why = ""
 		return v.tree.Debug() == 0
 	}
+	if onPage {
+		return false
+	}
 	p, ok := v.win.(platform.DmabufPresenter)
 	if !ok {
 		return false
 	}
-	if v.gpu.chain == nil {
+	if v.chain() == nil {
 		v.gpu.chain = NewGPUSwapchain(g, p)
 	}
 	force := h.gpu.present == "dmabuf"
-	ready, why, expected := v.gpu.chain.Ready(force)
+	ready, why, expected := v.chain().Ready(force)
 	if !ready {
 		if (expected || force) && why != v.gpu.why {
 			v.gpu.why = why
@@ -384,11 +413,11 @@ func (h *Host) rasterize(v *winView, full bool) Damage {
 	}
 	direct := h.direct(v)
 	v.gpu.surf.SetDirect(direct)
-	if !direct && v.gpu.chain != nil {
+	if !direct && v.chain() != nil {
 		// Read back, the frames are presented from the framebuffer, and
 		// the X server may draw them into a buffer it flipped to: the
 		// buffers are made again when the window is direct again.
-		v.gpu.chain.Release()
+		v.chain().Release()
 	}
 	if !direct && v.gpu.wsurf != nil {
 		// Read back: Window.Present's pixels show only once the swapchain
@@ -414,7 +443,7 @@ func (h *Host) rasterize(v *winView, full bool) Damage {
 // the frame; when it was not (every buffer busy, a hidden window), the
 // frame is owed and presented at a later one (presentOwed).
 func (h *Host) present(v *winView, d Damage, damage []image.Rectangle) (bool, error) {
-	s, c, wc := v.gpu.surf, v.gpu.chain, v.gpu.wsurf
+	s, c, wc := v.gpu.surf, v.chain(), v.gpu.wsurf
 	if h.gpu.g == nil || v.gpu.off || s == nil || c == nil && wc == nil || !s.Direct() || !s.Held() || !s.Stats.Direct {
 		v.gpu.owed = false
 		return true, v.win.Present(v.fb, damage)
@@ -464,8 +493,8 @@ func (h *Host) present(v *winView, d Damage, damage []image.Rectangle) (bool, er
 func (h *Host) directFailed(v *winView, err error) error {
 	g := h.gpu.g
 	v.gpu.copied, v.gpu.owed = true, false
-	if v.gpu.chain != nil {
-		v.gpu.chain.Release()
+	if v.chain() != nil {
+		v.chain().Release()
 	}
 	if v.gpu.wsurf != nil {
 		v.gpu.wsurf.Close() // before Window.Present: its pixels show without it
@@ -570,8 +599,8 @@ func (h *Host) gpuTick(now time.Duration) {
 			}
 			g.Trim(lists...)
 			for _, v := range h.views {
-				if v.gpu.chain != nil {
-					v.gpu.chain.Trim() // the buffers a slower OS needed
+				if v.chain() != nil {
+					v.chain().Trim() // the buffers a slower OS needed
 				}
 			}
 		}

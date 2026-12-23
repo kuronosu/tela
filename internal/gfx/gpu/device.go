@@ -54,9 +54,9 @@ type Config struct {
 	// VK_LAYER_KHRONOS_validation); Open fails when it is not installed.
 	Validate bool
 	// Lost, when not nil, is called when the device is lost between two
-	// calls, which nothing else would tell a program at rest (WebGPU). It
-	// may be called from any goroutine.
-	Lost func()
+	// calls, which nothing else would tell a program at rest (WebGPU), with
+	// an error that wraps ErrDeviceLost. It may be called from any goroutine.
+	Lost func(error)
 	// Log, when not nil, receives the messages of the driver and of the
 	// validation layer. It may be called from any goroutine.
 	Log func(msg string)

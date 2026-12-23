@@ -3,9 +3,7 @@
 // crosses between the two once, whatever it draws. It decides nothing: which
 // textures exist, what they hold and what a batch reads is the Go half's.
 //
-// An expression, whose value is a function: the page may hold it
-// (globalThis.telaGPU, internal/webdist), and the Go half evaluates its own
-// copy where the page does not.
+// An expression, whose value is a function (webjs.go).
 ({ code, force, power, changed }) => {
 	const T = globalThis;
 	const none = 0, ramps = 1, coverage = 2, sprites = 3; // the textures of group 0, by slot
@@ -26,8 +24,12 @@
 	const open = async () => {
 		const gpu = navigator.gpu;
 		if (!gpu) throw Error(T.isSecureContext === false ? 'WebGPU needs a secure page (https, or localhost)' : 'the browser has no WebGPU');
-		// A browser that just started may answer the first request with none.
-		const adapter = await T.telaAdapter ?? await gpu.requestAdapter({ powerPreference: power }) ?? await gpu.requestAdapter();
+		// The page may have asked before the program was here (its loader); an
+		// adapter gives one device. A browser that just started may answer the
+		// first request with none.
+		const asked = T.telaAdapter;
+		T.telaAdapter = null;
+		const adapter = await asked ?? await gpu.requestAdapter({ powerPreference: power }) ?? await gpu.requestAdapter();
 		if (!adapter) throw Error('the browser gives no GPU adapter');
 		info = adapter.info ?? {};
 		if (!force && (info.isFallbackAdapter ?? adapter.isFallbackAdapter ?? info.architecture == 'swiftshader')) throw Error('software');
@@ -184,9 +186,12 @@
 				at += 2;
 				break;
 			case 13: { // present: surface, slot
+				const s = surfaces[w[at]], from = textures[w[at + 1]], { width, height } = from.t;
+				if (s.canvas.width != width) s.canvas.width = width; // which empties it, even to the same
+				if (s.canvas.height != height) s.canvas.height = height;
 				end();
 				encoder ??= dev.createCommandEncoder();
-				copy(encoder, textures[w[at + 1]], surfaces[w[at]].getCurrentTexture().createView(), preferred, 0);
+				copy(encoder, from, s.getCurrentTexture().createView(), preferred, 0);
 				at += 2;
 				break;
 			}
@@ -241,7 +246,8 @@
 		write: (slot, pixels, x, y, width, height, bytesPerRow) =>
 			queue.writeTexture({ texture: textures[slot].t, origin: [x, y] }, pixels, { bytesPerRow }, [width, height]),
 		// surface makes a canvas one that textures are presented on, and
-		// returns its number.
+		// returns its number. Its content does not last from one present to
+		// the next, so each is whole.
 		surface: (canvas) => {
 			const c = canvas.getContext('webgpu');
 			c.configure({ device: dev, format: preferred, alphaMode: 'opaque' });
