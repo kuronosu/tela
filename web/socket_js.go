@@ -62,8 +62,24 @@ func openSocket(ctx context.Context, at string, s *socket) (_ peer, err error) {
 	for name, f := range on {
 		ws.Set(name, f)
 	}
+	// A browser keeps a page that someone left as it is, to go back to it, with
+	// its WebSocket open and the server's pings answered: this one ends, and
+	// Reconnect opens another when the page is back.
+	left := js.FuncOf(func(js.Value, []js.Value) any {
+		s.end(Errorf(Unavailable, "the page was left"))
+		ws.Call("close", 1000)
+		return nil
+	})
+	page := js.Global().Get("window") // none in node
+	if page.Truthy() {
+		page.Call("addEventListener", "pagehide", left)
+	}
 	p := &browserSocket{s: s, ws: ws, free: func() {
 		watch.Stop()
+		if page.Truthy() {
+			page.Call("removeEventListener", "pagehide", left)
+		}
+		left.Release()
 		for name, f := range on {
 			ws.Set(name, nil)
 			f.Release()

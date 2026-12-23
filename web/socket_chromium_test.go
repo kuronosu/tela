@@ -148,6 +148,24 @@ func TestSocketInChromium(t *testing.T) {
 		noHandlers(t)
 	})
 
+	// The browser keeps the page as it is, to go back to it, and answers the
+	// server's pings for it.
+	t.Run("a page that goes away and comes back", func(t *testing.T) {
+		s := httptest.NewServer(Handler(site))
+		defer s.Close()
+		p, wait := open(t, s.URL+"/#reconnect")
+		wait("count: 3")
+		p.Open("about:blank")
+		for end := time.Now().Add(10 * time.Second); talking.Load() > 0; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the handler goes on without the page")
+			}
+		}
+		var gone any
+		p.Eval("history.back()", &gone)
+		wait("dropped: the page was left\ncount: 1\ncount: 2")
+	})
+
 	t.Run("another origin", func(t *testing.T) {
 		page := httptest.NewServer(Handler(site, CSP("connect-src", "http://127.0.0.1:*", "ws://127.0.0.1:*")))
 		defer page.Close()
