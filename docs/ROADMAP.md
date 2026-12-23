@@ -30,7 +30,7 @@ One app for the desktop and the browser, from a page of text to a whole applicat
 - [x] The address and the history: `router` follows them
 - [x] Files, settings and dialogs over a virtual file system
 - [x] `tela build`, `tela run` and `tela dev` for the web
-- [ ] Speed: the rasterizer on wasm (SIMD), and a WebGPU device for `internal/gfx/gpu`
+- [x] Speed: the rasterizer on wasm (SIMD), and a WebGPU device for `internal/gfx/gpu`
 - [x] Size: only what the app uses, fonts fetched when text needs them
 - [x] Pages as HTML and CSS, without a program when nothing needs one
 - [x] Package `web`: functions of the server, streams, sessions, `web.Handler`
@@ -41,7 +41,7 @@ One app for the desktop and the browser, from a page of text to a whole applicat
   - Layout against Chromium: `m-auto` with `inset-0` on a box that overflows, and auto cross margins in flex; a raw `Button` with `h-9` does not center its content; an SVG with only a `viewBox` in a block; absolute text with `aspect-ratio`; padding wider than the ratio's width; `justify-self` on blocks
   - Package `web`, proposals from writing `examples/board` (public API, for the owner): a way to ask whether this run serves, and flags of the app's own in `web.Main`; a test helper that calls a function with a session; the desktop client's cookies kept between runs; what needs the program printed by `tela build -web` for an app with a server; a warning for an argument that a window ignores; a `Mutate` callback is dropped when the optimistic change removes its component
   - Speed: `core` records display lists slowly on wasm (most of the dashboard's hover frame)
-  - Tests that fail on a loaded machine: `TestVideoLengthOfTheNextVideo` (`examples/player`; not confirmed: `telatest`'s limit of busy time starts again when a decode makes the app look quiet, so the clock passes the video's end), `TestLiveTouch` (`internal/platform/web`), `TestTextureDmabufCopy` (`internal/core`); a browser test that is killed leaves its Chromium running
+  - Tests that fail on a loaded machine: `TestLiveTouch` (`internal/platform/web`), `TestTextureDmabufCopy` (`internal/core`, also alone, about 1 in 30 runs), `TestContract/cut` (`internal/audio/device/pulse`, seen once); a browser test that is killed leaves its Chromium running. In `telatest`, a wait while sound plays is limited in real time only, so a wrong locator can play minutes of the app's time and match something later
   - Live checks: Firefox, Safari, a phone, a real IME, a screen reader, an AMD GPU, notifications, print and fullscreen in a browser
 
 **Done when:** one app runs as a desktop program and in a browser with a server; a page of text is served as HTML with no program; the measurements above are repeated and recorded with the gain; the gate and the suite pass.
