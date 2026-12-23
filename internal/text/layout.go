@@ -26,6 +26,7 @@ type Layout struct {
 	para   ParagraphStyle
 	styles []TextStyle
 	sinfo  []styleInfo
+	decor  Decoration // the lines of every style
 	text   procText
 	segs   []uint8    // per boundary of text.runes: seg* flags (grapheme, line and word boundaries)
 	base   uint8      // paragraph embedding level: 0 LTR, 1 RTL
@@ -328,6 +329,7 @@ func (l *Layout) resolveStyles() {
 	for i := range l.styles {
 		st := &l.styles[i]
 		si := &l.sinfo[i]
+		l.decor |= st.Decoration.Lines
 		si.size = st.size()
 		si.face = l.coll.Face(st.query(), si.size)
 		si.paint = st.paint()

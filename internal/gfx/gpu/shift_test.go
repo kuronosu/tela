@@ -1,16 +1,13 @@
-//go:build telagpu && (linux || windows)
+//go:build js || (telagpu && (linux || windows))
 
 package gpu
 
 import (
-	"errors"
-	"fmt"
 	"image"
 	"image/color"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
-	"github.com/kuronosu/tela/internal/vk"
 )
 
 // shiftRef is what Target.Shift does, on an image: every pixel of r takes
@@ -155,99 +152,4 @@ func TestReadRects(t *testing.T) {
 			}
 		}
 	})
-}
-
-// TestDeviceLost checks that a device that reported VK_ERROR_DEVICE_LOST
-// stays lost: every call fails with ErrDeviceLost, and Close still
-// destroys what the device holds (the validation layer reports what it
-// leaves).
-func TestDeviceLost(t *testing.T) {
-	eachDevice(t, func(t *testing.T, dev Device) {
-		target, err := dev.NewTarget(32, 32)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var r Renderer
-		if _, err := r.Render(target, regionScene(), Options{Clear: &gfx.White}); err != nil {
-			t.Fatal(err)
-		}
-		d := dev.(*vkDevice)
-		// Another error is passed on as it is.
-		other := fmt.Errorf("gpu: submitting: %w", vk.ErrorOutOfDeviceMemory)
-		if err := d.check(other); err != other || d.lost.Load() {
-			t.Fatalf("check(%v) = %v, lost %v", other, err, d.lost.Load())
-		}
-		err = d.check(fmt.Errorf("gpu: waiting for the frame: %w", vk.ErrorDeviceLost))
-		if !errors.Is(err, ErrDeviceLost) || !errors.Is(err, vk.ErrorDeviceLost) {
-			t.Fatalf("the error of a lost device is %v", err)
-		}
-		if _, err := r.Render(target, nil, Options{Clear: &gfx.White}); !errors.Is(err, ErrDeviceLost) {
-			t.Errorf("Render on a lost device: %v", err)
-		}
-		if err := target.ReadPixels(image.NewRGBA(image.Rect(0, 0, 32, 32)), image.Rect(0, 0, 32, 32)); !errors.Is(err, ErrDeviceLost) {
-			t.Errorf("ReadPixels on a lost device: %v", err)
-		}
-		if err := target.Shift(image.Rect(0, 0, 32, 32), 1, 1); !errors.Is(err, ErrDeviceLost) {
-			t.Errorf("Shift on a lost device: %v", err)
-		}
-		if _, err := dev.NewTarget(8, 8); !errors.Is(err, ErrDeviceLost) {
-			t.Errorf("NewTarget on a lost device: %v", err)
-		}
-		r.Trim() // releases what the device holds: nothing is drawn
-		target.Close()
-	})
-}
-
-// TestWaitTimeout checks that a submission whose wait fails, a timeout
-// included, loses the device: the submission may still run, so the call
-// fails with ErrDeviceLost (the caller moves every window to the CPU) and
-// nothing is submitted or reused after it, for every kind of wait (a
-// render, a read, a shift).
-func TestWaitTimeout(t *testing.T) {
-	for _, op := range []string{"Render", "ReadPixels", "Shift"} {
-		t.Run(op, func(t *testing.T) {
-			eachDevice(t, func(t *testing.T, dev Device) {
-				target, err := dev.NewTarget(32, 32)
-				if err != nil {
-					t.Fatal(err)
-				}
-				defer target.Close()
-				var r Renderer
-				defer r.Trim()
-				if _, err := r.Render(target, regionScene(), Options{Clear: &gfx.White}); err != nil {
-					t.Fatal(err)
-				}
-				d := dev.(*vkDevice)
-				waits := 0
-				d.waitErr = func() error {
-					// Nobody waited: the submission is in flight, as one that
-					// timed out.
-					waits++
-					return vk.Timeout
-				}
-				switch op {
-				case "Render":
-					_, err = r.Render(target, regionScene(), Options{Clear: &gfx.Black})
-				case "ReadPixels":
-					err = target.ReadPixels(image.NewRGBA(image.Rect(0, 0, 32, 32)), image.Rect(0, 0, 32, 32))
-				case "Shift":
-					err = target.Shift(image.Rect(0, 0, 32, 32), 1, 1)
-				}
-				if !errors.Is(err, ErrDeviceLost) || !errors.Is(err, vk.Timeout) || !d.lost.Load() {
-					t.Fatalf("%s whose wait timed out: %v (lost %v), want an error that wraps ErrDeviceLost and the timeout", op, err, d.lost.Load())
-				}
-				// Nothing is submitted after it.
-				before := waits
-				if err := target.ReadPixels(image.NewRGBA(image.Rect(0, 0, 32, 32)), image.Rect(0, 0, 32, 32)); !errors.Is(err, ErrDeviceLost) {
-					t.Errorf("ReadPixels after the timeout: %v", err)
-				}
-				if _, err := r.Render(target, regionScene(), Options{Clear: &gfx.White}); !errors.Is(err, ErrDeviceLost) {
-					t.Errorf("Render after the timeout: %v", err)
-				}
-				if waits != before {
-					t.Errorf("%d submissions after the timeout", waits-before)
-				}
-			})
-		})
-	}
 }

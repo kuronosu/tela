@@ -34,9 +34,18 @@ type Options struct {
 	Scale         float64
 	// Mobile makes the page a phone's: touch input, a mobile viewport.
 	Mobile bool
+	// GPU gives the page a GPU of the machine through WebGPU, which a
+	// headless Chromium does not by itself: "any", or the PCI vendor's
+	// number ("0x8086") on a machine with several.
+	GPU string
 	// Flags are added to the command line.
 	Flags []string
 }
+
+// gpuFlags are the flags of Options.GPU. Without a display Chromium has a
+// real GPU only through Vulkan, and without Graphite the canvases an NVIDIA
+// one draws stay empty.
+var gpuFlags = []string{"--enable-unsafe-webgpu", "--enable-features=Vulkan,SkiaGraphite", "--enable-skia-graphite", "--use-angle=vulkan", "--ignore-gpu-blocklist"}
 
 // Page is a tab of a Chromium that the test started. Its methods fail the
 // test when the browser does, and are for one goroutine.
@@ -81,7 +90,15 @@ func Launch(t testing.TB, o Options) *Page {
 	args := append([]string{"--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
 		"--disable-background-networking", "--disable-component-update", "--password-store=basic", "--use-mock-keychain",
 		"--user-data-dir=" + profile, "--remote-debugging-port=0", fmt.Sprintf("--window-size=%d,%d", o.Width, o.Height+150)}, o.Flags...)
+	if o.GPU != "" {
+		args = append(args, gpuFlags...)
+	}
 	cmd := exec.Command(bin, append(args, "about:blank")...)
+	if o.GPU != "" && o.GPU != "any" {
+		// The browser composes the page and draws for it with one GPU: the
+		// Vulkan loader hides the others.
+		cmd.Env = append(os.Environ(), "VK_LOADER_VENDOR_ID_FILTER="+o.GPU)
+	}
 	cmd.Stdout, cmd.Stderr = nil, nil
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

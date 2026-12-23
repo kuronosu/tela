@@ -64,7 +64,7 @@ func (a *access) start() {
 	a.tree = accessTree{win: a.w.id}
 	a.box = element("div", "position", "absolute", "inset", "0", "overflow", "hidden", "pointer-events", "none",
 		"opacity", "0", "font", "12px sans-serif", "white-space", "pre", "contain", "strict")
-	a.w.host.Call("insertBefore", a.box, a.w.canvas.Get("nextSibling"))
+	a.w.host.Call("insertBefore", a.box, a.w.pad.Get("nextSibling"))
 	for i, live := range [...]string{"polite", "assertive"} {
 		a.says[i] = element("div", "position", "absolute", "width", "1px", "height", "1px", "overflow", "hidden",
 			"clip-path", "inset(50%)", "pointer-events", "none", "white-space", "nowrap")

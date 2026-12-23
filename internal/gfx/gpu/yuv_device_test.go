@@ -1,18 +1,15 @@
-//go:build telagpu && (linux || windows)
+//go:build js || (telagpu && (linux || windows))
 
 package gpu
 
 import (
 	"bytes"
-	"fmt"
 	"image"
 	"math/rand/v2"
 	"testing"
-	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/gfxtest"
-	"github.com/kuronosu/tela/internal/vk"
 )
 
 // noisePicture returns a picture of random samples, most of them out of the
@@ -122,7 +119,6 @@ func TestYUVScene(t *testing.T) {
 func TestYUVStream(t *testing.T) {
 	const w, h = 641, 361
 	eachDevice(t, func(t *testing.T, dev Device) {
-		d := dev.(*vkDevice)
 		target, err := dev.NewTarget(w, h)
 		if err != nil {
 			t.Fatal(err)
@@ -132,7 +128,7 @@ func TestYUVStream(t *testing.T) {
 		made := 0
 		for n := range 6 {
 			if n == 2 {
-				made = d.made
+				made = imagesMade(dev)
 			}
 			p := noisePicture(w, h, gfx.YUV420, 10, gfx.BT709, false, uint64(n))
 			img := gfx.NewYUVImage(p, 9)
@@ -147,8 +143,8 @@ func TestYUVStream(t *testing.T) {
 				t.Fatalf("frame %d: %d bytes of images, want one texture of planes", n, r.Memory().Images)
 			}
 		}
-		if d.made != made {
-			t.Errorf("%d images created after the second frame of the stream", d.made-made)
+		if n := imagesMade(dev) - made; n != 0 {
+			t.Errorf("%d images created after the second frame of the stream", n)
 		}
 		// Planes taller than the textures: the pixels converted by the CPU.
 		var small Renderer
@@ -169,81 +165,4 @@ func drawFull(img *gfx.Image, w, h int) *gfx.DisplayList {
 	return gfxtest.Build(func(b *gfx.Builder) {
 		b.DrawImage(img, gfx.Rect{}, gfx.RectXYWH(0, 0, float32(w), float32(h)), gfx.SampleLinear)
 	})
-}
-
-// BenchmarkYUV measures a window frame that shows a new frame of a video,
-// 4:2:0 at 8 bits: at its size, its planes uploaded and converted (upload)
-// and the same frame drawn again (draw: the conversion alone); at half its
-// size, drawn again (half: four pixels converted per pixel shown). And, to
-// compare, the frame's pixels drawn again as an image (rgba, rgba_half).
-// The time is the device's, the wait for the GPU included; the
-// rasterizer's conversion is gfx's BenchmarkYUV.
-func BenchmarkYUV(b *testing.B) {
-	if err := vk.Load(); err != nil {
-		b.Skipf("Vulkan is not available: %v", err)
-	}
-	inst, err := vk.NewInstance(vk.InstanceConfig{AppName: "tela gpu benchmarks"})
-	if err != nil {
-		b.Skipf("no Vulkan instance: %v", err)
-	}
-	defer inst.Destroy()
-	devices, err := inst.Devices()
-	if err != nil {
-		b.Fatal(err)
-	}
-	modes := []struct {
-		name               string
-		upload, rgba, half bool
-	}{{"upload", true, false, false}, {"draw", false, false, false}, {"half", false, false, true},
-		{"rgba", false, true, false}, {"rgba_half", false, true, true}}
-	for _, info := range devices {
-		dev, err := OpenVulkan(inst, info)
-		if err != nil {
-			b.Fatal(err)
-		}
-		for _, size := range []struct {
-			name string
-			w, h int
-		}{{"1080p", 1920, 1080}, {"4K", 3840, 2160}} {
-			pics := [2]*gfx.YUV{
-				gfxtest.YUVBars(size.w, size.h, gfx.YUV420, 8, gfx.BT709, false),
-				noisePicture(size.w, size.h, gfx.YUV420, 8, gfx.BT709, false, 1),
-			}
-			rgba := gfx.NewStreamImage(size.w, size.h, gfx.NewYUVImage(pics[0], 0).Pix(), true, 6)
-			for _, mode := range modes {
-				b.Run(fmt.Sprintf("%s/%s/%s", deviceLabel(info.Name), size.name, mode.name), func(b *testing.B) {
-					w, h := size.w, size.h
-					if mode.half {
-						w, h = w/2, h/2
-					}
-					target, err := dev.NewTarget(w, h)
-					if err != nil {
-						b.Fatal(err)
-					}
-					defer target.Close()
-					var r Renderer
-					img := gfx.NewYUVImage(pics[0], 5)
-					if mode.rgba {
-						img = rgba
-					}
-					var draw time.Duration
-					n := 0
-					for b.Loop() {
-						if mode.upload {
-							img = gfx.NewYUVImage(pics[n%2], 5)
-						}
-						res, err := r.Render(target, drawFull(img, w, h), Options{})
-						if err != nil {
-							b.Fatal(err)
-						}
-						r.EndFrame()
-						draw += res.Draw
-						n++
-					}
-					b.ReportMetric(float64(draw.Microseconds())/1000/float64(n), "draw-ms/op")
-				})
-			}
-		}
-		dev.Close()
-	}
 }

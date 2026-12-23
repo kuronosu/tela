@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 	"github.com/kuronosu/tela/internal/wire"
 )
 
@@ -605,7 +606,8 @@ func Render(f func(r *http.Request) (*Page, error)) HandlerOption {
 
 // defaultPolicy lets a page run what its own server has. 'wasm-unsafe-eval' is
 // what compiling WebAssembly needs, and it does not allow eval; the styles that
-// scripts and rendered HTML set are inline ones.
+// scripts and rendered HTML set are inline ones. securityPolicy adds
+// the hashes of the page's own scripts.
 var defaultPolicy = map[string][]string{
 	"default-src":     {"'self'"},
 	"script-src":      {"'self'", "'wasm-unsafe-eval'"},
@@ -619,6 +621,9 @@ var defaultPolicy = map[string][]string{
 	"form-action":     {"'self'"},
 	"frame-ancestors": {"'self'"},
 }
+
+// gpuScript allows the script that the app's GPU renderer adds to its page.
+var gpuScript = sync.OnceValue(webjs.Policy)
 
 // securityPolicy returns the policy of a page whose inline scripts have these
 // hashes.
@@ -637,8 +642,9 @@ func (h *handler) securityPolicy(scripts []string) string {
 	for d, s := range h.policy {
 		add(d, s...)
 	}
-	if len(scripts) > 0 && !slices.Contains(p["script-src"], "'unsafe-inline'") { // hashes turn it off
+	if !slices.Contains(p["script-src"], "'unsafe-inline'") { // hashes turn it off
 		add("script-src", scripts...)
+		add("script-src", gpuScript())
 	}
 	var b strings.Builder
 	for _, d := range slices.Sorted(maps.Keys(p)) {

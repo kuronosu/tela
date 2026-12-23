@@ -3,6 +3,8 @@ package gfx
 import (
 	"image"
 	"math"
+
+	"github.com/kuronosu/tela/internal/fmath"
 )
 
 // Point is a position in logical pixels. It doubles as a 2D vector: Add, Sub,
@@ -143,13 +145,13 @@ func (r Rect) Union(s Rect) Rect {
 	if s.Empty() {
 		return r
 	}
-	return Rect{min(r.X0, s.X0), min(r.Y0, s.Y0), max(r.X1, s.X1), max(r.Y1, s.Y1)}
+	return Rect{fmath.Min32(r.X0, s.X0), fmath.Min32(r.Y0, s.Y0), fmath.Max32(r.X1, s.X1), fmath.Max32(r.Y1, s.Y1)}
 }
 
 // Intersect returns the overlap of r and s. If they do not overlap the result
 // is the empty zero Rect.
 func (r Rect) Intersect(s Rect) Rect {
-	o := Rect{max(r.X0, s.X0), max(r.Y0, s.Y0), min(r.X1, s.X1), min(r.Y1, s.Y1)}
+	o := Rect{fmath.Max32(r.X0, s.X0), fmath.Max32(r.Y0, s.Y0), fmath.Min32(r.X1, s.X1), fmath.Min32(r.Y1, s.Y1)}
 	if o.Empty() {
 		return Rect{}
 	}
@@ -158,7 +160,7 @@ func (r Rect) Intersect(s Rect) Rect {
 
 // Intersects reports whether r and s overlap with non-zero area.
 func (r Rect) Intersects(s Rect) bool {
-	return max(r.X0, s.X0) < min(r.X1, s.X1) && max(r.Y0, s.Y0) < min(r.Y1, s.Y1)
+	return fmath.Max32(r.X0, s.X0) < fmath.Min32(r.X1, s.X1) && fmath.Max32(r.Y0, s.Y0) < fmath.Min32(r.Y1, s.Y1)
 }
 
 // Inset returns r shrunk by d on every side. A negative d grows the

@@ -1,7 +1,6 @@
 package gpu
 
 import (
-	"cmp"
 	"image"
 	"math"
 	"slices"
@@ -864,15 +863,15 @@ func (s *edgeScratch) joinRows(es *edgeShape) {
 	if len(at) < 2 {
 		return
 	}
-	slices.SortFunc(at, func(i, j int32) int {
-		a, b := es.pieces[i].rel, es.pieces[j].rel
+	sortFunc(at, func(i, j *int32) bool {
+		a, b := &es.pieces[*i].rel, &es.pieces[*j].rel
 		switch {
 		case a.Min.Y != b.Min.Y:
-			return a.Min.Y - b.Min.Y
+			return a.Min.Y < b.Min.Y
 		case a.Max.Y != b.Max.Y:
-			return a.Max.Y - b.Max.Y
+			return a.Max.Y < b.Max.Y
 		}
-		return a.Min.X - b.Min.X
+		return a.Min.X < b.Min.X
 	})
 	joined := false
 	for k, head := 1, at[0]; k < len(at); k++ {
@@ -1051,7 +1050,7 @@ func (s *edgeScratch) pieceLines(from []edgeLine, rel image.Rectangle, beyond bo
 	// inside the span: joinRows compares the edges of neighbors.
 	real, steps := len(lines), s.steps
 	if len(steps) > 2 {
-		slices.SortFunc(steps, cmpStep)
+		sortFunc(steps, stepLess)
 	}
 	w, since := 0, 0.0
 	for k := 0; k < len(steps); {
@@ -1169,7 +1168,7 @@ func addStep(steps []yStep, y0, y1, top, bottom float64) []yStep {
 // zeroWinding reports whether the steps, sorted here, leave the winding 0
 // at every height.
 func zeroWinding(steps []yStep) bool {
-	slices.SortFunc(steps, cmpStep)
+	sortFunc(steps, stepLess)
 	w := 0
 	for k := 0; k < len(steps); {
 		for y := steps[k].y; k < len(steps) && steps[k].y == y; k++ {
@@ -1182,7 +1181,7 @@ func zeroWinding(steps []yStep) bool {
 	return true
 }
 
-func cmpStep(a, b yStep) int { return cmp.Compare(a.y, b.y) }
+func stepLess(a, b *yStep) bool { return a.y < b.y }
 
 // edgePiece encodes a piece of a shape drawn from its edges, which reads
 // lines: in the parallelogram box (relative to org) if oriented, otherwise

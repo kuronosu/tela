@@ -1,5 +1,8 @@
 #version 450
 
+// Its twin for WebGPU is quad.frag.wgsl: a change here is made there too
+// (TestShaderTwins).
+//
 // Fragment shader of the quad pipeline (ADR-282): rectangles and rounded
 // rectangles with analytic coverage, rounded-rectangle shadows in closed
 // form, coverage read from the atlas (glyphs, paths, strokes) or computed
