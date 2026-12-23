@@ -23,6 +23,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Added
 
 - Web apps (ADR-350): `tela build -web` (or `GOOS=js GOARCH=wasm`) writes a folder for any static host, at any path of it: the page with a small loader, the program under a name with its hash, its brotli and gzip copies, a manifest and icons, from `App.Title`, `Description`, `RootClass` and `icon.svg`; it prints what a visitor downloads, and `-size` lists the largest packages. `tela run -web` serves the app on this machine, and `tela dev -web` reloads the page on every save with the state of the app kept, and shows build errors and crashes over it. `tela new`'s `.gitignore` leaves the folder out.
+- Files in a browser (ADR-353): `os`, `desktop.Setting`, `desktop.Store`, `desktop.Logger` and crash reports work in a web app and last after a reload. File dialogs, dropped files and "save as" give paths that `os` reads and writes; a file saved where the browser cannot write is downloaded. A page has no safe place for secrets, so `desktop.SetSecret` answers `ErrUnsupported`.
+- Text in a browser without fonts in the program (ADR-353): `tela build -web` puts Tela's fonts beside the program and the page fetches each when text first needs it. `tela.FontURL` names font files to fetch, for other scripts or an app's own look.
 
 ### Fixed
 

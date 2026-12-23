@@ -46,10 +46,11 @@ var ErrSecretTooLarge = platform.ErrSecretTooLarge
 // keyring and wait for the user. Call them from a goroutine (tela.UseGo),
 // not from a handler or an effect, which would freeze the app; they are
 // safe from any goroutine, and dev mode warns when one runs on the UI
-// thread. A desktop without secure storage returns an error wrapping
-// [ErrUnsupported]; a canceled prompt [ErrSecretCanceled]. They need a
-// running app (tela.Run or telatest). Tests preset and read secrets with
-// telatest's App.SetStoredSecret and App.StoredSecret.
+// thread. A desktop without secure storage, and a browser, whose storage any
+// script of the page reads, return an error wrapping [ErrUnsupported]; a
+// canceled prompt [ErrSecretCanceled]. They need a running app (tela.Run
+// or telatest). Tests preset and read secrets with telatest's
+// App.SetStoredSecret and App.StoredSecret.
 func SetSecret(name string, secret []byte) error {
 	checkSecretName("SetSecret", name)
 	svc, err := secretServices("SetSecret")

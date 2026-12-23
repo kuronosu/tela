@@ -119,6 +119,46 @@ and the font is left out. A script code that is not the ISO 15924 code of a
 script of text (a typo, or `Zyyy`, `Zinh`, `Zsye`) panics in dev mode with
 examples of valid ones (release builds ignore it).
 
+## In a browser
+
+A browser shows no installed fonts to a program. `tela build -web` puts Tela's
+fonts beside the program instead, and the page fetches a file when text first
+needs it, so an app without `Fonts` draws Inter, with JetBrains Mono for code
+and Noto for emoji and Arabic:
+
+| File | Brotli |
+|---|---|
+| Inter, upright | 368 KB |
+| Inter, italic | 403 KB |
+| JetBrains Mono | 125 KB |
+| Source Serif 4, upright | 437 KB |
+| Noto Sans Arabic | 369 KB |
+| Noto Color Emoji | 2.4 MB |
+
+Tela's font packages put nothing in the program there. The browser keeps the
+files, so a new version of the app does not download them again. While a file is
+on its way the first frame waits up to a second; text that comes later keeps its
+room and appears with the font.
+
+Fonts embedded with `FontData` and `FontFS` work as they are and stay in the
+program. To keep one out of it, name its files with
+[`tela.FontURL`](https://pkg.go.dev/github.com/kuronosu/tela#FontURL), which
+only a web build accepts, so it goes in a file for that system:
+
+```go
+//go:build js
+
+var fonts = []tela.Font{
+	tela.FontURL("Geist", "fonts/Geist.ttf").Sans(),
+	tela.FontURL("Noto Sans JP", "https://example.com/NotoSansJP.ttf").Scripts("Jpan"),
+}
+```
+
+A relative address is a file of the package's folder, which `tela build -web`
+copies. The files are TrueType or OpenType, not WOFF2, and another host must
+allow the page to read them (CORS). Characters that no font covers (Chinese,
+Japanese, Hebrew...) show the missing glyph until the app names a font for them.
+
 ## Tests and snapshots
 
 Tests, `tela snapshot`, `tela inspect` and `tela mcp` never use the system's
