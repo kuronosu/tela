@@ -1,0 +1,325 @@
+package main
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/kuronosu/tela/cmd/tela/internal/appicon"
+	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/style"
+	"github.com/kuronosu/tela/internal/webdist"
+)
+
+// The web target (ADR-350): GOOS=js GOARCH=wasm, or -web, which is shorter.
+// The output is a site, a folder of files that any host serves
+// (internal/webdist); the page's title, description, icons and colors are
+// read from the package's tela.App as a bundle's are (ADR-294).
+
+// webEnv is the target of -web.
+var webEnv = []string{"GOOS=js", "GOARCH=wasm"}
+
+// webLdflags are the linker flags of a program for the web, before the
+// user's: without the symbol table and DWARF, which only a download pays
+// for (a panic keeps its file:line).
+func webLdflags(opts buildOptions, goflags string) string {
+	flags := linkerFlags(opts, goflags, false)
+	if flags == "" && hasGoFlag(goflags, "ldflags") {
+		return "" // GOFLAGS applies
+	}
+	return strings.TrimSpace("-s -w " + flags)
+}
+
+// findBrotli is exec.LookPath; tests replace it, since the best quality takes
+// most of a minute.
+var findBrotli = exec.LookPath
+
+// checkWebFlags refuses the flags of tela build that say nothing about a
+// site.
+func checkWebFlags(opts buildOptions) error {
+	switch {
+	case opts.Console:
+		return errors.New("-console is for Windows programs; a web app prints to the browser's console")
+	case opts.ID != "":
+		return errors.New("-id is for a macOS bundle; a web app is known by its address")
+	}
+	return nil
+}
+
+// webSite reads what the page says about the app.
+func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (webdist.Site, error) {
+	src, err := readAppSource(t.pkg, t.deps)
+	if err != nil {
+		return webdist.Site{}, err
+	}
+	s := webdist.Site{Title: opts.Name, Description: strings.TrimSpace(src.Description), Scheme: strings.ToLower(src.Scheme)}
+	from := "-name"
+	if s.Title == "" {
+		if src.TitleErr != nil {
+			return s, fmt.Errorf("%v\npass the title with -name instead: tela build -web -name \"My App\" %s", src.TitleErr, opts.Pkg)
+		}
+		from, s.Title = "App.Title", strings.TrimSpace(src.Title)
+	}
+	if s.Title == "" {
+		from, s.Title = "the package name", packageBaseName(t.pkg)
+	}
+	if err := src.Errs["Description"]; err != nil {
+		return s, fmt.Errorf("%v\nmake it a constant: the page's description is written from it", err)
+	}
+	if !src.Themed {
+		s.Light, s.Dark = windowColors(src.RootClass)
+	}
+	if opts.Verbose {
+		fmt.Fprintf(log, "title %q (from %s)\n", s.Title, from)
+		if s.Light == "" {
+			fmt.Fprintln(log, "the page is the browser's white or black until the first frame: give the App a RootClass with a background for its color")
+		} else {
+			fmt.Fprintf(log, "background %s, dark %s (from App.RootClass)\n", s.Light, s.Dark)
+		}
+	}
+	if s.Icons, err = webIcons(opts, t, log); err != nil {
+		return s, err
+	}
+	// The toolchain that builds the program: go.mod may choose another one
+	// than the go command's own.
+	cmd := exec.Command(goBin, "env", "GOROOT")
+	cmd.Env = opts.env()
+	root, err := cmd.Output()
+	if err != nil {
+		return s, fmt.Errorf("go env GOROOT: %v", err)
+	}
+	s.WasmExec, err = webdist.WasmExec(strings.TrimSpace(string(root)))
+	return s, err
+}
+
+// webIcons are the icon source, when it is an SVG, and the PNG sizes that
+// browsers ask of an installed app.
+func webIcons(opts buildOptions, t *buildTarget, log io.Writer) ([]webdist.Icon, error) {
+	path := opts.Icon
+	if path == "" {
+		path = appicon.Find(t.pkg.Dir)
+	}
+	if path == "" {
+		if opts.Verbose {
+			fmt.Fprintf(log, "no icon: put an icon.svg or an icon.png (512 px or more) in %s, or pass -icon\n", t.pkg.Dir)
+		}
+		return nil, nil
+	}
+	src, err := appicon.Load(path)
+	if err != nil {
+		return nil, err
+	}
+	if opts.Verbose {
+		fmt.Fprintf(log, "icon %s\n", path)
+	}
+	var icons []webdist.Icon
+	if strings.EqualFold(filepath.Ext(path), ".svg") {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		icons = append(icons, webdist.Icon{Name: "icon.svg", Type: "image/svg+xml", Data: data})
+	}
+	for _, size := range []int{192, 512} {
+		data, err := src.PNG(size)
+		if err != nil {
+			return nil, err
+		}
+		icons = append(icons, webdist.Icon{Name: fmt.Sprintf("icon-%d.png", size), Type: "image/png", Size: size, Data: data})
+	}
+	return icons, nil
+}
+
+// windowColors are the colors behind the app in light and dark: what
+// core's CanvasColor gives for the root's classes. Both are empty when the
+// classes set no opaque background, since then the app's own elements cover
+// the window with colors this cannot know.
+func windowColors(rootClass string) (light, dark string) {
+	classes := []*style.Classes{style.Compile(rootClass)}
+	hex := func(dark bool) string {
+		c := style.Compute(&style.Context{Viewport: gfx.Size{W: 1280, H: 800}, Dark: dark},
+			style.Input{Kind: style.KindRoot, Classes: classes}).BackgroundColor.Clamp()
+		if c.A < 1 {
+			return ""
+		}
+		b := func(v float32) int { return int(v*255 + 0.5) }
+		return fmt.Sprintf("#%02x%02x%02x", b(c.R), b(c.G), b(c.B))
+	}
+	light, dark = hex(false), hex(true)
+	if light == "" || dark == "" {
+		return "", ""
+	}
+	return light, dark
+}
+
+// sitePath is where tela build writes a site: out, or <package>-web in the
+// current folder.
+func sitePath(out string, t *buildTarget) (string, error) {
+	if out == "" {
+		out = packageBaseName(t.pkg) + "-web"
+	}
+	abs, err := filepath.Abs(out)
+	if err != nil {
+		return "", err
+	}
+	if st, err := os.Stat(abs); err == nil && !st.IsDir() {
+		return "", fmt.Errorf("%s exists and is not a folder; remove it or choose another -o", abs)
+	}
+	return abs, nil
+}
+
+// buildWasm builds the program of a site and returns its bytes.
+func buildWasm(goBin string, opts buildOptions, stderr io.Writer) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "tela-web-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	exe := filepath.Join(dir, "app.wasm")
+	if err := goBuild(goBin, opts, exe, stderr); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(exe)
+}
+
+// buildSiteFast writes the site for tela run: a debug build, which serves
+// from this machine, without compressed copies.
+func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir string, stderr io.Writer) error {
+	name := "app.wasm"
+	exe := filepath.Join(dir, name)
+	if err := goBuild(goBin, opts, exe, stderr); err != nil {
+		return err
+	}
+	st, err := os.Stat(exe)
+	if err != nil {
+		return err
+	}
+	page, err := site.Page(webdist.Program{Name: name, Size: st.Size()})
+	if err != nil {
+		return err
+	}
+	files := map[string][]byte{webdist.PageName: page, webdist.ManifestName: site.Manifest()}
+	for _, i := range site.Icons {
+		files[i.Name] = i.Data
+	}
+	for name, data := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// buildSite writes the site of t into dir.
+func buildSite(goBin string, opts buildOptions, t *buildTarget, dir string, stderr io.Writer) error {
+	site, err := webSite(goBin, opts, t, stderr)
+	if err != nil {
+		return err
+	}
+	opts.Trimpath = true
+	opts.Ldflags = webLdflags(opts, t.goflags)
+	wasm, err := buildWasm(goBin, opts, stderr)
+	if err != nil {
+		return err
+	}
+	brotli, err := findBrotli("brotli")
+	if err != nil {
+		fmt.Fprintln(stderr, "tela build: brotli is not installed, so the program is compressed with gzip only (about a quarter larger); install it (https://github.com/google/brotli) and build again")
+	}
+	slow := time.AfterFunc(2*time.Second, func() {
+		fmt.Fprintln(stderr, "tela build: compressing the program, which can take a minute (an unchanged program is not compressed again)")
+	})
+	r, err := site.Write(dir, wasm, brotli)
+	slow.Stop()
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(stderr, sizeReport(r))
+	if from := importers(t, "net/http"); len(from) > 0 {
+		fmt.Fprintf(stderr, "net/http is in the program, about 1.8 MB compressed; it comes from %s\n", strings.Join(from, ", "))
+	}
+	if opts.Size {
+		return packageReport(goBin, opts, t, stderr)
+	}
+	return nil
+}
+
+// importers are the packages of the program that import path, other than the
+// standard library's, sorted.
+func importers(t *buildTarget, path string) []string {
+	var out []string
+	add := func(p listedPackage) {
+		if !p.Standard && slices.Contains(p.Imports, path) {
+			out = append(out, p.ImportPath)
+		}
+	}
+	add(t.pkg)
+	for _, p := range t.deps {
+		add(p)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// sizeReport is the table of what a visitor downloads.
+func sizeReport(r webdist.Report) string {
+	var b strings.Builder
+	row := func(name, raw, gz, br string) { fmt.Fprintf(&b, "%-22s %10s %10s %10s\n", name, raw, gz, br) }
+	row("", "raw", "gzip", "brotli")
+	br := "-"
+	if r.Brotli > 0 {
+		br = byteSize(r.Brotli)
+	}
+	row(r.Program, byteSize(r.Raw), byteSize(r.Gzip), br)
+	row(webdist.PageName, byteSize(r.PageRaw), byteSize(r.PageGzip), "-")
+	return b.String()
+}
+
+// byteSize formats a size with decimal units, as browsers show downloads.
+func byteSize(n int64) string {
+	switch {
+	case n >= 1e6:
+		return fmt.Sprintf("%.2f MB", float64(n)/1e6)
+	case n >= 1e3:
+		return fmt.Sprintf("%.1f kB", float64(n)/1e3)
+	}
+	return fmt.Sprintf("%d B", n)
+}
+
+// sizeRows is how many packages -size lists.
+const sizeRows = 25
+
+// packageReport prints the packages that take the most code (-size). The
+// program is linked once more with its function names, which the site does
+// not carry.
+func packageReport(goBin string, opts buildOptions, t *buildTarget, w io.Writer) error {
+	opts.Ldflags += " -s=false"
+	wasm, err := buildWasm(goBin, opts, w)
+	if err != nil {
+		return err
+	}
+	s, err := webdist.Sizes(wasm, slices.Collect(maps.Keys(t.deps)))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(w, "\nin the program: %s of code, %s of data (type information, tables, embedded files)\n", byteSize(s.Code), byteSize(s.Data))
+	fmt.Fprintf(w, "%-60s %10s\n", "code by package", "raw")
+	top := s.Packages[:min(sizeRows, len(s.Packages))]
+	left := s.Code
+	for _, p := range top {
+		fmt.Fprintf(w, "%-60s %10s\n", cmp.Or(p.Path, "(the compiler's own)"), byteSize(p.Code))
+		left -= p.Code
+	}
+	if n := len(s.Packages) - len(top); n > 0 {
+		fmt.Fprintf(w, "%-60s %10s\n", fmt.Sprintf("%d more", n), byteSize(left))
+	}
+	return nil
+}
