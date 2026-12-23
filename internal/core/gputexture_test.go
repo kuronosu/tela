@@ -219,12 +219,11 @@ func (p *texProducer) submit(b *texBuf, pic *image.RGBA, fence Fence) {
 func texIdle(t *testing.T, x *Texture) {
 	t.Helper()
 	waitFor(t, "a texture's goroutines", func() bool {
-		if x.hooks().(*TextureHooks).InTransit() {
-			return false
-		}
-		x.mu.Lock()
-		defer x.mu.Unlock()
-		return !x.rqOn && len(x.rq) == 0 && len(x.mb.waiting) == 0
+		return frameEnded(t, x, func() bool {
+			x.mu.Lock()
+			defer x.mu.Unlock()
+			return !x.rqOn && len(x.rq) == 0 && len(x.mb.waiting) == 0
+		})
 	})
 }
 

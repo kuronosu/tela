@@ -112,6 +112,7 @@ func TestTextureDmabufCopy(t *testing.T) {
 			a := texApp{class: fmt.Sprintf("w-[%dpx] h-[%dpx] bg-black", w, h)}
 			var rel texReleases
 			x := newWinHarness(t, Options{Root: a.root()})
+			watchFrames(x)
 			fd := memfd(t, offset+stride*h)
 			fillMemfd(t, fd, f, w, h, offset, stride, pixel)
 			buf, err := a.tex.Import(Dmabuf{Width: w, Height: h, Fourcc: f, Planes: []DmabufPlane{{FD: fd, Offset: offset, Stride: stride}}})
@@ -122,7 +123,7 @@ func TestTextureDmabufCopy(t *testing.T) {
 				if err := a.tex.Submit(buf, TextureFrame{Release: rel.fn("buf")}); err != nil {
 					t.Fatal(err)
 				}
-				waitFor(t, "the copy", func() bool { return pendingFrames(a.tex) == 1 && readyFrame(a.tex) })
+				waitFrame(t, a.tex, "the copy", func() bool { return readyFrame(a.tex) })
 				x.drain()
 				if err := a.tex.SubmitImage(solid(1, 1, texRed), nil); err != nil {
 					t.Fatal(err)
@@ -153,24 +154,13 @@ func TestTextureDmabufCopy(t *testing.T) {
 	}
 }
 
-func pendingFrames(x *Texture) int {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	return x.mb.pending()
-}
-
-func readyFrame(x *Texture) bool {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	return x.mb.ready != nil
-}
-
 // Premultiplied alpha blends over the background; an X format is opaque, and
 // says so.
 func TestTextureDmabufAlpha(t *testing.T) {
 	newFakeDmabufs(t)
 	a := texApp{class: "w-10 h-10 bg-white"}
 	x := newWinHarness(t, Options{Root: a.root()})
+	watchFrames(x)
 	half := func(int, int) color.RGBA { return color.RGBA{128, 0, 0, 128} }
 	for _, tc := range []struct {
 		fourcc uint32
@@ -186,7 +176,7 @@ func TestTextureDmabufAlpha(t *testing.T) {
 		if err := a.tex.Submit(buf, TextureFrame{}); err != nil {
 			t.Fatal(err)
 		}
-		waitFor(t, "the copy", func() bool { return readyFrame(a.tex) })
+		waitFrame(t, a.tex, "the copy", func() bool { return readyFrame(a.tex) })
 		x.drain()
 		if c := x.pixel(30, 60); c != tc.want {
 			t.Errorf("%s: %v, want %v", fourccString(tc.fourcc), c, tc.want)
@@ -364,6 +354,7 @@ func TestTextureDmabufWaitsForFence(t *testing.T) {
 	syncs := newFakeDmabufs(t)
 	a := texApp{class: "w-[2px] h-[2px]"}
 	x := newWinHarness(t, Options{Root: a.root()})
+	watchFrames(x)
 	fd := memfd(t, 16)
 	fillMemfd(t, fd, fourccXR24, 2, 2, 0, 8, func(int, int) color.RGBA { return texRed })
 	buf, err := a.tex.Import(Dmabuf{Width: 2, Height: 2, Fourcc: fourccXR24, Planes: []DmabufPlane{{FD: fd, Stride: 8}}})
@@ -383,7 +374,7 @@ func TestTextureDmabufWaitsForFence(t *testing.T) {
 	}
 	fillMemfd(t, fd, fourccXR24, 2, 2, 0, 8, func(int, int) color.RGBA { return texBlue })
 	f.ch <- nil
-	waitFor(t, "the copy", func() bool { return readyFrame(a.tex) })
+	waitFrame(t, a.tex, "the copy", func() bool { return readyFrame(a.tex) })
 	x.drain()
 	if c := x.pixel(17, 49); c != texBlue {
 		t.Errorf("shows %v, want what was drawn before the fence signaled", c)

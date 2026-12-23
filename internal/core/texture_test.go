@@ -78,6 +78,71 @@ func waitFor(t *testing.T, what string, cond func() bool) {
 	}
 }
 
+// watchFrames lets waitFrame see the goroutines that finish the frames of
+// x's textures. Call it before the first Submit.
+func watchFrames(x *winHarness) { x.h.SetTextureHooks(&TextureHooks{}) }
+
+// waitFrame waits until done reports what became of a frame of tex that waited
+// for its fence or its copy (it is ready, say), and the window knows.
+func waitFrame(t *testing.T, tex *Texture, what string, done func() bool) {
+	t.Helper()
+	waitFor(t, what, func() bool { return frameEnded(t, tex, done) })
+}
+
+// frameEnded reports that done does and that no goroutine is finishing a frame
+// of tex. A frame is ready before its goroutine wakes the window: a test that
+// drains in between draws nothing new, and finds the frame before on screen.
+// done comes first: a fence may signal between the two looks.
+func frameEnded(t *testing.T, tex *Texture, done func() bool) bool {
+	t.Helper()
+	k, ok := tex.hooks().(*TextureHooks)
+	if !ok {
+		t.Fatal("frameEnded: call watchFrames before the first Submit")
+	}
+	return done() && !k.InTransit()
+}
+
+// readyFrame reports that the only pending frame of x is ready.
+func readyFrame(x *Texture) bool {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	return x.mb.pending() == 1 && x.mb.ready != nil
+}
+
+// A frame is ready before the window is woken for it: waitFrame waits for
+// both. The test holds the goroutine of the frame between them.
+func TestTextureReadyBeforeTheWake(t *testing.T) {
+	var a texApp
+	x, imp, bufs := newTexImport(t, &a, 1)
+	watchFrames(x)
+	tex, tr := a.tex, x.h.Tree()
+	imp.imported[0].fill(texGreen)
+	f := newChanFence()
+	if err := tex.Submit(bufs[0], TextureFrame{Fence: f}); err != nil {
+		t.Fatal(err)
+	}
+	held, wake := make(chan struct{}), tr.wake
+	tr.mu.Lock()
+	tr.wake = func() { <-held; wake() }
+	tr.mu.Unlock()
+	f.ch <- nil
+	ready := func() bool { return readyFrame(tex) }
+	waitFor(t, "the frame to be ready", ready)
+	x.drain()
+	if c := x.pixel(60, 80); c == texGreen {
+		t.Error("the window drew a frame that it was not woken for")
+	}
+	if frameEnded(t, tex, ready) {
+		t.Error("waitFrame ends before the window is woken")
+	}
+	close(held)
+	waitFrame(t, tex, "the frame", ready)
+	x.drain()
+	if c := x.pixel(60, 80); c != texGreen {
+		t.Errorf("shows %v once woken, want the frame", c)
+	}
+}
+
 // chanFence is a Fence a test signals: nil, or an error.
 type chanFence struct {
 	ch     chan error
@@ -880,6 +945,7 @@ func TestTextureFences(t *testing.T) {
 	var a texApp
 	var rel texReleases
 	x, imp, bufs := newTexImport(t, &a, 5)
+	watchFrames(x)
 	tex := a.tex
 	colors := []color.RGBA{texRed, texGreen, texBlue, {255, 255, 0, 255}, {0, 255, 255, 255}}
 	var fences []*chanFence
@@ -918,7 +984,7 @@ func TestTextureFences(t *testing.T) {
 		return cut && closed == 1
 	})
 	fences[0].ch <- nil
-	waitFor(t, "frame 0 to be ready", func() bool { return ready() == 1 })
+	waitFrame(t, tex, "frame 0 to be ready", func() bool { return ready() == 1 })
 	x.drain()
 	if c := x.pixel(60, 80); c != texRed {
 		t.Errorf("shows %v, want frame 0", c)
@@ -926,7 +992,7 @@ func TestTextureFences(t *testing.T) {
 	// 2 waits; 3 is submitted and finishes first: 2 is dropped.
 	submit(3)
 	fences[3].ch <- nil
-	waitFor(t, "frame 3 to be ready", func() bool { return ready() == 4 })
+	waitFrame(t, tex, "frame 3 to be ready", func() bool { return ready() == 4 })
 	if got := rel.got(t, tex); got != "2" {
 		t.Errorf("released %q, want 2: a newer frame is ready", got)
 	}
