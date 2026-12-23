@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -373,6 +374,55 @@ func TestDevServer(t *testing.T) {
 			t.Errorf("after the start: %+v", a)
 		}
 	}
+}
+
+// What the app's client asks for before the first build waits for it, and gets
+// an error it can try again when that build is a bad one: 404 is for a function
+// that is not there.
+func TestDevCallBeforeTheFirstBuild(t *testing.T) {
+	d := newTestWebDev(t, io.Discard)
+	d.server, d.serves = newDevServer(io.Discard, func(string) {}), true
+	front := httptest.NewServer(d)
+	defer front.Close()
+	got := make(chan int, 1)
+	ask := func() {
+		res, err := http.Post(front.URL+"/_tela/fn/x", "application/json", strings.NewReader("{}"))
+		if err != nil {
+			got <- 0
+			return
+		}
+		res.Body.Close()
+		got <- res.StatusCode
+	}
+	go ask()
+	select {
+	case code := <-got:
+		t.Fatalf("a call did not wait: %d", code)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if res, body := getPage(t, front.URL); res != 200 || body == "" {
+		t.Errorf("the page waits for the build too: %d", res)
+	}
+	d.built(webBuild{buildResult: buildResult{gen: 1, err: errors.New("bad"), output: "bad code"}}, nil, time.Now(), true)
+	if code := <-got; code != 503 {
+		t.Errorf("after a bad build: %d", code)
+	}
+	if ask(); <-got != 503 {
+		t.Error("a call after a bad build did not say so at once")
+	}
+}
+
+func getPage(t *testing.T, url string) (int, string) {
+	t.Helper()
+	r, _ := http.NewRequest("GET", url, nil)
+	r.Header.Set("Accept", "text/html")
+	res, err := http.DefaultClient.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	b, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(b)
 }
 
 // TestDevWebServerInChromium runs tela dev -web on an app with a server.

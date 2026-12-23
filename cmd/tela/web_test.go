@@ -245,6 +245,7 @@ func TestListenWeb(t *testing.T) {
 func newTestWebDev(t *testing.T, w io.Writer) *webDev {
 	return &webDev{session: "s", log: &devLog{w: w, verbose: true}, keep: true,
 		target: &devTarget{}, changed: func([]listedPackage) {},
+		tried: make(chan struct{}),
 		site:  webdist.Site{Title: "Dev", WasmExec: []byte("exec()")},
 		pages: map[chan struct{}]bool{}}
 }

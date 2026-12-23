@@ -47,6 +47,11 @@ type webDev struct {
 	siteDir string // what the server has of the built app
 	key     string // for the sessions of the server
 
+	// tried is closed after the first build, good or not. The calls of the app
+	// that a page or a program makes before wait for it.
+	tried    chan struct{}
+	triedOne sync.Once
+
 	mu      sync.Mutex
 	serves  bool // the app has a server: its main calls web.Main
 	site    webdist.Site
@@ -116,7 +121,7 @@ func devWebMain(goBin string, opts devOptions, stdout, stderr io.Writer) (int, e
 	set := newWatchSet(tmp)
 	d := &webDev{opts: opts, goBin: goBin, target: target, builder: b, session: rand.Text(),
 		log: &devLog{w: stderr, verbose: opts.Verbose}, keep: true, pages: map[chan struct{}]bool{},
-		host: &h, siteDir: siteDir, key: rand.Text() + rand.Text()}
+		host: &h, siteDir: siteDir, key: rand.Text() + rand.Text(), tried: make(chan struct{})}
 	d.server = newDevServer(lockedWriter{d.log}, d.serverEnded)
 	defer d.server.close()
 	deps, err := listDepPackages(goBin, target)
@@ -371,6 +376,11 @@ func (w lockedWriter) Write(b []byte) (int, error) {
 // pages. It reports whether another build is needed, since the app has a
 // server now or no longer has it.
 func (d *webDev) built(res webBuild, deps []listedPackage, since time.Time, keep bool) (again bool) {
+	defer func() {
+		if !again && d.tried != nil {
+			d.triedOne.Do(func() { close(d.tried) })
+		}
+	}()
 	defer d.notify()
 	if res.err != nil {
 		d.log.printf("build failed:\n%s", res.output)
@@ -515,14 +525,29 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	isPage := strings.Contains(r.Header.Get("Accept"), "text/html")
+	if serves && good.gen == 0 && !isPage {
+		select {
+		case <-d.tried:
+		case <-r.Context().Done():
+			return
+		}
+		d.mu.Lock()
+		good, size = d.good, d.size
+		d.mu.Unlock()
+		if good.gen == 0 {
+			http.Error(w, "tela dev: the app does not build yet; see the terminal", http.StatusServiceUnavailable)
+			return
+		}
+	}
 	if serves && good.gen > 0 {
 		// A page comes without its screen while there is no server.
-		if d.server.running() || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+		if d.server.running() || !isPage {
 			d.server.proxy.ServeHTTP(w, r)
 			return
 		}
 	}
-	if path.Ext(name) != "" && name != webdist.PageName && !strings.Contains(r.Header.Get("Accept"), "text/html") {
+	if path.Ext(name) != "" && name != webdist.PageName && !isPage {
 		http.NotFound(w, r)
 		return
 	}
