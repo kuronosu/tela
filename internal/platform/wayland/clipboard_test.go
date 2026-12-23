@@ -76,10 +76,21 @@ type readResult struct {
 	err  error
 }
 
-// readText calls ReadText on the UI thread, checks that the callback is
-// not called from inside it, and returns a channel with the answer.
+// sync waits until the client has read every event sent so far: it answers
+// a ping after them. A function given to ui may run before the client reads
+// an event that was sent first. The requests before the pong are dropped.
+func (fc *fakeComp) sync() {
+	fc.t.Helper()
+	fc.send(fc.id("xdg_wm_base"), 0, uint32(0x7e1a)) // ping
+	fc.until("xdg_wm_base.pong")
+}
+
+// readText calls ReadText on the UI thread once the client has read what
+// was sent, checks that the callback is not called from inside it, and
+// returns a channel with the answer.
 func readText(t *testing.T, h *harness) <-chan readResult {
 	t.Helper()
+	h.fc.sync()
 	ch := make(chan readResult, 1)
 	h.ui(func() {
 		inside := true

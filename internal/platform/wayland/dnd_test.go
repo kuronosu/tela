@@ -656,6 +656,7 @@ func TestClipboardData(t *testing.T) {
 	// converted.
 	sel := h.fc.setSelection(dev, "TARGETS", "x-special/gnome-copied-files", "STRING", "text/html; charset=utf-8",
 		"UTF8_STRING", "application/x-tela-source-1-1", "image/png")
+	h.fc.sync()
 	if r := readTypes(); r.err != nil || !slices.Equal(r.types, []string{platform.MIMEURIList, platform.MIMEText, "text/html;charset=utf-8", platform.MIMEPNG}) {
 		t.Errorf("ReadTypes = %q, %v", r.types, r.err)
 	}
