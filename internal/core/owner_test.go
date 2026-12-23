@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -156,4 +157,35 @@ func TestOwnerGoCancel(t *testing.T) {
 		t.Errorf("the context ended with %v", err)
 	}
 	cancel() // again: nothing
+}
+
+// OnWindowState tells of the focus without a build.
+func TestOwnerOnWindowState(t *testing.T) {
+	var o Owner
+	builds := 0
+	b := headless.New(headless.Options{Size: platform.Size{W: 100, H: 100}})
+	h, err := NewHost(b, Options{Root: Component(func() Node { builds++; o = CurrentOwner(); return nil })})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Tree().Unmount()
+	b.Drain(h)
+	win := b.Windows()[0]
+	var got []bool
+	stop := o.OnWindowState(func(s WindowState) {
+		if len(got) == 0 || got[len(got)-1] != s.Focused {
+			got = append(got, s.Focused)
+		}
+	})
+	n := builds
+	for _, on := range []bool{true, false, true} {
+		win.SetFocused(on)
+		b.Drain(h)
+	}
+	stop()
+	win.SetFocused(false)
+	b.Drain(h)
+	if !slices.Equal(got, []bool{true, false, true}) || builds != n {
+		t.Errorf("the focus was %v, with %d builds", got, builds-n)
+	}
 }

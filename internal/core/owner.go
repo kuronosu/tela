@@ -24,6 +24,14 @@ func CurrentOwner() Owner { return Owner{currentElement("CurrentOwner").tree} }
 // event loop: not in a tree that is only drawn (tela snapshot).
 func (o Owner) Windowed() bool { return o.t.wv != nil }
 
+// OnWindowState calls f, on the UI thread, with the state of the component's
+// window when it changes, and sometimes when it did not, until stop is called:
+// for a hook that has to know it without building its component again, as
+// reading WindowHandle.State does. UI thread only.
+func (o Owner) OnWindowState(f func(WindowState)) (stop func()) {
+	return addListener(&o.t.onState, &Ref[func(WindowState)]{Current: f})
+}
+
 // Post runs f on the UI thread, in order with the state updates.
 func (o Owner) Post(f func()) { o.t.enqueue(update{post: f}) }
 

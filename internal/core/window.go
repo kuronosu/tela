@@ -312,13 +312,14 @@ func (v *winView) state() WindowState {
 }
 
 // syncState gives the readers of UseWindow's State the window's state
-// (they build again when it changed).
+// (they build again when it changed), and the functions of
+// Owner.OnWindowState.
 func (v *winView) syncState() {
-	if s := v.tree.wstate; s != nil {
-		if st := v.state(); st != *s.cur.Load() {
-			s.storeUI(st)
-		}
+	st := v.state()
+	if s := v.tree.wstate; s != nil && st != *s.cur.Load() {
+		s.storeUI(st)
 	}
+	runListeners(v.tree, v.tree.onState, st)
 	v.tree.noteChrome() // the fallback title bar (chrome.go)
 }
 

@@ -409,6 +409,8 @@ type Tree struct {
 	wins   []*windowSlot
 	winQ   []*windowSlot
 	wstate *Value[WindowState]
+	// onState are the functions of Owner.OnWindowState (owner.go).
+	onState []*requestListener[WindowState]
 	// reg counts the mounted elements with custom title bar props
 	// (winregion.go); chrome is the fallback title bar (chrome.go).
 	reg    regionState
