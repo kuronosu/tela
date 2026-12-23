@@ -16,7 +16,8 @@ A scroll container scrolls with the wheel, the touchpad (with a kinetic fling
 when the fingers lift, except under Xwayland and on X11 touchpads without libinput), touch, the keyboard (arrows, Page Up and Down, Home and
 End, Space) and its scrollbars. `overflow-hidden` scrolls only from code.
 Wheel scrolling chains to the scrolling ancestors at an edge unless the element
-has `overscroll-contain`.
+has `overscroll-contain`. An element keeps a finger on it from scrolling what is
+around it with `touch-none` or `touch-pan-x` and `touch-pan-y` ([Events](Events#fingers)).
 
 The **window** scrolls like a browser page when the content is taller or wider
 than it. `h-screen` and `h-full` on the outermost element still mean the

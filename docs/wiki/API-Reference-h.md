@@ -1982,7 +1982,7 @@ OnSubmit calls handler when a Form is submitted: Enter in one of its single-line
 func OnWheel[F ~func() | ~func(tela.WheelEvent)](handler F) tela.Prop
 ```
 
-OnWheel calls handler when a mouse wheel turns or a touchpad scrolls over the element (the DOM's wheel event). The event bubbles. Unless a handler calls e.PreventDefault(), the nearest scrolling element (with overflow-auto or overflow-scroll) that can move in that direction scrolls, chaining to its scrolling ancestors at its edges unless it has overscroll-contain.
+OnWheel calls handler when a mouse wheel turns or a touchpad scrolls over the element (the DOM's wheel event). The event bubbles. Unless a handler calls e.PreventDefault(), the nearest scrolling element (with overflow-auto or overflow-scroll) that can move in that direction scrolls, chaining to its scrolling ancestors at its edges unless it has overscroll-contain. With Ctrl, which the pinch of a touchpad comes with too, nothing scrolls: it is for zooming (see [`tela.WheelEvent`](API-Reference-tela#type-wheelevent)).
 
 ```go
 Div(OnWheel(func(e tela.WheelEvent) {

@@ -265,12 +265,42 @@ element scrolls:
 ```go
 func Canvas(zoom *tela.Value[float32]) tela.Node {
 	return Div(OnWheel(func(e tela.WheelEvent) {
-		if e.Ctrl { // Ctrl+wheel zooms instead of scrolling the page
+		if e.Ctrl { // Ctrl and the wheel, or a pinch of the touchpad
 			e.PreventDefault()
-			zoom.Update(func(z float32) float32 { return z * (1 - e.DeltaY/500) })
+			turn := min(max(e.DeltaY, -25), 25) // a notch is a large one
+			zoom.Update(func(z float32) float32 { return z * float32(math.Exp(float64(-turn)/100)) })
 		}
 	}))
 }
+```
+
+With Ctrl nothing scrolls. A **touchpad's pinch** comes as these events on every
+platform, as in browsers: `Ctrl` is true, whatever keys are held, and `DeltaY` is
+small, so that `math.Exp(-DeltaY/100)` is how much it grows. Linux needs a
+compositor with `zwp_pointer_gestures_v1`, or an X server with XInput 2.4. In a
+browser the page zooms, unless a handler calls `PreventDefault()`.
+
+## Fingers
+
+On a touch screen a finger scrolls the containers around what it touches, and in
+a browser the page around the app too, whose zoom two fingers change. Tailwind's
+`touch-*` classes say what an element keeps for itself:
+
+| Class | A finger on the element |
+|---|---|
+| `touch-none` | Scrolls and zooms nothing: a map, a drawing |
+| `touch-pan-y`, `touch-pan-x` | Scrolls that way only; the element has the other way: a carousel |
+| `touch-pan-up`, `-down`, `-left`, `-right` | Starts a scroll towards that side only |
+| `touch-pinch-zoom` | Zooms the page with another finger; adds to the ones above |
+| `touch-auto`, `touch-manipulation` | The default. Nothing in Tela zooms with a double tap |
+
+As in CSS, an element and its ancestors up to the container that scrolls all have
+to allow it, and all of them for the page. An element whose finger scrolls
+something gets `OnPointerCancel`. The app sees each finger as a pointer with its
+own `PointerID`, so two that zoom are two `OnPointerMove`:
+
+```go
+Div(Class("touch-none"), OnPointerDown(down), OnPointerMove(move), OnPointerUp(up), OnPointerCancel(up), OnWheel(zoom))
 ```
 
 [`OnScroll`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnScroll) is covered in [Scrolling and VirtualList](Scrolling-and-VirtualList).
@@ -280,4 +310,5 @@ func Canvas(zoom *tela.Value[float32]) tela.Node {
 - [Accessibility](Accessibility): the same elements, seen by assistive
   technologies and tests.
 - `telatest` simulates all of these with real events: [`App.Click`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Click),
-  [`App.Hover`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Hover), [`App.Drag`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Drag), [`App.Press`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Press).
+  [`App.Hover`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Hover), [`App.Drag`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Drag), [`App.Press`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Press),
+  [`App.Finger`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Finger), [`App.PinchAt`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.PinchAt).

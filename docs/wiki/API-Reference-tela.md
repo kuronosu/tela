@@ -8881,12 +8881,15 @@ type WheelEvent = core.WheelEvent
 
 WheelEvent is passed to h.OnWheel: a mouse wheel notch or a touchpad scroll over the element (the DOM's wheel event). DeltaX and DeltaY are the distance in logical pixels with the DOM's signs (positive DeltaY scrolls down; a notch is 53 pixels, and Shift turns a vertical notch horizontal); X, Y, LocalX and LocalY and the modifiers are as in [`MouseEvent`](#type-mouseevent). It bubbles, and its default action scrolls the nearest scrolling element that can move that way: PreventDefault cancels it.
 
+With Ctrl nothing scrolls, and in a browser the page zooms unless a handler calls PreventDefault. The pinch of two fingers on a touchpad is such an event on every platform, as in browsers: Ctrl is true though no key is held, and math.Exp(-DeltaY/100) is how much the fingers zoomed since the last one.
+
 ```go
-// Ctrl+wheel zooms a canvas instead of scrolling the page.
+// Ctrl+wheel and a pinch zoom a canvas; a notch by no more than a quarter.
 Div(OnWheel(func(e tela.WheelEvent) {
     if e.Ctrl {
         e.PreventDefault()
-        zoom.Update(func(z float32) float32 { return z * (1 - e.DeltaY/500) })
+        by := math.Exp(-float64(max(-25, min(e.DeltaY, 25))) / 100)
+        zoom.Update(func(z float64) float64 { return z * by })
     }
 }))
 ```
@@ -8904,7 +8907,7 @@ type WheelEvent struct {
     // content), positive DeltaX to the right. A wheel notch is 53 pixels;
     // Shift turns a notch of a vertical wheel into a horizontal one.
     DeltaX, DeltaY float32
-    // Modifier keys held during the event.
+    // Modifier keys held during the event. Ctrl is true in a pinch too.
     Shift, Ctrl, Alt, Meta bool
     // contains filtered or unexported fields
 }
@@ -8932,7 +8935,7 @@ DefaultPrevented reports whether a handler called PreventDefault.
 func (e WheelEvent) PreventDefault()
 ```
 
-PreventDefault cancels the scroll the event would cause.
+PreventDefault cancels the scroll the event would cause, or with Ctrl the zoom of the page in a browser.
 
 #### func (WheelEvent) StopPropagation
 
