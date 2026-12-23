@@ -28,6 +28,7 @@ ADR-351, ADR-355).
 In all three, a screen that needs no program is sent without one.
 [`examples/board`](https://github.com/kuronosu/tela/tree/main/examples/board) is
 a small app with a server that has both kinds of page.
+[`examples/whiteboard`](https://github.com/kuronosu/tela/tree/main/examples/whiteboard) is a larger one: what several people draw at once, live.
 
 **A page or a program?** Decide for each address:
 

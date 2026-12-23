@@ -1,127 +1,176 @@
 package main
 
 import (
-	"errors"
+	"fmt"
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/kit"
-	"github.com/kuronosu/tela/router"
 	"github.com/kuronosu/tela/web"
 )
 
-// The screens, plain for now: the board is a list.
-
-// start is /: make a board.
-func start() tela.Node {
-	add := web.UseMutation(MakeBoard)
-	nav := router.UseNavigate()
-	open := func(sample bool) func() {
-		return func() {
-			add.Mutate(NewBoard{Sample: sample}, func(id string, err error) {
-				if err == nil {
-					nav.To("/b/" + id)
-				}
-			})
-		}
-	}
-	return page("Whiteboard", "A board without edges. Who has its link draws on it with you.",
-		web.Head{Title: "Whiteboard"},
-		If(add.Err != nil, kit.Alert{Variant: kit.Destructive, Title: Text(errorText(add.Err))}),
-		Div(Class("flex flex-wrap gap-3"),
-			kit.Button{Loading: add.IsPending, OnClick: open(false), Children: Text("New board")},
-			kit.Button{Variant: kit.Outline, Disabled: add.IsPending, OnClick: open(true), Children: Text("Start from a sample")},
-		),
-	)
+// boardScreen is a board: the canvases, one over the other, and the cards that
+// float over them. It joins when it is mounted.
+type boardScreen struct {
+	Stage    *stage
+	ID, Name string
+	// Before is what the board had under the name that the person had before,
+	// to show until it comes again.
+	Before []*Item
+	// Ask is what asks for a name, over the board, or nil.
+	Ask    tela.Node
+	Rename func() // asks for another one
 }
-
-// page is a screen of a few words.
-func page(title, text string, children ...tela.Child) tela.Node {
-	return Div(append([]tela.Child{Role("main"), Class("mx-auto flex w-full max-w-md flex-col gap-4 px-4 py-16"),
-		H1(Class("text-2xl font-bold tracking-tight"), Text(title)),
-		P(Class("text-muted-foreground"), Text(text)),
-	}, children...)...)
-}
-
-func nowhere() tela.Node { return missing("Page not found", "There is nothing at this address.") }
-
-func missing(title, text string) tela.Node {
-	return page(title, text,
-		web.Head{Title: title + " · Whiteboard", NoIndex: true},
-		router.Link{To: "/", Class: "font-medium underline underline-offset-4", Children: Text("Make a board")},
-	)
-}
-
-func errorText(err error) string {
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-
-// boardPage is /b/:id. It asks for a name, and then joins the board.
-func boardPage() tela.Node {
-	id := router.UseParams()["id"]
-	board := web.UseQuery(FindBoard, id)
-	typed, setTyped := tela.UseState("")
-	name, setName := tela.UseState("")
-	wrong, setWrong := tela.UseState("")
-	switch {
-	case errors.Is(board.Err, web.NotFound):
-		return missing("Board not found", board.Err.Error())
-	case name != "":
-		return tela.WithKey(boardScreen{ID: id, Name: name}, id+" "+name)
-	}
-	join := func() {
-		n, err := checkName(typed)
-		if err != nil {
-			setWrong.Set(err.Error())
-			return
-		}
-		setName.Set(n)
-	}
-	return page(board.Data.Title, "Who are you? The others on the board see your name.",
-		// The address is the key to the board: no search engine gets it.
-		web.Head{Title: board.Data.Title + " · Whiteboard", NoIndex: true},
-		If(board.Err != nil, kit.Alert{Variant: kit.Destructive, Title: Text(errorText(board.Err))}),
-		Form(Class("flex flex-col gap-4"), OnSubmit(join),
-			kit.Field{Label: "Name", Error: wrong, Children: kit.Input{Value: &typed, OnValueChange: setTyped.Set, AutoFocus: true}},
-			kit.Button{Type: "submit", Children: Text("Join")},
-		),
-	)
-}
-
-// boardScreen is a board as a list of its items.
-type boardScreen struct{ ID, Name string }
 
 func (b boardScreen) Build() tela.Node {
-	c, views := useClient(b.ID, b.Name)
-	state := views.State.Get()
-	do := func(label string, on bool, f func()) tela.Node {
-		return kit.Button{Variant: kit.Outline, Size: kit.Sm, Disabled: !on, OnClick: f, Children: Text(label)}
-	}
-	phase := map[Phase]string{Connecting: "Connecting…", Online: "Online", Offline: "Trying to reach the server…", Failed: state.Err}[state.Phase]
-	return Div(Role("main"), Class("flex h-screen flex-col gap-3 overflow-y-auto p-4"),
-		web.Head{Title: state.Title + " · Whiteboard", NoIndex: true},
-		H1(Class("text-xl font-bold"), Text(state.Title)),
-		P(Role("status"), Class("text-sm text-muted-foreground"), Text(phase+" "+state.Refused)),
-		Div(Role("list"), AriaLabel("People"), Class("flex gap-2 text-sm"), Map(views.People.Get(), func(p Person) tela.Node {
-			return Span(Key(p.ID), Role("listitem"), Text(p.Name))
-		})),
-		Div(Class("flex gap-2"),
-			do("Add a note", state.Phase == Online || state.Phase == Offline, func() {
-				_, _ = c.AddItem(Item{Kind: KindNote, W: 164, H: 148, Text: "A note by " + b.Name})
-			}),
-			do("Undo", state.CanUndo, func() { _ = c.Undo() }),
-			do("Redo", state.CanRedo, func() { _ = c.Redo() }),
+	s := b.Stage
+	s.c, s.views = useClient(b.ID, b.Name)
+	tela.UseLayoutEffect(func() func() {
+		if b.Before != nil {
+			s.views.Items.Set(b.Before)
+		}
+		return nil
+	}, tela.Once)
+	tela.UseMount(func() func() {
+		return holdPage(func(delta float64, at pt) { s.zoomBy(wheelZoom(delta), at) })
+	})
+	return Div(Role("main"), Class("relative h-screen w-full overflow-hidden"),
+		OnKeyDown(func(e tela.KeyboardEvent) {
+			if !e.DefaultPrevented() && s.key(e) {
+				e.PreventDefault()
+			}
+		}),
+		OnKeyUp(func(e tela.KeyboardEvent) {
+			if e.Key == " " {
+				s.space = false
+			}
+		}),
+		OnFocus(func() { s.away = !s.pad.Focused() }),
+		OnBlur(func() { s.away = false }),
+		arrival{s, b.ID},
+		Div(Class("absolute inset-0"), Inert(b.Ask != nil), OnWheel(s.wheel),
+			canvases{s},
+			pad{s},
+			editor{s},
 		),
-		Div(Role("list"), AriaLabel("Items"), Class("flex flex-col gap-1"), Map(views.Items.Get(), func(it *Item) tela.Node {
-			return Div(Key(it.ID), Role("listitem"), Class("flex items-center gap-2 text-sm"),
-				Textf("%s %s", it.Kind, it.Text),
-				kit.Button{Variant: kit.Ghost, Size: kit.Sm, AriaLabel: "Delete " + it.Text, Children: Text("×"), OnClick: func() {
-					_ = c.Do(Op{Do: Remove, Item: Item{ID: it.ID}})
-				}},
-			)
+		// Everyone may look before giving a name, and then draw.
+		IfElse(b.Ask != nil, b.Ask, Fragment(
+			title{Stage: s, ID: b.ID},
+			people{Stage: s, ID: b.ID, Rename: b.Rename},
+			toolbar{s},
+			zoomBar{s},
+			selectionBar{s},
+			itemList{s},
+		)),
+		notices{s},
+	)
+}
+
+// canvases is the board as it is drawn. The functions read Values, so this
+// builds once.
+type canvases struct{ Stage *stage }
+
+func (c canvases) Build() tela.Node {
+	s, p := c.Stage, c.Stage.paint
+	glide := !tela.UseReducedMotion()
+	layer := func(draw func(c *tela.Canvas)) tela.Node {
+		return Canvas(draw, Class("pointer-events-none absolute inset-0 size-full"), AriaHidden(true))
+	}
+	return Fragment(
+		layer(func(c *tela.Canvas) { drawPaper(c, s.view.Get()) }),
+		Div(Class("pointer-events-none absolute -inset-64"), tela.TranslateFn(func() (x, y float32) {
+			v, d := s.view.Get(), s.drawn.Get()
+			return float32(v.X - d.X), float32(v.Y - d.Y)
+		}), layer(func(c *tela.Canvas) {
+			v := s.drawn.Get().pan(pt{spare, spare})
+			p.drawItems(c, s.views.Items.Get(), v, s.editing.Get(), s.erased.Get())
+		})),
+		layer(func(c *tela.Canvas) {
+			handles := s.editing.Get() == "" && s.tool.Get() == Select
+			drawMarks(c, s.views.Items.Get(), s.view.Get(), s.picked.Get(), s.marquee.Get(), handles)
+		}),
+		layer(func(c *tela.Canvas) { p.drawCursors(c, s.views.Cursors.Get(), s.view.Get(), glide) }),
+		layer(func(c *tela.Canvas) { drawRulers(c, s.view.Get()) }),
+	)
+}
+
+// pad has the pointer, the focus and the name of the board. It is over the
+// canvases and shows nothing but the look of the pointer.
+type pad struct{ Stage *stage }
+
+func (p pad) Build() tela.Node {
+	s := p.Stage
+	class := s.cursor.Get()
+	if class == "" {
+		class = map[Tool]string{Select: "cursor-default", Hand: "cursor-grab", TextTool: "cursor-text"}[s.tool.Get()]
+	}
+	if class == "" {
+		class = "cursor-crosshair"
+	}
+	return Fragment(
+		Div(Ref(s.pad), TabIndex(0), Role("application"), Class("peer absolute inset-0 outline-none", class),
+			AriaLabelFn(func() string {
+				return fmt.Sprintf("Board %s, %s", s.views.State.Get().Title, plural(len(s.views.Items.Get()), "item"))
+			}),
+			AriaDescription("Press L for a list of the items, which reads, selects and edits them. The arrow keys move the selection, or the board."),
+			OnPointerDown(s.down), OnPointerMove(s.move), OnPointerUp(s.up), OnPointerCancel(s.interrupted),
+			OnPointerLeave(func() {
+				if s.act == nil {
+					s.leave()
+				}
+			}),
+			OnDoubleClick(func(e tela.MouseEvent) {
+				if items := s.selected(); len(items) == 1 && s.tool.Latest() == Select && !s.dragged {
+					s.edit(items[0].ID)
+				}
+			}),
+		),
+		// The focus shows in the corner of the rulers: a ring around all of it
+		// would be on the screen most of the time.
+		Div(Class("pointer-events-none absolute top-0 left-0 hidden size-5 bg-ring peer-focus-visible:block")),
+		// What is selected, for who does not see it.
+		Div(Role("status"), Class("sr-only"), TextFn(func() string {
+			picked := s.picked.Get()
+			for id := range picked {
+				if it := s.c.Item(id); it != nil && len(picked) == 1 {
+					return "Selected: " + it.describe()
+				}
+			}
+			if len(picked) == 0 {
+				return ""
+			}
+			return fmt.Sprintf("%d items selected", len(picked))
 		})),
 	)
+}
+
+type editor struct{ Stage *stage }
+
+func (e editor) Build() tela.Node {
+	if e.Stage.editing.Get() == "" {
+		return nil
+	}
+	return textEditor(e)
+}
+
+// arrival shows the board when it comes, and names the window after it.
+type arrival struct {
+	Stage *stage
+	ID    string
+}
+
+func (a arrival) Build() tela.Node {
+	s := a.Stage
+	state := s.views.State.Get()
+	_, remember := useLately()
+	tela.UseEffectDo(func() {
+		if state.Phase == Online {
+			s.open()
+			remember(opened{a.ID, state.Title})
+		}
+	}, state.Phase, state.Title)
+	if state.Title == "" {
+		return nil
+	}
+	// The address is the key to the board: no search engine gets it.
+	return web.Head{Title: state.Title + " · Whiteboard", NoIndex: true}
 }

@@ -19,7 +19,19 @@ A shared whiteboard: notes, pen strokes, shapes, arrows and text on a board with
   ```
 
   `WHITEBOARD_DATA` is the folder that keeps the boards, a file for each; without it they are gone when the server stops. Nothing deletes a board but you, by its file.
-- In a window, on a board of that server: `CGO_ENABLED=0 go run ./examples/whiteboard http://localhost:8080/b/...`. Use `https` for a server that is not on your computer.
+- In a window, on a board of that server: `CGO_ENABLED=0 go run ./examples/whiteboard http://localhost:8080/b/...`. Use `https` for a server that is not on your computer. `CGO_ENABLED=0 go run ./cmd/tela dev ./examples/whiteboard http://localhost:8080/b/...` does the same and starts again with each file that you save.
+
+## Use it
+
+| Tool | Key | |
+|---|---|---|
+| Select | V | Click, Shift+click or a frame around; drag to move, the corners to resize; the arrow keys nudge |
+| Hand | H | Also with Space held, or the middle button |
+| Pen, note, text | P, N, T | A double click or Enter writes in a note, a shape or a text |
+| Rectangle, ellipse, arrow | R, O, A | |
+| Eraser | E | |
+
+The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board in the window, 0 is 100%. L opens the list of what is on the board, which is how a screen reader and the keyboard get to each item. On a touch screen one finger draws or moves the paper, two move it and zoom.
 
 ## How it works
 
@@ -38,9 +50,22 @@ A shared whiteboard: notes, pen strokes, shapes, arrows and text on a board with
 | `item.go`, `doc.go` | What a board has, how it changes, and the checks and limits, which both sides run |
 | `api.go` | The functions, and what crosses with them |
 | `client.go` | The board for a screen: `useClient`, whose `tela.Value`s a `Canvas` draws from without a build |
-| `screen.go` | The screens |
+| `pages.go` | The start page, which is HTML, and what comes before a board: the name, a board that is not there |
+| `screen.go` | A board on the screen: five canvases, one over another, each drawn again only when what it reads changes |
+| `view.go` | Pan and zoom, and the steps of the grid and the rulers |
+| `stage.go`, `tools.go` | What a person has at hand (tool, selection, view) and what the pointer, the fingers and the keys do with it |
+| `draw.go` | The paper, the items, the cursors and the rulers |
+| `text.go` | Text that wraps the same on the canvas and in the `Textarea` that edits it |
+| `chrome.go`, `list.go`, `theme.go` | What floats over the paper, the list of items, the colors |
+| `page_js.go`, `page_other.go` | What the app asks of the browser's page: its address, and to leave pinches alone |
 | `server.go`, `room.go`, `store.go` | What only the server has (`//go:build !js`): who may do what and how often, the open boards, their files |
 | `sample.go` | The board to start from |
+
+## What keeps it fast
+
+- **Nothing builds while the hand moves.** The view, the pointer and what others do are `tela.Value`s that the canvases read. `tools_test.go` asserts it with `Measure`, and that a board where nobody moves draws no frames.
+- **What was worked out is kept**: the path and the wrapped text of an item, for as long as the item is the same one.
+- **A pan moves the canvas and not the lines.** The items' canvas is larger than the screen and moves with `TranslateFn`, by whole pixels, so the renderer uses again what it worked out for each line. The items are drawn again when the spare paper runs out. A zoom has no such shortcut: each line has a new size.
 
 ## Behind a proxy
 
@@ -50,4 +75,4 @@ A crash can lose the last two seconds of changes. Stopping the server (SIGTERM, 
 
 ## Tests
 
-`CGO_ENABLED=0 go test ./examples/whiteboard`. `TestConverge` has three people do things by chance over HTTP, with connections that are cut and a server that starts again, and compares what each has at the end. `go test -fuzz FuzzPost ./examples/whiteboard` sends the server what no client would.
+`CGO_ENABLED=0 go test ./examples/whiteboard`. `TestConverge` has three people do things by chance over HTTP, with connections that are cut and a server that starts again, and compares what each has at the end. `go test -fuzz FuzzPost ./examples/whiteboard` sends the server what no client would. `tools_test.go` and `text_test.go` use the board as a person does, with someone else on it, and `screen_test.go` compares the screens with the pictures in `testdata`.

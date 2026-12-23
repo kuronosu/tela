@@ -53,7 +53,9 @@ type Views struct {
 	// reads that one.
 	Cursors *tela.Value[[]Person]
 	People  *tela.Value[[]Person]
-	State   *tela.Value[State]
+	// State is without its Saving, so that no component builds each time that
+	// a change is on its way or arrived.
+	State *tela.Value[State]
 }
 
 // State is what a screen says of the board around it.
@@ -501,7 +503,10 @@ func (c *Client) show(items bool) {
 	if c.views.State == nil {
 		return
 	}
-	c.views.State.Set(c.state)
+	// Not Saving, which changes with every answer of the server.
+	state := c.state
+	state.Saving = false
+	c.views.State.Set(state)
 	if items {
 		c.views.Items.Set(c.items())
 	}

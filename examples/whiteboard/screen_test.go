@@ -4,7 +4,10 @@ package main
 
 import (
 	"testing"
+	"time"
 
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/router"
 	"github.com/kuronosu/tela/telatest"
 	"github.com/kuronosu/tela/web"
 )
@@ -14,11 +17,13 @@ func TestPages(t *testing.T) {
 	h := freshBoards(t, "")
 	id := newBoard(t, h)
 	server := web.Handler(web.Pages(App))
-	if p := telatest.OpenPage(t, server, "/"); p.Status != 200 || p.Title != "Whiteboard" {
-		t.Errorf("/: %d %q", p.Status, p.Title)
+	start := telatest.OpenPage(t, server, "/")
+	start.ExpectText("New board")
+	if start.Status != 200 || start.Title != "Whiteboard" {
+		t.Errorf("/: %d %q", start.Status, start.Title)
 	}
 	board := telatest.OpenPage(t, server, "/b/"+id)
-	board.ExpectText("Who are you?")
+	board.ExpectText("Opening the board")
 	if board.Status != 200 || board.Title != "Garden · Whiteboard" || board.Meta("robots") != "noindex" {
 		t.Errorf("a board: %d %q %q", board.Status, board.Title, board.Meta("robots"))
 	}
@@ -34,30 +39,150 @@ func TestPages(t *testing.T) {
 	}
 }
 
-// From the start to a board that someone else is on.
-func TestScreen(t *testing.T) {
+// From the start to a board, the first time on a device: the board shows, and
+// asks for a name. The next time it does not, and the start has it.
+func TestFirstVisit(t *testing.T) {
+	telatest.TempDesktopDirs(t)
 	h := freshBoards(t, "")
 	app := telatest.MountApp(t, App, telatest.URL("/"), telatest.Size(1000, 700))
-	app.Click(telatest.ByRole("button", "New board"))
-	app.ExpectText("Who are you?")
+	app.ExpectNoText("Opened lately")
+	app.Click(telatest.ByRole("button", "Open the sample"))
+	name := telatest.ByRole("textbox", "Your name")
+	app.ExpectFocused(name)
 	app.Click(telatest.ByRole("button", "Join"))
 	app.ExpectText("Write a name.")
-	app.Fill(telatest.ByRole("textbox", "Name"), "Ana")
-	app.Press("Enter")
-	app.ExpectText("Online")
 	id := app.URL()[len("/b/"):]
 
 	ben := connect(t, id, "Ben")
-	waitFor(t, "Ben is online", online(ben))
-	app.ExpectText("Ben")
-	app.Click(telatest.ByRole("button", "Add a note"))
-	app.ExpectText("note A note by Ana")
-	waitFor(t, "Ben has Ana's note", func() bool { return len(ben.Items()) == 1 })
-	must(t, ben.Do(set(SetText, Item{ID: ben.Items()[0].ID, Text: "Ben was here"})))
-	app.ExpectText("Ben was here")
-	app.Click(telatest.ByRole("button", "Undo"))
-	app.ExpectNoText("Ben was here")
-	app.Click(telatest.ByRole("button", "Redo"))
-	app.ExpectText("Ben was here")
+	waitFor(t, "Ben sees a guest", func() bool { return len(ben.Others()) == 1 && ben.Others()[0].Name == "Guest" })
+	app.Fill(name, "Ana")
+	app.Press("Enter")
+	app.ExpectTitle("Rooftop garden · Whiteboard")
+	app.ExpectText("Rooftop garden")
+	waitFor(t, "Ben sees Ana", func() bool { return len(ben.Others()) == 1 && ben.Others()[0].Name == "Ana" })
 	agree(t, h, id, ben)
+
+	again := telatest.MountApp(t, App, telatest.URL("/"), telatest.Size(1000, 700))
+	again.Click(telatest.ByRole("link", "Rooftop garden"))
+	again.ExpectRole("toolbar", "Tools")
+	again.ExpectCount(name, 0)
+}
+
+func TestChrome(t *testing.T) {
+	d := openDesk(t, box("a", 2000, 200, 100, 50))
+	must(t, d.ben.Do(set(SetText, Item{ID: "a", Text: "Compost"})))
+
+	// The name of the board.
+	d.Click(telatest.ByRole("button", "Garden, change the name"))
+	d.Fill(telatest.ByRole("textbox", "Name of the board"), "Roof")
+	d.Press("Enter")
+	d.ExpectRole("button", "Roof, change the name")
+	waitFor(t, "Ben sees the name", func() bool { return d.ben.State().Title == "Roof" })
+	d.Press("ControlOrMeta+z")
+	d.ExpectRole("button", "Garden, change the name")
+
+	// Who is here, and the way to them.
+	d.ben.Point(3000, 3000)
+	d.WaitFor("Ben is far", func() bool { return d.s.c.Others()[0].X == 3000 })
+	d.Click(telatest.ByRole("button", "2 people here"))
+	d.ExpectText("Ana (you)")
+	d.Click(telatest.ByRole("button", "Ben. Go to where they are"))
+	if at := d.s.view.Latest().screen(pt{3000, 3000}); at != (pt{500, 350}) {
+		t.Errorf("Ben is at %v", at)
+	}
+
+	// The list has what the drawing has not: names, by the keyboard too.
+	d.Press("Escape")
+	d.Press("l")
+	row := telatest.ByRole("button", "Rectangle: Compost, by Ben")
+	d.Click(row)
+	if !free(1000, 700).holds(d.s.view.Latest().box(d.only().Box())) || len(d.s.selected()) != 1 {
+		t.Error("the list did not show and select it")
+	}
+	d.Click(telatest.ByRole("button", "Write in Rectangle: Compost"))
+	d.Press("End")
+	d.Type(" bin")
+	d.Press("Escape")
+	if d.only().Text != "Compost bin" {
+		t.Errorf("%+v", d.only())
+	}
+	d.Click(telatest.ByRole("button", "Delete Rectangle: Compost bin"))
+	d.ExpectText("0 items")
+	d.Click(telatest.ByRole("button", "Close the list"))
+
+	// A letter in a menu is no tool.
+	d.Click(telatest.ByRole("button", "Boards"))
+	d.Press("p")
+	d.Press("Escape")
+	if d.s.tool.Latest() != Select {
+		t.Error("a letter in a menu took a tool")
+	}
+
+	undo, redo := telatest.ByRole("button", "Undo"), telatest.ByRole("button", "Redo")
+	d.Click(undo)
+	d.only()
+	d.Click(redo)
+	d.Expect(redo, telatest.Disabled(true))
+
+	d.Click(telatest.ByRole("button", "Tone: plain"))
+	d.Click(telatest.ByRole("button", "blue"))
+	d.Press("n")
+	d.Press("Enter") // a note in the middle, without a pointer
+	d.Type("Hi")
+	if it := d.only(); it.Tone != Blue || it.Text != "Hi" {
+		t.Errorf("%+v", it)
+	}
+	agree(t, d.hub, d.id, d.s.c, d.ben)
+}
+
+// What the server says of its trouble.
+func TestNotices(t *testing.T) {
+	telatest.TempDesktopDirs(t)
+	show := func(s State) *telatest.App {
+		return telatest.Mount(t, tela.C(func() tela.Node {
+			d := useStage()
+			d.views.State = tela.UseValue(s)
+			return router.Router{Children: router.Routes(router.Route{Path: "/", Element: notices{d}})}
+		}), telatest.FromApp(App), telatest.Size(1000, 700))
+	}
+	show(State{Phase: Failed, Err: "The board is full."}).ExpectText("The board is full.")
+	show(State{Phase: Offline}).ExpectText("No connection. What you do is kept, and sent when it is back.")
+	show(State{Phase: Online, Refusals: 1, Refused: "It is too large."}).ExpectText("A change could not be saved. It is too large.")
+	app := show(State{Phase: Connecting})
+	app.ExpectNoText("Opening the board")
+	app.Advance(time.Second)
+	app.ExpectText("Opening the board")
+}
+
+// Everything is on the screen at each size, has a name, and can be read.
+func TestGoldens(t *testing.T) {
+	telatest.TempDesktopDirs(t)
+	for _, name := range []string{"board", "start", "name"} {
+		for size, wh := range map[string][2]float32{"": {1280, 800}, "_phone": {390, 780}} {
+			for scheme, opts := range map[string][]telatest.Option{"": nil, "_dark": {telatest.Dark()}} {
+				app := telatest.Mount(t, Previews[name], append(opts, telatest.FromApp(App), telatest.Size(wh[0], wh[1]))...)
+				app.Golden(name + size + scheme)
+				app.ExpectAccessible()
+			}
+		}
+	}
+}
+
+// The marks of the tools: a selection with its bar, a line of few points, and
+// what is written, larger than life.
+func TestGoldenMarks(t *testing.T) {
+	stroke := Item{ID: "s", Kind: KindPen, X: 300, Y: 60, Line: 4, Tone: Blue, Points: Points{0, 0, 400, 0, 800, 400, 800, 900, 300, 1200}}
+	d := openDesk(t, stroke.tidy(),
+		Item{ID: "n", Kind: KindNote, X: 60, Y: 80, W: 164, H: 148, Tone: Ochre, Text: "Sun from 10 to 17, wind from the west"},
+		Item{ID: "o", Kind: KindEllipse, X: 60, Y: 240, W: 120, H: 70, Line: 2, Tone: Green, Text: "table"},
+		Item{ID: "f", Kind: KindRect, X: 200, Y: 250, W: 120, H: 60, Line: 2, Tone: Plum, Fill: true, Text: "chard"})
+	d.s.look(View{40, 0, 2})
+	d.ClickAt(250, 250)
+	d.Golden("selected")
+	d.ClickAt(480, 560, telatest.Modifiers("Shift"))
+	d.Press("Escape")
+	d.s.pick("n", "f")
+	d.Golden("selected_two")
+	d.s.edit("n")
+	d.Golden("writing")
 }

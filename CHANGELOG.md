@@ -23,6 +23,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Added
 
 - `tela dev` gives the app the arguments that follow the package, and those after `--`: `tela dev ./cmd/notes a.txt -- -v`, as `tela run` does.
+- `examples/whiteboard`: a whiteboard that several people draw and write on at the same time, in a browser and in a window, with its server.
 
 ## [0.14.17] - 2026-12-23
 

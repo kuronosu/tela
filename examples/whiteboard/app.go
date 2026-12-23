@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela"
-	"github.com/kuronosu/tela/fonts/inter"
+	"github.com/kuronosu/tela/fonts/jetbrainsmono"
 	"github.com/kuronosu/tela/router"
 	"github.com/kuronosu/tela/web"
 )
@@ -27,8 +27,9 @@ var App = tela.App{
 	Description: "A whiteboard for everyone who has its link.",
 	Width:       1280,
 	Height:      800,
+	Theme:       &theme,
 	RootClass:   "bg-background text-foreground",
-	Fonts:       []tela.Font{inter.Sans},
+	Fonts:       []tela.Font{jetbrainsmono.Mono},
 	Root:        router.Router{Children: routes},
 }
 
@@ -37,6 +38,10 @@ var routes = router.Routes(
 	router.Route{Path: "/b/:id", Element: tela.C(boardPage)},
 	router.Route{Path: "*", Element: tela.C(nowhere)},
 )
+
+// server is the address of the server that a window works with, for the links of
+// its boards; "" when it has the boards itself.
+var server string
 
 // atExit saves the boards. The server's files set it.
 var atExit = func() {}
@@ -52,8 +57,9 @@ func main() {
 	app := App
 	// An argument that is no command and no flag is that address.
 	if len(os.Args) > 1 && os.Args[1] != "serve" && !strings.HasPrefix(os.Args[1], "-") {
-		server, board, linked := strings.Cut(os.Args[1], "/b/")
-		if err := web.SetServer(server); err != nil {
+		address, board, linked := strings.Cut(os.Args[1], "/b/")
+		server = strings.TrimSuffix(address, "/")
+		if err := web.SetServer(address); err != nil {
 			log.Fatal(err)
 		}
 		if linked {
