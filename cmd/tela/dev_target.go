@@ -39,6 +39,7 @@ type listedPackage struct {
 	EmbedFiles []string
 	Standard   bool
 	DepOnly    bool
+	Imports    []string // only with buildListFields
 	Module     *listedModule
 	Error      *struct{ Err string }
 }
@@ -57,10 +58,16 @@ const listFields = "ImportPath,Dir,Name,GoFiles,EmbedFiles,Standard,Module,Error
 // goList runs go list -e -json with the tags of the dev builds (devTags of
 // goflags, the user's GOFLAGS) in dir and decodes the stream of packages.
 func goList(goBin, dir, goflags string, args ...string) ([]listedPackage, error) {
+	return goListEnv(goBin, dir, goflags, nil, args...)
+}
+
+// goListEnv is goList with env added to the go command's environment: the
+// target of tela dev -web.
+func goListEnv(goBin, dir, goflags string, env []string, args ...string) ([]listedPackage, error) {
 	all := append([]string{"list", "-e", "-json=" + listFields, "-tags", devTags(goflags)}, args...)
 	cmd := exec.Command(goBin, all...)
 	cmd.Dir = dir
-	cmd.Env = goEnv()
+	cmd.Env = append(goEnv(), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -101,6 +108,9 @@ type devTarget struct {
 	// gocache and gotmpdir are GOCACHE and the user's GOTMPDIR there (the
 	// slow-start hint and the builds' temporary files, dev_hint.go).
 	gocache, gotmpdir string
+	// env is added to the environment of the builds and of go list: the
+	// platform of tela dev -web.
+	env []string
 }
 
 // describe says what runs, for the start line.
@@ -120,8 +130,12 @@ func (t *devTarget) describe() string {
 func resolveDevTarget(goBin string, opts devOptions) (*devTarget, error) {
 	// This go list runs here, with the GOFLAGS that apply here; the builds
 	// and the later go list run in the target's module, with its own.
+	var env []string
+	if opts.Web {
+		env = webEnv
+	}
 	here := readGoEnv(goBin, "", goEnv())
-	pkgs, err := goList(goBin, "", here.flags, opts.Pkg)
+	pkgs, err := goListEnv(goBin, "", here.flags, env, opts.Pkg)
 	if err != nil {
 		return nil, fmt.Errorf("cannot find package %q: %s\nuse a package path or a relative directory such as ./examples/counter", opts.Pkg, err)
 	}
@@ -139,14 +153,14 @@ func resolveDevTarget(goBin string, opts devOptions) (*devTarget, error) {
 	if p.Module == nil || p.Module.Dir == "" {
 		return nil, fmt.Errorf("package %s (%s) is not in a module; tela dev runs packages of a module that requires github.com/kuronosu/tela", p.Name, opts.Pkg)
 	}
-	t := &devTarget{pkg: p, modDir: p.Module.Dir}
+	t := &devTarget{pkg: p, modDir: p.Module.Dir, env: env}
 	// Usually tela dev runs in the target's module, whose GOFLAGS are those
 	// read here; go env runs again only in another module (or workspace).
-	env := here
+	there := here
 	if !here.sameIn(t.modDir) {
-		env = readGoEnv(goBin, t.modDir, goEnv())
+		there = readGoEnv(goBin, t.modDir, goEnv())
 	}
-	t.goflags, t.gocache, t.gotmpdir = env.flags, env.gocache, env.gotmpdir
+	t.goflags, t.gocache, t.gotmpdir = there.flags, there.gocache, there.gotmpdir
 	rel, err := filepath.Rel(t.modDir, p.Dir)
 	if err != nil {
 		return nil, err
@@ -208,10 +222,24 @@ type depSet struct {
 
 // listDeps lists the dependencies of the target with go list -deps.
 func listDeps(goBin string, t *devTarget) (depSet, error) {
-	pkgs, err := goList(goBin, t.modDir, t.goflags, "-deps", t.pkg.Dir)
+	pkgs, err := listDepPackages(goBin, t)
 	if err != nil {
-		return depSet{}, fmt.Errorf("listing the dependencies of %s: %v", t.pkg.ImportPath, err)
+		return depSet{}, err
 	}
+	return t.depSet(pkgs), nil
+}
+
+// listDepPackages lists the package of t and its dependencies.
+func listDepPackages(goBin string, t *devTarget) ([]listedPackage, error) {
+	pkgs, err := goListEnv(goBin, t.modDir, t.goflags, t.env, "-deps", t.pkg.Dir)
+	if err != nil {
+		return nil, fmt.Errorf("listing the dependencies of %s: %v", t.pkg.ImportPath, err)
+	}
+	return pkgs, nil
+}
+
+// depSet is what to watch for the packages that listDepPackages gave.
+func (t *devTarget) depSet(pkgs []listedPackage) depSet {
 	var d depSet
 	seen := map[string]bool{}
 	for _, p := range pkgs {
@@ -240,7 +268,7 @@ func listDeps(goBin string, t *devTarget) (depSet, error) {
 	if !seen[t.modDir] {
 		d.modules = append(d.modules, filepath.Clean(t.modDir))
 	}
-	return d, nil
+	return d
 }
 
 // devRunner are the parameters of the generated runner.

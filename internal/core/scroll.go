@@ -1075,7 +1075,9 @@ func fixedToWindow(bx, cb *Box) bool {
 // default scroll. Call it on the UI thread.
 func (t *Tree) HandleScroll(e platform.ScrollEvent) {
 	t.scr.now = max(t.scr.now, e.Time)
+	t.inputUsed = false
 	if t.root == nil || t.pickSwallows() {
+		t.inputUsed = t.root != nil
 		return // pick mode takes the wheel (instrument_pick.go)
 	}
 	notch := e.Steps != (platform.Point{})
@@ -1101,6 +1103,7 @@ func (t *Tree) HandleScroll(e platform.ScrollEvent) {
 		we := WheelEvent{X: pos.X, Y: pos.Y, DeltaX: d.X, DeltaY: d.Y}
 		we.Shift, we.Ctrl, we.Alt, we.Meta = modifiers(e.Mods)
 		st := fire(t, evWheel, target, we, true)
+		t.inputUsed = st.defaultPrevented()
 		if !st.defaultPrevented() && e.Mods&platform.ModCtrl == 0 {
 			t.wheelScroll(target, d, notch, e)
 		} else if e.Phase == platform.ScrollPhaseUpdate {
@@ -1129,6 +1132,7 @@ func (t *Tree) wheelScroll(target *Element, d gfx.Point, notch bool, e platform.
 	if s == nil {
 		return
 	}
+	t.inputUsed = true
 	if notch {
 		s.fling = [2]axisFling{}
 		t.scrollUser(s, d)
@@ -1229,6 +1233,7 @@ func (t *Tree) keyScroll(kind keyScrollKind, i int, dir float32) {
 	if s == nil {
 		return
 	}
+	t.inputUsed = true
 	var amount float32
 	switch kind {
 	case keyLine:

@@ -23,6 +23,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Added
 
 - Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
+- Web apps (ADR-350): `tela build -web` (or `GOOS=js GOARCH=wasm`) writes a folder for any static host, at any path of it: the page with a small loader, the program under a name with its hash, its brotli and gzip copies, a manifest and icons, from `App.Title`, `Description`, `RootClass` and `icon.svg`; it prints what a visitor downloads, and `-size` lists the largest packages. `tela run -web` serves the app on this machine, and `tela dev -web` reloads the page on every save with the state of the app kept, and shows build errors and crashes over it. `tela new`'s `.gitignore` leaves the folder out.
 
 ### Fixed
 

@@ -440,6 +440,9 @@ func planPackages(goBin string, opts packageOptions, log io.Writer) ([]packagePl
 			continue
 		}
 		names := pkgfmt.Defaults(goos)
+		if goos == "js" {
+			return nil, errors.New("a web app has no package: a host takes the folder that tela build -web writes")
+		}
 		if len(names) == 0 {
 			return nil, fmt.Errorf("tela package does not package for %s; the systems are linux, windows and darwin", goos)
 		}

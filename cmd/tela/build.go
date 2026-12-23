@@ -27,6 +27,8 @@ const buildUsage = `Usage:
 	tela build [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
 	           [-console] [-tags list] [-ldflags flags] [-gcflags flags]
 	           [-trimpath] [-v] [pkg]
+	tela build -web [-size] [-o folder] [-name NAME] [-version V]
+	           [-icon file] [build flags] [pkg]
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
 the target GOOS and GOARCH of the environment, so GOOS=darwin
@@ -65,6 +67,30 @@ are added to the linked executable, so the package's folder is not touched;
 a package that has resources of its own (a .syso file) keeps them and gets
 none from tela.
 
+With -web (or GOOS=js GOARCH=wasm) the output is a web app: a folder,
+<package>-web or the one of -o, that any web host serves, from its root or
+from a folder below it:
+
+	index.html              the page, with the loader inside
+	404.html                the same page, which static hosts (GitHub Pages)
+	                        show for the address of a screen inside the app
+	app.<hash>.wasm         the program; its name changes with its content,
+	                        so a host may let browsers keep it forever
+	app.<hash>.wasm.br, .gz the program compressed, for hosts that serve such
+	                        copies; on a host that compresses nothing the
+	                        page fetches one and unpacks it
+	manifest.webmanifest, icon.svg, icon-192.png, icon-512.png
+
+The title, the description and the icon are the App's (Title or -name,
+Description, icon.svg or icon.png). The page has the background of
+App.RootClass, in light and dark, until the first frame; without one it has
+the browser's. The program is linked without its symbol table and debug
+information (-ldflags="-s -w") and with -trimpath, which makes it a release
+build. The .br copy needs the brotli command, and takes about a minute; it
+is made again only when the program changed. The files of a former build in
+the folder are replaced, and other files stay. A table shows what a visitor
+downloads, and -size lists the packages with the most code in the program.
+
 On any other target the output is the plain executable, like go build, and
 -id and -name are ignored.
 
@@ -96,7 +122,7 @@ built it: it has no developer identity and is not notarized. Distribution
 
 Flags:
 
-	-o path        where to write. For a bundle: a folder to create
+	-o path        where to write. For a web app: its folder. For a bundle: a folder to create
 	               <Name>.app in, or a path ending in .app (default: the
 	               current folder). Otherwise the executable file, or a folder
 	               to write it in (default: named after the package, in the
@@ -111,6 +137,8 @@ Flags:
 	               program (default: the one in the package's folder)
 	-console       a Windows program keeps the console subsystem (default:
 	               the GUI subsystem)
+	-web           build a web app, as GOOS=js GOARCH=wasm does
+	-size          with -web, list the packages with the most code
 	-tags list     build tags, comma-separated, as go build -tags
 	-ldflags f     linker flags, as go build -ldflags; tela adds its own
 	               (-X for the version, -H=windowsgui), and yours win for -H
@@ -126,6 +154,7 @@ const runUsage = `Usage:
 
 	tela run [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags flags]
 	         [-gcflags flags] [-trimpath] [-v] [pkg [args...]]
+	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 
 Builds the program of a package main (default ".") and runs it, like go
 run, with CGO_ENABLED=0. Everything after pkg goes to the program as its
@@ -151,6 +180,12 @@ tela run does not run a cross-built program. On Windows the program keeps the
 console subsystem (tela run is a development command: its output stays in the
 terminal), and it has no icon or version information: tela build adds them.
 
+With -web (or GOOS=js GOARCH=wasm) the program is built for the browser and
+served on this machine until Ctrl+C: tela run prints the address, and opens
+it when its output is a terminal. The page is the one of tela build -web
+without the compressed copies, and what the program prints goes to the
+browser's console.
+
 Flags:
 
 	-id ID         the app's ID (macOS), such as com.example.notes
@@ -163,6 +198,11 @@ Flags:
 	-trimpath      remove file system paths from the program, as go build
 	-v             say where the ID and the name came from, and where the
 	               bundle is
+	-web           run it in the browser
+	-addr h:p      with -web, the address to serve at, such as :8080 for
+	               every network of this machine (default: localhost and the
+	               first free port from 8080)
+	-no-open       with -web, only print the address
 
 Flags go before pkg: after it, everything belongs to the program.
 `
@@ -184,6 +224,12 @@ type buildOptions struct {
 	// a Windows program keeps the console subsystem (-console).
 	Icon    string
 	Console bool
+	// Web builds for the browser (-web: GOOS=js GOARCH=wasm), and Size
+	// lists the largest packages of that program (-size, build only).
+	Web, Size bool
+	// Addr and NoOpen are of the server of tela run -web.
+	Addr   string
+	NoOpen bool
 	// Args are the program's arguments (run only).
 	Args []string
 	// Env is added to the go command's environment: tela package sets
@@ -217,6 +263,8 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	fs.StringVar(&o.Out, "o", "", "")
 	fs.StringVar(&o.Icon, "icon", "", "")
 	fs.BoolVar(&o.Console, "console", false, "")
+	fs.BoolVar(&o.Web, "web", false, "")
+	fs.BoolVar(&o.Size, "size", false, "")
 	pkgs, err := parsePositionals("build", fs, args)
 	if err != nil {
 		return o, err
@@ -239,6 +287,8 @@ func parseRunArgs(args []string) (buildOptions, error) {
 	fs := flag.NewFlagSet("tela run", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	o.register(fs)
+	fs.BoolVar(&o.Web, "web", false, "")
+	registerServe(fs, &o.Addr, &o.NoOpen)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return o, err
@@ -252,6 +302,9 @@ func parseRunArgs(args []string) (buildOptions, error) {
 			o.Args = rest[1:]
 		}
 	}
+	if err := checkServe(o.Web || os.Getenv("GOOS") == "js", o.Addr, o.NoOpen); err != nil {
+		return o, err
+	}
 	return o, o.validate("run")
 }
 
@@ -264,6 +317,9 @@ func (o *buildOptions) validate(command string) error {
 	}
 	if strings.ContainsAny(o.Version, " \t\r\n\"'\\") {
 		return fmt.Errorf("-version %q has spaces or quotes; give a version such as 1.2.3 or 1.2.3-rc.1", o.Version)
+	}
+	if o.Web {
+		o.Env = append(o.Env, webEnv...)
 	}
 	return nil
 }
@@ -331,12 +387,13 @@ type buildTarget struct {
 }
 
 // buildListFields are the fields of go list for a build.
-const buildListFields = listFields + ",DepOnly"
+const buildListFields = listFields + ",DepOnly,Imports"
 
 // resolveBuildTarget finds the package, checks it is a program and reads
-// the target platform. For a darwin target (the Info.plist), or the target
-// is windows (the executable's version information), it lists the
-// dependencies too, for reading the App, as it does for tela package.
+// the target platform. For a darwin target (the Info.plist), a js one (the
+// page) or a build for windows (the executable's version information), it
+// lists the dependencies too, for reading the App, as it does for tela
+// package.
 func resolveBuildTarget(goBin string, opts buildOptions, command string) (*buildTarget, error) {
 	t := &buildTarget{}
 	cmd := exec.Command(goBin, "env", "-json", "GOOS", "GOARCH", "GOFLAGS")
@@ -352,7 +409,7 @@ func resolveBuildTarget(goBin string, opts buildOptions, command string) (*build
 	t.goos, t.goarch, t.goflags = env.GOOS, env.GOARCH, env.GOFLAGS
 
 	args := []string{"list", "-e", "-json=" + buildListFields}
-	if t.goos == "darwin" || t.goos == "windows" && command == "build" || command == "package" {
+	if t.goos == "darwin" || t.goos == "js" || t.goos == "windows" && command == "build" || command == "package" {
 		args = append(args, "-deps")
 	}
 	if opts.Tags != "" {
@@ -590,6 +647,19 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 	if err != nil {
 		return "", err
 	}
+	if t.goos == "js" {
+		if err := checkWebFlags(opts); err != nil {
+			return "", err
+		}
+		dir, err := sitePath(opts.Out, t)
+		if err != nil {
+			return "", err
+		}
+		return dir, buildSite(goBin, opts, t, dir, stderr)
+	}
+	if opts.Size {
+		return "", errors.New("-size lists the packages of a web build; add -web")
+	}
 	if t.goos != "darwin" {
 		return buildPlain(goBin, opts, t, stderr)
 	}
@@ -668,6 +738,9 @@ func runProgram(goBin string, opts buildOptions, stdout, stderr io.Writer) (int,
 	probe, err := resolveBuildTarget(goBin, opts, "run")
 	if err != nil {
 		return 1, err
+	}
+	if probe.goos == "js" {
+		return runWeb(goBin, opts, probe, stdout, stderr)
 	}
 	if probe.goos != runtime.GOOS || probe.goarch != runtime.GOARCH {
 		return 1, fmt.Errorf("the target %s/%s is not this machine (%s/%s), and tela run runs the program here; unset GOOS and GOARCH, or use tela build", probe.goos, probe.goarch, runtime.GOOS, runtime.GOARCH)

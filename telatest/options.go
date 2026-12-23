@@ -25,6 +25,7 @@ type Option func(*config)
 
 type config struct {
 	width, height float32
+	url           string // URL
 	scale         float64
 	dark          bool
 	reducedMotion bool

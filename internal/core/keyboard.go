@@ -199,7 +199,9 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 	if t.root == nil {
 		return
 	}
+	t.inputUsed = false
 	if t.ins != nil && t.pickKey(e) {
+		t.inputUsed = true
 		return // pick mode took it (instrument_pick.go)
 	}
 	t.fixFocus()
@@ -225,15 +227,20 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 		t.noteKey(e)
 		st := fire(t, evKeyDown, target, ke, true)
 		t.flushDiscrete()
+		t.inputUsed = st.defaultPrevented()
 		if t.menuKeyDown(ke, st) {
+			t.inputUsed = true
 			return // F10 moved to the menu bar (menubarkeys.go)
 		}
 		if !st.defaultPrevented() {
 			if ke.Key == KeyValue(platform.KeyEscape) && !ke.Repeat && t.escapeOverlay(ke, st) {
+				t.inputUsed = true
 				return // dismissed the top overlay (overlay.go)
 			}
-			if !t.keyDownDefault(target, ke, e.Text) && !st.isStopped() {
-				t.unhandledKey(ke) // windowdefault.go
+			if t.keyDownDefault(target, ke, e.Text) {
+				t.inputUsed = true
+			} else if !st.isStopped() && t.unhandledKey(ke) { // windowdefault.go
+				t.inputUsed = true
 			}
 		}
 		return
@@ -312,10 +319,12 @@ func (t *Tree) keyDownDefault(target *Element, e KeyboardEvent, txt string) bool
 		}
 	case KeyValue(platform.KeyEnter):
 		if el := t.foc.el; el == target && isButton(el) && t.focusable(el) {
+			t.inputUsed = true
 			t.keyClick(el, e)
 		}
 	case " ":
 		if isButton(target) {
+			t.inputUsed = true
 			if el := t.foc.el; !e.Repeat && el == target && t.foc.space == nil && t.focusable(el) {
 				t.foc.space = el
 				el.activeN++

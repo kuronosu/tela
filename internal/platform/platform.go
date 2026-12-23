@@ -312,7 +312,7 @@ type Window interface {
 // Handler receives the backend's events on the UI thread. The window is nil
 // for app-scoped events (WakeEvent, SettingsEvent, NotificationEvent,
 // TrayEvent, ShortcutEvent, ShortcutStatusEvent, LaunchEvent,
-// QuitRequestedEvent, AppMenuEvent, MediaSessionEvent).
+// QuitRequestedEvent, AppMenuEvent, MediaSessionEvent, HistoryEvent).
 //
 // The handler may call any Backend or Window method, including NewWindow,
 // Present and Close. Backends never call HandleEvent re-entrantly: events

@@ -1,4 +1,4 @@
-//go:build teladev
+//go:build teladev && !js
 
 package core
 
@@ -48,10 +48,6 @@ var devRT struct {
 	expect, reported bool
 	frames           int
 }
-
-// devReportFrames bounds how many frames the report waits for the seed to
-// end (core drops it after devSeedFrames frames).
-const devReportFrames = 2 * devSeedFrames
 
 // devActive reports whether this process is a tela dev child.
 func devActive() bool {
@@ -109,27 +105,6 @@ func devBackend(opts *Options) (platform.Backend, error) {
 	devRT.expect = len(data) > 0
 	devRT.mu.Unlock()
 	return b, nil
-}
-
-// appDevSave adapts App.DevState.Save: nil keeps nothing.
-func appDevSave(f func() ([]byte, error)) func() ([]byte, error) {
-	return func() ([]byte, error) {
-		if f == nil {
-			return nil, nil
-		}
-		return f()
-	}
-}
-
-// appDevRestore adapts App.DevState.Restore: it is not called when Save
-// returned no bytes.
-func appDevRestore(f func([]byte) error) func([]byte) error {
-	return func(b []byte) error {
-		if f == nil || len(b) == 0 {
-			return nil
-		}
-		return f(b)
-	}
 }
 
 // devRun runs the event loop of the backend. A tela dev child answers the
@@ -231,32 +206,6 @@ func devAfterFrame(h *Host) {
 		fmt.Fprintf(os.Stderr, "tela dev: state reset: %s\n", r)
 	}
 	rb.Notify(devloop.KindStateReport, devSeedCounts(rep).Encode())
-}
-
-// devSeedCounts is the supervisor's view of a seed report: the hook slots
-// and the engine state kept, the components that reset, and for tela dev
-// -v the slots the previous build could not keep and the components that
-// kept their state across a rename (ADR-309).
-func devSeedCounts(r DevSeedReport) devloop.StateReport {
-	kept := r.Restored + r.Fields + r.Scrolls
-	if r.Focus {
-		kept++
-	}
-	lines := slices.Clone(r.Dropped)
-	for _, c := range r.Renamed {
-		lines = append(lines, c+" kept its state")
-	}
-	if r.Composition {
-		lines = append(lines, "the IME composition of the focused field goes on")
-	}
-	return devloop.StateReport{Kept: kept, Reset: len(r.Remounted), Lines: lines}
-}
-
-// devSeedOpen reports whether the tree still holds the snapshot it is
-// restoring.
-func (t *Tree) devSeedOpen() bool {
-	d := t.devState()
-	return d != nil && d.seed != nil
 }
 
 // devRecover is deferred by Run. A panic of the UI thread (a handler, a

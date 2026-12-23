@@ -154,7 +154,8 @@ func UseLocation() Location {
 // stable between builds while the location does not change, so it can be a
 // prop or a dependency. UseNavigate returns it.
 type Navigator struct {
-	set tela.Setter[history]
+	set  tela.Setter[history]
+	addr *address
 	// chain are the pathnames relative paths resolve from, joined by NUL.
 	chain         string
 	loc           Location
@@ -177,7 +178,7 @@ func UseNavigate() Navigator {
 	if rc.set != nil {
 		chain = strings.Join(routePathnames(rc.set.matches, rc.level), "\x00")
 	}
-	return Navigator{set: rs.set, chain: chain, loc: rs.loc, back: rs.back, forward: rs.forward}
+	return Navigator{set: rs.set, addr: rs.addr, chain: chain, loc: rs.loc, back: rs.back, forward: rs.forward}
 }
 
 func (n Navigator) check(who string) {

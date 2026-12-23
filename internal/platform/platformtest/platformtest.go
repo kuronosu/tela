@@ -33,6 +33,7 @@ import (
 	"image/color"
 	"io/fs"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -84,6 +85,7 @@ var subtests = []subtest{
 	{"Desktop", testDesktop},
 	{"Integration", testIntegration},
 	{"ClipboardData", testClipboardData},
+	{"History", testHistory},
 }
 
 // Run runs the conformance suite as subtests of t.
@@ -165,7 +167,7 @@ func (s *session) run(setup func(), h func(w platform.Window, e platform.Event))
 			} else {
 				switch e.(type) {
 				case platform.WakeEvent, platform.SettingsEvent, platform.NotificationEvent, platform.TrayEvent,
-					platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent, platform.MediaSessionEvent:
+					platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent, platform.MediaSessionEvent, platform.HistoryEvent:
 				default:
 					s.t.Errorf("window-scoped event %T delivered with a nil window", e)
 				}
@@ -1054,11 +1056,12 @@ func testIntegration(s *session) {
 		if err := d.SetMediaSession(nil); err != nil && !errors.Is(err, platform.ErrUnsupported) {
 			s.t.Errorf("SetMediaSession(nil) = %v", err)
 		}
-		// The trash: only paths that never reach the OS's trash.
+		// The trash: only paths that never reach the OS's trash (and no
+		// folder made for them: a page has no file system).
 		if err := d.MoveToTrash("dev.telaui.relative"); !errors.Is(err, fs.ErrInvalid) {
 			s.t.Errorf("MoveToTrash of a relative path = %v, want fs.ErrInvalid", err)
 		}
-		if err := d.MoveToTrash(filepath.Join(s.t.TempDir(), "missing")); !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, platform.ErrUnsupported) {
+		if err := d.MoveToTrash(filepath.Join(os.TempDir(), "dev.telaui.missing", "missing")); !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, platform.ErrUnsupported) {
 			s.t.Errorf("MoveToTrash of a missing file = %v, want fs.ErrNotExist or ErrUnsupported", err)
 		}
 		a := d.Associations()
@@ -1147,5 +1150,60 @@ func testClipboardData(s *session) {
 		if string(html) != "<b>tela ✓</b>" || !slices.Contains(types, platform.MIMEHTML) || !slices.Contains(types, platform.MIMEText) {
 			s.t.Errorf("clipboard round trip: types %q, HTML %q", types, html)
 		}
+	}
+}
+
+// testHistory checks a backend with a history (platform.HistoryBackend):
+// pushed and replaced entries, and a move that arrives as a HistoryEvent
+// before what was pushed after it. The others pass.
+func testHistory(s *session) {
+	hb, ok := s.b.(platform.HistoryBackend)
+	if !ok || hb.History() == nil {
+		s.t.Log("the backend has no history")
+		s.run(s.b.Quit, func(platform.Window, platform.Event) {}) // which closes it
+		return
+	}
+	h := hb.History()
+	start, at := h.Entries()
+	if len(start) == 0 || at < 0 || at >= len(start) {
+		s.t.Fatalf("Entries = %q at %d", start, at)
+	}
+	arrived := false
+	s.run(func() {
+		s.expectPanic("History.Push without a slash", func() { h.Push("notes") })
+		s.expectPanic("History.Replace with a host", func() { h.Replace("//host/x") })
+		s.newWindow(platform.WindowOptions{})
+		h.Push("/tela?q=1#a")
+		h.Push("/tela/2")
+		h.Replace("/tela/3")
+		if es, i := h.Entries(); i != at+2 || len(es) != at+3 || es[at+1] != "/tela?q=1#a" || es[at+2] != "/tela/3" {
+			s.t.Errorf("entries %q at %d after two pushes from %d", es, i, at)
+		}
+		h.Go(-1)
+		h.Push("/tela/4")
+	}, func(w platform.Window, e platform.Event) {
+		switch e := e.(type) {
+		case platform.FrameEvent:
+			s.present(w, opaqueBlue)
+		case platform.HistoryEvent:
+			if arrived {
+				s.t.Errorf("a second HistoryEvent %v", e)
+			}
+			arrived = true
+			if e.Location != "/tela?q=1#a" || e.Index != at+1 {
+				s.t.Errorf("HistoryEvent %+v, want the entry before, at %d", e, at+1)
+			}
+			s.b.Wake()
+		case platform.WakeEvent:
+			if arrived {
+				if es, i := h.Entries(); i != at+2 || es[i] != "/tela/4" {
+					s.t.Errorf("entries %q at %d: a Push after Go runs after the move", es, i)
+				}
+				s.b.Quit()
+			}
+		}
+	})
+	if !arrived {
+		s.t.Error("Go(-1) sent no HistoryEvent")
 	}
 }

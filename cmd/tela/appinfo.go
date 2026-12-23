@@ -54,6 +54,12 @@ type appSource struct {
 	Schemes                          []string
 	FileTypes                        []tela.FileType
 	Services                         tela.Services
+	// What the page of a web build shows until the first frame: RootClass,
+	// the name of the ColorScheme ("Light", "Dark" or ""), and whether the
+	// App has a Theme or ClassAliases, which are not read. A RootClass or
+	// a ColorScheme that is not constant counts as missing.
+	RootClass, Scheme string
+	Themed            bool
 	// Errs says, by the name of the field, which of them are there but
 	// cannot be read without running the program (not constants). They are
 	// reported when the build needs the field, never guessed.
@@ -155,6 +161,17 @@ func readAppSource(target listedPackage, deps map[string]listedPackage) (appSour
 	out.ID, out.IDErr = s.stringField(lit, "AppID")
 	out.Title, out.TitleErr = s.stringField(lit, "Title")
 	s.readDeclaration(lit, &out)
+	out.RootClass, _ = s.stringField(lit, "RootClass")
+	if e, ok := fieldExpr(lit, "ColorScheme"); ok {
+		if name, _ := s.telaName(e); name == "Light" || name == "Dark" {
+			out.Scheme = name
+		}
+	}
+	for _, f := range []string{"Theme", "ClassAliases"} {
+		if e, ok := fieldExpr(lit, f); ok && !isNil(e) {
+			out.Themed = true
+		}
+	}
 	return out, nil
 }
 

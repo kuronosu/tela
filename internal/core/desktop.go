@@ -27,6 +27,7 @@ type hostDesktop struct {
 	winListeners []*winListener // desktop13.go
 	winWatchers  []*windowWatch // desktop15.go
 	local        map[any]any
+	history      *pageHistory // the component that has the page's (history.go)
 }
 
 type appListener struct {
@@ -123,8 +124,8 @@ func (d Desktop) PlatformWindow(w WindowHandle) platform.Window {
 
 // Listen calls f with every app-scoped event of the backend
 // (platform.NotificationEvent, TrayEvent, ShortcutEvent, AppMenuEvent,
-// ShortcutStatusEvent, LaunchEvent, MediaSessionEvent), on the UI thread,
-// until stop is called. The listeners run in the order they were added;
+// ShortcutStatusEvent, LaunchEvent, MediaSessionEvent, HistoryEvent), on the
+// UI thread, until stop is called. The listeners run in the order they were added;
 // one added or stopped while an event is delivered takes effect with the
 // next event.
 func (d Desktop) Listen(f func(platform.Event)) (stop func()) {
