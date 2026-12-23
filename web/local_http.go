@@ -40,6 +40,13 @@ func withExchange(ctx context.Context, x *exchange) context.Context {
 	return context.WithValue(ctx, exchangeKey{}, x)
 }
 
+// answering reports whether ctx is that of a handler, or of a page that a server
+// makes: what goes wrong is then for this program's log.
+func answering(ctx context.Context) bool {
+	_, ok := ctx.Value(exchangeKey{}).(*exchange)
+	return ok
+}
+
 func exchangeOf(ctx context.Context, who string) *exchange {
 	x, ok := ctx.Value(exchangeKey{}).(*exchange)
 	if !ok {

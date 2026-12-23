@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
+	"net/url"
 	"strings"
 	"sync"
 )
@@ -71,6 +72,9 @@ func transport(ctx context.Context, r *request) (*response, error) {
 	}
 	resp, err := c.Do(req)
 	if err != nil {
+		if u, ok := errors.AsType[*url.Error](err); ok {
+			u.URL, _, _ = strings.Cut(u.URL, "?") // what is asked is not for a log
+		}
 		return nil, err
 	}
 	return &response{status: resp.StatusCode, header: resp.Header.Get, body: resp.Body}, nil

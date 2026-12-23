@@ -80,7 +80,7 @@ func Fetch(ctx context.Context, rawURL string, init ...RequestInit) (*Response, 
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
-		return nil, unreached(err)
+		return nil, unreached(ctx, err)
 	}
 	return &Response{Status: resp.status, Body: resp.body, header: resp.header}, nil
 }

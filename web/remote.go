@@ -164,7 +164,7 @@ func (d *decl) once(ctx context.Context, r *request) ([]byte, error) {
 		return nil, failed(ctx, err)
 	}
 	defer resp.body.Close()
-	if err := d.answered(resp, r, jsonType); err != nil {
+	if err := d.answered(ctx, resp, r, jsonType); err != nil {
 		return nil, err
 	}
 	out, err := readAll(resp)
@@ -182,31 +182,45 @@ func failed(ctx context.Context, err error) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	}
-	return unreached(err)
+	return unreached(ctx, err)
 }
 
 // unreached is an Unavailable error for want of an answer.
-func unreached(cause error) error {
-	e := &Error{Code: Unavailable, Message: Unavailable.Error()}
-	if core.DevNow() {
-		// "connection refused", "Failed to fetch": of no use to a user.
-		e.Message += " (" + cause.Error() + ")"
-	}
-	return &unreachable{e, cause}
+func unreached(ctx context.Context, cause error) error {
+	// "connection refused", "Failed to fetch": of no use to a user.
+	return remoteErrorOf(ctx, Unavailable, cause, core.DevNow())
 }
 
-// unreachable is an Unavailable error with what the network said, which is this
-// side's to know.
-type unreachable struct {
+// remoteError is a failure to talk to a server. The *Error in its chain, which
+// goes to whoever called a handler, says no more than its code: the cause may
+// name computers and paths that are nobody's business.
+type remoteError struct {
 	e     *Error
 	cause error
+	says  bool // Error has the cause too
 }
 
-func (u *unreachable) Error() string   { return u.e.Error() }
-func (u *unreachable) Unwrap() []error { return []error{u.e, u.cause} }
+// remoteErrorOf says the cause to the user of this program, if tell; in a
+// handler, or in a page that a server makes, it goes to the log.
+func remoteErrorOf(ctx context.Context, code Code, cause error, tell bool) error {
+	if answering(ctx) {
+		tell = false
+		logWarn("web: "+code.Error(), "error", cause)
+	}
+	return &remoteError{&Error{Code: code, Message: code.Error()}, cause, tell}
+}
+
+func (r *remoteError) Error() string {
+	if r.says {
+		return r.e.Error() + " (" + r.cause.Error() + ")"
+	}
+	return r.e.Error()
+}
+
+func (r *remoteError) Unwrap() []error { return []error{r.e, r.cause} }
 
 // answered returns the error that an answer is, nil for a result of type want.
-func (d *decl) answered(resp *response, r *request, want string) error {
+func (d *decl) answered(ctx context.Context, resp *response, r *request, want string) error {
 	ctype, _, _ := strings.Cut(resp.header("Content-Type"), ";")
 	if resp.status == 200 && ctype == want {
 		return nil
@@ -222,15 +236,18 @@ func (d *decl) answered(resp *response, r *request, want string) error {
 	}
 	code := codeOfStatus(resp.status)
 	where, _, _ := strings.Cut(r.url, "?")
+	var cause error
 	switch {
 	case resp.status >= 300 && resp.status < 400:
-		return Errorf(Unimplemented, "%s sends to another URL, %s; give the final one to web.SetServer", where, resp.header("Location"))
+		cause = fmt.Errorf("%s sends to another URL, %s; give the final one to web.SetServer", where, resp.header("Location"))
 	case resp.status < 300:
-		return Errorf(Unimplemented, "%s answered %q and not a result: web.Handler does not serve that URL", where, ctype)
+		cause = fmt.Errorf("%s answered %q and not a result: web.Handler does not serve that URL", where, ctype)
 	case code == Unimplemented:
-		return Errorf(code, "%s answered %d: web.Handler does not serve that URL", where, resp.status)
+		cause = fmt.Errorf("%s answered %d: web.Handler does not serve that URL", where, resp.status)
+	default:
+		return &Error{Code: code, Message: code.Error()}
 	}
-	return &Error{Code: code, Message: code.Error()}
+	return remoteErrorOf(ctx, Unimplemented, cause, true)
 }
 
 // remoteStream listens to a Stream of the server at base until it ends (nil),
@@ -245,7 +262,7 @@ func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got f
 	defer watch.Stop()
 	lost := func(err error) error {
 		if quiet.Load() {
-			return unreached(errors.New("the server went silent"))
+			return unreached(ctx, errors.New("the server went silent"))
 		}
 		return failed(ctx, err)
 	}
@@ -257,7 +274,7 @@ func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got f
 		return lost(err)
 	}
 	defer resp.body.Close()
-	if err := d.answered(resp, &r, streamType); err != nil {
+	if err := d.answered(ctx, resp, &r, streamType); err != nil {
 		return err
 	}
 	lines := bufio.NewReaderSize(resp.body, 4096)
