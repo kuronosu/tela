@@ -1,0 +1,367 @@
+package web
+
+import (
+	"math"
+	"syscall/js"
+
+	"github.com/kuronosu/tela/internal/platform"
+)
+
+// pointers is the pointer input of a window.
+type pointers struct {
+	ls listeners // of the canvas
+	// buttons are the ones held by the mouse, or the pen: the DOM sends
+	// pointerdown for the first only, and pointermove for the others.
+	buttons map[int]platform.Buttons
+	shown   platform.Cursor
+	// caption is a press in a caption or resize region: the frame's.
+	caption   bool
+	captionAt platform.Point
+	sideUsed  bool
+}
+
+// listenInput follows the window's input.
+func (w *Window) listenInput() {
+	w.listenCanvas()
+	w.ls.on(w.host, "keydown", w.keyDown)
+	w.ls.on(w.host, "keyup", w.keyUp)
+	w.ls.on(w.host, "focusin", func(js.Value) { w.setFocused(true); w.b.pump() })
+	w.ls.on(w.host, "focusout", func(e js.Value) {
+		to := e.Get("relatedTarget")
+		if to.Truthy() && w.host.Call("contains", to).Bool() {
+			return
+		}
+		w.b.page.stops(true)
+		if r, ok := w.b.handler.(InputReporter); ok && w.focused && document.Call("hasFocus").Bool() &&
+			!(to.Truthy() && w.b.page.root.Call("contains", to).Bool()) {
+			w.b.loop.Post(func() { r.FocusLeft(w) })
+		}
+		w.setFocused(false)
+		w.b.pump()
+	})
+}
+
+// listenCanvas follows the pointer over the window's canvas.
+func (w *Window) listenCanvas() {
+	p := &w.ptr
+	p.ls.release()
+	p.buttons = map[int]platform.Buttons{}
+	p.shown = platform.CursorDefault
+	c := w.canvas
+	p.ls.on(c, "pointerdown", w.pointerDown)
+	p.ls.on(c, "pointermove", w.pointerMove)
+	p.ls.on(c, "pointerup", func(e js.Value) { w.pointerUp(e) })
+	p.ls.on(c, "pointercancel", func(e js.Value) {
+		delete(p.buttons, e.Get("pointerId").Int())
+		w.f.end()
+		if p.caption {
+			p.caption = false
+			return
+		}
+		w.pointer(e, platform.PointerCancel, platform.ButtonNone, 0)
+		w.b.pump()
+	})
+	// A finger is over the window only while it is down, which its down and
+	// up say.
+	p.ls.on(c, "pointerenter", func(e js.Value) {
+		if e.Get("pointerType").String() == "touch" {
+			return
+		}
+		w.pointer(e, platform.PointerEnter, platform.ButtonNone, domButtons(e))
+		w.b.pump()
+	})
+	p.ls.on(c, "pointerleave", func(e js.Value) {
+		if e.Get("pointerType").String() == "touch" {
+			return
+		}
+		w.pointer(e, platform.PointerLeave, platform.ButtonNone, 0)
+		w.b.pump()
+	})
+	// The browser moves the focus and starts a selection at a mousedown,
+	// which a touch sends after its pointerup too; the window has moved
+	// the focus itself.
+	p.ls.on(c, "mousedown", func(e js.Value) { e.Call("preventDefault") })
+	p.ls.on(c, "mouseup", func(e js.Value) {
+		if e.Get("button").Int() >= 3 && p.sideUsed {
+			e.Call("preventDefault") // the browser goes back or forward here
+		}
+	})
+	p.ls.on(c, "contextmenu", func(e js.Value) { e.Call("preventDefault") })
+	p.ls.on(c, "wheel", w.wheel)
+}
+
+// domButtons is the set of held buttons, whose bits are platform.Buttons'.
+func domButtons(e js.Value) platform.Buttons { return platform.Buttons(e.Get("buttons").Int() & 31) }
+
+// domButton maps MouseEvent.button.
+func domButton(n int) platform.PointerButton {
+	switch n {
+	case 0:
+		return platform.ButtonPrimary
+	case 1:
+		return platform.ButtonMiddle
+	case 2:
+		return platform.ButtonSecondary
+	case 3:
+		return platform.ButtonBack
+	case 4:
+		return platform.ButtonForward
+	}
+	return platform.ButtonNone
+}
+
+func eventMods(e js.Value) platform.Modifiers {
+	return domMods(e.Get("shiftKey").Bool(), e.Get("ctrlKey").Bool(), e.Get("altKey").Bool(), e.Get("metaKey").Bool(),
+		e.Get("getModifierState").Truthy() && e.Call("getModifierState", "AltGraph").Bool())
+}
+
+// pointer queues a pointer event.
+func (w *Window) pointer(e js.Value, a platform.PointerAction, b platform.PointerButton, held platform.Buttons) {
+	ev := platform.PointerEvent{Action: a, Button: b, Buttons: held, Pos: eventPoint(e, "offsetX", "offsetY"),
+		Mods: eventMods(e), Time: w.b.eventTime(e)}
+	switch e.Get("pointerType").String() {
+	case "touch":
+		ev.Kind, ev.ID = platform.PointerTouch, platform.PointerID(e.Get("pointerId").Int())
+	case "pen":
+		ev.Kind, ev.ID = platform.PointerPen, platform.PointerID(e.Get("pointerId").Int())
+	}
+	w.b.loop.QueuePointer(w, ev)
+}
+
+func (w *Window) pointerDown(e js.Value) {
+	p := &w.ptr
+	id := e.Get("pointerId").Int()
+	btn, held := domButton(e.Get("button").Int()), domButtons(e)
+	at := eventPoint(e, "offsetX", "offsetY")
+	w.takeFocus()
+	if w.framePress(e, at, btn) {
+		w.b.pump()
+		return
+	}
+	p.buttons[id] = held
+	// A touch is captured by its target already.
+	_ = try(func() { w.canvas.Call("setPointerCapture", id) })
+	w.pointer(e, platform.PointerDown, btn, held)
+	w.b.pump()
+}
+
+func (w *Window) pointerMove(e js.Value) {
+	p := &w.ptr
+	if p.caption {
+		w.f.dragTo(e)
+		return
+	}
+	id, held := e.Get("pointerId").Int(), domButtons(e)
+	was := p.buttons[id]
+	if was == held {
+		if held == 0 {
+			w.showCursor(w.cursorAt(eventPoint(e, "offsetX", "offsetY")))
+		}
+		w.pointer(e, platform.PointerMove, platform.ButtonNone, held)
+		w.b.pump()
+		return
+	}
+	// Another button went down or up while one is held.
+	p.buttons[id] = held
+	for b := platform.ButtonPrimary; b <= platform.ButtonForward; b++ {
+		switch m := b.Mask(); {
+		case held&m != 0 && was&m == 0:
+			was |= m
+			w.pointer(e, platform.PointerDown, b, was)
+		case held&m == 0 && was&m != 0:
+			was &^= m
+			w.pointer(e, platform.PointerUp, b, was)
+		}
+	}
+	w.b.pump()
+	p.sideUsed = w.b.used(true)
+}
+
+func (w *Window) pointerUp(e js.Value) {
+	p := &w.ptr
+	id := e.Get("pointerId").Int()
+	if p.caption {
+		p.caption = false
+		at := eventPoint(e, "offsetX", "offsetY")
+		if w.f != nil {
+			w.f.drag.on = false
+		}
+		if dx, dy := at.X-p.captionAt.X, at.Y-p.captionAt.Y; w.f == nil && dx*dx+dy*dy <= platform.CaptionDragThreshold*platform.CaptionDragThreshold ||
+			w.f != nil && !w.f.moved {
+			w.b.loop.Enqueue(w, platform.CaptionClickEvent{Pos: at, Time: w.b.eventTime(e)})
+		}
+		w.b.pump()
+		return
+	}
+	held := domButtons(e)
+	if _, pressed := p.buttons[id]; !pressed {
+		return // its press was the frame's
+	}
+	delete(p.buttons, id)
+	w.pointer(e, platform.PointerUp, domButton(e.Get("button").Int()), held)
+	w.b.pump()
+	p.sideUsed = w.b.used(true)
+	if e.Get("pointerType").String() == "touch" {
+		w.text.showKeyboard()
+	}
+}
+
+// framePress takes a press that is the window's frame's: in a caption or
+// resize region of the app, or on the edge of a frameless window.
+func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerButton) bool {
+	p := &w.ptr
+	edge := w.resizeEdge(at)
+	kind := platform.HitTest(w.regions, at)
+	if edge == 0 && kind != platform.HitCaption || edge != 0 && btn != platform.ButtonPrimary {
+		return false
+	}
+	p.caption, p.captionAt = true, at
+	if btn != platform.ButtonPrimary {
+		return true
+	}
+	if w.f == nil {
+		return true // the page's window does not move
+	}
+	w.f.moved = false
+	if edge == 0 && w.f.clicks.Press(w.b.eventTime(e), at, w.b.settings.now) {
+		w.f.moved = true // the second click is no caption click
+		w.f.toggleMaximized()
+		return true
+	}
+	w.f.startDrag(e, w.canvas, edge)
+	return true
+}
+
+// resizeEdge returns the edge a press at p resizes, 0 for none: the band of
+// a frameless window, or the app's own handles.
+func (w *Window) resizeEdge(p platform.Point) platform.Edge {
+	if w.f == nil || w.opts.FixedSize || w.f.maximized {
+		return 0
+	}
+	if w.opts.Frameless && !w.opts.Transparent {
+		if e := platform.ResizeEdge(p, w.Metrics().Size); e != 0 {
+			return e
+		}
+	}
+	return platform.HitEdge(w.regions, p)
+}
+
+// cursorAt is the cursor at p: the app's, or that of a resize.
+func (w *Window) cursorAt(p platform.Point) platform.Cursor {
+	if e := w.resizeEdge(p); e != 0 {
+		return e.Cursor()
+	}
+	return w.cursor
+}
+
+// wheel gives the scroll to the app, and leaves it to the page when the app
+// has nothing that scrolls. With Ctrl it is the page's zoom, a trackpad's
+// pinch included.
+func (w *Window) wheel(e js.Value) {
+	if e.Get("ctrlKey").Bool() {
+		return
+	}
+	size := w.Metrics().Size
+	// The mode first: see domWheel.split.
+	d := domWheel{Mode: e.Get("deltaMode").Int(), PageW: size.W, PageH: size.H}
+	d.DX, d.DY = e.Get("deltaX").Float(), e.Get("deltaY").Float()
+	d.LegacyX, d.LegacyY = number(e.Get("wheelDeltaX"), math.NaN()), number(e.Get("wheelDeltaY"), math.NaN())
+	ev := platform.ScrollEvent{Pos: eventPoint(e, "offsetX", "offsetY"), Mods: eventMods(e), Time: w.b.eventTime(e)}
+	ev.Steps, ev.Delta = d.split()
+	w.b.loop.Enqueue(w, ev)
+	w.b.pump()
+	if w.b.used(true) {
+		e.Call("preventDefault")
+	}
+}
+
+// readKey reads a KeyboardEvent.
+func readKey(e js.Value) domKey {
+	str := func(name string) string {
+		if v := e.Get(name); v.Type() == js.TypeString {
+			return v.String()
+		}
+		return "" // autofill sends events without a key
+	}
+	return domKey{Code: str("code"), Key: str("key"), KeyCode: int(number(e.Get("keyCode"), 0)), Composing: e.Get("isComposing").Truthy(),
+		Shift: e.Get("shiftKey").Truthy(), Ctrl: e.Get("ctrlKey").Truthy(), Alt: e.Get("altKey").Truthy(), Meta: e.Get("metaKey").Truthy(),
+		AltGraph: e.Get("getModifierState").Truthy() && e.Call("getModifierState", "AltGraph").Bool()}
+}
+
+func (w *Window) keyDown(e js.Value) {
+	k := readKey(e)
+	w.text.left = false
+	if k.ime() || k.Key == "" {
+		return // its text comes from the text field
+	}
+	w.b.page.stops(true)
+	ev := k.event(platform.KeyPress, e.Get("repeat").Truthy())
+	ev.Time = w.b.eventTime(e)
+	paste := pasteKey(ev, w.b.flavor)
+	if paste {
+		w.b.clip.expectPaste()
+	}
+	if w.key(ev) {
+		w.b.pump()
+	}
+	switch {
+	case paste && w.b.clip.pasting():
+		// The paste event that follows carries the data.
+	case w.b.used(keepsWithoutReporter(ev)):
+		e.Call("preventDefault")
+	case ev.Key == platform.KeyTab && ev.Mods&^platform.ModShift == 0:
+		// The browser goes to what follows the app in the page.
+		w.b.page.stops(false)
+	default:
+		// The app left the key, so what the browser does with it in the
+		// hidden input is not the app's either.
+		w.text.left = true
+	}
+}
+
+func (w *Window) keyUp(e js.Value) {
+	k := readKey(e)
+	if k.Key == "" {
+		return
+	}
+	ev := k.event(platform.KeyRelease, false)
+	ev.Time = w.b.eventTime(e)
+	sent := w.key(ev)
+	if ev.Key == platform.KeyMeta && w.b.flavor == platform.FlavorMac {
+		// macOS sends browsers no release of the keys pressed with
+		// Command.
+		for _, r := range w.held.ReleaseAll(ev.Time) {
+			if isModifier(r.Key) {
+				r.Action, r.Synthetic = platform.KeyPress, false
+				w.held.Accept(r) // still held
+				continue
+			}
+			w.b.loop.Enqueue(w, r)
+			sent = true
+		}
+	}
+	if sent {
+		w.b.pump()
+	}
+}
+
+// key queues a key event if the contract allows it, and reports whether it
+// did.
+func (w *Window) key(ev platform.KeyEvent) bool {
+	if !w.held.Accept(ev) {
+		return false
+	}
+	w.b.loop.Enqueue(w, ev)
+	return true
+}
+
+// press sends the app a key that has no KeyboardEvent, down and up.
+func (w *Window) press(code platform.KeyCode, key platform.Key, mods platform.Modifiers) {
+	ev := platform.KeyEvent{Action: platform.KeyPress, Code: code, Key: key, Location: code.Location(), Mods: mods, Time: w.b.Now()}
+	if !key.IsNamed() {
+		ev.Text = string(key)
+	}
+	w.b.loop.Enqueue(w, ev)
+	ev.Action, ev.Text = platform.KeyRelease, ""
+	w.b.loop.Enqueue(w, ev)
+}

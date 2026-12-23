@@ -1,0 +1,115 @@
+// Package web is Tela's backend for a browser (GOOS=js, GOARCH=wasm;
+// ADR-350). The app draws on a canvas; the DOM is used only for what a
+// canvas cannot do: a hidden text field, which input methods, touch
+// keyboards and password managers type into, and a hidden tree of ARIA
+// elements for assistive technology. The files without a js suffix hold the
+// logic that needs no browser, tested on the host.
+//
+// # The page
+//
+// The app fills one element of the page: the one with the ID "tela", or one
+// made in the body that covers the viewport when the page has none. A page
+// sets globalThis.telaOptions before it starts the program to choose
+// another ({element: an element or its ID}), which lets a page hold
+// several apps, and to keep the app away from the address
+// ({history: false}). The element's size is the main window's; an element
+// without a height gets the viewport's. What it holds already, such as the
+// screen rendered ahead as HTML, shows until the first frame takes its place.
+//
+// # Loop
+//
+// Run blocks its goroutine on a channel, and the browser's event loop runs
+// while every goroutine waits. An event listener queues its event, wakes
+// Run and waits until the loop has delivered it, drawn what is due and
+// blocked again: all inside the browser's callback, so that
+// preventDefault can depend on what the app did, and calls that need the
+// user's gesture (opening a tab, the clipboard, the touch keyboard, going
+// fullscreen) are made during it. A listener that the app's own calls
+// trigger (moving the focus) only queues.
+//
+// Frames are paced by requestAnimationFrame: one is requested only while a
+// window waits for a frame that is not due yet, so an idle page has no
+// animation frame, no timer and no work. A page in a hidden tab gets no
+// frames: its windows report WindowState.Suspended.
+//
+// # Canvas
+//
+// A window's canvas has exactly the device pixels its element covers
+// (ResizeObserver's device-pixel-content-box; rounded from CSS pixels in
+// Safari), and its scale is devicePixelRatio, which the page's zoom
+// changes. Present copies the damaged pixels once into the program's one
+// staging array in JavaScript and puts them on the canvas (canvas_js.go).
+// The presenter interface is the seam for another kind of context: a canvas
+// has one context type for its life, so a window takes a new canvas when
+// the presenter changes.
+//
+// # Input the app does not use
+//
+// The browser keeps what the app has no use for. After a key press, a wheel
+// event or a side button of the mouse, the listener asks the handler
+// ([InputReporter]) whether the app used it, and calls preventDefault only
+// then: a shortcut is the app's when a handler called PreventDefault, a
+// text field took it or it had a default action, and otherwise Ctrl+R, F5,
+// F12, Ctrl+L, Ctrl+F or Alt+Left do what they do in every page. Keys
+// the browser reserves (Ctrl+T, Ctrl+N, Ctrl+W) never reach the page. The
+// wheel scrolls the page around the app when nothing in it scrolls that way,
+// and with Ctrl it zooms the page: the app does not hear it. Tab past the
+// app's last tab stop, and Shift+Tab before the first, go on with the page
+// and the browser's own controls (WCAG 2.1.2, no keyboard trap). The context
+// menu is suppressed over the canvas only.
+//
+// Without a reporter, the listener keeps the keys without Ctrl, Alt or Meta
+// but the function keys and Tab, and every wheel event.
+//
+// # Text
+//
+// While a text field has focus, the DOM focus is on a hidden input (a
+// textarea for several lines) placed at the caret, which mirrors the text
+// around it, so that touch keyboards correct and predict. A key press that
+// has text goes to the app as a KeyEvent, as on every backend, and does not
+// reach the element. What an input method, a touch keyboard, dictation, a
+// password manager or the browser's menu writes in the element is found by
+// comparing its text before and after (ime.go), and arrives as IMEEvents.
+//
+// # Clipboard
+//
+// Ctrl+V is not prevented when the app asks for the clipboard while it
+// handles the key: the browser's paste event that follows carries the data
+// and answers it, without the permission prompt of
+// navigator.clipboard.read, which is what a paste from the app's own menu
+// uses. The browser's own Copy, Cut and Paste commands reach the app as the
+// keys they stand for.
+//
+// # Windows
+//
+// The main window is the element. The others float inside it, in a frame
+// with a title bar, movable and resizable; a frameless one has no frame and
+// moves by its caption regions. They cannot leave the page.
+//
+// # Accessibility
+//
+// See access.go for the tree and when it starts.
+//
+// # What a browser lacks
+//
+// Trays, global shortcuts, secrets, native menus, the trash, associations
+// and start at login answer platform.ErrUnsupported, and so do file dialogs
+// for now. Print shows the browser's dialog, which does not say whether the
+// user printed.
+package web
+
+import "github.com/kuronosu/tela/internal/platform"
+
+// InputReporter is implemented by a platform.Handler that shares its page
+// with the browser and with what is around the app (core.Host does).
+type InputReporter interface {
+	// InputUsed reports whether the app used the last key press, wheel
+	// event or release of a side button it was given: the browser runs its
+	// own action for the ones it did not.
+	InputUsed() bool
+	// FocusLeft says that the keyboard focus goes from w to another element
+	// of the page, before the FocusEvent. Nothing in the window keeps the
+	// focus to have it back, as it does when the browser itself loses it:
+	// Tab comes in at the first or the last tab stop.
+	FocusLeft(w platform.Window)
+}

@@ -1,0 +1,595 @@
+//go:build !js
+
+package web
+
+import (
+	"bytes"
+	"fmt"
+	"image/png"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela/internal/testutil/chromium"
+)
+
+// The live tests run programs in a headless Chromium, with TELA_LIVE=1 and a
+// chromium in PATH. Run them with -count=1: the go command does not know that
+// they depend on the files built for the browser.
+//
+//	TELA_LIVE=1 CGO_ENABLED=0 go test -count=1 -run Live ./internal/platform/web
+
+func live(t *testing.T) {
+	t.Helper()
+	if os.Getenv("TELA_LIVE") != "1" {
+		t.Skip("set TELA_LIVE=1 to run in a Chromium")
+	}
+}
+
+// buildWasm runs the go command with args for the browser and returns the
+// program it wrote.
+func buildWasm(t *testing.T, args ...string) []byte {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "app.wasm")
+	args = append(args[:1:1], append([]string{"-o", out}, args[1:]...)...)
+	cmd := exec.Command("go", args...)
+	cmd.Env = append(os.Environ(), "GOOS=js", "GOARCH=wasm", "CGO_ENABLED=0")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go %s: %v\n%s", strings.Join(args, " "), err, b)
+	}
+	b, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// site returns the files of a page with the program, whose <head> gets head
+// and whose program gets the arguments argv, a JavaScript array.
+func sitePage(t *testing.T, wasm []byte, head, body, argv string) (map[string][]byte, []byte) {
+	t.Helper()
+	root, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	support, err := os.ReadFile(filepath.Join(strings.TrimSpace(string(root)), "lib", "wasm", "wasm_exec.js"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	index := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>test</title>` + head + `
+<style>html,body{margin:0;height:100%}</style></head><body>` + body + `
+<script src="/wasm_exec.js"></script><script>
+window.rafs = 0; window.timers = 0
+const raf = window.requestAnimationFrame, st = window.setTimeout
+window.requestAnimationFrame = f => { rafs++; return raf.call(window, f) }
+window.setTimeout = (f, ms, ...a) => { timers++; return st.call(window, f, ms, ...a) }
+const go = new Go(); go.argv = ` + argv + `
+go.exit = code => { window.exitCode = code }
+WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => { window.started = performance.now(); return go.run(r.instance) })
+</script></body></html>`
+	return map[string][]byte{"app.wasm": wasm, "wasm_exec.js": support}, []byte(index)
+}
+
+func TestLiveConformance(t *testing.T) {
+	live(t)
+	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=TestConformance"]`)
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(chromium.Serve(t, files, index))
+	p.Wait("window.exitCode !== undefined", 90*time.Second)
+	out := strings.Join(p.Console(), "\n")
+	var code int
+	p.Eval("window.exitCode", &code)
+	if code != 0 || !strings.Contains(out, "--- PASS: TestConformance") {
+		t.Errorf("exit code %d\n%s\n%q", code, out, p.Errors())
+	}
+	t.Log(out)
+}
+
+var appWasm []byte
+
+// testApp builds testdata/app, once.
+func testApp(t *testing.T) []byte {
+	t.Helper()
+	live(t)
+	if appWasm == nil {
+		appWasm = buildWasm(t, "build", "./testdata/app")
+	}
+	return appWasm
+}
+
+// ready waits for the app's elements.
+func (a app) ready() {
+	a.t.Helper()
+	a.Wait(`window.exitCode !== undefined || document.querySelector("[aria-label=pad]")`, 20*time.Second)
+	if a.Eval("window.exitCode ?? -1", &a.code); a.code != -1 {
+		a.t.Fatalf("the app ended with code %d\n%s", a.code, strings.Join(a.Console(), "\n"))
+	}
+}
+
+// app is a page that runs testdata/app.
+type app struct {
+	*chromium.Page
+	t    *testing.T
+	code int
+}
+
+func launchApp(t *testing.T, o chromium.Options, path string) app {
+	t.Helper()
+	files, index := sitePage(t, testApp(t), "", "", `["app"]`)
+	if o.Scale > 1 {
+		o.Flags = append(o.Flags, fmt.Sprintf("--force-device-scale-factor=%g", o.Scale))
+	}
+	p := chromium.Launch(t, o)
+	p.Open(chromium.Serve(t, files, index) + path)
+	a := app{Page: p, t: t}
+	a.ready()
+	t.Cleanup(func() {
+		if es := p.Errors(); len(es) > 0 {
+			t.Errorf("the page threw %q", es)
+		}
+	})
+	return a
+}
+
+// accessDelayForTests is more than the time the elements may be behind the
+// app (accessDelay in access_js.go).
+const accessDelayForTests = 130 * time.Millisecond
+
+// at returns the middle of the element with an accessible name.
+func (a app) at(name string) (x, y float64) {
+	a.t.Helper()
+	time.Sleep(accessDelayForTests)
+	var r struct{ X, Y float64 }
+	a.Eval(`(() => { const e = [...document.querySelectorAll("#tela-root [id]")].findLast(e => e.getAttribute("aria-label") === `+quote(name)+` || e.textContent === `+quote(name)+`)
+		if (!e) throw new Error("no element " + `+quote(name)+`)
+		const r = e.getBoundingClientRect(); return {X: r.x + r.width/2, Y: r.y + r.height/2} })()`, &r)
+	return r.X, r.Y
+}
+
+func quote(s string) string { return strconv.Quote(s) }
+
+func (a app) click(name string) { a.t.Helper(); a.Click(a.at(name)) }
+
+func (a app) wait(cond string) { a.t.Helper(); a.Wait(cond, 5*time.Second) }
+
+// log returns what the app wrote since the last call.
+func (a app) log() []string {
+	a.t.Helper()
+	var l []string
+	a.Eval("log.splice(0)", &l)
+	return l
+}
+
+func (a app) expect(js, want string) {
+	a.t.Helper()
+	var got string
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		if a.Eval("String("+js+")", &got); got == want {
+			return
+		}
+		if time.Now().After(deadline) {
+			a.t.Errorf("%s = %q, want %q (log %q)", js, got, want, a.log())
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestLivePointer(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	x, y := a.at("pad")
+	a.log()
+	a.Move(x, y)
+	a.Down(x, y, "left")
+	a.Move(x+5, y+5)
+	a.Up(x+5, y+5, "left")
+	got := strings.Join(a.log(), " | ")
+	if want := "down mouse 1 120,48 | move mouse 125,53 | up mouse 1 125,53"; got != want {
+		t.Errorf("a drag gave\n%s, want\n%s", got, want)
+	}
+	// A second button while one is held is a move, as in the DOM.
+	a.Down(x, y, "right")
+	a.Down(x, y, "left")
+	a.Up(x, y, "right")
+	a.Up(x, y, "left")
+	if got, want := strings.Join(a.log(), " | "), "down mouse 2 120,48 | move mouse 120,48 | move mouse 120,48 | up mouse 1 120,48"; got != want {
+		t.Errorf("two buttons gave\n%s, want\n%s", got, want)
+	}
+	a.click("Count 0")
+	a.expect("state.count", "1")
+	// A drag goes on outside the element.
+	x, y = a.at("volume")
+	a.Move(x, y)
+	a.Down(x, y, "left")
+	a.Move(x+100, y+300)
+	a.expect("state.volume", "100")
+	a.Move(5, y+300)
+	a.expect("state.volume", "0")
+	a.Up(5, y+300, "left")
+	a.Move(300, y)
+	a.expect("state.volume", "0")
+	// The cursor, and no menu of the browser's over the canvas.
+	a.expect(`document.querySelector("#tela-root canvas").dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}))`, "false")
+	a.expect(`document.body.dispatchEvent(new MouseEvent("contextmenu", {bubbles: true, cancelable: true}))`, "true")
+
+	// The wheel.
+	x, y = a.at("rows")
+	a.Eval(`window.wheels = []; addEventListener("wheel", e => wheels.push(e.defaultPrevented))`, nil)
+	a.Wheel(x, y, 0, 60, 0)
+	a.wait("state.scroll > 50")
+	a.wait("wheels.length == 1")
+	a.expect("wheels.join()", "true")
+	x, y = a.at("pad")
+	a.Eval("wheels.length = 0", nil)
+	a.Move(x, y)            // ends the list's hold on the wheel
+	a.Wheel(x, y, 0, 60, 0) // nothing scrolls here: the page's
+	a.wait("wheels.length == 1")
+	a.expect("wheels.join()", "false")
+	x, y = a.at("rows")
+	a.Eval("wheels.length = 0", nil)
+	a.Wheel(x, y, 0, 60, chromium.Ctrl) // the browser's zoom
+	a.wait("wheels.length == 1")
+	a.expect("wheels.join()", "false")
+}
+
+func TestLiveKeysAndText(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.click("name")
+	a.wait("document.activeElement.tagName == 'INPUT'")
+	a.Type("hello")
+	a.expect("state.name", "hello")
+	a.Press(chromium.Backspace, 0)
+	a.expect("state.name", "hell")
+	a.expect("document.activeElement.value", "hell")
+
+	// An input method composes in place, and commits once.
+	a.log()
+	a.Compose("に")
+	a.Compose("にほ")
+	a.Compose("日本")
+	a.wait("state.name == 'hell日本' || state.name == 'hell'")
+	a.Commit("日本")
+	a.expect("state.name", "hell日本")
+	a.expect("log.join()", "composed 日本")
+	a.Type("x")
+	a.expect("state.name", "hell日本x")
+	// A composition the user cancels leaves nothing.
+	a.Compose("か")
+	a.Compose("")
+	a.expect("state.name", "hell日本x")
+	// Text without keys, an emoji.
+	a.Commit("🎉")
+	a.expect("state.name", "hell日本x🎉")
+	a.Press(chromium.Backspace, 0)
+	a.expect("state.name", "hell日本x")
+	// Autocorrect replaces a word it reads in the field.
+	a.Eval(`(() => { const e = document.activeElement; e.setSelectionRange(0, 4); document.execCommand("insertText", false, "Hello") })()`, nil)
+	a.expect("state.name", "Hello日本x")
+	// A keyboard without keys deletes (Android).
+	a.Press(chromium.End, 0)
+	a.Eval(`document.execCommand("delete")`, nil)
+	a.expect("state.name", "Hello日本")
+
+	// Fields say what they hold.
+	a.click("email")
+	a.Type("me")
+	a.expect("state.email", "me")
+	a.expect("document.activeElement.inputMode", "email")
+	a.click("secret")
+	a.Type("abc")
+	a.expect("state.secret", "abc")
+	a.expect("document.activeElement.type", "password")
+	a.Press(chromium.Backspace, 0)
+	a.expect("state.secret", "ab")
+	a.Commit("cd")
+	a.expect("state.secret", "abcd")
+	a.click("note")
+	a.wait("document.activeElement.tagName == 'TEXTAREA'")
+	a.Type("a")
+	a.Press(chromium.Enter, 0)
+	a.Type("b")
+	a.expect("JSON.stringify(state.note)", `"a\nb"`)
+	a.Eval(`document.execCommand("insertLineBreak")`, nil) // Return on a touch keyboard
+	a.expect("JSON.stringify(state.note)", `"a\nb\n"`)
+
+	// Keys the app does not use are the browser's.
+	a.Eval(`window.keys = {}; addEventListener("keydown", e => { keys[e.key] = e.defaultPrevented; e.preventDefault() })`, nil)
+	a.Press(chromium.Letter('e'), chromium.Ctrl)
+	a.Press(chromium.F5, 0)
+	a.Press(chromium.Letter('a'), chromium.Ctrl)
+	a.Press(chromium.Letter('z'), 0)
+	a.expect("[keys.e, keys.F5, keys.a, keys.z].join()", "false,false,true,true")
+}
+
+func TestLiveTabLeavesThePage(t *testing.T) {
+	files, index := sitePage(t, testApp(t), "",
+		`<button id="before">before</button><div id="tela" style="height:80vh"><p id="ahead">Rendered ahead</p></div><button id="after">after</button>`, `["app"]`)
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(chromium.Serve(t, files, index))
+	a := app{Page: p, t: t}
+	a.ready()
+	a.expect("document.activeElement.tagName", "BODY") // a part of a page does not take the focus
+	a.expect(`document.getElementById("ahead")`, "null")
+	// A drag goes on outside the canvas.
+	x, y := a.at("volume")
+	a.Move(x, y)
+	a.Down(x, y, "left")
+	a.Move(x+100, 690)
+	a.expect("state.volume", "100")
+	a.Up(x+100, 690, "left")
+	a.Eval("before.focus()", nil)
+	a.Press(chromium.Tab, 0)
+	a.expect("document.activeElement.textContent", "Count 0")
+	a.Press(chromium.Tab, 0)
+	a.expect("document.activeElement.textContent", "Copy")
+	a.Press(chromium.Tab, chromium.Shift)
+	a.Press(chromium.Tab, chromium.Shift)
+	a.expect("document.activeElement.id", "before")
+	a.Eval("after.focus()", nil)
+	a.Press(chromium.Tab, chromium.Shift)
+	a.expect("document.activeElement.getAttribute('aria-label')", "corner")
+	a.Press(chromium.Tab, 0)
+	a.expect("document.activeElement.id", "after")
+}
+
+func TestLiveClipboard(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	const ctrl = chromium.Ctrl
+	a.click("name")
+	a.Type("copy me")
+	a.Press(chromium.Letter('a'), ctrl)
+	a.Press(chromium.Letter('c'), ctrl, "copy")
+	a.click("email")
+	a.Press(chromium.Letter('v'), ctrl, "paste") // the app's own copy
+	a.expect("state.email", "copy me")
+	// Another program's: through the paste event, with no permission.
+	a.Eval(`dispatchEvent(new Event("blur"))`, nil)
+	a.click("note")
+	a.Press(chromium.Letter('v'), ctrl, "paste")
+	a.expect("state.note", "copy me")
+	// The browser's own commands, as its menu runs them.
+	a.click("name")
+	a.Press(chromium.Letter('a'), ctrl)
+	a.Eval(`document.execCommand("cut")`, nil)
+	a.expect("state.name", "")
+	a.Eval(`dispatchEvent(new Event("blur")); (() => { const d = new DataTransfer(); d.setData("text/plain", "from outside\r\n!")
+		document.activeElement.dispatchEvent(new ClipboardEvent("paste", {clipboardData: d, bubbles: true, cancelable: true})) })()`, nil)
+	a.wait("state.name.startsWith('from outside')")
+	// A copy from a button reaches the system.
+	a.click("Copy")
+	a.expect("log.at(-1)", "copied <nil>")
+	a.Call("Browser.grantPermissions", map[string]any{"permissions": []string{"clipboardReadWrite"}}, nil)
+	a.Eval("navigator.clipboard.readText().then(s => { window.system = s })", nil)
+	a.expect("window.system", "from the app")
+}
+
+func TestLiveSize(t *testing.T) {
+	for _, scale := range []float64{1, 2, 1.5} {
+		t.Run(strconv.FormatFloat(scale, 'g', -1, 64), func(t *testing.T) {
+			a := launchApp(t, chromium.Options{Width: 801, Height: 601, Scale: scale}, "/")
+			check := func(w, h int, scale float64) {
+				t.Helper()
+				// The browser says which device pixels the canvas covers.
+				a.expect(`(() => { const c = document.querySelector("#tela-root canvas"); return c.width + "x" + c.height })()`,
+					fmt.Sprintf("%.0fx%.0f", math.Round(float64(w)*scale), math.Round(float64(h)*scale)))
+				a.wait(fmt.Sprintf(`(r => Math.abs(r.right - %d) < 1 && r.bottom <= %d)(document.querySelector("[aria-label=corner]").getBoundingClientRect())`, w-12, h))
+			}
+			check(801, 601, scale)
+			a.Resize(640, 480, scale, false)
+			check(640, 480, scale)
+			a.Resize(700, 500, scale+1, false) // another monitor, or a zoom
+			check(700, 500, scale+1)
+			img, err := png.Decode(bytes.NewReader(a.Screenshot()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			// The corner button is where its element is, in its color.
+			x, y := a.at("corner")
+			r, g, b, _ := img.At(int(x*(scale+1)), int(y*(scale+1))).RGBA()
+			if r>>8 < 0xf0 || g>>8 > 0xb0 || b>>8 > 0xc0 {
+				t.Errorf("the pixel at the corner button is %x %x %x", r>>8, g>>8, b>>8)
+			}
+		})
+	}
+}
+
+func TestLiveTouch(t *testing.T) {
+	a := launchApp(t, chromium.Options{Width: 800, Height: 700, Scale: 2, Mobile: true}, "/")
+	x, y := a.at("rows")
+	a.Touch("touchStart", [2]float64{x, y + 60})
+	for i := 1; i <= 12; i++ {
+		a.Touch("touchMove", [2]float64{x, y + 60 - float64(i)*8})
+		time.Sleep(8 * time.Millisecond)
+	}
+	a.Touch("touchEnd")
+	var dropped, later float64
+	a.Eval("state.scroll", &dropped)
+	time.Sleep(400 * time.Millisecond)
+	a.Eval("state.scroll", &later)
+	if dropped < 40 || later < dropped+20 {
+		t.Errorf("a flick scrolled %.0f pixels, and %.0f after it", dropped, later)
+	}
+	// Two fingers on the pad, each its own pointer; then the system takes
+	// them.
+	x, y = a.at("pad")
+	a.log()
+	a.Touch("touchStart", [2]float64{x, y})
+	a.Touch("touchStart", [2]float64{x, y}, [2]float64{x + 20, y})
+	a.Touch("touchCancel")
+	if got := strings.Join(a.log(), " | "); !strings.HasPrefix(got, "down touch 1 120,48 | down touch 1 140,48 | cancel") {
+		t.Errorf("two fingers gave %s", got)
+	}
+	a.tap("Count 0")
+	a.expect("state.count", "1")
+	a.tap("name")
+	a.expect("document.activeElement.tagName", "INPUT")
+	a.Commit("typed")
+	a.expect("state.name", "typed")
+}
+
+func (a app) tap(name string) {
+	a.t.Helper()
+	x, y := a.at(name)
+	a.Touch("touchStart", [2]float64{x, y})
+	a.Touch("touchEnd")
+}
+
+func TestLiveAccessibility(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	find := func(role, name string) chromium.AXNode {
+		t.Helper()
+		var tree []chromium.AXNode
+		for range 100 {
+			tree = a.AXTree()
+			for _, n := range tree {
+				if n.Role == role && n.Name == name {
+					return n
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Errorf("no %s %q in %+v", role, name, tree)
+		return chromium.AXNode{Props: map[string]string{}}
+	}
+	find("button", "Count 0")
+	find("link", "About")
+	find("textbox", "name")
+	find("StaticText", "Row 0")
+	if n := find("checkbox", "news"); n.Props["checked"] != "false" {
+		t.Errorf("the checkbox is %+v", n)
+	}
+	if n := find("slider", "volume"); n.Value != "50" || n.Props["valuemax"] != "100" {
+		t.Errorf("the slider is %+v", n)
+	}
+	// What a reader does: DOM clicks, focus, and the arrows on a slider.
+	a.Eval(`[...document.querySelectorAll("#tela-root [role=button], #tela-root button")].find(b => b.textContent == "Count 0").click()`, nil)
+	a.expect("state.count", "1")
+	find("button", "Count 1")
+	a.Eval(`document.querySelector("#tela-root [role=checkbox], #tela-root [aria-checked]").click()`, nil)
+	a.wait(`document.querySelector("#tela-root [aria-checked=true]")`)
+	a.Eval(`(() => { const s = document.querySelector("#tela-root input[type=range]"); s.value = 51; s.dispatchEvent(new Event("input", {bubbles: true})) })()`, nil)
+	a.wait("state.volume > 50")
+	a.Eval(`document.querySelector("#tela-root [aria-label=email]").focus()`, nil)
+	a.wait("document.activeElement.tagName == 'INPUT' && document.activeElement.getAttribute('aria-label') == 'email'")
+	a.Type("x")
+	a.expect("state.email", "x")
+	// The live region spoke.
+	a.wait(`[...document.querySelectorAll("#tela-root [aria-live]")].some(e => e.textContent.includes("1 so far"))`)
+}
+
+func TestLiveHistory(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/about?x=1")
+	a.expect("state.location", "/about?x=1")
+	a.expect(`[...document.querySelectorAll("#tela-root a")][0].getAttribute("href")`, "/notes/3?edit=1#top")
+	a.click("Third note")
+	a.expect("location.pathname + location.search + location.hash", "/notes/3?edit=1#top")
+	a.click("About")
+	a.expect("location.pathname", "/about")
+	a.Eval("history.back()", nil)
+	a.expect("state.location", "/notes/3?edit=1#top")
+	a.Eval("history.back()", nil)
+	a.expect("state.location", "/about?x=1")
+	a.Eval("history.forward()", nil)
+	a.expect("state.location", "/notes/3?edit=1#top")
+	a.Eval("location.hash = 'other'", nil)
+	a.expect("state.location", "/notes/3?edit=1#other")
+	// Loaded again, the page knows where it was.
+	a.Call("Page.reload", nil, nil)
+	time.Sleep(200 * time.Millisecond)
+	a.Wait(`window.state && document.querySelector("[aria-label=pad]")`, 20*time.Second)
+	a.expect("state.location", "/notes/3?edit=1#other")
+	// The router's own key goes back in the browser's history.
+	left := chromium.KeyInfo{Key: "ArrowLeft", Code: "ArrowLeft", VK: 37}
+	a.Press(left, chromium.Alt)
+	a.expect("location.hash", "#top")
+	a.Press(left, chromium.Alt)
+	a.expect("location.pathname + location.search", "/about?x=1")
+}
+
+// TestLiveHistoryUnderAFolder: a site at /demo/, which the page's <base> says.
+func TestLiveHistoryUnderAFolder(t *testing.T) {
+	files, index := sitePage(t, testApp(t), `<base href="/demo/">`, "", `["app"]`)
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(chromium.Serve(t, files, index) + "/demo/about")
+	a := app{Page: p, t: t}
+	a.ready()
+	a.expect("state.location", "/about")
+	a.expect(`document.querySelector("#tela-root a").getAttribute("href")`, "/demo/notes/3?edit=1#top")
+	a.click("Third note")
+	a.expect("location.pathname", "/demo/notes/3")
+	a.Eval("history.back()", nil)
+	a.expect("state.location", "/about")
+}
+
+func TestLiveWindows(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.click("Open")
+	a.wait(`[...document.querySelectorAll("#tela-root [role=button], #tela-root button")].some(b => b.textContent == "In the window 0")`)
+	a.click("In the window 0")
+	a.expect("state.second", "1")
+	x, y := a.at("In the window 1")
+	// Its title bar moves it.
+	a.Move(x, y-60)
+	var r struct{ X, Y float64 }
+	const title = `(() => { const e = [...document.querySelectorAll("#tela-root *")].filter(e => e.textContent == "Second").at(-1).getBoundingClientRect(); return {X: e.x + 5, Y: e.y + e.height/2} })()`
+	a.Eval(title, &r)
+	a.Move(r.X, r.Y)
+	a.Down(r.X, r.Y, "left")
+	a.Move(r.X+60, r.Y+40)
+	a.Up(r.X+60, r.Y+40, "left")
+	if x2, y2 := a.at("In the window 1"); math.Abs(x2-x-60) > 1 || math.Abs(y2-y-40) > 1 {
+		t.Errorf("the window moved from %.0f,%.0f to %.0f,%.0f, want 60,40 more", x, y, x2, y2)
+	}
+	a.click("In the window 1")
+	a.expect("state.second", "2")
+	a.Eval(`[...document.querySelectorAll("#tela-root [role=button], #tela-root button")].find(b => /close/i.test(b.getAttribute("aria-label") || b.title)).click()`, nil)
+	a.wait(`document.querySelectorAll("#tela-root canvas").length == 1`)
+}
+
+func TestLiveIdle(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.click("Count 0")
+	a.expect("state.count", "1")
+	time.Sleep(700 * time.Millisecond) // transitions and the elements' update
+	a.Eval("rafs = 0; timers = 0", nil)
+	before := a.Metrics()
+	time.Sleep(3 * time.Second)
+	after := a.Metrics()
+	a.expect("rafs + ' frames ' + timers + ' timers'", "0 frames 0 timers")
+	t.Logf("in 3 s without input: %.1f ms of script, %.1f ms of tasks", (after["ScriptDuration"]-before["ScriptDuration"])*1000, (after["TaskDuration"]-before["TaskDuration"])*1000)
+	if d := after["ScriptDuration"] - before["ScriptDuration"]; d > 0.005 {
+		t.Errorf("an idle page ran %.1f ms of script in 3 s", d*1000)
+	}
+}
+
+func TestLiveHiddenTabPauses(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.click("Animate")
+	a.Eval("rafs = 0", nil)
+	a.wait("rafs > 5")
+	show := func(state string) {
+		a.Eval(`Object.defineProperty(document, "visibilityState", {value: "`+state+`", configurable: true}); document.dispatchEvent(new Event("visibilitychange"))`, nil)
+	}
+	show("hidden")
+	time.Sleep(100 * time.Millisecond)
+	a.Eval("rafs = 0; timers = 0", nil)
+	time.Sleep(500 * time.Millisecond)
+	a.expect("rafs + timers", "0")
+	show("visible")
+	a.wait("rafs > 5")
+}
+
+func TestLiveSettings(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.expect("state.scheme", "Light")
+	a.Call("Emulation.setEmulatedMedia", map[string]any{"features": []map[string]string{
+		{"name": "prefers-color-scheme", "value": "dark"}, {"name": "prefers-reduced-motion", "value": "reduce"}}}, nil)
+	a.expect("state.scheme", "Dark")
+	a.expect("state.reduced", "true")
+}

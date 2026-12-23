@@ -1,0 +1,170 @@
+package web
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"syscall/js"
+
+	"github.com/kuronosu/tela/internal/platform"
+)
+
+// desktop is the services a page has; the others answer ErrUnsupported.
+// MessageBox does too: the layers above then draw one in a modal frame,
+// which has the app's look and does not stop the program, as alert would.
+type desktop struct {
+	platform.UnsupportedDesktop
+	b     *Backend
+	notes map[platform.NotificationID]js.Value
+	next  platform.NotificationID
+	fs    []js.Func
+	// printing is the frame of the last print job.
+	printing js.Value
+}
+
+// scripts are the schemes that run code, or show an address made here as if
+// it were a page: never a link.
+var scripts = [...]string{"javascript", "vbscript", "data", "blob"}
+
+// OpenURI opens uri in another tab, or with the application of its scheme
+// (mailto:). The browser may stop it outside a user's gesture, without
+// telling.
+func (d *desktop) OpenURI(_ platform.Window, uri string) error {
+	if err := platform.CheckURI(uri); err != nil {
+		return err
+	}
+	scheme, _, _ := strings.Cut(uri, ":")
+	scheme = strings.ToLower(strings.TrimSpace(scheme))
+	for _, s := range scripts {
+		if scheme == s {
+			return fmt.Errorf("web: OpenURI: a page does not open %s: addresses", s)
+		}
+	}
+	// A link, and not window.open: noopener makes that return null whether
+	// it worked or not, and a scheme of an application opens an empty tab.
+	a := document.Call("createElement", "a")
+	a.Set("href", uri)
+	a.Set("rel", "noopener noreferrer")
+	if scheme == "http" || scheme == "https" {
+		a.Set("target", "_blank")
+	}
+	return try(func() { a.Call("click") })
+}
+
+// Notify shows a notification of the page's. The first asks the user for
+// permission, which browsers give only during a gesture; a notification
+// refused is reported closed. Actions need a service worker and are not
+// shown, and the icon is the site's.
+func (d *desktop) Notify(n platform.Notification) (platform.NotificationID, error) {
+	platform.CheckNotification(n)
+	api := global.Get("Notification")
+	if !api.Truthy() || api.Get("permission").String() == "denied" {
+		return 0, platform.ErrUnsupported
+	}
+	d.next++
+	id := d.next
+	if api.Get("permission").String() == "granted" {
+		return id, d.show(id, n)
+	}
+	var p js.Value
+	if err := try(func() { p = api.Call("requestPermission") }); err != nil {
+		return 0, fmt.Errorf("web: %w", err)
+	}
+	await(p, func(v js.Value, err error) {
+		if err != nil || v.String() != "granted" || d.show(id, n) != nil {
+			d.event(id, platform.NotificationClosed)
+		}
+		d.b.pump()
+	})
+	return id, nil
+}
+
+func (d *desktop) show(id platform.NotificationID, n platform.Notification) error {
+	// Chromium on Android has the constructor only for service workers,
+	// and throws.
+	return try(func() {
+		note := global.Get("Notification").New(n.Title, props("body", n.Body))
+		if d.notes == nil {
+			d.notes = map[platform.NotificationID]js.Value{}
+		}
+		d.notes[id] = note
+		on := func(name string, f func()) {
+			fn := js.FuncOf(func(js.Value, []js.Value) any { f(); d.b.pump(); return nil })
+			d.fs = append(d.fs, fn)
+			note.Set(name, fn)
+		}
+		on("onclick", func() {
+			_ = try(func() { global.Call("focus") })
+			d.event(id, platform.NotificationActivated)
+		})
+		on("onclose", func() {
+			if d.notes[id].Truthy() {
+				delete(d.notes, id)
+				d.event(id, platform.NotificationClosed)
+			}
+		})
+	})
+}
+
+func (d *desktop) event(id platform.NotificationID, kind platform.NotificationEventKind) {
+	d.b.loop.Enqueue(nil, platform.NotificationEvent{ID: id, Kind: kind})
+}
+
+// CloseNotification: see platform.Desktop.
+func (d *desktop) CloseNotification(id platform.NotificationID) error {
+	if note, ok := d.notes[id]; ok {
+		delete(d.notes, id)
+		note.Call("close")
+	}
+	return nil
+}
+
+// Print shows the browser's print dialog for the job's PDF, in a hidden
+// frame with the browser's own viewer. The browser does not tell whether the
+// user printed, so the result says it did.
+func (d *desktop) Print(job platform.PrintJob, done func(platform.PrintResult, error)) error {
+	platform.CheckPrintJob(job, done != nil)
+	if !global.Get("navigator").Get("pdfViewerEnabled").Truthy() {
+		return fmt.Errorf("web: this browser shows no PDF to print: %w", platform.ErrUnsupported)
+	}
+	parts := global.Get("Array").New()
+	parts.Call("push", fromBytes(job.PDF))
+	url := global.Get("URL").Call("createObjectURL", global.Get("Blob").New(parts, props("type", "application/pdf")))
+	fr := element("iframe", "position", "fixed", "right", "0", "bottom", "0", "width", "1px", "height", "1px", "border", "0", "opacity", "0")
+	fr.Set("title", job.Title)
+	var load js.Func
+	load = js.FuncOf(func(js.Value, []js.Value) any {
+		load.Release()
+		err := try(func() {
+			fr.Get("contentWindow").Call("focus")
+			fr.Get("contentWindow").Call("print")
+		})
+		if err != nil {
+			err = errors.Join(errors.New("web: the browser did not print the document"), err)
+		}
+		// The frame stays while the dialog may be up: until the next job.
+		if d.printing.Truthy() {
+			d.printing.Call("remove")
+		}
+		d.printing = fr
+		d.b.loop.Post(func() { done(platform.PrintResult{Printed: err == nil}, err) })
+		d.b.pump()
+		return nil
+	})
+	fr.Set("onload", load)
+	fr.Set("src", url)
+	document.Get("body").Call("appendChild", fr)
+	return nil
+}
+
+func (d *desktop) release() {
+	for id := range d.notes {
+		_ = d.CloseNotification(id)
+	}
+	for _, f := range d.fs {
+		f.Release()
+	}
+	if d.printing.Truthy() {
+		d.printing.Call("remove")
+	}
+}
