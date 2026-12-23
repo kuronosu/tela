@@ -17,11 +17,11 @@ import (
 // Vulkan device does, with the shaders of shaders/*.wgsl, and has two
 // halves. This one follows the Encoder's resources (which texture is in
 // which slot, what it holds) and writes a frame as one block of bytes: what
-// the shaders read, then the commands, as words. The other, webjs/webgpu.js, is a
-// loop over those words that calls the browser. Each crossing between Go
-// and JavaScript costs about as much as 200 bytes of pixels, and a batch
-// needs four calls, so a frame crosses twice: the block is copied out, and
-// the loop is called.
+// the shaders read, then the commands, as words. The other, webjs/webgpu.js,
+// is a loop over those words that calls the browser. A call from Go costs
+// 0.4 µs, 1 with four arguments and 4 more when it returns an object (which
+// gets a finalizer), and a batch needs four; so a frame crosses twice: the
+// block is copied out, and the loop is called.
 //
 // Nothing here waits for the GPU. Draw and Shift leave their commands
 // pending until something needs them done: the next Draw (whose data takes
