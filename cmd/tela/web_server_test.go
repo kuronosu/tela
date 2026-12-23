@@ -25,6 +25,7 @@ var servedApp = map[string]string{
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/fonts/inter"
@@ -36,6 +37,7 @@ import (
 var (
 	Posts  = web.Query[web.None, []string]("posts")
 	Add    = web.Mutation[string, web.None]("add")
+	Count  = web.Query[web.None, int]("count", web.MaxAge(time.Hour))
 	Me     = web.Query[web.None, string]("me")
 	SignIn = web.Mutation[string, web.None]("signin")
 	Crash  = web.Mutation[web.None, web.None]("crash")
@@ -44,6 +46,8 @@ var (
 var App = tela.App{Title: "Served", Fonts: []tela.Font{inter.Sans}, RootClass: "bg-white p-4", Root: router.Router{Children: router.Routes(
 	router.Route{Path: "/", Element: tela.C(home)},
 	router.Route{Path: "/plain", Element: tela.C(plain)},
+	router.Route{Path: "/count", Element: tela.C(count)},
+	router.Route{Path: "/add", Element: tela.C(addOne)},
 	router.Route{Path: "/me", Element: tela.C(me)},
 	router.Route{Path: "/signin", Element: tela.C(signIn)},
 	router.Route{Path: "*", Element: P(Text("Nothing here"))},
@@ -74,6 +78,20 @@ func home() tela.Node {
 func plain() tela.Node {
 	return Div(H1(Text("Plain")), Map(web.UseQuery(Posts, web.None{}).Data, func(p string) tela.Node { return P(Key(p), Text(p)) }),
 		router.Link{To: "/", Children: Text("Home")})
+}
+
+func count() tela.Node {
+	n := web.UseQuery(Count, web.None{})
+	if web.InBrowser && !n.IsFetching {
+		fmt.Printf("ui posts: %d\n", n.Data)
+	}
+	return Div(Textf("%d posts", n.Data), router.Link{To: "/add", Children: Text("New")})
+}
+
+func addOne() tela.Node {
+	add := web.UseMutation(Add, web.Invalidates(Count))
+	return Div(Button(OnClick(func() { add.Mutate("Tea", func(web.None, error) { fmt.Println("ui added") }) }), Text("Add one")),
+		router.Link{To: "/count", Children: Text("Count")})
 }
 
 func me() tela.Node {
@@ -126,6 +144,11 @@ func init() {
 		defer mu.Unlock()
 		posts = append(posts, s)
 		return web.None{}, nil
+	})
+	Count.Handle(func(context.Context, web.None) (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(posts), nil
 	})
 	Me.Handle(func(ctx context.Context, _ web.None) (string, error) {
 		who, ok := sessions.Get(ctx)
@@ -247,6 +270,41 @@ func TestBuildServer(t *testing.T) {
 	if n := strings.Count(out.String(), "posts asked") - before; n != 1 {
 		t.Errorf("the posts were asked %d times for one page", n)
 	}
+
+	// A change reaches a screen that is not shown when it happens, though the
+	// browser may keep that one's answer for an hour (web.MaxAge) and the
+	// program that made the change never had it.
+	const framed = `performance.getEntriesByName("tela-frame").length && !document.getElementById("tela-ahead")`
+	press := func(name string) {
+		t.Helper()
+		found := `[...document.querySelectorAll("#tela button, #tela a, #tela [role]")].find(e => (e.ariaLabel || e.textContent) == "` + name + `")`
+		p.Wait(found, 10*time.Second)
+		p.Eval(found+".click()", nil)
+	}
+	said := func(want string) {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			con := p.Console()
+			if len(con) > 0 && con[len(con)-1] == want {
+				return
+			}
+			if time.Now().After(end) {
+				t.Fatalf("the page says %q, want %q last", con, want)
+			}
+		}
+	}
+	p.Open("http://" + addr + "/add")
+	p.Wait(framed, 30*time.Second)
+	press("Count")
+	said("ui posts: 1")
+	press("New")
+	p.Wait(`location.pathname == "/add"`, 5*time.Second)
+	p.Open("http://" + addr + "/add")
+	p.Wait(framed, 30*time.Second)
+	press("Add one")
+	said("ui added")
+	press("Count")
+	said("ui posts: 2")
 	if errs := p.Errors(); len(errs) > 0 {
 		t.Errorf("errors %q", errs)
 	}

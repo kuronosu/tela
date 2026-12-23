@@ -83,7 +83,8 @@ func MaxRequest(bytes int64) FuncOption { return func(f *decl) { f.maxRequest = 
 // server did, without asking again. By default it asks every time, and a server
 // answers that nothing changed with a few bytes (an ETag). It is the user's own
 // cache, never one that several users share. A [QueryFunc.Invalidate] and a
-// Refetch go to the server regardless.
+// Refetch go to the server regardless; a page that is loaded again knows of
+// neither, and may show an answer of up to d ago.
 func MaxAge(d time.Duration) FuncOption {
 	return func(f *decl) {
 		if f.kind != kindQuery {
