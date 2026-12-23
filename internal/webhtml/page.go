@@ -181,6 +181,9 @@ type Page struct {
 	Missing bool
 	// About is what the web.Head components of the screen say.
 	About core.PageHead
+	// Late reports that it shows something as loading that Options.Wait was
+	// not enough for (Markup.Late).
+	Late bool
 
 	schemes bool
 	base    string // the base element
@@ -235,7 +238,7 @@ func enters(n *core.MarkupNode) bool {
 
 // write writes the page of m, the markup of node.
 func (r *Renderer) write(m *core.Markup, node core.Node, cfg core.Config, mo core.MarkupOptions, path string) *Page {
-	page := &Page{Path: path, Lang: m.Lang}
+	page := &Page{Path: path, Lang: m.Lang, Late: m.Late}
 	if page.Lang == "" && m.Root != nil && len(m.Root.Children) == 1 {
 		page.Lang = m.Root.Children[0].Lang // an i18n.Provider around the app
 	}
@@ -371,7 +374,11 @@ func (r *Renderer) inDark(e *emitter, node core.Node, cfg core.Config, mo core.M
 		return nil
 	}
 	cfg.Dark = true
+	if light.Late {
+		mo.Wait = 1 // the answers that came are there, and the others had their time
+	}
 	dark := core.BuildMarkup(node, cfg, mo)
+	e.page.Late = e.page.Late || dark.Late
 	if !sameMarkup(light.Root, dark.Root) {
 		return dark
 	}

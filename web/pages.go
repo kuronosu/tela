@@ -46,7 +46,8 @@ import (
 // of UseQuery, with the cookies of the request, so that [Use] and [Sessions]
 // know who asks. Effects do not run, nor does tela.UseAsync, whose place is the
 // user's computer: what it loads shows as loading until the program runs. A
-// function that takes more than three seconds shows so too.
+// function that takes more than three seconds shows so too, and the page is not
+// kept.
 //
 // [Head] gives a page its title, its description and its status, and lets it be
 // kept for others to get. router.Navigate is a redirect, and an address without
@@ -306,7 +307,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	}
 	if m.age = about.MaxAge; m.age > 0 {
 		switch {
-		case as.failed || m.status >= 500:
+		case as.failed || page.Late || m.status >= 500:
 			m.age = 0
 		case m.personal != "":
 			p.say(slog.LevelWarn, "web: the page "+at+" has a MaxAge in its web.Head and is not kept: it depends on who asks, as it reads "+m.personal)

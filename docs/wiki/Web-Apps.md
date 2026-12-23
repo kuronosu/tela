@@ -108,6 +108,7 @@ is there, and so do search engines.
   them: it shows no loading state and asks for nothing twice.
 - **A query that takes too long** (3 seconds for the whole page) or fails
   leaves its loading or error state in the page, and the program asks again.
+  Such a page is never kept for others, whatever its `MaxAge`.
 
 `web.Head`, anywhere in a screen, says what the page is: `Title` (the window's
 and the tab's too), `Description`, `Image` for previews, `Canonical`, `NoIndex`,

@@ -5,6 +5,7 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
@@ -169,5 +171,50 @@ func TestAddressesOfTheApp(t *testing.T) {
 	}
 	if w := get(site, "/app.ffffffffffff.wasm"); w.Code != 404 {
 		t.Errorf("a program that is not there: %d", w.Code)
+	}
+}
+
+var sleeps = Query[int, string]("main.sleeps")
+
+func init() {
+	sleeps.Handle(func(_ context.Context, ms int) (string, error) { // it does not look at ctx
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		return "the answer", nil
+	})
+}
+
+// A page that still loads something when its time is up is not the page of
+// everyone for as long as its MaxAge says.
+func TestPagesLate(t *testing.T) {
+	page := func(ms int, scheme bool) tela.Node {
+		return tela.C(func() tela.Node {
+			q := UseQuery(sleeps, ms)
+			if scheme {
+				tela.UseColorScheme() // the page is made again, for a dark window
+			}
+			if q.IsPending {
+				return h.P(Head{MaxAge: time.Hour}, h.Text("Loading"))
+			}
+			return h.P(Head{MaxAge: time.Hour}, h.Text(q.Data))
+		})
+	}
+	for _, c := range []struct {
+		wait        time.Duration
+		ms          int
+		scheme      bool
+		cache, says string
+	}{
+		{50 * time.Millisecond, 1000, false, "no-cache", "Loading"},
+		{50 * time.Millisecond, 1001, true, "no-cache", "Loading"},
+		{time.Minute, 1, false, "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600", "the answer"},
+	} {
+		s := Handler(Pages(tela.App{Root: page(c.ms, c.scheme)}), func(h *handler) { h.pages.wait = c.wait })
+		for range 2 {
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+			if got := w.Header().Get("Cache-Control"); got != c.cache || !strings.Contains(w.Body.String(), c.says) {
+				t.Errorf("%+v: %s, %s", c, got, w.Body)
+			}
+		}
 	}
 }
