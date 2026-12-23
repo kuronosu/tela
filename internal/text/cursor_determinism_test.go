@@ -48,7 +48,7 @@ func cursorDigest(t testing.TB) uint64 {
 	return d.h.Sum64()
 }
 
-const wantCursorDigest uint64 = 0x74d9c47d593262b7
+const wantCursorDigest uint64 = 0xe6301208b4ef0f9c
 
 func TestCursorDeterministic(t *testing.T) {
 	if got := cursorDigest(t); got != wantCursorDigest {

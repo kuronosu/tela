@@ -345,6 +345,9 @@ func (l *Layout) resolveStyles() {
 			si.strike += (si.strikeThick - t) / 2 // keep the strikeout centered
 			si.underlineThick, si.strikeThick = t, t
 		}
+		if o := st.Decoration.Offset; st.Decoration.OffsetSet && finite32(o) {
+			si.underline = o
+		}
 		si.features = styleFeatures(st)
 		if st.Language != "" {
 			si.lang = language.NewLanguage(st.Language)

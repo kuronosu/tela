@@ -276,8 +276,13 @@ func (l *Layout) endCaret() caretInfo {
 			return l.attach(n-1, -1)
 		}
 	}
-	// Empty text, or a final forced break: the empty last line.
 	li := int32(len(l.lines) - 1)
+	if n > 0 && l.lines[li].c0 < n {
+		// A final forced break without a line after it
+		// (ParagraphStyle.FinalLine): before the break.
+		return l.attach(n-1, 0)
+	}
+	// Empty text, or a final forced break: the empty last line.
 	return caretInfo{line: li, x: l.lines[li].x, ci: -1, rtl: l.base == 1}
 }
 
@@ -405,7 +410,8 @@ type Caret struct {
 // before the boxes at an offset, Downstream after them. A position after
 // a forced break, or after white space removed at a soft wrap, is at the
 // start of the next line whatever its affinity; the end of a text that
-// ends with a forced break is on the empty last line. Positions in text
+// ends with a forced break is on the empty last line, or before the break
+// when there is no such line (ParagraphStyle.FinalLine). Positions in text
 // hidden by text-overflow or line-clamp are at the end-side edge of the
 // ellipsis (Hidden).
 func (l *Layout) Caret(c Cursor) Caret {

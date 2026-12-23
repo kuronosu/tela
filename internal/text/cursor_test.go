@@ -267,10 +267,15 @@ func TestCaretLineBreaks(t *testing.T) {
 	if ca := l.Caret(cur(2)); ca.Line != 0 || !near(ca.X, l.Line(0).Width) {
 		t.Errorf("before a forced break: %+v", ca)
 	}
-	// A trailing newline: the end is on the empty last line, aligned.
-	l = simple(t, "ab\n", ParagraphStyle{WhiteSpace: WhiteSpacePreWrap, Align: AlignCenter}, inter16, 60)
+	// A trailing newline: the end is on the empty last line, aligned, of a
+	// text field, and before the newline in other text.
+	l = simple(t, "ab\n", ParagraphStyle{WhiteSpace: WhiteSpacePreWrap, Align: AlignCenter, FinalLine: true}, inter16, 60)
 	if ca := l.Caret(cur(3)); ca.Line != 1 || ca.X != 30 {
 		t.Errorf("end after a trailing newline: %+v", ca)
+	}
+	l = simple(t, "ab\n", ParagraphStyle{WhiteSpace: WhiteSpacePreWrap, Align: AlignCenter}, inter16, 60)
+	if ca := l.Caret(cur(3)); ca != l.Caret(cur(2)) || ca.Line != 0 || !near(ca.X, l.Line(0).X+l.Line(0).Width) {
+		t.Errorf("end after a trailing newline without a line: %+v", ca)
 	}
 	// Empty text: one caret on the strut's line.
 	l = simple(t, "", ParagraphStyle{}, inter16, 60)

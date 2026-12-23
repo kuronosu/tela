@@ -1,0 +1,45 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: "Inter"; src: url("../../../assets/fonts/inter/InterVariable.ttf"); font-weight: 100 900; font-style: normal; }
+@font-face { font-family: "Inter"; src: url("../../../assets/fonts/inter/InterVariable-Italic.ttf"); font-weight: 100 900; font-style: italic; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../assets/fonts/jetbrainsmono/JetBrainsMono-wght.ttf"); font-weight: 100 800; font-style: normal; }
+@font-face { font-family: "Noto Sans Arabic"; src: url("../../../assets/fonts/notosansarabic/NotoSansArabic-wdth-wght.ttf"); font-weight: 100 900; font-stretch: 62.5% 100%; }
+@font-face { font-family: "Noto Color Emoji"; src: url("../../../assets/fonts/notocoloremoji/Noto-COLRv1.ttf"); }
+@font-face { font-family: "Noto Sans JP"; src: url("../fonts/NotoSansJP-Subset.otf"); }
+.c { position: absolute; left: 0; top: 0; width: 0; letter-spacing: 1px; font: 16px/24px "Inter", "Noto Sans Arabic", "Noto Sans JP", "Noto Color Emoji"; }
+</style></head><body>
+<pre id="out"></pre>
+<script>
+// The string with a | at every line start.
+function lines(s) {
+  const d = document.createElement("div");
+  d.className = "c";
+  d.textContent = s;
+  document.body.appendChild(d);
+  const t = d.firstChild, r = document.createRange();
+  let out = "", last = null, off = 0;
+  for (const ch of s) {
+    r.setStart(t, off);
+    r.setEnd(t, off += ch.length);
+    if (ch != " ") {
+      const top = r.getBoundingClientRect().top;
+      if (last !== null && top > last + 8) out += "|";
+      last = top;
+    }
+    out += ch;
+  }
+  d.remove();
+  return out;
+}
+document.fonts.ready.then(() => Promise.all([...document.fonts].map(f => f.load()))).then(() => {
+  const pairs = {};
+  for (let a = 0x21; a < 0x7f; a++) {
+    let after = "";
+    for (let b = 0x21; b < 0x7f; b++) {
+      if (lines(String.fromCharCode(a, b)).length > 2) after += String.fromCharCode(b);
+    }
+    pairs[String.fromCharCode(a)] = after;
+  }
+  document.getElementById("out").textContent = "BEGIN" + JSON.stringify({pairs, strings: ["https://example.com/a/very-long/path?query=1\u0026b=2#c","C:\\Users\\a","user@example.com","~/x","and/or","1/2","A/B/C 1/2","2026-12-23","(555) 123-4567","1,000.00","50%-60%","U+2010","-1","a-1","Z-1","1-1","_-1",".-1","--1"," -1","(-1","é-1","日-1","🙂-1","$-5","a -5","a--b","-- a","x-\u003ey","foo(bar)","a[0]","f\u003cT\u003e","{a}","key=value","a !","a ?","a )","( a","[ a ]","a /b","a ;b","a :","a %","$ 5","5 %","é )","a -b","« a","a »","“ a","a ”","a ’b","日 。","a  b","a — b","é/é","a/é","é/a","é-a","-é","?é","é?","é!a","é)a","é}a","é%a","a日b","日/本","日(本)","1日","日1","a’b","a…b","é…b","—a","a—b","a‐b","a‐1","🙂/a","a/🙂","a(🙂"].map(lines)}) + "END";
+});
+</script></body></html>

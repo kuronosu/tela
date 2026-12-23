@@ -69,7 +69,7 @@ func (d *driver) layout() *text.Layout {
 		}
 		p := &text.Paragraph{
 			Text:    d.e.Display(),
-			Style:   text.ParagraphStyle{WhiteSpace: ws, Direction: d.dir},
+			Style:   text.ParagraphStyle{WhiteSpace: ws, Direction: d.dir, FinalLine: true},
 			Default: style16,
 		}
 		d.l = text.NewLayout(collection(d.t), p)

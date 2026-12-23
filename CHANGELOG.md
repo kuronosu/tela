@@ -30,9 +30,12 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 - An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own. The same holds in flex rows and columns, in grids and for absolutely positioned images, with both `max-w-*` and `max-h-*`, and with padding or a border, which are added around the picture's own proportions.
 - A `w-full` field or image no longer keeps what is around it wide, as in a browser: a flex item, a grid column or a `w-fit` box that holds one can become narrower than the field's own 200 px or the image's natural width, so forms fit a phone. It holds for a width in percent of `Input`, `Textarea` (not with `field-sizing-content`) and images, and for an image's max width in percent, which is every image's by default; `min-w-*` keeps it wider.
+- Lines break where a browser breaks them (Chromium's rules between ASCII characters): not after the slashes of `https://example.com/a/b`, `and/or` or `1/2`, so a URL without `break-words` overflows a narrow box; after the hyphens of a date or a phone number, and before punctuation that follows a space.
+- Text that ends in a newline (`whitespace-pre`, `pre-wrap`, `pre-line`) has no empty line at its end, as in a browser; a `Textarea` keeps it.
 
 ### Fixed
 
+- `underline-offset-*` moves the underline: it had no effect except in HTML pages.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `looks/aqua`: the play button of `kit.Video` has no backdrop blur in Sequoia, which has none anywhere.
 - An `Input` or an inline-block of a fixed height alone in a `Div` no longer makes it a few pixels too high, and a line that a `w-full` field breaks has its height.

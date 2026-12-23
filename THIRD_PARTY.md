@@ -181,6 +181,13 @@ their original copyright notice. Add one section per source project.
 - **Used in:** `internal/core/decorate.go`, `internal/core/paint.go`, `internal/gfx/raster/backdrop.go`
 - **Notes:** No code is copied. The dash-gap fitting of dashed and dotted borders re-expresses the formula of Blink's `SelectBestDashGap`; pixel snapping, the 1px shadow clip inset, background bleed avoidance and backdrop-filter edge mirroring reproduce Chromium's observable output (ADR-045).
 
+## Chromium / Blink (ported code: line breaks between ASCII characters)
+
+- **Source:** https://chromium.googlesource.com/chromium/src (`third_party/blink/renderer/platform/text/character_property_data_generator.cc` (`LineBreakData::FillAscii`), at `main`; checked against Chromium 159)
+- **License:** BSD-3-Clause, Copyright 2016 The Chromium Authors
+- **Used in:** `internal/text/asciibreak.go`
+- **Notes:** Ported: the table of the pairs of printable ASCII characters between which a line can break, as conditions (`asciiPairBreaks`). The file keeps the Chromium copyright header. The two rules around it, a break after every run of white space and between a hyphen and a digit only after a letter or a digit, reproduce Chromium's observable behavior (`TestChromiumBreaks`); Blink implements them in `text_break_iterator.cc`, which is LGPL: nothing of it is copied. Everything else follows UAX #14 through go-text.
+
 ## Chromium / Blink (ported code: text-wrap balance and pretty)
 
 - **Source:** https://chromium.googlesource.com/chromium/src (`third_party/blink/renderer/core/layout/inline/score_line_breaker.cc`, `paragraph_line_breaker.cc`, `line_break_candidate.cc`, `inline_layout_algorithm.cc` (`LineBreakStrategy`), `score_line_break_context.h`, at `main` commit `41d3eb7`; checked against Chromium 154)

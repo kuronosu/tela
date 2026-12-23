@@ -1253,6 +1253,7 @@ func sameTextShape(a, b *text.TextStyle) bool {
 		a.Style == b.Style && a.Stretch == b.Stretch && a.LetterSpacing == b.LetterSpacing &&
 		a.WordSpacing == b.WordSpacing && a.LineHeight == b.LineHeight &&
 		a.Decoration.Lines == b.Decoration.Lines && a.Decoration.Thickness == b.Decoration.Thickness &&
+		a.Decoration.Offset == b.Decoration.Offset && a.Decoration.OffsetSet == b.Decoration.OffsetSet &&
 		a.Transform == b.Transform && slices.Equal(a.Features, b.Features) && a.Numeric == b.Numeric && a.Language == b.Language &&
 		a.Hyphens == b.Hyphens
 }

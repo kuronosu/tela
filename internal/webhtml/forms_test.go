@@ -45,6 +45,7 @@ func formsPage() tela.Node {
 		row("a label and a field", Div(Class("grid grid-cols-[auto_1fr] items-center gap-2"), Text("A long label of a field"), field("w-full"), Text("Notes"), area("w-full"))),
 		row("tracks as wide as their content", Div(Class("grid grid-cols-[auto_auto_auto] gap-2"), field("w-full"), field("w-full"), field("w-full"))),
 		row("textareas", Div(Class("flex gap-2"), Div(Class("flex-1"), area("w-full")), Div(Class("flex-1"), area("w-full")))),
+		row("textareas with lines", Div(Class("flex gap-2"), Textarea(DefaultValue("one\ntwo\n"), Class("flex-1 rounded-md border p-2 field-sizing-content")), Textarea(DefaultValue("one\ntwo"), Class("flex-1 self-start rounded-md border p-2 field-sizing-content")))),
 		row("half of an item", Div(Class("flex gap-2"), Div(Class("flex-1"), field("w-1/2")), Div(Class("flex-1"), field("w-3/4 min-w-20")))),
 		row("a field in text", Div(Class("flex gap-2"), P(Class("flex-1"), Text("For "), field("w-full"), Text(" people")), P(Class("flex-1"), Text("From "), field("w-full"), Text(" on")))),
 		row("a picture in text", Div(Class("flex gap-2"), P(Class("flex-1"), Text("See "), pic(400, 100, "inline"), Text(" here")), P(Class("flex-1"), Text("and "), pic(400, 100, "inline"), Text(" there")))),

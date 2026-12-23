@@ -43,13 +43,7 @@ var conformScreens = []struct{ dir, code string }{
 	{"kit", `for _, page := range []string{"Button", "Card", "Alert", "Badge", "Table", "Markdown", "Field", "Input", "Separator", "Tabs"} {
 		app := App
 		app.Root = Previews[page].Root
-		s := webhtmltest.Screen{Name: "kit_" + page, App: app, Height: 1800}
-		if page == "Markdown" {
-			// A line with inline code is 25 px high in Chromium, which
-			// rounds its half-leading, and 24.5 px in Tela: five rows.
-			s.Edge = 2.51
-		}
-		webhtmltest.Compare(t, s)
+		webhtmltest.Compare(t, webhtmltest.Screen{Name: "kit_" + page, App: app, Height: 1800})
 	}`},
 }
 
