@@ -392,6 +392,7 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 		}
 	}
 	f.Passes = e.passes
+	f.Flushed = e.flushes > 0
 	e.dataPeak = max(e.dataPeak, len(f.Data))
 	e.sync(f)
 	return f

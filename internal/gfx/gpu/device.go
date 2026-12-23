@@ -53,6 +53,10 @@ type Config struct {
 	// Validate enables the API's validation layer (Vulkan:
 	// VK_LAYER_KHRONOS_validation); Open fails when it is not installed.
 	Validate bool
+	// Lost, when not nil, is called when the device is lost between two
+	// calls, which nothing else would tell a program at rest (WebGPU). It
+	// may be called from any goroutine.
+	Lost func()
 	// Log, when not nil, receives the messages of the driver and of the
 	// validation layer. It may be called from any goroutine.
 	Log func(msg string)

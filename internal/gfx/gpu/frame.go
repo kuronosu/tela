@@ -46,6 +46,10 @@ type Frame struct {
 	Atlases [NumAtlases]AtlasInfo
 	// Data holds the pixels of the uploads of every pass.
 	Data []byte
+	// Flushed says that an atlas was emptied in the middle of the frame, so
+	// that a pass may upload over pixels the passes before it draw with.
+	// Without it, a device may do the uploads of every pass at once, first.
+	Flushed bool
 	// Images are the image textures the frame's batches use that the device
 	// does not hold yet: it creates them before it draws.
 	Images []ImageUpload
