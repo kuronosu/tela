@@ -12,7 +12,7 @@ A desktop UI framework written **only in Go**:
 - **Layout and styling as expressive as modern CSS**: the subset covered by Tailwind CSS.
 - **JSX/React-like API**: function components, hooks, Tailwind-style classes.
 - **Built so an agent (LLM) can create beautiful UIs** without blind trial and error.
-- **Platforms**: Linux (Wayland, X11), Windows, macOS.
+- **Platforms**: Linux (Wayland, X11), Windows, macOS, and the browser (WebAssembly, ADR-350).
 
 ```go
 import (
@@ -46,7 +46,7 @@ func main() {
 
 - Not a browser: no HTML, DOM, JavaScript, or full CSS cascade.
 - No native look per OS; Tela has its own design system.
-- No mobile/web in early versions (the platform layer does not preclude them).
+- No mobile apps in early versions (the platform layer does not preclude them).
 
 ## 2. Hard constraints
 
@@ -57,6 +57,7 @@ Contributions that break these are rejected.
    - **Linux:** Wayland and X11 protocols directly over Unix sockets, plus syscalls (and D-Bus, below); the helpers `xdg-open` and `update-mime-database` only when installed (ADR-212).
    - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager and the registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore` and `oleaut32` for UI Automation, ADR-246; `avrt` for audio threads) via `golang.org/x/sys/windows` / `syscall`.
    - **macOS:** Objective-C runtime and system frameworks (AppKit, QuartzCore, CoreGraphics, IOSurface, ADR-278; CoreAudio, MediaPlayer) via `github.com/ebitengine/purego`.
+   - **Browser:** its JavaScript APIs through `syscall/js` (ADR-350).
 3. **Dependencies:** pure Go only, permissive licenses (MIT, BSD, Apache-2.0, OFL for fonts). Approved list below; new ones need an ADR.
 4. **No webview, no Chromium, no external layout engines.**
 
@@ -534,6 +535,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 | `x11` (Linux fallback) | X11 protocol over socket, via a patched copy of `jezek/xgb` vendored under `internal/` (ADR-025) | `PutImage` (MIT-SHM later), DRI3 1.2 with Present for GPU frames without a copy (file descriptors passed by a patch to the vendored xgb; ADR-283), XInput2 for smooth scrolling, XKB or core keyboard mapping, `_NET_WM_*`, selections for clipboard, XIM for the IME (ADR-231) |
 | `win32` | `x/sys/windows` + `syscall.NewCallback` | `CreateWindowExW`, `GetMessageW` loop, `SetDIBitsToDevice`/`StretchDIBits` (GPU frames through a Vulkan swapchain on the HWND, ADR-289), per-monitor DPI v2, IMM32, Win32 clipboard, `DwmFlush` for pacing. |
 | `cocoa` | `purego` + ObjC runtime | `NSApplication`, `NSWindow`, layer-hosting `NSView`, present via `CALayer.contents` (an IOSurface swap chain written only where damaged, ADR-278; a `CGImage` as fallback), `NSTextInputClient` (IME), a display link (`NSView.displayLink`, `CVDisplayLink` on macOS 13). Main thread only. |
+| `web` (`js/wasm`) | `syscall/js` | A `<canvas>` that fills the page, `requestAnimationFrame`, pointer events, a hidden text field for the IME, an ARIA tree (ADR-350) |
 | `headless` | Memory | Tests, snapshots, CLI. Configurable size and scale, controllable clock |
 | `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); later protocols add window control and keyed child windows (3–4, ADR-184, ADR-187), phase 13's services held by the host (5, ADR-214, ADR-216), the quit request and app menu bar (6, ADR-225), tray templates and title bar layout (7, ADR-237, ADR-238), desktop fonts (8, ADR-244), accessibility (9, ADR-246), contracts v6 to v17 (10–18), desktop services kept across reloads (19, ADR-310) and contracts v18–v20 (20–22) |
 

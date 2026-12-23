@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–34. Latest version `v0.14.16` (2026-12-22, a smaller download, ADR-346 to ADR-349; the first published with phases 33 and 34). Versions follow ADR-208: a release that breaks the public API raises the minor version, any other the patch; the owner may release a small break, such as a rename, as a patch.
-- **Phase in progress:** none. Next: Game input.
+- **Phase in progress:** 35, Web, on branch `phase-35`. Then: Game input.
 - **Website:** `https://telaui.dev` is live with the landing page and the punched-card logo (ADR-206, ADR-207), and serves the docs of the latest release tag. Only tags deploy it: a release tag `v*`, or a site tag `site-YYYY-MM-DD` for a change to the site between releases, which the owner pushes (ADR-229).
 - **Next step:** none for the repository's size: v0.14.16 is out with the light history (ADR-349). `TestTextureDmabufCopy` and `TestTextureSurfaceCopy` (`internal/core`) fail now and then on a loaded machine, also before that work (2026-12-22): cause not looked for. Phase 34's Direct3D import has never run on Windows (the Intel Arc laptop: its command is in `docs/LIMITATIONS.md`), nor X11's pacing or the player on a real Windows, macOS and Wayland window (`docs/LIMITATIONS.md`). Phase 33's Windows and macOS drivers and the first macOS CI run of `internal/audio/device/coreaudio` wait for their live checks (`docs/LIMITATIONS.md`). Phase 32's print dialogs wait for a Linux portal with a print backend, a Mac and a Windows printer (`docs/LIMITATIONS.md`). Phase 28's DevTools window and `tela mcp --attach` wait for a live check on a real desktop (`docs/LIMITATIONS.md`). Phase 27's Windows and macOS surfaces wait for their live checks (`docs/LIMITATIONS.md`). Phase 26's Mac checks wait for a macOS CI run or a Mac (`docs/LIMITATIONS.md`). The GPU backend's Windows code ran without windows on an Intel Arc laptop (2026-11-23); its windowed live check waits. Phase 30's Windows windowed tests run on the owner's Intel Arc laptop next (Smart App Control blocks some test programs). R11–R13 of the 2026-10-31 complexity review are still not started.
 - **Machine and process notes:** live window checks run in a separate headless sway with a virtual pointer, not in the owner's Hyprland session (Hyprland 0.56 changes antialiased edges by ±1–2 levels when compositing; method in the session memory); no Wine on the host (it froze it once): Wine runs in a Docker container limited to 4 CPUs and 8 GB (Ubuntu 24.04 with `wine` and `wine64`, `LANG=C.UTF-8`, the host's Go mounted read-only), as CI's job runs it; the owner runs `go test` once at the end of a batch of agent work, not during it; the race detector on `internal/core` takes about 15 minutes in one process (2026-11-09; run it with `-timeout 30m`, or shard it; longer since phase 24's `TELA_CHECK_SEMANTICS` and `TELA_CHECK_LAYOUT` are on in core's tests), the arm64 run of `internal/gfx/raster` passes the 10-minute default timeout in one process, so it runs sharded; CI runs the full `go test ./...` with `-timeout 20m` because `examples/dashboard` alone takes 7–9 minutes on a 4-vCPU runner (its damage checks play one scale each by default, `TELA_CHECK_DAMAGE=1` plays all, `TELA_PERF=1` adds the x2 sessions) (build the test binary once, split `-test.run` across processes, one per `TestDamageMatchesFullRender` scene). Under qemu, `internal/gfx/raster` takes about 9.5 minutes on a loaded machine: run the arm64 check with `-timeout 40m`. Subagents never push; the main session pushes the work branch when the owner allows it (ADR-220).
@@ -20,6 +20,23 @@
 ## Phases
 
 In order. Each phase ends with verifiable criteria and is not done unless they pass with `CGO_ENABLED=0`. Before starting a task, read the matching row in ARCHITECTURE §20 (references). What needs hardware or a desktop the project does not have goes to [Live checks](#live-checks-not-blocking) and does not block the phase. Phases 1–34 are done (HISTORY.md).
+
+### Phase 35: Web
+
+One app for the desktop and the browser, from a page of text to a whole application (ADR-350). Opened by the owner on 2026-12-23. Measured first with a prototype on Chromium, 1440x900: `examples/dashboard` shows in 1.2 s and answers the pointer in 3 ms, but a full repaint at x2 takes 640 ms (one thread, the rasterizer 2.5 to 7 times slower than native), and `examples/hello` is 4.4 MB with brotli.
+
+- [ ] The backend: frames from `requestAnimationFrame`, pointer, touch, wheel, keyboard, IME, clipboard, cursors, settings, links, the platform conformance suite in a browser
+- [ ] Accessibility: an ARIA tree from `AccessUpdate`, and the reader's actions
+- [ ] The address and the history: `router` follows them
+- [ ] Files, settings and dialogs over a virtual file system
+- [ ] `tela build`, `tela run` and `tela dev` for the web
+- [ ] Speed: the rasterizer on wasm (SIMD), and a WebGPU device for `internal/gfx/gpu`
+- [ ] Size: only what the app uses, fonts fetched when text needs them
+- [ ] Pages as HTML and CSS, without a program when nothing needs one
+- [ ] Package `web`: functions of the server, streams, sessions, `web.Handler`
+- [ ] An example with a client and a server, the guide, the recipes for agents
+
+**Done when:** one app runs as a desktop program and in a browser with a server; a page of text is served as HTML with no program; the measurements above are repeated and recorded with the gain; the gate and the suite pass.
 
 ### Game input
 
@@ -103,7 +120,6 @@ Out of scope for now, but kept open: a decision to add the platform items needs 
 - **Hardware video decoders** (VA-API, Vulkan Video, Media Foundation, VideoToolbox; found 2026-12-19): a hardware decoder would plug in behind `internal/video/media`'s `Decoder` interface (the pure-Go VP8, VP9 and AV1 decoders of phase 34 are the fallback); the frames it leaves on the GPU come in through the GPU imports of External textures (dmabuf, Direct3D)
 
 - **ALSA without a sound server, and PipeWire's own protocol** (the owner, 2026-12-16): added to `internal/audio/device` when something needs them; PipeWire is reached through its PulseAudio server meanwhile
-- **WebAssembly / web:** a canvas-backed backend
 - **Android / iOS:** touch, virtual keyboard, app lifecycle, safe areas
 - **Touch input on the desktop** (ADR-265, ADR-267): no backend reports `PointerTouch` (Wayland's `wl_touch` is not bound, Win32 and X11 deliver touches as emulated mouse input), so there is no touch text selection (long press, handles) and no long-press drag of a selection with a touch `StartDrag` (Wayland `start_drag` with the touch-down serial)
 - **Embedded web content:** a webview or HTML component (contradicts "no webview", ADR-001)
