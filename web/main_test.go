@@ -9,11 +9,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -167,6 +170,108 @@ func TestLocalServer(t *testing.T) {
 			}
 		}
 	}
+}
+
+// A page that is made again and fails, or takes the program down, does not take
+// the place of the one that visitors have.
+func TestPagesRemadeInVain(t *testing.T) {
+	before := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(before) })
+	var said lockedBuffer
+	var fails, noDisk atomic.Bool
+	slog.SetDefault(slog.New(brokenLog{slog.NewTextHandler(&said, nil), &noDisk}))
+
+	made := 0
+	app := tela.App{Root: tela.C(func() tela.Node {
+		if made++; fails.Load() {
+			panic("no database")
+		}
+		return h.P(Head{MaxAge: time.Hour}, h.Textf("made %d", made))
+	})}
+	s := Handler(Pages(app)).(*handler)
+	ask := func() string {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		return w.Body.String()
+	}
+	kept := func() *madePage {
+		m, ok := s.pages.kept.get("\x00example.com\x00/")
+		if !ok {
+			t.Fatal("the page is not kept")
+		}
+		return m
+	}
+	// again asks for the page when it is some time old, and waits for the one
+	// that is made in the background.
+	again := func(old time.Duration) string {
+		m := kept()
+		m.at = time.Now().Add(-old)
+		got := ask()
+		for m.remakes.Load() {
+			time.Sleep(time.Millisecond)
+		}
+		return got
+	}
+
+	first := ask()
+	if !strings.Contains(first, "made 1<") {
+		t.Fatalf("the page is %s", first)
+	}
+	fails.Store(true)
+	for range 2 {
+		if got := again(90 * time.Minute); got != first {
+			t.Errorf("while it fails: %s", got)
+		}
+	}
+	noDisk.Store(true)
+	if got := again(90 * time.Minute); got != first || noDisk.Load() || !strings.Contains(said.String(), "no space") {
+		t.Errorf("while it panics: %s\n%s", got, said.String())
+	}
+	fails.Store(false)
+	if got := again(90 * time.Minute); got != first {
+		t.Errorf("until it is made: %s", got)
+	}
+	if got := ask(); got == first || !strings.Contains(got, "made ") {
+		t.Errorf("after that: %s", got)
+	}
+
+	// Nobody gets one that is too old.
+	fails.Store(true)
+	kept().at = time.Now().Add(-3 * time.Hour)
+	if got := ask(); strings.Contains(got, "made ") {
+		t.Errorf("after two hours: %s", got)
+	}
+}
+
+// brokenLog is an app's log that panics once.
+type brokenLog struct {
+	slog.Handler
+	broken *atomic.Bool
+}
+
+func (l brokenLog) Handle(ctx context.Context, r slog.Record) error {
+	if l.broken.CompareAndSwap(true, false) {
+		panic("no space left on the disk")
+	}
+	return l.Handler.Handle(ctx, r)
+}
+
+// lockedBuffer is a buffer for goroutines.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
 }
 
 // builtSite is the webshell.Name file of an app, with more of its fields.

@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -149,12 +150,14 @@ type madePage struct {
 	// age how long it is good for others.
 	personal string
 	age      time.Duration
-	doc      []byte
-	gz       []byte
-	tag      string
-	policy   string // the Content-Security-Policy
-	needs    []string
-	data     []byte
+	// failed says that it lacks something that another try may have.
+	failed bool
+	doc    []byte
+	gz     []byte
+	tag    string
+	policy string // the Content-Security-Policy
+	needs  []string
+	data   []byte
 
 	at      time.Time
 	remakes atomic.Bool
@@ -181,10 +184,7 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		if old := time.Since(m.at); old > 2*m.age {
 			ok = false
 		} else if old > m.age && m.remakes.CompareAndSwap(false, true) {
-			go func() {
-				defer m.remakes.Store(false)
-				p.keep(key, p.make(anyone(r), h, sh, at))
-			}()
+			go p.remake(m, key, anyone(r), h, sh, at)
 		}
 	}
 	if !ok {
@@ -194,6 +194,21 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		p.keep(key, m)
 	}
 	m.serve(w, r, h)
+}
+
+// remake makes the page m again, while its visitors get m. One that cannot be
+// made now is not kept in its place: m is good until it is too old.
+func (p *pages) remake(m *madePage, key string, r *http.Request, h *handler, sh *shell, at string) {
+	defer m.remakes.Store(false)
+	defer func() {
+		// net/http does it for a request, and nobody for this goroutine.
+		if v := recover(); v != nil {
+			slog.Error("web: the page "+at+" failed", "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
+		}
+	}()
+	if again := p.make(r, h, sh, at); again != nil && !again.failed {
+		p.keep(key, again)
+	}
 }
 
 // anyone returns r without what says who sent it, for a page that is made
@@ -308,7 +323,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	if m.age = about.MaxAge; m.age > 0 {
 		switch {
 		case as.failed || page.Late || m.status >= 500:
-			m.age = 0
+			m.age, m.failed = 0, true
 		case m.personal != "":
 			p.say(slog.LevelWarn, "web: the page "+at+" has a MaxAge in its web.Head and is not kept: it depends on who asks, as it reads "+m.personal)
 		}
@@ -375,7 +390,7 @@ var hostName = regexp.MustCompile(`^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)
 // without returns a page without a screen: that of the program, which shows it
 // itself, or else a few words.
 func (p *pages) without(h *handler, sh *shell, status int) *madePage {
-	m := &madePage{status: status, personal: "a failure"}
+	m := &madePage{status: status, personal: "a failure", failed: true}
 	if doc := h.site.anyPage(); doc != nil {
 		if status == http.StatusServiceUnavailable {
 			m.status = http.StatusOK // nothing is missing for a browser
