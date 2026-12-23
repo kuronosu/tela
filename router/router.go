@@ -1,6 +1,7 @@
 package router
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/kuronosu/tela"
@@ -115,7 +116,7 @@ type Router struct {
 func (r Router) Build() tela.Node {
 	flavor := core.UseFlavor()
 	var set tela.Setter[history]
-	addr, start := useAddress(r.Initial, func(h history) { set.Set(h) })
+	addr, start := useAddress(cmp.Or(core.StartPath(), r.Initial), func(h history) { set.Set(h) })
 	hist, set := tela.UseState(start)
 	tela.UseLayoutEffect(func() func() { addr.sync(hist); return nil })
 	back, forward := hist.Index > 0, hist.Index < len(hist.Entries)-1

@@ -1,17 +1,25 @@
 <!DOCTYPE html>
-<html>
+<html{{with .Screen.Lang}} lang="{{.}}"{{end}}{{with .Screen.Dir}} dir="{{.}}"{{end}}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="generator" content="Tela">
 <meta name="color-scheme" content="{{.Scheme}}">
+{{- with .Screen.Head}}
+{{.}}{{end}}
 <title>{{.Title}}</title>
 {{- with .Description}}
 <meta name="description" content="{{.}}">{{end}}
 {{- range .Themes}}
 <meta name="theme-color" content="{{.Color}}"{{with .Media}} media="{{.}}"{{end}}>{{end}}
+{{- if not .Static}}
 <style>
 {{.Style}}
-</style>
+</style>{{end}}
+{{- with .Ahead}}
+<script>
+{{.}}
+</script>{{end}}
 {{- if .DevScript}}
 <script src="{{.DevScript}}"></script>{{end}}
 {{- if .Loader}}
@@ -21,12 +29,25 @@
 <script>
 {{.Loader}}
 </script>{{end}}
-<link rel="manifest" href="{{.ManifestName}}">
+{{- if not .Static}}
+<link rel="manifest" href="{{.ManifestName}}">{{end}}
 {{- range .Links}}
 <link rel="{{.Rel}}" href="{{.Href}}"{{with .Type}} type="{{.}}"{{end}}{{with .Sizes}} sizes="{{.}}"{{end}}>{{end}}
 </head>
+{{- if .Static}}
+<body{{.Screen.Root}}>{{.Screen.Body}}</body>
+{{- else if .Screen.Path}}
+<body>
+<div id="tela"><div id="tela-ahead"{{.Screen.Root}}>{{.Screen.Body}}</div></div>
+{{- if .Screen.DarkBody}}
+<template id="tela-dark"><div id="tela-ahead"{{.Screen.DarkRoot}}>{{.Screen.DarkBody}}</div></template>
+<script>if (matchMedia('(prefers-color-scheme: dark)').matches) document.getElementById('tela-ahead').replaceWith(document.getElementById('tela-dark').content)</script>{{end}}
+<noscript><p id="tela-off">{{.Title}} needs JavaScript, which is turned off here: this is only its first screen.</p></noscript>
+</body>
+{{- else}}
 <body>
 <div id="tela"><canvas></canvas></div>
 <noscript><div id="tela-end"><b>{{.Title}}</b><p>This app needs JavaScript, which is turned off here.</p></div></noscript>
 </body>
+{{- end}}
 </html>

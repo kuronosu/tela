@@ -49,6 +49,7 @@ const (
 	modeFilm     mode = "film"     // capture the frames of the mount's motion (JSON)
 	modePDF      mode = "pdf"      // lay the screen out on pages, as a PDF (ADR-328)
 	modeCheck    mode = "check"    // audit the screens in a matrix of variants (JSON, check.go)
+	modeSite     mode = "site"     // render the App as the pages of a site (JSON, pages.go)
 )
 
 // contract is how a package exposes its screens.
@@ -142,7 +143,7 @@ func listPackage(goBin, pkg string) (goPackage, error) { return listPackageIn(go
 func listPackageIn(goBin, dir, pkg string) (goPackage, error) {
 	// One line per package: dir|name|file,file...
 	cmd := exec.Command(goBin, "list", "-f", `{{.Dir}}|{{.Name}}|{{join .GoFiles ","}}{{if and .GoFiles .TestGoFiles}},{{end}}{{join .TestGoFiles ","}}`, pkg)
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	cmd.Env = hostEnv()
 	cmd.Dir = dir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -340,6 +341,12 @@ func runInPackage(m mode, opts renderOptions, ext string, stderr io.Writer) (*ru
 		return nil, err
 	}
 	c := det.contract
+	if m == modeSite {
+		if !det.hasApp {
+			return nil, errNoAppVar
+		}
+		c = contractApp
+	}
 	if err := checkContract(m, c, opts, pkg); err != nil {
 		return nil, err
 	}
@@ -368,6 +375,12 @@ func runInPackage(m mode, opts renderOptions, ext string, stderr io.Writer) (*ru
 		}
 		gen = generateCheckSource(pkg.Name, c, det.hasApp, feats)
 	}
+	if m == modeSite {
+		if !feats.Site {
+			return nil, errors.New("this package's tela module predates the pages of an app (telatest.SiteJSON); update it with go get github.com/kuronosu/tela@latest")
+		}
+		gen = generateSiteSource(pkg.Name)
+	}
 	if err := os.WriteFile(src, gen, 0o644); err != nil {
 		return nil, err
 	}
@@ -391,9 +404,12 @@ func runInPackage(m mode, opts renderOptions, ext string, stderr io.Writer) (*ru
 			stderr.Write(b)
 		}
 	}()
-	cmd := exec.Command(goBin, "test", "-count=1", "-run", "^TestTelaRun$", "-overlay", overlay, opts.Pkg)
-	cmd.Env = append(os.Environ(),
-		"CGO_ENABLED=0",
+	args := []string{"test", "-count=1", "-run", "^TestTelaRun$", "-overlay", overlay}
+	if opts.Tags != "" {
+		args = append(args, "-tags", opts.Tags)
+	}
+	cmd := exec.Command(goBin, append(args, opts.Pkg)...)
+	cmd.Env = append(hostEnv(),
 		envMode+"="+string(m),
 		envW+"="+strconv.FormatFloat(opts.W, 'g', -1, 64),
 		envH+"="+strconv.FormatFloat(opts.H, 'g', -1, 64),
@@ -409,6 +425,7 @@ func runInPackage(m mode, opts renderOptions, ext string, stderr io.Writer) (*ru
 		envInfo+"="+infoFile,
 		envLog+"="+logFile,
 		envSpec+"="+opts.Spec,
+		envKind+"="+strconv.Itoa(int(opts.Kind)),
 	)
 	var output bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &output, &output

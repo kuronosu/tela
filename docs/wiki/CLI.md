@@ -1174,6 +1174,7 @@ tela run -web ./cmd/notes            # build for the browser, serve on this mach
 tela dev -web ./cmd/notes            # the same, reloading on every save (see tela dev)
 tela build -web ./cmd/notes          # the folder notes-web, for a web host
 tela build -web -size ./cmd/notes    # and what takes the room in the program
+tela build -web -static ./cmd/site   # only the pages, without a program
 ```
 
 `tela build -web` is `GOOS=js GOARCH=wasm tela build`. It writes a folder
@@ -1182,19 +1183,20 @@ serves, at its root or in a folder below it: every address in it is relative.
 
 | File | Is |
 |---|---|
-| `index.html` | The page, with the loader and Go's `wasm_exec.js` inside |
-| `404.html` | The same page: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is |
+| `index.html` | The page: the app's first screen as HTML and CSS, and the loader with Go's `wasm_exec.js` inside |
+| `about/index.html`, ... | The same for each path of the app's `router.Routes` without parameters |
+| `404.html` | The page without a screen: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is. On a site without a program, the page of the route `*` |
 | `app.<hash>.wasm` | The program. Its name changes with its content, so a host may send it with `Cache-Control: public, max-age=31536000, immutable`; the other files need `no-cache` |
 | `app.<hash>.wasm.br`, `.gz` | The program compressed, for hosts that send such copies |
+| `tela.<hash>.ttf`, `.png`, ... | The fonts and images that the pages show |
 | `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png` | What a browser needs to install the app; the icons only when the package has one |
 
 The page comes from the declaration, read from the source as for a bundle:
 `App.Title` (or `-name`), `App.Description`, and `icon.svg` or `icon.png` (or
-`-icon`). Until the first frame it shows the background of `App.RootClass`, in
-light and dark, and gives it to the browser as the theme color. Set one
-(`RootClass: "bg-background text-foreground"`): without it, or with a `Theme` of
-your own, which `tela build` does not read, the page has the browser's white or
-black.
+`-icon`). It has the background of `App.RootClass`, in light and dark, and gives
+it to the browser as the theme color: set one (`RootClass: "bg-background
+text-foreground"`), or the page has the browser's white or black. Set `Fonts`
+too: a browser gives a program none, and without them its text is not drawn.
 
 A web build is a release build (`-trimpath`, and linked without its symbol
 table and debug information). The table at the end is what a visitor downloads:
@@ -1230,6 +1232,68 @@ the browser's console with its stack.
 `tela run -web` serves at `localhost`, from port 8080 up; `-addr :8080` serves
 to your network, such as a phone. It opens the browser when it runs in a
 terminal, unless `-no-open`.
+
+#### Simple pages
+
+A page of text does not need a program of several megabytes. `tela build -web`
+renders the package's `var App` on this machine and writes its screens as real
+HTML and CSS: headings, links, lists, images and fields are the elements a
+browser knows, so the text can be selected, found, zoomed, translated, read
+aloud and indexed. Classes become the CSS they are in Tailwind, so `md:`,
+`dark:`, `hover:`, `focus-visible:`, `group-hover:` and `print:` work without a
+program.
+
+```go
+var App = tela.App{
+	Title:       "Loom",
+	Description: "A site of three pages",
+	RootClass:   "bg-white text-slate-900 dark:bg-slate-950 dark:text-white",
+	Fonts:       []tela.Font{inter.Sans},
+	Root:        tela.C(Site),
+}
+
+func main() { tela.Main(App) }
+
+func Site() tela.Node {
+	return router.Router{Children: router.Routes(
+		router.Route{Path: "/", Element: tela.C(Home)},
+		router.Route{Path: "about", Element: tela.C(About)},
+		router.Route{Path: "*", Element: tela.C(NotFound)}, // 404.html
+	)}
+}
+```
+
+When nothing on the pages needs a program, that is the whole site: no
+JavaScript and no `.wasm`, about 5 kB of HTML per page and one font.
+Otherwise the pages are what a visitor sees until the program has started and
+its first frame takes their place, and the build says what needs it:
+
+```text
+the app needs its program (-static makes a site without it):
+	a handler of click (<button> "Count 0" in main.Home) on /
+```
+
+| Needs a program | Does not |
+|---|---|
+| Handlers (`OnClick`, `OnChange`, ...), and so most of `kit`'s controls | `A(Href(...))` and `router.Link` |
+| `UseEffect`, `UseMount`, `UseInterval`, `UseAsync` and the like | `UseState`, `UseMemo` and contexts, at their first value |
+| `Texture`, video | `Canvas` (a picture of its first drawing), icons, images |
+| A component that reads `UseColorScheme` to show something else | `dark:` classes and theme tokens |
+
+- `-static` leaves the program out anyway: what needs it is shown and does
+  nothing. It also waits for what the pages load with `UseAsync`, so a site can
+  be made from files or an API when it is built. Without `-static` such a page
+  shows its loading state, since what this machine loads is not for its
+  visitors to see unless you ask for it.
+- `-static=false` adds the program also when no page needs it.
+- The first heading of a page is its title, and its first paragraph its
+  description; the first page has the App's.
+- A path with a parameter (`item/:id`) has no page of its own: the program shows
+  it, and a site without one shows `404.html`.
+- Links in `404.html` start at the root of the host, since it is shown for an
+  address of any depth.
+- The components run here and not in a browser: a page shows what they render
+  on this system, at their first render.
 
 ### The declaration and the version
 

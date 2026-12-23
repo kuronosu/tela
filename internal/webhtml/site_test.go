@@ -1,0 +1,78 @@
+package webhtml_test
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/webhtml"
+	"github.com/kuronosu/tela/router"
+)
+
+func siteRoot(home tela.Component) tela.Component {
+	return tela.C(func() tela.Node {
+		return router.Router{Children: router.Routes(router.Route{Path: "/", Element: tela.C(router.Outlet), Children: []router.Route{
+			{Index: true, Element: home},
+			{Path: "docs/start", Element: tela.C(func() tela.Node {
+				v := tela.UseAsync(func(context.Context) (string, error) { return "loaded", nil })
+				return Div(H1(Text("Start")), A(Href("/"), Text("Home")), Text(v.Data))
+			})},
+			{Path: "item/:id", Element: P(Text("Item"))},
+			{Path: "*", Element: A(Href("/"), Text("Home"))},
+		}})}
+	})
+}
+
+func TestRenderSite(t *testing.T) {
+	plain := siteRoot(tela.C(func() tela.Node { return H1(Text("Home")) }))
+	click := siteRoot(tela.C(func() tela.Node { return Button(OnClick(func() {}), Text("Go")) }))
+	opt := webhtml.Options{Config: core.Config{RootClass: "bg-white dark:bg-slate-950"}, Wait: 2 * time.Second}
+	for _, c := range []struct {
+		name   string
+		root   tela.Component
+		kind   webhtml.SiteKind
+		static bool
+		loaded bool
+	}{
+		{"auto", plain, webhtml.SiteAuto, false, false}, // it loads something
+		{"static", plain, webhtml.SiteStatic, true, true},
+		{"program", click, webhtml.SiteAuto, false, false},
+		{"forced", click, webhtml.SiteStatic, false, true},
+	} {
+		s, err := webhtml.RenderSite(core.NodeOf(c.root), opt, c.kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, p := range s.Pages {
+			paths = append(paths, p.Path)
+		}
+		if want := []string{"/", "/docs/start", "*"}; !slices.Equal(paths, want) {
+			t.Fatalf("%s: pages %q, want %q", c.name, paths, want)
+		}
+		if s.Static != c.static {
+			t.Errorf("%s: static %v, needs %q", c.name, s.Static, s.Pages[0].Needs)
+		}
+		if s.Light != "#ffffff" || s.Dark == "" || s.Dark == s.Light {
+			t.Errorf("%s: windows of %q and %q", c.name, s.Light, s.Dark)
+		}
+		start, lost := s.Pages[1], s.Pages[2]
+		if load := strings.Contains(strings.Join(start.Needs, "\n"), "UseAsync"); load == c.loaded {
+			t.Errorf("%s: the page that loads needs %q", c.name, start.Needs)
+		}
+		if got := strings.Contains(start.Body, "loaded"); got != c.loaded {
+			t.Errorf("%s: what the page loads is in it: %v, want %v\n%s", c.name, got, c.loaded, start.Body)
+		}
+		if !strings.HasPrefix(start.Head, `<base href="../../">`) || start.Title != "Start" || !strings.Contains(start.Body, `href="./"`) {
+			t.Errorf("%s: the page of a route: %+v", c.name, start)
+		}
+		if !strings.HasPrefix(lost.Head, `<base href="/">`) {
+			t.Errorf("%s: the page of any address starts with %.40q", c.name, lost.Head)
+		}
+	}
+}

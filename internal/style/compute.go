@@ -31,6 +31,9 @@ type Context struct {
 	// Lang is the language of the root's text (ADR-269): the app's
 	// default language, a BCP 47 tag, or "" when it is unknown.
 	Lang string
+	// sym evaluates the lengths as texts (Symbols.Compute), nil for the
+	// numbers.
+	sym func(x lenExpr, whole bool) LP
 }
 
 // Dir is the direction an element sets for itself and its descendants:
@@ -95,6 +98,7 @@ type env struct {
 	parentFontSize float32
 	// dark is the element's color scheme, for the theme tokens.
 	dark bool
+	sym  func(x lenExpr, whole bool) LP // Context.sym
 }
 
 func (e *env) rootFont() float32 {
@@ -105,7 +109,23 @@ func (e *env) rootFont() float32 {
 }
 
 // lp evaluates a length expression to a length-percentage.
-func (e *env) lp(x *lenExpr) LP { return x.eval(e) }
+func (e *env) lp(x *lenExpr) LP {
+	if e.sym != nil {
+		return e.sym(*x, false)
+	}
+	return x.eval(e)
+}
+
+// px evaluates a length without percentage that an op calculates with: a
+// number also in a symbolic computation, where em is the root's.
+func (e *env) px(x *lenExpr) float32 {
+	if e.sym != nil {
+		n := *e
+		n.fontSize = e.rootFont()
+		return x.eval(&n).Px
+	}
+	return x.eval(e).Px
+}
 
 // colorSlot identifies one color property of an element. Slots are
 // resolved at the end of the computation, when currentColor is known.
@@ -242,7 +262,7 @@ func Compute(cx *Context, in Input) *ComputedStyle {
 	dark := s.IsDark(cx)
 	sc := getScratch()
 	defer putScratch(sc)
-	e := env{s: s, sc: sc, theme: th, viewport: cx.Viewport, dark: dark}
+	e := env{s: s, sc: sc, theme: th, viewport: cx.Viewport, dark: dark, sym: cx.sym}
 	e.parentFontSize = s.Text.FontSize
 	e.fontSize = s.Text.FontSize
 
@@ -368,7 +388,7 @@ func computePseudo(cx *Context, th *Theme, s *ComputedStyle, classes []*Classes,
 	initStyle(ps, s, th)
 	sc := getScratch()
 	defer putScratch(sc)
-	e := env{s: ps, sc: sc, theme: th, viewport: cx.Viewport, dark: vc.Dark}
+	e := env{s: ps, sc: sc, theme: th, viewport: cx.Viewport, dark: vc.Dark, sym: cx.sym}
 	e.parentFontSize = ps.Text.FontSize
 	e.fontSize = ps.Text.FontSize
 	matched := false

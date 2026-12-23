@@ -197,6 +197,10 @@ func (t *Tree) app() *Tree {
 // Tree's lists for the next commit.
 func (t *Tree) queueEffects(el *Element) {
 	for _, s := range el.fx {
+		if t.markup != nil && !(t.markup.loads && s.kind == hookAsync) {
+			s.pending = false // markup.go: no effect runs
+			continue
+		}
 		if s.layout {
 			t.layoutFx = append(t.layoutFx, s)
 		} else {

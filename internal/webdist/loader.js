@@ -155,13 +155,17 @@
 			: WebAssembly.instantiate(await wasm.arrayBuffer(), go.importObject);
 		const { instance } = await load;
 		await parsed;
-		// The first frame sizes the canvas: the bar, under it, is done.
+		// The first frame takes the place of what the element has: the bar is
+		// done.
+		const app = d.getElementById('tela');
+		const old = app.firstChild;
 		const seen = new MutationObserver(() => {
+			if (old.isConnected) return;
 			seen.disconnect();
 			performance.mark('tela-frame');
 			requestAnimationFrame(() => bar.remove());
 		});
-		seen.observe(d.getElementById('tela'), { attributes: true, childList: true, subtree: true });
+		seen.observe(app, { childList: true, subtree: true });
 		go.run(instance);
 	};
 
