@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"os"
 	"syscall/js"
 	"time"
 
@@ -11,9 +12,8 @@ import (
 
 // The GPU of a browser (ADR-354; gpuhost.go has the design).
 
-// gpuWait is how long the first frame waits for the browser's device. A
-// first frame of the CPU rasterizer takes longer than any device measured to
-// open, and one that comes later takes over then.
+// gpuWait is how long the first frame waits for the browser's device, where
+// the page did not ask for it early. One that comes later takes over then.
 const gpuWait = 400 * time.Millisecond
 
 // A device lost (the browser's GPU process restarted, the system changed
@@ -24,53 +24,75 @@ const (
 	gpuReopens = 3
 )
 
+// gpuOpening is the device prefetchGPU asked for, until a Host takes it.
+var gpuOpening *gpu.Opening
+
+// prefetchGPU asks the browser for its device, whose shaders it compiles
+// beside the program's start.
+func prefetchGPU() {
+	if r := os.Getenv(EnvRenderer); r != "cpu" {
+		gpuOpening = gpu.Start(gpu.Config{HardwareOnly: r != "gpu"})
+	}
+}
+
 // startGPU opens the GPU and calls done with it on the UI thread: before it
 // returns, or when the browser took longer, later.
 func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
+	o := gpuOpening
+	if gpuOpening = nil; o == nil {
+		o = gpu.Start(cfg)
+	}
 	type opened struct {
 		g   *GPU
 		err error
 	}
-	ch := make(chan opened, 1)
-	go func() {
-		var g *GPU
-		cfg.Lost = func(err error) {
+	open := func() opened {
+		g := &GPU{own: true}
+		dev, err := o.Wait(func(err error) {
 			h.tree.enqueue(update{post: func() {
-				if g != nil && h.gpu.g == g {
+				if h.gpu.g == g {
 					h.lostGPU(err)
 				}
 			}})
+		})
+		if err != nil {
+			return opened{nil, err}
 		}
-		var err error
-		g, err = OpenGPUWith(cfg, nil)
-		ch <- opened{g, err}
-	}()
-	late := func(o opened) {
-		h.tree.enqueue(update{post: func() {
-			done(o.g, o.err)
-			for _, v := range h.views {
-				if h.gpu.g != nil {
-					v.stale = true // drawn by the CPU rasterizer
-					v.win.RequestFrame()
-				}
-			}
-		}})
+		g.dev = dev
+		return opened{g, nil}
 	}
-	if h.gpu.losses > 0 {
-		go func() { late(<-ch) }()
+	if o.Ready() {
+		r := open()
+		done(r.g, r.err)
 		return
 	}
-	select {
-	case o := <-ch:
-		done(o.g, o.err)
-	case <-time.After(gpuWait):
-		go func() { late(<-ch) }()
+	ch := make(chan opened, 1)
+	go func() { ch <- open() }()
+	if h.gpu.losses == 0 {
+		select {
+		case r := <-ch:
+			done(r.g, r.err)
+			return
+		case <-time.After(gpuWait):
+		}
 	}
+	go func() {
+		r := <-ch
+		h.tree.enqueue(update{post: func() {
+			if done(r.g, r.err); h.gpu.g == nil {
+				return
+			}
+			for _, v := range h.views {
+				v.stale = true // drawn by the CPU rasterizer
+				v.win.RequestFrame()
+			}
+		}})
+	}()
 }
 
-// goneGPU runs after a device was lost.
-func (h *Host) goneGPU() {
-	if h.gpu.losses++; h.gpu.losses <= gpuReopens && !h.ended {
+// goneGPU runs after a device was lost, by err.
+func (h *Host) goneGPU(err error) {
+	if h.gpu.losses++; h.gpu.losses <= gpuReopens && !h.ended && !errors.Is(err, gpu.ErrUnavailable) {
 		time.AfterFunc(gpuReopen, func() { h.tree.enqueue(update{post: h.openGPU}) })
 	}
 }

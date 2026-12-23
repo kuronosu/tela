@@ -1,5 +1,8 @@
 #version 450
 
+// Its twin for WebGPU is filter.frag.wgsl: a change here is made there too
+// (TestShaderTwins).
+//
 // Fragment shader of the filter pipeline (ADR-282): one step of a filter
 // of a layer or of a backdrop filter, over a rectangle of a target, from
 // the picture in another one. The steps are those of the CPU rasterizer's

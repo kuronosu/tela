@@ -94,6 +94,7 @@ type Options struct {
 func Run(opts Options) error {
 	defer crashRecover(PanicUI) // logtee.go: a panic goes to the crash reports, then on
 	runtime.LockOSThread()
+	prefetchGPU() // gpuhost.go
 	if !devStateEnabled {
 		// The system settings the first frame needs (the portal's on
 		// Linux) are read beside the font index and the display

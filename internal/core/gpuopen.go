@@ -11,4 +11,6 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 
 // goneGPU runs after the device was lost: a program keeps the CPU
 // rasterizer.
-func (h *Host) goneGPU() {}
+func (h *Host) goneGPU(error) {}
+
+func prefetchGPU() {}

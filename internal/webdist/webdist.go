@@ -3,7 +3,7 @@
 // precompressed copies, and serves them (ADR-350). tela build, run and dev
 // use it; nothing of it is linked into the program.
 //
-// The page is one file: Go's wasm_exec.js and the loader (loader.js) are
+// The page is one file: gpu.js, Go's wasm_exec.js and the loader (loader.js) are
 // inside it, so the download of the program starts with the first bytes of
 // the page. Every URL is relative: a site works in any folder of any host.
 package webdist
@@ -72,6 +72,9 @@ var pageCSS string
 //go:embed loader.js
 var loaderJS string
 
+//go:embed gpu.js
+var gpuJS string
+
 //go:embed dev.js
 var devJS string
 
@@ -125,7 +128,7 @@ func (s Site) Page(p Program) ([]byte, error) {
 		if loader, err = configure(loaderJS, map[string]any{"wasm": p.Name, "z": copies, "size": p.Size, "title": s.Title}); err != nil {
 			return nil, err
 		}
-		exec = stripJS(s.WasmExec)
+		exec = slices.Concat(stripJS([]byte(gpuJS)), []byte("\n"), stripJS(s.WasmExec))
 	}
 	scheme := s.Scheme
 	if scheme == "" {

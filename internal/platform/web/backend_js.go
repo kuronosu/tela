@@ -55,6 +55,17 @@ var (
 	_ platform.HistoryBackend = (*Backend)(nil)
 )
 
+// The page's option takes the place of the environment variable that chooses
+// the renderer of a program (core.EnvRenderer), which core reads before there
+// is a backend.
+func init() {
+	if o := global.Get("telaOptions"); o.Truthy() {
+		if r := o.Get("renderer"); r.Type() == js.TypeString {
+			_ = os.Setenv("TELA_RENDERER", r.String())
+		}
+	}
+}
+
 // New returns the backend of the page the program runs in.
 // platform.ErrUnavailable: there is no page (a worker, Node).
 func New() (platform.Backend, error) {
@@ -66,13 +77,6 @@ func New() (platform.Backend, error) {
 	opts := global.Get("telaOptions")
 	if err := b.page.init(opts); err != nil {
 		return nil, err
-	}
-	if opts.Truthy() {
-		if r := opts.Get("renderer"); r.Type() == js.TypeString {
-			// What chooses the renderer of a program (core.EnvRenderer): a
-			// page has no environment to set it in.
-			_ = os.Setenv("TELA_RENDERER", r.String())
-		}
 	}
 	b.loop = loop.New(loop.Options[*Window]{
 		Now:     b.Now,

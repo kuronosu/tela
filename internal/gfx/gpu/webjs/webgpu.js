@@ -10,7 +10,8 @@
 	const formats = ['rgba8unorm', 'rgba16float', 'r8unorm', 'rg8unorm'];
 	let dev, queue, info, limit, preferred;
 	let error = ''; // why nothing more can be drawn
-	let layout0, layout1, pipes, blits = {}, module = {};
+	let blind = false; // and no other device would do
+	let layout0, layout1, pipe, pipes = [], blits = {}, module = {};
 	let buffers = [], textures = [], groups = [], surfaces = [], group0, uniform;
 	let staging = new Uint8Array(1 << 16), words = new Int32Array(staging.buffer);
 	let reader; // what read reads through
@@ -21,30 +22,50 @@
 		changed();
 	};
 
-	const open = async () => {
+	const ask = async () => {
 		const gpu = navigator.gpu;
 		if (!gpu) throw Error(T.isSecureContext === false ? 'WebGPU needs a secure page (https, or localhost)' : 'the browser has no WebGPU');
-		// The page may have asked before the program was here (its loader); an
-		// adapter gives one device. A browser that just started may answer the
-		// first request with none.
-		const asked = T.telaAdapter;
-		T.telaAdapter = null;
-		const adapter = await asked ?? await gpu.requestAdapter({ powerPreference: power }) ?? await gpu.requestAdapter();
+		// A browser that just started may answer the first request with none.
+		const adapter = await gpu.requestAdapter({ powerPreference: power }) ?? await gpu.requestAdapter();
 		if (!adapter) throw Error('the browser gives no GPU adapter');
+		// The limits every device has are enough: textures of 8192 pixels, 8
+		// storage buffers in a shader.
+		return [adapter, await adapter.requestDevice()];
+	};
+
+	// open opens the device: before it returns, when the page's loader asked
+	// for one while the program was on its way (internal/webdist).
+	const open = async () => {
+		const early = T.telaDevice;
+		T.telaDevice = null;
+		const [adapter, device] = early?.now ?? await early ?? await ask();
+		dev = device;
 		info = adapter.info ?? {};
-		if (!force && (info.isFallbackAdapter ?? adapter.isFallbackAdapter ?? info.architecture == 'swiftshader')) throw Error('software');
-		limit = Math.min(adapter.limits.maxTextureDimension2D, 16384);
-		dev = await adapter.requestDevice({ requiredLimits: { maxTextureDimension2D: limit } });
+		if (!force && (info.isFallbackAdapter ?? adapter.isFallbackAdapter ?? info.architecture == 'swiftshader')) error = 'software';
+		if (error) { // or closed meanwhile
+			dev.destroy();
+			throw Error(error);
+		}
+		queue = dev.queue;
+		limit = dev.limits.maxTextureDimension2D;
 		dev.lost.then((l) => fail(l.message || 'the device was lost (' + l.reason + ')'));
 		dev.onuncapturederror = (e) => fail(e.error.message);
-		queue = dev.queue;
-		preferred = gpu.getPreferredCanvasFormat();
+		preferred = navigator.gpu.getPreferredCanvasFormat();
 		start();
-		// A canvas may stay empty, without an error, where the browser
-		// composes the page with another GPU or API than the device's.
+		check();
+	};
+
+	// check finds out whether a canvas shows what the device draws. It may stay
+	// empty, without an error, where the browser composes the page with
+	// another GPU or API than the device's. Until the pipelines are compiled
+	// the answer would hold up the program, so it comes after.
+	const check = async () => {
 		create(none, 1, 1, 0, 0);
 		queue.writeTexture({ texture: textures[none].t }, new Uint8Array([255, 128, 64, 255]), {}, [1, 1]);
-		if (read(none, 0, 0, 1, 1)[0].slice(0, 3).join() != '255,128,64') throw Error('the browser does not show what the GPU draws');
+		await queue.onSubmittedWorkDone();
+		if (error || read(none, 0, 0, 1, 1)[0].slice(0, 3).join() == '255,128,64') return;
+		blind = true;
+		fail('the browser does not show what the GPU draws');
 	};
 
 	const start = () => {
@@ -57,15 +78,23 @@
 		layout1 = dev.createBindGroupLayout({ entries: [texture(0), texture(1), texture(2)] });
 		const layout = dev.createPipelineLayout({ bindGroupLayouts: [layout0, layout1] });
 		const over = { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' };
-		const pipe = (name, format, blend) => dev.createRenderPipeline({
+		// In the order of the Go half's pipe constants: the shader, whether it
+		// blends, the format.
+		const recipes = [['quad', 1], ['quad'], ['filter'], ['plain', 1], ['plain'], ['filter', 0, 1]].map(([name, blend, wide]) => ({
 			layout,
 			vertex: { module: module.vertex },
-			fragment: { module: module[name], targets: [{ format, blend: blend && { color: over, alpha: over } }] },
+			fragment: { module: module[name], targets: [{ format: formats[wide ?? 0], blend: blend ? { color: over, alpha: over } : undefined }] },
 			primitive: { topology: 'triangle-strip' },
-		});
-		// In the order of the Go half's pipe constants.
-		pipes = [pipe('quad', formats[0], true), pipe('quad', formats[0]), pipe('filter', formats[0]), pipe('plain', formats[0], true),
-			pipe('plain', formats[0]), pipe('filter', formats[1])];
+		}));
+		// The browser compiles a pipeline when it gets to it, and the frames
+		// after wait. So the two that every frame needs come first, and the
+		// others are compiled beside them, by threads of its own; one that a
+		// frame needs before is compiled then.
+		pipe = (i) => pipes[i] ??= dev.createRenderPipeline(recipes[i]);
+		pipe(0);
+		pipe(3);
+		blit(preferred);
+		recipes.forEach((r, i) => pipes[i] ?? dev.createRenderPipelineAsync(r).then((p) => pipes[i] ??= p, () => {}));
 		uniform = dev.limits.minUniformBufferOffsetAlignment;
 	};
 
@@ -163,7 +192,7 @@
 				break;
 			}
 			case 7: // pipeline
-				pass.setPipeline(pipes[w[at++]]);
+				pass.setPipeline(pipe(w[at++]));
 				break;
 			case 8: // new group: its place, and the slots of its textures
 				groups[w[at]] = dev.createBindGroup({ layout: layout1, entries: [1, 2, 3].map((i) => ({ binding: i - 1, resource: textures[w[at + i]].view })) });
@@ -227,6 +256,8 @@
 	return {
 		open,
 		get error() { return error; },
+		get blind() { return blind; },
+		get ready() { return !!uniform; },
 		get info() { return [info.vendor, info.architecture, info.device, info.description].filter(Boolean).join(' ') || 'WebGPU'; },
 		get limit() { return limit; },
 		get uniform() { return uniform; },

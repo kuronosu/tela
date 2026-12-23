@@ -27,6 +27,10 @@ func (h *Host) openGPU() {
 	}
 }
 
+// prefetchGPU asks for the device before the app starts, where that takes
+// long (gpuwin_js.go).
+func prefetchGPU() {}
+
 func (h *Host) closeGPU()   { h.gpu = hostGPU{} }
 func (h *Host) endLostGPU() {}
 

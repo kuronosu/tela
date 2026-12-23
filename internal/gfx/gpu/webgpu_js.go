@@ -74,7 +74,7 @@ const (
 
 // The first slots of the textures. The others come and go.
 const (
-	slotNone     = iota // one transparent pixel, for what a batch does not read
+	slotNone     = iota // one pixel, for what a batch does not read
 	slotRamps           // the gradient ramps
 	slotAtlas           // the atlases, one each
 	slotFree     = slotAtlas + NumAtlases
@@ -94,6 +94,7 @@ type webDevice struct {
 	// align is the distance between the uniforms of two passes.
 	align int
 	funcs []js.Func
+	lost  func(error)
 
 	// staging is the JavaScript array of room bytes that run reads.
 	staging js.Value
@@ -141,17 +142,27 @@ type webSurface struct {
 
 // Open opens the browser's GPU device. It waits for the browser, so it must
 // not be called inside one of its callbacks.
-func Open(cfg Config) (Device, error) {
-	d := &webDevice{next: slotFree, images: map[uint64]webTexture{}, targets: map[int]*webSurface{}, groups: map[[3]int32]int32{}}
-	if err := d.open(cfg); err != nil {
-		d.Close()
-		return nil, err
-	}
-	return d, nil
+func Open(cfg Config) (Device, error) { return Start(cfg).Wait(cfg.Lost) }
+
+// Opening is a device that the browser is asked for.
+type Opening struct {
+	d    *webDevice
+	done chan error // the answer of the browser, nil when it is not waited for
+	err  error
 }
 
-func (d *webDevice) open(cfg Config) (err error) {
+// Start asks the browser for its device, and has it compile the shaders as
+// soon as it gives one: at once, when the page asked before the program was
+// here.
+func Start(cfg Config) *Opening {
+	o := &Opening{d: &webDevice{next: slotFree, images: map[uint64]webTexture{}, targets: map[int]*webSurface{}, groups: map[[3]int32]int32{}}}
+	o.err = o.start(cfg)
+	return o
+}
+
+func (o *Opening) start(cfg Config) (err error) {
 	defer caught(&err)
+	d := o.d
 	script := js.Global().Get(webjs.Name)
 	if !script.Truthy() {
 		doc := js.Global().Get("document")
@@ -166,11 +177,10 @@ func (d *webDevice) open(cfg Config) (err error) {
 			return fmt.Errorf("%w: the page's Content-Security-Policy refuses the renderer's script: add %s to its script-src", ErrUnavailable, webjs.Policy())
 		}
 	}
-	code := js.Global().Get("Object").New()
+	code, opts := js.Global().Get("Object").New(), js.Global().Get("Object").New()
 	for name, src := range map[string]string{"vertex": vertexWGSL, "quad": quadWGSL, "plain": plainWGSL, "filter": filterWGSL, "blit": blitWGSL} {
 		code.Set(name, src)
 	}
-	opts := js.Global().Get("Object").New()
 	opts.Set("code", code)
 	opts.Set("force", !cfg.HardwareOnly)
 	if cfg.Device != "" {
@@ -178,26 +188,54 @@ func (d *webDevice) open(cfg Config) (err error) {
 	}
 	opts.Set("changed", d.fn(func(js.Value, []js.Value) any {
 		if d.run.Truthy() && d.err == nil {
-			if err := d.lose(d.obj.Get("error").String()); cfg.Lost != nil {
-				cfg.Lost(err)
+			if err := d.lose(d.obj.Get("error").String()); d.lost != nil {
+				d.lost(err)
 			}
 		}
 		return nil
 	}))
 	d.obj = script.Invoke(opts)
-	done := make(chan error, 1)
 	p := d.obj.Call("open")
-	p.Call("then", d.fn(func(js.Value, []js.Value) any { done <- nil; return nil }),
-		d.fn(func(_ js.Value, args []js.Value) any { done <- errors.New(args[0].Get("message").String()); return nil }))
-	if err := <-done; err != nil {
-		if err.Error() == "software" {
-			return ErrSoftwareDevice
-		}
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+	if d.obj.Get("ready").Bool() {
+		return nil
 	}
+	o.done = make(chan error, 1)
+	p.Call("then", d.fn(func(js.Value, []js.Value) any { o.done <- nil; return nil }),
+		d.fn(func(_ js.Value, args []js.Value) any {
+			o.done <- errors.New(args[0].Get("message").String())
+			return nil
+		}))
+	return nil
+}
+
+// Ready reports that Wait does not wait.
+func (o *Opening) Ready() bool { return o.done == nil }
+
+// Wait returns the device. lost is Config.Lost.
+func (o *Opening) Wait(lost func(error)) (Device, error) {
+	d := o.d
+	if o.err == nil && o.done != nil {
+		if err := <-o.done; err != nil {
+			if o.err = fmt.Errorf("%w: %w", ErrUnavailable, err); err.Error() == "software" {
+				o.err = ErrSoftwareDevice
+			}
+		}
+	}
+	if o.err == nil {
+		d.lost = lost
+		o.err = d.opened()
+	}
+	if o.err != nil {
+		d.Close()
+		return nil, o.err
+	}
+	return d, nil
+}
+
+func (d *webDevice) opened() (err error) {
+	defer caught(&err)
 	d.run = d.obj.Get("run")
 	d.name, d.max, d.align = d.obj.Get("info").String(), d.obj.Get("limit").Int(), d.obj.Get("uniform").Int()
-	// webgpu.js has a color in slotNone: no batch that names it reads it.
 	d.growRamps(1)
 	for i := range d.atlases {
 		d.sizeAtlas(i, AtlasInfo{})
@@ -251,6 +289,9 @@ func (d *webDevice) Close() {
 func (d *webDevice) lose(why string) error {
 	if d.err == nil {
 		d.err = fmt.Errorf("%w: %s", ErrDeviceLost, strings.TrimSpace(why))
+		if d.obj.Get("blind").Bool() {
+			d.err = fmt.Errorf("%w, and another would do no better: %w", d.err, ErrUnavailable)
+		}
 		d.buf, d.cmds = nil, nil
 	}
 	return d.err

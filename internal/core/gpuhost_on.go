@@ -245,7 +245,7 @@ func (h *Host) endLostGPU() {
 func (h *Host) lostGPU(err error) {
 	fmt.Fprintf(h.log, "tela: the GPU device is lost, the app is drawn by the CPU rasterizer from now on: %s\n", oneLine(err))
 	h.closeGPU()
-	h.goneGPU()
+	h.goneGPU(err)
 }
 
 // closeGPU releases the windows' targets and buffers and closes the GPU.
