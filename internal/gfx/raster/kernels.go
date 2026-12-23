@@ -30,6 +30,7 @@ func blendPixel(d []uint8, s0, s1, s2, s3 uint32, cov uint32) {
 func blendSolidGo(row []uint8, c [4]uint8, mask []uint8) {
 	row = row[:4*len(mask)]
 	s0, s1, s2, s3 := uint32(c[0]), uint32(c[1]), uint32(c[2]), uint32(c[3])
+	t0, t1, t2, t3 := s0*255, s1*255, s2*255, s3*255
 	opaque := s3 == 255
 	for i, m := range mask {
 		switch {
@@ -39,7 +40,14 @@ func blendSolidGo(row []uint8, c [4]uint8, mask []uint8) {
 			d := row[4*i : 4*i+4 : 4*i+4]
 			d[0], d[1], d[2], d[3] = c[0], c[1], c[2], c[3]
 		default:
-			blendPixel(row[4*i:4*i+4:4*i+4], s0, s1, s2, s3, uint32(m))
+			// blendPixel, which is too large to be inlined: text is mostly
+			// this.
+			d, cov := row[4*i:4*i+4:4*i+4], uint32(m)
+			k := 65025 - s3*cov
+			d[0] = uint8(div65025(t0*cov + uint32(d[0])*k))
+			d[1] = uint8(div65025(t1*cov + uint32(d[1])*k))
+			d[2] = uint8(div65025(t2*cov + uint32(d[2])*k))
+			d[3] = uint8(div65025(t3*cov + uint32(d[3])*k))
 		}
 	}
 }
