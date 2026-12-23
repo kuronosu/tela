@@ -11,8 +11,9 @@
 // made in the body that covers the viewport when the page has none. A page
 // sets globalThis.telaOptions before it starts the program to choose
 // another ({element: an element or its ID}), which lets a page hold
-// several apps, and to keep the app away from the address
-// ({history: false}). The element's size is the main window's; an element
+// several apps, to keep the app away from the address
+// ({history: false}), and to choose what draws ({renderer: "cpu"}, or
+// "gpu" also for a software GPU: core.EnvRenderer). The element's size is the main window's; an element
 // without a height gets the viewport's. What it holds already, such as the
 // screen rendered ahead as HTML, shows until the first frame takes its place.
 //
@@ -39,9 +40,12 @@
 // Safari), and its scale is devicePixelRatio, which the page's zoom
 // changes. Present copies the damaged pixels once into the program's one
 // staging array in JavaScript and puts them on the canvas (canvas_js.go).
-// The presenter interface is the seam for another kind of context: a canvas
-// has one context type for its life, so a window takes a new canvas when
-// the presenter changes.
+//
+// The GPU renderer draws on the canvas by itself, through a context of
+// WebGPU ([platform.CanvasPresenter], core's gpuwin_js.go). A canvas has one
+// kind of context for its life, so the window takes a new canvas when the
+// presenter changes; the pointer's listeners and the cursor are on the
+// element around it (Window.pad), which stays.
 //
 // # Input the app does not use
 //

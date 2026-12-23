@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
 )
@@ -1084,7 +1085,7 @@ func apply(m *gfx.Affine, x, y float32) (float64, float64) {
 		float64(m[1])*fx + float64(m[3])*fy + float64(m[5])
 }
 
-func clampLim(x float64) float64 { return min(max(x, -coordLimit), coordLimit) }
+func clampLim(x float64) float64 { return fmath.Min(fmath.Max(x, -coordLimit), coordLimit) }
 
 // snap rounds a device coordinate to the 1/256 pixel grid of the
 // rasterizer (raster.Snap).
@@ -1112,7 +1113,7 @@ func deviceShape(m *gfx.Affine, rr gfx.RRect) (s shape, bounds image.Rectangle, 
 	ax, ay := apply(m, rr.Rect.X0, rr.Rect.Y0)
 	bx, by := apply(m, rr.Rect.X1, rr.Rect.Y1)
 	// Opposite corners map to opposite corners.
-	x0, y0, x1, y1 := min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)
+	x0, y0, x1, y1 := fmath.Min(ax, bx), fmath.Min(ay, by), fmath.Max(ax, bx), fmath.Max(ay, by)
 	if !(x0 <= x1 && y0 <= y1) { // NaN
 		return s, bounds, false
 	}

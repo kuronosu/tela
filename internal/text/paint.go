@@ -325,6 +325,9 @@ func (l *Layout) paintGlyphs(b *gfx.Builder, origin gfx.Point, li int, gs []gfx.
 // display scale (not 0), underlines are snapped to its device pixels.
 // Underlines and overlines skip the glyphs' ink (skipink.go).
 func (l *Layout) paintDecorations(b *gfx.Builder, origin gfx.Point, li int, mask Decoration, scale float32, over paintOver) {
+	if l.decor&mask == 0 {
+		return
+	}
 	ln := &l.lines[li]
 	by := origin.Y + ln.baseline
 	hc := l.hyphenCluster(ln)
