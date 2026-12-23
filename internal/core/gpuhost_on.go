@@ -128,8 +128,6 @@ func (h *Host) openGPU() {
 	h.startGPU(cfg, func(g *GPU, err error) { h.openedGPU(g, err, trace) })
 }
 
-func (h *Host) logGPU(msg string) { fmt.Fprintln(h.log, "tela: gpu:", msg) }
-
 // openedGPU makes g, which openGPU opened, the renderer of the windows, or
 // says why there is none.
 func (h *Host) openedGPU(g *GPU, err error, trace bool) {
