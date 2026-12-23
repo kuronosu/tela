@@ -10,8 +10,10 @@ import (
 // pointers is the pointer input of a window.
 type pointers struct {
 	ls listeners // of Window.pad
-	// buttons are the ones held by the mouse, or the pen: the DOM sends
-	// pointerdown for the first only, and pointermove for the others.
+	// buttons are the ones held by a pointer that was pressed here: the DOM
+	// sends pointerdown for the first only, and pointermove for the others.
+	// Those of a pointer that is not in it were pressed somewhere else in the
+	// page, and are not the app's until they are released.
 	buttons map[int]platform.Buttons
 	shown   platform.Cursor
 	// caption is a press in a caption or resize region, by the pointer
@@ -68,7 +70,7 @@ func (w *Window) listenPointer() {
 		if e.Get("pointerType").String() == "touch" {
 			return
 		}
-		w.pointer(e, platform.PointerEnter, platform.ButtonNone, domButtons(e))
+		w.pointer(e, platform.PointerEnter, platform.ButtonNone, p.buttons[e.Get("pointerId").Int()]&domButtons(e))
 		w.b.pump()
 	})
 	p.ls.on(c, "pointerleave", func(e js.Value) {
@@ -165,7 +167,10 @@ func (w *Window) pointerMove(e js.Value) {
 		}
 		w.endCaption()
 	}
-	was := p.buttons[id]
+	was, ours := p.buttons[id]
+	if !ours {
+		held = 0
+	}
 	if was == held {
 		if held == 0 {
 			w.showCursor(w.cursorAt(eventPoint(e, "offsetX", "offsetY")))

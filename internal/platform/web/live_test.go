@@ -282,6 +282,35 @@ func TestLiveCaptionReleasedOutside(t *testing.T) {
 	}
 }
 
+// A button pressed on the page around the app is not the app's: it selects
+// the page's text over it, and its release activates nothing.
+func TestLivePressOutside(t *testing.T) {
+	a := launchEmbedded(t, chromium.Options{}, "", 500)
+	px, py := a.at("pad")
+	bx, by := a.at("Count 0")
+	a.log()
+	drag := func(x, y float64) {
+		a.Move(50, 20)
+		a.Down(50, 20, "left")
+		a.Move(150, 40)
+		a.Move(x-5, y)
+		a.Move(x, y)
+	}
+	drag(px, py)
+	a.Down(px, py, "right") // with another button too
+	a.Up(px, py, "right")
+	a.Up(px, py, "left")
+	drag(bx, by)
+	a.Up(bx, by, "left")
+	time.Sleep(accessDelayForTests)
+	if got := a.log(); len(got) > 0 {
+		t.Errorf("the app got %q", got)
+	}
+	a.expect("state.count", "0")
+	a.Click(bx, by) // from here on they are its own
+	a.expect("state.count", "1")
+}
+
 func TestLiveKeysAndText(t *testing.T) {
 	a := launchApp(t, chromium.Options{}, "/")
 	a.click("name")
