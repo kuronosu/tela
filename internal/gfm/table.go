@@ -1,11 +1,16 @@
 // Ported from goldmark v1.8.7 (extension/table.go), Copyright (c) 2019 Yusuke
 // Inuzuka, licensed under the MIT License. See THIRD_PARTY.md.
+//
+// Diverges: a table has maxColumns at most, the empty cells that complete its
+// rows are limited in a document, and a cell looks for its own escaped pipes
+// alone.
 
 package gfm
 
 import (
 	"bytes"
 	"regexp"
+	"slices"
 
 	gast "github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension/ast"
@@ -17,10 +22,21 @@ import (
 var escapedPipeCellListKey = parser.NewContextKey()
 
 type escapedPipeCell struct {
-	Cell        *ast.TableCell
-	Pos         []int
-	Transformed bool
+	Cell *ast.TableCell
+	Pos  []int
 }
+
+// maxColumns is how many columns a table has at most. One that has more is text.
+const maxColumns = 1000
+
+// minEmptyCells is how many empty cells any document may have for the rows that
+// lack some; a long one, one for each 4 bytes. After them, such rows have fewer
+// cells than the table has columns: 3 KB of a wide table with short rows were
+// 300,000 cells, and a page of 10 MB. (cmark-gfm has a limit too, for what its
+// cells take.)
+const minEmptyCells = 1000
+
+var emptyCellsKey = parser.NewContextKey()
 
 func isTableDelim(bs []byte) bool {
 	if w, _ := util.IndentWidth(bs, 0); w > 3 {
@@ -131,7 +147,7 @@ func (b *tableParagraphTransformer) parseRow(segment text.Segment,
 					break
 				} else if hasBacktick {
 					if escapedCell == nil {
-						escapedCell = &escapedPipeCell{node, []int{}, false}
+						escapedCell = &escapedPipeCell{node, []int{}}
 						escapedList := pc.ComputeIfAbsent(escapedPipeCellListKey,
 							func() any {
 								return []*escapedPipeCell{}
@@ -149,6 +165,12 @@ func (b *tableParagraphTransformer) parseRow(segment text.Segment,
 		node.Lines().Append(seg)
 		row.AppendChild(row, node)
 		pos = closure + 1
+	}
+	if missing := len(alignments) - i; missing > 1 {
+		n := pc.ComputeIfAbsent(emptyCellsKey, func() any { return new(int) }).(*int)
+		if *n += missing; *n > max(minEmptyCells, len(source)/4) {
+			return row
+		}
 	}
 	for ; i < len(alignments); i++ {
 		row.AppendChild(row, ast.NewTableCell())
@@ -168,6 +190,10 @@ func (b *tableParagraphTransformer) parseDelimiter(segment text.Segment, reader 
 	}
 	if len(cols) > 0 && util.IsBlank(cols[len(cols)-1]) {
 		cols = cols[:len(cols)-1]
+	}
+
+	if len(cols) > maxColumns {
+		return nil
 	}
 
 	var alignments []ast.Alignment
@@ -204,40 +230,28 @@ func (a *tableASTTransformer) Transform(node *gast.Document, reader text.Reader,
 	}
 	pc.Set(escapedPipeCellListKey, nil)
 	for _, v := range lst.([]*escapedPipeCell) {
-		if v.Transformed {
-			continue
-		}
-		_ = gast.Walk(v.Cell, func(n gast.Node, entering bool) (gast.WalkStatus, error) {
-			if !entering || n.Kind() != gast.KindCodeSpan {
-				return gast.WalkContinue, nil
+		Each(v.Cell, func(n gast.Node) {
+			if n.Kind() != gast.KindCodeSpan {
+				return
 			}
-
 			for c := n.FirstChild(); c != nil; {
 				next := c.NextSibling()
-				if c.Kind() != gast.KindText {
+				t, ok := c.(*gast.Text)
+				if !ok {
 					c = next
 					continue
 				}
-				parent := c.Parent()
-				ts := &c.(*gast.Text).Segment
-				n := c
-				for _, v := range lst.([]*escapedPipeCell) {
-					for _, pos := range v.Pos {
-						if ts.Start <= pos && pos < ts.Stop {
-							segment := n.(*gast.Text).Segment
-							n1 := gast.NewRawTextSegment(segment.WithStop(pos))
-							n2 := gast.NewRawTextSegment(segment.WithStart(pos + 1))
-							parent.InsertAfter(parent, n, n1)
-							parent.InsertAfter(parent, n1, n2)
-							parent.RemoveChild(parent, n)
-							n = n2
-							v.Transformed = true
-						}
-					}
+				i, _ := slices.BinarySearch(v.Pos, t.Segment.Start)
+				for ; i < len(v.Pos) && v.Pos[i] < t.Segment.Stop; i++ {
+					n1 := gast.NewRawTextSegment(t.Segment.WithStop(v.Pos[i]))
+					n2 := gast.NewRawTextSegment(t.Segment.WithStart(v.Pos[i] + 1))
+					n.InsertAfter(n, t, n1)
+					n.InsertAfter(n, n1, n2)
+					n.RemoveChild(n, t)
+					t = n2
 				}
 				c = next
 			}
-			return gast.WalkContinue, nil
 		})
 	}
 }

@@ -150,7 +150,7 @@ func init() {
 //     (no syntax highlighting; a block scrolls sideways instead of
 //     wrapping); blockquotes; thematic breaks; hard and soft line breaks;
 //   - ordered lists, which start at their first number, unordered lists,
-//     nested at any depth; a task-list item is a checkbox, read-only
+//     nested up to 25 deep; a task-list item is a checkbox, read-only
 //     unless OnToggleTask is set;
 //   - tables, with the alignment of their columns;
 //   - links (an A with Href) and autolinks, activated by a press or by
@@ -165,7 +165,10 @@ func init() {
 //
 // A document that comes from outside the app is safe to show: nothing in it
 // runs, loads or opens until the user follows a link, and the app decides
-// how with OnLink.
+// how with OnLink. What it costs is in proportion to its length, which is the
+// app's to limit: lists and quotes that are too deep in each other, a table of
+// more than 1000 columns and references that make the document much longer are
+// shown as the text they are, and emphasis within a hundred others as its text.
 type Markdown struct {
 	// Source is the document, in Markdown.
 	Source string
@@ -225,6 +228,8 @@ type mdRender struct {
 	m   *Markdown
 	// task is the index of the next task-list item.
 	task int
+	// deep is how many inlines there are around the one that is rendered.
+	deep int
 	// buf and out decode the escapes and entities of text.
 	buf bytes.Buffer
 	out *bufio.Writer
@@ -427,8 +432,12 @@ func (r *mdRender) table(t *east.Table, ctx mdCtx) tela.Child {
 			cells = append(cells, r.tableCell(c, t.Alignments[n], head, last))
 			n++
 		}
-		for ; n < cols; n++ { // a row with fewer cells gets empty ones
-			cells = append(cells, r.tableCell(nil, t.Alignments[n], head, last))
+		if n < cols { // one empty cell for those that package gfm does not add
+			class := s.Cell
+			if last {
+				class = joinClass(class, s.LastRow)
+			}
+			cells = append(cells, h.Div(h.Role("cell"), cls(class, "col-span-"+strconv.Itoa(cols-n))))
 		}
 		out = append(out, h.Div(h.Role("row"), h.Class("contents"), h.Fragment(cells...)))
 	}
@@ -508,7 +517,17 @@ func (r *mdRender) inlines(n ast.Node) []tela.Child {
 	return kids
 }
 
+// mdMaxDeep is how many emphases there are in each other. Inside them, there is
+// only the text: a document can have as many as it wants, and every pass over
+// the tree of elements is a recursive function.
+const mdMaxDeep = 100
+
 func (r *mdRender) inline(n ast.Node) tela.Child {
+	if r.deep == mdMaxDeep && n.HasChildren() {
+		return h.Text(r.plain(n))
+	}
+	r.deep++
+	defer func() { r.deep-- }()
 	s := r.s
 	switch n := n.(type) {
 	case *ast.CodeSpan:
@@ -569,31 +588,24 @@ func (r *mdRender) image(n *ast.Image) tela.Child {
 // plain returns the text of the inline content of n, without markup.
 func (r *mdRender) plain(n ast.Node) string {
 	var sb strings.Builder
-	var walk func(ast.Node)
-	walk = func(n ast.Node) {
-		for c := n.FirstChild(); c != nil; c = c.NextSibling() {
-			switch c := c.(type) {
-			case *ast.Text:
-				v := c.Segment.Value(r.src)
-				if c.IsRaw() {
-					sb.Write(v)
-				} else {
-					sb.WriteString(r.decode(v))
-				}
-				if c.SoftLineBreak() || c.HardLineBreak() {
-					sb.WriteByte(' ')
-				}
-			case *ast.String:
-				sb.Write(c.Value)
-			case *east.TaskCheckBox:
-			case *ast.AutoLink:
-				sb.Write(c.Label(r.src))
-			default:
-				walk(c)
+	gfm.Each(n, func(c ast.Node) {
+		switch c := c.(type) {
+		case *ast.Text:
+			v := c.Segment.Value(r.src)
+			if c.IsRaw() {
+				sb.Write(v)
+			} else {
+				sb.WriteString(r.decode(v))
 			}
+			if c.SoftLineBreak() || c.HardLineBreak() {
+				sb.WriteByte(' ')
+			}
+		case *ast.String:
+			sb.Write(c.Value)
+		case *ast.AutoLink:
+			sb.Write(c.Label(r.src))
 		}
-	}
-	walk(n)
+	})
 	return sb.String()
 }
 

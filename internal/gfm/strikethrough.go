@@ -52,10 +52,6 @@ func (s *strikethroughParser) Parse(parent gast.Node, block text.Reader, pc pars
 
 	node.Segment = segment.WithStop(segment.Start + node.OriginalLength)
 	block.Advance(node.OriginalLength)
-	pc.PushDelimiter(node)
+	inlinesOf(pc).push(node)
 	return node
-}
-
-func (s *strikethroughParser) CloseBlock(parent gast.Node, pc parser.Context) {
-	// nothing to do
 }

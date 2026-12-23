@@ -350,7 +350,7 @@ their original copyright notice. Add one section per source project.
 
 - **Source:** https://github.com/yuin/goldmark (v1.8.7)
 - **License:** MIT, Copyright (c) 2019 Yusuke Inuzuka
-- **Used in:** `kit/markdown.go` (`kit.Markdown` parses CommonMark with the GFM extensions: tables, task lists, strikethrough, linkify), a module dependency, not vendored code (ARCHITECTURE §2, ADR-298), except the parsers of the extensions, ported to `internal/gfm` (the package that has them brings a renderer of HTML to every program that links it, ADR-353). Its types stay out of Tela's API. The decoding of backslash escapes and entities of a text is goldmark's own HTML writer; the default look follows Tailwind CSS Typography's `prose` (MIT, Copyright (c) Tailwind Labs, Inc.), scaled to an app.
+- **Used in:** `kit/markdown.go` (`kit.Markdown` parses CommonMark with the GFM extensions: tables, task lists, strikethrough, linkify), a module dependency, not vendored code (ARCHITECTURE §2, ADR-298), except the parsers of the extensions, ported to `internal/gfm` (the package that has them brings a renderer of HTML to every program that links it, ADR-353), and those of links, emphasis and link definitions, ported there with the stacks and the limits of cmark so that a document costs in proportion to its length (`link.go`, `definition.go`). Its types stay out of Tela's API. The decoding of backslash escapes and entities of a text is goldmark's own HTML writer; the default look follows Tailwind CSS Typography's `prose` (MIT, Copyright (c) Tailwind Labs, Inc.), scaled to an app.
 
 ## jfreymuth/vorbis (ported code)
 
