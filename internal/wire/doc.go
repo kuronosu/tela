@@ -2,7 +2,8 @@
 // a server, as JSON (ADR-351).
 //
 // It is not encoding/json because of what that costs a program for the browser:
-// 243 KB compressed, 5% of the smallest Tela app, where this is about 12 KB.
+// 258 KB compressed, 6% of the smallest Tela app, where this is 60 KB, a third of
+// it for reading a time.Time.
 // The text is the JSON that encoding/json writes for the same value, with the
 // same struct tags (name, "-", omitempty, omitzero), embedding rules, base64 for
 // []byte, and MarshalJSON, MarshalText and their inverses; the tests compare the

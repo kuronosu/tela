@@ -136,16 +136,16 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 	// Back from another window or tab, which is when a user looks again; not the
 	// focus that a window gets when it opens.
 	win := tela.UseWindow()
-	back := tela.UseCallback(func() {
+	view.back = func() { // the latest build's; tela.UseCallback brings reflect.MakeFunc
 		if !o.off && e.stale(o.stale) {
 			e.fetch(shown)
 		}
-	})
+	}
 	tela.UseMount(func() func() {
 		focused := win.State().Focused
 		return owner.OnWindowState(func(s tela.WindowState) {
 			if s.Focused && !focused && view.left {
-				back.Fn()()
+				view.back()
 			}
 			view.left = view.left || focused && !s.Focused
 			focused = s.Focused

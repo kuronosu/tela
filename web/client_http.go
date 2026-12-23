@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
@@ -78,3 +79,8 @@ func transport(ctx context.Context, r *request) (*response, error) {
 func readAll(r *response) ([]byte, error) { return io.ReadAll(r.body) }
 
 func pageBase() (string, error) { return "", errors.New("web: there is no page") }
+
+// logError and logWarn go to the program's log: slog here, with pairs of a name
+// and a value, and the console in a browser.
+func logError(msg string, args ...any) { slog.Error(msg, args...) }
+func logWarn(msg string, args ...any)  { slog.Warn(msg, args...) }

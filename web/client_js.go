@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"syscall/js"
@@ -179,4 +180,16 @@ func pageBase() (string, error) {
 		return href[:strings.LastIndexByte(href, '/')+1], nil
 	}
 	return js.Global().Get("location").Get("origin").String() + "/", nil
+}
+
+// logError and logWarn write to the browser's console. log/slog would do it too,
+// and brings encoding/json: 240 KB of the program compressed.
+func logError(msg string, args ...any) { console("error", msg, args) }
+func logWarn(msg string, args ...any)  { console("warn", msg, args) }
+
+func console(level, msg string, args []any) {
+	for i := 0; i+1 < len(args); i += 2 {
+		msg += fmt.Sprintf(" %v=%v", args[i], args[i+1])
+	}
+	js.Global().Get("console").Call(level, msg)
 }

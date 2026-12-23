@@ -56,7 +56,8 @@ type entry struct {
 // viewer is a UseQuery call that shows an entry.
 type viewer struct {
 	changed func() // builds its component again
-	left    bool   // its window lost the focus once
+	back    func() // asks again, when its window has the focus back
+	left    bool   // the window lost the focus once
 }
 
 // layer is an optimistic change to an entry, until the server's answer has it.

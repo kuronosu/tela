@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -219,7 +218,7 @@ func (d *decl) warnLost(what string, v any) {
 	if o, ok := core.RunningOwner(); ok {
 		o.Warn("web-lost:"+d.name+what, msg)
 	} else if _, seen := lostWarned.LoadOrStore(d.name+what, true); !seen {
-		slog.Warn(msg())
+		logWarn(msg())
 	}
 }
 

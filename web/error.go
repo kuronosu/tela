@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log/slog"
 	"math/rand/v2"
 	"strings"
 )
@@ -160,7 +159,7 @@ func public(name string, err error) *Error {
 		return &Error{Code: c, Message: c.Error()}
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		slog.Warn("web: "+name+" took too long", "error", err)
+		logWarn("web: "+name+" took too long", "error", err)
 		return &Error{Code: TimedOut, Message: TimedOut.Error()}
 	}
 	return internal(name, "error", err)
@@ -170,6 +169,6 @@ func public(name string, err error) *Error {
 // says nothing of it but where to look.
 func internal(name, what string, cause any) *Error {
 	ref := fmt.Sprintf("%08X", rand.Uint32())
-	slog.Error("web: "+name+" failed", what, cause, "reference", ref)
+	logError("web: "+name+" failed", what, cause, "reference", ref)
 	return &Error{Code: Internal, Message: "internal error (reference " + ref + ")"}
 }

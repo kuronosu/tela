@@ -1,3 +1,5 @@
+//go:build !js
+
 package web_test
 
 import (
@@ -778,4 +780,3 @@ func TestCompressedResultIsWhole(t *testing.T) {
 		t.Errorf("%d bytes, %v", len(b), err)
 	}
 }
-

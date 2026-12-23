@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 	"reflect"
-	"slices"
+	"sort"
 	"strconv"
 	"unicode/utf8"
 )
@@ -168,15 +168,7 @@ func (e *encoder) mapping(v reflect.Value, depth int) error {
 		}
 		entries = append(entries, entry{key, it.Value()})
 	}
-	slices.SortFunc(entries, func(a, b entry) int {
-		switch {
-		case a.key < b.key:
-			return -1
-		case a.key > b.key:
-			return 1
-		}
-		return 0
-	})
+	sort.Slice(entries, func(i, j int) bool { return entries[i].key < entries[j].key }) // not slices.SortFunc: every program has this one
 	e.b = append(e.b, '{')
 	for i, en := range entries {
 		if i > 0 {
