@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Added
+
+- Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
+
 ### Fixed
 
 - `looks/aqua`: the play button of `kit.Video` has no backdrop blur in Sequoia, which has none anywhere.
