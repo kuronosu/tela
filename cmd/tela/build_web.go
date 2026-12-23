@@ -27,6 +27,23 @@ import (
 // webEnv is the target of -web.
 var webEnv = []string{"GOOS=js", "GOARCH=wasm"}
 
+// simdEnv is the environment that turns the vector instructions of
+// WebAssembly on for a build (ADR-356): Go has them behind an experiment, and
+// the rasterizer's code for them is written for Go 1.27 only, whose name for
+// it another version may refuse. gotool and experiments are the GOVERSION and
+// GOEXPERIMENT of go env; a user's "nosimd" there builds without them.
+func simdEnv(gotool, experiments string) []string {
+	if gotool != "go1.27" && !strings.HasPrefix(gotool, "go1.27.") && !strings.HasPrefix(gotool, "go1.27-") {
+		return nil
+	}
+	for e := range strings.SplitSeq(experiments, ",") {
+		if e = strings.TrimSpace(e); e == "simd" || e == "nosimd" || e == "none" {
+			return nil
+		}
+	}
+	return []string{"GOEXPERIMENT=" + strings.TrimPrefix(experiments+",simd", ",")}
+}
+
 // webLdflags are the linker flags of a program for the web, before the
 // user's: without the symbol table and DWARF, which only a download pays
 // for (a panic keeps its file:line).

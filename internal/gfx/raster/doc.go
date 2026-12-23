@@ -72,7 +72,9 @@
 // Clips (clip.go) narrow the writable rectangle and, unless they are
 // pixel-aligned rectangles, add an 8-bit coverage mask that multiplies the
 // coverage of everything drawn inside them; nested clips multiply their
-// masks. Masks cover only the region ∩ the clip bounds. Layers render their
+// masks. Masks cover only the region ∩ the clip bounds, and hold nothing in
+// the rectangle that a rounded clip is known to cover (clipMask.inner), so
+// that such a clip costs its edges and not its area. Layers render their
 // content into an offscreen buffer (region ∩ layer bounds) and composite it
 // at PopLayer with the layer's opacity, mask and blend mode, through the
 // clip that was active at PushLayer. Mask and layer buffers are pooled by
@@ -317,6 +319,13 @@
 // the blur among goroutines) while the others wait, and then every band
 // draws its part. Other lists with such filters are rendered on one
 // goroutine, with the blurs' stages split by a workPool.
+//
+// # Kernels
+//
+// The inner loops over pixels are the functions of kernels.go. In a browser
+// each has a version on WebAssembly's vectors with the same results to the
+// bit (the *_simd.go files, ADR-356); other builds call the portable one
+// (kernels_go.go). TestKernels and its companions compare them.
 //
 // # Concurrency
 //

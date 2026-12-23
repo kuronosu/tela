@@ -336,10 +336,10 @@ func boxRecip(d int) (uint64, uint32) {
 	return (1<<32 + uint64(d) - 1) / uint64(d), uint32(d / 2)
 }
 
-// boxLine applies one box pass with extents l, r to a line of n samples with
+// boxLineGo applies one box pass with extents l, r to a line of n samples with
 // nch interleaved channels; src is zero padded by p samples on both sides
 // (p > max(|l|, |r|)), dst is not padded.
-func boxLine(src, dst []uint16, n, nch, p, l, r int) {
+func boxLineGo(src, dst []uint16, n, nch, p, l, r int) {
 	m, half := boxRecip(l + r + 1)
 	for c := 0; c < nch; c++ {
 		var sum uint32
@@ -356,7 +356,7 @@ func boxLine(src, dst []uint16, n, nch, p, l, r int) {
 	}
 }
 
-// tapsLine applies an exact kernel to a padded line (see boxLine).
+// tapsLine applies an exact kernel to a padded line (see boxLineGo).
 func (k *gaussKernel) tapsLine(src, dst []uint16, n, nch, p int) {
 	// Two consecutive values per uint64 (32-bit lanes): a lane sums at
 	// most weightOne * 65280 + weightOne/2 < 2^32, so it never carries.
@@ -390,7 +390,7 @@ func (k *gaussKernel) tapsLine(src, dst []uint16, n, nch, p int) {
 const pairHalf = weightOne/2 | weightOne/2<<32
 
 // fracLine applies one fractional box pass (see fracBox) to a padded line
-// (see boxLine; p > m+1).
+// (see boxLineGo; p > m+1).
 func fracLine(src, dst []uint16, n, nch, p, m int, a, b uint64) {
 	if nch == 4 {
 		fracLine4(src, dst, n, p, m, a, b)
@@ -411,33 +411,6 @@ func fracLine(src, dst []uint16, n, nch, p, m int, a, b uint64) {
 	}
 }
 
-// fracLine4 is fracLine for 4 channels, summed together.
-func fracLine4(src, dst []uint16, n, p, m int, a, b uint64) {
-	var s0, s1, s2, s3 uint64
-	for t := -m; t <= m; t++ {
-		q := src[4*(p+t) : 4*(p+t)+4 : 4*(p+t)+4]
-		s0 += uint64(q[0])
-		s1 += uint64(q[1])
-		s2 += uint64(q[2])
-		s3 += uint64(q[3])
-	}
-	e := 4 * (m + 1)
-	for i := 0; i < n; i++ {
-		j := 4 * (p + i)
-		lo := src[j-e : j-e+8 : j-e+8] // the left end, then the first pixel leaving the window
-		hi := src[j+e : j+e+4 : j+e+4] // the right end, entering the window
-		d := dst[4*i : 4*i+4 : 4*i+4]
-		d[0] = uint16((a*s0 + b*(uint64(lo[0])+uint64(hi[0])) + boxFracOne/2) >> boxFracBits)
-		d[1] = uint16((a*s1 + b*(uint64(lo[1])+uint64(hi[1])) + boxFracOne/2) >> boxFracBits)
-		d[2] = uint16((a*s2 + b*(uint64(lo[2])+uint64(hi[2])) + boxFracOne/2) >> boxFracBits)
-		d[3] = uint16((a*s3 + b*(uint64(lo[3])+uint64(hi[3])) + boxFracOne/2) >> boxFracBits)
-		s0 += uint64(hi[0]) - uint64(lo[4])
-		s1 += uint64(hi[1]) - uint64(lo[5])
-		s2 += uint64(hi[2]) - uint64(lo[6])
-		s3 += uint64(hi[3]) - uint64(lo[7])
-	}
-}
-
 // fracRows applies one fractional box pass of k over the h rows of n
 // values of a strip, from src to dst.
 func (s *blurScratch) fracRows(src, dst strip, n, h int, k *gaussKernel) {
@@ -454,12 +427,7 @@ func (s *blurScratch) fracRows(src, dst strip, n, h int, k *gaussKernel) {
 		lo := s.rowAt(src, y-m-1, n, h)
 		hi := s.rowAt(src, y+m+1, n, h)
 		top := s.rowAt(src, y-m, n, h)
-		for x := range out {
-			sum := acc[x]
-			ends := uint64(lo[x]) + uint64(hi[x])
-			out[x] = uint16((a*uint64(sum) + b*ends + boxFracOne/2) >> boxFracBits)
-			acc[x] = sum + uint32(hi[x]) - uint32(top[x])
-		}
+		fracRow(out, acc, lo, hi, top, a, b)
 	}
 }
 
@@ -525,11 +493,7 @@ func (s *blurScratch) boxRows(src, dst strip, n, h, l, r int) {
 		out := dst.row(y, n)
 		add := s.rowAt(src, y+r+1, n, h)
 		sub := s.rowAt(src, y-l, n, h)
-		for x := range out {
-			a := acc[x]
-			out[x] = uint16((uint64(a+half) * m) >> 32)
-			acc[x] = a + uint32(add[x]) - uint32(sub[x])
-		}
+		boxRow(out, acc, add, sub, m, half)
 	}
 }
 
@@ -547,26 +511,7 @@ func (s *blurScratch) tapsRows(k *gaussKernel, src, dst strip, n, h int) {
 		}
 		ws := k.w[t0:t1]
 		base := src.off + (lo+t0)*src.stride
-		x := 0
-		for ; x+1 < n; x += 2 {
-			var sum uint64
-			j := base + x
-			for _, w := range ws {
-				sum += uint64(w) * (uint64(buf[j]) | uint64(buf[j+1])<<32)
-				j += src.stride
-			}
-			sum += pairHalf
-			out[x], out[x+1] = uint16(sum>>16), uint16(sum>>48)
-		}
-		for ; x < n; x++ {
-			var sum uint64
-			j := base + x
-			for _, w := range ws {
-				sum += uint64(w) * uint64(buf[j])
-				j += src.stride
-			}
-			out[x] = uint16((sum + weightOne/2) >> 16)
-		}
+		tapsRow(out, buf[base:], src.stride, ws)
 	}
 }
 
@@ -747,9 +692,7 @@ func (s *blurScratch) blurRect(pix []uint8, stride, pw, ph, nch int, work, o ima
 			clear(dst[c1:])
 			dst = dst[c0:c1]
 			src := pix[(ry0+y)*stride+work.Min.X*nch+c0:]
-			for i := range dst {
-				dst[i] = uint16(src[i]) << 8
-			}
+			widen8(dst, src)
 		}
 	})
 	s.passes(a, w, h, nch, kx, ky, (o.Min.X-work.Min.X)*nch, (o.Max.X-work.Min.X)*nch)
@@ -758,9 +701,7 @@ func (s *blurScratch) blurRect(pix []uint8, stride, pw, ph, nch int, work, o ima
 		for y := o.Min.Y + lo; y < o.Min.Y+hi; y++ {
 			src := a[(y-ry0)*rowN+(o.Min.X-work.Min.X)*nch:][:n]
 			dst := pix[y*stride+o.Min.X*nch:][:n]
-			for i, v := range src {
-				dst[i] = uint8((uint32(v) + 128) >> 8)
-			}
+			narrow8(dst, src)
 		}
 	})
 }
@@ -884,20 +825,27 @@ func (s *blurScratch) blurDown(pix []uint8, stride, nch, ox, oy int, nz, o image
 			}
 			clear(acc)
 			if nch == 4 {
-				// Each pixel into its block; pixels of the blocks ix0 ...
-				// ix1-1 only (the plane may extend beyond them).
+				// The rows of the block row are added up first (at most 64
+				// of them: 16 bits hold a sum), then the pixels of each
+				// block, of the blocks ix0 ... ix1-1 only (the plane may
+				// extend beyond them).
 				xs, xe := max(ix0*fx-ox, nz.Min.X), min(ix1*fx-ox, nz.Max.X)
+				sums := grow64(&ws.h0, xe-xs)
+				clear(sums)
 				for y := y0; y < y1; y++ {
-					row := pix[y*stride+4*xs : y*stride+4*xe]
-					for x := 0; x < len(row)/4; x++ {
-						bi := 4 * ((xs+x+ox)>>uint(lgx) - lr.Min.X)
-						a := acc[bi : bi+4 : bi+4]
-						p := row[4*x : 4*x+4 : 4*x+4]
-						a[0] += uint32(p[0])
-						a[1] += uint32(p[1])
-						a[2] += uint32(p[2])
-						a[3] += uint32(p[3])
+					addRow(sums, pix[y*stride+4*xs:y*stride+4*xe])
+				}
+				for x := xs; x < xe; {
+					bi := (x + ox) >> uint(lgx)
+					end := min((bi+1)*fx-ox, xe)
+					var rb, ga uint64
+					for _, v := range sums[x-xs : end-xs] {
+						rb += v & 0x0000ffff0000ffff
+						ga += v >> 16 & 0x0000ffff0000ffff
 					}
+					a := acc[4*(bi-lr.Min.X):][:4:4]
+					a[0], a[1], a[2], a[3] = uint32(rb), uint32(ga), uint32(rb>>32), uint32(ga>>32)
+					x = end
 				}
 				for i, v := range acc {
 					out[i] = uint16((v<<8 + half) >> shift)
@@ -958,17 +906,7 @@ func (s *blurScratch) blurDown(pix []uint8, stride, nch, ox, oy int, nz, o image
 	interp := func(j int, dst []uint64) {
 		row := low[(j-lr.Min.Y)*rowL:][:rowL]
 		if nch == 4 {
-			for x := range ow {
-				i, n := int(ux[x]), wx[x]
-				m := f2 - n
-				p := row[i : i+8 : i+8]
-				v0 := m*uint32(p[0]) + n*uint32(p[4])
-				v1 := m*uint32(p[1]) + n*uint32(p[5])
-				v2 := m*uint32(p[2]) + n*uint32(p[6])
-				v3 := m*uint32(p[3]) + n*uint32(p[7])
-				dst[2*x] = uint64(v0) | uint64(v1)<<32
-				dst[2*x+1] = uint64(v2) | uint64(v3)<<32
-			}
+			lerpBlocks(dst, row, ux, wx, f2)
 			return
 		}
 		clear(dst)
@@ -1002,13 +940,7 @@ func (s *blurScratch) blurDown(pix []uint8, stride, nch, ox, oy int, nz, o image
 			dst := pix[y*stride+o.Min.X*nch:][:nv]
 			a, b := h0[:np], h1[:np]
 			if nch == 4 {
-				for x := range ow {
-					lo := w0*a[2*x] + w1*b[2*x] + halfOut
-					hi := w0*a[2*x+1] + w1*b[2*x+1] + halfOut
-					v := uint32(uint8(lo>>shOut)) | uint32(uint8(lo>>(32+shOut)))<<8 |
-						uint32(uint8(hi>>shOut))<<16 | uint32(uint8(hi>>(32+shOut)))<<24
-					binary.LittleEndian.PutUint32(dst[4*x:], v)
-				}
+				lerpRows(dst, a, b, uint32(w0), uint32(w1), shOut)
 				continue
 			}
 			for v := range dst {

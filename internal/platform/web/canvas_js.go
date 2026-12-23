@@ -35,8 +35,9 @@ func (t *taken) release() {
 // program's memory (a JavaScript call cannot be given a view of it, which
 // growing the memory would detach) and into the canvas. The staging array
 // holds a band of rows and not a frame, 64 times smaller at a 4K size. A
-// rectangle narrower than the frame is packed first, so that each costs a
-// few calls however tall it is.
+// rectangle narrower than half the frame is packed first, so that each costs
+// a few calls however tall it is; a wider one goes in whole rows, of which
+// the canvas takes the part that changed.
 type canvas2D struct {
 	canvas js.Value
 	ctx    js.Value
@@ -88,6 +89,10 @@ func (c *canvas2D) present(fb *image.RGBA, rects []image.Rectangle) error {
 
 // put copies the rectangle r of fb to the 2D context ctx, in bands.
 func (s *staging) put(ctx js.Value, fb *image.RGBA, r image.Rectangle) {
+	in := r // what the canvas takes of the rows that are copied
+	if 2*r.Dx() > fb.Rect.Dx() {
+		r.Min.X, r.Max.X = fb.Rect.Min.X, fb.Rect.Max.X
+	}
 	row := r.Dx() * 4
 	if need := max(stagingBytes, row); s.size < need {
 		buf := global.Get("ArrayBuffer").New(need)
@@ -116,6 +121,10 @@ func (s *staging) put(ctx js.Value, fb *image.RGBA, r image.Rectangle) {
 			s.full = global.Get("ImageData").New(s.clamp.Call("subarray", 0, n*row), r.Dx(), n)
 			s.fullW, s.fullH = r.Dx(), n
 		}
-		ctx.Call("putImageData", s.full, r.Min.X, y)
+		if in == r {
+			ctx.Call("putImageData", s.full, r.Min.X, y)
+		} else {
+			ctx.Call("putImageData", s.full, r.Min.X, y, in.Min.X-r.Min.X, 0, in.Dx(), n)
+		}
 	}
 }

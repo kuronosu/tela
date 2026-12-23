@@ -1,9 +1,13 @@
 package raster
 
 import (
+	"bytes"
+	"cmp"
 	"image"
 	"image/color"
 	"math"
+	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -222,6 +226,34 @@ func TestGradientExtendedStops(t *testing.T) {
 					break
 				}
 			}
+		}
+	}
+}
+
+// The runs of linearSpan are the pixels taken one by one.
+func TestLinearSpan(t *testing.T) {
+	r := rand.New(rand.NewPCG(7, 8))
+	for range 3000 {
+		stops := make([]gfx.GradientStop, 2+r.IntN(4))
+		for i := range stops {
+			stops[i] = gfx.GradientStop{Offset: float32(r.IntN(9)) / 8, Color: gfx.Color{R: r.Float32(), G: r.Float32(), B: r.Float32(), A: 1}}
+		}
+		slices.SortFunc(stops, func(a, b gfx.GradientStop) int { return cmp.Compare(a.Offset, b.Offset) })
+		g := &gradShader{ramp: newRamp(stops, gfx.InterpSRGB)}
+		n := 1 + r.IntN(600)
+		g.pa = (r.Float64()*2 - 1) * math.Pow(10, -4*r.Float64()) / 20
+		x, p0 := r.IntN(2000)-1000, r.Float64()*1.4-0.2
+		p0 -= g.pa * float64(x)
+		if r.IntN(20) == 0 {
+			g.pa = 0
+		}
+		got, want := make([]uint8, 4*n), make([]uint8, 4*n)
+		g.linearSpan(x, p0, got)
+		for i := range n {
+			putPixel(want[4*i:], g.ramp.at(float64(g.pa*(float64(x+i)+0.5))+p0))
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("x %d, %d pixels, pa %v, p0 %v, stops %v", x, n, g.pa, p0, stops)
 		}
 	}
 }

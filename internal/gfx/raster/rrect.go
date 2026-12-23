@@ -143,9 +143,24 @@ func (r *Renderer) fillRRectFast(rr gfx.RRect) bool {
 		x0, x1 int
 		c      *corner
 	}
+	// The rows between the corners, plain ones.
+	midY0, midY1 := py0, py1
+	for i := range corners {
+		if c := &corners[i]; !c.on {
+			continue
+		} else if c.sy < 0 {
+			midY0 = max(midY0, int(math.Ceil(c.by1)))
+		} else {
+			midY1 = min(midY1, int(math.Floor(c.by0)))
+		}
+	}
 	for y := py0; y < py1; y++ {
 		top := int64(y) << fracBits
 		covy := min(Y1, top+one) - max(Y0, top)
+		if y >= midY0 && y < midY1 {
+			b.rectRow(y, X0, X1, covy, px0, px1)
+			continue
+		}
 		fy0 := float64(y)
 		// The columns of this row where a corner cuts the pixel: at most
 		// one span per corner, sorted by x (insertion sort of <= 4).
@@ -212,7 +227,7 @@ func (c *corner) columns(py float64) (x0, x1 int) {
 	if !c.on {
 		return 0, 0
 	}
-	ya, yb := max(py, c.by0), min(py+1, c.by1)
+	ya, yb := maxf(py, c.by0), minf(py+1, c.by1)
 	if !(ya < yb) {
 		return 0, 0
 	}
@@ -258,7 +273,7 @@ func unitTo8(a float64) uint8 {
 // G = diskArea. Neighboring pixels share a column boundary, so G is
 // evaluated once per boundary and row.
 func (c *corner) addOutside(x0, x1 int, py float64, out []float64) {
-	ya, yb := max(py, c.by0), min(py+1, c.by1)
+	ya, yb := maxf(py, c.by0), minf(py+1, c.by1)
 	if !(ya < yb) {
 		return
 	}
@@ -275,7 +290,7 @@ func (c *corner) addOutside(x0, x1 int, py float64, out []float64) {
 	vl2, vh2 := float64(vl*vl), float64(vh*vh)
 	// u of the column boundary X, clamped to the box.
 	uOf := func(X float64) float64 {
-		X = min(max(X, c.bx0), c.bx1)
+		X = minf(maxf(X, c.bx0), c.bx1)
 		if c.sx < 0 {
 			return clamp01((c.cx - X) / c.rx)
 		}
@@ -313,6 +328,22 @@ func (c *corner) addOutside(x0, x1 int, py float64, out []float64) {
 		}
 		a = bnd
 	}
+}
+
+// minf and maxf are min and max for operands that are not NaN: what the
+// built-in functions do about it costs a call on WebAssembly.
+func minf(a, b float64) float64 {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+func maxf(a, b float64) float64 {
+	if a > b {
+		return a
+	}
+	return b
 }
 
 // clamp01 clamps v to [0, 1]. NaN cannot occur.

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -112,6 +113,10 @@ build. The .br copy needs the brotli command, and takes about a minute; it
 is made again only when the program changed. The files of a former build in
 the folder are replaced, and other files stay. A table shows what a visitor
 downloads, and -size lists the packages with the most code in the program.
+
+With Go 1.27 the program draws with WebAssembly's vector instructions
+(GOEXPERIMENT=simd), which Chrome 91, Firefox 89 and Safari 16.4 have. For
+older browsers, set GOEXPERIMENT=nosimd.
 
 On any other target the output is the plain executable, like go build, and
 -id and -name are ignored.
@@ -269,10 +274,25 @@ type buildOptions struct {
 	// Env is added to the go command's environment: tela package sets
 	// GOOS and GOARCH for each target there.
 	Env []string
+	// simd is added when that target is js (buildTarget.simd).
+	simd []string
 }
 
 // env is the go command's environment for o.
-func (o *buildOptions) env() []string { return append(goEnv(), o.Env...) }
+func (o *buildOptions) env() []string {
+	env := append(goEnv(), o.Env...)
+	// The server of an app is built with the options of its page, for
+	// another target.
+	for _, v := range slices.Backward(env) {
+		if goos, ok := strings.CutPrefix(v, "GOOS="); ok {
+			if goos == "js" {
+				env = append(env, o.simd...)
+			}
+			break
+		}
+	}
+	return env
+}
 
 // register adds the flags both commands take.
 func (o *buildOptions) register(fs *flag.FlagSet) {
@@ -417,6 +437,9 @@ type buildTarget struct {
 	pkg          listedPackage
 	// goflags is the GOFLAGS the go command applies.
 	goflags string
+	// simd is what the environment of a build for the web needs besides its
+	// target (simdEnv).
+	simd []string
 	// deps are the packages go list printed besides pkg, by import path
 	// (only when the app's source is read).
 	deps map[string]listedPackage
@@ -434,17 +457,20 @@ const buildListFields = listFields + ",DepOnly,Imports"
 // package.
 func resolveBuildTarget(goBin string, opts buildOptions, command string) (*buildTarget, error) {
 	t := &buildTarget{}
-	cmd := exec.Command(goBin, "env", "-json", "GOOS", "GOARCH", "GOFLAGS")
+	cmd := exec.Command(goBin, "env", "-json", "GOOS", "GOARCH", "GOFLAGS", "GOVERSION", "GOEXPERIMENT")
 	cmd.Env = opts.env()
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("go env: %v", err)
 	}
-	var env struct{ GOOS, GOARCH, GOFLAGS string }
+	var env struct{ GOOS, GOARCH, GOFLAGS, GOVERSION, GOEXPERIMENT string }
 	if err := json.Unmarshal(out, &env); err != nil || env.GOOS == "" || env.GOARCH == "" {
 		return nil, fmt.Errorf("go env -json GOOS GOARCH GOFLAGS printed %q", strings.TrimSpace(string(out)))
 	}
 	t.goos, t.goarch, t.goflags = env.GOOS, env.GOARCH, env.GOFLAGS
+	if t.goos == "js" {
+		t.simd = simdEnv(env.GOVERSION, env.GOEXPERIMENT)
+	}
 
 	args := []string{"list", "-e", "-json=" + buildListFields}
 	if t.goos == "darwin" || t.goos == "js" || t.goos == "windows" && command == "build" || command == "package" {
@@ -692,6 +718,7 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 		if err := checkWebFlags(opts); err != nil {
 			return "", err
 		}
+		opts.simd = t.simd
 		return buildWeb(goBin, opts, t, stderr)
 	}
 	if opts.Size {
@@ -783,6 +810,7 @@ func runProgram(goBin string, opts buildOptions, stdout, stderr io.Writer) (int,
 		return 1, err
 	}
 	if probe.goos == "js" {
+		opts.simd = probe.simd
 		return runWeb(goBin, opts, probe, stdout, stderr)
 	}
 	if probe.goos != runtime.GOOS || probe.goarch != runtime.GOARCH {

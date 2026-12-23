@@ -1,7 +1,6 @@
 package raster
 
 import (
-	"encoding/binary"
 	"math"
 	"slices"
 
@@ -158,18 +157,7 @@ func (s *imageShader) shadeAxis(x, y int, dst []uint8) {
 	h0, h1 := s.hrows(iy, wy != 0)
 
 	i0 := x - s.tapX0
-	h0, h1 = h0[i0:i0+n], h1[i0:i0+n]
-	w0, w1 := 256-wy, wy
-	const round = 1<<15 | 1<<15<<32
-	const lanes = 0x000000ff000000ff
-	const even = 0x0000ffff0000ffff
-	for i := range n {
-		e0, e1 := h0[i], h1[i]
-		// Red and blue, then green and alpha.
-		rb := ((e0&even)*w0 + (e1&even)*w1 + round) >> 16 & lanes
-		ga := ((e0>>16&even)*w0 + (e1>>16&even)*w1 + round) >> 16 & lanes
-		binary.LittleEndian.PutUint32(dst[4*i:4*i+4], uint32(rb)|uint32(ga)<<8|uint32(rb>>32)<<16|uint32(ga>>32)<<24)
-	}
+	lerpSource(dst, h0[i0:i0+n], h1[i0:i0+n], wy)
 }
 
 // hrows returns the horizontally blended source rows iy and, when two is
@@ -209,13 +197,7 @@ func (s *imageShader) blendRow(k, iy int) {
 	r := &s.hrow[k]
 	r.v = slices.Grow(r.v[:0], len(s.taps))[:len(s.taps)]
 	r.iy, r.ok = iy, true
-	pix := s.pix
-	row := iy * s.stride
-	for i, t := range s.taps {
-		a, b := row+int(t.off), row+int(t.off)+int(t.dx)
-		r.v[i] = spread16(binary.LittleEndian.Uint32(pix[a:a+4]))*uint64(256-t.wx) +
-			spread16(binary.LittleEndian.Uint32(pix[b:b+4]))*uint64(t.wx)
-	}
+	blendTaps(r.v, s.pix[iy*s.stride:], s.taps)
 }
 
 // spread16 puts the four bytes of p in the four 16-bit lanes of a uint64.
