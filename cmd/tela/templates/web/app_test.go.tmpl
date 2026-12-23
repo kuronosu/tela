@@ -1,0 +1,31 @@
+package main
+
+import (
+	"testing"
+
+	"github.com/kuronosu/tela/telatest"
+	"github.com/kuronosu/tela/web"
+)
+
+func TestSign(t *testing.T) {
+	app := telatest.MountApp(t, App, telatest.URL("/"))
+	app.Click(telatest.ByRole("button", "Sign"))
+	app.ExpectText("Write your name and a message.")
+	app.Fill(telatest.ByRole("textbox", "Name"), "Ana")
+	app.Fill(telatest.ByRole("textbox", "Message"), "Hello")
+	app.Click(telatest.ByRole("button", "Sign"))
+	app.ExpectText("Ana, ")
+}
+
+func TestPages(t *testing.T) {
+	server := web.Handler(web.Pages(App))
+	telatest.OpenPage(t, server, "/").Start(App).ExpectText("Guest book")
+
+	about := telatest.OpenPage(t, server, "/about")
+	about.ExpectText("Everyone may sign.")
+	about.ExpectNoProgram()
+
+	if p := telatest.OpenPage(t, server, "/nowhere"); p.Status != 404 {
+		t.Errorf("an unknown address has the status %d", p.Status)
+	}
+}

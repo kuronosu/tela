@@ -39,6 +39,15 @@ func (t *Tree) asyncEnded(r asyncRun) {
 	t.asyncMu.Lock()
 	delete(t.asyncRuns, r)
 	t.asyncMu.Unlock()
+	if t.markup == nil {
+		return
+	}
+	t.mu.Lock()
+	wake := t.wake
+	t.mu.Unlock()
+	if wake != nil {
+		wake() // awaitMarkup has nothing else that wakes it
+	}
 }
 
 // AsyncInFlight reports whether a UseAsync run is in flight in the tree.

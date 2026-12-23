@@ -36,3 +36,19 @@ func (v routesView) StaticPaths() []string {
 	}
 	return out
 }
+
+// RoutePatterns returns the addresses that the table has, for a server that
+// is asked for others too: "/", "/notes/:id", "/files/*". The route of every
+// other address, "*", is not one, nor is a route that only groups others.
+func (v routesView) RoutePatterns() []string {
+	var bs []branch
+	flatten(v.routes, &bs, nil, "")
+	var out []string
+	for _, b := range bs {
+		if p := "/" + strings.Trim(b.path, "/"); p != "/*" && b.metas[len(b.metas)-1].route.Element != nil {
+			out = append(out, p)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}

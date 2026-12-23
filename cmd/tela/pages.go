@@ -56,6 +56,7 @@ func (b optBool) kind() siteKind {
 type sitePages struct {
 	Static      bool
 	Light, Dark string
+	Routes      []string
 	Pages       []struct {
 		webdist.Screen
 		Needs, Warnings []string
@@ -95,7 +96,7 @@ func addPages(site *webdist.Site, opts buildOptions, stderr io.Writer) (static b
 	for _, p := range s.Pages {
 		site.Screens = append(site.Screens, p.Screen)
 	}
-	site.Files = s.Assets
+	site.Files, site.Routes = s.Assets, s.Routes
 	if site.Light == "" { // a theme of its own, which the source does not say
 		site.Light, site.Dark = s.Light, s.Dark
 	}

@@ -26,6 +26,7 @@ type Option func(*config)
 type config struct {
 	width, height float32
 	url           string // URL
+	pageData      []byte // Page.Start
 	scale         float64
 	dark          bool
 	reducedMotion bool
@@ -209,6 +210,7 @@ func (c config) coreConfig() core.Config {
 		Theme:             (*core.Theme)(c.theme),
 		ClassAliases:      c.aliases,
 		Flavor:            c.flavor,
+		PageData:          c.pageData,
 	}
 	if c.accent != nil {
 		cc.AccentColor, cc.HasAccentColor = *c.accent, true

@@ -17,7 +17,7 @@ import (
 // (ADR-227), read from the source without running it: the package's
 // tela.App literal, found the way a person finds it.
 //
-//  1. The argument of tela.Main (or tela.Run) in func main: a literal,
+//  1. The argument of tela.Main (or tela.Run, or web.Main) in func main: a literal,
 //     a package-level or local variable, or either one inside calls that
 //     wrap the app (tela.Main(desktop.SingleInstance(desktop.PersistApp(App)))
 //     reads the literal of App). A call is looked through by its arguments:
@@ -43,6 +43,9 @@ import (
 type appSource struct {
 	// Found says an App literal was found.
 	Found bool
+	// Serves says that func main calls web.Main: the package is the app's
+	// server too (web_server.go).
+	Serves bool
 	// ID and Title are the constant values of the fields; empty when the
 	// field is missing. IDErr and TitleErr say the field is there but is
 	// not a constant string.
@@ -66,8 +69,12 @@ type appSource struct {
 	Errs map[string]error
 }
 
-// telaImportPath is the import path of the tela package.
-const telaImportPath = "github.com/kuronosu/tela"
+// telaImportPath is the import path of the tela package, and webImportPath
+// that of package web.
+const (
+	telaImportPath = "github.com/kuronosu/tela"
+	webImportPath  = telaImportPath + "/web"
+)
 
 // readAppSource finds the App of the package target, with deps the other
 // packages go list printed (by import path).
@@ -86,11 +93,18 @@ func readAppSource(target listedPackage, deps map[string]listedPackage) (appSour
 	conf := types.Config{Importer: imp, Error: func(error) {}}
 	_, _ = conf.Check(target.ImportPath, fset, files, info) // the errors are expected: see sourceImporter
 
-	s := &appScan{info: info, vars: map[string]ast.Expr{}, tela: map[string]bool{}}
+	s := &appScan{info: info, vars: map[string]ast.Expr{}, tela: map[string]bool{}, web: map[string]bool{}}
 	var mainFn *ast.FuncDecl
 	for _, f := range files {
 		for _, im := range f.Imports {
 			path, _ := strconv.Unquote(im.Path.Value)
+			if path == webImportPath {
+				name := "web"
+				if im.Name != nil {
+					name = im.Name.Name
+				}
+				s.web[name] = true
+			}
 			if path != telaImportPath {
 				continue
 			}
@@ -120,6 +134,7 @@ func readAppSource(target listedPackage, deps map[string]listedPackage) (appSour
 	}
 
 	var lit *ast.CompositeLit
+	var out appSource
 	if mainFn != nil {
 		s.locals = map[string]ast.Expr{}
 		ast.Inspect(mainFn.Body, func(n ast.Node) bool {
@@ -143,8 +158,12 @@ func readAppSource(target listedPackage, deps map[string]listedPackage) (appSour
 			if lit != nil {
 				return false
 			}
-			if call, ok := n.(*ast.CallExpr); ok && s.isTelaFunc(call.Fun, "Main", "Run") && len(call.Args) > 0 {
-				lit = s.literal(call.Args[0], 0)
+			if call, ok := n.(*ast.CallExpr); ok && len(call.Args) > 0 {
+				serves := s.isWebMain(call.Fun)
+				out.Serves = out.Serves || serves
+				if serves || s.isTelaFunc(call.Fun, "Main", "Run") {
+					lit = s.literal(call.Args[0], 0)
+				}
 			}
 			return lit == nil
 		})
@@ -155,9 +174,9 @@ func readAppSource(target listedPackage, deps map[string]listedPackage) (appSour
 		}
 	}
 	if lit == nil {
-		return appSource{}, nil
+		return out, nil
 	}
-	out := appSource{Found: true}
+	out.Found = true
 	out.ID, out.IDErr = s.stringField(lit, "AppID")
 	out.Title, out.TitleErr = s.stringField(lit, "Title")
 	s.readDeclaration(lit, &out)
@@ -185,6 +204,8 @@ type appScan struct {
 	// dot-imported.
 	tela map[string]bool
 	dot  bool
+	// web are the names of package web.
+	web map[string]bool
 }
 
 // addVars records the initializers of a var spec in m.
@@ -218,6 +239,16 @@ func (s *appScan) isTelaFunc(e ast.Expr, names ...string) bool {
 		return s.dot && has(e.Name)
 	}
 	return false
+}
+
+// isWebMain reports whether e is the function web.Main.
+func (s *appScan) isWebMain(e ast.Expr) bool {
+	sel, ok := e.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "Main" {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	return ok && s.web[id.Name]
 }
 
 // isAppType reports whether e is the type tela.App (or App, dot-imported).

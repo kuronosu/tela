@@ -39,13 +39,25 @@
 //
 // # The server
 //
-// [ListenAndServe], or [Handler] for a server of your own, serves the functions
-// and what "tela build -web" wrote ([Site]). It is safe before it is configured:
-// other origins, oversized requests, panics and slow clients are taken care of.
-// Who may call what is the app's to say, with [Sessions] and [Use].
+// All of it is one package main, whose main function calls [Main]: the app in a
+// browser, the server in the program that "tela build -web" makes, and else a
+// window. "tela dev -web" runs both sides, and "tela new -template web" makes a
+// small one. [Handler] is the server for a program of your own.
+//
+// It is safe before it is configured ([Configure]): other origins, oversized
+// requests, panics and slow clients are taken care of. Who may call what is the
+// app's to say, with [Sessions] and [Use].
+//
+// # Pages
+//
+// The server makes the page of each address as HTML ([Pages]), with the answers
+// of its UseQuery calls. The program starts with those answers, without asking
+// again, and a page that needs no program is sent without one. [Head] says what
+// a page is: its title, its status, how long it may be kept.
 //
 // # Tests
 //
 // A function whose handler the test has just works. [WithFakes] answers in
-// place of a server, for one app, so that parallel tests do not meet.
+// place of a server, for one app, so that parallel tests do not meet, and
+// telatest.OpenPage asks a Handler for a page.
 package web

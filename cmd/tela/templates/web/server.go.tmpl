@@ -1,0 +1,41 @@
+//go:build !js
+
+package main
+
+import (
+	"context"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/kuronosu/tela/web"
+)
+
+// entries is the database: put yours here.
+var entries struct {
+	sync.Mutex
+	list []Entry // the newest first
+}
+
+func init() {
+	ListEntries.Handle(func(context.Context, web.None) ([]Entry, error) {
+		entries.Lock()
+		defer entries.Unlock()
+		return slices.Clone(entries.list[:min(len(entries.list), 100)]), nil
+	})
+
+	Sign.Handle(func(_ context.Context, n NewEntry) (Entry, error) {
+		n.Name, n.Text = strings.TrimSpace(n.Name), strings.TrimSpace(n.Text)
+		if n.Name == "" || n.Text == "" {
+			return Entry{}, web.Errorf(web.Invalid, "Write your name and a message.")
+		}
+		entries.Lock()
+		defer entries.Unlock()
+		e := Entry{ID: int64(len(entries.list) + 1), Name: n.Name, Text: n.Text, At: time.Now()}
+		entries.list = slices.Insert(entries.list, 0, e)
+		return e, nil
+	})
+
+	// web.Configure(web.Header("Strict-Transport-Security", "max-age=31536000"))
+}

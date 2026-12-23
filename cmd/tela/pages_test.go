@@ -174,7 +174,11 @@ func TestBuildPages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(b, []byte("<script")) || bytes.Contains(b, []byte("wasm")) || len(b) > 8<<10 {
+		scripts := 0
+		if name == "404.html" {
+			scripts = 1 // the one that finds the folder of the site (lost.js)
+		}
+		if bytes.Count(b, []byte("<script")) != scripts || bytes.Contains(b, []byte("wasm")) || len(b) > 8<<10 {
 			t.Errorf("%s: %d bytes, with a program:\n%s", name, len(b), b)
 		}
 	}
@@ -276,6 +280,33 @@ func openStatic(t *testing.T, dir string) {
 	p.Open(srv.URL + "/nope/deep")
 	eval(`document.querySelector("nav a").href`, srv.URL+"/")
 	eval(`document.body.textContent.includes("Lost")`, "true")
+
+	// In a folder of a host whose root is another site, as GitHub Pages has
+	// them, the page finds the folder: for its links and for its font.
+	files := webdist.Files(dir)
+	shared := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/my/site/") {
+			http.StripPrefix("/my/site", files).ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path != "/404.html" {
+			w.WriteHeader(404)
+		}
+		io.WriteString(w, "<title>Another site</title>")
+	}))
+	defer shared.Close()
+	for _, at := range []string{"/my/site/nope", "/my//site/nope/deep/er"} {
+		p.Open(shared.URL + strings.Replace(at, "//", "/", 1))
+		p.Wait(`document.querySelector("nav a")?.href.includes("/my/")`, 10*time.Second)
+		eval(`document.querySelector("nav a").href`, shared.URL+"/my/site/")
+		eval(`document.body.textContent.includes("Lost")`, "true")
+		p.Wait(`document.fonts.check("16px Inter") && [...document.fonts].some(f => f.status == "loaded")`, 10*time.Second)
+	}
+	p.Open(shared.URL + "/my/site/nope/deep")
+	p.Wait(`document.querySelector("nav a")?.href.includes("/my/")`, 10*time.Second)
+	p.Eval(`[...document.links].find(a => a.textContent == "Home").click()`, nil)
+	p.Wait(`document.title == "Loom"`, 5*time.Second)
+	eval("location.pathname", "/my/site/")
 	if errs := p.Errors(); len(errs) > 1 { // the 404 itself is one
 		t.Errorf("errors %q", errs)
 	}

@@ -1,0 +1,109 @@
+// A guest book, as an app with a server. This file is the app: it runs in the
+// browser, and in a window. server.go is its server.
+package main
+
+import (
+	"time"
+
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/fonts/inter"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/router"
+	"github.com/kuronosu/tela/web"
+)
+
+// Entry is a signature in the book.
+type Entry struct {
+	ID         int64
+	Name, Text string
+	At         time.Time
+}
+
+// NewEntry is what a visitor writes.
+type NewEntry struct{ Name, Text string }
+
+// What the app asks the server; server.go answers.
+var (
+	ListEntries = web.Query[web.None, []Entry]("entries.list")
+	Sign        = web.Mutation[NewEntry, Entry]("entries.sign")
+)
+
+// App is the app. Each route is also a page that the server makes: text that a
+// search engine reads, there before the program is.
+var App = tela.App{
+	Title:       "Guest book",
+	Description: "Sign the book.",
+	Width:       720,
+	Height:      640,
+	RootClass:   "overflow-y-auto bg-background text-foreground",
+	Fonts:       []tela.Font{inter.Sans},
+	Root: router.Router{Children: router.Routes(
+		router.Route{Path: "/", Element: tela.C(layout), Children: []router.Route{
+			{Index: true, Element: tela.C(book)},
+			{Path: "about", Element: tela.C(about)},
+			{Path: "*", Element: P(Text("There is no page here."))},
+		}},
+	)},
+}
+
+// main runs the app in the browser, its server with the argument serve, and
+// otherwise a window.
+func main() { web.Main(App) }
+
+func layout() tela.Node {
+	link := "text-muted-foreground hover:text-foreground"
+	return Div(Class("mx-auto flex max-w-xl flex-col gap-8 p-8"),
+		Div(Class("flex items-center gap-6"),
+			H1(Class("grow text-xl font-semibold"), Text("Guest book")),
+			router.Link{To: "/", Class: link, Children: Text("Book")},
+			router.Link{To: "/about", Class: link, Children: Text("About")},
+		),
+		router.Outlet(),
+	)
+}
+
+func book() tela.Node {
+	entries := web.UseQuery(ListEntries, web.None{})
+	return Div(Class("flex flex-col gap-6"),
+		tela.C(signForm),
+		If(entries.IsPending, P(Class("text-muted-foreground"), Text("Loading..."))),
+		If(entries.Err != nil, kit.Button{Variant: kit.Outline, OnClick: entries.Refetch, Children: Text("Try again")}),
+		Map(entries.Data, func(e Entry) tela.Node {
+			return Div(Key(e.ID), Class("rounded-lg border border-border p-4"),
+				P(Text(e.Text)),
+				P(Class("mt-1 text-sm text-muted-foreground"), Text(e.Name+", "+e.At.Format("2 January 2006"))),
+			)
+		}),
+	)
+}
+
+func signForm() tela.Node {
+	name, setName := tela.UseState("")
+	text, setText := tela.UseState("")
+	sign := web.UseMutation(Sign, web.Invalidates(ListEntries))
+	problem := ""
+	if sign.Err != nil {
+		problem = sign.Err.Error()
+	}
+	return Form(Class("flex flex-col gap-3"),
+		OnSubmit(func() {
+			sign.Mutate(NewEntry{name, text}, func(_ Entry, err error) {
+				if err == nil {
+					setText.Set("")
+				}
+			})
+		}),
+		kit.Input{AriaLabel: "Name", Placeholder: "Your name", Value: &name, OnValueChange: setName.Set},
+		kit.Textarea{AriaLabel: "Message", Placeholder: "Your message", Value: &text, OnValueChange: setText.Set},
+		If(problem != "", P(Class("text-sm text-destructive"), Text(problem))),
+		kit.Button{Type: "submit", Loading: sign.IsPending, Children: Text("Sign")},
+	)
+}
+
+// about needs no program, so its page comes without one.
+func about() tela.Node {
+	return Div(web.Head{Title: "About the guest book", Description: "Who may sign, and what is kept."},
+		P(Text("Everyone may sign. The book is kept in the server's memory: it is empty again when the server restarts.")),
+	)
+}

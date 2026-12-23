@@ -28,6 +28,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Files in a browser (ADR-353): `os`, `desktop.Setting`, `desktop.Store`, `desktop.Logger` and crash reports work in a web app and last after a reload. File dialogs, dropped files and "save as" give paths that `os` reads and writes; a file saved where the browser cannot write is downloaded. A page has no safe place for secrets, so `desktop.SetSecret` answers `ErrUnsupported`.
 - Text in a browser without fonts in the program (ADR-353): `tela build -web` puts Tela's fonts beside the program and the page fetches each when text first needs it: a small file for the languages of western Europe, and the whole font for other characters. `tela.FontURL` names font files to fetch, for other scripts or an app's own look.
 
+- Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
+- Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
+- What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
+
 ### Changed
 
 - An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own. The same holds in flex rows and columns, in grids and for absolutely positioned images, with both `max-w-*` and `max-h-*`, and with padding or a border, which are added around the picture's own proportions.
@@ -39,6 +43,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host.
 - `underline-offset-*` moves the underline: it had no effect except in HTML pages.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `aria.UseSlider` and `kit.Slider`: a knob pressed off its center reaches both ends of the track (it stopped at 98 of 100).

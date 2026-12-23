@@ -1,13 +1,43 @@
 // The script of a page with a screen rendered ahead (ADR-352), before the
 // loader's.
 //
-// CONFIG: the address in the app of the screen.
+// CONFIG: the address in the app of the screen, null when a server made it
+// for the address that was asked for.
 ((at) => {
 	const d = document;
 	// A host may answer another address with this page (a rewrite): the
 	// screen is not the one of that address, and is not shown.
 	const path = (url) => url.pathname.replace(/\/(index\.html)?$/, '');
-	if (path(location) != path(new URL('./' + at, d.baseURI))) d.documentElement.classList.add('tela-other');
+	if (at != null && path(location) != path(new URL('./' + at, d.baseURI))) d.documentElement.classList.add('tela-other');
+	// Links work at once. What else the visitor does here is for the program,
+	// which takes it before its first frame (internal/core/ahead.go): the text
+	// typed in the fields, the focus, and the last button that was pressed. An
+	// element is known by its place among those of its kind, and by its words.
+	const typed = new Set();
+	let pressed;
+	const screen = () => d.getElementById('tela-ahead');
+	const on = (type, f) => d.addEventListener(type, (e) => screen()?.contains(e.target) && f(e), true);
+	on('input', (e) => typed.add(e.target));
+	on('click', (e) => { pressed = e.target.closest('button') || pressed; });
+	on('submit', (e) => {
+		e.preventDefault(); // the program's OnSubmit
+		pressed = e.submitter || pressed;
+	});
+	const about = (el) => {
+		const button = el.localName == 'button';
+		const all = [...screen().querySelectorAll(button ? 'button' : 'input,textarea')];
+		const words = el.getAttribute('aria-label') || (button ? el.textContent : el.placeholder);
+		return { button, at: all.indexOf(el), of: all.length, words, value: el.value, start: el.selectionStart, end: el.selectionEnd };
+	};
+	window.telaAhead = () => {
+		const el = d.activeElement;
+		const has = (el) => el && screen()?.contains(el) && !d.documentElement.classList.contains('tela-other');
+		return {
+			fields: [...typed].filter(has).map(about),
+			focus: has(el) && el.matches('input,textarea,button') ? about(el) : null,
+			click: has(pressed) ? about(pressed) : null,
+		};
+	};
 	// Its style is not for what the program puts in the page.
 	addEventListener('DOMContentLoaded', () => {
 		const ahead = d.getElementById('tela-ahead');

@@ -371,7 +371,7 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	}
 	inline := ""
 	if len(n.Props) > 0 {
-		inline = e.st.c.inline(n.Kind, link, n.Classes, n.States, cx, n.Props)
+		inline = e.st.c.inline(r, n.Kind, link, n.Classes, n.States, cx, n.Props)
 		inline = e.files(inline)
 		e.inline.WriteString(inline)
 	}

@@ -272,7 +272,7 @@ func TestNewModuleFlagAndExistingEmptyDir(t *testing.T) {
 	if !strings.HasPrefix(string(b), "module github.com/you/notes\n") {
 		t.Errorf("go.mod:\n%s", b)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); string(b) != "/notes\n/notes.exe\n/notes-web/\n" {
+	if b, _ := os.ReadFile(filepath.Join(dir, ".gitignore")); string(b) != "/notes\n/notes.exe\n/notes-web/\n/notes-server\n/notes-server.exe\n" {
 		t.Errorf(".gitignore:\n%s", b)
 	}
 }

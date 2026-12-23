@@ -27,6 +27,17 @@ type webFamily struct {
 	covers func(r rune) bool
 }
 
+// WebFonts returns the fonts of webFamilies as sources, for the pages that are
+// made ahead of a program; files gives those of a family, and nil leaves it out.
+func WebFonts(files func(family string) [][]byte) (out []*text.FontSource) {
+	for _, f := range webFamilies {
+		if data := files(f.name); data != nil {
+			out = append(out, &text.FontSource{Family: f.name, Generics: f.generics, Scripts: f.scripts, Data: data})
+		}
+	}
+	return out
+}
+
 // webFamilies are the families of a page, in the order text falls back
 // through them, which is internal/stdfonts's.
 var webFamilies = []webFamily{

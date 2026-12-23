@@ -1,6 +1,10 @@
 package webdist
 
 import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"net/http"
 	"os"
@@ -8,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // types are the content types of a site's files: the system's own table may
@@ -29,7 +34,7 @@ var types = map[string]string{
 // (name.br, name.gz) to a browser that takes it, the program cached forever
 // (its name has its hash) and the rest checked on each visit, the page of a
 // route (about/index.html), and for another address, which is no file, the
-// page that any may have: 404.html.
+// page that any may have: 404.html. It compresses the pages itself.
 func Files(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -107,6 +112,9 @@ func serveFile(w http.ResponseWriter, r *http.Request, dir, name string) bool {
 		}
 		return true
 	}
+	if path.Ext(name) == ".html" {
+		return servePage(w, r, full)
+	}
 	f, err := os.Open(full)
 	if err != nil {
 		return false
@@ -117,6 +125,37 @@ func serveFile(w http.ResponseWriter, r *http.Request, dir, name string) bool {
 		return false
 	}
 	http.ServeContent(w, r, name, st.ModTime(), f) // not ServeFile, which redirects index.html
+	return true
+}
+
+// servePage answers with a page, which has no compressed copy beside it: the
+// hosts compress those.
+//
+// perf: compresses the page each time, about 2 ms for 150 kB.
+func servePage(w http.ResponseWriter, r *http.Request, full string) bool {
+	b, err := os.ReadFile(full)
+	if err != nil {
+		return false
+	}
+	h := w.Header()
+	r = r.Clone(r.Context())
+	r.Header.Del("Range") // a part of a page is of no use
+	if _, missing := w.(*notFound); missing {
+		r.Header.Del("If-None-Match") // "not modified" is for what there is
+	} else {
+		sum := sha256.Sum256(b)
+		h.Set("ETag", `W/"`+hex.EncodeToString(sum[:12])+`"`) // weak: the same page, compressed or not
+	}
+	if len(b) >= 1400 && accepts(r.Header.Get("Accept-Encoding"), "gzip") { // less fits in one packet anyway
+		var buf bytes.Buffer
+		z := gzip.NewWriter(&buf)
+		_, _ = z.Write(b)
+		_ = z.Close()
+		b = buf.Bytes()
+		h.Set("Content-Encoding", "gzip")
+		h.Set("Content-Length", strconv.Itoa(len(b))) // which ServeContent leaves out then
+	}
+	http.ServeContent(w, r, full, time.Time{}, bytes.NewReader(b))
 	return true
 }
 

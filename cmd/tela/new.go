@@ -47,6 +47,8 @@ Flags:
 	                              validation, a save bar and dialogs
 	                   dashboard  an analytics dashboard: panes of glass, a
 	                              task board, dialogs and a command palette
+	                   web        an app for the browser with its server: a
+	                              guest book whose pages the server makes
 	               notes, settings and dashboard are copies of examples/notes,
 	               examples/settings and examples/dashboard with their tests
 	               (no pixel goldens: see the README they come with)
@@ -60,7 +62,8 @@ release, and at the latest release otherwise.
 
 // templates holds templates/app (the counter, and the go.mod, README and
 // .gitignore every template shares) and one directory per example template,
-// which "go generate" makes from the examples (internal/gen/apptemplates).
+// which "go generate" makes from the examples (internal/gen/apptemplates);
+// templates/web is written by hand.
 //
 //go:embed templates
 var templates embed.FS
@@ -77,10 +80,11 @@ var templateDescriptions = map[string]string{
 	"notes":     "a notes app: Markdown notes kept in SQLite, sign-in and sync, a router and desktop integration.",
 	"settings":  "a preferences window: a form of sections with validation, a save bar and dialogs.",
 	"dashboard": "an analytics dashboard: panes of glass, a task board, dialogs and a command palette.",
+	"web":       "a guest book for the browser, with its server in the same package (server.go).",
 }
 
 // templateNames are the valid -template values, counter (the default) first.
-var templateNames = []string{"counter", "notes", "settings", "dashboard"}
+var templateNames = []string{"counter", "notes", "settings", "dashboard", "web"}
 
 // telaModule is the module the generated app requires.
 const telaModule = "github.com/kuronosu/tela"
@@ -213,7 +217,11 @@ func runNew(args []string, stdout, stderr io.Writer) int {
 		intro = "\nadd the dependencies, then start it with live reload:\n\n"
 		steps = append(steps, "go get "+telaModule+"@latest", "go mod tidy")
 	}
-	steps = append(steps, "tela dev")
+	if *tmplName == "web" {
+		steps = append(steps, "tela dev -web")
+	} else {
+		steps = append(steps, "tela dev")
+	}
 	next := intro + "\t" + strings.Join(steps, "\n\t") + "\n"
 	fmt.Fprint(stdout, next)
 	return 0

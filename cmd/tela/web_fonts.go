@@ -10,8 +10,12 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/webdist"
+	"github.com/kuronosu/tela/internal/webhtml"
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 // The fonts of a site (ADR-353): Tela's, which the text of an app draws with
@@ -24,6 +28,13 @@ import (
 func webFonts(s *webdist.Site, t *buildTarget) error {
 	s.Fonts = webdist.Fonts()
 	s.FirstFont = s.Fonts[0].First()
+	if s.Served {
+		fonts, err := pageFonts()
+		if err != nil {
+			return err
+		}
+		s.PageFonts = fonts
+	}
 	for _, p := range append([]listedPackage{t.pkg}, ownPackages(t)...) {
 		if !importsPath(p, telaImportPath) {
 			continue
@@ -39,6 +50,19 @@ func webFonts(s *webdist.Site, t *buildTarget) error {
 	}
 	return nil
 }
+
+// pageFonts describes Tela's fonts for the pages of an app's server, which
+// does not have the files.
+var pageFonts = sync.OnceValues(func() (*webshell.Fonts, error) {
+	return webhtml.PageFonts(core.WebFonts(func(family string) (files [][]byte) {
+		for _, f := range webdist.Fonts() {
+			if f.Family == family {
+				files = append(files, f.Data)
+			}
+		}
+		return files
+	}))
+})
 
 // ownPackages are the dependencies of t that are neither Tela's nor the
 // standard library's.

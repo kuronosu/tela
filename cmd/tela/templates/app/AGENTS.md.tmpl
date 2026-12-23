@@ -33,7 +33,7 @@ so do Tailwind v4 class names (`Class("flex gap-4 rounded-lg bg-primary")`).
      tree and `tela inspect --layout .` for boxes and computed style.
 3. Fix what is off and look again.
 
-The screen is `var App` in `main.go` (or a `Preview()` function, or a
+The screen is `var App` in `{{if eq .Template "web"}}app.go{{else}}main.go{{end}}` (or a `Preview()` function, or a
 `Previews` variable with several named screens).
 
 ## Before you finish

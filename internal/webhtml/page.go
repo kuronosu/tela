@@ -9,6 +9,8 @@
 package webhtml
 
 import (
+	"cmp"
+	stdcontext "context"
 	_ "embed"
 	"fmt"
 	"runtime/debug"
@@ -22,6 +24,7 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 //go:embed base.css
@@ -39,6 +42,8 @@ type Options struct {
 	// with Still: what the program that takes the page over draws with
 	// (ADR-353).
 	Defaults []*text.FontSource
+	// PageFonts are Defaults for a server: those of the built app (PageFonts).
+	PageFonts *webshell.Fonts
 	// Size is the window that UseWindowSize and the canvases see; the zero
 	// value is 1280x800. Classes follow the browser's.
 	Size gfx.Size
@@ -55,6 +60,9 @@ type Options struct {
 	// Still leaves out what moves an element in when it appears (starting:),
 	// for a page that a program takes over: it would move twice.
 	Still bool
+	// Served is for the pages of a server, which does not know before it
+	// made one whether a program takes it over: Still if so.
+	Served bool
 	// Probe numbers the elements in a data-n attribute and lays the page
 	// out as a window does, for Page.Probes (tests).
 	Probe bool
@@ -68,6 +76,7 @@ type Renderer struct {
 	fonts    *fontSet
 	fontErrs []error
 	state    atomic.Pointer[state]
+	moving   *Renderer // of the pages without a program, with Options.Served
 }
 
 // state is what a Renderer keeps between pages.
@@ -77,11 +86,16 @@ type state struct {
 	icons    sync.Map // text: *iconDoc
 	files    sync.Map // name: *Asset, of the rules
 	held     atomic.Int64
+	bytes    atomic.Int64 // of the pictures
 }
 
-// maxHeld is how many rules and pictures are kept: a server whose class
-// strings or images never end starts again there.
-const maxHeld = 10000
+// maxHeld is how many rules and pictures are kept, and maxBytes how large the
+// pictures are together: a server whose class strings or images never end
+// starts again there.
+const (
+	maxHeld  = 10000
+	maxBytes = 64 << 20
+)
 
 // New returns a Renderer.
 func New(opt Options) *Renderer {
@@ -100,9 +114,28 @@ func New(opt Options) *Renderer {
 	if !opt.Still {
 		opt.Defaults = nil
 	}
-	r.fonts, r.fontErrs = readFonts(opt.Fonts, opt.Defaults, opt.Still)
+	r.fonts, r.fontErrs = readFonts(opt.Fonts, opt.Defaults, opt.Still || opt.PageFonts != nil)
+	r.fonts.add(opt.PageFonts)
+	if opt.Served {
+		r.opt.Still = true
+		r.moving = &Renderer{opt: opt, parser: r.parser, fonts: r.fonts, fontErrs: r.fontErrs}
+		r.moving.opt = r.opt
+		r.moving.opt.Still = false
+		r.moving.reset()
+	}
 	r.reset()
 	return r
+}
+
+// Fonts returns the files of the app's fonts, which a page may refer to.
+func (r *Renderer) Fonts() []*Asset {
+	var out []*Asset
+	for i := range r.fonts.faces {
+		if f := r.fonts.faces[i].file; !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func (r *Renderer) reset() *state {
@@ -138,7 +171,16 @@ type Page struct {
 	Heading, Summary string
 	// Paths are the pages of the app without parameters, those of its
 	// router.Routes, and "*" for the one it shows for any other address.
-	Paths []string
+	// Patterns are all the addresses of the table: "/notes/:id".
+	Paths, Patterns []string
+	// Redirect is the location that the screen sends to, "" for none: then
+	// there is nothing else in the page.
+	Redirect string
+	// Missing reports that the app has no screen for the path: it shows what
+	// it has for all of those, or nothing.
+	Missing bool
+	// About is what the web.Head components of the screen say.
+	About core.PageHead
 
 	schemes bool
 	base    string // the base element
@@ -159,21 +201,51 @@ func (p *Page) asset(a *Asset) {
 // Render renders node as the page of path, where its router starts; "" is
 // the app's own start.
 func (r *Renderer) Render(node core.Node, path string) (page *Page, err error) {
+	return r.render(node, path, core.MarkupOptions{})
+}
+
+// RenderFor is Render for a request, whose context it gives to the queries of
+// package web: it waits for them for up to Options.Wait, and UseAsync does not
+// run (core.MarkupOptions.Context).
+func (r *Renderer) RenderFor(ctx stdcontext.Context, node core.Node, path string) (page *Page, err error) {
+	return r.render(node, path, core.MarkupOptions{Context: ctx})
+}
+
+func (r *Renderer) render(node core.Node, path string, mo core.MarkupOptions) (page *Page, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			page, err = nil, fmt.Errorf("rendering the page %q: %v\n%s", path, v, debug.Stack())
 		}
 	}()
-	st := r.state.Load()
-	if st.held.Load() > maxHeld {
-		st = r.reset()
-	}
 	cfg := r.opt.Config
 	cfg.StartPath = path
-	mo := core.MarkupOptions{Size: r.opt.Size, Items: r.opt.Items, Scale: canvasScale, Wait: r.opt.Wait, Layout: r.opt.Probe}
+	mo.Size, mo.Items, mo.Scale, mo.Wait, mo.Layout = r.opt.Size, r.opt.Items, canvasScale, r.opt.Wait, r.opt.Probe
 	m := core.BuildMarkup(node, cfg, mo)
+	if page = r.write(m, node, cfg, mo, path); r.moving != nil && page.Redirect == "" && page.Static() && enters(m.Root) {
+		page = r.moving.write(m, node, cfg, mo, path)
+	}
+	return page, nil
+}
 
-	page = &Page{Path: path, Lang: m.Lang}
+// enters reports whether an element of n moves in when it appears.
+func enters(n *core.MarkupNode) bool {
+	return slices.ContainsFunc(n.Classes, func(c *style.Classes) bool { return strings.Contains(c.Source, "starting:") }) ||
+		slices.ContainsFunc(n.Children, enters)
+}
+
+// write writes the page of m, the markup of node.
+func (r *Renderer) write(m *core.Markup, node core.Node, cfg core.Config, mo core.MarkupOptions, path string) *Page {
+	page := &Page{Path: path, Lang: m.Lang}
+	if page.Lang == "" && m.Root != nil && len(m.Root.Children) == 1 {
+		page.Lang = m.Root.Children[0].Lang // an i18n.Provider around the app
+	}
+	if page.notes(m.Components); page.Redirect != "" {
+		return page
+	}
+	st := r.state.Load()
+	if st.held.Load() > maxHeld || st.bytes.Load() > maxBytes {
+		st = r.reset()
+	}
 	e := &emitter{r: r, st: st, page: page, names: map[string]string{}, ids: map[*core.MarkupNode]string{},
 		used: map[string]bool{}, icons: map[string]*iconUse{}}
 	var dark *core.Markup // what a dark window shows, when it is something else
@@ -183,12 +255,6 @@ func (r *Renderer) Render(node core.Node, path string) (page *Page, err error) {
 	e.uses(m.Uses)
 	for _, err := range r.fontErrs {
 		page.Warnings = append(page.Warnings, err.Error())
-	}
-	for _, c := range m.Components {
-		if s, ok := c.(interface{ StaticPaths() []string }); ok {
-			page.Paths = s.StaticPaths()
-			break
-		}
 	}
 	if b := baseOf(path); b != "" && r.opt.Base == "" {
 		page.base = `<base href="` + b + `">`
@@ -205,7 +271,40 @@ func (r *Renderer) Render(node core.Node, path string) (page *Page, err error) {
 		}
 	}
 	page.CSS = e.stylesheet()
-	return page, nil
+	return page
+}
+
+// notes takes what the components say of the page: the table of routes, and
+// the notes (core.PageNote).
+func (p *Page) notes(components []any) {
+	table, found, missing := false, false, false
+	for _, c := range components {
+		if t, ok := c.(interface {
+			StaticPaths() []string
+			RoutePatterns() []string
+		}); ok && !table {
+			p.Paths, p.Patterns, table = t.StaticPaths(), t.RoutePatterns(), true
+		}
+		n, ok := c.(core.PageNote)
+		if !ok {
+			continue
+		}
+		p.Redirect = cmp.Or(p.Redirect, n.Redirect)
+		// Tables beside or inside each other: one that has the address is
+		// enough.
+		found = found || n.Route == core.RouteFound
+		missing = missing || n.Route == core.RouteMissing
+		if n.Has {
+			// The last one says it: that of a screen, inside those of what is
+			// around it.
+			h, a := n.Head, &p.About
+			a.Title, a.Description = cmp.Or(h.Title, a.Title), cmp.Or(h.Description, a.Description)
+			a.Image, a.Canonical = cmp.Or(h.Image, a.Image), cmp.Or(h.Canonical, a.Canonical)
+			a.Status, a.MaxAge = cmp.Or(h.Status, a.Status), cmp.Or(h.MaxAge, a.MaxAge)
+			a.NoIndex = a.NoIndex || h.NoIndex
+		}
+	}
+	p.Missing = missing && !found
 }
 
 // outline finds the heading and the summary of the page.
@@ -306,7 +405,7 @@ func (e *emitter) uses(uses []core.MarkupUse) {
 	for _, u := range uses {
 		switch {
 		case u.Loading:
-			e.page.Needs = append(e.page.Needs, "a load of UseAsync that has not finished (in "+shortName(u.Component)+")")
+			e.page.Needs = append(e.page.Needs, "a load of "+u.Hook+" that has not finished (in "+shortName(u.Component)+")")
 		case !ownComponent(u.Component) && u.Hook != "UseAsync":
 			if s := u.Hook + " in " + shortName(u.Component); !slices.Contains(e.page.Needs, s) {
 				e.page.Needs = append(e.page.Needs, s)

@@ -21,12 +21,23 @@ type cache struct {
 	entries map[string]*entry
 	// resets counts them: no answer from before one is shown again.
 	resets int
+	// page are the answers that came with the page (answers.go), born when the
+	// app started with them, and old whether they may be out of date.
+	page map[string]answer
+	born time.Duration
+	old  bool
 }
 
 type cacheKey struct{}
 
 func cacheOf(o core.Owner) *cache {
-	return o.Shared(cacheKey{}, func() any { return &cache{o: o.Main(), entries: map[string]*entry{}} }).(*cache)
+	return o.Shared(cacheKey{}, func() any {
+		c := &cache{o: o.Main(), entries: map[string]*entry{}, born: o.Now()}
+		var data []byte
+		data, c.old = pageData(o)
+		c.page = readAnswers(data)
+		return c
+	}).(*cache)
 }
 
 // entry is one request of one function and its latest answer.
@@ -45,6 +56,7 @@ type entry struct {
 	err           error
 	at            time.Duration // when it came, on the app's clock
 	invalid       bool          // out of date, whatever its age
+	given         bool          // it came with the page (answers.go)
 	layers        []*layer
 	uses          map[*viewer]struct{} // the UseQuery calls that show it
 	unusedSince   time.Duration
@@ -77,6 +89,12 @@ func (c *cache) entry(d *decl, body []byte, decode func([]byte) (any, error)) *e
 		c.sweep()
 		e = &entry{c: c, d: d, key: key, body: body, decode: decode, uses: map[*viewer]struct{}{}, unusedSince: c.o.Now()}
 		c.entries[key] = e
+		if ctx, ok := c.o.Markup(); ok || c.page != nil {
+			if c.o.Now()-c.born > pageFresh {
+				c.page = nil
+			}
+			e.ahead(ctx)
+		}
 	}
 	return e
 }
@@ -107,6 +125,7 @@ func (c *cache) invalidate(name string) {
 // reset forgets the answers of functions, or of all without any.
 func (c *cache) reset(queries []AnyQuery) {
 	c.resets++
+	c.page = nil
 	for k, e := range c.entries {
 		if len(queries) > 0 && !slices.ContainsFunc(queries, func(q AnyQuery) bool { return q.query() == e.d }) {
 			continue
@@ -137,6 +156,9 @@ func (e *entry) wanted() bool {
 
 // stale reports whether the answer is to be asked for again when it is shown.
 func (e *entry) stale(age time.Duration) bool {
+	if e.given && !e.invalid && e.c.o.Now()-e.at < pageFresh {
+		return false
+	}
 	return !e.has || e.err != nil || e.invalid || e.c.o.Now()-e.at >= age
 }
 
@@ -184,6 +206,7 @@ func (e *entry) fetch(why reason, by ...*viewer) {
 	run, fresh := e.run, e.invalid || why != shown
 	cancel := e.c.o.Go("a web.UseQuery request to "+e.d.name, func(ctx context.Context) {
 		out, err := e.d.roundTrip(ctx, e.body, fresh)
+		noteAnswer(ctx, e, out, err)
 		var v any
 		if err == nil {
 			v, err = e.decode(out)
@@ -199,7 +222,7 @@ func (e *entry) answered(run int, v any, err error) {
 		return // stopped, or asked again since
 	}
 	e.cancel = nil
-	e.err = err
+	e.err, e.given = err, false
 	if err == nil {
 		e.server, e.has, e.invalid, e.at = v, true, false, e.c.o.Now()
 		// It was asked for after every mutation ended (waits), so it has their
