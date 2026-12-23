@@ -24,6 +24,27 @@ import (
 	"github.com/kuronosu/tela/internal/webdist"
 )
 
+// The vector instructions are on for Go 1.27 alone, unless the user says no.
+func TestSimdEnv(t *testing.T) {
+	for _, tc := range []struct{ version, experiments, want string }{
+		{"go1.27", "", "GOEXPERIMENT=simd"},
+		{"go1.27.5", "", "GOEXPERIMENT=simd"},
+		{"go1.27-devel_0123456789", "", "GOEXPERIMENT=simd"},
+		{"go1.27.5", "jsonv2", "GOEXPERIMENT=jsonv2,simd"},
+		{"go1.27.5", "jsonv2,simd", ""},
+		{"go1.27.5", "nosimd", ""},
+		{"go1.27.5", "none", ""},
+		{"go1.28", "", ""},
+		{"go1.270", "", ""},
+		{"devel go1.29-0123456789", "", ""},
+		{"", "", ""},
+	} {
+		if got := strings.Join(simdEnv(tc.version, tc.experiments), " "); got != tc.want {
+			t.Errorf("simdEnv(%q, %q) = %q, want %q", tc.version, tc.experiments, got, tc.want)
+		}
+	}
+}
+
 func TestParseWebArgs(t *testing.T) {
 	o, err := parseBuildArgs([]string{"-web", "-size", "-o", "out", "./app"})
 	if err != nil || !o.Web || !o.Size || o.Out != "out" || !reflect.DeepEqual(o.Env, webEnv) {

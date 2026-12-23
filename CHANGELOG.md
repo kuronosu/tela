@@ -30,6 +30,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
+- The CPU rasterizer draws faster on every system, with the same pixels: rounded clips and shadows cost their edges and not their area, and gradients, blurs, layers and scaled images have tighter loops. In a browser it uses WebAssembly's vector instructions too (ADR-356): `tela build`, `run` and `dev` with `-web` turn them on with Go 1.27, and the page then needs Chrome 91, Firefox 89 or Safari 16.4; `GOEXPERIMENT=nosimd` leaves them out.
 - An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own.
 
 ### Fixed

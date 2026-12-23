@@ -215,23 +215,25 @@ type goEnvInfo struct {
 	// gocache and gotmpdir are named by the slow-start hint (dev_hint.go);
 	// gotmpdir is empty unless the user set GOTMPDIR.
 	gocache, gotmpdir string
+	// version and experiments are GOVERSION and GOEXPERIMENT, for simdEnv.
+	version, experiments string
 }
 
 // readGoEnv runs go env in dir with env. When it fails, flags is the
 // environment's GOFLAGS.
 func readGoEnv(goBin, dir string, env []string) goEnvInfo {
-	cmd := exec.Command(goBin, "env", "-json", "GOFLAGS", "GOMOD", "GOWORK", "GOCACHE", "GOTMPDIR")
+	cmd := exec.Command(goBin, "env", "-json", "GOFLAGS", "GOMOD", "GOWORK", "GOCACHE", "GOTMPDIR", "GOVERSION", "GOEXPERIMENT")
 	cmd.Dir = dir
 	cmd.Env = env
 	out, err := cmd.Output()
-	var v struct{ GOFLAGS, GOMOD, GOWORK, GOCACHE, GOTMPDIR string }
+	var v struct{ GOFLAGS, GOMOD, GOWORK, GOCACHE, GOTMPDIR, GOVERSION, GOEXPERIMENT string }
 	if err == nil {
 		err = json.Unmarshal(out, &v)
 	}
 	if err != nil {
 		return goEnvInfo{flags: os.Getenv("GOFLAGS"), gotmpdir: os.Getenv("GOTMPDIR")}
 	}
-	return goEnvInfo{flags: strings.TrimSpace(v.GOFLAGS), gomod: v.GOMOD, gowork: v.GOWORK, gocache: v.GOCACHE, gotmpdir: v.GOTMPDIR}
+	return goEnvInfo{flags: strings.TrimSpace(v.GOFLAGS), gomod: v.GOMOD, gowork: v.GOWORK, gocache: v.GOCACHE, gotmpdir: v.GOTMPDIR, version: v.GOVERSION, experiments: v.GOEXPERIMENT}
 }
 
 // sameIn reports whether go env, with the same environment, says the same
