@@ -86,8 +86,14 @@ func TestPageStartsWithEveryAnswer(t *testing.T) {
 	missing := web.Query[string, string]("telatest.missing")
 	echo := web.Query[string, map[string]string]("telatest.echo")
 	nothing.Handle(func(context.Context, []string) ([]string, error) { calls++; return nil, nil })
-	missing.Handle(func(_ context.Context, s string) (string, error) { calls++; return "", web.Errorf(web.NotFound, "no %s", s) })
-	echo.Handle(func(_ context.Context, s string) (map[string]string, error) { calls++; return map[string]string{s: s}, nil })
+	missing.Handle(func(_ context.Context, s string) (string, error) {
+		calls++
+		return "", web.Errorf(web.NotFound, "no %s", s)
+	})
+	echo.Handle(func(_ context.Context, s string) (map[string]string, error) {
+		calls++
+		return map[string]string{s: s}, nil
+	})
 	app := tela.App{Root: tela.C(func() tela.Node {
 		n, m, e := web.UseQuery(nothing, nil), web.UseQuery(missing, evil), web.UseQuery(echo, evil)
 		ok := !n.IsPending && n.Err == nil && len(n.Data) == 0 && m.Err != nil && m.Err.Error() == "no "+evil && e.Data[evil] == evil

@@ -282,7 +282,7 @@ var errNoServer = errors.New("the app's server is not running; see the terminal"
 func (s *devServer) current(r *http.Request) (*serverRun, error) {
 	for {
 		s.mu.Lock()
-		run, ready := s.run, s.ready
+		ready := s.ready
 		s.mu.Unlock()
 		select {
 		case <-ready:
@@ -290,8 +290,7 @@ func (s *devServer) current(r *http.Request) (*serverRun, error) {
 			return nil, r.Context().Err()
 		}
 		s.mu.Lock()
-		same := ready == s.ready
-		run = s.run
+		same, run := ready == s.ready, s.run
 		s.mu.Unlock()
 		switch {
 		case !same: // another start

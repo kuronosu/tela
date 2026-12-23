@@ -110,13 +110,7 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 		e.err, o.off = err, true
 	}
 
-	if ctx, ok := owner.Markup(); ok {
-		usePageQuery(e, ctx != nil && !o.off, o.interval)
-		r := QueryResult[Resp]{e: e, Err: e.err, IsPending: !e.has && e.err == nil, IsFetching: e.cancel != nil}
-		r.Data, _ = e.shown.(Resp)
-		return r
-	}
-
+	core.QuietHooks(true) // in a page that is being made, inPage does the work
 	_, build := tela.UseState(0)
 	view := tela.UseOnce(func() *viewer {
 		return &viewer{changed: func() { build.Update(func(n int) int { return n + 1 }) }}
@@ -168,10 +162,19 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 		}
 	})
 
-	r := QueryResult[Resp]{e: e, Err: e.err, IsPending: !e.has && e.err == nil,
-		// The first build says what the effect after it does.
-		IsFetching: e.cancel != nil || !seen && !o.off && e.stale(o.stale) && !e.waits()}
 	previous := tela.UseRef(previousData[Resp]{})
+	core.QuietHooks(false)
+
+	r := QueryResult[Resp]{e: e}
+	ctx, page := owner.Markup()
+	if page {
+		loading, every := e.inPage(view, ctx != nil && !o.off, o.interval)
+		core.NoteMarkup(loading, true)
+		core.NoteMarkup(every, false)
+	}
+	r.Err, r.IsPending = e.err, !e.has && e.err == nil
+	// The first build says what the effect after it does.
+	r.IsFetching = e.cancel != nil || !page && !seen && !o.off && e.stale(o.stale) && !e.waits()
 	switch {
 	case e.has:
 		r.Data, _ = e.shown.(Resp) // a nil of an interface type is the zero value
@@ -182,28 +185,23 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 	return r
 }
 
-// usePageQuery is UseQuery in a page that is being made, by a server or by "tela build
-// -web": no effect runs, so the build asks, and the page is made again with the
-// answer. The browser's program is what keeps it up to date, and a page is not
-// given one for that alone.
-func usePageQuery(e *entry, ask bool, interval time.Duration) {
-	_, build := tela.UseState(0)
-	view := tela.UseOnce(func() *viewer {
-		return &viewer{changed: func() { build.Update(func(n int) int { return n + 1 }) }}
-	})
+// inPage is what UseQuery does in a page that is being made, by a server or by
+// "tela build -web": no effect runs, so the build asks, and the page is made
+// again with the answer. The browser's program is what keeps it up to date, and a
+// page is not given one for that alone. It returns what does need one, "" for
+// nothing: an answer that is not there, and asking again every interval.
+func (e *entry) inPage(view *viewer, ask bool, interval time.Duration) (loading, every string) {
 	e.uses[view] = struct{}{}
 	if ask && !e.has && e.err == nil {
 		e.fetch(shown, view)
 	}
-	loading, every := "", ""
 	if !e.has && e.err == nil {
 		loading = "web.UseQuery"
 	}
 	if interval > 0 {
 		every = "web.RefetchInterval"
 	}
-	core.NoteMarkup(loading, true)
-	core.NoteMarkup(every, false)
+	return loading, every
 }
 
 type previousData[T any] struct {
@@ -355,12 +353,12 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 		}
 		m.opts = append(m.opts, o)
 	}
-	if _, ok := owner.Markup(); !ok {
-		tela.UseMount(func() func() {
-			m.mounted = true
-			return func() { m.mounted = false }
-		})
-	}
+	core.QuietHooks(true)
+	tela.UseMount(func() func() {
+		m.mounted = true
+		return func() { m.mounted = false }
+	})
+	core.QuietHooks(false)
 	return MutationResult[Req, Resp]{Data: st.data, Err: st.err, IsPending: st.pending, m: m}
 }
 

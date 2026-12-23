@@ -183,6 +183,22 @@ func NoteMarkup(hook string, loading bool) {
 	el.hooks = append(el.hooks, n)
 }
 
+// QuietHooks says that the hooks the component calls from here on, up to
+// QuietHooks(false), only keep what a page shows up to date: they are no
+// reason for the page to have a program. It does nothing in an app.
+func QuietHooks(on bool) {
+	if currentElement("QuietHooks").tree.markup == nil {
+		return
+	}
+	el, i := nextSlot(hookAsync)
+	if i == len(el.hooks) {
+		el.hooks = append(el.hooks, quietHooks(on))
+	}
+}
+
+// quietHooks is the slot of QuietHooks.
+type quietHooks bool
+
 // PageNote is a component that shows nothing and says something of the page
 // that a screen is: Markup.Components has it.
 type PageNote struct {
@@ -432,9 +448,14 @@ func (b *markupBuilder) component(el *Element, name string) {
 	if el.comp.mode == compStruct {
 		b.out.Components = append(b.out.Components, el.comp.props)
 	}
+	quiet := quietHooks(false)
 	for _, h := range el.hooks {
 		if _, ok := h.(*schemeSlot); ok {
 			b.out.ReadsScheme = true
+		}
+		if q, ok := h.(quietHooks); ok {
+			quiet = q
+			continue
 		}
 		if u, ok := h.(MarkupUse); ok { // NoteMarkup
 			if u.Component = name; u.Hook != "" {
@@ -442,7 +463,7 @@ func (b *markupBuilder) component(el *Element, name string) {
 			}
 			continue
 		}
-		if k := programHook(h); k != 0 {
+		if k := programHook(h); k != 0 && !bool(quiet) {
 			l, ok := h.(loader)
 			b.out.Uses = append(b.out.Uses, MarkupUse{Hook: k.String(), Component: name, Loading: ok && l.asyncLoading()})
 		}

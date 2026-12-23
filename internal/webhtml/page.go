@@ -201,13 +201,17 @@ func (p *Page) asset(a *Asset) {
 // Render renders node as the page of path, where its router starts; "" is
 // the app's own start.
 func (r *Renderer) Render(node core.Node, path string) (page *Page, err error) {
-	return r.RenderFor(nil, node, path)
+	return r.render(node, path, core.MarkupOptions{})
 }
 
 // RenderFor is Render for a request, whose context it gives to the queries of
 // package web: it waits for them for up to Options.Wait, and UseAsync does not
-// run (core.MarkupOptions.Context). A nil ctx is Render.
+// run (core.MarkupOptions.Context).
 func (r *Renderer) RenderFor(ctx stdcontext.Context, node core.Node, path string) (page *Page, err error) {
+	return r.render(node, path, core.MarkupOptions{Context: ctx})
+}
+
+func (r *Renderer) render(node core.Node, path string, mo core.MarkupOptions) (page *Page, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			page, err = nil, fmt.Errorf("rendering the page %q: %v\n%s", path, v, debug.Stack())
@@ -215,7 +219,7 @@ func (r *Renderer) RenderFor(ctx stdcontext.Context, node core.Node, path string
 	}()
 	cfg := r.opt.Config
 	cfg.StartPath = path
-	mo := core.MarkupOptions{Size: r.opt.Size, Items: r.opt.Items, Scale: canvasScale, Wait: r.opt.Wait, Layout: r.opt.Probe, Context: ctx}
+	mo.Size, mo.Items, mo.Scale, mo.Wait, mo.Layout = r.opt.Size, r.opt.Items, canvasScale, r.opt.Wait, r.opt.Probe
 	m := core.BuildMarkup(node, cfg, mo)
 	if page = r.write(m, node, cfg, mo, path); r.moving != nil && page.Redirect == "" && page.Static() && enters(m.Root) {
 		page = r.moving.write(m, node, cfg, mo, path)

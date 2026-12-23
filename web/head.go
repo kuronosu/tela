@@ -56,11 +56,9 @@ type Head struct {
 // Build shows nothing.
 func (hd Head) Build() tela.Node {
 	o := core.CurrentOwner()
-	if _, ok := o.Markup(); ok {
-		return core.PageNote{Has: true, Head: core.PageHead(hd)}
-	}
 	all := core.TreeLocal(&titlesKey, func() *titles { return &titles{o: o} })
 	mine := tela.UseOnce(func() *string { return new(string) })
+	core.QuietHooks(true)
 	tela.UseMount(func() func() {
 		all.of = append(all.of, mine)
 		return func() {
@@ -73,6 +71,10 @@ func (hd Head) Build() tela.Node {
 		all.show()
 		return nil
 	}, hd.Title)
+	core.QuietHooks(false)
+	if _, ok := o.Markup(); ok {
+		return core.PageNote{Has: true, Head: core.PageHead(hd)}
+	}
 	return nil
 }
 

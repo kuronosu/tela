@@ -55,4 +55,3 @@ func hasFile(f core.Font, name string) bool {
 	set, _ := readFonts([]core.Font{f}, nil, true)
 	return slices.ContainsFunc(set.faces, func(x face) bool { return x.file.Name == name })
 }
-
