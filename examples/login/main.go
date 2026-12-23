@@ -198,7 +198,7 @@ var App = tela.App{
 var Previews = tela.Previews{
 	"1 Sign in":        {Root: Page{}},
 	"2 Invalid":        {Root: Page{Submitted: true, Initial: Values{Email: "mei@"}}},
-	"3 Wrong password": {Root: Page{Status: Failed, Initial: Values{Email: "mei@example.com", Password: "hunter2"}}},
+	"3 Wrong password": {Root: Page{Status: Failed, Initial: Values{Email: "mei@telaui.dev", Password: "hunter2"}}},
 	"4 Signing in":     {Root: Page{Status: Loading, Initial: valid}},
 	"5 Signed in":      {Root: Page{Status: SignedIn, Initial: valid}},
 
@@ -209,12 +209,12 @@ var Previews = tela.Previews{
 }
 
 // valid is a sign-in form the fake server accepts.
-var valid = Values{Email: "mei@example.com", Password: demoPassword, Remember: true}
+var valid = Values{Email: "mei@telaui.dev", Password: demoPassword, Remember: true}
 
 // filled is a Create account form ready to submit.
 var filled = Values{
 	Name:     "Mei Tanaka",
-	Email:    "taro@example.com",
+	Email:    "taro@telaui.dev",
 	Password: "Tela-weaves-2026",
 	Bio:      "Building small desktop tools in Go. Coffee, ramen and tidy layouts.",
 	Terms:    true,

@@ -74,7 +74,7 @@ func (v Values) EmailError() string {
 	case strings.TrimSpace(v.Email) == "":
 		return "Enter your e-mail address."
 	case !emailPattern.MatchString(v.Email):
-		return "Enter a valid e-mail address, like you@example.com."
+		return "Enter a valid e-mail address, like you@telaui.dev."
 	}
 	return ""
 }

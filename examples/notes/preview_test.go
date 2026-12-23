@@ -30,7 +30,7 @@ func done(a *telatest.App) int {
 // title, a link to a missing note and one to the web.
 const todoText = "Todo\n\n- [ ] ship it\n- [x] write it\n\n```\n- [ ] not a task, it is code\n```\n\n" +
 	"- [ ] call Ana\n\nSee [the groceries](notes:3), [the weekend](<Weekend in the mountains>), " +
-	"[nothing](notes:99) and [the docs](https://example.com/docs)."
+	"[nothing](notes:99) and [the docs](https://telaui.dev/docs)."
 
 func TestPreviewRendersTheNote(t *testing.T) {
 	sandbox(t)
@@ -96,7 +96,7 @@ func TestPreviewLinks(t *testing.T) {
 	a.ExpectCount(previewBox, 1) // still on the note
 
 	a.Click(telatest.ByRole("link", "the docs"))
-	if got := a.OpenedURLs(); len(got) != 1 || got[0] != "https://example.com/docs" {
+	if got := a.OpenedURLs(); len(got) != 1 || got[0] != "https://telaui.dev/docs" {
 		t.Errorf("OpenedURLs = %q, want the docs", got)
 	}
 }
@@ -161,7 +161,7 @@ func TestNoteRef(t *testing.T) {
 		"/notes/3":            "3",
 		"Groceries":           "Groceries",
 		"Weekend%20in%20town": "Weekend in town",
-		"https://example.com": "",
+		"https://telaui.dev":  "",
 		"mailto:ana@x.test":   "",
 		"#top":                "",
 		"tela-notes://open":   "",

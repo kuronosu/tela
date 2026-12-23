@@ -75,7 +75,7 @@ func TestFieldErrorFollowsTheValue(t *testing.T) {
 	email := telatest.ByRole("textbox", "Email")
 	a.Expect(email, telatest.Invalid(true))
 	a.ExpectText("Enter a valid email address.")
-	a.Fill(email, "mei@example.com")
+	a.Fill(email, "mei@telaui.dev")
 	a.Expect(email, telatest.Invalid(false))
 	a.ExpectNoText("Enter a valid email address.")
 }

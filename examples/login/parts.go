@@ -50,7 +50,7 @@ type EmailField struct {
 func (p EmailField) Build() tela.Node {
 	email := p.Email
 	in := kit.Input{
-		Name: "email", Type: "email", Placeholder: "you@example.com", AutoFocus: p.AutoFocus,
+		Name: "email", Type: "email", Placeholder: "you@telaui.dev", AutoFocus: p.AutoFocus,
 		Value: &email, OnValueChange: p.Set.Set,
 		Props: AutoComplete("email"),
 	}

@@ -1,7 +1,7 @@
 - text: Tela
 - status:
   - heading "You're signed in" [level=1]
-  - paragraph: Welcome back, mei@example.com.
+  - paragraph: Welcome back, mei@telaui.dev.
   - button "Sign out"
 - text: Pure Go. One binary.
 - heading "Desktop apps, woven from one codebase." [level=2]

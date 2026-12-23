@@ -41,7 +41,7 @@ var (
 // The messages the tests wait for.
 const (
 	needEmail    = "Enter your e-mail address."
-	badEmail     = "Enter a valid e-mail address, like you@example.com."
+	badEmail     = "Enter a valid e-mail address, like you@telaui.dev."
 	needPassword = "Enter your password."
 	rejected     = "Incorrect e-mail or password"
 	welcome      = "You're signed in"
@@ -91,7 +91,7 @@ func TestNoDevMessages(t *testing.T) {
 		for _, p := range []Page{
 			{},
 			{Submitted: true, ShowPassword: true},
-			{Status: Failed, Initial: Values{Email: "mei@example.com", Password: "x"}},
+			{Status: Failed, Initial: Values{Email: "mei@telaui.dev", Password: "x"}},
 			{Status: SignedIn, Initial: valid},
 			{Mode: CreateAccount},
 			{Mode: CreateAccount, Initial: filled, Touched: true, ShowPassword: true},
@@ -191,7 +191,7 @@ func TestValidation(t *testing.T) {
 
 	a.Fill(emailBox, "")
 	a.ExpectText(needEmail)
-	a.Fill(emailBox, "mei@example.com")
+	a.Fill(emailBox, "mei@telaui.dev")
 	a.ExpectNoText(needEmail)
 	a.ExpectNoText(badEmail)
 	a.Expect(emailBox, telatest.Invalid(false))
@@ -238,7 +238,7 @@ func TestSignInFlow(t *testing.T) {
 	a.ExpectRole("button", "Sign in")
 	a.ExpectCount(spinner, 0)
 
-	submit(a, "mei@example.com", demoPassword)
+	submit(a, "mei@telaui.dev", demoPassword)
 	a.Expect(signingIn, telatest.Disabled(true))
 	a.ExpectCount(spinner, 1)
 	for _, other := range []string{"Passkey", "Magic link", "SSO"} {
@@ -250,14 +250,14 @@ func TestSignInFlow(t *testing.T) {
 	a.ExpectNoText(welcome)
 	a.Advance(200 * time.Millisecond)
 	a.ExpectText(welcome)
-	a.ExpectText("Welcome back, mei@example.com.")
+	a.ExpectText("Welcome back, mei@telaui.dev.")
 	a.ExpectCount(telatest.ByRole("status", ""), 1)
 	a.ExpectCount(spinner, 0)
 	a.ExpectCount(emailBox, 0)
 
 	a.Click(signOut)
 	a.ExpectRole("button", "Sign in")
-	a.ExpectValue(emailBox, "mei@example.com")
+	a.ExpectValue(emailBox, "mei@telaui.dev")
 	a.ExpectValue(passwordBox, "")
 	a.ExpectNoText(welcome)
 }
@@ -267,7 +267,7 @@ func TestSignInFlow(t *testing.T) {
 func TestWrongPassword(t *testing.T) {
 	a := flow(t)
 	a.ExpectNoText(rejected)
-	submit(a, "mei@example.com", "hunter2")
+	submit(a, "mei@telaui.dev", "hunter2")
 	a.Expect(signingIn, telatest.Disabled(true))
 	a.ExpectNoText(rejected) // the answer is not instant
 	a.Advance(signInDelay + 100*time.Millisecond)
@@ -288,7 +288,7 @@ func TestWrongPassword(t *testing.T) {
 // button: an invalid form shows its errors and starts no request.
 func TestEnterSubmitsOnlyAValidForm(t *testing.T) {
 	a := flow(t)
-	a.Fill(emailBox, "mei@example.com")
+	a.Fill(emailBox, "mei@telaui.dev")
 	a.Press("Enter")
 	a.ExpectText(needPassword)
 	a.ExpectCount(spinner, 0)
@@ -305,7 +305,7 @@ func TestEnterSubmitsOnlyAValidForm(t *testing.T) {
 // takes as long as the first (UseTimeout restarts when the delay changes).
 func TestEachAttemptHasItsOwnTimeout(t *testing.T) {
 	a := flow(t)
-	submit(a, "mei@example.com", "nope")
+	submit(a, "mei@telaui.dev", "nope")
 	a.Advance(signInDelay + 100*time.Millisecond)
 	a.ExpectText(rejected)
 
@@ -438,7 +438,7 @@ func TestCreateFlow(t *testing.T) {
 	a.Expect(createButton, telatest.Disabled(true))
 
 	a.Fill(nameBox, "Ana García")
-	a.Fill(emailBox, "ana@example.com")
+	a.Fill(emailBox, "ana@telaui.dev")
 	a.Fill(passwordBox, "correct-horse-battery")
 	a.ExpectValue(nameBox, "Ana García")
 	a.ExpectValue(passwordBox, "correct-horse-battery")
@@ -463,14 +463,14 @@ func TestCreateFlow(t *testing.T) {
 	a.ExpectNoText(created)
 	a.Advance(200 * time.Millisecond)
 	a.ExpectRole("heading", created)
-	a.ExpectText("Welcome, Ana García. We sent a confirmation link to ana@example.com.")
+	a.ExpectText("Welcome, Ana García. We sent a confirmation link to ana@telaui.dev.")
 	a.ExpectCount(telatest.ByRole("status", ""), 1)
 	a.ExpectCount(nameBox, 0)
 	a.ExpectCount(creating, 0)
 
 	a.Click(toSignIn)
 	a.ExpectRole("heading", "Welcome back")
-	a.ExpectValue(emailBox, "ana@example.com")
+	a.ExpectValue(emailBox, "ana@telaui.dev")
 	a.ExpectValue(passwordBox, "")
 	a.ExpectNoText(created)
 }
@@ -492,7 +492,7 @@ func TestCreateImplicitSubmission(t *testing.T) {
 	a.ExpectFocused(nameBox)
 	a.Press("Tab") // the name field has the focus already; Tab goes to the e-mail
 	a.ExpectFocused(emailBox)
-	a.Type("ana@example.com")
+	a.Type("ana@telaui.dev")
 	a.Press("Tab")
 	a.ExpectFocused(passwordBox)
 	// ... nothing to submit yet: the button is disabled.
@@ -531,7 +531,7 @@ func TestEmailInvalid(t *testing.T) {
 
 	a.Click(emailBox)
 	a.Press("End")
-	a.Type("example.com")
+	a.Type("telaui.dev")
 	a.ExpectNoText(badEmail)
 	a.Expect(emailBox, telatest.Invalid(false))
 	if borderIsRed(a, emailBox) {

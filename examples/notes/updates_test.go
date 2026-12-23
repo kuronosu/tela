@@ -14,7 +14,7 @@ func withUpdates(t *testing.T, st update.State) *int {
 	t.Helper()
 	url, key, use, rs := updateURL, updateKey, useUpdate, restart
 	t.Cleanup(func() { updateURL, updateKey, useUpdate, restart = url, key, use, rs })
-	updateURL, updateKey = "https://example.com/notes/manifest.json", "ed25519:OWsplNJQAWg09GzQZtNSskYuS1sHWDMT4iSqU3RFSbo="
+	updateURL, updateKey = "https://telaui.dev/notes/manifest.json", "ed25519:OWsplNJQAWg09GzQZtNSskYuS1sHWDMT4iSqU3RFSbo="
 	useUpdate = func(cfg update.Config) update.State {
 		if cfg.URL != updateURL || len(cfg.PublicKeys) != 1 || cfg.PublicKeys[0] != update.PublicKey(updateKey) {
 			t.Errorf("the update config: %+v", cfg)

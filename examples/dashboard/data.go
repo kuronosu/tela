@@ -146,7 +146,7 @@ func makeOrders(n int) []Order {
 		out[i] = Order{
 			ID:       fmt.Sprintf("#%d", 4891-i),
 			Customer: f + " " + l,
-			Email:    fmt.Sprintf("%s.%s@example.com", lower(f), lower(l)),
+			Email:    fmt.Sprintf("%s.%s@telaui.dev", lower(f), lower(l)),
 			Plan:     plan,
 			Status:   status[(i*7+2)%len(status)],
 			Amount:   amount,

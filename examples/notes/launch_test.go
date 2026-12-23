@@ -30,7 +30,7 @@ func TestParseLink(t *testing.T) {
 			t.Errorf("parseLink(%q) = %+v, %v; want %+v", c.raw, got, err, c.want)
 		}
 	}
-	for _, raw := range []string{"https://example.com", "mailto:ana@example.com", "other://new"} {
+	for _, raw := range []string{"https://telaui.dev", "mailto:ana@telaui.dev", "other://new"} {
 		if _, err := parseLink(raw); !errors.Is(err, errNotOurs) {
 			t.Errorf("parseLink(%q) error = %v, want errNotOurs", raw, err)
 		}
@@ -118,7 +118,7 @@ func TestLaunchBadLinks(t *testing.T) {
 
 	// A URL of another scheme and flags are not Notes's.
 	before := a.Count(telatest.ByRole("button", ""))
-	a.InjectLaunch(desktop.Launch{Args: []string{"--minimized", "https://example.com"}})
+	a.InjectLaunch(desktop.Launch{Args: []string{"--minimized", "https://telaui.dev"}})
 	if n := a.Count(telatest.ByRole("button", "")); n != before {
 		t.Errorf("a launch of no concern changed the screen: %d buttons, want %d", n, before)
 	}

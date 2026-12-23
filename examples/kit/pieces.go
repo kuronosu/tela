@@ -68,7 +68,7 @@ type SubscribeForm struct {
 func (s SubscribeForm) Build() tela.Node {
 	loading, start := useSaving()
 	return Form(Class("flex w-full max-w-sm items-end gap-2"), OnSubmit(start),
-		kit.Field{Label: s.Email, Class: "flex-1", Children: kit.Input{Type: "email", Placeholder: "m@example.com"}},
+		kit.Field{Label: s.Email, Class: "flex-1", Children: kit.Input{Type: "email", Placeholder: "m@telaui.dev"}},
 		kit.Button{Type: "submit", Loading: loading, Icon: icons.Mail, Children: Text(s.Subscribe)})
 }
 
@@ -212,7 +212,7 @@ func avatarPage() tela.Node {
 		list = append(list, Div(Key(p.Name), Class("flex items-center gap-3"),
 			kit.Avatar{Alt: p.Name, Fallback: p.Initials},
 			Div(Class("flex flex-col text-sm"), Span(Class("font-medium"), Text(p.Name)),
-				muted(fmt.Sprintf("%s@example.com", strings.ToLower(p.Initials))))))
+				muted(fmt.Sprintf("%s@telaui.dev", strings.ToLower(p.Initials))))))
 	}
 	var named []tela.Child
 	for _, c := range avatarColors {
@@ -343,7 +343,7 @@ func separatorPage() tela.Node {
 		),
 		demo("With a caption", "Caption draws a label between two lines: the \"Or continue with\" of a login form.", col,
 			Div(Class("flex w-full max-w-xs flex-col gap-4"),
-				kit.Field{Label: tr("separator.email", "Email"), Children: kit.Input{Type: "email", Placeholder: "m@example.com"}},
+				kit.Field{Label: tr("separator.email", "Email"), Children: kit.Input{Type: "email", Placeholder: "m@telaui.dev"}},
 				kit.Button{Children: Text(tr("separator.login", "Login"))},
 				kit.Separator{Caption: Text(tr("separator.or", "Or continue with"))},
 				Div(Class("grid grid-cols-2 gap-2"),

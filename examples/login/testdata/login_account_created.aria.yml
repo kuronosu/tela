@@ -1,7 +1,7 @@
 - text: Tela
 - status:
   - heading "Account created" [level=1]
-  - paragraph: Welcome, Mei Tanaka. We sent a confirmation link to taro@example.com.
+  - paragraph: Welcome, Mei Tanaka. We sent a confirmation link to taro@telaui.dev.
   - button "Continue to sign in"
 - text: Pure Go. One binary.
 - heading "Start weaving in minutes, free." [level=2]

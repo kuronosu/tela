@@ -16,7 +16,7 @@ import (
 // -X flag on these variables:
 //
 //	tela package -os linux,windows,darwin -arch amd64 -version 1.1.0 \
-//	    -ldflags "-X main.updateURL=https://example.com/notes/manifest.json -X main.updateKey=ed25519:..." \
+//	    -ldflags "-X main.updateURL=https://telaui.dev/notes/manifest.json -X main.updateKey=ed25519:..." \
 //	    ./examples/notes
 //
 // Without them (go run, tela dev, the tests) Notes does not check for

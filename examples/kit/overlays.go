@@ -134,7 +134,7 @@ func popoverPage() tela.Node {
 				Align: "start", AriaLabel: tr("popover.account", "Account"), Class: "w-64",
 				Children: Div(Class("flex items-center gap-3"),
 					kit.Avatar{Size: kit.Lg, Fallback: "MT"},
-					Div(Class("flex flex-col"), Span(Class("text-sm font-medium"), Text("Mei Tanaka")), muted("mei@example.com")))}),
+					Div(Class("flex flex-col"), Span(Class("text-sm font-medium"), Text("Mei Tanaka")), muted("mei@telaui.dev")))}),
 	)
 }
 

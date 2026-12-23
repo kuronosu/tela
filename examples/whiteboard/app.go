@@ -51,8 +51,8 @@ var atExit = func() {}
 // works alone, unless it is given the address of a server or the link of a
 // board:
 //
-//	whiteboard https://whiteboard.example.com
-//	whiteboard https://whiteboard.example.com/b/JBSWY3DPEHPK3PXPJBSWY3DPEH
+//	whiteboard https://whiteboard.telaui.dev
+//	whiteboard https://whiteboard.telaui.dev/b/JBSWY3DPEHPK3PXPJBSWY3DPEH
 func main() {
 	app := App
 	// An argument that is no command and no flag is that address.

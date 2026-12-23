@@ -24,7 +24,7 @@ var Previews = map[string]tela.Preview{
 const previewID, previewEmpty = "SAMPLE", "EMPTY"
 
 func preview(path, name string) tela.Preview {
-	here := &device{Name: name, Server: "https://whiteboard.example.com", Boards: []opened{{previewID, sampleTitle}, {previewEmpty, "Kitchen wall"}}}
+	here := &device{Name: name, Server: "https://whiteboard.telaui.dev", Boards: []opened{{previewID, sampleTitle}, {previewEmpty, "Kitchen wall"}}}
 	root := tela.C(func() tela.Node {
 		// What makes a picture waits for a UseAsync, and not for a stream.
 		came := tela.UseOnce(func() chan struct{} { return make(chan struct{}) })
