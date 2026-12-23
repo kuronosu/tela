@@ -93,7 +93,7 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 	w.host.Set("tabIndex", -1)
 	w.pad = element("div", "position", "absolute", "inset", "0",
 		// The app scrolls its content under a finger; two fingers zoom the
-		// page, which nothing in Tela does (WCAG 1.4.4).
+		// page, which nothing in Tela does (WCAG 1.4.4). See sharePage.
 		"touch-action", "pinch-zoom")
 	w.pad.Call("setAttribute", "aria-hidden", "true")
 	w.host.Call("appendChild", w.pad)
@@ -114,6 +114,7 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 		m = w.openFrame()
 	}
 	w.listenInput()
+	w.sharePage()
 	w.text.init(w)
 	w.acc.init(w)
 	b.loop.Add(w)
@@ -189,6 +190,7 @@ func (w *Window) observe() {
 		if w.Closed() || !w.visible {
 			return nil
 		}
+		w.sharePage()
 		scale := pixelRatio()
 		es := args[0]
 		e := es.Index(es.Length() - 1)
@@ -384,6 +386,7 @@ func (w *Window) Close() {
 	w.b.loop.Remove(w)
 	w.ls.release()
 	w.ptr.ls.release()
+	w.ptr.touch.release()
 	w.text.release()
 	w.acc.release()
 	if w.pres != nil {

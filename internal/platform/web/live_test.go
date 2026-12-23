@@ -513,6 +513,58 @@ func (a app) tap(name string) {
 	a.Touch("touchEnd")
 }
 
+// In a page with more than the app, a finger scrolls the page where nothing
+// in the app scrolls or follows it.
+func TestLiveTouchEmbedded(t *testing.T) {
+	a := launchEmbedded(t, chromium.Options{Width: 800, Height: 700, Scale: 2, Mobile: true}, "", 500)
+	const start = 50 // of the page, so that it can scroll both ways
+	swipe := func(name string, dx, dy float64) (page, list float64) {
+		t.Helper()
+		a.Eval(fmt.Sprintf("scrollTo(0, %d)", start), nil)
+		time.Sleep(100 * time.Millisecond)
+		x, y := a.at(name)
+		var before, after float64
+		a.Eval("state.scroll ?? 0", &before)
+		a.log()
+		a.Touch("touchStart", [2]float64{x, y})
+		for i := 1.0; i <= 12; i++ {
+			a.Touch("touchMove", [2]float64{x + i*dx, y + i*dy})
+			time.Sleep(8 * time.Millisecond)
+		}
+		a.Touch("touchEnd")
+		time.Sleep(600 * time.Millisecond)
+		a.Eval("scrollY", &page)
+		a.Eval("state.scroll ?? 0", &after)
+		return page - start, after - before
+	}
+	if page, _ := swipe("caption", 0, -8); page < 40 {
+		t.Errorf("a finger on the app's title bar scrolled the page by %.0f", page)
+	}
+	if page, _ := swipe("Count 0", 0, -8); page < 40 {
+		t.Errorf("a finger on a button scrolled the page by %.0f", page)
+	}
+	a.expect("state.count", "0")
+	if page, list := swipe("rows", 0, 8); page != -start || list != 0 {
+		t.Errorf("a finger that goes down on a list at its start scrolled the page by %.0f, the list by %.0f", page, list)
+	}
+	if page, list := swipe("rows", 0, -8); page != 0 || list < 40 {
+		t.Errorf("a finger on a list scrolled the page by %.0f, the list by %.0f", page, list)
+	}
+	page, _ := swipe("pad", 0, -8)
+	if got := a.log(); page != 0 || len(got) < 5 || !strings.HasPrefix(got[len(got)-1], "up touch") {
+		t.Errorf("a finger on what follows it scrolled the page by %.0f and gave %q", page, got)
+	}
+	// Once the page has nothing to scroll, the finger is the app's.
+	a.Eval("document.body.style.overflow = 'hidden'", nil)
+	x, y := a.at("caption")
+	a.Touch("touchStart", [2]float64{x, y})
+	a.Touch("touchEnd")
+	a.expect(`document.querySelector("#tela-root canvas").parentElement.style.touchAction`, "pinch-zoom")
+	if es := a.Errors(); len(es) > 0 {
+		t.Errorf("the page threw %q", es)
+	}
+}
+
 func TestLiveAccessibility(t *testing.T) {
 	a := launchApp(t, chromium.Options{}, "/")
 	find := func(role, name string) chromium.AXNode {

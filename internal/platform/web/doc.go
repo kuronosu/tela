@@ -62,8 +62,16 @@
 // and the browser's own controls (WCAG 2.1.2, no keyboard trap). The context
 // menu is suppressed over the canvas only.
 //
+// A finger scrolls the page as the wheel does, when the page scrolls at all
+// (Window.sharePage). The browser reads touch-action when the finger is
+// pressed, before it is known where it goes, so the element lets it scroll
+// and the listener of touchmove prevents that for a finger the app has a use
+// for ([InputReporter]), from its first move on: a list that comes to its end
+// under a finger does not go on with the page, as in the browser. In a page
+// that does not scroll, one finger is always the app's.
+//
 // Without a reporter, the listener keeps the keys without Ctrl, Alt or Meta
-// but the function keys and Tab, and every wheel event.
+// but the function keys and Tab, every wheel event and every finger.
 //
 // # Text
 //
@@ -121,6 +129,9 @@ type InputReporter interface {
 	// event or release of a side button it was given: the browser runs its
 	// own action for the ones it did not.
 	InputUsed() bool
+	// TouchUsed reports whether the app has a use for a finger that was
+	// pressed in w and is now d away; the page scrolls with the others.
+	TouchUsed(w platform.Window, id platform.PointerID, d platform.Point) bool
 	// FocusLeft says that the keyboard focus goes from w to another element
 	// of the page, before the FocusEvent. Nothing in the window keeps the
 	// focus to have it back, as it does when the browser itself loses it:

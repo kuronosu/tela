@@ -429,5 +429,31 @@ func (p *page) size() platform.Size {
 	return platform.Size{W: float32(r.Get("width").Float()), H: float32(r.Get("height").Float())}
 }
 
+// scrolls reports whether the user can scroll something around the app: the
+// page or an element of it that the app is in.
+func (p *page) scrolls() bool {
+	html, body := document.Get("documentElement"), document.Get("body")
+	for el := p.container; el.Truthy(); el = el.Get("parentElement") {
+		css := global.Call("getComputedStyle", el)
+		for axis, side := range map[string]string{"Height": "overflowY", "Width": "overflowX"} {
+			// More than the rounding of a page of exactly the window's size.
+			if el.Get("scroll"+axis).Int() <= el.Get("client"+axis).Int()+1 {
+				continue
+			}
+			over := css.Get(side).String()
+			if el.Equal(html) && over == "visible" {
+				// The page scrolls as <body> says when <html> says nothing.
+				if over = global.Call("getComputedStyle", body).Get(side).String(); over == "visible" {
+					return true
+				}
+			}
+			if over == "auto" || over == "scroll" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // physical rounds a size in CSS pixels to device pixels.
 func physical(s platform.Size, scale float64) image.Point { return platform.PhysicalSize(s, scale) }

@@ -22,6 +22,14 @@ type pointers struct {
 	captionID int
 	captionAt platform.Point
 	sideUsed  bool
+	// shares: a finger may scroll the page; touch then follows the last one
+	// pressed, finger, from fingerAt in the page's window. ours says that the
+	// app has it.
+	shares   bool
+	touch    listeners
+	finger   platform.PointerID
+	fingerAt platform.Point
+	ours     bool
 }
 
 // listenInput follows the window's input.
@@ -145,6 +153,10 @@ func (w *Window) pointerDown(e js.Value) {
 	}
 	btn, held := domButton(e.Get("button").Int()), domButtons(e)
 	at := eventPoint(e, "offsetX", "offsetY")
+	if e.Get("pointerType").String() == "touch" {
+		p.finger, p.fingerAt, p.ours = platform.PointerID(id), eventPoint(e, "clientX", "clientY"), false
+		w.sharePage()
+	}
 	w.takeFocus()
 	if w.framePress(e, at, btn) {
 		w.b.pump()
@@ -221,6 +233,45 @@ func (w *Window) pointerUp(e js.Value) {
 	p.sideUsed = w.b.used(true)
 	if e.Get("pointerType").String() == "touch" {
 		w.text.showKeyboard()
+	}
+}
+
+// sharePage has a finger scroll the page where the app has no use for it, if
+// there is anything to scroll around the app. It is called when that may have
+// changed: the browser reads touch-action before it tells of a press, so what
+// is found at one is for the next.
+func (w *Window) sharePage() {
+	p := &w.ptr
+	scrolls := w.b.page.scrolls()
+	if scrolls == p.shares {
+		return
+	}
+	p.shares = scrolls
+	if scrolls {
+		setCSS(w.pad, "touch-action", "manipulation")
+		p.touch.on(w.pad, "touchmove", w.touchMove)
+	} else {
+		setCSS(w.pad, "touch-action", "pinch-zoom")
+		p.touch.release()
+	}
+}
+
+// touchMove keeps a finger from scrolling the page when the app has a use for
+// it. Two fingers are the page's.
+func (w *Window) touchMove(e js.Value) {
+	p := &w.ptr
+	fingers := e.Get("touches")
+	if fingers.Length() != 1 {
+		return
+	}
+	if !p.ours {
+		at := eventPoint(fingers.Index(0), "clientX", "clientY")
+		r, ok := w.b.handler.(InputReporter)
+		p.ours = !ok || p.caption && w.f != nil ||
+			r.TouchUsed(w, p.finger, platform.Point{X: at.X - p.fingerAt.X, Y: at.Y - p.fingerAt.Y})
+	}
+	if p.ours {
+		e.Call("preventDefault")
 	}
 }
 
