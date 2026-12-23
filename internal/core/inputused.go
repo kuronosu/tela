@@ -29,7 +29,8 @@ type tabLeaver interface{ TabLeaves() bool }
 //     focus, Enter or Space activated a button, an arrow scrolled, Escape
 //     closed an overlay, a router went back);
 //   - a wheel event: a handler called PreventDefault, or a container
-//     scrolled with it (a latched one at its end too);
+//     scrolled with it (a latched one at its end too), which none does with
+//     Ctrl;
 //   - the release of the mouse's back or forward button: a listener of the
 //     window used it (UseUnhandledMouseButton).
 //

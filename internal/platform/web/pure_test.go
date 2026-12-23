@@ -98,6 +98,8 @@ func TestWheel(t *testing.T) {
 		{"a touchpad's 40 px", domWheel{DY: 40, LegacyY: -120}, platform.Point{}, platform.Point{Y: 40}},
 		{"no legacy delta", domWheel{DY: 100, LegacyY: nan}, platform.Point{}, platform.Point{Y: 100}},
 		{"Firefox's lines", domWheel{DY: 3, Mode: 1, LegacyY: nan}, platform.Point{Y: 1}, platform.Point{}},
+		{"a pinch", domWheel{DY: -3.5, LegacyY: 120, Ctrl: true}, platform.Point{}, platform.Point{Y: -3.5}},
+		{"Ctrl and a notch", domWheel{DY: 53, LegacyY: -120, Ctrl: true}, platform.Point{Y: 1}, platform.Point{}},
 		{"pages", domWheel{DY: 1, Mode: 2, PageH: 600, LegacyY: nan}, platform.Point{}, platform.Point{Y: 600}},
 	} {
 		if s, d := tt.w.split(); s != tt.steps || d != tt.delta {

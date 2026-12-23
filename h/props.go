@@ -472,7 +472,8 @@ func OnDrop[F ~func() | ~func(tela.DragEvent)](handler F) tela.Prop {
 // handler calls e.PreventDefault(), the nearest scrolling element (with
 // overflow-auto or overflow-scroll) that can move in that direction
 // scrolls, chaining to its scrolling ancestors at its edges unless it has
-// overscroll-contain.
+// overscroll-contain. With Ctrl, which the pinch of a touchpad comes with too,
+// nothing scrolls: it is for zooming (see [tela.WheelEvent]).
 //
 //	Div(OnWheel(func(e tela.WheelEvent) {
 //	    if e.Ctrl {

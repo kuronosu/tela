@@ -75,8 +75,9 @@ import (
 // Chromium, the chosen container is latched for the gesture: the
 // following events of a touchpad gesture (until its end) or of a burst of
 // wheel notches (less than latchTimeout apart, without pointer movement)
-// scroll it even at its edge, without chaining. Ctrl+wheel does not
-// scroll (browsers zoom).
+// scroll it even at its edge, without chaining. With Ctrl, which a
+// touchpad's pinch comes with too (platform.PinchScroll), nothing scrolls
+// (browsers zoom): only OnWheel runs.
 //
 // # Animation
 //

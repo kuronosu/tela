@@ -296,7 +296,8 @@ func (e DragEvent) CmdOrCtrl() bool { return cmdOrCtrl(e.st, e.Ctrl, e.Meta) }
 // WheelEvent is passed to OnWheel: a mouse wheel notch or a touchpad
 // scroll over the element (the DOM's wheel event). It bubbles; its default
 // action scrolls the nearest scroll container that can move in its
-// direction (scroll.go), which PreventDefault cancels.
+// direction (scroll.go), which PreventDefault cancels. With Ctrl nothing
+// scrolls; a touchpad's pinch comes so, on every platform (ADR-358).
 type WheelEvent struct {
 	// X and Y are the pointer position in the window, LocalX and LocalY
 	// relative to the border box of the element whose handler runs (see
@@ -307,7 +308,7 @@ type WheelEvent struct {
 	// content), positive DeltaX to the right. A wheel notch is 53 pixels;
 	// Shift turns a notch of a vertical wheel into a horizontal one.
 	DeltaX, DeltaY float32
-	// Modifier keys held during the event.
+	// Modifier keys held during the event. Ctrl is true in a pinch too.
 	Shift, Ctrl, Alt, Meta bool
 
 	st *eventState
@@ -316,7 +317,8 @@ type WheelEvent struct {
 // StopPropagation stops the event from bubbling (see MouseEvent).
 func (e WheelEvent) StopPropagation() { e.st.stop() }
 
-// PreventDefault cancels the scroll the event would cause.
+// PreventDefault cancels the scroll the event would cause, or with Ctrl the
+// zoom of the page in a browser.
 func (e WheelEvent) PreventDefault() { e.st.prevent() }
 
 // DefaultPrevented reports whether a handler called PreventDefault.

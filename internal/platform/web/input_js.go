@@ -337,22 +337,19 @@ func (w *Window) cursorAt(p platform.Point) platform.Cursor {
 }
 
 // wheel gives the scroll to the app, and leaves it to the page when the app
-// has nothing that scrolls. With Ctrl it is the page's zoom, a trackpad's
-// pinch included.
+// has nothing that scrolls. With Ctrl, which a touchpad's pinch comes with, it
+// zooms the page unless a handler of the app prevents it.
 func (w *Window) wheel(e js.Value) {
-	if e.Get("ctrlKey").Bool() {
-		return
-	}
 	size := w.Metrics().Size
 	// The mode first: see domWheel.split.
-	d := domWheel{Mode: e.Get("deltaMode").Int(), PageW: size.W, PageH: size.H}
+	d := domWheel{Mode: e.Get("deltaMode").Int(), PageW: size.W, PageH: size.H, Ctrl: e.Get("ctrlKey").Bool()}
 	d.DX, d.DY = e.Get("deltaX").Float(), e.Get("deltaY").Float()
 	d.LegacyX, d.LegacyY = number(e.Get("wheelDeltaX"), math.NaN()), number(e.Get("wheelDeltaY"), math.NaN())
 	ev := platform.ScrollEvent{Pos: eventPoint(e, "offsetX", "offsetY"), Mods: eventMods(e), Time: w.b.eventTime(e)}
 	ev.Steps, ev.Delta = d.split()
 	w.b.loop.Enqueue(w, ev)
 	w.b.pump()
-	if w.b.used(true) {
+	if w.b.used(!d.Ctrl) {
 		e.Call("preventDefault")
 	}
 }

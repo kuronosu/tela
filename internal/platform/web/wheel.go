@@ -13,6 +13,7 @@ type domWheel struct {
 	DX, DY           float64
 	Mode             int
 	LegacyX, LegacyY float64
+	Ctrl             bool
 	// PageW and PageH are the window's size, for Mode 2.
 	PageW, PageH float32
 }
@@ -22,6 +23,9 @@ type domWheel struct {
 const (
 	wheelNotch    = 120
 	linesPerNotch = 3
+	// pinchPixels is more than an event of a pinch has, and less than a
+	// notch: see split.
+	pinchPixels = 40
 )
 
 // split returns the scroll as wheel notches or as a distance in pixels; one
@@ -33,6 +37,10 @@ const (
 // whatever pixels the system's settings make of it (100, 53 on some Linux
 // desktops). Firefox reports lines when nothing read the pixels first, which
 // is why Mode must be read before the deltas.
+//
+// A touchpad's pinch comes with Ctrl, in pixels (platform.PinchScroll), and
+// Chromium gives each of its events the wheelDelta of a whole notch. The pixels
+// tell them apart: a pinch grows by less than half between two events.
 func (w domWheel) split() (steps, delta platform.Point) {
 	switch w.Mode {
 	case 1:
@@ -42,7 +50,8 @@ func (w domWheel) split() (steps, delta platform.Point) {
 	}
 	x, okX := notches(w.DX, w.LegacyX)
 	y, okY := notches(w.DY, w.LegacyY)
-	if okX && okY && (x != 0 || y != 0) {
+	pinch := w.Ctrl && math.Abs(w.LegacyY) == wheelNotch && math.Abs(w.DY) < pinchPixels
+	if okX && okY && !pinch && (x != 0 || y != 0) {
 		return platform.Point{X: float32(x), Y: float32(y)}, platform.Point{}
 	}
 	return platform.Point{}, platform.Point{X: float32(w.DX), Y: float32(w.DY)}

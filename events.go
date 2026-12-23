@@ -324,11 +324,17 @@ type FocusEvent = core.FocusEvent
 // [MouseEvent]. It bubbles, and its default action scrolls the nearest
 // scrolling element that can move that way: PreventDefault cancels it.
 //
-//	// Ctrl+wheel zooms a canvas instead of scrolling the page.
+// With Ctrl nothing scrolls, and in a browser the page zooms unless a handler
+// calls PreventDefault. The pinch of two fingers on a touchpad is such an event
+// on every platform, as in browsers: Ctrl is true though no key is held, and
+// math.Exp(-DeltaY/100) is how much the fingers zoomed since the last one.
+//
+//	// Ctrl+wheel and a pinch zoom a canvas; a notch by no more than a quarter.
 //	Div(OnWheel(func(e tela.WheelEvent) {
 //	    if e.Ctrl {
 //	        e.PreventDefault()
-//	        zoom.Update(func(z float32) float32 { return z * (1 - e.DeltaY/500) })
+//	        by := math.Exp(-float64(max(-25, min(e.DeltaY, 25))) / 100)
+//	        zoom.Update(func(z float64) float64 { return z * by })
 //	    }
 //	}))
 type WheelEvent = core.WheelEvent

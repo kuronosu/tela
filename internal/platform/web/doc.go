@@ -56,11 +56,13 @@
 // text field took it or it had a default action, and otherwise Ctrl+R, F5,
 // F12, Ctrl+L, Ctrl+F or Alt+Left do what they do in every page. Keys
 // the browser reserves (Ctrl+T, Ctrl+N, Ctrl+W) never reach the page. The
-// wheel scrolls the page around the app when nothing in it scrolls that way,
-// and with Ctrl it zooms the page: the app does not hear it. Tab past the
-// app's last tab stop, and Shift+Tab before the first, go on with the page
-// and the browser's own controls (WCAG 2.1.2, no keyboard trap). The context
-// menu is suppressed over the canvas only.
+// wheel scrolls the page around the app when nothing in it scrolls that way.
+// With Ctrl, which is also how a browser tells of a touchpad's pinch, nothing
+// in the app scrolls and the browser zooms the page, unless an OnWheel handler
+// calls PreventDefault (ADR-358). Tab past the app's last tab stop, and
+// Shift+Tab before the first, go on with the page and the browser's own
+// controls (WCAG 2.1.2, no keyboard trap). The context menu is suppressed over
+// the canvas only.
 //
 // A finger scrolls the page as the wheel does, when the page scrolls at all
 // (Window.sharePage). The browser reads touch-action when the finger is
@@ -71,7 +73,8 @@
 // that does not scroll, one finger is always the app's.
 //
 // Without a reporter, the listener keeps the keys without Ctrl, Alt or Meta
-// but the function keys and Tab, every wheel event and every finger.
+// but the function keys and Tab, every wheel event without Ctrl and every
+// finger.
 //
 // # Text
 //
