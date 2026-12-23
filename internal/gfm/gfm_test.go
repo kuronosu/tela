@@ -127,6 +127,10 @@ func count(root ast.Node, kind ast.NodeKind) (n, deepest int) {
 // Any document takes a time and a memory in proportion to its length. The first
 // of these are the inputs of cmark's own test, pathological_tests.py. The limits
 // are far from what each takes, 10 to 100 ms: some took minutes.
+//
+// The race detector is not for this test: sync.Pool then drops some of what it
+// gets, on purpose, and package regexp makes its machines again for many of the
+// addresses, 370 MB in place of 10.
 func TestProportional(t *testing.T) {
 	const size = 200_000
 	rep := func(s string, n int) string { return strings.Repeat(s, n/len(s)) }
