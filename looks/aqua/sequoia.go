@@ -101,6 +101,9 @@ func sequoiaFrame(s *kit.Style) {
 // shadow, small checkboxes and radios, 38x22 switches, a slim slider and the
 // segmented control.
 func sequoiaControls(s *kit.Style) {
+	// Sequoia has no blur: the play button over a video keeps its dark fill.
+	base.Swap(" backdrop-blur-sm", "", &s.Video.PlayButton)
+
 	const fs = fontSize
 	b := &s.Button
 	b.Root = "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-[6px] " + fs + " whitespace-nowrap transition-colors outline-none " +

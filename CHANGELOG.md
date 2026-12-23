@@ -20,6 +20,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Fixed
+
+- `looks/aqua`: the play button of `kit.Video` has no backdrop blur in Sequoia, which has none anywhere.
+
 ## [0.14.16] - 2026-12-22
 
 A smaller download (ADR-346 to ADR-349). v0.14.14 and v0.14.15 were never published: this version carries their changes.
