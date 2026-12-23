@@ -56,7 +56,7 @@ func (d *decl) roundTrip(ctx context.Context, body []byte, fresh bool) ([]byte, 
 	}
 	var out []byte
 	if run != nil {
-		out, err = d.invoke(d.localContext(ctx, app), run, body, nil)
+		out, err = d.invoke(d.localContext(ctx, app), run, body, link{})
 	} else {
 		out, err = d.remote(ctx, base, body, fresh)
 	}
@@ -92,11 +92,11 @@ func (d *decl) target(app *appState) (run runner, base string, err error) {
 
 // limited refuses in process the request that a server would.
 func (d *decl) limited(r runner) runner {
-	return func(ctx context.Context, body []byte, send func([]byte) error) ([]byte, error) {
+	return func(ctx context.Context, body []byte, l link) ([]byte, error) {
 		if int64(len(body)) > d.maxRequest {
 			return nil, d.tooLarge()
 		}
-		return r(ctx, body, send)
+		return r(ctx, body, l)
 	}
 }
 
@@ -116,11 +116,11 @@ func (d *decl) guarded() runner {
 	if len(ms) == 0 {
 		return *h
 	}
-	return func(ctx context.Context, body []byte, send func([]byte) error) (out []byte, err error) {
+	return func(ctx context.Context, body []byte, l link) (out []byte, err error) {
 		called, failed := false, error(nil)
 		next := func(ctx context.Context) error {
 			called = true
-			out, failed = (*h)(ctx, body, send)
+			out, failed = (*h)(ctx, body, l)
 			return failed
 		}
 		for _, m := range ms {
@@ -139,8 +139,8 @@ func (d *decl) guarded() runner {
 
 // invoke runs r, a handler or a fake, with the function's time limit, for a call
 // in process and for a server alike. Its error is an *Error.
-func (d *decl) invoke(ctx context.Context, r runner, body []byte, send func([]byte) error) (out []byte, err error) {
-	if d.timeout > 0 && d.kind != kindStream {
+func (d *decl) invoke(ctx context.Context, r runner, body []byte, l link) (out []byte, err error) {
+	if d.timeout > 0 && !d.kind.lasts() {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, d.timeout)
 		defer cancel()
@@ -150,7 +150,7 @@ func (d *decl) invoke(ctx context.Context, r runner, body []byte, send func([]by
 			out, err = nil, internal(d.name, "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
 		}
 	}()
-	out, err = r(ctx, body, send)
+	out, err = r(ctx, body, l)
 	switch {
 	case err == nil:
 		return out, nil
@@ -244,7 +244,7 @@ func (d *decl) warnLost(what string, v any) {
 	}
 }
 
-// StreamOption configures one [StreamFunc.Call].
+// StreamOption configures one [StreamFunc.Call] or [SocketFunc.Call].
 type StreamOption func(*streamOptions)
 
 type streamOptions struct {
@@ -255,8 +255,9 @@ type streamOptions struct {
 // Reconnect calls the function again, with the same request, when the
 // connection to the server is lost, after a second at first and up to 30 later.
 // Events sent meanwhile are lost, so it is for a stream whose events, or whose
-// first one, say how things are, not only what changed. dropped, unless nil,
-// is told of each loss, for the screen to say so.
+// first one, say how things are, not only what changed. With a [Socket] the
+// function that uses it runs again. dropped, unless nil, is told of each loss,
+// for the screen to say so.
 func Reconnect(dropped func(err error)) StreamOption {
 	return func(o *streamOptions) { o.reconnect, o.dropped = true, dropped }
 }
@@ -318,14 +319,14 @@ func (d *decl) listen(ctx context.Context, req any, opts []StreamOption, event f
 func (d *decl) localStream(ctx context.Context, app *appState, run runner, body []byte, got func([]byte) error) error {
 	events, ended := make(chan []byte), make(chan error, 1)
 	go func() {
-		_, err := d.invoke(d.localContext(ctx, app), run, body, func(b []byte) error {
+		_, err := d.invoke(d.localContext(ctx, app), run, body, link{send: func(b []byte) error {
 			select {
 			case events <- b:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-		})
+		}})
 		ended <- err
 	}()
 	for {

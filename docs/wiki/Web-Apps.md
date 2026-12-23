@@ -108,9 +108,15 @@ var db = sync.OnceValue(func() *Store { return open(os.Getenv("DATABASE")) })
 
 ## Functions
 
-`web.Query` reads, `web.Mutation` changes something, `web.Stream` goes on. The
-screens show them with `web.UseQuery` and `web.UseMutation`, which have TanStack
-Query's names. The [package documentation](https://pkg.go.dev/github.com/kuronosu/tela/web)
+| Function | For | Over HTTP |
+|---|---|---|
+| `web.Query` | Reading | GET, repeated on failure |
+| `web.Mutation` | Changing something | POST, never repeated |
+| `web.Stream` | Values from the server, as they come | One request that goes on |
+| `web.Socket` | Values both ways, many times a second | A WebSocket |
+
+The screens show the first two with `web.UseQuery` and `web.UseMutation`, which
+have TanStack Query's names. The [package documentation](https://pkg.go.dev/github.com/kuronosu/tela/web)
 and the recipe [`llms/web.md`](https://github.com/kuronosu/tela/blob/main/docs/llms/web.md)
 have the options, errors, sessions and uploads.
 
@@ -118,6 +124,70 @@ A function is open to whoever can reach the server: check in its handler, or
 with `web.Use` for every name that matches a pattern. A session says who calls;
 whether the thing that the request names is theirs is the handler's to check,
 since the client chose the ID.
+
+## Live: a stream or a socket
+
+**Take a stream** when the server has the news: a list that others change, a
+progress, a notification. What the client says goes by mutations. It is plain
+HTTP, so a proxy needs no setting for it.
+
+**Take a socket** when the client speaks many times a second: the pointers of the
+others on a board, a game, a drawing. A mutation for each waits for the one
+before, so they are as many a second as the network has round trips:
+
+| Round trip | Stream and mutations | Socket |
+|---|---|---|
+| 0 ms | 60 updates/s, 616 bytes each | 60 updates/s, 118 bytes each |
+| 100 ms | 10 updates/s | 59 updates/s |
+| 200 ms | 5 updates/s | 58 updates/s |
+
+(A pointer that moves 60 times a second, seen by one other client.)
+
+```go
+var Cursors = web.Socket[BoardID, Point, Cursor]("board.cursors") // both sides
+
+// The server. The socket closes when the function returns.
+Cursors.Handle(func(ctx context.Context, board BoardID, c *web.Conn[Cursor, Point]) error {
+	others, leave := join(ctx, board) // a channel of what the others do
+	defer leave()
+	go func() {
+		for cursor := range others {
+			if c.Send(cursor) != nil {
+				return
+			}
+		}
+	}()
+	for {
+		at, err := c.Receive()
+		if err != nil {
+			return err // the client left
+		}
+		tell(ctx, board, at)
+	}
+})
+```
+
+The client is the same with the types the other way: `Cursors.Call(ctx, board,
+func(ctx context.Context, c *web.Conn[Point, Cursor]) error {...}, web.Reconnect(nil))`,
+on a goroutine (`tela.UseGo`). With `web.Reconnect` the function runs again after
+a lost connection, so it starts by saying what the server must know.
+
+- **Receive all the time**, on a goroutine that does nothing slow, and send on
+  another. What waits for a minute without a `Receive` ends the socket.
+- **`Send` waits** when the network does not take more, so a handler of the
+  screen does not send (a browser has one thread): it leaves the last position in
+  a channel of one for the goroutine that sends. The
+  [example of `SocketFunc.Call`](https://pkg.go.dev/github.com/kuronosu/tela/web#example-SocketFunc.Call)
+  does it.
+- **Who may open one** is decided once, by `web.Use` and the handler, with the
+  cookies of the request: a session that ends later does not close it. A page of
+  another origin is refused, as for every function.
+- **A client that vanished** is noticed in under a minute: the server asks each
+  15 seconds whether it is there.
+- **Cookies** go with the answer that opens the socket. The handler runs after
+  it, so it cannot set one: a mutation, or the middleware, can.
+- A page that calls the sockets of another server names it in its policy with
+  both schemes: `web.CSP("connect-src", "https://api.example.com", "wss://api.example.com")`.
 
 ## Pages
 
@@ -250,6 +320,19 @@ not:
 location / {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
+
+    # For web.Socket.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+}
+```
+
+```nginx
+# Beside the server block.
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
 }
 ```
 
@@ -258,7 +341,12 @@ header such as `X-Forwarded-For` says otherwise, it takes the visitor for its
 developer, and gives a session a cookie that needs no https.
 
 Streams need no setting there: the server asks nginx not to buffer them, and
-sends an empty line every 15 seconds when there is nothing to say.
+sends an empty line every 15 seconds when there is nothing to say. Sockets need
+the last lines above in nginx, and nothing in Caddy. Behind a proxy that does
+not pass them a call says so in its error; nothing else is tried in their place.
+A socket opens with a request of HTTP/1.1 of its own, also when the rest of the
+page goes over HTTP/2: `web.ListenAndServe` and an `http.Server` with TLS take
+both, and a proxy speaks HTTP/1.1 to the server.
 
 - **Under a path** (`example.com/blog/`), give the server
   `web.Configure(web.BasePath("/blog/"))` and have the proxy pass the path as it
@@ -268,9 +356,11 @@ sends an empty line every 15 seconds when there is nothing to say.
   is signed out at each start.
 - **Several copies** share the sessions when they have the same keys, since a
   session is in its cookie. What one copy keeps in memory, and what its streams
-  send, the others do not have.
-- **Stopping** it (SIGTERM, Ctrl+C) ends the streams and gives the other
-  requests 15 seconds to finish.
+  send, the others do not have. The same goes for sockets: a load balancer that
+  sends each visitor to one copy is not enough when they share a board.
+- **Stopping** it (SIGTERM, Ctrl+C) ends the streams and the sockets, whose clients
+  come back with `web.Reconnect`, and gives the other requests 15 seconds to
+  finish.
 - **A static host** (GitHub Pages, a bucket) runs no Go: it takes the folder of
   an app without functions ([Web apps](CLI#web-apps)). Functions need the program
   running somewhere.
@@ -336,11 +426,11 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
 ## Limits
 
 - Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
-- There is no offline use (no service worker) and no WebSocket: a `web.Stream`
-  goes from the server to the screen. A request is 1 MB at most, and a call that
-  is no stream takes 30 seconds at most, unless its function says otherwise
-  (`web.MaxRequest`, `web.Timeout`); send files to a handler of your own
-  (`web.Handle`).
+- There is no offline use (no service worker).
+- A request, or a message of a socket's client, is 1 MB at most, and a call that
+  is no stream or socket takes 30 seconds at most, unless its function says
+  otherwise (`web.MaxRequest`, `web.Timeout`); send files to a handler of your
+  own (`web.Handle`).
 - The first render decides whether a page needs a program: a handler anywhere in
   it does, and so does most of `kit`'s controls.
 - The language and the color scheme of a page are the app's: the server does not

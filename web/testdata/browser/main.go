@@ -1,7 +1,8 @@
 //go:build js
 
 // The browser's side of TestBrowser: it calls the functions of web_test from
-// WebAssembly and prints what comes back. Its argument is the URL of the server.
+// WebAssembly and prints what comes back. Its argument is the URL of the server,
+// and a second one is what it does in the page of TestSocketInChromium.
 package main
 
 import (
@@ -40,12 +41,142 @@ var (
 	changeAnswers = web.Mutation[ask, note]("test.change")
 	countTo       = web.Stream[ask, *int]("test.count")
 	setPlain      = web.Mutation[string, string]("session.cookie")
+	talk          = web.Socket[hello, said, said]("sockettest.talk")
+	private       = web.Socket[web.None, said, said]("sockettest.private")
+	enter         = web.Mutation[string, web.None]("sockettest.enter")
+	notThere      = web.Socket[web.None, said, said]("sockettest.nothing")
 )
+
+type hello struct {
+	Do string
+	N  int
+}
+
+type said struct {
+	Text string
+	N    int
+}
+
+// inPage is what a page of a real browser does.
+func inPage(ctx context.Context, what string, say func(what string, v ...any)) {
+	count := func(ctx context.Context, c *web.Conn[said, said]) error {
+		if err := c.Send(said{N: 1}); err != nil {
+			return err
+		}
+		for {
+			m, err := c.Receive()
+			if err != nil {
+				return err
+			}
+			say("count", m.N)
+			time.Sleep(50 * time.Millisecond)
+			if err := c.Send(said{N: m.N + 1}); err != nil {
+				return err
+			}
+		}
+	}
+	switch what, server, _ := strings.Cut(what, "@"); what {
+	case "all":
+		sockets(ctx, say)
+		if _, err := enter.Call(ctx, "Ana"); err != nil {
+			say("sign in", err)
+		}
+		err := private.Call(ctx, web.None{}, func(ctx context.Context, c *web.Conn[said, said]) error {
+			m, _ := c.Receive()
+			say("signed in", m.Text)
+			_, err := c.Receive()
+			return err
+		})
+		say("done", err)
+	case "reconnect":
+		say("done", talk.Call(ctx, hello{Do: "echo"}, count, web.Reconnect(func(err error) { say("dropped", err) })))
+	case "leave":
+		say("done", talk.Call(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+			go func() {
+				for c.Send(said{Text: strings.Repeat("x", 5000)}) == nil {
+				}
+			}()
+			for {
+				if _, err := c.Receive(); err != nil {
+					return err
+				}
+			}
+		}))
+	case "other":
+		web.SetServer("http://" + server)
+		say("done", talk.Call(ctx, hello{Do: "fail"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+			say("opened")
+			<-ctx.Done()
+			return nil
+		}))
+	}
+}
+
+// sockets has the browser's side of a Socket do what it can.
+func sockets(ctx context.Context, say func(what string, v ...any)) {
+	text := strings.Repeat("é\U0001F600", 1<<20/6-10)
+	err := talk.Call(ctx, hello{Do: "echo"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+		go func() {
+			for i := range 1000 {
+				_ = c.Send(said{"é", i})
+			}
+			_ = c.Send(said{text, 1})
+		}()
+		for i := range 1000 {
+			if m, err := c.Receive(); err != nil || m.N != i {
+				return fmt.Errorf("message %d is %v: %w", i, m, err)
+			}
+		}
+		m, err := c.Receive()
+		say("socket", len(m.Text), m.Text == text)
+		say("socket too large", errors.Is(c.Send(said{Text: strings.Repeat("a", 1<<20)}), web.TooLarge))
+		return err
+	})
+	say("socket ends", err)
+
+	err = talk.Call(ctx, hello{"big", 500_000}, func(ctx context.Context, c *web.Conn[said, said]) error {
+		m, err := c.Receive()
+		say("socket big", m.Text == strings.Repeat("é+=[{", 500_000), err)
+		_, err = c.Receive()
+		say("socket end", errors.Is(err, io.EOF))
+		return err
+	})
+	say("socket big ends", err)
+
+	err = talk.Call(ctx, hello{Do: "fail"}, func(ctx context.Context, c *web.Conn[said, said]) error { <-ctx.Done(); return nil })
+	say("socket error", err, errors.Is(err, web.Conflict))
+	ran := false
+	f := func(context.Context, *web.Conn[said, said]) error { ran = true; return nil }
+	err = private.Call(ctx, web.None{}, f)
+	say("socket refused", errors.Is(err, web.Unauthorized), ran)
+	err = notThere.Call(ctx, web.None{}, f)
+	say("socket of nothing", errors.Is(err, web.Unimplemented), ran)
+
+	// f that does not receive: it ends, and not with the memory.
+	err = talk.Call(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error { <-ctx.Done(); return nil })
+	say("socket not read", err)
+
+	gone, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer cancel()
+	err = talk.Call(gone, hello{Do: "deaf"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+		for {
+			if err := c.Send(said{Text: text}); err != nil {
+				return err
+			}
+		}
+	}, web.Reconnect(nil))
+	say("socket given up", err)
+}
 
 func main() {
 	ctx := context.Background()
 	base := os.Args[1]
 	say := func(what string, v ...any) { fmt.Println(append([]any{what + ":"}, v...)...) }
+
+	if len(os.Args) > 2 {
+		inPage(ctx, os.Args[2], say)
+		select {} // a page's program goes on
+	}
 
 	_, err := queryAnswers.Call(ctx, ask{})
 	say("no page", err)
@@ -102,6 +233,7 @@ func main() {
 		}
 	}
 	say("left")
+	sockets(ctx, say)
 
 	resp, err := web.Fetch(ctx, "/echo", web.RequestInit{Method: "PUT", Headers: map[string]string{"X-A": "a"}, Body: strings.NewReader("hello")})
 	if err != nil {
@@ -116,6 +248,12 @@ func main() {
 
 	_, err = web.Fetch(ctx, "http://127.0.0.1:1/")
 	say("unreachable", errors.Is(err, web.Unavailable))
+	web.SetServer("http://127.0.0.1:1")
+	err = talk.Call(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
+	say("socket unreachable", errors.Is(err, web.Unavailable))
+	web.SetServer(strings.Replace(base, "/app/", "/stripped/", 1))
+	err = talk.Call(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
+	say("socket not passed", errors.Is(err, web.Unavailable), err)
 	web.SetServer(base + "other/")
 	_, err = queryAnswers.Call(ctx, ask{})
 	say("another path", errors.Is(err, web.Unimplemented))
@@ -129,6 +267,11 @@ func main() {
 			defer func() { say("in an effect", recover()) }()
 			n, err := queryAnswers.Call(ctx, ask{"note", 7})
 			say("in an effect", "answered", n.ID, err)
+			return nil
+		})
+		tela.UseMount(func() func() {
+			defer func() { say("a socket in an effect", recover()) }()
+			_ = talk.Call(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
 			return nil
 		})
 		return h.Div()

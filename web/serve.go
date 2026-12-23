@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -26,7 +27,8 @@ const shutdownTime = 15 * time.Second
 // or a termination signal, once the calls in progress ended or 15 seconds passed.
 //
 // It speaks plain HTTP: put it behind a proxy that has the certificate. An app
-// that serves more than this one handler makes its own http.Server.
+// that serves more than this one handler makes its own http.Server, whose Shutdown
+// waits for a [Stream] to end by itself, and does not know of a [Socket].
 func ListenAndServe(addr string, opts ...HandlerOption) error {
 	h := Handler(opts...)
 	l, err := net.Listen("tcp", addr)
@@ -49,14 +51,21 @@ func ListenAndServe(addr string, opts ...HandlerOption) error {
 }
 
 func serve(ctx context.Context, l net.Listener, h http.Handler) error {
-	down := make(chan struct{})
+	stopped, stop := context.WithCancel(context.Background())
+	defer stop()
+	// Shutdown does not know of the connections that became sockets.
+	var calls sync.WaitGroup
 	s := &http.Server{
-		Handler:           h,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			calls.Add(1)
+			defer calls.Done()
+			h.ServeHTTP(w, r)
+		}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
 		BaseContext: func(net.Listener) context.Context {
-			return context.WithValue(context.Background(), stopping{}, (<-chan struct{})(down))
+			return context.WithValue(context.Background(), stopping{}, stopped)
 		},
 	}
 	failed := make(chan error, 1)
@@ -66,11 +75,17 @@ func serve(ctx context.Context, l net.Listener, h http.Handler) error {
 		return err
 	case <-ctx.Done():
 	}
-	close(down) // the streams end, which Shutdown would wait for
+	stop() // the streams end, which Shutdown would wait for, and the sockets
 	end, cancel := context.WithTimeout(context.Background(), shutdownTime)
 	defer cancel()
 	if err := s.Shutdown(end); err != nil && !errors.Is(err, context.DeadlineExceeded) {
 		return err
+	}
+	ended := make(chan struct{})
+	go func() { calls.Wait(); close(ended) }()
+	select {
+	case <-ended:
+	case <-end.Done():
 	}
 	return s.Close()
 }

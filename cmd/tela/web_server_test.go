@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -11,11 +12,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/kuronosu/tela/internal/testutil/chromium"
+	"github.com/kuronosu/tela/web"
 )
 
 // servedApp is an app with a server, in one package main. Both sides say in
@@ -24,6 +27,7 @@ var servedApp = map[string]string{
 	"app.go": `package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -42,6 +46,7 @@ var (
 	Me     = web.Query[web.None, string]("me")
 	SignIn = web.Mutation[string, web.None]("signin")
 	Crash  = web.Mutation[web.None, web.None]("crash")
+	Live   = web.Socket[web.None, int, string]("live")
 )
 
 var App = tela.App{Title: "Served", Fonts: []tela.Font{inter.Sans}, RootClass: "bg-white p-4", Root: router.Router{Children: router.Routes(
@@ -65,6 +70,20 @@ func home() tela.Node {
 	if web.InBrowser {
 		fmt.Printf("ui v1: posts=%v pending=%v text=%q n=%d\n", posts.Data, posts.IsPending, text, n)
 	}
+	tela.UseGo(func(ctx context.Context) {
+		_ = Live.Call(ctx, web.None{}, func(ctx context.Context, c *web.Conn[int, string]) error {
+			if err := c.Send(20); err != nil {
+				return err
+			}
+			for {
+				s, err := c.Receive()
+				if err != nil {
+					return err
+				}
+				fmt.Println("ui live:", s)
+			}
+		}, web.Reconnect(func(err error) { fmt.Println("ui live lost:", err) }))
+	}, tela.Once)
 	return Div(Class("flex flex-col gap-2 items-start"), web.Head{Title: "Home of posts"},
 		H1(Text("Posts")), Map(posts.Data, func(p string) tela.Node { return P(Key(p), Text(p)) }),
 		Input(AriaLabel("New post"), Class("border"), Bind(text, setText)),
@@ -159,6 +178,17 @@ func init() {
 		return who, nil
 	})
 	SignIn.Handle(func(ctx context.Context, who string) (web.None, error) { return web.None{}, sessions.Set(ctx, who) })
+	Live.Handle(func(ctx context.Context, _ web.None, c *web.Conn[string, int]) error {
+		n, err := c.Receive()
+		if err != nil {
+			return err
+		}
+		if err := c.Send(fmt.Sprint("v1 twice ", 2*n)); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
 	Crash.Handle(func(context.Context, web.None) (web.None, error) {
 		go panic("the server is broken")
 		select {}
@@ -278,6 +308,9 @@ func TestBuildServer(t *testing.T) {
 	if n := strings.Count(out.String(), "posts asked") - before; n != 1 {
 		t.Errorf("the posts were asked %d times for one page", n)
 	}
+	if con := p.Console(); !slices.Contains(con, "ui live: v1 twice 40") {
+		t.Errorf("the socket does not talk: %q, errors %q", con, p.Errors())
+	}
 
 	// A change reaches a screen that is not shown when it happens, though the
 	// browser may keep that one's answer for an hour (web.MaxAge) and the
@@ -373,6 +406,80 @@ func TestDevServer(t *testing.T) {
 		if a := <-got; a.code != 200 || a.body != strings.TrimPrefix(front.URL, "http://") {
 			t.Errorf("after the start: %+v", a)
 		}
+	}
+}
+
+var devEcho = web.Socket[web.None, int, int]("devtest.echo")
+
+func init() {
+	devEcho.Handle(func(_ context.Context, _ web.None, c *web.Conn[int, int]) error {
+		for {
+			n, err := c.Receive()
+			if err != nil {
+				return err
+			}
+			if n < 0 {
+				return web.Errorf(web.Unavailable, "it ends")
+			}
+			if err := c.Send(n + 1); err != nil {
+				return err
+			}
+		}
+	})
+}
+
+// TestDevServerSockets: the proxy passes a web.Socket on, and one that opens
+// while the server starts again waits for it.
+func TestDevServerSockets(t *testing.T) {
+	d := newDevServer(io.Discard, func(string) {})
+	front := httptest.NewServer(d.proxy)
+	defer front.Close()
+	back := httptest.NewServer(web.Handler())
+	defer back.Close()
+	run := &serverRun{transport: &http.Transport{DialContext: dialTo(strings.TrimPrefix(back.URL, "http://"))}, exited: make(chan struct{})}
+	set := func(r *serverRun, ready chan struct{}) {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+		d.run, d.ready = r, ready
+	}
+	ready := make(chan struct{})
+	close(ready)
+	set(run, ready)
+	if err := web.SetServer(front.URL); err != nil {
+		t.Fatal(err)
+	}
+	defer web.SetServer("")
+
+	runs, starts := 0, make(chan struct{})
+	err := devEcho.Call(t.Context(), web.None{}, func(_ context.Context, c *web.Conn[int, int]) error {
+		runs++
+		if err := c.Send(runs); err != nil {
+			return err
+		}
+		if n, err := c.Receive(); err != nil || n != runs+1 {
+			t.Errorf("%d came back, %v", n, err)
+			return err
+		}
+		if runs == 2 {
+			return nil
+		}
+		set(nil, starts) // the server starts again, and this one ends
+		if err := c.Send(-1); err != nil {
+			return err
+		}
+		_, err := c.Receive()
+		return err
+	}, web.Reconnect(func(error) {
+		time.AfterFunc(1500*time.Millisecond, func() { set(run, starts); close(starts) }) // later than the first attempt
+	}))
+	if err != nil || runs != 2 {
+		t.Errorf("%v after %d connections", err, runs)
+	}
+
+	// There is no server.
+	set(nil, ready)
+	if err := devEcho.Call(t.Context(), web.None{}, func(context.Context, *web.Conn[int, int]) error { return nil }); !errors.Is(err, web.Unavailable) {
+		t.Errorf("without a server: %v", err)
 	}
 }
 
@@ -545,11 +652,25 @@ func TestDevWebServerInChromium(t *testing.T) {
 		t.Error("the program shows a loading state")
 	}
 
-	// A change of the server reaches the page, which keeps its state.
+	// A change of the server reaches the page, which keeps its state. The sockets
+	// of the old one end, and the page has one to the new.
+	if !strings.Contains(out.String(), "ui live: v1 twice 40") {
+		t.Errorf("the socket does not talk:\n%s", out.String())
+	}
 	p.Call("Page.removeScriptToEvaluateOnNewDocument", script, nil)
-	save("server.go", "v1", "v2")
+	before = len(out.String())
+	if err := os.WriteFile("server.go", []byte(strings.ReplaceAll(servedApp["server.go"], "v1", "v2")), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	wait("server v2: posts asked")
 	reloaded(`text="Ana was here!" n=1`)
+	for _, want := range []string{"ui live lost: the server is restarting", "ui live: v2 twice 40"} {
+		for end := time.Now().Add(20 * time.Second); !strings.Contains(out.String()[before:], want); time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("no %q in:\n%s", want, out.String()[before:])
+			}
+		}
+	}
 
 	// Signing in, and the history of the browser.
 	press := func(role, name string) {

@@ -75,6 +75,9 @@ func transport(ctx context.Context, r *request) (*response, error) {
 		// A redirect turns a POST into a GET: say where it goes instead.
 		direct := *c
 		direct.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		if r.socket {
+			direct.Timeout = 0 // it is of a whole request, and this one goes on
+		}
 		c = &direct
 	}
 	resp, err := c.Do(req)
@@ -86,6 +89,9 @@ func transport(ctx context.Context, r *request) (*response, error) {
 	}
 	return &response{status: resp.StatusCode, header: resp.Header.Get, body: resp.Body}, nil
 }
+
+// notOnUI is of a browser: here a call on the UI thread only makes it wait.
+func notOnUI(string) {}
 
 func readAll(r *response) ([]byte, error) { return io.ReadAll(r.body) }
 

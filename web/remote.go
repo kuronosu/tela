@@ -22,6 +22,8 @@ import (
 //	GET  <base>_tela/fn/<name>?q=<JSON>   a Query whose request fits in a URL
 //	POST <base>_tela/fn/<name>            anything else; the JSON in the body
 //
+// and a Socket as socket.go says.
+//
 // An answer is the JSON of the result with status 200, or of an Error with the
 // status of its code. A stream is a line of JSON per message, {"event": ...},
 // a last {"end": true} or {"error": ...}, and an empty line now and then.
@@ -130,6 +132,8 @@ type request struct {
 	cache string
 	// call: it is a call of a function, not a Fetch.
 	call bool
+	// socket: it asks for a WebSocket.
+	socket bool
 }
 
 type response struct {

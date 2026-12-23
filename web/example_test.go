@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -50,6 +51,11 @@ type (
 	}
 	Filter  struct{ Folder string }
 	NewNote struct{ Title string }
+	Point   struct{ X, Y float32 }
+	Cursor  struct {
+		Who string
+		At  Point
+	}
 )
 
 // What both sides have.
@@ -57,6 +63,7 @@ var (
 	ListNotes   = web.Query[Filter, []Note]("notes.list", web.MaxAge(time.Minute))
 	AddNote     = web.Mutation[NewNote, Note]("notes.add", web.Timeout(5*time.Second), web.MaxRequest(10_000))
 	NoteChanges = web.Stream[web.None, Note]("notes.changes")
+	Cursors     = web.Socket[string, Point, Cursor]("notes.cursors")
 	Visits      = web.Mutation[web.None, int]("site.visits")
 	WhoAmI      = web.Query[web.None, string]("account.me")
 	SignIn      = web.Mutation[string, web.None]("account.signin")
@@ -81,6 +88,21 @@ func init() {
 			}
 		}
 		return nil
+	})
+	Cursors.Handle(func(ctx context.Context, note string, c *web.Conn[Cursor, Point]) error {
+		if err := c.Send(Cursor{"Ana", Point{1, 1}}); err != nil { // those that are there
+			return err
+		}
+		for {
+			at, err := c.Receive()
+			if err != nil {
+				return err // the client left
+			}
+			// In a real one, to the others who have the note open.
+			if err := c.Send(Cursor{"you", at}); err != nil {
+				return err
+			}
+		}
 	})
 	Visits.Handle(func(ctx context.Context, _ web.None) (int, error) {
 		n := 0
@@ -144,6 +166,79 @@ func ExampleStream() {
 	// {0 Changed}
 	// {1 Changed}
 	// {2 Changed}
+}
+
+func ExampleSocket() {
+	// Both sides:	var Cursors = web.Socket[string, Point, Cursor]("notes.cursors")
+	// The server:	Cursors.Handle(func(ctx context.Context, note string, c *web.Conn[Cursor, Point]) error {...})
+	err := Cursors.Call(context.Background(), "milk", func(ctx context.Context, c *web.Conn[Point, Cursor]) error {
+		if err := c.Send(Point{3, 4}); err != nil {
+			return err
+		}
+		for range 2 {
+			cursor, err := c.Receive()
+			if err != nil {
+				return err
+			}
+			fmt.Println(cursor)
+		}
+		return nil // and the socket closes
+	})
+	fmt.Println(err)
+	// Output:
+	// {Ana {1 1}}
+	// {you {3 4}}
+	// <nil>
+}
+
+// A screen that shows the pointers of others, and sends its own.
+func ExampleSocketFunc_Call() {
+	screen := func() tela.Node {
+		cursors, setCursors := tela.UseState(map[string]Point{})
+		latest := tela.UseOnce(func() chan Point { return make(chan Point, 1) })
+		tela.UseGo(func(ctx context.Context) {
+			_ = Cursors.Call(ctx, "milk", func(ctx context.Context, c *web.Conn[Point, Cursor]) error {
+				go func() {
+					for {
+						select {
+						case p := <-latest:
+							if c.Send(p) != nil {
+								return
+							}
+						case <-ctx.Done():
+							return
+						}
+					}
+				}()
+				for {
+					cursor, err := c.Receive()
+					if err != nil {
+						return err
+					}
+					setCursors.Update(func(m map[string]Point) map[string]Point {
+						m = maps.Clone(m)
+						m[cursor.Who] = cursor.At
+						return m
+					})
+				}
+			}, web.Reconnect(nil))
+		}, tela.Once)
+		return Div(Class("size-full"), Textf("%d pointers", len(cursors)),
+			OnPointerMove(func(e tela.PointerEvent) {
+				select {
+				case <-latest: // it did not go yet, and is old now
+				default:
+				}
+				latest <- Point{e.LocalX, e.LocalY}
+			}))
+	}
+	t := &exampleT{}
+	defer t.close()
+	app := telatest.Mount(t, tela.C(screen))
+	app.ExpectText("1 pointers")
+	app.Hover(telatest.ByText("1 pointers"))
+	app.ExpectText("2 pointers")
+	// Output:
 }
 
 // A component listens for as long as it is on the screen, and a query shows

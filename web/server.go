@@ -27,6 +27,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 	"github.com/kuronosu/tela/internal/wire"
+	"github.com/kuronosu/tela/internal/ws"
 )
 
 // HandlerOption configures [Handler].
@@ -70,12 +71,13 @@ type handler struct {
 //
 // What it does without being told:
 //
-//   - A page of another origin cannot call the functions, reads included, with
-//     the user's cookies ([TrustOrigins] makes exceptions).
+//   - A page of another origin cannot call the functions, reads and sockets
+//     included, with the user's cookies ([TrustOrigins] makes exceptions).
 //   - A request has a limit of size and of time ([MaxRequest], [Timeout]); its
 //     body must be JSON.
 //   - A client that sends nothing of its request, or takes nothing of an answer,
-//     for a minute is cut off. A slow one is not, nor a [Stream] that is quiet.
+//     for a minute is cut off. A slow one is not, nor a [Stream] that is quiet. A
+//     [Socket] whose client is gone without a word ends in less than a minute.
 //   - A panic or an unexpected error is logged, and the client gets no more than
 //     a reference to it.
 //   - Pages have a Content-Security-Policy that runs the app's own scripts and
@@ -222,17 +224,13 @@ func (h *handler) serveFunc(w *clientWriter, r *http.Request, name string) {
 		return
 	}
 
-	d := lookup(name)
-	if d == nil {
-		writeError(w, 0, Errorf(Unimplemented, "this server has no function %q; the client may be of another version", name))
+	d, run, e := h.find(name)
+	if ws.Asked(r) {
+		h.serveSocket(w, r, name, d, run, e)
 		return
 	}
-	run := d.guarded()
-	if run == nil {
-		if _, seen := h.missing.LoadOrStore(name, true); !seen {
-			slog.Error("web: " + name + " was called and has no handler in this program: link the file that calls its Handle")
-		}
-		writeError(w, 0, Errorf(Unimplemented, "this server does not have the handler of %s", name))
+	if e != nil {
+		writeError(w, 0, e)
 		return
 	}
 	body, status, e := readRequest(w, r, d)
@@ -241,18 +239,13 @@ func (h *handler) serveFunc(w *clientWriter, r *http.Request, name string) {
 		return
 	}
 
-	in := r.WithContext(r.Context())
-	in.Body = http.NoBody
-	x := &exchange{r: in, secure: secure(r), put: func(c *http.Cookie) error {
-		http.SetCookie(w, c)
-		return nil
-	}}
+	x := newExchange(w, r)
 	ctx := withExchange(r.Context(), x)
 	if d.kind == kindStream {
 		serveStream(ctx, w, r, d, run, x, body)
 		return
 	}
-	out, err := d.invoke(ctx, run, body, nil)
+	out, err := d.invoke(ctx, run, body, link{})
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) { // else the client left
@@ -276,6 +269,33 @@ func (h *handler) serveFunc(w *clientWriter, r *http.Request, name string) {
 	}
 	hd.Set("Content-Type", jsonType)
 	writeText(w, r, http.StatusOK, out, nil)
+}
+
+// find returns the function with a name, inside its middleware, or the error for
+// who asks for one that is not here.
+func (h *handler) find(name string) (*decl, runner, *Error) {
+	d := lookup(name)
+	if d == nil {
+		return nil, nil, Errorf(Unimplemented, "this server has no function %q; the client may be of another version", name)
+	}
+	run := d.guarded()
+	if run == nil {
+		if _, seen := h.missing.LoadOrStore(name, true); !seen {
+			slog.Error("web: " + name + " was called and has no handler in this program: link the file that calls its Handle")
+		}
+		return nil, nil, Errorf(Unimplemented, "this server does not have the handler of %s", name)
+	}
+	return d, run, nil
+}
+
+// newExchange returns the exchange of a request whose body was read.
+func newExchange(w http.ResponseWriter, r *http.Request) *exchange {
+	in := r.WithContext(r.Context())
+	in.Body = http.NoBody
+	return &exchange{r: in, secure: secure(r), put: func(c *http.Cookie) error {
+		http.SetCookie(w, c)
+		return nil
+	}}
 }
 
 // secure reports whether the browser of r takes a cookie that is only for
@@ -315,6 +335,9 @@ func loopback(host string) bool {
 // it.
 func readRequest(w *clientWriter, r *http.Request, d *decl) (body []byte, status int, _ *Error) {
 	switch {
+	case d.kind == kindSocket:
+		w.Header().Set("Upgrade", "websocket")
+		return nil, http.StatusUpgradeRequired, notASocket(d.name)
 	case r.Method == "POST":
 	case r.Method == "GET" && d.kind == kindQuery:
 		q, err := url.ParseQuery(r.URL.RawQuery)
@@ -450,10 +473,18 @@ func writeText(w http.ResponseWriter, r *http.Request, status int, b, gz []byte)
 	}
 }
 
-// stopping is the key, in the context of a server's connections, of the channel
-// that ListenAndServe closes when it shuts down: streams end then, and their
-// clients call again.
+// stopping is the key, in the context of a server's connections, of the context
+// that ListenAndServe ends when it shuts down: streams and sockets end then, and
+// their clients call again.
 type stopping struct{}
+
+// serverStops returns that context, one without an end in another server.
+func serverStops(r *http.Request) context.Context {
+	if c, ok := r.Context().Value(stopping{}).(context.Context); ok {
+		return c
+	}
+	return context.Background()
+}
 
 func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d *decl, run runner, x *exchange, body []byte) {
 	ctx, cancel := context.WithCancel(ctx)
@@ -464,9 +495,7 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 	line := func(parts ...string) error { // mu is held
 		if !begun {
 			begun = true
-			x.mu.Lock()
-			x.put = func(*http.Cookie) error { return errBegun }
-			x.mu.Unlock()
+			x.begin()
 			w.Header().Set("Content-Type", streamType)
 			w.Header().Set("X-Accel-Buffering", "no") // nginx: pass each line on
 			w.WriteHeader(http.StatusOK)
@@ -484,7 +513,7 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 		return nil
 	}
 
-	down, _ := r.Context().Value(stopping{}).(<-chan struct{})
+	down := serverStops(r).Done()
 	stopped := false // under mu: the server ends the stream, not its handler
 	ended := false   // under mu: the handler returned
 	over := make(chan struct{})
@@ -509,7 +538,7 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 			}
 		}
 	})
-	_, err := d.invoke(ctx, run, body, func(b []byte) error {
+	_, err := d.invoke(ctx, run, body, link{send: func(b []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if err := ctx.Err(); err != nil {
@@ -519,7 +548,7 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 			return errors.New("web: send was called after the handler returned")
 		}
 		return line(`{"event":`, string(b), `}`)
-	})
+	}})
 	close(over)
 	beat.Wait()
 

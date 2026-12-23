@@ -8,6 +8,7 @@
 //	var ListNotes = web.Query[Filter, []Note]("notes.list")    // reads
 //	var AddNote = web.Mutation[NewNote, Note]("notes.add")     // changes something
 //	var NoteChanges = web.Stream[web.None, Change]("notes.changes") // goes on
+//	var Cursors = web.Socket[NoteID, Point, Cursor]("notes.cursors") // goes on, both ways
 //
 // and answered in one that the browser's program does not have, so that neither
 // the code nor what it imports is in it:

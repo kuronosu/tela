@@ -20,7 +20,8 @@ const InBrowser = true
 // transport makes a request with the browser's fetch. net/http would do it too,
 // and it is 1.8 MB of the program compressed.
 func transport(ctx context.Context, r *request) (_ *response, err error) {
-	notInHandler(r)
+	where, _, _ := strings.Cut(r.url, "?")
+	notOnUI("a request to " + where)
 	defer func() {
 		// A fetch that throws: there is none, or the arguments are wrong.
 		switch v := recover().(type) {
@@ -75,13 +76,12 @@ func transport(ctx context.Context, r *request) (_ *response, err error) {
 	}, nil
 }
 
-// notInHandler panics, in dev mode, for a request made on the UI thread: the
+// notOnUI panics, in dev mode, for something that waits on the UI thread: the
 // browser has the answer for when the handler returns, so the program would end
 // with Go's "all goroutines are asleep", which says nothing of this.
-func notInHandler(r *request) {
+func notOnUI(what string) {
 	if _, _, onUI, ok := core.RunningServices(); ok && onUI {
-		where, _, _ := strings.Cut(r.url, "?")
-		panic("web: a request to " + where + " on the UI thread (a handler, an effect or a build) waits for ever in a browser, which answers when that has returned: use web.UseQuery or web.UseMutation, or call it in a tela.UseGo, a tela.UseAsync or a goroutine")
+		panic("web: " + what + " on the UI thread (a handler, an effect or a build) waits for ever in a browser, which answers when that has returned: use web.UseQuery or web.UseMutation, or call it in a tela.UseGo, a tela.UseAsync or a goroutine")
 	}
 }
 

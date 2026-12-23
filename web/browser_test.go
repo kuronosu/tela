@@ -58,6 +58,12 @@ func TestBrowser(t *testing.T) {
 
 	mux := http.NewServeMux()
 	mux.Handle("/app/", web.Handler(web.BasePath("/app/")))
+	// A proxy that does not pass WebSockets on.
+	stripped := web.Handler(web.BasePath("/stripped/"))
+	mux.HandleFunc("/stripped/", func(w http.ResponseWriter, r *http.Request) {
+		r.Header.Del("Upgrade")
+		stripped.ServeHTTP(w, r)
+	})
 	mux.HandleFunc("/app/echo", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		fmt.Fprintf(w, "%s %s %s", r.Method, r.Header.Get("X-A"), b)
@@ -85,12 +91,27 @@ cancel: context canceled
 stream: 501
 stream error: after some
 left:
+socket: 1048512 true
+socket too large: true
+socket ends: <nil>
+socket big: true <nil>
+socket end: true
+socket big ends: <nil>
+socket error: no more true
+socket refused: true false
+socket of nothing: true false
+web: sockettest.talk: the socket ended because this side did not Receive for too long; receive on a goroutine that does nothing slow
+socket not read: messages came faster than they were received
+socket given up: context deadline exceeded
 fetch: true text/plain; charset=utf-8 PUT a hello <nil>
 missing: 404 false <nil>
 unreachable: true
+socket unreachable: true
+socket not passed: true the server cannot be reached; try again (the server answers, and the WebSocket to it does not open: a proxy in front of the server has to pass WebSockets on (nginx: proxy_http_version 1.1 and the headers Upgrade and Connection))
 another path: true
 in the browser: true
 in an effect: web: a request to ` + s.URL + `/app/_tela/fn/test.query on the UI thread (a handler, an effect or a build) waits for ever in a browser, which answers when that has returned: use web.UseQuery or web.UseMutation, or call it in a tela.UseGo, a tela.UseAsync or a goroutine
+a socket in an effect: web: a call of sockettest.talk on the UI thread (a handler, an effect or a build) waits for ever in a browser, which answers when that has returned: use web.UseQuery or web.UseMutation, or call it in a tela.UseGo, a tela.UseAsync or a goroutine
 `
 	if string(out) != want {
 		t.Errorf("the browser's program printed\n%s\nand not\n%s", out, want)

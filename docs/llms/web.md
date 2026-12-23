@@ -1,8 +1,8 @@
 # Recipe: web
 
-Questions: server data; one app in a browser and on a desktop; errors; sign-in; live updates; server-made pages; deploying; testing.
+Questions: server data; one app in a browser and on a desktop; errors; sign-in; live updates; pages; deploying; testing.
 
-Package `web` has functions that the screens call and the server runs. Declare each once, in a file both sides have; `examples/board` in the repository is a whole app.
+Package `web` has functions that screens call and the server runs. Declare each once, in a file both sides have (whole app: `examples/board`).
 
 ```go
 package notebook
@@ -20,11 +20,11 @@ var (
 	ListNotes   = web.Query[Filter, []Note]("notes.list")       // GET, repeated on failure
 	AddNote     = web.Mutation[NewNote, Note]("notes.add")      // POST, never repeated
 	NoteChanges = web.Stream[web.None, int64]("notes.changes")  // goes on
-	SignIn      = web.Mutation[string, web.None]("auth.signin") // web.None: nothing to send or answer
+	SignIn      = web.Mutation[string, web.None]("auth.signin") // None: nothing
 )
 ```
 
-Answer them in a file the browser's program leaves out, database and all:
+Answer them in a file that browsers do not get:
 
 ```go
 //go:build !js
@@ -59,18 +59,18 @@ func init() {
 	})
 	AddNote.Handle(func(ctx context.Context, n NewNote) (Note, error) {
 		if n.Title == "" {
-			return Note{}, &web.Error{Code: web.Invalid, Message: "Check the form", Fields: map[string]string{"Title": "Write a title"}}
+			return Note{}, &web.Error{Code: web.Invalid, Fields: map[string]string{"Title": "Write a title"}}
 		}
 		return Note{2, n.Title}, nil
 	})
 	NoteChanges.Handle(func(ctx context.Context, _ web.None, send func(int64) error) error {
-		<-ctx.Done() // send(id) on each change, until the client leaves
+		<-ctx.Done() // send(id) on each change until then
 		return ctx.Err()
 	})
 }
 ```
 
-Screens use hooks with TanStack Query's names; equal queries share one call.
+Screens use hooks named as TanStack Query's; equal queries share a call.
 
 ```go
 package notebook
@@ -116,25 +116,27 @@ func Notes() tela.Node {
 }
 ```
 
-- **`UseQuery` options:** `StaleTime(d)` (default 0: asks again on mount and on focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (nothing yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
-- **`UseMutation` options:** `Invalidates(queries...)`; `Resets()` for signing in and out, which forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows the change until a failure (copy `old`). `Mutate`'s callback does not run if its component left: mutate in a parent that stays.
-- **Without a hook:** `ListNotes.Call(ctx, f)` waits: call it in `UseGo`, `UseAsync` or a goroutine, not in a handler (a browser panics).
+- **`UseQuery` options:** `StaleTime(d)` (0: asks again on mount and focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (no Data yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
+- **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). `Mutate`'s callback does not run if its component left.
+- **Without a hook:** `ListNotes.Call(ctx, f)` waits: call it in `UseGo`, `UseAsync` or a goroutine, not in a handler (panics).
 
-**Where a call goes:** the page's server in a browser; the handler itself in a program that has it (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`, whose server ignores it. A handler's calls carry no cookies.
+**Both ways, many times a second** (cursors, a game): `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live.Call(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
 
-**Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code alone (`web.NotFound`) reach the screen (`errors.Is`). Others, and panics, are logged; the client reads "internal error".
+**Where a call goes:** the page's server in a browser; else the handler in the program (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`. A handler's calls carry no cookies.
 
-**One package main** (`tela new -template web`) with `func main() { web.Main(App) }` runs the app in a browser, is the server as `myapp serve` or the program of `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else opens a window. `tela dev -web` rebuilds on save. A server file's `init` also runs in the desktop app and in tests: open databases when first used (`sync.OnceValue`).
+**Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code (`web.NotFound`) reach the screen (`errors.Is`). Others, and panics, are logged; the client reads "internal error".
 
-**Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy that has the certificate and passes `Host` (nginx: `proxy_set_header Host $host`). Settings come from the environment, not arguments. Under a path, passed as it came: `web.BasePath("/app/")`.
+**One package main** (`tela new -template web`) with `func main() { web.Main(App) }` is the app in a browser, the server as `myapp serve` or as built by `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else a window. `tela dev -web` rebuilds on save. A server file's `init` also runs in the desktop app and tests: open databases when first used (`sync.OnceValue`).
 
-**Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program; one handler anywhere, also in a wrapper such as `kit.Toaster`, adds it (about 5 MB). Navigate with `router.Link` and test with `ExpectNoProgram`. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` anywhere in a screen describes it; `MaxAge` keeps a page that is the same for everyone. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` is a redirect.
+**Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy with the certificate that passes `Host` (nginx: `proxy_set_header Host $host`; for sockets `Upgrade` and `Connection` too). Settings: the environment. Under a path: `web.BasePath("/app/")`.
 
-**The server's options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call is yours: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams none), `web.MaxRequest(n)` (1 MB), `web.MaxAge(d)`. Files: `web.Handle`, and `web.Fetch` on the client.
+**Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); a wrapper such as `kit.Toaster` has them. Link with `router.Link`. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge` is for a page that all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` redirects.
 
-**Only one side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of the server's code need `!js`. In a browser `os` is its storage, there is one thread, and no secrets, trays, global shortcuts, native menus, audio or system fonts. Keep `net/http` (1.8 MB) and what does not build for `GOOS=js` (`modernc.org/sqlite`) in the server's files.
+**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
 
-**Testing.** The program's handlers answer, or the test's:
+**One side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus, audio or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
+
+**Testing,** with the program's handlers or fakes:
 
 ```go
 package notebook
@@ -159,10 +161,10 @@ func TestNotes(t *testing.T) {
 }
 ```
 
-Fakes belong to that app: tests may run in parallel. Test who may call what over HTTP: `httptest.NewServer(web.Handler())`, then `web.SetServer(url, web.HTTPClient(&http.Client{Jar: jar}))` per person (global: no `t.Parallel`; `""` undoes it). `telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` asks for a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, `Start(App)`.
+Tests may run in parallel. Who may call what, over HTTP: `httptest.NewServer(web.Handler())`, then `web.SetServer(url, web.HTTPClient(&http.Client{Jar: jar}))` per person (global: no `t.Parallel`; `""` undoes it). `telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` asks for a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, `Start(App)`.
 
 ## Common mistakes
 
-- **No answer.** Symptom: "has no handler in this program and no server is set". Cause: the file that calls `Handle` is not linked, or a desktop client did not call `web.SetServer`. Fix: import the package, or set the server. (lint: no)
-- **A field arrives empty.** Symptom: it is zero on the other side. Cause: not exported, or `json:"-"`. Fix: export it. (lint: no)
-- **Sessions that end.** Symptom: a restart signs everyone out. Cause: `Sessions.Keys` is empty. Fix: set the secret in the environment. (lint: no)
+- **No answer.** Symptom: "has no handler in this program". Cause: the file that calls `Handle` is not linked, or a desktop client did not call `web.SetServer`. Fix: import it, or set the server. (lint: no)
+- **A field arrives empty.** Symptom: it is zero. Cause: not exported, or `json:"-"`. Fix: export it. (lint: no)
+- **Sessions that end.** Symptom: a restart signs everyone out. Cause: `Sessions.Keys` is empty. Fix: set them. (lint: no)

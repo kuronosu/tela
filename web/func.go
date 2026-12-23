@@ -27,9 +27,13 @@ const (
 	kindQuery kind = iota
 	kindMutation
 	kindStream
+	kindSocket
 )
 
-func (k kind) String() string { return [...]string{"Query", "Mutation", "Stream"}[k] }
+func (k kind) String() string { return [...]string{"Query", "Mutation", "Stream", "Socket"}[k] }
+
+// lasts: a call goes on for as long as its two sides want.
+func (k kind) lasts() bool { return k >= kindStream }
 
 // decl is a declared function without its types: everything but the ends of a
 // call works on the encoded values, so that a program holds one copy of it, and
@@ -43,9 +47,19 @@ type decl struct {
 	handler    atomic.Pointer[runner]
 }
 
-// runner serves one encoded request. A stream gives its events to send and
-// returns nil.
-type runner func(ctx context.Context, req []byte, send func(event []byte) error) ([]byte, error)
+// runner serves one encoded request. A stream gives its events to l, a socket
+// talks through it, and both return nil.
+type runner func(ctx context.Context, req []byte, l link) ([]byte, error)
+
+// link is the way to the caller while a runner runs; empty for a function that
+// only answers.
+type link struct {
+	send func(event []byte) error // of a stream
+	// socket is the server's side of one, and open is called before the
+	// handler: the middleware let the caller in.
+	socket *socket
+	open   func() error
+}
 
 // registry has the functions of the program by name.
 var registry struct {
@@ -71,12 +85,13 @@ func declared() []*decl {
 type FuncOption func(*decl)
 
 // Timeout limits how long a call takes: the handler's ctx ends then, and the
-// caller gets a [TimedOut] error. The default is 30 seconds. A [Stream] has no
-// limit.
+// caller gets a [TimedOut] error. The default is 30 seconds. A [Stream] and
+// a [Socket] have no limit.
 func Timeout(d time.Duration) FuncOption { return func(f *decl) { f.timeout = d } }
 
 // MaxRequest limits the size of the encoded request, 1 MB by default. A larger
-// one is refused with [TooLarge] before it is read whole.
+// one is refused with [TooLarge] before it is read whole. In a [Socket] it is the
+// size of each message of the client.
 func MaxRequest(bytes int64) FuncOption { return func(f *decl) { f.maxRequest = bytes } }
 
 // MaxAge lets the browser answer a [Query] from its own cache for d after a
@@ -109,6 +124,8 @@ func declare(k kind, name string, req, resp reflect.Type, opts []FuncOption) *de
 		result := "result"
 		if k == kindStream {
 			result = "event"
+		} else if k == kindSocket {
+			result = "message of the server"
 		}
 		if err := wire.Check(req); err != nil {
 			panic(who + ": the request cannot cross to a server: " + err.Error())
@@ -153,7 +170,7 @@ func runs[Req, Resp any](d *decl, h func(context.Context, Req) (Resp, error)) ru
 	if h == nil {
 		panic("web: " + d.name + ": Handle and Fake take the function that answers, a func(ctx context.Context, req Req) (Resp, error)")
 	}
-	return func(ctx context.Context, body []byte, _ func([]byte) error) ([]byte, error) {
+	return func(ctx context.Context, body []byte, _ link) ([]byte, error) {
 		var req Req
 		if err := d.decodeRequest(body, &req); err != nil {
 			return nil, err
@@ -365,7 +382,7 @@ func streams[Req, Event any](d *decl, h func(context.Context, Req, func(Event) e
 	if h == nil {
 		panic("web: " + d.name + ": Handle and Fake take the function that sends, a func(ctx context.Context, req Req, send func(Event) error) error")
 	}
-	return func(ctx context.Context, body []byte, send func([]byte) error) ([]byte, error) {
+	return func(ctx context.Context, body []byte, l link) ([]byte, error) {
 		var req Req
 		if err := d.decodeRequest(body, &req); err != nil {
 			return nil, err
@@ -375,7 +392,7 @@ func streams[Req, Event any](d *decl, h func(context.Context, Req, func(Event) e
 			if err != nil {
 				return err
 			}
-			return send(b)
+			return l.send(b)
 		})
 	}
 }
