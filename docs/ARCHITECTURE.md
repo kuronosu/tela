@@ -145,7 +145,7 @@ func main() {
 │ internal/gfx/raster   CPU rasterizer, tiles, layers           │
 ├───────────────────────────────────────────────────────────────┤
 │ internal/platform  Backend interface + events                 │
-│   ├ wayland ├ x11 ├ win32 ├ cocoa ├ headless └ remote (dev)   │
+│   ├ wayland ├ x11 ├ win32 ├ cocoa ├ web ├ headless └ remote   │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -162,6 +162,7 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
 - **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
 - `internal/audio/…` (ADR-338) imports only leaf packages, `internal/video/…` (ADR-341) also those; `audio`, `video` and `telatest` import them.
+- Web (ADR-350 to ADR-355): `internal/webhtml` (pages), `webdist` (site), `webshell`, `webfont`.
 - `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core`, and is used only by `cmd/tela` and `internal/gen/llmsdoc` (ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
 - **Everything else lives in `internal/`** until its API stabilizes. Making a package public needs an ADR.
 
@@ -186,7 +187,7 @@ tela/
 │   │   └── wayland/protocols/   # generated from protocol XML (§15)
 │   ├── darwin/           # macOS bindings over purego (Objective-C runtime, CoreFoundation, CoreGraphics; ADR-222)
 │   ├── gfx/  gfx/raster/  gfx/pdf/  svg/
-│   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, only with the build tag telagpu (ADR-281)
+│   ├── gfx/gpu/  vk/     # GPU renderer and its Vulkan bindings, with the build tag telagpu (ADR-281), or on js (ADR-354)
 │   ├── audio/            # codecs, device drivers
 │   ├── video/            # containers (ADR-341)
 │   ├── icongen/          # SVG directory -> Go file of tela.Icon variables, behind `tela icons gen` (ADR-102)
@@ -426,7 +427,7 @@ There is **no cascade, specificity or selectors**. Inheritance applies only to t
 - **Stroking:** path stroking (joins, caps, dashes) and curve flattening follow kurbo's algorithms; curves are flattened before offsetting (ADR-026).
 - **Color:** premultiplied RGBA8 in sRGB. **Blending happens in sRGB space, like browsers**, so colors and gradients match Tailwind on the web; blend modes follow W3C Compositing and Blending on those values (ADR-074). Colors are extended sRGB until rasterization: solid paints clip per channel, gradients interpolate unclipped stops and clip each pixel, as Chromium does (ADR-046).
 - **Determinism:** float code in `gfx`, `raster` and every layer that feeds them is fusion-safe (ADR-041) (explicit rounding conversions; transcendental functions from `internal/fmath`), so pixels are bit-identical across CPU architectures (ADR-027).
-- **Parallelism:** tiles on parallel goroutines.
+- **Parallelism:** tiles on parallel goroutines; vector kernels on wasm (ADR-356).
 - **Shadows:**
   - Rounded-rect shadows (the common case, all Tailwind `shadow-*`) use **Evan Wallace's closed-form analytic Gaussian** (erf-based): no blur pass.
   - Arbitrary-shape shadows (`drop-shadow`), `filter: blur` and `backdrop-blur` use a separable Gaussian approximation (three box-blur passes; an exact kernel for small radii; large radii blurred at a reduced resolution, and backdrop filters computing only the pixels they draw, in parallel bands, ADR-078). A backdrop filter's output is cached while its input is unchanged, or when an earlier input returns (ADR-200, ADR-275); the rasterizer's scratch buffers and the cache's spares are released when recent frames do not use them and after a second at rest (ADR-241); other blur results are not cached: the persistent framebuffer is the only raster cache (ADR-028, ADR-061). Stroke outlines (icons, dashes) are cached per path, style and tolerance, as geometry, and aged like the scratch.
@@ -532,7 +533,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 | `x11` (Linux fallback) | X11 protocol over socket, via a patched copy of `jezek/xgb` vendored under `internal/` (ADR-025) | `PutImage` (MIT-SHM later), DRI3 1.2 with Present for GPU frames without a copy (file descriptors passed by a patch to the vendored xgb; ADR-283), XInput2 for smooth scrolling, XKB or core keyboard mapping, `_NET_WM_*`, selections for clipboard, XIM for the IME (ADR-231) |
 | `win32` | `x/sys/windows` + `syscall.NewCallback` | `CreateWindowExW`, `GetMessageW` loop, `SetDIBitsToDevice`/`StretchDIBits` (GPU frames through a Vulkan swapchain on the HWND, ADR-289), per-monitor DPI v2, IMM32, Win32 clipboard, `DwmFlush` for pacing. |
 | `cocoa` | `purego` + ObjC runtime | `NSApplication`, `NSWindow`, layer-hosting `NSView`, present via `CALayer.contents` (an IOSurface swap chain written only where damaged, ADR-278; a `CGImage` as fallback), `NSTextInputClient` (IME), a display link (`NSView.displayLink`, `CVDisplayLink` on macOS 13). Main thread only. |
-| `web` (`js/wasm`) | `syscall/js` | A `<canvas>`, a hidden text field for the IME, an ARIA tree (ADR-350) |
+| `web` (`js/wasm`) | `syscall/js` | A `<canvas>` (2D or WebGPU, ADR-354), a hidden text field for the IME, an ARIA tree (ADR-350) |
 | `headless` | Memory | Tests, snapshots, CLI. Configurable size and scale, controllable clock |
 | `remote` (dev loop only) | AF_UNIX socket to a host process; pixels in shared memory (memfd, named file mapping) | The child backend of `tela dev`: windows, events, clock, clipboard, IME and settings are forwarded to a `remote.Host` that owns the real windows on another backend and swaps children under them (ADR-111, ADR-112); later protocols add window control and keyed child windows (3–4, ADR-184, ADR-187), phase 13's services held by the host (5, ADR-214, ADR-216), the quit request and app menu bar (6, ADR-225), tray templates and title bar layout (7, ADR-237, ADR-238), desktop fonts (8, ADR-244), accessibility (9, ADR-246), contracts v6 to v17 (10–18), desktop services kept across reloads (19, ADR-310) and contracts v18–v20 (20–22) |
 
@@ -570,6 +571,7 @@ type Handler interface{ HandleEvent(w Window, e Event) } // never called re-entr
 | `tela package [pkg]`, `tela update keygen\|sign\|manifest` | Packages for every target from one machine, metadata from `tela.App`; signed manifests for `update` (ADR-294 to ADR-296) |
 | `tela run [flags] [pkg [args...]]` | Build and run it with the terminal attached and the exit status forwarded; on macOS as that bundle in `<user cache>/tela/run/<AppID>/<Name>.app`, executable run directly (ADR-227) |
 | `tela new [-module path] [-template counter\|notes\|settings\|dashboard] [-skip-deps] <dir>` | Create an app: `go.mod` (tela at this binary's release version, or the latest), a counter in `main.go` with `var App` (or an example's template, ADR-298), a `telatest` test, README and `.gitignore`, from templates embedded in the binary; runs `go get` and `go mod tidy` (ADR-128) |
+| `tela build\|run\|dev -web` | The app in a browser: pages, program, server (ADR-350, ADR-352, ADR-355) |
 | `tela icons gen -pkg <name> [-o dir] <dir>` | Generate a Go file with one `tela.Icon` variable per SVG file: validated, minified, deterministic (ADR-102) |
 | `tela devtools` | DevTools for `tela dev` sessions (ADR-299) |
 | `tela check [pkg]`, `tela verify [pkg]` | Audit screens with `telatest`'s rules (contrast, cut-off or overlapping text, small targets, focus): `check` the default preview in light and dark, `verify` every preview at several widths, large text, RTL and another language; also `tela mcp` tools (ADR-312) |
