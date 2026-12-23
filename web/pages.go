@@ -320,10 +320,11 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	case page.Missing || as.missing:
 		m.status = http.StatusNotFound
 	}
+	m.failed = as.failed || page.Late || m.status >= 500
 	if m.age = about.MaxAge; m.age > 0 {
 		switch {
-		case as.failed || page.Late || m.status >= 500:
-			m.age, m.failed = 0, true
+		case m.failed:
+			m.age = 0
 		case m.personal != "":
 			p.say(slog.LevelWarn, "web: the page "+at+" has a MaxAge in its web.Head and is not kept: it depends on who asks, as it reads "+m.personal)
 		}

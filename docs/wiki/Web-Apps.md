@@ -123,7 +123,8 @@ and the tab's too), `Description`, `Image` for previews, `Canonical`, `NoIndex`,
 
 **Caching.** A page is made for each request, and the browser is told to ask
 whether it changed. With `MaxAge` the server makes it once in that time, and
-caches such as a CDN keep it too; an old copy is served while a new one is made.
+caches such as a CDN keep it too; an old copy is served while a new one is made,
+or cannot be made, for as long again.
 A page whose handlers read the session or the request is the visitor's own: it
 is never kept, whatever `MaxAge` says, and the log says so. It is compressed when
 your own pages or the visitor asked for it, and sent whole when another site did,

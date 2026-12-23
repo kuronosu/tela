@@ -179,13 +179,16 @@ func TestPagesRemadeInVain(t *testing.T) {
 	before := slog.Default()
 	t.Cleanup(func() { slog.SetDefault(before) })
 	var said lockedBuffer
-	var fails, noDisk atomic.Bool
+	var fails, down, noDisk atomic.Bool
 	slog.SetDefault(slog.New(brokenLog{slog.NewTextHandler(&said, nil), &noDisk}))
 
 	made := 0
 	app := tela.App{Root: tela.C(func() tela.Node {
 		if made++; fails.Load() {
 			panic("no database")
+		}
+		if down.Load() {
+			return h.P(Head{Status: 503}, h.Text("Back soon")) // and no MaxAge
 		}
 		return h.P(Head{MaxAge: time.Hour}, h.Textf("made %d", made))
 	})}
@@ -224,6 +227,13 @@ func TestPagesRemadeInVain(t *testing.T) {
 			t.Errorf("while it fails: %s", got)
 		}
 	}
+	fails.Store(false)
+	down.Store(true)
+	if got := again(90 * time.Minute); got != first {
+		t.Errorf("while it says that it fails: %s", got)
+	}
+	down.Store(false)
+	fails.Store(true)
 	noDisk.Store(true)
 	if got := again(90 * time.Minute); got != first || noDisk.Load() || !strings.Contains(said.String(), "no space") {
 		t.Errorf("while it panics: %s\n%s", got, said.String())
