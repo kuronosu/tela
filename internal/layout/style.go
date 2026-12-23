@@ -304,6 +304,10 @@ type Style struct {
 	// Replaced marks a replaced element (an image): in block layout an
 	// auto width takes the measured content size instead of stretching.
 	Replaced bool
+	// Field marks a text field with a size of its own (an Input or a
+	// Textarea without field-sizing: content), which compresses when its
+	// width is a percentage (compress.go).
+	Field bool
 	// NoNaturalSize marks a replaced element with an aspect ratio but
 	// neither a natural width nor a natural height (an SVG with only a
 	// viewBox), whose measured size is a fallback, not content. As a flex

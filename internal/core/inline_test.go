@@ -236,3 +236,22 @@ func TestInspectInlineFragments(t *testing.T) {
 		}
 	}
 }
+
+// TestFieldLines checks the height of lines with a field: as high as an h-9
+// field alone, and of three lines when a w-full field breaks the text around
+// it, whatever room its own width would leave. The heights are Chromium's
+// (TestConformForms of internal/webhtml).
+func TestFieldLines(t *testing.T) {
+	field := func() Node { return input(Class("w-full h-9 border px-3")) }
+	root := div(Class("w-[380px]"),
+		div(Key("lone"), field()),
+		p(Key("text"), Text("For "), field(), Text(" people")),
+	)
+	tr := newTestTree(t, 400, 300, root, nil)
+	tr.Frame()
+	for key, want := range map[string]float32{"lone": 36, "text": 84} {
+		if h := keyed(tr, key).box.ld.Layout().Size.H; h != want {
+			t.Errorf("%s: %g high, want %g", key, h, want)
+		}
+	}
+}

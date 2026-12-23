@@ -145,9 +145,9 @@
 // order, and grid placement by name, named areas, auto-fill and auto-fit,
 // dense packing, static positions, baselines and content-sized grids, zero
 // percentages, flex items with an aspect ratio or a keyword cross size,
-// boxes with an aspect ratio, grid percentage min sizes), measured by
-// Chromium 155 (the cases measured before by Chromium 152 and 154, and
-// every Taffy fixture, measure the same). Where Chromium and Taffy
+// boxes with an aspect ratio, grid percentage min sizes, compressible
+// images and fields), measured by Chromium 159 (the cases measured before
+// by Chromium 152 to 155 measure the same). Where Chromium and Taffy
 // disagree, layout follows Chromium:
 //
 //   - A flex container sized under definite available space is
@@ -185,6 +185,10 @@
 //   - A percentage min main size of an indefinite basis counts as 0, not
 //     as auto (ADR-157).
 //   - Percentage margins count as zero in a block's intrinsic width.
+//   - An image or a text field whose width is a percentage compresses: it
+//     contributes no more than its min width, padding and border to the
+//     min-content size of its container (compress.go; Taffy's leaves have
+//     no such rule).
 //   - A block, flex or grid container with an aspect ratio and a known
 //     width (from its parent or its width style) takes its height from
 //     the ratio; while its min-height is auto and it is neither a scroll

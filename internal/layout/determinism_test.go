@@ -44,7 +44,10 @@ import (
 // an explicit width (and are the ratio height, not the content's, under
 // min-height): its new case and 61 of the 200 random trees change; every
 // Taffy fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0xbbe8b88428e965
+//
+// Recorded again for compressible boxes (compress.go): only their new cases
+// (compressible_*) change it.
+const wantLayoutDigest uint64 = 0x7fdc96d8349a9156
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

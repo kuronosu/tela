@@ -659,7 +659,12 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 			it.resolvedMinMain = styleMin.v
 		} else {
 			childAvail := availSize{MinContentConstraint, MinContentConstraint}.withCross(dir, crossAvail)
-			minContent := e.measureChildSize(n, it.node, ckd, childParent, childAvail, contentSize, dir.mainAxis())
+			var minContent float32
+			if f := it.st.compressedField(pbAxes.w); f.ok && c.isRow {
+				minContent = f.v
+			} else {
+				minContent = e.measureChildSize(n, it.node, ckd, childParent, childAvail, contentSize, dir.mainAxis())
+			}
 			// With an aspect ratio and a definite cross size, the content
 			// size suggestion is the size transferred through the ratio
 			// (css-sizing-4; Taffy leaves this out: the fixture
@@ -789,7 +794,11 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 
 	itemMainLength := func(it *flexItem) float32 {
 		pb := it.padding.mainSum(dir) + it.border.mainSum(dir)
-		return fmax(fmaxOpt(it.flexBasis, it.minSize.main(dir))+it.margin.mainSum(dir), pb)
+		length := fmaxOpt(it.flexBasis, it.minSize.main(dir))
+		if c.isRow {
+			length = it.st.contribution(length, pb, avail.w)
+		}
+		return fmax(length+it.margin.mainSum(dir), pb)
 	}
 	longestLine := func() float32 {
 		longest := float32(math.Inf(-1))
@@ -937,6 +946,17 @@ func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine
 					contribution = fclampOpt(content, styleMin, styleMax)
 				} else {
 					contribution = fclampOpt(fmax(content, it.flexBasis), styleMin, styleMax)
+				}
+			}
+
+			if c.isRow {
+				if w := it.st.compressedWidth(it.padding.hsum() + it.border.hsum()); w.ok && avail.w.Kind == MinContentSpace {
+					// An item that cannot flex to it keeps its size
+					// (Chromium).
+					if it.basisDefinite && (w.v > it.flexBasis && it.flexGrow == 0 || w.v < it.flexBasis && it.flexShrink == 0) {
+						w.v = it.hypoInner.w
+					}
+					contribution = w.v + marginMain
 				}
 			}
 
@@ -1195,6 +1215,9 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 				parent: c.nodeInner, avail: childAvail,
 			})
 			innerCross = fmax(fclampOpt(out.size.get(dir.crossAxis()), tMin, tMax), pbCross)
+		}
+		if c.isColumn && !c.nodeInner.w.ok {
+			innerCross = it.st.contribution(innerCross, pbCross, avail.w.subF(it.margin.hsum()))
 		}
 		it.hypoInner.setCross(dir, innerCross)
 		it.hypoOuter.setCross(dir, innerCross+it.margin.crossSum(dir))

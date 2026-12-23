@@ -667,6 +667,7 @@ func mapSizing(b *Box, cs *style.ComputedStyle, ls *layout.Style) {
 		b.flt.limitLayout(b, ls) // the size limits of a floating element (floating.go)
 	}
 	ls.AspectRatio = cs.AspectRatio
+	ls.Field = b.kind.IsTextField() && cs.FieldSizing != style.FieldSizingContent
 	if b.kind.IsReplaced() {
 		ls.Replaced = true
 		// The natural ratio sizes an auto axis from the other; with both

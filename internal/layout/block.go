@@ -276,20 +276,19 @@ func (e *Engine) blockContentWidth(n Node, items []blockItem, availW AvailableSp
 		// width).
 		xMargin := it.st.Margin.resolveOrZero(none).hsum()
 		var w float32
+		iw := availW.subF(xMargin)
 		if known.w.ok {
 			w = known.w.v
 		} else {
-			var iw AvailableSpace
 			switch k, space, exact := resolveSizingKeyword(it.sizeStyle.w, none, none); k {
 			case keywordMeasure:
 				iw = space
 			case keywordExact:
 				iw = DefiniteSpace(exact)
-			default:
-				iw = availW.subF(xMargin)
 			}
 			w = e.measureChildSize(n, it.node, known, optSize{}, availSize{iw, MinContentConstraint}, inherentSize, horizontal)
 		}
+		w = it.st.contribution(w, it.pbSum.w, iw)
 		maxW = fmax(maxW, fmax(w, it.pbSum.w)+xMargin)
 	}
 	return maxW

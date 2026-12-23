@@ -245,11 +245,21 @@ func (e *Engine) measureGridItem(n Node, it *gridItem, a axis, area, avail optSi
 		as.h = DefiniteSpace(avail.h.v)
 	}
 	as = it.keywordAdjustedAvail(area, as)
-	return e.child(n, it.node, input{
+	v := e.child(n, it.node, input{
 		run: computeSize, sizing: inherentSize, axis: axisRequest(a),
 		known: it.knownDimensions(area), knownDefinite: boolSize{true, true},
 		parent: area, avail: as,
 	}).size.get(a)
+	if a == horizontal {
+		return it.st.contribution(v, it.inlinePB(), as.w)
+	}
+	return v
+}
+
+// inlinePB returns the item's horizontal padding and border for size
+// contributions, percentages as 0.
+func (it *gridItem) inlinePB() float32 {
+	return it.st.Padding.resolveOrZero(none).hsum() + it.st.Border.resolveOrZero(none).hsum()
 }
 
 // keywordAdjustedAvail replaces the available space of an axis whose size
@@ -280,6 +290,9 @@ func (e *Engine) minimumContribution(n Node, it *gridItem, a axis, tracks []grid
 	st := it.st
 	ratio := st.aspectRatio()
 	if v := st.size().resolve(area).applyAspectRatio(ratio).get(a); v.ok {
+		if a == horizontal {
+			return st.contribution(v.v, it.inlinePB(), MinContentConstraint)
+		}
 		return v.v
 	}
 	// The min size of the other axis does not transfer through the aspect

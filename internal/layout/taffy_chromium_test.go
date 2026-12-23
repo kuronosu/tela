@@ -154,7 +154,7 @@ func (fs fixtureSet) chromiumPage(t *testing.T, names []string) string {
 	return `<!DOCTYPE html>
 <html><head><meta charset="utf-8">
 <link rel="stylesheet" type="text/css" href="file://` + css + `">
-<style>html { overflow: hidden; }</style>
+<style>html { overflow: hidden; } ` + replacedCSS + `</style>
 </head><body class="border-box ltr"><script>
 const fixtures = ` + jsText + `;
 function describe(e) {

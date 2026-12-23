@@ -138,3 +138,52 @@ func (w *wrapper) LayoutStyle() *Style    { return &w.style }
 func (w *wrapper) LayoutChildCount() int  { return 1 }
 func (w *wrapper) LayoutChild(i int) Node { return w.kid }
 func (w *wrapper) LayoutData() *Data      { return &w.data }
+
+// TestInlineSizedBaseline checks that a box whose width and height are set
+// has its baseline when its line is only measured too: an h-9 field alone in
+// a div made it 6.5 px higher than the field.
+func TestInlineSizedBaseline(t *testing.T) {
+	leaf := text("HH")
+	leaf.style.Width, leaf.style.Height = Px(40), Px(30)
+	block := box(styleOf(func(s *Style) { s.Width, s.Height = Px(40), Px(30) }), text("HH"))
+	for name, n := range map[string]*testNode{"leaf": leaf, "block": block} {
+		row := &rowNode{testNode: testNode{style: DefaultStyle(), children: []*testNode{n}}}
+		var e Engine
+		e.measureChildSizeBoth(nil, row, optSize{}, optSize{}, availSize{DefiniteSpace(100), MaxContentConstraint}, inherentSize)
+		if s := row.sizes[0]; !s.HasBaseline || s.Baseline != 8 {
+			t.Errorf("%s: %+v, want the baseline 8", name, s)
+		}
+	}
+}
+
+// TestInlineCompressible checks what a compressible box in text contributes
+// to the width of the text (css-sizing-3 section 5.2.2), as Chromium.
+func TestInlineCompressible(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		set      func(*Style)
+		min, max float32
+	}{
+		{"a field", func(s *Style) { s.Field = true }, 200, 200},
+		{"w-full field", func(s *Style) { s.Field, s.Width = true, Percent(1) }, 0, 200},
+		{"w-full field, min-w-10", func(s *Style) { s.Field, s.Width, s.MinWidth = true, Percent(1), Px(40) }, 40, 200},
+		{"max-w-full field", func(s *Style) { s.Field, s.MaxWidth = true, Percent(1) }, 200, 200},
+		{"w-full box", func(s *Style) { s.Width = Percent(1) }, 200, 200},
+		{"max-w-full image", func(s *Style) { s.Replaced, s.MaxWidth, s.AspectRatio = true, Percent(1), 2 }, 0, 200},
+		{"max-w-full h-10 image", func(s *Style) {
+			s.Replaced, s.MaxWidth, s.AspectRatio, s.Height = true, Percent(1), 2, Px(40)
+		}, 0, 80},
+	} {
+		n := &testNode{style: styleOf(c.set), measure: naturalMeasure(200, 100)}
+		row := &rowNode{testNode: testNode{style: DefaultStyle(), children: []*testNode{n}}}
+		var e Engine
+		for _, q := range []struct {
+			space AvailableSpace
+			want  float32
+		}{{MinContentConstraint, c.min}, {MaxContentConstraint, c.max}} {
+			if w := e.measureChildSize(nil, row, optSize{}, optSize{}, availSize{q.space, MaxContentConstraint}, inherentSize, horizontal); w != q.want {
+				t.Errorf("%s: %g wide under %v, want %g", c.name, w, q.space.Kind, q.want)
+			}
+		}
+	}
+}

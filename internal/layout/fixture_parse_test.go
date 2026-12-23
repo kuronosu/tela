@@ -12,7 +12,8 @@ import (
 
 // This file parses the Taffy fixtures (small HTML pages of nested divs
 // with inline styles) into trees of test nodes. It understands exactly what
-// the fixtures use: div elements, the style, id and class attributes, text
+// the fixtures use: div elements (and, in Tela's cases, canvas, input and
+// textarea elements: replacedTags), the style, id and class attributes, text
 // with zero-width spaces, comments, and the inline CSS properties below,
 // with test_base_style.css's defaults (div is display: flex and position:
 // relative, the body's children are position: absolute, scrollbars are
@@ -21,8 +22,19 @@ import (
 // reaches the end of the input (an unterminated attribute value) is
 // dropped with everything after it.
 
-// htmlElem is a parsed div.
+// replacedTags are the elements other than div of Tela's cases: a canvas
+// stands for an image, with the natural size of its width and height
+// attributes. replacedCSS gives them in Chromium what the parser gives them
+// here. An input is 20 characters wide, a textarea also has a scrollbar.
+var replacedTags = []string{"canvas", "input", "textarea"}
+
+const replacedCSS = `canvas, input, textarea { display: block; position: relative; margin: 0; padding: 0;
+  border: 0 solid red; border-radius: 0; appearance: none; font: inherit; }
+textarea { resize: none; }`
+
+// htmlElem is a parsed element.
 type htmlElem struct {
+	tag      string
 	attrs    map[string]string
 	children []*htmlElem
 	text     strings.Builder
@@ -51,7 +63,7 @@ func parseHTML(src string) ([]*htmlElem, error) {
 			if j < 0 || len(stack) < 2 {
 				return nil, fmt.Errorf("unbalanced end tag at %d", i)
 			}
-			if tag := strings.TrimSpace(src[i+2 : i+j]); tag != "div" {
+			if tag := strings.TrimSpace(src[i+2 : i+j]); tag != stack[len(stack)-1].tag {
 				return nil, fmt.Errorf("unexpected end tag %q", tag)
 			}
 			stack = stack[:len(stack)-1]
@@ -66,7 +78,9 @@ func parseHTML(src string) ([]*htmlElem, error) {
 			}
 			top := stack[len(stack)-1]
 			top.children = append(top.children, el)
-			stack = append(stack, el)
+			if el.tag != "input" { // a void element
+				stack = append(stack, el)
+			}
 			i += n
 		default:
 			j := strings.IndexByte(src[i:], '<')
@@ -88,11 +102,16 @@ var errEOFInTag = errors.New("end of input in a tag")
 
 // parseStartTag parses "<div attr="value" ...>".
 func parseStartTag(s string) (*htmlElem, int, error) {
-	if !strings.HasPrefix(s, "<div") {
+	el := &htmlElem{attrs: map[string]string{}}
+	for _, tag := range append([]string{"div"}, replacedTags...) {
+		if strings.HasPrefix(s, "<"+tag) {
+			el.tag = tag
+		}
+	}
+	if el.tag == "" {
 		return nil, 0, fmt.Errorf("unexpected tag at %q", s[:min(len(s), 20)])
 	}
-	el := &htmlElem{attrs: map[string]string{}}
-	i := 4
+	i := 1 + len(el.tag)
 	for {
 		for i < len(s) && (s[i] == ' ' || s[i] == '\n' || s[i] == '\t' || s[i] == '\r') {
 			i++
@@ -358,6 +377,12 @@ func elementStyle(el *htmlElem, topLevel bool) *fixtureStyle {
 	st.Display = DisplayFlex
 	st.Position = PositionRelative
 	st.ScrollbarWidth = 15
+	if el.tag != "div" {
+		st.Display = DisplayBlock
+	}
+	if el.tag == "textarea" {
+		st.OverflowX, st.OverflowY = OverflowAuto, OverflowAuto
+	}
 	if strings.Contains(" "+el.attrs["class"]+" ", " viewport ") {
 		st.AlignItems = AlignStart
 		st.JustifyContent = AlignStart
@@ -1164,6 +1189,42 @@ func ahemMeasure(text string) func(MeasureInput) Measurement {
 	}
 }
 
+// replacedNode makes n the node of one of the replacedTags, as core maps an
+// Img, an Input and a Textarea.
+func replacedNode(n *testNode, el *htmlElem) error {
+	st := &n.style
+	switch el.tag {
+	case "canvas":
+		w, okW := parseNumber(el.attrs["width"])
+		h, okH := parseNumber(el.attrs["height"])
+		if !okW || !okH {
+			return fmt.Errorf("canvas without a size")
+		}
+		st.Replaced = true
+		if st.AspectRatio == 0 && (st.Width.IsAuto() || st.Height.IsAuto()) {
+			st.AspectRatio = w / h
+		}
+		n.measure = naturalMeasure(w, h)
+	case "input", "textarea":
+		st.Field = true
+		w, h := float32(200), float32(10)
+		if el.tag == "textarea" {
+			w, h = 215, 20
+		}
+		n.measure = func(in MeasureInput) Measurement {
+			m := Measurement{Width: w, Height: h}
+			if in.HasWidth {
+				m.Width = in.Width
+			}
+			if in.HasHeight {
+				m.Height = in.Height
+			}
+			return m
+		}
+	}
+	return nil
+}
+
 // fixtureTree is a fixture parsed into test nodes, inside a viewport node
 // (the initial containing block) and a body node.
 type fixtureTree struct {
@@ -1202,6 +1263,11 @@ func buildFixture(src string, vw, vh float32) (*fixtureTree, error) {
 		ft.unsupported = append(ft.unsupported, fs.unsupported...)
 		ft.unparsed = append(ft.unparsed, fs.unparsed...)
 		n := &testNode{name: el.attrs["id"], style: fs.Style}
+		if el.tag != "div" {
+			if err := replacedNode(n, el); err != nil {
+				ft.unparsed = append(ft.unparsed, err.Error())
+			}
+		}
 		if t := el.textContent(); t != "" {
 			n.measure = ahemMeasure(t)
 		}

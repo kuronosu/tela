@@ -76,12 +76,14 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 	known := st.size().resolve(optSize{}).applyAspectRatio(ratio).maybeClamp(
 		st.minSize().resolve(optSize{}).applyAspectRatio(ratio), st.maxSize().resolve(optSize{}).applyAspectRatio(ratio))
 	if known.w.ok {
-		return known.w.v + margin, known.w.v + margin
+		minW, maxW = known.w.v, known.w.v
+	} else {
+		known.h = none
+		minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
+		maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
 	}
-	known.h = none
-	minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
-	maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
-	return minW + margin, maxW + margin
+	pb := st.Padding.resolveOrZero(none).hsum() + st.Border.resolveOrZero(none).hsum()
+	return st.contribution(minW, pb, MinContentConstraint) + margin, maxW + margin
 }
 
 // Size returns the margin box and baseline of child i laid out in an
@@ -126,10 +128,11 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 		known = optSize{w: some(fclampOpt(w.v, minSize.w, maxSize.w)), h: sz.h}.maybeClamp(minSize, maxSize)
 	}
 	run := computeSize
-	if a.full || st.Display == DisplayFlex || st.Display == DisplayGrid {
+	if a.full || st.Display == DisplayFlex || st.Display == DisplayGrid || known.bothSet() && !st.Replaced {
 		// A flex or grid container's baseline needs its items' positions
 		// (a size query that lays children out drops the cached layouts
-		// that relied on them; see Engine.layout).
+		// that relied on them; see Engine.layout), and the size query of a
+		// box whose size is known does not look at its content.
 		run = performLayout
 	}
 	out := e.child(n, c, input{

@@ -44,12 +44,7 @@ var conformScreens = []struct{ dir, code string }{
 		app := App
 		app.Root = Previews[page].Root
 		s := webhtmltest.Screen{Name: "kit_" + page, App: app, Height: 1800}
-		switch page {
-		case "Button":
-			// Tela does not let a w-full field shrink the flex item it
-			// is in (css-sizing-3 section 5.2.2), which 390 px need.
-			s.Widths = []int{800, 1440}
-		case "Markdown":
+		if page == "Markdown" {
 			// A line with inline code is 25 px high in Chromium, which
 			// rounds its half-leading, and 24.5 px in Tela: five rows.
 			s.Edge = 2.51
