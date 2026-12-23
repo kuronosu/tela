@@ -66,6 +66,7 @@ func descInitMore() {
 		"break-before":       enumOf("break-before", keywords("auto", "avoid", "all", "avoid-page", "page", "left", "right", "column")),
 		"break-after":        enumOf("break-after", keywords("auto", "avoid", "all", "avoid-page", "page", "left", "right", "column")),
 		"break-inside":       enumOf("break-inside", keywords("auto", "avoid", "avoid-page", "avoid-column")),
+		"touch":              enumOf("touch-action", keywords("auto", "none", "manipulation", "pan-x", "pan-left", "pan-right", "pan-y", "pan-up", "pan-down", "pinch-zoom")),
 		"scroll":             enumOf("scroll-behavior", keywords("auto", "smooth", "instant")),
 		"overscroll-x":       enumOf("overscroll-behavior-x", keywords("auto", "contain", "none")),
 		"overscroll-y":       enumOf("overscroll-behavior-y", keywords("auto", "contain", "none")),

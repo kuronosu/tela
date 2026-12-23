@@ -64,6 +64,21 @@ func list() tela.Node {
 	return Div(rows...)
 }
 
+// zoomed has the pinches and the fingers for itself, and hatch leaves the page
+// a finger that goes up or down.
+func zoomed() tela.Node {
+	return Fragment(
+		Div(Class("h-40 w-28 shrink-0 touch-none bg-lime-100"), Role("img"), AriaLabel("map"),
+			OnPointerDown(func(e tela.PointerEvent) { log("map %v", e.Kind) }),
+			OnWheel(func(e tela.WheelEvent) {
+				log("map %v %.0f", e.Ctrl, e.DeltaY)
+				e.PreventDefault()
+			})),
+		Div(Class("h-40 w-28 shrink-0 touch-pan-y bg-orange-100"), Role("img"), AriaLabel("hatch"),
+			OnPointerDown(func(e tela.PointerEvent) {}), OnPointerMove(func(e tela.PointerEvent) {}),
+			OnPointerCancel(func() { log("hatch cancel") })))
+}
+
 func controls() tela.Node {
 	n, setN := tela.UseState(0)
 	volume, setVolume := tela.UseState(50.0)
@@ -116,7 +131,7 @@ func app() tela.Node {
 	return router.Router{Children: Div(Class("flex h-full flex-col gap-3 bg-white p-3 text-sm text-slate-900"),
 		OnKeyDown(func(e tela.KeyboardEvent) { log("key %s", e.Key) }),
 		tela.C(controls), tela.C(fields),
-		Div(Class("flex flex-row gap-3"), tela.C(pad), tela.C(list)),
+		Div(Class("flex flex-row gap-3"), tela.C(pad), tela.C(list), tela.C(zoomed)),
 		tela.C(routes),
 		Div(Class("mt-auto flex justify-end"), Div(Class("h-6 w-40 bg-slate-100"), WindowDrag(), Role("img"), AriaLabel("caption")),
 			Button(Class("size-6 bg-rose-300"), AriaLabel("corner"))))}

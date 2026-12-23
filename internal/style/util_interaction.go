@@ -19,6 +19,8 @@ func registerInteraction(r *registry) {
 		"auto": op(func(e *env) { e.s.UserSelect = UserSelectAuto }),
 	})
 
+	r.enum("touch", false, touchClasses())
+
 	// Scrolling. scroll-auto and scroll-smooth are Tailwind's
 	// scroll-behavior; scroll-instant and scrollbar-* are Tela's own.
 	r.enum("scroll", false, map[string]Op{
@@ -120,7 +122,6 @@ func registerUnsupported(r *registry) {
 	r.unsupported["scale-z"] = r.unsupported["perspective"]
 	r.unsupported["scroll"] = "scroll snapping and scroll margins are not supported yet"
 	r.unsupported["snap"] = r.unsupported["scroll"]
-	r.unsupported["touch"] = "touch-action is not supported yet"
 	r.unsupported["resize"] = "resizable elements are not supported"
 	r.unsupported["will-change"] = "will-change is not needed: Tela decides which boxes get a layer"
 	r.unsupported["clip-path"] = "clip-path has no utility class; write the arbitrary property, e.g. [clip-path:circle(50%)] or [clip-path:polygon(0_0,100%_0,100%_80%,0_100%)]"

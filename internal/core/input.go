@@ -586,7 +586,9 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 	}
 	tap := false
 	inert := outermostDisabled(target)
+	allow := touchAny // touchaction.go
 	for el := target; el != nil; el = el.styleParent() {
+		allow.up(el)
 		if inert != nil {
 			if el == inert {
 				inert = nil
@@ -597,7 +599,9 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 			(s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
 			// Touch scrolling: the container's pan competes with the
 			// drags of the elements inside it (scroll.go).
-			rs = append(rs, t.panRecognizer(s, ps))
+			if r := t.panRecognizer(s, ps, allow); r != nil {
+				rs = append(rs, r)
+			}
 		}
 		m := el.node.d.evMask
 		if m&evLongPress.mask() != 0 && (ps.key.kind != platform.PointerMouse || el.node.d.mouseLongPress()) {
@@ -608,11 +612,16 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 		if m&dragMask != 0 || el.node.d.draggable {
 			// A Draggable element's drag starts its drag and drop
 			// (dnd.go).
-			rs = append(rs, &gesture.Drag{
+			r := &gesture.Drag{
 				OnStart:  func(u gesture.DragUpdate) { t.drag(ps, el, evDragStart, u) },
 				OnUpdate: func(u gesture.DragUpdate) { t.drag(ps, el, evDrag, u) },
 				OnEnd:    func(u gesture.DragUpdate) { t.drag(ps, el, evDragEnd, u) },
-			})
+			}
+			if allow.said && ps.key.kind == platform.PointerTouch {
+				pans := allow
+				r.Takes = func(d gesture.Point) bool { return !pans.pans(gfx.Point{X: d.X, Y: d.Y}) }
+			}
+			rs = append(rs, r)
 		}
 		if m&clickMask != 0 || el.box.kind == style.KindButton || el.box.kind == style.KindLabel {
 			// Buttons and labels have activation behavior (form.go).

@@ -657,6 +657,7 @@ func (w *writer) declare(s *style.ComputedStyle, wrap string) []decl {
 	add("scroll-behavior", map[bool]string{false: "auto", true: "smooth"}[s.ScrollBehavior == style.ScrollBehaviorSmooth])
 	add("overscroll-behavior-x", s.OverscrollX.String())
 	add("overscroll-behavior-y", s.OverscrollY.String())
+	add("touch-action", s.TouchAction.String())
 
 	add("width", w.dim(s.Width, "auto"))
 	add("height", w.dim(s.Height, "auto"))

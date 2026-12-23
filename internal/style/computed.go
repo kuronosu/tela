@@ -690,6 +690,7 @@ type ComputedStyle struct {
 	ScrollBehavior           ScrollBehavior
 	Scrollbar                ScrollbarMode
 	OverscrollX, OverscrollY Overscroll
+	TouchAction              TouchAction
 
 	// Sizing. Box sizing is always border-box. Max sizes treat auto as none.
 	Width, Height       Dim

@@ -72,6 +72,13 @@
 // under a finger does not go on with the page, as in the browser. In a page
 // that does not scroll, one finger is always the app's.
 //
+// Two fingers zoom the page, and the app's touch-action (ADR-358) may keep them
+// from it: the listeners of touchstart and touchmove prevent it when it was
+// pressed on an element that says so. The pointerdown comes before the
+// touchstart, so the first touch is right too, without telling the browser
+// where such elements are. A finger pressed while the page still glides from
+// the last one cannot be kept: its events are not cancelable.
+//
 // Without a reporter, the listener keeps the keys without Ctrl, Alt or Meta
 // but the function keys and Tab, every wheel event without Ctrl and every
 // finger.
@@ -135,6 +142,9 @@ type InputReporter interface {
 	// TouchUsed reports whether the app has a use for a finger that was
 	// pressed in w and is now d away; the page scrolls with the others.
 	TouchUsed(w platform.Window, id platform.PointerID, d platform.Point) bool
+	// TouchZooms reports whether the page may zoom with a finger that was
+	// just pressed in w and another one.
+	TouchZooms(w platform.Window, id platform.PointerID) bool
 	// FocusLeft says that the keyboard focus goes from w to another element
 	// of the page, before the FocusEvent. Nothing in the window keeps the
 	// focus to have it back, as it does when the browser itself loses it:

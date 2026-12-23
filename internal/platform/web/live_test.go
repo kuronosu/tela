@@ -242,6 +242,119 @@ func TestLivePointer(t *testing.T) {
 	a.Wheel(x, y, 0, 60, chromium.Ctrl) // the browser's zoom
 	a.wait("wheels.length == 1")
 	a.expect("wheels.join()", "false")
+	x, y = a.at("map")
+	a.Eval("wheels.length = 0", nil)
+	a.log()
+	a.Wheel(x, y, 0, 60, chromium.Ctrl)
+	a.wait("wheels.length == 1")
+	a.expect("wheels.join()", "true")
+	if got := strings.Join(a.log(), " | "); got != "map true 53" { // a notch
+		t.Errorf("Ctrl and the wheel gave %s", got)
+	}
+}
+
+// pageScale is how large two fingers, or a touchpad's, have made the page.
+func (a app) pageScale() float64 {
+	a.t.Helper()
+	time.Sleep(200 * time.Millisecond)
+	var s float64
+	a.Eval("visualViewport.scale", &s)
+	return s
+}
+
+// A touchpad's pinch comes as the wheel with Ctrl, and zooms the page where
+// the app does nothing with it.
+func TestLivePinch(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.Eval(`window.wheels = []; addEventListener("wheel", e => wheels.push(e.ctrlKey + " " + e.defaultPrevented))`, nil)
+	pinch := func(name string) float64 {
+		t.Helper()
+		x, y := a.at(name)
+		a.Eval("wheels.length = 0", nil)
+		a.log()
+		a.Call("Input.synthesizePinchGesture", map[string]any{"x": x, "y": y, "scaleFactor": 2, "gestureSourceType": "mouse"}, nil)
+		return a.pageScale()
+	}
+	if s := pinch("map"); s != 1 {
+		t.Errorf("a pinch that the app prevents zoomed the page to %g", s)
+	}
+	sum := 0.0
+	for _, l := range a.log() {
+		var d float64
+		if n, err := fmt.Sscanf(l, "map true %g", &d); n != 1 {
+			t.Errorf("a pinch gave %q: %v", l, err)
+		}
+		sum += d
+	}
+	if sum > -60 || sum < -80 { // -100*ln(2), each rounded
+		t.Errorf("a pinch to twice the size gave %g", sum)
+	}
+	a.expect("[...new Set(wheels)].join()", "true true")
+	if s := pinch("rows"); s < 1.5 {
+		t.Errorf("a pinch over a list zoomed the page to %g", s)
+	}
+	a.expect("[...new Set(wheels)].join()", "true false")
+	a.expect("state.scroll ?? 0", "0")
+}
+
+// Safari has events of its own for a touchpad's pinch.
+func TestLiveSafariPinch(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	gesture := func(name, kind string, scale float64) string {
+		x, y := a.at(name)
+		return fmt.Sprintf(`document.querySelector("#tela-root canvas").parentElement.dispatchEvent(Object.assign(new Event(%q, {bubbles: true, cancelable: true}),
+			{scale: %g, clientX: %g, clientY: %g, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false}))`, kind, scale, x, y)
+	}
+	a.log()
+	a.expect(gesture("map", "gesturestart", 1), "true")
+	a.expect(gesture("map", "gesturechange", 2), "false")
+	a.expect(gesture("map", "gesturechange", 1), "false")
+	if got := strings.Join(a.log(), " | "); got != "map true -69 | map true 69" {
+		t.Errorf("Safari's pinch gave %s", got)
+	}
+	a.expect(gesture("rows", "gesturestart", 1), "true")
+	a.expect(gesture("rows", "gesturechange", 2), "true")
+}
+
+// spread puts a finger above a point and one below, takes them apart and
+// returns how many times larger the page is. Chromium zooms once they are 125
+// pixels apart.
+func (a app) spread(x, y float64) float64 {
+	a.t.Helper()
+	from := a.pageScale()
+	at := func(d float64) [][2]float64 { return [][2]float64{{x, y - d}, {x, y + d}} }
+	a.Touch("touchStart", at(20)[0])
+	a.Touch("touchStart", at(20)...)
+	for d := 30.0; d <= 150; d += 10 {
+		a.Touch("touchMove", at(d)...)
+		time.Sleep(16 * time.Millisecond)
+	}
+	a.Touch("touchEnd")
+	return a.pageScale() / from
+}
+
+// Two fingers zoom the page from its first touch, but where touch-action keeps
+// them for the app.
+func TestLiveTouchZoom(t *testing.T) {
+	a := launchApp(t, chromium.Options{Width: 800, Height: 700, Scale: 2, Mobile: true}, "/")
+	if s := a.spread(a.at("map")); s != 1 {
+		t.Errorf("two fingers on touch-none zoomed the page %g times", s)
+	}
+	x, y := a.at("map") // one of them on it
+	from := a.pageScale()
+	a.Touch("touchStart", [2]float64{x, y})
+	a.Touch("touchStart", [2]float64{x, y}, [2]float64{x, y + 200})
+	for i := 1.0; i < 12; i++ {
+		a.Touch("touchMove", [2]float64{x, y - i*4}, [2]float64{x, y + 200 + i*8})
+		time.Sleep(16 * time.Millisecond)
+	}
+	a.Touch("touchEnd")
+	if s := a.pageScale(); s != from {
+		t.Errorf("two fingers, one on touch-none, zoomed the page to %g", s)
+	}
+	if s := a.spread(a.at("rows")); s < 1.5 {
+		t.Errorf("two fingers on a list zoomed the page %g times", s)
+	}
 }
 
 // launchEmbedded opens the app in a page with other content above it.
@@ -554,6 +667,21 @@ func TestLiveTouchEmbedded(t *testing.T) {
 	if got := a.log(); page != 0 || len(got) < 5 || !strings.HasPrefix(got[len(got)-1], "up touch") {
 		t.Errorf("a finger on what follows it scrolled the page by %.0f and gave %q", page, got)
 	}
+	// The touch-action of an element.
+	if page, _ := swipe("map", 0, -8); page != 0 {
+		t.Errorf("a finger on touch-none scrolled the page by %.0f", page)
+	}
+	if page, _ := swipe("hatch", 0, -8); page < 40 || strings.Join(a.log(), " | ") != "hatch cancel" {
+		t.Errorf("a finger that goes up on touch-pan-y scrolled the page by %.0f", page)
+	}
+	if page, _ := swipe("hatch", 8, -2); page != 0 || len(a.log()) != 0 {
+		t.Errorf("a finger that goes across on touch-pan-y scrolled the page by %.0f", page)
+	}
+	a.Eval("scrollTo(0, 50)", nil)
+	if s := a.spread(a.at("map")); s != 1 {
+		t.Errorf("two fingers on touch-none zoomed the page %g times", s)
+	}
+	a.expect("scrollY", "50")
 	// Once the page has nothing to scroll, the finger is the app's.
 	a.Eval("document.body.style.overflow = 'hidden'", nil)
 	x, y := a.at("caption")

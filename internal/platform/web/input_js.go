@@ -26,10 +26,13 @@ type pointers struct {
 	// pressed, finger, from fingerAt in the page's window. ours says that the
 	// app has it.
 	shares   bool
-	touch    listeners
 	finger   platform.PointerID
 	fingerAt platform.Point
 	ours     bool
+	// fingers are the ones pressed here, and whether the page may zoom with
+	// each.
+	fingers map[int]bool
+	pinch   platform.Pinch // a touchpad's, in Safari
 }
 
 // listenInput follows the window's input.
@@ -61,7 +64,7 @@ func (w *Window) listenInput() {
 // listenPointer follows the pointer over the window.
 func (w *Window) listenPointer() {
 	p := &w.ptr
-	p.buttons = map[int]platform.Buttons{}
+	p.buttons, p.fingers = map[int]platform.Buttons{}, map[int]bool{}
 	p.shown = platform.CursorDefault
 	c := w.pad
 	p.ls.on(c, "pointerdown", w.pointerDown)
@@ -69,6 +72,7 @@ func (w *Window) listenPointer() {
 	p.ls.on(c, "pointerup", func(e js.Value) { w.pointerUp(e) })
 	p.ls.on(c, "pointercancel", func(e js.Value) {
 		delete(p.buttons, e.Get("pointerId").Int())
+		delete(p.fingers, e.Get("pointerId").Int())
 		w.f.end()
 		if p.captionOf(e) {
 			p.caption = false
@@ -104,6 +108,11 @@ func (w *Window) listenPointer() {
 	})
 	p.ls.on(c, "contextmenu", func(e js.Value) { e.Call("preventDefault") })
 	p.ls.on(c, "wheel", w.wheel)
+	p.ls.on(c, "touchstart", w.touchMove)
+	p.ls.on(c, "touchmove", w.touchMove)
+	for _, name := range []string{"gesturestart", "gesturechange"} {
+		p.ls.on(c, name, w.safariPinch)
+	}
 	w.listenDrops(&p.ls, c)
 }
 
@@ -172,6 +181,10 @@ func (w *Window) pointerDown(e js.Value) {
 	_ = try(func() { w.pad.Call("setPointerCapture", id) })
 	w.pointer(e, platform.PointerDown, btn, held)
 	w.b.pump()
+	if e.Get("pointerType").String() == "touch" {
+		r, ok := w.b.handler.(InputReporter)
+		p.fingers[id] = !ok || r.TouchZooms(w, platform.PointerID(id))
+	}
 }
 
 func (w *Window) pointerMove(e js.Value) {
@@ -215,6 +228,7 @@ func (w *Window) pointerMove(e js.Value) {
 func (w *Window) pointerUp(e js.Value) {
 	p := &w.ptr
 	id := e.Get("pointerId").Int()
+	delete(p.fingers, id)
 	if p.captionOf(e) {
 		p.caption = false
 		at := eventPoint(e, "offsetX", "offsetY")
@@ -254,19 +268,32 @@ func (w *Window) sharePage() {
 	p.shares = scrolls
 	if scrolls {
 		setCSS(w.pad, "touch-action", "manipulation")
-		p.touch.on(w.pad, "touchmove", w.touchMove)
 	} else {
 		setCSS(w.pad, "touch-action", "pinch-zoom")
-		p.touch.release()
 	}
 }
 
 // touchMove keeps a finger from scrolling the page when the app has a use for
-// it. Two fingers are the page's.
+// it. Two fingers zoom the page, unless the touch-action where one of them was
+// pressed keeps that for the app. A touchstart comes after its pointerdown, so
+// the app knows already what is under the finger; it is prevented only for a
+// second one, as Safari does not click after it.
 func (w *Window) touchMove(e js.Value) {
 	p := &w.ptr
 	fingers := e.Get("touches")
+	if !e.Get("cancelable").Bool() {
+		return // the browser scrolls or zooms with it already
+	}
 	if fingers.Length() != 1 {
+		for _, zooms := range p.fingers {
+			if !zooms {
+				e.Call("preventDefault")
+				return
+			}
+		}
+		return
+	}
+	if !p.shares || e.Get("type").String() == "touchstart" {
 		return
 	}
 	if !p.ours {
@@ -350,6 +377,32 @@ func (w *Window) wheel(e js.Value) {
 	w.b.loop.Enqueue(w, ev)
 	w.b.pump()
 	if w.b.used(!d.Ctrl) {
+		e.Call("preventDefault")
+	}
+}
+
+// safariPinch gives the app a touchpad's pinch in Safari on macOS, which tells
+// of it with events of its own (GestureEvent, whose scale is since it began)
+// and not with the wheel. On iOS they are of the fingers, which the app has.
+func (w *Window) safariPinch(e js.Value) {
+	p := &w.ptr
+	if len(p.fingers) != 0 {
+		return
+	}
+	if e.Get("type").String() == "gesturestart" {
+		p.pinch.Begin()
+	}
+	// It has no offsetX.
+	box := w.pad.Call("getBoundingClientRect")
+	at := eventPoint(e, "clientX", "clientY")
+	at.X, at.Y = at.X-float32(box.Get("left").Float()), at.Y-float32(box.Get("top").Float())
+	ev, ok := p.pinch.To(at, number(e.Get("scale"), 1), eventMods(e), w.b.eventTime(e))
+	if !ok {
+		return
+	}
+	w.b.loop.Enqueue(w, ev)
+	w.b.pump()
+	if w.b.used(false) {
 		e.Call("preventDefault")
 	}
 }

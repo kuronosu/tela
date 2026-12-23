@@ -119,7 +119,10 @@ type Drag struct {
 	// Eager accepts the gesture at the press: the drag starts at the
 	// press (OnStart with a zero offset) and wins the arena when it
 	// closes, unless another eager member accepted first.
-	Eager                    bool
+	Eager bool
+	// Takes, if set, is asked once whether the movement since the press,
+	// just past the slop, is one the drag is for; it gives up otherwise.
+	Takes                    func(offset Point) bool
 	OnStart, OnUpdate, OnEnd func(DragUpdate)
 
 	entry   Entry
@@ -171,6 +174,13 @@ func (r *Drag) move(e Event) {
 	r.vt.Add(e.Time, e.Pos)
 	if !r.started {
 		if !r.pastSlop(e.Pos) {
+			return
+		}
+		if r.Takes != nil && !r.Takes(e.Pos.Sub(r.press)) {
+			r.done = true
+			if !r.won {
+				r.entry.Resolve(Rejected)
+			}
 			return
 		}
 		if !r.won {

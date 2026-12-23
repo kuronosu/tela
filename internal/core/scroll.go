@@ -1312,17 +1312,42 @@ func (t *Tree) outermostScroller(d gfx.Point) *scroller {
 // so it is not dismissed by a touch that scrolled. The press did not
 // click: the click sequence starts again, so a quick tap after the
 // scroll is a single click (pointerCancel does the same; the tap
-// recognizer's OnReject only covers a path with click handlers).
-func (t *Tree) panRecognizer(s *scroller, ps *pointerState) *gesture.Drag {
+// recognizer's OnReject only covers a path with click handlers). allow is
+// what touch-action lets the finger do up to s; nil without an axis left.
+func (t *Tree) panRecognizer(s *scroller, ps *pointerState, allow touchAllow) *gesture.Drag {
+	x := s.userX && s.max.X > 0 && allow.TouchAction&style.TouchPanX != 0
+	y := s.userY && s.max.Y > 0 && allow.TouchAction&style.TouchPanY != 0
 	ax := gesture.AxisFree
 	switch {
-	case s.userX && s.max.X > 0 && !(s.userY && s.max.Y > 0):
+	case !x && !y:
+		return nil
+	case !y:
 		ax = gesture.AxisHorizontal
-	case s.userY && s.max.Y > 0 && !(s.userX && s.max.X > 0):
+	case !x:
 		ax = gesture.AxisVertical
+	}
+	// along is the part of a movement on the axes that touch-action leaves.
+	along := func(d gesture.Point) gfx.Point {
+		if allow.TouchAction&style.TouchPanX == 0 {
+			d.X = 0
+		}
+		if allow.TouchAction&style.TouchPanY == 0 {
+			d.Y = 0
+		}
+		return gfx.Point{X: d.X, Y: d.Y}
 	}
 	return &gesture.Drag{
 		Axis: ax,
+		Takes: func(d gesture.Point) bool {
+			p := along(d)
+			switch ax {
+			case gesture.AxisHorizontal:
+				p.Y = 0
+			case gesture.AxisVertical:
+				p.X = 0
+			}
+			return allow.pans(p)
+		},
 		OnStart: func(gesture.DragUpdate) {
 			s.stop()
 			t.breakLatch()
@@ -1341,16 +1366,17 @@ func (t *Tree) panRecognizer(s *scroller, ps *pointerState) *gesture.Drag {
 		},
 		OnUpdate: func(u gesture.DragUpdate) {
 			if s.box.scr == s {
-				t.scrollDirect(s, s.pos.Sub(s.flip(gfx.Point{X: u.Delta.X, Y: u.Delta.Y})))
+				t.scrollDirect(s, s.pos.Sub(s.flip(along(u.Delta))))
 			}
 		},
 		OnEnd: func(u gesture.DragUpdate) {
 			if s.box.scr != s {
 				return
 			}
-			t.scrollDirect(s, s.pos.Sub(s.flip(gfx.Point{X: u.Delta.X, Y: u.Delta.Y})))
+			t.scrollDirect(s, s.pos.Sub(s.flip(along(u.Delta))))
 			if t.userAnimated(s.box.cs) {
-				s.startFling(s.flip(gfx.Point{X: -u.Velocity.X, Y: -u.Velocity.Y}), u.Time)
+				v := along(u.Velocity)
+				s.startFling(s.flip(gfx.Point{X: -v.X, Y: -v.Y}), u.Time)
 				if s.animating() {
 					t.requestRepaint()
 				}

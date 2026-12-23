@@ -59,7 +59,9 @@ func (t *Tree) focusLeft() {
 // in window w and is now d away: something under it scrolls that way, is
 // dragged, or follows the pointer (it has both OnPointerDown and
 // OnPointerMove, as a slider or a drawing, and is not there to be clicked).
-// The page may scroll with the ones it has none for. UI thread.
+// Where a class says the touch-action, that is what counts, and not the last
+// two (touchaction.go). The page may scroll with the ones it has none for. UI
+// thread.
 func (h *Host) TouchUsed(w platform.Window, id platform.PointerID, d platform.Point) bool {
 	v := h.viewOf(w)
 	return v != nil && v.tree.touchUsed(id, gfx.Point{X: d.X, Y: d.Y})
@@ -73,10 +75,14 @@ func (t *Tree) touchUsed(id platform.PointerID, d gfx.Point) bool {
 	case ps == nil || ps.down == nil || d == (gfx.Point{}):
 		return false
 	}
+	allow := touchAt(ps.down)
+	if !allow.pans(d) {
+		return true
+	}
 	// As recognizers does, whose drags these are. Not what they decided: the
 	// pan of a list wins at its end too, where it moves nothing.
 	inert, tap := outermostDisabled(ps.down), false
-	for el := ps.down; el != nil; el = el.styleParent() {
+	for el := ps.down; el != nil && !allow.said; el = el.styleParent() {
 		if inert != nil {
 			if el == inert {
 				inert = nil

@@ -42,7 +42,7 @@ func sameStyle(a, b *style.ComputedStyle, layer bool) bool {
 		a.ZIndex == b.ZIndex && a.Isolate == b.Isolate &&
 		a.OverflowX == b.OverflowX && a.OverflowY == b.OverflowY && a.Visibility == b.Visibility &&
 		a.ScrollBehavior == b.ScrollBehavior && a.Scrollbar == b.Scrollbar &&
-		a.OverscrollX == b.OverscrollX && a.OverscrollY == b.OverscrollY &&
+		a.OverscrollX == b.OverscrollX && a.OverscrollY == b.OverscrollY && a.TouchAction == b.TouchAction &&
 		a.Width == b.Width && a.Height == b.Height && a.MinWidth == b.MinWidth &&
 		a.MinHeight == b.MinHeight && a.MaxWidth == b.MaxWidth && a.MaxHeight == b.MaxHeight &&
 		a.AspectRatio == b.AspectRatio &&
