@@ -457,6 +457,22 @@ func TestRender(t *testing.T) {
 	}
 }
 
+// What a user wrote is in the page before the tags that Render looks for, and
+// some letters have another length in bytes in small ones.
+func TestRenderOtherLetters(t *testing.T) {
+	const index = `<!DOCTYPE html><html><HEAD><title>App</Title><script>globalThis.Go = class {};</script></Head><body><div id="tela"></div></body></html>`
+	var title string
+	h := web.Handler(web.Site(fstest.MapFS{"index.html": {Data: []byte(index)}}), web.Render(func(*http.Request) (*web.Page, error) {
+		return &web.Page{Title: title, Head: `<meta name="a">`}, nil
+	}))
+	for _, title = range []string{"plain", strings.Repeat("\u212a", 8), strings.Repeat("\u023a", 40), strings.Repeat("\u023a", 400), strings.Repeat("İ", 99)} {
+		want := strings.Replace(strings.Replace(index, "<title>App</Title>", `<base href="/"><title>`+title+"</title>", 1), "</Head>", `<meta name="a"></Head>`, 1)
+		if got := send(h, "GET /", "").Body.String(); got != want {
+			t.Errorf("the page of %.20q is\n%s\nand not\n%s", title, got, want)
+		}
+	}
+}
+
 func TestHandlerMistakes(t *testing.T) {
 	for _, c := range []struct {
 		opts []web.HandlerOption

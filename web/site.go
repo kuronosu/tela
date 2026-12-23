@@ -447,7 +447,24 @@ func element(doc []byte, name string) (start, after int) {
 	return -1, 0
 }
 
-func indexFold(doc []byte, s string) int { return bytes.Index(bytes.ToLower(doc), []byte(s)) }
+// indexFold finds s, a tag in small letters, in letters of any case: of ASCII, as
+// in HTML. Others have another length in bytes in the other case.
+func indexFold(doc []byte, s string) int {
+next:
+	for i := 0; i+len(s) <= len(doc); i++ {
+		for j := range len(s) {
+			c := doc[i+j]
+			if 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != s[j] {
+				continue next
+			}
+		}
+		return i
+	}
+	return -1
+}
 
 // inlineScripts returns the sources for a Content-Security-Policy that allow the
 // scripts written in the page, which 'self' does not.
