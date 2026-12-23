@@ -1,4 +1,4 @@
-//go:build teladev
+//go:build teladev && !js
 
 package core
 
