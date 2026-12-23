@@ -50,6 +50,7 @@ var isel = struct {
 	typ, modifierFlags, keyCode, characters, charactersIgnoring, isARepeat  darwin.SEL
 	timestamp, locationInWindow, window, buttonNumber, trackingArea         darwin.SEL
 	scrollingDeltaX, scrollingDeltaY, hasPrecise, phase, momentumPhase      darwin.SEL
+	magnification                                                           darwin.SEL
 	convertPointFromView, convertPointToView, convertToScreen, convertFrom  darwin.SEL
 	keyWindow, sendEvent, mainMenu, performKeyEquivalent, set, hide, unhide darwin.SEL
 	initTrackingArea, addTrackingArea, processInfo, systemUptime            darwin.SEL
@@ -70,6 +71,7 @@ var isel = struct {
 	hasPrecise:           darwin.Sel("hasPreciseScrollingDeltas"),
 	phase:                darwin.Sel("phase"),
 	momentumPhase:        darwin.Sel("momentumPhase"),
+	magnification:        darwin.Sel("magnification"),
 	convertPointFromView: darwin.Sel("convertPoint:fromView:"),
 	convertPointToView:   darwin.Sel("convertPoint:toView:"),
 	convertToScreen:      darwin.Sel("convertPointToScreen:"),
@@ -357,6 +359,15 @@ func (w *Window) scroll(ev darwin.ID) {
 	})
 }
 
+// magnify handles magnifyWithEvent:, the pinch of a touchpad. Each event has the
+// growth since the one before it: Chromium's scale is magnification + 1
+// (web_input_event_builders_mac.mm).
+func (w *Window) magnify(ev darwin.ID) {
+	if e, ok := platform.PinchScroll(w.eventPos(ev), 1+darwin.SendFloat(ev, isel.magnification), eventMods(ev), w.b.eventTime(ev)); ok {
+		w.b.enqueue(w, e)
+	}
+}
+
 // updateCursorHidden hides the cursor while CursorNone is set and the
 // pointer is in the view, and shows it again otherwise. +[NSCursor hide]
 // and unhide nest, so each window balances its own.
@@ -418,5 +429,6 @@ func inputMethods() []darwin.Method {
 		on("mouseEntered:", func(w *Window, ev darwin.ID) { w.mouseCross(ev, true) }),
 		on("mouseExited:", func(w *Window, ev darwin.ID) { w.mouseCross(ev, false) }),
 		on("scrollWheel:", (*Window).scroll),
+		on("magnifyWithEvent:", (*Window).magnify),
 	}
 }

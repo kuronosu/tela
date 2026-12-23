@@ -208,7 +208,7 @@ func (b *Backend) NewWindow(opts platform.WindowOptions) (platform.Window, error
 	// default GC would make any later CopyArea send NoExpose events.
 	xproto.CreateGC(b.conn, gc, xproto.Drawable(id), xproto.GcGraphicsExposures, []uint32{0})
 	if b.xi.ok {
-		b.sendRequest(xiSelectEventsRequest(b.xi.opcode, id, xiAllMasterDevices, xiWindowEvents))
+		b.sendRequest(xiSelectEventsRequest(b.xi.opcode, id, xiAllMasterDevices, b.xi.events))
 	}
 
 	w := &Window{b: b, id: id, depth: depth, gc: gc, opts: opts, osSize: size, parent: parent}

@@ -30,6 +30,7 @@ const (
 	seatVersion        = 8 // 5: wl_pointer.frame; 8: axis_value120
 	outputVersion      = 4 // 2: scale + done; 3: release
 	cursorShapeVersion = 1
+	gesturesVersion    = 2 // zwp_pointer_gestures_v1; 2: release; 3 (hold gestures) not needed
 	decorationVersion  = 1
 	fractionalVersion  = 1 // wp_fractional_scale_manager_v1
 	viewporterVersion  = 1
@@ -57,7 +58,10 @@ type Backend struct {
 	shm         *protocols.WlShm
 	wm          *protocols.XdgWmBase
 	cursorShape *protocols.WpCursorShapeManagerV1
-	decoration  *protocols.ZxdgDecorationManagerV1
+	// gestures is nil without zwp_pointer_gestures_v1: then a touchpad's
+	// pinch does not reach the app (pinch.go).
+	gestures   *protocols.ZwpPointerGesturesV1
+	decoration *protocols.ZxdgDecorationManagerV1
 	// fractionalScale and viewporter are nil when the compositor lacks
 	// them; windows scale fractionally only with both (see fractional).
 	fractionalScale *protocols.WpFractionalScaleManagerV1
@@ -262,6 +266,13 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 			b.cursorShape = protocols.WlRegistryBind[protocols.WpCursorShapeManagerV1](b.registry, e.Name, min(e.Version, cursorShapeVersion))
 			for _, s := range b.seats {
 				s.attachCursorShape()
+			}
+		}
+	case protocols.ZwpPointerGesturesV1InterfaceName:
+		if b.gestures == nil {
+			b.gestures = protocols.WlRegistryBind[protocols.ZwpPointerGesturesV1](b.registry, e.Name, min(e.Version, gesturesVersion))
+			for _, s := range b.seats {
+				s.attachPinch()
 			}
 		}
 	case protocols.ZxdgDecorationManagerV1InterfaceName:
@@ -578,6 +589,9 @@ func (b *Backend) release() {
 		}
 		if b.cursorShape != nil {
 			b.cursorShape.Destroy()
+		}
+		if b.gestures != nil && b.gestures.Version() >= 2 {
+			b.gestures.Release()
 		}
 		if b.decoration != nil {
 			b.decoration.Destroy()

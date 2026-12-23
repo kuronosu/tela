@@ -89,6 +89,12 @@ import (
 // server's timestamps (scrollTime), so a fling's velocity does not depend
 // on when the backend reads the batch.
 //
+// Pinches (XI 2.4: xorg-server 21.1, Xwayland 22.1): the events
+// XI_GesturePinchBegin, Update and End of a touchpad give the scale from the
+// beginning, and reach the app as the wheel with Ctrl (platform.PinchScroll).
+// A server selects the three or none, and answers an older one's BadValue to
+// their bits.
+//
 // Sign convention: valuators grow downwards and to the right, the DOM's
 // positive directions.
 
@@ -108,6 +114,9 @@ const (
 	xiEnter            = 7
 	xiLeave            = 8
 	xiHierarchyChanged = 11
+	xiPinchBegin       = 27
+	xiPinchUpdate      = 28
+	xiPinchEnd         = 29
 
 	xiPointerEmulated = 1 << 16
 
@@ -119,6 +128,8 @@ const (
 
 	// xiWindowEvents are the XI2 events every window selects.
 	xiWindowEvents = 1<<xiMotion | 1<<xiButtonPress | 1<<xiButtonRelease | 1<<xiEnter | 1<<xiLeave
+	// xiPinchEvents are the ones they select too with XInput 2.4.
+	xiPinchEvents = 1<<xiPinchBegin | 1<<xiPinchUpdate | 1<<xiPinchEnd
 
 	// smoothScrollPixels is the precise scroll distance of one scroll
 	// increment of a touchpad, in logical pixels (libinput's default
@@ -131,6 +142,10 @@ type xiState struct {
 	extension
 	// ok: XInput 2.1 or later; windows select XI2 pointer events.
 	ok bool
+	// events are the XI2 events every window selects.
+	events uint32
+	// pinch is the touchpad's pinch in progress.
+	pinch platform.Pinch
 	// devices caches the slave devices by id; a device is queried the
 	// first time an event comes from it.
 	devices map[uint16]*xiDevice
@@ -204,15 +219,17 @@ func (b *Backend) initXI2() {
 	}
 	req := newRequest(e.opcode, xiOpQueryVersion, 8)
 	le.PutUint16(req[4:], 2)
-	le.PutUint16(req[6:], 2) // 2.2: the newest this client knows
+	le.PutUint16(req[6:], 4) // 2.4: the newest this client knows
 	r, err := b.roundTrip(req, 12)
 	if err != nil {
 		return
 	}
-	if major, minor := le.Uint16(r[8:]), le.Uint16(r[10:]); major < 2 || major == 2 && minor < 1 {
+	major, minor := le.Uint16(r[8:]), le.Uint16(r[10:])
+	events, ok := xiEventsOf(major, minor)
+	if !ok {
 		return
 	}
-	b.xi = xiState{extension: e, ok: true, devices: map[uint16]*xiDevice{}, query: b.queryXIDevices}
+	b.xi = xiState{extension: e, ok: true, events: events, devices: map[uint16]*xiDevice{}, query: b.queryXIDevices}
 	for i, name := range []string{"libinput Tapping Enabled", "Synaptics Off", "libinput Send Events Modes Available"} {
 		r, err := xproto.InternAtom(b.conn, true, uint16(len(name)), name).Reply()
 		switch {
@@ -229,6 +246,18 @@ func (b *Backend) initXI2() {
 			b.xi.devices[d.id] = d
 		}
 	}
+}
+
+// xiEventsOf returns the events that windows select from a version of XInput; ok
+// is false for one that is too old.
+func xiEventsOf(major, minor uint16) (events uint32, ok bool) {
+	switch {
+	case major < 2 || major == 2 && minor < 1:
+		return 0, false
+	case major == 2 && minor < 4:
+		return xiWindowEvents, true
+	}
+	return xiWindowEvents | xiPinchEvents, true
 }
 
 // queryXIDevices runs XIQueryDevice, then XIListProperties for the devices
@@ -472,6 +501,10 @@ func (b *Backend) xiEvent(raw []byte) {
 		default:
 			b.ptrButton(p, ev.detail, evtype == xiButtonPress)
 		}
+	case xiPinchBegin:
+		b.xi.pinch.Begin()
+	case xiPinchUpdate:
+		b.xiPinch(raw)
 	case xiEnter, xiLeave:
 		if len(raw) < 72 || b.dragGrabbed() {
 			return // the drag's grab owns the pointer
@@ -602,6 +635,22 @@ func (b *Backend) xiMotion(p ptr, ev xiDeviceEvent) {
 		se.Steps = platform.Point{X: float32(dx), Y: float32(dy)}
 	}
 	b.enqueue(p.w, se)
+}
+
+// xiPinch handles an XI_GesturePinchUpdate (xXIGesturePinchEvent in
+// XI2proto.h): the scale is at 64, the modifiers from 76 on.
+func (b *Backend) xiPinch(raw []byte) {
+	if len(raw) < 100 || b.dragGrabbed() {
+		return
+	}
+	w := b.windows[xproto.Window(le.Uint32(raw[24:]))]
+	if w == nil {
+		return
+	}
+	mods := b.kbd.mods(le.Uint32(raw[76:]) | le.Uint32(raw[80:]))
+	if e, ok := b.xi.pinch.To(w.posf(fp1616(raw[40:]), fp1616(raw[44:])), fp1616(raw[64:]), mods, b.scrollTime(le.Uint32(raw[12:]))); ok {
+		b.enqueue(w, e)
+	}
 }
 
 // scrollStop handles the zero-delta event that ends a touchpad's finger

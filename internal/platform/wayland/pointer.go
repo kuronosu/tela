@@ -19,6 +19,7 @@ type seat struct {
 	pointer *protocols.WlPointer
 	shape   *protocols.WpCursorShapeDeviceV1 // nil without wp_cursor_shape_v1
 	ptr     pointerState
+	pinch   pinchGesture // pinch.go
 	// enterSerial is the serial of the latest wl_pointer.enter, required
 	// by set_cursor and set_shape.
 	enterSerial uint32
@@ -59,6 +60,7 @@ func (s *seat) onCapabilities(e protocols.WlSeatCapabilitiesEvent) {
 		s.pointer = s.wl.GetPointer()
 		s.listen()
 		s.attachCursorShape()
+		s.attachPinch()
 	case !has && s.pointer != nil:
 		s.releasePointer()
 	}
@@ -91,6 +93,7 @@ func (s *seat) releasePointer() {
 		s.shape.Destroy()
 		s.shape = nil
 	}
+	s.releasePinch()
 	if s.pointer.Version() >= 3 {
 		s.pointer.Release()
 	}

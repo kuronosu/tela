@@ -273,7 +273,8 @@
 //     only after the window's gesture delivered an update: a touch that
 //     never scrolled, mayBegin then cancelled, ends nothing), and the
 //     momentum events AppKit adds after the fingers lift are dropped, since
-//     the layers above fling from the gesture (ADR-057).
+//     the layers above fling from the gesture (ADR-057). A pinch
+//     (magnifyWithEvent:) is the wheel with Ctrl (platform.PinchScroll).
 //   - Cursors: cursor rectangles, and CursorNone hides the cursor while the
 //     pointer is in the view (+[NSCursor hide], balanced by unhide).
 //

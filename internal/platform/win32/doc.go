@@ -102,7 +102,8 @@
 // # Pointer
 //
 // Mouse messages (WM_MOUSEMOVE, buttons, WM_MOUSELEAVE via TrackMouseEvent,
-// WM_MOUSEWHEEL and WM_MOUSEHWHEEL). A press captures the mouse (SetCapture)
+// WM_MOUSEWHEEL and WM_MOUSEHWHEEL; the pinch of a precision touchpad is a
+// WM_MOUSEWHEEL with MK_CONTROL, see wheelMods). A press captures the mouse (SetCapture)
 // until every button is released, so drags keep reporting outside the
 // window; a leave that happens during the capture is reported after the
 // release, like the other backends. WM_POINTER (touch and pen) is not used

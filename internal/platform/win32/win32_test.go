@@ -192,6 +192,27 @@ func TestWheelSteps(t *testing.T) {
 	}
 }
 
+// The pinch of a precision touchpad is a wheel message with MK_CONTROL and no
+// key held.
+func TestWheelMods(t *testing.T) {
+	for _, tc := range []struct {
+		wp   uintptr
+		held platform.Modifiers
+		ctrl bool
+		want platform.Modifiers
+	}{
+		{0xfff00000, 0, false, 0},
+		{0xfff00008, 0, false, platform.ModCtrl},
+		{0xfff0000c, platform.ModShift, false, platform.ModShift | platform.ModCtrl},
+		{0xfff00008, platform.ModCtrl, true, platform.ModCtrl},
+		{0xfff00008, 0, true, 0}, // AltGr's fake Ctrl
+	} {
+		if got := wheelMods(tc.wp, tc.held, tc.ctrl); got != tc.want {
+			t.Errorf("wheelMods(%#x, %v, %v) = %v, want %v", tc.wp, tc.held, tc.ctrl, got, tc.want)
+		}
+	}
+}
+
 func TestModifiersFrom(t *testing.T) {
 	if got := modifiersFrom(false, false, false, false); got != 0 {
 		t.Errorf("no keys: %v", got)

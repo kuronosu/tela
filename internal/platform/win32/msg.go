@@ -96,6 +96,18 @@ func wheelSteps(msg uint32, wparam uintptr) (steps platform.Point, ok bool) {
 	return platform.Point{}, false
 }
 
+// wheelMods returns the modifiers of a wheel message, given the ones held and
+// whether a Ctrl key is down, AltGr's fake one too. For the pinch of a precision
+// touchpad Windows sends WM_MOUSEWHEEL with MK_CONTROL and presses no key, so
+// GetKeyState does not know of it; Chromium takes the flag as Ctrl too
+// (KeyStateFlags in ui/events/win/events_win_utils.cc).
+func wheelMods(wparam uintptr, held platform.Modifiers, ctrlDown bool) platform.Modifiers {
+	if wparam&mkControl != 0 && !ctrlDown {
+		held |= platform.ModCtrl
+	}
+	return held
+}
+
 // modifiersFrom builds the platform modifier set from the state of the four
 // shortcut keys.
 func modifiersFrom(shift, ctrl, alt, super bool) platform.Modifiers {

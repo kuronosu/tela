@@ -547,3 +547,38 @@ func TestXI2ScrollTime(t *testing.T) {
 		}
 	}
 }
+
+// A touchpad's pinch (XInput 2.4) is the wheel with Ctrl, at the pointer, and
+// Ctrl is not held after it.
+func TestXI2Pinch(t *testing.T) {
+	_, feed, _ := xiBackend(t)
+	feed(xiCrossing(xiEnter, 20, 40, 0, xproto.NotifyDetailNonlinear, nil, 0))
+	pinch := func(evtype uint16, scale float64) xgb.RawEvent {
+		e := genericEvent(evtype, 100)
+		le.PutUint32(e[16:], 2) // fingers
+		le.PutUint32(e[24:], 7)
+		putFP1616(e[40:], 30)
+		putFP1616(e[44:], 50)
+		putFP1616(e[64:], scale)
+		return e
+	}
+	for range 2 {
+		got := feed(pinch(xiPinchBegin, 1), pinch(xiPinchUpdate, 1), pinch(xiPinchUpdate, 2), pinch(xiPinchUpdate, 1), pinch(xiPinchEnd, 1))
+		if want := "scroll 0,0 at 15,25 delta 0,-69.31472 mods=10; scroll 0,0 at 15,25 delta 0,69.31472 mods=10"; got != want {
+			t.Errorf("a pinch gave\n%s, want\n%s", got, want)
+		}
+	}
+	if got := feed(xiEv{evtype: xiMotion, x: 40, y: 40}.bytes()); !strings.HasSuffix(got, "mods=0") {
+		t.Errorf("after the pinch: %s", got)
+	}
+	feed(pinch(xiPinchUpdate, 1)[:96]) // short
+	for _, v := range []struct {
+		major, minor uint16
+		events       uint32
+		ok           bool
+	}{{1, 5, 0, false}, {2, 0, 0, false}, {2, 1, 0x1f0, true}, {2, 3, 0x1f0, true}, {2, 4, 0x380001f0, true}, {3, 0, 0x380001f0, true}} {
+		if events, ok := xiEventsOf(v.major, v.minor); events != v.events || ok != v.ok {
+			t.Errorf("XInput %d.%d: events %#x, %v", v.major, v.minor, events, ok)
+		}
+	}
+}

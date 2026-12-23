@@ -22,6 +22,9 @@
 //     1, used only together): fractional scales (see Scale).
 //   - wp_cursor_shape_manager_v1 (optional): cursors. Without it the cursor
 //     is left to the compositor; loading an xcursor theme is a later task.
+//   - zwp_pointer_gestures_v1 (optional, version up to 2): the pinch of a
+//     touchpad, delivered as the wheel with Ctrl (pinch.go). Without it a
+//     pinch does not reach the app.
 //   - zxdg_decoration_manager_v1 (optional): server-side decorations are
 //     requested for decorated windows, client-side ones for frameless
 //     windows. Without it, or when the compositor picks client-side,

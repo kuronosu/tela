@@ -145,7 +145,7 @@ func (w *Window) onWheel(msg uint32, wparam, lparam uintptr) {
 		Kind:  platform.PointerMouse,
 		Pos:   logicalPoint(x, y, w.scale()),
 		Steps: steps,
-		Mods:  w.modifiers(),
+		Mods:  wheelMods(wparam, w.modifiers(), keyDown(vkControl)),
 		Time:  w.b.Now(),
 	})
 }

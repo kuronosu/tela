@@ -237,7 +237,8 @@ type CaptionClickEvent struct {
 	Time time.Duration
 }
 
-// ScrollEvent is a mouse wheel or touchpad scroll.
+// ScrollEvent is a mouse wheel or touchpad scroll. With ModCtrl in Mods it is a
+// zoom, by the wheel or by a pinch on the touchpad ([PinchScroll]).
 //
 // Signs follow the DOM WheelEvent: positive Y scrolls down (toward the end
 // of the content), positive X scrolls right. Backends normalize the OS

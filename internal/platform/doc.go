@@ -135,6 +135,12 @@
 // Synaptics driver, which coasts by itself; Xwayland, which reports
 // touchpads as wheels) have ScrollPhaseNone.
 //
+// The pinch of two fingers on a touchpad is a ScrollEvent with ModCtrl, as
+// browsers tell a page of it ([PinchScroll]): the Mods of that event alone, no
+// key is held. Wayland has it from zwp_pointer_gestures_v1, X11 from XInput 2.4,
+// Cocoa from magnifyWithEvent:, Win32 as WM_MOUSEWHEEL with MK_CONTROL (in
+// Steps), the browser as its wheel event.
+//
 // # Keyboard
 //
 // Key input arrives as [KeyEvent]s for the window that has keyboard focus.
@@ -815,6 +821,10 @@
 // Contract v20 (ADR-340) adds [Desktop.SetMediaSession] and
 // [MediaSessionEvent]: what the app plays in the OS's media controls, and
 // the media keys (see "Media session"). Remote protocol 22 carries them.
+//
+// Contract v21 (ADR-358) delivers a touchpad's pinch as a ScrollEvent with
+// ModCtrl ([PinchScroll]; see "Scrolling"). No type changes, so remote protocol
+// 22 carries it.
 //
 // # Drag and drop and the clipboard
 //

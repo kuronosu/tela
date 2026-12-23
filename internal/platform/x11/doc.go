@@ -16,7 +16,8 @@
 //
 // Pointer: XInput2 2.1 or later when the server has it (xi2.go: motion,
 // buttons, enter/leave of the master pointers, and smooth scrolling from
-// scroll valuators: Delta for touchpads, fractional Steps for wheels),
+// scroll valuators: Delta for touchpads, fractional Steps for wheels; and
+// with 2.4 a touchpad's pinch, as the wheel with Ctrl),
 // the core pointer events otherwise. Both go through the same helpers
 // (events.go), including the implicit-grab rules for leave.
 //
