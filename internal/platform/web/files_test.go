@@ -32,6 +32,13 @@ func TestDialogOptions(t *testing.T) {
 	}
 }
 
+func TestDistinctNames(t *testing.T) {
+	got := distinct([]string{"a.txt", "b", "a.txt", "a-2.txt", "a.txt", "b"})
+	if want := []string{"a.txt", "b", "a-2.txt", "a-2-2.txt", "a-3.txt", "b-2"}; !slices.Equal(got, want) {
+		t.Errorf("names %q, want %q", got, want)
+	}
+}
+
 func TestDragTypes(t *testing.T) {
 	got := dragTypes([]string{"text/uri-list", "text/plain", "text/html", "Files", "Text"})
 	if want := []string{platform.MIMEURIList, platform.MIMEText, platform.MIMEHTML}; !slices.Equal(got, want) {

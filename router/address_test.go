@@ -63,6 +63,21 @@ func TestRouterFollowsTheAddress(t *testing.T) {
 	app.BrowserBack()
 	expectURL(t, app, "/notes/5")
 	app.ExpectText("Note 5")
+
+	// A page that takes the place of the current one, by way of Back, leaves
+	// nothing to go forward to.
+	nav.To("/notes/1")
+	nav.To("/notes/2")
+	expectURL(t, app, "/notes/2")
+	app.BrowserBack()
+	app.ExpectText("Note 1")
+	nav.Back()
+	nav.To("/notes/9")
+	expectURL(t, app, "/notes/9")
+	app.BrowserForward()
+	app.ExpectText("Note 9")
+	app.BrowserBack()
+	app.ExpectText("Note 5")
 }
 
 func TestInitialAtTheRootOfTheSite(t *testing.T) {

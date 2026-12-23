@@ -228,9 +228,10 @@ type Host struct {
 	// main window first, then the others in the order they opened.
 	main  *winView
 	views []*winView
-	// ahead is what the visitor of a page did before the program ran, taken
-	// with the first frame (ahead.go).
-	ahead *aheadState
+	// ahead is what the visitor of a page did before the app was shown, nil
+	// until it is taken, from readAhead (ahead.go).
+	ahead     *aheadState
+	readAhead func() aheadState
 	// appID is the AppID of every window; onClose is Options.OnClose,
 	// onQuit Options.OnQuit.
 	appID   string
@@ -332,7 +333,7 @@ func NewHost(b platform.Backend, opts Options) (*Host, error) {
 	// The log keeps its errors in the main tree's log while it is
 	// instrumented (instrument_log.go).
 	log := insHostLog{w: hostLog(errorLog(opts.ErrorLog)), t: t}
-	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin}
+	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin, readAhead: aheadInput}
 	if t.dev {
 		h.uiG = goid()
 	}
@@ -476,11 +477,8 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		if ins != nil {
 			ins.prof.spanEnd(span)
 		}
-		if v == h.main && h.ahead == nil {
-			h.takeAhead(aheadInput())
-		}
 		h.frame(v, e.Time)
-		if v == h.main && h.ahead.click != nil {
+		if v == h.main && h.ahead != nil && h.ahead.click != nil {
 			h.pressAhead()
 		}
 		t.paceTextures() // a frame that painted nothing
@@ -497,6 +495,9 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		h.syncRegions(v)
 		h.armTimer()
 	case platform.PointerEvent:
+		if e.Action == platform.PointerDown {
+			h.takeAhead(v) // the keyboard is the app's from now on
+		}
 		// A long press due before the event fires first.
 		h.tick(e.Time)
 		if h.cut(v, e.Action == platform.PointerDown, e.Time) {
@@ -848,6 +849,9 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	if h.awaitsFonts(v) { // fonts.go
 		v.stale = true // the frame after the wait draws everything
 		return
+	}
+	if h.takeAhead(v) {
+		t.Frame() // the first frame shows it, without a wait for its fonts
 	}
 	full := false
 	if want := image.Rect(0, 0, phys.X, phys.Y); v.fb == nil || v.fb.Rect != want {

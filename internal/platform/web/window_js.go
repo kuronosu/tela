@@ -93,7 +93,7 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 	w.host.Set("tabIndex", -1)
 	w.pad = element("div", "position", "absolute", "inset", "0",
 		// The app scrolls its content under a finger; two fingers zoom the
-		// page, which nothing in Tela does (WCAG 1.4.4).
+		// page, which nothing in Tela does (WCAG 1.4.4). See sharePage.
 		"touch-action", "pinch-zoom")
 	w.pad.Call("setAttribute", "aria-hidden", "true")
 	w.host.Call("appendChild", w.pad)
@@ -114,6 +114,7 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 		m = w.openFrame()
 	}
 	w.listenInput()
+	w.sharePage()
 	w.text.init(w)
 	w.acc.init(w)
 	b.loop.Add(w)
@@ -156,6 +157,12 @@ func (w *Window) setPresenter(use func(canvas js.Value) (presenter, error)) erro
 	return nil
 }
 
+// redraw has the app present everything again, though nothing changed.
+func (w *Window) redraw() {
+	w.b.loop.Enqueue(w, platform.ConfigureEvent{Metrics: w.Metrics()})
+	w.b.pump()
+}
+
 // TakeCanvas: see platform.CanvasPresenter.
 func (w *Window) TakeCanvas(use func(canvas js.Value) (gone func(), err error)) error {
 	if w.Closed() {
@@ -183,6 +190,7 @@ func (w *Window) observe() {
 		if w.Closed() || !w.visible {
 			return nil
 		}
+		w.sharePage()
 		scale := pixelRatio()
 		es := args[0]
 		e := es.Index(es.Length() - 1)
@@ -283,7 +291,7 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 		return nil
 	}
 	if _, ok := w.pres.(*canvas2D); !ok {
-		_ = w.setPresenter(func(c js.Value) (presenter, error) { return newCanvas2D(c, &w.b.staging), nil })
+		_ = w.setPresenter(func(c js.Value) (presenter, error) { return newCanvas2D(c, &w.b.staging, w.redraw), nil })
 		rects = []image.Rectangle{fb.Rect}
 	}
 	if err := w.pres.present(fb, mergeDamage(slices.Clone(rects))); err != nil {
@@ -378,6 +386,7 @@ func (w *Window) Close() {
 	w.b.loop.Remove(w)
 	w.ls.release()
 	w.ptr.ls.release()
+	w.ptr.touch.release()
 	w.text.release()
 	w.acc.release()
 	if w.pres != nil {

@@ -16,6 +16,9 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/platform/headless"
+	"github.com/kuronosu/tela/internal/testutil/rawwin"
 	"github.com/kuronosu/tela/telatest"
 	"github.com/kuronosu/tela/web"
 )
@@ -318,6 +321,57 @@ func TestQueryEnabledAndInterval(t *testing.T) {
 	s.expectReads(t, 2)
 }
 
+// Nothing is asked every so often for a window that nobody sees (a tab that is
+// not shown, a minimized window), and what it missed is asked for once, as soon
+// as it is seen again.
+func TestQueryIntervalWhileNotSeen(t *testing.T) {
+	t.Parallel()
+	for name, away := range map[string]func(w *headless.Window, on bool){
+		"another tab": (*headless.Window).Suspend,
+		"minimized": func(w *headless.Window, on bool) {
+			if w.Minimize(); !on {
+				w.SetMaximized(false)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := &store{}
+			s.set("milk")
+			b, host, win := rawwin.Mount(t, web.WithFakes(tela.C(func() tela.Node {
+				return Text(show(web.UseQuery(listTodos, filter{}, web.StaleTime(time.Hour), web.RefetchInterval(time.Minute))))
+			}), listTodos.Fake(s.list)), 300, 200, 1, core.Config{})
+			expect := func(reads int32) {
+				t.Helper()
+				// The answers come from goroutines.
+				for end, more := time.Now().Add(5*time.Second), 20; more > 0 && time.Now().Before(end); {
+					if time.Sleep(time.Millisecond); s.reads.Load() >= reads {
+						more--
+					}
+					rawwin.Settle(b, host)
+				}
+				s.expectReads(t, reads)
+			}
+			expect(1)
+			rawwin.Hold(b, host, 61*time.Second)
+			expect(2)
+			away(win, true)
+			for range 5 {
+				rawwin.Hold(b, host, time.Minute)
+				expect(2)
+			}
+			away(win, false)
+			expect(3)
+			away(win, true)
+			rawwin.Hold(b, host, time.Second)
+			away(win, false)
+			expect(3) // it missed nothing
+			rawwin.Hold(b, host, time.Minute)
+			expect(4)
+		})
+	}
+}
+
 // Coming back to the window asks again for what is not up to date.
 func TestQueryOnFocus(t *testing.T) {
 	t.Parallel()
@@ -369,6 +423,58 @@ func TestInvalidate(t *testing.T) {
 	app.Click(telatest.ByRole("button", "Elsewhere"))
 	app.ExpectText("<bread>")
 	s.expectReads(t, 3)
+}
+
+// The page may have the answer of a list that the program does not show at
+// first, such as one in a panel this user keeps closed: a change makes it old.
+func TestInvalidateTheAnswersOfThePage(t *testing.T) {
+	for _, opt := range []web.MutationOption{web.Invalidates(pageList), web.Resets(pageList), web.Resets()} {
+		pageMu.Lock()
+		pageItems = []string{"milk"}
+		pageMu.Unlock()
+		open := true
+		app := tela.App{Title: "Lists", Root: tela.C(func() tela.Node {
+			shown, setShown := tela.UseState(open)
+			add := web.UseMutation(pageAdd, opt)
+			return Div(Button(OnClick(func() { add.Mutate("eggs") }), Text("Add")),
+				Button(OnClick(tela.Toggle(setShown)), Text("Toggle")),
+				If(shown, tela.C(func() tela.Node { return Text(show(web.UseQuery(pageList, web.None{}))) })))
+		})}
+		page := telatest.OpenPage(t, web.Handler(web.Pages(app)), "/")
+		page.ExpectText("<milk>")
+		for _, change := range []bool{false, true} {
+			open = false
+			a := page.Start(app)
+			want := "<milk>"
+			if change {
+				a.Click(telatest.ByRole("button", "Add"))
+				want = "<milk eggs>"
+			}
+			a.Click(telatest.ByRole("button", "Toggle"))
+			a.ExpectText(want)
+		}
+	}
+}
+
+var (
+	pageList  = web.Query[web.None, []string]("test.pagelist")
+	pageAdd   = web.Mutation[string, web.None]("test.pageadd")
+	pageMu    sync.Mutex
+	pageItems []string
+)
+
+func init() {
+	pageList.Handle(func(context.Context, web.None) ([]string, error) {
+		pageMu.Lock()
+		defer pageMu.Unlock()
+		return slices.Clone(pageItems), nil
+	})
+	pageAdd.Handle(func(_ context.Context, s string) (web.None, error) {
+		pageMu.Lock()
+		defer pageMu.Unlock()
+		pageItems = append(pageItems, s)
+		return web.None{}, nil
+	})
 }
 
 // Resets forgets what the last user saw at once; Invalidates shows it until the

@@ -10,14 +10,26 @@ import (
 // pointers is the pointer input of a window.
 type pointers struct {
 	ls listeners // of Window.pad
-	// buttons are the ones held by the mouse, or the pen: the DOM sends
-	// pointerdown for the first only, and pointermove for the others.
+	// buttons are the ones held by a pointer that was pressed here: the DOM
+	// sends pointerdown for the first only, and pointermove for the others.
+	// Those of a pointer that is not in it were pressed somewhere else in the
+	// page, and are not the app's until they are released.
 	buttons map[int]platform.Buttons
 	shown   platform.Cursor
-	// caption is a press in a caption or resize region: the frame's.
+	// caption is a press in a caption or resize region, by the pointer
+	// captionID: the frame's.
 	caption   bool
+	captionID int
 	captionAt platform.Point
 	sideUsed  bool
+	// shares: a finger may scroll the page; touch then follows the last one
+	// pressed, finger, from fingerAt in the page's window. ours says that the
+	// app has it.
+	shares   bool
+	touch    listeners
+	finger   platform.PointerID
+	fingerAt platform.Point
+	ours     bool
 }
 
 // listenInput follows the window's input.
@@ -58,7 +70,7 @@ func (w *Window) listenPointer() {
 	p.ls.on(c, "pointercancel", func(e js.Value) {
 		delete(p.buttons, e.Get("pointerId").Int())
 		w.f.end()
-		if p.caption {
+		if p.captionOf(e) {
 			p.caption = false
 			return
 		}
@@ -71,7 +83,7 @@ func (w *Window) listenPointer() {
 		if e.Get("pointerType").String() == "touch" {
 			return
 		}
-		w.pointer(e, platform.PointerEnter, platform.ButtonNone, domButtons(e))
+		w.pointer(e, platform.PointerEnter, platform.ButtonNone, p.buttons[e.Get("pointerId").Int()]&domButtons(e))
 		w.b.pump()
 	})
 	p.ls.on(c, "pointerleave", func(e js.Value) {
@@ -133,11 +145,23 @@ func (w *Window) pointer(e js.Value, a platform.PointerAction, b platform.Pointe
 	w.b.loop.QueuePointer(w, ev)
 }
 
+// captionOf reports whether e's pointer has a press in a caption region.
+func (p *pointers) captionOf(e js.Value) bool {
+	return p.caption && p.captionID == e.Get("pointerId").Int()
+}
+
 func (w *Window) pointerDown(e js.Value) {
 	p := &w.ptr
 	id := e.Get("pointerId").Int()
+	if p.captionOf(e) {
+		w.endCaption()
+	}
 	btn, held := domButton(e.Get("button").Int()), domButtons(e)
 	at := eventPoint(e, "offsetX", "offsetY")
+	if e.Get("pointerType").String() == "touch" {
+		p.finger, p.fingerAt, p.ours = platform.PointerID(id), eventPoint(e, "clientX", "clientY"), false
+		w.sharePage()
+	}
 	w.takeFocus()
 	if w.framePress(e, at, btn) {
 		w.b.pump()
@@ -152,12 +176,18 @@ func (w *Window) pointerDown(e js.Value) {
 
 func (w *Window) pointerMove(e js.Value) {
 	p := &w.ptr
-	if p.caption {
-		w.f.dragTo(e)
-		return
-	}
 	id, held := e.Get("pointerId").Int(), domButtons(e)
-	was := p.buttons[id]
+	if p.captionOf(e) {
+		if held != 0 {
+			w.f.dragTo(e)
+			return
+		}
+		w.endCaption()
+	}
+	was, ours := p.buttons[id]
+	if !ours {
+		held = 0
+	}
 	if was == held {
 		if held == 0 {
 			w.showCursor(w.cursorAt(eventPoint(e, "offsetX", "offsetY")))
@@ -185,7 +215,7 @@ func (w *Window) pointerMove(e js.Value) {
 func (w *Window) pointerUp(e js.Value) {
 	p := &w.ptr
 	id := e.Get("pointerId").Int()
-	if p.caption {
+	if p.captionOf(e) {
 		p.caption = false
 		at := eventPoint(e, "offsetX", "offsetY")
 		if w.f != nil {
@@ -211,6 +241,45 @@ func (w *Window) pointerUp(e js.Value) {
 	}
 }
 
+// sharePage has a finger scroll the page where the app has no use for it, if
+// there is anything to scroll around the app. It is called when that may have
+// changed: the browser reads touch-action before it tells of a press, so what
+// is found at one is for the next.
+func (w *Window) sharePage() {
+	p := &w.ptr
+	scrolls := w.b.page.scrolls()
+	if scrolls == p.shares {
+		return
+	}
+	p.shares = scrolls
+	if scrolls {
+		setCSS(w.pad, "touch-action", "manipulation")
+		p.touch.on(w.pad, "touchmove", w.touchMove)
+	} else {
+		setCSS(w.pad, "touch-action", "pinch-zoom")
+		p.touch.release()
+	}
+}
+
+// touchMove keeps a finger from scrolling the page when the app has a use for
+// it. Two fingers are the page's.
+func (w *Window) touchMove(e js.Value) {
+	p := &w.ptr
+	fingers := e.Get("touches")
+	if fingers.Length() != 1 {
+		return
+	}
+	if !p.ours {
+		at := eventPoint(fingers.Index(0), "clientX", "clientY")
+		r, ok := w.b.handler.(InputReporter)
+		p.ours = !ok || p.caption && w.f != nil ||
+			r.TouchUsed(w, p.finger, platform.Point{X: at.X - p.fingerAt.X, Y: at.Y - p.fingerAt.Y})
+	}
+	if p.ours {
+		e.Call("preventDefault")
+	}
+}
+
 // framePress takes a press that is the window's frame's: in a caption or
 // resize region of the app, or on the edge of a frameless window.
 func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerButton) bool {
@@ -220,7 +289,9 @@ func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerB
 	if edge == 0 && kind != platform.HitCaption || edge != 0 && btn != platform.ButtonPrimary {
 		return false
 	}
-	p.caption, p.captionAt = true, at
+	p.caption, p.captionID, p.captionAt = true, e.Get("pointerId").Int(), at
+	// So that the release is known wherever it is.
+	_ = try(func() { w.pad.Call("setPointerCapture", p.captionID) })
 	if btn != platform.ButtonPrimary {
 		return true
 	}
@@ -235,6 +306,12 @@ func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerB
 	}
 	w.f.startDrag(e, w.pad, edge)
 	return true
+}
+
+// endCaption forgets a press in a caption region whose release never came.
+func (w *Window) endCaption() {
+	w.ptr.caption = false
+	w.f.end()
 }
 
 // resizeEdge returns the edge a press at p resizes, 0 for none: the band of

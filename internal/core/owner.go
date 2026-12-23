@@ -32,6 +32,12 @@ func (o Owner) OnWindowState(f func(WindowState)) (stop func()) {
 	return addListener(&o.t.onState, &Ref[func(WindowState)]{Current: f})
 }
 
+// Paused reports whether nobody sees the component's window, which then gets no
+// frames: it is hidden or minimized, or in a tab or on a workspace that is not
+// shown (paused.go). OnWindowState tells when that changes, but for the window
+// of a parent that is minimized. UI thread only.
+func (o Owner) Paused() bool { return o.t.wv != nil && o.t.wv.paused() }
+
 // Post runs f on the UI thread, in order with the state updates.
 func (o Owner) Post(f func()) { o.t.enqueue(update{post: f}) }
 

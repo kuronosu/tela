@@ -76,6 +76,9 @@ func (a *address) sync(h history) {
 	for first < len(old) && first < len(h.Entries) && old[first] == h.Entries[first] {
 		first++
 	}
+	if n := len(h.Entries); first == n && n < len(old) && n > 1 {
+		first-- // the last one again, which drops what the page has after it
+	}
 	switch {
 	case first == len(h.Entries):
 		move(h.Index)
@@ -84,7 +87,8 @@ func (a *address) sync(h history) {
 		a.page.Replace(h.Entries[first])
 		move(h.Index)
 	default:
-		if first == i || first == 0 {
+		// A push drops what the page has after it, a Replace does not.
+		if rest := h.Entries[first:]; first == 0 || first == i && (len(rest) > 1 || i == len(old)-1) {
 			move(first)
 			a.page.Replace(h.Entries[first])
 			first++

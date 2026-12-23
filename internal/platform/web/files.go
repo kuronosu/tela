@@ -1,6 +1,8 @@
 package web
 
 import (
+	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -54,6 +56,21 @@ func saveName(opts platform.FileDialogOptions) string {
 		}
 	}
 	return "untitled"
+}
+
+// distinct gives the files of a drop or a paste, of which several may have one
+// name, names of their own: the second a.txt is a-2.txt.
+func distinct(names []string) []string {
+	out := make([]string, len(names))
+	used := map[string]bool{}
+	for i, name := range names {
+		ext := filepath.Ext(name)
+		for n := 2; used[name]; n++ {
+			name = fmt.Sprintf("%s-%d%s", strings.TrimSuffix(names[i], ext), n, ext)
+		}
+		used[name], out[i] = true, name
+	}
+	return out
 }
 
 // dragTypes are the types of a DataTransfer: "Files" is a list of paths.

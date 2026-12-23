@@ -60,8 +60,9 @@ func StaleTime(d time.Duration) QueryOption { return func(o *queryOptions) { o.s
 // to another query. IsPending is true meanwhile, IsFetching is not.
 func Enabled(on bool) QueryOption { return func(o *queryOptions) { o.off = !on } }
 
-// RefetchInterval asks again every d, while the window is not hidden or
-// minimized. For what changes all the time, a [Stream] costs less.
+// RefetchInterval asks again every d while the window can be seen: not while it
+// is hidden or minimized, or its tab is not the one shown, and then once when it
+// is seen again. For what changes all the time, a [Stream] costs less.
 func RefetchInterval(d time.Duration) QueryOption {
 	return func(o *queryOptions) { o.interval = d }
 }
@@ -142,9 +143,21 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 			e.fetch(shown)
 		}
 	}
+	interval := o.interval
+	if o.off {
+		interval = 0
+	}
+	view.ask = func() {
+		if view.missed = owner.Paused(); !view.missed && interval > 0 {
+			e.fetch(due)
+		}
+	}
 	tela.UseMount(func() func() {
 		focused := win.State().Focused
 		return owner.OnWindowState(func(s tela.WindowState) {
+			if view.missed {
+				view.ask()
+			}
 			if s.Focused && !focused && view.left {
 				view.back()
 			}
@@ -152,15 +165,7 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 			focused = s.Focused
 		})
 	})
-	interval := o.interval
-	if o.off {
-		interval = 0
-	}
-	tela.UseInterval(interval, func() {
-		if s := win.State(); !s.Hidden && !s.Minimized {
-			e.fetch(due)
-		}
-	})
+	tela.UseInterval(interval, view.ask)
 
 	previous := tela.UseRef(previousData[Resp]{})
 	core.QuietHooks(false)

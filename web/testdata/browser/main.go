@@ -14,6 +14,10 @@ import (
 	"syscall/js"
 	"time"
 
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/platform/headless"
 	"github.com/kuronosu/tela/web"
 )
 
@@ -116,4 +120,25 @@ func main() {
 	_, err = queryAnswers.Call(ctx, ask{})
 	say("another path", errors.Is(err, web.Unimplemented))
 	say("in the browser", web.InBrowser)
+
+	// A call in an app's effect, which no browser would answer.
+	web.SetServer(base)
+	screen := headless.New(headless.Options{})
+	host, err := core.NewHost(screen, core.Options{Config: core.Config{Dev: true}, Root: core.Component(func() core.Node {
+		tela.UseMount(func() func() {
+			defer func() { say("in an effect", recover()) }()
+			n, err := queryAnswers.Call(ctx, ask{"note", 7})
+			say("in an effect", "answered", n.ID, err)
+			return nil
+		})
+		return h.Div()
+	})})
+	if err != nil {
+		say("app", err)
+		return
+	}
+	defer host.Tree().ReceivePosts()() // as tela.Run does
+	screen.Drain(host)
+	screen.Advance(screen.FrameInterval())
+	screen.Drain(host)
 }

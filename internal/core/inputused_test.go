@@ -2,6 +2,7 @@ package core
 
 import (
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -91,4 +92,62 @@ func TestTabLeavesTheWindow(t *testing.T) {
 	step(false, "b", true)
 	x.h.FocusLeft(x.w)
 	step(false, "a", true)
+}
+
+// TestTouchUsed: which fingers the page around the window may not scroll
+// with.
+func TestTouchUsed(t *testing.T) {
+	nop := func(PointerEvent) {}
+	row := func(key string, args ...Child) Node {
+		return div(append([]Child{Key(key), Class("h-10 w-full shrink-0")}, args...)...)
+	}
+	x := newScrollHost(t, div(Class("flex h-full flex-col"),
+		row("plain"),
+		row("click", On("click", func(MouseEvent) {}), On("pointerdown", nop), On("pointermove", nop)), // aria's press
+		row("hover", On("pointermove", nop)),
+		row("follow", On("pointerdown", nop), On("pointermove", nop)),
+		row("drag", On("drag", func(DragEvent) {})),
+		div(Key("list"), Class("h-20 w-full shrink-0 overflow-y-auto"), div(Class("h-[500px]"))),
+		div(Key("short"), Class("h-10 w-full shrink-0 overflow-y-auto"), div(Class("h-5"))),
+		div(Key("wide"), Class("h-10 w-full shrink-0 overflow-x-auto"), div(Class("h-5 w-[900px]"))),
+		div(Key("ends"), Class("h-10 w-full shrink-0 overflow-y-auto overscroll-contain"), div(Class("h-[500px]")))),
+		300, 600, Config{})
+	up, down, left, right := platform.Point{X: 2, Y: -20}, platform.Point{X: 2, Y: 20}, platform.Point{X: -20, Y: 2}, platform.Point{X: 20, Y: 2}
+	for _, tc := range []struct {
+		key  string
+		want [4]bool // up, down, left, right
+	}{
+		{"plain", [4]bool{}},
+		{"click", [4]bool{}},
+		{"hover", [4]bool{}},
+		{"follow", [4]bool{true, true, true, true}},
+		{"drag", [4]bool{true, true, true, true}},
+		{"list", [4]bool{true, false, false, false}}, // it is at its start
+		{"short", [4]bool{}},
+		{"wide", [4]bool{false, false, true, false}},
+		{"ends", [4]bool{true, true, true, true}},
+	} {
+		at := mustFind(t, x.tree(), tc.key).Rect
+		e := ptr(platform.PointerDown, at.X0+10, at.Y0+10, platform.ButtonPrimary, platform.ButtonPrimary.Mask())
+		e.Kind, e.ID = platform.PointerTouch, 7
+		x.send(e)
+		for i, d := range []platform.Point{up, down, left, right} {
+			if got := x.h.TouchUsed(x.w, 7, d); got != tc.want[i] {
+				t.Errorf("%s, a finger moved by %v: used %v, want %v", tc.key, d, got, tc.want[i])
+			}
+		}
+		if tc.key == "list" { // its pan wins, and there is nothing above
+			x.b.Advance(10 * time.Millisecond)
+			e.Action, e.Pos.Y = platform.PointerMove, e.Pos.Y+30
+			x.send(e)
+			if x.h.TouchUsed(x.w, 7, platform.Point{Y: 30}) {
+				t.Error("a list at its start uses a finger that goes down")
+			}
+		}
+		if x.h.TouchUsed(x.w, 7, platform.Point{}) || x.h.TouchUsed(x.w, 8, up) {
+			t.Errorf("%s: a finger that did not move, or is not there, is used", tc.key)
+		}
+		e.Action, e.Buttons = platform.PointerUp, 0
+		x.send(e)
+	}
 }

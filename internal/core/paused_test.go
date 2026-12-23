@@ -168,6 +168,30 @@ func TestSuspendedWindowCommits(t *testing.T) {
 	expectFullRender(t, main, x.h.Tree())
 }
 
+// A hook of another package (web's RefetchInterval) hears that nobody sees its
+// window, and that somebody does again.
+func TestOwnerPaused(t *testing.T) {
+	var o Owner
+	x := newWinHarness(t, Options{Window: WindowSpec{Title: "Main"}, Root: Component(func() Node {
+		o = CurrentOwner()
+		return div()
+	})})
+	main := x.windows()[0]
+	var heard []bool
+	defer o.OnWindowState(func(WindowState) { heard = append(heard, o.Paused()) })()
+	for _, on := range []bool{true, false} {
+		heard = nil
+		main.Suspend(on)
+		x.drain()
+		if o.Paused() != on || !slices.Contains(heard, on) {
+			t.Errorf("suspended %v: Paused is %v, and was %v as the state changed", on, o.Paused(), heard)
+		}
+	}
+	if (Owner{t: NewTree(Config{})}).Paused() {
+		t.Error("a tree without a window is paused")
+	}
+}
+
 // A window whose parent is minimized counts as one without frames
 // (Windows hides owned windows with their owner).
 func TestChildOfMinimizedWindowIsPaused(t *testing.T) {

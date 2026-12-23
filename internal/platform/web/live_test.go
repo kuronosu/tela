@@ -83,14 +83,14 @@ WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => 
 
 func TestLiveConformance(t *testing.T) {
 	live(t)
-	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=TestConformance"]`)
+	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=TestConformance|TestReleases"]`)
 	p := chromium.Launch(t, chromium.Options{})
 	p.Open(chromium.Serve(t, files, index))
 	p.Wait("window.exitCode !== undefined", 90*time.Second)
 	out := strings.Join(p.Console(), "\n")
 	var code int
 	p.Eval("window.exitCode", &code)
-	if code != 0 || !strings.Contains(out, "--- PASS: TestConformance") {
+	if code != 0 || !strings.Contains(out, "--- PASS: TestConformance") || !strings.Contains(out, "--- PASS: TestReleases") {
 		t.Errorf("exit code %d\n%s\n%q", code, out, p.Errors())
 	}
 	t.Log(out)
@@ -242,6 +242,73 @@ func TestLivePointer(t *testing.T) {
 	a.Wheel(x, y, 0, 60, chromium.Ctrl) // the browser's zoom
 	a.wait("wheels.length == 1")
 	a.expect("wheels.join()", "false")
+}
+
+// launchEmbedded opens the app in a page with other content above it.
+func launchEmbedded(t *testing.T, o chromium.Options, head string, height int) app {
+	t.Helper()
+	files, index := sitePage(t, testApp(t), head, fmt.Sprintf(`<p style="height:60px;margin:0">text of the page around the app</p><div id="tela" style="height:%dpx"></div><p style="height:2000px">more</p>`, height), `["app"]`)
+	p := chromium.Launch(t, o)
+	p.Open(chromium.Serve(t, files, index))
+	a := app{Page: p, t: t}
+	a.ready()
+	return a
+}
+
+// A press in the app's own title bar is over wherever its button goes up,
+// also outside the app, and also when the page never hears of it.
+func TestLiveCaptionReleasedOutside(t *testing.T) {
+	for name, head := range map[string]string{
+		"captured": "",
+		"unknown":  "<script>Element.prototype.setPointerCapture = () => { throw new Error('no') }</script>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := launchEmbedded(t, chromium.Options{}, head, 500)
+			x, y := a.at("caption")
+			px, py := a.at("pad")
+			a.Move(x, y)
+			a.Down(x, y, "left")
+			a.Move(x, 40)
+			a.Move(x, 20)
+			a.Up(x, 20, "left")
+			a.log()
+			a.Click(px, py)
+			if got := a.log(); len(got) != 2 || !strings.HasPrefix(got[0], "down mouse 1") || !strings.HasPrefix(got[1], "up mouse 1") {
+				t.Errorf("a click after it is %q", got)
+			}
+			a.click("Count 0")
+			a.expect("state.count", "1")
+		})
+	}
+}
+
+// A button pressed on the page around the app is not the app's: it selects
+// the page's text over it, and its release activates nothing.
+func TestLivePressOutside(t *testing.T) {
+	a := launchEmbedded(t, chromium.Options{}, "", 500)
+	px, py := a.at("pad")
+	bx, by := a.at("Count 0")
+	a.log()
+	drag := func(x, y float64) {
+		a.Move(50, 20)
+		a.Down(50, 20, "left")
+		a.Move(150, 40)
+		a.Move(x-5, y)
+		a.Move(x, y)
+	}
+	drag(px, py)
+	a.Down(px, py, "right") // with another button too
+	a.Up(px, py, "right")
+	a.Up(px, py, "left")
+	drag(bx, by)
+	a.Up(bx, by, "left")
+	time.Sleep(accessDelayForTests)
+	if got := a.log(); len(got) > 0 {
+		t.Errorf("the app got %q", got)
+	}
+	a.expect("state.count", "0")
+	a.Click(bx, by) // from here on they are its own
+	a.expect("state.count", "1")
 }
 
 func TestLiveKeysAndText(t *testing.T) {
@@ -444,6 +511,58 @@ func (a app) tap(name string) {
 	x, y := a.at(name)
 	a.Touch("touchStart", [2]float64{x, y})
 	a.Touch("touchEnd")
+}
+
+// In a page with more than the app, a finger scrolls the page where nothing
+// in the app scrolls or follows it.
+func TestLiveTouchEmbedded(t *testing.T) {
+	a := launchEmbedded(t, chromium.Options{Width: 800, Height: 700, Scale: 2, Mobile: true}, "", 500)
+	const start = 50 // of the page, so that it can scroll both ways
+	swipe := func(name string, dx, dy float64) (page, list float64) {
+		t.Helper()
+		a.Eval(fmt.Sprintf("scrollTo(0, %d)", start), nil)
+		time.Sleep(100 * time.Millisecond)
+		x, y := a.at(name)
+		var before, after float64
+		a.Eval("state.scroll ?? 0", &before)
+		a.log()
+		a.Touch("touchStart", [2]float64{x, y})
+		for i := 1.0; i <= 12; i++ {
+			a.Touch("touchMove", [2]float64{x + i*dx, y + i*dy})
+			time.Sleep(8 * time.Millisecond)
+		}
+		a.Touch("touchEnd")
+		time.Sleep(600 * time.Millisecond)
+		a.Eval("scrollY", &page)
+		a.Eval("state.scroll ?? 0", &after)
+		return page - start, after - before
+	}
+	if page, _ := swipe("caption", 0, -8); page < 40 {
+		t.Errorf("a finger on the app's title bar scrolled the page by %.0f", page)
+	}
+	if page, _ := swipe("Count 0", 0, -8); page < 40 {
+		t.Errorf("a finger on a button scrolled the page by %.0f", page)
+	}
+	a.expect("state.count", "0")
+	if page, list := swipe("rows", 0, 8); page != -start || list != 0 {
+		t.Errorf("a finger that goes down on a list at its start scrolled the page by %.0f, the list by %.0f", page, list)
+	}
+	if page, list := swipe("rows", 0, -8); page != 0 || list < 40 {
+		t.Errorf("a finger on a list scrolled the page by %.0f, the list by %.0f", page, list)
+	}
+	page, _ := swipe("pad", 0, -8)
+	if got := a.log(); page != 0 || len(got) < 5 || !strings.HasPrefix(got[len(got)-1], "up touch") {
+		t.Errorf("a finger on what follows it scrolled the page by %.0f and gave %q", page, got)
+	}
+	// Once the page has nothing to scroll, the finger is the app's.
+	a.Eval("document.body.style.overflow = 'hidden'", nil)
+	x, y := a.at("caption")
+	a.Touch("touchStart", [2]float64{x, y})
+	a.Touch("touchEnd")
+	a.expect(`document.querySelector("#tela-root canvas").parentElement.style.touchAction`, "pinch-zoom")
+	if es := a.Errors(); len(es) > 0 {
+		t.Errorf("the page threw %q", es)
+	}
 }
 
 func TestLiveAccessibility(t *testing.T) {

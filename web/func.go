@@ -83,7 +83,8 @@ func MaxRequest(bytes int64) FuncOption { return func(f *decl) { f.maxRequest = 
 // server did, without asking again. By default it asks every time, and a server
 // answers that nothing changed with a few bytes (an ETag). It is the user's own
 // cache, never one that several users share. A [QueryFunc.Invalidate] and a
-// Refetch go to the server regardless.
+// Refetch go to the server regardless; a page that is loaded again knows of
+// neither, and may show an answer of up to d ago.
 func MaxAge(d time.Duration) FuncOption {
 	return func(f *decl) {
 		if f.kind != kindQuery {
@@ -230,7 +231,9 @@ func (f *QueryFunc[Req, Resp]) Handle(h func(ctx context.Context, req Req) (Resp
 // process, and an error is an [*Error] (or the ctx's own, when it ended).
 //
 // It waits, so call it on a goroutine: in a tela.UseAsync or a tela.UseGo,
-// whose ctx it takes, or in another handler. Most screens use [UseQuery].
+// whose ctx it takes, or in another handler. On the UI thread (OnClick, an
+// effect) it freezes a window and ends the program in a browser, which has the
+// answer for after that; dev mode panics there. Most screens use [UseQuery].
 func (f *QueryFunc[Req, Resp]) Call(ctx context.Context, req Req) (resp Resp, err error) {
 	err = f.d.call(ctx, &req, &resp, false)
 	return resp, err

@@ -26,13 +26,17 @@ type cache struct {
 	page map[string]answer
 	born time.Duration
 	old  bool
+	// changed is when a function was last invalidated or reset, by name, "" for
+	// all of them. The browser may have answers from before it that no entry has:
+	// of a screen that is not shown any more, or of before the page was loaded.
+	changed map[string]time.Duration
 }
 
 type cacheKey struct{}
 
 func cacheOf(o core.Owner) *cache {
 	return o.Shared(cacheKey{}, func() any {
-		c := &cache{o: o.Main(), entries: map[string]*entry{}, born: o.Now()}
+		c := &cache{o: o.Main(), entries: map[string]*entry{}, born: o.Now(), changed: map[string]time.Duration{}}
 		var data []byte
 		data, c.old = pageData(o)
 		c.page = readAnswers(data)
@@ -73,6 +77,8 @@ type viewer struct {
 	off     bool   // not Enabled: it shows the answer and never asks for it
 	back    func() // asks again, when its window has the focus back
 	left    bool   // the window lost the focus once
+	ask     func() // asks again: the interval passed
+	missed  bool   // it passed while nobody saw the window
 }
 
 // layer is an optimistic change to an entry, until the server's answer has it.
@@ -88,6 +94,7 @@ func (c *cache) entry(d *decl, body []byte, decode func([]byte) (any, error)) *e
 	if e == nil || e.old() {
 		c.sweep()
 		e = &entry{c: c, d: d, key: key, body: body, decode: decode, uses: map[*viewer]struct{}{}, unusedSince: c.o.Now()}
+		e.invalid = c.changedWithin(d.name, d.maxAge) || c.changedWithin("", d.maxAge)
 		c.entries[key] = e
 		if ctx, ok := c.o.Markup(); ok || c.page != nil {
 			if c.o.Now()-c.born > pageFresh {
@@ -109,7 +116,15 @@ func (e *entry) old() bool {
 	return len(e.uses) == 0 && e.cancel == nil && e.c.o.Now()-e.unusedSince > keepUnused
 }
 
+// changedWithin reports whether name was invalidated less than age ago.
+func (c *cache) changedWithin(name string, age time.Duration) bool {
+	at, ok := c.changed[name]
+	return ok && c.o.Now()-at < age
+}
+
 func (c *cache) invalidate(name string) {
+	c.changed[name] = c.o.Now()
+	maps.DeleteFunc(c.page, func(_ string, a answer) bool { return a.Name == name })
 	for _, e := range c.entries {
 		if e.d.name == name {
 			e.invalid = true
@@ -126,6 +141,12 @@ func (c *cache) invalidate(name string) {
 func (c *cache) reset(queries []AnyQuery) {
 	c.resets++
 	c.page = nil
+	for _, q := range queries {
+		c.changed[q.query().name] = c.o.Now()
+	}
+	if len(queries) == 0 {
+		c.changed[""] = c.o.Now()
+	}
 	for k, e := range c.entries {
 		if len(queries) > 0 && !slices.ContainsFunc(queries, func(q AnyQuery) bool { return q.query() == e.d }) {
 			continue
