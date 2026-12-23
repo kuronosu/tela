@@ -90,6 +90,7 @@ missing: 404 false <nil>
 unreachable: true
 another path: true
 in the browser: true
+in an effect: web: a request to ` + s.URL + `/app/_tela/fn/test.query on the UI thread (a handler, an effect or a build) waits for ever in a browser, which answers when that has returned: use web.UseQuery or web.UseMutation, or call it in a tela.UseGo, a tela.UseAsync or a goroutine
 `
 	if string(out) != want {
 		t.Errorf("the browser's program printed\n%s\nand not\n%s", out, want)

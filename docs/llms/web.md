@@ -125,7 +125,7 @@ func cmpOr(a, b string) string {
 
 - **`UseQuery` options:** `StaleTime(d)` (default 0: asks again on mount and when the window or tab gets the focus back, showing what it has meanwhile), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()` for pages and search. Results: `Data`, `Err` (Data stays), `IsPending` (nothing yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
 - **`UseMutation` options:** `Invalidates(queries...)`; `Resets()` for signing in and out, which forgets every answer at once (`Invalidates` shows the last user's until the new ones come); `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows the change at once and takes it back on failure (copy `old`, do not write to it).
-- **Without a hook:** `ListNotes.Call(ctx, f)` waits, so call it in a `UseGo`, a `UseAsync` or a goroutine.
+- **Without a hook:** `ListNotes.Call(ctx, f)` waits, so call it in a `UseGo`, a `UseAsync` or a goroutine, never directly in an `OnClick` or an effect: a browser's program ends there (dev mode panics and says so).
 
 **Where a call goes:** the page's server in a browser; the handler itself in a program that has it (a desktop app with its own backend, a test); the server of `web.SetServer("https://notes.example.com")`, called in `main`, for a desktop client. Values cross as JSON on every way: exported fields only.
 
