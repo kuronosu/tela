@@ -28,8 +28,8 @@ type gridItem struct {
 	colIdx, rowIdx lineSpan
 
 	// alignSelf and justifySelf are the item's alignment, the container's
-	// align-items and justify-items when auto, stretch when both are
-	// normal.
+	// align-items and justify-items when auto; when both are normal,
+	// stretch, or start for an image.
 	alignSelf, justifySelf Align
 
 	// baseline is the first baseline (from the top of the margin box) of
@@ -58,13 +58,15 @@ func newGridItem(c gridChild, col, row lineSpan, alignItems, justifyItems Align)
 	if j == AlignNormal {
 		j = justifyItems
 	}
-	if c.st.Replaced { // an image is not stretched (selfAlignment)
-		if a == AlignNormal {
-			a = AlignStart
-		}
-		if j == AlignNormal {
-			j = AlignStart
-		}
+	normal := AlignStretch
+	if c.st.Replaced {
+		normal = AlignStart // an image is not stretched (selfAlignment)
+	}
+	if a == AlignNormal {
+		a = normal
+	}
+	if j == AlignNormal {
+		j = normal
 	}
 	return gridItem{node: c.node, st: c.st, order: c.index, col: col, row: row, alignSelf: a, justifySelf: j}
 }
@@ -161,9 +163,14 @@ func (it *gridItem) margins(width opt) size {
 // knownDimensions returns the known dimensions passed when measuring the
 // item: its size styles, the stretched size of the grid area where it
 // stretches, clamped by its min and max sizes.
-func (it *gridItem) knownDimensions(area optSize) optSize {
+func (e *Engine) knownDimensions(it *gridItem, area optSize) optSize {
 	st := it.st
 	margins := it.margins(area.w)
+	if st.Replaced {
+		pb := st.Padding.resolveOrZero(area.w).add(st.Border.resolveOrZero(area.w)).sum()
+		x, y := gridReplacedAxes(st, area.maybeSubF(margins), it.justifySelf, it.alignSelf)
+		return e.replacedSize(it.node, st, pb, area, x, y).opts()
+	}
 	ratio := st.aspectRatio()
 	inherent := st.size().resolve(area).applyAspectRatio(ratio)
 	minSize := st.minSize().resolve(area).applyAspectRatio(ratio)
@@ -198,6 +205,15 @@ func (it *gridItem) knownDimensions(area optSize) optSize {
 		}
 	}
 	return k.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
+}
+
+// gridReplacedAxes returns what a grid area with avail for its border box
+// sets of the axes of an image: justify and align are its alignment, which
+// stretches it only when asked for (selfAlignment).
+func gridReplacedAxes(st *Style, avail optSize, justify, align Align) (x, y replacedAxis) {
+	m := st.Margin
+	return replacedAxis{avail: avail.w.maxF(0), stretch: justify.keyword() == AlignStretch && !m.Left.isAutoMargin() && !m.Right.isAutoMargin()},
+		replacedAxis{avail: avail.h.maxF(0), stretch: align.keyword() == AlignStretch && !m.Top.isAutoMargin() && !m.Bottom.isAutoMargin()}
 }
 
 // gridAreaSize returns the size of the item's grid area as far as it is
@@ -247,7 +263,7 @@ func (e *Engine) measureGridItem(n Node, it *gridItem, a axis, area, avail optSi
 	as = it.keywordAdjustedAvail(area, as)
 	v := e.child(n, it.node, input{
 		run: computeSize, sizing: inherentSize, axis: axisRequest(a),
-		known: it.knownDimensions(area), knownDefinite: boolSize{true, true},
+		known: e.knownDimensions(it, area), knownDefinite: boolSize{true, true},
 		parent: area, avail: as,
 	}).size.get(a)
 	if a == horizontal {
@@ -289,6 +305,9 @@ func (it *gridItem) keywordAdjustedAvail(area optSize, as availSize) availSize {
 func (e *Engine) minimumContribution(n Node, it *gridItem, a axis, tracks []gridTrack, area, inner optSize) float32 {
 	st := it.st
 	ratio := st.aspectRatio()
+	if st.Replaced {
+		ratio = none // its size is its content's (knownDimensions)
+	}
 	if v := st.size().resolve(area).applyAspectRatio(ratio).get(a); v.ok {
 		if a == horizontal {
 			return st.contribution(v.v, it.inlinePB(), MinContentConstraint)

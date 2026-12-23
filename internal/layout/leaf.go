@@ -7,6 +7,9 @@ package layout
 // its size styles or, where they are auto, from Measure (Taffy's
 // compute_leaf_layout).
 func (e *Engine) leaf(n Node, st *Style, in input) output {
+	if st.Replaced {
+		return e.leafReplaced(n, st, in)
+	}
 	return e.leafMeasure(n, st, in, func(known optSize, avail availSize) measured {
 		return e.measure(n, known, avail, in.run == performLayout)
 	})
@@ -94,8 +97,6 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		// is one anonymous item.
 		mc := measure(optSize{}, availSize{MaxContentConstraint, ah})
 		sz.h = fmax(ratioMin.v, fclampOpt(mc.h+cbi.vsum(), nodeMin.h, nodeMax.h))
-	case st.Replaced && ratio.ok && !nodeSize.w.ok && !nodeSize.h.ok && m.w > 0 && m.h > 0:
-		sz = replacedSize(m, ratio.v, cbi.sum(), st.minSize().resolve(parent), nodeMax)
 	case ratioMin.ok:
 		sz.h = fmax(sz.h, ratioMin.v)
 	case ratio.ok && !nodeSize.h.ok:
@@ -125,38 +126,6 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		last = some(border.t + padding.t + m.last)
 	}
 	return output{size: sz, overflow: of, firstBaseline: baseline, lastBaseline: last}
-}
-
-// replacedSize is the border box of a replaced element, an image, whose width
-// and height are both auto: its natural size, with what a min or max size
-// takes from one axis taken from the other too, so that it keeps its ratio
-// unless both axes are constrained against it (the table of CSS 2.1 section
-// 10.4). A ratio of its own is the content box's; one of the aspect-ratio
-// property is the border box's (box-sizing: border-box) and gives the height.
-func replacedSize(m measured, ratio float32, pb size, min, max optSize) size {
-	extra := pb
-	w, h := m.w, m.h
-	if d := w - float32(h*ratio); d > 0.01*w || d < -0.01*w {
-		extra = size{}
-		w += pb.w
-		h = w / ratio
-	}
-	minW, minH := fmax(0, min.w.or0()-extra.w), fmax(0, min.h.or0()-extra.h)
-	maxW, maxH := inf, inf
-	if max.w.ok {
-		maxW = fmax(0, max.w.v-extra.w)
-	}
-	if max.h.ok {
-		maxH = fmax(0, max.h.v-extra.h)
-	}
-	maxW, maxH = fmax(minW, maxW), fmax(minH, maxH)
-	fit := w // the width that keeps the ratio
-	if w > maxW || h > maxH {
-		fit = fmin(maxW, float32(maxH*w)/h)
-	} else if w < minW || h < minH {
-		fit = fmax(minW, float32(minH*w)/h)
-	}
-	return size{fmin(fmax(fit, minW), maxW) + extra.w, fmin(fmax(float32(fit*h)/w, minH), maxH) + extra.h}
 }
 
 // measured is the content size reported by a Measurer.

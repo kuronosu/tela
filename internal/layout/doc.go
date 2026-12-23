@@ -146,7 +146,7 @@
 // dense packing, static positions, baselines and content-sized grids, zero
 // percentages, flex items with an aspect ratio or a keyword cross size,
 // boxes with an aspect ratio, grid percentage min sizes, compressible
-// images and fields), measured by Chromium 159 (the cases measured before
+// images and fields, the sizes of images), measured by Chromium 159 (the cases measured before
 // by Chromium 152 to 155 measure the same). Where Chromium and Taffy
 // disagree, layout follows Chromium:
 //
@@ -189,6 +189,9 @@
 //     contributes no more than its min width, padding and border to the
 //     min-content size of its container (compress.go; Taffy's leaves have
 //     no such rule).
+//   - An image is sized as a whole by one function in every container,
+//     which limits both axes and keeps its ratio (replaced.go). Taffy
+//     knows only that a block does not stretch it.
 //   - A block, flex or grid container with an aspect ratio and a known
 //     width (from its parent or its width style) takes its height from
 //     the ratio; while its min-height is auto and it is neither a scroll

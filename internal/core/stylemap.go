@@ -670,14 +670,10 @@ func mapSizing(b *Box, cs *style.ComputedStyle, ls *layout.Style) {
 	ls.Field = b.kind.IsTextField() && cs.FieldSizing != style.FieldSizingContent
 	if b.kind.IsReplaced() {
 		ls.Replaced = true
-		// The natural ratio sizes an auto axis from the other; with both
-		// sizes given the image is fitted (object-fit), not resized.
-		if ls.AspectRatio == 0 && (ls.Width.Unit == layout.UnitAuto || ls.Height.Unit == layout.UnitAuto) {
-			if _, _, r := b.imageSize(); r > 0 {
-				ls.AspectRatio = r
-			}
+		// Its natural ratio is that of the size it measures.
+		if ls.NoNaturalSize = b.noNaturalSize(); ls.NoNaturalSize && ls.AspectRatio == 0 {
+			_, _, ls.AspectRatio = b.imageSize()
 		}
-		ls.NoNaturalSize = b.noNaturalSize()
 	}
 }
 

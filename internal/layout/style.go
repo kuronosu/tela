@@ -301,14 +301,16 @@ type Style struct {
 	GridRow, GridColumn GridPlacement
 	JustifySelf         Align
 
-	// Replaced marks a replaced element (an image): in block layout an
-	// auto width takes the measured content size instead of stretching.
+	// Replaced marks a replaced element (an image), which measures its
+	// natural size and with it its ratio; AspectRatio is only that of the
+	// aspect-ratio property (replaced.go).
 	Replaced bool
 	// Field marks a text field with a size of its own (an Input or a
 	// Textarea without field-sizing: content), which compresses when its
 	// width is a percentage (compress.go).
 	Field bool
-	// NoNaturalSize marks a replaced element with an aspect ratio but
+	// NoNaturalSize marks a replaced element with an aspect ratio
+	// (AspectRatio, the natural one if the property is not set) but
 	// neither a natural width nor a natural height (an SVG with only a
 	// viewBox), whose measured size is a fallback, not content. As a flex
 	// item its content size suggestion is then Chromium's: the
@@ -420,7 +422,6 @@ func (d Dim) IsAuto() bool { return d.Unit == UnitInitial || d.Unit == UnitAuto 
 // isStretch reports whether d is the stretch keyword.
 func (d Dim) isStretch() bool { return d.Unit == UnitStretch }
 
-// isSizingKeyword reports whether d is one of the intrinsic or stretch
 // hasPercent reports whether d resolves against a percentage basis.
 func (d Dim) hasPercent() bool {
 	return d.Unit == UnitPercent || d.Unit == UnitCalc || d.Unit == UnitFitContentPercent
@@ -435,6 +436,7 @@ func (s *Style) usesParentHeight() bool {
 	return s.Height.hasPercent() || s.MinHeight.hasPercent() || s.MaxHeight.hasPercent()
 }
 
+// isSizingKeyword reports whether d is one of the intrinsic or stretch
 // sizing keywords (not content).
 func (d Dim) isSizingKeyword() bool {
 	return d.Unit >= UnitMinContent && d.Unit <= UnitStretch

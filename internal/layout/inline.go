@@ -72,18 +72,21 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 	c := a.n.LayoutChild(i)
 	st := c.LayoutStyle()
 	margin := st.Margin.resolveOrZero(none).hsum()
+	pb := st.Padding.resolveOrZero(none).add(st.Border.resolveOrZero(none)).sum()
 	ratio := st.aspectRatio()
 	known := st.size().resolve(optSize{}).applyAspectRatio(ratio).maybeClamp(
 		st.minSize().resolve(optSize{}).applyAspectRatio(ratio), st.maxSize().resolve(optSize{}).applyAspectRatio(ratio))
-	if known.w.ok {
+	if st.Replaced {
+		minW = a.e.replacedSize(c, st, pb, optSize{}, replacedAxis{}, replacedAxis{}).w
+		maxW = minW
+	} else if known.w.ok {
 		minW, maxW = known.w.v, known.w.v
 	} else {
 		known.h = none
 		minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
 		maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
 	}
-	pb := st.Padding.resolveOrZero(none).hsum() + st.Border.resolveOrZero(none).hsum()
-	return st.contribution(minW, pb, MinContentConstraint) + margin, maxW + margin
+	return st.contribution(minW, pb.w, MinContentConstraint) + margin, maxW + margin
 }
 
 // Size returns the margin box and baseline of child i laid out in an
@@ -110,7 +113,9 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 	minSize := st.minSize().resolve(parent).applyAspectRatio(ratio)
 	maxSize := st.maxSize().resolve(parent).applyAspectRatio(ratio)
 	var known optSize
-	if !st.Replaced {
+	if st.Replaced {
+		known = e.replacedSize(c, st, padding.add(border).sum(), parent, replacedAxis{avail: some(stretchW)}, replacedAxis{}).opts()
+	} else {
 		w := sz.w
 		if !w.ok {
 			measure := func(space AvailableSpace) opt {

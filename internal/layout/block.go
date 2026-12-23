@@ -100,7 +100,7 @@ func (e *Engine) blockInner(n Node, st *Style, in input) output {
 		outerW = known.w.v
 	} else {
 		aw := avail.w.subF(cbi.hsum())
-		intrinsic := e.blockContentWidth(n, items, aw) + cbi.hsum()
+		intrinsic := e.blockContentWidth(n, items, aw, contentBox.h) + cbi.hsum()
 		outerW = fmax(fclampOpt(intrinsic, minSize.w, maxSize.w), pbSize.w)
 	}
 
@@ -243,6 +243,9 @@ func (e *Engine) blockItems(n Node, inner optSize) []blockItem {
 			continue
 		}
 		ratio := cst.aspectRatio()
+		if cst.Replaced {
+			ratio = none // blockContentWidth and blockInFlow size it
+		}
 		padding := cst.Padding.resolveOrZero(inner.w)
 		border := cst.Border.resolveOrZero(inner.w)
 		items = append(items, blockItem{
@@ -262,8 +265,9 @@ func (e *Engine) blockItems(n Node, inner optSize) []blockItem {
 }
 
 // blockContentWidth computes the content-based width of a block container
-// whose width is not known: the widest in-flow child's margin box.
-func (e *Engine) blockContentWidth(n Node, items []blockItem, availW AvailableSpace) float32 {
+// whose width is not known: the widest in-flow child's margin box. innerH is
+// its height, for the images whose height is a percentage of it.
+func (e *Engine) blockContentWidth(n Node, items []blockItem, availW AvailableSpace, innerH opt) float32 {
 	var maxW float32
 	for i := range items {
 		it := &items[i]
@@ -277,9 +281,12 @@ func (e *Engine) blockContentWidth(n Node, items []blockItem, availW AvailableSp
 		xMargin := it.st.Margin.resolveOrZero(none).hsum()
 		var w float32
 		iw := availW.subF(xMargin)
-		if known.w.ok {
+		switch {
+		case it.replaced:
+			w = e.replacedSize(it.node, it.st, it.pbSum, optSize{h: innerH}, replacedAxis{}, replacedAxis{}).w
+		case known.w.ok:
 			w = known.w.v
-		} else {
+		default:
 			switch k, space, exact := resolveSizingKeyword(it.sizeStyle.w, none, none); k {
 			case keywordMeasure:
 				iw = space
@@ -344,10 +351,12 @@ func (e *Engine) blockInFlow(n Node, run runMode, items []blockItem, outerW floa
 			sb.y = it.st.ScrollbarWidth
 		}
 
-		// Replaced elements are not stretched: they keep their measured
-		// size.
+		// Replaced elements are not stretched.
 		var known optSize
-		if !it.replaced {
+		if it.replaced {
+			known = e.replacedSize(it.node, it.st, it.pbSum, parentSize,
+				replacedAxis{avail: some(fmax(stretchW, 0))}, replacedAxis{avail: pctH.subF(nonAuto.vsum())}).opts()
+		} else {
 			// Sizing keywords resolve directly or by measuring the child.
 			var keywordW opt
 			switch k, space, exact := resolveSizingKeyword(it.sizeStyle.w, some(stretchW), some(innerW)); k {

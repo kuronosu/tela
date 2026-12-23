@@ -50,6 +50,13 @@ func formsPage() tela.Node {
 		row("a picture in text", Div(Class("flex gap-2"), P(Class("flex-1"), Text("See "), pic(400, 100, "inline"), Text(" here")), P(Class("flex-1"), Text("and "), pic(400, 100, "inline"), Text(" there")))),
 		row("pictures in items", Div(Class("flex gap-2"), Div(Class("flex-1"), pic(400, 100, "")), Div(Class("flex-1"), pic(400, 100, "w-full")))),
 		row("pictures in columns", Div(Class("grid grid-cols-[1fr_1fr_auto] gap-2"), pic(400, 100, ""), pic(400, 100, "w-full"), button("Add"))),
+		row("pictures with limits", Div(Class("flex h-24 gap-2"), pic(400, 100, "max-h-full max-w-20"), pic(100, 400, "max-h-full max-w-20"), pic(100, 400, "max-h-16 rounded-md border p-1"), pic(400, 100, "min-w-0 flex-1 object-contain"))),
+		row("pictures in the middle", Div(Class("flex h-24 items-center gap-2"), pic(400, 100, "max-h-full max-w-20"), pic(100, 400, "max-h-full max-w-20"), pic(100, 400, "h-3/4 border p-2"), pic(400, 100, "max-h-10 max-w-40 border p-2"))),
+		row("pictures in a column", Div(Class("flex flex-col items-start gap-2"), pic(400, 100, "max-h-10"), pic(100, 400, "max-h-20 max-w-10"), pic(400, 100, "max-w-40 border-4 p-2"))),
+		row("pictures over a box", Div(Class("grid grid-cols-3 gap-2"),
+			Div(Class("relative h-24 border"), pic(400, 100, "absolute max-h-full max-w-full")),
+			Div(Class("relative h-24 border"), pic(100, 400, "absolute inset-0 m-auto max-h-full max-w-full")),
+			Div(Class("relative h-24 border"), pic(400, 100, "absolute right-2 bottom-2 max-h-12 max-w-24 border p-1")))),
 		row("kit", Div(Class("flex items-end gap-2"),
 			kit.Field{Label: "Amount", Class: "flex-1", Children: kit.Input{}},
 			kit.Field{Label: "Currency", Class: "flex-1", Children: kit.Input{}},
@@ -64,5 +71,5 @@ func TestConformForms(t *testing.T) {
 	}
 	theme := kit.Theme()
 	app := tela.App{Title: "Forms", Theme: &theme, RootClass: "bg-background text-foreground", Root: tela.C(formsPage)}
-	webhtmltest.Compare(t, webhtmltest.Screen{Name: "forms", App: app, Height: 1800})
+	webhtmltest.Compare(t, webhtmltest.Screen{Name: "forms", App: app, Height: 2600})
 }

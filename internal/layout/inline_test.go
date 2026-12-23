@@ -169,9 +169,9 @@ func TestInlineCompressible(t *testing.T) {
 		{"w-full field, min-w-10", func(s *Style) { s.Field, s.Width, s.MinWidth = true, Percent(1), Px(40) }, 40, 200},
 		{"max-w-full field", func(s *Style) { s.Field, s.MaxWidth = true, Percent(1) }, 200, 200},
 		{"w-full box", func(s *Style) { s.Width = Percent(1) }, 200, 200},
-		{"max-w-full image", func(s *Style) { s.Replaced, s.MaxWidth, s.AspectRatio = true, Percent(1), 2 }, 0, 200},
+		{"max-w-full image", func(s *Style) { s.Replaced, s.MaxWidth = true, Percent(1) }, 0, 200},
 		{"max-w-full h-10 image", func(s *Style) {
-			s.Replaced, s.MaxWidth, s.AspectRatio, s.Height = true, Percent(1), 2, Px(40)
+			s.Replaced, s.MaxWidth, s.Height = true, Percent(1), Px(40)
 		}, 0, 80},
 	} {
 		n := &testNode{style: styleOf(c.set), measure: naturalMeasure(200, 100)}

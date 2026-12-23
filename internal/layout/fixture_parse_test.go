@@ -1201,9 +1201,6 @@ func replacedNode(n *testNode, el *htmlElem) error {
 			return fmt.Errorf("canvas without a size")
 		}
 		st.Replaced = true
-		if st.AspectRatio == 0 && (st.Width.IsAuto() || st.Height.IsAuto()) {
-			st.AspectRatio = w / h
-		}
 		n.measure = naturalMeasure(w, h)
 	case "input", "textarea":
 		st.Field = true
