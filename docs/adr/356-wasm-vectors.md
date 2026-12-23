@@ -12,7 +12,7 @@
 
 ## Why
 
-@@
+Go on WebAssembly has no assembly and one thread. In node, a whole repaint of the dashboard takes 290 ms at 1080p before, 121 with the portable kernels and clips that cost only their edges, and 74 with vectors; at x2, 1026, 366 and 203. So vectors are worth 1.6 to 1.8 times on frames that are mostly drawing (1.1 on a scroll), for 1 to 5 KB of the compressed program.
 
 WebAssembly's vectors need Chrome 91, Firefox 89 or Safari 16.4; an older browser cannot load the program, and there is no second copy for it.
 
