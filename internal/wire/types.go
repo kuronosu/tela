@@ -36,8 +36,15 @@ type typeInfo struct {
 	// (MarshalJSON and UnmarshalJSON, or MarshalText and UnmarshalText). A type
 	// with one half is encoded by its kind, which both ends can read.
 	json, text bool
-	fields     []field
-	byName     map[string]int
+	// elem is of what a pointer, slice, array or map holds.
+	elem *typeInfo
+	// base64: a []byte, written as a string.
+	base64 bool
+	// keeps: decoding goes on from what the value had, so that a field starts
+	// from zero when its name comes twice.
+	keeps  bool
+	fields []field
+	byName map[string]int
 	// hidden are the unexported fields that are not embedded nor tagged "-":
 	// what Lost looks at.
 	hidden []int
@@ -52,23 +59,58 @@ type field struct {
 	name      string
 	index     []int
 	typ       reflect.Type
+	info      *typeInfo
+	text      []byte // the encoded name and its colon
 	omitEmpty bool
 	omitZero  bool
 	tagged    bool
 }
 
-var infos sync.Map // reflect.Type -> *typeInfo
+var (
+	infos   sync.Map // reflect.Type -> *typeInfo
+	infosMu sync.Mutex
+)
 
+// infoOf returns what is known of t. An info leads to those of its parts, so
+// that a list asks once and not for each number in it.
 func infoOf(t reflect.Type) *typeInfo {
 	if v, ok := infos.Load(t); ok {
 		return v.(*typeInfo)
 	}
+	infosMu.Lock()
+	defer infosMu.Unlock()
+	made := map[reflect.Type]*typeInfo{}
+	in := newInfo(t, made)
+	for t, in := range made { // only when they are whole
+		infos.Store(t, in)
+	}
+	return in
+}
+
+func newInfo(t reflect.Type, made map[reflect.Type]*typeInfo) *typeInfo {
+	if v, ok := infos.Load(t); ok {
+		return v.(*typeInfo)
+	}
+	if in := made[t]; in != nil {
+		return in // a type that has itself in it
+	}
 	in := &typeInfo{}
+	made[t] = in
 	in.json, in.text = halves(t)
-	if t.Kind() == reflect.Struct && !in.json && !in.text {
+	k := t.Kind()
+	in.keeps = in.json || in.text || k == reflect.Pointer || k == reflect.Struct || k == reflect.Array
+	switch k {
+	case reflect.Pointer, reflect.Slice, reflect.Array, reflect.Map:
+		in.elem = newInfo(t.Elem(), made)
+		in.base64 = k == reflect.Slice && t.Elem().Kind() == reflect.Uint8 && !in.elem.json && !in.elem.text
+	}
+	if k == reflect.Struct && !in.json && !in.text {
 		in.fields = structFields(t)
 		in.byName = make(map[string]int, len(in.fields))
-		for i, f := range in.fields {
+		for i := range in.fields {
+			f := &in.fields[i]
+			f.info = newInfo(f.typ, made)
+			f.text = append(appendString(nil, f.name), ':')
 			in.byName[f.name] = i
 		}
 		for i := range t.NumField() {
@@ -78,8 +120,7 @@ func infoOf(t reflect.Type) *typeInfo {
 		}
 		in.opaque = len(in.fields) == 0 && len(in.hidden) > 0
 	}
-	v, _ := infos.LoadOrStore(t, in)
-	return v.(*typeInfo)
+	return in
 }
 
 // structFields returns the fields of struct type t in the order they are

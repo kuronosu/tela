@@ -16,7 +16,10 @@ import (
 // have equal texts.
 func Marshal(v any) ([]byte, error) {
 	var e encoder
-	if err := e.value(reflect.ValueOf(v), 0); err != nil {
+	if v == nil {
+		return []byte("null"), nil
+	}
+	if err := e.value(reflect.ValueOf(v), infoOf(reflect.TypeOf(v)), 0); err != nil {
 		return nil, err
 	}
 	return e.b, nil
@@ -52,28 +55,27 @@ func addressable(v reflect.Value) reflect.Value {
 	return c
 }
 
-func (e *encoder) value(v reflect.Value, depth int) error {
+// value writes v, whose type in is of.
+func (e *encoder) value(v reflect.Value, in *typeInfo, depth int) error {
 	if depth > maxDepth {
 		return errDepth
 	}
-	if !v.IsValid() {
-		e.b = append(e.b, "null"...)
-		return nil
-	}
-	t := v.Type()
-	k := t.Kind()
+	k := v.Kind()
 	if k == reflect.Pointer || k == reflect.Interface {
 		// A nil pointer is null, whatever methods it has.
 		if v.IsNil() {
 			e.b = append(e.b, "null"...)
 			return nil
 		}
-		if k == reflect.Interface && t.NumMethod() > 0 {
-			return fmt.Errorf("the interface %s cannot be sent", t)
+		if k == reflect.Pointer {
+			return e.value(v.Elem(), in.elem, depth+1)
 		}
-		return e.value(v.Elem(), depth+1)
+		if v.NumMethod() > 0 {
+			return fmt.Errorf("the interface %s cannot be sent", v.Type())
+		}
+		v = v.Elem()
+		return e.value(v, infoOf(v.Type()), depth+1)
 	}
-	in := infoOf(t)
 	switch {
 	case in.json:
 		b, err := addressable(v).Addr().Interface().(jsonMarshaler).MarshalJSON()
@@ -82,7 +84,7 @@ func (e *encoder) value(v reflect.Value, depth int) error {
 		}
 		e.b, err = compact(e.b, b)
 		if err != nil {
-			return fmt.Errorf("MarshalJSON of %s wrote invalid JSON: %w", t, err)
+			return fmt.Errorf("MarshalJSON of %s wrote invalid JSON: %w", v.Type(), err)
 		}
 		return nil
 	case in.text:
@@ -101,7 +103,7 @@ func (e *encoder) value(v reflect.Value, depth int) error {
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
 		e.b = strconv.AppendUint(e.b, v.Uint(), 10)
 	case reflect.Float32, reflect.Float64:
-		e.b = appendFloat(e.b, v.Float(), t.Bits())
+		e.b = appendFloat(e.b, v.Float(), v.Type().Bits())
 	case reflect.String:
 		e.b = appendString(e.b, v.String())
 	case reflect.Slice:
@@ -109,41 +111,32 @@ func (e *encoder) value(v reflect.Value, depth int) error {
 			e.b = append(e.b, "null"...)
 			return nil
 		}
-		if isBytes(t) {
+		if in.base64 {
 			e.b = append(e.b, '"')
 			e.b = base64.StdEncoding.AppendEncode(e.b, v.Bytes())
 			e.b = append(e.b, '"')
 			return nil
 		}
-		return e.list(v, depth)
+		return e.list(v, in, depth)
 	case reflect.Array:
-		return e.list(v, depth)
+		return e.list(v, in, depth)
 	case reflect.Map:
-		return e.mapping(v, depth)
+		return e.mapping(v, in, depth)
 	case reflect.Struct:
 		return e.object(v, in, depth)
 	default:
-		return fmt.Errorf("a %s cannot be sent", t)
+		return fmt.Errorf("a %s cannot be sent", v.Type())
 	}
 	return nil
 }
 
-// isBytes reports whether a slice type is written in base64.
-func isBytes(t reflect.Type) bool {
-	if t.Elem().Kind() != reflect.Uint8 {
-		return false
-	}
-	in := infoOf(t.Elem())
-	return !in.json && !in.text
-}
-
-func (e *encoder) list(v reflect.Value, depth int) error {
+func (e *encoder) list(v reflect.Value, in *typeInfo, depth int) error {
 	e.b = append(e.b, '[')
 	for i := range v.Len() {
 		if i > 0 {
 			e.b = append(e.b, ',')
 		}
-		if err := e.value(v.Index(i), depth+1); err != nil {
+		if err := e.value(v.Index(i), in.elem, depth+1); err != nil {
 			return at("["+strconv.Itoa(i)+"]", err)
 		}
 	}
@@ -151,7 +144,7 @@ func (e *encoder) list(v reflect.Value, depth int) error {
 	return nil
 }
 
-func (e *encoder) mapping(v reflect.Value, depth int) error {
+func (e *encoder) mapping(v reflect.Value, in *typeInfo, depth int) error {
 	if v.IsNil() {
 		e.b = append(e.b, "null"...)
 		return nil
@@ -175,7 +168,7 @@ func (e *encoder) mapping(v reflect.Value, depth int) error {
 			e.b = append(e.b, ',')
 		}
 		e.b = append(appendString(e.b, en.key), ':')
-		if err := e.value(en.val, depth+1); err != nil {
+		if err := e.value(en.val, in.elem, depth+1); err != nil {
 			return at("["+strconv.Quote(en.key)+"]", err)
 		}
 	}
@@ -212,8 +205,8 @@ func (e *encoder) object(v reflect.Value, in *typeInfo, depth int) error {
 			e.b = append(e.b, ',')
 		}
 		first = false
-		e.b = append(appendString(e.b, f.name), ':')
-		if err := e.value(fv, depth+1); err != nil {
+		e.b = append(e.b, f.text...)
+		if err := e.value(fv, f.info, depth+1); err != nil {
 			return at("."+goPath(v.Type(), f.index), err)
 		}
 	}

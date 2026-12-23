@@ -22,7 +22,7 @@ func Unmarshal(data []byte, ptr any) error {
 		return errors.New("wire: Unmarshal takes a pointer")
 	}
 	d := decoder{b: data}
-	if err := d.value(v.Elem(), 0); err != nil {
+	if err := d.value(v.Elem(), infoOf(v.Type().Elem()), 0); err != nil {
 		return err
 	}
 	if d.space(); d.i < len(d.b) {
@@ -112,13 +112,15 @@ func (d *decoder) mismatch(t reflect.Type) error {
 	return d.syntax("a value")
 }
 
-func (d *decoder) value(v reflect.Value, depth int) error {
+// value reads the next value into v, whose type in is of.
+func (d *decoder) value(v reflect.Value, in *typeInfo, depth int) error {
 	if depth > maxDepth {
 		return errDepth
 	}
 	t := v.Type()
 	k := t.Kind()
-	if d.peek() == 'n' {
+	c := d.peek()
+	if c == 'n' {
 		if !d.literal("null") {
 			return d.syntax("a value")
 		}
@@ -129,9 +131,8 @@ func (d *decoder) value(v reflect.Value, depth int) error {
 		if v.IsNil() {
 			v.Set(reflect.New(t.Elem()))
 		}
-		return d.value(v.Elem(), depth+1)
+		return d.value(v.Elem(), in.elem, depth+1)
 	}
-	in := infoOf(t)
 	switch {
 	case in.json:
 		raw, err := d.raw(depth)
@@ -140,7 +141,7 @@ func (d *decoder) value(v reflect.Value, depth int) error {
 		}
 		return v.Addr().Interface().(jsonUnmarshaler).UnmarshalJSON(raw)
 	case in.text:
-		if d.peek() != '"' {
+		if c != '"' {
 			return d.mismatch(t)
 		}
 		s, err := d.string()
@@ -149,7 +150,6 @@ func (d *decoder) value(v reflect.Value, depth int) error {
 		}
 		return v.Addr().Interface().(encoding.TextUnmarshaler).UnmarshalText([]byte(s))
 	}
-	c := d.peek()
 	switch k {
 	case reflect.Bool:
 		switch {
@@ -196,7 +196,7 @@ func (d *decoder) value(v reflect.Value, depth int) error {
 		}
 		v.SetString(s)
 	case reflect.Slice:
-		if isBytes(t) {
+		if in.base64 {
 			if c != '"' {
 				return d.mismatch(t)
 			}
@@ -211,11 +211,11 @@ func (d *decoder) value(v reflect.Value, depth int) error {
 			v.SetBytes(b)
 			return nil
 		}
-		return d.slice(v, depth)
+		return d.slice(v, in, depth)
 	case reflect.Array:
-		return d.array(v, depth)
+		return d.array(v, in, depth)
 	case reflect.Map:
-		return d.mapping(v, depth)
+		return d.mapping(v, in, depth)
 	case reflect.Struct:
 		return d.object(v, in, depth)
 	case reflect.Interface:
@@ -233,24 +233,22 @@ func (d *decoder) value(v reflect.Value, depth int) error {
 	return nil
 }
 
-func (d *decoder) slice(v reflect.Value, depth int) error {
+func (d *decoder) slice(v reflect.Value, in *typeInfo, depth int) error {
 	if d.peek() != '[' {
 		return d.mismatch(v.Type())
 	}
 	d.i++
-	out := reflect.MakeSlice(v.Type(), 0, 0)
+	v.Set(reflect.MakeSlice(v.Type(), 0, 0)) // not over the elements it had
 	if d.take(']') {
-		v.Set(out)
 		return nil
 	}
-	zero := reflect.Zero(v.Type().Elem())
 	for i := 0; ; i++ {
-		out = reflect.Append(out, zero)
-		if err := d.value(out.Index(i), depth+1); err != nil {
+		v.Grow(1) // with zeros
+		v.SetLen(i + 1)
+		if err := d.value(v.Index(i), in.elem, depth+1); err != nil {
 			return at("["+strconv.Itoa(i)+"]", err)
 		}
 		if d.take(']') {
-			v.Set(out)
 			return nil
 		}
 		if !d.take(',') {
@@ -259,7 +257,7 @@ func (d *decoder) slice(v reflect.Value, depth int) error {
 	}
 }
 
-func (d *decoder) array(v reflect.Value, depth int) error {
+func (d *decoder) array(v reflect.Value, in *typeInfo, depth int) error {
 	if d.peek() != '[' {
 		return d.mismatch(v.Type())
 	}
@@ -270,7 +268,7 @@ func (d *decoder) array(v reflect.Value, depth int) error {
 			if i >= v.Len() {
 				return fmt.Errorf("more values than the %d of a %s", v.Len(), v.Type())
 			}
-			if err := d.value(v.Index(i), depth+1); err != nil {
+			if err := d.value(v.Index(i), in.elem, depth+1); err != nil {
 				return at("["+strconv.Itoa(i)+"]", err)
 			}
 			if d.take(']') {
@@ -289,8 +287,9 @@ func (d *decoder) array(v reflect.Value, depth int) error {
 }
 
 // members calls f for each member of the object that comes next, after its
-// colon; f reads the value.
-func (d *decoder) members(t reflect.Type, f func(key string) error) error {
+// colon; f reads the value. known, unless nil, skips a name and its colon when
+// they are the ones expected, and f gets "".
+func (d *decoder) members(t reflect.Type, known func() bool, f func(key string) error) error {
 	if d.peek() != '{' {
 		return d.mismatch(t)
 	}
@@ -302,12 +301,15 @@ func (d *decoder) members(t reflect.Type, f func(key string) error) error {
 		if d.peek() != '"' {
 			return d.syntax("a name")
 		}
-		key, err := d.string()
-		if err != nil {
-			return err
-		}
-		if !d.take(':') {
-			return d.syntax("a colon")
+		key := ""
+		if known == nil || !known() {
+			var err error
+			if key, err = d.string(); err != nil {
+				return err
+			}
+			if !d.take(':') {
+				return d.syntax("a colon")
+			}
 		}
 		if err := f(key); err != nil {
 			return err
@@ -321,16 +323,16 @@ func (d *decoder) members(t reflect.Type, f func(key string) error) error {
 	}
 }
 
-func (d *decoder) mapping(v reflect.Value, depth int) error {
+func (d *decoder) mapping(v reflect.Value, in *typeInfo, depth int) error {
 	t := v.Type()
 	out := reflect.MakeMap(t)
-	err := d.members(t, func(key string) error {
+	err := d.members(t, nil, func(key string) error {
 		k := reflect.New(t.Key()).Elem()
 		if err := setKey(k, key); err != nil {
 			return err
 		}
 		e := reflect.New(t.Elem()).Elem()
-		if err := d.value(e, depth+1); err != nil {
+		if err := d.value(e, in.elem, depth+1); err != nil {
 			return at("["+strconv.Quote(key)+"]", err)
 		}
 		out.SetMapIndex(k, e)
@@ -365,10 +367,30 @@ func setKey(k reflect.Value, s string) error {
 }
 
 func (d *decoder) object(v reflect.Value, in *typeInfo, depth int) error {
-	return d.members(v.Type(), func(key string) error {
-		i, ok := in.byName[key]
-		if !ok {
-			return d.skip(depth+1, nil)
+	// Marshal writes the fields in order, and names that are compared whole need
+	// no string: i is the field that came, and next the one after it.
+	i, next := -1, 0
+	known := func() bool {
+		for i = next; i < len(in.fields); i++ {
+			if text := in.fields[i].text; len(d.b)-d.i > len(text) && string(d.b[d.i:d.i+len(text)]) == string(text) {
+				d.i += len(text)
+				next = i + 1
+				return true
+			}
+			if o := &in.fields[i]; !o.omitEmpty && !o.omitZero {
+				break // it is never left out
+			}
+		}
+		i = -1
+		return false
+	}
+	return d.members(v.Type(), known, func(key string) error {
+		if i < 0 {
+			var ok bool
+			if i, ok = in.byName[key]; !ok {
+				return d.skip(depth+1, nil)
+			}
+			next = i + 1
 		}
 		f := &in.fields[i]
 		fv := v
@@ -381,8 +403,10 @@ func (d *decoder) object(v reflect.Value, in *typeInfo, depth int) error {
 			}
 			fv = fv.Field(x)
 		}
-		fv.SetZero() // a name written twice: the last one
-		if err := d.value(fv, depth+1); err != nil {
+		if f.info.keeps {
+			fv.SetZero() // a name written twice: the last one
+		}
+		if err := d.value(fv, f.info, depth+1); err != nil {
 			return at("."+goPath(v.Type(), f.index), err)
 		}
 		return nil
@@ -400,7 +424,7 @@ func (d *decoder) any(depth int) (any, error) {
 		return d.string()
 	case '{':
 		m := map[string]any{}
-		err := d.members(nil, func(key string) error {
+		err := d.members(nil, nil, func(key string) error {
 			x, err := d.any(depth + 1)
 			m[key] = x
 			return err

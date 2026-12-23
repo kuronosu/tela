@@ -6,9 +6,12 @@ import (
 	"errors"
 	"math"
 	"math/big"
+	"math/rand/v2"
 	"net/netip"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -367,6 +370,84 @@ func TestLost(t *testing.T) {
 
 // The structs of the other tests, read and written as encoding/json does,
 // whatever the text.
+// The names of an object come in any order, spaced and escaped as they like,
+// more than once or not at all; Marshal's own order is only faster.
+func TestFieldOrder(t *testing.T) {
+	type in struct{ P, Q int }
+	type all struct {
+		A   int
+		Bee string `json:"b\u00e9 <x>,omitempty"`
+		C   *in    `json:",omitzero"`
+		D   in
+		E   []in
+		F   [2]int
+		AA  int
+	}
+	want := all{1, "s", &in{2, 3}, in{4, 5}, []in{{6, 7}, {8, 9}}, [2]int{10, 11}, 12}
+	parts := []string{`"A":1`, `"b\u00e9 \u003cx>":"s"`, `"C":{"P":2,"Q":3}`, `"D":{"Q":5,"P":4}`, `"E":[{"P":6,"Q":7},{"Q":9,"P":8}]`, `"F":[10,11]`, `"AA":12`}
+	check := func(text string, want all) {
+		t.Helper()
+		var got all
+		if err := Unmarshal([]byte(text), &got); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s\nis read as %+v, %v", text, got, err)
+		}
+	}
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 500 {
+		p := slices.Clone(parts)
+		if r.IntN(2) == 0 {
+			r.Shuffle(len(p), func(i, j int) { p[i], p[j] = p[j], p[i] })
+		}
+		for range r.IntN(3) { // what this version does not know
+			p = slices.Insert(p, r.IntN(len(p)+1), []string{`"Z":{"A":[7]}`, `"":null`, `"a":9`, `"AAA":9`}[r.IntN(4)])
+		}
+		text := strings.Join(p, ",")
+		if r.IntN(2) == 0 {
+			text = strings.NewReplacer(`":`, "\" :\n", ",", " ,\t").Replace(text)
+		}
+		if r.IntN(2) == 0 {
+			text = strings.ReplaceAll(strings.ReplaceAll(text, `"A"`, `"\u0041"`), `\u003c`, "<")
+		}
+		check("{"+text+"}", want)
+	}
+	check(`{"D":{"P":4}}`, all{D: in{P: 4}})
+	check(`{"AA":12,"A":1}`, all{A: 1, AA: 12})
+	// Twice: the last one, whole.
+	check(`{"A":7,"A":1,"D":{"P":9},"D":{"Q":5},"C":{"P":1},"C":{"Q":2},"E":[{"P":1},{"P":1}],"E":[{"Q":1}],"F":[1,1],"F":[2]}`,
+		all{A: 1, D: in{Q: 5}, C: &in{Q: 2}, E: []in{{Q: 1}}, F: [2]int{2}})
+	check(`{"C":{"P":1},"C":null,"E":[],"b\u00e9 <x>":"x","b\u00e9 <x>":null}`, all{E: []in{}})
+
+	// A slice that has elements gets new ones: another value may have the old.
+	old := []in{{1, 1}, {2, 2}}
+	got := old
+	if err := Unmarshal([]byte(`[{"P":3}]`), &got); err != nil || !reflect.DeepEqual(got, []in{{P: 3}}) || old[0].P != 1 {
+		t.Errorf("%v, %v, and what it had is %v", got, err, old)
+	}
+}
+
+// Types that contain each other, seen first by several goroutines at once.
+func TestInfosAtOnce(t *testing.T) {
+	type b struct {
+		Up  any
+		Has []struct{ Next *tree }
+	}
+	type a struct {
+		B    *b
+		Self []*b
+		M    map[string]b
+	}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			got, err := Marshal(a{B: &b{Has: []struct{ Next *tree }{{&tree{Name: "x"}}}}, M: map[string]b{"k": {}}})
+			if want := `{"B":{"Up":null,"Has":[{"Next":{"Name":"x"}}]},"Self":null,"M":{"k":{"Up":null,"Has":null}}}`; err != nil || string(got) != want {
+				t.Errorf("%s, %v", got, err)
+			}
+		})
+	}
+	wg.Wait()
+}
+
 func FuzzUnmarshal(f *testing.F) {
 	b, _ := Marshal(full())
 	f.Add(string(b))
