@@ -19,11 +19,8 @@ type Site struct {
 	// Light and Dark are the colors of the window behind the app, as
 	// #rrggbb, "" when its root has no opaque background.
 	Light, Dark string
-	// Fonts reports that the app brings fonts: a browser gives a program
-	// none of its own.
-	Fonts  bool
-	Pages  []SitePage
-	Assets []*Asset
+	Pages       []SitePage
+	Assets      []*Asset
 	// Routes are the addresses of its router: "/notes/:id".
 	Routes []string
 }
@@ -83,7 +80,7 @@ func RenderSite(root core.Node, opt Options, kind SiteKind) (*Site, error) {
 
 func renderSite(root core.Node, opt Options) (*Site, error) {
 	r := New(opt)
-	s := &Site{Static: true, Light: r.window(false), Dark: r.window(true), Fonts: len(opt.Fonts) > 0}
+	s := &Site{Static: true, Light: r.window(false), Dark: r.window(true)}
 	if s.Light == "" || s.Dark == "" {
 		s.Light, s.Dark = "", ""
 	}

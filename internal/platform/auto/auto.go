@@ -30,7 +30,9 @@
 //
 // # Other systems
 //
-// Only TELA_BACKEND=headless works until the native backend of the OS is
+// In a browser the backend is web, and there is no headless one: a page sets
+// no variable, and pays for what it links. Elsewhere only
+// TELA_BACKEND=headless works until the native backend of the OS is
 // implemented.
 package auto
 
@@ -40,7 +42,6 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela/internal/platform"
-	"github.com/kuronosu/tela/internal/platform/headless"
 )
 
 // EnvBackend is the environment variable that overrides backend selection.
@@ -54,9 +55,7 @@ func New() (platform.Backend, error) {
 	case "":
 		return native()
 	case "headless":
-		// A wall-clock headless backend, so that Run works like on a real
-		// backend.
-		return headless.New(headless.Options{RealTime: true}), nil
+		return newHeadless()
 	}
 	return named(name)
 }
@@ -80,5 +79,3 @@ func Prefetch() {
 func errUnknown(name string, valid []string) error {
 	return fmt.Errorf("auto: unknown %s=%q; valid values are %s", EnvBackend, name, strings.Join(valid, ", "))
 }
-
-var _ platform.Backend = (*headless.Backend)(nil)

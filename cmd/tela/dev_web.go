@@ -509,6 +509,12 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	for _, f := range site.FontFiles() {
+		if path.Clean("/"+r.URL.Path) == "/"+f.Name {
+			send(f.Type, f.Data)
+			return
+		}
+	}
 	if serves && good.gen > 0 {
 		// A page comes without its screen while there is no server.
 		if d.server.running() || !strings.Contains(r.Header.Get("Accept"), "text/html") {

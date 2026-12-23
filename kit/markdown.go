@@ -15,9 +15,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
-	"github.com/yuin/goldmark/extension"
 	east "github.com/yuin/goldmark/extension/ast"
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
@@ -26,6 +24,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/gfm"
 )
 
 // MarkdownStyle is the recipe of [Markdown]: the look of a document, as
@@ -189,10 +188,6 @@ type Markdown struct {
 	Props tela.Child
 }
 
-// mdParser is the shared parser of every document: goldmark with the GFM
-// extensions. It keeps no state between parses.
-var mdParser = goldmark.New(goldmark.WithExtensions(extension.GFM)).Parser()
-
 // mdDoc is a parsed document: the source bytes the nodes point into and the
 // root of the tree, which is only read once built.
 type mdDoc struct {
@@ -202,7 +197,7 @@ type mdDoc struct {
 
 func parseMarkdown(source string) *mdDoc {
 	src := []byte(source)
-	return &mdDoc{src: src, root: mdParser.Parse(text.NewReader(src))}
+	return &mdDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src))}
 }
 
 // Build returns the document's element.

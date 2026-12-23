@@ -29,6 +29,31 @@ type Site struct {
 	// DevKey is a secret for the sessions of a server that tela dev starts
 	// again and again.
 	DevKey string `json:"devKey,omitempty"`
+	// Fonts are those that the program draws with when the app brings none.
+	Fonts *Fonts `json:"fonts,omitempty"`
+}
+
+// Fonts describes fonts whose files are in the site, so that the server needs
+// neither the files nor to read them.
+type Fonts struct {
+	Faces []Face `json:"faces"`
+	// Generics are the families that stand for a generic name, and Last those
+	// of a script, after all others.
+	Generics map[string][]string `json:"generics"`
+	Last     []string            `json:"last,omitempty"`
+}
+
+// Face is a font file as a stylesheet says it.
+type Face struct {
+	Of     string // the family of the font
+	Family string // the face's own name
+	Desc   string // the descriptors but the source
+	Format string
+	Name   string // the file's
+	Type   string
+	First  bool      // it has the letters that most pages begin with
+	Slant  bool      // italic or oblique
+	Ranges [][2]rune // the characters it is for, nil for all
 }
 
 // The marks of a page, which writes them as the attributes and the content

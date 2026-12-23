@@ -341,6 +341,7 @@ func NewHost(b platform.Backend, opts Options) (*Host, error) {
 	h.main = h.newView(win, t, nil, &spec, wo)
 	h.views = []*winView{h.main}
 	h.setDesktopFonts(b.Settings()) // fonts.go
+	h.watchFonts()
 	t.SetWake(b.Wake)
 	t.SetClipboard(b.Clipboard())
 	// The window has keyboard focus from its first FocusEvent on.
@@ -843,6 +844,10 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	defer func() { v.committed = true }() // after the effects below
 	_, changed := t.Frame()
 	defer t.FlushEffects()
+	if h.awaitsFonts(v) { // fonts.go
+		v.stale = true // the frame after the wait draws everything
+		return
+	}
 	full := false
 	if want := image.Rect(0, 0, phys.X, phys.Y); v.fb == nil || v.fb.Rect != want {
 		v.fb = resizeFramebuffer(v.fb, want.Max)

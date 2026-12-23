@@ -7,11 +7,14 @@ import (
 	"image/png"
 	"io"
 	"math"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -198,7 +201,7 @@ func TestBuildPages(t *testing.T) {
 	if b, _ := os.ReadFile("out/about/index.html"); bytes.Contains(b, []byte("loaded")) {
 		t.Error("a page has what the machine that built it loaded")
 	}
-	if b, _ := os.ReadFile("out/404.html"); bytes.Contains(b, []byte("tela-ahead")) || !bytes.Contains(b, []byte(".wasm")) {
+	if b, _ := os.ReadFile("out/404.html"); bytes.Contains(b, []byte(`id="tela-ahead"`)) || !bytes.Contains(b, []byte(".wasm")) {
 		t.Errorf("the page of any address:\n%s", b)
 	}
 
@@ -207,7 +210,45 @@ func TestBuildPages(t *testing.T) {
 	}
 	t.Run("static", func(t *testing.T) { openStatic(t, filepath.Join(dir, "forced")) })
 	t.Run("program", func(t *testing.T) { openProgram(t, filepath.Join(dir, "out")) })
+	t.Run("fonts", func(t *testing.T) { countFonts(t, filepath.Join(dir, "out")) })
 }
+
+// countFonts: the page and its program draw with one file, sent once, on a
+// host that compresses and on one that does not.
+func countFonts(t *testing.T, dir string) {
+	want := webdist.Fonts()[0].LatinName
+	for name, h := range map[string]http.Handler{"tela serve": webdist.Files(dir), "plain": http.FileServer(http.Dir(dir))} {
+		var mu sync.Mutex
+		var sent []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c := &counted{ResponseWriter: w}
+			h.ServeHTTP(c, r)
+			if strings.Contains(r.URL.Path, ".ttf") && c.n > 0 { // 0 is "not modified"
+				mu.Lock()
+				sent = append(sent, r.URL.Path)
+				mu.Unlock()
+			}
+		}))
+		p := chromium.Launch(t, chromium.Options{})
+		p.Open(srv.URL + "/")
+		p.Wait(`performance.getEntriesByName("tela-frame").length`, 60*time.Second)
+		var links int
+		p.Eval(`document.querySelectorAll("link[rel=preload][as=font]").length`, &links)
+		mu.Lock()
+		if !slices.Equal(sent, []string{"/" + want}) || links != 1 {
+			t.Errorf("%s: sent the fonts %q with %d preloads, want %s once", name, sent, links, want)
+		}
+		mu.Unlock()
+		srv.Close()
+	}
+}
+
+type counted struct {
+	http.ResponseWriter
+	n int
+}
+
+func (c *counted) Write(b []byte) (int, error) { c.n += len(b); return c.ResponseWriter.Write(b) }
 
 func openStatic(t *testing.T, dir string) {
 	srv := httptest.NewServer(webdist.Files(dir))

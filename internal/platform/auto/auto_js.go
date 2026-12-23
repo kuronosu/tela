@@ -6,7 +6,8 @@ import (
 )
 
 func named(name string) (platform.Backend, error) {
-	return nil, errUnknown(name, []string{"web", "headless"})
+	return nil, errUnknown(name, []string{"web"})
 }
-func native() (platform.Backend, error) { return web.New() }
-func prefetch(string)                   {}
+func newHeadless() (platform.Backend, error) { return named("headless") }
+func native() (platform.Backend, error)      { return web.New() }
+func prefetch(string)                        {}

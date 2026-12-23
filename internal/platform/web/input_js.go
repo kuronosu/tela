@@ -88,6 +88,7 @@ func (w *Window) listenCanvas() {
 	})
 	p.ls.on(c, "contextmenu", func(e js.Value) { e.Call("preventDefault") })
 	p.ls.on(c, "wheel", w.wheel)
+	w.listenDrops(&p.ls, c)
 }
 
 // domButtons is the set of held buttons, whose bits are platform.Buttons'.

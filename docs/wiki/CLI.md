@@ -1195,15 +1195,15 @@ serves, at its root or in a folder below it: every address in it is relative.
 | `404.html` | The page without a screen: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is. On a site without a program, the page of the route `*` |
 | `app.<hash>.wasm` | The program. Its name changes with its content, so a host may send it with `Cache-Control: public, max-age=31536000, immutable`; the other files need `no-cache` |
 | `app.<hash>.wasm.br`, `.gz` | The program compressed, for hosts that send such copies |
-| `tela.<hash>.ttf`, `.png`, ... | The fonts and images that the pages show |
+| `tela.<hash>.ttf`, `.png`, ... | The fonts, which the pages and the program share, and the images that the pages show |
 | `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png` | What a browser needs to install the app; the icons only when the package has one |
 
 The page comes from the declaration, read from the source as for a bundle:
 `App.Title` (or `-name`), `App.Description`, and `icon.svg` or `icon.png` (or
 `-icon`). It has the background of `App.RootClass`, in light and dark, and gives
 it to the browser as the theme color: set one (`RootClass: "bg-background
-text-foreground"`), or the page has the browser's white or black. Set `Fonts`
-too: a browser gives a program none, and without them its text is not drawn.
+text-foreground"`), or the page has the browser's white or black. An app without
+`Fonts` draws with Tela's, which are files of the site ([Fonts](Fonts#in-a-browser)).
 
 A web build is a release build (`-trimpath`, and linked without its symbol
 table and debug information). The table at the end is what a visitor downloads:

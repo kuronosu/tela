@@ -1,0 +1,82 @@
+package webdist
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela/internal/testutil/chromium"
+)
+
+// The live tests load pages in a headless Chromium, with TELA_LIVE=1.
+
+func live(t *testing.T) {
+	t.Helper()
+	if os.Getenv("TELA_LIVE") != "1" {
+		t.Skip("set TELA_LIVE=1 to run in a Chromium")
+	}
+}
+
+func wasmExec(t *testing.T) []byte {
+	t.Helper()
+	root, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := WasmExec(strings.TrimSpace(string(root)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestLiveDoubleSlash opens https://site//other-host/x on a host that
+// answers every path with the page: a base made of that path would name
+// other-host, and the page would run the program of whoever owns it.
+func TestLiveDoubleSlash(t *testing.T) {
+	live(t)
+	page, err := Site{Title: "App", WasmExec: wasmExec(t)}.Page(Program{Name: "app.wasm", Size: 8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := func() (*httptest.Server, func() []string) {
+		var mu sync.Mutex
+		var paths []string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			paths = append(paths, r.URL.Path)
+			mu.Unlock()
+			w.Header().Set("Access-Control-Allow-Origin", "*")
+			if r.URL.Path == "/app.wasm" {
+				w.Header().Set("Content-Type", "application/wasm")
+				w.Write([]byte("not a program")) // the loader says so and stops
+				return
+			}
+			w.Header().Set("Content-Type", "text/html")
+			w.Write(page)
+		}))
+		t.Cleanup(srv.Close)
+		return srv, func() []string { mu.Lock(); defer mu.Unlock(); return paths }
+	}
+	site, asked := host()
+	other, stolen := host()
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(site.URL + "//" + strings.TrimPrefix(other.URL, "http://") + "/x")
+	p.Wait(`document.getElementById("tela-end")`, 10*time.Second)
+	if got := stolen(); len(got) > 0 {
+		t.Errorf("the page asked the other host for %q", got)
+	}
+	if got := asked(); !slices.Contains(got, "/app.wasm") {
+		t.Errorf("the site was asked for %q, not for its program", got)
+	}
+	var base string
+	if p.Eval("document.baseURI", &base); base != site.URL+"/" {
+		t.Errorf("the page's base is %s", base)
+	}
+}

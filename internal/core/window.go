@@ -220,6 +220,8 @@ type winView struct {
 	scale      float64
 	configured bool // a ConfigureEvent arrived since the last Present
 	presents   int
+	// The first frame waited for fonts, and too long (awaitsFonts).
+	fontsAwaited, fontsLate bool
 	// Commits without frames (paused.go): sized, a ConfigureEvent arrived
 	// (the tree has the window's size); stale, the tree painted since fb
 	// was last rasterized, so the next frame rasterizes fully; commitAt,

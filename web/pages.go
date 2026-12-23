@@ -115,9 +115,12 @@ func (p *pages) start(h *handler) {
 			IgnoreTextScale: p.app.IgnoreTextScale, Dev: core.ResolveDev(p.app.Dev), Debug: core.DebugOff, Fonts: coll,
 			Log: func(msg string) { p.say(slog.LevelError, msg) }, Warn: func(msg string) { p.say(slog.LevelWarn, msg) },
 		},
-		Fonts: fonts, Wait: p.wait, Base: p.base, Served: true,
+		Fonts: fonts, Wait: p.wait, Base: p.base, Served: true, PageFonts: h.site.shell().fonts,
 	})
 	for _, f := range p.r.Fonts() {
+		if f.Data == nil {
+			continue // a file of the site
+		}
 		p.files.put(f.Name, &pageFile{asset: f}, 0) // they stay
 	}
 }
@@ -317,7 +320,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 		data = nil
 	}
 	for _, a := range page.Assets {
-		if _, ok := p.files.get(a.Name); !ok {
+		if _, ok := p.files.get(a.Name); !ok && a.Data != nil {
 			p.files.put(a.Name, &pageFile{asset: a}, len(a.Data))
 		}
 	}
@@ -526,6 +529,7 @@ type shell struct {
 	programScripts, plainScripts []string
 	routes                       []string
 	devKey                       string
+	fonts                        *webshell.Fonts
 	version                      string // of the file
 }
 
@@ -563,7 +567,7 @@ func readShell(files fs.FS) (*shell, error) {
 	if err := json.Unmarshal(b, &in); err != nil {
 		return nil, err
 	}
-	sh := &shell{routes: in.Routes, devKey: in.DevKey}
+	sh := &shell{routes: in.Routes, devKey: in.DevKey, fonts: in.Fonts}
 	if sh.plain, err = webshell.Parse(in.Plain); err != nil {
 		return nil, err
 	}

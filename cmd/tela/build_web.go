@@ -98,8 +98,10 @@ func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (we
 	if err != nil {
 		return s, fmt.Errorf("go env GOROOT: %v", err)
 	}
-	s.WasmExec, err = webdist.WasmExec(strings.TrimSpace(string(root)))
-	return s, err
+	if s.WasmExec, err = webdist.WasmExec(strings.TrimSpace(string(root))); err != nil {
+		return s, err
+	}
+	return s, webFonts(&s, t)
 }
 
 // webIcons are the icon source, when it is an SVG, and the PNG sizes that
@@ -212,8 +214,15 @@ func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir strin
 	for _, i := range site.Icons {
 		files[i.Name] = i.Data
 	}
+	for _, f := range site.FontFiles() {
+		files[f.Name] = f.Data
+	}
 	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return err
 		}
 	}
@@ -247,6 +256,7 @@ func buildSite(goBin string, opts buildOptions, t *buildTarget, site webdist.Sit
 		}
 		return err
 	}
+	site.NoFiles = !usesFiles(t)
 	opts.Trimpath = true
 	opts.Ldflags = webLdflags(opts, t.goflags)
 	wasm, err := buildWasm(goBin, opts, stderr)
@@ -290,6 +300,47 @@ func importers(t *buildTarget, path string) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// usesFiles reports whether the app may open files: one of its packages, or
+// of the modules it brings, imports os or a package of Tela's that keeps or
+// opens files. What Tela's own packages import does not count: they open
+// only what those have, and answer an error without files.
+func usesFiles(t *buildTarget) bool {
+	seen := map[string]bool{}
+	var walk func(p listedPackage)
+	walk = func(p listedPackage) {
+		for _, path := range p.Imports {
+			if d, ok := t.deps[path]; ok && !d.Standard && !seen[path] {
+				seen[path] = true
+				walk(d)
+			}
+		}
+	}
+	for _, name := range []string{"", "/h", "/aria", "/i18n", "/kit", "/router"} {
+		if p, ok := t.deps[telaModule+name]; ok {
+			seen[p.ImportPath] = true
+			walk(p)
+		}
+	}
+	opens := func(p listedPackage) bool {
+		return slices.ContainsFunc(p.Imports, func(path string) bool {
+			switch strings.TrimPrefix(path, telaModule) {
+			case "os", "io/ioutil", "/desktop", "/audio", "/video", "/update", "/oauth":
+				return true
+			}
+			return false
+		})
+	}
+	if opens(t.pkg) {
+		return true
+	}
+	for path, p := range t.deps {
+		if !p.Standard && !seen[path] && opens(p) {
+			return true
+		}
+	}
+	return false
 }
 
 // sizeRowsOfPages is how many pages and files sizeReport lists.

@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -168,6 +169,9 @@ func init() {
 }
 `
 
+// hashedName is a file whose name has the hash of its content.
+var hashedName = regexp.MustCompile(`\.[0-9a-f]{12,}\.[a-z0-9]+$`)
+
 // siteOverlay writes into tmp an overlay for go build that embeds the site of
 // the folder dir in the package of the folder pkg.
 func siteOverlay(pkg, dir, tmp string) (string, error) {
@@ -180,7 +184,7 @@ func siteOverlay(pkg, dir, tmp string) (string, error) {
 		if err != nil || e.IsDir() {
 			return err
 		}
-		if _, err := os.Stat(path + ".gz"); err == nil {
+		if _, err := os.Stat(path + ".gz"); err == nil && hashedName.MatchString(path) {
 			return nil // the server unpacks it for the client that needs that
 		}
 		rel, err := filepath.Rel(dir, path)
@@ -489,8 +493,13 @@ func runWebServer(goBin string, opts buildOptions, t *buildTarget, site webdist.
 	if err := writeServed(dir, site, webdist.Program{Name: name, Size: st.Size()}); err != nil {
 		return 1, err
 	}
+	files := site.FontFiles()
 	for _, i := range site.Icons {
-		if err := os.WriteFile(filepath.Join(dir, i.Name), i.Data, 0o600); err != nil {
+		files = append(files, webdist.File{Name: i.Name, Data: i.Data})
+	}
+	for _, f := range files {
+		path := filepath.Join(dir, filepath.FromSlash(f.Name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, f.Data, 0o600)); err != nil {
 			return 1, err
 		}
 	}

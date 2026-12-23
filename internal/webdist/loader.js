@@ -3,7 +3,8 @@
 // the page is parsed, and says so when the program cannot load or ends.
 //
 // CONFIG: wasm, the program's file; z, its precompressed copies as
-// [extension, DecompressionStream format]; size, its bytes; title.
+// [extension, DecompressionStream format]; size, its bytes; title; fonts, the
+// font files by family (fontFile in fonts.go); font, the one to fetch at once.
 ((cfg) => {
 	const d = document;
 	const dev = window.telaDev; // tela dev -web's script (dev.js)
@@ -55,7 +56,7 @@
 	};
 
 	const go = new Go();
-	Object.assign(go.env, dev?.env);
+	Object.assign(go.env, window.telaFiles?.env, dev?.env); // files.js, for a program that uses files
 	// Once the program ended, the timers and listeners it left must not call
 	// into it. (A timer repeats until its entry is gone, so they go first.)
 	const end = () => {
@@ -106,10 +107,10 @@
 		}
 	};
 
-	// open returns the program's bytes. A host that does not compress it is
-	// asked for a compressed copy, which the page unpacks.
-	const open = async () => {
-		const r = await find();
+	// open returns the bytes of path from r, the host's answer. A host that
+	// does not compress it is asked for a compressed copy, which the page
+	// unpacks.
+	const open = async (path, r) => {
 		if (!r || encoded(r)) return r;
 		for (const [ext, format] of cfg.z) {
 			let unpack;
@@ -119,15 +120,38 @@
 				continue;
 			}
 			r.body.cancel();
-			const z = await get(cfg.wasm + ext);
+			const z = await get(path + ext);
 			if (z) return encoded(z) ? z : new Response(z.body.pipeThrough(unpack));
-			return get(cfg.wasm);
+			return get(path);
 		}
 		return r;
 	};
 
+	// The fonts of the page, which internal/core fetches as text needs them:
+	// get answers null when the host has no such file.
+	// The page's own text may have one already (@font-face, ahead of the
+	// program): then the answer is the browser's copy, as it is.
+	const fonts = cfg.fonts || {};
+	const font = async (path) => {
+		const r = await get(path);
+		const ours = Object.values(fonts).flat().some((f) => f.url == path || f.latin == path);
+		const paged = d.querySelector(`link[as=font][href="${path}"]`);
+		return (await (ours && !paged ? open(path, r) : r))?.arrayBuffer();
+	};
+	let first; // the download of cfg.font, begun before the program runs
+	window.telaFonts = {
+		files: fonts,
+		get(path) {
+			const p = path == cfg.font && first || font(path);
+			if (p == first) first = null;
+			return p;
+		},
+	};
+
 	const run = async () => {
-		const r = await open();
+		const found = await find();
+		if (found && cfg.font) (first = font(cfg.font)).catch(() => {}); // the program sees why
+		const r = await open(cfg.wasm, found);
 		if (!r) {
 			// An old page in a cache names a program that a new version
 			// replaced: a reload brings the new page.
@@ -138,6 +162,7 @@
 			}
 			throw new Error('the host has no ' + cfg.wasm);
 		}
+		const kept = window.telaFiles?.open(); // read while the program arrives
 		// The browser keeps its compiled code for the next visit only for the
 		// response as it came: a clone is counted, and a response is made
 		// anew only for a host that does not know the type.
@@ -155,17 +180,17 @@
 			: WebAssembly.instantiate(await wasm.arrayBuffer(), go.importObject);
 		const { instance } = await load;
 		await parsed;
-		// The first frame takes the place of what the element has: the bar is
-		// done.
+		await kept;
+		// The first frame sizes its canvas, which is in the page or takes the
+		// place of a screen rendered ahead: the bar is done.
 		const app = d.getElementById('tela');
-		const old = app.firstChild;
 		const seen = new MutationObserver(() => {
-			if (old.isConnected) return;
+			if (!app.querySelector('canvas')?.style.width || d.getElementById('tela-ahead')) return;
 			seen.disconnect();
 			performance.mark('tela-frame');
 			requestAnimationFrame(() => bar.remove());
 		});
-		seen.observe(app, { childList: true, subtree: true });
+		seen.observe(app, { attributes: true, childList: true, subtree: true });
 		go.run(instance);
 	};
 

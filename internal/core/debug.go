@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"runtime"
 	"strings"
 	"time"
 
@@ -53,6 +54,11 @@ import (
 // window that is not visible receives no frame callbacks, so it costs
 // nothing hidden); layout, layers and semantics never do (a hover change
 // asks for one frame).
+
+// hasDebug is false in a web app, except under tela dev -web: its overlays
+// would be 20 KB of every visitor's download. It is a constant, so that the
+// linker drops what it guards.
+const hasDebug = runtime.GOOS != "js" || devStateEnabled
 
 // EnvDebug is the environment variable that selects the debug overlays: a
 // comma-separated list of layout, paint-flash, layers, fps and semantics,
@@ -269,7 +275,7 @@ func (t *Tree) SetDebug(f DebugFlags) {
 // setOverlayFlags sets the overlay flags to f, starting the overlays over.
 func (t *Tree) setOverlayFlags(f DebugFlags) {
 	d := &t.dbg
-	if f == d.flags {
+	if f == d.flags || !hasDebug {
 		return
 	}
 	d.flags = f
@@ -358,7 +364,7 @@ func (t *Tree) RasterizeFrame(fb *image.RGBA, r *raster.Renderer, full bool) Dam
 		}()
 	}
 	var d Damage
-	if t.dbg.flags == 0 {
+	if !hasDebug || t.dbg.flags == 0 {
 		d = t.rasterizeApp(fb, r, full)
 	} else {
 		d = t.rasterizeDebug(fb, r, full, nil)

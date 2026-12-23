@@ -516,7 +516,9 @@ func (s *sliderState) thumbProps(i int) tela.Prop {
 // Pointer.
 
 // fraction returns how far along the track the pointer is, from 0 at Min
-// to 1 at Max, and false while the track has no size.
+// to 1 at Max, less or more past the ends (a thumb held off its center
+// reaches the end when the pointer is past it: setThumb keeps the value in
+// range), and false while the track has no size.
 func (s *sliderState) fraction(e tela.PointerEvent) (float64, bool) {
 	b := s.track.Bounds()
 	size, pos := b.Width, e.X-b.X
@@ -530,7 +532,7 @@ func (s *sliderState) fraction(e tela.PointerEvent) (float64, bool) {
 	if s.vertical || s.rtl {
 		f = 1 - f
 	}
-	return min(max(f, 0), 1), true
+	return f, true
 }
 
 // startDrag makes thumb i follow the pointer, which a mouse keeps (a

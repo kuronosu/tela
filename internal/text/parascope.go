@@ -89,9 +89,11 @@ func groupRune(r rune, group language.Script) bool {
 // registeredHas reports whether a registered family of cs (requested, of
 // the rune's script, or any other) has r.
 func (cs *candidates) registeredHas(r rune) bool {
+	cluster, waiting := []rune{r}, false
 	has := func(f *Face) bool { return f.HasRune(r) }
-	return cs.first(cs.primary, has) != nil || cs.first(cs.scriptSlots(clusterScript([]rune{r}, language.Common)), has) != nil ||
-		cs.first(cs.rest, has) != nil
+	return cs.first(cs.primary, cluster, &waiting, has) != nil ||
+		cs.first(cs.scriptSlots(clusterScript(cluster, language.Common)), cluster, &waiting, has) != nil ||
+		cs.first(cs.rest, cluster, &waiting, has) != nil
 }
 
 // pickFamily returns the family of paraScope.pick for the characters need

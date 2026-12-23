@@ -20,10 +20,5 @@
 // (https://github.com/JetBrains/JetBrainsMono).
 package jetbrainsmono
 
-import (
-	"github.com/kuronosu/tela"
-	asset "github.com/kuronosu/tela/internal/assets/fonts/jetbrainsmono"
-)
-
 // Mono is JetBrains Mono, upright and italic, as the monospace family.
-var Mono = tela.FontData(asset.Family, asset.Upright, asset.Italic).Mono()
+var Mono = font.Mono()
