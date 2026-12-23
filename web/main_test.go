@@ -1,0 +1,171 @@
+package web
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/webshell"
+)
+
+// Main opens the window, or serves the app, as it is called.
+func TestMainServes(t *testing.T) {
+	windows, addr := 0, ""
+	var served http.Handler
+	open, serving := openWindow, listen
+	configured.Lock()
+	before := configured.opts
+	configured.Unlock()
+	t.Cleanup(func() {
+		openWindow, listen = open, serving
+		configured.opts = before
+		devKey.Store(nil)
+	})
+	openWindow = func(tela.App) { windows++ }
+	listen = func(a string, opts ...HandlerOption) error { addr, served = a, Handler(opts...); return nil }
+	app := tela.App{Title: "Shop", Root: h.P(h.Text("From the server"))}
+	ask := func(path string) string {
+		w := httptest.NewRecorder()
+		served.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		return w.Body.String()
+	}
+
+	configured.opts = nil
+	if err := runMain(app, nil); err != nil || windows != 1 || served != nil {
+		t.Errorf("without arguments: %v, %d windows, %v", err, windows, served)
+	}
+
+	Configure(Handle("GET /health", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "well") })))
+	t.Setenv("PORT", "")
+	if err := runMain(app, []string{"serve"}); err != nil || windows != 1 || addr != ":8080" {
+		t.Fatalf("serve: %v, %d windows, on %s", err, windows, addr)
+	}
+	if body := ask("/"); !strings.Contains(body, "From the server") {
+		t.Errorf("the page is %s", body)
+	}
+	if body := ask("/health"); body != "well" {
+		t.Errorf("the handler says %s", body)
+	}
+
+	t.Setenv("PORT", "9000")
+	if err := runMain(app, []string{"serve"}); err != nil || addr != ":9000" {
+		t.Errorf("with PORT: %v, on %s", err, addr)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "robots.txt"), []byte("User-agent: *"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := runMain(app, []string{"serve", "-addr", "127.0.0.1:1", "-site", dir}); err != nil || addr != "127.0.0.1:1" {
+		t.Errorf("with -addr: %v, on %s", err, addr)
+	}
+
+	// The program with the site in it needs no word.
+	Configure(Site(fstest.MapFS{webshell.Name: builtSite(`"devKey":"k"`)}))
+	served = nil
+	if err := runMain(app, []string{"-addr", ":1"}); err != nil || windows != 1 || served == nil || devKey.Load() == nil || *devKey.Load() != "k" {
+		t.Errorf("with a site: %v, %d windows", err, windows)
+	}
+
+	for _, args := range [][]string{{"serve", "now"}, {"serve", "-site", filepath.Join(dir, "none")}, {"serve", "-port", "1"}} {
+		if err := runMain(app, args); err == nil {
+			t.Errorf("%q is taken", args)
+		}
+	}
+}
+
+// builtSite is the webshell.Name file of an app, with more of its fields.
+func builtSite(more string) *fstest.MapFile {
+	page, err := webshell.Plain.Fill(webshell.Screen{Lang: webshell.MarkLang, Head: webshell.MarkHead, Root: webshell.MarkRoot, Body: webshell.MarkBody + webshell.MarkEnd})
+	if err != nil {
+		panic(err)
+	}
+	quoted, err := json.Marshal(string(page))
+	if err != nil {
+		panic(err)
+	}
+	return &fstest.MapFile{Data: fmt.Appendf(nil, `{"plain":%s,%s}`, quoted, more)}
+}
+
+func TestBaseOfThePage(t *testing.T) {
+	for doc, want := range map[string]string{
+		`<head><title>x</title>`:                          `<head><base href="/a/"><title>x</title>`,
+		`<head><base href="/"><title>x</title>`:           `<head><base href="/a/"><title>x</title>`,
+		`<head><base href="../"><title>x</title>`:         `<head><base href="/a/"><title>x</title>`,
+		`<head><base href='../../' target=_top></head>`:   `<head><base href="/a/"></head>`,
+		`<head><BASE HREF=./></head>`:                     `<head><base href="/a/"></head>`,
+		`<head><base target="_top"></head>`:               `<head><base href="/a/"></head>`,
+		`<head><base href="/other/"></head>`:              `<head><base href="/other/"></head>`,
+		`<head><base href="https://cdn.example/"></head>`: `<head><base href="https://cdn.example/"></head>`,
+		`<head><base href="//cdn.example/"></head>`:       `<head><base href="//cdn.example/"></head>`,
+		`<!-- <base href="/no/"> --><head></head>`:        `<!-- <base href="/no/"> --><head><base href="/a/"></head>`,
+	} {
+		if got := string(withBase([]byte(doc), "/a/")); got != want {
+			t.Errorf("%s\n  is %s\nwant %s", doc, got, want)
+		}
+	}
+}
+
+// An address that is none of the app's gets the page with the status of that.
+func TestAddressesOfTheApp(t *testing.T) {
+	var gz bytes.Buffer
+	z := gzip.NewWriter(&gz)
+	_, _ = io.WriteString(z, "\x00asm whole")
+	_ = z.Close()
+	files := fstest.MapFS{
+		"index.html":               {Data: []byte("<head></head><body><div id=\"tela\"><canvas></canvas></div></body>")},
+		"404.html":                 {Data: []byte("<head></head><div id=\"tela\"><canvas></canvas></div>any screen")},
+		"manifest.webmanifest":     {Data: []byte("{}")},
+		"app.0123456789ab.wasm.gz": {Data: gz.Bytes()},
+		"app.0123456789ab.wasm.br": {Data: []byte("brotli")},
+		webshell.Name:              builtSite(`"routes":["/","/notes/:id","/files/*"]`),
+	}
+	site := Handler(Site(files))
+	get := func(h http.Handler, path string, headers ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.URL.Path = path
+		for i := 0; i < len(headers); i += 2 {
+			r.Header.Set(headers[i], headers[i+1])
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for path, status := range map[string]int{"/": 200, "/notes/3": 200, "/notes/3/": 200, "/notes": 404, "/nowhere": 404, "/files/a/b": 200, "/" + webshell.Name: 404} {
+		w := get(site, path)
+		if w.Code != status || status == 200 && !strings.Contains(w.Body.String(), "<canvas>") {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	if w := get(site, "/nowhere"); !strings.Contains(w.Body.String(), "any screen") {
+		t.Errorf("the page of no address is %s", w.Body) // its program says so
+	}
+
+	// What Render writes goes where the program takes it out.
+	h := Handler(Site(files), Render(func(*http.Request) (*Page, error) { return &Page{Body: "<p>hi</p>"}, nil }))
+	if w := get(h, "/"); !strings.Contains(w.Body.String(), `<div id="tela"><style>#tela{overflow:auto}</style><div id="tela-ahead"><p>hi</p></div></div>`) {
+		t.Errorf("the page is %s", w.Body)
+	}
+
+	// A program with only its compressed copies.
+	const program = "/app.0123456789ab.wasm"
+	for accept, want := range map[string]string{"br, gzip": "brotli", "gzip": gz.String(), "": "\x00asm whole"} {
+		w := get(site, program, "Accept-Encoding", accept)
+		if w.Code != 200 || w.Body.String() != want || w.Header().Get("Content-Type") != "application/wasm" || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("for %q: %d %q %v", accept, w.Code, w.Body, w.Header())
+		}
+	}
+	if w := get(site, "/app.ffffffffffff.wasm"); w.Code != 404 {
+		t.Errorf("a program that is not there: %d", w.Code)
+	}
+}

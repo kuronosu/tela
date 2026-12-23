@@ -357,6 +357,7 @@ func TestResets(t *testing.T) {
 		s, off := &store{}, atomic.Int32{}
 		s.set("mine")
 		var builds []string
+		without := make(chan struct{}, 1) // a build without an answer
 		app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
 			opt := web.Invalidates(listTodos, countReads)
 			if reset {
@@ -366,8 +367,19 @@ func TestResets(t *testing.T) {
 			q := web.UseQuery(listTodos, filter{}, web.StaleTime(time.Hour), web.KeepPreviousData())
 			web.UseQuery(countReads, web.None{}, web.Enabled(false))
 			builds = append(builds, show(q))
+			if q.IsPending {
+				select {
+				case without <- struct{}{}:
+				default:
+				}
+			}
 			return Div(Text(show(q)), Button(OnClick(func() { add.Mutate(todo{"", "x"}) }), Text("Change")))
-		}), listTodos.Fake(s.list), addTodo.Fake(func(context.Context, todo) (string, error) {
+		}), listTodos.Fake(func(ctx context.Context, f filter) ([]string, error) {
+			if s.reads.Load() == 0 || reset {
+				<-without // or the answer may come before that build
+			}
+			return s.list(ctx, f)
+		}), addTodo.Fake(func(context.Context, todo) (string, error) {
 			if s.refuse != nil {
 				return "", s.refuse
 			}
@@ -383,6 +395,10 @@ func TestResets(t *testing.T) {
 			t.Errorf("a mutation that failed resets: %q", builds)
 		}
 		s.refuse, builds = nil, nil
+		select {
+		case <-without:
+		default:
+		}
 		app.Click(telatest.ByRole("button", "Change"))
 		app.ExpectText("<theirs>")
 		if pending := slices.Contains(builds, "<[pending][fetching]>"); pending != reset {

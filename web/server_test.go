@@ -276,7 +276,7 @@ func TestSite(t *testing.T) {
 		{"GET /..%2f..%2fetc%2fpasswd", nil, 404, "", "", "", ""},
 		{`GET /..%5c..%5cetc%5cpasswd`, nil, 404, "", "", "", ""},
 		{"GET /fonts%00.txt", nil, 404, "", "", "", ""},
-		{"GET //etc/passwd", nil, 404, "", "", "", ""},
+		{"GET //etc/passwd", nil, 301, "\"/etc/passwd\"", "", "", ""},
 		{"GET /_tela/other", page, 404, "", "", "", ""},
 		{"POST /", nil, 405, "", "", "", ""},
 		{"DELETE /robots.txt", nil, 405, "", "", "", ""},

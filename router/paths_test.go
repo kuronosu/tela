@@ -21,4 +21,27 @@ func TestStaticPaths(t *testing.T) {
 	if got := v.StaticPaths(); !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
+	want = []string{"/", "/about", "/docs/:name", "/docs/start", "/files/*", "/team", "/team/jobs"}
+	if got := v.RoutePatterns(); !slices.Equal(slices.Sorted(slices.Values(got)), want) {
+		t.Errorf("the patterns are %q, want %q", got, want)
+	}
+}
+
+// A path that a browser would read as another host never leaves the router.
+func TestNoOtherHost(t *testing.T) {
+	from := Location{Path: "/a/b"}
+	for to, want := range map[string]string{
+		"//evil.example/x":             "/evil.example/x",
+		"///evil.example":              "/evil.example",
+		`/\evil.example`:               "/evil.example",
+		`\\evil.example`:               "/evil.example",
+		"/\t/evil.example":             "/evil.example",
+		"\n//evil.example?q=//x#//y":   "/evil.example?q=//x#//y",
+		"/ok//twice":                   "/ok//twice",
+		"/sign-in?next=//evil.example": "/sign-in?next=//evil.example",
+	} {
+		if got := resolveTo(to, nil, from).String(); got != want {
+			t.Errorf("%q goes to %q, want %q", to, got, want)
+		}
+	}
 }

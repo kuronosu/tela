@@ -223,5 +223,5 @@ func deepLinkLocation(scheme, link string) (Location, bool) {
 	if len(link) < n || link[n-1] != ':' || !strings.EqualFold(link[:n-1], scheme) {
 		return Location{}, false
 	}
-	return parseLocation("/" + strings.TrimLeft(link[n:], "/")), true
+	return parseLocation("/" + strings.TrimLeft(link[n:], "/")).clean(), true
 }

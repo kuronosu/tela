@@ -81,6 +81,14 @@ type rule struct {
 	scrolls                 bool
 	group, peer             bool
 	errs                    []error
+	// plain is the style of the rule without conditions in each color scheme,
+	// for the elements with typed props (inline), computed when one has them.
+	plain [4]atomic.Pointer[plainStyle]
+}
+
+type plainStyle struct {
+	rules  []style.Rule
+	values []value
 }
 
 // usage is what a class string asks about, once per string.
@@ -193,11 +201,23 @@ func (c *compiler) rule(kind style.Kind, link bool, classes []*style.Classes, st
 
 // inline returns the declarations of a style attribute: what the typed
 // props of an element change of the style of its classes.
-func (c *compiler) inline(kind style.Kind, link bool, classes []*style.Classes, states style.StateFlags, cx context, props []style.Op) string {
+func (c *compiler) inline(r *rule, kind style.Kind, link bool, classes []*style.Classes, states style.StateFlags, cx context, props []style.Op) string {
 	k := ruleKey{kind: kind, link: link, rtl: cx.rtl, divided: cx.divided, scheme: cx.scheme,
 		own: states &^ dynamicStates, group: cx.group &^ dynamicStates, peer: cx.peer &^ dynamicStates}
-	rules := live(k, classes)
-	return declarations(diff(c.style(k, rules, style.Condition{}, nil), c.style(k, rules, style.Condition{}, props)), partSelf)
+	at := &r.plain[int(cx.scheme)&3]
+	p := at.Load()
+	if p == nil {
+		p = &plainStyle{rules: live(k, classes)}
+		p.values = c.style(k, p.rules, style.Condition{}, nil)
+		at.Store(p)
+	}
+	var set []value
+	for i, v := range c.style(k, p.rules, style.Condition{}, props) {
+		if v.value != p.values[i].value {
+			set = append(set, v)
+		}
+	}
+	return declarations(set, partSelf)
 }
 
 // live returns the rules of classes that may apply, without what is decided

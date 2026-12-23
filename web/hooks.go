@@ -110,6 +110,13 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 		e.err, o.off = err, true
 	}
 
+	if ctx, ok := owner.Markup(); ok {
+		usePageQuery(e, ctx != nil && !o.off, o.interval)
+		r := QueryResult[Resp]{e: e, Err: e.err, IsPending: !e.has && e.err == nil, IsFetching: e.cancel != nil}
+		r.Data, _ = e.shown.(Resp)
+		return r
+	}
+
 	_, build := tela.UseState(0)
 	view := tela.UseOnce(func() *viewer {
 		return &viewer{changed: func() { build.Update(func(n int) int { return n + 1 }) }}
@@ -126,7 +133,7 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 		return func() {
 			delete(e.uses, view)
 			if len(e.uses) == 0 {
-				e.unusedSince = e.c.o.Now()
+				e.unusedSince, e.given = e.c.o.Now(), false
 				e.stop()
 				e.c.sweep()
 			}
@@ -173,6 +180,30 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 		r.Data, r.IsPending, r.IsPlaceholder = previous.Current.data, false, true
 	}
 	return r
+}
+
+// usePageQuery is UseQuery in a page that is being made, by a server or by "tela build
+// -web": no effect runs, so the build asks, and the page is made again with the
+// answer. The browser's program is what keeps it up to date, and a page is not
+// given one for that alone.
+func usePageQuery(e *entry, ask bool, interval time.Duration) {
+	_, build := tela.UseState(0)
+	view := tela.UseOnce(func() *viewer {
+		return &viewer{changed: func() { build.Update(func(n int) int { return n + 1 }) }}
+	})
+	e.uses[view] = struct{}{}
+	if ask && !e.has && e.err == nil {
+		e.fetch(shown, view)
+	}
+	loading, every := "", ""
+	if !e.has && e.err == nil {
+		loading = "web.UseQuery"
+	}
+	if interval > 0 {
+		every = "web.RefetchInterval"
+	}
+	core.NoteMarkup(loading, true)
+	core.NoteMarkup(every, false)
 }
 
 type previousData[T any] struct {
@@ -324,10 +355,12 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 		}
 		m.opts = append(m.opts, o)
 	}
-	tela.UseMount(func() func() {
-		m.mounted = true
-		return func() { m.mounted = false }
-	})
+	if _, ok := owner.Markup(); !ok {
+		tela.UseMount(func() func() {
+			m.mounted = true
+			return func() { m.mounted = false }
+		})
+	}
 	return MutationResult[Req, Resp]{Data: st.data, Err: st.err, IsPending: st.pending, m: m}
 }
 

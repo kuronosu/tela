@@ -271,10 +271,11 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 	w.ClearNeedsFull()
 	if !w.presented {
 		w.presented = true
-		if w.f == nil {
-			w.b.page.presented()
-		}
+		held := w.f == nil && w.b.page.presented()
 		w.show()
+		if held {
+			w.takeFocus() // the user goes on in the app
+		}
 		if w.f != nil && w.visible {
 			w.b.windows.focusTop()
 		}

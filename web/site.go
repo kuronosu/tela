@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
@@ -14,20 +15,25 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"path"
 	"regexp"
 	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
+
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 // site serves the files of a built app.
 type site struct {
 	files fs.FS
 	// tags are the ETags of files without a hash in their name, by path.
-	tags sync.Map // string -> fileTag
+	tags sync.Map              // string -> fileTag
+	read atomic.Pointer[shell] // what the site says for its server (pages.go)
 }
 
 // fileTag is the ETag of a file as it was at a time and with a size.
@@ -72,19 +78,40 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
+	if strings.HasPrefix(name, "/") {
+		// "//example.com/x" is this server's "/x" to nobody else.
+		http.Redirect(w, r, (&url.URL{Path: h.base + strings.TrimLeft(name, `/\`), RawQuery: r.URL.RawQuery}).String(), http.StatusMovedPermanently)
+		return
+	}
 	name = strings.TrimSuffix(name, "/")
-	if h.site == nil || name != "" && !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || dotted(name) || strings.HasPrefix(name+"/", "_tela/") {
+	if h.site == nil && h.pages == nil || name == webshell.Name || name != "" && !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || dotted(name) || strings.HasPrefix(name+"/", "_tela/") {
 		http.NotFound(w, r)
 		return
 	}
-	if name != "" && path.Ext(name) != ".html" && h.site.serveFile(w, r, name) {
-		return
+	if name != "" && path.Ext(name) != ".html" {
+		if h.site != nil && h.site.serveFile(w, r, name) || h.pages != nil && h.pages.serveFile(w, r, name) {
+			return
+		}
 	}
 	if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && ext != ".html" {
 		http.NotFound(w, r) // a file that is not there, and not a screen
 		return
 	}
+	if h.pages != nil && !h.site.hasPage(name) {
+		h.pages.servePage(w, r, h, name)
+		return
+	}
 	h.servePage(w, r, name)
+}
+
+// hasPage reports whether name is an HTML file that is not one of the app's
+// pages: the proof of a search engine that the site is yours, a document.
+func (s *site) hasPage(name string) bool {
+	if s == nil || path.Ext(name) != ".html" || path.Base(name) == "index.html" || name == notFoundName {
+		return false
+	}
+	info, err := fs.Stat(s.files, name)
+	return err == nil && info.Mode().IsRegular()
 }
 
 // dotted reports whether a part of the path is hidden: a .env or a .git that was
@@ -102,6 +129,10 @@ func dotted(name string) bool {
 // and reports whether there is such a file.
 func (s *site) serveFile(w http.ResponseWriter, r *http.Request, name string) bool {
 	info, err := fs.Stat(s.files, name)
+	packed := err != nil && hashed.MatchString(name) // the server of tela build -web has no more than the copies
+	if packed {
+		info, err = fs.Stat(s.files, name+".gz")
+	}
 	if err != nil || !info.Mode().IsRegular() {
 		return false
 	}
@@ -119,6 +150,9 @@ func (s *site) serveFile(w http.ResponseWriter, r *http.Request, name string) bo
 			from, info = name+enc.ext, i
 			hd.Set("Content-Encoding", enc.name)
 		}
+	}
+	if packed && from == name {
+		return s.unpack(w, r, name)
 	}
 	f, err := s.files.Open(from)
 	if err != nil {
@@ -151,7 +185,7 @@ func (s *site) serveFile(w http.ResponseWriter, r *http.Request, name string) bo
 	hd.Set("Cross-Origin-Resource-Policy", "same-origin")
 	if strings.HasPrefix(typeOf(name), "image/svg") || strings.Contains(typeOf(name), "xml") {
 		// Opened as a page of its own, it would run its scripts.
-		hd.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox")
+		hd.Set("Content-Security-Policy", svgPolicy)
 	}
 	if hd.Get("Content-Encoding") != "" {
 		// ServeContent leaves it out, in case the writer compresses; the page
@@ -161,6 +195,29 @@ func (s *site) serveFile(w http.ResponseWriter, r *http.Request, name string) bo
 	http.ServeContent(w, r, name, time.Time{}, content)
 	return true
 }
+
+// unpack serves a file that has only a compressed copy to a client that takes
+// none.
+func (s *site) unpack(w http.ResponseWriter, r *http.Request, name string) bool {
+	f, err := s.files.Open(name + ".gz")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		return false
+	}
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Content-Type", typeOf(name))
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+	if r.Method != "HEAD" {
+		_, _ = io.Copy(w, z)
+	}
+	return true
+}
+
+const svgPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
 
 // tag returns the ETag of a file from its content, computed once while its time
 // and its size stay.
@@ -196,6 +253,11 @@ func (h *handler) servePage(w http.ResponseWriter, r *http.Request, name string)
 	scripts := inlineScripts(doc)
 	if h.render != nil {
 		if p := h.rendered(r); p != nil {
+			if p.Body != "" {
+				if any := h.site.anyPage(); any != nil {
+					doc, scripts = any, inlineScripts(any) // index.html may have a screen already
+				}
+			}
 			doc = p.into(doc)
 			if p.Status != 0 {
 				status = p.Status
@@ -204,7 +266,7 @@ func (h *handler) servePage(w http.ResponseWriter, r *http.Request, name string)
 	}
 	doc = withBase(doc, h.base)
 	hd := w.Header()
-	h.pageHeaders(hd, scripts)
+	h.pageHeaders(hd, h.securityPolicy(scripts))
 	hd.Set("Content-Type", types[".html"])
 	hd.Set("Cache-Control", "no-cache")
 	if h.render != nil {
@@ -217,29 +279,36 @@ func (h *handler) servePage(w http.ResponseWriter, r *http.Request, name string)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
-	writeText(w, r, status, doc)
+	writeText(w, r, status, doc, nil)
 }
 
 // page returns the HTML for a path: its own, or the app's.
 func (s *site) page(name string) (doc []byte, status int) {
 	tries := []string{"index.html"}
 	if name != "" {
-		tries = []string{name, name + ".html", path.Join(name, "index.html"), "index.html"}
-		if path.Ext(name) != ".html" {
-			tries = tries[1:]
+		tries = []string{name + ".html", path.Join(name, "index.html")}
+		if path.Ext(name) == ".html" {
+			tries = []string{name}
 		}
 	}
 	for _, t := range tries {
-		b, err := fs.ReadFile(s.files, t)
-		if err != nil {
-			continue
+		if b, err := fs.ReadFile(s.files, t); err == nil {
+			return b, http.StatusOK
 		}
-		if path.Ext(name) == ".html" && t != name {
-			return b, http.StatusNotFound // a file that is not there
-		}
-		return b, http.StatusOK
 	}
-	return nil, 0
+	// None of its own: that of the program, which shows any, or the words of a
+	// site without a program for an address that it does not have.
+	status = http.StatusOK
+	doc, err := fs.ReadFile(s.files, notFoundName)
+	if routes := s.shell().routes; len(routes) > 0 && !webshell.Matches(routes, name) || path.Ext(name) == ".html" || err == nil && s.anyPage() == nil {
+		status = http.StatusNotFound
+	}
+	if err != nil {
+		if doc, err = fs.ReadFile(s.files, "index.html"); err != nil {
+			return nil, 0
+		}
+	}
+	return doc, status
 }
 
 // rendered calls the function of Render, whose failure is not the page's.
@@ -283,7 +352,12 @@ func (p *Page) into(doc []byte) []byte {
 		}
 	}
 	if p.Body != "" {
-		if start, after := element(doc, "body"); start >= 0 {
+		// The program takes it out when it shows its first frame. #tela has
+		// the scrollbars that ahead.css of webdist gives a page with a screen.
+		body := `<style>#tela{overflow:auto}</style><div id="tela-ahead">` + p.Body + `</div>`
+		if app := appElement.FindIndex(doc); app != nil {
+			doc = splice(doc, app[0], app[1], []byte(`<div id="tela">`+body))
+		} else if start, after := element(doc, "body"); start >= 0 {
 			doc = splice(doc, after, after, []byte(p.Body))
 		} else {
 			doc = append(bytes.Clone(doc), p.Body...)
@@ -292,15 +366,30 @@ func (p *Page) into(doc []byte) []byte {
 	return doc
 }
 
-// withBase gives a page without a base element one with the app's base path:
-// what the relative URLs of index.html are relative to on /notes/3, and where
-// the program finds its server.
+// appElement is the element of the app in a page, with the canvas that holds
+// its place.
+var appElement = regexp.MustCompile(`<div id="?tela"?>\s*(<canvas></canvas>)?`)
+
+// withBase gives a page a base element with the app's base path: what its
+// relative URLs are relative to on /notes/3, and where the program finds its
+// server. One that the page has stays when it names another place.
 func withBase(doc []byte, base string) []byte {
-	if start, _ := element(doc, "base"); start >= 0 {
+	el := []byte(`<base href="` + html.EscapeString(base) + `">`)
+	start, after := element(doc, "base")
+	if start < 0 {
+		return intoHead(doc, el)
+	}
+	href := ""
+	if m := baseHref.FindSubmatch(doc[start:after]); m != nil {
+		href = html.UnescapeString(strings.Trim(string(m[1]), `"'`))
+	}
+	if href != "/" && (strings.HasPrefix(href, "/") || strings.Contains(href, ":")) {
 		return doc
 	}
-	return intoHead(doc, []byte(`<base href="`+html.EscapeString(base)+`">`))
+	return splice(doc, start, after, el) // "../", of a site that goes in any folder
 }
+
+var baseHref = regexp.MustCompile(`(?i)\shref\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)`)
 
 // intoHead puts b at the start of the head element, before any URL.
 func intoHead(doc, b []byte) []byte {
@@ -371,9 +460,15 @@ func inlineScripts(doc []byte) (sources []string) {
 		}
 		tag := bytes.ToLower(doc[start:after])
 		if code := doc[after : after+end]; len(code) > 0 && !bytes.Contains(tag, []byte(" src=")) && !bytes.Contains(tag, []byte("json")) {
-			sum := sha256.Sum256(code)
-			sources = append(sources, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
+			sources = append(sources, scriptSource(code))
 		}
 		doc = doc[after+end:]
 	}
+}
+
+// scriptSource is the source of a Content-Security-Policy that allows a script
+// in the page.
+func scriptSource(code []byte) string {
+	sum := sha256.Sum256(code)
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }

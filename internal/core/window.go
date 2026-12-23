@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"image"
@@ -269,10 +270,12 @@ type winView struct {
 	opening bool
 	// dead: the window closed; requests of handles are dropped.
 	dead atomic.Bool
-	// title is the window's title; framed: it was opened neither Frameless
-	// nor TitleBarOverlay; fixed: FixedSize. The fallback title bar reads
-	// them (chrome.go).
+	// title is the window's title, and head the one of Owner.SetTitle in its
+	// place (name); framed: it was opened neither Frameless nor
+	// TitleBarOverlay; fixed: FixedSize. The fallback title bar reads them
+	// (chrome.go).
 	title  string
+	head   string
 	framed bool
 	fixed  bool
 
@@ -740,6 +743,9 @@ func (t *Tree) childConfig(rootClass string, n int) Config {
 	}
 }
 
+// name is the title that the window shows.
+func (v *winView) name() string { return cmp.Or(v.head, v.title) }
+
 // updateWindow applies the fields of Window component s that changed
 // since its window opened or was last updated, and builds its content
 // again (Tree.Mount reconciles it).
@@ -773,8 +779,8 @@ func (t *Tree) updateWindow(s *windowSlot) {
 	if v.alive() {
 		win := v.win
 		if spec.Title != old.Title {
-			win.SetTitle(spec.Title)
 			v.title = spec.Title
+			win.SetTitle(v.name())
 			v.tree.noteChrome() // the fallback title bar's title (chrome.go)
 		}
 		if spec.MinWidth != old.MinWidth || spec.MinHeight != old.MinHeight {

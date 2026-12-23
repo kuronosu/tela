@@ -1,8 +1,8 @@
 # Recipe: web
 
-Questions: how a screen gets data from a server; how one app runs in a browser and on a desktop; forms and errors from the server; sign-in with a session; live updates; how to serve and secure the app; how to test without a server.
+Questions: how a screen gets data from a server; how one app runs in a browser and on a desktop; errors from the server; sign-in; live updates; how the server makes the pages; how to develop, secure, deploy and test it.
 
-Package `web` has functions that the screens call and the server runs. Declare each once, in a file both sides have. The name is the protocol; the types are checked.
+Package `web` has functions that the screens call and the server runs. Declare each once, in a file both sides have.
 
 ```go
 package notebook
@@ -70,7 +70,7 @@ func init() {
 }
 ```
 
-Screens use hooks with TanStack Query's names. Components that ask the same share one call and one answer.
+Screens use hooks with TanStack Query's names. Those that ask the same share one call.
 
 ```go
 package notebook
@@ -131,9 +131,13 @@ func cmpOr(a, b string) string {
 
 **Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code alone (`web.NotFound`) reach the screen; test with `errors.Is(err, web.NotFound)`. Any other error or panic is logged on the server, and the client reads "internal error" with a reference.
 
-**The server:** `web.ListenAndServe(":8080", web.Site(files))` serves the functions and the folder that `tela build -web` wrote (an `embed.FS` or `os.OpenRoot("dist")`'s `FS()`); `web.Handler(...)` is the same for your own mux. Options: `BasePath("/notes/")`, `CSP("connect-src", "https://api.example.com")`, `Header`, `TrustOrigins`, `Render` (HTML for search engines). Cross-origin calls, large or slow requests and panics are handled; who may call is yours: `web.Use`. `web.Request(ctx)` and `web.SetCookie(ctx, c)` reach HTTP. Per function: `web.Timeout(d)`, `web.MaxRequest(n)`, `web.MaxAge(d)`.
+**One package main** (`tela new -template web` starts one) with `func main() { web.Main(App) }`: in a browser it runs the app, as `myapp serve` or the program of `tela build -web` it is the server, else a window. `tela dev -web` rebuilds and restarts both sides; `tela build -web` writes `myapp-server`, a linux/amd64 program with the site in it (`-server linux/arm64`), to run with `-addr :8080` behind a proxy with the certificate. Open databases when first used (`sync.OnceValue`): a server file's `init` also runs in the desktop app and in tests.
 
-**Files:** an `http.Handler` beside `web.Handler` in the mux, and `web.Fetch(ctx, "/files/a.pdf")` on the client. Do not import `net/http` in code the browser runs: it adds 1.8 MB.
+**Pages.** The server renders the `router` path of each request as HTML, with the answers of its `UseQuery` calls; the program starts with them, without a loading state or a second request, and a screen without handlers or effects has no program at all. Effects and `UseAsync` do not run there. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` anywhere in a screen describes it (the Title is the window's too); `MaxAge` keeps a page that is the same for everyone. The route `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` is a redirect.
+
+**The server's options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Cross-origin calls, oversized requests and panics are handled; who may call is yours: `web.Use`. `web.Request(ctx)` and `web.SetCookie(ctx, c)` reach HTTP. Per function: `web.Timeout(d)`, `web.MaxRequest(n)`, `web.MaxAge(d)`.
+
+**Files:** `web.Handle`, and `web.Fetch(ctx, "/files/a.pdf")` on the client. Do not import `net/http` in code the browser runs: it adds 1.8 MB.
 
 **Only one side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file.
 
@@ -162,10 +166,10 @@ func TestNotes(t *testing.T) {
 }
 ```
 
-Fakes belong to that app, so tests may run in parallel. They also serve a `Preview()`.
+Fakes belong to that app, so tests may run in parallel. `page := telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` asks the server for a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, and `Start(App)`.
 
 ## Common mistakes
 
-- **No answer.** Symptom: the error "has no handler in this program and no server is set". Cause: the file that calls `Handle` is not linked (another package, a build constraint), or a desktop client did not call `web.SetServer`. Fix: import the package, or set the server. (lint: no)
-- **A field arrives empty.** Symptom: the server, or the screen, sees its zero value. Cause: it is not exported, or has the tag `json:"-"`. Dev mode warns of the first. Fix: export it. (lint: no)
+- **No answer.** Symptom: "has no handler in this program and no server is set". Cause: the file that calls `Handle` is not linked (another package, a build constraint), or a desktop client did not call `web.SetServer`. Fix: import the package, or set the server. (lint: no)
+- **A field arrives empty.** Symptom: the server, or the screen, sees its zero value. Cause: it is not exported, or has the tag `json:"-"`. Fix: export it. (lint: no)
 - **Sessions that end.** Symptom: everyone is signed out when the server restarts. Cause: `Sessions.Keys` is empty, so the server made a key up. Fix: set the secret in the environment. (lint: no)

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	_ "image/gif"
 	_ "image/jpeg"
@@ -85,6 +86,53 @@ func encoded(data []byte) (*picture, error) {
 	return p, nil
 }
 
+// FindAsset returns the file name of a page among the registered assets: a
+// server that has not made the page itself yet (another of several, or one
+// that started again) is asked for it too.
+func FindAsset(name string) *Asset {
+	base, ext, _ := strings.Cut(strings.TrimPrefix(name, "tela."), ".")
+	var found *Asset
+	for _, fsys := range core.Assets() {
+		_ = fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || found != nil || !d.Type().IsRegular() {
+				return nil
+			}
+			key := assetFile{path, 0}
+			if i, err := d.Info(); err == nil {
+				key.size = i.Size()
+			}
+			sum, ok := assetSums.Load(key)
+			if ok && sum != base {
+				return nil
+			}
+			data, err := fs.ReadFile(fsys, path)
+			if err != nil {
+				return nil
+			}
+			mime, e := imageType(data)
+			if mime == "" {
+				assetSums.Store(key, "")
+				return nil
+			}
+			a := newAsset(data, mime, e)
+			assetSums.Store(key, strings.TrimSuffix(strings.TrimPrefix(a.Name, "tela."), e))
+			if a.Name == name && e == "."+ext {
+				found = a
+			}
+			return nil
+		})
+	}
+	return found
+}
+
+// assetSums are the hashes of the registered assets, by assetFile.
+var assetSums sync.Map
+
+type assetFile struct {
+	path string
+	size int64
+}
+
 // use returns the URL of p in the page, and adds its file to it.
 func (e *emitter) use(p *picture) string {
 	if p.file == nil {
@@ -111,6 +159,9 @@ func (s *state) keep(k imageKey, make func() (*picture, error)) (*picture, error
 	if err == nil {
 		s.pictures.Store(k, p)
 		s.held.Add(1)
+		if s.bytes.Add(int64(k.size)); p.file != nil { // the key keeps its bytes
+			s.bytes.Add(int64(len(p.file.Data)))
+		}
 	}
 	return p, err
 }

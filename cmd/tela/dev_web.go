@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,18 +40,24 @@ type webDev struct {
 	goBin   string
 	target  *devTarget
 	builder builder
+	host    builder // of the app's server, for this machine
 	log     *devLog
 	session string
 	changed func([]listedPackage) // the dependencies after a good build
+	server  *devServer
+	siteDir string // what the server has of the built app
+	key     string // for the sessions of the server
 
 	mu      sync.Mutex
+	serves  bool // the app has a server: its main calls web.Main
 	site    webdist.Site
 	siteErr error
-	good    buildResult // the build the pages run; gen 0 for none
+	good    webBuild // the build the pages run; gen 0 for none
 	size    int64
 	since   time.Time // the save that good comes from
 	keep    bool      // whether good keeps the state of the pages
-	problem string    // the output of the last build, when it failed
+	title   string    // of the problem
+	problem string    // the output of the last build when it failed, or of the server when it ended
 	pages   map[chan struct{}]bool
 }
 
@@ -59,13 +66,14 @@ type devEvent struct {
 	Session string `json:"session"`
 	Gen     int    `json:"gen"`
 	Keep    bool   `json:"keep"`
+	Title   string `json:"title"`
 	Problem string `json:"problem"`
 }
 
 func (d *webDev) event() devEvent {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return devEvent{d.session, d.good.gen, d.keep && !d.opts.NoState, d.problem}
+	return devEvent{d.session, d.good.gen, d.keep && !d.opts.NoState, d.title, d.problem}
 }
 
 // notify wakes the pages.
@@ -96,16 +104,30 @@ func devWebMain(goBin string, opts devOptions, stdout, stderr io.Writer) (int, e
 		return 1, err
 	}
 	b.env = append(b.env, buildTempEnv(tmp, target.gotmpdir)...)
+	h := *b
+	h.outDir, h.env = filepath.Join(tmp, "server"), append(b.env[:len(b.env):len(b.env)], hostPlatform()...)
+	siteDir := filepath.Join(tmp, "site")
+	for _, dir := range []string{h.outDir, siteDir} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			return 1, err
+		}
+	}
 
 	set := newWatchSet(tmp)
 	d := &webDev{opts: opts, goBin: goBin, target: target, builder: b, session: rand.Text(),
-		log: &devLog{w: stderr, verbose: opts.Verbose}, keep: true, pages: map[chan struct{}]bool{}}
+		log: &devLog{w: stderr, verbose: opts.Verbose}, keep: true, pages: map[chan struct{}]bool{},
+		host: &h, siteDir: siteDir, key: rand.Text() + rand.Text()}
+	d.server = newDevServer(lockedWriter{d.log}, d.serverEnded)
+	defer d.server.close()
 	deps, err := listDepPackages(goBin, target)
 	if err != nil {
 		return 1, err
 	}
-	set.setDeps(target.depSet(deps))
 	d.readSite(deps)
+	if deps, err = d.withServer(deps); err != nil {
+		return 1, err
+	}
+	set.setDeps(target.depSet(deps))
 	w, err := watch.New(watch.Options{Filter: set.relevant, SkipDir: set.skipDir}, set.roots()...)
 	if err != nil {
 		return 1, err
@@ -162,7 +184,7 @@ func readRunes(r io.Reader, keys chan<- rune) {
 // a newer save cancels it.
 func (d *webDev) loop(w *watch.Watcher, keys <-chan rune, sigs <-chan os.Signal, served <-chan error) error {
 	type result struct {
-		buildResult
+		webBuild
 		deps []listedPackage // nil when they could not be listed
 	}
 	results := make(chan result)
@@ -182,10 +204,16 @@ func (d *webDev) loop(w *watch.Watcher, keys <-chan rune, sigs <-chan os.Signal,
 		go func() {
 			listed := make(chan []listedPackage, 1)
 			go func() {
-				deps, _ := listDepPackages(d.goBin, d.target)
+				deps, err := listDepPackages(d.goBin, d.target)
+				if err == nil {
+					deps, err = d.withServer(deps)
+				}
+				if err != nil {
+					deps = nil
+				}
 				listed <- deps
 			}()
-			res := d.builder.build(ctx, g)
+			res := d.build(ctx, g)
 			results <- result{res, <-listed}
 		}()
 	}
@@ -230,7 +258,10 @@ func (d *webDev) loop(w *watch.Watcher, keys <-chan rune, sigs <-chan os.Signal,
 				start()
 				continue
 			}
-			d.built(res.buildResult, res.deps, since, keep)
+			if d.built(res.webBuild, res.deps, since, keep) {
+				start() // main calls web.Main now, or no longer
+				continue
+			}
 			keep = true
 		case <-sigs:
 			stop()
@@ -242,16 +273,110 @@ func (d *webDev) loop(w *watch.Watcher, keys <-chan rune, sigs <-chan os.Signal,
 	}
 }
 
+// webBuild is a build of the program for the browser and, for an app with a
+// server, of that one.
+type webBuild struct {
+	buildResult             // with the errors and the output of both
+	server      buildResult // gen 0 without a server
+}
+
+func (b webBuild) remove() {
+	b.buildResult.remove()
+	b.server.remove()
+}
+
+// withServer adds to deps the packages of the app's server that are not in its
+// program for the browser.
+func (d *webDev) withServer(deps []listedPackage) ([]listedPackage, error) {
+	d.mu.Lock()
+	serves := d.serves
+	d.mu.Unlock()
+	if !serves {
+		return deps, nil
+	}
+	t := *d.target
+	t.env = hostPlatform()
+	more, err := listDepPackages(d.goBin, &t)
+	at := map[string]int{}
+	for i, p := range deps {
+		at[p.ImportPath] = i
+	}
+	for _, p := range more {
+		if i, ok := at[p.ImportPath]; !ok {
+			deps = append(deps, p)
+		} else {
+			deps[i].EmbedFiles = append(deps[i].EmbedFiles, p.EmbedFiles...)
+		}
+	}
+	return deps, err
+}
+
+// build builds the program and the server at the same time.
+func (d *webDev) build(ctx context.Context, gen int) webBuild {
+	d.mu.Lock()
+	serves := d.serves
+	d.mu.Unlock()
+	if !serves {
+		return webBuild{buildResult: d.builder.build(ctx, gen)}
+	}
+	done := make(chan buildResult, 1)
+	go func() { done <- d.host.build(ctx, gen) }()
+	res := webBuild{buildResult: d.builder.build(ctx, gen)}
+	res.server = <-done
+	page, server := &res.buildResult, res.server
+	page.end = maxTime(page.end, server.end)
+	if server.output != "" && server.output != page.output { // code of both sides fails in both
+		if page.output != "" {
+			page.output += "\n\nThe server:\n"
+		}
+		page.output += server.output
+	}
+	if page.err == nil {
+		page.err = server.err
+	}
+	return res
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if a.After(b) {
+		return a
+	}
+	return b
+}
+
+// setProblem keeps what the pages show until the next good build.
+func (d *webDev) setProblem(title, text string) {
+	d.mu.Lock()
+	d.title, d.problem = title, text
+	d.mu.Unlock()
+}
+
+// serverEnded is of a server that ended by itself.
+func (d *webDev) serverEnded(output string) {
+	d.log.printf("the app's server stopped; save a change or press r to start it again")
+	d.setProblem("The server stopped", serverError(output).Error())
+	d.notify()
+}
+
+// lockedWriter is the terminal, between the lines of the log.
+type lockedWriter struct{ log *devLog }
+
+func (w lockedWriter) Write(b []byte) (int, error) {
+	w.log.mu.Lock()
+	defer w.log.mu.Unlock()
+	return w.log.w.Write(b)
+}
+
 // built takes the result of a build, and the packages it is made of, to the
-// pages.
-func (d *webDev) built(res buildResult, deps []listedPackage, since time.Time, keep bool) {
+// pages. It reports whether another build is needed, since the app has a
+// server now or no longer has it.
+func (d *webDev) built(res webBuild, deps []listedPackage, since time.Time, keep bool) (again bool) {
 	defer d.notify()
 	if res.err != nil {
 		d.log.printf("build failed:\n%s", res.output)
-		d.mu.Lock()
-		d.problem = res.output
-		d.mu.Unlock()
-		return
+		d.setProblem("Build failed", res.output)
+		res.remove()
+		return false
 	}
 	if res.output != "" {
 		d.log.printf("%s", res.output)
@@ -259,15 +384,36 @@ func (d *webDev) built(res buildResult, deps []listedPackage, since time.Time, k
 	st, err := os.Stat(res.exe)
 	if err != nil {
 		d.log.printf("%v", err)
-		return
+		return false
 	}
 	if deps != nil {
 		d.changed(deps)
 		d.readSite(deps)
 	}
 	d.mu.Lock()
+	site, serves := d.site, d.serves
+	d.mu.Unlock()
+	if serves != (res.server.gen > 0) {
+		res.remove()
+		d.server.close()
+		return true
+	}
+	if serves {
+		site.DevKey = d.key
+		err := writeServed(d.siteDir, site, d.program(res.gen, st.Size()))
+		if err == nil {
+			err = d.server.restart(res.server.exe, d.siteDir)
+		}
+		if err != nil {
+			d.log.printf("the app's server did not start")
+			d.setProblem("The server did not start", err.Error())
+			res.remove()
+			return false
+		}
+	}
+	d.mu.Lock()
 	old := d.good
-	d.good, d.size, d.since, d.keep, d.problem = res, st.Size(), since, keep, ""
+	d.good, d.size, d.since, d.keep, d.title, d.problem = res, st.Size(), since, keep, "", ""
 	pages := len(d.pages)
 	d.mu.Unlock()
 	old.remove()
@@ -275,6 +421,16 @@ func (d *webDev) built(res buildResult, deps []listedPackage, since time.Time, k
 	if pages == 0 && old.gen > 0 {
 		d.log.printf("built in %v; no page is open", ms(time.Since(since)))
 	}
+	return false
+}
+
+// program is what a page says of the build gen.
+func (d *webDev) program(gen int, size int64) webdist.Program {
+	p := webdist.Program{Size: size, DevScript: fmt.Sprintf("%sdev.js?gen=%d", devWebPath, gen)}
+	if gen > 0 {
+		p.Name = programName(gen)
+	}
+	return p
 }
 
 // readSite reads the page's title, icons and colors again.
@@ -301,7 +457,7 @@ func (d *webDev) readSite(pkgs []listedPackage) {
 			site.WasmExec = d.site.WasmExec
 		}
 	}
-	d.site, d.siteErr = site, err
+	d.site, d.siteErr, d.serves = site, err, t.serves && d.target.pkg.Name == "main" && len(d.target.overlay) == 0
 }
 
 // programName is the file name of the build gen.
@@ -320,22 +476,25 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusForbidden)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
+	noStore := func() { w.Header().Set("Cache-Control", "no-store") }
 	if kind, ok := strings.CutPrefix(r.URL.Path, devWebPath); ok {
+		noStore()
 		d.serveDev(w, r, kind)
 		return
 	}
 	d.mu.Lock()
-	site, good, size := d.site, d.good, d.size
+	site, good, size, serves := d.site, d.good, d.size, d.serves
 	d.mu.Unlock()
 	name := path.Base(path.Clean("/" + r.URL.Path))
 	send := func(typ string, data []byte) {
+		noStore()
 		w.Header().Set("Content-Type", typ)
 		w.Write(data)
 	}
 	if path.Dir(path.Clean("/"+r.URL.Path)) == "/" {
 		switch {
 		case good.gen > 0 && name == programName(good.gen):
+			noStore()
 			w.Header().Set("Content-Type", "application/wasm")
 			http.ServeFile(w, r, good.exe)
 			return
@@ -350,15 +509,18 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if serves && good.gen > 0 {
+		// A page comes without its screen while there is no server.
+		if d.server.running() || !strings.Contains(r.Header.Get("Accept"), "text/html") {
+			d.server.proxy.ServeHTTP(w, r)
+			return
+		}
+	}
 	if path.Ext(name) != "" && name != webdist.PageName && !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.NotFound(w, r)
 		return
 	}
-	p := webdist.Program{Size: size, DevScript: fmt.Sprintf("%sdev.js?gen=%d", devWebPath, good.gen)}
-	if good.gen > 0 {
-		p.Name = programName(good.gen)
-	}
-	page, err := site.Page(p)
+	page, err := site.Page(d.program(good.gen, size))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

@@ -26,12 +26,17 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Web apps (ADR-350): `tela build -web` (or `GOOS=js GOARCH=wasm`) writes a folder for any static host, at any path of it: the page with a small loader, the program under a name with its hash, its brotli and gzip copies, a manifest and icons, from `App.Title`, `Description`, `RootClass` and `icon.svg`; it prints what a visitor downloads, and `-size` lists the largest packages. `tela run -web` serves the app on this machine, and `tela dev -web` reloads the page on every save with the state of the app kept, and shows build errors and crashes over it. `tela new`'s `.gitignore` leaves the folder out.
 - Web pages without a program (ADR-352): `tela build -web` renders the package's `var App` to HTML and CSS, one page for each path of its `router.Routes`. A site whose pages need no program is only those pages, about 5 kB each; for any other app they are what a visitor and a search engine see until the program has started, and the build names what needs it. `-static` leaves the program out, `-static=false` always adds it. `telatest.SiteJSON` returns the pages.
 
+- Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
+- Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
+- What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
+
 ### Changed
 
 - An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own.
 
 ### Fixed
 
+- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `looks/aqua`: the play button of `kit.Video` has no backdrop blur in Sequoia, which has none anywhere.
 

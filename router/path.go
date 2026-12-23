@@ -53,9 +53,33 @@ func parseLocation(s string) Location {
 	return l
 }
 
+// clean returns l as a browser reads it, so that no location is an address of
+// another host where one is made of it (a link, a redirect, the page's
+// history): "//example.com/x" and "/\\example.com/x" name the host
+// example.com, and a URL loses its tabs and line breaks before that is seen.
+func (l Location) clean() Location {
+	l = Location{Path: noControls(l.Path), Query: noControls(l.Query), Hash: noControls(l.Hash)}
+	if p := l.Path; len(p) > 1 && isSlash(p[0]) && isSlash(p[1]) {
+		l.Path = "/" + strings.TrimLeft(p, `/\`)
+	}
+	return l
+}
+
+func isSlash(c byte) bool { return c == '/' || c == '\\' }
+
+func noControls(s string) string {
+	return strings.Map(func(c rune) rune {
+		if c < ' ' || c == 0x7f {
+			return -1
+		}
+		return c
+	}, s)
+}
+
 // absolute returns the location of an absolute entry: the path starts with
 // "/" and has no empty segments at the start.
 func (l Location) absolute() Location {
+	l = l.clean()
 	if !strings.HasPrefix(l.Path, "/") {
 		l.Path = "/" + l.Path
 	}
@@ -119,7 +143,7 @@ func resolveTo(to string, routePathnames []string, current Location) Location {
 	if !strings.HasSuffix(out.Path, "/") && (hasExplicitSlash || hasCurrentSlash) {
 		out.Path += "/"
 	}
-	return out
+	return out.clean()
 }
 
 // resolvePathname resolves a relative path against from, handling "." and

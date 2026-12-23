@@ -98,6 +98,10 @@ type Config struct {
 	// StartPath is the path that a router.Router starts at instead of its
 	// Initial: the page of an address (ADR-352). "" is none.
 	StartPath string
+	// PageData is what the server that made the page of the app sent with it
+	// for package web (Owner.PageData); a browser's program finds it in the
+	// page itself.
+	PageData []byte
 	// IDPrefix starts the strings of UseID. Empty means "t<n>-", where
 	// <n> numbers the Trees of the process in base 36 (Render uses "r-"),
 	// so IDs are unique within the process.
@@ -302,6 +306,7 @@ type Tree struct {
 	// BuildMarkup (markup.go).
 	startPath string
 	markup    *markupMode
+	pageData  []byte // Config.PageData
 	idNext    uint64
 
 	// Value reads (value.go). trackDepth is the depth of the evaluations
@@ -480,7 +485,7 @@ func NewTree(cfg Config) *Tree {
 	}
 	noteTreeDev(t.dev)
 	t.idPrefix = cfg.IDPrefix
-	t.startPath = cfg.StartPath
+	t.startPath, t.pageData = cfg.StartPath, cfg.PageData
 	if t.idPrefix == "" {
 		t.idPrefix = "t" + strconv.FormatUint(treeSerial.Add(1)-1, 36) + "-"
 	}

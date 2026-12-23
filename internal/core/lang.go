@@ -213,6 +213,14 @@ func DefaultLang() string {
 	return systemLang()
 }
 
+// chosenLang returns SetDefaultLang's language, "" without one.
+func chosenLang() string {
+	if p := defaultLang.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
 // syncLang brings the root language of t and of its child windows' trees
 // to DefaultLang, restyling everything when it changed.
 func (t *Tree) syncLang() {

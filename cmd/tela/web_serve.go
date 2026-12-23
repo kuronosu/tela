@@ -103,6 +103,9 @@ func runWeb(goBin string, opts buildOptions, t *buildTarget, stdout, stderr io.W
 	if err != nil {
 		return 1, err
 	}
+	if t.serves {
+		return runWebServer(goBin, opts, t, site, stdout, stderr)
+	}
 	opts.Ldflags = webLdflags(opts, t.goflags)
 	dir, err := os.MkdirTemp("", "tela-run-")
 	if err != nil {

@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 // builtFile matches the files of a site whose name has the hash of their
@@ -127,6 +129,13 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		}
 		files[NotFoundName], files[ManifestName] = b, s.Manifest()
 	}
+	if s.Served {
+		b, err := s.Shell(p)
+		if err != nil {
+			return r, err
+		}
+		files[webshell.Name] = b
+	}
 	for _, i := range s.Icons {
 		files[i.Name] = i.Data
 	}
@@ -228,6 +237,7 @@ func sweep(dir string, keep func(name string) bool) error {
 		if e.Name() == PageName || name == NotFoundName {
 			old = isOurs(full)
 		}
+		old = old || name == webshell.Name
 		if !old {
 			return nil
 		}

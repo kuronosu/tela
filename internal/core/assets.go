@@ -348,6 +348,13 @@ func OpenAsset(name string) (fs.File, error) {
 	return nil, fmt.Errorf("%q is not in the registered file systems (tela.Assets: %s); paths are relative to their roots: %w", name, strings.Join(names, ", "), fs.ErrNotExist)
 }
 
+// Assets returns the registered file systems.
+func Assets() []fs.FS {
+	assets.mu.Lock()
+	defer assets.mu.Unlock()
+	return append([]fs.FS(nil), assets.fss...)
+}
+
 // decodeImage decodes PNG, JPEG, GIF (first frame) and WebP data,
 // recognized by their signatures.
 func decodeImage(data []byte) (image.Image, error) {

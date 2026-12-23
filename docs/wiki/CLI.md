@@ -219,7 +219,7 @@ CGO_ENABLED=0 go test ./...
 | Flag | Does |
 |---|---|
 | `-module path` | The module path (default: the directory name, lowercased) |
-| `-template name` | What to start from: `counter` (the default), `notes`, `settings` or `dashboard`; see below |
+| `-template name` | What to start from: `counter` (the default), `web`, `notes`, `settings` or `dashboard`; see below |
 | `-skip-deps` | Do not run `go get` and `go mod tidy` (offline, or no `go` command); the command prints what to run |
 
 The app requires the `tela` module at the version of the `tela` binary when
@@ -242,8 +242,10 @@ They are the app's to edit.
 
 ### Templates
 
-`counter` is the small app above. The other three start from a complete app,
-the same one that is in `examples/` of the repository, with its tests:
+`counter` is the small app above. `web` is as small: a guest book with its
+server, for `tela dev -web` (see [Web Apps](Web-Apps)). The other three start from
+a complete app, the same one that is in `examples/` of the repository, with its
+tests:
 
 | Template | Is | Needs |
 |---|---|---|
@@ -536,6 +538,10 @@ stack; the next good build takes over. What the app prints comes to the
 terminal and to the browser's console. `--size`, `--scale`, `--dark`,
 `--devtools` and `--debug` are about a window and are refused: the browser's
 developer tools change the size, the scale and the color scheme.
+
+An app whose `main` calls `web.Main` has a [server](Web-Apps): both sides are
+built at once and the server starts again after each good build. Requests wait
+for it meanwhile, sessions go on, and a server that fails or ends is a panel too.
 
 ## tela devtools
 
@@ -1175,6 +1181,7 @@ tela dev -web ./cmd/notes            # the same, reloading on every save (see te
 tela build -web ./cmd/notes          # the folder notes-web, for a web host
 tela build -web -size ./cmd/notes    # and what takes the room in the program
 tela build -web -static ./cmd/site   # only the pages, without a program
+tela build -web -server linux/arm64 ./cmd/blog  # an app with a server: that program, the site in it
 ```
 
 `tela build -web` is `GOOS=js GOARCH=wasm tela build`. It writes a folder
@@ -1228,6 +1235,12 @@ answers such addresses can do it with `index.html` and status 200.
 browser without WebAssembly, a program that cannot load and one that ends (a
 panic, `tela.Quit`) get a message with a button to try again, and a panic is in
 the browser's console with its stack.
+
+**With a server.** When the package's `main` calls `web.Main(App)`, `tela build
+-web` writes one program instead of the folder: the server, `<package>-server`
+or the file of `-o`, with the site in it, for `linux/amd64` or the platform of
+`-server` (`-server none` writes the folder). It says how to run it. See
+[Web Apps](Web-Apps).
 
 `tela run -web` serves at `localhost`, from port 8080 up; `-addr :8080` serves
 to your network, such as a phone. It opens the browser when it runs in a

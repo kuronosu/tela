@@ -60,7 +60,9 @@ func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (we
 	if err != nil {
 		return webdist.Site{}, err
 	}
-	s := webdist.Site{Title: opts.Name, Description: strings.TrimSpace(src.Description), Scheme: strings.ToLower(src.Scheme)}
+	_, asks := t.deps[webImportPath]
+	t.serves = src.Serves
+	s := webdist.Site{Title: opts.Name, Description: strings.TrimSpace(src.Description), Scheme: strings.ToLower(src.Scheme), Served: asks}
 	from := "-name"
 	if s.Title == "" {
 		if src.TitleErr != nil {
@@ -218,15 +220,21 @@ func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir strin
 	return nil
 }
 
-// buildSite writes the site of t into dir.
-func buildSite(goBin string, opts buildOptions, t *buildTarget, dir string, stderr io.Writer) error {
-	site, err := webSite(goBin, opts, t, stderr)
-	if err != nil {
-		return err
+// buildSite writes the site of t into dir. For an app whose server makes its
+// pages it has none.
+func buildSite(goBin string, opts buildOptions, t *buildTarget, site webdist.Site, dir string, stderr io.Writer) error {
+	if t.serves && !opts.Static.set {
+		opts.Static = optBool{set: true} // the server says which page needs the program
 	}
 	static, err := addPages(&site, opts, stderr)
 	if err != nil {
 		return err
+	}
+	if opts.Static.on {
+		site.Served = false
+	}
+	if t.serves && !static {
+		site.Screens, site.Files = nil, nil
 	}
 	if static {
 		if opts.Size {

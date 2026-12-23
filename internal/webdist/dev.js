@@ -111,7 +111,7 @@
 	new EventSource('/-/tela/events').onmessage = (m) => {
 		const s = JSON.parse(m.data);
 		if (s.session != cfg.session || s.gen != cfg.gen) return reload(s.keep && cfg.gen > 0);
-		if (s.problem) show({ title: 'Build failed', note: cfg.gen ? 'The previous build keeps running above.' : 'The app starts with the first good build.', text: s.problem });
+		if (s.problem) show({ title: s.title, note: cfg.gen ? 'The previous build keeps running above.' : 'The app starts with the first good build.', text: s.problem });
 		else if (!ended) hide();
 	};
 })(CONFIG);

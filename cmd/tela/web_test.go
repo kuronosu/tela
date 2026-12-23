@@ -148,7 +148,7 @@ func (d *webDev) testBuild(t *testing.T, gen int, keep bool) {
 	if err := os.WriteFile(exe, []byte("\x00asm"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d.built(buildResult{gen: gen, exe: exe, owned: true}, nil, time.Now(), keep)
+	d.built(webBuild{buildResult: buildResult{gen: gen, exe: exe, owned: true}}, nil, time.Now(), keep)
 }
 
 func TestDevWebServer(t *testing.T) {
@@ -200,7 +200,7 @@ func TestDevWebServer(t *testing.T) {
 	if code, page := get("/", "text/html"); code != 200 || strings.Contains(page, "exec()") || !strings.Contains(page, "/-/tela/dev.js?gen=0") {
 		t.Errorf("before the first build: %d\n%s", code, page)
 	}
-	d.built(buildResult{gen: 1, err: errors.New("exit"), output: "./main.go:1:1: no"}, nil, time.Now(), true)
+	d.built(webBuild{buildResult: buildResult{gen: 1, err: errors.New("exit"), output: "./main.go:1:1: no"}}, nil, time.Now(), true)
 	if e := next(); e.Gen != 0 || e.Problem != "./main.go:1:1: no" {
 		t.Errorf("a failed build: %+v", e)
 	}

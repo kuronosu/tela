@@ -662,6 +662,10 @@ func (t *Tree) FillNode(id semantics.NodeID, s string) error {
 	if err != nil {
 		return err
 	}
+	return t.fillElement(el, s)
+}
+
+func (t *Tree) fillElement(el *Element, s string) error {
 	f := textField(el)
 	if f == nil {
 		return fmt.Errorf("%w: %s", ErrNotEditable, t.describe(el))
@@ -681,7 +685,7 @@ func (t *Tree) FillNode(id semantics.NodeID, s string) error {
 		t.ime.reset = true
 	}
 	if !f.alive() {
-		return fmt.Errorf("%w: %d", ErrNodeGone, id)
+		return fmt.Errorf("%w: %s", ErrNodeGone, t.describe(el))
 	}
 	t.fieldChanged(f, f.ed.Do(edit.Command{Kind: edit.SelectAll}, nil))
 	if s == "" {

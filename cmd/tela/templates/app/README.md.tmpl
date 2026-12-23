@@ -8,8 +8,11 @@ Tela release that drew them. To add one, call `app.Golden("name.png")` in a
 test and run it once with `TELA_UPDATE=1`, then look at the PNG in `testdata`.{{end}}
 
 ```bash
-tela dev                       # run it, reloading on every save
-CGO_ENABLED=0 go run .         # run it once
+{{if eq .Template "web"}}tela dev -web                  # run it in the browser with its server, reloading on every save
+tela build -web                # make {{.Binary}}-server, one program with all of it, for linux/amd64
+tela dev                       # the same app in a window
+{{else}}tela dev                       # run it, reloading on every save
+{{end}}CGO_ENABLED=0 go run .         # run it once
 CGO_ENABLED=0 go test ./...    # test it without a window
 tela snapshot -o app.png .     # render it to a PNG
 tela inspect .                 # print what it contains, as text
@@ -18,5 +21,8 @@ tela inspect .                 # print what it contains, as text
 Install the `tela` command once with
 `CGO_ENABLED=0 go install github.com/kuronosu/tela/cmd/tela@latest`.
 
-To ship it on Windows without a console window:
+{{if eq .Template "web"}}The guide to web apps is
+https://github.com/kuronosu/tela/wiki/Web-Apps.
+
+{{end}}To ship it on Windows without a console window:
 `go build -trimpath -ldflags="-H=windowsgui"`.

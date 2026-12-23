@@ -23,6 +23,7 @@
 - [Desktop Integration](Desktop-Integration)
 - [Updates](Updates)
 - [Routing](Routing)
+- [Web Apps](Web-Apps)
 - [SQLite](SQLite)
 - [Accessibility](Accessibility)
 - [Testing](Testing)
