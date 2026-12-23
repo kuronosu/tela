@@ -46,8 +46,8 @@
 // KeyEvent, IMEEvent, IMESessionEvent, WindowStateEvent, DragEvent,
 // DragDoneEvent, MenuEvent, AccessibilityEvent, AccessActionEvent,
 // CaptionClickEvent, and the app-scoped NotificationEvent, TrayEvent, ShortcutEvent,
-// ShortcutStatusEvent, LaunchEvent, QuitRequestedEvent, AppMenuEvent and
-// MediaSessionEvent.
+// ShortcutStatusEvent, LaunchEvent, QuitRequestedEvent, AppMenuEvent,
+// MediaSessionEvent and HistoryEvent.
 //
 // # Threading
 //
@@ -1438,6 +1438,17 @@
 //     the window calls it once, on the UI thread, right before its HWND is
 //     destroyed, and the caller destroys its swapchain and surface there.
 //
+// # History
+//
+// Contract v21 (ADR-350). A backend inside a browser has an address and a
+// history: it implements [HistoryBackend], whose [History] gives the app's
+// entries, adds and replaces them, and moves in them; a [HistoryEvent]
+// (app-scoped) reports the user's moves. Locations are inside the app's site
+// ("/notes/3?edit=1#end"): the backend adds and removes the base path the
+// site is served under. The web backend has one for its page, headless when
+// Options.History asks for it, and the desktop backends none: package
+// router keeps its own there.
+//
 // # Errors
 //
 // Platform and resource errors are returned as error: a missing display
@@ -1631,6 +1642,20 @@
 // and its desktop services are answered by programmable responders and
 // recorded for inspection (see the headless package).
 //
+// Web (GOOS=js, ADR-350; see package web). The browser owns the loop and Run
+// blocks the main goroutine between two of its callbacks: a listener queues
+// the event, wakes Run and waits until the pass has delivered it, so the
+// handler runs inside the browser's callback, where a user's gesture counts
+// and the default action can still be prevented. Pacing is one
+// requestAnimationFrame for all the windows, asked for only while a frame is
+// requested, and the refresh interval is estimated from its time stamps. The
+// main window is an element of the page with a canvas of its exact size in
+// device pixels (ResizeObserver); a hidden tab is a suspended window. The
+// other windows are frames inside the page with a canvas of their own.
+// Present copies the damage through one array into putImageData. The keys,
+// wheel events and side buttons the handler does not use are left to the
+// browser.
+//
 // # Accessibility
 //
 // Contract v5 (ADR-246) follows AccessKit's push model. Each window may
@@ -1689,6 +1714,11 @@
 // panics) and lets tests inject both events; remote (protocol 9)
 // forwards updates to the host's real window and its events to the
 // active child.
+//
+// The web bridge is a tree of transparent elements over the canvas with the
+// nodes' ARIA attributes, in the nodes' places. A page cannot know that a
+// reader runs: Active is true once, in the first idle moment after the first
+// frame, and the elements follow the updates ten times a second at most.
 //
 // # Desktop integration on each OS
 //

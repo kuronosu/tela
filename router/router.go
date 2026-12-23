@@ -58,6 +58,7 @@ type routerState struct {
 	ok      bool
 	loc     Location
 	set     tela.Setter[history]
+	addr    *address
 	back    bool
 	forward bool
 }
@@ -80,6 +81,11 @@ func useRouter(who string) routerState {
 // [UseParams] read it. The history is hook state, so `tela dev` keeps it
 // across reloads.
 //
+// In a browser the history is the page's: the Router of the main window
+// starts at the page's address, its navigations change it, and the browser's
+// back and forward buttons move it. See "In a browser" in the package
+// documentation.
+//
 // Inside a Router the mouse's back and forward buttons and Alt+Left and
 // Alt+Right (Command+[ and Command+] with the Mac flavor of key bindings)
 // go back and forward, as in Chromium: unless a handler stopped or
@@ -92,7 +98,8 @@ func useRouter(who string) routerState {
 //	)}
 type Router struct {
 	// Initial is the location the history starts at, "/" by default. It is
-	// read once, when the Router mounts.
+	// read once, when the Router mounts. In a browser it counts only when
+	// the page's address is the root of the site.
 	Initial string
 	// Scheme, such as "notes", makes the app's links of that scheme (what
 	// desktop.UseLaunch gives: "notes://notes/3", "notes:/notes/3",
@@ -107,7 +114,10 @@ type Router struct {
 // Build holds the history and gives it to the children.
 func (r Router) Build() tela.Node {
 	flavor := core.UseFlavor()
-	hist, set := tela.UseState(newHistory(r.Initial))
+	var set tela.Setter[history]
+	addr, start := useAddress(r.Initial, func(h history) { set.Set(h) })
+	hist, set := tela.UseState(start)
+	tela.UseLayoutEffect(func() func() { addr.sync(hist); return nil })
 	back, forward := hist.Index > 0, hist.Index < len(hist.Entries)-1
 
 	core.UseUnhandledKeyDown(func(e tela.KeyboardEvent) bool {
@@ -127,7 +137,7 @@ func (r Router) Build() tela.Node {
 		return false
 	})
 
-	state := routerState{ok: true, loc: hist.current(), set: set, back: back, forward: forward}
+	state := routerState{ok: true, loc: hist.current(), set: set, addr: addr, back: back, forward: forward}
 	if r.Scheme != "" {
 		return routerCtx.Provider(state, r.Children, deepLinks{Scheme: r.Scheme})
 	}

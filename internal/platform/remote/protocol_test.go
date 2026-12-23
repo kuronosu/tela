@@ -127,6 +127,9 @@ func TestEveryEventHasAnEncoding(t *testing.T) {
 	slices.Sort(declared)
 	slices.Sort(sampled)
 	for _, name := range declared {
+		if name == "HistoryEvent" {
+			continue // of platform.HistoryBackend, which the remote backend is not: a child has no address
+		}
 		if !slices.Contains(sampled, name) {
 			t.Errorf("platform.%s has no wire encoding: add it to enc.event and dec.event in protocol.go, to eventSamples, and to the host's routing", name)
 		}

@@ -256,7 +256,9 @@ type inputState struct {
 // HandlePointer dispatches a platform pointer event (see the comment at
 // the top of input.go). Call it on the UI thread.
 func (t *Tree) HandlePointer(e platform.PointerEvent) {
+	t.inputUsed = false
 	if t.ins != nil && t.pickPointer(e) {
+		t.inputUsed = true
 		return // pick mode took it (instrument_pick.go)
 	}
 	in := &t.in
@@ -475,7 +477,7 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 		ps.side, ps.sideTaken = MouseButtonNone, false
 	}
 	if side {
-		t.unhandledButtons.run(t, MouseButton(e.Button))
+		t.inputUsed = t.unhandledButtons.run(t, MouseButton(e.Button))
 	}
 	ctxClick := false
 	if e.Button == platform.ButtonPrimary && ps.pressing {

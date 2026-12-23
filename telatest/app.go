@@ -155,6 +155,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 		TitleBarControls:    cfg.titleBarControls(),
 		NoCompositing:       cfg.noCompositing,
 		Screens:             cfg.monitors,
+		History:             cfg.url,
 	})
 	if hs, _ := headlessServices(cfg.unsupported); len(hs) > 0 {
 		a.backend.SetUnsupported(hs...)

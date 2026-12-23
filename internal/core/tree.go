@@ -263,6 +263,11 @@ type Tree struct {
 	// window's unhandled input (windowdefault.go).
 	unhandledKeys    unhandled[KeyboardEvent]
 	unhandledButtons unhandled[MouseButton]
+	// inputUsed reports whether the last key, wheel or side button event
+	// was used, and tabLeaves that a Tab past the last tab stop leaves the
+	// window instead of wrapping around (inputused.go).
+	inputUsed bool
+	tabLeaves bool
 
 	// State updates from any goroutine.
 	mu      sync.Mutex

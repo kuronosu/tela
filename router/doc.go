@@ -69,6 +69,18 @@
 // the OS opens ("notes://notes/3") are navigations to their path
 // ("/notes/3"); see desktop.Register for what makes the OS send them.
 //
+// # In a browser
+//
+// An app that runs in a page (GOOS=js) has an address, and the first Router
+// of its main window keeps it: the Router starts at the address the user
+// opened ("/notes/3?edit=1"), each navigation adds or replaces an entry of
+// the browser's history, and the browser's back and forward buttons are
+// navigations of the Router. A page that is loaded again comes back to the
+// same screen. For that the server must answer every address of the app with
+// its page. Under a folder of a site, https://example.com/demo/, the page
+// says so with <base href="/demo/">, and the locations of the app do not have
+// it: "/notes/3" is https://example.com/demo/notes/3.
+//
 // # State
 //
 // The history is hook state of the Router, so `tela dev` keeps it across

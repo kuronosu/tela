@@ -634,6 +634,7 @@ func (t *Tree) moveFocus(backward bool) {
 	if len(w.out) == 0 {
 		return
 	}
+	t.inputUsed = true
 	var next *Element
 	if w.found {
 		// The starting point's key: its own rank when it is in the order,
@@ -656,6 +657,15 @@ func (t *Tree) moveFocus(backward bool) {
 		if best != nil {
 			next = best.el
 		}
+	}
+	if next == nil && w.found && t.tabLeaves && root == t.root {
+		// The Tab is the page's around the window: the focus goes to what
+		// comes after or before it, and the next Tab into the window
+		// starts from its first or last tab stop.
+		t.inputUsed = false
+		t.setFocus(nil, focusKeyboard)
+		f.start = nil
+		return
 	}
 	if next == nil { // wrap around, or no starting point
 		best := w.out[0]
