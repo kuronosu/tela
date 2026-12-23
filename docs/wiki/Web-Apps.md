@@ -10,6 +10,7 @@ ADR-351, ADR-355).
 - [Pages](#pages)
 - [Users](#users)
 - [Before the program starts](#before-the-program-starts)
+- [Desktop and browser](#desktop-and-browser)
 - [Developing](#developing)
 - [Deploying](#deploying)
 - [The desktop app](#the-desktop-app)
@@ -24,8 +25,25 @@ ADR-351, ADR-355).
 | An app that needs no server, or talks to another's | The same | A folder for any static host: the pages, and the program that takes them over |
 | An app with data | `web.Main` and a file of the server | `tela build -web` writes one program, the server, with all of it inside |
 
-In all three, a screen that needs no program is sent without one. The build and
-the server's log say what on a page needs it.
+In all three, a screen that needs no program is sent without one.
+[`examples/board`](https://github.com/kuronosu/tela/tree/main/examples/board) is
+a small app with a server that has both kinds of page.
+
+**A page or a program?** Decide for each address:
+
+| | Without a program | With the program |
+|---|---|---|
+| For | What people read and leave: a landing page, docs, a public record | Where people work: forms, menus, drag and drop, live data |
+| A visitor downloads | A few kB of HTML and CSS, and a font | About 5 MB more (7 with gzip) |
+| It can have | Text, links (`router.Link`, `A(Href(...))`), images, `dark:`, `md:` and `hover:` classes, data that the server read | Handlers, effects, `UseAsync`, most of `kit`'s controls |
+
+One handler anywhere on a screen makes its page one with a program. So a
+component with handlers around the whole router, such as `kit.Toaster` or a
+theme switch, gives the program to every page: put it around the screens that
+use it. A test says what on a page needs the program
+(`ExpectNoProgram`, [Testing](#testing)), and so does the log of a server that
+has none (`go run . serve`); `tela build -web` prints it only for an app
+without a server.
 
 ## An app with a server
 
@@ -95,6 +113,11 @@ Query's names. The [package documentation](https://pkg.go.dev/github.com/kuronos
 and the recipe [`llms/web.md`](https://github.com/kuronosu/tela/blob/main/docs/llms/web.md)
 have the options, errors, sessions and uploads.
 
+A function is open to whoever can reach the server: check in its handler, or
+with `web.Use` for every name that matches a pattern. A session says who calls;
+whether the thing that the request names is theirs is the handler's to check,
+since the client chose the ID.
+
 ## Pages
 
 The server makes the page of every address: it starts the `router` there, runs
@@ -148,15 +171,42 @@ On the server that is a redirect, before anything of the screen is sent; in the
 running app it is a move that Back does not return to. Sign in and out with
 `web.UseMutation(SignIn, web.Resets())`, which forgets what the last user saw.
 
+A desktop window starts at the site's `/`, which is often a landing page. Set
+`router.Router.Initial` for it, only `if !web.InBrowser`: in a browser it counts
+when the address is the root.
+
 ## Before the program starts
 
-A program is 4 to 6 MB, so a page is there first. In that time its links work.
+A program is about 25 MB, 5 MB on the wire with brotli and 7 with gzip, so a
+page is there first. In that time its links work.
 What a visitor types in a field, the focus and the selection are given to the
 program when it takes over, and the last button pressed is pressed then, once.
 An element is recognized by its place and its words; when that is not certain,
 the press is dropped.
 
 A form needs the program: `OnSubmit` is Go code of the browser's side.
+
+## Desktop and browser
+
+The same screens run in both. What differs:
+
+| | Desktop window | Browser |
+|---|---|---|
+| Files | The user's disk | `os` works on files kept in the browser's storage, which the user or the browser may clear; dialogs start from a click or a key ([more](Windows-and-Desktop#in-a-browser)) |
+| Secrets | `desktop.SetSecret`, the system's keychain | `ErrUnsupported`: keep them on the server |
+| Windows | Windows of the system | The page is one; other windows are boxes inside it |
+| Tray, global shortcuts, native menus, start at login, file and link associations | Where the system has them | `ErrUnsupported` |
+| Fonts | The app's, then the system's | The app's and Tela's, fetched when text first needs them ([more](Fonts#in-a-browser)) |
+| Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |
+| Audio | Plays and records | Package `audio` has no device |
+| Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
+| Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |
+
+Code that the browser cannot build goes in a file with `//go:build !js`, tests
+that use it too. Some packages do not build for it at all, such as
+`modernc.org/sqlite`: import them from the server's files only. Do not import
+`net/http` in the browser's side: it adds 1.8 MB compressed. `web.InBrowser` is
+a constant for the rest.
 
 ## Developing
 
@@ -179,7 +229,8 @@ tela build -web -server linux/arm64 .
 ```
 
 The program needs nothing beside it, no libc either, so it runs in an empty
-container:
+container (add the CA certificates if a handler calls another server over
+HTTPS):
 
 ```dockerfile
 FROM scratch
@@ -188,10 +239,38 @@ ENTRYPOINT ["/blog-server"]
 ```
 
 It speaks HTTP: put it behind what has the certificate (Caddy, nginx, the
-platform's proxy), which has to pass the `Host` header. Set the keys of
-`web.Sessions` from the environment, or everyone is signed out at each start.
-`tela build -web -server none` writes the site's folder instead, for a server that
-you build yourself: `go build .`, then `./blog serve -site blog-web`.
+platform's proxy), which has to pass the `Host` header, and have it listen only
+there (`-addr 127.0.0.1:8080`). Caddy passes the header by itself; nginx does
+not:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:8080;
+    proxy_set_header Host $host;
+}
+```
+
+Streams need no setting there: the server asks nginx not to buffer them, and
+sends an empty line every 15 seconds when there is nothing to say.
+
+- **Under a path** (`example.com/blog/`), give the server
+  `web.Configure(web.BasePath("/blog/"))` and have the proxy pass the path as it
+  came.
+- **Settings** come from the environment: the server takes `-addr` and `-site`
+  and refuses other arguments. Set the keys of `web.Sessions` there, or everyone
+  is signed out at each start.
+- **Several copies** share the sessions when they have the same keys, since a
+  session is in its cookie. What one copy keeps in memory, and what its streams
+  send, the others do not have.
+- **Stopping** it (SIGTERM, Ctrl+C) ends the streams and gives the other
+  requests 15 seconds to finish.
+- **A static host** (GitHub Pages, a bucket) runs no Go: it takes the folder of
+  an app without functions ([Web apps](CLI#web-apps)). Functions need the program
+  running somewhere.
+
+`tela build -web -server none` writes the site's folder instead of the server,
+for a server that you build yourself: `go build .`, then
+`./blog serve -site blog-web`.
 
 ## The desktop app
 
@@ -225,9 +304,25 @@ func TestPost(t *testing.T) {
 
 `page.Start(App)` starts the app in the page, as a browser does.
 
+To test who may call what, run a server and call it over HTTP, with cookies of
+their own for each person. `web.SetServer` is for the whole program, so such a
+test is not parallel, and undoes it at its end:
+
+```go
+server := httptest.NewServer(web.Handler())
+t.Cleanup(func() { server.Close(); web.SetServer("") })
+jar, _ := cookiejar.New(nil) // one person
+web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
+```
+
 ## Limits
 
 - Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
+- There is no offline use (no service worker) and no WebSocket: a `web.Stream`
+  goes from the server to the screen. A request is 1 MB at most, and a call that
+  is no stream takes 30 seconds at most, unless its function says otherwise
+  (`web.MaxRequest`, `web.Timeout`); send files to a handler of your own
+  (`web.Handle`).
 - The first render decides whether a page needs a program: a handler anywhere in
   it does, and so does most of `kit`'s controls.
 - The language and the color scheme of a page are the app's: the server does not

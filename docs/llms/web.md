@@ -2,7 +2,7 @@
 
 Questions: how a screen gets data from a server; how one app runs in a browser and on a desktop; errors from the server; sign-in; live updates; how the server makes the pages; how to develop, secure, deploy and test it.
 
-Package `web` has functions that the screens call and the server runs. Declare each once, in a file both sides have.
+Package `web` has functions that the screens call and the server runs. Declare each once, in a file both sides have. The repository's `examples/board` is a whole app with all of this.
 
 ```go
 package notebook
@@ -135,11 +135,15 @@ func cmpOr(a, b string) string {
 
 **Pages.** The server renders the `router` path of each request as HTML, with the answers of its `UseQuery` calls; the program starts with them, without a loading state or a second request, and a screen without handlers or effects has no program at all. Effects and `UseAsync` do not run there. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` anywhere in a screen describes it (the Title is the window's too); `MaxAge` keeps a page that is the same for everyone. The route `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` is a redirect.
 
-**The server's options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Cross-origin calls, oversized requests and panics are handled; who may call is yours: `web.Use`. `web.Request(ctx)` and `web.SetCookie(ctx, c)` reach HTTP. Per function: `web.Timeout(d)`, `web.MaxRequest(n)`, `web.MaxAge(d)`.
+**The server's options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Cross-origin calls, oversized requests and panics are handled; who may call is yours: `web.Use`. `web.Request(ctx)` and `web.SetCookie(ctx, c)` reach HTTP. Per function: `web.Timeout(d)` (30 s; a stream has none), `web.MaxRequest(n)` (1 MB), `web.MaxAge(d)`. Its settings come from the environment: it refuses arguments other than `-addr` and `-site`. The proxy in front passes `Host` (nginx: `proxy_set_header Host $host`); under a path, `web.BasePath("/app/")` and the path as it came.
 
 **Files:** `web.Handle`, and `web.Fetch(ctx, "/files/a.pdf")` on the client. Do not import `net/http` in code the browser runs: it adds 1.8 MB.
 
-**Only one side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file.
+**Only one side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file. Tests and anything else that use the server's code need `//go:build !js`.
+
+**Page or program:** a screen without handlers or effects is a page of a few kB; one handler anywhere in it, also in a wrapper around the router such as `kit.Toaster`, adds the program (about 5 MB on the wire). Put wrappers around the screens that use them, navigate with `router.Link`, and keep it so with `ExpectNoProgram`, which names what asks for the program. `router.Router.Initial` starts a desktop window elsewhere than `/`: set it only `if !web.InBrowser`.
+
+**In a browser** `os` works on files in the browser's storage; `desktop.SetSecret`, trays, global shortcuts and native menus answer `ErrUnsupported`; audio has no device; goroutines share one thread; fonts are the app's and Tela's, never the system's. A package that does not build for `GOOS=js` (`modernc.org/sqlite`) is imported by the server's files only.
 
 **Testing.** The handlers of the program answer, or the test's own:
 
@@ -166,10 +170,38 @@ func TestNotes(t *testing.T) {
 }
 ```
 
-Fakes belong to that app, so tests may run in parallel. `page := telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` asks the server for a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, and `Start(App)`.
+Fakes belong to that app, so tests may run in parallel. Test who may call what over HTTP, with cookies for each person (`web.SetServer` is for the whole program: no `t.Parallel`):
+
+```go
+package notebook
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/kuronosu/tela/web"
+)
+
+func TestStranger(t *testing.T) {
+	server := httptest.NewServer(web.Handler())
+	t.Cleanup(func() { server.Close(); web.SetServer("") })
+	jar, _ := cookiejar.New(nil)
+	web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
+	if _, err := ListNotes.Call(context.Background(), Filter{}); !errors.Is(err, web.Unauthorized) {
+		t.Errorf("a stranger: %v", err)
+	}
+}
+```
+ `page := telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` asks the server for a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, and `Start(App)`.
 
 ## Common mistakes
 
 - **No answer.** Symptom: "has no handler in this program and no server is set". Cause: the file that calls `Handle` is not linked (another package, a build constraint), or a desktop client did not call `web.SetServer`. Fix: import the package, or set the server. (lint: no)
+- **Anyone changes anyone's data.** Symptom: a signed-in user reads or changes another's by sending its ID. Cause: `web.Use` checked only that there is a session. Fix: each handler checks that what the request names is the caller's. (lint: no)
+- **The `Mutate` callback never runs.** Symptom: a dialog stays open or a form keeps its text. Cause: the component left the screen first, as when an optimistic change moves its card elsewhere. Fix: `web.UseMutation` in a parent that stays. (lint: no)
 - **A field arrives empty.** Symptom: the server, or the screen, sees its zero value. Cause: it is not exported, or has the tag `json:"-"`. Fix: export it. (lint: no)
 - **Sessions that end.** Symptom: everyone is signed out when the server restarts. Cause: `Sessions.Keys` is empty, so the server made a key up. Fix: set the secret in the environment. (lint: no)
