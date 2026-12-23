@@ -156,6 +156,12 @@ func (w *Window) setPresenter(use func(canvas js.Value) (presenter, error)) erro
 	return nil
 }
 
+// redraw has the app present everything again, though nothing changed.
+func (w *Window) redraw() {
+	w.b.loop.Enqueue(w, platform.ConfigureEvent{Metrics: w.Metrics()})
+	w.b.pump()
+}
+
 // TakeCanvas: see platform.CanvasPresenter.
 func (w *Window) TakeCanvas(use func(canvas js.Value) (gone func(), err error)) error {
 	if w.Closed() {
@@ -283,7 +289,7 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 		return nil
 	}
 	if _, ok := w.pres.(*canvas2D); !ok {
-		_ = w.setPresenter(func(c js.Value) (presenter, error) { return newCanvas2D(c, &w.b.staging), nil })
+		_ = w.setPresenter(func(c js.Value) (presenter, error) { return newCanvas2D(c, &w.b.staging, w.redraw), nil })
 		rects = []image.Rectangle{fb.Rect}
 	}
 	if err := w.pres.present(fb, mergeDamage(slices.Clone(rects))); err != nil {

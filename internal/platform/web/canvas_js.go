@@ -42,6 +42,7 @@ type canvas2D struct {
 	ctx    js.Value
 	size   image.Point
 	st     *staging
+	ls     listeners
 }
 
 // staging is the memory through which frames go to JavaScript, one for the
@@ -63,12 +64,17 @@ type staging struct {
 // The context's willReadFrequently changes neither.
 const stagingBytes = 1 << 20
 
-func newCanvas2D(canvas js.Value, st *staging) *canvas2D {
+// newCanvas2D presents on canvas. blank is called when the browser gives the
+// canvas back empty: it takes the contexts away with its GPU process, a driver
+// that starts again or little memory, and an opaque canvas is black then.
+func newCanvas2D(canvas js.Value, st *staging, blank func()) *canvas2D {
 	// An opaque canvas spares the compositor the blending.
-	return &canvas2D{canvas: canvas, st: st, ctx: canvas.Call("getContext", "2d", props("alpha", false))}
+	c := &canvas2D{canvas: canvas, st: st, ctx: canvas.Call("getContext", "2d", props("alpha", false))}
+	c.ls.on(canvas, "contextrestored", func(js.Value) { blank() })
+	return c
 }
 
-func (c *canvas2D) release() {}
+func (c *canvas2D) release() { c.ls.release() }
 
 func (c *canvas2D) present(fb *image.RGBA, rects []image.Rectangle) error {
 	if size := fb.Rect.Size(); size != c.size {

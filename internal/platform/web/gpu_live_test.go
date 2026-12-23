@@ -4,6 +4,7 @@ package web
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/draw"
 	"image/png"
@@ -137,6 +138,41 @@ func TestLiveNoGPU(t *testing.T) {
 			a.expect("renderer()", "cpu")
 			if out, es := a.Console(), a.Errors(); len(out)+len(es) > 0 {
 				t.Errorf("the console says %q, the page threw %q", out, es)
+			}
+		})
+	}
+}
+
+// TestLiveCanvasLost: the browser takes the contents of its canvases away when
+// its GPU process ends, and the app draws them again: on a 2D canvas, and on
+// the one that takes the place of WebGPU's when no device lasts.
+func TestLiveCanvasLost(t *testing.T) {
+	live(t)
+	for name, gpu := range map[string]string{"2D": "", "after WebGPU": "any"} {
+		t.Run(name, func(t *testing.T) {
+			a := gpuPage(t, gpu, `<script>window.restored = 0; addEventListener("contextrestored", () => restored++, true)</script>`)
+			time.Sleep(300 * time.Millisecond)
+			want := a.picture()
+			if gpu != "" {
+				for range 4 { // the first, and those that core opens after it
+					a.wait(`renderer() == "gpu"`)
+					a.Eval("devices.at(-1).destroy()", nil)
+					a.expect("renderer()", "cpu")
+				}
+				a.Click(500, 690)
+				a.same("without the GPU", want)
+			}
+			for i := range 2 {
+				if err := a.Try("Browser.crashGpuProcess", nil, nil); err != nil {
+					t.Fatal(err)
+				}
+				a.wait(fmt.Sprintf("restored == %d", i+1))
+				a.same("after the loss", want)
+			}
+			a.click("Count 0")
+			a.expect("state.count", "1")
+			if es := a.Errors(); len(es) > 0 {
+				t.Errorf("the page threw %q", es)
 			}
 		})
 	}
