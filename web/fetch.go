@@ -95,7 +95,7 @@ func resolve(rawURL string) (string, error) {
 		return rawURL, nil
 	}
 	base := ""
-	if s := server.Load(); s != nil {
+	if s := theServer(); s != nil {
 		base = s.base
 	} else if InBrowser {
 		if base, err = pageBase(); err != nil {

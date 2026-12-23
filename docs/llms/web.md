@@ -127,7 +127,7 @@ func cmpOr(a, b string) string {
 - **`UseMutation` options:** `Invalidates(queries...)`; `Resets()` for signing in and out, which forgets every answer at once (`Invalidates` shows the last user's until the new ones come); `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows the change at once and takes it back on failure (copy `old`, do not write to it).
 - **Without a hook:** `ListNotes.Call(ctx, f)` waits, so call it in a `UseGo`, a `UseAsync` or a goroutine.
 
-**Where a call goes:** the page's server in a browser; the handler itself in a program that has it (a desktop app with its own backend, a test); the server of `web.SetServer("https://notes.example.com")`, called in `main`, for a desktop client. Values cross as JSON on every way: exported fields only.
+**Where a call goes:** the page's server in a browser; the handler itself in a program that has it (a desktop app with its own backend, a test); the server of `web.SetServer("https://notes.example.com")`, called in `main` before `web.Main` and inside `if !web.InBrowser`, for a desktop client: the server that `web.Main` runs ignores it. A handler that calls another server through it sends no cookie of its visitor and keeps none: pass who asks in the request. Values cross as JSON on every way: exported fields only.
 
 **Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code alone (`web.NotFound`) reach the screen; test with `errors.Is(err, web.NotFound)`. Any other error or panic is logged on the server, and the client reads "internal error" with a reference.
 

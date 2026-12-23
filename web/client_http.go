@@ -29,6 +29,7 @@ const InBrowser = false
 // HTTPClient makes the requests to the server with c, in a desktop client: with
 // the token of an oauth.Session (its Client), a proxy, or a jar that keeps the
 // cookies between runs. The default client keeps them until the program ends.
+// The jar is not for what a handler asks of the server: see [SetServer].
 func HTTPClient(c *http.Client) ServerOption {
 	if c == nil {
 		panic("web.HTTPClient(nil): pass the *http.Client that makes the requests")
@@ -59,9 +60,15 @@ func transport(ctx context.Context, r *request) (*response, error) {
 		req.Header.Set(k, v)
 	}
 	c := otherClient
-	if s := server.Load(); s != nil && strings.HasPrefix(r.url, s.base) {
+	if s := theServer(); s != nil && strings.HasPrefix(r.url, s.base) {
 		if c, _ = s.client.(*http.Client); c == nil {
 			c = serverClient()
+		}
+		if answering(ctx) {
+			// The jar is the program's, and who asked is one of its visitors.
+			own := *c
+			own.Jar = nil
+			c = &own
 		}
 	}
 	if r.call {

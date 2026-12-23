@@ -22,6 +22,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 	"github.com/kuronosu/tela/web"
 )
@@ -713,6 +715,72 @@ func TestClientCookies(t *testing.T) {
 	}
 	if old, err := setPlain.Call(ctx, "x"); old != "kept" || err != nil {
 		t.Errorf("%q, %v", old, err)
+	}
+}
+
+// Functions of another server: this program has no handler for them.
+var (
+	farSignIn  = web.Mutation[string, none]("far.signin")
+	farMe      = web.Query[none, string]("far.me")
+	nearSignIn = web.Mutation[string, none]("near.signin")
+	nearMe     = web.Query[none, string]("near.me")
+	nearFile   = web.Query[none, string]("near.file")
+)
+
+func init() {
+	nearSignIn.Handle(func(ctx context.Context, who string) (none, error) { return farSignIn.Call(ctx, who) })
+	nearMe.Handle(func(ctx context.Context, _ none) (string, error) { return farMe.Call(ctx, none{}) })
+	nearFile.Handle(func(ctx context.Context, _ none) (string, error) {
+		resp, err := web.Fetch(ctx, "/file")
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		return string(b), err
+	})
+}
+
+// A server that is the client of another has many visitors: who one of them is
+// there must not be who the next one is.
+func TestServerOfAnotherServer(t *testing.T) {
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "who", Value: "Ana", Path: "/"})
+		if r.URL.Path == "/file" {
+			io.WriteString(w, "cookies: "+r.Header.Get("Cookie"))
+			return
+		}
+		w.Header().Set("Content-Type", asJSON)
+		if strings.HasSuffix(r.URL.Path, "far.signin") {
+			io.WriteString(w, "{}")
+			return
+		}
+		fmt.Fprintf(w, "%q", "cookies: "+r.Header.Get("Cookie"))
+	}))
+	defer far.Close()
+	defer web.SetServer("")
+	jar, _ := cookiejar.New(nil)
+	at, _ := url.Parse(far.URL)
+	jar.SetCookies(at, []*http.Cookie{{Name: "who", Value: "Bob"}})
+	for name, opts := range map[string][]web.ServerOption{"the default client": nil, "a client with a jar": {web.HTTPClient(&http.Client{Jar: jar})}} {
+		if err := web.SetServer(far.URL, opts...); err != nil {
+			t.Fatal(err)
+		}
+		h := web.Handler(web.Pages(tela.App{Root: tela.C(func() tela.Node { return Text(web.UseQuery(farMe, none{}).Data) })}))
+		if body, _ := post(h, "near.signin", `"Ana"`, "Cookie", "who=visitor"); body != "{}" {
+			t.Fatalf("%s: signing in: %s", name, body)
+		}
+		for _, fn := range []string{"near.me", "near.file"} {
+			if body, _ := post(h, fn, `{}`, "Cookie", "who=visitor"); body != `"cookies: "` {
+				t.Errorf("%s: %s of the next visitor: %s", name, fn, body)
+			}
+		}
+		if body := send(h, "GET /", "", "Cookie", "who=visitor").Body.String(); !strings.Contains(body, ">cookies: <") {
+			t.Errorf("%s: the page of the next visitor: %s", name, brief(body))
+		}
+	}
+	if c := jar.Cookies(at); len(c) != 1 || c[0].Value != "Bob" {
+		t.Errorf("the jar has %v", c)
 	}
 }
 

@@ -67,6 +67,18 @@ type serverConfig struct {
 	client any    // *http.Client, where there is one (client_http.go)
 }
 
+// serving: the program is the server that Main runs, which answers its own
+// functions: SetServer is of the desktop app in the same main.
+var serving atomic.Bool
+
+// theServer returns what SetServer set, nil for nothing or in a server of Main.
+func theServer() *serverConfig {
+	if serving.Load() {
+		return nil
+	}
+	return server.Load()
+}
+
 // ServerOption configures [SetServer].
 type ServerOption func(*serverConfig)
 
@@ -78,7 +90,13 @@ type ServerOption func(*serverConfig)
 // Set it in main, or when the user says which server is theirs. It wins over
 // the handlers that the program has itself; "" goes back to them. In a browser
 // it is only for a page that another server gives, which must name that page's
-// origin in [TrustOrigins]: by default the calls go where the page came from.
+// origin in [TrustOrigins]: by default the calls go where the page came from. A
+// server that [Main] runs ignores it and answers itself, so that one main can
+// say it for the desktop app.
+//
+// A handler that calls the functions of another server does it as the program,
+// not as its visitor: no cookie of the visitor goes with the call, and none that
+// comes back is kept. Give the other server what it needs in the request.
 func SetServer(rawURL string, opts ...ServerOption) error {
 	if rawURL == "" {
 		server.Store(nil)

@@ -208,6 +208,17 @@ func main() {
 }
 ```
 
+This `main` is right in the three programs that it makes. In the desktop app,
+every call goes to that server, which keeps its cookies apart from any other's.
+In the browser the calls go where the page came from. The server that `web.Main`
+runs ignores `SetServer` and answers its own functions; one that you run
+yourself with `web.ListenAndServe` or `web.Handler` must not call it with its
+own address.
+
+A handler may call the functions of another server, with `SetServer` in a server
+of your own. It does so as your program and not as the visitor: no cookie goes
+with the call and none is kept, so pass who asks in the request.
+
 ## Testing
 
 `telatest.Mount` runs the app with its handlers, or with `web.WithFakes`.

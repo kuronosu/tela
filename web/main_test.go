@@ -88,6 +88,62 @@ func TestMainServes(t *testing.T) {
 	}
 }
 
+var whoAsks = Query[string, string]("main.who")
+
+func init() {
+	whoAsks.Handle(func(ctx context.Context, _ string) (string, error) {
+		c, err := Request(ctx).Cookie("who")
+		if err != nil {
+			return "nobody", nil
+		}
+		return c.Value, nil
+	})
+}
+
+// The main of Web-Apps.md, "The desktop app": it names the deployed server for
+// the desktop app, and is that server's too.
+func TestMainIsItsOwnServer(t *testing.T) {
+	windows, asked := 0, false
+	open, serve := openWindow, listen
+	t.Cleanup(func() { openWindow, listen = open, serve; server.Store(nil) })
+	deployed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", jsonType)
+		io.WriteString(w, `"the deployed server"`)
+	}))
+	defer deployed.Close()
+	if err := SetServer(deployed.URL); err != nil {
+		t.Fatal(err)
+	}
+	openWindow = func(tela.App) {
+		windows++
+		if got, err := whoAsks.Call(t.Context(), ""); got != "the deployed server" || err != nil {
+			t.Errorf("the desktop app asks %q, %v", got, err)
+		}
+	}
+	listen = func(_ string, opts ...HandlerOption) error {
+		asked = true
+		s := Handler(opts...)
+		for path, want := range map[string]string{"/": "Hello, Ana", "/_tela/fn/main.who": `"Ana"`} {
+			w, r := httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Cookie", "who=Ana")
+			s.ServeHTTP(w, r)
+			if !strings.Contains(w.Body.String(), want) || w.Header().Get("Cache-Control") != "private, no-cache" {
+				t.Errorf("%s: %v %s", path, w.Header(), w.Body)
+			}
+		}
+		return nil
+	}
+	app := tela.App{Root: tela.C(func() tela.Node { return h.P(h.Text("Hello, " + UseQuery(whoAsks, "").Data)) })}
+	for _, args := range [][]string{{"serve"}, nil} {
+		if err := runMain(app, args); err != nil {
+			t.Error(err)
+		}
+	}
+	if !asked || windows != 1 {
+		t.Errorf("it served: %v, and opened %d windows", asked, windows)
+	}
+}
+
 // builtSite is the webshell.Name file of an app, with more of its fields.
 func builtSite(more string) *fstest.MapFile {
 	page, err := webshell.Plain.Fill(webshell.Screen{Lang: webshell.MarkLang, Head: webshell.MarkHead, Root: webshell.MarkRoot, Body: webshell.MarkBody + webshell.MarkEnd})
