@@ -1,0 +1,183 @@
+// The loader of a Tela app in a page (ADR-350). It runs in the head, after
+// Go's wasm_exec.js: it starts the download at once, runs the program when
+// the page is parsed, and says so when the program cannot load or ends.
+//
+// CONFIG: wasm, the program's file; z, its precompressed copies as
+// [extension, DecompressionStream format]; size, its bytes; title.
+((cfg) => {
+	const d = document;
+	const dev = window.telaDev; // tela dev -web's script (dev.js)
+	const el = (tag, id, ...children) => {
+		const e = d.createElement(tag);
+		if (id) e.id = id;
+		e.append(...children);
+		return e;
+	};
+	const parsed = new Promise((ok) => d.readyState == 'loading' ? d.addEventListener('DOMContentLoaded', ok) : ok());
+
+	// The bar of the download: the style shows it after 300 ms.
+	const fill = el('i');
+	const bar = el('div', 'tela-bar', fill);
+	bar.setAttribute('role', 'progressbar');
+	bar.ariaLabel = cfg.title;
+
+	// fail puts a message over the page, once: a program that ended must not
+	// leave a picture that answers nothing.
+	let over;
+	const fail = async (title, text, button = 'Try again') => {
+		if (over) return;
+		over = 1;
+		await parsed;
+		bar.remove();
+		const b = el('button', '', button);
+		b.onclick = () => location.reload();
+		const m = el('div', 'tela-end', el('b', '', title), el('p', '', text), b);
+		m.setAttribute('role', 'alert');
+		d.body.append(m);
+		b.focus();
+	};
+
+	// The program's output, printed in one piece per turn of the event loop.
+	let out = '';
+	const utf8 = new TextDecoder();
+	const flush = (level) => {
+		if (out) {
+			console[level](out.trimEnd());
+			dev?.output(out);
+		}
+		out = '';
+	};
+	fs.writeSync = (fd, buf) => {
+		if (!out) queueMicrotask(() => flush('log'));
+		out += utf8.decode(buf, { stream: true });
+		if (out.length > 9999) flush('log');
+		return buf.length;
+	};
+
+	const go = new Go();
+	Object.assign(go.env, dev?.env);
+	// Once the program ended, the timers and listeners it left must not call
+	// into it. (A timer repeats until its entry is gone, so they go first.)
+	const end = () => {
+		if (!go._scheduledTimeouts) return;
+		go._scheduledTimeouts.clear();
+		go._resume = () => {};
+	};
+	const crashed = () => {
+		end();
+		if (!dev?.crashed()) fail(cfg.title + ' stopped working', 'Something went wrong. Reload to start it again.', 'Reload');
+	};
+	go.exit = (code) => {
+		flush(code ? 'error' : 'log');
+		end();
+		if (code) crashed();
+		else fail(cfg.title + ' has closed', 'You can close this page too.', 'Open again');
+	};
+	const trap = (e) => (e.error || e.reason) instanceof WebAssembly.RuntimeError && crashed();
+	addEventListener('error', trap);
+	addEventListener('unhandledrejection', trap);
+
+	// get fetches a file of the app: null when the host has none (some answer
+	// every unknown path with a page).
+	const get = async (path) => {
+		const r = await fetch(path);
+		return r.ok && !/html/.test(r.headers.get('content-type')) ? r : null;
+	};
+	const encoded = (r) => r.headers.get('content-encoding');
+
+	// find fetches the program and sets the page's base to the app's folder,
+	// so that relative URLs hold when the app changes the address. The page
+	// may be the host's fallback for a deeper one (404.html, a rewrite): then
+	// the folder is one above, looked for from the top. A path that begins
+	// with two slashes would name another host as the base.
+	const find = async () => {
+		if (d.querySelector('base')) return get(cfg.wasm);
+		const base = el('base');
+		const up = location.pathname.replace(/\/+/g, '/').split('/').slice(0, -1);
+		const dirs = [up, ...up.map((_, i) => up.slice(0, i + 1))].map((p) => p.join('/') + '/');
+		base.href = dirs[0];
+		d.head.prepend(base);
+		for (const dir of dirs) {
+			base.href = dir;
+			const r = await get(cfg.wasm);
+			if (!r) continue;
+			if (dir != dirs[0]) d.querySelectorAll('link').forEach((l) => l.replaceWith(l.cloneNode()));
+			return r;
+		}
+	};
+
+	// open returns the program's bytes. A host that does not compress it is
+	// asked for a compressed copy, which the page unpacks.
+	const open = async () => {
+		const r = await find();
+		if (!r || encoded(r)) return r;
+		for (const [ext, format] of cfg.z) {
+			let unpack;
+			try {
+				unpack = new DecompressionStream(format);
+			} catch {
+				continue;
+			}
+			r.body.cancel();
+			const z = await get(cfg.wasm + ext);
+			if (z) return encoded(z) ? z : new Response(z.body.pipeThrough(unpack));
+			return get(cfg.wasm);
+		}
+		return r;
+	};
+
+	const run = async () => {
+		const r = await open();
+		if (!r) {
+			// An old page in a cache names a program that a new version
+			// replaced: a reload brings the new page.
+			const k = 'tela-reload';
+			if (sessionStorage[k] != cfg.wasm) {
+				sessionStorage[k] = cfg.wasm;
+				return location.reload();
+			}
+			throw new Error('the host has no ' + cfg.wasm);
+		}
+		// The browser keeps its compiled code for the next visit only for the
+		// response as it came: a clone is counted, and a response is made
+		// anew only for a host that does not know the type.
+		(async () => {
+			let got = 0;
+			for await (const chunk of r.clone().body) {
+				got += chunk.length;
+				fill.style.transform = `scaleX(${got / cfg.size})`;
+			}
+		})().catch(() => {}); // no async iterator here: no progress
+		const type = 'application/wasm';
+		const wasm = r.headers.get('content-type') == type ? r : new Response(r.body, { headers: { 'content-type': type } });
+		const load = WebAssembly.instantiateStreaming
+			? WebAssembly.instantiateStreaming(wasm, go.importObject)
+			: WebAssembly.instantiate(await wasm.arrayBuffer(), go.importObject);
+		const { instance } = await load;
+		await parsed;
+		// The first frame sizes the canvas: the bar, under it, is done.
+		const seen = new MutationObserver(() => {
+			seen.disconnect();
+			performance.mark('tela-frame');
+			requestAnimationFrame(() => bar.remove());
+		});
+		seen.observe(d.getElementById('tela'), { attributes: true, childList: true, subtree: true });
+		go.run(instance);
+	};
+
+	parsed.then(() => over || d.body.prepend(bar));
+	if (!window.WebAssembly) {
+		fail('This browser cannot run ' + cfg.title, 'It needs WebAssembly, which is missing or turned off here.');
+		return;
+	}
+	run().catch((e) => {
+		console.error(e);
+		if (e instanceof WebAssembly.CompileError || e instanceof WebAssembly.LinkError) {
+			fail('This browser cannot run ' + cfg.title, 'Update it, or use another one.');
+		} else if (location.protocol == 'file:') {
+			fail('This page needs a web server', 'Start one with: tela run -web');
+		} else {
+			fail(cfg.title + ' could not load', 'Check your connection and try again.');
+		}
+	});
+})(CONFIG);

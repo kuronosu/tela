@@ -29,6 +29,7 @@ func init() {
 const devUsage = `Usage:
 
 	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg]
+	tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
 
 Runs a package's app in a window that never closes, rebuilds it in the
 background when its sources change and swaps the running process for the
@@ -85,6 +86,15 @@ directory, and the Go build cache, go env GOCACHE) and the
 PowerShell command to run as administrator (Add-MpPreference
 -ExclusionPath ...). It never changes the settings itself.
 
+With -web the app runs in the browser instead of a window: tela dev serves
+its page on this machine, prints the address, and opens it when its output
+is a terminal. A good build reloads every open page, which carries the
+state of its components over in the tab's session storage; a build error or
+a crash is a panel over the page. What the program prints comes to this
+terminal too. Reloading the page by hand starts the app fresh. The flags
+about the window (--size, --scale, --dark, --devtools, --debug) do not
+apply: the browser's developer tools have them.
+
 Flags:
 
 	--size WxH     the window's logical size (default: the app's)
@@ -99,6 +109,11 @@ Flags:
 	               dlv attach command
 	-v             print the timing of every step of a reload, and every
 	               hook slot a reload could not keep, with the reason
+	-web           run the app in the browser
+	-addr h:p      with -web, the address to serve at, such as :8080 for
+	               every network of this machine (default: localhost and the
+	               first free port from 8080)
+	-no-open       with -web, only print the address
 
 Keys (when standard input is a terminal):
 
@@ -121,8 +136,14 @@ type devOptions struct {
 	// Debug builds for a debugger (ADR-310).
 	Debug   bool
 	Verbose bool
+	// Web runs the app in the browser, served at Addr (dev_web.go), and
+	// NoOpen leaves opening the page to the person.
+	Web    bool
+	Addr   string
+	NoOpen bool
 
-	noTerminal bool // tests: leave standard input alone
+	noTerminal bool      // tests: leave standard input alone
+	keys       chan rune // tests of -web: the keys, in place of the terminal's
 }
 
 // parseDevArgs parses the arguments of tela dev. Flags and the package may
@@ -141,6 +162,8 @@ func parseDevArgs(args []string) (devOptions, error) {
 	fs.BoolVar(&o.Debug, "debug", false, "")
 	fs.BoolVar(&o.Verbose, "v", false, "")
 	fs.BoolVar(&o.Verbose, "verbose", false, "")
+	fs.BoolVar(&o.Web, "web", false, "")
+	registerServe(fs, &o.Addr, &o.NoOpen)
 	pkgs, err := parsePositionals("dev", fs, args)
 	if err != nil {
 		return o, err
@@ -152,6 +175,26 @@ func parseDevArgs(args []string) (devOptions, error) {
 		o.Pkg = pkgs[0]
 	default:
 		return o, fmt.Errorf("expected at most one <pkg>, got %d (%s)", len(pkgs), strings.Join(pkgs, ", "))
+	}
+	if err := checkServe(o.Web, o.Addr, o.NoOpen); err != nil {
+		return o, err
+	}
+	if o.Web {
+		for _, f := range []struct {
+			set  bool
+			name string
+			why  string
+		}{
+			{size != "", "--size", "the page has the size of the browser's window; the browser's device toolbar changes it"},
+			{o.Scale != 0, "--scale", "the page has the browser's zoom and scale"},
+			{o.Dark, "--dark", "the browser's developer tools emulate a color scheme (Rendering, prefers-color-scheme)"},
+			{o.DevTools, "--devtools", "it attaches to the window of a desktop session; run tela dev without -web for it"},
+			{o.Debug, "--debug", "no debugger attaches to a program in a browser; run tela dev --debug without -web"},
+		} {
+			if f.set {
+				return o, fmt.Errorf("%s does not apply to -web: %s", f.name, f.why)
+			}
+		}
 	}
 	if size != "" {
 		w, h, err := parseSize(size)
@@ -187,7 +230,11 @@ func runDev(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "tela dev: the go command was not found in PATH; install Go (https://go.dev/dl) and try again")
 		return 1
 	}
-	code, err := devMain(goBin, opts, stdout, stderr)
+	main := devMain
+	if opts.Web {
+		main = devWebMain
+	}
+	code, err := main(goBin, opts, stdout, stderr)
 	if err != nil {
 		fmt.Fprintf(stderr, "tela dev: %v\n", err)
 		if code == 0 {

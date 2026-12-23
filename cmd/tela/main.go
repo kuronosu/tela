@@ -8,11 +8,14 @@
 //	tela check    [--preview NAME] [--size WxH] [--rules LIST] [--disable LIST] [-json] <pkg>
 //	tela verify   [--preview NAME] [--size WxH] [--widths LIST] [--text-scale N] [--lang TAG] [-json] <pkg>
 //	tela dev      [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [-v] [pkg]
+//	tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
 //	tela devtools [-addr ADDRESS]
 //	tela mcp      [--size WxH] [--scale N] [--dark] [--preview NAME] [-v] [pkg]
 //	tela lsp      [-v]
 //	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
+//	tela build -web [-size] [-o folder] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
 //	tela run      [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
+//	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 //	tela package  [-format list] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-sign] [-sign-cmd cmd] [build flags] [pkg]
 //	tela icons gen -pkg <name> [-o outdir] [flags] <dir>
 //	tela new      [-module path] [-skip-deps] <dir>
@@ -87,7 +90,10 @@
 // and version information (ADR-294); elsewhere it writes the plain
 // executable. run builds the same bundle in
 // the user cache folder, under a folder named by the app's ID, and runs the
-// executable inside it with the terminal attached (ADR-224, ADR-227).
+// executable inside it with the terminal attached (ADR-224, ADR-227). With
+// -web, build writes a web app, a folder for any web host, and run and dev
+// serve it on this machine; dev reloads the page after each build, with its
+// state (ADR-350).
 //
 // package builds the program for each target (-os and -arch lists) and
 // writes its packages from the app's declaration: on Linux an AppImage on
@@ -125,8 +131,8 @@ Commands:
 	devtools    open the DevTools of a running tela dev session
 	mcp         serve a package's screen to agents (Model Context Protocol)
 	lsp         serve class diagnostics, completion and hover to editors (Language Server Protocol)
-	build       build a program; on macOS, as an application bundle
-	run         build a program and run it; on macOS, as a bundle
+	build       build a program; on macOS, as an application bundle; with -web, as a web app
+	run         build a program and run it; on macOS, as a bundle; with -web, in the browser
 	package     build and package a program for each target (AppImage, deb, flatpak)
 	new         create a new Tela app in a directory
 	icons       generate a Go package of tela.Icon variables from SVG files

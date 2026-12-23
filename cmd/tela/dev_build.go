@@ -299,7 +299,7 @@ func newGoBuilder(goBin string, t *devTarget, outDir string) (*goBuilder, error)
 		dir:     t.modDir,
 		arg:     t.arg,
 		outDir:  outDir,
-		env:     goEnv(),
+		env:     append(goEnv(), t.env...),
 		goflags: t.goflags,
 	}
 	if len(t.overlay) > 0 {

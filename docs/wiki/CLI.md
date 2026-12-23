@@ -49,8 +49,8 @@ CGO_ENABLED=0 go run ./cmd/tela snapshot -o counter.png ./examples/counter
 | `tela dev` | Runs an app and reloads it on every save, keeping the window and the state |
 | `tela mcp` | Serves a package's screen to agents over the Model Context Protocol: snapshot, screenshot, click, fill, film, test... on an instance that stays up and rebuilds on edits; `--attach` drives a running `tela dev`'s real windows instead (see [tela mcp](#tela-mcp)) |
 | `tela lsp` | Serves class diagnostics, completion and hover to editors over the Language Server Protocol, beside gopls (see [tela lsp](#tela-lsp)) |
-| `tela build` | Builds a program; for `GOOS=darwin`, as a macOS application bundle `<Name>.app`, for `GOOS=windows` as a GUI program with the app's icon and version information (see [tela build and tela run](#tela-build-and-tela-run)) |
-| `tela run` | Builds a program and runs it, like `go run`; on macOS as a bundle in the user cache, so notifications, URL schemes and the Dock name work |
+| `tela build` | Builds a program; for `GOOS=darwin`, as a macOS application bundle `<Name>.app`, for `GOOS=windows` as a GUI program with the app's icon and version information; with `-web`, as a web app (see [tela build and tela run](#tela-build-and-tela-run)) |
+| `tela run` | Builds a program and runs it, like `go run`; on macOS as a bundle in the user cache, so notifications, URL schemes and the Dock name work; with `-web`, in the browser |
 | `tela package` | Builds a program for each target and writes its packages: on Linux an AppImage, a deb and a flatpak manifest, the same bytes for the same inputs (see [tela package](#tela-package)) |
 | `tela icons gen` | Generates a Go package of `tela.Icon` variables from a directory of SVG files (see [Icons](Icons)) |
 | `tela version` | Prints the version of the tela module the binary was built from, its VCS revision when known, and the Go version and platform |
@@ -516,6 +516,26 @@ Add-MpPreference -ExclusionPath "$env:TEMP\tela-dev", "$(go env GOCACHE)"
 
 `tela dev` never changes these settings itself; whether to exclude them is
 your call.
+
+### In the browser
+
+```bash
+tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
+```
+
+With `-web` the app runs in a page that `tela dev` serves on this machine. A save
+rebuilds it and reloads every open page, which keeps the same state as a window
+does (hooks, text fields, scroll, focus, `App.DevState`): the page asks the old
+program for it and gives it to the new one through the tab's `sessionStorage`,
+which has room for about 5 MB. The last picture stays up until the first frame
+of the new build. Reloading the page yourself starts the app fresh, and so does
+`R` in the terminal.
+
+A build error is a panel over the running app, and a crash one with the
+stack; the next good build takes over. What the app prints comes to the
+terminal and to the browser's console. `--size`, `--scale`, `--dark`,
+`--devtools` and `--debug` are about a window and are refused: the browser's
+developer tools change the size, the scale and the color scheme.
 
 ## tela devtools
 
@@ -1146,6 +1166,70 @@ package with a `.syso` of its own keeps its resources and gets none):
   icon.
 - the **version information**: product name (`App.Title`, or `-name`), company
   (`App.Publisher`), description (`App.Description`) and the version.
+
+### Web apps
+
+```bash
+tela run -web ./cmd/notes            # build for the browser, serve on this machine, open it
+tela dev -web ./cmd/notes            # the same, reloading on every save (see tela dev)
+tela build -web ./cmd/notes          # the folder notes-web, for a web host
+tela build -web -size ./cmd/notes    # and what takes the room in the program
+```
+
+`tela build -web` is `GOOS=js GOARCH=wasm tela build`. It writes a folder
+(`-o`, by default `<package>-web` in the current one) that any static host
+serves, at its root or in a folder below it: every address in it is relative.
+
+| File | Is |
+|---|---|
+| `index.html` | The page, with the loader and Go's `wasm_exec.js` inside |
+| `404.html` | The same page: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is |
+| `app.<hash>.wasm` | The program. Its name changes with its content, so a host may send it with `Cache-Control: public, max-age=31536000, immutable`; the other files need `no-cache` |
+| `app.<hash>.wasm.br`, `.gz` | The program compressed, for hosts that send such copies |
+| `manifest.webmanifest`, `icon.svg`, `icon-192.png`, `icon-512.png` | What a browser needs to install the app; the icons only when the package has one |
+
+The page comes from the declaration, read from the source as for a bundle:
+`App.Title` (or `-name`), `App.Description`, and `icon.svg` or `icon.png` (or
+`-icon`). Until the first frame it shows the background of `App.RootClass`, in
+light and dark, and gives it to the browser as the theme color. Set one
+(`RootClass: "bg-background text-foreground"`): without it, or with a `Theme` of
+your own, which `tela build` does not read, the page has the browser's white or
+black.
+
+A web build is a release build (`-trimpath`, and linked without its symbol
+table and debug information). The table at the end is what a visitor downloads:
+
+```text
+                              raw       gzip     brotli
+app.276928b80aa8.wasm    23.67 MB    6.49 MB    4.61 MB
+index.html                19.4 kB     6.1 kB          -
+```
+
+The brotli copy needs the [`brotli`](https://github.com/google/brotli) command
+and takes most of a minute; it is made again only when the program changed.
+`-size` lists the packages with the most code, and a line says when `net/http`
+is in the program, which costs 1.8 MB compressed.
+
+**Compression on the host.** GitHub Pages and Cloudflare compress a
+`.wasm` file themselves. When a host sends it as it is (a plain file server, a
+storage bucket), the page stops that download, fetches the `.br` or `.gz` copy
+beside it and unpacks it, so nobody downloads the 20 MB. That works on every
+host, but the browser keeps its compiled code for the next visit only when the
+host sends the file compressed, so prefer one that does.
+
+**Addresses inside the app.** The page finds the app's folder by itself, also
+when it is shown for `/notes/3`, and sets it as the page's base (a `<base>`
+element): a relative URL means the app's folder everywhere. A server that
+answers such addresses can do it with `index.html` and status 200.
+
+**Errors.** A download that takes more than 0.3 seconds shows a progress bar. A
+browser without WebAssembly, a program that cannot load and one that ends (a
+panic, `tela.Quit`) get a message with a button to try again, and a panic is in
+the browser's console with its stack.
+
+`tela run -web` serves at `localhost`, from port 8080 up; `-addr :8080` serves
+to your network, such as a phone. It opens the browser when it runs in a
+terminal, unless `-no-open`.
 
 ### The declaration and the version
 
