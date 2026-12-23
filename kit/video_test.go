@@ -1,7 +1,9 @@
 package kit_test
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"strconv"
 	"strings"
 	"testing"
@@ -562,6 +564,14 @@ func TestVideoGoldens(t *testing.T) {
 	}
 }
 
+// missingFS has no files. Its error has the same text on every OS, unlike
+// that of a missing file on disk, so a golden can show it.
+type missingFS struct{}
+
+func (missingFS) Open(name string) (fs.File, error) {
+	return nil, &fs.PathError{Op: "open", Path: name, Err: errors.New("no such file or directory")}
+}
+
 // TestVideoStateGoldens: the video that ended (a replay button) and the one
 // that does not play (the reason and a retry button).
 func TestVideoStateGoldens(t *testing.T) {
@@ -574,7 +584,7 @@ func TestVideoStateGoldens(t *testing.T) {
 		a.Golden("video_ended_dark.png")
 	})
 	t.Run("error", func(t *testing.T) {
-		a := mountVideo(t, clip{src: "testdata/missing.webm"}, telatest.Size(512, 400))
+		a := mountVideo(t, clip{source: video.FS(missingFS{}, "testdata/missing.webm")}, telatest.Size(512, 400))
 		a.Golden("video_error_light.png")
 	})
 }
