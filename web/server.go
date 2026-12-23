@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 	"github.com/kuronosu/tela/internal/wire"
 )
 
@@ -39,6 +40,8 @@ type handler struct {
 	headers map[string]string // of the pages
 	policy  map[string][]string
 	isolate bool
+	pages   *pages
+	mux     *http.ServeMux // of Handle, nil without any
 	// missing has the names of the functions reported to have no handler.
 	missing sync.Map
 }
@@ -51,9 +54,10 @@ type handler struct {
 //
 //	func main() {
 //	    files, _ := fs.Sub(dist, "dist") // what "tela build -web" wrote
-//	    log.Fatal(web.ListenAndServe(":8080", web.Site(files)))
+//	    log.Fatal(web.ListenAndServe(":8080", web.Site(files), web.Pages(App)))
 //	}
 //
+// [Main] does all of it, for an app whose server is no more than that.
 // [ListenAndServe] is this handler with a server around it. Beside others, it
 // goes in their mux: mux.Handle("/", web.Handler(...)).
 //
@@ -74,17 +78,20 @@ type handler struct {
 //
 // It panics when the options cannot work.
 func Handler(opts ...HandlerOption) http.Handler {
-	h := &handler{base: "/", headers: map[string]string{}, policy: map[string][]string{}, cross: http.NewCrossOriginProtection()}
-	for _, o := range opts {
-		o(h)
-	}
+	h := newOptions(opts)
+	h.cross = http.NewCrossOriginProtection()
 	for _, o := range h.origins {
 		if err := h.cross.AddTrustedOrigin(o); err != nil {
 			panic(fmt.Sprintf("web.TrustOrigins(%q): %v; an origin is a scheme and a host, such as \"https://app.example.com\"", o, err))
 		}
 	}
-	if h.render != nil && h.site == nil {
+	switch {
+	case h.render != nil && h.site == nil:
 		panic("web.Render: it fills in the index.html of web.Site, which is not given")
+	case h.render != nil && h.pages != nil:
+		panic("web.Render: web.Pages makes the pages already; web.Head says what is in their head")
+	case h.pages != nil:
+		h.pages.start(h)
 	}
 	funcs := declared()
 	middleware.RLock()
@@ -129,7 +136,29 @@ func TrustOrigins(origins ...string) HandlerOption {
 	return func(h *handler) { h.origins = append(h.origins, origins...) }
 }
 
+// Handle gives the requests of a pattern, as those of [http.ServeMux], to
+// another handler: a webhook, a health check, a download.
+//
+//	web.Handle("POST /hooks/payments", payments)
+//
+// None of what this package does for its functions is around it: not [Use], nor
+// the check of the origin. The pattern has the whole path, [BasePath] included.
+func Handle(pattern string, to http.Handler) HandlerOption {
+	return func(h *handler) {
+		if h.mux == nil {
+			h.mux = http.NewServeMux()
+		}
+		h.mux.Handle(pattern, to)
+	}
+}
+
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.mux != nil {
+		if _, pattern := h.mux.Handler(r); pattern != "" {
+			h.mux.ServeHTTP(w, r)
+			return
+		}
+	}
 	hd := w.Header()
 	hd.Set("X-Content-Type-Options", "nosniff")
 	path, ok := strings.CutPrefix(r.URL.Path, h.base)
@@ -240,7 +269,7 @@ func (h *handler) serveFunc(w http.ResponseWriter, r *http.Request, name string)
 	}
 	hd.Set("Content-Type", jsonType)
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(resultTime))
-	writeText(w, r, http.StatusOK, out)
+	writeText(w, r, http.StatusOK, out, nil)
 }
 
 // secure reports whether the browser of r takes a cookie that is only for
@@ -367,20 +396,39 @@ func accepts(r *http.Request, enc string) bool {
 	return star
 }
 
+// forOne is the request of a page that is for one visitor alone, which is sent
+// compressed only if a page of this server asked for it, or the visitor did.
+// A page of another site could open it again and again with an address of its
+// choice, and who listens to the network would learn from each length whether
+// the words of the address, when the page shows them, are among the visitor's
+// own (the BREACH attack). A browser that does not say who asked gets it whole.
+func forOne(r *http.Request) *http.Request {
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "same-origin" && s != "none" {
+		r = r.WithContext(r.Context())
+		r.Header = r.Header.Clone()
+		r.Header.Del("Accept-Encoding")
+	}
+	return r
+}
+
 var gzips = sync.Pool{New: func() any { z, _ := gzip.NewWriterLevel(nil, 5); return z }}
 
-// writeText sends a body made for this answer, compressed when that is worth it.
-func writeText(w http.ResponseWriter, r *http.Request, status int, b []byte) {
+// writeText sends a text, compressed when that is worth it: gz is that already,
+// unless nil.
+func writeText(w http.ResponseWriter, r *http.Request, status int, b, gz []byte) {
 	hd := w.Header()
 	hd.Add("Vary", "Accept-Encoding")
 	if len(b) >= 1400 && accepts(r, "gzip") { // less fits in one packet anyway
-		var buf bytes.Buffer
-		z := gzips.Get().(*gzip.Writer)
-		z.Reset(&buf)
-		_, _ = z.Write(b)
-		_ = z.Close()
-		gzips.Put(z)
-		b = buf.Bytes()
+		if gz == nil {
+			var buf bytes.Buffer
+			z := gzips.Get().(*gzip.Writer)
+			z.Reset(&buf)
+			_, _ = z.Write(b)
+			_ = z.Close()
+			gzips.Put(z)
+			gz = buf.Bytes()
+		}
+		b = gz
 		hd.Set("Content-Encoding", "gzip")
 	}
 	hd.Set("Content-Length", strconv.Itoa(len(b)))
@@ -529,9 +577,14 @@ func CrossOriginIsolated() HandlerOption { return func(h *handler) { h.isolate =
 // hexadecimal digits before the extension) is kept by browsers for a year, and
 // any other is asked for each time and answered with a few bytes when it did not
 // change. A path that is no file and looks like none, such as /notes/3, is a
-// screen of the app and gets /notes/3.html, /notes/3/index.html or, without
-// them, the index.html of the root. Files and folders whose name starts with a
+// screen of the app and gets its page from [Pages], /notes/3.html,
+// /notes/3/index.html or, without them, the page that any address of the app
+// may have: 404.html, or index.html. Files and folders whose name starts with a
 // dot are not served, but for .well-known.
+//
+// An address that the app has no route for is answered with the status 404 and
+// the site's 404.html, when the site says which ones it has: what "tela build
+// -web" writes does.
 func Site(files fs.FS) HandlerOption {
 	if files == nil {
 		panic("web.Site(nil): pass the files of the built app")
@@ -549,13 +602,15 @@ type Page struct {
 	// Head is HTML for the end of the head element: a description, a preview
 	// for social networks, styles.
 	Head string
-	// Body is HTML for the start of the body element: what the page shows until
-	// the program runs, and all that a search engine reads. Head and Body are
-	// written as they are; escape in them what a user wrote (html.EscapeString).
+	// Body is HTML for the app's place in the page, <div id="tela">: what the
+	// page shows until the program's first frame, and all that a search engine
+	// reads. Head and Body are written as they are; escape in them what a user
+	// wrote (html.EscapeString).
 	Body string
 }
 
-// Render makes the page of each path of the app on the server. f gets the
+// Render makes the page of each path of the app on the server from HTML of your
+// own; [Pages] does it from the app's screens. f gets the
 // request of a page, never of a file, and returns what to put in the site's
 // index.html, or nil for nothing. An error that is an [*Error] gives the page its
 // status, and any other is logged; both leave the index.html as it is, so that
@@ -566,7 +621,8 @@ func Render(f func(r *http.Request) (*Page, error)) HandlerOption {
 
 // defaultPolicy lets a page run what its own server has. 'wasm-unsafe-eval' is
 // what compiling WebAssembly needs, and it does not allow eval; the styles that
-// scripts and rendered HTML set are inline ones.
+// scripts and rendered HTML set are inline ones. securityPolicy adds
+// the hashes of the page's own scripts.
 var defaultPolicy = map[string][]string{
 	"default-src":     {"'self'"},
 	"script-src":      {"'self'", "'wasm-unsafe-eval'"},
@@ -580,6 +636,9 @@ var defaultPolicy = map[string][]string{
 	"form-action":     {"'self'"},
 	"frame-ancestors": {"'self'"},
 }
+
+// gpuScript allows the script that the app's GPU renderer adds to its page.
+var gpuScript = sync.OnceValue(webjs.Policy)
 
 // securityPolicy returns the policy of a page whose inline scripts have these
 // hashes.
@@ -598,8 +657,9 @@ func (h *handler) securityPolicy(scripts []string) string {
 	for d, s := range h.policy {
 		add(d, s...)
 	}
-	if len(scripts) > 0 && !slices.Contains(p["script-src"], "'unsafe-inline'") { // hashes turn it off
+	if !slices.Contains(p["script-src"], "'unsafe-inline'") { // hashes turn it off
 		add("script-src", scripts...)
+		add("script-src", gpuScript())
 	}
 	var b strings.Builder
 	for _, d := range slices.Sorted(maps.Keys(p)) {
@@ -612,8 +672,8 @@ func (h *handler) securityPolicy(scripts []string) string {
 }
 
 // pageHeaders sets the headers of a page.
-func (h *handler) pageHeaders(hd http.Header, scripts []string) {
-	hd.Set("Content-Security-Policy", h.securityPolicy(scripts))
+func (h *handler) pageHeaders(hd http.Header, policy string) {
+	hd.Set("Content-Security-Policy", policy)
 	hd.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 	if h.isolate {
 		hd.Set("Cross-Origin-Opener-Policy", "same-origin")

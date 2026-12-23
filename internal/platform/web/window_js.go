@@ -27,10 +27,13 @@ type Window struct {
 
 	// host holds the canvas, the ARIA tree and the hidden input; it has the
 	// DOM's focus when none of those need it. f is nil for the main window.
-	host   js.Value
-	canvas js.Value
-	pres   presenter
-	f      *frame
+	host js.Value
+	// canvas is the one that shows, in pad, which has the pointer's input: a
+	// press goes on when another canvas takes the place of the one it began
+	// over.
+	canvas, pad js.Value
+	pres        presenter
+	f           *frame
 
 	z          int // the order of the frames
 	visible    bool
@@ -50,7 +53,10 @@ type Window struct {
 	onResize js.Func
 }
 
-var _ platform.Window = (*Window)(nil)
+var (
+	_ platform.Window          = (*Window)(nil)
+	_ platform.CanvasPresenter = (*Window)(nil)
+)
 
 // windows are the backend's windows.
 type windows struct {
@@ -85,6 +91,12 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 		"-webkit-tap-highlight-color", "transparent", "-webkit-touch-callout", "none", "user-select", "none", "-webkit-user-select", "none")
 	w.host.Set("id", w.id+"window")
 	w.host.Set("tabIndex", -1)
+	w.pad = element("div", "position", "absolute", "inset", "0",
+		// The app scrolls its content under a finger; two fingers zoom the
+		// page, which nothing in Tela does (WCAG 1.4.4).
+		"touch-action", "pinch-zoom")
+	w.pad.Call("setAttribute", "aria-hidden", "true")
+	w.host.Call("appendChild", w.pad)
 	w.newCanvas()
 	var m platform.Metrics
 	if ws.main == nil && w.parent == nil {
@@ -114,43 +126,56 @@ func (ws *windows) open(opts platform.WindowOptions) (*Window, error) {
 // newCanvas gives the window a canvas nobody drew on, in the place of the
 // one it has.
 func (w *Window) newCanvas() {
-	c := element("canvas", "display", "block", "position", "absolute", "left", "0", "top", "0",
-		// The app scrolls its content under a finger; two fingers zoom the
-		// page, which nothing in Tela does (WCAG 1.4.4).
-		"touch-action", "pinch-zoom")
-	c.Call("setAttribute", "aria-hidden", "true")
-	if w.canvas.Truthy() {
-		w.canvas.Call("replaceWith", c)
-	} else {
-		w.host.Call("appendChild", c)
-	}
-	w.canvas = c
+	w.canvas = element("canvas", "display", "block", "position", "absolute", "left", "0", "top", "0", "pointer-events", "none")
+	w.pad.Call("replaceChildren", w.canvas)
 }
 
-// setPresenter gives the window another presenter, made with a canvas
-// without a context: make returns nil when it cannot (no adapter), and the
-// window goes on with the one it has.
-func (w *Window) setPresenter(make func(canvas js.Value) presenter) bool {
-	old, oldPres := w.canvas, w.pres
-	if oldPres != nil {
+// setPresenter gives the window another presenter, which use makes with a
+// canvas without a context. When it fails, the window goes on with the one it
+// has.
+func (w *Window) setPresenter(use func(canvas js.Value) (presenter, error)) error {
+	old, had := w.canvas, w.pres
+	if had != nil {
 		w.newCanvas()
 	}
-	p := make(w.canvas)
-	if p == nil {
-		if oldPres != nil {
-			w.canvas.Call("replaceWith", old)
+	p, err := use(w.canvas)
+	if err != nil {
+		if had != nil {
 			w.canvas = old
+			w.pad.Call("replaceChildren", old)
+		} else {
+			w.newCanvas() // use may have given that one a context
 		}
-		return false
-	}
-	if oldPres != nil {
-		oldPres.release()
-		w.listenCanvas()
+		return err
 	}
 	w.pres = p
+	if had != nil {
+		had.release()
+	}
 	w.RequestFull()
-	return true
+	return nil
 }
+
+// TakeCanvas: see platform.CanvasPresenter.
+func (w *Window) TakeCanvas(use func(canvas js.Value) (gone func(), err error)) error {
+	if w.Closed() {
+		return platform.ErrUnavailable
+	}
+	return w.setPresenter(func(c js.Value) (presenter, error) {
+		gone, err := use(c)
+		return &taken{gone}, err
+	})
+}
+
+// CanvasPresented: see platform.CanvasPresenter.
+func (w *Window) CanvasPresented() {
+	if !w.Closed() {
+		w.shown(w.Metrics().Physical())
+	}
+}
+
+// CanvasLacks: see platform.CanvasPresenter.
+func (w *Window) CanvasLacks() bool { return w.NeedsFull() }
 
 // observe follows the size of the main window's element in device pixels.
 func (w *Window) observe() {
@@ -257,31 +282,38 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 	if len(rects) == 0 {
 		return nil
 	}
-	if w.pres == nil {
-		w.setPresenter(func(c js.Value) presenter { return newCanvas2D(c, &w.b.staging) })
-	}
-	size := fb.Rect.Size()
-	if full {
-		// The size on the page changes with the pixels, so an old frame
-		// is never stretched to a new size.
-		setCSS(w.canvas, "width", px(float64(size.X)/m.Scale), "height", px(float64(size.Y)/m.Scale))
+	if _, ok := w.pres.(*canvas2D); !ok {
+		_ = w.setPresenter(func(c js.Value) (presenter, error) { return newCanvas2D(c, &w.b.staging), nil })
+		rects = []image.Rectangle{fb.Rect}
 	}
 	if err := w.pres.present(fb, mergeDamage(slices.Clone(rects))); err != nil {
 		return fmt.Errorf("web: %w", err)
 	}
+	w.shown(fb.Rect.Size())
+	return nil
+}
+
+// shown follows a frame of size device pixels on the window's canvas.
+func (w *Window) shown(size image.Point) {
+	if w.NeedsFull() {
+		// The size on the page changes with the pixels, so an old frame
+		// is never stretched to a new size.
+		scale := w.Metrics().Scale
+		setCSS(w.canvas, "width", px(float64(size.X)/scale), "height", px(float64(size.Y)/scale))
+	}
 	w.ClearNeedsFull()
 	if !w.presented {
 		w.presented = true
-		if w.f == nil {
-			w.b.page.presented()
-		}
+		held := w.f == nil && w.b.page.presented()
 		w.show()
+		if held {
+			w.takeFocus() // the user goes on in the app
+		}
 		if w.f != nil && w.visible {
 			w.b.windows.focusTop()
 		}
 		w.acc.presented()
 	}
-	return nil
 }
 
 // settle makes the page follow what the app set during the pass.
@@ -317,7 +349,7 @@ func (w *Window) SetCursor(c platform.Cursor) {
 func (w *Window) showCursor(c platform.Cursor) {
 	if w.ptr.shown != c {
 		w.ptr.shown = c
-		setCSS(w.canvas, "cursor", c.String())
+		setCSS(w.pad, "cursor", c.String())
 	}
 }
 

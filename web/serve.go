@@ -5,6 +5,7 @@ package web
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -33,7 +34,16 @@ func ListenAndServe(addr string, opts ...HandlerOption) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	slog.Info("web: serving on http://" + l.Addr().String())
+	if devKey.Load() == nil {
+		slog.Info("web: serving on http://" + l.Addr().String())
+	} else {
+		// tela dev says where the app is, and holds the other end of the
+		// standard input until this server is to end, or ends itself.
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
 	return serve(ctx, l, h)
 }
 

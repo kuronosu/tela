@@ -237,14 +237,14 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 	for i := range E {
 		u.order = append(u.order, int32(i))
 	}
-	slices.SortFunc(u.order, func(i, j int32) int {
-		switch a, b := &E[i], &E[j]; {
+	sortFunc(u.order, func(i, j *int32) bool {
+		switch a, b := &E[*i], &E[*j]; {
 		case a.lo != b.lo:
-			return cmp.Compare(a.lo, b.lo)
+			return a.lo < b.lo
 		case a.olo != b.olo:
-			return cmp.Compare(a.olo, b.olo)
+			return a.olo < b.olo
 		}
-		return cmp.Compare(i, j)
+		return *i < *j
 	})
 	u.cuts, u.active, u.work = u.cuts[:0], u.active[:0], 0
 	for _, i := range u.order {
@@ -271,16 +271,8 @@ func (s *edgeScratch) union(rule gfx.FillRule) bool {
 		u.active = append(u.active, i)
 	}
 	// The cuts in the order of the contours.
-	slices.SortFunc(u.cuts, func(a, b uCut) int {
-		switch {
-		case a.edge != b.edge:
-			return cmp.Compare(a.edge, b.edge)
-		case tLess(a.n, a.d, b.n, b.d):
-			return -1
-		case tLess(b.n, b.d, a.n, a.d):
-			return 1
-		}
-		return 0
+	sortFunc(u.cuts, func(a, b *uCut) bool {
+		return a.edge < b.edge || a.edge == b.edge && tLess(a.n, a.d, b.n, b.d)
 	})
 	// Once each, the steps summed: three edges may meet at one point.
 	k := 0
@@ -865,7 +857,7 @@ func (u *unionScratch) rayRow(ei int32, y2 int64) ray {
 			}
 		}
 		// The products are below 2^62 (rayX).
-		slices.SortFunc(u.row, func(a, b rowCross) int { return cmp.Compare(a.n*b.d, b.n*a.d) })
+		sortFunc(u.row, func(a, b *rowCross) bool { return a.n*b.d < b.n*a.d })
 		var w int64
 		for k := range u.row {
 			u.row[k].before = w

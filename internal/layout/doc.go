@@ -145,9 +145,9 @@
 // order, and grid placement by name, named areas, auto-fill and auto-fit,
 // dense packing, static positions, baselines and content-sized grids, zero
 // percentages, flex items with an aspect ratio or a keyword cross size,
-// boxes with an aspect ratio, grid percentage min sizes), measured by
-// Chromium 155 (the cases measured before by Chromium 152 and 154, and
-// every Taffy fixture, measure the same). Where Chromium and Taffy
+// boxes with an aspect ratio, grid percentage min sizes, compressible
+// images and fields, the sizes of images), measured by Chromium 159 (the cases measured before
+// by Chromium 152 to 155 measure the same). Where Chromium and Taffy
 // disagree, layout follows Chromium:
 //
 //   - A flex container sized under definite available space is
@@ -185,6 +185,13 @@
 //   - A percentage min main size of an indefinite basis counts as 0, not
 //     as auto (ADR-157).
 //   - Percentage margins count as zero in a block's intrinsic width.
+//   - An image or a text field whose width is a percentage compresses: it
+//     contributes no more than its min width, padding and border to the
+//     min-content size of its container (compress.go; Taffy's leaves have
+//     no such rule).
+//   - An image is sized as a whole by one function in every container,
+//     which limits both axes and keeps its ratio (replaced.go). Taffy
+//     knows only that a block does not stretch it.
 //   - A block, flex or grid container with an aspect ratio and a known
 //     width (from its parent or its width style) takes its height from
 //     the ratio; while its min-height is auto and it is neither a scroll
@@ -232,9 +239,11 @@
 //     baseline-aligned).
 //   - box-sizing: content-box, subgrid and masonry are not supported.
 //
-// Two fixes to Taffy's machinery: Measure gets content-box known
+// Three fixes to Taffy's machinery: Measure gets content-box known
 // dimensions (Taffy passes the border box, so text with padding wrapped at
-// the wrong width in size queries); and a size query that lays children
+// the wrong width in size queries); a leaf narrower than its content, such
+// as text with a word wider than its box, has the height of the content at
+// the box's width (Taffy measures it at the content's); and a size query that lays children
 // out fully (for flex baselines) drops the cached full layout of the nodes
 // being measured, so a later cache hit never keeps the children positions
 // of the query.

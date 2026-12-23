@@ -94,6 +94,7 @@ type Options struct {
 func Run(opts Options) error {
 	defer crashRecover(PanicUI) // logtee.go: a panic goes to the crash reports, then on
 	runtime.LockOSThread()
+	prefetchGPU() // gpuhost.go
 	if !devStateEnabled {
 		// The system settings the first frame needs (the portal's on
 		// Linux) are read beside the font index and the display
@@ -227,6 +228,9 @@ type Host struct {
 	// main window first, then the others in the order they opened.
 	main  *winView
 	views []*winView
+	// ahead is what the visitor of a page did before the program ran, taken
+	// with the first frame (ahead.go).
+	ahead *aheadState
 	// appID is the AppID of every window; onClose is Options.OnClose,
 	// onQuit Options.OnQuit.
 	appID   string
@@ -472,7 +476,13 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		if ins != nil {
 			ins.prof.spanEnd(span)
 		}
+		if v == h.main && h.ahead == nil {
+			h.takeAhead(aheadInput())
+		}
 		h.frame(v, e.Time)
+		if v == h.main && h.ahead.click != nil {
+			h.pressAhead()
+		}
 		t.paceTextures() // a frame that painted nothing
 		if devStateEnabled {
 			if v == h.main {

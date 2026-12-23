@@ -7,7 +7,7 @@
 
 - The rasterizer's inner loops are kernels (`internal/gfx/raster/kernels.go`), written in portable Go, which defines the pixels.
 - In WebAssembly a second version uses 128-bit vectors through `simd/archsimd`, Go 1.27's experiment: three files `*_simd.go` under `goexperiment.simd && wasm && !go1.28`. Any other build, a later Go included, takes the portable version, so an API change cannot break one.
-- `tela build`, `run` and `dev` set `GOEXPERIMENT=simd` for the web with Go 1.27. `GOEXPERIMENT=nosimd` turns it off. A plain `go build` for `js/wasm` works without it.
+- `tela build`, `run` and `dev` set `GOEXPERIMENT=simd` for a page's program with Go 1.27, not for its server. `GOEXPERIMENT=nosimd` turns it off. A plain `go build` for `js/wasm` works without it.
 - Both versions give the same bits: tests compare them in node over random and edge inputs. Goldens do not change.
 
 ## Why

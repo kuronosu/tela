@@ -1,4 +1,4 @@
-//go:build telagpu && !linux
+//go:build (telagpu || js) && !linux
 
 package core
 

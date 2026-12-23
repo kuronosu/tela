@@ -39,10 +39,18 @@ type store struct {
 	failed error         // of the next reads
 	hold   chan struct{} // adding waits for it
 	refuse error
+	shown  chan struct{} // each read waits for one (saw)
 }
 
 func (s *store) list(ctx context.Context, f filter) ([]string, error) {
 	s.reads.Add(1)
+	if s.shown != nil {
+		select {
+		case <-s.shown:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.failed != nil {
@@ -88,6 +96,19 @@ func (s *store) fail(err error) {
 	s.failed = err
 }
 
+// saw is told each build of a store with shown, so that an answer comes after
+// the build that says it is asked for. One that is there before that build is
+// shown in it, which is as it should be, and what the user sees depends then on
+// how busy the machine is.
+func (s *store) saw(q web.QueryResult[[]string]) {
+	if q.IsFetching {
+		select {
+		case s.shown <- struct{}{}:
+		default:
+		}
+	}
+}
+
 func (s *store) mount(t *testing.T, root func() tela.Node, opts ...telatest.Option) *telatest.App {
 	t.Helper()
 	return telatest.Mount(t, web.WithFakes(tela.C(root), listTodos.Fake(s.list), addTodo.Fake(s.add)), opts...)
@@ -116,12 +137,13 @@ func show(q web.QueryResult[[]string]) string {
 
 func TestUseQuery(t *testing.T) {
 	t.Parallel()
-	s := &store{}
+	s := &store{shown: make(chan struct{}, 1)}
 	s.set("milk", "bread")
 	var builds []string
 	view := func() tela.Node {
 		q := web.UseQuery(listTodos, filter{})
 		builds = append(builds, show(q))
+		s.saw(q)
 		return Div(Text(show(q)), Button(OnClick(q.Refetch), Text("Refetch")))
 	}
 	app := s.mount(t, view)
@@ -354,7 +376,7 @@ func TestInvalidate(t *testing.T) {
 func TestResets(t *testing.T) {
 	t.Parallel()
 	for _, reset := range []bool{true, false} {
-		s, off := &store{}, atomic.Int32{}
+		s, off := &store{shown: make(chan struct{}, 1)}, atomic.Int32{}
 		s.set("mine")
 		var builds []string
 		app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
@@ -366,6 +388,7 @@ func TestResets(t *testing.T) {
 			q := web.UseQuery(listTodos, filter{}, web.StaleTime(time.Hour), web.KeepPreviousData())
 			web.UseQuery(countReads, web.None{}, web.Enabled(false))
 			builds = append(builds, show(q))
+			s.saw(q)
 			return Div(Text(show(q)), Button(OnClick(func() { add.Mutate(todo{"", "x"}) }), Text("Change")))
 		}), listTodos.Fake(s.list), addTodo.Fake(func(context.Context, todo) (string, error) {
 			if s.refuse != nil {

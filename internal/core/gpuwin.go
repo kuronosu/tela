@@ -1,4 +1,4 @@
-//go:build telagpu
+//go:build telagpu && !js
 
 package core
 
@@ -30,6 +30,9 @@ import (
 // quitting destroy the swapchain and the surface first, and the window
 // calls Close before it is destroyed by anything else (the backend's loop
 // ending destroys its windows before Run returns).
+
+// surfacePresenter is a window whose frames the GPU presents itself.
+type surfacePresenter = platform.Win32SurfacePresenter
 
 // GPUWindowSurface presents the frames of a GPUSurface in a window through
 // a swapchain on the window. It belongs to the UI thread, like the

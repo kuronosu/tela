@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,9 @@ import (
 	"github.com/kuronosu/tela/internal/testutil/chromium"
 	"github.com/kuronosu/tela/internal/webdist"
 )
+
+// simdBuild is what the build information of a program says of simdEnv.
+var simdBuild = []byte("build\tGOEXPERIMENT=simd\n")
 
 // The vector instructions are on for Go 1.27 alone, unless the user says no.
 func TestSimdEnv(t *testing.T) {
@@ -42,6 +46,19 @@ func TestSimdEnv(t *testing.T) {
 		if got := strings.Join(simdEnv(tc.version, tc.experiments), " "); got != tc.want {
 			t.Errorf("simdEnv(%q, %q) = %q, want %q", tc.version, tc.experiments, got, tc.want)
 		}
+	}
+}
+
+// The page of an app has them, and its server, built with the same options for
+// another target, does not.
+func TestSimdEnvOfServer(t *testing.T) {
+	o := buildOptions{Env: webEnv, simd: []string{"GOEXPERIMENT=simd"}}
+	if env := o.env(); !slices.Contains(env, "GOEXPERIMENT=simd") {
+		t.Error("the page is built without")
+	}
+	o.Env = slices.Concat(o.Env, hostPlatform())
+	if env := o.env(); slices.Contains(env, "GOEXPERIMENT=simd") {
+		t.Error("the server is built with them")
 	}
 }
 
@@ -237,7 +254,7 @@ func (d *webDev) testBuild(t *testing.T, gen int, keep bool) {
 	if err := os.WriteFile(exe, []byte("\x00asm"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	d.built(buildResult{gen: gen, exe: exe, owned: true}, nil, time.Now(), keep)
+	d.built(webBuild{buildResult: buildResult{gen: gen, exe: exe, owned: true}}, nil, time.Now(), keep)
 }
 
 func TestDevWebServer(t *testing.T) {
@@ -289,7 +306,7 @@ func TestDevWebServer(t *testing.T) {
 	if code, page := get("/", "text/html"); code != 200 || strings.Contains(page, "exec()") || !strings.Contains(page, "/-/tela/dev.js?gen=0") {
 		t.Errorf("before the first build: %d\n%s", code, page)
 	}
-	d.built(buildResult{gen: 1, err: errors.New("exit"), output: "./main.go:1:1: no"}, nil, time.Now(), true)
+	d.built(webBuild{buildResult: buildResult{gen: 1, err: errors.New("exit"), output: "./main.go:1:1: no"}}, nil, time.Now(), true)
 	if e := next(); e.Gen != 0 || e.Problem != "./main.go:1:1: no" {
 		t.Errorf("a failed build: %+v", e)
 	}
@@ -438,6 +455,9 @@ func TestBuildWeb(t *testing.T) {
 	page, err := os.ReadFile(filepath.Join(site, "index.html"))
 	if err != nil || program == "" {
 		t.Fatalf("the site has %v: %v", entries, err)
+	}
+	if b, err := os.ReadFile(filepath.Join(site, program)); err != nil || bytes.Contains(b, simdBuild) != (simdEnv(runtime.Version(), "") != nil) {
+		t.Errorf("vector instructions in the program: %v, %v", bytes.Contains(b, simdBuild), err)
 	}
 	for _, want := range []string{program, "<title>Web App</title>", "For the test", "icon.svg", `content="dark"`, "html { background: #0f172b }"} {
 		if !bytes.Contains(page, []byte(want)) {

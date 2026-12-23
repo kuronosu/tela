@@ -9,13 +9,24 @@ import (
 
 // presenter shows frames on a canvas. A canvas gives one kind of context
 // for its life, so a presenter owns the canvas it was made with, and a
-// window that changes presenters replaces the canvas (Window.setPresenter):
-// the seam for a WebGPU one, which takes frames as commands and not here.
+// window that changes presenters replaces the canvas (Window.setPresenter).
 type presenter interface {
 	// present shows the rectangles of fb, whose size the canvas takes
 	// (clearing it, when it changes: rects are then the whole frame).
 	present(fb *image.RGBA, rects []image.Rectangle) error
 	release()
+}
+
+// taken is the presenter of a canvas that the GPU renderer draws on
+// (platform.CanvasPresenter), where nothing can present a framebuffer.
+type taken struct{ gone func() }
+
+func (t *taken) present(*image.RGBA, []image.Rectangle) error { return platform.ErrUnsupported }
+
+func (t *taken) release() {
+	if t.gone != nil {
+		t.gone()
+	}
 }
 
 // canvas2D presents with putImageData.

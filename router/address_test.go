@@ -84,3 +84,25 @@ func TestOnlyOneRouterHasTheAddress(t *testing.T) {
 		t.Error("the histories are mixed")
 	}
 }
+
+// Navigate replaces the screen that shows it in the history.
+func TestNavigate(t *testing.T) {
+	signedIn := false
+	app := telatest.Mount(t, router.Router{Children: router.Routes(
+		router.Route{Path: "/", Element: router.Link{To: "/me", Children: h.Text("Me")}},
+		router.Route{Path: "/me", Element: tela.C(func() tela.Node {
+			if !signedIn {
+				return router.Navigate{To: "/sign-in?next=/me"}
+			}
+			return h.Text("Hello")
+		})},
+		router.Route{Path: "/sign-in", Element: h.Text("Who are you?")},
+		router.Route{Path: "/self", Element: h.Div(h.Text("Still here"), router.Navigate{To: "/self"})},
+	)}, telatest.URL("/"))
+	app.Click(telatest.ByRole("link", "Me"))
+	app.ExpectText("Who are you?")
+	expectURL(t, app, "/sign-in?next=/me")
+	app.BrowserBack()
+	expectURL(t, app, "/")
+	telatest.Mount(t, router.Router{Initial: "/self", Children: router.Routes(router.Route{Path: "/self", Element: h.Div(h.Text("Still here"), router.Navigate{To: "/self"})})}).ExpectText("Still here")
+}

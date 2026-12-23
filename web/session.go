@@ -104,6 +104,9 @@ func (s *Sessions[T]) ciphers() ([]cipher.AEAD, error) {
 				keys = append(keys, k)
 			}
 		}
+		if k := devKey.Load(); len(keys) == 0 && k != nil {
+			keys = []string{*k}
+		}
 		if len(keys) == 0 {
 			slog.Warn("web.Sessions: there is no key in Keys, so the sessions of " + s.name() + " end when this program does; give it one made with \"openssl rand -hex 32\"")
 			keys = []string{rand.Text() + rand.Text()}

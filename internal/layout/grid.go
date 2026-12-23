@@ -154,13 +154,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		placements[i] = [2]ozPair{names.cols.resolve(children[i].st.GridColumn), names.rows.resolve(children[i].st.GridRow)}
 	}
 	alignItems, justifyItems := st.AlignItems, st.JustifyItems
-	stretchIfNormal := func(a Align) Align {
-		if a == AlignNormal {
-			return AlignStretch
-		}
-		return a
-	}
-	items := placeItems(occ, children, placements, st.GridAutoFlow, stretchIfNormal(alignItems), stretchIfNormal(justifyItems))
+	items := placeItems(occ, children, placements, st.GridAutoFlow, alignItems, justifyItems)
 	colCounts, rowCounts := occ.cols, occ.rows
 
 	// 5. Initialize the tracks and gutters.
@@ -358,9 +352,10 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 }
 
 // dependsOnBlockSize reports whether an item's width depends on its
-// height: it has an aspect ratio and no width of its own.
+// height: it has an aspect ratio, as every image has, and no width of its
+// own.
 func dependsOnBlockSize(st *Style) bool {
-	if !st.aspectRatio().ok {
+	if !st.aspectRatio().ok && !st.Replaced {
 		return false
 	}
 	switch st.Width.Unit {

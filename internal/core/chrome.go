@@ -117,7 +117,7 @@ func (t *Tree) chromeWant() (barProps, bool) {
 		return barProps{}, false
 	}
 	return barProps{
-		title: v.title, buttons: t.chrome.buttons, rtl: t.contentRTL(),
+		title: v.name(), buttons: t.chrome.buttons, rtl: t.contentRTL(),
 		noMin: v.modal, noMax: v.modal || v.fixed,
 	}, true
 }

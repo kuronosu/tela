@@ -5,6 +5,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // matchSet is the routes the current location matched, root first, and the
@@ -62,7 +63,14 @@ func (v routesView) Build() tela.Node {
 	segs := pathSegments(rs.loc.Path)
 	ms, params := matchRoutes(v.routes, "/"+strings.Join(segs[min(skip, len(segs)):], "/"))
 	if len(ms) == 0 {
-		return h.Presence() // what was on screen exits
+		return v.noted(h.Presence(), core.RouteMissing) // what was on screen exits
+	}
+	found := core.RouteFound
+	switch last := ms[len(ms)-1].route; {
+	case strings.Trim(last.Path, "/") == "*", last.Element == nil:
+		found = core.RouteMissing
+	case strings.HasSuffix(last.Path, "*"):
+		found = core.RouteOpen
 	}
 	set := &matchSet{params: Params{}}
 	set.matches = append(set.matches, base...)
@@ -81,7 +89,16 @@ func (v routesView) Build() tela.Node {
 	for k, v := range params {
 		set.params[k] = v
 	}
-	return renderLevel(set, len(base))
+	return v.noted(renderLevel(set, len(base)), found)
+}
+
+// noted adds to what the table shows, in a page made by a server, whether it
+// has the page's address: the status of the answer.
+func (v routesView) noted(n tela.Node, found core.PageRoute) tela.Node {
+	if _, ok := core.CurrentOwner().Markup(); !ok {
+		return n
+	}
+	return h.Fragment(n, core.PageNote{Route: found})
 }
 
 // chain returns the matches from the root to level (for a nested Routes)

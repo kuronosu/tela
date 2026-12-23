@@ -399,6 +399,14 @@
 // filter.frag) compiled to SPIR-V by go generate
 // (glslangValidator, a development tool); the .spv files are checked in
 // and embedded. The set is fixed: nothing is generated at run time.
+//
+// # In a browser
+//
+// The device of a program for GOOS=js is WebGPU's (webgpu_js.go, ADR-354).
+// It needs no build tag, and draws the same frames with the same shaders,
+// ported to WGSL function by function (shaders/*.wgsl, embedded as they
+// are). TestLiveDevice runs the comparisons with the rasterizer in a
+// Chromium, on each GPU of the machine.
 package gpu
 
 //go:generate glslangValidator --quiet -V -o shaders/quad.vert.spv shaders/quad.vert

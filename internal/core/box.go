@@ -498,6 +498,9 @@ type paragraph struct {
 	// changed them).
 	final []layout.AtomSize
 	sized bool
+	// atomMax holds the atoms' max-content contributions while they are
+	// measured (measureInline).
+	atomMax []float32
 	// frags caches the inline fragments for the lines of fragAt.
 	frags  []text.InlineFragment
 	fragAt [2]float32
@@ -748,9 +751,11 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 		return knownOnly(in)
 	}
 	l := p.lay
+	p.atomMax = p.atomMax[:0]
 	for i, bi := range p.atomBox {
 		mn, mx := a.Intrinsic(i)
 		l.SetBoxIntrinsic(bi, mn, mx)
+		p.atomMax = append(p.atomMax, mx)
 	}
 	minW, maxW := l.MinContentWidth(), l.MaxContentWidth()
 	var w float32
@@ -770,16 +775,20 @@ func (p *paragraph) measureInline(t *Tree, in layout.MeasureInput, a *layout.Ato
 	}
 	// perf: every request breaks the lines again (the boxes' sizes depend
 	// on the width).
+	oneLine := w >= maxW
 	for i, bi := range p.atomBox {
 		s := a.Size(i, w)
 		p.setAtom(bi, s)
+		// A width in percent, which its contribution does not know, can
+		// make a box wider here (a w-full field in text).
+		oneLine = oneLine && s.Width <= p.atomMax[i]
 		if full {
 			p.final = append(p.final, s)
 		}
 	}
 	p.sized, p.fragAt = full, [2]float32{}
 	p.brokeAt = float32(math.NaN())
-	if w >= maxW && !full {
+	if oneLine && !full {
 		p.breakAt(t, float32(math.Inf(1)))
 	} else {
 		p.breakAt(t, w)
@@ -1244,6 +1253,7 @@ func sameTextShape(a, b *text.TextStyle) bool {
 		a.Style == b.Style && a.Stretch == b.Stretch && a.LetterSpacing == b.LetterSpacing &&
 		a.WordSpacing == b.WordSpacing && a.LineHeight == b.LineHeight &&
 		a.Decoration.Lines == b.Decoration.Lines && a.Decoration.Thickness == b.Decoration.Thickness &&
+		a.Decoration.Offset == b.Decoration.Offset && a.Decoration.OffsetSet == b.Decoration.OffsetSet &&
 		a.Transform == b.Transform && slices.Equal(a.Features, b.Features) && a.Numeric == b.Numeric && a.Language == b.Language &&
 		a.Hyphens == b.Hyphens
 }

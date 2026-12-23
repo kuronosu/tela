@@ -170,6 +170,12 @@ var inlineCases = []inlineCase{
 	{name: "kerning", width: 400, base: sans16, kids: []inode{
 		tx("AV"), sp(sans16, nopad, tx("AV")), tx(" AV"), sp(sans16, px(0, 0, 0, 5), tx("AV")),
 	}},
+	{name: "final-newline", width: 400, para: ParagraphStyle{WhiteSpace: WhiteSpacePre}, base: sans16, kids: []inode{
+		tx("one"), sp(sans16, wide, tx("two\n")),
+	}},
+	{name: "final-newline-edges", width: 400, para: ParagraphStyle{WhiteSpace: WhiteSpacePre}, base: sans16, kids: []inode{
+		tx("one\n"), sp(sans16, wide),
+	}},
 }
 
 func cssEdges(e [4]float32) string { return fmt.Sprintf("%gpx %gpx %gpx %gpx", e[0], e[1], e[2], e[3]) }

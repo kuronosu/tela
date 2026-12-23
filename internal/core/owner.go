@@ -35,6 +35,9 @@ func (o Owner) OnWindowState(f func(WindowState)) (stop func()) {
 // Post runs f on the UI thread, in order with the state updates.
 func (o Owner) Post(f func()) { o.t.enqueue(update{post: f}) }
 
+// PageData returns the Config.PageData of the app.
+func (o Owner) PageData() []byte { return o.Main().t.pageData }
+
 // Load tells that a load named what is in flight until done is called, as a
 // run of UseAsync is: telatest and the headless captures wait for it.
 func (o Owner) Load(what string) (done func()) {
@@ -91,13 +94,29 @@ func (o Owner) Go(what string, f func(ctx context.Context)) (cancel func()) {
 	return func() { stop(); done() }
 }
 
+// SetTitle changes the title of the component's window, and "" gives it back
+// the one that its App or its Window says. UI thread only.
+func (o Owner) SetTitle(title string) {
+	v := o.t.wv
+	if v == nil || !v.alive() || v.head == title {
+		return
+	}
+	v.head = title
+	v.win.SetTitle(v.name())
+	v.tree.noteChrome() // the fallback title bar's title (chrome.go)
+}
+
 // ownerKey is the key of the Owner in a context.
 type ownerKey struct{}
 
 // context returns the context that the goroutines of a component's app start
 // from: background, with the Owner of the app's main window.
 func (o Owner) context() context.Context {
-	return context.WithValue(context.Background(), ownerKey{}, o.Main())
+	parent := context.Background()
+	if m := o.t.markup; m != nil && m.ctx != nil {
+		parent = m.ctx // of the request (markup.go)
+	}
+	return context.WithValue(parent, ownerKey{}, o.Main())
 }
 
 // OwnerOf returns the app whose UseAsync, UseGo or Owner.Go made ctx (its main

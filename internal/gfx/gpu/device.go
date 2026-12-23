@@ -8,11 +8,6 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
-// ErrUnavailable is returned by Open when the program has no GPU device
-// backend: it was built without the tag telagpu, or for a system whose
-// backend does not exist yet (macOS).
-var ErrUnavailable = errors.New("gpu: no GPU backend in this build (it needs the build tag telagpu, on Linux or Windows)")
-
 // ErrResourcesLost is returned by Target.Draw for a frame that draws with
 // textures the device does not hold as the frame's Encoder left them: a
 // frame of the Encoder was not drawn, another Encoder drew in between, or
@@ -53,6 +48,10 @@ type Config struct {
 	// Validate enables the API's validation layer (Vulkan:
 	// VK_LAYER_KHRONOS_validation); Open fails when it is not installed.
 	Validate bool
+	// Lost, when not nil, is called when the device is lost between two
+	// calls, which nothing else would tell a program at rest (WebGPU), with
+	// an error that wraps ErrDeviceLost. It may be called from any goroutine.
+	Lost func(error)
 	// Log, when not nil, receives the messages of the driver and of the
 	// validation layer. It may be called from any goroutine.
 	Log func(msg string)

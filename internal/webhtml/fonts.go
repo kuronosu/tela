@@ -3,6 +3,7 @@ package webhtml
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/text"
 	"github.com/kuronosu/tela/internal/webfont"
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 // face is a font file of the app as the page loads it.
@@ -176,12 +178,12 @@ func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool) (*f
 			file := newAsset(data, mime, ext)
 			set.faces = append(set.faces, sliced(face{family: src.Family, desc: desc, format: format, file: file, slant: slant}, cuts)...)
 			if ranges != nil {
-				set.faces = append(set.faces, face{family: src.Family + " fallback", desc: desc, format: format, file: file, slant: slant, ranges: ranges})
+				set.faces = append(set.faces, face{family: src.Family + scriptFace, desc: desc, format: format, file: file, slant: slant, ranges: ranges})
 			}
 		}
 		set.own[strings.ToLower(src.Family)] = true
 		if ranges != nil {
-			set.last = append(set.last, src.Family+" fallback")
+			set.last = append(set.last, src.Family+scriptFace)
 		}
 		for _, g := range src.Generics {
 			if g = strings.ToLower(g); !slices.Contains(set.generics[g], src.Family) {
@@ -190,6 +192,57 @@ func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool) (*f
 		}
 	}
 	return set, errs
+}
+
+// scriptFace is the end of the name of a second face of a font for a script,
+// which comes after the other fonts.
+const scriptFace = " fallback"
+
+// PageFonts describes srcs for the pages of a server, where a program may take
+// each over: as Options.Defaults, without the files.
+func PageFonts(srcs []*text.FontSource) (*webshell.Fonts, error) {
+	set, errs := readFonts(nil, srcs, true)
+	out := &webshell.Fonts{Generics: set.generics, Last: set.last}
+	for _, f := range set.faces {
+		out.Faces = append(out.Faces, webshell.Face{Of: strings.TrimSuffix(f.family, scriptFace), Family: f.family, Desc: f.desc, Format: f.format,
+			Name: f.file.Name, Type: f.file.Type, First: f.first, Slant: f.slant, Ranges: f.ranges})
+	}
+	return out, errors.Join(errs...)
+}
+
+// add puts more fonts after those of f, but for the ones that f has. Their
+// files have no data: they are in the site.
+func (f *fontSet) add(more *webshell.Fonts) {
+	if more == nil {
+		return
+	}
+	own := maps.Clone(f.own)
+	has := func(family string) bool { return own[strings.ToLower(strings.TrimSuffix(family, scriptFace))] }
+	files := map[string]*Asset{}
+	for _, m := range more.Faces {
+		if has(m.Of) {
+			continue // the app brings it
+		}
+		file := files[m.Name]
+		if file == nil {
+			file = &Asset{Name: m.Name, Type: m.Type}
+			files[m.Name] = file
+		}
+		f.faces = append(f.faces, face{family: m.Family, desc: m.Desc, format: m.Format, file: file, first: m.First, slant: m.Slant, ranges: m.Ranges})
+		f.own[strings.ToLower(m.Of)] = true
+	}
+	for g, families := range more.Generics {
+		for _, n := range families {
+			if !has(n) {
+				f.generics[g] = append(f.generics[g], n)
+			}
+		}
+	}
+	for _, n := range more.Last {
+		if !has(n) {
+			f.last = append(f.last, n)
+		}
+	}
 }
 
 func fontType(data []byte) (mime, ext, format string) {

@@ -330,6 +330,8 @@
 //     advance includes letter-spacing (after every cluster, none for
 //     cursive scripts such as Arabic) and word-spacing (word separators).
 //  6. Break opportunities (breaking.go): UAX #14 from go-text's segmenter,
+//     with Blink's own rules after spaces and between ASCII characters
+//     (asciibreak.go: no break after the slashes of a URL),
 //     forced breaks at preserved newlines, word-break (break-all adds
 //     opportunities between letters, keep-all removes them), break-spaces
 //     (after every space) and inline boxes (both sides, always); the one
@@ -390,15 +392,15 @@
 // selection and hit-testing build on. Min- and max-content widths are
 // computed by the same breaker at widths 0 and +Inf.
 //
-// Differences from Chromium, measured by TestChromiumLayout on 38
+// Differences from Chromium, measured by TestChromiumLayout on 47
 // paragraphs (Latin, Arabic, bidi, CJK, emoji, white-space modes,
 // spacing, justification, inline boxes): line breaks, baselines and
 // heights match, and cluster edges are within 0.06 px, except that line
 // ends are not reshaped (Chromium drops the kerning between the last
-// character of a line and what follows; up to 0.4 px), that UAX #14 allows
-// breaks after "/" and "?" in URLs where Blink's ASCII pair table does not,
-// and that capitalize uses the full case mapping of ligature characters.
-// TestChromiumInline does the same on 22 paragraphs with inlines (edges,
+// character of a line and what follows; up to 0.4 px).
+// TestChromiumBreaks compares the break opportunities of every pair of
+// ASCII characters and of 81 strings: they are the same.
+// TestChromiumInline does the same on 24 paragraphs with inlines (edges,
 // nesting, wrapping, empty inlines, bidi splits, right-to-left
 // paragraphs, struts, truncation) and compares their fragments too:
 // every fragment and cluster edge is within 0.06 px.

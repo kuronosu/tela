@@ -2,11 +2,11 @@ package core
 
 // The GPU renderer of a Host's windows (ADR-281, ADR-282).
 //
-// A build with the tag telagpu can draw the frames of its windows on the
-// GPU (internal/gfx/gpu) instead of with the CPU rasterizer
-// (internal/gfx/raster). Nothing of it is linked without the tag: this
-// file holds what both builds share, gpuhost_off.go the Host's hooks of a
-// build without the tag (they do nothing, and rasterize is
+// A build with the tag telagpu, and every one for a browser, can draw the
+// frames of its windows on the GPU (internal/gfx/gpu) instead of with the
+// CPU rasterizer (internal/gfx/raster). Nothing of it is linked otherwise:
+// this file holds what both builds share, gpuhost_off.go the Host's hooks
+// of a build without it (they do nothing, and rasterize is
 // Tree.RasterizeFrame), and gpuhost_on.go, gpuframe.go and gpuchain.go the
 // GPU path.
 //
@@ -31,6 +31,13 @@ package core
 // headless rendering, goldens, telatest and the tela commands always
 // rasterize on the CPU.
 //
+// A browser gives its device later (gpuwin_js.go). The page asks for it
+// beside the download of the program and the program when it starts, so it
+// is there for the first frame; where it is not after gpuWait, the CPU
+// rasterizer draws until it comes. A browser without WebGPU, or whose
+// adapter is software, gets no line of the log unless
+// telaOptions.renderer, which is TELA_RENDERER there, asked for the GPU.
+//
 // # A frame
 //
 // The device and its Renderer belong to the Host and are shared by its
@@ -44,7 +51,7 @@ package core
 // Tree.RasterizeFrame: the same damage between the frame the target holds
 // and the new one (frameDamage), the scrolled pixels moved on the device
 // (gpu.Target.Shift), and each damaged rectangle rendered as a region.
-// The target is the frame; how it reaches the window is one of three
+// The target is the frame; how it reaches the window is one of four
 // ways, chosen per window and per frame (Host.direct).
 //
 // Read back: the damaged rectangles are read into the window's
@@ -102,6 +109,10 @@ package core
 // FIFO never queues more than one present and the UI thread never waits
 // in the presentation engine.
 //
+// On the canvas of a page (gpuwin_js.go, ADR-354): the window
+// (platform.CanvasPresenter) gives a canvas, and each present copies the
+// whole target to it, since a canvas keeps nothing between two frames.
+//
 // A frame a backend asks for. A window whose frames are dmabufs is not
 // shown again by its backend alone, which asks for a frame instead
 // (platform, "Presenting dmabufs"); nothing tells the Host why a
@@ -137,6 +148,12 @@ package core
 // the CPU rasterizer for good, or every window when the device is lost,
 // which it closes, and writes one line to the error log. What becomes of the
 // imported memory of textures is in gputexture.go.
+//
+// In a page an error comes after the frame it spoiled, and the next frame,
+// asked for at once, is the CPU rasterizer's. A page stays open for days
+// and loses its device when the browser's GPU process restarts, so another
+// one is opened a second later, three times at most; not when the canvas
+// was found to show nothing (gpu.ErrUnavailable).
 //
 // Presenting without a copy falls back to reading back, for that window
 // and for good, with one line of the log: a buffer the display server

@@ -1,0 +1,39 @@
+package core
+
+import "syscall/js"
+
+// aheadInput reads what the visitor did in the page before the program ran.
+func aheadInput() aheadState {
+	var s aheadState
+	take := js.Global().Get("telaAhead")
+	if take.Type() != js.TypeFunction {
+		return s
+	}
+	js.Global().Delete("telaAhead")
+	in := take.Invoke()
+	ref := func(v js.Value) *aheadRef {
+		if !v.Truthy() {
+			return nil
+		}
+		str := func(name string) string {
+			if v := v.Get(name); v.Type() == js.TypeString {
+				return v.String()
+			}
+			return ""
+		}
+		num := func(name string) int {
+			if v := v.Get(name); v.Type() == js.TypeNumber {
+				return v.Int()
+			}
+			return -1
+		}
+		return &aheadRef{button: v.Get("button").Bool(), at: num("at"), of: num("of"), words: str("words"),
+			value: str("value"), start: num("start"), end: num("end")}
+	}
+	fields := in.Get("fields")
+	for i := range fields.Length() {
+		s.fields = append(s.fields, *ref(fields.Index(i)))
+	}
+	s.focus, s.click = ref(in.Get("focus")), ref(in.Get("click"))
+	return s
+}

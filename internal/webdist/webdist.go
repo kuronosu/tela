@@ -3,7 +3,7 @@
 // precompressed copies, and serves them (ADR-350). tela build, run and dev
 // use it; nothing of it is linked into the program.
 //
-// The page is one file: Go's wasm_exec.js and the loader (loader.js) are
+// The page is one file: gpu.js, Go's wasm_exec.js and the loader (loader.js) are
 // inside it, so the download of the program starts with the first bytes of
 // the page. Every URL is relative: a site works in any folder of any host.
 package webdist
@@ -11,7 +11,9 @@ package webdist
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -20,6 +22,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 // File names of a site.
@@ -45,6 +49,9 @@ type Site struct {
 	// the app's first text.
 	Fonts     []Font
 	FirstFont string
+	// PageFonts are those of Fonts that the pages of the app's server name,
+	// for Served.
+	PageFonts *webshell.Fonts
 	// NoFiles leaves out the file system that Go's os package calls
 	// (files.js, 3 KB compressed), for a program that uses no files.
 	NoFiles bool
@@ -55,6 +62,12 @@ type Site struct {
 	// refer to.
 	Screens []Screen
 	Files   []File
+	// Served says that the app has a server (package web), and Routes are
+	// the addresses of its router, for it: Write adds the webshell.Name file.
+	Served bool
+	Routes []string
+	// DevKey is webshell.Site's.
+	DevKey string
 }
 
 // Screen is a screen of the app as HTML, as internal/webhtml writes it:
@@ -64,8 +77,10 @@ type Site struct {
 type Screen struct {
 	Path               string
 	Title, Description string
-	Lang, Dir          string
-	Head, Root, Body   string
+	// Named says that Title is the whole title of the page.
+	Named            bool
+	Lang, Dir        string
+	Head, Root, Body string
 	// DarkRoot and DarkBody are Root and Body in a dark window, when they
 	// are others.
 	DarkRoot, DarkBody string
@@ -116,6 +131,12 @@ var loaderJS string
 //go:embed files.js
 var filesJS []byte
 
+//go:embed gpu.js
+var gpuJS string
+
+//go:embed lost.js
+var lostJS string
+
 //go:embed dev.js
 var devJS string
 
@@ -162,7 +183,29 @@ func (s Site) Page(p Program) ([]byte, error) { return s.page(p, nil) }
 
 // page returns the page of a screen, or without one the page of p that any
 // address may have. Without a program it is the screen alone.
-func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
+func (s Site) page(p Program, ahead *Screen) ([]byte, error) { return s.write(p, ahead, false) }
+
+// Shell returns the webshell.Name file: the pages around the screens that the
+// app's server makes.
+func (s Site) Shell(p Program) ([]byte, error) {
+	marks := &Screen{Lang: webshell.MarkLang, Head: webshell.MarkHead, Root: webshell.MarkRoot, Body: webshell.MarkBody}
+	out := webshell.Site{Routes: s.Routes, DevKey: s.DevKey, Fonts: s.PageFonts}
+	plain, err := s.write(Program{DevScript: p.DevScript}, marks, true)
+	if err != nil {
+		return nil, err
+	}
+	out.Plain = string(plain)
+	if p.Name != "" {
+		page, err := s.write(p, marks, true)
+		if err != nil {
+			return nil, err
+		}
+		out.Program = string(page)
+	}
+	return json.Marshal(out)
+}
+
+func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 	copies := [][2]string{}
 	for _, ext := range p.Copies {
 		copies = append(copies, [2]string{ext, formats[ext]})
@@ -178,13 +221,24 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 			return nil, err
 		}
 		if ahead != nil {
-			if first, err = configure(aheadJS, strings.Trim(ahead.Path, "/")); err != nil {
+			var at any = strings.Trim(ahead.Path, "/")
+			if shell {
+				at = nil // the server knows the address
+			}
+			if first, err = configure(aheadJS, at); err != nil {
 				return nil, err
 			}
 		}
-		exec = stripJS(s.WasmExec)
+		exec = slices.Concat(stripJS([]byte(gpuJS)), []byte("\n"), stripJS(s.WasmExec))
 		if !s.NoFiles {
 			loader = slices.Concat(stripJS(filesJS), []byte("\n"), loader)
+		}
+	}
+	if p.Name == "" && ahead != nil && strings.Contains(ahead.Head, `<base href="/">`) {
+		sum := sha256.Sum256([]byte(s.Title + ahead.Head + ahead.Body))
+		var err error
+		if first, err = configure(lostJS, hex.EncodeToString(sum[:8])); err != nil {
+			return nil, err
 		}
 	}
 	scheme := s.Scheme
@@ -208,15 +262,20 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 		themes = []themeColor{{s.Light, "(prefers-color-scheme: light)"}, {s.Dark, "(prefers-color-scheme: dark)"}}
 	}
 	var screen struct {
-		Path, Lang, Dir      string
-		Head, Body, DarkBody template.HTML
-		Root, DarkRoot       template.HTMLAttr
+		Path, Lang, Dir           string
+		Head, Body, End, DarkBody template.HTML
+		Root, DarkRoot            template.HTMLAttr
+	}
+	if shell {
+		screen.End, ahead.Path = webshell.MarkEnd, "/"
 	}
 	if a := ahead; a != nil {
 		screen.Path, screen.Lang, screen.Dir = a.Path, a.Lang, a.Dir
 		screen.Head, screen.Body, screen.Root = template.HTML(a.Head), template.HTML(a.Body), template.HTMLAttr(a.Root)
 		screen.DarkBody, screen.DarkRoot = template.HTML(a.DarkBody), template.HTMLAttr(a.DarkRoot)
-		if a.Path != "/" {
+		if a.Named {
+			s.Title, s.Description = a.Title, cmp.Or(a.Description, s.Description)
+		} else if a.Path != "/" {
 			s.Description = cmp.Or(a.Description, s.Description)
 			if a.Title != "" && a.Title != s.Title {
 				s.Title = a.Title + " · " + s.Title
@@ -228,6 +287,7 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 	err := pageTemplate.Execute(&buf, struct {
 		Site
 		Static         bool // no program: the screen is the page
+		Shell          bool // for a server, with marks in place of a screen
 		Screen         any
 		Scheme         string
 		Themes         []themeColor
@@ -235,10 +295,11 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 		Style          template.CSS
 		Ahead          template.JS
 		Script, Loader template.JS
+		DarkScript     template.JS
 		DevScript      string
 		ManifestName   string
 	}{
-		Site: s, Static: p.Name == "" && p.DevScript == "" && ahead != nil, Screen: screen, Scheme: scheme, Themes: themes, Links: s.links(), Style: template.CSS(style),
+		Site: s, Static: p.Name == "" && ahead != nil && (p.DevScript == "" || shell), Shell: shell, DarkScript: template.JS(webshell.DarkScript), Screen: screen, Scheme: scheme, Themes: themes, Links: s.links(), Style: template.CSS(style),
 		Ahead: template.JS(first), Script: template.JS(exec), Loader: template.JS(loader),
 		DevScript: p.DevScript, ManifestName: ManifestName,
 	})

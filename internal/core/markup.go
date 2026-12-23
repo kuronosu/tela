@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"image"
 	"io/fs"
 	"strconv"
@@ -26,7 +27,8 @@ type Markup struct {
 	// Root is the root element, whose classes are Config.RootClass.
 	Root *MarkupNode
 	// Parser compiled the classes, and Lang is the language of the root's
-	// text.
+	// text, "" when the app does not say: that of the machine that makes the
+	// page has nothing to do with it.
 	Parser *style.Parser
 	Lang   string
 	// Uses are the hooks that do or show something only while a program
@@ -138,8 +140,13 @@ type MarkupOptions struct {
 	// loading.
 	Wait time.Duration
 	// Layout lays the tree out, with the fonts of the Config, for the
-	// Bounds of the nodes: tests compare them with a browser's.
+	// Bounds of the nodes, at scale 1: tests compare them with a browser's.
 	Layout bool
+	// Context is that of a request that a server answers with the page. The
+	// loads that a build starts with Owner.Go (package web's) are waited for
+	// up to Wait, with a context made from it, and those of UseAsync do not
+	// run: what an app reads for its user is not for a server to read.
+	Context context.Context
 }
 
 // markupMode is what a tree of BuildMarkup does otherwise.
@@ -147,7 +154,85 @@ type markupMode struct {
 	items int
 	// loads says that the functions of UseAsync run (MarkupOptions.Wait).
 	loads bool
+	// ctx is the parent of the context of the loads, nil when none is to
+	// start.
+	ctx context.Context
 }
+
+// Markup reports whether the app is only a page being made (BuildMarkup),
+// where no effect runs, and returns the context for the loads that a build
+// starts itself there, nil when the page waits for none.
+func (o Owner) Markup() (ctx context.Context, ok bool) {
+	if o.t.markup == nil {
+		return nil, false
+	}
+	return o.t.markup.ctx, true
+}
+
+// NoteMarkup says that the component being built, in a tree of BuildMarkup,
+// has a use of a program that is no effect: what a hook of package web does
+// there. loading marks one that waits for something, and "" is no use. It is a
+// hook.
+func NoteMarkup(hook string, loading bool) {
+	el, i := nextSlot(hookAsync)
+	n := MarkupUse{Hook: hook, Loading: loading}
+	if i < len(el.hooks) {
+		el.hooks[i] = n
+		return
+	}
+	el.hooks = append(el.hooks, n)
+}
+
+// QuietHooks says that the hooks the component calls from here on, up to
+// QuietHooks(false), only keep what a page shows up to date: they are no
+// reason for the page to have a program. It does nothing in an app.
+func QuietHooks(on bool) {
+	if currentElement("QuietHooks").tree.markup == nil {
+		return
+	}
+	el, i := nextSlot(hookAsync)
+	if i == len(el.hooks) {
+		el.hooks = append(el.hooks, quietHooks(on))
+	}
+}
+
+// quietHooks is the slot of QuietHooks.
+type quietHooks bool
+
+// PageNote is a component that shows nothing and says something of the page
+// that a screen is: Markup.Components has it.
+type PageNote struct {
+	// Route is what a router.Routes found.
+	Route PageRoute
+	// Redirect is the location, "/login", that the page sends to.
+	Redirect string
+	// Head is what a web.Head says.
+	Head PageHead
+	// Has reports that there is a Head.
+	Has bool
+}
+
+// PageRoute says how a table of routes matched the address.
+type PageRoute uint8
+
+// The matches of a table.
+const (
+	RouteNone    PageRoute = iota // the note is not of a table
+	RouteFound                    // a route of the address
+	RouteOpen                     // one that takes what is below it: "files/*"
+	RouteMissing                  // the one for every other address, or none
+)
+
+// PageHead is what a screen says of its page (web.Head).
+type PageHead struct {
+	Title, Description, Image, Canonical string
+	Status                               int
+	NoIndex                              bool
+	MaxAge                               time.Duration
+}
+
+// Build shows nothing.
+func (PageNote) Build() Node { return nil }
 
 // StartPath returns the path that a Router starts at instead of its Initial
 // (Config.StartPath), "" for its own. Call it in a build.
@@ -159,19 +244,32 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 		cfg.IDPrefix = "t"
 	}
 	t := NewTree(cfg)
-	t.markup = &markupMode{items: opts.Items, loads: opts.Wait > 0}
+	t.markup = &markupMode{items: opts.Items, loads: opts.Wait > 0 && opts.Context == nil}
+	if opts.Wait > 0 {
+		parent := opts.Context
+		if parent == nil {
+			parent = context.Background()
+		}
+		ctx, cancel := context.WithCancel(parent)
+		defer cancel() // no effect does it
+		t.markup.ctx = ctx
+	}
 	t.SetViewport(opts.Size)
 	if opts.Scale > 0 {
 		t.SetScale(opts.Scale)
 	}
 	t.Mount(root)
 	defer t.Unmount()
-	if opts.Wait > 0 && t.hasAsync(t.root) {
+	switch {
+	case opts.Wait <= 0:
+	case opts.Context != nil:
+		t.awaitMarkup(opts.Wait)
+	case t.AsyncInFlight() || t.hasAsync(t.root):
 		t.Settle()
 		t.AwaitAsync(opts.Wait)
 	}
 	b := &markupBuilder{t: t, of: map[*Element]*MarkupNode{}, scale: opts.Scale}
-	b.out = &Markup{Parser: t.parser, Lang: t.cx.Lang}
+	b.out = &Markup{Parser: t.parser, Lang: chosenLang()}
 	b.out.Root = b.primitive(t.root, "")
 	for _, r := range b.refs {
 		for _, el := range r.els {
@@ -187,12 +285,52 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 		}
 	}
 	if opts.Layout {
+		t.SetScale(1) // lines of text round to device pixels
 		t.Settle()
 		for el, n := range b.of {
 			n.Bounds = t.elemBounds(el)
 		}
 	}
 	return b.out
+}
+
+// maxMarkupBuilds bounds the builds of awaitMarkup: a screen whose loads
+// start others without end is sent as it is then.
+const maxMarkupBuilds = 100
+
+// awaitMarkup builds the tree again, without a layout, with what its loads
+// answer, until none is in flight or limit passes.
+func (t *Tree) awaitMarkup(limit time.Duration) {
+	woke := make(chan struct{}, 1)
+	t.SetWake(func() {
+		select {
+		case woke <- struct{}{}:
+		default:
+		}
+	})
+	defer t.SetWake(nil)
+	late := time.NewTimer(limit)
+	defer late.Stop()
+	for builds := 0; builds < maxMarkupBuilds; {
+		// Before the updates: a load ends after its answer is queued.
+		busy := t.AsyncInFlight()
+		t.ApplyUpdates()
+		if len(t.buildQ) > 0 || t.updatesQueued() {
+			t.buildPhase()
+			builds++
+			continue
+		}
+		if !busy {
+			return
+		}
+		select {
+		case <-woke: // an answer, or the end of a load (asyncEnded)
+		case <-late.C:
+			return
+		case <-t.markup.ctx.Done():
+			return
+		}
+	}
 }
 
 // hasAsync reports whether a component below el loads with UseAsync.
@@ -310,11 +448,22 @@ func (b *markupBuilder) component(el *Element, name string) {
 	if el.comp.mode == compStruct {
 		b.out.Components = append(b.out.Components, el.comp.props)
 	}
+	quiet := quietHooks(false)
 	for _, h := range el.hooks {
 		if _, ok := h.(*schemeSlot); ok {
 			b.out.ReadsScheme = true
 		}
-		if k := programHook(h); k != 0 {
+		if q, ok := h.(quietHooks); ok {
+			quiet = q
+			continue
+		}
+		if u, ok := h.(MarkupUse); ok { // NoteMarkup
+			if u.Component = name; u.Hook != "" {
+				b.out.Uses = append(b.out.Uses, u)
+			}
+			continue
+		}
+		if k := programHook(h); k != 0 && !bool(quiet) {
 			l, ok := h.(loader)
 			b.out.Uses = append(b.out.Uses, MarkupUse{Hook: k.String(), Component: name, Loading: ok && l.asyncLoading()})
 		}

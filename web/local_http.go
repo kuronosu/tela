@@ -9,6 +9,7 @@ import (
 	"net/http/cookiejar"
 	"net/url"
 	"sync"
+	"sync/atomic"
 )
 
 // exchange is the HTTP side of a call that a handler can reach.
@@ -22,6 +23,15 @@ type exchange struct {
 	put func(*http.Cookie) error
 	// set are the cookies that the call set, which its request does not have.
 	set []*http.Cookie
+	// read is what was asked first of who calls, nil for nothing: the answer
+	// is then for them (Pages).
+	read atomic.Pointer[string]
+}
+
+func (x *exchange) watch(what string) {
+	if x.read.Load() == nil {
+		x.read.CompareAndSwap(nil, &what)
+	}
 }
 
 type exchangeKey struct{}
@@ -43,7 +53,13 @@ func exchangeOf(ctx context.Context, who string) *exchange {
 // in process has a request too, with the cookies that the functions of the app
 // set before (see [SetCookie]) and no headers. It is for server files: the
 // browser's program does not have it.
-func Request(ctx context.Context) *http.Request { return exchangeOf(ctx, "web.Request").r }
+//
+// For a page that the server makes ([Pages]) it is the request of the page.
+func Request(ctx context.Context) *http.Request {
+	x := exchangeOf(ctx, "web.Request")
+	x.watch("the request (web.Request)")
+	return x.r
+}
 
 // SetCookie sends a cookie with the answer of the call that ctx is the context
 // of. In process the app keeps it, until it ends, and gives it to the calls that
@@ -65,6 +81,7 @@ func SetCookie(ctx context.Context, c *http.Cookie) error {
 
 // cookie returns the value of a cookie, as this call left it.
 func (x *exchange) cookie(name string) (string, bool) {
+	x.watch("the cookie " + name)
 	x.mu.Lock()
 	defer x.mu.Unlock()
 	for i := len(x.set) - 1; i >= 0; i-- {

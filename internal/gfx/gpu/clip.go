@@ -4,6 +4,7 @@ import (
 	"image"
 	"math"
 
+	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/gfx/raster"
 )
@@ -223,8 +224,8 @@ func mul8(a, b uint8) uint8 {
 // corners are square.
 func deviceFull(s *shape) (image.Rectangle, image.Rectangle) {
 	x0, y0, x1, y1 := s.rect[0], s.rect[1], s.rect[2], s.rect[3]
-	top, bottom := max(s.radY[0], s.radY[1]), max(s.radY[2], s.radY[3])
-	left, right := max(s.radX[0], s.radX[3]), max(s.radX[1], s.radX[2])
+	top, bottom := fmath.Max(s.radY[0], s.radY[1]), fmath.Max(s.radY[2], s.radY[3])
+	left, right := fmath.Max(s.radX[0], s.radX[3]), fmath.Max(s.radX[1], s.radX[2])
 	if math.IsInf(x0, 0) || math.IsInf(y0, 0) || math.IsInf(x1, 0) || math.IsInf(y1, 0) {
 		return image.Rectangle{}, image.Rectangle{}
 	}

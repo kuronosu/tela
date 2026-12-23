@@ -28,7 +28,8 @@ const buildUsage = `Usage:
 	tela build [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
 	           [-console] [-tags list] [-ldflags flags] [-gcflags flags]
 	           [-trimpath] [-v] [pkg]
-	tela build -web [-static[=false]] [-size] [-o folder] [-name NAME]
+	tela build -web [-static[=false]] [-server os/arch|none] [-size] [-o path]
+	                [-name NAME]
 	           [-version V] [-icon file] [build flags] [pkg]
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
@@ -96,6 +97,13 @@ names what needs the program. -static leaves the program out anyway, and
 waits for what the pages load; -static=false always adds it. A package
 without a var App gets an empty page.
 
+An app that has a server, one whose main calls web.Main, becomes a single
+program instead: the server, <package>-server or the file of -o, with the
+site in it, for linux/amd64 or the platform of -server. It makes the pages
+for each request, and the command says how to run it. With -server none it
+is the folder, for a server that you build yourself with go build:
+<package> serve -site <folder>.
+
 The title, the description and the icon are the App's (Title or -name,
 Description, icon.svg or icon.png). The page has the background of
 App.RootClass, in light and dark, until the first frame; without one it has
@@ -159,6 +167,8 @@ Flags:
 	-console       a Windows program keeps the console subsystem (default:
 	               the GUI subsystem)
 	-web           build a web app, as GOOS=js GOARCH=wasm does
+	-server os/arch  with -web, the platform of the app's server (default:
+	               linux/amd64); none: write the site's folder without it
 	-size          with -web, list the packages with the most code
 	-tags list     build tags, comma-separated, as go build -tags
 	-ldflags f     linker flags, as go build -ldflags; tela adds its own
@@ -205,7 +215,7 @@ With -web (or GOOS=js GOARCH=wasm) the program is built for the browser and
 served on this machine until Ctrl+C: tela run prints the address, and opens
 it when its output is a terminal. The page is the one of tela build -web
 without the compressed copies, and what the program prints goes to the
-browser's console.
+browser's console. An app that has a server (web.Main) is served by it.
 
 Flags:
 
@@ -248,6 +258,9 @@ type buildOptions struct {
 	// Web builds for the browser (-web: GOOS=js GOARCH=wasm), and Size
 	// lists the largest packages of that program (-size, build only).
 	Web, Size bool
+	// Server is the platform of the server that a web build makes (-server),
+	// "none" for the site alone.
+	Server string
 	// Static asks for a site without a program, or for one with it
 	// (-static); without it, the app says which.
 	Static optBool
@@ -256,13 +269,30 @@ type buildOptions struct {
 	NoOpen bool
 	// Args are the program's arguments (run only).
 	Args []string
+	// Overlay is go build's -overlay, a file ("" for none).
+	Overlay string
 	// Env is added to the go command's environment: tela package sets
 	// GOOS and GOARCH for each target there.
 	Env []string
+	// simd is added when that target is js (buildTarget.simd).
+	simd []string
 }
 
 // env is the go command's environment for o.
-func (o *buildOptions) env() []string { return append(goEnv(), o.Env...) }
+func (o *buildOptions) env() []string {
+	env := append(goEnv(), o.Env...)
+	// The server of an app is built with the options of its page, for
+	// another target.
+	for _, v := range slices.Backward(env) {
+		if goos, ok := strings.CutPrefix(v, "GOOS="); ok {
+			if goos == "js" {
+				env = append(env, o.simd...)
+			}
+			break
+		}
+	}
+	return env
+}
 
 // register adds the flags both commands take.
 func (o *buildOptions) register(fs *flag.FlagSet) {
@@ -290,6 +320,7 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	fs.BoolVar(&o.Web, "web", false, "")
 	fs.BoolVar(&o.Size, "size", false, "")
 	fs.Var(&o.Static, "static", "")
+	fs.StringVar(&o.Server, "server", "", "")
 	pkgs, err := parsePositionals("build", fs, args)
 	if err != nil {
 		return o, err
@@ -412,6 +443,8 @@ type buildTarget struct {
 	// deps are the packages go list printed besides pkg, by import path
 	// (only when the app's source is read).
 	deps map[string]listedPackage
+	// serves says that the package is the app's server too (webSite).
+	serves bool
 }
 
 // buildListFields are the fields of go list for a build.
@@ -571,6 +604,9 @@ func goBuild(goBin string, opts buildOptions, out string, stderr io.Writer) erro
 	if opts.Trimpath {
 		args = append(args, "-trimpath")
 	}
+	if opts.Overlay != "" {
+		args = append(args, "-overlay", opts.Overlay)
+	}
 	args = append(args, "--", opts.Pkg)
 	cmd := exec.Command(goBin, args...)
 	cmd.Env = opts.env()
@@ -682,18 +718,17 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 		if err := checkWebFlags(opts); err != nil {
 			return "", err
 		}
-		dir, err := sitePath(opts.Out, t)
-		if err != nil {
-			return "", err
-		}
-		opts.Env = slices.Concat(opts.Env, t.simd)
-		return dir, buildSite(goBin, opts, t, dir, stderr)
+		opts.simd = t.simd
+		return buildWeb(goBin, opts, t, stderr)
 	}
 	if opts.Size {
 		return "", errors.New("-size lists the packages of a web build; add -web")
 	}
 	if opts.Static.set {
 		return "", errors.New("-static is about the pages of a web build; add -web")
+	}
+	if opts.Server != "" {
+		return "", errors.New("-server is about the server of a web build; add -web")
 	}
 	if t.goos != "darwin" {
 		return buildPlain(goBin, opts, t, stderr)
@@ -775,7 +810,7 @@ func runProgram(goBin string, opts buildOptions, stdout, stderr io.Writer) (int,
 		return 1, err
 	}
 	if probe.goos == "js" {
-		opts.Env = slices.Concat(opts.Env, probe.simd)
+		opts.simd = probe.simd
 		return runWeb(goBin, opts, probe, stdout, stderr)
 	}
 	if probe.goos != runtime.GOOS || probe.goarch != runtime.GOARCH {

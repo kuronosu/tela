@@ -5,6 +5,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/kuronosu/tela/internal/fmath"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/style"
@@ -1547,10 +1548,10 @@ func insetRRect(rr gfx.RRect, top, right, bottom, left float32) gfx.RRect {
 	}
 	rd := rr.Radii
 	out.Radii = [4]gfx.Point{
-		{X: max(rd[0].X-left, 0), Y: max(rd[0].Y-top, 0)},
-		{X: max(rd[1].X-right, 0), Y: max(rd[1].Y-top, 0)},
-		{X: max(rd[2].X-right, 0), Y: max(rd[2].Y-bottom, 0)},
-		{X: max(rd[3].X-left, 0), Y: max(rd[3].Y-bottom, 0)},
+		{X: fmath.Max32(rd[0].X-left, 0), Y: fmath.Max32(rd[0].Y-top, 0)},
+		{X: fmath.Max32(rd[1].X-right, 0), Y: fmath.Max32(rd[1].Y-top, 0)},
+		{X: fmath.Max32(rd[2].X-right, 0), Y: fmath.Max32(rd[2].Y-bottom, 0)},
+		{X: fmath.Max32(rd[3].X-left, 0), Y: fmath.Max32(rd[3].Y-bottom, 0)},
 	}
 	return out.Normalize()
 }

@@ -250,18 +250,21 @@ func TestTooLarge(t *testing.T) {
 
 func TestStream(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
-		listen := func(ctx context.Context, a ask, stop int) (n int, last *int, err error) {
+		listenTo := func(ctx context.Context, a ask, stop int, got func(n int)) (n int, last *int, err error) {
 			for v, e := range countTo.Call(ctx, a) {
 				if e != nil {
 					return n, last, e
 				}
 				n++
 				last = v
-				if n == stop {
+				if got(n); n == stop {
 					break
 				}
 			}
 			return n, last, nil
+		}
+		listen := func(ctx context.Context, a ask, stop int) (n int, last *int, err error) {
+			return listenTo(ctx, a, stop, func(int) {})
 		}
 		ctx := t.Context()
 		if n, last, err := listen(ctx, ask{"", 1000}, 0); n != 1000 || *last != 999 || err != nil {
@@ -301,9 +304,16 @@ func TestStream(t *testing.T) {
 			}
 		})
 		leaves("cancel", func() {
+			// While the listener waits for a third event: before the first,
+			// there may be no handler to tell.
 			ctx, cancel := context.WithCancel(ctx)
-			time.AfterFunc(30*time.Millisecond, cancel)
-			if n, _, err := listen(ctx, ask{"waits", 2}, 0); n != 2 || err != nil {
+			defer cancel()
+			second := func(n int) {
+				if n == 2 {
+					go cancel()
+				}
+			}
+			if n, _, err := listenTo(ctx, ask{"waits", 2}, 0, second); n != 2 || err != nil {
 				t.Errorf("cancel: %d events, %v", n, err)
 			}
 		})

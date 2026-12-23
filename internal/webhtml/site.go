@@ -1,8 +1,10 @@
 package webhtml
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/style"
@@ -19,6 +21,8 @@ type Site struct {
 	Light, Dark string
 	Pages       []SitePage
 	Assets      []*Asset
+	// Routes are the addresses of its router: "/notes/:id".
+	Routes []string
 }
 
 // SitePage is a page of a Site.
@@ -35,6 +39,9 @@ type SitePage struct {
 	// DarkRoot and DarkBody are Root and Body in a dark window, when the
 	// screen of a program is another one there.
 	DarkRoot, DarkBody string
+	// Named reports that Title and Description are the screen's own words for
+	// them (web.Head), Title without the name of the app.
+	Named bool
 	// Needs says what in it only works with a program, and Warnings what it
 	// shows otherwise than the app.
 	Needs, Warnings []string
@@ -88,8 +95,14 @@ func renderSite(root core.Node, opt Options) (*Site, error) {
 			p.base = `<base href="/">`
 		}
 		s.Static = s.Static && p.Static()
-		s.Pages = append(s.Pages, SitePage{Path: path, Title: p.Heading, Description: p.Summary, Lang: p.Lang, Dir: p.Dir,
-			Head: p.Head(), Root: p.Root, Body: p.Body, DarkRoot: p.DarkRoot, DarkBody: p.DarkBody, Needs: p.Needs, Warnings: p.Warnings})
+		about := p.About
+		_, meta := r.Meta(p, App{})
+		if p.Redirect != "" {
+			to, _ := r.href(p.Redirect, at)
+			meta += `<meta http-equiv="refresh" content="0;url=` + attrEscaper.Replace(to) + `">`
+		}
+		s.Pages = append(s.Pages, SitePage{Path: path, Title: cmp.Or(about.Title, p.Heading), Description: cmp.Or(about.Description, p.Summary), Lang: p.Lang, Dir: p.Dir,
+			Named: about.Title != "", Head: p.Head() + withoutDescription(meta), Root: p.Root, Body: p.Body, DarkRoot: p.DarkRoot, DarkBody: p.DarkBody, Needs: p.Needs, Warnings: p.Warnings})
 		for _, a := range p.Assets {
 			if !slices.ContainsFunc(s.Assets, func(b *Asset) bool { return a.Name == b.Name }) {
 				s.Assets = append(s.Assets, a)
@@ -102,6 +115,7 @@ func renderSite(root core.Node, opt Options) (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.Routes = first.Patterns
 	for _, path := range first.Paths {
 		at := path
 		if path == "*" {
@@ -116,6 +130,14 @@ func renderSite(root core.Node, opt Options) (*Site, error) {
 		}
 	}
 	return s, nil
+}
+
+// withoutDescription leaves out of a Meta what SitePage has a field for.
+func withoutDescription(meta string) string {
+	if rest, ok := strings.CutPrefix(meta, `<meta name="description"`); ok {
+		return rest[strings.IndexByte(rest, '>')+1:]
+	}
+	return meta
 }
 
 // window returns the color behind the app in a color scheme.

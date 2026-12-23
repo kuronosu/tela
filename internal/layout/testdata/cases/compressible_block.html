@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Blocks sized min-content and fit-content, and an absolute one, with a compressible element inside (css-sizing-3 section 5.2.2)</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; width: min-content;"><input style="width: 100%;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 100%;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 100%;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 100%;"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 100%; padding: 4px 8px; border-width: 1px;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 100%; padding: 4px 8px; border-width: 1px;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 100%; padding: 4px 8px; border-width: 1px;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 100%; padding: 4px 8px; border-width: 1px;"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 50%;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 50%;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 50%;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 50%;"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: calc(50% + 20px);"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: calc(50% + 20px);"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: calc(50% + 20px);"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: calc(50% + 20px);"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: calc(100% - 20px);"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: calc(100% - 20px);"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: calc(100% - 20px);"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: calc(100% - 20px);"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 100%; min-width: 60px;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 100%; min-width: 60px;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 100%; min-width: 60px;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 100%; min-width: 60px;"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 100%; min-width: 50%;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 100%; min-width: 50%;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 100%; min-width: 50%;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 100%; min-width: 50%;"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 100%; max-width: 80px;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 100%; max-width: 80px;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 100%; max-width: 80px;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 100%; max-width: 80px;"></div></div>
+  <div style="display: block; width: min-content;"><input style="max-width: 100%;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="max-width: 100%;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="max-width: 100%;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="max-width: 100%;"></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 100%; min-width: 0;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 100%; min-width: 0;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 100%; min-width: 0;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 100%; min-width: 0;"></div></div>
+  <div style="display: block; width: min-content;"><input style=""><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style=""></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style=""></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style=""></div></div>
+  <div style="display: block; width: min-content;"><input style="width: 180px;"><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><input style="width: 180px;"></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><input style="width: 180px;"></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><input style="width: 180px;"></div></div>
+  <div style="display: block; width: min-content;"><textarea style="width: 100%;"></textarea><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><textarea style="width: 100%;"></textarea></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><textarea style="width: 100%;"></textarea></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><textarea style="width: 100%;"></textarea></div></div>
+  <div style="display: block; width: min-content;"><textarea style="width: 100%; padding: 4px 8px; border-width: 1px;"></textarea><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><textarea style="width: 100%; padding: 4px 8px; border-width: 1px;"></textarea></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><textarea style="width: 100%; padding: 4px 8px; border-width: 1px;"></textarea></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><textarea style="width: 100%; padding: 4px 8px; border-width: 1px;"></textarea></div></div>
+  <div style="display: block; width: min-content;"><textarea style="max-width: 100%;"></textarea><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><textarea style="max-width: 100%;"></textarea></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><textarea style="max-width: 100%;"></textarea></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><textarea style="max-width: 100%;"></textarea></div></div>
+  <div style="display: block; width: min-content;"><canvas width="300" height="100" style="width: 100%;"></canvas><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><canvas width="300" height="100" style="width: 100%;"></canvas></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><canvas width="300" height="100" style="width: 100%;"></canvas></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><canvas width="300" height="100" style="width: 100%;"></canvas></div></div>
+  <div style="display: block; width: min-content;"><canvas width="300" height="100" style="max-width: 100%;"></canvas><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><canvas width="300" height="100" style="max-width: 100%;"></canvas></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><canvas width="300" height="100" style="max-width: 100%;"></canvas></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><canvas width="300" height="100" style="max-width: 100%;"></canvas></div></div>
+  <div style="display: block; width: min-content;"><canvas width="300" height="100" style="max-width: 100%; min-width: 60px;"></canvas><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><canvas width="300" height="100" style="max-width: 100%; min-width: 60px;"></canvas></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><canvas width="300" height="100" style="max-width: 100%; min-width: 60px;"></canvas></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><canvas width="300" height="100" style="max-width: 100%; min-width: 60px;"></canvas></div></div>
+  <div style="display: block; width: min-content;"><canvas width="300" height="100" style="width: calc(50% + 20px);"></canvas><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><canvas width="300" height="100" style="width: calc(50% + 20px);"></canvas></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><canvas width="300" height="100" style="width: calc(50% + 20px);"></canvas></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><canvas width="300" height="100" style="width: calc(50% + 20px);"></canvas></div></div>
+  <div style="display: block; width: min-content;"><canvas width="300" height="100" style="max-width: 50%;"></canvas><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><canvas width="300" height="100" style="max-width: 50%;"></canvas></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><canvas width="300" height="100" style="max-width: 50%;"></canvas></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><canvas width="300" height="100" style="max-width: 50%;"></canvas></div></div>
+  <div style="display: block; width: min-content;"><canvas width="300" height="100" style=""></canvas><div style="width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: fit-content;"><canvas width="300" height="100" style=""></canvas></div>
+  <div style="display: block; width: 90px;"><div style="display: block; width: fit-content;"><div style="display: block;"><canvas width="300" height="100" style=""></canvas></div></div></div>
+  <div style="display: block; position: relative; width: 90px; height: 60px;"><div style="display: block; position: absolute;"><canvas width="300" height="100" style=""></canvas></div></div>
+</div>
+
+</body>
+</html>

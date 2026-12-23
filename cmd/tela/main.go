@@ -13,7 +13,7 @@
 //	tela mcp      [--size WxH] [--scale N] [--dark] [--preview NAME] [-v] [pkg]
 //	tela lsp      [-v]
 //	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
-//	tela build -web [-size] [-o folder] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
+//	tela build -web [-static] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
 //	tela run      [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
 //	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 //	tela package  [-format list] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-sign] [-sign-cmd cmd] [build flags] [pkg]
@@ -93,7 +93,9 @@
 // executable inside it with the terminal attached (ADR-224, ADR-227). With
 // -web, build writes a web app, a folder for any web host, and run and dev
 // serve it on this machine; dev reloads the page after each build, with its
-// state (ADR-350).
+// state (ADR-350). An app whose main calls web.Main has a server too: build
+// writes it as one program with the site in it, and run and dev start it
+// (ADR-355).
 //
 // package builds the program for each target (-os and -arch lists) and
 // writes its packages from the app's declaration: on Linux an AppImage on

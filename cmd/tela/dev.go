@@ -95,6 +95,11 @@ terminal too. Reloading the page by hand starts the app fresh. The flags
 about the window (--size, --scale, --dark, --devtools, --debug) do not
 apply: the browser's developer tools have them.
 
+An app that has a server, one whose main calls web.Main, runs with it: a
+change rebuilds both sides at once and then starts the server again. Requests
+wait for it meanwhile and sessions go on, but what the server only had in its
+memory is gone. A server that fails or ends is a panel over the page.
+
 Flags:
 
 	--size WxH     the window's logical size (default: the app's)

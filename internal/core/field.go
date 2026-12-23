@@ -838,6 +838,7 @@ func (t *Tree) fieldRestyled(f *field, old, cs *style.ComputedStyle) {
 func (f *field) paraStyle(cs *style.ComputedStyle) text.ParagraphStyle {
 	ps := cs.ParagraphStyle()
 	ps.TextOverflow, ps.LineClamp = text.TextOverflow(0), 0
+	ps.FinalLine = true
 	if !f.multi {
 		ps.WhiteSpace = text.WhiteSpacePre
 	}

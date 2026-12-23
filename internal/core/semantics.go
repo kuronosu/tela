@@ -1413,6 +1413,10 @@ func (t *Tree) ClickNode(id semantics.NodeID) error {
 	if err != nil {
 		return err
 	}
+	return t.clickElement(el)
+}
+
+func (t *Tree) clickElement(el *Element) error {
 	if outermostDisabled(el) != nil {
 		return fmt.Errorf("%w: %s", ErrNodeDisabled, t.describe(el))
 	}
@@ -1611,15 +1615,20 @@ func (t *Tree) SetTextSelectionNode(id semantics.NodeID, anchor, focus int) erro
 	if role, _ := t.semRole(el); !fieldTextRole(role) {
 		return fmt.Errorf("%w: %s (role %q) does not expose its text", ErrNoAction, t.describe(el), role)
 	}
+	t.selectInField(f, anchor, focus)
+	return nil
+}
+
+// selectInField selects between two offsets in code points of what f shows.
+func (t *Tree) selectInField(f *field, anchor, focus int) {
 	if f.ed.Composing() {
-		return nil
+		return
 	}
 	disp := f.ed.Display()
 	va := f.ed.DisplayToValue(byteOffset(disp, anchor))
 	vf := f.ed.DisplayToValue(byteOffset(disp, focus))
 	t.fieldChanged(f, f.ed.Select(va, vf))
 	t.fieldSelect(f, false)
-	return nil
 }
 
 // ScrollNodeBy scrolls the scroll container of node id (the root's node

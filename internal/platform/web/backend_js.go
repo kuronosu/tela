@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"os"
 	"syscall/js"
 	"time"
 
@@ -53,6 +54,17 @@ var (
 	_ platform.Backend        = (*Backend)(nil)
 	_ platform.HistoryBackend = (*Backend)(nil)
 )
+
+// The page's option takes the place of the environment variable that chooses
+// the renderer of a program (core.EnvRenderer), which core reads before there
+// is a backend.
+func init() {
+	if o := global.Get("telaOptions"); o.Truthy() {
+		if r := o.Get("renderer"); r.Type() == js.TypeString {
+			_ = os.Setenv("TELA_RENDERER", r.String())
+		}
+	}
+}
 
 // New returns the backend of the page the program runs in.
 // platform.ErrUnavailable: there is no page (a worker, Node).
@@ -343,10 +355,21 @@ func (p *page) init(opts js.Value) error {
 		}
 		if c.Get("firstChild").Truthy() {
 			p.before = element("div", "position", "absolute", "inset", "0", "overflow", "auto")
-			for n := c.Get("firstChild"); n.Truthy(); n = c.Get("firstChild") {
-				p.before.Call("appendChild", n)
-			}
 			c.Call("appendChild", p.before)
+			// A move keeps the focus and the scroll offsets of what the user
+			// is in the middle of; in a browser without one the focus is given
+			// back.
+			moves, active := p.before.Get("moveBefore").Truthy(), document.Get("activeElement")
+			for n := c.Get("firstChild"); !n.Equal(p.before); n = c.Get("firstChild") {
+				if moves {
+					p.before.Call("moveBefore", n, nil)
+				} else {
+					p.before.Call("appendChild", n)
+				}
+			}
+			if active.Truthy() && !active.Equal(document.Get("activeElement")) && p.before.Call("contains", active).Bool() {
+				active.Call("focus", map[string]any{"preventScroll": true})
+			}
 		}
 		if c.Get("clientHeight").Int() == 0 {
 			// A block without content has no height, and the app takes its
@@ -373,12 +396,16 @@ func (p *page) init(opts js.Value) error {
 	return nil
 }
 
-// presented takes out what the first frame of the main window replaces.
-func (p *page) presented() {
-	if p.before.Truthy() {
-		p.before.Call("remove")
-		p.before = undef
+// presented takes out what the first frame of the main window replaces, and
+// reports whether it had the keyboard.
+func (p *page) presented() bool {
+	if !p.before.Truthy() {
+		return false
 	}
+	held := p.before.Call("contains", document.Get("activeElement")).Bool()
+	p.before.Call("remove")
+	p.before = undef
+	return held
 }
 
 func (p *page) release() {
