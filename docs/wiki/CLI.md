@@ -378,7 +378,7 @@ stable.
 ## tela dev
 
 ```text
-tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg]
+tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
 ```
 
 Runs the app and reloads it every time you save, in the same window and with
@@ -390,6 +390,7 @@ frame.
 ```bash
 tela dev ./examples/dashboard
 tela dev --preview Empty ./ui        # one entry of a package's Previews
+tela dev ./cmd/notes a.txt -- -v     # what follows the package, and --, goes to the app
 ```
 
 Go cannot replace code in a running process, so `tela dev` owns the window

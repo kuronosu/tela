@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -14,16 +15,23 @@ import (
 
 func TestParseDevArgs(t *testing.T) {
 	o, err := parseDevArgs(nil)
-	if err != nil || o != (devOptions{Pkg: "."}) {
+	if err != nil || !reflect.DeepEqual(o, devOptions{Pkg: "."}) {
 		t.Errorf("defaults: %+v, %v", o, err)
 	}
 	o, err = parseDevArgs([]string{"--size", "300x200", "./x", "--dark", "--preview", "A", "--no-state", "-v", "--scale", "1.5"})
 	want := devOptions{Pkg: "./x", W: 300, H: 200, SizeSet: true, Scale: 1.5, Dark: true, Preview: "A", NoState: true, Verbose: true}
-	if err != nil || o != want {
+	if err != nil || !reflect.DeepEqual(o, want) {
 		t.Errorf("flags: %+v, %v; want %+v", o, err, want)
 	}
-	if o, err := parseDevArgs([]string{"--debug"}); err != nil || o != (devOptions{Pkg: ".", Debug: true}) {
+	if o, err := parseDevArgs([]string{"--debug"}); err != nil || !reflect.DeepEqual(o, devOptions{Pkg: ".", Debug: true}) {
 		t.Errorf("--debug: %+v, %v", o, err)
+	}
+	o, err = parseDevArgs([]string{"./x", "http://a/b", "--dark", "--", "-n", "2"})
+	if want := (devOptions{Pkg: "./x", Dark: true, Args: []string{"http://a/b", "-n", "2"}}); err != nil || !reflect.DeepEqual(o, want) {
+		t.Errorf("the app's arguments: %+v, %v; want %+v", o, err, want)
+	}
+	if o, err := parseDevArgs([]string{"--", "-n"}); err != nil || !reflect.DeepEqual(o, devOptions{Pkg: ".", Args: []string{"-n"}}) {
+		t.Errorf("arguments without a package: %+v, %v", o, err)
 	}
 	if _, err := parseDevArgs([]string{"-h"}); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: %v", err)
@@ -32,7 +40,7 @@ func TestParseDevArgs(t *testing.T) {
 		args []string
 		want string
 	}{
-		{[]string{"a", "b"}, "expected at most one <pkg>, got 2"},
+		{[]string{"-web", "a", "b"}, "b: a page has no arguments"},
 		{[]string{"--size", "big"}, "invalid --size"},
 		{[]string{"--scale", "0"}, ""}, // 0 is the default: the display's scale
 		{[]string{"--scale", "-1"}, "invalid --scale"},
@@ -208,7 +216,7 @@ func TestDevMainHeadless(t *testing.T) {
 	pkg := filepath.Join(repoRoot(t), "cmd", "tela", "testdata", "devfake")
 	done := make(chan int, 1)
 	go func() {
-		code, err := devMain(goBin, devOptions{Pkg: pkg, Verbose: true, noTerminal: true}, &out, &errb)
+		code, err := devMain(goBin, devOptions{Pkg: pkg, Args: []string{"-n", "two words"}, Verbose: true, noTerminal: true}, &out, &errb)
 		if err != nil {
 			t.Errorf("devMain: %v", err)
 		}
@@ -222,7 +230,7 @@ func TestDevMainHeadless(t *testing.T) {
 	case <-time.After(2 * time.Minute):
 		t.Fatalf("tela dev did not quit; output:\n%s\n%s", out.String(), errb.String())
 	}
-	if !strings.Contains(out.String(), "devfake: running with count 0") || !strings.Contains(errb.String(), "tela dev: started in") {
+	if !strings.Contains(out.String(), `devfake: running with count 0, arguments ["-n" "two words"]`) || !strings.Contains(errb.String(), "tela dev: started in") {
 		t.Errorf("output:\n%s\nstderr:\n%s", out.String(), errb.String())
 	}
 	t.Logf("stderr:\n%s", errb.String())

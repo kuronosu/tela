@@ -51,7 +51,7 @@ func main() {
 	if d, err := time.ParseDuration(os.Getenv("DEVFAKE_EXIT_AFTER")); err == nil {
 		exitAfter = d
 	}
-	fmt.Println("devfake: running with count", count)
+	fmt.Printf("devfake: running with count %d, arguments %q\n", count, os.Args[1:])
 	dirty := true
 	var fb *image.RGBA
 	err = b.Run(platform.HandlerFunc(func(_ platform.Window, e platform.Event) {

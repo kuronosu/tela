@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -28,7 +29,7 @@ func init() {
 
 const devUsage = `Usage:
 
-	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg]
+	tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devtools] [--debug] [-v] [pkg [args...]]
 	tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [pkg]
 
 Runs a package's app in a window that never closes, rebuilds it in the
@@ -46,6 +47,10 @@ package main is built as is. Any other package, or a package with
 renders it: func Preview(), a Previews variable or the Root of a
 package-level var App (whose Width, Height, RootClass, ColorScheme and the
 rest apply to the window).
+
+What follows the package goes to the app as its arguments (os.Args), at every
+reload too; put -- before those that start with a dash, which are flags of
+tela dev otherwise: tela dev ./cmd/notes -- -file a.txt
 
 The app is rebuilt when any non-test .go file of its module changes, or
 go.mod, go.sum, a file the module's packages embed, or a file under a
@@ -130,7 +135,8 @@ Keys (when standard input is a terminal):
 // devOptions are the arguments of tela dev.
 type devOptions struct {
 	Pkg     string
-	W, H    float64 // --size, when SizeSet
+	Args    []string // of the app
+	W, H    float64  // --size, when SizeSet
 	SizeSet bool
 	Scale   float64 // --scale; 0 means the window's
 	Dark    bool
@@ -152,7 +158,8 @@ type devOptions struct {
 }
 
 // parseDevArgs parses the arguments of tela dev. Flags and the package may
-// come in any order; the package defaults to ".".
+// come in any order; the package defaults to ".". What follows the package, and
+// all that follows "--", goes to the app.
 func parseDevArgs(args []string) (devOptions, error) {
 	var o devOptions
 	var size string
@@ -169,22 +176,28 @@ func parseDevArgs(args []string) (devOptions, error) {
 	fs.BoolVar(&o.Verbose, "verbose", false, "")
 	fs.BoolVar(&o.Web, "web", false, "")
 	registerServe(fs, &o.Addr, &o.NoOpen)
-	pkgs, err := parsePositionals("dev", fs, args)
+	var rest []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		args, rest = args[:i], args[i+1:]
+	}
+	pos, err := parsePositionals("dev", fs, args)
 	if err != nil {
 		return o, err
 	}
-	switch len(pkgs) {
-	case 0:
-		o.Pkg = "."
-	case 1:
-		o.Pkg = pkgs[0]
-	default:
-		return o, fmt.Errorf("expected at most one <pkg>, got %d (%s)", len(pkgs), strings.Join(pkgs, ", "))
+	o.Pkg = "."
+	if len(pos) > 0 {
+		o.Pkg, o.Args = pos[0], pos[1:]
+	}
+	if o.Args = append(o.Args, rest...); len(o.Args) == 0 {
+		o.Args = nil
 	}
 	if err := checkServe(o.Web, o.Addr, o.NoOpen); err != nil {
 		return o, err
 	}
 	if o.Web {
+		if len(o.Args) > 0 {
+			return o, fmt.Errorf("%s: a page has no arguments, and the server's settings come from the environment; run tela dev without -web for a window with arguments", strings.Join(o.Args, " "))
+		}
 		for _, f := range []struct {
 			set  bool
 			name string

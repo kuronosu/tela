@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -781,7 +782,7 @@ func (s *supervisor) startChild(sw *swapState, state []byte) {
 		s.states[tag] = state
 		s.stateMu.Unlock()
 	}
-	cmd := exec.Command(res.exe, res.args...)
+	cmd := exec.Command(res.exe, slices.Concat(res.args, s.opts.Args)...)
 	cmd.Env = s.childEnv(tag, res.env)
 	var stderr io.Writer = s.cfg.stderr
 	if s.tools != nil {
