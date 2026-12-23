@@ -356,7 +356,7 @@ func registerRing(r *registry) {
 			return op(func(e *env) {
 				v := px
 				if ex != nil {
-					v = e.lp(ex).Px
+					v = e.px(ex)
 				}
 				e.sc.shadowUsed = true
 				set(e, v)
@@ -395,7 +395,7 @@ func registerRing(r *registry) {
 		return op(func(e *env) {
 			v := px
 			if ex != nil {
-				v = e.lp(ex).Px
+				v = e.px(ex)
 			}
 			e.sc.ringOffW = v
 		}), nil

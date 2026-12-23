@@ -58,6 +58,14 @@ func newGridItem(c gridChild, col, row lineSpan, alignItems, justifyItems Align)
 	if j == AlignNormal {
 		j = justifyItems
 	}
+	if c.st.Replaced { // an image is not stretched (selfAlignment)
+		if a == AlignNormal {
+			a = AlignStart
+		}
+		if j == AlignNormal {
+			j = AlignStart
+		}
+	}
 	return gridItem{node: c.node, st: c.st, order: c.index, col: col, row: row, alignSelf: a, justifySelf: j}
 }
 

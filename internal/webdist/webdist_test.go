@@ -274,3 +274,120 @@ func TestSizes(t *testing.T) {
 		}
 	}
 }
+
+// screens are the pages of an app of two routes, as internal/webhtml writes
+// them.
+func screens() Site {
+	return Site{Title: "App", Description: "An app", WasmExec: []byte("exec()"), Light: "#ffffff", Dark: "#0a0a0a",
+		Icons: []Icon{{Name: "icon.svg", Type: "image/svg+xml", Data: []byte("<svg/>")}},
+		Screens: []Screen{
+			{Path: "/", Lang: "en", Head: `<style id="tela-css">.t0{}</style>`, Root: ` class="t0"`, Body: "<h1>Home</h1>", Title: "Home"},
+			{Path: "/about", Head: `<base href="../"><style id="tela-css"></style>`, Body: "<p>About</p>", Title: "About", Description: "What it is."},
+			{Path: "*", Head: `<base href="/">`, Body: "<p>Lost</p>"},
+		},
+		Files: []File{{Name: "tela.0123456789abcdef.ttf", Type: "font/ttf", Data: bytes.Repeat([]byte("font "), 1000)}, {Name: "tela.0123456789abcdee.png", Type: "image/png", Data: []byte("png")}},
+	}
+}
+
+func read(t *testing.T, elem ...string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(elem...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// TestWriteStatic: a site without a program is its screens, and what an
+// older build with one left is gone.
+func TestWriteStatic(t *testing.T) {
+	dir := t.TempDir()
+	s := screens()
+	s.Screens = append(s.Screens, Screen{Path: "/old/page"})
+	if _, err := s.Write(dir, []byte("wasm"), ""); err != nil {
+		t.Fatal(err)
+	}
+	mine := filepath.Join(dir, "old", "index.html")
+	if err := os.WriteFile(mine, []byte("<p>by hand</p>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s = screens()
+	r, err := s.Write(dir, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"404.html", "about/index.html", "icon.svg", "index.html", "old/index.html", "tela.0123456789abcdee.png", "tela.0123456789abcdef.ttf", "tela.0123456789abcdef.ttf.gz"}
+	if got := tree(t, dir); !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
+	}
+	if r.Program != "" || len(r.Pages) != 3 || len(r.Files) != 2 || r.Files[0].Gzip == 0 || r.Files[1].Gzip != 0 {
+		t.Errorf("report %+v", r)
+	}
+	home, about := read(t, dir, "index.html"), read(t, dir, "about", "index.html")
+	for _, want := range []string{`<html lang="en">`, `<title>App</title>`, `content="An app"`, `<body class="t0"><h1>Home</h1></body>`, `<link rel="icon" href="icon.svg"`, `name="theme-color"`} {
+		if !strings.Contains(home, want) {
+			t.Errorf("no %s in\n%s", want, home)
+		}
+	}
+	if strings.Contains(home, "<script") || strings.Contains(home, "manifest") || strings.Contains(home, "tela-bar") {
+		t.Errorf("a page without a program:\n%s", home)
+	}
+	if !strings.Contains(about, `<title>About · App</title>`) || !strings.Contains(about, `content="What it is."`) || strings.Index(about, "<base") > strings.Index(about, "href=\"icon") {
+		t.Errorf("a route's page:\n%s", about)
+	}
+
+	h := Files(dir)
+	for path, want := range map[string]struct {
+		status int
+		body   string
+	}{"/": {200, "Home"}, "/about": {200, "About"}, "/about/": {200, "About"}, "/nope": {404, "Lost"}} {
+		req := httptest.NewRequest("GET", path, nil)
+		req.Header.Set("Accept", "text/html")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != want.status || !strings.Contains(w.Body.String(), "<p>"+want.body) && !strings.Contains(w.Body.String(), "<h1>"+want.body) {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+	}
+	if _, err := (Site{Screens: []Screen{{Path: "/../x"}}}).Write(dir, nil, ""); err == nil {
+		t.Error("a route out of the folder has no error")
+	}
+}
+
+// TestWriteAhead: the pages of a program show their screen until it starts,
+// and those of the other addresses none.
+func TestWriteAhead(t *testing.T) {
+	dir := t.TempDir()
+	r, err := screens().Write(dir, []byte("wasm"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"404.html", "about/index.html", r.Program, r.Program + ".gz", "icon.svg", "index.html", "manifest.webmanifest", "tela.0123456789abcdee.png", "tela.0123456789abcdef.ttf", "tela.0123456789abcdef.ttf.gz"}
+	if got := tree(t, dir); !slices.Equal(got, want) {
+		t.Errorf("files %v, want %v", got, want)
+	}
+	about, other := read(t, dir, "about", "index.html"), read(t, dir, "404.html")
+	if !strings.Contains(about, `<div id="tela"><div id="tela-ahead"><p>About</p></div></div>`) || !strings.Contains(about, `("about");`) || !strings.Contains(about, r.Program) || strings.Contains(about, `id="tela-end"><b>`) {
+		t.Errorf("a page with a screen:\n%s", about)
+	}
+	if !strings.Contains(other, "<canvas>") || strings.Contains(other, "Lost") || strings.Contains(other, "tela-ahead") {
+		t.Errorf("the page of any address:\n%s", other)
+	}
+}
+
+// tree are the files below dir, sorted.
+func tree(t *testing.T, dir string) (out []string) {
+	t.Helper()
+	err := filepath.WalkDir(dir, func(p string, e os.DirEntry, err error) error {
+		if err == nil && !e.IsDir() {
+			rel, _ := filepath.Rel(dir, p)
+			out = append(out, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(out)
+	return out
+}

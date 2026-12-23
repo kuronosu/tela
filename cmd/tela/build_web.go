@@ -224,6 +224,21 @@ func buildSite(goBin string, opts buildOptions, t *buildTarget, dir string, stde
 	if err != nil {
 		return err
 	}
+	static, err := addPages(&site, opts, stderr)
+	if err != nil {
+		return err
+	}
+	if static {
+		if opts.Size {
+			return errors.New("-size lists the packages of the program, and this site has none (-static=false adds it)")
+		}
+		brotli, _ := findBrotli("brotli")
+		r, err := site.Write(dir, nil, brotli)
+		if err == nil {
+			fmt.Fprint(stderr, sizeReport(r))
+		}
+		return err
+	}
 	opts.Trimpath = true
 	opts.Ldflags = webLdflags(opts, t.goflags)
 	wasm, err := buildWasm(goBin, opts, stderr)
@@ -269,17 +284,31 @@ func importers(t *buildTarget, path string) []string {
 	return out
 }
 
-// sizeReport is the table of what a visitor downloads.
+// sizeRowsOfPages is how many pages and files sizeReport lists.
+const sizeRowsOfPages = 12
+
+// sizeReport is the table of what a visitor downloads: the program, and the
+// pages, of which one visit takes one, with the files that they refer to.
 func sizeReport(r webdist.Report) string {
 	var b strings.Builder
-	row := func(name, raw, gz, br string) { fmt.Fprintf(&b, "%-22s %10s %10s %10s\n", name, raw, gz, br) }
-	row("", "raw", "gzip", "brotli")
-	br := "-"
-	if r.Brotli > 0 {
-		br = byteSize(r.Brotli)
+	size := func(n int64) string {
+		if n == 0 {
+			return "-"
+		}
+		return byteSize(n)
 	}
-	row(r.Program, byteSize(r.Raw), byteSize(r.Gzip), br)
-	row(webdist.PageName, byteSize(r.PageRaw), byteSize(r.PageGzip), "-")
+	row := func(name string, raw, gz, br string) { fmt.Fprintf(&b, "%-28s %10s %10s %10s\n", name, raw, gz, br) }
+	row("", "raw", "gzip", "brotli")
+	if r.Program != "" {
+		row(r.Program, size(r.Raw), size(r.Gzip), size(r.Brotli))
+	}
+	for i, f := range slices.Concat(r.Pages, r.Files) {
+		if i == sizeRowsOfPages {
+			fmt.Fprintf(&b, "and %d files more\n", len(r.Pages)+len(r.Files)-i)
+			break
+		}
+		row(f.Name, size(f.Raw), size(f.Gzip), size(f.Brotli))
+	}
 	return b.String()
 }
 

@@ -95,6 +95,9 @@ type Config struct {
 	// read while changes are queued...). It may be called from any
 	// goroutine. Nil means Log.
 	Warn func(msg string)
+	// StartPath is the path that a router.Router starts at instead of its
+	// Initial: the page of an address (ADR-352). "" is none.
+	StartPath string
 	// IDPrefix starts the strings of UseID. Empty means "t<n>-", where
 	// <n> numbers the Trees of the process in base 36 (Render uses "r-"),
 	// so IDs are unique within the process.
@@ -295,7 +298,11 @@ type Tree struct {
 
 	// UseID.
 	idPrefix string
-	idNext   uint64
+	// startPath is Config.StartPath, and markup is set in a tree of
+	// BuildMarkup (markup.go).
+	startPath string
+	markup    *markupMode
+	idNext    uint64
 
 	// Value reads (value.go). trackDepth is the depth of the evaluations
 	// whose reads are tracked (builds, deferred props); Get reads it from
@@ -473,6 +480,7 @@ func NewTree(cfg Config) *Tree {
 	}
 	noteTreeDev(t.dev)
 	t.idPrefix = cfg.IDPrefix
+	t.startPath = cfg.StartPath
 	if t.idPrefix == "" {
 		t.idPrefix = "t" + strconv.FormatUint(treeSerial.Add(1)-1, 36) + "-"
 	}

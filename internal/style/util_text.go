@@ -158,6 +158,9 @@ func arbitraryFontSize(a *arg) (fontSizeSpec, error) {
 		return fontSizeSpec{}, err
 	}
 	size := func(e *env) float32 {
+		if e.sym != nil {
+			return e.sym(ex, true).Px
+		}
 		lp := e.lp(&ex)
 		return lp.Px + float32(e.parentFontSize*lp.Pct)/100
 	}

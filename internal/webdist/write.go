@@ -7,17 +7,21 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
-	"slices"
+	"strings"
 	"sync"
 )
 
-// programFile matches the programs of a site and their copies, of this
-// build or an older one.
-var programFile = regexp.MustCompile(`^app\.[0-9a-f]{12}\.wasm(\.br|\.gz)?(\.tmp)?$`)
+// builtFile matches the files of a site whose name has the hash of their
+// content, of this build or an older one: the program, what the screens
+// refer to (internal/webhtml), and their copies.
+var builtFile = regexp.MustCompile(`^(app\.[0-9a-f]{12}\.wasm|tela\.[0-9a-f]{16}\.[a-z0-9]+)(\.br|\.gz)?(\.tmp)?$`)
 
 // ProgramName is the file name of a program: it has the hash of the
 // content, so a host or a browser may keep the file forever.
@@ -27,95 +31,226 @@ func ProgramName(wasm []byte) string {
 }
 
 // Report is what Write wrote: the bytes of the program and of its copies,
-// and of the page, each compressed too.
+// and of the pages and the files that they refer to.
 type Report struct {
-	Program           string // the file's name
+	Program           string // the file's name, "" for a site without one
 	Raw, Gzip, Brotli int64  // Brotli is 0 without a brotli command
-	PageRaw, PageGzip int64
-	Reused            bool // the program and its copies were there already
+	Reused            bool   // the program and its copies were there already
+	Pages, Files      []FileSize
 }
 
-// Write writes the site of the program wasm into the folder dir. It creates
-// dir if needed, replaces the files of a former build and leaves any other
-// file alone. brotli is the path of the brotli command, or empty: the
-// standard library has no encoder.
+// FileSize is the size of a file, and compressed.
+type FileSize struct {
+	Name              string
+	Raw, Gzip, Brotli int64 // Brotli is 0 for a file without such a copy
+}
+
+// Write writes the site of the program wasm into the folder dir, or without
+// one the site that the Screens are by themselves. It creates dir if needed,
+// replaces the files of a former build and leaves any other file alone.
+// brotli is the path of the brotli command, or empty: the standard library
+// has no encoder.
 func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 	var r Report
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return r, err
 	}
-	name := ProgramName(wasm)
-	path := filepath.Join(dir, name)
-	r.Program, r.Raw = name, int64(len(wasm))
-	p := Program{Name: name, Size: r.Raw, Copies: []string{".gz"}}
-	if brotli != "" {
-		p.Copies = []string{".br", ".gz"}
-	}
-
-	// The compressed copies take most of the time of a build: those of the
-	// same program are kept.
-	r.Reused = true
-	if st, err := os.Stat(path); err != nil || st.Size() != r.Raw {
-		r.Reused = false
-		if err := writeFile(path, wasm); err != nil {
-			return r, err
-		}
-	}
-	var wg sync.WaitGroup
-	errs := make([]error, len(p.Copies))
-	for i, ext := range p.Copies {
-		if st, err := os.Stat(path + ext); err == nil && st.Size() > 0 && r.Reused {
-			continue
-		}
-		r.Reused = false
-		wg.Go(func() {
-			if ext == ".gz" {
-				errs[i] = writeFile(path+ext, Gzip(wasm))
-			} else {
-				errs[i] = compressBrotli(brotli, path)
-			}
-		})
-	}
-	wg.Wait()
-	if err := errors.Join(errs...); err != nil {
-		return r, err
-	}
-	r.Gzip = fileSize(path + ".gz")
-	if brotli != "" {
-		r.Brotli = fileSize(path + ".br")
-	}
-
-	page, err := s.Page(p)
-	if err != nil {
-		return r, err
-	}
-	r.PageRaw, r.PageGzip = int64(len(page)), int64(len(Gzip(page)))
-	files := map[string][]byte{PageName: page, NotFoundName: page, ManifestName: s.Manifest()}
-	for _, i := range s.Icons {
-		files[i.Name] = i.Data
-	}
-	for name, data := range files {
-		if err := writeFile(filepath.Join(dir, name), data); err != nil {
-			return r, err
-		}
-	}
-	// The former programs go last: until here the old page still worked.
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return r, err
-	}
-	keep := []string{name}
-	for _, ext := range p.Copies {
-		keep = append(keep, name+ext)
-	}
-	for _, e := range entries {
-		if programFile.MatchString(e.Name()) && !slices.Contains(keep, e.Name()) {
-			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
+	if wasm == nil {
+		// The manifest beside a program is a former build's.
+		if old, _ := filepath.Glob(filepath.Join(dir, "app.*.wasm")); len(old) > 0 {
+			if err := os.Remove(filepath.Join(dir, ManifestName)); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return r, err
 			}
 		}
 	}
-	return r, nil
+	copies := []string{".gz"}
+	if brotli != "" {
+		copies = []string{".br", ".gz"}
+	}
+	var p Program
+	keep := map[string]bool{} // the files whose name has their hash
+	if wasm != nil {
+		p = Program{Name: ProgramName(wasm), Size: int64(len(wasm)), Copies: copies}
+		r.Program, r.Raw = p.Name, p.Size
+		var err error
+		if r.Reused, err = writeCompressed(dir, p.Name, wasm, copies, brotli, keep); err != nil {
+			return r, err
+		}
+		size := sizes(dir, p.Name, wasm)
+		r.Gzip, r.Brotli = size.Gzip, size.Brotli
+	}
+	for _, f := range s.Files {
+		var zs []string
+		if compressible[f.Type] && len(f.Data) > 1<<10 {
+			zs = copies
+		}
+		if _, err := writeCompressed(dir, f.Name, f.Data, zs, brotli, keep); err != nil {
+			return r, err
+		}
+		r.Files = append(r.Files, sizes(dir, f.Name, f.Data))
+	}
+
+	files := map[string][]byte{}
+	page := func(name string, sc *Screen) error {
+		b, err := s.page(p, sc)
+		if err != nil {
+			return err
+		}
+		files[name] = b
+		r.Pages = append(r.Pages, FileSize{Name: name, Raw: int64(len(b)), Gzip: int64(len(Gzip(b)))})
+		return nil
+	}
+	home := false
+	for i := range s.Screens {
+		sc := &s.Screens[i]
+		name, err := screenFile(sc.Path)
+		if err != nil {
+			return r, err
+		}
+		if name == NotFoundName && wasm != nil {
+			continue // the page of any address, below: the program has the address
+		}
+		home = home || name == PageName
+		if err := page(name, sc); err != nil {
+			return r, err
+		}
+	}
+	if wasm != nil {
+		if !home {
+			if err := page(PageName, nil); err != nil {
+				return r, err
+			}
+		}
+		b, err := s.page(p, nil)
+		if err != nil {
+			return r, err
+		}
+		files[NotFoundName], files[ManifestName] = b, s.Manifest()
+	}
+	for _, i := range s.Icons {
+		files[i.Name] = i.Data
+	}
+	for name, data := range files {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return r, err
+		}
+		if err := writeFile(full, data); err != nil {
+			return r, err
+		}
+	}
+	// The former files go last: until here the old page still worked.
+	return r, sweep(dir, func(name string) bool { _, ok := files[name]; return ok || keep[name] })
+}
+
+// compressible are the types of files that hosts often send as they are.
+var compressible = map[string]bool{"font/ttf": true, "font/otf": true, "image/svg+xml": true}
+
+// screenFile is the file of the screen at path, so that a host shows it
+// there: "about/index.html".
+func screenFile(p string) (string, error) {
+	switch p {
+	case "/":
+		return PageName, nil
+	case "*":
+		return NotFoundName, nil
+	}
+	name := path.Join(strings.Trim(p, "/"), PageName)
+	if _, err := filepath.Localize(name); err != nil || strings.Trim(p, "/") == "" || builtFile.MatchString(name) {
+		return "", fmt.Errorf("the route %q cannot be a folder of the site", p)
+	}
+	return name, nil
+}
+
+// writeCompressed writes a file whose name has its hash and its compressed
+// copies, unless they are there: at the best quality they take most of the
+// time of a build. It reports whether all were.
+func writeCompressed(dir, name string, data []byte, copies []string, brotli string, keep map[string]bool) (reused bool, err error) {
+	full := filepath.Join(dir, name)
+	keep[name], reused = true, true
+	if st, err := os.Stat(full); err != nil || st.Size() != int64(len(data)) {
+		reused = false
+		if err := writeFile(full, data); err != nil {
+			return false, err
+		}
+	}
+	was := reused
+	var wg sync.WaitGroup
+	errs := make([]error, len(copies))
+	for i, ext := range copies {
+		keep[name+ext] = true
+		if st, err := os.Stat(full + ext); err == nil && st.Size() > 0 && was {
+			continue
+		}
+		reused = false
+		wg.Go(func() {
+			if ext == ".gz" {
+				errs[i] = writeFile(full+ext, Gzip(data))
+			} else {
+				errs[i] = compressBrotli(brotli, full)
+			}
+		})
+	}
+	wg.Wait()
+	return reused, errors.Join(errs...)
+}
+
+func sizes(dir, name string, data []byte) FileSize {
+	full := filepath.Join(dir, name)
+	return FileSize{Name: name, Raw: int64(len(data)), Gzip: fileSize(full + ".gz"), Brotli: fileSize(full + ".br")}
+}
+
+// madeHere is what every page of a site has, near its start.
+var madeHere = []byte(`<meta name="generator" content="Tela">`)
+
+// sweep removes the files of a former build that this one does not have:
+// those whose name has a hash, and the pages of routes that are gone.
+func sweep(dir string, keep func(name string) bool) error {
+	return filepath.WalkDir(dir, func(full string, e os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, full)
+		if err != nil {
+			return err
+		}
+		name := filepath.ToSlash(rel)
+		if e.IsDir() {
+			if name != "." && strings.HasPrefix(e.Name(), ".") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !e.Type().IsRegular() || keep(name) {
+			return nil
+		}
+		old := builtFile.MatchString(name)
+		if e.Name() == PageName || name == NotFoundName {
+			old = isOurs(full)
+		}
+		if !old {
+			return nil
+		}
+		if err := os.Remove(full); err != nil {
+			return err
+		}
+		if name != e.Name() {
+			os.Remove(filepath.Dir(full)) // the folder of the route, if nothing else is in it
+		}
+		return nil
+	})
+}
+
+// isOurs reports whether the page at full is one that Write wrote.
+func isOurs(full string) bool {
+	f, err := os.Open(full)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	head := make([]byte, 512)
+	n, _ := io.ReadFull(f, head)
+	return bytes.Contains(head[:n], madeHere)
 }
 
 // writeFile writes a file whole or not at all, and not again when it has
