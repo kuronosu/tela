@@ -45,9 +45,6 @@ type hostGPU struct {
 	trace  bool
 	// present is the value of EnvPresent: "", "copy" or "dmabuf".
 	present string
-	// losses counts the devices lost: a browser gives another one
-	// (gpuwin_js.go).
-	losses int
 	// quitting: the app quits (Host.Quit), and the swapchains on the
 	// windows are gone, before the backend destroys the windows when its
 	// loop ends: the frames handled until then are read back, and no

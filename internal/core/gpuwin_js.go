@@ -27,6 +27,9 @@ const (
 // gpuOpening is the device prefetchGPU asked for, until a Host takes it.
 var gpuOpening *gpu.Opening
 
+// gpuLosses counts the devices the page lost.
+var gpuLosses int
+
 // prefetchGPU asks the browser for its device, whose shaders it compiles
 // beside the program's start.
 func prefetchGPU() {
@@ -68,7 +71,7 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 	}
 	ch := make(chan opened, 1)
 	go func() { ch <- open() }()
-	if h.gpu.losses == 0 {
+	if gpuLosses == 0 {
 		select {
 		case r := <-ch:
 			done(r.g, r.err)
@@ -93,8 +96,8 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 // goneGPU runs after a device was lost, by err, and reports whether another
 // one will be opened.
 func (h *Host) goneGPU(err error) bool {
-	h.gpu.losses++
-	if h.gpu.losses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
+	gpuLosses++
+	if gpuLosses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
 		return false
 	}
 	time.AfterFunc(gpuReopen, func() { h.tree.enqueue(update{post: h.openGPU}) })
