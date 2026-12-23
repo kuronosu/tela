@@ -239,6 +239,26 @@ func TestPagesRemadeInVain(t *testing.T) {
 		t.Errorf("while it panics: %s\n%s", got, said.String())
 	}
 	fails.Store(false)
+
+	// So many are being made that there is no place for one more.
+	if n := len(s.pages.slots); n != 0 {
+		t.Errorf("%d pages are being made", n)
+	}
+	for range maxPages {
+		s.pages.slots <- struct{}{}
+	}
+	if got := again(90 * time.Minute); got != first {
+		t.Errorf("without a place: %s", got)
+	}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest("GET", "/?new", nil))
+	if c := w.Header().Get("Cache-Control"); w.Code != 503 || strings.Contains(c, "public") {
+		t.Errorf("a new page without a place: %d, %s", w.Code, c)
+	}
+	for range maxPages {
+		<-s.pages.slots
+	}
+
 	if got := again(90 * time.Minute); got != first {
 		t.Errorf("until it is made: %s", got)
 	}
