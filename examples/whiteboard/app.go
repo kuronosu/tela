@@ -1,0 +1,65 @@
+// Whiteboard is a shared whiteboard: notes, pen strokes, shapes, arrows and
+// text on a board without edges, where everyone who has the link sees the
+// others draw. One package main runs in a browser with its server and in a
+// desktop window. See README.md.
+//
+// This file is the app. item.go and doc.go are what a board has and how it
+// changes, on both sides; api.go says what crosses between them. client.go is
+// the board as a screen uses it, with its undo and its connection. server.go,
+// room.go and store.go are what only the server has: who may do what, the open
+// boards, and their files.
+package main
+
+import (
+	"log"
+	"os"
+	"strings"
+
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/fonts/inter"
+	"github.com/kuronosu/tela/router"
+	"github.com/kuronosu/tela/web"
+)
+
+// App is the app. Each route is also a page that the server makes.
+var App = tela.App{
+	Title:       "Whiteboard",
+	Description: "A whiteboard for everyone who has its link.",
+	Width:       1280,
+	Height:      800,
+	RootClass:   "bg-background text-foreground",
+	Fonts:       []tela.Font{inter.Sans},
+	Root:        router.Router{Children: routes},
+}
+
+var routes = router.Routes(
+	router.Route{Path: "/", Element: tela.C(start)},
+	router.Route{Path: "/b/:id", Element: tela.C(boardPage)},
+	router.Route{Path: "*", Element: tela.C(nowhere)},
+)
+
+// atExit saves the boards. The server's files set it.
+var atExit = func() {}
+
+// main runs the app in the browser; the server, in the program that "tela build
+// -web" makes or with the argument serve; and otherwise a window. A window
+// works alone, unless it is given the address of a server or the link of a
+// board:
+//
+//	whiteboard https://whiteboard.example.com
+//	whiteboard https://whiteboard.example.com/b/JBSWY3DPEHPK3PXPJBSWY3DPEH
+func main() {
+	app := App
+	// An argument that is no command and no flag is that address.
+	if len(os.Args) > 1 && os.Args[1] != "serve" && !strings.HasPrefix(os.Args[1], "-") {
+		server, board, linked := strings.Cut(os.Args[1], "/b/")
+		if err := web.SetServer(server); err != nil {
+			log.Fatal(err)
+		}
+		if linked {
+			app.Root = router.Router{Initial: "/b/" + board, Children: routes}
+		}
+	}
+	web.Main(app)
+	atExit()
+}
