@@ -10,7 +10,8 @@ import (
 // an A element, so it is a "link" for the accessibility tree and the
 // pointer shows the hand over it, and a tab stop with a focus ring (the
 // current text color; add focus-visible: classes in Class for another).
-// Its Href is the resolved path, and it is the current page
+// Its Href is the resolved path, in a browser with the base path of the site
+// before it, and it is the current page
 // (aria-current="page") when that is the location's path.
 //
 //	router.Link{To: "/notes/3", Class: "underline", Children: h.Text("Groceries")}
@@ -48,7 +49,7 @@ func (l Link) Build() tela.Node {
 	if target.Path == nav.loc.Path {
 		current = "page"
 	}
-	return h.A(h.Href(target.String()), h.TabIndex(0), h.Class(linkClass, l.Class), h.AriaCurrent(current),
+	return h.A(h.Href(nav.addr.href(target)), h.TabIndex(0), h.Class(linkClass, l.Class), h.AriaCurrent(current),
 		h.OnClick(activate),
 		h.OnKeyDown(func(e tela.KeyboardEvent) {
 			if e.Key == tela.KeyEnter && !e.Repeat && !e.Ctrl && !e.Alt && !e.Meta {
