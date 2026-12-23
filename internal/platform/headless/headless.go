@@ -117,6 +117,13 @@
 // bridge could not apply; updates sent while it is not are counted
 // (AccessIgnored).
 //
+// # Platform contract v21
+//
+// With Options.History the backend has the history of a page
+// (platform.HistoryBackend): a fake browser records the entries the app
+// pushes (Backend.FakeHistory, History.Entries), and Back, Forward and Visit
+// are the user's.
+//
 // # Concurrency
 //
 // All state is guarded by one mutex, and the handler is never called with it
@@ -197,6 +204,10 @@ type Options struct {
 	// monitors are known: positions are kept as given. Positions given
 	// to SetPosition later are never moved.
 	Screens []image.Rectangle
+	// History gives the backend a history (platform.HistoryBackend), as a
+	// page in a browser has, that starts at this location ("/notes/3").
+	// Empty: none, as on a desktop.
+	History string
 }
 
 // Backend is the headless backend. Create it with New.
@@ -222,6 +233,7 @@ type Backend struct {
 	active   bool          // a Run, Step or Drain is executing
 	created  int           // windows created, for restore tokens
 	desktop  desktopState
+	history  *History // nil without Options.History
 }
 
 var _ platform.Backend = (*Backend)(nil)
@@ -262,6 +274,9 @@ func New(opts Options) *Backend {
 		Refresh:  func(w *Window) time.Duration { return w.refresh },
 		Lock:     &b.mu,
 	})
+	if opts.History != "" {
+		b.history = newHistory(b, opts.History)
+	}
 	return b
 }
 

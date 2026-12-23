@@ -31,18 +31,19 @@ func (u *unhandled[E]) add(cur *Ref[func(E) bool]) func() {
 }
 
 // run calls the listeners with e until one reports it used it, as handlers
-// of tree t run (handlerDepth).
-func (u *unhandled[E]) run(t *Tree, e E) {
+// of tree t run (handlerDepth), and reports whether one did.
+func (u *unhandled[E]) run(t *Tree, e E) bool {
 	if len(u.list) == 0 {
-		return
+		return false
 	}
 	t.handlerDepth++
 	defer func() { t.handlerDepth-- }()
 	for _, l := range slices.Clone(u.list) {
 		if !l.stopped && l.f(e) {
-			return
+			return true
 		}
 	}
+	return false
 }
 
 // UseUnhandledKeyDown calls f, on the UI thread, with each keydown of the
@@ -83,8 +84,9 @@ func UseUnhandledMouseButton(f func(MouseButton) bool) {
 	UseMount(func() func() { return w.t.unhandledButtons.add(cur) })
 }
 
-// unhandledKey gives keydown e to the window's unhandled-key listeners.
-func (t *Tree) unhandledKey(e KeyboardEvent) { t.unhandledKeys.run(t, e) }
+// unhandledKey gives keydown e to the window's unhandled-key listeners, and
+// reports whether one used it.
+func (t *Tree) unhandledKey(e KeyboardEvent) bool { return t.unhandledKeys.run(t, e) }
 
 // isSideButton reports whether b is the mouse's back or forward button.
 func isSideButton(b MouseButton) bool { return b == MouseButtonBack || b == MouseButtonForward }

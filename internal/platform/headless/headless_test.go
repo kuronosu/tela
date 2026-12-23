@@ -726,7 +726,7 @@ func TestRunRealTimePacing(t *testing.T) {
 func TestConformance(t *testing.T) {
 	platformtest.Run(t, platformtest.Config{
 		New: func(*testing.T) platform.Backend {
-			return New(Options{RealTime: true, FrameInterval: time.Millisecond})
+			return New(Options{RealTime: true, FrameInterval: time.Millisecond, History: "/"})
 		},
 	})
 }

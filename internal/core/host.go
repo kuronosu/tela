@@ -243,6 +243,8 @@ type Host struct {
 	quitters []*requestListener[QuitRequestEvent]
 	// ended: Run's loop is over, the backend must not be called.
 	ended bool
+	// used is what InputUsed reports.
+	used bool
 	// firstDone: the functions of OnFirstCommit ran (logtee.go).
 	firstDone bool
 	// serial counts the windows opened (UseID prefixes of their trees).
@@ -343,6 +345,9 @@ func NewHost(b platform.Backend, opts Options) (*Host, error) {
 	if len(spec.Icon) > 0 {
 		win.SetIcon(spec.Icon)
 	}
+	if l, ok := win.(tabLeaver); ok {
+		t.tabLeaves = l.TabLeaves()
+	}
 	t.Mount(opts.Root)
 	t.windowStateValue()
 	// The first frame follows the window's first ConfigureEvent.
@@ -405,7 +410,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		}
 		return
 	case platform.NotificationEvent, platform.TrayEvent, platform.ShortcutEvent, platform.ShortcutStatusEvent, platform.LaunchEvent,
-		platform.AppMenuEvent, platform.MediaSessionEvent:
+		platform.AppMenuEvent, platform.MediaSessionEvent, platform.HistoryEvent:
 		h.appEvent(e) // package desktop's listeners (desktop.go)
 		return
 	case platform.QuitRequestedEvent:
@@ -487,6 +492,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 			return
 		}
 		t.HandlePointer(e)
+		h.used = t.inputUsed
 		h.updateCursor(v)
 		h.syncTextInput(v)
 		h.armTimer()
@@ -508,6 +514,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 			return
 		}
 		t.HandleScroll(e)
+		h.used = t.inputUsed
 		h.updateCursor(v)
 		h.armTimer()
 	case platform.KeyEvent:
@@ -515,6 +522,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 			return
 		}
 		t.HandleKey(e)
+		h.used = t.inputUsed
 		h.updateCursor(v)
 		h.syncTextInput(v)
 		h.armTimer()
