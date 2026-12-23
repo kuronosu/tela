@@ -39,6 +39,11 @@ type Site struct {
 	// and empty for one that follows the system's.
 	Scheme string
 	Icons  []Icon
+	// Fonts are the font files beside the program (Fonts), and FirstFont
+	// the name of the one that the page asks for while the program loads:
+	// that of the app's first text.
+	Fonts     []Font
+	FirstFont string
 	// NoFiles leaves out the file system that Go's os package calls
 	// (files.js, 3 KB compressed), for a program that uses no files.
 	NoFiles bool
@@ -128,7 +133,11 @@ func (s Site) Page(p Program) ([]byte, error) {
 	var exec, loader []byte
 	if p.Name != "" {
 		var err error
-		if loader, err = configure(loaderJS, map[string]any{"wasm": p.Name, "z": copies, "size": p.Size, "title": s.Title}); err != nil {
+		config := map[string]any{"wasm": p.Name, "z": copies, "size": p.Size, "title": s.Title}
+		if len(s.Fonts) > 0 {
+			config["fonts"], config["font"] = s.fontNames(), s.FirstFont
+		}
+		if loader, err = configure(loaderJS, config); err != nil {
 			return nil, err
 		}
 		exec = stripJS(s.WasmExec)

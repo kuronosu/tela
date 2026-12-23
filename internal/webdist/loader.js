@@ -3,7 +3,8 @@
 // the page is parsed, and says so when the program cannot load or ends.
 //
 // CONFIG: wasm, the program's file; z, its precompressed copies as
-// [extension, DecompressionStream format]; size, its bytes; title.
+// [extension, DecompressionStream format]; size, its bytes; title; fonts, the
+// font files by family; font, the one to fetch at once.
 ((cfg) => {
 	const d = document;
 	const dev = window.telaDev; // tela dev -web's script (dev.js)
@@ -106,10 +107,10 @@
 		}
 	};
 
-	// open returns the program's bytes. A host that does not compress it is
-	// asked for a compressed copy, which the page unpacks.
-	const open = async () => {
-		const r = await find();
+	// open returns the bytes of path from r, the host's answer. A host that
+	// does not compress it is asked for a compressed copy, which the page
+	// unpacks.
+	const open = async (path, r) => {
 		if (!r || encoded(r)) return r;
 		for (const [ext, format] of cfg.z) {
 			let unpack;
@@ -119,15 +120,35 @@
 				continue;
 			}
 			r.body.cancel();
-			const z = await get(cfg.wasm + ext);
+			const z = await get(path + ext);
 			if (z) return encoded(z) ? z : new Response(z.body.pipeThrough(unpack));
-			return get(cfg.wasm);
+			return get(path);
 		}
 		return r;
 	};
 
+	// The fonts of the page, which internal/core fetches as text needs them:
+	// get answers null when the host has no such file.
+	const fonts = cfg.fonts || {};
+	const font = async (path) => {
+		const r = await get(path);
+		const ours = Object.values(fonts).flat().includes(path);
+		return (await (ours ? open(path, r) : r))?.arrayBuffer();
+	};
+	let first; // the download of cfg.font, begun before the program runs
+	window.telaFonts = {
+		files: fonts,
+		get(path) {
+			const p = path == cfg.font && first || font(path);
+			if (p == first) first = null;
+			return p;
+		},
+	};
+
 	const run = async () => {
-		const r = await open();
+		const found = await find();
+		if (found && cfg.font) (first = font(cfg.font)).catch(() => {}); // the program sees why
+		const r = await open(cfg.wasm, found);
 		if (!r) {
 			// An old page in a cache names a program that a new version
 			// replaced: a reload brings the new page.
@@ -158,12 +179,14 @@
 		await parsed;
 		await kept;
 		// The first frame sizes the canvas: the bar, under it, is done.
+		const app = d.getElementById('tela');
 		const seen = new MutationObserver(() => {
+			if (!app.querySelector('canvas')?.style.width) return;
 			seen.disconnect();
 			performance.mark('tela-frame');
 			requestAnimationFrame(() => bar.remove());
 		});
-		seen.observe(d.getElementById('tela'), { attributes: true, childList: true, subtree: true });
+		seen.observe(app, { attributes: true, childList: true, subtree: true });
 		go.run(instance);
 	};
 

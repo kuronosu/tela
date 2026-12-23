@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strings"
 	"sync"
 )
 
@@ -33,6 +34,10 @@ type Report struct {
 	Raw, Gzip, Brotli int64  // Brotli is 0 without a brotli command
 	PageRaw, PageGzip int64
 	Reused            bool // the program and its copies were there already
+
+	// Font is the site's FirstFont, empty without one.
+	Font                          string
+	FontRaw, FontGzip, FontBrotli int64
 }
 
 // Write writes the site of the program wasm into the folder dir. It creates
@@ -52,37 +57,31 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		p.Copies = []string{".br", ".gz"}
 	}
 
-	// The compressed copies take most of the time of a build: those of the
-	// same program are kept.
-	r.Reused = true
-	if st, err := os.Stat(path); err != nil || st.Size() != r.Raw {
-		r.Reused = false
-		if err := writeFile(path, wasm); err != nil {
+	var wg sync.WaitGroup
+	errs := make([]error, 1+len(s.Fonts))
+	wg.Go(func() { r.Gzip, r.Brotli, r.Reused, errs[0] = writeCopies(path, wasm, brotli) })
+	defer wg.Wait() // after an error below
+	keep := []string{name}
+	for i, f := range s.Fonts {
+		local, err := filepath.Localize(f.Name)
+		if err != nil {
+			return r, fmt.Errorf("font file %q: %v", f.Name, err)
+		}
+		full := filepath.Join(dir, local)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return r, err
 		}
-	}
-	var wg sync.WaitGroup
-	errs := make([]error, len(p.Copies))
-	for i, ext := range p.Copies {
-		if st, err := os.Stat(path + ext); err == nil && st.Size() > 0 && r.Reused {
-			continue
-		}
-		r.Reused = false
 		wg.Go(func() {
-			if ext == ".gz" {
-				errs[i] = writeFile(path+ext, Gzip(wasm))
-			} else {
-				errs[i] = compressBrotli(brotli, path)
+			gz, br, _, err := writeCopies(full, f.Data, brotli)
+			if errs[1+i] = err; err == nil && f.Name == s.FirstFont {
+				r.Font, r.FontRaw, r.FontGzip, r.FontBrotli = f.Name, int64(len(f.Data)), gz, br
 			}
 		})
+		keep = append(keep, filepath.Base(full))
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
 		return r, err
-	}
-	r.Gzip = fileSize(path + ".gz")
-	if brotli != "" {
-		r.Brotli = fileSize(path + ".br")
 	}
 
 	page, err := s.Page(p)
@@ -100,22 +99,77 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		}
 	}
 	// The former programs go last: until here the old page still worked.
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	if err := removeOld(dir, programFile, keep); err != nil {
 		return r, err
 	}
-	keep := []string{name}
-	for _, ext := range p.Copies {
-		keep = append(keep, name+ext)
+	return r, removeOld(filepath.Join(dir, fontDir), fontFile, keep)
+}
+
+// removeOld removes the files of dir whose names match pattern and that are
+// neither those of keep nor their copies.
+func removeOld(dir string, pattern *regexp.Regexp, keep []string) error {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
 	}
 	for _, e := range entries {
-		if programFile.MatchString(e.Name()) && !slices.Contains(keep, e.Name()) {
+		name := strings.TrimSuffix(strings.TrimSuffix(e.Name(), ".br"), ".gz")
+		if pattern.MatchString(e.Name()) && !slices.Contains(keep, name) {
 			if err := os.Remove(filepath.Join(dir, e.Name())); err != nil {
-				return r, err
+				return err
 			}
 		}
 	}
-	return r, nil
+	return nil
+}
+
+// writeCopies writes a file and its compressed copies and returns their
+// sizes. Compressing takes most of the time of a build: the copies of a file
+// that did not change are kept (reused, when nothing was written).
+func writeCopies(path string, data []byte, brotli string) (gz, br int64, reused bool, err error) {
+	reused = true
+	old, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(old, data) {
+		reused = false
+		if err := writeFile(path, data); err != nil {
+			return 0, 0, false, err
+		}
+	}
+	var wg sync.WaitGroup
+	var errs [2]error
+	copies := [2]string{".gz", ".br"}
+	kept := reused
+	for i, ext := range copies {
+		if ext == ".br" && brotli == "" {
+			continue
+		}
+		if kept && fileSize(path+ext) > 0 {
+			continue
+		}
+		reused = false
+		wg.Go(func() {
+			if ext == ".gz" {
+				errs[i] = writeFile(path+ext, Gzip(data))
+			} else {
+				errs[i] = compressBrotli(brotli, path)
+			}
+		})
+	}
+	wg.Wait()
+	if err := errors.Join(errs[:]...); err != nil {
+		return 0, 0, false, err
+	}
+	if brotli == "" {
+		// A copy of an earlier build may be of other bytes.
+		if err := os.Remove(path + ".br"); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return 0, 0, false, err
+		}
+		return fileSize(path + ".gz"), 0, reused, nil
+	}
+	return fileSize(path + ".gz"), fileSize(path + ".br"), reused, nil
 }
 
 // writeFile writes a file whole or not at all, and not again when it has

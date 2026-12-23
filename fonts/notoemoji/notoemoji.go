@@ -21,10 +21,5 @@
 // Copyright 2022 Google Inc. (https://github.com/googlefonts/noto-emoji).
 package notoemoji
 
-import (
-	"github.com/kuronosu/tela"
-	asset "github.com/kuronosu/tela/internal/assets/fonts/notocoloremoji"
-)
-
 // Emoji is Noto Color Emoji as the emoji family.
-var Emoji = tela.FontData(asset.Family, asset.Data).Emoji()
+var Emoji = font.Emoji()

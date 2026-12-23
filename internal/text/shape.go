@@ -210,6 +210,10 @@ func (l *Layout) shape() {
 		cs := candOf(i)
 		fruns = cs.itemize(pt.runes, i, j, segs, scripts[i], scope, fruns[:0])
 		for _, fr := range fruns {
+			if fr.waiting {
+				l.emptyRun(int32(fr.Start), int32(fr.End), levels[i], si, segs, true)
+				continue
+			}
 			l.shapeRun(fr.Face, int32(fr.Start), int32(fr.End), levels[i], scripts[i], si, segs)
 		}
 		i = j
@@ -248,7 +252,11 @@ func (l *Layout) special(kind runKind, i int, level uint8, si *styleInfo, adv fl
 // line-height: normal).
 func (l *Layout) runMetrics(r *run) {
 	if r.kind == runText {
-		m := faceMetrics(r.face)
+		f := r.face
+		if f == nil {
+			f = l.sinfo[l.clusters[r.c0].style].face // text whose font is still to come (emptyRun)
+		}
+		m := faceMetrics(f)
 		r.ascent, r.descent, r.gap = l.qround(m.Ascent, r.size), l.qround(m.Descent, r.size), l.qround(m.LineGap, r.size)
 		return
 	}
@@ -263,7 +271,7 @@ func (l *Layout) runMetrics(r *run) {
 // clusters and its glyphs. shapeMu must be held.
 func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Script, si *styleInfo, segs []uint8) {
 	if f == nil {
-		l.emptyRun(r0, r1, level, si, segs)
+		l.emptyRun(r0, r1, level, si, segs, false)
 		return
 	}
 	shapeCalls.Add(1)
@@ -399,13 +407,14 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 // no font at all: one cluster per grapheme cluster (on source character
 // boundaries, as shapeRun merges them), no glyphs, no advance (no letter-
 // or word-spacing either: the text takes no space), and the metrics of
-// noFontMetrics.
-func (l *Layout) emptyRun(r0, r1 int32, level uint8, si *styleInfo, segs []uint8) {
+// noFontMetrics. While the font of the run is still to come (waiting,
+// remote.go) the clusters take about the space it will give them, with the
+// metrics of the style's font when that is here.
+func (l *Layout) emptyRun(r0, r1 int32, level uint8, si *styleInfo, segs []uint8, waiting bool) {
 	pt := &l.text
 	ri := int32(len(l.runs))
 	g := int32(len(l.glyphs))
-	rn := run{kind: runText, level: level, size: si.size, r0: r0, r1: r1, box: -1, lang: si.lang,
-		ascent: l.qround(noFontMetrics.Ascent, si.size), descent: l.qround(noFontMetrics.Descent, si.size)}
+	rn := run{kind: runText, level: level, size: si.size, r0: r0, r1: r1, box: -1, lang: si.lang}
 	c0 := int32(len(l.clusters))
 	for p := r0; p < r1; {
 		q := p + 1
@@ -420,11 +429,15 @@ func (l *Layout) emptyRun(r0, r1 int32, level uint8, si *styleInfo, segs []uint8
 		}
 		cl := cluster{r0: p, r1: q, g0: g, g1: g, run: ri, style: pt.style[p], graph: graph}
 		cl.flags = clusterFlags(pt.runes[p:q])
+		if waiting && cl.flags&cfInvisible == 0 {
+			cl.adv = waitingAdvance(pt.runes[p:q])*si.size + l.styles[cl.style].LetterSpacing
+		}
 		l.clusters = append(l.clusters, cl)
 		p = q
 	}
 	rn.c0, rn.c1 = c0, int32(len(l.clusters))
 	l.runs = append(l.runs, rn)
+	l.runMetrics(&l.runs[ri])
 }
 
 // clusterFlags classifies the runes of a cluster.

@@ -65,6 +65,13 @@ type FontSource struct {
 	// drops the family. Sources whose Load returns the same slices share
 	// their parse.
 	Load func() ([][]byte, error)
+	// Remote are files that arrive later (remote.go), in place of Data and
+	// Load: each is fetched when text first needs it.
+	Remote []*RemoteFile
+	// Covers reports whether a family of Remote files draws r, as known
+	// before they are here: they are not fetched for other characters. nil
+	// means every character.
+	Covers func(r rune) bool
 	// Generics are the generic family names the family stands for
 	// ("sans-serif", "system-ui", "ui-sans-serif", "monospace", "emoji"...):
 	// AddSource appends the family to the list of each one (as
@@ -292,6 +299,17 @@ func (ff *fontFiles) err() error {
 // when text needs its family, so nil can also mean not read yet. The
 // errors of files are those of every source over them.
 func (s *FontSource) Err() error {
+	var errs []error
+	for _, r := range s.Remote {
+		if _, f, err := r.current(); err != nil {
+			errs = append(errs, err)
+		} else if f != nil {
+			errs = append(errs, f.err())
+		}
+	}
+	if err := errors.Join(errs...); err != nil {
+		return err
+	}
 	if err := s.loadErr.Load(); err != nil {
 		return *err
 	}
@@ -306,9 +324,12 @@ func (s *FontSource) Err() error {
 // ones that could be parsed, in file order, with the errors of the others.
 func (s *FontSource) Typefaces() ([]*Typeface, error) {
 	var out []*Typeface
-	for _, f := range s.fontsOf(nil) {
-		if tf := f.typeface(nil); tf != nil {
-			out = append(out, tf)
+	files, _ := s.filesOf(StyleNormal, nil)
+	for _, ff := range files {
+		for _, f := range ff.fontsOf(nil) {
+			if tf := f.typeface(nil); tf != nil {
+				out = append(out, tf)
+			}
 		}
 	}
 	return out, s.Err()
@@ -334,31 +355,33 @@ func (s *FontSource) parsedFonts() int {
 // a family's parsed typefaces and the fonts of its sources, parsing the
 // selected source font on first use. A font that cannot be parsed is left
 // out and matching runs again over the others; nil means none is usable.
-func matchSources(faces []*Typeface, srcs []*FontSource, q Query, log Logger) *Typeface {
+// waiting says that a file that q needs is still to come (remote.go).
+func matchSources(faces []*Typeface, srcs []*FontSource, q Query, log Logger) (tf *Typeface, waiting bool) {
 	if len(srcs) == 0 {
-		return matchFace(faces, q)
+		return matchFace(faces, q), false
 	}
 	set := append([]*Typeface(nil), faces...)
 	owners := make([]*sourceFont, len(set), len(set)+4)
 	var seen []*fontFiles
 	for _, s := range srcs {
-		fonts := s.fontsOf(log)
-		if ff := s.files.Load(); ff != nil {
+		files, wait := s.filesOf(q.Style, log)
+		waiting = waiting || wait
+		for _, ff := range files {
 			if slices.Contains(seen, ff) {
 				continue // another source over the same files: another role of the family
 			}
 			seen = append(seen, ff)
-		}
-		for _, f := range fonts {
-			if f.parsed.Load() {
-				if f.tf == nil {
-					continue
+			for _, f := range ff.fontsOf(log) {
+				if f.parsed.Load() {
+					if f.tf == nil {
+						continue
+					}
+					set = append(set, f.tf) // the parsed typeface: same matching properties as the stub
+				} else {
+					set = append(set, f.stub)
 				}
-				set = append(set, f.tf) // the parsed typeface: same matching properties as the stub
-			} else {
-				set = append(set, f.stub)
+				owners = append(owners, f)
 			}
-			owners = append(owners, f)
 		}
 	}
 	for len(set) > 0 {
@@ -369,15 +392,15 @@ func matchSources(faces []*Typeface, srcs []*FontSource, q Query, log Logger) *T
 		}
 		f := owners[i]
 		if f == nil {
-			return best // a parsed typeface of the family
+			return best, waiting // a parsed typeface of the family
 		}
 		if tf := f.typeface(log); tf != nil {
-			return tf
+			return tf, waiting
 		}
 		set = append(set[:i], set[i+1:]...)
 		owners = append(owners[:i], owners[i+1:]...)
 	}
-	return nil
+	return nil, waiting
 }
 
 // describeTypeface reads what font matching needs of the font that src

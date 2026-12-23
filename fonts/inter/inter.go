@@ -21,10 +21,5 @@
 // The Inter Project Authors (https://github.com/rsms/inter).
 package inter
 
-import (
-	"github.com/kuronosu/tela"
-	asset "github.com/kuronosu/tela/internal/assets/fonts/inter"
-)
-
 // Sans is Inter, upright and italic, as the sans-serif family.
-var Sans = tela.FontData(asset.Family, asset.Upright, asset.Italic).Sans()
+var Sans = font.Sans()

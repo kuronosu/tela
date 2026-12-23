@@ -96,8 +96,10 @@ func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (we
 	if err != nil {
 		return s, fmt.Errorf("go env GOROOT: %v", err)
 	}
-	s.WasmExec, err = webdist.WasmExec(strings.TrimSpace(string(root)))
-	return s, err
+	if s.WasmExec, err = webdist.WasmExec(strings.TrimSpace(string(root))); err != nil {
+		return s, err
+	}
+	return s, webFonts(&s, t)
 }
 
 // webIcons are the icon source, when it is an SVG, and the PNG sizes that
@@ -210,8 +212,15 @@ func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir strin
 	for _, i := range site.Icons {
 		files[i.Name] = i.Data
 	}
+	for _, f := range site.Fonts {
+		files[f.Name] = f.Data
+	}
 	for name, data := range files {
-		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
 			return err
 		}
 	}
@@ -314,7 +323,7 @@ func usesFiles(t *buildTarget) bool {
 // sizeReport is the table of what a visitor downloads.
 func sizeReport(r webdist.Report) string {
 	var b strings.Builder
-	row := func(name, raw, gz, br string) { fmt.Fprintf(&b, "%-22s %10s %10s %10s\n", name, raw, gz, br) }
+	row := func(name, raw, gz, br string) { fmt.Fprintf(&b, "%-28s %10s %10s %10s\n", name, raw, gz, br) }
 	row("", "raw", "gzip", "brotli")
 	br := "-"
 	if r.Brotli > 0 {
@@ -322,6 +331,13 @@ func sizeReport(r webdist.Report) string {
 	}
 	row(r.Program, byteSize(r.Raw), byteSize(r.Gzip), br)
 	row(webdist.PageName, byteSize(r.PageRaw), byteSize(r.PageGzip), "-")
+	if r.Font != "" {
+		br := "-"
+		if r.FontBrotli > 0 {
+			br = byteSize(r.FontBrotli)
+		}
+		row(r.Font, byteSize(r.FontRaw), byteSize(r.FontGzip), br)
+	}
 	return b.String()
 }
 

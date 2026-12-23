@@ -8,7 +8,9 @@ import (
 )
 
 func TestDialogOptions(t *testing.T) {
-	filter := func(patterns ...string) platform.FileFilter { return platform.FileFilter{Name: "x", Patterns: patterns} }
+	filter := func(patterns ...string) platform.FileFilter {
+		return platform.FileFilter{Name: "x", Patterns: patterns}
+	}
 	for _, tc := range []struct {
 		filters      []platform.FileFilter
 		name         string

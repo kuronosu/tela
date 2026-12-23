@@ -18,6 +18,8 @@ var types = map[string]string{
 	".json": "application/json",
 	".png":  "image/png",
 	".svg":  "image/svg+xml",
+	".ttf":  "font/ttf",
+	".otf":  "font/otf",
 	".wasm": "application/wasm",
 
 	".webmanifest": "application/manifest+json",
@@ -65,7 +67,7 @@ func serveFile(w http.ResponseWriter, r *http.Request, dir, name string) bool {
 	if t := types[path.Ext(name)]; t != "" {
 		h.Set("Content-Type", t)
 	}
-	if programFile.MatchString(path.Base(name)) {
+	if b := path.Base(name); programFile.MatchString(b) || fontFile.MatchString(b) {
 		h.Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		h.Set("Cache-Control", "no-cache")

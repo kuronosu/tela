@@ -137,6 +137,44 @@ func TestUsesFiles(t *testing.T) {
 	}
 }
 
+func TestWebFonts(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("plain.go", "package main\nimport \"github.com/kuronosu/tela\"\nvar x = tela.App{}\n")
+	write("fonts.go", `package main
+import "github.com/kuronosu/tela"
+var x = tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/missing.ttf", "../out.ttf", "https://example.com/a.ttf").Serif()
+`)
+	write("fonts/Lora.ttf", "lora")
+	for file, want := range map[string]struct {
+		first string
+		own   []string
+	}{"plain.go": {"fonts/inter.", nil}, "fonts.go": {"", []string{"fonts/Lora.ttf"}}} {
+		var s webdist.Site
+		p := listedPackage{ImportPath: "app", Dir: dir, GoFiles: []string{file}, Imports: []string{telaImportPath}}
+		if err := webFonts(&s, &buildTarget{pkg: p}); err != nil {
+			t.Fatal(err)
+		}
+		var own []string
+		for _, f := range s.Fonts {
+			if f.Family == "" {
+				own = append(own, f.Name)
+			}
+		}
+		if !strings.HasPrefix(s.FirstFont, want.first) || (want.first == "") != (s.FirstFont == "") || !slices.Equal(own, want.own) {
+			t.Errorf("%s: the first font is %q and the app's %q, want %q and %q", file, s.FirstFont, own, want.first, want.own)
+		}
+	}
+}
+
 func TestByteSize(t *testing.T) {
 	for n, want := range map[int64]string{12: "12 B", 6100: "6.1 kB", 23671022: "23.67 MB"} {
 		if got := byteSize(n); got != want {

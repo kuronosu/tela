@@ -11,6 +11,8 @@ import (
 type Run struct {
 	Start, End int // rune indices, End exclusive
 	Face       *Face
+
+	waiting bool // no face, but one that is still to come may draw it (remote.go)
 }
 
 // Itemize splits text[start:end] into runs that each use one face, for
@@ -82,21 +84,19 @@ func (c *Collection) Itemize(text []rune, start, end int, q Query, size float32,
 // own, as Itemize does.
 func (cs *candidates) itemize(text []rune, start, end int, segs []uint8, script language.Script, scope *paraScope, out []Run) []Run {
 	var cur *Face
-	started := false
+	started, waits := false, false
 	runStart := start
 	add := func(c0, c1 int) {
 		cluster := text[c0:c1]
-		var f *Face
-		if cur != nil && keepsFace(cluster) {
-			f = cur
-		} else {
-			f = cs.resolve(cluster, script, scope)
+		f, w := cur, waits
+		if cur == nil || !keepsFace(cluster) {
+			f, w = cs.resolve(cluster, script, scope)
 		}
-		if !started || f != cur {
+		if !started || f != cur || w != waits {
 			if started {
-				out = append(out, Run{runStart, c0, cur})
+				out = append(out, Run{runStart, c0, cur, waits})
 			}
-			cur, runStart, started = f, c0, true
+			cur, waits, runStart, started = f, w, c0, true
 		}
 	}
 	if segs != nil && segs[start]&segGrapheme != 0 {
@@ -118,7 +118,7 @@ func (cs *candidates) itemize(text []rune, start, end int, segs []uint8, script 
 		}
 	}
 	if started {
-		out = append(out, Run{runStart, end, cur})
+		out = append(out, Run{runStart, end, cur, waits})
 	}
 	return out
 }
@@ -217,8 +217,9 @@ func covers(f *Face, cluster []rune) bool {
 }
 
 // resolve picks the face of one cluster, or nil when the collection has no
-// font at all.
-func (cs *candidates) resolve(cluster []rune, script language.Script, scope *paraScope) *Face {
+// font at all, or none yet: waiting then says that a font that may draw the
+// cluster is still to come.
+func (cs *candidates) resolve(cluster []rune, script language.Script, scope *paraScope) (face *Face, waiting bool) {
 	pres := clusterPresentation(cluster)
 	sc := clusterScript(cluster, script)
 
@@ -232,39 +233,43 @@ func (cs *candidates) resolve(cluster []rune, script language.Script, scope *par
 			accept = func(f *Face) bool { return !f.tf.IsColor() && ok(f) }
 		}
 		if pres == presEmoji {
-			if f := cs.first(cs.emojiSlots(), accept); f != nil {
+			if f := cs.first(cs.emojiSlots(), cluster, &waiting, accept); f != nil {
 				return f
 			}
 		}
-		if f := cs.first(cs.primary, accept); f != nil {
+		if f := cs.first(cs.primary, cluster, &waiting, accept); f != nil {
 			return f
 		}
-		if f := cs.first(cs.scriptSlots(sc), accept); f != nil {
+		if f := cs.first(cs.scriptSlots(sc), cluster, &waiting, accept); f != nil {
 			return f
 		}
-		return cs.first(cs.rest, accept)
+		return cs.first(cs.rest, cluster, &waiting, accept)
 	}
 	if f := try(func(f *Face) bool { return covers(f, cluster) }); f != nil {
-		return f
+		return f, false
 	}
 	// The registered fonts cannot draw the cluster: the system fonts, when
 	// enabled, come last (sysfonts.go).
 	if f := cs.system(cluster, sc, pres == presText, scope); f != nil {
-		return f
+		return f, false
 	}
 	if pres == presText {
 		// No text font has it: a color font is better than nothing.
 		pres = presDefault
 		if f := try(func(f *Face) bool { return covers(f, cluster) }); f != nil {
-			return f
+			return f, false
 		}
+	}
+	if waiting {
+		return nil, true
 	}
 	first := cluster[0]
 	if f := try(func(f *Face) bool { return f.HasRune(first) }); f != nil {
-		return f
+		return f, false
 	}
 	if f := try(func(*Face) bool { return true }); f != nil {
-		return f
+		return f, false
 	}
-	return cs.defaultFace()
+	face = cs.defaultFace()
+	return face, face == nil && cs.defWait
 }

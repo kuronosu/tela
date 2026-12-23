@@ -73,8 +73,8 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// TestLoaderSize keeps the loader under 2.25 KB compressed, the page with it
-// and its style under 3.2, and the file system of the programs that use files
+// TestLoaderSize keeps the loader under 2.5 KB compressed, the page with it
+// and its style under 3.4, and the file system of the programs that use files
 // under 4: every visit pays for them before the program.
 func TestLoaderSize(t *testing.T) {
 	loader := len(Gzip(stripJS([]byte(loaderJS))))
@@ -85,8 +85,8 @@ func TestLoaderSize(t *testing.T) {
 	}
 	page := len(Gzip(b))
 	t.Logf("loader %d bytes, page %d, files.js %d", loader, page, files)
-	if loader > 2304 || page > 3200 || files > 4096 {
-		t.Errorf("compressed, the loader is %d bytes (at most 2304), the page without wasm_exec.js %d (at most 3200) and files.js %d (at most 4096)", loader, page, files)
+	if loader > 2560 || page > 3400 || files > 4096 {
+		t.Errorf("compressed, the loader is %d bytes (at most 2560), the page without wasm_exec.js %d (at most 3400) and files.js %d (at most 4096)", loader, page, files)
 	}
 }
 
@@ -165,6 +165,55 @@ func TestWrite(t *testing.T) {
 	want := []string{"404.html", r.Program, r.Program + ".gz", "icon.svg", "index.html", "manifest.webmanifest", "robots.txt"}
 	if got := names(t, dir); !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)
+	}
+}
+
+// Tela's fonts are beside the program under names that change with them, and
+// the app's own under theirs.
+func TestWriteFonts(t *testing.T) {
+	dir := t.TempDir()
+	s := Site{Title: "App", FirstFont: "fonts/inter.0123456789ab.ttf", Fonts: []Font{
+		{"Inter", "fonts/inter.0123456789ab.ttf", []byte("inter")}, {"", "fonts/Mine.ttf", []byte("mine")},
+	}}
+	if err := os.MkdirAll(filepath.Join(dir, "fonts"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []string{"inter.ba9876543210.ttf", "inter.ba9876543210.ttf.gz", "Other.ttf"} {
+		if err := os.WriteFile(filepath.Join(dir, "fonts", old), []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := s.Write(dir, []byte("program"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Font != s.FirstFont || r.FontRaw != 5 || r.FontGzip == 0 {
+		t.Errorf("the report has %+v", r)
+	}
+	want := []string{"Mine.ttf", "Mine.ttf.gz", "Other.ttf", "inter.0123456789ab.ttf", "inter.0123456789ab.ttf.gz"}
+	if got := names(t, filepath.Join(dir, "fonts")); !slices.Equal(got, want) {
+		t.Errorf("fonts %v, want %v", got, want)
+	}
+	page, err := os.ReadFile(filepath.Join(dir, PageName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"font":"fonts/inter.0123456789ab.ttf"`, `"fonts":{"":["fonts/Mine.ttf"],"Inter":["fonts/inter.0123456789ab.ttf"]}`} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	for path, cache := range map[string]string{"/fonts/inter.0123456789ab.ttf": "immutable", "/fonts/Mine.ttf": "no-cache"} {
+		w := httptest.NewRecorder()
+		Files(dir).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if h := w.Result().Header; h.Get("Content-Type") != "font/ttf" || !strings.Contains(h.Get("Cache-Control"), cache) {
+			t.Errorf("%s: %v", path, h)
+		}
+	}
+	for _, f := range Fonts() {
+		if !fontFile.MatchString(filepath.Base(f.Name)) {
+			t.Errorf("%s is not a name that a later build replaces", f.Name)
+		}
 	}
 }
 

@@ -109,6 +109,7 @@ type Collection struct {
 	cache    map[string]*candidates
 	sys      *systemFonts // nil unless EnableSystemFonts was called
 	log      Logger       // nil: diagnostics are discarded
+	arrived  func()       // OnFontsArrived
 
 	noFont         atomic.Pointer[func()]
 	noFontReported atomic.Bool
@@ -197,8 +198,11 @@ func (c *Collection) AddSource(src *FontSource) error {
 		return errors.New("text: AddSource(nil)")
 	case normalizeFamily(src.Family) == "":
 		return errors.New("text: a FontSource needs a Family name")
-	case len(src.Data) == 0 && src.Load == nil:
+	case len(src.Data) == 0 && src.Load == nil && len(src.Remote) == 0:
 		return errors.New("text: the FontSource of " + src.Family + " has neither Data nor Load")
+	}
+	for _, r := range src.Remote {
+		r.watch(c)
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -294,14 +298,15 @@ type famRef struct {
 }
 
 // typeface returns the typeface of the family that CSS matching selects
-// for q, parsing it on first use, or nil when the family has none usable.
-func (r *famRef) typeface(q Query, log Logger) *Typeface {
+// for q, parsing it on first use, or nil when the family has none usable,
+// and whether a file of the family is still to come (remote.go).
+func (r *famRef) typeface(q Query, log Logger) (tf *Typeface, waiting bool) {
 	if r.sys != nil {
 		f := r.sys.familyByKey(r.key[1:], q)
 		if f == nil {
-			return nil
+			return nil, false
 		}
-		return f.faces[0]
+		return f.faces[0], false
 	}
 	return matchSources(r.faces, r.srcs, q, log)
 }
@@ -319,6 +324,9 @@ type famSlot struct {
 	alts []famRef
 	once sync.Once
 	face *Face
+	// waiting: a file of the family is still to come (remote.go). Its
+	// arrival drops the slot, with every resolved query.
+	waiting bool
 }
 
 // get returns the face of the slot for the query of cs, or nil when no
@@ -326,7 +334,9 @@ type famSlot struct {
 func (s *famSlot) get(cs *candidates) *Face {
 	s.once.Do(func() {
 		for i := range s.alts {
-			if tf := s.alts[i].typeface(cs.q, cs.log); tf != nil {
+			tf, waiting := s.alts[i].typeface(cs.q, cs.log)
+			s.waiting = s.waiting || waiting
+			if tf != nil {
 				s.face = instance(tf, cs.q, cs.size)
 				return
 			}
@@ -450,7 +460,7 @@ func (c *Collection) Match(familyName string, q Query) *Typeface {
 	c.mu.RUnlock()
 	for _, s := range slots {
 		for i := range s.alts {
-			if tf := s.alts[i].typeface(q, log); tf != nil {
+			if tf, _ := s.alts[i].typeface(q, log); tf != nil {
 				return tf
 			}
 		}
@@ -641,6 +651,7 @@ type candidates struct {
 
 	defOnce sync.Once
 	def     *Face
+	defWait bool // def is nil, or a stand-in, for a family still to come
 	sysOnce sync.Once
 	sysDef  *Face
 }
@@ -762,29 +773,44 @@ func (cs *candidates) scriptList(script language.Script) []*famSlot {
 	return l
 }
 
-// first returns the first face of slots that ok accepts.
-func (cs *candidates) first(slots []*famSlot, ok func(*Face) bool) *Face {
+// first returns the first face of slots that ok accepts for cluster. A
+// family that would be fetched (remote.go) is asked for only when it may
+// draw the cluster and nothing before it is on its way; *waiting is set
+// when one is.
+func (cs *candidates) first(slots []*famSlot, cluster []rune, waiting *bool, ok func(*Face) bool) *Face {
 	for _, s := range slots {
-		if f := s.get(cs); f != nil && ok(f) {
+		if s.lacks(cluster) || *waiting && s.idle() {
+			continue
+		}
+		f := s.get(cs)
+		if f != nil && ok(f) {
 			return f
 		}
+		*waiting = *waiting || s.waiting
 	}
 	return nil
 }
 
 // defaultFace is the face of Face and the last resort of Itemize: the
 // first requested family that can be used, else the first registered one,
-// else the system's default.
+// else the system's default. Of the families that would be fetched
+// (remote.go) it asks for one at a time, and one at hand stands in for it.
 func (cs *candidates) defaultFace() *Face {
 	cs.defOnce.Do(func() {
-		always := func(*Face) bool { return true }
-		if cs.def = cs.first(cs.primary, always); cs.def == nil {
-			if cs.def = cs.first(cs.rest, always); cs.def == nil {
-				cs.def = cs.systemDefault()
+		for _, slots := range [][]*famSlot{cs.primary, cs.rest} {
+			for _, s := range slots {
+				if cs.defWait && s.idle() {
+					continue
+				}
+				if cs.def = s.get(cs); cs.def != nil {
+					return
+				}
+				cs.defWait = cs.defWait || s.waiting
 			}
 		}
+		cs.def = cs.systemDefault()
 	})
-	if cs.def == nil {
+	if cs.def == nil && !cs.defWait {
 		cs.c.reportNoFont()
 	}
 	return cs.def

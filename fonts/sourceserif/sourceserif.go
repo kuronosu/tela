@@ -19,10 +19,5 @@
 // (https://github.com/adobe-fonts/source-serif).
 package sourceserif
 
-import (
-	"github.com/kuronosu/tela"
-	asset "github.com/kuronosu/tela/internal/assets/fonts/sourceserif4"
-)
-
 // Serif is Source Serif 4, upright and italic, as the serif family.
-var Serif = tela.FontData(asset.Family, asset.Upright, asset.Italic).Serif()
+var Serif = font.Serif()

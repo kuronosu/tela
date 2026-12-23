@@ -20,10 +20,5 @@
 // Copyright 2022 The Noto Project Authors (https://github.com/notofonts/arabic).
 package notoarabic
 
-import (
-	"github.com/kuronosu/tela"
-	asset "github.com/kuronosu/tela/internal/assets/fonts/notosansarabic"
-)
-
 // Arabic is Noto Sans Arabic as the fallback of the Arab script.
-var Arabic = tela.FontData(asset.Family, asset.Data).Scripts("Arab")
+var Arabic = font.Scripts("Arab")

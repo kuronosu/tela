@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"sync"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/text"
@@ -21,7 +22,9 @@ const NoFontMessage = `tela: no font is installed and the app embeds none, so te
 // per process. systemFontsErr is why the system fonts could not be
 // enabled (under go test, ADR-035); the collection is then empty.
 var systemFonts = sync.OnceValues(func() (*text.Collection, error) {
-	return text.NewSystemCollection(text.SystemFontOptions{})
+	c, err := text.NewSystemCollection(text.SystemFontOptions{})
+	addWebFonts(c) // in a browser
+	return c, err
 })
 
 // defaultFonts returns the fonts of a tree without Config.Fonts: a new
@@ -72,6 +75,49 @@ func (h *Host) setDesktopFonts(s platform.SystemSettings) {
 			v.tree.reshapeText()
 		}
 	}
+}
+
+// fontHold is how long a window's first frame waits for the font files its
+// text asked for (text.RemoteFile): a page shows the text once, in its
+// fonts, unless the network is slow.
+const fontHold = time.Second
+
+// watchFonts lays the text of the windows out again when a font file it
+// asked for arrives.
+func (h *Host) watchFonts() {
+	c := h.tree.fonts
+	if !c.HasRemoteFonts() {
+		return
+	}
+	c.OnFontsArrived(func() {
+		h.tree.enqueue(update{post: func() {
+			for _, v := range h.views {
+				if v.tree.fonts == c {
+					v.tree.reshapeText()
+					v.win.RequestFrame()
+				}
+			}
+		}})
+	})
+}
+
+// awaitsFonts reports whether the first frame of v waits for its fonts.
+func (h *Host) awaitsFonts(v *winView) bool {
+	if v.presents > 0 || v.fontsLate || !v.tree.fonts.WaitingForFonts() {
+		return false
+	}
+	if !v.fontsAwaited {
+		v.fontsAwaited = true
+		time.AfterFunc(fontHold, func() {
+			h.tree.enqueue(update{post: func() {
+				v.fontsLate = true
+				if v.presents == 0 {
+					v.win.RequestFrame()
+				}
+			}})
+		})
+	}
+	return true
 }
 
 // reportFonts makes c report to w: err (why the system fonts are off), the
