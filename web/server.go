@@ -191,7 +191,7 @@ func (h *handler) serveFunc(w http.ResponseWriter, r *http.Request, name string)
 		writeError(w, 0, Errorf(Unimplemented, "this server has no function %q; the client may be of another version", name))
 		return
 	}
-	run := d.handler.Load()
+	run := d.guarded()
 	if run == nil {
 		if _, seen := h.missing.LoadOrStore(name, true); !seen {
 			slog.Error("web: " + name + " was called and has no handler in this program: link the file that calls its Handle")
@@ -213,10 +213,10 @@ func (h *handler) serveFunc(w http.ResponseWriter, r *http.Request, name string)
 	}}
 	ctx := withExchange(r.Context(), x)
 	if d.kind == kindStream {
-		serveStream(ctx, w, r, d, *run, x, body)
+		serveStream(ctx, w, r, d, run, x, body)
 		return
 	}
-	out, err := d.invoke(ctx, *run, body, nil)
+	out, err := d.invoke(ctx, run, body, nil)
 	if err != nil {
 		var e *Error
 		if errors.As(err, &e) { // else the client left

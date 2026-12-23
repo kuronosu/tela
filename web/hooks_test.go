@@ -583,3 +583,34 @@ func signInForm() tela.Node {
 		Button(OnClick(func() { in.Mutate("Ana") }), Text("Sign in")),
 		Button(OnClick(func() { out.Mutate(web.None{}) }), Text("Sign out")))
 }
+
+// A component listens to a stream while it is mounted; one that stays open does
+// not keep the app from settling.
+func TestStreamInAComponent(t *testing.T) {
+	listener := func() tela.Node {
+		n, setN := tela.UseState(0)
+		tela.UseGo(func(ctx context.Context) {
+			for _, err := range countTo.Call(ctx, ask{"waits", 3}, web.Reconnect(nil)) {
+				if err == nil {
+					setN.Update(func(n int) int { return n + 1 })
+				}
+			}
+		}, tela.Once)
+		return Textf("%d events", n)
+	}
+	app := telatest.MountFunc(t, func() tela.Node {
+		open, setOpen := tela.UseState(true)
+		return Div(If(open, tela.C(listener)), Button(OnClick(tela.Toggle(setOpen)), Text("Toggle")))
+	})
+	app.ExpectText("3 events")
+	app.ExpectIdle()
+	before := left.Load()
+	app.Click(telatest.ByRole("button", "Toggle"))
+	for range 200 {
+		if left.Load() > before {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Error("the handler goes on without its listener")
+}

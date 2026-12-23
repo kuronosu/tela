@@ -17,6 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/telatest"
 	"github.com/kuronosu/tela/web"
 )
 
@@ -442,6 +445,16 @@ func init() {
 	guardedForgets.Handle(h)
 }
 
+var guardedDrops = web.Query[string, string]("guarded.drops")
+
+func init() {
+	web.Use("guarded.drops", func(ctx context.Context, _ string, next func(context.Context) error) error {
+		_ = next(ctx)
+		return nil
+	})
+	guardedDrops.Handle(func(context.Context, string) (string, error) { return "", web.NotFound })
+}
+
 var guardedForgets = web.Query[string, string]("guarded.forgets")
 
 func TestUse(t *testing.T) {
@@ -452,11 +465,28 @@ func TestUse(t *testing.T) {
 		if _, err := guardedSecret.Call(t.Context(), ""); !errors.Is(err, web.Unauthorized) || err.Error() != "sign in to call guarded.secret" {
 			t.Error(err)
 		}
+		if _, err := guardedDrops.Call(t.Context(), ""); !errors.Is(err, web.NotFound) {
+			t.Error(err)
+		}
 		logs()
 		if _, err := guardedForgets.Call(t.Context(), ""); !errors.Is(err, web.Internal) || !strings.Contains(logs(), "without calling next") {
 			t.Error(err)
 		}
 	})
+}
+
+// A fake answers in place of the server, middleware included.
+func TestUseIsNotAroundAFake(t *testing.T) {
+	var got string
+	var err error
+	app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
+		call := web.UseMutation(guardedSecret)
+		return Button(Text("Call"), OnClick(func() { call.Mutate("a", func(s string, e error) { got, err = s, e }) }))
+	}), guardedSecret.Fake(func(_ context.Context, s string) (string, error) { return s + " fake", nil })))
+	app.Click(telatest.ByRole("button", "Call"))
+	if got != "a fake" || err != nil {
+		t.Errorf("%q, %v", got, err)
+	}
 }
 
 func TestSetServer(t *testing.T) {

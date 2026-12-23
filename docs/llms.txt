@@ -235,7 +235,7 @@ func TestCounterLike(t *testing.T) {
 
 ## Recipes
 
-Recipes sit beside this file in `llms/`: `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read one when your task touches its area. `https://telaui.dev/llms-full.txt` is this file and every recipe in one.
+Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all.
 
 - [kit](llms/kit.md): the fields of every kit component, forms with errors, radio cards, selects, dialogs, menus, tables, toasts, calendars, customizing its look.
 - [settings-screen](llms/settings-screen.md): a whole settings screen to copy: sidebar, switch rows, radio cards, select, Save with a toast.
@@ -245,6 +245,7 @@ Recipes sit beside this file in `llms/`: `https://telaui.dev/llms/<name>.md`, or
 - [audio](llms/audio.md): `UsePlayer`, formats, media keys, synthesis, recording, devices, testing.
 - [video](llms/video.md): `UsePlayer`, codecs, sync, tests.
 - [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
+- [web](llms/web.md): client and server, queries, streams, sign-in.
 - [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparency, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
 - [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, links and file types, secrets, trash, native menus, system contrast, text scale.
 - [testing](llms/testing.md): `telatest` in full: locators, expectations, goldens, the clock, modifiers, idle checks, audits.

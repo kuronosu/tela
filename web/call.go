@@ -77,11 +77,11 @@ func (d *decl) target(app *appState) (run runner, base string, err error) {
 	if s := server.Load(); s != nil {
 		return nil, s.base, nil
 	}
-	if r := d.handler.Load(); r != nil {
+	if r := d.guarded(); r != nil {
 		if d.maxRequest > 0 {
-			return d.limited(*r), "", nil
+			r = d.limited(r)
 		}
-		return *r, "", nil
+		return r, "", nil
 	}
 	if InBrowser {
 		base, err = pageBase()
@@ -104,8 +104,41 @@ func (d *decl) tooLarge() *Error {
 	return Errorf(TooLarge, "the request of %s is over its limit of %d bytes (web.MaxRequest)", d.name, d.maxRequest)
 }
 
-// invoke runs r with the function's middleware and time limit, in this program,
-// for a call in process and for a server alike. Its error is an *Error.
+// guarded returns the function's handler inside its middleware, nil when this
+// program does not have it. Nothing else reads the handler, so that no way to it
+// goes around Use.
+func (d *decl) guarded() runner {
+	h := d.handler.Load()
+	if h == nil {
+		return nil
+	}
+	ms := middlewareOf(d.name)
+	if len(ms) == 0 {
+		return *h
+	}
+	return func(ctx context.Context, body []byte, send func([]byte) error) (out []byte, err error) {
+		called, failed := false, error(nil)
+		next := func(ctx context.Context) error {
+			called = true
+			out, failed = (*h)(ctx, body, send)
+			return failed
+		}
+		for _, m := range ms {
+			inner := next
+			next = func(ctx context.Context) error { return m(ctx, d.name, inner) }
+		}
+		if err := next(ctx); err != nil {
+			return nil, err
+		}
+		if !called {
+			return nil, errors.New("a middleware of web.Use returned nil without calling next; return an error, such as web.Unauthorized, for what must not go on")
+		}
+		return out, failed // a middleware that drops the error has no result to give
+	}
+}
+
+// invoke runs r, a handler or a fake, with the function's time limit, for a call
+// in process and for a server alike. Its error is an *Error.
 func (d *decl) invoke(ctx context.Context, r runner, body []byte, send func([]byte) error) (out []byte, err error) {
 	if d.timeout > 0 && d.kind != kindStream {
 		var cancel context.CancelFunc
@@ -117,19 +150,8 @@ func (d *decl) invoke(ctx context.Context, r runner, body []byte, send func([]by
 			out, err = nil, internal(d.name, "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
 		}
 	}()
-	called := false
-	next := func(ctx context.Context) (err error) {
-		called = true
-		out, err = r(ctx, body, send)
-		return err
-	}
-	for _, m := range middlewareOf(d.name) {
-		inner := next
-		next = func(ctx context.Context) error { return m(ctx, d.name, inner) }
-	}
-	switch err := next(ctx); {
-	case err == nil && !called:
-		return nil, internal(d.name, "error", "a middleware of web.Use returned nil without calling next; return an error, such as web.Unauthorized, for what must not go on")
+	out, err = r(ctx, body, send)
+	switch {
 	case err == nil:
 		return out, nil
 	case errors.Is(err, errLeft), errors.Is(err, context.Canceled) && ctx.Err() != nil:

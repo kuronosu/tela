@@ -54,6 +54,7 @@ var recipeMaxBytes = map[string]int{
 	"styling":             11_000,
 	"testing":             7_500,
 	"video":               5_000,
+	"web":                 8_500,
 	"windows":             16_000,
 }
 
