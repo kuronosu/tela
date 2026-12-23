@@ -244,6 +244,44 @@ func TestLivePointer(t *testing.T) {
 	a.expect("wheels.join()", "false")
 }
 
+// launchEmbedded opens the app in a page with other content above it.
+func launchEmbedded(t *testing.T, o chromium.Options, head string, height int) app {
+	t.Helper()
+	files, index := sitePage(t, testApp(t), head, fmt.Sprintf(`<p style="height:60px;margin:0">text of the page around the app</p><div id="tela" style="height:%dpx"></div><p style="height:2000px">more</p>`, height), `["app"]`)
+	p := chromium.Launch(t, o)
+	p.Open(chromium.Serve(t, files, index))
+	a := app{Page: p, t: t}
+	a.ready()
+	return a
+}
+
+// A press in the app's own title bar is over wherever its button goes up,
+// also outside the app, and also when the page never hears of it.
+func TestLiveCaptionReleasedOutside(t *testing.T) {
+	for name, head := range map[string]string{
+		"captured": "",
+		"unknown":  "<script>Element.prototype.setPointerCapture = () => { throw new Error('no') }</script>",
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := launchEmbedded(t, chromium.Options{}, head, 500)
+			x, y := a.at("caption")
+			px, py := a.at("pad")
+			a.Move(x, y)
+			a.Down(x, y, "left")
+			a.Move(x, 40)
+			a.Move(x, 20)
+			a.Up(x, 20, "left")
+			a.log()
+			a.Click(px, py)
+			if got := a.log(); len(got) != 2 || !strings.HasPrefix(got[0], "down mouse 1") || !strings.HasPrefix(got[1], "up mouse 1") {
+				t.Errorf("a click after it is %q", got)
+			}
+			a.click("Count 0")
+			a.expect("state.count", "1")
+		})
+	}
+}
+
 func TestLiveKeysAndText(t *testing.T) {
 	a := launchApp(t, chromium.Options{}, "/")
 	a.click("name")

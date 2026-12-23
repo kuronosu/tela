@@ -14,8 +14,10 @@ type pointers struct {
 	// pointerdown for the first only, and pointermove for the others.
 	buttons map[int]platform.Buttons
 	shown   platform.Cursor
-	// caption is a press in a caption or resize region: the frame's.
+	// caption is a press in a caption or resize region, by the pointer
+	// captionID: the frame's.
 	caption   bool
+	captionID int
 	captionAt platform.Point
 	sideUsed  bool
 }
@@ -53,7 +55,7 @@ func (w *Window) listenPointer() {
 	p.ls.on(c, "pointercancel", func(e js.Value) {
 		delete(p.buttons, e.Get("pointerId").Int())
 		w.f.end()
-		if p.caption {
+		if p.captionOf(e) {
 			p.caption = false
 			return
 		}
@@ -128,9 +130,17 @@ func (w *Window) pointer(e js.Value, a platform.PointerAction, b platform.Pointe
 	w.b.loop.QueuePointer(w, ev)
 }
 
+// captionOf reports whether e's pointer has a press in a caption region.
+func (p *pointers) captionOf(e js.Value) bool {
+	return p.caption && p.captionID == e.Get("pointerId").Int()
+}
+
 func (w *Window) pointerDown(e js.Value) {
 	p := &w.ptr
 	id := e.Get("pointerId").Int()
+	if p.captionOf(e) {
+		w.endCaption()
+	}
 	btn, held := domButton(e.Get("button").Int()), domButtons(e)
 	at := eventPoint(e, "offsetX", "offsetY")
 	w.takeFocus()
@@ -147,11 +157,14 @@ func (w *Window) pointerDown(e js.Value) {
 
 func (w *Window) pointerMove(e js.Value) {
 	p := &w.ptr
-	if p.caption {
-		w.f.dragTo(e)
-		return
-	}
 	id, held := e.Get("pointerId").Int(), domButtons(e)
+	if p.captionOf(e) {
+		if held != 0 {
+			w.f.dragTo(e)
+			return
+		}
+		w.endCaption()
+	}
 	was := p.buttons[id]
 	if was == held {
 		if held == 0 {
@@ -180,7 +193,7 @@ func (w *Window) pointerMove(e js.Value) {
 func (w *Window) pointerUp(e js.Value) {
 	p := &w.ptr
 	id := e.Get("pointerId").Int()
-	if p.caption {
+	if p.captionOf(e) {
 		p.caption = false
 		at := eventPoint(e, "offsetX", "offsetY")
 		if w.f != nil {
@@ -215,7 +228,9 @@ func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerB
 	if edge == 0 && kind != platform.HitCaption || edge != 0 && btn != platform.ButtonPrimary {
 		return false
 	}
-	p.caption, p.captionAt = true, at
+	p.caption, p.captionID, p.captionAt = true, e.Get("pointerId").Int(), at
+	// So that the release is known wherever it is.
+	_ = try(func() { w.pad.Call("setPointerCapture", p.captionID) })
 	if btn != platform.ButtonPrimary {
 		return true
 	}
@@ -230,6 +245,12 @@ func (w *Window) framePress(e js.Value, at platform.Point, btn platform.PointerB
 	}
 	w.f.startDrag(e, w.pad, edge)
 	return true
+}
+
+// endCaption forgets a press in a caption region whose release never came.
+func (w *Window) endCaption() {
+	w.ptr.caption = false
+	w.f.end()
 }
 
 // resizeEdge returns the edge a press at p resizes, 0 for none: the band of

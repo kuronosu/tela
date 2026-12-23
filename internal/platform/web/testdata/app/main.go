@@ -110,7 +110,8 @@ func app() tela.Node {
 		tela.C(controls), tela.C(fields),
 		Div(Class("flex flex-row gap-3"), tela.C(pad), tela.C(list)),
 		tela.C(routes),
-		Div(Class("mt-auto flex justify-end"), Button(Class("size-6 bg-rose-300"), AriaLabel("corner"))))}
+		Div(Class("mt-auto flex justify-end"), Div(Class("h-6 w-40 bg-slate-100"), WindowDrag(), Role("img"), AriaLabel("caption")),
+			Button(Class("size-6 bg-rose-300"), AriaLabel("corner"))))}
 }
 
 func main() {
