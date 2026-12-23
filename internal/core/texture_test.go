@@ -1510,7 +1510,8 @@ func TestTextureNextFrame(t *testing.T) {
 		defer tex.mu.Unlock()
 		return len(tex.waiters) == 2
 	})
-	x.drain()
+	// A call asks for a frame just after it is among the waiters.
+	waitFor(t, "a frame for both", func() bool { x.drain(); return len(l1.frames) == 1 && len(l2.frames) == 1 })
 	f1, f2 := <-l1.frames, <-l2.frames
 	if f1 != f2 {
 		t.Errorf("two callers got %v and %v", f1, f2)
