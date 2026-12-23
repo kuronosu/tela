@@ -26,7 +26,8 @@ func cursorCorpus(t testing.TB) []namedLayout {
 	ls := inter16
 	ls.LetterSpacing = 2
 	rtl := ParagraphStyle{Direction: DirectionRTL}
-	preWrap := ParagraphStyle{WhiteSpace: WhiteSpacePreWrap}
+	preWrap := ParagraphStyle{WhiteSpace: WhiteSpacePreWrap, FinalLine: true}
+	static := ParagraphStyle{WhiteSpace: WhiteSpacePreWrap}
 	bidi := "The price is 120 دولار أمريكي (about 3 items) and مرحبا 2024 بكم done."
 	bidiRTL := "مرحبا بكم في Tela version 2.0 مع 15 ميزة (جديدة) اليوم."
 	add("latin", latinText, ParagraphStyle{}, inter16, 200)
@@ -56,6 +57,8 @@ func cursorCorpus(t testing.TB) []namedLayout {
 	add("empty-rtl", "", rtl, inter16, 100)
 	add("trailing-newline", "ab\n", preWrap, inter16, 100)
 	add("newlines", "\n\na\n\n", preWrap, inter16, 100)
+	add("static-trailing-newline", "ab\n", static, inter16, 100)
+	add("static-newlines", "\n\na\n\n", static, inter16, 100)
 	add("narrow", "Supercalifragilistic expialidocious", ParagraphStyle{OverflowWrap: OverflowWrapBreakWord}, inter16, 40)
 	// Inline boxes, alone between wraps too.
 	for _, w := range []float32{inf32, 45, 30} {

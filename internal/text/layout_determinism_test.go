@@ -106,7 +106,7 @@ func rawShapingDigest(t testing.TB) uint64 {
 }
 
 const (
-	wantLayoutDigest     uint64 = 0xc14955264514c21e
+	wantLayoutDigest     uint64 = 0x5c3256161eccb6aa
 	wantRawShapingDigest uint64 = 0x18ac1e3cbb92b19b
 )
 

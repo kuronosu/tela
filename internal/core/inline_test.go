@@ -236,3 +236,44 @@ func TestInspectInlineFragments(t *testing.T) {
 		}
 	}
 }
+
+// TestFieldLines checks the height of lines with a field: as high as an h-9
+// field alone, and of three lines when a w-full field breaks the text around
+// it, whatever room its own width would leave. The heights are Chromium's
+// (TestConformForms of internal/webhtml).
+func TestFieldLines(t *testing.T) {
+	field := func() Node { return input(Class("w-full h-9 border px-3")) }
+	root := div(Class("w-[380px]"),
+		div(Key("lone"), field()),
+		p(Key("text"), Text("For "), field(), Text(" people")),
+	)
+	tr := newTestTree(t, 400, 300, root, nil)
+	tr.Frame()
+	for key, want := range map[string]float32{"lone": 36, "text": 84} {
+		if h := keyed(tr, key).box.ld.Layout().Size.H; h != want {
+			t.Errorf("%s: %g high, want %g", key, h, want)
+		}
+	}
+}
+
+// TestTextWiderThanBox checks that text with a word wider than its box has
+// the height of the lines it paints: "and/or a" fits beside no URL at the
+// width of the box, though it would at the width of the URL.
+func TestTextWiderThanBox(t *testing.T) {
+	const url = "https://example.com/a/long/path"
+	root := div(Class("w-[400px] text-sm"),
+		p(Key("block"), Class("w-20"), Text(url+" and/or a note")),
+		p(Key("spans"), Class("w-20"), Text(url), span(Text(" and/or a")), Text(" note")),
+		div(Class("flex flex-col items-start"), p(Key("bubble"), Class("max-w-20"), Text(url+" and/or a note"))),
+		div(Class("relative"), p(Key("abs"), Class("absolute max-w-20"), Text(url+" and/or a note"))),
+	)
+	tr := newTestTree(t, 400, 300, root, nil)
+	tr.Frame()
+	for _, key := range []string{"block", "spans", "bubble", "abs"} {
+		b := keyed(tr, key).box
+		b.para.prepare(tr, b.ld.Layout().Size.W)
+		if n, h := b.para.lay.NumLines(), b.ld.Layout().Size.H; n != 3 || h != 60 {
+			t.Errorf("%s: %d lines, %g high, want 3 and 60", key, n, h)
+		}
+	}
+}

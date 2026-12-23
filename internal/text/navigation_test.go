@@ -81,7 +81,7 @@ func TestVisualRoundTrip(t *testing.T) {
 		"latin": true, "latin-justify": true, "latin-center": true, "arabic": true, "arabic-justify": true,
 		"cjk": true, "ligature": true, "pre-wrap": true, "pre-wrap-rtl": true,
 		"collapse": true, "pre-line": true, "tabs": true, "letter-spacing": true, "narrow": true,
-		"trailing-newline": true, "newlines": true, "empty": true, "empty-rtl": true,
+		"trailing-newline": true, "newlines": true, "static-trailing-newline": true, "static-newlines": true, "empty": true, "empty-rtl": true,
 	}
 	for _, nl := range cursorCorpus(t) {
 		if !pure[nl.name] {
@@ -89,7 +89,7 @@ func TestVisualRoundTrip(t *testing.T) {
 		}
 		l := nl.l
 		for _, c := range positions(l) {
-			if ci := l.ClusterAt(c.Offset - 1); c.Offset > 0 && l.removedSpace(int32(ci)) {
+			if ci := l.ClusterAt(c.Offset - 1); c.Offset > 0 && l.noStopAfter(int32(ci)) {
 				continue // not a stop: after white space removed at a line end
 			}
 			for _, m := range [][2]Movement{{MoveRight, MoveLeft}, {MoveLeft, MoveRight}} {
@@ -132,6 +132,19 @@ func TestMoveLogical(t *testing.T) {
 	l = simple(t, "ab ", ParagraphStyle{}, inter16, inf32)
 	eqCursors(t, "final collapsed space", walk(l, cur(0), MoveForward), []Cursor{cur(1), cur(2)})
 	eqCursors(t, "final collapsed space back", walk(l, cur(3), MoveBackward), []Cursor{cur(1), cur(0)})
+	// Nor is the end after a final newline that has no line after it.
+	for _, s := range []string{"\n", "ab\n", "ab\n\n"} {
+		static := simple(t, s, ParagraphStyle{WhiteSpace: WhiteSpacePre}, inter16, inf32)
+		want := []Cursor{cur(1), cur(2), cur(3)}[:len(s)-1]
+		eqCursors(t, "final newline", walk(static, cur(0), MoveForward), want)
+		eqCursors(t, "final newline visually", walk(static, cur(0), MoveRight), want)
+		if c := static.HitTest(1000, 1000); c != cur(len(s)-1) {
+			t.Errorf("HitTest after the end of %q: %v", s, c)
+		}
+		if got := static.SelectedText(static.SelectAll()); got != s {
+			t.Errorf("SelectAll of %q: %q", s, got)
+		}
+	}
 	// Hidden text is skipped.
 	l = simple(t, "Hello wonderful world", ParagraphStyle{WhiteSpace: WhiteSpaceNowrap, TextOverflow: TextOverflowEllipsis}, inter16, 60)
 	eqCursors(t, "hidden", walk(l, cur(5), MoveForward), []Cursor{up(6), cur(21)})
@@ -385,7 +398,7 @@ func TestSelectAtPoint(t *testing.T) {
 	if got := l.SelectedText(l.SelectParagraphAt(5, 30)); got != "first paragraph wraps here\n" {
 		t.Errorf("SelectParagraphAt: %q", got)
 	}
-	last := l.Line(l.NumLines() - 2)
+	last := l.Line(l.NumLines() - 1)
 	if got := l.SelectedText(l.SelectParagraphAt(5, last.Top+5)); got != "second\n" {
 		t.Errorf("second paragraph: %q", got)
 	}

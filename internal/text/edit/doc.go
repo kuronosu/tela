@@ -32,9 +32,10 @@
 // The editor does not lay out text. Commands that need geometry (moving
 // by character on screen, by word, by line, vertically and by page,
 // pointer commands, and deletion by word or line) take the *text.Layout
-// of Display, laid out and broken into lines as it is shown; every other
-// command ignores the layout and may be given nil (CommandKind.NeedsLayout
-// tells which). The caller keeps one layout per editor and rebuilds it
+// of Display, laid out and broken into lines as it is shown, with
+// text.ParagraphStyle.FinalLine, so that the caret has a line after a
+// newline that ends the text; every other command ignores the layout and
+// may be given nil (CommandKind.NeedsLayout tells which). The caller keeps one layout per editor and rebuilds it
 // only when Editor.DisplayVersion changed (or its style or width did):
 // cursor movements never change the display, so they never reshape. A
 // layout built from another string is a programming error and panics.

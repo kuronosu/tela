@@ -95,9 +95,8 @@ func (l *Layout) stopCursor(li int, e *velem, s int32) (Cursor, bool) {
 	case j <= 0:
 		return l.slotCursor(e.ci, 0, Downstream), true
 	case j >= e.g:
-		if l.removedSpace(e.ci) {
-			// No caret stop follows white space removed at the end of a
-			// line (Chromium: the caret goes before it).
+		if l.noStopAfter(e.ci) {
+			// The caret goes before it, as in Chromium.
 			return Cursor{}, false
 		}
 		return l.slotCursor(e.ci+1, 0, Upstream), true

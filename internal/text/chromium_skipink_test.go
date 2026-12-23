@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,20 +35,28 @@ type skipInkCell struct {
 	thick      float32 // 0: auto
 	css        string  // the decoration in CSS
 	underlined bool
+	offset     string // text-underline-offset in px, "" for auto
 }
 
 var skipInkCells = []skipInkCell{
-	{"gyp jq", 8, 4, 14, DecorationUnderline, 0, "underline", true},
-	{"gyp jq", 8, 30, 24, DecorationUnderline, 0, "underline", true},
-	{"gyp jq", 8, 70, 40, DecorationUnderline, 0, "underline", true},
-	{"gyp jq", 168, 4, 14, DecorationUnderline, 3, "underline; text-decoration-thickness: 3px", true},
-	{"gyp jq", 168, 30, 24, DecorationUnderline, 2, "underline; text-decoration-thickness: 2px", true},
-	{"Ågyp", 168, 70, 40, DecorationOverline, 0, "overline", false},
-	{"Typography", 8, 124, 18, DecorationUnderline, 0, "underline", true},
-	{"quick jumping", 168, 124, 18, DecorationUnderline, 0, "underline", true},
+	{"gyp jq", 8, 4, 14, DecorationUnderline, 0, "underline", true, ""},
+	{"gyp jq", 8, 30, 24, DecorationUnderline, 0, "underline", true, ""},
+	{"gyp jq", 8, 70, 40, DecorationUnderline, 0, "underline", true, ""},
+	{"gyp jq", 168, 4, 14, DecorationUnderline, 3, "underline; text-decoration-thickness: 3px", true, ""},
+	{"gyp jq", 168, 30, 24, DecorationUnderline, 2, "underline; text-decoration-thickness: 2px", true, ""},
+	{"Ågyp", 168, 70, 40, DecorationOverline, 0, "overline", false, ""},
+	{"Typography", 8, 124, 18, DecorationUnderline, 0, "underline", true, ""},
+	{"quick jumping", 168, 124, 18, DecorationUnderline, 0, "underline", true, ""},
+	// text-underline-offset: from the baseline, without the gap of auto.
+	{"gyp jq", 8, 164, 14, DecorationUnderline, 0, "underline; text-underline-offset: 4px", true, "4"},
+	{"gyp jq", 168, 164, 14, DecorationUnderline, 0, "underline; text-underline-offset: 0px", true, "0"},
+	{"gyp jq", 8, 196, 24, DecorationUnderline, 3, "underline; text-decoration-thickness: 3px; text-underline-offset: 1.5px", true, "1.5"},
+	{"gyp jq", 168, 196, 24, DecorationUnderline, 0, "underline; text-underline-offset: 8px", true, "8"},
+	{"quick jumping", 8, 240, 18, DecorationUnderline, 0, "underline; text-underline-offset: -4px", true, "-4"},
+	{"Typography", 168, 240, 18, DecorationUnderline, 2, "underline; text-decoration-thickness: 2px; text-underline-offset: 0.4px", true, "0.4"},
 }
 
-const skipInkW, skipInkH = 320, 156
+const skipInkW, skipInkH = 320, 276
 
 func skipInkHTML() string {
 	var b strings.Builder
@@ -71,6 +80,13 @@ func skipInkRender(t testing.TB, k float32) (*image.RGBA, []int) {
 	for _, c := range skipInkCells {
 		st := TextStyle{Families: []string{"Inter"}, Size: c.size, Weight: 400, Paint: gfx.Black,
 			Decoration: TextDecoration{Lines: c.lines, Thickness: c.thick}}
+		if c.offset != "" {
+			o, err := strconv.ParseFloat(c.offset, 32)
+			if err != nil {
+				t.Fatal(err)
+			}
+			st.Decoration.Offset, st.Decoration.OffsetSet = float32(o), true
+		}
 		l := NewLayout(layoutCollection(t), &Paragraph{Text: c.text, Style: ParagraphStyle{WhiteSpace: WhiteSpaceNowrap}, Default: st, Scale: k})
 		l.BreakLines(float32(math.Inf(1)))
 		l.PaintScaled(b, gfx.Pt(c.x, c.y), k)

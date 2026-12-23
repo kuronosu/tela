@@ -301,6 +301,15 @@ func (l *Layout) setupInlines(p *Paragraph, tags []int32) {
 				l.ext[d.c1-1] += d.eIn
 			}
 		}
+		// After a forced break that ends the text, an empty inline with
+		// edges makes a line; one without them stays with the break.
+		last := int32(n) - 1
+		for last >= 0 && l.clusters[last].flags&cfTag != 0 {
+			last--
+		}
+		if last >= 0 && l.clusters[last].flags&cfNewline != 0 && slices.ContainsFunc(l.ext[last+1:], func(e float32) bool { return e != 0 }) {
+			l.clusters[last+1].flags |= cfMustBefore
+		}
 	}
 }
 
