@@ -172,12 +172,20 @@ func (s *stage) pinch(before, after []finger) {
 	s.look(v)
 }
 
-func (s *stage) wheel(e tela.WheelEvent) {
-	e.PreventDefault()
+// zoomWheel is the wheel with Ctrl, which a pinch of the touchpad comes as.
+func (s *stage) zoomWheel(e tela.WheelEvent) {
 	if e.CmdOrCtrl() || e.Ctrl {
+		e.PreventDefault()
 		s.zoomBy(wheelZoom(float64(e.DeltaY)), pt{float64(e.LocalX), float64(e.LocalY)})
+	}
+}
+
+// wheel moves the board.
+func (s *stage) wheel(e tela.WheelEvent) {
+	if e.CmdOrCtrl() || e.Ctrl {
 		return
 	}
+	e.PreventDefault()
 	s.turned = s.turned.sub(pt{float64(e.DeltaX), float64(e.DeltaY)})
 	by := s.turned.whole()
 	s.turned = s.turned.sub(by)
@@ -185,7 +193,7 @@ func (s *stage) wheel(e tela.WheelEvent) {
 }
 
 // wheelZoom is how much a turn of the wheel zooms, or a pinch of the touchpad,
-// which comes as many small ones.
+// which comes as many small ones and whose scale it is.
 func wheelZoom(delta float64) float64 {
 	return math.Exp(-min(max(delta, -25), 25) / 100)
 }

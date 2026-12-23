@@ -9,6 +9,3 @@ func boardLink(id string) string {
 	}
 	return server + "/b/" + id
 }
-
-// holdPage is for a browser.
-func holdPage(func(delta float64, at pt)) (stop func()) { return nil }

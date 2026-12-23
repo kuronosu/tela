@@ -3,6 +3,7 @@
 package main
 
 import (
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -251,7 +252,7 @@ func TestPanAndZoom(t *testing.T) {
 	at(pt{300, 225})
 	d.at(d.only(), Box{200, 200, 100, 50})
 	for range 5 {
-		d.s.wheel(tela.WheelEvent{LocalX: 300, LocalY: 225, DeltaY: -53, Ctrl: true})
+		d.s.zoomWheel(tela.WheelEvent{LocalX: 300, LocalY: 225, DeltaY: -53, Ctrl: true})
 	}
 	at(pt{300, 225})
 	if z := d.s.view.Latest().Zoom; z < 2 {
@@ -296,29 +297,24 @@ func TestPanWhole(t *testing.T) {
 
 func (d *desk) KeyDownSpace() { d.s.padKey(tela.KeyboardEvent{Key: " "}) }
 
-// touch does what a finger does. telatest has one finger, that taps.
-func (d *desk) touch(do func(tela.PointerEvent), id int, x, y float32) {
-	e := tela.PointerEvent{LocalX: x, LocalY: y, Kind: tela.PointerTouch, PointerID: id, Button: tela.MouseButtonLeft}
-	do(e)
-}
-
 func TestFingers(t *testing.T) {
 	d := openDesk(t, box("a", 200, 200, 100, 50))
 	s := d.s
 	// One pans on the ground, and a tap there selects nothing.
 	s.pick("a")
-	d.touch(s.down, 5, 600, 400)
-	d.touch(s.move, 5, 604, 402)
+	one, two := d.Finger(), d.Finger()
+	one.Down(600, 400)
+	one.Move(604, 402)
 	if s.view.Latest() != (View{0, 0, 1}) {
 		t.Error("a finger that trembles moved the board")
 	}
-	d.touch(s.move, 5, 640, 430)
-	d.touch(s.up, 5, 640, 430)
+	one.Move(640, 430)
+	one.Up()
 	if s.view.Latest() != (View{40, 30, 1}) || len(s.selected()) != 1 {
 		t.Errorf("one finger: %v", s.view.Latest())
 	}
-	d.touch(s.down, 5, 600, 400)
-	d.touch(s.up, 5, 600, 400)
+	one.Down(600, 400)
+	one.Up()
 	if len(s.selected()) != 0 {
 		t.Error("a tap on the ground left the selection")
 	}
@@ -327,46 +323,66 @@ func TestFingers(t *testing.T) {
 	// With the pen it draws, and a second one takes the stroke away and holds
 	// the paper: what is under each stays there.
 	s.use(Pen)
-	d.touch(s.down, 5, 300, 300)
-	d.touch(s.move, 5, 320, 300)
+	one.Down(300, 300)
+	one.Move(320, 300)
 	if len(s.c.Items()) != 2 {
 		t.Error("a finger with the pen does not draw")
 	}
-	d.touch(s.down, 6, 420, 300)
+	two.Down(420, 300)
 	if len(s.c.Items()) != 1 {
 		t.Error("the stroke stayed when a second finger came")
 	}
 	a, b := s.view.Latest().board(pt{320, 300}), s.view.Latest().board(pt{420, 300})
-	d.touch(s.move, 5, 270, 350)
-	d.touch(s.move, 6, 470, 350)
+	one.Move(270, 350)
+	two.Move(470, 350)
 	v := s.view.Latest()
 	if v.Zoom != 2 && !same(v.Zoom, 2) || v.screen(a).distance(pt{270, 350}) > 1e-6 || v.screen(b).distance(pt{470, 350}) > 1e-6 {
 		t.Errorf("two fingers: %v, %v and %v", v, v.screen(a), v.screen(b))
 	}
 	// The one that stays goes on, and does not draw.
-	d.touch(s.up, 6, 470, 350)
-	d.touch(s.move, 5, 280, 350)
+	two.Up()
+	one.Move(280, 350)
 	if next := s.view.Latest(); !same(next.X, v.X+10) || next.Zoom != v.Zoom {
 		t.Errorf("the finger that stayed: %v", next)
 	}
-	d.touch(s.up, 5, 280, 350)
-	d.touch(s.down, 7, 300, 300)
-	d.touch(s.move, 7, 330, 300)
-	d.touch(s.up, 7, 330, 300)
+	one.Up()
+	one.Down(300, 300)
+	one.Move(330, 300)
+	one.Up()
 	if len(s.c.Items()) != 2 {
 		t.Error("the pen does not draw after a pinch")
 	}
 	// The system may take a finger away.
-	d.touch(s.down, 8, 300, 300)
-	d.touch(s.move, 8, 330, 300)
-	d.touch(s.interrupted, 8, 330, 300)
+	one.Down(300, 300)
+	one.Move(330, 300)
+	one.Cancel()
 	if len(s.c.Items()) != 2 || len(s.fingers) != 0 || s.act != nil {
 		t.Error("a stroke that was interrupted")
 	}
-	d.touch(s.down, 9, 700, 300)
-	d.touch(s.up, 9, 700, 300)
+	one.Down(700, 300)
+	one.Up()
 	if len(s.c.Items()) != 3 {
 		t.Error("a dot")
+	}
+}
+
+// Two fingers, on the screen or on the touchpad, zoom what is between them or
+// under the pointer, wherever it is.
+func TestPinches(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	at := pt{400, 300}
+	for name, pinch := range map[string]func(x, y, scale float32){"fingers": d.PinchAt, "touchpad": d.TouchpadPinchAt} {
+		d.s.look(View{0, 0, 1})
+		pinch(400, 300, 2)
+		if v := d.s.view.Latest(); math.Abs(v.Zoom-2) > 1e-4 || v.screen(at).distance(at) > .01 {
+			t.Errorf("%s: %v, and what was at %v is at %v", name, v, at, v.screen(at))
+		}
+	}
+	d.s.look(View{0, 0, 1})
+	r := d.Bounds(telatest.ByRole("toolbar", "Tools"))
+	d.TouchpadPinchAt(r.X+4, r.Y+4, 1.5)
+	if v := d.s.view.Latest(); math.Abs(v.Zoom-1.5) > 1e-4 {
+		t.Errorf("over the tools: %v", v)
 	}
 }
 

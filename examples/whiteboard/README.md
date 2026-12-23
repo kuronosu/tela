@@ -57,7 +57,7 @@ The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board 
 | `draw.go` | The paper, the items, the cursors and the rulers |
 | `text.go` | Text that wraps the same on the canvas and in the `Textarea` that edits it |
 | `chrome.go`, `list.go`, `theme.go` | What floats over the paper, the list of items, the colors |
-| `page_js.go`, `page_other.go` | What the app asks of the browser's page: its address, and to leave pinches alone |
+| `page_js.go`, `page_other.go` | The address of a board: the page's in a browser, the server's in a window |
 | `server.go`, `room.go`, `store.go` | What only the server has (`//go:build !js`): who may do what and how often, the open boards, their files |
 | `sample.go` | The board to start from |
 

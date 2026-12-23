@@ -30,10 +30,9 @@ func (b boardScreen) Build() tela.Node {
 		}
 		return nil
 	}, tela.Once)
-	tela.UseMount(func() func() {
-		return holdPage(func(delta float64, at pt) { s.zoomBy(wheelZoom(delta), at) })
-	})
-	return Div(Role("main"), Class("relative h-screen w-full overflow-hidden"),
+	// In a browser, two fingers and Ctrl with the wheel are the board's
+	// everywhere, and not the page's.
+	return Div(Role("main"), Class("relative h-screen w-full touch-none overflow-hidden"), OnWheel(s.zoomWheel),
 		OnKeyDown(func(e tela.KeyboardEvent) {
 			if !e.DefaultPrevented() && s.key(e) {
 				e.PreventDefault()
