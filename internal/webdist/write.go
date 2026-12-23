@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -31,7 +32,8 @@ func ProgramName(wasm []byte) string {
 }
 
 // Report is what Write wrote: the bytes of the program and of its copies,
-// and of the pages and the files that they refer to.
+// and of the pages and the files that they refer to, with the font that the
+// page asks for at once. The fonts that only some text needs are not in it.
 type Report struct {
 	Program           string // the file's name, "" for a site without one
 	Raw, Gzip, Brotli int64  // Brotli is 0 without a brotli command
@@ -73,30 +75,61 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		p = Program{Name: ProgramName(wasm), Size: int64(len(wasm)), Copies: copies}
 		r.Program, r.Raw = p.Name, p.Size
 		var err error
-		if r.Reused, err = writeCompressed(dir, p.Name, wasm, copies, brotli, keep); err != nil {
+		keep[p.Name] = true
+		for _, ext := range copies {
+			keep[p.Name+ext] = true
+		}
+		if r.Reused, err = writeCompressed(dir, p.Name, wasm, copies, brotli); err != nil {
 			return r, err
 		}
 		size := sizes(dir, p.Name, wasm)
 		r.Gzip, r.Brotli = size.Gzip, size.Brotli
 	}
-	for _, f := range s.Files {
+	files := s.Files
+	if wasm != nil {
+		// A page rendered ahead and the program name the same fonts.
+		files = slices.Concat(files, s.FontFiles())
+	}
+	type written struct {
+		size FileSize
+		err  error
+	}
+	done := make([]written, len(files))
+	var wg sync.WaitGroup
+	for i, f := range files {
+		if keep[f.Name] {
+			continue
+		}
 		var zs []string
 		if compressible[f.Type] && len(f.Data) > 1<<10 {
 			zs = copies
 		}
-		if _, err := writeCompressed(dir, f.Name, f.Data, zs, brotli, keep); err != nil {
-			return r, err
+		keep[f.Name] = true
+		for _, ext := range zs {
+			keep[f.Name+ext] = true
 		}
-		r.Files = append(r.Files, sizes(dir, f.Name, f.Data))
+		wg.Go(func() {
+			_, err := writeCompressed(dir, f.Name, f.Data, zs, brotli)
+			done[i] = written{sizes(dir, f.Name, f.Data), err}
+		})
+	}
+	wg.Wait()
+	for i, d := range done {
+		if d.err != nil {
+			return r, d.err
+		}
+		if d.size.Name != "" && (i < len(s.Files) || d.size.Name == s.FirstFont) {
+			r.Files = append(r.Files, d.size)
+		}
 	}
 
-	files := map[string][]byte{}
+	pages := map[string][]byte{} // and the files whose name stays
 	page := func(name string, sc *Screen) error {
 		b, err := s.page(p, sc)
 		if err != nil {
 			return err
 		}
-		files[name] = b
+		pages[name] = b
 		r.Pages = append(r.Pages, FileSize{Name: name, Raw: int64(len(b)), Gzip: int64(len(Gzip(b)))})
 		return nil
 	}
@@ -125,12 +158,12 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		if err != nil {
 			return r, err
 		}
-		files[NotFoundName], files[ManifestName] = b, s.Manifest()
+		pages[NotFoundName], pages[ManifestName] = b, s.Manifest()
 	}
 	for _, i := range s.Icons {
-		files[i.Name] = i.Data
+		pages[i.Name] = i.Data
 	}
-	for name, data := range files {
+	for name, data := range pages {
 		full := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			return r, err
@@ -140,7 +173,7 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		}
 	}
 	// The former files go last: until here the old page still worked.
-	return r, sweep(dir, func(name string) bool { _, ok := files[name]; return ok || keep[name] })
+	return r, sweep(dir, func(name string) bool { _, ok := pages[name]; return ok || keep[name] })
 }
 
 // compressible are the types of files that hosts often send as they are.
@@ -162,14 +195,23 @@ func screenFile(p string) (string, error) {
 	return name, nil
 }
 
-// writeCompressed writes a file whose name has its hash and its compressed
-// copies, unless they are there: at the best quality they take most of the
-// time of a build. It reports whether all were.
-func writeCompressed(dir, name string, data []byte, copies []string, brotli string, keep map[string]bool) (reused bool, err error) {
-	full := filepath.Join(dir, name)
-	keep[name], reused = true, true
-	if st, err := os.Stat(full); err != nil || st.Size() != int64(len(data)) {
+// writeCompressed writes a file and its compressed copies, unless they are
+// there: at the best quality they take most of the time of a build. It
+// reports whether all were.
+func writeCompressed(dir, name string, data []byte, copies []string, brotli string) (reused bool, err error) {
+	full := filepath.Join(dir, filepath.FromSlash(name))
+	reused = true
+	if old, err := os.ReadFile(full); err != nil || !bytes.Equal(old, data) {
 		reused = false
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			return false, err
+		}
+		// Copies of other bytes, if this build does not make both.
+		for _, ext := range []string{".br", ".gz"} {
+			if err := os.Remove(full + ext); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return false, err
+			}
+		}
 		if err := writeFile(full, data); err != nil {
 			return false, err
 		}
@@ -178,7 +220,6 @@ func writeCompressed(dir, name string, data []byte, copies []string, brotli stri
 	var wg sync.WaitGroup
 	errs := make([]error, len(copies))
 	for i, ext := range copies {
-		keep[name+ext] = true
 		if st, err := os.Stat(full + ext); err == nil && st.Size() > 0 && was {
 			continue
 		}
@@ -196,7 +237,7 @@ func writeCompressed(dir, name string, data []byte, copies []string, brotli stri
 }
 
 func sizes(dir, name string, data []byte) FileSize {
-	full := filepath.Join(dir, name)
+	full := filepath.Join(dir, filepath.FromSlash(name))
 	return FileSize{Name: name, Raw: int64(len(data)), Gzip: fileSize(full + ".gz"), Brotli: fileSize(full + ".br")}
 }
 

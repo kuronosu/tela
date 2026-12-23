@@ -73,18 +73,20 @@ func TestPage(t *testing.T) {
 	}
 }
 
-// TestLoaderSize keeps the loader under 2 KB compressed, and the page with it
-// and its style under 3: every visit pays for them before the program.
+// TestLoaderSize keeps the loader under 2.5 KB compressed, the page with it
+// and its style under 3.4, and the file system of the programs that use files
+// under 4: every visit pays for them before the program.
 func TestLoaderSize(t *testing.T) {
 	loader := len(Gzip(stripJS([]byte(loaderJS))))
-	b, err := Site{Title: "App"}.Page(Program{Name: "app.0123456789ab.wasm", Size: 20e6, Copies: []string{".br", ".gz"}})
+	files := len(Gzip(stripJS(filesJS)))
+	b, err := Site{Title: "App", NoFiles: true}.Page(Program{Name: "app.0123456789ab.wasm", Size: 20e6, Copies: []string{".br", ".gz"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	page := len(Gzip(b))
-	t.Logf("loader %d bytes, page %d", loader, page)
-	if loader > 2048 || page > 3000 {
-		t.Errorf("compressed, the loader is %d bytes (at most 2048) and the page without wasm_exec.js %d (at most 3000)", loader, page)
+	t.Logf("loader %d bytes, page %d, files.js %d", loader, page, files)
+	if loader > 2560 || page > 3400 || files > 4096 {
+		t.Errorf("compressed, the loader is %d bytes (at most 2560), the page without wasm_exec.js %d (at most 3400) and files.js %d (at most 4096)", loader, page, files)
 	}
 }
 
@@ -163,6 +165,74 @@ func TestWrite(t *testing.T) {
 	want := []string{"404.html", r.Program, r.Program + ".gz", "icon.svg", "index.html", "manifest.webmanifest", "robots.txt"}
 	if got := names(t, dir); !slices.Equal(got, want) {
 		t.Errorf("files %v, want %v", got, want)
+	}
+}
+
+// Tela's fonts are beside the program under names that change with them, and
+// the app's own under theirs.
+func TestWriteFonts(t *testing.T) {
+	dir := t.TempDir()
+	const whole, latin = "tela.0123456789abcdef.ttf", "tela.fedcba9876543210.ttf"
+	slice := bytes.Repeat([]byte("latin "), 300)
+	s := Site{Title: "App", FirstFont: latin, Fonts: []Font{
+		{Family: "Inter", Name: whole, Data: bytes.Repeat([]byte("inter "), 400), LatinName: latin, Latin: slice},
+		{Family: "Inter", Name: "tela.00000000000000aa.ttf", Data: []byte("italic"), Italic: true}, {Name: "fonts/Mine.ttf", Data: slice},
+	},
+		// The page rendered ahead has the same slice.
+		Files: []File{{Name: latin, Type: "font/ttf", Data: slice}}}
+	for _, old := range []string{"tela.1111111111111111.ttf", "tela.1111111111111111.ttf.gz", "Other.ttf"} {
+		if err := os.WriteFile(filepath.Join(dir, old), []byte("old"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := s.Write(dir, []byte("program"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Files) != 1 || r.Files[0].Name != latin || r.Files[0].Raw != int64(len(slice)) || r.Files[0].Gzip == 0 {
+		t.Errorf("the report has the files %+v, want the first font", r.Files)
+	}
+	want := []string{"Other.ttf", "tela.00000000000000aa.ttf", whole, whole + ".gz", latin, latin + ".gz"}
+	got := slices.DeleteFunc(names(t, dir), func(n string) bool { return !strings.Contains(n, ".ttf") })
+	if !slices.Equal(got, want) {
+		t.Errorf("fonts %v, want %v", got, want)
+	}
+	page, err := os.ReadFile(filepath.Join(dir, PageName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"font":"` + latin + `"`,
+		`"fonts":{"":[{"url":"fonts/Mine.ttf"}],"Inter":[{"url":"` + whole + `","latin":"` + latin + `"},{"url":"tela.00000000000000aa.ttf","italic":true}]}`} {
+		if !strings.Contains(string(page), want) {
+			t.Errorf("the page has no %s", want)
+		}
+	}
+	for path, cache := range map[string]string{"/" + whole: "immutable", "/fonts/Mine.ttf": "no-cache"} {
+		w := httptest.NewRecorder()
+		Files(dir).ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if h := w.Result().Header; h.Get("Content-Type") != "font/ttf" || !strings.Contains(h.Get("Cache-Control"), cache) {
+			t.Errorf("%s: %v", path, h)
+		}
+	}
+	// A file of the app keeps its name, so its copies follow its bytes.
+	s.Fonts[2].Data = bytes.Repeat([]byte("other "), 300)
+	if _, err := s.Write(dir, []byte("program"), ""); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "fonts", "Mine.ttf.gz")); !bytes.Equal(b, Gzip(s.Fonts[2].Data)) {
+		t.Error("the copy of a changed font is the old one's")
+	}
+	// A site without a program has only what its pages name.
+	if _, err := (Site{Title: "App", Fonts: s.Fonts, Files: s.Files, Screens: []Screen{{Path: "/"}}}).Write(dir, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, dir); slices.Contains(got, whole) || !slices.Contains(got, latin) {
+		t.Errorf("the site without a program has %v", got)
+	}
+	for _, f := range Fonts() {
+		if !builtFile.MatchString(f.Name) || f.LatinName != "" && !builtFile.MatchString(f.LatinName) {
+			t.Errorf("%s, %s: a later build does not replace it", f.Name, f.LatinName)
+		}
 	}
 }
 
@@ -370,7 +440,7 @@ func TestWriteAhead(t *testing.T) {
 	if !strings.Contains(about, `<div id="tela"><div id="tela-ahead"><p>About</p></div></div>`) || !strings.Contains(about, `("about");`) || !strings.Contains(about, r.Program) || strings.Contains(about, `id="tela-end"><b>`) {
 		t.Errorf("a page with a screen:\n%s", about)
 	}
-	if !strings.Contains(other, "<canvas>") || strings.Contains(other, "Lost") || strings.Contains(other, "tela-ahead") {
+	if !strings.Contains(other, "<canvas>") || strings.Contains(other, "Lost") || strings.Contains(other, `id="tela-ahead"`) {
 		t.Errorf("the page of any address:\n%s", other)
 	}
 }

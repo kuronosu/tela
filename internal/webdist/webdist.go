@@ -40,6 +40,14 @@ type Site struct {
 	// and empty for one that follows the system's.
 	Scheme string
 	Icons  []Icon
+	// Fonts are the fonts beside the program (Fonts), and FirstFont the name
+	// of the file that the page asks for while the program loads: that of
+	// the app's first text.
+	Fonts     []Font
+	FirstFont string
+	// NoFiles leaves out the file system that Go's os package calls
+	// (files.js, 3 KB compressed), for a program that uses no files.
+	NoFiles bool
 	// WasmExec is Go's wasm_exec.js (WasmExec).
 	WasmExec []byte
 	// Screens are the app's pages rendered ahead as HTML (ADR-352): the
@@ -105,6 +113,9 @@ var aheadJS string // of the same
 //go:embed loader.js
 var loaderJS string
 
+//go:embed files.js
+var filesJS []byte
+
 //go:embed dev.js
 var devJS string
 
@@ -159,7 +170,11 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 	var exec, first, loader []byte
 	if p.Name != "" {
 		var err error
-		if loader, err = configure(loaderJS, map[string]any{"wasm": p.Name, "z": copies, "size": p.Size, "title": s.Title}); err != nil {
+		config := map[string]any{"wasm": p.Name, "z": copies, "size": p.Size, "title": s.Title}
+		if len(s.Fonts) > 0 {
+			config["fonts"], config["font"] = s.fontFiles(), s.FirstFont
+		}
+		if loader, err = configure(loaderJS, config); err != nil {
 			return nil, err
 		}
 		if ahead != nil {
@@ -168,6 +183,9 @@ func (s Site) page(p Program, ahead *Screen) ([]byte, error) {
 			}
 		}
 		exec = stripJS(s.WasmExec)
+		if !s.NoFiles {
+			loader = slices.Concat(stripJS(filesJS), []byte("\n"), loader)
+		}
 	}
 	scheme := s.Scheme
 	if scheme == "" {

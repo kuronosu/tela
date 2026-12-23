@@ -80,6 +80,15 @@
 // uses. The browser's own Copy, Cut and Paste commands reach the app as the
 // keys they stand for.
 //
+// # Files
+//
+// Go's os package works over the page's file system (internal/webdist's
+// files.js), which keeps the app's files in the browser. The dialogs and
+// drops give paths of it (files_js.go): a file the user chose is read as the
+// app reads it, and one the app writes goes to the user's disk, or is a
+// download, when the app closes it. A folder can only be read. The dialogs
+// need the user's gesture.
+//
 // # Windows
 //
 // The main window is the element. The others float inside it, in a frame
@@ -92,9 +101,10 @@
 //
 // # What a browser lacks
 //
-// Trays, global shortcuts, secrets, native menus, the trash, associations
-// and start at login answer platform.ErrUnsupported, and so do file dialogs
-// for now. Print shows the browser's dialog, which does not say whether the
+// Trays, global shortcuts, native menus, the trash, associations and start at
+// login answer platform.ErrUnsupported. So do secrets: whatever a page can
+// read, a script that gets into it can too, so a key kept there would only
+// look safe; an app keeps them in its server. Print shows the browser's dialog, which does not say whether the
 // user printed.
 package web
 

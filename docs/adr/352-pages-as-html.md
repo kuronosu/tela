@@ -10,7 +10,7 @@
 - **CSS from rules, not from computed styles.** Classes are computed with symbolic lengths and tokens (`style.Symbols`: `p-4` is `1rem`, `bg-primary` a custom property), one rule per distinct class string and context, variants nested in it. Pages stay responsive, and "the last class wins" holds, since Tela resolves it before the CSS is written.
 - **A page that needs no program ships none.** Handlers, effects, timers, loading and textures need one, and the page says which. Links do not.
 - `tela build -web` writes one page per route without parameters: the whole site when no page needs the program, else what is shown inside `#tela` until its first frame. `-static[=false]` chooses. `telatest.SiteJSON` renders them, in a generated test as for `tela snapshot`.
-- Fonts are cut to their Latin glyphs, with the whole file for the rest.
+- Fonts are cut to their Latin glyphs, with the whole file for the rest; a program that takes the page over uses the same files (ADR-353).
 
 ## Why
 

@@ -54,9 +54,9 @@ func (b optBool) kind() siteKind {
 
 // sitePages is what telatest.SiteJSON returns (webhtml.Site).
 type sitePages struct {
-	Static, Fonts bool
-	Light, Dark   string
-	Pages         []struct {
+	Static      bool
+	Light, Dark string
+	Pages       []struct {
 		webdist.Screen
 		Needs, Warnings []string
 	}
@@ -101,9 +101,6 @@ func addPages(site *webdist.Site, opts buildOptions, stderr io.Writer) (static b
 	}
 	static = kind == siteStatic || kind == siteAuto && s.Static
 	fmt.Fprint(stderr, pagesReport(s, static, kind, opts.Verbose))
-	if !static && !s.Fonts {
-		fmt.Fprintln(stderr, "tela build: the App has no Fonts, and a browser gives a program none: its text is not drawn; add Fonts: []tela.Font{inter.Sans} (github.com/kuronosu/tela/fonts/inter)")
-	}
 	return static, nil
 }
 

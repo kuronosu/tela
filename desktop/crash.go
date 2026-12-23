@@ -57,7 +57,8 @@ type Crash struct {
 // runtime writes (its stack and every goroutine's), but not the line that
 // names the error ("fatal error: concurrent map writes"), which only the
 // standard error gets: the runtime does not copy it. Tela takes over
-// [runtime/debug.SetCrashOutput] for them.
+// [runtime/debug.SetCrashOutput] for them. In a browser only panics on the UI
+// thread and of UseGo are reported; the rest is in the console.
 //
 // On the next start, once the main window made its first commit, f runs
 // on the UI thread once for each report not handled yet, oldest first;
@@ -97,7 +98,9 @@ var crashes struct {
 // second instance ends at the claim, so it never makes the runtime's
 // file, which only the end of Run (endCapture) removes.
 func runStartLogs(rs core.RunStart) bool {
-	core.SetLogTee(logTela)
+	if !lazyTee {
+		core.SetLogTee(logTela)
+	}
 	crashes.hooks.Do(func() {
 		core.OnFirstCommit(onFirstCommit)
 		core.OnPanic(panicReport)
@@ -120,6 +123,14 @@ func runStartLogs(rs core.RunStart) bool {
 // The file begins with the header of a report, so that the next start
 // tells it from an empty one.
 func startCapture(dir, app string) {
+	if runtime.GOOS == "js" {
+		// The runtime writes to no file in a browser: its fatal errors are
+		// in the console only.
+		crashes.mu.Lock()
+		crashes.app, crashes.dir = app, dir
+		crashes.mu.Unlock()
+		return
+	}
 	now := time.Now()
 	path := filepath.Join(dir, fmt.Sprintf("fatal-%d-%s.tmp", os.Getpid(), stamp(now)))
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)

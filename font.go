@@ -18,6 +18,11 @@ import (
 // fonts/jetbrainsmono, fonts/notoemoji, fonts/notoarabic, fonts/sourceserif,
 // or fonts/standard for all of them.
 //
+// A browser shows no installed fonts to a program, so a web app has Tela's
+// own beside it: the page fetches each when text first needs it, and the
+// packages of Tela's fonts put nothing in the program there. Other fonts
+// can be fetched too, with [FontURL].
+//
 //	//go:embed Lora.ttf Lora-Italic.ttf
 //	var loraFiles embed.FS
 //
@@ -77,6 +82,30 @@ func FontData(family string, files ...[]byte) Font {
 //	tela.App{Fonts: []tela.Font{tela.FontFS(fonts, "Lora", "fonts/Lora*.ttf").Serif()}}
 func FontFS(fsys fs.FS, family string, patterns ...string) Font {
 	return Font(core.FontFS(fsys, family, patterns...))
+}
+
+// FontURL returns the font of files that a web page fetches when text first
+// needs the family, instead of carrying them in the program: the fonts of
+// other scripts (Chinese, Japanese or Hebrew text), and an app's own. The
+// URLs are relative to the app's folder on the web, or whole; a file of
+// another host needs its permission (CORS). tela build -web, run and dev
+// copy a relative URL written as a constant from the package's folder to the
+// site. Files are TrueType, OpenType or WOFF, not WOFF2. One whose name has
+// "Italic" or "Oblique" waits until italic text needs it.
+//
+// Until a file arrives, text is drawn with the next font that has its
+// characters, or keeps its place without them, and is laid out again then; a
+// page's first frame waits for the fonts of its text up to a second. FontURL
+// is for web builds only: on another system [Run] returns an error.
+//
+//	//go:build js
+//
+//	var fonts = []tela.Font{
+//	    tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/Lora-Italic.ttf").Serif(),
+//	    tela.FontURL("Noto Sans JP", "fonts/NotoSansJP.ttf").Scripts("Jpan"),
+//	}
+func FontURL(family string, urls ...string) Font {
+	return Font(core.FontURL(family, urls...))
 }
 
 // Sans makes the font the family of the generic names ui-sans-serif,

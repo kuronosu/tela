@@ -1,8 +1,13 @@
-package webhtml
+// Package webfont cuts font files into slices for the web and names them: the
+// pages (internal/webhtml) and the program of a site (internal/webdist) ask
+// for the same files, so a visitor downloads each once (ADR-352, ADR-353).
+package webfont
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -12,28 +17,29 @@ import (
 	"github.com/go-text/typesetting/font/opentype/tables"
 )
 
-// A page of text in a western language uses a few hundred of the thousands
-// of glyphs of a font. As Google Fonts does, the page names each font three
-// times: a file with the characters of the languages of western Europe, one
-// with the other Latin letters, and the whole font for the rest; a browser
-// loads those that the page has characters of. The slices do not depend on
-// what the page says, so all the pages of a site share them.
-var slicesOfFonts = [][][2]rune{latin, latinExt}
+// FileName returns the name of a file of a site, which has the hash of its
+// content: a host or a browser may keep it forever. ext has its dot.
+func FileName(data []byte, ext string) string {
+	sum := sha256.Sum256(data)
+	return "tela." + hex.EncodeToString(sum[:8]) + ext
+}
 
-// latin is Google Fonts' "latin", with the arrows and some symbols of
-// interfaces.
-var latin = [][2]rune{
+// Latin is Google Fonts' "latin", with the arrows and some symbols of
+// interfaces. internal/core has the same table, for the program.
+var Latin = [][2]rune{
 	{0x20, 0xff}, {0x131, 0x131}, {0x152, 0x153}, {0x2bb, 0x2bc}, {0x2c6, 0x2c6}, {0x2da, 0x2da}, {0x2dc, 0x2dc}, {0x300, 0x304}, {0x308, 0x308}, {0x329, 0x329},
 	{0x2000, 0x206f}, {0x20ac, 0x20ac}, {0x2122, 0x2122}, {0x2190, 0x2193}, {0x2212, 0x2212}, {0x2215, 0x2215}, {0x2318, 0x2318}, {0x2713, 0x2713}, {0xfeff, 0xfeff}, {0xfffd, 0xfffd},
 }
 
-// latinExt is Google Fonts' "latin-ext", without what latin has.
-var latinExt = [][2]rune{
+// LatinExt is Google Fonts' "latin-ext", without what Latin has.
+var LatinExt = [][2]rune{
 	{0x100, 0x130}, {0x132, 0x151}, {0x154, 0x24f}, {0x259, 0x259}, {0x2bd, 0x2c5}, {0x2c7, 0x2cc}, {0x2ce, 0x2d7}, {0x2dd, 0x2ff},
 	{0x1e00, 0x1eff}, {0x20a0, 0x20ab}, {0x20ad, 0x20c0}, {0x2113, 0x2113}, {0x2c60, 0x2c7f}, {0xa720, 0xa7ff},
 }
 
-func inRanges(ranges [][2]rune, r rune) bool {
+// InRanges reports whether r is in ranges, pairs of a first and a last
+// character.
+func InRanges(ranges [][2]rune, r rune) bool {
 	return slices.ContainsFunc(ranges, func(x [2]rune) bool { return x[0] <= r && r <= x[1] })
 }
 
@@ -48,12 +54,12 @@ func optional(tag ot.Tag) bool {
 	return (s[:2] == "ss" || s[:2] == "cv") && s[2] >= '0' && s[2] <= '9'
 }
 
-// subset returns a TrueType font with the outlines of the characters in
+// Subset returns a TrueType font with the outlines of the characters in
 // keep, whatever the shaping of text makes of them, and which characters
 // the font has in all. Glyphs keep their numbers, so the layout tables stay
 // as they are. A font with other outlines (CFF, color) is an error, and so
-// is one without any of the characters (errNoneOf).
-func subset(data []byte, keep [][2]rune) (out []byte, has []rune, err error) {
+// is one without any of the characters (ErrNoneOf).
+func Subset(data []byte, keep [][2]rune) (out []byte, has []rune, err error) {
 	defer func() {
 		if v := recover(); v != nil { // a table shorter than it says
 			out, err = nil, fmt.Errorf("a damaged font: %v", v)
@@ -91,13 +97,13 @@ func subset(data []byte, keep [][2]rune) (out []byte, has []rune, err error) {
 	for it := f.Cmap.Iter(); it.Next(); {
 		r, g := it.Char()
 		has = append(has, r)
-		if inRanges(keep, r) && int(g) < n {
+		if InRanges(keep, r) && int(g) < n {
 			chars = append(chars, char{r, uint32(g)})
 			used[g] = true
 		}
 	}
 	if len(chars) == 0 {
-		return nil, has, errNoneOf
+		return nil, has, ErrNoneOf
 	}
 	slices.SortFunc(chars, func(a, b char) int { return int(a.r - b.r) })
 	closeOver(&f.GSUB, used)
@@ -140,7 +146,8 @@ func subset(data []byte, keep [][2]rune) (out []byte, has []rune, err error) {
 	return sfnt(raw), has, nil
 }
 
-var errNoneOf = errors.New("the font has none of the characters")
+// ErrNoneOf is of a font without any of the characters asked for.
+var ErrNoneOf = errors.New("the font has none of the characters")
 
 type char struct {
 	r rune

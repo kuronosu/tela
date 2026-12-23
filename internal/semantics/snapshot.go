@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/utf16x"
@@ -465,10 +466,20 @@ func yamlNeedsQuotes(s string) bool {
 	return jsNumber(s)
 }
 
-var (
-	jsDecimal = regexp.MustCompile(`^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$`)
-	jsRadix   = regexp.MustCompile(`^0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)$`)
-)
+// lazyRe is a regular expression compiled at its first use, by the function
+// that uses it: a program that takes no snapshots then does not link package
+// regexp and the tables of package unicode, 100 KB of a web app's download.
+type lazyRe struct {
+	once sync.Once
+	re   *regexp.Regexp
+}
+
+func (l *lazyRe) get(expr string) *regexp.Regexp {
+	l.once.Do(func() { l.re = regexp.MustCompile(expr) })
+	return l.re
+}
+
+var jsNumberRe, snapRoleRe, snapStatesRe, snapSrcRe lazyRe
 
 // jsNumber reports whether JavaScript's Number(s) is not NaN for a string
 // without leading or trailing white space.
@@ -477,5 +488,5 @@ func jsNumber(s string) bool {
 	case "Infinity", "+Infinity", "-Infinity":
 		return true
 	}
-	return jsDecimal.MatchString(s) || jsRadix.MatchString(s)
+	return jsNumberRe.get(`^([+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?|0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+))$`).MatchString(s)
 }

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -104,6 +105,73 @@ func TestImporters(t *testing.T) {
 	}}
 	if got := importers(bt, "net/http"); !slices.Equal(got, []string{"app", "b"}) {
 		t.Errorf("importers %v", got)
+	}
+}
+
+func TestUsesFiles(t *testing.T) {
+	const tela = "github.com/kuronosu/tela"
+	deps := map[string]listedPackage{
+		"os":                    {ImportPath: "os", Standard: true},
+		tela:                    {ImportPath: tela, Imports: []string{"os", tela + "/internal/core"}},
+		tela + "/kit":           {ImportPath: tela + "/kit", Imports: []string{tela, tela + "/desktop"}},
+		tela + "/desktop":       {ImportPath: tela + "/desktop", Imports: []string{"os"}},
+		tela + "/internal/core": {ImportPath: tela + "/internal/core", Imports: []string{"os"}},
+		"app/notes":             {ImportPath: "app/notes", Imports: []string{"fmt"}},
+		"lib":                   {ImportPath: "lib", Imports: []string{"os"}},
+	}
+	for _, tc := range []struct {
+		imports []string
+		drop    string // not in the program
+		want    bool
+	}{
+		{[]string{tela, tela + "/kit", "app/notes"}, "lib", false},
+		{[]string{tela, "os"}, "lib", true},
+		{[]string{tela, tela + "/desktop"}, "lib", true},
+		{[]string{tela, "lib"}, "", true},
+	} {
+		bt := &buildTarget{pkg: listedPackage{ImportPath: "app", Imports: tc.imports}, deps: maps.Clone(deps)}
+		delete(bt.deps, tc.drop)
+		if got := usesFiles(bt); got != tc.want {
+			t.Errorf("%v: %v", tc.imports, got)
+		}
+	}
+}
+
+func TestWebFonts(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, data string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("plain.go", "package main\nimport \"github.com/kuronosu/tela\"\nvar x = tela.App{}\n")
+	write("fonts.go", `package main
+import "github.com/kuronosu/tela"
+var x = tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/missing.ttf", "../out.ttf", "https://example.com/a.ttf").Serif()
+`)
+	write("fonts/Lora.ttf", "lora")
+	for file, want := range map[string]struct {
+		first string
+		own   []string
+	}{"plain.go": {webdist.Fonts()[0].LatinName, nil}, "fonts.go": {"", []string{"fonts/Lora.ttf"}}} {
+		var s webdist.Site
+		p := listedPackage{ImportPath: "app", Dir: dir, GoFiles: []string{file}, Imports: []string{telaImportPath}}
+		if err := webFonts(&s, &buildTarget{pkg: p}); err != nil {
+			t.Fatal(err)
+		}
+		var own []string
+		for _, f := range s.Fonts {
+			if f.Family == "" {
+				own = append(own, f.Name)
+			}
+		}
+		if s.FirstFont != want.first || !slices.Equal(own, want.own) {
+			t.Errorf("%s: the first font is %q and the app's %q, want %q and %q", file, s.FirstFont, own, want.first, want.own)
+		}
 	}
 }
 

@@ -1,11 +1,15 @@
+//go:build !js
+
 package text
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/go-text/typesetting/font"
@@ -17,6 +21,50 @@ import (
 // defaultFontDirectories lists the operating system's font directories; a
 // variable so that tests can point the scan at a temporary directory.
 var defaultFontDirectories = fontscan.DefaultFontDirectories
+
+// runeSet is the characters of an indexed font.
+type runeSet = fontscan.RuneSet
+
+// loadIndex fills the index; ensureIndex calls it once.
+func (s *systemFonts) loadIndex() {
+	start := time.Now()
+	var fps []fontscan.Footprint
+	if !s.opts.SkipSystemDirs {
+		var err error
+		fps, err = s.systemFootprints()
+		if err != nil {
+			s.err = fmt.Errorf("text: system fonts: %w", err)
+			s.logger.Printf("system fonts unavailable: %v", err)
+		}
+	}
+	for _, dir := range s.opts.Dirs {
+		fps = append(fps, scanDirectory(dir, s.logger)...)
+	}
+	s.entries = make([]sysEntry, 0, len(fps))
+	s.byFamily = map[string][]int{}
+	for _, fp := range fps {
+		if fp.Family == "" {
+			continue
+		}
+		e := sysEntry{
+			file:    fp.Location.File,
+			index:   int(fp.Location.Index),
+			family:  fp.Family,
+			weight:  float32(fp.Aspect.Weight),
+			stretch: float32(fp.Aspect.Stretch) * 100,
+			runes:   fp.Runes,
+			nRunes:  fp.Runes.Len(),
+		}
+		if fp.Aspect.Style == font.StyleItalic {
+			e.style = StyleItalic
+		}
+		s.byFamily[e.family] = append(s.byFamily[e.family], len(s.entries))
+		s.entries = append(s.entries, e)
+	}
+	s.scanTime = time.Since(start)
+	s.logger.Printf("indexed %d system fonts in %v", len(s.entries), s.scanTime)
+	s.indexed.Store(true)
+}
 
 // systemFootprints lists the fonts of the operating system's directories.
 //

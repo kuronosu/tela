@@ -671,6 +671,24 @@ effect) closes and reopens on reload, and a dialog opened at startup shows again
 **`tela snapshot` and `tela inspect`** render the main window's content only: they open no
 windows and no services. `tela mcp` sees only the main window.
 
+## In a browser
+
+A web app (`tela build -web`) uses the same functions. The page keeps the app's
+files in the browser's storage for its address:
+
+- `os`, `UseSetting`, stores, the log and crash reports work as they are and are
+  there after a reload. The page writes them behind the app, a moment later, so
+  a tab closed at once may lose the last write of a large file.
+- File dialogs open the browser's own and must start from a click or a key. The
+  paths they return, and those of dropped files, are read and written with `os`.
+  Where the browser cannot write to the user's disk (Firefox, Safari), a file
+  saved is downloaded.
+- `SetSecret` returns `ErrUnsupported`: a page has no safe place for a secret.
+  Keep it on the server, with a session.
+- The user can clear the storage, and a browser may when the disk is full, so
+  keep what matters on a server too. Two tabs share the files, and the last
+  write wins.
+
 ## Testing
 
 `telatest` plays a fake window manager and a fake desktop, so none of this opens a window

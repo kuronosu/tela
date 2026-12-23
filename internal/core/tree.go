@@ -456,7 +456,9 @@ func NewTree(cfg Config) *Tree {
 	}
 	t.trk = t
 	t.foc.window = true
-	t.dbg.flags = cfg.Debug & DebugAll
+	if hasDebug {
+		t.dbg.flags = cfg.Debug & DebugAll
+	}
 	t.dbg.clock = cfg.DebugClock
 	t.scr.classic, t.scr.instant = cfg.ClassicScrollbars, cfg.InstantScroll
 	t.nativeMenus = cfg.NativeMenus

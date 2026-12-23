@@ -10,6 +10,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/text"
+	"github.com/kuronosu/tela/internal/webfont"
 )
 
 // face is a font file of the app as the page loads it.
@@ -27,7 +28,7 @@ type face struct {
 // loads reports whether a page with the characters of has, those after
 // Latin-1 (others), needs the face.
 func (f *face) loads(slants bool, others []rune) bool {
-	return (slants || !f.slant) && (f.ranges == nil || f.first || slices.ContainsFunc(others, func(r rune) bool { return inRanges(f.ranges, r) }))
+	return (slants || !f.slant) && (f.ranges == nil || f.first || slices.ContainsFunc(others, func(r rune) bool { return webfont.InRanges(f.ranges, r) }))
 }
 
 // others are the characters of a page after Latin-1, which other files of a
@@ -56,14 +57,27 @@ type fontSet struct {
 	last []string
 }
 
+// A page of text in a western language uses a few hundred of the thousands
+// of glyphs of a font. As Google Fonts does, the page names each font three
+// times: a file with the characters of the languages of western Europe, one
+// with the other Latin letters, and the whole font for the rest; a browser
+// loads those that the page has characters of. The slices do not depend on
+// what the page says, so all the pages of a site share them. A page that a
+// program takes over has the files that the program will ask for (webdist's
+// Fonts): one slice and the whole.
+var (
+	pageSlices    = [][][2]rune{webfont.Latin, webfont.LatinExt}
+	programSlices = pageSlices[:1]
+)
+
 // sliced returns the faces of a font file: one with the characters of each
 // slice, and the file itself for the others that it has.
-func sliced(f face) []face {
+func sliced(f face, slicesOfFonts [][][2]rune) []face {
 	var out []face
 	var has []rune
 	for i, keep := range slicesOfFonts {
-		data, all, err := subset(f.file.Data, keep)
-		if has = all; errors.Is(err, errNoneOf) {
+		data, all, err := webfont.Subset(f.file.Data, keep)
+		if has = all; errors.Is(err, webfont.ErrNoneOf) {
 			continue
 		} else if err != nil {
 			return []face{f} // of another kind: whole
@@ -74,13 +88,13 @@ func sliced(f face) []face {
 	}
 	var rest []rune
 	for _, r := range has {
-		if !slices.ContainsFunc(slicesOfFonts, func(keep [][2]rune) bool { return inRanges(keep, r) }) {
+		if !slices.ContainsFunc(slicesOfFonts, func(keep [][2]rune) bool { return webfont.InRanges(keep, r) }) {
 			rest = append(rest, r)
 		}
 	}
 	if len(out) == 0 || len(rest) > 0 {
 		if len(out) > 0 {
-			f.ranges = spans(rest)
+			f.ranges = spans(rest, slicesOfFonts)
 		}
 		out = append(out, f)
 	}
@@ -89,7 +103,7 @@ func sliced(f face) []face {
 
 // spans joins runes that follow each other, or nearly: what is between them
 // is in no font of the page, or in one with a better range.
-func spans(rs []rune) (out [][2]rune) {
+func spans(rs []rune, slicesOfFonts [][][2]rune) (out [][2]rune) {
 	slices.Sort(rs)
 	for _, r := range rs {
 		if n := len(out); n > 0 && r-out[n-1][1] <= 32 && !slices.ContainsFunc(slicesOfFonts, func(keep [][2]rune) bool {
@@ -116,16 +130,32 @@ func rangeText(ranges [][2]rune) string {
 	return strings.Join(out, ",")
 }
 
-func readFonts(fonts []core.Font) (*fontSet, []error) {
+// readFonts reads the fonts of the app and, after them, defaults. program is
+// for pages that a program takes over.
+func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool) (*fontSet, []error) {
 	set := &fontSet{generics: map[string][]string{}, own: map[string]bool{}}
 	var errs []error
+	var srcs []*text.FontSource
 	for _, f := range fonts {
 		src, err := f.Source()
-		var files [][]byte
-		if err == nil {
-			if files = src.Data; files == nil {
-				files, err = src.Load()
-			}
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		srcs = append(srcs, src)
+	}
+	cuts := pageSlices
+	if program {
+		cuts = programSlices
+	}
+	for i, src := range append(srcs, defaults...) {
+		if i >= len(srcs) && set.own[strings.ToLower(src.Family)] {
+			continue // the app brings it
+		}
+		var err error
+		files := src.Data
+		if files == nil {
+			files, err = src.Load()
 		}
 		if err != nil {
 			errs = append(errs, err)
@@ -144,7 +174,7 @@ func readFonts(fonts []core.Font) (*fontSet, []error) {
 			mime, ext, format := fontType(data)
 			desc, slant := descriptors(tfs[0]), tfs[0].Style() != text.StyleNormal
 			file := newAsset(data, mime, ext)
-			set.faces = append(set.faces, sliced(face{family: src.Family, desc: desc, format: format, file: file, slant: slant})...)
+			set.faces = append(set.faces, sliced(face{family: src.Family, desc: desc, format: format, file: file, slant: slant}, cuts)...)
 			if ranges != nil {
 				set.faces = append(set.faces, face{family: src.Family + " fallback", desc: desc, format: format, file: file, slant: slant, ranges: ranges})
 			}

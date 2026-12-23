@@ -200,6 +200,39 @@ func TestSliderThumbDragKeepsTheGrab(t *testing.T) {
 	app.Expect(vol, telatest.HasValue("40"))
 }
 
+// A thumb held off its center reaches both ends of the track: the pointer
+// is past the end by as much as it was off the center.
+func TestSliderGrabReachesTheEnds(t *testing.T) {
+	for _, dir := range []string{"ltr", "rtl"} {
+		o := aria.SliderOptions{DefaultValues: []float64{50}, Direction: dir, AriaLabel: "Volume"}
+		app := telatest.MountFunc(t, sliderPage(o), telatest.Size(300, 100))
+		vol := slider("Volume")
+		ends := [2]string{"100", "0"}
+		if dir == "rtl" {
+			ends = [2]string{"0", "100"}
+		}
+		for _, off := range []float32{-8, 8} {
+			b := app.Bounds(vol)
+			app.MouseMove(b.X+b.Width/2+off, 20)
+			app.MouseDown()
+			app.MouseMove(16+trackLen+off, 20)
+			app.Expect(vol, telatest.HasValue(ends[0]))
+			app.MouseMove(16+off, 20)
+			app.Expect(vol, telatest.HasValue(ends[1]))
+			app.MouseMove(16+trackLen/2+off, 20) // back to the middle, for the next grab
+			app.MouseUp()
+			app.Expect(vol, telatest.HasValue("50"))
+		}
+		// Pressed past the end, on the half of the knob outside the track.
+		app.ClickAt(16+trackLen-0.5, 20)
+		app.MouseMove(16+trackLen+6, 20)
+		app.MouseDown()
+		app.MouseMove(16+0.75*trackLen+6, 20)
+		app.Expect(vol, telatest.HasValue(map[string]string{"ltr": "75", "rtl": "25"}[dir]))
+		app.MouseUp()
+	}
+}
+
 func TestSliderStepRoundingOnPointer(t *testing.T) {
 	o := aria.SliderOptions{DefaultValues: []float64{0}, Step: 10, AriaLabel: "Volume"}
 	app := telatest.MountFunc(t, sliderPage(o), telatest.Size(300, 100))

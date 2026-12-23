@@ -44,6 +44,7 @@ type Window struct {
 	ptr     pointers
 	text    textField
 	acc     access
+	drop    dropState
 
 	observer js.Value
 	onResize js.Func
@@ -497,17 +498,6 @@ func (w *Window) SetHitRegions(regions []platform.HitRegion) {
 
 // RestoreToken: see platform.Window.
 func (w *Window) RestoreToken() string { return "" }
-
-// SetDropEffect: see platform.Window. The page takes no drops yet.
-func (w *Window) SetDropEffect(effect platform.DropEffect, types ...string) {
-	platform.CheckSetDropEffect(effect, types)
-}
-
-// StartDrag: see platform.Window. The layers above drag inside the app.
-func (w *Window) StartDrag(opts platform.DragOptions) error {
-	platform.CheckDragOptions(opts)
-	return platform.ErrUnsupported
-}
 
 // SetMenu: see platform.Window.
 func (w *Window) SetMenu(menu []platform.MenuItem) error {

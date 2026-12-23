@@ -77,6 +77,12 @@ var stores struct {
 	byPath map[string]*Store
 }
 
+// What the end of the run writes and closes. The first use of a store and of
+// the logger set them: kit imports this package for its menus, and an app
+// that keeps no settings and no log then links neither, with encoding/json
+// and log/slog, 300 KB of a web app's download.
+var endStores, endLog atomic.Pointer[func() error]
+
 func init() {
 	// Changes still in memory are written when tela.Run returns.
 	core.OnRunEnd(func() { _ = FlushAll() })
@@ -110,6 +116,8 @@ func OpenStore(path string) (*Store, error) {
 	s.load()
 	if stores.byPath == nil {
 		stores.byPath = map[string]*Store{}
+		flush := flushStores
+		endStores.Store(&flush)
 	}
 	stores.byPath[path] = s
 	return s, s.loadErr()
@@ -220,6 +228,8 @@ func memoryStore(name string, err error) *Store {
 	s := &Store{delay: writeDelay, vals: map[string]json.RawMessage{}, err: err}
 	if stores.byPath == nil {
 		stores.byPath = map[string]*Store{}
+		flush := flushStores
+		endStores.Store(&flush)
 	}
 	stores.byPath[key] = s
 	return s
@@ -791,7 +801,17 @@ func busyOnWindows(err error) bool {
 // folders can be removed (telatest.TempDesktopDirs calls FlushAll before
 // they go). tela.Run calls it when it returns.
 func FlushAll() error {
-	defer closeLog()
+	var err error
+	if f := endStores.Load(); f != nil {
+		err = (*f)()
+	}
+	if f := endLog.Load(); f != nil {
+		(*f)()
+	}
+	return err
+}
+
+func flushStores() error {
 	stores.mu.Lock()
 	all := make([]*Store, 0, len(stores.byPath))
 	for _, s := range stores.byPath {

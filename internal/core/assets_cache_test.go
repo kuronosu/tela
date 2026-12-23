@@ -2,7 +2,6 @@ package core
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"fmt"
 	"image"
 	"image/png"
@@ -181,7 +180,7 @@ func TestUnmountedImgReleased(t *testing.T) {
 	resetAssets()
 	t.Cleanup(resetAssets)
 	data := bigPNG(t, 1100, 1000, 7)
-	key := sha256.Sum256(data)
+	key := contentKey(data)
 	var setN Setter[int]
 	app := Component(func() Node {
 		n, s := UseState(2)

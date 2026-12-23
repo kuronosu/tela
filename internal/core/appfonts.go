@@ -37,6 +37,8 @@ type fontBase struct {
 	data  [][]byte
 	fsys  fs.FS
 	pats  []string
+	web   bool // the files are a page's (webfonts.go): those at urls, or its own of the family
+	urls  []string
 	err   error // a construction error, reported by Check
 
 	filesOnce sync.Once // reads the files of an FS font, once
@@ -313,9 +315,17 @@ func (f Font) Source() (*text.FontSource, error) {
 		return s, nil
 	}
 	s := &text.FontSource{Family: family, Generics: slices.Clone(f.generics), Scripts: slices.Clone(f.scripts)}
-	if b.fsys == nil {
+	switch {
+	case b.web:
+		if s.Remote = webFiles(family, b.urls); s.Remote == nil {
+			return nil, fmt.Errorf("tela: the page has no font files of %q", family)
+		}
+		if i := slices.IndexFunc(webFamilies, func(f webFamily) bool { return f.name == family }); i >= 0 && b.urls == nil {
+			s.Covers = webFamilies[i].covers
+		}
+	case b.fsys == nil:
 		s.Data = b.data
-	} else {
+	default:
 		s.Load = b.read
 	}
 	if b.sources == nil {
@@ -351,6 +361,9 @@ func NewFontCollection(fonts []Font, after []*text.FontSource, system *text.Syst
 	for _, src := range after {
 		_ = c.AddSource(src)
 	}
+	if len(after) == 0 {
+		addWebFonts(c) // in a browser
+	}
 	if system == nil {
 		return c, nil
 	}
@@ -381,6 +394,9 @@ func runCollection(opts Options) (*text.Collection, error) {
 		// The app's dictionaries (ADR-270); one app per process, so the
 		// shared collection of the system fonts takes them too.
 		c.SetHyphenators(Hyphenators(opts.AppHyphenation))
+	}
+	if webFonts {
+		awaitDefaultFont(c)
 	}
 	return c, nil
 }

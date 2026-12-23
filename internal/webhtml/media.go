@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -22,6 +21,7 @@ import (
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/style"
+	"github.com/kuronosu/tela/internal/webfont"
 )
 
 // Asset is a file that a page refers to.
@@ -43,8 +43,7 @@ type picture struct {
 }
 
 func newAsset(data []byte, mime, ext string) *Asset {
-	sum := sha256.Sum256(data)
-	return &Asset{Name: "tela." + hex.EncodeToString(sum[:8]) + ext, Type: mime, Data: data}
+	return &Asset{Name: webfont.FileName(data, ext), Type: mime, Data: data}
 }
 
 // imageType returns the type of an image file and its extension, for the

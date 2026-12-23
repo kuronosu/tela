@@ -1,4 +1,4 @@
-package webhtml
+package webfont
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ func TestSubset(t *testing.T) {
 		{"Inter", inter.Upright}, {"Inter Italic", inter.Italic}, {"JetBrains Mono", jetbrainsmono.Upright},
 		{"Noto Sans Arabic", notosansarabic.Data}, {"Source Serif", sourceserif4.Upright},
 	} {
-		small, has, err := subset(f.data, latin)
+		small, has, err := Subset(f.data, Latin)
 		if err != nil {
 			t.Fatal(f.name, err)
 		}
@@ -62,18 +62,18 @@ func TestSubset(t *testing.T) {
 			t.Errorf("%s has a character that it was asked to leave out", f.name)
 		}
 	}
-	if _, _, err := subset(notocoloremoji.Data, latin); err == nil {
+	if _, _, err := Subset(notocoloremoji.Data, Latin); err == nil {
 		t.Error("a font with colors has no error")
 	}
 	// A damaged font is an error, not a panic.
 	for n := 0; n < len(inter.Upright); n += 9973 {
-		subset(inter.Upright[:n], latin)
+		Subset(inter.Upright[:n], Latin)
 	}
 	bad := bytes.Clone(inter.Upright)
 	for i := 200; i < len(bad); i += 97 {
 		bad[i] ^= 0xff
 	}
-	subset(bad, latin)
+	Subset(bad, Latin)
 }
 
 func faceOf(t *testing.T, data []byte) *font.Face {

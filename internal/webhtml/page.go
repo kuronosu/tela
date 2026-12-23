@@ -21,6 +21,7 @@ import (
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/style"
+	"github.com/kuronosu/tela/internal/text"
 )
 
 //go:embed base.css
@@ -34,6 +35,10 @@ type Options struct {
 	Config core.Config
 	// Fonts are the fonts of the app. A page loads those it names.
 	Fonts []core.Font
+	// Defaults are fonts that come after those, in place of the system's,
+	// with Still: what the program that takes the page over draws with
+	// (ADR-353).
+	Defaults []*text.FontSource
 	// Size is the window that UseWindowSize and the canvases see; the zero
 	// value is 1280x800. Classes follow the browser's.
 	Size gfx.Size
@@ -92,7 +97,10 @@ func New(opt Options) *Renderer {
 		r.opt.Items = 100
 	}
 	r.opt.Config.Dark = false
-	r.fonts, r.fontErrs = readFonts(opt.Fonts)
+	if !opt.Still {
+		opt.Defaults = nil
+	}
+	r.fonts, r.fontErrs = readFonts(opt.Fonts, opt.Defaults, opt.Still)
 	r.reset()
 	return r
 }

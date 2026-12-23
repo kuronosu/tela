@@ -5,6 +5,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/stdfonts"
 	"github.com/kuronosu/tela/internal/webhtml"
 )
 
@@ -39,7 +40,7 @@ func SiteJSON(root tela.Component, kind SiteKind, opts ...Option) (js []byte, er
 		return nil, err
 	}
 	defer recovered(&err)
-	site, err := webhtml.RenderSite(core.Node(node), webhtml.Options{Config: cfg.coreConfig(), Fonts: cfg.coreFonts(), Wait: cfg.timeout}, webhtml.SiteKind(kind))
+	site, err := webhtml.RenderSite(core.Node(node), webhtml.Options{Config: cfg.coreConfig(), Fonts: cfg.coreFonts(), Defaults: stdfonts.Sources(), Wait: cfg.timeout}, webhtml.SiteKind(kind))
 	if err != nil {
 		return nil, err
 	}

@@ -350,6 +350,12 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	for _, f := range site.FontFiles() {
+		if path.Clean("/"+r.URL.Path) == "/"+f.Name {
+			send(f.Type, f.Data)
+			return
+		}
+	}
 	if path.Ext(name) != "" && name != webdist.PageName && !strings.Contains(r.Header.Get("Accept"), "text/html") {
 		http.NotFound(w, r)
 		return

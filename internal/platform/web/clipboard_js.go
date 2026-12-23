@@ -155,19 +155,12 @@ func (c *clipboard) copy(e js.Value, code platform.KeyCode, key platform.Key) {
 	}
 }
 
-// domType and telaType map a MIME type to the browser's and back.
+// domType maps a MIME type to the browser's.
 func domType(t string) string {
 	if t == platform.MIMEText {
 		return "text/plain"
 	}
 	return t
-}
-
-func telaType(t string) string {
-	if t == "text/plain" {
-		return platform.MIMEText
-	}
-	return strings.TrimPrefix(t, "web ")
 }
 
 // eventSource copies the data of a paste event, which is gone when the event
@@ -192,6 +185,14 @@ func eventSource(dt js.Value) *clipSource {
 		if t := f.Get("type").String(); t != "" && s.blobs[t].IsUndefined() {
 			s.blobs[t] = f
 			s.types = append(s.types, t)
+		}
+	}
+	// Copied files have paths; a copied picture comes as one file too, which
+	// the browser names.
+	if n := files.Length(); n > 1 || n == 1 && fileName(files.Index(0)) != "image.png" {
+		if d, err := platform.FileData(mountAll(files)...); err == nil && !s.data.Has(platform.MIMEURIList) {
+			s.types = append(s.types, platform.MIMEURIList)
+			s.data = append(s.data, d...)
 		}
 	}
 	return s

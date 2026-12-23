@@ -10,7 +10,6 @@ import (
 
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
-	"github.com/kuronosu/tela/internal/platform/assoc"
 )
 
 // Registration of URL schemes and file types (ADR-209, ADR-213, ADR-228).
@@ -458,5 +457,5 @@ func associations() platform.Associations {
 	if svc, _, _, ok := core.RunningServices(); ok {
 		return svc.Associations()
 	}
-	return assoc.Native()
+	return nativeAssociations()
 }

@@ -5,17 +5,15 @@ import (
 	"encoding/binary"
 	"errors"
 	"flag"
-	"fmt"
 	"math"
 	"os"
+	"runtime"
 	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
-	"github.com/go-text/typesetting/fontscan"
 	"github.com/go-text/typesetting/language"
 )
 
@@ -69,6 +67,11 @@ type SystemFontOptions struct {
 	// it to check another operating system's lists.
 	goos string
 }
+
+// hasSystemFonts is false in a browser, which has no fonts to list
+// (ADR-353). It is a constant, tested where the collection enters this code,
+// so that a program for the web links neither it nor go-text's fontscan.
+const hasSystemFonts = runtime.GOOS != "js"
 
 // EnableSystemFonts lets the collection use the fonts installed on the
 // machine, found with go-text's fontscan. A collection made by
@@ -146,8 +149,12 @@ type SystemFontOptions struct {
 // differ in their last bits across architectures). Installed fonts are not
 // reproducible across machines by nature.
 //
-// Calling it again replaces the options and drops what was loaded.
+// Calling it again replaces the options and drops what was loaded. In a
+// browser it does nothing.
 func (c *Collection) EnableSystemFonts(opts SystemFontOptions) error {
+	if !hasSystemFonts {
+		return nil
+	}
 	if !opts.SkipSystemDirs && inTestBinary() && os.Getenv("TELA_SYSTEM_FONTS") == "" {
 		return errors.New("text: system fonts are disabled under go test, because goldens must not depend on the installed fonts; set TELA_SYSTEM_FONTS=1 to allow them or use SystemFontOptions{Dirs: ..., SkipSystemDirs: true}")
 	}
@@ -187,6 +194,9 @@ func NewSystemCollection(opts SystemFontOptions) (*Collection, error) {
 // faces. Without system fonts it does nothing and returns false. Safe for
 // concurrent use with every other method.
 func (c *Collection) SetDesktopFamilies(ui, mono string) bool {
+	if !hasSystemFonts {
+		return false
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	s := c.sys
@@ -260,7 +270,7 @@ type sysEntry struct {
 	style   Style
 	weight  float32 // CSS weight
 	stretch float32 // CSS percentage
-	runes   fontscan.RuneSet
+	runes   runeSet
 	nRunes  int
 }
 
@@ -350,45 +360,10 @@ func newGenericLists(goos, ui, mono string) *genericLists {
 
 // ensureIndex loads the index of installed fonts once.
 func (s *systemFonts) ensureIndex() {
-	s.indexOnce.Do(func() {
-		start := time.Now()
-		var fps []fontscan.Footprint
-		if !s.opts.SkipSystemDirs {
-			var err error
-			fps, err = s.systemFootprints()
-			if err != nil {
-				s.err = fmt.Errorf("text: system fonts: %w", err)
-				s.logger.Printf("system fonts unavailable: %v", err)
-			}
-		}
-		for _, dir := range s.opts.Dirs {
-			fps = append(fps, scanDirectory(dir, s.logger)...)
-		}
-		s.entries = make([]sysEntry, 0, len(fps))
-		s.byFamily = map[string][]int{}
-		for _, fp := range fps {
-			if fp.Family == "" {
-				continue
-			}
-			e := sysEntry{
-				file:    fp.Location.File,
-				index:   int(fp.Location.Index),
-				family:  fp.Family,
-				weight:  float32(fp.Aspect.Weight),
-				stretch: float32(fp.Aspect.Stretch) * 100,
-				runes:   fp.Runes,
-				nRunes:  fp.Runes.Len(),
-			}
-			if fp.Aspect.Style == font.StyleItalic {
-				e.style = StyleItalic
-			}
-			s.byFamily[e.family] = append(s.byFamily[e.family], len(s.entries))
-			s.entries = append(s.entries, e)
-		}
-		s.scanTime = time.Since(start)
-		s.logger.Printf("indexed %d system fonts in %v", len(s.entries), s.scanTime)
-		s.indexed.Store(true)
-	})
+	if !hasSystemFonts {
+		return
+	}
+	s.indexOnce.Do(s.loadIndex)
 }
 
 // has reports whether an installed family has the normalized name key,
@@ -407,6 +382,9 @@ func (s *systemFonts) genericList(key string) []string { return s.generics.Load(
 // matches q among the entries of the normalized family name key, parsed on
 // first use, or nil if none can be loaded. The index must be loaded.
 func (s *systemFonts) familyByKey(key string, q Query) *family {
+	if !hasSystemFonts {
+		return nil
+	}
 	fk := famKey{key, q.weight(), q.Style, q.stretch()}
 	s.mu.RLock()
 	f, ok := s.fams[fk]
@@ -531,7 +509,7 @@ func (s *systemFonts) loadTypeface(e *sysEntry) (*Typeface, error) {
 // resolve.
 func (cs *candidates) system(cluster []rune, script language.Script, avoidColor bool, scope *paraScope) *Face {
 	s := cs.sys
-	if s == nil {
+	if s == nil || !hasSystemFonts {
 		return nil
 	}
 	req := cs.sysRequest()
