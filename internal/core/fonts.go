@@ -16,6 +16,10 @@ import (
 // embeds none (ADR-244).
 const NoFontMessage = `tela: no font is installed and the app embeds none, so text draws nothing; embed one: import "github.com/kuronosu/tela/fonts/inter" (or "github.com/kuronosu/tela/fonts/standard" for all of Tela's fonts) and add it to tela.App.Fonts`
 
+// webNoFontMessage is NoFontMessage in a browser, where Tela's font packages
+// embed nothing: a page that "tela build -web" did not write has no fonts.
+const webNoFontMessage = `tela: the page has no fonts beside the program, so text draws nothing; make the page with "tela build -web", which puts Tela's there, or embed a font with tela.FontData`
+
 // systemFonts is the process's collection of the installed fonts, shared
 // by every tree without Config.Fonts when no default font set is
 // registered: the system index is loaded, and a system font parsed, once
@@ -128,5 +132,9 @@ func reportFonts(c *text.Collection, err error, w io.Writer) {
 		fmt.Fprintln(w, "tela: system fonts disabled:", err)
 	}
 	c.SetLogger(log.New(w, "tela: ", 0))
-	c.SetNoFontHandler(func() { fmt.Fprintln(w, NoFontMessage) })
+	msg := NoFontMessage
+	if webFonts {
+		msg = webNoFontMessage
+	}
+	c.SetNoFontHandler(func() { fmt.Fprintln(w, msg) })
 }

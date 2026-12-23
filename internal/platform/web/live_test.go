@@ -61,9 +61,15 @@ func sitePage(t *testing.T, wasm []byte, head, body, argv string) (map[string][]
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The font of testdata/app, as the page of "tela build -web" has it.
+	inter, err := os.ReadFile(filepath.Join("..", "..", "assets", "fonts", "inter", "InterVariable.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	index := `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>test</title>` + head + `
 <style>html,body{margin:0;height:100%}</style></head><body>` + body + `
 <script src="/wasm_exec.js"></script><script>
+window.telaFonts = { files: { Inter: ["/inter.ttf"] }, get: path => fetch(path).then(r => r.arrayBuffer()) }
 window.rafs = 0; window.timers = 0
 const raf = window.requestAnimationFrame, st = window.setTimeout
 window.requestAnimationFrame = f => { rafs++; return raf.call(window, f) }
@@ -72,7 +78,7 @@ const go = new Go(); go.argv = ` + argv + `
 go.exit = code => { window.exitCode = code }
 WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => { window.started = performance.now(); return go.run(r.instance) })
 </script></body></html>`
-	return map[string][]byte{"app.wasm": wasm, "wasm_exec.js": support}, []byte(index)
+	return map[string][]byte{"app.wasm": wasm, "wasm_exec.js": support, "inter.ttf": inter}, []byte(index)
 }
 
 func TestLiveConformance(t *testing.T) {
