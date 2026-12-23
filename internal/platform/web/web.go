@@ -94,7 +94,10 @@ func (w *Window) SetCursor(c platform.Cursor) {
 	w.Window.SetCursor(c)
 	w.canvas.Get("style").Set("cursor", c.String())
 }
-func (w *Window) SetTitle(t string) { w.Window.SetTitle(t); js.Global().Get("document").Set("title", t) }
+func (w *Window) SetTitle(t string) {
+	w.Window.SetTitle(t)
+	js.Global().Get("document").Set("title", t)
+}
 
 func mods(e js.Value) (m platform.Modifiers) {
 	for k, v := range map[string]platform.Modifiers{"shiftKey": platform.ModShift, "ctrlKey": platform.ModCtrl, "altKey": platform.ModAlt, "metaKey": platform.ModSuper} {
