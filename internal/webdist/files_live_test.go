@@ -242,3 +242,64 @@ func TestLiveFiles(t *testing.T) {
 		t.Errorf("the report of the crash:\n%s", report)
 	}
 }
+
+// The browser's database answers late, when the program has started without
+// its files: what it writes meanwhile is kept, and the rest comes back to it,
+// the settings to the screen.
+func TestLiveFilesSlowDatabase(t *testing.T) {
+	url := serve(t, Files(liveSite(t, "files", Site{Title: "Files"})))
+	p := filesPage{chromium.Launch(t, chromium.Options{}), t}
+	p.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `if (localStorage.slow) {
+		const open = IDBFactory.prototype.open
+		IDBFactory.prototype.open = function (...a) {
+			const q = open.apply(this, a), r = { get result() { return q.result } }
+			q.onupgradeneeded = e => r.onupgradeneeded(e)
+			q.onsuccess = e => { window.answer = () => r.onsuccess(e) }
+			return r
+		}
+	}`}, nil)
+	write := func(js string) { // through Go's os package's way to them
+		t.Helper()
+		p.Eval(`(() => { const text = (p, s) => { fs.open(p, 577, 0o600, (e, f) => { const b = new TextEncoder().encode(s); fs.write(f, b, 0, b.length, null, () => fs.close(f, () => {})) }) }, no = () => {}; `+js+` })()`, nil)
+	}
+	reload := func(script string) {
+		t.Helper()
+		p.Eval(script+"; window.old = 1; location.reload()", nil)
+		p.Wait(`!window.old && window.state?.visits && performance.getEntriesByName("tela-frame").length`, 20*time.Second)
+	}
+	const read = `window.read = (p => { let s; fs.open("/home/web/" + p, 0, 0, (e, f) => { if (e) return s = e.code; const b = new Uint8Array(99); fs.read(f, b, 0, 99, null, (e, n) => s = new TextDecoder().decode(b.slice(0, n))); fs.close(f, () => {}) }); return s })`
+
+	p.open(url)
+	p.row(5)
+	p.expect("state.theme", "dark")
+	write(`text("/home/web/old", "1"); text("/home/web/removed", "1"); fs.mkdir("/home/web/folder", 0o700, no); text("/home/web/folder/in", "1"); text("/home/web/changed", "1")`)
+	time.Sleep(500 * time.Millisecond)
+	reload("localStorage.slow = 1")
+	p.expect("state.theme", "light") // it had to start without them
+	p.expect("state.visits", "0")
+	write(`text("/home/web/new", "2"); text("/home/web/changed", "2"); text("/home/web/removed", "2"); fs.unlink("/home/web/removed", no); text("/home/web/folder", "2")`)
+	time.Sleep(200 * time.Millisecond)
+	p.Eval("answer()", nil)
+	p.expect("state.theme", "dark")
+	check := func() {
+		t.Helper()
+		p.Eval(read+"; 0", nil)
+		for name, want := range map[string]string{"old": "1", "new": "2", "changed": "2", "removed": "ENOENT", "folder": "2", "folder/in": "ENOTDIR"} {
+			p.expect(`read("`+name+`")`, want)
+		}
+	}
+	check()
+	time.Sleep(500 * time.Millisecond)
+	reload("delete localStorage.slow")
+	p.expect("state.theme", "dark")
+	p.expect("state.visits", "1") // as the visit that knew of none wrote
+	check()
+	if es := p.Errors(); len(es) > 0 {
+		t.Errorf("the page threw %q", es)
+	}
+	for _, line := range p.Console() {
+		if strings.Contains(line, "were not kept") {
+			t.Error(line)
+		}
+	}
+}

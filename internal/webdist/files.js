@@ -46,7 +46,8 @@ window.telaFiles = (() => {
 	const inside = (dir) => dir.ro && fail('EROFS');
 
 	// What changed, for the database, the other tabs and the watchers. The
-	// folders of /tmp and /files end with the page.
+	// folders of /tmp and /files end with the page. dirty is what the database
+	// lacks, from before it answered too, and none of it is read from there.
 	let db, tabs, timer, wait = 100, leaving;
 	let room = Infinity; // the bytes the browser still gives
 	const dirty = new Set(), watchers = new Set();
@@ -62,9 +63,9 @@ window.telaFiles = (() => {
 	};
 	const changed = (p, n) => {
 		tell(p);
-		if (db && !/^\/(tmp|files)\b/.test(p)) {
+		if (!/^\/(tmp|files)\b/.test(p)) {
 			dirty.add(p);
-			later();
+			if (db) later();
 		}
 		n?.c?.forEach((x, s) => changed(p + '/' + s, x));
 	};
@@ -85,7 +86,10 @@ window.telaFiles = (() => {
 		try {
 			const tx = db.transaction('f', 'readwrite'), all = tx.objectStore('f');
 			for (const p of paths) {
-				const n = look(p);
+				let n;
+				try {
+					n = look(p);
+				} catch {} // in what is a file now
 				if (n) all.put({ m: n.m, t: n.t, d: n.d?.slice(0, n.n) }, p);
 				else all.delete(p);
 				bytes += n?.n || 0;
@@ -131,13 +135,24 @@ window.telaFiles = (() => {
 			const all = q.result.transaction('f').objectStore('f'), keys = all.getAllKeys(), vals = all.getAll();
 			vals.onerror = ok;
 			vals.onsuccess = () => {
-				keys.result.forEach((p, i) => load(p, vals.result[i]));
+				keys.result.forEach((p, i) => {
+					if (dirty.has(p)) return;
+					try {
+						load(p, vals.result[i]);
+						tell(p); // the program may have started without it
+					} catch {
+						dirty.add(p); // in what is a file since: it goes
+					}
+				});
 				db = q.result;
 				ask();
 				ok();
+				if (dirty.size) later();
 			};
 		};
-		setTimeout(ok, 3000); // a browser that does not answer: files for this visit
+		// A browser that does not answer: the program starts without its files,
+		// and has them, and keeps its own, if it ever does.
+		setTimeout(ok, 3000);
 	}).catch(() => {}); // no storage here
 	addEventListener('pagehide', () => { leaving = 1; flush(); });
 	addEventListener('pageshow', () => leaving = 0);
