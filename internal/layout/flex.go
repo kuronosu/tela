@@ -27,13 +27,16 @@ type flexItem struct {
 	// and is not a definite cross size of the item (ADR-157).
 	crossSize opt
 	// fitCross is the fit-content width of a column item with an aspect
-	// ratio that has no known cross size (fitCrossByRatio): its flex base
+	// ratio that has no known cross size (fitCross): its flex base
 	// size through the ratio, and its cross contribution while the
 	// column's width is indefinite.
-	fitCross  opt
-	minSize   optSize
-	maxSize   optSize
-	ratio     opt
+	fitCross opt
+	minSize  optSize
+	maxSize  optSize
+	ratio    opt // none for a replaced item
+	// replaced marks an image with a natural size, whose sizes are
+	// flexReplaced's.
+	replaced  bool
 	alignSelf Align
 
 	flexShrink, flexGrow float32
@@ -375,6 +378,10 @@ func (e *Engine) flexItems(n Node, c *flexConsts) []flexItem {
 			continue
 		}
 		ratio := st.aspectRatio()
+		replaced := st.Replaced && !st.NoNaturalSize
+		if replaced {
+			ratio = none // flexReplaced sizes it
+		}
 		alignSelf := st.AlignSelf
 		if alignSelf == AlignNormal {
 			alignSelf = c.alignItems
@@ -389,6 +396,7 @@ func (e *Engine) flexItems(n Node, c *flexConsts) []flexItem {
 			minSize:    minSize,
 			maxSize:    maxSize,
 			ratio:      ratio,
+			replaced:   replaced,
 			inset:      st.Inset.resolveInsets(c.nodeInner),
 			margin:     st.Margin.resolveOrZero(c.nodeInner.w),
 			marginAuto: st.Margin.autoMargins(),
@@ -444,6 +452,25 @@ func automaticMinSize(o Overflow) opt {
 	return none
 }
 
+// flexReplaced returns the border box of item it, an image, of which the
+// container sets main and, when the item stretches into a definite cross
+// size, the cross size (not with auto, the size it contributes).
+func (e *Engine) flexReplaced(c *flexConsts, it *flexItem, main replacedAxis, auto bool) size {
+	dir := c.dir
+	parent := c.pctInner
+	if !c.knownMainDefinite {
+		parent.setMain(dir, none)
+	}
+	cross := replacedAxis{avail: c.nodeInner.cross(dir).subF(it.margin.crossSum(dir)).maxF(0)}
+	cross.stretch = !auto && !c.isWrap && c.hasDefiniteCross && it.alignSelf == AlignStretch &&
+		!it.marginAuto.crossStart(dir) && !it.marginAuto.crossEnd(dir)
+	pb := it.padding.add(it.border).sum()
+	if c.isRow {
+		return e.replacedSize(it.node, it.st, pb, parent, main, cross)
+	}
+	return e.replacedSize(it.node, it.st, pb, parent, cross, main)
+}
+
 // measureCross returns the known cross size and the available cross space
 // an item's main size is measured with (its flex base size, 9.2.3 E, its
 // min-content size for the automatic minimum, 4.5, and its content
@@ -493,24 +520,32 @@ func measureCross(c *flexConsts, it *flexItem, avail AvailableSpace, tMin, tMax 
 	return none, avail, false
 }
 
-// fitCrossByRatio returns the cross size an item of a column is measured
-// at when it has an aspect ratio, no definite height and measureCross gave
-// it no known cross size (an auto width not stretched into a definite one,
-// or a keyword width): its fit-content width in the available cross space,
+// fitCross returns the cross size an item of a column is measured at when
+// it has an aspect ratio, no definite height and measureCross gave it no
+// known cross size (an auto width not stretched into a definite one, or a
+// keyword width): its fit-content width in the available cross space,
 // clamped by its min and max widths. Chromium lays a column item out at
 // its inline size first, and the ratio turns that width into the item's
 // content-based flex base size (its content height can still grow it
 // through the automatic minimum): an aspect-square item with 30 px wide
 // content is 30x30 in a column of indefinite width, where measuring its
 // content height gave 5x5 (ADR-268). The item's cross size then follows
-// its used main size, as in rows (hypotheticalCrossSizes). Rows, items
-// without a ratio and replaced items without a natural size (ADR-157) are
-// measured from their content as before.
-func (e *Engine) fitCrossByRatio(n Node, c *flexConsts, it *flexItem, crossAvail AvailableSpace, parent optSize) opt {
-	if c.isRow || !it.ratio.ok || it.st.NoNaturalSize || it.size.main(c.dir).ok {
+// its used main size, as in rows (hypotheticalCrossSizes). Rows and
+// replaced items without a natural size (ADR-157) are measured from their
+// content.
+//
+// Without a ratio, it is for the items whose max width is less than the
+// width of a word of theirs, which would be measured at that word's width
+// (a max-w-40 self-start box with a long URL has the height of its lines
+// at its width, and the URL overflows).
+func (e *Engine) fitCross(n Node, c *flexConsts, it *flexItem, crossAvail AvailableSpace, parent optSize) opt {
+	if c.isRow || !it.ratio.ok && !it.maxSize.w.ok || it.st.NoNaturalSize || it.size.main(c.dir).ok {
 		return none
 	}
 	w := e.measureChildSize(n, it.node, optSize{}, parent, availSize{crossAvail, MaxContentConstraint}, contentSize, horizontal)
+	if !it.ratio.ok && w <= it.maxSize.w.v {
+		return none
+	}
 	return some(fclampOpt(w, it.minSize.w, it.maxSize.w))
 }
 
@@ -556,7 +591,7 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 		crossKnown, crossAvail, crossDefinite = measureCross(c, it, crossAvail, it.minSize.cross(dir), it.maxSize.cross(dir))
 		it.fitCross = none
 		if !crossKnown.ok {
-			if fit := e.fitCrossByRatio(n, c, it, crossAvail, childParent); fit.ok {
+			if fit := e.fitCross(n, c, it, crossAvail, childParent); fit.ok {
 				crossKnown, crossDefinite = fit, true
 				it.fitCross = fit
 			}
@@ -606,6 +641,9 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 				}
 			}
 
+			if it.replaced {
+				return e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir)
+			}
 			// An aspect ratio and a definite cross size give the base size.
 			if crossDefinite && it.ratio.ok {
 				if cross := ckd.cross(dir); cross.ok {
@@ -659,7 +697,14 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 			it.resolvedMinMain = styleMin.v
 		} else {
 			childAvail := availSize{MinContentConstraint, MinContentConstraint}.withCross(dir, crossAvail)
-			minContent := e.measureChildSize(n, it.node, ckd, childParent, childAvail, contentSize, dir.mainAxis())
+			var minContent float32
+			if f := it.st.compressedField(pbAxes.w); f.ok && c.isRow {
+				minContent = f.v
+			} else if it.replaced {
+				minContent = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir)
+			} else {
+				minContent = e.measureChildSize(n, it.node, ckd, childParent, childAvail, contentSize, dir.mainAxis())
+			}
 			// With an aspect ratio and a definite cross size, the content
 			// size suggestion is the size transferred through the ratio
 			// (css-sizing-4; Taffy leaves this out: the fixture
@@ -789,7 +834,11 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 
 	itemMainLength := func(it *flexItem) float32 {
 		pb := it.padding.mainSum(dir) + it.border.mainSum(dir)
-		return fmax(fmaxOpt(it.flexBasis, it.minSize.main(dir))+it.margin.mainSum(dir), pb)
+		length := fmaxOpt(it.flexBasis, it.minSize.main(dir))
+		if c.isRow {
+			length = it.st.contribution(length, pb, avail.w)
+		}
+		return fmax(length+it.margin.mainSum(dir), pb)
 	}
 	longestLine := func() float32 {
 		longest := float32(math.Inf(-1))
@@ -886,6 +935,12 @@ func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine
 				} else {
 					contribution = fclampOpt(fmax(content, it.flexBasis), styleMin, styleMax)
 				}
+			case it.replaced:
+				contribution = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir) + marginMain
+				if !c.isRow {
+					contribution = fmax(contribution, it.flexBasis)
+				}
+				contribution = fclampOpt(contribution, styleMin, styleMax)
 			default:
 				crossParent := c.nodeInner.cross(dir)
 				crossMarginSum := c.margin.crossSum(dir)
@@ -904,7 +959,7 @@ func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine
 				var crossKnown opt
 				crossKnown, crossAvail, _ = measureCross(c, it, crossAvail, none, none)
 				if !crossKnown.ok {
-					crossKnown = e.fitCrossByRatio(n, c, it, crossAvail, c.nodeInner)
+					crossKnown = e.fitCross(n, c, it, crossAvail, c.nodeInner)
 				}
 				ckd.setCross(dir, crossKnown)
 				childAvail := avail.withCross(dir, crossAvail)
@@ -937,6 +992,17 @@ func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine
 					contribution = fclampOpt(content, styleMin, styleMax)
 				} else {
 					contribution = fclampOpt(fmax(content, it.flexBasis), styleMin, styleMax)
+				}
+			}
+
+			if c.isRow {
+				if w := it.st.compressedWidth(it.padding.hsum() + it.border.hsum()); w.ok && avail.w.Kind == MinContentSpace {
+					// An item that cannot flex to it keeps its size
+					// (Chromium).
+					if it.basisDefinite && (w.v > it.flexBasis && it.flexGrow == 0 || w.v < it.flexBasis && it.flexShrink == 0) {
+						w.v = it.hypoInner.w
+					}
+					contribution = w.v + marginMain
 				}
 			}
 
@@ -1121,6 +1187,16 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 	for i := range line.items {
 		it := &line.items[i]
 		pbCross := it.padding.crossSum(dir) + it.border.crossSum(dir)
+		if it.replaced {
+			cross := e.flexReplaced(c, it, replacedAxis{fixed: it.target.opts().main(dir)}, false).cross(dir)
+			if c.isColumn && !c.nodeInner.w.ok {
+				// What it contributes to the width of the column.
+				cross = it.st.contribution(e.flexReplaced(c, it, replacedAxis{}, true).w, pbCross, avail.w.subF(it.margin.hsum()))
+			}
+			it.hypoInner.setCross(dir, cross)
+			it.hypoOuter.setCross(dir, cross+it.margin.crossSum(dir))
+			continue
+		}
 		knownMain := DefiniteSpace(c.containerSize.main(dir))
 
 		// The min and max cross sizes clamp the hypothetical cross size.
@@ -1195,6 +1271,9 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 				parent: c.nodeInner, avail: childAvail,
 			})
 			innerCross = fmax(fclampOpt(out.size.get(dir.crossAxis()), tMin, tMax), pbCross)
+		}
+		if c.isColumn && !c.nodeInner.w.ok {
+			innerCross = it.st.contribution(innerCross, pbCross, avail.w.subF(it.margin.hsum()))
 		}
 		it.hypoInner.setCross(dir, innerCross)
 		it.hypoOuter.setCross(dir, innerCross+it.margin.crossSum(dir))

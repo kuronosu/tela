@@ -27,6 +27,8 @@ func (s *ComputedStyle) TextStyle() text.TextStyle {
 			Lines:     t.Decoration.Lines,
 			Paint:     t.Decoration.Color,
 			Thickness: t.Decoration.Thickness,
+			Offset:    t.Decoration.Offset,
+			OffsetSet: t.Decoration.OffsetSet,
 		}
 	}
 	return st

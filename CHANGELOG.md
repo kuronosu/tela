@@ -34,16 +34,23 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
-- An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own.
+- An image whose width or height a `min-*` or `max-*` class changes keeps its proportions, as in a browser: a picture wider than its container, which `max-w-full` narrows by default, was drawn at its full height. The paragraph around an inline one has its height too, and a grid no longer stretches an image that has no alignment of its own. The same holds in flex rows and columns, in grids and for absolutely positioned images, with both `max-w-*` and `max-h-*`, and with padding or a border, which are added around the picture's own proportions.
+- A `w-full` field or image no longer keeps what is around it wide, as in a browser: a flex item, a grid column or a `w-fit` box that holds one can become narrower than the field's own 200 px or the image's natural width, so forms fit a phone. It holds for a width in percent of `Input`, `Textarea` (not with `field-sizing-content`) and images, and for an image's max width in percent, which is every image's by default; `min-w-*` keeps it wider.
+- Lines break where a browser breaks them (Chromium's rules between ASCII characters): not after the slashes of `https://example.com/a/b`, `and/or` or `1/2`, so a URL without `break-words` overflows a narrow box; after the hyphens of a date or a phone number, and before punctuation that follows a space.
+- Text that ends in a newline (`whitespace-pre`, `pre-wrap`, `pre-line`) has no empty line at its end, as in a browser; a `Textarea` keeps it.
 
 - Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
 
 ### Fixed
 
 - `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host.
+- `underline-offset-*` moves the underline: it had no effect except in HTML pages.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `aria.UseSlider` and `kit.Slider`: a knob pressed off its center reaches both ends of the track (it stopped at 98 of 100).
 - `looks/aqua`: the play button of `kit.Video` has no backdrop blur in Sequoia, which has none anywhere.
+- An `Input` or an inline-block of a fixed height alone in a `Div` no longer makes it a few pixels too high, and a line that a `w-full` field breaks has its height.
+- Text with a word wider than its box, such as a long URL in a narrow column or a chat bubble with `max-w-*`, has the height of its lines: it was that of the lines at the width of the word, and what followed was drawn over the last ones.
+- An image shown smaller than its natural size no longer makes the box around it scroll by its natural size, and the row of a grid is no higher than the images in it.
 
 ## [0.14.16] - 2026-12-22
 

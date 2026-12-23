@@ -212,6 +212,9 @@ type ParagraphStyle struct {
 	// ends the last one with an ellipsis when more lines follow (CSS
 	// line-clamp, Tailwind line-clamp-N).
 	LineClamp int
+	// FinalLine adds an empty line after a forced break that ends the
+	// text, where the caret of a text field goes. CSS has no such line.
+	FinalLine bool
 }
 
 func (p ParagraphStyle) tabSize() float32 {
@@ -271,6 +274,11 @@ type TextDecoration struct {
 	// Thickness is the line thickness in logical pixels; zero or negative
 	// means auto: the font's underline (or strikeout) thickness.
 	Thickness float32
+	// Offset is the distance from the baseline down to the top of the
+	// underline in logical pixels, when OffsetSet is true (CSS
+	// text-underline-offset); otherwise it depends on the thickness.
+	Offset    float32
+	OffsetSet bool
 }
 
 // TextTransform is the CSS text-transform property.

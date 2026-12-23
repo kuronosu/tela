@@ -72,16 +72,21 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 	c := a.n.LayoutChild(i)
 	st := c.LayoutStyle()
 	margin := st.Margin.resolveOrZero(none).hsum()
+	pb := st.Padding.resolveOrZero(none).add(st.Border.resolveOrZero(none)).sum()
 	ratio := st.aspectRatio()
 	known := st.size().resolve(optSize{}).applyAspectRatio(ratio).maybeClamp(
 		st.minSize().resolve(optSize{}).applyAspectRatio(ratio), st.maxSize().resolve(optSize{}).applyAspectRatio(ratio))
-	if known.w.ok {
-		return known.w.v + margin, known.w.v + margin
+	if st.Replaced {
+		minW = a.e.replacedSize(c, st, pb, optSize{}, replacedAxis{}, replacedAxis{}).w
+		maxW = minW
+	} else if known.w.ok {
+		minW, maxW = known.w.v, known.w.v
+	} else {
+		known.h = none
+		minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
+		maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
 	}
-	known.h = none
-	minW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MinContentConstraint, MinContentConstraint}, inherentSize, horizontal)
-	maxW = a.e.measureChildSize(a.n, c, known, optSize{}, availSize{MaxContentConstraint, MaxContentConstraint}, inherentSize, horizontal)
-	return minW + margin, maxW + margin
+	return st.contribution(minW, pb.w, MinContentConstraint) + margin, maxW + margin
 }
 
 // Size returns the margin box and baseline of child i laid out in an
@@ -108,7 +113,9 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 	minSize := st.minSize().resolve(parent).applyAspectRatio(ratio)
 	maxSize := st.maxSize().resolve(parent).applyAspectRatio(ratio)
 	var known optSize
-	if !st.Replaced {
+	if st.Replaced {
+		known = e.replacedSize(c, st, padding.add(border).sum(), parent, replacedAxis{avail: some(stretchW)}, replacedAxis{}).opts()
+	} else {
 		w := sz.w
 		if !w.ok {
 			measure := func(space AvailableSpace) opt {
@@ -126,10 +133,11 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 		known = optSize{w: some(fclampOpt(w.v, minSize.w, maxSize.w)), h: sz.h}.maybeClamp(minSize, maxSize)
 	}
 	run := computeSize
-	if a.full || st.Display == DisplayFlex || st.Display == DisplayGrid {
+	if a.full || st.Display == DisplayFlex || st.Display == DisplayGrid || known.bothSet() && !st.Replaced {
 		// A flex or grid container's baseline needs its items' positions
 		// (a size query that lays children out drops the cached layouts
-		// that relied on them; see Engine.layout).
+		// that relied on them; see Engine.layout), and the size query of a
+		// box whose size is known does not look at its content.
 		run = performLayout
 	}
 	out := e.child(n, c, input{
@@ -180,16 +188,7 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 		n.LayoutChild(i).LayoutData().parent = n
 	}
 	out := e.leafMeasure(n, st, in, func(known optSize, avail availSize) measured {
-		m := e.measureInline(ic, a, known, avail)
-		if in.run == performLayout && in.known.w.ok && avail.w.Kind == Definite && m.w > fmax(0, avail.w.Value) {
-			// Content wider than the box, whose width is known: it
-			// overflows, and its lines and the sizes of its atoms (an
-			// image's max width) are those of the box's width.
-			w := m.w
-			m = e.measureInline(ic, a, optSize{w: some(fmax(0, avail.w.Value))}, avail)
-			m.w = w
-		}
-		return m
+		return e.measureInline(ic, a, known, avail)
 	})
 	if in.run != performLayout {
 		return out

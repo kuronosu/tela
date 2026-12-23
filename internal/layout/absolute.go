@@ -105,9 +105,16 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	minSize := st.minSize().resolve(areaOpts).applyAspectRatio(ratio).or(pbSum.opts()).maybeMaxF(pbSum)
 	maxSize := st.maxSize().resolve(areaOpts).applyAspectRatio(ratio)
 	known := sizeStyle.resolve(areaOpts).applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
+	if st.Replaced {
+		// The insets do not stretch an image.
+		known = e.replacedSize(c, st, pbSum, areaOpts,
+			replacedAxis{avail: some(fmax(area.w-left.or0()-right.or0()-margin.l.or0()-margin.r.or0(), 0))},
+			replacedAxis{avail: some(fmax(area.h-top.or0()-bottom.or0()-margin.t.or0()-margin.b.or0(), 0))}).opts()
+		minSize, maxSize = optSize{}, optSize{}
+	}
 
 	// Sizing keywords; an explicit size wins over the insets below.
-	if sizeStyle.w.isSizingKeyword() || sizeStyle.h.isSizingKeyword() {
+	if !st.Replaced && (sizeStyle.w.isSizingKeyword() || sizeStyle.h.isSizingKeyword()) {
 		e.resolveAbsoluteSizingKeywords(p, c, &known, sizeStyle, area, optRect{left, right, top, bottom}, margin, contentSize)
 		known = known.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
 	}
@@ -147,7 +154,13 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	if known.bothSet() {
 		final = size{known.w.v, known.h.v}
 	} else {
-		final = known.unwrapOr(e.measureChildSizeBoth(p, c, known, areaOpts, avail, contentSize))
+		m := e.measureChildSizeBoth(p, c, known, areaOpts, avail, contentSize)
+		if !known.w.ok && maxSize.w.ok && m.w > maxSize.w.v {
+			// A word wider than the max width: the height is that of the
+			// lines at the max width.
+			m.h = e.measureChildSizeBoth(p, c, optSize{maxSize.w, known.h}, areaOpts, avail, contentSize).h
+		}
+		final = known.unwrapOr(m)
 	}
 	if ratioMin.ok {
 		final.h = fmax(ratioMin.v, fminOpt(final.h, maxSize.h))

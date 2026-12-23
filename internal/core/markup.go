@@ -140,7 +140,7 @@ type MarkupOptions struct {
 	// loading.
 	Wait time.Duration
 	// Layout lays the tree out, with the fonts of the Config, for the
-	// Bounds of the nodes: tests compare them with a browser's.
+	// Bounds of the nodes, at scale 1: tests compare them with a browser's.
 	Layout bool
 	// Context is that of a request that a server answers with the page. The
 	// loads that a build starts with Owner.Go (package web's) are waited for
@@ -269,6 +269,7 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 		}
 	}
 	if opts.Layout {
+		t.SetScale(1) // lines of text round to device pixels
 		t.Settle()
 		for el, n := range b.of {
 			n.Bounds = t.elemBounds(el)

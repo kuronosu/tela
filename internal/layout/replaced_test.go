@@ -33,7 +33,7 @@ func TestReplacedRatio(t *testing.T) {
 			for i, natural := range []sz{{480, 160}, {90, 270}} {
 				want := [2]sz{c.wide, c.tall}[i]
 				img := &testNode{style: styleOf(func(s *Style) {
-					s.Replaced, s.AspectRatio, s.MaxWidth = true, natural[0]/natural[1], Percent(1)
+					s.Replaced, s.MaxWidth = true, Percent(1)
 					c.set(s)
 				}), measure: naturalMeasure(natural[0], natural[1])}
 				parent := Node(box(styleOf(func(s *Style) { s.Width = Px(240) }), img))
@@ -58,7 +58,7 @@ func TestReplacedInGrid(t *testing.T) {
 		want  [2]float32
 	}{{AlignNormal, [2]float32{90, 270}}, {AlignStretch, [2]float32{240, 720}}, {AlignStart, [2]float32{90, 270}}} {
 		img := &testNode{style: styleOf(func(s *Style) {
-			s.Replaced, s.AspectRatio, s.MaxWidth = true, 90./270, Percent(1)
+			s.Replaced, s.MaxWidth = true, Percent(1)
 		}), measure: naturalMeasure(90, 270)}
 		grid := box(styleOf(func(s *Style) {
 			s.Display, s.Width, s.JustifyItems, s.AlignItems = DisplayGrid, Px(240), c.items, c.items
@@ -74,7 +74,7 @@ func TestReplacedInGrid(t *testing.T) {
 // wider than it and takes its width: the image's in the paragraph's width.
 func TestReplacedInText(t *testing.T) {
 	img := &testNode{style: styleOf(func(s *Style) {
-		s.Replaced, s.AspectRatio, s.MaxWidth = true, 3, Percent(1)
+		s.Replaced, s.MaxWidth = true, Percent(1)
 	}), measure: naturalMeasure(480, 160)}
 	p := &rowNode{testNode: *box(DefaultStyle(), img)}
 	wrap := &wrapNode{style: styleOf(func(s *Style) { s.Width = Px(240) }), child: p}
@@ -108,5 +108,20 @@ func naturalMeasure(w, h float32) func(MeasureInput) Measurement {
 			return Measurement{Width: in.Height * w / h, Height: in.Height}
 		}
 		return Measurement{Width: w, Height: h}
+	}
+}
+
+// TestReplacedOverflow checks that an image that its container narrows does
+// not scroll it by its natural size.
+func TestReplacedOverflow(t *testing.T) {
+	img := &testNode{style: styleOf(func(s *Style) {
+		s.Replaced, s.MaxWidth = true, Percent(1)
+	}), measure: naturalMeasure(480, 160)}
+	p := box(styleOf(func(s *Style) {
+		s.Width, s.Height, s.OverflowX, s.OverflowY = Px(240), Px(100), OverflowAuto, OverflowAuto
+	}), img)
+	compute(new(Engine), p, 800, 600)
+	if got := layoutOf(p).ScrollableOverflow; got.X1 != 240 || got.Y1 != 80 {
+		t.Errorf("scrollable overflow %v, want 240 by 80", got)
 	}
 }

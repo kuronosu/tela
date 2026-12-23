@@ -277,7 +277,7 @@ func (l *Layout) moveLogical(c Cursor, forward bool) Cursor {
 				cur = alt
 			}
 		}
-		if l.removedSpace(crossed) && l.sameCaret(cur, from) {
+		if l.noStopAfter(crossed) && l.sameCaret(cur, from) {
 			continue // collapsed white space is not a stop of its own
 		}
 		return cur
@@ -291,6 +291,17 @@ func (l *Layout) removedSpace(ci int32) bool {
 		return false
 	}
 	return ci >= l.lines[l.cline[ci]].trail && l.removed(l.clusters[ci].flags)
+}
+
+// noStopAfter reports whether no caret stop follows visible cluster ci:
+// white space removed at the end of its line, or a forced break that ends
+// the text without a line after it (ParagraphStyle.FinalLine).
+func (l *Layout) noStopAfter(ci int32) bool {
+	if l.removedSpace(ci) {
+		return true
+	}
+	return ci >= 0 && ci < l.hiddenFrom && l.hiddenFrom == int32(len(l.clusters)) &&
+		l.clusters[ci].flags&cfNewline != 0 && int(l.cline[ci]) == len(l.lines)-1
 }
 
 // sameCaret reports whether cursor c shows its caret where info is.
@@ -330,7 +341,7 @@ func (l *Layout) moveVisual(c Cursor, right bool) Cursor {
 		// the one of the element on the other side of the same boundary.
 		// Collapsed white space is not a stop of its own.
 		x := elems[e].stopX(s)
-		if elems[e].ci >= 0 && l.removedSpace(elems[e].ci) && x == info.x {
+		if elems[e].ci >= 0 && l.noStopAfter(elems[e].ci) && x == info.x {
 			continue
 		}
 		if cur, ok := l.stopCursor(li, &elems[e], s); ok && l.stopAt(cur, li, x) {

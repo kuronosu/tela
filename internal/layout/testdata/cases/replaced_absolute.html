@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Absolutely positioned images under min and max sizes, padding, an aspect ratio and insets</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; "></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; "></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="40" height="20" style="position: absolute; "></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; max-height: 40px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; max-height: 40px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="40" height="20" style="position: absolute; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 80px; max-height: 60px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 80px; max-height: 60px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; max-height: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; max-height: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; min-width: 120px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; min-width: 120px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="40" height="20" style="position: absolute; min-width: 120px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; min-height: 120px; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; min-height: 120px; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="40" height="20" style="position: absolute; min-height: 120px; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; min-width: 200px; min-height: 40px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; min-width: 200px; min-height: 40px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="40" height="20" style="position: absolute; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; height: 50px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; height: 50px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; width: 90px; max-height: 20px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; width: 90px; max-height: 20px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; width: 90px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; width: 90px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; width: 50%; max-height: 40px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; width: 50%; max-height: 40px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; height: 40px; max-width: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; height: 40px; max-width: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; width: 80px; height: 40px; max-width: 60px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; width: 80px; height: 40px; max-width: 60px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; aspect-ratio: 1; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; aspect-ratio: 1; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; aspect-ratio: 1; width: 60px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; aspect-ratio: 1; width: 60px; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; aspect-ratio: 2; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; aspect-ratio: 2; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; height: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; height: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; height: 50%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; height: 50%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; width: 40%; height: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; width: 40%; height: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; max-height: 50%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; max-height: 50%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; left: 10px; right: 10px; top: 5px; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; left: 10px; right: 10px; top: 5px; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; left: 10px; right: 10px; top: 5px; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; left: 10px; right: 10px; top: 5px; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; left: 10px; right: 10px; top: 5px; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; left: 10px; right: 10px; top: 5px; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; left: 10px; right: 10px; top: 5px; min-height: 120px; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; left: 10px; right: 10px; top: 5px; min-height: 120px; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; left: 10px; right: 10px; top: 5px; width: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; left: 10px; right: 10px; top: 5px; width: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; inset: 0; margin: auto; max-width: 100%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; inset: 0; margin: auto; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; inset: 0; margin: auto; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="300" height="100" style="position: absolute; inset: 0; margin: auto; width: 50%;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; inset: 0; margin: auto; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: block; position: relative; width: 150px; height: 70px;"><canvas width="100" height="300" style="position: absolute; inset: 0; margin: auto; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="300" height="100" style="position: absolute; max-width: 100%;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="100" height="300" style="position: absolute; max-width: 100%;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="300" height="100" style="position: absolute; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="100" height="300" style="position: absolute; max-width: 80px; max-height: 60px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="300" height="100" style="position: absolute; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="100" height="300" style="position: absolute; max-width: 100%; height: 50px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="300" height="100" style="position: absolute; min-height: 120px; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="100" height="300" style="position: absolute; min-height: 120px; max-width: 100%; padding: 4px 8px; border-width: 1px;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="300" height="100" style="position: absolute; width: 50%;"></canvas></div>
+  <div style="display: flex; position: relative; width: 150px; height: 70px; justify-content: center; align-items: center;"><canvas width="100" height="300" style="position: absolute; width: 50%;"></canvas></div>
+</div>
+
+</body>
+</html>

@@ -184,12 +184,12 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 		kh, ahs, eh = resolveSizingKeyword(st.Height, some(minus.h), some(areaSize.h))
 	}
 	var measured optSize
-	if kw == keywordMeasure && kh == keywordMeasure {
+	if kw == keywordMeasure && kh == keywordMeasure && !st.Replaced {
 		measured = e.measureChildSizeBoth(n, c, optSize{}, areaOpts, availSize{aws, ahs}, inherentSize).opts()
 	}
 
 	w := inherent.w
-	if !w.ok {
+	if !w.ok && !st.Replaced {
 		switch {
 		case kw == keywordExact:
 			w = some(ew)
@@ -211,7 +211,7 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 	if growH {
 		k.h = none
 	}
-	if !k.h.ok && !growH {
+	if !k.h.ok && !growH && !st.Replaced {
 		switch {
 		case kh == keywordExact:
 			k.h = some(eh)
@@ -228,7 +228,10 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 			k.h = some(minus.h)
 		}
 	}
-	if growH {
+	if st.Replaced {
+		x, y := gridReplacedAxes(st, minus.opts(), hAlign, vAlign)
+		k, minSize, maxSize = e.replacedSize(c, st, pbSum, areaOpts, x, y).opts(), optSize{}, optSize{}
+	} else if growH {
 		k = k.maybeClamp(minSize, maxSize)
 	} else {
 		k = k.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)

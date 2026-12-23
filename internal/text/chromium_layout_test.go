@@ -147,6 +147,15 @@ var chromiumCases = []chromiumCase{
 	{name: "rtl-end", width: 200, para: ParagraphStyle{Direction: DirectionRTL, Align: AlignEnd}, base: ts(16, lh24), spans: one(arabicText, ts(16, lh24))},
 	{name: "rtl-letter-spacing", width: 600, para: ParagraphStyle{Direction: DirectionRTL}, base: ts(16, lh24), spans: one("مرحبا بكم Tela 2.0", ts(16, lh24, func(s *TextStyle) { s.LetterSpacing = 3 }))},
 	{name: "auto-direction", width: 300, para: ParagraphStyle{Direction: DirectionAuto}, base: ts(16, lh24), spans: one("123 مرحبا Tela", ts(16, lh24))},
+	{name: "url", width: 150, base: ts(16, lh24), spans: one("See https://example.com/a/very-long/path?query=1&b=2#c or /usr/share and/or (555) 123-4567.", ts(16, lh24))},
+	{name: "url-min", width: 0, base: ts(16, lh24), spans: one("https://example.com/a-b/c?d=-1 a/é foo(bar)[0] x{y} 5 % ( a )!", ts(16, lh24))},
+	{name: "final-newline", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePre}, base: ts(16, lh24), spans: one("one\ntwo\n", ts(16, lh24))},
+	{name: "final-newlines", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePreWrap}, base: ts(16, lh24), spans: one("one \n\n", ts(16, lh24))},
+	{name: "final-newline-space", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePreWrap}, base: ts(16, lh24), spans: one("one\n ", ts(16, lh24))},
+	{name: "final-newline-collapsed", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePreLine}, base: ts(16, lh24), spans: one("one\n ", ts(16, lh24))},
+	{name: "final-newline-rtl", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePre, Direction: DirectionRTL}, base: ts(16, lh24), spans: one("مرحبا\nبكم\n", ts(16, lh24))},
+	{name: "final-newline-box", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePre}, base: ts(16, lh24), spans: []chromiumSpan{{text: "one\n", style: ts(16, lh24)}, {box: &InlineBox{Width: 10, Height: 10}}}},
+	{name: "only-newline", width: 220, para: ParagraphStyle{WhiteSpace: WhiteSpacePre}, base: ts(16, lh24), spans: one("\n", ts(16, lh24))},
 	{name: "tabular", width: 300, base: ts(16, lh24), spans: one("1111 0000 9999", ts(16, lh24, func(s *TextStyle) { s.Numeric = NumericTabular }))},
 }
 
@@ -509,15 +518,6 @@ var knownChromiumDifferences = map[string]knownDifference{
 	// The same at an emergency break inside a word: the "r" before the
 	// break keeps its kerning with the next letter.
 	"break-all": {why: "line ends are not reshaped", maxEdge: 0.3},
-	// UAX #14 (go-text's segmenter) allows a break after "/" and "?" in
-	// "https://example.com/a/very/long/path?query=1"; Blink breaks ASCII
-	// text with its own pair table, which has no opportunity there, so it
-	// breaks the URL only at emergency opportunities.
-	"break-word": {why: "UAX #14 breaks after / and ? in URLs, Blink's ASCII table does not", lines: true},
-	// text-transform: capitalize maps the ligature "ﬁ" at the start of a
-	// word to "Fi" (full case mapping, as CSS Text 3 requires); Chromium
-	// leaves it unchanged (simple, one-to-one title case mapping).
-	"capitalize": {why: "capitalize uses the full case mapping of U+FB01", maxEdge: 4.5},
 }
 
 func TestChromiumLayout(t *testing.T) {

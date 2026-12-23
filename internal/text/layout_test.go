@@ -655,9 +655,25 @@ func TestLineHeights(t *testing.T) {
 	if ln := l.Line(0); ln.Height < 40 {
 		t.Errorf("big span: %+v", ln)
 	}
-	// A trailing newline makes a last, empty line.
-	if l := simple(t, "a\n", ParagraphStyle{WhiteSpace: WhiteSpacePreWrap}, inter16, 100); l.NumLines() != 2 || l.Height() != 48 {
-		t.Errorf("trailing newline: %s", dump(l))
+	// A trailing newline makes a last, empty line only with FinalLine
+	// (TestChromiumLayout has the cases without it).
+	for _, c := range []struct {
+		text  string
+		lines int
+	}{{"a\n", 2}, {"\n", 2}, {"a\n\n", 3}, {"a\nb", 2}, {"", 1}} {
+		if l := simple(t, c.text, ParagraphStyle{WhiteSpace: WhiteSpacePreWrap, FinalLine: true}, inter16, 100); l.NumLines() != c.lines || l.Height() != float32(24*c.lines) {
+			t.Errorf("final line of %q: %s", c.text, dump(l))
+		}
+	}
+	// Empty inlines after it make no line (Chromium does the same).
+	p = &Paragraph{Style: ParagraphStyle{WhiteSpace: WhiteSpacePre}, Default: inter16}
+	p.AddText("a\n", inter16)
+	for range 2 {
+		p.CloseInline(p.OpenInline(Inline{Style: inter16}))
+	}
+	l = NewLayout(layoutCollection(t), p)
+	if l.BreakLines(100); l.NumLines() != 1 || l.Height() != 24 {
+		t.Errorf("empty inlines after a trailing newline: %s", dump(l))
 	}
 }
 

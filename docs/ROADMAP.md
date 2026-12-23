@@ -25,16 +25,23 @@ In order. Each phase ends with verifiable criteria and is not done unless they p
 
 One app for the desktop and the browser, from a page of text to a whole application (ADR-350). Opened by the owner on 2026-12-23. Measured first with a prototype on Chromium, 1440x900: `examples/dashboard` shows in 1.2 s and answers the pointer in 3 ms, but a full repaint at x2 takes 640 ms (one thread, the rasterizer 2.5 to 7 times slower than native), and `examples/hello` is 4.4 MB with brotli.
 
-- [ ] The backend: frames from `requestAnimationFrame`, pointer, touch, wheel, keyboard, IME, clipboard, cursors, settings, links, the platform conformance suite in a browser
-- [ ] Accessibility: an ARIA tree from `AccessUpdate`, and the reader's actions
-- [ ] The address and the history: `router` follows them
-- [ ] Files, settings and dialogs over a virtual file system
-- [ ] `tela build`, `tela run` and `tela dev` for the web
+- [x] The backend: frames from `requestAnimationFrame`, pointer, touch, wheel, keyboard, IME, clipboard, cursors, settings, links, the platform conformance suite in a browser
+- [x] Accessibility: an ARIA tree from `AccessUpdate`, and the reader's actions
+- [x] The address and the history: `router` follows them
+- [x] Files, settings and dialogs over a virtual file system
+- [x] `tela build`, `tela run` and `tela dev` for the web
 - [ ] Speed: the rasterizer on wasm (SIMD), and a WebGPU device for `internal/gfx/gpu`
-- [ ] Size: only what the app uses, fonts fetched when text needs them
-- [ ] Pages as HTML and CSS, without a program when nothing needs one
-- [ ] Package `web`: functions of the server, streams, sessions, `web.Handler`
+- [x] Size: only what the app uses, fonts fetched when text needs them
+- [x] Pages as HTML and CSS, without a program when nothing needs one
+- [x] Package `web`: functions of the server, streams, sessions, `web.Handler`
 - [ ] An example with a client and a server, the guide, the recipes for agents
+- [ ] Found on the way, to fix or to move when the phase closes:
+  - Platform: Ctrl or middle click on a `Link` opens no new tab; the ARIA tree has no set value, scroll or selection; a change of the pixel ratio alone gives no event; two tabs overwrite each other's files, and a reload right after a write can lose it; no service worker (offline); `tela package` has no web target
+  - Pages: a route with parameters has no static page; the links of `404.html` are wrong in a subfolder; HTML is served uncompressed by `webdist.Files` (about 130 kB on the dashboard); an app with `tela.FontURL` prerenders without that font
+  - Layout against Chromium: `m-auto` with `inset-0` on a box that overflows, and auto cross margins in flex; a raw `Button` with `h-9` does not center its content; an SVG with only a `viewBox` in a block; absolute text with `aspect-ratio`; padding wider than the ratio's width; `justify-self` on blocks
+  - Speed: `core` records display lists slowly on wasm (most of the dashboard's hover frame)
+  - Tests that fail on a loaded machine: `TestVideoLengthOfTheNextVideo` (`examples/player`; not confirmed: `telatest`'s limit of busy time starts again when a decode makes the app look quiet, so the clock passes the video's end), `TestLiveTouch` (`internal/platform/web`), `TestUseQuery` and `TestStream` (`web`)
+  - Live checks: Firefox, Safari, a phone, a real IME, a screen reader, an AMD GPU, notifications, print and fullscreen in a browser
 
 **Done when:** one app runs as a desktop program and in a browser with a server; a page of text is served as HTML with no program; the measurements above are repeated and recorded with the gain; the gate and the suite pass.
 

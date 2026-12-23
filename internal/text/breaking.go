@@ -124,7 +124,8 @@ const fitEpsilon = 1.0 / 1024
 // when its content fits but not with the hyphen, the line is broken again
 // in the width less the hyphen's (Blink's LineBreaker::BreakText). Hanging
 // white space always fits, the inline edges attached to it (inline.go) do
-// not. A text that ends with a forced break gets a last, empty line. Tab
+// not. Nothing follows a forced break that ends the text, unless
+// ParagraphStyle.FinalLine asks for a last, empty line. Tab
 // advances depend on the position in the line; they are written to
 // tabs[i] when tabs is not nil. sizes selects the widths of the inline
 // boxes: their own, or their min- or max-content widths (SetBox) for the
@@ -155,7 +156,9 @@ func (l *Layout) breakLines(maxW float32, minContent bool, sizes boxSizes, tabs 
 		}
 		if end == n && cl[n-1].flags&cfNewline != 0 {
 			emit(start, end, BreakForced, false)
-			emit(n, n, BreakNone, false)
+			if l.para.FinalLine {
+				emit(n, n, BreakNone, false)
+			}
 			return
 		}
 		emit(start, end, reason, hy)
