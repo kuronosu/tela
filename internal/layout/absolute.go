@@ -154,7 +154,13 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	if known.bothSet() {
 		final = size{known.w.v, known.h.v}
 	} else {
-		final = known.unwrapOr(e.measureChildSizeBoth(p, c, known, areaOpts, avail, contentSize))
+		m := e.measureChildSizeBoth(p, c, known, areaOpts, avail, contentSize)
+		if !known.w.ok && maxSize.w.ok && m.w > maxSize.w.v {
+			// A word wider than the max width: the height is that of the
+			// lines at the max width.
+			m.h = e.measureChildSizeBoth(p, c, optSize{maxSize.w, known.h}, areaOpts, avail, contentSize).h
+		}
+		final = known.unwrapOr(m)
 	}
 	if ratioMin.ok {
 		final.h = fmax(ratioMin.v, fminOpt(final.h, maxSize.h))

@@ -88,7 +88,19 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 	}
 	m := measure(measureKnown, availSize{aw, ah})
 
-	clamped := known.or(nodeSize).unwrapOr(size{m.w + cbi.hsum(), m.h + cbi.vsum()}).maybeClamp(nodeMin, nodeMax)
+	settled := known.or(nodeSize)
+	// The content of a leaf that is a flex row or a grid stands for one
+	// anonymous item, which is as wide as its longest word.
+	item := st.Display == DisplayGrid || st.Display == DisplayFlex && st.FlexDirection.isRow()
+	if w := fclampOpt(settled.w.unwrapOr(m.w+cbi.hsum()), nodeMin.w, nodeMax.w); !item && m.w+cbi.hsum() > w+overflowEpsilon {
+		// Content wider than the box (a long word): it overflows, and its
+		// lines are those of the box's width, not those of the content's
+		// (Taffy keeps the latter; Chromium does not).
+		over := m.w
+		m = measure(optSize{w: some(fmax(0, w-cbi.hsum())), h: measureKnown.h}, availSize{aw, ah})
+		m.w = over
+	}
+	clamped := settled.unwrapOr(size{m.w + cbi.hsum(), m.h + cbi.vsum()}).maybeClamp(nodeMin, nodeMax)
 	sz := size{clamped.w, clamped.h}
 	switch {
 	case ratioMin.ok && st.Display == DisplayFlex && st.FlexDirection.isRow():
@@ -127,6 +139,10 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 	}
 	return output{size: sz, overflow: of, firstBaseline: baseline, lastBaseline: last}
 }
+
+// overflowEpsilon is the difference between the widths of a box and of its
+// content that is only float rounding.
+const overflowEpsilon = 1.0 / 1024
 
 // measured is the content size reported by a Measurer.
 type measured struct {

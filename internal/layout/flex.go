@@ -27,7 +27,7 @@ type flexItem struct {
 	// and is not a definite cross size of the item (ADR-157).
 	crossSize opt
 	// fitCross is the fit-content width of a column item with an aspect
-	// ratio that has no known cross size (fitCrossByRatio): its flex base
+	// ratio that has no known cross size (fitCross): its flex base
 	// size through the ratio, and its cross contribution while the
 	// column's width is indefinite.
 	fitCross opt
@@ -520,24 +520,32 @@ func measureCross(c *flexConsts, it *flexItem, avail AvailableSpace, tMin, tMax 
 	return none, avail, false
 }
 
-// fitCrossByRatio returns the cross size an item of a column is measured
-// at when it has an aspect ratio, no definite height and measureCross gave
-// it no known cross size (an auto width not stretched into a definite one,
-// or a keyword width): its fit-content width in the available cross space,
+// fitCross returns the cross size an item of a column is measured at when
+// it has an aspect ratio, no definite height and measureCross gave it no
+// known cross size (an auto width not stretched into a definite one, or a
+// keyword width): its fit-content width in the available cross space,
 // clamped by its min and max widths. Chromium lays a column item out at
 // its inline size first, and the ratio turns that width into the item's
 // content-based flex base size (its content height can still grow it
 // through the automatic minimum): an aspect-square item with 30 px wide
 // content is 30x30 in a column of indefinite width, where measuring its
 // content height gave 5x5 (ADR-268). The item's cross size then follows
-// its used main size, as in rows (hypotheticalCrossSizes). Rows, items
-// without a ratio and replaced items without a natural size (ADR-157) are
-// measured from their content as before.
-func (e *Engine) fitCrossByRatio(n Node, c *flexConsts, it *flexItem, crossAvail AvailableSpace, parent optSize) opt {
-	if c.isRow || !it.ratio.ok || it.st.NoNaturalSize || it.size.main(c.dir).ok {
+// its used main size, as in rows (hypotheticalCrossSizes). Rows and
+// replaced items without a natural size (ADR-157) are measured from their
+// content.
+//
+// Without a ratio, it is for the items whose max width is less than the
+// width of a word of theirs, which would be measured at that word's width
+// (a max-w-40 self-start box with a long URL has the height of its lines
+// at its width, and the URL overflows).
+func (e *Engine) fitCross(n Node, c *flexConsts, it *flexItem, crossAvail AvailableSpace, parent optSize) opt {
+	if c.isRow || !it.ratio.ok && !it.maxSize.w.ok || it.st.NoNaturalSize || it.size.main(c.dir).ok {
 		return none
 	}
 	w := e.measureChildSize(n, it.node, optSize{}, parent, availSize{crossAvail, MaxContentConstraint}, contentSize, horizontal)
+	if !it.ratio.ok && w <= it.maxSize.w.v {
+		return none
+	}
 	return some(fclampOpt(w, it.minSize.w, it.maxSize.w))
 }
 
@@ -583,7 +591,7 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 		crossKnown, crossAvail, crossDefinite = measureCross(c, it, crossAvail, it.minSize.cross(dir), it.maxSize.cross(dir))
 		it.fitCross = none
 		if !crossKnown.ok {
-			if fit := e.fitCrossByRatio(n, c, it, crossAvail, childParent); fit.ok {
+			if fit := e.fitCross(n, c, it, crossAvail, childParent); fit.ok {
 				crossKnown, crossDefinite = fit, true
 				it.fitCross = fit
 			}
@@ -951,7 +959,7 @@ func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine
 				var crossKnown opt
 				crossKnown, crossAvail, _ = measureCross(c, it, crossAvail, none, none)
 				if !crossKnown.ok {
-					crossKnown = e.fitCrossByRatio(n, c, it, crossAvail, c.nodeInner)
+					crossKnown = e.fitCross(n, c, it, crossAvail, c.nodeInner)
 				}
 				ckd.setCross(dir, crossKnown)
 				childAvail := avail.withCross(dir, crossAvail)

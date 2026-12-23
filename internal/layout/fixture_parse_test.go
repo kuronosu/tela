@@ -1166,9 +1166,8 @@ func ahemMeasure(text string) func(MeasureInput) Measurement {
 		case in.AvailableWidth.Kind == MaxContentSpace:
 			w = float32(maxLen * glyph)
 		default:
-			w = min(in.AvailableWidth.Value, float32(maxLen*glyph))
+			w = max(min(in.AvailableWidth.Value, float32(maxLen*glyph)), float32(minLen*glyph))
 		}
-		w = max(w, float32(minLen*glyph))
 		h := in.Height
 		if !in.HasHeight {
 			perLine := int(math.Floor(float64(w / glyph)))

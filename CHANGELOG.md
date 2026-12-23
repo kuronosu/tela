@@ -36,6 +36,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `looks/aqua`: the play button of `kit.Video` has no backdrop blur in Sequoia, which has none anywhere.
 - An `Input` or an inline-block of a fixed height alone in a `Div` no longer makes it a few pixels too high, and a line that a `w-full` field breaks has its height.
+- Text with a word wider than its box, such as a long URL in a narrow column or a chat bubble with `max-w-*`, has the height of its lines: it was that of the lines at the width of the word, and what followed was drawn over the last ones.
 - An image shown smaller than its natural size no longer makes the box around it scroll by its natural size, and the row of a grid is no higher than the images in it.
 
 ## [0.14.16] - 2026-12-22

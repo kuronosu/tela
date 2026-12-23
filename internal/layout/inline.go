@@ -188,16 +188,7 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 		n.LayoutChild(i).LayoutData().parent = n
 	}
 	out := e.leafMeasure(n, st, in, func(known optSize, avail availSize) measured {
-		m := e.measureInline(ic, a, known, avail)
-		if in.run == performLayout && in.known.w.ok && avail.w.Kind == Definite && m.w > fmax(0, avail.w.Value) {
-			// Content wider than the box, whose width is known: it
-			// overflows, and its lines and the sizes of its atoms (an
-			// image's max width) are those of the box's width.
-			w := m.w
-			m = e.measureInline(ic, a, optSize{w: some(fmax(0, avail.w.Value))}, avail)
-			m.w = w
-		}
-		return m
+		return e.measureInline(ic, a, known, avail)
 	})
 	if in.run != performLayout {
 		return out

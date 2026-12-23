@@ -239,9 +239,11 @@
 //     baseline-aligned).
 //   - box-sizing: content-box, subgrid and masonry are not supported.
 //
-// Two fixes to Taffy's machinery: Measure gets content-box known
+// Three fixes to Taffy's machinery: Measure gets content-box known
 // dimensions (Taffy passes the border box, so text with padding wrapped at
-// the wrong width in size queries); and a size query that lays children
+// the wrong width in size queries); a leaf narrower than its content, such
+// as text with a word wider than its box, has the height of the content at
+// the box's width (Taffy measures it at the content's); and a size query that lays children
 // out fully (for flex baselines) drops the cached full layout of the nodes
 // being measured, so a later cache hit never keeps the children positions
 // of the query.
