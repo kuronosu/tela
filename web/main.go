@@ -45,6 +45,11 @@ import (
 //
 // "tela dev -web" and "tela run -web" start the server beside the browser's
 // program. An app with a mux of its own calls [Handler] in place of Main.
+//
+// It returns when the window closes, or when the server was told to stop
+// (SIGTERM, Ctrl+C) and its handlers have ended: what follows it in main is the
+// place to save and to close a database. After an error it ends the program
+// itself, and in a browser there is no such moment.
 func Main(app tela.App) {
 	if err := runMain(app, os.Args[1:]); err != nil {
 		if !errors.Is(err, flag.ErrHelp) {

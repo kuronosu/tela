@@ -479,8 +479,9 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 		}
 		if err != nil {
 			cancel()
+			return fmt.Errorf("%w: %w", errLeft, err) // not the handler's failure
 		}
-		return err
+		return nil
 	}
 
 	down, _ := r.Context().Value(stopping{}).(<-chan struct{})

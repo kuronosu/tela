@@ -3,8 +3,10 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -116,6 +118,44 @@ func TestStreamIsLost(t *testing.T) {
 		if !slices.Equal(got, []int{7}) || !errors.Is(err, Unavailable) {
 			t.Errorf("%s: %v, %v", name, got, err)
 		}
+	}
+}
+
+// deafWriter takes the first message, and then its connection is closed.
+type deafWriter struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *deafWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *deafWriter) Write(b []byte) (int, error) {
+	if w.wrote {
+		return 0, net.ErrClosed
+	}
+	w.wrote = true
+	return w.ResponseWriter.Write(b)
+}
+
+// Who leaves while a message is written to them is not an error of the server.
+func TestStreamLeftInAWrite(t *testing.T) {
+	var said bytes.Buffer
+	before := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(before) })
+	slog.SetDefault(slog.New(slog.NewTextHandler(&said, nil)))
+
+	real, served := Handler(), make(chan struct{})
+	serverAt(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer close(served)
+		real.ServeHTTP(&deafWriter{ResponseWriter: w}, r)
+	}))
+	got, err := collect(t.Context(), tick{Events: 3}, 0)
+	if !slices.Equal(got, []int{0}) || !errors.Is(err, Unavailable) {
+		t.Errorf("%v, %v", got, err)
+	}
+	<-served
+	if said.Len() > 0 {
+		t.Errorf("the server logged: %s", &said)
 	}
 }
 
