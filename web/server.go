@@ -396,6 +396,21 @@ func accepts(r *http.Request, enc string) bool {
 	return star
 }
 
+// forOne is the request of a page that is for one visitor alone, which is sent
+// compressed only if a page of this server asked for it, or the visitor did.
+// A page of another site could open it again and again with an address of its
+// choice, and who listens to the network would learn from each length whether
+// the words of the address, when the page shows them, are among the visitor's
+// own (the BREACH attack). A browser that does not say who asked gets it whole.
+func forOne(r *http.Request) *http.Request {
+	if s := r.Header.Get("Sec-Fetch-Site"); s != "same-origin" && s != "none" {
+		r = r.WithContext(r.Context())
+		r.Header = r.Header.Clone()
+		r.Header.Del("Accept-Encoding")
+	}
+	return r
+}
+
 var gzips = sync.Pool{New: func() any { z, _ := gzip.NewWriterLevel(nil, 5); return z }}
 
 // writeText sends a text, compressed when that is worth it: gz is that already,

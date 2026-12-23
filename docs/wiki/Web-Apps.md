@@ -124,7 +124,10 @@ and the tab's too), `Description`, `Image` for previews, `Canonical`, `NoIndex`,
 whether it changed. With `MaxAge` the server makes it once in that time, and
 caches such as a CDN keep it too; an old copy is served while a new one is made.
 A page whose handlers read the session or the request is the visitor's own: it
-is never kept, whatever `MaxAge` says, and the log says so.
+is never kept, whatever `MaxAge` says, and the log says so. It is compressed when
+your own pages or the visitor asked for it, and sent whole when another site did,
+which could otherwise guess at what it has from its length. If a proxy in front
+compresses, it does not know that rule: let the server do it.
 
 `web.Pages(App)` is the same for a server of your own:
 `web.Handler(web.Site(files), web.Pages(App))` is an `http.Handler`.

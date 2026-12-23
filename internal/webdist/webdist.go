@@ -11,7 +11,9 @@ package webdist
 import (
 	"bytes"
 	"cmp"
+	"crypto/sha256"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -132,6 +134,9 @@ var filesJS []byte
 //go:embed gpu.js
 var gpuJS string
 
+//go:embed lost.js
+var lostJS string
+
 //go:embed dev.js
 var devJS string
 
@@ -227,6 +232,13 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		exec = slices.Concat(stripJS([]byte(gpuJS)), []byte("\n"), stripJS(s.WasmExec))
 		if !s.NoFiles {
 			loader = slices.Concat(stripJS(filesJS), []byte("\n"), loader)
+		}
+	}
+	if p.Name == "" && ahead != nil && strings.Contains(ahead.Head, `<base href="/">`) {
+		sum := sha256.Sum256([]byte(s.Title + ahead.Head + ahead.Body))
+		var err error
+		if first, err = configure(lostJS, hex.EncodeToString(sum[:8])); err != nil {
+			return nil, err
 		}
 	}
 	scheme := s.Scheme

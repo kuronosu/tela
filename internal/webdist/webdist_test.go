@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -422,8 +424,72 @@ func TestWriteStatic(t *testing.T) {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
 		}
 	}
+	// Only the page of any address has a script, which looks for the folder.
+	if lost := read(t, dir, "404.html"); strings.Count(lost, "<script") != 1 || !strings.Contains(lost, "404.html") {
+		t.Errorf("the page of any address:\n%s", lost)
+	}
 	if _, err := (Site{Screens: []Screen{{Path: "/../x"}}}).Write(dir, nil, ""); err == nil {
 		t.Error("a route out of the folder has no error")
+	}
+}
+
+// TestFilesPages: the pages are compressed for who takes that, checked with
+// their ETag, and whole for the rest.
+func TestFilesPages(t *testing.T) {
+	dir := t.TempDir()
+	page := "<p>" + strings.Repeat("words of the page ", 500)
+	for name, body := range map[string]string{"index.html": page, "404.html": page + "lost", "small/index.html": "<p>small"} {
+		full := filepath.Join(dir, filepath.FromSlash(name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(full), 0o755), os.WriteFile(full, []byte(body), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := Files(dir)
+	ask := func(method, path string, headers ...string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		for i := 0; i < len(headers); i += 2 {
+			r.Header.Set(headers[i], headers[i+1])
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	tag := ask("GET", "/").Header().Get("ETag")
+	if !strings.HasPrefix(tag, `W/"`) {
+		t.Fatalf("the ETag is %q", tag)
+	}
+	for _, tt := range []struct {
+		method, path string
+		headers      []string
+		status       int
+		encoding     string
+		body         string
+	}{
+		{"GET", "/", nil, 200, "", page},
+		{"GET", "/", []string{"Accept-Encoding", "gzip, br"}, 200, "gzip", page},
+		{"GET", "/", []string{"Accept-Encoding", "gzip;q=0"}, 200, "", page},
+		{"GET", "/", []string{"Accept-Encoding", "gzip", "Range", "bytes=0-9"}, 200, "gzip", page},
+		{"HEAD", "/", []string{"Accept-Encoding", "gzip"}, 200, "gzip", ""},
+		{"GET", "/", []string{"Accept-Encoding", "gzip", "If-None-Match", tag}, 304, "", ""},
+		{"GET", "/", []string{"If-None-Match", `W/"other"`}, 200, "", page},
+		{"GET", "/small", []string{"Accept-Encoding", "gzip"}, 200, "", "<p>small"},
+		{"GET", "/nope", []string{"Accept-Encoding", "gzip", "If-None-Match", "*"}, 404, "gzip", page + "lost"},
+	} {
+		w := ask(tt.method, tt.path, tt.headers...)
+		got := w.Body.String()
+		if w.Header().Get("Content-Encoding") == "gzip" && got != "" {
+			if n := w.Header().Get("Content-Length"); n != strconv.Itoa(len(got)) {
+				t.Errorf("%s %v: Content-Length %s of %d bytes", tt.path, tt.headers, n, len(got))
+			}
+			z, err := gzip.NewReader(w.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = readAll(t, z)
+		}
+		if w.Code != tt.status || got != tt.body || tt.status != 304 && w.Header().Get("Content-Encoding") != tt.encoding || w.Header().Get("Vary") != "Accept-Encoding" {
+			t.Errorf("%s %s %v: %d %v, %d bytes", tt.method, tt.path, tt.headers, w.Code, w.Header(), len(got))
+		}
 	}
 }
 

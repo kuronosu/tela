@@ -279,6 +279,9 @@ func (h *handler) servePage(w http.ResponseWriter, r *http.Request, name string)
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	if h.render != nil {
+		r = forOne(r)
+	}
 	writeText(w, r, status, doc, nil)
 }
 

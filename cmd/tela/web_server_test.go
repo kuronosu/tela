@@ -353,6 +353,19 @@ func TestDevWebServerInChromium(t *testing.T) {
 		}
 		t.Fatalf("no %q in:\n%s", want, out.String()[seen:])
 	}
+	// reloaded waits for a page that a build reloaded and that says want. The
+	// two come in any order: a page sends its output at the end of a turn of
+	// the event loop, and its report after the first frame, which may be of the
+	// same turn or of a later one.
+	reloaded := func(want string) {
+		t.Helper()
+		from := seen
+		wait("reloaded in")
+		end := seen
+		seen = from
+		wait(want)
+		seen = max(seen, end)
+	}
 	save := func(file, old, new string) {
 		t.Helper()
 		if err := os.WriteFile(file, []byte(strings.Replace(servedApp[file], old, new, 1)), 0o644); err != nil {
@@ -421,8 +434,7 @@ func TestDevWebServerInChromium(t *testing.T) {
 	p.Call("Page.removeScriptToEvaluateOnNewDocument", script, nil)
 	save("server.go", "v1", "v2")
 	wait("server v2: posts asked")
-	wait("reloaded in")
-	wait(`text="Ana was here!" n=1`)
+	reloaded(`text="Ana was here!" n=1`)
 
 	// Signing in, and the history of the browser.
 	press := func(role, name string) {
@@ -458,8 +470,7 @@ func TestDevWebServerInChromium(t *testing.T) {
 
 	// The session lives on through a restart, and errors of both sides show.
 	save("server.go", "v1", "v3")
-	wait("reloaded in")
-	wait(`ui me: "Ana" err=<nil> pending=false`)
+	reloaded(`ui me: "Ana" err=<nil> pending=false`)
 	is("location.pathname", "/me")
 	panel := `[...(document.body?.children ?? [])].map(e => e.shadowRoot?.textContent ?? "").join("")`
 	save("server.go", "return who, nil", "return nobody, nil")

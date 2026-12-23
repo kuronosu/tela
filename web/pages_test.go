@@ -338,6 +338,29 @@ func TestPagesOfUsers(t *testing.T) {
 	}
 }
 
+// TestPagesOfUsersCompressed: another site cannot learn what a visitor's page
+// has from how well it is compressed with an address of its choice.
+func TestPagesOfUsersCompressed(t *testing.T) {
+	h := web.Handler(web.Pages(blog()), web.Site(blogSite(t)))
+	cookie := blogSession(t, h, "Ana")
+	for _, tt := range []struct {
+		path, site string
+		want       string
+	}{
+		{"/me", "same-origin", "gzip"},
+		{"/me", "none", "gzip"}, // typed, or a bookmark
+		{"/me", "cross-site", ""},
+		{"/me", "same-site", ""},
+		{"/me", "", ""},
+		{"/", "cross-site", "gzip"}, // the same for everyone
+	} {
+		w := get(h, tt.path, "Cookie", cookie, "Accept-Encoding", "gzip", "Sec-Fetch-Site", tt.site)
+		if got := w.Header().Get("Content-Encoding"); w.Code != 200 || got != tt.want {
+			t.Errorf("%s from %q: %d %q, want %q", tt.path, tt.site, w.Code, got, tt.want)
+		}
+	}
+}
+
 func TestPagesRedirect(t *testing.T) {
 	h := web.Handler(web.Site(blogSite(t)), web.Pages(blog()), web.BasePath("/blog/"))
 	for _, c := range []struct {

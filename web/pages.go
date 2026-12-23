@@ -245,6 +245,9 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}
+	if m.personal != "" {
+		r = forOne(r)
+	}
 	writeText(w, r, m.status, m.doc, m.gz)
 }
 

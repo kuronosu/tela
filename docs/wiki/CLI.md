@@ -1277,7 +1277,8 @@ func Site() tela.Node {
 ```
 
 When nothing on the pages needs a program, that is the whole site: no
-JavaScript and no `.wasm`, about 5 kB of HTML per page and one font.
+`.wasm` and no JavaScript (but a few lines in `404.html`), about 5 kB of HTML
+per page and one font.
 Otherwise the pages are what a visitor sees until the program has started and
 its first frame takes their place, and the build says what needs it:
 
@@ -1303,8 +1304,9 @@ the app needs its program (-static makes a site without it):
   description; the first page has the App's.
 - A path with a parameter (`item/:id`) has no page of its own: the program shows
   it, and a site without one shows `404.html`.
-- Links in `404.html` start at the root of the host, since it is shown for an
-  address of any depth.
+- `404.html` is shown for an address of any depth, so it has a script of a few
+  lines, the only one of such a site, that finds the folder that the site is in.
+  Where scripts are off, its links start at the root of the host.
 - The components run here and not in a browser: a page shows what they render
   on this system, at their first render.
 
