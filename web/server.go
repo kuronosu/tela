@@ -15,7 +15,9 @@ import (
 	"log/slog"
 	"maps"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -274,28 +276,35 @@ func (h *handler) serveFunc(w http.ResponseWriter, r *http.Request, name string)
 
 // secure reports whether the browser of r takes a cookie that is only for
 // https: always but for a program under development, on http://localhost, where
-// not every browser does. A proxy in front of the server may hide both the
-// scheme and the host; the Origin of a POST is the browser's own word.
+// not every browser does. A cookie that is not only for https can be set from a
+// subdomain too, so nothing that came through a proxy may count as localhost,
+// although the proxy hides the scheme and the host. What gives one away is that
+// it is on another computer, a header that it adds, or the Origin of a POST,
+// which is the browser's own word.
 func secure(r *http.Request) bool {
-	if r.TLS != nil {
+	if r.TLS != nil || !loopback(r.Host) || !loopback(r.RemoteAddr) {
 		return true
 	}
-	host := r.Host
-	if o, err := url.Parse(r.Header.Get("Origin")); err == nil && o.Host != "" {
-		if o.Scheme == "https" {
+	for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Via"} {
+		if r.Header[name] != nil {
 			return true
 		}
-		host = o.Host
 	}
-	return !loopback(host)
+	o, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && o.Host != "" && (o.Scheme == "https" || !loopback(o.Host))
 }
 
-// loopback reports whether host, of a request, is this computer.
+// loopback reports whether host, with a port or without, is this computer.
 func loopback(host string) bool {
-	if h, _, ok := strings.Cut(host, ":"); ok && !strings.HasPrefix(host, "[") {
+	if h, _, err := net.SplitHostPort(host); err == nil {
 		host = h
 	}
-	return host == "localhost" || strings.HasSuffix(host, ".localhost") || strings.HasPrefix(host, "127.") || strings.HasPrefix(host, "[::1]")
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimPrefix(host, "["), "]"))
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.Unmap().IsLoopback()
 }
 
 // readRequest returns the encoded request of r, or the error and the status for

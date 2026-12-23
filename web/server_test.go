@@ -29,16 +29,21 @@ import (
 )
 
 // send gives the handler h a request, such as "POST /path", with a body and
-// headers.
+// headers, from this computer: "Host" and "From", its address, are of the
+// request itself.
 func send(h http.Handler, line, body string, headers ...string) *httptest.ResponseRecorder {
 	method, target, _ := strings.Cut(line, " ")
 	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:50000"
 	for i := 0; i < len(headers); i += 2 {
-		if headers[i] == "Host" {
+		switch headers[i] {
+		case "Host":
 			r.Host = headers[i+1]
-			continue
+		case "From":
+			r.RemoteAddr = headers[i+1]
+		default:
+			r.Header.Set(headers[i], headers[i+1])
 		}
-		r.Header.Set(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -576,6 +581,42 @@ func TestSessionCookie(t *testing.T) {
 	}
 	if got := who(set[0].Value, "Host", "127.0.0.1:8080"); got != "Ana" {
 		t.Errorf("behind a proxy a read is of %s", got)
+	}
+}
+
+// A subdomain can set a cookie of any name but one with the prefix, so the name
+// without it is only for a browser on the computer of the server.
+func TestSessionCookieOfAnother(t *testing.T) {
+	h := web.Handler()
+	_, set := post(h, "session.signin", `"Mallory"`, "Host", "localhost:8080")
+	if len(set) != 1 || set[0].Name != "session" {
+		t.Fatalf("on localhost: %v", set)
+	}
+	planted := "session=" + set[0].Value
+	for _, c := range []struct {
+		who     string
+		headers []string
+	}{
+		{"Mallory", []string{"Host", "localhost:8080"}},
+		{"Mallory", []string{"Host", "[::1]:8080", "From", "[::1]:50000"}},
+		{"Mallory", []string{"Host", "app.localhost"}},
+		{"nobody", []string{"Host", "app.example.com"}},
+		{"nobody", []string{"Host", "127.0.0.1.example.com"}},
+		{"nobody", []string{"Host", "localhost:8080", "From", "10.0.0.7:50000"}},
+		{"nobody", []string{"Host", "localhost:8080", "From", "@"}}, // a Unix socket
+		{"nobody", []string{"Host", "localhost:8080", "X-Forwarded-For", "203.0.113.9"}},
+		{"nobody", []string{"Host", "localhost:8080", "X-Forwarded-Proto", "https"}},
+		{"nobody", []string{"Host", "localhost:8080", "X-Real-IP", "203.0.113.9"}},
+		{"nobody", []string{"Host", "localhost:8080", "Forwarded", "for=203.0.113.9"}},
+		{"nobody", []string{"Host", "localhost:8080", "Via", "1.1 proxy"}},
+		{"nobody", []string{"Host", "localhost:8080", "Origin", "https://app.example.com", "Sec-Fetch-Site", "same-origin"}},
+	} {
+		if who, _ := post(h, "session.who", `{}`, append(c.headers, "Cookie", planted)...); who != `"`+c.who+`"` {
+			t.Errorf("%q: who %s, want %s", c.headers, who, c.who)
+		}
+		if _, set := post(h, "session.signin", `"Ana"`, c.headers...); len(set) != 1 || set[0].Secure != (c.who == "nobody") {
+			t.Errorf("%q: the cookie is %v", c.headers, set)
+		}
 	}
 }
 

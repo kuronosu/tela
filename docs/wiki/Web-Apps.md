@@ -189,8 +189,11 @@ ENTRYPOINT ["/blog-server"]
 ```
 
 It speaks HTTP: put it behind what has the certificate (Caddy, nginx, the
-platform's proxy), which has to pass the `Host` header. Set the keys of
-`web.Sessions` from the environment, or everyone is signed out at each start.
+platform's proxy), which has to pass the `Host` header (in nginx,
+`proxy_set_header Host $host;`): a server that is asked for `localhost` from its
+own computer, without a header such as `X-Forwarded-For`, takes the visitor for
+its developer, and a session's cookie for one that needs no https. Set the keys
+of `web.Sessions` from the environment, or everyone is signed out at each start.
 `tela build -web -server none` writes the site's folder instead, for a server that
 you build yourself: `go build .`, then `./blog serve -site blog-web`.
 
