@@ -117,24 +117,24 @@ func Notes() tela.Node {
 ```
 
 - **`UseQuery` options:** `StaleTime(d)` (default 0: asks again on mount and on focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (nothing yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
-- **`UseMutation` options:** `Invalidates(queries...)`; `Resets()` for signing in and out, which forgets every answer at once; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows the change at once and takes it back on failure (copy `old`). `Mutate`'s callback does not run if its component left the screen: mutate in a parent that stays.
-- **Without a hook:** `ListNotes.Call(ctx, f)` waits, so call it in a `UseGo`, a `UseAsync` or a goroutine.
+- **`UseMutation` options:** `Invalidates(queries...)`; `Resets()` for signing in and out, which forgets every answer at once; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows the change at once, until a failure (copy `old`). `Mutate`'s callback does not run if its component left the screen: mutate in a parent that stays.
+- **Without a hook:** `ListNotes.Call(ctx, f)` waits: use a `UseGo`, `UseAsync` or goroutine.
 
-**Where a call goes:** the page's server in a browser; the handler itself in a program that has it (a desktop app, a test); or the server of `web.SetServer("https://notes.example.com")`, called in `main`, for a desktop client.
+**Where a call goes:** the page's server in a browser; the handler itself in a program that has it (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`, whose server ignores it. A handler's calls carry no cookies.
 
 **Errors.** `web.Errorf(web.Conflict, "...")`, a `*web.Error` or a code alone (`web.NotFound`) reach the screen (`errors.Is`). Others, and panics, are logged; the client reads "internal error".
 
 **One package main** (`tela new -template web`) with `func main() { web.Main(App) }` runs the app in a browser, is the server as `myapp serve` or the program of `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else opens a window. `tela dev -web` rebuilds on save. A server file's `init` also runs in the desktop app and in tests: open databases when first used (`sync.OnceValue`).
 
-**Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy that has the certificate and passes `Host` (nginx: `proxy_set_header Host $host`). Settings come from the environment, not arguments. Under a path: `web.BasePath("/app/")`, the path passed as it came.
+**Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy that has the certificate and passes `Host` (nginx: `proxy_set_header Host $host`). Settings come from the environment, not arguments. Under a path, passed as it came: `web.BasePath("/app/")`.
 
 **Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program; one handler anywhere, also in a wrapper around the router such as `kit.Toaster`, adds it (about 5 MB). Navigate with `router.Link` and test with `ExpectNoProgram`. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` anywhere in a screen describes it; `MaxAge` keeps a page that is the same for everyone. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` is a redirect.
 
 **The server's options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call is yours: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams none), `web.MaxRequest(n)` (1 MB), `web.MaxAge(d)`. Files: `web.Handle`, and `web.Fetch` on the client.
 
-**Only one side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of the server's code need `!js`. In a browser `os` is the browser's storage, there is one thread, and no secrets, trays, global shortcuts, native menus, audio or system fonts. Keep `net/http` (1.8 MB) and what does not build for `GOOS=js` (`modernc.org/sqlite`) in the server's files.
+**Only one side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of the server's code need `!js`. In a browser `os` is its storage, there is one thread, and no secrets, trays, global shortcuts, native menus, audio or system fonts. Keep `net/http` (1.8 MB) and what does not build for `GOOS=js` (`modernc.org/sqlite`) in the server's files.
 
-**Testing.** The handlers of the program answer, or the test's own:
+**Testing.** The program's handlers answer, or the test's own:
 
 ```go
 package notebook

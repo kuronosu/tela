@@ -29,6 +29,11 @@ type Site struct {
 	// DevKey is a secret for the sessions of a server that tela dev starts
 	// again and again.
 	DevKey string `json:"devKey,omitempty"`
+	// Local says that the server is for the browsers of its own computer, as
+	// that of a developer: it answers no request for another host. A page of
+	// evil.example could otherwise have that name resolve to 127.0.0.1, and
+	// read the app as its own origin.
+	Local bool `json:"local,omitempty"`
 	// Fonts are those that the program draws with when the app brings none.
 	Fonts *Fonts `json:"fonts,omitempty"`
 }

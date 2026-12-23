@@ -22,21 +22,28 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/gfx/gpu/webjs"
 	"github.com/kuronosu/tela/web"
 )
 
 // send gives the handler h a request, such as "POST /path", with a body and
-// headers.
+// headers, from this computer: "Host" and "From", its address, are of the
+// request itself.
 func send(h http.Handler, line, body string, headers ...string) *httptest.ResponseRecorder {
 	method, target, _ := strings.Cut(line, " ")
 	r := httptest.NewRequest(method, target, strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:50000"
 	for i := 0; i < len(headers); i += 2 {
-		if headers[i] == "Host" {
+		switch headers[i] {
+		case "Host":
 			r.Host = headers[i+1]
-			continue
+		case "From":
+			r.RemoteAddr = headers[i+1]
+		default:
+			r.Header.Set(headers[i], headers[i+1])
 		}
-		r.Header.Set(headers[i], headers[i+1])
 	}
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
@@ -457,6 +464,22 @@ func TestRender(t *testing.T) {
 	}
 }
 
+// What a user wrote is in the page before the tags that Render looks for, and
+// some letters have another length in bytes in small ones.
+func TestRenderOtherLetters(t *testing.T) {
+	const index = `<!DOCTYPE html><html><HEAD><title>App</Title><script>globalThis.Go = class {};</script></Head><body><div id="tela"></div></body></html>`
+	var title string
+	h := web.Handler(web.Site(fstest.MapFS{"index.html": {Data: []byte(index)}}), web.Render(func(*http.Request) (*web.Page, error) {
+		return &web.Page{Title: title, Head: `<meta name="a">`}, nil
+	}))
+	for _, title = range []string{"plain", strings.Repeat("\u212a", 8), strings.Repeat("\u023a", 40), strings.Repeat("\u023a", 400), strings.Repeat("İ", 99)} {
+		want := strings.Replace(strings.Replace(index, "<title>App</Title>", `<base href="/"><title>`+title+"</title>", 1), "</Head>", `<meta name="a"></Head>`, 1)
+		if got := send(h, "GET /", "").Body.String(); got != want {
+			t.Errorf("the page of %.20q is\n%s\nand not\n%s", title, got, want)
+		}
+	}
+}
+
 func TestHandlerMistakes(t *testing.T) {
 	for _, c := range []struct {
 		opts []web.HandlerOption
@@ -558,6 +581,42 @@ func TestSessionCookie(t *testing.T) {
 	}
 	if got := who(set[0].Value, "Host", "127.0.0.1:8080"); got != "Ana" {
 		t.Errorf("behind a proxy a read is of %s", got)
+	}
+}
+
+// A subdomain can set a cookie of any name but one with the prefix, so the name
+// without it is only for a browser on the computer of the server.
+func TestSessionCookieOfAnother(t *testing.T) {
+	h := web.Handler()
+	_, set := post(h, "session.signin", `"Mallory"`, "Host", "localhost:8080")
+	if len(set) != 1 || set[0].Name != "session" {
+		t.Fatalf("on localhost: %v", set)
+	}
+	planted := "session=" + set[0].Value
+	for _, c := range []struct {
+		who     string
+		headers []string
+	}{
+		{"Mallory", []string{"Host", "localhost:8080"}},
+		{"Mallory", []string{"Host", "[::1]:8080", "From", "[::1]:50000"}},
+		{"Mallory", []string{"Host", "app.localhost"}},
+		{"nobody", []string{"Host", "app.example.com"}},
+		{"nobody", []string{"Host", "127.0.0.1.example.com"}},
+		{"nobody", []string{"Host", "localhost:8080", "From", "10.0.0.7:50000"}},
+		{"nobody", []string{"Host", "localhost:8080", "From", "@"}}, // a Unix socket
+		{"nobody", []string{"Host", "localhost:8080", "X-Forwarded-For", "203.0.113.9"}},
+		{"nobody", []string{"Host", "localhost:8080", "X-Forwarded-Proto", "https"}},
+		{"nobody", []string{"Host", "localhost:8080", "X-Real-IP", "203.0.113.9"}},
+		{"nobody", []string{"Host", "localhost:8080", "Forwarded", "for=203.0.113.9"}},
+		{"nobody", []string{"Host", "localhost:8080", "Via", "1.1 proxy"}},
+		{"nobody", []string{"Host", "localhost:8080", "Origin", "https://app.example.com", "Sec-Fetch-Site", "same-origin"}},
+	} {
+		if who, _ := post(h, "session.who", `{}`, append(c.headers, "Cookie", planted)...); who != `"`+c.who+`"` {
+			t.Errorf("%q: who %s, want %s", c.headers, who, c.who)
+		}
+		if _, set := post(h, "session.signin", `"Ana"`, c.headers...); len(set) != 1 || set[0].Secure != (c.who == "nobody") {
+			t.Errorf("%q: the cookie is %v", c.headers, set)
+		}
 	}
 }
 
@@ -697,6 +756,72 @@ func TestClientCookies(t *testing.T) {
 	}
 	if old, err := setPlain.Call(ctx, "x"); old != "kept" || err != nil {
 		t.Errorf("%q, %v", old, err)
+	}
+}
+
+// Functions of another server: this program has no handler for them.
+var (
+	farSignIn  = web.Mutation[string, none]("far.signin")
+	farMe      = web.Query[none, string]("far.me")
+	nearSignIn = web.Mutation[string, none]("near.signin")
+	nearMe     = web.Query[none, string]("near.me")
+	nearFile   = web.Query[none, string]("near.file")
+)
+
+func init() {
+	nearSignIn.Handle(func(ctx context.Context, who string) (none, error) { return farSignIn.Call(ctx, who) })
+	nearMe.Handle(func(ctx context.Context, _ none) (string, error) { return farMe.Call(ctx, none{}) })
+	nearFile.Handle(func(ctx context.Context, _ none) (string, error) {
+		resp, err := web.Fetch(ctx, "/file")
+		if err != nil {
+			return "", err
+		}
+		defer resp.Body.Close()
+		b, err := io.ReadAll(resp.Body)
+		return string(b), err
+	})
+}
+
+// A server that is the client of another has many visitors: who one of them is
+// there must not be who the next one is.
+func TestServerOfAnotherServer(t *testing.T) {
+	far := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.SetCookie(w, &http.Cookie{Name: "who", Value: "Ana", Path: "/"})
+		if r.URL.Path == "/file" {
+			io.WriteString(w, "cookies: "+r.Header.Get("Cookie"))
+			return
+		}
+		w.Header().Set("Content-Type", asJSON)
+		if strings.HasSuffix(r.URL.Path, "far.signin") {
+			io.WriteString(w, "{}")
+			return
+		}
+		fmt.Fprintf(w, "%q", "cookies: "+r.Header.Get("Cookie"))
+	}))
+	defer far.Close()
+	defer web.SetServer("")
+	jar, _ := cookiejar.New(nil)
+	at, _ := url.Parse(far.URL)
+	jar.SetCookies(at, []*http.Cookie{{Name: "who", Value: "Bob"}})
+	for name, opts := range map[string][]web.ServerOption{"the default client": nil, "a client with a jar": {web.HTTPClient(&http.Client{Jar: jar})}} {
+		if err := web.SetServer(far.URL, opts...); err != nil {
+			t.Fatal(err)
+		}
+		h := web.Handler(web.Pages(tela.App{Root: tela.C(func() tela.Node { return Text(web.UseQuery(farMe, none{}).Data) })}))
+		if body, _ := post(h, "near.signin", `"Ana"`, "Cookie", "who=visitor"); body != "{}" {
+			t.Fatalf("%s: signing in: %s", name, body)
+		}
+		for _, fn := range []string{"near.me", "near.file"} {
+			if body, _ := post(h, fn, `{}`, "Cookie", "who=visitor"); body != `"cookies: "` {
+				t.Errorf("%s: %s of the next visitor: %s", name, fn, body)
+			}
+		}
+		if body := send(h, "GET /", "", "Cookie", "who=visitor").Body.String(); !strings.Contains(body, ">cookies: <") {
+			t.Errorf("%s: the page of the next visitor: %s", name, brief(body))
+		}
+	}
+	if c := jar.Cookies(at); len(c) != 1 || c[0].Value != "Bob" {
+		t.Errorf("the jar has %v", c)
 	}
 }
 

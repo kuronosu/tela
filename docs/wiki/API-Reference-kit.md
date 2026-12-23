@@ -2800,13 +2800,13 @@ The source is parsed once each time Source changes; a rebuild with the same Sour
 What a document draws:
 
 - headings as H1 to H6, with their level for assistive technologies; paragraphs; emphasis, strong text and strikethrough; code spans and fenced or indented code blocks in monospace with the whitespace kept (no syntax highlighting; a block scrolls sideways instead of wrapping); blockquotes; thematic breaks; hard and soft line breaks;
-- ordered lists, which start at their first number, unordered lists, nested at any depth; a task-list item is a checkbox, read-only unless OnToggleTask is set;
+- ordered lists, which start at their first number, unordered lists, nested up to 25 deep; a task-list item is a checkbox, read-only unless OnToggleTask is set;
 - tables, with the alignment of their columns;
 - links (an A with Href) and autolinks, activated by a press or by Enter: OnLink is called with the destination, or without it the destination is opened with [`tela.OpenURL`](API-Reference-tela#func-openurl);
 - images, only from the files of [`tela.Assets`](API-Reference-tela#func-assets): a destination such as "img/logo.png" is loaded from there, and Tela fetches nothing over the network, so any other destination (a URL with a scheme, a "data:" URL) shows the image's alt text instead;
 - raw HTML, a block or inline, as the text it is. Entities and backslash escapes are decoded.
 
-A document that comes from outside the app is safe to show: nothing in it runs, loads or opens until the user follows a link, and the app decides how with OnLink.
+A document that comes from outside the app is safe to show: nothing in it runs, loads or opens until the user follows a link, and the app decides how with OnLink. What it costs is in proportion to its length, which is the app's to limit: lists and quotes that are too deep in each other, a table of more than 1000 columns and references that make the document much longer are shown as the text they are, and emphasis within a hundred others as its text.
 
 **Example**
 

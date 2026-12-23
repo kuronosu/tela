@@ -131,6 +131,7 @@ is there, and so do search engines.
   them: it shows no loading state and asks for nothing twice.
 - **A query that takes too long** (3 seconds for the whole page) or fails
   leaves its loading or error state in the page, and the program asks again.
+  Such a page is never kept for others, whatever its `MaxAge`.
 
 `web.Head`, anywhere in a screen, says what the page is: `Title` (the window's
 and the tab's too), `Description`, `Image` for previews, `Canonical`, `NoIndex`,
@@ -145,7 +146,8 @@ and the tab's too), `Description`, `Image` for previews, `Canonical`, `NoIndex`,
 
 **Caching.** A page is made for each request, and the browser is told to ask
 whether it changed. With `MaxAge` the server makes it once in that time, and
-caches such as a CDN keep it too; an old copy is served while a new one is made.
+caches such as a CDN keep it too; an old copy is served while a new one is made,
+or cannot be made, for as long again.
 A page whose handlers read the session or the request is the visitor's own: it
 is never kept, whatever `MaxAge` says, and the log says so. It is compressed when
 your own pages or the visitor asked for it, and sent whole when another site did,
@@ -250,6 +252,10 @@ location / {
 }
 ```
 
+Without it the server is asked for `localhost` from its own computer. When no
+header such as `X-Forwarded-For` says otherwise, it takes the visitor for its
+developer, and gives a session a cookie that needs no https.
+
 Streams need no setting there: the server asks nginx not to buffer them, and
 sends an empty line every 15 seconds when there is nothing to say.
 
@@ -285,6 +291,17 @@ func main() {
 	web.Main(App)
 }
 ```
+
+This `main` is right in the three programs that it makes. In the desktop app,
+every call goes to that server, which keeps its cookies apart from any other's.
+In the browser the calls go where the page came from. The server that `web.Main`
+runs ignores `SetServer` and answers its own functions; one that you run
+yourself with `web.ListenAndServe` or `web.Handler` must not call it with its
+own address.
+
+A handler may call the functions of another server, with `SetServer` in a server
+of your own. It does so as your program and not as the visitor: no cookie goes
+with the call and none is kept, so pass who asks in the request.
 
 ## Testing
 

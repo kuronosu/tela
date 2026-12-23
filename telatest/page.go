@@ -53,7 +53,7 @@ type Page struct {
 func OpenPage(tb testing.TB, h http.Handler, path string, edits ...func(*http.Request)) *Page {
 	tb.Helper()
 	r := httptest.NewRequest("GET", path, nil)
-	r.Host = "localhost"
+	r.Host, r.RemoteAddr = "localhost", "127.0.0.1:1"
 	r.Header.Set("Accept", "text/html")
 	for _, edit := range edits {
 		edit(r)

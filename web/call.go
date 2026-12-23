@@ -74,7 +74,7 @@ func (d *decl) target(app *appState) (run runner, base string, err error) {
 	if r := app.fake(d.name); r != nil {
 		return r, "", nil
 	}
-	if s := server.Load(); s != nil {
+	if s := theServer(); s != nil {
 		return nil, s.base, nil
 	}
 	if r := d.guarded(); r != nil {

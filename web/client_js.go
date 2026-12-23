@@ -41,7 +41,7 @@ func transport(ctx context.Context, r *request) (_ *response, err error) {
 		headers[k] = v
 	}
 	init := map[string]any{"method": r.method, "headers": headers, "signal": abort.Get("signal")}
-	if s := server.Load(); s != nil && strings.HasPrefix(r.url, s.base) {
+	if s := theServer(); s != nil && strings.HasPrefix(r.url, s.base) {
 		init["credentials"] = "include" // the cookies of a server that is not the page's
 	}
 	if r.body != nil {

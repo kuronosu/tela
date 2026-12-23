@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
@@ -347,6 +348,74 @@ func TestNobodyAnswers(t *testing.T) {
 	for _, err := range noHandlerStream.Call(t.Context(), web.None{}) {
 		if !errors.Is(err, web.Unimplemented) {
 			t.Error(err)
+		}
+	}
+}
+
+var (
+	fetches   = web.Query[string, string]("test.fetches")
+	forwards  = web.Query[ask, note]("test.forwards")
+	listensTo = web.Query[string, int]("test.listens")
+)
+
+func init() {
+	fetches.Handle(func(ctx context.Context, u string) (string, error) {
+		_, err := web.Fetch(ctx, u)
+		return "", err
+	})
+	forwards.Handle(func(ctx context.Context, a ask) (note, error) { return queryAnswers.Call(ctx, a) })
+	listensTo.Handle(func(ctx context.Context, _ string) (int, error) {
+		for _, err := range countTo.Call(ctx, ask{}) {
+			if err != nil {
+				return 0, fmt.Errorf("counting: %w", err)
+			}
+		}
+		return 0, nil
+	})
+}
+
+// What a handler could not reach is for the log of its server, also in dev mode,
+// which these tests run in: the addresses are of a network that its callers do
+// not see.
+func TestErrorsOfOtherServers(t *testing.T) {
+	defer web.SetServer("")
+	s := httptest.NewServer(http.NotFoundHandler())
+	defer s.Close()
+	h := web.Handler()
+	page := web.Handler(web.Pages(tela.App{Root: tela.C(func() tela.Node {
+		q := web.UseQuery(queryAnswers, ask{What: "secret-id"})
+		return Text(fmt.Sprintf("it failed: %v", q.Err))
+	})}))
+	call := func(name, body string) string {
+		return send(h, "POST /_tela/fn/"+name, body, "Content-Type", asJSON).Body.String()
+	}
+	for _, c := range []struct {
+		server string
+		log    string
+	}{{"http://127.0.0.1:1", "refused"}, {s.URL, "does not serve that URL"}} {
+		web.SetServer(c.server)
+		for what, answer := range map[string]func() string{
+			"a call":   func() string { return call("test.forwards", `{"What":"secret-id"}`) },
+			"a stream": func() string { return call("test.listens", `""`) },
+			"a fetch":  func() string { return call("test.fetches", `"`+c.server+`/internal?token=secret-id"`) },
+			"a page":   func() string { return send(page, "GET /", "").Body.String() },
+		} {
+			if what == "a fetch" && c.log != "refused" {
+				continue // an answer of any status is one
+			}
+			logs()
+			got := answer()
+			if !strings.Contains(got, "the server ") {
+				t.Errorf("%s says %s", what, got)
+			}
+			for _, private := range []string{"127.0.0.1", "refused", "does not serve", "internal/", "secret-id"} {
+				if strings.Contains(brief(got), private) {
+					t.Errorf("%s says %s", what, got)
+				}
+			}
+			if log := logs(); !strings.Contains(log, c.server) || !strings.Contains(log, c.log) || strings.Contains(log, "secret-id") {
+				t.Errorf("%s: the log is %s", what, log)
+			}
 		}
 	}
 }

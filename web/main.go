@@ -40,7 +40,8 @@ import (
 //     functions and the files, on the address of -addr, else on the port that
 //     the environment variable PORT has, else on :8080;
 //   - otherwise it opens the app's window, with its server's functions in the
-//     same program ([SetServer] makes it the client of another one).
+//     same program. [SetServer] before Main makes it the client of another one;
+//     the server ignores it, and answers its own functions.
 //
 // "tela dev -web" and "tela run -web" start the server beside the browser's
 // program. An app with a mux of its own calls [Handler] in place of Main.
@@ -90,6 +91,8 @@ func runMain(app tela.App, args []string) error {
 	if serve {
 		args = args[1:]
 	}
+	serving.Store(true)
+	defer serving.Store(false) // for the tests
 	port := ":" + cmp.Or(os.Getenv("PORT"), "8080")
 	f := flag.NewFlagSet(programName(), flag.ContinueOnError)
 	f.Usage = func() {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -73,6 +74,32 @@ func webURL(l net.Listener) string {
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(a.Port)) + "/"
 }
 
+// localAddr reports whether a server with this -addr is for this machine only.
+// Any other -addr serves to a network on purpose.
+func localAddr(addr string) bool { return addr == "" || isLocal(addr) }
+
+// isLocal reports whether a host, with a port or without, is this machine.
+func isLocal(hostport string) bool {
+	u := url.URL{Host: hostport}
+	ip := net.ParseIP(u.Hostname())
+	return u.Hostname() == "localhost" || ip != nil && ip.IsLoopback()
+}
+
+// localHost reports whether the request names this machine, or may name
+// another because of -addr: an address of any other name is another site's.
+func localHost(r *http.Request, addr string) bool { return !localAddr(addr) || isLocal(r.Host) }
+
+// onlyLocal gives h the requests of localHost alone.
+func onlyLocal(h http.Handler, addr string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !localHost(r, addr) {
+			http.Error(w, "tela run: open the address that it printed", http.StatusForbidden)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
+}
+
 // openPage opens url in the browser when a person runs the command: its
 // output is a terminal. Without a browser the printed address is enough.
 func openPage(url string, stdout io.Writer) {
@@ -122,7 +149,7 @@ func runWeb(goBin string, opts buildOptions, t *buildTarget, stdout, stderr io.W
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer signal.Stop(sigs)
-	srv := &http.Server{Handler: webdist.Files(dir)}
+	srv := &http.Server{Handler: onlyLocal(webdist.Files(dir), opts.Addr)}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(l) }()
 	url := webURL(l)

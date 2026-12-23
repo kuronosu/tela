@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -181,6 +182,9 @@ func blog() tela.App {
 			{Path: "gone", Element: Div(web.Head{Status: 410, NoIndex: true}, Text("It was here"))},
 			{Path: "moved", Element: Div(web.Head{Status: 301}, router.Navigate{To: "/posts/tea"})},
 			{Path: "away", Element: router.Navigate{To: "//evil.example/x"}},
+			{Path: "next", Element: c(func() tela.Node {
+				return router.Navigate{To: router.UseLocation().Values().Get("to")}
+			})},
 			{Path: "async", Element: c(func() tela.Node {
 				a := tela.UseAsync(func(context.Context) (string, error) { return "/etc/passwd of the server", nil })
 				return P(Text("async " + a.Data))
@@ -383,6 +387,29 @@ func TestPagesRedirect(t *testing.T) {
 	for _, path := range []string{"//evil.example/x", "///evil.example/x", "/%2fevil.example/x", "/%5cevil.example"} {
 		if w := get(root, path); w.Code != 404 && (w.Code != 301 || strings.HasPrefix(w.Header().Get("Location"), "//") || strings.HasPrefix(w.Header().Get("Location"), `/\`)) {
 			t.Errorf("%s: %d %v", path, w.Code, w.Header())
+		}
+	}
+}
+
+// A page that goes on to where its address says stays in the app, for a browser
+// too: it reads a backslash as a slash, and drops the dots of a path.
+func TestPagesRedirectInTheApp(t *testing.T) {
+	h := web.Handler(web.Pages(blog()))
+	for to, want := range map[string]string{
+		"/posts/tea?a=b#c":              "/posts/tea?a=b#c",
+		"//evil.example":                "/evil.example",
+		`/\evil.example`:                "/evil.example",
+		`/./\evil.example`:              "/./%5Cevil.example",
+		`/x/../\evil.example/p?q=1`:     "/x/../%5Cevil.example/p?q=1",
+		"/.\t/\\evil.example":           "/./%5Cevil.example",
+		`./\evil.example`:               "/next/%5Cevil.example",
+		"/.//evil.example":              "/.//evil.example", // a path of two segments, one empty
+		"https://evil.example":          "/next/https://evil.example",
+		"/a\r\nSet-Cookie: x=1":         "/aSet-Cookie:%20x=1",
+		"/posts/té verde?q=<\"é\">\\#ü": "/posts/t%C3%A9%20verde?q=%3C%22%C3%A9%22%3E%5C#%C3%BC",
+	} {
+		if w := get(h, "/next?to="+url.QueryEscape(to)); w.Code != 302 || w.Header().Get("Location") != want {
+			t.Errorf("%q: %d to %q, want %q", to, w.Code, w.Header().Get("Location"), want)
 		}
 	}
 }

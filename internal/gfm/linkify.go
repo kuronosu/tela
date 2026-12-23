@@ -40,7 +40,7 @@ var (
 )
 
 func (s linkifyParser) Parse(parent ast.Node, block text.Reader, pc parser.Context) ast.Node {
-	if pc.IsInLinkLabel() {
+	if len(inlinesOf(pc).brackets) > 0 {
 		return nil
 	}
 	line, segment := block.PeekLine()

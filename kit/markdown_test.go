@@ -394,6 +394,47 @@ func TestMarkdownLargeDocument(t *testing.T) {
 	}
 }
 
+// TestMarkdownShortRows: a table whose rows lack cells keeps its columns, and
+// past some number of empty cells each row has one in the place of all: a few
+// bytes a row made as many elements as columns times rows.
+func TestMarkdownShortRows(t *testing.T) {
+	t.Parallel()
+	const cols, rows = 60, 100
+	src := strings.Repeat("|a", cols) + "|\n" + strings.Repeat("|-", cols) + "|\n" + strings.Repeat("b|c\n", rows-1) + "b|last\n"
+	a := mdMount(t, kit.Markdown{Source: src})
+	if n := a.Count(telatest.ByRole("cell", "")); n > 1500 {
+		t.Errorf("%d cells for %d bytes", n, len(src))
+	}
+	if n := a.Count(telatest.ByRole("row", "")); n != rows+1 {
+		t.Fatalf("%d rows, want %d", n, rows+1)
+	}
+	cell := a.Bounds(telatest.ByRole("cell", "last"))
+	second := a.Bounds(telatest.ByRole("cell", "c").Nth(0))
+	table := a.Bounds(telatest.ByRole("table", ""))
+	if cell.X != second.X || cell.Width != second.Width {
+		t.Errorf("the second cell of the last row is at %v, and of the first at %v", cell, second)
+	}
+	if table.Bottom() != cell.Bottom() {
+		t.Errorf("the table ends at %v, and its last row at %v", table.Bottom(), cell.Bottom())
+	}
+}
+
+// TestMarkdownDeepEmphasis: emphasis in emphasis, as deep as a document can say,
+// is text inside some number of them.
+func TestMarkdownDeepEmphasis(t *testing.T) {
+	t.Parallel()
+	const n = 20_000
+	src := strings.Repeat("*a **a ", n) + "the end [link](https://x.org)" + strings.Repeat(" a** a*", n)
+	a := mdMount(t, kit.Markdown{Source: src})
+	if n := a.Count(telatest.ByRole("emphasis", "")) + a.Count(telatest.ByRole("strong", "")); n != 100 {
+		t.Errorf("%d elements, want 100", n)
+	}
+	a.Press("ControlOrMeta+a")
+	if got, want := a.SelectedText(), strings.Repeat("a a ", n)+"the end link"+strings.Repeat(" a a", n); got != want {
+		t.Errorf("the text has %d bytes, want %d", len(got), len(want))
+	}
+}
+
 // TestMarkdownGoldens renders a representative document in both color
 // schemes, at scales 1 and 2 in light and 1 in dark:
 // `TELA_UPDATE=1 CGO_ENABLED=0 go test -run TestMarkdownGoldens ./kit`

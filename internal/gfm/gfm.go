@@ -5,13 +5,16 @@
 // one reason: that package imports package goldmark, which makes a parser and
 // a renderer of HTML when the program starts, so every app that imports kit
 // linked them, about 50 KB of a web app's download, with no Markdown in it
-// (ADR-353).
+// (ADR-353). The parsers of links and emphasis are ported too, because a
+// document may come from anyone: the work for one, and the tree, are in
+// proportion to its length (limits.go).
 package gfm
 
 import (
 	"regexp"
 	"sync"
 
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/util"
 )
@@ -21,9 +24,9 @@ import (
 func Parser() parser.Parser {
 	once.Do(func() {
 		shared = parser.NewParser(
-			parser.WithBlockParsers(parser.DefaultBlockParsers()...),
-			parser.WithInlineParsers(parser.DefaultInlineParsers()...),
-			parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+			parser.WithBlockParsers(blockParsers()...),
+			parser.WithInlineParsers(inlineParsers()...),
+			parser.WithParagraphTransformers(paragraphTransformers()...),
 			// The priorities are those of goldmark's extensions.
 			parser.WithInlineParsers(
 				util.Prioritized(NewLinkifyParser(), 999),
@@ -41,6 +44,25 @@ var (
 	once   sync.Once
 	shared parser.Parser
 )
+
+// Each calls f with the nodes under root, in the order of the document. It is
+// not a recursive function, for emphasis can be as deep as a document is long.
+func Each(root ast.Node, f func(ast.Node)) {
+	for n := root; ; {
+		if c := n.FirstChild(); c != nil {
+			n = c
+		} else {
+			for n != root && n.NextSibling() == nil {
+				n = n.Parent()
+			}
+			if n == root {
+				return
+			}
+			n = n.NextSibling()
+		}
+		f(n)
+	}
+}
 
 // lazy is a regular expression compiled at its first use: compiling is work
 // at the start of a program that has no Markdown.

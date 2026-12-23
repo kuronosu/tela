@@ -5,16 +5,22 @@ package web
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
@@ -82,6 +88,289 @@ func TestMainServes(t *testing.T) {
 	for _, args := range [][]string{{"serve", "now"}, {"serve", "-site", filepath.Join(dir, "none")}, {"serve", "-port", "1"}} {
 		if err := runMain(app, args); err == nil {
 			t.Errorf("%q is taken", args)
+		}
+	}
+}
+
+var whoAsks = Query[string, string]("main.who")
+
+func init() {
+	whoAsks.Handle(func(ctx context.Context, _ string) (string, error) {
+		c, err := Request(ctx).Cookie("who")
+		if err != nil {
+			return "nobody", nil
+		}
+		return c.Value, nil
+	})
+}
+
+// The main of Web-Apps.md, "The desktop app": it names the deployed server for
+// the desktop app, and is that server's too.
+func TestMainIsItsOwnServer(t *testing.T) {
+	windows, asked := 0, false
+	open, serve := openWindow, listen
+	t.Cleanup(func() { openWindow, listen = open, serve; server.Store(nil) })
+	deployed := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", jsonType)
+		io.WriteString(w, `"the deployed server"`)
+	}))
+	defer deployed.Close()
+	if err := SetServer(deployed.URL); err != nil {
+		t.Fatal(err)
+	}
+	openWindow = func(tela.App) {
+		windows++
+		if got, err := whoAsks.Call(t.Context(), ""); got != "the deployed server" || err != nil {
+			t.Errorf("the desktop app asks %q, %v", got, err)
+		}
+	}
+	listen = func(_ string, opts ...HandlerOption) error {
+		asked = true
+		s := Handler(opts...)
+		for path, want := range map[string]string{"/": "Hello, Ana", "/_tela/fn/main.who": `"Ana"`} {
+			w, r := httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)
+			r.Header.Set("Cookie", "who=Ana")
+			s.ServeHTTP(w, r)
+			if !strings.Contains(w.Body.String(), want) || w.Header().Get("Cache-Control") != "private, no-cache" {
+				t.Errorf("%s: %v %s", path, w.Header(), w.Body)
+			}
+		}
+		return nil
+	}
+	app := tela.App{Root: tela.C(func() tela.Node { return h.P(h.Text("Hello, " + UseQuery(whoAsks, "").Data)) })}
+	for _, args := range [][]string{{"serve"}, nil} {
+		if err := runMain(app, args); err != nil {
+			t.Error(err)
+		}
+	}
+	if !asked || windows != 1 {
+		t.Errorf("it served: %v, and opened %d windows", asked, windows)
+	}
+}
+
+// The server of tela run -web and tela dev -web answers no other host, whose
+// name may be one that a page of another site made resolve to this computer: to
+// the browser that page and the app are one origin.
+func TestLocalServer(t *testing.T) {
+	health := Handle("GET /health", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, "well") }))
+	app := Pages(tela.App{Root: h.P(h.Text("the app"))})
+	for more, local := range map[string]bool{`"local":true`: true, `"routes":[]`: false} {
+		s := Handler(app, health, Site(fstest.MapFS{webshell.Name: builtSite(more), "app.wasm": {Data: []byte("asm")}}))
+		for _, path := range []string{"/", "/app.wasm", "/health", "/_tela/fn/main.who"} {
+			for host, own := range map[string]bool{
+				"localhost:8080": true, "127.0.0.1:8080": true, "[::1]:8080": true, "app.localhost:8080": true,
+				"evil.example:8080": false, "127.0.0.1.evil.example": false, "localhost.evil.example": false, "192.168.1.2:8080": false, "": false,
+			} {
+				w, r := httptest.NewRecorder(), httptest.NewRequest("GET", path, nil)
+				r.Host = host
+				r.Header.Set("Origin", "http://"+host)
+				s.ServeHTTP(w, r)
+				if want := !local || own; (w.Code == 200) != want || !want && w.Code != 403 {
+					t.Errorf("%s: %s of %q: %d", more, path, host, w.Code)
+				}
+			}
+		}
+	}
+}
+
+// A page that is made again and fails, or takes the program down, does not take
+// the place of the one that visitors have.
+func TestPagesRemadeInVain(t *testing.T) {
+	before := slog.Default()
+	t.Cleanup(func() { slog.SetDefault(before) })
+	var said lockedBuffer
+	var fails, down, noDisk atomic.Bool
+	slog.SetDefault(slog.New(brokenLog{slog.NewTextHandler(&said, nil), &noDisk}))
+
+	made := 0
+	app := tela.App{Root: tela.C(func() tela.Node {
+		if made++; fails.Load() {
+			panic("no database")
+		}
+		if down.Load() {
+			return h.P(Head{Status: 503}, h.Text("Back soon")) // and no MaxAge
+		}
+		return h.P(Head{MaxAge: time.Hour}, h.Textf("made %d", made))
+	})}
+	s := Handler(Pages(app)).(*handler)
+	ask := func() string {
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		return w.Body.String()
+	}
+	kept := func() *madePage {
+		m, ok := s.pages.kept.get("\x00example.com\x00/")
+		if !ok {
+			t.Fatal("the page is not kept")
+		}
+		return m
+	}
+	// again asks for the page when it is some time old, and waits for the one
+	// that is made in the background.
+	again := func(old time.Duration) string {
+		m := kept()
+		m.at = time.Now().Add(-old)
+		got := ask()
+		for m.remakes.Load() {
+			time.Sleep(time.Millisecond)
+		}
+		return got
+	}
+
+	first := ask()
+	if !strings.Contains(first, "made 1<") {
+		t.Fatalf("the page is %s", first)
+	}
+	fails.Store(true)
+	for range 2 {
+		if got := again(90 * time.Minute); got != first {
+			t.Errorf("while it fails: %s", got)
+		}
+	}
+	fails.Store(false)
+	down.Store(true)
+	if got := again(90 * time.Minute); got != first {
+		t.Errorf("while it says that it fails: %s", got)
+	}
+	down.Store(false)
+	fails.Store(true)
+	noDisk.Store(true)
+	if got := again(90 * time.Minute); got != first || noDisk.Load() || !strings.Contains(said.String(), "no space") {
+		t.Errorf("while it panics: %s\n%s", got, said.String())
+	}
+	fails.Store(false)
+
+	// So many are being made that there is no place for one more.
+	if n := len(s.pages.slots); n != 0 {
+		t.Errorf("%d pages are being made", n)
+	}
+	for range maxPages {
+		s.pages.slots <- struct{}{}
+	}
+	if got := again(90 * time.Minute); got != first {
+		t.Errorf("without a place: %s", got)
+	}
+	w := httptest.NewRecorder()
+	s.ServeHTTP(w, httptest.NewRequest("GET", "/?new", nil))
+	if c := w.Header().Get("Cache-Control"); w.Code != 503 || strings.Contains(c, "public") {
+		t.Errorf("a new page without a place: %d, %s", w.Code, c)
+	}
+	for range maxPages {
+		<-s.pages.slots
+	}
+
+	if got := again(90 * time.Minute); got != first {
+		t.Errorf("until it is made: %s", got)
+	}
+	if got := ask(); got == first || !strings.Contains(got, "made ") {
+		t.Errorf("after that: %s", got)
+	}
+
+	// Nobody gets one that is too old.
+	fails.Store(true)
+	kept().at = time.Now().Add(-3 * time.Hour)
+	if got := ask(); strings.Contains(got, "made ") {
+		t.Errorf("after two hours: %s", got)
+	}
+}
+
+// brokenLog is an app's log that panics once.
+type brokenLog struct {
+	slog.Handler
+	broken *atomic.Bool
+}
+
+func (l brokenLog) Handle(ctx context.Context, r slog.Record) error {
+	if l.broken.CompareAndSwap(true, false) {
+		panic("no space left on the disk")
+	}
+	return l.Handler.Handle(ctx, r)
+}
+
+// lockedBuffer is a buffer for goroutines.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
+
+// anyCase is a file system for which names in other letters are the same, as
+// those of Windows and macOS.
+type anyCase struct{ fstest.MapFS }
+
+func (f anyCase) Open(name string) (fs.File, error) {
+	for own := range f.MapFS {
+		if strings.EqualFold(own, name) {
+			name = own
+		}
+	}
+	return f.MapFS.Open(name)
+}
+
+func (f anyCase) Stat(name string) (fs.FileInfo, error) {
+	file, err := f.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return file.Stat()
+}
+
+// What the server keeps to itself has no other name that it answers to.
+func TestOtherNamesOfFiles(t *testing.T) {
+	files := fstest.MapFS{
+		webshell.Name: builtSite(`"devKey":"a secret"`), "index.html": {Data: []byte("<title>The app</title>")},
+		"a.txt": {Data: []byte("a text")}, "google1.html": {Data: []byte("a proof")},
+	}
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	// As the short name of Windows.
+	if err := os.Link(filepath.Join(dir, webshell.Name), filepath.Join(dir, "TELA-S.JSO")); err != nil {
+		t.Fatal(err)
+	}
+	app := Pages(tela.App{Root: h.P(h.Text("a page"))})
+	for name, s := range map[string]http.Handler{
+		"the site alone": Handler(Site(anyCase{files})), "with pages": Handler(Site(anyCase{files}), app),
+		"a folder": Handler(Site(os.DirFS(dir)), app),
+	} {
+		get := func(path string) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+			return w
+		}
+		if w := get("/a.txt"); w.Code != 200 || w.Body.String() != "a text" {
+			t.Errorf("%s: a file: %d %s", name, w.Code, w.Body)
+		}
+		for _, path := range []string{"/tela-site.json", "/TELA-SITE.JSON", "/Tela-Site.json", "/tela-\u017fite.json", "/TELA-S.JSO"} {
+			// An address like the last one may be a screen of the app.
+			if w := get(path); w.Code != 404 && path != "/TELA-S.JSO" || strings.Contains(w.Body.String(), "a secret") {
+				t.Errorf("%s: %s: %d %s", name, path, w.Code, w.Body)
+			}
+		}
+		for _, path := range []string{"/index.html", "/INDEX.HTML", "/index.HTML", "/google1.HTML"} {
+			if w := get(path); !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") {
+				t.Errorf("%s: %s: %d without the headers of a page: %v", name, path, w.Code, w.Header())
+			}
+		}
+	}
+
+	for name, want := range map[string][2]bool{ // elsewhere, and on Windows
+		"a/b.txt": {}, ".well-known/x": {}, "a/.env": {true, true}, ".git/config": {true, true}, "GIT~1/config": {false, true}, "a/ENV~1": {false, true}, "a~b": {},
+	} {
+		if got := [2]bool{hidden(name, false), hidden(name, true)}; got != want {
+			t.Errorf("%s is hidden: %v, want %v", name, got, want)
 		}
 	}
 }
@@ -169,5 +458,50 @@ func TestAddressesOfTheApp(t *testing.T) {
 	}
 	if w := get(site, "/app.ffffffffffff.wasm"); w.Code != 404 {
 		t.Errorf("a program that is not there: %d", w.Code)
+	}
+}
+
+var sleeps = Query[int, string]("main.sleeps")
+
+func init() {
+	sleeps.Handle(func(_ context.Context, ms int) (string, error) { // it does not look at ctx
+		time.Sleep(time.Duration(ms) * time.Millisecond)
+		return "the answer", nil
+	})
+}
+
+// A page that still loads something when its time is up is not the page of
+// everyone for as long as its MaxAge says.
+func TestPagesLate(t *testing.T) {
+	page := func(ms int, scheme bool) tela.Node {
+		return tela.C(func() tela.Node {
+			q := UseQuery(sleeps, ms)
+			if scheme {
+				tela.UseColorScheme() // the page is made again, for a dark window
+			}
+			if q.IsPending {
+				return h.P(Head{MaxAge: time.Hour}, h.Text("Loading"))
+			}
+			return h.P(Head{MaxAge: time.Hour}, h.Text(q.Data))
+		})
+	}
+	for _, c := range []struct {
+		wait        time.Duration
+		ms          int
+		scheme      bool
+		cache, says string
+	}{
+		{50 * time.Millisecond, 1000, false, "no-cache", "Loading"},
+		{50 * time.Millisecond, 1001, true, "no-cache", "Loading"},
+		{time.Minute, 1, false, "public, max-age=0, s-maxage=3600, stale-while-revalidate=3600", "the answer"},
+	} {
+		s := Handler(Pages(tela.App{Root: page(c.ms, c.scheme)}), func(h *handler) { h.pages.wait = c.wait })
+		for range 2 {
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+			if got := w.Header().Get("Cache-Control"); got != c.cache || !strings.Contains(w.Body.String(), c.says) {
+				t.Errorf("%+v: %s, %s", c, got, w.Body)
+			}
+		}
 	}
 }

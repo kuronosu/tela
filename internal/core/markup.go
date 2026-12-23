@@ -39,6 +39,9 @@ type Markup struct {
 	ReadsScheme bool
 	// Components are the values of the struct components, in tree order.
 	Components []any
+	// Late reports that a load was not waited for to its end
+	// (MarkupOptions.Context): what the page shows of it is that it loads.
+	Late bool
 }
 
 // MarkupUse is one hook of a component.
@@ -260,16 +263,17 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 	}
 	t.Mount(root)
 	defer t.Unmount()
+	late := false
 	switch {
 	case opts.Wait <= 0:
 	case opts.Context != nil:
-		t.awaitMarkup(opts.Wait)
+		late = !t.awaitMarkup(opts.Wait)
 	case t.AsyncInFlight() || t.hasAsync(t.root):
 		t.Settle()
 		t.AwaitAsync(opts.Wait)
 	}
 	b := &markupBuilder{t: t, of: map[*Element]*MarkupNode{}, scale: opts.Scale}
-	b.out = &Markup{Parser: t.parser, Lang: chosenLang()}
+	b.out = &Markup{Parser: t.parser, Lang: chosenLang(), Late: late}
 	b.out.Root = b.primitive(t.root, "")
 	for _, r := range b.refs {
 		for _, el := range r.els {
@@ -299,8 +303,8 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 const maxMarkupBuilds = 100
 
 // awaitMarkup builds the tree again, without a layout, with what its loads
-// answer, until none is in flight or limit passes.
-func (t *Tree) awaitMarkup(limit time.Duration) {
+// answer, until none is in flight, which it reports, or limit passes.
+func (t *Tree) awaitMarkup(limit time.Duration) (all bool) {
 	woke := make(chan struct{}, 1)
 	t.SetWake(func() {
 		select {
@@ -321,16 +325,17 @@ func (t *Tree) awaitMarkup(limit time.Duration) {
 			continue
 		}
 		if !busy {
-			return
+			return true
 		}
 		select {
 		case <-woke: // an answer, or the end of a load (asyncEnded)
 		case <-late.C:
-			return
+			return false
 		case <-t.markup.ctx.Done():
-			return
+			return false
 		}
 	}
+	return false
 }
 
 // hasAsync reports whether a component below el loads with UseAsync.

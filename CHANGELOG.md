@@ -45,7 +45,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
-- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host.
+- `router`: a path that starts with several slashes (`//example.com/x`) is never read as another host, and a backslash in one is written `%5C`, which `UseParams` gives decoded.
+- `kit.Markdown` takes a time and makes a number of elements in proportion to the length of the document, whatever is in it: 3 KB of a wide table with short rows made 300,000 cells, 80 KB of `[a](b` or of `> ` took seconds and 20 KB of lists in lists 11 GB, and deep emphasis could end the program. Lists more than 25 deep, quotes more than 50 and tables of more than 1000 columns are shown as text, emphasis within a hundred others is plain, references add at most the length of the document (100 KB for a short one), and a link's destination has 32 parentheses within each other at most and, between `<` and `>`, no other `<`.
 - `underline-offset-*` moves the underline: it had no effect except in HTML pages.
 - `tela.UseAsync` in a headless render: a function that ended before the render waited for it was left out.
 - `aria.UseSlider` and `kit.Slider`: a knob pressed off its center reaches both ends of the track (it stopped at 98 of 100).

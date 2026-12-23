@@ -16,8 +16,10 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"strconv"
 	"strings"
@@ -84,16 +86,16 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 		return
 	}
 	name = strings.TrimSuffix(name, "/")
-	if h.site == nil && h.pages == nil || name == webshell.Name || name != "" && !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || dotted(name) || strings.HasPrefix(name+"/", "_tela/") {
+	if h.site == nil && h.pages == nil || strings.EqualFold(name, webshell.Name) || name != "" && !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || hidden(name, runtime.GOOS == "windows") || strings.HasPrefix(name+"/", "_tela/") {
 		http.NotFound(w, r)
 		return
 	}
-	if name != "" && path.Ext(name) != ".html" {
+	if name != "" && !isHTML(name) {
 		if h.site != nil && h.site.serveFile(w, r, name) || h.pages != nil && h.pages.serveFile(w, r, name) {
 			return
 		}
 	}
-	if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && ext != ".html" {
+	if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && !isHTML(name) {
 		http.NotFound(w, r) // a file that is not there, and not a screen
 		return
 	}
@@ -107,23 +109,30 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 // hasPage reports whether name is an HTML file that is not one of the app's
 // pages: the proof of a search engine that the site is yours, a document.
 func (s *site) hasPage(name string) bool {
-	if s == nil || path.Ext(name) != ".html" || path.Base(name) == "index.html" || name == notFoundName {
+	if s == nil || !isHTML(name) || strings.EqualFold(path.Base(name), "index.html") || strings.EqualFold(name, notFoundName) {
 		return false
 	}
 	info, err := fs.Stat(s.files, name)
 	return err == nil && info.Mode().IsRegular()
 }
 
-// dotted reports whether a part of the path is hidden: a .env or a .git that was
-// left in the folder.
-func dotted(name string) bool {
+// isHTML reports whether name is that of a page, in letters of any case: many
+// systems open index.html for INDEX.HTML, which as a file like others would
+// come without the headers of a page.
+func isHTML(name string) bool { return strings.EqualFold(path.Ext(name), ".html") }
+
+// hidden reports whether a part of the path is hidden: a .env or a .git that was
+// left in the folder. Windows has another name for them, ENV~1 and GIT~1.
+func hidden(name string, windows bool) bool {
 	for part := range strings.SplitSeq(name, "/") {
-		if strings.HasPrefix(part, ".") && part != ".well-known" {
+		if strings.HasPrefix(part, ".") && part != ".well-known" || windows && shortName.MatchString(part) {
 			return true
 		}
 	}
 	return false
 }
+
+var shortName = regexp.MustCompile(`~[0-9]`)
 
 // serveFile serves a file, compressed if there is a compressed one beside it,
 // and reports whether there is such a file.
@@ -135,6 +144,9 @@ func (s *site) serveFile(w http.ResponseWriter, r *http.Request, name string) bo
 	}
 	if err != nil || !info.Mode().IsRegular() {
 		return false
+	}
+	if shell, err := fs.Stat(s.files, webshell.Name); err == nil && os.SameFile(info, shell) {
+		return false // by any of the names that a system has for it
 	}
 	hd := w.Header()
 	from := name
@@ -290,7 +302,7 @@ func (s *site) page(name string) (doc []byte, status int) {
 	tries := []string{"index.html"}
 	if name != "" {
 		tries = []string{name + ".html", path.Join(name, "index.html")}
-		if path.Ext(name) == ".html" {
+		if isHTML(name) {
 			tries = []string{name}
 		}
 	}
@@ -303,7 +315,7 @@ func (s *site) page(name string) (doc []byte, status int) {
 	// site without a program for an address that it does not have.
 	status = http.StatusOK
 	doc, err := fs.ReadFile(s.files, notFoundName)
-	if routes := s.shell().routes; len(routes) > 0 && !webshell.Matches(routes, name) || path.Ext(name) == ".html" || err == nil && s.anyPage() == nil {
+	if routes := s.shell().routes; len(routes) > 0 && !webshell.Matches(routes, name) || isHTML(name) || err == nil && s.anyPage() == nil {
 		status = http.StatusNotFound
 	}
 	if err != nil {
@@ -447,7 +459,24 @@ func element(doc []byte, name string) (start, after int) {
 	return -1, 0
 }
 
-func indexFold(doc []byte, s string) int { return bytes.Index(bytes.ToLower(doc), []byte(s)) }
+// indexFold finds s, a tag in small letters, in letters of any case: of ASCII, as
+// in HTML. Others have another length in bytes in the other case.
+func indexFold(doc []byte, s string) int {
+next:
+	for i := 0; i+len(s) <= len(doc); i++ {
+		for j := range len(s) {
+			c := doc[i+j]
+			if 'A' <= c && c <= 'Z' {
+				c += 'a' - 'A'
+			}
+			if c != s[j] {
+				continue next
+			}
+		}
+		return i
+	}
+	return -1
+}
 
 // inlineScripts returns the sources for a Content-Security-Policy that allow the
 // scripts written in the page, which 'self' does not.

@@ -80,7 +80,7 @@ func Fetch(ctx context.Context, rawURL string, init ...RequestInit) (*Response, 
 		if e := ctx.Err(); e != nil {
 			return nil, e
 		}
-		return nil, unreached(err)
+		return nil, unreached(ctx, err)
 	}
 	return &Response{Status: resp.status, Body: resp.body, header: resp.header}, nil
 }
@@ -95,7 +95,7 @@ func resolve(rawURL string) (string, error) {
 		return rawURL, nil
 	}
 	base := ""
-	if s := server.Load(); s != nil {
+	if s := theServer(); s != nil {
 		base = s.base
 	} else if InBrowser {
 		if base, err = pageBase(); err != nil {

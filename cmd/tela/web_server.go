@@ -208,8 +208,9 @@ func hostPlatform() []string { return []string{"GOOS=" + runtime.GOOS, "GOARCH="
 
 // writeServed writes into dir what the server in development needs of the
 // built app: the pages around its screens. Only this user reads them, as they
-// have the key of the sessions.
-func writeServed(dir string, site webdist.Site, p webdist.Program) error {
+// have the key of the sessions. addr is the -addr that the user opens.
+func writeServed(dir string, site webdist.Site, p webdist.Program, addr string) error {
+	site.Local = localAddr(addr)
 	shell, err := site.Shell(p)
 	if err != nil {
 		return err
@@ -489,7 +490,7 @@ func runWebServer(goBin string, opts buildOptions, t *buildTarget, site webdist.
 	if err != nil {
 		return 1, err
 	}
-	if err := writeServed(dir, site, webdist.Program{Name: name, Size: st.Size()}); err != nil {
+	if err := writeServed(dir, site, webdist.Program{Name: name, Size: st.Size()}, opts.Addr); err != nil {
 		return 1, err
 	}
 	files := site.FontFiles()

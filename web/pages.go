@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,7 +47,8 @@ import (
 // of UseQuery, with the cookies of the request, so that [Use] and [Sessions]
 // know who asks. Effects do not run, nor does tela.UseAsync, whose place is the
 // user's computer: what it loads shows as loading until the program runs. A
-// function that takes more than three seconds shows so too.
+// function that takes more than three seconds shows so too, and the page is not
+// kept.
 //
 // [Head] gives a page its title, its description and its status, and lets it be
 // kept for others to get. router.Navigate is a redirect, and an address without
@@ -148,12 +150,14 @@ type madePage struct {
 	// age how long it is good for others.
 	personal string
 	age      time.Duration
-	doc      []byte
-	gz       []byte
-	tag      string
-	policy   string // the Content-Security-Policy
-	needs    []string
-	data     []byte
+	// failed says that it lacks something that another try may have.
+	failed bool
+	doc    []byte
+	gz     []byte
+	tag    string
+	policy string // the Content-Security-Policy
+	needs  []string
+	data   []byte
 
 	at      time.Time
 	remakes atomic.Bool
@@ -180,10 +184,7 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		if old := time.Since(m.at); old > 2*m.age {
 			ok = false
 		} else if old > m.age && m.remakes.CompareAndSwap(false, true) {
-			go func() {
-				defer m.remakes.Store(false)
-				p.keep(key, p.make(anyone(r), h, sh, at))
-			}()
+			go p.remake(m, key, anyone(r), h, sh, at)
 		}
 	}
 	if !ok {
@@ -193,6 +194,21 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		p.keep(key, m)
 	}
 	m.serve(w, r, h)
+}
+
+// remake makes the page m again, while its visitors get m. One that cannot be
+// made now is not kept in its place: m is good until it is too old.
+func (p *pages) remake(m *madePage, key string, r *http.Request, h *handler, sh *shell, at string) {
+	defer m.remakes.Store(false)
+	defer func() {
+		// net/http does it for a request, and nobody for this goroutine.
+		if v := recover(); v != nil {
+			slog.Error("web: the page "+at+" failed", "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
+		}
+	}()
+	if again := p.make(r, h, sh, at); again != nil && !again.failed {
+		p.keep(key, again)
+	}
 }
 
 // anyone returns r without what says who sent it, for a page that is made
@@ -235,7 +251,10 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 	}
 	hd.Set("Cache-Control", cache)
 	if m.location != "" {
-		http.Redirect(w, r, m.location, m.status)
+		// Not http.Redirect, which cleans the path: "/./\example.com" would
+		// name another host.
+		hd.Set("Location", m.location)
+		w.WriteHeader(m.status)
 		return
 	}
 	h.pageHeaders(hd, m.policy)
@@ -288,7 +307,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 
 	about := page.About
 	if page.Redirect != "" {
-		m.location = p.base + strings.TrimLeft(page.Redirect, `/\`)
+		m.location = inHeader(p.base + strings.TrimLeft(page.Redirect, `/\`))
 		if m.status = http.StatusFound; about.Status == 301 || about.Status == 303 || about.Status == 307 || about.Status == 308 {
 			m.status = about.Status
 		}
@@ -301,9 +320,10 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	case page.Missing || as.missing:
 		m.status = http.StatusNotFound
 	}
+	m.failed = as.failed || page.Late || m.status >= 500
 	if m.age = about.MaxAge; m.age > 0 {
 		switch {
-		case as.failed || m.status >= 500:
+		case m.failed:
 			m.age = 0
 		case m.personal != "":
 			p.say(slog.LevelWarn, "web: the page "+at+" has a MaxAge in its web.Head and is not kept: it depends on who asks, as it reads "+m.personal)
@@ -352,12 +372,26 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	return m
 }
 
+// inHeader escapes what a location may have and a URL in a header may not: a
+// backslash first of all, which browsers read as a slash.
+func inHeader(s string) string {
+	var b strings.Builder
+	for i := range len(s) {
+		if c := s[i]; c <= ' ' || c >= 0x7f || strings.IndexByte("\\\"<>^`{|}", c) >= 0 {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
+}
+
 var hostName = regexp.MustCompile(`^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
 
 // without returns a page without a screen: that of the program, which shows it
 // itself, or else a few words.
 func (p *pages) without(h *handler, sh *shell, status int) *madePage {
-	m := &madePage{status: status, personal: "a failure"}
+	m := &madePage{status: status, personal: "a failure", failed: true}
 	if doc := h.site.anyPage(); doc != nil {
 		if status == http.StatusServiceUnavailable {
 			m.status = http.StatusOK // nothing is missing for a browser
@@ -533,6 +567,7 @@ type shell struct {
 	routes                       []string
 	devKey                       string
 	fonts                        *webshell.Fonts
+	local                        bool
 	version                      string // of the file
 }
 
@@ -570,7 +605,7 @@ func readShell(files fs.FS) (*shell, error) {
 	if err := json.Unmarshal(b, &in); err != nil {
 		return nil, err
 	}
-	sh := &shell{routes: in.Routes, devKey: in.DevKey, fonts: in.Fonts}
+	sh := &shell{routes: in.Routes, devKey: in.DevKey, fonts: in.Fonts, local: in.Local}
 	if sh.plain, err = webshell.Parse(in.Plain); err != nil {
 		return nil, err
 	}
