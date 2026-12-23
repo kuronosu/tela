@@ -51,6 +51,7 @@ func TestTextureIOSurface(t *testing.T) {
 			a := texApp{class: fmt.Sprintf("w-[%dpx] h-[%dpx] bg-black", w, h)}
 			var rel texReleases
 			x := newWinHarness(t, Options{Root: a.root()})
+			watchFrames(x)
 			s := newTestSurface(t, f, w, h, pixel)
 			buf, err := a.tex.Import(IOSurface{Surface: s})
 			darwin.CFRelease(s)
@@ -61,7 +62,7 @@ func TestTextureIOSurface(t *testing.T) {
 				if err := a.tex.Submit(buf, TextureFrame{Release: rel.fn("buf")}); err != nil {
 					t.Fatal(err)
 				}
-				waitFor(t, "the copy", func() bool { return surfaceFrameReady(a.tex) })
+				waitFrame(t, a.tex, "the copy", func() bool { return readyFrame(a.tex) })
 				x.drain()
 				if err := a.tex.SubmitImage(solid(1, 1, texRed), nil); err != nil {
 					t.Fatal(err)

@@ -134,6 +134,7 @@ func TestTextureD3DImported(t *testing.T) {
 	var a texApp
 	var rel texReleases
 	x := newWinHarness(t, Options{Root: a.root()})
+	watchFrames(x)
 	dev := &d3dDevice{}
 	x.h.setTextureImporter(dev)
 	tex := a.tex
@@ -172,7 +173,7 @@ func TestTextureD3DImported(t *testing.T) {
 		t.Errorf("the memory was read %d times before its fence signaled", reads)
 	}
 	f0.ch <- nil
-	waitFor(t, "frame 0 to be ready", func() bool { return TextureStateOf(tex).Ready })
+	waitFrame(t, tex, "frame 0 to be ready", func() bool { return TextureStateOf(tex).Ready })
 	x.drain()
 	if c := x.pixel(60, 80); c != texGreen {
 		t.Errorf("shows %v, want frame 0", c)

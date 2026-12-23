@@ -188,6 +188,7 @@ func TestTextureSurfaceCopy(t *testing.T) {
 				a := texApp{class: fmt.Sprintf("w-[%dpx] h-[%dpx] bg-black", w, h)}
 				var rel texReleases
 				x := newWinHarness(t, Options{Root: a.root()})
+				watchFrames(x)
 				buf, err := a.tex.Import(IOSurface{Surface: 1, Opaque: opaque})
 				if err != nil {
 					t.Fatal(err)
@@ -199,7 +200,7 @@ func TestTextureSurfaceCopy(t *testing.T) {
 					if err := a.tex.Submit(buf, TextureFrame{Release: rel.fn("buf")}); err != nil {
 						t.Fatal(err)
 					}
-					waitFor(t, "the copy", func() bool { return surfaceFrameReady(a.tex) })
+					waitFrame(t, a.tex, "the copy", func() bool { return readyFrame(a.tex) })
 					if calls, _ := mem.state(); calls != "lock unlock" {
 						t.Errorf("a copy did %s", calls)
 					}
@@ -231,13 +232,6 @@ func TestTextureSurfaceCopy(t *testing.T) {
 	}
 }
 
-// surfaceFrameReady reports that the only pending frame of x is ready.
-func surfaceFrameReady(x *Texture) bool {
-	x.mu.Lock()
-	defer x.mu.Unlock()
-	return x.mb.pending() == 1 && x.mb.ready != nil
-}
-
 // Premultiplied alpha blends over the background, and the pixels are kept as
 // they are.
 func TestTextureSurfaceAlpha(t *testing.T) {
@@ -245,6 +239,7 @@ func TestTextureSurfaceAlpha(t *testing.T) {
 	useFakeSurfaces(t, mem)
 	a := texApp{class: "w-10 h-10 bg-white"}
 	x := newWinHarness(t, Options{Root: a.root()})
+	watchFrames(x)
 	buf, err := a.tex.Import(&IOSurface{Surface: 1})
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +247,7 @@ func TestTextureSurfaceAlpha(t *testing.T) {
 	if err := a.tex.Submit(buf, TextureFrame{}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the copy", func() bool { return surfaceFrameReady(a.tex) })
+	waitFrame(t, a.tex, "the copy", func() bool { return readyFrame(a.tex) })
 	x.drain()
 	if got, want := x.pixel(36, 68), (color.RGBA{255, 127, 127, 255}); got != want {
 		t.Errorf("over white: %v, want %v", got, want)
@@ -328,6 +323,7 @@ func TestTextureSurfaceImport(t *testing.T) {
 	useFakeSurfaces(t, refused, held, idle)
 	var a texApp
 	x := newWinHarness(t, Options{Root: a.root()})
+	watchFrames(x)
 	for _, tc := range []struct {
 		name, want  string
 		m           TextureMemory
@@ -356,7 +352,7 @@ func TestTextureSurfaceImport(t *testing.T) {
 	if err := tex.Submit(buf, TextureFrame{}); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "the copy", func() bool { return surfaceFrameReady(tex) })
+	waitFrame(t, tex, "the copy", func() bool { return readyFrame(tex) })
 	x.drain()
 	buf.Close()
 	if _, n := held.state(); n != 0 {
