@@ -143,7 +143,7 @@ func evalShadow(c gfx.DrawShadow, m gfx.Affine, zone image.Rectangle) ([][]float
 	}
 	for y := range out {
 		out[y] = make([]float64, zone.Dx())
-		ev.row(zone.Min.Y+y, out[y], want)
+		ev.row(zone.Min.Y+y, 0, len(want), out[y], want)
 	}
 	return out, fmt.Sprintf("%T", ev)
 }

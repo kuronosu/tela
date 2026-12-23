@@ -34,10 +34,12 @@ type surfShader struct {
 	rect image.Rectangle
 }
 
-func (s *surfShader) shadeSpan(x, y int, dst []uint8) {
-	w := s.rect.Dx()
-	i := 4 * ((y-s.rect.Min.Y)*w + x - s.rect.Min.X)
-	copy(dst, s.pix[i:i+len(dst)])
+func (s *surfShader) shadeSpan(x, y int, dst []uint8) { copy(dst, s.span(x, y, len(dst)/4)) }
+
+// span returns the n pixels of row y starting at x.
+func (s *surfShader) span(x, y, n int) []uint8 {
+	i := 4 * ((y-s.rect.Min.Y)*s.rect.Dx() + x - s.rect.Min.X)
+	return s.pix[i : i+4*n]
 }
 
 func (s *surfShader) opaque() bool { return false }
@@ -116,31 +118,39 @@ func (r *Renderer) filterBackdrop(b *blitter, in, out image.Rectangle, fs []devF
 	ext := image.Rect(in.Min.X-rx, in.Min.Y-ry, in.Max.X+rx, in.Max.Y+ry)
 	win := image.Rect(out.Min.X-rx, out.Min.Y-ry, out.Max.X+rx, out.Max.Y+ry).Intersect(ext)
 	w, h := win.Dx(), win.Dy()
-	buf := r.getBuf(4 * w * h)
+	buf, _ := r.takeBuf(4 * w * h) // every pixel is written below
 	iw, ih := in.Dx(), in.Dy()
-	// The columns of win inside in are copied in one piece; the others are
-	// mirrored.
-	cx0, cx1 := max(win.Min.X, in.Min.X), min(win.Max.X, in.Max.X)
 	r.blurS.par.run(&r.blurS, h, rowGrain, func(_ *blurScratch, lo, hi int) {
 		for y := lo; y < hi; y++ {
 			sy := in.Min.Y + mirror(win.Min.Y+y-in.Min.Y, ih)
-			row := buf[4*y*w : 4*(y+1)*w]
 			src := b.pix[b.offset(in.Min.X, sy):]
-			if cx0 < cx1 {
-				copy(row[4*(cx0-win.Min.X):4*(cx1-win.Min.X)], src[4*(cx0-in.Min.X):4*(cx1-in.Min.X)])
-			}
-			for x := win.Min.X; x < win.Max.X; x++ {
-				if x >= in.Min.X && x < in.Max.X {
-					x = max(x, cx1-1)
-					continue
-				}
-				sx := mirror(x-in.Min.X, iw)
-				copy(row[4*(x-win.Min.X):4*(x-win.Min.X)+4], src[4*sx:4*sx+4])
-			}
+			mirrorRow(buf[4*y*w:4*(y+1)*w], src[:4*iw], win.Min.X-in.Min.X)
 		}
 	})
 	r.applyFiltersOut(buf, win, fs, out, 0)
 	return buf, win, out
+}
+
+// mirrorRow sets the pixels of dst to those of src, a row of n pixels, from
+// index i on, reflected beyond its ends as mirror does: pieces of src
+// forwards and backwards.
+func mirrorRow(dst, src []uint8, i int) {
+	n := len(src) / 4
+	for len(dst) > 0 {
+		p := i % (2 * n)
+		if p < 0 {
+			p += 2 * n
+		}
+		var k int // the pixels of the piece
+		if p < n {
+			k = copy(dst, src[4*p:]) / 4
+		} else {
+			k = min(2*n-p, len(dst)/4)
+			e := 2*n - p // the piece ends before pixel e of src
+			reversePixels(dst[:4*k], src[4*(e-k):4*e])
+		}
+		dst, i = dst[4*k:], i+k
+	}
 }
 
 // drawBackdrop paints a filtered backdrop, buf over win, through the
@@ -158,7 +168,7 @@ func (r *Renderer) drawBackdrop(shape gfx.RRect, buf []uint8, win, out image.Rec
 		r.coverRRect(shape)
 	}
 	b.clip = saved
-	b.sh, b.solid = nil, nil
+	b.sh, b.solid, b.surf = nil, nil, nil
 }
 
 // fadedShader is a surfShader whose colors are multiplied by an opacity:

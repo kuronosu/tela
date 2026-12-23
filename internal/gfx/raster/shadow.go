@@ -1,6 +1,7 @@
 package raster
 
 import (
+	"encoding/binary"
 	"image"
 	"math"
 
@@ -173,9 +174,9 @@ func shadowShape(s gfx.DrawShadow) (shape gfx.RRect, ok bool) {
 // shadowEval produces the blurred shape's value for the pixels of one row
 // of the zone.
 type shadowEval interface {
-	// row sets v[i], for the pixels (zone.Min.X+i, y) with want[i] != 0, to
-	// the blurred shape's value in [0, 1] (unclamped).
-	row(y int, v []float64, want []uint8)
+	// row sets v[i], for the pixels (zone.Min.X+i, y), lo <= i < hi, with
+	// want[i] != 0, to the blurred shape's value in [0, 1] (unclamped).
+	row(y, lo, hi int, v []float64, want []uint8)
 }
 
 // drawShadow paints a DrawShadow command.
@@ -205,11 +206,19 @@ func (r *Renderer) drawShadow(c gfx.DrawShadow) {
 	sc := &r.shd
 	sc.reset()
 
-	// Box coverage over the zone.
+	// Box coverage over the zone. An outer shadow is not drawn inside the
+	// box: hole is left out of the rows altogether.
 	boxRect := r.rectBounds(c.RRect.Rect).Intersect(zone)
+	var hole image.Rectangle
+	if !c.Inset && m.IsScaleTranslate() {
+		hole = r.rrectInner(c.RRect).Intersect(boxRect)
+	}
+	if hole == zone {
+		return
+	}
 	var box []uint8
 	if !boxRect.Empty() {
-		box = r.maskRRect(boxRect, c.RRect)
+		box = r.maskRRect(boxRect, hole, c.RRect)
 	}
 	if c.Inset && box == nil {
 		return
@@ -227,55 +236,73 @@ func (r *Renderer) drawShadow(c gfx.DrawShadow) {
 
 	b.setShader(r.solidFor(c.Color))
 	n := zone.Dx()
-	v := sc.vrow(n)
-	want := sc.wantRow(n)
-	cov := sc.covRow(n)
+	sc.rows(n)
 	for y := zone.Min.Y; y < zone.Max.Y; y++ {
-		// The box coverage of this row of the zone, and the pixels to
-		// evaluate: outside the box (outer) or inside it (inset).
-		clear(cov)
+		var bc []uint8
 		if y >= boxRect.Min.Y && y < boxRect.Max.Y {
 			off := (y - boxRect.Min.Y) * boxRect.Dx()
-			copy(cov[boxRect.Min.X-zone.Min.X:], box[off:off+boxRect.Dx()])
+			bc = box[off : off+boxRect.Dx()]
 		}
-		any := false
-		if c.Inset {
-			for i, bc := range cov {
-				want[i] = bc
-				any = any || bc != 0
-			}
-		} else {
-			for i, bc := range cov {
-				want[i] = ^bc
-				any = any || bc != 255
-			}
-		}
-		if !any {
+		if y < hole.Min.Y || y >= hole.Max.Y {
+			r.shadowSpan(ev, y, 0, n, zone.Min.X, bc, boxRect.Min.X-zone.Min.X, c.Inset)
 			continue
 		}
-		ev.row(y, v, want)
-		lo, hi := n, 0
-		for i := range cov {
-			if want[i] == 0 {
-				cov[i] = 0
-				continue
-			}
-			s := min(max(v[i], 0), 1)
-			var a float64
-			if c.Inset {
-				a = float64((1 - s) * float64(cov[i]))
-			} else {
-				a = float64(s * float64(255-cov[i]))
-			}
-			cov[i] = uint8(math.Floor(a + 0.5)) // a is in [0, 255]
-			if cov[i] != 0 {
-				lo, hi = min(lo, i), i+1
-			}
-		}
-		if lo < hi {
-			b.mask(y, zone.Min.X+lo, cov[lo:hi])
-		}
+		r.shadowSpan(ev, y, 0, hole.Min.X-zone.Min.X, zone.Min.X, bc, boxRect.Min.X-zone.Min.X, false)
+		r.shadowSpan(ev, y, hole.Max.X-zone.Min.X, n, zone.Min.X, bc, boxRect.Min.X-zone.Min.X, false)
 	}
+}
+
+// shadowSpan paints the pixels x0+lo ... x0+hi-1 of a row of a shadow, x0
+// the left of its zone. bc is the box coverage of the row, from the pixel
+// x0+bx on (nil: the row misses the box).
+func (r *Renderer) shadowSpan(ev shadowEval, y, lo, hi, x0 int, bc []uint8, bx int, inset bool) {
+	if lo >= hi {
+		return
+	}
+	sc := &r.shd
+	v, want, cov := sc.vf, sc.want, sc.cov
+	// The box coverage, and the pixels to evaluate: outside the box (outer)
+	// or inside it (inset).
+	span := cov[lo:hi]
+	clear(span)
+	if a, z := max(lo, bx), min(hi, bx+len(bc)); a < z {
+		copy(cov[a:z], bc[a-bx:z-bx])
+	}
+	any := uint8(0)
+	flip := uint8(255)
+	if inset {
+		flip = 0
+	}
+	wspan := want[lo:hi]
+	for i, c := range span {
+		c ^= flip
+		wspan[i] = c
+		any |= c
+	}
+	if any == 0 {
+		return
+	}
+	ev.row(y, lo, hi, v, want)
+	shadowCov(span, wspan, v[lo:hi], inset)
+	first, last := notZero(span)
+	if first < last {
+		r.blit.mask(y, x0+lo+first, span[first:last])
+	}
+}
+
+// notZero returns the bounds of the values of cov that are not 0; first is
+// not less than last when there are none.
+func notZero(cov []uint8) (first, last int) {
+	last = len(cov)
+	for ; first+8 <= last && binary.LittleEndian.Uint64(cov[first:]) == 0; first += 8 {
+	}
+	for ; first < last && cov[first] == 0; first++ {
+	}
+	for ; last-8 >= first && binary.LittleEndian.Uint64(cov[last-8:]) == 0; last -= 8 {
+	}
+	for ; last > first && cov[last-1] == 0; last-- {
+	}
+	return first, last
 }
 
 // rect64 returns r grown by e, in float64.
@@ -310,15 +337,18 @@ func touchBounds(m *gfx.Affine, r [4]float64) image.Rectangle {
 
 // maskRRect rasterizes the coverage of a local rounded rectangle under the
 // current transform into a new buffer covering rect (released with putBuf),
-// ignoring the clip mask.
-func (r *Renderer) maskRRect(rect image.Rectangle, rr gfx.RRect) []uint8 {
+// ignoring the clip mask. inner is a rectangle where the caller knows that
+// the shape covers every pixel, and does not read the buffer.
+func (r *Renderer) maskRRect(rect, inner image.Rectangle, rr gfx.RRect) []uint8 {
 	b := &r.blit
-	buf := r.getBuf(rect.Dx() * rect.Dy())
+	inner = inner.Intersect(rect)
+	buf := r.getMask(rect, inner)
 	clip, cm := b.clip, b.cm
 	b.clip, b.cm = rect, clipMask{}
 	b.toMask, b.a8, b.a8Stride, b.a8Origin = true, buf, rect.Dx(), rect.Min
+	b.a8Inner = inner
 	r.coverRRect(rr)
-	b.toMask, b.a8 = false, nil
+	b.toMask, b.a8, b.a8Inner = false, nil, image.Rectangle{}
 	b.clip, b.cm = clip, cm
 	return buf
 }
@@ -408,7 +438,7 @@ func (inv *inverse) apply(X, Y float64) (float64, float64) {
 // zeroEval is the blurred value of an empty shape.
 type zeroEval struct{}
 
-func (zeroEval) row(y int, v []float64, want []uint8) { clear(v) }
+func (zeroEval) row(y, lo, hi int, v []float64, want []uint8) { clear(v[lo:hi]) }
 
 // maskShadow evaluates a shadow from its rasterized shape, blurred with the
 // separable Gaussian kernels (none for a hard shadow).
@@ -430,7 +460,7 @@ func (r *Renderer) maskEval(shape gfx.RRect, zone image.Rectangle, kx, ky *gauss
 	if q.Empty() {
 		return zeroEval{}, nil
 	}
-	buf := r.maskRRect(q, shape)
+	buf := r.maskRRect(q, image.Rectangle{}, shape)
 	if kx != nil {
 		r.blurS.blurPlane(buf, q.Dx(), q.Dx(), q.Dy(), 1, q.Min.X, q.Min.Y, kx, ky)
 	}
@@ -438,14 +468,14 @@ func (r *Renderer) maskEval(shape gfx.RRect, zone image.Rectangle, kx, ky *gauss
 	return &r.shd.mask, buf
 }
 
-func (e *maskShadow) row(y int, v []float64, want []uint8) {
-	clear(v)
+func (e *maskShadow) row(y, lo, hi int, v []float64, want []uint8) {
+	clear(v[lo:hi])
 	q := e.rect
 	if y < q.Min.Y || y >= q.Max.Y {
 		return
 	}
 	row := e.buf[(y-q.Min.Y)*q.Dx() : (y-q.Min.Y+1)*q.Dx()]
-	for x := max(q.Min.X, e.zone.Min.X); x < min(q.Max.X, e.zone.Max.X); x++ {
+	for x := max(q.Min.X, e.zone.Min.X+lo); x < min(q.Max.X, e.zone.Min.X+hi); x++ {
 		v[x-e.zone.Min.X] = float64(row[x-q.Min.X]) / 255
 	}
 }
@@ -677,9 +707,9 @@ type localEval struct {
 	hw   float64 // half the side of a pixel in local units
 }
 
-func (e *localEval) row(y int, v []float64, want []uint8) {
+func (e *localEval) row(y, lo, hi int, v []float64, want []uint8) {
 	Y := float64(y) + 0.5
-	for i := range v {
+	for i := lo; i < hi; i++ {
 		if want[i] == 0 {
 			continue
 		}
@@ -781,24 +811,24 @@ type sepNode struct {
 type sepCorner struct {
 	x0, y0, x1, y1 int // pixels where the deficit can be nonzero
 	rectX, rectY   []float64
-	boxX, boxY     stepTab   // steps of the box corner's edges
+	boxX           []float64 // the step of the box corner's vertical edge
+	boxY           stepTab   // and of the horizontal one
 	top, side      []sepNode // top: nodes along x; side: along y
-	topLo, topHi   []int32   // per column: the top nodes whose density reaches it
-	sideLo, sideHi []int32   // per row: the same for the side nodes
+	sideLo, sideHi []int32   // per row: the side nodes whose density reaches it
 }
 
 // sepEval evaluates a shadow under a scale/translate transform.
 type sepEval struct {
-	zone         image.Rectangle
-	fx, fy       []float64
-	corners      []sepCorner
-	sideD, topIV []float64
+	zone    image.Rectangle
+	fx, fy  []float64
+	corners []sepCorner
+	deficit []float64 // of a row
 }
 
 // separable tabulates g over zone.
 func (sc *shadowScratch) separable(g *rrBlur, zone image.Rectangle) *sepEval {
 	e := &sc.sep
-	*e = sepEval{zone: zone, corners: e.corners[:0], sideD: e.sideD[:0], topIV: e.topIV[:0]}
+	*e = sepEval{zone: zone, corners: e.corners[:0], deficit: sc.floats(zone.Dx())}
 	zx0, zy0, zx1, zy1 := zone.Min.X, zone.Min.Y, zone.Max.X, zone.Max.Y
 	e.fx = sc.floats(zone.Dx())
 	e.fy = sc.floats(zone.Dy())
@@ -826,7 +856,10 @@ func (sc *shadowScratch) separable(g *rrBlur, zone image.Rectangle) *sepEval {
 		k.x0, k.y0, k.x1, k.y1 = x0, y0, x1, y1
 		k.rectX = sc.intervalTab(c.bx, c.px, g.sx, x0, x1)
 		k.rectY = sc.intervalTab(c.by, c.py, g.sy, y0, y1)
-		k.boxX = sc.makeStep(c.bx, g.sx, x0, x1)
+		k.boxX = sc.floats(x1 - x0)
+		for i, t := 0, sc.makeStep(c.bx, g.sx, x0, x1); i < len(k.boxX); i++ {
+			k.boxX[i] = t.at(x0 + i)
+		}
 		k.boxY = sc.makeStep(c.by, g.sy, y0, y1)
 		// The interval of a node is [box edge, arc] for the top-left
 		// corner and [arc, box edge] when the corner faces the other way:
@@ -847,7 +880,6 @@ func (sc *shadowScratch) separable(g *rrBlur, zone image.Rectangle) *sepEval {
 		for j, n := range sc.nodes[c.side[0]:c.side[1]] {
 			k.side[j] = sepNode{dens: sc.makeDens(n.p, sideW*n.w, g.sy, y0, y1), arc: sc.makeStep(n.arc, g.sx, x0, x1)}
 		}
-		k.topLo, k.topHi = nodeRanges(sc, k.top, x0, x1)
 		k.sideLo, k.sideHi = nodeRanges(sc, k.side, y0, y1)
 		e.corners = append(e.corners, k)
 	}
@@ -887,47 +919,39 @@ func nodeRanges(sc *shadowScratch, nodes []sepNode, z0, z1 int) (lo, hi []int32)
 	return lo, hi
 }
 
-func (e *sepEval) row(y int, v []float64, want []uint8) {
+func (e *sepEval) row(y, lo, hi int, v []float64, want []uint8) {
 	z := e.zone
 	fy := e.fy[y-z.Min.Y]
-	for i := range v {
-		v[i] = float64(e.fx[i] * fy)
-	}
+	scaleRow(v[lo:hi], e.fx[lo:hi], fy)
 	for ci := range e.corners {
 		k := &e.corners[ci]
-		if y < k.y0 || y >= k.y1 {
+		x0, x1 := max(k.x0, z.Min.X+lo), min(k.x1, z.Min.X+hi)
+		if y < k.y0 || y >= k.y1 || x0 >= x1 {
 			continue
 		}
-		ry := k.rectY[y-k.y0]
+		// The deficit of the corner, summed node by node along the row:
+		// every pixel adds the same terms in the same order as rrBlur.at.
+		d := e.deficit[:x1-x0]
+		scaleRow(d, k.rectX[x0-k.x0:x1-k.x0], k.rectY[y-k.y0])
 		by := k.boxY.at(y)
-		// The side nodes reaching this row, with their densities, and the
-		// intervals of all top nodes in this row.
-		sl, sh := k.sideLo[y-k.y0], k.sideHi[y-k.y0]
-		e.sideD = e.sideD[:0]
-		for _, n := range k.side[sl:sh] {
-			e.sideD = append(e.sideD, n.dens.at(y))
-		}
-		e.topIV = e.topIV[:0]
-		for _, n := range k.top {
-			e.topIV = append(e.topIV, by-n.arc.at(y))
-		}
-		for x := k.x0; x < k.x1; x++ {
-			i := x - z.Min.X
-			if want[i] == 0 {
-				continue
+		for j := range k.top {
+			n := &k.top[j]
+			if a, b := max(x0, n.dens.lo), min(x1, n.dens.lo+len(n.dens.v)); a < b {
+				addRowTimes(d[a-x0:b-x0], n.dens.v[a-n.dens.lo:b-n.dens.lo], by-n.arc.at(y))
 			}
-			d := float64(k.rectX[x-k.x0] * ry)
-			tl, th := int(k.topLo[x-k.x0]), int(k.topHi[x-k.x0])
-			for j := tl; j < th; j++ {
-				dn := &k.top[j].dens // its window contains x
-				d += float64(dn.v[x-dn.lo] * e.topIV[j])
-			}
-			bx := k.boxX.at(x)
-			for j := range e.sideD {
-				d += float64(e.sideD[j] * (bx - k.side[sl+int32(j)].arc.at(x)))
-			}
-			v[i] -= d
 		}
+		for _, n := range k.side[k.sideLo[y-k.y0]:k.sideHi[y-k.y0]] {
+			// The step of the arc is 0, then its table, then 1.
+			w, bx := n.dens.at(y), k.boxX[x0-k.x0:x1-k.x0]
+			a := min(max(n.arc.lo, x0), x1) - x0
+			b := min(max(n.arc.lo+len(n.arc.v), x0), x1) - x0
+			addRowMinus(d[:a], bx[:a], 0, w)
+			if a < b {
+				addRowDiff(d[a:b], bx[a:b], n.arc.v[a+x0-n.arc.lo:b+x0-n.arc.lo], w)
+			}
+			addRowMinus(d[b:], bx[b:], 1, w)
+		}
+		subRow(v[x0-z.Min.X:x1-z.Min.X], d)
 	}
 }
 
@@ -993,23 +1017,10 @@ func (sc *shadowScratch) sepNodes(n int) []sepNode {
 	return out
 }
 
-func (sc *shadowScratch) vrow(n int) []float64 {
+// rows makes room in vf, want and cov for a row of n pixels.
+func (sc *shadowScratch) rows(n int) {
 	if cap(sc.vf) < n {
 		sc.vf = make([]float64, n)
 	}
-	return sc.vf[:n]
-}
-
-func (sc *shadowScratch) wantRow(n int) []uint8 {
-	if cap(sc.want) < n {
-		sc.want = make([]uint8, n)
-	}
-	return sc.want[:n]
-}
-
-func (sc *shadowScratch) covRow(n int) []uint8 {
-	if cap(sc.cov) < n {
-		sc.cov = make([]uint8, n)
-	}
-	return sc.cov[:n]
+	sc.vf, sc.want, sc.cov = sc.vf[:n], grow(&sc.want, n), grow(&sc.cov, n)
 }

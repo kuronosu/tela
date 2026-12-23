@@ -31,6 +31,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
 - Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
 - What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
+- `examples/board`, a shared task board: the example of an app with a server, in a browser and in a window.
 
 ### Changed
 
@@ -40,6 +41,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Text that ends in a newline (`whitespace-pre`, `pre-wrap`, `pre-line`) has no empty line at its end, as in a browser; a `Textarea` keeps it.
 
 - Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
+- The CPU rasterizer draws faster on every system, with the same pixels: rounded clips and shadows cost their edges and not their area, and gradients, blurs, layers and scaled images have tighter loops. In a browser it uses WebAssembly's vector instructions too (ADR-356): `tela build`, `run` and `dev` with `-web` turn them on with Go 1.27, and the page then needs Chrome 91, Firefox 89 or Safari 16.4; `GOEXPERIMENT=nosimd` leaves them out.
 
 ### Fixed
 
@@ -51,6 +53,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An `Input` or an inline-block of a fixed height alone in a `Div` no longer makes it a few pixels too high, and a line that a `w-full` field breaks has its height.
 - Text with a word wider than its box, such as a long URL in a narrow column or a chat bubble with `max-w-*`, has the height of its lines: it was that of the lines at the width of the word, and what followed was drawn over the last ones.
 - An image shown smaller than its natural size no longer makes the box around it scroll by its natural size, and the row of a grid is no higher than the images in it.
+- Web apps: when the focused element is removed or moved, such as a card that moves to another column, the keyboard stays with the app: it was lost until the next click.
+- `tela new -template web`: `GOOS=js go vet` passes in the new project.
 
 ## [0.14.16] - 2026-12-22
 

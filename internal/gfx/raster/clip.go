@@ -23,8 +23,10 @@ import (
 //     mask values depend only on the geometry and the absolute pixel
 //     coordinates, so region renders stay bit-identical. A mask records a
 //     rectangle where it is known to be 255 (the interior of a rectangle or
-//     the central band of a rounded rectangle), where drawing skips the
-//     multiplication.
+//     the central band of a rounded rectangle): nothing is stored there, and
+//     drawing skips the multiplication, so that a rounded clip costs its
+//     edges and not its area. A clip that such a rectangle covers whole
+//     needs no mask.
 //
 // A layer (PushLayer) renders its content into an offscreen premultiplied
 // buffer that covers the clip rectangle ∩ the layer's device bounds,
@@ -62,14 +64,14 @@ func (r *Renderer) pushClip(c gfx.Command) {
 		if r.ctm.IsScaleTranslate() {
 			inner = r.rrectInner(rr)
 		}
-		if r.beginMask(bounds) {
+		if r.beginMask(bounds, inner) {
 			r.coverRRect(rr)
-			r.endMask(inner)
+			r.endMask()
 		}
 	case gfx.PushClipPath:
-		if r.beginMask(r.pathBounds(c.Path)) {
+		if r.beginMask(r.pathBounds(c.Path), image.Rectangle{}) {
 			r.fillPath(c.Path, c.Rule)
-			r.endMask(image.Rectangle{})
+			r.endMask()
 		}
 	}
 }
@@ -78,9 +80,9 @@ func (r *Renderer) pushClip(c gfx.Command) {
 func (r *Renderer) clipRect(rect gfx.Rect) {
 	m := &r.ctm
 	if !m.IsAxisAligned() {
-		if r.beginMask(r.rectBounds(rect)) {
+		if r.beginMask(r.rectBounds(rect), image.Rectangle{}) {
 			r.coverRect(rect)
-			r.endMask(image.Rectangle{})
+			r.endMask()
 		}
 		return
 	}
@@ -98,9 +100,9 @@ func (r *Renderer) clipRect(rect gfx.Rect) {
 		r.narrow(outer)
 		return
 	}
-	if r.beginMask(outer) {
+	if r.beginMask(outer, full) {
 		r.fillRectFixed(X0, Y0, X1, Y1)
-		r.endMask(full)
+		r.endMask()
 	}
 }
 
@@ -118,30 +120,54 @@ func (r *Renderer) narrow(rect image.Rectangle) {
 
 // beginMask narrows the clip rectangle to bounds (the device pixels the
 // clip shape may cover) and prepares a new mask over it; the caller then
-// rasterizes the shape's coverage and calls endMask. It returns false, with
-// everything clipped away, if nothing is left.
-func (r *Renderer) beginMask(bounds image.Rectangle) bool {
+// rasterizes the shape's coverage and calls endMask. inner is a rectangle
+// where the shape covers every pixel fully. It returns false if nothing is
+// left, with everything clipped away, or if inner covers all that is left:
+// the clip mask around the shape stays the active one.
+func (r *Renderer) beginMask(bounds, inner image.Rectangle) bool {
 	r.narrow(bounds)
-	if r.skipping {
+	b := &r.blit
+	if r.skipping || b.clip.In(inner) {
 		return false
 	}
-	b := &r.blit
-	buf := r.getBuf(b.clip.Dx() * b.clip.Dy())
-	r.stack[len(r.stack)-1].ownMask = buf
-	b.toMask = true
-	b.a8, b.a8Stride, b.a8Origin = buf, b.clip.Dx(), b.clip.Min
-	return true
-}
-
-// endMask makes the mask rasterized since beginMask the active clip mask.
-// inner is a rectangle where the shape covers every pixel fully.
-func (r *Renderer) endMask(inner image.Rectangle) {
-	b := &r.blit
+	inner = inner.Intersect(b.clip)
 	if b.cm.data != nil {
 		inner = inner.Intersect(b.cm.inner)
 	}
-	b.cm = clipMask{data: b.a8, stride: b.a8Stride, rect: b.clip, inner: inner.Intersect(b.clip)}
-	b.toMask, b.a8 = false, nil
+	b.a8, b.a8Stride, b.a8Origin = r.getMask(b.clip, inner), b.clip.Dx(), b.clip.Min
+	r.stack[len(r.stack)-1].ownMask = b.a8
+	b.toMask, b.a8Inner = true, inner
+	return true
+}
+
+// getMask returns a buffer from getBuf for a mask over rect, zeroed outside
+// inner, a rectangle in it.
+func (r *Renderer) getMask(rect, inner image.Rectangle) []uint8 {
+	w := rect.Dx()
+	buf, dirty := r.takeBuf(w * rect.Dy())
+	switch {
+	case !dirty:
+	case inner.Empty():
+		clear(buf)
+	default:
+		a, z := inner.Min.X-rect.Min.X, inner.Max.X-rect.Min.X
+		// From the end of a row of inner to the start of the next one.
+		i := (inner.Min.Y-rect.Min.Y)*w + a
+		clear(buf[:i])
+		for range inner.Dy() - 1 {
+			clear(buf[i+z-a : i+w])
+			i += w
+		}
+		clear(buf[i+z-a:])
+	}
+	return buf
+}
+
+// endMask makes the mask rasterized since beginMask the active clip mask.
+func (r *Renderer) endMask() {
+	b := &r.blit
+	b.cm = clipMask{data: b.a8, stride: b.a8Stride, rect: b.clip, inner: b.a8Inner}
+	b.toMask, b.a8, b.a8Inner = false, nil, image.Rectangle{}
 }
 
 // rectNoSwap is image.Rect without the swapping of inverted coordinates: an

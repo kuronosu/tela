@@ -101,7 +101,15 @@ func routes() tela.Node {
 	return Div(Class("flex flex-row gap-3"),
 		router.Link{To: "/notes/3?edit=1#top", Children: Text("Third note")},
 		router.Link{To: "/about", Children: Text("About")},
-		Span(Text(loc.String())))
+		Span(Text(loc.String())),
+		tela.C(once))
+}
+
+// once is a button that is gone when it is pressed, as the item of a menu that
+// closes or a row that is removed.
+func once() tela.Node {
+	gone, setGone := tela.UseState(false)
+	return If(!gone, Button(Class("rounded bg-slate-200 px-3"), OnClick(func() { setGone.Set(true) }), Text("Once")))
 }
 
 func app() tela.Node {

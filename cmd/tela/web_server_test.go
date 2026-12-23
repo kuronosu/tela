@@ -198,6 +198,10 @@ func TestBuildServer(t *testing.T) {
 		t.Errorf("the package's folder has %v", entries)
 	}
 
+	if b, err := os.ReadFile("app"); err != nil || bytes.Contains(b, simdBuild) {
+		t.Errorf("the server is built with the page's experiments (%v)", err)
+	}
+
 	s, err := startServer(filepath.Join(dir, "app"), dir, io.Discard) // which has no site of its own
 	if err == nil {
 		s.stop()
@@ -244,6 +248,9 @@ func TestBuildServer(t *testing.T) {
 	program := regexp.MustCompile(`app\.[0-9a-f]{12}\.wasm`).FindString(home)
 	for _, enc := range []string{"gzip", "identity"} { // it has the compressed copy alone
 		res, body := get("/"+program, "Accept-Encoding", enc)
+		if enc == "identity" && strings.Contains(body, string(simdBuild)) != (simdEnv(runtime.Version(), "") != nil) {
+			t.Errorf("vector instructions in the page's program: %v", strings.Contains(body, string(simdBuild)))
+		}
 		if res.StatusCode != 200 || res.Header.Get("Content-Type") != "application/wasm" || enc == "identity" && !strings.HasPrefix(body, "\x00asm") || enc == "gzip" && !strings.HasPrefix(body, "\x1f\x8b") {
 			t.Errorf("%s as %s: %d %v", program, enc, res.StatusCode, res.Header)
 		}

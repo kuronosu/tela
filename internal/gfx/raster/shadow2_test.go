@@ -143,7 +143,7 @@ func TestShadowMaskPath(t *testing.T) {
 			}
 			for y := range got {
 				got[y] = make([]float64, zone.Dx())
-				ev.row(zone.Min.Y+y, got[y], want)
+				ev.row(zone.Min.Y+y, 0, len(want), got[y], want)
 			}
 			worst := maxDiff(got, refBlur(q, sigma, sigma, zone))
 			t.Logf("%s: max error %.2f levels", tc.name, worst*255)
