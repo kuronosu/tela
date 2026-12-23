@@ -414,7 +414,8 @@ func ExampleSessions() {
 	// })
 	account := func() tela.Node {
 		me := web.UseQuery(WhoAmI, web.None{})
-		in, out := web.UseMutation(SignIn, web.Invalidates(WhoAmI)), web.UseMutation(SignOut, web.Invalidates(WhoAmI))
+		// Another user must not see the answers for this one.
+		in, out := web.UseMutation(SignIn, web.Resets()), web.UseMutation(SignOut, web.Resets())
 		if errors.Is(me.Err, web.Unauthorized) {
 			return Button(OnClick(func() { in.Mutate("Ana") }), Text("Sign in"))
 		}

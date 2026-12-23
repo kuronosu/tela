@@ -86,7 +86,6 @@ type everything struct {
 	Tree    *tree
 	Renamed string    `json:"other-name"`
 	Skipped string    `json:"-"`
-	Dash    string    `json:"-,"`
 	Empty   []int     `json:"empty,omitempty"`
 	Zero    time.Time `json:"zero,omitzero"`
 	EmptyS  *point    `json:",omitempty"`
@@ -102,7 +101,7 @@ func full() everything {
 		Map: map[string]point{"b": {1, 0}, "a": {}}, Ints: map[int]string{10: "x", 9: "y"}, Levels: map[level]int{1: 5},
 		Ptr: &n, Any: map[string]any{"k": []any{1.5, "s", nil, true}}, When: time.Date(2026, 12, 23, 10, 0, 0, 5, time.UTC),
 		Took: time.Second, Level: 1, Addr: netip.MustParseAddr("10.0.0.1"), Big: new(big.Int).Lsh(big.NewInt(1), 80),
-		Tree: &tree{Name: "root", Children: []*tree{{Name: "leaf"}, nil}}, Renamed: "r", Dash: "d",
+		Tree: &tree{Name: "root", Children: []*tree{{Name: "leaf"}, nil}}, Renamed: "r",
 	}
 }
 
@@ -148,6 +147,20 @@ func TestSameAsEncodingJSON(t *testing.T) {
 		if !reflect.DeepEqual(mine.Interface(), theirs.Interface()) {
 			t.Errorf("%s is read as\n %+v\nand by encoding/json as\n %+v", got, mine.Elem(), theirs.Elem())
 		}
+	}
+}
+
+// A field named "-", with a tag that linters take for a mistake.
+func TestFieldNamedDash(t *testing.T) {
+	typ := reflect.StructOf([]reflect.StructField{{Name: "Dash", Type: reflect.TypeFor[string](), Tag: `json:"-,"`}})
+	v, back := reflect.New(typ), reflect.New(typ)
+	v.Elem().Field(0).SetString("d")
+	got, err := Marshal(v.Interface())
+	if want := jsonOf(t, v.Interface()); err != nil || string(got) != want {
+		t.Errorf("%s, %v; want %s", got, err, want)
+	}
+	if err := Unmarshal(got, back.Interface()); err != nil || back.Elem().Field(0).String() != "d" {
+		t.Errorf("read as %+v, %v", back.Elem(), err)
 	}
 }
 

@@ -9,7 +9,7 @@
 - A call goes to the app's fake (`web.WithFakes`), else the server of `web.SetServer`, else the handler in the program, else the page's server. In process it takes the same encoding, limits, middleware and errors as over HTTP: what works in a test works deployed.
 - Only a `*web.Error` or a `web.Code` reaches the caller. Any other error is logged with a reference and is opaque, in dev mode too: a plain `go build` is dev mode.
 - `web.Handler` refuses other origins (reads included), other content types and oversized bodies, sets a CSP, and serves what `tela build -web` wrote. A `<base href>` tells the browser's program its base path. `web.Render` is where server-rendered HTML goes in.
-- The JSON is `internal/wire`'s: 60 KB of the browser's program compressed, and `encoding/json` 258 KB. `log/slog` brings it too, so that program logs to the console. All of `web` adds 122 KB to a 4.5 MB app.
+- The JSON is `internal/wire`'s: 60 KB of the browser's program compressed, and `encoding/json` 258 KB. `log/slog` brings it too, so that program logs to the console. A query and a mutation with their hooks add 124 KB to a 4.5 MB app, streams and `Fetch` 10 more.
 
 ## Changes
 

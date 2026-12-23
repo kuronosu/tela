@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -67,7 +66,7 @@ func TestBrowser(t *testing.T) {
 	defer s.Close()
 
 	before := left.Load()
-	cmd := exec.CommandContext(t.Context(), node, "--stack-size=8192", filepath.Join(runtime.GOROOT(), "lib/wasm/wasm_exec_node.js"), bin, s.URL+"/app/")
+	cmd := exec.CommandContext(t.Context(), node, "--stack-size=8192", filepath.Join(strings.TrimSpace(goJS(t, "env", "GOROOT")), "lib/wasm/wasm_exec_node.js"), bin, s.URL+"/app/")
 	// wasm_exec.js has 8 KB for the arguments and the environment together.
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
 	out, err := cmd.CombinedOutput()

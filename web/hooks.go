@@ -116,7 +116,7 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 	})
 	_, seen := e.uses[view]
 	tela.UseEffect(func() func() {
-		e.uses[view] = struct{}{}
+		e.uses[view], view.off = struct{}{}, o.off
 		if e.c.entries[e.key] == nil { // swept between the build and now
 			e.c.entries[e.key] = e
 		}
@@ -168,16 +168,17 @@ func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOpti
 	switch {
 	case e.has:
 		r.Data, _ = e.shown.(Resp) // a nil of an interface type is the zero value
-		previous.Current = previousData[Resp]{true, r.Data}
-	case o.keepsPrev && previous.Current.has && e.err == nil:
+		previous.Current = previousData[Resp]{true, r.Data, e.c.resets}
+	case o.keepsPrev && previous.Current.has && previous.Current.resets == e.c.resets && e.err == nil:
 		r.Data, r.IsPending, r.IsPlaceholder = previous.Current.data, false, true
 	}
 	return r
 }
 
 type previousData[T any] struct {
-	has  bool
-	data T
+	has    bool
+	data   T
+	resets int // cache.resets when it was shown
 }
 
 // MutationResult is what [UseMutation] returns, with TanStack Query's names.
@@ -220,6 +221,8 @@ type mutationOption struct {
 	// queries[0]. req is its type of request.
 	change func(c *cache, req any) (end func(ok bool))
 	req    reflect.Type
+	// reset is of Resets: forget the answers to queries, or all without any.
+	reset bool
 }
 
 func (o mutationOption) option() mutationOption { return o }
@@ -228,6 +231,14 @@ func (o mutationOption) option() mutationOption { return o }
 // mutation ends, failed or not: the server knows what it did. The rest of their
 // answers is asked for when it is next shown.
 func Invalidates(queries ...AnyQuery) MutationOption { return mutationOption{queries: queries} }
+
+// Resets forgets the answers of these functions when the mutation worked, or
+// those of every function without any, and asks again for what is shown, which is
+// pending until then. It is for signing in and out: [Invalidates] would show what
+// the last user saw until the answer for the new one comes.
+//
+//	out := web.UseMutation(SignOut, web.Resets())
+func Resets(queries ...AnyQuery) MutationOption { return mutationOption{queries: queries, reset: true} }
 
 // Optimistic shows the change at once, before the server confirms it, in every
 // answer to query that the app holds: change gets the answer, the request that
@@ -291,12 +302,13 @@ type mutation[Req, Resp any] struct {
 //	        }
 //	    })
 //	}),
-//	    Input(Value(title), OnChange(setTitle.Set)),
+//	    Input(AriaLabel("Title"), Bind(title, setTitle)),
 //	    Button(Disabled(add.IsPending), Text("Add")),
 //	    If(add.Err != nil, P(Textf("%v", add.Err))),
 //	)
 //
-// [Invalidates] and [Optimistic] say what it changes of what the app shows.
+// [Invalidates], [Optimistic] and [Resets] say what it changes of what the app
+// shows.
 func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOption) MutationResult[Req, Resp] {
 	if f == nil {
 		panic("web.UseMutation(nil, ...): pass a function declared with web.Mutation")
@@ -340,6 +352,12 @@ func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
 				end(err == nil)
 			}
 			for _, o := range opts {
+				if o.reset {
+					if err == nil {
+						c.reset(o.queries)
+					}
+					continue
+				}
 				for _, q := range o.queries {
 					c.invalidate(q.query().name)
 				}

@@ -349,6 +349,56 @@ func TestInvalidate(t *testing.T) {
 	s.expectReads(t, 3)
 }
 
+// Resets forgets what the last user saw at once; Invalidates shows it until the
+// answer comes. Neither asks for a query that is not Enabled.
+func TestResets(t *testing.T) {
+	t.Parallel()
+	for _, reset := range []bool{true, false} {
+		s, off := &store{}, atomic.Int32{}
+		s.set("mine")
+		var builds []string
+		app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
+			opt := web.Invalidates(listTodos, countReads)
+			if reset {
+				opt = web.Resets()
+			}
+			add := web.UseMutation(addTodo, opt)
+			q := web.UseQuery(listTodos, filter{}, web.StaleTime(time.Hour), web.KeepPreviousData())
+			web.UseQuery(countReads, web.None{}, web.Enabled(false))
+			builds = append(builds, show(q))
+			return Div(Text(show(q)), Button(OnClick(func() { add.Mutate(todo{"", "x"}) }), Text("Change")))
+		}), listTodos.Fake(s.list), addTodo.Fake(func(context.Context, todo) (string, error) {
+			if s.refuse != nil {
+				return "", s.refuse
+			}
+			s.set("theirs")
+			return "", nil
+		}), countReads.Fake(func(context.Context, web.None) (int, error) { return int(off.Add(1)), nil })))
+		app.ExpectText("<mine>")
+
+		s.refuse = web.Forbidden
+		app.Click(telatest.ByRole("button", "Change"))
+		app.ExpectText("<mine>")
+		if slices.Contains(builds[2:], "<[pending][fetching]>") {
+			t.Errorf("a mutation that failed resets: %q", builds)
+		}
+		s.refuse, builds = nil, nil
+		app.Click(telatest.ByRole("button", "Change"))
+		app.ExpectText("<theirs>")
+		if pending := slices.Contains(builds, "<[pending][fetching]>"); pending != reset {
+			t.Errorf("reset %v: the builds are %q", reset, builds)
+		}
+		if reset && slices.ContainsFunc(builds[1:], func(s string) bool { return strings.Contains(s, "mine") && !strings.Contains(s, "fetching") }) {
+			t.Errorf("the answer of before is shown after the reset: %q", builds)
+		}
+		if n := off.Load(); n != 0 {
+			t.Errorf("a query that is not enabled was asked for %d times", n)
+		}
+	}
+}
+
+var countReads = web.Query[web.None, int]("todos.count")
+
 func todoForm(opts func() []web.MutationOption, results *[]string) func() tela.Node {
 	return func() tela.Node {
 		q := web.UseQuery(listTodos, filter{}, web.StaleTime(time.Hour))

@@ -491,6 +491,12 @@ func TestSessions(t *testing.T) {
 		if _, err := signIn.Call(t.Context(), "Ana"); err != nil {
 			t.Error(err)
 		}
+		if _, err := signOut.Call(t.Context(), web.None{}); err != nil { // the HTTP client keeps them
+			t.Error(err)
+		}
+		if who, err := whoAmI.Call(t.Context(), web.None{}); who != "nobody" || err != nil {
+			t.Errorf("signed out: %q, %v", who, err)
+		}
 	})
 }
 
@@ -554,9 +560,7 @@ func TestSessionCookie(t *testing.T) {
 }
 
 func TestSessionKeys(t *testing.T) {
-	now := 0
 	var use *web.Sessions[user]
-	now++
 	name := fmt.Sprint("test.keys", time.Now().UnixNano())
 	set, get := web.Mutation[string, string](name+".set"), web.Query[web.None, string](name+".get")
 	set.Handle(func(ctx context.Context, s string) (string, error) { return "", use.Set(ctx, user{s}) })
@@ -677,6 +681,11 @@ func TestClientCookies(t *testing.T) {
 		t.Errorf("a missing file: %+v", resp)
 	}
 
+	// The default client is the process's: leave no session in it.
+	if _, err := signOut.Call(ctx, web.None{}); err != nil {
+		t.Error(err)
+	}
+
 	// Its own client.
 	jar, _ := cookiejar.New(nil)
 	u, _ := url.Parse(s.URL)
@@ -749,7 +758,7 @@ func TestRetries(t *testing.T) {
 		}
 	}
 	// A server that sends elsewhere.
-	s := httptest.NewServer(http.RedirectHandler("https://elsewhere.example/", 301))
+	s := httptest.NewServer(http.RedirectHandler("https://elsewhere.example/", http.StatusMovedPermanently))
 	defer s.Close()
 	web.SetServer(s.URL)
 	if _, err := changeAnswers.Call(t.Context(), ask{}); err == nil || !strings.Contains(err.Error(), "https://elsewhere.example/") {

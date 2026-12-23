@@ -131,7 +131,7 @@ func TestOwnerInContext(t *testing.T) {
 		}
 	}
 	make := func() any { n++; return n }
-	if a.Shared(key, make) != 1 || a.Shared(key, make) != 1 || b.Shared(key, make) != 2 || a.Main() != a {
+	if first, again := a.Shared(key, make), a.Shared(key, make); first != 1 || again != 1 || b.Shared(key, make) != 2 || a.Main() != a {
 		t.Error("Shared is not one value per app")
 	}
 }

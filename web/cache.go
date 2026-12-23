@@ -19,6 +19,8 @@ const keepUnused = 5 * time.Minute
 type cache struct {
 	o       core.Owner // of the app's main window
 	entries map[string]*entry
+	// resets counts them: no answer from before one is shown again.
+	resets int
 }
 
 type cacheKey struct{}
@@ -56,6 +58,7 @@ type entry struct {
 // viewer is a UseQuery call that shows an entry.
 type viewer struct {
 	changed func() // builds its component again
+	off     bool   // not Enabled: it shows the answer and never asks for it
 	back    func() // asks again, when its window has the focus back
 	left    bool   // the window lost the focus once
 }
@@ -92,13 +95,44 @@ func (c *cache) invalidate(name string) {
 	for _, e := range c.entries {
 		if e.d.name == name {
 			e.invalid = true
-			if len(e.uses) > 0 {
+			if e.wanted() {
 				e.fetch(anew)
 			} else {
 				e.stop() // its answer would be the old one
 			}
 		}
 	}
+}
+
+// reset forgets the answers of functions, or of all without any.
+func (c *cache) reset(queries []AnyQuery) {
+	c.resets++
+	for k, e := range c.entries {
+		if len(queries) > 0 && !slices.ContainsFunc(queries, func(q AnyQuery) bool { return q.query() == e.d }) {
+			continue
+		}
+		e.stop()
+		if len(e.uses) == 0 {
+			delete(c.entries, k)
+			continue
+		}
+		e.server, e.shown, e.has, e.err, e.layers, e.invalid = nil, nil, false, nil, nil, true
+		if e.wanted() {
+			e.fetch(anew)
+		} else {
+			e.changed()
+		}
+	}
+}
+
+// wanted reports whether a UseQuery call that is Enabled shows the entry.
+func (e *entry) wanted() bool {
+	for v := range e.uses {
+		if !v.off {
+			return true
+		}
+	}
+	return false
 }
 
 // stale reports whether the answer is to be asked for again when it is shown.
