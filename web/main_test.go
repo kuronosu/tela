@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -272,6 +273,76 @@ func (b *lockedBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.b.String()
+}
+
+// anyCase is a file system for which names in other letters are the same, as
+// those of Windows and macOS.
+type anyCase struct{ fstest.MapFS }
+
+func (f anyCase) Open(name string) (fs.File, error) {
+	for own := range f.MapFS {
+		if strings.EqualFold(own, name) {
+			name = own
+		}
+	}
+	return f.MapFS.Open(name)
+}
+
+func (f anyCase) Stat(name string) (fs.FileInfo, error) {
+	file, err := f.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	return file.Stat()
+}
+
+// What the server keeps to itself has no other name that it answers to.
+func TestOtherNamesOfFiles(t *testing.T) {
+	files := fstest.MapFS{
+		webshell.Name: builtSite(`"devKey":"a secret"`), "index.html": {Data: []byte("<title>The app</title>")},
+		"a.txt": {Data: []byte("a text")}, "google1.html": {Data: []byte("a proof")},
+	}
+	dir := t.TempDir()
+	if err := os.CopyFS(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	// As the short name of Windows.
+	if err := os.Link(filepath.Join(dir, webshell.Name), filepath.Join(dir, "TELA-S.JSO")); err != nil {
+		t.Fatal(err)
+	}
+	app := Pages(tela.App{Root: h.P(h.Text("a page"))})
+	for name, s := range map[string]http.Handler{
+		"the site alone": Handler(Site(anyCase{files})), "with pages": Handler(Site(anyCase{files}), app),
+		"a folder": Handler(Site(os.DirFS(dir)), app),
+	} {
+		get := func(path string) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			s.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+			return w
+		}
+		if w := get("/a.txt"); w.Code != 200 || w.Body.String() != "a text" {
+			t.Errorf("%s: a file: %d %s", name, w.Code, w.Body)
+		}
+		for _, path := range []string{"/tela-site.json", "/TELA-SITE.JSON", "/Tela-Site.json", "/tela-\u017fite.json", "/TELA-S.JSO"} {
+			// An address like the last one may be a screen of the app.
+			if w := get(path); w.Code != 404 && path != "/TELA-S.JSO" || strings.Contains(w.Body.String(), "a secret") {
+				t.Errorf("%s: %s: %d %s", name, path, w.Code, w.Body)
+			}
+		}
+		for _, path := range []string{"/index.html", "/INDEX.HTML", "/index.HTML", "/google1.HTML"} {
+			if w := get(path); !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors") {
+				t.Errorf("%s: %s: %d without the headers of a page: %v", name, path, w.Code, w.Header())
+			}
+		}
+	}
+
+	for name, want := range map[string][2]bool{ // elsewhere, and on Windows
+		"a/b.txt": {}, ".well-known/x": {}, "a/.env": {true, true}, ".git/config": {true, true}, "GIT~1/config": {false, true}, "a/ENV~1": {false, true}, "a~b": {},
+	} {
+		if got := [2]bool{hidden(name, false), hidden(name, true)}; got != want {
+			t.Errorf("%s is hidden: %v, want %v", name, got, want)
+		}
+	}
 }
 
 // builtSite is the webshell.Name file of an app, with more of its fields.
