@@ -25,6 +25,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela dev` gives the app the arguments that follow the package, and those after `--`: `tela dev ./cmd/notes a.txt -- -v`, as `tela run` does.
 - `examples/whiteboard`: a whiteboard that several people draw and write on at the same time, in a browser and in a window, with its server.
 
+### Fixed
+
+- A letter that an open menu, a list or a select searches for reaches the elements around it with `DefaultPrevented`, so that an app with keys of one letter can leave it alone.
+- `tela dev -web`: what an app asks its server before the first build is done waits for it, instead of getting a 404.
+
 ## [0.14.17] - 2026-12-23
 
 ### Added

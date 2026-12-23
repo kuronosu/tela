@@ -155,6 +155,29 @@ func TestMenuDisabledAndTypeahead(t *testing.T) {
 	}
 }
 
+// A letter that a menu searches for goes on to the elements around the menu
+// as handled, for an app with keys of one letter.
+func TestMenuTypeaheadIsHandled(t *testing.T) {
+	var ev events
+	handled := map[tela.KeyName]bool{}
+	app := telatest.MountFunc(t, func() tela.Node {
+		return Div(OnKeyDown(func(e tela.KeyboardEvent) { handled[e.Key] = e.DefaultPrevented() }),
+			tela.C(menuApp(aria.MenuOptions[string]{}, &ev)))
+	}, telatest.Size(400, 300))
+	app.Focus(telatest.ByRole("button", "Actions"))
+	app.Press("x")
+	if p, ok := handled["x"]; !ok || p {
+		t.Errorf("with the menu closed: heard %v, handled %v", ok, p)
+	}
+	app.Press("ArrowDown")
+	for _, k := range []tela.KeyName{"d", "z"} { // z finds nothing, and is the menu's too
+		app.Press(string(k))
+		if p, ok := handled[k]; !ok || !p {
+			t.Errorf("%s: heard %v, handled %v", k, ok, p)
+		}
+	}
+}
+
 func TestMenuAriaSnapshot(t *testing.T) {
 	var ev events
 	app := telatest.MountFunc(t, menuApp(aria.MenuOptions[string]{DisabledKeys: []string{"archive"}}, &ev), telatest.Size(400, 300))

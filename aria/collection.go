@@ -1220,7 +1220,9 @@ func (c *collState[K]) onKey(k K, e tela.KeyboardEvent) {
 // enabled item from from (when hasFrom, else from the top) whose text
 // starts with the search, else the first of the whole list. took reports
 // that the key was a space inside a search, which is a character and not a
-// selection (it is stopped and prevented). With typeahead disabled
+// selection (it is stopped and prevented). Any other character goes on to the
+// elements around, but prevented, for an app with keys of one letter to see
+// that it was the search's. With typeahead disabled
 // (DisallowTypeAhead) or for a key that is not a character it does nothing.
 func (c *collState[K]) typeAhead(e tela.KeyboardEvent, from K, hasFrom bool) (k K, found, took bool) {
 	if c.cfg.disableType || e.Ctrl || e.Meta {
@@ -1230,8 +1232,8 @@ func (c *collState[K]) typeAhead(e tela.KeyboardEvent, from K, hasFrom bool) (k 
 	if !ok {
 		return
 	}
+	e.PreventDefault()
 	if took {
-		e.PreventDefault()
 		e.StopPropagation()
 	}
 	start := 0
