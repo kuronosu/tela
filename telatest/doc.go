@@ -29,7 +29,9 @@
 // [App.Type] and [App.Fill] act like a user. The pointer actions move the
 // pointer to the element's center and send pointer events through
 // hit-testing and the gesture arena (hover and :active states, focus on
-// press, click counts, drags); Tap and LongPress use a touch pointer. The keyboard
+// press, click counts, drags); Tap and LongPress use a touch pointer, and so do
+// [App.Finger], which is moved by hand, and [App.PinchAt]. [App.TouchpadPinchAt]
+// is the pinch of a touchpad, the wheel with Ctrl. The keyboard
 // actions send key events to the focused element (typing into a focused
 // text field; Fill replaces a field's value like Playwright's fill).
 //

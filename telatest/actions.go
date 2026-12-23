@@ -232,28 +232,6 @@ func buttonName(b platform.PointerButton) string {
 	return "primary"
 }
 
-// touchID is the id of the contact [App.Tap] and [App.LongPress] use.
-const touchID platform.PointerID = 1
-
-// touchDown puts a finger down at p: a touch pointer with its primary
-// contact, which no hover precedes.
-func (a *App) touchDown(p platform.Point) {
-	a.tb.Helper()
-	a.activate()
-	a.win.Inject(platform.PointerEvent{Action: platform.PointerDown, Kind: platform.PointerTouch, ID: touchID,
-		Pos: p, Button: platform.ButtonPrimary, Buttons: platform.ButtonPrimary.Mask()})
-	a.settleAfter()
-}
-
-// touchUp lifts the finger at p; a touch pointer leaves the window with it.
-func (a *App) touchUp(p platform.Point) {
-	a.tb.Helper()
-	a.win.Inject(platform.PointerEvent{Action: platform.PointerUp, Kind: platform.PointerTouch, ID: touchID,
-		Pos: p, Button: platform.ButtonPrimary})
-	a.win.Inject(platform.PointerEvent{Action: platform.PointerLeave, Kind: platform.PointerTouch, ID: touchID, Pos: p})
-	a.settleAfter()
-}
-
 // ClickOption configures [App.Click], [App.ClickAt] and [App.DoubleClick].
 type ClickOption interface{ applyClick(*clickConfig) }
 
@@ -369,8 +347,9 @@ func (a *App) Tap(l Locator) {
 	a.tb.Helper()
 	_, p := a.target(l, "tap", true)
 	a.tree.BreakClickSequence()
-	a.touchDown(p)
-	a.touchUp(p)
+	f := &Finger{a: a, id: touchID}
+	f.press(p)
+	f.Up()
 }
 
 // longPressHold is how long [App.LongPress] keeps the finger down: the
@@ -392,10 +371,11 @@ func (a *App) LongPress(l Locator) {
 	a.tb.Helper()
 	_, p := a.target(l, "long-press", true)
 	a.tree.BreakClickSequence()
-	a.touchDown(p)
+	f := &Finger{a: a, id: touchID}
+	f.press(p)
 	a.advance(longPressHold)
 	a.settleAfter()
-	a.touchUp(p)
+	f.Up()
 }
 
 // ClickAt clicks at the point (x, y) of the window, in logical pixels from

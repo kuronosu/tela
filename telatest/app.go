@@ -65,6 +65,8 @@ type App struct {
 	held   platform.Buttons
 	mods   platform.Modifiers // held by Modifiers during a click or a drag
 
+	fingers int // handed out by Finger
+
 	// dev is whether the tree runs in dev mode (the options and
 	// TELA_DEV).
 	dev bool
