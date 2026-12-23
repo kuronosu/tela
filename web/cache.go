@@ -77,6 +77,8 @@ type viewer struct {
 	off     bool   // not Enabled: it shows the answer and never asks for it
 	back    func() // asks again, when its window has the focus back
 	left    bool   // the window lost the focus once
+	ask     func() // asks again: the interval passed
+	missed  bool   // it passed while nobody saw the window
 }
 
 // layer is an optimistic change to an entry, until the server's answer has it.
