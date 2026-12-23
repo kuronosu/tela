@@ -100,7 +100,8 @@ An app that has a server, one whose main calls web.Main, becomes a single
 program instead: the server, <package>-server or the file of -o, with the
 site in it, for linux/amd64 or the platform of -server. It makes the pages
 for each request, and the command says how to run it. With -server none it
-is the folder, for the same server elsewhere (its argument -site).
+is the folder, for a server that you build yourself with go build:
+<package> serve -site <folder>.
 
 The title, the description and the icon are the App's (Title or -name,
 Description, icon.svg or icon.png). The page has the background of

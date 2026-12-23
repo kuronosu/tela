@@ -3,6 +3,7 @@ package webdist
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/kuronosu/tela/internal/webshell"
 )
 
 func readAll(t *testing.T, r io.Reader) string {
@@ -460,4 +463,54 @@ func tree(t *testing.T, dir string) (out []string) {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// TestShell: the server of an app has the pages around its screens, and they
+// are the ones that a screen of its own would have.
+func TestShell(t *testing.T) {
+	s := Site{Title: "Tea & Co", Served: true, Routes: []string{"/", "/tea/:id"}, DevKey: "key", PageFonts: &webshell.Fonts{Last: []string{"x"}}, WasmExec: []byte("globalThis.Go = class {};")}
+	read := func(p Program) (out webshell.Site) {
+		t.Helper()
+		b, err := s.Shell(p)
+		if err == nil {
+			err = json.Unmarshal(b, &out)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	fill := func(page string) string {
+		t.Helper()
+		tpl, err := webshell.Parse(page)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := tpl.Fill(webshell.Screen{Head: "<title>Green tea</title>", Root: ` class="r"`, Body: "<p>hi</p>", Data: []byte("[]")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	got := read(Program{Name: "app.0123456789ab.wasm"})
+	if !slices.Equal(got.Routes, s.Routes) || got.DevKey != "key" || got.Fonts == nil || got.Fonts.Last[0] != "x" {
+		t.Errorf("the server gets %+v", got)
+	}
+	page := fill(got.Program)
+	for _, want := range []string{"<title>Green tea</title>", `<div id="tela"><div id="tela-ahead" class="r"><p>hi</p></div></div>`, "app.0123456789ab.wasm", `id="tela-data">[]</script>`} {
+		if strings.Count(page, want) != 1 {
+			t.Errorf("the page of the program has %d times %q:\n%s", strings.Count(page, want), want, page)
+		}
+	}
+	if plain := fill(got.Plain); strings.Contains(plain, "wasm") || !strings.Contains(plain, `<body class="r"><p>hi</p>`) || strings.Contains(plain, "Tea &amp; Co") {
+		t.Errorf("the page without a program is\n%s", plain)
+	}
+
+	// tela dev reloads both.
+	got = read(Program{Name: "app-1.wasm", DevScript: "/-/dev.js"})
+	for _, page := range []string{got.Program, got.Plain} {
+		if !strings.Contains(page, `<script src="/-/dev.js"></script>`) {
+			t.Errorf("a page in development is\n%s", page)
+		}
+	}
 }

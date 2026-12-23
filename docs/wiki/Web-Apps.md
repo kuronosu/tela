@@ -135,9 +135,9 @@ is never kept, whatever `MaxAge` says, and the log says so.
 any call does:
 
 ```go
-me := web.UseQuery(Me, web.None{})
+me, here := web.UseQuery(Me, web.None{}), router.UseLocation()
 if errors.Is(me.Err, web.Unauthorized) {
-	return router.Navigate{To: "/sign-in?next=" + url.QueryEscape(router.UseLocation().Path)}
+	return router.Navigate{To: "/sign-in?next=" + url.QueryEscape(here.Path)}
 }
 ```
 
@@ -187,8 +187,8 @@ ENTRYPOINT ["/blog-server"]
 It speaks HTTP: put it behind what has the certificate (Caddy, nginx, the
 platform's proxy), which has to pass the `Host` header. Set the keys of
 `web.Sessions` from the environment, or everyone is signed out at each start.
-`tela build -web -server none` writes the folder of the site instead, for
-`./blog-server -site folder`.
+`tela build -web -server none` writes the site's folder instead, for a server that
+you build yourself: `go build .`, then `./blog serve -site blog-web`.
 
 ## The desktop app
 
