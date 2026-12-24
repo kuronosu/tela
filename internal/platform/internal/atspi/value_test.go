@@ -53,6 +53,56 @@ func TestBridgeSetValue(t *testing.T) {
 	}
 }
 
+// TestBridgeSelection: the selected items of a container are those of its
+// groups too, not those of another container in it, and clearing the
+// selection clicks each.
+func TestBridgeSelection(t *testing.T) {
+	h, w, _, _, a := activate(t)
+	option := func(id platform.AccessID, on platform.AccessToggle) platform.AccessNode {
+		n := el(id, "option", "Option")
+		n.Selected, n.Actions = on, platform.AccessActionsOf(platform.AccessActionDefault)
+		return n
+	}
+	list := func(multi platform.AccessStates) platform.AccessUpdate {
+		box := el(2, "listbox", "Files", 3, 4, 8)
+		box.States = multi
+		return platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+			{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}}, box,
+			option(3, platform.ToggleTrue), el(4, "group", "More", 5, 6), option(5, platform.ToggleFalse), option(6, platform.ToggleTrue),
+			el(8, "listbox", "Inner", 9), option(9, platform.ToggleTrue)}}
+	}
+	replaceTree(t, w, list(platform.AccessMultiSelectable))
+	box := pathOf(w, 2)
+	if n := a.prop(box, ifaceSelection, "NSelectedChildren"); n != int32(2) {
+		t.Errorf("%v selected", n)
+	}
+	var second ref
+	a.must(box, ifaceSelection+".GetSelectedChild", []any{int32(1)}, &second)
+	if second.Path != pathOf(w, 6) {
+		t.Errorf("the second selected is %v", second)
+	}
+	var ok bool
+	a.must(box, ifaceSelection+".SelectAll", nil, &ok)
+	if ok {
+		t.Error("SelectAll answered true: the tree has no action for it")
+	}
+	a.must(box, ifaceSelection+".ClearSelection", nil, &ok)
+	if !ok {
+		t.Fatal("ClearSelection answered false")
+	}
+	for _, id := range []platform.AccessID{3, 6} {
+		if d := h.next("a click"); d.e != (platform.AccessActionEvent{Node: id, Action: platform.AccessActionDefault}) {
+			t.Errorf("ClearSelection sent %+v, want a click on %d", d.e, id)
+		}
+	}
+	// One that keeps an item selected has nothing to clear it with.
+	replaceTree(t, w, list(0))
+	a.must(box, ifaceSelection+".ClearSelection", nil, &ok)
+	if ok {
+		t.Error("ClearSelection of a single selection answered true")
+	}
+}
+
 // replaceTree gives the window a whole tree and waits for the worker.
 func replaceTree(t *testing.T, w *Window, u platform.AccessUpdate) {
 	t.Helper()

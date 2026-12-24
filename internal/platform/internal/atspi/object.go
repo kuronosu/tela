@@ -1069,26 +1069,32 @@ func isSelected(x *vnode) bool {
 	return x.n.Role == "radio" && x.n.Checked == platform.ToggleTrue
 }
 
-// selected returns the selected children of the container.
+// selected returns the selected items of the container in order: those in
+// its groups and rows too, as Chromium's GetSelectedItems, but not those of a
+// container inside it. (AT-SPI's child indices, SelectChild's and
+// IsChildSelected's, are those of the direct children all the same.)
 func (c *call) selected() []*vnode {
 	var out []*vnode
-	for _, id := range c.v.children {
-		if x := c.s.node(id); x != nil && isSelected(x) {
-			out = append(out, x)
+	var walk func(ids []platform.AccessID)
+	walk = func(ids []platform.AccessID) {
+		for _, id := range ids {
+			x := c.s.node(id)
+			if x == nil {
+				continue
+			}
+			if isSelected(x) {
+				out = append(out, x)
+			}
+			if !selectionContainer(x.n) {
+				walk(x.children)
+			}
 		}
 	}
+	walk(c.v.children)
 	return out
 }
 
 func (c *call) selection(name string) ([]any, error) {
-	i, err := c.int(0)
-	if name == "SelectAll" || name == "ClearSelection" {
-		// Tela has no select-all action for a container.
-		return []any{false}, nil
-	}
-	if err != nil {
-		return nil, err
-	}
 	child := func(i int) *vnode {
 		if i < 0 || i >= len(c.v.children) {
 			return nil
@@ -1107,6 +1113,29 @@ func (c *call) selection(name string) ([]any, error) {
 		return cc.request(platform.AccessActionEvent{Action: platform.AccessActionDefault})
 	}
 	multi := c.v.n.Has(platform.AccessMultiSelectable)
+	switch name {
+	case "SelectAll":
+		// The tree has no action for it, and the items' default action will
+		// not do: with nothing selected it may open the item (a list with
+		// actions, as React Aria's) instead of selecting it.
+		return []any{false}, nil
+	case "ClearSelection":
+		// Each selected item is clicked, which toggles it, as Chromium does;
+		// core renders between two clicks.
+		sel := c.selected()
+		ok := multi || len(sel) == 0
+		for _, x := range sel {
+			ok = ok && x.n.Actions.Has(platform.AccessActionDefault)
+		}
+		for i := 0; ok && i < len(sel); i++ {
+			ok = click(sel[i])
+		}
+		return []any{ok}, nil
+	}
+	i, err := c.int(0)
+	if err != nil {
+		return nil, err
+	}
 	switch name {
 	case "GetSelectedChild":
 		sel := c.selected()
