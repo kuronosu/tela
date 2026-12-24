@@ -33,16 +33,22 @@ import (
 // crypto/cipher). math/big is not constant time; the exchange stays on the
 // local session bus, as libsecret's own.
 
-// dhPrime is the 1024-bit MODP group 2 prime of RFC 2409, section 6.2.
-var dhPrime, _ = new(big.Int).SetString(
-	"FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD1"+
-		"29024E088A67CC74020BBEA63B139B22514A08798E3404DD"+
-		"EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245"+
-		"E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED"+
-		"EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381"+
-		"FFFFFFFFFFFFFFFF", 16)
+// dhPrime returns the 1024-bit MODP group 2 prime of RFC 2409, section 6.2.
+// A function, not a variable: every app would link what sets it, math/big's
+// parser.
+func dhPrime() *big.Int {
+	p, _ := new(big.Int).SetString(dhPrimeHex, 16)
+	return p
+}
 
-var dhGenerator = big.NewInt(2)
+const dhPrimeHex = "FFFFFFFFFFFFFFFFC90FDAA22168C234C4C6628B80DC1CD1" +
+	"29024E088A67CC74020BBEA63B139B22514A08798E3404DD" +
+	"EF9519B3CD3A431B302B0A6DF25F14374FE1356D6D51C245" +
+	"E485B576625E7EC6F44C42E9A637ED6B0BFF5CB6F406B7ED" +
+	"EE386BFB5A899FA5AE9F24117C4B1FE649286651ECE65381" +
+	"FFFFFFFFFFFFFFFF"
+
+const dhGenerator = 2
 
 // dhPrimeLen is the prime's length in bytes: the shared secret is padded
 // to it.
@@ -61,20 +67,20 @@ func newDHKey(rand io.Reader) (*dhKey, error) {
 	if _, err := io.ReadFull(rand, b); err != nil {
 		return nil, err
 	}
-	pm3 := new(big.Int).Sub(dhPrime, big.NewInt(3))
+	pm3 := new(big.Int).Sub(dhPrime(), big.NewInt(3))
 	x := new(big.Int).SetBytes(b)
 	x.Mod(x, pm3).Add(x, big.NewInt(2))
-	return &dhKey{priv: x, pub: new(big.Int).Exp(dhGenerator, x, dhPrime).Bytes()}, nil
+	return &dhKey{priv: x, pub: new(big.Int).Exp(big.NewInt(dhGenerator), x, dhPrime()).Bytes()}, nil
 }
 
 // aesKey derives the session's AES-128 key from the service's public key.
 func (k *dhKey) aesKey(peer []byte) ([]byte, error) {
 	y := new(big.Int).SetBytes(peer)
-	pm1 := new(big.Int).Sub(dhPrime, big.NewInt(1))
+	pm1 := new(big.Int).Sub(dhPrime(), big.NewInt(1))
 	if y.Cmp(big.NewInt(1)) <= 0 || y.Cmp(pm1) >= 0 {
 		return nil, errors.New("freedesktop: the Secret Service sent an invalid public key")
 	}
-	shared := new(big.Int).Exp(y, k.priv, dhPrime).FillBytes(make([]byte, dhPrimeLen))
+	shared := new(big.Int).Exp(y, k.priv, dhPrime()).FillBytes(make([]byte, dhPrimeLen))
 	return hkdf.Key(sha256.New, shared, nil, "", 16)
 }
 

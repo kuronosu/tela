@@ -22,10 +22,10 @@ import (
 )
 
 func TestDHPrime(t *testing.T) {
-	if dhPrime == nil || dhPrime.BitLen() != 1024 || !dhPrime.ProbablyPrime(32) {
+	if dhPrime() == nil || dhPrime().BitLen() != 1024 || !dhPrime().ProbablyPrime(32) {
 		t.Fatal("dhPrime is not a 1024-bit prime")
 	}
-	q := new(big.Int).Rsh(dhPrime, 1) // a safe prime: (p-1)/2 is prime too
+	q := new(big.Int).Rsh(dhPrime(), 1) // a safe prime: (p-1)/2 is prime too
 	if !q.ProbablyPrime(32) {
 		t.Fatal("dhPrime is not a safe prime")
 	}
@@ -45,7 +45,7 @@ func TestSecretCrypto(t *testing.T) {
 	if !bytes.Equal(ka, kb) || len(ka) != 16 {
 		t.Fatalf("the two sides derived %x and %x", ka, kb)
 	}
-	for _, bad := range [][]byte{nil, {1}, dhPrime.Bytes(), new(big.Int).Sub(dhPrime, big.NewInt(1)).Bytes()} {
+	for _, bad := range [][]byte{nil, {1}, dhPrime().Bytes(), new(big.Int).Sub(dhPrime(), big.NewInt(1)).Bytes()} {
 		if _, err := a.aesKey(bad); err == nil {
 			t.Errorf("aesKey(%x) accepted an invalid public key", bad)
 		}
