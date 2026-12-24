@@ -31,6 +31,8 @@ import (
 //   - object:text-changed:delete and insert for a text that changed (the
 //     smallest replaced span), object:text-caret-moved and
 //     object:text-selection-changed for a field's caret and selection;
+//   - object:attributes-changed for the nodes whose relations changed
+//     (relations.go);
 //   - object:active-descendant-changed when aria-activedescendant moves;
 //   - object:bounds-changed, only when an AT registered for it (it would
 //     follow every scroll);
@@ -108,9 +110,9 @@ func boolInt(v bool) int32 {
 }
 
 // treeEvents reports the changes from old to cur of window w's tree:
-// those of the exposed nodes touched (in that order, parents first), or of
-// every node when touched is nil (a view built in full).
-func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, touched []platform.AccessID, full bool) {
+// those of the exposed nodes that ch names (touched in that order, parents
+// first), or of every node when full is set (a view built in full).
+func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full bool) {
 	ov, nv := old.view, cur.view
 	bounds := b.boundsListened()
 	visit := func(x *vnode) {
@@ -128,6 +130,7 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, touched []platform.Ac
 		var walk func(x *vnode)
 		walk = func(x *vnode) {
 			visit(x)
+			ch.touched = append(ch.touched, x.n.ID)
 			for _, id := range x.children {
 				if c := nv.get(id); c != nil {
 					walk(c)
@@ -135,11 +138,19 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, touched []platform.Ac
 			}
 		}
 		walk(nv.root)
+		ch.moved = true
 	} else {
-		for _, id := range touched {
+		for _, id := range ch.touched {
 			if x := cur.node(id); x != nil {
 				visit(x)
 			}
+		}
+	}
+	if b.wk.listeners.wants("object:attributeschanged") {
+		for _, id := range nv.relationsChanged(ov, ch) {
+			// Without a name: all of them. libatspi reads the data as a
+			// string.
+			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "AttributesChanged", "", 0, 0, dbus.MakeVariant(""))
 		}
 	}
 	b.focusEvents(w, old, cur)
