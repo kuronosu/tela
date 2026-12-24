@@ -344,7 +344,7 @@ their original copyright notice. Add one section per source project.
 
 - **Source:** https://go.googlesource.com/text (v0.43.0)
 - **License:** BSD-3-Clause, Copyright 2009 The Go Authors
-- **Used in:** `i18n` (`language`, `feature/plural`), a module dependency, not vendored code (ARCHITECTURE §2). Its CLDR 32 tables give the plural rules and language matching; number formats and date patterns do not come from it (ADR-266; it keeps its date tables private). Also `internal/platform/x11/internal/xim/ctext.go` (`encoding/japanese`, `encoding/korean`, `encoding/simplifiedchinese`, `encoding/charmap`): the EUC and ISO 8859 decoders behind the COMPOUND_TEXT the X11 input methods send (ADR-231).
+- **Used in:** `i18n` (`language`, `feature/plural`), a module dependency, not vendored code (ARCHITECTURE §2). Its CLDR 32 tables give the plural rules and language matching; number formats and date patterns do not come from it (ADR-266; it keeps its date tables private). Also `internal/platform/x11/internal/xim/charsets.bin`, the decoding tables of `encoding/japanese`, `encoding/korean`, `encoding/simplifiedchinese` and `encoding/charmap` (themselves made from the WHATWG Encoding Standard's) for the COMPOUND_TEXT the X11 input methods send (ADR-231): `charsets_test.go` writes the file from those packages and checks it against them, and no app links them.
 
 ## goldmark (dependency)
 

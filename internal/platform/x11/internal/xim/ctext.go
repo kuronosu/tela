@@ -3,12 +3,6 @@ package xim
 import (
 	"strings"
 	"unicode/utf8"
-
-	"golang.org/x/text/encoding"
-	"golang.org/x/text/encoding/charmap"
-	"golang.org/x/text/encoding/japanese"
-	"golang.org/x/text/encoding/korean"
-	"golang.org/x/text/encoding/simplifiedchinese"
 )
 
 // Compound Text (X Consortium standard, "Compound Text Encoding", version
@@ -21,9 +15,8 @@ import (
 // for each character the first charset that has it in this order: ISO
 // 8859-1..16, JIS X 0201, the 94x94 sets JIS X 0208, JIS X 0212, KS C 5601
 // and GB 2312, and as a fallback the UTF-8 segment ESC % G ... ESC % @.
-// DecodeCompoundText reads all of those (the CJK sets through the EUC
-// decoders of golang.org/x/text, which take the GR form of their bytes);
-// CNS 11643 and Big5 extended segments become U+FFFD.
+// DecodeCompoundText reads all of those (charsets.go); CNS 11643 and Big5
+// extended segments become U+FFFD.
 
 // The charsets a designation can name.
 const (
@@ -43,21 +36,11 @@ const (
 
 type ctSet struct {
 	cs    int
-	latin *charmap.Charmap // csLatin; nil is ISO 8859-1
+	latin byte // csLatin: the final byte of its escape sequence
 }
 
 func (s ctSet) wide() bool {
 	return s.cs == csJIS0208 || s.cs == csJIS0212 || s.cs == csKSC5601 || s.cs == csGB2312 || s.cs == csUnsupported2
-}
-
-// latinSets are the 96-character sets of ESC - F.
-var latinSets = map[byte]*charmap.Charmap{
-	'A': nil, // ISO 8859-1, decoded directly
-	'B': charmap.ISO8859_2, 'C': charmap.ISO8859_3, 'D': charmap.ISO8859_4,
-	'L': charmap.ISO8859_5, 'G': charmap.ISO8859_6, 'F': charmap.ISO8859_7,
-	'H': charmap.ISO8859_8, 'M': charmap.ISO8859_9, 'V': charmap.ISO8859_10,
-	'Y': charmap.ISO8859_13, '_': charmap.ISO8859_14, 'b': charmap.ISO8859_15,
-	'f': charmap.ISO8859_16,
 }
 
 // DecodeCompoundText returns the UTF-8 text of a COMPOUND_TEXT string.
@@ -65,7 +48,7 @@ var latinSets = map[byte]*charmap.Charmap{
 // tab and newline are dropped.
 func DecodeCompoundText(b []byte) string {
 	var out strings.Builder
-	gl, gr := ctSet{cs: csASCII}, ctSet{cs: csLatin}
+	gl, gr := ctSet{cs: csASCII}, ctSet{cs: csLatin, latin: 'A'}
 	for i := 0; i < len(b); {
 		c := b[i]
 		switch {
@@ -176,10 +159,10 @@ func set94(f byte) ctSet {
 }
 
 func set96(f byte) ctSet {
-	if m, ok := latinSets[f]; ok {
-		return ctSet{cs: csLatin, latin: m}
-	}
-	if f == 'T' {
+	switch {
+	case f == 'A' || strings.IndexByte(latinFinals, f) >= 0:
+		return ctSet{cs: csLatin, latin: f}
+	case f == 'T':
 		return ctSet{cs: csTIS620}
 	}
 	return ctSet{cs: csUnsupported}
@@ -226,12 +209,7 @@ func ctRun(out *strings.Builder, set ctSet, run []byte) {
 				out.WriteRune(utf8.RuneError)
 			}
 		case csLatin:
-			hi := g | 0x80
-			if set.latin == nil {
-				out.WriteRune(rune(hi))
-			} else {
-				out.WriteRune(set.latin.DecodeByte(hi))
-			}
+			out.WriteRune(latinRune(set.latin, g|0x80))
 		case csTIS620:
 			hi := rune(g | 0x80)
 			switch {
@@ -248,89 +226,36 @@ func ctRun(out *strings.Builder, set ctSet, run []byte) {
 	}
 }
 
-// ctWide decodes the bytes of a 94x94 set through its EUC form (both bytes
-// with the high bit set, plus 0x8f before JIS X 0212). The run is decoded
-// at once: its valid characters go into one EUC buffer, decoded when the
-// run ends or before a byte pair outside the set (written as U+FFFD), with
-// one decoder for the run.
+// ctWide decodes the bytes of a 94x94 set, two for each character; a pair
+// outside the set, and an odd last byte, are U+FFFD.
 func ctWide(out *strings.Builder, cs int, run []byte) {
-	var enc encoding.Encoding
-	switch cs {
-	case csJIS0208, csJIS0212:
-		enc = japanese.EUCJP
-	case csKSC5601:
-		enc = korean.EUCKR
-	case csGB2312:
-		enc = simplifiedchinese.GBK
-	}
-	if enc == nil {
-		for range (len(run) + 1) / 2 {
-			out.WriteRune(utf8.RuneError)
-		}
-		return
-	}
-	dec := enc.NewDecoder()
-	per := 2
-	if cs == csJIS0212 {
-		per = 3
-	}
-	euc := make([]byte, 0, len(run)/2*per)
-	flush := func() {
-		if len(euc) == 0 {
-			return
-		}
-		s, err := dec.Bytes(euc)
-		if err != nil {
-			out.WriteRune(utf8.RuneError)
-		} else {
-			out.WriteString(strings.ToValidUTF8(string(s), "\uFFFD"))
-		}
-		euc = euc[:0]
-	}
-	for i := 0; i < len(run); i += 2 {
-		if i+1 >= len(run) {
-			flush()
-			out.WriteRune(utf8.RuneError)
-			break
-		}
-		b1, b2 := run[i]|0x80, run[i+1]|0x80
+	for ; len(run) >= 2; run = run[2:] {
+		b1, b2 := run[0]|0x80, run[1]|0x80
 		if b1 < 0xa1 || b1 > 0xfe || b2 < 0xa1 || b2 > 0xfe {
-			flush()
 			out.WriteRune(utf8.RuneError)
 			continue
 		}
-		if cs == csJIS0212 {
-			euc = append(euc, 0x8f)
-		}
-		euc = append(euc, b1, b2)
+		out.WriteRune(wideRune(cs, b1, b2))
 	}
-	flush()
+	if len(run) > 0 {
+		out.WriteRune(utf8.RuneError)
+	}
 }
 
 // ctExtended decodes the text of an extended segment by its encoding name.
 func ctExtended(out *strings.Builder, name string, text []byte) {
-	var dec encoding.Encoding
 	switch name {
 	case "iso8859-14":
-		dec = charmap.ISO8859_14
+		decodeLatin(out, '_', text)
 	case "iso8859-15":
-		dec = charmap.ISO8859_15
+		decodeLatin(out, 'b', text)
 	case "gbk-0":
-		dec = simplifiedchinese.GBK
+		decodeGBK(out, text)
 	case "utf-8", "iso10646-1":
 		out.WriteString(strings.ToValidUTF8(string(text), "�"))
-		return
-	}
-	if dec == nil {
+	default:
 		if len(text) > 0 {
 			out.WriteRune(utf8.RuneError)
 		}
-		return
 	}
-	s, err := dec.NewDecoder().Bytes(text)
-	if err != nil {
-		out.WriteRune(utf8.RuneError)
-		return
-	}
-	out.WriteString(strings.ToValidUTF8(string(s), "�"))
 }
