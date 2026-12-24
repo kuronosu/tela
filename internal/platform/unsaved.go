@@ -7,10 +7,10 @@ package platform
 // A browser cannot wait for the app's answer to a close request, so its
 // backend asks the user before the page is closed, reloaded or left while a
 // window has unsaved changes. Linux asks the session to hold a logout while one
-// has (the portal's Inhibit, ADR-375), which GNOME does. What the others can do
-// with it: macOS shows a dot in the close button (setDocumentEdited:), and
-// Windows holds a logout (ShutdownBlockReasonCreate), with the text of
-// StringUnsavedReason as Linux.
+// has (the portal's Inhibit, ADR-375), which GNOME does. macOS shows a dot in the
+// close button (setDocumentEdited:), and asks the app before a logout with or
+// without it (QuitRequestedEvent). What Windows can do with it: hold a logout
+// (ShutdownBlockReasonCreate), with the text of StringUnsavedReason as Linux.
 type UnsavedWindow interface {
 	// SetUnsaved tells whether the window has changes that were not saved,
 	// which it has not at first and never again once it closes. UI thread.

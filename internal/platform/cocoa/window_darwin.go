@@ -55,6 +55,8 @@ type Window struct {
 	// trans is a transparent window's input mask and click-through
 	// (transparent_darwin.go, ADR-249).
 	trans transparentState
+	// saved ends SetUnsaved(true) (unsaved_darwin.go); nil without it.
+	saved func()
 
 	// Pacing (link_darwin.go).
 	link        darwin.ID // CADisplayLink of the view (owned: +1)
@@ -393,6 +395,9 @@ func (w *Window) Close() {
 	}
 	w.b.loop.Remove(w) // marks it closed and drops its queued events
 	w.updateCursorHidden()
+	if w.saved != nil {
+		w.saved()
+	}
 	imePool := darwin.PoolPush()
 	w.closeIME()
 	darwin.PoolPop(imePool)

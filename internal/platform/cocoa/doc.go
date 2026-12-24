@@ -417,6 +417,8 @@
 //     (network_darwin.go, ADR-375).
 //   - The number on the icon: the badge of the Dock tile
 //     (badge_darwin.go, ADR-375).
+//   - Unsaved changes: the window's documentEdited (unsaved_darwin.go,
+//     ADR-375).
 //
 // # Shortcuts, single instance and launches
 //
