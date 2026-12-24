@@ -239,6 +239,35 @@ func TestAnotherName(t *testing.T) {
 	})
 }
 
+// Who was on a board and comes back to one that is full waits for a place, and
+// what they did meanwhile with them.
+func TestFullMeanwhile(t *testing.T) {
+	inBubble(t, func(t *testing.T, n *network, h *hub, id string) {
+		ana := connect(t, id, "Ana")
+		waitFor(t, "Ana is there", online(ana))
+		r := openRoom(t, h, id)
+		n.cut()
+		waitFor(t, "she noticed", func() bool { return ana.State().Phase == Offline })
+		must(t, ana.Do(add(note("work", ""))))
+		var last *person
+		for range maxPeople {
+			last = enter(t, r, "Someone")
+		}
+		time.Sleep(time.Minute)
+		if s := ana.State(); s.Phase != Offline || !s.Saving {
+			t.Errorf("of a full board: %+v", s)
+		}
+		r.mu.Lock()
+		r.drop(last)
+		r.mu.Unlock()
+		waitFor(t, "she is back", online(ana))
+		agree(t, h, id, ana)
+		if ana.Item("work") == nil {
+			t.Error("what she did is gone")
+		}
+	})
+}
+
 // A computer that sleeps or loses its network says nothing. In less than a
 // minute it is gone for the others, and later it is back with what it did.
 func TestVanished(t *testing.T) {

@@ -273,13 +273,14 @@ func (t title) Build() tela.Node {
 	typed, setTyped := tela.UseState("")
 	// The editor loses the focus after Enter and Escape too: it is over then.
 	over := tela.UseRef(false)
+	was := tela.UseRef("") // the name when the editor opened: someone may change it meanwhile
 	save := func() {
 		if over.Current {
 			return
 		}
 		over.Current = true
 		setEditing.Set(false)
-		if n := strings.TrimSpace(typed); n != "" && n != name {
+		if n := strings.TrimSpace(typed); n != "" && n != was.Current {
 			s.do("", Op{Do: Rename, Item: Item{Text: n}})
 		}
 	}
@@ -304,7 +305,7 @@ func (t title) Build() tela.Node {
 			H1(Class("flex h-full min-w-0"), Button(AriaLabel(name+", change the name"),
 				Class("flex h-full min-w-0 items-center pe-4 text-sm font-semibold", focus), Span(Class("truncate"), Text(name)),
 				OnClick(func() {
-					over.Current = false
+					over.Current, was.Current = false, name
 					setTyped.Set(name)
 					setEditing.Set(true)
 				}))),
@@ -458,6 +459,8 @@ func (n notices) Build() tela.Node {
 		wait = 600 * time.Millisecond
 	}
 	tela.UseTimeout(wait, func() { setSlow.Set(true) })
+	// For who closes the tab; the text is for who goes to another page of the app.
+	tela.UseUnsavedChanges(state.Phase == Offline && state.Saving)
 	tela.UseEffectDo(func() {
 		if state.Refusals > 0 {
 			s.note.Set("A change could not be saved. " + state.Refused)
@@ -479,7 +482,7 @@ func (n notices) Build() tela.Node {
 				router.Link{To: "/", Class: linkClass, Children: Text("Go to the start")}))
 	case note != "":
 	case state.Phase == Offline:
-		text = "No connection. What you do is kept, and sent when it is back."
+		text = "No connection. Stay on this board: what you do is sent when it is back."
 	case state.Phase == Connecting && slow:
 		text = "Opening the board…"
 	}

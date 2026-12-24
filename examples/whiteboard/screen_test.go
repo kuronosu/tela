@@ -157,7 +157,7 @@ func TestNotices(t *testing.T) {
 		}), telatest.FromApp(App), telatest.Size(1000, 700))
 	}
 	show(State{Phase: Failed, Err: "The board is full."}).ExpectText("The board is full.")
-	show(State{Phase: Offline}).ExpectText("No connection. What you do is kept, and sent when it is back.")
+	show(State{Phase: Offline}).ExpectText("No connection. Stay on this board: what you do is sent when it is back.")
 	show(State{Phase: Online, Refusals: 1, Refused: "It is too large."}).ExpectText("A change could not be saved. It is too large.")
 	app := show(State{Phase: Connecting})
 	app.ExpectNoText("Opening the board")
@@ -196,4 +196,74 @@ func TestGoldenMarks(t *testing.T) {
 	d.Golden("selected_two")
 	d.s.edit("n")
 	d.Golden("writing")
+}
+
+// Who closes the tab with changes that were not sent is asked, and nobody else.
+func TestUnsent(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	d.ClickAt(250, 225)
+	d.Press("ArrowRight")
+	if d.UnsavedChanges() {
+		t.Error("with a connection")
+	}
+	d.s.c.phase(Offline, "")
+	d.s.c.mu.Lock()
+	d.s.c.pending = nil
+	d.s.c.show(false)
+	d.s.c.mu.Unlock()
+	if d.UnsavedChanges() {
+		t.Error("with nothing to send")
+	}
+	d.s.c.mu.Lock()
+	d.s.c.pending = []Change{{N: 100}}
+	d.s.c.show(false)
+	d.s.c.mu.Unlock()
+	if !d.UnsavedChanges() {
+		t.Error("with a change that was not sent")
+	}
+	d.s.c.phase(Online, "")
+	if d.UnsavedChanges() {
+		t.Error("with a connection again")
+	}
+}
+
+// To open the editor of the board's name does not take back the name that
+// someone else gives it meanwhile.
+func TestNameMeanwhile(t *testing.T) {
+	d := openDesk(t)
+	d.Click(telatest.ByRole("button", "Garden, change the name"))
+	must(t, d.ben.Do(Op{Do: Rename, Item: Item{Text: "Roof"}}))
+	d.WaitFor("it has another name", func() bool { return d.s.c.State().Title == "Roof" })
+	d.ClickAt(500, 500)
+	d.ExpectRole("button", "Roof, change the name")
+	agree(t, d.hub, d.id, d.s.c, d.ben)
+}
+
+// The keys are the board's after the name was given, and not before.
+func TestKeysAndName(t *testing.T) {
+	telatest.TempDesktopDirs(t)
+	h := freshBoards(t, "")
+	id := newBoard(t, h, new(box("a", 200, 200, 100, 50)))
+	app := telatest.MountApp(t, App, telatest.URL("/b/"+id), telatest.Size(1000, 700))
+	name := telatest.ByRole("textbox", "Your name")
+	app.ExpectFocused(name)
+	ben := connect(t, id, "Ben")
+	waitFor(t, "Ben sees a guest", func() bool { return len(ben.Items()) == 1 && len(ben.Others()) == 1 })
+	app.Advance(time.Second)
+	app.ClickAt(100, 600) // beside the card
+	app.Press("ControlOrMeta+a")
+	app.Press("Delete")
+	app.Press("n")
+	app.Press("Enter")
+	app.Fill(name, "Ana")
+	app.Press("Enter")
+	waitFor(t, "Ben sees Ana", func() bool { return len(ben.Others()) == 1 && ben.Others()[0].Name == "Ana" })
+	agree(t, h, id, ben)
+	if len(ben.Items()) != 1 || ben.Item("a") == nil {
+		t.Errorf("without a name the board became %+v", contents(ben.view))
+	}
+	app.Press("n")
+	app.Press("Enter")
+	app.ExpectRole("textbox", "Text of the note")
+	waitFor(t, "Ben has the note", func() bool { return len(ben.Items()) == 2 })
 }

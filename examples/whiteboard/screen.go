@@ -25,7 +25,8 @@ func (b boardScreen) Build() tela.Node {
 	// everywhere, and not the page's.
 	return Div(Role("main"), Class("relative h-screen w-full touch-none overflow-hidden"), OnWheel(s.zoomWheel),
 		OnKeyDown(func(e tela.KeyboardEvent) {
-			if !e.DefaultPrevented() && s.key(e) {
+			// Who is asked for a name only looks.
+			if b.Ask == nil && !e.DefaultPrevented() && s.key(e) {
 				e.PreventDefault()
 			}
 		}),
@@ -34,8 +35,6 @@ func (b boardScreen) Build() tela.Node {
 				s.space = false
 			}
 		}),
-		OnFocus(func() { s.away = !s.pad.Focused() }),
-		OnBlur(func() { s.away = false }),
 		arrival{s, b.ID},
 		Div(Class("absolute inset-0"), Inert(b.Ask != nil), OnWheel(s.wheel),
 			canvases{s},

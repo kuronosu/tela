@@ -3,6 +3,7 @@ package main
 import (
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/kuronosu/tela"
 
@@ -238,8 +239,11 @@ const (
 )
 
 func (s *stage) panning(from pt) *action {
-	v := s.view.Latest()
-	return &action{move: func(p pt) { s.glide(v.pan(p.sub(from).whole())) }}
+	return &action{move: func(p pt) {
+		by := p.sub(from).whole()
+		from = pt{from.X + by.X, from.Y + by.Y}
+		s.glide(s.view.Latest().pan(by)) // the wheel may have moved it too
+	}}
 }
 
 func (s *stage) penning(p pt) *action {
@@ -432,17 +436,20 @@ func (s *stage) moving(from pt, slop float64, click func()) *action {
 	items := s.selected()
 	frame, _ := around(items)
 	list, dragging := ids(items), false
+	a := s.view.Latest().board(from)
+	move := func(p pt) {
+		if dragging = dragging || p.distance(from) > slop; !dragging {
+			return
+		}
+		by, to := s.view.Latest().board(p).sub(a), frame
+		to.X, to.Y = frame.X+by.X, frame.Y+by.Y
+		s.c.Drag(list, frame, to)
+	}
 	return &action{
-		move: func(p pt) {
-			if dragging = dragging || p.distance(from) > slop; !dragging {
-				return
-			}
-			zoom, to := s.view.Latest().Zoom, frame
-			to.X, to.Y = frame.X+(p.X-from.X)/zoom, frame.Y+(p.Y-from.Y)/zoom
-			s.c.Drag(list, frame, to)
-		},
-		end: func(pt) {
+		move: move,
+		end: func(p pt) {
 			if dragging {
+				move(p) // the wheel may have moved the board under it
 				s.done("", s.c.Drop())
 			} else if click != nil {
 				click()
@@ -460,9 +467,10 @@ func (s *stage) stretching(from pt, frame Box, i int) *action {
 	all := cornersOf(frame)
 	grabbed, fixed := all[i], all[(i+2)%4]
 	list := ids(items)
+	a := s.view.Latest().board(from)
 	return &action{
 		move: func(p pt) {
-			zoom := s.view.Latest().Zoom
+			by := s.view.Latest().board(p).sub(a)
 			side := func(size, d float64, back bool) float64 {
 				if back {
 					d = -d
@@ -470,9 +478,9 @@ func (s *stage) stretching(from pt, frame Box, i int) *action {
 				if size == 0 {
 					return 0 // a straight line has no width to stretch
 				}
-				return max(size+d/zoom, min(minSide, size))
+				return max(size+d, min(minSide, size))
 			}
-			to := Box{W: side(frame.W, p.X-from.X, grabbed.X < fixed.X), H: side(frame.H, p.Y-from.Y, grabbed.Y < fixed.Y)}
+			to := Box{W: side(frame.W, by.X, grabbed.X < fixed.X), H: side(frame.H, by.Y, grabbed.Y < fixed.Y)}
 			if keep {
 				k := max(to.W/max(frame.W, 1), to.H/max(frame.H, 1))
 				to.W, to.H = frame.W*k, frame.H*k
@@ -587,11 +595,18 @@ func near(line Points, p pt, reach float64) bool {
 // key does what a key does anywhere on the screen, but in a field, and reports
 // whether it was one of the board's.
 func (s *stage) key(e tela.KeyboardEvent) bool {
+	if len(e.Key) == 1 {
+		e.Key = tela.KeyName(strings.ToLower(string(e.Key))) // Caps Lock gives capitals
+	}
 	if e.CmdOrCtrl() {
 		switch {
 		case e.Key == "z" && !e.Shift:
 			s.undo()
-		case e.Key == "z", e.Key == "Z", e.Key == "y":
+		case e.Key == "z":
+			s.redo()
+		case e.Shift:
+			return false
+		case e.Key == "y":
 			s.redo()
 		case e.Key == "a":
 			s.tool.Set(Select)
@@ -624,7 +639,7 @@ func (s *stage) key(e tela.KeyboardEvent) bool {
 	case "l":
 		s.listing.Update(func(on bool) bool { return !on })
 	case tela.KeyEscape:
-		if s.away {
+		if s.away() {
 			return false // it closes a menu
 		}
 		if s.act != nil {
@@ -637,7 +652,7 @@ func (s *stage) key(e tela.KeyboardEvent) bool {
 	default:
 		i := slices.IndexFunc(tools, func(t toolInfo) bool { return t.Key == e.Key })
 		if i < 0 {
-			return !s.away && s.padKey(e)
+			return !s.away() && s.padKey(e)
 		}
 		s.use(tools[i].Tool)
 	}

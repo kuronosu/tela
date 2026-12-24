@@ -5,6 +5,8 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math/rand/v2"
+	"reflect"
 	"testing"
 
 	"github.com/kuronosu/tela/web"
@@ -317,5 +319,116 @@ func TestMovesAreCheap(t *testing.T) {
 	}
 	if after := c.Items(); &after[0] != &before[0] {
 		t.Error("the list of items was made again for a cursor")
+	}
+}
+
+// settle has the server do what is pending.
+func settle(c *Client) {
+	u, _ := c.take(new(sent))
+	for _, ch := range u.Changes {
+		ch.By = 1
+		c.receive(Event{Changes: []Change{ch}})
+	}
+}
+
+// What someone else did between the parts of a step, or to an item that it
+// added, is not taken back with it.
+func TestUndoLeavesOthers(t *testing.T) {
+	c := joined(note("a", "one"))
+	must(t, c.Do(set(SetText, Item{ID: "a", Text: "x"}), set(SetSize, Item{ID: "a", W: 100, H: 100}), Op{Do: Rename, Item: Item{Text: "Roof"}}))
+	settle(c)
+	c.receive(from(2, set(SetSize, Item{ID: "a", W: 500, H: 400}), Op{Do: Rename, Item: Item{Text: "Ben's"}}))
+	must(t, c.DoMore(set(SetText, Item{ID: "a", Text: "xy"})))
+	settle(c)
+	must(t, c.Undo())
+	if it := c.Item("a"); it.Text != "one" || it.W != 500 || it.H != 400 || c.State().Title != "Ben's" {
+		t.Errorf("undone: %+v, %q", it, c.State().Title)
+	}
+
+	c = joined()
+	id, err := c.AddItem(note("", ""))
+	must(t, err)
+	settle(c)
+	c.receive(from(2, set(SetText, Item{ID: id, Text: "Ben's"})))
+	must(t, c.Undo())
+	if it := c.Item(id); it == nil || it.Text != "Ben's" {
+		t.Errorf("the note that Ben wrote in: %+v", it)
+	}
+}
+
+// Whatever a step does, undoing it leaves the board as it was, and doing it
+// again as it made it.
+func TestAnyStep(t *testing.T) {
+	for seed := range uint64(500) {
+		by := rand.New(rand.NewPCG(seed, 1))
+		c := joined(note("a", "one"), note("b", "two"), note("c", "three"))
+		was, title := contents(c.view), c.view.Title
+		must(t, c.Do(set(SetPlace, Item{ID: "a", X: 200})))
+		for range 12 {
+			var ops []Op
+			for range 1 + by.IntN(4) {
+				id, text := string("abcde"[by.IntN(5)]), fmt.Sprint(by.IntN(9))
+				switch by.IntN(5) {
+				case 0:
+					ops = append(ops, add(note(id, text)))
+				case 1:
+					ops = append(ops, remove(id))
+				case 2:
+					ops = append(ops, Op{Do: Rename, Item: Item{Text: text}})
+				default:
+					ops = append(ops, set(Props(1+by.IntN(511))&^SetPoints, Item{ID: id, X: float64(by.IntN(5)), W: float64(by.IntN(5)), Text: text, Tone: Tone(by.IntN(5))}))
+				}
+			}
+			must(t, c.DoMore(ops...))
+		}
+		now := contents(c.view)
+		must(t, c.Undo())
+		if !reflect.DeepEqual(contents(c.view), was) || c.view.Title != title {
+			t.Fatalf("seed %d, undone: %+v", seed, contents(c.view))
+		}
+		must(t, c.Redo())
+		if !reflect.DeepEqual(contents(c.view), now) {
+			t.Fatalf("seed %d, redone: %+v", seed, contents(c.view))
+		}
+	}
+}
+
+// What came and went in one step is nothing to undo.
+func TestStepOfNothing(t *testing.T) {
+	c := joined(note("a", ""))
+	must(t, c.Do(set(SetPlace, Item{ID: "a", X: 5})))
+	id, err := c.AddItem(note("", ""))
+	must(t, err)
+	must(t, c.DoMore(remove(id)))
+	must(t, c.Undo())
+	if c.Item("a").X != 0 || c.State().CanUndo {
+		t.Errorf("undone: %+v", c.Item("a"))
+	}
+}
+
+// One item in front of all the numbers does not keep the others out.
+func TestInFrontOfAll(t *testing.T) {
+	c := joined(Item{ID: "a", Kind: KindNote, Z: maxZ})
+	if _, err := c.AddItem(note("", "")); err != nil {
+		t.Error(err)
+	}
+}
+
+// A long line that finds the board full says so when it ends.
+func TestLongStrokeRefused(t *testing.T) {
+	var items []Item
+	for i := range maxItems {
+		items = append(items, note(fmt.Sprint("i", i), ""))
+	}
+	c := joined(items...)
+	c.Begin(Item{Kind: KindPen})
+	for i := range maxPoints + 10 {
+		c.Extend(float64(i%7), float64(i)/10+0.1)
+	}
+	if _, err := c.Finish(); !errors.Is(err, web.Conflict) {
+		t.Errorf("a line on a full board: %v", err)
+	}
+	if _, err := c.Finish(); err != nil {
+		t.Errorf("and once more: %v", err)
 	}
 }

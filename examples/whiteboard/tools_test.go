@@ -564,3 +564,107 @@ func TestHit(t *testing.T) {
 		}
 	}
 }
+
+// The keys while something is dragged, by oneself or by another.
+func TestNudgeDuringDrag(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	d.MouseMove(250, 225)
+	d.MouseDown()
+	d.MouseMove(350, 225)
+	d.Press("ArrowRight")
+	d.at(d.only(), Box{301, 200, 100, 50})
+	d.MouseUp()
+	d.at(d.only(), Box{301, 200, 100, 50})
+	agree(t, d.hub, d.id, d.s.c, d.ben)
+	d.ben.Drag([]string{"a"}, Box{301, 200, 100, 50}, Box{401, 200, 100, 50})
+	d.WaitFor("Ben drags it", func() bool { return d.only().X == 401 })
+	d.Press("ArrowRight")
+	waitFor(t, "Ben has it", func() bool { return d.ben.Item("a").X == 302 })
+	must(t, d.ben.Drop())
+	agree(t, d.hub, d.id, d.s.c, d.ben)
+	d.at(d.ben.Item("a"), Box{402, 200, 100, 50})
+}
+
+// The wheel in the middle of a drag: what is dragged stays under the pointer,
+// and so does the paper.
+func TestWheelDuringDrag(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	d.MouseMove(250, 225)
+	d.MouseDown()
+	d.MouseMove(260, 225)
+	d.ScrollAt(260, 225, 0, 300)
+	d.MouseUp()
+	d.at(d.only(), Box{210, 500, 100, 50})
+
+	d.s.look(View{0, 0, 1})
+	d.MouseMove(310, 550) // the corner, and a little
+	d.MouseMove(316, 556)
+	d.MouseDown()
+	d.MouseMove(326, 556)
+	d.ScrollAt(326, 556, 0, 100)
+	d.MouseMove(336, 556)
+	d.MouseUp()
+	d.at(d.only(), Box{210, 500, 120, 150})
+
+	d.s.look(View{0, 0, 1})
+	d.Press("h")
+	d.MouseMove(600, 300)
+	d.MouseDown()
+	d.MouseMove(610, 300)
+	d.ScrollAt(610, 300, 0, 50)
+	d.MouseMove(620, 300)
+	d.MouseUp()
+	if v := d.s.view.Latest(); v != (View{20, -50, 1}) {
+		t.Errorf("the paper is at %v", v)
+	}
+}
+
+// Caps Lock changes no key.
+func TestCapsLock(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	d.ClickAt(250, 225)
+	d.Press("ArrowRight")
+	d.s.key(tela.KeyboardEvent{Key: "Z", Ctrl: true, Meta: true})
+	d.at(d.only(), Box{200, 200, 100, 50})
+	d.s.key(tela.KeyboardEvent{Key: "z", Ctrl: true, Meta: true, Shift: true})
+	d.at(d.only(), Box{201, 200, 100, 50})
+	d.s.key(tela.KeyboardEvent{Key: "P"})
+	if d.s.tool.Latest() != Pen {
+		t.Error("P is not the pen")
+	}
+}
+
+// After a button that had the focus is gone, the keys are the board's.
+func TestKeysAfterDelete(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	d.Press("l")
+	d.Click(telatest.ByRole("button", "Delete Rectangle"))
+	d.Press("n")
+	d.Press("Enter")
+	if d.s.editing.Latest() == "" || d.only().Kind != KindNote {
+		t.Error("Enter made no note")
+	}
+}
+
+// A zoom before the board came does not hide it.
+func TestZoomEarly(t *testing.T) {
+	for _, key := range []string{"0", "+", "-", "f"} {
+		telatest.TempDesktopDirs(t)
+		h := freshBoards(t, "")
+		id := newBoard(t, h, new(box("a", 2000, 2000, 100, 50)))
+		come := make(chan struct{})
+		boards = func() *hub { <-come; return h } // freshBoards puts the old one back
+		var s *stage
+		app := telatest.Mount(t, router.Router{Children: router.Routes(router.Route{Path: "/", Element: tela.C(func() tela.Node {
+			s = useStage()
+			return boardScreen{Stage: s, ID: id, Name: "Ana", Rename: func() {}}
+		})})}, telatest.FromApp(App), telatest.Size(1000, 700))
+		app.Press(key)
+		close(come)
+		app.WaitFor("the board is open", func() bool { return s.view.Latest().Zoom > 0 && s.c.State().Phase == Online })
+		app.Advance(time.Second)
+		if on := s.view.Latest().box(s.c.Items()[0].Box()); !free(1000, 700).holds(on) {
+			t.Errorf("after %q the item is at %v", key, on)
+		}
+	}
+}

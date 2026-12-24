@@ -186,6 +186,7 @@ func (v visitor) Build() tela.Node {
 		screen.Ask = nameCard{Name: name, Save: func(n string) {
 			setAsking.Set(false)
 			setName(n)
+			s.chosen()
 		}}
 	}
 	return screen

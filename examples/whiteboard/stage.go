@@ -32,8 +32,8 @@ type stage struct {
 	listing *tela.Value[bool]            // the list of items is open
 
 	pad    tela.ElementRef // the board as an element: it has the pointer and the focus
-	away   bool            // something else has the focus, such as a button
-	inMenu bool            // a menu is open
+	window tela.WindowHandle
+	inMenu bool // a menu is open
 	paint  *painter
 
 	// last says what the last change was, for the ones that go on with it: one
@@ -59,15 +59,21 @@ func useStage() *stage {
 	tool, tone, filled := tela.UseValue(Select), tela.UseValue(Plain), tela.UseValue(false)
 	picked, marquee, erased := tela.UseValue(map[string]bool(nil)), tela.UseValue(Box{}), tela.UseValue(map[string]bool(nil))
 	editing, cursor, note, listing := tela.UseValue(""), tela.UseValue(""), tela.UseValue(""), tela.UseValue(false)
-	pad := tela.UseElementRef()
+	pad, window := tela.UseElementRef(), tela.UseWindow()
 	return tela.UseOnce(func() *stage {
 		return &stage{view: view, drawn: drawn, tool: tool, tone: tone, filled: filled, picked: picked, marquee: marquee, erased: erased,
-			editing: editing, cursor: cursor, note: note, listing: listing, pad: pad, paint: newPainter()}
+			editing: editing, cursor: cursor, note: note, listing: listing, pad: pad, window: window, paint: newPainter()}
 	})
 }
 
 // menu notes that one opened or closed: the letters are its own.
 func (s *stage) menu(open bool) { s.inMenu = open }
+
+// away reports whether something else has the focus, such as a button.
+func (s *stage) away() bool {
+	at, some := s.window.ActiveElement()
+	return some && at != s.pad
+}
 
 // chosen is after something was taken from a menu, which gives the focus back to
 // its button: the keys are for the board again.
@@ -150,8 +156,12 @@ func (s *stage) zoomBy(factor float64, p pt) {
 	}
 }
 
-// zoomTo changes the zoom around the middle of the screen.
+// zoomTo changes the zoom around the middle of the screen, once the board is
+// here.
 func (s *stage) zoomTo(zoom float64) {
+	if s.view.Latest().Zoom == 0 {
+		return
+	}
 	w, h := s.size()
 	s.look(s.view.Latest().zoom(zoom, pt{w / 2, h / 2}))
 }
@@ -173,6 +183,9 @@ func (s *stage) step(in bool) {
 }
 
 func (s *stage) fitAll() {
+	if s.view.Latest().Zoom == 0 {
+		return // open will
+	}
 	w, h := s.size()
 	b, ok := around(s.c.Items())
 	if !ok {
@@ -318,21 +331,25 @@ func (s *stage) setTone(t Tone) {
 
 func (s *stage) nudge(dx, dy float64) {
 	what := "nudge " + strings.Join(ids(s.selected()), " ")
-	s.change(what, SetPlace, func(_ int, it *Item) { it.X, it.Y = it.X+dx, it.Y+dy })
+	s.change(what, SetPlace, func(_ int, it *Item) {
+		if on := s.c.Item(it.ID); on != nil { // where it is, and not where someone drags it
+			it.X, it.Y = on.X+dx, on.Y+dy
+		}
+	})
 }
 
 // toFront and toBack keep the order of the items among them.
 func (s *stage) toFront() {
 	if all := s.c.Items(); len(all) > 0 {
 		top := all[len(all)-1].Z
-		s.change("", SetZ, func(i int, it *Item) { it.Z = top + 1 + float64(i) })
+		s.change("", SetZ, func(i int, it *Item) { it.Z = min(top+1+float64(i), maxZ) })
 	}
 }
 
 func (s *stage) toBack() {
 	if all := s.c.Items(); len(all) > 0 {
 		bottom, n := all[0].Z, len(s.picked.Latest())
-		s.change("", SetZ, func(i int, it *Item) { it.Z = bottom - float64(n-i) })
+		s.change("", SetZ, func(i int, it *Item) { it.Z = max(bottom-float64(n-i), -maxZ) })
 	}
 }
 
@@ -348,7 +365,7 @@ func (s *stage) duplicate() {
 	for i, it := range items {
 		next := *it
 		next.ID, next.By = newID(), s.c.State().Name
-		next.X, next.Y, next.Z = it.X+20, it.Y+20, top+1+float64(i)
+		next.X, next.Y, next.Z = it.X+20, it.Y+20, min(top+1+float64(i), maxZ)
 		ops, made = append(ops, Op{Do: Add, Item: next}), append(made, next.ID)
 	}
 	s.do("", ops...)

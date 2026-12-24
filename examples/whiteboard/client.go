@@ -36,6 +36,7 @@ type Client struct {
 	undo      []step
 	redo      []step
 	others    []Person // by ID; a Drawing has all its points
+	broken    error    // why the line that was being drawn ended before Finish
 	now       Doing    // of this person; its Draw has all its points
 }
 
@@ -51,8 +52,8 @@ type Views struct {
 	// reads that one.
 	Cursors *tela.Value[[]Person]
 	People  *tela.Value[[]Person]
-	// State is without its Saving, so that no component builds each time that
-	// a change is on its way or arrived.
+	// State has Saving only while Offline, so that no component builds each time
+	// that a change is on its way or arrived.
 	State *tela.Value[State]
 }
 
@@ -83,7 +84,7 @@ const (
 	Connecting Phase = iota
 	Online
 	Offline // lost, and trying again
-	Failed  // for good: there is no such board, or it is full of people
+	Failed  // for good: there is no such board, or it was full of people at first
 )
 
 // step is something that can be undone.
@@ -100,6 +101,10 @@ type step struct {
 const sendGap = 35 * time.Millisecond
 
 const maxUndo = 200
+
+// rejoinDelay is how long a client that was on the board waits after it was
+// refused, for the board to be full or its file not to be read.
+const rejoinDelay = 10 * time.Second
 
 func newClient(board, name string) *Client {
 	return &Client{
@@ -210,7 +215,7 @@ func (c *Client) Begin(it Item) {
 	if it.Kind == KindPen {
 		it.Points = Points{0, 0}
 	}
-	c.now.Draw = &Drawing{Item: it}
+	c.now.Draw, c.broken = &Drawing{Item: it}, nil
 	c.moves()
 }
 
@@ -238,7 +243,7 @@ func (c *Client) Extend(x, y float64) {
 		next := d.Item
 		next.Points = Points{0, 0}
 		next.X, next.Y = round(d.Item.X+lastX), round(d.Item.Y+lastY)
-		if c.finish() != nil {
+		if c.broken = c.finish(); c.broken != nil {
 			return
 		}
 		next.Z = 0
@@ -270,7 +275,9 @@ func (c *Client) Finish() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.now.Draw == nil {
-		return "", nil
+		err := c.broken
+		c.broken = nil
+		return "", err
 	}
 	id := c.now.Draw.Item.ID
 	return id, c.finish()
@@ -287,7 +294,7 @@ func (c *Client) finish() error {
 func (c *Client) Cancel() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.now.Draw, c.now.Drag = nil, nil
+	c.now.Draw, c.now.Drag, c.broken = nil, nil, nil
 	c.moves()
 }
 
@@ -363,7 +370,7 @@ func (c *Client) Redo() error {
 func (c *Client) mine(it Item) Item {
 	it.ID, it.By = newID(), c.visit.Name
 	if items := c.view.Items(); it.Z == 0 && len(items) > 0 {
-		it.Z = items[len(items)-1].Z + 1
+		it.Z = min(items[len(items)-1].Z+1, maxZ)
 	}
 	return it
 }
@@ -375,25 +382,56 @@ func (c *Client) do(ops []Op, more bool) error {
 	}
 	if n := len(c.undo); more && n > 0 && len(c.redo) == 0 {
 		// Back to before both, from what the second one left.
-		before := c.undo[n-1]
-		s.back = joinBack(s.back, before.back)
-		for id, it := range before.after {
-			if _, ok := s.after[id]; !ok {
-				s.after[id] = it
-			}
-		}
+		s = s.goesOn(c.undo[n-1])
 		c.undo = c.undo[:n-1]
 	}
-	c.undo = append(c.undo, s)
+	if len(s.back) > 0 {
+		c.undo = append(c.undo, s)
+	}
 	c.undo = slices.Delete(c.undo, 0, max(len(c.undo)-maxUndo, 0))
 	c.redo = nil
 	c.show(false)
 	return nil
 }
 
+// goesOn returns the step of both before and s, which came after it. Of an item
+// that s only set, after has what s set and the rest as before left it: what
+// someone else changed between the two is not this person's.
+func (s step) goesOn(before step) step {
+	set := map[string]Props{} // by s, of each item; -1 is all
+	renamed := false
+	for _, op := range s.back {
+		switch op.Do {
+		case Set:
+			set[op.Item.ID] |= op.Props
+		case Rename:
+			renamed = true
+		default:
+			set[op.Item.ID] = -1
+		}
+	}
+	for id, was := range before.after {
+		it, ok := s.after[id]
+		switch {
+		case !ok:
+			s.after[id] = was
+		case was != nil && it != nil && set[id] != -1:
+			both := *was
+			both.set(*it, set[id])
+			s.after[id] = &both
+		}
+	}
+	if !renamed {
+		s.title = before.title
+	}
+	s.back = joinBack(s.back, before.back)
+	return s
+}
+
 // joinBack returns what undoes two steps: later, and then before. Of each item
 // it has one Set, with the oldest value of each property, so a step that goes on
-// for long does not grow past what one change may have.
+// for long does not grow past what one change may have. An item that came and
+// went leaves nothing.
 func joinBack(later, before []Op) []Op {
 	all := slices.Clone(before)
 	slices.Reverse(all) // the last one to do first, to add at the end
@@ -414,12 +452,17 @@ func joinBack(later, before []Op) []Op {
 				all[i] = op
 				continue
 			}
+			if op.Do == Add && old.Do == Remove {
+				all[i] = Op{}
+				delete(first, id)
+				continue
+			}
 		}
 		first[id] = len(all)
 		all = append(all, op)
 	}
 	slices.Reverse(all)
-	return all
+	return slices.DeleteFunc(all, func(op Op) bool { return op.Do == "" })
 }
 
 // change does ops here, and leaves them to be sent. It returns how to undo
@@ -465,19 +508,23 @@ func (c *Client) takeBack(from, to *[]step) error {
 }
 
 // stillMine returns what undoes a step, without the properties that someone
-// changed after it.
+// changed after it. An item that it added stays if someone changed it.
 func (c *Client) stillMine(s step) []Op {
 	var ops []Op
 	for _, op := range s.back {
+		now, after := c.view.items[op.Item.ID], s.after[op.Item.ID]
 		switch op.Do {
 		case Rename:
 			if c.view.Title != s.title {
 				continue
 			}
 		case Set:
-			now, after := c.view.items[op.Item.ID], s.after[op.Item.ID]
 			if now != nil && after != nil {
 				op.Props &^= now.differs(*after, op.Props)
+			}
+		case Remove:
+			if now != nil && after != nil && now.differs(*after, -1) != 0 {
+				continue
 			}
 		}
 		ops = append(ops, op)
@@ -544,9 +591,9 @@ func (c *Client) show(items bool) {
 	if c.views.State == nil {
 		return
 	}
-	// Not Saving, which changes with every word of the server.
+	// While there is a connection Saving changes with every word of the server.
 	state := c.state
-	state.Saving = false
+	state.Saving = state.Saving && state.Phase == Offline
 	c.views.State.Set(state)
 	if items {
 		c.views.Items.Set(c.items())
@@ -554,7 +601,8 @@ func (c *Client) show(items bool) {
 }
 
 // run is the connection: it joins the board, listens, and joins again when the
-// connection is lost or the person has another name.
+// connection is lost or the person has another name. Who was on the board has
+// changes that may not have arrived, so to be refused is not the end for them.
 func (c *Client) run(ctx context.Context) {
 	for ctx.Err() == nil {
 		here, leave := context.WithCancel(ctx)
@@ -564,10 +612,19 @@ func (c *Client) run(ctx context.Context) {
 		c.mu.Unlock()
 		err := c.join(here, visit)
 		if here.Err() == nil {
-			if err != nil {
+			var again <-chan time.Time
+			switch {
+			case err == nil:
+			case c.wasHere() && !errors.Is(err, web.NotFound) && !errors.Is(err, web.Invalid):
+				c.phase(Offline, "")
+				again = time.After(rejoinDelay)
+			default:
 				c.phase(Failed, err.Error())
 			}
-			<-here.Done() // with another name it is tried again
+			select {
+			case <-again:
+			case <-here.Done(): // with another name it is tried again
+			}
 			if ctx.Err() == nil {
 				c.phase(Offline, "")
 			}
@@ -593,6 +650,13 @@ func (c *Client) join(ctx context.Context, visit Visit) error {
 			}
 		}
 	}, web.Reconnect(func(error) { c.phase(Offline, "") }))
+}
+
+// wasHere reports whether the person was on the board.
+func (c *Client) wasHere() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.me != 0
 }
 
 func (c *Client) phase(p Phase, why string) {
