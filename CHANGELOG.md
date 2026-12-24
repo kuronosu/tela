@@ -37,6 +37,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `web.OnSettled`: called when a mutation ends, even if the component that started it is gone.
 - `Sessions.SignedIn`: a test calls a handler as someone who signed in.
 - `tela build -web` lists the pages that need the program, and why, for an app with a server too.
+- `tela build -web -offline`: the web app opens with no network, and takes up a new build at the next load; `-offline=false` removes it (ADR-365).
+- `tela package -web`: one zip of the site, or of the app's server.
 
 ### Fixed
 
