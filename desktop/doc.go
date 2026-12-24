@@ -77,7 +77,7 @@
 // # Location
 //
 // [CurrentLocation] asks once where the device is and [UseLocation] follows
-// it, in a browser and on Linux. The user is asked the first time: call them in
+// it, in a browser, on Linux and on Windows. The user is asked the first time: call them in
 // answer to an action, and say why.
 //
 // # Logs and crash reports

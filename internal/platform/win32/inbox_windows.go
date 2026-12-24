@@ -14,16 +14,18 @@ type uiInbox[T any] struct {
 	closed bool // Run returned: what comes is dropped
 }
 
-func (q *uiInbox[T]) push(v T) {
+// push reports whether v was taken: not after close.
+func (q *uiInbox[T]) push(v T) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	if q.closed {
-		return
+		return false
 	}
 	q.items = append(q.items, v)
 	if !q.posted {
 		q.posted = postMessage(q.hwnd, q.msg, 0, 0)
 	}
+	return true
 }
 
 func (q *uiInbox[T]) take() []T {

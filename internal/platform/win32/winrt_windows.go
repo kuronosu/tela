@@ -1,8 +1,11 @@
 package win32
 
 import (
+	"context"
+	"runtime"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -70,4 +73,72 @@ func (o comObject) property(vt int) comObject {
 		return 0
 	}
 	return p
+}
+
+// inMTA runs f on a new thread in WinRT's multithreaded apartment, where it may
+// wait, and returns when it did.
+func inMTA(f func() error) error {
+	done := make(chan error, 1)
+	go func() {
+		// Never unlocked: the thread ends with the goroutine.
+		runtime.LockOSThread()
+		const roInitMultiThreaded = 1
+		r, _, _ := procRoInitialize.Call(roInitMultiThreaded)
+		if hr := int32(uint32(r)); hr < 0 {
+			done <- hresultError("RoInitialize", hr)
+			return
+		}
+		defer procRoUninitialize.Call()
+		done <- f()
+	}()
+	return <-done
+}
+
+const (
+	iidStrAsyncInfo = "00000036-0000-0000-c000-000000000046" // IAsyncInfo
+
+	vtAsyncInfoStatus    = 6 + 1
+	vtAsyncInfoErrorCode = 6 + 2
+	vtAsyncInfoCancel    = 6 + 3
+	vtAsyncGetResults    = 6 + 2 // IAsyncOperation<T>
+)
+
+// await waits for an IAsyncOperation, or cancels it when ctx is done, and has it
+// put its result in result. It asks for the status every few milliseconds, which
+// spares a handler type for each T. Not on the UI thread.
+func await(ctx context.Context, op comObject, what string, result unsafe.Pointer) error {
+	id := guidOf(iidStrAsyncInfo)
+	info, hr := op.query(&id)
+	if hr < 0 {
+		return hresultError(what, hr)
+	}
+	defer info.release()
+	const started, completed, failed = 0, 1, 3 // AsyncStatus
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var status, code int32
+		if hr := info.call(vtAsyncInfoStatus, uintptr(unsafe.Pointer(&status))); hr < 0 {
+			return hresultError(what, hr)
+		}
+		switch status {
+		case started:
+			select {
+			case <-tick.C:
+				continue
+			case <-ctx.Done():
+				info.call(vtAsyncInfoCancel)
+				return ctx.Err()
+			}
+		case completed:
+			if hr := op.call(vtAsyncGetResults, uintptr(result)); hr < 0 {
+				return hresultError(what, hr)
+			}
+			return nil
+		case failed:
+			info.call(vtAsyncInfoErrorCode, uintptr(unsafe.Pointer(&code)))
+			return hresultError(what, code)
+		}
+		return hresultError(what, hrCanceled)
+	}
 }

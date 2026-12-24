@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -107,6 +108,8 @@ type desktopState struct {
 	sharer       *sharer
 	shareAnswers func()
 	shareEnd     func()
+	// What other goroutines have done on the UI thread (location_windows.go).
+	calls atomic.Pointer[uiCalls]
 }
 
 // postedMessage is a message to post later.
@@ -360,6 +363,12 @@ func (b *Backend) desktopMessage(hwnd uintptr, msg uint32, wparam, lparam uintpt
 		if d.shareAnswers != nil {
 			d.shareAnswers()
 		}
+	case hwnd == b.msgHwnd && msg == wmTelaCalls:
+		if q := d.calls.Load(); q != nil {
+			for _, f := range q.inbox.take() {
+				f()
+			}
+		}
 	case hwnd != d.hwnd || hwnd == 0:
 		return 0, false
 	case msg == wmTelaTray:
@@ -400,6 +409,10 @@ func (b *Backend) desktopShutdown() {
 	}
 	if d.shareEnd != nil {
 		d.shareEnd()
+	}
+	if q := d.calls.Load(); q != nil {
+		q.inbox.close()
+		q.end()
 	}
 	b.stopToastActivator()
 	b.toastShutdown()
