@@ -534,7 +534,7 @@ func TestCodecs(t *testing.T) {
 		{videoTrack(1, "V_MPEG4/ISO/AVC", 32, 32), media.H264, "H.264", media.KindVideo},
 		{videoTrack(1, "V_AV1", 32, 32), media.AV1, "AV1", media.KindVideo},
 		{videoTrack(1, "V_VP8", 32, 32), media.VP8, "VP8", media.KindVideo},
-		{audioTrack(1, "A_AAC/MPEG4/LC", 44100, 2), media.CodecUnknown, "AAC", media.KindAudio},
+		{audioTrack(1, "A_AAC/MPEG4/LC", 44100, 2), media.AAC, "AAC", media.KindAudio},
 		{audioTrack(1, "A_WHATEVER", 44100, 2), media.CodecUnknown, "A_WHATEVER", media.KindAudio},
 		{el(idTrackEntry, uintEl(idTrackNumber, 1), uintEl(idTrackType, 0x11), strEl(idCodecID, "S_TEXT/UTF8")),
 			media.CodecUnknown, "SubRip", media.KindSubtitle},

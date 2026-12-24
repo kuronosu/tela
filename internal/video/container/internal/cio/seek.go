@@ -12,7 +12,8 @@ import (
 // rather than on a packet: the packets of the video track before its key
 // frame at T, and those of the other tracks that end before T. A packet of
 // unknown duration that starts before T is held back until the next one of
-// its track says whether it reaches T.
+// its track says whether it reaches T. A seek to the start drops none of the
+// others: what comes before it (AAC's first packet) is for their decoders.
 type Filter struct {
 	on        bool
 	t         time.Duration
@@ -46,7 +47,7 @@ func (f *Filter) Push(q []media.Packet, p media.Packet) []media.Packet {
 		}
 		return append(q, p)
 	}
-	if f.done[p.Track] {
+	if f.done[p.Track] || f.t <= 0 {
 		return append(q, p)
 	}
 	end := p.PTS + p.Duration

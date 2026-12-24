@@ -635,7 +635,7 @@ func codecOf(id string) (media.Codec, string) {
 	}
 	switch {
 	case strings.HasPrefix(id, "A_AAC"):
-		return media.CodecUnknown, "AAC"
+		return media.AAC, "AAC"
 	case strings.HasPrefix(id, "A_PCM"):
 		return media.CodecUnknown, "PCM"
 	case id == "":

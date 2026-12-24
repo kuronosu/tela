@@ -308,5 +308,5 @@ func (e *engine) openSound(ctx context.Context, src any, open func() (io.ReadClo
 		})
 	}
 	e.setSession(s)
-	return snd, closer, nil
+	return snd, closers{snd, closer}, nil
 }

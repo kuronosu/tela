@@ -28,6 +28,8 @@ const (
 	// decodes them (Platform), as a browser may (ADR-367).
 	H264
 	HEVC
+	// AAC has none either: a browser may decode it (internal/video/aac, ADR-369).
+	AAC
 )
 
 func (c Codec) String() string {
@@ -46,6 +48,8 @@ func (c Codec) String() string {
 		return "H.264"
 	case HEVC:
 		return "H.265"
+	case AAC:
+		return "AAC"
 	}
 	return "unknown"
 }
@@ -66,7 +70,7 @@ type Track struct {
 	ID   int
 	Kind Kind
 	// Codec is CodecUnknown, with CodecName set, for a codec Tela does not know
-	// (MPEG-4 Visual, AAC): the player says which it is.
+	// (MPEG-4 Visual, AC-3): the player says which it is.
 	Codec     Codec
 	CodecName string
 	// Language is a BCP 47 tag or "" when the file does not say.
@@ -88,8 +92,9 @@ type Track struct {
 
 	// CodecPrivate is what the decoder needs before the first packet: the
 	// Matroska CodecPrivate, the MP4 sample entry's configuration box
-	// (av1C, vpcC, avcC, hvcC, dOps) as it is, without its header, or the three headers
-	// of a Vorbis track as Xiph lacing.
+	// (av1C, vpcC, avcC, hvcC, dOps) as it is, without its header, the
+	// AudioSpecificConfig of an AAC track, or the three headers of a Vorbis
+	// track as Xiph lacing.
 	CodecPrivate []byte
 	// Duration is the track's length, 0 when the file does not say.
 	Duration time.Duration

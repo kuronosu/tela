@@ -13,6 +13,7 @@ import (
 	"github.com/kuronosu/tela/internal/audio/opus"
 	"github.com/kuronosu/tela/internal/audio/pcm"
 	"github.com/kuronosu/tela/internal/audio/vorbis"
+	"github.com/kuronosu/tela/internal/video/aac"
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
@@ -21,9 +22,9 @@ import (
 // frames follow.
 //
 // The output of each packet is placed at the packet's time, so the pre-skip of
-// Opus (whose first packets have negative times) and the gaps of the file come
+// Opus and the delay of AAC's encoder (whose first packets have negative times) and the gaps of the file come
 // out as the container says: what is before the start is dropped, and a hole is
-// silence. A file without sound, or whose sound Tela does not decode, gives
+// silence. A file without sound, or whose sound is not decoded, gives
 // silence for as long as the video lasts, which the player plays on no device
 // (Nowhere): the frames then follow the clock of the computer.
 
@@ -47,11 +48,14 @@ type sink interface {
 
 // sound is the pcm.Decoder of the sound of a video.
 type sound struct {
-	dmx    media.Demuxer // nil for a silence that needs no packets
-	track  int           // the ID of the audio track, -1 for none
-	codec  ogg.Stream    // nil for silence
-	format pcm.Format
-	length int64 // in frames, -1 if unknown
+	dmx   media.Demuxer // nil for a silence that needs no packets
+	track int           // the ID of the audio track, -1 for none
+	codec ogg.Stream    // nil for silence, and for the browser's
+	// browser decodes AAC in place of codec: a packet's samples come later.
+	browser aac.Decoder
+	ready   []aac.Block // of browser
+	format  pcm.Format
+	length  int64 // in frames, -1 if unknown
 	// last is where the sound track ends, as the file says, in frames; -1 if
 	// it does not say.
 	last int64
@@ -85,7 +89,14 @@ type sound struct {
 // packets, unless they go to video.
 func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink, g *gate) (*sound, error) {
 	s := &sound{dmx: dmx, track: -1, video: video, gate: g, ctx: ctx, next: -1, last: -1}
-	if a != nil {
+	switch {
+	case a != nil && a.Codec == media.AAC:
+		var err error
+		if s.dmx, s.browser, s.format.Rate, s.format.Channels, err = aac.Open(dmx, *a); err != nil {
+			return nil, err
+		}
+		s.track, s.preroll = a.ID, aac.Preroll(s.format.Rate)
+	case a != nil:
 		codec, err := newCodec(*a)
 		if err != nil {
 			return nil, err
@@ -97,11 +108,11 @@ func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink
 		// overlaps with: the first one of Vorbis after a reset.
 		s.preroll = info.Format.Duration(int64(info.Warmup + 2*info.MaxFrames))
 		s.buf = make([]float32, info.MaxFrames*info.Format.Channels)
-		if a.Duration > 0 {
-			s.last = s.frames(a.Duration)
-		}
-	} else {
+	default:
 		s.format = pcm.Format{Rate: silentRate, Channels: 1}
+	}
+	if a != nil && a.Duration > 0 {
+		s.last = s.frames(a.Duration)
 	}
 	s.length = -1
 	if d := dmx.Duration(); d > 0 {
@@ -214,7 +225,10 @@ func (s *sound) Length() int64 { return s.length }
 func (s *sound) Tags() pcm.Tags { return s.tags }
 
 // Nowhere tells package audio that there is no sound to play.
-func (s *sound) Nowhere() bool { return s.codec == nil }
+func (s *sound) Nowhere() bool { return s.silent() }
+
+// silent reports whether there is no sound track.
+func (s *sound) silent() bool { return s.codec == nil && s.browser == nil }
 
 // Read implements pcm.Decoder.
 func (s *sound) Read(dst []float32) (int, error) {
@@ -238,6 +252,18 @@ func (s *sound) Read(dst []float32) (int, error) {
 		switch {
 		case len(s.pend) > 0:
 			k = s.fromPending(out)
+		case len(s.ready) > 0:
+			b := s.ready[0]
+			s.ready[0] = aac.Block{}
+			s.ready = s.ready[1:]
+			if (pcm.Format{Rate: b.Rate, Channels: b.Channels}) == s.format { // which does not change
+				s.pend, s.pendAt = b.Samples, aac.Place(b.At, s.next, b.Rate)
+				s.next = s.pendAt + int64(len(b.Samples))/ch
+				if s.pendAt < s.last && s.last < s.next { // the rest is what filled the encoder's last packet
+					s.pend = s.pend[:(s.last-s.pendAt)*ch]
+				}
+			}
+			continue
 		case s.dmx == nil: // silence to the end, which is known
 			k = int64(len(out)) / ch
 			clear(out)
@@ -252,10 +278,10 @@ func (s *sound) Read(dst []float32) (int, error) {
 			}
 			k = min(last-s.pos, int64(len(out))/ch)
 			clear(out[:k*ch])
-		case s.codec == nil && s.pos < s.end, s.absent() && s.pos < s.end-s.frames(behind):
+		case s.silent() && s.pos < s.end, s.absent() && s.pos < s.end-s.frames(behind):
 			// The file went on without sound: silence up to it.
 			lim := s.end
-			if s.codec != nil {
+			if !s.silent() {
 				lim -= s.frames(behind)
 			}
 			k = min(lim-s.pos, int64(len(out))/ch)
@@ -326,6 +352,10 @@ func (s *sound) readPacket() error {
 		if s.video != nil {
 			s.video.end()
 		}
+		if s.browser != nil {
+			s.ready, err = s.browser.Flush()
+			return err
+		}
 		return nil
 	}
 	if err != nil {
@@ -334,11 +364,17 @@ func (s *sound) readPacket() error {
 	if end := s.frames(p.PTS + p.Duration); end > s.end {
 		s.end = end
 	}
-	if p.Track != s.track || s.codec == nil {
+	if p.Track != s.track || s.silent() {
 		if s.video != nil {
 			s.video.push(p)
 		}
 		return nil
+	}
+	if s.browser != nil {
+		if s.format.Duration(s.pos)-p.PTS-p.Duration < s.preroll { // or it is of no use to a seek
+			s.ready, err = s.browser.Decode(p)
+		}
+		return err
 	}
 	n, state := s.codec.Duration(p.Data, s.state)
 	s.state = state
@@ -358,6 +394,14 @@ func (s *sound) readPacket() error {
 	s.end = max(s.end, s.next)
 	s.pend, s.pendAt = buf, at
 	return nil
+}
+
+// Close ends the browser's decoder, if there is one.
+func (s *sound) Close() error {
+	if s.browser == nil {
+		return nil
+	}
+	return s.browser.Close()
 }
 
 func abs(x int64) int64 {
@@ -398,6 +442,10 @@ func (s *sound) SeekFrame(f int64) error {
 	}
 	if s.codec != nil {
 		s.codec.Reset()
+	}
+	if s.browser != nil {
+		s.browser.Reset()
+		s.ready = nil
 	}
 	s.eof, s.end = false, s.pos
 	return nil

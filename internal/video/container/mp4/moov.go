@@ -550,7 +550,8 @@ func (t *track) readEntry(c box) {
 }
 
 // readESDS names the codec of an mp4a entry from its object type, and
-// takes Vorbis, which ffmpeg writes there with the headers as Xiph lacing.
+// takes the configuration of AAC, and of Vorbis, which ffmpeg writes there with
+// the headers as Xiph lacing.
 func (t *track) readESDS(b []byte) {
 	p := buf{b: b}
 	p.full()
@@ -590,6 +591,7 @@ func (t *track) readESDS(b []byte) {
 	switch oti {
 	case 0x40, 0x66, 0x67, 0x68:
 		t.info.CodecName = "AAC"
+		t.info.Codec = media.AAC
 	case 0x69, 0x6b:
 		t.info.CodecName = "MP3"
 	case 0xa5:
@@ -603,7 +605,7 @@ func (t *track) readESDS(b []byte) {
 		t.info.Codec = media.Vorbis
 	}
 	p = buf{b: dc[13:]}
-	if tag, dsi := descr(); !p.bad && tag == 5 && t.info.Codec == media.Vorbis {
+	if tag, dsi := descr(); !p.bad && tag == 5 && (t.info.Codec == media.Vorbis || t.info.Codec == media.AAC) {
 		t.info.CodecPrivate = append([]byte(nil), dsi...)
 	}
 }

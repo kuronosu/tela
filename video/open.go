@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/kuronosu/tela/internal/video/aac"
 	"github.com/kuronosu/tela/internal/video/container"
 	"github.com/kuronosu/tela/internal/video/media"
 )
@@ -49,12 +50,13 @@ type contents struct {
 
 // choose picks the tracks of a file: of each kind the default one, or the
 // first. A video track of a codec that neither Tela nor the browser decodes, or
-// whose decoder the app did not import, is an error; a sound that Tela does not
-// decode is left aside, and the video plays without it. It may block, not for
+// whose decoder the app did not import, is an error; a sound that neither
+// decodes is left aside, and the video plays without it. It may block, not for
 // the UI thread (media.Check).
 func choose(tracks []media.Track) (contents, error) {
 	var c contents
 	var unplayed *media.Track
+	var unplayedErr error
 	for i := range tracks {
 		t := &tracks[i]
 		switch t.Kind {
@@ -64,10 +66,16 @@ func choose(tracks []media.Track) (contents, error) {
 			}
 		case media.KindAudio:
 			if t.Codec != media.Opus && t.Codec != media.Vorbis {
-				if unplayed == nil {
-					unplayed = t
+				err := media.ErrUnsupported
+				if t.Codec == media.AAC {
+					err = aac.Check(*t)
 				}
-				continue
+				if err != nil {
+					if unplayed == nil {
+						unplayed, unplayedErr = t, err
+					}
+					continue
+				}
 			}
 			if c.sound == nil || t.Default && !c.sound.Default {
 				c.sound = t
@@ -90,6 +98,10 @@ func choose(tracks []media.Track) (contents, error) {
 	}
 	if c.sound == nil && unplayed != nil {
 		c.why = fmt.Sprintf("its sound is %s, which Tela does not decode (Opus and Vorbis it does)", codecName(*unplayed))
+		var platform media.ErrPlatform
+		if errors.As(unplayedErr, &platform) {
+			c.why = fmt.Sprintf("its sound is %s: %s", codecName(*unplayed), platform.Why)
+		}
 	}
 	if c.video == nil && c.sound == nil {
 		if c.why != "" {
@@ -130,11 +142,8 @@ type forward struct{ io.Reader }
 
 func (forward) Seek(int64, int) (int64, error) { return 0, errors.ErrUnsupported }
 
-// closers closes a demuxer and its reader.
-type closers struct {
-	d media.Demuxer
-	r io.Closer
-}
+// closers closes a decoder or a demuxer, and what it reads.
+type closers struct{ d, r io.Closer }
 
 func (c closers) Close() error {
 	err := c.d.Close()

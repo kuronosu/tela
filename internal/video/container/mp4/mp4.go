@@ -35,8 +35,8 @@
 //
 // The first sample entry of a track names its codec; VP8, VP9, AV1, H.264 and
 // H.265 give their configuration box (vpcC, av1C, avcC, hvcC) as CodecPrivate, Opus its dOps (and
-// PreSkip), and Vorbis, which ffmpeg writes in an mp4a entry, the headers
-// of its esds. Others are listed by name (AAC...). The display size
+// PreSkip), AAC the AudioSpecificConfig of its esds, and Vorbis, which ffmpeg
+// writes in an mp4a entry, the headers there. Others are listed by name (AC-3...). The display size
 // is the track header's, or the pixel aspect ratio's (pasp). The tags are
 // the iTunes-style list of udta/meta/ilst, under ffmpeg's names.
 //
@@ -454,6 +454,9 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	if inTables {
 		for i, tr := range d.m.tracks {
 			k := tr.sampleAt(target)
+			if target == 0 {
+				k = 0 // with what comes before the start, which a codec needs
+			}
 			if i == d.video && keyed {
 				k, _, _ = tr.keyAt(t)
 			}

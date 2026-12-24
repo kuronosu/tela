@@ -14,7 +14,7 @@ import (
 )
 
 // TestLiveDecoder runs the tests for a browser of this package, and those of
-// package video, in a Chromium: on a secure page (localhost) and on one that is
+// package video for H.264, in a Chromium: on a secure page (localhost) and on one that is
 // not. It needs TELA_LIVE=1.
 //
 //	TELA_LIVE=1 CGO_ENABLED=0 go test -count=1 -v -run LiveDecoder ./internal/video/webcodecs
@@ -60,7 +60,7 @@ WebAssembly.instantiateStreaming(fetch("/" + file), go.importObject).then(r => g
 	insecure := strings.Replace(site, "localhost", "tela.test", 1)
 	for _, c := range []struct{ name, url, pass string }{
 		{"decoder", site + "/#decoder.wasm/.", "TestSameFrames"},
-		{"player", site + "/#player.wasm/^TestBrowser", "TestBrowserH264"},
+		{"player", site + "/#player.wasm/^TestBrowserH264", "TestBrowserH264"},
 		{"insecure", insecure + "/#decoder.wasm/NoWebCodecs", "TestNoWebCodecs"},
 	} {
 		t.Run(c.name, func(t *testing.T) {

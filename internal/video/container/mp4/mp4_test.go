@@ -403,7 +403,7 @@ func TestCodecs(t *testing.T) {
 		{visual("hvc1", 64, 48), "vide", media.HEVC, "H.265", nil},
 		{visual("vp08", 64, 48, vpcC()), "vide", media.VP8, "VP8", vpcC()[8:]},
 		{visual("av01", 64, 48, box("av1C", u8(0x81), u8(0), u8(0), u8(0))), "vide", media.AV1, "AV1", []byte{0x81, 0, 0, 0}},
-		{audio("mp4a", 2, 44100, esds(0x40, []byte{0x12, 0x10})), "soun", media.CodecUnknown, "AAC", nil},
+		{audio("mp4a", 2, 44100, esds(0x40, []byte{0x12, 0x10})), "soun", media.AAC, "AAC", []byte{0x12, 0x10}},
 		{audio("mp4a", 2, 44100, esds(0x6b, nil)), "soun", media.CodecUnknown, "MP3", nil},
 		{audio("mp4a", 2, 44100, esds(0xdd, vorbisHeaders)), "soun", media.Vorbis, "Vorbis", vorbisHeaders},
 		{audio("ac-3", 2, 48000), "soun", media.CodecUnknown, "AC-3", nil},

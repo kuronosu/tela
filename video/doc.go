@@ -1,5 +1,6 @@
 // Package video plays video files (ADR-341): VP8, VP9 and AV1 in WebM,
-// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo.
+// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. In a
+// browser also what it decodes: H.264, HEVC and AAC.
 //
 // # Playing
 //
@@ -26,8 +27,8 @@
 //
 // A file of a codec that is not imported, or of one Tela does not decode
 // (H.264, HEVC), sets Err with an error that says so and wraps
-// [ErrUnsupported]. A sound that Tela does not decode (AAC) is left out, with a
-// dev warning, and the picture plays alone. Of several tracks of a kind, the
+// [ErrUnsupported]. A sound that is not decoded (AAC, outside a browser) is
+// left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the
 // default one plays, else the first.
 //
 // # In a browser
@@ -38,7 +39,8 @@
 // have H.264; an open-source Chromium may not). A browser gives them only
 // to a secure page, one from https or localhost. On another, and when the
 // browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and
-// H.264 sets Err with the reason. So import them there too, for pages over
+// H.264 sets Err with the reason. AAC sound plays there too (ADR-369), and is
+// left out where the browser gives no AudioDecoder. So import them there too, for pages over
 // plain http; they do not reach 1080p in WebAssembly.
 //
 // Measured in a headless Chromium 159 with WebGPU (an RTX 3060 Ti), with 8 s of
