@@ -81,8 +81,11 @@ func runSteps(t *testing.T, title string, needFocus bool, pause time.Duration, s
 		s.w = pw.(*Window)
 		time.AfterFunc(20*time.Second+time.Duration(len(steps))*pause, b.Quit) // a failure, not a hang
 		stage, tries, scheduled := 0, 0, false
+		told := false // the event of the focus came
 		_ = b.Run(platform.HandlerFunc(func(ew platform.Window, e platform.Event) {
-			switch e.(type) {
+			switch e := e.(type) {
+			case platform.FocusEvent:
+				told = e.Focused
 			case platform.FrameEvent:
 				presentSolid(t, ew, color.RGBA{0x80, 0x80, 0x90, 0xff})
 				if !scheduled && s.w.shown {
@@ -93,9 +96,11 @@ func runSteps(t *testing.T, title string, needFocus bool, pause time.Duration, s
 			case platform.WakeEvent:
 				switch stage {
 				case 0:
-					if needFocus && !s.w.focused && tries < 30 {
+					// The window has the focus before its event comes, which
+					// is not one of those that follow the script.
+					if needFocus && !(s.w.focused && told) && tries < 30 {
 						tries++
-						if tries%5 == 1 {
+						if tries%5 == 1 && !s.w.focused {
 							s.askFocus()
 						}
 						time.AfterFunc(100*time.Millisecond, b.Wake)
