@@ -199,6 +199,10 @@ func perfOps() map[string]func(r *perfRig, i int) {
 		// state): "Paid" and "Sent" in turn, narrower than the column's
 		// widest cell ("Pending"), so the column keeps its width.
 		"cell": func(r *perfRig, i int) { perfCellSet[0]([]string{"Paid", "Sent"}[i%2]) },
+		// The same cell takes in turn a text wider than any other of its
+		// column and one that is not, so the column's width changes at
+		// every frame, and with it the place of the columns after it.
+		"cellwide": func(r *perfRig, i int) { perfCellSet[0]([]string{"Waiting for approval", "Sent"}[i%2]) },
 		// The amount of the same row changes, in its 140px column: the
 		// cell's new text measures as the old one.
 		"cellpx": func(r *perfRig, i int) { perfCellSet[1](fmt.Sprintf("$%d.00", 251+i%2)) },
@@ -229,7 +233,7 @@ func perfOps() map[string]func(r *perfRig, i int) {
 func BenchmarkTablePerf(b *testing.B) {
 	for _, rows := range []int{240, 2000} {
 		for _, owner := range []bool{false, true} {
-			for _, op := range []string{"bump", "hover", "cell", "cellpx", "scroll", "fling"} {
+			for _, op := range []string{"bump", "hover", "cell", "cellwide", "cellpx", "scroll", "fling"} {
 				if owner && op != "bump" {
 					continue
 				}

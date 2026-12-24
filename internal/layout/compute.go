@@ -109,9 +109,13 @@ type Engine struct {
 	pending []Node // dirty relayout boundaries
 	content []Node // nodes passed to MarkContent since the last Compute
 
-	// gridIdx and gridTmp are the scratch of sortItems.
-	gridIdx []int32
-	gridTmp []gridItem
+	// KeepGrids makes every grid keep what it works out, not only the ones
+	// of gridKeepMin items or more, so that tests of small trees cover it.
+	KeepGrids bool
+	// fresh makes none keep it (CheckFull).
+	fresh bool
+	// computes counts the Computes (gridSlot.used).
+	computes uint32
 
 	// measuring counts the computeSize runs on the call stack; clobbers
 	// counts full layouts done inside them (see layout).
@@ -192,6 +196,9 @@ func (e *Engine) layout(n Node, in input) output {
 		e.measuring--
 		if e.clobbers != clobbers {
 			d.cache.hasFinal = false
+			if d.parent != nil {
+				d.parent.LayoutData().childMoved(d)
+			}
 		}
 	}
 	if in.run == performLayout && st.Display != DisplayNone {
@@ -344,6 +351,7 @@ func (e *Engine) performChildLayout(p, c Node, known, parent optSize, avail avai
 func (e *Engine) hidden(n Node) output {
 	d := n.LayoutData()
 	d.cache.clear()
+	d.grid = nil
 	if d.setHidden() {
 		layoutChanged(n)
 	}
@@ -362,15 +370,19 @@ func (e *Engine) hidden(n Node) output {
 // container algorithms call it after laying out the other children.
 func (e *Engine) hideChildren(n Node) {
 	for i, c := 0, n.LayoutChildCount(); i < c; i++ {
-		ch := n.LayoutChild(i)
-		if ch.LayoutStyle().Display == DisplayNone {
-			if ch.LayoutData().setHidden() {
-				layoutChanged(ch)
-			}
-			e.child(n, ch, input{run: performLayout, sizing: inherentSize, axis: axisBoth,
-				knownDefinite: boolSize{true, true}, avail: availSize{MaxContentConstraint, MaxContentConstraint}})
+		if ch := n.LayoutChild(i); ch.LayoutStyle().Display == DisplayNone {
+			e.hideChild(n, ch)
 		}
 	}
+}
+
+// hideChild gives ch, a display: none child of n, zero layouts.
+func (e *Engine) hideChild(n, ch Node) {
+	if ch.LayoutData().setHidden() {
+		layoutChanged(ch)
+	}
+	e.child(n, ch, input{run: performLayout, sizing: inherentSize, axis: axisBoth,
+		knownDefinite: boolSize{true, true}, avail: availSize{MaxContentConstraint, MaxContentConstraint}})
 }
 
 // isBoundary reports whether a node with style st is a relayout boundary:

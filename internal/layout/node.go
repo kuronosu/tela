@@ -160,6 +160,8 @@ func insets(r rect) Insets { return Insets{Top: r.t, Right: r.r, Bottom: r.b, Le
 // Box and returns it from LayoutData. The zero Data is ready to use.
 type Data struct {
 	parent Node // the parent that last laid this node out
+	// grid is what a grid container keeps between layouts (grid_state.go).
+	grid *gridState
 
 	unrounded Layout
 
@@ -174,6 +176,9 @@ type Data struct {
 	needLayout bool // the node is a dirty relayout boundary
 	// contentDirty: the node is in Engine.content (MarkContent).
 	contentDirty bool
+	// gridItem is 1 + the node's index among the items of the grid that
+	// last laid it out (gridState.items), 0 for no item.
+	gridItem int32
 
 	// static is the static position of an absolutely positioned node,
 	// relative to its parent's border box, recorded by the parent.

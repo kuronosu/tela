@@ -115,20 +115,6 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	innerMax := maxSize.maybeSubF(cbi.sum())
 	inner := outer.maybeSubF(cbi.sum())
 
-	// The in-flow children (absolutely positioned ones take no part in
-	// placement).
-	count := n.LayoutChildCount()
-	children := make([]gridChild, 0, count) // perf: reuse a per-depth buffer
-	for i := 0; i < count; i++ {
-		ch := n.LayoutChild(i)
-		cst := ch.LayoutStyle()
-		ch.LayoutData().parent = n
-		if cst.Display == DisplayNone || cst.Position == PositionAbsolute {
-			continue
-		}
-		children = append(children, gridChild{node: ch, st: cst, index: i})
-	}
-
 	// 2. The explicit grid. The container's size, else its max size, sets
 	// the most auto repetitions that fit; else its min size the fewest that
 	// fill it.
@@ -139,67 +125,42 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	fitSize := outer.or(maxSize).or(minSize).maybeClamp(minSize, maxSize).maybeMaxF(pbSize).maybeSubF(cbi.sum())
 	colReps, colCount := explicitGridSize(&g.Columns, st.ColumnGap, fitSize.w, outer.w.or(maxSize.w).ok)
 	rowReps, rowCount := explicitGridSize(&g.Rows, st.RowGap, fitSize.h, outer.h.or(maxSize.h).ok)
-	names := newNamedResolver(g, colReps, rowReps)
-	explicitCols := min(max(colCount, g.AreaColumns), maxGridTracks)
-	explicitRows := min(max(rowCount, g.AreaRows), maxGridTracks)
-	names.cols.explicit, names.rows.explicit = explicitCols, explicitRows
 
-	// 3. Estimate the implicit grid; 4. place the items.
-	estCols, estRows := gridSizeEstimate(explicitCols, explicitRows, children)
-	occ := newOccupancy(estCols, estRows)
-	placements := make([][2]ozPair, len(children))
-	for i := range children {
-		placements[i] = [2]ozPair{names.cols.resolve(children[i].st.GridColumn), names.rows.resolve(children[i].st.GridRow)}
-	}
-	alignItems, justifyItems := st.AlignItems, st.JustifyItems
-	items := placeItems(occ, children, placements, st.GridAutoFlow, alignItems, justifyItems)
-	colCounts, rowCounts := occ.cols, occ.rows
-
-	// 5. Initialize the tracks and gutters.
-	columns := initTracks(nil, colCounts, &g.Columns, g.AutoColumns, st.ColumnGap, colReps, occ.colOccupied)
-	rows := initTracks(nil, rowCounts, &g.Rows, g.AutoRows, st.RowGap, rowReps, occ.rowOccupied)
+	// The placement of the items, and the tracks: 2 to 5 (newGridState),
+	// kept from the last layout of the grid if only its items' results
+	// changed.
+	m := e.gridStateOf(n, st, colReps, colCount, rowReps, rowCount)
+	columns, rows := m.columns, m.rows
+	setAlignAdj(columns, 0)
+	setAlignAdj(rows, 0)
 
 	// 6. Track sizing.
-	hasBaseline := false
-	for i := range items {
-		it := &items[i]
-		cs, _ := colCounts.vecIndex(it.col.start)
-		ce, _ := colCounts.vecIndex(it.col.end)
-		rs, _ := rowCounts.vecIndex(it.row.start)
-		re, _ := rowCounts.vecIndex(it.row.end)
-		it.colIdx, it.rowIdx = lineSpan{cs, ce}, lineSpan{rs, re}
-		for _, t := range it.spanned(horizontal, columns) {
-			it.crossesFlex[horizontal] = it.crossesFlex[horizontal] || t.isFlexible()
-			it.crossesIntrinsic[horizontal] = it.crossesIntrinsic[horizontal] || t.hasIntrinsic()
-		}
-		for _, t := range it.spanned(vertical, rows) {
-			it.crossesFlex[vertical] = it.crossesFlex[vertical] || t.isFlexible()
-			it.crossesIntrinsic[vertical] = it.crossesIntrinsic[vertical] || t.hasIntrinsic()
-		}
-		hasBaseline = hasBaseline || it.participatesInBaseline()
+	s := m.slot(e, gridKey{availGrid, inner, innerMin, innerMax})
+	cols := trackSizer{e: e, n: n, m: m, a: horizontal, tracks: columns, other: rows, inner: inner, minSize: innerMin.w, maxSize: innerMax.w,
+		align: justifyContent, otherAlign: alignContent, avail: availGrid.w, fromMax: true, set: &m.cols, order: m.colOrder}
+	if m.pctCols {
+		cols.set = &s.cols // each space has its percentages
 	}
+	lines := trackSizer{e: e, n: n, m: m, a: vertical, tracks: rows, other: columns, inner: inner, minSize: innerMin.h, maxSize: innerMax.h,
+		align: alignContent, otherAlign: justifyContent, avail: availGrid.h, set: &s.rows, order: m.rowOrder}
 
 	// Items whose width depends on their height (an aspect ratio and an
 	// auto width) are measured with an estimate of the rows: the rows
 	// sized first with the columns at their fixed max sizes, as Chromium
 	// does. Otherwise rows count as infinite unless their max size is
 	// fixed (CSS Grid 1 section 12.1, Taffy).
-	rowEstimate := estimateFromMax
-	for i := range items {
-		if dependsOnBlockSize(items[i].st) {
-			e.sizeTracks(n, vertical, innerMin.h, innerMax.h, alignContent, justifyContent, availGrid, inner, rows, columns, items, estimateFromMax, false)
-			clearItemCaches(items, vertical)
-			rowEstimate = estimateFromBase
-			break
-		}
+	estimated := false
+	if m.blockSized {
+		first := lines
+		first.fromMax, first.set = true, new(gridSizes)
+		estimated = first.run(false)
+		cols.fromMax = false
 	}
-	e.sizeTracks(n, horizontal, innerMin.w, innerMax.w, justifyContent, alignContent, availGrid, inner, columns, rows, items, rowEstimate, hasBaseline)
+	sameCols := cols.size(&s.colResult, true)
 	colSum := sumBase(columns)
 	inner.w = inner.w.or(some(colSum))
-	for i := range items {
-		items[i].hasArea = false
-	}
-	e.sizeTracks(n, vertical, innerMin.h, innerMax.h, alignContent, justifyContent, availGrid, inner, rows, columns, items, estimateFromBase, false)
+	lines.inner = inner
+	sameRows := lines.size(&s.rowResult, sameCols)
 	rowSum := sumBase(rows)
 	inner.h = inner.h.or(some(rowSum))
 
@@ -224,34 +185,39 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	// contribution of an item crossing an intrinsic column changed; rows
 	// likewise after them. Size queries do this too (Taffy returns before
 	// it; Chromium's intrinsic sizes include it).
-	hasPctCol, hasPctRow := usesPercentage(columns), usesPercentage(rows)
-	rerunCols := !avail.w.isDefinite() && hasPctCol
+	rerunCols := !avail.w.isDefinite() && m.pctCols
 	colChanged, rowChanged := false, false
-	if !rerunCols {
-		colChanged = e.intrinsicContributionChanged(n, horizontal, items, columns, rows, inner, func(it *gridItem) bool { return it.crossesIntrinsic[horizontal] })
+	cols.inner, cols.fromMax = inner, false
+	if !rerunCols && m.intrinsicCols {
+		colChanged = !cols.widthsHold(s, sameCols && sameRows)
 		rerunCols = colChanged
-	} else {
-		clearItemCaches(items, horizontal)
 	}
 	if rerunCols {
-		e.sizeTracks(n, horizontal, innerMin.w, innerMax.w, justifyContent, alignContent, availGrid, inner, columns, rows, items, estimateFromBase, hasBaseline)
-		rerunRows := (!avail.h.isDefinite() || !styled.h.ok) && hasPctRow
-		if !rerunRows {
-			// Taffy checks the items crossing an intrinsic column here too.
-			rowChanged = e.intrinsicContributionChanged(n, vertical, items, rows, columns, inner, func(it *gridItem) bool { return it.crossesIntrinsic[horizontal] })
-			rerunRows = rowChanged
+		g := newGridAgain(&cols, &lines, estimated, s.colResult.ran, s.rowResult.ran)
+		cols.again, lines.again, lines.inner = g, g, inner
+		if colChanged {
+			g.contributionChanged(&cols)
 		} else {
-			clearItemCaches(items, vertical)
+			g.clear(horizontal)
+		}
+		g.sortBaselines(m)
+		cols.run(false)
+		rerunRows := (!avail.h.isDefinite() || !styled.h.ok) && m.pctRows
+		if rerunRows {
+			g.clear(vertical)
+		} else {
+			rowChanged = g.contributionChanged(&lines)
+			rerunRows = rowChanged
 		}
 		if rerunRows {
-			e.sizeTracks(n, vertical, innerMin.h, innerMax.h, alignContent, justifyContent, availGrid, inner, rows, columns, items, estimateFromBase, false)
+			lines.run(false)
 		}
 	}
-	if colChanged && !hasPctCol {
+	if colChanged && !m.pctCols {
 		borderBox.w = fmax(fclampOpt(styled.w.unwrapOr(sumBase(columns)+cbi.hsum()), minSize.w, maxSize.w), pbSize.w)
 		content.w = fmax(0, borderBox.w-cbi.hsum())
 	}
-	if rowChanged && !hasPctRow {
+	if rowChanged && !m.pctRows {
 		borderBox.h = fmax(fclampOpt(styled.h.unwrapOr(sumBase(rows)+cbi.vsum()), minSize.h, maxSize.h), pbSize.h)
 		content.h = fmax(0, borderBox.h-cbi.vsum())
 	}
@@ -268,40 +234,20 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	alignTracks(content.w, colOrigin, border.l, columns, justifyContent, rtl)
 	alignTracks(content.h, padding.t, border.t, rows, alignContent, false)
 
-	// 9. Size, align and position the items, in tree order.
-	e.sortItems(items, func(a, b *gridItem) int { return a.order - b.order })
-	gs := &gridItemSizing{justifyItems: justifyItems, alignItems: alignItems, dir: dir, containerW: borderBox.w, border: border, scrolls: scrolls}
-	var of rect
-	escapes := false
-	for i := range items {
-		it := &items[i]
-		area := rect{
-			t: rows[it.rowIdx.start+1].offset,
-			b: rows[it.rowIdx.end].offset,
-		}
-		if rtl {
-			area.l, area.r = columns[it.colIdx.end-1].offset, columns[it.colIdx.start].offset
-		} else {
-			area.l, area.r = columns[it.colIdx.start+1].offset, columns[it.colIdx.end].offset
-		}
-		c, y, h, out := e.positionGridItem(n, it.node, it.st, area, it.baselineShim, gs)
-		it.y, it.height = y, h
-		it.baseline = out.firstBaseline
-		if it.st.OverflowY.isScrollContainer() && it.baseline.ok {
-			it.baseline.v = fmax(fmin(it.baseline.v, h), 0)
-		}
-		of = of.union(c)
-		escapes = escapes || (out.escapes && it.st.passesAbs())
-	}
+	// 9. Size, align and position the items.
+	gs := &gridItemSizing{justifyItems: st.JustifyItems, alignItems: st.AlignItems, dir: dir, containerW: borderBox.w, border: border, scrolls: scrolls}
+	m.place(e, n, gs)
+	of, escapes := m.overflowUnion, m.escapes
 
 	// Absolutely positioned children; fixed ones are laid out by their
 	// fixed containing block (fixed.go).
 	cb := st.absContainer(n.LayoutData().parent == nil)
 	var absOf rect
-	for i := 0; i < count; i++ {
-		ch := n.LayoutChild(i)
+	for _, i := range m.outOfFlow {
+		ch := n.LayoutChild(int(i))
 		cst := ch.LayoutStyle()
-		if cst.Display == DisplayNone || cst.Position != PositionAbsolute {
+		if cst.Display == DisplayNone {
+			e.hideChild(n, ch)
 			continue
 		}
 		if !cb || cst.Fixed {
@@ -311,7 +257,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 			escapes = escapes || !cst.Fixed
 			continue
 		}
-		area := gridAbsoluteArea(names, colCounts, rowCounts, columns, rows, cst, borderBox, border, gutter, rtl)
+		area := gridAbsoluteArea(m.names, m.colCounts, m.rowCounts, columns, rows, cst, borderBox, border, gutter, rtl)
 		sp := gridStaticPos(area, cst, gs, true)
 		loc, final, out := e.placeAbsolute(n, ch, cst, size{area.r - area.l, area.b - area.t}, point{area.l, area.t}, sp, dir, point{})
 		cl := point{loc.x - border.l, loc.y - border.t}
@@ -332,8 +278,6 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 		escapes = false
 	}
 
-	e.hideChildren(n)
-
 	// A scroll container's end padding is part of its scrollable overflow.
 	if scrolls {
 		if rtl {
@@ -345,7 +289,8 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	}
 	of = of.union(absOf)
 
-	baseline := gridBaseline(items)
+	m.trim()
+	baseline := m.containerBaseline()
 	return output{size: borderBox, overflow: of, firstBaseline: baseline, lastBaseline: baseline, escapes: escapes}
 }
 
@@ -387,68 +332,6 @@ func resolvePercentTracks(tracks []gridTrack, content float32) {
 		t := &tracks[i]
 		t.base = fclampOpt(t.base, t.min.percentOf(content), t.max.percentOf(content))
 	}
-}
-
-// clearItemCaches drops the intrinsic size caches of axis a.
-func clearItemCaches(items []gridItem, a axis) {
-	for i := range items {
-		it := &items[i]
-		it.hasArea = false
-		it.minContent[a], it.maxContent[a], it.minimum[a] = none, none, none
-	}
-}
-
-// intrinsicContributionChanged measures again the min-content contribution
-// in axis a of the selected items with the final sizes of the other axis,
-// updating their caches; it stops at the first one that changed (Taffy's
-// any()).
-func (e *Engine) intrinsicContributionChanged(n Node, a axis, items []gridItem, tracks, other []gridTrack, inner optSize, sel func(*gridItem) bool) bool {
-	for i := range items {
-		it := &items[i]
-		if !sel(it) {
-			continue
-		}
-		area := it.gridAreaSize(a, tracks, other, inner, estimateFromBase)
-		avail := area
-		avail.set(a, none)
-		v := e.measureGridItem(n, it, a, area, avail, MinContentConstraint)
-		changed := !it.minContent[a].ok || it.minContent[a].v != v
-		it.area, it.hasArea = area, true
-		it.minContent[a] = some(v)
-		it.maxContent[a], it.minimum[a] = none, none
-		if changed {
-			return true
-		}
-	}
-	return false
-}
-
-// gridBaseline returns the container's first baseline: the shared
-// baseline of the baseline-aligned items of the first row, else the first
-// baseline of the first item of that row (its bottom edge if it has none).
-func gridBaseline(items []gridItem) opt {
-	if len(items) == 0 {
-		return none
-	}
-	first := items[0].row.start
-	for i := range items {
-		first = min(first, items[i].row.start)
-	}
-	var pick *gridItem
-	for i := range items {
-		it := &items[i]
-		if it.row.start != first {
-			continue
-		}
-		if it.participatesInBaseline() {
-			pick = it
-			break
-		}
-		if pick == nil || it.col.start < pick.col.start {
-			pick = it
-		}
-	}
-	return some(pick.y + pick.baseline.unwrapOr(pick.height))
 }
 
 // gridStaticPos returns the static position of an absolutely positioned

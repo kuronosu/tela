@@ -1006,6 +1006,7 @@ func (t *Tree) layoutPhase() {
 	t.remapPhase()
 	t.stats.Layouts++
 	runs := t.engine.Runs()
+	t.engine.KeepGrids = checkLayout // so the check covers small grids too
 	t.engine.Compute(t.rootBox, layout.DefiniteSpace(t.viewport.W), layout.DefiniteSpace(t.viewport.H))
 	t.stats.LaidOut += t.engine.Runs() - runs
 	if checkLayout {

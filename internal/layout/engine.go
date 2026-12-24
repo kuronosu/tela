@@ -1,5 +1,7 @@
 package layout
 
+import "math/bits"
+
 // Compute lays out the tree rooted at root into the given available space
 // (for a window: DefiniteSpace of its logical size in both axes; for an
 // intrinsic measurement: MinContentConstraint or MaxContentConstraint).
@@ -13,6 +15,7 @@ package layout
 // second run with nothing dirty and the same available space does no work.
 func (e *Engine) Compute(root Node, width, height AvailableSpace) {
 	avail := availSize{width, height}
+	e.computes++
 	e.settleContent()
 	for {
 		e.computeRoot(root, avail)
@@ -73,7 +76,12 @@ func (e *Engine) relayoutBoundaries() bool {
 // hoists absolutely positioned descendants to an ancestor, in which case
 // Compute continues upwards.
 func (e *Engine) MarkDirty(n Node) {
-	n.LayoutData().cache.clear()
+	d := n.LayoutData()
+	d.cache.clear()
+	d.grid = nil
+	if d.parent != nil {
+		d.parent.LayoutData().childChanged(d, true)
+	}
 	e.markParentDirty(n)
 }
 
@@ -152,8 +160,10 @@ func (e *Engine) settle(n Node) {
 			e.markParentDirty(n)
 			return
 		}
+		p.LayoutData().childChanged(n.LayoutData(), false)
 		if same, checked = e.sameResults(p, &budget); !checked {
-			e.MarkDirty(p) // over the budget
+			p.LayoutData().cache.clear() // over the budget
+			e.markParentDirty(p)
 			return
 		}
 		n = p
@@ -180,12 +190,7 @@ func (e *Engine) checkable(n Node) bool {
 func (e *Engine) sameResults(n Node, budget *int) (same, checked bool) {
 	d := n.LayoutData()
 	c := &d.cache
-	runs := 1
-	for i := range c.used {
-		if c.used[i] {
-			runs++
-		}
-	}
+	runs := 1 + bits.OnesCount16(c.used)
 	if *budget -= runs * (1 + n.LayoutChildCount()); *budget < 0 {
 		return false, false
 	}
@@ -194,7 +199,7 @@ func (e *Engine) sameResults(n Node, budget *int) (same, checked bool) {
 	*c = cache{}
 	same = true
 	for i := range old.entries {
-		if !old.used[i] {
+		if !old.has(i) {
 			continue
 		}
 		en := &old.entries[i]
@@ -213,14 +218,19 @@ func (e *Engine) sameResults(n Node, budget *int) (same, checked bool) {
 	return same && out == old.final, true
 }
 
-// markParentDirty invalidates the ancestors of n up to and including the
-// nearest relayout boundary, which is queued for Compute.
+// markParentDirty invalidates the ancestors of n, whose results may have
+// changed, up to and including the nearest relayout boundary, which is
+// queued for Compute.
 func (e *Engine) markParentDirty(n Node) {
-	p := n.LayoutData().parent
+	c := n.LayoutData()
+	p := c.parent
 	for p != nil {
 		d := p.LayoutData()
+		d.childChanged(c, false)
 		cleared := d.cache.clear()
 		if d.boundary && d.parent != nil {
+			// What its parent uses of it does not change; if it does
+			// (its baseline), relayoutBoundaries goes on from here.
 			if !d.needLayout {
 				d.needLayout = true
 				e.pending = append(e.pending, p)
@@ -231,6 +241,6 @@ func (e *Engine) markParentDirty(n Node) {
 		if !cleared {
 			return
 		}
-		p = d.parent
+		c, p = d, d.parent
 	}
 }

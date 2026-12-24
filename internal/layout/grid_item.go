@@ -15,51 +15,89 @@ type gridChild struct {
 	index int // among all children: the placement order of equal items
 }
 
-// gridItem is an item during grid layout. Axes are absolute: horizontal is
-// the inline axis (columns), vertical the block axis (rows).
+// gridItem is an in-flow child of a grid container: its lines in the grid
+// and what the algorithm reads of its style again and again. It holds no
+// Node: a container keeps its items between layouts (gridState), and
+// nothing there may keep a removed child alive. Axes are absolute:
+// horizontal is the inline axis (columns), vertical the block axis (rows).
 type gridItem struct {
-	node  Node
-	st    *Style
-	order int
+	child int32 // the index among all the container's children
 
-	// col and row are the item's lines (origin-zero); colIdx and rowIdx
-	// the same lines as track vector indexes.
-	col, row       lineSpan
-	colIdx, rowIdx lineSpan
+	// col and row are the item's lines, as indexes in the track vectors.
+	col, row trackSpan
 
 	// alignSelf and justifySelf are the item's alignment, the container's
 	// align-items and justify-items when auto; when both are normal,
 	// stretch, or start for an image.
 	alignSelf, justifySelf Align
 
-	// baseline is the first baseline (from the top of the margin box) of
-	// an item taking part in baseline alignment; baselineShim the extra
-	// top margin that aligns it.
-	baseline     opt
-	baselineShim float32
-
-	crossesFlex, crossesIntrinsic [2]bool // per axis
-
-	// Caches of one run of the track sizing algorithm, per axis.
-	area                            optSize
-	hasArea                         bool
-	minContent, minimum, maxContent [2]opt
-
-	// Final position and height, for the container's baseline.
-	y, height float32
+	flags gridFlags
 }
 
-func newGridItem(c gridChild, col, row lineSpan, alignItems, justifyItems Align) gridItem {
-	a := c.st.AlignSelf
+// trackSpan is a pair of lines as indexes in a track vector (lines at even
+// indexes, at most 2 x 2 x maxGridTracks).
+type trackSpan struct{ start, end uint16 }
+
+// gridFlags are flags of a gridItem. The first three have one bit per axis
+// (itemScrolls << vertical).
+type gridFlags uint16
+
+const (
+	itemScrolls   gridFlags = 1 << 0 // a scroll container
+	itemFlexible  gridFlags = 1 << 2 // crosses a flexible track
+	itemIntrinsic gridFlags = 1 << 4 // crosses an intrinsic track
+
+	itemBaseline gridFlags = 1 << 6 // takes part in baseline alignment
+	itemPlaced   gridFlags = 1 << 7 // has a placement of its own (gridPlaced)
+
+	// itemChanged and itemRestyled: the item is in gridState.changed, for
+	// its results or for its style too.
+	itemChanged  gridFlags = 1 << 8
+	itemRestyled gridFlags = 1 << 9
+	// itemMoved: the item is in gridState.moved: it has to be laid out in
+	// its grid area again, wherever that is.
+	itemMoved gridFlags = 1 << 10
+
+	// itemEscapes and itemEscapesFixed: its subtree has absolutely
+	// positioned or fixed boxes that an ancestor of the container places.
+	itemEscapes      gridFlags = 1 << 11
+	itemEscapesFixed gridFlags = 1 << 12
+)
+
+// is reports a flag of axis a.
+func (it *gridItem) is(f gridFlags, a axis) bool { return it.flags&(f<<a) != 0 }
+
+func (it *gridItem) lines(a axis) trackSpan {
+	if a == horizontal {
+		return it.col
+	}
+	return it.row
+}
+
+// spanned returns the tracks (and inner gutters) the item spans in axis a.
+func (it *gridItem) spanned(a axis, tracks []gridTrack) []gridTrack {
+	l := it.lines(a)
+	return tracks[l.start+1 : l.end]
+}
+
+// span returns the number of tracks the item spans in axis a.
+func (it *gridItem) span(a axis) int {
+	l := it.lines(a)
+	return int(l.end-l.start) / 2
+}
+
+// setStyle sets what the item takes from its style st.
+func (it *gridItem) setStyle(st *Style, alignItems, justifyItems Align) {
+	a := st.AlignSelf
 	if a == AlignNormal {
 		a = alignItems
 	}
-	j := c.st.JustifySelf
+	j := st.JustifySelf
 	if j == AlignNormal {
 		j = justifyItems
 	}
 	normal := AlignStretch
-	if c.st.Replaced {
+	if st.Replaced {
 		normal = AlignStart // an image is not stretched (selfAlignment)
 	}
 	if a == AlignNormal {
@@ -68,62 +106,39 @@ func newGridItem(c gridChild, col, row lineSpan, alignItems, justifyItems Align)
 	if j == AlignNormal {
 		j = normal
 	}
-	return gridItem{node: c.node, st: c.st, order: c.index, col: col, row: row, alignSelf: a, justifySelf: j}
-}
-
-func (it *gridItem) lines(a axis) lineSpan {
-	if a == horizontal {
-		return it.col
+	it.alignSelf, it.justifySelf = a, j
+	it.flags &^= itemScrolls<<horizontal | itemScrolls<<vertical | itemBaseline
+	if st.OverflowX.isScrollContainer() {
+		it.flags |= itemScrolls << horizontal
 	}
-	return it.row
-}
-
-func (it *gridItem) indexes(a axis) lineSpan {
-	if a == horizontal {
-		return it.colIdx
+	if st.OverflowY.isScrollContainer() {
+		it.flags |= itemScrolls << vertical
 	}
-	return it.rowIdx
-}
-
-// trackRange returns the track vector range of the tracks (and inner
-// gutters) the item spans in axis a.
-func (it *gridItem) trackRange(a axis) (int, int) {
-	ix := it.indexes(a)
-	return ix.start + 1, ix.end
-}
-
-func (it *gridItem) spanned(a axis, tracks []gridTrack) []gridTrack {
-	s, e := it.trackRange(a)
-	return tracks[s:e]
-}
-
-func (it *gridItem) span(a axis) int { return it.lines(a).span() }
-
-func overflowIn(st *Style, a axis) Overflow {
-	if a == horizontal {
-		return st.OverflowX
+	// Baseline alignment: align-self baseline, no auto block margin, and a
+	// block size that does not depend on its rows (CSS Grid 1 section
+	// 11.5, CSS Align 3 section 9.3).
+	cyclic := st.Height.Unit == UnitPercent || st.Height.Unit == UnitCalc
+	cyclic = cyclic && (it.is(itemIntrinsic, vertical) || it.is(itemFlexible, vertical))
+	if a.keyword() == AlignBaseline && !st.Margin.Top.isAutoMargin() && !st.Margin.Bottom.isAutoMargin() && !cyclic {
+		it.flags |= itemBaseline
 	}
-	return st.OverflowY
 }
 
-func (it *gridItem) scrollsIn(a axis) bool { return overflowIn(it.st, a).isScrollContainer() }
-
-// participatesInBaseline reports whether the item takes part in baseline
-// alignment: align-self baseline, no auto block margin, and a block size
-// that does not depend on its rows (CSS Grid 1 section 11.5, CSS Align 3
-// section 9.3).
-func (it *gridItem) participatesInBaseline() bool {
-	cyclic := it.st.Height.Unit == UnitPercent || it.st.Height.Unit == UnitCalc
-	cyclic = cyclic && (it.crossesIntrinsic[vertical] || it.crossesFlex[vertical])
-	return it.alignSelf.keyword() == AlignBaseline && !it.st.Margin.Top.isAutoMargin() && !it.st.Margin.Bottom.isAutoMargin() && !cyclic
+// gridBox is an item while it is measured: its node, its style, and its
+// alignment and baseline shim (the extra top margin that aligns its
+// baseline).
+type gridBox struct {
+	node                   Node
+	st                     *Style
+	alignSelf, justifySelf Align
+	shim                   float32
 }
 
 // spannedTrackLimit returns the sum of the fixed max sizing functions
-// (fit-content arguments included) of the spanned tracks, if all have one:
-// the limit of an item's limited contributions.
-func (it *gridItem) spannedTrackLimit(a axis, tracks []gridTrack, basis opt) opt {
+// (fit-content arguments included) of the spanned tracks sp, if all have
+// one: the limit of an item's limited contributions.
+func spannedTrackLimit(sp []gridTrack, basis opt) opt {
 	var sum float32
-	sp := it.spanned(a, tracks)
 	for i := range sp {
 		v := sp[i].max.definiteLimit(basis)
 		if !v.ok {
@@ -136,9 +151,8 @@ func (it *gridItem) spannedTrackLimit(a axis, tracks []gridTrack, basis opt) opt
 
 // spannedFixedTrackLimit is spannedTrackLimit without fit-content
 // arguments: the clamp of the automatic minimum contribution.
-func (it *gridItem) spannedFixedTrackLimit(a axis, tracks []gridTrack, basis opt) opt {
+func spannedFixedTrackLimit(sp []gridTrack, basis opt) opt {
 	var sum float32
-	sp := it.spanned(a, tracks)
 	for i := range sp {
 		v := sp[i].max.definite(basis)
 		if !v.ok {
@@ -152,18 +166,18 @@ func (it *gridItem) spannedFixedTrackLimit(a axis, tracks []gridTrack, basis opt
 // margins returns the item's margin sums for size contributions: auto
 // margins are 0, horizontal percentages are 0 (they would be cyclic),
 // vertical ones resolve against width; the baseline shim adds to the top.
-func (it *gridItem) margins(width opt) size {
+func (it *gridBox) margins(width opt) size {
 	m := it.st.Margin
 	return size{
 		w: m.Left.resolveOrZero(some(0)) + m.Right.resolveOrZero(some(0)),
-		h: m.Top.resolveOrZero(width) + it.baselineShim + m.Bottom.resolveOrZero(width),
+		h: m.Top.resolveOrZero(width) + it.shim + m.Bottom.resolveOrZero(width),
 	}
 }
 
 // knownDimensions returns the known dimensions passed when measuring the
 // item: its size styles, the stretched size of the grid area where it
 // stretches, clamped by its min and max sizes.
-func (e *Engine) knownDimensions(it *gridItem, area optSize) optSize {
+func (e *Engine) knownDimensions(it *gridBox, area optSize) optSize {
 	st := it.st
 	margins := it.margins(area.w)
 	if st.Replaced {
@@ -214,43 +228,10 @@ func gridReplacedAxes(st *Style, avail optSize, justify, align Align) (x, y repl
 		replacedAxis{avail: avail.h.maxF(0), stretch: align.keyword() == AlignStretch && !m.Top.isAutoMargin() && !m.Bottom.isAutoMargin()}
 }
 
-// gridAreaSize returns the size of the item's grid area as far as it is
-// known while sizing axis a: in a, the sum of the spanned tracks if they
-// all have a fixed size (min = max); in the other axis, the estimated
-// sizes of the spanned tracks plus their content alignment adjustment.
-func (it *gridItem) gridAreaSize(a axis, tracks, other []gridTrack, inner optSize, estimate func(*gridTrack, opt) opt) optSize {
-	sum := func(ts []gridTrack, f func(*gridTrack) opt) opt {
-		var s float32
-		for i := range ts {
-			v := f(&ts[i])
-			if !v.ok {
-				return none
-			}
-			s += v.v
-		}
-		return some(s)
-	}
-	basis := inner.get(a)
-	inAxis := sum(it.spanned(a, tracks), func(t *gridTrack) opt {
-		mn, mx := t.min.definite(basis), t.max.definite(basis)
-		if mn.ok && mx.ok && mn.v == mx.v {
-			return some(t.base)
-		}
-		return none
-	})
-	ob := inner.get(otherAxis(a))
-	inOther := sum(it.spanned(otherAxis(a), other), func(t *gridTrack) opt {
-		return estimate(t, ob).addF(t.alignAdj)
-	})
-	var s optSize
-	s.set(a, inAxis)
-	s.set(otherAxis(a), inOther)
-	return s
-}
-
-// measure measures the item's size in axis a under the given available
-// space (none: the min-content or max-content constraint of space).
-func (e *Engine) measureGridItem(n Node, it *gridItem, a axis, area, avail optSize, space AvailableSpace) float32 {
+// measureGridItem measures the item's size in axis a under the given
+// available space (none: the min-content or max-content constraint of
+// space).
+func (e *Engine) measureGridItem(n Node, it *gridBox, a axis, area, avail optSize, space AvailableSpace) float32 {
 	as := availSize{space, space}
 	if avail.w.ok {
 		as.w = DefiniteSpace(avail.w.v)
@@ -272,13 +253,13 @@ func (e *Engine) measureGridItem(n Node, it *gridItem, a axis, area, avail optSi
 
 // inlinePB returns the item's horizontal padding and border for size
 // contributions, percentages as 0.
-func (it *gridItem) inlinePB() float32 {
+func (it *gridBox) inlinePB() float32 {
 	return it.st.Padding.resolveOrZero(none).hsum() + it.st.Border.resolveOrZero(none).hsum()
 }
 
 // keywordAdjustedAvail replaces the available space of an axis whose size
 // is a sizing keyword measured under a constraint.
-func (it *gridItem) keywordAdjustedAvail(area optSize, as availSize) availSize {
+func (it *gridBox) keywordAdjustedAvail(area optSize, as availSize) availSize {
 	st := it.st
 	if !st.Width.isSizingKeyword() && !st.Height.isSizingKeyword() {
 		return as
@@ -295,80 +276,6 @@ func (it *gridItem) keywordAdjustedAvail(area optSize, as availSize) availSize {
 		}
 	}
 	return as
-}
-
-// minimumContribution returns the item's minimum contribution in axis a
-// (CSS Grid 1 section 6.6): its preferred size, else its min size, else 0
-// for a scroll container, else its automatic minimum size.
-func (e *Engine) minimumContribution(n Node, it *gridItem, a axis, tracks []gridTrack, area, inner optSize) float32 {
-	st := it.st
-	ratio := st.aspectRatio()
-	if st.Replaced {
-		ratio = none // its size is its content's (knownDimensions)
-	}
-	sz, minSize, maxSize := e.ratioSizes(it.node, st, area)
-	if v := sz.applyAspectRatioClamped(ratio, minSize, maxSize).get(a); v.ok {
-		if a == horizontal {
-			return st.contribution(v.v, it.inlinePB(), MinContentConstraint)
-		}
-		return v.v
-	}
-	// The min size of the other axis does not transfer through the aspect
-	// ratio here: an auto min size is the automatic minimum (Chromium;
-	// Taffy transfers it). A percentage min size of an indefinite area
-	// counts as 0 (its length part for a calc()), not as auto (CSS Sizing 3
-	// section 5.2.1, as for flex items since ADR-157; Chromium, ADR-268).
-	minStyle := st.minSize().w
-	if a == vertical {
-		minStyle = st.minSize().h
-	}
-	if v := minStyle.resolveSize(area.get(a)); v.ok {
-		return v.v
-	}
-	if v := minStyle.resolveSize(some(0)); v.ok {
-		return v.v
-	}
-	if it.scrollsIn(a) {
-		return 0
-	}
-	// The content-based minimum applies when the item spans a track with
-	// an auto min sizing function and, spanning several tracks, none is
-	// flexible.
-	sp := it.spanned(a, tracks)
-	autoMin, flexible := false, false
-	for i := range sp {
-		autoMin = autoMin || sp[i].min.kind == tfAuto
-		flexible = flexible || sp[i].isFlexible()
-	}
-	if !autoMin || (len(sp) > 1 && flexible) {
-		return 0
-	}
-	c := e.minContentContribution(n, it, a, area, area)
-	// The content-based minimum is clamped by the fixed max sizing
-	// functions of the spanned tracks.
-	return fminOpt(c, it.spannedFixedTrackLimit(a, tracks, inner.get(a)))
-}
-
-// minContentContribution returns the item's min-content size in axis a
-// (cached for the current track sizing run).
-func (e *Engine) minContentContribution(n Node, it *gridItem, a axis, area, avail optSize) float32 {
-	if v := it.minContent[a]; v.ok {
-		return v.v
-	}
-	v := e.measureGridItem(n, it, a, area, avail, MinContentConstraint)
-	it.minContent[a] = some(v)
-	return v
-}
-
-// maxContentContribution returns the item's max-content size in axis a
-// (cached for the current track sizing run).
-func (e *Engine) maxContentContribution(n Node, it *gridItem, a axis, area, avail optSize) float32 {
-	if v := it.maxContent[a]; v.ok {
-		return v.v
-	}
-	v := e.measureGridItem(n, it, a, area, avail, MaxContentConstraint)
-	it.maxContent[a] = some(v)
-	return v
 }
 
 // optSize helpers by axis.

@@ -25,7 +25,11 @@ func fixedContainer(st *Style, root bool) bool { return st.ContainingBlock || ro
 // containing block, or reports them in out.escapesFixed.
 func (e *Engine) fixedPass(n Node, st *Style, in input, out output) output {
 	found := false
-	for i, count := 0, n.LayoutChildCount(); i < count && !found; i++ {
+	count := n.LayoutChildCount()
+	if m := n.LayoutData().grid; m != nil {
+		found, count = m.hasFixed(n), 0
+	}
+	for i := 0; i < count && !found; i++ {
 		ch := n.LayoutChild(i)
 		cst := ch.LayoutStyle()
 		if cst.Display == DisplayNone {

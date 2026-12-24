@@ -9,37 +9,51 @@ import (
 	"slices"
 )
 
-// trackEstimate estimates the size of a track of the other axis while
-// items are measured: the max sizing function's fixed value in the first
-// column pass, the base size afterwards.
-type trackEstimate func(t *gridTrack, basis opt) opt
-
-func estimateFromMax(t *gridTrack, basis opt) opt { return t.max.definite(basis) }
-func estimateFromBase(t *gridTrack, _ opt) opt    { return some(t.base) }
-
 // trackSizer holds one run of the track sizing algorithm (CSS Grid 1
 // section 11.3) in axis a.
 type trackSizer struct {
-	e        *Engine
-	n        Node
-	a        axis
-	tracks   []gridTrack // the axis being sized
-	other    []gridTrack
-	items    []gridItem
-	inner    optSize // the container's inner size, where known
-	estimate trackEstimate
+	e      *Engine
+	n      Node
+	m      *gridState
+	a      axis
+	tracks []gridTrack // the axis being sized
+	other  []gridTrack
+	inner  optSize // the container's inner size, where known
+
+	// minSize and maxSize are the container's inner min and max sizes in a;
+	// align and otherAlign the content alignment of a and of the other axis
+	// (normal resolved to stretch).
+	minSize, maxSize  opt
+	align, otherAlign Align
+	avail             AvailableSpace
+
+	// fromMax estimates the tracks of the other axis, which size the area
+	// that the items are measured in, by the fixed values of their max
+	// sizing functions (the first column pass, before the rows are sized)
+	// and not by their base sizes.
+	fromMax bool
+
+	// c holds the contributions of the items, set where they are kept
+	// between runs; again is the state of Taffy's second passes, whose
+	// contributions are measured once and not checked again.
+	c     []gridContrib
+	set   *gridSizes
+	again *gridAgain
+
+	// order is the order to go through the items in, by increasing span
+	// and the ones that cross a flexible track last (nil: tree order).
+	order []int32
 }
 
-// sizeTracks runs the track sizing algorithm in axis a (Taffy's
-// track_sizing_algorithm). minSize and maxSize are the container's inner
-// min and max sizes in a; align and otherAlign the content alignment of a
-// and of the other axis (normal resolved to stretch).
-func (e *Engine) sizeTracks(n Node, a axis, minSize, maxSize opt, align, otherAlign Align, avail availSize, inner optSize,
-	tracks, other []gridTrack, items []gridItem, estimate trackEstimate, hasBaseline bool) {
-	ts := &trackSizer{e: e, n: n, a: a, tracks: tracks, other: other, items: items, inner: inner, estimate: estimate}
+// run runs the track sizing algorithm (Taffy's track_sizing_algorithm). It
+// reports false if every track has a fixed size, so that no item was
+// looked at. keyed says that the contributions in set are those of the
+// areas that the items have now.
+func (ts *trackSizer) run(keyed bool) bool {
+	tracks, a := ts.tracks, ts.a
 
 	// 11.4 Initialize track sizes.
-	basis := inner.get(a).or(minSize)
+	basis := ts.inner.get(a).or(ts.minSize)
 	for i := range tracks {
 		t := &tracks[i]
 		t.base = t.min.definite(basis).or0()
@@ -50,7 +64,7 @@ func (e *Engine) sizeTracks(n Node, a axis, minSize, maxSize opt, align, otherAl
 	}
 
 	// 11.5.1 Shim baseline-aligned items.
-	if hasBaseline {
+	if a == horizontal && ts.m.baseline {
 		ts.resolveBaselines()
 	}
 
@@ -64,49 +78,60 @@ func (e *Engine) sizeTracks(n Node, a axis, minSize, maxSize opt, align, otherAl
 		}
 	}
 	if final {
-		return
+		return false
 	}
 
 	// The content alignment of the other axis spaces its tracks, which
 	// items measured in this axis see as extra size.
-	adj := gutterAlignmentAdjustment(otherAlign, inner.get(otherAxis(a)), estimate, other)
-	if len(other) > 3 {
-		for i := 2; i < len(other); i += 2 {
-			other[i].alignAdj = adj
-		}
+	setAlignAdj(ts.other, gutterAlignmentAdjustment(ts.otherAlign, ts.inner.get(otherAxis(a)), ts.fromMax, ts.other))
+
+	switch {
+	case ts.again != nil:
+		ts.again.prepare(ts)
+	case !keyed:
+		ts.key()
 	}
 
 	// 11.5 Resolve intrinsic track sizes.
-	ts.resolveIntrinsic(avail.get(a))
+	ts.resolveIntrinsic()
 
 	// 11.6 Maximize tracks.
-	maximizeTracks(tracks, inner.get(a), avail.get(a))
+	maximizeTracks(tracks, ts.inner.get(a), ts.avail)
 
 	// The last two steps only expand into space from the container's own
 	// size, not into any available space.
 	var expansion AvailableSpace
 	switch {
-	case inner.get(a).ok:
-		expansion = DefiniteSpace(inner.get(a).v)
-	case avail.get(a).Kind == MinContentSpace:
+	case ts.inner.get(a).ok:
+		expansion = DefiniteSpace(ts.inner.get(a).v)
+	case ts.avail.Kind == MinContentSpace:
 		expansion = MinContentConstraint
 	default:
 		expansion = MaxContentConstraint
 	}
 
 	// 11.7 Expand flexible tracks.
-	ts.expandFlexible(minSize, maxSize, expansion)
+	ts.expandFlexible(expansion)
 
 	// 11.8 Stretch auto tracks.
-	if align.keyword() == AlignStretch {
-		stretchAutoTracks(tracks, minSize, expansion)
+	if ts.align.keyword() == AlignStretch {
+		stretchAutoTracks(tracks, ts.minSize, expansion)
+	}
+	return true
+}
+
+// setAlignAdj gives the inner gutters of an axis their content alignment
+// adjustment.
+func setAlignAdj(tracks []gridTrack, adj float32) {
+	for i := 2; i < len(tracks)-1; i += 2 {
+		tracks[i].alignAdj = adj
 	}
 }
 
 // gutterAlignmentAdjustment returns the space that the content alignment
 // of an axis adds to each inner gutter, when the container's size and the
 // tracks' sizes are known (Taffy's compute_alignment_gutter_adjustment).
-func gutterAlignmentAdjustment(align Align, size opt, estimate trackEstimate, tracks []gridTrack) float32 {
+func gutterAlignmentAdjustment(align Align, size opt, fromMax bool, tracks []gridTrack) float32 {
 	if len(tracks) <= 1 {
 		return 0
 	}
@@ -127,7 +152,7 @@ func gutterAlignmentAdjustment(align Align, size opt, estimate trackEstimate, tr
 	}
 	var sum float32
 	for i := range tracks {
-		v := estimate(&tracks[i], size)
+		v := tracks[i].estimate(fromMax, size)
 		if !v.ok {
 			return 0
 		}
@@ -138,35 +163,43 @@ func gutterAlignmentAdjustment(align Align, size opt, estimate trackEstimate, tr
 	return float32(float32(free/float32(weighted)) * float32(innerW))
 }
 
+// estimate returns the size that a track counts with while items are
+// measured in the other axis (trackSizer.fromMax).
+func (t *gridTrack) estimate(fromMax bool, basis opt) opt {
+	if fromMax {
+		return t.max.definite(basis)
+	}
+	return some(t.base)
+}
+
 // resolveBaselines computes the baselines of the items taking part in
 // baseline alignment in each row and their shims (only rows have
 // baselines in Tela).
 func (ts *trackSizer) resolveBaselines() {
-	items := ts.items
-	other := otherAxis(ts.a)
-	ts.e.sortItems(items, func(a, b *gridItem) int { return a.lines(other).start - b.lines(other).start })
-	for i := 0; i < len(items); {
+	m := ts.m
+	// The items of a row share its first line, whatever their span.
+	order := make([]int32, 0, len(m.items))
+	for i := range m.items {
+		if m.items[i].flags&itemBaseline != 0 {
+			order = append(order, int32(i))
+		}
+	}
+	slices.SortStableFunc(order, func(a, b int32) int { return int(m.items[a].row.start) - int(m.items[b].row.start) })
+	m.shims = make([]float32, len(m.items))
+	baselines := make([]float32, len(order))
+	for i := 0; i < len(order); {
 		j := i + 1
-		for j < len(items) && items[j].lines(other).start == items[i].lines(other).start {
+		for j < len(order) && m.items[order[j]].row.start == m.items[order[i]].row.start {
 			j++
 		}
-		row := items[i:j]
+		row, bases := order[i:j], baselines[i:j]
 		i = j
-		count := 0
-		for k := range row {
-			if row[k].participatesInBaseline() {
-				count++
-			}
-		}
-		if count <= 1 {
+		if len(row) <= 1 {
 			continue
 		}
 		maxBase := float32(math.Inf(-1))
-		for k := range row {
-			it := &row[k]
-			if !it.participatesInBaseline() {
-				continue
-			}
+		for k, item := range row {
+			it := ts.box(int(item))
 			out := ts.e.child(ts.n, it.node, input{
 				run: performLayout, sizing: inherentSize, axis: axisBoth,
 				knownDefinite: boolSize{true, true}, parent: ts.inner,
@@ -177,77 +210,166 @@ func (ts *trackSizer) resolveBaselines() {
 			if it.st.OverflowY.isScrollContainer() {
 				b = fmax(fmin(b, h), 0)
 			}
-			it.baseline = some(b + it.st.Margin.Top.resolveOrZero(ts.inner.w))
-			maxBase = fmax(maxBase, it.baseline.v)
+			bases[k] = b + it.st.Margin.Top.resolveOrZero(ts.inner.w)
+			maxBase = fmax(maxBase, bases[k])
 		}
-		for k := range row {
-			if it := &row[k]; it.participatesInBaseline() {
-				it.baselineShim = maxBase - it.baseline.or0()
-			}
+		for k, item := range row {
+			m.shims[item] = maxBase - bases[k]
 		}
 	}
 }
 
-// sortItems sorts items stably by cmp, as sort.SliceStable would. A
-// gridItem is large, and the swaps of sorting the items themselves were
-// most of the layout time of a grid of thousands of items: the indexes are
-// sorted, the items moved once, and items already in order not at all.
-func (e *Engine) sortItems(items []gridItem, cmp func(a, b *gridItem) int) {
-	sorted := true
-	for i := 1; i < len(items) && sorted; i++ {
-		sorted = cmp(&items[i-1], &items[i]) <= 0
+// Contributions with margins (Taffy's IntrinsicSizeMeasurer). A
+// contribution is measured the first time it is asked for.
+
+func (ts *trackSizer) minContent(i int) float32 {
+	c := &ts.c[i]
+	if v := c.minContent; v == v {
+		return v + c.margin
 	}
-	if sorted {
-		return
-	}
-	idx := slices.Grow(e.gridIdx[:0], len(items))[:len(items)]
-	for i := range idx {
-		idx[i] = int32(i)
-	}
-	slices.SortStableFunc(idx, func(a, b int32) int { return cmp(&items[a], &items[b]) })
-	tmp := slices.Grow(e.gridTmp[:0], len(items))[:len(items)]
-	for i, j := range idx {
-		tmp[i] = items[j]
-	}
-	copy(items, tmp)
-	clear(tmp) // no node outlives its layout here
-	e.gridIdx, e.gridTmp = idx[:0], tmp[:0]
+	return ts.measure(i, MinContentConstraint) + c.margin
 }
 
-// Contributions with margins (Taffy's IntrinsicSizeMeasurer).
-
-func (ts *trackSizer) area(it *gridItem) optSize {
-	if !it.hasArea {
-		it.area = it.gridAreaSize(ts.a, ts.tracks, ts.other, ts.inner, ts.estimate)
-		it.hasArea = true
+func (ts *trackSizer) maxContent(i int) float32 {
+	c := &ts.c[i]
+	if v := c.maxContent; v == v {
+		return v + c.margin
 	}
-	return it.area
+	return ts.measure(i, MaxContentConstraint) + c.margin
 }
 
-func (ts *trackSizer) minContent(it *gridItem) float32 {
-	area := ts.area(it)
+func (ts *trackSizer) minimum(i int) float32 {
+	c := &ts.c[i]
+	if v := c.minimum; v == v {
+		return v + c.margin
+	}
+	return ts.measureMinimum(i) + c.margin
+}
+
+// box returns item i to be measured.
+func (ts *trackSizer) box(i int) gridBox { return ts.m.box(ts.n, i) }
+
+// area returns the size of the grid area of item i as far as it is known
+// while sizing axis a: in a, the sum of the spanned tracks if they all have
+// a fixed size (min = max); in the other axis, the estimated sizes of the
+// spanned tracks plus their content alignment adjustment.
+func (ts *trackSizer) area(i int) optSize {
+	if ts.again != nil {
+		return ts.again.areas[i].size
+	}
+	return ts.knownArea(i)
+}
+
+func (ts *trackSizer) knownArea(i int) optSize {
+	it := &ts.m.items[i]
+	basis := ts.inner.get(ts.a)
+	in := some(0)
+	for sp, k := it.spanned(ts.a, ts.tracks), 0; k < len(sp); k++ {
+		t := &sp[k]
+		mn, mx := t.min.definite(basis), t.max.definite(basis)
+		if !mn.ok || !mx.ok || mn.v != mx.v {
+			in = none
+			break
+		}
+		in.v += t.base
+	}
+	var s optSize
+	s.set(ts.a, in)
+	s.set(otherAxis(ts.a), ts.otherSize(it))
+	return s
+}
+
+// otherSize is area in the other axis.
+func (ts *trackSizer) otherSize(it *gridItem) opt {
+	sum := some(0)
+	basis := ts.inner.get(otherAxis(ts.a))
+	for sp, k := it.spanned(otherAxis(ts.a), ts.other), 0; k < len(sp); k++ {
+		v := sp[k].estimate(ts.fromMax, basis)
+		if !v.ok {
+			return none
+		}
+		sum.v += v.v + sp[k].alignAdj
+	}
+	return sum
+}
+
+// measure measures the min-content or max-content contribution of item i
+// (without its margins).
+func (ts *trackSizer) measure(i int, space AvailableSpace) float32 {
+	it, area := ts.box(i), ts.area(i)
 	avail := area
 	avail.set(ts.a, none)
-	return ts.e.minContentContribution(ts.n, it, ts.a, area, avail) + it.margins(avail.w).get(ts.a)
-}
-
-func (ts *trackSizer) maxContent(it *gridItem) float32 {
-	area := ts.area(it)
-	avail := area
-	avail.set(ts.a, none)
-	return ts.e.maxContentContribution(ts.n, it, ts.a, area, avail) + it.margins(avail.w).get(ts.a)
-}
-
-func (ts *trackSizer) minimum(it *gridItem) float32 {
-	area := ts.area(it)
-	avail := area
-	avail.set(ts.a, none)
-	v := it.minimum[ts.a]
-	if !v.ok {
-		v = some(ts.e.minimumContribution(ts.n, it, ts.a, ts.tracks, area, ts.inner))
-		it.minimum[ts.a] = v
+	v := ts.e.measureGridItem(ts.n, &it, ts.a, area, avail, space)
+	if space.Kind == MinContentSpace {
+		ts.c[i].minContent = v
+	} else {
+		ts.c[i].maxContent = v
 	}
-	return v.v + it.margins(avail.w).get(ts.a)
+	return v
+}
+
+// measureMinimum measures the minimum contribution of item i (CSS Grid 1
+// section 6.6): its preferred size, else its min size, else 0 for a scroll
+// container, else its automatic minimum size.
+func (ts *trackSizer) measureMinimum(i int) float32 {
+	it, area := ts.box(i), ts.area(i)
+	v := ts.minimumOf(i, &it, area)
+	ts.c[i].minimum = v
+	return v
+}
+
+func (ts *trackSizer) minimumOf(i int, it *gridBox, area optSize) float32 {
+	st, a := it.st, ts.a
+	ratio := st.aspectRatio()
+	if st.Replaced {
+		ratio = none // its size is its content's (knownDimensions)
+	}
+	sz, minSize, maxSize := ts.e.ratioSizes(it.node, st, area)
+	if v := sz.applyAspectRatioClamped(ratio, minSize, maxSize).get(a); v.ok {
+		if a == horizontal {
+			return st.contribution(v.v, it.inlinePB(), MinContentConstraint)
+		}
+		return v.v
+	}
+	// The min size of the other axis does not transfer through the aspect
+	// ratio here: an auto min size is the automatic minimum (Chromium;
+	// Taffy transfers it). A percentage min size of an indefinite area
+	// counts as 0 (its length part for a calc()), not as auto (CSS Sizing 3
+	// section 5.2.1, as for flex items since ADR-157; Chromium, ADR-268).
+	minStyle := st.minSize().w
+	if a == vertical {
+		minStyle = st.minSize().h
+	}
+	if v := minStyle.resolveSize(area.get(a)); v.ok {
+		return v.v
+	}
+	if v := minStyle.resolveSize(some(0)); v.ok {
+		return v.v
+	}
+	if ts.m.items[i].is(itemScrolls, a) {
+		return 0
+	}
+	// The content-based minimum applies when the item spans a track with
+	// an auto min sizing function and, spanning several tracks, none is
+	// flexible.
+	sp := ts.m.items[i].spanned(a, ts.tracks)
+	autoMin, flexible := false, false
+	for k := range sp {
+		autoMin = autoMin || sp[k].min.kind == tfAuto
+		flexible = flexible || sp[k].isFlexible()
+	}
+	if !autoMin || (len(sp) > 1 && flexible) {
+		return 0
+	}
+	// A track with an auto min is not a fixed one: the area is not known
+	// in a, as min-content contributions are measured.
+	c := ts.c[i].minContent
+	if c != c {
+		c = ts.measure(i, MinContentConstraint)
+	}
+	// The content-based minimum is clamped by the fixed max sizing
+	// functions of the spanned tracks.
+	return fminOpt(c, spannedFixedTrackLimit(sp, ts.inner.get(a)))
 }
 
 // distribution says whether minimum or maximum contributions are being
@@ -260,59 +382,53 @@ const (
 )
 
 // resolveIntrinsic resolves the intrinsic track sizes (11.5).
-func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
+func (ts *trackSizer) resolveIntrinsic() {
 	a := ts.a
 	tracks := ts.tracks
-	items := ts.items
+	items := ts.m.items
 	basis := ts.inner.get(a)
+	at := func(k int) int {
+		if ts.order == nil {
+			return k
+		}
+		return int(ts.order[k])
+	}
 
 	// Items are processed by increasing span, the ones crossing flexible
-	// tracks last, all together.
-	ts.e.sortItems(items, func(x, y *gridItem) int {
-		fx, fy := x.crossesFlex[a], y.crossesFlex[a]
-		if fx != fy {
-			if fy {
-				return -1
-			}
-			return 1
-		}
-		if sx, sy := x.span(a), y.span(a); sx != sy {
-			return sx - sy
-		}
-		return x.lines(a).start - y.lines(a).start
-	})
-
-	constrained := avail.Kind != Definite
+	// tracks last, all together. The order inside a batch does not matter:
+	// a track takes the largest of what its items ask for.
+	constrained := ts.avail.Kind != Definite
 	for off := 0; off < len(items); {
-		span := items[off].span(a)
-		isFlex := items[off].crossesFlex[a]
+		span := items[at(off)].span(a)
+		isFlex := items[at(off)].is(itemFlexible, a)
 		end := len(items)
-		if !isFlex {
+		if !isFlex && ts.order != nil {
 			for k := off; k < len(items); k++ {
-				if items[k].crossesFlex[a] || items[k].span(a) > span {
+				if it := &items[at(k)]; it.is(itemFlexible, a) || it.span(a) > span {
 					end = k
 					break
 				}
 			}
 		}
-		batch := items[off:end]
+		lo, hi := off, end
 		off = end
 
 		if !isFlex && span == 1 {
-			ts.sizeSingleSpan(batch, constrained)
+			ts.sizeSingleSpan(lo, hi, constrained)
 			continue
 		}
 
 		// 1. Intrinsic minimums.
-		for k := range batch {
-			it := &batch[k]
-			if !it.crossesIntrinsic[a] {
+		for k := lo; k < hi; k++ {
+			i := at(k)
+			it := &items[i]
+			if !it.is(itemIntrinsic, a) {
 				continue
 			}
 			var space float32
-			if constrained && !it.scrollsIn(a) {
-				minimum := ts.minimum(it)
-				limited := fmax(fminOpt(ts.minContent(it), it.spannedTrackLimit(a, tracks, basis)), minimum)
+			if constrained && !it.is(itemScrolls, a) {
+				minimum := ts.minimum(i)
+				limited := fmax(fminOpt(ts.minContent(i), spannedTrackLimit(it.spanned(a, tracks), basis)), minimum)
 				if isFlex {
 					// Items crossing flexible tracks give them the content
 					// beyond the inflexible tracks in proportion to the
@@ -324,7 +440,7 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 					space = limited
 				}
 			} else {
-				space = ts.minimum(it)
+				space = ts.minimum(i)
 			}
 			if space > 0 {
 				affected := func(t *gridTrack) bool { return !t.min.definite(basis).ok }
@@ -335,9 +451,10 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 
 		// 2. Content-based minimums.
 		minOrMax := func(t *gridTrack) bool { return t.min.isMinOrMaxContent() }
-		for k := range batch {
-			it := &batch[k]
-			if space := ts.minContent(it); space > 0 {
+		for k := lo; k < hi; k++ {
+			i := at(k)
+			it := &items[i]
+			if space := ts.minContent(i); space > 0 {
 				distributeToBase(isFlex, space, it.spanned(a, tracks), minOrMax, ts.itemLimit(it), distMinimum, basis)
 			}
 		}
@@ -347,12 +464,12 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 		// with a max-content min take the space before auto ones (as in
 		// Chrome and Firefox).
 		maxContentMin := func(t *gridTrack) bool { return t.min.kind == tfMaxContent }
-		if avail.Kind == MaxContentSpace {
+		if ts.avail.Kind == MaxContentSpace {
 			autoMin := func(t *gridTrack) bool { return t.min.kind == tfAuto && t.max.kind != tfMinContent }
-			for k := range batch {
-				it := &batch[k]
-				space := fminOpt(ts.maxContent(it), it.spannedTrackLimit(a, tracks, basis))
-				sp := it.spanned(a, tracks)
+			for k := lo; k < hi; k++ {
+				i := at(k)
+				sp := items[i].spanned(a, tracks)
+				space := fminOpt(ts.maxContent(i), spannedTrackLimit(sp, basis))
 				if isFlex {
 					inflexible, scale := flexShare(sp)
 					space = inflexible + float32(fmax(space-inflexible, 0)*scale)
@@ -374,9 +491,10 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 		}
 
 		// In all cases, max-content mins take max-content contributions.
-		for k := range batch {
-			it := &batch[k]
-			if space := ts.maxContent(it); space > 0 {
+		for k := lo; k < hi; k++ {
+			i := at(k)
+			it := &items[i]
+			if space := ts.maxContent(i); space > 0 {
 				distributeToBase(isFlex, space, it.spanned(a, tracks), maxContentMin, func(t *gridTrack) float32 { return t.limit }, distMaximum, basis)
 			}
 		}
@@ -397,9 +515,10 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 
 		// 5. Intrinsic maximums.
 		intrinsicMax := func(t *gridTrack) bool { return !t.max.hasDefinite(basis) }
-		for k := range batch {
-			it := &batch[k]
-			if space := ts.minContent(it); space > 0 {
+		for k := lo; k < hi; k++ {
+			i := at(k)
+			it := &items[i]
+			if space := ts.minContent(i); space > 0 {
 				distributeToLimit(space, it.spanned(a, tracks), intrinsicMax, basis)
 			}
 		}
@@ -409,9 +528,10 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 		maxContentMax := func(t *gridTrack) bool {
 			return t.max.isMaxContentAlike() || (t.max.usesPercentage() && !basis.ok)
 		}
-		for k := range batch {
-			it := &batch[k]
-			if space := ts.maxContent(it); space > 0 {
+		for k := lo; k < hi; k++ {
+			i := at(k)
+			it := &items[i]
+			if space := ts.maxContent(i); space > 0 {
 				distributeToLimit(space, it.spanned(a, tracks), maxContentMax, basis)
 			}
 		}
@@ -431,7 +551,7 @@ func (ts *trackSizer) resolveIntrinsic(avail AvailableSpace) {
 // scroll container's is the fit-content limited growth limit.
 func (ts *trackSizer) itemLimit(it *gridItem) func(*gridTrack) float32 {
 	basis := ts.inner.get(ts.a)
-	if it.scrollsIn(ts.a) {
+	if it.is(itemScrolls, ts.a) {
 		return func(t *gridTrack) float32 { return t.fitContentLimitedGrowthLimit(basis) }
 	}
 	return func(t *gridTrack) float32 { return t.limit }
@@ -453,47 +573,50 @@ func flexShare(sp []gridTrack) (float32, float32) {
 
 // sizeSingleSpan sizes the tracks of items spanning one track and no
 // flexible track (11.5 step 2).
-func (ts *trackSizer) sizeSingleSpan(batch []gridItem, constrained bool) {
+// The items are those of order from lo to hi.
+func (ts *trackSizer) sizeSingleSpan(lo, hi int, constrained bool) {
 	a := ts.a
 	tracks := ts.tracks
 	basis := ts.inner.get(a)
-	for k := range batch {
-		it := &batch[k]
-		ti := it.indexes(a).start + 1
-		t := &tracks[ti]
+	for k := lo; k < hi; k++ {
+		i := k
+		if ts.order != nil {
+			i = int(ts.order[k])
+		}
+		it := &ts.m.items[i]
+		t := &tracks[it.lines(a).start+1]
 
 		base := t.base
 		switch t.min.kind {
 		case tfMinContent:
-			base = fmax(base, ts.minContent(it))
+			base = fmax(base, ts.minContent(i))
 		case tfMaxContent:
-			base = fmax(base, ts.maxContent(it))
+			base = fmax(base, ts.maxContent(i))
 		case tfFixed:
 			// A percentage of an indefinite container is min-content (as
 			// in Chrome).
 			if t.min.hasPct && !basis.ok {
-				base = fmax(base, ts.minContent(it))
+				base = fmax(base, ts.minContent(i))
 			}
 		case tfAuto:
 			// Under a min- or max-content constraint, the limited
 			// min-content contribution, except for scroll containers,
 			// whose automatic minimum (zero) wins (as in browsers).
 			var space float32
-			if constrained && !it.scrollsIn(a) {
-				minimum := ts.minimum(it)
-				space = fmax(fminOpt(ts.minContent(it), t.max.definiteLimit(basis)), minimum)
+			if constrained && !it.is(itemScrolls, a) {
+				minimum := ts.minimum(i)
+				space = fmax(fminOpt(ts.minContent(i), t.max.definiteLimit(basis)), minimum)
 			} else {
-				space = ts.minimum(it)
+				space = ts.minimum(i)
 			}
 			base = fmax(base, space)
 		}
 		var minContentLimit opt
-		if !it.scrollsIn(a) {
-			minContentLimit = some(ts.minContent(it))
+		if !it.is(itemScrolls, a) {
+			minContentLimit = some(ts.minContent(i))
 		}
-		maxContent := ts.maxContent(it)
-		minContent := ts.minContent(it)
-		t = &tracks[ti]
+		maxContent := ts.maxContent(i)
+		minContent := ts.minContent(i)
 		t.base = base
 
 		switch {
@@ -776,7 +899,7 @@ func maximizeTracks(tracks []gridTrack, basis opt, avail AvailableSpace) {
 
 // expandFlexible sizes the flexible tracks with the largest fr that does
 // not exceed the space (11.7).
-func (ts *trackSizer) expandFlexible(minSize, maxSize opt, space AvailableSpace) {
+func (ts *trackSizer) expandFlexible(space AvailableSpace) {
 	tracks := ts.tracks
 	var frac float32
 	switch space.Kind {
@@ -806,13 +929,13 @@ func (ts *trackSizer) expandFlexible(minSize, maxSize opt, space AvailableSpace)
 			a = fmax(a, v)
 		}
 		var b float32
-		for k := range ts.items {
-			it := &ts.items[k]
-			if !it.crossesFlex[ts.a] {
+		for i := range ts.m.items {
+			it := &ts.m.items[i]
+			if !it.is(itemFlexible, ts.a) {
 				continue
 			}
-			mc := ts.e.maxContentContribution(ts.n, it, ts.a, optSize{}, optSize{})
-			b = fmax(b, findFrSize(it.spanned(ts.a, tracks), mc))
+			// resolveIntrinsic has measured it.
+			b = fmax(b, findFrSize(it.spanned(ts.a, tracks), ts.c[i].maxContent))
 		}
 		frac = fmax(a, b)
 
@@ -828,10 +951,10 @@ func (ts *trackSizer) expandFlexible(minSize, maxSize opt, space AvailableSpace)
 			}
 		}
 		switch {
-		case hypothetical < minSize.or0():
-			frac = findFrSize(tracks, minSize.or0())
-		case hypothetical > maxSize.unwrapOr(inf):
-			frac = findFrSize(tracks, maxSize.v)
+		case hypothetical < ts.minSize.or0():
+			frac = findFrSize(tracks, ts.minSize.or0())
+		case hypothetical > ts.maxSize.unwrapOr(inf):
+			frac = findFrSize(tracks, ts.maxSize.v)
 		}
 	}
 	for i := range tracks {

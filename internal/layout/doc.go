@@ -82,6 +82,12 @@
 // changes keeps its items' layouts. CheckFull compares the layouts with a
 // fresh layout (core's TELA_CHECK_LAYOUT).
 //
+// A grid of many items also keeps what it worked out from them: where each
+// is placed, what it asks of its tracks and the sizes these got. When some
+// items change, only those are measured again. The tracks are sized again if
+// one asks for something else, and then only the items of the tracks that
+// moved are laid out (grid_state.go).
+//
 // A relayout boundary is a node whose size cannot depend on its content: a
 // fixed width and height in px and overflow other than visible or clip in
 // both axes (section 9's "explicit size and overflow other than visible";

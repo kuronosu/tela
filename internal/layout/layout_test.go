@@ -506,7 +506,7 @@ func TestHoistedAbsoluteInsideBoundary(t *testing.T) {
 func checkIncremental(t *testing.T, root *testNode) {
 	t.Helper()
 	fresh := cloneTree(root)
-	var e Engine
+	e := Engine{fresh: true}
 	e.Compute(fresh, root.data.last.avail.w, root.data.last.avail.h)
 	if msg := compareTrees(root, fresh, "root"); msg != "" {
 		t.Errorf("incremental layout differs from a fresh one: %s", msg)
@@ -682,25 +682,31 @@ func nodes(n *testNode) []*testNode {
 	return out
 }
 
-// TestIncrementalRandom mutates random trees and checks that incremental
-// layout always equals layout from scratch.
-func TestIncrementalRandom(t *testing.T) {
-	seed := uint64(1)
+// stress returns the random source of a test and how many iterations to run:
+// full, or short with -short. TELA_LAYOUT_SEED and TELA_LAYOUT_STRESS set the
+// seed and the iterations.
+func stress(t *testing.T, stream uint64, full, short int) (*rand.Rand, int) {
+	seed, iters := uint64(1), full
+	if testing.Short() {
+		iters = short
+	}
 	if s := os.Getenv("TELA_LAYOUT_SEED"); s != "" {
 		seed, _ = strconv.ParseUint(s, 10, 64)
-	}
-	rng := rand.New(rand.NewPCG(seed, 2))
-	iters := 300
-	if testing.Short() {
-		iters = 60
 	}
 	if s := os.Getenv("TELA_LAYOUT_STRESS"); s != "" {
 		iters, _ = strconv.Atoi(s)
 	}
+	return rand.New(rand.NewPCG(seed, stream)), iters
+}
+
+// TestIncrementalRandom mutates random trees and checks that incremental
+// layout always equals layout from scratch.
+func TestIncrementalRandom(t *testing.T) {
+	rng, iters := stress(t, 2, 300, 60)
 	for iter := 0; iter < iters; iter++ {
 		root := randomTree(rng, 4)
 		root.style.Position = PositionRelative
-		var e Engine
+		e := Engine{KeepGrids: iter%2 == 0}
 		w, h := float32(200+rng.IntN(400)), float32(300)
 		compute(&e, root, w, h)
 		checkIncremental(t, root)
