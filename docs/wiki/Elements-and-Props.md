@@ -53,10 +53,11 @@ func Greeting(name string) tela.Node {
 | [`P`](https://pkg.go.dev/github.com/kuronosu/tela/h#P) | A paragraph of text and inline elements |
 | [`Button`](https://pkg.go.dev/github.com/kuronosu/tela/h#Button) | A button: no background, border or padding of its own, fits its content, shows the pointer cursor, focusable, clicks with Enter and Space |
 | [`Img`](https://pkg.go.dev/github.com/kuronosu/tela/h#Img) | An image: PNG, JPEG, GIF, WebP or SVG (vector) from [`SrcPath`](https://pkg.go.dev/github.com/kuronosu/tela/h#SrcPath), [`SrcBytes`](https://pkg.go.dev/github.com/kuronosu/tela/h#SrcBytes), [`SrcFS`](https://pkg.go.dev/github.com/kuronosu/tela/h#SrcFS) or a decoded [`Src`](https://pkg.go.dev/github.com/kuronosu/tela/h#Src); without sizes it is drawn at its own size, shrunk to fit its container |
-| [`Icon`](https://pkg.go.dev/github.com/kuronosu/tela/h#Icon) | An SVG icon ([`tela.Icon`](https://pkg.go.dev/github.com/kuronosu/tela#Icon)): 1em by 1em unless sized, colored by the text color |
+| [`Icon`](https://pkg.go.dev/github.com/kuronosu/tela/h#Icon) | An SVG icon ([`tela.Icon`](https://pkg.go.dev/github.com/kuronosu/tela#Icon)): 1em by 1em unless sized, colored by the text color; see [Icons](Icons) |
 | [`Canvas`](https://pkg.go.dev/github.com/kuronosu/tela/h#Canvas) | An element that a Go function draws with the 2D context of a browser's canvas (`tela.Canvas`): 300x150 unless sized, vectors at any scale, drawn again only when something it draws with changes; see [Canvas](Canvas) |
+| [`Texture`](https://pkg.go.dev/github.com/kuronosu/tela/h#Texture) | Pixels that the app renders itself (video, a 3D view): see [Hooks](Hooks#external-textures-usetexture) |
 | [`Strong`](https://pkg.go.dev/github.com/kuronosu/tela/h#Strong), [`Em`](https://pkg.go.dev/github.com/kuronosu/tela/h#Em), [`Code`](https://pkg.go.dev/github.com/kuronosu/tela/h#Code) | Inline bold, italic and monospace text |
-| [`A`](https://pkg.go.dev/github.com/kuronosu/tela/h#A) | A link: inline text with a destination from [`Href`](https://pkg.go.dev/github.com/kuronosu/tela/h#Href). Unstyled; Tela does not open links by itself yet, handle `OnClick` |
+| [`A`](https://pkg.go.dev/github.com/kuronosu/tela/h#A) | A link: inline text with a destination from [`Href`](https://pkg.go.dev/github.com/kuronosu/tela/h#Href). Unstyled; Tela does not open links by itself, handle `OnClick` (in a browser, a middle, Ctrl, Command or Shift click does open the address) |
 | [`Input`](https://pkg.go.dev/github.com/kuronosu/tela/h#Input), [`Textarea`](https://pkg.go.dev/github.com/kuronosu/tela/h#Textarea), [`Form`](https://pkg.go.dev/github.com/kuronosu/tela/h#Form), [`Label`](https://pkg.go.dev/github.com/kuronosu/tela/h#Label) | Text fields and forms: see [Forms and Text Input](Forms-and-Text-Input) |
 | [`VirtualList`](https://pkg.go.dev/github.com/kuronosu/tela/h#VirtualList) | A scrolling list that builds only the rows in view: see [Scrolling and VirtualList](Scrolling-and-VirtualList) |
 
@@ -106,29 +107,6 @@ and is reported once in the dev log. `object-contain`, `object-cover`,
 fit the image in its box as in CSS. [`Tint`](https://pkg.go.dev/github.com/kuronosu/tela/h#Tint) paints a monochrome image in one
 color through its alpha: `Img(SrcPath("icons/claude.png"), Tint(tela.Hex("#D97757")), Class("size-5"))`.
 
-### Icons
-
-[`Icon`](https://pkg.go.dev/github.com/kuronosu/tela/h#Icon) shows a [`tela.Icon`](https://pkg.go.dev/github.com/kuronosu/tela#Icon), the text of an SVG document that can be
-package-level data (`var Check = tela.Icon{SVG: "<svg ...>"}`, or
-`tela.MustSVG(data)` for an embedded file). It is parsed once and cached by its
-text. An icon is 1em by 1em, so it follows the font size like an icon font,
-unless `size-*`, `w-*`/`h-*` or a style sizes it; it is a block, like an svg
-under Preflight (`Class("inline")` puts it on a line of text). Its
-`currentColor` is the text color, so `text-*` classes, tokens and transitions
-recolor it, and `fill-*`, `stroke-*` and `stroke-[1.5]` (on the icon or on an
-ancestor such as the button) override the document's own paints:
-
-```go
-Button(Class("inline-flex items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground"),
-	Icon(Check, Class("size-4 stroke-[1.5]")), Text("Save"))
-```
-
-Icons are decorative (hidden from accessibility) unless they have an
-`AriaLabel` or `AriaLabelledBy`, which make them images with that name.
-
-The [Icons](Icons) page covers the Lucide set (`github.com/kuronosu/tela/icons/lucide`),
-generating a set from SVG files with `tela icons gen`, and the cost in a binary.
-
 ## Props
 
 | Prop | Does |
@@ -145,6 +123,11 @@ generating a set from SVG files with `tela icons gen`, and the cost in a binary.
 | [`Role`](https://pkg.go.dev/github.com/kuronosu/tela/h#Role) and the `Aria...` props | Semantics: see [Accessibility](Accessibility) |
 | [`Value`](https://pkg.go.dev/github.com/kuronosu/tela/h#Value), [`DefaultValue`](https://pkg.go.dev/github.com/kuronosu/tela/h#DefaultValue), [`Bind`](https://pkg.go.dev/github.com/kuronosu/tela/h#Bind), [`BindValue`](https://pkg.go.dev/github.com/kuronosu/tela/h#BindValue), [`Type`](https://pkg.go.dev/github.com/kuronosu/tela/h#Type), [`Rows`](https://pkg.go.dev/github.com/kuronosu/tela/h#Rows), [`Placeholder`](https://pkg.go.dev/github.com/kuronosu/tela/h#Placeholder), [`ReadOnly`](https://pkg.go.dev/github.com/kuronosu/tela/h#ReadOnly), [`MaxLength`](https://pkg.go.dev/github.com/kuronosu/tela/h#MaxLength), [`AutoComplete`](https://pkg.go.dev/github.com/kuronosu/tela/h#AutoComplete), [`SpellCheck`](https://pkg.go.dev/github.com/kuronosu/tela/h#SpellCheck) | Text fields: see [Forms and Text Input](Forms-and-Text-Input) |
 | `On...` handlers | See [Events](Events) |
+| [`Draggable`](https://pkg.go.dev/github.com/kuronosu/tela/h#Draggable) | Makes the element a source of drag and drop: see [Desktop Integration](Desktop-Integration#drag-and-drop) |
+| [`Lang`](https://pkg.go.dev/github.com/kuronosu/tela/h#Lang) | Language of an element and its subtree (a BCP 47 tag), which picks CJK glyph forms and hyphenation |
+| [`Inert`](https://pkg.go.dev/github.com/kuronosu/tela/h#Inert) | Like HTML's `inert`: the subtree is painted but takes no pointer or focus and is hidden from accessibility and tests |
+| [`TestID`](https://pkg.go.dev/github.com/kuronosu/tela/h#TestID) | Names an element for `telatest.ByTestID`; changes nothing else |
+| [`WindowDrag`](https://pkg.go.dev/github.com/kuronosu/tela/h#WindowDrag), [`WindowNoDrag`](https://pkg.go.dev/github.com/kuronosu/tela/h#WindowNoDrag), [`WindowResize`](https://pkg.go.dev/github.com/kuronosu/tela/h#WindowResize), [`WindowControl`](https://pkg.go.dev/github.com/kuronosu/tela/h#WindowControl) | Parts of a title bar of your own: see [Windows and Desktop](Windows-and-Desktop) |
 | [`Overscan`](https://pkg.go.dev/github.com/kuronosu/tela/h#Overscan), [`ItemKey`](https://pkg.go.dev/github.com/kuronosu/tela/h#ItemKey), [`ItemHeight`](https://pkg.go.dev/github.com/kuronosu/tela/h#ItemHeight) | How many extra items a `VirtualList` builds, what keys its items, and a fixed item height |
 | [`AnimateLayout`](https://pkg.go.dev/github.com/kuronosu/tela/h#AnimateLayout), [`LayoutID`](https://pkg.go.dev/github.com/kuronosu/tela/h#LayoutID), [`Exit`](https://pkg.go.dev/github.com/kuronosu/tela/h#Exit) | Layout animations, shared-element transitions and exit classes under a `Presence`: see [Animation](Animation) |
 
@@ -178,10 +161,9 @@ MapKeyed(todos, func(t Todo) int { return t.ID }, func(t Todo) tela.Component {
 
 ### If and IfElse
 
-[`If`](https://pkg.go.dev/github.com/kuronosu/tela/h#If) returns a node or a prop when a condition holds, and the zero value
-otherwise. The zero node renders nothing but keeps the positions of the
-siblings after it, so toggling the condition does not remount them. It works
-for props too. [`IfElse`](https://pkg.go.dev/github.com/kuronosu/tela/h#IfElse) picks between two:
+[`If`](https://pkg.go.dev/github.com/kuronosu/tela/h#If) returns its argument when a condition holds, and
+[`IfElse`](https://pkg.go.dev/github.com/kuronosu/tela/h#IfElse) picks one of two. They take a node, a struct component
+(`If(loading, Spinner{})`) or a prop (`If(active, Class("ring-2"))`):
 
 ```go
 func Status(loading bool, err error, selected bool) tela.Node {
@@ -204,11 +186,10 @@ func errorText(err error) string {
 Every argument of a call is evaluated: `If(user != nil, Text(user.Name))`
 dereferences a nil `user`. Use an ordinary `if` for that case.
 
-`If` and `IfElse` return a `tela.Child`, so they take a node, a struct
-component (`If(loading, Spinner{})`) or a prop (`If(active, Class("ring-2"))`),
-and when the branch is absent they render and apply nothing: it is `nil`, the
-empty node, a hole that keeps the positions of its siblings (`n == nil` tells
-it). A function component returns one as it is: `return If(...)`.
+An absent branch is `nil`: it renders and applies nothing, but keeps the
+positions of the siblings after it, so toggling the condition does not remount
+them. `If` returns a `tela.Child`, which a function component can return as it
+is: `return If(...)`.
 
 ### Map and MapIndex
 
@@ -234,11 +215,11 @@ func Steps(steps []Step) tela.Node {
 
 [`Range`](https://pkg.go.dev/github.com/kuronosu/tela/h#Range)`(n, render)` returns `render(0)` to `render(n-1)` as one list keyed by
 index, for items with no data behind them (skeleton rows, a star rating); a
-static range has no missing-key warning. `render` returns a `tela.Node` or a
-`tela.Component`, so a struct component needs no `Fragment`:
+static range has no missing-key warning. `render` returns a `tela.Node`, which
+a struct component is:
 
 ```go
-Range(5, func(i int) tela.Component { return Star{Filled: i < rating} })
+Range(5, func(i int) tela.Node { return Star{Filled: i < rating} })
 ```
 
 For data that changes, key by the item's identity with `Map` or `MapKeyed`.
@@ -278,8 +259,7 @@ func Card(title string, children ...tela.Child) tela.Node {
 
 It puts several children in one field of type `tela.Component`
 (`Panel{Children: Fragment(Text("a"), Span(Text("b")))}`). A struct component is
-a `tela.Node` itself, so `return Panel{Title: "Inbox"}` needs no `Fragment`
-(`tela lint -fix` removes the wrapper from code that has it).
+a `tela.Node` itself, so `return Panel{Title: "Inbox"}` needs no `Fragment`.
 
 [`TextFn`](https://pkg.go.dev/github.com/kuronosu/tela/h#TextFn) is a text node
 whose content is read in a later phase, so a change of a `tela.Value` it reads

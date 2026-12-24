@@ -7,8 +7,9 @@ counter, then shows how to render the same screen without a window.
 
 - Go 1.27 or newer.
 - To open a window: a Wayland or X11 session on Linux, Windows, or macOS 13
-  or later.
-- Nothing else. There is no C toolchain, no GTK, no browser: build with
+  or later. The same app can also be built for the browser
+  ([Web Apps](Web-Apps)).
+- Nothing else. There is no C toolchain, no GTK, no webview: build with
   `CGO_ENABLED=0` and ship one static binary.
 
 ## Create the module
@@ -216,8 +217,8 @@ checkout) and in every `telatest` test, and off in release builds (built with
 
 ## Ship it
 
-A release build is a plain `go build`. Build with `-trimpath`: Tela then
-treats the binary as a release build and turns dev mode off (see above).
+A release build is a plain `go build` with `-trimpath`, which also turns dev
+mode off:
 
 ```bash
 CGO_ENABLED=0 go build -trimpath -o counter .
@@ -225,19 +226,15 @@ CGO_ENABLED=0 GOOS=windows go build -trimpath -ldflags="-H=windowsgui" -o counte
 ```
 
 **On Windows, add `-ldflags="-H=windowsgui"`.** Go builds console programs
-by default, and Windows opens a console window next to the app when a
-console program is started from Explorer, a shortcut or the Start menu.
-`-H=windowsgui` makes the executable a GUI program: only the app's window
-opens. Such a program has no standard output or error, so whatever it prints
-(dev warnings, a panic's message) goes nowhere; build without the flag, or
-run the app from a terminal, while you debug. `go run` and `tela dev` need
-nothing: they use the terminal you start them from.
+by default, so Windows opens a console window next to the app when it is
+started from Explorer, a shortcut or the Start menu. A GUI program has no
+standard output or error, so what it prints (dev warnings, a panic's message)
+goes nowhere; build without the flag, or run the app from a terminal, while
+you debug (`go run` and `tela dev` need nothing). A release build still writes
+[crash reports](Windows-and-Desktop#logs-and-crash-reports) to a file.
 
-Tela does not hide the console at run time: the window would still flash on
-screen, which looks like malware. `tela build` sets the flag for Windows
-targets and gives the executable its icon and version information (see the
-[CLI](CLI#tela-build-and-tela-run) page); writing panics to a log file is still
-to come (ADR-127).
+[`tela build`](CLI#tela-build-and-tela-run) sets the flag for Windows targets
+and gives the executable its icon and version information.
 
 ## Next steps
 

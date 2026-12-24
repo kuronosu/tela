@@ -228,9 +228,9 @@ nothing. `tela.Canvas`'s own documentation has the whole table.
 | A fixed picture, or an SVG file | [`h.Img`](Elements-and-Props) |
 | A glyph that follows the text color and size | [`h.Icon`](Icons) |
 
-A canvas is cheap to keep and to keep still; a drawing of a few thousand
-commands every frame is what the CPU rasterizer is for, and a scene that is
-really pixels (per-pixel shading, video) is a texture.
+A canvas that does not change costs next to nothing, and a few thousand drawing
+commands per frame are fine. A scene that is really pixels (per-pixel shading,
+video) is a texture.
 
 ## Testing
 

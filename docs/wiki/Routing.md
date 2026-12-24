@@ -1,8 +1,9 @@
 # Routing
 
-Package `router` moves an app between screens, with React Router's names and a
-memory history (ADR-298): a stack of locations with back and forward, no URL
-bar. It is its own package, so an app with one screen does not import it.
+Package `router` moves an app between screens, with React Router's names. It
+keeps a history of locations with back and forward: in memory in a desktop app,
+and the page's own history, with its address bar, [in a browser](#in-a-browser).
+It is its own package, so an app with one screen does not import it.
 
 ```go
 import "github.com/kuronosu/tela/router"
@@ -16,6 +17,7 @@ import "github.com/kuronosu/tela/router"
 - [Back and forward from the mouse and the keyboard](#back-and-forward-from-the-mouse-and-the-keyboard)
 - [Screens that come and go](#screens-that-come-and-go)
 - [Links from outside the app](#links-from-outside-the-app)
+- [In a browser](#in-a-browser)
 - [History and `tela dev`](#history-and-tela-dev)
 - [Testing](#testing)
 - [Not covered](#not-covered)
@@ -41,8 +43,9 @@ func App() tela.Node {
 ```
 
 `router.Router` holds the history and gives it to everything below it;
-`Initial` is the first location ("/" by default). `router.Routes` renders the
-element of the route that matches the current location. Components below the
+`Initial` is the first location ("/" by default; in a browser the page's
+address comes first). `router.Routes` renders the element of the route that
+matches the current location. Components below the
 Router read and change the location with `UseNavigate`, `UseLocation` and
 `UseParams`; using them outside a Router panics with the fix.
 
@@ -98,6 +101,15 @@ its text (add `focus-visible:` classes in `Class` for another). It is
 router.Link{To: "/notes/3", Class: "underline", Children: Text("Groceries")}
 router.Link{To: "../4", Children: Text("Next")} // relative
 router.Link{To: "?sort=name", Replace: true, Children: Text("By name")}
+```
+
+In a `Build`, `router.Navigate{To: "/sign-in"}` is a redirect: showing it
+goes there, replacing the current entry.
+
+```go
+if signedOut {
+    return router.Navigate{To: "/sign-in"}
+}
 ```
 
 From code, `UseNavigate()` returns a comparable `Navigator`:
@@ -192,17 +204,31 @@ router.Router{Scheme: "notes", Children: /* ... */}
 ```
 
 They arrive through `desktop.UseLaunch`: a second start of a single-instance app
-or the OS opening the link. `desktop.Register` with the scheme makes the OS send
-them (see [Desktop Integration](Desktop-Integration)). Links of other schemes
+or the OS opening the link. Declare the scheme in `tela.App.Schemes` (the
+packaged app registers it) or call `desktop.Register` to make the OS send them
+(see [Desktop Integration](Desktop-Integration)). Links of other schemes
 are left to the app's own `UseLaunch`. A deep link pushes an entry, so Back
 returns to where the app was.
 
+## In a browser
+
+In an app built for the web ([Web Apps](Web-Apps)), the first `Router` of the
+main window keeps the page's address:
+
+- it starts at the address the user opened (`/notes/3?edit=1`), each navigation
+  adds or replaces an entry of the browser's history, and the browser's back and
+  forward buttons move the Router. A reload comes back to the same screen;
+- for that, the server must answer every address of the app with its page;
+- under a folder of a site (`https://example.com/demo/`) the page says so with
+  `<base href="/demo/">`, and the app's paths leave it out (`/notes/3`);
+- a route with parameters or a splat lists in `Prerender` the pages that
+  `tela build -web` writes for a static site.
+
 ## History and `tela dev`
 
-The history is hook state of the Router, plain and exported, so `tela dev` keeps
-it when it reloads the app. It is not saved when the app exits: to open on the
-last screen, store `UseLocation().String()` in a setting and give it to
-`Initial`.
+The history is hook state of the Router, so `tela dev` keeps it when it reloads
+the app. A desktop app does not save it when it exits: to open on the last
+screen, store `UseLocation().String()` in a setting and give it to `Initial`.
 
 ## Testing
 
@@ -223,7 +249,7 @@ element with a `LayoutID` follows its glide.
 
 ## Not covered
 
-- Browser history, hash routes and URLs: the history is in memory.
+- Hash routes (`/#/notes`).
 - Optional segments (`:id?`), case-sensitive routes, data loaders and actions.
 - `NavLink`: a `Link` is `aria-current="page"` on an exact path match; for
   styling by prefix, compare `UseLocation().Path` yourself.

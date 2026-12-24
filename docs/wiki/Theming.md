@@ -22,8 +22,7 @@ color utility (`bg-`, `text-`, `border-` and its sides, `outline-`, `ring-`,
 `text-shadow-`, `decoration-`, `caret-`, `from-`/`via-`/`to-`), with the
 opacity modifier (`ring-ring/50`, `bg-primary/[0.85]`), under any variant
 (`hover:bg-accent`, `placeholder:text-muted-foreground`,
-`selection:bg-primary`) and with transitions (`transition-colors` animates
-a scheme change). A misspelled token is reported in dev mode like any
+`selection:bg-primary`). A misspelled token is reported in dev mode like any
 unknown class: `unknown class "bg-primry"; did you mean "bg-primary"?`.
 
 ## The tokens
@@ -81,8 +80,8 @@ func main() {
 - **Radius** is shadcn/ui's `--radius` in logical pixels: `rounded-lg` is
   `Radius`, `rounded-sm` 0.6×, `rounded-md` 0.8×, `rounded-xl` 1.4×,
   `rounded-2xl` 1.8×, `rounded-3xl` 2.2× and `rounded-4xl` 2.6×, as in
-  shadcn/ui v4's theme. The default, 0, keeps Tailwind's radius scale (so
-  existing pages do not change); set 10 for shadcn/ui's look.
+  shadcn/ui v4's theme. The default, 0, keeps Tailwind's radius scale; set 10
+  for shadcn/ui's look.
 - **Fonts.** `FontSans` is the family put before the stack of `font-sans` and
   of the default text, `FontMono` before that of `font-mono` (code, kbd, pre).
   The stacks are the generic names `ui-sans-serif, system-ui, sans-serif` and

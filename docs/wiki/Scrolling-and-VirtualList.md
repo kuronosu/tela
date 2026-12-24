@@ -38,12 +38,8 @@ The system's reduced-motion setting always turns the animation off.
 
 ### Fixed and sticky boxes
 
-A `fixed` box is placed against the window and does not move when the page
-or a container scrolls; a `sticky` box scrolls with its container until its
-insets stop it at an edge of the scrollport, and its parent's end pushes it
-out ([Styling](Styling#positioning)). Both follow scrolling without any work
-but painting: a scroll frame records nothing again and moves them in the
-compositor.
+`fixed` and `sticky` boxes work inside scroll containers and the window as in
+CSS: see [Styling](Styling#positioning).
 
 ## Scrolling from code
 
@@ -152,7 +148,7 @@ func People() tela.Node {
 - [`Overscan`](https://pkg.go.dev/github.com/kuronosu/tela/h#Overscan) sets how many items are built beyond each side of the visible
   ones (5 by default). More items cost more layout and paint per frame; 0
   rebuilds the list on every scroll that shows a new item.
-- Lists are vertical; horizontal lists and grids are not virtualized yet.
+- Lists are vertical; there are no virtualized horizontal lists or grids.
 - Items can be `sticky`: a section header with `sticky top-0` sticks while the
   items after it scroll by, and the next header covers it (the item wrappers
   do not contain it; the list does). The last sticky item above the window
@@ -181,12 +177,6 @@ func Jump() tela.Node {
 	)
 }
 ```
-
-On the CPU rasterizer, scrolling a list of 100,000 rows has a p95 of a few
-milliseconds per frame, rasterization included (`BenchmarkScrollP95Virtual100k`
-in `internal/core`). A list centered on row 50,000 and rows whose text wraps
-are tested end to end in
-[`h/virtual_golden_test.go`](https://github.com/kuronosu/tela/blob/main/h/virtual_golden_test.go).
 
 ## Testing scrolling
 

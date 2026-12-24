@@ -4,7 +4,8 @@ Everything in Tela animates on the **frame clock**: the backend's vsync in a
 window, a manual clock in tests. An app that is not animating requests no
 frames (0% CPU), and with the system's reduced-motion setting (or
 [`telatest.ReducedMotion`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ReducedMotion)) transitions take no time and springs and tweens
-jump to their targets.
+jump to their targets. The `animate-*` classes keep running, as in browsers;
+add `motion-reduce:animate-none` to stop one.
 
 These are the tools, from the most declarative to the most manual:
 
@@ -287,8 +288,7 @@ Map(tasks, func(t Task) tela.Node {
   (and `delay-*`) when it has one of the first two, like a transition;
   otherwise a spring (stiffness 500, damping 25, Motion's spring for `x` and
   `y`). A change during the animation starts from where the element is drawn,
-  keeping its speed. (Motion's own default for layout is a 450 ms tween that
-  restarts from rest; Tela's spring keeps interruptions smooth.)
+  keeping its speed.
 - **Sizes** are drawn as a scale toward the new size, as in Motion. Rounded
   corners and box shadows are corrected so they keep their look, but text and
   children stretch while it runs, unless they have `AnimateLayout` too: then
@@ -323,9 +323,7 @@ MapIndex(tabs, func(i int, label string) tela.Node {
 IDs are global to the window. The old element is not moved: an exiting one
 runs its own `Exit` classes (fade it out with `opacity-0` while the new one
 grows from it). An element with a LayoutID also animates its own layout
-changes. The frames of a reordered list, a tab underline and an expanding card
-are goldens in
-[`h/layoutanim_frames_test.go`](https://github.com/kuronosu/tela/blob/main/h/layoutanim_frames_test.go).
+changes.
 
 ## Testing animations
 
@@ -339,8 +337,3 @@ app.Click(telatest.ByRole("button", "Open"))
 app.Advance(100 * time.Millisecond)
 app.Golden("dialog_100ms.png")
 ```
-
-The frames of a dialog's `starting:` and `Exit` transitions are goldens in
-[`telatest/presence_test.go`](https://github.com/kuronosu/tela/blob/main/telatest/presence_test.go),
-and those of a drag that springs back and a toast with `UsePresenceTween` in
-[`anim_frames_test.go`](https://github.com/kuronosu/tela/blob/main/anim_frames_test.go).

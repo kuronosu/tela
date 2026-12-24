@@ -1,14 +1,11 @@
 # Fonts
 
 A Tela app draws its text with the fonts installed on the system, as a browser
-does, and carries no font file in its binary. An app that wants one fixed look
-brings the fonts it likes with `App.Fonts`, and pays for them in its binary
-only then.
-
-| Without `Fonts` | With `Fonts: []tela.Font{inter.Sans}` |
-|---|---|
-| Segoe UI on Windows, the system font on macOS, the desktop's font on Linux | Inter everywhere |
-| `examples/hello` is 19.6 MB | 21.6 MB (Inter is 1.8 MB) |
+does (Segoe UI on Windows, the system font on macOS, the desktop's font on
+Linux), and carries no font file in its binary. An app that wants one fixed
+look brings the fonts it likes with `App.Fonts`, such as
+`[]tela.Font{inter.Sans}` for Inter everywhere, and pays for them in its
+binary only then.
 
 ## What `font-sans` draws
 

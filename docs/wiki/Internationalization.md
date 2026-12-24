@@ -124,11 +124,12 @@ goroutine use `i18n.T`, which does not subscribe anything.
 
 ## The locale
 
-Until you call `SetLocale`, the locale is the system's (`LC_ALL`,
-`LC_MESSAGES` or `LANG` on Linux; the user's default locale on Windows;
-macOS reads the environment for now) when a loaded catalog covers its
-language, else the fallback. `i18n.Locale()` returns it as a BCP 47 string
-("es-MX").
+Until you call `SetLocale`, the locale is the system's when a loaded catalog
+covers its language, else the fallback: `LC_ALL`, `LC_MESSAGES` or `LANG` on
+Linux, the user's default locale on Windows, the browser's languages in a
+browser. On macOS it is read from the environment too, which an app opened from
+Finder usually lacks: such an app shows the fallback until it calls
+`SetLocale`. `i18n.Locale()` returns the locale as a BCP 47 string ("es-MX").
 
 ```go
 Button(OnClick(func(tela.MouseEvent) { i18n.SetLocale("es") }), Text("Español"))
@@ -301,11 +302,9 @@ browser's:
   and `text-end` follow, `text-left` and `text-right` do not), and Latin
   words, numbers and punctuation inside Arabic text are ordered by the
   Unicode bidi algorithm with a right-to-left base;
-- the logical classes use the right as the start: `ms-*`, `me-*`, `ps-*`,
-  `pe-*`, `start-*`, `end-*`, `inset-s-*`, `inset-e-*`, `border-s-*`,
-  `border-e-*`, `rounded-s-*`, `rounded-e-*`, `rounded-ss-*` and friends,
-  and `space-x-*`; physical ones (`ml-*`, `left-*`, `border-l-*`,
-  `rounded-tl-*`) stay where they are;
+- the logical classes (`ms-*`, `ps-*`, `start-*`...) use the right as the
+  start and the physical ones (`ml-*`, `left-*`...) stay where they are: see
+  the table in [Styling](Styling#right-to-left);
 - an absolutely positioned box without horizontal insets starts at the
   right of where it would be in flow;
 - scroll containers start scrolled to the right, content overflows to the
@@ -314,10 +313,8 @@ browser's:
   at the right and negative toward the left);
 - `Input` and `Textarea` type right to left and align right.
 
-`rtl:` and `ltr:` classes apply under each direction, for what has no
-logical class: `Div(Class("rtl:rotate-180"), Text("→"))`. `Dir("ltr")`
-inside a right-to-left screen goes back to left to right for its subtree
-(a code sample, a phone number field).
+`Dir("ltr")` inside a right-to-left screen goes back to left to right for
+its subtree (a code sample, a phone number field).
 
 `Dir("auto")` takes the direction of the first strong letter of the
 element's text (of its value in an `Input` or `Textarea`, as you type),
@@ -338,14 +335,8 @@ in the text instead). `divide-x-*` is direction-aware: the line is on the
 inline end of each child, so in an `rtl` row it is on the left.
 
 The [`examples/kit`](https://github.com/kuronosu/tela/tree/main/examples/kit)
-gallery shows all of this: its header has a Language menu (English, Spanish,
-Arabic) that sets the locale and the direction of the whole window, kit's
-English defaults come from its catalogs (`locales/*.json`), and an
-Internationalization page lists arguments, plurals (with a counter to walk
-Arabic's six categories), the ordinal, a nested key and the formatter's
-numbers, percentages, dates, times and lists. Try it with
-`tela dev --preview Internationalization ./examples/kit`, or
-`tela snapshot --preview "Internationalization ar" ./examples/kit`.
+gallery switches between English, Spanish and Arabic, right to left included:
+`tela dev --preview Internationalization ./examples/kit`.
 
 ## Testing
 

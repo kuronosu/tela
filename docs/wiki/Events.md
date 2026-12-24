@@ -113,10 +113,10 @@ func Tab(title string, closeTab func()) tela.Node {
 func openMenu(x, y float32) {}
 ```
 
-`OnDoubleClick` runs on the second click of a double click (two clicks within
-the OS's double-click time and 5 px: the Windows setting, 500 ms where the OS
-does not report one; 300 ms and 100 px for touch); the first click is not
-delayed, so `OnClick` runs for both.
+`OnDoubleClick` runs on the second click of a double click: two clicks within
+5 px and the system's double-click time (500 ms where the system does not
+report one), or 100 px and 300 ms for touch. The first click is not delayed,
+so `OnClick` runs for both.
 
 ## Keyboard
 
@@ -161,7 +161,7 @@ Typed text reaches text fields, which report it with `OnChange`.
 
 ## Focus
 
-A [`Button`](https://pkg.go.dev/github.com/kuronosu/tela/h#Button) is focusable. Any other element becomes focusable with [`TabIndex`](https://pkg.go.dev/github.com/kuronosu/tela/h#TabIndex):
+A [`Button`](https://pkg.go.dev/github.com/kuronosu/tela/h#Button) and the text fields are focusable. Any other element, an `A` link included, becomes focusable with [`TabIndex`](https://pkg.go.dev/github.com/kuronosu/tela/h#TabIndex):
 `TabIndex(0)` puts it in the Tab order in tree order, `TabIndex(-1)` makes it
 focusable by click and by code only. Disabled and hidden elements are not
 focusable. [`AutoFocus`](https://pkg.go.dev/github.com/kuronosu/tela/h#AutoFocus) focuses an element when it first appears. A press of the
@@ -263,7 +263,7 @@ horizontal). Unless a handler calls `PreventDefault()`, the nearest scrolling
 element scrolls:
 
 ```go
-func Canvas(zoom *tela.Value[float32]) tela.Node {
+func Zoomable(zoom *tela.Value[float32]) tela.Node {
 	return Div(OnWheel(func(e tela.WheelEvent) {
 		if e.Ctrl { // Ctrl and the wheel, or a pinch of the touchpad
 			e.PreventDefault()
@@ -311,4 +311,5 @@ Div(Class("touch-none"), OnPointerDown(down), OnPointerMove(move), OnPointerUp(u
   technologies and tests.
 - `telatest` simulates all of these with real events: [`App.Click`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Click),
   [`App.Hover`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Hover), [`App.Drag`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Drag), [`App.Press`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Press),
-  [`App.Finger`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Finger), [`App.PinchAt`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.PinchAt).
+  [`App.Finger`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Finger), [`App.PinchAt`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.PinchAt),
+  [`App.TouchpadPinchAt`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.TouchpadPinchAt).

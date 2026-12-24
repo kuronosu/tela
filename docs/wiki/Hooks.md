@@ -96,11 +96,11 @@ func Toolbar() tela.Node {
 ```
 
 - [`tela.C`](https://pkg.go.dev/github.com/kuronosu/tela#C) wraps a function without props. It builds whenever its parent builds.
-- [`tela.CP`](https://pkg.go.dev/github.com/kuronosu/tela#CP) wraps a function with **comparable** props. When the parent builds
-  again with props `==` to the previous ones, and neither the component's own
-  state nor a context it reads changed, the build is skipped (automatic
-  skipping, as in Jetpack Compose). Pass a named function and put everything
-  it uses in the props; dev mode reports anonymous functions.
+- [`tela.CP`](https://pkg.go.dev/github.com/kuronosu/tela#CP) wraps a function with **comparable** props, and skips its build like a
+  struct component: when the parent builds again with props `==` to the
+  previous ones and neither its own state nor a context it reads changed. Pass
+  a named function and put everything it uses in the props; dev mode reports
+  anonymous functions.
 - [`tela.Memo`](https://pkg.go.dev/github.com/kuronosu/tela#Memo) is [`tela.CP`](https://pkg.go.dev/github.com/kuronosu/tela#CP) for props that are not comparable: you give the
   comparison function.
 - `C`, `CP` and `Memo` take an optional last argument, the key `Key(id)`, for
@@ -111,10 +111,9 @@ func Toolbar() tela.Node {
 - Calling the private function directly, `header()`, runs it inside the
   caller. That is fine for a function without hooks (a wrapper that styles
   its children and passes them on with [`Fragment`](https://pkg.go.dev/github.com/kuronosu/tela/h#Fragment)), but the hooks of
-  a function called this way would take the caller's slots: dev mode panics
-  and says to wrap it in `tela.C` or `tela.CP`, which the public function
-  already does. The same goes for `Card{}.Build()`: pass `Card{}` as a child
-  instead (it is a `tela.Node` too, so `return Card{}` works).
+  a function called this way would take the caller's slots, so dev mode panics
+  and says to wrap it. The same goes for `Card{}.Build()`: pass `Card{}` as a
+  child instead (it is a `tela.Node` too, so `return Card{}` works).
 - A **custom hook** is a function named `UseXxx` or `useXxx` that calls hooks
   for the component that calls it. A struct of [`tela.Value`](https://pkg.go.dev/github.com/kuronosu/tela#Value) pointers is a good
   return value: stable, comparable, and each reader redoes only what it read.
@@ -329,6 +328,34 @@ func Results(query string, search func(context.Context, string) []string) tela.N
 With no dependencies, `UseGo` restarts its goroutine after every build, as
 `UseEffect` runs after every build.
 
+## Loading data: UseAsync and UseDebounced
+
+[`tela.UseAsync`](https://pkg.go.dev/github.com/kuronosu/tela#UseAsync) runs a
+function on a goroutine and returns its state: `Loading` from the first build,
+then `Data` or `Err`. It takes the dependencies of `UseEffect`, except that
+none means once; a change cancels the running context and starts again, and
+`Reload` runs it again keeping the previous `Data`.
+[`tela.UseDebounced`](https://pkg.go.dev/github.com/kuronosu/tela#UseDebounced)
+returns a value once it has stopped changing for a while, so a search box asks
+the server when the user pauses, not on every key:
+
+```go
+func Search(query string, search func(context.Context, string) ([]string, error)) tela.Node {
+	settled := tela.UseDebounced(query, 300*time.Millisecond)
+	hits := tela.UseAsync(func(ctx context.Context) ([]string, error) {
+		return search(ctx, settled)
+	}, settled)
+
+	switch {
+	case hits.Err != nil:
+		return P(Text(hits.Err.Error()))
+	case hits.Loading:
+		return P(Text("Searching..."))
+	}
+	return Div(Map(hits.Data, func(s string) tela.Node { return P(Key(s), Text(s)) }))
+}
+```
+
 ## Memoization: UseMemo, UseOnce, UseCallback, UseRef
 
 [`tela.UseMemo`](https://pkg.go.dev/github.com/kuronosu/tela#UseMemo) caches a computation until its dependencies change, and
@@ -533,8 +560,9 @@ Text can be deferred the same way with [`TextFn`](https://pkg.go.dev/github.com/
 ### Scroll offsets and bounds
 
 [`tela.UseScroll`](https://pkg.go.dev/github.com/kuronosu/tela#UseScroll) gives two Values that follow the scroll offsets of an element,
-and [`tela.UseBounds`](https://pkg.go.dev/github.com/kuronosu/tela#UseBounds) a Value of its [`tela.Rect`](https://pkg.go.dev/github.com/kuronosu/tela#Rect) in the window (a ResizeObserver
-that also sees position):
+[`tela.UseBounds`](https://pkg.go.dev/github.com/kuronosu/tela#UseBounds) a Value of its [`tela.Rect`](https://pkg.go.dev/github.com/kuronosu/tela#Rect) in the window (a ResizeObserver
+that also sees position) and [`tela.UseSize`](https://pkg.go.dev/github.com/kuronosu/tela#UseSize)
+a Value of its size alone, which scrolling and transforms do not change:
 
 ```go
 func FadingHeader(rows tela.Node) tela.Node {
@@ -556,31 +584,11 @@ Animations are Values that move on the frame clock, so they cost what a
 `UseValue` read costs: a `TranslateFn` read only repaints, a `WidthFn` read
 only lays out. [`tela.UseSpring`](https://pkg.go.dev/github.com/kuronosu/tela#UseSpring) and
 [`tela.UseTween`](https://pkg.go.dev/github.com/kuronosu/tela#UseTween) follow a target that can change on every
-build (a new target restarts the motion from where it is; a spring keeps its
-velocity), and [`tela.Animate`](https://pkg.go.dev/github.com/kuronosu/tela#Animate) moves any `Value` from a handler,
-an effect or a goroutine. They start at their target unless the `Initial` option
-gives a start value (`tela.UseSpring(target, tela.Initial(float32(0)))`).
-Options such as `Stiffness`, `Duration`, `Ease`,
-`Velocity` and `OnDone` tune them, [`tela.UsePresence`](https://pkg.go.dev/github.com/kuronosu/tela#UsePresence)
-lets a component run its own exit inside an `h.Presence`, and
-[`tela.UsePresenceTween`](https://pkg.go.dev/github.com/kuronosu/tela#UsePresenceTween) is the whole enter-and-exit
-tween as one `Value` from 0 to 1 and back:
-
-```go
-func Drawer(open bool) tela.Node {
-	target := float32(-320) // off screen to the left
-	if open {
-		target = 0
-	}
-	x := tela.UseSpring(target) // starts at the target, then follows open
-	return Div(Class("fixed inset-y-0 left-0 w-80 bg-white shadow-xl"),
-		Style(tela.TranslateFn(func() (float32, float32) { return x.Get(), 0 })), // repaints only
-		Text("Menu"))
-}
-```
-
-The whole picture, with transitions, enter and exit and layout animations, is
-in [Animation](Animation).
+build, [`tela.Animate`](https://pkg.go.dev/github.com/kuronosu/tela#Animate) moves any `Value` from a handler,
+an effect or a goroutine, and [`tela.UsePresence`](https://pkg.go.dev/github.com/kuronosu/tela#UsePresence)
+and [`tela.UsePresenceTween`](https://pkg.go.dev/github.com/kuronosu/tela#UsePresenceTween)
+let a component run its own exit inside an `h.Presence`. They are explained,
+with their options, in [Animation](Animation).
 
 ## Environment: UseColorScheme, UseReducedMotion and UseDirection
 
@@ -647,7 +655,7 @@ Functions posted before [`tela.Run`](https://pkg.go.dev/github.com/kuronosu/tela
 
 [`tela.UseTexture`](https://pkg.go.dev/github.com/kuronosu/tela#UseTexture) returns a handle on content the application renders itself (a 3D view, a decoded video, a map), which lives as long as the component. [`h.Texture`](https://pkg.go.dev/github.com/kuronosu/tela/h#Texture) shows its last frame as an image of 300x150 pixels or of the size its classes give it; frames never lay anything out.
 
-- Frames are pushed from any goroutine: `SubmitImage` (pixels, with a `release`), or `Import` a buffer of your own GPU once and `Submit` it with a `Fence` and a `Release`. `Release` runs exactly once, when Tela no longer uses the buffer.
+- Frames are pushed from any goroutine: `SubmitImage` (pixels, with a `release`), `SubmitYUV` (a video decoder's planes), or `Import` a buffer of your own GPU once and `Submit` it with a `Fence` and a `Release`. `Release` runs exactly once, when Tela no longer uses the buffer.
 - The latest finished frame wins; older ones are dropped and counted in `Stats`. A loop of `NextFrame` drops nothing.
 - `OnResize` tells the size in device pixels; `Device` names the GPU to render on and the formats it imports.
 - Shapes that code can describe (charts, gauges, a sketch pad) are better an [`h.Canvas`](Canvas): vectors, themed, with no frames to push.

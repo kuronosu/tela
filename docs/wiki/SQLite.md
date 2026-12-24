@@ -6,8 +6,10 @@ is SQLite translated to Go, so `CGO_ENABLED=0` still holds, and `database/sql`
 is the API. This page is the recipe
 [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes)
 uses (`store.go`, `library.go`); the example is a module of its own, so the
-core module does not depend on SQLite and an app that does not need it never
-pays for it.
+core module does not depend on SQLite.
+
+The recipe is for desktop builds: `modernc.org/sqlite` does not compile for the
+browser.
 
 - [Add it](#add-it)
 - [Where the file goes](#where-the-file-goes)

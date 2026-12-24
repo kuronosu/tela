@@ -47,13 +47,8 @@ go get github.com/kuronosu/tela/icons/lucide
 It has one exported variable per icon, named after Lucide's file name
 (`arrow-up-right` is `lucide.ArrowUpRight`; Lucide's deprecated aliases such as
 `lucide.AlertCircle` are there too) and no table of icons by name. The module's
-version is Lucide's: the tag `icons/lucide/v1.61.0` has the icons of Lucide
-1.61.0 (`lucide.Version`). The set needs a Tela release with `tela.Icon`.
-
-Inside a clone of the repository the module is tested from its own directory
-(`cd icons/lucide && CGO_ENABLED=0 go test ./...`): the root module does not
-import it and `go test ./...` at the root skips it. The module's README says
-how to regenerate it for a new Lucide release.
+version is Lucide's (`lucide.Version`), so the version you require is the
+Lucide release whose icons you get.
 
 ## Generating your own set
 
@@ -79,6 +74,7 @@ var ArrowUp = tela.Icon{SVG: `<svg xmlns="http://www.w3.org/2000/svg" ...>...</s
 | `-o dir` | Output directory (default `.`); the file is `icons_gen.go` |
 | `-r` | Read the subdirectories too (`solid/arrow-up.svg` is `SolidArrowUp`) |
 | `-prefix text`, `-suffix text` | Added around every name (`-prefix Icon`: `IconArrowUp`); a prefix starts with a capital |
+| `-deprecated file` | A JSON object from an icon's name to the name of its replacement, such as `{"alert-circle": "circle-alert"}`: the variable is documented as deprecated, so gopls and staticcheck flag its uses |
 | `-skip-invalid` | Leave out files that cannot be parsed, with a warning (without it, they stop the command) |
 | `-minify=false` | Keep the SVG files as they are (only trimmed) |
 | `-source text`, `-license name`, `-license-file file` | Where the icons come from and their license, written in the file header and the package documentation (the license file's text is copied in) |
@@ -118,8 +114,6 @@ of Tela your `go.mod` requires:
 
 There is one variable of static data per icon and no map by name on purpose.
 The linker drops the variables a program does not use, so an unused icon costs
-nothing; a map would reference all of them (about 0.9 MB for 1,600 icons). A
-small Tela program (a `Div` and a `Text`, stripped, Linux amd64) is 19,873,952
-bytes with no Lucide icon and with one, and 19,902,624 bytes (+28 KiB) with 50
-of them. If you need to find an icon by a name known at run time, build a map
-of the icons you use.
+nothing, and 50 icons add about 30 KiB. A map would reference all of them
+(about 0.9 MB for 1,600 icons). If you need to find an icon by a name known at
+run time, build a map of the icons you use.

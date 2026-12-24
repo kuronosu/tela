@@ -32,7 +32,8 @@ aliases that mean the same thing are accepted (`bg-gradient-to-br`). The
 theme's semantic colors (`bg-primary`, `text-muted-foreground`) and the app's
 class aliases are described in [Theming](Theming). Custom
 keyframes are not implemented: `animate-spin`, `animate-ping`, `animate-pulse`
-and `animate-bounce` are the only keyframe animations.
+and `animate-bounce` are the only keyframe animations (for other motion, see
+[Animation](Animation)).
 
 A class Tela does not know is not silently ignored: in dev mode (on in every
 development build and every `telatest` test; see
@@ -319,7 +320,7 @@ func Row(name string) tela.Node {
 
 ## Positioning
 
-Positioning follows CSS, measured against Chromium:
+Positioning follows CSS:
 
 - `relative` offsets a box by its insets; `absolute` places it against its
   nearest positioned ancestor (or one with a transform or a filter, which
@@ -394,10 +395,8 @@ func TestPanelDark(t *testing.T) {
 ```
 
 A component that needs the scheme in Go (to pick an image, say) reads it with
-[`tela.UseColorScheme`](https://pkg.go.dev/github.com/kuronosu/tela#UseColorScheme),
-which rebuilds it when the scheme changes; [`tela.UseReducedMotion`](https://pkg.go.dev/github.com/kuronosu/tela#UseReducedMotion)
-does the same for the system's reduced-motion setting (`motion-reduce:`).
-A toggle:
+[`tela.UseColorScheme`](Hooks#environment-usecolorscheme-usereducedmotion-and-usedirection),
+which rebuilds it when the scheme changes. A toggle:
 
 ```go
 func ThemeToggle() tela.Node {
@@ -421,7 +420,8 @@ root box that fills the window: `RootClass: "bg-white dark:bg-zinc-950"`.
 Two more system settings reach the classes, as dark mode and reduced motion do.
 
 **`contrast-more:`** applies when the system asks for high contrast (Windows'
-contrast themes, GNOME's high contrast). Use it to strengthen what the theme keeps
+contrast themes, GNOME's high contrast, macOS' Increase contrast, the browser's
+`prefers-contrast`). Use it to strengthen what the theme keeps
 subtle: `border-border contrast-more:border-foreground`, `text-muted-foreground
 contrast-more:text-foreground`, `contrast-more:border-2`. It stacks with the other
 variants (`dark:contrast-more:ring-2`). `contrast-less:` is an error, because
@@ -470,10 +470,9 @@ func Gallery() tela.Node {
 ## Right to left
 
 `Dir("rtl")` on an element lays it and its subtree out right to left, like
-HTML's `dir` attribute: flex rows start at the right, grid column 1 is the
-rightmost, text aligns right, absolutely positioned boxes take their static
-position from the right and scroll containers scroll from the right. The
-logical classes follow the direction; the physical ones do not:
+HTML's `dir` attribute (what mirrors is listed in
+[Internationalization](Internationalization#right-to-left)). The logical
+classes follow the direction; the physical ones do not:
 
 | Logical (start is the right in `rtl`) | Physical (never mirrored) |
 |---|---|
@@ -506,5 +505,3 @@ kit's components already do.
 - [Elements and Props](Elements-and-Props) for the defaults each element has.
 - [CLI](CLI) to look at the result as a PNG, and `tela inspect --layout` for
   the boxes as JSON.
-- The `examples/` directory: `counter` is checked pixel by pixel against
-  Chromium rendering the same HTML and Tailwind CSS.
