@@ -375,3 +375,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). `docs/ARCHITECTURE
 | [370](370-browser-services.md) | 2026-12-23 | What browsers have beside a desktop's services: unsaved changes, kept files, `Share`, `UseKeepAwake`, `UseOnline`, `SetBadge` | Proposed |
 | [371](371-location.md) | 2026-12-23 | The device's location: `desktop.CurrentLocation` and `UseLocation`, in a browser and on Linux | Proposed |
 | [372](372-camera.md) | 2026-12-23 | Package `camera`: the live picture, photos and frames, in a browser | Proposed |
+| [373](373-size-budget-24-mb.md) | 2026-12-23 | The size budget of `examples/hello` is 24 MB (amends ADR-290, ADR-336) | Accepted |
