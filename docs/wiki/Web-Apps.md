@@ -274,6 +274,8 @@ The same screens run in both. What differs:
 | Audio | Plays and records | Package `audio` has no device |
 | Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |
+| Ctrl and the wheel, a touchpad's pinch | `OnWheel` with `Ctrl` | The same, and the page zooms unless the handler calls `PreventDefault` |
+| Fingers | No touch yet | Scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |
 
 Code that the browser cannot build goes in a file with `//go:build !js`, tests
 that use it too. Some packages do not build for it at all, such as
