@@ -259,6 +259,7 @@ type accessElem struct {
 	in     platform.AccessID // the node whose element holds it
 	kids   []platform.AccessID
 	attrs  []attr
+	lang   string // its lang attribute
 	place  place
 	text   string
 	field  bool // the hidden input stands for it
@@ -384,6 +385,10 @@ func (t *accessTree) show(d accessDOM, id platform.AccessID) {
 	e := t.nodes[id]
 	if id == t.root {
 		e.tag = "root"
+		if e.n.Language != e.lang {
+			e.lang = e.n.Language
+			d.setAttr(id, "lang", e.lang)
+		}
 		return
 	}
 	tag := tagOf(&e.n)
@@ -416,6 +421,22 @@ func (t *accessTree) show(d accessDOM, id platform.AccessID) {
 		d.setText(id, text)
 		e.text = text
 	}
+}
+
+// langIn is the lang attribute of k's element, which goes inside owner's: the
+// node's language, or that of an ignored node between them.
+func (t *accessTree) langIn(k, owner platform.AccessID) string {
+	for k != owner {
+		e := t.nodes[k]
+		if e == nil {
+			return ""
+		}
+		if e.n.Language != "" {
+			return e.n.Language
+		}
+		k = e.parent
+	}
+	return ""
 }
 
 // drop forgets the element of id and those inside it: they are made again.
@@ -468,6 +489,10 @@ func (t *accessTree) relist(d accessDOM, id platform.AccessID) {
 		if p := placeOf(ke.n.Bounds, e.n.Bounds); p != ke.place {
 			ke.place = p
 			d.setPlace(k, p)
+		}
+		if l := t.langIn(k, id); l != ke.lang {
+			ke.lang = l
+			d.setAttr(k, "lang", l)
 		}
 	}
 	if slices.Equal(kids, e.kids) {

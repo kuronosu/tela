@@ -275,6 +275,10 @@ type Node struct {
 	// print them.
 	LabelledBy                []NodeID
 	DescribedBy, ErrorMessage NodeID
+	// Language is the language of the element's subtree (h.Lang), a BCP 47
+	// tag, where it differs from that of the node around it that is not
+	// hidden; on the root, the app's. Aria snapshots do not print it.
+	Language string
 	// Inline reports that the element is laid out inline (CSS display
 	// inline in a paragraph): its text runs on with its neighbors'. Block
 	// boundaries separate words when texts are concatenated (names,

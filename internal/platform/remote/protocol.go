@@ -69,7 +69,8 @@ import (
 //     (ADR-375; optional.go): KeepAwake, the network, SetBadge, Share,
 //     SetUnsaved and FollowLocation.
 //   - 24: platform contract v23 (ADR-376; access.go):
-//     AccessActionEvent.Number and AccessNode's relations.
+//     AccessActionEvent.Number and AccessNode's relations and
+//     Language.
 const ProtocolVersion = 24
 
 // magic opens the hello message.
