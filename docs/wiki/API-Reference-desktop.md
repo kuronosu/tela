@@ -53,11 +53,11 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package desktop gives a Tela app the services of the desktop it runs on (ADR-178, ADR-181): file and folder dialogs, message boxes, notifications, a tray icon, the app's own folders, a settings store and windows that open where the user left them. It works the same on Linux (Wayland and X11, through the XDG Desktop Portal and the freedesktop D-Bus services) and Windows, and in the headless backend of telatest and tela snapshot.
+Package desktop gives a Tela app the services of the desktop it runs on: file and folder dialogs, message boxes, notifications, a tray icon, the app's own folders, a settings store and windows that open where the user left them. It has one API on Linux (Wayland and X11, through the XDG Desktop Portal and the freedesktop D-Bus services), Windows and macOS, and in the headless backend of telatest and tela snapshot. A browser has some of it (dialogs, notifications, printing, the clipboard, sharing, location); the rest returns [`ErrUnsupported`](#variables) there.
 
 ### Dialogs
 
-[`OpenFile`](#func-openfile), [`OpenFiles`](#func-openfiles), [`SaveFile`](#func-savefile) and [`PickFolder`](#func-pickfolder) show the OS's dialogs; [`Title`](#func-title), [`Directory`](#func-directory), [`DefaultName`](#func-defaultname), [`Filter`](#func-filter) and [`Parent`](#func-parent) configure them. [`ShowMessage`](#func-showmessage) shows a message box with a fixed set of buttons: the OS's on Windows, drawn by Tela with the app's theme on Linux, whose portal has none. They are asynchronous like a browser's APIs: the call returns at once, and the callback runs later on the UI thread, so it may set state. Cancel is not an error: a dialog answers "" (or nil paths) and a nil error.
+[`OpenFile`](#func-openfile), [`OpenFiles`](#func-openfiles), [`SaveFile`](#func-savefile) and [`PickFolder`](#func-pickfolder) show the OS's dialogs; [`Title`](#func-title), [`Directory`](#func-directory), [`DefaultName`](#func-defaultname), [`Filter`](#func-filter) and [`Parent`](#func-parent) configure them. [`ShowMessage`](#func-showmessage) shows a message box with a fixed set of buttons: the OS's on Windows and macOS, and drawn by Tela with the app's theme on Linux, whose portal has none, and in a browser. They are asynchronous like a browser's APIs: the call returns at once, and the callback runs later on the UI thread, so it may set state. Cancel is not an error: a dialog answers "" (or nil paths) and a nil error.
 
 ```go
 Button(OnClick(func() {
@@ -167,7 +167,7 @@ ErrDevExecutable is wrapped by the error of [`Register`](#func-register) and [`M
 var ErrSecretCanceled = platform.ErrSecretCanceled
 ```
 
-ErrSecretCanceled is returned by the secret functions when the user canceled the OS's prompt to unlock the keyring (Linux): nothing was read or written. Asking again later is fine; do not ask in a loop.
+ErrSecretCanceled is returned by the secret functions when the user canceled the OS's prompt to unlock the keyring (Linux, macOS): nothing was read or written. Asking again later is fine; do not ask in a loop.
 
 ```go
 var ErrSecretNotFound = platform.ErrSecretNotFound
@@ -334,7 +334,7 @@ func Logger() *slog.Logger
 Logger returns the app's logger, a [`log/slog`](https://pkg.go.dev/log/slog) logger that writes:
 
 - JSON lines to LogDir()/\<app ID\>.log ([`LogDir`](#func-logdir), [`AppID`](#func-appid)): the file opens when the first record is written, and a failure to open it (no folder, no space) leaves the standard error alone, without panicking or returning an error. It rotates by size: at 5 MB (256 KB in a browser) the file becomes \<app ID\>.log.1, the older ones shift up, and three old files are kept. [`FlushAll`](#func-flushall) (and so the end of tela.Run) closes it, and the next record opens it again. On Windows it is opened shared for deletion, so other programs can rename and delete it as on Unix.
-- text to the standard error, when the process has one: a program started from a terminal, not a Windows GUI program (built with -ldflags=-H=windowsgui, ADR-127) or one whose standard error is closed.
+- text to the standard error, when the process has one: a program started from a terminal, not a Windows GUI program (built with -ldflags=-H=windowsgui) or one whose standard error is closed.
 
 Records below the level of [`SetLogLevel`](#func-setloglevel) (Info at first) are dropped. Tela's own messages (dev warnings, platform errors) are written to the file too, at the Warn level (the Error level for the errors of the app's content) with the attribute component=tela, once tela.Run started (in a browser, once the app called Logger); they keep their place on the standard error as they were. The logger is safe from any goroutine, and is the same value on every call.
 
@@ -378,7 +378,7 @@ Its buttons do nothing.
 func MoveToTrash(path string) error
 ```
 
-MoveToTrash moves the file or folder at path to the user's trash (the Recycle Bin on Windows, the Trash of the Linux desktop), where the user can restore it. A relative path is taken from the working directory. It never deletes: when the trash cannot take the file (a desktop without one, a file on a network drive or on another disk than the trash), the file stays where it is and the error wraps [`ErrUnsupported`](#variables), so the app can tell the user the file is still there. A path that does not exist is an error wrapping fs.ErrNotExist.
+MoveToTrash moves the file or folder at path to the user's trash (the Recycle Bin on Windows, the Trash on macOS and Linux), where the user can restore it. A relative path is taken from the working directory. It never deletes: when the trash cannot take the file (a desktop without one, a file on a network drive or on another disk than the trash), the file stays where it is and the error wraps [`ErrUnsupported`](#variables), so the app can tell the user the file is still there. A path that does not exist is an error wrapping fs.ErrNotExist.
 
 Ask the user first, and call it from a goroutine: it blocks on file I/O and the desktop's file operation, and dev mode warns when it runs on the UI thread.
 
@@ -413,7 +413,7 @@ A report exists when a run ended because of
 - a panic on the UI thread (a handler, a build, an effect, a function given to tela.Post) or in a goroutine started by tela.UseGo,
 - a fatal error of the Go runtime (concurrent map writes, out of memory, a stack overflow) or a panic of any other goroutine, which the runtime reports with [`runtime/debug.SetCrashOutput`](https://pkg.go.dev/runtime/debug#SetCrashOutput).
 
-The reports are written in [`LogDir`](#func-logdir) as crash-\<UTC time\>.txt, and only by a release build (dev mode off: go build stamps it, or TELA_DEV=0) or by a program without a usable standard error (a Windows GUI program, ADR-127). The program still crashes as before: Tela records a panic and panics again with the same value. A report of the UI thread or of UseGo has the stack at the panic; a fatal error has the traces the runtime writes (its stack and every goroutine's), but not the line that names the error ("fatal error: concurrent map writes"), which only the standard error gets: the runtime does not copy it. Tela takes over [`runtime/debug.SetCrashOutput`](https://pkg.go.dev/runtime/debug#SetCrashOutput) for them. In a browser only panics on the UI thread and of UseGo are reported; the rest is in the console.
+The reports are written in [`LogDir`](#func-logdir) as crash-\<UTC time\>.txt, and only by a release build (dev mode off: go build stamps it, or TELA_DEV=0) or by a program without a usable standard error (a Windows GUI program). The program still crashes as before: Tela records a panic and panics again with the same value. A report of the UI thread or of UseGo has the stack at the panic; a fatal error has the traces the runtime writes (its stack and every goroutine's), but not the line that names the error ("fatal error: concurrent map writes"), which only the standard error gets: the runtime does not copy it. Tela takes over [`runtime/debug.SetCrashOutput`](https://pkg.go.dev/runtime/debug#SetCrashOutput) for them. In a browser only panics on the UI thread and of UseGo are reported; the rest is in the console.
 
 On the next start, once the main window made its first commit, f runs on the UI thread once for each report not handled yet, oldest first; when f returns (or panics) the report is marked handled (see [`Crash.Path`](#type-crash)), never earlier. Nothing is delivered, or deleted, while no function is set. A second call replaces f; nil removes it. Called after the first commit, it delivers at once, on the UI thread.
 
@@ -731,7 +731,7 @@ _ = makeDefault
 func RegisterApp(opts ...RegisterOption) (changed bool, err error)
 ```
 
-RegisterApp makes the desktop know the app, without any URL scheme or file type (ADR-217). On Linux it writes the app's own desktop entry, \~/.local/share/applications/\<AppID\>.desktop, per user, with NoDisplay=true (no launcher in the menus) and no file types: the Linux global shortcuts portal refuses an app without one ([`GlobalShortcut`](#type-globalshortcut)). Scheme and file-type registration ([`Register`](#func-register)) share that file. It looks first and writes nothing when the entry is up to date or another program's entry of the ID exists (a package's: never taken over without [`Replace`](#func-replace)). On Windows, which needs no entry, it writes nothing. On macOS the app bundle is the registration: RegisterApp registers it with Launch Services when Launch Services does not know it yet, and UnregisterApp writes nothing.
+RegisterApp makes the desktop know the app, without any URL scheme or file type. On Linux it writes the app's own desktop entry, \~/.local/share/applications/\<AppID\>.desktop, per user, with NoDisplay=true (no launcher in the menus) and no file types: the Linux global shortcuts portal refuses an app without one ([`GlobalShortcut`](#type-globalshortcut)). Scheme and file-type registration ([`Register`](#func-register)) share that file. It looks first and writes nothing when the entry is up to date or another program's entry of the ID exists (a package's: never taken over without [`Replace`](#func-replace)). On Windows, which needs no entry, it writes nothing. On macOS the app bundle is the registration: RegisterApp registers it with Launch Services when Launch Services does not know it yet, and UnregisterApp writes nothing.
 
 ```go
 func main() {
@@ -849,7 +849,7 @@ SetLogLevel sets the least severe level [`Logger`](#func-logger) writes (slog.Le
 func SetSecret(name string, secret []byte) error
 ```
 
-SetSecret stores secret under name in the OS's secure storage, for this app ([`AppID`](#func-appid)), replacing an earlier value: the Credential Manager on Windows, the Secret Service (GNOME Keyring, KWallet) on Linux. Use it for passwords, tokens and encryption keys, never in a plain file.
+SetSecret stores secret under name in the OS's secure storage, for this app ([`AppID`](#func-appid)), replacing an earlier value: the Credential Manager on Windows, the Keychain on macOS, the Secret Service (GNOME Keyring, KWallet) on Linux. Use it for passwords, tokens and encryption keys, never in a plain file.
 
 ```go
 tela.UseGo(func(ctx context.Context) {
@@ -1019,7 +1019,7 @@ desktop.ShowMessage(desktop.Message{
 })
 ```
 
-The box is the OS's where it has one (Windows); elsewhere (Linux, whose desktop portal has no message box) Tela draws it in a small modal window with the app's theme tokens, in light and dark. Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). It returns at once and done runs later on the UI thread, exactly once. The error says no box could be shown (no running app, or no window to show a drawn box in); done is then never called. Tests answer it with telatest's App.AnswerMessage.
+The box is the OS's where it has one (Windows, macOS); elsewhere (Linux, whose desktop portal has no message box, and a browser) Tela draws it in a small modal window with the app's theme tokens, in light and dark. Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). It returns at once and done runs later on the UI thread, exactly once. The error says no box could be shown (no running app, or no window to show a drawn box in); done is then never called. Tests answer it with telatest's App.AnswerMessage.
 
 **Example**
 
@@ -1314,7 +1314,7 @@ type AppMenuBar struct {
 }
 ```
 
-AppMenuBar is a component that gives the app its menu bar while it is mounted, declared once anywhere in the tree (ADR-224; Electron's Menu.setApplicationMenu), follows its fields, and restores the default when it unmounts. It renders nothing where it is declared.
+AppMenuBar is a component that gives the app its menu bar while it is mounted, declared once anywhere in the tree (Electron's Menu.setApplicationMenu), follows its fields, and restores the default when it unmounts. It renders nothing where it is declared.
 
 ```go
 desktop.AppMenuBar{
@@ -1640,7 +1640,7 @@ type GlobalShortcut struct {
     // OnPress runs when the user presses the shortcut.
     OnPress func()
     // OnRelease runs when the user releases it, where the OS reports
-    // releases (Linux; not Windows).
+    // releases (Linux and macOS; not Windows).
     OnRelease func()
     // OnStatus receives the outcome of the registration and its later
     // changes (the user bound other keys, or removed the shortcut). Nil
@@ -1665,7 +1665,7 @@ desktop.GlobalShortcut{
 }
 ```
 
-The OS decides: Windows refuses a combination another application holds (ShortcutTaken), and on Wayland the desktop asks the user first (through the GlobalShortcuts portal) and may bind other keys, which ShortcutStatusEvent.Trigger reports, or none (Hyprland: see ShortcutStatusEvent.Trigger). Where the desktop has no global shortcuts (Wayland without the portal), OnStatus receives ShortcutFailed with an error wrapping [`ErrUnsupported`](#variables). Tests press it with telatest's App.PressShortcut.
+The OS decides: Windows and macOS refuse a combination another application holds (ShortcutTaken), and on Wayland the desktop asks the user first (through the GlobalShortcuts portal) and may bind other keys, which ShortcutStatusEvent.Trigger reports, or none (Hyprland: see ShortcutStatusEvent.Trigger). Where the desktop has no global shortcuts (Wayland without the portal), OnStatus receives ShortcutFailed with an error wrapping [`ErrUnsupported`](#variables). Tests press it with telatest's App.PressShortcut.
 
 On Linux the portal needs the app's desktop entry: call [`RegisterApp`](#func-registerapp) once in the installed program (at start, before tela.Run), or the shortcut fails with an error wrapping [`ErrAppNotRegistered`](#variables) that names the entry. Give the app an ID ([`SetAppID`](#func-setappid) or tela.App.AppID): the executable's name is the default.
 
@@ -1790,8 +1790,8 @@ type Launch struct {
     // AtStart reports a launch that came with this process's start: the
     // LaunchStart one, and a LaunchOpened that names the files or links
     // the user opened to start the app. On macOS Launch Services hands
-    // them just after the start (ADR-259); elsewhere a LaunchOpened that
-    // arrives before the main window first shows is marked (ADR-262): on
+    // them just after the start; elsewhere a LaunchOpened that
+    // arrives before the main window first shows is marked: on
     // Linux the org.freedesktop.Application Open call of a D-Bus
     // activation. On Windows and Linux a file or link the app was started
     // with is normally on its command line, so in the LaunchStart launch.
@@ -2044,7 +2044,7 @@ desktop.MenuBar{
 }
 ```
 
-Most desktops have no native window menu bars (Linux; frameless windows, which draw their own title bar; macOS, whose menu bar belongs to the app: a window's own bar is unsupported there, ADR-224, use [`AppMenuBar`](#type-appmenubar)), and where there is no window of a running app (tela snapshot): there OnError receives an error wrapping [`ErrUnsupported`](#variables) after the first build, and the app draws its menu instead (kit's Menubar does). Accelerator texts are only shown: handle the keys yourself. A window's own MenuBar wins over the app's [`AppMenuBar`](#type-appmenubar) on that window. Tests choose items with telatest's App.ChooseMenuItem.
+Most desktops have no native window menu bars (Linux; frameless windows, which draw their own title bar; macOS, whose menu bar belongs to the app: a window's own bar is unsupported there, use [`AppMenuBar`](#type-appmenubar)), and where there is no window of a running app (tela snapshot): there OnError receives an error wrapping [`ErrUnsupported`](#variables) after the first build, and the app draws its menu instead (kit's Menubar does). Accelerator texts are only shown: handle the keys yourself. A window's own MenuBar wins over the app's [`AppMenuBar`](#type-appmenubar) on that window. Tests choose items with telatest's App.ChooseMenuItem.
 
 **Example**
 
@@ -2083,7 +2083,7 @@ type MenuItem struct {
     // they are).
     Label string
     // AccessKey is the item's access key in Windows menus (HTML's
-    // accesskey; ADR-259): a letter or a digit, marked in the label where
+    // accesskey): a letter or a digit, marked in the label where
     // it has that character ("F&ormat" for 'o'), else appended as the
     // native apps of Chinese, Japanese and Korean do ("ファイル(&F)"), so
     // a translated menu keeps the English keys. Zero, the usual value, lets
@@ -2283,7 +2283,7 @@ type Registration struct {
     // macOS); "" when nothing does.
     Other string
     // Role is the role the app is registered with, whatever the role of
-    // the Association asked about (ADR-259): HandlerNone for a file type
+    // the Association asked about: HandlerNone for a file type
     // the app only declares; on macOS the role of the Info.plist entry
     // (an entry the developer wrote in the bundle keeps its own role,
     // which Register does not change); on Linux and Windows, which keep no
@@ -2309,7 +2309,7 @@ RegistrationStatus reports whether the app is registered for a, whether it is th
 type Role uint8
 ```
 
-Role marks a [`MenuItem`](#type-menuitem) as a standard item or menu (ADR-226), with Electron's names: the edit actions, the window actions, and the Edit, Window and Help menus. The zero value, RoleNone, is an item of the app's own.
+Role marks a [`MenuItem`](#type-menuitem) as a standard item or menu, with Electron's names: the edit actions, the window actions, and the Edit, Window and Help menus. The zero value, RoleNone, is an item of the app's own.
 
 ```go
 desktop.MenuItem{Role: desktop.RoleCopy}       // "Copy", acting on the focused field
@@ -2359,7 +2359,7 @@ const (
 func (r Role) Label() string
 ```
 
-Label returns the role's default label: "Undo", "Select All", "Edit"... in the app's language ("" for RoleNone). It is the built-in label of the role (ADR-251: "tela.menu.undo", "tela.menu.selectAll"... of [`tela.Labels`](API-Reference-tela#func-labels)), English unless the app's catalogs translate it.
+Label returns the role's default label: "Undo", "Select All", "Edit"... in the app's language ("" for RoleNone). It is the built-in label of the role ("tela.menu.undo", "tela.menu.selectAll"... of [`tela.Labels`](API-Reference-tela#func-labels)), English unless the app's catalogs translate it.
 
 #### func (Role) String
 
@@ -2527,7 +2527,7 @@ desktop.Notify(desktop.Notification{
 })
 ```
 
-Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). The error says the notification could not be shown: no running app, or no notification service (errors.Is(err, [`ErrUnsupported`](#variables))), where the app should show the news itself. Tests read the notifications with telatest's App.Notifications and click them with App.ClickNotification.
+Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). The error says the notification could not be shown: no running app, or no notification service (errors.Is(err, [`ErrUnsupported`](#variables))), where the app should show the news itself. Tests read the notifications with telatest's App.Notifications and click them with App.ClickNotification. macOS shows notifications only for an app bundle (tela build, tela run): outside one the error wraps [`ErrUnsupported`](#variables).
 
 The callbacks live as long as the process. On Windows a notification stays in the Action Center after the app exits, and clicking it there starts the app again (its main window opens as at any start; while a process of the app runs, the click reaches it instead): the process started so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them. The callbacks of the earlier run are not called.
 
@@ -2743,7 +2743,8 @@ type Tray struct {
     // Menu is the icon's context menu (a right click; on some Linux
     // panels any click). Empty: no menu.
     Menu []MenuItem
-    // OnClick runs when the user clicks the icon (Windows, KDE; some
+    // OnClick runs when the user clicks the icon (Windows, KDE, macOS
+    // without a Menu; some
     // Linux panels open the menu instead and never report a click).
     OnClick func()
     // OnError receives the error when the icon cannot be shown or
@@ -2752,7 +2753,7 @@ type Tray struct {
 }
 ```
 
-Tray is a component that shows an icon in the system tray while it is mounted (the Windows notification area, the StatusNotifierItem host of KDE, GNOME with the AppIndicator extension, and most Linux panels), updates it when its fields change, and removes it when it unmounts. It renders nothing where it is declared; put it anywhere in the app:
+Tray is a component that shows an icon in the system tray while it is mounted (the Windows notification area, macOS's menu bar, the StatusNotifierItem host of KDE, GNOME with the AppIndicator extension, and most Linux panels), updates it when its fields change, and removes it when it unmounts. It renders nothing where it is declared; put it anywhere in the app:
 
 ```go
 func (n Notes) Build() tela.Node {

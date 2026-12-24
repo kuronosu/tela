@@ -180,7 +180,7 @@ func (e MouseEvent) DefaultPrevented() bool { return e.st.defaultPrevented() }
 // package); an event built by hand follows the OS. It tests only that
 // modifier, like React Aria's isCtrlKeyPressed and Playwright's
 // ControlOrMeta, and is named after Electron's CmdOrCtrl accelerator
-// modifier (ADR-221).
+// modifier.
 func (e MouseEvent) CmdOrCtrl() bool { return cmdOrCtrl(e.st, e.Ctrl, e.Meta) }
 
 // PointerEvent is passed to the pointer handlers (OnPointerDown...,

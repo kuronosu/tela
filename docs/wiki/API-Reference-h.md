@@ -31,7 +31,7 @@ func Greeting(name string) tela.Node {
 }
 ```
 
-To keep collisions with the importing package unlikely, h exports only element constructors (Div, Span, Text, H1 to H6, P, Button, Img, Strong, Em, Code, A, and the form elements Input, Textarea, Form and Label), props (Class, Style, Key, Disabled, Scheme, Src, Alt, Href, ID, the focus props TabIndex, AutoFocus and Ref, the semantics props Role and Aria..., the field props Value, DefaultValue, Bind, BindValue, Type, Rows, Placeholder, ReadOnly, MaxLength, AutoComplete, SpellCheck, Name and For, the custom title bar props WindowDrag, WindowNoDrag, WindowControl and WindowResize, and the event handlers OnClick, OnDoubleClick, OnContextMenu, OnMouse..., OnPointer..., OnDrag..., OnLongPress, OnKey..., OnFocus, OnBlur, OnWheel, OnScroll, OnChange, OnBeforeInput, OnComposition..., OnSelect and OnSubmit), the helpers If, IfElse (for nodes and props alike), Map, MapIndex, MapKeyed, Range, Fragment and TextFn (text that a Value changes without rebuilding the component), Portal (content shown above the window's content, for modals, menus and tooltips), VirtualList with its Overscan prop, and Presence with its Exit prop (enter and exit animations).
+To keep collisions with the importing package unlikely, h exports only element constructors (Div, Span, Text, Button, Input...), props (Class, Style, Key, the semantics props Role and Aria..., the field props, the custom title bar props and the On... event handlers) and the helpers If, IfElse (for nodes and props alike), Map, MapIndex, MapKeyed, Range, Fragment, TextFn (text that a Value changes without rebuilding the component), Portal (content shown above the window's content, for modals, menus and tooltips), VirtualList and Presence (enter and exit animations).
 
 Every event handler takes a func(), a func of its event, or the result of tela.StopPropagation(f), which stops the event's propagation and then calls f.
 
@@ -1020,7 +1020,7 @@ H6 returns a level 6 heading. See H1.
 func Href(url string) tela.Prop
 ```
 
-Href sets the destination of an A. Tela does not open links by itself yet: handle OnClick. As in browsers, the A is then a link: the pointer shows the hand over it (cursor-pointer) unless its classes set another cursor.
+Href sets the destination of an A. Tela does not open links by itself: handle OnClick (with tela.OpenURL, or use router.Link). As in browsers, the A is then a link: the pointer shows the hand over it (cursor-pointer) unless its classes set another cursor.
 
 In a browser, a click with Ctrl (Command on macOS) or Shift, or with the middle button, does open the address, in another tab or window, unless a handler calls PreventDefault. An OnClick of the A that takes no event does not run for such a click; one that takes it does, and says with PreventDefault that the click is its own.
 

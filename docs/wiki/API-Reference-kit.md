@@ -132,7 +132,7 @@ Package kit provides styled components for Tela apps: a button, a card, a text f
 
 ### The shape of a component
 
-Every component is a struct component (ARCHITECTURE ADR-088): its props are the fields of the struct, and Build returns its element.
+Every component is a struct component: its props are the fields of the struct, and Build returns its element.
 
 ```go
 kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
@@ -150,7 +150,7 @@ Because a struct component compares its fields to skip a build, a component give
 
 ### Controlled and uncontrolled
 
-A component that has a value follows one rule (ADR-101), whatever the value is. Give a pointer to your state to control it, a default to leave it to the component, and a callback to be told of changes:
+A component that has a value follows one rule, whatever the value is. Give a pointer to your state to control it, a default to leave it to the component, and a callback to be told of changes:
 
 ```go
 name, setName := tela.UseState("")
@@ -192,7 +192,7 @@ kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, 
 
 ### What is there
 
-Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; and the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
+Button, Badge, Alert, Card, Avatar, AvatarGroup, Label, Input, Textarea, Separator, Skeleton, Field, FieldSet, Select, Tabs, Table and Toaster; the overlays Dialog, AlertDialog, Popover and Tooltip; the menus DropdownMenu, Menubar and ContextMenu; and the controls that choose: Checkbox, Switch, RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and Progress; and the dates: Calendar, RangeCalendar, DatePicker and DateRangePicker; [`Markdown`](#type-markdown) and [`Video`](#type-video); and the [`TitleBar`](#type-titlebar) and [`WindowControls`](#type-windowcontrols) of a frameless window (below). A [`ColorPicker`](#type-colorpicker) chooses a [`tela.Color`](API-Reference-tela#type-color) with an area for the saturation and brightness, a hue slider, an optional alpha slider, a hex field and optional swatches; a [`ColorInput`](#type-colorinput) is the same behind a button that shows the color (the look of both is the kit's own, shadcn/ui has no color picker):
 
 ```go
 kit.ColorPicker{Value: &color, OnValueChange: setColor.Set, Alpha: true,
@@ -334,11 +334,11 @@ kit.DropdownMenu[string]{
 }
 ```
 
-The checkbox items and radio groups follow the value rule (Checked and OnCheckedChange, Value and OnValueChange, or a default), and an uncontrolled state is kept by the component, so it outlives the menu closing. Choosing an item closes the menu, as Radix's does, unless the item has KeepOpen. A MenuSub item opens a submenu, and a plain item with a Role (desktop.RoleCopy...) is one of the standard items (ADR-247).
+The checkbox items and radio groups follow the value rule (Checked and OnCheckedChange, Value and OnValueChange, or a default), and an uncontrolled state is kept by the component, so it outlives the menu closing. Choosing an item closes the menu, as Radix's does, unless the item has KeepOpen. A MenuSub item opens a submenu, and a plain item with a Role (desktop.RoleCopy...) is one of the standard items.
 
-### The look and its tests
+### The look
 
-The class strings are shadcn/ui's own, from the pinned commit [`ShadcnCommit`](#constants), with the translations Tela needs: data-\[state=...\]: is checked: or an aria-\*: variant, \[\&\_svg\]: classes are on the icon slot, a has-\[\>svg\]: padding is a Go condition, and a border with no color (shadcn sets the border color of every element in its base layer) is border-border. Every component has a golden image in light at scales 1 and 2 and in dark at scale 1 in testdata, and a page in testdata/chromium written with shadcn's markup, rendered by Chromium with Tailwind 4.3.3, which the tests compare with Tela's rendering: boxes to a few hundredths of a pixel and the pixels to the anti-aliasing of text. The color picker has no shadcn original: its gradients are compared with Chromium's CSS gradients of the same colors, and the rest is checked by goldens and behavior tests.
+The class strings are shadcn/ui's own, from the pinned commit [`ShadcnCommit`](#constants), with the translations Tela needs: data-\[state=...\]: is checked: or an aria-\*: variant, \[\&\_svg\]: classes are on the icon slot, a has-\[\>svg\]: padding is a Go condition, and a border with no color (shadcn sets the border color of every element in its base layer) is border-border. The components are compared with shadcn's markup rendered by Chromium with Tailwind; the color picker has no shadcn original.
 
 ## Constants
 
@@ -352,7 +352,7 @@ NoOffset as the Offset of a [`Popover`](#type-popover) puts the panel against it
 const ShadcnCommit = "617134d5810bba521803b3ed787190bacbb80b35"
 ```
 
-ShadcnCommit is the commit of github.com/shadcn-ui/ui (branch main) whose registry style "new-york-v4" (apps/v4/registry/new-york-v4/ui) the class strings of this package were ported from, and that the Chromium conformance pages in testdata/chromium are written against. Every component of the package follows this one commit (ADR-130).
+ShadcnCommit is the commit of github.com/shadcn-ui/ui (branch main) whose registry style "new-york-v4" (apps/v4/registry/new-york-v4/ui) the class strings of this package were ported from, and that the Chromium conformance pages in testdata/chromium are written against. Every component of the package follows this one commit.
 
 ```go
 const ToastForever time.Duration = -1
@@ -1605,7 +1605,7 @@ type ColorPickerStyle struct {
 }
 ```
 
-ColorPickerStyle is the recipe of [`ColorPicker`](#type-colorpicker) and of the panel [`ColorInput`](#type-colorinput) opens. shadcn/ui has no color picker: the look is the kit's own, written in shadcn's language (ADR-143).
+ColorPickerStyle is the recipe of [`ColorPicker`](#type-colorpicker) and of the panel [`ColorInput`](#type-colorinput) opens. shadcn/ui has no color picker: the look is the kit's own, written in shadcn's language.
 
 ### type Column
 
@@ -1760,7 +1760,7 @@ The menu then opens at the area's center, inside it, however large the area is. 
 
 ##### Native context menu
 
-The menu is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's context menu (ADR-215). It then opens where the drawn one would (the pointer, or the focused element for Shift+F10 and the Menu key), and where the platform has no native context menu (Linux) the drawn menu opens instead, in the same event and frame. The area's own Native setting wins over the app's, so one menu can stay drawn while the others are native (kit.NativeOff).
+The menu is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's context menu. It then opens where the drawn one would (the pointer, or the focused element for Shift+F10 and the Menu key), and where the platform has no native context menu (Linux) the drawn menu opens instead, in the same event and frame. The area's own Native setting wins over the app's, so one menu can stay drawn while the others are native (kit.NativeOff).
 
 A native menu shows each item's Label, Shortcut (as its accelerator: text only), Disabled state and separators; checkbox items are check items and the items of a radio group check items with the chosen one checked. Icons, the destructive Variant, Inset, KeepOpen (the OS's menu always closes), Class, ContentClass and the check and radio icons are not shown, a label becomes a disabled item, and a group's items appear without it. Choosing an item does what it does in the drawn menu (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While a native menu is up the drawn one does not open, and Open and OnOpenChange are not involved: the OS owns the menu and reports only the choice.
 
@@ -2859,7 +2859,7 @@ type MarkdownStyle struct {
     Root string
     // Paragraph is a paragraph and a block of text in a list item. Its
     // bottom margin is what makes copied text have a blank line between
-    // paragraphs (ADR-271: at least half the font size), and
+    // paragraphs (at least half the font size), and
     // whitespace-pre-line is what makes a hard line break a break.
     Paragraph string
     // H1 to H6 are the headings, with the margins that set them off.
@@ -3010,11 +3010,11 @@ A MenuSub item opens a submenu beside it (on the right, on the left under right-
 }},
 ```
 
-ArrowLeft (ArrowRight under right-to-left) and Escape close the submenu and give the focus back to its item; the focus moving to another item of the parent menu closes it, except while the mouse moves toward it (React Aria's pointer grace); choosing an item in it, or a press outside every menu, closes the whole menu. Each submenu has its own typeahead. In a native menu (ContextMenu and Menubar with Native, ADR-215) it is the OS's submenu.
+ArrowLeft (ArrowRight under right-to-left) and Escape close the submenu and give the focus back to its item; the focus moving to another item of the parent menu closes it, except while the mouse moves toward it (React Aria's pointer grace); choosing an item in it, or a press outside every menu, closes the whole menu. Each submenu has its own typeahead. In a native menu (ContextMenu and Menubar with Native) it is the OS's submenu.
 
 ##### Roles
 
-A plain item with a Role is one of the standard items of desktop.Role (Electron's roles): Undo, Redo, Cut, Copy, Paste, Select All, Minimize, Zoom and Close. An empty Label is the role's built-in label (English unless the app's catalogs translate it, in the locale of the nearest i18n.Provider; ADR-251) and an empty Shortcut the role's keys, so an Edit menu can mix the app's items with the standard ones:
+A plain item with a Role is one of the standard items of desktop.Role (Electron's roles): Undo, Redo, Cut, Copy, Paste, Select All, Minimize, Zoom and Close. An empty Label is the role's built-in label (English unless the app's catalogs translate it, in the locale of the nearest i18n.Provider) and an empty Shortcut the role's keys, so an Edit menu can mix the app's items with the standard ones:
 
 ```go
 {Key: "undo", Role: desktop.RoleUndo},
@@ -3026,11 +3026,11 @@ A plain item with a Role is one of the standard items of desktop.Role (Electron'
 {Key: "find", Label: "Find…", Shortcut: "CmdOrCtrl+F", OnSelect: find},
 ```
 
-Choosing a role item without an OnSelect of its own carries the role out, and neither the item's nor the menu's OnSelect is called (macOS's own items never report the choice either): in a native menu the OS or package desktop does it (ADR-226), and in a drawn one the menu closes and desktop.PerformRole does it once the focus is back where the menu was opened from (the element that had it before the trigger or the menu bar took it, by a press, Tab or the menu bar's F10 and Alt; a context menu's area keeps it), so Copy acts on the text field the user was in, whether the menu was opened with the pointer or the keyboard. An item's own OnSelect replaces the role, as in desktop.MenuItem.
+Choosing a role item without an OnSelect of its own carries the role out, and neither the item's nor the menu's OnSelect is called (macOS's own items never report the choice either): in a native menu the OS or package desktop does it, and in a drawn one the menu closes and desktop.PerformRole does it once the focus is back where the menu was opened from (the element that had it before the trigger or the menu bar took it, by a press, Tab or the menu bar's F10 and Alt; a context menu's area keeps it), so Copy acts on the text field the user was in, whether the menu was opened with the pointer or the keyboard. An item's own OnSelect replaces the role, as in desktop.MenuItem.
 
 ##### Access keys
 
-On Windows and Linux (not under the Mac's key conventions) an item can have an access key, as in native menus (ADR-260): typed in the open menu, alone or with Alt, it chooses the item (a submenu's item opens the submenu), and the menu shows it underlined while the keyboard's cues are on (Alt held, or the menu opened from the keyboard). AccessKey sets it ('F'): the first character of the label equal to it, in either case, is underlined, else it is appended ("ファイル(F)"). In the menus of a Menubar that is the window's bar (AppMenu, ActivationKeys), every item without one gets one, by the rule of Windows' native menu bars that the Win32 backend also follows: the first letter of its label that no item before it took, or a Latin letter appended to a label written without such letters (Chinese, Japanese, Korean). In the other menus only the items with an AccessKey have one, as in Windows' popup menus. Several items with the same key take turns getting the focus instead. Before typeahead: a key that is an item's is not a search.
+On Windows and Linux (not under the Mac's key conventions) an item can have an access key, as in native menus: typed in the open menu, alone or with Alt, it chooses the item (a submenu's item opens the submenu), and the menu shows it underlined while the keyboard's cues are on (Alt held, or the menu opened from the keyboard). AccessKey sets it ('F'): the first character of the label equal to it, in either case, is underlined, else it is appended ("ファイル(F)"). In the menus of a Menubar that is the window's bar (AppMenu, ActivationKeys), every item without one gets one, by the rule of Windows' native menu bars that the Win32 backend also follows: the first letter of its label that no item before it took, or a Latin letter appended to a label written without such letters (Chinese, Japanese, Korean). In the other menus only the items with an AccessKey have one, as in Windows' popup menus. Several items with the same key take turns getting the focus instead. Before typeahead: a key that is an item's is not a search.
 
 ##### Shortcuts
 
@@ -3218,17 +3218,17 @@ The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenu
 
 ##### Native menu bar
 
-The bar is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's window menu bar (ADR-215): the menus are given to the window (desktop.MenuBar) and the component draws nothing where it is. A window has a native bar on Windows when it has the OS's title bar; a frameless window (kit.TitleBar draws its own), Linux, and a window of a tree with no running app have none, and there the drawn bar replaces it: the native attempt reports it after the component's first frame, so the drawn bar appears one frame later. A bar's own Native setting wins over the app's.
+The bar is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's window menu bar: the menus are given to the window (desktop.MenuBar) and the component draws nothing where it is. A window has a native bar on Windows when it has the OS's title bar; a frameless window (kit.TitleBar draws its own), Linux, and a window of a tree with no running app have none, and there the drawn bar replaces it: the native attempt reports it after the component's first frame, so the drawn bar appears one frame later. A bar's own Native setting wins over the app's.
 
 Each menu is a top-level entry with its items, converted as a native ContextMenu's are: Label, Shortcut (shown as text; handle the keys yourself), Disabled, separators, check items for checkbox and radio items, the OS's submenus and the roles of role items; icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the classes of the bar, buttons and panels, and the check and radio icons are not shown, a label becomes a disabled item and a group appears without it. Choosing an item does what it does in the drawn menu. Open, DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a native one and none of them is called, and the keyboard navigation is the OS's.
 
 ##### The app's menu bar
 
-AppMenu makes the bar the app's one menu bar (ADR-226; Electron's Menu.setApplicationMenu) instead of a window's: declare it once, anywhere in the tree. A native one is desktop.AppMenuBar: macOS's menu bar for every window, after the app menu it always shows first (About, AppItems such as Settings…, Services, Hide, Quit), and on Windows the bar of every framed window; the component draws nothing where it is. Where the platform has no such bar (Linux), or the app is not asking for native menus, the bar is drawn where it is declared, as any Menubar, usually in the window's title bar (kit.TitleBar's Children) or at the top of the content. A drawn app bar is the window's bar for the keyboard, as a native one is on Windows and Linux (aria.MenuBarOptions.ActivationKeys): F10 or a lone Alt focuses its first menu from anywhere in the window, and the same keys or Escape give the focus back (not under the Mac's key conventions, which have no such keys; see "Keyboard"). A per-window native Menubar (AppMenu false) is unsupported on macOS, where the menu bar belongs to the app, and is drawn there. Shortcuts of the app's bar are key equivalents on macOS: the key chooses the item and does not reach the app (write "CmdOrCtrl+N" to be portable).
+AppMenu makes the bar the app's one menu bar (Electron's Menu.setApplicationMenu) instead of a window's: declare it once, anywhere in the tree. A native one is desktop.AppMenuBar: macOS's menu bar for every window, after the app menu it always shows first (About, AppItems such as Settings…, Services, Hide, Quit), and on Windows the bar of every framed window; the component draws nothing where it is. Where the platform has no such bar (Linux), or the app is not asking for native menus, the bar is drawn where it is declared, as any Menubar, usually in the window's title bar (kit.TitleBar's Children) or at the top of the content. A drawn app bar is the window's bar for the keyboard, as a native one is on Windows and Linux (aria.MenuBarOptions.ActivationKeys): F10 or a lone Alt focuses its first menu from anywhere in the window, and the same keys or Escape give the focus back (not under the Mac's key conventions, which have no such keys; see "Keyboard"). A per-window native Menubar (AppMenu false) is unsupported on macOS, where the menu bar belongs to the app, and is drawn there. Shortcuts of the app's bar are key equivalents on macOS: the key chooses the item and does not reach the app (write "CmdOrCtrl+N" to be portable).
 
 ##### Keyboard
 
-A character typed on a focused menu button moves the focus to the next button whose label starts with it (typeahead, the WAI-ARIA menubar's). A drawn bar that is the window's bar has the keys of Windows' and GTK's menu bars on Windows and Linux (ADR-255, ADR-260): an AppMenu bar, a bar drawn because the native one it asked for is not there (Native, or tela.App.NativeMenus), or one with ActivationKeys. F10 and a lone Alt (pressed and released with no other key, press, wheel, pointer leaving or focus change in between) focus its first button; each menu and item has an access key (MenubarMenu.AccessKey and MenuItem.AccessKey, else the first free letter of its label, as the Win32 backend's native bars give them), underlined while Alt is held and while the keyboard is in the bar; Alt and a menu's key, from anywhere in the window, open that menu on its first item, the key alone does so on a focused button (before typeahead), and an item's key in the open menu chooses it. A bar that is not the window's (a row of menus in a card, the default for a Menubar without AppMenu) has typeahead only, as Radix's: one bar per window takes F10 and Alt. Under the Mac's key conventions there are no activation or access keys.
+A character typed on a focused menu button moves the focus to the next button whose label starts with it (typeahead, the WAI-ARIA menubar's). A drawn bar that is the window's bar has the keys of Windows' and GTK's menu bars on Windows and Linux: an AppMenu bar, a bar drawn because the native one it asked for is not there (Native, or tela.App.NativeMenus), or one with ActivationKeys. F10 and a lone Alt (pressed and released with no other key, press, wheel, pointer leaving or focus change in between) focus its first button; each menu and item has an access key (MenubarMenu.AccessKey and MenuItem.AccessKey, else the first free letter of its label, as the Win32 backend's native bars give them), underlined while Alt is held and while the keyboard is in the bar; Alt and a menu's key, from anywhere in the window, open that menu on its first item, the key alone does so on a focused button (before typeahead), and an item's key in the open menu chooses it. A bar that is not the window's (a row of menus in a card, the default for a Menubar without AppMenu) has typeahead only, as Radix's: one bar per window takes F10 and Alt. Under the Mac's key conventions there are no activation or access keys.
 
 **Example**
 
@@ -3318,7 +3318,7 @@ MenubarStyle is the recipe of [`Menubar`](#type-menubar) (shadcn/ui's Menubar, M
 type NativeMode uint8
 ```
 
-NativeMode says whether a menu is the OS's own or drawn by the kit (ADR-215). [`ContextMenu`](#type-contextmenu) and [`Menubar`](#type-menubar) have a Native field of this type; the zero value follows the app.
+NativeMode says whether a menu is the OS's own or drawn by the kit. [`ContextMenu`](#type-contextmenu) and [`Menubar`](#type-menubar) have a Native field of this type; the zero value follows the app.
 
 ```go
 kit.ContextMenu[string]{Native: kit.NativeOn, ...}  // the OS's menu where there is one
@@ -3331,8 +3331,8 @@ const (
     // drawn otherwise (the default). The zero value.
     NativeAuto NativeMode = iota
     // NativeOn uses the OS's menu where the platform has one, whatever
-    // the app asks. Where it has none (Linux, a menu bar on a frameless
-    // Windows window) the menu is drawn.
+    // the app asks. Where it has none (Linux, a browser, a menu bar on a
+    // frameless Windows window) the menu is drawn.
     NativeOn
     // NativeOff always draws the menu in the kit's look, so a menu can
     // stay drawn while the app's others are native.
@@ -3523,7 +3523,7 @@ kit.Progress{Value: 512, Max: 2048, FormatValue: func(v float64) string { return
 
 Use Indeterminate while the amount is unknown. For a measure that is not the progress of a task, such as disk usage, use aria.UseMeter.
 
-A value that changes many times a second (a download, a tween) goes in ValueFn instead, which is read when the bar is painted and when the semantics tree is built: the bar moves and aria-valuenow follows without building the component (ADR-250). The indicator is a layer of its own while ValueFn is set (a few drawing commands: a new value records only it); a bar that is done changing can take Value instead, with the same hooks, to be an ordinary box again (ADR-263).
+A value that changes many times a second (a download, a tween) goes in ValueFn instead, which is read when the bar is painted and when the semantics tree is built: the bar moves and aria-valuenow follows without building the component. The indicator is a layer of its own while ValueFn is set (a few drawing commands: a new value records only it); a bar that is done changing can take Value instead, with the same hooks, to be an ordinary box again.
 
 ```go
 done := tela.UseValue(0.0) // the download's goroutine calls done.Set(percent)
@@ -4385,7 +4385,7 @@ type Style struct {
 }
 ```
 
-Style holds the recipe of every component: the whole look of the kit as data (ADR-129, K17). [`DefaultStyle`](#func-defaultstyle) returns a copy of the defaults to edit, and [`StyleProvider`](#type-styleprovider) applies an edited one to a subtree.
+Style holds the recipe of every component: the whole look of the kit as data. [`DefaultStyle`](#func-defaultstyle) returns a copy of the defaults to edit, and [`StyleProvider`](#type-styleprovider) applies an edited one to a subtree.
 
 A recipe is a struct of class strings. Its fields follow one rule:
 
@@ -4691,7 +4691,7 @@ kit.Table[Invoice]{
 
 ##### Sorting
 
-The header of a column with a Sort (or Sortable) is a button, so Tab reaches it and Enter and Space press it. Pressing it cycles the column through ascending, descending and unsorted, as TanStack Table (the engine of shadcn's data table) does by default, and pressing another column starts that one ascending; only one column is sorted at a time. The sorted header carries aria-sort and shows an arrow; a sortable header that is not sorted says aria-sort "none" (the variants aria-\[sort=none\]:, aria-\[sort=ascending\]:, aria-\[sort=descending\]: and aria-\[sort=other\]: style the header, and their group- forms what it holds). AlwaysSorted removes the unsorted step: a sorted table stays sorted and pressing cycles ascending and descending (TanStack's enableSortingRemoval: false). HideUnsortedIcon hides the arrow of the headers that are not sorted until the pointer is over them, for a table where the arrows are noise. The sort is stable: rows that compare equal keep their order in Rows (also when descending). Sorting follows ADR-101's value rule: Sort (a pointer to your state) controls it, DefaultSort sets the start and OnSortChange reports every change.
+The header of a column with a Sort (or Sortable) is a button, so Tab reaches it and Enter and Space press it. Pressing it cycles the column through ascending, descending and unsorted, as TanStack Table (the engine of shadcn's data table) does by default, and pressing another column starts that one ascending; only one column is sorted at a time. The sorted header carries aria-sort and shows an arrow; a sortable header that is not sorted says aria-sort "none" (the variants aria-\[sort=none\]:, aria-\[sort=ascending\]:, aria-\[sort=descending\]: and aria-\[sort=other\]: style the header, and their group- forms what it holds). AlwaysSorted removes the unsorted step: a sorted table stays sorted and pressing cycles ascending and descending (TanStack's enableSortingRemoval: false). HideUnsortedIcon hides the arrow of the headers that are not sorted until the pointer is over them, for a table where the arrows are noise. The sort is stable: rows that compare equal keep their order in Rows (also when descending). Sorting follows the kit's value rule: Sort (a pointer to your state) controls it, DefaultSort sets the start and OnSortChange reports every change.
 
 ```go
 sort, setSort := tela.UseState(kit.SortState{Column: "amount", Direction: kit.Descending})
@@ -4814,7 +4814,7 @@ type TableStyle struct {
     // ones: text color, font, and the `group` the cells' variants read.
     // The header is table-header-group and the footer table-footer-group,
     // display: contents elements that a table printed over several pages
-    // repeats on each page it goes on (tela.Paginate, ADR-330); contents
+    // repeats on each page it goes on (tela.Paginate); contents
     // does not.
     Header, Body, Footer, Row string
     // Head is a header cell (th) and Cell a body cell (td). Both are flex
@@ -4860,7 +4860,7 @@ type TableStyle struct {
 
 TableStyle is the recipe of [`Table`](#type-table) (shadcn/ui's Table, TableHeader, TableBody, TableFooter, TableRow, TableHead, TableCell and TableCaption).
 
-shadcn's table is an HTML table; Tela has no table layout (ARCHITECTURE §10), so this one is a CSS grid whose rows are display: contents elements, as ARIA's table pattern allows: the cells are the grid's items and the rows, row groups and header exist for the semantics tree and for the classes the cells inherit. The classes shadcn puts on a row or a row group and that paint (a row's border, its hover and selected backgrounds, the footer's top border and background) are on the cells here, with the group-hover: and group-aria-selected: variants of the row, since a display: contents element has no box to paint.
+shadcn's table is an HTML table; Tela has no table layout, so this one is a CSS grid whose rows are display: contents elements, as ARIA's table pattern allows: the cells are the grid's items and the rows, row groups and header exist for the semantics tree and for the classes the cells inherit. The classes shadcn puts on a row or a row group and that paint (a row's border, its hover and selected backgrounds, the footer's top border and background) are on the cells here, with the group-hover: and group-aria-selected: variants of the row, since a display: contents element has no box to paint.
 
 ### type Tabs
 
@@ -5657,7 +5657,7 @@ kit.ToggleGroup[string]{Multiple: true, Variant: kit.Outline, DefaultSelected: a
 
 Selected, DefaultSelected and OnSelectionChange also work on a single-choice group, for a controlled group that may have no item on.
 
-ValueFn and SelectedFn are the deferred forms of Value and Selected (ADR-250): read when the group builds, not when the component that holds the choice does, so a choice kept in a tela.Value rebuilds the group alone when it changes. With an Indicator, a pill that an h.LayoutID slides from item to item, the items need no state of the caller's to show the choice:
+ValueFn and SelectedFn are the deferred forms of Value and Selected: read when the group builds, not when the component that holds the choice does, so a choice kept in a tela.Value rebuilds the group alone when it changes. With an Indicator, a pill that an h.LayoutID slides from item to item, the items need no state of the caller's to show the choice:
 
 ```go
 view := tela.UseValue("list") // read by the content, not by this component
@@ -5918,7 +5918,7 @@ func LoadingTrigger(t Trigger, loading bool) Trigger
 
 LoadingTrigger returns t as a trigger that is busy while loading is true: the overlay that holds it opens nothing, from the pointer or the keyboard, and the trigger's element stays enabled and in the tab order with aria-busy, as a Loading [`Button`](#type-button) in a trigger slot does by itself.
 
-Use it for a trigger the overlay cannot see is busy: a [`TriggerFunc`](#type-triggerfunc) (or a component of your own) that renders a busy element of its own, such as an h.Button with a spinner. A loading kit Button that the function renders needs none: it tells the overlay that holds the slot (ADR-260), which builds again with its hook disabled before the frame paints.
+Use it for a trigger the overlay cannot see is busy: a [`TriggerFunc`](#type-triggerfunc) (or a component of your own) that renders a busy element of its own, such as an h.Button with a spinner. A loading kit Button that the function renders needs none: it tells the overlay that holds the slot, which builds again with its hook disabled before the frame paints.
 
 ```go
 kit.DropdownMenu[string]{
@@ -6020,7 +6020,7 @@ const (
     // MacOS is Aqua's: the red, yellow and green dots at the start of the
     // bar, whose glyphs show when the pointer is over them.
     MacOS Variant = "macos"
-    // Plain is the platform's arrangement and glyphs drawn quietly (ADR-201):
+    // Plain is the platform's arrangement and glyphs drawn quietly:
     // ghost buttons that follow the app's theme tokens, for an app with a
     // design of its own. On a [TitleBar] it also draws no background, no
     // border and no outline. The platform decides what Plain arranges
@@ -6030,7 +6030,7 @@ const (
 )
 ```
 
-The looks of the window controls and the title bar (ADR-182). They are \[Variant\]s, like the looks of every other component: the recipes of [`WindowControlsStyle`](#type-windowcontrolsstyle) and [`TitleBarStyle`](#type-titlebarstyle) define them, and an app adds a look by adding a name to their maps. Default, the zero value, is the look of the platform the app runs on: Windows on Windows, MacOS on macOS, GNOME everywhere else.
+The looks of the window controls and the title bar. They are \[Variant\]s, like the looks of every other component: the recipes of [`WindowControlsStyle`](#type-windowcontrolsstyle) and [`TitleBarStyle`](#type-titlebarstyle) define them, and an app adds a look by adding a name to their maps. Default, the zero value, is the look of the platform the app runs on: Windows on Windows, MacOS on macOS, GNOME everywhere else.
 
 ```go
 const TabsLine Variant = "line"

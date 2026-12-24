@@ -70,7 +70,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package telatest tests Tela UIs without a window: it mounts a tree in a headless window, simulates a user with real pointer and key events, finds elements by role and text like Playwright, and compares the pixels with goldens (ARCHITECTURE section 17).
+Package telatest tests Tela UIs without a window: it mounts a tree in a headless window, simulates a user with real pointer and key events, finds elements by role and text like Playwright, and compares the pixels with goldens.
 
 ```go
 func TestCounter(t *testing.T) {
@@ -91,7 +91,7 @@ func TestCounter(t *testing.T) {
 
 Before acting, an action waits until the element is visible, enabled, in view and not covered by another element. Before and after, the app is settled: pending state updates are applied and frames run, advancing the app's clock to each one, until nothing is dirty and no animation or scroll fling is running: transitions (hover:, focus:, dark: changes with transition classes) and finite animations run to their end, so a screenshot after an action shows the settled state. Infinite animations (animate-spin, animate-pulse) are never waited for, and use [`App.Advance`](#func-app-advance) to step them. An app that never goes quiet otherwise (a goroutine that updates state all the time) is not waited for either: the first time it is logged, and actions then run only a few frames. Both are decided in app time ([`Timeout`](#func-timeout) of it), so a slow machine never cuts a finite animation short. Settling also waits, in real time, for the tela.UseAsync runs in flight, so what loads is loaded by the time a query or an action returns; a run that has not returned within the [`Timeout`](#func-timeout) fails the test, naming it ([`NoSettle`](#func-nosettle) is how a test looks at a loading state). Between two failed tries a wait moves the clock to the app's next deadline (a UseTimeout, say) when nothing else is due, and not at all when nothing is on the clock: what it waits for then comes from a goroutine, so a caret's blink phase never depends on the machine's speed.
 
-[`App.Advance`](#func-app-advance) moves the clock by hand: it is how a test waits for a long-press timer, an animation or a fade. To capture the frames of an animation, mount with [`NoSettle`](#func-nosettle): actions, screenshots and the queries ([`App.AriaSnapshot`](#func-app-ariasnapshot), [`App.Count`](#func-app-count), [`App.Bounds`](#func-app-bounds), [`App.Stats`](#func-app-stats), [`App.Cursor`](#func-app-cursor)) then leave running animations where they are, and only Advance moves them (ADR-097). [`App.Film`](#func-app-film) does it for one action: it returns the frames of the motion the action starts, on an app mounted either way.
+[`App.Advance`](#func-app-advance) moves the clock by hand: it is how a test waits for a long-press timer, an animation or a fade. To capture the frames of an animation, mount with [`NoSettle`](#func-nosettle): actions, screenshots and the queries ([`App.AriaSnapshot`](#func-app-ariasnapshot), [`App.Count`](#func-app-count), [`App.Bounds`](#func-app-bounds), [`App.Stats`](#func-app-stats), [`App.Cursor`](#func-app-cursor)) then leave running animations where they are, and only Advance moves them. [`App.Film`](#func-app-film) does it for one action: it returns the frames of the motion the action starts, on an app mounted either way.
 
 The expectations ([`App.ExpectText`](#func-app-expecttext), [`App.ExpectNoText`](#func-app-expectnotext), [`App.ExpectRole`](#func-app-expectrole), [`App.ExpectCount`](#func-app-expectcount), [`App.ExpectFocused`](#func-app-expectfocused), [`App.ExpectValue`](#func-app-expectvalue), [`App.ExpectAria`](#func-app-expectaria) and [`App.Expect`](#func-app-expect)) retry until they hold or the [`Timeout`](#func-timeout) expires, letting the app's clock run (a frame, or to its next deadline) when something is on it, and a moment of real time pass between tries, so state set by a goroutine arrives (under [`NoSettle`](#func-nosettle) the first try does not move the clock: it handles only the work due). [`App.Expect`](#func-app-expect) checks the states of an element ([`Checked`](#func-checked), [`Disabled`](#func-disabled), [`Expanded`](#func-expanded), [`Selected`](#func-selected), [`Pressed`](#func-pressed), [`Focused`](#func-focused), [`HasName`](#func-hasname), [`HasValue`](#func-hasvalue)) without matching strings of the aria snapshot.
 
@@ -99,7 +99,7 @@ The expectations ([`App.ExpectText`](#func-app-expecttext), [`App.ExpectNoText`]
 
 ### Windows
 
-An app has one window per tela.Window that is mounted, besides its main window. The headless backend plays a fake window manager (ADR-179): it grants every request at once, gives hidden and minimized windows no frames, and records parents, modality, hit regions and caption presses. The app still builds and runs the effects of a hidden or minimized window, as on a desktop (ADR-185): a tray item clicked while the main window is hidden updates its state, its tray menu and the windows it opens; settling waits for that work, and the window draws it when shown.
+An app has one window per tela.Window that is mounted, besides its main window. The headless backend plays a fake window manager: it grants every request at once, gives hidden and minimized windows no frames, and records parents, modality, hit regions and caption presses. The app still builds and runs the effects of a hidden or minimized window, as on a desktop: a tray item clicked while the main window is hidden updates its state, its tray menu and the windows it opens; settling waits for that work, and the window draws it when shown.
 
 An [`App`](#type-app) is scoped to one window. Mount returns the one of the main window; [`App.Windows`](#func-app-windows) lists the open windows (in the order they opened, the main window first), [`App.Window`](#func-app-window) selects one by title, [`App.WindowAt`](#func-app-windowat) by index and [`App.LastWindow`](#func-app-lastwindow) is the newest, and [`App.WaitForWindow`](#func-app-waitforwindow) runs a step and returns the window it opened, like Playwright's context.pages() and page.waitForEvent('popup'). Each returns an App with the same queries, actions, expectations, goldens and pixels as the main one, working on that window: it is always the same App for the same window.
 
@@ -143,7 +143,7 @@ app.DropOn(telatest.ByTestID("column-done"))
 
 ### Textures
 
-An element that shows a tela.Texture (h.Texture) is found like any other ([`ByTestID`](#func-bytestid), or [`ByRole`](#func-byrole)("img", name) when it has an AriaLabel), and the test plays the application's producer (ADR-318). [`App.SubmitTexture`](#func-app-submittexture) shows a frame, which is on the screen when it returns, so goldens do not depend on timing; [`App.TextureSize`](#func-app-texturesize) says what size to render it at and [`App.TextureStats`](#func-app-texturestats) counts the frames; [`App.Texture`](#func-app-texture) returns the handle for every other call of the application's own.
+An element that shows a tela.Texture (h.Texture) is found like any other ([`ByTestID`](#func-bytestid), or [`ByRole`](#func-byrole)("img", name) when it has an AriaLabel), and the test plays the application's producer. [`App.SubmitTexture`](#func-app-submittexture) shows a frame, which is on the screen when it returns, so goldens do not depend on timing; [`App.TextureSize`](#func-app-texturesize) says what size to render it at and [`App.TextureStats`](#func-app-texturestats) counts the frames; [`App.Texture`](#func-app-texture) returns the handle for every other call of the application's own.
 
 ```go
 app := telatest.Mount(t, Globe())
@@ -171,7 +171,7 @@ The frames that settling runs for other work move it too, as they move the anima
 
 ### Sound
 
-Each app plays and captures on a fake speaker and microphone of its own (ADR-339), whose time is the app's clock: [`App.Advance`](#func-app-advance) plays, and what is heard does not depend on how fast the machine decodes it. [`App.Audio`](#func-app-audio) has what was heard, feeds the microphone, plugs devices in and out, and denies the permission; [`WithAudioDevices`](#func-withaudiodevices) mounts the app in a computer with others, or without sound.
+Each app plays and captures on a fake speaker and microphone of its own, whose time is the app's clock: [`App.Advance`](#func-app-advance) plays, and what is heard does not depend on how fast the machine decodes it. [`App.Audio`](#func-app-audio) has what was heard, feeds the microphone, plugs devices in and out, and denies the permission; [`WithAudioDevices`](#func-withaudiodevices) mounts the app in a computer with others, or without sound.
 
 ```go
 app.Click(telatest.ByRole("button", "Play"))
@@ -186,7 +186,7 @@ Settling does not wait for a player that plays, and does not move the clock for 
 
 ### Cameras
 
-Each app has fake cameras of its own (ADR-372), for package camera: [`App.Camera`](#func-app-camera) shows them a picture, refuses the permission, unplugs them and tells which are on; [`WithCameras`](#func-withcameras) mounts the app in a computer with others, or with none.
+Each app has fake cameras of its own, for package camera: [`App.Camera`](#func-app-camera) shows them a picture, refuses the permission, unplugs them and tells which are on; [`WithCameras`](#func-withcameras) mounts the app in a computer with others, or with none.
 
 ```go
 app.Click(telatest.ByRole("button", "Scan"))
@@ -202,7 +202,7 @@ The window's clock is manual: it starts at zero and moves only when the app wait
 
 ### Goldens and snapshots
 
-[`App.Golden`](#func-app-golden) compares the window's pixels with testdata/\<name\>, bit by bit unless a [`Tolerance`](#func-tolerance) is given (Tela renders the same pixels on every platform, ADR-027); [`App.GoldenScales`](#func-app-goldenscales) makes one golden per display scale. TELA_UPDATE=1 go test regenerates goldens (ADR-022). [`App.AriaSnapshot`](#func-app-ariasnapshot) returns the YAML that `tela inspect` prints, and [`App.ExpectAria`](#func-app-expectaria) and [`App.AriaGolden`](#func-app-ariagolden) compare it.
+[`App.Golden`](#func-app-golden) compares the window's pixels with testdata/\<name\>, bit by bit unless a [`Tolerance`](#func-tolerance) is given (Tela renders the same pixels on every platform); [`App.GoldenScales`](#func-app-goldenscales) makes one golden per display scale. TELA_UPDATE=1 go test regenerates goldens. [`App.AriaSnapshot`](#func-app-ariasnapshot) returns the YAML that `tela inspect` prints, and [`App.ExpectAria`](#func-app-expectaria) and [`App.AriaGolden`](#func-app-ariagolden) compare it.
 
 ### Debug overlays
 
@@ -337,7 +337,7 @@ fmt.Println(img.Bounds().Dx(), img.Bounds().Dy(), img.RGBAAt(2, 2))
 func SiteJSON(root tela.Component, kind SiteKind, opts ...Option) (js []byte, err error)
 ```
 
-SiteJSON renders root as the HTML pages of a site, one for each path of its router.Routes without parameters and each that a Route.Prerender lists, and returns them with their stylesheets, images and fonts as the JSON that tela build -web reads (ADR-352). Hooks have their first values and no effect runs. The options are those of the other headless functions; [`FromApp`](#func-fromapp) gives the app's fonts, theme and root class. [`Size`](#func-size) and [`Dark`](#func-dark) change nothing: a page adapts to the browser's window.
+SiteJSON renders root as the HTML pages of a site, one for each path of its router.Routes without parameters and each that a Route.Prerender lists, and returns them with their stylesheets, images and fonts as the JSON that tela build -web reads. Hooks have their first values and no effect runs. The options are those of the other headless functions; [`FromApp`](#func-fromapp) gives the app's fonts, theme and root class. [`Size`](#func-size) and [`Dark`](#func-dark) change nothing: a page adapts to the browser's window.
 
 ### func TempDesktopDirs
 
@@ -682,7 +682,7 @@ Backdrop returns the system backdrop the window has asked the OS for (tela.App.B
 func (a *App) BackendStrings() map[string]string
 ```
 
-BackendStrings returns the texts the app gave the platform to show itself in its language (the labels of native message boxes, of the macOS menus and of the save panel; ADR-251), after settling the app: only the IDs the app translated (see [`tela.Labels`](API-Reference-tela#func-labels)), nil with none.
+BackendStrings returns the texts the app gave the platform to show itself in its language (the labels of native message boxes, of the macOS menus and of the save panel), after settling the app: only the IDs the app translated (see [`tela.Labels`](API-Reference-tela#func-labels)), nil with none.
 
 #### func (*App) Badge
 
@@ -1550,7 +1550,7 @@ GlobalShortcuts returns the global shortcuts the app has registered, in registra
 func (a *App) Golden(name string, opts ...GoldenOption)
 ```
 
-Golden compares the window's content, after settling the app (with [`NoSettle`](#func-nosettle), at the current time: see [`App.Screenshot`](#func-app-screenshot)), with the PNG testdata/\<name\> next to the test (a name without the ".png" extension gets it), bit by bit unless a [`Tolerance`](#func-tolerance) is given. TELA_UPDATE=1 writes the golden instead of comparing (ADR-022); review the PNG before committing it. On a mismatch, \<name\>\_actual.png and \<name\>\_diff.png are written next to the golden.
+Golden compares the window's content, after settling the app (with [`NoSettle`](#func-nosettle), at the current time: see [`App.Screenshot`](#func-app-screenshot)), with the PNG testdata/\<name\> next to the test (a name without the ".png" extension gets it), bit by bit unless a [`Tolerance`](#func-tolerance) is given. TELA_UPDATE=1 writes the golden instead of comparing; review the PNG before committing it. On a mismatch, \<name\>\_actual.png and \<name\>\_diff.png are written next to the golden.
 
 The picture is physical pixels, so a golden depends on [`Size`](#func-size) and [`Scale`](#func-scale); it also shows the overlay scrollbars while they are visible: advance the clock to hide them first when that matters.
 
@@ -1699,7 +1699,7 @@ LayoutJSON returns the layout tree of the running app as indented JSON, ending w
 func (a *App) LayoutJSONOf(l Locator) []byte
 ```
 
-LayoutJSONOf returns the layout subtree of the element l locates, in the same JSON as [`App.LayoutJSON`](#func-app-layoutjson) (indented, ending with a newline, rects in window coordinates before scroll offsets and transforms, with the painted "bounds" where they differ): the box of the element with everything inside it, as `tela inspect --layout` shows it at that place. An inline element, a text or a display: contents element gives the box of its nearest ancestor that has one. Like the other locator queries it settles the app first (under [`NoSettle`](#func-nosettle), handling only the work due), and fails the test when l matches no element or several. tela mcp's inspect tool is built on it (ADR-194).
+LayoutJSONOf returns the layout subtree of the element l locates, in the same JSON as [`App.LayoutJSON`](#func-app-layoutjson) (indented, ending with a newline, rects in window coordinates before scroll offsets and transforms, with the painted "bounds" where they differ): the box of the element with everything inside it, as `tela inspect --layout` shows it at that place. An inline element, a text or a display: contents element gives the box of its nearest ancestor that has one. Like the other locator queries it settles the app first (under [`NoSettle`](#func-nosettle), handling only the work due), and fails the test when l matches no element or several. tela mcp's inspect tool is built on it.
 
 ```go
 js := app.LayoutJSONOf(telatest.ByRole("button", "Save"))
@@ -1939,7 +1939,7 @@ Parent returns the window this one was declared in (the App of the window whose 
 func (a *App) Pending() []Pending
 ```
 
-Pending names what keeps the app from being idle (ADR-291, ADR-308): events waiting to be delivered, a frame request or a frame owed to a window, a paced commit of a window without frames, and in each window's tree queued updates, changed elements, running animations (endless ones too), scroll animations, the deadlines of the tree (every UseInterval and UseTimeout running, with its component and, in dev mode, where it is called; a caret blink, a long press, overlay scrollbars waiting to fade) and the goroutines of UseAsync runs and of UseGo that have not returned. Each item has a [`PendingKind`](#type-pendingkind); the items of a window other than this App's name it. It is empty when the app is idle: an idle app asks for no frame and arms no timer (ARCHITECTURE §3.5, "0% CPU when idle").
+Pending names what keeps the app from being idle: events waiting to be delivered, a frame request or a frame owed to a window, a paced commit of a window without frames, and in each window's tree queued updates, changed elements, running animations (endless ones too), scroll animations, the deadlines of the tree (every UseInterval and UseTimeout running, with its component and, in dev mode, where it is called; a caret blink, a long press, overlay scrollbars waiting to fade) and the goroutines of UseAsync runs and of UseGo that have not returned. Each item has a [`PendingKind`](#type-pendingkind); the items of a window other than this App's name it. It is empty when the app is idle: an idle app asks for no frame and arms no timer.
 
 The app is settled first, as a query is: the work due is handled and, unless the app was mounted with [`NoSettle`](#func-nosettle), finite animations run to their end. The clock is not moved to deadlines, so a UseTimeout that has not fired yet is pending.
 
@@ -2187,7 +2187,7 @@ app.ExpectText("Save changes?")
 func (a *App) Resize(width, height float32)
 ```
 
-Resize changes the logical size of the window, in pixels, as a user resizing it: the app keeps its state, the breakpoint variants (md:, max-lg:) and the layout follow the new size, and the app is settled afterwards (with [`NoSettle`](#func-nosettle), only the work due is handled). The display scale is kept; [`App.SetScale`](#func-app-setscale) changes it. It fails the test for a size that is not positive. tela mcp's resize tool is built on it (ADR-174).
+Resize changes the logical size of the window, in pixels, as a user resizing it: the app keeps its state, the breakpoint variants (md:, max-lg:) and the layout follow the new size, and the app is settled afterwards (with [`NoSettle`](#func-nosettle), only the work due is handled). The display scale is kept; [`App.SetScale`](#func-app-setscale) changes it. It fails the test for a size that is not positive. tela mcp's resize tool is built on it.
 
 ```go
 app.Resize(390, 844) // a phone-sized window
@@ -3927,7 +3927,7 @@ GoldenOption configures [`App.Golden`](#func-app-golden).
 func Tolerance(maxDelta uint8, maxPixels int) GoldenOption
 ```
 
-Tolerance lets a golden comparison accept small differences: pixels whose channels differ by at most maxDelta (0 to 255, on premultiplied values) count as equal, and up to maxPixels pixels may differ by more. Without it a golden must match bit by bit: Tela's pixels are the same on every platform (ADR-027), so only a deliberate change should alter one.
+Tolerance lets a golden comparison accept small differences: pixels whose channels differ by at most maxDelta (0 to 255, on premultiplied values) count as equal, and up to maxPixels pixels may differ by more. Without it a golden must match bit by bit: Tela's pixels are the same on every platform, so only a deliberate change should alter one.
 
 ### type HitKind
 
@@ -3961,8 +3961,8 @@ const (
     HitMaximize
     HitClose
     // HitResizeTop to HitResizeBottomRight are resize handles the app
-    // marks along its content's edges (h.WindowResize, contract v10,
-    // ADR-257): a press there is the OS's and starts an interactive
+    // marks along its content's edges (h.WindowResize): a
+    // press there is the OS's and starts an interactive
     // resize from that side or corner, and the backend shows its resize
     // cursor ([Edge.Cursor]), as over the backends' own band. Where the
     // window cannot be resized (FixedSize, maximized, fullscreen) they
@@ -4640,7 +4640,7 @@ Placement opens the main window where a previous run left it (tela.App.Placement
 func PlatformKeys(goos string) Option
 ```
 
-PlatformKeys makes the app follow the key conventions of the platform goos names, a runtime.GOOS value: "darwin" for macOS, "windows" for Windows, anything else for Linux (ADR-221). The key bindings and word rules of text fields follow it (Command+A selects all, Option+Left moves by word under "darwin"), and so do the events' CmdOrCtrl and the aria hooks built on it (Command+click toggles a selection on a Mac), and [`App.Press`](#func-app-press) and [`Modifiers`](#func-modifiers) resolve "ControlOrMeta" to Meta under "darwin" and to Control otherwise. Without it the app follows the OS the test runs on. It applies to one app and its windows, so parallel tests with different platforms do not interfere:
+PlatformKeys makes the app follow the key conventions of the platform goos names, a runtime.GOOS value: "darwin" for macOS, "windows" for Windows, anything else for Linux. The key bindings and word rules of text fields follow it (Command+A selects all, Option+Left moves by word under "darwin"), and so do the events' CmdOrCtrl and the aria hooks built on it (Command+click toggles a selection on a Mac), and [`App.Press`](#func-app-press) and [`Modifiers`](#func-modifiers) resolve "ControlOrMeta" to Meta under "darwin" and to Control otherwise. Without it the app follows the OS the test runs on. It applies to one app and its windows, so parallel tests with different platforms do not interfere:
 
 ```go
 app := telatest.Mount(t, Editor(), telatest.PlatformKeys("darwin"))
@@ -4656,7 +4656,7 @@ Only the conventions change: the headless backend, the look of the app and what 
 func PreferNativeMenus() Option
 ```
 
-PreferNativeMenus makes kit's ContextMenu and Menubar use the OS's menus where the platform has them (tela.App.NativeMenus, ADR-215). The headless desktop has them, unless [`App.Unsupported`](#func-app-unsupported) takes them away ([`NativeMenus`](#type-desktopservice)) or the window is [`Frameless`](#func-frameless) (no menu bar). Answer a native context menu with [`App.ChoosePopupItem`](#func-app-choosepopupitem) and read a native bar with [`App.MenuBar`](#func-app-menubar).
+PreferNativeMenus makes kit's ContextMenu and Menubar use the OS's menus where the platform has them (tela.App.NativeMenus). The headless desktop has them, unless [`App.Unsupported`](#func-app-unsupported) takes them away ([`NativeMenus`](#type-desktopservice)) or the window is [`Frameless`](#func-frameless) (no menu bar). Answer a native context menu with [`App.ChoosePopupItem`](#func-app-choosepopupitem) and read a native bar with [`App.MenuBar`](#func-app-menubar).
 
 #### func ReducedMotion
 
@@ -4704,7 +4704,7 @@ Size sets the logical size of the window in pixels (default 800x600).
 func StartHidden() Option
 ```
 
-StartHidden opens the main window hidden (tela.App.Hidden): an app that starts in the tray. The fake window manager gives a hidden window no frames, so it draws nothing (no screenshot, no goldens, no actions that need a layout) until the app shows it; its components still build and its effects run (its tray icon shows, ADR-185).
+StartHidden opens the main window hidden (tela.App.Hidden): an app that starts in the tray. The fake window manager gives a hidden window no frames, so it draws nothing (no screenshot, no goldens, no actions that need a layout) until the app shows it; its components still build and its effects run (its tray icon shows).
 
 #### func StartLaunch
 
@@ -5409,7 +5409,7 @@ app.Expect(telatest.ByRole("columnheader", "Name"), telatest.Sort("descending"))
 type Stats = core.Stats
 ```
 
-Stats counts the work of the app's tree since it was mounted: frames, component builds and skipped builds, style, layout and paint passes. A test uses the difference between two readings to assert how narrow an update was. Layouts counts layout phases, including the empty ones of a frame that only restyled (a color change), so "nothing was laid out again" is asserted on LaidOut, the boxes laid out, and Shapes and Breaks for text (ADR-307).
+Stats counts the work of the app's tree since it was mounted: frames, component builds and skipped builds, style, layout and paint passes. A test uses the difference between two readings to assert how narrow an update was. Layouts counts layout phases, including the empty ones of a frame that only restyled (a color change), so "nothing was laid out again" is asserted on LaidOut, the boxes laid out, and Shapes and Breaks for text.
 
 `Stats` is an alias of `core.Stats`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 

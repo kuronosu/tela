@@ -147,7 +147,7 @@ type WindowState struct {
 	// and TitleBarOverlay where it acts as Frameless).
 	TitleBarControls Rect
 	// Transparent: the OS shows the window's transparent pixels (a
-	// Transparent window whose OS can; ADR-249). A Transparent window
+	// Transparent window whose OS can). A Transparent window
 	// the OS shows opaque (X11 without a compositing manager) reports
 	// false and renders opaque.
 	Transparent bool
@@ -583,7 +583,7 @@ func (w WindowHandle) Focus() { w.request(func(v *winView) { v.win.Activate() })
 func (w WindowHandle) Close() { w.request(func(v *winView) { v.host.requestClose(v) }) }
 
 // Destroy closes the window without asking (Electron's and Tauri's
-// destroy, ADR-259): the UseCloseRequest handlers of the window do not
+// destroy): the UseCloseRequest handlers of the window do not
 // run, and what Close does by default follows at once: for a Window
 // component its OnClose (which removes it from the state that renders
 // it), for the main window App.OnClose, or the window closes and the app

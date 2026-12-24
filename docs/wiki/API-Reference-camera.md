@@ -47,9 +47,9 @@ The camera is on, with its light, and the user is asked for the permission, from
 
 ### Where it works
 
-In a browser, on a secure page (https, or localhost). On the desktop there is no driver yet: Err is [`ErrUnsupported`](#variables), and [`Devices`](#func-devices) returns it.
+In a browser, on a secure page (https, or localhost). The desktop has no camera driver: there Err is [`ErrUnsupported`](#variables), and [`Devices`](#func-devices) returns it.
 
-The pictures go through the path of a video's frames (Texture.SubmitYUV). In a browser each is copied on the page's one thread, between the app's frames: the newest is taken when the last one is done, the others are dropped and none waits. At 1280x720 each takes about 8 ms of that thread when WebGPU draws the app, and 26 ms when the CPU does (an i5-10400), which at 30 a second leaves little for the rest: ask for less there with [`Size`](#func-size), as 640x480, which takes 12 ms, or with [`FrameRate`](#func-framerate).
+The pictures go through the path of a video's frames (Texture.SubmitYUV). In a browser each is copied on the page's one thread, between the app's frames: the newest is taken when the last one is done, the others are dropped and none waits. At 1280x720 each takes about 8 ms of that thread when WebGPU draws the app, and about 26 ms when the CPU does, which at 30 a second leaves little for the rest: ask for less there with [`Size`](#func-size), as 640x480, which takes 12 ms, or with [`FrameRate`](#func-framerate).
 
 ### Testing
 

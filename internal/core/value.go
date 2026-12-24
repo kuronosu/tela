@@ -168,7 +168,7 @@ func (o valueOp[T]) apply(cur T) T {
 // visible until the UI thread applies them (on its next wake or frame).
 // In dev mode, a Get outside a build or a deferred closure (a handler, an
 // effect, a goroutine) while changes are queued is reported once per
-// call site, with Latest as the fix (ADR-085).
+// call site, with Latest as the fix.
 func (v *Value[T]) Get() T {
 	p := v.load("Get")
 	t := v.el.tree

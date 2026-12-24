@@ -120,7 +120,7 @@ return Button(press.Props, Class("rounded-md px-3 py-1.5"),
     If(press.Pressed, Class("scale-95")), Text("Save"))
 ```
 
-Props merges several props into one (core's MergeProps): the handlers of one event all run, in the order given, and the others (a class, a role) follow the same rules as props given one after the other. So hook props combine with your own props and with each other:
+Props merges several props into one (as tela.MergeProps does): the handlers of one event all run, in the order given, and the others (a class, a role) follow the same rules as props given one after the other. So hook props combine with your own props and with each other:
 
 ```go
 ref := tela.UseElementRef() // see "One element, several hooks" below
@@ -133,7 +133,7 @@ return Button(btn.Props, hover.Props, ring.Props,
     If(ring.FocusVisible, Class("ring-2 ring-primary")), ...)
 ```
 
-The hooks are ordinary custom hooks (ADR-085): call them at the top level of a component, in the same order on every build.
+The hooks are ordinary custom hooks: call them at the top level of a component, in the same order on every build.
 
 ### One element, several hooks: the ref
 
@@ -427,7 +427,7 @@ type AccessKey struct {
 }
 ```
 
-AccessKey is the access key (mnemonic) of a menu entry and where its label shows it ([`AccessKeys`](#func-accesskeys)): Windows and GTK underline it while the keyboard's cues are shown, Alt and the key open a menu bar's menu, and the key alone chooses an item of an open menu (ADR-260).
+AccessKey is the access key (mnemonic) of a menu entry and where its label shows it ([`AccessKeys`](#func-accesskeys)): Windows and GTK underline it while the keyboard's cues are shown, Alt and the key open a menu bar's menu, and the key alone chooses an item of an open menu.
 
 #### func AccessKeys
 
@@ -722,8 +722,8 @@ type CalendarOptions struct {
     AriaLabel      string
     AriaLabelledBy tela.ElementRef
     // PreviousLabel and NextLabel are the accessible names of the month
-    // buttons, "Previous" and "Next" by default. They are English unless
-    // the caller translates them (with i18n.T).
+    // buttons. Without them they are the built-in labels "Previous" and
+    // "Next", which the app's catalogs translate (package i18n).
     PreviousLabel, NextLabel string
     // Ref is the calendar element's ref, for a hook that is used together
     // with others on one element; the zero value makes the hook create
@@ -2038,7 +2038,7 @@ type ContextMenuTriggerOptions struct {
     // the menu nor calls OnOpenChange. When it returns false, the menu
     // opens as usual, in the same event. A menu that is open already is
     // only moved, without asking. kit's ContextMenu uses it for native
-    // menus (ADR-215).
+    // menus.
     Intercept func(x, y float32) (handled bool)
     // Position is the point, in window coordinates, where the menu
     // appears when it opens with no point of its own: a controlled Open
@@ -2524,7 +2524,7 @@ type Floating struct {
 
 Floating is what [`UseFloating`](#func-usefloating) returns: the props of the floating element and of its arrow, and what the position computed.
 
-Everything the position decides is known in the frame that shows the element: Props and ArrowProps move it and the arrow while the frame is painted, so no frame ever shows them in the wrong place. A component that styles itself by Placement builds again in that same frame, before anything is shown, when the placement differs from the one it built with (a flip), and what mounted in the frame starts its transitions again from its starting style: a menu that flips above its trigger enters from the top side's classes in its first frame (ADR-164).
+Everything the position decides is known in the frame that shows the element: Props and ArrowProps move it and the arrow while the frame is painted, so no frame ever shows them in the wrong place. A component that styles itself by Placement builds again in that same frame, before anything is shown, when the placement differs from the one it built with (a flip), and what mounted in the frame starts its transitions again from its starting style: a menu that flips above its trigger enters from the top side's classes in its first frame.
 
 #### func UseFloating
 
@@ -2532,7 +2532,7 @@ Everything the position decides is known in the frame that shows the element: Pr
 func UseFloating(anchor tela.ElementRef, opts ...FloatingOption) Floating
 ```
 
-UseFloating positions a floating element (a popover, tooltip, menu or select list) next to its anchor: Floating UI's computePosition with its middleware, run by Tela's frame pipeline (ADR-099). It is a hook: call it at the top level of a component.
+UseFloating positions a floating element (a popover, tooltip, menu or select list) next to its anchor: Floating UI's computePosition with its middleware, run by Tela's frame pipeline. It is a hook: call it at the top level of a component.
 
 ```go
 func Popover(open bool) tela.Node {
@@ -3574,7 +3574,7 @@ func (m appMenu) Build() tela.Node {
 
 The component has the open key as its key, so that each menu mounts anew and focuses its first item. The triggers are "menuitem"s with aria-haspopup and aria-expanded, and the bar is one tab stop that remembers its last trigger. ArrowLeft and ArrowRight (swapped by Direction "rtl") move the focus between the triggers, wrapping unless NoWrap, and Home and End jump; ArrowDown, Enter and Space open the menu of the focused trigger on its first item, ArrowUp on its last. While a menu is open ArrowLeft and ArrowRight close it and open the neighbor's, and hovering another trigger opens its menu: that is why the popover is not modal. A press on the open menu's trigger closes it, so do Escape, a press outside, and Tab, which also leaves the bar. Closing gives the focus back to the trigger. With ActivationKeys, F10 and a lone Alt reach the bar from anywhere in the window (Windows and Linux), and FocusedBefore is the element the focus came from, for the menus' edit commands.
 
-A character typed on a trigger moves the focus by typeahead (TextValue). On Windows and Linux the triggers can have access keys (AccessKey, [`AccessKeys`](#func-accesskeys); ADR-260): the key opens its menu from a focused trigger, and with ActivationKeys Alt and the key do from anywhere in the window; ShowAccessKeys says when to underline them (Alt held, or the keyboard brought to the bar), for the triggers and the open menu, whose items take keys through [`MenuOptions`](#type-menuoptions).AccessKey.
+A character typed on a trigger moves the focus by typeahead (TextValue). On Windows and Linux the triggers can have access keys (AccessKey, [`AccessKeys`](#func-accesskeys)): the key opens its menu from a focused trigger, and with ActivationKeys Alt and the key do from anywhere in the window; ShowAccessKeys says when to underline them (Alt held, or the keyboard brought to the bar), for the triggers and the open menu, whose items take keys through [`MenuOptions`](#type-menuoptions).AccessKey.
 
 **Example**
 
@@ -4550,7 +4550,7 @@ type ProgressBarOptions struct {
     // ValueFn, when not nil, is read in place of Value, not while the
     // component builds but when the bar is painted and when the semantics
     // tree is built, so a tela.Value it reads moves the bar and the
-    // bar's aria-valuenow without building anything (ADR-250, ADR-256).
+    // bar's aria-valuenow without building anything.
     // The result then has PercentFn and ValueTextFn instead of Percent and
     // ValueText. NaN is Min, and the value is clamped to the range as
     // Value is.
@@ -5590,7 +5590,7 @@ The trigger item's own props (aria-haspopup, aria-expanded, aria-controls, the k
 func (r SubmenuTriggerResult) PopoverOptions() PopoverOptions
 ```
 
-PopoverOptions returns the options of [`UsePopover`](#func-usepopover) for the submenu: beside its trigger item ("right-start", "left-start" under "rtl"), flipped and shifted to stay in the window, not modal. A submenu that fits on neither side of its parent goes on the side that overflows least and is then shifted across into the window, over its parent, as the native menus of Windows, GTK and macOS do (Floating UI's shift with crossAxis, ADR-260; Floating's first option). Escape and the key back close this submenu only, a press outside every menu of the chain closes the whole menu, and a press inside one of the parent menus is left to that menu (it moves the focus, which closes the submenu, or chooses an item). Change what you need in the value returned (Offset; append to Floating, for a cross-axis offset that lines the first item up with the trigger).
+PopoverOptions returns the options of [`UsePopover`](#func-usepopover) for the submenu: beside its trigger item ("right-start", "left-start" under "rtl"), flipped and shifted to stay in the window, not modal. A submenu that fits on neither side of its parent goes on the side that overflows least and is then shifted across into the window, over its parent, as the native menus of Windows, GTK and macOS do (Floating UI's shift with crossAxis; Floating's first option). Escape and the key back close this submenu only, a press outside every menu of the chain closes the whole menu, and a press inside one of the parent menus is left to that menu (it moves the focus, which closes the submenu, or chooses an item). Change what you need in the value returned (Offset; append to Floating, for a cross-axis offset that lines the first item up with the trigger).
 
 ### type TabsOptions
 

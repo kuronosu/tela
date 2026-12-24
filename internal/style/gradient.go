@@ -89,7 +89,7 @@ type Gradient struct {
 
 	// Interp is the color space of the interpolation. The zero value is
 	// Oklab, the default of Tailwind's named gradient utilities; gradients
-	// written as CSS functions default to sRGB, as in CSS (ADR-158).
+	// written as CSS functions default to sRGB, as in CSS.
 	Interp gfx.ColorSpace
 
 	Stops []ColorStop

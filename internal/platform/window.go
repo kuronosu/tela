@@ -126,8 +126,8 @@ const (
 	HitMaximize
 	HitClose
 	// HitResizeTop to HitResizeBottomRight are resize handles the app
-	// marks along its content's edges (h.WindowResize, contract v10,
-	// ADR-257): a press there is the OS's and starts an interactive
+	// marks along its content's edges (h.WindowResize): a
+	// press there is the OS's and starts an interactive
 	// resize from that side or corner, and the backend shows its resize
 	// cursor ([Edge.Cursor]), as over the backends' own band. Where the
 	// window cannot be resized (FixedSize, maximized, fullscreen) they

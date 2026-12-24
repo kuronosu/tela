@@ -123,7 +123,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package tela is the public API of Tela, a desktop UI framework written in pure Go: no cgo, no webview, a React-like component model and Tailwind CSS styling.
+Package tela is the public API of Tela, a UI framework for desktop and web apps written in pure Go: no cgo, no webview, a React-like component model and Tailwind CSS styling.
 
 A UI is a tree of [`Node`](#type-node) values built by components: struct values with a Build method ([`Component`](#type-component)) and functions. Elements (Div, Button, Text...) live in the companion package h, designed to be dot-imported; this package holds the application ([`App`](#type-app), [`Main`](#func-main), [`Run`](#func-run)), hooks and component boundaries ([`Component`](#type-component), [`UseState`](#func-usestate), [`C`](#func-c), [`CP`](#func-cp)...), events ([`MouseEvent`](#type-mouseevent), [`PointerEvent`](#type-pointerevent), [`DragEvent`](#type-dragevent), [`KeyboardEvent`](#type-keyboardevent) with the [`KeyName`](#type-keyname) and [`KeyCode`](#type-keycode) constants, [`FocusEvent`](#type-focusevent), and the [`ChangeEvent`](#type-changeevent), [`InputEvent`](#type-inputevent), [`CompositionEvent`](#type-compositionevent), [`SelectEvent`](#type-selectevent) and [`SubmitEvent`](#type-submitevent) of text fields and forms), [`ElementRef`](#type-elementref), the typed style props for h.Style, colors, and the [`Previews`](#type-previews) that `tela snapshot` and `tela inspect` render.
 
@@ -266,7 +266,7 @@ Dev mode reports the mistakes that compile. It is on unless the program is a rel
 
 ### Text fields and forms
 
-h.Input and h.Textarea are editable text fields with the editing, selection, clipboard, undo and IME behavior of a browser's; h.Form submits on Enter or a submit button (h.OnSubmit), and h.Label names and focuses its field. Their events are [`ChangeEvent`](#type-changeevent) (every edit, React's onChange), [`InputEvent`](#type-inputevent) (before an edit, cancelable), [`CompositionEvent`](#type-compositionevent), [`SelectEvent`](#type-selectevent) and [`SubmitEvent`](#type-submitevent); [`ElementRef`](#type-elementref) reads and selects their text (Value, Select, SetSelectionRange, SelectionRange). See fields.go for an example.
+h.Input and h.Textarea are editable text fields with the editing, selection, clipboard, undo and IME behavior of a browser's; h.Form submits on Enter or a submit button (h.OnSubmit), and h.Label names and focuses its field. Their events are [`ChangeEvent`](#type-changeevent) (every edit, React's onChange), [`InputEvent`](#type-inputevent) (before an edit, cancelable), [`CompositionEvent`](#type-compositionevent), [`SelectEvent`](#type-selectevent) and [`SubmitEvent`](#type-submitevent); [`ElementRef`](#type-elementref) reads and selects their text (Value, Select, SetSelectionRange, SelectionRange). See [`InputEvent`](#type-inputevent) and h.Input for examples.
 
 ### Snapshots and inspection
 
@@ -600,7 +600,7 @@ DefaultLang returns the language of the text that has no h.Lang above it: the on
 func DevMode() bool
 ```
 
-DevMode reports whether dev mode is on where it is called: in a build, the mode of the tree being built (App.Dev, telatest.NoDev); elsewhere the process default, on unless the program is a release build, with TELA_DEV=1 or TELA_DEV=0 overriding both (ADR-085, ADR-093). Component libraries use it to check their own props the way Tela checks classes and roles: panic with the fix in dev mode, fall back quietly otherwise. It is a lookup and costs nothing.
+DevMode reports whether dev mode is on where it is called: in a build, the mode of the tree being built (App.Dev, telatest.NoDev); elsewhere the process default, on unless the program is a release build, with TELA_DEV=1 or TELA_DEV=0 overriding both. Component libraries use it to check their own props the way Tela checks classes and roles: panic with the fix in dev mode, fall back quietly otherwise. It is a lookup and costs nothing.
 
 ### func ExportPDF
 
@@ -758,7 +758,7 @@ Quit quits the app: Run returns (and Main with it) after unmounting every window
 func Run(app App) error
 ```
 
-Run opens a window, shows app.Root and runs the event loop until the app quits: the main window is closed (unless App.OnClose says otherwise) or [`Quit`](#func-quit) is called. The windows unmount before Run returns, running the cleanups of their effects. It must be called from the main goroutine, normally from main. The window is drawn by Tela's own renderer on the native backend: Wayland or X11 on Linux, Win32 on Windows and Cocoa on macOS 13 or later; [`Window`](#type-window) components open more windows.
+Run opens a window, shows app.Root and runs the event loop until the app quits: the main window is closed (unless App.OnClose says otherwise) or [`Quit`](#func-quit) is called. The windows unmount before Run returns, running the cleanups of their effects. It must be called from the main goroutine, normally from main. The window is drawn by Tela's own renderer on the native backend: Wayland or X11 on Linux, Win32 on Windows and Cocoa on macOS 13 or later; [`Window`](#type-window) components open more windows. In a browser (GOOS=js) the app runs in the page.
 
 Run returns an error when the platform cannot open a window (for example, no display is available). It panics when app.Root is nil, and in dev mode when App.Schemes or App.FileTypes has a malformed entry. [`Main`](#func-main) runs it and handles the error.
 
@@ -1275,7 +1275,7 @@ fmt.Println("created", created, "times")
 func UsePlatformKeys() string
 ```
 
-UsePlatformKeys returns the platform whose key conventions the window follows, as a GOOS name: "darwin" (Command is the primary modifier of shortcuts, as [`KeyboardEvent.CmdOrCtrl`](#func-keyboardevent-cmdorctrl) reports), "windows" or "linux". It is the OS the app runs on, except in tests that ask for another (telatest.PlatformKeys, ADR-221). It does not change while the app runs, so the component does not build again for it. It is a hook: call it at the top level of a component.
+UsePlatformKeys returns the platform whose key conventions the window follows, as a GOOS name: "darwin" (Command is the primary modifier of shortcuts, as [`KeyboardEvent.CmdOrCtrl`](#func-keyboardevent-cmdorctrl) reports), "windows" or "linux". It is the OS the app runs on, except in tests that ask for another (telatest.PlatformKeys). It does not change while the app runs, so the component does not build again for it. It is a hook: call it at the top level of a component.
 
 It is for showing shortcuts: kit's menus write "CmdOrCtrl+N" as "⌘N" under "darwin" and "Ctrl+N" elsewhere.
 
@@ -1805,7 +1805,7 @@ type App struct {
     // the MSIX publisher name, the CompanyName of the Windows
     // executable's version info and the vendor of the Linux metadata.
     // This field and the next ones up to Services are the app's
-    // declaration (ADR-294): tela build and tela package read them from
+    // declaration: tela build and tela package read them from
     // the source without running the program, so each must be a constant
     // (a literal, a constant or a concatenation of them), and Run ignores
     // them.
@@ -1897,8 +1897,9 @@ type App struct {
     // system's. Other platforms ignore it.
     TitleBar TitleBarColors
     // Backdrop is the system material behind the window (Mica, Mica Alt,
-    // Acrylic) on Windows 11 22H2; see [Backdrop]. The zero value is the
-    // system's choice. Other platforms ignore it.
+    // Acrylic): on Windows 11 22H2, as a vibrancy material on macOS, and
+    // as a blur behind a Transparent window on some Linux compositors;
+    // see [Backdrop]. The zero value is the system's choice.
     Backdrop Backdrop
     // Placement is where the window opens: a WindowPlacement saved from
     // [WindowHandle].Placement in an earlier run, so the window comes back
@@ -1948,7 +1949,7 @@ type App struct {
     // the Root itself: the theme and the color scheme belong to the window,
     // which is set up before anything builds, so a Preview that a component
     // returns applies its Wrap and not its Theme or ColorScheme (set them
-    // on the App; ADR-263).
+    // on the App).
     Root Component
     // ClassicScrollbars draws always-visible classic scrollbars (a
     // Windows look) that take space next to the content, instead of the
@@ -1962,14 +1963,15 @@ type App struct {
     // element.
     InstantScroll bool
     // NativeMenus makes kit's ContextMenu and Menubar use the OS's menus
-    // where the platform has them, instead of drawing their own (ADR-215).
+    // where the platform has them, instead of drawing their own.
     // It is the app's default for every menu, and every child
     // [Window] follows it; a menu's own Native setting (kit.NativeOn,
     // kit.NativeOff) wins over it, so a menu can stay drawn while the
-    // others are native. Windows has native menus now (context menus, and
-    // menu bars on windows with a title bar of the OS), macOS will with
-    // its desktop integration; Linux never does, and a frameless Windows window has no
-    // menu bar: there the menus are drawn as if this were false.
+    // others are native. Windows has context menus, and menu bars on
+    // windows with the OS's title bar; macOS has context menus and the
+    // app's menu bar (a kit.Menubar with AppMenu; a window's own bar is
+    // drawn there). Linux and browsers have neither. Where there is none,
+    // the menu is drawn as if this were false.
     //
     // What a native menu cannot show (icons, descriptions, custom content,
     // the destructive color, keeping the menu open) is dropped; see
@@ -2045,7 +2047,7 @@ type App struct {
     // packages fonts/inter, fonts/jetbrainsmono, fonts/notoemoji,
     // fonts/notoarabic, fonts/sourceserif and fonts/standard. Without them
     // the app draws with the installed fonts, as a browser does, and its
-    // binary carries no font file (ADR-244). Run returns an error before
+    // binary carries no font file. Run returns an error before
     // opening the window when a font cannot be used, such as a FontFS
     // pattern that matches no file. Child windows share the app's fonts.
     //
@@ -2053,7 +2055,7 @@ type App struct {
     Fonts []Font
     // Hyphenation are the hyphenation dictionaries of the class
     // hyphens-auto, from Tela's packages hyphen/en, hyphen/es and
-    // hyphen/fr or tela.HyphenationPatterns (ADR-270). Without them no
+    // hyphen/fr or tela.HyphenationPatterns. Without them no
     // word is hyphenated (soft hyphens still break) and the binary
     // carries no patterns. Text is hyphenated in its language (h.Lang,
     // else the app's default, tela.SetDefaultLang) when one of them is for
@@ -2151,7 +2153,7 @@ case user.Loading && user.Data.ID == "":
 return Div(P(Text(user.Data.Name)), Button(OnClick(func(tela.MouseEvent) { user.Reload() }), Text("Refresh")))
 ```
 
-Under tela dev (ADR-113) a Data that the dev state can keep survives a reload of the code, and the run starts again with it shown.
+Under tela dev a Data that the dev state can keep survives a reload of the code, and the run starts again with it shown.
 
 **Example**
 
@@ -2204,6 +2206,8 @@ type Backdrop = core.Backdrop
 
 Backdrop is the system material behind a window ([`App`](#type-app).Backdrop, [`Window`](#type-window).Backdrop): Mica, Mica Alt or Acrylic on Windows 11.
 
+On macOS the three are vibrancy materials of AppKit, shown where the app leaves the window transparent. On Linux they blur what is behind a Transparent window, on compositors that offer it (KWin, and Wayland compositors with ext-background-effect-v1).
+
 The zero value, [`BackdropDefault`](#constants), leaves the choice to the system. On Windows 11 22H2 (build 22621 and later) the other values apply the material to the native title bar of a decorated window, always; and, for [`BackdropMica`](#constants), [`BackdropMicaAlt`](#constants) and [`BackdropAcrylic`](#constants), to the content of the window where the app leaves it transparent. The root has no background by default (see RootClass), so a root without a background class shows the material, a root with a translucent one tints it, and the surfaces the app draws over it (a sidebar with bg-white/60, a card with bg-card) cover it. A root with bg-background hides it:
 
 ```go
@@ -2216,7 +2220,7 @@ tela.App{
 
 The material follows the dark or light title bar, which follows the app's color scheme. A frameless window with a client-area backdrop extends the window frame over its content (DwmExtendFrameIntoClientArea), which Windows 11 may answer by no longer showing the snap layouts flyout over the app's maximize button; keep a frameless window without a backdrop if that matters.
 
-Windows 10, Linux and headless ignore Backdrop, and so does Windows 11 before 22H2: the window stays as without it, so an app that leaves its root transparent should still give it a background color for them (a dark: class pair, or a background only where the backdrop is missing). Changing the field of an open [`Window`](#type-window) updates the window.
+Windows 10, browsers and headless ignore Backdrop, and so does Windows 11 before 22H2, and Linux for a window that is not Transparent: the window stays as without it, so an app that leaves its root transparent should still give it a background color for them (a dark: class pair, or a background only where the backdrop is missing). Changing the field of an open [`Window`](#type-window) updates the window.
 
 `Backdrop` is an alias of `core.Backdrop`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -4789,7 +4793,7 @@ StopPropagation stops the event from bubbling to the ancestors.
 type Font core.Font
 ```
 
-Font is a font family an app brings with it, for [`App`](#type-app).Fonts: font files (variable fonts and static ones, TrueType and OpenType, color emoji fonts included) under one family name, and the roles it plays. Without App.Fonts an app draws its text with the fonts installed on the system, and its binary carries no font file (ADR-244); a Font is how an app that wants one fixed look embeds its own.
+Font is a font family an app brings with it, for [`App`](#type-app).Fonts: font files (variable fonts and static ones, TrueType and OpenType, color emoji fonts included) under one family name, and the roles it plays. Without App.Fonts an app draws its text with the fonts installed on the system, and its binary carries no font file; a Font is how an app that wants one fixed look embeds its own.
 
 Make one with [`FontData`](#func-fontdata) (files in memory, usually //go:embed) or [`FontFS`](#func-fontfs) (files of an fs.FS), or take one of Tela's packages: fonts/inter, fonts/jetbrainsmono, fonts/notoemoji, fonts/notoarabic, fonts/sourceserif, or fonts/standard for all of them.
 
@@ -4950,7 +4954,7 @@ tela.App{Fonts: []tela.Font{tela.FontData("Roboto", roboto).Sans()}}
 func (f Font) Scripts(scripts ...string) Font
 ```
 
-Scripts makes the font a fallback for the scripts, ISO 15924 codes such as "Arab", "Hebr", "Deva", "Thai", "Hani" or "Cyrl": text in one of them that the requested families cannot draw uses this font before the system's. The umbrella codes stand for the scripts their text is made of, as in browsers: "Hans" and "Hant" for "Hani" (Chinese characters), "Jpan" for "Hani", "Hira" and "Kana", "Kore" for "Hang" and "Hani". A code that is not the code of a script of text ("Zyyy", "Zsye", a typo) is a programmer error: it panics in dev mode with the valid examples, and is ignored in a release build (ARCHITECTURE section 19).
+Scripts makes the font a fallback for the scripts, ISO 15924 codes such as "Arab", "Hebr", "Deva", "Thai", "Hani" or "Cyrl": text in one of them that the requested families cannot draw uses this font before the system's. The umbrella codes stand for the scripts their text is made of, as in browsers: "Hans" and "Hant" for "Hani" (Chinese characters), "Jpan" for "Hani", "Hira" and "Kana", "Kore" for "Hang" and "Hani". A code that is not the code of a script of text ("Zyyy", "Zsye", a typo) is a programmer error: it panics in dev mode with the valid examples, and is ignored in a release build.
 
 ```go
 tela.App{Fonts: []tela.Font{tela.FontData("Noto Sans Hebrew", hebrew).Scripts("Hebr")}}
@@ -5045,7 +5049,7 @@ type Gradient struct {
 
     // Interp is the color space of the interpolation. The zero value is
     // Oklab, the default of Tailwind's named gradient utilities; gradients
-    // written as CSS functions default to sRGB, as in CSS (ADR-158).
+    // written as CSS functions default to sRGB, as in CSS.
     Interp gfx.ColorSpace
 
     Stops []ColorStop
@@ -5133,7 +5137,7 @@ const (
 type Hyphenation core.Hyphenation
 ```
 
-Hyphenation is the hyphenation dictionary of a language, for [`App`](#type-app).Hyphenation: what the hyphens-auto class breaks words with (ADR-270). Text is hyphenated in its language (h.Lang, else the app's default language: [`SetDefaultLang`](#func-setdefaultlang), package i18n's locale, else the user's), when the app brings a dictionary for it; text of no known language is not, as in browsers. Declare the language of text that can be in another one than the user's. Without App.Hyphenation a binary carries no patterns. Soft hyphens (U+00AD, "\\u00ad" in Go strings) break words whatever the dictionaries, unless the class hyphens-none is set.
+Hyphenation is the hyphenation dictionary of a language, for [`App`](#type-app).Hyphenation: what the hyphens-auto class breaks words with. Text is hyphenated in its language (h.Lang, else the app's default language: [`SetDefaultLang`](#func-setdefaultlang), package i18n's locale, else the user's), when the app brings a dictionary for it; text of no known language is not, as in browsers. Declare the language of text that can be in another one than the user's. Without App.Hyphenation a binary carries no patterns. Soft hyphens (U+00AD, "\\u00ad" in Go strings) break words whatever the dictionaries, unless the class hyphens-none is set.
 
 Take one from Tela's packages, hyphen/en (en.US, en.GB), hyphen/es (es.Spanish) and hyphen/fr (fr.French), or make one with [`HyphenationPatterns`](#func-hyphenationpatterns):
 
@@ -5794,7 +5798,7 @@ Named keys: the values of KeyboardEvent.Key that are not characters (W3C UI Even
 type KeyboardEvent = core.KeyboardEvent
 ```
 
-KeyboardEvent is passed to h.OnKeyDown and h.OnKeyUp: the logical Key, the physical Code, its Location, Repeat for a keydown generated while the key is held, and the modifiers held after the event (Shift, Ctrl, Alt, Meta; Meta is the Windows, Command or Super key). CmdOrCtrl reports the platform's shortcut modifier: Command (Meta) on a Mac, Ctrl elsewhere (ADR-221); MouseEvent, PointerEvent, WheelEvent and DragEvent have it too. StopPropagation stops the bubbling; PreventDefault cancels the key's default action (Tab's focus move, the click of Enter or Space on a button, the text a key types into a text field). Typed text reaches text fields (h.Input, h.Textarea), which report it with h.OnChange.
+KeyboardEvent is passed to h.OnKeyDown and h.OnKeyUp: the logical Key, the physical Code, its Location, Repeat for a keydown generated while the key is held, and the modifiers held after the event (Shift, Ctrl, Alt, Meta; Meta is the Windows, Command or Super key). CmdOrCtrl reports the platform's shortcut modifier: Command (Meta) on a Mac, Ctrl elsewhere; MouseEvent, PointerEvent, WheelEvent and DragEvent have it too. StopPropagation stops the bubbling; PreventDefault cancels the key's default action (Tab's focus move, the click of Enter or Space on a button, the text a key types into a text field). Typed text reaches text fields (h.Input, h.Textarea), which report it with h.OnChange.
 
 ```go
 OnKeyDown(func(e tela.KeyboardEvent) {
@@ -5839,7 +5843,7 @@ type KeyboardEvent struct {
 func (e KeyboardEvent) CmdOrCtrl() bool
 ```
 
-CmdOrCtrl reports whether the primary modifier of shortcuts is held: Meta (Command) under the Mac flavor, Ctrl under the others, so e.CmdOrCtrl() \&\& e.Key == "s" is Command+S on a Mac and Ctrl+S elsewhere. The flavor is the one of the app that dispatched the event: the OS's, or another platform's in a test (telatest.PlatformKeys; Config.Flavor in this package); an event built by hand follows the OS. It tests only that modifier, like React Aria's isCtrlKeyPressed and Playwright's ControlOrMeta, and is named after Electron's CmdOrCtrl accelerator modifier (ADR-221).
+CmdOrCtrl reports whether the primary modifier of shortcuts is held: Meta (Command) under the Mac flavor, Ctrl under the others, so e.CmdOrCtrl() \&\& e.Key == "s" is Command+S on a Mac and Ctrl+S elsewhere. The flavor is the one of the app that dispatched the event: the OS's, or another platform's in a test (telatest.PlatformKeys; Config.Flavor in this package); an event built by hand follows the OS. It tests only that modifier, like React Aria's isCtrlKeyPressed and Playwright's ControlOrMeta, and is named after Electron's CmdOrCtrl accelerator modifier.
 
 #### func (KeyboardEvent) DefaultPrevented
 
@@ -6078,7 +6082,7 @@ type MouseEvent struct {
 func (e MouseEvent) CmdOrCtrl() bool
 ```
 
-CmdOrCtrl reports whether the primary modifier of shortcuts is held: Meta (Command) under the Mac flavor, Ctrl under the others. The flavor is the one of the app that dispatched the event: the OS's, or another platform's in a test (telatest.PlatformKeys; Config.Flavor in this package); an event built by hand follows the OS. It tests only that modifier, like React Aria's isCtrlKeyPressed and Playwright's ControlOrMeta, and is named after Electron's CmdOrCtrl accelerator modifier (ADR-221).
+CmdOrCtrl reports whether the primary modifier of shortcuts is held: Meta (Command) under the Mac flavor, Ctrl under the others. The flavor is the one of the app that dispatched the event: the OS's, or another platform's in a test (telatest.PlatformKeys; Config.Flavor in this package); an event built by hand follows the OS. It tests only that modifier, like React Aria's isCtrlKeyPressed and Playwright's ControlOrMeta, and is named after Electron's CmdOrCtrl accelerator modifier.
 
 #### func (MouseEvent) DefaultPrevented
 
@@ -6110,7 +6114,7 @@ StopPropagation stops the event from bubbling to the ancestors of the element wh
 type Node = core.Node
 ```
 
-Node is what renders: a value whose Build method returns what it renders (ADR-205). The elements of package h (h.Div, h.Text, h.Fragment...) and the components made with [`C`](#func-c), [`CP`](#func-cp) and [`Memo`](#func-memo) are Nodes, and so is every struct component, a struct with a Build method:
+Node is what renders: a value whose Build method returns what it renders. The elements of package h (h.Div, h.Text, h.Fragment...) and the components made with [`C`](#func-c), [`CP`](#func-cp) and [`Memo`](#func-memo) are Nodes, and so is every struct component, a struct with a Build method:
 
 ```go
 type Card struct {
@@ -6129,7 +6133,7 @@ func (c Card) Build() tela.Node {
 func Inbox() tela.Node { return Card{Title: "Inbox", Children: Text("a")} }
 ```
 
-A Node is an immutable, cheap description of UI: function components return one, Build returns one, and every build creates new ones; the persistent state lives elsewhere, keyed by position and key (ARCHITECTURE section 6). A struct component can be returned, kept in a \[\]tela.Node, given to h.Map or to a field of type Node as it is.
+A Node is an immutable, cheap description of UI: function components return one, Build returns one, and every build creates new ones; the persistent state lives elsewhere, keyed by position and key. A struct component can be returned, kept in a \[\]tela.Node, given to h.Map or to a field of type Node as it is.
 
 nil renders nothing. As a child of an element it keeps the positions of its siblings, so h.If(cond, node) does not remount the siblings when cond changes; h.If and h.IfElse return nil for a branch that is not taken, and n == nil tells it.
 
@@ -6155,7 +6159,7 @@ type Node interface {
 func C(fn func() Node, key ...Child) Node
 ```
 
-C returns a node that builds fn as a component with its own state: a component boundary (ARCHITECTURE section 7). Calling fn() directly instead runs it inside the caller's build, so its hooks would take the caller's slots: dev mode panics when a hook is called from a function that is neither the component being built (or a function literal inside it) nor a custom hook named UseXxx or useXxx, and says to wrap it.
+C returns a node that builds fn as a component with its own state: a component boundary. Calling fn() directly instead runs it inside the caller's build, so its hooks would take the caller's slots: dev mode panics when a hook is called from a function that is neither the component being built (or a function literal inside it) nor a custom hook named UseXxx or useXxx, and says to wrap it.
 
 Call C where the component is defined, in a public function over a private one, so that its users write Header() and not tela.C(header):
 
@@ -6768,7 +6772,7 @@ var Previews = tela.Previews{
 }
 ```
 
-A preview can show the screen in a theme and a color scheme of its own, which win over the package's App (ADR-250):
+A preview can show the screen in a theme and a color scheme of its own, which win over the package's App:
 
 ```go
 var Previews = tela.Previews{
@@ -6778,7 +6782,7 @@ var Previews = tela.Previews{
 }
 ```
 
-A Preview is itself a Component that builds Wrap(Root): the CLI mounts exactly that, and a test mounts a preview the way the CLI does with telatest.Mount(t, Previews\["mocked"\]), which applies its Theme and ColorScheme too, as does an App whose Root is a Preview, for tela.Run and tela.Main (ADR-256). Only a Preview that is the root counts: the theme and the color scheme belong to the window, so one that a component returns, deeper in the tree, applies its Wrap and not its Theme or ColorScheme (ADR-263).
+A Preview is itself a Component that builds Wrap(Root): the CLI mounts exactly that, and a test mounts a preview the way the CLI does with telatest.Mount(t, Previews\["mocked"\]), which applies its Theme and ColorScheme too, as does an App whose Root is a Preview, for tela.Run and tela.Main. Only a Preview that is the root counts: the theme and the color scheme belong to the window, so one that a component returns, deeper in the tree, applies its Wrap and not its Theme or ColorScheme.
 
 **Example**
 
@@ -6808,7 +6812,7 @@ Build returns the node the preview mounts: Root, or Wrap(Root) when Wrap is set.
 type Previews map[string]Preview
 ```
 
-Previews are the named screens of a package, for `tela snapshot` and `tela inspect` (ARCHITECTURE section 17). Define one as a package-level variable called Previews:
+Previews are the named screens of a package, for `tela snapshot` and `tela inspect`. Define one as a package-level variable called Previews:
 
 ```go
 var Previews = tela.Previews{
@@ -7255,7 +7259,7 @@ type Setter[T any] struct {
 func UseState[T any](initial T) (T, Setter[T])
 ```
 
-UseState returns the state of this hook slot and its [`Setter`](#type-setter) (ARCHITECTURE section 7). The first build stores initial; later builds return the latest value set. Setting a different value rebuilds the component in the next frame.
+UseState returns the state of this hook slot and its [`Setter`](#type-setter). The first build stores initial; later builds return the latest value set. Setting a different value rebuilds the component in the next frame.
 
 ```go
 func Counter() tela.Node {
@@ -8448,7 +8452,7 @@ type Theme struct {
     // the default text font) and font-mono (code, kbd, pre, samp), put
     // before the default stacks, which stay as fallbacks: font-sans is
     // ui-sans-serif, system-ui, sans-serif and font-mono ui-monospace,
-    // monospace, the system's interface and monospace fonts (ADR-244). ""
+    // monospace, the system's interface and monospace fonts. ""
     // keeps the defaults.
     FontSans, FontMono string
 }
@@ -8466,7 +8470,7 @@ theme.Radius = 10 // shadcn/ui's 0.625rem
 tela.Main(tela.App{Title: "Notes", Root: Notes(), Theme: &theme, RootClass: "bg-background text-foreground"})
 ```
 
-A token missing from Colors keeps its value in DefaultTheme, so the shadcn/ui tokens always resolve. A token name is lowercase letters, digits and dashes, and cannot be a palette color ("red-500", "white") or transparent, current or inherit; [`Run`](#func-run) panics otherwise. A token cannot be written bare inside an arbitrary value (bg-\[linear-gradient(...)\]): write var(--color-primary) there (ADR-202), or use the utilities (from-primary, shadow-primary).
+A token missing from Colors keeps its value in DefaultTheme, so the shadcn/ui tokens always resolve. A token name is lowercase letters, digits and dashes, and cannot be a palette color ("red-500", "white") or transparent, current or inherit; [`Run`](#func-run) panics otherwise. A token cannot be written bare inside an arbitrary value (bg-\[linear-gradient(...)\]): write var(--color-primary) there, or use the utilities (from-primary, shadow-primary).
 
 #### func DefaultTheme
 
@@ -8576,7 +8580,7 @@ tela.App{
 }
 ```
 
-Windows 11 (build 22000 and later) applies them to the native title bar of a decorated window (Background, Text: the title and the glyphs of the caption buttons) and to its border (Border, also the thin border Windows 11 draws around a Frameless window). Windows 10, Linux (Wayland and X11) and headless ignore them, as does a decorated window on Wayland whose compositor draws no title bar for it. The dark or light title bar already follows the app's color scheme ([`App`](#type-app).ColorScheme); these colors are on top of it. Changing the field of an open [`Window`](#type-window) updates the window.
+Windows 11 (build 22000 and later) applies them to the native title bar of a decorated window (Background, Text: the title and the glyphs of the caption buttons) and to its border (Border, also the thin border Windows 11 draws around a Frameless window). Windows 10, macOS, Linux (Wayland and X11), browsers and headless ignore them, as does a decorated window on Wayland whose compositor draws no title bar for it. The dark or light title bar already follows the app's color scheme ([`App`](#type-app).ColorScheme); these colors are on top of it. Changing the field of an open [`Window`](#type-window) updates the window.
 
 `TitleBarColors` is an alias of `core.TitleBarColors`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -8853,7 +8857,7 @@ fmt.Printf("%.2f\n", op.Get())
 func UseValue[T any](initial T) *Value[T]
 ```
 
-UseValue returns the [`Value`](#type-value) of this hook slot: an observable value for something that changes often, such as a drag offset, a scroll position or download progress (ARCHITECTURE section 7, phase-deferred reads, as in Jetpack Compose). The first build stores initial; every build returns the same \*Value.
+UseValue returns the [`Value`](#type-value) of this hook slot: an observable value for something that changes often, such as a drag offset, a scroll position or download progress (phase-deferred reads, as in Jetpack Compose). The first build stores initial; every build returns the same \*Value.
 
 Where v.Get() is called decides what a change redoes:
 
@@ -8911,7 +8915,7 @@ func (v *Value[T]) Get() T
 
 Get returns the value. On the UI thread, while a component builds or a deferred style closure is evaluated in layout or paint, the read subscribes what is being evaluated: when the value changes, that component is built again, or that box laid out or repainted, and nothing else. Elsewhere (event handlers, effects) nothing is subscribed.
 
-Get is safe from any goroutine. It returns the value the UI thread applied last: Set and Update calls still waiting in the queue are not visible until the UI thread applies them (on its next wake or frame). In dev mode, a Get outside a build or a deferred closure (a handler, an effect, a goroutine) while changes are queued is reported once per call site, with Latest as the fix (ADR-085).
+Get is safe from any goroutine. It returns the value the UI thread applied last: Set and Update calls still waiting in the queue are not visible until the UI thread applies them (on its next wake or frame). In dev mode, a Get outside a build or a deferred closure (a handler, an effect, a goroutine) while changes are queued is reported once per call site, with Latest as the fix.
 
 #### func (*Value) Latest
 
@@ -9092,8 +9096,9 @@ type Window struct {
     // system's. Other platforms ignore it.
     TitleBar TitleBarColors
     // Backdrop is the system material behind the window (Mica, Mica Alt,
-    // Acrylic) on Windows 11 22H2; see [Backdrop]. The zero value is the
-    // system's choice. Other platforms ignore it.
+    // Acrylic): on Windows 11 22H2, as a vibrancy material on macOS, and
+    // as a blur behind a Transparent window on some Linux compositors;
+    // see [Backdrop]. The zero value is the system's choice.
     Backdrop Backdrop
     // RootClass are Tailwind classes for the window's root, which fills
     // the window, as App.RootClass for the main window ("bg-background").
@@ -9254,7 +9259,7 @@ Close asks to close the window, as the user does with the title bar's close butt
 func (w WindowHandle) Destroy()
 ```
 
-Destroy closes the window without asking (Electron's and Tauri's destroy, ADR-259): the UseCloseRequest handlers of the window do not run, and what Close does by default follows at once: for a Window component its OnClose (which removes it from the state that renders it), for the main window App.OnClose, or the window closes and the app quits. It is what a close request handler calls once the user answered its question:
+Destroy closes the window without asking (Electron's and Tauri's destroy): the UseCloseRequest handlers of the window do not run, and what Close does by default follows at once: for a Window component its OnClose (which removes it from the state that renders it), for the main window App.OnClose, or the window closes and the app quits. It is what a close request handler calls once the user answered its question:
 
 ```go
 tela.UseCloseRequest(func(e tela.CloseRequestEvent) {
@@ -9430,7 +9435,7 @@ type WindowState struct {
     // and TitleBarOverlay where it acts as Frameless).
     TitleBarControls Rect
     // Transparent: the OS shows the window's transparent pixels (a
-    // Transparent window whose OS can; ADR-249). A Transparent window
+    // Transparent window whose OS can). A Transparent window
     // the OS shows opaque (X11 without a compositing manager) reports
     // false and renders opaque.
     Transparent bool

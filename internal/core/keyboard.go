@@ -141,7 +141,7 @@ func (e KeyboardEvent) DefaultPrevented() bool { return e.st.defaultPrevented() 
 // Config.Flavor in this package); an event built by hand follows the OS.
 // It tests only that modifier, like React Aria's isCtrlKeyPressed and
 // Playwright's ControlOrMeta, and is named after Electron's CmdOrCtrl
-// accelerator modifier (ADR-221).
+// accelerator modifier.
 func (e KeyboardEvent) CmdOrCtrl() bool { return cmdOrCtrl(e.st, e.Ctrl, e.Meta) }
 
 // FocusEvent is passed to OnFocus and OnBlur. Like React's onFocus and
