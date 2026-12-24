@@ -79,11 +79,11 @@ func TestFormLanguage(t *testing.T) {
 	if get(h, at, es...); made != kept {
 		t.Fatal("the page is not kept, so the test shows nothing")
 	}
-	w := sendForm(h, at, joinKey+"&email=none", es...)
+	w := sendForm(h, at, formKey(t, h, at, "formtest.join", 0)+"&email=none", es...)
 	if s := w.Body.String(); w.Code != 409 || !strings.Contains(s, "Hola no address: none") {
 		t.Errorf("%d\n%s", w.Code, brief(s))
 	}
-	if w := sendForm(h, at, joinKey+"&email=a%40b", es...); w.Code != 303 || w.Header().Get("Location") != at {
+	if w := sendForm(h, at, formKey(t, h, at, "formtest.join", 0)+"&email=a%40b", es...); w.Code != 303 || w.Header().Get("Location") != at {
 		t.Errorf("%d %v", w.Code, w.Header())
 	}
 	kept = made

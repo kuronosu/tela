@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/kuronosu/tela"
@@ -123,22 +122,10 @@ func formRequest(form *wire.Form, fields []core.FormField) ([]byte, error) {
 	return body, nil
 }
 
-// formKey names a form in a page: the function, and which UseMutation of it.
-func formKey(name string, at int) string { return name + ":" + strconv.Itoa(at) }
-
-// placeInPage counts the UseMutation calls for a function in a page that is
-// being made: one that is made again to answer a form has them in the same
-// order.
-func placeInPage(o core.Owner, name string) int {
-	if _, ok := o.Markup(); !ok {
-		return 0
-	}
-	n := core.TreeLocal(&placesKey, func() map[string]int { return map[string]int{} })
-	n[name]++
-	return n[name] - 1
-}
-
-var placesKey byte
+// formKey names a form in a page: the function, and where in the tree the
+// UseMutation of it is (core.PlaceInTree), which the page that answers the form
+// has too, in whatever order its queries were answered.
+func formKey(name, at string) string { return name + ":" + at }
 
 // sentForm is a form that the browser sent, and what the function answered: err,
 // or out.

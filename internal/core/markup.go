@@ -3,8 +3,12 @@ package core
 import (
 	"cmp"
 	"context"
+	"fmt"
+	"hash/fnv"
 	"image"
+	"io"
 	"io/fs"
+	"reflect"
 	"strconv"
 	"time"
 
@@ -240,6 +244,50 @@ func QuietHooks(on bool) {
 
 // quietHooks is the slot of QuietHooks.
 type quietHooks bool
+
+// PlaceInTree returns a short name of where the hook that calls it is: the keys
+// and the positions from the root to its component, and which hook of that it
+// is. It is the same in every tree with that component there, whatever mounted
+// before: in a page, in the same page made again, and in the program that takes
+// it over. Call it while the component mounts; it takes no slot.
+func PlaceInTree() string {
+	el := currentElement("PlaceInTree")
+	h, n := fnv.New64a(), 0
+	for _, slot := range el.hooks {
+		switch slot.(type) {
+		case MarkupUse, quietHooks: // only a page has them
+		default:
+			n++
+		}
+	}
+	fmt.Fprint(h, n)
+	for ; el.parent != nil; el = el.parent {
+		scope := el.scope
+		if el.parent.kind == elemComponent {
+			scope = -1 // there is one result, which a page may have in a fragment with a PageNote
+		}
+		fmt.Fprint(h, "/", scope, ",")
+		if el.keyed {
+			placeKey(h, el.key, el.sub)
+		} else {
+			fmt.Fprint(h, el.sub)
+		}
+	}
+	return strconv.FormatUint(h.Sum64(), 36)
+}
+
+// placeKey writes a key, or the position sub for a pointer, which is another
+// one each time.
+func placeKey(w io.Writer, key any, sub int32) {
+	if p, ok := key.(keyPair); ok {
+		placeKey(w, p.outer, sub)
+		placeKey(w, p.inner, sub)
+	} else if t := reflect.TypeOf(key); t != nil && t.Kind() == reflect.Pointer {
+		fmt.Fprint(w, "*", sub)
+	} else {
+		fmt.Fprintf(w, "%T:%#v;", key, key)
+	}
+}
 
 // PageNote is a component that shows nothing and says something of the page
 // that a screen is: Markup.Components has it.

@@ -370,7 +370,7 @@ type mutation[Req, Resp any] struct {
 	opts    []mutationOption // the latest build's
 	run     int
 	mounted bool
-	at      int // in a page that is being made (sentTo)
+	at      string // in the tree (sentTo)
 }
 
 // UseMutation gives a component a function that changes something, with the
@@ -399,7 +399,7 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 	owner := core.CurrentOwner().Main()
 	st, set := tela.UseState(mutationState[Resp]{})
 	m := tela.UseOnce(func() *mutation[Req, Resp] {
-		return &mutation[Req, Resp]{f: f, owner: owner, set: set, at: placeInPage(owner, f.d.name)}
+		return &mutation[Req, Resp]{f: f, owner: owner, set: set, at: core.PlaceInTree()}
 	})
 	m.f, m.opts = f, m.opts[:0]
 	for _, o := range opts {

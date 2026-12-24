@@ -11,12 +11,14 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/testutil/chromium"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
@@ -133,7 +135,7 @@ func TestFormPage(t *testing.T) {
 	h := web.Handler(web.Site(blogSite(t)), web.Pages(formApp()))
 	page := telatest.OpenPage(t, h, "/")
 	page.ExpectNoProgram()
-	for _, want := range []string{`<form class="`, ` method="post" novalidate><input type="hidden" name="_tela" value="formtest.join:0:0">`, `name="email"`, `name="age"`, `type="submit"`} {
+	for _, want := range []string{`<form class="`, ` method="post" novalidate><input type="hidden" name="_tela" value="formtest.join:`, `name="email"`, `name="age"`, `type="submit"`} {
 		if !strings.Contains(page.HTML, want) {
 			t.Errorf("no %q in\n%s", want, brief(page.HTML))
 		}
@@ -148,10 +150,21 @@ func TestFormPage(t *testing.T) {
 	}
 }
 
-const joinKey = "_tela=formtest.join%3A0%3A0"
+// formKey returns the field of the nth form of a function in a page, which says
+// what the form is, as a browser sends it.
+func formKey(t *testing.T, h http.Handler, path, name string, n int) string {
+	t.Helper()
+	page := get(h, path).Body.String()
+	all := regexp.MustCompile(`name="_tela" value="(`+regexp.QuoteMeta(name)+`:[^"]*)"`).FindAllStringSubmatch(page, -1)
+	if n >= len(all) {
+		t.Fatalf("%s has %d forms of %s, want one more than %d:\n%s", path, len(all), name, n, brief(page))
+	}
+	return "_tela=" + url.QueryEscape(all[n][1])
+}
 
 func TestFormWorks(t *testing.T) {
 	h := web.Handler(web.Site(blogSite(t)), web.Pages(formApp()))
+	joinKey := formKey(t, h, "/", "formtest.join", 0)
 	w := sendForm(h, "/?x=1", joinKey+"&email=ana%40b.c&password=p&note=one%0D%0Atwo+%2B&age=+33&id=7&news=true&other=1")
 	if w.Code != 303 || w.Header().Get("Location") != "/welcome?age=33" || len(w.Header().Values("Set-Cookie")) != 1 {
 		t.Fatalf("%d %v\n%s", w.Code, w.Header(), brief(w.Body.String()))
@@ -164,7 +177,7 @@ func TestFormWorks(t *testing.T) {
 		t.Errorf("the session is not there:\n%s", brief(s))
 	}
 	// Without a Navigate: the same page, by a GET.
-	w = sendForm(h, "/welcome?age=33", "_tela=formtest.leave%3A0%3A0", "Cookie", cookie)
+	w = sendForm(h, "/welcome?age=33", formKey(t, h, "/welcome", "formtest.leave", 0), "Cookie", cookie)
 	if w.Code != 303 || w.Header().Get("Location") != "/welcome?age=33" || !strings.Contains(w.Header().Get("Set-Cookie"), "Max-Age=0") {
 		t.Errorf("%d %v", w.Code, w.Header())
 	}
@@ -174,7 +187,7 @@ func TestFormWorks(t *testing.T) {
 	if again := get(h, "/kept").Body.String(); again != first {
 		t.Error("the page is not kept, so the test shows nothing")
 	}
-	if w := sendForm(h, "/kept", "_tela=formtest.leave%3A0%3A0"); w.Code != 303 || w.Header().Get("Location") != "/kept" {
+	if w := sendForm(h, "/kept", formKey(t, h, "/kept", "formtest.leave", 0)); w.Code != 303 || w.Header().Get("Location") != "/kept" {
 		t.Errorf("%d %v", w.Code, w.Header())
 	}
 	if again := get(h, "/kept").Body.String(); again == first {
@@ -190,6 +203,7 @@ func TestFormWorks(t *testing.T) {
 func TestFormFails(t *testing.T) {
 	h := web.Handler(web.Site(blogSite(t)), web.Pages(formApp()))
 	for _, path := range []string{"/", "/both"} {
+		joinKey := formKey(t, h, path, "formtest.join", 0)
 		w := sendForm(h, path, joinKey+"&"+url.Values{"email": {evil}, "password": {"hunter2"}, "note": {"\r\n" + evil}, "age": {"33"}, "id": {"8"}, "news": {"no"}}.Encode()+"&news=0")
 		s := w.Body.String()
 		if w.Code != 400 || !strings.Contains(s, "news is not true or false") {
@@ -200,7 +214,7 @@ func TestFormFails(t *testing.T) {
 		if w.Code != 409 || isProgram(s) || w.Header().Get("Set-Cookie") != "" || !strings.Contains(w.Header().Get("Cache-Control"), "private") {
 			t.Errorf("%d %v", w.Code, w.Header())
 		}
-		for _, want := range []string{"Sorry: no address: &lt;/script&gt;", `value="&lt;/script&gt;&lt;script&gt;alert(1)`, `value="33"`, `value="7"`, "\n\n&lt;/script&gt;", joinKeyValue} {
+		for _, want := range []string{"Sorry: no address: &lt;/script&gt;", `value="&lt;/script&gt;&lt;script&gt;alert(1)`, `value="33"`, `value="7"`, "\n\n&lt;/script&gt;", `name="_tela" value="formtest.join:`} {
 			if !strings.Contains(s, want) {
 				t.Errorf("no %q in\n%s", want, brief(s))
 			}
@@ -212,17 +226,18 @@ func TestFormFails(t *testing.T) {
 		}
 	}
 	calls := formCalls.Load()
-	if w := sendForm(h, "/", joinKey+"&email=a%40b&age=many"); w.Code != 400 || !strings.Contains(w.Body.String(), "Sorry: age is not a whole number") || !strings.Contains(w.Body.String(), `value="many"`) {
+	if w := sendForm(h, "/", formKey(t, h, "/", "formtest.join", 0)+"&email=a%40b&age=many"); w.Code != 400 || !strings.Contains(w.Body.String(), "Sorry: age is not a whole number") || !strings.Contains(w.Body.String(), `value="many"`) {
 		t.Errorf("%d\n%s", w.Code, brief(w.Body.String()))
 	}
 	// The error is of one of two forms with the same function, and the
 	// middleware is around it.
-	w := sendForm(h, "/secret", "_tela=formtest.guarded.secret%3A1%3A0")
+	second := formKey(t, h, "/secret", "formtest.guarded.secret", 1)
+	w := sendForm(h, "/secret", second)
 	if s := w.Body.String(); w.Code != 401 || !strings.Contains(s, "a: &lt;nil&gt;") || !strings.Contains(s, "b: sign in to continue") {
 		t.Errorf("%d\n%s", w.Code, brief(s))
 	}
 	// Nothing on the page says it.
-	if w := sendForm(h, "/nowhere", "_tela=formtest.guarded.secret%3A1%3A0"); w.Code != 401 || w.Body.String() != "sign in to continue\n" {
+	if w := sendForm(h, "/nowhere", second); w.Code != 401 || w.Body.String() != "sign in to continue\n" {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 	if n := formCalls.Load(); n != calls {
@@ -230,11 +245,10 @@ func TestFormFails(t *testing.T) {
 	}
 }
 
-const joinKeyValue = `name="_tela" value="formtest.join:0:0"`
-
 func TestFormRefused(t *testing.T) {
 	h := web.Handler(web.Site(blogSite(t)), web.Pages(formApp()), web.TrustOrigins("https://friend.example"))
-	const good = joinKey + "&email=ana%40b.c"
+	joinKey := formKey(t, h, "/", "formtest.join", 0)
+	good := joinKey + "&email=ana%40b.c"
 	big := joinKey + "&email=" + strings.Repeat("a", 500)
 	calls := formCalls.Load()
 	for _, c := range []struct {
@@ -277,6 +291,65 @@ func TestFormRefused(t *testing.T) {
 	// A server without pages takes none.
 	if w := sendForm(web.Handler(web.Site(blogSite(t))), "/", good); w.Code != 405 {
 		t.Errorf("without pages: %d", w.Code)
+	}
+}
+
+// Two forms of one function are told apart by where they are, and not by which
+// one was there first: that is up to the queries that they wait for.
+func TestFormPlace(t *testing.T) {
+	var slow atomic.Value
+	places := sync.Map{} // of the mutations of the latest tree
+	wait := func(name string) *web.QueryFunc[web.None, string] {
+		q := web.Query[web.None, string]("formtest.place." + name)
+		q.Handle(func(context.Context, web.None) (string, error) {
+			if slow.Load() == name {
+				time.Sleep(100 * time.Millisecond)
+			}
+			return name, nil
+		})
+		return q
+	}
+	form := func(name string) tela.Node {
+		return tela.C(func() tela.Node {
+			join := web.UseMutation(formJoin)
+			places.Store(name, tela.UseOnce(core.PlaceInTree))
+			return Form(web.SubmitTo(join), Input(Name("email")), Textf("%s: %v", name, join.Err))
+		})
+	}
+	part := func(q *web.QueryFunc[web.None, string]) tela.Node {
+		return tela.C(func() tela.Node {
+			r := web.UseQuery(q, web.None{})
+			if r.IsPending {
+				return Text("...")
+			}
+			return Fragment(form(r.Data), form(r.Data+" twice"), Div(Key(r.Data), form(r.Data+" with a key")), Div(Key(new(int)), form(r.Data+" with a pointer")))
+		})
+	}
+	a, b := wait("a"), wait("b")
+	app := tela.App{Root: router.Router{Children: router.Routes(router.Route{Path: "/", Element: Div(part(a), part(b))})}}
+	h := web.Handler(web.Pages(app))
+	names := []string{"a", "a twice", "a with a key", "a with a pointer", "b", "b twice", "b with a key", "b with a pointer"}
+	was := map[string]any{}
+	for i, name := range names {
+		slow.Store("a")
+		key := formKey(t, h, "/", "formtest.join", i)
+		slow.Store("b")
+		s := sendForm(h, "/", key+"&email=typed").Body.String()
+		if !strings.Contains(s, `value="typed">`+name+": no address: typed") || strings.Count(s, "typed") != 2 {
+			t.Errorf("the answer to the form %q:\n%s", name, brief(s))
+		}
+		was[name], _ = places.Load(name)
+	}
+	// And in the program that takes the page over.
+	places.Clear()
+	telatest.Mount(t, app.Root).ExpectText("b with a pointer: <nil>")
+	seen := map[any]bool{}
+	for _, name := range names {
+		if now, _ := places.Load(name); now != was[name] || seen[now] {
+			t.Errorf("%q is at %v in the program, and at %v in the page", name, now, was[name])
+		} else {
+			seen[now] = true
+		}
 	}
 }
 
