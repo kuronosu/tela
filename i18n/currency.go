@@ -200,7 +200,7 @@ func (d *locData) currencyName(n num, c numberConfig, nl *numberLocale) string {
 			kind = compactLong
 		}
 		var p *numberPattern
-		f, p = d.compact(n, dc, nl, kind, true)
+		f, p = c.compact(d, n, dc, nl, kind, true)
 		if p == nil {
 			p = nl.pattern(nl.decimalPat)
 		}

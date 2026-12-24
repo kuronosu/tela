@@ -28,6 +28,10 @@ import (
 type catalog struct {
 	loc  *locData
 	msgs map[string][]node
+	// eval is evaluate. Only what reads a catalog names it, so an app that
+	// loads none (kit imports this package) does not link the number, date
+	// and plural formats a message may need, nor their data.
+	eval func(d *locData, key string, m []node, args []any) string
 }
 
 type state struct {
@@ -312,11 +316,11 @@ func Load(fsys fs.FS, pattern string) error {
 		for _, l := range all {
 			c := s.cats[l.loc.name]
 			if c == nil {
-				c = &catalog{loc: l.loc, msgs: map[string][]node{}}
+				c = &catalog{loc: l.loc, msgs: map[string][]node{}, eval: evaluate}
 				s.order = append(s.order, l.loc.name)
 			} else {
 				// Copy: the old state may still be read.
-				nc := &catalog{loc: c.loc, msgs: make(map[string][]node, len(c.msgs)+len(l.msgs))}
+				nc := &catalog{loc: c.loc, msgs: make(map[string][]node, len(c.msgs)+len(l.msgs)), eval: evaluate}
 				for k, v := range c.msgs {
 					nc.msgs[k] = v
 				}
@@ -355,7 +359,7 @@ func Replace(fsys fs.FS, pattern string) error {
 				}
 				continue
 			}
-			s.cats[l.loc.name] = &catalog{loc: l.loc, msgs: l.msgs}
+			s.cats[l.loc.name] = &catalog{loc: l.loc, msgs: l.msgs, eval: evaluate}
 			s.order = append(s.order, l.loc.name)
 		}
 		if _, ok := s.cats[s.fallbackSet]; !ok {

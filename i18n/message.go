@@ -57,7 +57,7 @@ func (f Formatter) lookup(key string, args []any) (string, bool) {
 			// its plurals and numbers follow that language.
 			ld = c.loc
 		}
-		return evaluate(ld, key, m, args), true
+		return c.eval(ld, key, m, args), true
 	}
 	return "", false
 }

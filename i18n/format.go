@@ -80,8 +80,9 @@ type locData struct {
 	// digits are the locale's digits 0 to 9 when they are not ASCII (its
 	// numbering system, numbering.go); numbers are the symbols and
 	// patterns it writes them with (numberformat.go).
-	digits  []string
-	numbers *numberLocale
+	digits      []string
+	numbers     *numberLocale // ownNumbers
+	numbersOnce sync.Once
 }
 
 var locCache sync.Map // string (as given) -> *locData
@@ -102,8 +103,15 @@ func forTag(tag string) (*locData, error) {
 
 func newLoc(t language.Tag) *locData {
 	b, _ := t.Base()
-	nl := newNumberLocale(t, "")
-	return &locData{tag: t, name: t.String(), lang: b, dir: dirOf(t), digits: nl.digits, numbers: nl}
+	return &locData{tag: t, name: t.String(), lang: b, dir: dirOf(t), digits: digitsOf(numberingOf(t, ""))}
+}
+
+// ownNumbers returns how the locale writes numbers in its own numbering
+// system. Only what formats a number calls it: importing the package
+// resolves the system's locale, and must not link the table of numbers.
+func (d *locData) ownNumbers() *numberLocale {
+	d.numbersOnce.Do(func() { d.numbers = newNumberLocale(d.tag, "") })
+	return d.numbers
 }
 
 // Formatter formats messages, numbers, dates and lists for one locale.
@@ -193,6 +201,28 @@ type numberConfig struct {
 	grouping         groupingMode
 	numbering        string // a numbering system of a skeleton ("" the locale's)
 	rounding         Rounding
+
+	// The formats with much data (400 KB of symbols, names and patterns in
+	// every locale) are set by what asks for them, setCurrency,
+	// setCurrencyDisplay and setNotation, and called through these fields:
+	// an app that formats other numbers does not link them.
+	currencyText func(d *locData, code string, m CurrencyDisplayMode) string
+	currencyName func(d *locData, n num, c numberConfig, nl *numberLocale) string
+	compact      func(d *locData, n num, c numberConfig, nl *numberLocale, kind compactKind, amount bool) (formatted, *numberPattern)
+}
+
+// setCurrency makes the number an amount in a currency ("" the locale's,
+// when a message is evaluated).
+func (c *numberConfig) setCurrency(code string) {
+	c.style, c.currency, c.currencyText = styleCurrency, code, (*locData).currencyText
+}
+
+func (c *numberConfig) setCurrencyDisplay(m CurrencyDisplayMode) {
+	c.currencyDisplay, c.currencyName = m, (*locData).currencyName
+}
+
+func (c *numberConfig) setNotation(m NotationMode) {
+	c.notation, c.compact = m, (*locData).compact
 }
 
 func defaultNumberConfig() numberConfig { return numberConfig{minFrac: -1, maxFrac: -1} }
@@ -299,7 +329,10 @@ func Currency(code string) NumberOption {
 		panic(fmt.Sprintf("i18n: Currency(%q): not an ISO 4217 currency code; use three letters, such as \"USD\", \"EUR\" or \"JPY\"", code))
 	}
 	code = strings.ToUpper(code)
-	return func(c *numberConfig) { c.style, c.scale, c.currency = styleCurrency, 0, code }
+	return func(c *numberConfig) {
+		c.setCurrency(code)
+		c.scale = 0
+	}
 }
 
 func isASCIILetters(s string) bool {
@@ -331,7 +364,7 @@ const (
 
 // CurrencyDisplay says how [Currency] names the currency.
 func CurrencyDisplay(m CurrencyDisplayMode) NumberOption {
-	return func(c *numberConfig) { c.currencyDisplay = m }
+	return func(c *numberConfig) { c.setCurrencyDisplay(m) }
 }
 
 // CurrencySignMode is how [Currency] writes negative amounts:
@@ -373,7 +406,7 @@ const (
 
 // Notation says how a number is written.
 func Notation(m NotationMode) NumberOption {
-	return func(c *numberConfig) { c.notation = m }
+	return func(c *numberConfig) { c.setNotation(m) }
 }
 
 // CompactDisplayMode is how [NotationCompact] abbreviates:

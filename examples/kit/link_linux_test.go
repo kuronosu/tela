@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"os"
 	"os/exec"
@@ -9,6 +8,23 @@ import (
 	"strings"
 	"testing"
 )
+
+// linked builds the program in dir and returns the linker's dump of what it
+// keeps: a line "from -> to" for each function and variable to.
+func linked(t *testing.T, dir string) []byte {
+	t.Helper()
+	cmd := exec.Command("go", "build", "-ldflags=-s -w -dumpdep", "-o", filepath.Join(t.TempDir(), "app"), ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("go build: %v\n%s", err, out[:min(len(out), 4096)])
+	}
+	if !bytes.Contains(out, []byte(" -> github.com/kuronosu/tela/i18n.Formatter.lookup\n")) {
+		t.Fatal("the linker's dump (-dumpdep) has no i18n.Formatter.lookup: has its format changed?")
+	}
+	return out
+}
 
 // TestNoReflectMethod checks that nothing an app links looks methods up by a
 // name or an index that the linker cannot see (reflect.Type.Method,
@@ -18,22 +34,31 @@ import (
 // 5.5 MB larger. The gallery is the program here because it imports
 // everything of Tela.
 func TestNoReflectMethod(t *testing.T) {
-	cmd := exec.Command("go", "build", "-ldflags=-s -w -dumpdep", "-o", filepath.Join(t.TempDir(), "kit"), ".")
-	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("go build: %v\n%s", err, out[:min(len(out), 4096)])
-	}
-	if !bytes.Contains(out, []byte("\nmain.main -> ")) {
-		t.Fatal("the linker's dump (-dumpdep) does not have main.main: has its format changed?")
-	}
-	// A line is "from -> to", and a function that finds methods by
-	// reflection has "<ReflectMethod>" after its name. Only the first is the
-	// cause: the rest are the methods it keeps.
-	for sc := bufio.NewScanner(bytes.NewReader(out)); sc.Scan(); {
-		from, to, _ := strings.Cut(sc.Text(), " -> ")
+	// "<ReflectMethod>" comes after the name of such a function. Only the
+	// first is the cause: the rest are methods it keeps.
+	for line := range strings.Lines(string(linked(t, "."))) {
+		from, to, _ := strings.Cut(line, " -> ")
 		if name, _, found := strings.Cut(to, " <ReflectMethod>"); found {
 			t.Fatalf("%s finds methods by reflection, and %s calls it (with godbus, use ExportMethodTable and not Export)", name, from)
+		}
+	}
+}
+
+// TestUnusedNotLinked checks that an app with kit's components that keeps no
+// settings and no log, loads no catalog and formats no number links nothing
+// of them: 2.5 MB. What an app does not call must not be named by an init
+// function, a hook or an option it does call.
+func TestUnusedNotLinked(t *testing.T) {
+	out := linked(t, filepath.Join("..", "login"))
+	for _, name := range []string{
+		"encoding/json.Marshal", "encoding/json.Unmarshal", "encoding/json.(*Encoder).Encode",
+		"log/slog.NewJSONHandler", "log/slog.(*commonHandler).handle",
+		"github.com/kuronosu/tela/i18n.evaluate", "github.com/kuronosu/tela/i18n.numberTable",
+		"github.com/kuronosu/tela/i18n.compactPatterns", "github.com/kuronosu/tela/i18n.currencyNames",
+	} {
+		if to := []byte(" -> " + name + "\n"); bytes.Contains(out, to) {
+			from, _, _ := bytes.Cut(out, to)
+			t.Errorf("examples/login links %s, called by %s", name, from[bytes.LastIndexByte(from, '\n')+1:])
 		}
 	}
 }

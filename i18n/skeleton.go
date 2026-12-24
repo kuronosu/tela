@@ -141,20 +141,22 @@ func (c *numberConfig) stem(stem string) error {
 		return nil
 	}
 	if w, ok := widthStems[stem]; ok {
-		c.currencyDisplay = w
+		c.setCurrencyDisplay(w)
 		return nil
 	}
 	switch {
 	case stem == "compact-short" || stem == "K":
-		c.notation, c.compactDisplay = NotationCompact, CompactShort
+		c.setNotation(NotationCompact)
+		c.compactDisplay = CompactShort
 	case stem == "compact-long" || stem == "KK":
-		c.notation, c.compactDisplay = NotationCompact, CompactLong
+		c.setNotation(NotationCompact)
+		c.compactDisplay = CompactLong
 	case stem == "scientific" || stem == "E0":
-		c.notation = NotationScientific
+		c.setNotation(NotationScientific)
 	case stem == "engineering" || stem == "EE0":
-		c.notation = NotationEngineering
+		c.setNotation(NotationEngineering)
 	case stem == "notation-simple":
-		c.notation = NotationStandard
+		c.setNotation(NotationStandard)
 	case stem == "percent" || stem == "%":
 		c.style = stylePercent
 	case stem == "%x100":
@@ -165,7 +167,7 @@ func (c *numberConfig) stem(stem string) error {
 		if len(opt) != 3 || !isASCIILetters(opt) {
 			return fmt.Errorf("currency/%s: not an ISO 4217 code; use three letters, as in currency/EUR", opt)
 		}
-		c.style, c.currency = styleCurrency, strings.ToUpper(opt)
+		c.setCurrency(strings.ToUpper(opt))
 	case stem == "precision-integer" || stem == ".":
 		c.minFrac, c.maxFrac, c.minSig, c.maxSig = 0, 0, 0, 0
 	case stem == "precision-unlimited" || stem == ".+":

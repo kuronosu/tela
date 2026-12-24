@@ -319,7 +319,7 @@ func (p *parser) checkStyle(n *node, at int) {
 		case n.style == "percent":
 			c.style, c.scale = stylePercent, 2
 		case n.style == "currency":
-			c.style = styleCurrency
+			c.setCurrency("") // the locale's, when evaluated
 		default:
 			ok = numberStyles
 		}

@@ -108,8 +108,8 @@ var numberLocales sync.Map // "tag\x00sys" -> *numberLocale
 // numbersIn returns how the locale writes numbers in a numbering system
 // (a skeleton's numbering-system), cached.
 func (d *locData) numbersIn(sys string) *numberLocale {
-	if sys == "" || sys == d.numbers.sys {
-		return d.numbers
+	if own := d.ownNumbers(); sys == "" || sys == own.sys {
+		return own
 	}
 	key := d.name + "\x00" + sys
 	if v, ok := numberLocales.Load(key); ok {
@@ -544,7 +544,7 @@ func (d *locData) formatNumber(v any, c numberConfig) string {
 	n := toNum(v)
 	nl := d.numbersIn(c.numbering)
 	if c.style == styleCurrency && c.currencyDisplay == CurrencyName {
-		return d.currencyName(n, c, nl)
+		return c.currencyName(d, n, c, nl)
 	}
 	return d.format(n, c, nl)
 }
@@ -554,7 +554,7 @@ func (d *locData) format(n num, c numberConfig, nl *numberLocale) string {
 	amount := c.style == styleCurrency
 	cur := ""
 	if amount {
-		cur = d.currencyText(c.currency, c.currencyDisplay)
+		cur = c.currencyText(d, c.currency, c.currencyDisplay)
 	}
 	var outer *numberPattern
 	switch {
@@ -578,7 +578,7 @@ func (d *locData) format(n num, c numberConfig, nl *numberLocale) string {
 			kind = compactLong
 		}
 		var p *numberPattern
-		f, p = d.compact(n, c, nl, kind, amount)
+		f, p = c.compact(d, n, c, nl, kind, amount)
 		switch {
 		case p == nil:
 		case c.style == stylePercent:
