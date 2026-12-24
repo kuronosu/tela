@@ -199,7 +199,7 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 
 	// 9.4. Cross size determination.
 	for i := range lines {
-		e.hypotheticalCrossSizes(n, &lines[i], &c, avail)
+		e.hypotheticalCrossSizes(n, &lines[i], &c, avail, known)
 	}
 	e.flexBaselines(n, known, avail, lines, &c)
 	flexLineCrossSizes(lines, known, &c)
@@ -1198,11 +1198,19 @@ func resolveFlexibleLengths(line *flexLine, c *flexConsts) {
 
 // hypotheticalCrossSizes determines the hypothetical cross size of each
 // item of a line (9.4.7): layout with the used main size and the available
-// space, auto as fit-content.
-func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, avail availSize) {
+// space, auto as fit-content. nodeSize is the known size of the container.
+func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, avail availSize, nodeSize optSize) {
 	dir := c.dir
+	// The cross size of the only line of a container with a known cross
+	// size does not come from its items (flexLineCrossSizes), and the items
+	// that stretch take it (usedCrossSizes): nothing reads the size those
+	// would have, whose measuring asks the whole subtree again.
+	lineKnown := !c.isWrap && nodeSize.cross(dir).ok
 	for i := range line.items {
 		it := &line.items[i]
+		if lineKnown && it.stretchesCross(dir) && !it.participatesInBaseline(dir) {
+			continue
+		}
 		pbCross := it.padding.crossSum(dir) + it.border.crossSum(dir)
 		if it.replaced {
 			cross := e.flexReplaced(c, it, replacedAxis{fixed: it.target.opts().main(dir)}, false).cross(dir)
@@ -1297,6 +1305,13 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 		it.hypoInner.setCross(dir, innerCross)
 		it.hypoOuter.setCross(dir, innerCross+it.margin.crossSum(dir))
 	}
+}
+
+// stretchesCross reports whether the used cross size of the item is its
+// line's.
+func (it *flexItem) stretchesCross(dir FlexDirection) bool {
+	return !it.marginAuto.crossStart(dir) && !it.marginAuto.crossEnd(dir) &&
+		(it.sizeStyle.cross(dir).isStretch() || it.alignSelf == AlignStretch && it.sizeStyle.cross(dir).IsAuto())
 }
 
 // flexBaselines computes the baselines of the items that take part in
@@ -1409,9 +1424,7 @@ func usedCrossSizes(lines []flexLine, c *flexConsts) {
 		line := &lines[li]
 		for i := range line.items {
 			it := &line.items[i]
-			crossStretch := it.sizeStyle.cross(dir).isStretch()
-			if !it.marginAuto.crossStart(dir) && !it.marginAuto.crossEnd(dir) &&
-				(crossStretch || (it.alignSelf == AlignStretch && it.sizeStyle.cross(dir).IsAuto())) {
+			if it.stretchesCross(dir) {
 				// The max size here ignores the aspect ratio; Chrome and
 				// Firefox agree.
 				maxIgnoringRatio := it.st.maxSize().resolve(c.nodeInner)

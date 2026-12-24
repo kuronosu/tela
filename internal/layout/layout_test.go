@@ -290,6 +290,46 @@ func TestCacheReuse(t *testing.T) {
 	checkIncremental(t, root)
 }
 
+// TestListRowRequests lays out the row of a list (a marker, a column of two
+// texts, a badge) and counts how often each text is measured: a leaf's size
+// queries that differ only in what it does not read are one, and the width
+// of an item that stretches in a column of a known width is not asked.
+func TestListRowRequests(t *testing.T) {
+	flex := func(set func(*Style)) Style {
+		return styleOf(func(s *Style) { s.Display = DisplayFlex; set(s) })
+	}
+	title, note, badge := text("HHHH\u200bHHH"), text("HHH\u200bHH\u200bHHHH"), text("HHHH")
+	for _, l := range []*testNode{title, note, badge} {
+		m := l.measure
+		l.measure = func(in MeasureInput) Measurement {
+			if !in.Final && !in.HasHeight && in.AvailableHeight != MaxContentConstraint {
+				t.Errorf("a size query tells the available height %v", in.AvailableHeight)
+			}
+			return m(in)
+		}
+	}
+	marker := box(styleOf(func(s *Style) { s.Width, s.Height = Px(16), Px(16) }))
+	texts := box(flex(func(s *Style) { s.FlexDirection = Column; s.FlexGrow, s.FlexShrink, s.FlexBasis = 1, 1, Px(0) }), title, note)
+	row := box(flex(func(s *Style) { s.AlignItems, s.ColumnGap = AlignCenter, Px(12) }), marker, texts, badge)
+	root := box(flex(func(s *Style) { s.FlexDirection, s.Width = Column, Px(400) }), row)
+	var e Engine
+	compute(&e, root, 400, 300)
+	wantRect(t, "row", row, [4]float32{0, 0, 400, 20})
+	wantRect(t, "texts", texts, [4]float32{28, 0, 320, 20})
+	wantRect(t, "title", title, [4]float32{0, 0, 320, 10})
+	wantRect(t, "note", note, [4]float32{0, 10, 320, 10})
+	wantRect(t, "badge", badge, [4]float32{360, 5, 40, 10})
+	t.Logf("%d runs; measured %d, %d, %d times", e.runs, title.measures, note.measures, badge.measures)
+	for _, l := range []*testNode{title, note, badge} {
+		if l.measures > 6 {
+			t.Errorf("a text is measured %d times", l.measures)
+		}
+	}
+	if e.runs > 30 {
+		t.Errorf("%d layout runs for a row of 6 boxes", e.runs)
+	}
+}
+
 // TestMarkContent checks MarkContent's cut-off: a leaf whose new content
 // measures as the old one is laid out alone, one whose measurements
 // change lays out its ancestors, and both end as a fresh layout.

@@ -75,7 +75,9 @@ type MeasureInput struct {
 	// content box in each axis: a definite amount (wrap text to it, as
 	// CSS fit-content: min(max-content, max(min-content, available))), or
 	// a min-content or max-content constraint (return the min-content or
-	// max-content size). Definite amounts are never negative.
+	// max-content size). Definite amounts are never negative. A size query
+	// (Final unset) of a node without children does not tell the available
+	// height: it is max-content, or the height that is known.
 	AvailableWidth, AvailableHeight AvailableSpace
 	// Final reports the measurement of a full layout of the node: its
 	// border-box size is then settled, and a definite available space is

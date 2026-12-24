@@ -147,6 +147,15 @@ func (e *Engine) layout(n Node, in input) output {
 		// changes keeps its items' layouts.
 		in.parent.h = none
 	}
+	leaf := n.LayoutChildCount() == 0
+	if leaf && in.run == computeSize && !st.Replaced {
+		// A size query of a leaf reads neither the available height, which
+		// only a full layout tells its Measurer, nor whether its known size
+		// is definite: the queries of the flex containers around it differ
+		// in little else.
+		in.avail.h = MaxContentConstraint
+		in.knownDefinite = boolSize{true, true}
+	}
 	if out, ok := d.cache.get(&in); ok {
 		return out
 	}
@@ -168,7 +177,7 @@ func (e *Engine) layout(n Node, in input) output {
 	switch {
 	case st.Display == DisplayNone:
 		out = e.hidden(n)
-	case n.LayoutChildCount() == 0:
+	case leaf:
 		out = e.leaf(n, st, in)
 	case inlineContainer(n) != nil:
 		out = e.inline(n, inlineContainer(n), st, in)
