@@ -21,8 +21,16 @@ package semantics
 // container's AriaSetSize when given (-1: unknown), else the number of
 // items or the largest position if that is larger; an item's own
 // AriaSetSize wins. Items that are not in a set container (an option in
-// a plain Div) get none. Chromium also numbers radios without a
-// radiogroup by their name and tree items by aria-level; Tela does not.
+// a plain Div) get none.
+//
+// The tree items of one container (a flat tree, without groups) are split
+// by AriaLevel, as Chromium splits them: those of a level are a set until
+// one of a lower level. An item without a level is of level 1, and the
+// container's AriaSetSize is that of its lowest level.
+//
+// Chromium also numbers radios without a radiogroup by their name, the
+// name attribute of an <input type=radio>: Tela has no such element, and
+// one with the radio role has no name in Chromium either.
 
 // setClass is a class of item roles that count together in a set.
 type setClass uint8
@@ -84,6 +92,7 @@ func setContainer(role string, c setClass) (container, takes bool) {
 // AriaSetSize); it must run once per tree.
 func FillSetPositions(root *Node) {
 	var items []*Node
+	var vals []setVals
 	root.Walk(func(n *Node) bool {
 		if n.Kind != KindElement || n.Has(StateHidden) {
 			return n.Kind == KindRoot
@@ -92,10 +101,13 @@ func FillSetPositions(root *Node) {
 			return true
 		}
 		items = collectItems(n, items[:0])
-		for _, c := range [...]setClass{setOption, setMenuItem, setTab, setRadio, setTreeItem, setListItem} {
-			if _, takes := setContainer(n.Role, c); takes {
-				number(n, items, c)
-			}
+		vals = vals[:0]
+		for _, it := range items {
+			vals = append(vals, setVals{it.PosInSet, it.SetSize})
+		}
+		numberItems(n, items, vals)
+		for i, it := range items {
+			it.PosInSet, it.SetSize = vals[i].pos, vals[i].size
 		}
 		return true
 	})
@@ -118,36 +130,6 @@ func collectItems(n *Node, items []*Node) []*Node {
 		items = collectItems(c, items)
 	}
 	return items
-}
-
-// number numbers the items of class c of the set of container n.
-func number(n *Node, items []*Node, c setClass) {
-	pos, count, largest := 0, 0, 0
-	for _, it := range items {
-		if itemClass(it.Role) != c {
-			continue
-		}
-		count++
-		if it.PosInSet > 0 {
-			pos = it.PosInSet
-		} else {
-			pos++
-			it.PosInSet = pos
-		}
-		largest = max(largest, pos)
-	}
-	if count == 0 {
-		return
-	}
-	size := n.SetSize
-	if size == 0 {
-		size = max(count, largest)
-	}
-	for _, it := range items {
-		if itemClass(it.Role) == c && it.SetSize == 0 {
-			it.SetSize = size
-		}
-	}
 }
 
 // NumberSet computes the PosInSet and SetSize of the items of n, if n is a
@@ -173,11 +155,7 @@ func NumberSet(n *Node, explicit func(item *Node) (pos, size int), writable func
 	for i, it := range items {
 		vals[i].pos, vals[i].size = explicit(it)
 	}
-	for _, c := range [...]setClass{setOption, setMenuItem, setTab, setRadio, setTreeItem, setListItem} {
-		if _, takes := setContainer(n.Role, c); takes {
-			numberVals(n.SetSize, items, vals, c)
-		}
-	}
+	numberItems(n, items, vals)
 	i := 0
 	applySet(n, vals, &i, writable)
 }
@@ -185,33 +163,71 @@ func NumberSet(n *Node, explicit func(item *Node) (pos, size int), writable func
 // setVals are the position and set size of an item.
 type setVals struct{ pos, size int }
 
-// numberVals is number over vals instead of the items' fields; setSize is
-// the container's explicit AriaSetSize.
-func numberVals(setSize int, items []*Node, vals []setVals, c setClass) {
-	pos, count, largest := 0, 0, 0
-	for k, it := range items {
-		if itemClass(it.Role) != c {
+// numberItems numbers the items of container n in vals, which holds their
+// explicit values.
+func numberItems(n *Node, items []*Node, vals []setVals) {
+	for _, c := range [...]setClass{setOption, setMenuItem, setTab, setRadio, setTreeItem, setListItem} {
+		if _, takes := setContainer(n.Role, c); !takes {
 			continue
 		}
-		count++
-		if vals[k].pos > 0 {
-			pos = vals[k].pos
+		var set []int
+		for i, it := range items {
+			if itemClass(it.Role) == c {
+				set = append(set, i)
+			}
+		}
+		if c == setTreeItem {
+			numberLevels(n.SetSize, items, vals, set)
+		} else {
+			numberSet(n.SetSize, vals, set)
+		}
+	}
+}
+
+// numberLevels numbers the tree items set, of one container, by their
+// levels: those of a level are a set until one of a lower level.
+func numberLevels(setSize int, items []*Node, vals []setVals, set []int) {
+	level := func(i int) int { return max(items[i].Level, 1) }
+	for len(set) > 0 {
+		top := level(set[0])
+		for _, i := range set {
+			top = min(top, level(i))
+		}
+		var own, below []int
+		for _, i := range set {
+			if level(i) > top {
+				below = append(below, i)
+				continue
+			}
+			numberLevels(0, items, vals, below)
+			own, below = append(own, i), nil
+		}
+		numberSet(setSize, vals, own)
+		set = below
+		setSize = 0
+	}
+}
+
+// numberSet numbers the items set (indices of vals) of one set; setSize is
+// the container's explicit AriaSetSize.
+func numberSet(setSize int, vals []setVals, set []int) {
+	pos, largest := 0, 0
+	for _, i := range set {
+		if vals[i].pos > 0 {
+			pos = vals[i].pos
 		} else {
 			pos++
-			vals[k].pos = pos
+			vals[i].pos = pos
 		}
 		largest = max(largest, pos)
 	}
-	if count == 0 {
-		return
-	}
 	size := setSize
 	if size == 0 {
-		size = max(count, largest)
+		size = max(len(set), largest)
 	}
-	for k, it := range items {
-		if itemClass(it.Role) == c && vals[k].size == 0 {
-			vals[k].size = size
+	for _, i := range set {
+		if vals[i].size == 0 {
+			vals[i].size = size
 		}
 	}
 }
