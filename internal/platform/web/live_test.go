@@ -974,6 +974,11 @@ func TestLiveUnsaved(t *testing.T) {
 		t.Error("the link of another program asks")
 	}
 	a.Wait(`log.includes("mail <nil>")`, 5*time.Second)
+	for end := time.Now().Add(10 * time.Second); !strings.Contains(a.Opened(), "mailto:ana@example.com"); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the desktop was asked to open %q, want the letter", a.Opened())
+		}
+	}
 	typed("saved")
 	a.Wait(`leaving.join() == "on,off"`, 5*time.Second)
 	if asks("location.reload()") {
