@@ -73,9 +73,12 @@ func (v View) pan(d pt) View { return View{v.X + d.X, v.Y + d.Y, v.Zoom} }
 func (p pt) whole() pt { return pt{math.Round(p.X), math.Round(p.Y)} }
 
 // zoom changes the zoom, and what is at p on the screen stays there.
-func (v View) zoom(to float64, p pt) View {
+func (v View) zoom(to float64, p pt) View { return v.zoomed(min(max(to, minZoom), maxZoom), p) }
+
+// zoomed is zoom without its limits.
+func (v View) zoomed(to float64, p pt) View {
 	at := v.board(p)
-	v.Zoom = min(max(to, minZoom), maxZoom)
+	v.Zoom = to
 	return View{p.X - at.X*v.Zoom, p.Y - at.Y*v.Zoom, v.Zoom}
 }
 

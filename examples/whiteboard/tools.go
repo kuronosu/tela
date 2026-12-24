@@ -161,7 +161,7 @@ func (s *stage) cancel() {
 func (s *stage) pinch(before, after []finger) {
 	v := s.view.Latest()
 	if len(after) == 1 {
-		s.look(v.pan(after[0].at.sub(before[0].at)))
+		s.glide(v.pan(after[0].at.sub(before[0].at)))
 		return
 	}
 	from, to := middle(before[0].at, before[1].at), middle(after[0].at, after[1].at)
@@ -169,7 +169,7 @@ func (s *stage) pinch(before, after []finger) {
 	if d := before[0].at.distance(before[1].at); d > 0 {
 		v = v.zoom(v.Zoom*after[0].at.distance(after[1].at)/d, to)
 	}
-	s.look(v)
+	s.glide(v)
 }
 
 // zoomWheel is the wheel with Ctrl, which a pinch of the touchpad comes as.
@@ -189,7 +189,7 @@ func (s *stage) wheel(e tela.WheelEvent) {
 	s.turned = s.turned.sub(pt{float64(e.DeltaX), float64(e.DeltaY)})
 	by := s.turned.whole()
 	s.turned = s.turned.sub(by)
-	s.look(s.view.Latest().pan(by))
+	s.glide(s.view.Latest().pan(by))
 }
 
 // wheelZoom is how much a turn of the wheel zooms, or a pinch of the touchpad,
@@ -239,7 +239,7 @@ const (
 
 func (s *stage) panning(from pt) *action {
 	v := s.view.Latest()
-	return &action{move: func(p pt) { s.look(v.pan(p.sub(from).whole())) }}
+	return &action{move: func(p pt) { s.glide(v.pan(p.sub(from).whole())) }}
 }
 
 func (s *stage) penning(p pt) *action {
@@ -655,7 +655,7 @@ func (s *stage) padKey(e tela.KeyboardEvent) bool {
 		if len(s.picked.Latest()) > 0 {
 			s.nudge(dx*step, dy*step)
 		} else {
-			s.look(s.view.Latest().pan(pt{-dx * 40, -dy * 40}))
+			s.glide(s.view.Latest().pan(pt{-dx * 40, -dy * 40}))
 		}
 	}
 	switch e.Key {

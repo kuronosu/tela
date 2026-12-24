@@ -66,7 +66,7 @@ The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board 
 
 - **Nothing builds while the hand moves.** The view, the pointer and what others do are `tela.Value`s that the canvases read. `tools_test.go` asserts it with `Measure`, and that a board where nobody moves draws no frames.
 - **What was worked out is kept**: the path and the wrapped text of an item, for as long as the item is the same one.
-- **A pan moves the canvas and not the lines.** The items' canvas is larger than the screen and moves with `TranslateFn`, by whole pixels, so the renderer uses again what it worked out for each line. The items are drawn again when the spare paper runs out. A zoom has no such shortcut: each line has a new size.
+- **A pan and a zoom move the canvas and not the lines.** The items' canvas is larger than the screen and moves with `TranslateFn` and `ScaleFn`. With the class `will-change-transform`, Tela keeps a picture of it while it does, and draws the lines sharp when it stops. The items are drawn again when the spare paper runs out, or when they are seen from much nearer.
 
 ## Behind a proxy
 

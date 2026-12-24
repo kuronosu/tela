@@ -4,6 +4,7 @@ package main
 
 import (
 	"math"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -273,6 +274,41 @@ func TestPanAndZoom(t *testing.T) {
 	}
 }
 
+// TestGlide zooms and pans at random: the canvas of the items, moved and scaled,
+// always has all that is seen, and is at the place of the view.
+func TestGlide(t *testing.T) {
+	d := openDesk(t, box("a", 200, 200, 100, 50))
+	w, h := d.s.size()
+	rng := rand.New(rand.NewPCG(1, 2))
+	drawn, last := 0, d.s.drawn.Latest()
+	for i := range 2000 {
+		if rng.IntN(3) == 0 {
+			d.s.glide(d.s.view.Latest().pan(pt{rng.Float64()*300 - 150, rng.Float64()*300 - 150}.whole()))
+		} else { // some in a row the same way
+			d.s.zoomBy(math.Exp(.1*math.Sin(float64(i)/40)+.05*rng.Float64()-.025), pt{rng.Float64() * w, rng.Float64() * h})
+		}
+		v, s := d.s.view.Latest(), d.s.drawn.Latest()
+		if s != last {
+			drawn, last = drawn+1, s
+		}
+		if !s.has(w, h).holds(v.sees(w, h)) {
+			t.Fatalf("%d: the items of %v are not all that %v sees", i, s, v)
+		}
+		x, y, scale := s.apart(v)
+		if x0, y0 := x-spare*scale, y-spare*scale; x0 > 1e-6 || y0 > 1e-6 || x0+(w+2*spare)*scale < w-1e-6 || y0+(h+2*spare)*scale < h-1e-6 {
+			t.Fatalf("%d: the canvas of %v does not reach the edges of %v", i, s, v)
+		}
+		p := pt{100, 70}
+		at := s.On.board(p)
+		if q := (pt{x + p.X*scale, y + p.Y*scale}); q.distance(pt{v.X + at.X*v.Zoom, v.Y + at.Y*v.Zoom}) > 1e-6 {
+			t.Fatalf("%d: %v of the canvas is at %v", i, p, q)
+		}
+	}
+	if drawn > 400 {
+		t.Errorf("2000 moves drew the items %d times", drawn)
+	}
+}
+
 // The paper moves by whole pixels, however small the turns of a touchpad are,
 // and the items are drawn again only when they run out of spare paper.
 func TestPanWhole(t *testing.T) {
@@ -290,8 +326,13 @@ func TestPanWhole(t *testing.T) {
 		t.Errorf("a move of 200 draws the items again: %v, were %v", now, drawn)
 	}
 	d.s.wheel(tela.WheelEvent{DeltaX: 200})
-	if now := d.s.drawn.Latest(); now != d.s.view.Latest() {
-		t.Errorf("a move of 400 leaves the items drawn for %v", now)
+	now := d.s.drawn.Latest()
+	if now == drawn {
+		t.Error("a move of 400 does not draw the items again")
+	}
+	d.s.wheel(tela.WheelEvent{DeltaX: 800})
+	if d.s.drawn.Latest().On != now.On {
+		t.Error("there is no canvas a screen further")
 	}
 }
 

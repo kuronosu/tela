@@ -18,8 +18,8 @@ type stage struct {
 	c     *Client
 	views Views
 
-	view    *tela.Value[View] // no zoom until the board is here
-	drawn   *tela.Value[View] // the one that the items are drawn with: see look
+	view    *tela.Value[View]  // no zoom until the board is here
+	drawn   *tela.Value[sheet] // what the items are drawn for
 	tool    *tela.Value[Tool]
 	tone    *tela.Value[Tone]
 	filled  *tela.Value[bool]            // of new shapes
@@ -55,7 +55,7 @@ type stage struct {
 }
 
 func useStage() *stage {
-	view, drawn := tela.UseValue(View{}), tela.UseValue(View{})
+	view, drawn := tela.UseValue(View{}), tela.UseValue(sheet{})
 	tool, tone, filled := tela.UseValue(Select), tela.UseValue(Plain), tela.UseValue(false)
 	picked, marquee, erased := tela.UseValue(map[string]bool(nil)), tela.UseValue(Box{}), tela.UseValue(map[string]bool(nil))
 	editing, cursor, note, listing := tela.UseValue(""), tela.UseValue(""), tela.UseValue(""), tela.UseValue(false)
@@ -84,14 +84,55 @@ func (s *stage) size() (w, h float64) {
 // class -inset-64.
 const spare = 256
 
-// look changes the view. The items are not drawn again when it only moves, and
-// by less than their canvas has to spare: the canvas moves, whose lines are
-// then worked out already. The pointer is at another place of the board.
-func (s *stage) look(v View) {
-	s.view.Set(v)
-	if d := s.drawn.Latest(); d.Zoom != v.Zoom || math.Abs(v.X-d.X) > spare || math.Abs(v.Y-d.Y) > spare {
-		s.drawn.Set(v)
+// sheet is how the items are drawn: at the place and size of the view On, those
+// around what the view At shows and with the detail that is seen at its zoom. A
+// board is drawn for its view, both are that. A gesture moves and scales what
+// was drawn.
+type sheet struct{ On, At View }
+
+// has returns the part of the board whose items a sheet has, on a screen of w by
+// h pixels.
+func (d sheet) has(w, h float64) Box {
+	b := d.At.sees(w, h)
+	return b.grow(max(b.W, b.H) / 2)
+}
+
+// apart returns how a sheet is moved and scaled to be what v shows.
+func (d sheet) apart(v View) (x, y, scale float64) {
+	if d.On.Zoom == 0 {
+		return 0, 0, 1
 	}
+	scale = v.Zoom / d.On.Zoom
+	return v.X - d.On.X*scale, v.Y - d.On.Y*scale, scale
+}
+
+// look shows a place of the board, and the items are drawn for it.
+func (s *stage) look(v View) {
+	s.drawn.Set(sheet{v, v})
+	s.see(v)
+}
+
+// glide changes the view a little, as a gesture does all the time. The items are
+// not drawn again: their canvas is moved and scaled, and Tela has a picture of
+// it. They are when it has not all of what is seen, and when they are seen from
+// much nearer, with more detail; as far as there is a canvas, at the same place,
+// where most of them stay what they were. Else it is from four times as far,
+// which is enough for a while.
+func (s *stage) glide(v View) {
+	w, h := s.size()
+	d, sees := s.drawn.Latest(), v.sees(w, h)
+	switch {
+	case d.On.Zoom == 0 || !d.On.sees(w, h).grow(spare/d.On.Zoom).holds(sees):
+		s.drawn.Set(sheet{v.zoomed(v.Zoom/4, pt{w / 2, h / 2}), v})
+	case !d.has(w, h).holds(sees) || v.Zoom > 2*d.At.Zoom:
+		s.drawn.Set(sheet{d.On, v})
+	}
+	s.see(v)
+}
+
+// see changes the view: the pointer is at another place of the board.
+func (s *stage) see(v View) {
+	s.view.Set(v)
 	if s.hovering {
 		s.point(s.mouse)
 	}
@@ -105,7 +146,7 @@ func (s *stage) point(p pt) {
 // zoomBy changes the zoom around a place of the screen.
 func (s *stage) zoomBy(factor float64, p pt) {
 	if v := s.view.Latest(); v.Zoom > 0 {
-		s.look(v.zoom(v.Zoom*factor, p))
+		s.glide(v.zoom(v.Zoom*factor, p))
 	}
 }
 

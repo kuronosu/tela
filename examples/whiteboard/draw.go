@@ -171,17 +171,17 @@ func colorsOf(c *tela.Canvas) *colors {
 	return k
 }
 
-// drawItems draws the items that the view shows. Of the one that is being
+// drawItems draws the items that a sheet has. Of the one that is being
 // written, the text is the editor's, and those under the eraser are faint.
-func (p *painter) drawItems(c *tela.Canvas, items []*Item, v View, writing string, erased map[string]bool) {
+func (p *painter) drawItems(c *tela.Canvas, items []*Item, d sheet, writing string, erased map[string]bool) {
 	if len(p.drawings) > 2*len(items)+100 { // most of them are of items that are gone
 		clear(p.drawings)
 	}
 	k := colorsOf(c)
-	if v.Zoom == 0 {
+	if d.On.Zoom == 0 {
 		return
 	}
-	seen := v.sees(c.Width, c.Height)
+	v, seen := d.On.pan(pt{spare, spare}), d.has(c.Width-2*spare, c.Height-2*spare)
 	c.Translate(v.X, v.Y)
 	c.Scale(v.Zoom, v.Zoom)
 	c.LineCap, c.LineJoin = tela.CapRound, tela.JoinRound
@@ -195,12 +195,12 @@ func (p *painter) drawItems(c *tela.Canvas, items []*Item, v View, writing strin
 			c.GlobalAlpha = .25
 		}
 		c.Translate(it.X, it.Y)
-		p.drawItem(c, k, it, v.Zoom, it.ID == writing)
+		p.drawItem(c, k, it, v.Zoom, d.At.Zoom, it.ID == writing)
 		c.Restore()
 	}
 }
 
-func (p *painter) drawItem(c *tela.Canvas, k *colors, it *Item, zoom float64, writing bool) {
+func (p *painter) drawItem(c *tela.Canvas, k *colors, it *Item, scale, zoom float64, writing bool) {
 	d := p.drawing(it, zoom)
 	line := k.line[it.Tone]
 	c.StrokeStyle, c.LineWidth = line, it.Line
@@ -210,7 +210,7 @@ func (p *painter) drawItem(c *tela.Canvas, k *colors, it *Item, zoom float64, wr
 		text = k.noteInk
 		c.FillStyle = k.note[it.Tone]
 		if zoom > .3 { // smaller, nobody sees the shadow
-			c.ShadowColor, c.ShadowBlur, c.ShadowOffsetY = tela.Black.WithAlpha(.16), 5*zoom, 2*zoom
+			c.ShadowColor, c.ShadowBlur, c.ShadowOffsetY = tela.Black.WithAlpha(.16), 5*scale, 2*scale
 		}
 		c.FillPath(d.path)
 		c.ShadowColor = tela.Transparent

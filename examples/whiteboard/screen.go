@@ -76,13 +76,17 @@ func (c canvases) Build() tela.Node {
 	}
 	return Fragment(
 		layer(func(c *tela.Canvas) { drawPaper(c, s.view.Get()) }),
-		Div(Class("pointer-events-none absolute -inset-64"), tela.TranslateFn(func() (x, y float32) {
-			v, d := s.view.Get(), s.drawn.Get()
-			return float32(v.X - d.X), float32(v.Y - d.Y)
-		}), layer(func(c *tela.Canvas) {
-			v := s.drawn.Get().pan(pt{spare, spare})
-			p.drawItems(c, s.views.Items.Get(), v, s.editing.Get(), s.erased.Get())
-		})),
+		Div(Class("pointer-events-none absolute -inset-64 origin-[256px_256px] will-change-transform"),
+			tela.TranslateFn(func() (x, y float32) {
+				dx, dy, _ := s.drawn.Get().apart(s.view.Get())
+				return float32(dx), float32(dy)
+			}),
+			tela.ScaleFn(func() (x, y float32) {
+				_, _, scale := s.drawn.Get().apart(s.view.Get())
+				return float32(scale), float32(scale)
+			}), layer(func(c *tela.Canvas) {
+				p.drawItems(c, s.views.Items.Get(), s.drawn.Get(), s.editing.Get(), s.erased.Get())
+			})),
 		layer(func(c *tela.Canvas) {
 			handles := s.editing.Get() == "" && s.tool.Get() == Select
 			drawMarks(c, s.views.Items.Get(), s.view.Get(), s.picked.Get(), s.marquee.Get(), handles)
