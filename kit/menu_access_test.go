@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/desktop"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
@@ -326,4 +327,28 @@ func TestLoadingButtonBesideAnother(t *testing.T) {
 	setLoading.Set(false)
 	app.Click(open)
 	app.ExpectCount(cmItem("Item A"), 1)
+}
+
+// Alt and a menu's key open it also from a Select and a list box, whose
+// typeahead takes the characters without Alt.
+func TestMenubarAccessKeyFromATypeahead(t *testing.T) {
+	t.Parallel()
+	page := func() tela.Node {
+		list := aria.UseListBox(aria.ListBoxOptions[string]{Keys: []string{"Pear", "Quince"}, AriaLabel: "Fruit"})
+		return h.Div(h.Class("flex flex-col items-start gap-4 p-6"),
+			appBar(func(m *kit.Menubar[string]) { m.ActivationKeys = true }),
+			kit.Select[string]{Items: []kit.SelectItem[string]{{Value: "a", Label: "Apple"}}, Props: h.TestID("select")},
+			h.Div(list.Props, h.Div(list.ItemProps("Pear"), h.Text("Pear")), h.Div(list.ItemProps("Quince"), h.Text("Quince"))))
+	}
+	for name, focus := range map[string]func(*telatest.App){
+		"select":   func(app *telatest.App) { app.Focus(telatest.ByTestID("select")) },
+		"list box": func(app *telatest.App) { app.Click(telatest.ByText("Pear")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			app := telatest.MountFunc(t, page, telatest.Size(480, 360), telatest.Theme(kit.Theme()), telatest.PlatformKeys("linux"))
+			focus(app)
+			app.Press("Alt+v")
+			app.ExpectCount(menuNamed("View"), 1)
+		})
+	}
 }
