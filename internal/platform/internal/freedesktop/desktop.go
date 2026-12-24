@@ -58,6 +58,10 @@ type Options struct {
 	// session's: $DBUS_SESSION_BUS_ADDRESS, else $XDG_RUNTIME_DIR/bus (the
 	// bus is never autolaunched). Tests point it at a private bus.
 	Address string
+	// SystemAddress is the D-Bus address of the system bus. "" means
+	// $DBUS_SYSTEM_BUS_ADDRESS, else its usual socket. Tests point it at a
+	// private bus.
+	SystemAddress string
 	// Opener is the command OpenURI and OpenPath run with the target as
 	// its only argument when there is no portal. "" means xdg-open.
 	Opener string
@@ -117,6 +121,7 @@ type Desktop struct {
 	strings        platform.Strings
 	awake          *awake        // KeepAwake (inhibit.go), nil while it is off
 	inhibitRetry   time.Duration // the constant, but in tests
+	network        networkState
 
 	// mu guards what godbus goroutines touch too.
 	mu       sync.Mutex

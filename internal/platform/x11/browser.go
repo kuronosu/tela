@@ -13,3 +13,13 @@ var _ platform.AwakeDesktop = desktop{}
 func (d desktop) KeepAwake(on bool, reason string, failed func(error)) error {
 	return d.b.desktop.KeepAwake(on, reason, failed)
 }
+
+var _ platform.NetworkDesktop = desktop{}
+
+// Online: see platform.NetworkDesktop.
+func (d desktop) Online() bool { return d.b.desktop.Online() }
+
+// WatchNetwork: see platform.NetworkDesktop.
+func (d desktop) WatchNetwork(f func(online bool)) (stop func()) {
+	return d.b.desktop.WatchNetwork(f)
+}

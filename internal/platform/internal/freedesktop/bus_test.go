@@ -133,7 +133,9 @@ func newDesktopHarness(t *testing.T, addr, desktop string) *harness {
 	h.d = New(Options{
 		AppID:   "tela-test",
 		Address: addr,
-		Opener:  script,
+		// Never the computer's: a test that needs one gives its own.
+		SystemAddress: "unix:path=" + filepath.Join(dir, "no-system-bus"),
+		Opener:        script,
 		Wake: func() {
 			select {
 			case h.wake <- struct{}{}:

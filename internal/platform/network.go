@@ -4,13 +4,15 @@ package platform
 // (contract v22, ADR-370). It is optional: without it the app takes it that there
 // is one, and learns otherwise when a request fails.
 //
-// The web backend has navigator.onLine. Linux has the portal's NetworkMonitor
-// (GetAvailable, changed) and NetworkManager's Connectivity, Windows
+// The web backend has navigator.onLine, and Linux the portal's NetworkMonitor
+// (GetAvailable, changed), else NetworkManager's State (ADR-375). Windows has
 // INetworkListManager (IsConnected, and its events) and macOS an NWPathMonitor or
 // SCNetworkReachability.
 type NetworkDesktop interface {
 	// Online reports whether there is a network, which may not reach the
-	// internet, nor the app's server. UI thread.
+	// internet, nor the app's server. It does not wait for a system that is
+	// slow to answer: it is true until the answer, which WatchNetwork then
+	// tells if it is false. UI thread.
 	Online() bool
 	// WatchNetwork calls f, on the UI thread, when that changes, until stop is
 	// called. UI thread.
