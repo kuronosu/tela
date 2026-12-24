@@ -28,7 +28,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Tailwind's `touch-*` classes (`touch-none`, `touch-pan-x`, `touch-pan-y`, `touch-pinch-zoom`...): what a finger on an element scrolls around it, and in a browser whether two zoom the page.
 - `telatest`: `App.Finger`, a finger moved by hand, several at once; `App.PinchAt` and `App.TouchpadPinchAt`.
 - `examples/whiteboard`: a whiteboard that several people draw and write on at the same time, in a browser and in a window, with its server.
-- The gallery of `kit` runs in the browser, at [telaui.dev/kit](https://telaui.dev/kit/), and `examples/kit` fits a phone: under 768 px a menu in the header takes the place of the sidebar.
+- The gallery of `kit` runs in the browser, at [telaui.dev/kit](https://telaui.dev/kit/), with an address for each component, and `examples/kit` fits a phone: under 768 px a menu in the header takes the place of the sidebar.
 
 ### Fixed
 

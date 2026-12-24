@@ -10,6 +10,8 @@ It also runs in a browser, at <https://telaui.dev/kit/> (`tela build -web ./exam
 
 ## The window
 
+Every page has a path, the label of its tab in lower case (`/date-picker`; the Introduction is `/`), through package `router`: Alt+Left and the mouse's back button return to the page seen before, and in a browser each page has its address, its title and its own HTML file (<https://telaui.dev/kit/date-picker/>).
+
 - **Sidebar**: a vertical `kit.Tabs`, one tab per page: the Introduction and the Internationalization page first, then one per component. It is one tab stop; the arrow keys move through the components and select them, Home and End jump, and Tab goes on to the page. Only the selected page is built. On a window narrower than 768 px (a phone) it gives its room to the page, and a menu in the header has the pages.
 - **Style** (a `kit.ToggleGroup`): "Default" is `kit`'s own recipes; "Rounded" is `kit.DefaultStyle()` plus about forty edits of class strings (`styles.go`): pill buttons and fields, large corners, a violet accent, a gradient progress bar. `kit.StyleProvider` applies it to the whole window, header included, so it is also the demonstration that the recipes are enough to restyle every component without copying source.
 - **Dark mode** (a `kit.Switch`): `tela.SetColorScheme`. Every class is a theme token, so no `dark:` class is written in the gallery's own markup.

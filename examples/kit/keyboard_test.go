@@ -3,6 +3,7 @@ package main
 import (
 	"testing"
 
+	"github.com/kuronosu/tela/router"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -198,4 +199,47 @@ func TestNarrowWindow(t *testing.T) {
 	a.Resize(1280, 800)
 	a.ExpectCount(menu, 0)
 	a.Expect(tabFor("Card"), telatest.Selected(true))
+}
+
+// TestRoutes goes through the pages as a browser does: each one is a place to
+// come back to, the header and the sidebar stay as they are, and every path is
+// of one page.
+func TestRoutes(t *testing.T) {
+	t.Parallel()
+	seen := map[string]string{}
+	for _, p := range sidebar() {
+		if other, ok := seen[p.path()]; ok {
+			t.Errorf("%s and %s are both at %s", other, p.Name, p.path())
+		}
+		seen[p.path()] = p.Name
+		if got := at(p.path() + "/").Name; got != p.Name {
+			t.Errorf("%s/ is %s, not %s", p.path(), got, p.Name)
+		}
+	}
+	if find("DatePicker").path() != "/date-picker" || at("/nothing").Name != home {
+		t.Error("the paths are not those of the labels")
+	}
+
+	a := mount(t, Gallery{})
+	a.Click(rounded)
+	a.Click(tabFor("Date Picker"))
+	a.ExpectCount(heading("Date Picker"), 1)
+	a.Click(tabFor("Card"))
+	a.ExpectCount(heading("Card"), 1)
+	a.Press("Alt+ArrowLeft")
+	a.ExpectCount(heading("Date Picker"), 1)
+	a.Expect(tabFor("Date Picker"), telatest.Selected(true))
+	a.Press("Alt+ArrowLeft")
+	a.Expect(tabFor("Introduction"), telatest.Selected(true))
+	a.Press("Alt+ArrowRight")
+	a.ExpectCount(heading("Date Picker"), 1)
+	a.Expect(rounded, telatest.Checked(true))
+}
+
+// TestUnknownPath opens the Introduction for an address that no page has.
+func TestUnknownPath(t *testing.T) {
+	t.Parallel()
+	a := mount(t, router.Router{Initial: "/nothing", Children: screens(window{})})
+	a.Expect(tabFor("Introduction"), telatest.Selected(true))
+	a.ExpectText("Components, woven with Go.")
 }

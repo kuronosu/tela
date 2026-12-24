@@ -7,6 +7,7 @@ import (
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/router"
 )
 
 // The Introduction: the page the gallery opens on, in the spirit of
@@ -36,7 +37,7 @@ func main() {
 }`
 
 func introPage() tela.Node {
-	goTo := tela.UseContext(navigate)
+	nav := router.UseNavigate()
 	tr := trFor(i18n.UseFormatter())
 	return Div(Class("flex flex-col"),
 		// The hero.
@@ -66,7 +67,7 @@ func introPage() tela.Node {
 			section(tr("intro.componentsTitle", "Components"),
 				P(Class("text-base leading-relaxed text-muted-foreground"),
 					Text(tr("intro.pages", "{n} pages, each with its variants, sizes and states. Choose one.", "n", len(pages)))),
-				Div(Class("grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"), Fragment(componentButtons(goTo)...))),
+				Div(Class("grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"), Fragment(componentButtons(nav)...))),
 		),
 	)
 }
@@ -80,16 +81,12 @@ func section(title string, children ...tela.Child) tela.Node {
 
 // componentButtons are the names of the components, each a button that
 // selects its page.
-func componentButtons(goTo tela.Setter[string]) []tela.Child {
+func componentButtons(nav router.Navigator) []tela.Child {
 	out := make([]tela.Child, len(pages))
 	for i, p := range pages {
 		out[i] = kit.Button{
 			Variant: kit.Outline, Size: kit.Sm, Class: "justify-start", Props: Key(p.Name),
-			OnClick: func() {
-				if goTo != (tela.Setter[string]{}) {
-					goTo.Set(p.Name)
-				}
-			},
+			OnClick:  func() { nav.To(p.path()) },
 			Children: Text(p.Label),
 		}
 	}

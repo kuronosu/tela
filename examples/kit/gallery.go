@@ -2,12 +2,16 @@ package main
 
 import (
 	"cmp"
+	_ "embed"
+	"strings"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/examples/kit/icons"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/router"
+	"github.com/kuronosu/tela/web"
 )
 
 // page is one component's page of the gallery.
@@ -28,6 +32,12 @@ type page struct {
 	Bare bool
 }
 
+//go:embed mark.svg
+var markSVG []byte
+
+// mark is Tela's, in the drawing for 32 px.
+var mark = tela.MustSVG(markSVG)
+
 // home is the page the gallery opens on.
 const home = "Introduction"
 
@@ -45,10 +55,41 @@ func find(name string) page {
 	return all[0]
 }
 
-// navigate hands the pages the setter of the selected page, so that a page
-// can send the user to another one (the Introduction's list of components).
-// The zero Setter, outside a Gallery or a Stage, goes nowhere.
-var navigate = tela.CreateContext(tela.Setter[string]{})
+// path is the page's route, and in a browser its address below the gallery's:
+// "/date-picker". The home page is at "/".
+func (p page) path() string {
+	if p.Name == home {
+		return "/"
+	}
+	return "/" + strings.ToLower(strings.ReplaceAll(p.Label, " ", "-"))
+}
+
+// at returns the page of a path, or the home page. Like the router, it looks
+// at neither the case nor a slash at the end.
+func at(path string) page {
+	path = "/" + strings.Trim(path, "/")
+	for _, p := range sidebar() {
+		if strings.EqualFold(p.path(), path) {
+			return p
+		}
+	}
+	return find(home)
+}
+
+// screens are the routes of the pages inside frame, which stays as it is from
+// one page to the next and has the page in its router.Outlet. Any other path
+// goes to the home page.
+func screens(frame tela.Component) tela.Node {
+	routes := []router.Route{{Path: "*", Element: router.Navigate{To: "/"}}}
+	for _, p := range sidebar() {
+		if p.Name == home {
+			routes = append(routes, router.Route{Index: true, Element: PageView{Name: p.Name}})
+			continue
+		}
+		routes = append(routes, router.Route{Path: p.path(), Element: PageView{Name: p.Name}})
+	}
+	return router.Routes(router.Route{Path: "/", Element: frame, Children: routes})
+}
 
 // Shell is the box that holds a screen of the gallery and sets its
 // direction from the language of the window: right to left in Arabic, so
@@ -64,7 +105,9 @@ func (s Shell) Build() tela.Node {
 
 // Gallery is the whole window: a header with the Style picker, the dark
 // switch and the Language menu, a sidebar with a tab for each page and the
-// selected one. Page, Style and Locale seed its state (a preview starts on
+// selected one. Each page has a path (page.path), so the back and forward keys
+// and buttons go through the pages seen, and in a browser each has its address.
+// Page, Style and Locale seed its state (a preview starts on
 // the page it names, in the style and language it names); they are the names
 // the sidebar, the picker and the menu use ("rounded", "es").
 //
@@ -88,7 +131,18 @@ type Gallery struct {
 }
 
 func (g Gallery) Build() tela.Node {
-	current, setCurrent := tela.UseState(find(g.Page).Name)
+	return router.Router{Initial: find(g.Page).path(), Children: screens(window{Style: g.Style, Locale: g.Locale})}
+}
+
+// window is the Gallery around the page of the current path.
+type window struct {
+	Style  string
+	Locale string
+}
+
+func (g window) Build() tela.Node {
+	page, nav := at(router.UseLocation().Path), router.UseNavigate()
+	open := func(name string) { nav.To(find(name).path()) }
 	styleName, setStyle := tela.UseState(cmp.Or(g.Style, "default"))
 	lang, setLang := tela.UseState(cmp.Or(g.Locale, "en"))
 	dark := tela.UseColorScheme() == tela.Dark
@@ -96,17 +150,21 @@ func (g Gallery) Build() tela.Node {
 	all := sidebar()
 	tabs := make([]kit.Tab[string], len(all))
 	for i, p := range all {
-		tabs[i] = kit.Tab[string]{Value: p.Name, Label: p.Label, Content: PageView{Name: p.Name}}
+		tabs[i] = kit.Tab[string]{Value: p.Name, Label: p.Label, Content: router.Outlet()}
 	}
 
-	return i18n.Provider(lang, navigate.Provider(setCurrent, kit.StyleProvider{
+	title := "Tela kit"
+	if page.Name != home {
+		title = page.Label + " · " + title
+	}
+	return i18n.Provider(lang, web.Head{Title: title, Description: page.Summary}, kit.StyleProvider{
 		Style: styles[styleName],
 		Children: kit.Toaster{CloseButton: true, Children: Shell{Class: "flex h-screen flex-col overflow-hidden bg-background text-foreground", Children: Fragment(
-			Header{Page: current, SetPage: setCurrent.Set, Style: styleName, SetStyle: setStyle.Set, Dark: dark, Lang: lang, SetLang: setLang.Set},
+			Header{Page: page.Name, SetPage: open, Style: styleName, SetStyle: setStyle.Set, Dark: dark, Lang: lang, SetLang: setLang.Set},
 			kit.Tabs[string]{
 				Tabs:          tabs,
-				Value:         &current,
-				OnValueChange: setCurrent.Set,
+				Value:         &page.Name,
+				OnValueChange: open,
 				Orientation:   kit.Vertical,
 				AriaLabel:     "Pages",
 				Class:         "min-h-0 flex-1 gap-0",
@@ -116,7 +174,7 @@ func (g Gallery) Build() tela.Node {
 				ContentClass: "min-w-0 overflow-y-auto",
 			},
 		)}},
-	}))
+	})
 }
 
 // Header is the top bar: the name, the Style picker, the dark switch and the
@@ -135,8 +193,7 @@ type Header struct {
 func (h Header) Build() tela.Node {
 	return Div(Role("banner"), Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 max-md:h-auto max-md:flex-wrap max-md:justify-between max-md:py-2"),
 		Div(Class("flex items-center gap-2.5 pr-2 max-md:pr-0"),
-			Div(Class("flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"),
-				ic(icons.LayoutGrid, "size-4")),
+			ic(mark, "size-8"),
 			Span(Class("text-sm font-semibold tracking-tight max-md:hidden"), Text("Tela kit")),
 			kit.Badge{Variant: kit.Secondary, Class: "max-md:hidden", Children: Span(Dir("ltr"), Textf("%d components", len(pages)))},
 		),
@@ -232,10 +289,9 @@ type Stage struct {
 }
 
 func (c Stage) Build() tela.Node {
-	current, setCurrent := tela.UseState(find(c.Page).Name)
-	return i18n.Provider(cmp.Or(c.Locale, "en"), navigate.Provider(setCurrent, kit.StyleProvider{
+	return router.Router{Initial: find(c.Page).path(), Children: i18n.Provider(cmp.Or(c.Locale, "en"), kit.StyleProvider{
 		Style: styles[cmp.Or(c.Style, "default")],
-		Children: kit.Toaster{CloseButton: true, Children: Shell{Class: "h-screen overflow-y-auto bg-background text-foreground",
-			Children: PageView{Name: current}}},
-	}))
+		Children: kit.Toaster{CloseButton: true, Children: screens(
+			Shell{Class: "h-screen overflow-y-auto bg-background text-foreground", Children: router.Outlet()})},
+	})}
 }
