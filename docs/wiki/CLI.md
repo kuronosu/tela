@@ -46,7 +46,7 @@ CGO_ENABLED=0 go run ./cmd/tela snapshot -o counter.png ./examples/counter
 | `tela inspect` | Prints a screen's aria snapshot or layout tree ([tela inspect](#tela-inspect)) |
 | `tela dev` | Runs an app and reloads it on every save, keeping the state ([tela dev](#tela-dev)) |
 | `tela devtools` | Opens the DevTools of a running `tela dev` session ([tela devtools](#tela-devtools)) |
-| `tela lint` | Checks the source for the mistakes that dev mode reports at run time ([tela lint](#tela-lint)) |
+| `tela lint` | Checks the source for the mistakes that dev mode reports at run time, and two bugs that nothing reports ([tela lint](#tela-lint)) |
 | `tela check`, `tela verify` | Look for visual and accessibility problems on a package's screens ([tela check and tela verify](#tela-check-and-tela-verify)) |
 | `tela mcp` | Serves a package's screen to agents ([tela mcp](#tela-mcp)) |
 | `tela lsp` | Serves class diagnostics, completion and hover to editors ([tela lsp](#tela-lsp)) |
@@ -608,6 +608,8 @@ Anything computed (`"p-" + strconv.Itoa(n)`) is skipped, never guessed.
 | `hooks` | A hook called conditionally, in a loop, after an early return, outside a component or a custom hook (`UseXxx` or `useXxx` that calls a hook), or in a function literal that is not a component; and a component that uses hooks called directly instead of through `tela.C`, `tela.CP` or an element |
 | `fragment` | `h.Fragment(x)` of a single child: write `x`. Reported, with a fix, only where removing the wrapper still type-checks and keeps the child's state |
 | `prop-node` | A `Prop` or `StyleProp` (`h.Class`, `h.Key`, `h.OnClick`, `tela.Width`...) where a `tela.Node` is expected: the result of a function or of a `Map` callback, a `[]tela.Node`, a `tela.Node` field, an argument of `tela.WithKey`. It compiles, and panics when the node is consumed. Props go to an element: `Div(Class("p-4"), ...)`. A `tela.Child` takes props, so it is not reported |
+| `stale-set` | A `setCount.Set(count + 1)` that may run after another `Set` or `Update` of the same Setter in the same run of a function, or again in a loop: `count` is the value of the build, so it overwrites the earlier update, and two of them add one. Control flow is followed: two `Set` in exclusive branches, or under conditions that exclude each other (`k == "a"`, then `k == "b"`), are not reported. Nor are a `Set` whose argument does not read the variable, one in another function literal, `setCount.Set(count)`, which puts the old value back, or a variable that the function changes. `-fix` writes `setCount.Update(func(count int) int { return count + 1 })` when the argument means the same there (constants, operators, literals, `append`, local variables that do not change) and the type can be written with the imports of the file; a call, or what may panic, is reported without a fix |
+| `if-eager` | An argument of `h.If` or `h.IfElse` that panics when its condition is false, because Go evaluates every argument: a field of `u`, `*u` or a value method under `u != nil`, a method of a nil interface under `err != nil`, `xs[0]` under `len(xs) > 0` (`xs[k]` under `len(xs) > k`), and in the third argument of `IfElse` the same under `u == nil` or `len(xs) == 0`. Use a Go `if` before the `return`, or pass a component that takes `u` and reads it in its `Build`. Not reported: function literals, methods with a pointer receiver, the right side of `&&` and `\|\|`, and what the function has already checked (`if u == nil { return nil }`) |
 | `migrate` | A spelling of the public API that a release removed or renamed, such as `desktop.Launch.Forwarded`; `tela lint -fix` rewrites it, to move an app to a new release. Old code does not type-check, so a package that fails to type-check is checked for this rule alone, and `-fix` goes on to the others once it compiles |
 
 Each finding is `file:line:col: rule: message`, sorted by position, with paths
@@ -631,7 +633,7 @@ only a reason: `//tela:ignore -- generated`) covers every rule.
 |---|---|
 | `-json` | Prints the findings as a JSON array of `{file, line, col, rule, severity, message, suggestion}` (`suggestion` only when the message proposes a replacement; `severity` is `error` or `warning`; `[]` when there is nothing) |
 | `-tests` | Lints the `_test.go` files too (by default they are skipped: tests often use a wrong class on purpose) |
-| `-fix` | Applies the fixes of the findings that have one (the `fragment` and `migrate` rules): the files are rewritten and formatted with gofmt, an import that the fix left unused is removed, and a file whose fixed text would not parse is left as it was. It prints `fixed N findings in M files` on standard error and reports what is left. Review the result with `git diff` |
+| `-fix` | Applies the fixes of the findings that have one (the `fragment`, `stale-set` and `migrate` rules): the files are rewritten and formatted with gofmt, an import that the fix left unused is removed, and a file whose fixed text would not parse is left as it was. It prints `fixed N findings in M files` on standard error and reports what is left. Review the result with `git diff` |
 
 Limits: only the files that the current platform and build tags select are read;
 the `Type` of the `aria` options and the `Variant` and `Size` of the `kit`

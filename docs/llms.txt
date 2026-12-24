@@ -141,8 +141,8 @@ Name elements by `ref` (latest snapshot), or `role` + `name`, `text`, `testId`, 
 tela snapshot --size 1040x800 --scale 2 --dark -o out.png ./myapp   # PNG (W*scale x H*scale) of the screen at rest: effects have run, finite animations have ended
 tela snapshot --film 600ms --click 'role=button[name="Open"]' -o film.png ./myapp   # frames of the motion an action starts (also --hover, --press KEY; selectors role=..., text=..., testid=...)
 tela inspect ./myapp            # aria snapshot YAML; --layout for the layout JSON
-tela lint ./...                 # unknown classes, roles, aria tokens, keys, hook misuse, a prop where a node goes; file:line:col: rule: message
-tela lint -fix ./...            # rewrites renamed API, removes redundant single-child Fragment(x)
+tela lint ./...                 # unknown classes, roles, aria tokens, keys, hook misuse, a prop where a node goes, a Set that overwrites another, an If that panics; file:line:col: rule: message
+tela lint -fix ./...            # rewrites renamed API, turns stale Sets into Updates, removes redundant single-child Fragment(x)
 tela check ./myapp              # audit one screen in light and dark; exit 1 with findings (file:line: rule (impact): message, then fix:)
 tela verify ./myapp             # the same for every preview at 360, 768 and 1280 px, 2x text, RTL and another language
 tela dev ./myapp                # a real window that reloads on save, keeping state (recipe dev)
@@ -159,7 +159,7 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 
 **Events:** `OnClick`, `OnDoubleClick`, `OnContextMenu`, `OnMouseDown/Up/Move/Enter/Leave`, `OnPointer...`, `OnLongPress`, `OnDrag`/`OnDragStart`/`OnDragEnd` (the drag gesture), `OnDragEnter`/`OnDragOver`/`OnDragLeave`/`OnDrop` with `Draggable(true)` (HTML's drag and drop: recipe desktop-integration), `OnWheel`, `OnScroll`, `OnKeyDown`/`OnKeyUp`, `OnFocus`/`OnBlur`, `OnChange` (every edit), `OnBeforeInput`, `OnSubmit`, `OnSelect`. Each takes a `func()` or a `func(e)` of its event type (`tela.MouseEvent`, `tela.KeyboardEvent`, `tela.ChangeEvent`...). Events bubble; `e.StopPropagation()`, `e.PreventDefault()`, or wrap a `func()` in `tela.StopPropagation(f)`. `e.CmdOrCtrl()` is Cmd on a Mac, Ctrl elsewhere.
 
-**Helpers:** `If(cond, child)` and `IfElse(cond, a, b)` take and return a `tela.Child` (a node, a struct component or a prop); the branch that is off is `nil`, the empty node (a hole that keeps the positions of its siblings; test it with `n == nil`); `Map(items, func(T) tela.Node)` and `MapIndex` (give each node a `Key`); `MapKeyed(items, keyFn, func(T) tela.Node)` keys the nodes for you; `Range(n, func(int) tela.Node)` for static repeats; `Nodes(slice)` passes a slice built in a loop. Every argument of `If` is evaluated: `If(u != nil, Text(u.Name))` panics on nil `u`; use a Go `if`. `VirtualList` builds only the visible rows and is the scroll container; examples: recipe components.
+**Helpers:** `If(cond, child)` and `IfElse(cond, a, b)` take and return a `tela.Child` (a node, a struct component or a prop); the branch that is off is `nil`, the empty node (a hole that keeps the positions of its siblings; test it with `n == nil`); `Map(items, func(T) tela.Node)` and `MapIndex` (give each node a `Key`); `MapKeyed(items, keyFn, func(T) tela.Node)` keys the nodes for you; `Range(n, func(int) tela.Node)` for static repeats; `Nodes(slice)` passes a slice built in a loop. Every argument of `If` is evaluated: use a Go `if` when the child reads a pointer that may be nil. `VirtualList` builds only the visible rows and is the scroll container; examples: recipe components.
 
 ## Components and hooks
 
@@ -259,15 +259,6 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 
 - **A string or a slice as a child.** Symptom: `Div("Hello")` does not compile ("cannot use "Hello" ... missing method Build"), and neither does `Div(Class("flex"), children...)` ("too many arguments in call to Div"). Cause: children are `tela.Child` values, and Go cannot spread a slice after another argument. Fix: `Div(Text("Hello"))`, `Textf("%d", n)`, `Div(Class("flex"), Nodes(children))`. (lint: no)
 - **A name that `h` exports.** Symptom: "Button already declared through dot-import of package h". Cause: `h` is dot-imported, so its names (`Button`, `Label`, `Input`, `Text`, `Icon`, `Canvas`, `Form`, `Value`, `Name`, `Type`, `Key`, `Map`, `Range`, `Scale`, `Style`, `Rows`, `ID`, `P`, `A`, `Code`...) are taken in your package. Fix: name yours `SaveButton`, `FieldLabel`, `themes`. (lint: no)
-- **Two updates from the same render.** Symptom: `setCount.Set(count + 1)` twice in one handler adds one, not two; no message. Cause: both calls read the same `count`. Fix: `setCount.Update(func(n int) int { return n + 1 })`. (lint: could catch)
-
-```go mistake
-func Counter2() tela.Node {
-	count, setCount := tela.UseState(0)
-	return Button(OnClick(func() { setCount.Set(count + 1); setCount.Set(count + 1) }), Textf("%d", count))
-}
-```
-
 - **A palette color without its dark pair.** Symptom: `bg-white text-zinc-900` stays light in dark mode; no message. Cause: palette colors are fixed, only theme tokens follow the scheme. Fix: `bg-card text-card-foreground`, or add `dark:bg-zinc-900 dark:text-zinc-50`. (lint: could catch)
 
 ```go mistake

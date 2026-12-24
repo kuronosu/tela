@@ -15,7 +15,8 @@ const lintUsage = `Usage:
 	tela lint [-json] [-tests] [-fix] [packages]
 
 Checks the Go source of the packages (default ./...) for the mistakes that
-dev mode reports at run time, so they fail in CI with dev mode off. Packages
+dev mode reports at run time, so they fail in CI with dev mode off, and for
+two that nothing reports until they lose an update or panic. Packages
 are written as for "go build" and need the go command in PATH. Only
 constant strings are checked (a literal, a const, a concatenation of
 constants); anything computed is skipped, never guessed.
@@ -63,6 +64,20 @@ Rules, each with the message and the "did you mean" of dev mode:
 	        callback, an element of a []tela.Node, a Node field, an
 	        argument of tela.WithKey. It compiles, because a Prop has a Build
 	        method, and panics when the node is consumed; no fix
+	stale-set  a setCount.Set(count + 1) that may run after another Set or
+	        Update of the same Setter in the same run of a function, or
+	        again in a loop: count is the value of the build, so it
+	        overwrites the earlier update. Conditions that exclude each
+	        other are told apart, and setCount.Set(count), which puts the
+	        old value back, is not reported. -fix writes
+	        setCount.Update(func(count int) int { return count + 1 }) when
+	        the argument means the same there: constants, operators, local
+	        variables that do not change; not a call, nor what may panic
+	if-eager   an argument of h.If or h.IfElse that panics when its condition
+	        is false, because Go evaluates every argument:
+	        If(u != nil, Text(u.Name)), If(len(xs) > 0, Text(xs[0])),
+	        IfElse(err == nil, Text("ok"), Text(err.Error())). Use a Go if
+	        before the return, or a component that takes u; no fix
 
 Each finding is printed as file:line:col: rule: message, sorted by position,
 with paths relative to the current directory. Exit status: 0 when nothing is
@@ -88,8 +103,8 @@ Flags:
 	         col, rule, severity ("error", or "warning" for what dev mode only
 	         warns about), message and, when there is one, suggestion
 	-tests   lint the _test.go files too
-	-fix     apply the fixes of the findings that have one (the fragment and
-	         migrate rules), rewriting the files (gofmt-formatted; a file
+	-fix     apply the fixes of the findings that have one (the fragment,
+	         stale-set and migrate rules), rewriting the files (gofmt-formatted; a file
 	         whose fixed text would not parse is left as it was), and report
 	         what is left. Review the result with git diff; no other rule has
 	         a fix

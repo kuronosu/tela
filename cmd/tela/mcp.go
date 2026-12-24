@@ -1266,7 +1266,7 @@ func mcpToolDefs(previews []string) []mcpToolDef {
 				{"locale", "string", `A BCP 47 tag for tela/i18n, such as "es" or "ar"; "" follows the system's`, nil},
 				{"direction", "string", `"rtl" or "ltr" for the whole screen (an h.Dir around it), or "default" for the screen's own`, []string{"ltr", "rtl", "default"}},
 			}, (*mcpSession).toolPrefer),
-		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks. Prints tela lint -json. Example: {}`,
+		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks; and for two bugs that dev mode does not report: a Set that overwrites an earlier one, an If argument that panics when its condition is false. Prints tela lint -json. Example: {}`,
 			ro("Lint"), nil, (*mcpSession).toolLint),
 	}, append(mcpFilmDefs(), mcpCheckDefs()...)...)
 }

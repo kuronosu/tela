@@ -184,7 +184,8 @@ func errorText(err error) string {
 ```
 
 Every argument of a call is evaluated: `If(user != nil, Text(user.Name))`
-dereferences a nil `user`. Use an ordinary `if` for that case.
+dereferences a nil `user`. Use an ordinary `if` for that case
+(`tela lint` reports it, rule `if-eager`).
 
 An absent branch is `nil`: it renders and applies nothing, but keeps the
 positions of the siblings after it, so toggling the condition does not remount

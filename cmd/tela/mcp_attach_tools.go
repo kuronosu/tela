@@ -160,7 +160,7 @@ var attachDefs = func() []attachToolDef {
 				{"locale", "string", "A BCP 47 tag", nil},
 				{"direction", "string", `"rtl", "ltr" or "default"`, []string{"ltr", "rtl", "default"}},
 			}, unavailable("prefer", preferWhy)),
-		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks. Prints tela lint -json. It lints the directory of the package tela dev runs. Example: {}`,
+		def("lint", `Check the package's Go source for what dev mode reports at run time, without running it: unknown Tailwind classes (with a suggestion), ARIA roles and tokens, duplicate or missing keys, misused hooks; and for two bugs that dev mode does not report: a Set that overwrites an earlier one, an If argument that panics when its condition is false. Prints tela lint -json. It lints the directory of the package tela dev runs. Example: {}`,
 			ro("Lint"), nil, (*attachSession).toolLint),
 	}
 }()
