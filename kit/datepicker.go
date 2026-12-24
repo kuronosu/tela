@@ -361,9 +361,7 @@ func usePicker(c pickerFrame, calendar func(done func(), label string) tela.Comp
 		if id != "" {
 			kids = append(kids, h.ID(id))
 		}
-		if fc.describedBy != (tela.ElementRef{}) {
-			kids = append(kids, h.AriaDescribedBy(fc.describedBy))
-		}
+		kids = fc.desc.props(kids)
 		if c.invalid || fc.invalid {
 			kids = append(kids, h.AriaInvalid(true))
 		}

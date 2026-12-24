@@ -175,12 +175,12 @@ func (f Field) Build() tela.Node {
 	hasLabel := f.Label != "" || f.LabelContent != nil
 	hasDesc := f.Description != "" || f.DescriptionContent != nil
 	hasErr := f.Error != "" || f.ErrorContent != nil
-	var describedBy tela.ElementRef
+	var by fieldDesc
 	switch {
 	case hasErr:
-		describedBy = errRef
+		by = fieldDesc{ref: errRef, isError: true}
 	case hasDesc:
-		describedBy = descRef
+		by = fieldDesc{ref: descRef}
 	}
 	vertical := f.Orientation != Horizontal
 	invalid := f.Invalid || hasErr
@@ -243,5 +243,5 @@ func (f Field) Build() tela.Node {
 		when(hasContent, s.HorizontalWithContent), when(invalid, s.Invalid), f.Class),
 		h.Role("group"), f.Props,
 		legendCtx.Provider(groupName,
-			fieldCtx.Provider(fieldInfo{id: id, describedBy: describedBy, invalid: invalid, label: f.Label}, body...)))
+			fieldCtx.Provider(fieldInfo{id: id, desc: by, invalid: invalid, label: f.Label}, body...)))
 }

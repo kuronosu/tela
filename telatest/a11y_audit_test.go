@@ -400,3 +400,45 @@ func TestSetNumberOfKitSliders(t *testing.T) {
 		t.Errorf("%d sliders in the page", n)
 	}
 }
+
+// The controls of a Field with an error point at it as their error message,
+// and at its description only as that.
+func TestKitFieldErrorMessage(t *testing.T) {
+	controls := []struct {
+		role string
+		c    tela.Component
+	}{
+		{"textbox", kit.Input{}},
+		{"textbox", kit.Textarea{}},
+		{"checkbox", kit.Checkbox{}},
+		{"button", kit.Select[string]{Items: []kit.SelectItem[string]{{Value: "a", Label: "A"}}}},
+		{"button", kit.DatePicker{}},
+		{"button", kit.ColorInput{}},
+	}
+	for _, c := range controls {
+		for _, f := range []kit.Field{{Error: "Not valid"}, {Description: "Any"}, {Description: "Any", Invalid: true}} {
+			f.Label, f.Children = "Name", c.c
+			a := Mount(t, f)
+			var n *semantics.Node
+			a.tree.Semantics().Walk(func(m *semantics.Node) bool {
+				if m.Role == c.role {
+					n = m
+				}
+				return true
+			})
+			if n == nil {
+				t.Fatalf("%T: no %s", c.c, c.role)
+			}
+			if n.DescribedBy == 0 {
+				t.Errorf("%T: no description", c.c)
+			}
+			want := semantics.NodeID(0)
+			if f.Error != "" {
+				want = n.DescribedBy
+			}
+			if n.ErrorMessage != want {
+				t.Errorf("%T with error %q: error message %d, want %d", c.c, f.Error, n.ErrorMessage, want)
+			}
+		}
+	}
+}

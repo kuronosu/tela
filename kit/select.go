@@ -307,9 +307,7 @@ func (s Select[K]) Build() tela.Node {
 	if id != "" {
 		kids = append(kids, h.ID(id))
 	}
-	if fc.describedBy != (tela.ElementRef{}) {
-		kids = append(kids, h.AriaDescribedBy(fc.describedBy))
-	}
+	kids = fc.desc.props(kids)
 	if s.Invalid || fc.invalid {
 		kids = append(kids, h.AriaInvalid(true))
 	}
