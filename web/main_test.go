@@ -516,9 +516,13 @@ func TestParseFlags(t *testing.T) {
 	before := configured.opts
 	configured.opts = nil
 	configured.Unlock()
+	log := slog.Default()
+	var logged strings.Builder
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logged, nil)))
 	t.Cleanup(func() {
 		openWindow, listen, flag.CommandLine, os.Args, parsedCommand = open, serving, line, args, nil
 		configured.opts = before
+		slog.SetDefault(log)
 	})
 	openWindow = func(tela.App) { opened++ }
 	listen = func(a string, _ ...HandlerOption) error { addr = a; return nil }
@@ -532,6 +536,7 @@ func TestParseFlags(t *testing.T) {
 		flag.CommandLine.SetOutput(io.Discard)
 		data = flag.String("data", "none", "")
 		os.Args, parsedCommand, addr = append([]string{"shop"}, args...), nil, ""
+		logged.Reset()
 	}
 
 	start("serve", "-data", "x.db", "-addr", ":1")
@@ -545,13 +550,29 @@ func TestParseFlags(t *testing.T) {
 	if ParseFlags() || *data != "y.db" || flag.Arg(0) != "https://shop.example.com" {
 		t.Errorf("window: data %q, arguments %q", *data, flag.Args())
 	}
-	if err := runMain(app, os.Args[1:]); err != nil || opened != 1 {
-		t.Errorf("window: %v", err)
+	if err := runMain(app, os.Args[1:]); err != nil || opened != 1 || logged.Len() != 0 {
+		t.Errorf("window: %v, %s", err, logged.String())
 	}
 	// Main reads the flags when the app did not.
 	start("-data", "z.db")
-	if err := runMain(app, os.Args[1:]); err != nil || *data != "z.db" {
-		t.Errorf("Main alone: %v, data %q", err, *data)
+	if err := runMain(app, os.Args[1:]); err != nil || *data != "z.db" || logged.Len() != 0 {
+		t.Errorf("Main alone: %v, data %q, %s", err, *data, logged.String())
+	}
+	// A window says what it ignores.
+	start("-addr", ":2")
+	if err := runMain(app, os.Args[1:]); err != nil || !strings.Contains(logged.String(), "-addr") {
+		t.Errorf("-addr of a window: %v, %q", err, logged.String())
+	}
+	start()
+	flag.CommandLine = flag.NewFlagSet("shop", flag.ContinueOnError) // no flags
+	os.Args = []string{"shop", "srv", "-v"}
+	if err := runMain(app, os.Args[1:]); err != nil || !strings.Contains(logged.String(), "srv") {
+		t.Errorf("a window with arguments: %v, %q", err, logged.String())
+	}
+	logged.Reset()
+	app.Schemes = []string{"shop"}
+	if err := runMain(app, []string{"shop:item/1"}); err != nil || logged.Len() != 0 {
+		t.Errorf("an app that opens URLs: %v, %q", err, logged.String())
 	}
 	// A flag of the app's cannot be the server's.
 	start()

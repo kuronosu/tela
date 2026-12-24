@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // Main is the main function of an app that has a client and a server, all in
@@ -48,7 +49,8 @@ import (
 // program. An app with a mux of its own calls [Handler] in place of Main.
 //
 // An app with flags or arguments of its own, or that needs to know which of
-// these a run is, calls [ParseFlags] first.
+// these a run is, calls [ParseFlags] first. A window warns in development of
+// arguments that it ignores.
 //
 // It returns when the window closes, or when the server was told to stop
 // (SIGTERM, Ctrl+C) and its handlers have ended: what follows it in main is the
@@ -101,6 +103,7 @@ func runMain(app tela.App, args []string) error {
 		}
 	}
 	if !c.serving {
+		warnIgnored(app, c.ignored)
 		openWindow(app)
 		return nil
 	}
@@ -254,6 +257,18 @@ func parseCommand(args []string, title string, asked bool) (*commandLine, error)
 		c.ignored = append(c.ignored, line.Args()...)
 	}
 	return c, nil
+}
+
+// warnIgnored says in development what a window does not read, which is mostly
+// a server started without "serve".
+func warnIgnored(app tela.App, args []string) {
+	if len(app.Schemes)+len(app.FileTypes) > 0 {
+		// The files and URLs that open the app reach App.OnOpen.
+		args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return !strings.HasPrefix(a, "-") })
+	}
+	if len(args) > 0 && core.DevNow() {
+		logWarn(fmt.Sprintf("web: this run opens a window, which ignores %q: for the server, put \"serve\" first (%s serve -h); an app with arguments of its own reads them after web.ParseFlags", args, programName()))
+	}
 }
 
 // newOptions returns a handler with the options, which does not serve.

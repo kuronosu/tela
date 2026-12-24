@@ -411,7 +411,8 @@ func main() {
 }
 ```
 
-A window leaves the other arguments to `flag.Args`.
+A window leaves the other arguments to `flag.Args`. Without `ParseFlags`, it
+warns in development of arguments that nothing reads.
 
 A handler may call the functions of another server, with `SetServer` in a server
 of your own. It does so as your program and not as the visitor: no cookie goes
