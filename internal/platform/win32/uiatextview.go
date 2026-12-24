@@ -373,12 +373,16 @@ func (t *uiaUnitText) caret(off int) (platform.Rect, *platform.AccessNode) {
 
 // offsetAt returns the offset of the character at (x, y), or the nearest.
 func (t *uiaUnitText) offsetAt(x, y float32) int {
-	dist := func(r platform.Rect) float64 {
-		dx := max(float64(r.X)-float64(x), 0, float64(x)-float64(r.X+r.W))
-		dy := max(float64(r.Y)-float64(y), 0, float64(y)-float64(r.Y+r.H))
-		return dx*dx + dy*dy
+	// The line at the height of the point, or the nearest, as in
+	// AccessTextLayout.OffsetAt.
+	at := -1
+	var dx, dy float32
+	near := func(i int, r platform.Rect) {
+		h, v := max(r.X-x, x-(r.X+r.W), 0), max(r.Y-y, y-(r.Y+r.H), 0)
+		if at < 0 || v < dy || v == dy && h < dx {
+			at, dx, dy = i, h, v
+		}
 	}
-	best, at := math.Inf(1), -1
 	for i := range t.pieces {
 		n := t.pieces[i].node
 		if len(t.pieces) == 1 {
@@ -386,14 +390,10 @@ func (t *uiaUnitText) offsetAt(x, y float32) int {
 			break
 		}
 		if n.Layout == nil {
-			if d := dist(n.Bounds); d < best {
-				best, at = d, i
-			}
+			near(i, n.Bounds)
 		}
 		for _, ln := range n.Layout.Lines() {
-			if d := dist(ln.Rect); d < best {
-				best, at = d, i
-			}
+			near(i, ln.Rect)
 		}
 	}
 	if at < 0 {
