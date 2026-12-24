@@ -96,16 +96,25 @@ func TestShareManager(t *testing.T) {
 	if hr := sh.interop.call(vtTransferGetForWindow, w.(*Window).hwnd, uintptr(unsafe.Pointer(&id)), uintptr(unsafe.Pointer(&m))); hr < 0 {
 		t.Fatal(hresultError("GetForWindow", hr))
 	}
-	defer m.release()
-	var d delegate
-	if hr := d.add(m, vtTransferAddDataRequested, iidStrDataRequestedHandler, 0, func(comObject) {}); hr < 0 {
-		t.Fatal(hresultError("DataRequested", hr))
+	var handlers []*comServer
+	for range 3 {
+		var d delegate
+		if hr := d.add(m, vtTransferAddDataRequested, iidStrDataRequestedHandler, 0, func(comObject) {}); hr < 0 {
+			t.Fatal(hresultError("DataRequested", hr))
+		}
+		handlers = append(handlers, d.server)
+		t.Logf("added: %d references", refs(d.server))
+		if hr := d.remove(m, vtTransferRemoveDataRequested); hr < 0 {
+			t.Error(hresultError("removing the handler of DataRequested", hr))
+		}
+		t.Logf("removed: %d references", refs(handlers[len(handlers)-1]))
 	}
-	s := d.server
-	s.addRef()
-	d.remove(m, vtTransferRemoveDataRequested)
-	if n := s.release(); n != 0 {
-		t.Errorf("%d references to the handler are left", n)
+	m.release()
+	for i, s := range handlers {
+		// -1: it is gone.
+		if n := refs(s); n != -1 {
+			t.Errorf("handler %d: %d references are left without the manager", i, n)
+		}
 	}
 }
 
