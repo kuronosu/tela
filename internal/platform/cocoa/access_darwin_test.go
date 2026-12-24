@@ -168,6 +168,8 @@ func actionString(e platform.AccessActionEvent) string {
 		s += fmt.Sprintf(" %q", e.Value)
 	case platform.AccessActionSetSelection:
 		s += fmt.Sprintf(" %d-%d", e.Selection.Anchor, e.Selection.Focus)
+	case platform.AccessActionSetNumber:
+		s += fmt.Sprintf(" %g", e.Number)
 	}
 	return s
 }
@@ -503,6 +505,143 @@ func TestAccessibilityBridge(t *testing.T) {
 		t.Fatal("the window never showed")
 	}
 	check("AccessibilityEvents in the session", activations(s), 1)
+}
+
+// TestAccessibilityText reads a wrapped text, its boxes and its attributes
+// through the methods and the attribute API, sets a slider's number, follows
+// the relations, and selects static text.
+func TestAccessibilityText(t *testing.T) {
+	var trace []string
+	accessTrace = func(format string, args ...any) {
+		l := fmt.Sprintf(format, args...)
+		trace = append(trace, l)
+		t.Logf("access: %s", l)
+	}
+	t.Cleanup(func() { accessTrace = nil })
+	check := func(what string, got, want any) {
+		t.Helper()
+		if fmt.Sprint(got) != fmt.Sprint(want) {
+			t.Errorf("%s = %v, want %v", what, got, want)
+		}
+	}
+	near := func(what string, got, want darwin.CGRect) {
+		t.Helper()
+		if math.Abs(got.Origin.X-want.Origin.X) > 0.5 || math.Abs(got.Origin.Y-want.Origin.Y) > 0.5 ||
+			math.Abs(got.Size.Width-want.Size.Width) > 0.5 || math.Abs(got.Size.Height-want.Size.Height) > 0.5 {
+			t.Errorf("%s = %v, want %v", what, got, want)
+		}
+	}
+	attr := func(e darwin.ID, name string) darwin.ID {
+		return axSend(e, "accessibilityAttributeValue:", darwin.AutoString(name))
+	}
+	param := func(e darwin.ID, name string, p darwin.ID) darwin.ID {
+		return axSend(e, "accessibilityAttributeValue:forParameter:", darwin.AutoString(name), p)
+	}
+	steps := []func(s *session){
+		func(s *session) { axSend(s.w.view, "accessibilityChildren") }, // activates the bridge
+		func(s *session) {
+			s.w.SetAccessibility(axTextTree())
+			// The paragraph, the label's text (its div is ignored), the
+			// slider, the field, the error and the header.
+			kids := darwin.ArrayItems(axSend(s.w.view, "accessibilityChildren"))
+			if len(kids) != 6 {
+				t.Errorf("the view has %d children, want 6", len(kids))
+				return
+			}
+			title, slider, field, message, header := kids[1], kids[2], kids[3], kids[4], kids[5]
+			texts := darwin.ArrayItems(axSend(kids[0], "accessibilityChildren"))
+			if len(texts) != 1 {
+				t.Errorf("the paragraph has %d children, want its text", len(texts))
+				return
+			}
+			text := texts[0]
+
+			// Lines and boxes, in both APIs.
+			check("line for index 6", axInt(text, "accessibilityLineForIndex:", 6), 1)
+			check("range for line 1", axRangeOf(text, "accessibilityRangeForLine:", 1), nsr(5, 3))
+			check("range for line 3", axRangeOf(text, "accessibilityRangeForLine:", 3).Location, uint(darwin.NSNotFound))
+			check("range for index 2", axRangeOf(text, "accessibilityRangeForIndex:", 2), nsr(1, 2))
+			check("style range for index 2", axRangeOf(text, "accessibilityStyleRangeForIndex:", 2), nsr(0, 9))
+			content := darwin.SendRect(s.w.ns, asel.contentRect, darwin.SendRect(s.w.ns, asel.frame))
+			emoji := darwin.CGRect{Origin: darwin.CGPoint{X: content.Origin.X + 110, Y: content.Origin.Y + content.Size.Height - 50 - 20},
+				Size: darwin.CGSize{Width: 10, Height: 20}}
+			near("frame for the emoji", axRect(text, "accessibilityFrameForRange:", nsr(1, 2)), emoji)
+			middle := darwin.CGPoint{X: emoji.Origin.X + 5, Y: emoji.Origin.Y + 10}
+			check("range for the emoji's position", axRangeOf(text, "accessibilityRangeForPosition:", middle), nsr(1, 2))
+			if v := param(text, "AXBoundsForRange", darwin.NSValueRange(nsr(1, 2))); v != 0 {
+				near("AXBoundsForRange", axRect(v, "rectValue"), emoji)
+			} else {
+				t.Errorf("AXBoundsForRange is nil")
+			}
+			check("AXRangeForPosition", axRangeOf(param(text, "AXRangeForPosition", darwin.NSValuePoint(middle)), "rangeValue"), nsr(1, 2))
+			check("AXLineForIndex", axInt(param(text, "AXLineForIndex", darwin.NSNumberInt(8)), "integerValue"), 2)
+
+			// The attributes of the text.
+			for _, as := range []darwin.ID{axSend(text, "accessibilityAttributedStringForRange:", nsr(0, 5)),
+				param(text, "AXAttributedStringForRange", darwin.NSValueRange(nsr(0, 5)))} {
+				check("attributed string", axGoString(as, "string"), "a😀b ")
+				if as == 0 {
+					continue
+				}
+				at := func(name, value string) darwin.ID {
+					return axSend(as, "attribute:atIndex:effectiveRange:", axStrConst(name, value), uint(0), uintptr(0))
+				}
+				font := at("NSAccessibilityFontTextAttribute", "AXFont")
+				check("font family", darwin.GoString(axSend(font, "objectForKey:", axStrConst("NSAccessibilityFontFamilyKey", "AXFontFamily"))), "Inter")
+				check("font size", axFloat(axSend(font, "objectForKey:", axStrConst("NSAccessibilityFontSizeKey", "AXFontSize")), "doubleValue"), 14)
+				check("bold", axBool(axSend(font, "objectForKey:", axStr("AXFontBold")), "boolValue"), true)
+				check("no italic", axSend(font, "objectForKey:", axStr("AXFontItalic")) == 0, true)
+				check("underline", axInt(at("NSAccessibilityUnderlineTextAttribute", "AXUnderline"), "integerValue"), 1)
+				check("no strikethrough", at("NSAccessibilityStrikethroughTextAttribute", "AXStrikethrough") == 0, true)
+				check("foreground color", at("NSAccessibilityForegroundColorTextAttribute", "AXForegroundColor") != 0, true)
+				check("background color", at("NSAccessibilityBackgroundColorTextAttribute", "AXBackgroundColor") != 0, true)
+				check("language of the string", darwin.GoString(at("NSAccessibilityLanguageTextAttribute", "AXLanguage")), "es")
+			}
+			check("AXLanguage of the text", darwin.GoString(attr(text, "AXLanguage")), "es")
+			check("AXLanguage of the slider", darwin.GoString(attr(slider, "AXLanguage")), "en")
+
+			// The relations and the attributes of the web.
+			check("title element", axSend(slider, "accessibilityTitleUIElement") == title, true)
+			check("AXTitleUIElement", attr(slider, "AXTitleUIElement") == title, true)
+			check("the name is not said twice", axGoString(slider, "accessibilityLabel"), "")
+			linked := darwin.ArrayItems(attr(slider, "AXLinkedUIElements"))
+			check("AXLinkedUIElements is the element the slider controls", len(linked) == 1 && linked[0] == message, true)
+			check("AXKeyShortcutsValue", darwin.GoString(attr(slider, "AXKeyShortcutsValue")), "Command+V")
+			messages := darwin.ArrayItems(attr(field, "AXErrorMessageElements"))
+			check("AXErrorMessageElements is the error", len(messages) == 1 && messages[0] == message, true)
+			check("AXInvalid", darwin.GoString(attr(field, "AXInvalid")), "true")
+			check("sort direction", axInt(header, "accessibilitySortDirection"), 1)
+			check("AXSortDirection", darwin.GoString(attr(header, "AXSortDirection")), "AXAscendingSortDirection")
+			check("AXARIACurrent", darwin.GoString(attr(header, "AXARIACurrent")), "page")
+
+			// The slider's number, through both APIs.
+			check("AXValue settable on the slider", axBool(slider, "accessibilityIsAttributeSettable:", darwin.AutoString("AXValue")), true)
+			axSend(slider, "setAccessibilityValue:", darwin.NSNumberFloat(72.5))
+			axSend(slider, "accessibilitySetValue:forAttribute:", darwin.NSNumberInt(10), darwin.AutoString("AXValue"))
+			axReportUnrecognized(t, "the text tree")
+		},
+		func(s *session) {
+			var acts []string
+			for _, e := range s.events {
+				if e, ok := e.(platform.AccessActionEvent); ok {
+					acts = append(acts, actionString(e))
+				}
+			}
+			check("action events", strings.Join(acts, "; "), "set-number 6 72.5; set-number 6 10")
+			// The user selects from the emoji to the b.
+			trace = nil
+			s.w.SetAccessibility(platform.AccessUpdate{Root: 1, Focus: 1, Selection: platform.AccessTextRange{
+				Anchor: platform.AccessTextPosition{Node: 3, Offset: 1}, Focus: platform.AccessTextPosition{Node: 3, Offset: 3}}})
+			check("notifications of a selection", strings.Join(posts(trace), "; "), "post AXSelectedTextChanged 3")
+			text := s.w.element(3)
+			check("selected text", axGoString(text, "accessibilitySelectedText"), "😀b")
+			check("selected range", axRangeOf(text, "accessibilitySelectedTextRange"), nsr(1, 3))
+			axReportUnrecognized(t, "the selection")
+		},
+	}
+	if runSteps(t, "tela accessibility text", false, 300*time.Millisecond, steps...) == nil {
+		t.Fatal("the window never showed")
+	}
 }
 
 // TestAccessibilityAXClient reads the window's tree through the
