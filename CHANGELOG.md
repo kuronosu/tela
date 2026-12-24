@@ -82,6 +82,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - In a browser, a file that the user opened or dropped keeps its contents when the app renames it into a folder of its own.
 - `i18n.Formatter.Label`, and so what `aria` and `kit` say, follows a source set with `tela.SetLabelSource`.
 - `UseInterval` and the app's other timers no longer stop while a window is minimized, suspended or hidden just after its scrollbars showed.
+- `content-center` and `content-end` place the text of a `Textarea` by its own height, and leave that of an `Input` where a browser does.
 - A `Restart` of package `update` in a browser returns `errors.ErrUnsupported`; the package did not build there.
 - `audio.Record` returns when its context is done while the user is still asked for the microphone: it writes nothing, and a permission given later does not turn the microphone on.
 - In a browser, an app that writes a large file in a hidden tab no longer slows the browser down, and files are kept after the browser closed its database or was full once.
