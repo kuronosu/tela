@@ -834,6 +834,9 @@
 // (ADR-375). Remote protocol 23 carries them, and
 // the location.
 //
+// Contract v23 (ADR-376) gives the accessibility bridges what the tree left
+// out: [AccessActionSetNumber]. Remote protocol 24 carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
@@ -1717,8 +1720,9 @@
 //     When the bridge deactivates it drops its tree; the next
 //     activation starts from a full update again.
 //   - [AccessActionEvent] carries an AT's request (the default action,
-//     focus, set value, increment, decrement, expand, collapse, scroll
-//     into view, scroll by, set the text selection, show the menu) to the
+//     focus, set value, set number, increment, decrement, expand,
+//     collapse, scroll into view, scroll by, set the text selection, show
+//     the menu) to the
 //     UI thread, where the app performs it as the user's input; the
 //     bridge answers the AT at once (success means "requested") and the
 //     outcome arrives as the next update. A bridge offers only the

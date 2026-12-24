@@ -79,7 +79,7 @@ import (
 // # Actions
 //
 // A platform.AccessActionEvent runs the matching action of the node
-// (semantics.go: ClickNode, FocusNode, FillNode for set value,
+// (semantics.go: ClickNode, FocusNode, FillNode for set value, SetNumberNode,
 // IncrementNode, DecrementNode, ExpandNode, CollapseNode,
 // ScrollNodeIntoView, ScrollNodeBy, SetTextSelectionNode, ShowMenuNode),
 // then the updates are applied as after a discrete event (input); the
@@ -464,6 +464,7 @@ var accessActionMap = [...]struct {
 	{semantics.ActionCollapse, platform.AccessActionCollapse},
 	{semantics.ActionShowMenu, platform.AccessActionShowMenu},
 	{semantics.ActionSetSelection, platform.AccessActionSetSelection},
+	{semantics.ActionSetNumber, platform.AccessActionSetNumber},
 }
 
 func accessActions(s semantics.Action) platform.AccessActions {
@@ -801,6 +802,8 @@ func (h *Host) accessAction(v *winView, e platform.AccessActionEvent) {
 		err = t.SetTextSelectionNode(id, e.Selection.Anchor, e.Selection.Focus)
 	case platform.AccessActionShowMenu:
 		err = t.ShowMenuNode(id)
+	case platform.AccessActionSetNumber:
+		err = t.SetNumberNode(id, e.Number)
 	default:
 		return
 	}

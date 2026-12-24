@@ -146,6 +146,8 @@ func TestCheckAccessActionEvent(t *testing.T) {
 		{Node: 3, Action: AccessActionScrollBy, DX: float32(math.Inf(1))},
 		{Node: 3, Action: AccessActionSetSelection, Selection: AccessSelection{Anchor: -1}},
 		{Node: 3, Action: AccessActionSetValue, Value: "\xff"},
+		{Node: 3, Action: AccessActionSetNumber, Number: math.NaN()},
+		{Node: 3, Action: AccessActionSetNumber, Number: math.Inf(-1)},
 	} {
 		if CheckAccessActionEvent(e) == "" {
 			t.Errorf("%+v accepted", e)

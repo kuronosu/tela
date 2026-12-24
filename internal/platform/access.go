@@ -175,12 +175,21 @@ const (
 	// AccessActionShowMenu opens the context menu of the node, as the
 	// ContextMenu key does (AXShowMenu, AT-SPI's "showmenu").
 	AccessActionShowMenu
+	// AccessActionSetNumber sets a range widget (slider, spinbutton,
+	// scrollbar, the separator of a splitter) to
+	// AccessActionEvent.Number, which the app keeps in the widget's range
+	// and rounds to its step (contract v23, ADR-376): AT-SPI's Value
+	// CurrentValue, UIA's RangeValuePattern.SetValue, setting AXValue. A
+	// range widget that lists only increment and decrement takes steps
+	// alone, as an ARIA widget does in a browser: the bridge steps it
+	// toward the number.
+	AccessActionSetNumber
 
 	accessActionEnd
 )
 
 var accessActionNames = [...]string{"", "default", "focus", "set-value", "increment", "decrement",
-	"expand", "collapse", "scroll-into-view", "scroll-by", "set-selection", "show-menu"}
+	"expand", "collapse", "scroll-into-view", "scroll-by", "set-selection", "show-menu", "set-number"}
 
 // Valid reports whether a is one of the AccessAction constants.
 func (a AccessAction) Valid() bool { return a > 0 && a < accessActionEnd }
@@ -478,8 +487,8 @@ func CheckAccessUpdate(u *AccessUpdate) {
 }
 
 // CheckAccessActionEvent returns why e could not come from a bridge, or
-// "": an unknown action, node 0, a scroll that is not finite or a
-// negative selection offset.
+// "": an unknown action, node 0, a scroll or a number that is not finite
+// or a negative selection offset.
 func CheckAccessActionEvent(e AccessActionEvent) string {
 	switch {
 	case !e.Action.Valid():
@@ -488,6 +497,8 @@ func CheckAccessActionEvent(e AccessActionEvent) string {
 		return "node 0"
 	case e.DX != e.DX || e.DY != e.DY || math.IsInf(float64(e.DX), 0) || math.IsInf(float64(e.DY), 0):
 		return fmt.Sprintf("scroll by %g, %g is not finite", e.DX, e.DY)
+	case e.Number != e.Number || math.IsInf(e.Number, 0):
+		return fmt.Sprintf("the number %g is not finite", e.Number)
 	case e.Selection.Anchor < 0 || e.Selection.Focus < 0:
 		return fmt.Sprintf("negative selection %+v", e.Selection)
 	case !utf8.ValidString(e.Value):

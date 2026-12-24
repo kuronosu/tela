@@ -519,7 +519,8 @@ func (t *Tree) semAriaFields(el *Element, n *semantics.Node) {
 // semWidgetActions sets the actions of node n of primitive el that its
 // role and states give (after semStates and semAriaFields): increment and
 // decrement for a focusable range widget the user moves (slider,
-// spinbutton, scrollbar) that is neither disabled nor read-only, expand or
+// spinbutton, scrollbar) that is neither disabled nor read-only, set number
+// for one that takes a value at once (takesNumber), expand or
 // collapse for an element with AriaExpanded, show menu for one with a
 // context-menu handler; none on a disabled element.
 func semWidgetActions(el *Element, n *semantics.Node) {
@@ -532,6 +533,9 @@ func semWidgetActions(el *Element, n *semantics.Node) {
 			n.Actions |= semantics.ActionIncrement | semantics.ActionDecrement
 		}
 	}
+	if takesNumber(el, n.Role) && !n.Has(semantics.StateReadOnly) {
+		n.Actions |= semantics.ActionSetNumber
+	}
 	switch n.Expanded {
 	case semantics.ToggleFalse:
 		n.Actions |= semantics.ActionExpand
@@ -541,6 +545,17 @@ func semWidgetActions(el *Element, n *semantics.Node) {
 	if el.node.d.evMask&evContextMenu.mask() != 0 {
 		n.Actions |= semantics.ActionShowMenu
 	}
+}
+
+// takesNumber reports whether primitive el, whose role is role, takes a
+// value at once (SetNumberNode): a widget with OnSetNumber, or a text field
+// the user can edit with the role spinbutton.
+func takesNumber(el *Element, role string) bool {
+	if f := el.box.fld; f != nil {
+		return role == "spinbutton" && !f.props().readOnly
+	}
+	a := el.node.d.aria
+	return a != nil && a.w != nil && a.w.setNumber != nil
 }
 
 // fieldTextRole reports whether a text field with role exposes its text
@@ -1509,6 +1524,43 @@ func (t *Tree) stepNode(id semantics.NodeID, up bool) error {
 		}
 	}
 	t.pressKey(el, key, code)
+	return nil
+}
+
+// SetNumberNode sets the range widget of node id to v, kept between its
+// AriaValueMin and AriaValueMax: a widget with OnSetNumber gets v there,
+// without taking the focus, as Chromium sets an <input type="range">; a text
+// field with the role spinbutton is filled with it (FillNode). A widget that
+// takes steps alone gives ErrNoAction, as does AriaReadOnly(true) and a v
+// that is not finite; a disabled one ErrNodeDisabled.
+func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
+	el, err := t.actionElement(id)
+	if err != nil {
+		return err
+	}
+	role, _ := t.semRole(el)
+	a := el.node.d.aria
+	switch {
+	case v != v || math.IsInf(v, 0):
+		return fmt.Errorf("%w: %s: the number %g is not finite", ErrNoAction, t.describe(el), v)
+	case !takesNumber(el, role):
+		return fmt.Errorf("%w: %s (role %q) does not take a number", ErrNoAction, t.describe(el), role)
+	case a != nil && a.readOnly == semantics.ToggleTrue:
+		return fmt.Errorf("%w: %s is read-only (AriaReadOnly)", ErrNoAction, t.describe(el))
+	case semDisabled(el):
+		return fmt.Errorf("%w: %s", ErrNodeDisabled, t.describe(el))
+	}
+	if a != nil && a.rng.HasMax {
+		v = min(v, a.rng.Max)
+	}
+	if a != nil && a.rng.HasMin {
+		v = max(v, a.rng.Min)
+	}
+	if el.box.fld != nil {
+		return t.fillElement(el, jsNumberString(v))
+	}
+	a.w.setNumber(v)
+	t.flushDiscrete()
 	return nil
 }
 

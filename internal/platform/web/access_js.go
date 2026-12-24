@@ -211,8 +211,9 @@ func (a *access) action(e js.Value, act platform.AccessAction) {
 	a.w.b.pump()
 }
 
-// slid turns a slider that a reader moved into steps of the app's, and puts
-// the element back at the app's value.
+// slid gives the app the value a reader moved a slider to, or a step toward
+// it when the app's takes steps alone, and puts the element back at the
+// app's value.
 func (a *access) slid(e js.Value) {
 	el := e.Get("target")
 	id := a.ids[el.Get("id").String()]
@@ -220,11 +221,7 @@ func (a *access) slid(e js.Value) {
 	if n == nil {
 		return
 	}
-	act := platform.AccessActionIncrement
-	if number(el.Get("valueAsNumber"), 0) < n.n.Range.Now {
-		act = platform.AccessActionDecrement
-	}
-	a.w.b.loop.Enqueue(a.w, platform.AccessActionEvent{Node: id, Action: act})
+	a.w.b.loop.Enqueue(a.w, slideTo(&n.n, number(el.Get("valueAsNumber"), n.n.Range.Now)))
 	a.w.b.pump()
 	if n := a.tree.nodes[id]; n != nil {
 		el.Set("value", n.n.Range.Now)
