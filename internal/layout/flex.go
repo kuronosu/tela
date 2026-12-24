@@ -529,17 +529,20 @@ func measureCross(c *flexConsts, it *flexItem, avail AvailableSpace, tMin, tMax 
 // through the automatic minimum): an aspect-square item with 30 px wide
 // content is 30x30 in a column of indefinite width, where measuring its
 // content height gave 5x5 (ADR-268). The item's cross size then follows
-// its used main size, as in rows (hypotheticalCrossSizes). Rows and
-// replaced items without a natural size (ADR-157) are measured from their
-// content.
+// its used main size, as in rows (hypotheticalCrossSizes). A replaced item
+// without a natural size takes the width there is instead. Rows are
+// measured from their content.
 //
 // Without a ratio, it is for the items whose max width is less than the
 // width of a word of theirs, which would be measured at that word's width
 // (a max-w-40 self-start box with a long URL has the height of its lines
 // at its width, and the URL overflows).
 func (e *Engine) fitCross(n Node, c *flexConsts, it *flexItem, crossAvail AvailableSpace, parent optSize) opt {
-	if c.isRow || !it.ratio.ok && !it.maxSize.w.ok || it.st.NoNaturalSize || it.size.main(c.dir).ok {
+	if c.isRow || !it.ratio.ok && !it.maxSize.w.ok || it.size.main(c.dir).ok {
 		return none
+	}
+	if it.st.NoNaturalSize {
+		return crossAvail.opt().subF(it.margin.hsum()).maybeClamp(it.minSize.w, it.maxSize.w)
 	}
 	w := e.measureChildSize(n, it.node, optSize{}, parent, availSize{crossAvail, MaxContentConstraint}, contentSize, horizontal)
 	if !it.ratio.ok && w <= it.maxSize.w.v {

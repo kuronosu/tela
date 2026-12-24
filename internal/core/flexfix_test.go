@@ -192,6 +192,9 @@ func TestReplacedItemWithoutNaturalSize(t *testing.T) {
 			img(Key("img"), SrcBytes([]byte(square)), Class("h-[300px] max-w-none")),
 			div(Key("sib"), Class("h-[100px] w-[10px] min-h-0"))),
 			[4]float32{-25, 0, 150, 150}, [4]float32{45, 150, 10, 50}},
+		{"column: the width there is", div(Class("flex flex-col items-start h-[80px] w-[100px]"),
+			img(Key("img"), SrcBytes([]byte(square))), div(Key("sib"), Class("h-[10px] w-[10px]"))),
+			[4]float32{0, 0, 100, 100}, [4]float32{0, 100, 10, 0}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			tr := newTestTree(t, 800, 600, tt.root, nil)
