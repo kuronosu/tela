@@ -13,5 +13,5 @@ import (
 // more seconds, and nothing pending, no frame request, animation or timer.
 func TestIdleBudget(t *testing.T) {
 	idle.Zero(t, "hello", idle.Watch(mount(t)))
-	idle.Mount(t, Hello(), 800, 450, core.Config{}).Settle().Idle("hello")
+	idle.Mount(t, Hello{}, 800, 450, core.Config{}).Settle().Idle("hello")
 }

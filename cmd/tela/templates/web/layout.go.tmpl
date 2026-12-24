@@ -1,0 +1,32 @@
+package main
+
+import (
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/router"
+	"github.com/kuronosu/tela/web"
+)
+
+// Layout is what surrounds every page: the title and the links.
+type Layout struct{}
+
+func (Layout) Build() tela.Node {
+	link := "text-muted-foreground hover:text-foreground"
+	return Div(Class("mx-auto flex max-w-xl flex-col gap-8 p-8"),
+		Div(Class("flex items-center gap-6"),
+			H1(Class("grow text-xl font-semibold"), Text("Guest book")),
+			router.Link{To: "/", Class: link, Text: "Book"},
+			router.Link{To: "/about", Class: link, Text: "About"},
+		),
+		router.Outlet(),
+	)
+}
+
+// About needs no program, so its page comes without one.
+type About struct{}
+
+func (About) Build() tela.Node {
+	return Div(web.Head{Title: "About the guest book", Description: "Who may sign, and what is kept."},
+		P(Text("Everyone may sign. The book is kept in the server's memory: it is empty again when the server restarts.")),
+	)
+}

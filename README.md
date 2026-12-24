@@ -65,10 +65,10 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// Counter is the public name; tela.C gives counter its own state and hooks.
-func Counter() tela.Node { return tela.C(counter) }
+// Counter shows a count and a button that adds one.
+type Counter struct{}
 
-func counter() tela.Node {
+func (Counter) Build() tela.Node {
 	count, setCount := tela.UseState(0)
 
 	return Div(Class("flex items-center justify-center h-full bg-stone-200"),
@@ -86,9 +86,9 @@ func counter() tela.Node {
 	)
 }
 
-func main() {
-	tela.Main(tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter()})
-}
+var App = tela.App{Title: "Demo", Width: 800, Height: 600, Root: Counter{}}
+
+func main() { tela.Main(App) }
 ```
 
 <p align="center">
@@ -115,8 +115,8 @@ tela inspect .                 # the screen as text
 
 ```yaml
 - text: COUNT
-- heading "0" [level=1] [src=main.go:23]
-- button "Increment" [src=main.go:24]
+- heading "0" [level=1] [src=counter.go:18]
+- button "Increment" [src=counter.go:19]
 ```
 
 To try the examples, clone the repository and run
@@ -184,7 +184,7 @@ macOS, or of the desktop the app runs on:
 
 ```go
 func TestIncrement(t *testing.T) {
-	app := telatest.Mount(t, Counter(), telatest.Size(800, 600))
+	app := telatest.Mount(t, Counter{}, telatest.Size(800, 600))
 
 	app.Click(telatest.ByRole("button", "Increment"))
 

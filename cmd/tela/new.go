@@ -22,12 +22,11 @@ const newUsage = `Usage:
 
 	tela new [flags] <dir>
 
-Creates a Tela app in <dir>: a go.mod, a main.go with a counter, a test for
-it that runs without a window, a README and a .gitignore, and for coding
-agents an AGENTS.md (CLAUDE.md imports it) and an .mcp.json that starts
-"tela mcp" on the app. <dir> is created
-when it does not exist; it may be an existing empty directory, or "." for the
-current one. Then it adds the tela module to go.mod and runs go mod tidy, so
+Creates a Tela app in <dir>: a go.mod, a main.go with the window, a counter
+to show in it, a test that runs without a window, a README and a .gitignore,
+and for coding agents an AGENTS.md (CLAUDE.md imports it) and an .mcp.json
+that starts "tela mcp" on the app. <dir> is created when it does not exist;
+it may be an existing empty directory, or "." for the current one. Then it adds the tela module to go.mod and runs go mod tidy, so
 the app is ready to run:
 
 	tela new my-app
@@ -97,14 +96,15 @@ const templateGoVersion = "1.27"
 // written under (a leading dot, or a name the go command would read, cannot
 // be embedded as is).
 var templateFiles = map[string]string{
-	"go.mod.tmpl":       "go.mod",
-	"main.go.tmpl":      "main.go",
-	"main_test.go.tmpl": "main_test.go",
-	"README.md.tmpl":    "README.md",
-	"gitignore.tmpl":    ".gitignore",
-	"AGENTS.md.tmpl":    "AGENTS.md",
-	"CLAUDE.md.tmpl":    "CLAUDE.md",
-	"mcp.json.tmpl":     ".mcp.json",
+	"go.mod.tmpl":          "go.mod",
+	"main.go.tmpl":         "main.go",
+	"counter.go.tmpl":      "counter.go",
+	"counter_test.go.tmpl": "counter_test.go",
+	"README.md.tmpl":       "README.md",
+	"gitignore.tmpl":       ".gitignore",
+	"AGENTS.md.tmpl":       "AGENTS.md",
+	"CLAUDE.md.tmpl":       "CLAUDE.md",
+	"mcp.json.tmpl":        ".mcp.json",
 }
 
 // newData is what the templates see.
@@ -289,7 +289,7 @@ func writeApp(dir string, data newData) ([]string, error) {
 
 // counterOnly are the files of templates/app that the example templates
 // bring their own of.
-var counterOnly = map[string]bool{"main.go": true, "main_test.go": true}
+var counterOnly = map[string]bool{"main.go": true, "counter.go": true, "counter_test.go": true}
 
 // extraRequires is the require block for the modules an example template
 // needs besides tela (its requires.txt, one "path version" per line).

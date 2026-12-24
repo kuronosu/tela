@@ -107,14 +107,15 @@ func TestNewCreatesApp(t *testing.T) {
 		t.Fatalf("exit code %d\nstdout: %s\nstderr: %s", code, stdout, stderr)
 	}
 	for file, wants := range map[string][]string{
-		"go.mod":       {"module my-notes\n", "go " + templateGoVersion + "\n"},
-		"main.go":      {"// Command my-notes is", `Title:  "My Notes"`, "func main() { tela.Main(App) }"},
-		"main_test.go": {"telatest.MountApp(t, App)", `ByRole("button", "Increment")`},
-		"README.md":    {"# My Notes", "tela dev"},
-		".gitignore":   {"/my-notes\n", "/my-notes.exe\n"},
-		"AGENTS.md":    {"My Notes is a [Tela]", "https://telaui.dev/llms.txt", "https://telaui.dev/llms/NAME.md", "go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms.txt", "docs/llms/", "tela check .", "tela lint ./...", "CGO_ENABLED=0 go test ./..."},
-		"CLAUDE.md":    {"@AGENTS.md\n"},
-		".mcp.json":    {`"command": "tela"`, `"args": ["mcp", "."]`},
+		"go.mod":          {"module my-notes\n", "go " + templateGoVersion + "\n"},
+		"main.go":         {"// Command my-notes is", `Title:  "My Notes"`, "func main() { tela.Main(App) }"},
+		"counter.go":      {"func (Counter) Build() tela.Node {"},
+		"counter_test.go": {"telatest.MountApp(t, App)", `ByRole("button", "Increment")`},
+		"README.md":       {"# My Notes", "tela dev"},
+		".gitignore":      {"/my-notes\n", "/my-notes.exe\n"},
+		"AGENTS.md":       {"My Notes is a [Tela]", "https://telaui.dev/llms.txt", "https://telaui.dev/llms/NAME.md", "go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms.txt", "docs/llms/", "tela check .", "tela lint ./...", "CGO_ENABLED=0 go test ./..."},
+		"CLAUDE.md":       {"@AGENTS.md\n"},
+		".mcp.json":       {`"command": "tela"`, `"args": ["mcp", "."]`},
 	} {
 		b, err := os.ReadFile(filepath.Join(dir, file))
 		if err != nil {

@@ -1,0 +1,35 @@
+// A guest book, as an app with a server: a page in the browser, or a window.
+//
+// api.go is what the two sides share, server.go is the server, and the rest is
+// the app.
+package main
+
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/fonts/inter"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/router"
+	"github.com/kuronosu/tela/web"
+)
+
+// App is the app. Each route is also a page that the server makes: text that a
+// search engine reads, there before the program is.
+var App = tela.App{
+	Title:       "Guest book",
+	Description: "Sign the book.",
+	Width:       720,
+	Height:      640,
+	RootClass:   "overflow-y-auto bg-background text-foreground",
+	Fonts:       []tela.Font{inter.Sans},
+	Root: router.Router{Children: router.Routes(
+		router.Route{Path: "/", Element: Layout{}, Children: []router.Route{
+			{Index: true, Element: Book{}},
+			{Path: "about", Element: About{}},
+			{Path: "*", Element: P(Text("There is no page here."))},
+		}},
+	)},
+}
+
+// main runs the app in the browser, its server with the argument serve, and
+// otherwise a window.
+func main() { web.Main(App) }

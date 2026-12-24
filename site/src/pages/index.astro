@@ -37,13 +37,11 @@ function latestTag(): string | undefined {
 }
 
 // ---------- The counter of examples/counter/main.go ----------
-// The file itself, without its comment lines and the Preview function that
-// only `tela snapshot` and the tests use.
+// The file itself, without its comment lines.
 const counterSource = counterRaw
 	.split('\n')
 	.filter((line) => !line.startsWith('//'))
-	.join('\n')
-	.replace(/\n*func Preview\b[\s\S]*$/, '\n');
+	.join('\n');
 
 // The line of examples/counter/main.go that makes an element, as the
 // [src=] of `tela inspect` names it.

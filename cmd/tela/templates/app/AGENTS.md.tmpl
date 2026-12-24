@@ -21,6 +21,13 @@ React names work as written (`UseState`, `UseEffect`, `OnClick`, `Key`) and
 so do Tailwind v4 class names (`Class("flex gap-4 rounded-lg bg-primary")`).
 `tela lint` reports an unknown class, role or key before you run anything.
 
+## Where things go
+
+Ask who owns each piece of data: one component (`UseState`), the app (a model
+in plain Go and a state with its actions) or a server (package `web`). Views
+show data and call actions. Files are named for their subject. The guide is
+https://github.com/kuronosu/tela/wiki/App-Structure.
+
 ## The loop
 
 1. Write or change the UI.
@@ -33,7 +40,7 @@ so do Tailwind v4 class names (`Class("flex gap-4 rounded-lg bg-primary")`).
      tree and `tela inspect --layout .` for boxes and computed style.
 3. Fix what is off and look again.
 
-The screen is `var App` in `{{if eq .Template "web"}}app.go{{else}}main.go{{end}}` (or a `Preview()` function, or a
+The screen is `var App` in `main.go` (or a `Preview()` function, or a
 `Previews` variable with several named screens).
 
 ## Before you finish

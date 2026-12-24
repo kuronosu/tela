@@ -25,8 +25,8 @@ go get github.com/kuronosu/tela@latest
 
 ## Write the app
 
-A Tela program is a tree of nodes built by components: functions, like the one
-below, and structs with a `Build` method (next section). The elements
+A Tela program is a tree of nodes built by components: structs with a `Build`
+method. The elements
 (`Div`, `Button`, `Text`...) live in package `h`, which is meant to be
 dot-imported so markup reads like JSX; hooks, events and `Run` live in package
 `tela`.
@@ -39,12 +39,10 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// Counter shows a count and a button that adds one. It is the public name:
-// tela.C gives the function below a component boundary of its own, so
-// whoever uses Counter() never writes tela.C.
-func Counter() tela.Node { return tela.C(counter) }
+// Counter shows a count and a button that adds one.
+type Counter struct{}
 
-func counter() tela.Node {
+func (Counter) Build() tela.Node {
 	count, setCount := tela.UseState(0)
 
 	return Div(Class("flex items-center justify-center h-full bg-stone-200"),
@@ -61,17 +59,15 @@ func counter() tela.Node {
 	)
 }
 
-// Preview lets `tela snapshot` and `tela inspect` render the screen.
-func Preview() tela.Node { return Counter() }
-
-func main() {
-	tela.Main(tela.App{
-		Title:  "Counter",
-		Width:  480,
-		Height: 400,
-		Root:   Counter(),
-	})
+// App describes the window; `tela snapshot` and `tela inspect` render it too.
+var App = tela.App{
+	Title:  "Counter",
+	Width:  480,
+	Height: 400,
+	Root:   Counter{},
 }
+
+func main() { tela.Main(App) }
 ```
 
 The pieces:
@@ -87,17 +83,13 @@ The pieces:
   until it is closed. When no display is available it prints the error and
   exits with status 1 ([`tela.Run`](https://pkg.go.dev/github.com/kuronosu/tela#Run) returns the error instead). Both panic when
   `Root` is nil.
-- `Counter` is a function component. Its hooks live in the private `counter`,
-  and the public `Counter()` returns `tela.C(counter)`: the component
-  boundary is written once, where the component is defined, so `Preview`,
-  `Root` and the tests just call `Counter()`. Calling `counter()` directly
-  would run its hooks inside the caller, and dev mode stops you with the fix.
-  A struct component needs no wrapper.
+- `Counter` is a component: a struct whose `Build` calls hooks and returns what
+  to show. You put it in a tree as a value, `Counter{}`, and Tela calls `Build`.
+  A function can be one too, wrapped in `tela.C` (see [Hooks](Hooks#components)).
 
 ## Components with props
 
-A component that takes props is a struct with a `Build` method. Its fields
-are the props, its children are a field of type `tela.Component`, and every
+A component takes props in its fields, its children are a field of type `tela.Component`, and every
 value you put in a tree is a component of its own, with its own state:
 
 ```go
@@ -161,9 +153,9 @@ reloads it on every save, with its state.
 - button "Increment"
 ```
 
-The commands render the package's `Preview` function (or a [`tela.Previews`](https://pkg.go.dev/github.com/kuronosu/tela#Previews)
-variable with several named screens, each started in the state you give it),
-in the window of its package-level `var App` when it has one. See [CLI](CLI).
+The commands render the package's `var App`. For other screens, declare a
+[`tela.Previews`](https://pkg.go.dev/github.com/kuronosu/tela#Previews) variable, with several of them by name, each
+started in the state you give it. See [CLI](CLI).
 
 ## Test it
 
@@ -180,7 +172,7 @@ import (
 )
 
 func TestIncrement(t *testing.T) {
-	app := telatest.Mount(t, Counter(), telatest.Size(480, 400))
+	app := telatest.Mount(t, Counter{}, telatest.Size(480, 400))
 
 	app.Click(telatest.ByRole("button", "Increment"))
 
@@ -202,8 +194,8 @@ checkout) and in every `telatest` test, and off in release builds (built with
 - An unknown class is printed with the closest one (`unknown class
   "rounded-xxl"; did you mean "rounded-2xl"?`); in a test it fails the test.
 - An unknown role, input type or easing, a change in the order of hooks, a
-  hook called outside its component (`counter()` where `Counter()`
-  belongs, `Stat{}.Build()` where `Stat{}` belongs), a pointer given as a
+  hook called outside its component (`Stat{}.Build()` where `Stat{}`
+  belongs, `stat()` where `tela.C(stat)` belongs), a pointer given as a
   component (`&Stat{}`), a prop in a field of type `tela.Component` and a nil
   dependency list (`UseEffect(f, nil)`: use `tela.Once` or `UseMount`) panic
   with the fix.

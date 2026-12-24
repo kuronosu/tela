@@ -13,17 +13,17 @@ import (
 	"github.com/kuronosu/tela/web"
 )
 
-// entries is the database: put yours here.
-var entries struct {
+// guestBook is the database: put yours here.
+var guestBook struct {
 	sync.Mutex
 	list []Entry // the newest first
 }
 
 func init() {
 	ListEntries.Handle(func(context.Context, web.None) ([]Entry, error) {
-		entries.Lock()
-		defer entries.Unlock()
-		return slices.Clone(entries.list[:min(len(entries.list), 100)]), nil
+		guestBook.Lock()
+		defer guestBook.Unlock()
+		return slices.Clone(guestBook.list[:min(len(guestBook.list), 100)]), nil
 	})
 
 	Sign.Handle(func(_ context.Context, n NewEntry) (Entry, error) {
@@ -31,10 +31,10 @@ func init() {
 			return Entry{}, &web.Error{Code: web.Invalid, Fields: wrong.Fields()}
 		}
 		n.Name, n.Text = strings.TrimSpace(n.Name), strings.TrimSpace(n.Text)
-		entries.Lock()
-		defer entries.Unlock()
-		e := Entry{ID: int64(len(entries.list) + 1), Name: n.Name, Text: n.Text, At: time.Now()}
-		entries.list = slices.Insert(entries.list, 0, e)
+		guestBook.Lock()
+		defer guestBook.Unlock()
+		e := Entry{ID: int64(len(guestBook.list) + 1), Name: n.Name, Text: n.Text, At: time.Now()}
+		guestBook.list = slices.Insert(guestBook.list, 0, e)
 		return e, nil
 	})
 

@@ -10,9 +10,9 @@ import (
 )
 
 // Hello is the whole screen.
-func Hello() tela.Node { return tela.C(hello) }
+type Hello struct{}
 
-func hello() tela.Node {
+func (Hello) Build() tela.Node {
 	return Div(Class("flex flex-col justify-center h-full p-12 bg-stone-200 text-stone-800"),
 		Span(Class("text-sm font-medium tracking-widest text-stone-500"),
 			Text("TELA / GO UI FRAMEWORK")),
@@ -26,9 +26,7 @@ func hello() tela.Node {
 	)
 }
 
-func main() {
-	tela.Main(tela.App{Title: "Tela", AppID: "dev.telaui.hello", Width: 800, Height: 450, Root: Hello()})
-}
+// App is the window, and what `tela snapshot` and `tela inspect` render.
+var App = tela.App{Title: "Tela", AppID: "dev.telaui.hello", Width: 800, Height: 450, Root: Hello{}}
 
-// Preview is the screen of `tela snapshot` and `tela inspect`.
-func Preview() tela.Node { return Hello() }
+func main() { tela.Main(App) }

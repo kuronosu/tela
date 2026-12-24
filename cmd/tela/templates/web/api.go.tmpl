@@ -1,0 +1,36 @@
+package main
+
+import (
+	"strings"
+	"time"
+
+	"github.com/kuronosu/tela/form"
+	"github.com/kuronosu/tela/web"
+)
+
+// What the app asks the server; server.go answers.
+var (
+	ListEntries = web.Query[web.None, []Entry]("entries.list")
+	Sign        = web.Mutation[NewEntry, Entry]("entries.sign")
+)
+
+// Entry is a signature in the book.
+type Entry struct {
+	ID         int64
+	Name, Text string
+	At         time.Time
+}
+
+// NewEntry is what a visitor writes.
+type NewEntry struct{ Name, Text string }
+
+// Check says what is wrong with n: the form asks it while the visitor writes,
+// and the server before it keeps anything, since anyone can call it.
+func (n *NewEntry) Check(e *form.Errors) {
+	if strings.TrimSpace(n.Name) == "" {
+		e.Add(&n.Name, "Write your name.")
+	}
+	if strings.TrimSpace(n.Text) == "" {
+		e.Add(&n.Text, "Write a message.")
+	}
+}

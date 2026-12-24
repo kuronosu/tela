@@ -113,8 +113,8 @@ or `Root: Notes{}` for a struct component).
 The screen is drawn on a white canvas: give it its own background, or the
 `App` a `RootClass`.
 
-An `examples/` package such as `counter` shows the shape: `main` opens the
-window, and `Preview()` makes the same screen available to the CLI.
+An `examples/` package such as `counter` shows the shape: `var App` is the
+window that `main` opens, and the screen of the CLI.
 
 ### Starting a preview in a given state
 
@@ -203,8 +203,8 @@ tela new -template notes my-notes
 ```
 
 Creates the directory (it may exist if it is empty) with a `go.mod`, a
-`main.go` with a counter and a `var App`, a `main_test.go` that clicks its
-button through `telatest`, a README and a `.gitignore`, and the files for
+`main.go` with the window (`var App`), a `counter.go` with what it shows, a
+`counter_test.go` that clicks its button through `telatest`, a README and a `.gitignore`, and the files for
 coding agents (below). Then it runs `go get` and `go mod tidy`, so the app is
 ready:
 

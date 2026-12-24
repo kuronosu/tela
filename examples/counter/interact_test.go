@@ -10,7 +10,7 @@ import (
 // increments, hovering and pressing restyle the button and the pointer
 // cursor shows over it.
 func TestCounterClicks(t *testing.T) {
-	app := telatest.Mount(t, Counter(), telatest.Size(800, 600))
+	app := telatest.Mount(t, Counter{}, telatest.Size(800, 600))
 	app.ExpectText("COUNT 0 Increment")
 	inc := telatest.ByRole("button", "Increment")
 	xBox := app.Bounds(inc)

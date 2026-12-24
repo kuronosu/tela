@@ -43,10 +43,9 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Counter is the public name; tela.C gives counter its own hook state.
-func Counter() tela.Node { return tela.C(counter) }
+type Counter struct{}
 
-func counter() tela.Node {
+func (Counter) Build() tela.Node {
 	count, setCount := tela.UseState(0)
 	return Div(Class("flex min-h-screen items-center justify-center"),
 		kit.Card{
@@ -63,7 +62,7 @@ var theme = kit.Theme() // shadcn/ui's neutral colors and 10 px radius: use it w
 var App = tela.App{
 	Title: "Counter", Width: 480, Height: 320,
 	Theme: &theme, RootClass: "bg-background text-foreground",
-	Root: Counter(),
+	Root: Counter{},
 }
 
 func main() { tela.Main(App) }

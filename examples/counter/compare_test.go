@@ -32,7 +32,7 @@ func renderCounter(scale float32) laidOut {
 	tree := core.NewTree(core.Config{})
 	tree.SetViewport(gfx.Size{W: counterW, H: counterH})
 	tree.SetScale(scale)
-	tree.Mount(core.Component(Preview))
+	tree.Mount(core.NodeOf(Counter{}))
 	dl, _ := tree.Frame()
 	return laidOut{tree.Inspect(), dl, tree.Rasterize(dl, scale)}
 }

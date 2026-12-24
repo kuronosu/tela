@@ -15,9 +15,6 @@ CGO_ENABLED=0 go run ./cmd/tela inspect --size 800x600 ./examples/counter   # ar
 CGO_ENABLED=0 go test ./examples/counter                     # TELA_UPDATE=1 rewrites the goldens
 ```
 
-`Preview()` returns `Counter()`, which is `tela.C(counter)`, so `UseState` works when
-it is rendered alone.
-
 ## Compared with Chromium
 
 The tests also compare this screen with the same markup in HTML and Tailwind CSS
