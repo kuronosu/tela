@@ -91,6 +91,8 @@ func controls() tela.Node {
 	on, setOn := tela.UseState(false)
 	state("count", n)
 	state("volume", volume)
+	state("online", desktop.UseOnline())
+	state("awake", fmt.Sprint(desktop.UseKeepAwake(on)))
 	return Div(Class("flex flex-row items-center gap-3"),
 		Button(Class("h-8 rounded bg-slate-200 px-3"), OnClick(func() { setN.Set(n + 1) }), Text(fmt.Sprintf("Count %d", n))),
 		Button(Class("h-8 rounded bg-slate-200 px-3"), OnClick(func() {

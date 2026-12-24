@@ -162,3 +162,24 @@ func TestOnline(t *testing.T) {
 	late.Set(false)
 	app.ExpectNoText("offline")
 }
+
+func TestBadge(t *testing.T) {
+	var err error
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		unread, set := tela.UseState(3)
+		tela.UseEffectDo(func() { err = desktop.SetBadge(unread) }, unread)
+		return Div(Button(OnClick(func() { set.Set(0) }), Text("Read all")), Button(OnClick(func() { set.Set(1) }), Text("Receive")))
+	}))
+	if got := app.Badge(); got != 3 || err != nil {
+		t.Errorf("Badge() = %d, %v", got, err)
+	}
+	app.Click(telatest.ByRole("button", "Read all"))
+	if got := app.Badge(); got != 0 || err != nil {
+		t.Errorf("read, Badge() = %d, %v", got, err)
+	}
+	app.Unsupported(telatest.Badges)
+	app.Click(telatest.ByRole("button", "Receive"))
+	if got := app.Badge(); got != 0 || !errors.Is(err, desktop.ErrUnsupported) {
+		t.Errorf("unsupported, Badge() = %d, %v", got, err)
+	}
+}

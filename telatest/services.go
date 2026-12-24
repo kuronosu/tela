@@ -76,3 +76,11 @@ func (a *App) SetOnline(online bool) {
 	a.backend.SetOnline(online)
 	a.settleAfter()
 }
+
+// Badge returns the number on the app's icon (desktop.SetBadge), 0 for none,
+// after settling the app.
+func (a *App) Badge() int {
+	a.tb.Helper()
+	a.settleAfter()
+	return a.backend.Badge()
+}

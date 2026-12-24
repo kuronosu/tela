@@ -83,7 +83,7 @@ WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => 
 }
 
 // pageTests are the tests of the files *_js_test.go, which run in a page.
-var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare", "TestKeepAwake", "TestNetwork"}
+var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare", "TestKeepAwake", "TestNetwork", "TestBadge"}
 
 func TestLiveConformance(t *testing.T) {
 	live(t)
@@ -982,4 +982,24 @@ func TestLiveUnsaved(t *testing.T) {
 		t.Error("asks with nothing unsaved")
 	}
 	a.ready()
+}
+
+// TestLiveServices has the browser's own network and wake lock.
+func TestLiveServices(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.expect("state.online", "true")
+	network := func(offline bool) {
+		a.Call("Network.emulateNetworkConditions", map[string]any{"offline": offline, "latency": 0, "downloadThroughput": -1, "uploadThroughput": -1}, nil)
+	}
+	network(true)
+	a.expect("state.online", "false")
+	network(false)
+	a.expect("state.online", "true")
+
+	a.Eval(`{ window.locks = []; const ask = navigator.wakeLock.request; navigator.wakeLock.request = async function(k) { const l = await ask.call(this, k); locks.push(l); return l } }`, nil)
+	a.click("news")
+	a.expect(`locks.map(l => l.type + " " + l.released)`, "screen false")
+	a.expect("state.awake", "<nil>")
+	a.click("news")
+	a.expect(`locks.map(l => l.type + " " + l.released)`, "screen true")
 }

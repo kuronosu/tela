@@ -553,6 +553,19 @@ request tells. Browsers tell it; on a desktop it is always true for now. The
 [queries](Web-Apps#functions) of package `web` ask again by themselves when the
 network is back.
 
+## A number on the app's icon
+
+`desktop.SetBadge(n)` shows how many messages are not read, or what else waits for the
+user, on the app's icon; 0 takes it away:
+
+```go
+tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
+```
+
+Chrome, Edge and Safari show it once the user installed the page as an app, and do not
+tell whether they did, so show the number in the window or its title too. Firefox and,
+for now, the desktops answer `ErrUnsupported`.
+
 ## The tray
 
 `desktop.Tray` is a component: the icon is in the tray while it is mounted,
@@ -701,6 +714,7 @@ AppIndicator extension. The calls then return an error wrapping
 | Tray | Do not hide the window on close, so the app can still be reached |
 | Global shortcuts | Offer the same action inside the app; `OnStatus` gets `ShortcutFailed` |
 | Share sheet | Copy the link |
+| A number on the icon | The number in the window's title |
 | Secrets | Turn the feature off, with a reason the user can read |
 | Native menus | Nothing to do: kit draws its own (`kit.NativeOn` falls back by itself) |
 | `tela.OpenURL`, `tela.OpenPath` | Show the URL or path to copy |

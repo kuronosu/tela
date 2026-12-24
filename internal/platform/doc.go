@@ -826,6 +826,13 @@
 // ModCtrl ([PinchScroll]; see "Scrolling"). No type changes, so remote protocol
 // 22 carries it.
 //
+// Contract v22 (ADR-370) adds what browsers have, each an optional interface:
+// of a Desktop, [ShareDesktop] (the share sheet), [AwakeDesktop] (the screen
+// stays on), [NetworkDesktop] (whether there is a network) and [BadgeDesktop]
+// (a number on the app's icon), and of a Window, [UnsavedWindow] (changes that
+// the user did not save). The web and headless backends have them. The remote
+// protocol does not carry them: the desktop backend that gets one adds that.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set

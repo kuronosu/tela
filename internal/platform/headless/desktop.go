@@ -35,6 +35,7 @@ const (
 	ServiceLocation                       // FollowLocation (platform.Locator)
 	ServiceShare                          // Share (platform.ShareDesktop, contract v22)
 	ServiceKeepAwake                      // KeepAwake (platform.AwakeDesktop, contract v22)
+	ServiceBadge                          // SetBadge (platform.BadgeDesktop, contract v22)
 	serviceCount
 )
 
@@ -143,6 +144,7 @@ type desktopState struct {
 	lastTray      platform.TrayID
 	awake         bool // KeepAwake
 	network       networkState
+	badge         int // SetBadge
 
 	// Phase 13 (services13.go).
 	appID             string // SetAppID's

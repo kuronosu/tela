@@ -71,7 +71,8 @@
 // package performs. [MoveToTrash] moves a file where the user
 // can restore it, never deleting it, also from a goroutine. [Share] shows the
 // share sheet and [UseKeepAwake] keeps the screen on, where the system can
-// (browsers). [UseOnline] tells whether there is a network.
+// (browsers). [UseOnline] tells whether there is a network, and
+// [SetBadge] shows a number on the app's icon.
 //
 // # Location
 //

@@ -183,3 +183,22 @@ func TestNetwork(t *testing.T) {
 		t.Errorf("told %v, want offline and online", got)
 	}
 }
+
+func TestBadge(t *testing.T) {
+	b, is := fakePage(t, `window.badges = []
+		fake(navigator, "setAppBadge", async n => { badges.push(n); throw new DOMException("not installed", "InvalidStateError") })`)
+	defer global.Call("eval", `delete navigator.setAppBadge`)
+	defer b.end()
+	d, app := &b.services, platform.HandlerApp{ID: "dev.telaui.live", Name: "Live"}
+	for _, n := range []int{12, 0} {
+		if err := d.SetBadge(app, n); err != nil {
+			t.Error(err)
+		}
+	}
+	turn(b)
+	is(`badges`, "12,0")
+	global.Get("navigator").Set("setAppBadge", undef)
+	if err := d.SetBadge(app, 1); !errors.Is(err, platform.ErrUnsupported) {
+		t.Errorf("without navigator.setAppBadge: %v", err)
+	}
+}
