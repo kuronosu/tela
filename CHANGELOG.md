@@ -45,6 +45,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `web.SubmitTo` makes an `h.Form` send its fields to a `web.Mutation`, also from a page without the program or with JavaScript off; `web.MutationResult.IsSuccess` (ADR-364).
 - In a browser, a click with Ctrl (Command on a Mac) or Shift, or with the middle button, opens a link in another tab or window (ADR-360).
 - `tela.WindowState.Suspended`: the system shows nothing of the window now, as a hidden tab.
+- Package `audio` plays and records in a browser, over plain http too (ADR-366): sound starts after the first click or key, and the microphone needs https or localhost. `audio.UseMediaSession` has the browser's media controls and the media keys.
 
 ### Fixed
 
@@ -61,6 +62,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `web`: after a reload, what a mutation changed no longer comes from the browser's cache of before.
 - Pages of a server and of a static site have the fonts of `tela.FontURL`.
 - A page of a server or of a static site stays scrolled where it was when its program starts.
+- In a browser, a file written right before the page is reloaded, closed or killed is kept.
+- In a browser, tabs of one app no longer put back old versions of each other's files: the last to write a file has it.
 
 ## [0.14.17] - 2026-12-23
 
