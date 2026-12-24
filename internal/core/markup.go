@@ -205,6 +205,8 @@ type quietHooks bool
 // PageNote is a component that shows nothing and says something of the page
 // that a screen is: Markup.Components has it.
 type PageNote struct {
+	// Nested says that the table of Route is inside the screen of another.
+	Nested bool
 	// Route is what a router.Routes found.
 	Route PageRoute
 	// Redirect is the location, "/login", that the page sends to.

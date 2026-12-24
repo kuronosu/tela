@@ -439,6 +439,13 @@ func TestAddressesOfTheApp(t *testing.T) {
 			t.Errorf("%s: %d %s", path, w.Code, w.Body)
 		}
 	}
+	// What looks like a file and is none is the screen of a route that asks for
+	// it, and no other: not that of "*" or ":name".
+	for path, status := range map[string]int{"/files/report.pdf": 200, "/report.pdf": 404, "/notes/report.pdf": 200, "/favicon.ico": 404} {
+		if w := get(site, path); w.Code != status {
+			t.Errorf("%s: %d, want %d", path, w.Code, status)
+		}
+	}
 	if w := get(site, "/nowhere"); !strings.Contains(w.Body.String(), "any screen") {
 		t.Errorf("the page of no address is %s", w.Body) // its program says so
 	}

@@ -617,8 +617,10 @@ func CrossOriginIsolated() HandlerOption { return func(h *handler) { h.isolate =
 // change. A path that is no file and looks like none, such as /notes/3, is a
 // screen of the app and gets its page from [Pages], /notes/3.html,
 // /notes/3/index.html or, without them, the page that any address of the app
-// may have: 404.html, or index.html. Files and folders whose name starts with a
-// dot are not served, but for .well-known.
+// may have: 404.html, or index.html. A path that looks like a file and is none,
+// such as /files/report.pdf, is a screen too when a route that starts with a
+// word written out ("files/*") has it, and a 404 otherwise. Files and folders
+// whose name starts with a dot are not served, but for .well-known.
 //
 // An address that the app has no route for is answered with the status 404 and
 // the site's 404.html, when the site says which ones it has: what "tela build

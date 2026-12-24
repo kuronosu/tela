@@ -21,6 +21,7 @@ import (
 	"regexp"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -95,7 +96,7 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 			return
 		}
 	}
-	if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && !isHTML(name) {
+	if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && !isHTML(name) && !h.site.isScreen(name) {
 		http.NotFound(w, r) // a file that is not there, and not a screen
 		return
 	}
@@ -104,6 +105,17 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 		return
 	}
 	h.servePage(w, r, name)
+}
+
+// isScreen reports whether name, which looks like a file, is an address that a
+// route of the app asks for by a first part written out: "files/*" takes
+// files/report.pdf, when the site has no such file. ":name" or "*" at the start
+// does not, or every missing favicon.ico would be a screen.
+func (s *site) isScreen(name string) bool {
+	return slices.ContainsFunc(s.shell().routes, func(route string) bool {
+		first, _, _ := strings.Cut(strings.Trim(route, "/"), "/")
+		return first != "" && first != "*" && !strings.HasPrefix(first, ":") && webshell.Matches([]string{route}, name)
+	})
 }
 
 // hasPage reports whether name is an HTML file that is not one of the app's

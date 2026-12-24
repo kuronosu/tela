@@ -537,3 +537,29 @@ func BenchmarkPages(b *testing.B) {
 		})
 	}
 }
+
+// A table with a "*" route beside the one that takes the address does not make
+// it a page that is not there; one inside its screen does.
+func TestPagesOfTablesBeside(t *testing.T) {
+	side := router.Routes(
+		router.Route{Path: "settings", Element: P(Text("settings menu"))},
+		router.Route{Path: "*", Element: P(Text("main menu"))},
+	)
+	app := tela.App{Root: router.Router{Children: Div(
+		side,
+		router.Routes(
+			router.Route{Path: "files/*", Element: router.Routes(
+				router.Route{Path: "readme", Element: P(Text("read me"))},
+				router.Route{Path: "*", Element: P(Text("no such file"))},
+			)},
+			router.Route{Path: "docs/*", Element: P(Text("a document"))},
+			router.Route{Path: "*", Element: P(Text("Nothing here"))},
+		),
+	)}}
+	h := web.Handler(web.Pages(app))
+	for path, status := range map[string]int{"/docs/a/b": 200, "/files/readme": 200, "/files/nothing": 404, "/nowhere": 404} {
+		if w := get(h, path); w.Code != status {
+			t.Errorf("%s: %d, want %d\n%s", path, w.Code, status, brief(w.Body.String()))
+		}
+	}
+}

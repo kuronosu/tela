@@ -280,7 +280,7 @@ func (r *Renderer) write(m *core.Markup, node core.Node, cfg core.Config, mo cor
 // notes takes what the components say of the page: the table of routes, and
 // the notes (core.PageNote).
 func (p *Page) notes(components []any) {
-	table, found, missing := false, false, false
+	table, found, open, missing, inside := false, false, false, false, false
 	for _, c := range components {
 		if t, ok := c.(interface {
 			StaticPaths() []string
@@ -294,9 +294,12 @@ func (p *Page) notes(components []any) {
 		}
 		p.Redirect = cmp.Or(p.Redirect, n.Redirect)
 		// Tables beside or inside each other: one that has the address is
-		// enough.
+		// enough. A route that takes what is below it ("files/*") is enough
+		// too, unless a table inside a screen has nothing there.
 		found = found || n.Route == core.RouteFound
-		missing = missing || n.Route == core.RouteMissing
+		open = open || n.Route == core.RouteOpen
+		missing = missing || n.Route == core.RouteMissing && !n.Nested
+		inside = inside || n.Route == core.RouteMissing && n.Nested
 		if n.Has {
 			// The last one says it: that of a screen, inside those of what is
 			// around it.
@@ -307,7 +310,7 @@ func (p *Page) notes(components []any) {
 			a.NoIndex = a.NoIndex || h.NoIndex
 		}
 	}
-	p.Missing = missing && !found
+	p.Missing = !found && (inside || missing && !open)
 }
 
 // outline finds the heading and the summary of the page.
