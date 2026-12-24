@@ -12,7 +12,8 @@ import (
 // bridges' incremental views (ADR-277): a first update with a whole tree
 // of mixed roles (ignored containers, texts, text-level elements, leaves
 // whose children are presentational, text fields, tables, menus, lists,
-// live regions, aria-controls, labels, descriptions, languages), then updates as core sends them for
+// live regions, aria-controls, labels, descriptions, languages, scroll
+// containers), then updates as core sends them for
 // random insertions, removals, moves, reorders and changes of roles,
 // names, states and references: each holds the nodes that changed,
 // a parent whose children changed among them.
@@ -107,6 +108,11 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 	if s.r.IntN(6) == 0 {
 		n.Language = []string{"es", "ja", "en-GB"}[s.r.IntN(3)]
 	}
+	n.Scroll = platform.AccessScroll{}
+	if s.r.IntN(8) == 0 {
+		n.States |= platform.AccessScrollable
+		n.Scroll = platform.AccessScroll{Y: float32(s.r.IntN(200)), ViewW: 100, ViewH: 100, ContentW: 100, ContentH: 300}
+	}
 	n.LabelledBy, n.DescribedBy, n.ErrorMessage = nil, 0, 0
 	switch s.r.IntN(8) {
 	case 0:
@@ -119,6 +125,25 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 		n.DescribedBy, n.ErrorMessage = s.pick(), s.pick()
 	}
 	n.Bounds = platform.Rect{X: float32(s.r.IntN(700)), Y: float32(s.r.IntN(500)), W: float32(1 + s.r.IntN(100)), H: float32(1 + s.r.IntN(40))}
+}
+
+// tweak changes one value of element n that changes nothing else in it.
+func (s *AccessScript) tweak(n *platform.AccessNode) {
+	switch s.r.IntN(5) {
+	case 0:
+		n.Value += "'"
+	case 1:
+		n.PosInSet++
+	case 2:
+		n.SetSize++
+	case 3:
+		n.Level++
+	case 4:
+		n.Sort = []string{"", "ascending", "descending"}[s.r.IntN(3)]
+	}
+	if n.Has(platform.AccessScrollable) {
+		n.Scroll.Y++
+	}
 }
 
 // add inserts a new node at a random place of parent's children and
@@ -214,11 +239,14 @@ func (s *AccessScript) Next() platform.AccessUpdate {
 			case platform.AccessText:
 				n.Text += "+"
 			case platform.AccessElement:
-				if s.r.IntN(2) == 0 {
+				switch s.r.IntN(4) {
+				case 0, 1:
 					s.fill(n)
-				} else {
+				case 2:
 					n.Name += "'"
 					n.Bounds.X++
+				default: // one value a bridge has no other sign of
+					s.tweak(n)
 				}
 			default:
 				n.Bounds.W++

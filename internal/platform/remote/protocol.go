@@ -72,7 +72,8 @@ import (
 //     AccessActionEvent.Number and AccessNode's relations,
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
-const ProtocolVersion = 24
+//   - 25: platform contract v24 (ADR-387; access.go): AccessNode.Scroll.
+const ProtocolVersion = 25
 
 // magic opens the hello message.
 const magic = "TELA"

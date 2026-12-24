@@ -212,9 +212,8 @@ type scroller struct {
 	fling [2]axisFling
 	// soff is the offset of the last paint, snapped to device pixels.
 	soff gfx.Point
-	// semScroll is the scrollable state the semantics tree was told of
-	// (semScrollable).
-	semScroll bool
+	// semExt is what the semantics tree was told of (semScrollable).
+	semExt semExtents
 	// Layers (layer.go). chunked reports a content layer: the content can
 	// move (it overflows, or the offset is not zero). interest is the
 	// part of the content recorded in it (u coordinates), recGen the

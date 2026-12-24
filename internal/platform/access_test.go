@@ -20,6 +20,7 @@ func fullNode() AccessNode {
 		Live: "polite", LiveRoot: 7, Controls: 8, ActiveDescendant: 9,
 		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,
 		Selection: AccessSelection{Anchor: 1, Focus: 2}, HasSelection: true,
+		Scroll:   AccessScroll{Y: 40, ViewW: 100, ViewH: 50, ContentW: 100, ContentH: 200},
 		Layout:   FixedAccessText([]AccessLine{{End: 1}}, [][]AccessChar{{{End: 1}}}),
 		Style:    &AccessTextStyle{Family: "Inter", Size: 16},
 		Bounds:   Rect{X: 1, Y: 2, W: 3, H: 4},
@@ -130,6 +131,7 @@ func TestCheckAccessUpdate(t *testing.T) {
 		{"toggle", "invalid toggle", func(u *AccessUpdate) { u.Nodes[1].Checked = 7 }},
 		{"utf-8", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].Name = "\xff" }},
 		{"NaN", "must be finite", func(u *AccessUpdate) { u.Nodes[1].Bounds.X = float32(math.NaN()) }},
+		{"scroll", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Scroll.Y = float32(math.Inf(1)) }},
 		{"negative", "negative size", func(u *AccessUpdate) { u.Nodes[1].Bounds.W = -1 }},
 		{"child 0", "child with ID 0", func(u *AccessUpdate) { u.Nodes[0].Children = []AccessID{0} }},
 		{"label 0", "labelled by a node with ID 0", func(u *AccessUpdate) { u.Nodes[1].LabelledBy = []AccessID{3, 0} }},
@@ -236,5 +238,29 @@ func TestAccessTreeLanguage(t *testing.T) {
 		if got := tr.Language(id); got != want {
 			t.Errorf("node %d: %q, want %q", id, got, want)
 		}
+	}
+}
+
+func TestAccessScroll(t *testing.T) {
+	s := AccessScroll{Y: 30, ViewW: 100, ViewH: 50, ContentW: 100, ContentH: 200}
+	if x, y := s.Scrolls(); x || !y {
+		t.Errorf("Scrolls = %v, %v", x, y)
+	}
+	if x, y := s.Percent(); x != -1 || y != 20 {
+		t.Errorf("Percent = %v, %v, want -1, 20", x, y)
+	}
+	if x, y := s.ViewPercent(); x != 100 || y != 25 {
+		t.Errorf("ViewPercent = %v, %v, want 100, 25", x, y)
+	}
+	for _, c := range []struct {
+		x, y   float64
+		dx, dy float32
+	}{{-1, 50, 0, 45}, {50, -1, 0, 0}, {0, 0, 0, -30}, {0, 250, 0, 120}, {math.NaN(), math.NaN(), 0, 0}} {
+		if dx, dy := s.By(c.x, c.y); dx != c.dx || dy != c.dy {
+			t.Errorf("By(%v, %v) = %v, %v, want %v, %v", c.x, c.y, dx, dy, c.dx, c.dy)
+		}
+	}
+	if x, y := (AccessScroll{}).Percent(); x != -1 || y != -1 {
+		t.Errorf("a node that does not scroll: %v, %v", x, y)
 	}
 }

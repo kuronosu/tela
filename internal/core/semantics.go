@@ -486,11 +486,21 @@ func (t *Tree) semStates(el *Element, n *semantics.Node, inh semInherit) semInhe
 		n.States |= semantics.StateFocusable
 		n.Actions |= semantics.ActionFocus
 	}
-	if s := el.box.scr; s != nil && !ci.none && (s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
-		n.States |= semantics.StateScrollable
-		n.Actions |= semantics.ActionScroll
+	if s := el.box.scr; !ci.none {
+		semScroll(s, n)
 	}
 	return ci
+}
+
+// semScroll sets the scrollable state of node n, whose scroll container is s
+// (nil for none), and where it is scrolled to.
+func semScroll(s *scroller, n *semantics.Node) {
+	if !s.scrolls() {
+		return
+	}
+	n.States |= semantics.StateScrollable
+	n.Actions |= semantics.ActionScroll
+	n.Scroll = s.access()
 }
 
 // semAriaFields sets the fields of node n that come from the ARIA props of
@@ -1745,7 +1755,7 @@ func (t *Tree) ScrollNodeBy(id semantics.NodeID, dx, dy float32) error {
 	} else if el.kind == elemPrimitive {
 		s = el.box.scr
 	}
-	if s == nil || !(s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
+	if !s.scrolls() {
 		return fmt.Errorf("%w: %s does not scroll", ErrNoAction, t.describe(el))
 	}
 	t.scriptedRequest(scrollReq{s: s, p: s.flip(gfx.Point{X: dx, Y: dy}), by: true})

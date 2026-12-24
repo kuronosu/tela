@@ -293,6 +293,9 @@ type Node struct {
 	// boundaries separate words when texts are concatenated (names,
 	// snapshots).
 	Inline bool
+	// Scroll is where a StateScrollable element (or the root) is scrolled
+	// to, zero for any other node. Aria snapshots do not print it.
+	Scroll platform.AccessScroll
 	// Bounds is the border box in window coordinates (logical pixels),
 	// with transforms and scroll offsets applied: the bounding rectangle
 	// of the transformed box. For an inline element or a text, it bounds

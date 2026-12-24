@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/semantics"
 	"github.com/kuronosu/tela/internal/style"
 )
@@ -170,16 +171,50 @@ func (t *Tree) semPainted(bx *Box, old *style.ComputedStyle) {
 }
 
 // semScrollable notes the extents or axes of scroll container s: its
-// node's scrollable state follows them.
+// node's scrollable state and extents follow them (its offset marks the node
+// with its content, painter.offset).
 func (t *Tree) semScrollable(s *scroller) {
-	on := s.userX && s.max.X > 0 || s.userY && s.max.Y > 0
-	if on == s.semScroll {
+	var now semExtents
+	if s.scrolls() {
+		now = semExtents{s.userX, s.userY, s.rtl, s.max, s.client}
+	}
+	if now == s.semExt {
 		return
 	}
-	s.semScroll = on
+	s.semExt = now
 	if el := s.box.el; el != nil {
 		t.semMark(el, semSelf)
 	}
+}
+
+// semExtents is what the semantics of a scroll container take from it but its
+// offset; zero while it does not scroll.
+type semExtents struct {
+	userX, userY, rtl bool
+	max               gfx.Point
+	client            gfx.Size
+}
+
+// scrolls reports whether the user can scroll s (nil for no container) and
+// its content overflows.
+func (s *scroller) scrolls() bool {
+	return s != nil && (s.userX && s.max.X > 0 || s.userY && s.max.Y > 0)
+}
+
+// access returns where s was scrolled to by the last paint.
+func (s *scroller) access() platform.AccessScroll {
+	a := platform.AccessScroll{ViewW: s.client.W, ViewH: s.client.H, ContentW: s.client.W, ContentH: s.client.H}
+	if s.userX && s.max.X > 0 {
+		x := s.soff.X
+		if s.rtl {
+			x += s.max.X // from the right edge of the content: to the left one
+		}
+		a.X, a.ContentW = min(max(x, 0), s.max.X), s.client.W+s.max.X
+	}
+	if s.userY && s.max.Y > 0 {
+		a.Y, a.ContentH = min(max(s.soff.Y, 0), s.max.Y), s.client.H+s.max.Y
+	}
+	return a
 }
 
 // semLabelsChanged notes a change of the IDs or of a Label's For: the
@@ -278,10 +313,7 @@ func (t *Tree) semPass() {
 	if t.root != nil && t.rootBox.cs != nil {
 		root.ID = t.semID(t.root)
 		root.Bounds = gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
-		if sc := t.rootBox.scr; sc != nil && (sc.userX && sc.max.X > 0 || sc.userY && sc.max.Y > 0) {
-			root.States |= semantics.StateScrollable
-			root.Actions |= semantics.ActionScroll
-		}
+		semScroll(t.rootBox.scr, root)
 		force := t.root.sem.flags&semGeom != 0 || !s.reuse
 		sticky := false
 		root.Language = t.rootBox.cs.Text.Language
@@ -457,7 +489,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Orientation != b.Orientation || a.AutoComplete != b.AutoComplete ||
 		a.Controls != b.Controls || a.ActiveDescendant != b.ActiveDescendant ||
 		a.DescribedBy != b.DescribedBy || a.ErrorMessage != b.ErrorMessage || !slices.Equal(a.LabelledBy, b.LabelledBy) ||
-		a.Language != b.Language || a.Inline != b.Inline || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
+		a.Language != b.Language || a.Inline != b.Inline || a.Scroll != b.Scroll || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
 		return false
 	}
 	if (a.Selection == nil) != (b.Selection == nil) || a.Selection != nil && *a.Selection != *b.Selection {

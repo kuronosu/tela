@@ -404,6 +404,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		ErrorMessage:     platform.AccessID(n.ErrorMessage),
 		Layout:           n.Layout,
 		Style:            n.Style,
+		Scroll:           n.Scroll,
 		Bounds:           accessRect(n.Bounds),
 	}
 	for _, id := range n.LabelledBy {

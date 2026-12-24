@@ -248,6 +248,65 @@ type AccessSelection struct {
 	Anchor, Focus int
 }
 
+// AccessScroll is how far a scroll container is scrolled and how much there
+// is (contract v24, ADR-387), in logical pixels: the box the content shows
+// through, ViewW by ViewH, is at X, Y of the content, which is ContentW by
+// ContentH. X counts from the left edge of the content and Y from its top,
+// in a right-to-left container too. In an axis the user cannot scroll the
+// content is as large as the view and the offset 0.
+//
+//   - UIA's ScrollPattern: HorizontallyScrollable and VerticallyScrollable
+//     (Scrolls), the scroll percents (Percent) and the view sizes
+//     (ViewPercent). SetScrollPercent is an AccessActionScrollBy of the
+//     difference (By).
+//   - AT-SPI and NSAccessibility have no offset of a container: a scroll
+//     bar's value is Percent()/100, and AXVisibleChildren are the children
+//     whose Bounds meet the container's.
+type AccessScroll struct {
+	X, Y               float32
+	ViewW, ViewH       float32
+	ContentW, ContentH float32
+}
+
+// Scrolls reports whether the content is larger than the view in each axis.
+func (s AccessScroll) Scrolls() (x, y bool) { return s.ContentW > s.ViewW, s.ContentH > s.ViewH }
+
+// Percent returns the offsets from 0 to 100, -1 in an axis that does not
+// scroll (UIA_ScrollPatternNoScroll).
+func (s AccessScroll) Percent() (x, y float64) {
+	p := func(at, view, content float32) float64 {
+		if content <= view {
+			return -1
+		}
+		return min(max(100*float64(at)/float64(content-view), 0), 100)
+	}
+	return p(s.X, s.ViewW, s.ContentW), p(s.Y, s.ViewH, s.ContentH)
+}
+
+// ViewPercent returns how much of the content shows in each axis, up to 100.
+func (s AccessScroll) ViewPercent() (x, y float64) {
+	p := func(view, content float32) float64 {
+		if content <= view {
+			return 100
+		}
+		return 100 * float64(view) / float64(content)
+	}
+	return p(s.ViewW, s.ContentW), p(s.ViewH, s.ContentH)
+}
+
+// By returns the DX and DY of the AccessActionScrollBy that scrolls to the
+// percents x and y; a negative one (UIA_ScrollPatternNoScroll), or that of an
+// axis that does not scroll, leaves its axis where it is.
+func (s AccessScroll) By(x, y float64) (dx, dy float32) {
+	d := func(p float64, at, view, content float32) float32 {
+		if !(p >= 0) || content <= view {
+			return 0
+		}
+		return float32(min(p, 100)/100*float64(content-view)) - at
+	}
+	return d(x, s.X, s.ViewW, s.ContentW), d(y, s.Y, s.ViewH, s.ContentH)
+}
+
 // AccessNode is one node of a window's accessibility tree, flat data
 // derived from semantics.Node (internal/semantics documents each value).
 // Strings are empty and numbers 0 when unset.
@@ -348,6 +407,9 @@ type AccessNode struct {
 	Layout *AccessTextLayout
 	// Style is how that text is written, nil when Layout is.
 	Style *AccessTextStyle
+	// Scroll is where an AccessScrollable node is scrolled to, zero for any
+	// other. Its content's Bounds follow it.
+	Scroll AccessScroll
 	// Bounds is the node's rectangle in logical pixels, window
 	// coordinates (the content area's top-left is the origin), with
 	// scrolling and transforms applied: the bounding box of what it shows.
@@ -399,7 +461,7 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
 		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
-		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
+		n.Scroll == o.Scroll && n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
 		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
 }
 
@@ -421,6 +483,33 @@ type Announcement struct {
 
 // AccessUpdate is one change of a window's accessibility tree, given to
 // [Window.SetAccessibility].
+//
+// # What changed in a node
+//
+// A node comes whole, and nothing says which of its fields changed: the
+// bridge compares it with the node of the same ID in the tree before the
+// update, which [AccessTree.Apply] leaves as it was. A node that the update
+// did not name keeps its *AccessNode, and its fields. A client caches the
+// attributes it reads, so a bridge tells it of each one that changed, also
+// when it is the only one:
+//
+//   - Value and Range: aria-valuetext may change while Range.Now stays, and
+//     the other way around.
+//   - PosInSet, SetSize and Level: an item that comes or goes sends the
+//     others of its set, numbered again.
+//   - Sort, Current, KeyShortcuts, HasPopup, Orientation, AutoComplete,
+//     Placeholder, URL, Live and LiveRoot, Language, RowCount and RowIndex.
+//   - Role, Name, Description, States, Checked, Pressed, Selected, Expanded and
+//     Actions; LabelledBy, DescribedBy, ErrorMessage, Controls and
+//     ActiveDescendant; Selection, Layout, Style, Scroll and Bounds.
+//
+// AT-SPI has a signal for some of them (PropertyChange, StateChanged) and
+// object:attributes-changed for the rest, which clears the cache of libatspi;
+// UIA raises the property's changed event, or AriaProperties'.
+//
+// What a node says of others changes without them in the update: the language
+// of what is below it ([AccessTree.Language]) and the reverse of its relations
+// (what it labels, describes or explains).
 type AccessUpdate struct {
 	// Nodes are the nodes that are new or changed since the previous
 	// update, in no required order (core sends them parents first). The
@@ -507,10 +596,11 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			}
 		}
 		b := n.Bounds
-		for _, v := range [4]float32{b.X, b.Y, b.W, b.H} {
-			if v != v || math.IsInf(float64(v), 0) {
-				panicf("platform: SetAccessibility: node %d has the bounds %v; coordinates must be finite", n.ID, b)
-			}
+		if !finite(b.X, b.Y, b.W, b.H) {
+			panicf("platform: SetAccessibility: node %d has the bounds %v; coordinates must be finite", n.ID, b)
+		}
+		if s := n.Scroll; !finite(s.X, s.Y, s.ViewW, s.ViewH, s.ContentW, s.ContentH) {
+			panicf("platform: SetAccessibility: node %d has the scroll %+v; it must be finite", n.ID, s)
 		}
 		if b.W < 0 || b.H < 0 {
 			panicf("platform: SetAccessibility: node %d has the bounds %v with a negative size", n.ID, b)
@@ -532,6 +622,15 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			panicf("platform: SetAccessibility: announcement %d is not valid UTF-8", i)
 		}
 	}
+}
+
+func finite(vs ...float32) bool {
+	for _, v := range vs {
+		if v != v || math.IsInf(float64(v), 0) {
+			return false
+		}
+	}
+	return true
 }
 
 // CheckAccessActionEvent returns why e could not come from a bridge, or

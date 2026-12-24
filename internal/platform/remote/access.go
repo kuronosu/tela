@@ -214,6 +214,9 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 		e.nrgba(s.Color)
 		e.nrgba(s.Background)
 	}
+	for _, v := range [...]float32{n.Scroll.X, n.Scroll.Y, n.Scroll.ViewW, n.Scroll.ViewH, n.Scroll.ContentW, n.Scroll.ContentH} {
+		e.f32(v)
+	}
 	e.rect(n.Bounds)
 	e.accessIDs(n.Children)
 }
@@ -300,6 +303,9 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 	if d.boolean() {
 		n.Style = &platform.AccessTextStyle{Family: d.str(), Size: d.f32(), Weight: int(d.i64()),
 			Italic: d.boolean(), Underline: d.boolean(), Strikethrough: d.boolean(), Color: d.nrgba(), Background: d.nrgba()}
+	}
+	for _, v := range [...]*float32{&n.Scroll.X, &n.Scroll.Y, &n.Scroll.ViewW, &n.Scroll.ViewH, &n.Scroll.ContentW, &n.Scroll.ContentH} {
+		*v = d.f32()
 	}
 	n.Bounds = d.rect()
 	n.Children = d.accessIDs("accessibility children")

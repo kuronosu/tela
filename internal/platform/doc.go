@@ -841,6 +841,9 @@
 // an [AccessNode]; AccessUpdate.Selection, the text selected outside fields;
 // and [AccessWords], the words of any text. Remote protocol 24 carries it.
 //
+// Contract v24 (ADR-387) goes on: where a scroll container is
+// ([AccessScroll]). Remote protocol 25 carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set

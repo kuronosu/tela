@@ -37,7 +37,8 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 			Level: 2, PosInSet: 3, SetSize: -1, RowCount: 7, RowIndex: 2, Sort: "ascending", Current: "page", HasPopup: "menu",
 			Orientation: "vertical", AutoComplete: "both", Live: "assertive", LiveRoot: 3, Controls: 9, ActiveDescendant: 10,
 			LabelledBy: []platform.AccessID{4, 5}, DescribedBy: 6, ErrorMessage: 7,
-			Selection: platform.AccessSelection{Anchor: 4, Focus: 1}, HasSelection: true, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20}},
+			Selection: platform.AccessSelection{Anchor: 4, Focus: 1}, HasSelection: true,
+			Scroll: platform.AccessScroll{X: 1, Y: 2, ViewW: 3, ViewH: 4, ContentW: 5, ContentH: 6}, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20}},
 	}, Announcements: []platform.Announcement{{Text: "Saved", Assertive: true}, {Text: "Polite"}}}
 	if got := trip(full); !reflect.DeepEqual(got, full) {
 		t.Errorf("round trip\n got %+v\nwant %+v", got, full)
