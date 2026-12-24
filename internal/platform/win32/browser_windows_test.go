@@ -281,3 +281,54 @@ func TestSetBadge(t *testing.T) {
 	procSendMessageW.Call(later.hwnd, uintptr(b.desk.badgeMessage), 0, 0)
 	sent("a button without a number", nil)
 }
+
+// TestUnsaved asks a window whether the session may end, as Windows does, and
+// reads the reason back from Windows.
+func TestUnsaved(t *testing.T) {
+	b := serviceBackend(t)
+	pw, err := b.NewWindow(platform.WindowOptions{Title: "tela unsaved", Size: platform.Size{W: 200, H: 100}, Hidden: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := pw.(*Window)
+	hwnd := w.hwnd
+	query := user32.NewProc("ShutdownBlockReasonQuery")
+	if !available(query) {
+		t.Log("the reasons are not read: this user32 has no ShutdownBlockReasonQuery (Wine 9)")
+		if !inWine() {
+			t.Error("which Windows has")
+		}
+	}
+	check := func(what string, mayEnd uintptr, reason string) {
+		t.Helper()
+		const logoff = 0x80000000 // ENDSESSION_LOGOFF
+		if r, _, _ := procSendMessageW.Call(hwnd, wmQueryEndSession, 0, logoff); r != mayEnd {
+			t.Errorf("%s: WM_QUERYENDSESSION answers %d, want %d", what, r, mayEnd)
+		}
+		if !available(query) {
+			return
+		}
+		var buf [256]uint16
+		n := uint32(len(buf))
+		r, _, _ := query.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n)))
+		got := ""
+		if r != 0 {
+			got = windows.UTF16ToString(buf[:])
+		}
+		if got != reason {
+			t.Errorf("%s: the reason is %q, want %q", what, got, reason)
+		}
+	}
+	check("a new window", 1, "")
+	w.SetUnsaved(true)
+	check("unsaved", 0, "There are unsaved changes")
+	w.SetUnsaved(false)
+	check("saved", 1, "")
+	b.Desktop().SetStrings(platform.Strings{platform.StringUnsavedReason: "Hay cambios sin guardar — ñ"})
+	w.SetUnsaved(true)
+	w.SetUnsaved(true)
+	check("translated", 0, "Hay cambios sin guardar — ñ")
+	w.Close()
+	w.SetUnsaved(false)
+	w.SetUnsaved(true) // nothing, as there is no window
+}

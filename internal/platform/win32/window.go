@@ -61,6 +61,7 @@ type Window struct {
 	parent      *Window
 	blockers    int             // visible modal children: disabled while > 0
 	blocking    bool            // this modal window disables its parent
+	unsaved     bool            // it holds the end of the session (unsaved_windows.go)
 	fs          *fullscreenSave // non-nil while fullscreen
 	pos         image.Point     // content origin of the normal placement
 	onTop       bool

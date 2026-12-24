@@ -684,7 +684,8 @@
 //     IP Helper API, whose changes come on a thread of Windows' and reach
 //     the UI thread through a private message (network_windows.go); the
 //     number on the task bar buttons, a picture that a goroutine gives to
-//     Explorer, again when a button is made (badge_windows.go).
+//     Explorer, again when a button is made (badge_windows.go); a logout
+//     held while a window has unsaved changes (unsaved_windows.go).
 //
 // # Accessibility
 //

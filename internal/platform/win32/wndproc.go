@@ -153,6 +153,10 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 		// The app decides: it answers with Window.Close.
 		w.b.enqueue(w, platform.CloseRequestedEvent{})
 		return 0
+	case wmQueryEndSession:
+		if w.unsaved {
+			return 0 // no (unsaved_windows.go)
+		}
 
 	case wmDestroy:
 		// Windows destroys the window on its own (Close unregisters it
