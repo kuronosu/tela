@@ -4,10 +4,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
+	"github.com/kuronosu/tela/internal/style"
 )
 
 // Windows without frames (paused.go, ADR-185).
@@ -419,5 +421,130 @@ func TestEmptyConfigureKeepsViewport(t *testing.T) {
 	x.h.HandleEvent(main, platform.ConfigureEvent{Metrics: platform.Metrics{Scale: 1}})
 	if v := x.h.Tree().Viewport(); v != (gfx.Size{W: 400, H: 300}) {
 		t.Errorf("viewport %v after an empty configure, want 400x300", v)
+	}
+}
+
+// runTimers plays the timer of the host until the clock is at end: it wakes the
+// loop once each time that armTimer arms it.
+func (x *winHarness) runTimers(end time.Duration) {
+	x.t.Helper()
+	last := time.Duration(-1)
+	for range 1000 {
+		at, ok := x.h.TimerArmed()
+		if !ok || at == last || at > end {
+			return // none, or one that has fired
+		}
+		last = at
+		x.b.Advance(max(at-x.b.Now(), 0))
+		x.b.Wake()
+		x.b.Drain(x.h)
+	}
+	x.t.Fatal("the timer does not stop waking the loop")
+}
+
+// TestPausedWindowTimers: what waits for a frame that a window without frames
+// does not get (the rest of a picture, the fade of the scrollbars) does not keep
+// the timers of the app from running, nor the loop awake.
+func TestPausedWindowTimers(t *testing.T) {
+	const ticks = 10
+	pauses := []struct {
+		name string
+		do   func(*winHarness, WindowHandle)
+	}{
+		{"minimized", func(_ *winHarness, w WindowHandle) { w.Minimize() }},
+		{"suspended", func(x *winHarness, _ WindowHandle) { x.windows()[0].Suspend(true) }},
+		{"hidden", func(_ *winHarness, w WindowHandle) { w.Hide() }},
+	}
+	for _, pause := range pauses {
+		for _, c := range []struct {
+			name, class string
+			// scroll the box, not scale it; build: the interval scales it.
+			scroll, build bool
+		}{
+			{name: "a box that is scaled"},
+			{name: "a picture", class: "will-change-transform"},
+			{name: "a picture made without frames", class: "will-change-transform", build: true},
+			{name: "scrollbars", scroll: true},
+		} {
+			t.Run(pause.name+"/"+c.name, func(t *testing.T) {
+				var w WindowHandle
+				var zoom *Value[float32]
+				n := 0
+				x := newWinHarness(t, Options{Window: WindowSpec{Title: "Main"}, Root: Component(func() Node {
+					w = UseWindow()
+					zoom = UseValue(float32(1))
+					by, set := UseState(float32(1))
+					UseInterval(time.Second, func() {
+						n++
+						if c.build {
+							set.Set(1 + float32(n)/20)
+						}
+					})
+					return div(Class("w-40 h-20 overflow-auto bg-red-500 "+c.class),
+						Style(style.ScaleFn(func() (float32, float32) { z := zoom.Get() * by; return z, z })),
+						div(Class("h-[400px]"), Text("Radar")))
+				})})
+				for i := range 5 {
+					if c.scroll {
+						x.windows()[0].Inject(platform.ScrollEvent{Pos: platform.Point{X: 20, Y: 20}, Delta: platform.Point{Y: 5}, Time: x.b.Now()})
+					} else {
+						zoom.Set(1 + float32(i+1)/10)
+					}
+					x.b.Advance(x.b.FrameInterval())
+					x.b.Drain(x.h)
+				}
+				tr := x.h.Tree()
+				if got := tr.hasPictures(); got != (c.class != "") {
+					t.Fatalf("pictures: %v", got)
+				}
+				if _, ok := tr.scrollDeadline(); ok != c.scroll {
+					t.Fatalf("scrollbars that wait to fade: %v", ok)
+				}
+				pause.do(x, w)
+				x.b.Drain(x.h)
+				if tr.hasPictures() {
+					t.Error("the pictures stay")
+				}
+				x.runTimers(ticks*time.Second + time.Second/2)
+				if n != ticks {
+					t.Errorf("the interval ran %d times in %v, want %d", n, x.b.Now(), ticks)
+				}
+				if tr.hasPictures() {
+					t.Error("a commit without frames left pictures")
+				}
+				x.windows()[0].Suspend(false)
+				w.Show()
+				w.Focus()
+				x.drain()
+				expectFullRender(t, x.windows()[0], tr)
+			})
+		}
+	}
+}
+
+// TestTimerFiredEarly: a timer that wakes the loop before its deadline, by the
+// backend's clock, is armed again.
+func TestTimerFiredEarly(t *testing.T) {
+	x := newWinHarness(t, Options{Window: WindowSpec{Title: "Main"}, Root: Component(func() Node {
+		UseInterval(time.Hour, func() {})
+		return div()
+	})})
+	x.h.timerMu.Lock()
+	timer, at := x.h.timer, x.h.timerAt
+	x.h.timerMu.Unlock()
+	if timer == nil {
+		t.Fatal("no timer")
+	}
+	timer.Reset(0)
+	for end := time.Now().Add(10 * time.Second); !x.b.Pending(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the timer did not fire")
+		}
+	}
+	x.b.Drain(x.h)
+	x.h.timerMu.Lock()
+	defer x.h.timerMu.Unlock()
+	if x.h.timer == nil || x.h.timer == timer || x.h.timerAt != at {
+		t.Errorf("the timer is not armed again for %v", at)
 	}
 }

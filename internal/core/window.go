@@ -252,6 +252,10 @@ type winView struct {
 	// trimmed (Tree.TrimRaster), RasterSettle after a frame that left
 	// nothing pending, and cancelled by the next frame; 0 for none.
 	rasterTrimAt time.Duration
+	// past is the time of the last tick when a deadline of the tree that had
+	// come still stands after it, for a frame to end it (a fade of the
+	// scrollbars, a picture's rest), else 0 (nextDeadline).
+	past time.Duration
 	// cursor is the cursor last set on the window; imeField the text
 	// field whose state the window's text input has (Tree.TextInput).
 	cursor   platform.Cursor

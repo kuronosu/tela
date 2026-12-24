@@ -135,8 +135,19 @@ func (h *Host) commitView(v *winView, now time.Duration) {
 		v.stale = true
 		v.win.RequestFrame() // delivered once the window shows
 	}
+	t.dropPictures() // no frame shows them
 	t.FlushEffects()
 	v.committed = true
+}
+
+// dropPausedPictures gives up the pictures (picture.go) of the windows that
+// get no frames now: the frame that shows one again is drawn without them.
+func (h *Host) dropPausedPictures() {
+	for _, v := range h.views {
+		if v.paused() {
+			v.tree.dropPictures()
+		}
+	}
 }
 
 // PausedWork reports whether a window that gets no frames (hidden,

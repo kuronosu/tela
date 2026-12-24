@@ -717,9 +717,12 @@ func (t *Tree) drag(ps *pointerState, el *Element, k eventKind, u gesture.DragUp
 // waiting to fade, a caret waiting to blink, a UseInterval due, the
 // delay of a drag's autoscroll (fielddnd.go). ok is
 // false when nothing waits: an idle app arms no timer.
-func (t *Tree) NextDeadline() (at time.Duration, ok bool) {
-	at, ok = t.NextWaitDeadline()
-	if c, has := t.caretDeadline(); has && (!ok || c < at) {
+func (t *Tree) NextDeadline() (at time.Duration, ok bool) { return t.nextDeadline(0) }
+
+// nextDeadline is NextDeadline of the deadlines after past, 0 for all.
+func (t *Tree) nextDeadline(past time.Duration) (at time.Duration, ok bool) {
+	at, ok = t.nextWaitDeadline(past)
+	if c, has := t.caretDeadline(); has && (past == 0 || c > past) && (!ok || c < at) {
 		at, ok = c, true
 	}
 	return at, ok
@@ -731,20 +734,19 @@ func (t *Tree) NextDeadline() (at time.Duration, ok bool) {
 // state a test waits for, and a wait that moved the clock to it would
 // leave the caret in a phase that depends on how many tries failed, so on
 // the machine's speed.
-func (t *Tree) NextWaitDeadline() (at time.Duration, ok bool) {
-	at, ok = t.in.arena.NextDeadline()
-	if s, has := t.scrollDeadline(); has && (!ok || s < at) {
-		at, ok = s, true
+func (t *Tree) NextWaitDeadline() (at time.Duration, ok bool) { return t.nextWaitDeadline(0) }
+
+func (t *Tree) nextWaitDeadline(past time.Duration) (at time.Duration, ok bool) {
+	next := func(d time.Duration, has bool) {
+		if has && (past == 0 || d > past) && (!ok || d < at) {
+			at, ok = d, true
+		}
 	}
-	if c, has := t.intervalDeadline(); has && (!ok || c < at) {
-		at, ok = c, true
-	}
-	if c, has := t.dragAutoscrollDeadline(); has && (!ok || c < at) {
-		at, ok = c, true
-	}
-	if c, has := t.PictureDeadline(); has && (!ok || c < at) {
-		at, ok = c, true
-	}
+	next(t.in.arena.NextDeadline())
+	next(t.scrollDeadline())
+	next(t.intervalDeadline())
+	next(t.dragAutoscrollDeadline())
+	next(t.PictureDeadline())
 	return at, ok
 }
 

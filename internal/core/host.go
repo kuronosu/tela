@@ -296,6 +296,8 @@ type Host struct {
 	timerMu sync.Mutex
 	timer   *time.Timer
 	timerAt time.Duration
+	// timerFired: the timer woke the loop already.
+	timerFired bool
 }
 
 // NewHost creates the main window on backend b and mounts opts.Root in a
@@ -457,6 +459,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		v.syncCanvas() // a Transparent window the OS shows opaque, or again with alpha
 		v.syncState()
 		h.syncTexturesOn()
+		h.dropPausedPictures()
 	case platform.FrameEvent:
 		// The state of a new window comes before its first frame, if
 		// it comes at all (an OS that refused to maximize sends none).
@@ -614,9 +617,13 @@ func inputEvent(e platform.Event) bool {
 func (h *Host) tick(now time.Duration) {
 	for i := 0; i < len(h.views); i++ {
 		v := h.views[i]
+		v.past = 0
 		if at, ok := v.tree.NextDeadline(); ok && at <= now {
 			v.tree.TickGestures(now)
 			h.updateCursor(v)
+			if at, ok := v.tree.NextDeadline(); ok && at <= now {
+				v.past = now
+			}
 		}
 		if v.fbTrimAt != 0 && v.fbTrimAt <= now {
 			v.trimFramebuffer()
@@ -633,13 +640,15 @@ func (h *Host) tick(now time.Duration) {
 // nextDeadline returns the earliest deadline of the windows' trees, of
 // the trims of their framebuffers (trimFramebuffer) and renderers
 // (Tree.TrimRaster; the GPU renderer's, gpuhost.go), and of the commits
-// that windows without frames wait for (paused.go).
+// that windows without frames wait for (paused.go). A deadline that came and
+// still stands waits for a frame (winView.past): it does not hide the later
+// ones, since a window without frames may keep it for hours.
 func (h *Host) nextDeadline() (at time.Duration, ok bool) {
 	if d := h.gpuTrimAt(); d != 0 {
 		at, ok = d, true
 	}
 	for _, v := range h.views {
-		if d, has := v.tree.NextDeadline(); has && (!ok || d < at) {
+		if d, has := v.tree.nextDeadline(v.past); has && (!ok || d < at) {
 			at, ok = d, true
 		}
 		if d := v.fbTrimAt; d != 0 && (!ok || d < at) {
@@ -674,14 +683,22 @@ func (h *Host) armTimer() {
 		}
 		return
 	}
-	if h.timer != nil && h.timerAt == at {
+	if h.timer != nil && h.timerAt == at && !h.timerFired {
 		return
 	}
 	if h.timer != nil {
 		h.timer.Stop()
 	}
-	h.timerAt = at
-	h.timer = time.AfterFunc(max(at-h.backend.Now(), 0), h.backend.Wake)
+	var timer *time.Timer
+	timer = time.AfterFunc(max(at-h.backend.Now(), 0), func() {
+		h.timerMu.Lock()
+		if h.timer == timer {
+			h.timerFired = true
+		}
+		h.timerMu.Unlock()
+		h.backend.Wake()
+	})
+	h.timer, h.timerAt, h.timerFired = timer, at, false
 }
 
 // stopTimer stops the gesture timer.
