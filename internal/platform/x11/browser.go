@@ -23,3 +23,10 @@ func (d desktop) Online() bool { return d.b.desktop.Online() }
 func (d desktop) WatchNetwork(f func(online bool)) (stop func()) {
 	return d.b.desktop.WatchNetwork(f)
 }
+
+var _ platform.BadgeDesktop = desktop{}
+
+// SetBadge: see platform.BadgeDesktop.
+func (d desktop) SetBadge(app platform.HandlerApp, n int) error {
+	return d.b.desktop.SetBadge(app, n)
+}

@@ -4,14 +4,15 @@ package platform
 // v22, ADR-370). It is optional: a Desktop that does not implement it shows none,
 // and one that does may answer [ErrUnsupported] still.
 //
-// The web backend has navigator.setAppBadge. macOS has NSDockTile's badgeLabel;
-// Windows ITaskbarList3::SetOverlayIcon, a picture of the number for each window,
-// and for a packaged app the BadgeUpdateManager; Linux the signal
-// com.canonical.Unity.LauncherEntry.Update, for the app's desktop entry, which
-// KDE's task manager and docks show and GNOME does not.
+// The web backend has navigator.setAppBadge, and Linux the signal
+// com.canonical.Unity.LauncherEntry.Update for the app's desktop entry, which
+// KDE's task manager and docks show and GNOME does not (ADR-375). macOS has
+// NSDockTile's badgeLabel; Windows ITaskbarList3::SetOverlayIcon, a picture of the
+// number for each window, and for a packaged app the BadgeUpdateManager.
 type BadgeDesktop interface {
 	// SetBadge shows n on the icon of app, and nothing for 0. n is not
-	// negative. UI thread.
+	// negative. It is nil where nobody can tell whether the number is seen.
+	// UI thread.
 	SetBadge(app HandlerApp, n int) error
 }
 
