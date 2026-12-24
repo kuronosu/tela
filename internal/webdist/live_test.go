@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -212,6 +213,56 @@ func TestLiveOfflineDeploy(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestLiveOfflineStaticDeploy installs the worker of a site without a program
+// while the host still has a page of the build before: nothing is kept until
+// the pages are all of one build. The same content gives the same files.
+func TestLiveOfflineStaticDeploy(t *testing.T) {
+	live(t)
+	write := func(words string) string {
+		dir := t.TempDir()
+		site := Site{Title: "Pages", Offline: true, Screens: []Screen{{Path: "/", Body: "<p>home</p>"}, {Path: "/about", Head: `<base href="../">`, Body: "<p>" + words + "</p>"}}}
+		if _, err := site.Write(dir, nil, ""); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	former, dir := write("former"), write("now")
+	for _, name := range []string{PageName, WorkerName, "about/index.html"} {
+		a, errA := os.ReadFile(filepath.Join(dir, name))
+		b, errB := os.ReadFile(filepath.Join(write("now"), name))
+		if errA != nil || errB != nil || !slices.Equal(a, b) {
+			t.Errorf("%s is another one for the same content (%v, %v)", name, errA, errB)
+		}
+	}
+	var done atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/about") && !done.Load() {
+			Files(former).ServeHTTP(w, r)
+			return
+		}
+		Files(dir).ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	p := chromium.Launch(t, chromium.Options{})
+	const kept = `navigator.serviceWorker.register("tela-sw.js").then((r) => new Promise((ok) => {
+		const w = r.installing || r.waiting || r.active, f = () => /activated|redundant/.test(w.state) && ok(w.state)
+		w.onstatechange = f; f() })).then(async (s) => s + (await caches.keys()).length)`
+	// The page itself registers the worker, so what counts is where it ends.
+	ends := func(want string) {
+		t.Helper()
+		var got string
+		for end := time.Now().Add(10 * time.Second); got != want; time.Sleep(50 * time.Millisecond) {
+			if p.Eval(kept, &got); got != want && time.Now().After(end) {
+				t.Fatalf("the install ends %s, want %s", got, want)
+			}
+		}
+	}
+	p.Open(srv.URL)
+	ends("redundant0")
+	done.Store(true)
+	ends("activated1")
 }
 
 // TestLiveDevLeaves has the page of tela dev reload itself for a new build while

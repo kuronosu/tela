@@ -136,7 +136,7 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 			return err
 		}
 		pages[name] = b
-		r.Pages = append(r.Pages, FileSize{Name: name, Raw: int64(len(b)), Gzip: int64(len(Gzip(b)))})
+		r.Pages = append(r.Pages, FileSize{Name: name})
 		return nil
 	}
 	home := false
@@ -178,6 +178,10 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 	}
 	if err := s.addWorker(dir, p, assets, copies, pages); err != nil {
 		return r, err
+	}
+	for i := range r.Pages {
+		f := &r.Pages[i]
+		f.Raw, f.Gzip = int64(len(pages[f.Name])), int64(len(Gzip(pages[f.Name])))
 	}
 	for name, data := range pages {
 		full := filepath.Join(dir, filepath.FromSlash(name))

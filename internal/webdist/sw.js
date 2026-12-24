@@ -9,7 +9,8 @@
 // CONFIG: version, of all the files and of this one; hashed, the files whose name has their
 // hash, as [name, has compressed copies]; z, those copies as [extension,
 // DecompressionStream format]; pages, the files whose name stays; shell, the
-// page of any address; wasm, the program's file, "" for a site without one.
+// page of any address; wasm, the program's file, "" for a site without one,
+// whose pages say the version.
 ((cfg) => {
 	const root = new URL('./', location.href);
 	const prefix = 'tela ' + root.href + ' '; // one app of many on a host
@@ -63,7 +64,7 @@
 		if (file.endsWith('.html')) {
 			const html = await body.text();
 			// A deploy in the middle of the install: try at the next load.
-			if (!html.includes(cfg.wasm)) throw new Error(url(file) + ' is of another build');
+			if (!html.includes(cfg.wasm || cfg.version)) throw new Error(url(file) + ' is of another build');
 			body = html.replace(/<base href="[^"]*">/, '').replace('<meta charset="utf-8">', '$&<base href="' + root.pathname + '">');
 			headers.delete('content-encoding');
 			headers.delete('content-length');

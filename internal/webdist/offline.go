@@ -1,13 +1,16 @@
 package webdist
 
 import (
+	"bytes"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/kuronosu/tela/internal/webshell"
 )
@@ -89,6 +92,15 @@ func (s Site) addWorker(dir string, p Program, assets map[string]bool, exts []st
 		version.Write(sum[:])
 	}
 	config["version"] = hex.EncodeToString(version.Sum(nil)[:8])
+	if p.Name == "" {
+		// The pages name no program that says of which build they are.
+		mark := fmt.Appendf(nil, "%s\n<meta name=\"tela-build\" content=\"%s\">", madeHere, config["version"])
+		for _, name := range kept {
+			if strings.HasSuffix(name, ".html") {
+				pages[name] = bytes.Replace(pages[name], madeHere, mark, 1)
+			}
+		}
+	}
 	js, err = configure(workerJS, config)
 	pages[WorkerName] = js
 	return err
