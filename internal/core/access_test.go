@@ -300,6 +300,10 @@ func TestAccessActions(t *testing.T) {
 		input(Key("name"), AriaLabel("Name"), DefaultValue("Ana Lucía")),
 		Component(func() Node { return stepSlider("Volume", &keys) }),
 		Component(func() Node {
+			v, set := UseState(20.0)
+			return div(Role("slider"), AriaLabel("Balance"), AriaValueNow(v), OnSetNumber(set.Set))
+		}),
+		Component(func() Node {
 			open, set := UseState(false)
 			return button(AriaExpanded(open), On("click", func(MouseEvent) { set.Set(!open) }), Text("More"))
 		}),
@@ -336,6 +340,10 @@ func TestAccessActions(t *testing.T) {
 	do("slider", "Volume", platform.AccessActionDecrement, nil)
 	if n := x.node("slider", "Volume"); n.Value != "6" || n.Range.Now != 6 {
 		t.Errorf("slider %q (%v) after +1 +1 -1 from 5", n.Value, n.Range.Now)
+	}
+	do("slider", "Balance", platform.AccessActionSetNumber, func(e *platform.AccessActionEvent) { e.Number = 80 })
+	if n := x.node("slider", "Balance"); n.Range.Now != 80 {
+		t.Errorf("slider at %v after set number 80", n.Range.Now)
 	}
 	do("button", "More", platform.AccessActionExpand, nil)
 	if n := x.node("button", "More"); n.Expanded != platform.ToggleTrue || !n.Actions.Has(platform.AccessActionCollapse) {

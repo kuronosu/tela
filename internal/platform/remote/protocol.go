@@ -68,7 +68,9 @@ import (
 //   - 23: the optional services of platform contract v22 and the location
 //     (ADR-375; optional.go): KeepAwake, the network, SetBadge, Share,
 //     SetUnsaved and FollowLocation.
-const ProtocolVersion = 23
+//   - 24: platform contract v23 (ADR-376; access.go):
+//     AccessActionEvent.Number.
+const ProtocolVersion = 24
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -545,6 +547,7 @@ func (e *enc) event(ev platform.Event) {
 		e.f32(ev.DY)
 		e.i64(int64(ev.Selection.Anchor))
 		e.i64(int64(ev.Selection.Focus))
+		e.f64(ev.Number) // version 24
 	case platform.CaptionClickEvent:
 		e.u8(evCaptionClick)
 		e.point(ev.Pos)
@@ -679,6 +682,7 @@ func (d *dec) event() platform.Event {
 			DX:        d.f32(),
 			DY:        d.f32(),
 			Selection: platform.AccessSelection{Anchor: int(d.i64()), Focus: int(d.i64())},
+			Number:    d.f64(),
 		}
 	case evCaptionClick:
 		return platform.CaptionClickEvent{Pos: d.point(), Time: d.dur()}

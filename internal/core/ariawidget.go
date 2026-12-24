@@ -28,6 +28,7 @@ type ariaWidget struct {
 	multi        bool
 	orientation  string // "" unset or undefined
 	autoComplete string // "" unset or none
+	setNumber    func(v float64)
 }
 
 func ariaWidgetProp(name string, f func(w *ariaWidget)) Prop {
@@ -168,6 +169,18 @@ func AriaAutoComplete(mode string) Prop {
 			w.autoComplete = v
 		}
 	})
+}
+
+// OnSetNumber makes a range widget (a slider, the separator of a splitter)
+// take a value at once from an assistive technology (SetNumberNode): fn
+// gets a finite number between the widget's AriaValueMin and AriaValueMax,
+// rounds it to its step and reports it the way a key press of the user is
+// reported. Without it such a widget takes steps alone, the arrow keys that
+// IncrementNode presses, as an ARIA widget does in a browser, where only
+// <input type="range"> takes a value. For package aria; it is not exposed
+// by tela or h.
+func OnSetNumber(fn func(v float64)) Prop {
+	return ariaWidgetProp("OnSetNumber", func(w *ariaWidget) { w.setNumber = fn })
 }
 
 // semWidget copies the widget props of a onto node n.

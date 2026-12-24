@@ -97,6 +97,7 @@ func (s Splitter) Build() tela.Node {
 		}),
 		OnPointerUp(end), OnPointerCancel(end),
 		OnDoubleClick(func() { set(detailsDefault) }),
+		core.OnSetNumber(func(v float64) { set(float32(v)) }),
 		OnKeyDown(func(e tela.KeyboardEvent) {
 			step := float32(16)
 			if e.Shift {

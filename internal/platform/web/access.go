@@ -85,6 +85,18 @@ func isField(n *platform.AccessNode) bool {
 	return false
 }
 
+// slideTo is the action that takes the slider n to v, or toward it.
+func slideTo(n *platform.AccessNode, v float64) platform.AccessActionEvent {
+	e := platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionIncrement}
+	switch {
+	case n.Actions.Has(platform.AccessActionSetNumber):
+		e.Action, e.Number = platform.AccessActionSetNumber, v
+	case v < n.Range.Now:
+		e.Action = platform.AccessActionDecrement
+	}
+	return e
+}
+
 // isLeaf reports a node whose element has no elements inside: its value says
 // what its children do.
 func isLeaf(n *platform.AccessNode) bool { return isField(n) || tagOf(n) == "input" }

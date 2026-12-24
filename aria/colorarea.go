@@ -235,7 +235,7 @@ func (a *colorAreaState) thumbProps() tela.Prop {
 	return core.MergeProps(append(ps,
 		h.TabIndex(0),
 		h.OnPointerDown(a.onThumbDown), h.OnPointerMove(a.onMove), h.OnPointerUp(a.onUp), h.OnPointerCancel(a.onCancel),
-		h.OnKeyDown(a.onKeyDown),
+		h.OnKeyDown(a.onKeyDown), core.OnSetNumber(a.setNumber),
 	)...)
 }
 
@@ -351,6 +351,16 @@ func (a *colorAreaState) onCancel(e tela.PointerEvent) { a.onUp(e) }
 
 // ---------------------------------------------------------------------
 // Keyboard.
+
+// setNumber moves the thumb to v along X, the channel of its aria-valuenow,
+// for an assistive technology, as a key does.
+func (a *colorAreaState) setNumber(v float64) {
+	xi := a.xi()
+	yv := a.st.channelOf(a.st.latest, "hsb", a.y)
+	if a.setValues(snapValueToStep(v, xi.min, xi.max, xi.step), yv, false) {
+		a.changeEnd()
+	}
+}
 
 func (a *colorAreaState) onKeyDown(e tela.KeyboardEvent) {
 	if a.disabled {

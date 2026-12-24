@@ -325,6 +325,12 @@ func TestKitAccessibilityActions(t *testing.T) {
 	if v := node("slider", "Balance").Value; v != "49" {
 		t.Errorf("Balance after two decrements: %q, want 49", v)
 	}
+	// A number at once, rounded to the step.
+	do(a.tree.SetNumberNode(node("slider", "Volume").ID, 74.6))
+	do(a.tree.SetNumberNode(node("slider", "Balance").ID, 12))
+	if v, b := node("slider", "Volume").Value, node("slider", "Balance").Value; v != "75" || b != "12" {
+		t.Errorf("Volume and Balance set to 74.6 and 12: %q and %q", v, b)
+	}
 	sel := node("button", "Apple Fruit")
 	if !sel.Can(semantics.ActionExpand) {
 		t.Fatalf("the select trigger cannot expand: %+v", sel)
@@ -337,5 +343,54 @@ func TestKitAccessibilityActions(t *testing.T) {
 	back := node("menuitem", "Back")
 	if !back.Has(semantics.StateFocused) {
 		t.Errorf("the context menu opened from its area does not focus its first item:\n%s", a.AriaSnapshot())
+	}
+}
+
+// TestSetNumberOfKitSliders: a number an assistive technology sets takes the
+// way a key press takes: a controlled slider asks for it, a knob stops at
+// its neighbor, OnValueCommit follows, and a disabled one takes none.
+func TestSetNumberOfKitSliders(t *testing.T) {
+	var asked []float64
+	var commits [][]float64
+	a := Mount(t, tela.C(func() tela.Node {
+		vol, setVol := tela.UseState(30.0)
+		return h.Div(h.Class("flex flex-col gap-4 p-4"),
+			kit.Slider{AriaLabel: "Volume", Value: &vol, Step: 5, OnValueChange: func(v float64) { asked = append(asked, v); setVol.Set(v) }},
+			kit.Slider{DefaultValues: []float64{20, 80}, ThumbLabels: []string{"From", "To"}, OnValueCommit: func(v []float64) { commits = append(commits, v) }},
+			kit.Slider{AriaLabel: "Off", DefaultValue: new(10.0), Disabled: true},
+			kit.ColorPicker{DefaultValue: new(tela.Hex("#336699"))},
+		)
+	}), Size(600, 700))
+	node := func(role, name string) *semantics.Node { return nodeOf(t, a.tree.Semantics(), role, name) }
+	set := func(name string, v float64) {
+		t.Helper()
+		if err := a.tree.SetNumberNode(node("slider", name).ID, v); err != nil {
+			t.Fatal(err)
+		}
+		a.settle()
+	}
+	set("Volume", 62)
+	if v := node("slider", "Volume").Value; v != "60" || len(asked) != 1 || asked[0] != 60 {
+		t.Errorf("Volume set to 62 by 5: %q, asked %v", v, asked)
+	}
+	set("From", 95)
+	if v := node("slider", "From").Value; v != "80" || len(commits) != 1 {
+		t.Errorf("From set past To: %q, commits %v", v, commits)
+	}
+	if n := node("slider", "Off"); n.Can(semantics.ActionSetNumber) || a.tree.SetNumberNode(n.ID, 50) == nil {
+		t.Error("a disabled slider takes a number")
+	}
+	// Every slider of the color picker: a channel, and the area's X.
+	n := 0
+	a.tree.Semantics().Walk(func(x *semantics.Node) bool {
+		if x.Role == "slider" && x.Can(semantics.ActionIncrement) {
+			if n++; !x.Can(semantics.ActionSetNumber) {
+				t.Errorf("slider %q takes steps alone", x.Name)
+			}
+		}
+		return true
+	})
+	if n < 4 {
+		t.Errorf("%d sliders in the page", n)
 	}
 }

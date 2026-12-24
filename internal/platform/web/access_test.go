@@ -203,3 +203,20 @@ func TestAccessFieldFocus(t *testing.T) {
 		t.Errorf("the field without the focus: %q %v", e.text, e.attrs)
 	}
 }
+
+// TestSlideTo: a slider that takes a number gets the reader's; another a
+// step toward it.
+func TestSlideTo(t *testing.T) {
+	step := platform.AccessActionsOf(platform.AccessActionIncrement, platform.AccessActionDecrement)
+	n := platform.AccessNode{ID: 4, Role: "slider", Range: platform.AccessRange{Now: 5, HasNow: true}, Actions: step}
+	if e := slideTo(&n, 9); e != (platform.AccessActionEvent{Node: 4, Action: platform.AccessActionIncrement}) {
+		t.Errorf("up: %+v", e)
+	}
+	if e := slideTo(&n, 1); e != (platform.AccessActionEvent{Node: 4, Action: platform.AccessActionDecrement}) {
+		t.Errorf("down: %+v", e)
+	}
+	n.Actions |= platform.AccessActionsOf(platform.AccessActionSetNumber)
+	if e := slideTo(&n, 1); e != (platform.AccessActionEvent{Node: 4, Action: platform.AccessActionSetNumber, Number: 1}) {
+		t.Errorf("a number: %+v", e)
+	}
+}

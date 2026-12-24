@@ -508,6 +508,7 @@ func (s *sliderState) thumbProps(i int) tela.Prop {
 		h.OnPointerDown(func(e tela.PointerEvent) { s.onThumbDown(i, e) }),
 		h.OnPointerMove(s.onMove), h.OnPointerUp(s.onUp), h.OnPointerCancel(s.onCancel),
 		h.OnKeyDown(func(e tela.KeyboardEvent) { s.onKeyDown(i, e) }),
+		core.OnSetNumber(func(v float64) { s.setNumber(i, v) }),
 	)
 	return core.MergeProps(ps...)
 }
@@ -631,6 +632,18 @@ func (s *sliderState) onCancel(e tela.PointerEvent) { s.onUp(e) }
 
 // ---------------------------------------------------------------------
 // Keyboard.
+
+// setNumber moves thumb i to v for an assistive technology, as a key does:
+// to the nearest step between its neighbors.
+func (s *sliderState) setNumber(i int, v float64) {
+	if s.disabled || i >= len(s.latest) {
+		return
+	}
+	s.refresh()
+	if s.setThumb(i, v) {
+		s.changeEnd()
+	}
+}
 
 func (s *sliderState) onKeyDown(i int, e tela.KeyboardEvent) {
 	if s.disabled || i >= len(s.latest) {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -1076,6 +1077,62 @@ func TestIncrementDecrementNode(t *testing.T) {
 	}
 	if err := tr.IncrementNode(mustNode(t, tr, "button", "B").ID); !errors.Is(err, ErrNoAction) {
 		t.Errorf("IncrementNode(button) = %v", err)
+	}
+}
+
+// TestSetNumberNode: a widget with OnSetNumber takes a value at once, kept
+// in its range, without the focus; one without it, a read-only and a
+// disabled one take none, and a spinbutton field is filled with it.
+func TestSetNumberNode(t *testing.T) {
+	var keys []string
+	var got []float64
+	set := OnSetNumber(func(v float64) { got = append(got, v) })
+	ro, minV, maxV := AriaReadOnly(true), AriaValueMin(-10), AriaValueMax(60)
+	tr, _ := snapshotOf(t, div(
+		Component(func() Node { return stepSlider("Steps", &keys) }),
+		Component(func() Node { return stepSlider("Volume", &keys, set, minV, maxV) }),
+		div(Role("separator"), AriaLabel("Split"), TabIndex(0), set, AriaValueNow(3)),
+		Component(func() Node { return stepSlider("RO", &keys, set, ro) }),
+		div(Role("slider"), AriaLabel("Off"), TabIndex(0), set, AriaDisabled(true)),
+		input(Role("spinbutton"), AriaLabel("Age"), minV, maxV),
+		input(Role("spinbutton"), AriaLabel("Fixed"), ReadOnly(true)),
+	))
+	for name, want := range map[string]bool{"slider/Steps": false, "slider/Volume": true, "separator/Split": true, "slider/RO": false,
+		"slider/Off": false, "spinbutton/Age": true, "spinbutton/Fixed": false} {
+		role, nm, _ := strings.Cut(name, "/")
+		if n := mustNode(t, tr, role, nm); n.Can(semantics.ActionSetNumber) != want {
+			t.Errorf("%s: set number %v, want %v", name, !want, want)
+		}
+	}
+	for _, c := range []struct {
+		role, name string
+		v, want    float64
+	}{{"slider", "Volume", 42.5, 42.5}, {"slider", "Volume", 1e9, 60}, {"slider", "Volume", -11, -10}, {"separator", "Split", 1e9, 1e9}} {
+		got = got[:0]
+		if err := tr.SetNumberNode(mustNode(t, tr, c.role, c.name).ID, c.v); err != nil || len(got) != 1 || got[0] != c.want {
+			t.Errorf("%s set to %v: got %v (%v), want %v", c.name, c.v, got, err, c.want)
+		}
+	}
+	if tr.foc.el != nil || len(keys) != 0 {
+		t.Errorf("setting a number took the focus or pressed %v", keys)
+	}
+	got = got[:0]
+	for _, c := range []struct {
+		role, name string
+		v          float64
+		want       error
+	}{{"slider", "Steps", 7, ErrNoAction}, {"slider", "RO", 7, ErrNoAction}, {"slider", "Off", 7, ErrNodeDisabled},
+		{"spinbutton", "Fixed", 7, ErrNoAction}, {"slider", "Volume", math.NaN(), ErrNoAction}, {"slider", "Volume", math.Inf(1), ErrNoAction}} {
+		if err := tr.SetNumberNode(mustNode(t, tr, c.role, c.name).ID, c.v); !errors.Is(err, c.want) || len(got) != 0 {
+			t.Errorf("%s set to %v: %v, got %v; want %v", c.name, c.v, err, got, c.want)
+		}
+	}
+	age := mustNode(t, tr, "spinbutton", "Age").ID
+	if err := tr.SetNumberNode(age, 71.5); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := tr.FieldValue(age); v != "60" {
+		t.Errorf("the spinbutton field has %q, want 60", v)
 	}
 }
 

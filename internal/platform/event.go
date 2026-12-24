@@ -438,7 +438,8 @@ type AccessibilityEvent struct {
 // window's accessibility tree to perform Action. Only the fields of the
 // action are set: Value for AccessActionSetValue, DX and DY (logical
 // pixels, positive toward the right and down) for AccessActionScrollBy,
-// Selection for AccessActionSetSelection. It arrives only while the
+// Selection for AccessActionSetSelection, Number for
+// AccessActionSetNumber. It arrives only while the
 // window's bridge is active; the node may be gone by then (the app
 // ignores it), and an action the node does not support does nothing.
 type AccessActionEvent struct {
@@ -447,6 +448,7 @@ type AccessActionEvent struct {
 	Value     string
 	DX, DY    float32
 	Selection AccessSelection
+	Number    float64
 }
 
 func (AccessibilityEvent) isEvent()  {}

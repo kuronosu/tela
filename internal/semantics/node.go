@@ -140,6 +140,10 @@ const (
 	// ActionSetSelection: a text field (Input, Textarea) whose caret and
 	// selection can be moved (Node.Selection), editable or read-only.
 	ActionSetSelection
+	// ActionSetNumber: a range widget that takes a value at once and not
+	// only steps (core.OnSetNumber, which the sliders of package aria have;
+	// a text field with the role spinbutton).
+	ActionSetNumber
 )
 
 // TextSelection is the caret and selection of a text field, as offsets in
