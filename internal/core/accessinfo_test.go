@@ -447,3 +447,39 @@ func TestTabStopWarning(t *testing.T) {
 		t.Errorf("warnings %q", warns)
 	}
 }
+
+// TestSemanticsBuildsOnlyWhatChanged: a change builds the nodes of the
+// changed element and those around it, with a bridge or without one. (The
+// check of the incremental trees finds a node that should have been built,
+// not one built for nothing.)
+func TestSemanticsBuildsOnlyWhatChanged(t *testing.T) {
+	for _, texts := range []bool{false, true} {
+		var set func(string)
+		tr, _ := snapshotOf(t, div(
+			div(Component(func() Node { // its own paragraph
+				s, f := UseStateSet("Save")
+				set = f
+				return button(Text(s))
+			})),
+			div(Fragment(semSiblings(30)...))))
+		tr.semTexts(texts)
+		tr.Semantics()
+		set("Saved")
+		tr.Frame()
+		tr.Semantics()
+		built := 0
+		var walk func(el *Element)
+		walk = func(el *Element) {
+			if el.sem.seen == tr.sem.gen {
+				built++
+			}
+			for _, c := range el.children {
+				walk(c)
+			}
+		}
+		walk(tr.root)
+		if built == 0 || built > 8 {
+			t.Errorf("texts %v: %d elements built again for one text", texts, built)
+		}
+	}
+}
