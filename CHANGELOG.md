@@ -39,6 +39,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela build -web` lists the pages that need the program, and why, for an app with a server too.
 - `tela build -web -offline`: the web app opens with no network, and takes up a new build at the next load; `-offline=false` removes it (ADR-365).
 - `tela package -web`: one zip of the site, or of the app's server.
+- Pages that a server makes are in the visitor's language (`Accept-Language`) when the app has it, and an app in a browser tries all the languages of the visitor (ADR-362).
+- `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
+- `web.TrustProxies`: the addresses of the proxies whose `X-Forwarded-Proto` the server believes.
 
 ### Fixed
 
@@ -51,6 +54,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - In a browser, frames that take longer than the time between two of the screen no longer run several in a row that nobody sees: each waits until the page showed the last one.
 - A canvas that draws more than about a thousand different texts no longer shapes them all again on every draw.
 - The first GPU frame of a long dashed line or curve no longer takes hundreds of milliseconds.
+- `web`: an address under a `files/*` route is no longer a 404 beside a `*` route, or because it looks like a file.
+- `web`: after a reload, what a mutation changed no longer comes from the browser's cache of before.
+- Pages of a server and of a static site have the fonts of `tela.FontURL`.
 
 ## [0.14.17] - 2026-12-23
 
