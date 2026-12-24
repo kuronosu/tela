@@ -334,6 +334,7 @@ type page struct {
 	own         bool
 	root        js.Value
 	first, last js.Value
+	safe        js.Value // tells the safe area (insets_js.go)
 	// before holds what the page had in the container (its content rendered
 	// ahead, a spinner), which shows until the first frame.
 	before js.Value
@@ -404,6 +405,7 @@ func (p *page) init(opts js.Value) error {
 		"isolation", "isolate", "contain", "strict")
 	p.first, p.last = tabStop(), tabStop()
 	p.root.Call("append", p.first, p.last)
+	p.probe()
 	c.Call("appendChild", p.root)
 	p.id = "tela-"
 	for n := 2; ; n++ { // another app of the page

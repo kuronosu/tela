@@ -77,8 +77,7 @@ func (ws *windows) focusTop() {
 func (ws *windows) autofocus() {
 	b := ws.b
 	if w := ws.top(); w != nil && document.Get("activeElement").Equal(document.Get("body")) {
-		s := b.page.size()
-		if float64(s.W) >= number(global.Get("innerWidth"), 0)-1 && float64(s.H) >= number(global.Get("innerHeight"), 0)-1 {
+		if b.page.fills() {
 			w.takeFocus()
 		}
 	}
