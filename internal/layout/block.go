@@ -31,16 +31,15 @@ type blockItem struct {
 // compute_block_layout).
 func (e *Engine) block(n Node, st *Style, in input) output {
 	parent := in.parent
-	ratio := st.aspectRatio()
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
 	pbSize := padding.add(border).sum()
 
-	minSize := st.minSize().resolve(parent).applyAspectRatioToWidth(ratio)
-	maxSize := st.maxSize().resolve(parent).applyAspectRatioToWidth(ratio)
+	minSize, maxSize := st.ratioLimits(parent, in.sizing)
 	var clamped optSize
 	if in.sizing == inherentSize {
-		clamped = st.size().resolve(parent).applyAspectRatioToWidth(ratio).maybeClamp(minSize, maxSize)
+		sz, _, _ := e.ratioSizes(n, st, parent)
+		clamped = sz.maybeClamp(minSize, maxSize)
 	}
 	minMax := optSize{minMaxDefinite(minSize.w, maxSize.w), minMaxDefinite(minSize.h, maxSize.h)}
 	styled := in.known.or(minMax).or(clamped).maybeMaxF(pbSize)
@@ -77,9 +76,8 @@ func (e *Engine) blockInner(n Node, st *Style, in input) output {
 	pbSize := pb.sum()
 	cbi := pb.add(gutter)
 
-	sz := st.size().resolve(parent).applyAspectRatioToWidth(ratio)
-	minSize := st.minSize().resolve(parent).applyAspectRatioToWidth(ratio)
-	maxSize := st.maxSize().resolve(parent).applyAspectRatioToWidth(ratio)
+	sz := st.size().resolve(parent)
+	minSize, maxSize := st.ratioLimits(parent, in.sizing)
 
 	// A definite size in one axis transfers through aspect-ratio to the
 	// other (css-sizing-4); an incoming known size is left as is.
@@ -242,10 +240,7 @@ func (e *Engine) blockItems(n Node, inner optSize) []blockItem {
 		if cst.Display == DisplayNone {
 			continue
 		}
-		ratio := cst.aspectRatio()
-		if cst.Replaced {
-			ratio = none // blockContentWidth and blockInFlow size it
-		}
+		sz, minSize, maxSize := e.ratioSizes(c, cst, inner) // blockContentWidth and blockInFlow size an image
 		padding := cst.Padding.resolveOrZero(inner.w)
 		border := cst.Border.resolveOrZero(inner.w)
 		items = append(items, blockItem{
@@ -253,9 +248,9 @@ func (e *Engine) blockItems(n Node, inner optSize) []blockItem {
 			st:        cst,
 			replaced:  cst.Replaced,
 			sizeStyle: cst.size(),
-			size:      cst.size().resolve(inner).applyAspectRatioToWidth(ratio),
-			minSize:   cst.minSize().resolve(inner).applyAspectRatioToWidth(ratio),
-			maxSize:   cst.maxSize().resolve(inner).applyAspectRatioToWidth(ratio),
+			size:      sz,
+			minSize:   minSize,
+			maxSize:   maxSize,
 			padding:   padding,
 			border:    border,
 			pbSum:     padding.add(border).sum(),

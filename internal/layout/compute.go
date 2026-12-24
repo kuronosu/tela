@@ -234,6 +234,13 @@ func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Nod
 		}
 		minH, maxH = st.MinHeight.resolveSize(in.parent.h), st.MaxHeight.resolveSize(in.parent.h)
 	}
+	if !w.ok && own && !(in.run == computeSize && in.axis == axisHorizontal) {
+		// A width from the content gives the height too.
+		probe := in
+		probe.run, probe.axis = computeSize, axisHorizontal
+		w, wDefinite = some(algo(e, n, st, probe).size.w), true
+		in.known.w = w
+	}
 	if !w.ok {
 		return algo(e, n, st, in)
 	}
@@ -258,6 +265,37 @@ func (e *Engine) ratioHeight(n Node, st *Style, in input, algo func(*Engine, Nod
 	in.known.h = some(h)
 	in.knownDefinite.h = wDefinite
 	return algo(e, n, st, in)
+}
+
+// ratioSizes resolves the size of c, a node of style st, and its limits
+// (Style.ratioLimits) against basis. A definite height gives an auto width
+// through the aspect ratio, which is at least the min-content width while
+// min-width is auto, up to the max width (Style.ratioGrowsWidth): an
+// aspect-square h-[20px] box around a word of 40 px is 40x20 in Chromium.
+// The height that a width gives is found in the layout of c (ratioHeight,
+// leaf), because it grows with the content.
+func (e *Engine) ratioSizes(c Node, st *Style, basis optSize) (sz, minSize, maxSize optSize) {
+	sz = st.size().resolve(basis)
+	minSize, maxSize = st.ratioLimits(basis, inherentSize)
+	if sz.h.ok && !sz.w.ok && st.aspectRatio().ok && !st.Replaced && !st.Width.isSizingKeyword() {
+		sz.w = some(e.ratioWidth(c, st, fclampOpt(sz.h.v, minSize.h, maxSize.h), basis, maxSize.w))
+	}
+	return sz, minSize, maxSize
+}
+
+// ratioWidth returns the width that the height h gives c, a node of style
+// st with an aspect ratio, at least its min-content width up to maxW while
+// min-width is auto.
+func (e *Engine) ratioWidth(c Node, st *Style, h float32, basis optSize, maxW opt) float32 {
+	w := float32(h * st.AspectRatio)
+	if !st.ratioGrowsWidth() {
+		return w
+	}
+	content := e.layout(c, input{
+		run: computeSize, sizing: contentSize, axis: axisHorizontal, knownDefinite: boolSize{true, true},
+		parent: optSize{w: basis.w}, avail: availSize{MinContentConstraint, MinContentConstraint},
+	}).size.w
+	return fmax(w, fminOpt(content, maxW))
 }
 
 // child lays out child c of parent p, recording p as its parent.
@@ -343,12 +381,10 @@ func (e *Engine) computeRoot(root Node, avail availSize) {
 	var known optSize
 	if st.Display == DisplayBlock {
 		// A block root stretches to the available width, like any block.
-		ratio := st.aspectRatio()
 		margin := st.Margin.resolveOrZero(parent.w)
 		pb := st.Padding.resolveOrZero(parent.w).add(st.Border.resolveOrZero(parent.w)).sum()
-		minSize := st.minSize().resolve(parent).applyAspectRatioToWidth(ratio)
-		maxSize := st.maxSize().resolve(parent).applyAspectRatioToWidth(ratio)
-		clamped := st.size().resolve(parent).applyAspectRatioToWidth(ratio).maybeClamp(minSize, maxSize)
+		sz, minSize, maxSize := e.ratioSizes(root, st, parent)
+		clamped := sz.maybeClamp(minSize, maxSize)
 		minMax := optSize{minMaxDefinite(minSize.w, maxSize.w), minMaxDefinite(minSize.h, maxSize.h)}
 		stretch := optSize{w: avail.w.opt().subF(margin.hsum())}
 		known = known.or(minMax).or(clamped).or(stretch).maybeMaxF(pb)

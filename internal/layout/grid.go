@@ -25,16 +25,14 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 	rtl := dir == RTL
 
 	// 1. The available grid space.
-	ratio := st.aspectRatio()
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
 	pb := padding.add(border)
 	pbSize := pb.sum()
-	minSize := st.minSize().resolve(parent).applyAspectRatioToWidth(ratio)
-	maxSize := st.maxSize().resolve(parent).applyAspectRatioToWidth(ratio)
+	minSize, maxSize := st.ratioLimits(parent, in.sizing)
 	var preferred optSize
 	if in.sizing == inherentSize {
-		preferred = st.size().resolve(parent).applyAspectRatioToWidth(ratio)
+		preferred, _, _ = e.ratioSizes(n, st, parent)
 	}
 
 	// A vertical scrollbar takes space on the inline-end side.

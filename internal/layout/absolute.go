@@ -102,9 +102,9 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 
 	sizeStyle := st.size()
 	areaOpts := area.opts()
-	minSize := st.minSize().resolve(areaOpts).applyAspectRatio(ratio).or(pbSum.opts()).maybeMaxF(pbSum)
-	maxSize := st.maxSize().resolve(areaOpts).applyAspectRatio(ratio)
-	known := sizeStyle.resolve(areaOpts).applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
+	own, minSize, maxSize := e.ratioSizes(c, st, areaOpts)
+	minSize = minSize.or(pbSum.opts()).maybeMaxF(pbSum)
+	known := own.maybeClamp(minSize, maxSize)
 	if st.Replaced {
 		// The insets do not stretch an image.
 		known = e.replacedSize(c, st, pbSum, areaOpts,
@@ -116,26 +116,21 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	// Sizing keywords; an explicit size wins over the insets below.
 	if !st.Replaced && (sizeStyle.w.isSizingKeyword() || sizeStyle.h.isSizingKeyword()) {
 		e.resolveAbsoluteSizingKeywords(p, c, &known, sizeStyle, area, optRect{left, right, top, bottom}, margin, contentSize)
-		known = known.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
+		known = known.maybeClamp(minSize, maxSize)
 	}
-	// Both insets in an axis give the size, then the aspect ratio applies.
+	// Both insets in an axis give the size; with an aspect ratio, those of
+	// the inline axis first, and the height is found from the width.
 	if !known.w.ok && left.ok && right.ok {
 		known.w = some(fmax(fsubOpt(fsubOpt(area.w, margin.l), margin.r)-left.v-right.v, 0))
-		known = known.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
+		known = known.maybeClamp(minSize, maxSize)
 	}
-	if !known.h.ok && top.ok && bottom.ok {
-		known.h = some(fmax(fsubOpt(fsubOpt(area.h, margin.t), margin.b)-top.v-bottom.v, 0))
-		known = known.applyAspectRatio(ratio).maybeClamp(minSize, maxSize)
-	}
-
-	// A height from the width through the aspect ratio is a minimum that
-	// taller content exceeds while min-height is auto (ratioGrowsHeight),
-	// up to the max height, as Chromium sizes an absolute w-[30px]
-	// aspect-square box with 60 px of content 30x60 (ADR-268).
-	var ratioMin opt
-	if ratio.ok && known.w.ok && known.h.ok && !sizeStyle.resolve(areaOpts).h.ok && !(top.ok && bottom.ok) &&
-		!sizeStyle.h.isSizingKeyword() && st.ratioGrowsHeight() {
-		ratioMin, known.h = known.h, none
+	if !known.h.ok && top.ok && bottom.ok && !(ratio.ok && known.w.ok) {
+		h := fclampOpt(fmax(fsubOpt(fsubOpt(area.h, margin.t), margin.b)-top.v-bottom.v, 0), minSize.h, maxSize.h)
+		if ratio.ok {
+			known.w = some(fclampOpt(e.ratioWidth(c, st, h, areaOpts, maxSize.w), minSize.w, maxSize.w))
+		} else {
+			known.h = some(h)
+		}
 	}
 
 	// The space available to a shrink-to-fit box is the containing block
@@ -145,11 +140,24 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 		DefiniteSpace(fclampOpt(absAvailable(area.w, left, right, sp.x0-areaOffset.x, sp.x1-areaOffset.x, sp.modeX), minSize.w, maxSize.w)),
 		DefiniteSpace(fclampOpt(absAvailable(area.h, top, bottom, sp.y0-areaOffset.y, sp.y1-areaOffset.y, sp.modeY), minSize.h, maxSize.h)),
 	}
+	// The width gives an auto height through the aspect ratio, which taller
+	// content exceeds while min-height is auto, as Chromium sizes an
+	// absolute w-[30px] aspect-square box with 60 px of content 30x60
+	// (ADR-268): the box finds it itself (ratioHeight, leaf).
+	if ratio.ok && !known.h.ok {
+		if !known.w.ok {
+			w := e.measureChildSize(p, c, optSize{}, areaOpts, avail, contentSize, horizontal)
+			known.w = some(fclampOpt(w, minSize.w, maxSize.w))
+		}
+		known.h = some(e.measureChildSize(p, c, known, areaOpts, avail, inherentSize, vertical))
+		known = known.maybeClamp(minSize, maxSize)
+	}
+
 	// A height from the content (auto) is not definite for the box's own
 	// content (percentages inside it do not resolve against it, a column
 	// wraps at its max height): the box sizes itself again in that axis.
 	// A fit-content width is definite (css-sizing-3).
-	definite := boolSize{true, known.h.ok || ratioMin.ok}
+	definite := boolSize{true, known.h.ok}
 	var final size
 	if known.bothSet() {
 		final = size{known.w.v, known.h.v}
@@ -161,9 +169,6 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 			m.h = e.measureChildSizeBoth(p, c, optSize{maxSize.w, known.h}, areaOpts, avail, contentSize).h
 		}
 		final = known.unwrapOr(m)
-	}
-	if ratioMin.ok {
-		final.h = fmax(ratioMin.v, fminOpt(final.h, maxSize.h))
 	}
 	final = final.maybeClamp(minSize, maxSize)
 	out := e.performChildLayout(p, c, contentKnown(final, definite), areaOpts, avail, contentSize)

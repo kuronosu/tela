@@ -63,7 +63,11 @@ import (
 // lines that overflow: their new cases (*_auto_margins_overflow and
 // flex_wrap_reverse_overflow) and 53 of the 200 random trees; every Taffy
 // fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0x3f7565e725bfc4c5
+//
+// Recorded again for the widths of boxes with an aspect ratio (ratioSizes,
+// ratioLimits): their new cases (ratio_*) and 53 of the 200 random trees;
+// every Taffy fixture and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0xbcf3234e444802af
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

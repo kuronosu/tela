@@ -133,16 +133,15 @@ type flexConsts struct {
 // compute_flexbox_layout).
 func (e *Engine) flex(n Node, st *Style, in input) output {
 	known, parent := in.known, in.parent
-	ratio := st.aspectRatio()
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
 	pbSum := padding.sum().add(border.sum())
 
-	minSize := st.minSize().resolve(parent).applyAspectRatioToWidth(ratio)
-	maxSize := st.maxSize().resolve(parent).applyAspectRatioToWidth(ratio)
+	minSize, maxSize := st.ratioLimits(parent, in.sizing)
 	var clamped optSize
 	if in.sizing == inherentSize {
-		clamped = st.size().resolve(parent).applyAspectRatioToWidth(ratio).maybeClamp(minSize, maxSize)
+		sz, _, _ := e.ratioSizes(n, st, parent)
+		clamped = sz.maybeClamp(minSize, maxSize)
 	}
 	minMax := optSize{minMaxDefinite(minSize.w, maxSize.w), minMaxDefinite(minSize.h, maxSize.h)}
 	styled := known.or(minMax.or(clamped).maybeMaxF(pbSum))
@@ -165,7 +164,7 @@ func (e *Engine) flex(n Node, st *Style, in input) output {
 
 func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 	known := in.known
-	c := flexConstants(st, known, in.knownDefinite, in.parent, in.avail)
+	c := flexConstants(st, known, in.knownDefinite, in.sizing, in.parent, in.avail)
 	if !c.pctInner.h.ok && in.pctH.ok {
 		c.pctInner.h = some(fmax(in.pctH.v-c.cbi.vsum(), 0))
 	}
@@ -263,9 +262,9 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 }
 
 // flexConstants computes the values used throughout the algorithm.
-func flexConstants(st *Style, known optSize, knownDefinite boolSize, parent optSize, avail availSize) flexConsts {
+func flexConstants(st *Style, known optSize, knownDefinite boolSize, sizing sizingMode, parent optSize, avail availSize) flexConsts {
 	dir := st.FlexDirection
-	ratio := st.aspectRatio()
+	minSize, maxSize := st.ratioLimits(parent, sizing)
 	margin := st.Margin.resolveOrZero(parent.w)
 	padding := st.Padding.resolveOrZero(parent.w)
 	border := st.Border.resolveOrZero(parent.w)
@@ -306,8 +305,8 @@ func flexConstants(st *Style, known optSize, knownDefinite boolSize, parent optS
 		isColumn:           !dir.isRow(),
 		isWrap:             st.FlexWrap != NoWrap,
 		isWrapReverse:      st.FlexWrap == WrapReverse,
-		minSize:            st.minSize().resolve(parent).applyAspectRatioToWidth(ratio),
-		maxSize:            st.maxSize().resolve(parent).applyAspectRatioToWidth(ratio),
+		minSize:            minSize,
+		maxSize:            maxSize,
 		margin:             margin,
 		border:             border,
 		cbi:                cbi,
@@ -703,7 +702,11 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 			} else if it.replaced {
 				minContent = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir)
 			} else {
-				minContent = e.measureChildSize(n, it.node, ckd, childParent, childAvail, contentSize, dir.mainAxis())
+				known := ckd
+				if c.isRow && it.ratio.ok && !it.st.Replaced {
+					known = optSize{} // the ratio does not give the width of the content
+				}
+				minContent = e.measureChildSize(n, it.node, known, childParent, childAvail, contentSize, dir.mainAxis())
 			}
 			// With an aspect ratio and a definite cross size, the content
 			// size suggestion is the size transferred through the ratio
@@ -734,11 +737,22 @@ func (e *Engine) flexBaseSizes(n Node, c *flexConsts, avail availSize, items []f
 			}
 			// With an aspect ratio, the content size suggestion is clamped
 			// by the min and max cross sizes converted through it (4.5).
-			if it.ratio.ok {
-				minContent = fclampOpt(minContent, transferredMin.main(dir), transferredMax.main(dir))
+			// In a row, a definite height has been clamped by them already.
+			// The specified size suggestion caps it, not a main size that
+			// the ratio gives, which is a replaced element's suggestion.
+			specified, maxMain := it.size.main(dir), transferredMax.main(dir)
+			if it.ratio.ok && !it.st.Replaced {
+				specified = it.sizeStyle.main(dir).resolveSize(pctMain)
+				if c.isRow && crossDefinite && it.sizeStyle.w.IsAuto() {
+					transferredMin, maxMain = it.minSize, it.maxSize.w
+				} else if m := transferToMain(dir, it.maxSize.cross(dir), it.ratio); m.ok {
+					maxMain = some(fminOpt(m.v, maxMain))
+				}
 			}
-			clamped := fminOpt(fminOpt(minContent, it.size.main(dir)), transferredMax.main(dir))
-			it.resolvedMinMain = fmax(clamped, pbAxes.main(dir))
+			if it.ratio.ok {
+				minContent = fclampOpt(minContent, transferredMin.main(dir), maxMain)
+			}
+			it.resolvedMinMain = fmax(fminOpt(fminOpt(minContent, specified), maxMain), pbAxes.main(dir))
 		}
 
 		// The hypothetical main size is the base size clamped by the min
@@ -1230,6 +1244,8 @@ func (e *Engine) hypotheticalCrossSizes(n Node, line *flexLine, c *flexConsts, a
 				grows = it.st.ratioGrowsHeight()
 			case it.fitCross.ok && !c.hasDefiniteCross:
 				childCross = it.fitCross
+			case it.sizeStyle.h.resolveSize(c.pctInner.h).ok && !it.st.Replaced:
+				childCross = some(e.ratioWidth(it.node, it.st, it.target.h, c.nodeInner, tMax))
 			default:
 				childCross = some(float32(it.target.h * it.ratio.v))
 			}

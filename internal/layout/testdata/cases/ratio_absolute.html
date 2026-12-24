@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Absolutely positioned boxes with an aspect ratio and insets</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; left: 5px; right: 5px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; top: 5px; bottom: 5px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; inset: 5px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; left: 5px; right: 5px; max-height: 30px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; top: 5px; bottom: 5px; max-width: 30px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; left: 5px; right: 5px; min-height: 0; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; inset: 5px; max-height: 30px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; top: 5px; left: 5px; padding: 8px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; top: 30px; bottom: 30px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; aspect-ratio: 4; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; aspect-ratio: 4; min-height: 0; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; aspect-ratio: 16; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; aspect-ratio: 16; min-height: 0;">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; width: fit-content; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; height: fit-content; width: 20px; ">HHHH&#8203;HH</div></div>
+  <div style="display: block; position: relative; width: 120px; height: 80px;"><div style="display: block; position: absolute; aspect-ratio: 1; width: min-content; height: 10px; ">HHHH&#8203;HH</div></div>
+</div>
+
+</body>
+</html>

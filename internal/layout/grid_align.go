@@ -158,9 +158,8 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 	border := st.Border.resolveOrZero(aw)
 	pbSum := padding.add(border).sum()
 
-	inherent := st.size().resolve(areaOpts).applyAspectRatio(ratio)
-	minSize := st.minSize().resolve(areaOpts).or(pbSum.opts()).maybeMaxF(pbSum).applyAspectRatio(ratio)
-	maxSize := st.maxSize().resolve(areaOpts).applyAspectRatio(ratio)
+	inherent, minSize, maxSize := e.ratioSizes(c, st, areaOpts)
+	minSize = minSize.or(pbSum.opts()).maybeMaxF(pbSum)
 
 	hAlign := selfAlignment(st.JustifySelf, gs.justifyItems, inherent.w.ok || st.Width.isSizingKeyword() || st.Replaced, st.Direction, gs.dir, true)
 	vAlign := selfAlignment(st.AlignSelf, gs.alignItems, inherent.h.ok || st.Height.isSizingKeyword() || ratio.ok || st.Replaced, st.Direction, gs.dir, false)
@@ -202,7 +201,7 @@ func (e *Engine) positionGridItem(n, c Node, st *Style, area rect, shim float32,
 			w = some(minus.w)
 		}
 	}
-	k := optSize{w, inherent.h}.applyAspectRatio(ratio)
+	k := optSize{w, inherent.h}.applyAspectRatioClamped(ratio, minSize, maxSize)
 	// A height from the width through the aspect ratio grows with taller
 	// content (ratioGrowsHeight): the item's own layout transfers it
 	// (ratioHeight, leaf), as Chromium sizes an aspect-square item of a

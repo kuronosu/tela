@@ -172,9 +172,7 @@ func (e *Engine) knownDimensions(it *gridItem, area optSize) optSize {
 		return e.replacedSize(it.node, st, pb, area, x, y).opts()
 	}
 	ratio := st.aspectRatio()
-	inherent := st.size().resolve(area).applyAspectRatio(ratio)
-	minSize := st.minSize().resolve(area).applyAspectRatio(ratio)
-	maxSize := st.maxSize().resolve(area).applyAspectRatio(ratio)
+	inherent, minSize, maxSize := e.ratioSizes(it.node, st, area)
 	minusMargins := area.maybeSubF(margins)
 
 	w := inherent.w
@@ -188,7 +186,7 @@ func (e *Engine) knownDimensions(it *gridItem, area optSize) optSize {
 			w = minusMargins.w
 		}
 	}
-	k := optSize{w, inherent.h}.applyAspectRatio(ratio)
+	k := optSize{w, inherent.h}.applyAspectRatioClamped(ratio, minSize, maxSize)
 	// A height from the width through the aspect ratio that taller content
 	// exceeds is the item's to find (positionGridItem).
 	if ratio.ok && !st.size().resolve(area).h.ok && k.w.ok && !st.Height.isSizingKeyword() && st.ratioGrowsHeight() {
@@ -308,7 +306,8 @@ func (e *Engine) minimumContribution(n Node, it *gridItem, a axis, tracks []grid
 	if st.Replaced {
 		ratio = none // its size is its content's (knownDimensions)
 	}
-	if v := st.size().resolve(area).applyAspectRatio(ratio).get(a); v.ok {
+	sz, minSize, maxSize := e.ratioSizes(it.node, st, area)
+	if v := sz.applyAspectRatioClamped(ratio, minSize, maxSize).get(a); v.ok {
 		if a == horizontal {
 			return st.contribution(v.v, it.inlinePB(), MinContentConstraint)
 		}

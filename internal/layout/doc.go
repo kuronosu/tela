@@ -205,6 +205,13 @@
 //     do a flex container's items while its content is measured). Taffy
 //     fixes the ratio height of a block and ignores the ratio of a flex
 //     or grid container whose width its parent sets (ADR-268).
+//   - A definite height gives an auto width through the aspect ratio, which
+//     is at least the box's min-content width while its min-width is auto
+//     (Engine.ratioSizes); the min and max heights limit a width through
+//     the ratio only when both sizes are auto, and no width limits a height
+//     (Style.ratioLimits). Taffy transfers every limit into the other axis
+//     and has no content minimum. A width from the content gives the height
+//     too, also of absolutely positioned boxes.
 //   - Absolutely positioned boxes: see Containing blocks; Taffy gives them
 //     the whole containing block as available space, has a flex variant
 //     whose auto margins ignore the insets, and treats an auto height as

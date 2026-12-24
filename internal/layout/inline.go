@@ -73,9 +73,8 @@ func (a *Atoms) Intrinsic(i int) (minW, maxW float32) {
 	st := c.LayoutStyle()
 	margin := st.Margin.resolveOrZero(none).hsum()
 	pb := st.Padding.resolveOrZero(none).add(st.Border.resolveOrZero(none)).sum()
-	ratio := st.aspectRatio()
-	known := st.size().resolve(optSize{}).applyAspectRatio(ratio).maybeClamp(
-		st.minSize().resolve(optSize{}).applyAspectRatio(ratio), st.maxSize().resolve(optSize{}).applyAspectRatio(ratio))
+	sz, minSize, maxSize := a.e.ratioSizes(c, st, optSize{})
+	known := sz.maybeClamp(minSize, maxSize)
 	if st.Replaced {
 		minW = a.e.replacedSize(c, st, pb, optSize{}, replacedAxis{}, replacedAxis{}).w
 		maxW = minW
@@ -103,15 +102,12 @@ func (a *Atoms) Size(i int, avail float32) AtomSize {
 	it := &a.items[i]
 	basis := some(avail)
 	parent := optSize{w: basis}
-	ratio := st.aspectRatio()
 	// Auto margins of inline-level boxes are 0 (CSS 2.1 10.3.9, 10.6.2).
 	margin := st.Margin.resolveMargins(basis).or0()
 	padding := st.Padding.resolveOrZero(basis)
 	border := st.Border.resolveOrZero(basis)
 	stretchW := fmax(0, avail-margin.hsum())
-	sz := st.size().resolve(parent).applyAspectRatio(ratio)
-	minSize := st.minSize().resolve(parent).applyAspectRatio(ratio)
-	maxSize := st.maxSize().resolve(parent).applyAspectRatio(ratio)
+	sz, minSize, maxSize := e.ratioSizes(c, st, parent)
 	var known optSize
 	if st.Replaced {
 		known = e.replacedSize(c, st, padding.add(border).sum(), parent, replacedAxis{avail: some(stretchW)}, replacedAxis{}).opts()

@@ -373,6 +373,36 @@ func (s *Style) ratioGrowsHeight() bool {
 	return s.aspectRatio().ok && s.MinHeight.IsAuto() && !s.isScrollContainer() && !s.Replaced
 }
 
+// ratioGrowsWidth is ratioGrowsHeight for a width that comes from the box's
+// height: its min-content width is its minimum.
+func (s *Style) ratioGrowsWidth() bool {
+	return s.aspectRatio().ok && s.MinWidth.IsAuto() && !s.isScrollContainer() && !s.Replaced
+}
+
+// ratioLimits resolves the min and max sizes against basis. The heights
+// limit the width through the aspect ratio only while both sizes are auto,
+// and the width's own limits win over a min height (css-sizing-4 section
+// 5.1); the widths limit no height, which follows the width.
+// Without own sizes (contentSize) only the limits of each axis count.
+func (s *Style) ratioLimits(basis optSize, sizing sizingMode) (minSize, maxSize optSize) {
+	minSize, maxSize = s.minSize().resolve(basis), s.maxSize().resolve(basis)
+	ratio := s.aspectRatio()
+	if !ratio.ok || s.Replaced || sizing == contentSize {
+		return minSize, maxSize
+	}
+	if own := s.size().resolve(basis); own.w.ok || own.h.ok {
+		return minSize, maxSize
+	}
+	ownMax := maxSize.w
+	if h := maxSize.h; h.ok {
+		maxSize.w = some(fminOpt(float32(h.v*ratio.v), ownMax))
+	}
+	if h := minSize.h; h.ok {
+		minSize.w = some(fmaxOpt(fminOpt(float32(h.v*ratio.v), ownMax), minSize.w))
+	}
+	return minSize, maxSize
+}
+
 func (s *Style) isScrollContainer() bool {
 	return s.OverflowX.isScrollContainer() || s.OverflowY.isScrollContainer()
 }

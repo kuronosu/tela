@@ -35,10 +35,9 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		nodeSize = known
 	} else {
 		ratio = st.aspectRatio()
-		sized := st.size().resolve(parent)
-		nodeSize = known.or(sized.applyAspectRatioToWidth(ratio))
-		nodeMin = st.minSize().resolve(parent).applyAspectRatio(ratio)
-		nodeMax = st.maxSize().resolve(parent)
+		sized, minSize, maxSize := e.ratioSizes(n, st, parent)
+		nodeSize = known.or(sized)
+		nodeMin, nodeMax = minSize, maxSize
 		// A height from a known width through the aspect ratio: taller
 		// content makes the box taller while its min-height is auto
 		// (ratioGrowsHeight, as ratioHeight does for containers; text
