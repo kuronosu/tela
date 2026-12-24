@@ -161,6 +161,12 @@ func (b *Backend) signal() {
 // gives it anyway.
 const standIn = 100 * time.Millisecond
 
+// linkRest is how long the display link goes on after the last frame asked
+// for. One that starts again misses two or three of the display's frames, so
+// pausing it whenever a finger moved slower than the display cost a third of
+// the frames of a scroll.
+const linkRest = 200 * time.Millisecond
+
 // pump makes one delivery pass and arranges the next. It never loops: the
 // main thread is UIKit's too, which gives touches and shows frames only when
 // it gets the thread back.
@@ -229,7 +235,7 @@ func (b *Backend) tick() {
 		w.vsync(true)
 	}
 	b.pump()
-	if w = b.open(); w == nil || !w.VsyncPending() {
+	if w = b.open(); w == nil || !w.VsyncPending() && b.Now()-b.asked >= linkRest {
 		b.link.Send(selSetPaused, true)
 	}
 }
