@@ -559,19 +559,32 @@
 //     Off the main thread, coordinates come from the view's screen
 //     rectangle recorded at each update and window move, and the
 //     activation and actions reach the loop through a locked inbox.
-//   - Attributes: role, subrole and role description (Core-AAM; English
-//     descriptions for the web subroles AppKit calls "group"), the name as
-//     accessibilityLabel (AXDescription), the description as
+//   - Attributes: role, subrole and role description (Core-AAM; AppKit's
+//     localized description where it knows the subrole, an English one for
+//     the web subroles it calls "group"), the name as accessibilityLabel
+//     (AXDescription), or as AXTitleUIElement when it is the text of a
+//     control's only label, or as the value of an option, the description as
 //     accessibilityHelp, the placeholder, the value (text, 0/1/2 for
 //     toggles, a tab's selection, a heading's level, a range's number with
 //     aria-valuetext as AXValueDescription, min and max), enabled, focused,
-//     required, expanded, selected, modal, disclosed and disclosure level
-//     of tree items, AXIndex, AXRows of tables and trees, selected
+//     required, expanded, selected, modal, disclosed, disclosure level and
+//     the rows above and below of tree items and the rows of treegrids
+//     (AXOutlineRow is the subrole of tree items alone, as in Core-AAM,
+//     Chromium and WebKit), the sort direction, AXIndex, AXRows of tables and trees, selected
 //     children, the URL of links, the orientation, the frame in screen
 //     points (window logical pixels are points), parent, children, window,
 //     and hit testing (deepest exposed node, the last child on top).
 //     isAccessibilitySelectorAllowed: offers only the methods that apply to
 //     the node's role, states and actions.
+//   - Relations and the attributes of the web (AXWebConstants.h, macros
+//     that WebKit and Chromium gave before the SDK had them), listed only
+//     when a node has them: the elements a node controls
+//     (AXLinkedUIElements), AXDescribedBy, AXErrorMessageElements of an
+//     invalid node, AXInvalid, AXARIACurrent, AXKeyShortcutsValue and
+//     AXLanguage (inherited). An ignored node named by a relation stands
+//     for its exposed children; one that is not in the tree is left out.
+//     The focused element is the active descendant of the focused node
+//     when it has one (AXActiveElement too), as in Chromium and WebKit.
 //   - The AX server reads elements through the older attribute API
 //     (accessibilityAttributeNames, accessibilityAttributeValue:, the
 //     parameterized and settable variants, accessibilityIsIgnored), and
@@ -583,23 +596,33 @@
 //     API too (NSAccessibilityElement does not implement it).
 //   - Text (text fields, and texts as AXStaticText): the number of
 //     characters, the selection and setting it, the selected text, strings
-//     for ranges, lines, the insertion line and the visible range, in
-//     UTF-16 (the tree's selection is in code points). The tree has no
-//     layout lines: lines are hard lines (between line feeds), the
-//     visible range is the whole text and the frame of a range is the
-//     element's.
+//     for ranges, lines, the insertion line and the visible range (the
+//     whole text), in UTF-16 (the tree's selection is in code points).
+//     Lines are those on the screen, soft wraps included, and ranges have
+//     the frames of their characters and are found by position
+//     (AccessNode.Layout, computed when a client first asks); without a
+//     layout, lines are hard lines and a frame is the element's.
+//     Attributed strings have the font, the colors, underline,
+//     strikethrough and the language: the font's name is its family, as the
+//     tree has no PostScript name. A text in the selection of the static
+//     text answers its part of it.
 //   - Actions, queued as AccessActionEvents: press (default action),
 //     increment, decrement, show menu, setting the focus, a text field's
-//     value and selection, expanded and disclosed (expand, collapse),
+//     value and selection, the number of a slider, spinbutton or splitter
+//     (a step toward it when the node only steps), expanded and disclosed (expand, collapse),
 //     selecting an item (its default action), and AXScrollToVisible
 //     (scroll into view) through accessibilityActionNames and
-//     accessibilityPerformAction:. Only the node's own actions run.
+//     accessibilityPerformAction:. Only the node's own actions run. There
+//     is no AXConfirm nor AXCancel (the contract has no such action), and AX
+//     has no action to scroll by a page.
 //   - Notifications, from comparing the trees before and after each
 //     update: UIElementDestroyed, LayoutChanged (the exposed structure
 //     changed), RowCountChanged, ValueChanged, TitleChanged,
-//     SelectedTextChanged, SelectedChildrenChanged (on the item's
+//     SelectedTextChanged (for the static text, on the texts at the two
+//     ends of the selection), SelectedChildrenChanged (on the item's
 //     container), RowExpanded and RowCollapsed for tree items and rows,
-//     AXExpandedChanged (WebKit's name) for others, FocusedUIElementChanged,
+//     AXExpandedChanged for others, AXInvalidStatusChanged,
+//     AXCurrentStateChanged, FocusedUIElementChanged,
 //     and AnnouncementRequested on the window with the announcement and
 //     its priority (assertive: high, polite: medium).
 package cocoa

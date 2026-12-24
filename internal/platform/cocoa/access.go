@@ -1,6 +1,7 @@
 package cocoa
 
 import (
+	"image/color"
 	"slices"
 	"strconv"
 	"strings"
@@ -301,9 +302,102 @@ func (v *axTree) exposedAncestor(id platform.AccessID) platform.AccessID {
 	return id
 }
 
-// focus returns the element of the focused node: its exposed ancestor,
-// or the root when no element has the focus.
-func (v *axTree) focus() platform.AccessID { return v.exposedAncestor(v.tree.Focus()) }
+// focus returns the element with the focus: that of the focused node (its
+// exposed ancestor), or the active descendant that one names, as Chromium
+// and WebKit answer AXFocusedUIElement (VoiceOver follows no other
+// attribute while the arrows move in a combobox); the root when no element
+// has the focus.
+func (v *axTree) focus() platform.AccessID {
+	f := v.exposedAncestor(v.tree.Focus())
+	if a := v.activeDescendant(f); a != 0 {
+		return a
+	}
+	return f
+}
+
+// activeDescendant returns the element that exposed node id names with
+// aria-activedescendant, 0 when there is none in the tree.
+func (v *axTree) activeDescendant(id platform.AccessID) platform.AccessID {
+	n := v.node(id)
+	if n == nil || n.ActiveDescendant == 0 {
+		return 0
+	}
+	if ids := v.stand([]platform.AccessID{n.ActiveDescendant}); len(ids) > 0 {
+		return ids[0]
+	}
+	return 0
+}
+
+// stand returns the elements that stand for the nodes ids that a relation
+// names: a node's own, or for one that is ignored (a layout div with the
+// text of an error) the elements it leaves in its place. A node that is
+// not in the tree, or whose element is hidden, has none.
+func (v *axTree) stand(ids []platform.AccessID) []platform.AccessID {
+	var out []platform.AccessID
+	for _, id := range ids {
+		if v.exposed(id) {
+			out = append(out, id)
+		} else if n, ok := v.tree.Node(id); ok && n.Ignored() {
+			out = append(out, v.stand(n.Children)...)
+		}
+	}
+	return out
+}
+
+// one is the list of a relation to one node, 0 for none.
+func one(id platform.AccessID) []platform.AccessID {
+	if id == 0 {
+		return nil
+	}
+	return []platform.AccessID{id}
+}
+
+// titleElement returns AXTitleUIElement of n, 0 for none: the static text
+// that names it on the screen. As in Chromium it is only for a control with
+// a single label (VoiceOver ignores it on others), and not for a checkbox,
+// switch or radio button; the element then has no AXDescription, so the
+// name is not said twice. The label is one text that is the whole name:
+// for any other, the name stays the element's own.
+func (v *axTree) titleElement(n *platform.AccessNode) platform.AccessID {
+	if n.Name == "" || len(n.LabelledBy) != 1 || n.Pressed != platform.ToggleUnset {
+		return 0
+	}
+	switch n.Role {
+	case "button", "combobox", "listbox", "searchbox", "slider", "spinbutton", "textbox":
+	default:
+		return 0
+	}
+	var title platform.AccessID
+	texts := 0
+	text := func(c *platform.AccessNode) bool {
+		if c.Kind == platform.AccessText {
+			if name := strings.Join(strings.Fields(c.Text), " "); name != "" {
+				if texts++; name == n.Name {
+					title = c.ID
+				}
+			}
+		}
+		return texts < 2
+	}
+	for _, id := range v.stand(n.LabelledBy) {
+		if l := v.node(id); text(l) {
+			v.walk(id, text)
+		}
+	}
+	if texts != 1 {
+		return 0
+	}
+	return title
+}
+
+// label returns AXDescription, the name of n, "" when another attribute has
+// it: AXTitleUIElement, or the AXValue of an option.
+func (v *axTree) label(n *platform.AccessNode) string {
+	if n.Role == "option" || v.titleElement(n) != 0 {
+		return ""
+	}
+	return n.Name
+}
 
 // hitTest returns the deepest exposed node under from (an exposed node or
 // the root) whose bounds contain the point (x, y), in window logical
@@ -368,6 +462,74 @@ func (v *axTree) tableOf(id platform.AccessID) platform.AccessID {
 	for a := v.up(id); a != 0 && a != v.root(); a = v.up(a) {
 		if n := v.node(a); n != nil && tableLike(n.Role) {
 			return a
+		}
+	}
+	return 0
+}
+
+// outlineRow reports whether n is a row that may hold others: a tree item,
+// or a row of a treegrid. Both have the attributes of an outline's row; only
+// the first has the subrole AXOutlineRow (Core-AAM, Chromium, WebKit).
+func (v *axTree) outlineRow(n *platform.AccessNode) bool {
+	switch n.Role {
+	case "treeitem":
+		return true
+	case "row":
+		t := v.node(v.tableOf(n.ID))
+		return t != nil && t.Role == "treegrid"
+	}
+	return false
+}
+
+// rowLevel returns the level of an outline's row, from 1: its aria-level,
+// else how many tree items it is in.
+func (v *axTree) rowLevel(id platform.AccessID) int {
+	n := v.node(id)
+	if n.Level > 0 {
+		return n.Level
+	}
+	level := 1
+	for a := v.up(id); a != 0 && a != v.root(); a = v.up(a) {
+		if v.node(a).Role == "treeitem" {
+			level++
+		}
+	}
+	return level
+}
+
+// disclosedRows returns AXDisclosedRows, the rows one level below outline
+// row id, and disclosedBy returns AXDisclosedByRow, the row it is below (0
+// for none): by level, in the order of the rows of its outline.
+func (v *axTree) disclosedRows(id platform.AccessID) []platform.AccessID {
+	rows := v.rows(v.tableOf(id))
+	i := slices.Index(rows, id)
+	if i < 0 {
+		return nil
+	}
+	var out []platform.AccessID
+	level := v.rowLevel(id)
+	for _, r := range rows[i+1:] {
+		l := v.rowLevel(r)
+		if l <= level {
+			break
+		}
+		if l == level+1 {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func (v *axTree) disclosedBy(id platform.AccessID) platform.AccessID {
+	rows := v.rows(v.tableOf(id))
+	i := slices.Index(rows, id)
+	if i < 0 {
+		return 0
+	}
+	level := v.rowLevel(id)
+	for i--; i >= 0; i-- {
+		if v.rowLevel(rows[i]) < level {
+			return rows[i]
 		}
 	}
 	return 0
@@ -520,8 +682,9 @@ func axRole(n *platform.AccessNode) (role, subrole string) {
 
 // axRoleDescriptions are the AXRoleDescriptions of the roles whose AXRole
 // and AXSubrole AppKit's NSAccessibilityRoleDescription does not describe
-// (it says "group" for every web subrole), in the words of WebKit and
-// Chromium. English only: AppKit has no localized strings for them.
+// (it says "group" for a web subrole it does not know), in the words of
+// WebKit and Chromium, in English. Where AppKit has a description, which is
+// localized, that one is used (axPickDescription).
 var axRoleDescriptions = map[string]string{
 	"alert":         "alert",
 	"alertdialog":   "alert dialog",
@@ -556,9 +719,27 @@ var axRoleDescriptions = map[string]string{
 	"tooltip":       "tooltip",
 }
 
-// axRoleDescription returns the role description of n when the bridge
-// gives its own, "" when AppKit's (NSAccessibilityRoleDescription of the
-// role and subrole) is right.
+// axPickDescription chooses the role description of an element with role and
+// subrole between own, the bridge's ("" for none), and system, what
+// NSAccessibilityRoleDescription says of both. It is AppKit's when it knows
+// the subrole, that is when it says something else than base, what it says of
+// the role alone; or a heading, a role it has since macOS 26 (it answers
+// the role itself for one it does not know, as WebKit notes).
+func axPickDescription(own, role, subrole, system, base string) string {
+	switch {
+	case own == "":
+		return system
+	case system == "" || system == role || system == subrole:
+		return own
+	case subrole != "" && system != base, role == "AXHeading":
+		return system
+	}
+	return own
+}
+
+// axRoleDescription returns the bridge's own role description of n, "" when
+// AppKit's (NSAccessibilityRoleDescription of the role and subrole) is
+// right.
 func axRoleDescription(n *platform.AccessNode) string {
 	if n.Kind != platform.AccessElement {
 		return ""
@@ -576,7 +757,7 @@ func childrenPresentational(n *platform.AccessNode) bool {
 	}
 	switch n.Role {
 	case "button", "checkbox", "img", "image", "math", "menuitemcheckbox", "menuitemradio", "meter",
-		"progressbar", "radio", "scrollbar", "separator", "slider", "switch", "tab",
+		"option", "progressbar", "radio", "scrollbar", "separator", "slider", "switch", "tab",
 		"textbox", "searchbox":
 		return true
 	}
@@ -603,10 +784,10 @@ func selectContainer(role string) bool {
 }
 
 // rangeRole reports whether role has a numeric value (AXMinValue,
-// AXMaxValue).
+// AXMaxValue); a separator has one when it is that of a splitter.
 func rangeRole(role string) bool {
 	switch role {
-	case "slider", "progressbar", "scrollbar", "spinbutton", "meter":
+	case "slider", "progressbar", "scrollbar", "spinbutton", "meter", "separator":
 		return true
 	}
 	return false
@@ -636,14 +817,17 @@ func textField(n *platform.AccessNode) bool {
 	return false
 }
 
-// axText returns the text the NSAccessibility text methods read for n: a
-// text field's value or a text's text.
+// axText returns the text the NSAccessibility text methods read for n: the
+// value of a text field (one with the role spinbutton too, whose AXValue is
+// its number), a text's text, or the name of an option, an AXStaticText.
 func axText(n *platform.AccessNode) (string, bool) {
 	switch {
 	case n.Kind == platform.AccessText:
 		return n.Text, true
-	case textField(n):
+	case textField(n), n.Role == "spinbutton" && n.HasSelection:
 		return n.Value, true
+	case n.Role == "option":
+		return n.Name, true
 	}
 	return "", false
 }
@@ -677,8 +861,8 @@ func toggleNumber(t platform.AccessToggle) float64 {
 	return 0
 }
 
-// axValueOf returns the AXValue of n: a text's text, a text field's value
-// (also when empty), a toggle's state (aria-checked, a toggle button's
+// axValueOf returns the AXValue of n: a text's text, an option's name (as in
+// Chromium: both are AXStaticText), a text field's value (also when empty), a toggle's state (aria-checked, a toggle button's
 // aria-pressed, a tab's aria-selected), a heading's level, a range
 // widget's number, or another element's aria-valuetext.
 func axValueOf(n *platform.AccessNode) axValue {
@@ -689,6 +873,8 @@ func axValueOf(n *platform.AccessNode) axValue {
 		return axValue{}
 	case textField(n):
 		return axValue{kind: axStringValue, str: n.Value}
+	case n.Role == "option":
+		return axValue{kind: axStringValue, str: n.Name}
 	case toggleRole(n.Role):
 		return axValue{kind: axNumberValue, num: toggleNumber(n.Checked)}
 	case n.Role == "button" && n.Pressed != platform.ToggleUnset:
@@ -715,6 +901,54 @@ func axValueDescription(n *platform.AccessNode) string {
 		return ""
 	}
 	return n.Value
+}
+
+// axSetValue returns the action that setting the AXValue of n to val asks
+// for: replacing the text of a field, or setting the number of a range
+// widget; one that only steps takes a step toward it. false when there is
+// none.
+func axSetValue(n *platform.AccessNode, val axValue) (e platform.AccessActionEvent, ok bool) {
+	e.Node = n.ID
+	has := n.Actions.Has
+	if val.kind == axStringValue && has(platform.AccessActionSetValue) && !n.Has(platform.AccessReadOnly) {
+		if _, isText := axText(n); isText {
+			e.Action, e.Value = platform.AccessActionSetValue, val.str
+			return e, true
+		}
+	}
+	if !rangeRole(n.Role) {
+		return e, false
+	}
+	num := val.num
+	switch val.kind {
+	case axNoValue:
+		return e, false
+	case axStringValue: // a client that writes the number
+		f, err := strconv.ParseFloat(strings.TrimSpace(val.str), 64)
+		if err != nil {
+			return e, false
+		}
+		num = f
+	}
+	switch {
+	case has(platform.AccessActionSetNumber):
+		e.Action, e.Number = platform.AccessActionSetNumber, num
+	case !n.Range.HasNow:
+	case num > n.Range.Now && has(platform.AccessActionIncrement):
+		e.Action = platform.AccessActionIncrement
+	case num < n.Range.Now && has(platform.AccessActionDecrement):
+		e.Action = platform.AccessActionDecrement
+	}
+	return e, e.Action != 0
+}
+
+// takesValue reports whether AXValue of n can be set.
+func takesValue(n *platform.AccessNode) bool {
+	has := n.Actions.Has
+	_, isText := axText(n)
+	return isText && has(platform.AccessActionSetValue) && !n.Has(platform.AccessReadOnly) ||
+		rangeRole(n.Role) && (has(platform.AccessActionSetNumber) ||
+			n.Range.HasNow && (has(platform.AccessActionIncrement) || has(platform.AccessActionDecrement)))
 }
 
 // --- text ranges ---
@@ -757,10 +991,149 @@ func selectionU16(n *platform.AccessNode) (loc, length int, ok bool) {
 	return min(a, f), max(a, f) - min(a, f), true
 }
 
-// The tree carries no layout lines, so lines are hard lines: the text
-// between line feeds, each line's range ending after its line feed
-// (NSTextView's convention). A field that wraps a long line reports it
-// as one line.
+// textSelection returns the selected range of n's text in UTF-16: a field's,
+// or the part of a text that is in the selection of the static text; false
+// when it has none.
+func (v *axTree) textSelection(n *platform.AccessNode) (loc, length int, ok bool) {
+	if n.Kind != platform.AccessText {
+		return selectionU16(n)
+	}
+	start, end, ok := v.tree.SelectedRange(n.ID)
+	if !ok {
+		return 0, 0, false
+	}
+	loc, length = u16Range(n.Text, start, end)
+	return loc, length, true
+}
+
+// u16Range returns the UTF-16 range of the code points from start to end of
+// s.
+func u16Range(s string, start, end int) (loc, n int) {
+	loc = utf16x.FromCodePoints(s, start)
+	return loc, utf16x.FromCodePoints(s, end) - loc
+}
+
+// Lines are those on the screen, soft wraps included, and characters are
+// where they are drawn, when the node has a layout (AccessNode.Layout, which
+// is computed when one of these first asks for it). Without one, lines are
+// hard lines and a range's frame is the element's.
+
+// textLineForIndex returns the line of the UTF-16 offset u in n's text.
+func textLineForIndex(n *platform.AccessNode, u int) int {
+	s, _ := axText(n)
+	if l := n.Layout.LineAt(u16ToCP(s, u)); l >= 0 {
+		return l
+	}
+	return lineForIndex(s, u)
+}
+
+// textRangeForLine returns the UTF-16 range of a line of n's text; false
+// when there is no such line.
+func textRangeForLine(n *platform.AccessNode, line int) (loc, length int, ok bool) {
+	s, _ := axText(n)
+	lines := n.Layout.Lines()
+	switch {
+	case len(lines) == 0:
+		return rangeForLine(s, line)
+	case line < 0 || line >= len(lines):
+		return 0, 0, false
+	}
+	loc, length = u16Range(s, lines[line].Start, lines[line].End)
+	return loc, length, true
+}
+
+// insertionLine returns the line of a field's caret, 0 when it has none.
+func insertionLine(n *platform.AccessNode) int {
+	if !n.HasSelection {
+		return 0
+	}
+	if l := n.Layout.LineAt(n.Selection.Focus); l >= 0 {
+		return l
+	}
+	s, _ := axText(n)
+	return lineForIndex(s, utf16x.FromCodePoints(s, n.Selection.Focus))
+}
+
+// textFrame returns the box, in window logical pixels, around the
+// characters of a UTF-16 range of n's text; for a range without any that
+// shows, where the caret goes at its start.
+func textFrame(n *platform.AccessNode, loc, length int) platform.Rect {
+	s, _ := axText(n)
+	start, end := u16ToCP(s, loc), u16ToCP(s, loc+length)
+	rects := n.Layout.RangeRects(start, end)
+	if len(rects) == 0 {
+		if c, ok := n.Layout.CharAt(start); ok {
+			c.Rect.W = 0
+			return c.Rect
+		}
+		return n.Bounds
+	}
+	r := rects[0]
+	x1, y1 := r.X+r.W, r.Y+r.H
+	for _, o := range rects[1:] {
+		r.X, r.Y = min(r.X, o.X), min(r.Y, o.Y)
+		x1, y1 = max(x1, o.X+o.W), max(y1, o.Y+o.H)
+	}
+	r.W, r.H = x1-r.X, y1-r.Y
+	return r
+}
+
+// textRangeAt returns the UTF-16 range of the character of n's text nearest
+// to a point in window logical pixels; false without a layout.
+func textRangeAt(n *platform.AccessNode, x, y float32) (loc, length int, ok bool) {
+	c, ok := n.Layout.CharAt(n.Layout.OffsetAt(x, y))
+	if !ok {
+		return 0, 0, false
+	}
+	s, _ := axText(n)
+	loc, length = u16Range(s, c.Start, c.End)
+	return loc, length, true
+}
+
+// textRangeForIndex returns the UTF-16 range of the character at the UTF-16
+// offset u of n's text, a whole grapheme cluster when there is a layout;
+// false past the end.
+func textRangeForIndex(n *platform.AccessNode, u int) (loc, length int, ok bool) {
+	s, _ := axText(n)
+	loc, length, ok = u16CharRange(s, u)
+	if !ok {
+		return 0, 0, false
+	}
+	if c, in := n.Layout.CharAt(u16ToCP(s, u)); in && c.End > c.Start {
+		loc, length = u16Range(s, c.Start, c.End)
+	}
+	return loc, length, true
+}
+
+// axTextAttrs are the attributes of a node's text in an attributed string:
+// a node's text has one style.
+type axTextAttrs struct {
+	// styled is false when the style is not known: only language is.
+	styled                          bool
+	family                          string
+	size                            float64 // points, which are logical pixels
+	bold, italic, underline, strike bool
+	fg, bg                          color.NRGBA // bg only when its alpha is not 0
+	language                        string      // BCP 47, "" when not known
+}
+
+// textAttrs returns the attributes of n's text.
+func (v *axTree) textAttrs(n *platform.AccessNode) axTextAttrs {
+	a := axTextAttrs{language: v.tree.Language(n.ID)}
+	if s := n.Style; s != nil {
+		a.styled = true
+		a.family, a.size = s.Family, float64(s.Size)
+		// Bold from 700, as Chromium and AccessKit.
+		a.bold, a.italic = s.Weight >= 700, s.Italic
+		a.underline, a.strike = s.Underline, s.Strikethrough
+		a.fg, a.bg = s.Color, s.Background
+	}
+	return a
+}
+
+// The lines of a text without a layout are hard lines: the text between
+// line feeds, each line's range ending after its line feed (NSTextView's
+// convention).
 
 // lineForIndex returns the line of the UTF-16 offset u in s (offsets past
 // the end are on the last line).
@@ -817,6 +1190,15 @@ const (
 	axSelInsertionLine    = "accessibilityInsertionPointLineNumber"
 	axSelVisibleRange     = "accessibilityVisibleCharacterRange"
 	axSelFrameForRange    = "accessibilityFrameForRange:"
+	axSelRangeForPosition = "accessibilityRangeForPosition:"
+	axSelRangeForIndex    = "accessibilityRangeForIndex:"
+	axSelStyleRange       = "accessibilityStyleRangeForIndex:"
+	axSelAttributedString = "accessibilityAttributedStringForRange:"
+	axSelTitleElement     = "accessibilityTitleUIElement"
+	axSelLinkedElements   = "accessibilityLinkedUIElements"
+	axSelSortDirection    = "accessibilitySortDirection"
+	axSelDisclosedRows    = "accessibilityDisclosedRows"
+	axSelDisclosedByRow   = "accessibilityDisclosedByRow"
 	axSelMinValue         = "accessibilityMinValue"
 	axSelMaxValue         = "accessibilityMaxValue"
 	axSelValueDescription = "accessibilityValueDescription"
@@ -855,19 +1237,28 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 	case axSelSetFocused:
 		return has(platform.AccessActionFocus), true
 	case axSelSetValue:
-		return textField(n) && has(platform.AccessActionSetValue) && !n.Has(platform.AccessReadOnly), true
+		return takesValue(n), true
 	case axSelSetSelectedRange:
 		return isText && has(platform.AccessActionSetSelection), true
 	case axSelSetExpanded, axSelSetDisclosed:
-		if sel == axSelSetDisclosed && n.Role != "treeitem" {
+		if sel == axSelSetDisclosed && !v.outlineRow(n) {
 			return false, true
 		}
 		return n.Expanded != platform.ToggleUnset && (has(platform.AccessActionExpand) || has(platform.AccessActionCollapse)), true
 	case axSelSetSelected:
 		return n.Selected != platform.ToggleUnset && has(platform.AccessActionDefault), true
 	case axSelNumChars, axSelSelectedText, axSelSelectedRange, axSelStringForRange, axSelLineForIndex,
-		axSelRangeForLine, axSelInsertionLine, axSelVisibleRange, axSelFrameForRange:
+		axSelRangeForLine, axSelInsertionLine, axSelVisibleRange, axSelFrameForRange,
+		axSelRangeForIndex, axSelStyleRange, axSelAttributedString:
 		return isText, true
+	case axSelRangeForPosition:
+		return isText && n.Layout != nil, true
+	case axSelTitleElement:
+		return v.titleElement(n) != 0, true
+	case axSelLinkedElements:
+		return len(v.stand(one(n.Controls))) > 0, true
+	case axSelSortDirection:
+		return n.Sort != "", true
 	case axSelMinValue:
 		return rangeRole(n.Role) && n.Range.HasMin, true
 	case axSelMaxValue:
@@ -876,8 +1267,8 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 		return axValueDescription(n) != "", true
 	case axSelExpanded:
 		return n.Expanded != platform.ToggleUnset, true
-	case axSelDisclosed, axSelDisclosureLevel:
-		return n.Role == "treeitem", true
+	case axSelDisclosed, axSelDisclosureLevel, axSelDisclosedRows, axSelDisclosedByRow:
+		return v.outlineRow(n), true
 	case axSelSelected:
 		return n.Selected != platform.ToggleUnset, true
 	case axSelSelectedChildren:
@@ -896,7 +1287,7 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 	case axSelValue:
 		return axValueOf(n).kind != axNoValue, true
 	case axSelLabel:
-		return n.Name != "", true
+		return v.label(n) != "", true
 	case axSelHelp:
 		return n.Description != "", true
 	case axSelRequired:
@@ -930,10 +1321,17 @@ const (
 	attrSize                          // accessibilityFrame's size, in an NSValue
 	attrParent                        // accessibilityParent, its unignored ancestor
 	attrOrientation                   // accessibilityOrientation as AXOrientation's string
+	attrSort                          // accessibilitySortDirection as AXSortDirection's string
+	// The attributes of the web, which have no method: a string (axWebText),
+	// an element and an array of elements (axWebNodes).
+	attrText
+	attrNode
+	attrNodes
 )
 
-// axAttr is one attribute: its name, the method that answers it, how,
-// and the method that sets it ("" when it cannot be set).
+// axAttr is one attribute: its name, the method that answers it ("" when
+// there is none), how, and the method that sets it ("" when it cannot be
+// set).
 type axAttr struct {
 	name, sel string
 	kind      axAttrKind
@@ -978,19 +1376,95 @@ var axAttrs = []axAttr{
 	{"AXSelectedTextRange", axSelSelectedRange, attrRange, axSelSetSelectedRange},
 	{"AXInsertionPointLineNumber", axSelInsertionLine, attrInt, ""},
 	{"AXVisibleCharacterRange", axSelVisibleRange, attrRange, ""},
+	{"AXTitleUIElement", axSelTitleElement, attrObject, ""},
+	{"AXLinkedUIElements", axSelLinkedElements, attrObject, ""},
+	{"AXDisclosedRows", axSelDisclosedRows, attrObject, ""},
+	{"AXDisclosedByRow", axSelDisclosedByRow, attrObject, ""},
+	{"AXSortDirection", axSelSortDirection, attrSort, ""},
+	{"AXLanguage", "", attrText, ""},
+	{"AXInvalid", "", attrText, ""},
+	{"AXARIACurrent", "", attrText, ""},
+	{"AXKeyShortcutsValue", "", attrText, ""},
+	{"AXActiveElement", "", attrNode, ""},
+	{"AXDescribedBy", "", attrNodes, ""},
+	{"AXErrorMessageElements", "", attrNodes, ""},
+}
+
+// axWebText returns the value of n's attribute name of kind attrText, "" for
+// none: the names of AXWebConstants.h (public in macOS 26's SDK; WebKit and
+// Chromium gave them long before) and AXLanguage, a BCP 47 tag.
+func axWebText(v *axTree, n *platform.AccessNode, name string) string {
+	switch name {
+	case "AXLanguage":
+		return v.tree.Language(n.ID)
+	case "AXInvalid":
+		if n.Has(platform.AccessInvalid) {
+			return "true"
+		}
+	case "AXARIACurrent":
+		return n.Current
+	case "AXKeyShortcutsValue":
+		return axKeyShortcuts(n.KeyShortcuts)
+	}
+	return ""
+}
+
+// axWebNodes returns the elements of n's attribute name of kind attrNode or
+// attrNodes.
+func axWebNodes(v *axTree, n *platform.AccessNode, name string) []platform.AccessID {
+	switch name {
+	case "AXActiveElement":
+		return one(v.activeDescendant(n.ID))
+	case "AXDescribedBy":
+		return v.stand(one(n.DescribedBy))
+	case "AXErrorMessageElements":
+		return v.stand(one(n.ErrorMessage))
+	}
+	return nil
+}
+
+// axKeyShortcuts returns aria-keyshortcuts with the names on Apple's keys, as
+// WebKit: VoiceOver reads it as it is.
+func axKeyShortcuts(s string) string {
+	combos := strings.Fields(s)
+	for i, combo := range combos {
+		keys := strings.Split(combo, "+")
+		for j, k := range keys {
+			switch strings.ToLower(k) {
+			case "meta":
+				keys[j] = "Command"
+			case "alt":
+				keys[j] = "Option"
+			}
+		}
+		combos[i] = strings.Join(keys, "+")
+	}
+	return strings.Join(combos, " ")
+}
+
+// axSort returns the sort direction of n, an NSAccessibilitySortDirection,
+// and the value of AXSortDirection.
+func axSort(n *platform.AccessNode) (int, string) {
+	switch n.Sort {
+	case "ascending":
+		return 1, "AXAscendingSortDirection"
+	case "descending":
+		return 2, "AXDescendingSortDirection"
+	}
+	return 0, "AXUnknownSortDirection"
 }
 
 // axParamAttrs are the parameterized attributes of text, each answered
-// by the method named (AXAttributedStringForRange by
-// accessibilityStringForRange:, without attributes; AXRangeForIndex by
-// the bridge itself).
+// by the method named.
 var axParamAttrs = []axAttr{
 	{"AXStringForRange", axSelStringForRange, attrObject, ""},
-	{"AXAttributedStringForRange", axSelStringForRange, attrObject, ""},
+	{"AXAttributedStringForRange", axSelAttributedString, attrObject, ""},
 	{"AXLineForIndex", axSelLineForIndex, attrInt, ""},
 	{"AXRangeForLine", axSelRangeForLine, attrRange, ""},
 	{"AXBoundsForRange", axSelFrameForRange, attrRect, ""},
-	{"AXRangeForIndex", axSelNumChars, attrRange, ""},
+	{"AXRangeForIndex", axSelRangeForIndex, attrRange, ""},
+	{"AXRangeForPosition", axSelRangeForPosition, attrRange, ""},
+	{"AXStyleRangeForIndex", axSelStyleRange, attrRange, ""},
 }
 
 // axAttrApplies reports whether the attribute a applies to node n: its
@@ -1002,6 +1476,12 @@ func axAttrApplies(v *axTree, n *platform.AccessNode, a axAttr) bool {
 	}
 	if a.name == "AXModal" {
 		return n.Has(platform.AccessModal)
+	}
+	switch a.kind {
+	case attrText:
+		return axWebText(v, n, a.name) != ""
+	case attrNode, attrNodes:
+		return len(axWebNodes(v, n, a.name)) > 0
 	}
 	allowed, known := axAllows(v, n, a.sel)
 	return !known || allowed
@@ -1019,14 +1499,13 @@ func axAttributeNames(v *axTree, n *platform.AccessNode) []string {
 }
 
 // axParamAttributeNames returns the parameterized attribute names of n:
-// those of text, for a text field or a text.
-func axParamAttributeNames(n *platform.AccessNode) []string {
-	if _, ok := axText(n); !ok {
-		return nil
-	}
-	out := make([]string, len(axParamAttrs))
-	for i, a := range axParamAttrs {
-		out[i] = a.name
+// those of text, for a node with one.
+func axParamAttributeNames(v *axTree, n *platform.AccessNode) []string {
+	var out []string
+	for _, a := range axParamAttrs {
+		if axAttrApplies(v, n, a) {
+			out = append(out, a.name)
+		}
 	}
 	return out
 }
@@ -1163,6 +1642,8 @@ const (
 	noteExpanded
 	noteRowExpanded
 	noteRowCollapsed
+	noteInvalid
+	noteCurrent
 	noteFocus
 	noteAnnounce
 
@@ -1171,7 +1652,8 @@ const (
 
 // axNoteNames are the notifications' AppKit constants and their values
 // (stable strings of the AX API, used when AppKit lacks a constant; the
-// expanded one has no AppKit constant: WebKit's and Chromium's name).
+// expanded, invalid and current ones are of AXWebConstants.h, macros without
+// a symbol).
 var axNoteNames = [noteKindCount][2]string{
 	{"NSAccessibilityUIElementDestroyedNotification", "AXUIElementDestroyed"},
 	{"NSAccessibilityLayoutChangedNotification", "AXLayoutChanged"},
@@ -1183,6 +1665,8 @@ var axNoteNames = [noteKindCount][2]string{
 	{"", "AXExpandedChanged"},
 	{"NSAccessibilityRowExpandedNotification", "AXRowExpanded"},
 	{"NSAccessibilityRowCollapsedNotification", "AXRowCollapsed"},
+	{"", "AXInvalidStatusChanged"},
+	{"", "AXCurrentStateChanged"},
 	{"NSAccessibilityFocusedUIElementChangedNotification", "AXFocusedUIElementChanged"},
 	{"NSAccessibilityAnnouncementRequestedNotification", "AXAnnouncementRequested"},
 }
@@ -1287,8 +1771,10 @@ func (cur *axTree) changedTables(old *axTree, u *platform.AccessUpdate, lost []p
 // change when the exposed structure changed (or for the first tree,
 // which AppKit asked for and got empty), the row count changes of
 // tables, then for each changed node that is exposed in both its value,
-// title, text selection, the selection of its container and its expanded
-// state, then the focus when it moved, and the announcements.
+// title, text selection, the selection of its container, its expanded and
+// invalid states and aria-current, then the selection of the static text
+// (on the texts of its two ends) and the focus when they moved, and the
+// announcements.
 func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 	var notes []axNote
 	announce := func() []axNote {
@@ -1362,12 +1848,28 @@ func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 				notes = append(notes, axNote{kind: noteExpanded, id: n.ID})
 			}
 		}
+		if o.Has(platform.AccessInvalid) != n.Has(platform.AccessInvalid) {
+			notes = append(notes, axNote{kind: noteInvalid, id: n.ID})
+		}
+		if o.Current != n.Current {
+			notes = append(notes, axNote{kind: noteCurrent, id: n.ID})
+		}
 		if o.RowCount != n.RowCount && tableLike(n.Role) && !slices.Contains(notes, axNote{kind: noteRowCount, id: n.ID}) {
 			notes = append(notes, axNote{kind: noteRowCount, id: n.ID})
 		}
 	}
-	if old.tree.Focus() != cur.tree.Focus() {
-		f := cur.focus()
+	if was, is := old.tree.Selection(), cur.tree.Selection(); was != is {
+		if is == (platform.AccessTextRange{}) {
+			is = was // cleared: the texts that had it
+		}
+		ends := []platform.AccessID{is.Focus.Node, is.Anchor.Node}
+		for i, id := range ends {
+			if n := cur.node(id); n != nil && n.Kind == platform.AccessText && !slices.Contains(ends[:i], id) {
+				notes = append(notes, axNote{kind: noteSelectedText, id: id})
+			}
+		}
+	}
+	if f := cur.focus(); f != old.focus() || old.tree.Focus() != cur.tree.Focus() {
 		if f == cur.root() {
 			f = 0
 		}

@@ -9,7 +9,6 @@ import (
 
 	"github.com/kuronosu/tela/internal/darwin"
 	"github.com/kuronosu/tela/internal/platform"
-	"github.com/kuronosu/tela/internal/utf16x"
 )
 
 // The NSAccessibility bridge (ADR-246): TelaView answers for the root of
@@ -39,8 +38,8 @@ import (
 //     (not an element, no role, no children, every action fails). Its
 //     dealloc takes it out of the registry.
 //   - Text ranges are UTF-16, the selection of the tree code points
-//     (access.go converts). Lines are hard lines: the tree has no layout
-//     lines.
+//     (access.go converts). Lines and boxes come from the node's layout,
+//     computed on the thread of the query that first asks for them.
 //   - Actions are requests: they are queued as AccessActionEvents for the
 //     next pass, and the outcome comes back as an update.
 
@@ -114,6 +113,7 @@ var asel = struct {
 var axAccess struct {
 	class, super darwin.Class // TelaAccessElement, NSAccessibilityElement (0: no bridge)
 	stringClass  darwin.Class
+	numberClass  darwin.Class
 	gated        map[darwin.SEL]string // read-only after setupAccess
 	mu           sync.Mutex            // guards strs and superResponds
 	strs         map[string]darwin.ID  // constant NSStrings (owned, kept)
@@ -167,6 +167,7 @@ func setupAccess() {
 	}
 	axAccess.class, axAccess.super = cls, super
 	axAccess.stringClass = darwin.GetClass("NSString")
+	axAccess.numberClass = darwin.GetClass("NSNumber")
 	axAccess.strs = map[string]darwin.ID{}
 }
 
@@ -310,8 +311,8 @@ func (w *Window) cached(id platform.AccessID) (darwin.ID, bool) {
 }
 
 // postNote posts one notification. Notes about an element the AT never
-// got are skipped (it has nothing to refresh), except the focus, which
-// makes the element. Main thread.
+// got are skipped (it has nothing to refresh), except the focus and a text
+// selection, which say where the user is and make the element. Main thread.
 func (w *Window) postNote(n axNote) {
 	name := axNoteName(n.kind)
 	switch n.kind {
@@ -336,6 +337,9 @@ func (w *Window) postNote(n axNote) {
 		}
 		atracef("post %v", n)
 		darwin.AccessibilityPostNotification(el, name)
+	case noteSelectedText:
+		atracef("post %v", n)
+		darwin.AccessibilityPostNotification(w.element(n.id), name)
 	case noteDestroyed:
 		if e, ok := w.cached(n.id); ok {
 			atracef("post %v", n)
@@ -389,6 +393,14 @@ func (w *Window) element(id platform.AccessID) darwin.ID {
 	axElems.m[e] = &axElem{w: w, id: id}
 	axElems.Unlock()
 	return e
+}
+
+// elementOrNil is element, nil for the node 0.
+func (w *Window) elementOrNil(id platform.AccessID) darwin.ID {
+	if id == 0 {
+		return 0
+	}
+	return w.element(id)
 }
 
 // elements returns an autoreleased NSArray of the elements of ids.
@@ -518,19 +530,21 @@ func axQuery(self darwin.ID, f func(c axCall)) {
 // queued (the AT is told the action happened: the outcome arrives as the
 // next update).
 func axAct(self darwin.ID, a platform.AccessAction, fill func(c axCall, e *platform.AccessActionEvent) bool) bool {
+	return axActEvent(self, func(c axCall) (platform.AccessActionEvent, bool) {
+		e := platform.AccessActionEvent{Node: c.n.ID, Action: a}
+		return e, fill == nil || fill(c, &e)
+	})
+}
+
+// axActEvent is axAct for the action that event returns, if any.
+func axActEvent(self darwin.ID, event func(c axCall) (platform.AccessActionEvent, bool)) bool {
 	ok := false
 	axQuery(self, func(c axCall) {
-		if !c.n.Actions.Has(a) {
+		e, asked := event(c)
+		if !asked || !c.n.Actions.Has(e.Action) || platform.CheckAccessActionEvent(e) != "" {
 			return
 		}
-		e := platform.AccessActionEvent{Node: c.n.ID, Action: a}
-		if fill != nil && !fill(c, &e) {
-			return
-		}
-		if platform.CheckAccessActionEvent(e) != "" {
-			return
-		}
-		atracef("action %v on %d", a, c.n.ID)
+		atracef("action %v on %d", e.Action, c.n.ID)
 		c.w.b.postAccess(c.w, e)
 		ok = true
 	})
@@ -669,17 +683,19 @@ func elementMethods() []darwin.Method {
 			return 0
 		}),
 		obj(axSelRoleDescription, func(c axCall) darwin.ID {
-			if d := axRoleDescription(c.n); d != "" {
-				return darwin.AutoString(d)
-			}
 			r, s := axRole(c.n)
 			sub := darwin.ID(0)
 			if s != "" {
 				sub = axStr(s)
 			}
-			return darwin.AccessibilityRoleDescription(axStr(r), sub)
+			system := darwin.AccessibilityRoleDescription(axStr(r), sub)
+			if own := axRoleDescription(c.n); own != "" {
+				base := darwin.AccessibilityRoleDescription(axStr(r), 0)
+				return darwin.AutoString(axPickDescription(own, r, s, darwin.GoString(system), darwin.GoString(base)))
+			}
+			return system
 		}),
-		str(axSelLabel, func(c axCall) string { return c.n.Name }),
+		str(axSelLabel, func(c axCall) string { return c.v.label(c.n) }),
 		str(axSelHelp, func(c axCall) string { return c.n.Description }),
 		str(axSelPlaceholder, func(c axCall) string { return c.n.Placeholder }),
 		str(axSelValueDescription, func(c axCall) string { return axValueDescription(c.n) }),
@@ -724,11 +740,16 @@ func elementMethods() []darwin.Method {
 			return 0
 		}),
 		integer(axSelIndex, func(c axCall) int { i, _ := c.v.index(c.n.ID); return i }),
-		integer(axSelDisclosureLevel, func(c axCall) int { return max(c.n.Level-1, 0) }),
+		integer(axSelDisclosureLevel, func(c axCall) int { return c.v.rowLevel(c.n.ID) - 1 }),
+		integer(axSelSortDirection, func(c axCall) int { d, _ := axSort(c.n); return d }),
 		obj("accessibilityParent", func(c axCall) darwin.ID { return c.w.element(c.v.up(c.n.ID)) }),
 		obj("accessibilityChildren", func(c axCall) darwin.ID { return c.w.elements(c.v.kids(c.n.ID)) }),
 		obj(axSelSelectedChildren, func(c axCall) darwin.ID { return c.w.elements(c.v.selectedChildren(c.n.ID)) }),
 		obj(axSelRows, func(c axCall) darwin.ID { return c.w.elements(c.v.rows(c.n.ID)) }),
+		obj(axSelDisclosedRows, func(c axCall) darwin.ID { return c.w.elements(c.v.disclosedRows(c.n.ID)) }),
+		obj(axSelDisclosedByRow, func(c axCall) darwin.ID { return c.w.elementOrNil(c.v.disclosedBy(c.n.ID)) }),
+		obj(axSelTitleElement, func(c axCall) darwin.ID { return c.w.elementOrNil(c.v.titleElement(c.n)) }),
+		obj(axSelLinkedElements, func(c axCall) darwin.ID { return c.w.elements(c.v.stand(one(c.n.Controls))) }),
 		obj("accessibilityWindow", func(c axCall) darwin.ID { return c.w.ns }),
 		obj("accessibilityTopLevelUIElement", func(c axCall) darwin.ID { return c.w.ns }),
 		{Sel: darwin.Sel("accessibilityFrame"), Fn: func(self darwin.ID, _ darwin.SEL) darwin.CGRect {
@@ -749,27 +770,21 @@ func elementMethods() []darwin.Method {
 		// Text.
 		integer(axSelNumChars, u16),
 		rng(axSelSelectedRange, func(c axCall) darwin.NSRange {
-			loc, n, ok := selectionU16(c.n)
+			loc, n, ok := c.v.textSelection(c.n)
 			if !ok {
 				return darwin.NSRange{Location: uint(u16(c))}
 			}
 			return darwin.NSRange{Location: uint(loc), Length: uint(n)}
 		}),
 		str(axSelSelectedText, func(c axCall) string {
-			loc, n, ok := selectionU16(c.n)
+			loc, n, ok := c.v.textSelection(c.n)
 			if !ok {
 				return ""
 			}
 			return u16Slice(text(c), loc, n)
 		}),
 		rng(axSelVisibleRange, func(c axCall) darwin.NSRange { return darwin.NSRange{Length: uint(u16(c))} }),
-		integer(axSelInsertionLine, func(c axCall) int {
-			s := text(c)
-			if !c.n.HasSelection {
-				return 0
-			}
-			return lineForIndex(s, utf16x.FromCodePoints(s, c.n.Selection.Focus))
-		}),
+		integer(axSelInsertionLine, func(c axCall) int { return insertionLine(c.n) }),
 		{Sel: darwin.Sel(axSelStringForRange), Fn: func(self darwin.ID, _ darwin.SEL, r darwin.NSRange) darwin.ID {
 			var res darwin.ID
 			axQuery(self, func(c axCall) {
@@ -779,25 +794,43 @@ func elementMethods() []darwin.Method {
 			})
 			return res
 		}},
-		{Sel: darwin.Sel(axSelLineForIndex), Fn: func(self darwin.ID, _ darwin.SEL, i int) int {
-			res := 0
-			axQuery(self, func(c axCall) { res = lineForIndex(text(c), max(i, 0)) })
-			return res
-		}},
-		{Sel: darwin.Sel(axSelRangeForLine), Fn: func(self darwin.ID, _ darwin.SEL, line int) darwin.NSRange {
-			res := darwin.NSRange{Location: darwin.NSNotFound}
+		{Sel: darwin.Sel(axSelAttributedString), Fn: func(self darwin.ID, _ darwin.SEL, r darwin.NSRange) darwin.ID {
+			var res darwin.ID
 			axQuery(self, func(c axCall) {
-				if loc, n, ok := rangeForLine(text(c), line); ok {
-					res = darwin.NSRange{Location: uint(loc), Length: uint(n)}
+				if loc, n, ok := axRange(r); ok {
+					res = attributedString(u16Slice(text(c), loc, n), c.v.textAttrs(c.n))
 				}
 			})
 			return res
 		}},
-		// The frame of a range is the element's: the tree has no glyph
-		// positions.
-		{Sel: darwin.Sel(axSelFrameForRange), Fn: func(self darwin.ID, _ darwin.SEL, _ darwin.NSRange) darwin.CGRect {
+		{Sel: darwin.Sel(axSelLineForIndex), Fn: func(self darwin.ID, _ darwin.SEL, i int) int {
+			res := 0
+			axQuery(self, func(c axCall) { res = textLineForIndex(c.n, max(i, 0)) })
+			return res
+		}},
+		{Sel: darwin.Sel(axSelRangeForLine), Fn: func(self darwin.ID, _ darwin.SEL, line int) darwin.NSRange {
+			return axFound(self, func(c axCall) (int, int, bool) { return textRangeForLine(c.n, line) })
+		}},
+		{Sel: darwin.Sel(axSelRangeForIndex), Fn: func(self darwin.ID, _ darwin.SEL, i int) darwin.NSRange {
+			return axFound(self, func(c axCall) (int, int, bool) { return textRangeForIndex(c.n, i) })
+		}},
+		{Sel: darwin.Sel(axSelRangeForPosition), Fn: func(self darwin.ID, _ darwin.SEL, p darwin.CGPoint) darwin.NSRange {
+			return axFound(self, func(c axCall) (int, int, bool) {
+				x, y := c.w.viewPoint(p)
+				return textRangeAt(c.n, x, y)
+			})
+		}},
+		// A node's text has one style.
+		{Sel: darwin.Sel(axSelStyleRange), Fn: func(self darwin.ID, _ darwin.SEL, i int) darwin.NSRange {
+			return axFound(self, func(c axCall) (int, int, bool) { return 0, u16(c), i >= 0 && i < u16(c) })
+		}},
+		{Sel: darwin.Sel(axSelFrameForRange), Fn: func(self darwin.ID, _ darwin.SEL, r darwin.NSRange) darwin.CGRect {
 			var res darwin.CGRect
-			axQuery(self, func(c axCall) { res = c.w.screenRect(c.n.Bounds) })
+			axQuery(self, func(c axCall) {
+				if loc, n, ok := axRange(r); ok {
+					res = c.w.screenRect(textFrame(c.n, loc, n))
+				}
+			})
 			return res
 		}},
 		// Actions.
@@ -811,17 +844,16 @@ func elementMethods() []darwin.Method {
 			}
 		}},
 		{Sel: darwin.Sel(axSelSetValue), Fn: func(self darwin.ID, _ darwin.SEL, value darwin.ID) {
-			if value == 0 || !darwin.SendBool(value, asel.isKindOfClass, axAccess.stringClass) {
+			var v axValue
+			switch {
+			case value == 0:
 				return
+			case darwin.SendBool(value, asel.isKindOfClass, axAccess.stringClass):
+				v = axValue{kind: axStringValue, str: imeString(value)}
+			case darwin.SendBool(value, asel.isKindOfClass, axAccess.numberClass):
+				v = axValue{kind: axNumberValue, num: darwin.SendFloat(value, axSelOf("doubleValue"))}
 			}
-			s := imeString(value)
-			axAct(self, platform.AccessActionSetValue, func(c axCall, e *platform.AccessActionEvent) bool {
-				if !textField(c.n) || c.n.Has(platform.AccessReadOnly) {
-					return false
-				}
-				e.Value = s
-				return true
-			})
+			axActEvent(self, func(c axCall) (platform.AccessActionEvent, bool) { return axSetValue(c.n, v) })
 		}},
 		{Sel: darwin.Sel(axSelSetSelectedRange), Fn: func(self darwin.ID, _ darwin.SEL, r darwin.NSRange) {
 			axAct(self, platform.AccessActionSetSelection, func(c axCall, e *platform.AccessActionEvent) bool {
@@ -874,6 +906,18 @@ func elementMethods() []darwin.Method {
 			return darwin.AutoString(axActionDescription(darwin.GoString(action)))
 		}},
 	}
+}
+
+// axFound returns the UTF-16 range that find gives for element self,
+// NSNotFound for none.
+func axFound(self darwin.ID, find func(c axCall) (loc, n int, ok bool)) darwin.NSRange {
+	res := darwin.NSRange{Location: darwin.NSNotFound}
+	axQuery(self, func(c axCall) {
+		if loc, n, ok := find(c); ok {
+			res = darwin.NSRange{Location: uint(loc), Length: uint(n)}
+		}
+	})
+	return res
 }
 
 // axExpand queues expand or collapse.

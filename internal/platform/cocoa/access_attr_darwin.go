@@ -3,6 +3,7 @@
 package cocoa
 
 import (
+	"image/color"
 	"sync"
 
 	"github.com/kuronosu/tela/internal/darwin"
@@ -46,6 +47,14 @@ func attrValue(self darwin.ID, c axCall, name string) darwin.ID {
 	if !ok || !axAttrApplies(c.v, c.n, a) {
 		return 0
 	}
+	switch a.kind {
+	case attrText:
+		return optString(axWebText(c.v, c.n, name))
+	case attrNode:
+		return c.w.elementOrNil(axWebNodes(c.v, c.n, name)[0]) // it applies: there is one
+	case attrNodes:
+		return c.w.elements(axWebNodes(c.v, c.n, name))
+	}
 	s := axSelOf(a.sel)
 	switch a.kind {
 	case attrObject:
@@ -74,24 +83,36 @@ func attrValue(self darwin.ID, c axCall, name string) darwin.ID {
 		return p
 	case attrOrientation:
 		return axStr(axOrientationValue(c.n))
+	case attrSort:
+		_, d := axSort(c.n)
+		return axStr(d)
 	}
 	return 0
 }
 
 // paramValue returns the value of the parameterized attribute name of
-// element self for param (an NSValue range or an NSNumber).
+// element self for param (an NSValue with a range or a point, or an
+// NSNumber).
 func paramValue(self darwin.ID, c axCall, name string, param darwin.ID) darwin.ID {
 	a, ok := axFindAttr(axParamAttrs, name)
-	if !ok {
+	if !ok || !axAttrApplies(c.v, c.n, a) {
 		return 0
 	}
-	text, isText := axText(c.n)
-	if !isText {
-		return 0
+	// found boxes a range, nil for NSNotFound.
+	found := func(r darwin.NSRange) darwin.ID {
+		if r.Location == darwin.NSNotFound {
+			return 0
+		}
+		return darwin.NSValueRange(r)
 	}
 	s := axSelOf(a.sel)
 	switch name {
-	case "AXLineForIndex", "AXRangeForLine", "AXRangeForIndex":
+	case "AXRangeForPosition":
+		if !responds(param, "pointValue") {
+			return 0
+		}
+		return found(darwin.SendRange(self, s, darwin.SendPoint(param, axSelOf("pointValue"))))
+	case "AXLineForIndex", "AXRangeForLine", "AXRangeForIndex", "AXStyleRangeForIndex":
 		if !responds(param, "integerValue") {
 			return 0
 		}
@@ -102,29 +123,83 @@ func paramValue(self darwin.ID, c axCall, name string, param darwin.ID) darwin.I
 		case "AXRangeForLine":
 			return darwin.NSValueRange(darwin.SendRange(self, s, i))
 		}
-		loc, n, ok := u16CharRange(text, i)
-		if !ok {
-			return 0
-		}
-		return darwin.NSValueRange(darwin.NSRange{Location: uint(loc), Length: uint(n)})
+		return found(darwin.SendRange(self, s, i))
 	}
 	if !responds(param, "rangeValue") {
 		return 0
 	}
 	r := darwin.SendRange(param, axSelOf("rangeValue"))
 	switch name {
-	case "AXStringForRange":
+	case "AXStringForRange", "AXAttributedStringForRange":
 		return darwin.Send(self, s, r)
-	case "AXAttributedStringForRange":
-		str := darwin.Send(self, s, r)
-		if str == 0 {
-			return 0
-		}
-		return darwin.NSAttributedStringAutoreleased(darwin.GoString(str))
 	case "AXBoundsForRange":
 		return darwin.NSValueRect(darwin.SendRect(self, s, r))
 	}
 	return 0
+}
+
+// attributedString returns an autoreleased NSAttributedString of s with the
+// attributes a, those of NSAccessibilityConstants.h (not NSAttributedString's
+// own: an AX client gets no string at all when it holds an NSFont or an
+// NSColor, WebKit notes).
+func attributedString(s string, a axTextAttrs) darwin.ID {
+	attrs := darwin.NewDictionary()
+	set := func(name, value string, v darwin.ID) {
+		if v != 0 { // setObject:forKey: raises an exception for nil
+			darwin.DictionarySet(attrs, axStrConst(name, value), v)
+		}
+	}
+	if a.styled {
+		font := darwin.NewDictionary()
+		key := func(name, value string, v darwin.ID) {
+			if v != 0 {
+				darwin.DictionarySet(font, axStrConst(name, value), v)
+			}
+		}
+		// The name is required (AXTextAttributedString.h) and should be the
+		// PostScript name, which the tree does not have.
+		family := optString(a.family)
+		key("NSAccessibilityFontNameKey", "AXFontName", family)
+		key("NSAccessibilityFontFamilyKey", "AXFontFamily", family)
+		key("NSAccessibilityFontSizeKey", "AXFontSize", darwin.NSNumberFloat(a.size))
+		// The traits have no constant: WebKit, Chromium and AccessKit write
+		// them so.
+		if a.bold {
+			darwin.DictionarySet(font, axStr("AXFontBold"), darwin.NSBool(true))
+		}
+		if a.italic {
+			darwin.DictionarySet(font, axStr("AXFontItalic"), darwin.NSBool(true))
+		}
+		set("NSAccessibilityFontTextAttribute", "AXFont", font)
+		set("NSAccessibilityForegroundColorTextAttribute", "AXForegroundColor", cgColor(a.fg))
+		if a.bg.A != 0 {
+			set("NSAccessibilityBackgroundColorTextAttribute", "AXBackgroundColor", cgColor(a.bg))
+		}
+		if a.underline {
+			set("NSAccessibilityUnderlineTextAttribute", "AXUnderline", darwin.NSNumberInt(1)) // kAXUnderlineStyleSingle
+		}
+		if a.strike {
+			set("NSAccessibilityStrikethroughTextAttribute", "AXStrikethrough", darwin.NSBool(true))
+		}
+	}
+	set("NSAccessibilityLanguageTextAttribute", "AXLanguage", optString(a.language))
+	str := darwin.Send(darwin.SendClass(darwin.GetClass("NSAttributedString"), sel.alloc),
+		axSelOf("initWithString:attributes:"), darwin.AutoString(s), attrs)
+	if str == 0 {
+		return 0
+	}
+	return darwin.Send(str, axSelOf("autorelease"))
+}
+
+// cgColor returns c as a CGColorRef that lives as long as the autorelease
+// pool.
+func cgColor(c color.NRGBA) darwin.ID {
+	f := func(v uint8) darwin.CGFloat { return darwin.CGFloat(v) / 255 }
+	ns := darwin.SendClass(darwin.GetClass("NSColor"), axSelOf("colorWithSRGBRed:green:blue:alpha:"), f(c.R), f(c.G), f(c.B), f(c.A))
+	if ns == 0 {
+		return 0
+	}
+	return darwin.Send(ns, axSelOf("CGColor"))
 }
 
 // setAttr sets the attribute name of element self to value through the
@@ -174,7 +249,7 @@ func attributeMethods() []darwin.Method {
 	}
 	return []darwin.Method{
 		{Sel: darwin.Sel("accessibilityAttributeNames"), Fn: names(func(c axCall) []string { return axAttributeNames(c.v, c.n) })},
-		{Sel: darwin.Sel("accessibilityParameterizedAttributeNames"), Fn: names(func(c axCall) []string { return axParamAttributeNames(c.n) })},
+		{Sel: darwin.Sel("accessibilityParameterizedAttributeNames"), Fn: names(func(c axCall) []string { return axParamAttributeNames(c.v, c.n) })},
 		{Sel: darwin.Sel("accessibilityAttributeValue:"), Fn: func(self darwin.ID, _ darwin.SEL, attr darwin.ID) darwin.ID {
 			var res darwin.ID
 			axQuery(self, func(c axCall) { res = attrValue(self, c, darwin.GoString(attr)) })

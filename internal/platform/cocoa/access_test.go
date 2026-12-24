@@ -427,7 +427,8 @@ func TestAXAttributes(t *testing.T) {
 		{8, "AXRole AXRoleDescription AXDescription AXValue AXEnabled AXFocused AXRequired AXParent AXChildren AXWindow AXTopLevelUIElement AXPosition AXSize AXFrame " +
 			"AXNumberOfCharacters AXSelectedText AXSelectedTextRange AXInsertionPointLineNumber AXVisibleCharacterRange"},
 		{9, "AXRole AXRoleDescription AXDescription AXEnabled AXFocused AXRequired AXParent AXChildren AXSelectedChildren AXWindow AXTopLevelUIElement AXPosition AXSize AXFrame"},
-		{10, "AXRole AXRoleDescription AXDescription AXEnabled AXFocused AXRequired AXSelected AXParent AXChildren AXWindow AXTopLevelUIElement AXPosition AXSize AXFrame"},
+		{10, "AXRole AXRoleDescription AXValue AXEnabled AXFocused AXRequired AXSelected AXParent AXChildren AXWindow AXTopLevelUIElement AXPosition AXSize AXFrame " +
+			"AXNumberOfCharacters AXSelectedText AXSelectedTextRange AXInsertionPointLineNumber AXVisibleCharacterRange"},
 	} {
 		got := strings.Join(axAttributeNames(v, get(c.id)), " ")
 		t.Logf("%d %s: %s", c.id, get(c.id).Role, got)
@@ -445,10 +446,10 @@ func TestAXAttributes(t *testing.T) {
 	if names := axAttributeNames(v, &pw); !slices.Contains(names, "AXSubrole") {
 		t.Errorf("a password field has no AXSubrole: %v", names)
 	}
-	if got := axParamAttributeNames(get(8)); len(got) != len(axParamAttrs) {
+	if got := axParamAttributeNames(v, get(8)); len(got) != len(axParamAttrs)-1 || slices.Contains(got, "AXRangeForPosition") {
 		t.Errorf("parameterized attributes of a field = %v", got)
 	}
-	if got := axParamAttributeNames(get(5)); got != nil {
+	if got := axParamAttributeNames(v, get(5)); got != nil {
 		t.Errorf("parameterized attributes of a button = %v", got)
 	}
 	for _, c := range []struct {
