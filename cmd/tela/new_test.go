@@ -434,7 +434,10 @@ func testNewApp(t *testing.T, name string) {
 		// other tests of this package use too.
 		env = append(env, "GOOS=js", "GOARCH=wasm", "GOFLAGS=-mod=mod -trimpath")
 		env = append(env, simdEnv(runtime.Version(), os.Getenv("GOEXPERIMENT"))...)
-		if out, err := goRun("vet", "./..."); err != nil {
+		// One check that needs no facts of the dependencies: with all of them
+		// go vet reads the whole of Tela again, a minute for what the vet above
+		// has told, and what this one adds is that the code compiles.
+		if out, err := goRun("vet", "-assign", "./..."); err != nil {
 			t.Errorf("GOOS=js go vet: %v\n%s", err, out)
 		}
 	}
