@@ -117,6 +117,11 @@ func colorOver(c gfx.Color, below color.NRGBA) color.NRGBA {
 	return gfx.Color{R: mix(c.R, b.R), G: mix(c.G, b.G), B: mix(c.B, b.B), A: a}.NRGBA8()
 }
 
+// noSemText is what surrounds the root. Its address is always the same, as
+// that of any value of semInherit.txt must be from one build to the next:
+// an element built with another is built again.
+var noSemText semTextInherit
+
 // maxSemTexts bounds semState.txts, which keeps the styles that are gone.
 const maxSemTexts = 1024
 
@@ -153,7 +158,8 @@ func (t *Tree) semText(around *semTextInherit, bx *Box, shown bool) *semTextInhe
 	if s.txts == nil || len(s.txts) >= maxSemTexts {
 		s.txts = make(map[semTextInherit]*semTextInherit)
 	}
-	p := &v
+	p := new(semTextInherit) // not &v, which would put every v in the heap
+	*p = v
 	s.txts[v] = p
 	return p
 }

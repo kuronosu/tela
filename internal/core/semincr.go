@@ -285,7 +285,7 @@ func (t *Tree) semPass() {
 		force := t.root.sem.flags&semGeom != 0 || !s.reuse
 		sticky := false
 		root.Language = t.rootBox.cs.Text.Language
-		txt := t.semText(&semTextInherit{lang: root.Language}, t.rootBox, true)
+		txt := t.semText(&noSemText, t.rootBox, true)
 		inh := semInherit{blockify: blockifies(t.rootBox.cs), invisible: t.rootBox.cs.Visibility != style.VisibilityVisible, txt: txt}
 		s.portal = nil
 		for _, c := range t.root.children {
