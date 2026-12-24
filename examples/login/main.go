@@ -8,24 +8,23 @@
 // me", a "Forgot password?" link, a Sign in button and three other ways in
 // under "Or continue with". Submitting, with the button or with Enter in a
 // field, checks the form: the Field errors show under the controls that need
-// attention. A valid form starts a fake request: the button turns into a
+// attention, and the first one takes the focus. A valid form starts a fake request: the button turns into a
 // disabled "Signing in…" with a spinner, and 1.5 seconds later the sign-in
 // is rejected, with an alert above the form, or accepted, with a welcome.
 // The password the fake server knows is "weave-2026".
 //
 // Create account: a display name, an e-mail, a password with a strength
 // meter, a bio that grows with its text and counts its characters, and the
-// terms. The button stays disabled until the form is valid; then the same
-// fake request ends in a confirmation. The page reads what is typed (the
-// validation and the meter need it), so it builds at every key. The bio is
-// a tela.Value of its own that the page does not read: typing in it builds
-// neither the page nor the form, and its counter, an h.TextFn that reads the
-// same Value, repaints.
+// terms. The same fake request ends in a confirmation. The bio is a tela.Value
+// of its own that its field binds whole: typing in it builds nothing, and its
+// counter, an h.TextFn that reads the same Value, repaints.
 //
 // The request is tela.UseTimeout: it is on the frame clock, with no
 // goroutine, so a test moves it with App.Advance. What the forms edit is one
-// Values in a tela.UseValue: each control has a Bind to its field, so a form
-// takes one Value and not a setter for each field.
+// Values in a kit.UseForm, with the rules of the form on the card (model.go).
+// It knows when an error shows: once its field was left, or the form sent. Each
+// field of the screen takes its field of the form, for its value and its error,
+// and typing builds that field and not the page.
 //
 // `tela snapshot ./examples/login` renders it without a window; pick a
 // state with --preview ("1 Sign in", "2 Invalid", "3 Wrong password",
@@ -51,28 +50,30 @@ type Page struct {
 	Mode Mode
 	// ShowPassword reveals the password.
 	ShowPassword bool
-	// Submitted means the user tried to sign in, so the errors show.
+	// Submitted means the user tried to send the form, so the errors show.
 	Submitted bool
-	// Touched means the e-mail of Create account was left once, so its error
-	// shows.
-	Touched bool
 	// Status is where the request of the mode is.
 	Status Status
 }
 
 func (p Page) Build() tela.Node {
-	form := tela.UseValue(p.Initial)
 	mode, setMode := tela.UseState(p.Mode)
 	show, setShow := tela.UseState(p.ShowPassword)
-	submitted, setSubmitted := tela.UseState(p.Submitted)
-	touched, setTouched := tela.UseState(p.Touched)
 	status, setStatus := tela.UseState(p.Status)
 
 	// The bio is a Value that this build does not read: see the file comment.
 	bio := tela.UseValue(p.Initial.Bio)
 
-	values := form.Get()
-	password := form.Field(password)
+	check := (*Values).CheckSignIn
+	if mode == CreateAccount {
+		check = (*Values).CheckCreate
+	}
+	form := kit.UseForm(p.Initial, check)
+	tela.UseEffectDo(func() {
+		if p.Submitted {
+			form.Validate()
+		}
+	}, tela.Once)
 	loading := status == Loading
 
 	// The fake request: while Loading, answer after signInDelay. A delay of
@@ -85,26 +86,31 @@ func (p Page) Build() tela.Node {
 	}
 	tela.UseTimeout(delay, func() {
 		switch {
-		case mode == CreateAccount && values.CanCreate():
-			setStatus.Set(Created)
 		case mode == CreateAccount:
-			setStatus.Set(Idle)
-		case values.Accepts():
+			setStatus.Set(Created)
+		case form.Latest().Accepts():
 			setStatus.Set(SignedIn)
 		default:
 			setStatus.Set(Failed)
 		}
 	})
 
-	// switchTo changes the form on the card. The e-mail stays; the password
-	// and what the user was told do not.
+	// restart empties the password and what the user was told; the rest stays.
+	restart := func() {
+		v := form.Latest()
+		v.Password = ""
+		form.Reset(v)
+		setStatus.Set(Idle)
+	}
+	send := func(Values) {
+		if !loading {
+			setStatus.Set(Loading)
+		}
+	}
 	switchTo := func(m Mode) func() {
 		return func() {
 			setMode.Set(m)
-			setStatus.Set(Idle)
-			password.Set("")
-			setSubmitted.Set(false)
-			setTouched.Set(false)
+			restart()
 		}
 	}
 
@@ -120,36 +126,19 @@ func (p Page) Build() tela.Node {
 	var body tela.Child
 	switch {
 	case status == SignedIn:
-		body = Welcome{Email: values.Email, SignOut: func() {
-			password.Set("")
-			setSubmitted.Set(false)
-			setStatus.Set(Idle)
-		}}
+		body = Welcome{Email: form.Get().Email, SignOut: restart}
 	case status == Created:
-		body = AccountCreated{Name: values.Name, Email: values.Email, SignIn: switchTo(SignIn)}
+		v := form.Get()
+		body = AccountCreated{Name: v.Name, Email: v.Email, SignIn: switchTo(SignIn)}
 	case mode == CreateAccount:
 		body = CreateForm{
-			Form: form, Bio: bio, Show: show, SetShow: setShow, Touched: touched, SetTouched: setTouched, Loading: loading,
-			OnSubmit: func() {
-				// Enter in a field and the Create account button both land here;
-				// check again because a handler is the last line of defense, not
-				// the disabled button.
-				if values.CanCreate() && !loading {
-					setStatus.Set(Loading)
-				}
-			},
+			Form: form, Bio: bio, Show: show, SetShow: setShow, Loading: loading, OnSubmit: send,
 			SwitchMode: switchTo(SignIn),
 		}
 	default:
 		body = SignInForm{
-			Form: form, Show: show, SetShow: setShow, Submitted: submitted, Loading: loading, Failed: status == Failed,
-			OnSubmit: func() {
-				// Enter in a field and the Sign in button both land here.
-				setSubmitted.Set(true)
-				if values.Valid() && !loading {
-					setStatus.Set(Loading)
-				}
-			},
+			Form: form, Show: show, SetShow: setShow, Loading: loading, Failed: status == Failed,
+			OnSubmit: send,
 			OnEdit: func() {
 				if status == Failed {
 					setStatus.Set(Idle)
@@ -198,7 +187,7 @@ var Previews = tela.Previews{
 
 	"6 Create account":         {Root: Page{Mode: CreateAccount}},
 	"7 Create account filled":  {Root: Page{Mode: CreateAccount, Initial: filled}},
-	"8 Create account invalid": {Root: Page{Mode: CreateAccount, Touched: true, ShowPassword: true, Initial: Values{Name: "Ana García", Email: "ana@", Password: "hunter2", Bio: "Writes Go by day."}}},
+	"8 Create account invalid": {Root: Page{Mode: CreateAccount, Submitted: true, ShowPassword: true, Initial: Values{Name: "Ana García", Email: "ana@", Password: "hunter2", Bio: "Writes Go by day."}}},
 	"9 Account created":        {Root: Page{Mode: CreateAccount, Status: Created, Initial: filled}},
 }
 

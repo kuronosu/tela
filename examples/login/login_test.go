@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/form"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -46,7 +47,9 @@ const (
 	rejected     = "Incorrect e-mail or password"
 	welcome      = "You're signed in"
 	created      = "Account created"
-	needFields   = "Fill in every field and accept the terms."
+	needName     = "Enter your name."
+	shortPass    = "Use at least 8 characters."
+	needTerms    = "Accept the terms to continue."
 	signInPanel  = "Desktop apps, woven from one codebase."
 	createPanel  = "Start weaving in minutes, free."
 )
@@ -94,7 +97,7 @@ func TestNoDevMessages(t *testing.T) {
 			{Status: Failed, Initial: Values{Email: "mei@telaui.dev", Password: "x"}},
 			{Status: SignedIn, Initial: valid},
 			{Mode: CreateAccount},
-			{Mode: CreateAccount, Initial: filled, Touched: true, ShowPassword: true},
+			{Mode: CreateAccount, Submitted: true, ShowPassword: true},
 			{Mode: CreateAccount, Initial: filled, Status: Created},
 		} {
 			mount(t, p, s[0], s[1])
@@ -172,20 +175,21 @@ func TestAriaSnapshot(t *testing.T) {
 	mount(t, Page{Mode: CreateAccount, Status: Created, Initial: filled}, windowW, windowH).AriaGolden("login_account_created.aria.yml")
 }
 
-// TestValidation sends an empty form and then fixes it: the errors wait for
-// the first try, mark the fields invalid (the Field's Error) and go away as
+// TestValidation sends a wrong form and then fixes it: the errors wait for the
+// first try (or for their field to be left), mark the fields invalid (the Field's Error) and go away as
 // the values become valid.
 func TestValidation(t *testing.T) {
 	a := mount(t, Page{}, windowW, windowH)
 	a.ExpectFocused(emailBox)
 	a.Fill(emailBox, "mei@")
-	a.ExpectNoText(badEmail) // nobody is scolded for a form they have not sent
+	a.ExpectNoText(badEmail) // nobody is scolded for what they are writing
 
 	a.Click(signIn)
 	a.ExpectText(badEmail)
 	a.ExpectText(needPassword)
 	a.Expect(emailBox, telatest.Invalid(true))
 	a.Expect(passwordBox, telatest.Invalid(true))
+	a.ExpectFocused(emailBox) // the first that is wrong
 	a.ExpectNoText(welcome)
 	a.ExpectCount(spinner, 0) // an invalid form sends nothing
 
@@ -378,8 +382,7 @@ func TestSeededStates(t *testing.T) {
 	a.ExpectText(welcome)
 
 	a = mountPreview(t, "6 Create account", windowW, windowH)
-	a.ExpectText(needFields)
-	a.Expect(createButton, telatest.Disabled(true))
+	a.Expect(createButton, telatest.Disabled(false))
 
 	a = mountPreview(t, "7 Create account filled", windowW, windowH)
 	a.ExpectValue(nameBox, filled.Name)
@@ -389,8 +392,9 @@ func TestSeededStates(t *testing.T) {
 
 	a = mountPreview(t, "8 Create account invalid", windowW, windowH)
 	a.ExpectText(badEmail)
+	a.ExpectText(shortPass)
+	a.ExpectText(needTerms)
 	a.Expect(emailBox, telatest.Invalid(true))
-	a.Expect(createButton, telatest.Disabled(true))
 
 	a = mountPreview(t, "9 Account created", windowW, windowH)
 	a.ExpectText(created)
@@ -427,15 +431,18 @@ func TestModeSwitch(t *testing.T) {
 	a.ExpectNoText(badEmail)
 }
 
-// TestCreateFlow fills the Create account form and sends it with the button.
-// The button is disabled until the form is valid; then it turns into a
+// TestCreateFlow fills the Create account form and sends it with the button,
+// which says what is missing until nothing is; then it turns into a
 // disabled "Creating account…" with a spinner, the confirmation comes
 // signInDelay later on the app's clock, and "Continue to sign in" goes back
 // to the sign-in form with the e-mail.
 func TestCreateFlow(t *testing.T) {
 	a := mount(t, createPage, windowW, windowH, telatest.NoSettle())
-	a.ExpectText(needFields)
-	a.Expect(createButton, telatest.Disabled(true))
+	a.Click(createButton)
+	for _, m := range []string{needName, needEmail, shortPass, needTerms} {
+		a.ExpectText(m)
+	}
+	a.ExpectFocused(nameBox)
 
 	a.Fill(nameBox, "Ana García")
 	a.Fill(emailBox, "ana@telaui.dev")
@@ -443,16 +450,13 @@ func TestCreateFlow(t *testing.T) {
 	a.ExpectValue(nameBox, "Ana García")
 	a.ExpectValue(passwordBox, "correct-horse-battery")
 
-	// Without the terms the button is still disabled (the recipe's
-	// pointer-events-none lets the pointer through to the column below it),
-	// so a press on it does nothing.
-	a.Expect(createButton, telatest.Disabled(true))
-	press(a, createButton)
+	// Without the terms it is not sent.
+	a.Click(createButton)
 	a.ExpectCount(creating, 0)
+	a.ExpectFocused(termsBox)
 
 	a.Click(termsBox)
-	a.ExpectNoText(needFields)
-	a.Expect(createButton, telatest.Disabled(false))
+	a.ExpectNoText(needTerms)
 	a.Click(createButton)
 	a.Expect(creating, telatest.Disabled(true))
 	a.ExpectCount(spinner, 0) // that is the sign-in button, which is gone
@@ -475,18 +479,9 @@ func TestCreateFlow(t *testing.T) {
 	a.ExpectNoText(created)
 }
 
-// press presses the pointer over the center of l, like a user, whether or not
-// the element takes it.
-func press(a *telatest.App, l telatest.Locator) {
-	r := a.Bounds(l)
-	a.MouseMove(r.X+r.Width/2, r.Y+r.Height/2)
-	a.MouseDown()
-	a.MouseUp()
-}
-
 // TestCreateImplicitSubmission types the form key by key, then presses Enter
-// in the e-mail field: the form clicks its first submit button, and does
-// nothing while it is disabled, as in a browser.
+// in the e-mail field: the form clicks its first submit button, as in a
+// browser. Enter in one that is not right yet goes to what is missing.
 func TestCreateImplicitSubmission(t *testing.T) {
 	a := mount(t, createPage, windowW, windowH, telatest.NoSettle())
 	a.ExpectFocused(nameBox)
@@ -495,11 +490,10 @@ func TestCreateImplicitSubmission(t *testing.T) {
 	a.Type("ana@telaui.dev")
 	a.Press("Tab")
 	a.ExpectFocused(passwordBox)
-	// ... nothing to submit yet: the button is disabled.
 	a.Press("Enter")
 	a.ExpectCount(creating, 0)
 
-	a.Click(nameBox)
+	a.ExpectFocused(nameBox)
 	a.Type("Ana")
 	a.Fill(passwordBox, "hunter22")
 	a.Click(termsBox)
@@ -583,17 +577,40 @@ func TestPasswordStrength(t *testing.T) {
 	a.ExpectCount(telatest.ByRole("progressbar", ""), 0)
 }
 
-// TestPasswordNeedsEightCharacters checks the rule of a new account: seven
-// characters keep the button disabled, eight enable it.
-func TestPasswordNeedsEightCharacters(t *testing.T) {
-	a := mount(t, Page{Mode: CreateAccount, Initial: filled}, windowW, windowH)
-	a.Expect(createButton, telatest.Disabled(false))
-	a.Fill(passwordBox, "Tela-26")
-	a.Expect(createButton, telatest.Disabled(true))
-	a.Fill(passwordBox, "Tela-262")
-	a.Expect(createButton, telatest.Disabled(false))
-	a.Fill(nameBox, "  ")
-	a.Expect(createButton, telatest.Disabled(true))
+// TestCreateRules checks the rules of a new account, with no screen.
+func TestCreateRules(t *testing.T) {
+	for _, c := range []struct {
+		change func(*Values)
+		want   string
+	}{
+		{func(*Values) {}, ""},
+		{func(v *Values) { v.Password = "Tela-26" }, shortPass},
+		{func(v *Values) { v.Password = "Tela-262" }, ""},
+		{func(v *Values) { v.Name = "  " }, needName},
+		{func(v *Values) { v.Email = "ana@" }, badEmail},
+		{func(v *Values) { v.Terms = false }, needTerms},
+	} {
+		v := filled
+		c.change(&v)
+		got := ""
+		for _, m := range form.Check(&v, (*Values).CheckCreate).Fields() {
+			got += m
+		}
+		if got != c.want {
+			t.Errorf("%+v: %q, want %q", v, got, c.want)
+		}
+	}
+}
+
+// TestTypingBuildsTheField checks that a key builds the field and not the page.
+func TestTypingBuildsTheField(t *testing.T) {
+	a := mount(t, createPage, windowW, windowH)
+	a.Click(emailBox)
+	before := a.Stats().Builds
+	a.Type("a")
+	if n := a.Stats().Builds - before; n > 8 {
+		t.Errorf("a key built %d components, want the controls and the meter only", n)
+	}
 }
 
 // TestBio checks the counter, MaxLength and field-sizing-content with

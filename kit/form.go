@@ -161,6 +161,14 @@ func (f *Form[T]) change(do func()) (v *T, e *form.Errors) {
 	return v, e
 }
 
+// Validate shows every error, as trying to send the form does, and reports
+// whether there is none: for the Next of a form in steps, or a form that opens
+// with values that may be wrong.
+func (f *Form[T]) Validate() bool {
+	_, e := f.change(func() { f.tried = true })
+	return e.Len() == 0
+}
+
 // OnSubmit is the prop of the h.Form that has the fields. When the user sends
 // the form it calls send with the values if nothing is wrong with them;
 // otherwise it shows every error and focuses the first field with one.

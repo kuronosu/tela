@@ -33,40 +33,34 @@ func (p Header) Build() tela.Node {
 
 // EmailField is a Field around an e-mail Input. Its Error marks the input
 // invalid (a red border and ring from the recipe, `[invalid]` for assistive
-// technologies) and shows the message below it. Sign in sets it once the
-// user tried to send the form; Create account, whose button is disabled
-// until the form is valid and so cannot be tried, once the field was left
-// (SetTouched, from OnBlur).
+// technologies) and shows the message below it. When there is one is for
+// kit.UseForm to say: once the field was left, or the form sent.
 type EmailField struct {
-	Email tela.Binding[string]
-	Error string
+	Email *kit.FormField[string]
 	// AutoFocus takes the focus when the field mounts.
 	AutoFocus bool
-	// SetTouched, when set, is called when the field loses the focus.
-	SetTouched tela.Setter[bool]
 }
 
 func (p EmailField) Build() tela.Node {
-	in := kit.Input{
-		Name: "email", Type: "email", Placeholder: "you@telaui.dev", AutoFocus: p.AutoFocus,
-		Bind:  p.Email,
-		Props: AutoComplete("email"),
+	return kit.Field{
+		Label: "E-mail", Error: p.Email.Error(),
+		Children: kit.Input{
+			Name: "email", Type: "email", Placeholder: "you@telaui.dev", AutoFocus: p.AutoFocus,
+			Bind:  p.Email,
+			Props: AutoComplete("email"),
+		},
 	}
-	if !p.SetTouched.IsZero() {
-		in.Props = OnBlur(func() { p.SetTouched.Set(true) })
-	}
-	return kit.Field{Label: "E-mail", Error: p.Error, Children: in}
 }
 
 // NameField is a plain field. Input takes input-method text
 // (Japanese, Chinese, Korean) like any browser field.
 type NameField struct {
-	Name tela.Binding[string]
+	Name *kit.FormField[string]
 }
 
 func (p NameField) Build() tela.Node {
 	return kit.Field{
-		Label: "Display name",
+		Label: "Display name", Error: p.Name.Error(),
 		Children: kit.Input{
 			Name: "name", Placeholder: "Ana García", AutoFocus: true,
 			Bind:  p.Name,
@@ -81,8 +75,7 @@ func (p NameField) Build() tela.Node {
 // toggling it swaps the dots for the text without remounting the input. For
 // a new account (New) it adds a strength meter under the field.
 type PasswordField struct {
-	Password tela.Binding[string]
-	Error    string
+	Password *kit.FormField[string]
 	Show     bool
 	SetShow  tela.Setter[bool]
 	// New is the password of an account being created: the browser may
@@ -114,18 +107,19 @@ func (p PasswordField) Build() tela.Node {
 		},
 	}
 	if !p.New {
-		return kit.Field{Label: "Password", Error: p.Error, Children: field}
+		return kit.Field{Label: "Password", Error: p.Password.Error(), Children: field}
 	}
 	return kit.Field{
-		Label: "Password", Error: p.Error,
-		Children: Div(Class("flex flex-col gap-2.5"), field, StrengthMeter{Password: p.Password.Get()}),
+		Label: "Password", Error: p.Password.Error(),
+		Children: Div(Class("flex flex-col gap-2.5"), field, StrengthMeter{Password: p.Password}),
 	}
 }
 
 // StrengthMeter is a kit.Progress from 0 to 4 and a word, colored by the
-// score.
+// score. It reads the password itself, so typing one builds the meter and the
+// field, and nothing around them.
 type StrengthMeter struct {
-	Password string
+	Password tela.Binding[string]
 }
 
 var (
@@ -134,7 +128,7 @@ var (
 )
 
 func (m StrengthMeter) Build() tela.Node {
-	score := Strength(m.Password)
+	score := Strength(m.Password.Get())
 	word := strengthWords[score]
 	if score == 0 {
 		word = ""
@@ -181,14 +175,14 @@ const termsLabel = "Accept terms and conditions"
 // TermsField is a horizontal Field with a kit.Checkbox: the label sits after
 // the box, and clicking it toggles the box.
 type TermsField struct {
-	On tela.Binding[bool]
+	On *kit.FormField[bool]
 }
 
 func (p TermsField) Build() tela.Node {
 	return kit.Field{
 		Orientation: kit.Horizontal,
-		Label:       termsLabel,
-		Children:    kit.Checkbox{Bind: p.On, Class: "mt-px"},
+		Label:       termsLabel, Error: p.On.Error(),
+		Children: kit.Checkbox{Bind: p.On, Class: "mt-px"},
 	}
 }
 
@@ -211,13 +205,12 @@ func (p RememberRow) Build() tela.Node {
 	)
 }
 
-// SubmitButton is the primary action. While the request is in flight it is
+// SubmitButton is the primary action. It is never disabled for a form that is
+// not right yet: pressing it says what is missing. While the request is in flight it is
 // disabled and shows a spinner: an icon with animate-spin.
 type SubmitButton struct {
 	Label, LoadingLabel string
 	Loading             bool
-	// Disabled keeps it off until the form is valid (Create account).
-	Disabled bool
 }
 
 func (p SubmitButton) Build() tela.Node {
@@ -225,7 +218,7 @@ func (p SubmitButton) Build() tela.Node {
 	if p.Loading {
 		label = Fragment(Icon(icons.LoaderCircle, Class("size-4 animate-spin")), Text(p.LoadingLabel))
 	}
-	return kit.Button{Type: "submit", Disabled: p.Loading || p.Disabled, Class: "w-full", Children: label}
+	return kit.Button{Type: "submit", Disabled: p.Loading, Class: "w-full", Children: label}
 }
 
 // Alternatives are the other ways in, under a separator with a caption. The
