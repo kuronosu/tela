@@ -106,12 +106,13 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     private static final String[] SWITCHES = {"TELA_BACKEND", "TELA_DEBUG", "TELA_RENDERER",
             "TELA_GPU_DEVICE", "TELA_GPU_TRACE", "TELA_PRESENT"};
 
-    /** What Go reads with getenv: the folders of the app and the time zone. */
+    /** What Go reads with getenv: the folders of the app, its language and the time zone. */
     private void environment() {
         try {
             Os.setenv("HOME", getFilesDir().getPath(), true);
             Os.setenv("TMPDIR", getCacheDir().getPath(), true);
             Os.setenv("XDG_CACHE_HOME", getCacheDir().getPath(), true);
+            Os.setenv("LANG", getResources().getConfiguration().getLocales().get(0).toLanguageTag(), true);
             Os.setenv("TZ", TimeZone.getDefault().getID(), true);
             if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
                 for (String name : SWITCHES) {

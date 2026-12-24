@@ -27,6 +27,13 @@ func init() {
 	if err == nil {
 		_ = os.Setenv("ZONEINFO", filepath.Join(bundle, "zoneinfo.zip"))
 	}
+	// The language, where internal/text looks for it. iOS puts first the one
+	// chosen for this app in the Settings.
+	if os.Getenv("LANG") == "" {
+		if l := goString(send(send(class("NSLocale"), "preferredLanguages"), "firstObject")); l != "" {
+			_ = os.Setenv("LANG", l)
+		}
+	}
 	zone := send(class("NSTimeZone"), "localTimeZone")
 	name := goString(send(zone, "name"))
 	if l, err := time.LoadLocation(name); err == nil && name != "" {
