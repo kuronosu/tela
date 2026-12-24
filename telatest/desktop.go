@@ -169,9 +169,7 @@ func headlessServices(services []DesktopService) ([]headless.Service, error) {
 		case Badges:
 			hs = append(hs, headless.ServiceBadge)
 		default:
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions, Location or Sharing", s)
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions, Sharing or WakeLocks", s)
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions, Sharing, WakeLocks or Badges", s)
+			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions, Location, Sharing, WakeLocks or Badges", s)
 		}
 	}
 	return hs, nil
