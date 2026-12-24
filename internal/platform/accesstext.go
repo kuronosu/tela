@@ -2,7 +2,6 @@ package platform
 
 import (
 	"image/color"
-	"math"
 	"slices"
 	"sort"
 	"sync"
@@ -163,33 +162,34 @@ func besides(a, b Rect) bool {
 	return b.X <= a.X+a.W+eps && a.X <= b.X+b.W+eps
 }
 
-// OffsetAt returns the offset of the character at (x, y), of the nearest
-// one when none is there, -1 without lines.
+// OffsetAt returns the offset of the character at (x, y), -1 without lines.
+// When none is there it is that of the nearest one on the line at that
+// height, or on the nearest line.
 func (l *AccessTextLayout) OffsetAt(x, y float32) int {
-	best, at := math.Inf(1), -1
+	at := -1
+	var dx, dy float32
 	for i, ln := range l.Lines() {
-		if d := distance(ln.Rect, x, y); d < best {
-			best, at = d, i
+		r := ln.Rect
+		h, v := outside(x, r.X, r.W), outside(y, r.Y, r.H)
+		if at < 0 || v < dy || v == dy && h < dx {
+			at, dx, dy = i, h, v
 		}
 	}
 	if at < 0 {
 		return -1
 	}
 	off := l.lines[at].Start
-	best = math.Inf(1)
-	for _, c := range l.Chars(at) {
-		if d := distance(c.Rect, x, y); d < best {
-			best, off = d, c.Start
+	for i, c := range l.Chars(at) {
+		if h := outside(x, c.Rect.X, c.Rect.W); i == 0 || h < dx {
+			off, dx = c.Start, h
 		}
 	}
 	return off
 }
 
-// distance returns the squared distance from (x, y) to r.
-func distance(r Rect, x, y float32) float64 {
-	dx := max(float64(r.X)-float64(x), 0, float64(x)-float64(r.X+r.W))
-	dy := max(float64(r.Y)-float64(y), 0, float64(y)-float64(r.Y+r.H))
-	return dx*dx + dy*dy
+// outside returns how far v is from the span of size from from.
+func outside(v, from, size float32) float32 {
+	return max(from-v, v-(from+size), 0)
 }
 
 // Equal reports whether l and o have the same lines and characters. It
