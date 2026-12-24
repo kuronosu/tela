@@ -69,14 +69,14 @@ func show(u User) tela.Node { return Text(u.Name) }
 
 func Interface(err error, s fmt.Stringer) tela.Node {
 	return Div(
-		If(err != nil, Text(err.Error())), // want if-eager `err.Error panics when err is nil`
-		If(s != nil, Text(s.String())),    // want if-eager `s.String panics when s is nil`
+		If(err != nil, Text(err.Error())), // want if-eager `err.Error() panics when err is nil`
+		If(s != nil, Text(s.String())),    // want if-eager `s.String() panics when s is nil`
 	)
 }
 
 // A method with a value receiver copies *u.
 func ValueMethod(u *User) tela.Node {
-	return Div(If(u != nil, Text(u.Title()))) // want if-eager `u.Title panics when u is nil`
+	return Div(If(u != nil, Text(u.Title()))) // want if-eager `u.Title() panics when u is nil`
 }
 
 func Index(xs []string, s string, u User) tela.Node {
@@ -101,7 +101,7 @@ func Else(u *User, xs []string, err error) tela.Node {
 		IfElse(len(xs) < 1, Text("none"), Text(xs[0])),            // want if-eager `xs[0] panics`
 		IfElse(u == nil || !u.On, Text("off"), Text(u.Name)),      // want if-eager `u.Name panics`
 		IfElse(!(u != nil), Text("nobody"), Text(u.Name)),         // want if-eager `u.Name panics`
-		IfElse(err == nil, Text("saved"), Div(Text(err.Error()))), // want if-eager `err.Error panics`
+		IfElse(err == nil, Text("saved"), Div(Text(err.Error()))), // want if-eager `err.Error() panics`
 	)
 }
 

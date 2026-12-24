@@ -217,6 +217,9 @@ func (p *pass) checkEagerArg(ifName string, arg ast.Expr, guards []guard) {
 			}
 			done = true
 			x, bad := types.ExprString(g.expr), types.ExprString(e)
+			if sel, ok := e.(*ast.SelectorExpr); ok && p.info.Selections[sel].Kind() == types.MethodVal {
+				bad += "()"
+			}
 			when := x + " is nil"
 			if g.min > 0 {
 				when = fmt.Sprintf("len(%s) is less than %d", x, g.min)
