@@ -1,6 +1,6 @@
 # Recipe: video
 
-Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; what is not there (H.264, captions).
+Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264 and AAC (in a browser only); what is not there (captions).
 
 Package `video` follows HTML's `<video>` and has the names of `audio.UsePlayer`. `UsePlayer` returns a `*video.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `VideoWidth`, `VideoHeight`, `Tags`, `Err`. The methods are `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. `View(props...)` shows the frames. A paused player runs nothing.
 
@@ -23,7 +23,7 @@ func Trailer() tela.Node {
 
 Controls of your own: read the time in `TextFn` or a slider's `ValueSource`, never `Get()` in the build (it builds ten times a second). A seek bar seeks on `OnValueCommit` (a `[]float64`), not on each `OnValueChange` (a seek restarts the sound), and its `Max` is `v.Duration.Latest()` only when that is above 0 and not `+Inf` (a stream); `kit.Video` does all this.
 
-**Codecs are imports.** Without `video/vp8`, `video/vp9`, `video/av1` (or `video/codecs` for the three) a file of that codec sets `Err` to an error that names the import. H.264 and HEVC do not play: `errors.Is(err, video.ErrUnsupported)`; convert with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track is left out with a dev warning and the picture plays alone.
+**Codecs are imports.** Without `video/vp8`, `video/vp9`, `video/av1` (or `video/codecs` for the three) a file of that codec sets `Err` to an error that names the import. On a desktop H.264 and HEVC do not play: `errors.Is(err, video.ErrUnsupported)`; convert with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track is left out with a dev warning and the picture plays alone. **In a browser**, on a page from https or localhost, its decoders play H.264, AAC and, where it has it, HEVC, with no import.
 
 **The picture.** `View` is an `h.Texture` with `object-contain` and, once known, the video's ratio (`aspect-[W/H]`), so one size (`w-full`) sizes it; give it a background. Props after it win. `v.Texture()` is the texture for an `h.Texture` of your own. Before the first frame it shows its background; mounted, it shows the first frame.
 
@@ -64,7 +64,7 @@ func TestTrailer(t *testing.T) {
 }
 ```
 
-**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC, AAC, captions, playback rate, media keys for a video (`audio.UseMediaSession` takes an `audio.Player`).
+**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on a desktop, captions, playback rate, media keys for a video (`audio.UseMediaSession` takes an `audio.Player`).
 
 ## Common mistakes
 

@@ -128,9 +128,10 @@ does not load it again.
 | `audio.Stream(key, open)` | A stream that is read once, such as a network radio; it opens at the first `Play`, cannot seek, and has an infinite `Duration` |
 
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
-and II), **Ogg Vorbis and Ogg Opus**. **AAC (M4A) and WMA do not play**
-(`audio.ErrUnsupported`): AAC has patents, and Tela does not ship what a
-project could not redistribute. A file that does not open or decode sets
+and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays
+[in a browser](#in-a-browser) only**, with the browser's decoder. In a program
+for the desktop it does not, and WMA never does (`audio.ErrUnsupported`): AAC has
+patents, and Tela does not ship what a project could not redistribute. A file that does not open or decode sets
 `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
@@ -289,6 +290,15 @@ The same code plays on a page, over http too. What is different:
 - **Devices.** A page plays on the browser's default output, the only one that
   `UseDevices` lists. The microphones come without their names until the user
   allows one.
+- **AAC plays**, as `.m4a` and `.aac`, with the browser's decoder: all of the
+  player, and `audio.Open`, work as with the other formats. On a page from https
+  or localhost it is decoded as it plays, whatever its length, a network radio
+  (`audio.Stream`) too. Over plain http, and in a browser without `AudioDecoder`
+  (Safari before 26), the file is decoded whole when it loads: up to 256 MB of
+  samples, 11 minutes in stereo at 48 kHz, and no `Stream`. Past that, and in a
+  browser without AAC, `Player.Err` says why (`audio.ErrUnsupported`). An `.aac`
+  does not say how much silence its encoder put before the sound, about 25 to
+  50 ms: use `.m4a` for a loop.
 - **Decoding** the formats above takes 1.5% of the time or less.
 
 ## Decoding and encoding
@@ -337,7 +347,8 @@ binary of an app, and an app that never imports `audio` pays nothing.
 
 ## What is not there
 
-- **AAC, M4A, WMA** and any other format of the list above: convert them, or
+- **AAC and M4A** outside a browser, **WMA**, and any other format that is not in
+  the list above: convert them, or
   decode them with a package of your own and give `Bytes` or an `Output` the
   samples.
 - **Video** is [package `video`](Video), whose player plays its sound on this one.

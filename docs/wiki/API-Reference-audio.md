@@ -52,7 +52,7 @@ func Song() tela.Node {
 
 Its state is in [`tela.Value`](API-Reference-tela#type-value) fields, so that what shows the time changes without building the component: read CurrentTime in an h.TextFn or a style function, and Paused or Err in the build. A sound without a picture, such as the click of a button, is a player too: Seek(0) and Play.
 
-WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; AAC (M4A) and WMA do not ([`ErrUnsupported`](#variables)). The format is recognized by the content of the file.
+WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA does not ([`ErrUnsupported`](#variables)), and AAC (.m4a, .aac) only in a browser, with the browser's decoder. The format is recognized by the content of the file.
 
 ### Media keys
 
@@ -86,6 +86,8 @@ Pausing and seeking do not wait for what was buffered: it is replaced, and the c
 
 A page may sound once the user clicked, tapped or pressed a key in it. What plays before, with [`Autoplay`](#func-autoplay) for example, waits for that with its position still, and is not an error. The microphone needs a page over https or on localhost ([`ErrNoDevice`](#variables) elsewhere) and the user's permission ([`ErrPermission`](#variables)), and [`OpenInput`](#func-openinput) and [`Record`](#func-record) wait for the answer, so they go on a goroutine: in an event handler they would stop the page. A page plays on the browser's default output, and does not know the others.
 
+AAC plays with the browser's decoder (ADR-369): packet by packet on a page from https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder, a file is decoded whole when it is opened, which is for up to 256 MB of samples (11 minutes in stereo at 48 kHz) and not for a [`Stream`](#func-stream). A longer one, and a browser that has no AAC, are [`ErrUnsupported`](#variables), with the reason.
+
 ### What it costs
 
 A paused player runs nothing: no goroutine, no timer, no frame. One that plays decodes ahead on a goroutine, and sets CurrentTime ten times a second. The connection to the sound server opens with the first sound, and closes some seconds after the last. This package and its decoders add about 1.7 MB to the binary of an app.
@@ -110,7 +112,7 @@ var (
     // damaged.
     ErrFormat = pcm.ErrFormat
     // ErrUnsupported: the data is sound, in a format or with a feature that
-    // this package does not have, such as AAC.
+    // this package does not have, such as AAC outside a browser.
     ErrUnsupported = pcm.ErrUnsupported
     // ErrNotSeekable is returned by [Decoder.Seek] for a source that is read
     // once, forward.
@@ -260,7 +262,7 @@ type Decoder struct {
 }
 ```
 
-Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus. [`Open`](#func-open) and [`NewDecoder`](#func-newdecoder) make one. It is for drawing a waveform, converting a file or mixing sounds in an [`Output`](#type-output); a player decodes by itself ([`UsePlayer`](#func-useplayer)).
+Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus, and AAC in a browser. [`Open`](#func-open) and [`NewDecoder`](#func-newdecoder) make one. It is for drawing a waveform, converting a file or mixing sounds in an [`Output`](#type-output); a player decodes by itself ([`UsePlayer`](#func-useplayer)).
 
 It is used by one goroutine at a time.
 
@@ -272,7 +274,7 @@ func NewDecoder(r io.Reader) (*Decoder, error)
 
 NewDecoder reads the start of r and returns a decoder of its samples, whose format it recognizes by the content. An r that is an io.Seeker gives a decoder that seeks and knows its length; any other is read forward, without reading ahead more than it needs. Closing the decoder does not close r.
 
-The error wraps [`ErrFormat`](#variables) when r is not a sound, and [`ErrUnsupported`](#variables) when it is one that this package does not decode, such as AAC.
+The error wraps [`ErrFormat`](#variables) when r is not a sound, and [`ErrUnsupported`](#variables) when it is one that this package does not decode, such as AAC outside a browser.
 
 #### func Open
 
