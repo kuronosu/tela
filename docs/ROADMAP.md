@@ -23,6 +23,13 @@
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
 
+### Less to write
+
+From the review of the syntax of 2026-12-24. `Bind`, the texts that are strings and the warnings for silent mistakes are done (ADR-378, ADR-379).
+
+- [ ] Forms that validate themselves: a `kit.Form` whose fields have a `Check` (`kit.Required(name)`) and show their own error. The design first, with the owner: when an error shows (at the first submit, or when the field is left), and checks of two fields
+- [ ] Decide: `Bind` for the `Open` of the overlays and for the checkbox and radio items of menus; `kit.App` with the theme and the base colors that nine examples repeat; `web.UseStream`
+
 ### Refactors not started
 
 - [ ] From the complexity review of 2026-10-31: split `resolveMotion` (`internal/core/valueanim.go`) into collecting and building, put the text fields' key bindings in one table per flavor, and give the supervisor of `tela dev` explicit states
