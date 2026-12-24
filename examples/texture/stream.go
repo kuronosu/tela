@@ -63,7 +63,7 @@ func openPainter(tex *tela.Texture, dev tela.TextureDevice, mode Mode) (painter,
 // noGPU says why Tela draws with the CPU, and what to do about it.
 func noGPU() string {
 	if runtime.GOOS == "js" {
-		return "Tela draws with the CPU: this browser gives the page no WebGPU"
+		return "Tela draws with the CPU: the browser gives this page no WebGPU (it needs https or localhost)"
 	}
 	return "Tela draws with the CPU (build with -tags telagpu)"
 }
