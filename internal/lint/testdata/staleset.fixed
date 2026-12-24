@@ -366,6 +366,7 @@ func Handlers(steps []int) tela.Node {
 
 func ShadowedState() tela.Node {
 	count, setCount := tela.UseState(0)
+	_, setOther := tela.UseState(0)
 	return Button(OnClick(func() {
 		setCount.Set(1)
 		setCount.Update(func(count int) int { return count + 1 })
@@ -374,7 +375,7 @@ func ShadowedState() tela.Node {
 			setCount.Set(count + 1)
 		}
 		{
-			_, setCount := tela.UseState(0) //tela:ignore hooks -- another Setter of the same name
+			setCount := setOther
 			setCount.Set(count + 1)
 		}
 	}), Textf("%d", count))
