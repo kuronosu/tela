@@ -1,19 +1,28 @@
 # ADR-381: The structure we recommend for an app
 
 - **Date:** 2026-12-24
-- **Status:** Accepted by the owner.
+- **Status:** Accepted by the owner in its first form; this one waits for their review.
 
 ## Decision
 
-The guide recommends a structure (`docs/wiki/App-Structure.md`), and nothing in Tela asks for it: a model in plain Go, a hook with the state and the actions of a screen, and views that read it. One component comes first; the parts come when a screen needs them. Files and packages are by subject.
+The guide (`docs/wiki/App-Structure.md`) recommends a structure, and nothing in Tela asks for it. It starts from who owns each piece of data:
+
+- **One component:** `UseState` in it.
+- **The app:** a model in plain Go, and a state: a struct, not a pointer, with the model in a `Value` and a method for each action. Data with rules in common is one model and one state.
+- **A server:** the functions of package `web`, on a desktop too, and no copy in the app.
+
+Screens are packages over the data, by subject, and never import each other.
 
 ## Why
 
-- Without a word on it, every example had its own, and the largest one a `Build` of 872 lines.
-- A view model for each screen (Flutter; Android for the screens with business logic) pays for views that a test cannot open and state that dies with them. Hooks keep the state and `telatest` opens the screen.
-- One store with messages (Elm, Redux) makes local state public. A reducer is there for a part that needs it.
-- React, SwiftUI, Elm and Go advise the same principles: one owner for each piece of state, rules outside the view, and no layer before it is needed.
+The same app was written in six ways with the same tests, and then by agents that had only the guide.
+
+- A state for each feature needed interfaces between them, and circles that could not be built. An invoice was made for a delivery that the server then refused.
+- One pointer with everything grew to 53 methods in `examples/notes`, and gave each view all of them.
+- A reducer built 7 components for a key where the others built 2, with its effects apart.
+- Services with listeners wrote `tela.Value` again.
+- Loading, errors, double sends and stale answers, written by hand in each feature, are what `web.UseQuery` and `web.UseMutation` do.
 
 ## What it costs
 
-A `tela.Value` can be set from anywhere, so "views call actions" is a rule that nothing enforces.
+Package `web` adds about 4 MB to a desktop program. "Views call actions" is a rule that nothing enforces inside a package.

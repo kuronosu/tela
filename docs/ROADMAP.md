@@ -28,6 +28,7 @@
 From the review of the syntax of 2026-12-24. `Bind`, the texts that are strings, the warnings for silent mistakes, the forms that check themselves and the guide on the structure of an app are done (ADR-378 to ADR-381).
 
 - [ ] Forms whose lists grow: an error of an element of a slice, and a control bound to one (ADR-380 has the fields of the struct only)
+- [ ] `kit.Textarea{Rows: 8}` is as tall as one without `Rows`: `field-sizing-content` ignores them, while the field's comment and the plain `Textarea` say otherwise
 - [ ] Decide: `Bind` for the `Open` of the overlays and for the checkbox and radio items of menus; `kit.App` with the theme and the base colors that nine examples repeat; `web.UseStream`
 
 ### Refactors not started

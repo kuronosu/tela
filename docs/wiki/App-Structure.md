@@ -1,248 +1,448 @@
 # App Structure
 
-Tela asks for no architecture: an app is components, and a small one needs nothing
-else. This page is what we recommend when a screen grows. It has three parts, a
-model, the state of the screen and the views, and each comes when it is needed.
+Tela asks for no architecture. This page is what we recommend, and it comes down to
+one question: **who owns each piece of data?**
 
-- [Start with one component](#start-with-one-component)
-- [The three parts](#the-three-parts)
-- [Where each piece of state goes](#where-each-piece-of-state-goes)
-- [Who changes it](#who-changes-it)
-- [Files and packages](#files-and-packages)
-- [What to test where](#what-to-test-where)
+| Who owns it | Where it lives |
+|---|---|
+| One component: an open dialog, a search box | `tela.UseState` in it |
+| The app: a document, notes in a file, a game | [A model and a state](#data-of-the-app) |
+| A server or a shared database | [Functions of package `web`](#data-of-a-server), and no copy in the app |
+
+Views come after: they show data and call what changes it. Start with one component
+and one file, and take the rest when the app asks for it.
+
+- [Data of the app](#data-of-the-app)
+- [Data of a server](#data-of-a-server)
+- [Packages, when the app grows](#packages-when-the-app-grows)
+- [Where everything else goes](#where-everything-else-goes)
+- [The rules](#the-rules)
+- [Tests](#tests)
 - [Why not MVC or MVVM](#why-not-mvc-or-mvvm)
 
-## Start with one component
+The code is of one small app, a repair shop: orders come in, and one that is delivered
+gets an invoice.
 
-State in [`tela.UseState`](Hooks#state-usestate), handlers beside the elements that
-use them, one file. Move on to the three parts when one of these happens:
+## Data of the app
 
-- Several components change the same state, and setters go down through components
-  that do not use them.
-- A `Build` that lays out a screen also saves files, calls a server and tells the
-  user what failed.
-- A rule is worth a test of its own.
+Do this when several components use the same data, or when a `Build` also saves files
+and tells the user what failed.
 
-## The three parts
-
-| Part | What it has | Depends on Tela | Tests |
-|---|---|---|---|
-| **Model** | The data and its rules | No | `go test` |
-| **State** | A hook with what the screen holds, and the actions: change, save, tell | Yes | With the screen |
-| **Views** | Components that read the state and call the actions | Yes | [`telatest`](Testing) |
-
-### The model
-
-Plain Go. A change returns the new value and leaves the old one as it was, since a
-view may still be showing it: clone a slice before you change it.
+**The model** is plain Go: the data and its rules. A change returns the new value and
+leaves the old one as it was, since a view may still be showing it (clone a slice
+before you change it). A rule that can refuse returns an error.
 
 ```go
-type Note struct {
-	ID   int
-	Text string
+// Shop is everything the shop keeps. The rules that are of orders and invoices
+// are here.
+type Shop struct {
+	Orders   Orders
+	Invoices Invoices
 }
 
-// Library is every note, and the one that is open.
-type Library struct {
-	Notes []Note
-	Open  int
-}
-
-func (l Library) Add(text string) Library {
-	id := 1
-	for _, n := range l.Notes {
-		id = max(id, n.ID+1)
+// Put keeps an order. One that is delivered has an invoice.
+func (s Shop) Put(o Order) Shop {
+	s.Orders = s.Orders.With(o)
+	if o.Status == Delivered {
+		s.Invoices = s.Invoices.With(Invoice{Order: o.ID, Client: o.Client, Amount: o.Price})
 	}
-	l.Notes = append(slices.Clone(l.Notes), Note{ID: id, Text: text})
-	l.Open = id
-	return l
+	return s
+}
+
+// Cancel takes out an order, with its invoice. It refuses one that is paid.
+func (s Shop) Cancel(id int) (Shop, error) {
+	if s.Invoices.Paid(id) {
+		return s, errors.New("The client has paid for it.")
+	}
+	s.Orders, s.Invoices = s.Orders.Without(id), s.Invoices.Void(id)
+	return s, nil
 }
 ```
 
-The rules of what a user writes are part of it too: a `Check` method for
-[`kit.UseForm`](Kit#forms-that-check-themselves-useform), which imports only the
-small package `form`.
-
-### The state
-
-A hook that returns a struct: the values that the views read, what the actions need
-and the actions, as methods. This is where the model meets the disk, the network
-and the user.
+**The state** holds the model in a [`tela.Value`](Hooks#observable-values-usevalue), and
+has a method for each thing the user can do. A hook makes it. This is where the model
+meets the disk and the user.
 
 ```go
-// Store keeps the library between runs.
+// Store keeps the shop between runs.
 type Store interface {
-	Save(Library) error
+	Save(Shop) error
 }
 
-type notes struct {
-	lib   *tela.Value[Library]
+// State is the shop on the screen, and what can be done with it.
+type State struct {
+	shop  *tela.Value[Shop]
 	store Store
 	toast kit.ToastHandle
 }
 
-func useNotes(start Library, store Store) *notes {
-	lib, toast := tela.UseValue(start), kit.UseToast()
-	return tela.UseOnce(func() *notes { return &notes{lib, store, toast} })
+// Use makes the state. It is a hook: the state lives as long as the component
+// that calls it.
+func Use(start Shop, store Store) State {
+	return State{shop: tela.UseValue(start), store: store, toast: kit.UseToast()}
 }
 
-func (n *notes) add(text string) {
-	n.lib.Update(func(l Library) Library { return l.Add(text) })
-	if err := n.store.Save(n.lib.Latest()); err != nil {
-		n.toast.Error("The note was not saved", kit.ToastDescription(err.Error()))
+// Get is the shop, for a build.
+func (s State) Get() Shop { return s.shop.Get() }
+
+func (s State) Pay(order int) {
+	s.change(func(x Shop) (Shop, error) { return x.Pay(order), nil })
+}
+
+// Cancel takes out an order, and offers to undo it. It says whether it did.
+func (s State) Cancel(o Order) bool {
+	ok := s.change(func(x Shop) (Shop, error) { return x.Cancel(o.ID) })
+	if ok {
+		s.toast.Show("Order canceled", kit.ToastAction("Undo", func() { s.Put(o) }))
 	}
+	return ok
+}
+
+// change is what every action does: change the shop, unless a rule refuses, and
+// save it.
+func (s State) change(f func(Shop) (Shop, error)) bool {
+	next, err := f(s.shop.Latest())
+	if err != nil {
+		s.toast.Error("That cannot be done", kit.ToastDescription(err.Error()))
+		return false
+	}
+	s.shop.Set(next)
+	if err := s.store.Save(next); err != nil {
+		s.toast.Error("The shop was not saved", kit.ToastDescription(err.Error()))
+	}
+	return true
 }
 ```
 
-- An action reads with `Latest`, which has the change it just made; a build reads
-  with `Get`.
-- The function of an `Update` can run more than once, so it only computes: a random
-  identifier or the time is made before it.
-- What takes long goes off the UI thread: [`tela.UseAsync` and
-  `tela.UseGo`](Hooks#loading-data-useasync-and-usedebounced) in the hook, or a
-  goroutine that answers with [`tela.Post`](Hooks#background-work-post).
-- The interface is of whoever uses it and has only what it uses. Write one when a
-  test or a second implementation needs it; until then, the type itself.
-- The state lives as long as the component that calls the hook. One that must
-  survive a change of route is called above the `router.Routes`.
-
-### The views
-
-The screen calls the hook and gives the state to its parts. Each part reads what it
-shows, so it alone builds when that changes: a note is added here and `Screen`
-does not build.
+**The views** get the state as a field, read it with `Get`, and call its methods.
 
 ```go
-type Screen struct {
-	Start Library
-	Store Store
-}
+type ListScreen struct{ Shop shop.State }
 
-func (s Screen) Build() tela.Node {
-	n := useNotes(s.Start, s.Store)
-	return Div(Class("flex h-screen flex-col gap-4 p-6"),
-		kit.Button{Text: "New note", OnClick: func() { n.add("New note") }},
-		noteList{n},
-	)
-}
-
-type noteList struct{ notes *notes }
-
-func (l noteList) Build() tela.Node {
-	lib := l.notes.lib.Get()
-	return Div(Class("flex flex-col gap-2"),
-		Map(lib.Notes, func(n Note) tela.Node {
-			return P(Key(n.ID), Text(n.Text))
+func (x ListScreen) Build() tela.Node {
+	return Div(Class("flex flex-col gap-2 p-6"),
+		Map(x.Shop.Get().Invoices, func(i shop.Invoice) tela.Node {
+			return Div(Key(i.Order), Class("flex items-center gap-3"),
+				P(Textf("%s owes %d", i.Client, i.Amount)),
+				kit.Button{Size: kit.Sm, Text: "Paid", Disabled: i.Paid, OnClick: func() { x.Shop.Pay(i.Order) }})
 		}))
 }
 ```
 
-The parts of one screen take the state. A component that several screens use takes
-plain data and callbacks (`Note`, `OnOpen func()`), and knows of no state.
+- **Data that has rules in common is one model and one state.** An invoice depends on
+  its order, so both are in `Shop`, and no part has to tell another of a change. Data
+  with nothing in common, such as the settings, has a state of its own.
+- **The state is a struct, not a pointer.** Its copies share the Values, and two copies
+  are `==`, so a view that gets one is not built again with its parent. For that no
+  field may be a func, a slice or a map.
+- **A failed save leaves the change on the screen**: it is the user's work. Tell them.
+- **Actions run on the UI thread**, so nothing changes the shop between their `Latest`
+  and their `Set`. A goroutine gives its result with
+  [`tela.Post`](Hooks#background-work-post).
+- `main` loads the file and gives it as `Start`. If it cannot be read, stop: with an
+  empty shop, the next save would write over it. Write to another file and rename it, so
+  that a save never leaves half of one.
+- **Undo does the reverse on what there is now**, as putting the order back does. Setting
+  the whole `Shop` of before would take back what came after it.
+- A small file can be saved in the action, as here. With more to write, `Save` keeps the
+  newest version and a goroutine writes it
+  ([`store.go` of `examples/notes`](https://github.com/kuronosu/tela/blob/main/examples/notes/store.go)).
 
-## Where each piece of state goes
+## Data of a server
 
-As low as it can be: in the component that uses it, or in the closest one above all
-that do.
+What others can change is not the app's to keep. If the app only reads it, such as the
+rates of a currency, [`tela.UseAsync`](Hooks#loading-data-useasync-and-usedebounced) in
+the component that shows it is enough, with the client as a field of `App`. For more,
+declare what the server does as
+functions of [package `web`](Web-Apps), which is for desktop apps too: the handlers run
+in the app's own process, or on a server
+([`web.SetServer`](Web-Apps#the-desktop-app)). They may call a REST API or a database.
+
+```go
+// What the server does. Package server answers.
+var (
+	AllOrders    = web.Query[web.None, Orders]("orders.all")
+	GetOrder     = web.Query[int, Order]("orders.get")
+	AddOrder     = web.Mutation[Draft, Order]("orders.add")
+	AdvanceOrder = web.Mutation[int, Order]("orders.advance")
+	SaveNotes    = web.Mutation[Notes, web.None]("orders.notes")
+	CancelOrder  = web.Mutation[int, Order]("orders.cancel")
+	RestoreOrder = web.Mutation[Order, web.None]("orders.restore")
+	AllInvoices  = web.Query[web.None, Invoices]("invoices.all")
+	PayInvoice   = web.Mutation[int, web.None]("invoices.pay")
+)
+
+// Changed goes with every mutation: what shows of the shop is asked for again.
+var Changed = web.Invalidates(AllOrders, GetOrder, AllInvoices)
+
+// UseAction is a mutation of the shop, whose failure the user is told of.
+func UseAction[Req, Resp any](f web.MutationFunc[Req, Resp], problem string, opts ...web.MutationOption) web.MutationResult[Req, Resp] {
+	toast := kit.UseToast()
+	opts = append(opts, Changed, web.OnSettled(func(_ Resp, err error, _ Req) {
+		if err != nil {
+			toast.Error(problem, kit.ToastDescription(err.Error()))
+		}
+	}))
+	return web.UseMutation(f, opts...)
+}
+```
+
+There is no state to write. A view asks for what it shows and says what it does;
+`web` shares the answers between views, asks again after a change, and knows what is
+loading or failed.
+
+```go
+func (ListScreen) Build() tela.Node {
+	all := web.UseQuery(shop.AllInvoices, web.None{})
+	pay := shop.UseAction(shop.PayInvoice, "The invoice was not marked")
+	switch {
+	case all.IsPending:
+		return P(Class("p-6"), Text("Loading…"))
+	case all.Err != nil && all.Data == nil:
+		return Div(Class("p-6"), Text(all.Err.Error()), kit.Button{Text: "Try again", OnClick: all.Refetch})
+	}
+	return Div(Class("flex flex-col gap-2 p-6"),
+		Map(all.Data, func(i shop.Invoice) tela.Node {
+			return Div(Key(i.Order), Class("flex items-center gap-3"),
+				P(Textf("%s owes %d", i.Client, i.Amount)),
+				kit.Button{Size: kit.Sm, Text: "Paid", Disabled: i.Paid || pay.IsPending, OnClick: func() { pay.Mutate(i.Order) }})
+		}))
+}
+
+// advanceButton marks an order with its next status. One that is delivered gets
+// its invoice, which the server makes.
+type advanceButton struct{ order shop.Order }
+
+func (x advanceButton) Build() tela.Node {
+	advance := shop.UseAction(shop.AdvanceOrder, "The order was not marked")
+	return kit.Button{Text: "Mark " + string(x.order.Status.Next()), Loading: advance.IsPending,
+		OnClick: func() { advance.Mutate(x.order.ID) }}
+}
+```
+
+- **The screen shows what the server has.** A refusal leaves nothing to take back.
+- `Loading: advance.IsPending` also keeps a second click out.
+- **What must happen though the user left goes in `web.OnSettled`**, such as a toast with
+  Undo; the function given to `Mutate` does not run then. Going to another screen goes
+  in that one.
+- A form uses `web.UseMutation` itself, and gives the error to
+  [`Refuse`](Kit#forms-that-check-themselves-useform), which shows it by the fields.
+
+**The rules between data are the server's.** Its handlers use the same model, which is
+plain Go that both sides import:
+
+```go
+func cancelOrder(_ context.Context, id int) (o shop.Order, err error) {
+	err = change(func(s *shop.Shop) error {
+		if o, err = find(*s, id); err != nil {
+			return err
+		}
+		if *s, err = s.Cancel(id); err != nil {
+			return web.Errorf(web.Conflict, "%v", err) // another error would not reach the user
+		}
+		return nil
+	})
+	return o, err
+}
+```
+
+Package `server` gives each function its handler in an `init`, with
+`shop.CancelOrder.Handle(cancelOrder)`, and has an `Open` that sets what they work on: a
+database, or the data of a test.
+
+**A text that saves itself** is sent when the user pauses, and when they leave:
+
+```go
+// notes is a text that is saved when the user pauses, and when they leave.
+type notes struct{ order shop.Order }
+
+func (x notes) Build() tela.Node {
+	save := shop.UseAction(shop.SaveNotes, "The notes were not saved",
+		web.Optimistic(shop.GetOrder, func(o shop.Order, _ int, n shop.Notes) shop.Order {
+			if o.ID == n.Order {
+				o.Notes = n.Text // so that they are there if the user comes back at once
+			}
+			return o
+		}))
+	text, sent := tela.UseValue(x.order.Notes), tela.UseRef(x.order.Notes)
+	send := func() {
+		before, now := sent.Current, text.Latest()
+		if now == before {
+			return
+		}
+		sent.Current = now
+		save.Mutate(shop.Notes{Order: x.order.ID, Text: now}, func(_ web.None, err error) {
+			if err != nil && sent.Current == now {
+				sent.Current = before // the next pause, or leaving, sends it again
+			}
+		})
+	}
+	tela.UseEffectDo(send, tela.UseDebounced(text.Get(), time.Second))
+	tela.UseMount(func() func() { return send })
+	return kit.Textarea{AriaLabel: "Notes", Bind: text}
+}
+```
+
+With data of the app it is the same component, with an action of the state in place of
+the mutation. Closing the program does not wait for a request that is out.
+
+Package `web` adds about 4 MB to a desktop program.
+
+## Packages, when the app grows
+
+One package is right for most apps, with files named for their subject. When there are
+so many that you look for them by a prefix, make a package for the data, and one for the
+screens of each thing the app does:
+
+```
+workshop/
+├── main.go      # opens the store or the server, and tela.Main
+├── app.go       # what surrounds the screens: the menu, the routes
+├── shop/        # the data: model, and state.go or api.go
+├── orders/      # screens
+├── invoices/    # screens
+├── ui/          # what several screens show: takes data and callbacks
+└── server/      # the handlers, when there are
+```
+
+Screens import the data and never each other; the data imports no screen. Only
+`app.go` knows them all:
+
+```go
+// App has the data, which lasts as long as the window. What is of the screens is
+// below it: the address, what is open, what is half written.
+type App struct {
+	Start shop.Shop
+	Store shop.Store
+}
+
+func (a App) Build() tela.Node {
+	s := shop.Use(a.Start, a.Store)
+	return router.Router{Children: screens{s}}
+}
+
+func (x screens) Build() tela.Node {
+	return Div(Class("flex h-screen flex-col"),
+		menu{x.shop},
+		router.Routes(
+			router.Route{Path: "/", Element: orders.ListScreen{Shop: x.shop}},
+			router.Route{Path: "/orders/:id", Element: orders.OrderScreen{Shop: x.shop}},
+			router.Route{Path: "/invoices", Element: invoices.ListScreen{Shop: x.shop}},
+		))
+}
+```
+
+- `main` puts a `kit.Toaster` around `App`, since the state uses it.
+- A state lives as long as the component that calls its hook. Here it is above the
+  router, so the data stays whatever the screens do.
+- When a screen of one package needs a part of another, `app.go` passes it, as a field of
+  type `tela.Component`.
+- When the data grows apart, so do its packages: `shop` and `staff`, each with its
+  rules.
+- The views import `h` with a dot, so a type of their package cannot have the name of an
+  element or a prop (`Label`, `Section`, `Rows`). The compiler says so.
+
+## Where everything else goes
 
 | What it is | Where |
 |---|---|
-| Of one component: a menu that is open, the text of a search | `tela.UseState` in it |
-| Of a screen: read or changed by several of its parts | The hook of the screen, a `tela.UseValue` |
-| Something with many steps that depend on each other | [`tela.UseReducer`](Hooks#state-machines-usereducer), whose reducer is part of the model |
-| What the user is writing in a form | [`kit.UseForm`](Kit#forms-that-check-themselves-useform) |
-| What a server has | [`web.UseQuery`](Web-Apps), and no copy of it: change it with a mutation and ask again |
-| Which screen, which item | [The router](Routing): it is an address, and back and forward work |
-| A preference that outlives the program | [`desktop.UseSetting`](Windows-and-Desktop) |
-| What can be computed from the rest | Nowhere: compute it in the build, or in a method of the model |
-| Used all over the app: the session, the language | A hook at the root, given by a [context](Hooks#context) |
+| What the user is writing in a form | [`kit.UseForm`](Kit#forms-that-check-themselves-useform), in the form; its `Check` is part of the model |
+| Which screen, which item | [The router](Routing): it is an address, and back works |
+| A preference | [`desktop.UseSetting`](Windows-and-Desktop) |
+| What can be computed from the rest | Nowhere: a method of the model |
+| Who signed in | A `tela.UseState` in `App`: with nobody, it returns the sign-in screen. The router gets the user as its key, `tela.WithKey(router.Router{...}, user.ID)`, so the screens start again for another and the data stays; with a server, sign in and out with [`web.Resets()`](Web-Apps) |
+| The time | An interface with a `Now()`, a field of `App` and of the state, so that a test has its own; the model takes a `time.Time`. What shows it asks `Now()` in its build, and a [`tela.UseInterval`](Hooks#periodic-and-background-work-useinterval-usetimeout-and-usego) that changes a state of it builds it again |
+| What nearly every component uses | A [context](Hooks#context) |
+| Steps that depend on each other | [`tela.UseReducer`](Hooks#state-machines-usereducer), in the component that has them |
+| A connection or an engine | A plain Go type that runs in `tela.UseGo` and sets Values |
 
-## Who changes it
+## The rules
 
-Data goes down and actions come up. A `tela.Value` can be set from anywhere, so
-this is a rule for you to keep: a view calls an action and does not set the values of
-the state itself. Then a change has one place to save, to undo, and to look for a bug.
-The exception is a control with a `Bind`, whose value is what the user writes.
+1. **A view calls an action; it does not set a Value that it was given.** So each
+   change has one place to save and to look for a bug. A control with a `Bind` is the
+   exception.
+2. **`Get` in a build, `Latest` in an action.** `Get` subscribes the component; `Latest`
+   has the change that was just made.
+3. **The page of one item has its key**, or it keeps the text and the dialogs of the item
+   before. A route with an `:id` keeps its component, so the screen returns a page with
+   the key; nothing inside needs another:
 
-## Files and packages
+   ```go
+   func (x OrderScreen) Build() tela.Node {
+   	id, _ := strconv.Atoi(router.UseParams()["id"])
+   	return tela.WithKey(orderPage{x.Shop, id}, id)
+   }
+   ```
 
-One package is enough for most apps; split files by what they are about.
+4. **Files and packages are named for their subject**, not `models`, `views` and
+   `controllers`: one change would touch all three.
 
-```
-notes/
-├── main.go         # tela.App, and what is made once: the store
-├── library.go      # the model
-├── store.go        # the file or the database
-├── use_notes.go    # the state of the screen
-├── screen.go       # the screen
-└── editor.go       # a part of it
-```
+## Tests
 
-When the app grows, a package for each thing that it does, and the app on top:
-
-```
-cmd/shop/main.go
-internal/order/     # the model of orders, and its store
-internal/invoice/
-internal/ui/        # what the screens share
-internal/ordersui/  # the screens of orders
-```
-
-- Name a package for what it is about, not for its layer: with `models`, `views` and
-  `controllers` one change touches all of them.
-- The packages of the model do not import those of the screens, nor Tela. Go allows
-  no import cycles, which keeps it so.
-- `main` makes the store and the rest, and gives them to the root component as
-  fields. There is no container to configure.
-
-## What to test where
-
-- **A rule**, in the model: fast, and with every odd case.
-- **What the user does and sees**, in the screen, with a store that a test controls,
-  and one that fails too. `telatest` opens no window.
+The rules, in the model, with `go test`:
 
 ```go
-func TestAdd(t *testing.T) {
-	before := Library{Notes: []Note{{ID: 4}}}
-	after := before.Add("Milk")
-	if len(before.Notes) != 1 || after.Open != 5 {
-		t.Errorf("before %+v, after %+v", before, after)
+func TestCancel(t *testing.T) {
+	s := Shop{}.Put(Order{ID: 1, Status: Delivered})
+	if after, err := s.Cancel(1); err != nil || len(after.Orders)+len(after.Invoices) != 0 {
+		t.Errorf("Cancel = %+v, %v", after, err)
+	}
+	if after, err := s.Pay(1).Cancel(1); err == nil || len(after.Orders) != 1 {
+		t.Errorf("Cancel of a paid order = %+v, %v", after, err)
 	}
 }
+```
 
-type fullDisk struct{}
+What the user does and sees, with [`telatest`](Testing), which opens no window. Each test
+has its own data and store, and one of them fails. With `desktop.UseSetting`, call
+[`telatest.TempDesktopDirs`](Testing) first, so that no test touches your settings:
 
-func (fullDisk) Save(Library) error { return errors.New("the disk is full") }
+```go
+// disk is a store in memory, which can be full.
+type disk struct{ full bool }
 
-func TestNotSaved(t *testing.T) {
-	app := telatest.Mount(t, kit.Toaster{Children: Screen{Store: fullDisk{}}}, telatest.Theme(kit.Theme()))
-	app.Click(telatest.ByRole("button", "New note"))
+func (d disk) Save(shop.Shop) error {
+	if d.full {
+		return errors.New("the disk is full")
+	}
+	return nil
+}
+
+func open(t *testing.T, s shop.Shop, d disk) *telatest.App {
+	return telatest.Mount(t, kit.Toaster{Children: App{Start: s, Store: d}}, telatest.Theme(kit.Theme()), telatest.Size(900, 640))
+}
+
+func TestDiskFull(t *testing.T) {
+	app := open(t, bike(), disk{full: true})
+	app.Click(button("Ana: Bike"))
+	app.Click(button("Mark Delivered"))
 	app.ExpectText("the disk is full")
 }
 ```
 
-The state has no tests of its own: those of the screen go through it.
+`bike` is a shop with an order, and `button(name)` is `telatest.ByRole("button", name)`.
+With a server, `open` calls `server.Open` and mounts `web.WithFakes(root, fakes...)`,
+where a fake is a function that fails: `shop.AdvanceOrder.Fake(...)`. A state has no tests
+of its own: those of the screens go through it.
 
 ## Why not MVC or MVVM
 
-- **A controller or a view model for each screen** separates logic from views that
-  cannot hold any, or that no test can open. A component holds its state in hooks,
-  and a test opens it without a window. One for every screen would mostly forward
-  calls; write the hook for the screens that need it.
-- **One store for the whole app**, with every change a message, makes local state
-  public and adds a type for each change. A reducer is there for the part that is
-  worth it.
-- **Layers in between** (use cases, repositories that only forward) are functions
-  to read on the way to the one that does something.
+- **A controller or a view model for each screen** keeps logic out of views that no test
+  can open, and splits data that several screens share. `telatest` opens views, and a
+  state is for the data, not for a screen.
+- **One store with messages** needs a type for each change, and has effects apart from
+  what causes them.
+- **Layers that forward** (use cases, repositories over one client) are functions to read
+  on the way to the one that does something.
 
 ## Examples
 
-- [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes): a
-  whole desktop app. `desk` is the state of its window, with the actions on notes,
-  files and locks in a file each.
-- [`examples/chat`](https://github.com/kuronosu/tela/tree/main/examples/chat): a
-  model with a reducer, and parts that take small pieces of it.
+- [`examples/login`](https://github.com/kuronosu/tela/tree/main/examples/login): one
+  screen, a form and its rules.
+- [`examples/chat`](https://github.com/kuronosu/tela/tree/main/examples/chat): a model
+  with a reducer.
+- [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes): a whole
+  desktop app that owns its data, with a state for the notes and others for files, locks
+  and the window.
 - [`examples/whiteboard`](https://github.com/kuronosu/tela/tree/main/examples/whiteboard):
-  a hook with values and actions, over a model that a server shares.
-- [`examples/login`](https://github.com/kuronosu/tela/tree/main/examples/login):
-  a form and its rules, with nothing more.
+  data shared through a server, as it changes.

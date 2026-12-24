@@ -385,4 +385,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [378](378-kit-texts-are-strings.md) | 2026-12-24 | The texts of `kit` are strings: `Title: "Settings"`, `Text: "Save"`; `TitleContent` takes a component | amends 129 |
 | [379](379-bind-and-value-field.md) | 2026-12-24 | `Bind` on the controls of `kit`; `Value.Field` binds one field of a struct; a value that nothing stores warns | amends 130, 136 |
 | [380](380-forms-that-check-themselves.md) | 2026-12-24 | `kit.UseForm`: when an error shows, and the rules of a type in package `form`, for the screen and the server | amends 379 |
-| [381](381-a-structure-for-apps.md) | 2026-12-24 | The structure that the guide recommends: a model, a hook with state and actions, views |  |
+| [381](381-a-structure-for-apps.md) | 2026-12-24 | The structure that the guide recommends: by who owns the data |  |
