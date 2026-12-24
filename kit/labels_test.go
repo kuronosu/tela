@@ -19,7 +19,9 @@ import (
 // catalog translates it. The catalog here is a pseudo-translation: each
 // label's English between « and », in a made-up locale.
 
-// pseudo mounts node under the pseudo-translation.
+// pseudo mounts node under the pseudo-translation. A test that calls it is not
+// parallel: a catalog that loads rebuilds what shows labels in every app of the
+// process, and other tests count their builds.
 func pseudo(t *testing.T, node tela.Component) *telatest.App {
 	t.Helper()
 	msgs := map[string]string{}
@@ -48,7 +50,6 @@ func expectAll(t *testing.T, app *telatest.App, names ...string) {
 }
 
 func TestWindowControlsLabelsFromTheCatalogs(t *testing.T) {
-	t.Parallel()
 	app := pseudo(t, kit.TitleBar{Variant: kit.Windows, State: &tela.WindowState{Focused: true}})
 	expectAll(t, app, "«Window controls»", "«Minimize»", "«Maximize»", "«Close»")
 	app = pseudo(t, kit.TitleBar{Variant: kit.Windows, State: &tela.WindowState{Maximized: true}})
@@ -56,7 +57,6 @@ func TestWindowControlsLabelsFromTheCatalogs(t *testing.T) {
 }
 
 func TestColorPickerLabelsFromTheCatalogs(t *testing.T) {
-	t.Parallel()
 	c := tela.Hex("#ff0000")
 	app := pseudo(t, kit.ColorPicker{DefaultValue: &c, Alpha: true})
 	expectAll(t, app, "«Color area»", "«Hue»", "«Alpha»", "«Hex»")
@@ -71,7 +71,6 @@ func TestColorPickerLabelsFromTheCatalogs(t *testing.T) {
 }
 
 func TestDatePickerLabelsFromTheCatalogs(t *testing.T) {
-	t.Parallel()
 	app := pseudo(t, kit.DatePicker{DefaultOpen: true})
 	expectAll(t, app, `dialog "«Choose date»"`)
 	app = pseudo(t, kit.DateRangePicker{DefaultOpen: true})
@@ -79,7 +78,6 @@ func TestDatePickerLabelsFromTheCatalogs(t *testing.T) {
 }
 
 func TestCalendarDialogAndPickerLabelsFromTheCatalogs(t *testing.T) {
-	t.Parallel()
 	app := pseudo(t, kit.DatePicker{})
 	expectAll(t, app, "«Pick a date»")
 	app = pseudo(t, kit.DateRangePicker{})
@@ -93,7 +91,6 @@ func TestCalendarDialogAndPickerLabelsFromTheCatalogs(t *testing.T) {
 }
 
 func TestVideoLabelsFromTheCatalogs(t *testing.T) {
-	t.Parallel()
 	var f *fakePlayer
 	app := pseudo(t, fakeClip{on: func(p *fakePlayer) { f = p }})
 	expectAll(t, app, `group "«Video»"`, "«Play»", "«Mute»", "«Volume»", "«Seek»", "«Enter fullscreen»")
@@ -116,7 +113,6 @@ func (comboToggle) Build() tela.Node {
 }
 
 func TestComboboxButtonLabelFromTheCatalogs(t *testing.T) {
-	t.Parallel()
 	app := pseudo(t, comboToggle{})
 	expectAll(t, app, `button "«Show suggestions»"`)
 }
