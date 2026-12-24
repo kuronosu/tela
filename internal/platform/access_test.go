@@ -18,6 +18,7 @@ func fullNode() AccessNode {
 		Level:   2, PosInSet: 3, SetSize: 9, RowCount: 4, RowIndex: 2,
 		Sort: "ascending", Current: "page", HasPopup: "menu", Orientation: "horizontal", AutoComplete: "list",
 		Live: "polite", LiveRoot: 7, Controls: 8, ActiveDescendant: 9,
+		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,
 		Selection: AccessSelection{Anchor: 1, Focus: 2}, HasSelection: true,
 		Bounds:   Rect{X: 1, Y: 2, W: 3, H: 4},
 		Children: []AccessID{10, 11},
@@ -127,6 +128,7 @@ func TestCheckAccessUpdate(t *testing.T) {
 		{"NaN", "must be finite", func(u *AccessUpdate) { u.Nodes[1].Bounds.X = float32(math.NaN()) }},
 		{"negative", "negative size", func(u *AccessUpdate) { u.Nodes[1].Bounds.W = -1 }},
 		{"child 0", "child with ID 0", func(u *AccessUpdate) { u.Nodes[0].Children = []AccessID{0} }},
+		{"label 0", "labelled by a node with ID 0", func(u *AccessUpdate) { u.Nodes[1].LabelledBy = []AccessID{3, 0} }},
 		{"announcement", "announcement 0", func(u *AccessUpdate) { u.Announcements = []Announcement{{Text: "\xfe"}} }},
 	} {
 		u := ok.Clone()

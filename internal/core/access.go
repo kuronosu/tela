@@ -389,7 +389,12 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		LiveRoot:         platform.AccessID(n.LiveRoot),
 		Controls:         platform.AccessID(n.Controls),
 		ActiveDescendant: platform.AccessID(n.ActiveDescendant),
+		DescribedBy:      platform.AccessID(n.DescribedBy),
+		ErrorMessage:     platform.AccessID(n.ErrorMessage),
 		Bounds:           accessRect(n.Bounds),
+	}
+	for _, id := range n.LabelledBy {
+		an.LabelledBy = append(an.LabelledBy, platform.AccessID(id))
 	}
 	switch n.Kind {
 	case semantics.KindRoot:

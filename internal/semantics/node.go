@@ -266,6 +266,15 @@ type Node struct {
 	Modal, MultiSelectable     bool
 	Orientation, AutoComplete  string
 	Controls, ActiveDescendant NodeID
+	// LabelledBy are the nodes the element is named by: the mounted
+	// elements of its AriaLabelledBy (but itself), else the Labels of a text
+	// field or button without an AriaLabel. DescribedBy is its
+	// AriaDescribedBy and ErrorMessage, on an element with StateInvalid, the
+	// element with its error (core.AriaErrorMessage). They are IDs as in
+	// Controls, for the bridges' relations (ADR-376); aria snapshots do not
+	// print them.
+	LabelledBy                []NodeID
+	DescribedBy, ErrorMessage NodeID
 	// Inline reports that the element is laid out inline (CSS display
 	// inline in a paragraph): its text runs on with its neighbors'. Block
 	// boundaries separate words when texts are concatenated (names,

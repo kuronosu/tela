@@ -835,7 +835,8 @@
 // the location.
 //
 // Contract v23 (ADR-376) gives the accessibility bridges what the tree left
-// out: [AccessActionSetNumber]. Remote protocol 24 carries it.
+// out: [AccessActionSetNumber], and the relations LabelledBy, DescribedBy and
+// ErrorMessage of an [AccessNode]. Remote protocol 24 carries it.
 //
 // # Drag and drop and the clipboard
 //

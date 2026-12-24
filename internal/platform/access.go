@@ -309,6 +309,24 @@ type AccessNode struct {
 	// aria-activedescendant: the IDs of the referenced nodes (0 for none).
 	// The node may be missing from the tree (hidden).
 	Controls, ActiveDescendant AccessID
+	// LabelledBy, DescribedBy and ErrorMessage are the nodes Name,
+	// Description and the message of an AccessInvalid element come from
+	// (contract v23, ADR-376): the elements aria-labelledby names, else the
+	// labels of a control that names itself with neither it nor aria-label;
+	// the one aria-describedby names; the one aria-errormessage names. As
+	// with Controls, 0 (or none) is no relation, and a node may be missing
+	// from the tree: a bridge gives the AT the nodes its tree exposes.
+	//
+	//   - AT-SPI: the relations labelled-by, described-by and
+	//     error-message, and their reverses label-for, description-for and
+	//     error-for on the nodes named.
+	//   - UIA: LabeledBy (one element: the first), DescribedBy (an array:
+	//     both the description and the error message, as Core-AAM says).
+	//   - NSAccessibility: AXTitleUIElement for a single label, else AXTitle
+	//     with the name; AXErrorMessageElements. The description has no
+	//     relation: AXHelp or AXCustomContent holds its text.
+	LabelledBy                []AccessID
+	DescribedBy, ErrorMessage AccessID
 	// Selection is the caret and selection of a text field when
 	// HasSelection is set.
 	Selection    AccessSelection
@@ -362,13 +380,14 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Orientation == o.Orientation && n.AutoComplete == o.AutoComplete &&
 		n.Live == o.Live && n.LiveRoot == o.LiveRoot &&
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
+		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
 		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children)
 }
 
 // Clone returns a copy of n that shares nothing with it.
 func (n AccessNode) Clone() AccessNode {
-	n.Children = slices.Clone(n.Children)
+	n.Children, n.LabelledBy = slices.Clone(n.Children), slices.Clone(n.LabelledBy)
 	return n
 }
 
@@ -416,8 +435,8 @@ func (u AccessUpdate) Clone() AccessUpdate {
 
 // CheckAccessUpdate panics with an actionable message if u is not a valid
 // update: Root or Focus 0, a node with ID 0 or listed twice, an unknown
-// kind or toggle, a kind and Role that do not go together, a child ID of
-// 0, a string that is not valid UTF-8, or bounds that are not finite or
+// kind or toggle, a kind and Role that do not go together, a child or label
+// ID of 0, a string that is not valid UTF-8, or bounds that are not finite or
 // have a negative size. It checks u alone; whether its children are known
 // depends on the updates before it ([AccessTree.Apply] checks that).
 // Every backend calls it at the top of SetAccessibility.
@@ -477,6 +496,9 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			if c == 0 {
 				panicf("platform: SetAccessibility: node %d has a child with ID 0", n.ID)
 			}
+		}
+		if slices.Contains(n.LabelledBy, 0) {
+			panicf("platform: SetAccessibility: node %d is labelled by a node with ID 0", n.ID)
 		}
 	}
 	for i, a := range u.Announcements {

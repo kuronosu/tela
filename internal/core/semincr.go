@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -408,6 +409,9 @@ func (t *Tree) semTrackVolatile(el *Element, inh semInherit) {
 			if r := w.activeDesc; r != nil {
 				v.deps = append(v.deps, semDep{ref: r, el: r.el})
 			}
+			if r := w.errorMsg; r != nil {
+				v.deps = append(v.deps, semDep{ref: r, el: r.el})
+			}
 		}
 	}
 	if (el.box.fld != nil || el.box.kind == style.KindButton) && (el.node.d.id != "" || inh.inLabel) {
@@ -450,6 +454,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.HasPopup != b.HasPopup || a.Modal != b.Modal || a.MultiSelectable != b.MultiSelectable ||
 		a.Orientation != b.Orientation || a.AutoComplete != b.AutoComplete ||
 		a.Controls != b.Controls || a.ActiveDescendant != b.ActiveDescendant ||
+		a.DescribedBy != b.DescribedBy || a.ErrorMessage != b.ErrorMessage || !slices.Equal(a.LabelledBy, b.LabelledBy) ||
 		a.Inline != b.Inline || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
 		return false
 	}

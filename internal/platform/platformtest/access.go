@@ -12,7 +12,7 @@ import (
 // bridges' incremental views (ADR-277): a first update with a whole tree
 // of mixed roles (ignored containers, texts, text-level elements, leaves
 // whose children are presentational, text fields, tables, menus, lists,
-// live regions, aria-controls), then updates as core sends them for
+// live regions, aria-controls, labels, descriptions), then updates as core sends them for
 // random insertions, removals, moves, reorders and changes of roles,
 // names, states and references: each holds the nodes that changed,
 // a parent whose children changed among them.
@@ -102,6 +102,17 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 	n.Controls = 0
 	if s.r.IntN(8) == 0 {
 		n.Controls = s.pick()
+	}
+	n.LabelledBy, n.DescribedBy, n.ErrorMessage = nil, 0, 0
+	switch s.r.IntN(8) {
+	case 0:
+		n.LabelledBy = []platform.AccessID{s.pick()}
+	case 1:
+		n.LabelledBy = []platform.AccessID{s.pick(), s.pick()}
+	case 2:
+		n.DescribedBy = s.pick()
+	case 3:
+		n.DescribedBy, n.ErrorMessage = s.pick(), s.pick()
 	}
 	n.Bounds = platform.Rect{X: float32(s.r.IntN(700)), Y: float32(s.r.IntN(500)), W: float32(1 + s.r.IntN(100)), H: float32(1 + s.r.IntN(40))}
 }

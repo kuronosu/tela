@@ -44,7 +44,11 @@ func TestSemNodeEqualCoversEveryField(t *testing.T) {
 		case reflect.Pointer:
 			c.Selection = &semantics.TextSelection{Anchor: 5}
 		case reflect.Slice:
-			c.Children = []*semantics.Node{{ID: 9}}
+			if f.Type() == reflect.TypeOf(c.Children) {
+				c.Children = []*semantics.Node{{ID: 9}}
+			} else {
+				f.Set(reflect.MakeSlice(f.Type(), 1, 1))
+			}
 		default:
 			t.Fatalf("field %s of kind %v: extend this test", typ.Field(i).Name, f.Kind())
 		}

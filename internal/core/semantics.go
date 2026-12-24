@@ -416,6 +416,7 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	semFieldStates(el, n, cinh.disabled)
 	n.Value = t.semValue(el, role)
 	semFieldText(el, n, role)
+	t.semRelations(el, n)
 	if n.Has(semantics.StateHidden) && decorativeIcon(el, inh) {
 		n.Decorative = true
 	}
@@ -544,6 +545,35 @@ func semWidgetActions(el *Element, n *semantics.Node) {
 	}
 	if el.node.d.evMask&evContextMenu.mask() != 0 {
 		n.Actions |= semantics.ActionShowMenu
+	}
+}
+
+// semRelations sets the nodes that name and describe node n of primitive el
+// and that hold its error, after its states (semFieldStates).
+// semTrackVolatile records the elements read here.
+func (t *Tree) semRelations(el *Element, n *semantics.Node) {
+	a := el.node.d.aria
+	add := func(l *Element) {
+		if l != nil && l != el && l.mounted {
+			n.LabelledBy = append(n.LabelledBy, t.semID(l))
+		}
+	}
+	switch {
+	case a != nil && len(a.labelledBy) > 0:
+		for _, r := range a.labelledBy {
+			add(r.el)
+		}
+	case (el.box.fld != nil || el.box.kind == style.KindButton) && (a == nil || !a.hasLabel):
+		for _, l := range t.labelsOf(el) {
+			add(l)
+		}
+	}
+	if a == nil {
+		return
+	}
+	n.DescribedBy = t.semRef(a.describedBy)
+	if a.w != nil && n.Has(semantics.StateInvalid) {
+		n.ErrorMessage = t.semRef(a.w.errorMsg)
 	}
 }
 
