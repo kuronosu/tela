@@ -1,6 +1,7 @@
 package i18n_test
 
 import (
+	"fmt"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -100,4 +101,61 @@ func TestUseLabelsFollowsTheLocale(t *testing.T) {
 	if strs["tela.messagebox.ok"] != "Aceptar" || strs["tela.menu.quit"] != "Salir de {name}" {
 		t.Errorf("the backend's strings after the change: %v", strs)
 	}
+}
+
+func closeToast() tela.Node {
+	return h.Button(h.Text(i18n.UseFormatter().Label("tela.toast.close")))
+}
+
+// An app with its own translation system sets a source: Formatter.Label asks
+// it in the current locale, before the catalogs, and never for another one,
+// whose language the source does not know.
+func TestFormatterLabelAsksTheAppsSource(t *testing.T) {
+	loadLabelCatalogs(t)
+	i18n.SetLocale("en")
+	t.Cleanup(func() { tela.SetLabelSource(i18n.CatalogLabel) })
+	var word atomic.Value
+	word.Store("Fermer")
+	tela.SetLabelSource(func(id string, args ...any) (string, bool) {
+		switch id {
+		case "tela.toast.close":
+			return word.Load().(string), true
+		case "tela.menu.quit":
+			return fmt.Sprint("Quitter ", args[1]), true
+		}
+		return "", false
+	})
+	for _, tc := range []struct{ name, got, want string }{
+		{"current locale", i18n.For("en").Label("tela.toast.close"), "Fermer"},
+		{"zero Formatter", i18n.Formatter{}.Label("tela.toast.close"), "Fermer"},
+		{"with a name", i18n.For("en").Label("tela.menu.quit", "name", "Notes"), "Quitter Notes"},
+		{"the source has none", i18n.For("en").Label("tela.messagebox.ok"), "OK"},
+		{"another locale", i18n.For("es").Label("tela.toast.close"), "Cerrar aviso"},
+		{"another locale, no message", i18n.For("ar").Label("tela.toast.close"), "Close toast"},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, tc.got, tc.want)
+		}
+	}
+
+	app := telatest.MountFunc(t, func() tela.Node {
+		return h.Div(tela.C(closeToast), i18n.Provider("es", tela.C(closeToast)))
+	})
+	app.ExpectRole("button", "Fermer")
+	app.ExpectRole("button", "Cerrar aviso")
+	word.Store("Schließen") // the app's language changes
+	tela.LabelsChanged()
+	app.ExpectRole("button", "Schließen")
+	app.ExpectRole("button", "Cerrar aviso")
+
+	// In the current locale the source goes before the catalogs, which have
+	// what it lacks.
+	i18n.SetLocale("es")
+	if got := i18n.For("es").Label("tela.toast.close"); got != "Schließen" {
+		t.Errorf("in es, with a message and the app's source: %q", got)
+	}
+	if got := i18n.For("es").Label("tela.messagebox.ok"); got != "Aceptar" {
+		t.Errorf("in es, what only the catalogs have: %q", got)
+	}
+	app.ExpectRole("button", "Schließen")
 }

@@ -90,8 +90,12 @@ func UseLocale() string {
 //	f := i18n.UseFormatter()
 //	Text(f.T("updated", "when", f.Date(t, i18n.Medium)))
 //
-// It is a hook: call it at the top level of a component.
-func UseFormatter() Formatter { return For(UseLocale()) }
+// The component builds again after [tela.LabelsChanged] too, for
+// [Formatter.Label]. It is a hook: call it at the top level of a component.
+func UseFormatter() Formatter {
+	core.UseLabels()
+	return For(UseLocale())
+}
 
 // UseT returns the translator of the component's locale and subscribes
 // the component to it, like [UseLocale]: switching the locale builds the
@@ -105,4 +109,4 @@ func UseFormatter() Formatter { return For(UseLocale()) }
 //	}
 //
 // In handlers and goroutines, where hooks cannot be called, use [T].
-func UseT() func(key string, args ...any) string { return UseFormatter().T }
+func UseT() func(key string, args ...any) string { return For(UseLocale()).T }

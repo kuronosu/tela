@@ -50,7 +50,10 @@ func Labels() map[string]string {
 // back to English. Package i18n sets one when it is imported (the app's
 // catalogs, in its current locale), so most apps never call this; an app
 // with another translation system does, and calls [LabelsChanged] when its
-// language changes. It is safe from any goroutine.
+// language changes. What aria and kit say follows it too, except under an
+// i18n.Provider (or a Locale field) of a locale other than i18n's current
+// one, since a source answers in one language only: there the catalogs
+// apply. It is safe from any goroutine.
 func SetLabelSource(src LabelSource) { core.SetLabelSource(src) }
 
 // LabelsChanged says that the answers of the [LabelSource] changed (the

@@ -810,7 +810,7 @@ SetDefaultLang sets the language of the text that has no h.Lang above it, a BCP 
 func SetLabelSource(src LabelSource)
 ```
 
-SetLabelSource sets where the built-in labels' texts come from; nil goes back to English. Package i18n sets one when it is imported (the app's catalogs, in its current locale), so most apps never call this; an app with another translation system does, and calls [`LabelsChanged`](#func-labelschanged) when its language changes. It is safe from any goroutine.
+SetLabelSource sets where the built-in labels' texts come from; nil goes back to English. Package i18n sets one when it is imported (the app's catalogs, in its current locale), so most apps never call this; an app with another translation system does, and calls [`LabelsChanged`](#func-labelschanged) when its language changes. What aria and kit say follows it too, except under an i18n.Provider (or a Locale field) of a locale other than i18n's current one, since a source answers in one language only: there the catalogs apply. It is safe from any goroutine.
 
 ### func SetTheme
 

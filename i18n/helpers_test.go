@@ -6,6 +6,9 @@ import (
 	"testing/fstest"
 )
 
+// CatalogLabel is the source of labels to put back after another.
+var CatalogLabel = catalogLabel
+
 // isolate gives a test an empty catalog set, no system locale and a
 // captured dev log; the process-wide state is restored afterwards. Tests
 // that use it must not run in parallel.

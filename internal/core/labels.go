@@ -171,12 +171,19 @@ func Label(id string, args ...any) string {
 	if !ok {
 		panic(fmt.Sprintf("tela: unknown label ID %q; the IDs are listed by tela.Labels, such as \"tela.toast.close\"", id))
 	}
-	if p := labels.src.Load(); p != nil {
-		if s, ok := (*p)(id, args...); ok {
-			return s
-		}
+	if s, ok := LabelFromSource(id, args...); ok {
+		return s
 	}
 	return fill(def, args)
+}
+
+// LabelFromSource returns what the source says for a label, in the app's
+// current language; false when it has no text or there is no source.
+func LabelFromSource(id string, args ...any) (string, bool) {
+	if p := labels.src.Load(); p != nil {
+		return (*p)(id, args...)
+	}
+	return "", false
 }
 
 // LabelEnglish returns the English text of a label with args filled in,
