@@ -8,51 +8,108 @@
 
 A phase that works in the area, or an application that needs one, moves it into its tasks (ADR-267).
 
-- **Notifications (ADR-297):** on Windows, click on toast of earlier run does nothing visible while app runs again: `desktop` drops event (`NotificationEvent.Earlier`), window not raised (needs public API).
-- **Packaging (ADR-295, ADR-296):** delta updates unwritten: manifest's `patches` is read and ignored, ADR picks kind; flatpak bundle path has not run (no `flatpak-builder` here); no external squashfs reader has checked AppImage image; long-lived child of AppImage app holds its version lock, delaying that version's cleanup; Windows zip swap interrupted midway has no recovery; unapplied downloads stay cached; `tela update manifest` drops unknown fields on rewrite.
-- **Windows (ADR-261):** on Wayland and X11 compositor runs resize, so `platform.ResizeFloor` is not applied and card in wide margin can shrink past its handles (`set_min_size` / `WM_NORMAL_HINTS` at press); only portal content punches hit-region holes (an `absolute z-10` sibling over resize band still resizes)
-- **Menus (ADR-260):** Windows' "always underline access keys" setting is not read; context and dropdown menus opened by touch long press show underlines; submenu wider than window overflows on one side
-- **kit (ADR-263):** `Input` and `Alert` rebuild once after mount to apply measured padding (one extra frame), and its constants live in Go, not recipe; `Preview` below root silently ignores its Theme and ColorScheme (no dev warning); regenerating Chromium pages of Tela-only pieces needs Tailwind CLI
-- **i18n (ADR-266):** plural rules are x/text's CLDR 32 (Icelandic and Macedonian pick other currency-name and compact forms than ICU for some numbers); compact percentages use percent pattern (ICU: percent unit's); currency names and compact patterns cover 113 generated locales only, and currencies no region uses today show their code; no rounding increments, cash digits, integer width, units, per mille or options after `scientific/` in skeletons; ICU 78.3's data differs from cldr-json 48 in places (fr-CH grouping, new European English variants' currency formats, `my`'s currency-name pattern)
-- **Desktop (ADR-262):** app started hidden gets no `AtStart` for Linux D-Bus–activated open; stat poller misses a write keeping size and modification time (stores and native watchers see it)
-- **Text (ADR-269, ADR-270, ADR-273, ADR-332):** line-through is neither snapped nor as thick as Chromium's; caret can stop inside grapheme split by shaping-changing span; `space-x-*` after an inline with `Dir` goes in text order; hyphenation point inside ligature is unused, word across spans takes dictionary where line overflows, only hyphenated line ends are unkerned; Chromium hyphenates parts of word split by inline boundary apart; selection does not cover a hyphen, and caret at a hyphenated line's end sits before it; no German dictionary (120 KB, license unchecked)
-- **Fonts and language (ADR-269):** system font index counts a variable font at its default weight (go-text's index has no axes); macOS system language is not read (CFLocale), only environment, which a Finder launch lacks; child window's root ignores language of `i18n.Provider` above its `Window`; paragraph's installed CJK family prefers full coverage over language's region (some Japanese draws in Chinese font); synthesis uses @font-face rule for system fonts too (Blink on Linux: request > face weight + 200), and color fonts are never slanted
-- **Printing (ADR-330, ADR-334), against Chromium:** `box-shadow` near a page's end shows again atop the next page; beside a header repeated in row's item container's background is missing; row's items show a seam at 125, 150 or 300 dpi (needs device-snapped clips); absolute children of split box use its laid-out height, and their text is cut mid-line at a break; filters do not spill onto page before; forced break in item of row that fits leaves its container short, and two in one item its background too, where a clipped row can lose a line; text overflowing a row's item sideways is torn after a break
-- **Outlines:** negative `outline-offset` past half box draws outside it
-- **SVG (ADR-095, ADR-329):** ignored: entities inside entity's value, CSS geometry properties (`r`, `width`), `calc()`, `em` and 3D turns in `transform`, `mask-image: url()`, `no-repeat` in `mask`, root's `background`; previous-sibling selectors over thousands of siblings end in `ErrTooComplex`; text past 2^19 characters is not drawn
-- **Selection (ADR-271):** span's own `select-none` or `selection:` classes inside selectable paragraph are ignored; images in selection get no tint; no trailing space on Windows double click (fields neither); no Linux PRIMARY selection; copy is text/plain only; Mac right click does not select word; selection end whose `VirtualList` row unmounts clears selection; app cannot cancel a static-selection drag; in `relative` span with insets, selection paints under span's background and hit-testing ignores vertical offset; line break's highlight uses paragraph's own text even when a positioned span ends line
-- **Layout (ADR-268):** scrolling item (textarea, `overflow-auto` box) in `display:grid` wrapper counts by its min-content (Chromium: minimum contribution), so one unbreakable long word in textarea widens a `1fr` column; ratio grid measuring its content sizes a `minmax(min-content, …)` row unconstrained; auto grid column of `aspect-*` item with `min-h-0` takes width its content height transfers (Chromium: its content width); line holding only out-of-flow anchors after a forced break makes an extra line box; positioned spans paint after their paragraph, not interleaved with stacking context's other positioned boxes; `top-[%]` on span counts as 0 even when block's height is definite
-- **Drag and drop (ADR-272):** after an autoscroll step moves content under resting drag, drop target and field's drop caret update only at the next platform drag event; Input's drag band is horizontal only; step bubbling from inner to an outer container ignores transforms between them; `starting:` does not apply when an ancestor's `display: none` ends (ADR-080)
-- **Web (phase 35):** Ctrl+Enter on a link opens no new tab; two tabs rewriting one big file may keep the earlier, and a hidden tab that is killed loses a last change of one over 100 KB; sound uses the default output; recording loses samples in frames over 85 ms; 1080p video needs WebGPU and https; pages lack `//go:build js` files' `tela.FontURL` fonts; in server pages `i18n.T` and labels keep the server's language; forms without the program have no checkbox, select or files; offline, an app with a server opens only the program's page; a list's first frame is slow (300 rows: 0.15 s)
-- **Browser services on desktops (ADR-370 to ADR-375):** no camera; no `Share` on Linux, nor of files on Windows; macOS answers a share service that reports nothing at the next `Share`; Windows: badge ignores DPI changes, window in the tray holds no logout
-- **Layout against Chromium (phase 35):** an SVG with only a `viewBox` in a flex row with padding or a fit-content parent; `justify-self` on absolute boxes
-- **Tests (phase 35):** `telatest` limits a wait while sound plays in real time only
-- **Frame memory (phase 24):** at x2 raster scratch (`getBuf` for backdrop filters, rounded-rect masks and layers, about 400 MB over session) and backdrop cache's stores dominate allocations; composed frame list is allocated afresh every frame (about 28 MB at x1; pooling needs to know when raster released it); `layout.blockItems` and `initTracks` could reuse per-depth buffers as flex items do
-- **Static selection (phase 24):** frame that builds, restyles or lays out walks the whole selected range (`checkSel`), and copy, drag start and Mac's non-directional Shift+click walk it once per action
-- **Damage (ADR-275):** after a rest, theme switch swapping backdrop's input (dashboard's wallpaper image and canvas) stays a full frame, and switching back reuses blur only before deferred trim and not at x2 (two generations of glass exceed cache's two-framebuffer budget); frame removing a dialog's scrim stays full (snapshots no frame used are not carried); frames whose first difference moves every frame (finish-and-sort's sinking row, board's lane highlight at drag start) stay full; snapshot of element growing over 16 px a frame is retaken every other frame; planning is O(commands × rectangles × snapshots) a frame, unmeasured on huge lists
-- **Backdrop cache (ADR-200, ADR-275):** backdrop filters inside layers (opacity, blend, filter or mask groups; such a list also renders on one goroutine, since phase barriers need filters outside layers), over content changing every frame, or with changing geometry of their own (a palette scaling in, dragged glass card), are not cached (ADR-275 only draws unchanged page under them from snapshot)
-- **Images (ADR-242):** image asset cache released is decoded again when shown (25 ms of dashboard's theme switch); owner keeps memory first
-- **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images under clips and translations, fully painting at least 64x64 device pixels, cover and hide damage below them (no radial, conic or focal gradients, rotated or scaled covers, or covers inside layers)
-- **Layout and place (ADR-280):** cell change in auto or `fr` column of plain grid sizes tracks again from every cached item (about 75 ms in a 2000-row `kit.Table`; per-track contribution cache, or `RowHeight`); about 35% of Calendar page mount (22.7 ms) is shaping 396 short paragraphs (a shaped-run cache would cut it); box whose colors alone changed is still placed (a theme switch places dashboard's 1,049 boxes); partial place finding a sticky or floating box appearing or leaving, or reorder above one, places tree twice; `MarkContent` does not check paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children; grid sort's scratch keeps largest grid's capacity
-- **Recording (ADR-274):** composition appends every list into frame on every paint; box with many leaf children is one group, so a change to one child records them all; stacking context's list holds a clip pair and marker per hoisted participant in another scroll space and is recorded whole when one comes or goes; under rotations and skews group boundaries can grow command bounds, and so damage, little
-- **Font memory (ADR-279):** variable font without HVAR or GPOS lookups, or any font with kerx, gives go-text its full glyf and gvar; header stub costs about 130 B a glyph in go-text; CFF CJK collection costs about 198 MiB of heap in go-text's CFF parse; COLR glyph painting with foreground gets a translucent text color's alpha twice (in its layers and at composite): check against Chromium
-- **Linux startup (phase 24):** only `tela.Run` prefetches portal's settings (`telatest`, `rawwin` and other direct `NewHost` callers read them synchronously); backend failing after prefetch leaves its D-Bus connection open until exit; Wayland buffer trim's doubled delay never shrinks back for window
-- **GPU backend (phase 25, ADR-281 to ADR-289):** no Metal device (macOS uses CPU rasterizer under `telagpu`) and no D3D11, the owner's choice. Dashboard frames over 16.7 ms at x2 (§18): UHD 630's glass frames and dialog, palette and typing animations (fill rate; outer shadows need a device-rendered coverage cache), RTX 3060 Ti's theme switch (restyle) and palette's first results (292 new atlas pictures, rasterized serially). Costs: 384-byte instances; paths hashed every draw, coverage keyed by exact fractional translation (sub-pixel scrolling rasterizes again); one copy region per new atlas picture (slow on ANV); lines and rings cost twice atlas on UHD 630; images, layers, masks and backdrops beyond largest texture are left out. Robustness: fallen-back window stays on CPU after a transient error; `gpu.Open` delays the first frame (§18); `tela dev` opens GPU at every reload. Presenting: no explicit sync (`wp_linux_drm_syncobj_v1`), feedback v6 or batched registration; interactive resize makes a buffer per frame; buffer copy is its own waited submission; framebuffer stays allocated under zero copy; `FramePixels` and drag images read the whole target; no implicit modifier (readback); X11 XIDs are never reused; core cannot answer a backend asking for full frame when nothing changed. CI runs GPU packages without a device.
-- **Allocations (ADR-291):** dashboard allocates about 1,280 objects a frame of hover sweep and 480 of scrolling (`examples/dashboard/budget_test.go`), mostly in paint recording
-- **Text fields:** `AutoFocus` puts caret at start of field's value; check Chromium
-- **Profiler on Windows:** Go's clock moves per tick (0.5–15.6 ms), fast phases show 0; fix: QueryPerformanceCounter `Config.DebugClock`
-- **`tela dev` on Windows:** afunix.sys sometimes misses a peer's end on pending receive, so a receive restarts every 250 ms (dev loop only)
-- **Floating:** size limits ignore position's device-pixel snap, so a menu limited to room can end up to half a device pixel past window at x1.5
-- **`tela mcp --attach` (ADR-308):** `test` records only app's first window, stops at an action failing part-way until the next build, and cannot replay state before it, resize or the system's dark mode; `film`'s frame times are wall-clock; text line merged from several texts acts on the first.
-- **Guide (ADR-313):** `llms.txt` covers neither `UseAsync`, `UseDebounced` and `UseCloseRequest` nor `router` and `update`.
-- **Examples (`tela verify`, ADR-312):** `settings`, `chat`, `dashboard` and kit gallery cut or overlap at 360 px; at text scale 2 `hello` and `login` overflow their window with no scroll.
-- **Textures (ADR-315):** memory GPU does not take is copied through its mapping (slow from NVIDIA video memory); planes in several dmabufs are refused; `aspect-*` with `w-full` takes its height from width before `max-w-*`; `tela mcp` waits out its timeout where an app loops on `NextFrame`.
-- **Audio (ADR-338 to ADR-340):** AAC only in a browser; no WMA; encoders write no tags; chained Ogg gives its first link's tags only, and file plays in part when its first and last links share a serial; damaged MP3 with LAME tag tells a longer `Duration`; paused network radio goes on with old data; `UseDevices` stays empty if no sound server ran at its mount; idle PulseAudio null sink plays the first sound up to 2 s late; system controls count time on while a player is `Waiting`; no shuffle or repeat in MPRIS.
-- **Phase 27:** `router`'s history is unbounded, and Alt+Left navigates behind a modal dialog (as Chromium); `kit.Markdown` has no footnotes, heading anchors or per-block skipping; `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and rotated refresh token it fails to store is lost silently; `examples/notes` reads keyring at every start, so a locked Secret Service may prompt a user who never signed in
-- **Phase 34 containers:** MP4 reads the first sample entry and first real edit only; `sidx` gives duration, not seeks; Matroska does not resync after a damaged cluster element; `Duration` is 0 for fragmented MP4 and Matroska without `DURATION` tags; a source that cannot seek plays no MP4 with `moov` after `mdat`; chunk and `trun` offsets may overlap samples, so packet data can exceed file's size (each packet is bounded by `cio.MaxPacket` and file's rest); Matroska Opus with zlib CodecPrivate reads PreSkip before inflating (CodecDelay fallback); a file not stating where its sound ends, with sound ending before picture, is read to end in one sound read (a per-track MP4 cursor would fix it)
-- **Phase 34 player:** PulseAudio's clock sometimes jumps at start (2 to 4 frames dropped); `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys or now-playing; decoding-ahead timer has no deterministic test (fake time stands still while worker decodes); a seekable file is read twice
-- **Phase 34 CI:** codecs' test vectors (65 files, `~/.cache/tela/{vp8,vp9,av1}-vectors`) are fetched to a cache and skipped without it, so CI does not run them (a CI step fetching them needs the owner's approval, ADR-290); container fuzzers (`FuzzOpen`) stall in minimization on large inputs: run with `-fuzzminimizetime 2s`
-- **Phase 31/34, Intel Arc (Meteor Lake, Linux 7.2, Mesa 26.2.5, found 2026-11-24, cause not looked for):** dmabuf imports read wrong pixels: `TestImportStrides` (`internal/gfx/gpu`), `TestVulkanDrawsTheScene` and `TestPainterOnTheWindow` (`examples/texture`), `internal/core`'s five `TestTextureGPU*` with `telagpu`, so gate fails there; `TestPlain` sometimes fails under GPU contention in blur scenes (2 of 445 runs before phase 31, 4 of 317 after); reading a frame back is slow (8.4 ms for 297,000 pixels in `examples/canvas`, 2400x1900), which a window showing no dmabufs, or `TELA_DEBUG`, does every frame (perhaps no cached and coherent memory type, so `vulkan.go` takes an uncached one; not checked); `TestTextureSurfaceCopy` sometimes fails when machine is busy (window shows frame before; about 1 of 100 runs, before phase 31 too), and under load `TestTextureDmabufCopy` (AR24, XB24: black or stale frames 0 and 1) and `TestTextureDmabufGone` (no warning) did too
+### Platform and desktop
+
+- **Notifications (ADR-297):** on Windows, a click on a toast of an earlier run does nothing visible if the app is running again: `desktop` drops the event (`NotificationEvent.Earlier`) and the window is not raised. It needs public API.
+- **Launch (ADR-262):** an app started hidden gets no `AtStart` for an open that D-Bus activated.
+- **File watcher:** the poller misses a write that keeps the size and the modification time. Stores and the native watchers see it.
+- **Windows (ADR-261):** on Wayland and X11 the compositor runs the resize, so `platform.ResizeFloor` is not applied and a card in a wide margin can shrink past its handles (`set_min_size` or `WM_NORMAL_HINTS` at the press would fix it). Only portal content punches holes in hit regions: an `absolute z-10` sibling over a resize band still resizes.
+- **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`. On Windows a badge ignores DPI changes, and a window in the tray does not hold a logout.
+- **System language on macOS:** only the environment is read, not CFLocale, and an app opened from the Finder has none.
+- **Linux startup:** only `tela.Run` reads the portal's settings ahead; other callers of `NewHost` wait for them. A backend that fails after that leaves its D-Bus connection open until exit.
+- **Packaging and updates (ADR-295, ADR-296):**
+  - Delta updates are not written: a manifest's `patches` is read and ignored.
+  - The flatpak bundle has never been built (no `flatpak-builder` here), and no other squashfs reader has checked the AppImage's image.
+  - A long-lived child of an AppImage app holds the lock of its version, which delays the cleanup of that version.
+  - A Windows zip swap that is killed midway has no recovery. Downloads that were not applied stay cached.
+  - `tela update manifest` drops the fields it does not know when it rewrites a manifest.
+
+### Text and fonts
+
+- **Lines and carets (ADR-269 to ADR-273, ADR-332):** a line-through is neither snapped nor as thick as Chromium's. A caret can stop inside a grapheme that a span splits when the span changes the shaping. `space-x-*` after an inline with `Dir` goes in text order.
+- **Hyphenation (ADR-270):** a point inside a ligature is not used. A word across spans takes the dictionary of the span where the line overflows (Chromium hyphenates its parts apart). A selection does not cover the hyphen, and a caret at the end of such a line sits before it. There is no German dictionary (120 KB, license not checked).
+- **Fonts (ADR-269):** the system font index counts a variable font at its default weight. A child window's root ignores the language of an `i18n.Provider` above its `Window`. An installed CJK family with full coverage wins over one of the language's region, so some Japanese is drawn in a Chinese font. Synthesis uses the @font-face rule for system fonts too, and color fonts are never slanted.
+- **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, and of any font with kerx. A CFF CJK collection takes about 198 MiB of heap in go-text's parser. COLR glyphs that use the foreground color get the alpha of a translucent text color twice (to check against Chromium).
+- **Text fields:** `AutoFocus` puts the caret at the start of the value (to check against Chromium).
+- **Selection (ADR-271):**
+  - `select-none` and `selection:` on a span inside a selectable paragraph are ignored.
+  - Images in a selection get no tint, and the copy is plain text only.
+  - There is no Linux PRIMARY selection, no trailing space on a Windows double click and no word selection on a Mac right click.
+  - A selection is cleared when the `VirtualList` row of one of its ends unmounts, and an app cannot cancel its drag.
+  - In a `relative` span with insets the selection is painted under the span's background, and hit testing ignores the vertical offset. The highlight of a line break uses the paragraph's own text even when a positioned span ends the line.
+- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the percent pattern (ICU: the percent unit's). Currency names and compact patterns cover the 113 generated locales, and a currency that no region uses today shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`. ICU 78.3 and cldr-json 48 differ in a few places (fr-CH grouping, currency formats of the new European English locales, currency names in `my`).
+
+### Layout, drawing and input
+
+- **Layout against Chromium (ADR-268):**
+  - A scrolling item (a textarea, an `overflow-auto` box) in a grid counts by its min-content, so one long word widens a `1fr` column.
+  - A grid with a ratio that measures its content sizes a `minmax(min-content, …)` row unconstrained. An auto column of an `aspect-*` item with `min-h-0` takes the width that the content's height gives. `aspect-*` with `w-full` takes its height from the width before `max-w-*`.
+  - A line that holds only out-of-flow anchors after a forced break makes a line box of its own.
+  - Positioned spans are painted after their paragraph, not among the stacking context's other boxes. `top-[N%]` on a span counts as 0.
+  - Not as in Chromium: an SVG with only a `viewBox` in a padded flex row or a fit-content parent, and `justify-self` on absolute boxes.
+- **Outlines:** a negative `outline-offset` past half the box draws outside it.
+- **Floating elements:** a menu limited to the room there is can end half a device pixel past the window at x1.5.
+- **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), menus opened by a long press show the underlines, and a submenu wider than the window overflows on one side.
+- **kit (ADR-263):** `Input` and `Alert` rebuild once after mount to apply their measured padding. A `Preview` below the root ignores its Theme and ColorScheme without a warning. Regenerating the Chromium pages of Tela-only pieces needs the Tailwind CLI.
+- **Drag and drop (ADR-272):** after an autoscroll moves content under a resting drag, the drop target and the caret update only at the next drag event. An Input scrolls only sideways, and a step that goes from an inner container to an outer one ignores the transforms between them. `starting:` does not apply when an ancestor's `display: none` ends.
+- **SVG (ADR-095, ADR-329):** ignored are entities inside an entity's value, CSS geometry properties (`r`, `width`), `calc()`, `em` and 3D turns in `transform`, `mask-image: url()`, `no-repeat` in `mask` and the root's `background`. Text past 2^19 characters is not drawn, and previous-sibling selectors over thousands of siblings end in `ErrTooComplex`.
+- **Printing against Chromium (ADR-330, ADR-334):**
+  - A `box-shadow` near the end of a page shows again at the top of the next. Filters do not spill onto the page before.
+  - Beside a repeated header in a row's item, the container's background is missing. Items of a row show a seam at 125, 150 and 300 dpi.
+  - Absolute children of a split box use its laid-out height, and their text can be cut at a break.
+  - A forced break in an item of a row that fits leaves the container short; two in one item, its background too, and a clipped row can lose a line. Text that overflows a row's item sideways is torn after a break.
+- **Router, Markdown, OAuth (ADR-298):** a `Router`'s history has no limit, and Alt+Left navigates behind a modal dialog, as in Chromium. `kit.Markdown` has no footnotes, heading anchors or skipping of blocks out of view. `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and a rotated refresh token that it cannot store is lost without a word. `examples/notes` reads the keyring at every start, so a locked Secret Service may prompt a user who never signed in.
+- **Examples:** as `tela verify` shows, `settings`, `chat`, `dashboard` and the kit gallery cut text at 360 px, and `hello`, `login` and `dashboard` at text scale 2.
+
+### Performance
+
+- **Damage and backdrops (ADR-200, ADR-275):** these frames are still drawn whole: the first theme switch over a backdrop after a rest, one that removes a dialog's scrim, and those whose first difference moves in every frame. Backdrop filters are not cached inside layers (opacity, blend, filter or mask groups), over content that changes in every frame, or while they change size or place. Planning is O(commands × rectangles × snapshots) and was not measured on huge lists. The snapshot of an element that grows over 16 px a frame is taken again every other frame.
+- **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images of at least 64x64 device pixels, not turned or scaled nor inside layers, hide what is below them.
+- **Layout (ADR-280):** a changed cell in an `auto` or `fr` column sizes the tracks again from every item: about 75 ms in a `kit.Table` of 2000 rows without `RowHeight`. A third of the time to mount a calendar page is shaping short paragraphs (a cache of shaped runs would cut it). A box whose colors alone changed is placed again, and the tree is placed twice when a sticky or floating box appears, leaves or has a reorder above it. `MarkContent` does not check paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children.
+- **Recording (ADR-274):** every paint appends all the lists to the frame, a box with many leaf children is recorded whole when one changes, and rotations and skews can grow the damage a little.
+- **Memory:** at x2, the rasterizer's scratch buffers and the backdrop cache are most of what is allocated, and the frame's list is made again for each frame. Decoded images that nothing shows are decoded again when shown (25 ms of the dashboard's theme switch; the owner puts memory first). On Wayland, the doubled delay of the buffer trim never shrinks back.
+- **Static selection:** a frame that builds or lays out walks the whole selected range.
+
+### GPU
+
+- **Backends:** there is no Metal device (macOS uses the CPU rasterizer under `telagpu`) and no D3D11, by the owner's choice.
+- **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2 the dashboard's glass, dialogs, palette and typing take frames over 16.7 ms (fill rate); on the RTX 3060 Ti, the theme switch and the palette's first results (new atlas pictures). Subpixel scrolling rasterizes coverage again, paths are hashed at every draw, an instance takes 384 bytes, and each new atlas picture is its own copy region (slow on ANV). Outer shadows would need a cache of coverage drawn by the device.
+- **Robustness:** a window that fell back to the CPU stays there after a transient error. `gpu.Open` delays the first frame, and `tela dev` pays it at every reload. Pictures larger than the device's largest texture are left out.
+- **Presenting:** no explicit sync (`wp_linux_drm_syncobj_v1`), no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a buffer per frame, a buffer copy is a submission of its own that is waited for, and the framebuffer stays allocated without use. `FramePixels` and drag images read the whole target. Core cannot answer a backend that asks for a full frame when nothing changed.
+- **CI** runs the GPU packages without a device.
+- **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
+- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; the cause was not looked for):** dmabuf imports read wrong pixels, so the gate fails there: `TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow` and core's `TestTextureGPU*` with `telagpu`. `TestPlain` sometimes fails under contention. Reading a frame back is slow (8.4 ms for `examples/canvas`), perhaps for lack of a cached and coherent memory type; a window that presents no dmabufs, or `TELA_DEBUG`, does it in every frame.
+
+### Audio and video
+
+- **Audio (ADR-338 to ADR-340):**
+  - AAC plays only in a browser. There is no WMA, and encoders write no tags.
+  - Chained Ogg gives the tags of its first link, and plays in part when the first and last links share a serial. A damaged MP3 with LAME's tag tells a longer `Duration`.
+  - A paused network radio goes on with old data. System controls count time while a player is `Waiting`. MPRIS has no shuffle or repeat.
+  - `UseDevices` stays empty if no sound server ran when it mounted. An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
+- **Video files (ADR-341):**
+  - MP4 reads the first sample entry and the first real edit only, and `sidx` gives the duration but no seeks. A source that cannot seek plays no MP4 with `moov` after `mdat`.
+  - Matroska does not resync after a damaged cluster element.
+  - `Duration` is 0 for a fragmented MP4 without `sidx` and a Matroska file without `DURATION` tags.
+  - A file that does not say where its sound ends is read to the end when the sound is the shorter (a cursor per MP4 track would fix it), and a seekable file is read twice.
+  - Offsets in an MP4 may overlap samples, so the packets can add up to more than the file (each one is bounded). Matroska's Opus with a zlib CodecPrivate reads PreSkip before inflating it.
+- **Video player (ADR-344):** `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys nor "now playing". The timer that decodes ahead has no deterministic test.
+
+### Web
+
+- Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
+- Two tabs that rewrite one big file may keep the earlier one, and a hidden tab that is killed can lose the last change of a file over 100 KB.
+- Sound uses the default output, and recording loses samples in frames over 85 ms. 1080p video needs WebGPU and https.
+- In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
+
+### Tools and tests
+
+- **Profiler on Windows:** Go's clock moves in ticks of 0.5 to 15.6 ms, so fast phases show 0. QueryPerformanceCounter as `Config.DebugClock` would fix it.
+- **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
+- **`tela mcp` (ADR-308):** with `--attach`, `test` records only the app's first window, stops at an action that fails part-way until the next build, and cannot replay a resize, dark mode or the state from before. The frame times of `film` are wall-clock. A line merged from several texts acts on the first. It waits out its timeout in an app that loops on `NextFrame`.
+- **Guide for agents (ADR-313):** `docs/llms` has no recipe for `router`, `oauth` and `update`, nor for `UseDebounced` and `UseCloseRequest`.
+- **`telatest`:** while a sound plays, only real time limits a wait.
+- **Codec tests:** the test vectors (65 files) are read from `~/.cache/tela/{vp8,vp9,av1}-vectors` and skipped without them, so CI does not run them (a step that fetches them needs the owner's approval). Run the container fuzzers with `-fuzzminimizetime 2s`: they stall on large inputs.
 
 ## Live checks (not blocking)
 
@@ -62,80 +119,84 @@ They need hardware or a desktop the project lacks and never block a phase. Each 
 
 This session gates v1.0's "macOS supported".
 
-- [ ] Every example at Retina scale; trackpad scrolling, momentum and gestures; Cmd shortcuts and word movement
-- [ ] Control-click on one-button trackpad opens a kit context menu
-- [ ] Printing (ADR-327): sheet and app-modal panel, paper and orientation returned
-- [ ] `looks/gallery` in its aqua designs, and `detect.Look()` choosing by `kern.osproductversion`
-- [ ] Keyboard: ISO swap of kVK_ISO_Section and grave key, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without IME, Caps Lock `flagsChanged:` pattern, Globe/Fn key's keycode on new keyboards
-- [ ] Japanese through macOS IME, and dead keys with real key presses (CI's synthetic events do not finish a composition)
-- [ ] `examples/notes`: tray, notifications, file dialogs, two windows, persisted position, file dropped from Finder, global shortcut in background, deep link into running instance, note locked in Keychain, the Trash
-- [ ] Phase 15 by hand (`tela run ./examples/notes`): notifications in bundle (authorization prompt, actions, click), traffic lights over notes' bar and their hover glyphs after they move, vibrancy backdrops, file dialog's "Format:" popup, Cmd+Q, Dock's Quit and logout with and without `OnQuit`'s dialog, second start from Terminal taking focus (macOS 14's activation yield), global shortcut with non-US layout, `open dist/Notes.app` and `tela-notes:` link from Safari, and whether macOS accepts development bundle's ad-hoc signature (Go linker's, without a seal over `Info.plist`)
-- [ ] App bar's key equivalents: with real keys, whether cocoa's own matching, fallback for CI's CGEvent-built ones, is still needed
-- [ ] Phase 18: system faces resolve (`system-ui` to SF through ".SF NS" or "System Font", `ui-serif` to New York, `ui-monospace` to SF Mono) and Apple Color Emoji's sbix glyphs sit where CoreText puts them (Tela follows HarfBuzz's reading of origin offsets)
-- [ ] Phase 16: drag from Photos or Mail (file promises) and one carrying another app's private types reach an `OnDrop` target
-- [ ] Phase 19: VoiceOver reads, navigates and operates `login` (announcements and layout changes are posted on NSWindow; check VoiceOver speaks them, and whether it offers AXScrollToVisible)
-- [ ] Phase 20: transparent window shows desktop around its card, clicks on margin and shadow reach window below and clicks on card do not, no system shadow or rim, and click right after pointer moves onto a faint shadow pixel is not lost; native message box buttons and app, Edit and Window menus in Spanish; file or link starting bundled app reaches `UseLaunch` once as `LaunchOpened` after start launch, second process's as `LaunchForwarded`; notes' Cmd+Q asks about unsaved notes through `UseQuitRequest`; store's 1 s polling sees `defaults`-style edits; `.note` registered as Viewer then None (Finder keeps name and icon, drops app from Open With); saved position off every screen opens inside `visibleFrame` (titled and frameless, secondary screen left of or above primary)
-- [ ] Phase 21: `h.WindowResize` handles resize a transparent and frameless window, with their cursors (loop's 32 pt floor, title bar's offset on decorated window); caption click closes an overlay and real drag is no click; global monitor hands pointer back promptly; masked vibrancy shows only behind card; kqueue watcher (`internal/watch`'s native tests, stores, `tela dev`); `Launch.AtStart` on file starting bundled app; role reported for developer-written Info.plist entry
-- [ ] Phase 22: diagonal resize cursors (private ones on macOS 13/14, `frameResizeCursorFromPosition:inDirections:` on 15+, whose enum values come from SDK header); press on rounded corner's outer pixel resizes and alpha-1 pixels stay invisible; resize floor with wide shadow margin; store edited in place past `ulimit -n`; `RENAME_SWAP` on APFS; text-only drag image
-- [ ] VoiceOver: incremental updates, lines, labels (ADR-277, ADR-376); IOSurface present at Retina scale, live resize and transparent window (ADR-278)
-- [ ] After packaging: signed and notarized `.app`/`.dmg` installs and updates
-- [ ] Phase 26 by hand on Mac (beyond CI's `TestPackageMacTools`, `TestPackageAppUpdates` and `TestNotesMacOS`): `tela package -format app,dmg -arch universal` zip opens in Archive Utility and runs; signed with Developer ID and notarized: `codesign --verify --deep --strict`, `spctl -a -vv -t execute` says Notarized Developer ID, `xcrun stapler validate`; declared file type opens app, and run-time registration leaves signed bundle valid (commands in `docs/wiki/CLI.md`, macOS)
-- [ ] Phase 27: `SetStartAtLogin` in System Settings › Login Items and `Launch.AtLogin` at login (`'oapp'` event may arrive after the first commit), Dock menu's tasks, Open Recent
-- [ ] Phase 29: vibrancy backdrop shows through under `tela dev` (ADR-310)
-- [ ] Phase 30: `TestTextureIOSurface*` and `examples/texture`; frames of Metal textures and CVPixelBuffer pools; `Refresh` on ProMotion and 59.94 Hz
-- [ ] Phase 33: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), device unplugged, sleep; microphone's prompt from bundle and from Terminal; Now Playing and media keys
-- [ ] Phase 34: player and `kit.Video`'s fullscreen on real Cocoa window (CoreAudio clock)
+- [ ] Every example at Retina scale: trackpad scrolling, momentum and gestures, Cmd shortcuts, word movement; IOSurface presents at Retina scale, in a live resize and in a transparent window (ADR-278)
+- [ ] Keyboard: the swap of kVK_ISO_Section and the grave key on ISO keyboards, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without an IME, the `flagsChanged:` pattern of Caps Lock, the keycode of the Globe key on new keyboards
+- [ ] Japanese through the macOS IME, and dead keys with real key presses (synthetic events do not finish a composition)
+- [ ] VoiceOver on `login`: reads, navigates and operates it, lines, labels and incremental updates, whether it speaks announcements and layout changes (they are posted on the NSWindow) and offers AXScrollToVisible (ADR-246, ADR-277, ADR-376)
+- [ ] System fonts: `system-ui` is SF, `ui-serif` New York and `ui-monospace` SF Mono; the glyphs of Apple Color Emoji sit where CoreText puts them
+- [ ] `looks/gallery` in its Aqua designs, and `detect.Look()` choosing by the macOS version
+- [ ] `examples/notes` as an app (`tela run ./examples/notes`): the tray, two windows, saved position, a file dropped from the Finder, a global shortcut in the background and with a non-US layout, a `tela-notes:` link from Safari into the running app, a note locked in the Keychain, the Trash, the file dialog's "Format:" popup
+- [ ] Its notifications: the authorization prompt, actions, a click
+- [ ] Its windows: the traffic lights over its bar and their hover glyphs after they move, vibrancy backdrops, a second start from the Terminal taking the focus (macOS 14's activation)
+- [ ] Quitting: Cmd+Q, the Dock's Quit and a logout, with and without `OnQuit`'s dialog, and with unsaved notes (`UseQuitRequest`)
+- [ ] Menus: Control-click opens a kit context menu; the app bar's key equivalents with real keys (whether cocoa's own matching is still needed); native message boxes and the app, Edit and Window menus in Spanish
+- [ ] Drags: from Photos or Mail (file promises) and with another app's private types reach an `OnDrop` target; the image of a drag of text
+- [ ] Transparent windows: the desktop shows around the card, clicks on the margin and the shadow reach the window below and those on the card do not, a click right after the pointer moves onto a faint pixel is not lost, no system shadow or rim, vibrancy only behind the card
+- [ ] Resize handles (`h.WindowResize`): transparent and frameless windows resize with the right cursors (diagonal ones are private on macOS 13 and 14), the press on a rounded corner's outer pixel, the size floor with a wide margin; a caption click closes an overlay and a drag does not
+- [ ] Launches and associations: a file or link that starts the app reaches `UseLaunch` once as `LaunchOpened` with `AtStart`, a second process's as `LaunchForwarded`; `.note` registered as Viewer, then None (the Finder keeps the name and icon and drops the app from Open With); a role written by hand in Info.plist is reported
+- [ ] Saved positions off every screen open inside the visible frame (titled and frameless, a second screen left of or above the first)
+- [ ] Files: the kqueue watcher (`internal/watch`, stores, `tela dev`), a store edited in place past `ulimit -n`, `RENAME_SWAP` on APFS
+- [ ] Login and Dock: `SetStartAtLogin` in System Settings, `Launch.AtLogin` at login, the Dock menu's tasks, Open Recent
+- [ ] Packages (commands in `docs/wiki/CLI.md`): `tela package -format app,dmg -arch universal` opens in Archive Utility, runs, installs and updates; signed with a Developer ID and notarized, `codesign --verify --deep --strict`, `spctl -a -vv -t execute` and `xcrun stapler validate` pass; run-time registration leaves the signed bundle valid
+- [ ] Printing (ADR-327): the sheet and the app-modal panel, the paper and orientation it returns
+- [ ] `tela dev`: a vibrancy backdrop shows through (ADR-310)
+- [ ] Textures: `examples/texture`, frames of Metal textures and CVPixelBuffer pools, `Refresh` on ProMotion and at 59.94 Hz
+- [ ] Sound: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), a device unplugged, sleep, the microphone's prompt from the bundle and from the Terminal, Now Playing and the media keys
+- [ ] Video: the player and `kit.Video` in fullscreen
+- [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
 
 ### Windows on real hardware
 
-The VM has no GPU and runs at scale 1.
+The project's VM has no GPU, runs at scale 1 and draws square corners. Checks marked (VM) need only a person at it.
 
-- [ ] Scales above 1 (per-monitor DPI), UIA bridge's bounding rectangles included
-- [ ] Printing (ADR-327): copies and page ranges; no printer installed
-- [ ] Narrator on `login` (NVDA is checked; Narrator keeps no speech log)
-- [ ] Windows 11 rounded corners and Mica (VM draws square corners and solid backdrop); frameless window with client-area backdrop extends its DWM frame, which may hide snap layouts flyout again
-- [ ] Tray and notification icons' alpha, by eye
-- [ ] Phase 16 by hand: snap layouts flyout, hover and presses on overlay window's DWM buttons, its caption buttons across monitors of different DPI, with taskbar at top and with monitor above a maximized one (its 8 px hidden band), and toast's buttons; `TitleBarOverlay` on Windows 10 22H2 (today frameless there)
-- [ ] Phase 20: transparent window (clicks through margin and shadow, hover at card's edge, `WindowDrag` move, DPI change, minimize from taskbar; Windows 10 too); DWM caption glyphs of `TitleBarOverlay` window follow an app theme differing from the system's, after the first frame and theme switch; Japanese and Russian menu bar ("ファイル(F)", "Файл" underlined, Alt+key with IME on and off, dark bar's suffix); translated native message box buttons (CBT hook); saved position on disconnected monitor opens on primary (mixed DPI, top or left taskbar, maximized); notes shows no menu bar in its main and Preferences windows; file type registered with None keeps its description and icon and leaves "Open with"; store reloads when another program edits its file (ReadDirectoryChangesW)
-- [ ] Phase 21 (also at 150%): transparent window with `h.WindowResize` resizes from each side and corner (a small one, 100x30, too), `WS_THICKFRAME` adds no border, shadow or rounded corners and it maximizes sensibly; caption click closes an outside-press overlay, drag and Aero Snap do not; press on shadow pixel right after content changed under resting cursor reaches window below; message box with long translated buttons; `MenuItem.AccessKey` in Japanese menu bar; visible-frame fit (`DWMWA_EXTENDED_FRAME_BOUNDS` against window rectangle after show: 7,0,7,7 at 100%)
-- [ ] Phase 22 (also at 150%): corner's outer pixel of transparent card resizes and margin passes through; frameless window shrinks below 136×39 but no further than two corners; new handles without a repaint update layered window; renamed message box buttons padded in dialog units; access keys and lone Alt on drawn bar with real keys
-- [ ] NVDA and Narrator on `login`: incremental UIA updates, lines, tables (ADR-277, ADR-376)
-- [ ] Phase 25: `TELA_LIVE=1 go test -tags telagpu -run TestLiveGPU ./internal/core/` on real GPU (an Intel Arc ran those without windows; `TestCompare/conic_x1` differs at one seam pixel): first frame appears after `ShowWindow`, images keep their contents across acquires, `PrintWindow` captures flip-model content, minimize and restore, live resize in modal loop, no flash of old GDI copy when swapchain is released, driver without a BGRA or RGBA unorm format; dashboard's frame times
-- [ ] Phase 26 (VM is enough): person clicks a toast's button after app exited (`TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`); with Windows SDK: arm64 MSIX on arm64 Windows; person clicks a toast after MSIX-installed notes exited (install its `.appinstaller`, turn on "Notify when a file is saved", save a note, quit, click toast: notes starts from `WindowsApps` with `-ToastActivated`)
-- [ ] Phase 27 (VM is enough): Run value and `Launch.AtLogin` after a logon, jump list tasks with icons reaching `UseLaunch`, Recent category and `ClearRecentDocuments`
-- [ ] Phase 29: under `tela dev`, Mica and Acrylic reach client area, and file dropped from Explorer gets effect `OnDrop` set (ADR-310); if `windows-latest`'s injected keys never reach `RegisterHotKey`, global-shortcut press goes back to a live check
-- [ ] Phase 30: `FrameEvent.Refresh` with two monitors, frequency-only mode change and RDP; `examples/texture` in software
-- [ ] Phase 33: device unplugged or changed while it plays, `IAudioClient3`'s short periods, Bluetooth, denied microphone, Windows 10; media flyout and keys
-- [ ] Phase 34: Windows import of Direct3D textures (ADR-345) has never run: on Intel Arc, `go test -c -tags telagpu ./internal/gfx/gpu`, then `TELA_LIVE=1 gpu.test.exe -test.run TestLiveD3D11 -test.v`, and send log (no D3D12 path or window-level test written yet); player and `kit.Video`'s fullscreen on real Win32 window (WASAPI clock)
+- [ ] Scales above 100%: per-monitor DPI, the rectangles that UI Automation gets, two monitors of different DPI
+- [ ] Narrator on `login`, and NVDA and Narrator on incremental updates, lines and tables (ADR-277, ADR-376)
+- [ ] Windows 11: rounded corners and Mica; a frameless window with a client-area backdrop may hide the snap layouts flyout
+- [ ] `TitleBarOverlay`: the snap layouts flyout, hover and presses on DWM's buttons, monitors of different DPI, the taskbar at the top, a monitor above a maximized window (its 8 px hidden band), the glyphs after a theme switch; on Windows 10 22H2 the window is frameless
+- [ ] Transparent windows, at 100% and 150% and on Windows 10: clicks through the margin and the shadow, hover at the card's edge, `WindowDrag`, a DPI change, minimize from the taskbar, a press on a shadow pixel after the content changed under a resting cursor
+- [ ] Resize handles, also at 150%: every side and corner, of a 100x30 window too; `WS_THICKFRAME` adds no border, shadow or rounded corners; a frameless window shrinks below 136x39 but no further than two corners; a caption click closes an overlay, a drag and Aero Snap do not
+- [ ] Menus with real keys: Japanese and Russian bars (Alt and a letter, IME on and off, the dark bar), `MenuItem.AccessKey`, a lone Alt on drawn bars
+- [ ] Message boxes: translated and long button labels keep their padding
+- [ ] Saved positions on a monitor that is gone open on the primary one (mixed DPI, the taskbar at the top or left, maximized), inside the visible frame
+- [ ] `examples/notes`: no menu bar in its windows; a file type registered with None keeps its description and icon and leaves "Open with"; a store reloads when another program edits its file
+- [ ] The alpha of tray and notification icons, by eye
+- [ ] (VM) A toast's button after the app exited: `TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`; and with the notes installed from its `.appinstaller` ("Notify when a file is saved", save, quit, click: notes starts from `WindowsApps`)
+- [ ] (VM) Start at login: the Run value and `Launch.AtLogin` after a logon; jump list tasks with icons reach `UseLaunch`; the Recent category and `ClearRecentDocuments`
+- [ ] An arm64 MSIX on arm64 Windows
+- [ ] Printing (ADR-327): copies and page ranges, and no printer installed
+- [ ] `tela dev`: Mica and Acrylic reach the client area; a file dropped from the Explorer gets the effect that `OnDrop` set; a real press of a global shortcut
+- [ ] GPU: `TELA_LIVE=1 go test -tags telagpu -run TestLiveGPU ./internal/core/` (the first frame after `ShowWindow`, images that keep their contents, `PrintWindow`, minimize and restore, a live resize, no flash of the old copy), a driver without an RGBA or BGRA unorm format, and the dashboard's frame times. On an Intel Arc only the tests without a window have run (`TestCompare/conic_x1` differs in one seam pixel)
+- [ ] Direct3D textures (ADR-345), which have never run: `go test -c -tags telagpu ./internal/gfx/gpu`, then `TELA_LIVE=1 gpu.test.exe -test.run TestLiveD3D11 -test.v`. The D3D12 path and the window have no test
+- [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
+- [ ] Sound: a device unplugged or changed while it plays, `IAudioClient3`'s short periods, Bluetooth, a denied microphone, Windows 10, the media flyout and keys
+- [ ] Video: the player and `kit.Video` in fullscreen
+- [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
 
 ### Browsers
 
-- [ ] Phase 35: `examples/whiteboard` in Firefox, Safari, phones: touch, IME, clipboard, screen reader, Notify, print, fullscreen; WebGPU on AMD, Windows and macOS; a real proxy
-- [ ] ADR-375: badge, logout with unsaved changes, share sheet, location prompt on Windows, macOS, GNOME and KDE
+- [ ] `examples/whiteboard` in Firefox, in Safari and on phones: touch, IME, clipboard, a screen reader, notifications, printing, fullscreen
+- [ ] WebGPU on AMD, on Windows and on macOS; a server behind a real proxy
 
 ### Linux desktops
 
-- Phase 28: `tela dev --devtools ./examples/hello` on Wayland and X11: DevTools window beside app, picking and highlighting in real window, profiler, resizes down to 760x440; `tela mcp --attach` on the same session.
-
 On Hyprland, a headless sway, GNOME or KDE.
 
-- Printing (ADR-327): live `TestLivePrint` (`freedesktop`) with portal print backend (GTK, GNOME or KDE), printing to a file
-
-- [ ] X11 drag and drop, drags out of Wayland window, and clipboard data (images, files, rich text) on both, with real apps (so far fake servers, and drop from Nautilus into a Wayland window)
-- [ ] Phase 33: `examples/player` with media controls and keys of GNOME and KDE, and `playerctl`; PulseAudio on real hardware
-- [ ] Phase 34: X11's pacing at monitor's refresh rate (ADR-343) on real window with a 144 Hz monitor; `kit.Video`'s fullscreen on real Wayland and X11 windows
-- [ ] Trash (portal, and home trash)
-- [ ] Secret Service's unlock prompts through `examples/notes`
-- [ ] Phase 27: `examples/notes` signs in through a real browser against its demo server and real one (Linux, Windows); desktop entry actions in GNOME, KDE and Hyprland launchers (entry is `NoDisplay`); Background portal in Flatpak
-- [ ] X11 at scale 2 (`Xft.dpi`); X11 window positions and interactive moves on real EWMH window manager
-- [ ] Wayland maximize, window menu, icons, `xdg-dialog` and session restore on compositor that has them (sway lacks them)
-- [ ] "Open with" dialogs list an app registered with `NoDisplay=true`
-- [ ] Tray and notification icons' alpha, by eye
-- [ ] Phase 20: X11 `RRGetMonitors` on multi-monitor Xorg 1.18+, removed monitor's saved position opening on primary, `_NET_WORKAREA` panels avoided, fallback on Xvfb; text dropped from another app into a field (notes imports it as a note, plain Input inserts it); on Hyprland, clicks on transparent window's margin and shadow reach window below (only screenshots were checked)
-- [ ] Phase 21: resizing a transparent window by hand on Hyprland (Wayland and Xwayland); compositing manager starting without MANAGER (an old picom) picked up live; X11 on mutter, KWin and xfwm4: `_NET_REQUEST_FRAME_EXTENTS` answered before map, title bar below panel, mutter's `_GTK_WORKAREAS_D<n>` with two monitors; text drags on every backend (a move reported back to source, Ctrl/Option copies, within a window, across windows and apps)
-- [ ] Phase 22: `ext-background-effect-v1` blur behind card on KDE Plasma 6.5+ Wayland, `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11, nothing elsewhere; handles' input region and bare commit of `SetHitRegions` cause no flicker on Hyprland; D-Bus–activated open (`gapplication launch`) arrives with `AtStart`; X11 window manager answering frame extents late delays only the first window; drag autoscroll and drag image on Wayland and X11; lone Alt after a compositor Alt+drag does not open bar
-- [ ] Phase 23: real drag over scroll container autoscrolls it on Wayland and X11, and static text selection with real presses (double and triple click timing, Ctrl+C into another app)
-- [ ] Phase 25: `TestLiveDmabuf` on visible workspace (pixels of dmabuf present were never looked at); frame rendered by UHD 630 and composited by RTX 3060 Ti (a linear image under implicit modifier) was accepted, not seen; dmabuf presents on native Xorg and on Mesa driver (`TestLiveDmabufServer` tells what a server offers); dashboard built with `telagpu` on visible workspace on Wayland, at scale 2 and through a resize (on Xwayland pixels are checked at scale 1)
-- [ ] Phase 29: `tela dev` reload while window is minimized, on compositor sending suspended state (Hyprland) and on one that does not (ADR-310)
-- [ ] Phase 30: `examples/texture` at scale 2 on visible Wayland workspace (60 fps); AMD and Intel `xe` imports; real device loss; moving a window between outputs of different rates
-- [ ] Phase 16: fallback title bar on GNOME on Wayland (look, `button-layout` from GNOME Tweaks, top resize band beside it, double and right click); X11 touchpad fling on native Xorg with xf86-input-libinput; Wayland suspended state on GNOME or KWin (Hyprland sends none); file dialog modal to its window and link opened with focus, on Wayland
+- [ ] Orca on `login`: lines, labels, errors and announcements (ADR-376)
+- [ ] Browser services on GNOME and KDE (ADR-375): the badge, a logout with unsaved changes, the location prompt
+- [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session
+- [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
+- [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
+- [ ] The drag autoscroll of a scroll container and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
+- [ ] Sound: the media controls and keys of GNOME and KDE with `examples/player`, `playerctl`, PulseAudio on real hardware
+- [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343), `kit.Video` in fullscreen on Wayland and X11
+- [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
+- [ ] The Trash (portal and home trash); the Background portal in a Flatpak; "Open with" lists an app registered with `NoDisplay=true`; an open that D-Bus activates (`gapplication launch`) arrives with `AtStart`
+- [ ] The alpha of tray and notification icons, by eye
+- [ ] X11: scale 2 (`Xft.dpi`), window positions and interactive moves on mutter, KWin and xfwm4 (`_NET_REQUEST_FRAME_EXTENTS` before the map, a title bar below the panel, mutter's `_GTK_WORKAREAS_D<n>`), several monitors and one that is gone (`RRGetMonitors`, Xorg 1.18+), a compositing manager that starts without MANAGER (an old picom), a touchpad fling with xf86-input-libinput
+- [ ] Wayland where the compositor has them (sway does not): maximize, the window menu, icons, `xdg-dialog`, session restore, the suspended state on GNOME or KWin
+- [ ] The fallback title bar on GNOME on Wayland: its look, `button-layout` from GNOME Tweaks, the resize band above it, double and right click; a file dialog modal to its window, a link opened with the focus
+- [ ] Transparent windows on Hyprland: clicks on the margin and the shadow reach the window below, resizing by hand (Wayland and Xwayland) without flicker; the blur behind a card on KDE Plasma 6.5+ (`ext-background-effect-v1`, and `_KDE_NET_WM_BLUR_BEHIND_REGION` on KWin X11)
+- [ ] A lone Alt after the compositor's Alt+drag does not open the menu bar
+- [ ] GPU: `TestLiveDmabuf` on a visible workspace (nobody has looked at its pixels), a frame of the UHD 630 composited by the RTX 3060 Ti, dmabuf presents on native Xorg with a Mesa driver (`TestLiveDmabufServer` tells what a server offers), the dashboard with `telagpu` on Wayland at scale 2 and through a resize
+- [ ] Textures: `examples/texture` at scale 2 and 60 fps on a visible Wayland workspace, imports on AMD and on Intel `xe`, a real device loss, a window moved between outputs of different rates
+- [ ] `tela dev` reloads while the window is minimized, on a compositor that sends the suspended state and on one that does not (ADR-310)
