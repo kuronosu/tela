@@ -383,3 +383,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [376](376-access-tree-for-bridges.md) | 2026-12-24 | What the accessibility tree gives the bridges: settable numbers, relations, text geometry (contract v23) | proposed; amends 246, 277 |
 | [377](377-web-functions-are-funcs.md) | 2026-12-24 | A function that `web.Query` declares is called as a function: `ListNotes(ctx, req)` | amends 351 |
 | [378](378-android-and-ios-experimental.md) | 2026-12-24 | Android and iOS, experimental: no C instead of no cgo, on Go 1.28 | proposed; would amend 001 |
+| [382](382-metal-device.md) | 2026-12-24 | A Metal device, for iOS first | proposed; would extend 281, 282, 288 |
