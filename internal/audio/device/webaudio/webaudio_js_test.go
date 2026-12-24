@@ -325,6 +325,26 @@ func TestRest(t *testing.T) {
 	}
 }
 
+// A context that no stream uses is suspended too: the main one, when what plays has
+// another rate.
+func TestRestUnused(t *testing.T) {
+	d, _ := open(t, 44100)
+	s := sine(t, d, device.Config{Format: pcm.Format{Rate: 44100, Channels: 2}, Cuts: true})
+	sleep(restTime + 500*time.Millisecond)
+	if at := d.main.ctx.Get("state").String(); at != "suspended" {
+		t.Errorf("the main context, which plays nothing, is %s", at)
+	}
+	if at := d.graphs[44100].ctx.Get("state").String(); at != "running" {
+		t.Errorf("the context that plays is %s", at)
+	}
+	s.Close()
+	s = sine(t, d, device.Config{Cuts: true})
+	begins(t, s, 48*200)
+	if at := d.main.ctx.Get("state").String(); at != "running" {
+		t.Errorf("with a stream the main context is %s", at)
+	}
+}
+
 func TestHidden(t *testing.T) {
 	d, rec := open(t)
 	s := sine(t, d, device.Config{Cuts: true})

@@ -395,6 +395,9 @@ func (d *Driver) newGraph(rate int) (*graph, error) {
 	g.lead = g.burst
 	g.state = js.FuncOf(func(js.Value, []js.Value) any { g.changed(); return nil })
 	g.ctx.Call("addEventListener", "statechange", g.state)
+	if g.on {
+		g.restLater()
+	}
 	return g, nil
 }
 
@@ -423,6 +426,9 @@ func (g *graph) follow() {
 	g.asked = time.Time{}
 	if was && !g.on {
 		g.clock.Hold(time.Now())
+	}
+	if g.on {
+		g.restLater() // the browser started it, maybe for nobody
 	}
 	members := slices.Collect(maps.Keys(g.members))
 	g.mu.Unlock()
@@ -475,11 +481,17 @@ func (g *graph) join(m member) {
 func (g *graph) leave(m member) {
 	g.mu.Lock()
 	delete(g.members, m)
+	g.restLater()
+	g.mu.Unlock()
+	g.d.listen()
+}
+
+// restLater suspends the context after restTime, if it has nothing to play until
+// then. mu is held.
+func (g *graph) restLater() {
 	if len(g.members) == 0 && !g.closed && g.idle == nil {
 		g.idle = time.AfterFunc(restTime, g.rest)
 	}
-	g.mu.Unlock()
-	g.d.listen()
 }
 
 // rest suspends a context that has nothing to play.
