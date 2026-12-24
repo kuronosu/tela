@@ -181,6 +181,9 @@ type Select[K comparable] struct {
 	// OnValueChange is called with the key of the option the user chose. For
 	// a controlled Select it is how the change is asked for.
 	OnValueChange func(K)
+	// BindOpen is the open state of the list and its change in one, in place
+	// of Open and OnOpenChange, as Bind is for the value.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled list; nil leaves it to
 	// the component, which starts at DefaultOpen. OnOpenChange is called with
 	// the next state.
@@ -230,6 +233,7 @@ type selectRowKey struct {
 // Build returns the trigger and, in a portal, the list while it is open.
 func (s Select[K]) Build() tela.Node {
 	s.Value, s.OnValueChange = useControl("Select", "Value", s.Bind, s.Value, s.OnValueChange, s.Disabled)
+	s.Open, s.OnOpenChange = openState("Select", s.BindOpen, s.Open, s.OnOpenChange, s.Disabled)
 	st := &UseStyle().Select
 	fc := tela.UseContext(fieldCtx)
 

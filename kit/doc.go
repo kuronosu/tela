@@ -55,6 +55,14 @@
 // holds a choice among keys takes Value *K, DefaultValue *K and OnValueChange
 // func(K).
 //
+// Bind is the value and its change in one field, a [tela.Binding]: a
+// *tela.Value, or one field of the struct in a Value ([tela.Value.Field]).
+// What opens and closes has BindOpen, and the checkbox item of a menu
+// BindChecked:
+//
+//	open := tela.UseValue(false)
+//	kit.Dialog{BindOpen: open, Title: "Welcome"}
+//
 // A DefaultValue is a pointer when the zero value of its type is a valid
 // value, so that "no default" and "the zero value" differ: a choice among
 // keys (the int 0 can be a tab), a slider (0 can be where it starts) and a
@@ -222,7 +230,7 @@
 // A [Dialog], [AlertDialog], [Popover] and [Tooltip] draw in a Portal over
 // the window, exist only while they are open (so what is inside them starts
 // afresh each time) and enter and leave with a transition. Each has a
-// Trigger slot, the element that opens it, and the Open (*bool),
+// Trigger slot, the element that opens it, BindOpen, and the Open (*bool),
 // DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
 //
 //	kit.Dialog{

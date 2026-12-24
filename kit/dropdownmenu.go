@@ -43,9 +43,9 @@ func init() {
 // groups, submenus (MenuSub) and standard items with a Role.
 //
 // The Trigger slot is a [Trigger] (see there): a [Button], or anything
-// made one with [TriggerFunc]. Open, DefaultOpen and OnOpenChange are the
-// usual controlled and uncontrolled pair; the panel exists only while the
-// menu is open. It opens on the side Placement says ("bottom" by default,
+// made one with [TriggerFunc]. BindOpen binds the open state to a Value;
+// Open, DefaultOpen and OnOpenChange are the usual controlled and
+// uncontrolled pair. The panel exists only while the menu is open. It opens on the side Placement says ("bottom" by default,
 // "top", "left" or "right") and Align puts it along that side ("start",
 // "center" or "end"; Radix's default is the center), 4 px away unless
 // Offset says otherwise, and it flips and shifts to stay in the window;
@@ -75,6 +75,10 @@ type DropdownMenu[K comparable] struct {
 	// dot of a radio item, SubIcon the chevron of a submenu's item.
 	CheckIcon, RadioIcon, SubIcon tela.Icon
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The menu follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled menu; nil leaves it to
 	// the component, which starts closed unless DefaultOpen is set.
 	// OnOpenChange is called with the next state.
@@ -114,6 +118,7 @@ func (d DropdownMenu[K]) triggerBusy() bool { return isBusy(d.Trigger) }
 
 // Build returns the trigger and the menu's portal.
 func (d DropdownMenu[K]) Build() tela.Node {
+	d.Open, d.OnOpenChange = openState("DropdownMenu", d.BindOpen, d.Open, d.OnOpenChange, d.Disabled)
 	st := &UseStyle().DropdownMenu
 	slot := useTriggerSlot()
 	store := useMenuStore[K]()

@@ -145,13 +145,13 @@ type people struct {
 func (p people) Build() tela.Node {
 	s, others := p.Stage, p.Stage.views.People.Get()
 	state := s.views.State.Get()
-	open, setOpen := tela.UseState(false)
+	open := tela.UseValue(false)
 	me := Person{Name: state.Name, Tone: state.Tone}
 	all := append([]Person{me}, others...)
 	const most = 3
 	link := useLink(p.ID)
 	return Div(Class(bar, "top-8 right-4 gap-3 px-2"),
-		kit.Popover{Open: &open, OnOpenChange: setOpen.Set, Align: "end", Offset: 14, AriaLabel: "Who is here", Class: "w-64 border-2 p-0",
+		kit.Popover{BindOpen: open, Align: "end", Offset: 14, AriaLabel: "Who is here", Class: "w-64 border-2 p-0",
 			Trigger: kit.TriggerFunc(func(q tela.Prop) tela.Node {
 				return Button(q, keepFocus(), AriaLabel(headcount(len(all))), Class("flex h-full items-center -space-x-2", focus),
 					MapIndex(all[:min(len(all), most)], func(i int, who Person) tela.Node { return face(who) }),
@@ -160,7 +160,7 @@ func (p people) Build() tela.Node {
 			Children: Div(Class("flex max-h-80 flex-col overflow-y-auto py-1"),
 				MapIndex(all, func(i int, who Person) tela.Node {
 					return personRow(who, i == 0, func() {
-						setOpen.Set(false)
+						open.Set(false)
 						if i == 0 {
 							p.Rename()
 						} else {

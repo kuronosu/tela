@@ -97,7 +97,7 @@ func dropdownMenuPage() tela.Node {
 	tr := trFor(f)
 	last, setLast := tela.UseState("")
 	invited, setInvited := tela.UseState("")
-	cols, setCols := tela.UseState(true)
+	cols := tela.UseValue(true)
 	simple := []kit.MenuItem[string]{
 		{Key: "one", Label: tr("menu.first", "First item")}, {Key: "two", Label: tr("menu.second", "Second item")}, {Key: "three", Label: tr("menu.third", "Third item")}}
 	account := []kit.MenuItem[string]{
@@ -144,7 +144,7 @@ func dropdownMenuPage() tela.Node {
 				Align:   "start",
 				Items: []kit.MenuItem[string]{
 					{Kind: kit.MenuLabel, Label: tr("menu.appearance", "Appearance")},
-					{Kind: kit.MenuCheckbox, Key: "bars", Label: tr("menu.statusBar", "Status bar"), Checked: &cols, OnCheckedChange: setCols.Set, KeepOpen: true},
+					{Kind: kit.MenuCheckbox, Key: "bars", Label: tr("menu.statusBar", "Status bar"), BindChecked: cols, KeepOpen: true},
 					{Kind: kit.MenuCheckbox, Key: "activity", Label: tr("menu.activityBar", "Activity bar"), DefaultChecked: false, KeepOpen: true},
 					{Kind: kit.MenuCheckbox, Key: "panel", Label: tr("menu.panel", "Panel"), Disabled: true},
 					{Kind: kit.MenuSeparator},
@@ -153,7 +153,7 @@ func dropdownMenuPage() tela.Node {
 						{Key: "top", Label: tr("menu.top", "Top")}, {Key: "bottom", Label: tr("menu.bottom", "Bottom")}, {Key: "right", Label: tr("menu.right", "Right")}}},
 				},
 			},
-			readout(map[bool]string{true: tr("menu.barShown", "Status bar: shown"), false: tr("menu.barHidden", "Status bar: hidden")}[cols])),
+			readout(map[bool]string{true: tr("menu.barShown", "Status bar: shown"), false: tr("menu.barHidden", "Status bar: hidden")}[cols.Get()])),
 		demo(tr("menu.rowActionsDemo", "Row actions"), tr("menu.rowActionsNote", "An icon button as the trigger; Align end opens the menu under its right edge."), "",
 			Div(Class("flex w-full items-center justify-between gap-4 text-sm"),
 				Div(Class("flex flex-col"), Span(Class("font-medium"), Text("quarterly-report.pdf")), muted(tr("menu.fileInfo", "2.4 MB, edited today"))),

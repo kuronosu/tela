@@ -7,7 +7,7 @@ The rules of every component (a struct whose fields are its props, `Class` and `
 - `Class` last wins (`Class: "w-full"` overrides); the `...Class` fields of parts are `HeaderClass`, `ContentClass`, `ItemClass`... Several props at once: `Props: tela.MergeProps(TestID("x"), AutoComplete("email"))`.
 - `Text`, `Title`, `Description`, `Label`, `Error`, `Caption`, and `AlertDialog`'s `Cancel` and `Action` are strings; for a component in their place: `Children` for `Text` (`Content` in `Tooltip`), and `TitleContent`, `DescriptionContent`...
 - `Fragment` is only for several siblings: return one component as it is.
-- `Bind` is on every control with a value: `Input`, `Textarea`, `Checkbox`, `Switch`, `Toggle`, `Slider`, `Select`, `RadioGroup`, `ToggleGroup`, `Tabs`, the date and color pickers. The func given to `Value.Field` returns the address of a field of the struct itself (not through a slice, map or pointer: it panics).
+- `Bind` is on every control with a value: `Input`, `Textarea`, `Checkbox`, `Switch`, `Toggle`, `Slider`, `Select`, `RadioGroup`, `ToggleGroup`, `Tabs`, the date and color pickers. The func given to `Value.Field` returns the address of a field of the struct itself (not through a slice, map or pointer: it panics). What opens takes `BindOpen` in place of `Open` and `OnOpenChange` (overlays, menus, `Select`, pickers; in `Menubar` it holds the open menu's key, the zero value none); a menu's checkbox item takes `BindChecked`, its radio group `Bind`.
 - Controlled pairs also include `Pressed`. A choice has `Value *K` and `DefaultValue *K`: write `new("pro")`.
 - `Variant`: `kit.Default` (zero), `kit.Secondary`, `kit.Outline`, `kit.Ghost`, `kit.Destructive`, `kit.Link` (and `kit.TabsLine` for Tabs). `Size`: empty is the default size, then `kit.Xs`, `kit.Sm`, `kit.Lg`, and for icon-only buttons `kit.Icon`, `kit.IconXs`, `kit.IconSm`, `kit.IconLg`. `Orientation`: `kit.Horizontal`, `kit.Vertical`. An undefined variant or size panics in dev mode with the valid ones.
 - Overlays (`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, menus, pickers) take a `Trigger`: a `kit.Button{...}`, or any element through `kit.TriggerFunc(func(p tela.Prop) tela.Node { return Button(p, ...) })`. Overlays, `Toggle`, `Checkbox`, `Switch` and `Slider` are triggers too: `kit.Tooltip{Trigger: kit.DropdownMenu[K]{Trigger: btn}}`.
@@ -42,13 +42,13 @@ The rules of every component (a struct whose fields are its props, `Class` and `
 - `kit.Select[K]{Items, Value, DefaultValue, OnValueChange, Placeholder, Size, Disabled, Invalid, AriaLabel, ID}`: items `kit.SelectItem[K]{Value, Label, Icon, Disabled, Group}`; its trigger is a `button` named "chosen label + field label".
 - `kit.Tabs[K]{Tabs, Value, DefaultValue, OnValueChange, Orientation, Variant, AriaLabel, ListClass, TriggerClass, ContentClass}`: `kit.Tab[K]{Value, Label, Icon, Disabled, Content}`; only the selected panel is built.
 - `kit.Table[T]{Rows, RowKey, Columns, Sort, DefaultSort, OnSortChange, AlwaysSorted, HideUnsortedIcon, Selected, RowProps, Caption, AriaLabel, Empty, RowHeight}`: columns `kit.Column[T]{Header, Cell, Sort, Width, Align, Sticky, Footer}`; `Width string` is the column's grid track (`"200px"`, `"1fr"`, `"auto"`); `Align: kit.AlignRight`; a `Sort` func makes a header sortable. `RowHeight: 37` (px) makes the table virtual for thousands of rows (give it a height and px/fr/minmax widths, no Sticky).
-- `kit.Dialog{Trigger, Title, Description, Children, Footer, Open, DefaultOpen, OnOpenChange, HideClose, AriaLabel}`: modal; Escape and the scrim close it.
-- `kit.AlertDialog{Trigger, Title, Description, Cancel, Action, Destructive, OnAction, OnCancel, Open, OnOpenChange, Disabled}`: a confirmation. `Cancel` and `Action` are the buttons' texts (defaults "Cancel" and "Continue").
-- `kit.Popover{Trigger, Children, Placement, Align, Offset, Modal, AriaLabel, Open, OnOpenChange}`: non-modal panel; `Placement: "top"`, `Align: "start"`.
+- `kit.Dialog{Trigger, Title, Description, Children, Footer, BindOpen, Open, DefaultOpen, OnOpenChange, HideClose, AriaLabel}`: modal; Escape and the scrim close it.
+- `kit.AlertDialog{Trigger, Title, Description, Cancel, Action, Destructive, OnAction, OnCancel, BindOpen, Open, OnOpenChange, Disabled}`: a confirmation. `Cancel` and `Action` are the buttons' texts (defaults "Cancel" and "Continue").
+- `kit.Popover{Trigger, Children, Placement, Align, Offset, Modal, AriaLabel, BindOpen, Open, OnOpenChange}`: non-modal panel; `Placement: "top"`, `Align: "start"`.
 - `kit.TitleBar{Variant, Look, Title, Leading, Children, Trailing, ControlsSide, HideMinimize, HideMaximize, State, TitleClass}`: the title bar of a `Frameless` window (or one with `tela.UseWindow().State().ClientSideDecorations`): a drag area (`h.WindowDrag`) with a title, slots and the window controls at the platform's side; buttons and fields in the slots stay clickable. Looks `kit.Windows`, `kit.GNOME`, `kit.MacOS` (default by OS), and `kit.Plain` for an app with a design of its own: the platform's arrangement (`Look` picks another) with no background, border or outline (add `Class: "bg-sidebar"` for a surface) and ghost window controls in the theme's tokens; it dims when unfocused. Put it at the top of a flex column.
 - `kit.WindowControls{Variant, Look, HideMinimize, HideMaximize, State, MinimizeLabel, MaximizeLabel, RestoreLabel, CloseLabel}`: minimize, maximize/restore and close as real buttons (named "Minimize", "Maximize"/"Restore", "Close") that act on click; `Variant: kit.Plain` draws them quietly (ghost buttons; `Look` picks the arrangement); `TitleBar` draws them, so use this alone only to place them yourself.
 - `kit.Tooltip{Trigger, Text, Placement, Delay, Disabled}`: on hover or keyboard focus; describes its trigger.
-- `kit.DropdownMenu[K]{Trigger, Items, OnSelect, Placement, Align, AriaLabel, Open, OnOpenChange}`: items `kit.MenuItem[K]{Kind, Key, Label, AccessKey, Icon, Shortcut, Role, Variant, Disabled, OnSelect, Checked, DefaultChecked, OnCheckedChange, Items}`; `Kind`: `kit.MenuPlain` (zero), `MenuCheckbox`, `MenuRadioGroup`, `MenuLabel`, `MenuSeparator`, `MenuGroup`, `MenuSub` (a submenu of `Items`). `Role: desktop.RoleCopy` is a standard item; `Shortcut: "CmdOrCtrl+N"` shows ⌘N on a Mac.
+- `kit.DropdownMenu[K]{Trigger, Items, OnSelect, Placement, Align, AriaLabel, BindOpen, Open, OnOpenChange}`: items `kit.MenuItem[K]{Kind, Key, Label, AccessKey, Icon, Shortcut, Role, Variant, Disabled, OnSelect, BindChecked, Checked, DefaultChecked, OnCheckedChange, Bind, Items}`; `Kind`: `kit.MenuPlain` (zero), `MenuCheckbox`, `MenuRadioGroup`, `MenuLabel`, `MenuSeparator`, `MenuGroup`, `MenuSub` (a submenu of `Items`). `Role: desktop.RoleCopy` is a standard item; `Shortcut: "CmdOrCtrl+N"` shows ⌘N on a Mac.
 - `kit.ContextMenu[K]{Children, Items, OnSelect, AriaLabel, Disabled, Native}`: right click (or long press) on `Children`; no tab stop (`Props`: `TabIndex(0)`, role, name). `Native: kit.NativeOn` uses the OS's menu where there is one (recipe desktop-integration).
 - `kit.Menubar[K]{Menus, OnSelect, AriaLabel, Native, AppMenu, ActivationKeys, AppItems}`: menus `kit.MenubarMenu[K]{Key, Label, AccessKey, Items, Disabled, Role}` (`Role: desktop.RoleEditMenu` with no Items: the OS's Edit menu in a native bar). `AppMenu` makes it the app's one bar (recipe desktop-integration, Native menus). Access keys: `kit.MenuItem.AccessKey` and `kit.MenubarMenu.AccessKey` (a rune, Windows and Linux; recipe accessibility).
 - `kit.Toaster{Children, Position, Duration, VisibleToasts, CloseButton, AriaLabel, CloseLabel}`: put once around the app (`AriaLabel` and `CloseLabel` replace its built-in texts: recipe i18n); any component below calls `toast := kit.UseToast()` (a `kit.ToastHandle`: comparable, safe to keep or pass on) then `toast.Success(title, opts...)`, `Error`, `Info`, `Warning`, `Loading`, `Show`, `Dismiss(id)`; options `kit.ToastDescription(text)`, `kit.ToastAction(label, fn)`, `kit.ToastDuration(d)`, `kit.ToastReplace(id)`. Safe from any goroutine.
@@ -205,15 +205,15 @@ func Invoices(rows []Invoice) tela.Node {
 func Rename() tela.Node { return tela.C(rename) }
 
 func rename() tela.Node {
-	open, setOpen := tela.UseState(false)
+	open := tela.UseValue(false)
 	name, setName := tela.UseState("Roadmap")
 	return kit.Dialog{
-		Open: &open, OnOpenChange: setOpen.Set,
+		BindOpen: open,
 		Trigger:     kit.Button{Variant: kit.Outline, Icon: lucide.Pencil, Text: "Rename"},
 		Title:       "Rename project",
 		Description: "Pick a short, memorable name.",
 		Children:    kit.Field{Label: "Name", Children: kit.Input{Value: &name, OnValueChange: setName.Set, AutoFocus: true}},
-		Footer:      kit.Button{Disabled: name == "", OnClick: func() { setOpen.Set(false) }, Text: "Save"},
+		Footer:      kit.Button{Disabled: name == "", OnClick: func() { open.Set(false) }, Text: "Save"},
 	}
 }
 ```

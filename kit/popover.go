@@ -66,8 +66,9 @@ const NoOffset float32 = -1
 // The Trigger slot is a [Trigger]: a [Button], or anything made one with
 // [TriggerFunc]. The panel is placed with Floating UI's algorithm: it flips
 // to the other side when there is no room and shifts to stay in the window.
-// Open, DefaultOpen and OnOpenChange are the usual controlled and
-// uncontrolled pair; the panel exists only while it is open.
+// BindOpen binds the open state to a Value; Open, DefaultOpen and
+// OnOpenChange are the usual controlled and uncontrolled pair. The panel
+// exists only while it is open.
 type Popover struct {
 	// Trigger is the element the popover is anchored to and that opens it.
 	Trigger Trigger
@@ -91,6 +92,10 @@ type Popover struct {
 	// "Dimensions" dialog.
 	AriaLabel string
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The popover follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled popover; nil leaves the
 	// state to the popover, which starts closed unless DefaultOpen is set.
 	// OnOpenChange is called with the next state when the trigger, Escape or
@@ -111,6 +116,9 @@ type Popover struct {
 	// outer holds the props of an overlay that has the popover as its
 	// Trigger.
 	outer outerTrigger
+	// owner is the component that the popover is a part of (a ColorInput),
+	// which messages about its open state name.
+	owner string
 }
 
 // WithTriggerProps makes Popover a [Trigger], so that it can be the trigger
@@ -132,6 +140,7 @@ func (p Popover) triggerBusy() bool { return isBusy(p.Trigger) }
 
 // Build returns the trigger and the popover's portal.
 func (p Popover) Build() tela.Node {
+	p.Open, p.OnOpenChange = openState(cmp.Or(p.owner, "Popover"), p.BindOpen, p.Open, p.OnOpenChange, p.Disabled)
 	s := &UseStyle().Popover
 	slot := useTriggerSlot()
 	trig := aria.UseOverlayTrigger(aria.OverlayTriggerOptions{

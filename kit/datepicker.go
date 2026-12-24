@@ -125,6 +125,9 @@ type DatePicker struct {
 	Align string
 	// KeepOpen leaves the popover open after a date is chosen.
 	KeepOpen bool
+	// BindOpen is the open state of the popover and its change in one, in
+	// place of Open and OnOpenChange, as Bind is for the date.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled popover; nil leaves it
 	// to the picker, which starts at DefaultOpen. OnOpenChange is called with
 	// the next state.
@@ -163,8 +166,8 @@ func (p DatePicker) Build() tela.Node {
 	}
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
-		choose: f.Label("tela.datepicker.choose"),
-		icon:   p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
+		choose: f.Label("tela.datepicker.choose"), name: "DatePicker",
+		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, bindOpen: p.BindOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
 		return Calendar{
@@ -237,6 +240,7 @@ type DateRangePicker struct {
 	Icon          tela.Icon
 	Align         string
 	KeepOpen      bool
+	BindOpen      tela.Binding[bool]
 	Open          *bool
 	DefaultOpen   bool
 	OnOpenChange  func(open bool)
@@ -275,8 +279,8 @@ func (p DateRangePicker) Build() tela.Node {
 	}
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
-		choose: f.Label("tela.datepicker.choose"),
-		icon:   p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
+		choose: f.Label("tela.datepicker.choose"), name: "DateRangePicker",
+		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, bindOpen: p.BindOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
 		return RangeCalendar{
@@ -317,6 +321,8 @@ type pickerFrame struct {
 	icon                     tela.Icon
 	align                    string
 	keepOpen                 bool
+	name                     string // the component, for messages
+	bindOpen                 tela.Binding[bool]
 	open                     *bool
 	defaultOpen              bool
 	onOpenChange             func(bool)
@@ -332,6 +338,7 @@ func usePicker(c pickerFrame, calendar func(done func(), label string) tela.Comp
 	s, btn := &st.DatePicker, &st.Button
 	fc := tela.UseContext(fieldCtx)
 
+	c.open, c.onOpenChange = openState(c.name, c.bindOpen, c.open, c.onOpenChange, c.disabled)
 	own, setOwn := tela.UseState(c.defaultOpen)
 	open := c.open
 	if open == nil {

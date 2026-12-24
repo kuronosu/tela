@@ -89,13 +89,16 @@ var iconX = tela.Icon{SVG: `<svg xmlns="http://www.w3.org/2000/svg" width="24" h
 // The Trigger slot is a [Trigger]: a [Button], or anything made one with
 // [TriggerFunc]. Without a Trigger the dialog is opened from your state:
 //
-//	kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: "Welcome"}
+//	open := tela.UseValue(false)
+//	kit.Button{Text: "Welcome", OnClick: func() { open.Set(true) }}
+//	kit.Dialog{BindOpen: open, Title: "Welcome"}
 //
 // The panel exists only while the dialog is open, so the state of what is
-// inside it starts afresh each time. Open, DefaultOpen and OnOpenChange are
-// the usual controlled and uncontrolled pair. Close the dialog from inside
-// with a button whose handler asks for it through OnOpenChange, or with
-// the state you control.
+// inside it starts afresh each time. BindOpen binds the open state, and
+// opening builds the dialog and not the component that holds the Value. Open,
+// DefaultOpen and OnOpenChange are the usual controlled and uncontrolled
+// pair. Close the dialog from inside with a button whose handler sets your
+// state.
 //
 // A dialog that asks for a decision and must not close by a press outside
 // is an [AlertDialog].
@@ -127,6 +130,10 @@ type Dialog struct {
 	// AriaLabel names a dialog that has no Title.
 	AriaLabel string
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The dialog follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled dialog; nil leaves the
 	// state to the dialog, which starts closed unless DefaultOpen is set.
 	// OnOpenChange is called with the next state when the trigger, Escape,
@@ -175,6 +182,7 @@ func (d Dialog) triggerBusy() bool { return isBusy(d.Trigger) }
 
 // Build returns the trigger and the dialog's portal.
 func (d Dialog) Build() tela.Node {
+	d.Open, d.OnOpenChange = openState("Dialog", d.BindOpen, d.Open, d.OnOpenChange, d.Disabled)
 	s := &UseStyle().Dialog
 	slot := useTriggerSlot()
 	trig := aria.UseOverlayTrigger(aria.OverlayTriggerOptions{

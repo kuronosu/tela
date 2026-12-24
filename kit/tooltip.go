@@ -73,8 +73,8 @@ func init() {
 //
 // A tooltip is for elements that already have a name and a tab stop; it
 // should hold text, never controls. The tooltip exists only while it is
-// open. Open, DefaultOpen and OnOpenChange are the usual controlled and
-// uncontrolled pair.
+// open. BindOpen binds the open state to a Value; Open, DefaultOpen and
+// OnOpenChange are the usual controlled and uncontrolled pair.
 type Tooltip struct {
 	// Trigger is the element the tooltip is about.
 	Trigger Trigger
@@ -98,6 +98,10 @@ type Tooltip struct {
 	// Disabled keeps the tooltip from opening.
 	Disabled bool
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The tooltip follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled tooltip; nil leaves the
 	// state to the tooltip, which starts closed unless DefaultOpen is set.
 	Open         *bool
@@ -135,6 +139,7 @@ func (t Tooltip) triggerBusy() bool { return isBusy(t.Trigger) }
 
 // Build returns the trigger and the tooltip's portal.
 func (t Tooltip) Build() tela.Node {
+	t.Open, t.OnOpenChange = openState("Tooltip", t.BindOpen, t.Open, t.OnOpenChange, t.Disabled)
 	s := &UseStyle().Tooltip
 	slot := useTriggerSlot()
 	delay := t.Delay

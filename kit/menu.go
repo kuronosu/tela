@@ -35,13 +35,13 @@ const (
 	// Disabled, Inset, OnSelect.
 	MenuPlain MenuKind = iota
 	// MenuCheckbox is an item that is on or off (DropdownMenuCheckboxItem):
-	// Key, Label, Shortcut, Disabled and Checked/DefaultChecked/
-	// OnCheckedChange.
+	// Key, Label, Shortcut, Disabled and BindChecked or
+	// Checked/DefaultChecked/OnCheckedChange.
 	MenuCheckbox
 	// MenuRadioGroup is a set of exclusive items (DropdownMenuRadioGroup
 	// with its RadioItems): Key names the group and Items are the radio
-	// items, whose Key is their value. Value/DefaultValue/OnValueChange say
-	// which is chosen.
+	// items, whose Key is their value. Bind or Value/DefaultValue/
+	// OnValueChange say which is chosen.
 	MenuRadioGroup
 	// MenuLabel is a heading (DropdownMenuLabel): Label and Inset.
 	MenuLabel
@@ -167,8 +167,17 @@ const (
 // Checkbox items and radio groups follow the kit's value rule: Checked (a
 // pointer to your state) with OnCheckedChange controls a checkbox item,
 // DefaultChecked starts an uncontrolled one; Value with OnValueChange
-// controls a radio group, DefaultValue starts one. An uncontrolled state is
-// kept by the menu component, so it survives the menu closing and opening.
+// controls a radio group, DefaultValue starts one. BindChecked and Bind bind
+// one to a Value, the radio group to the Key of the chosen item:
+//
+//	bars := tela.UseValue(true)
+//	theme := tela.UseValue("light")
+//	...
+//	{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", BindChecked: bars},
+//	{Kind: kit.MenuRadioGroup, Key: "theme", Bind: theme, Items: themes},
+//
+// An uncontrolled state is kept by the menu component, so it survives the
+// menu closing and opening.
 type MenuItem[K comparable] struct {
 	// Kind is what the entry is; the zero value is a plain item.
 	Kind MenuKind
@@ -207,6 +216,10 @@ type MenuItem[K comparable] struct {
 	// OnSelect is called when a plain item is chosen.
 	OnSelect func()
 
+	// BindChecked is the state of a checkbox item and its change in one, in
+	// place of Checked and OnCheckedChange: a *tela.Value, or a field of the
+	// struct in one ([tela.Value.Field]).
+	BindChecked tela.Binding[bool]
 	// Checked points to the state of a controlled checkbox item; nil leaves
 	// it to the menu, which starts at DefaultChecked. OnCheckedChange is
 	// called with the next state.
@@ -214,6 +227,10 @@ type MenuItem[K comparable] struct {
 	DefaultChecked  bool
 	OnCheckedChange func(checked bool)
 
+	// Bind is the chosen item of a radio group and its change in one, in
+	// place of Value and OnValueChange: it holds the Key of the chosen item,
+	// and a value that is no item's Key chooses none.
+	Bind tela.Binding[K]
 	// Value points to the chosen item of a controlled radio group; nil
 	// leaves it to the menu, which starts at DefaultValue (an item whose
 	// Key it equals; nil: none chosen, a pointer so that the zero K can be
@@ -457,6 +474,45 @@ func (s *menuStore[K]) chosen(g MenuItem[K], k K) bool {
 	return g.DefaultValue != nil && *g.DefaultValue == k
 }
 
+// bindItems returns items as the menu works with them: the BindChecked of a
+// checkbox item and the Bind of a radio group become the pointer and the
+// callback, and a controlled one whose change nothing stores gets the
+// callback that warns (controlled). A submenu's entries are left to its
+// panel, unless deep is set, for a native menu, which has them all at once.
+// It returns items itself when nothing changes. It is for the build of the
+// component that shows the items, which follows their bindings.
+func bindItems[K comparable](component string, items []MenuItem[K], deep bool) []MenuItem[K] {
+	var out []MenuItem[K] // a copy of items, made at the first change
+	for i, it := range items {
+		switch {
+		case it.Kind == MenuCheckbox && (it.BindChecked != nil || it.Checked != nil && it.OnCheckedChange == nil):
+			it.Checked, it.OnCheckedChange = controlled(fmt.Sprintf("%s item %q", component, it.Label), "BindChecked", "Checked",
+				it.BindChecked, it.Checked, it.OnCheckedChange, false)
+			it.BindChecked = nil
+		case it.Kind == MenuRadioGroup && (it.Bind != nil || it.Value != nil && it.OnValueChange == nil):
+			it.Value, it.OnValueChange = controlled(fmt.Sprintf("%s radio group %v", component, it.Key), "Bind", "Value",
+				it.Bind, it.Value, it.OnValueChange, false)
+			it.Bind = nil
+		case len(it.Items) > 0 && (it.Kind == MenuGroup || deep && it.Kind == MenuSub):
+			sub := bindItems(component, it.Items, deep)
+			if &sub[0] == &it.Items[0] {
+				continue
+			}
+			it.Items = sub
+		default:
+			continue
+		}
+		if out == nil {
+			out = slices.Clone(items)
+		}
+		out[i] = it
+	}
+	if out == nil {
+		return items
+	}
+	return out
+}
+
 // menuEntry is a chosen-able item with the group it is in.
 type menuEntry[K comparable] struct {
 	item  MenuItem[K]
@@ -635,6 +691,7 @@ func (p menuPanel[K]) Build() tela.Node {
 		p.menuProps, p.ref, p.close, content = p.sub.MenuProps, p.sub.MenuRef, p.sub.CloseAll, st.SubContent
 	}
 	pop := aria.UsePopover(p.popover)
+	p.items = bindItems(p.component, p.items, false)
 	flat := flattenMenu(p.component, p.items)
 	keepOpen := false
 	o := aria.MenuOptions[K]{

@@ -47,8 +47,9 @@ func init() {
 // The items are the [MenuItem]s of [DropdownMenu], submenus and roles
 // included (Cut, Copy and Paste in the context menu of a text field act on
 // the field). The root element is the area, a div that holds Children.
-// Open and OnOpenChange are the usual controlled pair (a menu opens at a
-// point, so there is no DefaultOpen).
+// BindOpen binds the open state to a Value, and Open and OnOpenChange are
+// the usual controlled pair (a menu opens at a point, so there is no
+// DefaultOpen).
 //
 // # The keyboard
 //
@@ -91,7 +92,7 @@ func init() {
 // not shown, a label becomes a disabled item, and a group's items appear
 // without it. Choosing an item does what it does in the drawn menu
 // (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While
-// a native menu is up the drawn one does not open, and Open and
+// a native menu is up the drawn one does not open, and BindOpen, Open and
 // OnOpenChange are not involved: the OS owns the menu and reports only the
 // choice.
 type ContextMenu[K comparable] struct {
@@ -119,12 +120,16 @@ type ContextMenu[K comparable] struct {
 	// dot of a radio item, SubIcon the chevron of a submenu's item.
 	CheckIcon, RadioIcon, SubIcon tela.Icon
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The menu follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled menu; nil leaves it to
 	// the component. OnOpenChange is called with the next state.
 	Open         *bool
 	OnOpenChange func(open bool)
 	// Position is where, in window coordinates, a controlled menu that the
-	// app opens itself (setting Open to true) appears (MUI's
+	// app opens itself (setting Open or BindOpen to true) appears (MUI's
 	// anchorPosition); nil opens it as Shift+F10 does, at the focused
 	// element in the area (else the area's top-left corner, or with
 	// nothing focused the window's, as Chromium). A right click still
@@ -148,8 +153,12 @@ func (c ContextMenu[K]) Build() tela.Node {
 	mac := tela.UsePlatformKeys() == "darwin"
 	var intercept func(x, y float32) bool
 	if useNative("ContextMenu", c.Native) {
+		// The OS's menu is made at the click, outside a build: its items
+		// are bound here.
+		c.Items = bindItems("ContextMenu", c.Items, true)
 		intercept = func(x, y float32) bool { return c.popup(w, store, mac, tela.Point{X: x, Y: y}) }
 	}
+	c.Open, c.OnOpenChange = openState("ContextMenu", c.BindOpen, c.Open, c.OnOpenChange, c.Disabled)
 	cm := aria.UseContextMenuTrigger(aria.ContextMenuTriggerOptions{
 		Open: c.Open, Position: c.Position, Disabled: c.Disabled, NoLongPress: c.NoLongPress, Intercept: intercept,
 		OnOpenChange: c.OnOpenChange,

@@ -162,6 +162,13 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 
 The same names recur: Value/DefaultValue/OnValueChange for a string, Checked (\*bool)/DefaultChecked/OnCheckedChange for an on/off control, Open (\*bool)/DefaultOpen/OnOpenChange for what opens and closes. A control that holds a choice among keys takes Value \*K, DefaultValue \*K and OnValueChange func(K).
 
+Bind is the value and its change in one field, a [`tela.Binding`](API-Reference-tela#type-binding): a \*tela.Value, or one field of the struct in a Value ([`tela.Value.Field`](API-Reference-tela#func-value-field)). What opens and closes has BindOpen, and the checkbox item of a menu BindChecked:
+
+```go
+open := tela.UseValue(false)
+kit.Dialog{BindOpen: open, Title: "Welcome"}
+```
+
 A DefaultValue is a pointer when the zero value of its type is a valid value, so that "no default" and "the zero value" differ: a choice among keys (the int 0 can be a tab), a slider (0 can be where it starts) and a color (the zero Color is transparent black) take new(...) of the value (kit.Tabs\[int\]{DefaultValue: new(0)}), and nil leaves the choice to the component. Where the zero value means "none" it stays a value: a string, an aria.Date, an aria.DateRange.
 
 ### Customization, in three levels
@@ -271,7 +278,7 @@ Each of them also has a Direction field ("ltr" or "rtl"), which wins over the di
 
 ### Overlays and triggers
 
-A [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog), [`Popover`](#type-popover) and [`Tooltip`](#type-tooltip) draw in a Portal over the window, exist only while they are open (so what is inside them starts afresh each time) and enter and leave with a transition. Each has a Trigger slot, the element that opens it, and the Open (\*bool), DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
+A [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog), [`Popover`](#type-popover) and [`Tooltip`](#type-tooltip) draw in a Portal over the window, exist only while they are open (so what is inside them starts afresh each time) and enter and leave with a transition. Each has a Trigger slot, the element that opens it, BindOpen, and the Open (\*bool), DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
 
 ```go
 kit.Dialog{
@@ -493,6 +500,10 @@ type AlertDialog struct {
     // equal columns and centered text.
     Size Size
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The dialog follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled dialog; nil leaves the
     // state to the dialog, which starts closed unless DefaultOpen is set.
     Open         *bool
@@ -534,7 +545,7 @@ kit.AlertDialog{
 
 Cancel and Action are the labels of the two buttons; nil is the built-in labels "tela.alertdialog.cancel" and ".continue" of [`tela.Labels`](API-Reference-tela#func-labels) ("Cancel" and "Continue") in the component's locale. A slot may be any component, such as a label with an icon. The buttons are \[Button\]s: Action is the default variant, or Destructive with Destructive set, and Cancel is the outline variant; ActionClass and CancelClass add classes to them. Both close the dialog; OnAction and OnCancel say which was chosen. Escape closes it as Cancel does, without calling OnCancel.
 
-The Trigger slot is a [`Trigger`](#type-trigger). Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
+The Trigger slot is a [`Trigger`](#type-trigger). BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
 
 **Example**
 
@@ -1408,8 +1419,9 @@ type ColorInput struct {
     Placement, Align string
     Offset           float32
 
-    // Open points to the open state of a controlled panel, as a
-    // [Popover]'s does.
+    // BindOpen, Open, DefaultOpen and OnOpenChange are the open state of the
+    // panel, as a [Popover]'s are.
+    BindOpen     tela.Binding[bool]
     Open         *bool
     DefaultOpen  bool
     OnOpenChange func(open bool)
@@ -1757,12 +1769,16 @@ type ContextMenu[K comparable] struct {
     // dot of a radio item, SubIcon the chevron of a submenu's item.
     CheckIcon, RadioIcon, SubIcon tela.Icon
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The menu follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled menu; nil leaves it to
     // the component. OnOpenChange is called with the next state.
     Open         *bool
     OnOpenChange func(open bool)
     // Position is where, in window coordinates, a controlled menu that the
-    // app opens itself (setting Open to true) appears (MUI's
+    // app opens itself (setting Open or BindOpen to true) appears (MUI's
     // anchorPosition); nil opens it as Shift+F10 does, at the focused
     // element in the area (else the area's top-left corner, or with
     // nothing focused the window's, as Chromium). A right click still
@@ -1795,7 +1811,7 @@ kit.ContextMenu[string]{
 }
 ```
 
-The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included (Cut, Copy and Paste in the context menu of a text field act on the field). The root element is the area, a div that holds Children. Open and OnOpenChange are the usual controlled pair (a menu opens at a point, so there is no DefaultOpen).
+The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included (Cut, Copy and Paste in the context menu of a text field act on the field). The root element is the area, a div that holds Children. BindOpen binds the open state to a Value, and Open and OnOpenChange are the usual controlled pair (a menu opens at a point, so there is no DefaultOpen).
 
 ##### The keyboard
 
@@ -1815,7 +1831,7 @@ The menu then opens at the area's center, inside it, however large the area is. 
 
 The menu is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's context menu. It then opens where the drawn one would (the pointer, or the focused element for Shift+F10 and the Menu key), and where the platform has no native context menu (Linux) the drawn menu opens instead, in the same event and frame. The area's own Native setting wins over the app's, so one menu can stay drawn while the others are native (kit.NativeOff).
 
-A native menu shows each item's Label, Shortcut (as its accelerator: text only), Disabled state and separators; checkbox items are check items and the items of a radio group check items with the chosen one checked. Icons, the destructive Variant, Inset, KeepOpen (the OS's menu always closes), Class, ContentClass and the check and radio icons are not shown, a label becomes a disabled item, and a group's items appear without it. Choosing an item does what it does in the drawn menu (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While a native menu is up the drawn one does not open, and Open and OnOpenChange are not involved: the OS owns the menu and reports only the choice.
+A native menu shows each item's Label, Shortcut (as its accelerator: text only), Disabled state and separators; checkbox items are check items and the items of a radio group check items with the chosen one checked. Icons, the destructive Variant, Inset, KeepOpen (the OS's menu always closes), Class, ContentClass and the check and radio icons are not shown, a label becomes a disabled item, and a group's items appear without it. Choosing an item does what it does in the drawn menu (OnSelect, OnCheckedChange, OnValueChange and the menu's OnSelect). While a native menu is up the drawn one does not open, and BindOpen, Open and OnOpenChange are not involved: the OS owns the menu and reports only the choice.
 
 **Example**
 
@@ -1909,6 +1925,9 @@ type DatePicker struct {
     Align string
     // KeepOpen leaves the popover open after a date is chosen.
     KeepOpen bool
+    // BindOpen is the open state of the popover and its change in one, in
+    // place of Open and OnOpenChange, as Bind is for the date.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled popover; nil leaves it
     // to the picker, which starts at DefaultOpen. OnOpenChange is called with
     // the next state.
@@ -2035,6 +2054,7 @@ type DateRangePicker struct {
     Icon          tela.Icon
     Align         string
     KeepOpen      bool
+    BindOpen      tela.Binding[bool]
     Open          *bool
     DefaultOpen   bool
     OnOpenChange  func(open bool)
@@ -2114,6 +2134,10 @@ type Dialog struct {
     // AriaLabel names a dialog that has no Title.
     AriaLabel string
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The dialog follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled dialog; nil leaves the
     // state to the dialog, which starts closed unless DefaultOpen is set.
     // OnOpenChange is called with the next state when the trigger, Escape,
@@ -2156,10 +2180,12 @@ kit.Dialog{
 The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). Without a Trigger the dialog is opened from your state:
 
 ```go
-kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: "Welcome"}
+open := tela.UseValue(false)
+kit.Button{Text: "Welcome", OnClick: func() { open.Set(true) }}
+kit.Dialog{BindOpen: open, Title: "Welcome"}
 ```
 
-The panel exists only while the dialog is open, so the state of what is inside it starts afresh each time. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. Close the dialog from inside with a button whose handler asks for it through OnOpenChange, or with the state you control.
+The panel exists only while the dialog is open, so the state of what is inside it starts afresh each time. BindOpen binds the open state, and opening builds the dialog and not the component that holds the Value. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. Close the dialog from inside with a button whose handler sets your state.
 
 A dialog that asks for a decision and must not close by a press outside is an [`AlertDialog`](#type-alertdialog).
 
@@ -2286,6 +2312,10 @@ type DropdownMenu[K comparable] struct {
     // dot of a radio item, SubIcon the chevron of a submenu's item.
     CheckIcon, RadioIcon, SubIcon tela.Icon
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The menu follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled menu; nil leaves it to
     // the component, which starts closed unless DefaultOpen is set.
     // OnOpenChange is called with the next state.
@@ -2322,7 +2352,7 @@ kit.DropdownMenu[string]{
 
 The items are \[MenuItem\]s: plain items with an icon, a shortcut and a destructive variant, checkbox items, radio groups, labels, separators, groups, submenus (MenuSub) and standard items with a Role.
 
-The Trigger slot is a [`Trigger`](#type-trigger) (see there): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair; the panel exists only while the menu is open. It opens on the side Placement says ("bottom" by default, "top", "left" or "right") and Align puts it along that side ("start", "center" or "end"; Radix's default is the center), 4 px away unless Offset says otherwise, and it flips and shifts to stay in the window; a menu taller than the room left scrolls.
+The Trigger slot is a [`Trigger`](#type-trigger) (see there): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. The panel exists only while the menu is open. It opens on the side Placement says ("bottom" by default, "top", "left" or "right") and Align puts it along that side ("start", "center" or "end"; Radix's default is the center), 4 px away unless Offset says otherwise, and it flips and shifts to stay in the window; a menu taller than the room left scrolls.
 
 **Example**
 
@@ -3188,6 +3218,10 @@ type MenuItem[K comparable] struct {
     // OnSelect is called when a plain item is chosen.
     OnSelect func()
 
+    // BindChecked is the state of a checkbox item and its change in one, in
+    // place of Checked and OnCheckedChange: a *tela.Value, or a field of the
+    // struct in one ([tela.Value.Field]).
+    BindChecked tela.Binding[bool]
     // Checked points to the state of a controlled checkbox item; nil leaves
     // it to the menu, which starts at DefaultChecked. OnCheckedChange is
     // called with the next state.
@@ -3195,6 +3229,10 @@ type MenuItem[K comparable] struct {
     DefaultChecked  bool
     OnCheckedChange func(checked bool)
 
+    // Bind is the chosen item of a radio group and its change in one, in
+    // place of Value and OnValueChange: it holds the Key of the chosen item,
+    // and a value that is no item's Key chooses none.
+    Bind tela.Binding[K]
     // Value points to the chosen item of a controlled radio group; nil
     // leaves it to the menu, which starts at DefaultValue (an item whose
     // Key it equals; nil: none chosen, a pointer so that the zero K can be
@@ -3275,7 +3313,17 @@ Shortcut is shown as written, with two exceptions that follow the platform of th
 
 Choosing a plain item calls its OnSelect and the menu's, and closes the menu; a checkbox item toggles and a radio item chooses, and they close the menu too (Radix's default) unless KeepOpen is set. A disabled item is skipped by the keyboard and dimmed.
 
-Checkbox items and radio groups follow the kit's value rule: Checked (a pointer to your state) with OnCheckedChange controls a checkbox item, DefaultChecked starts an uncontrolled one; Value with OnValueChange controls a radio group, DefaultValue starts one. An uncontrolled state is kept by the menu component, so it survives the menu closing and opening.
+Checkbox items and radio groups follow the kit's value rule: Checked (a pointer to your state) with OnCheckedChange controls a checkbox item, DefaultChecked starts an uncontrolled one; Value with OnValueChange controls a radio group, DefaultValue starts one. BindChecked and Bind bind one to a Value, the radio group to the Key of the chosen item:
+
+```go
+bars := tela.UseValue(true)
+theme := tela.UseValue("light")
+...
+{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", BindChecked: bars},
+{Kind: kit.MenuRadioGroup, Key: "theme", Bind: theme, Items: themes},
+```
+
+An uncontrolled state is kept by the menu component, so it survives the menu closing and opening.
 
 ### type MenuKind
 
@@ -3292,13 +3340,13 @@ const (
     // Disabled, Inset, OnSelect.
     MenuPlain MenuKind = iota
     // MenuCheckbox is an item that is on or off (DropdownMenuCheckboxItem):
-    // Key, Label, Shortcut, Disabled and Checked/DefaultChecked/
-    // OnCheckedChange.
+    // Key, Label, Shortcut, Disabled and BindChecked or
+    // Checked/DefaultChecked/OnCheckedChange.
     MenuCheckbox
     // MenuRadioGroup is a set of exclusive items (DropdownMenuRadioGroup
     // with its RadioItems): Key names the group and Items are the radio
-    // items, whose Key is their value. Value/DefaultValue/OnValueChange say
-    // which is chosen.
+    // items, whose Key is their value. Bind or Value/DefaultValue/
+    // OnValueChange say which is chosen.
     MenuRadioGroup
     // MenuLabel is a heading (DropdownMenuLabel): Label and Inset.
     MenuLabel
@@ -3411,6 +3459,12 @@ type Menubar[K comparable] struct {
     // dot of a radio item, SubIcon the chevron of a submenu's item.
     CheckIcon, RadioIcon, SubIcon tela.Icon
 
+    // BindOpen is the open menu and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). It holds the Key of the open menu and the zero
+    // value of K when none is, so no menu may have the zero value as its Key
+    // (start a constant set at iota + 1).
+    BindOpen tela.Binding[K]
     // Open points to the open menu of a controlled bar; nil leaves it to
     // the component, which starts with DefaultOpen (nil: all closed).
     // OnOpenChange is called with the menu that opens (open true) or the one
@@ -3451,13 +3505,13 @@ kit.Menubar[string]{
 }
 ```
 
-The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included: an Edit menu can mix the app's items with standard ones ({Key: "copy", Role: desktop.RoleCopy}), drawn or native. In a submenu, ArrowRight (ArrowLeft under "rtl") on an item that is not a submenu trigger moves to the next menu of the bar, as the arrows do in a menu. The keys of the menus and of the items have the same type K; an item key needs to be distinct only within its menu (its submenus included). The open menu follows the kit's value rule with Open (a pointer to the key of the open menu; a key no menu has, such as the zero K, means all closed), DefaultOpen and OnOpenChange.
+The items are the \[MenuItem\]s of [`DropdownMenu`](#type-dropdownmenu), submenus and roles included: an Edit menu can mix the app's items with standard ones ({Key: "copy", Role: desktop.RoleCopy}), drawn or native. In a submenu, ArrowRight (ArrowLeft under "rtl") on an item that is not a submenu trigger moves to the next menu of the bar, as the arrows do in a menu. The keys of the menus and of the items have the same type K; an item key needs to be distinct only within its menu (its submenus included). The open menu follows the kit's value rule with Open (a pointer to the key of the open menu; a key no menu has, such as the zero K, means all closed), DefaultOpen and OnOpenChange, or BindOpen binds it to a Value, where the zero K means all closed.
 
 ##### Native menu bar
 
 The bar is drawn in the kit's look unless Native (kit.NativeOn), or tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the OS's window menu bar: the menus are given to the window (desktop.MenuBar) and the component draws nothing where it is. A window has a native bar on Windows when it has the OS's title bar; a frameless window (kit.TitleBar draws its own), Linux, and a window of a tree with no running app have none, and there the drawn bar replaces it: the native attempt reports it after the component's first frame, so the drawn bar appears one frame later. A bar's own Native setting wins over the app's.
 
-Each menu is a top-level entry with its items, converted as a native ContextMenu's are: Label, Shortcut (shown as text; handle the keys yourself), Disabled, separators, check items for checkbox and radio items, the OS's submenus and the roles of role items; icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the classes of the bar, buttons and panels, and the check and radio icons are not shown, a label becomes a disabled item and a group appears without it. Choosing an item does what it does in the drawn menu. Open, DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a native one and none of them is called, and the keyboard navigation is the OS's.
+Each menu is a top-level entry with its items, converted as a native ContextMenu's are: Label, Shortcut (shown as text; handle the keys yourself), Disabled, separators, check items for checkbox and radio items, the OS's submenus and the roles of role items; icons, the destructive Variant, Inset, KeepOpen, Class, Direction, the classes of the bar, buttons and panels, and the check and radio icons are not shown, a label becomes a disabled item and a group appears without it. Choosing an item does what it does in the drawn menu. BindOpen, Open, DefaultOpen and OnOpenChange belong to the drawn bar: the OS owns a native one and none of them is read or called, and the keyboard navigation is the OS's.
 
 ##### The app's menu bar
 
@@ -3624,6 +3678,10 @@ type Popover struct {
     // "Dimensions" dialog.
     AriaLabel string
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The popover follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled popover; nil leaves the
     // state to the popover, which starts closed unless DefaultOpen is set.
     // OnOpenChange is called with the next state when the trigger, Escape or
@@ -3654,7 +3712,7 @@ kit.Popover{
 }
 ```
 
-The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). The panel is placed with Floating UI's algorithm: it flips to the other side when there is no room and shifts to stay in the window. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair; the panel exists only while it is open.
+The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). The panel is placed with Floating UI's algorithm: it flips to the other side when there is no room and shifts to stay in the window. BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. The panel exists only while it is open.
 
 **Example**
 
@@ -4103,6 +4161,9 @@ type Select[K comparable] struct {
     // OnValueChange is called with the key of the option the user chose. For
     // a controlled Select it is how the change is asked for.
     OnValueChange func(K)
+    // BindOpen is the open state of the list and its change in one, in place
+    // of Open and OnOpenChange, as Bind is for the value.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled list; nil leaves it to
     // the component, which starts at DefaultOpen. OnOpenChange is called with
     // the next state.
@@ -6079,6 +6140,10 @@ type Tooltip struct {
     // Disabled keeps the tooltip from opening.
     Disabled bool
 
+    // BindOpen is the open state and its change in one, in place of Open and
+    // OnOpenChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The tooltip follows it, whoever changes it.
+    BindOpen tela.Binding[bool]
     // Open points to the open state of a controlled tooltip; nil leaves the
     // state to the tooltip, which starts closed unless DefaultOpen is set.
     Open         *bool
@@ -6106,7 +6171,7 @@ kit.Tooltip{
 
 The Trigger slot is a [`Trigger`](#type-trigger). The tooltips of a window are a group, as in shadcn's TooltipProvider and React Aria: only one is open, and once one has opened, moving to another trigger shows its tooltip at once, whatever its Delay; there is nothing to wrap them in.
 
-A tooltip is for elements that already have a name and a tab stop; it should hold text, never controls. The tooltip exists only while it is open. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
+A tooltip is for elements that already have a name and a tab stop; it should hold text, never controls. The tooltip exists only while it is open. BindOpen binds the open state to a Value; Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
 
 **Example**
 

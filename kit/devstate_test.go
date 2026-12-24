@@ -143,6 +143,27 @@ func TestDevStateKeepsMenuCheckboxes(t *testing.T) {
 	app.Expect(telatest.ByRole("menuitemcheckbox", "Status bar"), telatest.Checked(false))
 }
 
+// What binds a Value of the app is kept with it.
+func TestDevStateKeepsBindOpen(t *testing.T) {
+	root := devPage(tela.C(func() tela.Node {
+		open, bars := tela.UseValue(false), tela.UseValue(false)
+		return h.Div(
+			kit.Dialog{BindOpen: open, Trigger: kit.Button{Text: "Edit"}, Title: "Profile",
+				Children: kit.DropdownMenu[string]{Trigger: kit.Button{Text: "View"}, Items: []kit.MenuItem[string]{
+					{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", BindChecked: bars},
+				}}})
+	}))
+	app := telatest.Mount(t, root, telatest.Theme(kit.Theme()))
+	bars := telatest.ByRole("menuitemcheckbox", "Status bar")
+	app.Click(telatest.ByRole("button", "Edit"))
+	app.Click(telatest.ByRole("button", "View"))
+	app.Click(bars)
+	app = devReload(t, app, root, telatest.Theme(kit.Theme()))
+	app.ExpectCount(telatest.ByRole("dialog", "Profile"), 1)
+	app.Click(telatest.ByRole("button", "View"))
+	app.Expect(bars, telatest.Checked(true))
+}
+
 func TestDevStateKeepsCalendarDate(t *testing.T) {
 	root := devPage(kit.Calendar{Today: calToday, AriaLabel: "Birthday"})
 	opts := []telatest.Option{telatest.Size(800, 460), telatest.Theme(kit.Theme())}

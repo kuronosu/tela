@@ -486,8 +486,9 @@ type ColorInput struct {
 	Placement, Align string
 	Offset           float32
 
-	// Open points to the open state of a controlled panel, as a
-	// [Popover]'s does.
+	// BindOpen, Open, DefaultOpen and OnOpenChange are the open state of the
+	// panel, as a [Popover]'s are.
+	BindOpen     tela.Binding[bool]
 	Open         *bool
 	DefaultOpen  bool
 	OnOpenChange func(open bool)
@@ -560,7 +561,8 @@ func (c ColorInput) Build() tela.Node {
 	}
 	return Popover{
 		Trigger: trig, Placement: c.Placement, Align: orStr(c.Align, "start"), Offset: c.Offset,
-		Open: c.Open, DefaultOpen: c.DefaultOpen, OnOpenChange: c.OnOpenChange, Disabled: c.Disabled,
+		BindOpen: c.BindOpen, Open: c.Open, DefaultOpen: c.DefaultOpen, OnOpenChange: c.OnOpenChange, Disabled: c.Disabled,
+		owner:     "ColorInput",
 		AriaLabel: orStr(label, f.Label("tela.color.picker")), Class: c.PopoverClass,
 		Children: colorPanel{p: p, parts: parts},
 	}

@@ -90,8 +90,9 @@ func init() {
 // OnAction and OnCancel say which was chosen. Escape closes it as Cancel
 // does, without calling OnCancel.
 //
-// The Trigger slot is a [Trigger]. Open, DefaultOpen and OnOpenChange are
-// the usual controlled and uncontrolled pair.
+// The Trigger slot is a [Trigger]. BindOpen binds the open state to a Value;
+// Open, DefaultOpen and OnOpenChange are the usual controlled and
+// uncontrolled pair.
 type AlertDialog struct {
 	// Trigger is the element that opens the dialog; nil for a dialog
 	// opened only by its state.
@@ -117,6 +118,10 @@ type AlertDialog struct {
 	// equal columns and centered text.
 	Size Size
 
+	// BindOpen is the open state and its change in one, in place of Open and
+	// OnOpenChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The dialog follows it, whoever changes it.
+	BindOpen tela.Binding[bool]
 	// Open points to the open state of a controlled dialog; nil leaves the
 	// state to the dialog, which starts closed unless DefaultOpen is set.
 	Open         *bool
@@ -164,6 +169,7 @@ func (a AlertDialog) triggerBusy() bool { return isBusy(a.Trigger) }
 
 // Build returns the trigger and the dialog's portal.
 func (a AlertDialog) Build() tela.Node {
+	a.Open, a.OnOpenChange = openState("AlertDialog", a.BindOpen, a.Open, a.OnOpenChange, a.Disabled)
 	s := &UseStyle().AlertDialog
 	slot := useTriggerSlot()
 	trig := aria.UseOverlayTrigger(aria.OverlayTriggerOptions{

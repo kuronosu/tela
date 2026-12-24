@@ -163,13 +163,13 @@ type toneButton struct {
 
 func (t toneButton) Build() tela.Node {
 	s := t.Stage
-	open, setOpen := tela.UseState(false)
+	open := tela.UseValue(false)
 	now := s.tone.Get()
 	s.picked.Get() // build again when the selection changes
 	if on := s.selected(); len(on) > 0 {
 		now = on[len(on)-1].Tone // of the item on top, when they differ
 	}
-	return kit.Popover{Open: &open, OnOpenChange: setOpen.Set, Placement: "top", Offset: 10, AriaLabel: "Tone", Class: "w-auto border-2 p-2",
+	return kit.Popover{BindOpen: open, Placement: "top", Offset: 10, AriaLabel: "Tone", Class: "w-auto border-2 p-2",
 		Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
 			return Button(p, AriaLabel("Tone: "+toneNames[now]), Class("flex items-center justify-center hover:bg-accent", focus, t.Class),
 				Span(Class("size-5 border border-foreground/40", noteClass[now])))
@@ -179,7 +179,7 @@ func (t toneButton) Build() tela.Node {
 				Class("flex size-10 items-center justify-center hover:bg-accent aria-pressed:bg-accent", focus),
 				OnClick(func() {
 					s.setTone(Tone(i))
-					setOpen.Set(false)
+					open.Set(false)
 					s.chosen()
 				}),
 				Span(Class("size-7 border-3 border-current", noteClass[i], lineClass[i])))

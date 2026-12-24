@@ -257,7 +257,7 @@ type FolderMenu struct {
 }
 
 func (m FolderMenu) Build() tela.Node {
-	creating, setCreating := tela.UseState(false)
+	creating := tela.UseValue(false)
 	chosen := folderKey{Kind: keyFolder, Name: m.Folder}
 	radios := []kit.MenuItem[folderKey]{{Key: folderKey{Kind: keyFolder}, Label: "No folder"}}
 	for _, f := range m.Folders {
@@ -278,20 +278,20 @@ func (m FolderMenu) Build() tela.Node {
 					Value: &chosen, OnValueChange: func(k folderKey) { m.OnFolder(k.Name) }},
 				{Kind: kit.MenuSeparator},
 				{Key: folderKey{Kind: keyNewFolder}, Label: "New folder…", Icon: icons.FolderPlus,
-					OnSelect: func() { setCreating.Set(true) }},
+					OnSelect: func() { creating.Set(true) }},
 			},
 		},
 		kit.Dialog{
-			Open: &creating, OnOpenChange: setCreating.Set,
+			BindOpen:    creating,
 			Title:       "New folder",
 			Description: "The note moves into it.",
 			Class:       "sm:max-w-sm",
 			Children: newFolderForm{
 				OnCreate: func(name string) {
-					setCreating.Set(false)
+					creating.Set(false)
 					m.OnFolder(name)
 				},
-				OnCancel: func() { setCreating.Set(false) },
+				OnCancel: func() { creating.Set(false) },
 			},
 		},
 	)

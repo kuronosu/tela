@@ -98,7 +98,7 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 |---|---|
 | A string | `Value *string`, `DefaultValue`, `OnValueChange func(string)` |
 | On or off | `Checked *bool`, `DefaultChecked`, `OnCheckedChange func(bool)`; `Pressed` for a `Toggle` |
-| Open or closed | `Open *bool`, `DefaultOpen`, `OnOpenChange func(bool)` |
+| Open or closed | `Open *bool`, `DefaultOpen`, `OnOpenChange func(bool)`; `BindOpen` is the first and the last in one |
 | A choice among keys | `Value *K`, `DefaultValue *K`, `OnValueChange func(K)` (`new("pro")`; nil is no default, so the zero key can be a real one) |
 | Several choices | `aria.Selection[K]`: `Selected`, `DefaultSelected`, `OnSelectionChange` |
 | A number, a date, a color | `Value *float64`, `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) |
@@ -139,6 +139,40 @@ The function returns the address of a field of the struct it gets, a nested one 
 What a slice, a map or a pointer leads to belongs to the value on show and panics:
 change it with `Update`, on a copy. A type of your own with `Get` and `Set` is a
 `Binding` too, such as one that shows a number as text.
+
+### BindOpen and BindChecked
+
+What opens and closes has `BindOpen`, in place of `Open` and `OnOpenChange`:
+`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, `DropdownMenu`, `ContextMenu`,
+`Menubar`, `Select`, `DatePicker`, `DateRangePicker` and `ColorInput`. The app
+opens or closes it by setting the value, and opening builds the component and not
+the one that holds the `Value`:
+
+```go
+open := tela.UseValue(false)
+
+kit.Button{Text: "Welcome", OnClick: func() { open.Set(true) }}
+kit.Dialog{BindOpen: open, Title: "Welcome"}
+```
+
+A `Menubar` holds the `Key` of the open menu, so its `BindOpen` is a binding of
+that type, with the zero value when none is open. No menu may have the zero value
+as its `Key`.
+
+In a menu, a checkbox item takes `BindChecked` and a radio group takes `Bind`,
+which holds the `Key` of the chosen item:
+
+```go
+bars := tela.UseValue(true)
+theme := tela.UseValue("light")
+
+[]kit.MenuItem[string]{
+	{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", BindChecked: bars},
+	{Kind: kit.MenuRadioGroup, Key: "theme", Bind: theme, Items: []kit.MenuItem[string]{
+		{Key: "light", Label: "Light"}, {Key: "dark", Label: "Dark"},
+	}},
+}
+```
 
 ## Overlays and trigger slots
 

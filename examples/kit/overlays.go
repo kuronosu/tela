@@ -14,7 +14,7 @@ import (
 // with tr: English here, Spanish and Arabic in the catalogs.
 
 func dialogPage() tela.Node {
-	open, setOpen := tela.UseState(false)
+	open := tela.UseValue(false)
 	external, setExternal := tela.UseState(false)
 	saved, setSaved := tela.UseState(false)
 	toast := kit.UseToast()
@@ -25,8 +25,8 @@ func dialogPage() tela.Node {
 				Trigger:     kit.Button{Variant: kit.Outline, Text: tr("dialog.editProfile", "Edit profile")},
 				Title:       tr("dialog.editProfile", "Edit profile"),
 				Description: tr("dialog.editProfileText", "Make changes to your profile here. Click save when you're done."),
-				Open:        &open, OnOpenChange: setOpen.Set,
-				Class: "sm:max-w-[425px]",
+				BindOpen:    open,
+				Class:       "sm:max-w-[425px]",
 				Children: Div(Class("flex flex-col gap-4"),
 					kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Label: tr("dialog.name", "Name"), Class: "items-center gap-4", LabelClass: "w-20 justify-end",
 						Children: kit.Input{DefaultValue: "Mei Tanaka"}},
@@ -34,7 +34,7 @@ func dialogPage() tela.Node {
 						Children: kit.Input{DefaultValue: "@mei", Props: Dir("ltr")}},
 				),
 				Footer: kit.Button{OnClick: func() {
-					setOpen.Set(false)
+					open.Set(false)
 					setSaved.Set(true)
 					toast.Success(tr("dialog.saved", "Profile saved"), kit.ToastDescription(tr("dialog.live", "Your changes are live.")))
 				}, Text: tr("dialog.saveChanges", "Save changes")},

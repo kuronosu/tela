@@ -70,7 +70,7 @@ func useTextField(p textFieldProps) []tela.Child {
 	useFormControl(p.bind)
 	whole, _ := p.bind.(*tela.Value[string])
 	if whole == nil || p.value != nil {
-		p.value, p.onChange = bound(p.control, p.bind, p.value, p.onChange)
+		p.value, p.onChange = bound(p.control, "Bind", p.bind, p.value, p.onChange)
 	}
 	switch {
 	case whole != nil:
@@ -122,14 +122,14 @@ func useTextField(p textFieldProps) []tela.Child {
 }
 
 // bound returns the value and the change handler of a control: those of its
-// Bind when it has one, else its own. The build that calls it follows the
-// binding.
-func bound[T any](name string, b tela.Binding[T], value *T, on func(T)) (*T, func(T)) {
+// binding, the field named bind ("Bind", "BindOpen"), when it has one, else
+// its own. The build that calls it follows the binding.
+func bound[T any](name, bind string, b tela.Binding[T], value *T, on func(T)) (*T, func(T)) {
 	if b == nil {
 		return value, on
 	}
 	if value != nil {
-		panic("kit: " + name + " has a Bind and a value of its own: give it one of them (Bind is the value and its change)")
+		panic("kit: " + name + " has a " + bind + " and a value of its own: give it one of them (" + bind + " is the value and its change)")
 	}
 	v := b.Get()
 	return &v, func(x T) {
@@ -140,16 +140,30 @@ func bound[T any](name string, b tela.Binding[T], value *T, on func(T)) (*T, fun
 	}
 }
 
-// useControl is bound for a control whose value is the field named field. In dev
-// mode it also warns when the user changes a value that nothing stores,
-// unless the caller knows better (quiet: it is disabled, or another of its
-// handlers stores it). It is a hook. The text fields leave that to the engine.
-func useControl[T any](name, field string, b tela.Binding[T], value *T, on func(T), quiet bool) (*T, func(T)) {
-	useFormControl(b)
-	value, on = bound(name, b, value, on)
+// controlled is bound for a value that the fields named field and
+// "On"+field+"Change" also give. In dev mode it warns too when the user
+// changes a value that nothing stores, unless the caller knows better (quiet:
+// it is disabled, or another of its handlers stores it). It is for the build
+// of a control.
+func controlled[T any](name, bind, field string, b tela.Binding[T], value *T, on func(T), quiet bool) (*T, func(T)) {
+	value, on = bound(name, bind, b, value, on)
 	if value == nil || on != nil || quiet || !devMode() {
 		return value, on
 	}
-	warn := core.FrozenValue("kit."+name, field, "On"+field+"Change")
+	warn := core.FrozenValue("kit."+name, field, "On"+field+"Change", bind)
 	return value, func(T) { warn() }
+}
+
+// useControl is controlled for a control with a Bind, which may be in a
+// form. It is a hook. The text fields leave the warning to the engine.
+func useControl[T any](name, field string, b tela.Binding[T], value *T, on func(T), quiet bool) (*T, func(T)) {
+	useFormControl(b)
+	return controlled(name, "Bind", field, b, value, on, quiet)
+}
+
+// openState is controlled for what opens and closes: BindOpen, or Open and
+// OnOpenChange. The component that calls it is the one that builds when the
+// binding changes.
+func openState(name string, b tela.Binding[bool], open *bool, on func(bool), disabled bool) (*bool, func(bool)) {
+	return controlled(name, "BindOpen", "Open", b, open, on, disabled)
 }
