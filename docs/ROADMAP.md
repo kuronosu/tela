@@ -104,7 +104,7 @@ Not planned; the owner can reopen any of them.
 
 `https://telaui.dev` shows the docs of the latest release tag. Only tags deploy it: a release tag `v*`, or `site-YYYY-MM-DD` for a change to the site between releases.
 
-- [ ] Before a release: the comparison table (`site/src/data/compare.json`) is dated 2026-10-31; check its cells again against `compare-sources.md` when a compared project ships a major version (Wails v3 did, with an MCP server)
+- [ ] Before a release: the comparison table (`site/src/data/compare.json`, of 2026-12-24) checked again against `compare-sources.md`. Wails' FluidUI (a UI in Go drawn on the GPU, experimental since v3.2.0) is the one to watch
 - [ ] Decide when the GitHub wiki retires (until then both are published from `docs/wiki`). The reference pages still say "start at the wiki home", and on the site their contents list "Overview" twice (Starlight's page top and the package overview)
 
 ## Road to v1.0
