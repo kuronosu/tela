@@ -158,7 +158,8 @@ func TestUIAProperties(t *testing.T) {
 		{uiaAriaRolePropertyID, uiaS("heading")},
 		{uiaAriaPropertiesPropertyID, uiaS("level=2;posinset=2;required=true;setsize=5")},
 		{uiaIsPasswordPropertyID, uiaB(false)},
-		{uiaClassNamePropertyID, uiaVal{}},
+		{uiaClassNamePropertyID, uiaS("Tela.heading")},
+		{uiaAutomationIDPropertyID, uiaVal{}},
 	} {
 		if got := uiaProperty(s, n, c.id); got != c.want {
 			t.Errorf("property %d = %+v, want %+v", c.id, got, c.want)

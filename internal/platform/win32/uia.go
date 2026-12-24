@@ -10,6 +10,7 @@
 package win32
 
 import (
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -89,8 +90,10 @@ const (
 	uiaAutomationIDPropertyID            = 30011
 	uiaClassNamePropertyID               = 30012
 	uiaHelpTextPropertyID                = 30013
+	uiaCulturePropertyID                 = 30015
 	uiaIsControlElementPropertyID        = 30016
 	uiaIsContentElementPropertyID        = 30017
+	uiaLabeledByPropertyID               = 30018
 	uiaIsPasswordPropertyID              = 30019
 	uiaNativeWindowHandlePropertyID      = 30020
 	uiaIsOffscreenPropertyID             = 30022
@@ -107,6 +110,7 @@ const (
 	uiaAriaPropertiesPropertyID          = 30102
 	uiaIsDataValidForFormPropertyID      = 30103
 	uiaControllerForPropertyID           = 30104
+	uiaDescribedByPropertyID             = 30105
 	uiaLiveSettingPropertyID             = 30135
 	uiaPositionInSetPropertyID           = 30152
 	uiaSizeOfSetPropertyID               = 30153
@@ -440,10 +444,31 @@ func uiaHasRangeValue(n *platform.AccessNode) bool {
 	return n.Kind == platform.AccessElement && n.Range.HasNow
 }
 
-// uiaRangeReadOnly returns RangeValue.IsReadOnly: the node cannot step.
+// uiaRangeReadOnly returns RangeValue.IsReadOnly: the node takes no number
+// nor steps.
 func uiaRangeReadOnly(n *platform.AccessNode) bool {
 	return n.Has(platform.AccessDisabled) || n.Has(platform.AccessReadOnly) ||
-		!(n.Actions.Has(platform.AccessActionIncrement) || n.Actions.Has(platform.AccessActionDecrement))
+		n.Actions&platform.AccessActionsOf(platform.AccessActionSetNumber, platform.AccessActionIncrement, platform.AccessActionDecrement) == 0
+}
+
+// uiaSetNumber returns the action that sets the value of a range widget to
+// v (ok false when v is out of its range): the number when it takes one,
+// else a step toward it, as one arrow key, none when it is there. A client
+// that wants more steps calls again.
+func uiaSetNumber(n *platform.AccessNode, v float64) (e platform.AccessActionEvent, ok bool) {
+	r := n.Range
+	if (r.HasMin && v < r.Min) || (r.HasMax && v > r.Max) || v != v || math.IsInf(v, 0) {
+		return e, false
+	}
+	switch {
+	case n.Actions.Has(platform.AccessActionSetNumber):
+		e = platform.AccessActionEvent{Action: platform.AccessActionSetNumber, Number: v}
+	case v > r.Now:
+		e.Action = platform.AccessActionIncrement
+	case v < r.Now:
+		e.Action = platform.AccessActionDecrement
+	}
+	return e, true
 }
 
 // uiaHasExpandCollapse reports whether n gets the ExpandCollapse pattern:
@@ -552,7 +577,10 @@ func uiaName(n *platform.AccessNode) string {
 // uiaProperty returns the value of property id of node n in snapshot s
 // (whose root's bounds are the window's content). It covers the
 // properties that need no COM objects or window: the providers add the
-// rest (ControllerFor, the root's name).
+// rest (ControllerFor, LabeledBy, DescribedBy, the root's name).
+//
+// There is no AutomationId: it must be the same in every run of the app,
+// and the tree has only the IDs of this one.
 func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 	switch id {
 	case uiaControlTypePropertyID:
@@ -584,6 +612,10 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 		return uiaB(true)
 	case uiaFrameworkIDPropertyID:
 		return uiaS(uiaFrameworkID)
+	case uiaClassNamePropertyID:
+		return uiaS(uiaClassName(n))
+	case uiaCulturePropertyID:
+		return uiaCulture(s.tree.Language(n.ID))
 	case uiaAriaRolePropertyID:
 		if n.Kind == platform.AccessElement {
 			return uiaS(n.Role)
@@ -658,6 +690,65 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 		}
 	}
 	return uiaVal{}
+}
+
+// uiaClassName returns the ClassName of n, for the locators of test tools:
+// the framework and the role ("Tela.button"), no name that a screen reader
+// knows as another framework's class.
+func uiaClassName(n *platform.AccessNode) string {
+	if n.Kind == platform.AccessElement {
+		return uiaFrameworkID + "." + n.Role
+	}
+	return uiaFrameworkID + "." + n.Kind.String()
+}
+
+// shown returns the exposed node that stands for id in a relation: itself,
+// or the first one inside a node that is ignored (the text of a label
+// without a role); 0 when the tree exposes none.
+func (s *uiaSnapshot) shown(id platform.AccessID) platform.AccessID {
+	if s.exposed(id) {
+		return id
+	}
+	n, ok := s.tree.Node(id)
+	if !ok || !n.Ignored() {
+		return 0
+	}
+	for _, c := range n.Children {
+		if e := s.shown(c); e != 0 {
+			return e
+		}
+	}
+	return 0
+}
+
+// labeledBy returns the node of LabeledBy, which is one: the first label
+// that is exposed; 0 without one.
+func (s *uiaSnapshot) labeledBy(n *platform.AccessNode) platform.AccessID {
+	for _, id := range n.LabelledBy {
+		if e := s.shown(id); e != 0 && e != n.ID {
+			return e
+		}
+	}
+	return 0
+}
+
+// describedBy returns the nodes of DescribedBy: the description and, while
+// n is invalid, the error message (Core-AAM).
+func (s *uiaSnapshot) describedBy(n *platform.AccessNode) []platform.AccessID {
+	ids := []platform.AccessID{n.DescribedBy, 0}
+	if n.Has(platform.AccessInvalid) {
+		ids[1] = n.ErrorMessage
+	}
+	var out []platform.AccessID
+	for _, id := range ids {
+		if id == 0 {
+			continue
+		}
+		if e := s.shown(id); e != 0 && e != n.ID && !slices.Contains(out, e) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // uiaAcceleratorKey converts aria-keyshortcuts ("Control+S Meta+S") to

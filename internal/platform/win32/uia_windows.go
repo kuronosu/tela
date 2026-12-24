@@ -875,17 +875,29 @@ func uiaGetPropertyValue(this, id, ret uintptr) (hr uintptr) {
 	pid := int32(id)
 	if u.root {
 		// The host provider describes the window; the root adds only
-		// the framework.
-		if pid == uiaFrameworkIDPropertyID {
+		// the framework and the language of the texts.
+		switch {
+		case pid == uiaFrameworkIDPropertyID:
 			v.set(uiaS(uiaFrameworkID))
+		case pid == uiaCulturePropertyID && n != nil:
+			v.set(uiaCulture(n.Language))
 		}
 		return sOK
 	}
-	if pid == uiaControllerForPropertyID {
-		if n.Controls != 0 {
-			if c := u.b.provider(n.Controls); c != nil {
-				v.vt, v.val = vtArray|vtUnknown, safeArrayProviders([]*uiaNode{c})
-			}
+	switch pid {
+	case uiaControllerForPropertyID:
+		if s.exposed(n.Controls) {
+			v.vt, v.val = vtArray|vtUnknown, u.b.providerArray([]platform.AccessID{n.Controls})
+		}
+		return sOK
+	case uiaDescribedByPropertyID:
+		if ids := s.describedBy(n); ids != nil {
+			v.vt, v.val = vtArray|vtUnknown, u.b.providerArray(ids)
+		}
+		return sOK
+	case uiaLabeledByPropertyID:
+		if l := u.b.provider(s.labeledBy(n)); l != nil {
+			v.vt, v.val = vtUnknown, l.srv.iface(uiaIfSimple) // with l's reference
 		}
 		return sOK
 	}
@@ -1086,26 +1098,21 @@ func uiaValueIsReadOnly(this, ret uintptr) (hr uintptr) {
 }
 
 // IRangeValueProvider::SetValue (the argument arrives through
-// uiacall_windows_*.go). The tree has no settable number, only steps: the
-// value moves one increment or decrement toward v, as one arrow key
-// would; a client that wants more calls again (the next update has the
-// new value).
+// uiacall_windows_*.go).
 func uiaRangeValueSetValue(this uintptr, v float64) (hr uintptr) {
 	defer uiaRecover(&hr)
 	u, _, n, hr := resolveFor(this, uiaRangeValuePatternID)
 	if hr != sOK {
 		return hr
 	}
-	if (n.Range.HasMin && v < n.Range.Min) || (n.Range.HasMax && v > n.Range.Max) || v != v {
-		return eInvalidArg
-	}
+	e, ok := uiaSetNumber(n, v)
 	switch {
-	case v > n.Range.Now:
-		return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionIncrement})
-	case v < n.Range.Now:
-		return u.act(n, platform.AccessActionEvent{Action: platform.AccessActionDecrement})
+	case !ok:
+		return eInvalidArg
+	case e.Action == 0:
+		return sOK
 	}
-	return sOK
+	return u.act(n, e)
 }
 
 // uiaRangeGet returns an IRangeValueProvider getter of a double.

@@ -610,6 +610,55 @@ func TestUIATextThroughVtables(t *testing.T) {
 	comObject(*caret).release()
 }
 
+func TestUIARelationsThroughVtables(t *testing.T) {
+	el := platform.AccessElement
+	b := newTestBridge(t, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Language: "en-US", Children: []platform.AccessID{2}},
+		{ID: 2, Kind: el, Role: "dialog", States: platform.AccessModal, Children: []platform.AccessID{3, 4, 5, 6}},
+		{ID: 3, Kind: el, Role: "heading", Name: "Volume"}, {ID: 4, Kind: el, Role: "paragraph"}, {ID: 5, Kind: el, Role: "alert"},
+		{ID: 6, Kind: el, Role: "slider", Language: "es", LabelledBy: []platform.AccessID{3}, DescribedBy: 4, ErrorMessage: 5, States: platform.AccessInvalid,
+			Range:   platform.AccessRange{Now: 50, Max: 100, HasNow: true, HasMin: true, HasMax: true},
+			Actions: platform.AccessActionsOf(platform.AccessActionSetNumber, platform.AccessActionIncrement)},
+	}})
+	slider, dialog, root := element(t, b, 6), element(t, b, 2), b.root.srv.iface(uiaIfSimple)
+	defer comObject(slider).release()
+	defer comObject(dialog).release()
+	v := new(variant)
+	uiaCall(slider, 5, uiaLabeledByPropertyID, uintptr(unsafe.Pointer(v)))
+	if v.vt != vtUnknown || uiaNodeOf(v.val) == nil || uiaNodeOf(v.val).id != 3 {
+		t.Errorf("LabeledBy %+v", v)
+	}
+	v.clear()
+	uiaCall(slider, 5, uiaDescribedByPropertyID, uintptr(unsafe.Pointer(v)))
+	if v.vt != vtUnknown|vtArray {
+		t.Errorf("DescribedBy has the type %#x", v.vt)
+	} else if got := idsOf(v.val); !slices.Equal(got, []platform.AccessID{4, 5}) {
+		t.Errorf("DescribedBy %v", got)
+	}
+	if got := prop(t, dialog, uiaLabeledByPropertyID); got != nil {
+		t.Errorf("a dialog without a label: LabeledBy %v", got)
+	}
+	for p, want := range map[uintptr]any{slider: int32(0x0C0A), dialog: int32(0x0409), root: int32(0x0409)} {
+		if got := prop(t, p, uiaCulturePropertyID); got != want {
+			t.Errorf("Culture %v, want %v", got, want)
+		}
+	}
+	if got := prop(t, slider, uiaClassNamePropertyID); got != "Tela.slider" {
+		t.Errorf("ClassName %v", got)
+	}
+	// SetValue through the double-argument thunk.
+	rv := pattern(t, slider, uiaRangeValuePatternID)
+	defer comObject(rv).release()
+	if runtime.GOARCH != "386" {
+		if hr := uiaCall(rv, 3, uintptr(math.Float64bits(72.5))); hr != sOK {
+			t.Errorf("SetValue = %#x", hr)
+		}
+		if got := b.takeActions(); !slices.Equal(got, []platform.AccessActionEvent{{Node: 6, Action: platform.AccessActionSetNumber, Number: 72.5}}) {
+			t.Errorf("SetValue queued %+v", got)
+		}
+	}
+}
+
 func TestLocaleID(t *testing.T) {
 	for tag, want := range map[string]int32{"en-US": 0x0409, "es": 0x0C0A, "ja": 0x0411, "es-CO": 0x240A, "": 0, "qqx": 0} {
 		if got := localeID(tag); got != want {
