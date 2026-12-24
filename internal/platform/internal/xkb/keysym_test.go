@@ -74,10 +74,30 @@ func TestKeysymsAgainstLibxkbcommon(t *testing.T) {
 			check(Keysym(v), want{0, v, v})
 		}
 	}
-	for _, n := range keysymNames {
-		if _, ok := known[n.sym]; !ok {
-			check(n.sym, want{0, uint32(n.sym), uint32(n.sym)})
+	for _, ks := range keysymValues {
+		if _, ok := known[ks]; !ok {
+			check(ks, want{0, uint32(ks), uint32(ks)})
 		}
+	}
+}
+
+// Every name of the table gives its keysym, and a keysym its first name.
+func TestKeysymTable(t *testing.T) {
+	aliases := 0
+	for i, want := range keysymValues {
+		name := nameAt(i)
+		if ks, ok := KeysymFromName(name); !ok || ks != want {
+			t.Errorf("KeysymFromName(%q) = %#x, %v; want %#x", name, uint32(ks), ok, uint32(want))
+		}
+		if i > 0 && keysymValues[i-1] == want {
+			aliases++
+		} else if want.String() != name {
+			t.Errorf("Keysym(%#x) = %q, want %q", uint32(want), want, name)
+		}
+	}
+	if len(nameMap()) != len(keysymValues) || int(keysymEnds[len(keysymEnds)-1]) != len(keysymNames) || aliases == 0 {
+		t.Errorf("%d names, %d entries, %d aliases, the text has %d bytes and ends at %d",
+			len(nameMap()), len(keysymValues), aliases, len(keysymNames), keysymEnds[len(keysymEnds)-1])
 	}
 }
 

@@ -116,15 +116,9 @@ func main() {
 		log.Fatal("copyright notice not found in the header")
 	}
 
-	// Canonical names: the first name listed for each value.
-	canonical := map[uint32]string{}
-	for _, n := range names {
-		if _, ok := canonical[n.sym]; !ok {
-			canonical[n.sym] = n.name
-		}
-	}
-	byName := append([]name(nil), names...)
-	sort.SliceStable(byName, func(i, j int) bool { return byName[i].name < byName[j].name })
+	// By value, and the names of one value in the header's order: the first is
+	// the canonical one.
+	sort.SliceStable(names, func(i, j int) bool { return names[i].sym < names[j].sym })
 	sort.Slice(ucsOrder, func(i, j int) bool { return ucsOrder[i] < ucsOrder[j] })
 
 	var b bytes.Buffer
@@ -136,24 +130,31 @@ func main() {
 		fmt.Fprintf(&b, "//\t%s\n", strings.TrimRight(l, " "))
 	}
 	fmt.Fprintf(&b, "\npackage xkb\n\n")
-	fmt.Fprintf(&b, "// keysymNames lists every keysym name of the header, sorted by name.\n")
-	fmt.Fprintf(&b, "var keysymNames = [...]keysymName{\n")
-	for _, n := range byName {
-		fmt.Fprintf(&b, "\t{%q, %#x},\n", n.name, n.sym)
+	fmt.Fprintf(&b, "// keysymNames is every keysym name of the header one after another, sorted by\n// keysym; the first name of a keysym is its canonical one, the others aliases.\n")
+	fmt.Fprintf(&b, "const keysymNames = \"\"")
+	var ends, values bytes.Buffer
+	line, end := "", 0
+	for i, n := range names {
+		line += n.name
+		end += len(n.name)
+		if len(line) > 90 || i == len(names)-1 {
+			fmt.Fprintf(&b, " +\n\t%q", line)
+			line = ""
+		}
+		sep := " "
+		if i%12 == 0 {
+			sep = "\n\t"
+		}
+		fmt.Fprintf(&ends, "%s%d,", sep, end)
+		fmt.Fprintf(&values, "%s%#x,", sep, n.sym)
 	}
-	fmt.Fprintf(&b, "}\n\n")
-
-	syms := make([]uint32, 0, len(canonical))
-	for s := range canonical {
-		syms = append(syms, s)
+	if end > 0xffff {
+		log.Fatal("the names do not fit uint16 offsets")
 	}
-	sort.Slice(syms, func(i, j int) bool { return syms[i] < syms[j] })
-	fmt.Fprintf(&b, "// keysymCanonical gives the canonical (first listed) name of each named\n// keysym, sorted by keysym.\n")
-	fmt.Fprintf(&b, "var keysymCanonical = [...]keysymName{\n")
-	for _, s := range syms {
-		fmt.Fprintf(&b, "\t{%q, %#x},\n", canonical[s], s)
-	}
-	fmt.Fprintf(&b, "}\n\n")
+	fmt.Fprintf(&b, "\n\n// keysymEnds are the ends of the names in keysymNames.\n")
+	fmt.Fprintf(&b, "var keysymEnds = [...]uint16{%s\n}\n\n", ends.Bytes())
+	fmt.Fprintf(&b, "// keysymValues are the keysyms of the names.\n")
+	fmt.Fprintf(&b, "var keysymValues = [len(keysymEnds)]Keysym{%s\n}\n\n", values.Bytes())
 
 	fmt.Fprintf(&b, "// legacyUCS maps the legacy keysyms (outside Latin-1, the function keys\n// and the Unicode range) to Unicode, sorted by keysym.\n")
 	fmt.Fprintf(&b, "var legacyUCS = [...][2]uint32{\n")

@@ -46,18 +46,20 @@ const (
 	keysymMax     Keysym = 0x1fffffff
 )
 
-// keysymName is an entry of the generated name tables.
-type keysymName struct {
-	name string
-	sym  Keysym
+// nameAt returns the name of keysymValues[i]. The names are one string and
+// their ends, not a table of strings, which takes 100 KB more.
+func nameAt(i int) string {
+	start := uint16(0)
+	if i > 0 {
+		start = keysymEnds[i-1]
+	}
+	return keysymNames[start:keysymEnds[i]]
 }
 
 var nameMap = sync.OnceValue(func() map[string]Keysym {
-	m := make(map[string]Keysym, len(keysymNames))
-	for _, n := range keysymNames {
-		if _, ok := m[n.name]; !ok {
-			m[n.name] = n.sym
-		}
+	m := make(map[string]Keysym, len(keysymValues))
+	for i, ks := range keysymValues {
+		m[nameAt(i)] = ks
 	}
 	return m
 })
@@ -114,9 +116,10 @@ func isHex(s string) bool {
 // String returns the keysym's canonical name, its Unicode form ("U20AC")
 // or its hexadecimal value, like xkb_keysym_get_name.
 func (ks Keysym) String() string {
-	i := sort.Search(len(keysymCanonical), func(i int) bool { return keysymCanonical[i].sym >= ks })
-	if i < len(keysymCanonical) && keysymCanonical[i].sym == ks {
-		return keysymCanonical[i].name
+	// The first name of a keysym is the canonical one.
+	i := sort.Search(len(keysymValues), func(i int) bool { return keysymValues[i] >= ks })
+	if i < len(keysymValues) && keysymValues[i] == ks {
+		return nameAt(i)
 	}
 	if ks >= unicodeMin && ks <= unicodeMax {
 		return "U" + strings.ToUpper(strconv.FormatUint(uint64(ks-unicodeOffset), 16))
