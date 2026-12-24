@@ -134,7 +134,7 @@ func main() {
 
 // headers are the Vulkan headers the bindings transcribe: the core API and
 // the surfaces of Windows (VkWin32SurfaceCreateInfoKHR, ADR-289) and
-// Android (VkAndroidSurfaceCreateInfoKHR, ADR-382).
+// Android (VkAndroidSurfaceCreateInfoKHR, ADR-383).
 var headers = []string{"vulkan_core.h", "vulkan_win32.h", "vulkan_android.h"}
 
 // systemHeaders includes the headers of the two systems. It declares the few

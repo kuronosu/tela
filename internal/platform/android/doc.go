@@ -1,4 +1,4 @@
-// Package android is the experimental backend of Android phones (ADR-378).
+// Package android is the experimental backend of Android phones (ADR-382).
 //
 // The program is a library, libapp.so, that an Activity loads. The Activity
 // (shim/dev/telaui) is the only Java there is, and it leads: it owns the
@@ -12,7 +12,7 @@
 // in a queue. The surface is the one thing both touch: Android destroys it
 // when its callback returns, so the main thread waits there for whoever draws
 // on it (surface_android.go): the CPU, or the GPU's swapchain with the build
-// tag telagpu, which build.sh sets (ADR-382).
+// tag telagpu, which build.sh sets (ADR-383).
 //
 // It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See

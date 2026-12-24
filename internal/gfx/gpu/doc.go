@@ -17,9 +17,10 @@
 // inverse transforms, gradient coefficients) is in float64 and fusion-safe
 // (ADR-041), then written as float32 relative to each instance's origin.
 //
-// A Device executes frames. The only one is Vulkan (vulkan.go, over
-// internal/vk), compiled with the build tag telagpu on Linux, Windows and
-// Android (ADR-281). Without the tag, and on other systems, Open returns
+// A Device executes frames. The one of the desktop and of Android is Vulkan
+// (vulkan.go, over internal/vk), compiled with the build tag telagpu on
+// Linux, Windows and Android (ADR-281); a browser and an iPhone have others,
+// described at the end. Without the tag, and on other systems, Open returns
 // ErrUnavailable and nothing of Vulkan or purego is linked.
 //
 // # What is drawn
@@ -174,7 +175,7 @@
 // against SwapchainOps and tested with a fake; the Vulkan side
 // (vulkan_swapchain_surface.go) runs only on Windows and Android.
 //
-// On Android (ADR-382) the surface is of the Activity's ANativeWindow and
+// On Android (ADR-383) the surface is of the Activity's ANativeWindow and
 // the swapchain has the frame's size and no transform, whatever the surface
 // says (vulkan_swapchain_android.go).
 //
@@ -411,9 +412,22 @@
 // ported to WGSL function by function (shaders/*.wgsl, embedded as they
 // are). TestLiveDevice runs the comparisons with the rasterizer in a
 // Chromium, on each GPU of the machine.
+//
+// # On a phone
+//
+// The device of a program for iOS is Metal's (metal_ios.go, over
+// internal/metal, ADR-384), with the build tag telagpu. Its shaders are the
+// SPIR-V ones translated (shaders/metal.sh writes shaders/*.metal, which are
+// checked in, embedded, and compiled by the system when the device opens);
+// TestMetalShaders fails when they are not those of the SPIR-V. Like the
+// browser's, it does not wait for the GPU: the frames of up to three
+// submissions are on their way, and an error comes after the frame it
+// spoiled. A Layer presents targets on a window's CAMetalLayer
+// (metal_layer_ios.go). The tests of the device run in an app on the phone.
 package gpu
 
 //go:generate glslangValidator --quiet -V -o shaders/quad.vert.spv shaders/quad.vert
 //go:generate glslangValidator --quiet -V -o shaders/quad.frag.spv shaders/quad.frag
 //go:generate glslangValidator --quiet -V -o shaders/filter.frag.spv shaders/filter.frag
 //go:generate glslangValidator --quiet -V -o shaders/plain.frag.spv shaders/plain.frag
+//go:generate sh shaders/metal.sh

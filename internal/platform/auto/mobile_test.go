@@ -14,7 +14,7 @@ const module = "github.com/kuronosu/tela"
 // packages as an android and an ios build see them. GOOS=android satisfies
 // the linux build tag and GOOS=ios the darwin one, so a file chosen by a
 // bare "linux" or "darwin" puts the desktop's windows, buses and drivers
-// into a phone's program (ADR-378). go/build reads the files itself: the go
+// into a phone's program (ADR-382). go/build reads the files itself: the go
 // command refuses to list an ios program without a linker.
 func TestMobileLinksNoDesktopBackend(t *testing.T) {
 	root, err := filepath.Abs("../../..")

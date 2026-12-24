@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** on the branch `experimental-mobile`, the groundwork of Mobile (below), whose ADR-378 is proposed.
+- **In progress:** on the branch `experimental-mobile`, the groundwork of Mobile (below), whose ADR-382 is proposed.
 - **Next step:** what waits for the owner, below; then the next phase, Game input.
 
 ### Waits for the owner
@@ -53,7 +53,7 @@ What an application that draws its own frames (External textures) needs from the
 
 ### Mobile (experimental)
 
-Android, then iOS ([ADR-378](adr/378-android-and-ios-experimental.md), proposed; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
+Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
 
 - [x] Go on Android's linker and libc, with callbacks and `JNI_OnLoad` in Go; Tela's rasterizer, text and `telatest` there
 - [x] Desktop backends out of android and ios builds

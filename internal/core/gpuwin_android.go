@@ -11,7 +11,7 @@ import (
 )
 
 // The frames of an Android window presented through a swapchain on the
-// surface of its Activity (ADR-382; gpuhost.go has the design). It is
+// surface of its Activity (ADR-383; gpuhost.go has the design). It is
 // gpuwin.go's with a surface that comes and goes: the window lends it, and
 // may want it back at any time (platform.AndroidSurfacePresenter).
 

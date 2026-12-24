@@ -37,6 +37,8 @@ package core
 // rasterizer draws until it comes. A browser without WebGPU, or whose
 // adapter is software, gets no line of the log unless
 // telaOptions.renderer, which is TELA_RENDERER there, asked for the GPU.
+// A phone's device opens the same way (gpuasync.go), beside the program's
+// start, because its shaders are compiled then.
 //
 // # A frame
 //
@@ -109,7 +111,7 @@ package core
 // FIFO never queues more than one present and the UI thread never waits
 // in the presentation engine.
 //
-// On Android (gpuwin_android.go, ADR-382) the same swapchain is on the
+// On Android (gpuwin_android.go, ADR-383) the same swapchain is on the
 // surface of the Activity, which the system takes away and gives again
 // (the app goes to the background): the window
 // (platform.AndroidSurfacePresenter) lends its ANativeWindow and has it
@@ -120,6 +122,12 @@ package core
 // On the canvas of a page (gpuwin_js.go, ADR-354): the window
 // (platform.CanvasPresenter) gives a canvas, and each present copies the
 // whole target to it, since a canvas keeps nothing between two frames.
+//
+// On a layer of a phone's window (gpuwin_ios.go, ADR-384): the window
+// (platform.LayerPresenter) makes a CAMetalLayer, and each present draws the
+// whole target into one of its three drawables (gpu.Layer). None free within
+// a few milliseconds, the present is owed and tried again at the next frame.
+// A Present of the window takes the layer away.
 //
 // A frame a backend asks for. A window whose frames are dmabufs is not
 // shown again by its backend alone, which asks for a frame instead
@@ -141,7 +149,8 @@ package core
 // feedback (its input mask needs the pixels) and is always read back.
 //
 // The frame runs on the UI thread and waits for the GPU: for each render,
-// each shift, and the read or the copy. What the CPU rasterizer keeps
+// each shift, and the read or the copy; the devices of a page and of a phone
+// wait only for a read. What the CPU rasterizer keeps
 // between frames (the cache of filtered backdrops, the snapshots that
 // damaged rectangles start from: ADR-200, ADR-275) is not used: the GPU
 // path resets it when it takes a tree over, and the frame a rasterizer
@@ -161,7 +170,8 @@ package core
 // asked for at once, is the CPU rasterizer's. A page stays open for days
 // and loses its device when the browser's GPU process restarts, so another
 // one is opened a second later, three times at most; not when the canvas
-// was found to show nothing (gpu.ErrUnavailable).
+// was found to show nothing (gpu.ErrUnavailable). A phone's device says what
+// went wrong when a submission ends, and is opened again the same way.
 //
 // Presenting without a copy falls back to reading back, for that window
 // and for good, with one line of the log: a buffer the display server

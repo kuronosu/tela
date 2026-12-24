@@ -21,7 +21,7 @@ import (
 // main thread waits for the end of a copy.
 //
 // A renderer borrows it for its swapchain (platform.AndroidSurfacePresenter,
-// ADR-382), whose device only the UI thread may use. So the main thread
+// ADR-383), whose device only the UI thread may use. So the main thread
 // leaves the UI thread the work of ending the swapchain and waits for it:
 // what winit, Gio and NativeActivity's glue do too. The surface is refused
 // from the moment it is wanted back, or the frame after would take it again.

@@ -130,6 +130,10 @@ type Target interface {
 	// (import.go). After ErrDeviceLost it may read them until Device.Close
 	// has returned. It returns ErrResourcesLost, having drawn nothing, when
 	// the device does not hold what the frame draws with.
+	//
+	// The devices of a browser and of a phone, which import no buffers,
+	// return before the pixels are drawn: they copied what the frame reads,
+	// and an error of the GPU loses the device later (Config.Lost).
 	Draw(f *Frame) error
 	// ReadPixels copies the pixels of the rectangles into dst, at the same
 	// coordinates. Only the pixels inside both the target and dst are

@@ -1,4 +1,4 @@
-//go:build telagpu && !js && !android
+//go:build telagpu && !js && !android && !ios
 
 package core
 

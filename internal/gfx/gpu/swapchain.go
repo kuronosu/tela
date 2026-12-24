@@ -12,7 +12,7 @@ import (
 // on Windows, a Vulkan swapchain on the window's HWND
 // (VK_KHR_win32_surface), whose images the presentation engine and DWM
 // show, and on Android one on the Activity's ANativeWindow
-// (VK_KHR_android_surface, ADR-382). This package does not know the
+// (VK_KHR_android_surface, ADR-383). This package does not know the
 // platform layer: it is given the window's handles, as plain values.
 //
 // A window's target stays the frame, drawn into, shifted and kept between
@@ -142,6 +142,9 @@ type SwapchainStats struct {
 	// the copy's wait for the GPU and the present included.
 	Pixels, Rects int
 	Time          time.Duration
+	// GPU is the time the GPU took for the last submission known to be done,
+	// 0 when the device does not say.
+	GPU time.Duration
 	// Created counts the swapchains made, Shown the frames presented,
 	// Retried and Hidden the Presents that returned SwapchainRetry and
 	// SwapchainHidden, OutOfDate the answers that made a swapchain again.

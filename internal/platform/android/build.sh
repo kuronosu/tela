@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds an APK of a Tela app, until `tela build` does (ADR-378):
+# Builds an APK of a Tela app, until `tela build` does (ADR-382):
 #
 #   internal/platform/android/build.sh ./examples/hello dev.telaui.hello Hello out.apk [arch...]
 #

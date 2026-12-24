@@ -7,7 +7,7 @@ import (
 	"unsafe"
 )
 
-// Presenting to a window (ADR-281, ADR-289, ADR-382).
+// Presenting to a window (ADR-281, ADR-289, ADR-383).
 //
 // On Windows the renderer presents through a swapchain on the window's
 // HWND, and on Android on the Activity's ANativeWindow: VK_KHR_surface

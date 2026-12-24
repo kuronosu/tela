@@ -1,7 +1,7 @@
-# ADR-382: The GPU on Android
+# ADR-383: The GPU on Android
 
 - **Date:** 2026-12-24
-- **Status:** Proposed, with ADR-378. Amends ADR-281, ADR-289 and ADR-378.
+- **Status:** Proposed, with ADR-382. Amends ADR-281, ADR-289 and ADR-382.
 
 ## Decision
 

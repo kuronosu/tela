@@ -5,7 +5,7 @@ import "image"
 // AndroidSurfacePresenter is implemented by the window of an Android
 // Activity: a renderer may present its frames through a swapchain on the
 // Activity's surface (vkCreateAndroidSurfaceKHR) instead of Present
-// (ADR-382). It is optional, like [Win32SurfacePresenter], and found by a
+// (ADR-383). It is optional, like [Win32SurfacePresenter], and found by a
 // type assertion.
 //
 // The system takes the surface away when the app leaves the screen and gives

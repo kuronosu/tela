@@ -1,4 +1,4 @@
-# ADR-378: Android and iOS, experimental
+# ADR-382: Android and iOS, experimental
 
 - **Date:** 2026-12-24
 - **Status:** Proposed. The owner asked to start on a branch; the constraint below is the owner's to change. Would amend §1's non-goals, §2, §5, §15 and "Never use cgo" of `AGENTS.md`.
