@@ -932,3 +932,51 @@ func TestLiveSettings(t *testing.T) {
 	a.expect("state.scheme", "Dark")
 	a.expect("state.reduced", "true")
 }
+
+// TestLiveUnsaved leaves a page with changes that were not saved.
+func TestLiveUnsaved(t *testing.T) {
+	a := launchApp(t, chromium.Options{}, "/")
+	a.Eval(`{ window.leaving = []; const add = window.addEventListener, drop = window.removeEventListener
+		window.addEventListener = (n, ...r) => { if (n == "beforeunload") leaving.push("on"); add.call(window, n, ...r) }
+		window.removeEventListener = (n, ...r) => { if (n == "beforeunload") leaving.push("off"); drop.call(window, n, ...r) } }`, nil)
+	// asks reports whether the browser asks when js runs, and stays.
+	asks := func(js string) bool {
+		t.Helper()
+		_ = a.Try("Runtime.evaluate", map[string]any{"expression": "window.stayed = 1; setTimeout(() => { " + js + " })"}, nil)
+		for range 40 {
+			if a.Try("Page.handleJavaScriptDialog", map[string]any{"accept": false}, nil) == nil {
+				return true
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		return false
+	}
+	typed := func(text string) {
+		t.Helper()
+		a.Click(a.at("name"))
+		a.Eval(`document.activeElement.select?.()`, nil)
+		a.Press(chromium.Letter('a'), 2, "selectAll")
+		a.Type(text)
+		a.Wait(`state.name == "`+text+`"`, 5*time.Second)
+	}
+	typed("unsaved")
+	a.Wait(`leaving.join() == "on"`, 5*time.Second)
+	if !asks("location.reload()") {
+		t.Error("a reload does not ask")
+	}
+	if asks(`history.pushState(null, "", "/elsewhere")`) {
+		t.Error("a page of the app's asks")
+	}
+	// The app opens a letter with F9, and the page stays.
+	a.Press(chromium.KeyInfo{Key: "F9", Code: "F9", VK: 120}, 0)
+	if asks("") {
+		t.Error("the link of another program asks")
+	}
+	a.Wait(`log.includes("mail <nil>")`, 5*time.Second)
+	typed("saved")
+	a.Wait(`leaving.join() == "on,off"`, 5*time.Second)
+	if asks("location.reload()") {
+		t.Error("asks with nothing unsaved")
+	}
+	a.ready()
+}

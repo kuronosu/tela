@@ -42,6 +42,7 @@ type Window struct {
 	cursor     platform.Cursor
 	regions    []platform.HitRegion
 
+	unsaved bool // the app has changes the user did not save
 	focused bool
 	held    keyboard.Held
 	ptr     pointers
@@ -56,6 +57,7 @@ type Window struct {
 var (
 	_ platform.Window          = (*Window)(nil)
 	_ platform.CanvasPresenter = (*Window)(nil)
+	_ platform.UnsavedWindow   = (*Window)(nil)
 )
 
 // windows are the backend's windows.
@@ -383,6 +385,7 @@ func (w *Window) Close() {
 		p.children = slices.DeleteFunc(p.children, func(c *Window) bool { return c == w })
 	}
 	ws := &w.b.windows
+	w.SetUnsaved(false)
 	w.b.loop.Remove(w)
 	w.ls.release()
 	w.ptr.ls.release()

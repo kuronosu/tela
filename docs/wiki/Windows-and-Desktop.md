@@ -190,6 +190,17 @@ happened. The handle of a closed window does nothing, and so does the handle in
   	}
   })
   ```
+- In a browser the user closes the tab, reloads it or goes to another page without
+  a close request, and nobody waits for the app. `tela.UseUnsavedChanges(unsaved)`
+  says that there is something to lose, and the browser asks then, in its own
+  words. Pass it what your close handler looks at:
+
+  ```go
+  tela.UseUnsavedChanges(text != saved)
+  ```
+
+  It asks only while that is true, and only a user who did something in the page.
+  On a desktop it does nothing by itself. Tests read `app.UnsavedChanges()`.
 - `tela.OpenURL("https://example.com")` opens a URL in the default application
   for its scheme (a web page, a `mailto:` address) and `tela.OpenPath(path)`
   opens a file in its default application or a folder in the file manager. Both

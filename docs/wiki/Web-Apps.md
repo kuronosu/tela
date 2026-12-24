@@ -333,6 +333,7 @@ The same screens run in both. What differs:
 | Files | The user's disk | `os` works on files kept in the browser's storage, which the user or the browser may clear; dialogs start from a click or a key ([more](Windows-and-Desktop#in-a-browser)) |
 | Secrets | `desktop.SetSecret`, the system's keychain | `ErrUnsupported`: keep them on the server |
 | Windows | Windows of the system | The page is one; other windows are boxes inside it |
+| Closing with unsaved changes | `tela.UseCloseRequest` asks | `tela.UseUnsavedChanges`: the browser asks ([more](Windows-and-Desktop#quitting-hiding-and-opening-things)) |
 | Tray, global shortcuts, native menus, start at login, file and link associations | Where the system has them | `ErrUnsupported` |
 | Fonts | The app's, then the system's | The app's and Tela's, fetched when text first needs them ([more](Fonts#in-a-browser)) |
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |

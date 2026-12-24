@@ -47,6 +47,7 @@ type Backend struct {
 	settings settings
 	clip     clipboard
 	services desktop
+	leave    leave
 	hist     *history // nil when the page keeps its address
 }
 

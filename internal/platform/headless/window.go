@@ -22,6 +22,7 @@ type Window struct {
 	// closed, frame requests, full-Present flag).
 	loop.WindowState
 	title    string
+	unsaved  bool // SetUnsaved
 	cursor   platform.Cursor
 	os       platform.Metrics // the "OS" state: latest size/scale, maybe not delivered yet
 	refresh  time.Duration    // FrameEvent.Refresh (SetRefresh)
@@ -128,6 +129,21 @@ func (w *Window) SetTitle(title string) {
 	if !w.WindowState.Closed() {
 		w.title = title
 	}
+}
+
+// SetUnsaved: see platform.UnsavedWindow.
+func (w *Window) SetUnsaved(unsaved bool) {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	w.unsaved = unsaved && !w.WindowState.Closed()
+}
+
+// Unsaved reports whether the window has changes the user did not save
+// (SetUnsaved).
+func (w *Window) Unsaved() bool {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	return w.unsaved
 }
 
 // SetCursor sets the cursor.

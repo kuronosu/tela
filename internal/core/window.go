@@ -242,6 +242,8 @@ type winView struct {
 	committed bool
 	// closers are the window's UseCloseRequest handlers (closereq.go).
 	closers []*requestListener[CloseRequestEvent]
+	// unsaved is how many components have unsaved changes (UseUnsavedChanges).
+	unsaved int
 	// fbTrimAt is the backend time at which fb, which has more room than
 	// its size needs after a resize, is trimmed to it (trimFramebuffer); 0
 	// for none.

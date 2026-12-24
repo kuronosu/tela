@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"syscall/js"
+	"time"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -42,12 +43,12 @@ func (d *desktop) OpenURI(_ platform.Window, uri string) error {
 	if err := platform.CheckURI(uri); err != nil {
 		return err
 	}
-	return openLink("OpenURI", uri, "noopener noreferrer", 0)
+	return d.b.openLink("OpenURI", uri, "noopener noreferrer", 0)
 }
 
 // openLink opens uri, which is absolute, as a click with mods held on a link
 // with the relation rel does, and never in this page.
-func openLink(method, uri, rel string, mods platform.Modifiers) error {
+func (b *Backend) openLink(method, uri, rel string, mods platform.Modifiers) error {
 	scheme, _, _ := strings.Cut(uri, ":")
 	scheme = strings.ToLower(strings.TrimSpace(scheme))
 	for _, s := range scripts {
@@ -62,6 +63,9 @@ func openLink(method, uri, rel string, mods platform.Modifiers) error {
 	a.Set("rel", rel)
 	if scheme == "http" || scheme == "https" {
 		a.Set("target", "_blank")
+	} else {
+		// The page stays, but the browser asks whether to leave it.
+		b.leave.quiet = b.Now() + time.Second
 	}
 	return try(func() {
 		if mods == 0 {

@@ -1,6 +1,10 @@
 package core
 
-import "slices"
+import (
+	"slices"
+
+	"github.com/kuronosu/tela/internal/platform"
+)
 
 // Close and quit requests inside the component tree (ADR-253): the hooks
 // UseCloseRequest and UseQuitRequest let components that hold the state
@@ -136,4 +140,29 @@ func (h *Host) quitPrevented() bool {
 	prevented := false
 	runListeners(h.tree, h.quitters, QuitRequestEvent{prevented: &prevented})
 	return prevented
+}
+
+// UseUnsavedChanges tells the system, while unsaved is true and the component
+// is mounted, that the component's window has changes the user did not save
+// (platform.UnsavedWindow, ADR-370).
+func UseUnsavedChanges(unsaved bool) {
+	w := UseWindow()
+	UseEffect(func() func() {
+		v := w.t.wv
+		if !unsaved || v == nil {
+			return nil
+		}
+		v.setUnsaved(+1)
+		return func() { v.setUnsaved(-1) }
+	}, unsaved)
+}
+
+// setUnsaved counts the components with unsaved changes, and tells the window
+// when the first comes and the last goes.
+func (v *winView) setUnsaved(n int) {
+	had := v.unsaved > 0
+	v.unsaved += n
+	if w, ok := v.win.(platform.UnsavedWindow); ok && had != (v.unsaved > 0) {
+		w.SetUnsaved(v.unsaved > 0)
+	}
 }

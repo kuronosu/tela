@@ -41,6 +41,12 @@
 		document.head.append(style);
 	}
 
+	// The program that comes has the changes: the app's question whether to leave
+	// them (internal/platform/web's leave_js.go) is not for a reload of ours.
+	// Chromium calls the listeners in the order they came, so this one is here.
+	let leaving;
+	addEventListener('beforeunload', (e) => leaving && e.stopImmediatePropagation());
+
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 	const reload = async (keep) => {
 		const next = {};
@@ -64,6 +70,7 @@
 				if (!v.picture) post('output', 'tela dev: the state is too large for the browser to keep; the app starts fresh\n');
 			}
 		}
+		leaving = true;
 		location.reload();
 	};
 

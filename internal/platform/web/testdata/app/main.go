@@ -29,6 +29,7 @@ func (f field) Build() tela.Node {
 	name := f.Name
 	text, set := tela.UseState("")
 	state(name, text)
+	tela.UseUnsavedChanges(text == "unsaved")
 	return Input(Class("h-8 w-44 border border-slate-400 px-1"), AriaLabel(name), Bind(text, set),
 		OnCompositionEnd(func(e tela.CompositionEvent) { log("composed %s", e.Data) }), Type(f.Type))
 }
@@ -130,7 +131,12 @@ func once() tela.Node {
 
 func app() tela.Node {
 	return router.Router{Children: Div(Class("flex h-full flex-col gap-3 bg-white p-3 text-sm text-slate-900"),
-		OnKeyDown(func(e tela.KeyboardEvent) { log("key %s", e.Key) }),
+		OnKeyDown(func(e tela.KeyboardEvent) {
+			log("key %s", e.Key)
+			if e.Key == "F9" {
+				log("mail %v", tela.OpenURL("mailto:ana@example.com"))
+			}
+		}),
 		tela.C(controls), tela.C(fields),
 		Div(Class("flex flex-row gap-3"), tela.C(pad), tela.C(list), tela.C(zoomed)),
 		tela.C(routes),

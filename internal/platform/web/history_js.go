@@ -133,7 +133,7 @@ func (h *history) Open(address string, mods platform.Modifiers) error {
 	if err := try(func() { uri = global.Get("URL").New(address, document.Get("baseURI")).Get("href").String() }); err != nil {
 		return fmt.Errorf("web: Open(%q): %w", address, err)
 	}
-	return openLink("Open", uri, "noopener", mods)
+	return h.b.openLink("Open", uri, "noopener", mods)
 }
 
 // Push: see platform.History.

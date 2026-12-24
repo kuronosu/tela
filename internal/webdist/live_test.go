@@ -157,3 +157,46 @@ func TestLiveOfflinePages(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveDevLeaves has the page of tela dev reload itself for a new build while
+// the program would ask whether to leave: that is for the user, not for this.
+func TestLiveDevLeaves(t *testing.T) {
+	live(t)
+	script, err := DevScript(DevConfig{Session: "s", Gen: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loads atomic.Int32
+	built := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/":
+			loads.Add(1)
+			w.Write([]byte(`<!doctype html><body>page<script>` + string(script) + `</script><script>
+				addEventListener("beforeunload", (e) => { e.preventDefault(); e.returnValue = true })</script>`))
+		case "/-/tela/events":
+			if loads.Load() == 1 {
+				select {
+				case <-built:
+				case <-r.Context().Done():
+					return
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.Write([]byte("data: {\"session\":\"s\",\"gen\":2}\n\n"))
+			}
+		}
+	}))
+	defer srv.Close()
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(srv.URL)
+	p.Click(100, 100)
+	close(built)
+	for end := time.Now().Add(5 * time.Second); loads.Load() == 1; time.Sleep(20 * time.Millisecond) {
+		if p.Try("Page.handleJavaScriptDialog", map[string]any{"accept": true}, nil) == nil {
+			t.Fatal("the reload of tela dev asks the user")
+		}
+		if time.Now().After(end) {
+			t.Fatal("the page did not reload")
+		}
+	}
+}

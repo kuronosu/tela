@@ -333,6 +333,29 @@ type QuitRequestEvent = core.QuitRequestEvent
 // [Quit], or drop the Window from the state.
 func UseCloseRequest(f func(CloseRequestEvent)) { core.UseCloseRequest(f) }
 
+// UseUnsavedChanges tells the system that the component's window has changes
+// the user did not save, while unsaved is true and the component is mounted:
+//
+//	tela.UseUnsavedChanges(text != saved)
+//	tela.UseCloseRequest(func(e tela.CloseRequestEvent) {
+//	    if text != saved {
+//	        e.PreventDefault()
+//	        askThenClose()
+//	    }
+//	})
+//
+// It is for a browser, where nobody waits for the app: [UseCloseRequest] runs
+// for the windows that Tela draws, not when the user closes the tab, reloads
+// it or goes to another page. The browser asks then, in its own words and only
+// if the user did something in the page, whether to leave. An app that says so
+// only while it is true keeps the browser from having to load it again when
+// the user comes back with the Back button. Going to another page of the app,
+// and a reload of tela dev, do not ask.
+//
+// Elsewhere it does nothing: the app asks in UseCloseRequest. Tests read it
+// with telatest's App.UnsavedChanges.
+func UseUnsavedChanges(unsaved bool) { core.UseUnsavedChanges(unsaved) }
+
 // UseQuitRequest calls f each time the user or the OS asks the app to
 // quit: on macOS Cmd+Q, the app menu's and the Dock's Quit, a logout
 // (Electron's before-quit). It is App.OnQuit inside the component tree:
