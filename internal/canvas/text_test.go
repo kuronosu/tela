@@ -299,32 +299,32 @@ func TestTextCache(t *testing.T) {
 		}
 	}
 	r.Record(f, draw(0, 200))
-	first := r.text.cur[textKey{text: label(7), family: f.Font.Family, size: 16, weight: 400, stretch: 100}]
-	if first == nil || len(r.text.cur) != 200 {
-		t.Fatalf("%d texts, label 7 %v", len(r.text.cur), first)
+	first := r.text.all[textKey{text: label(7), family: f.Font.Family, size: 16, weight: 400, stretch: 100}]
+	if first == nil || len(r.text.all) != 200 {
+		t.Fatalf("%d texts, label 7 %v", len(r.text.all), first)
 	}
 	a, _ := r.Record(f, draw(0, 200))
-	if got := r.text.cur[textKey{text: label(7), family: f.Font.Family, size: 16, weight: 400, stretch: 100}]; got != first || len(r.text.cur) != 200 {
+	if got := r.text.all[textKey{text: label(7), family: f.Font.Family, size: 16, weight: 400, stretch: 100}]; got != first || len(r.text.all) != 200 {
 		t.Error("shaped again")
 	}
 	for i := range 20 {
 		r.Record(f, draw(i*300, 300))
-		if n := len(r.text.cur) + len(r.text.old); n > 2*maxTexts {
-			t.Fatalf("%d texts kept", n)
+		if n := len(r.text.all); r.text.spare > maxSpareMem || n > 3000 {
+			t.Fatalf("%d texts kept, %d bytes more than the last draw's", n, r.text.spare)
 		}
 	}
 	long := strings.Repeat("word ", 5000)
 	for i := range 8 {
 		r.Record(f, func(c *Canvas) { c.MeasureText(long + label(i)) })
 	}
-	if n := len(r.text.cur) + len(r.text.old); n > 8 {
+	if n := len(r.text.all); n > 8 {
 		t.Errorf("%d texts beside long ones", n)
 	}
 	// Other fonts, or the same resolved anew.
 	r.Record(f, draw(0, 5))
 	f.FontsGen++
 	r.Record(f, draw(0, 1))
-	if n := len(r.text.cur) + len(r.text.old); n != 1 {
+	if n := len(r.text.all); n != 1 {
 		t.Errorf("%d texts after the fonts changed", n)
 	}
 	b, _ := r.Record(f, draw(0, 200))
@@ -333,7 +333,7 @@ func TestTextCache(t *testing.T) {
 	}
 	f.Fonts = stdfonts.NewCollection()
 	r.Record(f, draw(0, 1))
-	if n := len(r.text.cur) + len(r.text.old); n != 1 {
+	if n := len(r.text.all); n != 1 {
 		t.Errorf("%d texts with another collection", n)
 	}
 	// Without any font there are no glyphs.
@@ -430,5 +430,134 @@ func TestLabelAllocations(t *testing.T) {
 	// A run and its glyphs each.
 	if got, limit := testing.AllocsPerRun(5, func() { r.Record(f, labels) }), 2*200.0+24; got > limit {
 		t.Errorf("%g allocations for 200 labels, want at most %g", got, limit)
+	}
+}
+
+// checkTexts checks the counts of the cache of r against its texts.
+func checkTexts(t *testing.T, r *Recorder) {
+	t.Helper()
+	tc := &r.text
+	mem, spare := 0, 0
+	for _, s := range tc.all {
+		mem += s.size()
+		if s.draws == 0 {
+			spare += s.size()
+		}
+	}
+	if tc.mem != mem || tc.spare != spare || mem > maxTextMem || spare > maxSpareMem {
+		t.Errorf("%d bytes, %d spare; counted %d and %d", mem, spare, tc.mem, tc.spare)
+	}
+}
+
+// A drawing of more texts than a small cache holds shapes them once, whatever
+// other canvases draw in between, and they go with it.
+func TestTextCacheLargeDrawing(t *testing.T) {
+	type env struct {
+		Env
+		_ int
+	}
+	var r Recorder
+	frame := func() *Frame {
+		f := textFrame(400, 300, 0, 1)
+		f.Env = &env{}
+		return f
+	}
+	large, other, small := frame(), frame(), frame()
+	record := func(f *Frame, from, n int) (shapes int) {
+		t.Helper()
+		before := r.text.shapes
+		r.Record(f, notes(from, n))
+		checkTexts(t, &r)
+		return r.text.shapes - before
+	}
+	if n := record(large, 0, 3000); n != 3000 {
+		t.Fatalf("the first draw shapes %d texts", n)
+	}
+	if n := record(large, 0, 3000); n != 0 {
+		t.Errorf("the second draw shapes %d texts", n)
+	}
+	record(other, 2000, 3000) // 1000 of them the large one's
+	for i := range 20 {
+		record(small, 10000+500*i, 500)
+	}
+	if n := record(large, 0, 3000) + record(other, 2000, 3000); n != 0 {
+		t.Errorf("%d texts shaped after the draws of others", n)
+	}
+	peak := r.text.mem
+	r.Forget(other.Env)
+	checkTexts(t, &r)
+	if n := record(large, 0, 3000); n != 0 {
+		t.Errorf("%d texts shaped after another canvas went", n)
+	}
+	// The texts leave the drawing, and the small canvas goes.
+	record(large, 0, 10)
+	r.Forget(small.Env)
+	checkTexts(t, &r)
+	if m := r.text.mem; m > maxSpareMem+10<<10 || m > peak/3 {
+		t.Errorf("%d bytes kept for 10 texts, of %d", m, peak)
+	}
+	r.Forget(large.Env)
+	if len(r.text.draws) != 0 {
+		t.Errorf("%d draws kept", len(r.text.draws))
+	}
+}
+
+// What texts take is bounded, also in one draw, and counts their outlines;
+// a drawing too large for it keeps what fits.
+func TestTextCacheBound(t *testing.T) {
+	var r Recorder
+	f := textFrame(400, 300, 0, 1)
+	long := strings.Repeat("word ", 4000)
+	draw := func(from int) func(c *Canvas) {
+		return func(c *Canvas) {
+			for i := range 100 {
+				c.MeasureText(fmt.Sprint(from+i, long))
+			}
+		}
+	}
+	r.Record(f, draw(0))
+	checkTexts(t, &r)
+	kept := len(r.text.all)
+	if kept < 50 || kept == 100 {
+		t.Fatalf("%d long texts kept of 100: the test needs a drawing that does not fit", kept)
+	}
+	before := r.text.shapes
+	r.Record(f, draw(0))
+	if n := r.text.shapes - before; n != 100-kept {
+		t.Errorf("%d shaped again with %d kept", n, kept)
+	}
+	r.Record(f, draw(1000)) // the others make room
+	checkTexts(t, &r)
+	if n := len(r.text.all); n != kept {
+		t.Errorf("%d texts of another drawing kept, %d before", n, kept)
+	}
+	r.Record(f, func(c *Canvas) { c.MeasureText("a note") })
+	r.Record(f, func(c *Canvas) { c.MeasureText("a note") })
+	checkTexts(t, &r)
+	filled := r.text.mem
+	r.Record(f, func(c *Canvas) { c.StrokeText("a note", 0, 0) })
+	checkTexts(t, &r)
+	if r.text.mem <= filled {
+		t.Error("the outlines of a text are not counted")
+	}
+}
+
+// BenchmarkNotes3000 is a draw of 3000 texts that were drawn before, more
+// than a small cache holds.
+func BenchmarkNotes3000(b *testing.B) {
+	var r Recorder
+	f := textFrame(400, 300, 0, 1)
+	b.ReportAllocs()
+	for b.Loop() {
+		r.Record(f, notes(0, 3000))
+	}
+}
+
+// notes draws n different texts, from the number from.
+func notes(from, n int) func(c *Canvas) {
+	return func(c *Canvas) {
+		for i := range n {
+			c.FillText(fmt.Sprintf("a note %d", from+i), float64(i%10)*40, 15+float64(i%20)*15)
+		}
 	}
 }

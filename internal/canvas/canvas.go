@@ -147,7 +147,8 @@ type Frame struct {
 	FontsGen uint64
 	Text     *text.TextStyle
 	Dir      text.Direction
-	// Env answers what the canvas asks of its element.
+	// Env answers what the canvas asks of its element. It is a canvas's own,
+	// and tells it from the others of a Recorder, so it must be comparable.
 	Env Env
 	// Dev is dev mode.
 	Dev bool
@@ -442,8 +443,16 @@ func (r *Recorder) finish() *gfx.DisplayList {
 	r.frame = Frame{}
 	r.inks = [2]inkMemo{}
 	clear(r.images)
+	r.text.end()
 	return list
 }
+
+// Forget tells that the canvas that env is of draws no more: what was kept
+// for its next draw goes.
+func (r *Recorder) Forget(env Env) { r.text.forget(env) }
+
+// Drawings returns the number of canvases whose texts are kept, for tests.
+func (r *Recorder) Drawings() int { return len(r.text.draws) }
 
 // unclip closes the clips opened after the first n.
 func (r *Recorder) unclip(n int) {

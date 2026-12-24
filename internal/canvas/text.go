@@ -3,6 +3,7 @@ package canvas
 import (
 	"math"
 	"strings"
+	"unsafe"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/svg"
@@ -221,6 +222,9 @@ func (r *Recorder) drawGlyphs(c *Canvas, d *drawing, k ink) {
 // they are. g maps the canvas's current coordinates to d's.
 func (r *Recorder) strokeText(c *Canvas, d *drawing, g *matrix) {
 	t := d.text
+	if t.outline == nil {
+		defer r.text.grown(t)
+	}
 	if t.color {
 		cd := *d
 		if cd.text = t.colorPart(); len(cd.text.runs) > 0 {
@@ -291,6 +295,13 @@ type shaped struct {
 	outline  *gfx.Path  // outlines, made once
 	glyphs   []gfx.Path // with it: the outline of each glyph
 	colorful *shaped    // colorPart
+
+	// In the cache (textCache): its key, the bytes it takes, the last draw
+	// that wrote it, and of how many canvases it is in the last draw.
+	key   textKey
+	mem   int
+	seq   uint64
+	draws int
 }
 
 // textKey is what the shape of a text depends on.
@@ -305,22 +316,40 @@ type textKey struct {
 }
 
 // textCache keeps the texts that were shaped, and the icons recorded, for the
-// draws to come: at most those of the last two generations, each of up to
-// maxTexts. A Recorder is dropped when the window rests.
+// draws to come. A Recorder is dropped when the window rests.
+//
+// The texts of the last draw of each canvas are kept whatever their number,
+// so that a draw that repeats them shapes none, up to maxTextMem for all;
+// those that no canvas's last draw wrote (a label that left the view and may
+// come back), up to maxSpareMem.
 type textCache struct {
-	fonts    *text.Collection
-	gen      uint64
-	cur, old map[textKey]*shaped
-	bytes    int // of the texts in cur
-	families map[string][]string
-	icons    map[iconKey]*gfx.DisplayList
+	fonts *text.Collection
+	gen   uint64
+	all   map[textKey]*shaped
+	peak  int // the most texts in all since it was made
+	// draws are the texts of the last draw of each canvas, and now those so
+	// far of the draw in progress, which is number seq and of canvas env.
+	draws map[Env][]*shaped
+	now   []*shaped
+	seq   uint64
+	env   Env
+	// full: this draw's texts leave no room for more.
+	full bool
+	// mem is what the texts in all take, spare those of no last draw. swept
+	// is the draw of the last sweep.
+	mem, spare int
+	swept      uint64
+	shapes     int // how many texts were shaped, for tests
+	families   map[string][]string
+	icons      map[iconKey]*gfx.DisplayList
 }
 
+// maxTextMem holds the drawing of some 40,000 labels.
 const (
-	maxTexts     = 1024
-	maxTextBytes = 64 << 10
-	maxFamilies  = 64
-	maxIcons     = 256
+	maxTextMem  = 32 << 20
+	maxSpareMem = 1 << 20
+	maxFamilies = 64
+	maxIcons    = 256
 )
 
 type iconKey struct {
@@ -336,6 +365,141 @@ func (tc *textCache) begin(f *Frame) {
 	if tc.fonts != f.Fonts || tc.gen != f.FontsGen {
 		*tc = textCache{fonts: f.Fonts, gen: f.FontsGen, families: tc.families, icons: tc.icons}
 	}
+	tc.seq++
+	tc.env, tc.full = f.Env, false
+}
+
+// end ends the draw: its texts take the place of those of the canvas's draw
+// before it.
+func (tc *textCache) end() {
+	before := tc.draws[tc.env]
+	if len(tc.now) > 0 {
+		if tc.draws == nil {
+			tc.draws = map[Env][]*shaped{}
+		}
+		tc.draws[tc.env] = tc.now
+	} else {
+		delete(tc.draws, tc.env)
+	}
+	tc.release(before)
+	tc.now, tc.env = before[:0], nil
+	tc.sweep()
+}
+
+// forget drops the canvas of env, which draws no more.
+func (tc *textCache) forget(env Env) {
+	tc.release(tc.draws[env])
+	delete(tc.draws, env)
+	tc.sweep()
+}
+
+// use notes that the draw in progress writes t, a text in all.
+func (tc *textCache) use(t *shaped) {
+	if t.seq == tc.seq {
+		return
+	}
+	t.seq = tc.seq
+	if t.draws++; t.draws == 1 {
+		tc.spare -= t.mem
+	}
+	tc.now = append(tc.now, t)
+}
+
+// release takes the texts of a draw from it, and clears the list.
+func (tc *textCache) release(list []*shaped) {
+	for _, t := range list {
+		if t.draws--; t.draws == 0 {
+			tc.spare += t.mem
+		}
+	}
+	clear(list)
+}
+
+// keep adds t, which the draw in progress shaped, unless there is no room.
+func (tc *textCache) keep(t *shaped) {
+	t.mem = t.size()
+	if tc.mem+t.mem > maxTextMem && !tc.room(t.mem) {
+		return
+	}
+	if tc.all == nil {
+		tc.all = map[textKey]*shaped{}
+	}
+	tc.all[t.key] = t
+	tc.peak = max(tc.peak, len(tc.all))
+	tc.mem += t.mem
+	tc.spare += t.mem
+	tc.use(t)
+}
+
+// room makes room for n bytes: only the texts of the draw in progress stay.
+// It reports false when they are too many.
+func (tc *textCache) room(n int) bool {
+	if tc.full {
+		return false
+	}
+	for env, list := range tc.draws {
+		tc.release(list)
+		delete(tc.draws, env)
+	}
+	tc.drop(tc.seq)
+	tc.full = tc.mem+n > maxTextMem
+	return !tc.full
+}
+
+// grown counts what was made of t since it was kept.
+func (tc *textCache) grown(t *shaped) {
+	if tc.all[t.key] == t {
+		tc.mem -= t.mem
+		t.mem = t.size()
+		tc.mem += t.mem
+	}
+}
+
+// sweep drops the texts of no last draw when they take too much: first those
+// not written since the sweep before.
+func (tc *textCache) sweep() {
+	if tc.spare <= maxSpareMem {
+		return
+	}
+	tc.drop(tc.swept)
+	if tc.spare > maxSpareMem {
+		tc.drop(tc.seq)
+	}
+	tc.swept = tc.seq
+}
+
+// drop drops the texts of no last draw that no draw after number seq wrote.
+func (tc *textCache) drop(seq uint64) {
+	for k, t := range tc.all {
+		if t.draws == 0 && t.seq <= seq {
+			delete(tc.all, k)
+			tc.mem -= t.mem
+			tc.spare -= t.mem
+		}
+	}
+	if len(tc.all) < tc.peak/4 { // a map does not shrink
+		all := make(map[textKey]*shaped, len(tc.all))
+		for k, t := range tc.all {
+			all[k] = t
+		}
+		tc.all, tc.peak = all, len(all)
+	}
+}
+
+// size returns about how many bytes t takes, with its place in the cache.
+func (t *shaped) size() int {
+	n := 2*int(unsafe.Sizeof(*t)) + 2*len(t.key.text)
+	for _, run := range t.runs {
+		n += int(unsafe.Sizeof(run)) + len(run.Glyphs)*int(unsafe.Sizeof(gfx.Glyph{}))
+	}
+	if t.outline != nil { // and the outline of each glyph
+		n += 2 * (len(t.outline.Verbs()) + len(t.outline.Points())*int(unsafe.Sizeof(gfx.Point{})))
+		n += len(t.glyphs) * int(unsafe.Sizeof(gfx.Path{}))
+	}
+	if t.colorful != nil {
+		n += t.colorful.size()
+	}
+	return n
 }
 
 // icon returns the list of doc with the color of opts.
@@ -448,18 +612,15 @@ func (r *Recorder) shape(c *Canvas, s string) *shaped {
 	}
 	k.word, k.stretch, k.numeric, k.lang = base.WordSpacing, base.Stretch, base.Numeric, base.Language
 	tc := &r.text
-	if t := tc.cur[k]; t != nil {
+	t := tc.all[k]
+	if t != nil {
+		tc.use(t)
 		return t
 	}
-	t := tc.old[k]
-	if t == nil {
-		t = r.shapeText(k, &base)
-	}
-	if tc.cur == nil || len(tc.cur) >= maxTexts || tc.bytes > maxTextBytes {
-		tc.old, tc.cur, tc.bytes = tc.cur, map[textKey]*shaped{}, 0
-	}
-	tc.cur[k] = t
-	tc.bytes += len(k.text)
+	t = r.shapeText(k, &base)
+	tc.shapes++
+	t.key = k
+	tc.keep(t)
 	return t
 }
 

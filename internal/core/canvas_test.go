@@ -1454,6 +1454,28 @@ func TestCanvasUnmountForgets(t *testing.T) {
 	}
 }
 
+// A canvas that unmounts takes the texts of its last draw from the recorder.
+func TestCanvasUnmountForgetsTexts(t *testing.T) {
+	var gone Setter[bool]
+	x := newWinHarness(t, Options{Root: Component(func() Node {
+		is, set := UseState(false)
+		gone = set
+		if is {
+			return div()
+		}
+		return div(canvasNode(func(c *canvas.Canvas) { c.FillText("a note", 5, 20) }))
+	})})
+	kept := func() int { return cnvOf(x.h.Tree()).rec.Drawings() }
+	if n := kept(); n != 1 {
+		t.Fatalf("the texts of %d canvases kept, want 1", n)
+	}
+	gone.Set(true)
+	x.drain()
+	if n := kept(); n != 0 {
+		t.Errorf("the texts of %d canvases kept after its unmount", n)
+	}
+}
+
 // Canvases of several windows, a portal and a virtual list draw in their own
 // trees; a Value shared by the windows draws both.
 func TestCanvasInTwoWindows(t *testing.T) {

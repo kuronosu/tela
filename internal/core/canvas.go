@@ -261,6 +261,9 @@ func (c *canvasBox) update(d canvasDrawer) {
 func (c *canvasBox) drop() {
 	dropObserver(c.obs)
 	c.box.med.drawing = nil
+	if r := c.set.rec; r != nil {
+		r.Forget(c)
+	}
 	c.draw, c.wants, c.on, c.due = nil, false, false, false
 	c.uses = nil
 }
