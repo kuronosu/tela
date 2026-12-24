@@ -2,6 +2,7 @@ package text
 
 import (
 	"math"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"unicode"
@@ -88,6 +89,16 @@ func segmentText(runes []rune) []uint8 {
 	if len(runes) == 0 {
 		return out
 	}
+	if printableASCII(runes) {
+		segmentASCII(runes, out)
+		return out
+	}
+	segmentUnicode(runes, out)
+	return out
+}
+
+// segmentUnicode is segmentText for any text: out is all zeros.
+func segmentUnicode(runes []rune, out []uint8) {
 	var seg segmenter.Segmenter
 	seg.Init(runes)
 	git := seg.GraphemeIterator()
@@ -107,7 +118,6 @@ func segmentText(runes []rune) []uint8 {
 	}
 	asciiBreaks(runes, out)
 	markWords(&seg, runes, out)
-	return out
 }
 
 // isForcedBreakChar reports the characters laid out as forced breaks (with
@@ -157,9 +167,6 @@ func (l *Layout) shape() {
 	}
 	shapeMu.Lock()
 	defer shapeMu.Unlock()
-	if shapeBuf == nil {
-		shapeBuf = harfbuzz.NewBuffer()
-	}
 
 	var fruns []Run
 	// The font candidates of each style index, resolved by its first item:
@@ -275,54 +282,31 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 		l.emptyRun(r0, r1, level, si, segs, false)
 		return
 	}
-	shapeCalls.Add(1)
 	pt := &l.text
-	hb := f.hbFontFor(script)
-	buf := shapeBuf
-	buf.Clear()
-	buf.Props.Direction = harfbuzz.LeftToRight
-	if level%2 == 1 {
-		buf.Props.Direction = harfbuzz.RightToLeft
-	}
-	buf.Props.Script = script
-	buf.Props.Language = si.lang
 	// The context around the run: the text, without the anchors when
 	// there are some (anchorContext).
 	ctx, off := pt.runes, int(r0)
 	if l.ctxIdx != nil {
 		ctx, off = l.ctxRunes, int(l.ctxIdx[r0])
 	}
-	if off == 0 {
-		buf.Flags |= harfbuzz.Bot
-	}
-	if off+int(r1-r0) == len(ctx) {
-		buf.Flags |= harfbuzz.Eot
-	}
-	buf.AddRunes(ctx, off, int(r1-r0))
-	buf.Shape(hb, si.features)
+	shaped := shapeCached(f, ctx, off, int(r1-r0), level%2 == 1, script, si)
 
 	m := f.Metrics()
 	ri := int32(len(l.runs))
 	rn := run{kind: runText, level: level, face: f, size: si.size, r0: r0, r1: r1, box: -1, lang: si.lang,
 		ascent: l.qround(m.Ascent, si.size), descent: l.qround(m.Descent, si.size), gap: l.qround(m.LineGap, si.size)}
 
-	// Glyphs, scaled from font units to px. The nominal advances come from
-	// Face.Advance, which is fusion-safe; HarfBuzz's own (go-text's float32
-	// HVAR code) can round differently on another architecture.
+	// Glyphs, scaled from font units to px.
 	scale := float64(si.size) / f.upem
 	g0 := int32(len(l.glyphs))
-	for k := range buf.Info {
-		gid := buf.Info[k].Glyph
-		p := buf.Pos[k]
-		xa := p.XAdvance
-		if xa != 0 {
-			xa += f.advanceUnits(gfx.GlyphID(gid)) - hb.GlyphHAdvance(gid)
-		}
+	l.glyphs = slices.Grow(l.glyphs, len(shaped))
+	for k := range shaped {
+		g := &shaped[k]
 		l.glyphs = append(l.glyphs, glyphData{
-			id:  gfx.GlyphID(gid),
-			adv: float32(float64(xa) * scale),
-			dx:  float32(float64(p.XOffset) * scale),
-			dy:  -float32(float64(p.YOffset) * scale),
+			id:  g.id,
+			adv: float32(float64(g.adv) * scale),
+			dx:  float32(float64(g.dx) * scale),
+			dy:  -float32(float64(g.dy) * scale),
 		})
 	}
 
@@ -331,8 +315,8 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 	cnt := int(r1 - r0)
 	starts := make([]bool, cnt+1)
 	starts[0], starts[cnt] = true, true
-	for k := range buf.Info {
-		if c := buf.Info[k].Cluster - off; c >= 0 && c < cnt {
+	for k := range shaped {
+		if c := int(shaped[k].cluster); c >= 0 && c < cnt {
 			starts[c] = true
 		}
 	}
@@ -363,9 +347,8 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 			style: pt.style[int(r0)+p], graph: graph})
 		p = q
 	}
-	for k := range buf.Info {
-		c := buf.Info[k].Cluster - off
-		c = min(max(c, 0), cnt-1)
+	for k := range shaped {
+		c := min(max(int(shaped[k].cluster), 0), cnt-1)
 		cl := &l.clusters[c0+atomOf[c]]
 		gi := g0 + int32(k)
 		if cl.g0 < 0 {

@@ -25,6 +25,12 @@ func bidiLevels(p *bidi.Paragraph, text []rune, base uint8, out []uint8) []uint8
 	if base == 1 {
 		dir = bidi.RightToLeft
 	}
+	if base == 0 && leftToRight(text) {
+		n := len(out)
+		out = slices.Grow(out, len(text))[:n+len(text)]
+		clear(out[n:])
+		return out
+	}
 	start := 0
 	for i := 0; i <= len(text); i++ {
 		if i < len(text) && !isParagraphSeparator(text[i]) {
@@ -50,6 +56,21 @@ func bidiLevels(p *bidi.Paragraph, text []rune, base uint8, out []uint8) []uint8
 		start = i + 1
 	}
 	return out
+}
+
+// leftToRight reports text that is all at level 0 in a left-to-right
+// paragraph, whatever its order: characters before the Hebrew block and
+// the dashes, quotes and dots of General Punctuation. None of them has a
+// right-to-left or Arabic-number class or is an explicit formatting
+// character, and without those the numbers are at the level of the text
+// (UAX #9, rule W7) and so are the neutrals (N1, N2).
+func leftToRight(text []rune) bool {
+	for _, r := range text {
+		if r >= 0x590 && (r < 0x2010 || r > 0x2027) {
+			return false
+		}
+	}
+	return true
 }
 
 // The explicit formatting characters of UAX #9 (table 1).

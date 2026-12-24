@@ -65,3 +65,67 @@ func asciiAlnum(r rune) bool {
 
 // lineSpace reports the white space after which Blink breaks lines.
 func lineSpace(r rune) bool { return r == ' ' || r == '\t' || r == '\n' }
+
+// printableASCII reports text of the characters from space to "~" only.
+func printableASCII(runes []rune) bool {
+	for _, r := range runes {
+		if r < ' ' || r > '~' {
+			return false
+		}
+	}
+	return true
+}
+
+// segmentASCII is segmentUnicode for printable ASCII, whose boundaries
+// need no property tables: every character is a grapheme, UAX #14 gives no
+// opportunity before a space and asciiBreaks decides the others, and the
+// words are those of UAX #29 (asciiWord). out is all zeros.
+func segmentASCII(runes []rune, out []uint8) {
+	n := len(runes)
+	for i := range out {
+		out[i] = segGrapheme
+	}
+	out[n] |= segMandatory
+	asciiBreaks(runes, out)
+	for i := 0; i < n; {
+		if !asciiAlnum(runes[i]) && runes[i] != '_' {
+			i++
+			continue
+		}
+		e := i + 1
+		for e < n && asciiWord(runes, e) {
+			e++
+		}
+		if asciiAlnum(runes[i]) {
+			out[i] |= segWordStart
+			out[e] |= segWordEnd
+		}
+		i = e
+	}
+}
+
+// asciiWord reports whether rune i goes on with the word of the letters,
+// digits and "_" before it (UAX #29, rules WB5 to WB13b): so do they, and
+// one ":", "." or "'" between letters and one ",", ";", "." or "'" between
+// digits.
+func asciiWord(runes []rune, i int) bool {
+	r := runes[i]
+	if asciiAlnum(r) || r == '_' {
+		return true
+	}
+	if i+1 >= len(runes) {
+		return false
+	}
+	prev, next := runes[i-1], runes[i+1]
+	switch r {
+	case '.', '\'':
+		return asciiAlnum(prev) && asciiAlnum(next) && asciiDigit(prev) == asciiDigit(next)
+	case ':':
+		return asciiAlnum(prev) && asciiAlnum(next) && !asciiDigit(prev) && !asciiDigit(next)
+	case ',', ';':
+		return asciiDigit(prev) && asciiDigit(next)
+	}
+	return false
+}
+
+func asciiDigit(r rune) bool { return '0' <= r && r <= '9' }
