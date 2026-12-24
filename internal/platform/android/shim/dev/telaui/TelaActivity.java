@@ -12,8 +12,8 @@ import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
-import android.text.InputType;
 import android.view.Choreographer;
+import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
@@ -21,7 +21,6 @@ import android.view.SurfaceView;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
-import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
@@ -141,8 +140,8 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             Choreographer.getInstance().postFrameCallback(this);
         }
         InputMethodManager keys = getSystemService(InputMethodManager.class);
-        if ((f & Shim.RESTART_KEYS) != 0) {
-            keys.restartInput(view);
+        if ((f & Shim.TEXT) != 0) {
+            view.field.update();
         }
         if ((f & Shim.SHOW_KEYS) != 0) {
             view.requestFocus();
@@ -150,6 +149,12 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         if ((f & Shim.HIDE_KEYS) != 0) {
             keys.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
+        if ((f & Shim.WRITE_CLIP) != 0) {
+            Clip.write(this);
+        }
+        if ((f & (Shim.READ_CLIP | Shim.CLIP_TYPES)) != 0) {
+            Clip.read(this, (f & Shim.READ_CLIP) != 0);
         }
         if ((f & Shim.FINISH) != 0) {
             finishAndRemoveTask();
@@ -163,6 +168,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     }
 
     static final class AppView extends SurfaceView implements SurfaceHolder.Callback {
+        final TextField field = new TextField(this);
+        private int accent; // of a key that puts it on the next one
+
         AppView(Context c) {
             super(c);
             setFocusable(true);
@@ -228,11 +236,33 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             return key(code, e, 0) || super.onKeyUp(code, e);
         }
 
-        private static boolean key(int code, KeyEvent e, int down) {
+        private boolean key(int code, KeyEvent e, int down) {
             if (e.isSystem()) {
                 return false;
             }
-            return Shim.key(code, e.getUnicodeChar(), down, e.getRepeatCount() > 0 ? 1 : 0, e.getMetaState()) != 0;
+            if (down == 1 && !KeyEvent.isModifierKey(code)) {
+                field.finish();
+            }
+            // With Ctrl or Meta a key writes nothing; Go wants its letter.
+            int meta = e.getMetaState();
+            int c = e.getUnicodeChar(meta & ~(KeyEvent.META_CTRL_MASK | KeyEvent.META_META_MASK));
+            if ((meta & KeyEvent.META_ALT_MASK) != 0 && c != 0 && c != e.getUnicodeChar(meta
+                    & ~(KeyEvent.META_CTRL_MASK | KeyEvent.META_META_MASK | KeyEvent.META_ALT_MASK))) {
+                meta &= ~KeyEvent.META_ALT_MASK; // Alt chose the character
+            }
+            if ((c & KeyCharacterMap.COMBINING_ACCENT) != 0) {
+                if (down == 1) {
+                    accent = c & KeyCharacterMap.COMBINING_ACCENT_MASK;
+                }
+                c = -1;
+            } else if (accent != 0 && c != 0 && down == 1) {
+                int with = KeyCharacterMap.getDeadChar(accent, c);
+                accent = 0;
+                if (with != 0) {
+                    c = with;
+                }
+            }
+            return Shim.key(code, c, down, e.getRepeatCount() > 0 ? 1 : 0, meta) != 0;
         }
 
         @Override
@@ -242,80 +272,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
 
         @Override
         public InputConnection onCreateInputConnection(EditorInfo out) {
-            int field = Shim.field();
-            if (field < 0) {
-                return null;
-            }
-            out.inputType = inputType(field & 255);
-            out.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI;
-            if ((field & 256) != 0) {
-                out.inputType |= InputType.TYPE_TEXT_FLAG_MULTI_LINE;
-            } else {
-                out.imeOptions |= EditorInfo.IME_ACTION_DONE;
-            }
-            return new Keys(this);
-        }
-
-        /** The input type of a platform.TextPurpose. */
-        private static int inputType(int purpose) {
-            switch (purpose) {
-                case 1:
-                    return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD;
-                case 2:
-                    return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
-                case 3:
-                    return InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED | InputType.TYPE_NUMBER_FLAG_DECIMAL;
-                case 4:
-                    return InputType.TYPE_CLASS_PHONE;
-                case 5:
-                    return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI;
-                default:
-                    return InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
-            }
-        }
-    }
-
-    /** The keyboard's edits, sent to Go as they come. */
-    static final class Keys extends BaseInputConnection {
-        Keys(AppView v) {
-            super(v, false);
-        }
-
-        private static boolean send(CharSequence text, int kind) {
-            text.codePoints().forEach(Shim::imeChar);
-            Shim.ime(kind);
-            return true;
-        }
-
-        @Override
-        public boolean commitText(CharSequence text, int cursor) {
-            return send(text, Shim.COMMIT);
-        }
-
-        @Override
-        public boolean setComposingText(CharSequence text, int cursor) {
-            return send(text, Shim.COMPOSE);
-        }
-
-        @Override
-        public boolean finishComposingText() {
-            return send("", Shim.END_COMPOSITION);
-        }
-
-        @Override
-        public boolean setComposingRegion(int start, int end) {
-            return false;
-        }
-
-        @Override
-        public boolean deleteSurroundingText(int before, int after) {
-            Shim.imeDelete(before, after);
-            return true;
-        }
-
-        @Override
-        public boolean performEditorAction(int action) {
-            return send("\n", Shim.COMMIT);
+            return field.connect(out);
         }
     }
 }

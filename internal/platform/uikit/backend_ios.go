@@ -16,6 +16,7 @@ import (
 	"github.com/ebitengine/purego/objc"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/internal/keyboard"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
 )
 
@@ -39,10 +40,24 @@ type Backend struct {
 
 	window, controller, view, layer, link objc.ID
 
-	shown    bool
-	focused  bool
-	metrics  platform.Metrics
-	keyboard float64 // its top in the root view, 0 without one
+	shown   bool
+	focused bool
+	metrics platform.Metrics
+	keysTop float64 // of the keyboard, in the root view; 0 without one
+
+	// textinput_ios.go
+	typing        typing
+	unsent        int  // edits that the app has not handled
+	inText        bool // UIKit is in a method of the text input
+	telling       bool // UIKit is being told of a change
+	showing       bool // showKeyboard is queued
+	inputDelegate objc.ID
+	tokenizer     objc.ID
+	floating      cgPoint // from the finger on the space bar to the caret
+
+	// keys_ios.go
+	held   keyboard.Held
+	repeat repeating
 
 	touches map[objc.ID]platform.PointerID
 	lastID  platform.PointerID
@@ -158,7 +173,11 @@ func (b *Backend) pump() {
 	if w != nil && w.VsyncPending() && b.shown && b.Now()-b.asked >= standIn {
 		w.VsyncDone()
 	}
+	repeat, repeats := b.repeatKey()
 	b.loop.Deliver(b.handler)
+	// An edit has to be done when the method that made it returns.
+	for b.inText && b.unsent > 0 && b.loop.Deliver(b.handler) > 0 {
+	}
 	b.pumping = false
 	if b.loop.Quitting() {
 		os.Exit(0)
@@ -175,6 +194,9 @@ func (b *Backend) pump() {
 			at, ok = t, true
 		}
 	}
+	if repeats && (!ok || repeat < at) {
+		at, ok = repeat, true
+	}
 	switch d := max(at-b.Now(), 0); {
 	case ok && b.timer == nil:
 		b.timer = time.AfterFunc(d, b.signal)
@@ -186,6 +208,7 @@ func (b *Backend) pump() {
 	if b.loop.Ready() {
 		b.signal()
 	}
+	b.syncText()
 }
 
 // pace asks for the display's next frame.
@@ -247,6 +270,7 @@ func (b *Backend) launched() {
 	b.shown = true
 	send(b.window, "setRootViewController:", b.controller)
 	send(b.window, "makeKeyAndVisible")
+	send(b.controller, "becomeFirstResponder")
 	b.readDark()
 	b.pump()
 }
@@ -271,8 +295,8 @@ func (b *Backend) layout() {
 	in := objc.Send[insets](root, sel("safeAreaInsets"))
 	scale := objc.Send[float64](send(class("UIScreen"), "mainScreen"), sel("scale"))
 	bottom := r.H - in.Bottom
-	if b.keyboard > 0 {
-		bottom = min(bottom, b.keyboard)
+	if b.keysTop > 0 {
+		bottom = min(bottom, b.keysTop)
 	}
 	px := func(v float64) float64 { return math.Round(v*scale) / scale }
 	f := cgRect{X: px(in.Left), Y: px(in.Top)}
@@ -318,6 +342,9 @@ func (b *Backend) setShown(shown bool) {
 
 func (b *Backend) setFocused(focused bool) {
 	b.focused = focused
+	if !focused {
+		b.releaseKeys()
+	}
 	b.tellFocus()
 	b.pump()
 }
@@ -364,27 +391,6 @@ func (b *Backend) touch(a platform.PointerAction, set objc.ID) {
 			delete(b.touches, t)
 		}
 		b.loop.QueuePointer(w, e)
-	}
-	b.pump()
-}
-
-// press types a key that writes nothing.
-func (b *Backend) press(code platform.KeyCode, key platform.Key) {
-	if w := b.open(); w != nil {
-		for _, a := range []platform.KeyAction{platform.KeyPress, platform.KeyRelease} {
-			b.loop.Enqueue(w, platform.KeyEvent{Action: a, Code: code, Key: key, Time: b.Now()})
-		}
-	}
-	b.pump()
-}
-
-func (b *Backend) insert(s string) {
-	if s == "\n" {
-		b.press(platform.CodeEnter, platform.KeyEnter)
-		return
-	}
-	if w := b.open(); w != nil && w.text != nil && s != "" {
-		b.loop.Enqueue(w, platform.IMEEvent{Commit: s})
 	}
 	b.pump()
 }

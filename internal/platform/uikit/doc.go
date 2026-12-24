@@ -21,7 +21,12 @@
 // build.sh makes an unsigned .ipa on any system, with stub libraries that
 // name the system's functions (iosld) in place of Apple's SDK.
 //
-// Missing: composition and autocorrection (the keyboard gets UIKeyInput, not
-// UITextInput), hardware keys, VoiceOver, UIScene, insets in the
+// The view is a UITextInput, so the keyboard reads the text around the caret,
+// corrects words and composes (textinput_ios.go). Of a keyboard with keys, the
+// app gets as keys what does not write, and the system types the rest
+// (keys_ios.go).
+//
+// Missing: the system's handles, magnifier and menu for a selection, inline
+// predictions, images in the pasteboard, VoiceOver, UIScene, insets in the
 // contract, the text size of the system, links and sharing.
 package uikit

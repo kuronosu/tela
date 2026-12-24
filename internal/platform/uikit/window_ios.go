@@ -62,40 +62,6 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 	return nil
 }
 
-// SetTextInput: see platform.Window. A field brings the keyboard up.
-func (w *Window) SetTextInput(st *platform.TextInputState) {
-	platform.CheckTextInputState(st)
-	if w.Closed() || st.Equal(w.text) {
-		return
-	}
-	was := w.text
-	w.text = st.Clone()
-	switch {
-	case st == nil:
-		w.b.loop.Enqueue(w, platform.IMESessionEvent{})
-	case was == nil:
-		w.b.loop.Enqueue(w, platform.IMESessionEvent{Active: true})
-	case was.Purpose == st.Purpose && was.Multiline == st.Multiline:
-		return
-	}
-	// Later, outside the handler: UIKit answers at once with the keyboard's
-	// frame, which lays the window out again.
-	w.b.loop.Post(func() {
-		switch v := w.b.view; {
-		case v == 0:
-		case w.text == nil:
-			send(v, "resignFirstResponder")
-		case objc.Send[bool](v, sel("isFirstResponder")):
-			send(v, "reloadInputViews")
-		default:
-			send(v, "becomeFirstResponder")
-		}
-	})
-}
-
-// ResetTextInput: see platform.Window. There is no composition to end.
-func (w *Window) ResetTextInput() {}
-
 // Close: see platform.Window.
 func (w *Window) Close() {
 	if !w.Closed() {

@@ -2,17 +2,42 @@ package uikit
 
 import "github.com/kuronosu/tela/internal/platform"
 
-// keyboardType is the UIKeyboardType of a field.
-func keyboardType(p platform.TextPurpose) int {
-	switch p {
+// traits is how the keyboard of a field is (UITextInputTraits).
+type traits struct {
+	keyboard int // UIKeyboardType
+	enter    int // UIReturnKeyType
+	capitals int // UITextAutocapitalizationType
+	// plain: a text of no language, which the keyboard must not correct, nor
+	// change its quotes and dashes.
+	plain  bool
+	secret bool
+	// content is the name of a UITextContentType, for what the system may
+	// offer to fill in, or "".
+	content string
+}
+
+func traitsOf(st platform.TextInputState) traits {
+	const enter, search, done = 0, 6, 9
+	const none, sentences = 0, 2
+	t := traits{enter: done, capitals: none, plain: true}
+	switch st.Purpose {
+	case platform.TextPurposeNormal:
+		t.capitals, t.plain = sentences, false
+	case platform.TextPurposeSearch:
+		t.enter, t.plain = search, false
+	case platform.TextPurposePassword:
+		t.secret, t.content = true, "UITextContentTypePassword"
 	case platform.TextPurposeURL:
-		return 3
+		t.keyboard, t.content = 3, "UITextContentTypeURL"
 	case platform.TextPurposePhone:
-		return 5
+		t.keyboard, t.content = 5, "UITextContentTypeTelephoneNumber"
 	case platform.TextPurposeEmail:
-		return 7
+		t.keyboard, t.content = 7, "UITextContentTypeEmailAddress"
 	case platform.TextPurposeNumber:
-		return 8 // with a decimal separator
+		t.keyboard = 8 // with a decimal separator
 	}
-	return 0
+	if st.Multiline {
+		t.enter = enter
+	}
+	return t
 }

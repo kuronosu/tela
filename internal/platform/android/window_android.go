@@ -18,7 +18,6 @@ type Window struct {
 	visible bool
 	focused bool
 	text    *platform.TextInputState
-	preedit string
 	release func() // has the renderer give the surface back; see TakeSurface
 }
 
@@ -51,44 +50,6 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 		w.ClearNeedsFull()
 	}
 	return nil
-}
-
-// SetTextInput: see platform.Window. A field brings the keyboard up.
-func (w *Window) SetTextInput(st *platform.TextInputState) {
-	platform.CheckTextInputState(st)
-	if w.Closed() || st.Equal(w.text) {
-		return
-	}
-	was := w.text
-	w.text = st.Clone()
-	host.mu.Lock()
-	host.purpose = 0
-	if st != nil {
-		host.purpose = 1 + int32(st.Purpose)
-		if st.Multiline {
-			host.purpose += 256
-		}
-	}
-	host.mu.Unlock()
-	switch {
-	case st == nil:
-		w.preedit = ""
-		w.b.loop.Enqueue(w, platform.IMESessionEvent{})
-		host.ask(flagHideKeys, flagShowKeys)
-	case was == nil:
-		w.b.loop.Enqueue(w, platform.IMESessionEvent{Active: true})
-		host.ask(flagShowKeys|flagRestartKey, flagHideKeys)
-	case was.Purpose != st.Purpose || was.Multiline != st.Multiline:
-		host.ask(flagRestartKey, 0)
-	}
-}
-
-// ResetTextInput: see platform.Window.
-func (w *Window) ResetTextInput() {
-	if !w.Closed() && w.text != nil {
-		w.preedit = ""
-		host.ask(flagRestartKey, 0)
-	}
 }
 
 // Close: see platform.Window.
