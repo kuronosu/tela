@@ -345,6 +345,8 @@ type AccessNode struct {
 	// for a text that is not laid out: a bridge then has the newlines of
 	// the text and Bounds.
 	Layout *AccessTextLayout
+	// Style is how that text is written, nil when Layout is.
+	Style *AccessTextStyle
 	// Bounds is the node's rectangle in logical pixels, window
 	// coordinates (the content area's top-left is the origin), with
 	// scrolling and transforms applied: the bounding box of what it shows.
@@ -396,11 +398,12 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
 		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
-		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) && n.Layout.Equal(o.Layout)
+		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
+		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
 }
 
 // Clone returns a copy of n that shares nothing with it but what never
-// changes (Layout).
+// changes (Layout, Style).
 func (n AccessNode) Clone() AccessNode {
 	n.Children, n.LabelledBy = slices.Clone(n.Children), slices.Clone(n.LabelledBy)
 	return n
@@ -431,6 +434,10 @@ type AccessUpdate struct {
 	// element has it. Bridges report focus changes to the AT when it
 	// differs from the previous update's.
 	Focus AccessID
+	// Selection is the text selected outside the fields, whole in every
+	// update, as Focus is (contract v23, ADR-376); [AccessTree.SelectedRange]
+	// gives the part of each node.
+	Selection AccessTextRange
 	// Announcements are the live region changes to speak, in order.
 	Announcements []Announcement
 }
@@ -451,7 +458,7 @@ func (u AccessUpdate) Clone() AccessUpdate {
 // CheckAccessUpdate panics with an actionable message if u is not a valid
 // update: Root or Focus 0, a node with ID 0 or listed twice, an unknown
 // kind or toggle, a kind and Role that do not go together, a child or label
-// ID of 0, a string that is not valid UTF-8, or bounds that are not finite or
+// ID of 0, a text selection with one end, a string that is not valid UTF-8, or bounds that are not finite or
 // have a negative size. It checks u alone; whether its children are known
 // depends on the updates before it ([AccessTree.Apply] checks that).
 // Every backend calls it at the top of SetAccessibility.
@@ -516,6 +523,9 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			panicf("platform: SetAccessibility: node %d is labelled by a node with ID 0", n.ID)
 		}
 	}
+	if s := u.Selection; (s.Anchor.Node == 0) != (s.Focus.Node == 0) || s.Anchor.Offset < 0 || s.Focus.Offset < 0 {
+		panicf("platform: SetAccessibility: the text selection %+v has one end or a negative offset", s)
+	}
 	for i, a := range u.Announcements {
 		if !utf8.ValidString(a.Text) {
 			panicf("platform: SetAccessibility: announcement %d is not valid UTF-8", i)
@@ -558,6 +568,7 @@ func CheckAccessActionEvent(e AccessActionEvent) string {
 type AccessTree struct {
 	nodes       idmap.Map[accessEntry]
 	root, focus AccessID
+	sel         AccessTextRange
 }
 
 // accessEntry is a node of an AccessTree and its parent (0 for the root).
@@ -642,7 +653,7 @@ func (t *AccessTree) applyFull(u *AccessUpdate) (*AccessTree, []AccessID, error)
 		}
 		return true
 	})
-	return &AccessTree{nodes: nodes, root: u.Root, focus: u.Focus}, removed, nil
+	return &AccessTree{nodes: nodes, root: u.Root, focus: u.Focus, sel: u.Selection}, removed, nil
 }
 
 // applyDiff is Apply from the children lists the update changed: the
@@ -812,7 +823,7 @@ func (t *AccessTree) applyDiff(u *AccessUpdate) (nt *AccessTree, removed []Acces
 		e.parent = p
 		b.Set(uint64(c), e)
 	}
-	return &AccessTree{nodes: b.Map(), root: u.Root, focus: u.Focus}, removed, true
+	return &AccessTree{nodes: b.Map(), root: u.Root, focus: u.Focus, sel: u.Selection}, removed, true
 }
 
 // Root returns the ID of the root, 0 for the empty tree.

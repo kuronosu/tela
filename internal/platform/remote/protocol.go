@@ -70,7 +70,8 @@ import (
 //     SetUnsaved and FollowLocation.
 //   - 24: platform contract v23 (ADR-376; access.go):
 //     AccessActionEvent.Number and AccessNode's relations,
-//     Language and Layout (computed by the child).
+//     Language, Layout (computed by the child) and Style, and
+//     AccessUpdate.Selection.
 const ProtocolVersion = 24
 
 // magic opens the hello message.

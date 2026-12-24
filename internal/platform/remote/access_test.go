@@ -228,13 +228,14 @@ func randomAccessUpdate(r *rand.Rand) platform.AccessUpdate {
 	}
 	var u platform.AccessUpdate
 	u.Root, u.Focus = platform.AccessID(r.Uint64()), platform.AccessID(r.Uint64())
+	u.Selection = value(reflect.TypeOf(u.Selection)).Interface().(platform.AccessTextRange)
 	u.Announcements = value(reflect.TypeOf(u.Announcements)).Interface().([]platform.Announcement)
 	for range r.Intn(20) {
 		var n platform.AccessNode
 		v := reflect.ValueOf(&n).Elem()
 		for i := range v.NumField() {
 			if f := v.Field(i); f.Type() != reflect.TypeOf(n.Layout) {
-				f.Set(value(f.Type()))
+				f.Set(value(f.Type())) // Style too, sometimes nil
 			}
 		}
 		if r.Intn(2) == 0 {

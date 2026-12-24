@@ -285,7 +285,8 @@ func (t *Tree) semPass() {
 		force := t.root.sem.flags&semGeom != 0 || !s.reuse
 		sticky := false
 		root.Language = t.rootBox.cs.Text.Language
-		inh := semInherit{blockify: blockifies(t.rootBox.cs), invisible: t.rootBox.cs.Visibility != style.VisibilityVisible, lang: root.Language}
+		txt := t.semText(&semTextInherit{lang: root.Language}, t.rootBox, true)
+		inh := semInherit{blockify: blockifies(t.rootBox.cs), invisible: t.rootBox.cs.Visibility != style.VisibilityVisible, txt: txt}
 		s.portal = nil
 		for _, c := range t.root.children {
 			t.semElement(c, root, inh, force)
@@ -295,7 +296,7 @@ func (t *Tree) semPass() {
 		// body (portal.go).
 		for _, p := range t.portalsIn(t.root, nil) {
 			s.portal = p
-			t.semElement(p, root, semInherit{lang: root.Language}, force)
+			t.semElement(p, root, semInherit{txt: txt}, force)
 			sticky = sticky || p.sem.flags != 0
 		}
 		s.portal = nil
@@ -467,7 +468,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 			return false
 		}
 	}
-	return a.Layout.Equal(b.Layout)
+	return (a.Style == b.Style || a.Style != nil && b.Style != nil && *a.Style == *b.Style) && a.Layout.Equal(b.Layout)
 }
 
 // checkSemanticsTree builds a full tree and panics where it differs from
@@ -522,8 +523,11 @@ func semFields(n *semantics.Node) string {
 	if n.Selection != nil {
 		sel = fmt.Sprintf("%+v", *n.Selection)
 	}
+	if n.Style != nil {
+		sel += fmt.Sprintf(" style=%+v", *n.Style)
+	}
 	c := *n
-	c.Selection = nil
+	c.Selection, c.Style = nil, nil
 	return fmt.Sprintf("%+v sel=%s", c, sel)
 }
 

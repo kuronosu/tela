@@ -1,10 +1,12 @@
 package platform
 
 import (
+	"image/color"
 	"math"
 	"slices"
 	"sort"
 	"sync"
+	"unicode/utf8"
 )
 
 // AccessTextLayout is where the text of a node is: its visual lines, soft
@@ -227,3 +229,127 @@ type fixedText struct {
 func (f *fixedText) Lines() []AccessLine          { return f.lines }
 func (f *fixedText) Chars(i int) []AccessChar     { return f.chars[i] }
 func (f *fixedText) Same(o AccessTextSource) bool { return f == o }
+
+// AccessTextStyle is how the text of a node is written (contract v23,
+// ADR-376): one node's text has one style, so the nodes of a paragraph are
+// its runs of attributes. In an element with a transition it is the style
+// at its end.
+// It never changes: any goroutine may read it.
+//
+//   - AT-SPI's Text.GetAttributes and GetAttributeRun: family-name, size
+//     (in points: Size*0.75), weight, style, underline and strikethrough,
+//     fg-color, bg-color, with the node's language.
+//   - UIA's TextRange.GetAttributeValue: FontName, FontSize (points),
+//     FontWeight, IsItalic, UnderlineStyle, StrikethroughStyle,
+//     ForegroundColor, BackgroundColor (COLORREF), and TextUnit_Format, a
+//     run of equal styles.
+//   - NSAccessibility's accessibilityAttributedString(for:): AXFont (with
+//     AXFontFamily, AXFontSize and the bold and italic traits), AXUnderline,
+//     AXStrikethrough, AXForegroundColor, AXBackgroundColor.
+type AccessTextStyle struct {
+	// Family is the family of the first font the text uses, not a CSS
+	// generic; a character it lacks shows in another.
+	Family string
+	// Size is the font size in logical pixels, Weight the CSS weight
+	// (400 is regular, 700 bold).
+	Size                             float32
+	Weight                           int
+	Italic, Underline, Strikethrough bool
+	// Color is the text's; Background the color behind it, that of the
+	// elements around it drawn over each other, its alpha under 255 when
+	// none of them is opaque (images and gradients do not count).
+	Color, Background color.NRGBA
+}
+
+// AccessTextPosition is a place in the text of a node: the code point
+// Offset of the text node Node's Text.
+type AccessTextPosition struct {
+	Node   AccessID
+	Offset int
+}
+
+// AccessTextRange is the text the user selected in static text, across
+// nodes: from Anchor, where the selection started, to Focus, which may come
+// first. The zero value is no selection. (A field has its own, in
+// AccessNode.Selection.)
+type AccessTextRange struct {
+	Anchor, Focus AccessTextPosition
+}
+
+// Selection returns the selection of static text (AccessUpdate.Selection).
+func (t *AccessTree) Selection() AccessTextRange {
+	if t == nil {
+		return AccessTextRange{}
+	}
+	return t.sel
+}
+
+// SelectedRange returns the code points of the text node id that are in
+// Selection, and whether any is.
+//
+//   - AT-SPI's Text.GetNSelections and GetSelection of the paragraph that
+//     joins the nodes; the event text-selection-changed.
+//   - UIA's ITextProvider.GetSelection of the document; the event
+//     Text_TextSelectionChanged.
+//   - NSAccessibility's accessibilitySelectedText and SelectedTextRange;
+//     the notification AXSelectedTextChanged.
+func (t *AccessTree) SelectedRange(id AccessID) (start, end int, ok bool) {
+	n, in := t.Node(id)
+	if !in || n.Kind != AccessText {
+		return 0, 0, false
+	}
+	a, b := t.sel.Anchor, t.sel.Focus
+	if _, in := t.Node(a.Node); !in {
+		return 0, 0, false
+	}
+	if _, in := t.Node(b.Node); !in {
+		return 0, 0, false
+	}
+	if a.Node == b.Node && a.Offset > b.Offset || t.before(b.Node, a.Node) {
+		a, b = b, a
+	}
+	end = utf8.RuneCountInString(n.Text)
+	switch {
+	case id != a.Node && !t.before(a.Node, id), id != b.Node && !t.before(id, b.Node):
+		return 0, 0, false
+	}
+	if id == a.Node {
+		start = min(a.Offset, end)
+	}
+	if id == b.Node {
+		end = min(b.Offset, end)
+	}
+	return start, end, start < end
+}
+
+// before reports whether node a comes before node b in tree order; a node
+// comes before those inside it.
+func (t *AccessTree) before(a, b AccessID) bool {
+	pa, pb := t.path(a), t.path(b)
+	for i := 0; i < len(pa) && i < len(pb); i++ {
+		if pa[i] == pb[i] {
+			continue
+		}
+		if i == 0 {
+			return false
+		}
+		p, _ := t.Node(pa[i-1])
+		for _, c := range p.Children {
+			if c == pa[i] || c == pb[i] {
+				return c == pa[i]
+			}
+		}
+	}
+	return len(pa) < len(pb)
+}
+
+// path returns the nodes from the root to id.
+func (t *AccessTree) path(id AccessID) []AccessID {
+	var out []AccessID
+	for id != 0 {
+		out = append(out, id)
+		id, _ = t.Parent(id)
+	}
+	slices.Reverse(out)
+	return out
+}

@@ -43,9 +43,12 @@ func TestSemNodeEqualCoversEveryField(t *testing.T) {
 				t.Fatalf("field %s: unexpected struct field kind %v", typ.Field(i).Name, g.Kind())
 			}
 		case reflect.Pointer:
-			if f.Type() == reflect.TypeOf(c.Selection) {
+			switch f.Type() {
+			case reflect.TypeOf(c.Selection):
 				c.Selection = &semantics.TextSelection{Anchor: 5}
-			} else {
+			case reflect.TypeOf(c.Style):
+				c.Style = &platform.AccessTextStyle{Size: 16}
+			default:
 				c.Layout = platform.FixedAccessText([]platform.AccessLine{{End: 1}}, [][]platform.AccessChar{nil})
 			}
 		case reflect.Slice:

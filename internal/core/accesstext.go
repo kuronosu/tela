@@ -1,10 +1,14 @@
 package core
 
 import (
+	"image/color"
+	"math"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
 )
 
@@ -90,4 +94,134 @@ func (t *Tree) semFieldLayout(f *field) *platform.AccessTextLayout {
 	}
 	s := lay.Text()
 	return platform.NewAccessTextLayout(&accessText{g: lay.Geometry(), end: len(s), m: t.fieldTextMatrix(f), str: s})
+}
+
+// semTextInherit is what the texts in an element have from it.
+type semTextInherit struct {
+	// lang is the language of the nearest node around that is not hidden
+	// (the bridges get no hidden one).
+	lang string
+	// style is set with semState.texts only.
+	style platform.AccessTextStyle
+}
+
+// colorOver returns c over below.
+func colorOver(c gfx.Color, below color.NRGBA) color.NRGBA {
+	if c.A <= 0 {
+		return below
+	}
+	b := gfx.RGBA8(below.R, below.G, below.B, below.A)
+	k := float32(b.A * (1 - min(c.A, 1)))
+	a := min(c.A, 1) + k
+	mix := func(x, y float32) float32 { return (float32(x*min(c.A, 1)) + float32(y*k)) / a }
+	return gfx.Color{R: mix(c.R, b.R), G: mix(c.G, b.G), B: mix(c.B, b.B), A: a}.NRGBA8()
+}
+
+// maxSemTexts bounds semState.txts, which keeps the styles that are gone.
+const maxSemTexts = 1024
+
+// semText returns what the texts in bx inherit, around being that of its
+// parent; shown reports that its node is not hidden.
+func (t *Tree) semText(around *semTextInherit, bx *Box, shown bool) *semTextInherit {
+	v := *around
+	cs := semTextStyleOf(bx)
+	if shown {
+		v.lang = cs.Text.Language
+	}
+	if t.sem.texts {
+		ts := cs.TextStyle()
+		v.style = platform.AccessTextStyle{
+			Size:          cs.Text.FontSize,
+			Weight:        int(math.Round(float64(cs.Text.FontWeight))),
+			Italic:        cs.Text.FontStyle != text.StyleNormal,
+			Underline:     cs.Text.Decoration.Lines&text.DecorationUnderline != 0,
+			Strikethrough: cs.Text.Decoration.Lines&text.DecorationLineThrough != 0,
+			Color:         cs.Text.Color.NRGBA8(),
+			Background:    colorOver(cs.BackgroundColor, v.style.Background),
+		}
+		if f := t.fonts.StyleFace(&ts); f != nil {
+			v.style.Family = f.Typeface().Family()
+		}
+	}
+	if v == *around {
+		return around
+	}
+	s := &t.sem
+	if p := s.txts[v]; p != nil {
+		return p
+	}
+	if s.txts == nil || len(s.txts) >= maxSemTexts {
+		s.txts = make(map[semTextInherit]*semTextInherit)
+	}
+	p := &v
+	s.txts[v] = p
+	return p
+}
+
+// semTextStyleOf returns the style the texts of bx have for semantics: the
+// one its transition goes to, so that the frames of a hover change no node.
+func semTextStyleOf(bx *Box) *style.ComputedStyle {
+	if ba := bx.anim; ba != nil && ba.target != nil {
+		return ba.target
+	}
+	return bx.cs
+}
+
+// textStyled reports whether a and b give texts different attributes.
+func textStyled(a, b *style.ComputedStyle) bool {
+	x, y := &a.Text, &b.Text
+	return x.Color != y.Color || a.BackgroundColor != b.BackgroundColor || x.FontSize != y.FontSize || x.FontWeight != y.FontWeight ||
+		x.FontStyle != y.FontStyle || x.FontStretch != y.FontStretch || x.Decoration.Lines != y.Decoration.Lines || !slices.Equal(x.FontFamily, y.FontFamily)
+}
+
+// accessSelection returns the static selection (textsel.go) as the bridges
+// have it, zero when nothing is selected.
+func (t *Tree) accessSelection() platform.AccessTextRange {
+	s := &t.tsel
+	if s.anchor.bx == nil || s.anchor == s.focus {
+		return platform.AccessTextRange{}
+	}
+	r := platform.AccessTextRange{Anchor: t.accessPosition(s.anchor), Focus: t.accessPosition(s.focus)}
+	if r.Anchor.Node == 0 || r.Focus.Node == 0 {
+		return platform.AccessTextRange{}
+	}
+	return r
+}
+
+// accessPosition returns the text node and the code point of p, zero when
+// its text is gone.
+func (t *Tree) accessPosition(p selPos) platform.AccessTextPosition {
+	if !semLaidOut(p.bx) {
+		return platform.AccessTextPosition{}
+	}
+	off := p.cur.Offset
+	var found *Element
+	var walk func(el *Element) bool
+	walk = func(el *Element) bool {
+		for _, c := range el.children {
+			switch c.kind {
+			case elemText:
+				if c.paraBox == p.bx && c.text != "" && int(c.paraOff) <= off && off <= int(c.paraOff)+len(c.text) {
+					found = c // the later one at a boundary
+					if off < int(c.paraOff)+len(c.text) {
+						return true
+					}
+				}
+			case elemComponent:
+				if walk(c) {
+					return true
+				}
+			case elemPrimitive:
+				if c.box.inPara == p.bx && walk(c) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	walk(p.bx.owner)
+	if found == nil {
+		return platform.AccessTextPosition{}
+	}
+	return platform.AccessTextPosition{Node: platform.AccessID(t.semID(found)), Offset: runeOffset(found.text, off-int(found.paraOff))}
 }

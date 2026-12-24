@@ -836,9 +836,10 @@
 //
 // Contract v23 (ADR-376) gives the accessibility bridges what the tree left
 // out: [AccessActionSetNumber], and the relations LabelledBy, DescribedBy and
-// ErrorMessage, the Language and the Layout (the lines and characters of a
-// text, [AccessTextLayout]) of an [AccessNode]; and [AccessWords], the words of any
-// text. Remote protocol 24 carries it.
+// ErrorMessage, the Language, and the Layout and Style of a text (its lines and
+// characters, [AccessTextLayout]; its font and colors, [AccessTextStyle]) of
+// an [AccessNode]; AccessUpdate.Selection, the text selected outside fields;
+// and [AccessWords], the words of any text. Remote protocol 24 carries it.
 //
 // # Drag and drop and the clipboard
 //

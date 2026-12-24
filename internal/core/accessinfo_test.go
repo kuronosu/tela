@@ -2,9 +2,11 @@ package core
 
 import (
 	"fmt"
+	"image/color"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
@@ -309,4 +311,110 @@ func TestAccessTextLayoutFromAnotherGoroutine(t *testing.T) {
 		x.drain()
 	}
 	wg.Wait()
+}
+
+// TestAccessTextStyles: the font and the colors of each text and field, and
+// that the frames of a transition send nothing.
+func TestAccessTextStyles(t *testing.T) {
+	var on func(bool)
+	x := newAccess(t, Component(func() Node {
+		v, set := UseStateSet(false)
+		on = set
+		color := "text-black"
+		if v {
+			color = "text-white"
+		}
+		return div(Class("bg-white"),
+			p(Class("text-base"), Text("plain "), strong(Class("font-bold italic underline"), Text("strong")), span(Class("line-through bg-black/50"), Text("old"))),
+			button(Class("transition-colors duration-150 text-xl "+color), Text("Go")),
+			input(AriaLabel("Name"), Class("text-sm"), DefaultValue("v")),
+			button(AriaLabel("Icon")))
+	}))
+	x.on()
+	white, black := color.NRGBA{255, 255, 255, 255}, color.NRGBA{A: 255}
+	check := func(what string, got *platform.AccessTextStyle, want platform.AccessTextStyle) {
+		t.Helper()
+		if got == nil {
+			t.Fatalf("%s has no style", what)
+		}
+		want.Family = got.Family
+		if *got != want || got.Family == "" {
+			t.Errorf("%s: %+v, want %+v", what, *got, want)
+		}
+	}
+	base := platform.AccessTextStyle{Size: 16, Weight: 400, Color: x.node("text", "plain ").Style.Color, Background: white}
+	check("plain", x.node("text", "plain ").Style, base)
+	bold := base
+	bold.Weight, bold.Italic, bold.Underline = 700, true, true
+	check("strong", x.node("text", "strong").Style, bold)
+	old := base
+	old.Strikethrough, old.Background = true, color.NRGBA{128, 128, 128, 255}
+	if got := x.node("text", "old").Style; got.Background.R != 127 && got.Background.R != 128 {
+		t.Errorf("the background under a translucent one: %v", got.Background)
+	} else {
+		old.Background = got.Background
+	}
+	check("old", x.node("text", "old").Style, old)
+	if s := x.node("textbox", "Name").Style; s == nil || s.Size != 14 {
+		t.Errorf("the input's style %+v", s)
+	}
+	if s := x.node("button", "Icon").Style; s != nil {
+		t.Errorf("a button has the style %+v", s)
+	}
+	n := len(x.updates())
+	on(true)
+	x.b.Wake()
+	x.drain()
+	check("Go, in the first frame", x.node("text", "Go").Style, platform.AccessTextStyle{Size: 20, Weight: 400, Color: white, Background: white})
+	for range 30 {
+		x.b.Advance(16 * time.Millisecond)
+		x.drain()
+	}
+	if got := len(x.updates()) - n; got != 1 {
+		t.Errorf("%d updates in the transition, want 1", got)
+	}
+	on(false)
+	x.b.Wake()
+	x.drain()
+	check("Go, back", x.node("text", "Go").Style, platform.AccessTextStyle{Size: 20, Weight: 400, Color: black, Background: white})
+}
+
+// TestAccessStaticSelection: the text selected with the pointer, across
+// elements, reaches the bridge, and so does its end.
+func TestAccessStaticSelection(t *testing.T) {
+	x := newAccess(t, div(Class("select-text"),
+		p(Text("first "), strong(Text("bold")), Text(" end")), p(Text("second"))))
+	x.on()
+	at := func(text string, off int) platform.Point {
+		c, ok := x.node("text", text).Layout.CharAt(off)
+		if !ok {
+			t.Fatalf("no character %d in %q", off, text)
+		}
+		return platform.Point{X: c.Rect.X + 0.5, Y: c.Rect.Y + c.Rect.H/2}
+	}
+	a, b := at("bold", 1), at("second", 3)
+	x.w.Inject(platform.PointerEvent{Action: platform.PointerDown, Pos: a, Button: platform.ButtonPrimary, Buttons: platform.ButtonPrimary.Mask()})
+	x.w.Inject(platform.PointerEvent{Action: platform.PointerMove, Pos: b, Buttons: platform.ButtonPrimary.Mask()})
+	x.w.Inject(platform.PointerEvent{Action: platform.PointerUp, Pos: b, Button: platform.ButtonPrimary})
+	x.drain()
+	tr := x.w.AccessTree()
+	for text, want := range map[string]string{"first ": "", "bold": "old", " end": " end", "second": "sec"} {
+		s, e, ok := tr.SelectedRange(x.node("text", text).ID)
+		if got := text[s:e]; ok != (want != "") || ok && got != want {
+			t.Errorf("%q: %q selected (%v), want %q; the selection %+v", text, got, ok, want, tr.Selection())
+		}
+	}
+	n := len(x.updates())
+	x.w.RequestFrame()
+	x.drain()
+	if len(x.updates()) != n {
+		t.Error("an update without a change")
+	}
+	x.b.Advance(time.Second) // not a double click
+	x.w.Inject(platform.PointerEvent{Action: platform.PointerDown, Pos: a, Button: platform.ButtonPrimary, Buttons: platform.ButtonPrimary.Mask()})
+	x.w.Inject(platform.PointerEvent{Action: platform.PointerUp, Pos: a, Button: platform.ButtonPrimary})
+	x.drain()
+	if sel := x.w.AccessTree().Selection(); sel != (platform.AccessTextRange{}) {
+		t.Errorf("after a click %+v", sel)
+	}
 }

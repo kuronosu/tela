@@ -90,7 +90,7 @@ func (t *Tree) restyle(el *Element) {
 	if sp := el.node.d.snap; sp != nil && sp.inherit {
 		inheritOnly(cs) // an ancestor of a printed element (printsnap.go)
 	}
-	old := bx.cs
+	old, texts := bx.cs, semTextStyleOf(bx)
 	// before is the style the animations start from (beforeChange); old
 	// is what the rest compares with: the structure, the children's
 	// inherited values, a field's text and the TextColorFn count follow
@@ -105,6 +105,9 @@ func (t *Tree) restyle(el *Element) {
 	t.markPlace(bx)
 	t.textColorRestyled(el, old, cs)
 	t.semStyled(bx, old, cs)
+	if t.sem.texts && texts != nil && textStyled(texts, semTextStyleOf(bx)) {
+		t.semMark(el, semSelf)
+	}
 	if pb := bx.inPara; pb != nil && pb.para != nil {
 		// Its paragraph paints its decorations with its style (record.go).
 		pb.para.ver++

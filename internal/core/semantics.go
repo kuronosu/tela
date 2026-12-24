@@ -115,8 +115,10 @@ type semState struct {
 	// For since the last build.
 	volatile map[*Element]semVolatile
 	labels   bool
-	// texts reports that the nodes of texts have a Layout (semTexts).
+	// texts reports that the nodes of texts have a Layout and a Style
+	// (semTexts); txts are the values of semInherit.txt.
 	texts bool
+	txts  map[semTextInherit]*semTextInherit
 	// byID maps node IDs to the mounted elements that have them.
 	byID map[semantics.NodeID]*Element
 	next uint64
@@ -291,9 +293,9 @@ type semInherit struct {
 	inLabel bool
 	// liveRoot is the node ID of the live region around (0 for none).
 	liveRoot semantics.NodeID
-	// lang is the language of the nearest node around that is not hidden
-	// (the bridges get no hidden one).
-	lang string
+	// txt is the language and the style of the texts in it (accesstext.go),
+	// the same pointer for equal ones.
+	txt *semTextInherit
 }
 
 // blockifies reports whether a box with style cs makes its children
@@ -342,7 +344,9 @@ func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, f
 				n.States |= semantics.StateHidden
 			} else {
 				n.Bounds = t.textBounds(el, inh.transformed)
-				n.Layout = t.semTextLayout(el)
+				if n.Layout = t.semTextLayout(el); n.Layout != nil {
+					n.Style = &inh.txt.style
+				}
 			}
 		}
 		if n = t.semKeep(el, old, oldGen, n, inh, false); n != nil {
@@ -406,9 +410,9 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	cinh.invisible = cs.Visibility != style.VisibilityVisible
 	cinh.unnumbered = inh.unnumbered || n.Has(semantics.StateHidden)
 	cinh.inLabel = inh.inLabel || bx.kind == style.KindLabel
-	cinh.lang = inh.lang
-	if l := cs.Text.Language; l != inh.lang && !n.Has(semantics.StateHidden) {
-		n.Language, cinh.lang = l, l
+	cinh.txt = t.semText(inh.txt, bx, !n.Has(semantics.StateHidden))
+	if l := cinh.txt.lang; l != inh.txt.lang {
+		n.Language = l
 	}
 	sticky := false
 	for _, c := range el.children {
@@ -426,6 +430,9 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	semFieldStates(el, n, cinh.disabled)
 	n.Value = t.semValue(el, role)
 	semFieldText(el, n, role)
+	if n.Layout != nil {
+		n.Style = &cinh.txt.style
+	}
 	t.semRelations(el, n)
 	if n.Has(semantics.StateHidden) && decorativeIcon(el, inh) {
 		n.Decorative = true

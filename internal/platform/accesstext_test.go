@@ -72,3 +72,48 @@ func TestAccessTextLayout(t *testing.T) {
 		t.Error("a nil layout has something")
 	}
 }
+
+// TestAccessTreeSelectedRange: the part of each text in a selection that
+// crosses nodes, in either direction.
+func TestAccessTreeSelectedRange(t *testing.T) {
+	u := &AccessUpdate{Root: 1, Focus: 1, Nodes: []AccessNode{
+		{ID: 1, Kind: AccessRoot, Children: []AccessID{2, 4, 7}},
+		{ID: 2, Role: "paragraph", Children: []AccessID{3}},
+		{ID: 3, Kind: AccessText, Text: "héllo"},
+		{ID: 4, Role: "paragraph", Children: []AccessID{5, 6}},
+		{ID: 5, Kind: AccessText, Text: "in"},
+		{ID: 6, Kind: AccessText, Text: "between"},
+		{ID: 7, Kind: AccessText, Text: "after"},
+	}}
+	var tr *AccessTree
+	if _, _, ok := tr.SelectedRange(3); ok || tr.Selection() != (AccessTextRange{}) {
+		t.Error("the empty tree has a selection")
+	}
+	a, b := AccessTextPosition{Node: 3, Offset: 2}, AccessTextPosition{Node: 6, Offset: 4}
+	for _, sel := range []AccessTextRange{{a, b}, {b, a}} {
+		u.Selection = sel
+		tr, _, err := tr.Apply(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tr.Selection() != sel {
+			t.Errorf("Selection() = %v", tr.Selection())
+		}
+		for id, want := range map[AccessID][2]int{3: {2, 5}, 5: {0, 2}, 6: {0, 4}, 7: {}, 4: {}, 99: {}} {
+			s, e, ok := tr.SelectedRange(id)
+			if ok != (want != [2]int{}) || ok && [2]int{s, e} != want {
+				t.Errorf("%v: node %d has [%d, %d) %v, want %v", sel, id, s, e, ok, want)
+			}
+		}
+	}
+	// Inside one node, and gone in the next update.
+	u.Selection = AccessTextRange{AccessTextPosition{3, 4}, AccessTextPosition{3, 1}}
+	tr, _, _ = tr.Apply(u)
+	if s, e, ok := tr.SelectedRange(3); s != 1 || e != 4 || !ok {
+		t.Errorf("[%d, %d) %v", s, e, ok)
+	}
+	tr, _, err := tr.Apply(&AccessUpdate{Root: 1, Focus: 1})
+	if _, _, ok := tr.SelectedRange(3); ok || err != nil {
+		t.Errorf("still selected (%v)", err)
+	}
+}

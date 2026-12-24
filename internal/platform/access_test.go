@@ -21,6 +21,7 @@ func fullNode() AccessNode {
 		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,
 		Selection: AccessSelection{Anchor: 1, Focus: 2}, HasSelection: true,
 		Layout:   FixedAccessText([]AccessLine{{End: 1}}, [][]AccessChar{{{End: 1}}}),
+		Style:    &AccessTextStyle{Family: "Inter", Size: 16},
 		Bounds:   Rect{X: 1, Y: 2, W: 3, H: 4},
 		Children: []AccessID{10, 11},
 	}
