@@ -175,6 +175,8 @@ It follows the rules of HTML's video element, and those of audio.UsePlayer:
 - Play before there is data plays when there is. Play after the end starts over. Seek shows the frame of that time, also while paused.
 - The sound is the clock: a frame is shown when the speaker plays its time, and a late one is dropped. A muted video goes on at that pace; one without sound, or without a device to play it on, follows the computer's clock.
 
+The screen stays on while it plays, as in a browser, where the system lets an app ask for it (desktop.UseKeepAwake): not for one that is muted and loops, which nobody watches.
+
 A paused player costs nothing but its memory: no goroutine, no timer. One that plays decodes up to 200 ms of frames ahead.
 
 #### func (*Player) Pause

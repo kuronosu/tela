@@ -14,6 +14,7 @@ This page is generated from the doc comments of the package; the same text is on
 - [Constants](#constants)
 - [Variables](#variables)
 - [Functions](#functions): [`AddRecentDocument`](#func-addrecentdocument) · [`AppID`](#func-appid) · [`AppStatus`](#func-appstatus) · [`CacheDir`](#func-cachedir) · [`ClearRecentDocuments`](#func-clearrecentdocuments) · [`ClipboardTypes`](#func-clipboardtypes) · [`ConfigDir`](#func-configdir) · [`CurrentLocation`](#func-currentlocation) · [`DataDir`](#func-datadir) · [`DefaultName`](#func-defaultname) · [`DeleteSecret`](#func-deletesecret) · [`Directory`](#func-directory) · [`FileType`](#func-filetype) · [`Filter`](#func-filter) · [`Filters`](#func-filters) · [`FlushAll`](#func-flushall) · [`ForApp`](#func-forapp) · [`LoadPlacement`](#func-loadplacement) · [`LogDir`](#func-logdir) · [`Logger`](#func-logger) · [`MakeDefault`](#func-makedefault) · [`MessagePreview`](#func-messagepreview) · [`MoveToTrash`](#func-movetotrash) · [`Notify`](#func-notify) · [`OnCrash`](#func-oncrash) · [`OpenFile`](#func-openfile) · [`OpenFiles`](#func-openfiles) · [`OpenStore`](#func-openstore) · [`Parent`](#func-parent) · [`ParseKeys`](#func-parsekeys) · [`PerformRole`](#func-performrole) · [`PersistApp`](#func-persistapp) · [`PickFolder`](#func-pickfolder) · [`PopupMenu`](#func-popupmenu) · [`Print`](#func-print) · [`ReadClipboard`](#func-readclipboard) · [`ReadClipboardText`](#func-readclipboardtext) · [`Register`](#func-register) · [`RegisterApp`](#func-registerapp) · [`RegistrationStatus`](#func-registrationstatus) · [`Replace`](#func-replace) · [`SaveFile`](#func-savefile) · [`SavePlacement`](#func-saveplacement) · [`Secret`](#func-secret) · [`SetAppID`](#func-setappid) · [`SetLogLevel`](#func-setloglevel) · [`SetSecret`](#func-setsecret) · [`SetStartAtLogin`](#func-setstartatlogin) · [`SetTasks`](#func-settasks) · [`Settings`](#func-settings) · [`ShowMessage`](#func-showmessage) · [`SingleInstance`](#func-singleinstance) · [`StartsAtLogin`](#func-startsatlogin) · [`StateDir`](#func-statedir) · [`Title`](#func-title) · [`URLScheme`](#func-urlscheme) · [`Unregister`](#func-unregister) · [`UnregisterApp`](#func-unregisterapp) · [`UseLaunch`](#func-uselaunch) · [`UseLocation`](#func-uselocation) · [`UseSavePlacement`](#func-usesaveplacement) · [`UseSetting`](#func-usesetting) · [`UseStoreSetting`](#func-usestoresetting) · [`WriteClipboard`](#func-writeclipboard) · [`WriteClipboardText`](#func-writeclipboardtext)
+- [Functions](#functions): [`AddRecentDocument`](#func-addrecentdocument) · [`AppID`](#func-appid) · [`AppStatus`](#func-appstatus) · [`CacheDir`](#func-cachedir) · [`ClearRecentDocuments`](#func-clearrecentdocuments) · [`ClipboardTypes`](#func-clipboardtypes) · [`ConfigDir`](#func-configdir) · [`DataDir`](#func-datadir) · [`DefaultName`](#func-defaultname) · [`DeleteSecret`](#func-deletesecret) · [`Directory`](#func-directory) · [`FileType`](#func-filetype) · [`Filter`](#func-filter) · [`Filters`](#func-filters) · [`FlushAll`](#func-flushall) · [`ForApp`](#func-forapp) · [`LoadPlacement`](#func-loadplacement) · [`LogDir`](#func-logdir) · [`Logger`](#func-logger) · [`MakeDefault`](#func-makedefault) · [`MessagePreview`](#func-messagepreview) · [`MoveToTrash`](#func-movetotrash) · [`Notify`](#func-notify) · [`OnCrash`](#func-oncrash) · [`OpenFile`](#func-openfile) · [`OpenFiles`](#func-openfiles) · [`OpenStore`](#func-openstore) · [`Parent`](#func-parent) · [`ParseKeys`](#func-parsekeys) · [`PerformRole`](#func-performrole) · [`PersistApp`](#func-persistapp) · [`PickFolder`](#func-pickfolder) · [`PopupMenu`](#func-popupmenu) · [`Print`](#func-print) · [`ReadClipboard`](#func-readclipboard) · [`ReadClipboardText`](#func-readclipboardtext) · [`Register`](#func-register) · [`RegisterApp`](#func-registerapp) · [`RegistrationStatus`](#func-registrationstatus) · [`Replace`](#func-replace) · [`SaveFile`](#func-savefile) · [`SavePlacement`](#func-saveplacement) · [`Secret`](#func-secret) · [`SetAppID`](#func-setappid) · [`SetBadge`](#func-setbadge) · [`SetLogLevel`](#func-setloglevel) · [`SetSecret`](#func-setsecret) · [`SetStartAtLogin`](#func-setstartatlogin) · [`SetTasks`](#func-settasks) · [`Settings`](#func-settings) · [`Share`](#func-share) · [`ShowMessage`](#func-showmessage) · [`SingleInstance`](#func-singleinstance) · [`StartsAtLogin`](#func-startsatlogin) · [`StateDir`](#func-statedir) · [`Title`](#func-title) · [`URLScheme`](#func-urlscheme) · [`Unregister`](#func-unregister) · [`UnregisterApp`](#func-unregisterapp) · [`UseKeepAwake`](#func-usekeepawake) · [`UseLaunch`](#func-uselaunch) · [`UseOnline`](#func-useonline) · [`UseSavePlacement`](#func-usesaveplacement) · [`UseSetting`](#func-usesetting) · [`UseStoreSetting`](#func-usestoresetting) · [`WriteClipboard`](#func-writeclipboard) · [`WriteClipboardText`](#func-writeclipboardtext)
 - [Types](#types)
   - [`type Answer`](#type-answer): [`String`](#func-answer-string)
   - [`type AppMenuBar`](#type-appmenubar): [`Build`](#func-appmenubar-build)
@@ -43,6 +44,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Registration`](#type-registration): [`RegistrationStatus`](#func-registrationstatus)
   - [`type Role`](#type-role): [`Label`](#func-role-label) · [`String`](#func-role-string)
   - [`type SavedWindow`](#type-savedwindow): [`Build`](#func-savedwindow-build)
+  - [`type ShareData`](#type-sharedata)
   - [`type ShortcutStatus`](#type-shortcutstatus): [`String`](#func-shortcutstatus-string)
   - [`type ShortcutStatusEvent`](#type-shortcutstatusevent)
   - [`type ShownNotification`](#type-shownnotification): [`Notify`](#func-notify) · [`Close`](#func-shownnotification-close) · [`IsZero`](#func-shownnotification-iszero)
@@ -86,7 +88,7 @@ theme, setTheme := desktop.UseSetting("theme", "system")
 
 ### Clipboard, shortcuts, launches, registration, secrets, menus and the trash
 
-[`ReadClipboard`](#func-readclipboard) and [`WriteClipboard`](#func-writeclipboard) copy and paste a tela.DataTransfer (text, HTML, images, files, custom types). [`GlobalShortcut`](#type-globalshortcut) is a component that registers a system-wide shortcut while mounted. [`SingleInstance`](#func-singleinstance) keeps one process per app: a second start hands its [`Launch`](#type-launch) to the first, whose [`UseLaunch`](#func-uselaunch) handlers open its files and links. [`Register`](#func-register) makes the app a handler of a [`URLScheme`](#func-urlscheme) or a [`FileType`](#func-filetype) for the user, without a running app too (an installer); [`MakeDefault`](#func-makedefault) is a separate, explicit request. [`SetSecret`](#func-setsecret), [`Secret`](#func-secret) and [`DeleteSecret`](#func-deletesecret) keep small secrets in the OS's keyring, from a goroutine. [`PopupMenu`](#func-popupmenu) and [`MenuBar`](#type-menubar) are the OS's menus where it has them, for kit's menus to use. [`AppMenuBar`](#type-appmenubar) is the app's one menu bar (macOS's, or every framed window's on Windows), and a [`Role`](#type-role) marks a [`MenuItem`](#type-menuitem) as a standard one (Copy, the Edit menu) that the OS or this package performs. [`MoveToTrash`](#func-movetotrash) moves a file where the user can restore it, never deleting it, also from a goroutine.
+[`ReadClipboard`](#func-readclipboard) and [`WriteClipboard`](#func-writeclipboard) copy and paste a tela.DataTransfer (text, HTML, images, files, custom types). [`GlobalShortcut`](#type-globalshortcut) is a component that registers a system-wide shortcut while mounted. [`SingleInstance`](#func-singleinstance) keeps one process per app: a second start hands its [`Launch`](#type-launch) to the first, whose [`UseLaunch`](#func-uselaunch) handlers open its files and links. [`Register`](#func-register) makes the app a handler of a [`URLScheme`](#func-urlscheme) or a [`FileType`](#func-filetype) for the user, without a running app too (an installer); [`MakeDefault`](#func-makedefault) is a separate, explicit request. [`SetSecret`](#func-setsecret), [`Secret`](#func-secret) and [`DeleteSecret`](#func-deletesecret) keep small secrets in the OS's keyring, from a goroutine. [`PopupMenu`](#func-popupmenu) and [`MenuBar`](#type-menubar) are the OS's menus where it has them, for kit's menus to use. [`AppMenuBar`](#type-appmenubar) is the app's one menu bar (macOS's, or every framed window's on Windows), and a [`Role`](#type-role) marks a [`MenuItem`](#type-menuitem) as a standard one (Copy, the Edit menu) that the OS or this package performs. [`MoveToTrash`](#func-movetotrash) moves a file where the user can restore it, never deleting it, also from a goroutine. [`Share`](#func-share) shows the share sheet and [`UseKeepAwake`](#func-usekeepawake) keeps the screen on, where the system can (browsers). [`UseOnline`](#func-useonline) tells whether there is a network, and [`SetBadge`](#func-setbadge) shows a number on the app's icon.
 
 ### Location
 
@@ -820,6 +822,20 @@ SetAppID sets the name of the app's directories and settings ([`ConfigDir`](#fun
 
 The same ID ([`AppID`](#func-appid)) is the one the desktop knows the app by: the name of its desktop entry ([`RegisterApp`](#func-registerapp)), which the Linux global shortcuts portal needs, and the app of its notifications. tela.Run gives it to the OS services when it starts, so a later SetAppID changes only the directories.
 
+### func SetBadge
+
+```go
+func SetBadge(n int) error
+```
+
+SetBadge shows the number n on the app's icon, such as how many messages are not read, and takes it away with 0, as the web's setAppBadge:
+
+```go
+tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
+```
+
+Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers: the desktops for now, and Firefox. The other browsers show it once the user installed the page as an app, and do not say whether they did, so show the number in the window or its title too. Large numbers are shortened (99+). It stays when the app ends. Tests read it with telatest's App.Badge.
+
 ### func SetLogLevel
 
 ```go
@@ -954,6 +970,32 @@ app := desktop.SingleInstance(tela.App{
 _ = app // tela.Main(app)
 ```
 
+### func Share
+
+```go
+func Share(s ShareData, done func(shared bool, err error)) error
+```
+
+Share shows the system's share sheet, where the user sends s to a person or to another program:
+
+```go
+func share() {
+    err := desktop.Share(desktop.ShareData{Title: "Trip to Lisbon", URL: link}, func(shared bool, err error) {
+        if err != nil {
+            toast.Error("Could not share it", kit.ToastDescription(err.Error()))
+        }
+    })
+    if errors.Is(err, desktop.ErrUnsupported) {
+        desktop.WriteClipboardText(link)
+        toast.Show("Link copied")
+    }
+}
+```
+
+Call it on the UI thread, in the handler of a click or a key: a browser shows it only then. It returns at once; done runs later, on the UI thread, exactly once: with shared false and a nil error when the user canceled. The returned error says that no sheet is shown, and done is then never called: no running app, nothing to share, or no share sheet for it (errors.Is(err, [`ErrUnsupported`](#variables))).
+
+Browsers have it on the phone, and Safari, Chrome and Edge on Windows and macOS too; Firefox and the browsers of Linux do not, and no desktop program has it yet. Tests answer it with telatest's App.AnswerShare.
+
 ### func ShowMessage
 
 ```go
@@ -1085,6 +1127,26 @@ func UnregisterApp(opts ...RegisterOption) (changed bool, err error)
 
 UnregisterApp removes the entry RegisterApp wrote, unless schemes or file types registered with [`Register`](#func-register) still need it: they keep it, and the [`Unregister`](#func-unregister) of the last one removes it. An entry Tela did not write is never touched. Nothing to remove is not an error.
 
+### func UseKeepAwake
+
+```go
+func UseKeepAwake(on bool) error
+```
+
+UseKeepAwake keeps the screen on, and the computer from sleeping by itself, while on is true and the component is mounted, as Expo's useKeepAwake and the web's Screen Wake Lock do: for a recipe that is read, a presentation, a map that guides.
+
+```go
+func Recipe(p RecipeProps) tela.Node {
+    cooking, setCooking := tela.UseState(false)
+    desktop.UseKeepAwake(cooking)
+    ...
+}
+```
+
+It returns nil, or why the system does not, wrapping [`ErrUnsupported`](#variables) where it cannot: an app that offers a switch for it hides the switch then, and the others need not look. In a browser it holds while the page is seen, and starts again when the user comes back to it; one on a low battery may refuse without telling. The desktops do not have it yet.
+
+Several components may ask at once: the screen stays on until the last one stops. package video asks by itself while a video plays. Tests read it with telatest's App.KeepsAwake.
+
 ### func UseLaunch
 
 ```go
@@ -1102,6 +1164,22 @@ desktop.UseLaunch(func(l desktop.Launch) {
 ```
 
 The process's own start is given to the UseLaunch calls mounted when the first of them mounts (normally the app's first frame), not to those that mount later, so a screen that mounts again does not reopen the files. telatest gives one with its StartLaunch option (App.InjectLaunch gives later ones), and a reload of tela dev gives none.
+
+### func UseOnline
+
+```go
+func UseOnline() bool
+```
+
+UseOnline reports whether the computer has a network, and builds the component again when that changes, as the web's navigator.onLine and its events:
+
+```go
+if !desktop.UseOnline() {
+    return Banner("You are offline. What you write is kept here.")
+}
+```
+
+False is certain; true is not: the network may not reach the internet, or the server may be down. So use it to say why something fails or to wait, and find out with a request. It is true where the system does not tell, which for now is every desktop, and in a picture of the app (tela snapshot). package web's queries that failed or are out of date ask again by themselves when the network is back. Tests change it with telatest's App.SetOnline.
 
 ### func UseSavePlacement
 
@@ -2345,6 +2423,23 @@ func (s SavedWindow) Build() tela.Node
 ```
 
 Build opens the window (see [`SavedWindow`](#type-savedwindow)).
+
+### type ShareData
+
+```go
+type ShareData struct {
+    // Title names what is shared, such as the subject of a mail.
+    Title string
+    Text  string
+    // URL is a whole address ("https://...").
+    URL string
+    // Files are paths. A browser takes the common types: text, pictures, audio,
+    // video and PDF.
+    Files []string
+}
+```
+
+ShareData is what [`Share`](#func-share) gives to the system's share sheet, as the web's navigator.share takes it. At least one field is set; the program the user chooses takes of it what it can use.
 
 ### type ShortcutStatus
 
