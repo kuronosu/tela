@@ -14,6 +14,8 @@ type (
 	cgPoint struct{ X, Y float64 }
 	cgRect  struct{ X, Y, W, H float64 }
 	insets  struct{ Top, Left, Bottom, Right float64 }
+	// frameRates is CAFrameRateRange.
+	frameRates struct{ Min, Max, Preferred float32 }
 )
 
 // The C functions the backend calls.
@@ -23,6 +25,10 @@ var (
 
 	dispatchAsync func(queue, context, work uintptr)
 	mainQueue     uintptr
+
+	// The run loop knows its common modes by this very string: one with the
+	// same text is another mode, which never runs.
+	commonModes objc.ID
 
 	cfDataCreate      func(alloc uintptr, bytes unsafe.Pointer, n int) uintptr
 	cfRelease         func(uintptr)
@@ -69,6 +75,11 @@ func load() error {
 	bind(&dispatchAsync, purego.RTLD_DEFAULT, "dispatch_async_f")
 	if q, err := purego.Dlsym(purego.RTLD_DEFAULT, "_dispatch_main_q"); err == nil {
 		mainQueue = q // the queue itself, not a pointer to it
+	} else {
+		loadErr = errors.Join(loadErr, err)
+	}
+	if p, err := purego.Dlsym(cf, "kCFRunLoopCommonModes"); err == nil {
+		commonModes = *(*objc.ID)(cptr(p))
 	} else {
 		loadErr = errors.Join(loadErr, err)
 	}

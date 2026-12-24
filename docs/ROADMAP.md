@@ -59,7 +59,8 @@ Android, then iOS ([ADR-378](adr/378-android-and-ios-experimental.md), proposed;
 - [x] Desktop backends out of android and ios builds
 - [x] An app in the emulator (Android 16), with touch, the on-screen keyboard, dark mode, rotation, pause and resume, on the CPU rasterizer
 - [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
-- [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; then an app on the owner's iPhone: the `.ipa` builds on Linux and has not run
+- [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; an Android phone is still missing
+- [x] An app on the owner's iPhone (iOS 27.2), built on Linux: touch, scrolling at about 100 frames a second, the keyboard
 - [ ] Contract: insets, lifecycle with the surface lost, back, orientation, memory pressure; fakes in `telatest`
 - [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch); safe-area classes. Browsers on phones gain both
 - [ ] The rest of `internal/platform/android`: the system's clipboard, TalkBack, DNS (Go does not read it there), the text around the caret for the keyboard, sharing and opening links, the text scale, bars in the app's color; then Vulkan

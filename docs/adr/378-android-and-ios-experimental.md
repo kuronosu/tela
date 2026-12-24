@@ -23,8 +23,9 @@
 | Tela's packages for ios/arm64 | compile |
 | `examples/hello` and an app with a list and a field in the emulator (Android 16, x86_64): taps, a fling, the on-screen keyboard with composition, dark mode, rotation, Home and Back and return with the state kept | pass |
 | An APK for arm64 | builds |
-| An unsigned `.ipa` of an app, built on Linux | builds; not installed yet |
-| A phone; frame times; iOS running at all | **not tried** |
+| An app with a list and a field on an iPhone 17 (iOS 27.2), built, signed and installed from Linux: touch, scrolling and the keyboard | pass |
+| Frames there while a list scrolls (CPU rasterizer, 1206x2334 px) | 95 to 113 a second; 2 to 7 ms for a pass, plus 2 ms for UIKit to take it |
+| An Android phone | **not tried** |
 
 purego, up to its main branch of 2026-12-18, does not compile in this mode for either system. iOS and Vulkan call through pointers and need it. On iOS only a file that asks for cgo is in the way, and `uikit/build.sh` builds with a copy without it. On Android it lacks an import of `dlopen` and `dlsym` from `libdl.so`: some 20 lines, tried in a copy. A `replace` does not reach Tela's users, so it has to go upstream, or be vendored.
 

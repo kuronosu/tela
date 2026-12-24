@@ -31,9 +31,11 @@ type Backend struct {
 	dark    bool
 	calm    bool
 
-	queued atomic.Bool // a pump waits in the main queue
-	pumpFn uintptr
-	timer  *time.Timer
+	queued  atomic.Bool // a pump waits in the main queue
+	pumping bool
+	asked   time.Duration // when a frame was last asked of the display link
+	pumpFn  uintptr
+	timer   *time.Timer
 
 	window, controller, view, layer, link objc.ID
 
@@ -140,32 +142,50 @@ func (b *Backend) signal() {
 	}
 }
 
-// pump delivers everything that is ready and arranges the next call.
+// standIn is how long a frame waits for the display link before the loop
+// gives it anyway.
+const standIn = 100 * time.Millisecond
+
+// pump makes one delivery pass and arranges the next. It never loops: the
+// main thread is UIKit's too, which gives touches and shows frames only when
+// it gets the thread back.
 func (b *Backend) pump() {
-	if b.handler == nil || b.window == 0 {
-		return // not launched yet: launched pumps
+	if b.pumping || b.handler == nil || b.window == 0 {
+		return // the pass that runs, or launched, comes back for the rest
 	}
-	for !b.loop.Quitting() {
-		if b.loop.Deliver(b.handler) > 0 {
-			continue
-		}
-		at, ok := b.loop.Pace()
-		if b.loop.Ready() { // after Pace: a frame may become due between the two
-			// Inside a handler nothing can be delivered: come back later.
-			b.signal()
-			return
-		}
-		if ok {
-			d := max(at-b.Now(), 0)
-			if b.timer == nil {
-				b.timer = time.AfterFunc(d, b.signal)
-			} else {
-				b.timer.Reset(d)
-			}
-		}
-		return
+	b.pumping = true
+	w := b.open()
+	if w != nil && w.VsyncPending() && b.shown && b.Now()-b.asked >= standIn {
+		w.VsyncDone()
 	}
-	os.Exit(0)
+	b.loop.Deliver(b.handler)
+	b.pumping = false
+	if b.loop.Quitting() {
+		os.Exit(0)
+	}
+	// What the pass asked for waits for the display, even after a frame
+	// slower than the interval: otherwise slow frames would follow each other
+	// with nothing in between.
+	if w = b.open(); w != nil && w.Requested() && !w.Hidden() && !w.VsyncPending() {
+		b.pace(w, 0)
+	}
+	at, ok := b.loop.Pace()
+	if w != nil && w.VsyncPending() && b.shown {
+		if t := b.asked + standIn; !ok || t < at {
+			at, ok = t, true
+		}
+	}
+	switch d := max(at-b.Now(), 0); {
+	case ok && b.timer == nil:
+		b.timer = time.AfterFunc(d, b.signal)
+	case ok:
+		b.timer.Reset(d)
+	case b.timer != nil:
+		b.timer.Stop()
+	}
+	if b.loop.Ready() {
+		b.signal()
+	}
 }
 
 // pace asks for the display's next frame.
@@ -174,6 +194,7 @@ func (b *Backend) pace(w *Window, _ time.Duration) bool {
 		return false
 	}
 	w.VsyncRequested()
+	b.asked = b.Now()
 	b.link.Send(selSetPaused, false)
 	return true
 }
@@ -215,7 +236,10 @@ func (b *Backend) launched() {
 
 	b.link = send(send(class("CADisplayLink"), "displayLinkWithTarget:selector:", b.controller, sel("telaTick:")), "retain")
 	b.link.Send(selSetPaused, true)
-	send(b.link, "addToRunLoop:forMode:", send(class("NSRunLoop"), "mainRunLoop"), nsString("kCFRunLoopCommonModes"))
+	// More than 60 frames a second, where the screen has them, needs both
+	// this and CADisableMinimumFrameDurationOnPhone in Info.plist.
+	send(b.link, "setPreferredFrameRateRange:", frameRates{Min: 60, Max: 120, Preferred: 120})
+	send(b.link, "addToRunLoop:forMode:", send(class("NSRunLoop"), "mainRunLoop"), commonModes)
 
 	send(send(class("NSNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", b.controller,
 		sel("telaKeyboard:"), nsString("UIKeyboardWillChangeFrameNotification"), objc.ID(0))
