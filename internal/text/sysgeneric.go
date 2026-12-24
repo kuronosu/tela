@@ -54,6 +54,20 @@ var windowsGenerics = map[string][]string{
 	"math":          {"Cambria Math"},
 }
 
+// androidGenerics: the families of the system's fonts.xml. Roboto is the
+// interface face; a device's maker may replace it, which UIFamily will tell.
+var androidGenerics = map[string][]string{
+	"system-ui":     {"Roboto", "Roboto Flex", "Noto Sans"},
+	"ui-sans-serif": {"Roboto", "Roboto Flex", "Noto Sans"},
+	"sans-serif":    {"Roboto", "Roboto Flex", "Noto Sans"},
+	"ui-serif":      {"Noto Serif"},
+	"serif":         {"Noto Serif"},
+	"ui-monospace":  {"Droid Sans Mono", "Cutive Mono"},
+	"monospace":     {"Droid Sans Mono", "Cutive Mono"},
+	"emoji":         {"Noto Color Emoji"},
+	"cursive":       {"Dancing Script"},
+}
+
 // fontconfigGenerics follows fontconfig's default configuration
 // (conf.d/60-latin.conf and 60-generic.conf, the lists go-text's fontscan
 // generates its substitutions from), with the families the major
@@ -94,7 +108,7 @@ var (
 )
 
 // systemGenerics returns the generic family lists of goos ("" is
-// runtime.GOOS; operating systems other than macOS and Windows use
+// runtime.GOOS; operating systems other than Apple's, Windows and Android use
 // fontconfig's), normalized, with ui and mono (the desktop's families,
 // when not empty) first for their generic names. It makes no OS call.
 func systemGenerics(goos, ui, mono string) map[string][]string {
@@ -107,6 +121,8 @@ func systemGenerics(goos, ui, mono string) map[string][]string {
 		lists = darwinGenerics
 	case "windows":
 		lists = windowsGenerics
+	case "android":
+		lists = androidGenerics
 	}
 	out := make(map[string][]string, len(lists))
 	for g, names := range lists {

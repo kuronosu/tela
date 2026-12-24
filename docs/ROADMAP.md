@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** nothing.
+- **In progress:** on the branch `experimental-mobile`, the groundwork of Mobile (below), whose ADR-378 is proposed.
 - **Next step:** what waits for the owner, below; then the next phase, Game input.
 
 ### Waits for the owner
@@ -50,6 +50,23 @@ What an application that draws its own frames (External textures) needs from the
 - [ ] An example: a camera over the External textures scene, moved with the locked mouse and a gamepad
 
 **Done when:** the example turns its camera with the locked mouse and the gamepad on Linux and gives the pointer back when the window loses focus; Windows and macOS go to the live checks.
+
+### Mobile (experimental)
+
+Android, then iOS ([ADR-378](adr/378-android-and-ios-experimental.md), proposed; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
+
+- [x] Go on Android's linker and libc, with callbacks and `JNI_OnLoad` in Go; Tela's rasterizer, text and `telatest` there
+- [x] Desktop backends out of android and ios builds
+- [ ] Decide: "no C" for mobile, the DEX shim, purego upstream or vendored, the oldest systems
+- [ ] Go or no-go, on a device or emulator: `examples/hello` in an Activity with a tap, the keyboard, DNS, and pause and resume; the same on an iPhone or simulator
+- [ ] Contract: insets, lifecycle with the surface lost, back, orientation, memory pressure; fakes in `telatest`
+- [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch); safe-area classes. Browsers on phones gain both
+- [ ] `internal/platform/android`: `ANativeWindow`, Choreographer, `InputConnection`, clipboard, TalkBack; then Vulkan. The app's folders as `HOME` and the cache, which fontscan needs; the time zone and DNS, which Go does not read there
+- [ ] `tela build`, `run` and `package` for android: manifest, resources, signed APK, AAB
+- [ ] `internal/platform/uikit`, then Metal; `.app`, `.ipa` and signing; the interface font of iOS checked on a device
+- [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
+
+**Done when:** `examples/hello` and `examples/settings` run on an Android phone and an iPhone with touch, keyboard and a screen reader, and survive pause and resume.
 
 ### Accessibility gaps
 
@@ -134,7 +151,6 @@ Out of scope for now, but kept open: a decision to add the platform items needs 
 - **Functions of a server with any parameters**: functions marked `//tela:server` and a generator, a prototype on the local branch `proto-server-functions`. Today a call takes `ctx` and one value (ADR-377); the generator adds two files and a second name per function
 - **More browser APIs**, when an app needs them: push notifications (a page that is closed; needs a server and the service worker of `-offline`), passkeys (WebAuthn, beside `web.Sessions`), long computations off the page's thread (Go has one there; a Go program per worker starts in about 25 ms, takes 27 MB, needs no headers, and four divide a computation by 3.9 and a CPU frame by 3.1; what Tela could give them by itself is little: with WebGPU the page's thread has no drawing left to divide, on the CPU it is 40 to 70% of a frame; Go's own threads are a prototype, `GOWASM=threads`, golang/go#83098)
 - **ALSA without a sound server, and PipeWire's own protocol:** added to `internal/audio/device` when something needs them; PipeWire is reached through its PulseAudio server meanwhile
-- **Android / iOS:** touch, virtual keyboard, app lifecycle, safe areas
 - **Touch input on the desktop** (ADR-265, ADR-267): no desktop backend reports `PointerTouch` (Wayland's `wl_touch` is not bound, Win32 and X11 deliver touches as emulated mouse input), so there is no touch text selection (long press, handles) and no long-press drag of a selection with a touch `StartDrag` (Wayland `start_drag` with the touch-down serial)
 - **Embedded web content:** a webview or HTML component (contradicts "no webview", ADR-001)
 - **A smaller binary** (sizes stripped; an app with `kit` is 16.5 MB on Linux). `examples/kit/link_linux_test.go` checks that nothing makes the linker keep every method. What is left, by size:

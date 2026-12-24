@@ -1,0 +1,41 @@
+# ADR-378: Android and iOS, experimental
+
+- **Date:** 2026-12-24
+- **Status:** Proposed. The owner asked to start on a branch; the constraint below is the owner's to change. Would amend §1's non-goals, §2, §5, §15 and "Never use cgo" of `AGENTS.md`.
+
+## Decision
+
+`GOOS=android` and `GOOS=ios` (arm64) become experimental platforms: the same trees, layout, text and pixels, with a backend each. Android first, since it can be built and tested from Linux.
+
+1. **No C, instead of no cgo, for these two only.** They need a program loaded by a host (`c-shared`) or linked by the system's rules, which Go does only with `runtime/cgo`. Go 1.28 has one in Go and assembly: `CGO_ENABLED=bindings` with `GOEXPERIMENT=cgobindings`. No C source and no C compiler, only a linker (`ld.lld`, `ld64.lld`). Desktops and browsers stay at `CGO_ENABLED=0`.
+2. **Android** (`internal/platform/android`): `libapp.so` exports `JNI_OnLoad`, written in Go with `//export`. A small Java shim, checked in as DEX with its source, holds what only Java can: the Activity, `InputConnection`, `AccessibilityNodeProvider`, permissions. Pixels through `ANativeWindow`, then the Vulkan device.
+3. **iOS** (`internal/platform/uikit`): UIKit through purego's Objective-C, on `UIScene`. Pixels through an IOSurface, then a Metal device, which macOS gains too.
+4. **An app does not change.** `main` is not called in a library, so `tela build` adds a file to the package through its overlay that hands `main` to the backend.
+5. **Contract**, one version before the backends, with fakes in `telatest`: insets (safe area and keyboard), lifecycle with the surface lost, back, orientation, memory pressure.
+6. The desktop backends are kept out where a backend is chosen, not in each file: GOOS=android satisfies `linux`, and ios `darwin`.
+
+## What was tried (Go 1.28rc1, `CC=/nonexistent`)
+
+| Check | Result |
+|---|---|
+| A Go library loaded by Android's linker and libc (Termux's image; amd64, and arm64 under qemu): runtime, `JNI_OnLoad` in Go, calls into C, callbacks, one from a foreign thread | pass |
+| `gfx/raster`, `text`, `layout`, `platform/headless` and `telatest` with `-short`, goldens included, there (amd64) | pass |
+| Tela's packages for ios/arm64 | compile |
+| A Java VM, a device, an emulator; iOS running at all | **not tried** |
+
+purego, up to its main branch of 2026-12-18, does not compile in this mode for either system. On Android it lacks an import of `dlopen` and `dlsym` from `libdl.so`: some 20 lines, tried in a copy. A `replace` does not reach Tela's users, so it has to go upstream, or be vendored.
+
+## Risks
+
+- `cgobindings` is an experiment and its proposal (golang/go#81450) is on hold. Nothing is released on it before Go 1.28 is.
+- The App Store needs Apple's SDK, so a Mac or a macOS runner, whatever links on Linux.
+
+## Why not
+
+- `CGO_ENABLED=1` with the NDK and Xcode: works today, and makes every user install a C toolchain.
+- Go as a child process on Android: no JNI, but the system kills such processes and the GPU's surface has to cross.
+- A WebView over the web build: contradicts "no webview". A browser on the phone already runs it.
+
+## Changes
+
+Now: build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. Once accepted: the documents above.

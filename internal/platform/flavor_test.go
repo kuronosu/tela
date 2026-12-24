@@ -7,7 +7,7 @@ import (
 
 func TestFlavor(t *testing.T) {
 	for goos, want := range map[string]Flavor{
-		"darwin": FlavorMac, "windows": FlavorWindows, "linux": FlavorLinux,
+		"darwin": FlavorMac, "ios": FlavorMac, "android": FlavorLinux, "windows": FlavorWindows, "linux": FlavorLinux,
 		"freebsd": FlavorLinux, "openbsd": FlavorLinux, "": FlavorLinux,
 	} {
 		if got := FlavorOf(goos); got != want {

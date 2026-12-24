@@ -33,7 +33,9 @@
 // In a browser the backend is web, and there is no headless one: a page sets
 // no variable, and pays for what it links. Elsewhere only
 // TELA_BACKEND=headless works until the native backend of the OS is
-// implemented.
+// implemented. Android and iOS are among them (ADR-378): the files of Linux
+// and macOS exclude them by name, because GOOS=android satisfies the linux
+// build tag and GOOS=ios the darwin one.
 package auto
 
 import (

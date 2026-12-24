@@ -1,4 +1,4 @@
-//go:build !linux && !windows && !darwin && !js
+//go:build !js && !windows && (!linux || android) && (!darwin || ios)
 
 package auto
 
