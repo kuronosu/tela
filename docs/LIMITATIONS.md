@@ -109,7 +109,7 @@ The VM has no GPU and runs at scale 1.
 
 ### Browsers
 
-- [ ] Phase 35: `examples/board` in Firefox, Safari, phones: touch, IME, clipboard, screen reader, Notify, print, fullscreen; WebGPU on AMD, Windows and macOS; a real proxy
+- [ ] Phase 35: `examples/whiteboard` in Firefox, Safari, phones: touch, IME, clipboard, screen reader, Notify, print, fullscreen; WebGPU on AMD, Windows and macOS; a real proxy
 
 ### Linux desktops
 

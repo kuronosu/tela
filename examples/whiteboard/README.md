@@ -1,6 +1,6 @@
 # whiteboard
 
-A shared whiteboard: notes, pen strokes, shapes, arrows and text on a board without edges. Everyone who has a board's link sees the others point, draw and change it as they do. One `package main` that runs in a browser with its server, and in a desktop window. The guide is [Web Apps](../../docs/wiki/Web-Apps.md), and [`board`](../board) is the simpler example to read first.
+A shared whiteboard: notes, pen strokes, shapes, arrows and text on a board without edges. Everyone who has a board's link sees the others point, draw and change it as they do. One `package main` that runs in a browser with its server, and in a desktop window. The guide is [Web Apps](../../docs/wiki/Web-Apps.md); `tela new -template web` makes a smaller app to read first.
 
 | Address | What it is |
 |---|---|

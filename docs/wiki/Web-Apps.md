@@ -26,9 +26,8 @@ ADR-351, ADR-355).
 | An app with data | `web.Main` and a file of the server | `tela build -web` writes one program, the server, with all of it inside |
 
 In all three, a screen that needs no program is sent without one.
-[`examples/board`](https://github.com/kuronosu/tela/tree/main/examples/board) is
-a small app with a server that has both kinds of page.
-[`examples/whiteboard`](https://github.com/kuronosu/tela/tree/main/examples/whiteboard) is a larger one: what several people draw at once, live.
+[`examples/whiteboard`](https://github.com/kuronosu/tela/tree/main/examples/whiteboard) is
+an app with a server: what several people draw at once, live, in a browser and in a window.
 
 **A page or a program?** Decide for each address:
 

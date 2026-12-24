@@ -34,7 +34,6 @@ export const groups: { label: string; items: Example[] }[] = [
 		label: 'With a server',
 		items: [
 			{ id: 'whiteboard', name: 'Whiteboard', blurb: 'People draw and write on one board at the same time.', why: 'It needs its server, which this site does not have.', run: ['go run ./cmd/tela run -web ./examples/whiteboard'], docs: { label: 'Web apps', href: '/docs/web-apps/' } },
-			{ id: 'board', name: 'Task board', blurb: 'Shared tasks, with sign-in and what others do, live.', why: 'It needs its server, which this site does not have.', run: ['go run ./cmd/tela run -web ./examples/board'], docs: { label: 'Web apps', href: '/docs/web-apps/' } },
 		],
 	},
 	{
