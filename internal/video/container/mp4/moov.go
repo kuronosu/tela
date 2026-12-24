@@ -471,6 +471,10 @@ func (t *track) readEntry(c box) {
 		t.info.Codec, t.info.Kind = media.VP9, media.KindVideo
 	case "av01":
 		t.info.Codec, t.info.Kind = media.AV1, media.KindVideo
+	case "avc1", "avc3":
+		t.info.Codec, t.info.Kind = media.H264, media.KindVideo
+	case "hvc1", "hev1":
+		t.info.Codec, t.info.Kind = media.HEVC, media.KindVideo
 	case "Opus":
 		t.info.Codec, t.info.Kind = media.Opus, media.KindAudio
 	}
@@ -516,7 +520,7 @@ func (t *track) readEntry(c box) {
 	}
 	_ = children(rest, func(cfg box) error {
 		switch cfg.typ {
-		case "av1C", "vpcC", "dOps":
+		case "av1C", "vpcC", "avcC", "hvcC", "dOps":
 			if t.info.Codec != media.CodecUnknown && t.info.CodecPrivate == nil {
 				t.info.CodecPrivate = append([]byte(nil), cfg.data...)
 			}

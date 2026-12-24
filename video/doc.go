@@ -30,6 +30,30 @@
 // dev warning, and the picture plays alone. Of several tracks of a kind, the
 // default one plays, else the first.
 //
+// # In a browser
+//
+// A program for a browser decodes with the browser's own decoders, through
+// WebCodecs (ADR-367), whatever the app imported: VP8, VP9 and AV1, and H.264
+// and HEVC in MP4 and Matroska where the browser says that it has them (most
+// have H.264; an open-source Chromium may not). A browser gives them only
+// to a secure page, one from https or localhost. On another, and when the
+// browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and
+// H.264 sets Err with the reason. So import them there too, for pages over
+// plain http; they do not reach 1080p in WebAssembly.
+//
+// Measured in a headless Chromium 159 with WebGPU (an RTX 3060 Ti), with 8 s of
+// 1080p at 30 frames a second and 5 Mbit/s, on a computer that had other work:
+//
+//	                      browser's                 Tela's
+//	             main thread  frames shown   longest stop  frames shown
+//	VP8           16 ms/frame    240 of 240             -             -
+//	VP9           10 ms/frame    240 of 240        6.8 s             6
+//	AV1           10 ms/frame    240 of 240        3.6 s             8
+//	H.264          8 ms/frame    240 of 240        it has none
+//
+// Without WebGPU the picture is converted and scaled by the CPU rasterizer,
+// which takes about 90 ms for a 1080p frame there.
+//
 // # Sources
 //
 // [Path], [FS], [File], [Bytes] and [Stream] are those of package audio, and

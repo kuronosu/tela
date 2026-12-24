@@ -33,10 +33,10 @@
 //
 // # Tracks and tags
 //
-// The first sample entry of a track names its codec; VP8, VP9 and AV1 give
-// their configuration box (vpcC, av1C) as CodecPrivate, Opus its dOps (and
+// The first sample entry of a track names its codec; VP8, VP9, AV1, H.264 and
+// H.265 give their configuration box (vpcC, av1C, avcC, hvcC) as CodecPrivate, Opus its dOps (and
 // PreSkip), and Vorbis, which ffmpeg writes in an mp4a entry, the headers
-// of its esds. Others are listed by name (H.264, AAC...). The display size
+// of its esds. Others are listed by name (AAC...). The display size
 // is the track header's, or the pixel aspect ratio's (pasp). The tags are
 // the iTunes-style list of udta/meta/ilst, under ffmpeg's names.
 //

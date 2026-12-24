@@ -24,6 +24,10 @@ const (
 	AV1
 	Opus
 	Vorbis
+	// H264 and HEVC have no decoder of Tela's: they play where the platform
+	// decodes them (Platform), as a browser may (ADR-367).
+	H264
+	HEVC
 )
 
 func (c Codec) String() string {
@@ -38,6 +42,10 @@ func (c Codec) String() string {
 		return "Opus"
 	case Vorbis:
 		return "Vorbis"
+	case H264:
+		return "H.264"
+	case HEVC:
+		return "H.265"
 	}
 	return "unknown"
 }
@@ -58,7 +66,7 @@ type Track struct {
 	ID   int
 	Kind Kind
 	// Codec is CodecUnknown, with CodecName set, for a codec Tela does not know
-	// (H.264, AAC): the player says which it is.
+	// (MPEG-4 Visual, AAC): the player says which it is.
 	Codec     Codec
 	CodecName string
 	// Language is a BCP 47 tag or "" when the file does not say.
@@ -80,7 +88,7 @@ type Track struct {
 
 	// CodecPrivate is what the decoder needs before the first packet: the
 	// Matroska CodecPrivate, the MP4 sample entry's configuration box
-	// (av1C, vpcC, dOps) as it is, without its header, or the three headers
+	// (av1C, vpcC, avcC, hvcC, dOps) as it is, without its header, or the three headers
 	// of a Vorbis track as Xiph lacing.
 	CodecPrivate []byte
 	// Duration is the track's length, 0 when the file does not say.
@@ -238,25 +246,6 @@ func (e ErrNotRegistered) Error() string {
 }
 
 func (e ErrNotRegistered) Is(target error) bool { return target == ErrUnsupported }
-
-// DecoderFor makes the decoder of a track, or returns an ErrNotRegistered.
-func DecoderFor(t Track) (Decoder, error) {
-	mu.RLock()
-	f := registry[t.Codec]
-	mu.RUnlock()
-	if f == nil {
-		return nil, ErrNotRegistered{t.Codec}
-	}
-	return f(t)
-}
-
-// Registered reports whether a decoder of the codec was registered, without
-// making one.
-func Registered(c Codec) bool {
-	mu.RLock()
-	defer mu.RUnlock()
-	return registry[c] != nil
-}
 
 // Source is what a container reads: a file or memory that can be sought.
 type Source interface {

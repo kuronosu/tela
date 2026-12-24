@@ -18,8 +18,9 @@ var (
 	// (WebM, Matroska, MP4, IVF), or is damaged.
 	ErrFormat = media.ErrFormat
 	// ErrUnsupported: the data is a video with a codec or a feature this
-	// package does not have, such as H.264, or whose decoder the app did not
-	// import (video/vp8, video/vp9, video/av1, or video/codecs for the three).
+	// package does not have, such as H.264 (which a browser may decode), or
+	// whose decoder the app did not import (video/vp8, video/vp9, video/av1,
+	// or video/codecs for the three).
 	ErrUnsupported = media.ErrUnsupported
 	// ErrNotSeekable: a [Stream] of a file that cannot be played without
 	// going back, such as an MP4 whose index is at its end.
@@ -47,9 +48,10 @@ type contents struct {
 }
 
 // choose picks the tracks of a file: of each kind the default one, or the
-// first. A video track of a codec that Tela does not decode, or whose decoder
-// the app did not import, is an error; a sound that it does not decode is left
-// aside, and the video plays without it.
+// first. A video track of a codec that neither Tela nor the browser decodes, or
+// whose decoder the app did not import, is an error; a sound that Tela does not
+// decode is left aside, and the video plays without it. It may block, not for
+// the UI thread (media.Check).
 func choose(tracks []media.Track) (contents, error) {
 	var c contents
 	var unplayed *media.Track
@@ -73,11 +75,17 @@ func choose(tracks []media.Track) (contents, error) {
 		}
 	}
 	if v := c.video; v != nil {
-		switch {
-		case v.Codec == media.CodecUnknown:
-			return c, fmt.Errorf("%w: %s is not supported: Tela plays VP8, VP9 and AV1 (convert it, as with ffmpeg -c:v libvpx-vp9 -c:a libopus out.webm)", ErrUnsupported, codecName(*v))
-		case !media.Registered(v.Codec):
-			return c, media.ErrNotRegistered{Codec: v.Codec}
+		if err := media.Check(*v); err != nil {
+			var missing media.ErrNotRegistered
+			if errors.As(err, &missing) {
+				return c, err
+			}
+			why := "Tela plays VP8, VP9 and AV1"
+			var platform media.ErrPlatform
+			if errors.As(err, &platform) {
+				why = platform.Why
+			}
+			return c, fmt.Errorf("%w: %s is not supported: %s (convert it, as with ffmpeg -c:v libvpx-vp9 -c:a libopus out.webm)", ErrUnsupported, codecName(*v), why)
 		}
 	}
 	if c.sound == nil && unplayed != nil {

@@ -531,7 +531,7 @@ func TestCodecs(t *testing.T) {
 		name  string
 		kind  media.Kind
 	}{
-		{videoTrack(1, "V_MPEG4/ISO/AVC", 32, 32), media.CodecUnknown, "H.264", media.KindVideo},
+		{videoTrack(1, "V_MPEG4/ISO/AVC", 32, 32), media.H264, "H.264", media.KindVideo},
 		{videoTrack(1, "V_AV1", 32, 32), media.AV1, "AV1", media.KindVideo},
 		{videoTrack(1, "V_VP8", 32, 32), media.VP8, "VP8", media.KindVideo},
 		{audioTrack(1, "A_AAC/MPEG4/LC", 44100, 2), media.CodecUnknown, "AAC", media.KindAudio},

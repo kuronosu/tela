@@ -3,6 +3,7 @@ package video
 import (
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"image"
 	"io"
@@ -126,6 +127,9 @@ type reel struct {
 	track  media.Track
 	dec    media.Decoder
 	none   bool // there is nothing to show: no video, or it failed
+	// lost is whether the decoder lost its references (media.ErrLost): place
+	// goes back to the key frame before the clock.
+	lost bool
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -312,7 +316,7 @@ func (e *engine) step() (stay bool) {
 	// decode, a key frame, does not make the next ones late: the timer shows
 	// those meanwhile.
 	e.scheduleNext(r)
-	for !r.eof && len(r.queue) < maxQueue {
+	for !r.eof && !r.lost && len(r.queue) < maxQueue {
 		if n := len(r.queue); n > 0 && r.queue[n-1].PTS >= link.Time(e.sound)+lead+ahead {
 			break
 		}
@@ -390,13 +394,16 @@ func (e *engine) place(r *reel, clock, target time.Duration, playing, loop, soug
 		r.swap() // the start of a loop
 	case back, before:
 		e.seek(r, target)
-	case target > r.decoded()+seekAhead:
+	case r.lost, target > r.decoded()+seekAhead:
 		e.seek(r, target)
 	}
 	r.clock = clock
 	for !r.eof && len(r.queue) < maxQueue && !r.after(target) {
 		if !e.decode(r, &r.queue, &r.eof) {
 			break // a stream waits for its packets
+		}
+		if r.lost {
+			e.seek(r, target)
 		}
 		r.trim(target)
 	}
@@ -412,7 +419,7 @@ func (e *engine) seek(r *reel, t time.Duration) {
 		return // a stream only goes on
 	}
 	r.release()
-	r.shown, r.eof = false, false
+	r.shown, r.eof, r.lost = false, false, false
 	if _, err := r.dmx.Seek(t); err != nil {
 		e.warn(r, "seeking", err)
 		r.eof = true
@@ -429,7 +436,7 @@ func (e *engine) prepareWrap(r *reel) {
 		return
 	}
 	r.dec.Reset()
-	for !r.wrapEOF && len(r.wrap) < 2 {
+	for !r.wrapEOF && !r.lost && len(r.wrap) < 2 {
 		e.decode(r, &r.wrap, &r.wrapEOF)
 	}
 }
@@ -440,8 +447,9 @@ func (e *engine) prepareWrap(r *reel) {
 // holds fm again.
 func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	e.fm.Unlock()
-	frames, end, ok := e.decodeNext(r)
+	frames, end, lost, ok := e.decodeNext(r)
 	e.fm.Lock()
+	r.lost = r.lost || lost
 	*dst = append(*dst, frames...)
 	if end {
 		*eof = true
@@ -449,11 +457,13 @@ func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	return ok
 }
 
-// decodeNext decodes the next packet; end says that it was the last.
-func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, ok bool) {
+// decodeNext decodes the next packet; end says that it was the last, and lost
+// that the decoder needs a seek to go on (media.ErrLost). A stream, which has
+// none, goes on at its next key frame.
+func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, lost, ok bool) {
 	p, err := r.next()
 	if err == errWait {
-		return nil, false, false
+		return nil, false, false, false
 	}
 	switch {
 	case err == io.EOF:
@@ -464,10 +474,13 @@ func (e *engine) decodeNext(r *reel) (frames []media.Frame, end, ok bool) {
 	default:
 		frames, err = r.dec.Decode(p)
 	}
+	if errors.Is(err, media.ErrLost) && r.dmx != nil {
+		return frames, end, true, true
+	}
 	if err != nil {
 		e.warn(r, "decoding", err)
 	}
-	return frames, end, true
+	return frames, end, false, true
 }
 
 var errWait = fmt.Errorf("no packet yet")

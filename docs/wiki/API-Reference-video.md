@@ -50,6 +50,23 @@ import _ "github.com/kuronosu/tela/video/codecs"
 
 A file of a codec that is not imported, or of one Tela does not decode (H.264, HEVC), sets Err with an error that says so and wraps [`ErrUnsupported`](#variables). A sound that Tela does not decode (AAC) is left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the default one plays, else the first.
 
+### In a browser
+
+A program for a browser decodes with the browser's own decoders, through WebCodecs (ADR-367), whatever the app imported: VP8, VP9 and AV1, and H.264 and HEVC in MP4 and Matroska where the browser says that it has them (most have H.264; an open-source Chromium may not). A browser gives them only to a secure page, one from https or localhost. On another, and when the browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and H.264 sets Err with the reason. So import them there too, for pages over plain http; they do not reach 1080p in WebAssembly.
+
+Measured in a headless Chromium 159 with WebGPU (an RTX 3060 Ti), with 8 s of 1080p at 30 frames a second and 5 Mbit/s, on a computer that had other work:
+
+```go
+                      browser's                 Tela's
+             main thread  frames shown   longest stop  frames shown
+VP8           16 ms/frame    240 of 240             -             -
+VP9           10 ms/frame    240 of 240        6.8 s             6
+AV1           10 ms/frame    240 of 240        3.6 s             8
+H.264          8 ms/frame    240 of 240        it has none
+```
+
+Without WebGPU the picture is converted and scaled by the CPU rasterizer, which takes about 90 ms for a 1080p frame there.
+
 ### Sources
 
 [`Path`](#func-path), [`FS`](#func-fs), [`File`](#func-file), [`Bytes`](#func-bytes) and [`Stream`](#func-stream) are those of package audio, and follow its rules. The format is recognized by the content. A [`Stream`](#func-stream) plays what the file allows without going back (WebM as a live encoder writes it, IVF, an MP4 whose index comes first), and does not seek.
@@ -80,8 +97,9 @@ var (
     // (WebM, Matroska, MP4, IVF), or is damaged.
     ErrFormat = media.ErrFormat
     // ErrUnsupported: the data is a video with a codec or a feature this
-    // package does not have, such as H.264, or whose decoder the app did not
-    // import (video/vp8, video/vp9, video/av1, or video/codecs for the three).
+    // package does not have, such as H.264 (which a browser may decode), or
+    // whose decoder the app did not import (video/vp8, video/vp9, video/av1,
+    // or video/codecs for the three).
     ErrUnsupported = media.ErrUnsupported
     // ErrNotSeekable: a [Stream] of a file that cannot be played without
     // going back, such as an MP4 whose index is at its end.

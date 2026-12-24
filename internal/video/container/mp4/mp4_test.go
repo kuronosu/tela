@@ -399,8 +399,8 @@ func TestCodecs(t *testing.T) {
 		name    string
 		private []byte
 	}{
-		{visual("avc1", 64, 48, box("avcC", u8(1))), "vide", media.CodecUnknown, "H.264", nil},
-		{visual("hvc1", 64, 48), "vide", media.CodecUnknown, "H.265", nil},
+		{visual("avc1", 64, 48, box("avcC", u8(1))), "vide", media.H264, "H.264", []byte{1}},
+		{visual("hvc1", 64, 48), "vide", media.HEVC, "H.265", nil},
 		{visual("vp08", 64, 48, vpcC()), "vide", media.VP8, "VP8", vpcC()[8:]},
 		{visual("av01", 64, 48, box("av1C", u8(0x81), u8(0), u8(0), u8(0))), "vide", media.AV1, "AV1", []byte{0x81, 0, 0, 0}},
 		{audio("mp4a", 2, 44100, esds(0x40, []byte{0x12, 0x10})), "soun", media.CodecUnknown, "AAC", nil},

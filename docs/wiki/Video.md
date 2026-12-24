@@ -80,8 +80,8 @@ The decoders are not linked unless the app imports them: `video/vp8`,
 the binary, and how fast it decodes, is in
 [their documentation](https://pkg.go.dev/github.com/kuronosu/tela/video/codecs)).
 A file of a codec that is not imported sets `Err` to an error that names the
-import. H.264 and HEVC do not play (`errors.Is(err, video.ErrUnsupported)`):
-convert them, as with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
+import. H.264 and HEVC play only [in a browser](#in-a-browser); elsewhere they
+set `Err` (`errors.Is(err, video.ErrUnsupported)`): convert them, as with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
 A sound that Tela does not decode, such as AAC, is left out with a dev warning,
 and the picture plays alone. Of several tracks of a kind, the default one plays.
 
@@ -90,6 +90,25 @@ The sources are those of audio: `video.Path`, `FS`, `File`, `Bytes` and
 writes it, IVF, and an MP4 whose index comes first (ffmpeg's
 `-movflags +faststart`, or a fragmented one); another MP4 fails with
 `video.ErrNotSeekable`. A stream does not seek or loop.
+
+## In a browser
+
+An app built for the web decodes with the browser's own decoders, through
+WebCodecs, whatever it imported: VP8, VP9 and AV1, and H.264 and HEVC in MP4 and
+Matroska where the browser says that it has them (most have H.264; HEVC depends
+on the computer). Nothing changes in the app's code.
+
+- **Serve the page over https, or from localhost.** A browser gives its decoders
+  only to a secure page. On another, the imported decoders play VP8, VP9 and
+  AV1, too slowly for 1080p, and H.264 sets `Err` to an error that says why.
+- **Import `video/codecs` there too** if the page may be served over plain http.
+  Tela's decoders also take over when the browser's fails.
+- **AAC does not play yet**: a file of H.264 and AAC shows its picture without
+  sound.
+
+A 1080p video at 30 frames a second shows every frame and takes the page's
+thread 8 to 16 ms for each, with WebGPU. Without it the CPU rasterizer converts
+each frame, which takes about 90 ms at 1080p: use a smaller video.
 
 ## Cost
 
@@ -128,7 +147,7 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 
 ## What is not there
 
-- **H.264, HEVC, AAC**: convert the file.
+- **H.264 and HEVC** outside a browser, and **AAC**: convert the file.
 - **Captions, playback rate, picture-in-picture.**
 - **Media keys** for a video: `audio.UseMediaSession` takes an `audio.Player`.
 

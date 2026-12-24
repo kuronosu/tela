@@ -599,14 +599,16 @@ func codecOf(id string) (media.Codec, string) {
 		return media.VP9, "VP9"
 	case "V_AV1":
 		return media.AV1, "AV1"
+	case "V_MPEG4/ISO/AVC":
+		return media.H264, "H.264"
+	case "V_MPEGH/ISO/HEVC":
+		return media.HEVC, "H.265"
 	case "A_OPUS":
 		return media.Opus, "Opus"
 	case "A_VORBIS":
 		return media.Vorbis, "Vorbis"
 	}
 	names := map[string]string{
-		"V_MPEG4/ISO/AVC":    "H.264",
-		"V_MPEGH/ISO/HEVC":   "H.265",
 		"V_MPEGI/ISO/VVC":    "H.266",
 		"V_MPEG4/ISO/ASP":    "MPEG-4 Visual",
 		"V_MPEG2":            "MPEG-2",
