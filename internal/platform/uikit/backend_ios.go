@@ -1,0 +1,362 @@
+//go:build cgobindings
+
+package uikit
+
+import (
+	"errors"
+	"fmt"
+	"image"
+	"math"
+	"os"
+	"sync/atomic"
+	"time"
+	"unsafe"
+
+	"github.com/ebitengine/purego"
+	"github.com/ebitengine/purego/objc"
+
+	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/internal/loop"
+)
+
+// Backend is iOS's. See the package documentation.
+type Backend struct {
+	loop    *loop.Loop[*Window]
+	start   time.Time
+	uptime  float64 // NSProcessInfo.systemUptime at start, the clock of touches
+	handler platform.Handler
+	win     *Window
+	clip    clipboard
+	refresh time.Duration
+	dark    bool
+	calm    bool
+
+	queued atomic.Bool // a pump waits in the main queue
+	pumpFn uintptr
+	timer  *time.Timer
+
+	window, controller, view, layer, link objc.ID
+
+	shown    bool
+	focused  bool
+	metrics  platform.Metrics
+	keyboard float64 // its top in the root view, 0 without one
+
+	touches map[objc.ID]platform.PointerID
+	lastID  platform.PointerID
+}
+
+var _ platform.Backend = (*Backend)(nil)
+
+// app is the backend the classes of Objective-C speak to: a process has one
+// UIApplication.
+var app *Backend
+
+// New returns the backend. Call it, and Run, on the main thread.
+func New() (platform.Backend, error) {
+	if loadErr != nil {
+		return nil, fmt.Errorf("uikit: %w", loadErr)
+	}
+	if app != nil {
+		return nil, errors.New("uikit: New called twice; a process has one UIApplication")
+	}
+	b := &Backend{start: time.Now(), touches: map[objc.ID]platform.PointerID{}}
+	b.uptime = objc.Send[float64](send(class("NSProcessInfo"), "processInfo"), sel("systemUptime"))
+	b.calm = reduceMotion()
+	b.clip.b = b
+	b.pumpFn = purego.NewCallback(func(uintptr) { b.queued.Store(false); b.pump() })
+	b.loop = loop.New(loop.Options[*Window]{
+		Now:     b.Now,
+		Notify:  b.signal,
+		Pace:    b.pace,
+		Refresh: func(*Window) time.Duration { return b.refresh },
+	})
+	if err := registerClasses(); err != nil {
+		return nil, fmt.Errorf("uikit: %w", err)
+	}
+	app = b
+	return b, nil
+}
+
+// Name returns "uikit".
+func (b *Backend) Name() string { return "uikit" }
+
+// Now: see platform.Backend.
+func (b *Backend) Now() time.Duration { return time.Since(b.start) }
+
+// Wake: see platform.Backend.
+func (b *Backend) Wake() { b.loop.Wake() }
+
+// Quit: see platform.Backend.
+func (b *Backend) Quit() { b.loop.Quit() }
+
+// Settings: see platform.Backend.
+func (b *Backend) Settings() platform.SystemSettings {
+	return platform.SystemSettings{DarkMode: b.dark, LightMode: !b.dark, ReducedMotion: b.calm}
+}
+
+// Clipboard: see platform.Backend.
+func (b *Backend) Clipboard() platform.Clipboard { return &b.clip }
+
+// Desktop: see platform.Backend.
+func (b *Backend) Desktop() platform.Desktop { return platform.UnsupportedDesktop{} }
+
+// NewWindow: see platform.Backend. An app has one window here, so the layers
+// above draw dialogs inside it.
+func (b *Backend) NewWindow(opts platform.WindowOptions) (platform.Window, error) {
+	opts = opts.Resolve()
+	if b.win != nil && !b.win.Closed() {
+		return nil, errors.Join(errors.New("uikit: an app has one window"), platform.ErrUnsupported)
+	}
+	w := &Window{b: b, visible: !opts.Hidden}
+	b.win = w
+	b.loop.Add(w)
+	b.place()
+	return w, nil
+}
+
+var argv [1]uintptr // no arguments, and the nil that ends them
+
+// Run: see platform.Backend. It does not return: UIApplicationMain never
+// does, and a program that quits exits.
+func (b *Backend) Run(h platform.Handler) error {
+	if h == nil {
+		panic("uikit: Run called with a nil Handler")
+	}
+	if b.handler != nil {
+		panic("uikit: Run called twice; a Backend runs one event loop")
+	}
+	b.handler = h
+	pool := send(send(class("NSAutoreleasePool"), "alloc"), "init")
+	defer send(pool, "drain")
+	return fmt.Errorf("uikit: UIApplicationMain returned %d",
+		uiApplicationMain(0, unsafe.Pointer(&argv), 0, nsString("TelaAppDelegate")))
+}
+
+// signal makes the main thread pump. Safe from any goroutine.
+func (b *Backend) signal() {
+	if !b.queued.Swap(true) {
+		dispatchAsync(mainQueue, 0, b.pumpFn)
+	}
+}
+
+// pump delivers everything that is ready and arranges the next call.
+func (b *Backend) pump() {
+	if b.handler == nil || b.window == 0 {
+		return // not launched yet: launched pumps
+	}
+	for !b.loop.Quitting() {
+		if b.loop.Deliver(b.handler) > 0 {
+			continue
+		}
+		at, ok := b.loop.Pace()
+		if b.loop.Ready() { // after Pace: a frame may become due between the two
+			// Inside a handler nothing can be delivered: come back later.
+			b.signal()
+			return
+		}
+		if ok {
+			d := max(at-b.Now(), 0)
+			if b.timer == nil {
+				b.timer = time.AfterFunc(d, b.signal)
+			} else {
+				b.timer.Reset(d)
+			}
+		}
+		return
+	}
+	os.Exit(0)
+}
+
+// pace asks for the display's next frame.
+func (b *Backend) pace(w *Window, _ time.Duration) bool {
+	if b.link == 0 {
+		return false
+	}
+	w.VsyncRequested()
+	b.link.Send(selSetPaused, false)
+	return true
+}
+
+func (b *Backend) tick() {
+	b.refresh = time.Duration(objc.Send[float64](b.link, selDuration) * float64(time.Second))
+	w := b.open()
+	if w != nil && w.VsyncPending() {
+		w.VsyncDone()
+	}
+	b.pump()
+	if w = b.open(); w == nil || !w.VsyncPending() {
+		b.link.Send(selSetPaused, true)
+	}
+}
+
+// open is the open window, or nil.
+func (b *Backend) open() *Window {
+	if b.win == nil || b.win.Closed() {
+		return nil
+	}
+	return b.win
+}
+
+// launched makes the UIWindow with its controller and the view of the pixels.
+func (b *Backend) launched() {
+	screen := send(class("UIScreen"), "mainScreen")
+	bounds := objc.Send[cgRect](screen, sel("bounds"))
+	b.window = send(send(class("UIWindow"), "alloc"), "initWithFrame:", bounds)
+	b.controller = send(send(class("TelaController"), "alloc"), "init")
+	b.view = send(send(class("TelaView"), "alloc"), "initWithFrame:", bounds)
+	send(b.view, "setMultipleTouchEnabled:", true)
+	b.layer = send(b.view, "layer")
+	send(b.layer, "setContentsGravity:", nsString("topLeft"))
+	send(b.layer, "setOpaque:", true)
+	root := send(b.controller, "view")
+	send(root, "setBackgroundColor:", send(class("UIColor"), "systemBackgroundColor"))
+	send(root, "addSubview:", b.view)
+
+	b.link = send(send(class("CADisplayLink"), "displayLinkWithTarget:selector:", b.controller, sel("telaTick:")), "retain")
+	b.link.Send(selSetPaused, true)
+	send(b.link, "addToRunLoop:forMode:", send(class("NSRunLoop"), "mainRunLoop"), nsString("kCFRunLoopCommonModes"))
+
+	send(send(class("NSNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", b.controller,
+		sel("telaKeyboard:"), nsString("UIKeyboardWillChangeFrameNotification"), objc.ID(0))
+
+	b.shown = true
+	send(b.window, "setRootViewController:", b.controller)
+	send(b.window, "makeKeyAndVisible")
+	b.readDark()
+	b.pump()
+}
+
+func (b *Backend) readDark() {
+	const dark = 2 // UIUserInterfaceStyleDark
+	is := objc.Send[int](send(b.window, "traitCollection"), sel("userInterfaceStyle")) == dark
+	if is != b.dark {
+		b.dark = is
+		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: b.Settings()})
+		b.signal()
+	}
+}
+
+// layout puts the view inside the safe area and above the keyboard.
+func (b *Backend) layout() {
+	if b.view == 0 {
+		return
+	}
+	root := send(b.controller, "view")
+	r := objc.Send[cgRect](root, sel("bounds"))
+	in := objc.Send[insets](root, sel("safeAreaInsets"))
+	scale := objc.Send[float64](send(class("UIScreen"), "mainScreen"), sel("scale"))
+	bottom := r.H - in.Bottom
+	if b.keyboard > 0 {
+		bottom = min(bottom, b.keyboard)
+	}
+	px := func(v float64) float64 { return math.Round(v*scale) / scale }
+	f := cgRect{X: px(in.Left), Y: px(in.Top)}
+	f.W, f.H = px(r.W-in.Right)-f.X, px(bottom)-f.Y
+	if f.W < 1 || f.H < 1 {
+		return
+	}
+	send(b.view, "setFrame:", f)
+	send(b.layer, "setContentsScale:", scale)
+	size := image.Pt(int(math.Round(f.W*scale)), int(math.Round(f.H*scale)))
+	if m := (platform.Metrics{Size: platform.LogicalSize(size, scale), Scale: scale}); m != b.metrics {
+		b.metrics = m
+		b.place()
+		b.pump()
+	}
+}
+
+// place gives the window the view's size and the app's state.
+func (b *Backend) place() {
+	w := b.open()
+	if w == nil || b.metrics.Scale == 0 {
+		return // no size yet: the window waits for its first
+	}
+	b.loop.Enqueue(w, platform.ConfigureEvent{Metrics: b.metrics})
+	b.tellFocus()
+	w.updateState()
+}
+
+func (b *Backend) setShown(shown bool) {
+	b.shown = shown
+	if shown {
+		b.calm = reduceMotion()
+	}
+	if w := b.open(); w != nil && b.metrics.Scale != 0 {
+		w.updateState()
+	}
+	b.pump()
+}
+
+func (b *Backend) setFocused(focused bool) {
+	b.focused = focused
+	b.tellFocus()
+	b.pump()
+}
+
+// tellFocus gives the window the app's focus, once it has a size.
+func (b *Backend) tellFocus() {
+	if w := b.open(); w != nil && b.metrics.Scale != 0 && w.focused != b.focused {
+		w.focused = b.focused
+		b.loop.Enqueue(w, platform.FocusEvent{Focused: b.focused})
+	}
+}
+
+// touch queues the touches of a set. UIKit keeps one UITouch per finger from
+// its start to its end.
+func (b *Backend) touch(a platform.PointerAction, set objc.ID) {
+	w := b.open()
+	if w == nil || b.metrics.Scale == 0 {
+		return
+	}
+	all := set.Send(selAllObjects)
+	for i := range objc.Send[int](all, selCount) {
+		t := all.Send(selObjectAtIndex, i)
+		id, known := b.touches[t]
+		if a == platform.PointerDown {
+			b.lastID++
+			id = b.lastID
+			b.touches[t] = id
+		} else if !known {
+			continue
+		}
+		p := objc.Send[cgPoint](t, selLocationInView, b.view)
+		at := objc.Send[float64](t, selTimestamp) - b.uptime
+		e := platform.PointerEvent{Action: a, Kind: platform.PointerTouch, ID: id,
+			Pos: platform.Point{X: float32(p.X), Y: float32(p.Y)}, Time: max(time.Duration(at*float64(time.Second)), 0)}
+		switch a {
+		case platform.PointerDown:
+			e.Button, e.Buttons = platform.ButtonPrimary, platform.ButtonPrimary.Mask()
+		case platform.PointerMove:
+			e.Buttons = platform.ButtonPrimary.Mask()
+		case platform.PointerUp:
+			e.Button = platform.ButtonPrimary
+			delete(b.touches, t)
+		default:
+			delete(b.touches, t)
+		}
+		b.loop.QueuePointer(w, e)
+	}
+	b.pump()
+}
+
+// press types a key that writes nothing.
+func (b *Backend) press(code platform.KeyCode, key platform.Key) {
+	if w := b.open(); w != nil {
+		for _, a := range []platform.KeyAction{platform.KeyPress, platform.KeyRelease} {
+			b.loop.Enqueue(w, platform.KeyEvent{Action: a, Code: code, Key: key, Time: b.Now()})
+		}
+	}
+	b.pump()
+}
+
+func (b *Backend) insert(s string) {
+	if s == "\n" {
+		b.press(platform.CodeEnter, platform.KeyEnter)
+		return
+	}
+	if w := b.open(); w != nil && w.text != nil && s != "" {
+		b.loop.Enqueue(w, platform.IMEEvent{Commit: s})
+	}
+	b.pump()
+}

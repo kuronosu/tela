@@ -9,7 +9,7 @@
 
 1. **No C, instead of no cgo, for these two only.** They need a program loaded by a host (`c-shared`) or linked by the system's rules, which Go does only with `runtime/cgo`. Go 1.28 has one in Go and assembly: `CGO_ENABLED=bindings` with `GOEXPERIMENT=cgobindings`. No C source and no C compiler, only a linker (`ld.lld`, `ld64.lld`). Desktops and browsers stay at `CGO_ENABLED=0`.
 2. **Android** (`internal/platform/android`): `libapp.so` exports the native methods of a small Java shim, written in Go with `//export`. The shim holds what only Java can: the Activity, `InputConnection`, later `AccessibilityNodeProvider` and permissions. It leads and Go never calls Java: Go sets a flag and signals an eventfd, and the shim asks. So the system's C functions, bound by name, are enough, and purego is not needed. Pixels through `ANativeWindow`, then the Vulkan device.
-3. **iOS** (`internal/platform/uikit`): UIKit through purego's Objective-C, on `UIScene`. Pixels through an IOSurface, then a Metal device, which macOS gains too.
+3. **iOS** (`internal/platform/uikit`): UIKit through purego's Objective-C, for now with an app delegate, later on `UIScene`. Pixels as the layer's image, then an IOSurface and a Metal device, which macOS gains too. The program links on Linux without Apple's SDK: `iosld` writes the linker's stub libraries from the `//go:cgo_import_dynamic` lines of Go and purego.
 4. **An app does not change.** A library's `main` is not called by the runtime, so the backend calls it, by linkname, on a goroutine with a thread of its own: the UI thread. Android's main thread only queues work for it.
 5. **Contract**, one version before the backends, with fakes in `telatest`: insets (safe area and keyboard), lifecycle with the surface lost, back, orientation, memory pressure.
 6. The desktop backends are kept out where a backend is chosen, not in each file: GOOS=android satisfies `linux`, and ios `darwin`.
@@ -23,9 +23,10 @@
 | Tela's packages for ios/arm64 | compile |
 | `examples/hello` and an app with a list and a field in the emulator (Android 16, x86_64): taps, a fling, the on-screen keyboard with composition, dark mode, rotation, Home and Back and return with the state kept | pass |
 | An APK for arm64 | builds |
+| An unsigned `.ipa` of an app, built on Linux | builds; not installed yet |
 | A phone; frame times; iOS running at all | **not tried** |
 
-purego, up to its main branch of 2026-12-18, does not compile in this mode for either system. iOS and Vulkan call through pointers and need it. On Android it lacks an import of `dlopen` and `dlsym` from `libdl.so`: some 20 lines, tried in a copy. A `replace` does not reach Tela's users, so it has to go upstream, or be vendored.
+purego, up to its main branch of 2026-12-18, does not compile in this mode for either system. iOS and Vulkan call through pointers and need it. On iOS only a file that asks for cgo is in the way, and `uikit/build.sh` builds with a copy without it. On Android it lacks an import of `dlopen` and `dlsym` from `libdl.so`: some 20 lines, tried in a copy. A `replace` does not reach Tela's users, so it has to go upstream, or be vendored.
 
 ## Risks
 

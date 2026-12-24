@@ -16,14 +16,15 @@ import (
 // darwinGenerics: San Francisco is the system face; its files
 // (/System/Library/Fonts/SFNS.ttf, SFNSMono.ttf, SFNSRounded.ttf,
 // NewYork.ttf) name their families with a leading dot (".SF NS", which
-// fontscan reports as ".sfns") and some releases call it "System Font";
+// fontscan reports as ".sfns") and some releases call it "System Font"; on
+// iOS the file is Core/SFUI.ttf (".SF UI");
 // the public names come after for systems that have the downloadable
 // fonts (SF Pro, SF Mono, New York). Safari maps sans-serif to Helvetica,
 // serif to Times and monospace to Courier; Menlo is the terminal's
 // monospace.
 var darwinGenerics = map[string][]string{
-	"system-ui":     {".SF NS", ".SF NS Text", "System Font", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
-	"ui-sans-serif": {".SF NS", ".SF NS Text", "System Font", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
+	"system-ui":     {".SF NS", ".SF NS Text", "System Font", ".SF UI", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
+	"ui-sans-serif": {".SF NS", ".SF NS Text", "System Font", ".SF UI", "SF Pro", "SF Pro Text", "Helvetica Neue", "Helvetica"},
 	"sans-serif":    {"Helvetica", "Helvetica Neue", "Arial"},
 	"ui-serif":      {".New York", "New York", "Times", "Times New Roman"},
 	"serif":         {"Times", "Times New Roman", "New York", ".New York"},
