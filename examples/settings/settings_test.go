@@ -147,6 +147,34 @@ func TestFocusShows(t *testing.T) {
 	}
 }
 
+// TestFits is every preview on a narrow window and with the text at twice its
+// size, where the sidebar is a header, and its colors in both schemes: no text
+// is cut or lies over another, and it all reads, as `tela verify` asks.
+func TestFits(t *testing.T) {
+	layout := telatest.WithRules("text-clipped", "text-overlap")
+	for _, n := range Previews.Names() {
+		t.Run(n, func(t *testing.T) {
+			mount(t, Previews[n], 360, windowH).ExpectAccessible(layout)
+			mount(t, Previews[n], windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
+			for _, opts := range [][]telatest.Option{nil, {telatest.Dark()}} {
+				mount(t, Previews[n], windowW, windowH, opts...).ExpectAccessible(telatest.WithRules("color-contrast"))
+			}
+		})
+	}
+}
+
+// TestAccentText: the accent as text reads in the dark scheme whatever color
+// is chosen.
+func TestAccentText(t *testing.T) {
+	for _, c := range []tela.Color{tela.Hex("#000000"), tela.Hex("#1a2a6c"), safelight, tela.Hex("#ffffff")} {
+		colors := makeTheme(c).Colors
+		text, bg := colors["accent-text"].Dark, colors["background"].Dark
+		if got := (luminance(text) + 0.05) / (luminance(bg) + 0.05); got < 4.5 {
+			t.Errorf("accent %v: its text %v has a contrast of %.2f:1 on the background", c, text, got)
+		}
+	}
+}
+
 // TestAriaSnapshot pins what `tela inspect --aria ./examples/settings`
 // prints for the first section.
 func TestAriaSnapshot(t *testing.T) {

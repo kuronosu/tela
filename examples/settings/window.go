@@ -42,7 +42,7 @@ func (w Preferences) Build() tela.Node {
 	s := useSettings(defaults, scenario(w.Scenario))
 	shown := pages[max(0, slices.IndexFunc(pages, func(p page) bool { return p.Label == current }))]
 
-	return Div(Class("flex h-screen"),
+	return Div(Class("flex h-screen max-[640px]:flex-col"),
 		OnKeyDown(func(e tela.KeyboardEvent) {
 			// Ctrl+S, or Cmd+S on macOS; a child that has the focus bubbles it up.
 			if e.CmdOrCtrl() && e.Key == "s" {
@@ -51,10 +51,10 @@ func (w Preferences) Build() tela.Node {
 			}
 		}),
 		sidebar{Settings: s, Current: current, OnSelect: setCurrent.Set},
-		Div(Class("flex min-w-0 flex-1 flex-col"),
+		Div(Class("flex min-h-0 min-w-0 flex-1 flex-col"),
 			Div(Class("min-h-0 flex-1 overflow-y-auto"),
 				// The saved density is the space between the header and the cards.
-				Div(Class("mx-auto flex max-w-3xl flex-col px-10 py-8", densityGap[s.Saved().Density]),
+				Div(Class("mx-auto flex max-w-3xl flex-col px-10 py-8 max-[640px]:px-4 max-[640px]:py-5", densityGap[s.Saved().Density]),
 					pageHeader(shown),
 					shown.Section(s))),
 			saveBar{s}))
@@ -62,7 +62,7 @@ func (w Preferences) Build() tela.Node {
 
 func pageHeader(p page) tela.Node {
 	return Div(Class("flex flex-col gap-1.5"),
-		Span(Class("text-xs font-semibold tracking-[0.2em] text-primary uppercase"), Text(p.Eyebrow)),
+		Span(Class("text-xs font-semibold tracking-[0.2em] text-accent-text uppercase"), Text(p.Eyebrow)),
 		H1(Class("text-3xl font-semibold tracking-tight"), Text(p.Label)),
 		P(Class("text-sm text-muted-foreground"), Text(p.Blurb)))
 }

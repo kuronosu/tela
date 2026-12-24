@@ -31,7 +31,7 @@ func (x developSection) Build() tela.Node {
 	}
 	return Fragment(
 		kit.Card{TitleLevel: 2, Title: "Default look", Description: "Applied to every new photo. Existing photos are left alone.",
-			Children: kit.RadioGroup[string]{AriaLabel: "Default look", Items: items, Class: "grid-cols-2",
+			Children: kit.RadioGroup[string]{AriaLabel: "Default look", Items: items, Class: "grid-cols-2 max-[640px]:grid-cols-1",
 				Bind: edited.Field(func(p *Prefs) *string { return &p.Look }),
 				Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 					return optionCard(o, st, filmStrip(strips[o.Value]))

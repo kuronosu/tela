@@ -34,7 +34,7 @@ func (x safelightSection) Build() tela.Node {
 	}
 	return Fragment(
 		kit.Card{TitleLevel: 2, Title: "Theme", Description: "Applied the moment you save.",
-			Children: kit.RadioGroup[string]{AriaLabel: "Theme", Items: themeChoices, Class: "grid-cols-3",
+			Children: kit.RadioGroup[string]{AriaLabel: "Theme", Items: themeChoices, Class: "grid-cols-3 max-[640px]:grid-cols-1",
 				Bind:   edited.Field(func(p *Prefs) *string { return &p.Theme }),
 				Render: themeCard}},
 		kit.Card{TitleLevel: 2, Title: "Accent", Description: "One color, used sparingly. Safelight red by default.",

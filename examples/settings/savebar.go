@@ -13,9 +13,9 @@ type saveBar struct{ Settings settings }
 
 func (x saveBar) Build() tela.Node {
 	dirty, valid := x.Settings.Dirty(), x.Settings.Valid()
-	return Div(Class("flex shrink-0 items-center justify-between gap-4 border-t border-border bg-card/60 px-10 py-3.5"),
+	return Div(Class("flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-border bg-card/60 px-10 py-3.5 max-[640px]:px-4"),
 		saveStatus{Dirty: dirty, Valid: valid},
-		Div(Class("flex items-center gap-2"),
+		Div(Class("ms-auto flex items-center gap-2"),
 			kit.AlertDialog{
 				Disabled:    !dirty,
 				Trigger:     kit.Button{Variant: kit.Outline, Icon: lucide.Undo2, Text: "Discard"},

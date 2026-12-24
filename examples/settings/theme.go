@@ -1,6 +1,8 @@
 package main
 
 import (
+	"math"
+
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/kit"
 )
@@ -68,5 +70,32 @@ func makeTheme(accent tela.Color) tela.Theme {
 	set("primary-foreground", "#ffffff", "#ffffff")
 	t.Colors["primary"] = tela.SchemeColor{Light: accent, Dark: accent}
 	t.Colors["ring"] = tela.SchemeColor{Light: accent, Dark: accent}
+	// The accent as small text. On the dark background it is lightened,
+	// whatever color was chosen, until it reads (WCAG's 4.5:1).
+	t.Colors["accent-text"] = tela.SchemeColor{Light: accent, Dark: lighten(accent, t.Colors["background"].Dark)}
 	return t
+}
+
+// lighten mixes c with white, as little as it takes to have a contrast of
+// 4.5:1 over the dark color bg.
+func lighten(c, bg tela.Color) tela.Color {
+	for k := float32(0); k < 1; k += 0.02 {
+		mixed := tela.Color{R: c.R + (1-c.R)*k, G: c.G + (1-c.G)*k, B: c.B + (1-c.B)*k, A: 1}
+		if (luminance(mixed)+0.05)/(luminance(bg)+0.05) >= 4.5 {
+			return mixed
+		}
+	}
+	return tela.RGB(255, 255, 255)
+}
+
+// luminance is the relative luminance of an sRGB color (WCAG 2.2).
+func luminance(c tela.Color) float64 {
+	linear := func(v float32) float64 {
+		x := min(max(float64(v), 0), 1)
+		if x <= 0.04045 {
+			return x / 12.92
+		}
+		return math.Pow((x+0.055)/1.055, 2.4)
+	}
+	return 0.2126*linear(c.R) + 0.7152*linear(c.G) + 0.0722*linear(c.B)
 }

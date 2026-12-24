@@ -70,6 +70,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - On macOS an app has the user's language: the preferred languages of the system settings, for `i18n`, Tela's own texts and the fonts of a language, also in an app opened from the Finder, which followed none. `LC_ALL` and `LC_MESSAGES` still override it; `LANG`, which Terminal sets by itself, no longer does.
 - `examples/hello`: the small text reaches 4.5:1, and with large text or in a short window the screen scrolls instead of cutting its lines.
 - `examples/login`: the page scrolls, so with large text or in a short window the card is no longer cut.
+- `examples/settings`, also a template of `tela new`: in a narrow window the sidebar is a header over the section and the cards are one column, so no text is cut at 360 px or with large text; the accent used as text is lightened in the dark scheme until it reads.
 
 ## [0.14.17] - 2026-12-24
 

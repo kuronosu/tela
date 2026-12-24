@@ -39,7 +39,7 @@ func (x exportSection) Build() tela.Node {
 	return Fragment(
 		kit.Card{TitleLevel: 2, Title: "Format", Description: "What a finished frame is written as.",
 			Children: Div(Class("flex flex-col gap-6"),
-				kit.RadioGroup[string]{AriaLabel: "File format", Items: formats, Class: "grid-cols-2",
+				kit.RadioGroup[string]{AriaLabel: "File format", Items: formats, Class: "grid-cols-2 max-[640px]:grid-cols-1",
 					Bind:   edited.Field(func(p *Prefs) *string { return &p.Format }),
 					Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node { return optionCard(o, st, nil) }},
 				qualityControl{edited},
