@@ -33,6 +33,8 @@ const packageUsage = `Usage:
 	             [-cert-password-file f] [-cert-sha1 hash] [-timestamp-url URL]
 	             [-console] [-tags list] [-ldflags flags] [-gcflags flags]
 	             [-trimpath] [-v] [pkg]
+	tela package -web [-static] [-offline[=false]] [-os list] [-arch list]
+	             [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
 
 Builds the program of a package main (default ".") for each target, as tela
 build does, and writes its packages, from any machine, without other tools
@@ -57,6 +59,14 @@ The formats (-format, comma-separated; default: each OS's defaults):
 	                   updates itself (package update)
 	         dmg       a disk image with the bundle and a link to
 	                   /Applications, made by hdiutil: on a Mac only
+
+With -web the package is one zip of what tela build -web writes, ready to
+upload (see "tela help build"; -static and -offline are the same). For a site
+it is <name>-<version>-js-wasm.zip, with index.html at its root; without
+-version it is 0.0.0. For an app with a server it is
+<name>-<version>-<os>-<arch>-server.zip with the server's program, for each
+-os with each -arch (default linux and amd64). The app needs no AppID: without
+one the name is the package's. tela update manifest leaves these out.
 
 Each package file is named <name>-<version>-<os>-<arch>.<ext>, as tela
 update manifest reads it, in the folder of -o (default ./dist). <name> is
@@ -240,6 +250,9 @@ func parsePackageArgs(args []string) (packageOptions, error) {
 	o.build.register(fs)
 	fs.StringVar(&o.build.Icon, "icon", "", "")
 	fs.BoolVar(&o.build.Console, "console", false, "")
+	fs.BoolVar(&o.build.Web, "web", false, "")
+	fs.Var(&o.build.Static, "static", "")
+	fs.Var(&o.build.Offline, "offline", "")
 	fs.StringVar(&formats, "format", "", "")
 	fs.StringVar(&oses, "os", "", "")
 	fs.StringVar(&arches, "arch", "", "")
@@ -280,6 +293,9 @@ func parsePackageArgs(args []string) (packageOptions, error) {
 	}
 	if err := o.validateWindows(); err != nil {
 		return o, err
+	}
+	if !o.build.Web && (o.build.Static.set || o.build.Offline.set) {
+		return o, errors.New("-static and -offline are about a web app; add -web")
 	}
 	return o, o.build.validate("package")
 }
@@ -324,7 +340,11 @@ func runPackage(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "tela package: the go command was not found in PATH; install Go (https://go.dev/dl) and try again")
 		return 1
 	}
-	outs, err := packageAll(goBin, opts, stderr)
+	pack := packageAll
+	if opts.build.Web {
+		pack = packageWeb
+	}
+	outs, err := pack(goBin, opts, stderr)
 	said := map[string]bool{}
 	for _, o := range outs {
 		// The entitlements file is written by each darwin target.
@@ -334,6 +354,7 @@ func runPackage(args []string, stdout, stderr io.Writer) int {
 		said[o.Path] = true
 		line := "wrote " + o.Path
 		switch {
+		case opts.build.Web: // nothing of it is signed
 		case o.Signed:
 			line += " (signed)"
 		case strings.HasSuffix(o.Path, ".appinstaller"):
@@ -441,7 +462,7 @@ func planPackages(goBin string, opts packageOptions, log io.Writer) ([]packagePl
 		}
 		names := pkgfmt.Defaults(goos)
 		if goos == "js" {
-			return nil, errors.New("a web app has no package: a host takes the folder that tela build -web writes")
+			return nil, errors.New("for a web app, pass -web in place of -os js")
 		}
 		if len(names) == 0 {
 			return nil, fmt.Errorf("tela package does not package for %s; the systems are linux, windows and darwin", goos)

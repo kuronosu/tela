@@ -1394,6 +1394,28 @@ else the time of the commit the go command stamped into the program, else
 1980-01-01; entries are sorted, owned by root, with fixed modes. The flatpak
 bundle and the dmg are the exceptions: flatpak and `hdiutil` write them.
 
+### A web app's package
+
+```bash
+tela package -web ./cmd/notes                        # dist/notes-1.2.0-linux-amd64-server.zip
+tela package -web -os linux -arch arm64 ./cmd/notes
+tela package -web -version 1.2.0 -offline ./cmd/site # dist/site-1.2.0-js-wasm.zip
+```
+
+`-web` writes one zip of what `tela build -web` writes, ready to upload, and
+takes its `-static` and `-offline` ([Offline use](Web-Apps#offline-use)):
+
+- **A site** (no `web.Main`, or `-static`): `<name>-<version>-js-wasm.zip`, with
+  `index.html` at its root. Only a program says the module's version, so give
+  `-version`; without it the name says `0.0.0`.
+- **An app with a server**: `<name>-<version>-<os>-<arch>-server.zip` with the
+  server's program, for each `-os` with each `-arch` (default `linux` and
+  `amd64`, not this machine's).
+
+The app needs no `AppID`; without one `<name>` is the package's. `tela update
+manifest` leaves these files out. Each build is in a new folder, so a site that
+stops being offline says `-offline=false`.
+
 ### AppImage
 
 The AppImage project's runtime mounts the payload with FUSE and links libfuse3;

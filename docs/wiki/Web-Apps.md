@@ -368,6 +368,9 @@ both, and a proxy speaks HTTP/1.1 to the server.
   an app without functions ([Web apps](CLI#web-apps)). Functions need the program
   running somewhere.
 
+`tela package -web` writes the server, or the folder of a site, as one zip to
+upload ([CLI](CLI#a-web-apps-package)).
+
 `tela build -web -server none` writes the site's folder instead of the server,
 for a server that you build yourself: `go build .`, then
 `./blog serve -site blog-web`.

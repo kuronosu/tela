@@ -564,6 +564,9 @@ func notArtifact(arg, version string) (string, error) {
 	if !known {
 		return "not a package", nil
 	}
+	if strings.HasSuffix(name, webSiteSuffix) || strings.HasSuffix(name, webServerSuffix) {
+		return "a web app's", nil
+	}
 	if _, _, _, err := targetOfName(name, ""); err != nil {
 		return "", err
 	}
