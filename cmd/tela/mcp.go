@@ -32,7 +32,7 @@ const mcpUsage = `Usage:
 Serves the Model Context Protocol on standard input and output (JSON-RPC
 2.0, one message per line), so that an agent can drive the package's screen:
 the one "tela snapshot" renders, mounted headlessly and kept running between
-calls (ADR-174). <pkg> is a package path or a relative directory; it
+calls. <pkg> is a package path or a relative directory; it
 defaults to "." and may not exist yet when the server starts.
 
 Before each call the server checks the package's sources (the files tela dev
@@ -67,6 +67,10 @@ Tools:
 	prefer      reduced motion, high contrast, text scale, locale, direction
 	            and dark mode, live where the app can take them
 	lint        tela lint -json on the package
+	check       look for cut-off or overlapping text, low contrast, small
+	            targets and focus problems on the screen, in light and dark
+	verify      the same over every preview, in a matrix of widths, large
+	            text, right-to-left and another language
 	film        frames of the motion an action starts (a transition, a
 	            spring, a Presence exit), every few ms of the app's clock, as
 	            a contact sheet image; optionally an animated PNG (apng)
@@ -93,7 +97,7 @@ Clients start the server with a command line, such as, for Claude Code:
 	claude mcp add tela -- tela mcp ./myapp
 
 Attach mode (tela mcp --attach [addr]) serves the same tools over the REAL
-windows of a running "tela dev" session, through its tools socket (ADR-299),
+windows of a running "tela dev" session, through its tools socket,
 instead of a headless instance: addr is the session's socket (without it,
 the only session that runs; with several, the error lists them; with none,
 start "tela dev"). Every tool takes an optional window (an ID of the new

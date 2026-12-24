@@ -97,8 +97,8 @@ type CalendarOptions struct {
 	AriaLabel      string
 	AriaLabelledBy tela.ElementRef
 	// PreviousLabel and NextLabel are the accessible names of the month
-	// buttons, "Previous" and "Next" by default. They are English unless
-	// the caller translates them (with i18n.T).
+	// buttons. Without them they are the built-in labels "Previous" and
+	// "Next", which the app's catalogs translate (package i18n).
 	PreviousLabel, NextLabel string
 	// Ref is the calendar element's ref, for a hook that is used together
 	// with others on one element; the zero value makes the hook create

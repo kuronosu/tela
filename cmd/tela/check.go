@@ -58,7 +58,7 @@ width, height, variants).
 Exit status: 0 when nothing is found, 1 when something is, 2 on a usage
 error or when the package cannot be run.
 
-Heuristics (ADR-312): a finding is a judgement of the laid-out screen, and
+Heuristics: a finding is a judgement of the laid-out screen, and
 each rule says what it does not see:
 
 	color-contrast   text over a plain color (the text's alpha, the opacity

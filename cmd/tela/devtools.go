@@ -17,7 +17,7 @@ const devtoolsUsage = `Usage:
 
 	tela devtools [-addr ADDRESS]
 
-Opens the DevTools window for a running tela dev session (ADR-299): the
+Opens the DevTools window for a running tela dev session: the
 element tree of the app with the pick tool, the details of the selected
 element (source line, props, hooks, why it rendered, computed style and
 box model), the accessibility tree, a frame profiler and the app's log.

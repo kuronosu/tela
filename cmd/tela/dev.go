@@ -34,7 +34,7 @@ const devUsage = `Usage:
 
 Runs a package's app in a window that never closes, rebuilds it in the
 background when its sources change and swaps the running process for the
-new build, keeping the state of its components (ADR-111). Go cannot replace
+new build, keeping the state of its components. Go cannot replace
 code in a running process, so the app runs as a child of tela dev, which
 owns the window; each build is a new child that takes over the window
 without a visible close and reopen. The window is a native one: Wayland or
@@ -73,7 +73,7 @@ child needs ptrace permission (kernel.yama.ptrace_scope set to 0, or
 sudo dlv attach). While the debugger holds the app at a breakpoint the window
 does not update, and a reload in the meantime starts without the state.
 
-While it runs, tela dev serves a DevTools socket (ADR-299) that tools
+While it runs, tela dev serves a DevTools socket that tools
 attach to: it lists the windows and the elements of the running app, its
 frame profiles and logs, and injects input into its windows. Its address is
 in <user cache>/tela/dev/<pid>.json; -v prints it. tela devtools opens a

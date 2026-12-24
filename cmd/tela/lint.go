@@ -44,7 +44,7 @@ Rules, each with the message and the "did you mean" of dev mode:
 	        in a function literal that is not a component; a component that
 	        uses hooks called directly instead of through tela.C or tela.CP
 	fragment   h.Fragment of a single child: a struct component is a
-	        tela.Node, so write the node itself (ADR-205). Reported, with a
+	        tela.Node, so write the node itself. Reported, with a
 	        fix for -fix, only where removing the wrapper type-checks and
 	        keeps the child's identity: the child is not a Prop, the place
 	        takes a tela.Node or tela.Child (not a short variable
@@ -57,7 +57,7 @@ Rules, each with the message and the "did you mean" of dev mode:
 	        (desktop.Launch.Forwarded, telatest.App.Move...): -fix rewrites it
 	        to the new one. Old code does not type-check, so a package that
 	        fails to type-check is checked for this rule alone, and what -fix
-	        rewrites is linted again for the others (ADR-305)
+	        rewrites is linted again for the others
 	prop-node  a Prop (h.Class, h.Key, h.OnClick, tela.Width...) where a
 	        tela.Node is expected: the result of a function or of a Map
 	        callback, an element of a []tela.Node, a Node field, an

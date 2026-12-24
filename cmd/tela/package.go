@@ -37,8 +37,8 @@ const packageUsage = `Usage:
 	             [-o dir] [-version V] [-icon file] [-name NAME] [pkg]
 
 Builds the program of a package main (default ".") for each target, as tela
-build does, and writes its packages, from any machine, without other tools
-(ADR-295). The targets are every -os with every -arch (default: the GOOS and
+build does, and writes its packages, from any machine, without other tools.
+The targets are every -os with every -arch (default: the GOOS and
 GOARCH of the environment):
 
 	tela package -os linux -arch amd64,arm64 ./cmd/notes

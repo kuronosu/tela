@@ -33,7 +33,7 @@ Commands:
 	manifest    add a release to an update manifest, from its files
 	sign        sign an update manifest (writes <manifest>.sig)
 
-The manifest and its signature are what package update reads (ADR-296):
+The manifest and its signature are what package update reads:
 upload them with the release files to a web server and give the manifest's
 URL and the public key to update.Config.
 
