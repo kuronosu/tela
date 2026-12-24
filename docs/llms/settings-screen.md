@@ -128,8 +128,8 @@ func settings() tela.Node {
 func themeCard(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 	return Button(Key(o.Value), st.Props,
 		Class("flex items-center justify-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5 text-sm font-medium shadow-xs transition-colors",
-			"hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
-			"aria-checked:border-primary aria-checked:bg-accent aria-checked:ring-1 aria-checked:ring-primary"),
+			"hover:bg-accent aria-checked:border-primary aria-checked:bg-accent aria-checked:ring-1 aria-checked:ring-primary",
+			"focus-visible:ring-[3px] focus-visible:ring-ring/50"), // after the checked ring: the last class wins
 		Icon(themeIcons[o.Value], Class("size-4")), Text(o.Label))
 }
 

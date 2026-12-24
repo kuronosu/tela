@@ -133,8 +133,8 @@ func (f form) sliderRow(label, hint string, v, lo, hi float64, format string, se
 func optionCard(o kit.RadioItem[string], st kit.RadioState, extra tela.Node) tela.Node {
 	return Button(Key(o.Value), st.Props,
 		Class("flex flex-col items-start gap-1.5 rounded-lg border border-border bg-card p-3.5 text-left shadow-xs transition-colors outline-none",
-			"hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50",
-			"aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:ring-1 aria-checked:ring-primary"),
+			"hover:bg-accent aria-checked:border-primary aria-checked:bg-primary/10 aria-checked:ring-1 aria-checked:ring-primary",
+			"focus-visible:ring-[3px] focus-visible:ring-ring/50"), // the last ring wins: after the checked one
 		extra,
 		Div(Class("flex items-center gap-2 text-sm font-medium"), st.Indicator, Text(o.Label)),
 		P(Class("text-xs leading-snug text-muted-foreground"), Text(o.Description)))
@@ -263,8 +263,8 @@ func (f form) safelight() tela.Node {
 					Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 						return Button(Key(o.Value), st.Props, AriaLabel(o.Label), Style(tela.Bg(accHex[o.Value])),
 							Class("flex size-9 items-center justify-center rounded-full text-white shadow-xs outline-none transition-transform",
-								"hover:scale-110 focus-visible:ring-[3px] focus-visible:ring-ring/50",
-								"aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-card"),
+								"hover:scale-110 aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-card",
+								"focus-visible:ring-[3px] focus-visible:ring-ring/50"),
 							If(st.Checked, Icon(lucide.Check, Class("size-4"))))
 					}},
 				Div(Class("flex items-center gap-2 text-sm text-muted-foreground"), Text("Custom"),

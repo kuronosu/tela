@@ -90,6 +90,14 @@ func TestNoDevMessages(t *testing.T) {
 	a.Click(radio("System Follows the OS."))
 }
 
+// TestFocusShows: every control Tab reaches shows the focus, the checked
+// cards and swatches, which have a ring of their own, included.
+func TestFocusShows(t *testing.T) {
+	for _, name := range []string{"Safelight", "Develop"} {
+		open(t, name).ExpectAccessible(telatest.WithRules("focus-visible"))
+	}
+}
+
 // TestAriaSnapshot pins what `tela inspect --aria .`
 // prints for the first section.
 func TestAriaSnapshot(t *testing.T) {

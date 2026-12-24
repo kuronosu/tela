@@ -85,7 +85,7 @@ func init() {
 			Horizontal: "inset-x-0 bottom-[-5px] h-0.5",
 			Vertical:   "inset-y-0 -end-1 w-0.5",
 		},
-		Content: "flex-1 outline-none",
+		Content: "flex-1 outline-none focus-visible:rounded-md focus-visible:ring-[3px] focus-visible:ring-ring/50",
 	}
 }
 

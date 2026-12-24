@@ -13,6 +13,12 @@ func TestAriaSnapshot(t *testing.T) {
 	app.AriaGolden("counter.aria.yml")
 }
 
+// TestFocusShows: the button shows the keyboard focus.
+func TestFocusShows(t *testing.T) {
+	app := telatest.Mount(t, Counter(), telatest.Size(800, 600))
+	app.ExpectAccessible(telatest.WithRules("focus-visible"))
+}
+
 // TestClickByRole finds the Increment button through the semantics tree,
 // as an assistive technology or tela mcp does, and clicks it.
 func TestClickByRole(t *testing.T) {

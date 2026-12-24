@@ -44,7 +44,7 @@ const (
 	// text (count 0). The outer div has h-full: counterHTML makes html and
 	// body as tall as the viewport, which is what the root of a Tela window
 	// is.
-	counterMarkup = `<div class="flex items-center justify-center h-full bg-stone-200"><div class="flex flex-col items-center gap-6 w-80 p-10 rounded-2xl bg-stone-50 border border-stone-300 shadow-xl text-stone-800"><span class="text-sm font-medium tracking-widest text-stone-500">COUNT</span><h1 class="text-8xl font-bold tracking-tight tabular-nums">0</h1><button class="w-full py-3 rounded-xl bg-stone-800 text-stone-100 font-medium hover:bg-stone-700 active:scale-95 transition">Increment</button></div></div>`
+	counterMarkup = `<div class="flex items-center justify-center h-full bg-stone-200"><div class="flex flex-col items-center gap-6 w-80 p-10 rounded-2xl bg-stone-50 border border-stone-300 shadow-xl text-stone-800"><span class="text-sm font-medium tracking-widest text-stone-500">COUNT</span><h1 class="text-8xl font-bold tracking-tight tabular-nums">0</h1><button class="w-full py-3 rounded-xl bg-stone-800 text-stone-100 font-medium hover:bg-stone-700 active:scale-95 transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-800">Increment</button></div></div>`
 
 	// chromiumFonts loads the embedded Inter in the page, relative to
 	// testdata/chromium.

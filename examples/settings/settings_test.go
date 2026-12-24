@@ -139,6 +139,14 @@ func TestGoldenStates(t *testing.T) {
 	a.Golden("settings_saved_x1.png")
 }
 
+// TestFocusShows: every control Tab reaches shows the focus, the checked
+// cards and swatches, which have a ring of their own, included.
+func TestFocusShows(t *testing.T) {
+	for _, name := range []string{"Safelight", "Develop"} {
+		open(t, name).ExpectAccessible(telatest.WithRules("focus-visible"))
+	}
+}
+
 // TestAriaSnapshot pins what `tela inspect --aria ./examples/settings`
 // prints for the first section.
 func TestAriaSnapshot(t *testing.T) {

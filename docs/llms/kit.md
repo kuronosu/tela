@@ -122,8 +122,8 @@ func preferences() tela.Node {
 		kit.RadioGroup[string]{AriaLabel: "Plan cards", Items: plans, Value: &plan, OnValueChange: setPlan.Set, Class: "grid-cols-2",
 			Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 				return Button(Key(o.Value), st.Props,
-					Class("flex flex-col items-start gap-1 rounded-lg border border-border p-4 text-left transition-colors hover:bg-accent",
-						"aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary"),
+					Class("flex flex-col items-start gap-1 rounded-lg border border-border p-4 text-left transition-colors outline-none hover:bg-accent",
+						"aria-checked:border-primary aria-checked:ring-1 aria-checked:ring-primary focus-visible:ring-[3px] focus-visible:ring-ring/50"),
 					Div(Class("flex items-center gap-2 text-sm font-medium"), st.Indicator, Text(o.Label)),
 					P(Class("text-sm text-muted-foreground"), Text(o.Description)))
 			}},
