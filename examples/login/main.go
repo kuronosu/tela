@@ -47,19 +47,15 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme()
-
 // App is the window. `tela snapshot` applies its theme and root class to
 // the Previews below, and the tests mount the same.
-var App = tela.App{
-	Title:     "Tela — sign in",
-	AppID:     "dev.telaui.login",
-	Width:     1000,
-	Height:    760,
-	Theme:     &theme,
-	RootClass: "bg-background text-foreground",
-	Root:      Page{},
-}
+var App = kit.App(tela.App{
+	Title:  "Tela — sign in",
+	AppID:  "dev.telaui.login",
+	Width:  1000,
+	Height: 760,
+	Root:   Page{},
+})
 
 // Previews are the states the README and the goldens show.
 var Previews = tela.Previews{

@@ -17,10 +17,13 @@
 // snapshot ./examples/canvas` renders it without a window.
 package main
 
-import "github.com/kuronosu/tela"
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/kit"
+)
 
 // App is the window; the color scheme is the system's.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title:     "Tela — canvas",
 	AppID:     "dev.telaui.canvas",
 	Width:     1180,
@@ -28,9 +31,8 @@ var App = tela.App{
 	MinWidth:  520,
 	MinHeight: 480,
 	Theme:     &theme,
-	RootClass: "bg-background text-foreground",
 	Root:      Gallery{Probe: -1},
-}
+})
 
 // Previews are the screens of `tela snapshot` and `tela inspect`: the page
 // with its chart read at a point, its particles at rest and a drawing on the

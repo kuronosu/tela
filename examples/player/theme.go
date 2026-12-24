@@ -2,9 +2,6 @@ package main
 
 import "github.com/kuronosu/tela/kit"
 
-// theme is the window's: kit's own. App forces its dark scheme.
-var theme = kit.Theme()
-
 // playerStyle is kit's default style with two button sizes for the
 // transport: "transport" (previous, next) and "play". Their icons are
 // filled (Lucide draws outlines; fill-current makes the triangle and the

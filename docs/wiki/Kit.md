@@ -32,8 +32,6 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme() // shadcn's neutral colors and its 10 px radius
-
 func Login() tela.Node {
 	email, setEmail := tela.UseState("")
 	return Div(Class("flex min-h-screen items-center justify-center"),
@@ -49,15 +47,15 @@ func Login() tela.Node {
 }
 
 func main() {
-	tela.Main(tela.App{Title: "Login", Theme: &theme, RootClass: "bg-background text-foreground",
-		Root: tela.C(Login)})
+	tela.Main(kit.App(tela.App{Title: "Login", Root: tela.C(Login)}))
 }
 ```
 
-`Theme: &theme` and `RootClass: "bg-background text-foreground"` are what make
-the components look right: every class of the kit is a token (`bg-primary`,
-`text-muted-foreground`, `border-input`), so the page follows light and dark with
-no `dark:` classes of yours.
+`kit.App` gives the window what the components need: the kit's theme, unless the
+app sets a `Theme`, and the colors `bg-background text-foreground` under its
+`RootClass`. Without it the window is white with black text in dark mode too. Every
+class of the kit is a token (`bg-primary`, `text-muted-foreground`,
+`border-input`), so the page follows light and dark with no `dark:` classes of yours.
 
 ## The shape of a component
 
@@ -178,7 +176,7 @@ Change its colors and every component follows:
 ```go
 theme := kit.Theme()
 theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
-tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme, RootClass: "bg-background text-foreground"})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
 
 **2. Recipes.** The whole look of a component is data. `kit.Style` has one struct

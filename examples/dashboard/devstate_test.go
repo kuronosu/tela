@@ -39,7 +39,7 @@ func TestDevStateDashboard(t *testing.T) {
 		data, rep = d, rp
 	}
 	mount := func(seed []byte) (time.Duration, *core.Tree) {
-		tr := core.NewTree(core.Config{RootClass: rootClass, Theme: (*core.Theme)(&theme)})
+		tr := core.NewTree(core.Config{RootClass: App.RootClass, Theme: (*core.Theme)(&theme)})
 		tr.SetViewport(gfx.Size{W: 1280, H: 800})
 		tr.Animate(0)
 		t0 := time.Now()

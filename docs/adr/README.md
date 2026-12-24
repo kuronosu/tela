@@ -386,3 +386,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [379](379-bind-and-value-field.md) | 2026-12-24 | `Bind` on the controls of `kit`; `Value.Field` binds one field of a struct; a value that nothing stores warns | amends 130, 136 |
 | [380](380-forms-that-check-themselves.md) | 2026-12-24 | `kit.UseForm`: when an error shows, and the rules of a type in package `form`, for the screen and the server | amends 379 |
 | [381](381-a-structure-for-apps.md) | 2026-12-24 | The structure that the guide recommends: by who owns the data |  |
+| [382](382-kit-app.md) | 2026-12-24 | `kit.App`: the theme and the base colors of a window that uses `kit` | amends 130 |

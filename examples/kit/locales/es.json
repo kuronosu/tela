@@ -613,7 +613,7 @@
     "intro.hello": "Hola, kit.",
     "intro.pages": "{n, plural, one {# página, con sus variantes, tamaños y estados.} other {# páginas, cada una con sus variantes, tamaños y estados.}} Elige una.",
     "intro.tagline": "Componentes, tejidos con Go.",
-    "intro.use": "Dale a la aplicación kit.Theme() y escribe los componentes como structs o elementos h.",
+    "intro.use": "Envuelve la aplicación en kit.App y escribe los componentes como structs o elementos h.",
     "intro.useTitle": "Úsalo",
     "intro.what1": "kit es shadcn/ui para Go: botones, diálogos, menús, selectores de fecha y todo lo demás, con el mismo aspecto. Cada componente se construye sobre los hooks de comportamiento del paquete aria, que se encargan del teclado, el foco y lo que lee un lector de pantalla, y se estiliza con una receta, un simple conjunto de cadenas de clases, y con los tokens de color del tema, de modo que el claro y el oscuro no necesitan clases adicionales.",
     "intro.what2": "Cambia una receta y cambia todo componente de ese tipo: el estilo Redondeado del encabezado es kit.DefaultStyle() con unas cuarenta cadenas de clases modificadas. Cambia el idioma en el encabezado para ver las mismas páginas en español y, en espejo, en árabe.",

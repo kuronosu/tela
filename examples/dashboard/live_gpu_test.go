@@ -30,7 +30,7 @@ func TestLiveGPU(t *testing.T) {
 	res := gpulive.Run(t, gpulive.Config{
 		Class: "dev.telaui.livegpu",
 		Options: core.Options{
-			Config: core.Config{RootClass: rootClass, Theme: (*core.Theme)(&theme), Fonts: stdfonts.NewCollection()},
+			Config: core.Config{RootClass: App.RootClass, Theme: (*core.Theme)(&theme), Fonts: stdfonts.NewCollection()},
 			Window: core.WindowSpec{Title: "tela live gpu dashboard", Width: 1440, Height: 900},
 			Root:   Dashboard(),
 		},

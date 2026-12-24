@@ -12,7 +12,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Constants](#constants)
-- [Functions](#functions): [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseForm`](#func-useform) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
+- [Functions](#functions): [`App`](#func-app) · [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseForm`](#func-useform) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
 - [Types](#types)
   - [`type Alert`](#type-alert): [`Build`](#func-alert-build)
   - [`type AlertDialog`](#type-alertdialog): [`Build`](#func-alertdialog-build) · [`WithTriggerProps`](#func-alertdialog-withtriggerprops)
@@ -171,8 +171,7 @@ A DefaultValue is a pointer when the zero value of its type is a valid value, so
 ```go
 theme := kit.Theme()
 theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
-tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-    RootClass: "bg-background text-foreground"})
+tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
 
 2\. Recipes. The whole look of a component is data: a [`Style`](#type-style) has one struct of class strings per component (ButtonStyle, CardStyle...), with a Root for the root element and a field for each other part, variant and size. [`DefaultStyle`](#func-defaultstyle) returns a copy of the defaults to edit and [`StyleProvider`](#type-styleprovider) applies the edited one to a subtree, as h.Scheme does for the color scheme:
@@ -364,6 +363,24 @@ ToastForever as a duration keeps a toast until it is dismissed.
 
 ## Functions
 
+### func App
+
+```go
+func App(app tela.App) tela.App
+```
+
+App returns app with what the components of the kit need from the window: [`Theme`](#func-theme) when it has no Theme, and the theme's background and text color under its RootClass. Nothing else changes:
+
+```go
+var App = kit.App(tela.App{Title: "Notes", Width: 900, Height: 600, Root: Notes{}})
+
+func main() { tela.Main(App) }
+```
+
+Without the two, a window is white with black text whatever the color scheme, and the corners are not those that the recipes were made for.
+
+The classes of RootClass come after the kit's, so they win, and one that is about something else ("overflow-hidden") needs no colors beside it. A Transparent window gets no background. A [`tela.Backdrop`](API-Reference-tela#type-backdrop) shows only through a root that lets it: add a RootClass such as "bg-background/60".
+
 ### func Initials
 
 ```go
@@ -382,11 +399,11 @@ Theme returns the theme of the kit's look: shadcn/ui's neutral colors with a bas
 
 ```go
 theme := kit.Theme()
-tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-    RootClass: "bg-background text-foreground"})
+theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
+tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 ```
 
-Change the tokens on the returned value (theme.Colors\["primary"\] = ...) to restyle every component at once; see [`DefaultStyle`](#func-defaultstyle) to restyle one.
+[`App`](#func-app) uses it for an app that has no theme of its own. Change the tokens on the returned value (theme.Colors\["primary"\] = ...) to restyle every component at once; see [`DefaultStyle`](#func-defaultstyle) to restyle one.
 
 ## Types
 

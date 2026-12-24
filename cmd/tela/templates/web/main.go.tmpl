@@ -8,18 +8,19 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/fonts/inter"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
 	"github.com/kuronosu/tela/web"
 )
 
 // App is the app. Each route is also a page that the server makes: text that a
 // search engine reads, there before the program is.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title:       "Guest book",
 	Description: "Sign the book.",
 	Width:       720,
 	Height:      640,
-	RootClass:   "overflow-y-auto bg-background text-foreground",
+	RootClass:   "overflow-y-auto",
 	Fonts:       []tela.Font{inter.Sans},
 	Root: router.Router{Children: router.Routes(
 		router.Route{Path: "/", Element: Layout{}, Children: []router.Route{
@@ -28,7 +29,7 @@ var App = tela.App{
 			{Path: "*", Element: P(Text("There is no page here."))},
 		}},
 	)},
-}
+})
 
 // main runs the app in the browser, its server with the argument serve, and
 // otherwise a window.

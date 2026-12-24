@@ -20,15 +20,13 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme()
-
 // App is a card that floats on the desktop.
-var App = tela.App{
+var App = kit.App(tela.App{
 	AppID: "com.example.float", Title: "Float", Width: 560, Height: 400,
 	Frameless: true, Transparent: true, Backdrop: tela.BackdropAcrylic,
-	Theme: &theme, RootClass: "flex items-center justify-center p-12 text-foreground",
-	Root: Card{},
-}
+	RootClass: "flex items-center justify-center p-12",
+	Root:      Card{},
+})
 
 type Card struct{}
 
@@ -54,14 +52,11 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme()
-
 // App: PersistApp reopens the main window where the user left it.
-var App = desktop.PersistApp(tela.App{
+var App = desktop.PersistApp(kit.App(tela.App{
 	AppID: "com.example.notes", Title: "Notes", Width: 900, Height: 640,
-	Frameless: true, Theme: &theme, RootClass: "bg-background text-foreground",
-	Root: Notes{},
-})
+	Frameless: true, Root: Notes{},
+}))
 
 type Notes struct{}
 

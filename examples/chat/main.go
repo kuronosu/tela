@@ -21,17 +21,19 @@
 // for the dark theme.
 package main
 
-import "github.com/kuronosu/tela"
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/kit"
+)
 
 // App is the window; `tela snapshot`, `tela mcp` and the tests read it too.
-var App = tela.App{
-	Title:     "Tela — chat",
-	AppID:     "dev.telaui.chat",
-	Width:     1100,
-	Height:    720,
-	Theme:     &theme,
-	RootClass: "bg-background text-foreground",
-	Root:      Chat{},
-}
+var App = kit.App(tela.App{
+	Title:  "Tela — chat",
+	AppID:  "dev.telaui.chat",
+	Width:  1100,
+	Height: 720,
+	Theme:  &theme,
+	Root:   Chat{},
+})
 
 func main() { tela.Main(App) }

@@ -18,9 +18,7 @@ import (
 // catalogs); the code and "TELA / KIT" stay as they are.
 
 // quickStart is the code the page shows.
-const quickStart = `var theme = kit.Theme()
-
-func Hello() tela.Node { return tela.C(hello) }
+const quickStart = `func Hello() tela.Node { return tela.C(hello) }
 
 func hello() tela.Node {
 	name := tela.UseValue("")
@@ -30,8 +28,7 @@ func hello() tela.Node {
 }
 
 func main() {
-	tela.Main(tela.App{Title: "Hello", Theme: &theme,
-		RootClass: "bg-background text-foreground", Root: Hello()})
+	tela.Main(kit.App(tela.App{Title: "Hello", Root: Hello()}))
 }`
 
 func introPage() tela.Node {
@@ -59,7 +56,7 @@ func introPage() tela.Node {
 						"Switch the language in the header to see the same pages in Spanish and, mirrored, in Arabic.")))),
 			section(tr("intro.useTitle", "Use it"),
 				P(Class("text-base leading-relaxed text-muted-foreground"),
-					Text(tr("intro.use", "Give the app kit.Theme(), then write components as structs or h elements."))),
+					Text(tr("intro.use", "Wrap the app in kit.App, then write components as structs or h elements."))),
 				Div(Class("overflow-x-auto rounded-xl border border-border bg-muted/50 p-5"),
 					Div(Dir("ltr"), Class("font-mono text-sm leading-relaxed whitespace-pre"), Text(strings.ReplaceAll(quickStart, "\t", "    "))))),
 			section(tr("intro.componentsTitle", "Components"),

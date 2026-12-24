@@ -34,21 +34,17 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var theme = kit.Theme()
-
 // App is the window: kit's theme, always dark.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title:       "Tela — texture",
 	AppID:       "dev.telaui.texture",
 	Width:       1180,
 	Height:      660,
 	MinWidth:    760,
 	MinHeight:   600,
-	Theme:       &theme,
 	ColorScheme: tela.Dark,
-	RootClass:   "bg-background text-foreground",
 	Root:        Demo{},
-}
+})
 
 // Previews are the screens of `tela snapshot` and `tela inspect`: a still of
 // each scene.

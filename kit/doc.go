@@ -71,8 +71,7 @@
 //
 //	theme := kit.Theme()
 //	theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
-//	tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-//	    RootClass: "bg-background text-foreground"})
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 //
 // 2. Recipes. The whole look of a component is data: a [Style] has one
 // struct of class strings per component (ButtonStyle, CardStyle...), with a

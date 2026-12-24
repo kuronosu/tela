@@ -38,7 +38,7 @@ func Responsive() tela.Node {
 }
 ```
 
-**Theme tokens**, all of them: `background`, `foreground`, `card`, `card-foreground`, `popover`, `popover-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`, `muted`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`. Every color utility takes them (also `from-`, `fill-`, `stroke-`, `shadow-`), with opacity (`ring-ring/50`). Give the window `RootClass: "bg-background text-foreground"`.
+**Theme tokens**, all of them: `background`, `foreground`, `card`, `card-foreground`, `popover`, `popover-foreground`, `primary`, `primary-foreground`, `secondary`, `secondary-foreground`, `muted`, `muted-foreground`, `accent`, `accent-foreground`, `destructive`, `border`, `input`, `ring`, `chart-1`..`chart-5`. Every color utility takes them (also `from-`, `fill-`, `stroke-`, `shadow-`), with opacity (`ring-ring/50`). Give the window `RootClass: "bg-background text-foreground"`, or wrap the app in `kit.App`, which adds it and `kit.Theme()`.
 
 `kit.Theme()` is shadcn's neutral theme with its 10 px radius (`rounded-lg` = 10 px, `rounded-md` 8, `rounded-xl` 14); `tela.DefaultTheme()` has the same colors with Tailwind's radius scale. Change colors, add your own tokens, alias class combinations:
 
@@ -52,14 +52,14 @@ var brandTheme = func() tela.Theme {
 	return t
 }()
 
-var BrandApp = tela.App{
-	Title: "Notes", Theme: &brandTheme, RootClass: "bg-background text-foreground",
+var BrandApp = kit.App(tela.App{
+	Title: "Notes", Theme: &brandTheme,
 	ClassAliases: map[string]string{
 		"text-muted": "text-sm text-muted-foreground",
 		"eyebrow":    "text-xs font-semibold tracking-wide text-brand uppercase",
 	},
 	Root: P(Class("eyebrow"), Text("Notes")),
-}
+})
 ```
 
 Colors in Go: `tela.Hex("#4f46e5")`, `tela.RGB`, `tela.RGBA(r, g, b, a)`, `tela.OKLCH(l, c, h)`, `tela.UseTheme().Color("primary")`. `h.Scheme(tela.Dark)` gives a subtree its own scheme (a dark sidebar in a light app). `tela.SetColorScheme(tela.Dark)` switches the app's scheme at run time, and `tela.SetTheme(t)` its theme: an accent picker copies `kit.Theme()`, sets `t.Colors["primary"]` (and `ring`) and calls `tela.SetTheme(t)`, so every `bg-primary` follows.

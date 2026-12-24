@@ -23,21 +23,21 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/fonts/jetbrainsmono"
+	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
 	"github.com/kuronosu/tela/web"
 )
 
 // App is the app. Each route is also a page that the server makes.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title:       "Whiteboard",
 	Description: "A whiteboard for everyone who has its link.",
 	Width:       1280,
 	Height:      800,
 	Theme:       &theme,
-	RootClass:   "bg-background text-foreground",
 	Fonts:       []tela.Font{jetbrainsmono.Mono},
 	Root:        router.Router{Children: routes},
-}
+})
 
 var routes = router.Routes(
 	router.Route{Path: "/", Element: tela.C(start)},

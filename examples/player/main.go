@@ -32,7 +32,10 @@
 // `tela snapshot ./examples/player` renders it without a window.
 package main
 
-import "github.com/kuronosu/tela"
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/kit"
+)
 
 // Previews are the screens of `tela snapshot` and `tela inspect`: the player
 // fourteen seconds into the first track, paused (the example never plays by
@@ -47,15 +50,13 @@ var Previews = tela.Previews{
 func Preview() tela.Component { return Player{StartAt: 14} }
 
 // App is the window: kit's theme, always dark.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title:       "Tela — player",
 	AppID:       "dev.telaui.player",
 	Width:       1280,
 	Height:      800,
-	Theme:       &theme,
 	ColorScheme: tela.Dark,
-	RootClass:   "bg-background text-foreground",
 	Root:        Player{},
-}
+})
 
 func main() { tela.Main(App) }

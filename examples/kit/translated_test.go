@@ -51,7 +51,7 @@ var (
 // codeStarts begin a text that is Go: the Introduction's program, the
 // snippets and the calls of the Internationalization page's rows. So does the
 // address that the share dialog copies.
-var codeStarts = []string{"https://", "var theme = kit.Theme()", "kit.TitleBar{", "Div(Class(", "t(", "f.", `plural \"`, `selectordinal \"`}
+var codeStarts = []string{"https://", "func Hello() tela.Node", "kit.TitleBar{", "Div(Class(", "t(", "f.", `plural \"`, `selectordinal \"`}
 
 func words(groups map[string]string) map[string]bool {
 	set := map[string]bool{}

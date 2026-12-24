@@ -133,14 +133,11 @@ func themeCard(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 		Icon(themeIcons[o.Value], Class("size-4")), Text(o.Label))
 }
 
-var theme = kit.Theme()
-
 // App is the window; tela snapshot, tela mcp and the tests mount it too.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title: "Settings", Width: 1040, Height: 800,
-	Theme: &theme, RootClass: "bg-background text-foreground",
 	Root: kit.Toaster{Children: Settings()},
-}
+})
 
 func main() { tela.Main(App) }
 ```

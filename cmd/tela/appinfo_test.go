@@ -103,6 +103,21 @@ func main() {
 			want: appSource{Found: true, ID: "dev.example.wrapped", Title: "Wrapped"},
 		},
 		{
+			name: "var App from kit.App",
+			files: map[string]string{"main.go": `package main
+
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/kit"
+)
+
+var App = kit.App(tela.App{Title: "Notes", AppID: "dev.example.notes"})
+
+func main() { tela.Main(App) }
+`},
+			want: appSource{Found: true, ID: "dev.example.notes", Title: "Notes"},
+		},
+		{
 			name: "literal in tela.Main wins over var App",
 			files: map[string]string{"b.go": `package main
 

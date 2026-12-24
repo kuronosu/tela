@@ -57,13 +57,8 @@ func (Counter) Build() tela.Node {
 		})
 }
 
-var theme = kit.Theme() // shadcn/ui's neutral colors and 10 px radius: use it with kit
-
-var App = tela.App{
-	Title: "Counter", Width: 480, Height: 320,
-	Theme: &theme, RootClass: "bg-background text-foreground",
-	Root: Counter{},
-}
+// kit.App adds kit's theme (unless Theme is set) and "bg-background text-foreground" before RootClass.
+var App = kit.App(tela.App{Title: "Counter", Width: 480, Height: 320, Root: Counter{}})
 
 func main() { tela.Main(App) }
 ```
@@ -73,7 +68,7 @@ func main() { tela.Main(App) }
 - `var Previews = tela.Previews{...}`: several named screens; `--preview NAME` (or the `open` tool) picks one, else the first name in byte order. Wins over the others.
 - `func Preview() tela.Node`: one screen, mounted as `tela.C(Preview)`, so it may call hooks itself.
 - Otherwise `var App = tela.App{...}`: its `Root` is the screen.
-- In every case `var App` (a `tela.App` or `*tela.App`) gives the window: `Width`/`Height` (default 960x640), `RootClass`, `Theme`, `ColorScheme`, `ClassAliases`. Without `RootClass` the window is white with black text, and without `Theme: &theme` kit's radius is Tailwind's scale, not shadcn's 10 px.
+- In every case `var App` (a `tela.App` or `*tela.App`) gives the window: `Width`/`Height` (default 960x640), `RootClass`, `Theme`, `ColorScheme`, `ClassAliases`. Without `kit.App` or a `RootClass` the window is white with black text, in dark mode too, and without `kit.App` or `kit.Theme()` kit's radius is Tailwind's scale, not shadcn's 10 px.
 - `tela.Preview{Root, Wrap, Theme, ColorScheme}` is one named screen: `Root` is any `tela.Component`; `Wrap func(tela.Node) tela.Node` (optional, no hooks) puts it inside the providers of the contexts it reads; `Theme` (a `*tela.Theme`) and `ColorScheme` (`tela.Light` or `tela.Dark`) win over the App's and over `--dark`, to show a screen under another theme. A preview has no size or state of its own: the size is `App` or `--size`, and the **initial state** comes from fields of a struct component.
 - Leave `App.ColorScheme` as `tela.System` (the zero value): an explicit `tela.Light` or `tela.Dark` wins over the OS and over `--dark` (the CLI warns), so every render would have that scheme.
 

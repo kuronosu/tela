@@ -390,7 +390,7 @@ func TestSettingsScreenRenders(t *testing.T) {
 	if shown == nil {
 		t.Fatalf("no ```go block of llms/settings-screen.md starts with %q", settingsFirstLine)
 	}
-	if !strings.Contains(shown.code, "\npackage main\n") || !strings.Contains(shown.code, "var App = tela.App{") {
+	if !strings.Contains(shown.code, "\npackage main\n") || !strings.Contains(shown.code, "var App = kit.App(tela.App{") {
 		t.Fatalf("%s: the settings block must be a whole package main with var App", shown.where())
 	}
 	dir, err := os.MkdirTemp("testdata", "render-")

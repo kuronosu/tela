@@ -42,6 +42,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
+	"github.com/kuronosu/tela/kit"
 )
 
 var theme = themeFor(accents[0].Name)
@@ -49,7 +50,7 @@ var theme = themeFor(accents[0].Name)
 // App is the main window; `tela snapshot` and the tests read it too. main
 // wraps it in desktop.PersistApp, which loads the saved placement from
 // disk, so reading App itself touches nothing.
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title: "Notes",
 	AppID: "dev.telaui.notes",
 	// The declaration, which tela package writes into the
@@ -77,11 +78,11 @@ var App = tela.App{
 	TitleBarOverlay: true,
 	Icon:            appIcon(),
 	Theme:           &theme,
-	RootClass:       "overflow-hidden bg-background text-foreground",
+	RootClass:       "overflow-hidden",
 	// What closing the window and quitting the app do depends on state:
 	// the screen answers them (tela.UseCloseRequest, UseQuitRequest).
 	Root: Notes{},
-}
+})
 
 // Previews are the screens, for `tela snapshot --preview "3 Preferences"
 // --size 540x440 .` in this folder.

@@ -18,11 +18,11 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-var App = tela.App{
+var App = kit.App(tela.App{
 	Title: "Darkroom Preferences", Width: 1100, Height: 760,
-	Theme: &theme, RootClass: "bg-background text-foreground",
-	Root: kit.Toaster{Children: Preferences{}},
-}
+	Theme: &theme,
+	Root:  kit.Toaster{Children: Preferences{}},
+})
 
 var Previews = tela.Previews{
 	"General":   preview("General", ""),

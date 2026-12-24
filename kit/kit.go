@@ -75,10 +75,10 @@ const (
 // and 14 px.
 //
 //	theme := kit.Theme()
-//	tela.Main(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme,
-//	    RootClass: "bg-background text-foreground"})
+//	theme.Colors["primary"] = tela.SchemeColor{Light: tela.Hex("#4f46e5"), Dark: tela.Hex("#818cf8")}
+//	tela.Main(kit.App(tela.App{Title: "Notes", Root: Notes{}, Theme: &theme}))
 //
-// Change the tokens on the returned value (theme.Colors["primary"] = ...)
+// [App] uses it for an app that has no theme of its own. Change the tokens on the returned value (theme.Colors["primary"] = ...)
 // to restyle every component at once; see [DefaultStyle] to restyle one.
 func Theme() tela.Theme {
 	t := tela.DefaultTheme()

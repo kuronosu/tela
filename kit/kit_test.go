@@ -41,6 +41,36 @@ func TestTheme(t *testing.T) {
 	}
 }
 
+// TestApp: the kit's theme and colors go under what the app sets.
+func TestApp(t *testing.T) {
+	t.Parallel()
+	a := kit.App(tela.App{Title: "Notes", Width: 900})
+	if a.Title != "Notes" || a.Width != 900 {
+		t.Errorf("the app's fields changed: %q, %v", a.Title, a.Width)
+	}
+	if a.Theme == nil || a.Theme.Radius != 10 {
+		t.Errorf("theme %+v, want the kit's", a.Theme)
+	}
+	own := kit.Theme()
+	if a := kit.App(tela.App{Theme: &own}); a.Theme != &own {
+		t.Error("the app's own theme was replaced")
+	}
+	for _, c := range []struct {
+		app  tela.App
+		want string
+	}{
+		{tela.App{}, "bg-background text-foreground"},
+		{tela.App{RootClass: "overflow-hidden bg-card"}, "bg-background text-foreground overflow-hidden bg-card"},
+		{tela.App{Transparent: true, RootClass: "p-12"}, "text-foreground p-12"},
+		{tela.App{Backdrop: tela.BackdropMica, RootClass: "bg-background/60"}, "bg-background text-foreground bg-background/60"},
+	} {
+		if got := kit.App(c.app).RootClass; got != c.want {
+			t.Errorf("RootClass %q (transparent %v, backdrop %v) became %q, want %q",
+				c.app.RootClass, c.app.Transparent, c.app.Backdrop, got, c.want)
+		}
+	}
+}
+
 func TestStyleProviderChangesTheLook(t *testing.T) {
 	t.Parallel()
 	s := kit.DefaultStyle()

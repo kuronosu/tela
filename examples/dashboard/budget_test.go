@@ -117,7 +117,7 @@ func workCounts(prefix string, w telatest.Stats, frames, builds, styles, laidOut
 func TestIdleBudget(t *testing.T) {
 	t.Parallel()
 	idle.Zero(t, "the dashboard", idle.Watch(mount(t, windowW, windowH)))
-	cfg := core.Config{RootClass: rootClass, Theme: (*core.Theme)(&theme)}
+	cfg := core.Config{RootClass: App.RootClass, Theme: (*core.Theme)(&theme)}
 	idle.Mount(t, Dashboard(), windowW, windowH, cfg).Settle().Idle("the dashboard")
 }
 

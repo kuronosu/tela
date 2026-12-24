@@ -124,7 +124,7 @@ type rig struct {
 func newRig(tb testing.TB, w, h float32, scale float64, dark bool, opts ...func(*core.Config)) *rig {
 	tb.Helper()
 	r := &rig{tb: tb, w: w, h: h, scale: scale}
-	cfg := core.Config{RootClass: rootClass, Theme: (*core.Theme)(&theme), Dark: dark, Log: func(msg string) { tb.Errorf("dev message: %s", msg) }}
+	cfg := core.Config{RootClass: App.RootClass, Theme: (*core.Theme)(&theme), Dark: dark, Log: func(msg string) { tb.Errorf("dev message: %s", msg) }}
 	for _, o := range opts {
 		o(&cfg)
 	}

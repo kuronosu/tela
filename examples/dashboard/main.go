@@ -27,23 +27,22 @@
 // --dark for the dark scheme and --preview to pick another state.
 package main
 
-import "github.com/kuronosu/tela"
-
-// rootClass styles the box that fills the window, under the wallpaper.
-const rootClass = "bg-background text-foreground"
+import (
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/kit"
+)
 
 // App is the window: main runs it, the tests mount it (telatest.MountApp)
 // and `tela snapshot` renders it at the same size and with the same root
 // class and theme.
-var App = tela.App{
-	Title:     "Tela - dashboard",
-	AppID:     "dev.telaui.dashboard",
-	Width:     1440,
-	Height:    900,
-	Root:      Dashboard(),
-	RootClass: rootClass,
-	Theme:     &theme,
-}
+var App = kit.App(tela.App{
+	Title:  "Tela - dashboard",
+	AppID:  "dev.telaui.dashboard",
+	Width:  1440,
+	Height: 900,
+	Root:   Dashboard(),
+	Theme:  &theme,
+})
 
 // Previews are the states the README and the goldens show, each in App's
 // window.
