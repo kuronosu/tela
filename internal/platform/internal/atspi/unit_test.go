@@ -300,11 +300,11 @@ func TestExtents(t *testing.T) {
 	if x, y := s.point(120, 90, coordScreen, nil); x != 10 || y != 20 {
 		t.Errorf("point %v %v", x, y)
 	}
-	rect := charRect(platform.Rect{W: 100, H: 20}, []rune("ab\ncdef"), 4)
+	rect := guessCharRect(platform.Rect{W: 100, H: 20}, []rune("ab\ncdef"), 4)
 	if rect != (platform.Rect{X: 25, Y: 10, W: 25, H: 10}) {
 		t.Errorf("charRect %v", rect)
 	}
-	if o := offsetAt(platform.Rect{W: 100, H: 20}, []rune("ab\ncdef"), 30, 12); o != 4 {
+	if o := guessOffsetAt(platform.Rect{W: 100, H: 20}, []rune("ab\ncdef"), 30, 12); o != 4 {
 		t.Errorf("offsetAt %d", o)
 	}
 }
@@ -345,5 +345,21 @@ func TestStaleDiffAfterReactivation(t *testing.T) {
 	w.Update(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{3}}}})
 	if !w.refused || len(logs) != 1 {
 		t.Errorf("a bad diff over a held tree: refused %v, logs %q", w.refused, logs)
+	}
+}
+
+// TestWordWindow: the words around an offset are found in its paragraphs
+// alone, as in the whole text.
+func TestWordWindow(t *testing.T) {
+	text := []rune("\n\none, two\n—\n\n…\nthree 日本\n\n four\n!\nfive")
+	for _, typ := range []uint32{boundaryWordStart, boundaryWordEnd} {
+		for offset := -1; offset <= len(text)+1; offset++ {
+			for which := -1; which <= 1; which++ {
+				s, e := segment(text, offset, typ, which)
+				if ws, we := segmentOf(boundaries(text, typ), len(text), offset, which); s != ws || e != we {
+					t.Errorf("type %d at %d, %d: [%d, %d), whole text [%d, %d)", typ, offset, which, s, e, ws, we)
+				}
+			}
+		}
 	}
 }

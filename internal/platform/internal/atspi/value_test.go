@@ -102,14 +102,3 @@ func TestBridgeSelection(t *testing.T) {
 		t.Error("ClearSelection of a single selection answered true")
 	}
 }
-
-// replaceTree gives the window a whole tree and waits for the worker.
-func replaceTree(t *testing.T, w *Window, u platform.AccessUpdate) {
-	t.Helper()
-	w.Update(u)
-	eventually(t, "the tree", func() bool { return w.snap.Load().view.tree == w.tree })
-}
-
-func pathOf(w *Window, id platform.AccessID) dbus.ObjectPath {
-	return w.objectPath(&vnode{n: &platform.AccessNode{ID: id}})
-}

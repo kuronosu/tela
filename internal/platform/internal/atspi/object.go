@@ -477,7 +477,7 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 		}
 		return map[string]dbus.Variant{
 			"Name": mv(name), "Description": mv(desc), "Parent": mv(parent), "ChildCount": mv(count),
-			"Locale": mv(c.b.locale()), "AccessibleId": mv(""), "HelpText": mv(""),
+			"Locale": mv(c.locale()), "AccessibleId": mv(""), "HelpText": mv(""),
 		}, nil
 	case ifaceApplication:
 		v := toolkitVersion()
@@ -537,6 +537,17 @@ func (c *call) setProp(ifc, prop string, v dbus.Variant) error {
 		return dbusErr("org.freedesktop.DBus.Error.Failed", "the value cannot be set")
 	}
 	return dbusErr("org.freedesktop.DBus.Error.PropertyReadOnly", "the property "+ifc+"."+prop+" cannot be set")
+}
+
+// locale returns the locale of the object's language (Accessible.Locale),
+// the process's when it has none.
+func (c *call) locale() string {
+	if c.v != nil {
+		if l := posixLocale(c.s.view.tree.Language(c.v.n.ID)); l != "" {
+			return l
+		}
+	}
+	return c.b.locale()
 }
 
 func (b *Bridge) desktopRef() ref {
@@ -833,6 +844,11 @@ func (c *call) text(name string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
+		if a[1] == granLine {
+			if lines := c.s.view.lineStarts(c.v, n); lines != nil {
+				return seg(lineSegment(lines, n, a[0], 0)), nil
+			}
+		}
 		return seg(stringAt(rs, a[0], uint32(a[1]))), nil
 	case "GetTextAtOffset", "GetTextBeforeOffset", "GetTextAfterOffset":
 		a, err := c.ints(2)
@@ -840,6 +856,14 @@ func (c *call) text(name string) ([]any, error) {
 			return nil, err
 		}
 		which := map[string]int{"GetTextAtOffset": 0, "GetTextBeforeOffset": -1, "GetTextAfterOffset": 1}[name]
+		if a[1] == boundaryLineStart || a[1] == boundaryLineEnd {
+			if lines := c.s.view.lineStarts(c.v, n); lines != nil {
+				if a[1] == boundaryLineStart {
+					return seg(lineSegment(lines, n, a[0], which)), nil
+				}
+				return seg(segmentOf(lineEnds(rs, lines), n, a[0], which)), nil
+			}
+		}
 		return seg(segment(rs, a[0], uint32(a[1]), which)), nil
 	case "GetCharacterAtOffset":
 		o, err := c.int(0)
@@ -863,7 +887,11 @@ func (c *call) text(name string) ([]any, error) {
 		}
 		return []any{int32(0)}, nil
 	case "GetSelection":
-		if s, e, ok := c.textSelection(); ok && s != e {
+		i, err := c.int(0)
+		if err != nil {
+			return nil, err
+		}
+		if s, e, ok := c.textSelection(); ok && s != e && i == 0 {
 			return []any{int32(s), int32(e)}, nil
 		}
 		return []any{int32(0), int32(0)}, nil
@@ -883,25 +911,38 @@ func (c *call) text(name string) ([]any, error) {
 		}
 		return []any{c.setSelection(clampOffset(a[1], n), clampOffset(a[2], n))}, nil
 	case "RemoveSelection":
-		_, _, ok := c.textSelection()
-		if !ok {
-			return []any{false}, nil
+		if !c.v.n.HasSelection {
+			return []any{false}, nil // a static text has no action for it
 		}
 		f := clampOffset(c.v.n.Selection.Focus, n)
 		return []any{c.setSelection(f, f)}, nil
 	case "GetAttributes", "GetAttributeRun":
-		return []any{map[string]string{}, int32(0), int32(n)}, nil
+		// GetAttributeRun's includeDefaults changes nothing: a run says all
+		// it has, as Chromium's do.
+		o, err := c.int(0)
+		if err != nil {
+			return nil, err
+		}
+		r := runAt(c.s.view.attributeRuns(c.v, n), o)
+		return []any{r.attrs, int32(r.start), int32(r.end)}, nil
 	case "GetAttributeValue":
-		return []any{""}, nil
+		o, err := c.int(0)
+		if err != nil {
+			return nil, err
+		}
+		attr, err := c.str(1)
+		if err != nil {
+			return nil, err
+		}
+		return []any{runAt(c.s.view.attributeRuns(c.v, n), o).attrs[attr]}, nil
 	case "GetDefaultAttributes", "GetDefaultAttributeSet":
-		return []any{map[string]string{}}, nil
+		return []any{commonAttributes(c.s.view.attributeRuns(c.v, n))}, nil
 	case "GetCharacterExtents":
 		a, err := c.ints(2)
 		if err != nil {
 			return nil, err
 		}
-		r := charRect(c.v.n.Bounds, rs, a[0])
-		x, y, w, h := c.s.extents(r, uint32(a[1]), c.parentNode())
+		x, y, w, h := c.s.extents(c.s.view.charRect(c.v, rs, a[0]), uint32(a[1]), c.parentNode())
 		return []any{x, y, w, h}, nil
 	case "GetRangeExtents":
 		a, err := c.ints(3)
@@ -909,11 +950,7 @@ func (c *call) text(name string) ([]any, error) {
 			return nil, err
 		}
 		s, e := clampRange(rs, a[0], a[1])
-		r := charRect(c.v.n.Bounds, rs, s)
-		if e > s {
-			r = union(r, charRect(c.v.n.Bounds, rs, e-1))
-		}
-		x, y, w, h := c.s.extents(r, uint32(a[2]), c.parentNode())
+		x, y, w, h := c.s.extents(c.s.view.rangeRect(c.v, rs, s, e), uint32(a[2]), c.parentNode())
 		return []any{x, y, w, h}, nil
 	case "GetOffsetAtPoint":
 		a, err := c.ints(3)
@@ -921,7 +958,7 @@ func (c *call) text(name string) ([]any, error) {
 			return nil, err
 		}
 		px, py := c.s.point(int32(a[0]), int32(a[1]), uint32(a[2]), c.parentNode())
-		return []any{int32(offsetAt(c.v.n.Bounds, rs, px, py))}, nil
+		return []any{int32(c.s.view.offsetAt(c.v, rs, px, py))}, nil
 	case "GetBoundedRanges":
 		return []any{[]boundedRange{}}, nil
 	case "ScrollSubstringTo":
@@ -934,14 +971,10 @@ func (c *call) text(name string) ([]any, error) {
 
 func clampOffset(o, n int) int { return min(max(o, 0), n) }
 
-// textSelection returns the ordered selection of a text field.
+// textSelection returns the ordered selection of the text; ok is false when
+// it has neither a selection nor a caret.
 func (c *call) textSelection() (start, end int, ok bool) {
-	if !c.v.n.HasSelection {
-		return 0, 0, false
-	}
-	n := len([]rune(c.v.text))
-	a, f := clampOffset(c.v.n.Selection.Anchor, n), clampOffset(c.v.n.Selection.Focus, n)
-	return min(a, f), max(a, f), true
+	return c.s.view.selectedRange(c.v)
 }
 
 func (c *call) setSelection(anchor, focus int) bool {
@@ -950,51 +983,6 @@ func (c *call) setSelection(anchor, focus int) bool {
 	}
 	return c.request(platform.AccessActionEvent{Action: platform.AccessActionSetSelection,
 		Selection: platform.AccessSelection{Anchor: anchor, Focus: focus}})
-}
-
-// charRect approximates the box of character o of text inside bounds:
-// the tree holds no glyph positions, so lines (split at line feeds) share
-// the height and characters a line's width evenly.
-func charRect(bounds platform.Rect, text []rune, o int) platform.Rect {
-	lines, line, col, longest := 1, 0, 0, 0
-	cur := 0
-	for i, r := range text {
-		if i == o {
-			line, col = lines-1, cur
-		}
-		if r == '\n' {
-			longest = max(longest, cur)
-			lines++
-			cur = 0
-			continue
-		}
-		cur++
-	}
-	longest = max(longest, cur, 1)
-	if o >= len(text) {
-		line, col = lines-1, cur
-	}
-	w, h := bounds.W/float32(longest), bounds.H/float32(lines)
-	return platform.Rect{X: bounds.X + float32(col)*w, Y: bounds.Y + float32(line)*h, W: w, H: h}
-}
-
-// offsetAt inverts charRect: the character at the point, -1 outside.
-func offsetAt(bounds platform.Rect, text []rune, x, y float32) int {
-	if !contains(bounds, x, y) {
-		return -1
-	}
-	for i := range text {
-		if contains(charRect(bounds, text, i), x, y) {
-			return i
-		}
-	}
-	return len(text)
-}
-
-func union(a, b platform.Rect) platform.Rect {
-	x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
-	x1, y1 := max(a.X+a.W, b.X+b.W), max(a.Y+a.H, b.Y+b.H)
-	return platform.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
 // --- org.a11y.atspi.EditableText ---

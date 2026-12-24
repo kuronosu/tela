@@ -5,24 +5,24 @@ package atspi
 import (
 	"slices"
 	"unicode"
+
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 // Text granularities of the Text interface, over a node's text as code
-// points (AT-SPI offsets count characters). The tree has no layout of
-// the text (where lines wrap), so the rules are simple and textual:
+// points (AT-SPI offsets count characters):
 //
-//   - A word is a run of letters, digits, marks and underscores, an
-//     apostrophe or a period between two of them included ("don't",
-//     "3.14"). A word segment runs from a word's start to the next word's
-//     start (trailing spaces and punctuation included), the "word start"
-//     boundary; "word end" runs from one word's end to the next's.
+//   - The words are those of UAX #29 (platform.AccessWords). A word segment
+//     runs from a word's start to the next word's start (trailing spaces and
+//     punctuation included), the "word start" boundary; "word end" runs from
+//     one word's end to the next's.
 //   - A sentence ends after ., ! or ? (and the closing quotes or brackets
 //     after it) followed by white space, and at a line break. Sentence
 //     start segments run from the first character after that white space;
 //     end segments from the terminator's end.
-//   - A line is what runs up to and including a line feed: soft wraps
-//     are not known, so a paragraph that wraps on screen is one line.
-//     Paragraphs are lines.
+//   - A line is one on the screen, soft wraps included, when the tree has
+//     the layout of the text (textlayout.go), else a paragraph.
+//   - A paragraph is what runs up to and including a line feed.
 
 // AtspiTextGranularity values (GetStringAtOffset).
 const (
@@ -44,23 +44,6 @@ const (
 	boundaryLineEnd       = 6
 )
 
-// isWordRune reports whether text[i] belongs to a word.
-func isWordRune(text []rune, i int) bool {
-	r := text[i]
-	if wordRune(r) {
-		return true
-	}
-	switch r {
-	case '\'', '’', '.':
-		return i > 0 && i+1 < len(text) && wordRune(text[i-1]) && wordRune(text[i+1])
-	}
-	return false
-}
-
-func wordRune(r rune) bool {
-	return unicode.IsLetter(r) || unicode.IsDigit(r) || unicode.IsMark(r) || r == '_'
-}
-
 // boundaries returns the sorted offsets that delimit text's segments of
 // boundary type typ (one of the boundary constants), 0 and len(text)
 // included.
@@ -72,16 +55,14 @@ func boundaries(text []rune, typ uint32) []int {
 		for i := 1; i < n; i++ {
 			b = append(b, i)
 		}
-	case boundaryWordStart:
-		for i := 1; i < n; i++ {
-			if isWordRune(text, i) && !isWordRune(text, i-1) {
-				b = append(b, i)
-			}
-		}
-	case boundaryWordEnd:
-		for i := 1; i < n; i++ {
-			if isWordRune(text, i-1) && !isWordRune(text, i) {
-				b = append(b, i)
+	case boundaryWordStart, boundaryWordEnd:
+		for _, w := range platform.AccessWords(text) {
+			switch {
+			case !w.Word:
+			case typ == boundaryWordStart:
+				b = append(b, w.Start)
+			default:
+				b = append(b, w.End)
 			}
 		}
 	case boundarySentenceStart, boundarySentenceEnd:
@@ -154,7 +135,49 @@ func closing(r rune) bool {
 // the nearest end. An offset at the end of the text is in the last
 // segment.
 func segment(text []rune, offset int, typ uint32, which int) (start, end int) {
+	if typ == boundaryWordStart || typ == boundaryWordEnd {
+		return segmentOf(wordBoundaries(text, offset, typ), len(text), offset, which)
+	}
+	return segmentOf(boundaries(text, typ), len(text), offset, which)
+}
+
+// wordBoundaries returns the word boundaries of type typ that segment needs
+// at offset, with 0 and len(text): two on each side. Finding words is slow
+// in a long text, and none goes over a line break: it looks at the
+// paragraphs around the offset alone.
+func wordBoundaries(text []rune, offset int, typ uint32) []int {
 	n := len(text)
+	offset = min(max(offset, 0), max(n-1, 0))
+	lo, hi := offset, offset
+	for step := 1; ; step *= 4 {
+		// Another paragraph on each side at least, a few more each time.
+		for want := lo - step; lo > 0 && (lo > want || text[lo-1] != '\n'); {
+			lo--
+		}
+		for want := hi + step; hi < n && (hi < want || text[hi-1] != '\n'); {
+			hi++
+		}
+		var b []int
+		before, after := 0, 0
+		for _, o := range boundaries(text[lo:hi], typ) {
+			if o += lo; o == lo || o == hi {
+				continue // the edges of what it looked at, which may be no boundaries
+			}
+			b = append(b, o)
+			if o <= offset {
+				before++
+			} else {
+				after++
+			}
+		}
+		if (before >= 2 || lo == 0) && (after >= 2 || hi == n) {
+			return slices.Compact(append(append([]int{0}, b...), n))
+		}
+	}
+}
+
+// segmentOf is segment with the boundaries b of a text of n characters.
+func segmentOf(b []int, n, offset, which int) (start, end int) {
 	if n == 0 {
 		return 0, 0
 	}
@@ -162,7 +185,6 @@ func segment(text []rune, offset int, typ uint32, which int) (start, end int) {
 	if offset == n {
 		offset = n - 1
 	}
-	b := boundaries(text, typ)
 	// b[i] <= offset < b[i+1]
 	i, found := slices.BinarySearch(b, offset)
 	if !found {

@@ -53,28 +53,36 @@
 // title (or the root's name), active while the window has the keyboard
 // focus. Node ID of window N's tree is /org/a11y/atspi/accessible/wN_ID.
 // Every node has Accessible (name, description, parent, children, index,
-// role and role name, states, attributes, relations controller-for and
-// controlled-by from aria-controls, application, interfaces, locale) and
+// role and role name, states, attributes, relations (relations.go),
+// application, interfaces, and the locale of its language) and
 // Component (extents in screen, window and parent coordinates, in
 // physical pixels; Contains, GetAccessibleAtPoint, GrabFocus, ScrollTo).
 // Then, by what the node is:
 //
 //   - Action: the default action ("click"), expand or collapse,
 //     increment, decrement, "show-context-menu", as the node lists them.
-//   - Value: range widgets; setting CurrentValue is one increment or
-//     decrement step toward it (Tela's widgets take steps, not values).
+//   - Value: range widgets; setting CurrentValue sets the number, or is one
+//     increment or decrement step toward it on a widget that only takes
+//     steps.
 //   - Text: text fields (their value, the caret and selection from the
-//     field), texts and the elements that fold their text (view.go);
-//     granularities in text.go. Character extents are estimates (the tree
-//     has no glyph positions); text attributes are empty.
+//     field), texts and the elements that fold their text (view.go), with
+//     what is selected of them, which an AT can read but not set;
+//     granularities in text.go; visual lines, extents, the offset at a
+//     point and the runs of attributes in textlayout.go, from the layouts
+//     and styles of the tree. Without a layout, a line is a paragraph and
+//     extents are estimates.
 //   - EditableText: editable fields: SetTextContents, InsertText and
 //     DeleteText become a set-value action (not on a password field,
 //     whose value is masked, except SetTextContents); cut and paste are
-//     not supported.
+//     not supported (the tree has no action for the clipboard).
 //   - Selection: listbox, tablist, tree, treegrid, grid, menu, menubar,
-//     radiogroup over their direct children; SelectChild performs the
-//     child's default action; SelectAll and ClearSelection are not
-//     supported.
+//     radiogroup: child indices are those of the direct children, the
+//     selected ones those of its groups and rows too. SelectChild performs
+//     the child's default action, ClearSelection that of each selected item;
+//     SelectAll is not supported (the tree has no action for it).
+//
+// There is no Hypertext: a paragraph with a link has a label for each text
+// and the link as children, in order, and no text of its own.
 //
 // Roles follow W3C Core-AAM 1.2 (roles.go); a protected field is a
 // password text. A query on a node that is gone answers
