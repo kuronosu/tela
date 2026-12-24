@@ -372,4 +372,6 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). `docs/ARCHITECTURE
 | [367](367-browser-codecs.md) | 2026-12-23 | A browser's codecs: package `video` decodes with WebCodecs, H.264 and HEVC with it, and Tela's decoders behind (amends ADR-341) | Proposed |
 | [368](368-labels-for-arias-and-kits-texts.md) | 2026-12-23 | Built-in labels for every text that `aria` and `kit` say (extends ADR-251) | Proposed |
 | [369](369-aac-in-a-browser.md) | 2026-12-23 | AAC in a browser: `AudioDecoder`, or `decodeAudioData` up to 256 MB decoded (extends ADR-366, ADR-367, amends ADR-338) | Proposed |
+| [370](370-browser-services.md) | 2026-12-23 | What browsers have beside a desktop's services: unsaved changes, kept files, `Share`, `UseKeepAwake`, `UseOnline`, `SetBadge` | Proposed |
 | [371](371-location.md) | 2026-12-23 | The device's location: `desktop.CurrentLocation` and `UseLocation`, in a browser and on Linux | Proposed |
+| [372](372-camera.md) | 2026-12-23 | Package `camera`: the live picture, photos and frames, in a browser | Proposed |

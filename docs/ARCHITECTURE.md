@@ -154,14 +154,14 @@ func main() {
 A package may only import lower layers. Order, bottom to top:
 
 ```
-platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → audio → video → update → router → oauth → web → i18n → aria → kit → telatest → cmd/tela
+platform → gfx → text → svg → canvas → style → layout → {anim, gesture, semantics} → core → tela/h → desktop → audio → video → camera → update → router → oauth → web → i18n → aria → kit → telatest → cmd/tela
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
 - Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` for macOS bundles (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, the macOS bindings over purego (ADR-222), `internal/vk`, the Vulkan bindings (ADR-281), `internal/watch`, the file watcher of stores and `tela dev` (ADR-253, ADR-259), `internal/wire` (ADR-351) and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
-- **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
-- `internal/audio/…` (ADR-338) imports only leaf packages, `internal/video/…` (ADR-341) also those; `audio`, `video` and `telatest` import them.
+- **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
+- `internal/audio/…` (ADR-338) imports only leaf packages, `internal/video/…` (ADR-341) and `internal/camera/…` also those.
 - Web (ADR-350 to ADR-355): `internal/webhtml` (pages), `webdist` (site), `webshell`, `webfont`.
 - `internal/icongen` (`tela icons gen`) imports only `internal/svg` and `internal/gfx`; only `cmd/tela` uses it. `internal/lint` (`tela lint`, ADR-173) imports `internal/style` and `internal/core`, and is used only by `cmd/tela` and `internal/gen/llmsdoc` (ADR-177). `internal/gate` (ADR-290) is a `main` package that imports nothing from Tela and runs the go tool and `cmd/tela`. The `fonts/…` packages (ADR-244) import only `tela` and their font files in `internal/assets/fonts`; `telatest` imports them, nothing below it does; `internal/stdfonts` (the deterministic set over `internal/assets/fonts/…`) is imported only by test files, `telatest` and `cmd/tela`. The `hyphen/…` packages (ADR-270) likewise, over `internal/assets/hyphen`; only tests import them. `icons/lucide` is a separate module (ADR-102) over the public packages; the core does not import it.
 - **Everything else lives in `internal/`** until its API stabilizes. Making a package public needs an ADR.

@@ -501,7 +501,7 @@ func devFrameworkPkg(path string) bool {
 	}
 	first, _, _ := strings.Cut(rest, "/")
 	switch first {
-	case "h", "aria", "i18n", "kit", "desktop", "audio", "camera", "update", "router", "oauth", "web", "telatest", "internal", "icons", "cmd":
+	case "h", "aria", "i18n", "kit", "desktop", "audio", "camera", "video", "update", "router", "oauth", "web", "telatest", "internal", "icons", "cmd":
 		return true
 	}
 	return false

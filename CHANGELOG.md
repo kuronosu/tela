@@ -50,6 +50,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Every text that `aria` and `kit` say by themselves can be translated with the built-in labels (`tela.Labels`): the color picker, the calendar, the date pickers, dialogs, comboboxes, the video controls (ADR-368).
 - In a browser, AAC plays with the browser's decoder: the sound of MP4 and Matroska videos, and `.m4a` and `.aac` files with package `audio` (ADR-369).
 - `desktop.CurrentLocation` and `desktop.UseLocation`: where the device is, in a browser (https) and on Linux (the desktop portal with GeoClue); `telatest` sets, moves and refuses it (ADR-371).
+- Package `camera`: show a camera, take photos and read its pictures (a QR reader), in a browser over https; `telatest.App.Camera` fakes it (ADR-372).
+- `tela.UseUnsavedChanges`: a browser asks before a page with unsaved changes is closed, reloaded or left (ADR-370).
+- `desktop.Share`, the system's share sheet; `desktop.UseKeepAwake`, which keeps the screen on, as a playing video now does; `desktop.SetBadge`, a number on the icon of an installed app. In browsers; elsewhere they return `ErrUnsupported` (ADR-370).
+- `desktop.UseOnline`: whether there is a network, in browsers. `web.UseQuery` asks again for old or failed answers when it returns.
+- In a browser, the app's files are kept when the disk is full, if the browser agrees (ADR-370).
 
 ### Fixed
 
