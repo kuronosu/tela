@@ -281,7 +281,8 @@ type AccessNode struct {
 	// through the parents a bridge leaves out too: AT-SPI's Locale
 	// property (a POSIX locale: es_CO) and the text attribute "language",
 	// UIA's UIA_CulturePropertyId and UIA_CultureAttributeId (an LCID),
-	// NSAccessibility's AXLanguage of attributed strings (the tag).
+	// NSAccessibility's AXLanguage, an attribute of any element, and
+	// NSAccessibilityLanguageTextAttribute of attributed strings (the tag).
 	Language string
 	// Range holds a range widget's values.
 	Range AccessRange
@@ -332,8 +333,8 @@ type AccessNode struct {
 	//   - UIA: LabeledBy (one element: the first), DescribedBy (an array:
 	//     both the description and the error message, as Core-AAM says).
 	//   - NSAccessibility: AXTitleUIElement for a single label, else AXTitle
-	//     with the name; AXErrorMessageElements. The description has no
-	//     relation: AXHelp or AXCustomContent holds its text.
+	//     with the name; AXErrorMessageElements; AXDescribedBy, with the
+	//     description's text in AXHelp or AXCustomContent.
 	LabelledBy                []AccessID
 	DescribedBy, ErrorMessage AccessID
 	// Selection is the caret and selection of a text field when
