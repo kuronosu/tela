@@ -423,7 +423,13 @@ func testNewApp(t *testing.T, name string) {
 			offlineUnresolved(t, "cannot resolve %s offline (go mod download: %v):\n%s", mod, err, out)
 		}
 	}
-	for _, args := range [][]string{{"vet", "./..."}, {"test", "./..."}} {
+	steps := [][]string{{"vet", "./..."}, {"test", "-vet=off", "./..."}}
+	if _, err := os.Stat(filepath.Join(root, "examples", name)); err == nil && name != "counter" {
+		// A copy of an example, which CI vets: go test compiles it, and to vet
+		// it again reads all its dependencies too (SQLite for notes).
+		steps = steps[1:]
+	}
+	for _, args := range steps {
 		if out, err := goRun(args...); err != nil {
 			t.Errorf("go %s: %v\n%s", strings.Join(args, " "), err, out)
 		}

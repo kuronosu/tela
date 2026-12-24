@@ -405,6 +405,9 @@ func runInPackage(m mode, opts renderOptions, ext string, stderr io.Writer) (*ru
 		}
 	}()
 	args := []string{"test", "-count=1", "-run", "^TestTelaRun$", "-overlay", overlay}
+	if !hasGoFlag(os.Getenv("GOFLAGS"), "vet") {
+		args = append(args, "-vet=off") // nobody asked, and it reads the dependencies too
+	}
 	if opts.Tags != "" {
 		args = append(args, "-tags", opts.Tags)
 	}
