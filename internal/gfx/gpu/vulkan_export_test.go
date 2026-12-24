@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -13,14 +14,29 @@ import (
 	"github.com/kuronosu/tela/internal/vk"
 )
 
-// openFDs counts the file descriptors the process has open.
+// openFDs counts the file descriptors of the process that an image may leave
+// open: dmabufs, sync files, the GPUs' devices, whatever else is no file on a
+// disk. The others come and go meanwhile: Mesa writes its shader cache from a
+// thread, and the Go runtime makes an epoll with an eventfd for its first
+// timer and reads the limits of its cgroup.
 func openFDs(t *testing.T) int {
 	t.Helper()
-	list, err := os.ReadDir("/proc/self/fd")
+	const dir = "/proc/self/fd/"
+	list, err := os.ReadDir(dir)
 	if err != nil {
 		t.Skipf("no /proc/self/fd: %v", err)
 	}
-	return len(list)
+	n := 0
+	for _, e := range list {
+		to, err := os.Readlink(dir + e.Name())
+		switch {
+		case err != nil: // closed since
+		case to == "anon_inode:[eventpoll]", to == "anon_inode:[eventfd]":
+		case strings.HasPrefix(to, "/dev/"), strings.HasPrefix(to, "/dmabuf:"), strings.HasPrefix(to, "/memfd:"), !strings.HasPrefix(to, "/"):
+			n++
+		}
+	}
+	return n
 }
 
 // TestExport copies a target into images exported as dmabufs, on every
