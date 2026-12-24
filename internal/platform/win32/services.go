@@ -103,6 +103,10 @@ type desktopState struct {
 	badge        *badge
 	badgeMessage uint32
 	badgeButton  func(*Window)
+	// The share sheet (share_windows.go).
+	sharer       *sharer
+	shareAnswers func()
+	shareEnd     func()
 }
 
 // postedMessage is a message to post later.
@@ -352,6 +356,10 @@ func (b *Backend) desktopMessage(hwnd uintptr, msg uint32, wparam, lparam uintpt
 		if d.networkChanged != nil {
 			d.networkChanged()
 		}
+	case hwnd == b.msgHwnd && msg == wmTelaShare:
+		if d.shareAnswers != nil {
+			d.shareAnswers()
+		}
 	case hwnd != d.hwnd || hwnd == 0:
 		return 0, false
 	case msg == wmTelaTray:
@@ -389,6 +397,9 @@ func (b *Backend) desktopShutdown() {
 	}
 	if d.networkEnd != nil {
 		d.networkEnd()
+	}
+	if d.shareEnd != nil {
+		d.shareEnd()
 	}
 	b.stopToastActivator()
 	b.toastShutdown()

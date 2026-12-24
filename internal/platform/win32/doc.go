@@ -685,7 +685,8 @@
 //     the UI thread through a private message (network_windows.go); the
 //     number on the task bar buttons, a picture that a goroutine gives to
 //     Explorer, again when a button is made (badge_windows.go); a logout
-//     held while a window has unsaved changes (unsaved_windows.go).
+//     held while a window has unsaved changes (unsaved_windows.go); the
+//     share sheet, a DataTransferManager for the window (share_windows.go).
 //
 // # Accessibility
 //
