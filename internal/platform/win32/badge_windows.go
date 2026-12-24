@@ -100,7 +100,11 @@ func (g *badge) send(w *Window) {
 	g.waiting[w.hwnd] = g.n
 	if !g.sending {
 		g.sending = true
-		go func() { _ = inSTA(g.sendAll) }()
+		go func() {
+			if err := inSTA(g.sendAll); err != nil {
+				g.take(err) // it may not have run at all
+			}
+		}()
 	}
 }
 
