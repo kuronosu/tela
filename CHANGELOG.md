@@ -44,6 +44,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
+- `examples/chat`, `examples/settings` and `examples/dashboard` fit a phone's window: one screen at a time or one column, with targets a finger can hit; desktop sizes look as before, and `tela new`'s settings and dashboard templates follow.
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.
 
 ### Fixed

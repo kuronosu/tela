@@ -16,6 +16,7 @@ type form struct {
 	gap   string // the saved density: the space between blocks
 	edit  func(func(p *Prefs))
 	toast kit.ToastHandle
+	popup func(open bool) // a select, dialog or picker opens or closes
 }
 
 // stack puts the cards of a section in a column, as loose as the density.
@@ -26,10 +27,20 @@ func (f form) stack(children ...tela.Child) tela.Node {
 func (f form) switchRow(label, hint string, on bool, set func(p *Prefs, on bool)) tela.Node {
 	return kit.Field{
 		Orientation: kit.Horizontal, ControlAfter: true, Label: label, Description: hint,
-		Class:    "items-center gap-6 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0",
-		Children: kit.Switch{Checked: &on, OnCheckedChange: func(v bool) { f.edit(func(p *Prefs) { set(p, v) }) }},
+		Class: "items-center gap-6 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0",
+		// A switch is small for a finger; its label, which flips it too, is
+		// 44 px high on a phone without moving anything.
+		LabelClass: "max-md:relative max-md:z-10 max-md:-my-3 max-md:py-3",
+		Children:   kit.Switch{Checked: &on, OnCheckedChange: func(v bool) { f.edit(func(p *Prefs) { set(p, v) }) }},
 	}
 }
+
+// A field with a select beside its label has it under, as wide as the card,
+// where a phone has no room for both.
+const (
+	besideOrUnder = "items-center gap-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-3"
+	selectClass   = "w-44 max-sm:w-full"
+)
 
 // pickLibrary asks the OS for a folder. A cancel gives "" and no error; a
 // platform with no chooser says so in a toast.
@@ -61,8 +72,8 @@ func (f form) general() tela.Node {
 		kit.Card{TitleLevel: 2, Title: Text("Library"), Description: Text("One folder holds every negative, print and sidecar."),
 			Children: Div(Class("flex flex-col gap-6"),
 				kit.Field{Label: "Library folder", Description: "Read-only here. Changing it does not move existing files.",
-					Children: Div(Class("flex gap-2"),
-						kit.Input{Class: "flex-1 font-mono text-[13px]", Value: &lib, ReadOnly: true, AriaLabel: "Library folder path"},
+					Children: Div(Class("flex gap-2 max-sm:flex-col"),
+						kit.Input{Class: "flex-1 font-mono text-[13px] max-sm:flex-none", Value: &lib, ReadOnly: true, AriaLabel: "Library folder path"},
 						kit.Button{Variant: kit.Outline, Icon: lucide.FolderOpen, Children: Text("Change…"), OnClick: f.pickLibrary})},
 				kit.FieldSet{Legend: "When photos are imported", LegendVariant: kit.LegendVariantLabel,
 					Children: kit.RadioGroup[string]{Items: imports, Value: &p.Import,
@@ -70,10 +81,10 @@ func (f form) general() tela.Node {
 				f.switchRow("Skip duplicates", "Frames already in the library are left out of the import.", p.SkipDuplicates,
 					func(p *Prefs, v bool) { p.SkipDuplicates = v }))},
 		kit.Card{TitleLevel: 2, Title: Text("Language"), Description: Text("Menus, dates and messages."),
-			Children: kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center gap-6",
+			Children: kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: besideOrUnder,
 				Label: "Interface language", Description: "Takes effect the next time Darkroom starts.",
-				Children: kit.Select[string]{Items: langs, Class: "w-44", Value: &p.Language,
-					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Language = v }) }}}},
+				Children: kit.Select[string]{Items: langs, Class: selectClass, Value: &p.Language,
+					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Language = v }) }, OnOpenChange: f.popup}}},
 	)
 }
 
@@ -137,7 +148,7 @@ func optionCard(o kit.RadioItem[string], st kit.RadioState, extra tela.Node) tel
 			"focus-visible:ring-[3px] focus-visible:ring-ring/50"), // the last ring wins: after the checked one
 		extra,
 		Div(Class("flex items-center gap-2 text-sm font-medium"), st.Indicator, Text(o.Label)),
-		P(Class("text-xs leading-snug text-muted-foreground"), Text(o.Description)))
+		P(Class("text-xs leading-snug text-muted-foreground max-md:text-sm"), Text(o.Description)))
 }
 
 func (f form) export() tela.Node {
@@ -179,7 +190,7 @@ func (f form) export() tela.Node {
 			kit.Field{Label: "Watermark text", Children: kit.Input{Value: &p.WmText,
 				OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.WmText = v }) }}},
 			kit.FieldSet{Legend: "Watermark color", LegendVariant: kit.LegendVariantLabel,
-				Children: kit.RadioGroup[string]{Items: colors, Value: &p.WmColor, Orientation: kit.Horizontal,
+				Children: kit.RadioGroup[string]{Items: colors, Value: &p.WmColor, Orientation: kit.Horizontal, LabelClass: "max-md:py-3",
 					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.WmColor = v }) }}},
 			Div(Class("flex h-24 items-end justify-end rounded-lg bg-linear-to-br from-[#2d3a4a] via-[#5b4a45] to-[#14110f] p-3"),
 				Span(Class("text-sm font-medium tracking-wide text-["+wmColor+"]"), Text(p.WmText))))
@@ -192,10 +203,10 @@ func (f form) export() tela.Node {
 					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Format = v }) },
 					Render:        func(o kit.RadioItem[string], st kit.RadioState) tela.Node { return optionCard(o, st, Fragment()) }},
 				quality,
-				kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center gap-6",
+				kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: besideOrUnder,
 					Label: "Color space", Description: "sRGB is safest for the web.",
-					Children: kit.Select[string]{Items: spaces, Class: "w-44", Value: &p.ColorSpace,
-						OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.ColorSpace = v }) }}})},
+					Children: kit.Select[string]{Items: spaces, Class: selectClass, Value: &p.ColorSpace,
+						OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.ColorSpace = v }) }, OnOpenChange: f.popup}})},
 		kit.Card{TitleLevel: 2, Title: Text("Size"), Description: Text("Scale the long edge on export."),
 			Children: Div(Class("flex flex-col gap-5"),
 				kit.FieldSet{Legend: "Resize long edge", LegendVariant: kit.LegendVariantLabel,
@@ -251,7 +262,7 @@ func (f form) safelight() tela.Node {
 	sz := int(p.Thumb)
 	return f.stack(
 		kit.Card{TitleLevel: 2, Title: Text("Theme"), Description: Text("Applied the moment you save."),
-			Children: kit.RadioGroup[string]{AriaLabel: "Theme", Items: themes, Value: &p.Theme, Class: "grid-cols-3",
+			Children: kit.RadioGroup[string]{AriaLabel: "Theme", Items: themes, Value: &p.Theme, Class: "grid-cols-3 max-sm:grid-cols-1",
 				OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Theme = v }) },
 				Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 					return optionCard(o, st, Div(Class("mb-1 flex h-16 w-full overflow-hidden rounded-md ring-1 ring-border"), minis[o.Value]))
@@ -259,16 +270,18 @@ func (f form) safelight() tela.Node {
 		kit.Card{TitleLevel: 2, Title: Text("Accent"), Description: Text("One color, used sparingly. Safelight red by default."),
 			Children: Div(Class("flex flex-wrap items-center gap-x-6 gap-y-4"),
 				kit.RadioGroup[string]{AriaLabel: "Accent presets", Items: accItems, Value: &acc, Orientation: kit.Horizontal,
+					Class:         "max-sm:flex max-sm:flex-wrap max-sm:gap-3",
 					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Accent = accHex[v] }) },
 					Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 						return Button(Key(o.Value), st.Props, AriaLabel(o.Label), Style(tela.Bg(accHex[o.Value])),
-							Class("flex size-9 items-center justify-center rounded-full text-white shadow-xs outline-none transition-transform",
+							Class("flex size-9 items-center justify-center rounded-full text-white shadow-xs outline-none transition-transform max-md:size-11",
 								"hover:scale-110 aria-checked:ring-2 aria-checked:ring-foreground aria-checked:ring-offset-2 aria-checked:ring-offset-card",
 								"focus-visible:ring-[3px] focus-visible:ring-ring/50"),
 							If(st.Checked, Icon(lucide.Check, Class("size-4"))))
 					}},
 				Div(Class("flex items-center gap-2 text-sm text-muted-foreground"), Text("Custom"),
-					kit.ColorInput{AriaLabel: "Custom accent color", Value: &p.Accent, OnValueChange: func(c tela.Color) { f.edit(func(p *Prefs) { p.Accent = c }) }}))},
+					kit.ColorInput{AriaLabel: "Custom accent color", Value: &p.Accent, OnOpenChange: f.popup,
+						OnValueChange: func(c tela.Color) { f.edit(func(p *Prefs) { p.Accent = c }) }}))},
 		kit.Card{TitleLevel: 2, Title: Text("Interface density"),
 			Children: kit.ToggleGroup[string]{AriaLabel: "Interface density", Variant: kit.Outline, DisallowEmptySelection: true, Value: &p.Density, Items: dens,
 				OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Density = v }) }}},
@@ -301,9 +314,9 @@ func (f form) account() tela.Node {
 					Span(Class("font-medium"), Text("Storage used")),
 					Span(Class("text-muted-foreground tabular-nums"), Text("41.2 GB of 100 GB"))),
 				kit.Progress{Value: 41.2, Max: 100, AriaLabel: "Storage used"},
-				P(Class("text-xs text-muted-foreground"), Text("58.8 GB free. Originals count; previews do not.")))},
+				P(Class("text-xs text-muted-foreground max-md:text-sm"), Text("58.8 GB free. Originals count; previews do not.")))},
 		kit.Card{TitleLevel: 2, Title: Text("Devices"),
-			Children: Div(Class("flex items-center justify-between gap-6"),
+			Children: Div(Class("flex items-center justify-between gap-6 max-sm:flex-col max-sm:items-stretch max-sm:gap-4"),
 				Div(Class("flex flex-col gap-1.5"),
 					Span(Class("text-sm leading-snug font-medium"), Text("Sign out of all devices")),
 					Span(Class("text-sm text-muted-foreground"), Text("Every other computer and phone will need to sign in again."))),
@@ -312,7 +325,7 @@ func (f form) account() tela.Node {
 					Title:       Text("Sign out of all devices?"),
 					Description: Text("You will stay signed in here. Other devices lose access until you sign in again."),
 					Action:      Text("Sign out"), Destructive: true,
-					OnAction: func() { f.toast.Info("Signed out of all devices.") },
+					OnAction: func() { f.toast.Info("Signed out of all devices.") }, OnOpenChange: f.popup,
 				})},
 	)
 }

@@ -11,11 +11,14 @@ import (
 
 // Header is the top of the conversation: who it is with, whether they are
 // around (or typing), and the call buttons, each with a tooltip, and a menu.
+// On a phone it starts with the button back to the list.
 type Header struct {
-	Person Person
-	Muted  bool
-	Typing bool
-	Do     tela.Callback[func(Action)]
+	Person  Person
+	Muted   bool
+	Typing  bool
+	Do      tela.Callback[func(Action)]
+	Back    tela.Callback[func()]
+	BackRef tela.ElementRef // of the back button
 }
 
 func (hd Header) Build() tela.Node {
@@ -36,26 +39,38 @@ func (hd Header) Build() tela.Node {
 		status = Div(Class("text-xs font-medium", accent), Text("typing…"))
 	}
 
-	return Div(Class("flex h-16 shrink-0 items-center gap-3 border-b border-border px-5"),
+	return Div(Class("flex h-16 shrink-0 items-center gap-3 border-b border-border px-5 max-md:gap-2 max-md:px-2"),
+		kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.ChevronLeft, AriaLabel: "Back to conversations",
+			Class: "md:hidden max-md:size-11", Props: Ref(hd.BackRef), OnClick: func() { hd.Back.Fn()() }},
 		Face{Person: p, Size: kit.Lg},
 		Div(Class("flex min-w-0 flex-1 flex-col gap-0.5"),
 			H2(Class("truncate text-sm leading-none font-semibold"), Text(p.Name)),
 			status,
 		),
-		Div(Class("flex items-center gap-1 text-muted-foreground"),
-			tip("Voice call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Phone, AriaLabel: "Voice call"}),
-			tip("Video call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Video, AriaLabel: "Video call"}),
+		Div(Class("flex items-center gap-1 text-muted-foreground max-md:gap-0"),
+			tip("Voice call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Phone, AriaLabel: "Voice call", Class: touch}),
+			tip("Video call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Video, AriaLabel: "Video call", Class: touch}),
 			// A tooltip and a menu on one button: a button takes one overlay's
 			// props, so the tooltip goes on a span around the menu's button.
 			tip("More", kit.TriggerFunc(func(p tela.Prop) tela.Node {
 				return Span(p, Class("flex"), kit.DropdownMenu[string]{
 					Align: "end", AriaLabel: "More actions", Items: menu,
-					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: "More actions"},
+					// Escape closes the menu and no more: it does not also leave
+					// the conversation.
+					Props: OnKeyDown(func(e tela.KeyboardEvent) {
+						if e.Key == tela.KeyEscape {
+							e.StopPropagation()
+						}
+					}),
+					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: "More actions", Class: touch},
 				})
 			})),
 		),
 	)
 }
+
+// touch makes an icon button 44 px on a phone.
+const touch = "max-md:size-11"
 
 // tip puts a tooltip with a text on a trigger.
 func tip(text string, trigger kit.Trigger) tela.Node {
@@ -81,16 +96,20 @@ func (m Messages) Build() tela.Node {
 		count++ // the indicator is a row at the end
 	}
 
+	// Whether the list is on screen: on a phone it is not displayed until its
+	// conversation is opened, and a list with no size cannot scroll.
+	shown := tela.UseSize(list).Get().Width > 0
+
 	// A layout effect runs after layout and before paint, so the first frame
 	// of a message is already scrolled to it: no flash at the top. It runs
-	// again when a row comes or the indicator toggles (the count alone would
+	// again when the list shows, a row comes or the indicator toggles (the count alone would
 	// miss the indicator turning into the reply). ScrollToIndex keeps the row
 	// aligned while the rows around it are measured, which a list that has
 	// not measured them yet needs.
 	tela.UseLayoutEffect(func() func() {
 		list.ScrollToIndex(count-1, tela.AlignEnd)
 		return nil
-	}, len(rows), m.Typing)
+	}, len(rows), m.Typing, shown)
 
 	if count == 0 {
 		return Empty{Name: m.Person.Name}.Build()
@@ -114,7 +133,7 @@ func (m Messages) Build() tela.Node {
 
 // column is the classes of a row of the list: the messages sit in a column of
 // at most 768 px, centered in a wider window.
-const column = "mx-auto w-full max-w-3xl px-6"
+const column = "mx-auto w-full max-w-3xl px-6 max-md:px-4"
 
 // Empty is what a conversation without messages says.
 type Empty struct{ Name string }
@@ -149,10 +168,10 @@ func (i Item) Build() tela.Node {
 	}
 	return Div(Class(column, "flex flex-col", side), IfElse(i.First, Class("pt-3"), Class("pt-0.5")),
 		Role("article"), AriaLabel(sender+", "+m.At.Format("3:04 PM")),
-		Div(Class("max-w-[75%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap", bubble),
+		Div(Class("max-w-[75%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap max-md:max-w-[85%]", bubble),
 			If(!i.First, Class(top)), IfElse(i.Last, Class(tail), Class(bottom)),
 			Text(m.Text)),
-		If(i.Last, Div(Class("mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground"),
+		If(i.Last, Div(Class("mt-1 flex items-center gap-1 px-1 text-[11px] text-muted-foreground max-md:text-xs"),
 			Text(m.At.Format("3:04 PM")),
 			If(m.Mine, Receipt{Read: m.Read}))),
 	)

@@ -19,6 +19,9 @@ import (
 // the card it hovers set the drop target (DragState.Over) from
 // OnMouseEnter and OnMouseLeave, and the board, a comparable array of task
 // IDs, changes when the pointer is released.
+// Below 900 px a finger that goes up or down on a card scrolls the board
+// (touch-pan-y) and one that starts sideways drags it; the card's menu moves
+// it too.
 
 // Offset is how far the dragged card is from where it started.
 type Offset struct{ X, Y float32 }
@@ -82,7 +85,7 @@ type BoardView struct {
 func (p BoardView) Build() tela.Node {
 	d := useDrag()
 	full := p.Board.Full()
-	return Div(Class("grid flex-1 grid-cols-3 gap-5"),
+	return Div(Class("grid flex-1 grid-cols-3 gap-5 max-sm:flex-none max-sm:grid-cols-1 max-sm:gap-3"),
 		MapKeyed(upto(3), func(i int) int { return i }, func(i int) tela.Component {
 			return Lane{Index: i, Cards: p.Board[i], Tasks: p.Tasks, Full: full, D: d, Set: p.Set, SetTasks: p.SetTasks, Compose: p.Compose}
 		}))
@@ -127,10 +130,10 @@ func (p Lane) Build() tela.Node {
 		}),
 		Div(Class("flex items-center gap-2.5 px-1 pb-1"),
 			Span(Class("size-2 rounded-full", laneDot[p.Index])),
-			H2(Class("text-[13px] font-medium"), Text(name)),
+			H2(Class("text-[13px] font-medium max-[900px]:text-sm"), Text(name)),
 			Span(Class("text-xs text-muted-foreground tabular-nums"), Textf("%d", len(ids))),
 			kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Plus, AriaLabel: "New task in " + name, Disabled: p.Full[p.Index],
-				Class: "ml-auto size-7", OnClick: func() { p.Compose.Set(p.Index) }}),
+				Class: "ml-auto size-7 max-[900px]:size-11", OnClick: func() { p.Compose.Set(p.Index) }}),
 		Div(Class("flex flex-col gap-2.5"),
 			If(len(ids) == 0, Div(Class("flex h-24 items-center justify-center rounded-xl border border-dashed border-border text-[13px] text-muted-foreground"),
 				Text("Drop cards here"))),
@@ -195,7 +198,7 @@ func (p TaskCard) Build() tela.Node {
 		look = "border-primary/60 bg-menu shadow-xl shadow-black/40 ring-1 ring-primary/40"
 	}
 	props := []tela.Child{
-		TestID("card"), Class("relative select-none"),
+		TestID("card"), Class("relative select-none max-[900px]:touch-pan-y"),
 		If(p.Dragging, Class("pointer-events-none z-50 rotate-2")),
 		OnDragStart(func() { p.D.Start(p.ID, p.Col) }),
 		OnDrag(func(e tela.DragEvent) { p.D.Offset.Set(Offset{e.OffsetX, e.OffsetY}) }),
@@ -222,10 +225,10 @@ func (p TaskCard) Build() tela.Node {
 					Text(t.Key)),
 				kit.DropdownMenu[string]{Align: "end", Items: items, Trigger: kit.Button{
 					Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: "Actions for " + t.Title,
-					Class: "-my-1 -mr-1.5 size-6 text-muted-foreground"}}),
+					Class: "-my-1 -mr-1.5 size-6 text-muted-foreground max-[900px]:-my-3 max-[900px]:-mr-3 max-[900px]:size-11"}}),
 			Div(
-				H3(Class("text-[13px] leading-snug font-medium"), Text(t.Title)),
-				P(Class("mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground"), Text(t.Note))),
+				H3(Class("text-[13px] leading-snug font-medium max-[900px]:text-sm"), Text(t.Title)),
+				P(Class("mt-1 line-clamp-2 text-xs leading-relaxed text-muted-foreground max-[900px]:text-sm"), Text(t.Note))),
 			Div(Class("flex items-center justify-between"),
 				Div(Class("flex items-center gap-3"),
 					Span(Class("rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"), Text(t.Tag)),

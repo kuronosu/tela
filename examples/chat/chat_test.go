@@ -354,3 +354,50 @@ func TestRebuildsAreNarrow(t *testing.T) {
 		t.Errorf("only %d builds skipped: the six other rows, the header and the message list should skip", skips)
 	}
 }
+
+// TestPhoneGolden is the first screen of a phone: the list alone.
+func TestPhoneGolden(t *testing.T) {
+	a := mount(t, 412, 842)
+	a.ExpectAccessible()
+	a.Golden("chat_phone_x1.png")
+}
+
+// TestPhoneNavigation: on a phone a conversation is a screen of its own,
+// which its back button and Escape leave.
+func TestPhoneNavigation(t *testing.T) {
+	a := mount(t, 412, 842)
+	back := telatest.ByRole("button", "Back to conversations")
+	a.ExpectCount(composer, 0)
+	a.ExpectCount(back, 0)
+
+	// The conversation opens at its end, with the whole width.
+	a.Click(maya)
+	a.ExpectCount(search, 0)
+	a.ExpectRole("heading", "Maya Chen")
+	if l := a.Bounds(log); l.Width != 412 || !atEnd(a, message("Maya Chen", "1:58 PM")) {
+		t.Errorf("the conversation is %v wide, want 412 and scrolled to its end", l.Width)
+	}
+	a.Click(back)
+	a.ExpectCount(composer, 0)
+	a.ExpectCount(search, 1)
+
+	// Escape leaves too, but first it closes a menu.
+	a.Click(maya)
+	a.Click(telatest.ByRole("button", "More actions"))
+	a.Press("Escape")
+	a.ExpectRole("heading", "Maya Chen")
+	a.Fill(composer, "Ping")
+	a.Press("Enter")
+	a.Press("Escape")
+	a.ExpectCount(search, 1)
+
+	// A reply that comes while the list shows is unread.
+	a.Advance(replyDelay)
+	a.ExpectCount(telatest.ByRole("button", "Maya Chen, 1 unread"), 1)
+
+	// A wider window shows both, whichever screen the phone was on.
+	a.Resize(windowW, windowH)
+	a.ExpectCount(search, 1)
+	a.ExpectCount(composer, 1)
+	a.ExpectCount(back, 0)
+}
