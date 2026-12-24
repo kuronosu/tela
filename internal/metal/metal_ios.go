@@ -196,8 +196,13 @@ func (o ID) Release() {
 	}
 }
 
-// Autoreleased runs f with an autorelease pool of its own, on one thread.
+// Autoreleased runs f with an autorelease pool of its own, on one thread. A
+// system without Metal has no pool to give; NewDevice says so to f.
 func Autoreleased(f func()) {
+	if load() != nil {
+		f()
+		return
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	pool, _, _ := purego.SyscallN(poolPush)
