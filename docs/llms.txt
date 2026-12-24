@@ -187,7 +187,7 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 | `tela.UseColorScheme()`, `tela.UseTheme()`, `tela.UseDirection()`, `tela.UseReducedMotion()`, `tela.UseWindow()` | Environment; `tela.SetColorScheme(tela.Dark)` switches the app |
 | `kit.UseToast()`, `kit.UseStyle()`, `i18n.UseT()` | `kit.ToastHandle` (under a `kit.Toaster`); the active kit recipe; translations (recipe i18n) |
 
-A custom hook is a function named `UseXxx`/`useXxx` that calls hooks. `tela.Post(f)` runs `f` on the UI thread from any goroutine. Reducers, a context, scrolling to the newest item, struct and function component examples: recipe components.
+A custom hook is a function named `UseXxx`/`useXxx` that calls hooks. `tela.Post(f)` runs `f` on the UI thread from any goroutine. Reducers, a context, scrolling to the newest item, struct and function component examples, the structure of a larger app: recipe components.
 
 ## Styling
 

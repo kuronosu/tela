@@ -168,3 +168,32 @@ func notes() tela.Node {
 		}})
 }
 ```
+
+**The structure of an app.** One component with `UseState` until several parts share state or a `Build` also saves files and calls servers. Then three parts: the *model*, plain Go without Tela, whose methods return the changed value; the *state*, a hook that returns a struct with the Values and the actions; the *views*, which read it with `Get` and call the actions, never `Set`. No `models`, `views` or `controllers` packages: one package, files by subject. Server data stays in `web.UseQuery`, forms in `kit.UseForm`, the screen and the item in the router. `main` gives the store to the root as a field.
+
+```go
+type Library struct{ Texts []string }
+
+func (l Library) Add(text string) Library { // the model: go test
+	l.Texts = append(append([]string(nil), l.Texts...), text)
+	return l
+}
+
+type library struct {
+	lib  *tela.Value[Library]
+	save func(Library) error
+	fail kit.ToastHandle
+}
+
+func useLibrary(save func(Library) error) *library {
+	lib, toast := tela.UseValue(Library{}), kit.UseToast()
+	return tela.UseOnce(func() *library { return &library{lib, save, toast} })
+}
+
+func (l *library) add(text string) { // an action; views call it
+	l.lib.Update(func(b Library) Library { return b.Add(text) })
+	if err := l.save(l.lib.Latest()); err != nil {
+		l.fail.Error("Not saved", kit.ToastDescription(err.Error()))
+	}
+}
+```

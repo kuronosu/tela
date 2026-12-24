@@ -240,6 +240,7 @@ and gives the executable its icon and version information.
 
 - [Styling](Styling) to make it look good.
 - [Hooks](Hooks) for state, effects and context.
+- [App Structure](App-Structure) when a screen grows.
 - [Events](Events) and [Forms and Text Input](Forms-and-Text-Input) for
   interaction.
 - The [`examples/`](https://github.com/kuronosu/tela/tree/main/examples)

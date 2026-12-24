@@ -7,6 +7,7 @@
 - [Theming](Theming)
 - [Fonts](Fonts)
 - [Hooks](Hooks)
+- [App Structure](App-Structure)
 - [Events](Events)
 - [Elements and Props](Elements-and-Props)
 - [Forms and Text Input](Forms-and-Text-Input)

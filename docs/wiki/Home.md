@@ -69,6 +69,7 @@ func Counter() tela.Node {
 
 | Page | What you learn |
 |---|---|
+| [App Structure](App-Structure) | Where the state goes, and how to split an app that grows |
 | [Routing](Routing) | Screens with addresses, back and forward |
 | [Platform Support](Platform-Support) | What works on Linux, Windows, macOS and in a browser |
 | [Windows and Desktop](Windows-and-Desktop) | Several windows, title bars, dialogs, notifications, the tray, settings, app folders |

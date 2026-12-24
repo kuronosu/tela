@@ -42,6 +42,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela lint` reports `stale-set`: a second `setCount.Set(count + 1)` in the same run of a function, or one in a loop, which overwrites the update before it. `-fix` turns it into a `setCount.Update` where that means the same.
 - `tela lint` reports `if-eager`: an argument of `If` or `IfElse` that panics when its condition is false, such as `If(u != nil, Text(u.Name))` or `If(len(xs) > 0, Text(xs[0]))`, since Go evaluates every argument.
 - `tela new -template web` checks what a visitor writes with the same rules in the page and in the server.
+- A guide on the [structure of an app](docs/wiki/App-Structure.md): where the state goes, and how to split a screen that grows (ADR-381).
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
