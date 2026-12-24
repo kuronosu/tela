@@ -148,7 +148,7 @@ tela.UseGo(func(ctx context.Context) {
 }, recording, path)
 ```
 
-With an error the file has what was captured before it, finished if it could be: the device went away, w failed, or w was so slow that samples were lost, which are silence in the file. If the stream cannot be opened it writes nothing.
+With an error the file has what was captured before it, finished if it could be: the device went away, w failed, or w was so slow that samples were lost, which are silence in the file. If the stream cannot be opened it writes nothing, nor if ctx is done before it is, such as while the user is asked for the permission: it does not wait for the answer.
 
 **Example**
 
