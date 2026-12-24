@@ -1,8 +1,11 @@
 package update
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 
 	"github.com/kuronosu/tela"
@@ -67,6 +70,9 @@ func init() {
 	})
 }
 
+// errBrowser is Restart's error in a browser.
+var errBrowser = fmt.Errorf("update: an app in a browser does not restart itself, the page has the new version when it is loaded again: %w", errors.ErrUnsupported)
+
 // Restart starts the installed version of the app in place of the running
 // one: after Apply, the new version. When the app runs (tela.Run), it
 // quits it as tela.Quit does, and the new version starts once the windows
@@ -74,10 +80,15 @@ func init() {
 // On Unix the new version replaces the process (exec); on Windows it is
 // started and this process exits when Run returns (at once outside Run).
 //
-// It returns only on failure, or after asking the running app to quit.
+// It returns only on failure, or after asking the running app to quit. In a
+// browser, where the page brings the new version, it does nothing and the
+// error wraps errors.ErrUnsupported.
 // A single-instance app (desktop.SingleInstance) restarted on Windows may
 // see the exiting process still holding the instance for a moment.
 func Restart() error {
+	if runtime.GOOS == "js" {
+		return errBrowser
+	}
 	in, err := findSelf()
 	if err != nil {
 		return err
