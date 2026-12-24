@@ -267,6 +267,11 @@ func caught(err *error) {
 func (d *webDevice) Name() string       { return d.name }
 func (d *webDevice) MaxTargetSize() int { return d.max }
 
+// DeviceID implements Identified: a browser says no more than a name.
+func (d *webDevice) DeviceID() DeviceID { return DeviceID{Name: d.name} }
+
+var _ Identified = (*webDevice)(nil) // Texture.Device asks for it
+
 func (d *webDevice) usable() error {
 	if d.closed {
 		return errors.New("gpu: the device is closed")

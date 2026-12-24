@@ -50,7 +50,7 @@ func openPainter(tex *tela.Texture, dev tela.TextureDevice, mode Mode) (painter,
 	switch {
 	case mode == Software:
 		return newSoftware(tex), ""
-	case mode == Auto && !dev.GPU:
+	case mode == Auto && dev.Name == "":
 		return newSoftware(tex), "Tela draws with the CPU (build with -tags telagpu)"
 	}
 	p, err := newGPU(tex, dev, mode == Other)
@@ -128,8 +128,9 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 			}
 		}
 		if m.due(ft.Time) || !moving {
-			// Tela may have lost its GPU, and draws with the CPU since.
-			if now := tex.Device(); now.GPU != dev.GPU || now.UUID != dev.UUID {
+			// Tela may have opened its GPU, or lost it and drawn with the CPU
+			// since.
+			if now := tex.Device(); now.Name != dev.Name || now.GPU != dev.GPU || now.UUID != dev.UUID {
 				dev = now
 				next, why := openPainter(tex, dev, mode)
 				use(next, why)
@@ -356,7 +357,7 @@ func (m *meter) status(dev tela.TextureDevice, p painter, note string, size tela
 // deviceName is what draws Tela's windows.
 func deviceName(dev tela.TextureDevice) string {
 	switch {
-	case !dev.GPU:
+	case dev.Name == "":
 		return "the CPU"
 	case dev.RenderNode != "":
 		return dev.Name + " (" + dev.RenderNode + ")"
