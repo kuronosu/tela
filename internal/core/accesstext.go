@@ -96,8 +96,12 @@ func (t *Tree) semFieldLayout(f *field) *platform.AccessTextLayout {
 	return platform.NewAccessTextLayout(&accessText{g: lay.Geometry(), end: len(s), m: t.fieldTextMatrix(f), str: s})
 }
 
-// semTextInherit is what the texts in an element have from it.
+// semTextInherit is what the content of an element has from it that few
+// elements change.
 type semTextInherit struct {
+	// inLabel: a Label is an ancestor (the labels of a field or a button,
+	// semTrackVolatile).
+	inLabel bool
 	// lang is the language of the nearest node around that is not hidden
 	// (the bridges get no hidden one).
 	lang string
@@ -125,10 +129,11 @@ var noSemText semTextInherit
 // maxSemTexts bounds semState.txts, which keeps the styles that are gone.
 const maxSemTexts = 1024
 
-// semText returns what the texts in bx inherit, around being that of its
+// semText returns what the content of bx inherits, around being that of its
 // parent; shown reports that its node is not hidden.
 func (t *Tree) semText(around *semTextInherit, bx *Box, shown bool) *semTextInherit {
 	v := *around
+	v.inLabel = v.inLabel || bx.kind == style.KindLabel
 	cs := semTextStyleOf(bx)
 	if shown {
 		v.lang = cs.Text.Language

@@ -288,13 +288,10 @@ type semInherit struct {
 	// unnumbered: an ancestor's node is hidden, so the sets below are not
 	// numbered (semantics.FillSetPositions skips hidden subtrees).
 	unnumbered bool
-	// inLabel: a Label is an ancestor (the labels of a field or a button,
-	// semTrackVolatile).
-	inLabel bool
 	// liveRoot is the node ID of the live region around (0 for none).
 	liveRoot semantics.NodeID
-	// txt is the language and the style of the texts in it (accesstext.go),
-	// the same pointer for equal ones.
+	// txt is the rest (accesstext.go), the same pointer for equal ones: every
+	// Element has a semInherit, bridge or not.
 	txt *semTextInherit
 }
 
@@ -409,7 +406,6 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	}
 	cinh.invisible = cs.Visibility != style.VisibilityVisible
 	cinh.unnumbered = inh.unnumbered || n.Has(semantics.StateHidden)
-	cinh.inLabel = inh.inLabel || bx.kind == style.KindLabel
 	cinh.txt = t.semText(inh.txt, bx, !n.Has(semantics.StateHidden))
 	if l := cinh.txt.lang; l != inh.txt.lang {
 		n.Language = l
