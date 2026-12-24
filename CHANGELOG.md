@@ -29,6 +29,12 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - `tela.UseUnsavedChanges` holds a logout or a shutdown on Windows and in GNOME; on macOS, where a logout already asks the app, it marks the window's close button.
   - `desktop.Share` shows the share sheet on macOS and on Windows 10 (1809) and later, there for a text and a URL, not files yet.
   - `desktop.CurrentLocation` and `desktop.UseLocation` work on Windows 10 and later, and on macOS for an app that declares `Services.Location`.
+- Screen readers get more from every app (ADR-376):
+  - Text by the lines on the screen, soft wraps included, by whole words in any language, with the box of each character, its font, colors and language, and the text selected in the page.
+  - The labels, the description and the error message of a control; a `kit.Field` ties its error to its control.
+  - A slider, a splitter or a color area can be set to a number at once.
+  - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
+- Dev mode warns when Tab reaches an element with neither a role nor a name.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
 ### Changed
@@ -38,6 +44,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Fixed
 
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
+- The items of a tree without groups are counted by `aria-level` ("2 of 5"), as in Chromium.
 - `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.
 
 ## [0.14.17] - 2026-12-24
