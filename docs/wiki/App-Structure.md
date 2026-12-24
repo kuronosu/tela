@@ -439,6 +439,10 @@ of its own: those of the screens go through it.
 
 - [`examples/login`](https://github.com/kuronosu/tela/tree/main/examples/login): one
   screen, a form and its rules.
+- [`examples/settings`](https://github.com/kuronosu/tela/tree/main/examples/settings): a
+  state with what is edited and what is saved, and a component for each section.
+- [`examples/dashboard`](https://github.com/kuronosu/tela/tree/main/examples/dashboard): a
+  model shown as a table and as a board, and small states for what the screen shares.
 - [`examples/chat`](https://github.com/kuronosu/tela/tree/main/examples/chat): a model
   with a reducer.
 - [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes): a whole

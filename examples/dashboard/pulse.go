@@ -14,11 +14,12 @@ import (
 type Pulse struct{ Reports reports }
 
 func (p Pulse) Build() tela.Node {
+	reports := p.Reports
 	return Div(Role("complementary"), AriaLabel("Pulse"), Class("flex w-80 shrink-0 flex-col gap-6 overflow-hidden p-5", pane),
 		Goal{},
 		Traffic{},
 		Activity{},
-		WeeklyReport{Reports: p.Reports},
+		WeeklyReport{Reports: reports},
 	)
 }
 

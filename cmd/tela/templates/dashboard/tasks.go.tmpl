@@ -7,16 +7,33 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Sprint is the strip above the tasks: how many are done, as a kit.Progress
-// whose ValueFn reads a spring (the bar moves and its value follows without
-// building the strip), the team and the New task button.
-type Sprint struct {
-	Done, Total int
-	Compose     tela.Setter[int]
-	Full        bool // To do cannot take another card
+// TasksView is the tasks page: the sprint strip and the table or the board.
+type TasksView struct {
+	Mode    string // "table" or "board"
+	Sprint  sprintState
+	Compose composer
 }
 
-func (p Sprint) Build() tela.Node {
+func (p TasksView) Build() tela.Node {
+	s := p.Sprint.Get()
+	return Fragment(
+		SprintStrip{Done: s.Board[done].Len(), Total: s.Board.Count(), Full: s.Board.Full()[todo], Compose: p.Compose},
+		IfElse(p.Mode == "board",
+			BoardView{Sprint: s, Actions: p.Sprint, Compose: p.Compose},
+			TasksTable{Sprint: s, Actions: p.Sprint}),
+	)
+}
+
+// SprintStrip is the strip above the tasks: how many are done, as a
+// kit.Progress whose ValueFn reads a spring (the bar moves and its value
+// follows without building the strip), the team and the New task button.
+type SprintStrip struct {
+	Done, Total int
+	Full        bool // To do cannot take another card
+	Compose     composer
+}
+
+func (p SprintStrip) Build() tela.Node {
 	pct := float32(0)
 	if p.Total > 0 {
 		pct = float32(p.Done) / float32(p.Total)
@@ -36,7 +53,7 @@ func (p Sprint) Build() tela.Node {
 			Map([]string{"AL", "MK", "JS", "OM", "WK"}, func(i string) tela.Node {
 				return Div(Key(i), Class("rounded-full ring-2 ring-background"), kit.Avatar{Fallback: i, Class: "size-8"})
 			})),
-		kit.Button{Icon: icons.Plus, Disabled: p.Full, OnClick: func() { p.Compose.Set(todo) }, Text: "New task"})
+		kit.Button{Icon: icons.Plus, Disabled: p.Full, OnClick: func() { p.Compose.Open(todo) }, Text: "New task"})
 }
 
 // TasksTable is the tasks as a kit.Table: a checkbox that finishes a task
@@ -47,31 +64,22 @@ func (p Sprint) Build() tela.Node {
 // once and each cell slides to its new place, a transform that only
 // composites.
 type TasksTable struct {
-	Board Board
-	Tasks Tasks
-	Set   tela.Setter[Board]
+	Sprint  Sprint      // what it shows
+	Actions sprintState // what its checkboxes call
 }
 
 func (p TasksTable) Build() tela.Node {
 	sort, setSort := tela.UseState(kit.SortState{Column: "priority", Direction: kit.Ascending})
 	slide := func(Row) tela.Child { return AnimateLayout() }
-	finish := func(r Row) {
-		p.Set.Update(func(b Board) Board {
-			if r.Done {
-				return b.Move(r.ID, Target{Col: todo, Valid: true})
-			}
-			return b.Move(r.ID, Target{Col: done, Valid: true})
-		})
-	}
 	return Div(Class("overflow-hidden rounded-xl border border-border bg-card"),
 		kit.Table[Row]{
-			Rows: rows(p.Board, p.Tasks, sort), RowKey: func(r Row) any { return r.ID }, AriaLabel: "Tasks",
+			Rows: rows(p.Sprint, sort), RowKey: func(r Row) any { return r.ID }, AriaLabel: "Tasks",
 			Sort: &sort, OnSortChange: setSort.Set,
 			Columns: []kit.Column[Row]{
 				{ID: "done", Header: "Done", HeaderContent: Span(Class("sr-only"), Text("Done")), Width: "2.75rem", CellProps: slide,
 					Cell: func(r Row) tela.Node {
 						d := r.Done
-						return kit.Checkbox{Checked: &d, OnCheckedChange: func(bool) { finish(r) }, AriaLabel: r.Task.Title}
+						return kit.Checkbox{Checked: &d, OnCheckedChange: func(on bool) { p.Actions.SetDone(r.ID, on) }, AriaLabel: r.Task.Title}
 					}},
 				{ID: "key", Header: "ID", Width: "6rem", CellProps: slide, Cell: func(r Row) tela.Node {
 					return Span(Class("font-mono text-xs text-muted-foreground"), Text(r.Task.Key))
@@ -92,25 +100,4 @@ func (p TasksTable) Build() tela.Node {
 				}},
 			},
 		})
-}
-
-// TasksView is the tasks page: the sprint strip and the table or the
-// board. The board and the tasks are the page's state (Dashboard), so both
-// layouts and the palette see the same tasks.
-type TasksView struct {
-	Mode     string
-	Board    Board
-	Tasks    Tasks
-	Set      tela.Setter[Board]
-	SetTasks tela.Setter[Tasks]
-	Compose  tela.Setter[int]
-}
-
-func (p TasksView) Build() tela.Node {
-	return Fragment(
-		Sprint{Done: p.Board[done].Len(), Total: p.Board.Count(), Compose: p.Compose, Full: p.Board.Full()[todo]},
-		IfElse(p.Mode == "board",
-			BoardView{Board: p.Board, Tasks: p.Tasks, Set: p.Set, SetTasks: p.SetTasks, Compose: p.Compose},
-			TasksTable{Board: p.Board, Tasks: p.Tasks, Set: p.Set}),
-	)
 }

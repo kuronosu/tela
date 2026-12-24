@@ -17,8 +17,8 @@ import (
 // follows the pointer with tela.TranslateFn reading a tela.UseValue, so a
 // pointer move only repaints that card; the column under the pointer and
 // the card it hovers set the drop target (DragState.Over) from
-// OnMouseEnter and OnMouseLeave, and the board, a comparable array of task
-// IDs, changes when the pointer is released.
+// OnMouseEnter and OnMouseLeave, and the sprint changes when the pointer is
+// released.
 
 // Offset is how far the dragged card is from where it started.
 type Offset struct{ X, Y float32 }
@@ -60,31 +60,29 @@ func (d *DragState) Start(id, col int) {
 // Drop ends the drag: the card goes to the last target. It runs through
 // tela.Post, which shares one queue with Value updates, so it sees the Over
 // set by the last pointer move even if no frame ran in between.
-func (d *DragState) Drop(id int, set tela.Setter[Board]) {
+func (d *DragState) Drop(id int, sprint sprintState) {
 	tela.Post(func() {
 		target := d.Over.Get()
 		d.Dragging.Set(0)
 		d.Offset.Set(Offset{})
 		d.Over.Set(Target{})
-		set.Update(func(b Board) Board { return b.Move(id, target) })
+		sprint.Move(id, target)
 	})
 }
 
 // BoardView is the three columns.
 type BoardView struct {
-	Board    Board
-	Tasks    Tasks
-	Set      tela.Setter[Board]
-	SetTasks tela.Setter[Tasks]
-	Compose  tela.Setter[int] // opens the new-task dialog for a column
+	Sprint  Sprint      // what it shows
+	Actions sprintState // what its cards call
+	Compose composer
 }
 
 func (p BoardView) Build() tela.Node {
 	d := useDrag()
-	full := p.Board.Full()
+	full := p.Sprint.Board.Full()
 	return Div(Class("grid flex-1 grid-cols-3 gap-5"),
 		MapKeyed(upto(3), func(i int) int { return i }, func(i int) tela.Component {
-			return Lane{Index: i, Cards: p.Board[i], Tasks: p.Tasks, Full: full, D: d, Set: p.Set, SetTasks: p.SetTasks, Compose: p.Compose}
+			return Lane{Index: i, Cards: p.Sprint.Board[i], Tasks: p.Sprint.Tasks, Full: full, D: d, Actions: p.Actions, Compose: p.Compose}
 		}))
 }
 
@@ -93,14 +91,13 @@ var laneDot = [3]string{"bg-foreground/40", "bg-primary", "bg-foreground/80"}
 // Lane is one column and a drop target. Its fields are comparable, so it
 // builds again only when its cards change or the drop target does.
 type Lane struct {
-	Index    int
-	Cards    Column
-	Tasks    Tasks
-	Full     [3]bool
-	D        *DragState
-	Set      tela.Setter[Board]
-	SetTasks tela.Setter[Tasks]
-	Compose  tela.Setter[int]
+	Index   int
+	Cards   Column
+	Tasks   Tasks
+	Full    [3]bool
+	D       *DragState
+	Actions sprintState
+	Compose composer
 }
 
 func (p Lane) Build() tela.Node {
@@ -130,7 +127,7 @@ func (p Lane) Build() tela.Node {
 			H2(Class("text-[13px] font-medium"), Text(name)),
 			Span(Class("text-xs text-muted-foreground tabular-nums"), Textf("%d", len(ids))),
 			kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Plus, AriaLabel: "New task in " + name, Disabled: p.Full[p.Index],
-				Class: "ml-auto size-7", OnClick: func() { p.Compose.Set(p.Index) }}),
+				Class: "ml-auto size-7", OnClick: func() { p.Compose.Open(p.Index) }}),
 		Div(Class("flex flex-col gap-2.5"),
 			If(len(ids) == 0, Div(Class("flex h-24 items-center justify-center rounded-xl border border-dashed border-border text-[13px] text-muted-foreground"),
 				Text("Drop cards here"))),
@@ -143,7 +140,7 @@ func (p Lane) Build() tela.Node {
 					line = lineAfter
 				}
 				return TaskCard{ID: id, Col: p.Index, Task: p.Tasks[id], Full: p.Full, Dragging: dragging == id, Line: line,
-					D: p.D, Set: p.Set, SetTasks: p.SetTasks}
+					D: p.D, Actions: p.Actions}
 			})),
 	)
 }
@@ -169,8 +166,8 @@ var priorityIcon = [5]tela.Icon{{}, icons.SignalHigh, icons.SignalHigh, icons.Si
 // glass of a popover, a ring, a slight rotation, z-50) and
 // pointer-events-none, so the pointer reaches the column and the card
 // under it: those decide where it lands. Its menu and its context menu
-// share the items of cardItems; Edit and Delete open the dialogs of
-// actions.go, whose state lives here.
+// share the same items; Edit and Delete open the dialogs of dialogs.go,
+// whose state lives here.
 type TaskCard struct {
 	ID, Col  int
 	Task     Task
@@ -178,17 +175,15 @@ type TaskCard struct {
 	Dragging bool
 	Line     line
 	D        *DragState
-	Set      tela.Setter[Board]
-	SetTasks tela.Setter[Tasks]
+	Actions  sprintState
 }
 
 func (p TaskCard) Build() tela.Node {
 	t := p.Task
-	toast := kit.UseToast()
 	editing, setEditing := tela.UseState(false)
 	deleting, setDeleting := tela.UseState(false)
-	draft, setDraft := tela.UseState(t)
-	items := p.items(toast, func() { setDraft.Set(t); setEditing.Set(true) }, func() { setDeleting.Set(true) })
+	draft := tela.UseValue(t)
+	items := p.items(func() { draft.Set(t); setEditing.Set(true) }, func() { setDeleting.Set(true) })
 
 	look := "cursor-grab hover:border-foreground/20 hover:bg-white/[0.07] active:cursor-grabbing"
 	if p.Dragging {
@@ -199,7 +194,7 @@ func (p TaskCard) Build() tela.Node {
 		If(p.Dragging, Class("pointer-events-none z-50 rotate-2")),
 		OnDragStart(func() { p.D.Start(p.ID, p.Col) }),
 		OnDrag(func(e tela.DragEvent) { p.D.Offset.Set(Offset{e.OffsetX, e.OffsetY}) }),
-		OnDragEnd(func() { p.D.Drop(p.ID, p.Set) }),
+		OnDragEnd(func() { p.D.Drop(p.ID, p.Actions) }),
 		// Moving between cards while dragging retargets the drop.
 		OnMouseEnter(func() {
 			if p.D.Active() {
@@ -241,14 +236,33 @@ func (p TaskCard) Build() tela.Node {
 			If(p.Line == lineBefore, insertion("-top-[7px]")),
 			Div(props...),
 			If(p.Line == lineAfter, insertion("-bottom-[7px]")),
-			TaskDialog{Open: editing, SetOpen: setEditing.Set, Draft: draft, SetDraft: setDraft,
+			TaskDialog{Open: editing, SetOpen: setEditing.Set, Draft: draft,
 				Title: "Edit task", Description: "Change what the card says. Dragging or the Move to menu changes its column.",
 				Submit: "Save changes",
-				OnSave: func(t Task) {
-					p.SetTasks.Update(func(ts Tasks) Tasks { ts[p.ID] = t; return ts })
-					toast.Success("Task updated", kit.ToastDescription(t.Title))
-				}},
-			DeleteDialog{Open: deleting, SetOpen: setDeleting, ID: p.ID, Title: t.Title, Set: p.Set, Toast: toast},
+				OnSave: func(t Task) { p.Actions.Edit(p.ID, t) }},
+			DeleteDialog{Open: deleting, SetOpen: setDeleting, ID: p.ID, Title: t.Title, Actions: p.Actions},
 		),
 	}
+}
+
+// items are the entries of a card's menu, the same for the dropdown of its
+// ellipsis and for its context menu: Move to every other column (a full
+// column is disabled), Edit and Delete (destructive). Moving works from the
+// keyboard, which dragging does not.
+func (p TaskCard) items(edit, remove func()) []kit.MenuItem[string] {
+	items := []kit.MenuItem[string]{{Kind: kit.MenuLabel, Label: "Move to"}}
+	for col, name := range columnNames {
+		if col == p.Col {
+			continue
+		}
+		items = append(items, kit.MenuItem[string]{
+			Key: "move-" + name, Label: name, Icon: icons.ArrowRight, Disabled: p.Full[col],
+			OnSelect: func() { p.Actions.MoveTo(p.ID, col) },
+		})
+	}
+	return append(items,
+		kit.MenuItem[string]{Kind: kit.MenuSeparator},
+		kit.MenuItem[string]{Key: "edit", Label: "Edit task", Icon: icons.Pencil, OnSelect: edit},
+		kit.MenuItem[string]{Key: "delete", Label: "Delete task", Icon: icons.Trash, Variant: kit.Destructive, OnSelect: remove},
+	)
 }

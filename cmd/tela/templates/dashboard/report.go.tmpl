@@ -8,20 +8,17 @@ import (
 
 // ReportDialog is the report dialog, a kit.Dialog opened by state: by the
 // palette's New report ("new") and by the weekly report's Edit button
-// ("weekly"). Mode is "" while it is closed.
-type ReportDialog struct {
-	Mode      string
-	SetMode   tela.Setter[string]
-	Weekly    bool
-	SetWeekly tela.Setter[bool]
-}
+// ("weekly").
+type ReportDialog struct{ Reports reports }
 
 func (p ReportDialog) Build() tela.Node {
-	open := p.Mode != ""
+	dialog := p.Reports.Dialog()
+	weekly := p.Reports.Weekly()
+	open := dialog != ""
 	// The dialog keeps its last mode while it leaves.
 	last := tela.UseRef("new")
 	if open {
-		last.Current = p.Mode
+		last.Current = dialog
 	}
 	mode := last.Current
 	title, desc := "New report", "Pick what to include and how to deliver it."
@@ -31,13 +28,13 @@ func (p ReportDialog) Build() tela.Node {
 	return kit.Dialog{
 		Open: &open, OnOpenChange: func(o bool) {
 			if !o {
-				p.SetMode.Set("")
+				p.Reports.Close()
 			}
 		},
 		Title: title, Description: desc,
 		// The dialog mounts its content when it opens, so the form starts
 		// from the defaults each time.
-		Children: ReportForm{Mode: mode, Close: p.SetMode, Weekly: p.Weekly, SetWeekly: p.SetWeekly},
+		Children: ReportForm{Mode: mode, Weekly: weekly, Reports: p.Reports},
 	}
 }
 
@@ -47,28 +44,18 @@ var formats = []string{"PDF", "CSV", "XLSX"}
 // segmented control of formats (a kit.ToggleGroup with a sliding pill), a
 // kit.Switch and the buttons.
 type ReportForm struct {
-	Mode      string
-	Close     tela.Setter[string]
-	Weekly    bool
-	SetWeekly tela.Setter[bool]
+	Mode    string // "new" or "weekly"
+	Weekly  bool   // the report goes out every Monday
+	Reports reports
 }
 
 func (p ReportForm) Build() tela.Node {
-	toast := kit.UseToast()
 	s := kit.UseStyle()
 	name, setName := tela.UseState("Q3 revenue summary")
 	format, setFormat := tela.UseState("PDF")
 	weekly, setWeekly := tela.UseState(p.Weekly || p.Mode == "new")
 	weeklyID := tela.UseID()
-	submit := func() {
-		p.Close.Set("")
-		p.SetWeekly.Set(weekly)
-		if p.Mode == "weekly" {
-			toast.Success("Weekly report saved", kit.ToastDescription(name+", "+format))
-		} else {
-			toast.Success("Report queued: " + name)
-		}
-	}
+	submit := func() { p.Reports.Save(p.Mode, name, format, weekly) }
 	action := "Create report"
 	if p.Mode == "weekly" {
 		action = "Save"
@@ -89,29 +76,8 @@ func (p ReportForm) Build() tela.Node {
 			kit.Switch{ID: weeklyID, Checked: &weekly, OnCheckedChange: setWeekly.Set},
 		),
 		Div(Class(s.Dialog.Footer),
-			kit.Button{Type: "button", Variant: kit.Outline, OnClick: func() { p.Close.Set("") }, Text: "Cancel"},
+			kit.Button{Type: "button", Variant: kit.Outline, OnClick: p.Reports.Close, Text: "Cancel"},
 			kit.Button{Type: "submit", Text: action},
 		),
 	)
-}
-
-// ShowToast shows a toast when it mounts: the Toast preview starts the
-// page with one. A pinned toast stays until it is dismissed (a snapshot
-// has no clock to count down).
-type ShowToast struct {
-	Message string
-	Pinned  bool
-}
-
-func (p ShowToast) Build() tela.Node {
-	toast := kit.UseToast()
-	tela.UseMount(func() func() {
-		var opts []kit.ToastOption
-		if p.Pinned {
-			opts = append(opts, kit.ToastDuration(kit.ToastForever))
-		}
-		toast.Success(p.Message, opts...)
-		return nil
-	})
-	return Fragment()
 }

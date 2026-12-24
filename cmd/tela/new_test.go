@@ -204,8 +204,8 @@ func TestNewTemplates(t *testing.T) {
 		pkg      string
 	}{
 		{"notes", "\tmodernc.org/sqlite v", []string{"main.go", "store.go", "icons/icons_gen.go", "icons/LICENSE", "testdata/notes.aria.yml", "notes_test.go"}, "editor.go", "icons"},
-		{"settings", "", []string{"main.go", "form.go", "lucide/icons_gen.go", "testdata/settings.aria.yml", "settings_test.go"}, "main.go", "lucide"},
-		{"dashboard", "", []string{"main.go", "overview.go", "icons/icons_gen.go", "img/dunes-dark.jpg", "testdata/palette.aria.yml", "dashboard_test.go"}, "main.go", "icons"},
+		{"settings", "", []string{"main.go", "state.go", "lucide/icons_gen.go", "testdata/settings.aria.yml", "settings_test.go"}, "window.go", "lucide"},
+		{"dashboard", "", []string{"main.go", "overview.go", "icons/icons_gen.go", "img/dunes-dark.jpg", "testdata/palette.aria.yml", "dashboard_test.go"}, "commands.go", "icons"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "my-app")

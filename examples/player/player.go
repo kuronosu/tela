@@ -30,7 +30,8 @@ func page(tr *Transport) tela.Node {
 type DropZone struct{ Tr *Transport }
 
 func (z DropZone) Build() tela.Node {
-	over, drop := useFileDrop(z.Tr.Add)
+	tr := z.Tr
+	over, drop := useFileDrop(tr.Add)
 	ring := ""
 	if over {
 		ring = "ring-4 ring-inset ring-violet-400/50"
@@ -39,8 +40,8 @@ func (z DropZone) Build() tela.Node {
 		Class("flex min-h-screen items-center justify-center gap-6 overflow-hidden",
 			"bg-background bg-radial-[at_25%_15%] from-violet-950/70 to-background to-70% px-6 py-3 text-foreground", ring),
 		drop,
-		Stage{Tr: z.Tr},
-		Queue{Tr: z.Tr},
+		Stage{Tr: tr},
+		Queue{Tr: tr},
 	)
 }
 
@@ -81,10 +82,11 @@ func useFileDrop(add func(paths []string)) (over bool, drop tela.Prop) {
 type Stage struct{ Tr *Transport }
 
 func (p Stage) Build() tela.Node {
-	if p.Tr.Current().Video {
-		return Theater{Tr: p.Tr}
+	tr := p.Tr
+	if tr.Current().Video {
+		return Theater{Tr: tr}
 	}
-	return NowPlaying{Tr: p.Tr}
+	return NowPlaying{Tr: tr}
 }
 
 // Header is the "Now playing" line with the button that opens files, the

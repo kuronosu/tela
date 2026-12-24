@@ -223,6 +223,27 @@ func TestNewTask(t *testing.T) {
 	a.Press("Escape")
 }
 
+// TestNewTaskInAFullColumn: the palette's command opens the dialog even
+// when To do is full. Creating then says so and adds nothing.
+func TestNewTaskInAFullColumn(t *testing.T) {
+	t.Parallel()
+	a := mountPreview(t, "2 Board")
+	create := func() {
+		a.Fill(telatest.ByRole("textbox", "Title"), "Draft the Q4 plan")
+		a.Click(telatest.ByRole("button", "Create task"))
+	}
+	for range 4 {
+		a.Click(telatest.ByRole("button", "New task"))
+		create()
+	}
+	a.ExpectText("16 tasks")
+	a.Press("ControlOrMeta+k")
+	a.Click(telatest.ByRole("option", "New task"))
+	create()
+	a.ExpectText("To do is full")
+	a.ExpectText("16 tasks")
+}
+
 // TestReportDialog opens the report dialog from the palette and from the
 // weekly report, closes it with Escape and with the scrim, and checks that
 // its form works.

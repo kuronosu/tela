@@ -122,7 +122,7 @@ func TestResolveDevTarget(t *testing.T) {
 		{"cmd/tela/testdata/empty", "", "cannot be run: it is not a package main"},
 		{"cmd/tela/testdata/preview", "X", `--preview "X": package preview defines Preview(), a single screen`},
 		{"cmd/tela/testdata/apponly", "X", "defines App, whose Root is a single screen"},
-		{"examples/counter", "X", `defines Preview(), a single screen`},
+		{"examples/counter", "X", "defines App, whose Root is a single screen"},
 		{"examples/nonexistent", "", "cannot find package"},
 	} {
 		_, err := resolve(c.pkg, c.preview)

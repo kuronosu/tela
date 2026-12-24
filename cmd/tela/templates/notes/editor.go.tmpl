@@ -40,20 +40,93 @@ const (
 const splitWidth = 720
 
 func (e Editor) Build() tela.Node {
-	book, n := e.Book, e.Note
-	setTitle := func(title string) { book.setTitle(n.ID, title) }
-	setText := func(text string) { book.setText(n.ID, text) }
-	toggleLock := func() { e.Locks.toggleLock(n.ID) }
-	body := tela.UseElementRef()
+	n := e.Note
 	pane := tela.UseElementRef()
 	wide := tela.UseSize(pane).Get().Width >= splitWidth
 	// A new note has the cursor in its title; the others, in their text.
 	titleFirst := tela.UseOnce(func() bool { return n.Title == "" && n.Text == "" })
+	view := e.View
+	if view == viewSplit && !wide {
+		view = viewEdit // the window got narrower
+	}
+	// The fields are the title and the text; the preview is the same note as
+	// Markdown.
+	fields := noteFields{Book: e.Book, Note: n, Prefs: e.Prefs, TitleFirst: titleFirst, Class: "px-8 pt-7"}
+	var content tela.Child
+	switch {
+	case n.Hidden():
+		content = lockedPane(e.Keys.Hint(), e.Keys.Busy, e.Keys.KeyGone, func() { e.Locks.toggleLock(n.ID) })
+	case view == viewPreview:
+		content = Div(Class("flex min-h-0 flex-1"), preview(n, e, "px-8"))
+	case view == viewSplit:
+		fields.Class = "ps-8 pe-6 pt-7"
+		content = Div(Class("flex min-h-0 flex-1"), fields, preview(n, e, "border-s border-border ps-6 pe-8"))
+	default:
+		content = fields
+	}
+	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col"), e.bar(view, wide), content, noteFooter(n))
+}
 
+// bar is the row over the note: its folder and tags, and what can be done
+// with it.
+func (e Editor) bar(view string, wide bool) tela.Node {
+	book, n := e.Book, e.Note
+	return Div(Class("flex h-11 shrink-0 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
+		FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { book.setFolder(n.ID, name) }},
+		Map(n.Tags(), func(t string) tela.Node {
+			return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
+		}),
+		Span(Class("ms-auto flex items-center gap-2"),
+			If(n.Dirty(), Span(Class("flex items-center gap-1.5"),
+				Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
+			If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
+			lockButton(n, e.Keys.Hint(), e.Keys.Busy, func() { e.Locks.toggleLock(n.ID) }),
+			pinButton(n.Pinned, func() { book.togglePin(n.ID) }),
+			If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: func() { e.Files.print(n.ID) }, OnExport: func() { e.Files.export(n.ID) }}),
+			kit.Tooltip{
+				Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
+					OnClick: book.deleteOpen, Class: "size-7 text-muted-foreground"},
+				Text: "Delete note", Placement: "bottom",
+			},
+		),
+	)
+}
+
+// noteFields is the title and the text of a note, to write in.
+type noteFields struct {
+	Book       notebook
+	Note       Note
+	Prefs      Prefs
+	TitleFirst bool // the title gets the focus, not the text
+	Class      string
+}
+
+func (f noteFields) Build() tela.Node {
+	n, body := f.Note, tela.UseElementRef()
 	wrap := ""
-	if !e.Prefs.WordWrap {
+	if !f.Prefs.WordWrap {
 		wrap = "text-nowrap overflow-x-auto"
 	}
+	return Div(Class("flex min-h-0 min-w-0 flex-1 flex-col", f.Class),
+		Input(AriaLabel("Title"), Placeholder("Untitled"), AutoFocus(f.TitleFirst),
+			Bind(n.Title, func(title string) { f.Book.setTitle(n.ID, title) }),
+			OnKeyDown(func(k tela.KeyboardEvent) {
+				if k.Key == "Enter" {
+					k.PreventDefault()
+					body.Focus()
+				}
+			}),
+			Class("w-full bg-transparent text-[28px] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
+		Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!f.TitleFirst),
+			Bind(n.Text, func(text string) { f.Book.setText(n.ID, text) }),
+			Class("mt-4 min-h-0 w-full flex-1 resize-none bg-transparent pb-6 text-foreground/90 caret-gold outline-none",
+				"selection:bg-gold/30 placeholder:text-muted-foreground/50",
+				fontClass(f.Prefs.FontSize), spacingClass(f.Prefs.LineSpacing), wrap)),
+	)
+}
+
+// noteFooter is where the note is kept, and how long it is.
+func noteFooter(n Note) tela.Node {
 	where := "In your library"
 	switch {
 	case n.Hidden():
@@ -61,64 +134,9 @@ func (e Editor) Build() tela.Node {
 	case n.Path != "":
 		where = n.Path
 	}
-	view := e.View
-	if view == viewSplit && !wide {
-		view = viewEdit // the window got narrower
-	}
-	// fields are the title and the text; the preview is the same note as
-	// Markdown.
-	fields := func(class string) tela.Node {
-		return Div(Class("flex min-h-0 min-w-0 flex-1 flex-col", class),
-			Input(AriaLabel("Title"), Placeholder("Untitled"), Bind(n.Title, setTitle), AutoFocus(titleFirst),
-				OnKeyDown(func(k tela.KeyboardEvent) {
-					if k.Key == "Enter" {
-						k.PreventDefault()
-						body.Focus()
-					}
-				}),
-				Class("w-full bg-transparent text-[28px] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
-			Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!titleFirst), Bind(n.Text, setText),
-				Class("mt-4 min-h-0 w-full flex-1 resize-none bg-transparent pb-6 text-foreground/90 caret-gold outline-none",
-					"selection:bg-gold/30 placeholder:text-muted-foreground/50",
-					fontClass(e.Prefs.FontSize), spacingClass(e.Prefs.LineSpacing), wrap)),
-		)
-	}
-	var content tela.Child
-	switch {
-	case n.Hidden():
-		content = lockedPane(e.Keys.Hint(), e.Keys.Busy, e.Keys.KeyGone, toggleLock)
-	case view == viewPreview:
-		content = Div(Class("flex min-h-0 flex-1"), preview(n, e, "px-8"))
-	case view == viewSplit:
-		content = Div(Class("flex min-h-0 flex-1"), fields("ps-8 pe-6 pt-7"), preview(n, e, "border-s border-border ps-6 pe-8"))
-	default:
-		content = fields("px-8 pt-7")
-	}
-	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col"),
-		Div(Class("flex h-11 shrink-0 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
-			FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { book.setFolder(n.ID, name) }},
-			Map(n.Tags(), func(t string) tela.Node {
-				return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
-			}),
-			Span(Class("ms-auto flex items-center gap-2"),
-				If(n.Dirty(), Span(Class("flex items-center gap-1.5"),
-					Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
-				If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
-				lockButton(n, e.Keys.Hint(), e.Keys.Busy, toggleLock),
-				pinButton(n.Pinned, func() { book.togglePin(n.ID) }),
-				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: func() { e.Files.print(n.ID) }, OnExport: func() { e.Files.export(n.ID) }}),
-				kit.Tooltip{
-					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
-						OnClick: book.deleteOpen, Class: "size-7 text-muted-foreground"},
-					Text: "Delete note", Placement: "bottom",
-				},
-			),
-		),
-		content,
-		Div(Class("flex h-9 shrink-0 items-center justify-between gap-4 border-t border-border px-6 text-[11px] text-muted-foreground"),
-			Span(Class("min-w-0 truncate"), Text(where)),
-			If(!n.Hidden(), Span(Class("shrink-0 tabular-nums"), Textf("%d words · %d characters", n.Words(), n.Characters()))),
-		),
+	return Div(Class("flex h-9 shrink-0 items-center justify-between gap-4 border-t border-border px-6 text-[11px] text-muted-foreground"),
+		Span(Class("min-w-0 truncate"), Text(where)),
+		If(!n.Hidden(), Span(Class("shrink-0 tabular-nums"), Textf("%d words · %d characters", n.Words(), n.Characters()))),
 	)
 }
 
