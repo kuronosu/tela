@@ -42,3 +42,5 @@ At 1532x862, the size of the scene in the window at scale 2, a frame takes (ms):
 | Software, the 12 threads of an i5-10400 | 14.5 | 14.3 | 14.2 |
 
 A smaller resolution takes proportionally less; 200% takes four times as much.
+
+In a browser (<https://telaui.dev/examples/texture/>) the scenes are drawn in software, on the page's one thread: they start at 25% of their size, and the loop rests after each frame for as long as it took to draw, so that the page answers.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"runtime"
 	"time"
 
 	"github.com/kuronosu/tela"
@@ -15,7 +16,7 @@ import (
 // Demo is the window's content.
 type Demo struct {
 	// Scene, Percent and Size are what the selectors start at: the scene, the
-	// size of its frames (0 is 100% of the size they are shown at) and the
+	// size of its frames (0 is startPercent, of the size they are shown at) and the
 	// size of the card ("" is Medium).
 	Scene   Scene
 	Percent int
@@ -50,6 +51,15 @@ var cardWidths = map[CardSize]string{
 // percents are the sizes of the frames to choose from.
 var percents = []int{25, 50, 75, 100, 200}
 
+// startPercent is what Percent is by default: a browser has one thread, and no
+// GPU for the scene.
+func startPercent() int {
+	if runtime.GOOS == "js" {
+		return 25
+	}
+	return 100
+}
+
 func (d Demo) Build() tela.Node {
 	tex := tela.UseTexture()
 	// With reduced motion the scene starts as a still, until Play.
@@ -60,7 +70,7 @@ func (d Demo) Build() tela.Node {
 	mode, setMode := tela.UseState(Auto)
 	status := tela.UseValue(Status{Still: d.Still})
 	scene, setScene := tela.UseState(d.Scene)
-	percent, setPercent := tela.UseState(cmp.Or(d.Percent, 100))
+	percent, setPercent := tela.UseState(cmp.Or(d.Percent, startPercent()))
 	size, setSize := tela.UseState(cmp.Or(d.Size, Medium))
 	ctl := tela.UseOnce(func() *controls { return newControls(d.At, picture{scene, percent}) })
 

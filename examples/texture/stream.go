@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"runtime"
 	"sync"
 	"time"
 
@@ -118,7 +119,13 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 				use(newSoftware(tex), softwareNote(err))
 				continue
 			}
-			m.frame(ft, time.Since(start))
+			took := time.Since(start)
+			m.frame(ft, took)
+			if runtime.GOMAXPROCS(0) == 1 && p.about() == softwareName {
+				// The window draws, and in a browser the page answers, on
+				// the processor that this took: leave them as much time.
+				time.Sleep(took)
+			}
 		}
 		if m.due(ft.Time) || !moving {
 			// Tela may have lost its GPU, and draws with the CPU since.
