@@ -193,7 +193,7 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 	for _, t := range [...]platform.AccessToggle{n.Checked, n.Pressed, n.Selected, n.Expanded} {
 		e.u8(uint8(t))
 	}
-	e.u16(uint16(n.Actions))
+	e.u32(uint32(n.Actions))
 	for _, v := range [...]int{n.Level, n.PosInSet, n.SetSize, n.RowCount, n.RowIndex, n.Selection.Anchor, n.Selection.Focus} {
 		e.i64(int64(v))
 	}
@@ -286,7 +286,7 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 	for _, t := range [...]*platform.AccessToggle{&n.Checked, &n.Pressed, &n.Selected, &n.Expanded} {
 		*t = platform.AccessToggle(d.u8())
 	}
-	n.Actions = platform.AccessActions(d.u16())
+	n.Actions = platform.AccessActions(d.u32())
 	for _, v := range [...]*int{&n.Level, &n.PosInSet, &n.SetSize, &n.RowCount, &n.RowIndex, &n.Selection.Anchor, &n.Selection.Focus} {
 		*v = int(d.i64())
 	}

@@ -484,6 +484,25 @@ var accessActionMap = [...]struct {
 	{semantics.ActionShowMenu, platform.AccessActionShowMenu},
 	{semantics.ActionSetSelection, platform.AccessActionSetSelection},
 	{semantics.ActionSetNumber, platform.AccessActionSetNumber},
+	{semantics.ActionCut, platform.AccessActionCut},
+	{semantics.ActionCopy, platform.AccessActionCopy},
+	{semantics.ActionPaste, platform.AccessActionPaste},
+	{semantics.ActionDelete, platform.AccessActionDelete},
+	{semantics.ActionSelectAll, platform.AccessActionSelectAll},
+	{semantics.ActionSelect, platform.AccessActionSelect},
+	{semantics.ActionAddToSelection, platform.AccessActionAddToSelection},
+	{semantics.ActionRemoveFromSelection, platform.AccessActionRemoveFromSelection},
+	{semantics.ActionClearSelection, platform.AccessActionClearSelection},
+}
+
+// semAction returns the semantics action of a, 0 for none.
+func semAction(a platform.AccessAction) semantics.Action {
+	for _, m := range accessActionMap {
+		if m.a == a {
+			return m.s
+		}
+	}
+	return 0
 }
 
 func accessActions(s semantics.Action) platform.AccessActions {
@@ -824,7 +843,19 @@ func (h *Host) accessAction(v *winView, e platform.AccessActionEvent) {
 	case platform.AccessActionSetNumber:
 		err = t.SetNumberNode(id, e.Number)
 	default:
-		return
+		a := semAction(e.Action)
+		switch {
+		case a == 0:
+			return
+		case a&clipboardActions != 0 && !(a == semantics.ActionSelectAll && t.selectsItems(id)):
+			var sel *semantics.TextSelection
+			if e.HasSelection {
+				sel = &semantics.TextSelection{Anchor: e.Selection.Anchor, Focus: e.Selection.Focus}
+			}
+			err = t.EditTextNode(id, a, sel)
+		default:
+			err = t.SelectNode(id, a)
+		}
 	}
 	t.flushDiscrete()
 	if err != nil {

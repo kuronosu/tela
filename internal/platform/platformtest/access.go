@@ -108,6 +108,10 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 	if s.r.IntN(6) == 0 {
 		n.Language = []string{"es", "ja", "en-GB"}[s.r.IntN(3)]
 	}
+	n.Actions &^= platform.AccessActionsOf(platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionCopy)
+	if s.r.IntN(4) == 0 {
+		n.Actions |= platform.AccessActionsOf(platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionCopy)
+	}
 	n.Scroll = platform.AccessScroll{}
 	if s.r.IntN(8) == 0 {
 		n.States |= platform.AccessScrollable

@@ -72,7 +72,9 @@ import (
 //     AccessActionEvent.Number and AccessNode's relations,
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
-//   - 25: platform contract v24 (ADR-387; access.go): AccessNode.Scroll.
+//   - 25: platform contract v24 (ADR-387; access.go): AccessNode.Scroll,
+//     the clipboard and list selection actions (AccessNode.Actions has 32
+//     bits) and AccessActionEvent.HasSelection.
 const ProtocolVersion = 25
 
 // magic opens the hello message.
@@ -550,7 +552,8 @@ func (e *enc) event(ev platform.Event) {
 		e.f32(ev.DY)
 		e.i64(int64(ev.Selection.Anchor))
 		e.i64(int64(ev.Selection.Focus))
-		e.f64(ev.Number) // version 24
+		e.f64(ev.Number)        // version 24
+		e.boolean(ev.HasSelection) // version 25
 	case platform.CaptionClickEvent:
 		e.u8(evCaptionClick)
 		e.point(ev.Pos)
@@ -686,6 +689,8 @@ func (d *dec) event() platform.Event {
 			DY:        d.f32(),
 			Selection: platform.AccessSelection{Anchor: int(d.i64()), Focus: int(d.i64())},
 			Number:    d.f64(),
+
+			HasSelection: d.boolean(),
 		}
 	case evCaptionClick:
 		return platform.CaptionClickEvent{Pos: d.point(), Time: d.dur()}

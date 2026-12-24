@@ -546,7 +546,8 @@ func (t *Tree) semAriaFields(el *Element, n *semantics.Node) {
 // spinbutton, scrollbar) that is neither disabled nor read-only, set number
 // for one that takes a value at once (takesNumber), expand or
 // collapse for an element with AriaExpanded, show menu for one with a
-// context-menu handler; none on a disabled element.
+// context-menu handler, and those of OnSelectItems; none on a disabled
+// element.
 func semWidgetActions(el *Element, n *semantics.Node) {
 	if n.Has(semantics.StateDisabled) {
 		return
@@ -559,6 +560,9 @@ func semWidgetActions(el *Element, n *semantics.Node) {
 	}
 	if takesNumber(el, n.Role) && !n.Has(semantics.StateReadOnly) {
 		n.Actions |= semantics.ActionSetNumber
+	}
+	if a := el.node.d.aria; a != nil && a.w != nil {
+		n.Actions |= a.w.selCan
 	}
 	switch n.Expanded {
 	case semantics.ToggleFalse:
@@ -660,7 +664,7 @@ func semFieldText(el *Element, n *semantics.Node, role string) {
 		Anchor: runeOffset(disp, sel.Anchor.Offset),
 		Focus:  runeOffset(disp, sel.Focus.Offset),
 	}
-	n.Actions |= semantics.ActionSetSelection
+	n.Actions |= semantics.ActionSetSelection | semClipboardActions(f, n.Has(semantics.StateDisabled))
 	if !n.Has(semantics.StateHidden) {
 		n.Layout = el.tree.semFieldLayout(f)
 	}

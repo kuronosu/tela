@@ -110,7 +110,7 @@ const (
 
 // Action is a set of actions a node supports (ARCHITECTURE section 16).
 // Package core runs each one (ClickNode, FocusNode, IncrementNode...).
-type Action uint16
+type Action uint32
 
 const (
 	// ActionClick: a click does something (a button, a link, an element
@@ -147,6 +147,25 @@ const (
 	// only steps (core.OnSetNumber, which the sliders of package aria have;
 	// a text field with the role spinbutton).
 	ActionSetNumber
+	// ActionCut, ActionCopy, ActionPaste, ActionDelete and ActionSelectAll:
+	// a text field with a Selection does what the keys do (EditTextNode); a
+	// read-only one has only copy and select all, a password neither cut nor
+	// copy. The root has ActionCopy, of the text selected outside fields, and
+	// a list whose items can all be selected ActionSelectAll.
+	ActionCut
+	ActionCopy
+	ActionPaste
+	ActionDelete
+	ActionSelectAll
+	// ActionSelect: an item that can be selected without activating it
+	// (core.OnSelectItems, which the lists of package aria have): it becomes
+	// the only one selected. ActionAddToSelection and
+	// ActionRemoveFromSelection leave the others as they are.
+	ActionSelect
+	ActionAddToSelection
+	ActionRemoveFromSelection
+	// ActionClearSelection: a list that may have nothing selected.
+	ActionClearSelection
 )
 
 // TextSelection is the caret and selection of a text field, as offsets in

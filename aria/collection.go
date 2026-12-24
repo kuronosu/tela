@@ -16,6 +16,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/semantics"
 )
 
 // This file is the engine of the collection hooks (UseListBox, UseMenu
@@ -770,6 +771,41 @@ func (c *collState[K]) press(k K, a activation) {
 	}
 }
 
+// accessSelect returns what an assistive technology can do to an item
+// without activating it. Only a list box has it: a click on a tab, on a
+// menu's item or on the option of a select or combobox (onChosen) selects
+// it and opens nothing.
+func (c *collState[K]) accessSelect() semantics.Action {
+	if c.cfg.kind != kindListBox || !c.selectable() || c.cfg.onChosen != nil {
+		return 0
+	}
+	a := semantics.ActionSelect
+	if c.multiple() {
+		a |= semantics.ActionAddToSelection
+	}
+	if c.multiple() || !c.cfg.disallowEmpty {
+		a |= semantics.ActionRemoveFromSelection
+	}
+	return a
+}
+
+// onAccessSelect performs an action of accessSelect on item k. The focus
+// stays where it is.
+func (c *collState[K]) onAccessSelect(k K, a semantics.Action) {
+	switch a {
+	case semantics.ActionSelect:
+		c.replaceSelection(k)
+	case semantics.ActionAddToSelection:
+		if !c.isSelected(k) {
+			c.toggleSelection(k)
+		}
+	case semantics.ActionRemoveFromSelection:
+		if c.isSelected(k) {
+			c.toggleSelection(k)
+		}
+	}
+}
+
 // ---------------------------------------------------------------------
 // Props.
 
@@ -808,6 +844,9 @@ func (c *collState[K]) itemProps(k K) tela.Prop {
 		if selected {
 			ps = append(ps, h.AriaControls(c.panelRef(k)))
 		}
+	}
+	if can := c.accessSelect(); can != 0 && !disabled {
+		ps = append(ps, core.OnSelectItems(can, func(a semantics.Action) { c.onAccessSelect(k, a) }))
 	}
 	if disabled {
 		ps = append(ps, h.Disabled(true), h.AriaDisabled(true))
@@ -971,6 +1010,22 @@ func (c *collState[K]) containerProps() tela.Prop {
 	ps := []tela.Prop{h.Ref(c.ref), h.Role(c.cfg.role)}
 	if c.cfg.kind == kindListBox && c.multiple() {
 		ps = append(ps, h.AriaMultiSelectable(true))
+	}
+	if c.accessSelect() != 0 {
+		var can semantics.Action
+		if c.multiple() && !c.cfg.disallowSelectAll {
+			can |= semantics.ActionSelectAll
+		}
+		if !c.cfg.disallowEmpty {
+			can |= semantics.ActionClearSelection
+		}
+		ps = append(ps, core.OnSelectItems(can, func(a semantics.Action) {
+			if a == semantics.ActionSelectAll {
+				c.selectAll()
+			} else {
+				c.clearSelection()
+			}
+		}))
 	}
 	if c.cfg.orientation != "" && c.cfg.kind != kindMenu {
 		ps = append(ps, h.AriaOrientation(c.cfg.orientation))

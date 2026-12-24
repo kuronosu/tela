@@ -102,6 +102,11 @@ func TestAccessActionsSet(t *testing.T) {
 	if got := s.String(); got != "default|show-menu" {
 		t.Errorf("String %q", got)
 	}
+	for a := AccessActionDefault; a < accessActionEnd; a++ {
+		if s := AccessActionsOf(a); a.String() == "" || !s.Has(a) || s.String() != a.String() {
+			t.Errorf("action %d: %q in the set %q", a, a, s)
+		}
+	}
 	if got := (AccessFocused | AccessInline | 1<<30).String(); got != "focused|inline|0x40000000" {
 		t.Errorf("states %q", got)
 	}

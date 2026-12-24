@@ -439,7 +439,8 @@ type AccessibilityEvent struct {
 // action are set: Value for AccessActionSetValue, DX and DY (logical
 // pixels, positive toward the right and down) for AccessActionScrollBy,
 // Selection for AccessActionSetSelection, Number for
-// AccessActionSetNumber. It arrives only while the
+// AccessActionSetNumber, and Selection with HasSelection for the cut, copy,
+// paste and delete of a range instead of the field's selection. It arrives only while the
 // window's bridge is active; the node may be gone by then (the app
 // ignores it), and an action the node does not support does nothing.
 type AccessActionEvent struct {
@@ -449,6 +450,8 @@ type AccessActionEvent struct {
 	DX, DY    float32
 	Selection AccessSelection
 	Number    float64
+
+	HasSelection bool // Selection says what a clipboard action acts on
 }
 
 func (AccessibilityEvent) isEvent()  {}

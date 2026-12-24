@@ -842,7 +842,9 @@
 // and [AccessWords], the words of any text. Remote protocol 24 carries it.
 //
 // Contract v24 (ADR-387) goes on: where a scroll container is
-// ([AccessScroll]). Remote protocol 25 carries it.
+// ([AccessScroll]), and the actions of the clipboard ([AccessActionCut] and
+// the ones after it) and of the selection of a list ([AccessActionSelect]).
+// Remote protocol 25 carries it.
 //
 // # Drag and drop and the clipboard
 //
@@ -1729,8 +1731,7 @@
 //   - [AccessActionEvent] carries an AT's request (the default action,
 //     focus, set value, set number, increment, decrement, expand,
 //     collapse, scroll into view, scroll by, set the text selection, show
-//     the menu) to the
-//     UI thread, where the app performs it as the user's input; the
+//     the menu, use the clipboard, select items) to the UI thread, where the app performs it as the user's input; the
 //     bridge answers the AT at once (success means "requested") and the
 //     outcome arrives as the next update. A bridge offers only the
 //     actions a node lists in AccessNode.Actions.

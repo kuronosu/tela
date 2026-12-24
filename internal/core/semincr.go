@@ -313,6 +313,7 @@ func (t *Tree) semPass() {
 	if t.root != nil && t.rootBox.cs != nil {
 		root.ID = t.semID(t.root)
 		root.Bounds = gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
+		root.Actions = semantics.ActionCopy
 		semScroll(t.rootBox.scr, root)
 		force := t.root.sem.flags&semGeom != 0 || !s.reuse
 		sticky := false

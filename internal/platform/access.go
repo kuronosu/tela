@@ -185,11 +185,50 @@ const (
 	// toward the number.
 	AccessActionSetNumber
 
+	// AccessActionCut, AccessActionCopy, AccessActionPaste,
+	// AccessActionDelete and AccessActionSelectAll do in a text field what
+	// their keys do (contract v24, ADR-387), on
+	// AccessActionEvent.Selection when HasSelection is set, else on the
+	// field's own selection: AT-SPI's EditableText (CutText, CopyText and
+	// DeleteText of a range, PasteText at an offset, a collapsed Selection).
+	// A read-only field lists copy and select all alone, a password neither
+	// cut nor copy. The root lists AccessActionCopy, of the text selected
+	// outside fields (AccessUpdate.Selection). The clipboard is written, or
+	// read, later on the UI thread.
+	//
+	// AccessActionSelectAll is also on a container whose items can all be
+	// selected (AT-SPI's Selection.SelectAll).
+	AccessActionCut
+	AccessActionCopy
+	AccessActionPaste
+	AccessActionDelete
+	AccessActionSelectAll
+	// AccessActionSelect selects an item (Selected set) and no other,
+	// without opening it nor moving the focus (contract v24, ADR-387): UIA's
+	// SelectionItem.Select, AT-SPI's Selection.SelectChild where one item
+	// can be selected. AccessActionAddToSelection (listed where several can
+	// be, as AT-SPI's SelectChild there) and AccessActionRemoveFromSelection
+	// (AT-SPI's DeselectChild) leave the other items as they are. An item
+	// that lists none of them, such as a tab, a radio button, the option of
+	// a select or one of the app's own, is selected by
+	// AccessActionDefault; a client that asks to select the item that already
+	// is gets no action then, since a click may undo it.
+	AccessActionSelect
+	AccessActionAddToSelection
+	AccessActionRemoveFromSelection
+	// AccessActionClearSelection leaves no item of a container selected
+	// (AT-SPI's Selection.ClearSelection). A container of items with
+	// AccessActionSelect that does not list it needs one selected (UIA's
+	// IsSelectionRequired).
+	AccessActionClearSelection
+
 	accessActionEnd
 )
 
 var accessActionNames = [...]string{"", "default", "focus", "set-value", "increment", "decrement",
-	"expand", "collapse", "scroll-into-view", "scroll-by", "set-selection", "show-menu", "set-number"}
+	"expand", "collapse", "scroll-into-view", "scroll-by", "set-selection", "show-menu", "set-number",
+	"cut", "copy", "paste", "delete", "select-all",
+	"select", "add-to-selection", "remove-from-selection", "clear-selection"}
 
 // Valid reports whether a is one of the AccessAction constants.
 func (a AccessAction) Valid() bool { return a > 0 && a < accessActionEnd }
@@ -203,7 +242,7 @@ func (a AccessAction) String() string {
 
 // AccessActions is the set of actions a node supports: bit 1<<a for each
 // AccessAction a.
-type AccessActions uint16
+type AccessActions uint32
 
 // AccessActionsOf returns the set of actions as.
 func AccessActionsOf(as ...AccessAction) AccessActions {

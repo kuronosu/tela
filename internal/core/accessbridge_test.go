@@ -1,9 +1,12 @@
 package core
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/semantics"
 )
 
 // What contract v24 adds for the accessibility bridges (ADR-387). Core's tests
@@ -151,4 +154,173 @@ func pick[T any](on bool, a, b T) T {
 		return b
 	}
 	return a
+}
+
+// TestAccessClipboard: cut, copy, paste, delete and select all of a field do
+// what the keys do, on the field's selection or on a range.
+func TestAccessClipboard(t *testing.T) {
+	var val *Value[string]
+	var inputs []string
+	block := false
+	x := newAccess(t, Component(func() Node {
+		val = UseValue("hello world")
+		return div(
+			input(AriaLabel("Name"), BindValue(val), On("beforeinput", func(e InputEvent) {
+				inputs = append(inputs, e.InputType)
+				if block {
+					e.PreventDefault()
+				}
+			})),
+			input(AriaLabel("Fixed"), DefaultValue("fixed"), ReadOnly(true)),
+			input(AriaLabel("Secret"), DefaultValue("secret"), FieldType("password")),
+			input(AriaLabel("Off"), DefaultValue("off"), Disabled(true)),
+			input(AriaLabel("Count"), Role("spinbutton"), DefaultValue("3")),
+			button(Text("Other")),
+		)
+	}))
+	x.on()
+	clip := func() string {
+		var out string
+		x.h.tree.clip.ReadText(func(s string, _ error) { out = s })
+		x.drain()
+		return out
+	}
+	act := func(name string, a platform.AccessAction, sel ...int) {
+		e := platform.AccessActionEvent{Node: x.node("textbox", name).ID, Action: a}
+		if len(sel) == 2 {
+			e.HasSelection, e.Selection = true, platform.AccessSelection{Anchor: sel[0], Focus: sel[1]}
+		}
+		x.act(e)
+	}
+	const cut, cp, paste, del, all = platform.AccessActionCut, platform.AccessActionCopy, platform.AccessActionPaste, platform.AccessActionDelete, platform.AccessActionSelectAll
+	mask := platform.AccessActionsOf(cut, cp, paste, del, all)
+	for name, want := range map[string]platform.AccessActions{
+		"Name":   mask,
+		"Fixed":  platform.AccessActionsOf(cp, all),
+		"Secret": platform.AccessActionsOf(paste, del, all),
+		"Off":    0,
+	} {
+		if got := x.node("textbox", name).Actions & mask; got != want {
+			t.Errorf("%s has %v, want %v", name, got, want)
+		}
+	}
+	if got := x.node("spinbutton", "Count").Actions & mask; got != 0 {
+		t.Errorf("a spinbutton has %v", got)
+	}
+	focused := func() string {
+		n, _ := x.w.AccessTree().Node(x.w.AccessTree().Focus())
+		return n.Name
+	}
+
+	act("Name", cp, 6, 11)
+	if n := x.node("textbox", "Name"); clip() != "world" || focused() != "" || n.Selection != (platform.AccessSelection{}) {
+		t.Errorf("copy of a range: clipboard %q, focus %q, selection %+v", clip(), focused(), n.Selection)
+	}
+	act("Name", cut) // nothing selected
+	if clip() != "world" || val.Get() != "hello world" || len(inputs) != 0 {
+		t.Errorf("cut of nothing: %q, %q, %v", clip(), val.Get(), inputs)
+	}
+	act("Name", cut, 5, 11)
+	if clip() != " world" || val.Get() != "hello" || focused() != "Name" {
+		t.Errorf("cut of a range: clipboard %q, value %q, focus %q", clip(), val.Get(), focused())
+	}
+	act("Name", paste, 0, 0)
+	if val.Get() != " worldhello" {
+		t.Errorf("paste at the start: %q", val.Get())
+	}
+	act("Name", del, 0, 6)
+	if val.Get() != "hello" {
+		t.Errorf("delete of a range: %q", val.Get())
+	}
+	act("Name", all)
+	if n := x.node("textbox", "Name"); n.Selection != (platform.AccessSelection{Focus: 5}) {
+		t.Errorf("select all: %+v", n.Selection)
+	}
+	act("Name", paste) // over the selection
+	if val.Get() != " world" {
+		t.Errorf("paste over everything: %q", val.Get())
+	}
+	want := []string{"deleteByCut", "insertFromPaste", "deleteContentBackward", "insertFromPaste"}
+	if !slices.Equal(inputs, want) {
+		t.Errorf("input types %v, want %v", inputs, want)
+	}
+	block = true // OnBeforeInput cancels each
+	act("Name", cut, 0, 3)
+	act("Name", del, 0, 3)
+	act("Name", paste, 0, 3)
+	if val.Get() != " world" || clip() != " world" {
+		t.Errorf("prevented: %q, clipboard %q", val.Get(), clip())
+	}
+
+	act("Fixed", cp, 0, 3)
+	if clip() != "fix" {
+		t.Errorf("copy of a read-only field: %q", clip())
+	}
+	x.logs = nil
+	act("Fixed", cut, 0, 3)
+	act("Fixed", paste)
+	act("Fixed", del, 0, 3)
+	act("Secret", cp, 0, 3)
+	act("Secret", cut, 0, 3)
+	act("Off", del, 0, 3)
+	if len(x.logs) != 6 || clip() != "fix" || x.node("textbox", "Fixed").Value != "fixed" || x.node("textbox", "Off").Value != "off" {
+		t.Errorf("refused actions: %d logged, clipboard %q\n%s", len(x.logs), clip(), strings.Join(x.logs, "\n"))
+	}
+	act("Secret", del, 0, 3)
+	if n := x.node("textbox", "Secret"); n.Value != "•••" {
+		t.Errorf("delete in a password: %q", n.Value)
+	}
+}
+
+// TestAccessCopyStaticSelection: the root copies the text selected outside
+// fields.
+func TestAccessCopyStaticSelection(t *testing.T) {
+	x := newAccess(t, div(p(Text("One two")), p(Text("Three"))))
+	x.on()
+	root, _ := x.w.AccessTree().Node(x.w.AccessTree().Root())
+	if !root.Actions.Has(platform.AccessActionCopy) {
+		t.Fatalf("the root has %v", root.Actions)
+	}
+	copied := func() (out string) {
+		x.act(platform.AccessActionEvent{Node: root.ID, Action: platform.AccessActionCopy})
+		x.h.tree.clip.ReadText(func(s string, _ error) { out = s })
+		x.drain()
+		return out
+	}
+	if s := copied(); s != "" {
+		t.Errorf("nothing selected: copied %q", s)
+	}
+	x.h.tree.selectAll()
+	if s, want := copied(), x.h.tree.SelectedText(); s != want || s == "" {
+		t.Errorf("copied %q, want %q", s, want)
+	}
+}
+
+// TestAccessSelectItems: the actions of OnSelectItems reach the element, and
+// only those it has now.
+func TestAccessSelectItems(t *testing.T) {
+	var got []semantics.Action
+	do := func(a semantics.Action) { got = append(got, a) }
+	x := newAccess(t, div(Role("listbox"), AriaLabel("Files"), OnSelectItems(semantics.ActionSelectAll, do),
+		div(Role("option"), AriaLabel("a"), OnSelectItems(semantics.ActionSelect|semantics.ActionAddToSelection, do)),
+		div(Role("option"), AriaLabel("b"), AriaDisabled(true), OnSelectItems(semantics.ActionSelect, do)),
+	))
+	x.on()
+	act := func(role, name string, as ...platform.AccessAction) {
+		for _, a := range as {
+			x.act(platform.AccessActionEvent{Node: x.node(role, name).ID, Action: a})
+		}
+	}
+	if a := x.node("option", "b").Actions; a.Has(platform.AccessActionSelect) {
+		t.Errorf("a disabled option has %v", a)
+	}
+	act("option", "a", platform.AccessActionSelect, platform.AccessActionAddToSelection, platform.AccessActionRemoveFromSelection)
+	act("option", "b", platform.AccessActionSelect)
+	act("listbox", "Files", platform.AccessActionSelectAll, platform.AccessActionClearSelection)
+	if want := []semantics.Action{semantics.ActionSelect, semantics.ActionAddToSelection, semantics.ActionSelectAll}; !slices.Equal(got, want) {
+		t.Errorf("performed %v, want %v", got, want)
+	}
+	if len(x.logs) != 3 {
+		t.Errorf("%d refusals logged, want 3:\n%s", len(x.logs), strings.Join(x.logs, "\n"))
+	}
 }
