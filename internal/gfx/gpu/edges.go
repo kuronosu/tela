@@ -110,6 +110,15 @@ type edgePiece struct {
 	full, even bool
 }
 
+// reads returns the pixels whose edges tell what pc is: of an even piece, the
+// one that cutPieces looks at.
+func (pc *edgePiece) reads() image.Rectangle {
+	if pc.even {
+		return image.Rectangle{Min: pc.rel.Min, Max: pc.rel.Min.Add(image.Pt(1, 1))}
+	}
+	return pc.rel
+}
+
 // edgeLine is an edge given to the shader, on the grid relative to the
 // whole pixels of the shape's translation (where contours cross, off the
 // grid: overlap.go). brk: it does not start where the edge before it ends.
@@ -138,6 +147,7 @@ type edgeScratch struct {
 	// cutPiece: the edges of the pieces being cut in two.
 	split  []edgeLine
 	steps  []yStep
+	work   int // the edges pieceLines looked at so far, for tests
 	rowsAt []int32
 	// Scratch of monotone: the steps along the axis, and the two runs.
 	du         []int64
@@ -730,21 +740,22 @@ const (
 // cutPieces adds the pieces of a shape to es, those that overlap vis or all
 // when it is empty, each with the edges it reads of from (beyond is
 // pieceLines'). It divides them in two, by the middle of the pixels they
-// span, and gives each half the edges that reach its own: a piece looks at
-// the few around it, not at all those of a long curve.
+// read (the wide empty ones beside a long line, one), and gives each half the
+// edges that reach its own: a piece looks at the few around it, not at all
+// those of a long curve.
 func (s *edgeScratch) cutPieces(es *edgeShape, pieces []edgePiece, from []edgeLine, beyond bool, vis image.Rectangle) {
-	var all image.Rectangle
+	var all, seen image.Rectangle
 	for i := range pieces {
-		all = all.Union(pieces[i].rel)
+		all, seen = all.Union(pieces[i].reads()), seen.Union(pieces[i].rel)
 	}
-	if !vis.Empty() && !all.Overlaps(vis) {
+	if !vis.Empty() && !seen.Overlaps(vis) {
 		return
 	}
 	if len(pieces) > fewPieces && len(from) > fewEdges {
 		// Twice the middle, and twice the center of each piece.
 		mid, k := all.Min.Add(all.Max), 0
 		for i, pc := range pieces {
-			if c := pc.rel.Min.Add(pc.rel.Max); (all.Dx() >= all.Dy() && c.X < mid.X) || (all.Dx() < all.Dy() && c.Y < mid.Y) {
+			if c := pc.reads().Min.Add(pc.reads().Max); (all.Dx() >= all.Dy() && c.X < mid.X) || (all.Dx() < all.Dy() && c.Y < mid.Y) {
 				pieces[i], pieces[k] = pieces[k], pc
 				k++
 			}
@@ -753,7 +764,7 @@ func (s *edgeScratch) cutPieces(es *edgeShape, pieces []edgePiece, from []edgeLi
 			for _, half := range [2][]edgePiece{pieces[:k], pieces[k:]} {
 				var rel image.Rectangle
 				for i := range half {
-					rel = rel.Union(half[i].rel)
+					rel = rel.Union(half[i].reads())
 				}
 				at := len(s.split)
 				var past bool
@@ -769,8 +780,8 @@ func (s *edgeScratch) cutPieces(es *edgeShape, pieces []edgePiece, from []edgeLi
 			continue
 		}
 		if pc.even {
-			// One pixel tells. A piece that is neither is drawn from its
-			// edges like the rest.
+			// One pixel tells, and from holds what it reads. A piece that is
+			// neither is drawn from its edges like the rest: the shape's.
 			a := pixelArea(from, pc.rel.Min.X, pc.rel.Min.Y)
 			if a < 1e-6 {
 				continue
@@ -779,6 +790,8 @@ func (s *edgeScratch) cutPieces(es *edgeShape, pieces []edgePiece, from []edgeLi
 				es.add(edgePiece{rel: pc.rel, full: true}, len(es.lines))
 				continue
 			}
+			s.cutPiece(es, pc.rel, s.edges, false)
+			continue
 		}
 		s.cutPiece(es, pc.rel, from, beyond)
 	}
@@ -1017,6 +1030,7 @@ func (s *edgeScratch) pieceLines(from []edgeLine, rel image.Rectangle, beyond bo
 	left, right := float64(rel.Min.X)*256, float64(rel.Max.X)*256
 	top, bottom := float64(rel.Min.Y)*256, float64(rel.Max.Y)*256
 	first := len(lines)
+	s.work += len(from)
 	s.steps = s.steps[:0]
 	run, ry0, ry1 := false, 0.0, 0.0
 	gap := true // the edge before was not appended

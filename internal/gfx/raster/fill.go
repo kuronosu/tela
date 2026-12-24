@@ -1,8 +1,10 @@
 package raster
 
 import (
+	"image"
 	"math"
 	"slices"
+	"sort"
 
 	"github.com/kuronosu/tela/internal/gfx"
 )
@@ -89,11 +91,20 @@ type pathFiller struct {
 	lastDir  int32
 	subStart int
 
+	// box bounds the edges, on the grid (bound).
+	box struct{ x0, y0, x1, y1 int64 }
+	// The shape whose edges, sorted, are kept for more fills (part; 0:
+	// none), and for each edge the lowest end of those up to it.
+	held   uint64
+	bottom []int64
+	looked int // the edges that fills looked at (Masker.Looked)
+
 	unionRow // the pieces of the current row, and their groups (union.go)
 }
 
 func (f *pathFiller) reset() {
 	f.edges = f.edges[:0]
+	f.held = 0
 	f.open = false
 	f.chain = 0
 	f.lastDir = 0
@@ -226,9 +237,58 @@ func (f *pathFiller) addFixed(x0, y0, x1, y1 float64) {
 // rasterize fills the collected edges under rule, restricted to the device
 // pixels of b.clip, and composites through b.
 func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
+	f.looked += len(f.edges)
 	if len(f.edges) == 0 {
 		return
 	}
+	f.bound()
+	if f.seen(b).Empty() {
+		return
+	}
+	f.sort()
+	f.rows(f.edges, rule, b)
+}
+
+// hold keeps the collected edges as those of shape, for the calls of part
+// until the next fill.
+func (f *pathFiller) hold(shape uint64) {
+	f.looked += len(f.edges)
+	f.held = shape
+	f.bottom = f.bottom[:0]
+	if len(f.edges) == 0 {
+		return
+	}
+	f.bound()
+	f.sort()
+	low := int64(math.MinInt64)
+	for i := range f.edges {
+		low = max(low, f.edges[i].y1)
+		f.bottom = append(f.bottom, low)
+	}
+}
+
+// part is rasterize of the edges held: the same pixels, from the edges in
+// the rows of b.clip alone.
+func (f *pathFiller) part(rule gfx.FillRule, b *blitter) {
+	if len(f.edges) == 0 {
+		return
+	}
+	r := f.seen(b)
+	if r.Empty() {
+		return
+	}
+	// The edges are sorted by their top: those before i0 end above the
+	// rows, and those from i1 on start below them.
+	i0 := sort.Search(len(f.edges), func(i int) bool { return f.bottom[i] > int64(r.Min.Y)<<fracBits })
+	i1 := sort.Search(len(f.edges), func(i int) bool { return f.edges[i].y0 >= int64(r.Max.Y)<<fracBits })
+	if i0 < i1 {
+		f.looked += i1 - i0
+		f.rows(f.edges[i0:i1], rule, b)
+	}
+}
+
+// bound finds the box of the edges.
+func (f *pathFiller) bound() {
 	minX, minY := int64(math.MaxInt64), int64(math.MaxInt64)
 	maxX, maxY := int64(math.MinInt64), int64(math.MinInt64)
 	for i := range f.edges {
@@ -238,15 +298,39 @@ func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
 		minY = min(minY, e.y0)
 		maxY = max(maxY, e.y1)
 	}
-	// Pixel bounds of the path, intersected with the clip. Left of minX and
-	// right of maxX the winding is 0 (every subpath is closed).
-	cx0 := max(int(minX>>fracBits), b.clip.Min.X)
-	cx1 := min(int((maxX+one-1)>>fracBits), b.clip.Max.X)
-	ry0 := max(int(minY>>fracBits), b.clip.Min.Y)
-	ry1 := min(int((maxY+one-1)>>fracBits), b.clip.Max.Y)
-	if cx0 >= cx1 || ry0 >= ry1 {
-		return
+	f.box.x0, f.box.y0, f.box.x1, f.box.y1 = minX, minY, maxX, maxY
+}
+
+// seen returns the pixel bounds of the path, intersected with the clip. Left
+// and right of the box the winding is 0 (every subpath is closed).
+func (f *pathFiller) seen(b *blitter) image.Rectangle {
+	return image.Rectangle{
+		Min: image.Pt(max(int(f.box.x0>>fracBits), b.clip.Min.X), max(int(f.box.y0>>fracBits), b.clip.Min.Y)),
+		Max: image.Pt(min(int((f.box.x1+one-1)>>fracBits), b.clip.Max.X), min(int((f.box.y1+one-1)>>fracBits), b.clip.Max.Y)),
 	}
+}
+
+// sort sorts the edges by their top. Sorting keys and gathering moves less
+// than sorting the edges, and gives the same order (the same algorithm sees
+// the same comparisons), equal tops included.
+func (f *pathFiller) sort() {
+	keys := f.keys[:0]
+	for i := range f.edges {
+		keys = append(keys, edgeKey{f.edges[i].y0, int32(i)})
+	}
+	slices.SortFunc(keys, func(a, b edgeKey) int { return int(a.y0 - b.y0) })
+	sorted := f.sorted[:0]
+	for _, k := range keys {
+		sorted = append(sorted, f.edges[k.i])
+	}
+	f.edges, f.sorted, f.keys = sorted, f.edges[:0], keys[:0]
+}
+
+// rows fills the edges, sorted: all those of the path that reach the rows
+// seen.
+func (f *pathFiller) rows(edges []edge, rule gfx.FillRule, b *blitter) {
+	r := f.seen(b)
+	cx0, cx1, ry0, ry1 := r.Min.X, r.Max.X, r.Min.Y, r.Max.Y
 	w := cx1 - cx0
 	if cap(f.acc) < w+1 {
 		f.acc = make([]int64, w+1)
@@ -258,20 +342,6 @@ func (f *pathFiller) rasterize(rule gfx.FillRule, b *blitter) {
 	}
 	mask := f.mask[:w]
 
-	// Sort the edges by their top. Sorting keys and gathering moves less
-	// than sorting the edges, and gives the same order (the same algorithm
-	// sees the same comparisons), equal tops included.
-	keys := f.keys[:0]
-	for i := range f.edges {
-		keys = append(keys, edgeKey{f.edges[i].y0, int32(i)})
-	}
-	slices.SortFunc(keys, func(a, b edgeKey) int { return int(a.y0 - b.y0) })
-	sorted := f.sorted[:0]
-	for _, k := range keys {
-		sorted = append(sorted, f.edges[k.i])
-	}
-	f.edges, f.sorted, f.keys = sorted, f.edges[:0], keys[:0]
-	edges := f.edges
 	u := &f.unionRow
 	u.pieces = u.pieces[:0]
 	next := 0

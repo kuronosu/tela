@@ -1343,3 +1343,71 @@ func TestEdgeGlyphs(t *testing.T) {
 		}
 	}
 }
+
+// longDash returns a line or a curve about n pixels long, turned from both
+// axes, stroked with short dashes.
+func longDash(curve bool, n float32) (gfx.Path, gfx.StrokeStyle) {
+	var p gfx.Path
+	p.MoveTo(gfx.Pt(5.3, 7.2))
+	if curve {
+		p.CubicTo(gfx.Pt(0.3*n, 0.6*n), gfx.Pt(0.6*n, -0.2*n), gfx.Pt(0.94*n, 0.34*n))
+	} else {
+		p.LineTo(gfx.Pt(0.94*n, 0.34*n))
+	}
+	style := gfx.NewStrokeStyle(2)
+	style.Dashes = []float32{4, 4}
+	return p, style
+}
+
+// TestLongDashes bounds the work of a long dashed line and curve by their
+// edges, drawn from them and, where they are longer than maxEdgeShape,
+// through the atlas: each of their hundreds of pieces looks at the edges
+// around it, not at all of them.
+func TestLongDashes(t *testing.T) {
+	for _, curve := range []bool{false, true} {
+		for _, n := range []float32{1600, 4200, 6400, 12800} {
+			path, style := longDash(curve, n)
+			e := Encoder{noPlain: true}
+			e.Encode(gfxtest.Build(func(b *gfx.Builder) { b.StrokePath(path, style, gfx.Black) }), image.Pt(1920, 1080), Options{})
+			r := e.res
+			if len(r.shapes) != 1 {
+				t.Fatalf("%d shapes", len(r.shapes))
+			}
+			for _, sh := range r.shapes {
+				edges := len(sh.path.Points())
+				// Halving the pieces takes a look a level; the atlas, its
+				// edges sorted, a few.
+				most := 40.0
+				if sh.edge == nil {
+					most = 8
+					if len(sh.pieces) < 50 {
+						t.Errorf("curve %v, %g px: %d pieces of the atlas", curve, n, len(sh.pieces))
+					}
+				} else if n > maxEdgeShape/0.94 {
+					t.Errorf("curve %v, %g px: drawn from its edges, not through the atlas", curve, n)
+				}
+				got := float64(r.edge.work+r.masker.Looked()) / float64(edges)
+				t.Logf("curve %v, %g px, %d edges: %.1f looks each, %d pieces of the atlas", curve, n, edges, got, len(sh.pieces))
+				if got > most {
+					t.Errorf("curve %v, %g px: the pieces look at each of the %d edges %.1f times, want at most %g", curve, n, edges, got, most)
+				}
+			}
+		}
+	}
+}
+
+// BenchmarkEncodeDashes is the first frame of a long dashed line or curve.
+func BenchmarkEncodeDashes(b *testing.B) {
+	for _, curve := range []bool{false, true} {
+		for _, n := range []float32{1600, 4200, 6400} {
+			path, style := longDash(curve, n)
+			dl := gfxtest.Build(func(b *gfx.Builder) { b.StrokePath(path, style, gfx.Black) })
+			b.Run(fmt.Sprintf("curve=%v/%g", curve, n), func(b *testing.B) {
+				for b.Loop() {
+					e := Encoder{noPlain: true}
+					e.Encode(dl, image.Pt(1920, 1080), Options{})
+				}
+			})
+		}
+	}
+}

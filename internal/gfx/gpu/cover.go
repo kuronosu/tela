@@ -277,17 +277,17 @@ func (e *Encoder) acquire(s *coverSrc) *atlasEntry {
 			first, last := s.rel, s.rel
 			first.Max.Y, last.Min.Y = first.Min.Y+1, last.Max.Y-1
 			top, bottom := buf[:w], buf[(h-1)*w:h*w]
-			r.masker.Fill(top, first, s.shape.m, s.shape.path, s.shape.rule)
-			r.masker.Fill(bottom, last, s.shape.m, s.shape.path, s.shape.rule)
+			r.fillShape(top, first, s.shape)
+			r.fillShape(bottom, last, s.shape)
 			if bytes.Equal(top, bottom) {
 				for y := 1; y < h-1; y++ {
 					copy(buf[y*w:(y+1)*w], top)
 				}
 			} else {
-				r.masker.Fill(buf, s.rel, s.shape.m, s.shape.path, s.shape.rule)
+				r.fillShape(buf, s.rel, s.shape)
 			}
 		} else {
-			r.masker.Fill(buf, s.rel, s.shape.m, s.shape.path, s.shape.rule)
+			r.fillShape(buf, s.rel, s.shape)
 		}
 		return e.store(s.atlas, s.key, w, h, buf, w)
 	}

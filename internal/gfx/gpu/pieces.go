@@ -272,6 +272,26 @@ func (g *pieceGrid) rects(want uint8, bounds image.Rectangle, limit int, out []i
 	return out
 }
 
+// hugeShape reports whether the grid of a shape of the pixels rel would have
+// more than maxPieceCells cells.
+func hugeShape(rel image.Rectangle) bool {
+	w, h := (rel.Dx()+coverCell-1)/coverCell, (rel.Dy()+coverCell-1)/coverCell
+	return w > maxPieceCells || h > maxPieceCells || w*h > maxPieceCells
+}
+
+// fillShape rasterizes the pixels rect of sh into dst. The pieces of a long
+// shape are hundreds, and so are the dashes of a long line: each piece looks
+// at the edges in its rows, not at all of them (Masker.FillPart), but for a
+// shape far larger than what is seen of it, whose edges out of sight are not
+// even made.
+func (r *resources) fillShape(dst []uint8, rect image.Rectangle, sh *coverShape) {
+	if hugeShape(sh.rel) {
+		r.masker.Fill(dst, rect, sh.m, sh.path, sh.rule)
+		return
+	}
+	r.masker.FillPart(sh.id, dst, rect, sh.m, sh.path, sh.rule)
+}
+
 // buildPieces cuts the coverage of sh into its pieces (see the top of the
 // file). tile is the largest width and height of a picture in the atlas.
 func (r *resources) buildPieces(sh *coverShape, tile int) {
@@ -292,7 +312,7 @@ func (r *resources) buildPieces(sh *coverShape, tile int) {
 		return
 	}
 	g := pieceGrid{org: rel.Min, w: (rel.Dx() + coverCell - 1) / coverCell, h: (rel.Dy() + coverCell - 1) / coverCell, runs: &r.runs}
-	if g.w > maxPieceCells || g.h > maxPieceCells || g.w*g.h > maxPieceCells {
+	if hugeShape(rel) {
 		whole() // larger than any target: only what is seen of it is worth a look
 		return
 	}
@@ -313,7 +333,7 @@ func (r *resources) buildPieces(sh *coverShape, tile int) {
 	r.rectBuf = g.rects(0, rel, 0, r.rectBuf[:0])
 	for _, u := range r.rectBuf {
 		var px [1]uint8
-		r.masker.Fill(px[:], image.Rect(u.Min.X, u.Min.Y, u.Min.X+1, u.Min.Y+1), sh.m, sh.path, sh.rule)
+		r.fillShape(px[:], image.Rect(u.Min.X, u.Min.Y, u.Min.X+1, u.Min.Y+1), sh)
 		switch px[0] {
 		case 0:
 		case 255:

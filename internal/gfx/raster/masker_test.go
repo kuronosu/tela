@@ -2,6 +2,8 @@ package raster
 
 import (
 	"image"
+	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -166,5 +168,60 @@ func TestMaskerGlyphs(t *testing.T) {
 			t.Errorf("transform %v: kinds %v", m, kinds)
 		}
 		sameImages(t, "the glyphs of a Masker", got, want)
+	}
+}
+
+// TestMaskerFillPart checks that FillPart gives the pixels of Fill, in any
+// rectangles and order, with other fills in between, and that it looks at the
+// edges of the rows asked for only.
+func TestMaskerFillPart(t *testing.T) {
+	rng := rand.New(rand.NewPCG(7, 1))
+	var part, whole Masker
+	for n := range uint64(300) {
+		var path gfx.Path
+		if n%3 == 0 {
+			path = flatPath(rng, 200, 150)
+		} else {
+			path = tangledPath(rng, 200, 150)
+		}
+		m := gfx.Translate(20*rng.Float32()-10, 20*rng.Float32()-10).Mul(gfx.Scale(0.5+2*rng.Float32(), 0.5+2*rng.Float32()))
+		if n%2 == 0 {
+			m = m.Mul(gfx.RotateAbout(6*rng.Float32(), gfx.Pt(100, 75)))
+		}
+		if n%5 == 0 {
+			style := gfx.NewStrokeStyle(4)
+			style.Dashes = []float32{5, 3}
+			path = whole.StrokeOutline(path, style, m).Clone()
+		}
+		rule := gfx.FillRule(rng.IntN(2))
+		for range 12 {
+			x, y := rng.IntN(300)-50, rng.IntN(250)-50
+			rect := image.Rect(x, y, x+1+rng.IntN(90), y+1+rng.IntN(60))
+			got, want := make([]uint8, rect.Dx()*rect.Dy()), make([]uint8, rect.Dx()*rect.Dy())
+			part.FillPart(n+1, got, rect, m, path, rule)
+			whole.Fill(want, rect, m, path, rule)
+			if !slices.Equal(got, want) {
+				t.Fatalf("path %d: other pixels in %v", n, rect)
+			}
+			if rng.IntN(4) == 0 {
+				part.Fill(want, rect, gfx.Identity, gfxtest.StarPath(60, 50, 44), rule)
+			}
+		}
+	}
+	// A column of 1,000 squares, looked at one by one.
+	var path gfx.Path
+	for i := range 1000 {
+		path.AddRect(gfx.RectXYWH(1, float32(4*i)+1, 2, 2))
+	}
+	before := part.Looked()
+	for i := range 1000 {
+		var px [16]uint8
+		part.FillPart(1<<20, px[:], image.Rect(0, 4*i, 4, 4*i+4), gfx.Identity, path, gfx.NonZero)
+		if px[5] != 255 || px[0] != 0 {
+			t.Fatalf("square %d: %v", i, px)
+		}
+	}
+	if n := part.Looked() - before; n > 2*2*1000 {
+		t.Errorf("looked at %d edges of 2000, a square at a time", n)
 	}
 }

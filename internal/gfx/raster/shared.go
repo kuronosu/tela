@@ -197,6 +197,36 @@ func (k *Masker) Fill(dst []uint8, rect image.Rectangle, m gfx.Affine, p gfx.Pat
 	}
 }
 
+// FillPart is Fill, with the same pixels, for a path filled in many
+// rectangles: its edges are kept, in order, from one call to the next of the
+// same shape, a number other than 0 that p and m always go with, while no
+// other path is filled in between. Each call then looks at the edges in the
+// rows of rect, not at all of them. p is flattened whole: Fill suits a path
+// far larger than what is seen of it better.
+func (k *Masker) FillPart(shape uint64, dst []uint8, rect image.Rectangle, m gfx.Affine, p gfx.Path, rule gfx.FillRule) {
+	if !k.begin(dst, rect, m) {
+		return
+	}
+	r := &k.r
+	if f := &r.fill; f.held != shape {
+		if tol, ok := PathTolerance(&m); ok {
+			f.reset()
+			r.flatM, r.flatCurve = m, false
+			r.flat.Flatten(p, tol, r.emitFn)
+			f.closePath()
+			f.hold(shape)
+		}
+	}
+	if r.fill.held == shape {
+		r.fill.part(rule, &r.blit)
+	}
+	k.end()
+}
+
+// Looked returns the number of edges that fills looked at so far, each once
+// a fill, for tests: what their time grows with, beside their pixels.
+func (k *Masker) Looked() int { return k.r.fill.looked }
+
 // StrokeOutline returns the outline whose NonZero fill under m is the
 // coverage of StrokePath: gfx.Path.Stroke at the tolerance the Renderer
 // uses for m, from the Masker's cache of outlines. The outline depends on
