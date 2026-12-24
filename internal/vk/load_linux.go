@@ -4,6 +4,7 @@ package vk
 
 import (
 	"fmt"
+	"runtime"
 
 	"github.com/ebitengine/purego"
 )
@@ -19,6 +20,10 @@ func openLibrary() (uintptr, error) { return openLibraryNamed(libraryNames) }
 // openLibraryNamed opens the first of the libraries that exists and
 // returns the address of its vkGetInstanceProcAddr.
 func openLibraryNamed(names []string) (uintptr, error) {
+	// dlerror keeps its text for the thread that failed, and purego asks for it
+	// in a second call: on another thread it would be empty.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	var lib uintptr
 	var firstErr error
 	for _, name := range names {
