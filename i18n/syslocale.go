@@ -19,6 +19,9 @@ import (
 // osLocale returns the operating system's own locale name, or "".
 var osLocale = core.PlatformLanguage
 
+// otherLocales are the user's languages beyond osLocale, replaceable by tests.
+var otherLocales = core.PlatformLanguages
+
 // getenv is os.Getenv, replaceable by tests.
 var getenv = os.Getenv
 

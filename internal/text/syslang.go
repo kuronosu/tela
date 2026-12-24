@@ -17,6 +17,13 @@ import (
 // does not have.
 func PlatformLanguage() string { return platformLang() }
 
+// PlatformLanguages returns the languages that the user prefers beyond
+// PlatformLanguage, the first first: those of a browser. Elsewhere there are
+// none.
+func PlatformLanguages() []string { return platformLangs() }
+
+var platformLangs = func() []string { return nil }
+
 // platformLang is platformLanguage, replaceable by tests.
 var platformLang = platformLanguage
 

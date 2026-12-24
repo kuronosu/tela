@@ -46,6 +46,10 @@ func Provider(tag string, children ...tela.Child) tela.Node {
 // components that called UseLocale, [UseT] or [UseFormatter] do. It is a
 // hook: call it at the top level of a component.
 //
+// In a page that a server makes (web.Pages) it is the visitor's, from the
+// request's Accept-Language, unless [SetLocale] or a [Provider] chose one.
+// [T], [Locale] and the other functions that are not hooks keep the server's.
+//
 //	func Clock() tela.Node {
 //	    loc := i18n.UseLocale() // rebuilds on a language change
 //	    return Text(i18n.FormatTime(time.Now(), i18n.Short))
@@ -71,6 +75,10 @@ func UseLocale() string {
 	}, provided)
 	if provided != "" {
 		return provided
+	}
+	// A page that a server makes is in its visitor's language.
+	if l := core.CurrentOwner().MarkupLocale(); l != "" {
+		return l
 	}
 	return cur
 }

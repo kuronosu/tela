@@ -229,6 +229,12 @@ compresses, it does not know that rule: let the server do it.
 `web.Pages(App)` is the same for a server of your own:
 `web.Handler(web.Site(files), web.Pages(App))` is an `http.Handler`.
 
+With catalogs of package `i18n`, a page that the server makes is in the
+visitor's language: the first of the request's `Accept-Language` that the app
+has, else its fallback. `i18n.UseT` and `UseLocale` follow it, and a kept page
+is kept for each language apart. `i18n.SetLocale` or an `i18n.Provider` wins.
+`i18n.T`, which is no hook, keeps the server's language.
+
 ## Users
 
 `web.Sessions[User]{}` keeps the user in an encrypted cookie. A page reads it as
@@ -518,8 +524,7 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
   own (`web.Handle`).
 - The first render decides whether a page needs a program: a handler anywhere in
   it does, and so does most of `kit`'s controls.
-- The language and the color scheme of a page are the app's: the server does not
-  read `Accept-Language`. With `dark:` classes a page follows the visitor's
-  scheme.
+- The color scheme of a page is the app's. With `dark:` classes a page follows
+  the visitor's.
 - Pages are made one after another, about 0.4 ms for a page of text and 27 ms
   for a full dashboard. Give what is the same for everyone a `MaxAge`.

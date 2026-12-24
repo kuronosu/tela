@@ -1,6 +1,7 @@
 package core
 
 import (
+	"cmp"
 	"context"
 	"image"
 	"io/fs"
@@ -160,6 +161,29 @@ type markupMode struct {
 	// ctx is the parent of the context of the loads, nil when none is to
 	// start.
 	ctx context.Context
+	// locale is that of the visitor of the page (WithLocale).
+	locale string
+}
+
+// MatchLanguages returns the app's locale for a request with an
+// Accept-Language header, "" when the header does not choose it, and whether
+// another header could choose another. Package i18n sets it.
+var MatchLanguages func(header string) (locale string, varies bool)
+
+type localeKey struct{}
+
+// WithLocale returns the context (MarkupOptions.Context) of a page whose
+// visitor's locale is this one.
+func WithLocale(ctx context.Context, locale string) context.Context {
+	return context.WithValue(ctx, localeKey{}, locale)
+}
+
+// MarkupLocale returns the locale of the page being made, "" for the app's.
+func (o Owner) MarkupLocale() string {
+	if o.t.markup == nil {
+		return ""
+	}
+	return o.t.markup.locale
 }
 
 // Markup reports whether the app is only a page being made (BuildMarkup),
@@ -259,6 +283,9 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 		defer cancel() // no effect does it
 		t.markup.ctx = ctx
 	}
+	if opts.Context != nil {
+		t.markup.locale, _ = opts.Context.Value(localeKey{}).(string)
+	}
 	t.SetViewport(opts.Size)
 	if opts.Scale > 0 {
 		t.SetScale(opts.Scale)
@@ -275,7 +302,7 @@ func BuildMarkup(root Node, cfg Config, opts MarkupOptions) *Markup {
 		t.AwaitAsync(opts.Wait)
 	}
 	b := &markupBuilder{t: t, of: map[*Element]*MarkupNode{}, scale: opts.Scale}
-	b.out = &Markup{Parser: t.parser, Lang: chosenLang(), Late: late}
+	b.out = &Markup{Parser: t.parser, Lang: cmp.Or(t.markup.locale, chosenLang()), Late: late}
 	b.out.Root = b.primitive(t.root, "")
 	for _, r := range b.refs {
 		for _, el := range r.els {

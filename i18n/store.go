@@ -129,6 +129,16 @@ func build(s *state) *state {
 		s.locale, s.chosen = s.explicit, true
 	default:
 		sys, ok := systemLocale()
+		// The first of the user's languages that a catalog covers, as the
+		// server of a page chooses (ADR-362).
+		if ok && len(s.cats) > 0 && s.match(sys) == nil {
+			for _, l := range otherLocales() {
+				if t, is := parsePOSIXLocale(l); is && s.match(t) != nil {
+					sys = t
+					break
+				}
+			}
+		}
 		switch {
 		case ok && len(s.cats) > 0 && s.match(sys) != nil:
 			s.locale = sys.String()

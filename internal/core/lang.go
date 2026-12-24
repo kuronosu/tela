@@ -182,6 +182,9 @@ var systemLang = func() string {
 // locale name (Windows), which package i18n reads for its system locale.
 func PlatformLanguage() string { return text.PlatformLanguage() }
 
+// PlatformLanguages is text.PlatformLanguages: a browser's list.
+func PlatformLanguages() []string { return text.PlatformLanguages() }
+
 // SetDefaultLang sets the language of the text that has no Lang above it,
 // a BCP 47 tag; "" follows the user's language again. Package i18n calls
 // it with the locale the app chose, else "". The trees restyle when it

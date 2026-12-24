@@ -13,3 +13,20 @@ func platformLanguage() string {
 	}
 	return ""
 }
+
+func init() {
+	platformLangs = func() (out []string) {
+		nav := js.Global().Get("navigator")
+		if !nav.Truthy() {
+			return nil
+		}
+		l := nav.Get("languages")
+		if l.Type() != js.TypeObject {
+			return nil
+		}
+		for i := range l.Length() {
+			out = append(out, l.Index(i).String())
+		}
+		return out
+	}
+}

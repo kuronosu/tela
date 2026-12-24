@@ -50,6 +50,10 @@ import (
 // function that takes more than three seconds shows so too, and the page is not
 // kept.
 //
+// The page of an app with catalogs of package i18n is in the visitor's
+// language, from the request's Accept-Language (i18n.UseLocale), unless the
+// app chose one, and is kept for each language apart.
+//
 // [Head] gives a page its title, its description and its status, and lets it be
 // kept for others to get. router.Navigate is a redirect, and an address without
 // a route is answered with the status 404.
@@ -177,8 +181,15 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		at += "?" + r.URL.RawQuery
 	}
 	sh := h.site.shell()
+	lang, langs := "", false
+	if core.MatchLanguages != nil {
+		lang, langs = core.MatchLanguages(strings.Join(r.Header.Values("Accept-Language"), ","))
+	}
 	// The host is in the addresses that the page says of itself.
 	key := strings.Join([]string{sh.version, r.Host, at}, "\x00")
+	if lang != "" {
+		key = lang + "\x00" + key
+	}
 	if proto := h.forwardedProto(r); proto != "" {
 		key = proto + "\x00" + key
 	}
@@ -187,21 +198,24 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		if old := time.Since(m.at); old > 2*m.age {
 			ok = false
 		} else if old > m.age && m.remakes.CompareAndSwap(false, true) {
-			go p.remake(m, key, anyone(r), h, sh, at)
+			go p.remake(m, key, anyone(r), h, sh, at, lang)
 		}
 	}
 	if !ok {
-		if m = p.make(r, h, sh, at); m == nil {
+		if m = p.make(r, h, sh, at, lang); m == nil {
 			return // the client left
 		}
 		p.keep(key, m)
+	}
+	if langs {
+		w.Header().Add("Vary", "Accept-Language")
 	}
 	m.serve(w, r, h)
 }
 
 // remake makes the page m again, while its visitors get m. One that cannot be
 // made now is not kept in its place: m is good until it is too old.
-func (p *pages) remake(m *madePage, key string, r *http.Request, h *handler, sh *shell, at string) {
+func (p *pages) remake(m *madePage, key string, r *http.Request, h *handler, sh *shell, at, lang string) {
 	defer m.remakes.Store(false)
 	defer func() {
 		// net/http does it for a request, and nobody for this goroutine.
@@ -209,7 +223,7 @@ func (p *pages) remake(m *madePage, key string, r *http.Request, h *handler, sh 
 			slog.Error("web: the page "+at+" failed", "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
 		}
 	}()
-	if again := p.make(r, h, sh, at); again != nil && !again.failed {
+	if again := p.make(r, h, sh, at, lang); again != nil && !again.failed {
 		p.keep(key, again)
 	}
 }
@@ -274,7 +288,7 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 }
 
 // make makes the page of an address, and returns nil when the client left.
-func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePage {
+func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *madePage {
 	select {
 	case p.slots <- struct{}{}:
 		defer func() { <-p.slots }()
@@ -288,6 +302,9 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	x := &exchange{r: in, secure: secure(r), put: func(*http.Cookie) error { return nil }}
 	as := &answers{}
 	ctx := context.WithValue(withExchange(watched{r.Context(), x}, x), answersKey{}, as)
+	if lang != "" {
+		ctx = core.WithLocale(ctx, lang)
+	}
 	page, err := p.r.RenderFor(ctx, p.root, at)
 	data, dataErr := as.end()
 	x.mu.Lock()
