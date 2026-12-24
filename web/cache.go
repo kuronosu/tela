@@ -37,6 +37,10 @@ type cacheKey struct{}
 func cacheOf(o core.Owner) *cache {
 	return o.Shared(cacheKey{}, func() any {
 		c := &cache{o: o.Main(), entries: map[string]*entry{}, born: o.Now(), changed: map[string]time.Duration{}}
+		// Before a reload: the browser may still have answers from then.
+		for name, ago := range changedBefore() {
+			c.changed[name] = c.born - ago
+		}
 		var data []byte
 		data, c.old = pageData(o)
 		c.page = readAnswers(data)
@@ -123,7 +127,7 @@ func (c *cache) changedWithin(name string, age time.Duration) bool {
 }
 
 func (c *cache) invalidate(name string) {
-	c.changed[name] = c.o.Now()
+	c.note(name)
 	maps.DeleteFunc(c.page, func(_ string, a answer) bool { return a.Name == name })
 	for _, e := range c.entries {
 		if e.d.name == name {
@@ -137,15 +141,21 @@ func (c *cache) invalidate(name string) {
 	}
 }
 
+// note records that the answers of a function, or of all for "", changed now.
+func (c *cache) note(name string) {
+	c.changed[name] = c.o.Now()
+	noteChanged(name)
+}
+
 // reset forgets the answers of functions, or of all without any.
 func (c *cache) reset(queries []AnyQuery) {
 	c.resets++
 	c.page = nil
 	for _, q := range queries {
-		c.changed[q.query().name] = c.o.Now()
+		c.note(q.query().name)
 	}
 	if len(queries) == 0 {
-		c.changed[""] = c.o.Now()
+		c.note("")
 	}
 	for k, e := range c.entries {
 		if len(queries) > 0 && !slices.ContainsFunc(queries, func(q AnyQuery) bool { return q.query() == e.d }) {
