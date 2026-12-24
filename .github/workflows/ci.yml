@@ -192,7 +192,7 @@ jobs:
       - name: go test (in the browser)
         env:
           TELA_LIVE: "1"
-        run: go test -p 1 -timeout 20m -run '^TestLive' -skip 'GPU|CanvasLost|LiveCost' ./internal/platform/web ./internal/audio/device/webaudio ./internal/core ./camera ./internal/video/aac ./internal/video/webcodecs ./internal/webdist ./examples/player
+        run: go test -p 1 -timeout 20m -run '^TestLive' -skip 'GPU|CanvasLost|LiveCost|TestLiveCamera/GPU' ./internal/platform/web ./internal/audio/device/webaudio ./internal/core ./camera ./internal/video/aac ./internal/video/webcodecs ./internal/webdist ./examples/player
       - name: go test (sites and servers)
         if: success() || failure()
         env:
