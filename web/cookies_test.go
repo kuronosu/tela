@@ -3,6 +3,8 @@
 package web
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -132,5 +134,50 @@ func TestCookiesBetweenRuns(t *testing.T) {
 	get("/in")
 	if f := files(); len(f) != 0 {
 		t.Errorf("CookiesInMemory wrote %v", f)
+	}
+}
+
+var signedInWho = Query[None, string]("cookies.who")
+var signedInOut = Mutation[None, None]("cookies.out")
+
+var signedInUsers = Sessions[string]{Keys: []string{strings.Repeat("k", 32)}}
+var signedInAdmins = Sessions[int]{Name: "admin", Keys: []string{strings.Repeat("k", 32)}}
+
+func init() {
+	signedInWho.Handle(func(ctx context.Context, _ None) (string, error) {
+		u, _ := signedInUsers.Get(ctx)
+		n, _ := signedInAdmins.Get(ctx)
+		return fmt.Sprintf("%q %d", u, n), nil
+	})
+	signedInOut.Handle(func(ctx context.Context, _ None) (None, error) {
+		return None{}, signedInUsers.Clear(ctx)
+	})
+}
+
+func TestSignedIn(t *testing.T) {
+	who := func(ctx context.Context) string {
+		t.Helper()
+		got, err := signedInWho.Call(ctx, None{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	ana := signedInUsers.SignedIn(t.Context(), "ana")
+	both := signedInAdmins.SignedIn(ana, 7)
+	ben := signedInUsers.SignedIn(t.Context(), "ben")
+	for _, c := range []struct {
+		ctx  context.Context
+		want string
+	}{{t.Context(), `"" 0`}, {ana, `"ana" 0`}, {both, `"ana" 7`}, {ben, `"ben" 0`}} {
+		if got := who(c.ctx); got != c.want {
+			t.Errorf("%s, want %s", got, c.want)
+		}
+	}
+	if _, err := signedInOut.Call(ana, None{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := who(ana); got != `"" 0` {
+		t.Errorf("after signing out: %s", got)
 	}
 }

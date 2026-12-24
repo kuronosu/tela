@@ -110,25 +110,36 @@ var errBegun = errors.New("web: the answer has begun, and a cookie goes before i
 var localURL = &url.URL{Scheme: "https", Host: "app.localhost", Path: "/"}
 
 // localContext gives a handler that runs in process the request it would have on
-// a server, with the cookies of the app. A handler that calls another function
-// shares its own request with it.
+// a server, with the cookies of the app, or of ctx (Sessions.SignedIn). A
+// handler that calls another function shares its own request with it.
 func (d *decl) localContext(ctx context.Context, app *appState) context.Context {
 	if _, ok := ctx.Value(exchangeKey{}).(*exchange); ok {
 		return ctx
 	}
-	var jar http.CookieJar
-	if app != nil {
+	jar, ok := ctx.Value(jarKey{}).(http.CookieJar)
+	switch {
+	case ok:
+	case app != nil:
 		app.mu.Lock()
 		if app.local == nil {
 			app.local, _ = cookiejar.New(nil)
 		}
 		jar = app.local.(http.CookieJar)
 		app.mu.Unlock()
-	} else {
+	default:
 		jar, _ = cookiejar.New(nil) // nobody to keep them for
 	}
+	return localRequest(ctx, d.name, jar)
+}
+
+// jarKey is of a context with cookies of its own (Sessions.SignedIn).
+type jarKey struct{}
+
+// localRequest returns ctx with the request of a call in process to name, which
+// takes its cookies from jar and leaves them there.
+func localRequest(ctx context.Context, name string, jar http.CookieJar) context.Context {
 	u := *localURL
-	u.Path += funcPath + d.name
+	u.Path += funcPath + name
 	r := (&http.Request{
 		Method: "POST", URL: &u, Host: u.Host, RequestURI: u.Path, Proto: "HTTP/1.1", ProtoMajor: 1, ProtoMinor: 1,
 		Header: http.Header{}, Body: http.NoBody, RemoteAddr: "127.0.0.1:0",

@@ -417,7 +417,15 @@ func TestPost(t *testing.T) {
 
 `page.Start(App)` starts the app in the page, as a browser does.
 
-To test who may call what, run a server and call it over HTTP, with cookies of
+A handler is tested by calling it. `sessions.SignedIn` gives the calls of a
+context a session, with no server and no password:
+
+```go
+ctx := sessions.SignedIn(t.Context(), User{ID: 1})
+notes, err := ListNotes.Call(ctx, Filter{})
+```
+
+To test who may call what over HTTP, run a server and call it, with cookies of
 their own for each person. `web.SetServer` is for the whole program, so such a
 test is not parallel, and undoes it at its end:
 

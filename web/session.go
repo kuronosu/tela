@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/http/cookiejar"
 	"reflect"
 	"sync"
 	"time"
@@ -190,6 +191,36 @@ func (s *Sessions[T]) Set(ctx context.Context, v T) error {
 		return errors.New("web.Sessions: the session is too large for a cookie; keep an ID in it, and the rest on the server")
 	}
 	return SetCookie(ctx, c)
+}
+
+// SignedIn returns a context whose calls are those of a client that signed in
+// with the session v, for a test of what only they may do:
+//
+//	ctx := sessions.SignedIn(t.Context(), User{ID: 1})
+//	notes, err := ListNotes.Call(ctx, filter) // the handler's Get has User{ID: 1}
+//
+// The handlers run in this program, with their middleware ([Use]), and the
+// context keeps the cookies that they set, so that a call that signs out does
+// it for the calls after. A program that called [SetServer] sends its calls
+// there, without the session. Signed in to two Sessions, give the context of
+// one to the other.
+//
+// It is for tests and jobs: it panics for the context of a call, which has the
+// session of its caller, and for a v that cannot be kept in a cookie.
+func (s *Sessions[T]) SignedIn(ctx context.Context, v T) context.Context {
+	if answering(ctx) {
+		panic("web.Sessions.SignedIn: this is the context of a call, which has its caller's session; pass the context of a test (t.Context()) or context.Background()")
+	}
+	jar, _ := cookiejar.New(nil) // it never fails
+	if before, ok := ctx.Value(jarKey{}).(http.CookieJar); ok {
+		// A copy: the context that came in stays as it was.
+		jar.SetCookies(localURL, before.Cookies(localURL))
+	}
+	ctx = context.WithValue(ctx, jarKey{}, http.CookieJar(jar))
+	if err := s.Set(localRequest(ctx, "signed-in", jar), v); err != nil {
+		panic("web.Sessions.SignedIn: " + err.Error())
+	}
+	return ctx
 }
 
 // Clear ends the caller's session: the browser forgets the cookie.
