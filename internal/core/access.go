@@ -145,10 +145,12 @@ func (h *Host) setAccessActive(v *winView, active bool) {
 	}
 	if !active {
 		v.acc = nil
+		v.tree.semTexts(false)
 		v.tree.OnSemanticsStale(nil)
 		return
 	}
 	v.acc = &accessView{first: true}
+	v.tree.semTexts(true)
 	// A change without a frame (an AriaLabelFn's Value) wakes the loop:
 	// the update goes out at the end of the turn that handles the wake
 	// (syncAccess), with whatever else changed in it.
@@ -392,6 +394,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		ActiveDescendant: platform.AccessID(n.ActiveDescendant),
 		DescribedBy:      platform.AccessID(n.DescribedBy),
 		ErrorMessage:     platform.AccessID(n.ErrorMessage),
+		Layout:           n.Layout,
 		Bounds:           accessRect(n.Bounds),
 	}
 	for _, id := range n.LabelledBy {

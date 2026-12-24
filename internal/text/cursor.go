@@ -154,19 +154,23 @@ func (l *Layout) clusterRange(i int32) (start, end int) {
 // that starts a grapheme cluster and a new source character, the rule that
 // shaping used to count Cluster.Graphemes.
 func (l *Layout) graphemeOffset(ci, j int32) int {
-	c := &l.clusters[ci]
-	pt := &l.text
+	return graphemeOffset(&l.text, l.segs, &l.clusters[ci], j)
+}
+
+func graphemeOffset(pt *procText, segs []uint8, c *cluster, j int32) int {
 	k := int32(0)
 	for p := c.r0 + 1; p < c.r1; p++ {
-		if l.segs[p]&segGrapheme != 0 && pt.src[p] > pt.src[p-1] {
+		if segs[p]&segGrapheme != 0 && pt.src[p] > pt.src[p-1] {
 			k++
 			if k == j {
 				return int(pt.src[p])
 			}
 		}
 	}
-	_, end := l.clusterRange(ci)
-	return end
+	if c.flags&cfBox != 0 {
+		return int(pt.src[c.r0])
+	}
+	return int(pt.src[c.r1])
 }
 
 // gapClusters returns, for a cluster boundary at offset k, the first

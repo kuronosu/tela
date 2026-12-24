@@ -1,9 +1,12 @@
 package core
 
 import (
+	"fmt"
 	"slices"
+	"sync"
 	"testing"
 
+	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/semantics"
 )
@@ -144,4 +147,166 @@ func TestSemanticsLanguage(t *testing.T) {
 	x.b.Wake()
 	x.drain()
 	check("after the default changed", map[string]string{"root": "de", "Hello": "de", "Hola": "pt-BR", "Fine": "en"})
+}
+
+// layoutTexts returns the lines of n's text, "+" before a continued one.
+func layoutTexts(n *platform.AccessNode) []string {
+	s := []rune(n.Text)
+	if n.HasSelection {
+		s = []rune(n.Value)
+	}
+	var out []string
+	for i, ln := range n.Layout.Lines() {
+		q := string(s[ln.Start:ln.End])
+		if ln.Continued {
+			q = "+" + q
+		}
+		out = append(out, q)
+		at := ln.Start
+		for _, c := range n.Layout.Chars(i) {
+			if c.Start != at || c.End <= at {
+				panic("characters with a gap")
+			}
+			at = c.End
+		}
+		if at != ln.End {
+			panic("characters that do not cover their line")
+		}
+	}
+	return out
+}
+
+// TestAccessTextLayouts: the lines and characters of texts and fields are
+// where they show, through wraps, inline elements, scrolling, transforms
+// and edits, and only in a tree for a bridge.
+func TestAccessTextLayouts(t *testing.T) {
+	var width, tail func(string)
+	x := newAccess(t, Component(func() Node {
+		w, set := UseStateSet("w-24")
+		more, setTail := UseStateSet("tail")
+		width, tail = set, setTail
+		return div(Class("relative"),
+			p(Class("text-base "+w), Text("one two three "), strong(Text("four five")), Text(more)),
+			div(Class("absolute top-40 left-10 w-40 rotate-90"), p(Text("turned"))),
+			div(Class("hidden"), Text("not shown")),
+			div(Class("invisible"), Text("nor this")),
+			input(AriaLabel("Name"), DefaultValue("héllo"), Class("w-40")),
+			input(AriaLabel("Empty")),
+			textarea(AriaLabel("Notes"), DefaultValue("first line\n\nthird"), Class("w-40 h-10")),
+		)
+	}))
+	x.on()
+	n := x.node("text", "one two three ")
+	if n.Layout == nil {
+		t.Fatal("a text without a layout")
+	}
+	got := append(append(layoutTexts(n), layoutTexts(x.node("text", "four five"))...), layoutTexts(x.node("text", "tail"))...)
+	if want := []string{"one two ", "three ", "+four ", "five", "+tail"}; !slices.Equal(got, want) {
+		t.Errorf("lines %q, want %q", got, want)
+	}
+	// The union of the lines is the node's bounds.
+	check := func(n *platform.AccessNode) {
+		t.Helper()
+		var u gfx.Rect
+		for _, ln := range n.Layout.Lines() {
+			u = u.Union(gfx.Rect{X0: ln.Rect.X, Y0: ln.Rect.Y, X1: ln.Rect.X + ln.Rect.W, Y1: ln.Rect.Y + ln.Rect.H})
+		}
+		b := n.Bounds
+		for _, d := range []float32{u.X0 - b.X, u.Y0 - b.Y, u.X1 - b.X - b.W, u.Y1 - b.Y - b.H} {
+			if d < -8 || d > 8 { // SelectionRects highlights the wraps too
+				t.Errorf("%q: lines in %v, bounds %v", n.Text, u, b)
+				break
+			}
+		}
+	}
+	check(n)
+	check(x.node("text", "turned"))
+	turned := x.node("text", "turned").Layout.Chars(0)
+	if a, b := turned[0].Rect, turned[1].Rect; a.Y >= b.Y || a.X != b.X {
+		t.Errorf("the letters of a turned text at %v and %v", a, b)
+	}
+	// Another width: other lines; the layout the bridge has stays.
+	old := n.Layout.Lines()[0]
+	width("w-80")
+	x.drain()
+	wide := x.node("text", "one two three ")
+	if lines := layoutTexts(wide); len(lines) != 1 || n.Layout.Lines()[0] != old || len(n.Layout.Lines()) < 2 {
+		t.Errorf("lines at another width %q; the ones before %v", lines, n.Layout.Lines())
+	}
+	// A change that does not move a text leaves its node alone.
+	k := len(x.w.AccessUpdates())
+	tail("tall")
+	x.drain()
+	for _, u := range x.w.AccessUpdates()[k:] {
+		for _, m := range u.Nodes {
+			if m.ID == wide.ID {
+				t.Error("a text that did not move was sent again")
+			}
+		}
+	}
+	x.node("text", "tall")
+
+	f := x.node("textbox", "Name")
+	if got := layoutTexts(f); len(got) != 1 || got[0] != "héllo" {
+		t.Errorf("the input's lines %q", got)
+	}
+	if c, _ := f.Layout.CharAt(5); c.Rect.X <= f.Bounds.X || c.Rect.X >= f.Bounds.X+f.Bounds.W || c.Rect.W != 0 {
+		t.Errorf("the end of the input's text at %v, the input at %v", c.Rect, f.Bounds)
+	}
+	if e := x.node("textbox", "Empty"); len(e.Layout.Lines()) != 1 || e.Layout.Lines()[0].Rect.H <= 0 {
+		t.Errorf("an empty input's lines %v", e.Layout.Lines())
+	}
+	notes := x.node("textbox", "Notes")
+	if got := layoutTexts(notes); !slices.Equal(got, []string{"first line\n", "\n", "third"}) {
+		t.Errorf("the textarea's lines %q", got)
+	}
+	// Scrolled, and typed into.
+	y := notes.Layout.Lines()[0].Rect.Y
+	x.act(platform.AccessActionEvent{Node: notes.ID, Action: platform.AccessActionFocus})
+	x.act(platform.AccessActionEvent{Node: notes.ID, Action: platform.AccessActionSetSelection, Selection: platform.AccessSelection{Anchor: 17, Focus: 17}})
+	if got := x.node("textbox", "Notes").Layout.Lines()[0].Rect.Y; got >= y {
+		t.Errorf("scrolled to the caret, the first line is at %v, was at %v", got, y)
+	}
+	x.act(platform.AccessActionEvent{Node: notes.ID, Action: platform.AccessActionSetValue, Value: "x\n"})
+	if got := layoutTexts(x.node("textbox", "Notes")); !slices.Equal(got, []string{"x\n", ""}) {
+		t.Errorf("after an edit %q", got)
+	}
+	// Without a bridge there are none.
+	x.off()
+	x.h.tree.Semantics().Walk(func(n *semantics.Node) bool {
+		if n.Layout != nil {
+			t.Errorf("%q has a layout without a bridge", n.Text)
+		}
+		return true
+	})
+}
+
+// TestAccessTextLayoutFromAnotherGoroutine: a bridge reads the lines while
+// the app lays the text out again (go test -race).
+func TestAccessTextLayoutFromAnotherGoroutine(t *testing.T) {
+	var width func(int)
+	x := newAccess(t, Component(func() Node {
+		w, set := UseStateSet(20)
+		width = set
+		return div(Class(fmt.Sprintf("w-%d", w)), p(Class("text-center"), Text("one two three four five six seven")), textarea(AriaLabel("Notes"), Class("w-full"), DefaultValue("one two three four five")))
+	}))
+	x.on()
+	var wg sync.WaitGroup
+	for i := range 12 {
+		for _, n := range []*platform.AccessNode{x.node("text", "one two three four five six seven"), x.node("textbox", "Notes")} {
+			for range 2 {
+				wg.Go(func() {
+					want := layoutTexts(n)
+					for range 20 {
+						if !slices.Equal(layoutTexts(n), want) || n.Layout.OffsetAt(0, 0) != 0 {
+							t.Error("the lines changed")
+						}
+					}
+				})
+			}
+		}
+		width([]int{40, 16, 24, 60}[i%4])
+		x.drain()
+	}
+	wg.Wait()
 }

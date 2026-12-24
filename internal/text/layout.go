@@ -86,6 +86,11 @@ type Layout struct {
 	width      float32
 	height     float32
 	hiddenFrom int32 // first cluster dropped by LineClamp, or len(clusters)
+	// geom is the Geometry of the lines, nil until asked for; geomShared
+	// reports that some Geometry has the arrays lines, cx, cadv and cline
+	// (geometry.go), which ownLines replaces before they change.
+	geom       *Geometry
+	geomShared bool
 
 	levels []uint8 // scratch of buildItems: the levels of one line's items
 
@@ -417,6 +422,7 @@ func (l *Layout) SetScale(s float32) {
 		return
 	}
 	l.scale = s
+	l.ownLines(false)
 	for i := range l.sinfo {
 		l.resolveMetrics(i)
 	}

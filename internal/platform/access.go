@@ -340,6 +340,11 @@ type AccessNode struct {
 	// HasSelection is set.
 	Selection    AccessSelection
 	HasSelection bool
+	// Layout is where the lines and the characters of the node's Text, or
+	// of a field's Value (HasSelection), are; nil for any other node and
+	// for a text that is not laid out: a bridge then has the newlines of
+	// the text and Bounds.
+	Layout *AccessTextLayout
 	// Bounds is the node's rectangle in logical pixels, window
 	// coordinates (the content area's top-left is the origin), with
 	// scrolling and transforms applied: the bounding box of what it shows.
@@ -391,10 +396,11 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
 		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
-		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children)
+		n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) && n.Layout.Equal(o.Layout)
 }
 
-// Clone returns a copy of n that shares nothing with it.
+// Clone returns a copy of n that shares nothing with it but what never
+// changes (Layout).
 func (n AccessNode) Clone() AccessNode {
 	n.Children, n.LabelledBy = slices.Clone(n.Children), slices.Clone(n.LabelledBy)
 	return n
