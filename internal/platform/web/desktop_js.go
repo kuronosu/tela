@@ -19,6 +19,10 @@ type desktop struct {
 	next  platform.NotificationID
 	// printed takes the last print job out of the page.
 	printed func()
+	// media is nil without a session, and mediaEnd takes it away: a function,
+	// so that an app without one does not have the code.
+	media    *session
+	mediaEnd func()
 }
 
 // note is a notification that shows.
@@ -185,6 +189,9 @@ func (d *desktop) Print(job platform.PrintJob, done func(platform.PrintResult, e
 }
 
 func (d *desktop) release() {
+	if d.mediaEnd != nil {
+		d.mediaEnd()
+	}
 	for id := range d.notes {
 		_ = d.CloseNotification(id)
 	}

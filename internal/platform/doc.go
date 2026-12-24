@@ -1182,6 +1182,8 @@
 //     before 10, or Wine: ErrUnsupported.
 //   - Cocoa: MPNowPlayingInfoCenter and MPRemoteCommandCenter, macOS
 //     10.12.2 and later.
+//   - Web: navigator.mediaSession, with an audio element that plays silence
+//     while the app plays, without which Chromium shows no controls.
 //   - Headless: Backend.MediaSession gives the session, and InjectApp
 //     sends an event.
 //   - Remote: the host holds the session, so it stays while the child is
