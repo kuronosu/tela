@@ -2024,7 +2024,7 @@ app.Press("ArrowDown")
 app.Press("a")              // the character "a"
 ```
 
-Each key is a press and a release with the physical Code, the logical Key, the Text it produces (none for Enter, arrows...), its Location and the modifier state, in the US layout; modifiers are pressed first, as left keys, and released last.
+Each key is a press and a release with the physical Code, the logical Key, the Text it produces (none for Enter, arrows...), its Location and the modifier state, in the US layout; modifiers are pressed first, as left keys, and released last. When a press closes or hides the window, the releases go to nobody, as on a desktop.
 
 **Example**
 
