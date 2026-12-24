@@ -434,7 +434,10 @@ func (c *conv) effects(n node, st *style, vp viewport) (node, bool) {
 		}
 	}
 	n.deps = depsOf(&n)
-	return n, c.chargeLayer(&n, bbox)
+	// On a line of its own: it writes n.layers, and Go does not say whether
+	// a return copies n before or after a call beside it.
+	ok := c.chargeLayer(&n, bbox)
+	return n, ok
 }
 
 // depsOf returns the root dependencies of n's subtree.

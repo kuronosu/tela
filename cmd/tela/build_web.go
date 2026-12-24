@@ -118,7 +118,8 @@ func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (we
 	if s.WasmExec, err = webdist.WasmExec(strings.TrimSpace(string(root))); err != nil {
 		return s, err
 	}
-	return s, webFonts(&s, t)
+	err = webFonts(&s, t)
+	return s, err
 }
 
 // webIcons are the icon source, when it is an SVG, and the PNG sizes that

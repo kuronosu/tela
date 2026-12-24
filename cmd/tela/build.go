@@ -348,7 +348,8 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	default:
 		return o, fmt.Errorf("expected at most one <pkg>, got %d (%s)", len(pkgs), strings.Join(pkgs, ", "))
 	}
-	return o, o.validate("build")
+	err = o.validate("build") // changes o
+	return o, err
 }
 
 // parseRunArgs parses the arguments of tela run: flags, then the package,
@@ -376,7 +377,8 @@ func parseRunArgs(args []string) (buildOptions, error) {
 	if err := checkServe(o.Web || os.Getenv("GOOS") == "js", o.Addr, o.NoOpen); err != nil {
 		return o, err
 	}
-	return o, o.validate("run")
+	err := o.validate("run") // changes o
+	return o, err
 }
 
 func (o *buildOptions) validate(command string) error {

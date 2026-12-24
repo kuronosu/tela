@@ -238,14 +238,16 @@ type toolsInfo struct {
 
 func (c *toolsClient) Info(ctx context.Context) (toolsInfo, error) {
 	var r toolsInfo
-	return r, c.call(ctx, "info", nil, &r)
+	err := c.call(ctx, "info", nil, &r)
+	return r, err
 }
 
 func (c *toolsClient) Windows(ctx context.Context) ([]toolsWindow, error) {
 	var r struct {
 		Windows []toolsWindow `json:"windows"`
 	}
-	return r.Windows, c.call(ctx, "windows", nil, &r)
+	err := c.call(ctx, "windows", nil, &r)
+	return r.Windows, err
 }
 
 // Subscribe subscribes to events (picked, frames, logs, reload, windows).
@@ -265,32 +267,37 @@ func (c *toolsClient) Elements(ctx context.Context, window uint32, detail bool) 
 	var r struct {
 		Elements []core.ElementInfo `json:"elements"`
 	}
-	return r.Elements, c.call(ctx, "elements", map[string]any{"window": window, "detail": detail}, &r)
+	err := c.call(ctx, "elements", map[string]any{"window": window, "detail": detail}, &r)
+	return r.Elements, err
 }
 
 func (c *toolsClient) Element(ctx context.Context, window uint32, id core.ElementID) (core.ElementInfo, error) {
 	var r core.ElementInfo
-	return r, c.call(ctx, "element", map[string]any{"window": window, "id": id}, &r)
+	err := c.call(ctx, "element", map[string]any{"window": window, "id": id}, &r)
+	return r, err
 }
 
 // ElementsSince returns the element list as a change from the list of
 // version (0: the whole list).
 func (c *toolsClient) ElementsSince(ctx context.Context, window uint32, version uint64) (core.ElementsDiff, error) {
 	var r core.ElementsDiff
-	return r, c.call(ctx, "elements", map[string]any{"window": window, "diff": true, "version": version}, &r)
+	err := c.call(ctx, "elements", map[string]any{"window": window, "diff": true, "version": version}, &r)
+	return r, err
 }
 
 // Inspect returns the layout of element id, or of the whole tree for 0.
 func (c *toolsClient) Inspect(ctx context.Context, window uint32, id core.ElementID) (core.InspectNode, error) {
 	var r core.InspectNode
-	return r, c.call(ctx, "inspect", map[string]any{"window": window, "id": id}, &r)
+	err := c.call(ctx, "inspect", map[string]any{"window": window, "id": id}, &r)
+	return r, err
 }
 
 // InspectDepth is Inspect down to depth levels of children (0: the box
 // alone; the last level counts the rest in More).
 func (c *toolsClient) InspectDepth(ctx context.Context, window uint32, id core.ElementID, depth int) (core.InspectNode, error) {
 	var r core.InspectNode
-	return r, c.call(ctx, "inspect", map[string]any{"window": window, "id": id, "depth": depth}, &r)
+	err := c.call(ctx, "inspect", map[string]any{"window": window, "id": id, "depth": depth}, &r)
+	return r, err
 }
 
 // toolsSemantics is the aria snapshot of a window with, per line, its node
@@ -306,7 +313,8 @@ type toolsSemantics struct {
 
 func (c *toolsClient) Semantics(ctx context.Context, window uint32) (toolsSemantics, error) {
 	var r toolsSemantics
-	return r, c.call(ctx, "semantics", map[string]any{"window": window}, &r)
+	err := c.call(ctx, "semantics", map[string]any{"window": window}, &r)
+	return r, err
 }
 
 // Profiles returns the frames recorded after frame since.
@@ -314,7 +322,8 @@ func (c *toolsClient) Profiles(ctx context.Context, window uint32, since int) ([
 	var r struct {
 		Profiles []core.FrameProfile `json:"profiles"`
 	}
-	return r.Profiles, c.call(ctx, "profiles", map[string]any{"window": window, "since": since}, &r)
+	err := c.call(ctx, "profiles", map[string]any{"window": window, "since": since}, &r)
+	return r.Profiles, err
 }
 
 // Logs returns the entries after since and the last sequence number.
@@ -363,7 +372,8 @@ type toolsHit struct {
 // painted it, and whether that is element target or inside it.
 func (c *toolsClient) Hit(ctx context.Context, window uint32, x, y float32, target core.ElementID) (toolsHit, error) {
 	var r toolsHit
-	return r, c.call(ctx, "hit", map[string]any{"window": window, "x": x, "y": y, "id": target}, &r)
+	err := c.call(ctx, "hit", map[string]any{"window": window, "x": x, "y": y, "id": target}, &r)
+	return r, err
 }
 
 // toolsReveal is the answer of reveal: the part of the element visible
@@ -380,7 +390,8 @@ type toolsReveal struct {
 // Reveal scrolls element id into view.
 func (c *toolsClient) Reveal(ctx context.Context, window uint32, id core.ElementID) (toolsReveal, error) {
 	var r toolsReveal
-	return r, c.call(ctx, "reveal", map[string]any{"window": window, "id": id}, &r)
+	err := c.call(ctx, "reveal", map[string]any{"window": window, "id": id}, &r)
+	return r, err
 }
 
 // Screenshot returns the frame the window presents, at the app's

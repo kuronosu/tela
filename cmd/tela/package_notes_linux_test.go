@@ -110,7 +110,8 @@ func TestNotesAppImageUpdate(t *testing.T) {
 	readState := func() (installState, bool) {
 		var st installState
 		b, err := os.ReadFile(stateFile)
-		return st, err == nil && json.Unmarshal(b, &st) == nil
+		ok := err == nil && json.Unmarshal(b, &st) == nil
+		return st, ok
 	}
 
 	// start runs the installed AppImage until done says it did what the
