@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -416,5 +417,33 @@ func TestAccessStaticSelection(t *testing.T) {
 	x.drain()
 	if sel := x.w.AccessTree().Selection(); sel != (platform.AccessTextRange{}) {
 		t.Errorf("after a click %+v", sel)
+	}
+}
+
+// TestTabStopWarning: a tab stop with neither a role nor a name warns once
+// in dev mode; one with either, a field, a button and a scroll container do
+// not.
+func TestTabStopWarning(t *testing.T) {
+	var warns []string
+	x := newAccess(t, div(
+		div(TabIndex(0), Class("area"), Text("Right click here")),
+		div(TabIndex(0), Role("region"), Text("a")), div(TabIndex(0), AriaLabel("b")),
+		button(Text("c")), input(), div(Class("h-10 overflow-auto"), div(Class("h-40"), Text("d")))))
+	x.w.SetFocused(true)
+	x.drain()
+	x.h.tree.warn = func(m string) { warns = append(warns, m) }
+	for range 12 {
+		x.w.Inject(keyEv(platform.KeyPress, platform.KeyTab, platform.CodeTab, 0))
+		x.w.Inject(keyEv(platform.KeyRelease, platform.KeyTab, platform.CodeTab, 0))
+		x.drain()
+	}
+	if !devNow() {
+		if len(warns) != 0 {
+			t.Errorf("warnings without dev mode: %q", warns)
+		}
+		return
+	}
+	if len(warns) != 1 || !strings.Contains(warns[0], "area") || !strings.Contains(warns[0], "neither a role nor a name") {
+		t.Errorf("warnings %q", warns)
 	}
 }

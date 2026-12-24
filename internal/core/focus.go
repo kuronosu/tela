@@ -1,6 +1,7 @@
 package core
 
 import (
+	"fmt"
 	"math"
 
 	"github.com/kuronosu/tela/internal/style"
@@ -677,6 +678,29 @@ func (t *Tree) moveFocus(backward bool) {
 		next = best.el
 	}
 	t.setFocus(next, focusKeyboard)
+	if t.foc.el == next {
+		t.checkTabStop(next)
+	}
+}
+
+// checkTabStop warns in dev mode about a tab stop that an assistive
+// technology has nothing to say of: neither a role nor a name (axe's
+// focus-order-semantics, which telatest's Audit checks on every focusable
+// element). A scroll container is one without them, as in Chromium.
+func (t *Tree) checkTabStop(el *Element) {
+	if t.warn == nil || !devNow() || el.box.scr != nil {
+		return
+	}
+	if role, explicit := t.semRole(el); role != "" || explicit {
+		return
+	}
+	if a := el.node.d.aria; a != nil && (a.hasLabel || a.labelFn != nil || len(a.labelledBy) > 0) {
+		return
+	}
+	t.warnOnce("tab-stop:"+t.describe(el), func() string {
+		return fmt.Sprintf("tela: %s takes the keyboard focus with neither a role nor a name, so a screen reader says nothing there. Give it Role(\"...\") for what it is (button, region, listbox...) and AriaLabel(\"...\"), or remove its TabIndex",
+			t.describe(el))
+	})
 }
 
 // ---------------------------------------------------------------------
