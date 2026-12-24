@@ -435,13 +435,11 @@ func (s *output) SetGain(v float32) {
 		p.Call("setValueAtTime", v, now)
 		return
 	}
-	if p.Get("cancelAndHoldAtTime").Type() == js.TypeFunction {
-		p.Call("cancelAndHoldAtTime", now)
-	} else { // Firefox
-		old := p.Get("value").Float()
-		p.Call("cancelScheduledValues", now)
-		p.Call("setValueAtTime", old, now)
-	}
+	// Not cancelAndHoldAtTime: with no ramp under way it holds nothing, and the
+	// ramp would start at the last change, long ago, and be over at once.
+	old := p.Get("value").Float()
+	p.Call("cancelScheduledValues", now)
+	p.Call("setValueAtTime", old, now)
 	p.Call("linearRampToValueAtTime", v, now+rampTime)
 }
 

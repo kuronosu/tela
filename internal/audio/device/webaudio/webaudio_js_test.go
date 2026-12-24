@@ -287,6 +287,7 @@ func TestGain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.(device.Gainer).SetGain(1) // as a player does
 	s.Start()
 	sleep(300 * time.Millisecond)
 	s.(device.Gainer).SetGain(0.25)
