@@ -26,7 +26,9 @@ func sortCell(name string, sort kit.SortState, edit func(*kit.Table[trow])) cell
 }
 
 func tableSortSheet() *sheet {
-	return &sheet{name: "table_sort", width: 900, cells: []cell{
+	return &sheet{name: "table_sort", width: 900, except: []telatest.Locator{
+		telatest.ByTestID("variants-table"), // the amber is the color of this test, not of the kit
+	}, cells: []cell{
 		sortCell("default", kit.SortState{Column: "Invoice", Direction: kit.Ascending}, nil),
 		sortCell("hide-unsorted", kit.SortState{Column: "Invoice", Direction: kit.Ascending}, func(t *kit.Table[trow]) { t.HideUnsortedIcon = true }),
 		sortCell("other", kit.SortState{Column: "Status", Direction: kit.Other}, nil),

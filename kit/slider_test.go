@@ -73,7 +73,9 @@ func sliderCell(name string, s kit.Slider, width int) cell {
 }
 
 func sliderSheet() *sheet {
-	return &sheet{name: "slider", slot: 300, cells: []cell{
+	return &sheet{name: "slider", slot: 300, except: []telatest.Locator{
+		telatest.ByTestID("range-close-slider"), // the values put the two thumbs together
+	}, cells: []cell{
 		sliderCell("zero", kit.Slider{DefaultValue: new(0.0)}, 280),
 		sliderCell("forty", kit.Slider{DefaultValue: new(40.0)}, 280),
 		sliderCell("full", kit.Slider{DefaultValue: new(100.0)}, 280),

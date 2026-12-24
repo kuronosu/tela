@@ -31,6 +31,9 @@ type auditCase struct {
 	// disable are the rules the case accepts a violation of (and why, in
 	// the case).
 	disable []string
+	// focus also presses Tab through the screen: everything it reaches shows
+	// the focus.
+	focus bool
 	// check is a further check on the raw tree.
 	check func(t *testing.T, root *semantics.Node)
 }
@@ -51,6 +54,9 @@ func auditKit(t *testing.T, cases []auditCase) {
 			a.ExpectAccessible(DisableRules(c.disable...))
 			if c.check != nil {
 				c.check(t, a.tree.Semantics())
+			}
+			if c.focus {
+				a.ExpectAccessible(WithRules("focus-visible"))
 			}
 		})
 	}
@@ -92,7 +98,7 @@ func TestKitAccessibilityAudit(t *testing.T) {
 		// The Avatar's fallback is the theme's muted-foreground (#737373) on
 		// muted (#f5f5f5): 4.34:1, under AA's 4.5:1 (a finding of
 		// tela check; the theme's tokens are the fix, not this test).
-		{name: "controls", disable: []string{"color-contrast"}, root: func() tela.Node {
+		{name: "controls", disable: []string{"color-contrast"}, focus: true, root: func() tela.Node {
 			return h.Div(h.Class("flex flex-col gap-4 p-4"),
 				kit.Button{Children: h.Text("Save")},
 				kit.Button{Size: kit.Icon, Icon: tela.Icon{SVG: `<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`}, AriaLabel: "More"},
@@ -124,7 +130,7 @@ func TestKitAccessibilityAudit(t *testing.T) {
 				t.Errorf("radio Pro at %d of %d", n.PosInSet, n.SetSize)
 			}
 		}},
-		{name: "tabs", root: func() tela.Node {
+		{name: "tabs", focus: true, root: func() tela.Node {
 			return kit.Tabs[string]{AriaLabel: "Settings", Tabs: []kit.Tab[string]{
 				{Value: "account", Label: "Account", Content: h.Text("Account body")},
 				{Value: "password", Label: "Password", Content: h.Text("Password body")},
@@ -284,9 +290,7 @@ func TestKitAccessibilityAudit(t *testing.T) {
 		{name: "title bar windows", root: func() tela.Node {
 			return kit.TitleBar{Title: h.Text("Notes"), Variant: kit.Windows}
 		}},
-		// Aqua's dots are 12x12 px, 20 px apart: under WCAG's 24x24 (a
-		// task of the roadmap's Accessibility gaps phase).
-		{name: "title bar macos", disable: []string{"target-size"}, root: func() tela.Node {
+		{name: "title bar macos", root: func() tela.Node {
 			return kit.TitleBar{Title: h.Text("Notes"), Variant: kit.MacOS}
 		}},
 	})

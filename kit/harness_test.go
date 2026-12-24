@@ -110,6 +110,9 @@ type sheet struct {
 	// rtl lays the panels out right to left (h.Dir("rtl") on Tela's, dir="rtl"
 	// on Chromium's); its golden is the light panel at scale 1 only.
 	rtl bool
+	// except are the elements the audit of the golden leaves out; the sheet
+	// says why.
+	except []telatest.Locator
 }
 
 func (s *sheet) pageWidth() int {
@@ -289,6 +292,20 @@ func (s *sheet) golden(t *testing.T) {
 			return h.Div(kids...)
 		}, opts...)
 		app.GoldenScales(s.name+"_"+scheme, scales...)
+		s.audit(t, app, scheme)
+	}
+}
+
+// audit checks the text contrast and the size of the targets of every cell
+// of the sheet (WCAG 2.2 AA: 1.4.3 and 2.5.8) with the rules of `tela check`.
+func (s *sheet) audit(t *testing.T, app *telatest.App, scheme string) {
+	t.Helper()
+	opts := []telatest.AuditOption{telatest.WithRules("color-contrast", "target-size")}
+	for _, l := range s.except {
+		opts = append(opts, telatest.Exclude(l))
+	}
+	for _, v := range app.Audit(opts...) {
+		t.Errorf("%s: %s", scheme, v)
 	}
 }
 

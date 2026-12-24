@@ -13,6 +13,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform/headless"
 	"github.com/kuronosu/tela/internal/testutil/rawwin"
 	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/telatest"
 )
 
 // What the tests of DropdownMenu, Menubar and ContextMenu share: shadcn's
@@ -217,6 +218,11 @@ func kindsItems() []kit.MenuItem[string] {
 
 // iconItems has icons, the destructive variant, inset and disabled items and
 // an item that shows the focus classes.
+// destructiveFocused is the item of iconItems whose text, the theme's
+// destructive, is 3.99:1 on its own tint in light, as in shadcn/ui: a task of
+// the roadmap's Accessibility gaps, since the fix is a new token.
+var destructiveFocused = telatest.ByRole("menuitem", "Delete (focused)")
+
 func iconItems() []kit.MenuItem[string] {
 	return []kit.MenuItem[string]{
 		{Key: "mail", Label: "Email", Icon: iconMail, Shortcut: "⌘E"},

@@ -37,7 +37,7 @@ func contextSheet() *sheet {
 			html: menuHTML(contextFlavor, items, class, name+"-panel"),
 		}
 	}
-	return &sheet{name: "contextmenu", width: 760, cells: []cell{
+	return &sheet{name: "contextmenu", width: 760, except: []telatest.Locator{destructiveFocused}, cells: []cell{
 		cm("browser", browserItems(), ""),
 		cm("icons", iconItems(), ""),
 		cm("class", []kit.MenuItem[string]{{Key: "a", Label: "Cut"}, {Key: "b", Label: "Copy"}}, "w-56"),

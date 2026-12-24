@@ -20,7 +20,7 @@ func dropdownSheet() *sheet {
 		dd.Props = h.TestID(name + "-panel")
 		return menuCell(name, dropdownFlavor, kit.StaticDropdownMenu(dd), items, class)
 	}
-	return &sheet{name: "dropdownmenu", width: 760, cells: []cell{
+	return &sheet{name: "dropdownmenu", width: 760, except: []telatest.Locator{destructiveFocused}, cells: []cell{
 		cellOf("account", accountItems(), ""),
 		cellOf("kinds", kindsItems(), ""),
 		cellOf("icons", iconItems(), ""),
