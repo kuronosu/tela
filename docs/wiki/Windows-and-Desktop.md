@@ -699,7 +699,10 @@ files in the browser's storage for its address:
 - `CurrentLocation` and `UseLocation` say where the device is, on pages over
   `https` ([more](Desktop-Integration#location)).
 - The user can clear the storage, and a browser may when the disk is full, so
-  keep what matters on a server too. Two tabs share the files, and the last
+  keep what matters on a server too. The page asks the browser to keep the files
+  once the app writes one because of something the user did (a cache, a log and
+  the state folder do not count): Firefox asks the user, the others decide by
+  themselves. Two tabs share the files, and the last
   write wins.
 
 ## Testing

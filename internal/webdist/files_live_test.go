@@ -303,3 +303,34 @@ func TestLiveFilesSlowDatabase(t *testing.T) {
 		}
 	}
 }
+
+// TestLivePersist asks the browser to keep the files once the user changed one,
+// and never for those the program writes as it starts.
+func TestLivePersist(t *testing.T) {
+	url := serve(t, Files(liveSite(t, "files", Site{Title: "Files"})))
+	p := filesPage{chromium.Launch(t, chromium.Options{}), t}
+	p.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{
+		"source": `window.persists = 0; navigator.storage.persist = async () => { persists++; throw new Error("no") }`}, nil)
+	p.Open(url)
+	// Eval is like a click of the user, which would be the reason.
+	is := func(js string) (v bool) {
+		var r struct{ Result struct{ Value bool } }
+		p.Call("Runtime.evaluate", map[string]any{"expression": "!!(" + js + ")", "returnByValue": true}, &r)
+		return r.Result.Value
+	}
+	for end := time.Now().Add(20 * time.Second); !is(`window.state && state.wrote == "ok" && performance.getEntriesByName("tela-frame").length`); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("the program does not start")
+		}
+	}
+	if !is(`persists == 0 && !navigator.userActivation.hasBeenActive`) {
+		t.Error("asks for the files of the start")
+	}
+	p.row(5)
+	p.expect("state.theme", "dark")
+	p.expect("persists", "1")
+	p.row(5)
+	p.expect("state.theme", "light")
+	time.Sleep(time.Second) // the settings are written a while after
+	p.expect("persists", "1")
+}

@@ -48,6 +48,7 @@ type Backend struct {
 	clip     clipboard
 	services desktop
 	leave    leave
+	persist  persist
 	hist     *history // nil when the page keeps its address
 }
 
@@ -90,6 +91,7 @@ func New() (platform.Backend, error) {
 	b.page.listen(b)
 	b.settings.init(b)
 	b.clip.init()
+	b.persist.init()
 	if !opts.Truthy() || opts.Get("history").Type() != js.TypeBoolean || opts.Get("history").Bool() {
 		b.hist = newHistory(b)
 	}
@@ -312,6 +314,7 @@ func (b *Backend) end() {
 	b.ls.release()
 	b.settings.ls.release()
 	b.services.release()
+	b.persist.release()
 	if b.hist != nil {
 		b.hist.ls.release()
 	}
