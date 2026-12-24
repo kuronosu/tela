@@ -44,24 +44,25 @@ type valueField[S, T any] struct {
 
 func (f valueField[S, T]) Get() T {
 	s := f.v.Get()
-	return *f.in(&s)
+	return *FieldIn("Value.Field", &s, f.at)
 }
 
 func (f valueField[S, T]) Set(x T) {
 	f.v.Update(func(s S) S {
-		*f.in(&s) = x
+		*FieldIn("Value.Field", &s, f.at) = x
 		return s
 	})
 }
 
-// in returns the address of the field in s, which must be inside s: a write
-// through a pointer or a slice of s would change the value on show.
-func (f valueField[S, T]) in(s *S) *T {
-	p := f.at(s)
+// FieldIn returns the address that at gives for a field of s, which must be
+// inside s: a write through a pointer or a slice of s would change the value on
+// show. method is the one that was given at.
+func FieldIn[S, T any](method string, s *S, at func(*S) *T) *T {
+	p := at(s)
 	from, a := uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(p))
 	if p == nil || a < from || a+unsafe.Sizeof(*p) > from+unsafe.Sizeof(*s) {
-		panic(fmt.Sprintf("tela: the function given to Value.Field returned a %s that is not inside the %s it got (it is nil, or reached through a pointer, a slice or a map), so a control would write into the value on show: return the address of a field, such as &x.Name, and change an element of a slice with Update, on a copy of the slice",
-			typeName[T](), typeName[S]()))
+		panic(fmt.Sprintf("tela: the function given to %s returned a %s that is not inside the %s it got (it is nil, or reached through a pointer, a slice or a map), so a control would write into the value on show: return the address of a field, such as &x.Name, and change an element of a slice with Update, on a copy of the slice, or with List in a kit.Form",
+			method, typeName[T](), typeName[S]()))
 	}
 	return p
 }

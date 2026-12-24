@@ -55,8 +55,19 @@ func AfterPress(scope ElementRef, f func()) {
 	f()
 }
 
+// Seen returns v for who follows only a part of it, whose changes by tells: while
+// something is built, what Get returns, with a subscription to by and none to v;
+// elsewhere, what Latest returns. Safe from any goroutine.
+func Seen[T, U any](v *Value[T], by *Value[U]) T {
+	if tk := v.el.tree.trk; tk.trackDepth.Load() > 0 {
+		tk.recordRead(&by.valueCore)
+		return *v.load("Get")
+	}
+	return v.Latest()
+}
+
 // DevWarning returns what warns once per key in dev mode, in the window of the
-// component that is being built. The func is for the UI thread.
+// component that is being built. The func is safe from any goroutine.
 func DevWarning() func(key string, msg func() string) {
 	t := currentElement("DevWarning").tree
 	return t.warnOnce

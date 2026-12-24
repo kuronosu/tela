@@ -90,7 +90,17 @@ func (e *Errors) Add[T any](field *T, message string)
 
 Add says what is wrong with a field, given by its address in the struct that is being checked, such as \&a.Email. The first message of a field is the one that stays, and an empty one adds nothing.
 
-What is wrong with an element of a slice or a map goes to the field that has the slice or the map: Add panics for an address that is not in the struct.
+An element of a slice, and a field of it, are fields too. Take the address in the slice: the variable of a range is a copy.
+
+```go
+for i := range o.Lines {
+    if o.Lines[i].Qty < 1 {
+        e.Add(&o.Lines[i].Qty, "At least one.")
+    }
+}
+```
+
+Add panics for an address that is not in the struct nor in its slices. What is wrong with a value of a map, or behind a pointer, goes to the field that has the map or the pointer.
 
 #### func (*Errors) Fields
 
@@ -98,7 +108,7 @@ What is wrong with an element of a slice or a map goes to the field that has the
 func (e *Errors) Fields() map[string]string
 ```
 
-Fields returns the messages by the names of the fields: the one in the JSON of the struct, with those of the structs it is in before it ("address.city"). It is nil when nothing is wrong.
+Fields returns the messages by the names of the fields: the one in the JSON of the struct, with those of the structs it is in before it ("address.city") and the index of an element ("lines.2.qty"). It is nil when nothing is wrong.
 
 #### func (*Errors) Len
 
@@ -114,4 +124,4 @@ Len returns how many fields are wrong.
 func (e *Errors) Of[T any](field *T) string
 ```
 
-Of returns the message of a field, "" when nothing is wrong with it. The field is an address in the struct that was checked.
+Of returns the message of a field, "" when nothing is wrong with it. The field is an address in the struct that was checked, as for [`Errors.Add`](#func-errors-add).

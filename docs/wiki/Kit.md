@@ -360,9 +360,62 @@ func signUp() tela.Node {
 - **Typing builds** the controls and what reads `Get`; the component that called
   `UseForm` builds only when an error comes or goes.
 
-An error of an element of a slice goes to the field that has the slice. A control
-that is not of `kit` reads `Get` and calls `Set`, and its error shows when the form
-is sent.
+A control that is not of `kit` reads `Get` and calls `Set`, and its error shows when
+the form is sent.
+
+#### Rows: `Form.List`
+
+The rows of a slice are fields too. In the rules an element is its address in the
+slice (the variable of a `range` is a copy), and `Form.List` edits it row by row:
+
+```go
+type Line struct{ Product, Note string }
+
+type Order struct {
+	Customer string
+	Lines    []Line
+}
+
+func (o *Order) Check(e *form.Errors) {
+	if len(o.Lines) == 0 {
+		e.Add(&o.Lines, "Add a product.")
+	}
+	for i := range o.Lines {
+		if o.Lines[i].Product == "" {
+			e.Add(&o.Lines[i].Product, "Write the product.")
+		}
+	}
+}
+
+func order() tela.Node {
+	f := kit.UseForm(Order{Lines: make([]Line, 1)}, (*Order).Check)
+	all := f.Field(func(o *Order) *[]Line { return &o.Lines }) // for the error of the whole list
+	lines := f.List(func(o *Order) *[]Line { return &o.Lines })
+	return Form(f.OnSubmit(func(o Order) { send(o) }),
+		MapIndex(f.Get().Lines, func(i int, _ Line) tela.Node {
+			product := lines.Field(i, func(l *Line) *string { return &l.Product })
+			return Div(Key(lines.Key(i)),
+				kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+				kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }})
+		}),
+		kit.Field{Error: all.Error(), Children: kit.Button{Type: "button", Text: "Add a product", OnClick: func() { lines.Add(Line{}) }}},
+		kit.Button{Type: "submit", Text: "Send"})
+}
+```
+
+- **The errors go with their row**, and so does what the user did in it, when
+  `Add`, `Remove(i)` and `Move(from, to)` change the list. `lines.Key(i)` is the row's
+  `Key`, so that its controls and the focus go with it too.
+- **A server names a row** by its index in what was sent, `"lines.2.product"`, as
+  `form.Errors.Fields` does. `Refuse` finds the row where it is now.
+- **`Update` and `Reset`** may change the slice as well. The form then takes the row
+  at each index for the one that was there: the ones left over are gone, and the
+  ones past the end are new.
+- **Typing builds what reads `Get`**, here the component of the form. With a long
+  list make each row a component with `lines` (a `*kit.FormList[Line]`) and `i` as
+  its fields: it does not build while the user types.
+- **Not there:** a list in a row of another one. The page edits it whole, with a
+  field of the row, so its errors go to that field.
 
 ### A group of controls: `FieldSet`
 

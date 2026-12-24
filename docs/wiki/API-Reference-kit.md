@@ -51,8 +51,9 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FieldSet`](#type-fieldset): [`Build`](#func-fieldset-build)
   - [`type FieldSetStyle`](#type-fieldsetstyle)
   - [`type FieldStyle`](#type-fieldstyle)
-  - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
+  - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`List`](#func-formt-list) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
   - [`type FormField`](#type-formfield): [`Error`](#func-formfieldv-error) · [`Get`](#func-formfieldv-get) · [`Refuse`](#func-formfieldv-refuse) · [`Set`](#func-formfieldv-set)
+  - [`type FormList`](#type-formlist): [`Add`](#func-formliste-add) · [`Field`](#func-formliste-field) · [`Key`](#func-formliste-key) · [`Move`](#func-formliste-move) · [`Remove`](#func-formliste-remove)
   - [`type Input`](#type-input): [`Build`](#func-input-build)
   - [`type InputStyle`](#type-inputstyle)
   - [`type Label`](#type-label): [`Build`](#func-label-build)
@@ -2708,6 +2709,8 @@ The user is told of an error when they leave a field that they changed, and of a
 
 check runs at every change, on a copy of the values, maybe on another goroutine: it only looks at them and at what it captured in the build. One that needs something of the screen, such as the language or a limit, is a func that captures it, and may call the method of the type.
 
+The rows of a slice are fields too: see [`Form.List`](#func-formt-list).
+
 Typing builds the control and whatever reads the form ([`Form.Get`](#func-formt-get)); the component that called UseForm builds again only when an error comes or goes.
 
 #### func (*Form[T]) Field
@@ -2716,7 +2719,7 @@ Typing builds the control and whatever reads the form ([`Form.Get`](#func-formt-
 func (f *Form[T]) Field[V any](at func(*T) *V) *FormField[V]
 ```
 
-Field returns one field of the values, for the Bind of a control and the Error of its [`Field`](#type-field): at returns the address of the field in the struct that it is given, as for [`tela.Value.Field`](API-Reference-tela#func-value-field). It is not a hook, and it returns the same for the same field.
+Field returns one field of the values, for the Bind of a control and the Error of its [`Field`](#type-field): at returns the address of the field in the struct that it is given, as for [`tela.Value.Field`](API-Reference-tela#func-value-field). It is not a hook, and it returns the same for the same field. For a field of an element of a slice, see [`Form.List`](#func-formt-list).
 
 #### func (*Form[T]) Get
 
@@ -2733,6 +2736,54 @@ func (f *Form[T]) Latest() T
 ```
 
 Latest returns the values with the changes that are still queued, and subscribes nothing: it is for handlers.
+
+#### func (*Form[T]) List
+
+```go
+func (f *Form[T]) List[E any](at func(*T) *[]E) *FormList[E]
+```
+
+List returns the slice of the values that at points to, whose rows are fields of the form too. It is not a hook, and it returns the same for the same slice.
+
+```go
+type Line struct{ Product, Note string }
+
+type Order struct {
+    Customer string
+    Lines    []Line
+}
+
+func (o *Order) Check(e *form.Errors) {
+    if len(o.Lines) == 0 {
+        e.Add(&o.Lines, "Add a product.")
+    }
+    for i := range o.Lines {
+        if o.Lines[i].Product == "" {
+            e.Add(&o.Lines[i].Product, "Write the product.")
+        }
+    }
+}
+
+func order() tela.Node {
+    f := kit.UseForm(Order{Lines: make([]Line, 1)}, (*Order).Check)
+    lines := f.List(func(o *Order) *[]Line { return &o.Lines })
+    return Form(f.OnSubmit(send),
+        MapIndex(f.Get().Lines, func(i int, _ Line) tela.Node {
+            product := lines.Field(i, func(l *Line) *string { return &l.Product })
+            return Div(Key(lines.Key(i)),
+                kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+                kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }})
+        }),
+        kit.Button{Type: "button", Text: "Add", OnClick: func() { lines.Add(Line{}) }},
+        kit.Button{Type: "submit", Text: "Send"})
+}
+```
+
+The errors of a row, and what the user did in it, go with it when rows are added, removed or moved. What is wrong with the slice as a whole is in the Error of its own [`Form.Field`](#func-formt-field), and shows when the form is sent.
+
+The component that reads [`Form.Get`](#func-formt-get) builds at every change. With a long list, make each row a component, with lines and i as its fields: it builds again when an error comes or goes, or the rows change, and not while the user types.
+
+The elements are values and not pointers. A slice in an element has no FormList: edit it whole, with a field of the row, and give its errors to that field.
 
 #### func (*Form[T]) OnSubmit
 
@@ -2760,7 +2811,7 @@ func (f *Form[T]) Refuse(err error) error
 
 Refuse shows what a server said of the values, each message at its field until the user edits it or sends the form again. It returns what there is still to say: nil for a nil error and for one whose messages were all shown, otherwise err.
 
-The error, or one that it wraps, has the messages by the name of the field in the JSON, in letters of any case: a \*web.Error does, in its Fields.
+The error, or one that it wraps, has the messages by the name of the field in the JSON, in letters of any case: a \*web.Error does, in its Fields. A row of a list goes by its index in the values that were sent, as in "lines.2.qty", and the message finds it where it is now.
 
 #### func (*Form[T]) Reset
 
@@ -2776,7 +2827,9 @@ Reset starts the form again with other values: no error shows, and no field has 
 func (f *Form[T]) Update(change func(T) T)
 ```
 
-Update changes the values, as [`tela.Value.Update`](API-Reference-tela#func-value-update) does. It does not count as an edit of the user: a field that shows no error goes on without one.
+Update changes the values, as [`tela.Value.Update`](API-Reference-tela#func-value-update) does: an element of a slice, on a copy of the slice. It does not count as an edit of the user: a field that shows no error goes on without one.
+
+The form does not know what became of each row of a list: it takes the one at an index for the one that was there. To remove or move one, use its [`FormList`](#type-formlist).
 
 #### func (*Form[T]) Validate
 
@@ -2794,7 +2847,7 @@ type FormField[V any] struct {
 }
 ```
 
-FormField is a field of a [`Form`](#type-form). It is a [`tela.Binding`](API-Reference-tela#type-binding), for the Bind of a control of this package.
+FormField is a field of a [`Form`](#type-form), or of a row of a [`FormList`](#type-formlist). It is a [`tela.Binding`](API-Reference-tela#type-binding), for the Bind of a control of this package.
 
 A control of your own reads Get and calls Set. The form knows when the user leaves the controls of this package, and focuses them; what is wrong with another one shows when the form is sent.
 
@@ -2812,7 +2865,7 @@ Error returns the error to show now, "" for none, for the Error of a [`Field`](#
 func (x *FormField[V]) Get() V
 ```
 
-Get returns the value, and subscribes the component that builds to the form.
+Get returns the value, and subscribes the component that builds to the form. Of a row that is no longer in its list, it is the zero value.
 
 #### func (*FormField[V]) Refuse
 
@@ -2828,7 +2881,59 @@ Refuse shows a message at the field until the user edits it, such as that a name
 func (x *FormField[V]) Set(v V)
 ```
 
-Set sets the value, as the user does: when they leave the field, its error shows. Safe from any goroutine.
+Set sets the value, as the user does: when they leave the field, its error shows. Safe from any goroutine. For a row that is no longer in its list it does nothing, and warns in dev mode.
+
+### type FormList
+
+```go
+type FormList[E any] struct {
+    // contains filtered or unexported fields
+}
+```
+
+FormList is a slice of the values of a [`Form`](#type-form) that the user edits row by row. [`Form.List`](#func-formt-list) makes it.
+
+Its methods take the index of a row, as in what [`Form.Get`](#func-formt-get) returns in a build, and as in [`Form.Latest`](#func-formt-latest) in a handler, where each change counts for the next.
+
+#### func (*FormList[E]) Add
+
+```go
+func (l *FormList[E]) Add(row E)
+```
+
+Add adds a row at the end. Its errors show as those of any field: not yet, or at once if the user tried to send the form.
+
+#### func (*FormList[E]) Field
+
+```go
+func (l *FormList[E]) Field[V any](i int, at func(*E) *V) *FormField[V]
+```
+
+Field returns a field of the row at i, as [`Form.Field`](#func-formt-field) does: at returns its address in the element that it is given, or that element for the whole row. It is of that row wherever it moves to.
+
+#### func (*FormList[E]) Key
+
+```go
+func (l *FormList[E]) Key(i int) int
+```
+
+Key returns what tells a row from the others for as long as it is in the list, for the Key of its element. No other row of the list gets the same one, not even later. Rows keep it by index when [`Form.Update`](#func-formt-update) or [`Form.Reset`](#func-formt-reset) change the slice.
+
+#### func (*FormList[E]) Move
+
+```go
+func (l *FormList[E]) Move(from, to int)
+```
+
+Move takes the row at from to the index to, and the rows between them move by one. It does nothing when there is no row at one of the two.
+
+#### func (*FormList[E]) Remove
+
+```go
+func (l *FormList[E]) Remove(i int)
+```
+
+Remove removes the row at i, with its errors. It does nothing when there is none.
 
 ### type Input
 
