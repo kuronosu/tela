@@ -12,6 +12,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/video/container"
 	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/planes"
 	_ "github.com/kuronosu/tela/video/codecs"
 )
 
@@ -71,7 +72,7 @@ func shots(t *testing.T, d media.Decoder, packets []media.Packet) (out []shot) {
 			w, h := f.Width, f.Height
 			for i, p := range f.Planes {
 				if i == 1 {
-					w, h = format{chroma: f.Chroma}.size(w, h)
+					w, h = planes.Format{Chroma: f.Chroma}.Size(w, h)
 				}
 				n := w
 				if f.BitDepth > 8 {

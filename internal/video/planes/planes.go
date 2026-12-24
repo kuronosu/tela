@@ -1,4 +1,7 @@
-package webcodecs
+// Package planes finds the planes of a media.Frame in the memory that a
+// browser copied a VideoFrame to: a decoder's (webcodecs) or a camera's
+// (internal/camera/device/webcam).
+package planes
 
 import (
 	"encoding/binary"
@@ -6,14 +9,15 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// format is a VideoPixelFormat that has the planes of a media.Frame.
-type format struct {
-	chroma media.Chroma
-	depth  int
+// Format is a VideoPixelFormat that has the planes of a media.Frame.
+type Format struct {
+	Chroma media.Chroma
+	Depth  int
 	nv12   bool // the chroma samples of both planes together
 }
 
-var formats = map[string]format{
+// Formats are those that a media.Frame can have, by their name.
+var Formats = map[string]Format{
 	"I420":    {media.Chroma420, 8, false},
 	"I422":    {media.Chroma422, 8, false},
 	"I444":    {media.Chroma444, 8, false},
@@ -26,12 +30,12 @@ var formats = map[string]format{
 	"I444P12": {media.Chroma444, 12, false},
 }
 
-// plane is where a plane is in the memory that a frame was copied to.
-type plane struct{ offset, stride int }
+// Plane is where a plane is in the memory that a frame was copied to.
+type Plane struct{ Offset, Stride int }
 
-// size is the size of the chroma planes, in samples.
-func (f format) size(w, h int) (cw, ch int) {
-	switch f.chroma {
+// Size is the size of the chroma planes, in samples.
+func (f Format) Size(w, h int) (cw, ch int) {
+	switch f.Chroma {
 	case media.Chroma444:
 		return w, h
 	case media.Chroma422:
@@ -40,40 +44,40 @@ func (f format) size(w, h int) (cw, ch int) {
 	return (w + 1) / 2, (h + 1) / 2
 }
 
-// extra is how much memory after the copy of a frame setPlanes needs.
-func (f format) extra(w, h int) int {
+// Extra is how much memory after the copy of a frame SetPlanes needs.
+func (f Format) Extra(w, h int) int {
 	if !f.nv12 {
 		return 0
 	}
-	cw, ch := f.size(w, h)
+	cw, ch := f.Size(w, h)
 	return 2 * cw * ch
 }
 
-// setPlanes gives m, whose size is set, the planes that a frame of n bytes has
-// in buf, which has f.extra more bytes: the two chroma planes of NV12 go there.
+// SetPlanes gives m, whose size is set, the planes that a frame of n bytes has
+// in buf, which has f.Extra more bytes: the two chroma planes of NV12 go there.
 // It reports false for a layout outside buf.
-func (f format) setPlanes(m *media.Frame, buf []byte, n int, at []plane) bool {
-	m.Chroma, m.BitDepth = f.chroma, f.depth
+func (f Format) SetPlanes(m *media.Frame, buf []byte, n int, at []Plane) bool {
+	m.Chroma, m.BitDepth = f.Chroma, f.Depth
 	bytes := 1
-	if f.depth > 8 {
+	if f.Depth > 8 {
 		bytes = 2
 	}
-	cw, ch := f.size(m.Width, m.Height)
+	cw, ch := f.Size(m.Width, m.Height)
 	take := func(i, w, h int) []byte {
-		if i >= len(at) || at[i].stride < w || at[i].offset < 0 {
+		if i >= len(at) || at[i].Stride < w || at[i].Offset < 0 {
 			return nil
 		}
-		end := at[i].offset + at[i].stride*(h-1) + w
+		end := at[i].Offset + at[i].Stride*(h-1) + w
 		if h <= 0 || w <= 0 || end > n {
 			return nil
 		}
-		return buf[at[i].offset:end]
+		return buf[at[i].Offset:end]
 	}
 	y := take(0, m.Width*bytes, m.Height)
 	if y == nil {
 		return false
 	}
-	m.Planes[0], m.Stride[0] = y, at[0].stride
+	m.Planes[0], m.Stride[0] = y, at[0].Stride
 	if f.nv12 {
 		uv := take(1, 2*cw, ch)
 		if uv == nil || len(buf) < n+2*cw*ch {
@@ -81,7 +85,7 @@ func (f format) setPlanes(m *media.Frame, buf []byte, n int, at []plane) bool {
 		}
 		u, v := buf[n:n+cw*ch], buf[n+cw*ch:n+2*cw*ch]
 		for r := range ch {
-			split(u[r*cw:(r+1)*cw], v[r*cw:(r+1)*cw], uv[r*at[1].stride:])
+			split(u[r*cw:(r+1)*cw], v[r*cw:(r+1)*cw], uv[r*at[1].Stride:])
 		}
 		m.Planes[1], m.Planes[2], m.Stride[1], m.Stride[2] = u, v, cw, cw
 		return true
@@ -91,7 +95,7 @@ func (f format) setPlanes(m *media.Frame, buf []byte, n int, at []plane) bool {
 		if c == nil {
 			return false
 		}
-		m.Planes[i], m.Stride[i] = c, at[i].stride
+		m.Planes[i], m.Stride[i] = c, at[i].Stride
 	}
 	return true
 }
@@ -114,4 +118,17 @@ func even(x uint64) uint32 {
 	x &= 0x00ff00ff00ff00ff
 	x = (x | x>>8) & 0x0000ffff0000ffff
 	return uint32(x | x>>16)
+}
+
+// MatrixOf is the matrix of a VideoColorSpace.
+func MatrixOf(name string) media.Matrix {
+	switch name {
+	case "bt709":
+		return media.MatrixBT709
+	case "bt470bg", "smpte170m":
+		return media.MatrixBT601
+	case "bt2020-ncl":
+		return media.MatrixBT2020
+	}
+	return media.MatrixUnspecified
 }

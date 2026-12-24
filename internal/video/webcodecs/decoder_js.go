@@ -10,6 +10,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/video/codec"
 	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/planes"
 )
 
 func init() { media.SetPlatform(browser{}) }
@@ -141,8 +142,8 @@ type picture struct {
 	frame   js.Value // to close
 	buf     js.Value // a Uint8Array
 	n       int      // its length
-	format  format
-	at      []plane
+	format  planes.Format
+	at      []planes.Plane
 	m       media.Frame // without its planes
 	done    bool
 	dropped bool // a Reset came
@@ -192,7 +193,7 @@ func (d *decoder) onOutput(session int, frame js.Value) {
 	p := &picture{frame: frame}
 	err := try(func() {
 		name := frame.Get("format")
-		f, ok := formats[name.String()]
+		f, ok := planes.Formats[name.String()]
 		if name.Type() != js.TypeString || !ok {
 			panic(js.Error{Value: js.Global().Get("Error").New("a frame whose pixels are " + name.String())})
 		}
@@ -202,7 +203,7 @@ func (d *decoder) onOutput(session int, frame js.Value) {
 		p.m.PTS = time.Duration(frame.Get("timestamp").Float()) * time.Microsecond
 		if c := frame.Get("colorSpace"); c.Truthy() {
 			if m := c.Get("matrix"); m.Type() == js.TypeString {
-				p.m.Matrix = matrixOf(m.String())
+				p.m.Matrix = planes.MatrixOf(m.String())
 			}
 			p.m.FullRange = c.Get("fullRange").Truthy()
 		}
@@ -239,7 +240,7 @@ func (d *decoder) onCopy(id int, v js.Value, ok bool) {
 	}
 	for i := range v.Length() {
 		l := v.Index(i)
-		p.at = append(p.at, plane{l.Get("offset").Int(), l.Get("stride").Int()})
+		p.at = append(p.at, planes.Plane{Offset: l.Get("offset").Int(), Stride: l.Get("stride").Int()})
 	}
 	p.done = true
 }
@@ -346,10 +347,10 @@ func (d *decoder) take() (frames []media.Frame, err error) {
 		d.out[0] = nil
 		d.out = d.out[1:]
 		m := p.m
-		buf := d.memory(p.n + p.format.extra(m.Width, m.Height))
+		buf := d.memory(p.n + p.format.Extra(m.Width, m.Height))
 		js.CopyBytesToGo(buf[:p.n], p.buf)
 		d.giveArray(p.buf)
-		if !p.format.setPlanes(&m, buf, p.n, p.at) {
+		if !p.format.SetPlanes(&m, buf, p.n, p.at) {
 			d.give(buf)
 			d.fail(errors.New("a frame with its planes out of place"))
 			break
@@ -517,17 +518,4 @@ func await(p js.Value) (js.Value, error) {
 	case <-stuck.C:
 		return js.Undefined(), errors.New("the browser does not answer")
 	}
-}
-
-// matrixOf is the matrix of a VideoColorSpace.
-func matrixOf(name string) media.Matrix {
-	switch name {
-	case "bt709":
-		return media.MatrixBT709
-	case "bt470bg", "smpte170m":
-		return media.MatrixBT601
-	case "bt2020-ncl":
-		return media.MatrixBT2020
-	}
-	return media.MatrixUnspecified
 }
