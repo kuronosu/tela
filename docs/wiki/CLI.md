@@ -672,7 +672,7 @@ missing names and states. `tela check` is the fast pass: the screen of
 Each finding says where it is, so that it can be opened and fixed:
 
 ```text
-$ tela verify ./examples/hello
+$ tela verify .
 main.go:17: color-contrast (serious): text is #79716b on #e7e5e4: contrast 3.83:1, text needs 4.5:1 (WCAG 2.2 AA 1.4.3)
     element: text "TELA / GO UI FRAMEWORK" in span (class "text-sm font-medium tracking-widest text-stone-500")
     fix: raise the contrast to 4.5:1: darken the text color or lighten its background (a theme's foreground over its background does)

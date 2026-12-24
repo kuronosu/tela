@@ -68,6 +68,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.
 - In a browser a change of volume no longer clicks when the page is busy.
 - On macOS an app has the user's language: the preferred languages of the system settings, for `i18n`, Tela's own texts and the fonts of a language, also in an app opened from the Finder, which followed none. `LC_ALL` and `LC_MESSAGES` still override it; `LANG`, which Terminal sets by itself, no longer does.
+- `examples/hello`: the small text reaches 4.5:1, and with large text or in a short window the screen scrolls instead of cutting its lines.
 
 ## [0.14.17] - 2026-12-24
 

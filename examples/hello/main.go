@@ -13,16 +13,20 @@ import (
 type Hello struct{}
 
 func (Hello) Build() tela.Node {
-	return Div(Class("flex flex-col justify-center h-full p-12 bg-stone-200 text-stone-800"),
-		Span(Class("text-sm font-medium tracking-widest text-stone-500"),
-			Text("TELA / GO UI FRAMEWORK")),
-		Span(Class("mt-4 text-8xl font-bold tracking-tight"),
-			Text("Hello, Tela.")),
-		Span(Class("mt-2 text-4xl text-stone-600"),
-			Text("Interfaces, woven with Go.")),
-		Div(Class("my-8 h-px bg-stone-300")),
-		Span(Class("text-sm text-stone-500"),
-			Text("No cgo. No webview. Every pixel drawn by Go.")),
+	// The outer box scrolls: with large text or in a short window the screen
+	// is taller than the window. When it is shorter, it is centered.
+	return Div(Class("h-full overflow-y-auto bg-stone-200 text-stone-800"),
+		Div(Class("flex flex-col justify-center min-h-full p-12"),
+			Span(Class("text-sm font-medium tracking-widest text-stone-600"),
+				Text("TELA / GO UI FRAMEWORK")),
+			Span(Class("mt-4 text-8xl font-bold tracking-tight"),
+				Text("Hello, Tela.")),
+			Span(Class("mt-2 text-4xl text-stone-600"),
+				Text("Interfaces, woven with Go.")),
+			Div(Class("my-8 h-px bg-stone-300")),
+			Span(Class("text-sm text-stone-600"),
+				Text("No cgo. No webview. Every pixel drawn by Go.")),
+		),
 	)
 }
 

@@ -22,6 +22,22 @@ func TestText(t *testing.T) {
 	}
 }
 
+// TestFits is what `tela verify` asks of the screen: the colors have enough
+// contrast and no text is cut off, at the App's size, narrow and with the
+// text at twice its size.
+func TestFits(t *testing.T) {
+	for name, opts := range map[string][]telatest.Option{
+		"window": nil,
+		"narrow": {telatest.Size(360, 450)},
+		"large":  {telatest.TextScale(2)},
+		"dark":   {telatest.Dark()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mount(t, opts...).ExpectAccessible(telatest.WithRules("color-contrast", "text-clipped", "text-overlap"))
+		})
+	}
+}
+
 // TestGolden is the screen at scale 1 and 2; the x2 one is docs/images/hello.png.
 func TestGolden(t *testing.T) {
 	for _, scale := range []float64{1, 2} {
