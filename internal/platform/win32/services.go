@@ -98,6 +98,11 @@ type desktopState struct {
 	network        *networkState
 	networkChanged func()
 	networkEnd     func()
+	// The number on the icon (badge_windows.go): badgeButton is called for a
+	// window that gets badgeMessage.
+	badge        *badge
+	badgeMessage uint32
+	badgeButton  func(*Window)
 }
 
 // postedMessage is a message to post later.

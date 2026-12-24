@@ -2,11 +2,15 @@ package win32
 
 import (
 	"errors"
+	"image"
+	"image/color"
+	"maps"
 	"os/exec"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 
@@ -142,4 +146,138 @@ func TestNetwork(t *testing.T) {
 	if !d.Online() {
 		t.Error("Online() after Run: want true, as where nobody tells")
 	}
+}
+
+// iconImage reads the color bitmap of an icon back.
+func iconImage(t *testing.T, icon uintptr) *image.NRGBA {
+	t.Helper()
+	var ii iconInfo
+	if r, _, e := user32.NewProc("GetIconInfo").Call(icon, uintptr(unsafe.Pointer(&ii))); r == 0 {
+		t.Fatal("GetIconInfo:", e)
+	}
+	defer procDeleteObject.Call(ii.mask)
+	defer procDeleteObject.Call(ii.color)
+	var bm struct { // BITMAP
+		typ, width, height, stride int32
+		planes, bits               uint16
+		data                       uintptr
+	}
+	if r, _, e := gdi32.NewProc("GetObjectW").Call(ii.color, unsafe.Sizeof(bm), uintptr(unsafe.Pointer(&bm))); r == 0 {
+		t.Fatal("GetObjectW:", e)
+	}
+	img := image.NewNRGBA(image.Rect(0, 0, int(bm.width), int(bm.height)))
+	hdr := bitmapInfo{bitmapInfoHeader: bitmapInfoHeader{
+		size: bitmapInfoHeaderSize, width: bm.width, height: -bm.height, planes: 1, bitCount: 32, compression: biRGB,
+	}}
+	dc, _, _ := procGetDC.Call(0)
+	defer procReleaseDC.Call(0, dc)
+	if r, _, e := gdi32.NewProc("GetDIBits").Call(dc, ii.color, 0, uintptr(bm.height), uintptr(unsafe.Pointer(&img.Pix[0])), uintptr(unsafe.Pointer(&hdr)), dibRGBColors); r == 0 {
+		t.Fatal("GetDIBits:", e)
+	}
+	for i := 0; i < len(img.Pix); i += 4 {
+		img.Pix[i], img.Pix[i+2] = img.Pix[i+2], img.Pix[i]
+	}
+	return img
+}
+
+// TestBadgeIcon reads the pictures of three numbers back from their icons.
+func TestBadgeIcon(t *testing.T) {
+	if textInk("8").Rect.Empty() && inWine() {
+		t.Skip("Wine limitation: this one has no font to draw with")
+	}
+	seen := map[string]int{}
+	for _, n := range []int{1, 42, 100} {
+		icon := badgeIcon(n, 32)
+		if icon == 0 {
+			t.Fatalf("no icon for %d", n)
+		}
+		img := iconImage(t, icon)
+		procDestroyIcon.Call(icon)
+		if img.Rect != image.Rect(0, 0, 32, 32) {
+			t.Fatalf("the icon of %d is %v", n, img.Rect)
+		}
+		red, white := 0, 0
+		for y := range 32 {
+			for x := range 32 {
+				switch img.NRGBAAt(x, y) {
+				case badgeColor:
+					red++
+				case color.NRGBA{0xFF, 0xFF, 0xFF, 0xFF}:
+					white++
+				}
+			}
+		}
+		if red < 200 || white < 20 || img.NRGBAAt(0, 0).A != 0 {
+			t.Errorf("the icon of %d has %d red pixels, %d white ones and a corner %v", n, red, white, img.NRGBAAt(0, 0))
+		}
+		if m, ok := seen[string(img.Pix)]; ok {
+			t.Errorf("%d and %d look the same", n, m)
+		}
+		seen[string(img.Pix)] = n
+	}
+}
+
+// TestSetBadge follows what is sent to the task bar for a window, a window it
+// owns, and one whose button comes later.
+func TestSetBadge(t *testing.T) {
+	b := serviceBackend(t)
+	d := b.Desktop().(platform.BadgeDesktop)
+	app := platform.HandlerApp{ID: "dev.telaui.tela-test", Name: "Tela test"}
+	set := func(n int) {
+		t.Helper()
+		if err := d.SetBadge(app, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(parent platform.Window) *Window {
+		t.Helper()
+		w, err := b.NewWindow(platform.WindowOptions{Title: "tela badge", Size: platform.Size{W: 200, H: 100}, Hidden: true, Parent: parent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w.(*Window)
+	}
+	first := open(nil)
+	open(first)
+	set(0)
+	if b.desk.badge != nil {
+		t.Error("0 before any number starts something")
+	}
+	set(3)
+	g := b.desk.badge
+	idle := func() {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
+			g.mu.Lock()
+			sending := g.sending
+			g.mu.Unlock()
+			if !sending {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("the task bar does not take the number")
+			}
+		}
+	}
+	idle()           // the real one, or nothing under Wine
+	g.sending = true // from here on it waits
+	sent := func(what string, want map[uintptr]int) {
+		t.Helper()
+		if !maps.Equal(g.waiting, want) {
+			t.Errorf("%s: %v waits, want %v", what, g.waiting, want)
+		}
+		clear(g.waiting)
+	}
+	set(3)
+	sent("the same number", nil)
+	set(120)
+	sent("another number", map[uintptr]int{first.hwnd: 120})
+	later := open(nil)
+	sent("a window without a button", nil)
+	procSendMessageW.Call(later.hwnd, uintptr(b.desk.badgeMessage), 0, 0)
+	sent("its button", map[uintptr]int{later.hwnd: 120})
+	set(0)
+	sent("no number", map[uintptr]int{first.hwnd: 0, later.hwnd: 0})
+	procSendMessageW.Call(later.hwnd, uintptr(b.desk.badgeMessage), 0, 0)
+	sent("a button without a number", nil)
 }

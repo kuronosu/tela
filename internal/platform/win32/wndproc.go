@@ -145,6 +145,9 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 			return r
 		}
 	}
+	if d := &w.b.desk; msg == d.badgeMessage && d.badgeButton != nil {
+		d.badgeButton(w) // it has a new task bar button (badge_windows.go)
+	}
 	switch msg {
 	case wmClose:
 		// The app decides: it answers with Window.Close.

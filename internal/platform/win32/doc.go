@@ -682,7 +682,9 @@
 //     has no code: the screen kept on, by a power request
 //     (awake_windows.go); whether there is a network, by the routes of the
 //     IP Helper API, whose changes come on a thread of Windows' and reach
-//     the UI thread through a private message (network_windows.go).
+//     the UI thread through a private message (network_windows.go); the
+//     number on the task bar buttons, a picture that a goroutine gives to
+//     Explorer, again when a button is made (badge_windows.go).
 //
 // # Accessibility
 //
