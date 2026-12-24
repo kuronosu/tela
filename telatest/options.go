@@ -74,6 +74,8 @@ type config struct {
 	texDevice *FakeTextureDevice
 	// audioDevices: WithAudioDevices (nil: a speaker and a microphone).
 	audioDevices *[]AudioDevice
+	// cameras: WithCameras (nil: a front one and a back one).
+	cameras *[]CameraDevice
 }
 
 func newConfig(opts []Option) config {

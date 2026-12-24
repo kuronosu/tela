@@ -248,7 +248,7 @@ func apiFrame(fn string) bool {
 	if rest, ok := strings.CutPrefix(fn, telaPkg+"/h."); ok {
 		return !strings.Contains(rest, "/")
 	}
-	for _, pkg := range []string{"/aria.", "/audio."} {
+	for _, pkg := range []string{"/aria.", "/audio.", "/camera."} {
 		// The hooks of these packages: the call site is the component that
 		// called the hook.
 		if rest, ok := strings.CutPrefix(fn, telaPkg+pkg); ok {

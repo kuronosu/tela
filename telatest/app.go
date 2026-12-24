@@ -12,6 +12,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/internal/audio/system"
+	camera "github.com/kuronosu/tela/internal/camera/device"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
@@ -108,6 +109,9 @@ type appShared struct {
 
 	// audio is where the app plays and captures (audio.go).
 	audio *audioState
+
+	// cams is the cameras of the computer (camera.go).
+	cams *camera.Fake
 }
 
 // Mount shows root in a headless window and returns the running app. The
@@ -145,7 +149,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	if err != nil {
 		tb.Fatalf("telatest: Mount: %v", err)
 	}
-	a := &App{tb: tb, cfg: cfg, dev: cfg.devMode(), sh: &appShared{root: root, views: map[*headless.Window]*App{}, tex: newTexState(), audio: newAudioState(cfg)}}
+	a := &App{tb: tb, cfg: cfg, dev: cfg.devMode(), sh: &appShared{root: root, views: map[*headless.Window]*App{}, tex: newTexState(), audio: newAudioState(cfg), cams: newCameras(cfg)}}
 	size := platform.Size{W: cfg.width, H: cfg.height}
 	a.backend = headless.New(headless.Options{
 		Size:     size,
@@ -179,7 +183,7 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	copts.Root = rootNode
 	copts.Instrument = cfg.instrument
 	copts.StartLaunch, copts.StartAtLogin = cfg.start, cfg.startAtLogin
-	copts.Services = map[any]any{system.Key: a.sh.audio.sys}
+	copts.Services = map[any]any{system.Key: a.sh.audio.sys, camera.Key: a.sh.cams}
 	copts.ErrorLog = testWriter{tb}
 	if copts.Window.Title == "" {
 		copts.Window.Title = "telatest"

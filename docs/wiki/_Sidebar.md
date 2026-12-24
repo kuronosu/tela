@@ -17,6 +17,7 @@
 - [Canvas](Canvas)
 - [Audio](Audio)
 - [Video](Video)
+- [Camera](Camera)
 - [Aria](Aria)
 - [Kit](Kit)
 - [Windows and Desktop](Windows-and-Desktop)
@@ -37,6 +38,7 @@
 - [package desktop](API-Reference-desktop)
 - [package audio](API-Reference-audio)
 - [package video](API-Reference-video)
+- [package camera](API-Reference-camera)
 - [package telatest](API-Reference-telatest)
 - [package kit](API-Reference-kit)
 

@@ -1,0 +1,126 @@
+# Camera
+
+[Package `camera`](https://pkg.go.dev/github.com/kuronosu/tela/camera) shows what
+a camera sees, takes photos and gives the pictures to the app. It works in a
+browser. On the desktop there is no driver yet: `Err` is
+`camera.ErrUnsupported`, so the same code runs and can say so.
+
+```go
+import "github.com/kuronosu/tela/camera"
+
+func Scanner() tela.Node {
+	cam := camera.UseCamera(camera.Facing(camera.Back))
+	if err := cam.Err.Get(); err != nil {
+		return Div(Text(err.Error()), Button(OnClick(cam.Open), Text("Try again")))
+	}
+	return Div(Class("flex flex-col gap-2"),
+		cam.View(Class("w-full rounded-lg bg-black"), AriaLabel("Camera")),
+		Button(OnClick(func() {
+			if data, err := cam.JPEG(85); err == nil {
+				save(data)
+			}
+		}), Text("Take a photo")))
+}
+```
+
+## When it is on
+
+The camera is on, with its light, from the moment a component with `UseCamera` is
+mounted until it unmounts, so show that component when the user asks for the
+camera. `cam.Close()` turns it off before that, and `cam.Open()` on again;
+`camera.StartClosed()` waits for the first `Open`. When the user leaves the page the
+light goes out too. In a browser's hidden tab the camera stays on, and gives no
+pictures until the tab is seen.
+
+`Live`, `Waiting` (the user has not answered, or the camera starts), `Device`,
+`Width`, `Height` and `Err` are [`tela.Value`](Hooks#observable-values-usevalue)
+fields that only the camera sets.
+
+## Which camera, and what picture
+
+| Option | |
+|---|---|
+| `Facing(camera.Front)`, `Facing(camera.Back)` | The camera on that side, if there is one |
+| `DeviceID(id)` | One of `camera.UseDevices()`, and no other |
+| `Size(w, h)`, `FrameRate(fps)` | Wishes: 1280 by 720 and 30 without them; the camera gives the nearest |
+| `Mirror(true)` | `View` shows it as a mirror, as people expect of a front camera. Photos and frames are never mirrored |
+| `OnFrame(f)`, `OnError(f)` | Below |
+
+Another value in a later build opens the camera again. `camera.UseDevices()` lists the
+cameras without asking for the permission; until the user gave it once, a browser
+leaves their names and IDs empty.
+
+`cam.View(props...)` is an `h.Texture` with the ratio of the picture and
+`object-contain`, as a [video](Video#the-picture)'s: give it one size, or
+`object-cover` and two.
+
+## Photos, and reading the pictures
+
+`cam.Photo()` is the picture that the camera gives now, as an `*image.RGBA` of the
+app's own, and `cam.JPEG(quality)` the bytes of a file. Neither waits, so a handler
+may call them.
+
+`OnFrame` gives a function the pictures, to find a code in them:
+
+```go
+cam := camera.UseCamera(camera.Facing(camera.Back), camera.Size(640, 480),
+	camera.OnFrame(func(f *camera.Frame) {
+		if code, ok := readQR(f.Gray()); ok {
+			setCode.Set(code)
+		}
+	}))
+```
+
+It runs on a goroutine, for one picture at a time: those that come meanwhile are
+dropped, and nothing queues. `f.Gray()` is the camera's own memory and valid only
+during the call; `f.Image()` is a copy to keep.
+
+## Errors
+
+| `errors.Is(err, ...)` | |
+|---|---|
+| `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site |
+| `camera.ErrInsecure` | The page is not on https, nor on localhost |
+| `camera.ErrNoCamera` | There is none, or it was unplugged |
+| `camera.ErrInUse` | Another program has it |
+| `camera.ErrUnsupported` | No camera on this system, or in this browser |
+
+## Privacy
+
+- Open it when the user presses something that says what it is for, not when the app
+  starts. A user who is asked without a reason says no, and the browser remembers.
+- Say what happens to the pictures. Tela keeps none and sends none: the last one is in
+  memory for `Photo` until the camera closes, and its view is emptied then.
+- `JPEG` writes no metadata: no place, no time, no model.
+- The ID of a camera tells one visitor from another: keep it in the user's settings, and
+  do not send it to a server.
+
+## In a browser
+
+The page needs https. `web.Handler` allows the camera to its own pages as it is; to
+rule it out, `web.Header("Permissions-Policy", "camera=()")`. A page inside a frame of
+another site needs `allow="camera"` in that frame.
+
+All runs on the page's one thread, the app's frames and the copies of the pictures. On an
+i5-10400 a picture of 1280 by 720 takes about 8 ms of it with WebGPU, and 26 ms with the
+CPU renderer, which at 30 a second leaves little for the rest of the app: there, ask for
+640 by 480 (12 ms) or for fewer a second. What `OnFrame` does comes on top.
+
+Chromium, Firefox and Safari have what it uses. It is tested in Chromium only.
+
+## Testing
+
+```go
+app := telatest.Mount(t, tela.C(Scanner))
+app.Camera().Show(ticket) // an image.Image
+app.Click(telatest.ByRole("button", "Take a photo"))
+
+app.Camera().Refuse(camera.ErrPermission)
+app.ExpectText("Try again")
+```
+
+`app.Camera()` also unplugs cameras (`Plug`) and says which are on (`On`), to check that
+the light goes out; `telatest.WithCameras()` is a computer without one. No test turns on
+the machine's camera.
+
+Recording a video to a file is not there.

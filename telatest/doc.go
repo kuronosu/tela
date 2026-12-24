@@ -274,6 +274,19 @@
 // end. Settling does wait for the files of the players, and not for the data of
 // an audio.Stream, which the test may control.
 //
+// # Cameras
+//
+// Each app has fake cameras of its own (ADR-372), for package camera: [App.Camera]
+// shows them a picture, refuses the permission, unplugs them and tells which are
+// on; [WithCameras] mounts the app in a computer with others, or with none.
+//
+//	app.Click(telatest.ByRole("button", "Scan"))
+//	app.Camera().Show(ticket)
+//	app.ExpectText("Ticket 1234")
+//
+// They give a picture when they are opened and at each Show, and settling waits
+// for what camera.OnFrame does with it.
+//
 // # The clock
 //
 // The window's clock is manual: it starts at zero and moves only when the
