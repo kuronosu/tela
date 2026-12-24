@@ -38,22 +38,37 @@ func (d *desktop) OpenURI(_ platform.Window, uri string) error {
 	if err := platform.CheckURI(uri); err != nil {
 		return err
 	}
+	return openLink("OpenURI", uri, "noopener noreferrer", 0)
+}
+
+// openLink opens uri, which is absolute, as a click with mods held on a link
+// with the relation rel does, and never in this page.
+func openLink(method, uri, rel string, mods platform.Modifiers) error {
 	scheme, _, _ := strings.Cut(uri, ":")
 	scheme = strings.ToLower(strings.TrimSpace(scheme))
 	for _, s := range scripts {
 		if scheme == s {
-			return fmt.Errorf("web: OpenURI: a page does not open %s: addresses", s)
+			return fmt.Errorf("web: %s: a page does not open %s: addresses", method, s)
 		}
 	}
 	// A link, and not window.open: noopener makes that return null whether
 	// it worked or not, and a scheme of an application opens an empty tab.
 	a := document.Call("createElement", "a")
 	a.Set("href", uri)
-	a.Set("rel", "noopener noreferrer")
+	a.Set("rel", rel)
 	if scheme == "http" || scheme == "https" {
 		a.Set("target", "_blank")
 	}
-	return try(func() { a.Call("click") })
+	return try(func() {
+		if mods == 0 {
+			a.Call("click")
+			return
+		}
+		// The browser reads where from the click's modifiers, as React
+		// Aria's openLink has it do. Safari does not: then it is a tab.
+		a.Call("dispatchEvent", global.Get("MouseEvent").New("click", props("bubbles", true, "cancelable", true, "detail", 1,
+			"shiftKey", mods&platform.ModShift != 0, "ctrlKey", mods&platform.ModCtrl != 0, "metaKey", mods&platform.ModSuper != 0)))
+	})
 }
 
 // Notify shows a notification of the page's. The first asks the user for

@@ -1,6 +1,7 @@
 package router_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/kuronosu/tela"
@@ -120,4 +121,26 @@ func TestNavigate(t *testing.T) {
 	app.BrowserBack()
 	expectURL(t, app, "/")
 	telatest.Mount(t, router.Router{Initial: "/self", Children: router.Routes(router.Route{Path: "/self", Element: h.Div(h.Text("Still here"), router.Navigate{To: "/self"})})}).ExpectText("Still here")
+}
+
+// A click for another tab opens the link's address there, and the Router
+// stays where it is; without a browser it is a click.
+func TestLinkInAnotherTab(t *testing.T) {
+	three := telatest.ByRole("link", "open three")
+	app := mountShell(t, nil, nil, telatest.URL("/notes"))
+	app.Click(three, telatest.Modifiers("ControlOrMeta"))
+	app.Click(three, telatest.Modifiers("Shift"))
+	if got := app.OpenedURLs(); !slices.Equal(got, []string{"/notes/3", "/notes/3"}) {
+		t.Errorf("opened %q", got)
+	}
+	expectURL(t, app, "/notes")
+	app.Click(three)
+	expectURL(t, app, "/notes/3")
+
+	app = mountShell(t, nil, nil)
+	app.Click(telatest.ByRole("link", "Notes"), telatest.Modifiers("ControlOrMeta"))
+	app.ExpectText("Notes list")
+	if got := app.OpenedURLs(); len(got) != 0 {
+		t.Errorf("a desktop app opened %q", got)
+	}
 }

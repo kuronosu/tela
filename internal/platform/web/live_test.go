@@ -782,6 +782,51 @@ func TestLiveHistory(t *testing.T) {
 	a.expect("location.pathname + location.search", "/about?x=1")
 }
 
+// TestLiveLinkInAnotherTab clicks a link as for another tab or window: the
+// browser opens it there, and this page stays.
+func TestLiveLinkInAnotherTab(t *testing.T) {
+	files, index := sitePage(t, testApp(t), `<base href="/demo/">`, "", `["app"]`)
+	p := chromium.Launch(t, chromium.Options{})
+	url := chromium.Serve(t, files, index)
+	p.Open(url + "/demo/about")
+	a := app{Page: p, t: t}
+	a.ready()
+	x, y := a.at("Third note")
+	a.Move(x, y)
+	click := func(button string, buttons, mods int) {
+		for _, kind := range []string{"mousePressed", "mouseReleased"} {
+			a.Call("Input.dispatchMouseEvent", map[string]any{"type": kind, "x": x, "y": y, "button": button,
+				"buttons": buttons, "modifiers": mods, "clickCount": 1}, nil)
+			buttons = 0
+		}
+	}
+	for i, c := range []struct {
+		name          string
+		button        string
+		buttons, mods int
+	}{{"ctrl", "left", 1, chromium.Ctrl}, {"shift", "left", 1, chromium.Shift}, {"middle", "middle", 4, 0}} {
+		click(c.button, c.buttons, c.mods)
+		var opened int
+		for end := time.Now().Add(5 * time.Second); opened != i+1 && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+			var got struct {
+				TargetInfos []struct{ Type, URL string }
+			}
+			a.Call("Target.getTargets", nil, &got)
+			opened = 0
+			for _, info := range got.TargetInfos {
+				if info.Type == "page" && info.URL == url+"/demo/notes/3?edit=1#top" {
+					opened++
+				}
+			}
+		}
+		if opened != i+1 {
+			t.Errorf("%s: %d pages of the link, want %d", c.name, opened, i+1)
+		}
+		a.expect("state.location", "/about")
+		a.expect("location.pathname", "/demo/about")
+	}
+}
+
 // TestLiveHistoryUnderAFolder: a site at /demo/, which the page's <base> says.
 func TestLiveHistoryUnderAFolder(t *testing.T) {
 	files, index := sitePage(t, testApp(t), `<base href="/demo/">`, "", `["app"]`)

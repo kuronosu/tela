@@ -170,6 +170,12 @@ func Tint(c tela.Color) tela.Prop { return core.Tint(c) }
 // yet: handle OnClick. As in browsers, the A is then a link: the pointer
 // shows the hand over it (cursor-pointer) unless its classes set another
 // cursor.
+//
+// In a browser, a click with Ctrl (Command on macOS) or Shift, or with the
+// middle button, does open the address, in another tab or window, unless a
+// handler calls PreventDefault. An OnClick of the A that takes no event does
+// not run for such a click; one that takes it does, and says with
+// PreventDefault that the click is its own.
 func Href(url string) tela.Prop { return core.Href(url) }
 
 // Disabled disables an element, like a disabled form control: no pointer

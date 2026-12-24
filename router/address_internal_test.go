@@ -14,6 +14,9 @@ func (p *atOnce) Entries() ([]string, int) { return p.s.Entries() }
 func (p *atOnce) Push(loc string)          { p.s.Push(loc) }
 func (p *atOnce) Replace(loc string)       { p.s.Replace(loc) }
 func (p *atOnce) Href(loc string) string   { return loc }
+func (p *atOnce) Open(string, platform.Modifiers) error {
+	return nil
+}
 func (p *atOnce) Go(delta int) {
 	es, i := p.s.Entries()
 	i += p.s.Clamp(delta)

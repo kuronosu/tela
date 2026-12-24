@@ -48,6 +48,15 @@ type History interface {
 	// Href returns the address of location as a link shows it: with the
 	// site's base path ("/notes/3"), or absolute.
 	Href(location string) string
+	// Open opens address, as the Href of a link has it (relative to the
+	// page, or absolute), without leaving this page, where the browser puts
+	// the links that are clicked with mods held: another tab with the
+	// primary modifier, another window with Shift. It must be called while
+	// an event of the user is handled, or the browser may stop it, without
+	// telling. An address that is not one of a page is given to the
+	// application of its scheme (mailto:), and one that runs code
+	// (javascript:) is an error.
+	Open(address string, mods Modifiers) error
 }
 
 // HistoryEvent is delivered, with a nil Window, when the current entry

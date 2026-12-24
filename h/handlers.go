@@ -28,14 +28,15 @@ func onEvent[E interface{ StopPropagation() }, F ~func() | ~func(E)](event, name
 		fn = f
 	case func():
 		if f != nil {
-			fn = func(E) { f() }
+			fn = without[E](event, f)
 		}
 	case tela.StopHandler:
 		if f != nil {
-			fn = func(e E) { e.StopPropagation(); f() }
+			run := without[E](event, f)
+			fn = func(e E) { e.StopPropagation(); run(e) }
 		}
 	default:
-		fn = namedHandler[E](f)
+		fn = namedHandler[E](event, f)
 	}
 	if fn == nil {
 		var e E
@@ -44,17 +45,31 @@ func onEvent[E interface{ StopPropagation() }, F ~func() | ~func(E)](event, name
 	return core.On(event, fn)
 }
 
+// without is the handler of event that calls f, which does not take it. Such
+// a handler cannot tell that a click opens its link in another tab of the
+// browser, so it does not run for one (ADR-360).
+func without[E any](event string, f func()) func(E) {
+	if event != "click" {
+		return func(E) { f() }
+	}
+	return func(e E) {
+		if me, ok := any(e).(tela.MouseEvent); !ok || !core.OpensTab(me) {
+			f()
+		}
+	}
+}
+
 // namedHandler converts h, a value of a named func type whose underlying
-// type is func() or func(E), to a func(E); nil stays nil. The type
+// type is func() or func(E), to a func(E) of event; nil stays nil. The type
 // constraint of the callers guarantees one of the two shapes.
-func namedHandler[E any](h any) func(E) {
+func namedHandler[E any](event string, h any) func(E) {
 	v := reflect.ValueOf(h)
 	if v.IsNil() {
 		return nil
 	}
 	if v.Type().NumIn() == 0 {
 		f := v.Convert(reflect.TypeFor[func()]()).Interface().(func())
-		return func(E) { f() }
+		return without[E](event, f)
 	}
 	return v.Convert(reflect.TypeFor[func(E)]()).Interface().(func(E))
 }

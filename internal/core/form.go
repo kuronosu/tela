@@ -359,9 +359,19 @@ func formOf(el *Element) *Element {
 // discrete event and, unless a handler prevented it, runs the activation
 // behavior of its path (see the comment at the top of form.go).
 func (t *Tree) dispatchClick(target *Element, me MouseEvent) {
-	st := fire(t, evClick, target, me, true)
+	var st *eventState
+	mods := modsOf(me.Shift, me.Ctrl, me.Alt, me.Meta)
+	link := t.tabLink(target, mods)
+	if link != nil {
+		st = &eventState{tab: link}
+	}
+	st = dispatchWith(t, evClick, target, me, true, true, st)
 	t.flushNested()
 	if st.defaultPrevented() {
+		return
+	}
+	if link != nil {
+		t.openTab(link, mods) // newtab.go
 		return
 	}
 	if t.reg.n > 0 {

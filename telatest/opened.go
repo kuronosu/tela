@@ -8,7 +8,9 @@ import "slices"
 // browser does by it, such as package oauth's default sign-in, which sends
 // the user to the authorization URL. The headless desktop records them
 // instead of starting anything; paths opened with tela.OpenPath are not
-// URLs and are left out. A URL the test has handled stays in the list.
+// URLs and are left out. In an app with an address ([URL]) they include the
+// Href of a link clicked with [Modifiers] that make a browser open another
+// tab (Control, Shift; Command on macOS). A URL the test has handled stays in the list.
 //
 //	app.Click(telatest.ByRole("button", "Sign in"))
 //	urls := app.OpenedURLs()

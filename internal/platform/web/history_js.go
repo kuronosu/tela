@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"strings"
 	"syscall/js"
 	"time"
@@ -124,6 +125,15 @@ func (h *history) Entries() ([]string, int) { return h.s.Entries() }
 func (h *history) Href(location string) string {
 	platform.CheckLocation("Href", location)
 	return h.site.href(location)
+}
+
+// Open: see platform.History.
+func (h *history) Open(address string, mods platform.Modifiers) error {
+	var uri string
+	if err := try(func() { uri = global.Get("URL").New(address, document.Get("baseURI")).Get("href").String() }); err != nil {
+		return fmt.Errorf("web: Open(%q): %w", address, err)
+	}
+	return openLink("Open", uri, "noopener", mods)
 }
 
 // Push: see platform.History.

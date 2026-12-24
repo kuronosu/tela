@@ -337,6 +337,7 @@ The same screens run in both. What differs:
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |
 | Audio | Plays and records | Package `audio` has no device |
 | Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
+| Links | A click follows them | A click too; with Ctrl, Command or Shift, or the middle button, they open in another tab or window. An `OnClick` that takes the event keeps such a click with `PreventDefault` |
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |
 | Ctrl and the wheel, a touchpad's pinch | `OnWheel` with `Ctrl` | The same, and the page zooms unless the handler calls `PreventDefault` |
 | Fingers | No touch yet | Scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |

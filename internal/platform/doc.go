@@ -1453,7 +1453,8 @@
 // Contract v21 (ADR-350). A backend inside a browser has an address and a
 // history: it implements [HistoryBackend], whose [History] gives the app's
 // entries, adds and replaces them, and moves in them; a [HistoryEvent]
-// (app-scoped) reports the user's moves. Locations are inside the app's site
+// (app-scoped) reports the user's moves; History.Open opens a link in another
+// tab (ADR-360). Locations are inside the app's site
 // ("/notes/3?edit=1#end"): the backend adds and removes the base path the
 // site is served under. The web backend has one for its page, headless when
 // Options.History asks for it, and the desktop backends none: package

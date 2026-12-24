@@ -16,6 +16,9 @@ import (
 //
 //	router.Link{To: "/notes/3", Class: "underline", Children: h.Text("Groceries")}
 //
+// In a browser, a click with Ctrl (Command on macOS) or Shift, or with the
+// middle button, opens the address in another tab or window instead.
+//
 // To resolves like [Navigator.To]: relative to the route the link is in.
 type Link struct {
 	// To is the destination: "/notes/3", "edit", "../4", "?page=2".

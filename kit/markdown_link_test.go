@@ -63,3 +63,18 @@ func TestMarkdownLinkOpensTheURL(t *testing.T) {
 		t.Errorf("opened %q, want %q", targets, want)
 	}
 }
+
+// TestMarkdownLinkInAnotherTab: in a browser a click for another tab opens the
+// link there, once, and is no press.
+func TestMarkdownLinkInAnotherTab(t *testing.T) {
+	pressed := 0
+	a := telatest.Mount(t, kit.Markdown{Source: "[here](/x)", OnLink: func(string) { pressed++ }}, telatest.URL("/"))
+	a.Click(telatest.ByRole("link", "here"), telatest.Modifiers("ControlOrMeta"))
+	if got := a.OpenedURLs(); len(got) != 1 || got[0] != "/x" || pressed != 0 {
+		t.Errorf("opened %q, %d presses", got, pressed)
+	}
+	a.Click(telatest.ByRole("link", "here"))
+	if got := a.OpenedURLs(); len(got) != 1 || pressed != 1 {
+		t.Errorf("a plain click: opened %q, %d presses", got, pressed)
+	}
+}

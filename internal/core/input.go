@@ -189,6 +189,8 @@ type pointerState struct {
 	// does not run at its release.
 	side      MouseButton
 	sideTaken bool
+	// middle is the link that a middle press may open (newtab.go).
+	middle *Element
 	// hit is what the last hit test at the pointer found (hitPointer).
 	hit pointerHit
 }
@@ -403,10 +405,10 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 	} else {
 		fire(t, evPointerMove, target, t.pointerEvent(ps, e.Button), true)
 	}
+	prevented := ps.noMouse
 	if ps.primary {
 		ps.clickCount = t.in.clicks.Press(gesture.Kind(ps.key.kind), uint8(e.Button),
 			gesture.Point{X: ps.pos.X, Y: ps.pos.Y}, e.Time)
-		prevented := ps.noMouse
 		if !ps.noMouse {
 			st := fire(t, evMouseDown, target, t.mouseEvent(ps, e.Button, ps.clickCount), true)
 			prevented = st.defaultPrevented()
@@ -425,6 +427,9 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 			// Elsewhere it may select static text (textsel.go).
 			t.selPress(ps, target)
 		}
+	}
+	if e.Button == platform.ButtonMiddle {
+		ps.middlePress(t, target, prevented)
 	}
 	if e.Button != platform.ButtonPrimary || ps.pressing {
 		return
@@ -449,6 +454,7 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 	// side: the release of the back or forward button that nothing took
 	// so far, which the window's default may use (windowdefault.go).
 	side := MouseButton(e.Button) == ps.side && ps.side != MouseButtonNone && !ps.sideTaken && !ps.panned
+	prevented := ps.noMouse
 	switch {
 	case ps.panned:
 		// Cancelled by a touch pan: the release only ends the gestures.
@@ -462,6 +468,7 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 		if !st.stopped {
 			dispatchWith(t, evPointerUp, target, pe, true, true, st)
 		}
+		prevented = prevented || st.defaultPrevented()
 		side = side && !st.stopped && !st.defaultPrevented()
 		t.flushDiscrete()
 	default:
@@ -470,6 +477,7 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 	}
 	if ps.primary && !ps.noMouse && !ps.panned {
 		st := fire(t, evMouseUp, target, t.mouseEvent(ps, e.Button, ps.clickCount), true)
+		prevented = prevented || st.defaultPrevented()
 		side = side && !st.isStopped() && !st.defaultPrevented()
 		t.flushDiscrete()
 	}
@@ -478,6 +486,9 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 	}
 	if side {
 		t.inputUsed = t.unhandledButtons.run(t, MouseButton(e.Button))
+	}
+	if e.Button == platform.ButtonMiddle {
+		ps.middleRelease(t, target, prevented)
 	}
 	ctxClick := false
 	if e.Button == platform.ButtonPrimary && ps.pressing {
@@ -623,8 +634,10 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 			}
 			rs = append(rs, r)
 		}
-		if m&clickMask != 0 || el.box.kind == style.KindButton || el.box.kind == style.KindLabel {
-			// Buttons and labels have activation behavior (form.go).
+		if m&clickMask != 0 || el.box.kind == style.KindButton || el.box.kind == style.KindLabel ||
+			isLink(el) && t.tabLink(el, ps.mods) != nil {
+			// Buttons and labels have activation behavior (form.go), and
+			// links in a browser (newtab.go).
 			tap = true
 		}
 	}
@@ -1080,6 +1093,7 @@ func (e *MouseEvent) prepare(t *Tree, st *eventState, cur *Element) {
 	l := t.eventPoint(cur, gfx.Point{X: e.X, Y: e.Y})
 	e.st, e.LocalX, e.LocalY = st, l.X, l.Y
 	st.flavor = t.flavor
+	st.onLink = st.tab != nil && st.tab == cur
 }
 
 func (e *PointerEvent) prepare(t *Tree, st *eventState, cur *Element) {

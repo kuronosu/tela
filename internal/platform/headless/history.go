@@ -115,6 +115,11 @@ func (h *History) SetBase(base string) {
 	h.base = base
 }
 
+// Open records the address in Backend.Opened, as it is given.
+func (h *History) Open(address string, _ platform.Modifiers) error {
+	return desktop{h.b}.open(OpenRequest{Target: address})
+}
+
 // Href: see platform.History.
 func (h *History) Href(location string) string {
 	platform.CheckLocation("Href", location)

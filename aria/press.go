@@ -347,6 +347,13 @@ func (p *presser) onPointerDown(e tela.PointerEvent) {
 		e.StopPropagation() // another pointer or a key is already pressing
 		return
 	}
+	if core.PressOpensTab(p.ref, e) {
+		// The browser's, which opens the link somewhere else.
+		if !p.c.AllowTextSelectionOnPress {
+			core.NoTextSelection(e)
+		}
+		return
+	}
 	in := pointerInput(e)
 	st.pressed, st.overTarget, st.tracking, st.expectClick = true, true, true, false
 	st.kind, st.pointerID = in.kind, e.PointerID
@@ -475,6 +482,9 @@ func (p *presser) cancel(in input) {
 func (p *presser) onClick(e tela.MouseEvent) {
 	if e.Button != tela.MouseButtonLeft {
 		return
+	}
+	if core.OpensTab(e) && !p.c.Disabled {
+		return // onPointerDown left the press alone
 	}
 	st := p.st
 	// A press owns the activation: a Button does not submit its Form, a

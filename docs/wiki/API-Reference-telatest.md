@@ -1812,7 +1812,7 @@ Now returns the app's clock: the time since the window was created, as moved by 
 func (a *App) OpenedURLs() []string
 ```
 
-OpenedURLs returns the URLs the app opened in the system's application, oldest first, after settling the app: what tela.OpenURL was asked for (a link's destination, mail, a web page), and what a library that opens the browser does by it, such as package oauth's default sign-in, which sends the user to the authorization URL. The headless desktop records them instead of starting anything; paths opened with tela.OpenPath are not URLs and are left out. A URL the test has handled stays in the list.
+OpenedURLs returns the URLs the app opened in the system's application, oldest first, after settling the app: what tela.OpenURL was asked for (a link's destination, mail, a web page), and what a library that opens the browser does by it, such as package oauth's default sign-in, which sends the user to the authorization URL. The headless desktop records them instead of starting anything; paths opened with tela.OpenPath are not URLs and are left out. In an app with an address ([`URL`](#func-url)) they include the Href of a link clicked with [`Modifiers`](#func-modifiers) that make a browser open another tab (Control, Shift; Command on macOS). A URL the test has handled stays in the list.
 
 ```go
 app.Click(telatest.ByRole("button", "Sign in"))
