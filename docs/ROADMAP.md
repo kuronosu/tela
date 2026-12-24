@@ -19,7 +19,7 @@
 
 - [ ] Create the tag, `git tag -a v0.14.17 -m "Phase 35: Web"`, on the commit that closes that version, or move `Unreleased` into it first
 - [ ] Review the ADRs marked "proposed" in the [index](adr/README.md) (342, 345 and most of 351 to 376), and the shape of 341, 344 and 350
-- [ ] Decide: whether CI runs the browser tests (no job does), fetches the codecs' test vectors and checks the site on work branches; the tests that are skipped
+- [ ] Decide on the tests that are skipped, and look at the first runs of the two new CI jobs, `test-browser` and `codec-vectors` (ADR-386), which have run on this machine only
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
 
@@ -111,7 +111,7 @@ Not planned; the owner can reopen any of them.
 `https://telaui.dev` shows the docs of the latest release tag. Only tags deploy it: a release tag `v*`, or `site-YYYY-MM-DD` for a change to the site between releases.
 
 - [ ] Before a release: the comparison table (`site/src/data/compare.json`, of 2026-12-24) checked again against `compare-sources.md`. Wails' FluidUI (a UI in Go drawn on the GPU, experimental since v3.2.0) is the one to watch
-- [ ] Decide when the GitHub wiki retires (until then both are published from `docs/wiki`). The reference pages still say "start at the wiki home", and on the site their contents list "Overview" twice (Starlight's page top and the package overview)
+- [ ] With the next release: replace the pages of the GitHub wiki by one that points to `https://telaui.dev/docs/` (ADR-386)
 
 ## Road to v1.0
 

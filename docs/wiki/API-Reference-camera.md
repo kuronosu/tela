@@ -6,7 +6,7 @@
 import "github.com/kuronosu/tela/camera"
 ```
 
-This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/camera). For guides and examples, start at the [wiki home](Home).
+This page is generated from the doc comments of the package; the same text is on [pkg.go.dev](https://pkg.go.dev/github.com/kuronosu/tela/camera). For guides and examples, start at the [guides](Home).
 
 ## Index
 

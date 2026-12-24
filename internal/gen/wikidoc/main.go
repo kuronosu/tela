@@ -1,6 +1,6 @@
-// Command wikidoc generates the API reference pages of the GitHub wiki
+// Command wikidoc generates the API reference pages of the documentation
 // (docs/wiki/API-Reference-<pkg>.md) from the doc comments of Tela's
-// public packages, so the wiki never drifts from pkg.go.dev.
+// public packages, so they never drift from pkg.go.dev.
 //
 // For every exported constant, variable, type, function and method it
 // writes the declaration in a Go code block followed by its doc comment

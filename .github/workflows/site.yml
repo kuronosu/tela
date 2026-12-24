@@ -1,6 +1,6 @@
 name: Site
 
-# The website at https://telaui.dev (ADR-206, ADR-229). Pushes to main and
+# The website at https://telaui.dev (ADR-206, ADR-229). Pushes to any branch and
 # pull requests that touch the site or the docs build it as a check; only
 # tags deploy it, so the site never shows docs of an untagged version:
 #   - a release tag (v*) deploys the whole site from that tag (site code,
@@ -12,7 +12,7 @@ name: Site
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     paths:
       - "site/**"
       - "docs/wiki/**"

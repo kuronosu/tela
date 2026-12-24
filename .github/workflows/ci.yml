@@ -136,6 +136,69 @@ jobs:
             **/*_diff.png
           if-no-files-found: ignore
 
+  codec-vectors:
+    name: test vectors of the codecs
+    # The decoders against the reference files of libvpx, libaom and RFC 8251
+    # (ADR-338, ADR-341). They are not in the repository, some 140 MB: the
+    # tests skip without them, and say how to fetch them.
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - id: vectors
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/tela
+          key: codec-vectors-${{ hashFiles('video/*/vectors_test.go', 'internal/audio/opus/vectors_test.go') }}
+      - name: Fetch them
+        if: steps.vectors.outputs.cache-hit != 'true'
+        env:
+          CGO_ENABLED: "0"
+        # The commands are those that the tests print when they skip, so the
+        # lists of files are in one place.
+        shell: bash # with pipefail
+        run: |
+          go test -v -run '^TestVectors$' ./video/... ./internal/audio/opus | sed -n 's/^        \t//p' > "$RUNNER_TEMP/fetch.sh"
+          bash -euo pipefail "$RUNNER_TEMP/fetch.sh"
+      - name: go test
+        env:
+          CGO_ENABLED: "0"
+        shell: bash # with pipefail
+        run: |
+          go test -v -run '^TestVectors$' ./video/... ./internal/audio/opus | tee "$RUNNER_TEMP/vectors.log"
+          if grep -q -- '--- SKIP' "$RUNNER_TEMP/vectors.log"; then echo "a test skipped: files are missing"; exit 1; fi
+
+  test-browser:
+    name: test (Chromium)
+    # What only a browser can check (ADR-350 to ADR-376): the platform layer,
+    # sound, images and video through its APIs, the camera with a made-up one,
+    # and the sites that tela build -web writes. The runner has no GPU, so the
+    # tests that draw with WebGPU stay for a machine that has one.
+    if: github.event_name != 'push' || !startsWith(github.ref, 'refs/heads/') || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+      TELA_CHROMIUM_BIN: google-chrome # the runner's
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: go test (in the browser)
+        env:
+          TELA_LIVE: "1"
+        run: go test -p 1 -timeout 20m -run '^TestLive' -skip 'GPU|CanvasLost|LiveCost' ./internal/platform/web ./internal/audio/device/webaudio ./internal/core ./camera ./internal/video/aac ./internal/video/webcodecs ./internal/webdist ./examples/player
+      - name: go test (sites and servers)
+        if: success() || failure()
+        env:
+          TELA_CHROMIUM: "1"
+        run: go test -timeout 20m -run '^(TestBuildWeb|TestBuildServer|TestDevWebServerInChromium|TestBuildOffline|TestOfflineServer|TestBuildPages|TestFormInChromium|TestLocationInChromium|TestSocketInChromium)$' ./cmd/tela ./web
+
   icons-lucide:
     name: icons/lucide (separate module)
     # icons/lucide has its own go.mod (ADR-102): the root jobs do not build
