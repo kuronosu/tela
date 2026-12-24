@@ -64,7 +64,7 @@ func serverAt(t *testing.T, h http.Handler) {
 }
 
 func collect(ctx context.Context, req tick, max int, opts ...StreamOption) (got []int, err error) {
-	for v, e := range ticks.Call(ctx, req, opts...) {
+	for v, e := range ticks(ctx, req, opts...) {
 		if e != nil {
 			return got, e
 		}
@@ -108,7 +108,7 @@ func TestStreamIsLost(t *testing.T) {
 	} {
 		serverAt(t, h)
 		got, err := []int(nil), error(nil)
-		for v, e := range ticks.Call(t.Context(), tick{}) {
+		for v, e := range ticks(t.Context(), tick{}) {
 			if err = e; e != nil {
 				break
 			}
@@ -225,9 +225,9 @@ func TestServeStops(t *testing.T) {
 	go func() { served <- serve(ctx, l, Handler()) }()
 
 	calling := make(chan error, 1)
-	go func() { _, err := slowQuery.Call(t.Context(), None{}); calling <- err }()
+	go func() { _, err := slowQuery(t.Context(), None{}); calling <- err }()
 	var last error
-	for _, err := range ticks.Call(t.Context(), tick{}) {
+	for _, err := range ticks(t.Context(), tick{}) {
 		if last = err; err == nil {
 			<-slowBegan
 			stop()

@@ -90,20 +90,18 @@ func KeepPreviousData() QueryOption { return func(o *queryOptions) { o.keepsPrev
 // network again, and after an [Invalidates] or an Invalidate. A request that nobody shows any more is
 // cancelled, and its answer is kept for five minutes. A new req shows its own
 // answer; do not change Data, which others show too.
-func UseQuery[Req, Resp any](f *QueryFunc[Req, Resp], req Req, opts ...QueryOption) QueryResult[Resp] {
-	if f == nil {
-		panic("web.UseQuery(nil, ...): pass a function declared with web.Query")
-	}
+func UseQuery[Req, Resp any](f QueryFunc[Req, Resp], req Req, opts ...QueryOption) QueryResult[Resp] {
+	d := f.query()
 	var o queryOptions
 	for _, opt := range opts {
 		opt(&o)
 	}
 	owner := core.CurrentOwner()
-	body, err := f.d.encodeRequest(&req) // perf: once per build; a few hundred nanoseconds
-	e := cacheOf(owner).entry(f.d, body, func(b []byte) (any, error) {
+	body, err := d.encodeRequest(&req) // perf: once per build; a few hundred nanoseconds
+	e := cacheOf(owner).entry(d, body, func(b []byte) (any, error) {
 		var v Resp
 		if err := wire.Unmarshal(b, &v); err != nil {
-			return nil, fmt.Errorf("web: %s: the result cannot be read: %w", f.d.name, err)
+			return nil, fmt.Errorf("web: %s: the result cannot be read: %w", d.name, err)
 		}
 		return v, nil
 	})
@@ -335,17 +333,18 @@ func OnSettled[Req, Resp any](f func(resp Resp, err error, req Req)) MutationOpt
 //
 // When the mutation ends the query is asked for again ([Invalidates]), and its
 // answer takes the place of the change.
-func Optimistic[QReq, QResp, Req any](query *QueryFunc[QReq, QResp], change func(old QResp, q QReq, req Req) QResp) MutationOption {
-	if query == nil || change == nil {
+func Optimistic[QReq, QResp, Req any](query QueryFunc[QReq, QResp], change func(old QResp, q QReq, req Req) QResp) MutationOption {
+	if change == nil {
 		panic("web.Optimistic: pass a function declared with web.Query and the function that changes its answer")
 	}
+	d := query.query()
 	return mutationOption{
 		queries: []AnyQuery{query},
 		req:     reflect.TypeFor[Req](),
 		change: func(c *cache, req any) func(bool) {
-			return c.change(query.d.name, func(e *entry, old any) any {
+			return c.change(d.name, func(e *entry, old any) any {
 				var q QReq
-				if query.d.decodeRequest(e.body, &q) != nil {
+				if d.decodeRequest(e.body, &q) != nil {
 					return old // it was encoded from a QReq
 				}
 				o, _ := old.(QResp)
@@ -364,7 +363,7 @@ type mutationState[Resp any] struct {
 
 // mutation is what a UseMutation call keeps; UI thread.
 type mutation[Req, Resp any] struct {
-	f       *MutationFunc[Req, Resp]
+	d       *decl
 	owner   core.Owner
 	set     tela.Setter[mutationState[Resp]]
 	opts    []mutationOption // the latest build's
@@ -392,16 +391,14 @@ type mutation[Req, Resp any] struct {
 // [Invalidates], [Optimistic] and [Resets] say what it changes of what the app
 // shows, and [OnSettled] what to do when it ends, component or not. [SubmitTo] is
 // for a form that a browser can send without the program.
-func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOption) MutationResult[Req, Resp] {
-	if f == nil {
-		panic("web.UseMutation(nil, ...): pass a function declared with web.Mutation")
-	}
+func UseMutation[Req, Resp any](f MutationFunc[Req, Resp], opts ...MutationOption) MutationResult[Req, Resp] {
+	d := f.mutation()
 	owner := core.CurrentOwner().Main()
 	st, set := tela.UseState(mutationState[Resp]{})
 	m := tela.UseOnce(func() *mutation[Req, Resp] {
-		return &mutation[Req, Resp]{f: f, owner: owner, set: set, at: core.PlaceInTree()}
+		return &mutation[Req, Resp]{d: d, owner: owner, set: set, at: core.PlaceInTree()}
 	})
-	m.f, m.opts = f, m.opts[:0]
+	m.d, m.opts = d, m.opts[:0]
 	for _, o := range opts {
 		o := o.option()
 		what := "web.Optimistic"
@@ -409,10 +406,10 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 			what = "web.OnSettled"
 		}
 		if o.req != nil && o.req != reflect.TypeFor[Req]() {
-			panic(fmt.Sprintf("web.UseMutation(%s): the function of %s takes a %s, and the request of %s is a %s", f.d.name, what, o.req, f.d.name, reflect.TypeFor[Req]()))
+			panic(fmt.Sprintf("web.UseMutation(%s): the function of %s takes a %s, and the request of %s is a %s", d.name, what, o.req, d.name, reflect.TypeFor[Req]()))
 		}
 		if o.resp != nil && o.resp != reflect.TypeFor[Resp]() {
-			panic(fmt.Sprintf("web.UseMutation(%s): the function of %s takes a %s, and the result of %s is a %s", f.d.name, what, o.resp, f.d.name, reflect.TypeFor[Resp]()))
+			panic(fmt.Sprintf("web.UseMutation(%s): the function of %s takes a %s, and the result of %s is a %s", d.name, what, o.resp, d.name, reflect.TypeFor[Resp]()))
 		}
 		m.opts = append(m.opts, o)
 	}
@@ -436,7 +433,7 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
 	m.run++
 	// What the build may change while the goroutine runs.
-	run, f, opts, c := m.run, m.f, append([]mutationOption(nil), m.opts...), cacheOf(m.owner)
+	run, d, opts, c := m.run, m.d, append([]mutationOption(nil), m.opts...), cacheOf(m.owner)
 	var ends []func(bool)
 	for _, o := range opts {
 		if o.change != nil {
@@ -447,8 +444,9 @@ func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
 		s.err, s.pending, s.done = nil, true, false
 		return s
 	})
-	m.owner.Go("a web.UseMutation request to "+f.d.name, func(ctx context.Context) {
-		resp, err := f.Call(ctx, req)
+	m.owner.Go("a web.UseMutation request to "+d.name, func(ctx context.Context) {
+		var resp Resp
+		err := d.call(ctx, &req, &resp, false)
 		m.owner.Post(func() {
 			for _, end := range ends {
 				end(err == nil)

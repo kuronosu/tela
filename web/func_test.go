@@ -156,7 +156,7 @@ func TestCall(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
 		ctx := t.Context()
 		want, _ := answers(ctx, ask{"note", 7})
-		for name, call := range map[string]func(context.Context, ask) (note, error){"Query": queryAnswers.Call, "Mutation": changeAnswers.Call} {
+		for name, call := range map[string]func(context.Context, ask) (note, error){"Query": queryAnswers, "Mutation": changeAnswers} {
 			got, err := call(ctx, ask{"note", 7})
 			if err != nil || !reflect.DeepEqual(got, want) {
 				t.Errorf("%s: %+v, %v", name, got, err)
@@ -168,11 +168,11 @@ func TestCall(t *testing.T) {
 		}
 		// Too long for a URL: a Query goes by POST.
 		long := strings.Repeat("ü", 3000)
-		if _, err := queryAnswers.Call(ctx, ask{What: long}); err != nil {
+		if _, err := queryAnswers(ctx, ask{What: long}); err != nil {
 			t.Error(err)
 		}
 		// A result worth compressing.
-		if got, err := queryAnswers.Call(ctx, ask{"big", 1 << 20}); err != nil || len(got.Title) != 1<<20 {
+		if got, err := queryAnswers(ctx, ask{"big", 1 << 20}); err != nil || len(got.Title) != 1<<20 {
 			t.Errorf("%d bytes, %v", len(got.Title), err)
 		}
 	})
@@ -194,7 +194,7 @@ func TestErrors(t *testing.T) {
 			{"slow", web.TimedOut, web.TimedOut.Error()},
 			{"slow query", web.TimedOut, web.TimedOut.Error()},
 		} {
-			for name, call := range map[string]func(context.Context, ask) (note, error){"Query": queryAnswers.Call, "Mutation": changeAnswers.Call} {
+			for name, call := range map[string]func(context.Context, ask) (note, error){"Query": queryAnswers, "Mutation": changeAnswers} {
 				logs()
 				_, err := call(t.Context(), ask{What: c.what})
 				var e *web.Error
@@ -226,15 +226,15 @@ func TestCancel(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
 		ctx, cancel := context.WithCancel(t.Context())
 		time.AfterFunc(20*time.Millisecond, cancel)
-		if _, err := queryAnswers.Call(ctx, ask{What: "slow"}); err != context.Canceled {
+		if _, err := queryAnswers(ctx, ask{What: "slow"}); err != context.Canceled {
 			t.Errorf("cancelled: %v", err)
 		}
-		if _, err := queryAnswers.Call(ctx, ask{}); err != context.Canceled {
+		if _, err := queryAnswers(ctx, ask{}); err != context.Canceled {
 			t.Errorf("with a dead context: %v", err)
 		}
 		ctx, cancel = context.WithTimeout(t.Context(), 20*time.Millisecond)
 		defer cancel()
-		if _, err := queryAnswers.Call(ctx, ask{What: "slow"}); err != context.DeadlineExceeded {
+		if _, err := queryAnswers(ctx, ask{What: "slow"}); err != context.DeadlineExceeded {
 			t.Errorf("the caller's deadline: %v", err)
 		}
 	})
@@ -242,7 +242,7 @@ func TestCancel(t *testing.T) {
 
 func TestTooLarge(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
-		_, err := changeAnswers.Call(t.Context(), ask{What: strings.Repeat("a", 2000)})
+		_, err := changeAnswers(t.Context(), ask{What: strings.Repeat("a", 2000)})
 		if !errors.Is(err, web.TooLarge) || !strings.Contains(err.Error(), "web.MaxRequest") {
 			t.Errorf("%v", err)
 		}
@@ -252,7 +252,7 @@ func TestTooLarge(t *testing.T) {
 func TestStream(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
 		listenTo := func(ctx context.Context, a ask, stop int, got func(n int)) (n int, last *int, err error) {
-			for v, e := range countTo.Call(ctx, a) {
+			for v, e := range countTo(ctx, a) {
 				if e != nil {
 					return n, last, e
 				}
@@ -329,14 +329,14 @@ func TestStreamPanicInTheLoop(t *testing.T) {
 				t.Errorf("recovered %v", v)
 			}
 		}()
-		for range countTo.Call(t.Context(), ask{"", 3}) {
+		for range countTo(t.Context(), ask{"", 3}) {
 			panic("mine")
 		}
 	})
 }
 
 func TestNobodyAnswers(t *testing.T) {
-	_, err := noHandler.Call(t.Context(), web.None{})
+	_, err := noHandler(t.Context(), web.None{})
 	if !errors.Is(err, web.Unimplemented) {
 		t.Fatal(err)
 	}
@@ -345,7 +345,7 @@ func TestNobodyAnswers(t *testing.T) {
 			t.Errorf("%q does not name %s", err, s)
 		}
 	}
-	for _, err := range noHandlerStream.Call(t.Context(), web.None{}) {
+	for _, err := range noHandlerStream(t.Context(), web.None{}) {
 		if !errors.Is(err, web.Unimplemented) {
 			t.Error(err)
 		}
@@ -363,9 +363,9 @@ func init() {
 		_, err := web.Fetch(ctx, u)
 		return "", err
 	})
-	forwards.Handle(func(ctx context.Context, a ask) (note, error) { return queryAnswers.Call(ctx, a) })
+	forwards.Handle(func(ctx context.Context, a ask) (note, error) { return queryAnswers(ctx, a) })
 	listensTo.Handle(func(ctx context.Context, _ string) (int, error) {
-		for _, err := range countTo.Call(ctx, ask{}) {
+		for _, err := range countTo(ctx, ask{}) {
 			if err != nil {
 				return 0, fmt.Errorf("counting: %w", err)
 			}
@@ -427,7 +427,7 @@ func TestFieldsThatDoNotCross(t *testing.T) {
 	draftNotes := web.Query[draft, draft](fmt.Sprint("test.draft", draftRuns)) // it is said once
 	draftNotes.Handle(func(_ context.Context, d draft) (draft, error) { return draft{d.Title + "!", 5}, nil })
 	logs()
-	got, err := draftNotes.Call(t.Context(), draft{Title: "a", secret: 1})
+	got, err := draftNotes(t.Context(), draft{Title: "a", secret: 1})
 	if err != nil || got != (draft{Title: "a!"}) {
 		t.Errorf("%+v, %v", got, err)
 	}
@@ -538,17 +538,17 @@ var guardedForgets = web.Query[string, string]("guarded.forgets")
 
 func TestUse(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
-		if s, err := guardedTrail.Call(t.Context(), "!"); s != "12!" || err != nil {
+		if s, err := guardedTrail(t.Context(), "!"); s != "12!" || err != nil {
 			t.Errorf("%q, %v", s, err)
 		}
-		if _, err := guardedSecret.Call(t.Context(), ""); !errors.Is(err, web.Unauthorized) || err.Error() != "sign in to call guarded.secret" {
+		if _, err := guardedSecret(t.Context(), ""); !errors.Is(err, web.Unauthorized) || err.Error() != "sign in to call guarded.secret" {
 			t.Error(err)
 		}
-		if _, err := guardedDrops.Call(t.Context(), ""); !errors.Is(err, web.NotFound) {
+		if _, err := guardedDrops(t.Context(), ""); !errors.Is(err, web.NotFound) {
 			t.Error(err)
 		}
 		logs()
-		if _, err := guardedForgets.Call(t.Context(), ""); !errors.Is(err, web.Internal) || !strings.Contains(logs(), "without calling next") {
+		if _, err := guardedForgets(t.Context(), ""); !errors.Is(err, web.Internal) || !strings.Contains(logs(), "without calling next") {
 			t.Error(err)
 		}
 	})
@@ -579,7 +579,7 @@ func TestSetServer(t *testing.T) {
 	// Another program answers: say so.
 	other := httptest.NewServer(web.Handler(web.BasePath("/app/")))
 	defer other.Close()
-	call := func() error { _, err := queryAnswers.Call(t.Context(), ask{}); return err }
+	call := func() error { _, err := queryAnswers(t.Context(), ask{}); return err }
 	web.SetServer(other.URL + "/app") // without the last slash
 	if err := call(); err != nil {
 		t.Error(err)

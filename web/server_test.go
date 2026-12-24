@@ -509,17 +509,17 @@ func TestHandlerMistakes(t *testing.T) {
 
 func TestSessions(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
-		if who, err := whoAmI.Call(t.Context(), web.None{}); who != "nobody" || err != nil {
+		if who, err := whoAmI(t.Context(), web.None{}); who != "nobody" || err != nil {
 			t.Errorf("%q, %v", who, err)
 		}
 		// No app keeps the cookies of a call in process outside of one: TestAppsAreApart.
-		if _, err := signIn.Call(t.Context(), "Ana"); err != nil {
+		if _, err := signIn(t.Context(), "Ana"); err != nil {
 			t.Error(err)
 		}
-		if _, err := signOut.Call(t.Context(), web.None{}); err != nil { // the HTTP client keeps them
+		if _, err := signOut(t.Context(), web.None{}); err != nil { // the HTTP client keeps them
 			t.Error(err)
 		}
-		if who, err := whoAmI.Call(t.Context(), web.None{}); who != "nobody" || err != nil {
+		if who, err := whoAmI(t.Context(), web.None{}); who != "nobody" || err != nil {
 			t.Errorf("signed out: %q, %v", who, err)
 		}
 	})
@@ -707,16 +707,16 @@ func TestClientCookies(t *testing.T) {
 	}
 	defer web.SetServer("")
 	ctx := t.Context()
-	if _, err := setPlain.Call(ctx, "one"); err != nil {
+	if _, err := setPlain(ctx, "one"); err != nil {
 		t.Fatal(err)
 	}
-	if old, err := setPlain.Call(ctx, "two"); old != "one" || err != nil {
+	if old, err := setPlain(ctx, "two"); old != "one" || err != nil {
 		t.Errorf("%q, %v", old, err)
 	}
-	if _, err := signIn.Call(ctx, "Ana"); err != nil {
+	if _, err := signIn(ctx, "Ana"); err != nil {
 		t.Fatal(err)
 	}
-	if who, err := whoAmI.Call(ctx, web.None{}); who != "Ana" || err != nil {
+	if who, err := whoAmI(ctx, web.None{}); who != "Ana" || err != nil {
 		t.Errorf("%q, %v", who, err)
 	}
 
@@ -743,7 +743,7 @@ func TestClientCookies(t *testing.T) {
 	}
 
 	// The default client is the process's: leave no session in it.
-	if _, err := signOut.Call(ctx, web.None{}); err != nil {
+	if _, err := signOut(ctx, web.None{}); err != nil {
 		t.Error(err)
 	}
 
@@ -754,7 +754,7 @@ func TestClientCookies(t *testing.T) {
 	if err := web.SetServer(s.URL, web.HTTPClient(&http.Client{Jar: jar})); err != nil {
 		t.Fatal(err)
 	}
-	if old, err := setPlain.Call(ctx, "x"); old != "kept" || err != nil {
+	if old, err := setPlain(ctx, "x"); old != "kept" || err != nil {
 		t.Errorf("%q, %v", old, err)
 	}
 }
@@ -769,8 +769,8 @@ var (
 )
 
 func init() {
-	nearSignIn.Handle(func(ctx context.Context, who string) (none, error) { return farSignIn.Call(ctx, who) })
-	nearMe.Handle(func(ctx context.Context, _ none) (string, error) { return farMe.Call(ctx, none{}) })
+	nearSignIn.Handle(func(ctx context.Context, who string) (none, error) { return farSignIn(ctx, who) })
+	nearMe.Handle(func(ctx context.Context, _ none) (string, error) { return farMe(ctx, none{}) })
 	nearFile.Handle(func(ctx context.Context, _ none) (string, error) {
 		resp, err := web.Fetch(ctx, "/file")
 		if err != nil {
@@ -870,7 +870,7 @@ func TestRetries(t *testing.T) {
 		{404, 1, web.Unimplemented, web.Unimplemented},
 		{429, 1, web.TooMany, web.TooMany},
 	} {
-		for name, call := range map[string]func(context.Context, ask) (note, error){"query": queryAnswers.Call, "change": changeAnswers.Call} {
+		for name, call := range map[string]func(context.Context, ask) (note, error){"query": queryAnswers, "change": changeAnswers} {
 			s := httptest.NewServer(flaky(web.Handler(), c.status, c.times))
 			web.SetServer(s.URL)
 			_, err := call(t.Context(), ask{})
@@ -888,7 +888,7 @@ func TestRetries(t *testing.T) {
 	s := httptest.NewServer(http.RedirectHandler("https://elsewhere.example/", http.StatusMovedPermanently))
 	defer s.Close()
 	web.SetServer(s.URL)
-	if _, err := changeAnswers.Call(t.Context(), ask{}); err == nil || !strings.Contains(err.Error(), "https://elsewhere.example/") {
+	if _, err := changeAnswers(t.Context(), ask{}); err == nil || !strings.Contains(err.Error(), "https://elsewhere.example/") {
 		t.Error(err)
 	}
 }

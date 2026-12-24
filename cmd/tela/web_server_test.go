@@ -71,7 +71,7 @@ func home() tela.Node {
 		fmt.Printf("ui v1: posts=%v pending=%v text=%q n=%d\n", posts.Data, posts.IsPending, text, n)
 	}
 	tela.UseGo(func(ctx context.Context) {
-		_ = Live.Call(ctx, web.None{}, func(ctx context.Context, c *web.Conn[int, string]) error {
+		_ = Live(ctx, web.None{}, func(ctx context.Context, c *web.Conn[int, string]) error {
 			if err := c.Send(20); err != nil {
 				return err
 			}
@@ -454,7 +454,7 @@ func TestDevServerSockets(t *testing.T) {
 	defer web.SetServer("")
 
 	runs, starts := 0, make(chan struct{})
-	err := devEcho.Call(t.Context(), web.None{}, func(_ context.Context, c *web.Conn[int, int]) error {
+	err := devEcho(t.Context(), web.None{}, func(_ context.Context, c *web.Conn[int, int]) error {
 		runs++
 		if err := c.Send(runs); err != nil {
 			return err
@@ -481,7 +481,7 @@ func TestDevServerSockets(t *testing.T) {
 
 	// There is no server.
 	set(nil, ready)
-	if err := devEcho.Call(t.Context(), web.None{}, func(context.Context, *web.Conn[int, int]) error { return nil }); !errors.Is(err, web.Unavailable) {
+	if err := devEcho(t.Context(), web.None{}, func(context.Context, *web.Conn[int, int]) error { return nil }); !errors.Is(err, web.Unavailable) {
 		t.Errorf("without a server: %v", err)
 	}
 }

@@ -387,6 +387,36 @@ func launchForwarded(p *pass, n ast.Node, m *Migration) {
 	}
 }
 
+// webFuncCall is the migration of the method Call of the declared functions of
+// package web, which are funcs themselves now: ListNotes.Call(ctx, req) and the
+// method value ListNotes.Call lose the .Call, and the type *web.QueryFunc its
+// star.
+func webFuncCall(p *pass, n ast.Node, m *Migration) {
+	isFunc := func(t types.Type) bool {
+		for _, name := range []string{"QueryFunc", "MutationFunc", "StreamFunc", "SocketFunc"} {
+			if p.isTelaType(t, "web", name) {
+				return !p.hasMember(t, "Call")
+			}
+		}
+		return false
+	}
+	switch n := n.(type) {
+	case *ast.SelectorExpr:
+		if n.Sel.Name != "Call" || !isFunc(p.info.TypeOf(n.X)) {
+			return
+		}
+		if p.info.Types[n.X].IsType() { // (*web.QueryFunc[Req, Resp]).Call
+			p.reportMigration(m, n.Sel.Pos(), m.message(""), nil)
+			return
+		}
+		p.reportMigration(m, n.Sel.Pos(), m.message(""), p.replaceEdit(n.X.End(), n.Sel.End(), "", ""))
+	case *ast.StarExpr:
+		if tv := p.info.Types[n.X]; tv.IsType() && isFunc(tv.Type) {
+			p.reportMigration(m, n.Pos(), m.message(""), p.replaceEdit(n.Pos(), n.X.Pos(), "", ""))
+		}
+	}
+}
+
 // needsParens reports whether a comparison written where a selector was,
 // inside parent, needs parentheses.
 func needsParens(parent ast.Node) bool {

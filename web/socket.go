@@ -56,7 +56,39 @@ const lingering = 5 * time.Second
 
 // SocketFunc is a function of the server that talks with its caller, declared
 // with [Socket].
-type SocketFunc[Req, In, Out any] struct{ d *decl }
+//
+// A call opens the socket, runs fn with it, and closes it when fn returns. Do it
+// on a goroutine:
+//
+//	tela.UseGo(func(ctx context.Context) {
+//	    err := Live(ctx, id, func(ctx context.Context, c *web.Conn[Move, Event]) error {
+//	        go sendMoves(ctx, c)
+//	        for {
+//	            e, err := c.Receive()
+//	            if err != nil {
+//	                return err
+//	            }
+//	            show(e)
+//	        }
+//	    }, web.Reconnect(nil))
+//	    ...
+//	}, id)
+//
+// It returns what fn returns, but when the socket ended before fn did, why it
+// ended: nil when the handler returned nil, the error of the handler or of its
+// middleware, or an [Unavailable] one when the connection was lost. The ctx of fn
+// ends with the socket. An error from before the handler, such as [Unauthorized]
+// of a middleware, comes without a run of fn.
+//
+// With [Reconnect] fn runs again, from its start, after a lost connection: it
+// sends again what the server must know. Where a call goes is what
+// [QueryFunc] says.
+//
+// A handler of the screen, such as h.OnPointerMove, does not send: it leaves the
+// value for sendMoves in a channel with room for one, in place of the one that
+// is there. When the network is slower than the pointer, the old ones are the
+// ones that do not go. The example does it.
+type SocketFunc[Req, In, Out any] func(ctx context.Context, req Req, fn func(ctx context.Context, c *Conn[In, Out]) error, opts ...StreamOption) error
 
 // Socket declares a function that sends and receives for as long as it is open:
 // the cursors of a shared document, a game, a chat. Req opens it, In is what the
@@ -70,14 +102,33 @@ type SocketFunc[Req, In, Out any] struct{ d *decl }
 //
 // [MaxRequest] is the size of one message of the client. The request goes in the
 // URL and has room for about 3 KB.
-func Socket[Req, In, Out any](name string, opts ...FuncOption) *SocketFunc[Req, In, Out] {
+func Socket[Req, In, Out any](name string, opts ...FuncOption) SocketFunc[Req, In, Out] {
 	d := declare(kindSocket, name, reflect.TypeFor[Req](), reflect.TypeFor[Out](), opts)
 	if core.DevNow() {
 		if err := wire.Check(reflect.TypeFor[In]()); err != nil {
 			panic(fmt.Sprintf("web.Socket(%q): the message of the client cannot cross to a server: %v", name, err))
 		}
 	}
-	return &SocketFunc[Req, In, Out]{d}
+	return socketFunc[Req, In, Out](d)
+}
+
+func socketFunc[Req, In, Out any](d *decl) SocketFunc[Req, In, Out] {
+	return declares(SocketFunc[Req, In, Out](func(ctx context.Context, req Req, fn func(ctx context.Context, c *Conn[In, Out]) error, opts ...StreamOption) error {
+		if d.tells(ctx) {
+			return nil
+		}
+		if fn == nil {
+			panic("web: " + d.name + " takes the function that uses the socket, a func(ctx context.Context, c *web.Conn[In, Out]) error")
+		}
+		return d.converse(ctx, &req, opts, func(ctx context.Context, s *socket) error { return fn(ctx, &Conn[In, Out]{s}) })
+	}))
+}
+
+func (f SocketFunc[Req, In, Out]) socket() *decl {
+	return declOf(kindSocket, reflect.ValueOf(f), func(ctx context.Context) {
+		var req Req
+		_ = f(ctx, req, nil)
+	})
 }
 
 // Conn is one side of an open [Socket]: it sends values of type S and receives
@@ -86,9 +137,9 @@ func Socket[Req, In, Out any](name string, opts ...FuncOption) *SocketFunc[Req, 
 type Conn[S, R any] struct{ s *socket }
 
 // Send sends v. It waits while the network does not take more, so call it on a
-// goroutine, as [QueryFunc.Call]: a browser's program panics, in dev mode, for one
+// goroutine, as [QueryFunc]: a browser's program panics, in dev mode, for one
 // in a handler of the screen, which leaves the value for a goroutine that sends
-// (see [SocketFunc.Call]).
+// (see [SocketFunc]).
 //
 // An error is the end of the socket, as in Receive, but for a value that cannot
 // be sent: one that is over [MaxRequest] ([TooLarge]), for one.
@@ -131,7 +182,7 @@ func (c *Conn[S, R]) Receive() (v R, err error) {
 }
 
 // Handle gives the function its handler, where [QueryFunc.Handle] says. The
-// socket is open until h returns, and what h returns is what the client's Call
+// socket is open until h returns, and what h returns is what the client's call
 // does: nil, or an error as in any other handler. ctx ends when the client left,
 // or its network did, which the server notices in less than a minute.
 //
@@ -161,55 +212,19 @@ func (c *Conn[S, R]) Receive() (v R, err error) {
 // The middleware of [Use] runs before the socket opens, and h after: a cookie is
 // set in the first, or by another function. Who was let in stays until h returns,
 // also when their session ends.
-func (f *SocketFunc[Req, In, Out]) Handle(h func(ctx context.Context, req Req, c *Conn[Out, In]) error) {
-	f.d.handle(sockets(f.d, h))
-}
-
-// Call opens the socket, runs fn with it, and closes it when fn returns. Use it
-// on a goroutine:
-//
-//	tela.UseGo(func(ctx context.Context) {
-//	    err := Live.Call(ctx, id, func(ctx context.Context, c *web.Conn[Move, Event]) error {
-//	        go sendMoves(ctx, c)
-//	        for {
-//	            e, err := c.Receive()
-//	            if err != nil {
-//	                return err
-//	            }
-//	            show(e)
-//	        }
-//	    }, web.Reconnect(nil))
-//	    ...
-//	}, id)
-//
-// It returns what fn returns, but when the socket ended before fn did, why it
-// ended: nil when the handler returned nil, the error of the handler or of its
-// middleware, or an [Unavailable] one when the connection was lost. The ctx of fn
-// ends with the socket. An error from before the handler, such as [Unauthorized]
-// of a middleware, comes without a run of fn.
-//
-// With [Reconnect] fn runs again, from its start, after a lost connection: it
-// sends again what the server must know. Where a call goes is what
-// [QueryFunc.Call] says.
-//
-// A handler of the screen, such as h.OnPointerMove, does not send: it leaves the
-// value for sendMoves in a channel with room for one, in place of the one that
-// is there. When the network is slower than the pointer, the old ones are the
-// ones that do not go. The example does it.
-func (f *SocketFunc[Req, In, Out]) Call(ctx context.Context, req Req, fn func(ctx context.Context, c *Conn[In, Out]) error, opts ...StreamOption) error {
-	if fn == nil {
-		panic("web: " + f.d.name + ": Call takes the function that uses the socket, a func(ctx context.Context, c *web.Conn[In, Out]) error")
-	}
-	return f.d.converse(ctx, &req, opts, func(ctx context.Context, s *socket) error { return fn(ctx, &Conn[In, Out]{s}) })
+func (f SocketFunc[Req, In, Out]) Handle(h func(ctx context.Context, req Req, c *Conn[Out, In]) error) {
+	d := f.socket()
+	d.handle(sockets(d, h))
 }
 
 // Fake returns the server's side of the function for [WithFakes].
-func (f *SocketFunc[Req, In, Out]) Fake(h func(ctx context.Context, req Req, c *Conn[Out, In]) error) Fake {
-	return Fake{f.d.name, sockets(f.d, h)}
+func (f SocketFunc[Req, In, Out]) Fake(h func(ctx context.Context, req Req, c *Conn[Out, In]) error) Fake {
+	d := f.socket()
+	return Fake{d.name, sockets(d, h)}
 }
 
 // Name returns the name the function was declared with.
-func (f *SocketFunc[Req, In, Out]) Name() string { return f.d.name }
+func (f SocketFunc[Req, In, Out]) Name() string { return f.socket().name }
 
 func sockets[Req, In, Out any](d *decl, h func(context.Context, Req, *Conn[Out, In]) error) runner {
 	if h == nil {

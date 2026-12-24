@@ -171,7 +171,7 @@ func TestSocket(t *testing.T) {
 	quietLog(t)
 	everywhere(t, func(t *testing.T, ctx context.Context) {
 		// Both ways, in order, from two goroutines at once.
-		err := talk.Call(ctx, hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
+		err := talk(ctx, hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
 			const n = 2000
 			sent := make(chan error, 1)
 			go func() {
@@ -193,7 +193,7 @@ func TestSocket(t *testing.T) {
 		is(t, "echo", err, nil)
 
 		// A message of the limit goes, and a larger one does not and ends nothing.
-		err = talk.Call(ctx, hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
+		err = talk(ctx, hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
 			full := said{Text: strings.Repeat("a", 1<<20-len(`{"Text":"","N":0}`))}
 			if err := c.Send(said{Text: full.Text + "a"}); !errors.Is(err, TooLarge) || !strings.Contains(err.Error(), "a message of sockettest.talk is over its limit of 1048576 bytes") {
 				t.Errorf("one byte too many: %v", err)
@@ -210,7 +210,7 @@ func TestSocket(t *testing.T) {
 		is(t, "1 MB", err, nil)
 
 		// What the server sends has no limit.
-		err = talk.Call(ctx, hello{"big", 500_000}, func(ctx context.Context, c *Conn[said, said]) error {
+		err = talk(ctx, hello{"big", 500_000}, func(ctx context.Context, c *Conn[said, said]) error {
 			m, err := c.Receive()
 			if m.Text != strings.Repeat("é+=[{", 500_000) {
 				t.Errorf("a big one came with %d bytes", len(m.Text))
@@ -223,7 +223,7 @@ func TestSocket(t *testing.T) {
 		// returns nil whatever way f says it.
 		for _, returns := range []func(err error) error{func(err error) error { return err }, func(error) error { return nil }} {
 			got := 0
-			err = talk.Call(ctx, hello{"count", 1000}, func(ctx context.Context, c *Conn[said, said]) error {
+			err = talk(ctx, hello{"count", 1000}, func(ctx context.Context, c *Conn[said, said]) error {
 				for {
 					m, err := c.Receive()
 					if err != nil {
@@ -242,7 +242,7 @@ func TestSocket(t *testing.T) {
 
 			// Its error comes as such, after what it sent.
 			got = 0
-			err = talk.Call(ctx, hello{Do: "fail"}, func(ctx context.Context, c *Conn[said, said]) error {
+			err = talk(ctx, hello{Do: "fail"}, func(ctx context.Context, c *Conn[said, said]) error {
 				for {
 					if _, err := c.Receive(); err != nil {
 						return returns(err)
@@ -254,18 +254,18 @@ func TestSocket(t *testing.T) {
 				t.Errorf("%d messages, %v", got, err)
 			}
 		}
-		err = talk.Call(ctx, hello{Do: "panic"}, func(ctx context.Context, c *Conn[said, said]) error { <-ctx.Done(); return nil })
+		err = talk(ctx, hello{Do: "panic"}, func(ctx context.Context, c *Conn[said, said]) error { <-ctx.Done(); return nil })
 		if !errors.Is(err, Internal) || strings.Contains(err.Error(), "hunter2") {
 			t.Errorf("a panic: %v", err)
 		}
 
 		// The error of f, and f that returns with the handler still there.
 		mine := errors.New("mine")
-		if err := talk.Call(ctx, hello{Do: "wait"}, func(context.Context, *Conn[said, said]) error { return mine }); err != mine {
+		if err := talk(ctx, hello{Do: "wait"}, func(context.Context, *Conn[said, said]) error { return mine }); err != mine {
 			t.Errorf("the error of f: %v", err)
 		}
 		var kept *Conn[said, said]
-		is(t, "f that returns", talk.Call(ctx, hello{Do: "wait"}, func(_ context.Context, c *Conn[said, said]) error { kept = c; return nil }), nil)
+		is(t, "f that returns", talk(ctx, hello{Do: "wait"}, func(_ context.Context, c *Conn[said, said]) error { kept = c; return nil }), nil)
 		if err := kept.Send(said{}); err == nil {
 			t.Error("a socket is used after its function")
 		}
@@ -289,18 +289,18 @@ func TestSocket(t *testing.T) {
 		} {
 			ctx, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
 			begin := time.Now()
-			if err := talk.Call(ctx, hello{Do: do}, f, Reconnect(nil)); !errors.Is(err, context.DeadlineExceeded) || time.Since(begin) > 5*time.Second {
+			if err := talk(ctx, hello{Do: do}, f, Reconnect(nil)); !errors.Is(err, context.DeadlineExceeded) || time.Since(begin) > 5*time.Second {
 				t.Errorf("%s: %v after %v", do, err, time.Since(begin))
 			}
 			cancel()
 		}
 
 		// Requests that cannot be.
-		if err := talk.Call(ctx, hello{Do: strings.Repeat("x", 4000)}, nothing); !errors.Is(err, TooLarge) {
+		if err := talk(ctx, hello{Do: strings.Repeat("x", 4000)}, nothing); !errors.Is(err, TooLarge) {
 			t.Errorf("a large request: %v", err)
 		}
 		none := Socket[int, said, said](fmt.Sprint("sockettest.none", time.Now().UnixNano()))
-		if err := none.Call(ctx, 1, nothing); !errors.Is(err, Unimplemented) {
+		if err := none(ctx, 1, nothing); !errors.Is(err, Unimplemented) {
 			t.Errorf("without a handler: %v", err)
 		}
 		// All handlers end, soon after their clients.
@@ -318,7 +318,7 @@ func nothing(context.Context, *Conn[said, said]) error { return nil }
 // goes on.
 func TestSocketLastMessages(t *testing.T) {
 	everywhere(t, func(t *testing.T, ctx context.Context) {
-		err := talk.Call(ctx, hello{Do: "tell"}, func(_ context.Context, c *Conn[said, said]) error {
+		err := talk(ctx, hello{Do: "tell"}, func(_ context.Context, c *Conn[said, said]) error {
 			for i := range 5 {
 				if err := c.Send(said{N: i}); err != nil {
 					return err
@@ -335,8 +335,8 @@ func TestSocketLastMessages(t *testing.T) {
 func TestSocketOtherTypes(t *testing.T) {
 	quietLog(t)
 	serverAt(t, Handler())
-	old := &SocketFunc[hello, string, string]{talk.d}
-	err := old.Call(t.Context(), hello{Do: "echo"}, func(ctx context.Context, c *Conn[string, string]) error {
+	old := socketFunc[hello, string, string](talk.socket())
+	err := old(t.Context(), hello{Do: "echo"}, func(ctx context.Context, c *Conn[string, string]) error {
 		_ = c.Send("text")
 		<-ctx.Done()
 		return nil
@@ -344,7 +344,7 @@ func TestSocketOtherTypes(t *testing.T) {
 	if !errors.Is(err, Invalid) || !strings.Contains(err.Error(), "a message of sockettest.talk cannot be read") {
 		t.Errorf("the server's side: %v", err)
 	}
-	err = old.Call(t.Context(), hello{Do: "wait"}, func(ctx context.Context, c *Conn[string, string]) error {
+	err = old(t.Context(), hello{Do: "wait"}, func(ctx context.Context, c *Conn[string, string]) error {
 		_, err := c.Receive()
 		if err == nil {
 			t.Error("a said is a string")
@@ -356,7 +356,7 @@ func TestSocketOtherTypes(t *testing.T) {
 	}
 	// A limit that the client does not know.
 	big := &decl{name: talk.Name(), kind: kindSocket, maxRequest: 1 << 30}
-	err = (&SocketFunc[hello, said, said]{big}).Call(t.Context(), hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
+	err = socketFunc[hello, said, said](big)(t.Context(), hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
 		_ = c.Send(said{Text: strings.Repeat("x", 3<<20)})
 		<-ctx.Done()
 		return nil
@@ -378,14 +378,14 @@ func TestSocketMiddleware(t *testing.T) {
 	}
 	defer SetServer("")
 	ran := false
-	err := private.Call(t.Context(), None{}, func(context.Context, *Conn[said, said]) error { ran = true; return nil }, Reconnect(nil))
+	err := private(t.Context(), None{}, func(context.Context, *Conn[said, said]) error { ran = true; return nil }, Reconnect(nil))
 	if e, ok := errors.AsType[*Error](err); !ok || e.Code != Unauthorized || ran {
 		t.Errorf("a stranger: %v, ran %v", err, ran)
 	}
-	if _, err := enter.Call(t.Context(), "Ana"); err != nil {
+	if _, err := enter(t.Context(), "Ana"); err != nil {
 		t.Fatal(err)
 	}
-	err = private.Call(t.Context(), None{}, func(_ context.Context, c *Conn[said, said]) error {
+	err = private(t.Context(), None{}, func(_ context.Context, c *Conn[said, said]) error {
 		m, err := c.Receive()
 		is(t, "who", m.Text, "Ana")
 		time.Sleep(200 * time.Millisecond) // more than the Timeout of the http.Client
@@ -408,15 +408,15 @@ func TestSocketMiddleware(t *testing.T) {
 
 	// In process, the same.
 	SetServer("")
-	if err := private.Call(t.Context(), None{}, nothing); !errors.Is(err, Unauthorized) {
+	if err := private(t.Context(), None{}, nothing); !errors.Is(err, Unauthorized) {
 		t.Errorf("in process: %v", err)
 	}
 	log.Reset()
 	app := telatest.Mount(t, tela.C(func() tela.Node {
 		text, setText := tela.UseState("")
 		tela.UseGo(func(ctx context.Context) {
-			_, _ = enter.Call(ctx, "Ana")
-			err := private.Call(ctx, None{}, func(ctx context.Context, _ *Conn[said, said]) error { <-ctx.Done(); return nil })
+			_, _ = enter(ctx, "Ana")
+			err := private(ctx, None{}, func(ctx context.Context, _ *Conn[said, said]) error { <-ctx.Done(); return nil })
 			setText.Set(fmt.Sprint(errors.Is(err, Internal)))
 		}, tela.Once)
 		return h.P(h.Text(text))
@@ -638,7 +638,7 @@ func inBubble(t *testing.T, h http.Handler, f func(t *testing.T, n *memNet)) {
 func TestSocketVanishes(t *testing.T) {
 	quietLog(t)
 	inBubble(t, Handler(), func(t *testing.T, _ *memNet) {
-		err := talk.Call(t.Context(), hello{Do: "echo"}, func(_ context.Context, c *Conn[said, said]) error {
+		err := talk(t.Context(), hello{Do: "echo"}, func(_ context.Context, c *Conn[said, said]) error {
 			time.Sleep(24 * time.Hour)
 			if err := c.Send(said{N: 1}); err != nil {
 				return err
@@ -677,7 +677,7 @@ func TestSocketVanishes(t *testing.T) {
 	// A handler that does not receive, with a client that left and is there.
 	inBubble(t, Handler(), func(t *testing.T, _ *memNet) {
 		begin := time.Now()
-		err := talk.Call(t.Context(), hello{Do: "deaf"}, func(_ context.Context, c *Conn[said, said]) error {
+		err := talk(t.Context(), hello{Do: "deaf"}, func(_ context.Context, c *Conn[said, said]) error {
 			for {
 				if err := c.Send(said{Text: strings.Repeat("x", 1000)}); err != nil {
 					return err
@@ -707,7 +707,7 @@ func TestSocketVanishes(t *testing.T) {
 			c.Drop()
 		}), func(t *testing.T, _ *memNet) {
 			begin := time.Now()
-			err := talk.Call(t.Context(), hello{}, func(ctx context.Context, c *Conn[said, said]) error {
+			err := talk(t.Context(), hello{}, func(ctx context.Context, c *Conn[said, said]) error {
 				_, err := c.Receive()
 				return err
 			})
@@ -750,7 +750,7 @@ func TestSocketRestart(t *testing.T) {
 	stop := run(l)
 	var dropped []error
 	runs := 0
-	err = talk.Call(t.Context(), hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
+	err = talk(t.Context(), hello{Do: "echo"}, func(ctx context.Context, c *Conn[said, said]) error {
 		runs++
 		if err := c.Send(said{N: runs}); err != nil {
 			return err
@@ -775,7 +775,7 @@ func TestSocketRestart(t *testing.T) {
 	}
 
 	// Nobody is there, and nobody asked to wait.
-	if err := talk.Call(t.Context(), hello{Do: "echo"}, nothing); !errors.Is(err, Unavailable) {
+	if err := talk(t.Context(), hello{Do: "echo"}, nothing); !errors.Is(err, Unavailable) {
 		t.Errorf("without a server: %v", err)
 	}
 }
@@ -789,7 +789,7 @@ func TestSocketMany(t *testing.T) {
 			all.Go(func() {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Duration(i)*time.Millisecond)
 				defer cancel()
-				_ = talk.Call(ctx, hello{Do: []string{"echo", "count", "wait", "tell to none", "send for ever"}[i%5], N: i * 10}, func(ctx context.Context, c *Conn[said, said]) error {
+				_ = talk(ctx, hello{Do: []string{"echo", "count", "wait", "tell to none", "send for ever"}[i%5], N: i * 10}, func(ctx context.Context, c *Conn[said, said]) error {
 					for n := range i {
 						if i%5 == 0 {
 							go c.Send(said{N: n})
@@ -825,7 +825,7 @@ func TestSocketHTTP2(t *testing.T) {
 	if _, err := collect(t.Context(), tick{Events: 1}, 0); err != nil || major.Load() != 2 {
 		t.Errorf("a stream goes over HTTP/%d: %v", major.Load(), err)
 	}
-	err := talk.Call(t.Context(), hello{Do: "echo"}, func(_ context.Context, c *Conn[said, said]) error {
+	err := talk(t.Context(), hello{Do: "echo"}, func(_ context.Context, c *Conn[said, said]) error {
 		_ = c.Send(said{N: 5})
 		m, err := c.Receive()
 		is(t, "the message", m.N, 5)
@@ -845,11 +845,11 @@ func TestSocketNotPassed(t *testing.T) {
 		r.Header.Del("Connection")
 		real.ServeHTTP(w, r)
 	}))
-	if err := talk.Call(t.Context(), hello{}, nothing); !errors.Is(err, Unavailable) || !strings.Contains(err.Error(), "a proxy in front of the server has to pass WebSockets") {
+	if err := talk(t.Context(), hello{}, nothing); !errors.Is(err, Unavailable) || !strings.Contains(err.Error(), "a proxy in front of the server has to pass WebSockets") {
 		t.Error(err)
 	}
 	serverAt(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "<h1>Hello") }))
-	if err := talk.Call(t.Context(), hello{}, nothing); !errors.Is(err, Unimplemented) || !strings.Contains(err.Error(), "does not serve that URL") {
+	if err := talk(t.Context(), hello{}, nothing); !errors.Is(err, Unimplemented) || !strings.Contains(err.Error(), "does not serve that URL") {
 		t.Error(err)
 	}
 }

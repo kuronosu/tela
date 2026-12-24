@@ -23,7 +23,7 @@
 //	}
 //
 // A screen shows it with a hook, [UseQuery] or [UseMutation], and anything else
-// calls it: notes, err := ListNotes.Call(ctx, Filter{}).
+// calls it: notes, err := ListNotes(ctx, Filter{}).
 //
 // # Where a call goes
 //

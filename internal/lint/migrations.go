@@ -70,4 +70,92 @@ func move(a *telatest.App) {
 `,
 		},
 	},
+	{
+		ID:     "web-func-call",
+		Since:  "v0.14.18",
+		Note:   "the functions that web.Query, web.Mutation, web.Stream and web.Socket declare are called themselves since v0.14.18, ListNotes(ctx, req), and have no method Call",
+		Custom: webFuncCall,
+		Example: Example{
+			Old: `package example
+
+import (
+	"context"
+
+	"github.com/kuronosu/tela/web"
+)
+
+var (
+	list  = web.Query[web.None, []string]("example.list")
+	add   = web.Mutation[string, web.None]("example.add")
+	watch = web.Stream[web.None, string]("example.watch")
+	talk  = web.Socket[web.None, int, string]("example.talk")
+)
+
+func all(ctx context.Context, q *web.QueryFunc[web.None, []string]) error {
+	if _, err := q.Call(ctx, web.None{}); err != nil {
+		return err
+	}
+	if _, err := add.Call(ctx, "milk"); err != nil {
+		return err
+	}
+	for _, err := range watch.Call(ctx, web.None{}, web.Reconnect(nil)) {
+		if err != nil {
+			return err
+		}
+	}
+	return talk.Call(ctx, web.None{}, func(ctx context.Context, c *web.Conn[int, string]) error {
+		return c.Send(1)
+	})
+}
+
+func both(ctx context.Context) error {
+	f := list.Call
+	if _, err := f(ctx, web.None{}); err != nil {
+		return err
+	}
+	return all(ctx, list)
+}
+`,
+			New: `package example
+
+import (
+	"context"
+
+	"github.com/kuronosu/tela/web"
+)
+
+var (
+	list  = web.Query[web.None, []string]("example.list")
+	add   = web.Mutation[string, web.None]("example.add")
+	watch = web.Stream[web.None, string]("example.watch")
+	talk  = web.Socket[web.None, int, string]("example.talk")
+)
+
+func all(ctx context.Context, q web.QueryFunc[web.None, []string]) error {
+	if _, err := q(ctx, web.None{}); err != nil {
+		return err
+	}
+	if _, err := add(ctx, "milk"); err != nil {
+		return err
+	}
+	for _, err := range watch(ctx, web.None{}, web.Reconnect(nil)) {
+		if err != nil {
+			return err
+		}
+	}
+	return talk(ctx, web.None{}, func(ctx context.Context, c *web.Conn[int, string]) error {
+		return c.Send(1)
+	})
+}
+
+func both(ctx context.Context) error {
+	f := list
+	if _, err := f(ctx, web.None{}); err != nil {
+		return err
+	}
+	return all(ctx, list)
+}
+`,
+		},
+	},
 }

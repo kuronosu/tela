@@ -309,7 +309,7 @@ func TestTwoSockets(t *testing.T) {
 
 		visit := Visit{Board: id, Name: "Chloe", Session: newBoardID}
 		join := func(use func(c *web.Conn[Update, Event], me int)) error {
-			return Live.Call(t.Context(), visit, func(_ context.Context, c *web.Conn[Update, Event]) error {
+			return Live(t.Context(), visit, func(_ context.Context, c *web.Conn[Update, Event]) error {
 				for {
 					ev, err := c.Receive()
 					if err != nil {
@@ -358,7 +358,7 @@ func TestFlood(t *testing.T) {
 		ended := make(chan struct{})
 		go func() {
 			defer close(ended)
-			_ = Live.Call(ctx, Visit{Board: id, Name: "Mallory", Session: newBoardID}, func(ctx context.Context, c *web.Conn[Update, Event]) error {
+			_ = Live(ctx, Visit{Board: id, Name: "Mallory", Session: newBoardID}, func(ctx context.Context, c *web.Conn[Update, Event]) error {
 				go func() {
 					for ctx.Err() == nil {
 						if _, err := c.Receive(); err != nil {

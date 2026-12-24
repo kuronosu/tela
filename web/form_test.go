@@ -299,7 +299,7 @@ func TestFormRefused(t *testing.T) {
 func TestFormPlace(t *testing.T) {
 	var slow atomic.Value
 	places := sync.Map{} // of the mutations of the latest tree
-	wait := func(name string) *web.QueryFunc[web.None, string] {
+	wait := func(name string) web.QueryFunc[web.None, string] {
 		q := web.Query[web.None, string]("formtest.place." + name)
 		q.Handle(func(context.Context, web.None) (string, error) {
 			if slow.Load() == name {
@@ -316,7 +316,7 @@ func TestFormPlace(t *testing.T) {
 			return Form(web.SubmitTo(join), Input(Name("email")), Textf("%s: %v", name, join.Err))
 		})
 	}
-	part := func(q *web.QueryFunc[web.None, string]) tela.Node {
+	part := func(q web.QueryFunc[web.None, string]) tela.Node {
 		return tela.C(func() tela.Node {
 			r := web.UseQuery(q, web.None{})
 			if r.IsPending {

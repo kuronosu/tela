@@ -381,3 +381,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [374](374-images-decoded-by-the-browser.md) | 2026-12-24 | In a browser, the browser decodes large images | proposed; amends 098, 350 |
 | [375](375-browser-services-on-desktops.md) | 2026-12-24 | The browser services and location on desktops | proposed; amends 370, 371 |
 | [376](376-access-tree-for-bridges.md) | 2026-12-24 | What the accessibility tree gives the bridges: settable numbers, relations, text geometry (contract v23) | proposed; amends 246, 277 |
+| [377](377-web-functions-are-funcs.md) | 2026-12-24 | A function that `web.Query` declares is called as a function: `ListNotes(ctx, req)` | amends 351 |

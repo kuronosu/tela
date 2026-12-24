@@ -707,8 +707,8 @@ func TestHookMistakes(t *testing.T) {
 		f    func() tela.Node
 		want string
 	}{
-		{func() tela.Node { web.UseQuery((*web.QueryFunc[int, int])(nil), 1); return nil }, "declared with web.Query"},
-		{func() tela.Node { web.UseMutation((*web.MutationFunc[int, int])(nil)); return nil }, "declared with web.Mutation"},
+		{func() tela.Node { web.UseQuery(web.QueryFunc[int, int](nil), 1); return nil }, "declared with web.Query"},
+		{func() tela.Node { web.UseMutation(web.MutationFunc[int, int](nil)); return nil }, "declared with web.Mutation"},
 		{func() tela.Node {
 			web.UseMutation(addTodo, web.Optimistic(listTodos, func(old []string, _ filter, n int) []string { return old }))
 			return nil
@@ -744,7 +744,7 @@ func TestAppsAreApart(t *testing.T) {
 			s := &store{}
 			s.set(fmt.Sprint("mine", i))
 			app := s.mount(t, func() tela.Node {
-				a := tela.UseAsync(func(ctx context.Context) ([]string, error) { return listTodos.Call(ctx, filter{}) }, tela.Once)
+				a := tela.UseAsync(func(ctx context.Context) ([]string, error) { return listTodos(ctx, filter{}) }, tela.Once)
 				b := web.UseQuery(listTodos, filter{})
 				return Div(Text("async "+strings.Join(a.Data, "")), Text("query "+strings.Join(b.Data, "")), tela.C(signInForm))
 			})
@@ -809,7 +809,7 @@ func TestStreamInAComponent(t *testing.T) {
 	listener := func() tela.Node {
 		n, setN := tela.UseState(0)
 		tela.UseGo(func(ctx context.Context) {
-			for _, err := range countTo.Call(ctx, ask{"waits", 3}, web.Reconnect(nil)) {
+			for _, err := range countTo(ctx, ask{"waits", 3}, web.Reconnect(nil)) {
 				if err == nil {
 					setN.Update(func(n int) int { return n + 1 })
 				}

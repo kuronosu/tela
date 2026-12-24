@@ -59,7 +59,7 @@ func (r *Response) Header(name string) string {
 // serves, and the API of another server. In a browser that server must allow it
 // (CORS), and so must the page: see [CSP] and "connect-src".
 //
-// Like [QueryFunc.Call] it waits, so call it on a goroutine.
+// Like [QueryFunc] it waits, so call it on a goroutine.
 func Fetch(ctx context.Context, rawURL string, init ...RequestInit) (*Response, error) {
 	r := request{method: "GET"}
 	if len(init) > 1 {

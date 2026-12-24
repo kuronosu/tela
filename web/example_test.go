@@ -137,7 +137,7 @@ var accounts = web.Sessions[Account]{Name: "account", Keys: []string{strings.Rep
 func ExampleQuery() {
 	// Both sides:	var ListNotes = web.Query[Filter, []Note]("notes.list")
 	// The server:	ListNotes.Handle(func(ctx context.Context, f Filter) ([]Note, error) {...})
-	notes, err := ListNotes.Call(context.Background(), Filter{Folder: "home"})
+	notes, err := ListNotes(context.Background(), Filter{Folder: "home"})
 	fmt.Println(ListNotes.Name(), notes, err)
 	// Output: notes.list [{1 Milk} {2 Bread}] <nil>
 }
@@ -145,9 +145,9 @@ func ExampleQuery() {
 func ExampleMutation() {
 	// var AddNote = web.Mutation[NewNote, Note]("notes.add",
 	//     web.Timeout(5*time.Second), web.MaxRequest(10_000))
-	note, err := AddNote.Call(context.Background(), NewNote{"Eggs"})
+	note, err := AddNote(context.Background(), NewNote{"Eggs"})
 	fmt.Println(note, err)
-	_, err = AddNote.Call(context.Background(), NewNote{strings.Repeat("a", 20_000)})
+	_, err = AddNote(context.Background(), NewNote{strings.Repeat("a", 20_000)})
 	fmt.Println(err)
 	// Output:
 	// {3 Eggs} <nil>
@@ -155,7 +155,7 @@ func ExampleMutation() {
 }
 
 func ExampleStream() {
-	for note, err := range NoteChanges.Call(context.Background(), web.None{}) {
+	for note, err := range NoteChanges(context.Background(), web.None{}) {
 		if err != nil {
 			fmt.Println("lost:", err)
 			break
@@ -171,7 +171,7 @@ func ExampleStream() {
 func ExampleSocket() {
 	// Both sides:	var Cursors = web.Socket[string, Point, Cursor]("notes.cursors")
 	// The server:	Cursors.Handle(func(ctx context.Context, note string, c *web.Conn[Cursor, Point]) error {...})
-	err := Cursors.Call(context.Background(), "milk", func(ctx context.Context, c *web.Conn[Point, Cursor]) error {
+	err := Cursors(context.Background(), "milk", func(ctx context.Context, c *web.Conn[Point, Cursor]) error {
 		if err := c.Send(Point{3, 4}); err != nil {
 			return err
 		}
@@ -192,12 +192,12 @@ func ExampleSocket() {
 }
 
 // A screen that shows the pointers of others, and sends its own.
-func ExampleSocketFunc_Call() {
+func ExampleSocketFunc() {
 	screen := func() tela.Node {
 		cursors, setCursors := tela.UseState(map[string]Point{})
 		latest := tela.UseOnce(func() chan Point { return make(chan Point, 1) })
 		tela.UseGo(func(ctx context.Context) {
-			_ = Cursors.Call(ctx, "milk", func(ctx context.Context, c *web.Conn[Point, Cursor]) error {
+			_ = Cursors(ctx, "milk", func(ctx context.Context, c *web.Conn[Point, Cursor]) error {
 				go func() {
 					for {
 						select {
@@ -247,7 +247,7 @@ func ExampleReconnect() {
 	view := func() tela.Node {
 		offline, setOffline := tela.UseState(false)
 		tela.UseGo(func(ctx context.Context) {
-			for _, err := range NoteChanges.Call(ctx, web.None{}, web.Reconnect(func(error) { setOffline.Set(true) })) {
+			for _, err := range NoteChanges(ctx, web.None{}, web.Reconnect(func(error) { setOffline.Set(true) })) {
 				if err == nil {
 					setOffline.Set(false)
 					ListNotes.Invalidate()
@@ -263,7 +263,7 @@ func ExampleReconnect() {
 }
 
 func ExampleError() {
-	_, err := AddNote.Call(context.Background(), NewNote{})
+	_, err := AddNote(context.Background(), NewNote{})
 	if e, ok := errors.AsType[*web.Error](err); ok {
 		fmt.Println(e.Code == web.Invalid, e.Message, e.Fields)
 	}
@@ -497,7 +497,7 @@ func ExampleSetServer() {
 	defer web.SetServer("")
 	ctx := context.Background()
 	for range 3 {
-		n, err := Visits.Call(ctx, web.None{})
+		n, err := Visits(ctx, web.None{})
 		fmt.Println("visit", n, err)
 	}
 	// Output:

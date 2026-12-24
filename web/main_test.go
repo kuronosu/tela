@@ -121,7 +121,7 @@ func TestMainIsItsOwnServer(t *testing.T) {
 	}
 	openWindow = func(tela.App) {
 		windows++
-		if got, err := whoAsks.Call(t.Context(), ""); got != "the deployed server" || err != nil {
+		if got, err := whoAsks(t.Context(), ""); got != "the deployed server" || err != nil {
 			t.Errorf("the desktop app asks %q, %v", got, err)
 		}
 	}

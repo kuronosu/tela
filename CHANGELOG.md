@@ -37,6 +37,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
+### Breaking
+
+- The functions that `web.Query`, `web.Mutation`, `web.Stream` and `web.Socket` declare are Go functions: `ListNotes(ctx, req)` in place of `ListNotes.Call(ctx, req)`, and `web.QueryFunc[Req, Resp]` in place of a pointer to it in a signature. `Handle`, `Fake`, `Invalidate` and the hooks are used as before (ADR-377). migrate: web-func-call
+
 ### Changed
 
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.

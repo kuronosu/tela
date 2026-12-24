@@ -79,10 +79,10 @@ func inPage(ctx context.Context, what string, say func(what string, v ...any)) {
 	switch what, server, _ := strings.Cut(what, "@"); what {
 	case "all":
 		sockets(ctx, say)
-		if _, err := enter.Call(ctx, "Ana"); err != nil {
+		if _, err := enter(ctx, "Ana"); err != nil {
 			say("sign in", err)
 		}
-		err := private.Call(ctx, web.None{}, func(ctx context.Context, c *web.Conn[said, said]) error {
+		err := private(ctx, web.None{}, func(ctx context.Context, c *web.Conn[said, said]) error {
 			m, _ := c.Receive()
 			say("signed in", m.Text)
 			_, err := c.Receive()
@@ -90,13 +90,13 @@ func inPage(ctx context.Context, what string, say func(what string, v ...any)) {
 		})
 		say("done", err)
 	case "reconnect":
-		say("done", talk.Call(ctx, hello{Do: "echo"}, count, web.Reconnect(func(err error) { say("dropped", err) })))
+		say("done", talk(ctx, hello{Do: "echo"}, count, web.Reconnect(func(err error) { say("dropped", err) })))
 	case "stream":
-		for n, err := range stay.Call(ctx, web.None{}, web.Reconnect(func(error) { say("dropped") })) {
+		for n, err := range stay(ctx, web.None{}, web.Reconnect(func(error) { say("dropped") })) {
 			say("listening", n, err)
 		}
 	case "leave":
-		say("done", talk.Call(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+		say("done", talk(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error {
 			go func() {
 				for c.Send(said{Text: strings.Repeat("x", 5000)}) == nil {
 				}
@@ -109,7 +109,7 @@ func inPage(ctx context.Context, what string, say func(what string, v ...any)) {
 		}))
 	case "other":
 		web.SetServer("http://" + server)
-		say("done", talk.Call(ctx, hello{Do: "fail"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+		say("done", talk(ctx, hello{Do: "fail"}, func(ctx context.Context, c *web.Conn[said, said]) error {
 			say("opened")
 			<-ctx.Done()
 			return nil
@@ -120,7 +120,7 @@ func inPage(ctx context.Context, what string, say func(what string, v ...any)) {
 // sockets has the browser's side of a Socket do what it can.
 func sockets(ctx context.Context, say func(what string, v ...any)) {
 	text := strings.Repeat("é\U0001F600", 1<<20/6-10)
-	err := talk.Call(ctx, hello{Do: "echo"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+	err := talk(ctx, hello{Do: "echo"}, func(ctx context.Context, c *web.Conn[said, said]) error {
 		go func() {
 			for i := range 1000 {
 				_ = c.Send(said{"é", i})
@@ -139,7 +139,7 @@ func sockets(ctx context.Context, say func(what string, v ...any)) {
 	})
 	say("socket ends", err)
 
-	err = talk.Call(ctx, hello{"big", 500_000}, func(ctx context.Context, c *web.Conn[said, said]) error {
+	err = talk(ctx, hello{"big", 500_000}, func(ctx context.Context, c *web.Conn[said, said]) error {
 		m, err := c.Receive()
 		say("socket big", m.Text == strings.Repeat("é+=[{", 500_000), err)
 		_, err = c.Receive()
@@ -148,22 +148,22 @@ func sockets(ctx context.Context, say func(what string, v ...any)) {
 	})
 	say("socket big ends", err)
 
-	err = talk.Call(ctx, hello{Do: "fail"}, func(ctx context.Context, c *web.Conn[said, said]) error { <-ctx.Done(); return nil })
+	err = talk(ctx, hello{Do: "fail"}, func(ctx context.Context, c *web.Conn[said, said]) error { <-ctx.Done(); return nil })
 	say("socket error", err, errors.Is(err, web.Conflict))
 	ran := false
 	f := func(context.Context, *web.Conn[said, said]) error { ran = true; return nil }
-	err = private.Call(ctx, web.None{}, f)
+	err = private(ctx, web.None{}, f)
 	say("socket refused", errors.Is(err, web.Unauthorized), ran)
-	err = notThere.Call(ctx, web.None{}, f)
+	err = notThere(ctx, web.None{}, f)
 	say("socket of nothing", errors.Is(err, web.Unimplemented), ran)
 
 	// f that does not receive: it ends, and not with the memory.
-	err = talk.Call(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error { <-ctx.Done(); return nil })
+	err = talk(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error { <-ctx.Done(); return nil })
 	say("socket not read", err)
 
 	gone, cancel := context.WithTimeout(ctx, 100*time.Millisecond)
 	defer cancel()
-	err = talk.Call(gone, hello{Do: "deaf"}, func(ctx context.Context, c *web.Conn[said, said]) error {
+	err = talk(gone, hello{Do: "deaf"}, func(ctx context.Context, c *web.Conn[said, said]) error {
 		for {
 			if err := c.Send(said{Text: text}); err != nil {
 				return err
@@ -183,7 +183,7 @@ func main() {
 		select {} // a page's program goes on
 	}
 
-	_, err := queryAnswers.Call(ctx, ask{})
+	_, err := queryAnswers(ctx, ask{})
 	say("no page", err)
 
 	// A page with a base element, as web.Handler writes it.
@@ -194,32 +194,32 @@ func main() {
 		return nil
 	})})
 
-	n, err := queryAnswers.Call(ctx, ask{"note", 7})
+	n, err := queryAnswers(ctx, ask{"note", 7})
 	say("query", n.ID, fmt.Sprintf("%q", n.Title), n.When.Format(time.RFC3339Nano), n.Data, *n.Extra["n"], n.Extra["nil"] == nil, err)
-	n, err = changeAnswers.Call(ctx, ask{"note", 8})
+	n, err = changeAnswers(ctx, ask{"note", 8})
 	say("mutation", n.ID, err)
-	n, err = queryAnswers.Call(ctx, ask{"big", 3 << 20})
+	n, err = queryAnswers(ctx, ask{"big", 3 << 20})
 	say("big", len(n.Title), err)
-	_, err = queryAnswers.Call(ctx, ask{What: strings.Repeat("ü", 3000)})
+	_, err = queryAnswers(ctx, ask{What: strings.Repeat("ü", 3000)})
 	say("by POST", err)
 
-	_, err = changeAnswers.Call(ctx, ask{What: "typed"})
+	_, err = changeAnswers(ctx, ask{What: "typed"})
 	e, _ := errors.AsType[*web.Error](err)
 	say("typed", e.Code, e.Message, e.Fields, errors.Is(err, web.Invalid))
-	_, err = changeAnswers.Call(ctx, ask{What: "panic"})
+	_, err = changeAnswers(ctx, ask{What: "panic"})
 	say("panic", errors.Is(err, web.Internal), strings.Contains(err.Error(), "hunter2"))
 
 	short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
-	_, err = queryAnswers.Call(short, ask{What: "slow"})
+	_, err = queryAnswers(short, ask{What: "slow"})
 	cancel()
 	say("deadline", err)
 	gone, cancel := context.WithCancel(ctx)
 	time.AfterFunc(30*time.Millisecond, cancel)
-	_, err = queryAnswers.Call(gone, ask{What: "slow"})
+	_, err = queryAnswers(gone, ask{What: "slow"})
 	say("cancel", err)
 
 	count := 0
-	for v, err := range countTo.Call(ctx, ask{"nil", 500}) {
+	for v, err := range countTo(ctx, ask{"nil", 500}) {
 		if err != nil {
 			say("stream", err)
 		} else if v == nil || *v == count {
@@ -227,12 +227,12 @@ func main() {
 		}
 	}
 	say("stream", count)
-	for _, err := range countTo.Call(ctx, ask{"fails", 1}) {
+	for _, err := range countTo(ctx, ask{"fails", 1}) {
 		if err != nil {
 			say("stream error", err)
 		}
 	}
-	for v := range countTo.Call(ctx, ask{"waits", 5}) { // the handler is told
+	for v := range countTo(ctx, ask{"waits", 5}) { // the handler is told
 		if *v == 4 {
 			break
 		}
@@ -254,13 +254,13 @@ func main() {
 	_, err = web.Fetch(ctx, "http://127.0.0.1:1/")
 	say("unreachable", errors.Is(err, web.Unavailable))
 	web.SetServer("http://127.0.0.1:1")
-	err = talk.Call(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
+	err = talk(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
 	say("socket unreachable", errors.Is(err, web.Unavailable))
 	web.SetServer(strings.Replace(base, "/app/", "/stripped/", 1))
-	err = talk.Call(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
+	err = talk(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
 	say("socket not passed", errors.Is(err, web.Unavailable), err)
 	web.SetServer(base + "other/")
-	_, err = queryAnswers.Call(ctx, ask{})
+	_, err = queryAnswers(ctx, ask{})
 	say("another path", errors.Is(err, web.Unimplemented))
 	say("in the browser", web.InBrowser)
 
@@ -270,13 +270,13 @@ func main() {
 	host, err := core.NewHost(screen, core.Options{Config: core.Config{Dev: true}, Root: core.Component(func() core.Node {
 		tela.UseMount(func() func() {
 			defer func() { say("in an effect", recover()) }()
-			n, err := queryAnswers.Call(ctx, ask{"note", 7})
+			n, err := queryAnswers(ctx, ask{"note", 7})
 			say("in an effect", "answered", n.ID, err)
 			return nil
 		})
 		tela.UseMount(func() func() {
 			defer func() { say("a socket in an effect", recover()) }()
-			_ = talk.Call(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
+			_ = talk(ctx, hello{}, func(context.Context, *web.Conn[said, said]) error { return nil })
 			return nil
 		})
 		return h.Div()

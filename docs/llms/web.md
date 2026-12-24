@@ -91,7 +91,7 @@ func Notes() tela.Node {
 	notes := web.UseQuery(ListNotes, Filter{Folder: "home"})
 	add := web.UseMutation(AddNote, web.Invalidates(ListNotes))
 	tela.UseGo(func(ctx context.Context) {
-		for _, err := range NoteChanges.Call(ctx, web.None{}, web.Reconnect(nil)) {
+		for _, err := range NoteChanges(ctx, web.None{}, web.Reconnect(nil)) {
 			if err == nil {
 				ListNotes.Invalidate() // asks again if a screen shows it
 			}
@@ -118,9 +118,9 @@ func Notes() tela.Node {
 
 - **`UseQuery` options:** `StaleTime(d)` (0: asks again on mount and focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (no Data yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
 - **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). `Mutate`'s callback does not run if its component left.
-- **Without a hook:** `ListNotes.Call(ctx, f)` waits: call it in `UseGo` or `UseAsync`, not in a handler (panics).
+- **Without a hook:** call it as any func, `notes, err := ListNotes(ctx, f)`. It waits: do it in `UseGo` or `UseAsync`, not in a handler (panics).
 
-**Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live.Call(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
+**Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
 
 **Where a call goes:** the page's server in a browser; else the handler in the program (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`. A handler's calls carry no cookies.
 

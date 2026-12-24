@@ -17,7 +17,7 @@ import (
 )
 
 // None is the request of a function that takes nothing, or the result of one
-// that returns nothing: ListNotes.Call(ctx, web.None{}).
+// that returns nothing: ListNotes(ctx, web.None{}).
 type None = struct{}
 
 // kind is what a function does.
@@ -66,6 +66,8 @@ type link struct {
 var registry struct {
 	sync.RWMutex
 	funcs map[string]*decl
+	// code has where the code of the funcs that declare them is: see declOf.
+	code map[uintptr]struct{}
 }
 
 func lookup(name string) *decl {
@@ -148,6 +150,53 @@ func declare(k kind, name string, req, resp reflect.Type, opts []FuncOption) *de
 	return d
 }
 
+// A declared function is a plain func to its callers, so what it is can only be
+// asked of itself: the func that Query makes, called with a *whose, puts its
+// decl there and does nothing else.
+type whose struct {
+	context.Context // nil
+	d               *decl
+}
+
+// tells answers a *whose; false for the ctx of a call.
+func (d *decl) tells(ctx context.Context) bool {
+	w, ok := ctx.(*whose)
+	if ok {
+		w.d = d
+	}
+	return ok
+}
+
+// declares notes that f is a func of this package, which answers a *whose.
+func declares[F any](f F) F {
+	registry.Lock()
+	defer registry.Unlock()
+	if registry.code == nil {
+		registry.code = map[uintptr]struct{}{}
+	}
+	registry.code[reflect.ValueOf(f).Pointer()] = struct{}{}
+	return f
+}
+
+// declOf returns the function that f is; ask calls f. Go lets any func of the
+// same signature pass for a QueryFunc, and that one must not be called: it would
+// do its work, with a request that nobody made.
+func declOf(k kind, f reflect.Value, ask func(ctx context.Context)) *decl {
+	if f.IsNil() {
+		panic(fmt.Sprintf("web: a nil function; pass one declared with web.%s", k))
+	}
+	registry.RLock()
+	_, ours := registry.code[f.Pointer()]
+	registry.RUnlock()
+	if ours {
+		var w whose
+		if ask(&w); w.d != nil && w.d.kind == k {
+			return w.d
+		}
+	}
+	panic(fmt.Sprintf("web: a func that was not declared with web.%s: Go takes any with the same parameters and results, but only a declared one has a name that a client and a server know; pass the variable of the web.%s", k, k))
+}
+
 func validName(s string) bool {
 	if s == "" || len(s) > 100 || s[0] == '.' || s[len(s)-1] == '.' || strings.Contains(s, "..") {
 		return false
@@ -206,39 +255,12 @@ func (d *decl) encodeResult(resp any) ([]byte, error) {
 	return b, nil
 }
 
-// QueryFunc is a function of the server that reads, declared with [Query].
-type QueryFunc[Req, Resp any] struct{ d *decl }
-
-// Query declares a function that reads something and changes nothing, so it can
-// be asked again and its answer kept: [UseQuery] shows it, a failed connection
-// is tried again, and the browser asks for it with GET and an ETag. The name is
-// how a client and a server find the same function, in one program or in two of
-// different versions; it is part of the URL.
+// QueryFunc is a function of the server that reads, declared with [Query], and
+// called as any other:
 //
-// Declare it as a package variable in a file that both the client and the
-// server have:
+//	notes, err := ListNotes(ctx, Filter{Folder: "home"})
 //
-//	var ListNotes = web.Query[Filter, []Note]("notes.list")
-//
-// Filter and Note cross as JSON: their exported fields, with the struct tags of
-// encoding/json.
-func Query[Req, Resp any](name string, opts ...FuncOption) *QueryFunc[Req, Resp] {
-	return &QueryFunc[Req, Resp]{declare(kindQuery, name, reflect.TypeFor[Req](), reflect.TypeFor[Resp](), opts)}
-}
-
-// Handle gives the function its handler, once, in an init function of a file
-// that the browser's program does not have ("//go:build !js"): what it imports,
-// a database for one, stays on the server.
-//
-// h runs on a goroutine of its own. Its ctx ends when the caller gives up or
-// the time is over ([Timeout]), and [Request], [SetCookie] and [Sessions] take
-// it. Return an [*Error] or a [Code] for what the caller should know; any other
-// error, and a panic, is logged and reaches it as an opaque [Internal] one.
-func (f *QueryFunc[Req, Resp]) Handle(h func(ctx context.Context, req Req) (Resp, error)) {
-	f.d.handle(runs(f.d, h))
-}
-
-// Call asks and waits for the answer. Where it goes, in this order:
+// A call asks and waits for the answer. Where it goes, in this order:
 //
 //   - to the function's [Fake], in an app that [WithFakes] gave one;
 //   - to the server of [SetServer], if the program set one;
@@ -253,14 +275,51 @@ func (f *QueryFunc[Req, Resp]) Handle(h func(ctx context.Context, req Req) (Resp
 // whose ctx it takes, or in another handler. On the UI thread (OnClick, an
 // effect) it freezes a window and ends the program in a browser, which has the
 // answer for after that; dev mode panics there. Most screens use [UseQuery].
-func (f *QueryFunc[Req, Resp]) Call(ctx context.Context, req Req) (resp Resp, err error) {
-	err = f.d.call(ctx, &req, &resp, false)
-	return resp, err
+//
+// Only [Query] makes one. Go takes any func with the same parameters and results
+// where a QueryFunc is asked for: [UseQuery] and the methods panic with it.
+type QueryFunc[Req, Resp any] func(ctx context.Context, req Req) (Resp, error)
+
+// Query declares a function that reads something and changes nothing, so it can
+// be asked again and its answer kept: [UseQuery] shows it, a failed connection
+// is tried again, and the browser asks for it with GET and an ETag. The name is
+// how a client and a server find the same function, in one program or in two of
+// different versions; it is part of the URL.
+//
+// Declare it as a package variable in a file that both the client and the
+// server have:
+//
+//	var ListNotes = web.Query[Filter, []Note]("notes.list")
+//
+// Filter and Note cross as JSON: their exported fields, with the struct tags of
+// encoding/json.
+func Query[Req, Resp any](name string, opts ...FuncOption) QueryFunc[Req, Resp] {
+	d := declare(kindQuery, name, reflect.TypeFor[Req](), reflect.TypeFor[Resp](), opts)
+	return declares(QueryFunc[Req, Resp](func(ctx context.Context, req Req) (resp Resp, err error) {
+		if !d.tells(ctx) {
+			err = d.call(ctx, &req, &resp, false)
+		}
+		return resp, err
+	}))
+}
+
+// Handle gives the function its handler, once, in an init function of a file
+// that the browser's program does not have ("//go:build !js"): what it imports,
+// a database for one, stays on the server.
+//
+// h runs on a goroutine of its own. Its ctx ends when the caller gives up or
+// the time is over ([Timeout]), and [Request], [SetCookie] and [Sessions] take
+// it. Return an [*Error] or a [Code] for what the caller should know; any other
+// error, and a panic, is logged and reaches it as an opaque [Internal] one.
+func (f QueryFunc[Req, Resp]) Handle(h func(ctx context.Context, req Req) (Resp, error)) {
+	d := f.query()
+	d.handle(runs(d, h))
 }
 
 // Fake returns an answer to the function for [WithFakes].
-func (f *QueryFunc[Req, Resp]) Fake(h func(ctx context.Context, req Req) (Resp, error)) Fake {
-	return Fake{f.d.name, runs(f.d, h)}
+func (f QueryFunc[Req, Resp]) Fake(h func(ctx context.Context, req Req) (Resp, error)) Fake {
+	d := f.query()
+	return Fake{d.name, runs(d, h)}
 }
 
 // Invalidate says that the answers the app holds are out of date: what
@@ -268,16 +327,22 @@ func (f *QueryFunc[Req, Resp]) Fake(h func(ctx context.Context, req Req) (Resp, 
 // It is what [Invalidates] does after a mutation; call it when the news comes
 // another way, such as an event of a [Stream]. It is safe from any goroutine of
 // the app.
-func (f *QueryFunc[Req, Resp]) Invalidate() {
+func (f QueryFunc[Req, Resp]) Invalidate() {
+	d := f.query()
 	if o, ok := core.RunningOwner(); ok {
-		o.Post(func() { cacheOf(o).invalidate(f.d.name) })
+		o.Post(func() { cacheOf(o).invalidate(d.name) })
 	}
 }
 
 // Name returns the name the function was declared with.
-func (f *QueryFunc[Req, Resp]) Name() string { return f.d.name }
+func (f QueryFunc[Req, Resp]) Name() string { return f.query().name }
 
-func (f *QueryFunc[Req, Resp]) query() *decl { return f.d }
+func (f QueryFunc[Req, Resp]) query() *decl {
+	return declOf(kindQuery, reflect.ValueOf(f), func(ctx context.Context) {
+		var req Req
+		_, _ = f(ctx, req)
+	})
+}
 
 // AnyQuery is a [QueryFunc] of any types.
 type AnyQuery interface {
@@ -286,64 +351,57 @@ type AnyQuery interface {
 }
 
 // MutationFunc is a function of the server that changes something, declared
-// with [Mutation].
-type MutationFunc[Req, Resp any] struct{ d *decl }
+// with [Mutation], and called as a [QueryFunc]: AddNote(ctx, NewNote{Title: "Milk"}).
+// A component uses [UseMutation], which also says that it is pending and updates
+// what [UseQuery] shows.
+type MutationFunc[Req, Resp any] func(ctx context.Context, req Req) (Resp, error)
 
 // Mutation declares a function that changes something. It goes by POST and is
 // never sent twice: when the connection fails in the middle, the caller gets an
 // [Unavailable] error and decides, since the server may have done it.
 //
 //	var AddNote = web.Mutation[NewNote, Note]("notes.add")
-func Mutation[Req, Resp any](name string, opts ...FuncOption) *MutationFunc[Req, Resp] {
-	return &MutationFunc[Req, Resp]{declare(kindMutation, name, reflect.TypeFor[Req](), reflect.TypeFor[Resp](), opts)}
+func Mutation[Req, Resp any](name string, opts ...FuncOption) MutationFunc[Req, Resp] {
+	d := declare(kindMutation, name, reflect.TypeFor[Req](), reflect.TypeFor[Resp](), opts)
+	return declares(MutationFunc[Req, Resp](func(ctx context.Context, req Req) (resp Resp, err error) {
+		if !d.tells(ctx) {
+			err = d.call(ctx, &req, &resp, false)
+		}
+		return resp, err
+	}))
+}
+
+func (f MutationFunc[Req, Resp]) mutation() *decl {
+	return declOf(kindMutation, reflect.ValueOf(f), func(ctx context.Context) {
+		var req Req
+		_, _ = f(ctx, req)
+	})
 }
 
 // Handle gives the function its handler: see [QueryFunc.Handle].
-func (f *MutationFunc[Req, Resp]) Handle(h func(ctx context.Context, req Req) (Resp, error)) {
-	f.d.handle(runs(f.d, h))
-}
-
-// Call sends the request and waits for the answer: see [QueryFunc.Call]. A
-// component uses [UseMutation], which also says that it is pending and updates
-// what [UseQuery] shows.
-func (f *MutationFunc[Req, Resp]) Call(ctx context.Context, req Req) (resp Resp, err error) {
-	err = f.d.call(ctx, &req, &resp, false)
-	return resp, err
+func (f MutationFunc[Req, Resp]) Handle(h func(ctx context.Context, req Req) (Resp, error)) {
+	d := f.mutation()
+	d.handle(runs(d, h))
 }
 
 // Fake returns an answer to the function for [WithFakes].
-func (f *MutationFunc[Req, Resp]) Fake(h func(ctx context.Context, req Req) (Resp, error)) Fake {
-	return Fake{f.d.name, runs(f.d, h)}
+func (f MutationFunc[Req, Resp]) Fake(h func(ctx context.Context, req Req) (Resp, error)) Fake {
+	d := f.mutation()
+	return Fake{d.name, runs(d, h)}
 }
 
 // Name returns the name the function was declared with.
-func (f *MutationFunc[Req, Resp]) Name() string { return f.d.name }
+func (f MutationFunc[Req, Resp]) Name() string { return f.mutation().name }
 
 // StreamFunc is a function of the server that sends events for as long as
 // someone listens, declared with [Stream].
-type StreamFunc[Req, Event any] struct{ d *decl }
-
-// Stream declares a function that sends events: what others write, the progress
-// of a job, the words of an answer as they come.
 //
-//	var Prices = web.Stream[Symbol, Price]("prices.watch")
-func Stream[Req, Event any](name string, opts ...FuncOption) *StreamFunc[Req, Event] {
-	return &StreamFunc[Req, Event]{declare(kindStream, name, reflect.TypeFor[Req](), reflect.TypeFor[Event](), opts)}
-}
-
-// Handle gives the function its handler, where [QueryFunc.Handle] says. h calls
-// send for each event and returns when there are no more, or when send fails or
-// ctx ends: the listener left. send is safe from several goroutines.
-func (f *StreamFunc[Req, Event]) Handle(h func(ctx context.Context, req Req, send func(Event) error) error) {
-	f.d.handle(streams(f.d, h))
-}
-
-// Call listens. The loop ends when the handler returns, when ctx is done, and
+// A call listens. The loop ends when the handler returns, when ctx is done, and
 // after an error, which is the last thing it gets; leaving the loop tells the
 // server. Use it on a goroutine:
 //
 //	tela.UseGo(func(ctx context.Context) {
-//	    for p, err := range Prices.Call(ctx, symbol, web.Reconnect(nil)) {
+//	    for p, err := range Prices(ctx, symbol, web.Reconnect(nil)) {
 //	        if err != nil {
 //	            setErr.Set(err)
 //	            return
@@ -352,33 +410,61 @@ func (f *StreamFunc[Req, Event]) Handle(h func(ctx context.Context, req Req, sen
 //	    }
 //	}, symbol)
 //
-// Where it goes is what [QueryFunc.Call] says.
-func (f *StreamFunc[Req, Event]) Call(ctx context.Context, req Req, opts ...StreamOption) iter.Seq2[Event, error] {
-	return func(yield func(Event, error) bool) {
-		err := f.d.listen(ctx, &req, opts, func(raw []byte) error {
-			var ev Event
-			if err := wire.Unmarshal(raw, &ev); err != nil {
-				return fmt.Errorf("web: %s: an event cannot be read: %w", f.d.name, err)
-			}
-			if !yield(ev, nil) {
-				return errLeft
-			}
+// Where it goes is what [QueryFunc] says.
+type StreamFunc[Req, Event any] func(ctx context.Context, req Req, opts ...StreamOption) iter.Seq2[Event, error]
+
+// Stream declares a function that sends events: what others write, the progress
+// of a job, the words of an answer as they come.
+//
+//	var Prices = web.Stream[Symbol, Price]("prices.watch")
+func Stream[Req, Event any](name string, opts ...FuncOption) StreamFunc[Req, Event] {
+	d := declare(kindStream, name, reflect.TypeFor[Req](), reflect.TypeFor[Event](), opts)
+	return declares(StreamFunc[Req, Event](func(ctx context.Context, req Req, opts ...StreamOption) iter.Seq2[Event, error] {
+		if d.tells(ctx) {
 			return nil
-		})
-		if err != nil {
-			var zero Event
-			yield(zero, err)
 		}
-	}
+		return func(yield func(Event, error) bool) {
+			err := d.listen(ctx, &req, opts, func(raw []byte) error {
+				var ev Event
+				if err := wire.Unmarshal(raw, &ev); err != nil {
+					return fmt.Errorf("web: %s: an event cannot be read: %w", d.name, err)
+				}
+				if !yield(ev, nil) {
+					return errLeft
+				}
+				return nil
+			})
+			if err != nil {
+				var zero Event
+				yield(zero, err)
+			}
+		}
+	}))
+}
+
+func (f StreamFunc[Req, Event]) stream() *decl {
+	return declOf(kindStream, reflect.ValueOf(f), func(ctx context.Context) {
+		var req Req
+		f(ctx, req)
+	})
+}
+
+// Handle gives the function its handler, where [QueryFunc.Handle] says. h calls
+// send for each event and returns when there are no more, or when send fails or
+// ctx ends: the listener left. send is safe from several goroutines.
+func (f StreamFunc[Req, Event]) Handle(h func(ctx context.Context, req Req, send func(Event) error) error) {
+	d := f.stream()
+	d.handle(streams(d, h))
 }
 
 // Fake returns the events of the function for [WithFakes].
-func (f *StreamFunc[Req, Event]) Fake(h func(ctx context.Context, req Req, send func(Event) error) error) Fake {
-	return Fake{f.d.name, streams(f.d, h)}
+func (f StreamFunc[Req, Event]) Fake(h func(ctx context.Context, req Req, send func(Event) error) error) Fake {
+	d := f.stream()
+	return Fake{d.name, streams(d, h)}
 }
 
 // Name returns the name the function was declared with.
-func (f *StreamFunc[Req, Event]) Name() string { return f.d.name }
+func (f StreamFunc[Req, Event]) Name() string { return f.stream().name }
 
 func streams[Req, Event any](d *decl, h func(context.Context, Req, func(Event) error) error) runner {
 	if h == nil {

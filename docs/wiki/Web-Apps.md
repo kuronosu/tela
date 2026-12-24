@@ -115,6 +115,20 @@ var db = sync.OnceValue(func() *Store { return open(os.Getenv("DATABASE")) })
 | `web.Stream` | Values from the server, as they come | One request that goes on |
 | `web.Socket` | Values both ways, many times a second | A WebSocket |
 
+Each declares a Go function of the types you give it, and a goroutine calls it as
+any other: in a `tela.UseGo`, in another handler, in a test. The compiler checks
+the request and the result:
+
+```go
+post, err := GetPost(ctx, "green-tea") // post is a Post
+```
+
+A call takes one value besides `ctx`: a struct for several, `web.None{}` for
+none. It waits for the answer, so a handler of the screen, such as `OnClick`,
+does not call it. Give the variable itself to `web.UseQuery` and to the other
+functions of `web`: a func of yours with the same types compiles there, and
+panics when it runs.
+
 The screens show the first two with `web.UseQuery` and `web.UseMutation`, which
 have TanStack Query's names. The function given to `Mutate` is not called when
 its component is gone; `web.OnSettled`, an option of `UseMutation`, is. The
@@ -169,7 +183,7 @@ Cursors.Handle(func(ctx context.Context, board BoardID, c *web.Conn[Cursor, Poin
 })
 ```
 
-The client is the same with the types the other way: `Cursors.Call(ctx, board,
+The client is the same with the types the other way: `Cursors(ctx, board,
 func(ctx context.Context, c *web.Conn[Point, Cursor]) error {...}, web.Reconnect(nil))`,
 on a goroutine (`tela.UseGo`). With `web.Reconnect` the function runs again after
 a lost connection, so it starts by saying what the server must know.
@@ -179,7 +193,7 @@ a lost connection, so it starts by saying what the server must know.
 - **`Send` waits** when the network does not take more, so a handler of the
   screen does not send (a browser has one thread): it leaves the last position in
   a channel of one for the goroutine that sends. The
-  [example of `SocketFunc.Call`](https://pkg.go.dev/github.com/kuronosu/tela/web#example-SocketFunc.Call)
+  [example of `SocketFunc`](https://pkg.go.dev/github.com/kuronosu/tela/web#example-SocketFunc)
   does it.
 - **Who may open one** is decided once, by `web.Use` and the handler, with the
   cookies of the request: a session that ends later does not close it. A page of
@@ -564,7 +578,7 @@ context a session, with no server and no password:
 
 ```go
 ctx := sessions.SignedIn(t.Context(), User{ID: 1})
-notes, err := ListNotes.Call(ctx, Filter{})
+notes, err := ListNotes(ctx, Filter{})
 ```
 
 To test who may call what over HTTP, run a server and call it, with cookies of

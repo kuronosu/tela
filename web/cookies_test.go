@@ -157,7 +157,7 @@ func init() {
 func TestSignedIn(t *testing.T) {
 	who := func(ctx context.Context) string {
 		t.Helper()
-		got, err := signedInWho.Call(ctx, None{})
+		got, err := signedInWho(ctx, None{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func TestSignedIn(t *testing.T) {
 			t.Errorf("%s, want %s", got, c.want)
 		}
 	}
-	if _, err := signedInOut.Call(ana, None{}); err != nil {
+	if _, err := signedInOut(ana, None{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := who(ana); got != `"" 0` {

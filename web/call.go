@@ -44,7 +44,7 @@ func (d *decl) encodeRequest(req any) ([]byte, error) {
 	return body, nil
 }
 
-// roundTrip takes an encoded request to whoever answers it (QueryFunc.Call).
+// roundTrip takes an encoded request to whoever answers it (QueryFunc).
 func (d *decl) roundTrip(ctx context.Context, body []byte, fresh bool) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -249,7 +249,7 @@ func (d *decl) warnLost(what string, v any) {
 	}
 }
 
-// StreamOption configures one [StreamFunc.Call] or [SocketFunc.Call].
+// StreamOption configures one call of a [StreamFunc] or a [SocketFunc].
 type StreamOption func(*streamOptions)
 
 type streamOptions struct {

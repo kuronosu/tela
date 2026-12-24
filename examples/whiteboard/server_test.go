@@ -305,7 +305,7 @@ func TestJoinRefused(t *testing.T) {
 		"long name":  {Board: newBoardID, Name: strings.Repeat("x", maxName+1), Session: rand.Text()},
 		"no session": {Board: newBoardID, Name: "Ana", Session: "1"},
 	} {
-		err := Live.Call(t.Context(), v, func(_ context.Context, c *web.Conn[Update, Event]) error {
+		err := Live(t.Context(), v, func(_ context.Context, c *web.Conn[Update, Event]) error {
 			_, err := c.Receive()
 			return err
 		})
@@ -318,13 +318,13 @@ func TestJoinRefused(t *testing.T) {
 func TestMakeBoards(t *testing.T) {
 	h := freshBoards(t, "")
 	serve(t)
-	id, err := MakeBoard.Call(t.Context(), NewBoard{Sample: true})
+	id, err := MakeBoard(t.Context(), NewBoard{Sample: true})
 	must(t, err)
-	if info, err := FindBoard.Call(t.Context(), id); err != nil || info.Title != sampleTitle {
+	if info, err := FindBoard(t.Context(), id); err != nil || info.Title != sampleTitle {
 		t.Errorf("%+v, %v", info, err)
 	}
 	for n := 0; err == nil && n < 1000; n++ {
-		_, err = MakeBoard.Call(t.Context(), NewBoard{})
+		_, err = MakeBoard(t.Context(), NewBoard{})
 	}
 	if !errors.Is(err, web.TooMany) {
 		t.Errorf("without end: %v", err)

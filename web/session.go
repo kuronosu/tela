@@ -197,7 +197,7 @@ func (s *Sessions[T]) Set(ctx context.Context, v T) error {
 // with the session v, for a test of what only they may do:
 //
 //	ctx := sessions.SignedIn(t.Context(), User{ID: 1})
-//	notes, err := ListNotes.Call(ctx, filter) // the handler's Get has User{ID: 1}
+//	notes, err := ListNotes(ctx, filter) // the handler's Get has User{ID: 1}
 //
 // The handlers run in this program, with their middleware ([Use]), and the
 // context keeps the cookies that they set, so that a call that signs out does

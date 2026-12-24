@@ -69,7 +69,7 @@ func SubmitTo[Req, Resp any](to MutationResult[Req, Resp]) tela.Prop {
 	if m == nil {
 		panic("web: SubmitTo was given a zero MutationResult; use the one web.UseMutation returned")
 	}
-	d := m.f.d
+	d := m.d
 	form, err := wire.FormOf(d.req)
 	if err != nil {
 		panic(fmt.Sprintf("web.SubmitTo(%s): %v; send another request with Mutate, in an OnSubmit", d.name, err))
@@ -146,7 +146,7 @@ func (m *mutation[Req, Resp]) sentTo(ctx context.Context) *sentForm {
 		return nil
 	}
 	s, _ := ctx.Value(sentKey{}).(*sentForm)
-	if s == nil || s.Key != formKey(m.f.d.name, m.at) {
+	if s == nil || s.Key != formKey(m.d.name, m.at) {
 		return nil
 	}
 	s.taken = true

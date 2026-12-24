@@ -634,7 +634,7 @@ func (c *Client) run(ctx context.Context) {
 }
 
 func (c *Client) join(ctx context.Context, visit Visit) error {
-	return Live.Call(ctx, visit, func(ctx context.Context, conn *web.Conn[Update, Event]) error {
+	return Live(ctx, visit, func(ctx context.Context, conn *web.Conn[Update, Event]) error {
 		// The sender ends with its connection, and does not take c.wake from
 		// the next one.
 		var sender sync.WaitGroup

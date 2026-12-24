@@ -9,7 +9,7 @@ import (
 )
 
 // Code says what kind of failure an [Error] is. It is an error itself: a
-// handler can return one alone, and errors.Is finds it in what [QueryFunc.Call]
+// handler can return one alone, and errors.Is finds it in what [QueryFunc]
 // returns, in process or from a server:
 //
 //	if errors.Is(err, web.NotFound) { ... }
