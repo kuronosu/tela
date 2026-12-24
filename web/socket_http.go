@@ -231,7 +231,7 @@ func (h *handler) serveSocket(w *clientWriter, r *http.Request, name string, d *
 	defer context.AfterFunc(stops, stopped)()
 
 	var c *carrier
-	open := func() error {
+	open := func(greeting []byte) error {
 		x.begin()
 		conn, err := ws.Accept(w, r, ws.Options{Limit: max(d.maxRequest, 0) + 2, Ping: heartbeat, Silence: silence, Stall: slowTime, Broken: s.broken(left)})
 		if errors.Is(err, http.ErrNotSupported) {
@@ -251,26 +251,27 @@ func (h *handler) serveSocket(w *clientWriter, r *http.Request, name string, d *
 			return nil
 		}
 		s.write = c.write
+		// The greeting goes first, also when the client spoke before it and is
+		// refused.
+		c.sending.Lock()
+		defer c.sending.Unlock()
 		c.start(stops, func() {
 			stopped() // before the client's answer to the close does
 			c.end(ws.GoingAway, closing)
 		})
+		if greeting != nil {
+			if err := conn.Write(greeting); err != nil {
+				return left(err)
+			}
+		}
 		return nil
 	}
 	if e == nil {
-		_, err := d.invoke(ctx, run, []byte(q.Get("q")), link{socket: s, open: func() error {
-			if err := open(); err != nil {
-				return err
-			}
-			if err := c.conn.Write([]byte("{}")); err != nil {
-				return left(err)
-			}
-			return nil
-		}})
+		_, err := d.invoke(ctx, run, []byte(q.Get("q")), link{socket: s, open: func() error { return open([]byte("{}")) }})
 		e, _ = errors.AsType[*Error](err) // else it ended, or the client left
 	}
 	s.finish()
-	if c == nil && open() != nil {
+	if c == nil && open(nil) != nil {
 		return
 	}
 	c.unhook()
