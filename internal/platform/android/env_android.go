@@ -11,8 +11,11 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// environment are the variables the Activity sets.
-var environment = []string{"HOME", "TMPDIR", "XDG_CACHE_HOME", "TELA_BACKEND", "TELA_DEBUG"}
+// environment are the variables the Activity sets: the app's folders, and
+// Tela's development switches from the intent of a debuggable app (SWITCHES
+// in TelaActivity.java).
+var environment = []string{"HOME", "TMPDIR", "XDG_CACHE_HOME", "TELA_BACKEND", "TELA_DEBUG",
+	"TELA_RENDERER", "TELA_GPU_DEVICE", "TELA_GPU_TRACE", "TELA_PRESENT"}
 
 func init() {
 	for _, k := range environment {

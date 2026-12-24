@@ -3,10 +3,12 @@
 #
 #   internal/platform/android/build.sh ./examples/hello dev.telaui.hello Hello out.apk [arch...]
 #
-# arch is amd64 (an emulator) or arm64 (a phone); both by default. It needs
-# Go 1.28 (GO28, by default ~/sdk/go1.28rc1), clang and lld as a linker, a JDK,
-# and the SDK's platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK
-# and compiles no C.
+# arch is amd64 (an emulator) or arm64 (a phone); both by default. TAGS are the
+# build tags, telagpu by default: the program draws with the phone's GPU
+# (TAGS= builds without it, and without purego). It needs Go 1.28 (GO28, by default
+# ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the SDK's
+# platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and compiles
+# no C.
 set -eu
 pkg=$1 id=$2 name=$3 out=$(realpath -m "$4")
 shift 4
@@ -15,8 +17,22 @@ here=$(cd "$(dirname "$0")" && pwd)
 sdk=${ANDROID_HOME:-$HOME/Android/Sdk}
 go=${GO28:-$HOME/sdk/go1.28rc1}
 bt=$sdk/build-tools/36.0.0 jar=$sdk/platforms/android-36/android.jar
+tags=${TAGS-telagpu}
 work=$(mktemp -d)
-trap 'rm -r "$work"' EXIT
+trap 'chmod -R u+w "$work"; rm -r "$work"' EXIT
+export GOTOOLCHAIN=local GOROOT="$go"
+
+# purego before its next release, with what it lacks for this kind of build
+# (purego.patch), through a copy of the program's go.mod.
+version=v0.12.0-alpha.2.0.20261218143009-3285936baefd
+purego=$(cd "$work" && GOWORK=off "$go/bin/go" mod download -json "github.com/ebitengine/purego@$version" | sed -n 's/.*"Dir": "\(.*\)".*/\1/p')
+cp -r "$purego" "$work/purego"
+chmod -R u+w "$work/purego"
+patch -s -d "$work/purego" -p1 <"$here/purego.patch"
+gomod=$("$go/bin/go" env GOMOD)
+cp "$gomod" "$work/android.mod"
+cp "${gomod%.mod}.sum" "$work/android.sum"
+"$go/bin/go" mod edit -replace "github.com/ebitengine/purego=$work/purego" "$work/android.mod"
 
 # The program, for each architecture at once.
 build() {
@@ -36,8 +52,8 @@ build() {
 exec clang --target=$triple-linux-android31 -fuse-ld=lld -nostdlib "-L$work/stub-$1" "\$@" -Wl,--no-as-needed -landroid -llog -ldl -lc -Wl,--unresolved-symbols=ignore-all -Wl,-z,max-page-size=16384
 LD
 	chmod +x "$work/ld-$1"
-	GOROOT=$go GOTOOLCHAIN=local GOEXPERIMENT=cgobindings CGO_ENABLED=bindings CC=/nonexistent GOOS=android GOARCH=$1 \
-		"$go/bin/go" build -trimpath -buildmode=c-shared -ldflags="-s -w -extld=$work/ld-$1" -o "$work/apk/lib/$abi/libapp.so" "$pkg"
+	GOEXPERIMENT=cgobindings CGO_ENABLED=bindings CC=/nonexistent GOOS=android GOARCH=$1 \
+		"$go/bin/go" build -modfile="$work/android.mod" -tags="$tags" -trimpath -buildmode=c-shared -ldflags="-s -w -extld=$work/ld-$1" -o "$work/apk/lib/$abi/libapp.so" "$pkg"
 	rm "$work/apk/lib/$abi/libapp.h" 2>/dev/null || true
 }
 pids=

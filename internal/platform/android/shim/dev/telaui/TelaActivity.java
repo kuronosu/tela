@@ -2,6 +2,7 @@ package dev.telaui;
 
 import android.app.Activity;
 import android.content.Context;
+import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -84,6 +85,11 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         super.onDestroy();
     }
 
+    // Tela's development switches, which a debuggable app takes from the
+    // intent that starts its process: am start -S --es TELA_RENDERER cpu ...
+    private static final String[] SWITCHES = {"TELA_BACKEND", "TELA_DEBUG", "TELA_RENDERER",
+            "TELA_GPU_DEVICE", "TELA_GPU_TRACE", "TELA_PRESENT"};
+
     /** What Go reads with getenv: the folders of the app and the time zone. */
     private void environment() {
         try {
@@ -91,6 +97,14 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             Os.setenv("TMPDIR", getCacheDir().getPath(), true);
             Os.setenv("XDG_CACHE_HOME", getCacheDir().getPath(), true);
             Os.setenv("TZ", TimeZone.getDefault().getID(), true);
+            if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                for (String name : SWITCHES) {
+                    String value = getIntent().getStringExtra(name);
+                    if (value != null) {
+                        Os.setenv(name, value, true);
+                    }
+                }
+            }
         } catch (ErrnoException e) {
             throw new RuntimeException(e);
         }

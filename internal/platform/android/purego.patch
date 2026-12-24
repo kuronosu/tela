@@ -1,0 +1,59 @@
+purego (Apache-2.0) for a program with Go 1.28's own runtime/cgo on Android
+(CGO_ENABLED=bindings, ADR-378), until purego has it: its files for Android ask
+for cgo, so nothing imports dlopen and its companions, which are Bionic's
+libdl.so. Applied by build.sh to a copy of the version it names.
+
+--- a/dlfcn_android.go
++++ b/dlfcn_android.go
+@@ -1,6 +1,8 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-FileCopyrightText: 2024 The Ebitengine Authors
+ 
++//go:build cgo
++
+ package purego
+ 
+ import "github.com/ebitengine/purego/internal/cgo"
+--- a/dlfcn.go
++++ b/dlfcn.go
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-FileCopyrightText: 2022 The Ebitengine Authors
+ 
+-//go:build (darwin || freebsd || illumos || linux || netbsd) && !android && !faketime
++//go:build (darwin || freebsd || illumos || linux || netbsd) && (!android || !cgo) && !faketime
+ 
+ package purego
+ 
+--- /dev/null
++++ b/dlfcn_nocgo_android.go
+@@ -0,0 +1,18 @@
++//go:build !cgo
++
++package purego
++
++const (
++	is64bit      = 1 << (^uintptr(0) >> 63) / 2
++	is32bit      = 1 - is64bit
++	RTLD_DEFAULT = is32bit * 0xffffffff
++	RTLD_LAZY    = 0x00000001
++	RTLD_NOW     = is64bit * 0x00000002
++	RTLD_LOCAL   = 0x00000000
++	RTLD_GLOBAL  = is64bit*0x00100 | is32bit*0x00000002
++)
++
++//go:cgo_import_dynamic purego_dlopen dlopen "libdl.so"
++//go:cgo_import_dynamic purego_dlsym dlsym "libdl.so"
++//go:cgo_import_dynamic purego_dlerror dlerror "libdl.so"
++//go:cgo_import_dynamic purego_dlclose dlclose "libdl.so"
+--- a/dlfcn_nocgo_linux.go
++++ b/dlfcn_nocgo_linux.go
+@@ -1,7 +1,7 @@
+ // SPDX-License-Identifier: Apache-2.0
+ // SPDX-FileCopyrightText: 2022 The Ebitengine Authors
+ 
+-//go:build !cgo && !faketime
++//go:build !cgo && !faketime && !android
+ 
+ package purego
+ 
