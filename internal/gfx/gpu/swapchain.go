@@ -140,6 +140,9 @@ type SwapchainStats struct {
 	// the copy's wait for the GPU and the present included.
 	Pixels, Rects int
 	Time          time.Duration
+	// GPU is the time the GPU took for the last submission known to be done,
+	// 0 when the device does not say.
+	GPU time.Duration
 	// Created counts the swapchains made, Shown the frames presented,
 	// Retried and Hidden the Presents that returned SwapchainRetry and
 	// SwapchainHidden, OutOfDate the answers that made a swapchain again.
