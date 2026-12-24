@@ -3,6 +3,7 @@ package kit
 import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 )
 
 // This file holds what the form controls share: the context a [Field]
@@ -11,12 +12,31 @@ import (
 // fieldInfo is what a [Field] tells its control: the id its label points
 // to, the element that describes it and whether the field is invalid.
 type fieldInfo struct {
-	id          string
-	describedBy tela.ElementRef
-	invalid     bool
+	id      string
+	desc    fieldDesc
+	invalid bool
 	// label is the field's label text, which names a control that has no
 	// label element of its own to point to (a Select's trigger).
 	label string
+}
+
+// fieldDesc is the element that describes the control of a [Field], none
+// when zero: the field's description, or its error.
+type fieldDesc struct {
+	ref     tela.ElementRef
+	isError bool
+}
+
+// props appends to kids what ties a control to d.
+func (d fieldDesc) props(kids []tela.Child) []tela.Child {
+	if d.ref == (tela.ElementRef{}) {
+		return kids
+	}
+	kids = append(kids, h.AriaDescribedBy(d.ref))
+	if d.isError {
+		kids = append(kids, core.AriaErrorMessage(d.ref))
+	}
+	return kids
 }
 
 // fieldCtx carries the enclosing Field's wiring to the control below it.
@@ -71,9 +91,7 @@ func useTextField(p textFieldProps) []tela.Child {
 	if p.ariaLabel != "" {
 		kids = append(kids, h.AriaLabel(p.ariaLabel))
 	}
-	if fc.describedBy != (tela.ElementRef{}) {
-		kids = append(kids, h.AriaDescribedBy(fc.describedBy))
-	}
+	kids = fc.desc.props(kids)
 	if p.invalid || fc.invalid {
 		kids = append(kids, h.AriaInvalid(true))
 	}

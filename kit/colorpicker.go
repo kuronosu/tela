@@ -195,7 +195,7 @@ type ColorPicker struct {
 // the field's label.
 func (p ColorPicker) Build() tela.Node {
 	fc := tela.UseContext(fieldCtx)
-	field := colorField{id: cmp.Or(p.ID, fc.id), label: cmp.Or(p.AriaLabel, fc.label), describedBy: fc.describedBy, invalid: fc.invalid}
+	field := colorField{id: cmp.Or(p.ID, fc.id), label: cmp.Or(p.AriaLabel, fc.label), desc: fc.desc, invalid: fc.invalid}
 	return colorPanel{p: p, parts: useColorParts(p), field: field}.node(UseStyle())
 }
 
@@ -204,9 +204,9 @@ func (p ColorPicker) Build() tela.Node {
 // description and invalid state of the field. The panel of a ColorInput
 // has none (the button does).
 type colorField struct {
-	id, label   string
-	describedBy tela.ElementRef
-	invalid     bool
+	id, label string
+	desc      fieldDesc
+	invalid   bool
 }
 
 // colorShared is what the controls need of the color state's owner: the
@@ -429,9 +429,7 @@ func (c colorPanel) hexNode(st *Style) tela.Node {
 	if f.id != "" {
 		kids = append(kids, h.ID(f.id))
 	}
-	if f.describedBy != (tela.ElementRef{}) {
-		kids = append(kids, h.AriaDescribedBy(f.describedBy))
-	}
+	kids = f.desc.props(kids)
 	if f.invalid {
 		kids = append(kids, h.AriaInvalid(true))
 	}
@@ -539,9 +537,7 @@ func (c ColorInput) Build() tela.Node {
 		if id := cmp.Or(c.ID, fc.id); id != "" {
 			props = append(props, h.ID(id))
 		}
-		if fc.describedBy != (tela.ElementRef{}) {
-			props = append(props, h.AriaDescribedBy(fc.describedBy))
-		}
+		props = fc.desc.props(props)
 		if fc.invalid {
 			props = append(props, h.AriaInvalid(true))
 		}

@@ -26,9 +26,7 @@ func useChoiceField(id string, invalid bool) (string, bool, []tela.Child) {
 		id = fc.id
 	}
 	var kids []tela.Child
-	if fc.describedBy != (tela.ElementRef{}) {
-		kids = append(kids, h.AriaDescribedBy(fc.describedBy))
-	}
+	kids = fc.desc.props(kids)
 	invalid = invalid || fc.invalid
 	if invalid {
 		kids = append(kids, h.AriaInvalid(true))
