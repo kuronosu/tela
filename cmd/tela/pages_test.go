@@ -97,6 +97,9 @@ func TestParseStatic(t *testing.T) {
 		t.Error("-static=perhaps is taken")
 	}
 	// Whether the target is the web may depend on GOOS, so the build says it.
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("the go command is not in PATH")
+	}
 	if _, err := buildProgram("go", buildOptions{Pkg: ".", Static: optBool{set: true, on: true}, Env: []string{"GOOS=linux"}}, io.Discard); err == nil || !strings.Contains(err.Error(), "-web") {
 		t.Errorf("-static without -web: %v", err)
 	}
