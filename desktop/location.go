@@ -90,8 +90,10 @@ var (
 // It blocks: call it from a goroutine, not from a handler or an effect, which
 // would freeze the app (dev mode warns). It is safe from any goroutine, and
 // needs a running app (tela.Run or telatest). In a browser it is the
-// Geolocation API; Linux, Windows and macOS have none yet and return
-// [ErrUnsupported]. Tests answer with telatest's App.SetLocation and App.FailLocation.
+// Geolocation API, on Linux the desktop portal's Location with GeoClue, which
+// asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason
+// beside the button is all that tells them. Windows and macOS, and Linux under
+// tela dev, have none yet and return [ErrUnsupported]. Tests answer with telatest's App.SetLocation and App.FailLocation.
 func CurrentLocation(ctx context.Context, accuracy LocationAccuracy) (Location, error) {
 	const what = "CurrentLocation"
 	checkAccuracy(what, accuracy)

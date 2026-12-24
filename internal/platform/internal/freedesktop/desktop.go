@@ -133,6 +133,10 @@ type Desktop struct {
 	idMu sync.Mutex
 	id   string
 
+	// life is done when Close was called (location.go).
+	life context.Context
+	end  context.CancelFunc
+
 	// kdeFonts prefers KDE's font settings to GNOME's: the desktop is
 	// KDE (settings.go). Set by New, then only read.
 	kdeFonts bool
@@ -176,6 +180,7 @@ func New(opts Options) *Desktop {
 		byServer: map[uint32]platform.NotificationID{},
 		trays:    map[platform.TrayID]*tray{},
 	}
+	d.life, d.end = context.WithCancel(context.Background())
 	d.pre = takePrefetch(d) // prefetch.go: a settings read started before
 	return d
 }
@@ -226,6 +231,7 @@ func (d *Desktop) Close() {
 	trays := d.trays
 	d.trays = map[platform.TrayID]*tray{}
 	d.mu.Unlock()
+	d.end()
 	for _, t := range trays {
 		t.close()
 	}

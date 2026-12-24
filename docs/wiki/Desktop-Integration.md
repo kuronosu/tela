@@ -479,12 +479,16 @@ notes in `notes.json` holding only ciphertext.
 [`desktop.CurrentLocation`](API-Reference-desktop#func-currentlocation) asks once
 where the device is, and
 [`desktop.UseLocation`](API-Reference-desktop#func-uselocation) follows it while it
-is on and mounted. Both work in a browser, on a page over `https` or on
-`localhost`; elsewhere they give `ErrUnsupported`.
+is on and mounted. They work in a browser, on a page over `https` or on
+`localhost`, and on Linux with the desktop portal and GeoClue; elsewhere they give
+`ErrUnsupported`.
 
 The first time, the browser asks the user whether the app may know. **Ask in
 answer to an action that needs it, and say why beside it**: a question that comes
-with the page is refused, and a browser does not ask a second time.
+with the page is refused, and a browser does not ask a second time. On Linux the
+portal asks only for an app in a sandbox (Flatpak, Snap); any other gets the
+location without a question, so what you say beside the button is all the user
+knows.
 
 ```go
 func NearMe() tela.Node {
@@ -521,7 +525,7 @@ look at `HasAltitude`, `HasHeading` and `HasSpeed` first.
 
 | Error | What happened | Do |
 |---|---|---|
-| `ErrLocationDenied` | The user said no, now or before | Offer another way, such as typing a city. Only the user can change it, in the settings of the browser |
+| `ErrLocationDenied` | The user said no, now or before | Offer another way, such as typing a city. Only the user can change it, in the settings of the browser or the system |
 | `ErrLocationInsecure` | The page came over plain `http` | Serve it over `https` |
 | `ErrLocationUnavailable` | It cannot be found now | Try again later; `UseLocation` does it by itself |
 | `context.DeadlineExceeded` | The context ended first, while the user was asked or the device looked | Try again when the user acts |
@@ -739,6 +743,7 @@ from that:
   forwarded ones.
 - **Secrets, associations, the clipboard and menus** go to the host's backend,
   served off its UI thread.
+- **The location** gives `ErrUnsupported`; run the app with `go run` to try it.
 
 ## Platform notes
 
@@ -755,7 +760,7 @@ and return `ErrUnsupported`.
 | Single instance | A well-known D-Bus name; without a D-Bus session the app runs on its own | A named mutex and a message to the first instance |
 | Registration | The app's own `.desktop` file in `~/.local/share/applications`, `mimeinfo.cache` kept by Tela, and a MIME type for a new extension (made with `update-mime-database` when it is installed); `xdg-mime query default x-scheme-handler/notes` shows the default | `HKCU\Software\Classes`; the default for a file type is chosen by the user in Settings, Default apps |
 | Secrets | The Secret Service (GNOME Keyring, KWallet) over D-Bus, with an encrypted session; `ErrUnsupported` without one | Credential Manager |
-| Location | `ErrUnsupported` | `ErrUnsupported` |
+| Location | The Location portal, with GeoClue; `ErrUnsupported` without the portal, `ErrLocationUnavailable` without GeoClue | `ErrUnsupported` |
 | Trash | The Trash portal, else the freedesktop home trash (`~/.local/share/Trash`) written by Tela for files on its disk; `ErrUnsupported` for files elsewhere | `IFileOperation` to the Recycle Bin; `ErrUnsupported` where Windows would delete the file instead (a network drive) |
 | Native menus | Never: kit draws them | Context menus, and menu bars on windows with a title bar of the OS (not frameless) |
 | Settings | The settings portal: dark mode, accent color, contrast, reduced motion, text scale | The registry, `SPI_GETHIGHCONTRAST` and `WM_SETTINGCHANGE` |

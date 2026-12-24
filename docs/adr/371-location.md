@@ -11,6 +11,7 @@
 - **Errors:** `ErrLocationDenied`, `ErrLocationInsecure`, `ErrLocationUnavailable`, `ErrUnsupported`, and the context's.
 - **`platform.Locator`** is an optional interface of a `Desktop`, with one method that follows the position; once is the first answer. A backend without it is `ErrUnsupported`.
 - **Browser:** `watchPosition`, for one position too, because `getCurrentPosition` cannot be ended.
+- **Linux:** the Location portal, with a D-Bus connection for each request, whose end is the session's. The portal lets an app outside a sandbox know without asking the user; the docs say so.
 - **Privacy:** approximate is the zero value; no error or log has a position, and the hook keeps it out of what `tela dev` saves across a reload.
 
 ## Why
@@ -19,4 +20,4 @@ Maps, deliveries and field work need it, and a browser gives it to any page over
 
 ## Changes
 
-`desktop`, `internal/platform`, `internal/platform/{web,headless}`, `telatest` (`SetLocation`, `FailLocation`, `LocationRequests`). Not on Windows (WinRT's `Geolocator`) nor macOS (CoreLocation).
+`desktop`, `internal/platform`, `internal/platform/{web,headless,x11,internal/freedesktop}`, `telatest` (`SetLocation`, `FailLocation`, `LocationRequests`). Not on Windows (WinRT's `Geolocator`) nor macOS (CoreLocation), nor under `tela dev` on Linux (the remote protocol does not carry it).

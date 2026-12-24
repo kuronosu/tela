@@ -337,7 +337,7 @@ The same screens run in both. What differs:
 | Fonts | The app's, then the system's | The app's and Tela's, fetched when text first needs them ([more](Fonts#in-a-browser)) |
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |
 | Audio | Plays and records | The same, once the user clicked or pressed a key in the page; the microphone needs https ([more](Audio#in-a-browser)) |
-| Location | Not yet: `ErrUnsupported` | `desktop.CurrentLocation` and `UseLocation`, on pages over https ([more](Desktop-Integration#location)). `web.Handler` lets its own pages ask; a frame of another site needs `allow="geolocation"` |
+| Location | On Linux, with GeoClue; `ErrUnsupported` on Windows and macOS | `desktop.CurrentLocation` and `UseLocation`, on pages over https ([more](Desktop-Integration#location)). `web.Handler` lets its own pages ask; a frame of another site needs `allow="geolocation"` |
 | Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
 | Links | A click follows them | A click too; with Ctrl, Command or Shift, or the middle button, they open in another tab or window. An `OnClick` that takes the event keeps such a click with `PreventDefault` |
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |

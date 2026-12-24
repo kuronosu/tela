@@ -90,7 +90,7 @@ const (
 	// Windows before 10: the hook does nothing.
 	MediaSessions
 	// Location: desktop.CurrentLocation and UseLocation, as on Windows and
-	// macOS.
+	// macOS, and on Linux without the portal.
 	Location
 )
 
