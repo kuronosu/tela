@@ -433,3 +433,31 @@ func TestRenderShowsTheFirstFrame(t *testing.T) {
 		t.Errorf("the capture shows %v below the frame, want the page", c)
 	}
 }
+
+// The screen stays on while a video plays, but not for one that decorates.
+func TestKeepsAwake(t *testing.T) {
+	c := mount(t, file(t, webm), nil)
+	is := func(when string, want bool) {
+		t.Helper()
+		if got := c.app.KeepsAwake(); got != want {
+			t.Errorf("%s: KeepsAwake() = %v", when, got)
+		}
+	}
+	is("loaded", false)
+	c.Play()
+	is("playing", true)
+	c.Pause()
+	is("paused", false)
+	c.Play()
+	c.app.Advance(3 * time.Second)
+	is("ended", false)
+	c.Play()
+	is("again", true)
+	c.show.Set(false)
+	is("unmounted", false)
+
+	c = mount(t, file(t, webm), []video.PlayerOption{video.Loop(true), video.Muted(true), video.Autoplay(true)})
+	is("a loop without sound", false)
+	c.SetMuted(false)
+	is("a loop with sound", true)
+}

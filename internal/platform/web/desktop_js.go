@@ -24,6 +24,8 @@ type desktop struct {
 	// so that an app without one does not have the code.
 	media    *session
 	mediaEnd func()
+	// awakeEnd ends what KeepAwake holds, nil when it holds nothing.
+	awakeEnd func()
 }
 
 // note is a notification that shows.
@@ -195,6 +197,9 @@ func (d *desktop) Print(job platform.PrintJob, done func(platform.PrintResult, e
 func (d *desktop) release() {
 	if d.mediaEnd != nil {
 		d.mediaEnd()
+	}
+	if d.awakeEnd != nil {
+		d.awakeEnd()
 	}
 	for id := range d.notes {
 		_ = d.CloseNotification(id)

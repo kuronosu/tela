@@ -95,3 +95,63 @@ func TestShare(t *testing.T) {
 		t.Errorf("without navigator.share: %v", err)
 	}
 }
+
+func TestKeepAwake(t *testing.T) {
+	b, is := fakePage(t, `
+		window.locks = []; window.seen = "visible"; window.battery = true
+		Object.defineProperty(document, "visibilityState", { get: () => seen, configurable: true })
+		// A browser releases the locks of a page that is hidden.
+		window.show = v => { seen = v ? "visible" : "hidden"; if (!v) locks.forEach(l => l.released = true); document.dispatchEvent(new Event("visibilitychange")) }
+		window.held = () => locks.filter(l => !l.released).length
+		fake(navigator, "wakeLock", { async request(kind) {
+			if (!battery || seen == "hidden") throw new DOMException("no", "NotAllowedError")
+			const l = { kind, released: false, async release() { this.released = true } }
+			locks.push(l); return l } })`)
+	defer global.Call("eval", `delete document.visibilityState; delete navigator.wakeLock`)
+	defer b.end()
+	d := &b.services
+	keep := func(on bool) {
+		t.Helper()
+		if err := d.KeepAwake(on, ""); err != nil {
+			t.Error(err)
+		}
+	}
+	show := func(v bool) { global.Call("show", v); turn(b) }
+	keep(false)
+	keep(true)
+	keep(true)
+	turn(b)
+	is(`held() + " " + locks[0].kind`, "1 screen")
+	show(false)
+	is(`held()`, "0")
+	show(true)
+	is(`held() + " of " + locks.length`, "1 of 2")
+	show(true)
+	is(`held() + " of " + locks.length`, "1 of 2")
+	keep(false)
+	turn(b)
+	is(`held()`, "0")
+	show(false)
+	show(true)
+	is(`held() + " of " + locks.length`, "0 of 2")
+
+	// Let go before the browser answered, and refused for now.
+	keep(true)
+	keep(false)
+	turn(b)
+	is(`held() + " of " + locks.length`, "0 of 3")
+	global.Set("battery", false)
+	keep(true)
+	turn(b)
+	global.Set("battery", true)
+	show(true)
+	is(`held()`, "1")
+	d.release()
+	turn(b)
+	is(`held()`, "0")
+
+	global.Get("navigator").Set("wakeLock", undef)
+	if err := d.KeepAwake(true, ""); !errors.Is(err, platform.ErrUnsupported) {
+		t.Errorf("without navigator.wakeLock: %v", err)
+	}
+}

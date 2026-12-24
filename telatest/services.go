@@ -59,3 +59,11 @@ func (a *App) AnswerShare(shared bool) {
 	}
 	a.fatalf("AnswerShare: no share sheet is open (the app's desktop.Share was not called, or was answered already)")
 }
+
+// KeepsAwake reports whether the app keeps the screen on (desktop.UseKeepAwake,
+// and package video while a video plays), after settling the app.
+func (a *App) KeepsAwake() bool {
+	a.tb.Helper()
+	a.settleAfter()
+	return a.backend.KeptAwake()
+}

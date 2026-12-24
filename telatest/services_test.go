@@ -95,3 +95,41 @@ func TestShare(t *testing.T) {
 	share()
 	app.ExpectText("copied")
 }
+
+// awakeSwitch is a component that keeps the screen on while its switch is on.
+type awakeSwitch struct{ name string }
+
+func (s awakeSwitch) Build() tela.Node {
+	on, set := tela.UseState(false)
+	err := desktop.UseKeepAwake(on)
+	return Button(OnClick(func() { set.Set(!on) }), Text(s.name),
+		If(errors.Is(err, desktop.ErrUnsupported), Text(" cannot")))
+}
+
+func TestKeepAwake(t *testing.T) {
+	drop := tela.Setter[bool]{}
+	screen := func() tela.Node {
+		gone, set := tela.UseState(false)
+		drop = set
+		return Div(awakeSwitch{"One"}, If(!gone, awakeSwitch{"Two"}))
+	}
+	app := telatest.Mount(t, tela.C(screen))
+	is := func(when string, want bool) {
+		t.Helper()
+		if got := app.KeepsAwake(); got != want {
+			t.Errorf("%s: KeepsAwake() = %v", when, got)
+		}
+	}
+	click := func(name string) { app.Click(telatest.ByText(name)) }
+	is("at first", false)
+	click("One")
+	click("Two")
+	click("One")
+	is("one of two", true)
+	drop.Set(true)
+	is("the other unmounted", false)
+	app.Unsupported(telatest.WakeLocks)
+	click("One")
+	app.ExpectText("One cannot")
+	is("unsupported", false)
+}

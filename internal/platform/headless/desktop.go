@@ -34,6 +34,7 @@ const (
 	ServiceMediaSession                   // SetMediaSession (contract v20)
 	ServiceLocation                       // FollowLocation (platform.Locator)
 	ServiceShare                          // Share (platform.ShareDesktop, contract v22)
+	ServiceKeepAwake                      // KeepAwake (platform.AwakeDesktop, contract v22)
 	serviceCount
 )
 
@@ -140,6 +141,7 @@ type desktopState struct {
 	notifications []NotificationRecord
 	trays         []TrayRecord
 	lastTray      platform.TrayID
+	awake         bool // KeepAwake
 
 	// Phase 13 (services13.go).
 	appID             string // SetAppID's

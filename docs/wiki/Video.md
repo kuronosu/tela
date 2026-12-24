@@ -46,6 +46,10 @@ attribute: a video that plays by itself usually is), `InitialVolume`,
 `OnEnded`, `OnError`, `OutputDevice` and `Name`. A new source loads paused
 unless `Autoplay(true)`, and shows its first frame.
 
+The screen stays on while a video plays, where the system lets an app ask for it
+([`desktop.UseKeepAwake`](Windows-and-Desktop#keeping-the-screen-on)), unless it
+is muted and loops.
+
 ## The picture
 
 `v.View(props...)` is an `h.Texture` with `object-contain` and, once the size is

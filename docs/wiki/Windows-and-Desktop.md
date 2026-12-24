@@ -522,6 +522,21 @@ text, pictures, sounds, videos and PDF. Only browsers have it for now, and not a
 those of phones, and Safari, Chrome and Edge on Windows and macOS. Desktop programs,
 Firefox and the browsers of Linux answer `ErrUnsupported`, so keep the fallback.
 
+## Keeping the screen on
+
+`desktop.UseKeepAwake(on)` keeps the screen on while `on` is true and the component
+is mounted: a recipe that is read, a presentation, a timer. The system turns it off
+as always once the last component that asks unmounts.
+
+```go
+desktop.UseKeepAwake(presenting)
+```
+
+It returns nil, or an error that wraps `ErrUnsupported` where the system cannot,
+which for now is every desktop: browsers can, on a page with https. There it holds
+while the user sees the page, and again when they come back to it. A
+[video](Video#playing) that plays asks by itself.
+
 ## The tray
 
 `desktop.Tray` is a component: the icon is in the tray while it is mounted,

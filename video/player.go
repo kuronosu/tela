@@ -161,6 +161,10 @@ func Name(name string) PlayerOption {
 //     without sound, or without a device to play it on, follows the
 //     computer's clock.
 //
+// The screen stays on while it plays, as in a browser, where the system lets an
+// app ask for it (desktop.UseKeepAwake): not for one that is muted and loops,
+// which nobody watches.
+//
 // A paused player costs nothing but its memory: no goroutine, no timer. One
 // that plays decodes up to 200 ms of frames ahead.
 func UsePlayer(src Source, opts ...PlayerOption) *Player {
@@ -169,6 +173,7 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 		f(&o)
 	}
 	owner := core.CurrentOwner()
+	w := tela.UseWindow()
 	tex := tela.UseTexture()
 	width := tela.UseValue(0)
 	height := tela.UseValue(0)
@@ -205,6 +210,21 @@ func UsePlayer(src Source, opts ...PlayerOption) *Player {
 			p.e.close()
 		}
 	}, tela.Once)
+	tela.UseEffect(func() func() {
+		d, ok := core.DesktopOf(w)
+		if !ok {
+			return nil // a picture of the app
+		}
+		a := &awake{d: d, watched: func() bool {
+			return link.Playing(sound) && !(o.loop && sound.Muted.Get())
+		}}
+		stop := link.Observe(sound, a.poke)
+		a.poke()
+		return func() {
+			stop()
+			a.close()
+		}
+	}, o.loop)
 	return p
 }
 
