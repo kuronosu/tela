@@ -886,7 +886,7 @@ func (p *picture) touched(rects []image.Rectangle, shows image.Rectangle) (part,
 // share of what it draws was in a at the same place.
 func (t *Tree) picChanges(a, b *frame) (rects []image.Rectangle, kept float64) {
 	s := &t.lay.picDmg
-	s.finish = func(d *damager, _ []Shift) Damage {
+	s.finish = func(d *damager, shifts []Shift) Damage {
 		n, all := 0, 0
 		for k, j := range s.seqB {
 			if draws(b.dl.At(j)) {
@@ -897,6 +897,9 @@ func (t *Tree) picChanges(a, b *frame) (rects []image.Rectangle, kept float64) {
 			}
 		}
 		kept = float64(n) / float64(max(all, 1))
+		for _, sh := range shifts {
+			d.rects = append(d.rects, sh.Rect) // a picture moves no pixels
+		}
 		return Damage{Rects: d.rects}
 	}
 	return frameDamage(a, b, image.Rect(-picCoord, -picCoord, picCoord, picCoord), s).Rects, kept

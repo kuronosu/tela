@@ -387,6 +387,41 @@ func TestPictureContent(t *testing.T) {
 	})
 }
 
+// TestPictureScroll: a list that scrolls in the board while it moves shows its
+// rows where they are. (Against a box without the class: the frame that is
+// composed from scratch shows the same pictures.)
+func TestPictureScroll(t *testing.T) {
+	// Away from the card, over nothing, and with tiles far from its edges.
+	rows := []Child{ID("list"), Class("absolute left-[1140px] top-[930px] w-[160px] h-[290px] overflow-y-auto bg-white")}
+	for i := range 40 {
+		rows = append(rows, div(Key(i), Class("h-[20px] w-full text-black odd:bg-red-500"), Text(fmt.Sprint("Row ", i))))
+	}
+	p := newZoomPair(t, 400, 300, 1, zoomAppState{inside: div(rows...), draws: func(*canvas.Canvas, int) {}})
+	shown := 0
+	for i := 1; i <= 24; i++ {
+		if i > 5 && i%4 == 0 {
+			p.both(func(h *damageHarness, _ *zoomAppState) {
+				tr := h.tree()
+				tr.walkAhead(tr.root, func(el *Element) {
+					if s := el.box.scr; s != nil && el.node.d.id == "list" {
+						tr.scrollDirect(s, gfx.Point{Y: float32(30 * (i / 4))})
+					}
+				})
+			})
+		}
+		p.show(zoomView{x: 100 - float32(i), y: 80, z: 1})
+		if st := p.picture(); st != nil && st.shown {
+			shown++
+		}
+		if mean, most := p.diff(); most > 2 {
+			t.Errorf("frame %d: %.2f levels of difference on average, %d at most", i, mean, most)
+		}
+	}
+	if shown < 20 {
+		t.Errorf("%d frames showed a picture", shown)
+	}
+}
+
 // TestPictureChanges: what else can happen in the middle of a gesture.
 func TestPictureChanges(t *testing.T) {
 	for _, c := range []struct {
