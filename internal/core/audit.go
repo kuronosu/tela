@@ -25,7 +25,8 @@ type AuditRun struct {
 	// translucent background...). Known is false when what is behind the
 	// text cannot be told from the styles (an image, a gradient, a
 	// backdrop blur, a filter, a blend mode, or an out-of-flow box
-	// with no opaque background) or the text is not a plain color.
+	// with no opaque background) or the text is not a plain color,
+	// or is transparent (the label a spinner covers).
 	Fg, Bg gfx.Color
 	Known  bool
 	// Size and Weight are its font size and weight; Opacity is the product
@@ -446,7 +447,7 @@ func (t *Tree) auditRuns(b *Box) []AuditRun {
 		if paint == nil {
 			paint = gfx.Black
 		}
-		if col, ok := paint.(gfx.Color); ok && bgRes.unk < 0.02 {
+		if col, ok := paint.(gfx.Color); ok && col.A > 0 && bgRes.unk < 0.02 {
 			fg := compose(&col)
 			if fg.unk < 0.02 {
 				run.Fg, run.Bg, run.Known = fg.c, bgRes.c, true
@@ -488,6 +489,36 @@ type gfxStyle struct {
 // would: no element is focused afterwards, so that the next Tab starts
 // at the first one. telatest's focus audit uses it.
 func (t *Tree) Blur() { t.setFocus(nil, focusScript) }
+
+// AuditTargetBounds returns where the element of node id takes the pointer:
+// the bounds of its box and of the boxes inside it that reach out of it, such
+// as the empty absolute child that enlarges a small button (Tailwind's
+// after:absolute after:-inset-2), cut by the overflow clips around them up to
+// the nearest scroll container (what is scrolled away can come into view). A
+// part that is hidden, has pointer-events: none or takes input of its own (a
+// button in an option) does not count. It is empty for an unknown id.
+func (t *Tree) AuditTargetBounds(id semantics.NodeID) gfx.Rect {
+	el := t.sem.byID[id]
+	if el == nil || el.kind == elemText {
+		return gfx.Rect{}
+	}
+	u := t.elemBounds(el)
+	var walk func(el *Element)
+	walk = func(el *Element) {
+		for _, c := range el.children {
+			if c.kind == elemPrimitive {
+				if ps := paintStyle(c.box); ps == nil || c.inert || isPortal(c) || interactive(c) || ps.Display == style.DisplayNone {
+					continue
+				} else if ps.Visibility == style.VisibilityVisible && ps.PointerEvents == style.PointerEventsAuto {
+					u = u.Union(t.clipUpTo(c, t.elemBounds(c), isScrollOverflow))
+				}
+			}
+			walk(c)
+		}
+	}
+	walk(el)
+	return u
+}
 
 // AuditFlow says where an element with a semantics node is stacked: Flow
 // is false when a box around it is absolutely positioned, fixed, sticky,

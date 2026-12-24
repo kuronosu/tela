@@ -297,6 +297,11 @@ func (t *Tree) appendRegion(out []platform.HitRegion, el *Element, kind platform
 // clipUp cuts r, in window coordinates, by the overflow clips of the boxes
 // above el's (their padding boxes, on the axes they clip).
 func (t *Tree) clipUp(el *Element, r gfx.Rect) gfx.Rect {
+	return t.clipUpTo(el, r, func(style.Overflow) bool { return false })
+}
+
+// clipUpTo is clipUp up to the nearest box with an axis that stop reports.
+func (t *Tree) clipUpTo(el *Element, r gfx.Rect, stop func(style.Overflow) bool) gfx.Rect {
 	var b *Box
 	if el.kind == elemPrimitive && t.ownBox(el, false) && t.inTree(el.box) {
 		b = el.box.parent
@@ -307,6 +312,9 @@ func (t *Tree) clipUp(el *Element, r gfx.Rect) gfx.Rect {
 		cs := b.cs
 		if cs == nil || b.el == nil {
 			continue
+		}
+		if stop(cs.OverflowX) || stop(cs.OverflowY) {
+			break
 		}
 		cx, cy := cs.OverflowX.Clips(), cs.OverflowY.Clips()
 		if !cx && !cy {

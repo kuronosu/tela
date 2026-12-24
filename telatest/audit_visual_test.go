@@ -59,6 +59,18 @@ func TestColorContrast(t *testing.T) {
 	}
 }
 
+// Text that is not painted (the label a loading button's spinner covers) has
+// no contrast to fix.
+func TestColorContrastSkipsTransparentText(t *testing.T) {
+	t.Parallel()
+	page := func() tela.Node {
+		return Div(Class("bg-white p-4"), P(Class("text-transparent"), Text("Save")))
+	}
+	if vs := audit(t, page, 300, 100, "color-contrast"); len(vs) != 0 {
+		t.Errorf("transparent text: %v", vs)
+	}
+}
+
 func TestColorContrastDarkAndBackgrounds(t *testing.T) {
 	t.Parallel()
 	dark := func() tela.Node {
@@ -159,6 +171,35 @@ func TestTextOverlap(t *testing.T) {
 	}
 	if vs := audit(t, badge, 300, 200, "text-overlap"); len(vs) != 0 {
 		t.Errorf("overlay: %v", vs)
+	}
+}
+
+// The size of a target counts the parts of it that reach out of its box, as
+// long as they take the pointer, in view or scrolled away.
+func TestTargetSizeReach(t *testing.T) {
+	t.Parallel()
+	dots := func(clip, part string) func() tela.Node {
+		dot := func(name string) tela.Node {
+			return Button(Class("relative size-3 bg-red-500"), AriaLabel(name), Span(Class(part), AriaHidden(true)))
+		}
+		return func() tela.Node {
+			return Div(Class("h-full overflow-y-auto"), Div(Class("h-[400px]")),
+				Div(Class("m-4 flex gap-2"), Div(Class(clip), dot("One")), Div(Class(clip), dot("Two"))))
+		}
+	}
+	for _, c := range []struct {
+		name, clip, part string
+		want             int
+	}{
+		{"no reach", "", "absolute inset-0", 2},
+		{"reach", "", "absolute -inset-1.5", 0},
+		{"reach without pointer", "", "pointer-events-none absolute -inset-1.5", 2},
+		{"hidden reach", "", "hidden absolute -inset-1.5", 2},
+		{"clipped reach", "overflow-hidden", "absolute -inset-1.5", 2},
+	} {
+		if vs := audit(t, dots(c.clip, c.part), 300, 100, "target-size"); len(vs) != c.want {
+			t.Errorf("%s: %v", c.name, vs)
+		}
 	}
 }
 

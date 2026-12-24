@@ -167,12 +167,16 @@ const minTarget = 24
 // on its box meets no other target (an undersized one counts as its own
 // circle); targets inline in a sentence and inactive ones are exempt, and
 // so are a target and the targets inside or around it, which share their
-// box. The equivalent-target exception is not applied.
+// box. A small target is measured with the parts inside it that reach out of
+// its box and take the pointer for it (core.Tree.AuditTargetBounds), where
+// axe sees the box alone. The equivalent-target exception is not applied.
 func checkTargetSize(c *auditCtx) {
 	type target struct {
 		n *semantics.Node
 		r gfx.Rect
 	}
+	// The same box of a 1 px tolerance for rounding.
+	small := func(r gfx.Rect) bool { return r.Width() < minTarget-0.5 || r.Height() < minTarget-0.5 }
 	var all []target
 	c.root.Walk(func(n *semantics.Node) bool {
 		if n.Has(semantics.StateHidden) || c.excluded[n.ID] {
@@ -180,7 +184,11 @@ func checkTargetSize(c *auditCtx) {
 		}
 		if n.Kind == semantics.KindElement && slices.Contains(targetRoles, n.Role) && !n.Bounds.Empty() &&
 			!n.Inline && !c.disabled(n) {
-			all = append(all, target{n, n.Bounds})
+			r := n.Bounds
+			if small(r) {
+				r = r.Union(c.a.tree.AuditTargetBounds(n.ID))
+			}
+			all = append(all, target{n, r})
 		}
 		return true
 	})
@@ -197,8 +205,6 @@ func checkTargetSize(c *auditCtx) {
 		}
 		return false
 	}
-	// The same box of a 1 px tolerance for rounding.
-	small := func(r gfx.Rect) bool { return r.Width() < minTarget-0.5 || r.Height() < minTarget-0.5 }
 	for _, t := range all {
 		if !small(t.r) {
 			continue
