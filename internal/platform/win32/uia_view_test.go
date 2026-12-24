@@ -148,7 +148,7 @@ func TestUIATextGeometry(t *testing.T) {
 	for _, c := range []struct {
 		x, y float32
 		want int
-	}{{75, 15, 6}, {15, 35, strings.Index(docText, "text")}, {25, 70, strings.Index(docText, "Save")}, {390, 5, strings.Index(docText, "text") - 1}} {
+	}{{75, 15, 6}, {15, 35, strings.Index(docText, "text")}, {25, 70, strings.Index(docText, "Save")}, {390, 5, strings.Index(docText, "text") - 1}, {155, 31, strings.Index(docText, " end") + 3}} {
 		if got := d.offsetAt(c.x, c.y); got != c.want {
 			t.Errorf("offsetAt(%v, %v) = %d, want %d", c.x, c.y, got, c.want)
 		}
