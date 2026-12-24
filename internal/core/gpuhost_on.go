@@ -64,9 +64,9 @@ type viewGPU struct {
 	// that does not present dmabufs, and until its first frame on the GPU.
 	chain *GPUSwapchain
 	// wsurf presents the frames of a Win32 window through a swapchain on
-	// the window (gpuwin.go), and those of a page's on its canvas
-	// (gpuwin_js.go); nil for other windows, and until the first frame on
-	// the GPU.
+	// the window (gpuwin.go), those of a page's on its canvas
+	// (gpuwin_js.go), and those of a phone's on a layer (gpuwin_ios.go);
+	// nil for other windows, and until the first frame on the GPU.
 	wsurf *GPUWindowSurface
 	// copied: presenting without a copy failed for this window, whose
 	// frames are read back from then on.
@@ -352,7 +352,8 @@ func (h *Host) direct(v *winView) bool {
 	}
 	if p, ok := v.win.(surfacePresenter); ok {
 		// A Win32 window: a swapchain on the window (gpuwin.go), unless the
-		// app quits (quitGPU). A page's: its canvas (gpuwin_js.go).
+		// app quits (quitGPU). A page's: its canvas (gpuwin_js.go). A phone's:
+		// a layer (gpuwin_ios.go).
 		if h.gpu.quitting {
 			return false
 		}
@@ -460,7 +461,7 @@ func (h *Host) present(v *winView, d Damage, damage []image.Rectangle) (bool, er
 		res, err = wc.Present(s, d, damage == nil)
 		if h.gpu.trace {
 			st := wc.Stats
-			fmt.Fprintf(h.log, "tela: gpu: present result=%d images=%d copied=%dpx rects=%d time=%v created=%d out-of-date=%d\n", res, st.Images, st.Pixels, st.Rects, st.Time, st.Created, st.OutOfDate)
+			fmt.Fprintf(h.log, "tela: gpu: present result=%d images=%d copied=%dpx rects=%d time=%v gpu=%v created=%d out-of-date=%d\n", res, st.Images, st.Pixels, st.Rects, st.Time, st.GPU, st.Created, st.OutOfDate)
 		}
 	} else {
 		res, err = c.Present(s, d, damage == nil)
