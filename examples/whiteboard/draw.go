@@ -143,8 +143,10 @@ func drawPaper(c *tela.Canvas, v View) {
 	lines := func(step float64, strength float32) {
 		// A color between both and not a transparent one, which would be darker
 		// where two lines cross.
-		c.FillStyle = tela.Color{R: paper.R + (ink.R-paper.R)*strength, G: paper.G + (ink.G-paper.G)*strength,
-			B: paper.B + (ink.B-paper.B)*strength, A: 1}
+		// The conversions keep the pixels the same on arm64, which would round
+		// each product and sum once.
+		c.FillStyle = tela.Color{R: paper.R + float32((ink.R-paper.R)*strength), G: paper.G + float32((ink.G-paper.G)*strength),
+			B: paper.B + float32((ink.B-paper.B)*strength), A: 1}
 		for x := math.Mod(v.X, step); x < c.Width; x += step {
 			c.FillRect(math.Round(x), 0, 1, c.Height)
 		}

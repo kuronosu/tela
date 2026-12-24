@@ -103,7 +103,7 @@ func TestPenTool(t *testing.T) {
 	if len(d.s.c.Items()) != 0 {
 		t.Error("undo did not take back the stroke")
 	}
-	d.Press("Control+y")
+	d.Press("ControlOrMeta+y")
 	d.only()
 	agree(t, d.hub, d.id, d.s.c, d.ben)
 }

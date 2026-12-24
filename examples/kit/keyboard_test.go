@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/kuronosu/tela/router"
@@ -220,18 +221,22 @@ func TestRoutes(t *testing.T) {
 		t.Error("the paths are not those of the labels")
 	}
 
+	back, forward := "Alt+ArrowLeft", "Alt+ArrowRight"
+	if runtime.GOOS == "darwin" {
+		back, forward = "Meta+[", "Meta+]"
+	}
 	a := mount(t, Gallery{})
 	a.Click(rounded)
 	a.Click(tabFor("Date Picker"))
 	a.ExpectCount(heading("Date Picker"), 1)
 	a.Click(tabFor("Card"))
 	a.ExpectCount(heading("Card"), 1)
-	a.Press("Alt+ArrowLeft")
+	a.Press(back)
 	a.ExpectCount(heading("Date Picker"), 1)
 	a.Expect(tabFor("Date Picker"), telatest.Selected(true))
-	a.Press("Alt+ArrowLeft")
+	a.Press(back)
 	a.Expect(tabFor("Introduction"), telatest.Selected(true))
-	a.Press("Alt+ArrowRight")
+	a.Press(forward)
 	a.ExpectCount(heading("Date Picker"), 1)
 	a.Expect(rounded, telatest.Checked(true))
 }
