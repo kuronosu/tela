@@ -72,7 +72,12 @@ const (
 	uiaRangeValuePatternID     = 10003
 	uiaScrollPatternID         = 10004
 	uiaExpandCollapsePatternID = 10005
+	uiaGridPatternID           = 10006
+	uiaGridItemPatternID       = 10007
+	uiaWindowPatternID         = 10009
 	uiaSelectionItemPatternID  = 10010
+	uiaTablePatternID          = 10012
+	uiaTableItemPatternID      = 10013
 	uiaTextPatternID           = 10014
 	uiaTogglePatternID         = 10015
 	uiaScrollItemPatternID     = 10017
@@ -131,6 +136,7 @@ const (
 	uiaTextSelectionChangedEventID        = 20014
 	uiaTextChangedEventID                 = 20015
 	uiaWindowOpenedEventID                = 20016
+	uiaWindowClosedEventID                = 20017
 	uiaLiveRegionChangedEventID           = 20024
 
 	uiaCustomLandmarkTypeID     = 80000
@@ -328,6 +334,11 @@ var uiaSelectionContainerRoles = map[string]bool{
 }
 
 // --- patterns ---
+
+// uiaIsDialog reports whether n is a dialog, which gets the Window pattern.
+func uiaIsDialog(n *platform.AccessNode) bool {
+	return n.Kind == platform.AccessElement && (n.Role == "dialog" || n.Role == "alertdialog")
+}
 
 // uiaIsTextField reports whether n is an editable or selectable text
 // field: what gets the Value and Text patterns over its Value.
@@ -528,6 +539,12 @@ func (s *uiaSnapshot) supports(n *platform.AccessNode, pattern int32) bool {
 		return uiaHasText(n) || uiaIsDocument(n)
 	case uiaTextPattern2ID: // it adds the caret
 		return uiaIsTextField(n) && n.HasSelection
+	case uiaWindowPatternID:
+		return uiaIsDialog(n)
+	case uiaGridPatternID, uiaTablePatternID:
+		return uiaIsGrid(n)
+	case uiaGridItemPatternID, uiaTableItemPatternID:
+		return s.gridOf(n) != 0
 	}
 	return false
 }
@@ -666,7 +683,7 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 	case uiaLocalizedLandmarkTypePropertyID:
 		return uiaSOpt(uiaRoleOf(n).landmarkName)
 	case uiaIsDialogPropertyID:
-		return uiaB(n.Role == "dialog" || n.Role == "alertdialog")
+		return uiaB(uiaIsDialog(n))
 	// The patterns' properties, which UIA may also ask as properties.
 	case uiaToggleStatePropertyID:
 		if uiaHasToggle(n) {
@@ -1357,7 +1374,7 @@ func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent)
 			switch {
 			case n.Role == "menu":
 				out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaMenuOpenedEventID})
-			case n.Role == "dialog" || n.Role == "alertdialog":
+			case uiaIsDialog(n):
 				out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaWindowOpenedEventID})
 			}
 			if uiaHasSelectionItem(n) && uiaIsSelected(n) {
@@ -1367,12 +1384,14 @@ func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent)
 		}
 		out = uiaNodeChanges(cur, o, n, out)
 	}
-	// Menus that went away.
+	// Menus and dialogs that went away.
 	for _, id := range cur.lostSince(old) {
 		switch n, _ := old.tree.Node(id); {
 		case n == nil:
 		case n.Role == "menu":
 			out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaMenuClosedEventID})
+		case uiaIsDialog(n):
+			out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaWindowClosedEventID})
 		}
 	}
 	return uiaTextEvents(old, cur, u, out)

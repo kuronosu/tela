@@ -417,3 +417,76 @@ func TestUIASetNumber(t *testing.T) {
 		}
 	}
 }
+
+// gridTree is a table of 100 rows that shows three: the headers, and rows 41
+// and 42; a cell holds a table of its own.
+func gridTree() platform.AccessUpdate {
+	el := func(id platform.AccessID, role string, kids ...platform.AccessID) platform.AccessNode {
+		return platform.AccessNode{ID: id, Kind: platform.AccessElement, Role: role, Children: kids}
+	}
+	row := func(id platform.AccessID, index int, kids ...platform.AccessID) platform.AccessNode {
+		n := el(id, "row", kids...)
+		n.RowIndex = index
+		return n
+	}
+	table := el(2, "table", 3, 4)
+	table.RowCount = 100
+	return platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 40}}, table,
+		el(3, "rowgroup", 5), el(4, "rowgroup", 6, 7),
+		row(5, 1, 10, 11), row(6, 41, 12, 13), row(7, 42, 14, 15, 16),
+		el(10, "columnheader"), el(11, "columnheader"),
+		el(12, "rowheader"), el(13, "cell", 20), el(14, "rowheader"), el(15, "cell"), el(16, "cell"),
+		el(20, "table", 21), el(21, "row", 22), el(22, "cell"),
+		el(40, "cell"), // in no table
+	}}
+}
+
+func TestUIAGrid(t *testing.T) {
+	s := newUIASnapshot(applyTree(t, nil, gridTree()))
+	n, _ := s.node(2)
+	g := s.gridView(n)
+	if g.nRows != 100 || g.nCols != 3 {
+		t.Errorf("%d rows, %d columns", g.nRows, g.nCols)
+	}
+	for id, want := range map[platform.AccessID]uiaCell{10: {0, 0}, 11: {0, 1}, 13: {40, 1}, 16: {41, 2}} {
+		if got, ok := g.cells[id]; !ok || got != want {
+			t.Errorf("cell %d at %v, want %v", id, got, want)
+		}
+	}
+	for _, c := range []struct {
+		row, col int
+		want     platform.AccessID
+		ok       bool
+	}{{0, 1, 11, true}, {41, 2, 16, true}, {0, 2, 0, true}, {20, 0, 0, true}, {100, 0, 0, false}, {-1, 0, 0, false}, {0, 3, 0, false}} {
+		if got, ok := g.item(c.row, c.col); got != c.want || ok != c.ok {
+			t.Errorf("item(%d, %d) = %d, %v", c.row, c.col, got, ok)
+		}
+	}
+	if got := g.headers(15, true); !slices.Equal(got, []platform.AccessID{11}) {
+		t.Errorf("column headers %v", got)
+	}
+	if got := g.headers(15, false); !slices.Equal(got, []platform.AccessID{14}) {
+		t.Errorf("row headers %v", got)
+	}
+	if got := g.headers(11, true); got != nil {
+		t.Errorf("a header's own headers %v", got)
+	}
+	for id, want := range map[platform.AccessID]platform.AccessID{13: 2, 22: 20, 40: 0, 5: 0} {
+		c, _ := s.node(id)
+		if got := s.gridOf(c); got != want {
+			t.Errorf("table of %d = %d, want %d", id, got, want)
+		}
+	}
+}
+
+func TestUIADialogClosed(t *testing.T) {
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}},
+		{ID: 2, Kind: platform.AccessElement, Role: "dialog"}}}
+	t0 := applyTree(t, nil, u)
+	u = platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot}}}
+	if got := eventString(uiaEvents(newUIASnapshot(t0), newUIASnapshot(applyTree(t, t0, u)), &u)); got != "structure on 1\nevent 20017 on 2\n" {
+		t.Errorf("events:\n%s", got)
+	}
+}

@@ -117,10 +117,16 @@ func pattern(t *testing.T, p uintptr, id int32) uintptr {
 	return out
 }
 
-func TestUIAProvidersThroughVtables(t *testing.T) {
+// needUIA skips the test on a system without UI Automation.
+func needUIA(t *testing.T) {
+	t.Helper()
 	if !uiaAvailable() {
 		t.Skip("no UI Automation on this system")
 	}
+}
+
+func TestUIAProvidersThroughVtables(t *testing.T) {
+	needUIA(t)
 	b := newUIABridge(0, 1.5, 0)
 	defer b.close()
 	root := b.root.srv.iface(uiaIfSimple)
@@ -391,9 +397,7 @@ func intOf(t *testing.T, p uintptr, i int) int32 {
 // end, every object it made must be released but by the bridge itself.
 func newTestBridge(t *testing.T, u platform.AccessUpdate) *uiaBridge {
 	t.Helper()
-	if !uiaAvailable() {
-		t.Skip("no UI Automation on this system")
-	}
+	needUIA(t)
 	before := objects()
 	b := newUIABridge(0, 1.5, 0)
 	b.apply(&u)
@@ -610,6 +614,63 @@ func TestUIATextThroughVtables(t *testing.T) {
 	comObject(*caret).release()
 }
 
+func TestUIAGridThroughVtables(t *testing.T) {
+	b := newTestBridge(t, gridTree())
+	table := element(t, b, 2)
+	defer comObject(table).release()
+	grid := pattern(t, table, uiaGridPatternID)
+	defer comObject(grid).release()
+	if r, c := intOf(t, grid, 4), intOf(t, grid, 5); r != 100 || c != 3 {
+		t.Errorf("%d rows, %d columns", r, c)
+	}
+	item := new(uintptr)
+	if hr := uiaCall(grid, 3, 41, 1, uintptr(unsafe.Pointer(item))); hr != sOK || *item == 0 {
+		t.Fatalf("GetItem = %#x", hr)
+	}
+	cell := *item
+	defer comObject(cell).release()
+	if id := uiaNodeOf(cell).id; id != 15 {
+		t.Errorf("GetItem(41, 1) is node %d", id)
+	}
+	if hr := uiaCall(grid, 3, 20, 0, uintptr(unsafe.Pointer(item))); hr != sOK || *item != 0 {
+		t.Errorf("a row that is not in the tree = %#x, %#x", hr, *item)
+	}
+	if hr := uiaCall(grid, 3, 0, 9, uintptr(unsafe.Pointer(item))); hr != eInvalidArg {
+		t.Errorf("GetItem outside = %#x", hr)
+	}
+	gi := pattern(t, cell, uiaGridItemPatternID)
+	defer comObject(gi).release()
+	for i, want := range []int32{41, 1, 1, 1} {
+		if got := intOf(t, gi, 3+i); got != want {
+			t.Errorf("GridItem method %d = %d, want %d", 3+i, got, want)
+		}
+	}
+	uiaCall(gi, 7, uintptr(unsafe.Pointer(item)))
+	if *item != table {
+		t.Error("ContainingGrid is not the table")
+	}
+	comObject(*item).release()
+	tp := pattern(t, table, uiaTablePatternID)
+	defer comObject(tp).release()
+	if got := arrayOf(t, tp, 3); !slices.Equal(got, []platform.AccessID{12, 14}) {
+		t.Errorf("row headers %v", got)
+	}
+	if got := arrayOf(t, tp, 4); !slices.Equal(got, []platform.AccessID{10, 11}) {
+		t.Errorf("column headers %v", got)
+	}
+	if got := intOf(t, tp, 5); got != uiaRowOrColumnMajorRowMajor {
+		t.Errorf("RowOrColumnMajor %d", got)
+	}
+	ti := pattern(t, cell, uiaTableItemPatternID)
+	defer comObject(ti).release()
+	if got := arrayOf(t, ti, 3); !slices.Equal(got, []platform.AccessID{14}) {
+		t.Errorf("the cell's row headers %v", got)
+	}
+	if got := arrayOf(t, ti, 4); !slices.Equal(got, []platform.AccessID{11}) {
+		t.Errorf("the cell's column headers %v", got)
+	}
+}
+
 func TestUIARelationsThroughVtables(t *testing.T) {
 	el := platform.AccessElement
 	b := newTestBridge(t, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
@@ -656,6 +717,24 @@ func TestUIARelationsThroughVtables(t *testing.T) {
 		if got := b.takeActions(); !slices.Equal(got, []platform.AccessActionEvent{{Node: 6, Action: platform.AccessActionSetNumber, Number: 72.5}}) {
 			t.Errorf("SetValue queued %+v", got)
 		}
+	}
+	// The dialog is a window of its own.
+	w := pattern(t, dialog, uiaWindowPatternID)
+	defer comObject(w).release()
+	for i, want := range []int32{0, 0, 1, uiaWindowVisualStateNormal, uiaWindowInteractionStateReadyForUser, 0} {
+		if got := intOf(t, w, 6+i); got != want {
+			t.Errorf("Window method %d = %d, want %d", 6+i, got, want)
+		}
+	}
+	idle := new(int32)
+	if hr := uiaCall(w, 5, 100, uintptr(unsafe.Pointer(idle))); hr != sOK || *idle != 1 {
+		t.Errorf("WaitForInputIdle = %#x, %d", hr, *idle)
+	}
+	if hr := uiaCall(w, 3, 1); hr != uiaEInvalidOperation {
+		t.Errorf("SetVisualState(Maximized) = %#x", hr)
+	}
+	if hr := uiaCall(w, 4); hr != uiaEInvalidOperation {
+		t.Errorf("Close = %#x", hr)
 	}
 }
 
