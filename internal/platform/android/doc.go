@@ -10,14 +10,16 @@
 // The app's main runs on a goroutine with a thread of its own, which is the
 // UI thread of the platform contract; Android's main thread only leaves work
 // in a queue. The surface is the one thing both touch: Android destroys it
-// when its callback returns, so presenting holds a lock.
+// when its callback returns, so the main thread waits there for whoever draws
+// on it (surface_android.go): the CPU, or the GPU's swapchain with the build
+// tag telagpu, which build.sh sets (ADR-382).
 //
 // It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
 // build.sh.
 //
-// What is missing: a clipboard shared with other apps, accessibility, the
-// GPU, services of package desktop, insets as part of the contract (the
+// What is missing: a clipboard shared with other apps, accessibility,
+// services of package desktop, insets as part of the contract (the
 // Activity keeps the content out of the system's bars), the text around the
 // caret for the keyboard, and DNS.
 package android

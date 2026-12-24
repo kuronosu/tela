@@ -5,10 +5,10 @@
 #
 # arch is amd64 (an emulator) or arm64 (a phone); both by default. TAGS are the
 # build tags, telagpu by default: the program draws with the phone's GPU
-# (TAGS= builds without it, and without purego). It needs Go 1.28 (GO28, by default
-# ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the SDK's
-# platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and compiles
-# no C.
+# (TAGS= builds without it, and without purego). It needs Go 1.28 (GO28, by
+# default ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the
+# SDK's platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and
+# compiles no C.
 set -eu
 pkg=$1 id=$2 name=$3 out=$(realpath -m "$4")
 shift 4
