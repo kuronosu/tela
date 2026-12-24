@@ -106,6 +106,11 @@ const (
 	dPrint // dialog: print job; answer: print result
 	// Version 22 (mediasession.go, ADR-340).
 	dSetMediaSession // optional session, whether it keeps the last artwork
+	// Version 23 (optional.go, ADR-375).
+	dKeepAwake // dialog: on, reason; answer: nothing, or why it is over
+	dNetwork   // result: online; kindNetwork follows
+	dSetBadge  // app, i64 number
+	dShare     // dialog: parent window, share; answer: shared
 )
 
 // Outcome codes of a desktop call.
@@ -122,6 +127,10 @@ const (
 	codeNotExist         // fs.ErrNotExist (MoveToTrash of a missing path)
 	codeInvalid          // fs.ErrInvalid (MoveToTrash of a path it refuses)
 	codeAppNotRegistered // platform.ErrAppNotRegistered (ADR-217)
+	// Version 23 (ADR-375).
+	codeLocationDenied
+	codeLocationInsecure
+	codeLocationUnavailable
 )
 
 // sentinels maps the outcome codes of version 5 to their errors.
@@ -138,6 +147,9 @@ var sentinels = []struct {
 	{codeNotExist, fs.ErrNotExist},
 	{codeInvalid, fs.ErrInvalid},
 	{codeAppNotRegistered, platform.ErrAppNotRegistered},
+	{codeLocationDenied, platform.ErrLocationDenied},
+	{codeLocationInsecure, platform.ErrLocationInsecure},
+	{codeLocationUnavailable, platform.ErrLocationUnavailable},
 }
 
 // desktopTimeout bounds the wait for the host's answer to a synchronous
@@ -678,6 +690,9 @@ func (h *Host) serveDesktop(c *Child, op uint8, token uint32, d *dec, result *fu
 	case dPrint:
 		return h.servePrint(c, token, d, call, answer)
 	}
+	if handled, err := h.serveOptional(c, op, d, call, answer, result); handled {
+		return err
+	}
 	return fmt.Errorf("remote: unknown desktop operation %d", op)
 }
 
@@ -801,12 +816,13 @@ func (h *Host) removeTray(c *Child, id platform.TrayID, call func(func() error) 
 }
 
 // promoteServices gives the real trays the options of c, the new active
-// child, its global shortcuts (phase13.go) and its media session
-// (mediasession.go).
+// child, its global shortcuts (phase13.go), its media session
+// (mediasession.go) and the services of optional.go.
 func (h *Host) promoteServices(c *Child) {
 	defer h.promoteShortcuts(c)
 	h.promoteAppMenu(c)
 	h.promoteMedia(c)
+	h.promoteOptional(c)
 	for _, id := range c.trays {
 		t := h.trays[id]
 		if t == nil {
@@ -855,6 +871,7 @@ func (h *Host) dropServices(c *Child) {
 	c.trays, c.notes = nil, nil
 	h.dropShortcutClaims(c)
 	h.dropMedia(c)
+	h.dropOptional(c)
 }
 
 // equalTray reports whether two decoded tray options are the same.

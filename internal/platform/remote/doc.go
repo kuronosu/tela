@@ -144,6 +144,11 @@
 //     a starting build's is set at its promotion, and a replaced build's
 //     stays until the next one sets its own, at most
 //     HostOptions.ReloadGrace.
+//   - The optional services of platform contract v22 and the location
+//     (protocol 23, ADR-375; optional.go): the host backend's, or
+//     ErrUnsupported and a network where it has none. The screen kept on, a
+//     logout held and the location end with the build that asked; the badge
+//     stays for the next one, as the media session does.
 //   - Run returns an error when the connection is lost.
 //
 // The child's loop is internal/loop's (queue, coalesced wake, quit,

@@ -143,6 +143,7 @@ type Host struct {
 	appMenu hostAppMenu
 	// media is the media session set on the backend (mediasession.go).
 	media hostMedia
+	opt   hostOptional // optional.go
 	// lastActive is the child that became active last: the next build
 	// replaces it, and its start takes over its startup dialogs
 	// (reload.go).
@@ -455,6 +456,7 @@ func (h *Host) detachKeeping(c *Child, keep map[*realWin]*childWin) {
 			rw.active = nil
 			if _, taken := keep[rw]; !taken {
 				h.setTextInput(rw, nil)
+				h.applyUnsaved(rw, false)
 			}
 		}
 		rw.pending = slices.DeleteFunc(rw.pending, func(x *childWin) bool { return x == cw })
@@ -1333,6 +1335,7 @@ type Child struct {
 	appMenu *appMenuBar
 	// media is the media session it set (mediasession.go), nil without one.
 	media *platform.MediaSession
+	opt   childOptional // optional.go
 	// Its start (reload.go): from is the build it replaces (whose startup
 	// dialogs it takes over), startDialogs the dialogs it asked for while
 	// starting; firstSeen, its first frame came; startEnd, the host time
@@ -1628,6 +1631,10 @@ func (c *Child) dispatch(t msgType, d *dec) error {
 			}
 			return nil
 		}
+		if in.kind == kindFollow && in.id == 0 {
+			h.post(func() { h.follow(c, in.payload) })
+			return nil
+		}
 		h.post(func() { h.runHandler(c, in) })
 	case msgCtlReply:
 		return c.ctl.replied(d)
@@ -1856,6 +1863,7 @@ type childWin struct {
 	titleBar platform.TitleBarColors
 	backdrop platform.Backdrop
 	menu     []platform.MenuItem // the menu bar it set (phase13.go)
+	unsaved  bool                // optional.go
 
 	notified atomic.Bool // a presented() call is queued
 

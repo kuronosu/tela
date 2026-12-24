@@ -243,7 +243,7 @@ func (c *Child) windowCtl(d *dec) error {
 	case ctlMinimize, ctlActivate:
 	case ctlActivateToken:
 		token = d.str()
-	case ctlMaximized, ctlFullscreen, ctlVisible, ctlOnTop:
+	case ctlMaximized, ctlFullscreen, ctlVisible, ctlOnTop, ctlUnsaved:
 		flag = d.boolean()
 	case ctlMinSize, ctlMaxSize:
 		size = d.size()
@@ -312,6 +312,11 @@ func (c *Child) windowCtl(d *dec) error {
 			cw.onTop = flag
 			if active {
 				h.applyWindow(rw, cw)
+			}
+		case ctlUnsaved:
+			cw.unsaved = flag
+			if active {
+				h.applyUnsaved(rw, flag)
 			}
 		case ctlMinSize:
 			cw.min = size
@@ -398,7 +403,8 @@ func (h *Host) applyWindow(rw *realWin, cw *childWin) {
 		rw.regions = cw.regions
 		rw.w.SetHitRegions(cw.regions)
 	}
-	h.syncAlpha(rw) // reload.go: the backdrop decides whether it shows alpha
+	h.applyUnsaved(rw, cw.unsaved) // optional.go
+	h.syncAlpha(rw)                // reload.go: the backdrop decides whether it shows alpha
 }
 
 // equalIcons reports whether two decoded icons have the same images.

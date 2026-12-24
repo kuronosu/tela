@@ -65,7 +65,10 @@ import (
 //     the host's requests for the bands of the pages it prints.
 //   - 22: platform contract v20 (ADR-340; mediasession.go):
 //     SetMediaSession and MediaSessionEvent.
-const ProtocolVersion = 22
+//   - 23: the optional services of platform contract v22 and the location
+//     (ADR-375; optional.go): KeepAwake, the network, SetBadge, Share,
+//     SetUnsaved and FollowLocation.
+const ProtocolVersion = 23
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -145,6 +148,7 @@ const (
 	ctlTitleBar            // three colors (version 4, ADR-187)
 	ctlBackdrop            // u8
 	ctlActivateToken       // token (version 5, ADR-214)
+	ctlUnsaved             // bool (version 23, ADR-375)
 )
 
 // Limits of decoded lists: a corrupt count fails the message instead of

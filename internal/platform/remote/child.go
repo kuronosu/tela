@@ -78,10 +78,16 @@ type Backend struct {
 	printJobs map[uint32]platform.PrintJob
 	// media is the media session the host has from this child
 	// (mediasession.go). UI thread only.
-	media    *platform.MediaSession
-	handlers map[string]func([]byte) ([]byte, error)
-	ran      bool
-	lost     error // why the connection ended; Run returns it
+	media *platform.MediaSession
+	// The services of optional.go: the network and the number of KeepAwake
+	// calls, of the UI thread, and the followers of the location by ID.
+	network    childNetwork
+	awakes     int
+	followers  map[uint32]func(platform.Location, error)
+	nextFollow uint32
+	handlers   map[string]func([]byte) ([]byte, error)
+	ran        bool
+	lost       error // why the connection ended; Run returns it
 }
 
 var _ platform.Backend = (*Backend)(nil)
@@ -170,6 +176,7 @@ func Dial(addr string, opts DialOptions) (*Backend, error) {
 		clip:      map[uint32]func(string, error){},
 		dialogs:   map[uint32]func(*dec, error){},
 		handlers:  map[string]func([]byte) ([]byte, error){},
+		followers: map[uint32]func(platform.Location, error){},
 	}
 	b.c = newConn(t, r)
 	b.ctl = newCtl(b.c)
@@ -358,6 +365,7 @@ func (b *Backend) readLoop() {
 	}
 	b.mu.Unlock()
 	b.signal()
+	b.loseFollowers(lost)
 }
 
 // dispatch handles one message from the host, on the reader goroutine.
@@ -440,7 +448,16 @@ func (b *Backend) dispatch(t msgType, d *dec) error {
 			go b.renderPrintPage(in)
 			return nil
 		}
+		if in.kind == kindLocation && in.id == 0 {
+			return b.located(in.payload) // optional.go
+		}
 		b.mu.Lock()
+		if in.kind == kindNetwork && in.id == 0 {
+			b.loop.Post(func() { b.networkChanged(in.payload) })
+			b.mu.Unlock()
+			b.signal()
+			return nil
+		}
 		if in.kind == kindDesktopDone && in.id == 0 {
 			// A dialog's answer (services.go): done runs on the UI
 			// thread through the loop.
