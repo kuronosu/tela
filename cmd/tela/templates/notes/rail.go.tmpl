@@ -12,8 +12,9 @@ import (
 // shows the overview of that filter (OnFilter), also when it is the one
 // that is already chosen: that is the way back from a note.
 type Rail struct {
-	Desk   *desk
-	Filter filter
+	Book    notebook
+	Filter  filter
+	OnPrefs func()
 	// Account is the sign-in and the sync status (account.go), shown above
 	// Preferences; Notice is the update notice (updates.go). Either may be
 	// nil.
@@ -21,15 +22,14 @@ type Rail struct {
 }
 
 func (r Rail) Build() tela.Node {
-	d := r.Desk
-	notes := d.seen()
+	notes := r.Book.seen()
 	count := func(f filter) int { return len(visible(notes, f, "")) }
 	item := func(icon tela.Icon, label string, f filter) tela.Node {
 		return tela.WithKey(RailItem{Icon: icon, Label: label, Count: count(f), Active: r.Filter == f,
-			OnClick: func() { d.choose(f) }}, f.Kind+":"+f.Name)
+			OnClick: func() { r.Book.choose(f) }}, f.Kind+":"+f.Name)
 	}
 	return Div(Class("flex w-44 shrink-0 flex-col gap-5 bg-sidebar px-2 pb-2 text-sm"),
-		Button(OnClick(d.newNote),
+		Button(OnClick(r.Book.newNote),
 			Class("flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary text-[13px] font-semibold text-primary-foreground",
 				"outline-none transition hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/40 active:scale-[0.98]"),
 			Icon(icons.Plus, Class("size-4")), Text("New note")),
@@ -48,14 +48,14 @@ func (r Rail) Build() tela.Node {
 				Div(Class("flex flex-wrap gap-1 px-1"),
 					Map(tagsOf(notes), func(t string) tela.Node {
 						f := filter{kindTag, t}
-						return tela.WithKey(TagChip{Tag: t, Active: r.Filter == f, OnClick: func() { d.choose(f) }}, t)
+						return tela.WithKey(TagChip{Tag: t, Active: r.Filter == f, OnClick: func() { r.Book.choose(f) }}, t)
 					}),
 				),
 			)),
 		),
 		r.Account,
 		r.Notice,
-		Button(OnClick(d.showPrefs),
+		Button(OnClick(r.OnPrefs),
 			Class("flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-start text-[13px] text-foreground/70 outline-none transition-colors",
 				"hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"),
 			Icon(icons.Settings, Class("size-4 shrink-0 text-muted-foreground")), Text("Preferences")),

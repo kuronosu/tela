@@ -24,32 +24,34 @@ func searchBox(query string, set func(string), class string) tela.Node {
 // with aria-current. Escape in it clears the search and then goes back to
 // the overview (OnBack).
 type List struct {
-	Desk     *desk
-	Notes    []Note
 	Filter   filter
-	Current  int
 	Query    string
+	Notes    []Note
+	Current  int
 	Previews bool
-	Keys     keyring
+	Card     Card // what every card has
 }
 
 func (l List) Build() tela.Node {
+	book := l.Card.Book
 	escape := OnKeyDown(func(e tela.KeyboardEvent) {
 		if e.Key != "Escape" || e.Ctrl || e.Alt || e.Meta || e.Shift {
 			return
 		}
 		e.PreventDefault()
 		if l.Query != "" {
-			l.Desk.query.Set("")
+			book.search("")
 			return
 		}
-		l.Desk.choose(l.Filter)
+		book.choose(l.Filter)
 	})
 	return Div(Class("flex w-64 shrink-0 flex-col gap-3 border-e border-border pt-3"), escape,
-		searchBox(l.Query, l.Desk.query.Set, "mx-3"),
+		searchBox(l.Query, book.search, "mx-3"),
 		Div(Class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3"), Role("navigation"), AriaLabel("Notes"),
 			Map(l.Notes, func(n Note) tela.Node {
-				return tela.WithKey(Card{Desk: l.Desk, Note: n, Active: n.ID == l.Current, Preview: l.Previews, Keys: l.Keys}, n.ID)
+				c := l.Card
+				c.Note, c.Active, c.Preview = n, n.ID == l.Current, l.Previews
+				return tela.WithKey(c, n.ID)
 			}),
 			If(len(l.Notes) == 0, Span(Class("px-1 py-6 text-center text-[13px] text-muted-foreground"), Text(nothingText(l.Query)))),
 		),
@@ -71,7 +73,9 @@ func nothingText(query string) string {
 // more text than the one of the list; Preview, for the list, turns the text
 // off.
 type Card struct {
-	Desk    *desk
+	Book    notebook
+	Files   files
+	Locks   locks
 	Note    Note
 	Active  bool
 	Grid    bool
@@ -80,7 +84,7 @@ type Card struct {
 }
 
 func (c Card) Build() tela.Node {
-	d, n := c.Desk, c.Note
+	n := c.Note
 	cur := ""
 	if c.Active {
 		cur = "page"
@@ -110,21 +114,21 @@ func (c Card) Build() tela.Node {
 	noLock := c.Keys.Missing || c.Keys.Busy
 	// The context menu: a right click, or Shift+F10 with the card focused.
 	items := []kit.MenuItem[string]{
-		{Key: "pin", Label: pin, Icon: icons.Pin, OnSelect: func() { d.togglePin(n.ID) }},
-		{Key: "lock", Label: lock, Icon: icons.Lock, Disabled: noLock, OnSelect: func() { d.toggleLock(n.ID) }},
+		{Key: "pin", Label: pin, Icon: icons.Pin, OnSelect: func() { c.Book.togglePin(n.ID) }},
+		{Key: "lock", Label: lock, Icon: icons.Lock, Disabled: noLock, OnSelect: func() { c.Locks.toggleLock(n.ID) }},
 	}
 	if n.Unlocked {
 		items = append(items, kit.MenuItem[string]{Key: "remove-lock", Label: "Remove lock", Icon: icons.LockOpen, Disabled: noLock,
-			OnSelect: func() { d.removeLock(n.ID) }})
+			OnSelect: func() { c.Locks.removeLock(n.ID) }})
 	}
-	items = append(items, kit.MenuItem[string]{Key: "copy-link", Label: "Copy link", Icon: icons.Link, OnSelect: func() { d.copyLink(n.ID) }})
+	items = append(items, kit.MenuItem[string]{Key: "copy-link", Label: "Copy link", Icon: icons.Link, OnSelect: func() { c.Book.copyLink(n.ID) }})
 	if !n.Hidden() {
 		items = append(items,
-			kit.MenuItem[string]{Key: "print", Label: "Print…", Icon: icons.Printer, OnSelect: func() { d.print(n.ID) }},
-			kit.MenuItem[string]{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Disabled: n.Locked, OnSelect: func() { d.export(n.ID) }})
+			kit.MenuItem[string]{Key: "print", Label: "Print…", Icon: icons.Printer, OnSelect: func() { c.Files.print(n.ID) }},
+			kit.MenuItem[string]{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Disabled: n.Locked, OnSelect: func() { c.Files.export(n.ID) }})
 	}
 	items = append(items,
-		kit.MenuItem[string]{Key: "delete", Label: "Delete", Icon: icons.Trash, Variant: kit.Destructive, OnSelect: func() { d.askDelete(n.ID) }})
+		kit.MenuItem[string]{Key: "delete", Label: "Delete", Icon: icons.Trash, Variant: kit.Destructive, OnSelect: func() { c.Book.askDelete(n.ID) }})
 	return kit.ContextMenu[string]{
 		AriaLabel: "Note actions", Class: "w-full",
 		Items:    items,
@@ -135,7 +139,7 @@ func (c Card) Build() tela.Node {
 // button is the card itself.
 func (c Card) button(name, cur, lines string, limit int) tela.Node {
 	n := c.Note
-	return Button(AriaLabel(name), AriaCurrent(cur), OnClick(func() { c.Desk.selectNote(n.ID) }),
+	return Button(AriaLabel(name), AriaCurrent(cur), OnClick(func() { c.Book.selectNote(n.ID) }),
 		Class("flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-start outline-none transition-colors",
 			"hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/40",
 			"aria-[current=page]:border-gold/60 aria-[current=page]:ring-1 aria-[current=page]:ring-gold/25"),
@@ -157,11 +161,10 @@ func (c Card) button(name, cur, lines string, limit int) tela.Node {
 // Overview is what the notes pane shows with no note open: the title of the
 // filter with the number of notes, the search field and a grid of cards.
 type Overview struct {
-	Desk   *desk
-	Notes  []Note
 	Filter filter
 	Query  string
-	Keys   keyring
+	Notes  []Note
+	Card   Card // what every card has
 }
 
 func (o Overview) Build() tela.Node {
@@ -171,11 +174,13 @@ func (o Overview) Build() tela.Node {
 				H1(Class("truncate text-2xl font-semibold tracking-tight"), Text(o.Filter.Title())),
 				Span(Class("text-sm text-muted-foreground tabular-nums"), Textf("%d", len(o.Notes))),
 			),
-			searchBox(o.Query, o.Desk.query.Set, "w-56 shrink-0"),
+			searchBox(o.Query, o.Card.Book.search, "w-56 shrink-0"),
 		),
 		Div(Class("grid grid-cols-2 items-start gap-3 min-[880px]:grid-cols-3"),
 			Map(o.Notes, func(n Note) tela.Node {
-				return tela.WithKey(Card{Desk: o.Desk, Note: n, Grid: true, Keys: o.Keys}, n.ID)
+				c := o.Card
+				c.Note, c.Grid = n, true
+				return tela.WithKey(c, n.ID)
 			}),
 		),
 		If(len(o.Notes) == 0, Span(Class("py-10 text-center text-sm text-muted-foreground"), Text(nothingText(o.Query)))),

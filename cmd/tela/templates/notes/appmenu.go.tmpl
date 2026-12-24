@@ -29,28 +29,30 @@ import (
 // appMenu is the app's menu bar. It renders nothing. HasNote is true while a
 // note is open: Save and Delete need one.
 type appMenu struct {
-	Desk    *desk
+	Book    notebook
+	Files   files
+	Shell   shell
 	HasNote bool
 }
 
 func (m appMenu) Build() tela.Node {
-	d := m.Desk
+	book, files := m.Book, m.Files
 	view := func(label, key string, f filter) desktop.MenuItem {
-		return desktop.MenuItem{Label: label, Accelerator: "CmdOrCtrl+" + key, OnSelect: func() { d.choose(f) }}
+		return desktop.MenuItem{Label: label, Accelerator: "CmdOrCtrl+" + key, OnSelect: func() { book.choose(f) }}
 	}
 	return desktop.AppMenuBar{
 		AppItems: []desktop.MenuItem{
-			{Label: "Settings…", Accelerator: "CmdOrCtrl+,", OnSelect: d.showPrefs},
+			{Label: "Settings…", Accelerator: "CmdOrCtrl+,", OnSelect: m.Shell.showPrefs},
 		},
 		Menus: []desktop.MenuItem{
 			{Label: "File", Submenu: []desktop.MenuItem{
-				{Label: "New Note", Accelerator: "CmdOrCtrl+N", OnSelect: d.newNote},
-				{Label: "Open…", Accelerator: "CmdOrCtrl+O", OnSelect: d.openFile},
-				{Label: "Save", Accelerator: "CmdOrCtrl+S", OnSelect: d.save, Disabled: !m.HasNote},
-				{Label: "Delete Note", Accelerator: "CmdOrCtrl+Shift+D", OnSelect: d.deleteOpen, Disabled: !m.HasNote},
+				{Label: "New Note", Accelerator: "CmdOrCtrl+N", OnSelect: book.newNote},
+				{Label: "Open…", Accelerator: "CmdOrCtrl+O", OnSelect: files.openFile},
+				{Label: "Save", Accelerator: "CmdOrCtrl+S", OnSelect: files.save, Disabled: !m.HasNote},
+				{Label: "Delete Note", Accelerator: "CmdOrCtrl+Shift+D", OnSelect: book.deleteOpen, Disabled: !m.HasNote},
 				{Separator: true},
-				{Label: "Export as PDF…", Accelerator: "CmdOrCtrl+Shift+E", OnSelect: func() { d.export(d.here.ID) }, Disabled: !m.HasNote},
-				{Label: "Print…", Accelerator: "CmdOrCtrl+P", OnSelect: func() { d.print(d.here.ID) }, Disabled: !m.HasNote},
+				{Label: "Export as PDF…", Accelerator: "CmdOrCtrl+Shift+E", OnSelect: func() { files.export(book.here.ID) }, Disabled: !m.HasNote},
+				{Label: "Print…", Accelerator: "CmdOrCtrl+P", OnSelect: func() { files.print(book.here.ID) }, Disabled: !m.HasNote},
 				{Separator: true},
 				{Role: desktop.RoleClose, Label: "Close Window", Accelerator: "CmdOrCtrl+W"},
 			}},

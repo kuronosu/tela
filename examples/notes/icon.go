@@ -61,7 +61,7 @@ func drawIcon(size int) *image.RGBA {
 // polylines of its strokes in its 24 x 24 box: the notebook with its four
 // rings, and the pen. The outline of the pen is closed.
 var (
-	notebook = [][][2]float64{
+	notebookLines = [][][2]float64{
 		{{13.4, 2}, {6, 2}, {4, 4}, {4, 20}, {6, 22}, {18, 22}, {20, 20}, {20, 12.6}},
 		{{2, 6}, {6, 6}}, {{2, 10}, {6, 10}}, {{2, 14}, {6, 14}}, {{2, 18}, {6, 18}},
 		{{21.38, 5.63}, {21.6, 4.1}, {20.9, 2.9}, {19.7, 2.4}, {18.4, 2.62}, {13.36, 7.63}, {12.86, 8.49},
@@ -80,10 +80,10 @@ func iconAt(x, y float64) [4]float64 {
 	// units wide (Lucide's 2, a little bolder so that it holds at 16 px).
 	const scale, half = 0.58, 1.2
 	gx, gy := (x-0.5)/scale*24+12, (y-0.5)/scale*24+12
-	for i, line := range notebook {
+	for i, line := range notebookLines {
 		for j := 1; j < len(line); j++ {
 			if distToSegment(gx, gy, line[j-1], line[j]) <= half {
-				if i == len(notebook)-1 { // the pen
+				if i == len(notebookLines)-1 { // the pen
 					return [4]float64{0.941, 0.694, 0.227, 1} // #f0b13a
 				}
 				return [4]float64{0.925, 0.925, 0.933, 1} // #ececee

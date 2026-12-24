@@ -15,7 +15,9 @@ import (
 // note (see screen), so each note gets fields of its own, with their own
 // caret and undo history.
 type Editor struct {
-	Desk    *desk
+	Book    notebook
+	Files   files
+	Locks   locks
 	Note    Note
 	Prefs   Prefs
 	Folders []string
@@ -38,10 +40,10 @@ const (
 const splitWidth = 720
 
 func (e Editor) Build() tela.Node {
-	d, n := e.Desk, e.Note
-	setTitle := func(title string) { d.setTitle(n.ID, title) }
-	setText := func(text string) { d.setText(n.ID, text) }
-	toggleLock := func() { d.toggleLock(n.ID) }
+	book, n := e.Book, e.Note
+	setTitle := func(title string) { book.setTitle(n.ID, title) }
+	setText := func(text string) { book.setText(n.ID, text) }
+	toggleLock := func() { e.Locks.toggleLock(n.ID) }
 	body := tela.UseElementRef()
 	pane := tela.UseElementRef()
 	wide := tela.UseSize(pane).Get().Width >= splitWidth
@@ -94,7 +96,7 @@ func (e Editor) Build() tela.Node {
 	}
 	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col"),
 		Div(Class("flex h-11 shrink-0 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
-			FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { d.setFolder(n.ID, name) }},
+			FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { book.setFolder(n.ID, name) }},
 			Map(n.Tags(), func(t string) tela.Node {
 				return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
 			}),
@@ -103,11 +105,11 @@ func (e Editor) Build() tela.Node {
 					Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
 				If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
 				lockButton(n, e.Keys.Hint(), e.Keys.Busy, toggleLock),
-				pinButton(n.Pinned, func() { d.togglePin(n.ID) }),
-				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: func() { d.print(n.ID) }, OnExport: func() { d.export(n.ID) }}),
+				pinButton(n.Pinned, func() { book.togglePin(n.ID) }),
+				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: func() { e.Files.print(n.ID) }, OnExport: func() { e.Files.export(n.ID) }}),
 				kit.Tooltip{
 					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
-						OnClick: d.deleteOpen, Class: "size-7 text-muted-foreground"},
+						OnClick: book.deleteOpen, Class: "size-7 text-muted-foreground"},
 					Text: "Delete note", Placement: "bottom",
 				},
 			),
@@ -125,8 +127,8 @@ func (e Editor) Build() tela.Node {
 // (OnLink).
 func preview(n Note, e Editor, class string) tela.Node {
 	title := strings.TrimSpace(n.Title)
-	var body tela.Node = kit.Markdown{Source: n.Text, OnLink: e.Desk.openLink, Class: fontClass(e.Prefs.FontSize),
-		OnToggleTask: func(i int, checked bool) { e.Desk.setText(n.ID, toggleTask(n.Text, i, checked)) }}
+	var body tela.Node = kit.Markdown{Source: n.Text, OnLink: e.Book.openLink, Class: fontClass(e.Prefs.FontSize),
+		OnToggleTask: func(i int, checked bool) { e.Book.setText(n.ID, toggleTask(n.Text, i, checked)) }}
 	if strings.TrimSpace(n.Text) == "" {
 		body = P(Class("text-muted-foreground/70"), Text("Nothing to preview yet."))
 	}

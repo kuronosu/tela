@@ -98,9 +98,9 @@ func (s screen) Build() tela.Node {
 }
 
 // workspace is the library on the screen: the rail, the panes, the dialogs, and
-// what the system shows of the app. What they do is in the desk (desk.go), which
-// each part gets and reads. It lives inside the router, which holds where the
-// user is (route.go).
+// what the system shows of the app. It makes the states, and gives each part the
+// ones it uses. It lives inside the router, which holds where the user is
+// (route.go).
 type workspace struct {
 	Look    kit.Variant
 	Server  serverInfo
@@ -110,26 +110,28 @@ type workspace struct {
 
 func (s workspace) Build() tela.Node {
 	here, prefs := placeOf(router.UseLocation()), usePrefs()
-	d := useDesk(s.Lib, here, prefs)
 	useAppearance(prefs)
-	drop := useDrop(d.dropped)
-	open, hasOpen := find(d.seen(), here.ID)
+	book := useNotebook(s.Lib, here)
+	files := useFiles(book, prefs.NotifyOnSave)
+	locks := useLocks(book)
+	shell := useShell(book, files, prefs)
+	drop := useDrop(files.dropped)
+	open, hasOpen := find(book.seen(), here.ID)
 
-	return quickNoteCtx.Provider(d.quick.Get(), Div(Class("flex h-screen flex-col"), OnKeyDown(d.shortcut), drop.Props,
+	return quickNoteCtx.Provider(shell.quick.Get(), Div(Class("flex h-screen flex-col"), shortcuts(book, files, shell), drop.Props,
 		// The global shortcut that makes a note from any application, and
 		// raises the window to show it.
 		If(prefs.QuickNote, tela.Component(desktop.GlobalShortcut{
 			ID: quickNoteID, Keys: quickNoteKeys, Description: "Make a note in Notes",
-			OnPress:  d.showNew,
-			OnStatus: func(e desktop.ShortcutStatusEvent) { d.quick.Set(infoOf(e)) },
+			OnPress: shell.newNote, OnStatus: shell.quickNoteStatus,
 		})),
-		lockGuard{d},
+		lockGuard{locks},
 		// The app's menu bar, where the platform has one (appmenu.go).
-		appMenu{Desk: d, HasNote: hasOpen},
-		notesTray{d},
-		deleteDialog{d},
-		trashDialogs{d},
-		preferencesWindow{Desk: d, Look: s.Look},
+		appMenu{Book: book, Files: files, Shell: shell, HasNote: hasOpen},
+		notesTray{shell},
+		deleteDialog{book},
+		trashDialogs{locks},
+		preferencesWindow{Shell: shell, Look: s.Look},
 		kit.TitleBar{
 			Variant: kit.Plain,
 			Look:    s.Look,
@@ -138,79 +140,83 @@ func (s workspace) Build() tela.Node {
 				Icon(icons.NotebookPen, Class("size-3.5"))),
 			TitleContent: Span(Class("font-semibold tracking-tight"), Text("Notes")),
 			Trailing: Fragment(
-				tool("Open", icons.FolderOpen, d.openFile),
-				saveTool(hasOpen && open.Locked, d.save),
+				tool("Open", icons.FolderOpen, files.openFile),
+				saveTool(hasOpen && open.Locked, files.save),
 			),
 		},
 		Div(Class("flex min-h-0 flex-1"),
-			Rail{Desk: d, Filter: here.Filter,
-				Account: account{Desk: d, Server: s.Server, Preview: s.Preview},
+			Rail{Book: book, Filter: here.Filter, OnPrefs: shell.showPrefs,
+				Account: account{Book: book, Server: s.Server, Preview: s.Preview},
 				Notice:  If(updatesOn(), updateCheck{})},
 			Div(Class("relative flex min-w-0 flex-1 rounded-ss-xl border-s border-t border-border bg-background"),
-				panes{Desk: d, Here: here, Prefs: prefs},
+				panes{Book: book, Files: files, Locks: locks, Here: here, Prefs: prefs},
 				If(drop.Over, dropOverlay{})),
 		),
 	))
 }
 
-// shortcut runs the keys of the window. On macOS most of them are items of the
+// shortcuts are the keys of the window. On macOS most of them are items of the
 // menu bar, which take them first (appmenu.go).
-func (d *desk) shortcut(e tela.KeyboardEvent) {
-	if !e.CmdOrCtrl() || e.Alt {
-		return
-	}
-	key := strings.ToLower(string(e.Key))
-	if e.Shift {
-		key = "shift+" + key
-	}
-	switch key {
-	case "shift+e":
-		d.export(d.here.ID)
-	case "shift+d":
-		// Not Delete or Ctrl+Backspace, which edit the text of the field
-		// that has the focus.
-		d.deleteOpen()
-	case "p":
-		d.print(d.here.ID)
-	case "s":
-		d.save()
-	case "o":
-		d.openFile()
-	case "n":
-		d.newNote()
-	case ",":
-		d.showPrefs()
-	case "1", "2", "3":
-		d.choose([]filter{viewAll, viewPinned, viewUnsaved}[key[0]-'1'])
-	default:
-		return
-	}
-	e.PreventDefault()
+func shortcuts(book notebook, files files, shell shell) tela.Prop {
+	return OnKeyDown(func(e tela.KeyboardEvent) {
+		if !e.CmdOrCtrl() || e.Alt {
+			return
+		}
+		key := strings.ToLower(string(e.Key))
+		if e.Shift {
+			key = "shift+" + key
+		}
+		switch key {
+		case "shift+e":
+			files.export(book.here.ID)
+		case "shift+d":
+			// Not Delete or Ctrl+Backspace, which edit the text of the field
+			// that has the focus.
+			book.deleteOpen()
+		case "p":
+			files.print(book.here.ID)
+		case "s":
+			files.save()
+		case "o":
+			files.openFile()
+		case "n":
+			book.newNote()
+		case ",":
+			shell.showPrefs()
+		case "1", "2", "3":
+			book.choose([]filter{viewAll, viewPinned, viewUnsaved}[key[0]-'1'])
+		default:
+			return
+		}
+		e.PreventDefault()
+	})
 }
 
 // panes are two routes: a note, with the list of its filter beside it, and
 // everything else, the overview. The screen a navigation leaves exits through
 // Presence (router.Routes).
 type panes struct {
-	Desk  *desk
+	Book  notebook
+	Files files
+	Locks locks
 	Here  place
 	Prefs Prefs
 }
 
 func (p panes) Build() tela.Node {
-	d := p.Desk
 	view, setView := desktop.UseSetting(keyEditorView, viewEdit)
-	all, query, keys := d.seen(), d.query.Get(), d.keys.Get()
+	all, query, keys := p.Book.seen(), p.Book.query.Get(), p.Locks.keys.Get()
 	shown := visible(all, p.Here.Filter, query)
 
-	overview := tela.Node(Overview{Desk: d, Notes: shown, Filter: p.Here.Filter, Query: query, Keys: keys})
+	card := Card{Book: p.Book, Files: p.Files, Locks: p.Locks, Keys: keys} // what every card has
+	overview := tela.Node(Overview{Filter: p.Here.Filter, Query: query, Notes: shown, Card: card})
 	note := overview
 	if n, ok := find(all, p.Here.ID); ok {
 		note = Fragment(
-			List{Desk: d, Notes: shown, Filter: p.Here.Filter, Current: n.ID, Query: query, Previews: p.Prefs.ShowPreviews, Keys: keys},
+			List{Filter: p.Here.Filter, Query: query, Notes: shown, Current: n.ID, Previews: p.Prefs.ShowPreviews, Card: card},
 			// The editor is new for a note that is unlocked or locked, so
 			// its fields start in the right place.
-			tela.WithKey(Editor{Desk: d, Note: n, Prefs: p.Prefs, Folders: folders(all), Keys: keys, View: view, OnView: setView.Set},
+			tela.WithKey(Editor{Book: p.Book, Files: p.Files, Locks: p.Locks, Note: n, Prefs: p.Prefs, Folders: folders(all), Keys: keys, View: view, OnView: setView.Set},
 				editorKey{n.ID, n.Hidden()}),
 		)
 	}
@@ -222,50 +228,49 @@ func (p panes) Build() tela.Node {
 
 // account is the sign-in and the sync of the library (account.go).
 type account struct {
-	Desk    *desk
+	Book    notebook
 	Server  serverInfo
 	Preview bool
 }
 
 func (a account) Build() tela.Node {
-	st := a.Desk.lib.Get()
+	st := a.Book.lib.Get()
 	return accountPanel{
 		Server: a.Server, Edits: st.Edits, Pending: pending(st.Notes, st.Tombs),
-		Snapshot: a.Desk.snapshot, Apply: a.Desk.synced, Preview: a.Preview,
+		Snapshot: a.Book.snapshot, Apply: a.Book.synced, Preview: a.Preview,
 	}
 }
 
 // deleteDialog asks before deleting a note that has something to lose.
-type deleteDialog struct{ desk *desk }
+type deleteDialog struct{ book notebook }
 
 func (x deleteDialog) Build() tela.Node {
-	d := x.desk
-	id := d.confirming.Get()
-	n, _ := find(d.seen(), id)
+	id := x.book.deleting.Get()
+	n, _ := find(x.book.seen(), id)
 	return kit.AlertDialog{
 		Open: new(id != 0), OnOpenChange: func(open bool) {
 			if !open {
-				d.confirming.Set(0)
+				x.book.keep()
 			}
 		},
 		Title:       fmt.Sprintf("Delete %q?", n.Heading()),
 		Description: deleteWarning(n),
 		Cancel:      "Keep", Action: "Delete", Destructive: true,
-		OnAction: func() { d.deleteNote(n) },
+		OnAction: func() { x.book.deleteNote(n) },
 	}
 }
 
 // trashDialogs come after locking a note that had a file: move the file to the
 // Trash? Only on the user's word, and never deleting it. On a desktop that
 // cannot move it, the other one says where the file is.
-type trashDialogs struct{ desk *desk }
+type trashDialogs struct{ locks locks }
 
 func (x trashDialogs) Build() tela.Node {
-	d := x.desk
-	offer, noTrash := d.trash.Get(), d.noTrash.Get()
+	l := x.locks
+	offer, noTrash := l.trash.Get(), l.noTrash.Get()
 	onOpenChange := func(open bool) {
 		if !open {
-			d.trash.Set(trashOffer{})
+			l.keepFile()
 		}
 	}
 	return Fragment(
@@ -274,7 +279,7 @@ func (x trashDialogs) Build() tela.Node {
 			Title:       "Move the file to the Trash?",
 			Description: offer.question(),
 			Cancel:      "Keep file", Action: "Move to Trash", Destructive: true,
-			OnAction: func() { d.trashFile(offer) },
+			OnAction: func() { l.trashFile(offer) },
 		},
 		kit.Dialog{
 			Open: new(offer.Path != "" && noTrash), OnOpenChange: onOpenChange,
@@ -282,7 +287,7 @@ func (x trashDialogs) Build() tela.Node {
 			Description: offer.notice(),
 			HideClose:   true,
 			Footer: Div(Class("flex justify-end"),
-				kit.Button{Text: "OK", OnClick: func() { d.trash.Set(trashOffer{}) }}),
+				kit.Button{Text: "OK", OnClick: l.keepFile}),
 		},
 	)
 }
@@ -290,12 +295,12 @@ func (x trashDialogs) Build() tela.Node {
 // preferencesWindow is the second window, which exists while it is open
 // (prefs.go).
 type preferencesWindow struct {
-	Desk *desk
-	Look kit.Variant
+	Shell shell
+	Look  kit.Variant
 }
 
 func (w preferencesWindow) Build() tela.Node {
-	if !w.Desk.prefsOpen.Get() {
+	if !w.Shell.prefsOpen.Get() {
 		return nil
 	}
 	return desktop.SavedWindow{
@@ -310,7 +315,7 @@ func (w preferencesWindow) Build() tela.Node {
 			// ignored and the root is opaque.
 			Backdrop:  tela.BackdropMica,
 			RootClass: glass(w.Look, "bg-background", "bg-background/60") + " text-foreground",
-			OnClose:   func() { w.Desk.prefsOpen.Set(false) },
+			OnClose:   w.Shell.closePrefs,
 			Root:      Preferences{Look: w.Look},
 		},
 	}
@@ -327,13 +332,13 @@ type editorKey struct {
 // the content of an unlocked note does not stay in memory for as long as
 // the app runs in the background. It is a component of its own so that only
 // it builds again when the window's state changes.
-type lockGuard struct{ desk *desk }
+type lockGuard struct{ locks locks }
 
 func (g lockGuard) Build() tela.Node {
 	hidden := tela.UseWindow().State().Hidden
 	tela.UseEffectDo(func() {
 		if hidden {
-			g.desk.lockAll()
+			g.locks.lockAll()
 		}
 	}, hidden)
 	return nil
@@ -357,7 +362,7 @@ func deleteWarning(n Note) string {
 // or minimized, "Hide Notes" while it is shown. It is a component of its
 // own so that only it builds again when the window's state changes (the
 // state includes the focus, which changes often).
-type notesTray struct{ desk *desk }
+type notesTray struct{ shell shell }
 
 func (t notesTray) Build() tela.Node {
 	st := tela.UseWindow().State()
@@ -367,12 +372,12 @@ func (t notesTray) Build() tela.Node {
 	}
 	return desktop.Tray{
 		Icon: appIcon(), Tooltip: "Notes",
-		OnClick: t.desk.toggleMain,
-		OnError: func(error) { t.desk.trayOK.Set(false) }, // no tray: closing quits
+		OnClick: t.shell.toggleMain,
+		OnError: func(error) { t.shell.trayFailed() },
 		Menu: []desktop.MenuItem{
-			{Label: "New note", OnSelect: t.desk.showNew},
-			{Label: toggle, OnSelect: t.desk.toggleMain},
-			{Label: "Preferences…", OnSelect: t.desk.showPrefs},
+			{Label: "New note", OnSelect: t.shell.newNote},
+			{Label: toggle, OnSelect: t.shell.toggleMain},
+			{Label: "Preferences…", OnSelect: t.shell.showPrefs},
 			{Separator: true},
 			{Label: "Quit", OnSelect: tela.Quit},
 		},

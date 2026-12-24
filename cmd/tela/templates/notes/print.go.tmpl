@@ -166,53 +166,53 @@ func refuse(n Note, export bool) (title, hint string) {
 // print lays the note out on pages and shows the system's print dialog for it.
 // Paginate runs here, on the UI thread, so the document has the app's
 // fonts and theme.
-func (d *desk) print(id int) {
-	n, ok := find(d.notes(), id)
+func (f files) print(id int) {
+	n, ok := find(f.book.notes(), id)
 	if !ok {
 		return
 	}
 	if title, hint := refuse(n, false); title != "" {
-		d.toast.Show(title, kit.ToastDescription(hint))
+		f.toast.Show(title, kit.ToastDescription(hint))
 		return
 	}
 	doc, err := tela.Paginate(printedNote{n}, printOptions(n))
 	if err != nil {
-		d.toast.Error("Could not lay the note out for printing", kit.ToastDescription(err.Error()))
+		f.toast.Error("Could not lay the note out for printing", kit.ToastDescription(err.Error()))
 		return
 	}
 	// The PDF is written off the UI thread; the dialog opens when it is.
 	err = desktop.Print(doc, func(r desktop.PrintResult, err error) {
 		switch {
 		case errors.Is(err, desktop.ErrUnsupported):
-			d.toast.Error("This desktop cannot print", kit.ToastDescription(
+			f.toast.Error("This desktop cannot print", kit.ToastDescription(
 				"Printing needs the XDG Desktop Portal with its print service (xdg-desktop-portal and a backend such as xdg-desktop-portal-gtk). Export as PDF works without it."))
 		case err != nil:
-			d.toast.Error("Could not print the note", kit.ToastDescription(err.Error()))
+			f.toast.Error("Could not print the note", kit.ToastDescription(err.Error()))
 		case r.Printed:
-			d.toast.Success("Sent " + n.Heading() + " to the printer")
+			f.toast.Success("Sent " + n.Heading() + " to the printer")
 		}
 		// Canceled: nothing to say.
-	}, desktop.Parent(d.win))
+	}, desktop.Parent(f.win))
 	if err != nil {
-		d.toast.Error("Could not show the print dialog", kit.ToastDescription(err.Error()))
+		f.toast.Error("Could not show the print dialog", kit.ToastDescription(err.Error()))
 	}
 }
 
 // export asks where to save the note as a PDF and writes it there. The PDF is
 // written whole and then stored, so a failure never leaves half a file.
-func (d *desk) export(id int) {
-	n, ok := find(d.notes(), id)
+func (f files) export(id int) {
+	n, ok := find(f.book.notes(), id)
 	if !ok {
 		return
 	}
 	if title, hint := refuse(n, true); title != "" {
-		d.toast.Show(title, kit.ToastDescription(hint))
+		f.toast.Show(title, kit.ToastDescription(hint))
 		return
 	}
 	err := desktop.SaveFile(func(path string, err error) {
 		switch {
 		case err != nil:
-			d.toast.Error("Could not export the note", kit.ToastDescription(err.Error()))
+			f.toast.Error("Could not export the note", kit.ToastDescription(err.Error()))
 		case path == "":
 			// Canceled.
 		default:
@@ -221,17 +221,17 @@ func (d *desk) export(id int) {
 			}
 			var buf bytes.Buffer
 			if err := tela.ExportPDF(&buf, printedNote{n}, printOptions(n)); err != nil {
-				d.toast.Error("Could not export the note", kit.ToastDescription(err.Error()))
+				f.toast.Error("Could not export the note", kit.ToastDescription(err.Error()))
 				return
 			}
 			if err := os.WriteFile(path, buf.Bytes(), 0o644); err != nil {
-				d.toast.Error("Could not write "+filepath.Base(path), kit.ToastDescription(err.Error()))
+				f.toast.Error("Could not write "+filepath.Base(path), kit.ToastDescription(err.Error()))
 				return
 			}
-			d.toast.Success("Exported "+filepath.Base(path), kit.ToastDescription(path))
+			f.toast.Success("Exported "+filepath.Base(path), kit.ToastDescription(path))
 		}
-	}, desktop.Title("Export as PDF"), desktop.DefaultName(n.pdfName()), desktop.Filter("PDF", "*.pdf"), desktop.Parent(d.win))
+	}, desktop.Title("Export as PDF"), desktop.DefaultName(n.pdfName()), desktop.Filter("PDF", "*.pdf"), desktop.Parent(f.win))
 	if err != nil {
-		dialogError(d.toast, "export", err)
+		dialogError(f.toast, "export", err)
 	}
 }

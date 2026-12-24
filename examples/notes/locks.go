@@ -11,11 +11,28 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// What the desk does with locked notes (lock.go has how they are encrypted).
-// The keyring can ask the user to unlock it and wait, so the key is read off the
-// UI thread, in a goroutine that gives the outcome back with tela.Post.
+// locks is what the app does with locked notes (lock.go has how they are
+// encrypted). The keyring can ask the user to unlock it and wait, so the key is
+// read off the UI thread, in a goroutine that gives the outcome back with
+// tela.Post.
+type locks struct {
+	book notebook
+	keys *tela.Value[keyring]
+	// trash is the file of a note that was just locked, which a dialog offers
+	// to move to the Trash (zero: no dialog). noTrash is true once the desktop
+	// said it cannot move a file there (ErrUnsupported): the dialog then only
+	// says where the file is.
+	trash   *tela.Value[trashOffer]
+	noTrash *tela.Value[bool]
+	toast   kit.ToastHandle
+}
 
-// keyring is what the desk knows of the system keyring.
+func useLocks(book notebook) locks {
+	return locks{book: book, keys: tela.UseValue(keyring{}),
+		trash: tela.UseValue(trashOffer{}), noTrash: tela.UseValue(false), toast: kit.UseToast()}
+}
+
+// keyring is what the app knows of the system keyring.
 type keyring struct {
 	Busy    bool // it is being asked: a second request does not start
 	Missing bool // the desktop has none
@@ -30,69 +47,66 @@ func (k keyring) Hint() string {
 	return ""
 }
 
-// setKeys changes what the desk knows of the keyring.
-func (d *desk) setKeys(f func(*keyring)) {
-	d.keys.Update(func(k keyring) keyring { f(&k); return k })
+// setKeys changes what the app knows of the keyring.
+func (l locks) setKeys(f func(*keyring)) {
+	l.keys.Update(func(k keyring) keyring { f(&k); return k })
 }
 
-// vaultChanged builds again what shows the notes, after a change of the vault.
-func (d *desk) vaultChanged() { d.unlocked.Update(func(n int) int { return n + 1 }) }
-
 // lockAll forgets the content of every unlocked note.
-func (d *desk) lockAll() {
-	d.vault.clear()
-	d.vaultChanged()
+func (l locks) lockAll() {
+	l.book.vault.clear()
+	l.book.vaultChanged()
 }
 
 // toggleLock is the lock button and the first item of a card's lock menu: it
 // locks a note (the first time making the key), locks an unlocked one again, and
 // unlocks a locked one.
-func (d *desk) toggleLock(id int) {
-	n, ok := find(d.stored(), id)
+func (l locks) toggleLock(id int) {
+	n, ok := find(l.book.stored(), id)
 	switch {
 	case !ok:
-	case n.Locked && d.vault.isOpen(id):
-		d.vault.lock(id)
-		d.vaultChanged()
+	case n.Locked && l.book.vault.isOpen(id):
+		l.book.vault.lock(id)
+		l.book.vaultChanged()
 	case n.Locked:
-		d.askKey(false, func(key []byte) { d.unlock(id, key) })
+		l.askKey(false, func(key []byte) { l.unlock(id, key) })
 	default:
 		// Only the first lock makes a key: with locked notes in the
 		// library and no key, a new one would not open them.
-		d.askKey(!hasLocked(d.stored()), func(key []byte) { d.lock(id, key) })
+		l.askKey(!hasLocked(l.book.stored()), func(key []byte) { l.lock(id, key) })
 	}
 }
 
 // removeLock stores an unlocked note in the clear again.
-func (d *desk) removeLock(id int) {
-	c, ok := d.vault.open[id]
+func (l locks) removeLock(id int) {
+	c, ok := l.book.vault.open[id]
 	if !ok {
 		return
 	}
-	d.change(func(ns []Note) []Note {
+	l.book.change(func(ns []Note) []Note {
 		return edit(ns, id, func(x *Note) { *x = plainForm(*x, c) })
 	})
-	d.vault.lock(id)
-	d.vaultChanged()
+	l.book.vault.lock(id)
+	l.book.vaultChanged()
 }
 
 // askKey reads the key in a goroutine (making one when create) and gives it to
 // use on the UI thread. What went wrong is told to the user.
-func (d *desk) askKey(create bool, use func(key []byte)) {
-	if d.keys.Latest().Busy {
+func (l locks) askKey(create bool, use func(key []byte)) {
+	if l.keys.Latest().Busy {
 		return
 	}
-	d.setKeys(func(k *keyring) { k.Busy = true })
-	key := d.vault.key
+	l.setKeys(func(k *keyring) { k.Busy = true })
+	key := l.book.vault.key
 	go func() {
 		var err error
 		if key == nil {
 			key, err = fetchKey(create)
 		}
 		tela.Post(func() {
-			d.setKeys(func(k *keyring) { k.Busy = false })
+			l.setKeys(func(k *keyring) { k.Busy = false })
 			if err != nil {
-				d.keyringProblem(err)
+				l.keyringProblem(err)
 				return
 			}
 			use(key)
@@ -101,82 +115,85 @@ func (d *desk) askKey(create bool, use func(key []byte)) {
 }
 
 // keyringProblem tells the user why the keyring did not help.
-func (d *desk) keyringProblem(err error) {
+func (l locks) keyringProblem(err error) {
 	switch {
 	case errors.Is(err, desktop.ErrSecretCanceled):
 		// The user dismissed the prompt: nothing to report but that
 		// nothing happened.
-		d.toast.Show("The keyring stayed locked", kit.ToastDescription("Nothing changed."))
+		l.toast.Show("The keyring stayed locked", kit.ToastDescription("Nothing changed."))
 	case errors.Is(err, desktop.ErrSecretNotFound):
-		d.setKeys(func(k *keyring) { k.KeyGone = true })
-		d.toast.Error("The key for your locked notes is gone",
+		l.setKeys(func(k *keyring) { k.KeyGone = true })
+		l.toast.Error("The key for your locked notes is gone",
 			kit.ToastDescription("Their encrypted text is still in your library, but it cannot be read without that key. Nothing was deleted."))
 	case errors.Is(err, desktop.ErrUnsupported):
-		d.setKeys(func(k *keyring) { k.Missing = true })
-		d.toast.Error("This desktop has no system keyring", kit.ToastDescription(noKeyringHint))
+		l.setKeys(func(k *keyring) { k.Missing = true })
+		l.toast.Error("This desktop has no system keyring", kit.ToastDescription(noKeyringHint))
 	default:
-		d.toast.Error("Could not use the keyring", kit.ToastDescription(err.Error()))
+		l.toast.Error("Could not use the keyring", kit.ToastDescription(err.Error()))
 	}
 }
 
 // lock seals the note with the key.
-func (d *desk) lock(id int, key []byte) {
-	n, ok := find(d.stored(), id)
+func (l locks) lock(id int, key []byte) {
+	n, ok := find(l.book.stored(), id)
 	if !ok || n.Locked {
 		return
 	}
 	sealed, err := seal(key, id, content{n.Title, n.Text, n.Saved})
 	if err != nil {
-		d.toast.Error("Could not lock the note", kit.ToastDescription(err.Error()))
+		l.toast.Error("Could not lock the note", kit.ToastDescription(err.Error()))
 		return
 	}
-	d.setKeys(func(k *keyring) { k.KeyGone = false })
+	l.setKeys(func(k *keyring) { k.KeyGone = false })
 	// lockedForm detaches the note from its file, whose name could say what
 	// the note is about; the file itself still has the text, so the user is
 	// asked about it.
-	d.change(func(ns []Note) []Note {
+	l.book.change(func(ns []Note) []Note {
 		return edit(ns, id, func(x *Note) { *x = lockedForm(*x, sealed) })
 	})
 	if n.Path != "" {
-		d.trash.Set(trashOffer{Path: n.Path, Heading: n.Heading()})
+		l.trash.Set(trashOffer{Path: n.Path, Heading: n.Heading()})
 	}
 }
 
 // unlock decrypts the note with the key and keeps it unlocked.
-func (d *desk) unlock(id int, key []byte) {
-	n, ok := find(d.stored(), id)
+func (l locks) unlock(id int, key []byte) {
+	n, ok := find(l.book.stored(), id)
 	if !ok || !n.Locked {
 		return
 	}
 	c, err := unseal(key, id, n.Sealed)
 	if err != nil {
-		d.toast.Error("Could not unlock the note", kit.ToastDescription(err.Error()+". Its encrypted text is still in your library."))
+		l.toast.Error("Could not unlock the note", kit.ToastDescription(err.Error()+". Its encrypted text is still in your library."))
 		return
 	}
-	d.setKeys(func(k *keyring) { k.KeyGone = false })
-	d.vault.unlock(id, key, c)
-	d.vaultChanged()
+	l.setKeys(func(k *keyring) { k.KeyGone = false })
+	l.book.vault.unlock(id, key, c)
+	l.book.vaultChanged()
 }
+
+// keepFile closes the dialogs about the file.
+func (l locks) keepFile() { l.trash.Set(trashOffer{}) }
 
 // trashFile moves the file of a note that was locked to the Trash, as the user
 // asked in the dialog. desktop.MoveToTrash blocks, so it runs in a goroutine
 // that gives the outcome back with tela.Post. It never deletes: a desktop that
 // cannot move the file to the Trash leaves it, and the dialog says where it is.
-func (d *desk) trashFile(o trashOffer) {
+func (l locks) trashFile(o trashOffer) {
 	name, folder := splitPath(o.Path)
 	go func() {
 		err := desktop.MoveToTrash(o.Path)
 		tela.Post(func() {
 			switch {
 			case err == nil:
-				d.toast.Show("Moved "+name+" to the Trash", kit.ToastDescription("You can restore it from there."))
+				l.toast.Show("Moved "+name+" to the Trash", kit.ToastDescription("You can restore it from there."))
 			case errors.Is(err, desktop.ErrUnsupported):
-				d.noTrash.Set(true)
-				d.trash.Set(o)
+				l.noTrash.Set(true)
+				l.trash.Set(o)
 			case errors.Is(err, fs.ErrNotExist):
-				d.toast.Show(name+" was already gone", kit.ToastDescription("There is no file "+name+" in "+folder+" any more."))
+				l.toast.Show(name+" was already gone", kit.ToastDescription("There is no file "+name+" in "+folder+" any more."))
 			default:
-				d.toast.Error("Could not move "+name+" to the Trash",
+				l.toast.Error("Could not move "+name+" to the Trash",
 					kit.ToastDescription(err.Error()+". The file is still in "+folder+"."))
 			}
 		})
