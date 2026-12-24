@@ -56,6 +56,16 @@ func TestTrustProxies(t *testing.T) {
 			t.Errorf("%s %q: the page's address is not of %s:\n%s", c.from, c.proto, c.page, body)
 		}
 	}
+	// A handler that writes the URL of the request names this server.
+	w, r := httptest.NewRecorder(), httptest.NewRequest("GET", "/old?q=1", nil)
+	r.RemoteAddr, r.Host = "127.0.0.1:5000", "shop.example"
+	r.Header.Set("X-Forwarded-Proto", "https")
+	Handler(TrustProxies("127.0.0.1"), Handle("/old", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, r.URL.JoinPath("new").String(), http.StatusFound)
+	}))).ServeHTTP(w, r)
+	if to := w.Header().Get("Location"); to != "https://shop.example/old/new?q=1" {
+		t.Errorf("the redirect goes to %s", to)
+	}
 	defer func() {
 		if recover() == nil {
 			t.Error("TrustProxies took a name for an address")

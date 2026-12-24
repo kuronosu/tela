@@ -80,12 +80,14 @@ func (h *handler) forwardedProto(r *http.Request) string {
 }
 
 // withScheme returns r with the visitor's scheme in its URL, when there are
-// proxies to say it.
+// proxies to say it. The host goes with it: a URL with a scheme alone is
+// written "https:///path", which a browser reads as the host "path".
 func (h *handler) withScheme(r *http.Request) *http.Request {
 	if len(h.proxies) == 0 {
 		return r
 	}
 	u := *r.URL
+	u.Host = r.Host
 	u.Scheme = h.forwardedProto(r)
 	if u.Scheme == "" {
 		u.Scheme = "http"
