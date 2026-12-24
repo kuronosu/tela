@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/style"
+	"github.com/kuronosu/tela/internal/text/edit"
 )
 
 // TestButtonContent checks what a browser does with a button without classes
@@ -74,5 +75,37 @@ func TestInputAlignContent(t *testing.T) {
 				t.Errorf("%q: the line is %g px down, want 30", class, y)
 			}
 		})
+	}
+}
+
+// TestTextareaAlignContent checks that align-content places the text of a
+// Textarea by its own height, also after an edit, and never above the top.
+func TestTextareaAlignContent(t *testing.T) {
+	for _, tt := range []struct {
+		class, text string
+		y, typed    float32 // typed: with a line more
+	}{
+		{"", "a", 0, 0},
+		{"content-center", "a", 30, 20},
+		{"content-end", "a", 60, 40},
+		{"content-center", "a\nb\nc\nd", 0, 0},
+		{"content-end", "a\nb\nc\nd\ne", 0, 0},
+	} {
+		tr := newTestTree(t, 400, 300, div(textarea(Class("block w-40 h-20 p-0 border-0 leading-5 "+tt.class), DefaultValue(tt.text))), nil)
+		tr.Frame()
+		var f *field
+		tr.walkAhead(tr.root, func(el *Element) {
+			if el.box.fld != nil {
+				f = el.box.fld
+			}
+		})
+		if _, y := f.textOrigin(); y != tt.y {
+			t.Errorf("%q: the text %q is %g px down, want %g", tt.class, tt.text, y, tt.y)
+		}
+		tr.fieldChanged(f, f.ed.SetText(tt.text+"\nz", edit.ResetHistory))
+		tr.Frame()
+		if _, y := f.textOrigin(); y != tt.typed {
+			t.Errorf("%q: with a line more %q is %g px down, want %g", tt.class, tt.text, y, tt.typed)
+		}
 	}
 }

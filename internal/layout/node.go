@@ -99,6 +99,11 @@ type Measurement struct {
 	// the first baseline is used.
 	LastBaseline    float32
 	HasLastBaseline bool
+	// ContentHeight is the height that align-content moves, when
+	// HasContentHeight is set, for a node whose Height does not follow its
+	// content (a textarea, as high as its rows); else it is Height.
+	ContentHeight    float32
+	HasContentHeight bool
 }
 
 // Layout is the computed layout of one node. Coordinates are logical

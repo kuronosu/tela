@@ -132,7 +132,12 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 	// with children).
 	var shift float32
 	if st.AlignContent != AlignNormal && st.Display == DisplayBlock {
-		shift = blockContentOffset(sz.h-cbi.vsum()-m.h, st.AlignContent)
+		h := m.h
+		if m.hasContent {
+			h = m.content
+			of.b += h - m.h
+		}
+		shift = blockContentOffset(sz.h-cbi.vsum()-h, st.AlignContent)
 		of.b += shift
 	}
 
@@ -158,6 +163,8 @@ type measured struct {
 	last        float32 // last baseline, when hasLast
 	hasBaseline bool
 	hasLast     bool
+	content     float32 // what align-content moves, when hasContent
+	hasContent  bool
 }
 
 // measure asks a leaf for its content size. Known dimensions are passed
@@ -184,7 +191,7 @@ func (e *Engine) measure(n Node, known optSize, avail availSize, final bool) mea
 	}
 	e.measureCalls++
 	r := m.Measure(in)
-	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline}
+	out := measured{w: r.Width, h: r.Height, base: r.Baseline, hasBaseline: r.HasBaseline, last: r.LastBaseline, hasLast: r.HasLastBaseline, content: r.ContentHeight, hasContent: r.HasContentHeight}
 	if known.w.ok {
 		out.w = known.w.v
 	}

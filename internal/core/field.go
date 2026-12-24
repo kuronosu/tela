@@ -708,10 +708,10 @@ func (t *Tree) fieldChangedBy(f *field, r edit.Result, pad bool) {
 	f.markPaint()
 }
 
-// fieldResized lays the field out again when its size depends on its
-// content (field-sizing-content), and updates a Textarea's extents.
+// fieldResized lays the field out again when its size, or where its text
+// starts, depends on its content (field-sizing-content; align-content), and updates a Textarea's extents.
 func (t *Tree) fieldResized(f *field) {
-	if cs := f.bx.cs; cs != nil && cs.FieldSizing == style.FieldSizingContent {
+	if cs := f.bx.cs; cs != nil && (cs.FieldSizing == style.FieldSizingContent || f.multi && alignsText(cs)) {
 		t.markContent(f.bx)
 		t.dirty()
 		return
@@ -1158,16 +1158,16 @@ func (f *field) measure(in layout.MeasureInput) layout.Measurement {
 	case !f.multi:
 		m.Height = lh
 	case content:
-		h := float32(0)
-		if lay := f.layoutAt(cs, m.Width); lay != nil {
-			h = lay.Height()
-		}
-		if ph := f.placeholder(cs, m.Width); ph != nil && f.ed.RawValue() == "" {
-			h = max(h, ph.Height())
-		}
-		m.Height = max(h, lh)
+		m.Height = f.textHeight(cs, m.Width)
 	default:
 		m.Height = float32(lh * float32(f.textareaRows()))
+	}
+	if f.multi && in.Final && alignsText(cs) {
+		w := m.Width
+		if in.AvailableWidth.Kind == layout.Definite {
+			w = in.AvailableWidth.Value
+		}
+		m.ContentHeight, m.HasContentHeight = f.textHeight(cs, w), true
 	}
 	if !f.multi {
 		// The line is centered in the content box: in a full layout the
@@ -1182,6 +1182,22 @@ func (f *field) measure(in layout.MeasureInput) layout.Measurement {
 		}
 	}
 	return m
+}
+
+// alignsText reports whether align-content may move the text of a Textarea.
+func alignsText(cs *style.ComputedStyle) bool { return alignOf(cs.AlignContent) != layout.AlignNormal }
+
+// textHeight returns the height of a Textarea's text at width w: of its
+// placeholder's when it is empty and that is higher, and of a line at least.
+func (f *field) textHeight(cs *style.ComputedStyle, w float32) float32 {
+	h := f.lineHeight(cs)
+	if lay := f.layoutAt(cs, w); lay != nil {
+		h = max(h, lay.Height())
+	}
+	if ph := f.placeholder(cs, w); ph != nil && f.ed.RawValue() == "" {
+		h = max(h, ph.Height())
+	}
+	return h
 }
 
 // lineOffset returns the offset of an Input's line in its content box:
