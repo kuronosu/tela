@@ -293,7 +293,7 @@ func TestFormFieldIsTheSame(t *testing.T) {
 	t.Parallel()
 	s := openSignUp(t)
 	email := func(a *signUp) *string { return &a.Email }
-	if s.f.Field(email) != s.f.Field(email) {
+	if a, b := s.f.Field(email), s.f.Field(email); a != b {
 		t.Error("two fields for one")
 	}
 	defer func() {
