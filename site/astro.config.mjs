@@ -8,6 +8,17 @@ import { exampleApps } from './scripts/apps.mjs';
 // Sync docs/wiki into src/content/docs/docs before Astro reads the content.
 const sidebar = syncWiki();
 
+// The landing page imports Go sources with ?raw, and Astro's dev server then
+// asks Vite for each file without it too. Vite reads that as JavaScript and
+// warns that its import (...) cannot be analyzed; nothing uses the module.
+const goIsNoModule = {
+	name: 'go-is-no-module',
+	enforce: 'pre',
+	load(id) {
+		if (id.endsWith('.go')) return 'export {}';
+	},
+};
+
 export default defineConfig({
 	site: 'https://telaui.dev',
 	markdown: {
@@ -16,6 +27,7 @@ export default defineConfig({
 		processor: satteri({ features: { smartPunctuation: false } }),
 	},
 	vite: {
+		plugins: [goIsNoModule],
 		server: {
 			fs: {
 				// The landing page imports files from outside site/: the screenshots
