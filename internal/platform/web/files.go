@@ -116,22 +116,3 @@ func telaType(t string) string {
 	}
 	return strings.TrimPrefix(t, "web ")
 }
-
-// mimeTypes are the types of the files that browsers share, by extension:
-// Chromium refuses the others, and one without its type.
-var mimeTypes = map[string]string{
-	".txt": "text/plain", ".md": "text/plain", ".csv": "text/csv", ".html": "text/html", ".css": "text/css",
-	".pdf": "application/pdf",
-	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp",
-	".avif": "image/avif", ".bmp": "image/bmp", ".svg": "image/svg+xml",
-	".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".wav": "audio/wav", ".ogg": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac",
-	".mp4": "video/mp4", ".webm": "video/webm", ".mov": "video/quicktime",
-}
-
-// mimeOf is the type of a file by its name.
-func mimeOf(path string) string {
-	if t := mimeTypes[strings.ToLower(filepath.Ext(path))]; t != "" {
-		return t
-	}
-	return "application/octet-stream"
-}

@@ -151,9 +151,8 @@ func TestOutput(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.wait("the cork", func() bool { return ts.corked })
-	if n := runtime.NumGoroutine(); n > idle {
-		t.Errorf("%d goroutines with the stream stopped, %d before it", n, idle)
-	}
+	// Stop does not wait for its goroutine to be gone.
+	waitFor(t, "as few goroutines as before the stream", func() bool { return runtime.NumGoroutine() <= idle })
 	v.event(cmdRequest, ts, func(p *packet) { p.u32(400) }) // late
 	time.Sleep(20 * time.Millisecond)
 	if n := o.n.Load(); n != 5800 {

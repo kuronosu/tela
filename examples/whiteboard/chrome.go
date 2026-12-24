@@ -445,7 +445,11 @@ func (n notices) Build() tela.Node {
 	s := n.Stage
 	state, note := s.views.State.Get(), s.note.Get()
 	slow, setSlow := tela.UseState(false) // a board that opens at once says nothing
-	tela.UseTimeout(600*time.Millisecond, func() { setSlow.Set(true) })
+	var wait time.Duration
+	if state.Phase == Connecting {
+		wait = 600 * time.Millisecond
+	}
+	tela.UseTimeout(wait, func() { setSlow.Set(true) })
 	tela.UseEffectDo(func() {
 		if state.Refusals > 0 {
 			s.note.Set("A change could not be saved. " + state.Refused)
