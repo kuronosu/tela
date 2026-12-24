@@ -82,10 +82,6 @@ func avatarCell(name string, a kit.Avatar, withImage bool, attr string) cell {
 	}
 }
 
-// mutedInitials are initials in the theme's muted-foreground on its muted,
-// 4.35:1 in light, as in shadcn/ui: the audits of the sheets leave them out.
-var mutedInitials = []telatest.Locator{telatest.ByClass("bg-muted", "text-muted-foreground")}
-
 func avatarSheet() *sheet {
 	var cells []cell
 	for _, sz := range avatarSizes {
@@ -95,7 +91,7 @@ func avatarSheet() *sheet {
 		cells = append(cells, avatarCell("image-"+sz.name, kit.Avatar{Size: sz.s, Fallback: "CN"}, true, sz.attr))
 	}
 	cells = append(cells, avatarCell("fallback-class", kit.Avatar{Fallback: "MT", Class: "size-12"}, false, "default"))
-	return &sheet{name: "avatar", cells: cells, slot: 64, except: mutedInitials}
+	return &sheet{name: "avatar", cells: cells, slot: 64}
 }
 
 func TestAvatarGolden(t *testing.T) {

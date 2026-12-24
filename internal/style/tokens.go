@@ -153,7 +153,9 @@ func isTokenName(s string) bool {
 // defaultTokens returns shadcn/ui's v4 "neutral" theme (the default of
 // its theming docs), converted from OKLCH to extended sRGB like the
 // Tailwind palette (ADR-046). Its radius, 0.625rem, is not applied: the
-// default theme keeps Tailwind's radius scale (SetRadius applies one).
+// default theme keeps Tailwind's radius scale (SetRadius applies one). One
+// color differs: the light muted-foreground is oklch(0.545), not 0.556, so that
+// it is 4.5:1 on muted and accent (WCAG AA), where shadcn's is 4.35:1.
 func defaultTokens() map[string]SchemeColor {
 	ok := func(l, c, h float32) gfx.Color { return gfx.OKLCH(l, c, h, 1) }
 	gray := func(l float32) gfx.Color { return ok(l, 0, 0) }
@@ -170,7 +172,7 @@ func defaultTokens() map[string]SchemeColor {
 		"secondary":            pair(gray(0.97), gray(0.269)),
 		"secondary-foreground": pair(gray(0.205), gray(0.985)),
 		"muted":                pair(gray(0.97), gray(0.269)),
-		"muted-foreground":     pair(gray(0.556), gray(0.708)),
+		"muted-foreground":     pair(gray(0.545), gray(0.708)),
 		"accent":               pair(gray(0.97), gray(0.269)),
 		"accent-foreground":    pair(gray(0.205), gray(0.985)),
 		"destructive":          pair(ok(0.577, 0.245, 27.325), ok(0.704, 0.191, 22.216)),

@@ -30,7 +30,8 @@ unknown class: `unknown class "bg-primry"; did you mean "bg-primary"?`.
 
 Without a theme an app has [`tela.DefaultTheme`](https://pkg.go.dev/github.com/kuronosu/tela#DefaultTheme),
 shadcn/ui's **neutral** theme (v4, converted from OKLCH like the Tailwind
-palette):
+palette; the light `muted-foreground` is a touch darker, `oklch(0.545 0 0)`, to
+be 4.5:1 on `muted`):
 
 | Token | Use |
 |---|---|

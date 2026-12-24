@@ -28,9 +28,6 @@ type auditCase struct {
 	root func() tela.Node
 	// act brings the screen to its state (open an overlay...).
 	act func(a *App)
-	// disable are the rules the case accepts a violation of (and why, in
-	// the case).
-	disable []string
 	// focus also presses Tab through the screen: everything it reaches shows
 	// the focus.
 	focus bool
@@ -51,7 +48,7 @@ func auditKit(t *testing.T, cases []auditCase) {
 			if c.act != nil {
 				c.act(a)
 			}
-			a.ExpectAccessible(DisableRules(c.disable...))
+			a.ExpectAccessible()
 			if c.check != nil {
 				c.check(t, a.tree.Semantics())
 			}
@@ -95,10 +92,7 @@ func btn(label string) kit.Button { return kit.Button{Variant: kit.Outline, Chil
 func TestKitAccessibilityAudit(t *testing.T) {
 	fruits := []kit.SelectItem[string]{{Value: "apple", Label: "Apple"}, {Value: "banana", Label: "Banana"}, {Value: "cherry", Label: "Cherry", Disabled: true}}
 	auditKit(t, []auditCase{
-		// The Avatar's fallback is the theme's muted-foreground (#737373) on
-		// muted (#f5f5f5): 4.34:1, under AA's 4.5:1 (a finding of
-		// tela check; the theme's tokens are the fix, not this test).
-		{name: "controls", disable: []string{"color-contrast"}, focus: true, root: func() tela.Node {
+		{name: "controls", focus: true, root: func() tela.Node {
 			return h.Div(h.Class("flex flex-col gap-4 p-4"),
 				kit.Button{Children: h.Text("Save")},
 				kit.Button{Size: kit.Icon, Icon: tela.Icon{SVG: `<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`}, AriaLabel: "More"},
