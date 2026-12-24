@@ -59,3 +59,20 @@ func TestButtonContent(t *testing.T) {
 		})
 	}
 }
+
+// TestInputAlignContent checks that align-content does not move the line of an
+// Input, which Chromium centers in its height whatever the value.
+func TestInputAlignContent(t *testing.T) {
+	for _, class := range []string{"", "content-start", "content-center", "content-end"} {
+		tr := newTestTree(t, 400, 300, div(input(Class("block w-40 h-20 leading-5 "+class), DefaultValue("Hxg"))), nil)
+		tr.Frame()
+		tr.walkAhead(tr.root, func(el *Element) {
+			if el.box.fld == nil {
+				return
+			}
+			if _, y := el.box.fld.textOrigin(); y != 30 {
+				t.Errorf("%q: the line is %g px down, want 30", class, y)
+			}
+		})
+	}
+}

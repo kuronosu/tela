@@ -570,6 +570,11 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 		// its align-content.
 		ls.AlignContent = layout.AlignCenter
 	}
+	if b.kind == style.KindInput {
+		// The line of an Input is centered already (field.lineOffset), as
+		// a browser does whatever its align-content.
+		ls.AlignContent = layout.AlignNormal
+	}
 	if v := b.virtMark(); v != nil {
 		v.layoutStyle(&ls) // the boxes of a VirtualList (virtual.go)
 	}
