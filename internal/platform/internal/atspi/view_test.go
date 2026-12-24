@@ -33,12 +33,12 @@ func TestUpdateViewMatchesBuildView(t *testing.T) {
 			for i := range u.Nodes {
 				ids[i] = u.Nodes[i].ID
 			}
-			got, touched := updateView(v, next, ids, removed)
+			got, ch := updateView(v, next, ids, removed)
 			if d := diffViews(got, buildView(next)); d != "" {
 				t.Fatalf("seed %d step %d: %s", seed, step, d)
 			}
 			kept := map[platform.AccessID]bool{}
-			for _, id := range touched {
+			for _, id := range ch.touched {
 				kept[id] = true
 			}
 			got.nodes.Range(func(k uint64, x *vnode) bool {

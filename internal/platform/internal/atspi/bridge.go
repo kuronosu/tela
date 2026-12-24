@@ -820,12 +820,12 @@ func (b *Bridge) treeChanged(w *Window, j job) {
 	t, ann := j.tree, j.ann
 	old := w.snap.Load()
 	s := *old
-	var touched []platform.AccessID
+	var ch viewChanges
 	full := old.view.tree == nil || old.view.tree != j.prev || j.prev.Root() != t.Root()
 	if full {
 		s.view = buildView(t)
 	} else {
-		s.view, touched = updateView(old.view, t, j.changed, j.removed)
+		s.view, ch = updateView(old.view, t, j.changed, j.removed)
 		if checkViews {
 			if d := diffViews(s.view, buildView(t)); d != "" {
 				panic("atspi: TELA_CHECK_SEMANTICS: the updated view differs from a full build: " + d)
@@ -842,7 +842,7 @@ func (b *Bridge) treeChanged(w *Window, j job) {
 		// to tell it), then the focus (treeEvents).
 		b.emit(w.path, eventWindowIface, "Activate", "", 0, 0, dbus.MakeVariant(s.title))
 	}
-	b.treeEvents(w, old, &s, touched, full)
+	b.treeEvents(w, old, &s, ch, full)
 	for _, a := range ann {
 		pol := int32(livePolite)
 		if a.Assertive {

@@ -640,17 +640,12 @@ func (c *call) relations() []relation {
 	if c.v == nil {
 		return out
 	}
-	if id := c.v.n.Controls; id != 0 {
-		if t := c.s.node(id); t != nil {
-			out = append(out, relation{relationControllerFor, []ref{c.b.ref(c.w, t)}})
+	for _, r := range c.s.view.relationsOf(c.v) {
+		rel := relation{Type: r.kind}
+		for _, id := range r.ids {
+			rel.Targets = append(rel.Targets, c.b.ref(c.w, c.s.node(id)))
 		}
-	}
-	if ids := c.s.view.controlledByOf(c.v.n.ID); len(ids) > 0 {
-		r := relation{Type: relationControlledBy}
-		for _, id := range ids {
-			r.Targets = append(r.Targets, c.b.ref(c.w, c.s.node(id)))
-		}
-		out = append(out, r)
+		out = append(out, rel)
 	}
 	return out
 }

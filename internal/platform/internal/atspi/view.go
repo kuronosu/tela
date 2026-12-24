@@ -48,9 +48,9 @@ type view struct {
 	// first update, it is a node of ID 0 with no children.
 	root  *vnode
 	nodes idmap.Map[*vnode]
-	// controlledBy holds the reverse of aria-controls: the exposed nodes
-	// that control each node, in ID order.
-	controlledBy idmap.Map[[]platform.AccessID]
+	// refs holds the reverse of the nodes' relations (relations.go): for
+	// each node named by the relations of exposed nodes, who names it.
+	refs idmap.Map[[]backref]
 }
 
 // vnode is an exposed node. It is immutable once its view is published.
@@ -69,17 +69,23 @@ type vnode struct {
 
 var emptyRoot = platform.AccessNode{Kind: platform.AccessRoot}
 
-// controlledByOf returns the exposed nodes that control node id
-// (aria-controls), in ID order.
-func (v *view) controlledByOf(id platform.AccessID) []platform.AccessID {
-	ids, _ := v.controlledBy.Get(uint64(id))
-	return ids
-}
-
 // get returns the exposed node id, nil when it is not exposed.
 func (v *view) get(id platform.AccessID) *vnode {
 	x, _ := v.nodes.Get(uint64(id))
 	return x
+}
+
+// viewChanges says where a view may differ from the last one.
+type viewChanges struct {
+	// touched are the nodes exposed anew, in the order the build exposed
+	// them (parents first).
+	touched []platform.AccessID
+	// related are the nodes whose relations may have changed (relations.go):
+	// those named by a relation that came or went, those whose exposed node
+	// did, and the ignored ones that changed.
+	related []platform.AccessID
+	// moved: nodes came, went or changed places.
+	moved bool
 }
 
 // viewBuilder makes a view: in full (buildView) or from the last one
@@ -87,14 +93,13 @@ func (v *view) get(id platform.AccessID) *vnode {
 type viewBuilder struct {
 	v     *view
 	nodes *idmap.Builder[*vnode]
-	ctl   *idmap.Builder[[]platform.AccessID]
+	refs  *idmap.Builder[[]backref]
+	viewChanges
 	// old is the last view (nil for a full build), dirty the nodes whose
-	// exposed node must be computed again, touched the nodes exposed by
-	// this build, in the order it exposed them (parents first), and
-	// dropped the exposed children it found gone from their parents.
+	// exposed node must be computed again, and dropped the exposed children
+	// it found gone from their parents.
 	old     *view
 	dirty   map[platform.AccessID]bool
-	touched []platform.AccessID
 	isNew   map[platform.AccessID]bool
 	dropped []platform.AccessID
 }
@@ -114,10 +119,10 @@ func newViewBuilder(t *platform.AccessTree, old *view) *viewBuilder {
 	b := &viewBuilder{v: &view{tree: t}, old: old, isNew: map[platform.AccessID]bool{}}
 	if old != nil {
 		b.nodes = idmap.NewBuilder(old.nodes)
-		b.ctl = idmap.NewBuilder(old.controlledBy)
+		b.refs = idmap.NewBuilder(old.refs)
 	} else {
 		b.nodes = &idmap.Builder[*vnode]{}
-		b.ctl = &idmap.Builder[[]platform.AccessID]{}
+		b.refs = &idmap.Builder[[]backref]{}
 	}
 	return b
 }
@@ -125,17 +130,19 @@ func newViewBuilder(t *platform.AccessTree, old *view) *viewBuilder {
 // finish publishes the view.
 func (b *viewBuilder) finish() *view {
 	b.v.nodes = b.nodes.Map()
-	b.v.controlledBy = b.ctl.Map()
+	b.v.refs = b.refs.Map()
 	return b.v
 }
 
-// set records x as the exposed node of its ID, and its aria-controls.
+// set records x as the exposed node of its ID, and its relations.
 func (b *viewBuilder) set(x *vnode) {
 	id := x.n.ID
-	var was platform.AccessID
+	var was *platform.AccessNode
 	if b.old != nil {
 		if o, ok := b.nodes.Get(uint64(id)); ok {
-			was = o.n.Controls
+			was = o.n
+		} else {
+			b.related = append(b.related, id)
 		}
 	}
 	if !b.isNew[id] {
@@ -143,32 +150,7 @@ func (b *viewBuilder) set(x *vnode) {
 		b.touched = append(b.touched, id)
 	}
 	b.nodes.Set(uint64(id), x)
-	if c := x.n.Controls; c != was {
-		b.controls(was, id, false)
-		b.controls(c, id, true)
-	}
-}
-
-// controls adds (on) or removes node id from the controllers of target.
-func (b *viewBuilder) controls(target, id platform.AccessID, on bool) {
-	if target == 0 {
-		return
-	}
-	list, _ := b.ctl.Get(uint64(target))
-	i, found := slices.BinarySearch(list, id)
-	switch {
-	case on && !found:
-		list = slices.Insert(slices.Clone(list), i, id)
-	case !on && found:
-		list = slices.Delete(slices.Clone(list), i, i+1)
-	default:
-		return
-	}
-	if len(list) == 0 {
-		b.ctl.Delete(uint64(target))
-	} else {
-		b.ctl.Set(uint64(target), list)
-	}
+	b.relate(id, was, x.n)
 }
 
 // expose makes the exposed node of n, with parent parent at index index,
@@ -243,9 +225,8 @@ func passes(n *platform.AccessNode) bool {
 // updateView returns the view of t, made from old, the view of the tree
 // that an update turned into t, which held the nodes changed and removed
 // the nodes removed: only the exposed nodes that depend on the changed
-// nodes are computed again. It also returns the nodes it exposed anew,
-// parents first. The root of old's tree must be t's.
-func updateView(old *view, t *platform.AccessTree, changed, removed []platform.AccessID) (*view, []platform.AccessID) {
+// nodes are computed again. The root of old's tree must be t's.
+func updateView(old *view, t *platform.AccessTree, changed, removed []platform.AccessID) (*view, viewChanges) {
 	b := newViewBuilder(t, old)
 	b.dirty = map[platform.AccessID]bool{}
 	// The nodes whose exposed node reads a changed node: the node itself
@@ -253,8 +234,15 @@ func updateView(old *view, t *platform.AccessTree, changed, removed []platform.A
 	// topmost of each such chain is computed again.
 	var tops []platform.AccessID
 	for _, id := range changed {
-		if _, in := t.Node(id); !in {
+		n, in := t.Node(id)
+		if !in {
 			continue
+		}
+		if n.Ignored() {
+			b.related = append(b.related, id) // the texts exposed in its place
+		}
+		if o, was := old.tree.Node(id); was && !slices.Equal(o.Children, n.Children) {
+			b.moved = true
 		}
 		b.dirty[id] = true
 		top := id
@@ -314,8 +302,8 @@ func updateView(old *view, t *platform.AccessTree, changed, removed []platform.A
 			return
 		}
 		b.nodes.Delete(uint64(id))
-		b.controls(o.n.Controls, id, false)
-
+		b.related = append(b.related, id)
+		b.relate(id, o.n, nil)
 		for _, c := range o.children {
 			drop(c)
 		}
@@ -326,7 +314,7 @@ func updateView(old *view, t *platform.AccessTree, changed, removed []platform.A
 	for _, id := range b.dropped {
 		drop(id)
 	}
-	return b.finish(), b.touched
+	return b.finish(), b.viewChanges
 }
 
 // checkViews reports TELA_CHECK_SEMANTICS=1: every view updateView makes
@@ -334,7 +322,7 @@ func updateView(old *view, t *platform.AccessTree, changed, removed []platform.A
 var checkViews = os.Getenv("TELA_CHECK_SEMANTICS") == "1"
 
 // diffViews returns how a differs from b ("" when it does not): the
-// exposed nodes, their fields, the root and aria-controls' reverse.
+// exposed nodes, their fields, the root and the reverse relations.
 func diffViews(a, b *view) string {
 	if a.nodes.Len() != b.nodes.Len() {
 		return fmt.Sprintf("%d exposed nodes, full %d", a.nodes.Len(), b.nodes.Len())
@@ -351,14 +339,18 @@ func diffViews(a, b *view) string {
 		case x.n != y.n && !x.n.Equal(y.n), x.parent != y.parent, x.index != y.index, x.role != y.role,
 			x.text != y.text, x.hasText != y.hasText, !slices.Equal(x.children, y.children):
 			diff = fmt.Sprintf("node %d: %+v, full %+v", k, *x, *y)
-		case !slices.Equal(a.controlledByOf(platform.AccessID(k)), b.controlledByOf(platform.AccessID(k))):
-			diff = fmt.Sprintf("node %d is controlled by %v, full %v", k, a.controlledByOf(platform.AccessID(k)), b.controlledByOf(platform.AccessID(k)))
 		}
 		return diff == ""
 	})
-	if diff == "" && a.controlledBy.Len() != b.controlledBy.Len() {
-		diff = fmt.Sprintf("%d controlled nodes, full %d", a.controlledBy.Len(), b.controlledBy.Len())
+	if diff == "" && a.refs.Len() != b.refs.Len() {
+		diff = fmt.Sprintf("%d nodes named by relations, full %d", a.refs.Len(), b.refs.Len())
 	}
+	b.refs.Range(func(k uint64, y []backref) bool {
+		if x, _ := a.refs.Get(k); diff == "" && !slices.Equal(x, y) {
+			diff = fmt.Sprintf("node %d is named by %v, full %v", k, x, y)
+		}
+		return diff == ""
+	})
 	return diff
 }
 
@@ -414,35 +406,43 @@ func (v *view) foldable(n *platform.AccessNode) bool {
 // text of nodes that are not inline).
 func (v *view) foldText(n *platform.AccessNode) string {
 	var b strings.Builder
-	gap := false
+	v.eachFolded(n, func(c *platform.AccessNode, gap bool) {
+		if gap {
+			b.WriteByte('\n')
+		}
+		b.WriteString(c.Text)
+	})
+	return b.String()
+}
+
+// eachFolded calls f for each text under n, in order; gap is whether a line
+// break goes before it in the text they make.
+func (v *view) eachFolded(n *platform.AccessNode, f func(c *platform.AccessNode, gap bool)) {
+	block, some, nl := false, false, false // a block began or ended; there is text, which ends in a line break
 	var walk func(id platform.AccessID)
 	walk = func(id platform.AccessID) {
 		c, ok := v.tree.Node(id)
 		if !ok {
 			return
 		}
-		block := c.Kind == platform.AccessElement && !c.Has(platform.AccessInline)
-		if block {
-			gap = true
-		}
+		isBlock := c.Kind == platform.AccessElement && !c.Has(platform.AccessInline)
+		block = block || isBlock
 		if c.Kind == platform.AccessText {
-			if gap && b.Len() > 0 && !strings.HasSuffix(b.String(), "\n") {
-				b.WriteByte('\n')
+			gap := block && some && !nl
+			f(c, gap)
+			block = false
+			if gap || c.Text != "" {
+				some, nl = true, strings.HasSuffix(c.Text, "\n") || c.Text == ""
 			}
-			b.WriteString(c.Text)
-			gap = false
 		}
 		for _, ch := range c.Children {
 			walk(ch)
 		}
-		if block {
-			gap = true
-		}
+		block = block || isBlock
 	}
 	for _, c := range n.Children {
 		walk(c)
 	}
-	return b.String()
 }
 
 // name returns the accessible name of x: the node's, or a text's own

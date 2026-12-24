@@ -201,8 +201,14 @@ var stateNames = [stateLastDefined]string{
 
 // AtspiRelationType values.
 const (
-	relationControllerFor = 3
-	relationControlledBy  = 4
+	relationLabelFor       = 1
+	relationLabelledBy     = 2
+	relationControllerFor  = 3
+	relationControlledBy   = 4
+	relationDescriptionFor = 17
+	relationDescribedBy    = 18
+	relationErrorMessage   = 21
+	relationErrorFor       = 22
 )
 
 // AtspiCoordType values.
