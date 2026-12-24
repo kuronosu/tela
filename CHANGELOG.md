@@ -35,7 +35,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - A slider, a splitter or a color area can be set to a number at once.
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
-- Android, experimental (ADR-382, proposed): an app runs unchanged, with touch and the on-screen keyboard, drawn by the phone's GPU through Vulkan, or by the CPU where that fails (ADR-383, proposed). It is built for Android 12 and later, and tried only in the emulator with Android 16. It needs Go 1.28 and a script of the repository, `internal/platform/android/build.sh`; there is no screen reader or shared clipboard yet.
+- Android, experimental (ADR-382, proposed): an app runs unchanged, with touch and the on-screen keyboard, drawn by the phone's GPU through Vulkan, or by the CPU where that fails (ADR-383, proposed). It is built for Android 12 and later, and tried only in the emulator with Android 16. The keyboard composes, corrects and suggests, the clipboard is the system's (text), and Back closes what is open, goes back in a `Router` and else leaves the app. It needs Go 1.28 and a script of the repository, `internal/platform/android/build.sh`; there is no screen reader yet.
+- iOS, experimental (ADR-382, proposed): an app runs unchanged on an iPhone, drawn by its GPU through Metal (ADR-384, proposed) or by the CPU, and is built on Linux with `internal/platform/uikit/build.sh`, without Xcode. Tried on one iPhone 17; there is no screen reader yet, and the install is up to you.
+- A `Router` also goes back and forward with the keys made for it (`BrowserBack`, `BrowserForward`).
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
 ### Breaking

@@ -17,6 +17,9 @@
 // The keyboard edits a copy of the text field that the Activity has, and Go
 // keeps the copy in step with the app's (textsync.go).
 //
+// Back goes to the app as Escape, then as BrowserBack, and an app that uses
+// neither goes to the background (goBack).
+//
 // It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
 // build.sh.

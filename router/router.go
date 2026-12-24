@@ -157,11 +157,20 @@ func step(set tela.Setter[history], delta int, back, forward bool) bool {
 
 // keyDelta returns -1 for the key that goes back, 1 for forward and 0 for
 // any other, with the bindings of flavor fl: Alt+Left and Alt+Right of
-// Chromium on Windows and Linux, Command+[ and Command+] on a Mac. Other
-// modifiers make it another shortcut.
+// Chromium on Windows and Linux, Command+[ and Command+] on a Mac, and
+// everywhere the keys made for it, the first of which is Android's Back.
+// Other modifiers make it another shortcut.
 func keyDelta(fl platform.Flavor, e tela.KeyboardEvent) int {
 	if e.Shift {
 		return 0
+	}
+	if !e.Ctrl && !e.Alt && !e.Meta {
+		switch e.Key {
+		case tela.KeyBrowserBack:
+			return -1
+		case tela.KeyBrowserForward:
+			return 1
+		}
 	}
 	if fl == platform.FlavorMac {
 		if !e.Meta || e.Ctrl || e.Alt {

@@ -137,6 +137,51 @@ func (b *Backend) key(e platform.KeyEvent) {
 	}
 }
 
+// Android's Back, a button or a swipe from the edge, asks the app twice: as
+// Escape, which closes what is open, and as BrowserBack, with which a router
+// goes back. When it uses neither, the app goes to the background.
+var backKeys = [...]platform.KeyEvent{
+	{Code: platform.CodeEscape, Key: platform.KeyEscape},
+	{Code: platform.CodeBrowserBack, Key: platform.KeyBrowserBack},
+}
+
+func (b *Backend) goBack() {
+	if b.window() != nil && b.back == 0 {
+		b.askBack(platform.KeyPress)
+	}
+}
+
+func (b *Backend) askBack(a platform.KeyAction) {
+	e := backKeys[b.back/2]
+	e.Action, e.Time = a, b.Now()
+	b.back++
+	b.loop.Enqueue(b.win, e)
+}
+
+// answerBack goes on with a Back that the app was asked about, once it was
+// given all events.
+func (b *Backend) answerBack() (more bool) {
+	switch h, ok := b.handler.(interface{ InputUsed() bool }); {
+	case b.back == 0:
+		return false
+	case b.window() == nil:
+		b.back = 0
+		return false
+	case b.back%2 == 1: // a press
+		b.backUsed = ok && h.InputUsed()
+		b.askBack(platform.KeyRelease)
+		return true
+	case b.backUsed:
+	case b.back < 2*len(backKeys):
+		b.askBack(platform.KeyPress)
+		return true
+	default:
+		host.ask(flagLeave, 0)
+	}
+	b.back = 0
+	return false
+}
+
 // press types a key that no keyboard has down.
 func (b *Backend) press(code platform.KeyCode, key platform.Key) {
 	for _, a := range []platform.KeyAction{platform.KeyPress, platform.KeyRelease} {

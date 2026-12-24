@@ -26,6 +26,7 @@ const (
 	flagWriteClip             // take the text for the clipboard
 	flagReadClip              // answer with the clipboard
 	flagClipTypes             // answer whether it has a text
+	flagLeave                 // go to the background: the app has nothing to go back to
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -169,6 +170,11 @@ func Java_dev_telaui_Shim_key(env, class unsafe.Pointer, code, char, down, repea
 		return 1
 	}
 	return 0
+}
+
+//export Java_dev_telaui_Shim_back
+func Java_dev_telaui_Shim_back(env, class unsafe.Pointer) {
+	host.post((*Backend).goBack)
 }
 
 // Text comes and goes a few characters at a time: a string would need calls

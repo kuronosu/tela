@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.MessageQueue;
 import android.os.ParcelFileDescriptor;
@@ -25,6 +26,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.FrameLayout;
+import android.window.OnBackInvokedDispatcher;
 import java.util.TimeZone;
 
 /**
@@ -71,11 +73,21 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         setContentView(root);
         bars(getResources().getConfiguration());
         view.requestFocus();
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, Shim::back);
+        }
         getMainLooper().getQueue().addOnFileDescriptorEventListener(signal.getFileDescriptor(),
                 MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT, (d, events) -> {
                     onSignal();
                     return MessageQueue.OnFileDescriptorEventListener.EVENT_INPUT;
                 });
+    }
+
+    /** Back before Android 13. */
+    @Override
+    public void onBackPressed() {
+        Shim.back();
     }
 
     @Override
@@ -155,6 +167,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         if ((f & (Shim.READ_CLIP | Shim.CLIP_TYPES)) != 0) {
             Clip.read(this, (f & Shim.READ_CLIP) != 0);
+        }
+        if ((f & Shim.LEAVE) != 0) {
+            moveTaskToBack(true);
         }
         if ((f & Shim.FINISH) != 0) {
             finishAndRemoveTask();

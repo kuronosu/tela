@@ -23,6 +23,12 @@ type Backend struct {
 	text    textSync      // text_android.go
 	held    keyboard.Held // the keys that are down
 
+	// back is how far a Back is (goBack): 0 for none, else the next event
+	// of backKeys, a press and a release for each; backUsed: the app used
+	// the last press.
+	back     int
+	backUsed bool
+
 	// The surface of the Activity, which may come before the window.
 	shown   bool
 	metrics platform.Metrics
@@ -100,6 +106,9 @@ func (b *Backend) Run(h platform.Handler) error {
 			f(b)
 		}
 		if b.loop.Deliver(h) > 0 {
+			continue
+		}
+		if b.answerBack() {
 			continue
 		}
 		b.syncText()
