@@ -4,6 +4,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/kuronosu/tela/web"
@@ -172,6 +173,36 @@ func TestDoMore(t *testing.T) {
 	must(t, c.Redo())
 	if text := c.Item("a").Text; text != "hi!" {
 		t.Errorf("one redo made %q", text)
+	}
+}
+
+// A step that goes on for long is still one that can be undone.
+func TestLongStep(t *testing.T) {
+	var items []Item
+	for i := range 100 {
+		items = append(items, note(fmt.Sprint("i", i), "x"))
+	}
+	c := joined(items...)
+	added, err := c.AddItem(note("", ""))
+	must(t, err)
+	for i := range 3 * maxOps / 100 {
+		var ops []Op
+		for _, it := range items {
+			ops = append(ops, set(SetPlace, Item{ID: it.ID, X: float64(i + 1)}))
+		}
+		ops = append(ops, set(SetText, Item{ID: added, Text: fmt.Sprint(i)}))
+		if i == 5 {
+			ops = append(ops, remove("i7"), Op{Do: Rename, Item: Item{Text: "Roof"}})
+		}
+		must(t, c.DoMore(ops...))
+	}
+	must(t, c.Undo())
+	if c.Item(added) != nil || c.Item("i0").X != 0 || c.Item("i7") == nil || c.Item("i7").X != 0 || c.State().Title != "Garden" || c.State().CanUndo {
+		t.Errorf("undo left %+v, %+v", c.Item("i0"), c.State())
+	}
+	must(t, c.Redo())
+	if c.Item(added) == nil || c.Item("i0").X != float64(3*maxOps/100) || c.Item("i7") != nil || c.State().Title != "Roof" {
+		t.Errorf("redo made %+v, %+v", c.Item("i0"), c.State())
 	}
 }
 

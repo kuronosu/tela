@@ -81,6 +81,14 @@ func TestChrome(t *testing.T) {
 	d.Press("ControlOrMeta+z")
 	d.ExpectRole("button", "Garden, change the name")
 
+	d.Click(telatest.ByRole("button", "Garden, change the name"))
+	d.Fill(telatest.ByRole("textbox", "Name of the board"), "Roof")
+	d.Press("Escape")
+	d.ExpectRole("button", "Garden, change the name")
+	if title := d.s.c.State().Title; title != "Garden" {
+		t.Errorf("Escape gave the board the name %q", title)
+	}
+
 	// Who is here, and the way to them.
 	d.ben.Point(3000, 3000)
 	d.WaitFor("Ben is far", func() bool { return d.s.c.Others()[0].X == 3000 })
@@ -127,6 +135,9 @@ func TestChrome(t *testing.T) {
 	d.Click(telatest.ByRole("button", "Tone: plain"))
 	d.Click(telatest.ByRole("button", "blue"))
 	d.Press("n")
+	d.KeyDownSpace()
+	d.Press("Enter") // it pans: there is nothing to do
+	d.s.space = false
 	d.Press("Enter") // a note in the middle, without a pointer
 	d.Type("Hi")
 	if it := d.only(); it.Tone != Blue || it.Text != "Hi" {

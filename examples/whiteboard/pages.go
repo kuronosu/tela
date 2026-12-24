@@ -166,7 +166,7 @@ func (b boardRoom) Build() tela.Node {
 		return missing("Board not found", board.Err.Error())
 	}
 	// The server does not join a board: the program does.
-	return hereOnly{Child: visitor(b), Before: page(board.Data.Title, "Opening the board…",
+	return hereOnly{Child: tela.WithKey(visitor(b), b.ID), Before: page(board.Data.Title, "Opening the board…",
 		web.Head{Title: board.Data.Title + " · Whiteboard", NoIndex: true})}
 }
 
@@ -182,16 +182,13 @@ func (v visitor) Build() tela.Node {
 	if name == "" {
 		screen.Name = "Guest"
 	}
-	if s.c != nil {
-		screen.Before = s.c.Items()
-	}
 	if name == "" || asking {
 		screen.Ask = nameCard{Name: name, Save: func(n string) {
 			setAsking.Set(false)
 			setName(n)
 		}}
 	}
-	return tela.WithKey(screen, screen.Name) // a Client has one name
+	return screen
 }
 
 // nameCard asks for the name that the others see.

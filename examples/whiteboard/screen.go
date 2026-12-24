@@ -13,9 +13,6 @@ import (
 type boardScreen struct {
 	Stage    *stage
 	ID, Name string
-	// Before is what the board had under the name that the person had before,
-	// to show until it comes again.
-	Before []*Item
 	// Ask is what asks for a name, over the board, or nil.
 	Ask    tela.Node
 	Rename func() // asks for another one
@@ -24,12 +21,6 @@ type boardScreen struct {
 func (b boardScreen) Build() tela.Node {
 	s := b.Stage
 	s.c, s.views = useClient(b.ID, b.Name)
-	tela.UseLayoutEffect(func() func() {
-		if b.Before != nil {
-			s.views.Items.Set(b.Before)
-		}
-		return nil
-	}, tela.Once)
 	// In a browser, two fingers and Ctrl with the wheel are the board's
 	// everywhere, and not the page's.
 	return Div(Role("main"), Class("relative h-screen w-full touch-none overflow-hidden"), OnWheel(s.zoomWheel),

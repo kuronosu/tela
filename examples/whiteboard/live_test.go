@@ -199,6 +199,46 @@ func TestCutInTheMiddle(t *testing.T) {
 	}
 }
 
+// Another name, with and without a connection: the person keeps what was not sent
+// and what there is to undo.
+func TestAnotherName(t *testing.T) {
+	inBubble(t, func(t *testing.T, n *network, h *hub, id string) {
+		ana, ben := connect(t, id, "Ana"), connect(t, id, "Ben")
+		waitFor(t, "both are there", func() bool { return len(ana.Others()) == 1 && len(ben.Others()) == 1 })
+		called := func(name string) func() bool {
+			return func() bool {
+				o := ben.Others()
+				return len(o) == 1 && o[0].Name == name
+			}
+		}
+		must(t, ana.Do(set(SetPlace, Item{ID: "a", X: 10})))
+		ana.SetName("Eva")
+		must(t, ana.Do(set(SetPlace, Item{ID: "a", X: 20})))
+		waitFor(t, "Ben sees Eva", called("Eva"))
+		agree(t, h, id, ana, ben)
+
+		n.cut()
+		waitFor(t, "she noticed", func() bool { return ana.State().Phase == Offline })
+		must(t, ana.Do(set(SetPlace, Item{ID: "a", X: 30})))
+		ana.SetName("Iris")
+		if it := ana.Item("a"); it.X != 30 || ana.State().Name != "Iris" {
+			t.Errorf("at once %+v", it)
+		}
+		waitFor(t, "Ben sees Iris", func() bool { return online(ben)() && called("Iris")() })
+		agree(t, h, id, ana, ben)
+		if x := ben.Item("a").X; x != 30 {
+			t.Errorf("Ben has it at %v", x)
+		}
+		for range 3 {
+			must(t, ana.Undo())
+		}
+		agree(t, h, id, ana, ben)
+		if x := ben.Item("a").X; x != 0 {
+			t.Errorf("undone, Ben has it at %v", x)
+		}
+	})
+}
+
 // A computer that sleeps or loses its network says nothing. In less than a
 // minute it is gone for the others, and later it is back with what it did.
 func TestVanished(t *testing.T) {

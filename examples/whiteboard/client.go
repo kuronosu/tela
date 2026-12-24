@@ -20,11 +20,12 @@ import (
 // Its methods never wait for the server, so a handler may call them, and they
 // are safe from any goroutine.
 type Client struct {
-	visit Visit
 	views Views         // zero in a test without a screen
 	wake  chan struct{} // there may be something to send
 
 	mu        sync.Mutex
+	visit     Visit
+	leave     func() // ends the connection there is, for run to join again
 	state     State
 	me        int      // the Person.ID of this connection
 	seq       int      // of the last change in confirmed
@@ -45,7 +46,8 @@ type Views struct {
 	// dragged, by anyone, where it is now.
 	Items *tela.Value[[]*Item]
 	// Cursors are the others with what they do, new at each of their moves,
-	// and People are the same when someone comes or leaves: a list of names
+	// and People are the same when someone comes, leaves or changes their
+	// name: a list of names
 	// reads that one.
 	Cursors *tela.Value[[]Person]
 	People  *tela.Value[[]Person]
@@ -110,7 +112,7 @@ func newClient(board, name string) *Client {
 }
 
 // useClient joins a board, for as long as the component is there. Give the
-// component a key with both arguments: a Client is of one board and one name.
+// component a key with the board: a Client is of one.
 func useClient(board, name string) (*Client, Views) {
 	v := Views{
 		Items:   tela.UseValue([]*Item(nil)),
@@ -124,7 +126,24 @@ func useClient(board, name string) (*Client, Views) {
 		return c
 	})
 	tela.UseGo(c.run, tela.Once)
+	tela.UseEffectDo(func() { c.SetName(name) }, name)
 	return c, v
+}
+
+// SetName gives the person another name, which the others see once it joins
+// again: the same session, so what is pending is sent then, and Undo has all
+// there was.
+func (c *Client) SetName(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if name == c.visit.Name {
+		return
+	}
+	c.visit.Name, c.state.Name = name, name
+	if c.leave != nil {
+		c.leave()
+	}
+	c.show(false)
 }
 
 // Items returns what Views.Items has, as it is right now.
@@ -357,7 +376,7 @@ func (c *Client) do(ops []Op, more bool) error {
 	if n := len(c.undo); more && n > 0 && len(c.redo) == 0 {
 		// Back to before both, from what the second one left.
 		before := c.undo[n-1]
-		s.back = append(s.back, before.back...)
+		s.back = joinBack(s.back, before.back)
 		for id, it := range before.after {
 			if _, ok := s.after[id]; !ok {
 				s.after[id] = it
@@ -370,6 +389,37 @@ func (c *Client) do(ops []Op, more bool) error {
 	c.redo = nil
 	c.show(false)
 	return nil
+}
+
+// joinBack returns what undoes two steps: later, and then before. Of each item
+// it has one Set, with the oldest value of each property, so a step that goes on
+// for long does not grow past what one change may have.
+func joinBack(later, before []Op) []Op {
+	all := slices.Clone(before)
+	slices.Reverse(all) // the last one to do first, to add at the end
+	first := map[string]int{}
+	for i, op := range all {
+		first[op.Item.ID] = i // the first one to do of an item; of a Rename it is ""
+	}
+	for _, op := range slices.Backward(later) {
+		id := op.Item.ID
+		if i, ok := first[id]; ok {
+			old := all[i]
+			if op.Do == Set && old.Do == Remove || op.Do == Rename {
+				continue // the older one makes it nothing
+			}
+			if op.Do == Set && old.Do == Set {
+				op.Item.set(old.Item, old.Props)
+				op.Props |= old.Props
+				all[i] = op
+				continue
+			}
+		}
+		first[id] = len(all)
+		all = append(all, op)
+	}
+	slices.Reverse(all)
+	return all
 }
 
 // change does ops here, and leaves them to be sent. It returns how to undo
@@ -504,9 +554,30 @@ func (c *Client) show(items bool) {
 }
 
 // run is the connection: it joins the board, listens, and joins again when the
-// connection is lost.
+// connection is lost or the person has another name.
 func (c *Client) run(ctx context.Context) {
-	err := Live.Call(ctx, c.visit, func(ctx context.Context, conn *web.Conn[Update, Event]) error {
+	for ctx.Err() == nil {
+		here, leave := context.WithCancel(ctx)
+		c.mu.Lock()
+		visit := c.visit
+		c.leave = leave
+		c.mu.Unlock()
+		err := c.join(here, visit)
+		if here.Err() == nil {
+			if err != nil {
+				c.phase(Failed, err.Error())
+			}
+			<-here.Done() // with another name it is tried again
+			if ctx.Err() == nil {
+				c.phase(Offline, "")
+			}
+		}
+		leave()
+	}
+}
+
+func (c *Client) join(ctx context.Context, visit Visit) error {
+	return Live.Call(ctx, visit, func(ctx context.Context, conn *web.Conn[Update, Event]) error {
 		// The sender ends with its connection, and does not take c.wake from
 		// the next one.
 		var sender sync.WaitGroup
@@ -522,9 +593,6 @@ func (c *Client) run(ctx context.Context) {
 			}
 		}
 	}, web.Reconnect(func(error) { c.phase(Offline, "") }))
-	if err != nil && ctx.Err() == nil {
-		c.phase(Failed, err.Error())
-	}
 }
 
 func (c *Client) phase(p Phase, why string) {
@@ -606,7 +674,8 @@ func (c *Client) rebase() {
 	}
 }
 
-// meet notes who came, moved or left. It returns whether someone came or left,
+// meet notes who came, moved or left. It returns whether someone came or left
+// or has another name,
 // and whether what they draw or drag changed.
 func (c *Client) meet(ev Event) (came, doing bool) {
 	others := slices.Clone(c.others) // the screen has the one there was
@@ -619,7 +688,7 @@ func (c *Client) meet(ev Event) (came, doing bool) {
 			others = append(others, p)
 			continue
 		}
-		doing = doing || busy(p) || busy(others[i])
+		came, doing = came || p.Name != others[i].Name, doing || busy(p) || busy(others[i])
 		p.Draw = others[i].Draw.extend(p.Draw)
 		others[i] = p
 	}

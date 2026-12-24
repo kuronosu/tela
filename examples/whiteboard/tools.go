@@ -684,6 +684,9 @@ func (s *stage) enter() {
 		s.edit(items[0].ID)
 		return
 	}
+	if s.space {
+		return // a click pans now
+	}
 	switch s.tool.Latest() {
 	case NoteTool, TextTool, RectTool, EllipseTool:
 		w, h := s.size()

@@ -271,9 +271,15 @@ func (t title) Build() tela.Node {
 	s, name := t.Stage, t.Stage.views.State.Get().Title
 	editing, setEditing := tela.UseState(false)
 	typed, setTyped := tela.UseState("")
+	// The editor loses the focus after Enter and Escape too: it is over then.
+	over := tela.UseRef(false)
 	save := func() {
+		if over.Current {
+			return
+		}
+		over.Current = true
 		setEditing.Set(false)
-		if n := strings.TrimSpace(typed); editing && n != "" && n != name {
+		if n := strings.TrimSpace(typed); n != "" && n != name {
 			s.do("", Op{Do: Rename, Item: Item{Text: n}})
 		}
 	}
@@ -290,6 +296,7 @@ func (t title) Build() tela.Node {
 						save()
 						s.pad.Focus()
 					case tela.KeyEscape:
+						over.Current = true
 						setEditing.Set(false)
 						s.pad.Focus()
 					}
@@ -297,6 +304,7 @@ func (t title) Build() tela.Node {
 			H1(Class("flex h-full min-w-0"), Button(AriaLabel(name+", change the name"),
 				Class("flex h-full min-w-0 items-center pe-4 text-sm font-semibold", focus), Span(Class("truncate"), Text(name)),
 				OnClick(func() {
+					over.Current = false
 					setTyped.Set(name)
 					setEditing.Set(true)
 				}))),
