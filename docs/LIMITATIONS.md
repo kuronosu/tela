@@ -15,7 +15,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **File watcher:** the poller misses a write that keeps the size and the modification time. Stores and the native watchers see it.
 - **Windows (ADR-261):** on Wayland and X11 the compositor runs the resize, so `platform.ResizeFloor` is not applied and a card in a wide margin can shrink past its handles (`set_min_size` or `WM_NORMAL_HINTS` at the press would fix it). Only portal content punches holes in hit regions: an `absolute z-10` sibling over a resize band still resizes.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`. On Windows a badge ignores DPI changes, and a window in the tray does not hold a logout.
-- **System language on macOS:** only the environment is read, not CFLocale, and an app opened from the Finder has none.
 - **Linux startup:** only `tela.Run` reads the portal's settings ahead; other callers of `NewHost` wait for them. A backend that fails after that leaves its D-Bus connection open until exit.
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.
@@ -120,6 +119,7 @@ They need hardware or a desktop the project lacks and never block a phase. Each 
 This session gates v1.0's "macOS supported".
 
 - [ ] Every example at Retina scale: trackpad scrolling, momentum and gestures, Cmd shortcuts, word movement; IOSurface presents at Retina scale, in a live resize and in a transparent window (ADR-278)
+- [ ] Language: on a Mac set to Spanish, an app with `es` and `en` catalogs, opened from the Finder, is in Spanish
 - [ ] Keyboard: the swap of kVK_ISO_Section and the grave key on ISO keyboards, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without an IME, the `flagsChanged:` pattern of Caps Lock, the keycode of the Globe key on new keyboards
 - [ ] Japanese through the macOS IME, and dead keys with real key presses (synthetic events do not finish a composition)
 - [ ] VoiceOver on `login`: reads, navigates and operates it, lines, labels and incremental updates, whether it speaks announcements and layout changes (they are posted on the NSWindow) and offers AXScrollToVisible (ADR-246, ADR-277, ADR-376)

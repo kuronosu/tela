@@ -64,6 +64,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
 - The items of a tree without groups are counted by `aria-level` ("2 of 5"), as in Chromium.
 - `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.
+- On macOS an app has the user's language: the preferred languages of the system settings, for `i18n`, Tela's own texts and the fonts of a language, also in an app opened from the Finder, which followed none. `LC_ALL` and `LC_MESSAGES` still override it; `LANG`, which Terminal sets by itself, no longer does.
 
 ## [0.14.17] - 2026-12-24
 

@@ -9,17 +9,19 @@ import (
 	"github.com/kuronosu/tela/internal/core"
 )
 
-// The system's locale: on Windows the user's default locale name
-// (core.PlatformLanguage, the source of Tela's default text language too);
-// elsewhere, and on Windows when that is empty, the POSIX environment:
-// LC_ALL, then LC_MESSAGES, then LANG. macOS reads the environment too for
-// now (a GUI app launched from Finder usually has none, so it follows the
-// fallback locale until SetLocale is called).
+// The system's locale is the operating system's own (core.PlatformLanguage,
+// the source of Tela's default text language too): the user's default locale
+// name on Windows, the first of the preferred languages on macOS and in a
+// browser. Elsewhere, and when that is empty, it is the POSIX environment:
+// LC_ALL, then LC_MESSAGES, then LANG. On macOS PlatformLanguage is empty
+// when LC_ALL or LC_MESSAGES is set, so those two override the system, and
+// LANG does not.
 
 // osLocale returns the operating system's own locale name, or "".
 var osLocale = core.PlatformLanguage
 
-// otherLocales are the user's languages beyond osLocale, replaceable by tests.
+// otherLocales are all of the user's languages (a browser's, macOS's),
+// replaceable by tests.
 var otherLocales = core.PlatformLanguages
 
 // getenv is os.Getenv, replaceable by tests.

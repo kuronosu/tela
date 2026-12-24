@@ -126,10 +126,14 @@ goroutine use `i18n.T`, which does not subscribe anything.
 
 Until you call `SetLocale`, the locale is the system's when a loaded catalog
 covers its language, else the fallback: `LC_ALL`, `LC_MESSAGES` or `LANG` on
-Linux, the user's default locale on Windows, the browser's languages in a
-browser. On macOS it is read from the environment too, which an app opened from
-Finder usually lacks: such an app shows the fallback until it calls
-`SetLocale`. `i18n.Locale()` returns the locale as a BCP 47 string ("es-MX").
+Linux, the user's default locale on Windows, the preferred languages of the
+system settings on macOS, the browser's languages in a browser. Of a list of
+languages, the first that a catalog covers wins. `i18n.Locale()` returns the
+locale as a BCP 47 string ("es-MX").
+
+On macOS `LC_ALL` and `LC_MESSAGES` override the system settings, but `LANG`
+does not, because Terminal sets it by itself. To try an app in another language
+from a terminal, run it with `LC_ALL=es_ES.UTF-8`.
 
 ```go
 Button(OnClick(func(tela.MouseEvent) { i18n.SetLocale("es") }), Text("Español"))

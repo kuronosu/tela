@@ -179,10 +179,11 @@ var systemLang = func() string {
 }
 
 // PlatformLanguage is text.PlatformLanguage: the operating system's own
-// locale name (Windows), which package i18n reads for its system locale.
+// locale name (Windows, macOS, a browser), which package i18n reads for its
+// system locale.
 func PlatformLanguage() string { return text.PlatformLanguage() }
 
-// PlatformLanguages is text.PlatformLanguages: a browser's list.
+// PlatformLanguages is text.PlatformLanguages: a browser's or macOS's list.
 func PlatformLanguages() []string { return text.PlatformLanguages() }
 
 // SetDefaultLang sets the language of the text that has no Lang above it,

@@ -14,8 +14,9 @@ var CatalogLabel = catalogLabel
 // that use it must not run in parallel.
 func isolate(t *testing.T) *[]string {
 	t.Helper()
-	oldOS, oldEnv, oldOut := osLocale, getenv, devOut
+	oldOS, oldOther, oldEnv, oldOut := osLocale, otherLocales, getenv, devOut
 	osLocale = func() string { return "" }
+	otherLocales = func() []string { return nil }
 	getenv = func(string) string { return "" }
 	var mu sync.Mutex
 	var log []string
@@ -28,7 +29,7 @@ func isolate(t *testing.T) *[]string {
 	}
 	reset()
 	t.Cleanup(func() {
-		osLocale, getenv, devOut = oldOS, oldEnv, oldOut
+		osLocale, otherLocales, getenv, devOut = oldOS, oldOther, oldEnv, oldOut
 		devSeen = sync.Map{}
 		reset()
 	})
