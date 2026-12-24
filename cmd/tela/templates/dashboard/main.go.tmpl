@@ -2,7 +2,8 @@
 // style: dark first, a calm dune wallpaper and three fixed panes of real
 // glass over it (the rail, the main pane and the Pulse pane), with one
 // amber accent. Only the content inside a pane scrolls, so what each blur
-// samples never moves. It is the target of the GPU backend (which draws
+// samples never moves. Below 900 px, a phone or a tablet upright, the panes
+// are one column with the rail as a bar at the bottom. It is the target of the GPU backend (which draws
 // it at 60 fps at scale 2; the CPU rasterizer does not), and its
 // benchmarks (bench_test.go) measure the CPU path.
 //
@@ -83,6 +84,11 @@ func (p body) Build() tela.Node {
 	tasks, setTasks := tela.UseState(initialTasks)
 	compose, setCompose := tela.UseState(-1) // the column of a new task, -1 while closed
 	dark := tela.UseColorScheme() == tela.Dark
+	// Below 900 px the tables have two columns. A table's columns are its
+	// component's, not classes', so an element that only has a size there
+	// tells: in a wider window the size stays zero and nothing builds.
+	narrow := tela.UseElementRef()
+	compact := tela.UseSize(narrow).Get().Width > 0
 
 	open := board.Count() - board[done].Len()
 	theme := "Dark"
@@ -135,6 +141,10 @@ func (p body) Build() tela.Node {
 
 	// The orders table scrolls itself; the other views scroll as a whole.
 	scroll := "overflow-y-auto"
+	// In one column the overview's panes scroll together, as one page: then
+	// the root scrolls, the panes are as tall as what they hold, and they are
+	// plain glass with no blur, which would be computed again on every step.
+	var page, column, inner tela.Prop
 	var title, sub string
 	var right tela.Component
 	var content tela.Child
@@ -142,28 +152,33 @@ func (p body) Build() tela.Node {
 	case "tasks":
 		title, sub = "Tasks", fmt.Sprintf("%d tasks", board.Count())
 		right = Modes{Mode: mode, Set: setMode}
-		content = TasksView{Mode: mode, Board: board, Tasks: tasks, Set: setBoard, SetTasks: setTasks, Compose: setCompose}
+		content = TasksView{Mode: mode, Board: board, Tasks: tasks, Set: setBoard, SetTasks: setTasks, Compose: setCompose, Compact: compact}
 	case "orders":
 		title, sub = "Orders", fmt.Sprintf("%d orders", len(ordersWith(status)))
 		right = Statuses{Status: status, Set: setStatus}
-		content = OrdersTable{Status: status, Fill: true}
+		content = OrdersTable{Status: status, Fill: true, Compact: compact}
 		scroll = "overflow-hidden"
 	default:
 		title, sub = "Overview", "Acme workspace"
 		right = Periods{Range: rng, Set: setRange}
+		page = Class("max-[900px]:overflow-y-auto")
+		column = Class("max-[900px]:flex-none", stacked)
+		inner = Class("max-[900px]:flex-none max-[900px]:overflow-visible")
 		content = Fragment(
 			Hero{Range: rng, TipOpen: p.TipOpen},
-			Div(Class("grid grid-cols-4"),
+			Div(Class("grid grid-cols-4 max-sm:grid-cols-2 max-sm:gap-y-5"),
 				MapKeyed(upto(len(stats)), func(i int) int { return i }, func(i int) tela.Component { return StatCell{Index: i, Range: rng} })),
-			LatestOrders{SetView: setView},
+			LatestOrders{SetView: setView, Compact: compact},
 		)
 	}
-	return Div(Class("relative isolate flex h-screen gap-3 overflow-hidden p-3"), OnKeyDown(keys),
+	return Div(Class("relative isolate flex h-screen gap-3 overflow-hidden p-3",
+		"max-[900px]:flex-col max-[900px]:gap-2 max-[900px]:p-2 max-[900px]:pb-[70px]"), page, OnKeyDown(keys),
 		Wallpaper(),
+		Div(Ref(narrow), Class("absolute hidden size-px max-[900px]:block"), AriaHidden(true)),
 		Rail{View: view, SetView: setView},
-		Div(Role("main"), Class("flex min-w-0 flex-1 flex-col overflow-hidden", pane),
+		Div(Role("main"), Class("flex min-w-0 flex-1 flex-col overflow-hidden", pane), column,
 			TopBar{Title: title, Sub: sub, Right: right, OpenSearch: setPalette},
-			Div(Key(view), TestID("content"), Class("flex min-h-0 flex-1 flex-col gap-6 px-6 py-6", scroll), content)),
+			Div(Key(view), TestID("content"), Class("flex min-h-0 flex-1 flex-col gap-6 px-6 py-6 max-sm:gap-5 max-sm:px-4 max-sm:py-4", scroll), inner, content)),
 		If(view == "overview", Pulse{Weekly: weekly, OpenReport: setReport}),
 		Portal(If(palette, Palette{Commands: commands, Query: p.Query, Close: func() { setPalette.Set(false) }, Run: run})),
 		ReportDialog{Mode: report, SetMode: setReport, Weekly: weekly, SetWeekly: setWeekly},

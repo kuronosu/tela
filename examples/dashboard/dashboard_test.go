@@ -51,6 +51,15 @@ var schemes = []string{"light", "dark"}
 // windowW x windowH in both.
 var goldenPreviews = map[string]bool{"1 Overview": true, "2 Board": true, "4 Command palette": true, "5 Report dialog": true, "6 Toast": true}
 
+// TestPhoneGolden is the overview on a phone: one column, the rail as a bar
+// at the bottom.
+func TestPhoneGolden(t *testing.T) {
+	t.Parallel()
+	a := mount(t, 412, 842)
+	a.ExpectAccessible()
+	a.Golden("overview_phone_x1")
+}
+
 // TestNoDevMessages opens the page at several window sizes, up to 4K, and
 // every preview, in both schemes. Every mount of the package is in dev
 // mode, so what the goldens open already passed: this opens the rest (on

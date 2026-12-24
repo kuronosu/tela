@@ -9,6 +9,13 @@ over a wallpaper and one amber accent. It shows a large screen built on package
 | ![dark](testdata/overview_dark_x1.png) | ![light](testdata/overview_light_x1.png) |
 | ![board](testdata/board_dark.png) | ![palette](testdata/palette_light.png) |
 
+Below 900 px, a phone or a tablet upright, it is one column: the panes scroll as
+one page, the rail is a bar at the bottom, the tables have two columns and the
+board's cards scroll under a finger that goes up or down (one that starts
+sideways drags them, and each card's menu moves it too).
+
+![phone](testdata/overview_phone_x1.png)
+
 ## Run it
 
 ```sh
@@ -30,6 +37,7 @@ Previews: `1 Overview`, `2 Board`, `3 Tasks`, `4 Command palette`,
 | Numbers and bars that move without builds | `tela.UseSpring` read by `h.TextFn`, `tela.HeightFn` and `kit.Progress{ValueFn}` | `overview.go`, `tasks.go` |
 | A table and a board of the same model | Sorting, `AnimateLayout` cells, drag between columns, `kit.DropdownMenu` and `kit.ContextMenu` with the same items, dialogs and toasts | `tasks.go`, `board.go`, `actions.go`, `model.go` |
 | Widgets of your own with `aria` | The command palette (`UseOverlay`, `UseDialog`, `UseCombobox`; the input keeps the focus) and tooltips (`UseTooltipTrigger` with `UseFloating`), with no kit component | `palette.go` |
+| One layout for desktop and phone | `max-[900px]:` and `max-sm:` classes; an element that has a size only below a width, read with `tela.UseSize`, where the classes are not enough (the tables' columns) | `main.go`, `shell.go`, `overview.go`, `tasks.go` |
 | Shell and shortcuts | The rail, the top bar, the notifications popover, Ctrl+K for the palette and Ctrl+1, 2, 3 for the views | `shell.go`, `main.go` |
 
 `img/gen.go` draws the two wallpapers.

@@ -69,11 +69,16 @@ func graphiteTheme() tela.Theme {
 const pane = "rounded-2xl border border-pane-border bg-pane shadow-2xl shadow-black/25 backdrop-blur-2xl"
 
 // eyebrow is the small uppercase caption over a section.
-const eyebrow = "text-[11px] font-medium tracking-widest text-muted-foreground uppercase"
+const eyebrow = "text-[11px] font-medium tracking-widest text-muted-foreground uppercase max-[900px]:text-xs"
 
 // iconBtn is a square button of the top bar.
 const iconBtn = "flex size-8 items-center justify-center rounded-lg border border-border bg-white/[0.03] text-muted-foreground transition-colors outline-none " +
-	"hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring"
+	"hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring max-[900px]:size-11"
+
+// stacked is a pane in the one column that scrolls as a page: no blur, which
+// would be computed again for every step of the scroll, and more of the
+// background behind the text instead.
+const stacked = "max-[900px]:bg-background/80 max-[900px]:backdrop-blur-none"
 
 // tipClass is the look of a tooltip: it is small and short-lived, so it is
 // the opaque menu fill, without a blur.
@@ -196,5 +201,30 @@ func graphiteStyle() kit.Style {
 	to.Description = "leading-[1.4] font-normal text-muted-foreground"
 	to.Close = "absolute top-0 start-0 z-10 flex size-5 -translate-x-[35%] -translate-y-[35%] cursor-pointer items-center justify-center rounded-full border border-pane-border " +
 		"bg-menu p-0 text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+	touch(&s)
 	return s
+}
+
+// touch makes the recipes' controls 44 px high below 900 px, where a finger
+// uses them, and their text 14 px.
+func touch(s *kit.Style) {
+	const high, text = " max-[900px]:h-11", " max-[900px]:text-sm"
+	s.Button.Sizes[""] += high
+	s.Button.Sizes[kit.Sm] += high + text
+	s.Button.Sizes[kit.Icon] += " max-[900px]:size-11"
+	s.Input.Root += high
+	s.Select.Root += " max-[900px]:min-h-11"
+	s.Select.Item += " max-[900px]:min-h-11"
+	s.Toggle.Sizes[""] += high + text + " max-[900px]:min-w-11"
+	s.Tabs.Trigger += " max-[900px]:min-h-11 max-[900px]:text-xs"
+	s.Table.SortButton += high
+	s.Checkbox.Root += " max-[900px]:size-6"
+	s.Checkbox.Icon += " max-[900px]:size-4"
+	s.Switch.Root += " max-[900px]:h-7 max-[900px]:w-12"
+	s.Switch.Thumb += " max-[900px]:size-6"
+	s.Toast.Positions[kit.ToastBottomCenter] += " max-[900px]:bottom-20" // over the bar
+	s.Dialog.Root += " max-[900px]:max-h-[calc(100vh-1rem)] max-[900px]:overflow-y-auto"
+	s.Dialog.Close += " max-[900px]:top-2 max-[900px]:end-2 max-[900px]:size-11"
+	s.DropdownMenu.Item += " max-[900px]:min-h-11" + text
+	s.ContextMenu.Item += " max-[900px]:min-h-11" + text
 }

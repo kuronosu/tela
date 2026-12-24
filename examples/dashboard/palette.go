@@ -77,7 +77,7 @@ func (p Palette) Build() tela.Node {
 		}
 		active := cb.ListBox.IsFocused(k)
 		rows = append(rows, Div(cb.ListBox.ItemProps(k), Key(k),
-			Class("flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-[13px] outline-none"),
+			Class("flex cursor-default items-center gap-3 rounded-lg px-3 py-2 text-[13px] outline-none max-[900px]:min-h-11 max-[900px]:text-sm"),
 			If(active, Class("bg-accent text-foreground")),
 			Icon(c.Icon, Class("size-4 shrink-0 text-muted-foreground")),
 			Span(Class("flex-1 truncate"), Text(c.Label)),
@@ -94,7 +94,7 @@ func (p Palette) Build() tela.Node {
 	// a short scale and fade; nothing has an exit, so it closes at once.
 	return Div(Class("fixed inset-0 z-50"),
 		Div(Class("absolute inset-0 bg-black/50")),
-		Div(Class("absolute inset-0 flex items-start justify-center px-6 pt-[14vh]"),
+		Div(Class("absolute inset-0 flex items-start justify-center px-6 pt-[14vh] max-[900px]:px-2 max-[900px]:pt-2"),
 			Div(ov.Props, dlg.Props,
 				Class("flex w-full max-w-[38rem] flex-col overflow-hidden rounded-2xl border border-pane-border bg-popover text-popover-foreground shadow-2xl shadow-black/50 backdrop-blur-3xl",
 					"transition duration-150 ease-out starting:scale-[0.97] starting:opacity-0"),
@@ -104,7 +104,7 @@ func (p Palette) Build() tela.Node {
 						Class("h-14 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground")),
 					Span(Class(kbd), AriaHidden(true), Text("esc")),
 				),
-				Div(cb.ListBox.Props, Class("max-h-[26rem] overflow-y-auto p-2 outline-none"),
+				Div(cb.ListBox.Props, Class("max-h-[26rem] overflow-y-auto p-2 outline-none max-[900px]:max-h-[calc(100vh-10rem)]"),
 					Fragment(rows...),
 					If(len(cb.Keys) == 0, Div(Role("status"), Class("px-3 py-8 text-center text-sm text-muted-foreground"), Text("No command matches."))),
 				),

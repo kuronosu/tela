@@ -85,7 +85,7 @@ func (p ReportForm) Build() tela.Node {
 				AriaLabel: "Format", Class: "w-full", ItemClass: "flex-1", Indicator: segmentPill("format-pill")},
 		),
 		Div(Class("flex items-center justify-between"),
-			kit.Label{For: weeklyID, Children: Text("Send every Monday")},
+			kit.Label{For: weeklyID, Class: "max-[900px]:flex max-[900px]:min-h-11 max-[900px]:flex-1 max-[900px]:items-center", Children: Text("Send every Monday")},
 			kit.Switch{ID: weeklyID, Checked: &weekly, OnCheckedChange: setWeekly.Set},
 		),
 		Div(Class(s.Dialog.Footer),
