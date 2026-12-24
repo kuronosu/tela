@@ -64,14 +64,21 @@ type testStream struct {
 	playing         bool
 }
 
-func newTestServer(t *testing.T) *testServer {
-	v := &testServer{
-		t: t, path: filepath.Join(t.TempDir(), "native"), version: 35,
+// newScript returns a server that is on no socket: see accept.
+func newScript(t *testing.T) *testServer {
+	return &testServer{
+		t: t, version: 35,
 		refuse: map[uint32]uint32{}, silent: map[uint32]bool{},
 		sinks:   []testDevice{{id: "hdmi", name: "Television", channels: 8}, {id: "speakers", name: "Speakers", channels: 2}},
 		sources: []testDevice{{id: "speakers.monitor", name: "Monitor of Speakers", channels: 2, monitorOf: 2}, {id: "mic", name: "Microphone", channels: 1}},
 		defSink: "speakers", defSrc: "mic",
 	}
+}
+
+// newTestServer returns a server on a socket, which PULSE_SERVER names.
+func newTestServer(t *testing.T) *testServer {
+	v := newScript(t)
+	v.path = filepath.Join(t.TempDir(), "native")
 	t.Setenv("PULSE_SERVER", "unix:"+v.path)
 	t.Setenv("PULSE_COOKIE", filepath.Join(t.TempDir(), "none"))
 	v.listen()
@@ -93,13 +100,18 @@ func (v *testServer) listen() {
 			if err != nil {
 				return
 			}
-			v.mu.Lock()
-			v.conn, v.streams = nc, map[uint32]*testStream{}
-			v.clients++
-			v.mu.Unlock()
-			go v.serve(nc)
+			v.accept(nc)
 		}
 	}()
+}
+
+// accept serves a client on its connection.
+func (v *testServer) accept(nc net.Conn) {
+	v.mu.Lock()
+	v.conn, v.streams = nc, map[uint32]*testStream{}
+	v.clients++
+	v.mu.Unlock()
+	go v.serve(nc)
 }
 
 // die ends the server and its connections.

@@ -4,15 +4,16 @@ package pulse
 
 import (
 	"maps"
-	"runtime"
+	"net"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/kuronosu/tela/internal/audio/device/devicetest"
 )
 
-// bench makes the test server play and capture in real time.
+// bench makes the test server play and capture, in the time of its bubble.
 type bench struct {
 	v     *testServer
 	heard []float32 // of the streams that play
@@ -28,6 +29,7 @@ func (b *bench) pass(d time.Duration) {
 			}
 		}
 		b.v.mu.Unlock()
+		synctest.Wait() // the driver has done what it does with that
 	}
 }
 
@@ -108,43 +110,67 @@ func (b *bench) changed() {
 	}
 }
 
+// openScript returns a driver on the server, without a socket: a goroutine that
+// waits for one holds the bubble's time.
+func openScript(t *testing.T, v *testServer) *Driver {
+	t.Helper()
+	client, server := net.Pipe()
+	v.accept(server)
+	c := newConn(client)
+	d := &Driver{closing: make(chan struct{}), patience: 600 * time.Millisecond, conn: c}
+	t.Cleanup(func() { d.Close() })
+	if err := c.hello("App", "org.example.App"); err != nil {
+		t.Fatal(err)
+	}
+	if !c.setHandlers(d.look, func() { d.lost(c) }) {
+		t.Fatal("the connection ended")
+	}
+	return d
+}
+
+// TestContract runs in a bubble, whose time passes only once the driver waits:
+// how much a cut takes back, and what else depends on when the server told its
+// position, is the driver's and not the machine's.
 func TestContract(t *testing.T) {
 	devicetest.Run(t, func(t *testing.T, name string, f func(*testing.T, *devicetest.Bench)) {
 		t.Run(name, func(t *testing.T) {
-			v := newTestServer(t)
-			v.sinks, v.sources, v.defSrc = v.sinks[1:], nil, ""
-			before := runtime.NumGoroutine()
-			d := openTest(t)
-			d.patience = 600 * time.Millisecond
-			b := &bench{v: v}
-			f(t, &devicetest.Bench{
-				Driver: d,
-				Pass:   b.pass,
-				Heard: func() (heard []float32) {
-					v.with(func() { heard = slices.Clone(b.heard) })
-					return heard
-				},
-				Plug:   b.plug,
-				Unplug: b.unplug,
-				Microphone: func() {
-					v.with(func() {
-						v.sources = []testDevice{{id: "mic", name: "Microphone", channels: 1}}
-						v.defSrc = "mic"
-					})
-				},
-			})
-			if name == "a thousand streams" {
-				v.wait("the end of the streams on the server", func() bool {
-					for _, s := range v.streams {
-						if !s.deleted {
-							return false
-						}
-					}
-					return true
-				})
-			}
-			d.Close()
-			waitFor(t, "the end of the goroutines", func() bool { return runtime.NumGoroutine() <= before })
+			synctest.Test(t, func(t *testing.T) { contract(t, name, f) })
 		})
 	})
+}
+
+func contract(t *testing.T, name string, f func(*testing.T, *devicetest.Bench)) {
+	v := newScript(t)
+	v.sinks, v.sources, v.defSrc = v.sinks[1:], nil, ""
+	d := openScript(t, v)
+	b := &bench{v: v}
+	f(t, &devicetest.Bench{
+		Driver: d,
+		Pass:   b.pass,
+		Heard: func() (heard []float32) {
+			v.with(func() { heard = slices.Clone(b.heard) })
+			return heard
+		},
+		Plug:   b.plug,
+		Unplug: b.unplug,
+		Microphone: func() {
+			v.with(func() {
+				v.sources = []testDevice{{id: "mic", name: "Microphone", channels: 1}}
+				v.defSrc = "mic"
+			})
+		},
+	})
+	if name == "a thousand streams" {
+		v.wait("the end of the streams on the server", func() bool {
+			for _, s := range v.streams {
+				if !s.deleted {
+					return false
+				}
+			}
+			return true
+		})
+	}
+	// The bubble ends when every goroutine has: one that the driver left is a
+	// deadlock.
+	d.Close()
 }
