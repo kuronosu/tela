@@ -361,3 +361,59 @@ func TestUIASelectionEvents(t *testing.T) {
 	label.Text = "Saved"
 	step("a button's text", "event 20015 on 2\n", platform.AccessUpdate{Nodes: []platform.AccessNode{label}})
 }
+
+func TestUIARelations(t *testing.T) {
+	u := loginTree()
+	u.Nodes[1].Children = append(u.Nodes[1].Children, 20, 22)
+	u.Nodes = append(u.Nodes,
+		platform.AccessNode{ID: 20, Kind: platform.AccessElement, Role: "generic", Children: []platform.AccessID{21}},
+		platform.AccessNode{ID: 21, Kind: platform.AccessText, Text: "Email"},
+		platform.AccessNode{ID: 22, Kind: platform.AccessElement, Role: "paragraph"})
+	field := &u.Nodes[4]
+	field.LabelledBy = []platform.AccessID{99, 20, 3}
+	field.DescribedBy, field.ErrorMessage = 22, 3
+	check := func(label platform.AccessID, described ...platform.AccessID) {
+		t.Helper()
+		s := newUIASnapshot(applyTree(t, nil, u))
+		n, _ := s.node(5)
+		if got := s.labeledBy(n); got != label {
+			t.Errorf("LabeledBy %d, want %d", got, label)
+		}
+		if got := s.describedBy(n); !slices.Equal(got, described) {
+			t.Errorf("DescribedBy %v, want %v", got, described)
+		}
+	}
+	check(21, 22) // the text of a label that is ignored; no message while valid
+	field.States |= platform.AccessInvalid
+	check(21, 22, 3)
+	field.ErrorMessage = 22
+	check(21, 22)
+	field.LabelledBy, field.DescribedBy, field.ErrorMessage = []platform.AccessID{7}, 98, 0 // hidden in the checkbox; gone
+	check(0)
+}
+
+func TestUIASetNumber(t *testing.T) {
+	steps := platform.AccessActionsOf(platform.AccessActionIncrement, platform.AccessActionDecrement)
+	number := platform.AccessActionsOf(platform.AccessActionSetNumber)
+	r := platform.AccessRange{Now: 50, Min: 0, Max: 100, HasNow: true, HasMin: true, HasMax: true}
+	for _, c := range []struct {
+		actions platform.AccessActions
+		v       float64
+		want    platform.AccessActionEvent
+		ok      bool
+	}{
+		{steps | number, 72.5, platform.AccessActionEvent{Action: platform.AccessActionSetNumber, Number: 72.5}, true},
+		{steps, 72.5, platform.AccessActionEvent{Action: platform.AccessActionIncrement}, true},
+		{steps, 3, platform.AccessActionEvent{Action: platform.AccessActionDecrement}, true},
+		{steps, 50, platform.AccessActionEvent{}, true},
+		{number, 101, platform.AccessActionEvent{}, false},
+	} {
+		n := &platform.AccessNode{ID: 2, Kind: platform.AccessElement, Role: "slider", Range: r, Actions: c.actions}
+		if got, ok := uiaSetNumber(n, c.v); got != c.want || ok != c.ok {
+			t.Errorf("SetValue(%v) with %v = %+v, %v, want %+v, %v", c.v, c.actions, got, ok, c.want, c.ok)
+		}
+		if uiaRangeReadOnly(n) {
+			t.Errorf("read only with %v", c.actions)
+		}
+	}
+}
