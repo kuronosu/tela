@@ -3,10 +3,12 @@ package text
 import (
 	"fmt"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"testing"
 
 	"github.com/go-text/typesetting/bidi"
+	"github.com/go-text/typesetting/language"
 )
 
 // TestSegmentASCII compares the ASCII path with the Unicode one over every
@@ -45,6 +47,53 @@ func TestSegmentASCII(t *testing.T) {
 			}
 		}
 		check(runes)
+	}
+}
+
+// TestPlainText compares the paths for printable ASCII with those of any
+// text: the processed text, the scripts and the flags of the clusters.
+func TestPlainText(t *testing.T) {
+	rnd := rand.New(rand.NewPCG(7, 8))
+	plain := 0
+	for range 20000 {
+		b := make([]byte, 1+rnd.IntN(12))
+		for i := range b {
+			b[i] = " ab(1)-\t\n~"[rnd.IntN(10)]
+			if rnd.IntN(4) == 0 {
+				b[i] = byte(rnd.IntN(0x80))
+			}
+		}
+		p := &Paragraph{Text: string(b), Style: ParagraphStyle{WhiteSpace: WhiteSpace(rnd.IntN(6))}}
+		if k := rnd.IntN(len(b)); rnd.IntN(2) == 0 {
+			p.Spans = []Span{{Start: k / 2, End: k}, {Start: k, End: len(b)}}
+		}
+		styles := make([]TextStyle, len(p.Spans)+1)
+		if got, ok := preparePlain(p, styles); ok {
+			plain++
+			if want, _ := prepareAny(p, styles, nil); !reflect.DeepEqual(got, want) {
+				t.Fatalf("%q, white-space %d:\n got %+v\nwant %+v", b, p.Style.WhiteSpace, got, want)
+			}
+		}
+		runes := []rune(string(b))
+		if printableASCII(runes) {
+			got, want := make([]language.Script, len(runes)), make([]language.Script, len(runes))
+			resolveScripts(runes, got)
+			resolveMixedScripts(runes, want)
+			if !slices.Equal(got, want) {
+				t.Fatalf("scripts of %q: got %v, want %v", b, got, want)
+			}
+		}
+	}
+	if plain < 1000 {
+		t.Errorf("only %d texts of 20000 are plain", plain)
+	}
+	for r := rune(0); r < 0x100; r++ {
+		if got, want := clusterFlags([]rune{r}), clusterFlagsOf([]rune{r}); got != want {
+			t.Errorf("flags of %q: got %b, want %b", r, got, want)
+		}
+		if r <= '~' && clusterPresentation([]rune{r}) != presDefault {
+			t.Errorf("%q has a presentation of its own", r)
+		}
 	}
 }
 
@@ -120,14 +169,21 @@ func shapeCorpus() []Paragraph {
 			{Families: fams, Numeric: NumericTabular | NumericSlashedZero},
 			{Families: fams, Features: []Feature{{"calt", 0}, {"ss01", 1}}},
 			{Families: fams, Features: []Feature{{"ss01", 1}, {"calt", 0}}},
+			{Families: fams, Features: []Feature{{"calt", 1}, {"ss01", 1}}},
 			{Families: fams, Language: "tr"},
 			{Families: fams, Style: StyleItalic},
 			{Families: []string{"JetBrains Mono"}},
 		} {
 			for _, dir := range []Direction{DirectionLTR, DirectionRTL} {
-				out = append(out, Paragraph{Text: s, Style: ParagraphStyle{Direction: dir}, Default: st})
+				p := Paragraph{Text: s, Style: ParagraphStyle{Direction: dir}, Default: st}
+				out = append(out, p)
+				p.Bidi = []BidiSpan{{End: len(s), Direction: dir, UnicodeBidi: BidiOverride}}
+				out = append(out, p)
 			}
 		}
+	}
+	for _, lang := range []string{"", "ja", "zh-Hans", "zh-Hant", "ko"} {
+		out = append(out, Paragraph{Text: loclText, Default: TextStyle{Families: []string{"Noto Sans JP"}, Language: lang}})
 	}
 	// The same runs next to others: a span of another weight ends the run,
 	// and Arabic letters join across it.

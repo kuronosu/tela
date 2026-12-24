@@ -518,7 +518,13 @@ func (l *Layout) lineWidth(c0, c1 int32, reason BreakReason, maxW float32, adv f
 // width for maxW 0 with minContent set, the max-content width for +Inf;
 // inline boxes take their own widths for each (SetBox).
 func (l *Layout) measure(maxW float32, minContent bool) float32 {
-	tabs := make([]float32, len(l.clusters))
+	var tabs []float32 // of the preserved tabs, when there are some
+	for i := range l.clusters {
+		if l.clusters[i].flags&cfTab != 0 {
+			tabs = make([]float32, len(l.clusters))
+			break
+		}
+	}
 	sizes := boxMax
 	if minContent {
 		sizes = boxMin

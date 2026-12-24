@@ -86,11 +86,20 @@ func (cs *candidates) itemize(text []rune, start, end int, segs []uint8, script 
 	var cur *Face
 	started, waits := false, false
 	runStart := start
+	// The face of the first requested family, once an ASCII character has
+	// taken it: the next ones it covers take it too, without the rest of
+	// resolve (their presentation is always the default one).
+	var first *Face
 	add := func(c0, c1 int) {
 		cluster := text[c0:c1]
 		f, w := cur, waits
 		if cur == nil || !keepsFace(cluster) {
-			f, w = cs.resolve(cluster, script, scope)
+			ascii := len(cluster) == 1 && cluster[0] <= '~' && len(cs.primary) > 0 && !cs.primary[0].lacks(cluster)
+			if ascii && first != nil && covers(first, cluster) {
+				f, w = first, false
+			} else if f, w = cs.resolve(cluster, script, scope); ascii && f != nil && cs.primary[0].get(cs) == f {
+				first = f
+			}
 		}
 		if !started || f != cur || w != waits {
 			if started {

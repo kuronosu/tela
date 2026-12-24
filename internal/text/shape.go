@@ -300,6 +300,7 @@ func (l *Layout) shapeRun(f *Face, r0, r1 int32, level uint8, script language.Sc
 	scale := float64(si.size) / f.upem
 	g0 := int32(len(l.glyphs))
 	l.glyphs = slices.Grow(l.glyphs, len(shaped))
+	l.clusters = slices.Grow(l.clusters, int(r1-r0))
 	for k := range shaped {
 		g := &shaped[k]
 		l.glyphs = append(l.glyphs, glyphData{
@@ -426,6 +427,20 @@ func (l *Layout) emptyRun(r0, r1 int32, level uint8, si *styleInfo, segs []uint8
 
 // clusterFlags classifies the runes of a cluster.
 func clusterFlags(rs []rune) clusterFlag {
+	if r := rs[0]; len(rs) == 1 && r >= ' ' && r <= '~' {
+		switch {
+		case r == ' ':
+			return cfSpace | cfWordSep | cfBidiWS
+		case asciiAlnum(r):
+			return cfLetter
+		}
+		return 0
+	}
+	return clusterFlagsOf(rs)
+}
+
+// clusterFlagsOf is clusterFlags from the properties of any runes.
+func clusterFlagsOf(rs []rune) clusterFlag {
 	var f clusterFlag
 	r := rs[0]
 	if len(rs) == 1 {

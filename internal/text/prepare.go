@@ -54,6 +54,14 @@ type rawRune struct {
 // tags list their inlines, and the placeholder of tags[k] is box
 // len(p.Boxes)+k.
 func prepareText(p *Paragraph, styles []TextStyle, boxOrder []int) (procText, []int32) {
+	if pt, ok := preparePlain(p, styles); ok {
+		return pt, nil
+	}
+	return prepareAny(p, styles, boxOrder)
+}
+
+// prepareAny is prepareText for any text.
+func prepareAny(p *Paragraph, styles []TextStyle, boxOrder []int) (procText, []int32) {
 	text := p.Text
 	needWords := false
 	for i := range styles {
@@ -148,6 +156,39 @@ func prepareText(p *Paragraph, styles []TextStyle, boxOrder []int) (procText, []
 	}
 	pt.split = shapingSplits(kept, p)
 	return pt, tags
+}
+
+// preparePlain is prepareText for the text most labels are: printable
+// ASCII that neither text-transform nor white-space collapsing changes,
+// without boxes or inlines. Its runes are its bytes. ok is false for any
+// other text, and for an empty one.
+func preparePlain(p *Paragraph, styles []TextStyle) (pt procText, ok bool) {
+	n := len(p.Text)
+	if n == 0 || len(p.Boxes) > 0 || len(p.Inlines) > 0 {
+		return pt, false
+	}
+	for i := range styles {
+		if styles[i].Transform != TransformNone {
+			return pt, false
+		}
+	}
+	collapse := p.Style.WhiteSpace.collapses()
+	last := byte(' ') // the start of the paragraph collapses as after a space
+	for i := range n {
+		c := p.Text[i]
+		if c < ' ' || c > '~' || collapse && c == ' ' && last == ' ' {
+			return pt, false
+		}
+		last = c
+	}
+	ints := make([]int32, 2*n+1)
+	pt = procText{runes: make([]rune, n), src: ints[: n+1 : n+1], style: make([]uint16, n), box: ints[n+1:]}
+	span := 0
+	for i := range n {
+		pt.runes[i], pt.src[i], pt.style[i], pt.box[i] = rune(p.Text[i]), int32(i), styleAt(p, &span, i), -1
+	}
+	pt.src[n] = int32(n)
+	return pt, true
 }
 
 // styleAt returns the style index of the byte at offset b (0 for Default,

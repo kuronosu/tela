@@ -1,6 +1,10 @@
 package text
 
-import "github.com/go-text/typesetting/language"
+import (
+	"slices"
+
+	"github.com/go-text/typesetting/language"
+)
 
 // resolveScripts sets out[i] to the script of text[i] for itemization
 // (UAX #24 with the usual resolution of Common and Inherited, as in
@@ -13,6 +17,22 @@ import "github.com/go-text/typesetting/language"
 // the first strong script takes that script. Text with no strong script
 // at all is Common.
 func resolveScripts(text []rune, out []language.Script) {
+	if printableASCII(text) {
+		// Latin letters and Common characters only.
+		s := language.Common
+		if slices.ContainsFunc(text, func(r rune) bool { return asciiAlnum(r) && !asciiDigit(r) }) {
+			s = language.Latin
+		}
+		for i := range out[:len(text)] {
+			out[i] = s
+		}
+		return
+	}
+	resolveMixedScripts(text, out)
+}
+
+// resolveMixedScripts is resolveScripts for any text.
+func resolveMixedScripts(text []rune, out []language.Script) {
 	type open struct {
 		closer rune
 		script language.Script
