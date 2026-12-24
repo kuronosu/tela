@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"mime"
 	"net/url"
 	"os"
 	posix "path"
@@ -59,37 +58,18 @@ import (
 // not Tela's to drop).
 
 const (
-	recentFile        = "recently-used.xbel"
-	bookmarkNS        = "http://www.freedesktop.org/standards/desktop-bookmarks"
-	xbelMIMENS        = "http://www.freedesktop.org/standards/shared-mime-info"
-	metadataOwner     = "http://freedesktop.org"
-	recentMaxItems    = 1000
-	recentMaxAge      = 30 * 24 * time.Hour
-	recentWriteTries  = 4
-	xbelTimeLayout    = "2006-01-02T15:04:05.000000Z"
-	recentDefaultMIME = "application/octet-stream"
+	recentFile       = "recently-used.xbel"
+	bookmarkNS       = "http://www.freedesktop.org/standards/desktop-bookmarks"
+	xbelMIMENS       = "http://www.freedesktop.org/standards/shared-mime-info"
+	metadataOwner    = "http://freedesktop.org"
+	recentMaxItems   = 1000
+	recentMaxAge     = 30 * 24 * time.Hour
+	recentWriteTries = 4
+	xbelTimeLayout   = "2006-01-02T15:04:05.000000Z"
 )
 
 // RecentPath returns the recently-used.xbel of dirs.
 func RecentPath(dirs LinuxDirs) string { return filepath.Join(dirs.DataHome, recentFile) }
-
-// RecentMIMEType returns the MIME type recorded for a recent file: a
-// folder's inode/directory, else the type of its extension
-// (mime.TypeByExtension, without parameters), else
-// application/octet-stream.
-func RecentMIMEType(path string, isDir bool) string {
-	if isDir {
-		return "inode/directory"
-	}
-	t := mime.TypeByExtension(posix.Ext(path))
-	if i := strings.IndexByte(t, ';'); i >= 0 {
-		t = t[:i]
-	}
-	if t = strings.TrimSpace(t); t == "" {
-		return recentDefaultMIME
-	}
-	return t
-}
 
 // LinuxAddRecent adds path (absolute) of the MIME type typ to the recent
 // documents of dirs for app at now: a new bookmark, or the existing one

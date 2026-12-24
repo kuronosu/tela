@@ -237,20 +237,3 @@ func TestXBELURIs(t *testing.T) {
 		t.Errorf("appCommand = %s", got)
 	}
 }
-
-func TestRecentMIMEType(t *testing.T) {
-	for _, c := range []struct {
-		path string
-		dir  bool
-		want string
-	}{
-		{"/a/b.png", false, "image/png"},
-		{"/a/b.html", false, "text/html"},
-		{"/a/b.unknownext", false, "application/octet-stream"},
-		{"/a/b", true, "inode/directory"},
-	} {
-		if got := RecentMIMEType(c.path, c.dir); got != c.want {
-			t.Errorf("RecentMIMEType(%q) = %q, want %q", c.path, got, c.want)
-		}
-	}
-}

@@ -135,3 +135,20 @@ func TestBackgroundOutcome(t *testing.T) {
 		}
 	}
 }
+
+func TestRecentMIMEType(t *testing.T) {
+	for _, c := range []struct {
+		path string
+		dir  bool
+		want string
+	}{
+		{"/a/b.png", false, "image/png"},
+		{"/a/b.html", false, "text/html"},
+		{"/a/b.unknownext", false, "application/octet-stream"},
+		{"/a/b", true, "inode/directory"},
+	} {
+		if got := recentMIMEType(c.path, c.dir); got != c.want {
+			t.Errorf("recentMIMEType(%q) = %q, want %q", c.path, got, c.want)
+		}
+	}
+}

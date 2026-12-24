@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"image/png"
+	"mime"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -213,7 +214,26 @@ func (d *Desktop) AddRecentDocument(app platform.HandlerApp, path string) error 
 	if err != nil {
 		return err
 	}
-	return assoc.LinuxAddRecent(surfaceDirs(), app, clean, assoc.RecentMIMEType(clean, fi.IsDir()), time.Now())
+	return assoc.LinuxAddRecent(surfaceDirs(), app, clean, recentMIMEType(clean, fi.IsDir()), time.Now())
+}
+
+// recentMIMEType returns the MIME type recorded for a recent file: a
+// folder's inode/directory, else the type of its extension
+// (mime.TypeByExtension, without parameters), else
+// application/octet-stream. It is not in package assoc, which the other
+// systems link too: importing mime is enough to link its tables.
+func recentMIMEType(path string, isDir bool) string {
+	if isDir {
+		return "inode/directory"
+	}
+	t := mime.TypeByExtension(filepath.Ext(path))
+	if i := strings.IndexByte(t, ';'); i >= 0 {
+		t = t[:i]
+	}
+	if t = strings.TrimSpace(t); t == "" {
+		return "application/octet-stream"
+	}
+	return t
 }
 
 // ClearRecentDocuments removes the app's entries of recently-used.xbel.
