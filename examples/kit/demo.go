@@ -42,7 +42,7 @@ func demo(title, note, class string, children ...tela.Child) tela.Node {
 			H3(Class("text-sm leading-none font-medium"), Text(title)),
 			If(note != "", P(Class("text-sm text-muted-foreground"), Text(note))),
 		),
-		Div(Class("min-w-0 rounded-xl border border-border bg-card/50 p-6 dark:bg-card/30", class), Fragment(children...)),
+		Div(Class("min-w-0 rounded-xl border border-border bg-card/50 p-6 max-md:p-4 dark:bg-card/30", class), Fragment(children...)),
 	)
 }
 

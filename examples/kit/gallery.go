@@ -78,6 +78,9 @@ func (s Shell) Build() tela.Node {
 // to the page. The style is provided to everything below the header by
 // kit.StyleProvider, the scheme is the app's (tela.SetColorScheme), and the
 // Toaster around the page is the one the Toast page's buttons show toasts in.
+//
+// On a narrow window (a phone, when the gallery runs in a browser) the sidebar
+// gives its room to the page, and the header has a menu of the pages instead.
 type Gallery struct {
 	Page   string
 	Style  string
@@ -99,7 +102,7 @@ func (g Gallery) Build() tela.Node {
 	return i18n.Provider(lang, navigate.Provider(setCurrent, kit.StyleProvider{
 		Style: styles[styleName],
 		Children: kit.Toaster{CloseButton: true, Children: Shell{Class: "flex h-screen flex-col overflow-hidden bg-background text-foreground", Children: Fragment(
-			Header{Style: styleName, SetStyle: setStyle.Set, Dark: dark, Lang: lang, SetLang: setLang.Set},
+			Header{Page: current, SetPage: setCurrent.Set, Style: styleName, SetStyle: setStyle.Set, Dark: dark, Lang: lang, SetLang: setLang.Set},
 			kit.Tabs[string]{
 				Tabs:          tabs,
 				Value:         &current,
@@ -107,7 +110,7 @@ func (g Gallery) Build() tela.Node {
 				Orientation:   kit.Vertical,
 				AriaLabel:     "Pages",
 				Class:         "min-h-0 flex-1 gap-0",
-				ListClass: "h-full w-56 shrink-0 items-stretch justify-start gap-0.5 overflow-y-auto rounded-none border-e border-border " +
+				ListClass: "max-md:hidden h-full w-56 shrink-0 items-stretch justify-start gap-0.5 overflow-y-auto rounded-none border-e border-border " +
 					"bg-transparent p-3",
 				TriggerClass: "h-8 flex-none px-3",
 				ContentClass: "min-w-0 overflow-y-auto",
@@ -117,9 +120,11 @@ func (g Gallery) Build() tela.Node {
 }
 
 // Header is the top bar: the name, the Style picker, the dark switch and the
-// Language menu. Its own words stay English; the menu names each language in
+// Language menu, and on a narrow window the menu of the pages, in two rows. Its own words stay English; the menu names each language in
 // itself.
 type Header struct {
+	Page     string
+	SetPage  func(string)
 	Style    string
 	SetStyle func(string)
 	Dark     bool
@@ -128,16 +133,17 @@ type Header struct {
 }
 
 func (h Header) Build() tela.Node {
-	return Div(Role("banner"), Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-4"),
-		Div(Class("flex items-center gap-2.5 pr-2"),
+	return Div(Role("banner"), Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 max-md:h-auto max-md:flex-wrap max-md:justify-between max-md:py-2"),
+		Div(Class("flex items-center gap-2.5 pr-2 max-md:pr-0"),
 			Div(Class("flex size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground"),
 				ic(icons.LayoutGrid, "size-4")),
-			Span(Class("text-sm font-semibold tracking-tight"), Text("Tela kit")),
-			kit.Badge{Variant: kit.Secondary, Children: Span(Dir("ltr"), Textf("%d components", len(pages)))},
+			Span(Class("text-sm font-semibold tracking-tight max-md:hidden"), Text("Tela kit")),
+			kit.Badge{Variant: kit.Secondary, Class: "max-md:hidden", Children: Span(Dir("ltr"), Textf("%d components", len(pages)))},
 		),
-		Div(Class("flex-1")),
-		Div(Class("flex items-center gap-2"),
-			Span(Class("text-sm text-muted-foreground"), Text("Style")),
+		Div(Class("min-w-40 flex-1 md:hidden"), pageSelect(h.Page, h.SetPage)),
+		Div(Class("flex-1 max-md:hidden")),
+		Div(Class("flex items-center gap-2 max-md:order-last"),
+			Span(Class("text-sm text-muted-foreground max-md:hidden"), Text("Style")),
 			kit.ToggleGroup[string]{
 				AriaLabel: "Style", Variant: kit.Outline, Size: kit.Sm, DisallowEmptySelection: true,
 				Value: &h.Style, OnValueChange: h.SetStyle,
@@ -147,7 +153,7 @@ func (h Header) Build() tela.Node {
 				},
 			},
 		),
-		kit.Separator{Orientation: kit.Vertical, Class: "mx-1 h-5"},
+		kit.Separator{Orientation: kit.Vertical, Class: "mx-1 h-5 max-md:hidden"},
 		Div(Class("flex items-center gap-2"),
 			ic(icons.Sun, "size-4 text-muted-foreground"),
 			kit.Switch{
@@ -162,12 +168,25 @@ func (h Header) Build() tela.Node {
 			},
 			ic(icons.Moon, "size-4 text-muted-foreground"),
 		),
-		kit.Separator{Orientation: kit.Vertical, Class: "mx-1 h-5"},
-		Div(Class("flex items-center gap-2"),
-			ic(icons.Languages, "size-4 text-muted-foreground"),
+		kit.Separator{Orientation: kit.Vertical, Class: "mx-1 h-5 max-md:hidden"},
+		Div(Class("flex items-center gap-2 max-md:order-last"),
+			ic(icons.Languages, "size-4 text-muted-foreground max-md:hidden"),
 			languageSelect(h.Lang, h.SetLang),
 		),
 	)
+}
+
+// pageSelect is the sidebar of a narrow window: a menu of the pages.
+func pageSelect(current string, set func(string)) tela.Component {
+	all := sidebar()
+	items := make([]kit.SelectItem[string], len(all))
+	for i, p := range all {
+		items[i] = kit.SelectItem[string]{Value: p.Name, Label: p.Label}
+	}
+	return kit.Select[string]{
+		Items: items, Value: &current, OnValueChange: set,
+		AriaLabel: "Pages", Class: "w-full", Props: TestID("page"),
+	}
 }
 
 // languageSelect is the Language menu: each option is named in its own
@@ -190,9 +209,9 @@ type PageView struct{ Name string }
 func (v PageView) Build() tela.Node {
 	p := find(v.Name)
 	if p.Bare {
-		return Div(Key(p.Name), Class("mx-auto flex w-full max-w-6xl flex-col px-8 py-8"), p.Body)
+		return Div(Key(p.Name), Class("mx-auto flex w-full max-w-6xl flex-col px-8 py-8 max-md:px-4 max-md:py-6"), p.Body)
 	}
-	return Div(Key(p.Name), Class("mx-auto flex w-full max-w-6xl flex-col gap-8 px-8 py-8"),
+	return Div(Key(p.Name), Class("mx-auto flex w-full max-w-6xl flex-col gap-8 px-8 py-8 max-md:px-4 max-md:py-6"),
 		Div(Dir("ltr"), Class("flex flex-col gap-2"),
 			H1(Class("text-3xl font-bold tracking-tight"), Text(p.Label)),
 			P(Class("max-w-2xl text-base text-muted-foreground"), Text(p.Summary)),

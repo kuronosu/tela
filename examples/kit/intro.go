@@ -40,16 +40,16 @@ func introPage() tela.Node {
 	tr := trFor(i18n.UseFormatter())
 	return Div(Class("flex flex-col"),
 		// The hero.
-		Div(Class("flex min-h-[26rem] flex-col justify-center px-4 py-10"),
+		Div(Class("flex min-h-[26rem] flex-col justify-center px-4 py-10 max-md:min-h-0 max-md:px-0"),
 			Span(Class("text-sm font-medium tracking-widest text-muted-foreground"), Text("TELA / KIT")),
-			H1(Class("mt-4 text-8xl font-bold tracking-tight"), Text(tr("intro.hello", "Hello, kit."))),
-			Span(Class("mt-2 text-4xl text-muted-foreground"), Text(tr("intro.tagline", "Components, woven with Go."))),
+			H1(Class("mt-4 text-8xl font-bold tracking-tight max-md:text-6xl"), Text(tr("intro.hello", "Hello, kit."))),
+			Span(Class("mt-2 text-4xl text-muted-foreground max-md:text-2xl"), Text(tr("intro.tagline", "Components, woven with Go."))),
 			Div(Class("my-8 h-px bg-border")),
 			Span(Class("text-sm text-muted-foreground"),
 				Text(tr("intro.count", "{n} components. Light and dark. Every one restyled with a class string.", "n", len(pages)))),
 		),
 		// What it is, how to use it, and the components.
-		Div(Class("flex max-w-3xl flex-col gap-12 px-4 pt-6 pb-16"),
+		Div(Class("flex max-w-3xl flex-col gap-12 px-4 pt-6 pb-16 max-md:px-0"),
 			section(tr("intro.whatTitle", "What it is"),
 				P(Class("text-base leading-relaxed text-muted-foreground"),
 					Text(tr("intro.what1", "kit is shadcn/ui for Go: buttons, dialogs, menus, date pickers and the rest, with the same look. "+

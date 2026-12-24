@@ -175,3 +175,27 @@ func TestKeyboardOverlay(t *testing.T) {
 	b.ExpectText("Chose: logout")
 	b.ExpectFocused(open)
 }
+
+// TestNarrowWindow is the gallery on a phone: the pages are in a menu of the
+// header, which the keyboard reaches first, and the sidebar is gone until the
+// window is wide again.
+func TestNarrowWindow(t *testing.T) {
+	t.Parallel()
+	a := mount(t, Gallery{Page: "Button"})
+	menu := telatest.ByTestID("page")
+	a.ExpectCount(menu, 0)
+	a.Resize(390, 844)
+	a.ExpectCount(menu, 1)
+	a.ExpectCount(tabFor("Button"), 0)
+
+	a.Press("Tab")
+	a.ExpectFocused(menu)
+	a.Click(menu)
+	a.Click(telatest.ByRole("option", "Card"))
+	a.ExpectCount(heading("Card"), 1)
+	a.ExpectCount(heading("Button"), 0)
+
+	a.Resize(1280, 800)
+	a.ExpectCount(menu, 0)
+	a.Expect(tabFor("Card"), telatest.Selected(true))
+}
