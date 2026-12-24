@@ -140,7 +140,7 @@ func (p BioField) Build() tela.Node {
 		LabelEnd: Span(Class("text-xs text-muted-foreground tabular-nums"),
 			TextFn(func() string { return fmt.Sprintf("%d/%d", units(bio.Get()), bioLimit) })),
 		Children: kit.Textarea{
-			Name: "bio", Rows: 3, MaxLength: bioLimit, Placeholder: "Tell us what you build…",
+			Name: "bio", MaxLength: bioLimit, Placeholder: "Tell us what you build…",
 			Class: "max-h-40 min-h-16 leading-5",
 			Bind:  bio,
 		},

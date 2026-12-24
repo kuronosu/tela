@@ -44,7 +44,7 @@ func (c Composer) Build() tela.Node {
 			"focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"),
 			tip("Attach a file", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Paperclip, AriaLabel: "Attach a file", Class: "rounded-xl text-muted-foreground"}),
 			kit.Textarea{
-				Rows: 1, Placeholder: "Message " + firstName(c.Name), AriaLabel: "Message",
+				Placeholder: "Message " + firstName(c.Name), AriaLabel: "Message",
 				Value: &draft, OnValueChange: func(s string) { c.Do.Fn()(Action{Kind: SetDraft, ID: c.ID, Text: s}) },
 				// The area grows to its text up to 10 lines, then it scrolls. Its own
 				// border and ring give way to the box around it.
