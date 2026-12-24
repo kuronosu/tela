@@ -45,8 +45,8 @@ type accountPanel struct {
 	// Server is the server of the account; the zero value runs the demo
 	// server while the panel is mounted.
 	Server serverInfo
-	// Edits counts the edits that wait for the server (libState.Edits); Pending is how many notes and deletions the server
-	// does not have yet.
+	// Edits counts the edits that wait for the server (libState.Edits);
+	// Pending is how many notes and deletions it does not have yet.
 	Edits, Pending int
 	// Snapshot returns the library as it is now, for a sync to read; Apply
 	// puts the outcome of a sync in it.
@@ -79,45 +79,106 @@ func accountCard(children ...tela.Child) tela.Node {
 type liveAccount accountPanel
 
 func (p liveAccount) Build() tela.Node {
-	toast := kit.UseToast()
-	// Without a server, the panel runs the demo one (demo.go) for as long as
-	// it is mounted, so that sign-in and sync work on one machine, offline.
-	demoed := tela.UseOnce(func() *demoServer {
-		if p.Server.URL != "" {
-			return nil
-		}
-		d, err := startDemo()
-		if err != nil {
-			return nil // no demo: the sign-in will say it cannot reach the server
-		}
-		return d
-	})
-	tela.UseMount(func() func() {
-		return func() {
-			if demoed != nil {
-				demoed.Close()
-			}
-		}
-	})
-	server := p.Server
-	if demoed != nil {
-		server = demoed.Info
+	a := useAccount(accountPanel(p))
+	switch a.session.Status {
+	case oauth.SigningIn:
+		return accountCard(
+			P(Class(accountText), Text("Finish signing in in your browser…")),
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: a.session.Cancel, Text: "Cancel"},
+		)
+	case oauth.Failed:
+		return accountCard(
+			P(Class("text-[12px] leading-4 text-gold"), Text(signInProblem(a.session.Err))),
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: a.session.SignIn, Text: "Try again"},
+		)
+	case oauth.SignedIn:
+		return accountCard(
+			accountStatus(a, p.Pending),
+			Div(Class("flex gap-1"),
+				kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", Disabled: a.sync.Loading,
+					OnClick: a.syncNow, Text: "Sync now"},
+				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", OnClick: a.session.SignOut, Text: "Sign out"},
+			),
+		)
+	case oauth.SignedOut:
+		return accountCard(
+			P(Class(accountText), Text("Sign in to keep your notes on every device.")),
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: a.session.SignIn, Text: "Sign in"},
+		)
 	}
-	acct := oauth.UseSession(oauthConfig(server))
-	name, setName := desktop.UseSetting(keyAccountName, "")
-	signedIn := acct.Status == oauth.SignedIn
+	return nil // the stored tokens are being read
+}
 
-	// The sync: when the sign-in is done, when the user asks (kick) and
-	// syncDelay after the edits stop. A change of any of them cancels the one
-	// in flight and starts again; the result of a canceled one is dropped.
-	kick, setKick := tela.UseState(0)
+// accountStatus is who signed in, how the sync is, and what waits for it.
+func accountStatus(a accountState, pending int) tela.Node {
+	who := a.name
+	if who == "" {
+		who = "Signed in"
+	}
+	icon, line := icons.CloudCheck, "Signed in"
+	switch {
+	case a.sync.Loading:
+		icon, line = icons.RefreshCw, "Syncing…"
+	case a.sync.Err != nil && !a.refused():
+		icon, line = icons.CloudOff, "Offline"
+	case !a.sync.Data.At.IsZero():
+		line = "Synced " + a.sync.Data.At.Format("15:04")
+	}
+	waiting := ""
+	if pending > 0 && !a.sync.Loading {
+		waiting = plural(pending, "change") + " waiting"
+		if icon == icons.CloudCheck {
+			icon = icons.Cloud
+		}
+	}
+	iconClass := "size-3 shrink-0"
+	if a.sync.Loading {
+		iconClass += " animate-spin"
+	}
+	return Div(Class("flex items-center gap-2"),
+		Span(Class("flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[12px] font-semibold text-gold"),
+			AriaHidden(true), Text(initial(who))),
+		Div(Class("flex min-w-0 flex-1 flex-col"),
+			Span(Class("truncate text-[13px] leading-4 font-medium"), Text(who)),
+			Span(Class("flex items-center gap-1 truncate", accountText), Icon(icon, Class(iconClass)), Span(Class("truncate"), Text(line))),
+			If(waiting != "", Span(Class("truncate text-[11px] leading-4 text-gold"), Text(waiting))),
+		),
+	)
+}
+
+// accountState is the sign-in and the sync that goes with it.
+type accountState struct {
+	session oauth.State
+	name    string // of who signed in; "" until a sync brings it
+	sync    tela.Async[syncResult]
+	kick    tela.Setter[int]
+}
+
+// syncNow syncs without waiting for an edit.
+func (a accountState) syncNow() { a.kick.Update(func(n int) int { return n + 1 }) }
+
+// refused is whether the server no longer accepts the sign-in.
+func (a accountState) refused() bool { return errors.Is(a.sync.Err, errUnauthorized) }
+
+// useAccount signs in to the server of p and syncs the library with it: when the
+// sign-in is done, when the user asks, and syncDelay after the edits stop.
+func useAccount(p accountPanel) accountState {
+	server := useServer(p.Server)
+	session := oauth.UseSession(oauthConfig(server))
+	signedIn := session.Status == oauth.SignedIn
+	name, setName := desktop.UseSetting(keyAccountName, "")
+	kicked, kick := tela.UseState(0)
 	settled := tela.UseDebounced(p.Edits, syncDelay)
+
+	// A change of any of these cancels the sync in flight and starts again; the
+	// result of a canceled one is dropped.
 	run := tela.UseAsync(func(ctx context.Context) (syncResult, error) {
 		if !signedIn {
 			return syncResult{}, nil
 		}
-		return runSync(ctx, syncer{base: server.URL, hc: acct.Session().Client(ctx)}, p.Snapshot())
-	}, signedIn, kick, settled)
+		return runSync(ctx, syncer{base: server.URL, hc: session.Session().Client(ctx)}, p.Snapshot())
+	}, signedIn, kicked, settled)
+	a := accountState{session: session, name: name, sync: run, kick: kick}
 
 	// A result is applied once, on the UI thread.
 	tela.UseEffectDo(func() {
@@ -127,81 +188,46 @@ func (p liveAccount) Build() tela.Node {
 		}
 	}, run.Data.Run)
 	// A server that no longer knows the token ends the session.
-	refused := errors.Is(run.Err, errUnauthorized)
+	toast, refused := kit.UseToast(), a.refused()
 	tela.UseEffectDo(func() {
 		if refused {
 			toast.Error("You were signed out", kit.ToastDescription("The server did not accept the sign-in any more."))
-			acct.SignOut()
+			session.SignOut()
 		}
 	}, refused)
-	status := acct.Status
 	tela.UseEffectDo(func() {
-		if status == oauth.SignedOut {
+		if session.Status == oauth.SignedOut {
 			setName.Set("")
 		}
-	}, status)
+	}, session.Status)
+	return a
+}
 
-	card, small := accountCard, accountText
-	switch acct.Status {
-	case oauth.SigningIn:
-		return card(
-			P(Class(small), Text("Finish signing in in your browser…")),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: acct.Cancel, Text: "Cancel"},
-		)
-	case oauth.Failed:
-		return card(
-			P(Class("text-[12px] leading-4 text-gold"), Text(signInProblem(acct.Err))),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: acct.SignIn, Text: "Try again"},
-		)
-	case oauth.SignedIn:
-		who := name
-		if who == "" {
-			who = "Signed in"
+// useServer is the server of the account. Without one it runs the demo (demo.go)
+// for as long as the component is mounted, so that sign-in and sync work on one
+// machine, offline.
+func useServer(s serverInfo) serverInfo {
+	demo := tela.UseOnce(func() *demoServer {
+		if s.URL != "" {
+			return nil
 		}
-		// The state of the connection, and under it what waits for the server.
-		icon, line := icons.CloudCheck, "Signed in"
-		switch {
-		case run.Loading:
-			icon, line = icons.RefreshCw, "Syncing…"
-		case run.Err != nil && !refused:
-			icon, line = icons.CloudOff, "Offline"
-		case !run.Data.At.IsZero():
-			line = "Synced " + run.Data.At.Format("15:04")
+		d, err := startDemo()
+		if err != nil {
+			return nil // the sign-in will say that it cannot reach the server
 		}
-		waiting := ""
-		if p.Pending > 0 && !run.Loading {
-			waiting = plural(p.Pending, "change") + " waiting"
-			if icon == icons.CloudCheck {
-				icon = icons.Cloud
+		return d
+	})
+	tela.UseMount(func() func() {
+		return func() {
+			if demo != nil {
+				demo.Close()
 			}
 		}
-		iconClass := "size-3 shrink-0"
-		if run.Loading {
-			iconClass += " animate-spin"
-		}
-		return card(
-			Div(Class("flex items-center gap-2"),
-				Span(Class("flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[12px] font-semibold text-gold"),
-					AriaHidden(true), Text(initial(who))),
-				Div(Class("flex min-w-0 flex-1 flex-col"),
-					Span(Class("truncate text-[13px] leading-4 font-medium"), Text(who)),
-					Span(Class("flex items-center gap-1 truncate", small), Icon(icon, Class(iconClass)), Span(Class("truncate"), Text(line))),
-					If(waiting != "", Span(Class("truncate text-[11px] leading-4 text-gold"), Text(waiting))),
-				),
-			),
-			Div(Class("flex gap-1"),
-				kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", Disabled: run.Loading,
-					OnClick: func() { setKick.Update(func(n int) int { return n + 1 }) }, Text: "Sync now"},
-				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", OnClick: acct.SignOut, Text: "Sign out"},
-			),
-		)
-	case oauth.SignedOut:
-		return card(
-			P(Class(small), Text("Sign in to keep your notes on every device.")),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: acct.SignIn, Text: "Sign in"},
-		)
+	})
+	if demo != nil {
+		return demo.Info
 	}
-	return nil // the stored tokens are being read
+	return s
 }
 
 // signInProblem says why a sign-in failed, in a few words.
