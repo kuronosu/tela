@@ -402,7 +402,8 @@ func (t *Tree) updateImage(el *Element) {
 // inlines (its children) or the out-of-flow boxes anchored in its text,
 // is marked dirty.
 func (t *Tree) markContent(b *Box) {
-	if len(b.kids) > 0 || b.para != nil && hasAnchors(b.para.boxes) {
+	// The layout around a replaced box measures it by itself (layout, replaced.go).
+	if len(b.kids) > 0 || b.para != nil && hasAnchors(b.para.boxes) || b.LayoutStyle().Replaced {
 		t.engine.MarkDirty(b)
 		return
 	}
