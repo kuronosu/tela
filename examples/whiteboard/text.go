@@ -196,31 +196,16 @@ func (t textEditor) Build() tela.Node {
 	}
 
 	l := it.setting()
-	area, centered := it.textArea()
+	area, _ := it.textArea()
 	corner := v.screen(pt{it.X + area.X, it.Y + area.Y})
-	color, place := lineClass[it.Tone], ""
-	switch {
-	case it.Kind == KindNote:
-		color, place = "text-note-ink", "Write a note"
-	case it.Kind == KindText:
-		color += " text-nowrap min-w-4 pe-0.5" // room for the caret after the last letter
-	case it.Fill:
-		color = "text-background"
-	}
-	if centered {
-		color += " text-center"
-		// Centered by its margins, which are none for a text higher than the
-		// place: it goes down from the top, where it stays once the item has
-		// grown for it, a frame later (fitText).
-		color += " my-auto"
-	}
+	class, placeholder := it.fieldLook()
 	return Div(Class("pointer-events-none absolute top-0 left-0 flex origin-top-left items-start"),
 		tela.Translate(float32(corner.X), float32(corner.Y)), tela.Scale(float32(v.Zoom), float32(v.Zoom)),
 		If(area.W > 0, tela.WH(float32(area.W), float32(area.H))),
 		Textarea(Key(id), Ref(field), AriaLabel("Text of the "+kindName(it.Kind)), Rows(1), AutoFocus(true),
-			MaxLength(maxText), Placeholder(place),
+			MaxLength(maxText), Placeholder(placeholder),
 			Class("pointer-events-auto block shrink-0 resize-none field-sizing-content overflow-hidden",
-				"bg-transparent p-0 outline-none placeholder:text-current placeholder:opacity-60", color,
+				"bg-transparent p-0 outline-none placeholder:text-current placeholder:opacity-60", class,
 				fmt.Sprintf("leading-[%.3fpx] tracking-[%.3fpx]", l.Line, l.Spacing)),
 			tela.FontSize(float32(l.Size)), tela.FontWeight(float32(l.Weight)),
 			If(area.W > 0, tela.Width(float32(area.W))),
@@ -234,4 +219,25 @@ func (t textEditor) Build() tela.Node {
 			}),
 		),
 	)
+}
+
+// fieldLook returns the classes of the field in which the item is written, which
+// set its text as the canvas draws it, and what the field says while empty.
+func (it *Item) fieldLook() (class, placeholder string) {
+	class = lineClass[it.Tone]
+	switch {
+	case it.Kind == KindNote:
+		class, placeholder = "text-note-ink", "Write a note"
+	case it.Kind == KindText:
+		class += " text-nowrap min-w-4 pe-0.5" // room for the caret after the last letter
+	case it.Fill:
+		class = "text-background"
+	}
+	if _, centered := it.textArea(); centered {
+		// Centered by its margins, which are none for a text higher than the
+		// place: it goes down from the top, where it stays once the item has
+		// grown for it, a frame later (fitText).
+		class += " text-center my-auto"
+	}
+	return class, placeholder
 }

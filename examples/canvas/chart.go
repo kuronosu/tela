@@ -3,7 +3,7 @@ package main
 import (
 	"fmt"
 	"math"
-	"strings"
+	"slices"
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
@@ -11,43 +11,6 @@ import (
 
 	"github.com/kuronosu/tela/examples/canvas/icons"
 )
-
-// metric is one series of the chart: twelve months of something.
-type metric struct {
-	Key, Label string
-	Values     []float64
-	// Format writes a value as the axis, the tooltip and the text do.
-	Format func(float64) string
-}
-
-var months = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
-
-func thousands(prefix string) func(float64) string {
-	return func(v float64) string { return fmt.Sprintf("%s%.1fk", prefix, v) }
-}
-
-func whole(v float64) string {
-	s := fmt.Sprintf("%.0f", v)
-	if len(s) > 3 {
-		s = s[:len(s)-3] + "," + s[len(s)-3:]
-	}
-	return s
-}
-
-var metrics = []metric{
-	{"visitors", "Visitors", []float64{8.2, 9.1, 8.7, 10.4, 11.9, 11.2, 13.6, 15.1, 14.4, 16.8, 18.2, 17.4}, thousands("")},
-	{"signups", "Sign-ups", []float64{420, 465, 510, 480, 590, 705, 668, 790, 862, 840, 975, 1120}, whole},
-	{"revenue", "Revenue", []float64{31.2, 28.4, 33.9, 36.5, 35.1, 41.8, 44.6, 43.2, 49.9, 53.4, 51.7, 58.3}, thousands("$")},
-}
-
-func metricOf(key string) metric {
-	for _, m := range metrics {
-		if m.Key == key {
-			return m
-		}
-	}
-	return metrics[0]
-}
 
 // morph is the series on its way to another one: what the chart shows is
 // From at 0 and To at 1, and a spring moves between them.
@@ -61,28 +24,23 @@ func (m morph) at(t float64) []float64 {
 	return out
 }
 
-// niceMax is the top of the axis for values that reach max: four equal steps
-// of 1, 2, 2.5, 5 or 10 times a power of ten.
-func niceMax(max float64) float64 {
-	raw := max / 4
-	mag := math.Pow(10, math.Floor(math.Log10(raw)))
+// yMax is the top of the axis at t, on its way as the values are.
+func (m morph) yMax(t float64) float64 {
+	from, to := niceMax(slices.Max(m.From)), niceMax(slices.Max(m.To))
+	return from + (to-from)*t
+}
+
+// niceMax is the top of the axis for values that reach v: four equal steps of
+// 1, 2, 2.5, 5 or 10 times a power of ten.
+func niceMax(v float64) float64 {
+	mag := math.Pow(10, math.Floor(math.Log10(v/4)))
 	for _, f := range []float64{1, 2, 2.5, 5, 10} {
-		if f*mag*4 >= max {
+		if f*mag*4 >= v {
 			return f * mag * 4
 		}
 	}
 	return 10 * mag * 4
 }
-
-func maxOf(v []float64) float64 {
-	m := v[0]
-	for _, x := range v {
-		m = max(m, x)
-	}
-	return m
-}
-
-func lerp(a, b, t float64) float64 { return a + (b-a)*t }
 
 // ChartCard is the area chart with the buttons that choose its series.
 // Probe is the point (0 to 11) that shows its value before the pointer is
@@ -109,42 +67,9 @@ func (cc ChartCard) Build() tela.Node {
 		tela.Animate(progress, 1, tela.Stiffness(170), tela.Damping(21))
 	}
 
-	values := shown.Current.To
-	peak, peakAt := values[0], 0
-	sum := 0.0
-	for i, v := range values {
-		sum += v
-		if v > peak {
-			peak, peakAt = v, i
-		}
-	}
-	last, first := values[len(values)-1], values[0]
-	change := (last - first) / first * 100
-
 	items := make([]kit.ToggleGroupItem[string], len(metrics))
 	for i, mt := range metrics {
 		items[i] = kit.ToggleGroupItem[string]{Value: mt.Key, Label: mt.Label}
-	}
-
-	// The values as text, for what cannot see the drawing.
-	var desc strings.Builder
-	desc.WriteString(m.Label + " by month: ")
-	for i, v := range values {
-		if i > 0 {
-			desc.WriteString(", ")
-		}
-		fmt.Fprintf(&desc, "%s %s", months[i], m.Format(v))
-	}
-	desc.WriteString(".")
-
-	stat := func(label, value string) tela.Node {
-		return Div(Class("flex flex-col gap-0.5"),
-			Span(Class("text-xs text-muted-foreground"), Text(label)),
-			Span(Class("text-xl font-semibold tracking-tight tabular-nums"), Text(value)))
-	}
-	trend := "text-emerald-700 dark:text-emerald-400"
-	if change < 0 {
-		trend = "text-destructive"
 	}
 
 	return kit.Card{
@@ -157,17 +82,11 @@ func (cc ChartCard) Build() tela.Node {
 			Value: &key, OnValueChange: choose,
 		},
 		Children: Div(Class("flex flex-col gap-4"),
-			Div(Class("flex flex-wrap gap-x-10 gap-y-3"),
-				stat("Latest (Dec)", m.Format(last)),
-				stat("Peak ("+months[peakAt]+")", m.Format(peak)),
-				stat("Average", m.Format(sum/float64(len(values)))),
-				Div(Class("flex flex-col gap-0.5"),
-					Span(Class("text-xs text-muted-foreground"), Text("Since January")),
-					Span(Class("text-xl font-semibold tracking-tight tabular-nums "+trend), Textf("%+.0f%%", change)))),
+			figures(m),
 			Canvas(func(c *tela.Canvas) {
+				t := float64(progress.Get())
 				drawChart(c, chart{
-					metric: m, values: shown.Current.at(float64(progress.Get())),
-					yMax:   lerp(niceMax(maxOf(shown.Current.From)), niceMax(maxOf(shown.Current.To)), float64(progress.Get())),
+					metric: m, values: shown.Current.at(t), yMax: shown.Current.yMax(t),
 					cursor: float64(cursor.Get()), probe: cc.Probe,
 				})
 			},
@@ -175,8 +94,34 @@ func (cc ChartCard) Build() tela.Node {
 				TestID("chart"), Role("img"), AriaLabel(m.Label+" by month, area chart"),
 				OnPointerMove(func(e tela.PointerEvent) { cursor.Set(e.LocalX) }),
 				OnPointerLeave(func() { cursor.Set(-1) })),
-			P(Class("sr-only"), Text(desc.String()))),
+			// The values as text, for what cannot see the drawing.
+			P(Class("sr-only"), Text(m.byMonth()))),
 	}
+}
+
+// figures are the numbers of a series over its chart.
+func figures(m metric) tela.Node {
+	first, last := m.Values[0], m.Values[len(m.Values)-1]
+	peak := slices.Max(m.Values)
+	sum := 0.0
+	for _, v := range m.Values {
+		sum += v
+	}
+	change := (last - first) / first * 100
+	trend := "text-emerald-700 dark:text-emerald-400"
+	if change < 0 {
+		trend = "text-destructive"
+	}
+	figure := func(label, value, class string) tela.Node {
+		return Div(Class("flex flex-col gap-0.5"),
+			Span(Class("text-xs text-muted-foreground"), Text(label)),
+			Span(Class("text-xl font-semibold tracking-tight tabular-nums", class), Text(value)))
+	}
+	return Div(Class("flex flex-wrap gap-x-10 gap-y-3"),
+		figure("Latest (Dec)", m.Format(last), ""),
+		figure("Peak ("+months[slices.Index(m.Values, peak)]+")", m.Format(peak), ""),
+		figure("Average", m.Format(sum/float64(len(m.Values))), ""),
+		figure("Since January", fmt.Sprintf("%+.0f%%", change), trend))
 }
 
 // chart is what drawChart draws: a series (the values on their way, and the
@@ -190,12 +135,12 @@ type chart struct {
 	probe  int
 }
 
-// drawChart draws the axes, the area, the line and the tooltip. The labels
+// drawChart draws the axes, the area, the line and the cursor. The labels
 // are measured, so the plot starts after the widest one and the tooltip is
 // as wide as its text.
 func drawChart(c *tela.Canvas, ch chart) {
 	n := len(ch.values)
-	fg, muted, border := c.Color("foreground"), c.Color("muted-foreground"), c.Color("border")
+	muted, border := c.Color("muted-foreground"), c.Color("border")
 	line := c.Color("chart-1")
 
 	c.Font.Size, c.Font.Weight = 11, 500
@@ -292,18 +237,22 @@ func drawChart(c *tela.Canvas, ch chart) {
 	c.Fill()
 	c.Stroke()
 
-	// The tooltip: the month and the value, on the side with room.
-	value := ch.metric.Format(ch.values[at])
+	drawTooltip(c, months[at], ch.metric.Format(ch.values[at]), px, py, top+h)
+}
+
+// drawTooltip draws the month and its value by the point at px and py, on the
+// side with room, above the bottom of the plot.
+func drawTooltip(c *tela.Canvas, month, value string, px, py, bottom float64) {
 	c.Font.Size, c.Font.Weight = 14, 600
 	vw := c.MeasureText(value).Width
 	c.Font.Size, c.Font.Weight = 11, 500
-	mw := c.MeasureText(months[at]).Width
+	mw := c.MeasureText(month).Width
 	bw, bh := max(vw, mw)+24, 46.0
 	bx := px + 14
 	if bx+bw > c.Width-4 {
 		bx = px - 14 - bw
 	}
-	by := min(max(py-bh/2, 2), top+h-bh)
+	by := min(max(py-bh/2, 2), bottom-bh)
 	c.Save()
 	c.ShadowColor, c.ShadowBlur, c.ShadowOffsetY = tela.Black.WithAlpha(0.16), 14, 4
 	c.FillStyle = c.Color("popover")
@@ -311,14 +260,14 @@ func drawChart(c *tela.Canvas, ch chart) {
 	c.RoundRect(bx, by, bw, bh, 8)
 	c.Fill()
 	c.Restore()
-	c.StrokeStyle, c.LineWidth = border, 1
+	c.StrokeStyle, c.LineWidth = c.Color("border"), 1
 	c.BeginPath()
 	c.RoundRect(bx+0.5, by+0.5, bw-1, bh-1, 8)
 	c.Stroke()
 	c.TextAlign, c.TextBaseline = tela.TextAlignLeft, tela.BaselineMiddle
-	c.FillStyle = muted
-	c.FillText(months[at], bx+12, by+14)
-	c.FillStyle = fg
+	c.FillStyle = c.Color("muted-foreground")
+	c.FillText(month, bx+12, by+14)
+	c.FillStyle = c.Color("foreground")
 	c.Font.Size, c.Font.Weight = 14, 600
 	c.FillText(value, bx+12, by+31)
 }

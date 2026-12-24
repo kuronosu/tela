@@ -3,11 +3,17 @@
 // others draw. One package main runs in a browser with its server and in a
 // desktop window. See README.md.
 //
-// This file is the app. item.go and doc.go are what a board has and how it
-// changes, on both sides; api.go says what crosses between them. client.go is
-// the board as a screen uses it, with its undo and its connection. server.go,
-// room.go and store.go are what only the server has: who may do what, the open
-// boards, and their files.
+// This file is the app. From what a board is up to what a person sees of it:
+//
+//   - item.go and doc.go are what a board has and how it changes, on both
+//     sides; api.go says what crosses between them.
+//   - client.go is the board as a screen uses it, with undo.go and
+//     connection.go.
+//   - stage.go is what the person does with it: tools.go, pointer.go and
+//     keys.go.
+//   - screen.go is what they see: bars.go, header.go, list.go and notice.go.
+//   - server.go, room.go and store.go are what only the server has: who may do
+//     what, the open boards, and their files.
 package main
 
 import (

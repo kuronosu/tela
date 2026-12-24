@@ -24,6 +24,64 @@ type stroke struct {
 	Pts   []pt
 }
 
+// sketch is what is drawn on the pad, and what can be done with it. Its copies
+// share it.
+type sketch struct {
+	// strokes is read by the draw: a stroke grows without a build, and only
+	// the canvas is painted again.
+	strokes *tela.Value[[]stroke]
+	// inked changes only when the pad goes from empty to drawn on, or back, so
+	// what reads it isn't built while someone draws.
+	inked   *tela.Value[bool]
+	drawing *tela.Ref[bool] // a stroke is in progress
+}
+
+// useSketch makes a sketch that starts with some strokes. It is a hook.
+func useSketch(start []stroke) sketch {
+	return sketch{tela.UseValue(start), tela.UseValue(len(start) > 0), tela.UseRef(false)}
+}
+
+// begin starts a stroke.
+func (s sketch) begin(first stroke) {
+	s.drawing.Current = true
+	s.inked.Set(true)
+	s.strokes.Update(func(all []stroke) []stroke { return append(slices.Clip(all), first) })
+}
+
+// extend takes the stroke in progress to a point.
+func (s sketch) extend(to pt) {
+	if !s.drawing.Current {
+		return
+	}
+	s.strokes.Update(func(all []stroke) []stroke {
+		if len(all) == 0 {
+			return all
+		}
+		last := all[len(all)-1]
+		last.Pts = append(slices.Clip(last.Pts), to)
+		return append(slices.Clip(all[:len(all)-1]), last)
+	})
+}
+
+// end lets go of the stroke in progress.
+func (s sketch) end() { s.drawing.Current = false }
+
+// undo takes back the last stroke. It ends the one in progress: what the
+// pointer draws next must not go on the stroke before it.
+func (s sketch) undo() {
+	s.end()
+	all := s.strokes.Latest()
+	all = slices.Clip(all[:max(len(all)-1, 0)])
+	s.strokes.Set(all)
+	s.inked.Set(len(all) > 0)
+}
+
+func (s sketch) clear() {
+	s.end()
+	s.strokes.Set(nil)
+	s.inked.Set(false)
+}
+
 // drawStrokes draws the pad: every stroke over the one before it, smooth
 // through the middle of each pair of points. An eraser stroke takes away what
 // is under it (CompositeDestinationOut), whatever its color: what shows
@@ -86,88 +144,26 @@ var brushes = []struct {
 // eraserScale makes the eraser wider than the brush of the same name.
 const eraserScale = 2.5
 
-// along makes a stroke of the points a pointer would give for a line through
-// corners: one every few pixels, as it moves.
-func along(corners ...pt) []pt {
-	out := []pt{corners[0]}
-	for i := 1; i < len(corners); i++ {
-		a, b := corners[i-1], corners[i]
-		n := int(math.Ceil(math.Hypot(b.X-a.X, b.Y-a.Y) / 4))
-		for k := 1; k <= n; k++ {
-			f := float64(k) / float64(n)
-			out = append(out, pt{a.X + (b.X-a.X)*f, a.Y + (b.Y-a.Y)*f})
-		}
-	}
-	return out
-}
-
-// doodle is the drawing of the previews: cursive loops with an underline, a
-// ring that the eraser has crossed and a zigzag, made of points as the
-// pointer would make them.
-var doodle = func() []stroke {
-	var loops, under, ring []pt
-	for t := 0.0; t <= 4.5*math.Pi; t += 0.1 {
-		loops = append(loops, pt{26 + 15*t - 24*math.Sin(t), 62 - 24*math.Cos(t)})
-	}
-	for x := 30.0; x <= 250; x += 4 {
-		under = append(under, pt{x, 130 - 10*math.Sin((x-30)/220*math.Pi)})
-	}
-	for a := 0.0; a <= 2*math.Pi+0.2; a += 0.1 {
-		ring = append(ring, pt{352 + 36*math.Cos(a), 66 + 36*math.Sin(a)})
-	}
-	return []stroke{
-		{"chart-1", 4, false, loops},
-		{"chart-4", 6, false, under},
-		{"chart-3", 9, false, ring},
-		{"chart-5", 5, false, along(pt{300, 140}, pt{322, 118}, pt{344, 140}, pt{366, 118}, pt{388, 140}, pt{410, 118}, pt{432, 140})},
-		{"foreground", 26, true, along(pt{316, 36}, pt{392, 104})},
-	}
-}()
-
 // SketchCard is the pad with its tools. Doodle puts the drawing of the
 // previews on it.
 type SketchCard struct{ Doodle bool }
 
 func (sc SketchCard) Build() tela.Node {
-	var seed []stroke
+	var start []stroke
 	if sc.Doodle {
-		seed = doodle
+		start = doodle
 	}
-	// The strokes are a Value that the draw reads: a stroke grows without a
-	// build of this component, and only the canvas is painted again.
-	strokes := tela.UseValue(seed)
+	pad := useSketch(start)
 	tool, setTool := tela.UseState("pen")
 	ink, setInk := tela.UseState(inks[1].Key)
 	width, setWidth := tela.UseState(brushes[1].Width)
-	// hasInk is read by the buttons that take strokes back; it changes only
-	// when the pad goes from empty to drawn on, or back, so drawing builds
-	// nothing.
-	hasInk := tela.UseValue(len(seed) > 0)
-	drawing := tela.UseRef(false)
 
-	add := func(p pt) {
-		strokes.Update(func(s []stroke) []stroke {
-			if len(s) == 0 {
-				return s
-			}
-			last := s[len(s)-1]
-			last.Pts = append(slices.Clip(last.Pts), p)
-			return append(slices.Clip(s[:len(s)-1]), last)
-		})
-	}
-	// Taking a stroke back ends the one in progress: what the pointer draws
-	// next must not go on the stroke before it.
-	undo := func() {
-		drawing.Current = false
-		s := strokes.Latest()
-		s = slices.Clip(s[:max(len(s)-1, 0)])
-		strokes.Set(s)
-		hasInk.Set(len(s) > 0)
-	}
-	wipe := func() {
-		drawing.Current = false
-		strokes.Set(nil)
-		hasInk.Set(false)
+	press := func(e tela.PointerEvent) {
+		first := stroke{Ink: ink, Width: width, Erase: tool == "eraser", Pts: []pt{under(e)}}
+		if first.Erase {
+			first.Width *= eraserScale
+		}
+		pad.begin(first)
 	}
 
 	tools := kit.ToggleGroup[string]{
@@ -178,72 +174,64 @@ func (sc SketchCard) Build() tela.Node {
 			{Value: "eraser", Label: "Eraser", Icon: icons.Eraser},
 		},
 	}
-	colors := make([]kit.ToggleGroupItem[string], len(inks))
-	for i, k := range inks {
-		colors[i] = kit.ToggleGroupItem[string]{Value: k.Key, AriaLabel: k.Name,
-			Children: Span(Class("size-3.5 rounded-full " + k.Class))}
-	}
-	sizes := make([]kit.ToggleGroupItem[float64], len(brushes))
-	for i, b := range brushes {
-		sizes[i] = kit.ToggleGroupItem[float64]{Value: b.Width, AriaLabel: b.Name,
-			Children: Span(Class("rounded-full bg-current " + b.Dot))}
-	}
-
 	return kit.Card{
 		TitleLevel: 2,
 		Class:      "min-w-0", HeaderClass: tight, ContentClass: tight, FooterClass: tight,
 		TitleContent: cardTitle(icons.PenLine, "Sketch pad"),
 		Description:  "Draw, erase and undo. Ctrl+Z works too.",
-		Action:       History{HasInk: hasInk, Undo: undo, Clear: wipe},
+		Action:       History{pad},
 		Props: OnKeyDown(func(e tela.KeyboardEvent) {
 			if e.CmdOrCtrl() && e.Key == "z" {
 				e.PreventDefault()
-				undo()
+				pad.undo()
 			}
 		}),
-		// LocalX and LocalY are where the canvas draws, inside its border.
-		Children: Canvas(func(c *tela.Canvas) { drawStrokes(c, strokes.Get()) },
+		Children: Canvas(func(c *tela.Canvas) { drawStrokes(c, pad.strokes.Get()) },
 			Class("block h-44 w-full cursor-crosshair rounded-lg border border-border bg-muted/40",
 				"outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"),
 			TestID("sketch"), Role("img"), AriaLabel("Sketch pad"), TabIndex(0),
-			OnPointerDown(func(e tela.PointerEvent) {
-				w := width
-				if tool == "eraser" {
-					w *= eraserScale
-				}
-				drawing.Current = true
-				hasInk.Set(true)
-				p := pt{float64(e.LocalX), float64(e.LocalY)}
-				strokes.Update(func(s []stroke) []stroke {
-					return append(slices.Clip(s), stroke{Ink: ink, Width: w, Erase: tool == "eraser", Pts: []pt{p}})
-				})
-			}),
-			OnPointerMove(func(e tela.PointerEvent) {
-				if drawing.Current {
-					add(pt{float64(e.LocalX), float64(e.LocalY)})
-				}
-			}),
-			OnPointerUp(func() { drawing.Current = false }),
-			OnPointerCancel(func() { drawing.Current = false })),
+			OnPointerDown(press),
+			OnPointerMove(func(e tela.PointerEvent) { pad.extend(under(e)) }),
+			OnPointerUp(pad.end),
+			OnPointerCancel(pad.end)),
 		Footer: Div(Class("flex flex-wrap items-center gap-x-3 gap-y-2"),
 			tools,
 			kit.ToggleGroup[string]{AriaLabel: "Color", Variant: kit.Outline, Size: kit.Sm, DisallowEmptySelection: true,
-				Value: &ink, OnValueChange: func(k string) { setInk.Set(k); setTool.Set("pen") }, Items: colors, ItemClass: "px-2.5"},
+				Value: &ink, OnValueChange: func(k string) { setInk.Set(k); setTool.Set("pen") }, Items: inkItems(), ItemClass: "px-2.5"},
 			kit.ToggleGroup[float64]{AriaLabel: "Brush", Variant: kit.Outline, Size: kit.Sm, DisallowEmptySelection: true,
-				Value: &width, OnValueChange: setWidth.Set, Items: sizes, ItemClass: "px-2.5"}),
+				Value: &width, OnValueChange: setWidth.Set, Items: brushItems(), ItemClass: "px-2.5"}),
 	}
+}
+
+// under returns where the pointer is on the canvas: LocalX and LocalY are where
+// it draws, inside its border.
+func under(e tela.PointerEvent) pt { return pt{float64(e.LocalX), float64(e.LocalY)} }
+
+func inkItems() []kit.ToggleGroupItem[string] {
+	items := make([]kit.ToggleGroupItem[string], len(inks))
+	for i, k := range inks {
+		items[i] = kit.ToggleGroupItem[string]{Value: k.Key, AriaLabel: k.Name,
+			Children: Span(Class("size-3.5 rounded-full " + k.Class))}
+	}
+	return items
+}
+
+func brushItems() []kit.ToggleGroupItem[float64] {
+	items := make([]kit.ToggleGroupItem[float64], len(brushes))
+	for i, b := range brushes {
+		items[i] = kit.ToggleGroupItem[float64]{Value: b.Width, AriaLabel: b.Name,
+			Children: Span(Class("rounded-full bg-current " + b.Dot))}
+	}
+	return items
 }
 
 // History is the undo and clear buttons, which are off while there is nothing
 // to take back.
-type History struct {
-	HasInk      *tela.Value[bool]
-	Undo, Clear func()
-}
+type History struct{ Sketch sketch }
 
 func (hs History) Build() tela.Node {
-	empty := !hs.HasInk.Get()
+	empty := !hs.Sketch.inked.Get()
 	return Div(Class("flex items-center gap-1"),
-		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Undo2, Disabled: empty, OnClick: hs.Undo, Text: "Undo"},
-		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Trash2, Disabled: empty, OnClick: hs.Clear, Text: "Clear"})
+		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Undo2, Disabled: empty, OnClick: hs.Sketch.undo, Text: "Undo"},
+		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Trash2, Disabled: empty, OnClick: hs.Sketch.clear, Text: "Clear"})
 }

@@ -47,22 +47,24 @@ The wheel scrolls; with Ctrl or Cmd it zooms, as a pinch does. F fits the board 
 
 ## What to read
 
+Who owns what, after [App Structure](../../docs/wiki/App-Structure.md): the board is the server's, and everyone has the same rules for changing it (`doc.go`). A `Client` is the board on one screen, a plain Go engine that sets `tela.Value`s. A `stage` is what one person does with it. Views read the Values and call the methods of the stage; none of them sets a Value itself.
+
 | File | What it shows |
 |---|---|
-| `app.go` | The `tela.App`, the routes and `web.Main` |
+| `main.go` | The `tela.App`, the routes and `web.Main` |
 | `item.go`, `doc.go` | What a board has, how it changes, and the checks and limits, which both sides run |
 | `api.go` | The functions and the socket, and what crosses with them |
-| `client.go` | The connection, and the board for a screen: `useClient`, whose `tela.Value`s a `Canvas` draws from without a build |
-| `pages.go` | The start page, which is HTML, and what comes before a board: the name, a board that is not there |
+| `client.go`, `undo.go`, `connection.go` | The board for a screen: `useClient`, whose `tela.Value`s a `Canvas` draws from without a build; a change and its undo; joining, receiving and sending |
+| `stage.go` | What a person has at hand (view, tool, selection, text) and what can be done with it |
+| `tools.go`, `pointer.go`, `keys.go`, `hit.go` | What a press does with each tool, the pointers and the wheel, the keys, and what is under a place |
+| `pages.go`, `device.go` | The start page, which is HTML, and what comes before a board: the name, a board that is not there; what is kept on the device |
 | `screen.go` | A board on the screen: five canvases, one over another, each drawn again only when what it reads changes |
-| `view.go` | Pan and zoom, and the steps of the grid and the rulers |
-| `stage.go`, `tools.go` | What a person has at hand (tool, selection, view) and what the pointer, the fingers and the keys do with it |
-| `draw.go` | The paper, the items, the cursors and the rulers |
-| `text.go` | Text that wraps the same on the canvas and in the `Textarea` that edits it |
-| `chrome.go`, `list.go`, `theme.go` | What floats over the paper, the list of items, the colors |
-| `page_js.go`, `page_other.go` | The address of a board: the page's in a browser, the server's in a window |
+| `bars.go`, `header.go`, `list.go`, `notice.go` | What floats over the paper: tools and zoom; name, menu and people; the items as a list; what there is to say |
+| `view.go`, `draw.go`, `text.go` | Pan and zoom; the paper, items, cursors and rulers; text that wraps the same on the canvas and in the `Textarea` that edits it |
+| `theme.go` | The colors |
+| `link_js.go`, `link_other.go` | The address of a board: the page's in a browser, the server's in a window |
 | `server.go`, `room.go`, `store.go` | What only the server has (`//go:build !js`): who may do what and how often, the open boards, their files |
-| `sample.go` | The board to start from |
+| `previews.go`, `sample.go` | The screens of the pictures, and the board to start from |
 
 ## What keeps it fast
 

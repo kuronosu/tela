@@ -142,6 +142,22 @@ func (f *field) draw(c *tela.Canvas, p pointer) {
 	}
 }
 
+// frame is one draw of the field. While it runs, it moves on by the time
+// since the last one and asks for the next.
+func (f *field) frame(c *tela.Canvas, p pointer, running bool) {
+	f.resize(c.Width, c.Height)
+	if running {
+		f.step(math.Min(c.Delta.Seconds(), 0.05), p)
+	}
+	f.draw(c, p)
+	if running {
+		c.RequestFrame()
+	}
+	if drawn != nil {
+		drawn(f)
+	}
+}
+
 // drawn is called at the end of every draw of the field, for tests.
 var drawn func(f *field)
 
@@ -155,13 +171,12 @@ func (pc ParticlesCard) Build() tela.Node {
 	sim := tela.UseRef(&field{})
 	ptr := tela.UseRef(pointer{})
 
-	label, icon := "Pause", icons.Pause
-	if !running {
-		label, icon = "Play", icons.Play
+	label, icon, status, dot := "Play", icons.Play, "Paused: no frames, no CPU.", "bg-muted-foreground/50"
+	if running {
+		label, icon, status, dot = "Pause", icons.Pause, "Running: a frame at every vsync.", "bg-emerald-500"
 	}
-	status := "Running"
-	if !running {
-		status = "Paused"
+	point := func(e tela.PointerEvent, down bool) {
+		ptr.Current = pointer{x: float64(e.LocalX), y: float64(e.LocalY), over: true, down: down}
 	}
 
 	return kit.Card{
@@ -172,42 +187,15 @@ func (pc ParticlesCard) Build() tela.Node {
 		Action: kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icon, Text: label,
 			OnClick: func() { setRunning.Set(!running) }},
 		Children: Div(Class("flex flex-col gap-6"),
-			Canvas(func(c *tela.Canvas) {
-				f := sim.Current
-				f.resize(c.Width, c.Height)
-				if running {
-					f.step(math.Min(c.Delta.Seconds(), 0.05), ptr.Current)
-				}
-				f.draw(c, ptr.Current)
-				if running {
-					c.RequestFrame()
-				}
-				if drawn != nil {
-					drawn(f)
-				}
-			},
+			Canvas(func(c *tela.Canvas) { sim.Current.frame(c, ptr.Current, running) },
 				Class("block h-44 w-full cursor-crosshair rounded-lg border border-border bg-muted/40"),
 				TestID("particles"), Role("img"), AriaLabel("Particles that follow the pointer"),
-				OnPointerMove(func(e tela.PointerEvent) {
-					ptr.Current = pointer{x: float64(e.LocalX), y: float64(e.LocalY), over: true, down: e.Buttons != 0}
-				}),
-				OnPointerDown(func(e tela.PointerEvent) {
-					ptr.Current = pointer{x: float64(e.LocalX), y: float64(e.LocalY), over: true, down: true}
-				}),
-				OnPointerUp(func(e tela.PointerEvent) {
-					ptr.Current = pointer{x: float64(e.LocalX), y: float64(e.LocalY), over: true}
-				}),
+				OnPointerMove(func(e tela.PointerEvent) { point(e, e.Buttons != 0) }),
+				OnPointerDown(func(e tela.PointerEvent) { point(e, true) }),
+				OnPointerUp(func(e tela.PointerEvent) { point(e, false) }),
 				OnPointerLeave(func() { ptr.Current = pointer{} })),
 			Div(Class("flex h-8 items-center gap-2 text-xs text-muted-foreground"), Role("status"),
-				Span(Class("size-2 rounded-full "+pick(running, "bg-emerald-500", "bg-muted-foreground/50"))),
-				Text(status+pick(running, ": a frame at every vsync.", ": no frames, no CPU.")))),
+				Span(Class("size-2 rounded-full", dot)),
+				Text(status))),
 	}
-}
-
-// pick is a conditional string.
-func pick(ok bool, a, b string) string {
-	if ok {
-		return a
-	}
-	return b
 }

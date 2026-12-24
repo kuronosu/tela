@@ -151,9 +151,8 @@ func TestNotices(t *testing.T) {
 	telatest.TempDesktopDirs(t)
 	show := func(s State) *telatest.App {
 		return telatest.Mount(t, tela.C(func() tela.Node {
-			d := useStage()
-			d.views.State = tela.UseValue(s)
-			return router.Router{Children: router.Routes(router.Route{Path: "/", Element: notices{d}})}
+			view := notices{State: tela.UseValue(s), Note: useNotice()}
+			return router.Router{Children: router.Routes(router.Route{Path: "/", Element: view})}
 		}), telatest.FromApp(App), telatest.Size(1000, 700))
 	}
 	show(State{Phase: Failed, Err: "The board is full."}).ExpectText("The board is full.")
