@@ -117,8 +117,14 @@ func (s *store) mount(t *testing.T, root func() tela.Node, opts ...telatest.Opti
 	return telatest.Mount(t, web.WithFakes(tela.C(root), listTodos.Fake(s.list), addTodo.Fake(s.add)), opts...)
 }
 
+// expectReads checks that the store was read n times. The screen may have the
+// answer of one query before another asked with it reaches the store: it waits
+// for the reads that are missing.
 func (s *store) expectReads(t *testing.T, n int32) {
 	t.Helper()
+	for end := time.Now().Add(10 * time.Second); s.reads.Load() < n && time.Now().Before(end); {
+		time.Sleep(time.Millisecond)
+	}
 	if got := s.reads.Load(); got != n {
 		t.Errorf("%d reads, want %d", got, n)
 	}
@@ -611,6 +617,7 @@ func TestOptimistic(t *testing.T) {
 	var results []string
 	app := s.mount(t, todoForm(optimisticAdd, &results), telatest.NoSettle())
 	app.ExpectText("<milk>")
+	app.ExpectText("other<>") // a mutation stops the reads on their way, which start again
 
 	add := func() { // without waiting for the server's answer
 		app.Focus(telatest.ByRole("button", "Add"))
