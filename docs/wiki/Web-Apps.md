@@ -334,7 +334,7 @@ The same screens run in both. What differs:
 | Secrets | `desktop.SetSecret`, the system's keychain | `ErrUnsupported`: keep them on the server |
 | Windows | Windows of the system | The page is one; other windows are boxes inside it |
 | Closing with unsaved changes | `tela.UseCloseRequest` asks | `tela.UseUnsavedChanges`: the browser asks ([more](Windows-and-Desktop#quitting-hiding-and-opening-things)) |
-| Sharing, keeping the screen on, whether there is a network, a number on the icon | Not yet: `ErrUnsupported`, and always online | [Where the browser has them](Windows-and-Desktop#sharing) |
+| Sharing, keeping the screen on, whether there is a network, a number on the icon | On Linux, all but sharing; not yet on Windows and macOS: `ErrUnsupported`, and always online | [Where the browser has them](Windows-and-Desktop#sharing) |
 | Tray, global shortcuts, native menus, start at login, file and link associations | Where the system has them | `ErrUnsupported` |
 | Fonts | The app's, then the system's | The app's and Tela's, fetched when text first needs them ([more](Fonts#in-a-browser)) |
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |

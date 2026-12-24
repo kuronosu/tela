@@ -200,7 +200,9 @@ happened. The handle of a closed window does nothing, and so does the handle in
   ```
 
   It asks only while that is true, and only a user who did something in the page.
-  On a desktop it does nothing by itself. Tests read `app.UnsavedChanges()`.
+  On Linux the desktop is asked not to log out meanwhile, which GNOME does, and
+  closing the window is still your close handler's to ask about. On Windows and
+  macOS it does nothing yet. Tests read `app.UnsavedChanges()`.
 - `tela.OpenURL("https://example.com")` opens a URL in the default application
   for its scheme (a web page, a `mailto:` address) and `tela.OpenPath(path)`
   opens a file in its default application or a folder in the file manager. Both
@@ -533,9 +535,11 @@ desktop.UseKeepAwake(presenting)
 ```
 
 It returns nil, or an error that wraps `ErrUnsupported` where the system cannot,
-which for now is every desktop: browsers can, on a page with https. There it holds
-while the user sees the page, and again when they come back to it. A
-[video](Video#playing) that plays asks by itself.
+which for now is Windows and macOS. Browsers can, on a page with https: there it holds
+while the user sees the page, and again when they come back to it. Linux asks the
+desktop portal, else the screen saver's service, else Wayland, where it holds while a
+window is seen; the answer may come a moment later, and the component builds again if
+it is an error. A [video](Video#playing) that plays asks by itself.
 
 ## Whether there is a network
 
@@ -549,7 +553,8 @@ if !desktop.UseOnline() {
 ```
 
 False is certain and true is not: the network may not reach your server, which only a
-request tells. Browsers tell it; on a desktop it is always true for now. The
+request tells. Browsers tell it, and Linux by the desktop portal or NetworkManager (it is
+true for a moment at first); on Windows and macOS it is always true for now. The
 [queries](Web-Apps#functions) of package `web` ask again by themselves when the
 network is back.
 
@@ -563,8 +568,11 @@ tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
 ```
 
 Chrome, Edge and Safari show it once the user installed the page as an app, and do not
-tell whether they did, so show the number in the window or its title too. Firefox and,
-for now, the desktops answer `ErrUnsupported`.
+tell whether they did. On Linux, KDE's task bar and docks such as Ubuntu's show it, for
+an app with a [desktop entry](Desktop-Integration#links-and-file-types)
+named after its app ID; GNOME's own dash and most bars do not, and nobody tells. So show
+the number in the window or its title too. Firefox and, for now, Windows and macOS answer
+`ErrUnsupported`.
 
 ## The tray
 

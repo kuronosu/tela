@@ -20,6 +20,14 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+### Added
+
+- On Linux, `desktop.UseKeepAwake` keeps the screen on, and so does a playing video: by the desktop portal, the screen saver's service or Wayland's idle inhibitors (ADR-375).
+- On Linux, `desktop.UseOnline` tells whether there is a network, by the desktop portal or NetworkManager (ADR-375).
+- On Linux, `desktop.SetBadge` shows a number on the app's icon in KDE's task bar and the docks that have it, for an app with a desktop entry (ADR-375).
+- On Linux, `tela.UseUnsavedChanges` holds a logout while a window has unsaved changes, where the desktop does so (GNOME) (ADR-375).
+- `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
+
 ### Changed
 
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.

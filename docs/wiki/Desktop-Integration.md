@@ -743,7 +743,8 @@ from that:
   forwarded ones.
 - **Secrets, associations, the clipboard and menus** go to the host's backend,
   served off its UI thread.
-- **The location** gives `ErrUnsupported`; run the app with `go run` to try it.
+- **The location, the screen kept on, the network, the badge and unsaved changes**
+  are the host's too. What a build holds ends when the next one replaces it.
 
 ## Platform notes
 
