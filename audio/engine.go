@@ -587,7 +587,11 @@ func (t *track) steer() (stay bool) {
 		resume := ready || t.buffered()
 		switch {
 		case out != nil && (t.outErr != nil || t.killed):
-			err, play := t.outErr, t.play
+			err := t.outErr
+			if errors.Is(err, device.ErrYielded) {
+				t.play = false // the system paused it: no error, and Play goes on
+			}
+			play := t.play
 			t.mu.Unlock()
 			t.shut()
 			if err != nil && play { // a paused one opens another when it plays
@@ -695,7 +699,7 @@ func (t *track) open() error {
 		conf.name = t.title()
 	}
 	cfg := device.Config{
-		Device: conf.device, Format: f, Latency: conf.latency, Cuts: true,
+		Device: conf.device, Format: f, Latency: conf.latency, Cuts: true, Yields: true,
 		Name: conf.name, App: name, AppID: id,
 		Process: t.process,
 		Failed: func(err error) { // it may be before this returns, or after it is closed

@@ -4,7 +4,8 @@ package coreaudio
 
 import "time"
 
-// system is what the driver asks of CoreAudio (system_darwin.go), so that the
+// system is what the driver asks of CoreAudio (system_darwin.go, and
+// system_ios.go for a phone), so that the
 // tests run all the rest on any machine. Its calls may take long, such as
 // waiting for a Bluetooth device, and none is made with a lock held that a
 // listener or a method of a stream takes.
@@ -25,6 +26,13 @@ type system interface {
 	// the list of devices and the default ones for object 0, change. changed
 	// returns at once.
 	listen(object uint32, changed func()) (stop func())
+	// held tells that the system keeps the sound from this app for a while, as
+	// a phone does during a call: the units do not run, and what started them
+	// waits. yields counts the times that what the user started has to pause
+	// (device.Config.Yields). The listeners of object 0 are told when they
+	// change. Both answer at once. A Mac does neither.
+	held() bool
+	yields() uint64
 	// open returns the unit of a stream, stopped.
 	open(unitConfig) (unit, error)
 	semaphore() semaphore

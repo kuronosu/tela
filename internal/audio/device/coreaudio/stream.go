@@ -3,6 +3,7 @@
 package coreaudio
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -62,6 +63,8 @@ type stream struct {
 	running bool
 	closing bool // the unit must go, for good
 	err     error
+	held    bool      // it runs, but the system keeps the sound for a while
+	yields  uint64    // system.yields when it was started
 	lostAt  time.Time // since when there is no device
 	tries   int       // since then
 	retry   *time.Timer
@@ -187,7 +190,13 @@ func (s *stream) adjust() error {
 	s.mu.Lock()
 	running, reopen, stuck, code, doubled := s.running, s.reopen, s.stuck, s.code, s.doubled
 	s.reopen = false
+	yielded := running && s.cfg.Yields && s.yields != s.d.sys.yields()
 	s.mu.Unlock()
+	if yielded {
+		return device.ErrYielded
+	}
+	held := running && s.d.sys.held()
+	running = running && !held
 	if stuck > stalls {
 		return fmt.Errorf("%w: %q does not run (OSStatus %d)", device.ErrNoDevice, s.on.name, code)
 	}
@@ -230,13 +239,19 @@ func (s *stream) adjust() error {
 		}
 		s.started = true
 		s.mu.Lock()
-		s.live, s.lostAt, s.tries = true, time.Time{}, 0
+		s.live, s.held, s.lostAt, s.tries = true, false, time.Time{}, 0
 		s.seenAt = time.Now()
 		s.base = mark{after: s.seenAt.Add(stall / 6)}
 		s.mu.Unlock()
 	case !running && s.started:
 		s.halted()
 	}
+	s.mu.Lock()
+	s.held = held
+	if held {
+		s.clock.Hold(time.Now())
+	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -315,6 +330,10 @@ func (s *stream) orphan(err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closing || s.err != nil {
+		return
+	}
+	if errors.Is(err, device.ErrYielded) {
+		go s.fail(err)
 		return
 	}
 	now := time.Now()
@@ -498,6 +517,9 @@ func (s *stream) observe(now time.Time) {
 	}
 	old := s.seen
 	s.seen, s.seenAt, s.stuck = c, now, 0
+	if s.held {
+		return // the last cycle before it was: the position stays
+	}
 	dev := pcm.Format{Rate: s.hw.rate}
 	// When the first frame of the cycle is at the device. The proc runs a
 	// cycle and the safety offset before it, for an output.
@@ -582,7 +604,7 @@ func (s *stream) Start() error {
 		return err
 	}
 	s.mu.Lock()
-	s.running = true
+	s.running, s.yields = true, s.d.sys.yields()
 	if c, ok := s.ring.last(); ok {
 		s.seen = c // it is of before
 	}

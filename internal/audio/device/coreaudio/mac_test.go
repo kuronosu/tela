@@ -42,6 +42,8 @@ type fakeMac struct {
 	frozen    bool          // the units start but no cycle comes
 	noHost    bool          // the times say no host time
 	skip      int           // cycles to skip
+	kept      bool          // held
+	yielded   uint64
 }
 
 type listener struct {
@@ -240,6 +242,34 @@ func (m *fakeMac) askMicrophone() error {
 	defer m.mu.Unlock()
 	m.asked++
 	return m.mic
+}
+
+func (m *fakeMac) held() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.kept
+}
+
+func (m *fakeMac) yields() uint64 {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.yielded
+}
+
+// keep keeps the sound from the app, or gives it back; yield has what the user
+// started pause.
+func (m *fakeMac) keep(yes bool) {
+	m.mu.Lock()
+	m.kept = yes
+	m.mu.Unlock()
+	m.tell(0)
+}
+
+func (m *fakeMac) yield() {
+	m.mu.Lock()
+	m.yielded++
+	m.mu.Unlock()
+	m.tell(0)
 }
 
 // leaks tells what is still there.

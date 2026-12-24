@@ -420,6 +420,26 @@ func TestFailuresOfAStreamAtOddTimes(t *testing.T) {
 	r.end()
 }
 
+// A phone pauses a player when its headphones go away: it is where it was, with
+// no error, and plays on when it is asked to.
+func TestYield(t *testing.T) {
+	r := newRig(t, Bytes(sound(t, rigRate, tone440)), nil, nil)
+	r.p.Play()
+	r.pass(300 * time.Millisecond)
+	r.f.Yield()
+	r.pass(100 * time.Millisecond)
+	at := r.p.Time()
+	if err := r.p.Err.Get(); err != nil || !r.p.Paused.Get() || len(r.errs) != 0 || at < 250*time.Millisecond || at > 300*time.Millisecond {
+		t.Errorf("error %v, paused %v at %v, OnError %d times", err, r.p.Paused.Get(), at, len(r.errs))
+	}
+	r.p.Play()
+	r.pass(200 * time.Millisecond)
+	if err := r.p.Err.Get(); err != nil || r.p.Paused.Get() || r.p.Time() != at+200*time.Millisecond {
+		t.Errorf("played again: error %v, paused %v at %v from %v", err, r.p.Paused.Get(), r.p.Time(), at)
+	}
+	r.end()
+}
+
 // A fade that begins while that of an end is heard, with little between them.
 func TestFadeOverAFade(t *testing.T) {
 	f := Format{Rate: rigRate, Channels: 1}
