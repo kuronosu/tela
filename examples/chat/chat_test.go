@@ -62,6 +62,15 @@ func TestNoDevMessages(t *testing.T) {
 	}
 }
 
+// TestFits is the screen on a narrow window, where the conversations are over
+// the open one, and with the text at twice its size: no text is cut or lies
+// over another, as `tela verify` asks.
+func TestFits(t *testing.T) {
+	layout := telatest.WithRules("text-clipped", "text-overlap")
+	mount(t, 360, windowH).ExpectAccessible(layout)
+	mount(t, windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
+}
+
 // TestGolden is the first screen in light and dark, at scale 1.
 func TestGolden(t *testing.T) {
 	for _, scale := range []float64{1} {

@@ -39,7 +39,8 @@ type Sidebar struct {
 func (s Sidebar) Build() tela.Node {
 	query, setQuery := tela.UseState("")
 	rows := s.matching(query)
-	return Div(Class("flex w-80 shrink-0 flex-col border-r border-border bg-muted/40"),
+	return Div(Class("flex w-80 shrink-0 flex-col border-r border-border bg-muted/40",
+		"max-[640px]:h-2/5 max-[640px]:w-full max-[640px]:border-r-0 max-[640px]:border-b"),
 		Div(Class("flex h-16 shrink-0 items-center justify-between px-5"),
 			H1(Class("text-lg font-semibold tracking-tight"), Text("Messages")),
 			If(s.Unread > 0, kit.Badge{Text: fmt.Sprintf("%d unread", s.Unread)}),
@@ -51,7 +52,7 @@ func (s Sidebar) Build() tela.Node {
 				Value: &query, OnValueChange: setQuery.Set,
 			},
 		),
-		Div(Class("flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3"), Role("navigation"), AriaLabel("Conversations"),
+		Div(Class("flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-3"), Role("navigation"), AriaLabel("Conversations"),
 			MapKeyed(rows, func(c Conv) string { return c.ID }, func(c Conv) tela.Component {
 				return ConvRow{Conv: c, Active: c.ID == s.Active, Today: s.Today, Do: s.Do}
 			}),

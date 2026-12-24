@@ -37,11 +37,12 @@ func (c Chat) Build() tela.Node {
 	tela.UseTimeout(wait, func() { do.Fn()(Action{Kind: Reply, ID: due.ID}) }, due)
 
 	open := store.Find(store.Active)
-	return Div(Class("flex h-screen overflow-hidden"),
+	// A window under 640 px has the conversations over the open one.
+	return Div(Class("flex h-screen overflow-hidden max-[640px]:flex-col"),
 		Sidebar{Convs: store.Convs, Active: store.Active, Today: store.Today, Unread: store.Unread(), Do: do},
 		// Keyed by conversation: each one opens with a fresh list, scrolled to
 		// its end, and a fresh composer.
-		Div(Key(open.ID), Class("flex min-w-0 flex-1 flex-col"),
+		Div(Key(open.ID), Class("flex min-h-0 min-w-0 flex-1 flex-col"),
 			Header{Person: open.Person, Muted: open.Muted, Typing: open.Typing, Do: do},
 			Messages{Person: open.Person, Thread: open.Thread, Typing: open.Typing, Today: store.Today},
 			Composer{ID: open.ID, Name: open.Name, Draft: open.Draft, Do: do},
