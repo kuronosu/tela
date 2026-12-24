@@ -212,6 +212,8 @@
 //     (Style.ratioLimits). Taffy transfers every limit into the other axis
 //     and has no content minimum. A width from the content gives the height
 //     too, also of absolutely positioned boxes.
+//   - justify-self, and the container's justify-items, align the children
+//     of a block; an auto width is then fit-content.
 //   - align-content also moves the lines of a block of text
 //     (Layout.ContentShift), and the content of a block that does not fit
 //     starts at its top whatever align-content says.

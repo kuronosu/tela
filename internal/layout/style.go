@@ -293,13 +293,16 @@ type Style struct {
 	// line names and named areas; nil is none for all of them (implicit
 	// auto tracks only). It is compared by pointer: callers keep the same
 	// pointer while the template does not change (GridTemplate.Equal).
+	// JustifyItems is also a block container's, whose children it aligns.
 	Grid         *GridTemplate
 	GridAutoFlow GridAutoFlow
 	JustifyItems Align
 
 	// Grid item properties (with AlignSelf above).
 	GridRow, GridColumn GridPlacement
-	JustifySelf         Align
+	// JustifySelf also aligns a child of a block container, whose auto
+	// width is then fit-content.
+	JustifySelf Align
 
 	// Replaced marks a replaced element (an image), which measures its
 	// natural size and with it its ratio; AspectRatio is only that of the

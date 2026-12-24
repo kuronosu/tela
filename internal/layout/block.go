@@ -345,15 +345,28 @@ func (e *Engine) blockInFlow(n Node, run runMode, items []blockItem, outerW floa
 			sb.y = it.st.ScrollbarWidth
 		}
 
-		// Replaced elements are not stretched.
+		// justify-self aligns a child that has it, or whose container has
+		// justify-items: an auto width is then fit-content (css-align-3
+		// section 6.1).
+		justify := it.st.JustifySelf
+		if justify == AlignNormal {
+			justify = n.LayoutStyle().JustifyItems
+		}
+		aligned := justify != AlignNormal && justify.keyword() != AlignStretch
+
+		// Replaced elements are not stretched unless justify-self says so.
 		var known optSize
 		if it.replaced {
 			known = e.replacedSize(it.node, it.st, it.pbSum, parentSize,
-				replacedAxis{avail: some(fmax(stretchW, 0))}, replacedAxis{avail: pctH.subF(nonAuto.vsum())}).opts()
+				replacedAxis{avail: some(fmax(stretchW, 0)), stretch: justify.keyword() == AlignStretch}, replacedAxis{avail: pctH.subF(nonAuto.vsum())}).opts()
 		} else {
 			// Sizing keywords resolve directly or by measuring the child.
 			var keywordW opt
-			switch k, space, exact := resolveSizingKeyword(it.sizeStyle.w, some(stretchW), some(innerW)); k {
+			width := it.sizeStyle.w
+			if aligned && !it.size.w.ok && !width.isSizingKeyword() {
+				width = FitContent
+			}
+			switch k, space, exact := resolveSizingKeyword(width, some(stretchW), some(innerW)); k {
 			case keywordExact:
 				keywordW = some(exact)
 			case keywordMeasure:
@@ -402,6 +415,11 @@ func (e *Engine) blockInFlow(n Node, run runMode, items []blockItem, outerW floa
 			loc.x = outerW - rCbi.r - final.w - resolved.r + off.x
 		} else {
 			loc.x = rCbi.l + off.x + resolved.l
+		}
+		if aligned {
+			a := resolveSelfAlign(justify, it.st.Direction, dir, true)
+			loc.x, resolved.l, resolved.r = alignInArea(rCbi.l, outerW-rCbi.r, a, final.w, margin.l, margin.r, 0, dir == RTL)
+			loc.x += off.x
 		}
 
 		// The first baseline is the first in-flow child's that has one. A

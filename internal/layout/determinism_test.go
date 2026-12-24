@@ -72,7 +72,11 @@ import (
 // too, and to the top when it does not fit): its new cases
 // (text_align_content, block_align_content_overflow) and 16 of the 200
 // random trees; every Taffy fixture and earlier case hashes as before.
-const wantLayoutDigest uint64 = 0x38395efa74049d2c
+//
+// Recorded again for justify-self in blocks: its new case
+// (block_justify_self) and 69 of the 200 random trees; every Taffy fixture
+// and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0xf4e67368deecaa72
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

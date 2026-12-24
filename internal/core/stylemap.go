@@ -595,6 +595,9 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 	// Block flow. A button in it is as wide as its content, whatever its
 	// display.
 	mapInlineLevel(cs, pcs, &ls)
+	if b.el == nil {
+		ls.JustifySelf = layout.AlignStretch // lines, which the container's justify-items does not align
+	}
 	if b.kind == style.KindButton && inFlow(cs) && ls.Width.Unit == layout.UnitAuto {
 		ls.Width = layout.FitContent
 	}
@@ -604,8 +607,8 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 	return ls
 }
 
-// mapDisplay maps the display of cs onto ls, with the template, auto flow
-// and justify-items of a grid container.
+// mapDisplay maps the display of cs onto ls, with the template and auto
+// flow of a grid container, and justify-items, which blocks have too.
 func mapDisplay(cs *style.ComputedStyle, ls *layout.Style) {
 	switch cs.Display {
 	case style.DisplayFlex, style.DisplayInlineFlex:
@@ -614,12 +617,12 @@ func mapDisplay(cs *style.ComputedStyle, ls *layout.Style) {
 		ls.Display = layout.DisplayGrid
 		ls.Grid = gridTemplate(cs)
 		ls.GridAutoFlow = layout.GridAutoFlow(cs.GridAutoFlow)
-		ls.JustifyItems = alignOf(cs.JustifyItems)
 	case style.DisplayNone:
 		ls.Display = layout.DisplayNone
 	default:
 		ls.Display = layout.DisplayBlock
 	}
+	ls.JustifyItems = alignOf(cs.JustifyItems)
 }
 
 // mapPosition maps the positioning of box b with style cs onto ls: its
@@ -740,6 +743,7 @@ func mapInlineLevel(cs, pcs *style.ComputedStyle, ls *layout.Style) {
 		if ls.Width.Unit == layout.UnitAuto {
 			ls.Width = layout.FitContent
 		}
+		ls.JustifySelf = layout.AlignStart // it is on a line: justify-self does nothing
 		if isZeroPx(ls.Margin.Left) && isZeroPx(ls.Margin.Right) {
 			textAlignMargins(pcs, ls)
 		}

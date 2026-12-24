@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>justify-self of the children of a block</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: start; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: start; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: start; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: flex-end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: flex-end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: flex-end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: flex-start; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: flex-start; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: flex-start; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: self-end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: self-end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: self-end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: stretch; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: stretch; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: stretch; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: safe center; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: safe center; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: safe center; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: safe end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: safe end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: safe end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; margin-left: auto; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; margin-right: auto; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; margin: 0 auto; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; margin: 0 10px 0 5px; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; margin: 0 auto;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: end; margin-right: auto;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: flex; justify-self: center;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: grid; justify-self: center;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; max-width: 30px;">HH&#8203;HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; min-width: 50px;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center;">HHHH&#8203;HHHH&#8203;HHHH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; padding: 0 10%;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; position: relative; left: 5px;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; direction: rtl;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: self-start; direction: rtl;">HH</div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; width: 100%; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; "><div style="display: block; justify-self: center; aspect-ratio: 1; height: 20px;"></div></div>
+  <div style="display: block; width: 100px; "><canvas width="40" height="20" style="justify-self: center;"></canvas></div>
+  <div style="display: block; width: 100px; "><canvas width="40" height="20" style="justify-self: end;"></canvas></div>
+  <div style="display: block; width: 100px; "><canvas width="40" height="20" style="justify-self: stretch;"></canvas></div>
+  <div style="display: block; width: 100px; "><canvas width="40" height="20" style="justify-self: start;"></canvas></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: start; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: start; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: start; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: flex-end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: flex-end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: flex-end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: flex-start; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: flex-start; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: flex-start; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: self-end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: self-end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: self-end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: stretch; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: stretch; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: stretch; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: safe center; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: safe center; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: safe center; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: safe end; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: safe end; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: safe end; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; margin-left: auto; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; margin-right: auto; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; margin: 0 auto; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; margin: 0 10px 0 5px; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; margin: 0 auto;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: end; margin-right: auto;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: flex; justify-self: center;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: grid; justify-self: center;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; max-width: 30px;">HH&#8203;HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; min-width: 50px;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center;">HHHH&#8203;HHHH&#8203;HHHH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; padding: 0 10%;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; position: relative; left: 5px;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; direction: rtl;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: self-start; direction: rtl;">HH</div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; width: 100%; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><div style="display: block; justify-self: center; aspect-ratio: 1; height: 20px;"></div></div>
+  <div style="display: block; width: 100px; direction: rtl;"><canvas width="40" height="20" style="justify-self: center;"></canvas></div>
+  <div style="display: block; width: 100px; direction: rtl;"><canvas width="40" height="20" style="justify-self: end;"></canvas></div>
+  <div style="display: block; width: 100px; direction: rtl;"><canvas width="40" height="20" style="justify-self: stretch;"></canvas></div>
+  <div style="display: block; width: 100px; direction: rtl;"><canvas width="40" height="20" style="justify-self: start;"></canvas></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; ">HH&#8203;HH</div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; width: 140px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; padding: 0 10%;">HH</div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; position: relative; left: 5px;">HH</div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; direction: rtl;">HH</div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: self-start; direction: rtl;">HH</div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; width: 100%; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><div style="display: block; justify-self: center; aspect-ratio: 1; height: 20px;"></div></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><canvas width="40" height="20" style="justify-self: center;"></canvas></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><canvas width="40" height="20" style="justify-self: end;"></canvas></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><canvas width="40" height="20" style="justify-self: stretch;"></canvas></div>
+  <div style="display: block; width: 100px; width: fit-content; min-width: 90px;"><canvas width="40" height="20" style="justify-self: start;"></canvas></div>
+  <div style="display: block; width: 100px; justify-items: center;"><div style="display: block;">HH</div></div>
+  <div style="display: block; width: 100px; justify-items: center;"><div style="display: block; width: 30px; height: 10px;"></div></div>
+  <div style="display: block; width: 100px; justify-items: center;"><div style="display: block; justify-self: end;">HH</div></div>
+</div>
+
+</body>
+</html>
