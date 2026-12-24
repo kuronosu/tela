@@ -271,6 +271,22 @@ func TestBarColors(t *testing.T) {
 	}
 }
 
+// TestBarColorsMove: a bar that gets taller is over other pixels, though none
+// of them changes.
+func TestBarColorsMove(t *testing.T) {
+	x := newInputCfg(t, div(Class("h-full bg-white"), div(Class("h-10 bg-black"))), Config{EdgeToEdge: true})
+	for _, c := range []struct {
+		top   float32
+		light bool
+	}{{20, false}, {120, true}, {20, false}} {
+		x.w.SetInsets(platform.Insets{Top: c.top}, 0)
+		x.frame()
+		if top, _ := x.w.BarColors(); platform.LightColor(top) != c.light {
+			t.Errorf("a bar of %g: %v", c.top, top)
+		}
+	}
+}
+
 // insetScene is a page of kind v (with the radial background of
 // examples/player, in flow, that scrolls, positioned) and a scrim over it
 // that fades and slides.

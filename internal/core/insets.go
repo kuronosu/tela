@@ -433,9 +433,20 @@ func (p *painter) edgeStack(e *Box) {
 // ---------------------------------------------------------------------
 // The colors of the bars.
 
-// tellBarColors gives v's window the colors that a frame it presented has
-// under the bars of the system, when they changed. damage is that of the
-// present.
+// setInsets gives the tree of v the insets of its window.
+func (v *winView) setInsets(safe platform.Insets, keyboard float32) {
+	if v.tree.insets.safe != safe {
+		v.barsTold = false // the bars are over other pixels, damaged or not
+	}
+	v.tree.SetInsets(safe, keyboard)
+}
+
+// noDamage is the damage of a frame that shows what the window already does;
+// nil is the whole window.
+var noDamage = []image.Rectangle{}
+
+// tellBarColors gives v's window the colors that the frame it shows has under
+// the bars of the system, when they changed. damage is that of its present.
 func (v *winView) tellBarColors(damage []image.Rectangle) {
 	w, ok := v.win.(platform.BarColorer)
 	t := v.tree
