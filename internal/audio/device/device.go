@@ -1,7 +1,7 @@
 // Package device plays and captures samples on the system's audio devices
 // (ADR-338). One [Driver] per system: the PulseAudio protocol on Linux
-// (PipeWire serves it too), WASAPI on Windows, CoreAudio on macOS, and
-// [Fake], whose clock a test moves.
+// (PipeWire serves it too), WASAPI on Windows, CoreAudio on macOS, the Web
+// Audio API in a browser, and [Fake], whose clock a test moves.
 //
 // # Streams
 //
@@ -33,6 +33,7 @@ package device
 
 import (
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
@@ -45,6 +46,9 @@ var (
 	// ErrPermission is wrapped by the error of a capture the user, or the
 	// system's privacy settings, do not allow.
 	ErrPermission = errors.New("the system does not allow this app to capture audio")
+	// ErrInsecure is the ErrNoDevice of a capture on a web page that browsers
+	// give no microphone.
+	ErrInsecure = fmt.Errorf("%w: browsers give the microphone only to pages over https or on localhost", ErrNoDevice)
 	// ErrClosed is returned by the methods of a closed stream or driver.
 	ErrClosed = errors.New("the audio stream is closed")
 )
@@ -81,7 +85,7 @@ type Config struct {
 
 // Driver opens streams on the system's devices.
 type Driver interface {
-	// Name is "pulse", "wasapi", "coreaudio" or "fake".
+	// Name is "pulse", "wasapi", "coreaudio", "webaudio" or "fake".
 	Name() string
 	// OpenOutput and OpenInput open a stream, stopped. A nil Process, or a
 	// Format that fails its Check once the zero fields are the device's,
@@ -161,6 +165,15 @@ type Cutter interface {
 	// It does not wait, and change may run before it returns. It does nothing
 	// on a stopped stream, and a Stop before change runs forgets it.
 	Cut(change func(frame int64))
+}
+
+// Gainer is an output with a volume of its own. The browser's has it, whose
+// samples are given long before they are heard: a volume applied to them would
+// be late. The others have none, and what plays applies it to the samples.
+type Gainer interface {
+	// SetGain sets the volume, which is 1 at first, in a ramp of some
+	// milliseconds.
+	SetGain(v float32)
 }
 
 // Stats counts the events of a stream.

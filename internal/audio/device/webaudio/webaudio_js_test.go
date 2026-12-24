@@ -1,0 +1,445 @@
+package webaudio
+
+import (
+	"errors"
+	"math"
+	"slices"
+	"sync"
+	"syscall/js"
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela/internal/audio/device"
+	"github.com/kuronosu/tela/internal/audio/device/devicetest"
+	"github.com/kuronosu/tela/internal/audio/pcm"
+)
+
+// A recorder takes the samples that a context plays, all of them: a worklet
+// in the place of the speakers.
+type recorder struct {
+	node  js.Value
+	onMsg js.Func
+
+	mu     sync.Mutex
+	heard  []float32
+	synced chan struct{}
+}
+
+const worklet = `registerProcessor("recorder", class extends AudioWorkletProcessor {
+	constructor() { super(); this.port.onmessage = () => this.port.postMessage(null) }
+	process([input]) {
+		const n = 128, out = new Float32Array(2 * n)
+		if (input.length) for (let i = 0; i < n; i++) { out[2*i] = input[0][i]; out[2*i+1] = input[input.length > 1 ? 1 : 0][i] }
+		this.port.postMessage(out)
+		return true
+	}
+})`
+
+func wait(t testing.TB, p js.Value) js.Value {
+	t.Helper()
+	type answer struct {
+		v  js.Value
+		ok bool
+	}
+	c := make(chan answer, 1)
+	settle(p, func(v js.Value, ok bool) { c <- answer{v, ok} })
+	a := <-c
+	if !a.ok {
+		t.Fatalf("a promise was refused: %v", a.v.Call("toString"))
+	}
+	return a.v
+}
+
+// record makes every context opened from now on play into recorders, which
+// are given by context.
+func record(t testing.TB) func(d *Driver, rate int) *recorder {
+	recorders := map[int]*recorder{}
+	tap = func(ctx js.Value) js.Value {
+		rate := ctx.Get("sampleRate").Int()
+		if r := recorders[rate]; r != nil {
+			return r.node
+		}
+		r := &recorder{synced: make(chan struct{}, 1)}
+		r.node = global.Get("AudioWorkletNode").New(ctx, "recorder")
+		r.onMsg = js.FuncOf(func(_ js.Value, args []js.Value) any {
+			data := args[0].Get("data")
+			if data.IsNull() {
+				r.synced <- struct{}{}
+				return nil
+			}
+			var b [256 * 4]byte
+			js.CopyBytesToGo(b[:], global.Get("Uint8Array").New(data.Get("buffer")))
+			r.mu.Lock()
+			for i := range 256 {
+				r.heard = append(r.heard, math.Float32frombits(uint32(b[4*i])|uint32(b[4*i+1])<<8|uint32(b[4*i+2])<<16|uint32(b[4*i+3])<<24))
+			}
+			r.mu.Unlock()
+			return nil
+		})
+		r.node.Get("port").Set("onmessage", r.onMsg)
+		r.node.Call("connect", ctx.Get("destination"))
+		recorders[rate] = r
+		return r.node
+	}
+	t.Cleanup(func() { tap = nil })
+	return func(d *Driver, rate int) *recorder { return recorders[rate] }
+}
+
+// get returns what was played until now.
+func (r *recorder) get() []float32 {
+	if r == nil {
+		return nil
+	}
+	r.node.Get("port").Call("postMessage", 0)
+	<-r.synced
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.heard)
+}
+
+// open opens a driver whose contexts, of the rates given and the main one, can
+// be recorded.
+func open(t testing.TB, rates ...int) (*Driver, func(d *Driver, rate int) *recorder) {
+	t.Helper()
+	d, err := Open("", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { d.Close() })
+	rec := record(t)
+	url := "data:text/javascript;charset=utf-8," + global.Call("encodeURIComponent", worklet).String()
+	wait(t, d.main.ctx.Get("audioWorklet").Call("addModule", url))
+	for _, r := range rates {
+		g, err := d.graph(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, g.ctx.Get("audioWorklet").Call("addModule", url))
+	}
+	return d, rec
+}
+
+func sleep(d time.Duration) { time.Sleep(d) }
+
+func TestContract(t *testing.T) {
+	devicetest.Run(t, func(t *testing.T, name string, f func(*testing.T, *devicetest.Bench)) {
+		switch name {
+		case "another default device", "no device left":
+			return // the browser moves its sound by itself, and a page does not hear of it
+		}
+		t.Run(name, func(t *testing.T) {
+			d, rec := open(t)
+			if d.main.rate != 48000 {
+				t.Fatalf("the device's rate is %d", d.main.rate)
+			}
+			m := media()
+			get, list := m.Get("getUserMedia"), m.Get("enumerateDevices")
+			t.Cleanup(func() { m.Set("getUserMedia", get); m.Set("enumerateDevices", list) })
+			js.Global().Call("eval", `navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException("none", "NotFoundError"))`)
+			plug := func(devices string) func() {
+				return func() {
+					js.Global().Call("eval", `navigator.mediaDevices.enumerateDevices = async () => `+devices+`
+						navigator.mediaDevices.dispatchEvent(new Event("devicechange"))`)
+				}
+			}
+			plug("[]")()
+			sleep(20 * time.Millisecond)
+			b := &devicetest.Bench{
+				Driver:     d,
+				Pass:       func(x time.Duration) { sleep(x + 5*time.Millisecond) },
+				Heard:      func() []float32 { return rec(d, 48000).get() },
+				Plug:       plug(`[{kind: "audioinput", deviceId: "mic", label: "Microphone"}]`),
+				Unplug:     plug("[]"),
+				Microphone: func() { m.Set("getUserMedia", get) },
+				Latency:    700 * time.Millisecond,
+			}
+			f(t, b)
+			d.Close()
+			if len(d.streams) != 0 {
+				t.Errorf("%d streams are left", len(d.streams))
+			}
+		})
+	})
+}
+
+// sine plays one, and returns the function that checks what was heard of it:
+// each sample follows the one before, whatever the browser did.
+func sine(t *testing.T, d *Driver, cfg device.Config) device.Stream {
+	t.Helper()
+	i, ch := 0, 0
+	cfg.Process = func(b []float32) {
+		for k := range b {
+			b[k] = float32(math.Sin(float64(i) * 2 * math.Pi * 440 / 48000))
+			if k%ch == ch-1 {
+				i++
+			}
+		}
+	}
+	s, err := d.OpenOutput(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ch = s.Format().Channels
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// smooth checks that heard has a sine without a click, for at least d.
+func smooth(t *testing.T, heard []float32, d time.Duration) {
+	t.Helper()
+	first, last := -1, -1
+	for i := 0; i < len(heard); i += 2 {
+		if heard[i] != 0 {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first < 0 || last-first < 2*int(d.Seconds()*48000) {
+		t.Fatalf("heard %d samples, from %d to %d, of %v", len(heard), first, last, d)
+	}
+	step := 2 * math.Pi * 440 / 48000
+	for i := first; i < last-2; i += 2 {
+		want := math.Sin(float64((i-first)/2+1) * step)
+		if e := math.Abs(float64(heard[i]) - want); e > 1e-4 {
+			t.Fatalf("the sample %d of %d is %v, not %v", (i-first)/2, (last-first)/2, heard[i], want)
+		}
+	}
+}
+
+func TestSeams(t *testing.T) {
+	d, rec := open(t)
+	s := sine(t, d, device.Config{})
+	sleep(1500 * time.Millisecond)
+	smooth(t, rec(d, 48000).get(), time.Second)
+	if st := s.Stats(); st.Underruns != 0 {
+		t.Errorf("%+v", st)
+	}
+}
+
+// A page that is busy for longer than a frame does not cut the sound.
+func TestBusy(t *testing.T) {
+	d, rec := open(t)
+	s := sine(t, d, device.Config{Cuts: true})
+	for range 4 {
+		sleep(200 * time.Millisecond)
+		for t := time.Now(); time.Since(t) < 350*time.Millisecond; {
+		}
+	}
+	smooth(t, rec(d, 48000).get(), 1500*time.Millisecond)
+	if st := s.Stats(); st.Underruns != 0 {
+		t.Errorf("%+v", st)
+	}
+	follows(t, s, d.main)
+}
+
+// begins waits until what is heard passes a frame, which a loaded computer may
+// take a while for.
+func begins(t *testing.T, s device.Stream, frame int64) {
+	t.Helper()
+	for start := time.Now(); time.Since(start) < 5*time.Second; sleep(10 * time.Millisecond) {
+		if at, _, ok := s.Position(); ok && at > frame {
+			return
+		}
+	}
+	t.Fatalf("it does not pass the frame %d in 5 s", frame)
+}
+
+// follows checks that the position goes on for a second at the pace of the
+// context, which on a loaded computer is not that of the clock, and returns it.
+func follows(t *testing.T, s device.Stream, g *graph) int64 {
+	t.Helper()
+	context := func() int64 { return int64(g.ctx.Get("currentTime").Float() * float64(g.rate)) }
+	from := context()
+	start, _, _ := s.Position()
+	sleep(time.Second)
+	at, _, _ := s.Position()
+	if passed := context() - from; at-start < passed-g.frames(60*time.Millisecond) || at-start > passed+g.frames(60*time.Millisecond) {
+		t.Errorf("while the context played %d frames it went from %d to %d", passed, start, at)
+	}
+	return at
+}
+
+func TestRates(t *testing.T) {
+	d, _ := open(t, 44100)
+	n := 0
+	s, err := d.OpenOutput(device.Config{Format: pcm.Format{Rate: 44100, Channels: 6}, Process: func(b []float32) { n += len(b) / 6 }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	begins(t, s, 0)
+	if at := follows(t, s, d.graphs[44100]); int64(n) < at {
+		t.Errorf("it is at %d, of %d given", at, n)
+	}
+}
+
+func TestGain(t *testing.T) {
+	d, rec := open(t)
+	s, err := d.OpenOutput(device.Config{Cuts: true, Process: func(b []float32) {
+		for i := range b {
+			b[i] = 1
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Start()
+	sleep(300 * time.Millisecond)
+	s.(device.Gainer).SetGain(0.25)
+	sleep(100 * time.Millisecond) // far less than what is given ahead
+	h := rec(d, 48000).get()
+	if v := h[len(h)-1]; v != 0.25 {
+		t.Errorf("it plays at %v", v)
+	}
+	for i := 2; i < len(h); i++ {
+		if e := h[i] - h[i-2]; e < -0.01 {
+			t.Fatalf("the volume steps from %v to %v", h[i-2], h[i])
+		}
+	}
+}
+
+// A context with nothing to play is suspended, and goes on for the next sound.
+func TestRest(t *testing.T) {
+	d, _ := open(t)
+	state := func() string { return d.main.ctx.Get("state").String() }
+	s := sine(t, d, device.Config{Cuts: true})
+	sleep(200 * time.Millisecond)
+	s.Stop()
+	if at := state(); at != "running" {
+		t.Errorf("just after the stop it is %s", at)
+	}
+	sleep(restTime + 300*time.Millisecond)
+	if at := state(); at != "suspended" {
+		t.Errorf("a while after the stop it is %s", at)
+	}
+	at, _, _ := s.Position()
+	s.Start()
+	begins(t, s, at+48*200)
+	if at := state(); at != "running" {
+		t.Errorf("started again it is %s", at)
+	}
+}
+
+func TestHidden(t *testing.T) {
+	d, rec := open(t)
+	s := sine(t, d, device.Config{Cuts: true})
+	low, err := d.OpenOutput(device.Config{Latency: 300 * time.Millisecond, Process: func([]float32) {}}) // silence
+	if err != nil {
+		t.Fatal(err)
+	}
+	low.Start()
+	sleep(200 * time.Millisecond)
+	global.Set("playing", true)
+	for !global.Get("document").Get("hidden").Bool() {
+		sleep(20 * time.Millisecond)
+	}
+	done := make(chan struct{})
+	time.AfterFunc(8*time.Second, func() { close(done) })
+	<-done
+	smooth(t, rec(d, 48000).get(), 7*time.Second)
+	if a, b := s.Stats(), low.Stats(); a.Underruns+b.Underruns != 0 {
+		t.Errorf("%+v and %+v", a, b)
+	}
+}
+
+func TestGesture(t *testing.T) {
+	d, rec := open(t)
+	if s := d.main.ctx.Get("state").String(); s != "suspended" {
+		t.Fatalf("the context is %s before anything the user does", s)
+	}
+	given := 0
+	s, err := d.OpenOutput(device.Config{Cuts: true, Process: func(b []float32) {
+		for i := range b {
+			given++
+			b[i] = float32(given)
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	sleep(200 * time.Millisecond)
+	if at, _, ok := s.Position(); ok || at != 0 || given != 0 {
+		t.Errorf("suspended, it is at %d, %v, of %d given", at, ok, given)
+	}
+	global.Get("console").Call("log", "waiting")
+	for start := time.Now(); given == 0; sleep(10 * time.Millisecond) {
+		if time.Since(start) > 10*time.Second {
+			t.Fatal("it does not play after a click")
+		}
+	}
+	sleep(500 * time.Millisecond)
+	if at, _, ok := s.Position(); !ok || at < 48*200 || at > 48*600 {
+		t.Errorf("half a second after the click it is at %d, %v", at, ok)
+	}
+	h := rec(d, 48000).get()
+	i := slices.IndexFunc(h, func(v float32) bool { return v != 0 })
+	if i < 0 || h[i] != 1 {
+		t.Error("the start was not heard")
+	}
+	if d.listening {
+		t.Error("it still listens to the user")
+	}
+}
+
+func TestRefused(t *testing.T) {
+	d, _ := open(t)
+	if s, err := d.OpenInput(device.Config{Process: func([]float32) {}}); s != nil || !errors.Is(err, device.ErrPermission) && !errors.Is(err, device.ErrNoDevice) {
+		t.Errorf("a capture without permission: %v, %v", s, err)
+	} else {
+		t.Log(err)
+	}
+	// A page over http.
+	global.Get("Object").Call("defineProperty", global.Get("navigator"), "mediaDevices", map[string]any{"value": js.Undefined(), "configurable": true})
+	global.Get("Object").Call("defineProperty", global, "isSecureContext", map[string]any{"value": false, "configurable": true})
+	if s, err := d.OpenInput(device.Config{Process: func([]float32) {}}); s != nil || err != device.ErrInsecure || !errors.Is(err, device.ErrNoDevice) {
+		t.Errorf("a capture on a page that is not secure: %v, %v", s, err)
+	}
+	if _, err := d.Devices(); err != nil {
+		t.Error(err)
+	}
+	// A browser without Web Audio.
+	global.Set("AudioContext", js.Undefined())
+	if d, err := Open("", ""); d != nil || !errors.Is(err, device.ErrNoDevice) {
+		t.Errorf("without an AudioContext: %v, %v", d, err)
+	}
+}
+
+// Chromium's microphone beeps once a second.
+func TestCapture(t *testing.T) {
+	d, _ := open(t)
+	beep := make(chan struct{})
+	var once sync.Once
+	var most float32
+	s, err := d.OpenInput(device.Config{Process: func(b []float32) {
+		for _, v := range b {
+			if most = max(most, v, -v); most > 0.1 {
+				once.Do(func() { close(beep) })
+			}
+		}
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-beep:
+	case <-time.After(5 * time.Second):
+		t.Fatalf("no beep in 5 s: the loudest sample is %v", most)
+	}
+	if most > 2 { // a little over 1 is the browser's resampling
+		t.Errorf("a sample is %v", most)
+	}
+	list, err := d.Devices()
+	if err != nil || len(list) < 2 || !list[1].Input || list[1].Name == "" || list[1].Name == "Microphone" {
+		t.Errorf("once it is allowed, the devices are %+v, %v", list, err)
+	}
+}

@@ -1,0 +1,492 @@
+package webaudio
+
+import (
+	"runtime"
+	"sync"
+	"syscall/js"
+	"time"
+	"unsafe"
+
+	"github.com/kuronosu/tela/internal/audio/device"
+	"github.com/kuronosu/tela/internal/audio/pcm"
+)
+
+const (
+	// cutAhead is how far ahead a stream that can be cut is given: nothing is
+	// late for it, since what was given is taken back.
+	cutAhead = 500 * time.Millisecond
+	// lowAhead is where a stream that asks for the lowest latency starts. It
+	// goes up, half as much again, each time the page was late.
+	lowAhead    = 80 * time.Millisecond
+	lowAheadMax = cutAhead
+	// minAhead and maxAhead bound what a stream may ask for.
+	minAhead = 40 * time.Millisecond
+	maxAhead = 2 * time.Second
+	// maxBlock is the most that a node plays.
+	maxBlock = 50 * time.Millisecond
+	// rampTime is that of a change of volume.
+	rampTime = 0.01
+)
+
+// block is some frames of a stream, and where the context plays them.
+type block struct {
+	frame, n int64 // of the stream
+	at       int64 // of the context
+	samples  []float32
+	node     js.Value // undefined for one that waits for the next Start
+}
+
+func (b *block) end() int64 { return b.at + b.n }
+
+// output is a stream that plays. ctl serializes Start, Stop, Flush and Close,
+// and mu guards the state, for moments only.
+type output struct {
+	g      *graph
+	cfg    device.Config
+	format pcm.Format
+	gain   js.Value
+	ended  js.Func
+	size   int64     // of a call of Process
+	planar []float32 // one channel after another, to give the browser
+
+	ctl    sync.Mutex
+	stop   chan struct{} // ends the worker; nil while there is none
+	done   chan struct{} // closed by the worker at its end
+	closed bool
+
+	wake chan struct{}
+
+	mu      sync.Mutex
+	running bool
+	ahead   int64
+	given   int64 // the frames of Process, the dropped ones included
+	gen     int   // changes when what a Process under way gives is dropped
+	next    int64 // the frame of the context after the last block
+	// blocks are those not heard to their end. Those of a stopped stream from
+	// split on wait for the next Start, and split is their place in the
+	// context.
+	blocks []block
+	split  int64
+	told   int64 // the highest position
+	known  bool
+	primed bool // a lack of samples is an underrun
+	cut    func(frame int64)
+	stats  device.Stats
+	spare  [][]float32
+}
+
+func newOutput(g *graph, cfg device.Config, f pcm.Format) *output {
+	ahead := cfg.Latency
+	switch {
+	case ahead > 0:
+		ahead = min(max(ahead, minAhead), maxAhead)
+	case cfg.Cuts:
+		ahead = cutAhead
+	default:
+		ahead = lowAhead
+	}
+	s := &output{g: g, cfg: cfg, format: f, wake: make(chan struct{}, 1), ahead: f.Frames(ahead)}
+	s.size = max(min(f.Frames(maxBlock), s.ahead/5), 1)
+	s.planar = make([]float32, s.size*int64(places(f.Channels)))
+	s.gain = g.ctx.Call("createGain")
+	s.gain.Call("connect", g.destination())
+	s.ended = js.FuncOf(func(js.Value, []js.Value) any { s.signal(); return nil })
+	return s
+}
+
+// tap replaces the speakers of a context in a test.
+var tap func(ctx js.Value) js.Value
+
+func (g *graph) destination() js.Value {
+	if tap != nil {
+		return tap(g.ctx)
+	}
+	return g.ctx.Get("destination")
+}
+
+// signal wakes the worker, if there is one.
+func (s *output) signal() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *output) moved() { s.signal() }
+
+// ---- The worker ----
+
+// work gives the context samples while the stream runs, until it has them
+// ahead. The end of a node wakes it.
+func (s *output) work(stop, done chan struct{}) {
+	defer close(done)
+	buf := make([]float32, s.size*int64(s.format.Channels))
+	for {
+		select {
+		case <-stop:
+			return
+		default:
+		}
+		s.mu.Lock()
+		cut := s.cut
+		s.cut = nil
+		s.mu.Unlock()
+		if cut != nil {
+			s.mu.Lock()
+			from := s.takeBack()
+			s.mu.Unlock()
+			cut(from)
+		}
+		if gen, ok := s.wants(); ok {
+			clear(buf)
+			s.cfg.Process(buf)
+			s.play(buf, gen)
+			runtime.Gosched() // what decodes the next ones is on this thread too
+			continue
+		}
+		select {
+		case <-stop:
+			return
+		case <-s.wake:
+		}
+	}
+}
+
+// wants reports whether the context should have more samples.
+func (s *output) wants() (gen int, ok bool) {
+	if !s.g.running() {
+		return 0, false // its clock stands still
+	}
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prune(now)
+	_, drawn := s.g.at(now)
+	return s.gen, s.next-drawn < s.ahead
+}
+
+// play gives the context the samples of a call of Process, unless they were
+// dropped meanwhile.
+func (s *output) play(samples []float32, gen int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	frame := s.given
+	s.given += s.size
+	if gen != s.gen {
+		return
+	}
+	var keep []float32
+	if n := len(s.spare); n > 0 {
+		keep, s.spare = s.spare[n-1], s.spare[:n-1]
+	}
+	s.schedule(block{frame: frame, n: s.size, samples: append(keep[:0], samples...)})
+}
+
+// schedule plays a block after the last one, or as soon as it can if that is
+// over: the page was late. mu is held.
+func (s *output) schedule(b block) {
+	now := time.Now()
+	if _, drawn := s.g.at(now); s.next < drawn+s.g.frames(late) {
+		if s.primed {
+			s.stats.Underruns++
+			if s.cfg.Latency <= 0 {
+				s.ahead = min(s.ahead*3/2, max(s.ahead, s.format.Frames(lowAheadMax)))
+			}
+		}
+		s.next = s.g.free(now)
+	}
+	s.primed = true
+	b.at = s.next
+	s.next += b.n
+	b.node = s.node(b)
+	s.blocks = append(s.blocks, b)
+}
+
+// node makes and starts the node of a block. mu is held.
+func (s *output) node(b block) js.Value {
+	ch := places(s.format.Channels)
+	planar := s.planar[:b.n*int64(ch)]
+	spread(planar, b.samples, s.format.Channels)
+	bytes := global.Get("Uint8Array").New(len(planar) * 4)
+	js.CopyBytesToJS(bytes, unsafe.Slice((*byte)(unsafe.Pointer(&planar[0])), len(planar)*4))
+	buffer := s.g.ctx.Call("createBuffer", ch, b.n, s.g.rate)
+	for c := range ch {
+		buffer.Call("copyToChannel", global.Get("Float32Array").New(bytes.Get("buffer"), int64(c)*b.n*4, b.n), c)
+	}
+	n := s.g.ctx.Call("createBufferSource")
+	n.Set("buffer", buffer)
+	n.Set("onended", s.ended)
+	n.Call("connect", s.gain)
+	n.Call("start", s.seconds(b.at))
+	return n
+}
+
+func (s *output) seconds(frame int64) float64 { return float64(frame) / float64(s.g.rate) }
+
+// takeBack takes from the context the frames it has not drawn, and returns the
+// first of them, or the next to give. mu is held.
+func (s *output) takeBack() int64 {
+	kept := s.breakAt(max(s.g.free(time.Now()), 0))
+	from := s.given
+	if len(kept) > 0 {
+		from = kept[0].frame
+	}
+	s.drop(kept)
+	return from
+}
+
+// breakAt ends what plays before the frame at of the context, and returns the
+// rest, silenced. mu is held.
+func (s *output) breakAt(at int64) (rest []block) {
+	for i := range s.blocks {
+		b := &s.blocks[i]
+		if b.end() <= at {
+			continue
+		}
+		if b.at >= at {
+			rest = append(rest, s.blocks[i:]...)
+			for j := range s.blocks[i:] {
+				s.silence(s.blocks[i+j].node)
+			}
+			clear(s.blocks[i:])
+			s.blocks = s.blocks[:i]
+			break
+		}
+		// Its end is heard before what comes next.
+		b.node.Call("stop", s.seconds(at))
+		n := at - b.at
+		cut := n * int64(s.format.Channels)
+		rest = append(rest, block{frame: b.frame + n, n: b.n - n, samples: append([]float32(nil), b.samples[cut:]...)})
+		b.n = n
+	}
+	s.next = at
+	if n := len(s.blocks); n > 0 {
+		s.next = min(at, s.blocks[n-1].end())
+	}
+	for i := range rest {
+		rest[i].node = js.Value{}
+	}
+	return rest
+}
+
+// silence takes a node that was not heard out of the context.
+func (s *output) silence(n js.Value) {
+	if n.IsUndefined() {
+		return
+	}
+	n.Set("onended", nil)
+	_ = try(func() { n.Call("stop") })
+	n.Call("disconnect")
+}
+
+// drop reuses the room of blocks nobody will hear. mu is held.
+func (s *output) drop(blocks []block) {
+	for _, b := range blocks {
+		if int64(cap(b.samples)) >= s.size*int64(s.format.Channels) && len(s.spare) < 32 {
+			s.spare = append(s.spare, b.samples)
+		}
+	}
+}
+
+// prune forgets the blocks that were heard, and finds the position. mu is
+// held.
+func (s *output) prune(now time.Time) {
+	if !s.running {
+		return
+	}
+	heard, _ := s.g.at(now)
+	n := 0
+	for i := range s.blocks {
+		b := &s.blocks[i]
+		if heard < b.at {
+			break
+		}
+		s.known = true
+		s.told = max(s.told, b.frame+min(heard-b.at, b.n))
+		if heard >= b.end() {
+			n = i + 1
+		}
+	}
+	if n > 0 {
+		s.drop(s.blocks[:n])
+		s.blocks = append(s.blocks[:0], s.blocks[n:]...)
+	}
+}
+
+// ---- device.Stream ----
+
+// Format implements device.Stream.
+func (s *output) Format() pcm.Format { return s.format }
+
+// Start implements device.Stream.
+func (s *output) Start() error {
+	s.ctl.Lock()
+	defer s.ctl.Unlock()
+	if s.closed {
+		return device.ErrClosed
+	}
+	if s.stop != nil {
+		return nil
+	}
+	s.g.join(s)
+	s.mu.Lock()
+	s.running, s.primed = true, false
+	// What was kept is heard after what was, which moves with it: so the
+	// position goes on from where it stood.
+	free := s.g.free(time.Now())
+	kept := s.blocks
+	s.blocks, s.next = nil, free
+	for _, b := range kept {
+		if !b.node.IsUndefined() {
+			b.at += free - s.split
+			s.blocks = append(s.blocks, b)
+		}
+	}
+	for _, b := range kept {
+		if b.node.IsUndefined() {
+			s.schedule(b)
+		}
+	}
+	s.mu.Unlock()
+	s.stop, s.done = make(chan struct{}), make(chan struct{})
+	go s.work(s.stop, s.done)
+	return nil
+}
+
+// Stop implements device.Stream.
+func (s *output) Stop() error {
+	s.ctl.Lock()
+	defer s.ctl.Unlock()
+	if s.closed {
+		return device.ErrClosed
+	}
+	s.halt()
+	return nil
+}
+
+// halt stops the stream, keeping what was not heard, and waits for the
+// worker. ctl is held.
+func (s *output) halt() {
+	if s.stop == nil {
+		return
+	}
+	close(s.stop)
+	s.signal()
+	<-s.done
+	s.stop, s.done = nil, nil
+	s.mu.Lock()
+	now := time.Now()
+	s.prune(now)
+	s.running, s.primed, s.cut = false, false, nil
+	s.split = s.g.free(now)
+	s.blocks = append(s.blocks, s.breakAt(s.split)...)
+	s.split = s.next
+	s.mu.Unlock()
+	s.g.leave(s)
+}
+
+// Flush implements device.Stream.
+func (s *output) Flush() error {
+	s.ctl.Lock()
+	defer s.ctl.Unlock()
+	if s.closed {
+		return device.ErrClosed
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.gen++
+	if s.running {
+		s.takeBack()
+		s.primed = false
+		s.signal()
+		return nil
+	}
+	for i := range s.blocks {
+		if s.blocks[i].node.IsUndefined() {
+			s.drop(s.blocks[i:])
+			clear(s.blocks[i:])
+			s.blocks = s.blocks[:i]
+			break
+		}
+	}
+	return nil
+}
+
+// Cut implements device.Cutter. The worker does it, between two calls of
+// Process.
+func (s *output) Cut(change func(frame int64)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running {
+		s.cut = change
+		s.signal()
+	}
+}
+
+// SetGain implements device.Gainer.
+func (s *output) SetGain(v float32) {
+	p := s.gain.Get("gain")
+	now := s.g.ctx.Get("currentTime").Float()
+	s.mu.Lock()
+	running := s.running
+	s.mu.Unlock()
+	if !running {
+		p.Call("cancelScheduledValues", 0)
+		p.Call("setValueAtTime", v, now)
+		return
+	}
+	if p.Get("cancelAndHoldAtTime").Type() == js.TypeFunction {
+		p.Call("cancelAndHoldAtTime", now)
+	} else { // Firefox
+		old := p.Get("value").Float()
+		p.Call("cancelScheduledValues", now)
+		p.Call("setValueAtTime", old, now)
+	}
+	p.Call("linearRampToValueAtTime", v, now+rampTime)
+}
+
+// Position implements device.Stream.
+func (s *output) Position() (int64, time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	s.prune(now)
+	return s.told, now, s.known
+}
+
+// Latency implements device.Stream.
+func (s *output) Latency() time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	heard, drawn := s.g.at(time.Now())
+	return s.format.Duration(s.ahead + drawn - heard)
+}
+
+// Stats implements device.Stream.
+func (s *output) Stats() device.Stats {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stats
+}
+
+// Close implements device.Stream.
+func (s *output) Close() error {
+	s.ctl.Lock()
+	defer s.ctl.Unlock()
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	s.halt()
+	s.mu.Lock()
+	for i := range s.blocks {
+		s.silence(s.blocks[i].node)
+	}
+	s.blocks, s.spare = nil, nil
+	s.mu.Unlock()
+	s.gain.Call("disconnect")
+	// The events of the nodes that were heard may be on their way.
+	time.AfterFunc(time.Second, s.ended.Release)
+	s.g.d.forget(s)
+	return nil
+}

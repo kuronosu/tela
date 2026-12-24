@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -835,5 +836,47 @@ func TestFromManyGoroutines(t *testing.T) {
 			t.Errorf("%d samples were heard of %d", loud, n)
 		}
 		r.end()
+	}
+}
+
+// gainDriver is a driver whose outputs have a volume of their own.
+type gainDriver struct {
+	*device.Fake
+	gain atomic.Value
+}
+
+type gainStream struct {
+	device.Stream
+	d *gainDriver
+}
+
+func (d *gainDriver) OpenOutput(cfg device.Config) (device.Stream, error) {
+	s, err := d.Fake.OpenOutput(cfg)
+	if err != nil {
+		return nil, err
+	}
+	return gainStream{s, d}, nil
+}
+
+func (s gainStream) SetGain(v float32)       { s.d.gain.Store(v) }
+func (s gainStream) Cut(f func(frame int64)) { s.Stream.(device.Cutter).Cut(f) }
+
+// The volume of an output that has one is not in its samples too.
+func TestGainer(t *testing.T) {
+	d := &gainDriver{}
+	r := newRig(t, Bytes(sound(t, 2*rigRate, func(int) float64 { return 0.5 })), []PlayerOption{InitialVolume(0.5)}, func(f *device.Fake) device.Driver { d.Fake = f; return d })
+	r.p.Play()
+	r.pass(300 * time.Millisecond)
+	if v := d.gain.Load(); v != float32(0.5) {
+		t.Errorf("the output starts at %v", v)
+	}
+	r.p.SetMuted(true)
+	r.pass(300 * time.Millisecond)
+	if v := d.gain.Load(); v != float32(0) {
+		t.Errorf("muted, the output is at %v", v)
+	}
+	heard := d.Opened()[0].Heard()
+	if peak := slices.Max(heard); peak < 0.4 {
+		t.Errorf("the samples have the volume: their peak is %v", peak)
 	}
 }

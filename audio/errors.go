@@ -2,6 +2,7 @@ package audio
 
 import (
 	"errors"
+	"runtime"
 
 	"github.com/kuronosu/tela/internal/audio/device"
 	"github.com/kuronosu/tela/internal/audio/pcm"
@@ -35,8 +36,12 @@ func refine(err error, input bool) error {
 	switch {
 	case err == nil, errors.Is(err, ErrClosed):
 		return err
+	case errors.Is(err, ErrPermission) && runtime.GOOS == "js":
+		return advice{err, "allow the microphone in the browser's settings of this site, and open it again"}
 	case errors.Is(err, ErrPermission):
 		return advice{err, "allow it in the system's privacy settings, and open it again"}
+	case errors.Is(err, device.ErrInsecure):
+		return advice{err, "serve the page over https, or open it on this computer as localhost"}
 	case errors.Is(err, ErrNoDevice) && input:
 		return advice{err, "connect a microphone, or choose another of audio.Devices, and open it again"}
 	case errors.Is(err, ErrNoDevice):

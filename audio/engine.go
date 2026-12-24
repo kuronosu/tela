@@ -97,7 +97,8 @@ type track struct {
 
 	// The stream. Only steer calls its methods, but for Position.
 	out     device.Stream
-	devOut  bool // out is the driver's, which it acquired
+	devOut  bool          // out is the driver's, which it acquired
+	gainer  device.Gainer // out, if the volume is its own
 	outConf outConf
 	shape   pcm.Format // of out
 	opens   int        // how many were opened
@@ -221,6 +222,17 @@ func (t *track) setVolume(v float32) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.volume = v
+	if t.gainer != nil {
+		t.gainer.SetGain(v)
+	}
+}
+
+// level is the volume that process applies. t.mu is held.
+func (t *track) level() float32 {
+	if t.gainer != nil {
+		return 1
+	}
+	return t.volume
 }
 
 func (t *track) setLoop(loop bool) {
@@ -719,6 +731,9 @@ func (t *track) open() error {
 	defer t.mu.Unlock()
 	t.out, t.devOut, t.outConf, t.shape = out, acquired, asked, f
 	t.given, t.ticks, t.tail, t.cutting, t.byGiven = 0, 0, nil, false, false
+	if t.gainer, _ = out.(device.Gainer); t.gainer != nil {
+		t.gainer.SetGain(t.volume)
+	}
 	t.contentAt = math.MaxInt64
 	t.past = make([]float32, f.Frames(t.pastTime())*int64(f.Channels))
 	for i := range t.tails {
@@ -768,7 +783,7 @@ func (t *track) shut() {
 			t.stay(0)
 		}
 	}
-	t.out, t.outErr, t.running, t.on, t.cutting = nil, nil, false, false, false
+	t.out, t.gainer, t.outErr, t.running, t.on, t.cutting = nil, nil, nil, false, false, false
 	t.cuts++
 }
 
@@ -890,7 +905,7 @@ func (t *track) begin(after int64) {
 	t.contentAt, t.contentEnd, t.contentFrom = t.given+after, math.MaxInt64, r.rd
 	t.on, t.running = true, true
 	t.cuts++
-	t.gain = t.volume
+	t.gain = t.level()
 	t.fade = 0
 	if t.hold == 0 {
 		t.fade = 1 // the sound starts as it does
@@ -1000,15 +1015,16 @@ func (t *track) amplify(s []float32) {
 	ch := t.shape.Channels
 	gainStep := 1 / float32(t.shape.Frames(gainTime))
 	fadeStep := 1 / float32(len(t.tails[0])/ch+1)
-	for len(s) > 0 && (t.gain != t.volume || t.fade != 1) {
+	level := t.level()
+	for len(s) > 0 && (t.gain != level || t.fade != 1) {
 		t.fade = min(t.fade+fadeStep, 1)
-		switch d := t.volume - t.gain; {
+		switch d := level - t.gain; {
 		case d > gainStep:
 			t.gain += gainStep
 		case d < -gainStep:
 			t.gain -= gainStep
 		default:
-			t.gain = t.volume
+			t.gain = level
 		}
 		for c := range ch {
 			s[c] *= t.gain * t.fade

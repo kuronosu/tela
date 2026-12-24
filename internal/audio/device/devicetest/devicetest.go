@@ -27,6 +27,9 @@ type Bench struct {
 	Plug, Unplug func()
 	// Microphone adds one.
 	Microphone func()
+	// Latency is the most that an output for cuts tells when it asks for none:
+	// 300 ms if it is 0.
+	Latency time.Duration
 }
 
 const ms = time.Millisecond
@@ -254,7 +257,11 @@ var contract = []struct {
 		if st := s.Stats(); st != (device.Stats{}) {
 			t.Errorf("stats %+v", st)
 		}
-		if l := s.Latency(); l <= 0 || l > 300*ms {
+		most := b.Latency
+		if most == 0 {
+			most = 300 * ms
+		}
+		if l := s.Latency(); l <= 0 || l > most {
 			t.Errorf("latency %v", l)
 		}
 	}},
