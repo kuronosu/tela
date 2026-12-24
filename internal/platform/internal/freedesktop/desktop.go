@@ -122,6 +122,7 @@ type Desktop struct {
 	awake          *awake        // KeepAwake (inhibit.go), nil while it is off
 	inhibitRetry   time.Duration // the constant, but in tests
 	network        networkState
+	unsaved        unsavedState // unsaved.go
 
 	// mu guards what godbus goroutines touch too.
 	mu       sync.Mutex

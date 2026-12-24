@@ -344,7 +344,7 @@ func UseCloseRequest(f func(CloseRequestEvent)) { core.UseCloseRequest(f) }
 //	    }
 //	})
 //
-// It is for a browser, where nobody waits for the app: [UseCloseRequest] runs
+// A browser needs it, where nobody waits for the app: [UseCloseRequest] runs
 // for the windows that Tela draws, not when the user closes the tab, reloads
 // it or goes to another page. The browser asks then, in its own words and only
 // if the user did something in the page, whether to leave. An app that says so
@@ -352,8 +352,12 @@ func UseCloseRequest(f func(CloseRequestEvent)) { core.UseCloseRequest(f) }
 // the user comes back with the Back button. Going to another page of the app,
 // and a reload of tela dev, do not ask.
 //
-// Elsewhere it does nothing: the app asks in UseCloseRequest. Tests read it
-// with telatest's App.UnsavedChanges.
+// On Linux it asks the session, through the desktop portal, not to log out
+// while a window of the app has unsaved changes: GNOME then names the app and
+// lets the user choose, and desktops that hold no logout (Hyprland, sway) go on
+// without a word. Closing the window does not ask by itself there: the app asks,
+// in UseCloseRequest. On Windows and macOS it does nothing yet. Tests read it with
+// telatest's App.UnsavedChanges.
 func UseUnsavedChanges(unsaved bool) { core.UseUnsavedChanges(unsaved) }
 
 // UseQuitRequest calls f each time the user or the OS asks the app to

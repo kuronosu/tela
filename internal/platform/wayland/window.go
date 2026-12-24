@@ -131,6 +131,9 @@ type Window struct {
 
 	// dmabuf is the window's side of presenting dmabufs (dmabuf.go).
 	dmabuf dmabufState
+
+	// saved ends its unsaved changes, nil while it has none (unsaved.go).
+	saved func()
 }
 
 var _ platform.Window = (*Window)(nil)
@@ -741,6 +744,9 @@ func (w *Window) Close() {
 	b := w.b
 	w.closeChildren()
 	b.loop.Remove(w) // marks it closed and drops its queued events
+	if w.saved != nil {
+		w.saved()
+	}
 	if w.acc != nil {
 		w.acc.Close()
 	}

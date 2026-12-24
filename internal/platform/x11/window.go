@@ -50,6 +50,8 @@ type Window struct {
 
 	b  *Backend
 	id xproto.Window
+	// saved ends its unsaved changes, nil while it has none (unsaved.go).
+	saved func()
 	// depth is the window's depth: the root visual's, or 32 for the ARGB
 	// visual of a transparent window, whose input mask is input and
 	// which has argb (transparent.go).
@@ -341,6 +343,9 @@ func (w *Window) Close() {
 	b.endSessions(w)
 	b.imeWindowClosed(w)
 	b.loop.Remove(w) // marks it closed and drops its queued events
+	if w.saved != nil {
+		w.saved()
+	}
 	if w.acc != nil {
 		w.acc.Close()
 	}

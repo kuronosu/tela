@@ -312,3 +312,41 @@ func TestKeepAwakeServiceGone(t *testing.T) {
 		t.Error(*failed)
 	}
 }
+
+// TestUnsaved: a logout is held while a window has unsaved changes.
+func TestUnsaved(t *testing.T) {
+	addr := privateBus(t)
+	p, s := startInhibit(t, addr), startScreenSaver(t, addr)
+	h := newHarness(t, addr)
+	one, two := &struct{ platform.Window }{}, &struct{ platform.Window }{}
+	h.d.SetUnsaved(one, false)
+	h.d.SetUnsaved(one, true)
+	h.d.SetUnsaved(two, true)
+	h.d.SetUnsaved(two, true)
+	p.holds(t, "the logout", inhibitLogout)
+	h.d.SetUnsaved(one, false)
+	time.Sleep(30 * time.Millisecond)
+	p.holds(t, "the logout for the other window", inhibitLogout)
+	p.set(func() {
+		if len(p.asked) != 1 || p.reasons[0] != "There are unsaved changes" {
+			t.Errorf("asked %v, %q", p.asked, p.reasons)
+		}
+	})
+	h.d.SetUnsaved(two, false)
+	p.holds(t, "the release")
+
+	// A desktop that holds none: the screen saver has nothing to do with it,
+	// and the next change asks again.
+	p.set(func() { p.refuse = inhibitLogout })
+	h.d.SetUnsaved(one, true)
+	h.pump("the refusal", func() bool { return h.d.unsaved.end == nil })
+	s.holds(t, "nothing at the screen saver")
+	h.d.SetUnsaved(one, false)
+	p.set(func() { p.refuse = 0 })
+	h.d.SetUnsaved(one, true)
+	p.holds(t, "the logout again", inhibitLogout)
+	h.d.Close()
+	p.holds(t, "the end with the app")
+	h.d.SetUnsaved(one, false)
+	h.d.SetUnsaved(one, true)
+}
