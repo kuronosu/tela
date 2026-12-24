@@ -5,10 +5,9 @@ import (
 	"strconv"
 
 	"github.com/kuronosu/tela"
-	"github.com/kuronosu/tela/kit"
 )
 
-// Prefs is the whole form: comparable, so prefs != saved means "unsaved".
+// Prefs is the whole form: comparable, so edited != saved means "unsaved".
 type Prefs struct {
 	// General
 	Library, Import string
@@ -31,8 +30,6 @@ type Prefs struct {
 	// Account
 	Name, Email string
 }
-
-var safelight = tela.Hex("#c0281c")
 
 var defaults = Prefs{
 	Library: "/home/ana/Pictures/Darkroom Library", Import: "copy", SkipDuplicates: true, Language: "en",
@@ -65,8 +62,7 @@ func customError(p Prefs) string {
 
 func (p Prefs) valid() bool { return emailError(p.Email) == "" && customError(p) == "" }
 
-// changed reports whether the fields of a section differ from base's: the
-// sidebar marks the sections that have unsaved changes.
+// changed reports whether the fields of a section differ from base's.
 func (p Prefs) changed(section string, base Prefs) bool {
 	q := base
 	switch section {
@@ -83,66 +79,4 @@ func (p Prefs) changed(section string, base Prefs) bool {
 		q.Name, q.Email = p.Name, p.Email
 	}
 	return q != base
-}
-
-func scenario(name string) Prefs {
-	p := defaults
-	switch name {
-	case "Unsaved":
-		p.Look = "trix"
-		p.Sharpen = 72
-		p.Noise = 40
-		p.Straighten = true
-	case "Invalid":
-		p.Email = "ana.ruiz@darkroom"
-	}
-	return p
-}
-
-// densityGap is the space between the blocks of a section for each density.
-var densityGap = map[string]string{"compact": "gap-4", "default": "gap-6", "comfortable": "gap-8"}
-
-var accents = []struct {
-	Key, Label string
-	Color      tela.Color
-}{
-	{"safelight", "Safelight", safelight},
-	{"amber", "Amber", tela.Hex("#b7650f")},
-	{"sepia", "Sepia", tela.Hex("#8a5a3c")},
-	{"cyanotype", "Cyanotype", tela.Hex("#1f6f9c")},
-	{"silver", "Silver", tela.Hex("#5b6470")},
-}
-
-func accentKey(c tela.Color) string {
-	for _, a := range accents {
-		if a.Color == c {
-			return a.Key
-		}
-	}
-	return ""
-}
-
-// makeTheme is the kit theme tinted like a darkroom: warm neutrals, one accent.
-func makeTheme(accent tela.Color) tela.Theme {
-	t := kit.Theme()
-	set := func(k, l, d string) { t.Colors[k] = tela.SchemeColor{Light: tela.Hex(l), Dark: tela.Hex(d)} }
-	set("background", "#f4f0ea", "#141110")
-	set("foreground", "#1f1a17", "#ece6df")
-	set("card", "#fbf9f5", "#1c1816")
-	set("card-foreground", "#1f1a17", "#ece6df")
-	set("popover", "#fbf9f5", "#201b19")
-	set("popover-foreground", "#1f1a17", "#ece6df")
-	set("secondary", "#e9e3da", "#2a2421")
-	set("secondary-foreground", "#1f1a17", "#ece6df")
-	set("muted", "#ebe5dc", "#241f1c")
-	set("muted-foreground", "#6f655c", "#a0948a")
-	set("accent", "#e6dfd4", "#2e2723")
-	set("accent-foreground", "#1f1a17", "#ece6df")
-	set("border", "#ddd5c9", "#332c28")
-	set("input", "#d3cabc", "#40372f")
-	set("destructive", "#b42318", "#f0645a")
-	set("primary-foreground", "#ffffff", "#ffffff")
-	t.Colors["primary"] = tela.SchemeColor{Light: accent, Dark: accent}
-	t.Colors["ring"] = tela.SchemeColor{Light: accent, Dark: accent}
-	return t
 }

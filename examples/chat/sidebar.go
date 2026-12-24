@@ -13,19 +13,6 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// accent colors the small texts that stand out (a time with unread messages,
-// the tick of a read message, "typing…"): the primary violet, a shade lighter
-// on the dark background, where the primary of the bubbles is too dim for
-// small text.
-const accent = "text-violet-600 dark:text-violet-400"
-
-// statusDot is the color of the presence dot per status.
-var statusDot = map[Status]string{
-	Online:  "bg-emerald-500",
-	Away:    "bg-amber-400",
-	Offline: "bg-muted-foreground/40",
-}
-
 // Face is a person's avatar with the dot of their presence on its corner.
 type Face struct {
 	Person Person

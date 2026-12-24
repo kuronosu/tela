@@ -86,8 +86,8 @@ func TestNoDevMessages(t *testing.T) {
 	for _, p := range pages {
 		a.Click(section(p.Label))
 	}
-	// Account and General put different inputs in the same place: the
-	// field keeps its ID while one input replaces the other.
+	// Two sections with fields, back and forth: one replaces the other with
+	// no duplicate ID.
 	a.Click(section("General"))
 	a.Click(section("Account"))
 	a.Click(section("General"))

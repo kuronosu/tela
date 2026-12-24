@@ -194,8 +194,8 @@ func reduce(s Store, a Action) Store {
 
 // Item is one row of a message list: a day separator (Day is set) or a
 // message with its place in a group of consecutive messages from the same
-// side. It is a component, comparable like everything else here, so
-// appending a message builds only the new row and the one before it.
+// side. It is comparable like everything else here, so appending a message
+// builds only the new row and the one before it.
 type Item struct {
 	Key string
 	Day string

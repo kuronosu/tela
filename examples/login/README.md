@@ -29,7 +29,13 @@ the fields (`submit: true` presses Enter) and `wait` for the answer.
 
 ## What it teaches
 
-The page is in `main.go`, the pieces in `parts.go`, the rules in `model.go`.
+| Files | What is in them |
+|---|---|
+| `model.go` | The values, the rules and the fake server |
+| `state.go` | `card`: which form, where its request is, and `Send`, `Restart`, `SwitchTo` |
+| `page.go`, `forms.go` | The screen and its two forms |
+| `fields.go`, `results.go`, `panel.go`, `parts.go` | Controls, confirmation, brand panel and small pieces |
+| `main.go` | `App` and the previews |
 
 - **A form that checks itself.** `kit.UseForm` has the values and the rules
   (`CheckSignIn`, `CheckCreate`): Enter and the submit button land in its

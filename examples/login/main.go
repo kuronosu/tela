@@ -8,23 +8,32 @@
 // me", a "Forgot password?" link, a Sign in button and three other ways in
 // under "Or continue with". Submitting, with the button or with Enter in a
 // field, checks the form: the Field errors show under the controls that need
-// attention, and the first one takes the focus. A valid form starts a fake request: the button turns into a
-// disabled "Signing in…" with a spinner, and 1.5 seconds later the sign-in
-// is rejected, with an alert above the form, or accepted, with a welcome.
+// attention, and the first one takes the focus. A valid form starts a fake
+// request: the button turns into a disabled "Signing in…" with a spinner, and
+// 1.5 seconds later the sign-in is rejected, with an alert above the form, or
+// accepted, with a welcome.
 // The password the fake server knows is "weave-2026".
 //
 // Create account: a display name, an e-mail, a password with a strength
 // meter, a bio that grows with its text and counts its characters, and the
-// terms. The same fake request ends in a confirmation. The bio is a tela.Value
-// of its own that its field binds whole: typing in it builds nothing, and its
-// counter, an h.TextFn that reads the same Value, repaints.
+// terms. The same fake request ends in a confirmation. Typing in the bio
+// builds nothing: only its counter repaints.
 //
 // The request is tela.UseTimeout: it is on the frame clock, with no
 // goroutine, so a test moves it with App.Advance. What the forms edit is one
-// Values in a kit.UseForm, with the rules of the form on the card (model.go).
-// It knows when an error shows: once its field was left, or the form sent. Each
-// field of the screen takes its field of the form, for its value and its error,
-// and typing builds that field and not the page.
+// Values in a kit.UseForm, with the rules of the form on the card. It knows
+// when an error shows: once its field was left, or the form sent. Each field of
+// the screen takes its field of the form, for its value and its error, and
+// typing builds that field and not the page.
+//
+// Where things are:
+//
+//   - The values, the rules and the fake server, which know nothing of the
+//     screen: model.go.
+//   - The state of the card and what can be done with it: state.go.
+//   - The views: page.go (the screen), forms.go (the two forms), fields.go
+//     (their controls), results.go (what a form ends in), panel.go (the brand
+//     side) and parts.go (the small pieces).
 //
 // `tela snapshot ./examples/login` renders it without a window; pick a
 // state with --preview ("1 Sign in", "2 Invalid", "3 Wrong password",
@@ -34,134 +43,9 @@
 package main
 
 import (
-	"time"
-
 	"github.com/kuronosu/tela"
-	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 )
-
-// Page is the whole screen, with its state. Its fields seed that state, so
-// a preview can start it in any state; the zero Page is the real app: an
-// empty Sign in form.
-type Page struct {
-	Initial Values
-	// Mode is the form on the card.
-	Mode Mode
-	// ShowPassword reveals the password.
-	ShowPassword bool
-	// Submitted means the user tried to send the form, so the errors show.
-	Submitted bool
-	// Status is where the request of the mode is.
-	Status Status
-}
-
-func (p Page) Build() tela.Node {
-	mode, setMode := tela.UseState(p.Mode)
-	show, setShow := tela.UseState(p.ShowPassword)
-	status, setStatus := tela.UseState(p.Status)
-
-	// The bio is a Value that this build does not read: see the file comment.
-	bio := tela.UseValue(p.Initial.Bio)
-
-	check := (*Values).CheckSignIn
-	if mode == CreateAccount {
-		check = (*Values).CheckCreate
-	}
-	form := kit.UseForm(p.Initial, check)
-	tela.UseEffectDo(func() {
-		if p.Submitted {
-			form.Validate()
-		}
-	}, tela.Once)
-	loading := status == Loading
-
-	// The fake request: while Loading, answer after signInDelay. A delay of
-	// 0 cancels the timeout, and a change of delay restarts it, so each
-	// attempt gets its own; the function is the latest build's, so it judges
-	// what is typed at that moment.
-	delay := time.Duration(0)
-	if loading {
-		delay = signInDelay
-	}
-	tela.UseTimeout(delay, func() {
-		switch {
-		case mode == CreateAccount:
-			setStatus.Set(Created)
-		case form.Latest().Accepts():
-			setStatus.Set(SignedIn)
-		default:
-			setStatus.Set(Failed)
-		}
-	})
-
-	// restart empties the password and what the user was told; the rest stays.
-	restart := func() {
-		v := form.Latest()
-		v.Password = ""
-		form.Reset(v)
-		setStatus.Set(Idle)
-	}
-	send := func(Values) {
-		if !loading {
-			setStatus.Set(Loading)
-		}
-	}
-	switchTo := func(m Mode) func() {
-		return func() {
-			setMode.Set(m)
-			restart()
-		}
-	}
-
-	// Create account is the taller form: a tighter column keeps it in the
-	// window. min-w-0 lets the grid shrink the column below the width of a
-	// growing Textarea's text (field-sizing-content), which a narrow window
-	// needs.
-	column := "flex min-w-0 flex-col justify-center gap-5 p-8 md:px-10"
-	if mode == CreateAccount {
-		column = "flex min-w-0 flex-col justify-center gap-4 px-8 py-5 md:px-10"
-	}
-
-	var body tela.Child
-	switch {
-	case status == SignedIn:
-		body = Welcome{Email: form.Get().Email, SignOut: restart}
-	case status == Created:
-		v := form.Get()
-		body = AccountCreated{Name: v.Name, Email: v.Email, SignIn: switchTo(SignIn)}
-	case mode == CreateAccount:
-		body = CreateForm{
-			Form: form, Bio: bio, Show: show, SetShow: setShow, Loading: loading, OnSubmit: send,
-			SwitchMode: switchTo(SignIn),
-		}
-	default:
-		body = SignInForm{
-			Form: form, Show: show, SetShow: setShow, Loading: loading, Failed: status == Failed,
-			OnSubmit: send,
-			OnEdit: func() {
-				if status == Failed {
-					setStatus.Set(Idle)
-				}
-			},
-			SwitchMode: switchTo(CreateAccount),
-		}
-	}
-
-	return Div(Class("flex min-h-screen items-center justify-center bg-muted/50 p-6 md:p-8"),
-		kit.Card{
-			Class:        "w-full max-w-4xl gap-0 overflow-hidden py-0 shadow-xl md:min-h-[640px]",
-			ContentClass: "grid flex-1 px-0 md:grid-cols-2",
-			Children: Fragment(
-				Div(Class(column),
-					Logo(),
-					body,
-				),
-				Panel{Mode: mode},
-			),
-		},
-	)
-}
 
 var theme = kit.Theme()
 

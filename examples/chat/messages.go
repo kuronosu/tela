@@ -9,59 +9,6 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Header is the top of the conversation: who it is with, whether they are
-// around (or typing), and the call buttons, each with a tooltip, and a menu.
-type Header struct {
-	Person Person
-	Muted  bool
-	Typing bool
-	Do     tela.Callback[func(Action)]
-}
-
-func (hd Header) Build() tela.Node {
-	p := hd.Person
-	mute := "Mute notifications"
-	if hd.Muted {
-		mute = "Unmute notifications"
-	}
-	menu := []kit.MenuItem[string]{
-		{Key: "mute", Label: mute, Icon: icons.BellOff, OnSelect: func() { hd.Do.Fn()(Action{Kind: ToggleMute, ID: p.ID}) }},
-		{Kind: kit.MenuSeparator},
-		{Key: "clear", Label: "Clear messages", Icon: icons.Trash2, Variant: kit.Destructive, OnSelect: func() { hd.Do.Fn()(Action{Kind: Clear, ID: p.ID}) }},
-	}
-
-	status := Div(Class("flex items-center gap-1.5 text-xs text-muted-foreground"),
-		Span(Class("size-1.5 rounded-full", statusDot[p.Status])), Text(string(p.Status)))
-	if hd.Typing {
-		status = Div(Class("text-xs font-medium", accent), Text("typing…"))
-	}
-
-	return Div(Class("flex h-16 shrink-0 items-center gap-3 border-b border-border px-5"),
-		Face{Person: p, Size: kit.Lg},
-		Div(Class("flex min-w-0 flex-1 flex-col gap-0.5"),
-			H2(Class("truncate text-sm leading-none font-semibold"), Text(p.Name)),
-			status,
-		),
-		Div(Class("flex items-center gap-1 text-muted-foreground"),
-			tip("Voice call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Phone, AriaLabel: "Voice call"}),
-			tip("Video call", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Video, AriaLabel: "Video call"}),
-			// A tooltip and a menu on one button: a button takes one overlay's
-			// props, so the tooltip goes on a span around the menu's button.
-			tip("More", kit.TriggerFunc(func(p tela.Prop) tela.Node {
-				return Span(p, Class("flex"), kit.DropdownMenu[string]{
-					Align: "end", AriaLabel: "More actions", Items: menu,
-					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: "More actions"},
-				})
-			})),
-		),
-	)
-}
-
-// tip puts a tooltip with a text on a trigger.
-func tip(text string, trigger kit.Trigger) tela.Node {
-	return kit.Tooltip{Trigger: trigger, Text: text, Placement: "bottom"}
-}
-
 // Messages is the scrolling list of a conversation: its rows, and the
 // typing indicator while a reply is coming. It is a VirtualList, as a chat
 // history should be (a long one builds only the rows in view), and it scrolls
@@ -93,12 +40,15 @@ func (m Messages) Build() tela.Node {
 	}, len(rows), m.Typing)
 
 	if count == 0 {
-		return Empty{Name: m.Person.Name}.Build()
+		return Empty{Name: m.Person.Name}
 	}
 	return VirtualList(count, func(int) float32 { return 56 },
 		func(i int) tela.Component {
-			if i < len(rows) {
-				return rows[i]
+			switch {
+			case i < len(rows) && rows[i].Day != "":
+				return DaySeparator{Day: rows[i].Day}
+			case i < len(rows):
+				return Bubble{rows[i]}
 			}
 			return Typing{Name: m.Person.Name}
 		},
@@ -128,27 +78,33 @@ func (e Empty) Build() tela.Node {
 	)
 }
 
-// Build draws a row: a day separator, or a message bubble. The bubbles of
-// one side that follow each other are a group: tight spacing, the corners
-// that touch squared off, and the time and read state only under the last.
-func (i Item) Build() tela.Node {
-	if i.Day != "" {
-		return Div(Class(column, "flex items-center gap-3 py-4 text-xs font-medium text-muted-foreground"),
-			kit.Separator{Class: "flex-1"}, Text(i.Day), kit.Separator{Class: "flex-1"})
-	}
-	m := i.Msg
+// DaySeparator names the day of the messages under it.
+type DaySeparator struct{ Day string }
+
+func (d DaySeparator) Build() tela.Node {
+	return Div(Class(column, "flex items-center gap-3 py-4 text-xs font-medium text-muted-foreground"),
+		kit.Separator{Class: "flex-1"}, Text(d.Day), kit.Separator{Class: "flex-1"})
+}
+
+// Bubble is a message. The bubbles of one side that follow each other are a
+// group: tight spacing, the corners that touch squared off, and the time and
+// read state only under the last.
+type Bubble struct{ Item Item }
+
+func (b Bubble) Build() tela.Node {
+	i, m := b.Item, b.Item.Msg
 	// Your bubbles are on the right in the primary color and theirs on the
 	// left in a muted one; the corner on the sender's side is squared where
 	// the bubble touches the next or the previous one, and has a small tail
 	// on the last.
-	sender, side, bubble := i.From, "items-start", "rounded-2xl bg-muted text-foreground"
+	side, bubble := "items-start", "rounded-2xl bg-muted text-foreground"
 	top, bottom, tail := "rounded-tl-md", "rounded-bl-md", "rounded-bl-sm"
 	if m.Mine {
-		sender, side, bubble = "You", "items-end", "rounded-2xl bg-primary text-primary-foreground"
+		side, bubble = "items-end", "rounded-2xl bg-primary text-primary-foreground"
 		top, bottom, tail = "rounded-tr-md", "rounded-br-md", "rounded-br-sm"
 	}
 	return Div(Class(column, "flex flex-col", side), IfElse(i.First, Class("pt-3"), Class("pt-0.5")),
-		Role("article"), AriaLabel(sender+", "+m.At.Format("3:04 PM")),
+		Role("article"), AriaLabel(i.From+", "+m.At.Format("3:04 PM")),
 		Div(Class("max-w-[75%] px-3.5 py-2 text-sm leading-relaxed whitespace-pre-wrap", bubble),
 			If(!i.First, Class(top)), IfElse(i.Last, Class(tail), Class(bottom)),
 			Text(m.Text)),
