@@ -67,6 +67,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - In a browser, a file written right before the page is reloaded, closed or killed is kept.
 - In a browser, tabs of one app no longer put back old versions of each other's files: the last to write a file has it.
 - The buttons of `kit.TitleBar` and `kit.WindowControls` are named in the app's language.
+- Layout as browsers do it: auto margins on a box that overflows its container, the width of a box with an aspect ratio when it is absolutely positioned or has wide padding, the content of a `Button` centered in its height, `justify-self` and `justify-items` on the children of a block, and an SVG with only a `viewBox`, which fills the width there is.
 
 ## [0.14.17] - 2026-12-23
 
