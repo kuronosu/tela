@@ -1,7 +1,6 @@
 package desktop
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/core"
 )
@@ -30,12 +30,11 @@ var (
 
 // logging is the process's logger (ADR-297).
 var logging struct {
-	once  sync.Once
-	level slog.LevelVar
-	file  *rotatingFile
-	// fileH writes the JSON lines; Tela's own messages go through it alone
-	// (they already reached the standard error).
-	fileH  slog.Handler
+	fileOnce, once sync.Once // of file, and of logger
+	level          slog.LevelVar
+	// file has the JSON lines; Tela's own messages go to it alone (they
+	// already reached the standard error).
+	file   *rotatingFile
 	logger *slog.Logger
 }
 
@@ -86,22 +85,25 @@ func SetLogLevel(l slog.Level) { logging.level.Set(l) }
 // keeps no log should not download what writes one.
 const lazyTee = runtime.GOOS == "js"
 
-func initLogging() {
+func initLogFile() {
 	logging.file = &rotatingFile{
 		open:   func() (string, error) { return logFilePath() },
 		max:    logMaxSize,
 		keep:   logKeep,
 		report: stderrOut,
 	}
+	end := closeLog
+	endLog.Store(&end)
+}
+
+func initLogging() {
+	logging.fileOnce.Do(initLogFile)
 	opts := &slog.HandlerOptions{Level: &logging.level}
-	logging.fileH = slog.NewJSONHandler(logging.file, opts)
-	hs := []slog.Handler{logging.fileH}
+	hs := []slog.Handler{slog.NewJSONHandler(logging.file, opts)}
 	if hasStderr() {
 		hs = append(hs, slog.NewTextHandler(stderrOut, opts))
 	}
 	logging.logger = slog.New(slog.NewMultiHandler(hs...))
-	end := closeLog
-	endLog.Store(&end)
 }
 
 // logFilePath returns the path of the log file: LogDir()/<app ID>.log.
@@ -114,15 +116,42 @@ func logFilePath() (string, error) {
 }
 
 // logTela writes a message of Tela's own to the log file, not to the
-// standard error, where it was printed already.
+// standard error, where it was printed already. Every app that imports this
+// package (kit does) links it, so it calls nothing of log/slog's handlers:
+// they need encoding/json, and both are 1.5 MB of the program.
 func logTela(level slog.Level, msg string) {
-	logging.once.Do(initLogging)
+	logging.fileOnce.Do(initLogFile)
 	if level < logging.level.Level() {
 		return
 	}
-	r := slog.NewRecord(time.Now(), level, msg, 0)
-	r.AddAttrs(slog.String("component", "tela"))
-	_ = logging.fileH.Handle(context.Background(), r)
+	_, _ = logging.file.Write(telaRecord(time.Now(), level, msg))
+}
+
+// telaRecord returns the line slog.JSONHandler writes for a message of
+// Tela's own.
+func telaRecord(at time.Time, level slog.Level, msg string) []byte {
+	b := append(make([]byte, 0, len(msg)+96), `{"time":"`...)
+	b = at.AppendFormat(b, time.RFC3339Nano)
+	b = append(append(b, `","level":"`...), level.String()...)
+	b = append(b, `","msg":"`...)
+	const hex = "0123456789abcdef"
+	for _, r := range msg { // U+FFFD for bytes that are not UTF-8
+		switch {
+		case r == '"' || r == '\\':
+			b = append(b, '\\', byte(r))
+		case r == '\n':
+			b = append(b, `\n`...)
+		case r == '\r':
+			b = append(b, `\r`...)
+		case r == '\t':
+			b = append(b, `\t`...)
+		case r < 0x20 || r == '\u2028' || r == '\u2029':
+			b = append(b, '\\', 'u', hex[r>>12], hex[r>>8&15], hex[r>>4&15], hex[r&15])
+		default:
+			b = utf8.AppendRune(b, r)
+		}
+	}
+	return append(b, `","component":"tela"}`+"\n"...)
 }
 
 // rotatingFile is the log file: an io.Writer that opens its file on the

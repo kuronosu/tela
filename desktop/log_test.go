@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // resetLogging gives the test a fresh logger in its own folders: the app
@@ -29,7 +30,7 @@ func resetLogging(t *testing.T, id string, stderr bool) *lockedBuffer {
 			}
 			logging.file.mu.Unlock()
 		}
-		logging.once = sync.Once{}
+		logging.once, logging.fileOnce = sync.Once{}, sync.Once{}
 		logging.file = nil
 		logging.level.Set(slog.LevelInfo)
 	}
@@ -259,6 +260,30 @@ func TestLogTela(t *testing.T) {
 	}
 	if stderr.String() != "" {
 		t.Errorf("Tela's message was printed twice: %q", stderr.String())
+	}
+}
+
+// The line logTela writes by hand is the one slog.JSONHandler writes for the
+// same record.
+func TestTelaRecord(t *testing.T) {
+	var ascii strings.Builder
+	for c := range 0x80 {
+		ascii.WriteByte(byte(c))
+	}
+	at := time.Date(2026, 12, 24, 3, 4, 5, 60_700_000, time.FixedZone("", -5*3600))
+	for _, msg := range []string{"", "tela: something odd", ascii.String(), `a "class" C:\temp`,
+		"ñ 中文 \U0001f600 \u2028\u2029\u007f\u0085\ufeff\ufffd", "bad \xff\xc3 \xed\xa0\x80 \xf0\x9f", "<b>&'"} {
+		for _, level := range []slog.Level{slog.LevelWarn, slog.LevelError, slog.LevelError + 2} {
+			var want bytes.Buffer
+			r := slog.NewRecord(at, level, msg, 0)
+			r.AddAttrs(slog.String("component", "tela"))
+			if err := slog.NewJSONHandler(&want, nil).Handle(t.Context(), r); err != nil {
+				t.Fatal(err)
+			}
+			if got := telaRecord(at, level, msg); string(got) != want.String() {
+				t.Errorf("telaRecord(%v, %q)\n%s\nwant\n%s", level, msg, got, want.String())
+			}
+		}
 	}
 }
 
