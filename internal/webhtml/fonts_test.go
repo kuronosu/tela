@@ -52,6 +52,6 @@ func TestPageFonts(t *testing.T) {
 
 // hasFile reports whether f has the font file with a name, whole or cut.
 func hasFile(f core.Font, name string) bool {
-	set, _ := readFonts([]core.Font{f}, nil, true)
+	set, _ := readFonts([]core.Font{f}, nil, true, nil)
 	return slices.ContainsFunc(set.faces, func(x face) bool { return x.file.Name == name })
 }

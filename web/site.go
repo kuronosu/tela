@@ -107,6 +107,14 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 	h.servePage(w, r, name)
 }
 
+// fsys returns the files of the site, nil without one.
+func (s *site) fsys() fs.FS {
+	if s == nil {
+		return nil
+	}
+	return s.files
+}
+
 // isScreen reports whether name, which looks like a file, is an address that a
 // route of the app asks for by a first part written out: "files/*" takes
 // files/report.pdf, when the site has no such file. ":name" or "*" at the start

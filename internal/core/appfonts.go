@@ -335,6 +335,17 @@ func (f Font) Source() (*text.FontSource, error) {
 	return s, nil
 }
 
+// Fetched returns the family, roles and URLs of a font that a page fetches
+// (FontURL), which pages made ahead of the program name too, also on a system
+// where no app can run with it.
+func (f Font) Fetched() (src *text.FontSource, urls []string, ok bool) {
+	b := f.b
+	if b == nil || !b.web || b.given == "" || len(b.urls) == 0 || slices.Contains(b.urls, "") {
+		return nil, nil, false
+	}
+	return &text.FontSource{Family: b.given, Generics: slices.Clone(f.generics), Scripts: slices.Clone(f.scripts)}, b.urls, true
+}
+
 // CheckFonts reports the first font of fonts that cannot be used (Check).
 func CheckFonts(fonts []Font) error {
 	for _, f := range fonts {

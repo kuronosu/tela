@@ -3,7 +3,9 @@ package webhtml
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -25,6 +27,9 @@ type face struct {
 	// ranges are the characters it is for, nil for all.
 	ranges [][2]rune
 	slant  bool // italic or oblique
+	// absent says that the file is not here to copy: a URL of FontURL that
+	// the site gets some other way, or one of another host.
+	absent bool
 }
 
 // loads reports whether a page with the characters of has, those after
@@ -132,13 +137,51 @@ func rangeText(ranges [][2]rune) string {
 	return strings.Join(out, ",")
 }
 
+// fetched returns the faces of the files that a page fetches by URL
+// (tela.FontURL). One beside the app, which files has, is read for its weights
+// and copied to the site; of another, its name says whether it is italic.
+func fetched(family string, urls []string, files fs.FS) (out []face) {
+	for _, url := range urls {
+		f := face{family: family, file: &Asset{Name: url}, absent: true}
+		var data []byte
+		if fs.ValidPath(url) && files != nil {
+			data, _ = fs.ReadFile(files, url)
+		}
+		ext := strings.ToLower(path.Ext(url))
+		f.file.Type, f.format = "font/ttf", "truetype"
+		switch ext {
+		case ".otf":
+			f.file.Type, f.format = "font/otf", "opentype"
+		case ".woff":
+			f.file.Type, f.format = "font/woff", "woff"
+		}
+		if tfs, err := text.ParseTypefaces(data, family); data != nil && err == nil {
+			f.file.Data, f.absent = data, false
+			f.desc, f.slant = descriptors(tfs[0]), tfs[0].Style() != text.StyleNormal
+		} else if name := strings.ToLower(path.Base(url)); strings.Contains(name, "italic") || strings.Contains(name, "oblique") {
+			f.desc, f.slant = "font-style:italic", true
+		} else {
+			f.desc = "font-style:normal"
+		}
+		f.first = !f.slant
+		out = append(out, f)
+	}
+	return out
+}
+
 // readFonts reads the fonts of the app and, after them, defaults. program is
-// for pages that a program takes over.
-func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool) (*fontSet, []error) {
+// for pages that a program takes over, and files is where those of FontURL
+// are.
+func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool, files fs.FS) (*fontSet, []error) {
 	set := &fontSet{generics: map[string][]string{}, own: map[string]bool{}}
 	var errs []error
 	var srcs []*text.FontSource
+	remote := map[*text.FontSource][]string{}
 	for _, f := range fonts {
+		if src, urls, ok := f.Fetched(); ok {
+			srcs, remote[src] = append(srcs, src), urls
+			continue
+		}
 		src, err := f.Source()
 		if err != nil {
 			errs = append(errs, err)
@@ -155,9 +198,9 @@ func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool) (*f
 			continue // the app brings it
 		}
 		var err error
-		files := src.Data
-		if files == nil {
-			files, err = src.Load()
+		data := src.Data
+		if data == nil && remote[src] == nil {
+			data, err = src.Load()
 		}
 		if err != nil {
 			errs = append(errs, err)
@@ -167,7 +210,14 @@ func readFonts(fonts []core.Font, defaults []*text.FontSource, program bool) (*f
 			continue // some MB of pictures that every system has its own of
 		}
 		ranges := scriptRanges(src.Scripts)
-		for _, data := range files {
+		for _, one := range fetched(src.Family, remote[src], files) {
+			set.faces = append(set.faces, one)
+			if ranges != nil {
+				one.family, one.ranges = one.family+scriptFace, ranges
+				set.faces = append(set.faces, one)
+			}
+		}
+		for _, data := range data {
 			tfs, err := text.ParseTypefaces(data, src.Family)
 			if err != nil {
 				errs = append(errs, fmt.Errorf("the font %q: %w", src.Family, err))
@@ -201,7 +251,7 @@ const scriptFace = " fallback"
 // PageFonts describes srcs for the pages of a server, where a program may take
 // each over: as Options.Defaults, without the files.
 func PageFonts(srcs []*text.FontSource) (*webshell.Fonts, error) {
-	set, errs := readFonts(nil, srcs, true)
+	set, errs := readFonts(nil, srcs, true, nil)
 	out := &webshell.Fonts{Generics: set.generics, Last: set.last}
 	for _, f := range set.faces {
 		out.Faces = append(out.Faces, webshell.Face{Of: strings.TrimSuffix(f.family, scriptFace), Family: f.family, Desc: f.desc, Format: f.format,

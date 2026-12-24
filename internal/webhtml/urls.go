@@ -76,4 +76,9 @@ func baseOf(p string) string {
 }
 
 // assetURL returns the URL of an asset.
-func (r *Renderer) assetURL(name string) string { return r.opt.Base + name }
+func (r *Renderer) assetURL(name string) string {
+	if strings.Contains(name, ":") || strings.HasPrefix(name, "/") {
+		return name // a font of FontURL elsewhere
+	}
+	return r.opt.Base + name
+}

@@ -5,11 +5,13 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/internal/stdfonts"
 	"github.com/kuronosu/tela/internal/webhtml"
 	"github.com/kuronosu/tela/router"
 )
@@ -94,5 +96,31 @@ func TestRenderSitePrerender(t *testing.T) {
 	}
 	if len(s.Pages) != 2 || s.Pages[1].Path != "/posts/green tea" || !strings.Contains(s.Pages[1].Body, "post green tea") {
 		t.Errorf("the pages are %+v", s.Pages)
+	}
+}
+
+// A site without a program has the files of FontURL that are beside the app,
+// and names the others.
+func TestRenderSiteFontURL(t *testing.T) {
+	root := tela.C(func() tela.Node { return P(Class("font-serif"), Text("hi")) })
+	var data []byte
+	for _, s := range stdfonts.Sources() {
+		if s.Family == "Inter" {
+			data = s.Data[0]
+		}
+	}
+	opt := webhtml.Options{
+		Fonts: []core.Font{core.Font(tela.FontURL("Lora", "fonts/Lora.ttf", "fonts/Missing.ttf").Serif())},
+		Files: fstest.MapFS{"fonts/Lora.ttf": {Data: data}},
+	}
+	s, err := webhtml.RenderSite(core.NodeOf(root), opt, webhtml.SiteStatic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Assets) != 1 || s.Assets[0].Name != "fonts/Lora.ttf" || len(s.Assets[0].Data) != len(data) {
+		t.Errorf("the files are %v", s.Assets)
+	}
+	if css := s.Pages[0].Head; !strings.Contains(css, `url("fonts/Lora.ttf")`) || !strings.Contains(css, `url("fonts/Missing.ttf")`) {
+		t.Errorf("the page does not name them:\n%s", css)
 	}
 }

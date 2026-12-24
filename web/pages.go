@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,18 +111,23 @@ func (p *pages) start(h *handler) {
 	for i, f := range p.app.Fonts {
 		fonts[i] = core.Font(f)
 	}
-	if err := core.CheckFonts(fonts); err != nil {
+	// Those of tela.FontURL are for the browser alone: the pages name them.
+	here := slices.DeleteFunc(slices.Clone(fonts), func(f core.Font) bool {
+		_, _, ok := f.Fetched()
+		return ok
+	})
+	if err := core.CheckFonts(here); err != nil {
 		panic("web.Pages: " + err.Error())
 	}
 	// For the text of the canvases only. Never the server's own fonts.
-	coll, _ := core.NewFontCollection(fonts, nil, nil)
+	coll, _ := core.NewFontCollection(here, nil, nil)
 	p.r = webhtml.New(webhtml.Options{
 		Config: core.Config{
 			RootClass: p.app.RootClass, ColorScheme: scheme, Theme: (*core.Theme)(theme), ClassAliases: p.app.ClassAliases,
 			IgnoreTextScale: p.app.IgnoreTextScale, Dev: core.ResolveDev(p.app.Dev), Debug: core.DebugOff, Fonts: coll,
 			Log: func(msg string) { p.say(slog.LevelError, msg) }, Warn: func(msg string) { p.say(slog.LevelWarn, msg) },
 		},
-		Fonts: fonts, Wait: p.wait, Base: p.base, Served: true, PageFonts: h.site.shell().fonts,
+		Fonts: fonts, Files: h.site.fsys(), Wait: p.wait, Base: p.base, Served: true, PageFonts: h.site.shell().fonts,
 	})
 	for _, f := range p.r.Fonts() {
 		if f.Data == nil {

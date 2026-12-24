@@ -13,6 +13,8 @@ import (
 	stdcontext "context"
 	_ "embed"
 	"fmt"
+	"io/fs"
+	"os"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -42,6 +44,10 @@ type Options struct {
 	// with Still: what the program that takes the page over draws with
 	// (ADR-353).
 	Defaults []*text.FontSource
+	// Files is where the files that Fonts name by URL are (tela.FontURL):
+	// those of a built site. Nil is the folder of the program, the package's
+	// in a build.
+	Files fs.FS
 	// PageFonts are Defaults for a server: those of the built app (PageFonts).
 	PageFonts *webshell.Fonts
 	// Size is the window that UseWindowSize and the canvases see; the zero
@@ -114,7 +120,11 @@ func New(opt Options) *Renderer {
 	if !opt.Still {
 		opt.Defaults = nil
 	}
-	r.fonts, r.fontErrs = readFonts(opt.Fonts, opt.Defaults, opt.Still || opt.PageFonts != nil)
+	files := opt.Files
+	if files == nil {
+		files = os.DirFS(".")
+	}
+	r.fonts, r.fontErrs = readFonts(opt.Fonts, opt.Defaults, opt.Still || opt.PageFonts != nil, files)
 	r.fonts.add(opt.PageFonts)
 	if opt.Served {
 		r.opt.Still = true
@@ -557,7 +567,9 @@ func (e *emitter) stylesheet() string {
 		if !f.loads(slants, chars) || !strings.Contains(text, name) {
 			continue
 		}
-		e.page.asset(f.file)
+		if !f.absent {
+			e.page.asset(f.file)
+		}
 		url := r.assetURL(f.file.Name)
 		if f.first && strings.HasPrefix(family, name) && !f.slant {
 			e.page.preload = append(e.page.preload, `<link rel="preload" href="`+attrEscaper.Replace(url)+`" as="font" type="`+f.file.Type+`" crossorigin>`)

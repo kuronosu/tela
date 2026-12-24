@@ -98,6 +98,13 @@ func FontFS(fsys fs.FS, family string, patterns ...string) Font {
 // page's first frame waits for the fonts of its text up to a second. FontURL
 // is for web builds only: on another system [Run] returns an error.
 //
+// Pages made ahead of the program (tela build -web, web.Pages) are made by the
+// app as built for another system: they name the fonts of that App. Those of
+// FontURL count there, and are read from the package's folder or the site for
+// their weights; an App whose other build has no such font (a //go:build js
+// file alone declares it) has pages without it. Give that build the same files
+// with [FontData], or, in an app for the web only, this FontURL.
+//
 //	//go:build js
 //
 //	var fonts = []tela.Font{
