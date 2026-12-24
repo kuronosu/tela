@@ -61,6 +61,17 @@ func TestGoldenSizes(t *testing.T) {
 	}
 }
 
+// TestFits is every preview in a window as wide as a phone, where the
+// controls are under the scene: no text is cut or lies over another.
+func TestFits(t *testing.T) {
+	for _, name := range Previews.Names() {
+		app := App
+		app.Root, app.MinWidth, app.MinHeight = Previews[name].Root, 0, 0
+		a := telatest.MountApp(t, app, telatest.Size(360, windowH), telatest.Timeout(30*time.Second))
+		a.ExpectAccessible(telatest.WithRules("text-clipped", "text-overlap"))
+	}
+}
+
 // TestSizes mounts the window at other sizes, below the smallest one of the
 // app too, which a tiling window manager can give it: dev mode is on, so any
 // dev message fails the test. The controls are on the right of the scene, whole

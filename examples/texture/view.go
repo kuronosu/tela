@@ -78,17 +78,19 @@ func (d Demo) Build() tela.Node {
 		setCalm.Set(false)
 		setPaused.Update(func(p bool) bool { return !p })
 	}
-	return Div(Class("flex h-screen items-stretch gap-4 overflow-hidden bg-background p-4"),
+	// A window under 640 px, which a tiling window manager can give, has the
+	// controls under the scene, and scrolls.
+	return Div(Class("flex h-screen items-stretch gap-4 overflow-hidden bg-background p-4 max-[640px]:flex-col max-[640px]:overflow-y-auto"),
 		// The scene: the texture is an element like any other, which the card
 		// around it clips.
-		Div(Class("flex min-w-0 flex-1 items-center justify-center"),
+		Div(Class("flex min-w-0 flex-1 items-center justify-center max-[640px]:flex-none"),
 			Div(Class("w-full", cardWidths[size]),
 				Div(Class("relative overflow-hidden rounded-3xl border border-border bg-black shadow-2xl"),
 					Texture(tex, Class("block aspect-video w-full"), AriaLabel(scenes[scene].about)),
 					Div(Class("absolute left-4 top-4 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white/85 tabular-nums"),
 						TextFn(func() string { return status.Get().badge() }))))),
 		// The controls, and under them what the frames are like.
-		Div(Class("flex w-88 shrink-0 flex-col overflow-hidden rounded-3xl border border-border bg-card text-sm text-card-foreground"),
+		Div(Class("flex w-88 shrink-0 flex-col overflow-hidden rounded-3xl border border-border bg-card text-sm text-card-foreground max-[640px]:w-full"),
 			Div(Class("flex shrink-0 flex-col gap-4 p-5"),
 				Div(Class("flex items-center gap-3"),
 					kit.Button{Class: "w-20", OnClick: play, Text: either(paused, "Play", "Pause")},
@@ -97,7 +99,7 @@ func (d Demo) Build() tela.Node {
 					Span(Class("w-12 text-right tabular-nums"), Text(times(speed)))),
 				field("Scene", kit.ToggleGroup[Scene]{Variant: kit.Outline, Value: &scene, OnValueChange: setScene.Set, AriaLabel: "Scene",
 					DisallowEmptySelection: true, Items: sceneItems()}),
-				Div(Class("flex gap-4"),
+				Div(Class("flex flex-wrap gap-4"),
 					field("Size", kit.ToggleGroup[CardSize]{Variant: kit.Outline, Value: &size, OnValueChange: setSize.Set, AriaLabel: "Size",
 						DisallowEmptySelection: true, Items: cardSizeItems}),
 					field("Resolution", kit.Select[int]{Class: "w-24", Value: &percent, OnValueChange: setPercent.Set, AriaLabel: "Resolution",
