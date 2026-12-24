@@ -709,6 +709,7 @@ func TestHookMistakes(t *testing.T) {
 	}{
 		{func() tela.Node { web.UseQuery(web.QueryFunc[int, int](nil), 1); return nil }, "declared with web.Query"},
 		{func() tela.Node { web.UseMutation(web.MutationFunc[int, int](nil)); return nil }, "declared with web.Mutation"},
+		{func() tela.Node { web.UseStream(web.StreamFunc[int, int](nil), 1, nil); return nil }, "declared with web.Stream"},
 		{func() tela.Node {
 			web.UseMutation(addTodo, web.Optimistic(listTodos, func(old []string, _ filter, n int) []string { return old }))
 			return nil

@@ -578,7 +578,7 @@ func (d *decl) remoteSocket(ctx context.Context, url string, fn func(context.Con
 func (d *decl) localSocket(ctx context.Context, app *appState, run runner, body []byte, fn func(context.Context, *socket) error) error {
 	inner, cancel := context.WithCancel(ctx)
 	defer cancel()
-	hctx, begin := d.localSocketContext(ctx, app)
+	hctx, begin := d.localLastingContext(ctx, app)
 	hctx, stop := context.WithCancel(context.WithoutCancel(hctx))
 	client, server := newSocket(d, cancel), newSocket(d, stop)
 	client.limit = d.maxRequest

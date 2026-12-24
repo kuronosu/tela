@@ -121,7 +121,8 @@ func TestStreamIsLost(t *testing.T) {
 	}
 }
 
-// deafWriter takes the first message, and then its connection is closed.
+// deafWriter takes the line that opens the stream and the first message, and then
+// its connection is closed.
 type deafWriter struct {
 	http.ResponseWriter
 	wrote bool
@@ -133,7 +134,7 @@ func (w *deafWriter) Write(b []byte) (int, error) {
 	if w.wrote {
 		return 0, net.ErrClosed
 	}
-	w.wrote = true
+	w.wrote = len(b) > 1
 	return w.ResponseWriter.Write(b)
 }
 

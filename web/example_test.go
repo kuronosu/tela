@@ -241,24 +241,35 @@ func ExampleSocketFunc() {
 	// Output:
 }
 
-// A component listens for as long as it is on the screen, and a query shows
-// what changed.
+// A program that is no screen listens in a loop, and calls again when the
+// connection is lost. A component uses UseStream, which does it by itself.
 func ExampleReconnect() {
+	lost := func(err error) { log.Print("calling again: ", err) }
+	for note, err := range NoteChanges(context.Background(), web.None{}, web.Reconnect(lost)) {
+		if err != nil {
+			fmt.Println("over:", err)
+			break
+		}
+		fmt.Println(note)
+	}
+	// Output:
+	// {0 Changed}
+	// {1 Changed}
+	// {2 Changed}
+}
+
+// The last event is on the screen, and a query shows what changed.
+func ExampleUseStream() {
 	view := func() tela.Node {
-		offline, setOffline := tela.UseState(false)
-		tela.UseGo(func(ctx context.Context) {
-			for _, err := range NoteChanges(ctx, web.None{}, web.Reconnect(func(error) { setOffline.Set(true) })) {
-				if err == nil {
-					setOffline.Set(false)
-					ListNotes.Invalidate()
-				}
-			}
-		}, tela.Once)
-		return If(offline, Text("Connecting..."))
+		notes := web.UseQuery(ListNotes, Filter{"home"})
+		change := web.UseStream(NoteChanges, web.None{}, func(Note) { ListNotes.Invalidate() })
+		return Div(
+			If(errors.Is(change.Err, web.Unavailable), Text("Connecting...")),
+			Textf("%d notes, the last change is of %d", len(notes.Data), change.Last.ID))
 	}
 	t := &exampleT{}
 	defer t.close()
-	telatest.MountFunc(t, view).ExpectNoText("Connecting...")
+	telatest.MountFunc(t, view).ExpectText("2 notes, the last change is of 2")
 	// Output:
 }
 

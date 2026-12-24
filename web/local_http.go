@@ -70,9 +70,9 @@ func Request(ctx context.Context) *http.Request {
 
 // SetCookie sends a cookie with the answer of the call that ctx is the context
 // of. In process the app keeps it, until it ends, and gives it to the calls that
-// follow, as a browser would. It fails in a [Stream] that sent something
-// already, and in the handler of a [Socket]: do it in a middleware, or in a
-// function of its own. For who is signed in, use [Sessions].
+// follow, as a browser would. It fails in the handler of a [Stream] or of a
+// [Socket]: do it in a middleware, or in a function of its own. For who is
+// signed in, use [Sessions].
 func SetCookie(ctx context.Context, c *http.Cookie) error {
 	x := exchangeOf(ctx, "web.SetCookie")
 	if err := c.Valid(); err != nil {
@@ -104,7 +104,7 @@ func (x *exchange) cookie(name string) (string, bool) {
 	return c.Value, true
 }
 
-var errBegun = errors.New("web: the answer has begun, and a cookie goes before it; set it before the stream sends anything, or for a socket in a middleware (web.Use) or another function")
+var errBegun = errors.New("web: the answer has begun, and a cookie goes before it; for a stream or a socket, set it in a middleware (web.Use) or another function")
 
 // localURL is where a call in process seems to go: no server has this name.
 var localURL = &url.URL{Scheme: "https", Host: "app.localhost", Path: "/"}
@@ -160,9 +160,9 @@ func (x *exchange) begin() {
 	x.mu.Unlock()
 }
 
-// localSocketContext is localContext for a Socket, whose answer begins when
-// begin is called, as on a server.
-func (d *decl) localSocketContext(ctx context.Context, app *appState) (_ context.Context, begin func()) {
+// localLastingContext is localContext for a Stream or a Socket, whose answer
+// begins when begin is called, as on a server.
+func (d *decl) localLastingContext(ctx context.Context, app *appState) (_ context.Context, begin func()) {
 	in := d.localContext(ctx, app)
 	if x, _ := in.Value(exchangeKey{}).(*exchange); x != nil && ctx.Value(exchangeKey{}) == nil {
 		return in, x.begin

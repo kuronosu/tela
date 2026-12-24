@@ -388,4 +388,5 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [381](381-a-structure-for-apps.md) | 2026-12-24 | The structure that the guide recommends: by who owns the data |  |
 | [382](382-kit-app.md) | 2026-12-24 | `kit.App`: the theme and the base colors of a window that uses `kit` | amends 130 |
 | [383](383-bind-open.md) | 2026-12-24 | `BindOpen` on what opens in `kit`; `BindChecked` and `Bind` on the items of a menu | amends 379 |
+| [384](384-web-usestream.md) | 2026-12-24 | `web.UseStream`: a component listens to a stream while it is mounted | amends 351 |
 | [386](386-github-wiki-retires.md) | 2026-12-24 | The GitHub wiki retires; CI runs the browser tests, the codec vectors and the site on branches | amends 206 |

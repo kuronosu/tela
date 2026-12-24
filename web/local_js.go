@@ -10,6 +10,6 @@ func (d *decl) localContext(ctx context.Context, _ *appState) context.Context { 
 // answering: a browser answers nobody.
 func answering(context.Context) bool { return false }
 
-func (d *decl) localSocketContext(ctx context.Context, _ *appState) (context.Context, func()) {
+func (d *decl) localLastingContext(ctx context.Context, _ *appState) (context.Context, func()) {
 	return ctx, func() {}
 }

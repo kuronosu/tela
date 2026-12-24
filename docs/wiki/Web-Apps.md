@@ -130,7 +130,7 @@ functions of `web`: a func of yours with the same types compiles there, and
 panics when it runs.
 
 The screens show the first two with `web.UseQuery` and `web.UseMutation`, which
-have TanStack Query's names. The function given to `Mutate` is not called when
+have TanStack Query's names, and a stream with [`web.UseStream`](#a-stream-on-the-screen). The function given to `Mutate` is not called when
 its component is gone; `web.OnSettled`, an option of `UseMutation`, is. The
 [package documentation](https://pkg.go.dev/github.com/kuronosu/tela/web)
 and the recipe [`llms/web.md`](https://github.com/kuronosu/tela/blob/main/docs/llms/web.md)
@@ -158,6 +158,47 @@ before, so they are as many a second as the network has round trips:
 | 200 ms | 5 updates/s | 58 updates/s |
 
 (A pointer that moves 60 times a second, seen by one other client.)
+
+### A stream on the screen
+
+`web.UseStream` listens while its component is on the screen:
+
+```go
+var Prices = web.Stream[Symbol, Price]("prices.watch") // both sides
+
+func Ticker(symbol Symbol) tela.Node {
+	price := web.UseStream(Prices, symbol, nil)
+	return Div(
+		Textf("%.2f", price.Last.Amount),
+		If(price.Err != nil, P(Textf("%v", price.Err))),
+	)
+}
+```
+
+`Last` is the last event. To get each of them, give it a function, which runs on
+the UI thread: `func(m Msg) { chat.Add(m) }`, or
+`func(int64) { ListNotes.Invalidate() }` for a query that the news makes old.
+
+| | `IsConnected` | `Err` | `Last` |
+|---|---|---|---|
+| Calling the server | false | nil | the zero value |
+| The server let it in, with or without events | true | nil | the last event |
+| The connection was lost; it calls again by itself, after a second at first and up to 30 | false | `web.Unavailable` | stays |
+| The handler failed, such as with `web.Unauthorized`: the stream is over | false | that error | stays |
+| The handler returned nil: the stream is over | false | nil | stays |
+
+- **Events sent while it was not connected are lost**: send first how things are.
+- **Another request** ends the call and starts one, with `Last` empty again. To
+  call again after an error, give the component another `Key`.
+- **Each component has a call of its own.** Call it once, above those that show
+  it: over HTTP/1.1 a browser opens six connections to a server and no more.
+- **The answer begins before the handler runs**, so that the screen knows it is
+  connected: set a cookie in a middleware (`web.Use`). An error of the middleware
+  has its HTTP status; one of the handler goes in an answer with the status 200.
+
+In a test, the function that `Prices.Fake` takes sends the events.
+
+### A socket
 
 ```go
 var Cursors = web.Socket[BoardID, Point, Cursor]("board.cursors") // both sides
@@ -628,7 +669,8 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
 ## Limits
 
 - **The GPU** draws the page where the browser has WebGPU, and the CPU where it has none: the same picture, slower on a large screen. Browsers have it on secure pages only: `https`, or `localhost`; a page opened by the address of another computer (`http://192.168.1.5:8080`) is drawn by the CPU. On Linux browsers often have it off: Firefox turns it on with `dom.webgpu.enabled` in `about:config`, and Chromium with `--enable-features=Vulkan`. `Texture.Device().Name` is empty when the CPU draws.
-- Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
+- Effects, `UseAsync` and `web.UseStream` do not run on the server; `web.UseQuery`
+  does.
 - A request, or a message of a socket's client, is 1 MB at most, and a call that
   is no stream or socket takes 30 seconds at most, unless its function says
   otherwise (`web.MaxRequest`, `web.Timeout`); send files to a handler of your

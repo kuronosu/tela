@@ -55,11 +55,11 @@ type runner func(ctx context.Context, req []byte, l link) ([]byte, error)
 // link is the way to the caller while a runner runs; empty for a function that
 // only answers.
 type link struct {
-	send func(event []byte) error // of a stream
-	// socket is the server's side of one, and open is called before the
-	// handler: the middleware let the caller in.
-	socket *socket
-	open   func() error
+	send   func(event []byte) error // of a stream
+	socket *socket                  // the server's side of one
+	// open, of both, is called before the handler: the middleware let the
+	// caller in.
+	open func() error
 }
 
 // registry has the functions of the program by name.
@@ -396,25 +396,24 @@ func (f MutationFunc[Req, Resp]) Name() string { return f.mutation().name }
 // StreamFunc is a function of the server that sends events for as long as
 // someone listens, declared with [Stream].
 //
-// A call listens. The loop ends when the handler returns, when ctx is done, and
-// after an error, which is the last thing it gets; leaving the loop tells the
-// server. Use it on a goroutine:
+// A component listens with [UseStream]. Anywhere else, a call listens, on a
+// goroutine:
 //
-//	tela.UseGo(func(ctx context.Context) {
-//	    for p, err := range Prices(ctx, symbol, web.Reconnect(nil)) {
-//	        if err != nil {
-//	            setErr.Set(err)
-//	            return
-//	        }
-//	        setPrice.Set(p)
+//	for p, err := range Prices(ctx, symbol, web.Reconnect(nil)) {
+//	    if err != nil {
+//	        return err
 //	    }
-//	}, symbol)
+//	    fmt.Println(p)
+//	}
+//
+// The loop ends when the handler returns, when ctx is done, and after an error,
+// which is the last thing it gets; leaving the loop tells the server.
 //
 // Where it goes is what [QueryFunc] says.
 type StreamFunc[Req, Event any] func(ctx context.Context, req Req, opts ...StreamOption) iter.Seq2[Event, error]
 
 // Stream declares a function that sends events: what others write, the progress
-// of a job, the words of an answer as they come.
+// of a job, the words of an answer as they come. [UseStream] shows it.
 //
 //	var Prices = web.Stream[Symbol, Price]("prices.watch")
 func Stream[Req, Event any](name string, opts ...FuncOption) StreamFunc[Req, Event] {
@@ -452,6 +451,10 @@ func (f StreamFunc[Req, Event]) stream() *decl {
 // Handle gives the function its handler, where [QueryFunc.Handle] says. h calls
 // send for each event and returns when there are no more, or when send fails or
 // ctx ends: the listener left. send is safe from several goroutines.
+//
+// The middleware of [Use] runs before the answer begins, and h after, so that the
+// listener knows that it is connected before the first event: a cookie is set in a
+// middleware, and an error of h goes in an answer with the status 200.
 func (f StreamFunc[Req, Event]) Handle(h func(ctx context.Context, req Req, send func(Event) error) error) {
 	d := f.stream()
 	d.handle(streams(d, h))
@@ -473,6 +476,9 @@ func streams[Req, Event any](d *decl, h func(context.Context, Req, func(Event) e
 	return func(ctx context.Context, body []byte, l link) ([]byte, error) {
 		var req Req
 		if err := d.decodeRequest(body, &req); err != nil {
+			return nil, err
+		}
+		if err := l.open(); err != nil {
 			return nil, err
 		}
 		return nil, h(ctx, req, func(ev Event) error {

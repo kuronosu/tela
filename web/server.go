@@ -539,7 +539,11 @@ func serveStream(ctx context.Context, w http.ResponseWriter, r *http.Request, d 
 			}
 		}
 	})
-	_, err := d.invoke(ctx, run, body, link{send: func(b []byte) error {
+	_, err := d.invoke(ctx, run, body, link{open: func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		return line()
+	}, send: func(b []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if err := ctx.Err(); err != nil {

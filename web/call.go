@@ -255,14 +255,17 @@ type StreamOption func(*streamOptions)
 type streamOptions struct {
 	reconnect bool
 	dropped   func(error)
+	// opened, unless nil, is told each time that the server let a Stream's
+	// caller in, before the first event, from any goroutine (UseStream).
+	opened func()
 }
 
 // Reconnect calls the function again, with the same request, when the
 // connection to the server is lost, after a second at first and up to 30 later.
 // Events sent meanwhile are lost, so it is for a stream whose events, or whose
 // first one, say how things are, not only what changed. With a [Socket] the
-// function that uses it runs again. dropped, unless nil, is told of each loss,
-// for the screen to say so.
+// function that uses it runs again. dropped, unless nil, is told of each loss.
+// [UseStream] does all of it by itself.
 func Reconnect(dropped func(err error)) StreamOption {
 	return func(o *streamOptions) { o.reconnect, o.dropped = true, dropped }
 }
@@ -279,6 +282,14 @@ func (d *decl) listen(ctx context.Context, req any, opts []StreamOption, event f
 	if err != nil {
 		return err
 	}
+	return d.listenTo(ctx, body, o, event)
+}
+
+// listenTo is listen with the request encoded.
+func (d *decl) listenTo(ctx context.Context, body []byte, o streamOptions, event func([]byte) error) error {
+	if o.opened == nil {
+		o.opened = func() {}
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	app := appOf(ctx)
@@ -288,6 +299,7 @@ func (d *decl) listen(ctx context.Context, req any, opts []StreamOption, event f
 	}
 	wait := backoff{first: time.Second, max: 30 * time.Second}
 	for {
+		begin := time.Now()
 		var left error // what event returned, however it comes back
 		got := func(b []byte) error {
 			wait.reset()
@@ -295,9 +307,9 @@ func (d *decl) listen(ctx context.Context, req any, opts []StreamOption, event f
 			return left
 		}
 		if run != nil {
-			err = d.localStream(ctx, app, run, body, got)
+			err = d.localStream(ctx, app, run, body, o.opened, got)
 		} else {
-			err = d.remoteStream(ctx, base, body, got)
+			err = d.remoteStream(ctx, base, body, o.opened, got)
 		}
 		switch {
 		case errors.Is(left, errLeft):
@@ -308,6 +320,9 @@ func (d *decl) listen(ctx context.Context, req any, opts []StreamOption, event f
 			return nil
 		case !o.reconnect || !errors.Is(err, Unavailable):
 			return err
+		}
+		if time.Since(begin) > 10*time.Second {
+			wait.reset() // it was a quiet connection, and not one more attempt
 		}
 		if o.dropped != nil {
 			o.dropped(err)
@@ -321,10 +336,15 @@ func (d *decl) listen(ctx context.Context, req any, opts []StreamOption, event f
 // localStream is a call of a Stream in this program: the handler runs on a
 // goroutine of its own, as it does on a server, and the loop's body on the
 // caller's.
-func (d *decl) localStream(ctx context.Context, app *appState, run runner, body []byte, got func([]byte) error) error {
+func (d *decl) localStream(ctx context.Context, app *appState, run runner, body []byte, opened func(), got func([]byte) error) error {
+	hctx, begin := d.localLastingContext(ctx, app)
 	events, ended := make(chan []byte), make(chan error, 1)
 	go func() {
-		_, err := d.invoke(d.localContext(ctx, app), run, body, link{send: func(b []byte) error {
+		_, err := d.invoke(hctx, run, body, link{open: func() error {
+			begin()
+			opened()
+			return nil
+		}, send: func(b []byte) error {
 			select {
 			case events <- b:
 				return nil

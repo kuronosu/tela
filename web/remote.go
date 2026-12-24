@@ -26,7 +26,8 @@ import (
 //
 // An answer is the JSON of the result with status 200, or of an Error with the
 // status of its code. A stream is a line of JSON per message, {"event": ...},
-// a last {"end": true} or {"error": ...}, and an empty line now and then.
+// a last {"end": true} or {"error": ...}, and an empty line now and then: the
+// first one once the middleware let the caller in, before the handler runs.
 
 // funcPath is where Handler serves the functions, under the base path.
 const funcPath = "_tela/fn/"
@@ -289,8 +290,9 @@ func (d *decl) answered(ctx context.Context, resp *response, r *request, want st
 }
 
 // remoteStream listens to a Stream of the server at base until it ends (nil),
-// got returns an error, which it returns, or the connection is lost.
-func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got func([]byte) error) error {
+// got returns an error, which it returns, or the connection is lost. opened is
+// told that the server let it in.
+func (d *decl) remoteStream(ctx context.Context, base string, body []byte, opened func(), got func([]byte) error) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// A computer that slept, or a network that went, says nothing: the
@@ -315,6 +317,7 @@ func (d *decl) remoteStream(ctx context.Context, base string, body []byte, got f
 	if err := d.answered(ctx, resp, &r, streamType); err != nil {
 		return err
 	}
+	opened()
 	lines := bufio.NewReaderSize(resp.body, 4096)
 	for {
 		line, err := lines.ReadBytes('\n')
