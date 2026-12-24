@@ -46,7 +46,7 @@ func init() {
 		Root: "w-full shrink-0 text-foreground select-none",
 		Variants: map[Variant]string{
 			Windows: "flex h-8 items-center bg-background text-xs",
-			GNOME:   "grid h-[47px] grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-muted text-sm font-semibold",
+			GNOME:   "grid h-[2.9375rem] grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-muted text-sm font-semibold",
 			MacOS:   "grid h-10 grid-cols-[1fr_auto_1fr] items-center border-b border-border bg-muted text-[13px] font-semibold",
 			Plain:   "border-0 bg-transparent",
 		},

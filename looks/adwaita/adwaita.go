@@ -31,7 +31,7 @@ func Look() looks.Look {
 		Style: &style,
 		Regions: looks.Regions{
 			Window:            "text-[15px] leading-5",
-			Toolbar:           "flex h-[47px] items-center gap-1.5 border-b border-border bg-toolbar pr-1.5",
+			Toolbar:           "flex h-[2.9375rem] items-center gap-1.5 border-b border-border bg-toolbar pr-1.5",
 			ToolbarLead:       "flex h-full w-[240px] shrink-0 items-center justify-between border-r border-border px-1.5",
 			ToolbarGroup:      "flex items-center gap-px overflow-hidden rounded-lg bg-foreground/7",
 			ToolbarEnd:        "flex shrink-0 items-center gap-0.5",
