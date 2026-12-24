@@ -270,6 +270,31 @@ func TestSilence(t *testing.T) {
 	})
 }
 
+// A Read that begins while the time passes is not one that waited for it.
+func TestSilenceEndsAsReadBegins(t *testing.T) {
+	a, b := net.Pipe()
+	s := New(b, bufio.NewReader(b), Options{Limit: 10, Silence: time.Hour})
+	defer a.Close()
+	defer s.Drop()
+	s.heard.Store(-int64(2 * time.Hour))
+	// check stops at the lock, between what it looks at and what it does.
+	s.mu.Lock()
+	checked := make(chan struct{})
+	go func() { s.check(); close(checked) }()
+	time.Sleep(50 * time.Millisecond)
+	read := make(chan error, 1)
+	go func() { _, err := s.Read(); read <- err }()
+	for !s.reading.Load() {
+		time.Sleep(time.Millisecond)
+	}
+	s.mu.Unlock()
+	<-checked
+	go func() { _, _ = a.Write([]byte{final | opText, 0x80, 0, 0, 0, 0}) }()
+	if err := <-read; err != nil {
+		t.Errorf("a Read that had just begun: %v", err)
+	}
+}
+
 // Many writers at once, on both sides, with pings between.
 func TestAtOnce(t *testing.T) {
 	c, s := pair(Options{Limit: 1000}, Options{Limit: 1000, Ping: time.Millisecond, Silence: time.Minute})

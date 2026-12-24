@@ -169,6 +169,9 @@ const (
 
 // check closes the connection when nothing was heard for too long.
 func (c *Conn) check() {
+	// Before heard, which Read stores first: a Read that begins here is not taken
+	// for one that has waited since the last.
+	reading := c.reading.Load()
 	limit := c.o.Silence
 	if c.o.Ping > 0 {
 		limit += time.Duration(min(c.written.Load()-c.passed.Load(), inFlight)) * time.Second / slowest
@@ -178,7 +181,7 @@ func (c *Conn) check() {
 	defer c.mu.Unlock()
 	switch {
 	case c.over:
-	case !c.reading.Load():
+	case !reading:
 		c.watch.Reset(limit)
 	case left > 0:
 		c.watch.Reset(left)
