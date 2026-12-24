@@ -389,33 +389,48 @@ func (o *Order) Check(e *form.Errors) {
 
 func order() tela.Node {
 	f := kit.UseForm(Order{Lines: make([]Line, 1)}, (*Order).Check)
-	all := f.Field(func(o *Order) *[]Line { return &o.Lines }) // for the error of the whole list
 	lines := f.List(func(o *Order) *[]Line { return &o.Lines })
+	var rows []tela.Node
+	for i := range lines.Len() {
+		product := lines.Field(i, func(l *Line) *string { return &l.Product })
+		rows = append(rows, Div(Key(lines.Key(i)),
+			kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+			kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }}))
+	}
 	return Form(f.OnSubmit(func(o Order) { send(o) }),
-		MapIndex(f.Get().Lines, func(i int, _ Line) tela.Node {
-			product := lines.Field(i, func(l *Line) *string { return &l.Product })
-			return Div(Key(lines.Key(i)),
-				kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
-				kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }})
-		}),
-		kit.Field{Error: all.Error(), Children: kit.Button{Type: "button", Text: "Add a product", OnClick: func() { lines.Add(Line{}) }}},
+		Nodes(rows),
+		kit.Field{Error: lines.Error(), Children: kit.Button{Type: "button", Text: "Add a product", OnClick: func() { lines.Add(Line{}) }}},
 		kit.Button{Type: "submit", Text: "Send"})
 }
 ```
 
 - **The errors go with their row**, and so does what the user did in it, when
   `Add`, `Remove(i)` and `Move(from, to)` change the list. `lines.Key(i)` is the row's
-  `Key`, so that its controls and the focus go with it too.
+  `Key`, so that its controls and the focus go with it too (`Range` would key it by
+  its index). `lines.Error()` is what is wrong with the list as a whole.
 - **A server names a row** by its index in what was sent, `"lines.2.product"`, as
   `form.Errors.Fields` does. `Refuse` finds the row where it is now.
 - **`Update` and `Reset`** may change the slice as well. The form then takes the row
   at each index for the one that was there: the ones left over are gone, and the
   ones past the end are new.
-- **Typing builds what reads `Get`**, here the component of the form. With a long
-  list make each row a component with `lines` (a `*kit.FormList[Line]`) and `i` as
-  its fields: it does not build while the user types.
-- **Not there:** a list in a row of another one. The page edits it whole, with a
-  field of the row, so its errors go to that field.
+- **Typing builds** neither the form nor its rows. `f.Get().Lines` in place of
+  `lines.Len()` would build them at every key.
+- **A row may be a component** with `lines` (a `*kit.FormList[Line]`) and `i` as its
+  fields. It does not know the form, so it works in any that has such a list.
+
+A row may have a list of its own, with the same rules at any depth. With
+`Notes []Note` in `Line`:
+
+```go
+notes := lines.List(i, func(l *Line) *[]Note { return &l.Notes })
+for j := range notes.Len() {
+	text := notes.Field(j, func(n *Note) *string { return &n.Text })
+	...
+}
+```
+
+In the rules it is `&o.Lines[i].Notes[j].Text`, and for a server
+`"lines.2.notes.0.text"`.
 
 ### A group of controls: `FieldSet`
 

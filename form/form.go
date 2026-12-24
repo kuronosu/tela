@@ -31,6 +31,9 @@ type Errors struct {
 	base unsafe.Pointer
 	all  []wrong
 	at   map[place]string // the messages of all
+	// slices are those found in the struct, so that they are not looked for at
+	// each address.
+	slices []elements
 }
 
 type wrong struct{ name, message string }
@@ -38,11 +41,19 @@ type wrong struct{ name, message string }
 // place is a field of the struct, or of an element of its slices. The type tells
 // a struct from its first field.
 type place struct {
-	// elems has where each slice on the way to the field is, and the index in
-	// it. The offset is from the last element, or from the struct.
-	elems  string
+	in     string // the path of the element, "" for the struct
 	offset uintptr
 	typ    reflect.Type
+}
+
+// elements are those of a slice of the struct, or of one in an element.
+type elements struct {
+	data unsafe.Pointer
+	size uintptr // of all of them
+	typ  reflect.Type
+	// path tells the slice from the others: where it is, after the path of the
+	// element that has it. name is that of the slice in Fields.
+	path, name string
 }
 
 // Check runs check on v and returns what it found. A check only looks: it must
@@ -117,7 +128,15 @@ func (e *Errors) Fields() map[string]string {
 
 // find returns the place and the name of the field of type t at p.
 func (e *Errors) find(method string, p unsafe.Pointer, t reflect.Type) (place, string) {
-	at, name, ok := finder{p, t}.in(e.typ, e.base, 0)
+	if d, ok := within(p, t.Size(), e.base, e.typ.Size()); ok {
+		name, _ := nameIn(e.typ, d, t)
+		return place{"", d, t}, name
+	}
+	at, name, ok := e.element(p, t)
+	if !ok { // the first time, or the slices are others now
+		e.slices = slicesIn(nil, e.typ, e.base, 0, "", "")
+		at, name, ok = e.element(p, t)
+	}
 	if !ok {
 		panic(fmt.Sprintf("form: Errors.%s got a *%s that is not in the %s being checked (it is nil, of another %s, of a copy, as the variable of a range is, or reached through a pointer or a map): pass the address of a field, such as &x.Name or &x.Lines[i].Name; what is wrong with a value of a map goes to the field that has the map",
 			method, t, e.typ, e.typ))
@@ -125,58 +144,58 @@ func (e *Errors) find(method string, p unsafe.Pointer, t reflect.Type) (place, s
 	return at, name
 }
 
-// finder looks for the field of a type at an address.
-type finder struct {
-	p   unsafe.Pointer
-	typ reflect.Type
-}
-
-// in looks in the value of type t at base, and in its slices. offset is where
-// that value is in the struct or the element that has it.
-func (f finder) in(t reflect.Type, base unsafe.Pointer, offset uintptr) (place, string, bool) {
-	if d, ok := f.within(base, t.Size()); ok {
-		name, _ := nameIn(t, d, f.typ)
-		return place{"", offset + d, f.typ}, name, true
-	}
-	if !hasSlice(t) {
-		return place{}, "", false
-	}
-	switch t.Kind() {
-	case reflect.Struct:
-		for sf := range t.Fields() {
-			if at, name, ok := f.in(sf.Type, unsafe.Add(base, sf.Offset), offset+sf.Offset); ok {
-				return at, join(nameOf(sf), name), true
-			}
+// element is find for the elements of the slices.
+func (e *Errors) element(p unsafe.Pointer, t reflect.Type) (place, string, bool) {
+	// perf: linear in the slices, which are many when each row of a long list has one.
+	for _, s := range e.slices {
+		d, ok := within(p, t.Size(), s.data, s.size)
+		size := s.typ.Size()
+		if !ok || d == s.size || d%size+t.Size() > size {
+			continue
 		}
-	case reflect.Array:
-		size := t.Elem().Size()
-		for i := range uintptr(t.Len()) {
-			if at, name, ok := f.in(t.Elem(), unsafe.Add(base, i*size), offset+i*size); ok {
-				return at, join(fmt.Sprint(i), name), true
-			}
-		}
-	case reflect.Slice:
-		s, size := reflect.NewAt(t, base).Elem(), t.Elem().Size()
-		from, to := uintptr(0), uintptr(s.Len())
-		if d, ok := f.within(s.UnsafePointer(), to*size); ok {
-			from, to = d/size, min(to, d/size+1)
-		} else if !hasSlice(t.Elem()) {
-			break
-		}
-		for i := from; i < to; i++ {
-			if at, name, ok := f.in(t.Elem(), unsafe.Add(s.UnsafePointer(), i*size), 0); ok {
-				at.elems = fmt.Sprintf("%d[%d]%s", offset, i, at.elems)
-				return at, join(fmt.Sprint(i), name), true
-			}
-		}
+		i := fmt.Sprint(d / size)
+		name, _ := nameIn(s.typ, d%size, t)
+		return place{s.path + "[" + i + "]", d % size, t}, join(join(s.name, i), name), true
 	}
 	return place{}, "", false
 }
 
-// within returns where the field is in the size bytes at base, if it is there.
-func (f finder) within(base unsafe.Pointer, size uintptr) (uintptr, bool) {
-	from, at := uintptr(base), uintptr(f.p)
-	return at - from, f.p != nil && at >= from && at+f.typ.Size() <= from+size
+// within returns where the n bytes at p are in the size bytes at base, if they
+// are there.
+func within(p unsafe.Pointer, n uintptr, base unsafe.Pointer, size uintptr) (uintptr, bool) {
+	from, at := uintptr(base), uintptr(p)
+	return at - from, p != nil && at >= from && at+n <= from+size
+}
+
+// slicesIn appends to out the slices in the value of type t at base, and those in
+// their elements. offset is where the value is in the struct or the element that
+// has it, path is that of this one, and name is the name of the value.
+func slicesIn(out []elements, t reflect.Type, base unsafe.Pointer, offset uintptr, path, name string) []elements {
+	if !hasSlice(t) {
+		return out
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		for f := range t.Fields() {
+			out = slicesIn(out, f.Type, unsafe.Add(base, f.Offset), offset+f.Offset, path, join(name, nameOf(f)))
+		}
+	case reflect.Array:
+		size := t.Elem().Size()
+		for i := range uintptr(t.Len()) {
+			out = slicesIn(out, t.Elem(), unsafe.Add(base, i*size), offset+i*size, path, join(name, fmt.Sprint(i)))
+		}
+	case reflect.Slice:
+		s, size := reflect.NewAt(t, base).Elem(), t.Elem().Size()
+		at := elements{s.UnsafePointer(), uintptr(s.Len()) * size, t.Elem(), fmt.Sprintf("%s%d", path, offset), name}
+		out = append(out, at)
+		if !hasSlice(at.typ) {
+			break
+		}
+		for i := range uintptr(s.Len()) {
+			out = slicesIn(out, at.typ, unsafe.Add(at.data, i*size), 0, fmt.Sprintf("%s[%d]", at.path, i), join(name, fmt.Sprint(i)))
+		}
+	}
+	return out
 }
 
 // hasSlice reports whether a value of type t has slices of its own. One whose

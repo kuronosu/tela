@@ -53,7 +53,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FieldStyle`](#type-fieldstyle)
   - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`List`](#func-formt-list) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
   - [`type FormField`](#type-formfield): [`Error`](#func-formfieldv-error) · [`Get`](#func-formfieldv-get) · [`Refuse`](#func-formfieldv-refuse) · [`Set`](#func-formfieldv-set)
-  - [`type FormList`](#type-formlist): [`Add`](#func-formliste-add) · [`Field`](#func-formliste-field) · [`Key`](#func-formliste-key) · [`Move`](#func-formliste-move) · [`Remove`](#func-formliste-remove)
+  - [`type FormList`](#type-formlist): [`Add`](#func-formliste-add) · [`Error`](#func-formliste-error) · [`Field`](#func-formliste-field) · [`Key`](#func-formliste-key) · [`Len`](#func-formliste-len) · [`List`](#func-formliste-list) · [`Move`](#func-formliste-move) · [`Remove`](#func-formliste-remove)
   - [`type Input`](#type-input): [`Build`](#func-input-build)
   - [`type InputStyle`](#type-inputstyle)
   - [`type Label`](#type-label): [`Build`](#func-label-build)
@@ -2767,23 +2767,25 @@ func (o *Order) Check(e *form.Errors) {
 func order() tela.Node {
     f := kit.UseForm(Order{Lines: make([]Line, 1)}, (*Order).Check)
     lines := f.List(func(o *Order) *[]Line { return &o.Lines })
+    var rows []tela.Node
+    for i := range lines.Len() {
+        product := lines.Field(i, func(l *Line) *string { return &l.Product })
+        rows = append(rows, Div(Key(lines.Key(i)),
+            kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
+            kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }}))
+    }
     return Form(f.OnSubmit(send),
-        MapIndex(f.Get().Lines, func(i int, _ Line) tela.Node {
-            product := lines.Field(i, func(l *Line) *string { return &l.Product })
-            return Div(Key(lines.Key(i)),
-                kit.Field{Label: "Product", Error: product.Error(), Children: kit.Input{Bind: product}},
-                kit.Button{Type: "button", Text: "Remove", OnClick: func() { lines.Remove(i) }})
-        }),
-        kit.Button{Type: "button", Text: "Add", OnClick: func() { lines.Add(Line{}) }},
+        Nodes(rows),
+        kit.Field{Error: lines.Error(), Children: kit.Button{Type: "button", Text: "Add", OnClick: func() { lines.Add(Line{}) }}},
         kit.Button{Type: "submit", Text: "Send"})
 }
 ```
 
-The errors of a row, and what the user did in it, go with it when rows are added, removed or moved. What is wrong with the slice as a whole is in the Error of its own [`Form.Field`](#func-formt-field), and shows when the form is sent.
+The errors of a row, and what the user did in it, go with it when rows are added, removed or moved.
 
-The component that reads [`Form.Get`](#func-formt-get) builds at every change. With a long list, make each row a component, with lines and i as its fields: it builds again when an error comes or goes, or the rows change, and not while the user types.
+The component that has the rows builds again when an error comes or goes, or the rows change, and not while the user types, as it would with [`Form.Get`](#func-formt-get). Each row needs its [`FormList.Key`](#func-formliste-key): h.Range gives it the index.
 
-The elements are values and not pointers. A slice in an element has no FormList: edit it whole, with a field of the row, and give its errors to that field.
+The elements are values and not pointers. For a slice in an element see [`FormList.List`](#func-formliste-list).
 
 #### func (*Form[T]) OnSubmit
 
@@ -2862,7 +2864,7 @@ Error returns the error to show now, "" for none, for the Error of a [`Field`](#
 #### func (*FormField[V]) Get
 
 ```go
-func (x *FormField[V]) Get() V
+func (x *FormField[V]) Get() (value V)
 ```
 
 Get returns the value, and subscribes the component that builds to the form. Of a row that is no longer in its list, it is the zero value.
@@ -2878,7 +2880,7 @@ Refuse shows a message at the field until the user edits it, such as that a name
 #### func (*FormField[V]) Set
 
 ```go
-func (x *FormField[V]) Set(v V)
+func (x *FormField[V]) Set(value V)
 ```
 
 Set sets the value, as the user does: when they leave the field, its error shows. Safe from any goroutine. For a row that is no longer in its list it does nothing, and warns in dev mode.
@@ -2891,9 +2893,9 @@ type FormList[E any] struct {
 }
 ```
 
-FormList is a slice of the values of a [`Form`](#type-form) that the user edits row by row. [`Form.List`](#func-formt-list) makes it.
+FormList is a slice of the values of a [`Form`](#type-form) that the user edits row by row. [`Form.List`](#func-formt-list) makes it, and [`FormList.List`](#func-formliste-list) that of a row.
 
-Its methods take the index of a row, as in what [`Form.Get`](#func-formt-get) returns in a build, and as in [`Form.Latest`](#func-formt-latest) in a handler, where each change counts for the next.
+Its methods take the index of a row, as in what [`Form.Get`](#func-formt-get) returns in a build, and as in [`Form.Latest`](#func-formt-latest) in a handler, where each change counts for the next. When the slice was in a row that has been removed, it has no rows, and what changes it does nothing and warns in dev mode.
 
 #### func (*FormList[E]) Add
 
@@ -2902,6 +2904,14 @@ func (l *FormList[E]) Add(row E)
 ```
 
 Add adds a row at the end. Its errors show as those of any field: not yet, or at once if the user tried to send the form.
+
+#### func (*FormList[E]) Error
+
+```go
+func (l *FormList[E]) Error() string
+```
+
+Error returns the error of the slice as a whole, as [`FormField.Error`](#func-formfieldv-error) does. It shows when the user tries to send the form.
 
 #### func (*FormList[E]) Field
 
@@ -2918,6 +2928,26 @@ func (l *FormList[E]) Key(i int) int
 ```
 
 Key returns what tells a row from the others for as long as it is in the list, for the Key of its element. No other row of the list gets the same one, not even later. Rows keep it by index when [`Form.Update`](#func-formt-update) or [`Form.Reset`](#func-formt-reset) change the slice.
+
+#### func (*FormList[E]) Len
+
+```go
+func (l *FormList[E]) Len() int
+```
+
+Len returns how many rows there are, for a loop over them. In a build it subscribes the component to the rows, and not to what is typed in them.
+
+#### func (*FormList[E]) List
+
+```go
+func (l *FormList[E]) List[N any](i int, at func(*E) *[]N) *FormList[N]
+```
+
+List returns a slice of the row at i as a list, as [`Form.List`](#func-formt-list) does. It is of that row wherever it moves to, and goes with it when it is removed.
+
+```go
+notes := lines.List(i, func(l *Line) *[]Note { return &l.Notes })
+```
 
 #### func (*FormList[E]) Move
 

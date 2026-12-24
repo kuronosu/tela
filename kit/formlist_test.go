@@ -82,14 +82,15 @@ func openOrder(t testing.TB, initial purchase) *orderForm {
 		s.f = kit.UseForm(initial, (*purchase).Check)
 		s.lines = s.f.List(func(o *purchase) *[]orderLine { return &o.Lines })
 		customer := s.f.Field(func(o *purchase) *string { return &o.Customer })
-		lines := s.f.Field(func(o *purchase) *[]orderLine { return &o.Lines })
 		notes := s.f.Field(func(o *purchase) *string { return &o.Notes })
+		var rows []tela.Node
+		for i := range s.lines.Len() {
+			rows = append(rows, tela.WithKey(orderRow{s, i}, s.lines.Key(i)))
+		}
 		return h.Form(h.Class("flex flex-col gap-2 p-4"), s.f.OnSubmit(func(o purchase) { s.sent = append(s.sent, o) }),
 			kit.Field{Label: "Customer", Error: customer.Error(), Children: kit.Input{Bind: customer}},
-			h.MapIndex(s.f.Get().Lines, func(i int, _ orderLine) tela.Node {
-				return tela.WithKey(orderRow{s, i}, s.lines.Key(i))
-			}),
-			h.P(h.Text(lines.Error())),
+			h.Nodes(rows),
+			h.P(h.Text(s.lines.Error())),
 			kit.Button{Type: "button", Text: "Add", OnClick: func() { s.lines.Add(orderLine{}) }},
 			kit.Field{Label: "Notes", Error: notes.Error(), Children: kit.Input{Bind: notes}},
 			kit.Button{Type: "submit", Text: "Send"})
@@ -197,7 +198,7 @@ func TestFormListSubmit(t *testing.T) {
 	}
 }
 
-// Typing builds what reads the form, and no row.
+// Typing builds neither the component that has the rows nor any of them.
 func TestFormListBuilds(t *testing.T) {
 	t.Parallel()
 	s := openOrder(t, threeLines())
@@ -208,10 +209,10 @@ func TestFormListBuilds(t *testing.T) {
 	s.lines.Remove(3)
 	s.Advance(0)
 	s.Click(box("Product 2"))
-	was := maps.Clone(s.rows)
+	was, form := maps.Clone(s.rows), s.form
 	s.Type("xyz")
-	if !maps.Equal(s.rows, was) {
-		t.Errorf("typing built the rows %v, and they were %v", s.rows, was)
+	if !maps.Equal(s.rows, was) || s.form != form {
+		t.Errorf("typing built the form %d times and the rows %v, which were %v", s.form-form, s.rows, was)
 	}
 	// The row keeps its element, with the focus and what is typed.
 	s.lines.Move(1, 0)
@@ -259,6 +260,12 @@ func TestFormListRefuse(t *testing.T) {
 	}
 	s.Advance(0)
 	s.invalid(t, "refused, by the index of now", "Product 1")
+	s.ExpectText("too many lines")
+	if a, b := s.lines.Error(), s.f.Field(func(o *purchase) *[]orderLine { return &o.Lines }).Error(); a != "too many lines" || a != b {
+		t.Errorf("the error of the list is %q, and that of its field %q", a, b)
+	}
+	s.lines.Remove(7) // it changes nothing
+	s.Advance(0)
 	s.ExpectText("too many lines")
 	s.Click(button("Add"))
 	s.ExpectNoText("too many lines")
@@ -465,5 +472,371 @@ func TestFormListFromGoroutines(t *testing.T) {
 	slices.Sort(keys)
 	if len(keys) != 3 || len(slices.Compact(keys)) != 3 || !strings.HasPrefix(first.Get(), "bad") {
 		t.Errorf("keys %v, first %q, rows %q", keys, first.Get(), s.products())
+	}
+}
+
+type albumNote struct {
+	Text string   `json:"text"`
+	Tags []string `json:"tags"`
+}
+
+type albumTrack struct {
+	Name  string      `json:"name"`
+	Notes []albumNote `json:"notes"`
+}
+
+type album struct {
+	Tracks []albumTrack `json:"tracks"`
+}
+
+func (a *album) Check(e *checks.Errors) {
+	for i := range a.Tracks {
+		if len(a.Tracks[i].Notes) == 0 {
+			e.Add(&a.Tracks[i].Notes, "no notes in "+a.Tracks[i].Name)
+		}
+		for j := range a.Tracks[i].Notes {
+			n := &a.Tracks[i].Notes[j]
+			if strings.HasPrefix(n.Text, "bad") {
+				e.Add(&n.Text, "wrong "+n.Text)
+			}
+			for k := range n.Tags {
+				if n.Tags[k] == "" {
+					e.Add(&n.Tags[k], "empty tag in "+n.Text)
+				}
+			}
+		}
+	}
+}
+
+func oneAlbum() album {
+	return album{Tracks: []albumTrack{
+		{"a", []albumNote{{"a1", []string{"x"}}, {"a2", nil}}},
+		{"b", []albumNote{{"b1", []string{"y", "z"}}, {"b2", []string{"w"}}, {"b3", nil}}},
+	}}
+}
+
+func (a album) String() string {
+	var b strings.Builder
+	for _, t := range a.Tracks {
+		b.WriteString(t.Name + "(")
+		for _, n := range t.Notes {
+			fmt.Fprint(&b, " ", n.Text, n.Tags)
+		}
+		b.WriteString(") ")
+	}
+	return strings.TrimSpace(b.String())
+}
+
+// albumForm is a form with a list in the rows of a list, and another in those.
+type albumForm struct {
+	*telatest.App
+	f      *kit.Form[album]
+	tracks *kit.FormList[albumTrack]
+	builds int // of the rows of the first list
+	sent   int
+	logs   []string
+}
+
+type trackRow struct {
+	S *albumForm
+	I int
+}
+
+func (r trackRow) Build() tela.Node {
+	r.S.builds++
+	notes := r.S.notes(r.I)
+	var rows []tela.Node
+	for j := range notes.Len() {
+		text := notes.Field(j, noteText)
+		rows = append(rows, h.Div(h.Key(notes.Key(j)),
+			kit.Field{Label: fmt.Sprintf("Note %d.%d", r.I, j), Error: text.Error(), Children: kit.Input{Bind: text}}))
+		tags := notes.List(j, noteTags)
+		for k := range tags.Len() {
+			tag := tags.Field(k, func(s *string) *string { return s })
+			rows = append(rows, h.Div(h.Key([2]int{notes.Key(j), tags.Key(k)}),
+				kit.Field{Label: fmt.Sprintf("Tag %d.%d.%d", r.I, j, k), Error: tag.Error(), Children: kit.Input{Bind: tag}}))
+		}
+	}
+	return h.Div(h.Nodes(rows), h.P(h.Text(notes.Error())))
+}
+
+func trackNotes(t *albumTrack) *[]albumNote { return &t.Notes }
+func noteText(n *albumNote) *string         { return &n.Text }
+func noteTags(n *albumNote) *[]string       { return &n.Tags }
+
+func (s *albumForm) notes(i int) *kit.FormList[albumNote] { return s.tracks.List(i, trackNotes) }
+
+func openAlbum(t testing.TB) *albumForm {
+	s := &albumForm{}
+	s.App = telatest.MountFunc(logTB{t, &s.logs}, func() tela.Node {
+		s.f = kit.UseForm(oneAlbum(), (*album).Check)
+		s.tracks = s.f.List(func(a *album) *[]albumTrack { return &a.Tracks })
+		var rows []tela.Node
+		for i := range s.tracks.Len() {
+			rows = append(rows, tela.WithKey(trackRow{s, i}, s.tracks.Key(i)))
+		}
+		return h.Form(h.Class("p-4"), s.f.OnSubmit(func(album) { s.sent++ }),
+			h.Nodes(rows), kit.Button{Type: "submit", Text: "Send"})
+	}, telatest.Theme(kit.Theme()), telatest.Size(500, 1200))
+	return s
+}
+
+// is checks the values, and that the screen shows them.
+func (s *albumForm) is(t testing.TB, when, want string) {
+	t.Helper()
+	s.Advance(0)
+	if got := s.f.Latest().String(); got != want {
+		t.Errorf("%s: %s, want %s", when, got, want)
+	}
+	notes := 0
+	for i, track := range s.f.Latest().Tracks {
+		for j, n := range track.Notes {
+			notes++
+			s.Expect(box(fmt.Sprintf("Note %d.%d", i, j)), telatest.HasValue(n.Text))
+			for k, tag := range n.Tags {
+				notes++
+				s.Expect(box(fmt.Sprintf("Tag %d.%d.%d", i, j, k)), telatest.HasValue(tag))
+			}
+		}
+	}
+	if got := s.Count(box("")); got != notes {
+		t.Errorf("%s: %d controls on the screen, want %d", when, got, notes)
+	}
+}
+
+func TestFormListInAList(t *testing.T) {
+	t.Parallel()
+	s := openAlbum(t)
+	s.is(t, "open", "a( a1[x] a2[]) b( b1[y z] b2[w] b3[])")
+	builds := s.builds
+	s.Click(box("Note 1.0"))
+	s.Press("Control+a")
+	s.Type("bad")
+	if s.builds != builds {
+		t.Errorf("typing built the rows %d times", s.builds-builds)
+	}
+	s.Press("Tab")
+	s.Expect(box("Note 1.0"), telatest.Invalid(true))
+
+	b := s.notes(1)
+	b.Move(0, 2)
+	s.tracks.Move(1, 0)
+	s.is(t, "moved", "b( b2[w] b3[] bad[y z]) a( a1[x] a2[])")
+	s.Expect(box("Note 0.2"), telatest.Invalid(true))
+	if b != s.notes(0) || b.Len() != 3 {
+		t.Error("the list did not follow its row")
+	}
+	b.List(2, noteTags).Add("")
+	b.List(2, noteTags).Remove(0)
+	b.List(0, noteTags).Add("v")
+	s.notes(1).Add(albumNote{Text: "a3"})
+	s.is(t, "changed below", "b( b2[w v] b3[] bad[z ]) a( a1[x] a2[] a3[])")
+	s.Click(button("Send"))
+	s.ExpectFocused(box("Note 0.2"))
+	s.ExpectText("empty tag in bad")
+	b.Remove(2)
+	s.is(t, "removed below", "b( b2[w v] b3[]) a( a1[x] a2[] a3[])")
+	s.ExpectNoText("wrong bad")
+	s.ExpectNoText("empty tag")
+
+	// The error of a list below, and what goes with a row.
+	b.Remove(0)
+	b.Remove(0)
+	s.is(t, "emptied", "b() a( a1[x] a2[] a3[])")
+	s.ExpectText("no notes in b")
+	b.Add(albumNote{Text: "bad"})
+	s.is(t, "filled", "b( bad[]) a( a1[x] a2[] a3[])")
+	s.ExpectNoText("no notes in b")
+	s.ExpectText("wrong bad")
+	tags := b.List(0, noteTags)
+	s.tracks.Remove(0)
+	s.is(t, "removed above", "a( a1[x] a2[] a3[])")
+	s.ExpectNoText("wrong bad")
+	if len(s.logs) != 0 {
+		t.Errorf("logs %q", s.logs)
+	}
+	if b.Len() != 0 || tags.Len() != 0 || b.Error() != "" {
+		t.Errorf("a list of a row that is gone has %d rows and %d below, and the error %q", b.Len(), tags.Len(), b.Error())
+	}
+	b.Add(albumNote{})
+	tags.Add("x")
+	tags.Remove(0)
+	tags.Move(0, 0)
+	b.Field(0, noteText).Set("x")
+	b.List(0, noteTags).Add("x")
+	if b.Key(0) == b.Key(1) {
+		t.Error("two rows with a key")
+	}
+	s.is(t, "changed when it was gone", "a( a1[x] a2[] a3[])")
+	if len(s.logs) != 1 || !strings.Contains(s.logs[0], "after the row was removed") {
+		t.Errorf("logs %q", s.logs)
+	}
+}
+
+func TestFormListInAListRefuse(t *testing.T) {
+	t.Parallel()
+	s := openAlbum(t)
+	s.Click(button("Send"))
+	if s.sent != 1 {
+		t.Fatalf("sent %d times", s.sent)
+	}
+	s.tracks.Move(1, 0)
+	s.notes(0).Move(0, 1)
+	s.notes(0).List(1, noteTags).Move(1, 0)
+	if err := s.f.Refuse(refusal{"tracks.1.notes.0.tags.1": "taken tag", "tracks.1.Notes.2.Text": "taken text", "tracks.0.notes": "few notes"}); err != nil {
+		t.Errorf("Refuse = %v", err)
+	}
+	s.is(t, "moved after it was sent", "b( b2[w] b1[z y] b3[]) a( a1[x] a2[])")
+	s.ExpectText("few notes")
+	for name, wrong := range map[string]bool{"Tag 0.1.0": true, "Tag 0.1.1": false, "Note 0.2": true, "Note 0.1": false} {
+		s.Expect(box(name), telatest.Invalid(wrong))
+	}
+	s.notes(1).Remove(0)
+	s.Advance(0)
+	s.ExpectNoText("few notes")
+
+	s.Click(button("Send"))
+	s.tracks.Remove(0)
+	if err := s.f.Refuse(refusal{"tracks.0.notes.0.text": "taken"}); err == nil {
+		t.Error("Refuse lost a message of a row that went with the one that had it")
+	}
+	s.Advance(0)
+	s.ExpectNoText("taken")
+	if len(s.logs) != 0 {
+		t.Errorf("logs %q", s.logs)
+	}
+}
+
+func TestFormListInAListKeys(t *testing.T) {
+	t.Parallel()
+	s := openAlbum(t)
+	keys := func() string {
+		var b strings.Builder
+		for i := range s.tracks.Len() {
+			fmt.Fprint(&b, s.tracks.Key(i), "(")
+			for j := range s.notes(i).Len() {
+				fmt.Fprint(&b, " ", s.notes(i).Key(j))
+			}
+			b.WriteString(") ")
+		}
+		return strings.TrimSpace(b.String())
+	}
+	resize := func(sizes ...int) func(album) album {
+		return func(album) album {
+			var out album
+			for _, n := range sizes {
+				out.Tracks = append(out.Tracks, albumTrack{Notes: make([]albumNote, n)})
+			}
+			return out
+		}
+	}
+	for _, step := range []struct {
+		name string
+		do   func()
+		want string
+	}{
+		{"start", func() {}, "1( 1 2) 2( 1 2 3)"},
+		{"remove below", func() { s.notes(1).Remove(0) }, "1( 1 2) 2( 2 3)"},
+		{"add below", func() { s.notes(1).Add(albumNote{}) }, "1( 1 2) 2( 2 3 4)"},
+		{"by index, at both", func() { s.f.Update(resize(3, 1, 2)) }, "1( 1 2 3) 2( 2) 3( 1 2)"},
+		{"fewer and more", func() { s.f.Reset(resize(1, 2)(album{})) }, "1( 1) 2( 2 5)"},
+		{"the whole row", func() {
+			s.tracks.Field(0, func(t *albumTrack) *albumTrack { return t }).Set(albumTrack{Notes: make([]albumNote, 2)})
+		}, "1( 1 4) 2( 2 5)"},
+		{"remove above", func() { s.tracks.Remove(0) }, "2( 2 5)"},
+		{"add above", func() { s.tracks.Add(albumTrack{Notes: make([]albumNote, 1)}) }, "2( 2 5) 4( 1)"},
+		{"none", func() { s.f.Reset(album{}) }, ""},
+		{"again", func() { s.f.Reset(resize(1)(album{})) }, "5( 1)"},
+	} {
+		step.do()
+		if got := keys(); got != step.want {
+			t.Errorf("%s: keys %s before the frame, want %s", step.name, got, step.want)
+		}
+		s.Advance(0)
+		if got := keys(); got != step.want {
+			t.Errorf("%s: keys %s, want %s", step.name, got, step.want)
+		}
+	}
+	if len(s.logs) != 0 {
+		t.Errorf("logs %q", s.logs)
+	}
+}
+
+func TestFormListInAListCopies(t *testing.T) {
+	t.Parallel()
+	s := openAlbum(t)
+	want := oneAlbum().String()
+	for name, do := range map[string]func(){
+		"set":       func() { s.notes(1).Field(0, noteText).Set("z") },
+		"set below": func() { s.notes(1).List(0, noteTags).Field(0, func(s *string) *string { return s }).Set("!") },
+		"add":       func() { s.notes(1).Add(albumNote{Text: "z"}) },
+		"remove":    func() { s.notes(1).List(0, noteTags).Remove(0) },
+		"move":      func() { s.notes(1).Move(0, 1) },
+	} {
+		s.f.Reset(oneAlbum())
+		was := s.f.Latest()
+		do()
+		if got := was.String(); got != want {
+			t.Errorf("%s wrote in the values of before: %s", name, got)
+		}
+		if got := s.f.Latest().String(); got == want {
+			t.Errorf("%s did nothing", name)
+		}
+		s.Advance(0)
+	}
+}
+
+// A list that the screen finds while a change is queued shows that change.
+func TestFormListFoundLate(t *testing.T) {
+	t.Parallel()
+	var f *kit.Form[purchase]
+	var open tela.Setter[bool]
+	list := func() tela.Node {
+		f.Update(func(o purchase) purchase {
+			if len(o.Lines) == 3 {
+				o.Lines = append(slices.Clone(o.Lines), orderLine{"d", 1})
+			}
+			return o
+		})
+		return h.Textf("%d rows", f.List(func(o *purchase) *[]orderLine { return &o.Lines }).Len())
+	}
+	app := telatest.MountFunc(t, func() tela.Node {
+		f = kit.UseForm(threeLines(), nil)
+		var on bool
+		on, open = tela.UseState(false)
+		return h.Div(h.If(on, tela.C(list)))
+	}, telatest.Theme(kit.Theme()))
+	open.Set(true)
+	app.Advance(0)
+	app.ExpectText("4 rows")
+}
+
+// Rows of rows change on other goroutines while the screen builds.
+func TestFormListInAListFromGoroutines(t *testing.T) {
+	t.Parallel()
+	s := openAlbum(t)
+	first, below := s.notes(0), s.notes(0).Field(0, noteText)
+	var wg sync.WaitGroup
+	for i := range 4 {
+		wg.Go(func() {
+			for range 8 {
+				below.Set(fmt.Sprint("bad", i))
+				first.Add(albumNote{Text: "new", Tags: []string{""}})
+				first.List(1, noteTags).Add("x")
+				first.Remove(2)
+				s.tracks.Add(albumTrack{Name: "c"})
+				s.tracks.Move(1, 2)
+				s.tracks.Remove(2)
+				_ = s.f.Latest().String()
+			}
+		})
+	}
+	for range 10 {
+		s.Advance(0)
+	}
+	wg.Wait()
+	s.is(t, "after them", s.f.Latest().String())
+	if first.Len() != 2 || s.tracks.Len() != 2 || !strings.HasPrefix(below.Get(), "bad") {
+		t.Errorf("rows %d and %d, first %q", s.tracks.Len(), first.Len(), below.Get())
 	}
 }

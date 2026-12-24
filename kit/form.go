@@ -21,28 +21,8 @@ import (
 // which of its fields have an error to show. [UseForm] makes it.
 type Form[T any] struct {
 	value *tela.Value[formState[T]]
-	// shown has the errors on show; what it points to never changes. It is set
-	// too when the rows of a list are others.
-	shown *tela.Value[*map[fieldKey]string]
-	warn  func(key string, msg func() string)
-
-	// What follows changes under mu: a value may be set from any goroutine.
-	mu     sync.Mutex
-	check  func(*T, *form.Errors)
-	fields map[fieldKey]formEntry[formState[T]]
-	lists  map[uintptr]formList[T] // by where the slice is
-	last   map[fieldKey]string     // what shown has, or will have
-	rows   *listKeys               // those of the values when last was made
-	// tried says that the user tried to send the form, so that every error
-	// shows; states has what a field needs to show its own before that.
-	tried  bool
-	states map[fieldKey]fieldState // each of its keys is one of fields
-	// sent is what was sent last, until its answer: an answer has the rows by
-	// the index that they had then.
-	sent *formState[T]
-
-	// inside is the field that has the focus. For the UI thread.
-	inside *focusedField
+	check func(*T, *form.Errors) // changes under mu
+	formCore
 }
 
 // formState is the values of a form, and which row of its lists is which. It is
@@ -53,11 +33,74 @@ type formState[T any] = struct {
 	Rows   *listKeys
 }
 
+// formCore is what a form is to its fields and its lists, which do not know the
+// type of the values.
+type formCore struct {
+	values formValues
+	// shown has the errors on show; what it points to never changes. It is set
+	// too when the rows of a list are others.
+	shown *tela.Value[*map[fieldKey]string]
+	warn  func(key string, msg func() string)
+
+	// What follows changes under mu: a value may be set from any goroutine.
+	mu     sync.Mutex
+	fields map[fieldKey]formEntry
+	lists  map[string]formList // by their path
+	last   map[fieldKey]string // what shown has, or will have
+	rows   *listKeys           // those of the values when last was made
+	// tried says that the user tried to send the form, so that every error
+	// shows; states has what a field needs to show its own before that.
+	tried  bool
+	states map[fieldKey]fieldState // each of its keys is one of fields
+	// sent is what was sent last, until its answer: an answer has the rows by
+	// the index that they had then.
+	sent *formView
+
+	// inside is the field that has the focus. For the UI thread.
+	inside *focusedField
+}
+
+// formView is a copy of the values of a form, and which row is which in it. The
+// slices are those of the form until something is written (formPart.in).
+type formView struct {
+	values any // a *T
+	rows   *listKeys
+}
+
+// formValues is a Form, for formCore.
+type formValues interface {
+	// get and latest are those of the Value; seen is core.Seen, for what
+	// follows the rows and not the values.
+	get() *formView
+	seen() *formView
+	latest() *formView
+	set(*formView)
+	// errors returns what add says, or the check of the form when it is nil.
+	errors(v *formView, add func(*form.Errors)) *form.Errors
+}
+
+func viewOf[T any](s formState[T]) *formView { return &formView{&s.Values, s.Rows} }
+
+func (f *Form[T]) get() *formView    { return viewOf(f.value.Get()) }
+func (f *Form[T]) seen() *formView   { return viewOf(core.Seen(f.value, f.shown)) }
+func (f *Form[T]) latest() *formView { return viewOf(f.value.Latest()) }
+
+func (f *Form[T]) set(v *formView) {
+	f.value.Set(formState[T]{Values: *v.values.(*T), Rows: v.rows})
+}
+
+func (f *Form[T]) errors(v *formView, add func(*form.Errors)) *form.Errors {
+	check := f.check
+	if add != nil {
+		check = func(_ *T, e *form.Errors) { add(e) }
+	}
+	return form.Check(v.values.(*T), check)
+}
+
 // fieldKey is a field of the struct, or of a row of a list: where it is, and its
 // type, which tells a struct from its first field.
 type fieldKey struct {
-	list   uintptr // where the slice of the row is
-	row    int     // the key of the row, 0 for a field of the struct
+	row    string // the path of the row, "" for the struct
 	offset uintptr
 	typ    reflect.Type
 }
@@ -72,12 +115,12 @@ type focusedField struct {
 	control tela.ElementRef
 }
 
-// formEntry is a [FormField], of any type, of what is in an S.
-type formEntry[S any] struct {
+// formEntry is a [FormField], of any type.
+type formEntry struct {
 	field any
-	add   func(in *S, e *form.Errors, message string)
+	add   func(v *formView, e *form.Errors, message string)
 	// of returns its error, and false when its row is gone.
-	of      func(in *S, e *form.Errors) (string, bool)
+	of      func(v *formView, e *form.Errors) (string, bool)
 	control *tela.ElementRef // the component of its control
 	asked   *bool            // something shows its error
 }
@@ -124,9 +167,10 @@ func UseForm[T any](initial T, check func(*T, *form.Errors)) *Form[T] {
 	value := tela.UseValue(formState[T]{Values: initial})
 	shown := tela.UseValue(&map[fieldKey]string{})
 	f := tela.UseOnce(func() *Form[T] {
-		return &Form[T]{value: value, shown: shown, warn: core.DevWarning(),
-			fields: map[fieldKey]formEntry[formState[T]]{}, states: map[fieldKey]fieldState{},
-			lists: map[uintptr]formList[T]{}}
+		f := &Form[T]{value: value, formCore: formCore{shown: shown, warn: core.DevWarning(),
+			fields: map[fieldKey]formEntry{}, lists: map[string]formList{}, states: map[fieldKey]fieldState{}}}
+		f.values = f
+		return f
 	})
 	f.mu.Lock()
 	f.check = check
@@ -156,9 +200,9 @@ func (f *Form[T]) Update(change func(T) T) {
 		panic("kit: Form.Update(nil): pass a function that returns the new values from the current ones")
 	}
 	f.change(func() {
-		s := f.value.Latest()
-		s.Values = change(s.Values)
-		f.set(s)
+		v := f.latest()
+		v.values = new(change(*v.values.(*T)))
+		f.put(v, "")
 	})
 }
 
@@ -166,55 +210,57 @@ func (f *Form[T]) Update(change func(T) T) {
 // has been edited.
 func (f *Form[T]) Reset(values T) {
 	f.change(func() {
-		s := f.value.Latest()
-		s.Values = values
-		f.set(s)
+		f.put(&formView{&values, f.latest().rows}, "")
 		f.tried, f.sent = false, nil
 		clear(f.states)
 	})
 }
 
-// set changes the values, for a do of change. The rows of each list keep their
-// keys by index, and those that are new get new ones.
-func (f *Form[T]) set(s formState[T]) {
-	was := f.value.Latest()
-	for at, l := range f.lists {
-		if from, to := l.size(&was.Values), l.size(&s.Values); from != to {
-			s.Rows = s.Rows.with(at, s.Rows.of(at).fit(from).fit(to))
+// put changes the values, for a do of change. The rows of each list keep their
+// keys by index, and those that are new get new ones; but for the list at the
+// path own, whose keys v has.
+func (f *formCore) put(v *formView, own string) {
+	was := f.values.latest()
+	for path, l := range f.lists {
+		switch from, to := l.size(was), l.size(v); {
+		case to < 0: // it was in a row that is gone
+			delete(f.lists, path)
+			v.rows = v.rows.without(path)
+		case from >= 0 && from != to && path != own:
+			v.rows = v.rows.with(path, v.rows.of(path).fit(from).fit(to))
 		}
 	}
-	f.value.Set(s)
+	f.values.set(v)
 }
 
 // change does do and then shows the errors there are to show, which it returns
-// all in e, for the values in s.
-func (f *Form[T]) change(do func()) (s *formState[T], e *form.Errors) {
+// all in e, for the values in v.
+func (f *formCore) change(do func()) (v *formView, e *form.Errors) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	do()
-	s = new(formState[T])
-	*s = f.value.Latest()
-	e = form.Check(&s.Values, f.check)
+	v = f.values.latest()
+	e = f.values.errors(v, nil)
 	show := map[fieldKey]string{}
 	for k, entry := range f.fields {
-		message, ok := entry.of(s, e)
+		message, ok := entry.of(v, e)
 		if !ok {
 			delete(f.fields, k)
 			delete(f.states, k)
 			continue
 		}
-		switch state := f.states[k]; {
-		case state.refused != "":
-			show[k] = state.refused
-		case message != "" && (f.tried || state.left):
+		switch s := f.states[k]; {
+		case s.refused != "":
+			show[k] = s.refused
+		case message != "" && (f.tried || s.left):
 			show[k] = message
 		}
 	}
-	if s.Rows != f.rows || !maps.Equal(show, f.last) {
-		f.last, f.rows = show, s.Rows
+	if v.rows != f.rows || !maps.Equal(show, f.last) {
+		f.last, f.rows = show, v.rows
 		f.shown.Set(&show)
 	}
-	return s, e
+	return v, e
 }
 
 // Validate shows every error, as trying to send the form does, and reports
@@ -242,7 +288,7 @@ func (f *Form[T]) OnSubmit(send func(T)) tela.Prop {
 	}
 	return tela.MergeProps(
 		h.OnSubmit(func() {
-			s, e := f.change(func() {
+			v, e := f.change(func() {
 				f.tried = true
 				for k, s := range f.states {
 					s.refused = "" // who sends them again asks again
@@ -251,12 +297,12 @@ func (f *Form[T]) OnSubmit(send func(T)) tela.Prop {
 			})
 			if e.Len() == 0 {
 				f.mu.Lock()
-				f.sent = s
+				f.sent = v
 				f.mu.Unlock()
-				send(s.Values)
+				send(*v.values.(*T))
 				return
 			}
-			f.warnUnseen(s, e)
+			f.warnUnseen(v, e)
 			f.focusFirst()
 		}),
 		h.OnFocus(func() {
@@ -288,7 +334,7 @@ func (f *Form[T]) OnSubmit(send func(T)) tela.Prop {
 }
 
 // focused returns the field whose control has the focus, nil for none.
-func (f *Form[T]) focused() *focusedField {
+func (f *formCore) focused() *focusedField {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for k, entry := range f.fields {
@@ -300,7 +346,7 @@ func (f *Form[T]) focused() *focusedField {
 }
 
 // focusFirst focuses the first control on the screen whose field shows an error.
-func (f *Form[T]) focusFirst() {
+func (f *formCore) focusFirst() {
 	f.mu.Lock()
 	var controls []tela.ElementRef
 	for k := range f.last {
@@ -319,13 +365,13 @@ func (f *Form[T]) focusFirst() {
 
 // warnUnseen says, in dev mode, which errors kept the form from being sent with
 // nothing on the screen that says so.
-func (f *Form[T]) warnUnseen(s *formState[T], e *form.Errors) {
+func (f *formCore) warnUnseen(v *formView, e *form.Errors) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	unseen := e.Fields()
 	for _, entry := range f.fields {
-		if message, _ := entry.of(s, e); message != "" && *entry.asked {
-			name, _ := nameIn(entry, s)
+		if message, _ := entry.of(v, e); message != "" && *entry.asked {
+			name, _ := f.nameIn(v, entry)
 			delete(unseen, name)
 		}
 	}
@@ -336,10 +382,10 @@ func (f *Form[T]) warnUnseen(s *formState[T], e *form.Errors) {
 	}
 }
 
-// nameIn returns the name in form.Errors.Fields that a field has in s, and false
-// when s does not have its row.
-func nameIn[T any](entry formEntry[formState[T]], s *formState[T]) (string, bool) {
-	for name := range form.Check(&s.Values, func(_ *T, e *form.Errors) { entry.add(s, e, "x") }).Fields() {
+// nameIn returns the name in form.Errors.Fields that a field has in v, and false
+// when v does not have its row.
+func (f *formCore) nameIn(v *formView, entry formEntry) (string, bool) {
+	for name := range f.values.errors(v, func(e *form.Errors) { entry.add(v, e, "x") }).Fields() {
 		return name, true
 	}
 	return "", false
@@ -366,14 +412,13 @@ func (f *Form[T]) Refuse(err error) error {
 	rest := len(said)
 	f.change(func() {
 		if sent == nil {
-			sent = new(formState[T])
-			*sent = f.value.Latest()
+			sent = f.latest()
 		}
 		for k, entry := range f.fields {
 			if !*entry.asked {
 				continue // it would show nowhere
 			}
-			own, ok := nameIn(entry, sent)
+			own, ok := f.nameIn(sent, entry)
 			for name, message := range said {
 				if ok && strings.EqualFold(name, own) && message != "" {
 					s := f.states[k]
@@ -395,116 +440,55 @@ func (f *Form[T]) Refuse(err error) error {
 // given, as for [tela.Value.Field]. It is not a hook, and it returns the same
 // for the same field. For a field of an element of a slice, see [Form.List].
 func (f *Form[T]) Field[V any](at func(*T) *V) *FormField[V] {
-	return fieldOf(partOf[T, T]{f: f, in: func(s *formState[T], _ bool) *T { return &s.Values }}, "Form.Field", at)
+	return fieldOf(f.whole(), "Form.Field", at)
 }
 
-// formPart is what has fields in a form, the struct or a row of a list, for who
-// does not know the type of the values of the form.
-type formPart[E any] interface {
-	// field returns the FormField at k, a place in an E, which create makes.
-	field(k fieldKey, create func(k fieldKey) formEntry[E]) any
-	// get returns the part, nil for a row that is gone, and subscribes the
-	// component that builds to the form.
-	get() *E
-	// set changes the field at k: change writes its value, and is nil to keep it.
-	set(k fieldKey, s fieldState, change func(*E))
-	message(k fieldKey) string
+// formPart is what has fields and lists in a form: the struct, or a row of a
+// list.
+type formPart[E any] struct {
+	f    *formCore
+	path string // see listKeys
+	// in returns the part in v, nil for a row that is gone. With own, one that
+	// may be written: the slices on the way to it are copies.
+	in func(v *formView, own bool) *E
 }
 
-// partOf is the formPart of a form of T.
-type partOf[T, E any] struct {
-	f    *Form[T]
-	list uintptr
-	row  int
-	// in returns the part in s, nil for a row that is gone. With own, one that
-	// may be written.
-	in func(s *formState[T], own bool) *E
+// whole returns the struct as a part.
+func (f *Form[T]) whole() formPart[T] {
+	return formPart[T]{f: &f.formCore, in: func(v *formView, _ bool) *T { return v.values.(*T) }}
 }
-
-func (p partOf[T, E]) field(k fieldKey, create func(k fieldKey) formEntry[E]) any {
-	k.list, k.row = p.list, p.row
-	p.f.mu.Lock()
-	defer p.f.mu.Unlock()
-	if entry, ok := p.f.fields[k]; ok {
-		return entry.field
-	}
-	made := create(k)
-	p.f.fields[k] = formEntry[formState[T]]{
-		field: made.field,
-		add: func(s *formState[T], e *form.Errors, message string) {
-			if x := p.in(s, false); x != nil {
-				made.add(x, e, message)
-			}
-		},
-		of: func(s *formState[T], e *form.Errors) (string, bool) {
-			if x := p.in(s, false); x != nil {
-				return made.of(x, e)
-			}
-			return "", false
-		},
-		control: made.control,
-		asked:   made.asked,
-	}
-	return made.field
-}
-
-func (p partOf[T, E]) get() *E {
-	s := p.f.value.Get()
-	return p.in(&s, false)
-}
-
-func (p partOf[T, E]) set(k fieldKey, state fieldState, change func(*E)) {
-	f := p.f
-	f.change(func() {
-		s := f.value.Latest()
-		x := p.in(&s, change != nil)
-		if x == nil {
-			f.warn("kit.FormField:gone", func() string {
-				return "kit: a field of a row was set after the row was removed from its list, which does nothing: something kept the field, such as a handler or a goroutine; take it with FormList.Field in each build"
-			})
-			return
-		}
-		if change != nil {
-			change(x)
-			f.set(s)
-		}
-		if _, ok := f.fields[k]; ok {
-			state.left = state.left || f.states[k].left
-			f.states[k] = state
-		}
-	})
-}
-
-func (p partOf[T, E]) message(k fieldKey) string { return (*p.f.shown.Get())[k] }
 
 // fieldOf returns the field of p that at points to. method is the one that got at.
 func fieldOf[E, V any](p formPart[E], method string, at func(*E) *V) *FormField[V] {
-	k := fieldKey{offset: offsetOf(method, at), typ: reflect.TypeFor[V]()}
-	return p.field(k, func(k fieldKey) formEntry[E] {
-		x := &FormField[V]{
-			get: func() (v V) {
-				if in := p.get(); in != nil {
-					v = *core.FieldIn(method, in, at)
-				}
-				return v
-			},
-			set: func(v *V, s fieldState) {
-				if v == nil {
-					p.set(k, s, nil)
-					return
-				}
-				p.set(k, s, func(in *E) { *core.FieldIn(method, in, at) = *v })
-			},
-			message: func() string { return p.message(k) },
+	f, k := p.f, fieldKey{p.path, offsetOf(method, at), reflect.TypeFor[V]()}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if entry, ok := f.fields[k]; ok {
+		return entry.field.(*FormField[V])
+	}
+	x := &FormField[V]{f: f, key: k, in: func(v *formView, own bool) *V {
+		if part := p.in(v, own); part != nil {
+			return core.FieldIn(method, part, at)
 		}
-		return formEntry[E]{
-			field:   x,
-			add:     func(in *E, e *form.Errors, message string) { e.Add(at(in), message) },
-			of:      func(in *E, e *form.Errors) (string, bool) { return e.Of(at(in)), true },
-			control: &x.control,
-			asked:   &x.asked,
-		}
-	}).(*FormField[V])
+		return nil
+	}}
+	f.fields[k] = formEntry{
+		field: x,
+		add: func(v *formView, e *form.Errors, message string) {
+			if at := x.in(v, false); at != nil {
+				e.Add(at, message)
+			}
+		},
+		of: func(v *formView, e *form.Errors) (string, bool) {
+			if at := x.in(v, false); at != nil {
+				return e.Of(at), true
+			}
+			return "", false
+		},
+		control: &x.control,
+		asked:   &x.asked,
+	}
+	return x
 }
 
 // offsetOf returns where at points in an S.
@@ -529,33 +513,63 @@ func offsetOf[S, V any](method string, at func(*S) *V) uintptr {
 // leaves the controls of this package, and focuses them; what is wrong with
 // another one shows when the form is sent.
 type FormField[V any] struct {
-	get     func() V
-	set     func(v *V, s fieldState) // a nil v keeps the value
-	message func() string
+	f       *formCore
+	key     fieldKey
+	in      func(v *formView, own bool) *V // as that of formPart
 	control tela.ElementRef
 	asked   bool
 }
 
 // Get returns the value, and subscribes the component that builds to the form. Of
 // a row that is no longer in its list, it is the zero value.
-func (x *FormField[V]) Get() V { return x.get() }
+func (x *FormField[V]) Get() (value V) {
+	if at := x.in(x.f.values.get(), false); at != nil {
+		value = *at
+	}
+	return value
+}
 
 // Set sets the value, as the user does: when they leave the field, its error
 // shows. Safe from any goroutine. For a row that is no longer in its list it does
 // nothing, and warns in dev mode.
-func (x *FormField[V]) Set(v V) { x.set(&v, fieldState{edited: true}) }
+func (x *FormField[V]) Set(value V) {
+	x.edit("", func(v *formView) bool {
+		*x.in(v, true) = value
+		x.f.put(v, "")
+		return true
+	})
+}
 
 // Error returns the error to show now, "" for none, for the Error of a [Field].
 // It subscribes the component that builds.
 func (x *FormField[V]) Error() string {
 	x.asked = true
-	return x.message()
+	return (*x.f.shown.Get())[x.key]
 }
 
 // Refuse shows a message at the field until the user edits it, such as that a
 // name is taken. For the answer of a server see [Form.Refuse].
 func (x *FormField[V]) Refuse(message string) {
-	x.set(nil, fieldState{edited: true, refused: message})
+	x.edit(message, func(*formView) bool { return true })
+}
+
+// edit does an edit of the user, given the latest values, unless the row of the
+// field is gone. do reports whether it did something, and then refused is what a
+// server says of the field.
+func (x *FormField[V]) edit(refused string, do func(v *formView) bool) {
+	f := x.f
+	f.change(func() {
+		v := f.values.latest()
+		if x.in(v, false) == nil {
+			f.warn("kit.FormField:gone", func() string {
+				return "kit: a field or a list of a row was changed after the row was removed, which does nothing: something kept it, such as a handler or a goroutine; take it from its FormList in each build"
+			})
+			return
+		}
+		if do(v) {
+			f.states[x.key] = fieldState{edited: true, left: f.states[x.key].left, refused: refused}
+		}
+	})
 }
 
 // mounted is called by the control in each build, with the ref of its component.
