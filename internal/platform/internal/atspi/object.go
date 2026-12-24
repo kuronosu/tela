@@ -515,14 +515,18 @@ func (c *call) setProp(ifc, prop string, v dbus.Variant) error {
 		c.b.appID.Store(id)
 		return nil
 	case ifc == ifaceValue && prop == "CurrentValue" && c.v != nil && rangeWidget(c.v.n):
-		// Tela's range widgets take steps, not values: a value above the
-		// current one is one increment, below one decrement.
+		// The app keeps the number in the widget's range and rounds it to
+		// its step. A widget that takes steps alone gets one toward it.
 		want, ok := v.Value().(float64)
 		if !ok {
 			return errArgs
 		}
 		cur, _, _, _ := rangeValues(c.v.n)
 		switch {
+		case c.v.n.Actions.Has(platform.AccessActionSetNumber):
+			if c.request(platform.AccessActionEvent{Action: platform.AccessActionSetNumber, Number: want}) {
+				return nil
+			}
 		case want > cur && c.perform(platform.AccessActionIncrement):
 			return nil
 		case want < cur && c.perform(platform.AccessActionDecrement):
