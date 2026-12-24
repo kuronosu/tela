@@ -49,6 +49,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - In a browser, package `video` decodes with the browser's codecs (WebCodecs, on https or localhost): 1080p VP8, VP9 and AV1 play smoothly with WebGPU, and H.264 and HEVC play where the browser has them (ADR-367).
 - Every text that `aria` and `kit` say by themselves can be translated with the built-in labels (`tela.Labels`): the color picker, the calendar, the date pickers, dialogs, comboboxes, the video controls (ADR-368).
 - In a browser, AAC plays with the browser's decoder: the sound of MP4 and Matroska videos, and `.m4a` and `.aac` files with package `audio` (ADR-369).
+- `desktop.CurrentLocation` and `desktop.UseLocation`: where the device is, in a browser (https) and on Linux (the desktop portal with GeoClue); `telatest` sets, moves and refuses it (ADR-371).
 
 ### Fixed
 
