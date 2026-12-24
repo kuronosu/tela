@@ -59,7 +59,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - Absolute children of a split box use its laid-out height, and their text can be cut at a break.
   - A forced break in an item of a row that fits leaves the container short; two in one item, its background too, and a clipped row can lose a line. Text that overflows a row's item sideways is torn after a break.
 - **Router, Markdown, OAuth (ADR-298):** a `Router`'s history has no limit, and Alt+Left navigates behind a modal dialog, as in Chromium. `kit.Markdown` has no footnotes, heading anchors or skipping of blocks out of view. `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and a rotated refresh token that it cannot store is lost without a word. `examples/notes` reads the keyring at every start, so a locked Secret Service may prompt a user who never signed in.
-- **Examples:** as `tela verify` shows, `settings`, `chat`, `dashboard` and the kit gallery cut text at 360 px, and `hello`, `login` and `dashboard` at text scale 2.
+- **Examples:** as `tela verify` shows, `settings`, `chat`, `dashboard` and the kit gallery cut text at 360 px, and `hello`, `login` and `dashboard` at text scale 2. The Preferences of `notes` list Ctrl+W, which closes its window only on macOS.
 
 ### Performance
 

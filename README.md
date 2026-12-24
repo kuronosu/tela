@@ -115,8 +115,8 @@ tela inspect .                 # the screen as text
 
 ```yaml
 - text: COUNT
-- heading "0" [level=1] [src=main.go:31]
-- button "Increment" [src=main.go:32]
+- heading "0" [level=1] [src=main.go:23]
+- button "Increment" [src=main.go:24]
 ```
 
 To try the examples, clone the repository and run
