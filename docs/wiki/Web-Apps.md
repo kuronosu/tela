@@ -395,6 +395,24 @@ runs ignores `SetServer` and answers its own functions; one that you run
 yourself with `web.ListenAndServe` or `web.Handler` must not call it with its
 own address.
 
+An app with flags or arguments of its own defines them with package `flag` and
+calls `web.ParseFlags` before `Main`. It reads the command line as `Main` does,
+with `-addr` and `-site` beside the app's flags, and reports whether this run is
+the server:
+
+```go
+var server = flag.String("server", "", "the URL of the server")
+
+func main() {
+	if !web.ParseFlags() && *server != "" {
+		web.SetServer(*server)
+	}
+	web.Main(App)
+}
+```
+
+A window leaves the other arguments to `flag.Args`.
+
 A handler may call the functions of another server, with `SetServer` in a server
 of your own. It does so as your program and not as the visitor: no cookie goes
 with the call and none is kept, so pass who asks in the request.

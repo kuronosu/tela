@@ -7,6 +7,7 @@ import (
 	"compress/gzip"
 	"context"
 	"encoding/json"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -503,5 +504,59 @@ func TestPagesLate(t *testing.T) {
 				t.Errorf("%+v: %s, %s", c, got, w.Body)
 			}
 		}
+	}
+}
+
+// An app has flags and arguments of its own beside those of the server, and
+// knows which run this is.
+func TestParseFlags(t *testing.T) {
+	opened, addr := 0, ""
+	open, serving, line, args := openWindow, listen, flag.CommandLine, os.Args
+	configured.Lock()
+	before := configured.opts
+	configured.opts = nil
+	configured.Unlock()
+	t.Cleanup(func() {
+		openWindow, listen, flag.CommandLine, os.Args, parsedCommand = open, serving, line, args, nil
+		configured.opts = before
+	})
+	openWindow = func(tela.App) { opened++ }
+	listen = func(a string, _ ...HandlerOption) error { addr = a; return nil }
+	t.Setenv("PORT", "")
+	app := tela.App{Title: "Shop", Root: h.P(h.Text("x"))}
+
+	var data *string
+	// start is a new process with a flag of its own and these arguments.
+	start := func(args ...string) {
+		flag.CommandLine = flag.NewFlagSet("shop", flag.ContinueOnError)
+		flag.CommandLine.SetOutput(io.Discard)
+		data = flag.String("data", "none", "")
+		os.Args, parsedCommand, addr = append([]string{"shop"}, args...), nil, ""
+	}
+
+	start("serve", "-data", "x.db", "-addr", ":1")
+	if !ParseFlags() || *data != "x.db" {
+		t.Errorf("serve: data %q", *data)
+	}
+	if err := runMain(app, os.Args[1:]); err != nil || addr != ":1" || opened != 0 {
+		t.Errorf("serve: %v, on %q", err, addr)
+	}
+	start("-data", "y.db", "https://shop.example.com")
+	if ParseFlags() || *data != "y.db" || flag.Arg(0) != "https://shop.example.com" {
+		t.Errorf("window: data %q, arguments %q", *data, flag.Args())
+	}
+	if err := runMain(app, os.Args[1:]); err != nil || opened != 1 {
+		t.Errorf("window: %v", err)
+	}
+	// Main reads the flags when the app did not.
+	start("-data", "z.db")
+	if err := runMain(app, os.Args[1:]); err != nil || *data != "z.db" {
+		t.Errorf("Main alone: %v, data %q", err, *data)
+	}
+	// A flag of the app's cannot be the server's.
+	start()
+	flag.String("addr", "", "a street")
+	if err := runMain(app, []string{"serve"}); err == nil || !strings.Contains(err.Error(), "-addr") {
+		t.Errorf("a flag -addr: %v", err)
 	}
 }

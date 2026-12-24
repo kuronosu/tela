@@ -11,8 +11,8 @@
 package main
 
 import (
+	"flag"
 	"log"
-	"os"
 	"strings"
 
 	"github.com/kuronosu/tela"
@@ -55,9 +55,8 @@ var atExit = func() {}
 //	whiteboard https://whiteboard.telaui.dev/b/JBSWY3DPEHPK3PXPJBSWY3DPEH
 func main() {
 	app := App
-	// An argument that is no command and no flag is that address.
-	if len(os.Args) > 1 && os.Args[1] != "serve" && !strings.HasPrefix(os.Args[1], "-") {
-		address, board, linked := strings.Cut(os.Args[1], "/b/")
+	if !web.ParseFlags() && !web.InBrowser && flag.Arg(0) != "" {
+		address, board, linked := strings.Cut(flag.Arg(0), "/b/")
 		server = strings.TrimSuffix(address, "/")
 		if err := web.SetServer(address); err != nil {
 			log.Fatal(err)
