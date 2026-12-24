@@ -58,7 +58,12 @@ import (
 // of the 200 random trees; every Taffy fixture and earlier case hashes as
 // before. (Of 4000 random trees laid out by Chromium too, 680 have more
 // boxes of its size than before and none fewer.)
-const wantLayoutDigest uint64 = 0xe2d177d054b0935a
+//
+// Recorded again for auto margins of boxes that overflow and wrap-reverse
+// lines that overflow: their new cases (*_auto_margins_overflow and
+// flex_wrap_reverse_overflow) and 53 of the 200 random trees; every Taffy
+// fixture and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0x3f7565e725bfc4c5
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

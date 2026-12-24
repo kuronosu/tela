@@ -184,6 +184,10 @@
 //     (ADR-157).
 //   - A percentage min main size of an indefinite basis counts as 0, not
 //     as auto (ADR-157).
+//   - Auto cross margins of an item that overflows its line are 0, and
+//     align-content stretch and space-between fall back to flex-start, not
+//     to a safe one, so that the lines of a wrap-reverse container overflow
+//     it at the top.
 //   - Percentage margins count as zero in a block's intrinsic width.
 //   - An image or a text field whose width is a percentage compresses: it
 //     contributes no more than its min width, padding and border to the

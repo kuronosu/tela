@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Lines that overflow a wrap-reverse container, per align-content</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: stretch;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: stretch;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: flex-start;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: flex-start;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: start;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: start;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: flex-end;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: flex-end;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: center;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: center;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: space-between;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: space-between;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: space-around;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: space-around;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: space-evenly;"><div style="display: block; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px; align-content: space-evenly;"><div style="display: block; width: 60px; height: 40px;"></div><div style="display: block; width: 60px; height: 40px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px;"><div style="display: block; margin-top: auto; width: 60px; height: 100px;"></div></div>
+  <div style="display: flex; flex-wrap: wrap-reverse; width: 100px; height: 60px;"><div style="display: block; margin: auto; width: 60px; height: 100px;"></div></div>
+</div>
+
+</body>
+</html>

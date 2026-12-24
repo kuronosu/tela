@@ -168,8 +168,8 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	final = final.maybeClamp(minSize, maxSize)
 	out := e.performChildLayout(p, c, contentKnown(final, definite), areaOpts, avail, contentSize)
 
-	// Auto margins share the free space only in an axis with an inset
-	// that constrains them (CSS 2 10.3.7 and 10.6.4).
+	// Auto margins share the free space only in an axis with both insets
+	// (CSS 2 10.3.7 and 10.6.4).
 	var nonAuto rect
 	if left.ok {
 		nonAuto.l = margin.l.or0()
@@ -183,15 +183,15 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	if bottom.ok {
 		nonAuto.b = margin.b.or0()
 	}
-	spaceX, spaceY := final.w, final.h
-	if right.ok {
-		spaceX = area.w - right.v - left.or0()
+	var autoW, autoH float32
+	if left.ok && right.ok {
+		// Two auto margins are never negative: the box overflows at the end.
+		autoW = autoMarginShare(margin.l, margin.r, area.w-left.v-right.v-final.w-nonAuto.hsum(), 0)
 	}
-	if bottom.ok {
-		spaceY = area.h - bottom.v - top.or0()
+	if top.ok && bottom.ok {
+		// They are in the block axis, where the box is centered.
+		autoH = autoMarginShare(margin.t, margin.b, area.h-top.v-bottom.v-final.h-nonAuto.vsum(), -inf)
 	}
-	autoW := autoMarginShare(margin.l, margin.r, spaceX-final.w-nonAuto.hsum())
-	autoH := autoMarginShare(margin.t, margin.b, spaceY-final.h-nonAuto.vsum())
 	resolved := rect{margin.l.unwrapOr(autoW), margin.r.unwrapOr(autoW), margin.t.unwrapOr(autoH), margin.b.unwrapOr(autoH)}
 
 	var loc point
@@ -252,21 +252,13 @@ func absAvailable(area float32, start, end opt, s0, s1 float32, mode alignMode) 
 }
 
 // autoMarginShare returns the size of each auto margin of a pair: the free
-// space divided between them, or 0 when both are auto and there is no free
-// space.
-func autoMarginShare(m0, m1 opt, free float32) float32 {
-	var count float32
-	if !m0.ok {
-		count++
-	}
-	if !m1.ok {
-		count++
-	}
+// space divided between them, at least least when both are auto.
+func autoMarginShare(m0, m1 opt, free, least float32) float32 {
 	switch {
-	case count == 2 && free <= 0:
-		return 0
-	case count > 0:
-		return free / count
+	case !m0.ok && !m1.ok:
+		return fmax(free/2, least)
+	case !m0.ok || !m1.ok:
+		return free
 	}
 	return 0
 }

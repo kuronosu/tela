@@ -1483,6 +1483,12 @@ func crossAutoMargins(lines []flexLine, c *flexConsts) {
 			free := line.crossSize - it.outerTarget.cross(dir)
 			start, end := it.marginAuto.crossStart(dir), it.marginAuto.crossEnd(dir)
 			switch {
+			case (start || end) && free < 0:
+				// An item that overflows its line has none, and is at the
+				// start: the right in an RTL column.
+				if c.isColumn && c.layoutDir == RTL {
+					it.offsetCross = free
+				}
 			case start && end:
 				if c.isRow {
 					it.margin.t, it.margin.b = free/2, free/2
@@ -1581,6 +1587,9 @@ func alignFlexLines(lines []flexLine, c *flexConsts, totalCross float32) {
 	gap := c.gap.cross(c.dir)
 	free := c.innerContainer.cross(c.dir) - totalCross - sumGaps(gap, n)
 	k := alignmentFallback(free, n, c.alignContent)
+	if a := c.alignContent.keyword(); free < 0 && (a == AlignStretch || a == AlignSpaceBetween) {
+		k = AlignFlexStart // not a safe one: wrap-reverse overflows at the top
+	}
 	for i := range lines {
 		idx := i
 		if c.isWrapReverse {

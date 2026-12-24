@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Auto margins of flex items that overflow their line</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin: auto; width: 140px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin-top: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin-bottom: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin-left: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin-right: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin: auto; width: 40px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px;"><div style="display: block; margin: auto; margin-top: 10px; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin: auto; width: 140px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin-top: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin-bottom: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin-left: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin-right: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin: auto; width: 40px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column;"><div style="display: block; margin: auto; margin-top: 10px; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin: auto; width: 140px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin-top: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin-bottom: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin-left: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin-right: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin: auto; width: 40px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; flex-direction: column; direction: rtl;"><div style="display: block; margin: auto; margin-top: 10px; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin: auto; width: 140px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin-top: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin-bottom: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin-left: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin-right: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin: auto; width: 40px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: center;"><div style="display: block; margin: auto; margin-top: 10px; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin: auto; width: 140px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin-top: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin-bottom: auto; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin-left: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin-right: auto; width: 140px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin: auto; width: 40px; height: 20px; flex-shrink: 0;"></div></div>
+  <div style="display: flex; width: 100px; height: 60px; align-items: flex-end;"><div style="display: block; margin: auto; margin-top: 10px; width: 40px; height: 100px; flex-shrink: 0;"></div></div>
+</div>
+
+</body>
+</html>
