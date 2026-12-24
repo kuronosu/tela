@@ -169,6 +169,9 @@ func (d *Desktop) hold(ctx context.Context, app string, flags []uint32, screenSa
 			return false, unsupported("cannot follow %s (%v)", screenSaverName, err)
 		}
 	}
+	// So that GNOME can name the app, which has to come before any other call to
+	// the portal. Without a desktop entry it is refused, and the app has no name.
+	_ = registerHostApp(conn, app)
 	service, err := i.portal(flags, reason)
 	if screenSaver && (err != nil || i.silent) && ctx.Err() == nil {
 		// Both, when the portal did not say that it does: one more does no harm.

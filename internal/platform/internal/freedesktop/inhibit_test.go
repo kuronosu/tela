@@ -25,6 +25,7 @@ type fakeInhibitor struct {
 	slow    time.Duration // before the reply
 	asked   []uint32      // the flags of each call
 	reasons []string
+	apps    []string          // registered with the portal
 	held    map[string]uint32 // what holds (a handle, or client#cookie): the flags
 	cookie  uint32
 }
@@ -95,6 +96,17 @@ func startInhibit(t *testing.T, addr string) *fakeInhibitor {
 			return dbus.Variant{}, dbus.NewError("org.freedesktop.DBus.Error.UnknownProperty", nil)
 		},
 	}, portalPath, propsIface); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.conn.ExportMethodTable(map[string]any{
+		"Register": func(app string, _ map[string]dbus.Variant) *dbus.Error {
+			p.set(func() { p.apps = append(p.apps, app) })
+			if app == "org.example.Unknown" {
+				return dbus.NewError("org.freedesktop.portal.Error.Failed", []any{"App info not found"})
+			}
+			return nil
+		},
+	}, portalPath, ifaceRegistry); err != nil {
 		t.Fatal(err)
 	}
 	own(t, p.conn, portalName)
@@ -310,6 +322,28 @@ func TestKeepAwakeServiceGone(t *testing.T) {
 	h.pump("the failure", func() bool { return *failed != nil })
 	if !errors.Is(*failed, platform.ErrUnsupported) {
 		t.Error(*failed)
+	}
+}
+
+// TestInhibitNamesTheApp: the portal learns the app ID first, and an app that it
+// does not know is held for all the same.
+func TestInhibitNamesTheApp(t *testing.T) {
+	addr := privateBus(t)
+	p := startInhibit(t, addr)
+	h := newHarness(t, addr)
+	for _, id := range []string{"org.example.Known", "org.example.Unknown"} {
+		h.d.SetAppID(id)
+		if err := h.d.KeepAwake(true, "", nil); err != nil {
+			t.Fatal(err)
+		}
+		p.holds(t, id, inhibitIdle|inhibitSuspend)
+		p.set(func() {
+			if n := len(p.apps); n == 0 || p.apps[n-1] != id {
+				t.Errorf("registered %q, want %q last", p.apps, id)
+			}
+		})
+		_ = h.d.KeepAwake(false, "", nil)
+		p.holds(t, "the release")
 	}
 }
 
