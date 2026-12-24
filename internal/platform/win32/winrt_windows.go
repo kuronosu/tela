@@ -48,13 +48,15 @@ func (h *delegate) add(o comObject, vt int, iid string, keep comObject, f func(a
 	return hr
 }
 
-// remove removes the handler with the event's remove_ method, if it was added.
-func (h *delegate) remove(o comObject, vt int) {
+// remove removes the handler with the event's remove_ method, if it was added,
+// whose answer it returns.
+func (h *delegate) remove(o comObject, vt int) (hr int32) {
 	if h.server != nil {
-		o.call(vt, tokenArgs(h.token)...)
+		hr = o.call(vt, tokenArgs(h.token)...)
 		h.server.release()
 		h.server = nil
 	}
+	return hr
 }
 
 // delegateInvoke is ITypedEventHandler::Invoke(sender, args).
