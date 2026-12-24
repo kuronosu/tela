@@ -183,7 +183,7 @@ type Tabs[K comparable] struct {
 // Build returns the tabs element: the list of triggers and the selected
 // panel.
 func (t Tabs[K]) Build() tela.Node {
-	t.Value, t.OnValueChange = control("Tabs", "Value", t.Bind, t.Value, t.OnValueChange, false)
+	t.Value, t.OnValueChange = useControl("Tabs", "Value", t.Bind, t.Value, t.OnValueChange, false)
 	s := &UseStyle().Tabs
 	orient := orientationOr(t.Orientation, Horizontal)
 	rootClass := pick("Tabs", "Orientation", s.Orientations, orient)

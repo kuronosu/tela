@@ -229,7 +229,7 @@ type selectRowKey struct {
 
 // Build returns the trigger and, in a portal, the list while it is open.
 func (s Select[K]) Build() tela.Node {
-	s.Value, s.OnValueChange = control("Select", "Value", s.Bind, s.Value, s.OnValueChange, s.Disabled)
+	s.Value, s.OnValueChange = useControl("Select", "Value", s.Bind, s.Value, s.OnValueChange, s.Disabled)
 	st := &UseStyle().Select
 	fc := tela.UseContext(fieldCtx)
 

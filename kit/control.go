@@ -67,6 +67,7 @@ type textFieldProps struct {
 // is one. It is a hook (it reads the field's context).
 func useTextField(p textFieldProps) []tela.Child {
 	var kids []tela.Child
+	useFormControl(p.bind)
 	whole, _ := p.bind.(*tela.Value[string])
 	if whole == nil || p.value != nil {
 		p.value, p.onChange = bound(p.control, p.bind, p.value, p.onChange)
@@ -139,11 +140,12 @@ func bound[T any](name string, b tela.Binding[T], value *T, on func(T)) (*T, fun
 	}
 }
 
-// control is bound for a control whose value is the field named field. In dev
+// useControl is bound for a control whose value is the field named field. In dev
 // mode it also warns when the user changes a value that nothing stores,
 // unless the caller knows better (quiet: it is disabled, or another of its
-// handlers stores it). The text fields leave that to the engine.
-func control[T any](name, field string, b tela.Binding[T], value *T, on func(T), quiet bool) (*T, func(T)) {
+// handlers stores it). It is a hook. The text fields leave that to the engine.
+func useControl[T any](name, field string, b tela.Binding[T], value *T, on func(T), quiet bool) (*T, func(T)) {
+	useFormControl(b)
 	value, on = bound(name, b, value, on)
 	if value == nil || on != nil || quiet || !devMode() {
 		return value, on

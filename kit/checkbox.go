@@ -111,7 +111,7 @@ func (c Checkbox) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the checkbox element.
 func (c Checkbox) Build() tela.Node {
-	c.Checked, c.OnCheckedChange = control("Checkbox", "Checked", c.Bind, c.Checked, c.OnCheckedChange, c.Disabled)
+	c.Checked, c.OnCheckedChange = useControl("Checkbox", "Checked", c.Bind, c.Checked, c.OnCheckedChange, c.Disabled)
 	s := &UseStyle().Checkbox
 	id, _, field := useChoiceField(c.ID, c.Invalid)
 	box := aria.UseCheckbox(aria.ToggleOptions{Selected: c.Checked, DefaultSelected: c.DefaultChecked,

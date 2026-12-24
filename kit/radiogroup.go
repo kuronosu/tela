@@ -199,7 +199,7 @@ func (r radioIndicator) Build() tela.Node {
 
 // Build returns the group element.
 func (g RadioGroup[K]) Build() tela.Node {
-	g.Value, g.OnValueChange = control("RadioGroup", "Value", g.Bind, g.Value, g.OnValueChange, g.Disabled)
+	g.Value, g.OnValueChange = useControl("RadioGroup", "Value", g.Bind, g.Value, g.OnValueChange, g.Disabled)
 	s := &UseStyle().RadioGroup
 	o := orientationOr(g.Orientation, Vertical)
 	id, invalid, field := useChoiceField("", g.Invalid)

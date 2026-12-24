@@ -251,6 +251,8 @@ type inputState struct {
 	fsel *fieldSelPress
 	// rehover is set while rehover fires boundary events (Rehovered).
 	rehover bool
+	// afterPress waits for no pointer to be pressed (AfterPress).
+	afterPress []func()
 	// hitTests counts the hit tests that walked the box tree, for tests.
 	hitTests int
 }
@@ -305,6 +307,24 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 	clear(in.leaves)
 	clear(in.enters)
 	in.leaves, in.enters = in.leaves[:0], in.enters[:0]
+	if len(in.afterPress) > 0 && !in.pressed() {
+		after := in.afterPress
+		in.afterPress = nil
+		for _, f := range after {
+			f()
+		}
+		t.flushDiscrete()
+	}
+}
+
+// pressed reports whether a button of a pointer is down.
+func (in *inputState) pressed() bool {
+	for _, ps := range in.ptrs {
+		if ps.buttons != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // pointerTarget returns the element pointer events of ps target: the

@@ -116,7 +116,7 @@ func (s Switch) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the switch element.
 func (s Switch) Build() tela.Node {
-	s.Checked, s.OnCheckedChange = control("Switch", "Checked", s.Bind, s.Checked, s.OnCheckedChange, s.Disabled)
+	s.Checked, s.OnCheckedChange = useControl("Switch", "Checked", s.Bind, s.Checked, s.OnCheckedChange, s.Disabled)
 	r := &UseStyle().Switch
 	id, _, field := useChoiceField(s.ID, s.Invalid)
 	sw := aria.UseSwitch(aria.ToggleOptions{Selected: s.Checked, DefaultSelected: s.DefaultChecked,

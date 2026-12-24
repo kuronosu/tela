@@ -144,7 +144,7 @@ type DatePicker struct {
 
 // Build returns the button and its popover.
 func (p DatePicker) Build() tela.Node {
-	p.Value, p.OnValueChange = control("DatePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
+	p.Value, p.OnValueChange = useControl("DatePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
 	f := i18n.UseFormatter()
 	if p.Locale != "" {
 		f = i18n.For(p.Locale)
@@ -248,7 +248,7 @@ type DateRangePicker struct {
 
 // Build returns the button and its popover.
 func (p DateRangePicker) Build() tela.Node {
-	p.Value, p.OnValueChange = control("DateRangePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
+	p.Value, p.OnValueChange = useControl("DateRangePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
 	f := i18n.UseFormatter()
 	if p.Locale != "" {
 		f = i18n.For(p.Locale)

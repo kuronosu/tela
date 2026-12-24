@@ -169,7 +169,7 @@ func (s Slider) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the slider element.
 func (s Slider) Build() tela.Node {
-	s.Value, s.OnValueChange = control("Slider", "Value", s.Bind, s.Value, s.OnValueChange, s.Values != nil || s.OnValuesChange != nil || s.OnValueCommit != nil || s.Disabled)
+	s.Value, s.OnValueChange = useControl("Slider", "Value", s.Bind, s.Value, s.OnValueChange, s.Values != nil || s.OnValuesChange != nil || s.OnValueCommit != nil || s.Disabled)
 	r := &UseStyle().Slider
 	_, bump := tela.UseState(0)
 	o := orientationOr(s.Orientation, Horizontal)

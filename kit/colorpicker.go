@@ -198,7 +198,7 @@ type ColorPicker struct {
 // field's id, description and invalid state, and the picker is named by
 // the field's label.
 func (p ColorPicker) Build() tela.Node {
-	p.Value, p.OnValueChange = control("ColorPicker", "Value", p.Bind, p.Value, p.OnValueChange, p.OnValueCommit != nil || p.Disabled)
+	p.Value, p.OnValueChange = useControl("ColorPicker", "Value", p.Bind, p.Value, p.OnValueChange, p.OnValueCommit != nil || p.Disabled)
 	fc := tela.UseContext(fieldCtx)
 	field := colorField{id: cmp.Or(p.ID, fc.id), label: cmp.Or(p.AriaLabel, fc.label), desc: fc.desc, invalid: fc.invalid}
 	return colorPanel{p: p, parts: useColorParts(p), field: field}.node(UseStyle())
@@ -528,7 +528,7 @@ type ColorInput struct {
 
 // Build returns the button and its popover.
 func (c ColorInput) Build() tela.Node {
-	c.Value, c.OnValueChange = control("ColorInput", "Value", c.Bind, c.Value, c.OnValueChange, c.OnValueCommit != nil || c.Disabled)
+	c.Value, c.OnValueChange = useControl("ColorInput", "Value", c.Bind, c.Value, c.OnValueChange, c.OnValueCommit != nil || c.Disabled)
 	r := &UseStyle().ColorInput
 	p := ColorPicker{
 		Value: c.Value, DefaultValue: c.DefaultValue, OnValueChange: c.OnValueChange, OnValueCommit: c.OnValueCommit,

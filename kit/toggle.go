@@ -125,7 +125,7 @@ func (t Toggle) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the toggle element.
 func (t Toggle) Build() tela.Node {
-	t.Pressed, t.OnPressedChange = control("Toggle", "Pressed", t.Bind, t.Pressed, t.OnPressedChange, t.Disabled)
+	t.Pressed, t.OnPressedChange = useControl("Toggle", "Pressed", t.Bind, t.Pressed, t.OnPressedChange, t.Disabled)
 	s := &UseStyle().Toggle
 	tb := aria.UseToggleButton(aria.ToggleOptions{Selected: t.Pressed, DefaultSelected: t.DefaultPressed,
 		OnChange: t.OnPressedChange, Disabled: t.Disabled, Ref: t.outer.ref})

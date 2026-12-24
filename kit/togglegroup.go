@@ -184,7 +184,7 @@ type ToggleGroup[K comparable] struct {
 
 // Build returns the group element.
 func (g ToggleGroup[K]) Build() tela.Node {
-	g.Value, g.OnValueChange = control("ToggleGroup", "Value", g.Bind, g.Value, g.OnValueChange, g.OnSelectionChange != nil || g.Disabled)
+	g.Value, g.OnValueChange = useControl("ToggleGroup", "Value", g.Bind, g.Value, g.OnValueChange, g.OnSelectionChange != nil || g.Disabled)
 	s := UseStyle()
 	r, t := &s.ToggleGroup, &s.Toggle
 	o := aria.ToggleGroupOptions[K]{

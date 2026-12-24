@@ -227,7 +227,7 @@ type Calendar struct {
 
 // Build returns the calendar element.
 func (c Calendar) Build() tela.Node {
-	c.Value, c.OnValueChange = control("Calendar", "Value", c.Bind, c.Value, c.OnValueChange, c.Disabled)
+	c.Value, c.OnValueChange = useControl("Calendar", "Value", c.Bind, c.Value, c.OnValueChange, c.Disabled)
 	keysDir := useCalendarDirection(c.Direction, c.Locale)
 	res := aria.UseCalendar(aria.CalendarOptions{
 		Value: c.Value, DefaultValue: c.DefaultValue, OnValueChange: c.OnValueChange,
@@ -305,7 +305,7 @@ type RangeCalendar struct {
 
 // Build returns the calendar element.
 func (c RangeCalendar) Build() tela.Node {
-	c.Value, c.OnValueChange = control("RangeCalendar", "Value", c.Bind, c.Value, c.OnValueChange, c.Disabled)
+	c.Value, c.OnValueChange = useControl("RangeCalendar", "Value", c.Bind, c.Value, c.OnValueChange, c.Disabled)
 	keysDir := useCalendarDirection(c.Direction, c.Locale)
 	res := aria.UseRangeCalendar(aria.RangeCalendarOptions{
 		Value: c.Value, DefaultValue: c.DefaultValue, OnValueChange: c.OnValueChange,
