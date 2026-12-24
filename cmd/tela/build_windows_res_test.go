@@ -130,7 +130,7 @@ func versionStrings(data []byte, keys ...string) map[string]string {
 // this is and reads the resources back from the executable.
 func TestBuildWindowsResources(t *testing.T) {
 	skipShort(t)
-	dir := bundleModule(t, map[string]string{
+	dir := packagingModule(t, map[string]string{
 		"notes/main.go":     winApp,
 		"notes/icon.svg":    winIcon,
 		"nonconst/main.go":  "package main\n\nimport (\n\t\"os\"\n\n\t\"github.com/kuronosu/tela\"\n)\n\nvar App = tela.App{Title: \"X\", Publisher: os.Getenv(\"P\")}\n\nfunc main() { tela.Main(App) }\n",

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -424,7 +425,10 @@ func testNewApp(t *testing.T, name string) {
 	}
 	if name == "web" {
 		// Its tests use what only the server has: the browser's vet leaves them out.
-		env = append(env, "GOOS=js", "GOARCH=wasm")
+		// With the flags of tela build -web, whose compiled packages the
+		// other tests of this package use too.
+		env = append(env, "GOOS=js", "GOARCH=wasm", "GOFLAGS=-mod=mod -trimpath")
+		env = append(env, simdEnv(runtime.Version(), os.Getenv("GOEXPERIMENT"))...)
 		if out, err := goRun("vet", "./..."); err != nil {
 			t.Errorf("GOOS=js go vet: %v\n%s", err, out)
 		}

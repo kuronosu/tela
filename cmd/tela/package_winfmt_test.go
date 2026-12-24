@@ -206,7 +206,7 @@ func readFileString(t *testing.T, p string) string {
 // architectures, twice, and reads the outputs back.
 func TestPackageWindows(t *testing.T) {
 	skipShort(t)
-	dir := bundleModule(t, map[string]string{
+	dir := packagingModule(t, map[string]string{
 		"notes/main.go":  packageAppSource,
 		"notes/icon.svg": packageIcon,
 	})

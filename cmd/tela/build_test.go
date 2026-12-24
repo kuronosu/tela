@@ -239,6 +239,55 @@ func TestExitStatus(t *testing.T) {
 // resolved offline.
 func bundleModule(t *testing.T, files map[string]string) string {
 	t.Helper()
+	return moduleWith(t, files, repoRoot(t))
+}
+
+// packagingModule is bundleModule with a tela that has only what a program
+// needs to declare itself. It is for the tests that build for systems other
+// than this one and look at what tela writes around the program (icons,
+// manifests, packages): compiling the whole of Tela for every system and
+// architecture took most of this package's time in CI, whose jobs build each
+// of them anyway.
+func packagingModule(t *testing.T, files map[string]string) string {
+	t.Helper()
+	small := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module github.com/kuronosu/tela\n\ngo 1.27\n",
+		"tela.go": `package tela
+
+type (
+	App struct {
+		Title, AppID, Publisher, Description, Category string
+		Schemes                                        []string
+		FileTypes                                      []FileType
+		Services                                       Services
+	}
+	FileType struct {
+		Ext, MIME, Description string
+		Role                   HandlerRole
+	}
+	HandlerRole int
+	Services    struct {
+		Network, Notifications, Files bool
+		Microphone, Camera            string
+	}
+)
+
+const HandlerNone HandlerRole = 1
+
+func Main(App) {}
+`,
+	} {
+		if err := os.WriteFile(filepath.Join(small, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return moduleWith(t, files, small)
+}
+
+// moduleWith writes files as a module that requires the tela of a folder.
+func moduleWith(t *testing.T, files map[string]string, tela string) string {
+	t.Helper()
 	dir := t.TempDir()
 	files["go.mod"] = fmt.Sprintf(`module example.com/bundles
 
@@ -247,7 +296,7 @@ go 1.27
 require github.com/kuronosu/tela v0.0.0
 
 replace github.com/kuronosu/tela => %s
-`, filepath.ToSlash(repoRoot(t)))
+`, filepath.ToSlash(tela))
 	for name, src := range files {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -277,7 +326,7 @@ func setTarget(t *testing.T, goos, goarch string) {
 // reads back what tela build wrote.
 func TestBuildBundle(t *testing.T) {
 	skipShort(t)
-	dir := bundleModule(t, map[string]string{
+	dir := packagingModule(t, map[string]string{
 		"notes/main.go": `package main
 
 import "github.com/kuronosu/tela"

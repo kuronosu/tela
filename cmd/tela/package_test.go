@@ -181,7 +181,7 @@ func readTree(t *testing.T, dir string) map[string][]byte {
 
 func TestPackageLinux(t *testing.T) {
 	skipShort(t)
-	dir := bundleModule(t, map[string]string{
+	dir := packagingModule(t, map[string]string{
 		"notes/main.go":  packageAppSource,
 		"notes/icon.svg": packageIcon,
 		"noid/main.go":   "package main\n\nimport \"github.com/kuronosu/tela\"\n\nvar App = tela.App{Title: \"No ID\"}\n\nfunc main() {}\n",

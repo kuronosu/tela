@@ -45,7 +45,7 @@ func zipEntries(t *testing.T, path string) (map[string]*zip.File, map[string][]b
 
 func TestPackageDarwin(t *testing.T) {
 	skipShort(t)
-	dir := bundleModule(t, map[string]string{"notes/main.go": packageAppSource, "notes/icon.svg": packageIcon})
+	dir := packagingModule(t, map[string]string{"notes/main.go": packageAppSource, "notes/icon.svg": packageIcon})
 	t.Chdir(dir)
 	t.Setenv("SOURCE_DATE_EPOCH", "1763337600")
 	pack := func(out string, extra ...string) (string, string) {
