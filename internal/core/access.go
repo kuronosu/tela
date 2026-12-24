@@ -47,8 +47,8 @@ import (
 // ones last sent (field by field, children lists included), so a checkbox
 // click sends the checkbox, and a new child also its parent. A removed
 // node is not reachable from the root anymore. An update goes out only
-// when some node, the root or the focus changed, or there is something to
-// announce. The focus is the node with StateFocused, else the root.
+// when some node, the root, the focus or the static selection changed, or
+// there is something to announce. The focus is the node with StateFocused, else the root.
 //
 // # Announcements
 //
@@ -105,6 +105,8 @@ type accessView struct {
 	// sent are the nodes last sent, by ID (with root and focus).
 	sent        map[platform.AccessID]platform.AccessNode
 	root, focus platform.AccessID
+	// sel is the static selection last sent.
+	sel platform.AccessTextRange
 	// conv holds the semantics node last converted for each node ID, sent
 	// or hidden.
 	conv map[semantics.NodeID]*semantics.Node
@@ -176,15 +178,21 @@ func (h *Host) pushAccess(v *winView) {
 	if t.Dirty() {
 		return // a frame or a commit follows; the update goes after it
 	}
-	if !a.first && !t.SemanticsStale() && t.sem.root == a.sem {
+	sel := t.accessSelection()
+	if !a.first && !t.SemanticsStale() && t.sem.root == a.sem && sel == a.sel {
 		return
 	}
 	root := t.accessSemantics()
-	if root == a.sem || root.ID == 0 {
+	if root == a.sem && sel == a.sel || root.ID == 0 {
 		return // unchanged, or nothing laid out yet (no frame since the mount)
 	}
 	a.sem = root
 	u, ok := a.update(root)
+	if a.sent[sel.Anchor.Node].ID == 0 || a.sent[sel.Focus.Node].ID == 0 {
+		sel = platform.AccessTextRange{} // hidden from the AT
+	}
+	u.Selection, ok = sel, ok || sel != a.sel
+	a.sel = sel
 	if ok {
 		v.win.SetAccessibility(u)
 	}
@@ -395,6 +403,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		DescribedBy:      platform.AccessID(n.DescribedBy),
 		ErrorMessage:     platform.AccessID(n.ErrorMessage),
 		Layout:           n.Layout,
+		Style:            n.Style,
 		Bounds:           accessRect(n.Bounds),
 	}
 	for _, id := range n.LabelledBy {

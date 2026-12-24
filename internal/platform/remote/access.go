@@ -3,6 +3,7 @@ package remote
 import (
 	"errors"
 	"fmt"
+	"image/color"
 	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -74,7 +75,7 @@ func (c *Child) setAccessibility(d *dec) error {
 // accessShift, which the host's mapping needs.
 func checkAccessIDs(u *platform.AccessUpdate) error {
 	const limit = platform.AccessID(1) << accessShift
-	bad := u.Root >= limit || u.Focus >= limit
+	bad := u.Root >= limit || u.Focus >= limit || u.Selection.Anchor.Node >= limit || u.Selection.Focus.Node >= limit
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
 		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit || n.DescribedBy >= limit || n.ErrorMessage >= limit
@@ -101,6 +102,7 @@ func (c *Child) mapAccess(u *platform.AccessUpdate) {
 		return platform.AccessID(c.serial<<accessShift) | id
 	}
 	u.Root, u.Focus = m(u.Root), m(u.Focus)
+	u.Selection.Anchor.Node, u.Selection.Focus.Node = m(u.Selection.Anchor.Node), m(u.Selection.Focus.Node)
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
 		n.ID, n.LiveRoot, n.Controls, n.ActiveDescendant = m(n.ID), m(n.LiveRoot), m(n.Controls), m(n.ActiveDescendant)
@@ -158,6 +160,10 @@ func (h *Host) syncAccess(rw *realWin, cw *childWin) {
 func (e *enc) accessUpdate(u *platform.AccessUpdate) {
 	e.u64(uint64(u.Root))
 	e.u64(uint64(u.Focus))
+	for _, p := range [...]platform.AccessTextPosition{u.Selection.Anchor, u.Selection.Focus} {
+		e.u64(uint64(p.Node))
+		e.i64(int64(p.Offset))
+	}
 	e.u32(uint32(len(u.Nodes)))
 	for i := range u.Nodes {
 		e.accessNode(&u.Nodes[i])
@@ -197,6 +203,17 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 	}
 	e.accessIDs(n.LabelledBy)
 	e.accessText(n.Layout)
+	e.boolean(n.Style != nil)
+	if s := n.Style; s != nil {
+		e.str(s.Family)
+		e.f32(s.Size)
+		e.i64(int64(s.Weight))
+		for _, v := range [...]bool{s.Italic, s.Underline, s.Strikethrough} {
+			e.boolean(v)
+		}
+		e.nrgba(s.Color)
+		e.nrgba(s.Background)
+	}
 	e.rect(n.Bounds)
 	e.accessIDs(n.Children)
 }
@@ -233,6 +250,9 @@ func (d *dec) accessCount(size int, what string) int {
 
 func (d *dec) accessUpdate() platform.AccessUpdate {
 	u := platform.AccessUpdate{Root: platform.AccessID(d.u64()), Focus: platform.AccessID(d.u64())}
+	for _, p := range [...]*platform.AccessTextPosition{&u.Selection.Anchor, &u.Selection.Focus} {
+		p.Node, p.Offset = platform.AccessID(d.u64()), int(d.i64())
+	}
 	if n := d.accessCount(64, "accessibility nodes"); n > 0 {
 		u.Nodes = make([]platform.AccessNode, n)
 		for i := range u.Nodes {
@@ -277,9 +297,16 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 		s = n.Value
 	}
 	n.Layout = d.accessText(s)
+	if d.boolean() {
+		n.Style = &platform.AccessTextStyle{Family: d.str(), Size: d.f32(), Weight: int(d.i64()),
+			Italic: d.boolean(), Underline: d.boolean(), Strikethrough: d.boolean(), Color: d.nrgba(), Background: d.nrgba()}
+	}
 	n.Bounds = d.rect()
 	n.Children = d.accessIDs("accessibility children")
 }
+
+func (e *enc) nrgba(c color.NRGBA) { e.b = append(e.b, c.R, c.G, c.B, c.A) }
+func (d *dec) nrgba() color.NRGBA  { return color.NRGBA{R: d.u8(), G: d.u8(), B: d.u8(), A: d.u8()} }
 
 // accessText writes the layout of a text, computed here: the host's bridge
 // answers its AT without asking the child, and only a child whose window

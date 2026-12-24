@@ -286,6 +286,8 @@ type Node struct {
 	// field, are, in the trees built for an accessibility bridge only
 	// (core's semTexts). Aria snapshots do not print it.
 	Layout *platform.AccessTextLayout
+	// Style is how that text is written, where there is a Layout.
+	Style *platform.AccessTextStyle
 	// Inline reports that the element is laid out inline (CSS display
 	// inline in a paragraph): its text runs on with its neighbors'. Block
 	// boundaries separate words when texts are concatenated (names,
