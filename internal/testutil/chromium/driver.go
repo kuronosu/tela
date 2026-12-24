@@ -536,11 +536,19 @@ func (p *Page) Commit(text string) {
 // "touchMove", "touchEnd" (without points) or "touchCancel".
 func (p *Page) Touch(kind string, points ...[2]float64) {
 	p.t.Helper()
+	p.TouchAt(time.Now(), kind, points...)
+}
+
+// TouchAt is Touch at a time that the event tells, whenever it gets to the
+// page: the velocity of the fingers is the test's and not the machine's.
+func (p *Page) TouchAt(at time.Time, kind string, points ...[2]float64) {
+	p.t.Helper()
 	list := []map[string]any{}
 	for i, pt := range points {
 		list = append(list, map[string]any{"x": pt[0], "y": pt[1], "id": i})
 	}
-	p.Call("Input.dispatchTouchEvent", map[string]any{"type": kind, "touchPoints": list}, nil)
+	p.Call("Input.dispatchTouchEvent", map[string]any{"type": kind, "touchPoints": list,
+		"timestamp": float64(at.UnixMicro()) / 1e6}, nil)
 }
 
 // AXNode is a node of the browser's accessibility tree.

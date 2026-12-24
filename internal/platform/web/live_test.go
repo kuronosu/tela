@@ -614,19 +614,19 @@ func TestLiveRatio(t *testing.T) {
 func TestLiveTouch(t *testing.T) {
 	a := launchApp(t, chromium.Options{Width: 800, Height: 700, Scale: 2, Mobile: true}, "/")
 	x, y := a.at("rows")
-	a.Touch("touchStart", [2]float64{x, y + 60})
-	for i := 1; i <= 12; i++ {
-		a.Touch("touchMove", [2]float64{x, y + 60 - float64(i)*8})
-		time.Sleep(8 * time.Millisecond)
+	// The events tell when they were: a pause of 40 ms between two, which a
+	// busy machine makes, is a finger that stopped before it went up.
+	const step, moves, distance = 8 * time.Millisecond, 12, 96
+	at := time.Now().Add(-(moves + 1) * step)
+	a.TouchAt(at, "touchStart", [2]float64{x, y + 60})
+	for i := 1; i <= moves; i++ {
+		at = at.Add(step)
+		a.TouchAt(at, "touchMove", [2]float64{x, y + 60 - float64(i)*distance/moves})
 	}
-	a.Touch("touchEnd")
-	var dropped, later float64
-	a.Eval("state.scroll", &dropped)
-	time.Sleep(400 * time.Millisecond)
-	a.Eval("state.scroll", &later)
-	if dropped < 40 || later < dropped+20 {
-		t.Errorf("a flick scrolled %.0f pixels, and %.0f after it", dropped, later)
-	}
+	a.wait("state.scroll >= 40")
+	a.TouchAt(at.Add(step), "touchEnd")
+	// The finger by itself scrolls no more than it moved.
+	a.wait(fmt.Sprintf("state.scroll >= %d", distance+20))
 	// Two fingers on the pad, each its own pointer; then the system takes
 	// them.
 	x, y = a.at("pad")
@@ -634,9 +634,7 @@ func TestLiveTouch(t *testing.T) {
 	a.Touch("touchStart", [2]float64{x, y})
 	a.Touch("touchStart", [2]float64{x, y}, [2]float64{x + 20, y})
 	a.Touch("touchCancel")
-	if got := strings.Join(a.log(), " | "); !strings.HasPrefix(got, "down touch 1 120,48 | down touch 1 140,48 | cancel") {
-		t.Errorf("two fingers gave %s", got)
-	}
+	a.expect(`log.slice(0, 3).join(" | ")`, "down touch 1 120,48 | down touch 1 140,48 | cancel")
 	a.tap("Count 0")
 	a.expect("state.count", "1")
 	a.tap("name")
