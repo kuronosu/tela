@@ -35,10 +35,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - A slider, a splitter or a color area can be set to a number at once.
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
 - `Bind` on every control of `kit` that has a value: the value and its change in one field, `kit.Input{Bind: name}` with `name := tela.UseValue("")`. `Value.Field` makes a binding to one field of a struct, so a form is one value: `kit.Switch{Bind: form.Field(func(f *Form) *bool { return &f.News })}` (ADR-379).
+- `kit.UseForm`: forms that check themselves. The rules are a func over the whole struct (`e.Add(&a.Email, "Write a full e-mail address.")`), so one may look at two fields. An error shows when the user leaves a field that they changed, or for all when they send the form, which focuses the first one. `Form.Refuse` shows at their fields the messages of a `*web.Error` (ADR-380).
+- Package `form`: `Errors` and `Check`, with nothing of a screen in it, so that a type has its rules and a server runs the same ones.
 - Dev mode warns when the user changes a control that has a `Value` (`Checked`, `Pressed`) and nothing that stores the change, in `kit` and in `h.Input` and `h.Textarea`: it went back to its value with no message.
 - `Text` in `kit.Button`, `Badge`, `Toggle`, `Label` and `Tooltip` and in `router.Link`: `kit.Button{Text: "Save"}` in place of `Children: Text("Save")`, which stays for a label that is more than text.
 - `tela lint` reports `stale-set`: a second `setCount.Set(count + 1)` in the same run of a function, or one in a loop, which overwrites the update before it. `-fix` turns it into a `setCount.Update` where that means the same.
 - `tela lint` reports `if-eager`: an argument of `If` or `IfElse` that panics when its condition is false, such as `If(u != nil, Text(u.Name))` or `If(len(xs) > 0, Text(xs[0]))`, since Go evaluates every argument.
+- `tela new -template web` checks what a visitor writes with the same rules in the page and in the server.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 

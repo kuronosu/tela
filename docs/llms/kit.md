@@ -65,32 +65,40 @@ The rules of every component (a struct whose fields are its props, `Class` and `
 ```go
 type Person struct{ Name, Email, Bio string }
 
+// Check has the rules (package github.com/kuronosu/tela/form); a server runs the same: form.Check(&p, (*Person).Check).Fields().
+func (p *Person) Check(e *form.Errors) {
+	if !strings.Contains(p.Email, "@") {
+		e.Add(&p.Email, "Enter a valid e-mail address.")
+	}
+}
+
 func Profile() tela.Node { return tela.C(profile) }
 
 func profile() tela.Node {
-	form := tela.UseValue(Person{Name: "Ada Lovelace", Email: "ada@example"})
-	email := form.Get().Email
-	emailError := ""
-	if !strings.Contains(email, ".") {
-		emailError = "Enter a valid e-mail address."
-	}
-	return kit.Card{
+	person := kit.UseForm(Person{Name: "Ada Lovelace", Email: "ada@telaui.dev"}, (*Person).Check)
+	name := person.Field(func(p *Person) *string { return &p.Name })
+	email := person.Field(func(p *Person) *string { return &p.Email })
+	bio := person.Field(func(p *Person) *string { return &p.Bio })
+	save := func(p Person) { fmt.Println("save", p) } // runs only when nothing is wrong
+	return Form(person.OnSubmit(save), kit.Card{
 		Class: "w-full max-w-md", TitleLevel: 2,
 		Title:       "Profile",
 		Description: "This is how others see you.",
 		Action:      kit.Badge{Variant: kit.Secondary, Text: "Public"},
 		Children: Div(Class("flex flex-col gap-5"),
-			kit.Field{Label: "Name", Children: kit.Input{Bind: form.Field(func(p *Person) *string { return &p.Name })}},
-			kit.Field{Label: "E-mail", Description: "We never share it.", Error: emailError,
-				Children: kit.Input{Type: "email", Bind: form.Field(func(p *Person) *string { return &p.Email })}},
-			kit.Field{Label: "Bio", Children: kit.Textarea{Rows: 3, Placeholder: "A few words", Bind: form.Field(func(p *Person) *string { return &p.Bio })}}),
+			kit.Field{Label: "Name", Error: name.Error(), Children: kit.Input{Bind: name}},
+			kit.Field{Label: "E-mail", Description: "We never share it.", Error: email.Error(),
+				Children: kit.Input{Type: "email", Bind: email}},
+			kit.Field{Label: "Bio", Children: kit.Textarea{Rows: 3, Placeholder: "A few words", Bind: bio}}),
 		FooterClass: "justify-end gap-2",
 		Footer: Fragment(
-			kit.Button{Variant: kit.Outline, Text: "Cancel"},
-			kit.Button{Disabled: emailError != "", Text: "Save"}),
-	}
+			kit.Button{Type: "button", Variant: kit.Outline, Text: "Cancel"},
+			kit.Button{Type: "submit", Text: "Save"}),
+	})
 }
 ```
+
+An error shows when the user leaves a field they changed, and all of them on submit, which focuses the first: keep the button enabled. A server's messages: `if err := person.Refuse(err); err != nil { toast.Error(err.Error()) }` (a `*web.Error`'s `Fields`), or `email.Refuse("taken")`. Also `Get`, `Latest`, `Update`, `Reset(values)`, `Validate()`.
 
 Switch rows, a radio group named by a legend, radio cards, a select, a segmented control:
 

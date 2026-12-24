@@ -31,13 +31,14 @@ the fields (`submit: true` presses Enter) and `wait` for the answer.
 
 The page is in `main.go`, the pieces in `parts.go`, the rules in `model.go`.
 
-- **Submit.** `Form(OnSubmit(...))`: Enter and the submit button land in one
-  handler. It checks again, even though the button is disabled while a request
-  runs.
-- **When errors show.** On sign in, after the first try; on create account, when
-  the e-mail field is left (`OnBlur`), because its button is disabled until the
-  form is valid. A `kit.Field` with `Error` marks the control `aria-invalid` and
-  gives the message the `alert` role.
+- **A form that checks itself.** `kit.UseForm` has the values and the rules
+  (`CheckSignIn`, `CheckCreate`): Enter and the submit button land in its
+  `OnSubmit`, which calls the page only when nothing is wrong.
+- **When errors show.** When a field that was changed is left, and all of them
+  when the form is sent, which focuses the first. The button is never disabled
+  for a form that is not right: pressing it says what is missing. A `kit.Field`
+  with `Error` marks the control `aria-invalid` and gives the message the `alert`
+  role.
 - **A field and its name.** `kit.Field{Label, Description, Error, Children}` ties
   them to the control: clicking the label focuses it.
 - **A request with no goroutine.** `tela.UseTimeout` runs while the status is
@@ -47,10 +48,10 @@ The page is in `main.go`, the pieces in `parts.go`, the rules in `model.go`.
 - **Show and hide the password.** An icon button in `kit.Input`'s `EndContent`,
   with `AriaPressed` and a name that does not change. Changing `Type` keeps the
   text and the caret.
-- **Bound fields.** The page keeps what the forms edit in one `tela.UseValue`,
-  and each control has a `Bind` to its field (`Value.Field`). The page reads it,
-  for the validation and the strength meter. The bio is a `Value` of its own that
-  only its counter reads, in an `h.TextFn`, so a keystroke builds no component.
+- **Bound fields.** Each control has a `Bind` to its field of the form
+  (`Form.Field`), so typing builds that field and not the page. The bio is a
+  `Value` of its own that only its counter reads, in an `h.TextFn`, so a
+  keystroke builds no component.
 - **A textarea that grows** (`field-sizing-content`, `min-h-16 max-h-40`) and
   `MaxLength`, which counts as HTML does (an emoji is 2).
 - **Narrow windows.** `md:grid-cols-2`, `hidden md:flex` for the panel, and

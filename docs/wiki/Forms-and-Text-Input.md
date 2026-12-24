@@ -130,6 +130,9 @@ no mounted `Input`, `Textarea` or `Button`, and none is inside it) names and
 focuses nothing, so dev mode warns about it once; for a caption that labels
 no field, use `Span` or `P`.
 
+To check what the user writes and show each error at its field, see
+[`kit.UseForm`](Kit#forms-that-check-themselves-useform).
+
 ## Events of a text field
 
 | Handler | Event | When |
@@ -208,8 +211,7 @@ P(Class("text-sm"), Text("Order "), Code(Class("select-all"), Text("#A-1029")), 
 The `examples/login` screen puts all of this together in its Create account
 mode: `kit.Field` around every control with an `aria-invalid` e-mail, a
 password with a show/hide toggle and a strength meter, an auto-growing
-textarea with a live counter, and a submit button that stays disabled until
-the form is valid. Its Sign in mode shows the errors after the first try and a
-request in flight.
+textarea with a live counter, and a submit button that says what is missing.
+Its Sign in mode has other rules for the same values, and a request in flight.
 
 ![The login example in its Create account mode, with an invalid e-mail](https://raw.githubusercontent.com/kuronosu/tela/main/docs/images/login-create-account.png)

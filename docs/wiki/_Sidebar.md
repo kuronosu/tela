@@ -40,6 +40,7 @@
 - [package audio](API-Reference-audio)
 - [package video](API-Reference-video)
 - [package camera](API-Reference-camera)
+- [package form](API-Reference-form)
 - [package telatest](API-Reference-telatest)
 - [package kit](API-Reference-kit)
 

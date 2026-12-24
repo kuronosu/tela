@@ -305,6 +305,39 @@ The function is called as any other: `web.Use`, sessions, `web.MaxRequest` and
 the calls by their address has to count the `POST` of a page too. There are no
 files in such a form.
 
+### The same rules in the page and the server
+
+Anyone can call a function, so its handler checks what it got. With the rules in a
+method of the request, written for package [`form`](https://pkg.go.dev/github.com/kuronosu/tela/form), the page has them too: [`kit.UseForm`](Kit#forms-that-check-themselves-useform)
+shows them while the user writes.
+
+```go
+type NewUser struct{ Name string }
+
+func (n *NewUser) Check(e *form.Errors) {
+	if n.Name == "" {
+		e.Add(&n.Name, "Write your name.")
+	}
+}
+
+// In the server.
+AddUser.Handle(func(ctx context.Context, n NewUser) (User, error) {
+	if wrong := form.Check(&n, (*NewUser).Check); wrong.Len() > 0 {
+		return User{}, &web.Error{Code: web.Invalid, Fields: wrong.Fields()}
+	}
+	...
+})
+
+// In the page: what only the server knows, such as that a name is taken, shows at its field.
+user.OnSubmit(func(n NewUser) {
+	add.Mutate(n, func(_ User, err error) {
+		if err := user.Refuse(err); err != nil {
+			toast.Error(err.Error())
+		}
+	})
+})
+```
+
 ## Users
 
 `web.Sessions[User]{}` keeps the user in an encrypted cookie. A page reads it as

@@ -25,9 +25,10 @@
 
 ### Less to write
 
-From the review of the syntax of 2026-12-24. `Bind`, the texts that are strings and the warnings for silent mistakes are done (ADR-378, ADR-379).
+From the review of the syntax of 2026-12-24. `Bind`, the texts that are strings, the warnings for silent mistakes and the forms that check themselves are done (ADR-378 to ADR-380).
 
-- [ ] Forms that validate themselves: a `kit.Form` whose fields have a `Check` (`kit.Required(name)`) and show their own error. The design first, with the owner: when an error shows (at the first submit, or when the field is left), and checks of two fields
+- [ ] Forms whose lists grow: an error of an element of a slice, and a control bound to one (ADR-380 has the fields of the struct only)
+- [ ] The structure of an app: a page of the guide and a summary in `llms.txt` (a model in plain Go, a hook with the state and the actions of a screen, and views), then `examples/notes`, whose `Build` has 872 lines, in that shape
 - [ ] Decide: `Bind` for the `Open` of the overlays and for the checkbox and radio items of menus; `kit.App` with the theme and the base colors that nine examples repeat; `web.UseStream`
 
 ### Refactors not started

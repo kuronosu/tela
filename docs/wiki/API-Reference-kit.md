@@ -12,7 +12,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Constants](#constants)
-- [Functions](#functions): [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
+- [Functions](#functions): [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseForm`](#func-useform) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
 - [Types](#types)
   - [`type Alert`](#type-alert): [`Build`](#func-alert-build)
   - [`type AlertDialog`](#type-alertdialog): [`Build`](#func-alertdialog-build) · [`WithTriggerProps`](#func-alertdialog-withtriggerprops)
@@ -51,6 +51,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FieldSet`](#type-fieldset): [`Build`](#func-fieldset-build)
   - [`type FieldSetStyle`](#type-fieldsetstyle)
   - [`type FieldStyle`](#type-fieldstyle)
+  - [`type Form`](#type-form): [`UseForm`](#func-useform) · [`Field`](#func-formt-field) · [`Get`](#func-formt-get) · [`Latest`](#func-formt-latest) · [`OnSubmit`](#func-formt-onsubmit) · [`Refuse`](#func-formt-refuse) · [`Reset`](#func-formt-reset) · [`Update`](#func-formt-update) · [`Validate`](#func-formt-validate)
+  - [`type FormField`](#type-formfield): [`Error`](#func-formfieldv-error) · [`Get`](#func-formfieldv-get) · [`Refuse`](#func-formfieldv-refuse) · [`Set`](#func-formfieldv-set)
   - [`type Input`](#type-input): [`Build`](#func-input-build)
   - [`type InputStyle`](#type-inputstyle)
   - [`type Label`](#type-label): [`Build`](#func-label-build)
@@ -2614,6 +2616,172 @@ type FieldStyle struct {
 ```
 
 FieldStyle is the recipe of [`Field`](#type-field) (shadcn/ui's Field, FieldLabel, FieldContent, FieldDescription and FieldError).
+
+### type Form
+
+```go
+type Form[T any] struct {
+    // contains filtered or unexported fields
+}
+```
+
+Form is a form that checks what the user writes: the values, a struct, and which of its fields have an error to show. [`UseForm`](#func-useform) makes it.
+
+#### func UseForm
+
+```go
+func UseForm[T any](initial T, check func(*T, *form.Errors)) *Form[T]
+```
+
+UseForm returns a form for a struct of values, which starts as initial. check says what is wrong with them, the rules of two fields too, and is nil for a form with no rules:
+
+```go
+type Account struct{ Email, Password, Repeat string }
+
+func (a *Account) Check(e *form.Errors) {
+    if !strings.Contains(a.Email, "@") {
+        e.Add(&a.Email, "Write a full e-mail address.")
+    }
+    if a.Repeat != a.Password {
+        e.Add(&a.Repeat, "The passwords are different.")
+    }
+}
+
+func signUp() tela.Node {
+    f := kit.UseForm(Account{}, (*Account).Check)
+    email := f.Field(func(a *Account) *string { return &a.Email })
+    return Form(f.OnSubmit(func(a Account) { create(a) }),
+        kit.Field{Label: "E-mail", Error: email.Error(), Children: kit.Input{Bind: email}},
+        ...
+        kit.Button{Type: "submit", Text: "Create account"})
+}
+```
+
+The user is told of an error when they leave a field that they changed, and of all of them when they try to send the form, which also moves the focus to the first. From then on, what a field says follows what is typed. Leave the submit button enabled: pressing it is how the user learns what is missing.
+
+check runs at every change, on a copy of the values, maybe on another goroutine: it only looks at them and at what it captured in the build. One that needs something of the screen, such as the language or a limit, is a func that captures it, and may call the method of the type.
+
+Typing builds the control and whatever reads the form ([`Form.Get`](#func-formt-get)); the component that called UseForm builds again only when an error comes or goes.
+
+#### func (*Form[T]) Field
+
+```go
+func (f *Form[T]) Field[V any](at func(*T) *V) *FormField[V]
+```
+
+Field returns one field of the values, for the Bind of a control and the Error of its [`Field`](#type-field): at returns the address of the field in the struct that it is given, as for [`tela.Value.Field`](API-Reference-tela#func-value-field). It is not a hook, and it returns the same for the same field.
+
+#### func (*Form[T]) Get
+
+```go
+func (f *Form[T]) Get() T
+```
+
+Get returns the values, and subscribes the component that builds to every change of them. A part of the screen that shows a value while it is typed is better a component of its own that reads its [`Form.Field`](#func-formt-field).
+
+#### func (*Form[T]) Latest
+
+```go
+func (f *Form[T]) Latest() T
+```
+
+Latest returns the values with the changes that are still queued, and subscribes nothing: it is for handlers.
+
+#### func (*Form[T]) OnSubmit
+
+```go
+func (f *Form[T]) OnSubmit(send func(T)) tela.Prop
+```
+
+OnSubmit is the prop of the h.Form that has the fields. When the user sends the form it calls send with the values if nothing is wrong with them; otherwise it shows every error and focuses the first field with one.
+
+```go
+Form(f.OnSubmit(func(a Account) {
+    create.Mutate(a, func(_ User, err error) {
+        if err := f.Refuse(err); err != nil {
+            toast.Error(err.Error())
+        }
+    })
+}), ...)
+```
+
+#### func (*Form[T]) Refuse
+
+```go
+func (f *Form[T]) Refuse(err error) error
+```
+
+Refuse shows what a server said of the values, each message at its field until the user edits it. It returns what there is still to say: nil for a nil error and for one whose messages were all shown, otherwise err.
+
+The error, or one that it wraps, has the messages by the name of the field in the JSON, in letters of any case: a \*web.Error does, in its Fields.
+
+#### func (*Form[T]) Reset
+
+```go
+func (f *Form[T]) Reset(values T)
+```
+
+Reset starts the form again with other values: no error shows, and no field has been edited.
+
+#### func (*Form[T]) Update
+
+```go
+func (f *Form[T]) Update(change func(T) T)
+```
+
+Update changes the values, as [`tela.Value.Update`](API-Reference-tela#func-value-update) does. It does not count as an edit of the user: a field that shows no error goes on without one.
+
+#### func (*Form[T]) Validate
+
+```go
+func (f *Form[T]) Validate() bool
+```
+
+Validate shows every error, as trying to send the form does, and reports whether there is none: for the Next of a form in steps, or a form that opens with values that may be wrong.
+
+### type FormField
+
+```go
+type FormField[V any] struct {
+    // contains filtered or unexported fields
+}
+```
+
+FormField is a field of a [`Form`](#type-form). It is a [`tela.Binding`](API-Reference-tela#type-binding), for the Bind of a control of this package.
+
+A control of your own reads Get and calls Set. The form knows when the user leaves the controls of this package, and focuses them; what is wrong with another one shows when the form is sent.
+
+#### func (*FormField[V]) Error
+
+```go
+func (x *FormField[V]) Error() string
+```
+
+Error returns the error to show now, "" for none, for the Error of a [`Field`](#type-field). It subscribes the component that builds.
+
+#### func (*FormField[V]) Get
+
+```go
+func (x *FormField[V]) Get() V
+```
+
+Get returns the value, and subscribes the component that builds to the form.
+
+#### func (*FormField[V]) Refuse
+
+```go
+func (x *FormField[V]) Refuse(message string)
+```
+
+Refuse shows a message at the field until the user edits it, such as that a name is taken. For the answer of a server see [`Form.Refuse`](#func-formt-refuse).
+
+#### func (*FormField[V]) Set
+
+```go
+func (x *FormField[V]) Set(v V)
+```
+
+Set sets the value, as the user does: when they leave the field, its error shows. Safe from any goroutine.
 
 ### type Input
 

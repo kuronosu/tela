@@ -3,10 +3,12 @@
 package main
 
 import (
+	"strings"
 	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/fonts/inter"
+	"github.com/kuronosu/tela/form"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
@@ -22,6 +24,17 @@ type Entry struct {
 
 // NewEntry is what a visitor writes.
 type NewEntry struct{ Name, Text string }
+
+// Check says what is wrong with n: the form asks it while the visitor writes,
+// and the server before it keeps anything, since anyone can call it.
+func (n *NewEntry) Check(e *form.Errors) {
+	if strings.TrimSpace(n.Name) == "" {
+		e.Add(&n.Name, "Write your name.")
+	}
+	if strings.TrimSpace(n.Text) == "" {
+		e.Add(&n.Text, "Write a message.")
+	}
+}
 
 // What the app asks the server; server.go answers.
 var (
@@ -79,24 +92,25 @@ func book() tela.Node {
 }
 
 func signForm() tela.Node {
-	name, setName := tela.UseState("")
-	text, setText := tela.UseState("")
+	entry := kit.UseForm(NewEntry{}, (*NewEntry).Check)
+	name := entry.Field(func(n *NewEntry) *string { return &n.Name })
+	text := entry.Field(func(n *NewEntry) *string { return &n.Text })
 	sign := web.UseMutation(Sign, web.Invalidates(ListEntries))
 	problem := ""
 	if sign.Err != nil {
 		problem = sign.Err.Error()
 	}
-	return Form(Class("flex flex-col gap-3"),
-		OnSubmit(func() {
-			sign.Mutate(NewEntry{name, text}, func(_ Entry, err error) {
+	return Form(Class("flex flex-col gap-4"),
+		entry.OnSubmit(func(n NewEntry) {
+			sign.Mutate(n, func(_ Entry, err error) {
 				if err == nil {
-					setText.Set("")
+					entry.Reset(NewEntry{Name: n.Name})
 				}
 			})
 		}),
-		kit.Input{AriaLabel: "Name", Placeholder: "Your name", Value: &name, OnValueChange: setName.Set},
-		kit.Textarea{AriaLabel: "Message", Placeholder: "Your message", Value: &text, OnValueChange: setText.Set},
-		If(problem != "", P(Class("text-sm text-destructive"), Text(problem))),
+		kit.Field{Label: "Name", Error: name.Error(), Children: kit.Input{Bind: name}},
+		kit.Field{Label: "Message", Error: text.Error(), Children: kit.Textarea{Bind: text}},
+		If(problem != "", P(Role("alert"), Class("text-sm text-destructive"), Text(problem))),
 		kit.Button{Type: "submit", Loading: sign.IsPending, Children: Text("Sign")},
 	)
 }

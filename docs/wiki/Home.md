@@ -104,6 +104,7 @@ the aliases for those).
 | `audio` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/audio) | [API-Reference-audio](API-Reference-audio) |
 | `video` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/video) | [API-Reference-video](API-Reference-video) |
 | `camera` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/camera) | [API-Reference-camera](API-Reference-camera) |
+| `form` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/form) | [API-Reference-form](API-Reference-form) |
 | `telatest` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/telatest) | [API-Reference-telatest](API-Reference-telatest) |
 | `i18n` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/i18n) |  |
 | `router` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/router) |  |

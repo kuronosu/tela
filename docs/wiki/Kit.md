@@ -279,6 +279,59 @@ kit.Field{Label: "Password", LabelEnd: kit.Button{Variant: kit.Link, Size: kit.S
 	Children: kit.Input{Type: "password"}}
 ```
 
+### Forms that check themselves: `UseForm`
+
+[`kit.UseForm`](https://pkg.go.dev/github.com/kuronosu/tela/kit#UseForm) holds the values of a form, a struct, and knows which errors to show. The
+rules are a func over the whole struct, plain Go: a field is its address, and one
+rule may look at two fields.
+
+```go
+type Account struct{ Email, Password, Repeat string }
+
+func (a *Account) Check(e *form.Errors) {
+	if !strings.Contains(a.Email, "@") {
+		e.Add(&a.Email, "Write a full e-mail address.")
+	}
+	if a.Repeat != a.Password {
+		e.Add(&a.Repeat, "The passwords are different.")
+	}
+}
+
+func signUp() tela.Node {
+	account := kit.UseForm(Account{}, (*Account).Check)
+	email := account.Field(func(a *Account) *string { return &a.Email })
+	password := account.Field(func(a *Account) *string { return &a.Password })
+	repeat := account.Field(func(a *Account) *string { return &a.Repeat })
+	return Form(account.OnSubmit(func(a Account) { save(a) }), // nothing is wrong with a
+		kit.Field{Label: "E-mail", Error: email.Error(), Children: kit.Input{Bind: email}},
+		kit.Field{Label: "Password", Error: password.Error(), Children: kit.Input{Type: "password", Bind: password}},
+		kit.Field{Label: "Repeat it", Error: repeat.Error(), Children: kit.Input{Type: "password", Bind: repeat}},
+		kit.Button{Type: "submit", Text: "Create account"})
+}
+```
+
+- **When an error shows:** when the user leaves a field that they changed, and for
+  every field when they try to send the form, which focuses the first that is
+  wrong. From then on it follows what is typed. Leave the submit button enabled:
+  pressing it says what is missing. An error that no `Field` shows is a warning
+  in dev mode.
+- **Rules that depend on the screen**, such as the language or a limit, are a func
+  that captures them: `func(a *Account, e *form.Errors) { a.Check(e); ... }`.
+- **The answer of a server** goes to `account.Refuse(err)`, which shows the messages of
+  a `*web.Error` at their fields until they are edited, and returns the error when
+  there is more to say. For one field, `email.Refuse("Somebody has this address.")`.
+- **The same rules in the server:** package [`form`](https://pkg.go.dev/github.com/kuronosu/tela/form) has nothing of a screen. See
+  [Web Apps](Web-Apps#the-same-rules-in-the-page-and-the-server).
+- **Other values:** `Reset(values)` starts again, `Update` changes some,
+  `Latest()` reads them in a handler, and `Validate()` shows every error, for the
+  Next of a form in steps.
+- **Typing builds** the controls and what reads `Get`; the component that called
+  `UseForm` builds only when an error comes or goes.
+
+An error of an element of a slice goes to the field that has the slice. A control
+that is not of `kit` reads `Get` and calls `Set`, and its error shows when the form
+is sent.
+
 ### A group of controls: `FieldSet`
 
 A `Field`'s label points at one control. To caption a group, such as a

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kuronosu/tela/form"
 	"github.com/kuronosu/tela/web"
 )
 
@@ -26,10 +27,10 @@ func init() {
 	})
 
 	Sign.Handle(func(_ context.Context, n NewEntry) (Entry, error) {
-		n.Name, n.Text = strings.TrimSpace(n.Name), strings.TrimSpace(n.Text)
-		if n.Name == "" || n.Text == "" {
-			return Entry{}, web.Errorf(web.Invalid, "Write your name and a message.")
+		if wrong := form.Check(&n, (*NewEntry).Check); wrong.Len() > 0 {
+			return Entry{}, &web.Error{Code: web.Invalid, Fields: wrong.Fields()}
 		}
+		n.Name, n.Text = strings.TrimSpace(n.Name), strings.TrimSpace(n.Text)
 		entries.Lock()
 		defer entries.Unlock()
 		e := Entry{ID: int64(len(entries.list) + 1), Name: n.Name, Text: n.Text, At: time.Now()}
