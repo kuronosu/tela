@@ -4,23 +4,31 @@ import (
 	"strings"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/router"
 )
 
-// The gallery writes a page's Label and Summary in the language of the
-// window (see title and summary): the messages are "<page>.pageTitle" and
-// "<page>.pageSummary", where <page> is the Name with a small first letter.
-// The path and the preview's name stay the English ones.
+// The list of the pages, in the order of the sidebar, and the path of each.
 
-// key is the id of one of the page's own messages.
-func (p page) key(what string) string {
-	return strings.ToLower(p.Name[:1]) + p.Name[1:] + "." + what
+// page is one component's page of the gallery.
+type page struct {
+	// Name is the key of the page: the tab's value and the name of its
+	// preview ("DatePicker").
+	Name string
+	// Label is the sidebar's text ("Date Picker").
+	Label string
+	// Code is the kit API the page is about, shown under the title.
+	Code string
+	// Summary is one sentence about the component.
+	Summary string
+	// Body is the demos.
+	Body tela.Component
+	// Bare is a page that draws its own heading instead of the title, the
+	// summary and the code badge above its body: the Introduction.
+	Bare bool
 }
 
-// title is the page's Label in the language of tr.
-func (p page) title(tr trFunc) string { return tr(p.key("pageTitle"), p.Label) }
-
-// summary is the page's Summary in the language of tr.
-func (p page) summary(tr trFunc) string { return tr(p.key("pageSummary"), p.Summary) }
+// home is the page the gallery opens on.
+const home = "Introduction"
 
 // guides are the pages that are not a component, at the top of the sidebar:
 // the Introduction, which the gallery opens on, and the Internationalization
@@ -78,3 +86,69 @@ var pages = []page{
 	{"Tooltip", "Tooltip", "kit.Tooltip", "A small label that explains its trigger, on hover or keyboard focus.", tela.C(tooltipPage), false},
 	{"Video", "Video", "kit.Video", "A video player: the picture of a video.Player with a seek bar, time, volume, fullscreen and the keys of the web's players.", tela.C(videoPage), false},
 }
+
+// find returns the page called name, or the home page.
+func find(name string) page {
+	all := sidebar()
+	for _, p := range all {
+		if p.Name == name {
+			return p
+		}
+	}
+	if name != home {
+		return find(home)
+	}
+	return all[0]
+}
+
+// path is the page's route, and in a browser its address below the gallery's:
+// "/date-picker". The home page is at "/".
+func (p page) path() string {
+	if p.Name == home {
+		return "/"
+	}
+	return "/" + strings.ToLower(strings.ReplaceAll(p.Label, " ", "-"))
+}
+
+// at returns the page of a path, or the home page. Like the router, it looks
+// at neither the case nor a slash at the end.
+func at(path string) page {
+	path = "/" + strings.Trim(path, "/")
+	for _, p := range sidebar() {
+		if strings.EqualFold(p.path(), path) {
+			return p
+		}
+	}
+	return find(home)
+}
+
+// screens are the routes of the pages inside frame, which stays as it is from
+// one page to the next and has the page in its router.Outlet. Any other path
+// goes to the home page.
+func screens(frame tela.Component) tela.Node {
+	routes := []router.Route{{Path: "*", Element: router.Navigate{To: "/"}}}
+	for _, p := range sidebar() {
+		if p.Name == home {
+			routes = append(routes, router.Route{Index: true, Element: PageView{Name: p.Name}})
+			continue
+		}
+		routes = append(routes, router.Route{Path: p.path(), Element: PageView{Name: p.Name}})
+	}
+	return router.Routes(router.Route{Path: "/", Element: frame, Children: routes})
+}
+
+// The gallery writes a page's Label and Summary in the language of the
+// window: the messages are "<page>.pageTitle" and "<page>.pageSummary",
+// where <page> is the Name with a small first letter. The path and the
+// preview's name stay the English ones.
+
+// key is the id of one of the page's own messages.
+func (p page) key(what string) string {
+	return strings.ToLower(p.Name[:1]) + p.Name[1:] + "." + what
+}
+
+// title is the page's Label in the language of tr.
+func (p page) title(tr trFunc) string { return tr(p.key("pageTitle"), p.Label) }
+
+// summary is the page's Summary in the language of tr.
+func (p page) summary(tr trFunc) string { return tr(p.key("pageSummary"), p.Summary) }

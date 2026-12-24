@@ -8,11 +8,12 @@ import (
 	"github.com/kuronosu/tela/telatest"
 )
 
-// The tests of the demos of phase 21: the password reveal in an Input's
-// EndContent, an Alert's Action, a Field's ErrorContent, the animation
-// longhands, a submenu's ContentClass and a LoadingTrigger around a custom
-// trigger. Timers run on the frame clock, so those pages are mounted with
-// NoSettle and the test moves the clock.
+// The tests of the demos of what a component takes besides its text: the
+// password reveal in an Input's EndContent, an Alert's Action, a Field's
+// ErrorContent, a Separator's caption, the animation longhands, a submenu's
+// ContentClass and a LoadingTrigger around a custom trigger. Timers run on the
+// frame clock, so those pages are mounted with NoSettle and the test moves the
+// clock.
 
 func TestPasswordRevealNamesFollowTheState(t *testing.T) {
 	t.Parallel()

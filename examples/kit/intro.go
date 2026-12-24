@@ -5,7 +5,6 @@ import (
 
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/router"
 )
@@ -37,7 +36,7 @@ func main() {
 
 func introPage() tela.Node {
 	nav := router.UseNavigate()
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	return Div(Class("flex flex-col"),
 		// The hero.
 		Div(Class("flex min-h-[26rem] flex-col justify-center px-4 py-10 max-md:min-h-0 max-md:px-0"),

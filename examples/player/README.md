@@ -16,17 +16,31 @@ CGO_ENABLED=0 go run ./cmd/tela snapshot --size 1280x800 --scale 2 -o player.png
 CGO_ENABLED=0 go run ./cmd/tela snapshot --preview Video -o video.png ./examples/player
 ```
 
+## How it is laid out
+
+| File | What is in it |
+|---|---|
+| `transport.go` | The state, `Transport`: the queue, the selected track, the two players, and what can be done with them |
+| `track.go` | A track of the queue, the embedded files, and how a file of yours becomes one |
+| `player.go` | The window (and the files dropped on it), and what music and video share |
+| `card.go`, `video.go`, `queue.go` | The views of the music, of a video and of the queue |
+| `cover.go`, `theme.go` | The cover art, and the kit style |
+
+The views read the state and call its methods. `Transport` is a pointer and not a
+struct by value, as [App Structure](../../docs/wiki/App-Structure.md) suggests for
+data, because it is an engine around two players.
+
 ## What it teaches
 
 | Topic | How | Where |
 |---|---|---|
 | The player state | `audio.UsePlayer` inside one custom hook (`useTransport`); a new track is a new source, and `audio.OnEnded` goes to the next | `transport.go` |
-| A seek bar that builds nothing | `kit.Slider{ValueSource: tr.Player.CurrentTime, ...}` paints the position, and the elapsed time is an `h.TextFn` of the same value | `player.go` |
-| Idle while paused | The only timer exists while it plays | `transport.go` |
+| A seek bar that builds nothing | `kit.Slider{ValueSource: tr.Player.CurrentTime, ...}` paints the position, and the elapsed time is an `h.TextFn` of the same value | `card.go` |
+| Idle while paused | The only timer exists while it plays | `card.go` |
 | Media keys and "now playing" | `audio.UseMediaSession` | `transport.go` |
-| Video in the same queue | `video.UsePlayer` and `kit.Video`, with previous and next in its `Action` slot | `transport.go`, `player.go` |
-| Your own files | `desktop.OpenFiles` and dropping them on the window; title, artist and cover from the tags (`audio.Open`, `Decoder.Tags`) | `transport.go`, `music.go` |
-| Extra button sizes | A copy of the kit style with `transport` and `play` sizes, applied with `kit.StyleProvider` | `player.go` |
+| Video in the same queue | `video.UsePlayer` and `kit.Video`, with previous and next in its `Action` slot | `transport.go`, `video.go` |
+| Your own files | `desktop.OpenFiles` and dropping them on the window; title, artist and cover from the tags (`audio.Open`, `Decoder.Tags`) | `player.go`, `transport.go`, `track.go` |
+| Extra button sizes | A copy of the kit style with `transport` and `play` sizes, applied with `kit.StyleProvider` | `theme.go` |
 | A dark app | `App.ColorScheme: tela.Dark`, and only theme tokens | `main.go` |
 
 A file that does not play (not audio or video, or a codec Tela does not decode,

@@ -1,0 +1,79 @@
+package main
+
+import (
+	"context"
+	"image"
+	"time"
+
+	"github.com/kuronosu/tela"
+)
+
+// choice is what the controls of the window have chosen.
+type choice struct {
+	pic    picture
+	mode   Mode
+	paused bool
+	speed  float64
+	// still is a picture that no loop draws: a snapshot, or reduced motion
+	// until Play.
+	still bool
+}
+
+// useFrames has tex show what is chosen, and returns what to say of its frames.
+// It is a hook. A still is drawn here, in software, when the size or the choice
+// changes; else a loop (stream) draws into tex until the component unmounts or
+// another renderer is chosen.
+func useFrames(tex *tela.Texture, d Demo, c choice) *tela.Value[Status] {
+	status := tela.UseValue(Status{Still: d.Still})
+	ctl := tela.UseOnce(func() *controls { return newControls(d.At, c.pic) })
+
+	drawn := func(size tela.TextureSize) {
+		if w, h, ok := drawStill(tex, size, ctl.picture(), d.At); ok {
+			status.Set(Status{Still: d.Still, Device: deviceName(tex.Device()), Painter: softwareName, Size: size, Width: w, Height: h})
+		}
+	}
+	tela.UseLayoutEffect(func() func() {
+		tex.OnResize(func(size tela.TextureSize) {
+			if c.still {
+				drawn(size)
+				return
+			}
+			ctl.changed()
+		})
+		return nil
+	}, c.still)
+	tela.UseEffect(func() func() {
+		if c.pic != ctl.picture() {
+			ctl.show(c.pic)
+			if c.still {
+				drawn(tex.Size())
+			}
+		}
+		return nil
+	}, c.pic)
+	tela.UseEffect(func() func() {
+		ctl.set(c.paused, c.speed)
+		return nil
+	}, c.paused, c.speed)
+	// The loop draws with one renderer; another choice starts another.
+	tela.UseGo(func(ctx context.Context) {
+		if !c.still {
+			stream(ctx, tex, ctl, c.mode, status.Set)
+		}
+	}, c.mode, c.still)
+	return status
+}
+
+// drawStill shows the scene at a time, drawn in software before the frame
+// that shows it is painted (Texture.OnResize).
+func drawStill(tex *tela.Texture, size tela.TextureSize, pic picture, at time.Duration) (w, h int, ok bool) {
+	if size.Width == 0 {
+		return 0, 0, false
+	}
+	w, h = frameSize(size, pic.percent, frameLimit)
+	u := sceneAt(pic.scene, at, w, h)
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	drawScene(img, &u)
+	tex.SubmitImage(img, func() {})
+	return w, h, true
+}

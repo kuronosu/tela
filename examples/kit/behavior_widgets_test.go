@@ -9,8 +9,9 @@ import (
 	"github.com/kuronosu/tela/telatest"
 )
 
-// The tests of the demos of phase 20's pieces. A page with a timer is
-// mounted with NoSettle, so the test moves the frame clock itself.
+// More tests of what the demos do: buttons that are Loading, menus, tooltips,
+// bars that move, the table, and what follows the language. A page with a timer
+// is mounted with NoSettle, so the test moves the frame clock itself.
 
 // loading counts the buttons that are Loading: the recipe puts
 // pointer-events-none on them (a Disabled one has the variant only); the

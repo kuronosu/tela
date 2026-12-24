@@ -4,16 +4,15 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/examples/kit/icons"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 )
 
-// The pages of the controls that choose: Checkbox, Switch, RadioGroup and
-// Toggle (ToggleGroup is in toggles.go). The stages are written with tr:
-// English here, Spanish and Arabic in the catalogs.
+// The Checkbox, Switch, Radio Group and Select pages: the controls that choose.
+// What a page shows is written with tr: in English here,
+// and in Spanish and Arabic in the catalogs.
 
 func checkboxPage() tela.Node {
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	// The items are named in English (their keys) and shown in the language.
 	items := []string{"Recents", "Home", "Applications", "Desktop", "Downloads", "Documents"}
 	names := map[string]string{
@@ -78,11 +77,8 @@ func checkboxPage() tela.Node {
 	)
 }
 
-// ptr is a pointer to a copy of v: the controlled value of a row.
-func ptr[T any](v T) *T { return &v }
-
 func switchPage() tela.Node {
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	wifi, setWifi := tela.UseState(true)
 	return grid(
 		demo(tr("switch.basicDemo", "Basic"), tr("switch.basicNote", "A Label with the switch's ID names it and toggles it when clicked."), "",
@@ -112,7 +108,7 @@ func switchRow(title, hint string, on bool) tela.Node {
 }
 
 func radioGroupPage() tela.Node {
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	plan, setPlan := tela.UseState("pro")
 	size, setSize := tela.UseState("m")
 	return grid(
@@ -151,24 +147,46 @@ func billingCard(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 		Div(Class("flex flex-col gap-0.5"), Span(Class("font-medium"), Text(o.Label)), Span(Class("text-muted-foreground"), Text(o.Description))))
 }
 
-func togglePage() tela.Node {
-	tr := trFor(i18n.UseFormatter())
-	bold, setBold := tela.UseState(false)
+func selectPage() tela.Node {
+	tr := useTr()
+	fruit, setFruit := tela.UseState("")
+	theme, setTheme := tela.UseState("system")
+	fruitName := map[string]string{
+		"apple":     tr("select.apple", "Apple"),
+		"banana":    tr("select.banana", "Banana"),
+		"blueberry": tr("select.blueberry", "Blueberry"),
+		"grapes":    tr("select.grapes", "Grapes"),
+		"pineapple": tr("select.pineapple", "Pineapple"),
+	}
+	someItems := []kit.SelectItem[string]{{Value: "one", Label: tr("select.one", "One")}, {Value: "two", Label: tr("select.two", "Two")}}
+	northAmerica, europe, asia := tr("select.northAmerica", "North America"), tr("select.europeAfrica", "Europe & Africa"), tr("select.asia", "Asia")
 	return grid(
-		demo(tr("toggle.variantsDemo", "Variants"), tr("toggle.variantsNote", "Default and Outline, with an icon, a label or both."), "",
-			kit.Toggle{Icon: icons.Bold, AriaLabel: tr("toggle.bold", "Toggle bold")},
-			kit.Toggle{Variant: kit.Outline, Icon: icons.Italic, AriaLabel: tr("toggle.italic", "Toggle italic")},
-			kit.Toggle{Variant: kit.Outline, DefaultPressed: true, Icon: icons.Italic, Text: tr("toggle.italicText", "Italic")},
-			kit.Toggle{Variant: kit.Outline, Text: tr("toggle.textOnly", "Text only")}),
-		demo(tr("toggle.sizesDemo", "Sizes"), tr("toggle.sizesNote", "Sm, the default and Lg."), "",
-			kit.Toggle{Variant: kit.Outline, Size: kit.Sm, Icon: icons.Underline, AriaLabel: tr("toggle.underlineSm", "Underline, small")},
-			kit.Toggle{Variant: kit.Outline, Icon: icons.Underline, AriaLabel: tr("toggle.underline", "Underline")},
-			kit.Toggle{Variant: kit.Outline, Size: kit.Lg, Icon: icons.Underline, AriaLabel: tr("toggle.underlineLg", "Underline, large")}),
-		demo(tr("toggle.disabledDemo", "Disabled"), "", "",
-			kit.Toggle{Disabled: true, Icon: icons.Bold, AriaLabel: tr("toggle.boldDisabled", "Bold, disabled")},
-			kit.Toggle{Variant: kit.Outline, Disabled: true, DefaultPressed: true, Icon: icons.Bold, AriaLabel: tr("toggle.boldDisabledPressed", "Bold, disabled and pressed")}),
-		demo(tr("toggle.controlledDemo", "Controlled"), tr("toggle.controlledNote", "Pressed points to your state."), "",
-			kit.Toggle{Variant: kit.Outline, Pressed: &bold, OnPressedChange: setBold.Set, Icon: icons.Bold, Text: tr("toggle.boldText", "Bold")},
-			Span(Class("text-sm font-medium", map[bool]string{true: "font-bold", false: "font-normal"}[bold]), Text(tr("toggle.fox", "The quick brown fox")))),
+		demo(tr("select.basicDemo", "Basic"), tr("select.basicNote", "Press, Enter, Space or the arrows open the list; typing jumps to an option; on the closed trigger typing chooses."), col,
+			kit.Select[string]{Placeholder: tr("select.fruit", "Select a fruit"), Class: "w-48", Value: &fruit, OnValueChange: setFruit.Set, AriaLabel: tr("select.fruitLabel", "Fruit"),
+				Items: []kit.SelectItem[string]{
+					{Value: "apple", Label: fruitName["apple"]}, {Value: "banana", Label: fruitName["banana"]}, {Value: "blueberry", Label: fruitName["blueberry"]},
+					{Value: "grapes", Label: fruitName["grapes"], Disabled: true}, {Value: "pineapple", Label: fruitName["pineapple"]},
+				}},
+			readout(map[bool]string{true: tr("select.nothing", "Nothing chosen yet."), false: tr("select.chosen", "Chosen: {fruit}", "fruit", fruitName[fruit])}[fruit == ""])),
+		demo(tr("select.groupsDemo", "Groups"), tr("select.groupsNote", "Consecutive items with the same Group are drawn under its label, with a separator between groups."), "",
+			kit.Select[string]{Placeholder: tr("select.timezone", "Select a timezone"), Class: "w-64", AriaLabel: tr("select.timezoneLabel", "Timezone"), Items: []kit.SelectItem[string]{
+				{Group: northAmerica, Value: "est", Label: tr("select.est", "Eastern Standard Time (EST)")},
+				{Group: northAmerica, Value: "cst", Label: tr("select.cst", "Central Standard Time (CST)")},
+				{Group: northAmerica, Value: "pst", Label: tr("select.pst", "Pacific Standard Time (PST)")},
+				{Group: europe, Value: "gmt", Label: tr("select.gmt", "Greenwich Mean Time (GMT)")},
+				{Group: europe, Value: "cet", Label: tr("select.cet", "Central European Time (CET)")},
+				{Group: asia, Value: "jst", Label: tr("select.jst", "Japan Standard Time (JST)")},
+			}}),
+		demo(tr("select.iconsDemo", "Icons"), tr("select.iconsNote", "An Icon is drawn in the list and in the trigger."), col,
+			kit.Select[string]{Class: "w-40", Value: &theme, OnValueChange: setTheme.Set, AriaLabel: tr("select.theme", "Theme"), Items: []kit.SelectItem[string]{
+				{Value: "light", Label: tr("select.light", "Light"), Icon: icons.Sun},
+				{Value: "dark", Label: tr("select.dark", "Dark"), Icon: icons.Moon},
+				{Value: "system", Label: tr("select.system", "System"), Icon: icons.Settings},
+			}}),
+		demo(tr("select.sizesAndStatesDemo", "Sizes and states"), tr("select.sizesAndStatesNote", "The default size (36 px) and Sm (32 px); disabled and invalid."), "",
+			kit.Select[string]{Placeholder: tr("select.default", "Default"), Class: "w-36", AriaLabel: tr("select.default", "Default"), Items: someItems},
+			kit.Select[string]{Placeholder: tr("select.small", "Small"), Size: kit.Sm, Class: "w-36", AriaLabel: tr("select.small", "Small"), Items: someItems},
+			kit.Select[string]{Placeholder: tr("select.disabled", "Disabled"), Disabled: true, Class: "w-36", AriaLabel: tr("select.disabled", "Disabled"), Items: someItems},
+			kit.Select[string]{Placeholder: tr("select.invalid", "Invalid"), Invalid: true, Class: "w-36", AriaLabel: tr("select.invalid", "Invalid"), Items: someItems}),
 	)
 }

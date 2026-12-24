@@ -24,13 +24,23 @@ The other previews are `Mountains` and `Satin`. On Windows and macOS the scenes
 are drawn in Go. It is also online at <https://telaui.dev/examples/texture/>,
 drawn on the page's one thread at a lower resolution.
 
+## How it is laid out
+
+| Files | What is in them |
+|---|---|
+| `main.go`, `view.go` | The window and its controls |
+| `frames.go`, `stream.go` | What uses Tela's textures: the hook that fills the window's texture, and the loop that draws |
+| `painter.go`, `software.go`, `gpu_linux.go`, `status.go` | Who draws a frame and submits it, and what the window says of it |
+| `scene.go`, `shade.go`, `planet.go`, `mountains.go`, `satin.go`, `shaders/` | The scenes, which know nothing of Tela |
+| `vulkan/` | The example's own Vulkan renderer |
+
 ## What it teaches
 
 | Topic | What to look at | Where |
 |---|---|---|
-| A loop that follows the window | A `tela.UseGo` goroutine waits for `Texture.NextFrame`, draws at a share of `Texture.Size` and submits. There is no timer: paused or out of sight, nothing runs. `Texture.OnResize` wakes a paused loop | `stream.go`, `view.go` |
+| A loop that follows the window | A `tela.UseGo` goroutine waits for `Texture.NextFrame`, draws at a share of `Texture.Size` and submits. There is no timer: paused or out of sight, nothing runs. `Texture.OnResize` wakes a paused loop | `stream.go`, `frames.go` |
 | Frames without a copy | `Texture.Device` names Tela's GPU and its formats; each buffer is imported once (`Texture.Import`) and submitted with a `tela.SyncFile`, and `Release` gives it back | `gpu_linux.go`, `vulkan/` |
-| Frames as pixels | `Texture.SubmitImage`, which works everywhere and is the fallback when Vulkan fails (the window says why) | `software.go` |
+| Frames as pixels | `Texture.SubmitImage`, which works everywhere and is the fallback when Vulkan fails (the window says why) | `software.go`, `painter.go` |
 | Another GPU | Linear buffers in system memory for a GPU that is not Tela's | `gpu_linux.go` |
 | Reduced motion | `tela.UseReducedMotion`: a still until Play | `view.go` |
 | Ending a loop | On unmount the loop ends and waits until Tela lets go of every buffer before it closes the device | `stream.go`, `gpu_linux.go` |

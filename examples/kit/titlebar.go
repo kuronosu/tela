@@ -4,7 +4,6 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/examples/kit/icons"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 )
 
@@ -36,8 +35,7 @@ func ghostIcon(icon tela.Icon, label string) tela.Component {
 }
 
 func titleBarPage() tela.Node {
-	f := i18n.UseFormatter()
-	tr := trFor(f)
+	tr := useTr()
 	notes := tr("titlebar.notes", "Notes")
 	notesInactive := tr("titlebar.notesInactive", "Notes - inactive")
 	notesMaximized := tr("titlebar.notesMaximized", "Notes - maximized")

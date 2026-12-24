@@ -4,15 +4,19 @@
 // Tela like any image, here inside a rounded card that clips it, under a label
 // and over controls.
 //
-//   - view.go is the window, main.go what opens it.
-//   - stream.go is the loop that draws the frames: at the window's pace
-//     (Texture.NextFrame), of a share of the size the texture is shown at,
-//     asleep while paused or out of sight.
-//   - gpu_linux.go submits dmabufs drawn by package vulkan, the application's
-//     own Vulkan renderer, on the GPU that Texture.Device names; software.go
-//     submits pixels.
-//   - scene.go moves the scenes; shaders/ draws them with a GPU, and shade.go,
-//     planet.go, mountains.go and satin.go draw the same with the CPU.
+// Where things are:
+//
+//   - The window: view.go, and main.go, which opens it.
+//   - What uses Tela's textures: frames.go (the hook that fills the window's
+//     tela.Texture) and stream.go (the loop that draws the frames at the
+//     window's pace, asleep while paused or out of sight).
+//   - Who draws a frame and submits it: painter.go chooses; gpu_linux.go
+//     submits dmabufs drawn by package vulkan, the application's own Vulkan
+//     renderer, on the GPU that Texture.Device names; software.go submits
+//     pixels. status.go is what the window says of it.
+//   - The scenes, which know nothing of Tela: scene.go moves them; shaders/
+//     draws them with a GPU, and shade.go, planet.go, mountains.go and
+//     satin.go draw the same with the CPU.
 //
 // Built with -tags telagpu the frames never leave the GPU:
 //

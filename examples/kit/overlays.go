@@ -4,7 +4,6 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/examples/kit/icons"
 	. "github.com/kuronosu/tela/h"
-	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 )
 
@@ -19,8 +18,7 @@ func dialogPage() tela.Node {
 	external, setExternal := tela.UseState(false)
 	saved, setSaved := tela.UseState(false)
 	toast := kit.UseToast()
-	f := i18n.UseFormatter()
-	tr := trFor(f)
+	tr := useTr()
 	return grid(
 		demo(tr("dialog.editProfileDemo", "Edit profile"), tr("dialog.editProfileNote", "A modal dialog: the page is inert, Tab stays inside, Escape and a press on the scrim close it, and the focus returns to the trigger."), colStart,
 			kit.Dialog{
@@ -76,8 +74,7 @@ func dialogPage() tela.Node {
 func alertDialogPage() tela.Node {
 	// The decision is kept, not its text: the readout follows the language.
 	result, setResult := tela.UseState("")
-	f := i18n.UseFormatter()
-	tr := trFor(f)
+	tr := useTr()
 	outcome := map[string]string{
 		"":          tr("alertDialog.noDecision", "No decision yet."),
 		"deleted":   tr("alertDialog.deleted", "Deleted the project."),
@@ -113,7 +110,7 @@ func alertDialogPage() tela.Node {
 }
 
 func popoverPage() tela.Node {
-	tr := trFor(i18n.UseFormatter())
+	tr := useTr()
 	return grid(
 		demo(tr("popover.dimensionsDemo", "Dimensions"), tr("popover.dimensionsNote", "Not modal: the page stays usable, a press outside or Escape closes it, and the focus goes in and comes back."), "",
 			kit.Popover{

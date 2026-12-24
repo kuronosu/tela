@@ -8,8 +8,30 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// The page of ToggleGroup. Its stages are written with tr: English here,
-// Spanish and Arabic in the catalogs.
+// The Toggle and Toggle Group pages. What a page shows is written
+// with tr: in English here, and in Spanish and Arabic in the catalogs.
+
+func togglePage() tela.Node {
+	tr := useTr()
+	bold, setBold := tela.UseState(false)
+	return grid(
+		demo(tr("toggle.variantsDemo", "Variants"), tr("toggle.variantsNote", "Default and Outline, with an icon, a label or both."), "",
+			kit.Toggle{Icon: icons.Bold, AriaLabel: tr("toggle.bold", "Toggle bold")},
+			kit.Toggle{Variant: kit.Outline, Icon: icons.Italic, AriaLabel: tr("toggle.italic", "Toggle italic")},
+			kit.Toggle{Variant: kit.Outline, DefaultPressed: true, Icon: icons.Italic, Text: tr("toggle.italicText", "Italic")},
+			kit.Toggle{Variant: kit.Outline, Text: tr("toggle.textOnly", "Text only")}),
+		demo(tr("toggle.sizesDemo", "Sizes"), tr("toggle.sizesNote", "Sm, the default and Lg."), "",
+			kit.Toggle{Variant: kit.Outline, Size: kit.Sm, Icon: icons.Underline, AriaLabel: tr("toggle.underlineSm", "Underline, small")},
+			kit.Toggle{Variant: kit.Outline, Icon: icons.Underline, AriaLabel: tr("toggle.underline", "Underline")},
+			kit.Toggle{Variant: kit.Outline, Size: kit.Lg, Icon: icons.Underline, AriaLabel: tr("toggle.underlineLg", "Underline, large")}),
+		demo(tr("toggle.disabledDemo", "Disabled"), "", "",
+			kit.Toggle{Disabled: true, Icon: icons.Bold, AriaLabel: tr("toggle.boldDisabled", "Bold, disabled")},
+			kit.Toggle{Variant: kit.Outline, Disabled: true, DefaultPressed: true, Icon: icons.Bold, AriaLabel: tr("toggle.boldDisabledPressed", "Bold, disabled and pressed")}),
+		demo(tr("toggle.controlledDemo", "Controlled"), tr("toggle.controlledNote", "Pressed points to your state."), "",
+			kit.Toggle{Variant: kit.Outline, Pressed: &bold, OnPressedChange: setBold.Set, Icon: icons.Bold, Text: tr("toggle.boldText", "Bold")},
+			Span(Class("text-sm font-medium", map[bool]string{true: "font-bold", false: "font-normal"}[bold]), Text(tr("toggle.fox", "The quick brown fox")))),
+	)
+}
 
 // RangePills is a segmented control with a pill that slides from segment to
 // segment: the choice is a tela.Value that the group reads through ValueFn,
@@ -79,3 +101,6 @@ func toggleGroupPage() tela.Node {
 				Items: []kit.ToggleGroupItem[string]{{Value: "a", Label: tr("tg.one", "One")}, {Value: "b", Label: tr("tg.two", "Two")}}}),
 	)
 }
+
+// ptr is a pointer to a copy of v: the controlled value of a row.
+func ptr[T any](v T) *T { return &v }
