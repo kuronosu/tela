@@ -207,15 +207,7 @@ func (t *Tree) auditText(b *Box, layers, scrollers map[*Box]int) (AuditText, boo
 		return AuditText{}, false
 	}
 	at.Clip, at.Visible, at.ClipBy = t.auditClip(b)
-	for c := b; c != nil; c = containingBlock(c) {
-		if cs := paintStyle(c); cs != nil && c != t.rootBox && (isScrollOverflow(cs.OverflowX) || isScrollOverflow(cs.OverflowY)) {
-			if _, ok := scrollers[c]; !ok {
-				scrollers[c] = len(scrollers) + 1
-			}
-			at.Scroller = scrollers[c]
-			break
-		}
-	}
+	at.Scroller = t.auditScroller(b, scrollers)
 	at.Runs = t.auditRuns(b)
 	return at, true
 }
@@ -327,6 +319,20 @@ func (t *Tree) auditClip(b *Box) (clip, visible gfx.Rect, by [4]AuditBox) {
 	}
 	visible = visible.Intersect(gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H})
 	return clip, visible, by
+}
+
+// auditScroller returns the number in scrollers of the nearest scroll container
+// from b up, which it adds; 0 for none.
+func (t *Tree) auditScroller(b *Box, scrollers map[*Box]int) int {
+	for c := b; c != nil; c = containingBlock(c) {
+		if cs := paintStyle(c); cs != nil && c != t.rootBox && (isScrollOverflow(cs.OverflowX) || isScrollOverflow(cs.OverflowY)) {
+			if _, ok := scrollers[c]; !ok {
+				scrollers[c] = len(scrollers) + 1
+			}
+			return scrollers[c]
+		}
+	}
+	return 0
 }
 
 // isScrollOverflow reports whether an overflow value scrolls.
@@ -523,10 +529,13 @@ func (t *Tree) AuditTargetBounds(id semantics.NodeID) gfx.Rect {
 // AuditFlow says where an element with a semantics node is stacked: Flow
 // is false when a box around it is absolutely positioned, fixed, sticky,
 // floating or in a portal (it may lie over other content on purpose), and
-// Layer numbers the portal it is in, 0 for the window itself.
+// Layer numbers the portal it is in, 0 for the window itself. Clip, Visible
+// and Scroller say where it is in sight, as those of an [AuditText].
 type AuditFlow struct {
-	Flow  bool
-	Layer int
+	Flow          bool
+	Layer         int
+	Clip, Visible gfx.Rect
+	Scroller      int
 }
 
 // AuditFlows returns the AuditFlow of every element that has a node in the
@@ -536,14 +545,16 @@ func (t *Tree) AuditFlows() map[semantics.NodeID]AuditFlow {
 	if t.rootBox == nil || t.rootBox.cs == nil {
 		return out
 	}
-	layers := map[*Box]int{}
+	layers, scrollers := map[*Box]int{}, map[*Box]int{}
 	var walk func(b *Box)
 	walk = func(b *Box) {
 		if b.portal {
 			layers[b] = len(layers) + 1
 		}
 		if b.el != nil && b.el.semID != 0 && t.sem.byID[semantics.NodeID(b.el.semID)] == b.el {
-			f := AuditFlow{Flow: true}
+			around := containingBlock(b) // what the element clips is its content
+			f := AuditFlow{Flow: true, Scroller: t.auditScroller(around, scrollers)}
+			f.Clip, f.Visible, _ = t.auditClip(around)
 			for a := b; a != nil; a = a.parent {
 				if acs := paintStyle(a); acs != nil {
 					switch acs.Position {

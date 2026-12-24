@@ -51,7 +51,8 @@ func unknownKey(name string) string {
 // Each key is a press and a release with the physical Code, the logical
 // Key, the Text it produces (none for Enter, arrows...), its Location and
 // the modifier state, in the US layout; modifiers are pressed first, as
-// left keys, and released last.
+// left keys, and released last. When a press closes or hides the window, the
+// releases go to nobody, as on a desktop.
 func (a *App) Press(combo string) {
 	a.tb.Helper()
 	a.mustBeOpen()
@@ -68,7 +69,10 @@ func (a *App) Press(combo string) {
 			a.fatalf("Press(%q): %s", combo, unknownKey(ke.Name))
 		}
 	}
-	for _, e := range evs {
+	for i, e := range evs {
+		if i > 0 && e.Action == platform.KeyRelease && (a.sh.closed || a.win.Closed() || !a.win.Visible()) {
+			return
+		}
 		a.sendKey(e)
 	}
 }

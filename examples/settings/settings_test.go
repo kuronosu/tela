@@ -151,7 +151,7 @@ func TestFocusShows(t *testing.T) {
 // size, where the sidebar is a header, and its colors in both schemes: no text
 // is cut or lies over another, and it all reads, as `tela verify` asks.
 func TestFits(t *testing.T) {
-	layout := telatest.WithRules("text-clipped", "text-overlap")
+	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
 	for _, n := range Previews.Names() {
 		t.Run(n, func(t *testing.T) {
 			mount(t, Previews[n], 360, windowH).ExpectAccessible(layout)

@@ -196,8 +196,7 @@ func TestShortcutsWhereTheMenuIsNotNative(t *testing.T) {
 }
 
 // Where there is no menu bar, Ctrl+W does what the window's close button
-// does, as Preferences lists it: with a note to lose, it asks. (telatest
-// cannot release a key in a window that the press of it closed.)
+// does, as Preferences lists it: with a note to lose, it asks.
 func TestCloseShortcut(t *testing.T) {
 	sandbox(t)
 	a := mount(t, telatest.WithUnsupported(telatest.AppMenu, telatest.NativeMenus))
@@ -205,6 +204,10 @@ func TestCloseShortcut(t *testing.T) {
 	a.Press("ControlOrMeta+w")
 	if b := a.MessageBoxes(); len(b) != 1 || b[0].Kind != desktop.MessageQuestion {
 		t.Errorf("message boxes = %+v, want the question that closing asks", b)
+	}
+	prefs := openPreferences(mount(t, telatest.WithUnsupported(telatest.AppMenu, telatest.NativeMenus)))
+	if prefs.Press("ControlOrMeta+w"); !prefs.Closed() {
+		t.Error("Preferences is open after Ctrl+W")
 	}
 }
 

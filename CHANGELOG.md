@@ -69,6 +69,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
 - The items of a tree without groups are counted by `aria-level` ("2 of 5"), as in Chromium.
 - `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.
+- `target-overlap` (`tela check`, `ExpectAccessible`) no longer reports a target that is clipped away or scrolled out of its container.
+- `telatest`: `Press` works with a shortcut that closes or hides the window.
+- The GNOME title bar of `kit`, and the toolbar of `looks/adwaita`, grow with large text: their buttons no longer stand out of it.
 - In a browser a change of volume no longer clicks when the page is busy.
 - On macOS an app has the user's language: the preferred languages of the system settings, for `i18n`, Tela's own texts and the fonts of a language, also in an app opened from the Finder, which followed none. `LC_ALL` and `LC_MESSAGES` still override it; `LANG`, which Terminal sets by itself, no longer does.
 - `examples/hello`: the small text reaches 4.5:1, and with large text or in a short window the screen scrolls instead of cutting its lines.

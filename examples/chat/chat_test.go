@@ -66,7 +66,7 @@ func TestNoDevMessages(t *testing.T) {
 // the open one, and with the text at twice its size: no text is cut or lies
 // over another, as `tela verify` asks.
 func TestFits(t *testing.T) {
-	layout := telatest.WithRules("text-clipped", "text-overlap")
+	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
 	mount(t, 360, windowH).ExpectAccessible(layout)
 	mount(t, windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
 }

@@ -319,7 +319,8 @@ func overlapOf(a, b core.AuditText) bool {
 // checkTargetOverlap reports two targets in normal flow whose boxes share a
 // quarter of the smaller one and at least 3 px each way, neither inside the
 // other (a button in a card). Overlays (portals, out-of-flow boxes, a
-// popover over its page) and disabled targets are not judged.
+// popover over its page) and disabled targets are not judged, nor is what is
+// clipped away or scrolled out of its container.
 func checkTargetOverlap(c *auditCtx) {
 	flows := c.a.tree.AuditFlows()
 	type target struct {
@@ -357,6 +358,11 @@ func checkTargetOverlap(c *auditCtx) {
 				continue
 			}
 			x := a.n.Bounds.Intersect(b.n.Bounds)
+			if a.f.Scroller != 0 && a.f.Scroller == b.f.Scroller {
+				x = x.Intersect(a.f.Clip).Intersect(b.f.Clip) // one scroll content: wherever it is
+			} else {
+				x = x.Intersect(a.f.Visible).Intersect(b.f.Visible)
+			}
 			if x.Width() < 3 || x.Height() < 3 || x.Area() < min(a.n.Bounds.Area(), b.n.Bounds.Area())/4 {
 				continue
 			}

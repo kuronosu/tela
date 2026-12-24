@@ -206,7 +206,7 @@ func TestAccessible(t *testing.T) {
 	for _, s := range sections {
 		roots = append(roots, Preferences{Tab: s.ID})
 	}
-	layout := telatest.WithRules("text-clipped", "text-overlap")
+	layout := telatest.WithRules("text-clipped", "text-overlap", "target-overlap")
 	for _, root := range roots {
 		size := telatest.Size(windowW, windowH)
 		if _, ok := root.(Preferences); ok {
