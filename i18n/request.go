@@ -1,6 +1,9 @@
 package i18n
 
 import (
+	"sort"
+	"strings"
+
 	"golang.org/x/text/language"
 
 	"github.com/kuronosu/tela/internal/core"
@@ -24,13 +27,29 @@ func matchHeader(header string) (locale string, varies bool) {
 	if s.explicit != "" || len(s.cats) < 2 {
 		return "", false
 	}
-	tags, q, err := language.ParseAcceptLanguage(header[:min(len(header), maxHeader)])
-	if err != nil || len(tags) == 0 {
+	if strings.TrimSpace(header) == "" {
 		return "", true
 	}
-	for i, t := range tags { // best first
-		if q[i] > 0 && t != language.Und && s.match(t) != nil {
-			return t.String(), true
+	if len(header) > maxHeader {
+		header = header[:maxHeader]
+		header = header[:strings.LastIndexByte(header, ',')+1] // whole languages
+	}
+	type choice struct {
+		tag language.Tag
+		q   float32
+	}
+	var choices []choice
+	// One by one: a language that x/text does not know is an error for all.
+	for entry := range strings.SplitSeq(header, ",") {
+		tags, q, err := language.ParseAcceptLanguage(entry)
+		if err == nil && len(tags) == 1 {
+			choices = append(choices, choice{tags[0], q[0]})
+		}
+	}
+	sort.SliceStable(choices, func(i, j int) bool { return choices[i].q > choices[j].q }) // best first
+	for _, c := range choices {
+		if c.tag != language.Und && s.match(c.tag) != nil {
+			return c.tag.String(), true
 		}
 	}
 	return s.fallback, true
