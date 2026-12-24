@@ -46,6 +46,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - A line that holds only out-of-flow anchors after a forced break makes a line box of its own.
   - Positioned spans are painted after their paragraph, not among the stacking context's other boxes. `top-[N%]` on a span counts as 0.
   - Not as in Chromium: an SVG with only a `viewBox` in a padded flex row or a fit-content parent, and `justify-self` on absolute boxes.
+- **Fixed boxes:** one inside an absolute box that is not a child of its containing block gets no layout in the first frame, only in the next that lays out.
 - **Outlines:** a negative `outline-offset` past half the box draws outside it.
 - **Floating elements:** a menu limited to the room there is can end half a device pixel past the window at x1.5.
 - **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), menus opened by a long press show the underlines, and a submenu wider than the window overflows on one side.
@@ -58,7 +59,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - Absolute children of a split box use its laid-out height, and their text can be cut at a break.
   - A forced break in an item of a row that fits leaves the container short; two in one item, its background too, and a clipped row can lose a line. Text that overflows a row's item sideways is torn after a break.
 - **Router, Markdown, OAuth (ADR-298):** a `Router`'s history has no limit, and Alt+Left navigates behind a modal dialog, as in Chromium. `kit.Markdown` has no footnotes, heading anchors or skipping of blocks out of view. `oauth` has no RFC 9207 `iss` check, DPoP or retry on 401, and a rotated refresh token that it cannot store is lost without a word. `examples/notes` reads the keyring at every start, so a locked Secret Service may prompt a user who never signed in.
-- **Examples:** the muted text on a muted background of `chat` and the kit gallery (4.34:1) and the focused destructive menu item of kit (3.99:1) stay as shadcn/ui's. `notes` and `dashboard` write many text sizes in px, which large text does not grow.
+- **Examples:** `notes` and `dashboard` write many text sizes in px, which large text does not grow.
 
 ### Performance
 

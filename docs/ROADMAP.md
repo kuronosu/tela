@@ -12,8 +12,8 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** nothing.
-- **Next step:** what waits for the owner, below; then the next phase, Game input.
+- **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done, but `kit.NumberInput`), accessibility, the other limitations, Game input, and then touch and the camera on desktops and a smaller binary.
+- **Next step:** the accessibility gaps.
 
 ### Waits for the owner
 
@@ -25,10 +25,7 @@
 
 ### Less to write
 
-From the review of the syntax of 2026-12-24. `Bind`, the texts that are strings, the warnings for silent mistakes, the forms that check themselves and the guide on the structure of an app are done (ADR-378 to ADR-381).
-
-- [ ] Forms whose lists grow: an error of an element of a slice, and a control bound to one (ADR-380 has the fields of the struct only)
-- [ ] Decide: `Bind` for the `Open` of the overlays and for the checkbox and radio items of menus; `web.UseStream`
+- [ ] `kit.NumberInput[int]{Bind: qty, Min: 1, Max: 99, Step: 1}`: buttons, arrow keys and the format of the language. The owner sees its design first
 
 ### Refactors not started
 
@@ -80,10 +77,6 @@ What the bridges of ADR-246 and ADR-376 leave out.
 - [ ] Browsers: the ARIA tree sets a slider, but not the text of a field; it does not scroll, nor give the text selected in the page
 - [ ] Updates: a busy region that appears after the activation announces its old content when it stops being busy; a window's tree is sent only after its first frame; Orca speaks twice an error that is both a field's description and an alert, while the field has the focus
 - [ ] `tela dev`: an action of a screen reader that arrives while input is frozen for a swap is dropped, and every reload replaces the bridge's tree, so the reader loses its place
-- [ ] Contrast and focus that `tela verify` finds:
-  - Muted text on `muted` (kit's Avatar fallback, `examples/chat`; 4.34:1): the light `muted-foreground` at oklch(0.545) gives 4.55:1, but changes some 300 images, so it goes with the next visual change that regenerates them
-  - kit's focused destructive menu item in light, 3.99:1 on its own tint, as shadcn/ui: needs a token or another highlight
-  - `examples/hello`: `text-stone-500` on `bg-stone-200` (3.83:1); `examples/settings`: section titles in dark (`text-primary`, 3.19:1); `examples/notes`: stone and amber text (3.2 to 4.4:1), and no focus ring on the note rows and on the choices of Preferences
 - [ ] Cost of the semantics tree (ADR-277): a component built again gives new nodes to everything below it; a parent copies its list of children at every change below it (a flat list of 10,000); a scroll builds the whole moved subtree again, names included; a change of an ID or a `For` builds every field and button with an ID or in a Label
 - [ ] Semantics: an element named by one that was never built (unstyled, or in a subtree that is leaving) has no name; a `Presence` child that is leaving can still be acted on by ID; `IncrementNode` and `DecrementNode` need a focusable widget (Chromium sends the key without focusing)
 
@@ -99,6 +92,7 @@ Not planned; the owner can reopen any of them.
 - **Text:** a `Button` starts no text selection, though a selection that crosses it copies its text; `hyphenate-character` and `hyphenate-limit-chars` have no Tailwind utilities; hyphenation is Chromium's on Linux and Windows everywhere; text with no language hyphenates in the default one, as in Blink.
 - **Accessibility:** an `aria-label` alone in a live region is not announced, or a toast would end with the name of its Close button (ADR-376); the UI Automation and NSAccessibility bridges never deactivate, because neither system tells when the last client leaves.
 - **Shadows under a skew** differ between the backends by up to 15 levels: the GPU blurs in the element's space, as CSS defines; the CPU rasterizer in the device's, as Skia does for a layer that is not composited.
+- **Contrast of `kit`:** the muted text on `muted` (4.34:1: Avatar's fallback, `examples/chat`) and the focused destructive item of a menu in light (3.99:1) stay as shadcn/ui's, by the owner's decision.
 - **Looks:** `looks/aqua`'s Default and Link buttons keep macOS's accent at 2.8 to 4.6:1 (ADR-264); a date range under RTL reads start to end from the right, as in Chromium.
 - **Files and associations (ADR-262):** associations have no roles on Linux and Windows, and macOS cannot clear a user's default. On Windows, and on file systems without an atomic exchange (NFS, SMB, FAT), a store write between its check and the rename can be lost.
 - **Linux:** file dialogs need the XDG Desktop Portal with a backend and have no fallback. Wayland cannot place windows nor keep them on top, and a window shown again gets a new session token (ADR-186). KDE's `org_kde_kwin_blur` is LGPL, so older KWin on Wayland has no blur (ADR-261). GNOME's AppIndicator extension applies a tray menu's changes only when the menu opens. xdg-desktop-portal-hyprland assigns no keys to global shortcuts: the user binds `appID:id`.
