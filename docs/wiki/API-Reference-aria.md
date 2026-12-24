@@ -1276,11 +1276,14 @@ type ColorAreaOptions struct {
     // it: the pointer is released, or a key changed it.
     OnChangeEnd func(tela.Color)
     // FormatValue returns the text of a channel's value for aria-valuetext
-    // and [ColorAreaResult.ValueText]; the default is English ("Saturation
-    // 50%"). Use package i18n for another language.
+    // and [ColorAreaResult.ValueText]; the default is the built-in label of
+    // the component's locale ("Saturation 50%", from
+    // "tela.color.saturationValue" of [tela.Labels]: English unless the app's
+    // i18n catalogs translate it). The two channels of the area are joined
+    // by "tela.color.valuePair".
     FormatValue func(ColorChannel, float64) string
-    // AriaLabel names the area ("Color area" by default); else it is named
-    // by AriaLabelledBy.
+    // AriaLabel names the area; else it is named by AriaLabelledBy, else by
+    // the built-in label "tela.color.area" ("Color area").
     AriaLabel string
     // AriaLabelledBy is the element that names the area.
     AriaLabelledBy tela.ElementRef
@@ -1536,11 +1539,13 @@ type ColorSliderOptions struct {
     // OnChangeEnd is called with the color when the user stops changing it.
     OnChangeEnd func(tela.Color)
     // FormatValue returns the text of the value for aria-valuetext and
-    // [ColorSliderResult.ValueText]; the default is English ("Hue 180°",
-    // "Alpha 80%"). Use package i18n for another language.
+    // [ColorSliderResult.ValueText]; the default is the built-in label of
+    // the component's locale ("Hue 180°", "Alpha 80%", from
+    // "tela.color.hueValue", ".alphaValue" and the others of [tela.Labels]:
+    // English unless the app's i18n catalogs translate them).
     FormatValue func(ColorChannel, float64) string
-    // AriaLabel names the slider; the default is the channel's name
-    // ("Hue"). A visible label is the slider's name with AriaLabelledBy.
+    // AriaLabel names the slider; the default is the channel's name, the
+    // built-in label "tela.color.hue" and the others ("Hue"). A visible label is the slider's name with AriaLabelledBy.
     AriaLabel string
     // AriaLabelledBy is the element that names the slider.
     AriaLabelledBy tela.ElementRef
@@ -1839,8 +1844,9 @@ type ComboboxOptions[K comparable] struct {
     // LabelProps the label element names it.
     AriaLabel string
     // ButtonLabel is the accessible name of the toggle button that
-    // ButtonProps go to (default "Show suggestions"). Set it to translate
-    // the name.
+    // ButtonProps go to. Empty is the built-in label of the component's
+    // locale, "tela.combobox.showSuggestions" of [tela.Labels] ("Show
+    // suggestions" unless the app's i18n catalogs translate it).
     ButtonLabel string
     // Ref is the input's ref, for a hook used together with others on the
     // same element; the zero value makes the hook create its own.

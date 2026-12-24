@@ -503,7 +503,7 @@ kit.AlertDialog{
 }
 ```
 
-Cancel and Action are the labels of the two buttons ("Cancel" and "Continue" when nil); a slot may be any component, such as a label with an icon. The buttons are \[Button\]s: Action is the default variant, or Destructive with Destructive set, and Cancel is the outline variant; ActionClass and CancelClass add classes to them. Both close the dialog; OnAction and OnCancel say which was chosen. Escape closes it as Cancel does, without calling OnCancel.
+Cancel and Action are the labels of the two buttons; nil is the built-in labels "tela.alertdialog.cancel" and ".continue" of [`tela.Labels`](API-Reference-tela#func-labels) ("Cancel" and "Continue") in the component's locale. A slot may be any component, such as a label with an icon. The buttons are \[Button\]s: Action is the default variant, or Destructive with Destructive set, and Cancel is the outline variant; ActionClass and CancelClass add classes to them. Both close the dialog; OnAction and OnCancel say which was chosen. Escape closes it as Cancel does, without calling OnCancel.
 
 The Trigger slot is a [`Trigger`](#type-trigger). Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair.
 
@@ -1369,7 +1369,8 @@ type ColorInput struct {
     // controls, as in [ColorPicker].
     AreaLabel, HueLabel, AlphaLabel, HexLabel string
     // AriaLabel names the button, followed by its color ("Brand color,
-    // #6366f1"), and the panel ("Color picker" when it is empty); inside a
+    // #6366f1"), and the panel (the built-in label "tela.color.picker",
+    // "Color picker", when it is empty); inside a
     // [Field] with a Label that label is used. The color in the name is the
     // one of the last build, while the code shown on the button follows a
     // drag: an uncontrolled drag names the color it ends on when it ends
@@ -1482,9 +1483,11 @@ type ColorPicker struct {
     // Disabled dims the picker and makes it ignore the user.
     Disabled bool
     // AreaLabel, HueLabel, AlphaLabel and HexLabel name the controls for
-    // assistive technologies ("Color area", "Hue", "Alpha" and "Hex" by
-    // default); set them for another language. The value texts ("Hue
-    // 180°") are aria's English ones.
+    // assistive technologies. Empty is the built-in label of the component's
+    // locale ("tela.color.area", ".hue", ".alpha" and ".hex" of
+    // [tela.Labels]: "Color area", "Hue", "Alpha" and "Hex" unless the app's
+    // i18n catalogs translate them). The value texts ("Hue 180°") are the
+    // labels "tela.color.hueValue" and the others, translated the same way.
     AreaLabel, HueLabel, AlphaLabel, HexLabel string
     // Direction is "ltr" or "rtl"; empty is the direction at the component's
     // position (tela.UseDirection: the nearest h.Dir above it, left to right
@@ -1838,7 +1841,9 @@ type DatePicker struct {
     ID string
     // AriaLabel names the picker, and the popover; inside a Field with a
     // Label that label is used. The chosen date is appended to the button's
-    // name.
+    // name. Without either, the popover is the built-in label
+    // "tela.datepicker.choose" ("Choose date") of [tela.Labels], in the
+    // picker's locale.
     AriaLabel string
     // Icon replaces the calendar icon of the button.
     Icon tela.Icon
@@ -2037,7 +2042,8 @@ type Dialog struct {
     // CloseLabel are for the button when it is drawn.
     HideClose bool
     // CloseIcon replaces the X of the close button; CloseLabel is its
-    // accessible name ("Close").
+    // accessible name, empty being the built-in label "tela.dialog.close"
+    // ("Close") of [tela.Labels] in the component's locale.
     CloseIcon  tela.Icon
     CloseLabel string
     // AriaLabel names a dialog that has no Title.
@@ -6120,14 +6126,17 @@ type VideoLabels struct {
     // names the button that tries again.
     Error, Retry string
     // Position is how the seek bar says where it is, as its
-    // aria-valuetext; the default is "1 minute 5 seconds of 3 minutes".
+    // aria-valuetext; the default is "1 minute 5 seconds of 3 minutes", from
+    // the labels "tela.video.position", ".hour", ".hours", ".minute",
+    // ".minutes", ".second" and ".seconds" (their {n} is a number, so a
+    // catalog message may choose a plural form with it).
     // total is 0 when the length is not known (a stream, or a video that is
     // not loaded yet).
     Position func(elapsed, total float64) string
 }
 ```
 
-VideoLabels are the texts of [`Video`](#type-video), in English by default. An empty field keeps its English text: set them to translate the player.
+VideoLabels are the texts of [`Video`](#type-video). An empty field is the built-in label of the component's locale ("tela.video.play" and the others of [`tela.Labels`](API-Reference-tela#func-labels)): English unless the app's i18n catalogs translate them.
 
 ### type VideoPlayer
 
@@ -6249,10 +6258,14 @@ type WindowControls struct {
     // glyphs of the look.
     MinimizeIcon, MaximizeIcon, RestoreIcon, CloseIcon tela.Icon
     // MinimizeLabel, MaximizeLabel, RestoreLabel and CloseLabel are the
-    // buttons' accessible names ("Minimize", "Maximize", "Restore",
-    // "Close"); set them to translate.
+    // buttons' accessible names, and AriaLabel the group's. Empty is the
+    // built-in label of the component's locale ("tela.titlebar.minimize",
+    // ".maximize", ".restore", ".close" and ".controls" of [tela.Labels]:
+    // "Minimize", "Maximize", "Restore", "Close" and "Window controls"
+    // unless the app's i18n catalogs translate them, and they follow an
+    // i18n.Provider). A [TitleBar]'s controls are named this way.
     MinimizeLabel, MaximizeLabel, RestoreLabel, CloseLabel string
-    // AriaLabel names the group ("Window controls").
+    // AriaLabel names the group.
     AriaLabel string
     // Class is added after the recipe's classes.
     Class string

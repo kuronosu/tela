@@ -252,6 +252,28 @@ symbols the locale has for it, else the root's (Arabic-Indic), else the
 locale's Latin ones, as ICU does; an unknown or algorithmic system
 (`-u-nu-roman`) is ignored.
 
+## Tela's own texts
+
+Tela says a few texts by itself: the names of the window buttons, the color
+picker and its value texts, "Choose date" and "Pick a date", a dialog's close
+button, an alert dialog's Cancel and Continue, the video player's controls,
+the toasts, message boxes and the standard menu items. Each is a built-in
+label with an ID and an English text ([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)
+lists them). A catalog message with the ID as its key translates it, and no
+component needs to be told:
+
+```json
+{"tela": {"titlebar": {"close": "Cerrar"},
+          "color": {"hue": "Tono", "hueValue": "Tono {value}°"},
+          "video": {"minute": "{n} minuto", "minutes": "{n} minutos"}}}
+```
+
+A `{name}` in the English text is an argument of the message. `{n}` is a
+number, so a message may choose a plural form with it
+(`{n, plural, two {دقيقتان} few {# دقائق} other {# دقيقة}}`); `{value}`,
+`{elapsed}` and the others arrive already written. A component's field, such as
+`kit.Dialog.CloseLabel`, wins over the label for that component.
+
 ## Right to left
 
 `i18n.Dir("ar")` is `i18n.RTL`, `Dir("en")` is `i18n.LTR`: the direction of
