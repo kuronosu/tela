@@ -155,3 +155,31 @@ func TestKeepAwake(t *testing.T) {
 		t.Errorf("without navigator.wakeLock: %v", err)
 	}
 }
+
+func TestNetwork(t *testing.T) {
+	b, _ := fakePage(t, `fake(navigator, "onLine", true)
+		window.network = on => { navigator.onLine = on; dispatchEvent(new Event(on ? "online" : "offline")) }`)
+	defer global.Call("eval", `delete navigator.onLine`)
+	defer b.end()
+	d := &b.services
+	var got []bool
+	stop := d.WatchNetwork(func(online bool) { got = append(got, online) })
+	if !d.Online() {
+		t.Error("offline at first")
+	}
+	global.Call("network", false)
+	turn(b)
+	if d.Online() {
+		t.Error("online after the network went")
+	}
+	global.Call("network", true)
+	turn(b)
+	global.Call("network", false)
+	stop() // before the last news came to the app
+	turn(b)
+	global.Call("network", true)
+	turn(b)
+	if len(got) != 2 || got[0] || !got[1] {
+		t.Errorf("told %v, want offline and online", got)
+	}
+}

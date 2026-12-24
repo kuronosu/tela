@@ -142,6 +142,7 @@ type desktopState struct {
 	trays         []TrayRecord
 	lastTray      platform.TrayID
 	awake         bool // KeepAwake
+	network       networkState
 
 	// Phase 13 (services13.go).
 	appID             string // SetAppID's

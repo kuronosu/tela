@@ -79,7 +79,7 @@ type entry struct {
 type viewer struct {
 	changed func() // builds its component again
 	off     bool   // not Enabled: it shows the answer and never asks for it
-	back    func() // asks again, when its window has the focus back
+	back    func() // asks again, when its window has the focus or the computer the network back
 	left    bool   // the window lost the focus once
 	ask     func() // asks again: the interval passed
 	missed  bool   // it passed while nobody saw the window

@@ -133,3 +133,32 @@ func TestKeepAwake(t *testing.T) {
 	app.ExpectText("One cannot")
 	is("unsupported", false)
 }
+
+func TestOnline(t *testing.T) {
+	builds := 0
+	status := func() tela.Node {
+		builds++
+		return P(Text(map[bool]string{true: "online", false: "offline"}[desktop.UseOnline()]))
+	}
+	late := tela.Setter[bool]{}
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		both, set := tela.UseState(false)
+		late = set
+		return Div(tela.C(status), If(both, P(Text("and"), tela.C(status))))
+	}))
+	app.ExpectText("online")
+	app.SetOnline(false)
+	app.ExpectText("offline")
+	before := builds
+	app.SetOnline(false)
+	if builds != before {
+		t.Error("the same again builds the component")
+	}
+	late.Set(true)
+	if n := app.Count(telatest.ByText("offline")); n != 2 {
+		t.Errorf("%d say offline, one of which mounted offline", n)
+	}
+	app.SetOnline(true)
+	late.Set(false)
+	app.ExpectNoText("offline")
+}

@@ -397,6 +397,28 @@ func TestQueryOnFocus(t *testing.T) {
 	}
 }
 
+// So does the network that comes back, with what failed without it.
+func TestQueryOnline(t *testing.T) {
+	t.Parallel()
+	s := &store{}
+	s.set("milk")
+	app := s.mount(t, func() tela.Node { return Text(show(web.UseQuery(listTodos, filter{}, web.StaleTime(time.Hour)))) })
+	app.ExpectText("<milk>")
+	n := s.reads.Load()
+	app.SetOnline(false)
+	app.SetOnline(true)
+	if got := s.reads.Load(); got != n {
+		t.Errorf("%d reads, %d before: what is up to date is asked for again", got, n)
+	}
+	app = s.mount(t, func() tela.Node { return Text(show(web.UseQuery(listTodos, filter{}))) })
+	app.ExpectText("<milk>")
+	app.SetOnline(false)
+	s.set("eggs")
+	app.ExpectText("<milk>")
+	app.SetOnline(true)
+	app.ExpectText("<eggs>")
+}
+
 func TestInvalidate(t *testing.T) {
 	t.Parallel()
 	s := &store{}

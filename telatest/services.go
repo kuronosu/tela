@@ -67,3 +67,12 @@ func (a *App) KeepsAwake() bool {
 	a.settleAfter()
 	return a.backend.KeptAwake()
 }
+
+// SetOnline plays the network going away (false) or coming back (desktop.UseOnline,
+// and the queries of package web), and settles the app. It is there at first.
+func (a *App) SetOnline(online bool) {
+	a.tb.Helper()
+	a.mustRun()
+	a.backend.SetOnline(online)
+	a.settleAfter()
+}

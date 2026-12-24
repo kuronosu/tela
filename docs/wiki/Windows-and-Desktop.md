@@ -537,6 +537,22 @@ which for now is every desktop: browsers can, on a page with https. There it hol
 while the user sees the page, and again when they come back to it. A
 [video](Video#playing) that plays asks by itself.
 
+## Whether there is a network
+
+`desktop.UseOnline()` is false while the computer has no network, and builds the
+component again when that changes:
+
+```go
+if !desktop.UseOnline() {
+	return Banner("You are offline. What you write is kept here.")
+}
+```
+
+False is certain and true is not: the network may not reach your server, which only a
+request tells. Browsers tell it; on a desktop it is always true for now. The
+[queries](Web-Apps#functions) of package `web` ask again by themselves when the
+network is back.
+
 ## The tray
 
 `desktop.Tray` is a component: the icon is in the tray while it is mounted,

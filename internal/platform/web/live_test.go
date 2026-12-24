@@ -83,7 +83,7 @@ WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => 
 }
 
 // pageTests are the tests of the files *_js_test.go, which run in a page.
-var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare", "TestKeepAwake"}
+var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare", "TestKeepAwake", "TestNetwork"}
 
 func TestLiveConformance(t *testing.T) {
 	live(t)
