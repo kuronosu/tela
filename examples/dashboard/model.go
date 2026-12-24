@@ -1,21 +1,21 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/kuronosu/tela/kit"
 )
 
-// The tasks are one model shown two ways: the board (three columns of
-// cards) and the table (every task, finished ones last). A task is
+// The tasks are one model, Sprint, shown two ways: the board (three columns
+// of cards) and the table (every task, finished ones last). A task is
 // finished when its card is in the Done column, so checking it off in the
 // table moves its card, and dragging a card to Done checks it.
 
 // maxCards is how many cards a column holds. Columns are fixed-size arrays
-// of task IDs so that the Board is a comparable value: it sits in UseState
+// of task IDs so that the Board is a comparable value: it sits in the state
 // and in the props of components that skip their build when it does not
 // change.
 const maxCards = 8
@@ -41,7 +41,7 @@ type Task struct {
 }
 
 // Tasks is the data of every task by ID (Tasks[0] is unused): an array, so
-// it is comparable too. New tasks take the free IDs.
+// it is comparable too. It has a slot for every card of the three columns.
 type Tasks [25]Task
 
 const (
@@ -57,25 +57,54 @@ var tags = []string{"A11y", "Billing", "Design", "Docs", "Growth", "Platform", "
 
 var priorityNames = [5]string{"", "Urgent", "High", "Medium", "Low"}
 
-var initialTasks = Tasks{
-	1:  {"TEL-101", "Fix failed invoice retries", "Retry with backoff, then email the owner.", "Billing", "AL", 4, 1, "Today", 0},
-	2:  {"TEL-104", "Ship the CSV export", "Streams, no memory spike on big workspaces.", "Product", "MK", 2, 2, "Thu", 3},
-	3:  {"TEL-108", "Review the onboarding emails", "Three emails, one call to action each.", "Growth", "JS", 0, 3, "Wed", 2},
-	4:  {"TEL-112", "Interview three churned customers", "Why did annual plans lapse in September?", "Research", "OM", 1, 3, "Mon", 5},
-	5:  {"TEL-115", "Publish the API changelog", "Group by what a developer has to change.", "Docs", "WK", 0, 4, "Fri", 4},
-	6:  {"TEL-117", "Dark mode for the invoice PDF", "Match the app, keep it printable.", "Design", "AL", 3, 3, "Nov 4", 6},
-	8:  {"TEL-123", "Audit color contrast", "Text on tinted surfaces against WCAG AA.", "A11y", "JS", 1, 2, "Thu", 3},
-	9:  {"TEL-126", "Migrate settings to forms", "Move preferences to the new components.", "Product", "OM", 2, 4, "Nov 6", 8},
-	10: {"TEL-129", "Set up the staging pipeline", "Build, vet and test on three platforms.", "Platform", "WK", 0, 3, "Oct 24", -6},
-	11: {"TEL-131", "Write the Q3 revenue summary", "Numbers by plan, with the churn note.", "Research", "AL", 6, 2, "Oct 27", -3},
-	12: {"TEL-133", "Tidy the pricing page copy", "Plan names consistent everywhere.", "Docs", "MK", 0, 4, "Oct 28", -2},
-	13: {"TEL-136", "Webhook signature checks", "Reject replays older than five minutes.", "Platform", "JS", 2, 1, "Oct 29", -1},
+// Sprint is the tasks, and the column of the board that each one is in. The
+// rules between the two are here. A change returns a new Sprint and leaves
+// the old one as it was, which a view may still be showing: it is all
+// arrays, so a copy is a deep one.
+type Sprint struct {
+	Board   Board
+	Tasks   Tasks
+	LastKey int // the number of the newest key: a removed task's is not given again
 }
 
-var initialBoard = Board{
-	{1, 2, 3, 4},
-	{8, 6, 9, 5},
-	{10, 11, 12, 13},
+// Add writes a new task at the end of column col, and gives it a key, an
+// assignee, a priority and a due date. It refuses a full column.
+func (s Sprint) Add(t Task, col int) (Sprint, error) {
+	if s.Board[col].Len() >= maxCards {
+		return s, errors.New(columnNames[col] + " is full")
+	}
+	id := s.Tasks.freeID()
+	s.LastKey++
+	t.Key, t.Assignee, t.Priority, t.Due, t.DueIn = fmt.Sprintf("TEL-%d", s.LastKey), "OM", 3, "Nov 8", 9
+	s.Tasks[id], s.Board = t, s.Board.Add(id, col)
+	return s, nil
+}
+
+// Edit replaces what task id says.
+func (s Sprint) Edit(id int, t Task) Sprint {
+	s.Tasks[id] = t
+	return s
+}
+
+// Move takes the card of task id to the target (Board.Move).
+func (s Sprint) Move(id int, to Target) Sprint {
+	s.Board = s.Board.Move(id, to)
+	return s
+}
+
+// SetDone puts task id at the end of Done, or back at the end of To do.
+func (s Sprint) SetDone(id int, on bool) Sprint {
+	col := todo
+	if on {
+		col = done
+	}
+	return s.Move(id, Target{Col: col, Valid: true})
+}
+
+// Remove takes task id off the board and frees its slot.
+func (s Sprint) Remove(id int) Sprint {
+	s.Board, s.Tasks[id] = s.Board.Remove(id), Task{}
+	return s
 }
 
 // Len returns the number of cards of the column.
@@ -189,18 +218,6 @@ func (ts Tasks) freeID() int {
 	return 0
 }
 
-// nextKey is the key of a new task: one past the highest.
-func (ts Tasks) nextKey() string {
-	high := 0
-	for _, t := range ts {
-		var n int
-		if _, err := fmt.Sscanf(t.Key, "TEL-%d", &n); err == nil && n > high {
-			high = n
-		}
-	}
-	return "TEL-" + strconv.Itoa(high+1)
-}
-
 // Row is a row of the task table.
 type Row struct {
 	ID   int
@@ -208,15 +225,15 @@ type Row struct {
 	Done bool
 }
 
-// rows returns the tasks of the board in the order of the sort, finished
+// rows returns the tasks of the sprint in the order of the sort, finished
 // ones last. The table shows them in this order (its columns are Sortable,
 // which leaves the order to the page), so that a finished task sinks
 // whatever the sort.
-func rows(b Board, ts Tasks, sort kit.SortState) []Row {
+func rows(s Sprint, sort kit.SortState) []Row {
 	var out []Row
-	for ci, col := range b {
+	for ci, col := range s.Board {
 		for _, id := range col.IDs() {
-			out = append(out, Row{ID: id, Task: ts[id], Done: ci == done})
+			out = append(out, Row{ID: id, Task: s.Tasks[id], Done: ci == done})
 		}
 	}
 	by := func(a, c Row) int { return a.Task.Priority - c.Task.Priority }

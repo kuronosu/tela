@@ -21,16 +21,37 @@ CGO_ENABLED=0 go run ./cmd/tela snapshot --size 1440x900 --scale 2 --dark --prev
 Previews: `1 Overview`, `2 Board`, `3 Tasks`, `4 Command palette`,
 `5 Report dialog`, `6 Toast`, `7 Orders`. `TELA_DEBUG=fps` shows frame times.
 
+## How it is organized
+
+The tasks are data of the app: `model.go` has `Sprint` (the tasks and the column
+of each, with their rules), and `state.go` has the hook that holds it, with an
+action for each thing the user can do. `state.go` also has the little that
+several parts of the screen share: the view that shows and the two dialogs.
+Everything else is a `UseState` in the component that uses it
+([App structure](../../docs/wiki/App-Structure.md)).
+
+| File | What is in it |
+|---|---|
+| `main.go` | `App` and the previews |
+| `page.go` | The panes, and the view that shows |
+| `model.go`, `state.go`, `data.go` | The rules, the actions and the sample data |
+| `shell.go` | The wallpaper, the rail and the top bar |
+| `overview.go`, `orders.go`, `pulse.go` | The overview, the orders and the right pane |
+| `tasks.go`, `board.go`, `dialogs.go` | The table, the board and the task dialogs |
+| `commands.go`, `palette.go` | The commands, and the palette that shows them |
+| `report.go` | The report dialog |
+| `theme.go` | The theme and the kit's recipes |
+
 ## What it teaches
 
 | Topic | What to look at | Where |
 |---|---|---|
-| A recipe of your own | The kit's theme with graphite tokens (`pane`, `pane-border`, `menu`, `accent-text`), `kit.DefaultStyle()` edited and applied with `kit.StyleProvider` | `style.go` |
+| A recipe of your own | The kit's theme with graphite tokens (`pane`, `pane-border`, `menu`, `accent-text`), `kit.DefaultStyle()` edited and applied with `kit.StyleProvider` | `theme.go` |
 | Sliding indicators | `LayoutID` under the metric tabs and the rail, `kit.ToggleGroup`'s `Indicator` | `overview.go`, `shell.go` |
 | Numbers and bars that move without builds | `tela.UseSpring` read by `h.TextFn`, `tela.HeightFn` and `kit.Progress{ValueFn}` | `overview.go`, `tasks.go` |
-| A table and a board of the same model | Sorting, `AnimateLayout` cells, drag between columns, `kit.DropdownMenu` and `kit.ContextMenu` with the same items, dialogs and toasts | `tasks.go`, `board.go`, `actions.go`, `model.go` |
+| A table and a board of the same model | Sorting, `AnimateLayout` cells, drag between columns, `kit.DropdownMenu` and `kit.ContextMenu` with the same items, dialogs and toasts | `tasks.go`, `board.go`, `dialogs.go` |
 | Widgets of your own with `aria` | The command palette (`UseOverlay`, `UseDialog`, `UseCombobox`; the input keeps the focus) and tooltips (`UseTooltipTrigger` with `UseFloating`), with no kit component | `palette.go` |
-| Shell and shortcuts | The rail, the top bar, the notifications popover, Ctrl+K for the palette and Ctrl+1, 2, 3 for the views | `shell.go`, `main.go` |
+| Shortcuts | Ctrl+K for the palette and Ctrl+1, 2, 3 for the views | `state.go` |
 
 `img/gen.go` draws the two wallpapers.
 

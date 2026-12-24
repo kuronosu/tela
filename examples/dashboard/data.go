@@ -5,6 +5,33 @@ import (
 	"math"
 )
 
+// The sample data of the app: the tasks it starts with, and what the
+// overview and the orders show.
+
+// initialSprint is the sprint the app starts with.
+var initialSprint = Sprint{Board: initialBoard, Tasks: initialTasks, LastKey: 136}
+
+var initialTasks = Tasks{
+	1:  {"TEL-101", "Fix failed invoice retries", "Retry with backoff, then email the owner.", "Billing", "AL", 4, 1, "Today", 0},
+	2:  {"TEL-104", "Ship the CSV export", "Streams, no memory spike on big workspaces.", "Product", "MK", 2, 2, "Thu", 3},
+	3:  {"TEL-108", "Review the onboarding emails", "Three emails, one call to action each.", "Growth", "JS", 0, 3, "Wed", 2},
+	4:  {"TEL-112", "Interview three churned customers", "Why did annual plans lapse in September?", "Research", "OM", 1, 3, "Mon", 5},
+	5:  {"TEL-115", "Publish the API changelog", "Group by what a developer has to change.", "Docs", "WK", 0, 4, "Fri", 4},
+	6:  {"TEL-117", "Dark mode for the invoice PDF", "Match the app, keep it printable.", "Design", "AL", 3, 3, "Nov 4", 6},
+	8:  {"TEL-123", "Audit color contrast", "Text on tinted surfaces against WCAG AA.", "A11y", "JS", 1, 2, "Thu", 3},
+	9:  {"TEL-126", "Migrate settings to forms", "Move preferences to the new components.", "Product", "OM", 2, 4, "Nov 6", 8},
+	10: {"TEL-129", "Set up the staging pipeline", "Build, vet and test on three platforms.", "Platform", "WK", 0, 3, "Oct 24", -6},
+	11: {"TEL-131", "Write the Q3 revenue summary", "Numbers by plan, with the churn note.", "Research", "AL", 6, 2, "Oct 27", -3},
+	12: {"TEL-133", "Tidy the pricing page copy", "Plan names consistent everywhere.", "Docs", "MK", 0, 4, "Oct 28", -2},
+	13: {"TEL-136", "Webhook signature checks", "Reject replays older than five minutes.", "Platform", "JS", 2, 1, "Oct 29", -1},
+}
+
+var initialBoard = Board{
+	{1, 2, 3, 4},
+	{8, 6, 9, 5},
+	{10, 11, 12, 13},
+}
+
 // Period is one of the three ranges of the period switch. Every number of
 // the overview comes from the Period at the selected index.
 type Period struct {

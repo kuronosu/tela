@@ -21,6 +21,7 @@ type Command struct {
 	Icon              tela.Icon
 	Hint              string // muted text at the end, such as "8 open"
 	Shortcut          string // keys shown at the end, separated by spaces
+	Run               func()
 }
 
 // Palette is a command palette: an overlay (UseOverlay: Escape and a press
@@ -30,13 +31,12 @@ type Command struct {
 // commands while typing; Escape reaches the overlay because that list cannot
 // close, and Enter runs the first match (AutoFocusFirst). The input keeps
 // the focus while the arrows move a virtual focus through the list
-// (aria-activedescendant). Render it only
-// while it is open, so it starts empty each time.
+// (aria-activedescendant). Choosing a command closes the palette and runs it.
+// Render it only while it is open, so it starts empty each time.
 type Palette struct {
 	Commands []Command
 	Query    string // the text it starts with (a preview's seed)
 	Close    func()
-	Run      func(key string)
 }
 
 func (p Palette) Build() tela.Node {
@@ -57,7 +57,8 @@ func (p Palette) Build() tela.Node {
 		Open:              &open,
 		OnSelectionChange: func(sel aria.Selection[string]) {
 			if k, ok := sel.First(); ok {
-				p.Run(k)
+				p.Close()
+				byKey[k].Run()
 			}
 		},
 		AllowsEmptyCollection: true,
