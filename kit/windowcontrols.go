@@ -111,17 +111,31 @@ type WindowControlsStyle struct {
 	IconVariants map[Variant]string
 }
 
+// Aqua's dots are 12 px wide and 20 px apart, so no three targets of 24 px
+// centered on them fit (WCAG 2.2, 2.5.8). dotTargets are targets of 24x24
+// px that do, side by side: the first and the last reach 10 px out of the
+// row and 2 px into it, the ones between 6 px each way. Each is an empty
+// child of its button (what Tailwind apps do with after:absolute
+// after:-inset-*), so the button keeps its size and its states. dotRoom is
+// the group: as tall as the targets, in the 12 px of layout of the dots.
+const (
+	dotRoom  = "-my-1.5 h-6 gap-2 px-3"
+	dotFirst = "absolute -inset-y-1.5 -start-2.5 -end-0.5"
+	dotInner = "absolute -inset-1.5"
+	dotLast  = "absolute -inset-y-1.5 -start-0.5 -end-2.5"
+)
+
 func init() {
 	defaultStyle.WindowControls = WindowControlsStyle{
 		Root: "flex shrink-0 items-center",
 		Variants: map[Variant]string{
 			Windows: "items-start",
 			GNOME:   "gap-2 px-2",
-			MacOS:   "group gap-2 px-3",
+			MacOS:   "group " + dotRoom,
 
 			plainKey(Windows): "items-start",
 			plainKey(GNOME):   "gap-1 px-2",
-			plainKey(MacOS):   "group gap-2 px-3",
+			plainKey(MacOS):   "group " + dotRoom,
 		},
 		Button: "inline-flex shrink-0 items-center justify-center outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/60",
 		ButtonVariants: map[Variant]string{
@@ -290,23 +304,43 @@ func (w WindowControls) Build() tela.Node {
 	minIcon, minLabel := orIcon(w.MinimizeIcon, glyphs.minimize), orLabel(w.MinimizeLabel, f.Label("tela.titlebar.minimize"))
 	closeIcon, closeLabel := orIcon(w.CloseIcon, glyphs.close), orLabel(w.CloseLabel, f.Label("tela.titlebar.close"))
 
-	button := func(c tela.WindowControl, label string, ic tela.Icon, extra map[Variant]string) tela.Child {
+	button := func(c tela.WindowControl, label string, ic tela.Icon, extra map[Variant]string, target string) tela.Child {
+		var area tela.Child
+		if target != "" {
+			area = h.Span(cls(target), h.AriaHidden(true))
+		}
 		return h.Button(
-			cls(s.Button, s.ButtonVariants[key], extra[key], when(!st.Focused, s.Inactive[key])),
+			cls(when(target != "", "relative"), s.Button, s.ButtonVariants[key], extra[key], when(!st.Focused, s.Inactive[key])),
 			h.Type("button"), h.WindowControl(c), h.AriaLabel(label),
-			icon(ic, s.Icon, s.IconVariants[lk]))
+			icon(ic, s.Icon, s.IconVariants[lk]), area)
 	}
-	minimize := when2(!w.HideMinimize, func() tela.Child { return button(tela.WindowMinimize, minLabel, minIcon, s.MinimizeVariants) })
-	maximize := when2(!w.HideMaximize, func() tela.Child { return button(tela.WindowMaximize, maxLabel, maxIcon, s.MaximizeVariants) })
-	closeBtn := button(tela.WindowClose, closeLabel, closeIcon, s.CloseVariants)
+	minimize := func(target string) tela.Child {
+		return when2(!w.HideMinimize, func() tela.Child {
+			return button(tela.WindowMinimize, minLabel, minIcon, s.MinimizeVariants, target)
+		})
+	}
+	maximize := func(target string) tela.Child {
+		return when2(!w.HideMaximize, func() tela.Child {
+			return button(tela.WindowMaximize, maxLabel, maxIcon, s.MaximizeVariants, target)
+		})
+	}
+	closeBtn := func(target string) tela.Child {
+		return button(tela.WindowClose, closeLabel, closeIcon, s.CloseVariants, target)
+	}
 
 	label := orLabel(w.AriaLabel, f.Label("tela.titlebar.controls"))
-	kids := []tela.Child{cls(s.Root, root, w.Class), h.Role("group"), h.AriaLabel(label), w.Props}
+	kids := []tela.Child{cls(s.Root, root, w.Class), h.Role("group"), h.AriaLabel(label)}
 	if lk == MacOS {
-		// Aqua orders them close, minimize, zoom.
-		return h.Div(append(kids, closeBtn, minimize, maximize)...)
+		// Aqua orders them close, minimize, zoom. The targets reach out of
+		// the buttons, whose boxes alone are holes in the title bar's drag
+		// area, so the group leaves it as a whole.
+		inner := dotInner
+		if w.HideMaximize {
+			inner = dotLast
+		}
+		return h.Div(append(kids, h.WindowNoDrag(), w.Props, closeBtn(dotFirst), minimize(inner), maximize(dotLast))...)
 	}
-	return h.Div(append(kids, minimize, maximize, closeBtn)...)
+	return h.Div(append(kids, w.Props, minimize(""), maximize(""), closeBtn(""))...)
 }
 
 func orLabel(s, def string) string {

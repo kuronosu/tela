@@ -299,3 +299,83 @@ func TestTitleBarHitRegions(t *testing.T) {
 		}
 	}
 }
+
+// Aqua's dots are 12 px wide and take the pointer in 24x24 px each (WCAG
+// 2.2, 2.5.8), side by side and without a gap: in every arrangement the
+// targets pass the audit, a click near a dot works it, and the OS leaves the
+// row to the app and drags the window right outside it.
+func TestTitleBarDotTargets(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		bar  kit.TitleBar
+		rtl  bool
+	}{
+		{name: "macos", bar: kit.TitleBar{Variant: kit.MacOS}},
+		{name: "plain", bar: kit.TitleBar{Variant: kit.Plain, Look: kit.MacOS}},
+		{name: "end", bar: kit.TitleBar{Variant: kit.MacOS, ControlsSide: "end"}},
+		{name: "rtl", bar: kit.TitleBar{Variant: kit.MacOS}, rtl: true},
+		{name: "no minimize", bar: kit.TitleBar{Variant: kit.MacOS, HideMinimize: true}},
+		{name: "no maximize", bar: kit.TitleBar{Variant: kit.MacOS, HideMaximize: true}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			c.bar.State, c.bar.Title = stActive, h.Text("Notes")
+			dir := "ltr"
+			if c.rtl {
+				dir = "rtl"
+			}
+			a := mountTitleBar(t, h.Div(h.Dir(dir), c.bar))
+			a.ExpectAccessible()
+			if b := a.Bounds(btnClose); b.Width != 12 || b.Height != 12 {
+				t.Errorf("the close dot is %vx%v px, want 12x12", b.Width, b.Height)
+			}
+		})
+	}
+
+	theme := kit.Theme()
+	b := headless.New(headless.Options{Size: platform.Size{W: 600, H: 200}})
+	host, err := core.NewHost(b, core.Options{
+		Window: core.WindowSpec{Frameless: true},
+		Config: core.Config{Dev: true, IDPrefix: "td-", Theme: (*core.Theme)(&theme)},
+		Root: core.NodeOf(tela.C(func() tela.Node {
+			return h.Div(h.Class("w-full bg-background text-foreground"), kit.TitleBar{Variant: kit.MacOS, Title: h.Text("Notes")})
+		})),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	win := host.Window().(*headless.Window)
+	win.SetFocused(true)
+	for range 50 {
+		b.Drain(host)
+		if !b.Pending() && !host.Tree().Dirty() && !host.NeedsFrame() {
+			break
+		}
+		b.Advance(b.FrameInterval())
+	}
+	// The bar is 40 px tall under a border of 1 px: its middle is y 20. The
+	// dots are at x 12-24, 32-44 and 52-64.
+	for _, c := range []struct {
+		x, y float32
+		want platform.HitKind
+	}{
+		{18, 20, platform.HitClose}, {38, 20, platform.HitMinimize}, {58, 20, platform.HitMaximize},
+		{4, 20, platform.HitClient}, {28, 20, platform.HitClient}, {18, 10, platform.HitClient}, {58, 30, platform.HitClient}, {72, 20, platform.HitClient},
+		{18, 5, platform.HitCaption}, {18, 36, platform.HitCaption}, {80, 20, platform.HitCaption},
+	} {
+		if got := platform.HitTest(win.HitRegions(), platform.Point{X: c.x, Y: c.y}); got != c.want {
+			t.Errorf("hit test at %v,%v: %v, want %v", c.x, c.y, got, c.want)
+		}
+	}
+
+	a := telatest.MountApp(t, tela.App{Width: 600, Height: 200, Frameless: true, Theme: &theme,
+		Root: tela.C(func() tela.Node { return kit.TitleBar{Variant: kit.MacOS, Title: h.Text("Notes")} })})
+	a.ClickAt(72, 10) // the far corner of maximize's target
+	a.ExpectRole("button", "Restore")
+	a.ClickAt(51, 30) // its near one, by minimize's
+	a.ExpectRole("button", "Maximize")
+	a.ClickAt(48, 10)
+	if !a.WindowState().Minimized {
+		t.Error("a click in minimize's target did not minimize the window")
+	}
+}
