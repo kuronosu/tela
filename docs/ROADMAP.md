@@ -61,14 +61,15 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
 - [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; an Android phone is still missing
 - [x] An app on the owner's iPhone (iOS 27.2), built on Linux: touch, scrolling at about 100 frames a second, the keyboard
-- [ ] Contract: insets, lifecycle with the surface lost, orientation, memory pressure; fakes in `telatest`
+- [ ] Contract: insets (until then the bands under the system's bars have one color, which `examples/player` shows beside its gradient), lifecycle with the surface lost, orientation, memory pressure; fakes in `telatest`
 - [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch); safe-area classes. Browsers on phones gain both
 - [x] Android: the GPU (Vulkan, ADR-383), a keyboard that corrects and composes, the system's clipboard for text, Back; in the emulator
-- [x] iOS: the GPU (Metal, ADR-384); it draws an app on the iPhone
+- [x] iOS: the GPU (Metal, ADR-384); its comparison tests pass on the iPhone (A19)
+- [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
-- [ ] The rest of `internal/platform/android`: TalkBack, DNS (Go does not read it there), sharing and opening links, the text scale, bars in the app's color, the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
+- [ ] The rest of `internal/platform/android`: TalkBack, DNS (Go does not read it there), sharing and opening links, the text scale, the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
 - [ ] `tela build`, `run` and `package` for android instead of `build.sh`: manifest, icon, the shim as a checked-in DEX so that users need no JDK, a signed APK, AAB
-- [ ] The rest of `internal/platform/uikit`: `UITextInput` and hardware keys tried on the phone (written, never run), the comparison tests of the GPU there, one frame in eight that finds no drawable while scrolling, VoiceOver, `UIScene`; `.ipa` and signing in `tela build`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
+- [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; `.ipa` and signing in `tela build`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
 - [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
 
 **Done when:** `examples/hello` and `examples/settings` run on an Android phone and an iPhone with touch, keyboard and a screen reader, and survive pause and resume.

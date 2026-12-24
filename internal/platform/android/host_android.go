@@ -26,6 +26,7 @@ const (
 	flagWriteClip             // take the text for the clipboard
 	flagReadClip              // answer with the clipboard
 	flagClipTypes             // answer whether it has a text
+	flagEdge                  // take the color of the window's edges
 	flagLeave                 // go to the background: the app has nothing to go back to
 )
 
@@ -45,6 +46,7 @@ type hostState struct {
 	update textUpdate // the last one for the copy of the text field
 	taken  int32      // the number of the last one it took
 	clip   []uint16   // the text for the clipboard
+	edge   int32      // ARGB, 0 before the window has one
 
 	surface surfaceState
 
@@ -122,6 +124,16 @@ func Java_dev_telaui_Shim_poll(env, class unsafe.Pointer) int32 {
 	f := host.flags
 	host.flags = 0
 	return f
+}
+
+// Java_dev_telaui_Shim_edge is the color of the window's edges, 0 before it
+// has one.
+//
+//export Java_dev_telaui_Shim_edge
+func Java_dev_telaui_Shim_edge(env, class unsafe.Pointer) int32 {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	return host.edge
 }
 
 // Java_dev_telaui_Shim_field is the kind of the text field (inputField).

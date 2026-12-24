@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"net/url"
 	"slices"
@@ -226,7 +227,8 @@ type winView struct {
 	// one (gpuhost.go): the target its frames are drawn into.
 	gpu        viewGPU
 	scale      float64
-	configured bool // a ConfigureEvent arrived since the last Present
+	configured bool        // a ConfigureEvent arrived since the last Present
+	edge       color.NRGBA // what the window has (edgecolor.go)
 	presents   int
 	// The first frame waited for fonts, and too long (awaitsFonts).
 	fontsAwaited, fontsLate bool

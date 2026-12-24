@@ -71,6 +71,11 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             return WindowInsets.CONSUMED;
         });
         setContentView(root);
+        // The bars show the root's color. Without this, Android 15 puts a veil
+        // of its own behind the buttons, and earlier ones their bars' colors.
+        getWindow().setNavigationBarContrastEnforced(false);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         bars(getResources().getConfiguration());
         view.requestFocus();
         if (Build.VERSION.SDK_INT >= 33) {
@@ -125,9 +130,15 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         return (c.uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES ? 1 : 0;
     }
 
+    /** The system's bars, over the color of the app's edges once it has one. */
     private void bars(Configuration c) {
-        boolean dark = dark(c) == 1;
-        root.setBackgroundColor(dark ? Color.BLACK : Color.WHITE);
+        int color = Shim.edge();
+        if (color == 0) {
+            color = dark(c) == 1 ? Color.BLACK : Color.WHITE;
+        }
+        // platform.LightColor
+        boolean dark = 299 * Color.red(color) + 587 * Color.green(color) + 114 * Color.blue(color) < 128000;
+        root.setBackgroundColor(color);
         int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
                 | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
         getWindow().getInsetsController().setSystemBarsAppearance(dark ? 0 : light, light);
@@ -167,6 +178,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         }
         if ((f & (Shim.READ_CLIP | Shim.CLIP_TYPES)) != 0) {
             Clip.read(this, (f & Shim.READ_CLIP) != 0);
+        }
+        if ((f & Shim.EDGE) != 0) {
+            bars(getResources().getConfiguration());
         }
         if ((f & Shim.LEAVE) != 0) {
             moveTaskToBack(true);

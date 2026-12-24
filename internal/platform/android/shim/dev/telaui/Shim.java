@@ -3,7 +3,7 @@ package dev.telaui;
 /** The functions of libapp.so (host_android.go). All run on the main thread. */
 final class Shim {
     static final int FRAME = 1, SHOW_KEYS = 2, HIDE_KEYS = 4, TEXT = 8, FINISH = 16, WRITE_CLIP = 32,
-            READ_CLIP = 64, CLIP_TYPES = 128, LEAVE = 256;
+            READ_CLIP = 64, CLIP_TYPES = 128, EDGE = 256, LEAVE = 512;
     static final int UPDATE_LENGTH = 0, UPDATE_ANCHOR = 1, UPDATE_CURSOR = 2, UPDATE_MARK_START = 3,
             UPDATE_MARK_END = 4, UPDATE_RESTART = 5;
     static final int CLIP_NOTHING = 0, CLIP_OWN = 1, CLIP_TEXT = 2, CLIP_HAS_TEXT = 3;
@@ -12,6 +12,7 @@ final class Shim {
 
     static native int start(int dark);
     static native int poll();
+    static native int edge();
     static native int field();
     static native void surface(Object surface, int width, int height, int dpi);
     static native void vsync(long periodNs);

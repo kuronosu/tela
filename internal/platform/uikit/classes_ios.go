@@ -72,6 +72,7 @@ func registerClasses() error {
 	controller = register("TelaController", "UIViewController", nil, nil, []def{
 		// Without a text field it gets the keys.
 		{Cmd: sel("canBecomeFirstResponder"), Fn: func(objc.ID, objc.SEL) bool { return true }},
+		{Cmd: sel("preferredStatusBarStyle"), Fn: func(objc.ID, objc.SEL) int { return app.statusBar() }},
 		press("pressesBegan:withEvent:", true),
 		press("pressesEnded:withEvent:", false),
 		press("pressesCancelled:withEvent:", false),
@@ -85,14 +86,17 @@ func registerClasses() error {
 		}},
 		{Cmd: sel("telaTick:"), Fn: func(objc.ID, objc.SEL, objc.ID) { app.tick() }},
 		{Cmd: sel("telaKeyboard:"), Fn: func(self objc.ID, _ objc.SEL, note objc.ID) {
-			end := send(send(note, "userInfo"), "objectForKey:", nsString("UIKeyboardFrameEndUserInfoKey"))
+			info := send(note, "userInfo")
+			end := send(info, "objectForKey:", nsString("UIKeyboardFrameEndUserInfoKey"))
 			root := send(self, "view")
 			r := objc.Send[cgRect](root, sel("convertRect:fromView:"), objc.Send[cgRect](end, sel("CGRectValue")), objc.ID(0))
-			app.keysTop = 0
-			if r.H > 0 && r.Y < objc.Send[cgRect](root, sel("bounds")).H {
-				app.keysTop = r.Y
+			top := objc.Send[cgRect](root, sel("bounds")).H
+			if r.H > 0 {
+				top = min(top, r.Y)
 			}
-			app.layout()
+			app.moveKeys(top,
+				objc.Send[float64](send(info, "objectForKey:", nsString("UIKeyboardAnimationDurationUserInfoKey")), sel("doubleValue")),
+				objc.Send[int](send(info, "objectForKey:", nsString("UIKeyboardAnimationCurveUserInfoKey")), sel("integerValue")))
 		}},
 	})
 

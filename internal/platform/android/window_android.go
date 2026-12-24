@@ -5,6 +5,7 @@ package android
 import (
 	"fmt"
 	"image"
+	"image/color"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
@@ -94,6 +95,15 @@ func (w *Window) SetIcon(images []image.Image)  { platform.CheckIcon("SetIcon", 
 func (w *Window) SetBackdrop(b platform.Backdrop) {
 	platform.CheckBackdrop("SetBackdrop backdrop", b)
 }
+
+// SetEdgeColor: see platform.EdgeColorer.
+func (w *Window) SetEdgeColor(c color.NRGBA) {
+	host.mu.Lock()
+	host.edge = int32(uint32(255)<<24 | uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B))
+	host.mu.Unlock()
+	host.ask(flagEdge, 0)
+}
+
 func (w *Window) SetTitleBarColors(platform.TitleBarColors) {}
 func (w *Window) SetHitRegions(r []platform.HitRegion)      { platform.CheckHitRegions(r) }
 func (w *Window) RestoreToken() string                      { return "" }

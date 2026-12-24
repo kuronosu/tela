@@ -943,6 +943,7 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	if shown {
 		v.presents++
 		t.texturesPresented()
+		v.tellEdgeColor()
 	}
 }
 

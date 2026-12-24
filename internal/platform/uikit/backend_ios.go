@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"os"
 	"sync/atomic"
@@ -31,6 +32,8 @@ type Backend struct {
 	refresh time.Duration
 	dark    bool
 	calm    bool
+	edged   bool // the window told the color of its edges
+	light   bool // which is light
 
 	queued  atomic.Bool // a pump waits in the main queue
 	pumping bool
@@ -44,6 +47,7 @@ type Backend struct {
 	focused bool
 	metrics platform.Metrics
 	keysTop float64 // of the keyboard, in the root view; 0 without one
+	keys    keysMove
 
 	// textinput_ios.go
 	typing        typing
@@ -229,13 +233,14 @@ func (b *Backend) pace(w *Window, _ time.Duration) bool {
 }
 
 func (b *Backend) tick() {
+	b.followKeys()
 	b.refresh = time.Duration(objc.Send[float64](b.link, selDuration) * float64(time.Second))
 	w := b.open()
 	if w != nil && w.VsyncPending() {
 		w.vsync(true)
 	}
 	b.pump()
-	if w = b.open(); w == nil || !w.VsyncPending() && b.Now()-b.asked >= linkRest {
+	if w = b.open(); w == nil || !w.VsyncPending() && !b.keys.on && b.Now()-b.asked >= linkRest {
 		b.link.Send(selSetPaused, true)
 	}
 }
@@ -262,6 +267,7 @@ func (b *Backend) launched() {
 	root := send(b.controller, "view")
 	send(root, "setBackgroundColor:", send(class("UIColor"), "systemBackgroundColor"))
 	send(root, "addSubview:", b.view)
+	b.newKeysView(root)
 
 	b.link = send(send(class("CADisplayLink"), "displayLinkWithTarget:selector:", b.controller, sel("telaTick:")), "retain")
 	b.link.Send(selSetPaused, true)
@@ -289,6 +295,27 @@ func (b *Backend) readDark() {
 		b.loop.Enqueue(nil, platform.SettingsEvent{Settings: b.Settings()})
 		b.signal()
 	}
+}
+
+// SetEdgeColor: see platform.EdgeColorer.
+func (w *Window) SetEdgeColor(c color.NRGBA) {
+	b := w.b
+	root := send(b.controller, "view")
+	send(root, "setBackgroundColor:", send(class("UIColor"), "colorWithRed:green:blue:alpha:",
+		float64(c.R)/255, float64(c.G)/255, float64(c.B)/255, 1.0))
+	b.light, b.edged = platform.LightColor(c), true
+	send(b.controller, "setNeedsStatusBarAppearanceUpdate")
+}
+
+// statusBar is a UIStatusBarStyle.
+func (b *Backend) statusBar() int {
+	switch {
+	case !b.edged:
+		return 0 // the system's scheme
+	case b.light:
+		return 3 // dark texts
+	}
+	return 1
 }
 
 // layout puts the view inside the safe area and above the keyboard.
