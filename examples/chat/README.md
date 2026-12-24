@@ -5,6 +5,9 @@ search box and conversations on the left, the open conversation with its message
 and a composer on the right. Send a message and, after a typing indicator, the
 other side answers. People and messages are made up (`data.go`).
 
+On a window narrower than 768 px, a phone, the list and the conversation are two
+screens: tap a conversation, and go back with its button or Escape.
+
 ![chat](../../docs/images/chat.png)
 
 ## Run it
@@ -28,6 +31,7 @@ To drive it as an agent, `tela mcp ./examples/chat`, then `fill` the textbox
 | A delayed reply without a goroutine | `tela.UseTimeout`, on the frame clock; a new message restarts the wait | `main.go` |
 | A long list that stays at its end | `h.VirtualList` and `ScrollToIndex(last, tela.AlignEnd)` in a `UseLayoutEffect`, with day separators and grouped bubbles | `pane.go` |
 | The current row | `h.AriaCurrent("page")`, styled with `aria-[current=page]:` | `sidebar.go` |
+| One screen on a phone, two on a desktop | `max-md:` classes on the same tree and one state for the screen a phone shows | `main.go` |
 | Typing dots | `animate-[bounce_1s_150ms_infinite]` with a delay each | `pane.go` |
 | A composer that grows | `kit.Textarea` with `field-sizing-content` and `max-h-40`; Enter sends, Shift+Enter is a new line; drafts are kept per conversation | `composer.go` |
 | Names for assistive technology | A row is `Dev Patel, 2 unread`, a message an `article`, the list a `log`, the dots a `status` | `sidebar.go`, `pane.go`, `testdata/chat.aria.yml` |

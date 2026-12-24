@@ -39,19 +39,20 @@ func (c Composer) Build() tela.Node {
 		}
 	})
 
-	return Div(Class("shrink-0 px-5 pt-2 pb-5"),
+	return Div(Class("shrink-0 px-5 pt-2 pb-5 max-md:px-2 max-md:pb-2"),
 		Div(Class("mx-auto flex max-w-3xl items-end gap-1 rounded-2xl border border-input bg-background p-1.5 shadow-xs transition-shadow",
 			"focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50"),
-			tip("Attach a file", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Paperclip, AriaLabel: "Attach a file", Class: "rounded-xl text-muted-foreground"}),
+			tip("Attach a file", kit.Button{Variant: kit.Ghost, Size: kit.Icon, Icon: icons.Paperclip, AriaLabel: "Attach a file", Class: "rounded-xl text-muted-foreground " + touch}),
 			kit.Textarea{
 				Rows: 1, Placeholder: "Message " + firstName(c.Name), AriaLabel: "Message",
 				Value: &draft, OnValueChange: func(s string) { c.Do.Fn()(Action{Kind: SetDraft, ID: c.ID, Text: s}) },
 				// The area grows to its text up to 10 lines, then it scrolls. Its own
 				// border and ring give way to the box around it.
-				Class: "max-h-40 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 shadow-none focus-visible:ring-0 dark:bg-transparent",
+				Class: "max-h-40 min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-2 shadow-none focus-visible:ring-0 dark:bg-transparent " +
+					"max-md:min-h-11 max-md:py-2.5 max-md:text-base",
 				Props: tela.MergeProps(Ref(field), onKey),
 			},
-			kit.Button{Size: kit.Icon, Icon: icons.SendHorizontal, AriaLabel: "Send message", Class: "rounded-xl",
+			kit.Button{Size: kit.Icon, Icon: icons.SendHorizontal, AriaLabel: "Send message", Class: "rounded-xl " + touch,
 				Disabled: strings.TrimSpace(c.Draft) == "", OnClick: send},
 		),
 	)

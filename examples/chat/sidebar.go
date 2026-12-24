@@ -38,28 +38,31 @@ func (f Face) Build() tela.Node {
 	)
 }
 
-// Sidebar has the search box and the conversations, newest first. The text
-// of the search is its own state: it is not the rest of the app's business.
+// Sidebar has the search box and the conversations, newest first; on a
+// phone it is the whole window. The text of the search is its own state: it
+// is not the rest of the app's business.
 type Sidebar struct {
 	Convs  []Conv
 	Active string
 	Today  time.Time
 	Unread int
+	Hidden bool // a phone shows the conversation instead
 	Do     tela.Callback[func(Action)]
 }
 
 func (s Sidebar) Build() tela.Node {
 	query, setQuery := tela.UseState("")
 	rows := s.matching(query)
-	return Div(Class("flex w-80 shrink-0 flex-col border-r border-border bg-muted/40"),
+	return Div(Class("flex w-80 shrink-0 flex-col border-r border-border bg-muted/40 max-md:w-full max-md:border-r-0"),
+		If(s.Hidden, Class("max-md:hidden")),
 		Div(Class("flex h-16 shrink-0 items-center justify-between px-5"),
 			H1(Class("text-lg font-semibold tracking-tight"), Text("Messages")),
 			If(s.Unread > 0, kit.Badge{Children: Textf("%d unread", s.Unread)}),
 		),
 		Div(Class("relative px-4 pb-3"),
-			Icon(icons.Search, Class("pointer-events-none absolute top-2.5 left-7 size-4 text-muted-foreground")),
+			Icon(icons.Search, Class("pointer-events-none absolute top-2.5 left-7 size-4 text-muted-foreground max-md:top-3.5")),
 			kit.Input{
-				Type: "search", Placeholder: "Search messages", AriaLabel: "Search conversations", Class: "bg-background pl-9",
+				Type: "search", Placeholder: "Search messages", AriaLabel: "Search conversations", Class: "bg-background pl-9 max-md:h-11",
 				Value: &query, OnValueChange: setQuery.Set,
 			},
 		),
@@ -130,7 +133,8 @@ func (r ConvRow) Build() tela.Node {
 
 	return Button(Key(c.ID), AriaLabel(name), AriaCurrent(current), OnClick(func() { r.Do.Fn()(Action{Kind: Select, ID: c.ID}) }),
 		Class("flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left outline-none transition-colors",
-			"hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:bg-accent"),
+			// A phone's list is its own screen: no row is the one shown beside it.
+			"hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/50 md:aria-[current=page]:bg-accent"),
 		Face{Person: c.Person, Size: kit.Lg},
 		Div(Class("flex min-w-0 flex-1 flex-col gap-0.5"),
 			Div(Class("flex items-baseline justify-between gap-2"),
