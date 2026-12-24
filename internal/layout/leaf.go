@@ -128,15 +128,23 @@ func (e *Engine) leafMeasure(n Node, st *Style, in input, measure func(known opt
 		of.b += padding.b
 	}
 
+	// align-content moves the lines of a block as one box (as block does
+	// with children).
+	var shift float32
+	if st.AlignContent != AlignNormal && st.Display == DisplayBlock {
+		shift = blockContentOffset(sz.h-cbi.vsum()-m.h, st.AlignContent)
+		of.b += shift
+	}
+
 	var baseline opt
 	if m.hasBaseline {
-		baseline = some(border.t + padding.t + m.base)
+		baseline = some(border.t + padding.t + shift + m.base)
 	}
 	last := baseline
 	if m.hasLast {
-		last = some(border.t + padding.t + m.last)
+		last = some(border.t + padding.t + shift + m.last)
 	}
-	return output{size: sz, overflow: of, firstBaseline: baseline, lastBaseline: last}
+	return output{size: sz, overflow: of, firstBaseline: baseline, lastBaseline: last, contentShift: shift}
 }
 
 // overflowEpsilon is the difference between the widths of a box and of its

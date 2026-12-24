@@ -565,6 +565,11 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 	mapSizing(b, cs, &ls)
 	mapEdges(cs, &ls, float64(b.tree.scale))
 	mapFlexGrid(cs, &ls)
+	if b.kind == style.KindButton && ls.Display == layout.DisplayBlock {
+		// A browser centers the content of a button in its height, whatever
+		// its align-content.
+		ls.AlignContent = layout.AlignCenter
+	}
 	if v := b.virtMark(); v != nil {
 		v.layoutStyle(&ls) // the boxes of a VirtualList (virtual.go)
 	}
@@ -587,8 +592,12 @@ func mapLayoutStyle(b *Box, parent *Box, spaceAfter bool) layout.Style {
 		return ls
 	}
 	pcs := parent.cs
-	// Block flow.
+	// Block flow. A button in it is as wide as its content, whatever its
+	// display.
 	mapInlineLevel(cs, pcs, &ls)
+	if b.kind == style.KindButton && inFlow(cs) && ls.Width.Unit == layout.UnitAuto {
+		ls.Width = layout.FitContent
+	}
 	if spaceAfter {
 		applySpace(&ls, pcs)
 	}
@@ -723,12 +732,15 @@ func mapFlexGrid(cs *style.ComputedStyle, ls *layout.Style) {
 // is fit-content, and the block's text-align is emulated with auto margins
 // when the box's are zero.
 func mapInlineLevel(cs, pcs *style.ComputedStyle, ls *layout.Style) {
+	if !inFlow(cs) {
+		return // a block, which its insets can stretch
+	}
 	switch cs.Display {
 	case style.DisplayInlineBlock, style.DisplayInlineFlex, style.DisplayInlineGrid:
 		if ls.Width.Unit == layout.UnitAuto {
 			ls.Width = layout.FitContent
 		}
-		if inFlow(cs) && isZeroPx(ls.Margin.Left) && isZeroPx(ls.Margin.Right) {
+		if isZeroPx(ls.Margin.Left) && isZeroPx(ls.Margin.Right) {
 			textAlignMargins(pcs, ls)
 		}
 	}

@@ -239,13 +239,15 @@ func (t *Tree) inspectOf(el *Element, what string, depth int) (InspectNode, erro
 func (t *Tree) inspect(b *Box, origin gfx.Point, depth int) InspectNode {
 	l := b.ld.Layout()
 	r := gfx.RectFromOriginSize(origin.Add(l.Location), l.Size)
+	pad := l.Padding
+	pad.Top, pad.Bottom = pad.Top-l.ContentShift, pad.Bottom+l.ContentShift
 	n := InspectNode{
 		Kind:    b.kind.String(),
 		Rect:    r,
 		Bounds:  t.inspectBounds(b, r),
 		Margin:  edges(l.Margin),
 		Border:  edges(l.Border),
-		Padding: edges(l.Padding),
+		Padding: edges(pad),
 		Style:   summarize(b),
 	}
 	if b.el == nil {

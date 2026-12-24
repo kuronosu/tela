@@ -70,6 +70,13 @@ func alignmentOffset(free float32, n int, gap float32, k Align, reversed, first 
 	return gap
 }
 
+// blockContentOffset returns the offset of the content of a block container
+// with free space for align-content a. Content that does not fit starts at
+// the top whatever a says, as in Chromium.
+func blockContentOffset(free float32, a Align) float32 {
+	return alignmentOffset(free, 1, 0, alignmentFallback(free, 1, a|AlignSafe), false, true)
+}
+
 // overflowContribution returns the rectangle a child contributes to its
 // parent's scrollable overflow. loc is the child's border-box position from
 // the parent's scroll origin (mirrored in RTL). The child's own overflow

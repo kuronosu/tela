@@ -109,8 +109,12 @@ type Layout struct {
 	// Size is the border-box size.
 	Size gfx.Size
 	// Border, Padding and Margin are the resolved edges (auto margins
-	// resolved to their used values).
+	// resolved to their used values). Padding.Top has ContentShift in it,
+	// and Padding.Bottom has that much less.
 	Border, Padding, Margin Insets
+	// ContentShift is how far align-content moves the lines of a block of
+	// text down.
+	ContentShift float32
 	// ScrollbarSize is the space taken by scrollbars: Width by a vertical
 	// scrollbar (on the right in LTR, on the left in RTL), Height by a
 	// horizontal one (at the bottom).
@@ -200,6 +204,8 @@ func setLayoutOf(n Node, loc point, sz size, border, padding, margin rect, scrol
 // setLayout records the unrounded layout of a node and reports whether
 // it differs from the previous one.
 func (d *Data) setLayout(loc point, sz size, border, padding, margin rect, scrollbar point, overflow rect, baseline opt) bool {
+	shift := d.lastOut.contentShift
+	padding.t, padding.b = padding.t+shift, padding.b-shift
 	l := Layout{
 		Location:           gfx.Point{X: loc.x, Y: loc.y},
 		Size:               gfx.Size{W: sz.w, H: sz.h},
@@ -210,6 +216,7 @@ func (d *Data) setLayout(loc point, sz size, border, padding, margin rect, scrol
 		ScrollableOverflow: gfx.Rect{X0: overflow.l, Y0: overflow.t, X1: overflow.r, Y1: overflow.b},
 		FirstBaseline:      baseline.v,
 		HasBaseline:        baseline.ok,
+		ContentShift:       shift,
 	}
 	changed := l != d.unrounded
 	d.unrounded = l

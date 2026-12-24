@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>align-content of blocks whose content does not fit</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; width: 100px; height: 20px; margin-bottom: 40px; align-content: center;"><div style="display: block; width: 30px; height: 50px;"></div></div>
+  <div style="display: block; width: 100px; height: 20px; margin-bottom: 40px; align-content: end;"><div style="display: block; width: 30px; height: 50px;"></div></div>
+  <div style="display: block; width: 100px; height: 20px; margin-bottom: 40px; align-content: safe center;"><div style="display: block; width: 30px; height: 50px;"></div></div>
+  <div style="display: block; width: 100px; height: 20px; margin-bottom: 40px; align-content: safe end;"><div style="display: block; width: 30px; height: 50px;"></div></div>
+  <div style="display: block; width: 100px; height: 20px; margin-bottom: 40px; align-content: space-around;"><div style="display: block; width: 30px; height: 50px;"></div></div>
+  <div style="display: block; width: 100px; height: 20px; margin-bottom: 40px; align-content: flex-end;"><div style="display: block; width: 30px; height: 50px;"></div></div>
+</div>
+
+</body>
+</html>

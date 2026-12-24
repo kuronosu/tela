@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>align-content of a block of text moves its lines and its baseline</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 60px; padding: 4px 0 6px; align-content: center;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 16px; padding: 4px 0 6px; align-content: center;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 60px; padding: 4px 0 6px; align-content: end;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 16px; padding: 4px 0 6px; align-content: end;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 60px; padding: 4px 0 6px; align-content: start;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 16px; padding: 4px 0 6px; align-content: start;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 60px; padding: 4px 0 6px; align-content: space-between;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 16px; padding: 4px 0 6px; align-content: space-between;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 60px; padding: 4px 0 6px; align-content: space-around;">HH</div></div>
+  <div style="display: flex; width: 200px; align-items: baseline; margin-bottom: 10px;"><div>HH</div><div style="display: block; height: 16px; padding: 4px 0 6px; align-content: space-around;">HH</div></div>
+</div>
+
+</body>
+</html>

@@ -51,8 +51,9 @@ func P(children ...tela.Child) tela.Node { return core.Primitive(style.KindP, ch
 // Button returns a button. It has no background, border or padding of its
 // own (Tailwind's Preflight): style it with classes. Its width fits its
 // content, it sits on the line of the text around it (inline-block, on
-// the baseline; Class("align-middle") moves it), and it shows the pointer
-// cursor. Clicks are handled with OnClick.
+// the baseline; Class("align-middle") moves it), its content is centered in
+// a height that a class gives it, unless it is a flex or a grid box, and it
+// shows the pointer cursor. Clicks are handled with OnClick.
 func Button(children ...tela.Child) tela.Node { return core.Primitive(style.KindButton, children...) }
 
 // Img returns an image. Give it a source with Src (a decoded image),

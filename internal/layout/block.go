@@ -138,8 +138,7 @@ func (e *Engine) blockInner(n Node, st *Style, in input) output {
 			anyInFlow = anyInFlow || items[i].inFlow
 		}
 		if anyInFlow {
-			k := alignmentFallback(free, 1, st.AlignContent)
-			off := alignmentOffset(free, 1, 0, k, false, true)
+			off := blockContentOffset(free, st.AlignContent)
 			firstBaseline, lastBaseline = firstBaseline.addF(off), lastBaseline.addF(off)
 			inflowOverflow = rect{}
 			for i := range items {

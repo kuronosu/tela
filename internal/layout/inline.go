@@ -196,7 +196,7 @@ func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output 
 	cw := fmax(0, out.size.w-padding.hsum()-border.hsum()-g.x)
 	ch := fmax(0, out.size.h-padding.vsum()-border.vsum()-g.y)
 	a.full = true
-	a.off = point{border.l + padding.l, border.t + padding.t}
+	a.off = point{border.l + padding.l, border.t + padding.t + out.contentShift}
 	ic.MeasureInline(MeasureInput{Width: cw, HasWidth: true, Height: ch, HasHeight: true,
 		AvailableWidth: DefiniteSpace(cw), AvailableHeight: DefiniteSpace(ch)}, a)
 	escapes := false

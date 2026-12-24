@@ -84,6 +84,9 @@ type output struct {
 	// 10.8.1, the baseline of an inline-block), measured like
 	// firstBaseline; flex containers report their first baseline.
 	lastBaseline opt
+	// contentShift is how far align-content moves the content of a block
+	// without children, or with inline content, down its content box.
+	contentShift float32
 	// escapes reports that the subtree contains absolutely positioned
 	// boxes whose containing block is above the node: the nearest
 	// positioned ancestor lays them out.

@@ -212,6 +212,9 @@
 //     (Style.ratioLimits). Taffy transfers every limit into the other axis
 //     and has no content minimum. A width from the content gives the height
 //     too, also of absolutely positioned boxes.
+//   - align-content also moves the lines of a block of text
+//     (Layout.ContentShift), and the content of a block that does not fit
+//     starts at its top whatever align-content says.
 //   - Absolutely positioned boxes: see Containing blocks; Taffy gives them
 //     the whole containing block as available space, has a flex variant
 //     whose auto margins ignore the insets, and treats an auto height as
