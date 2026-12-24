@@ -94,6 +94,10 @@ type desktopState struct {
 	// What browsers have too (ADR-375), each nil until it is asked for, so
 	// that the linker leaves out what an app does not use.
 	awakeEnd func() // ends KeepAwake (awake_windows.go)
+	// The network (network_windows.go).
+	network        *networkState
+	networkChanged func()
+	networkEnd     func()
 }
 
 // postedMessage is a message to post later.
@@ -339,6 +343,10 @@ func (b *Backend) desktopMessage(hwnd uintptr, msg uint32, wparam, lparam uintpt
 		if d.mediaRequests != nil {
 			d.mediaRequests()
 		}
+	case hwnd == b.msgHwnd && msg == wmTelaNetwork:
+		if d.networkChanged != nil {
+			d.networkChanged()
+		}
 	case hwnd != d.hwnd || hwnd == 0:
 		return 0, false
 	case msg == wmTelaTray:
@@ -373,6 +381,9 @@ func (b *Backend) desktopShutdown() {
 	}
 	if d.awakeEnd != nil {
 		d.awakeEnd()
+	}
+	if d.networkEnd != nil {
+		d.networkEnd()
 	}
 	b.stopToastActivator()
 	b.toastShutdown()

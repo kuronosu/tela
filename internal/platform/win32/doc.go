@@ -680,7 +680,9 @@
 //     private message.
 //   - What browsers have too (ADR-375), of which an app that asks for none
 //     has no code: the screen kept on, by a power request
-//     (awake_windows.go).
+//     (awake_windows.go); whether there is a network, by the routes of the
+//     IP Helper API, whose changes come on a thread of Windows' and reach
+//     the UI thread through a private message (network_windows.go).
 //
 // # Accessibility
 //
