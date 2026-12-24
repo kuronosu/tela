@@ -24,7 +24,15 @@ type metalLayer struct {
 	user platform.LayerUser
 	// lacks: the layer may have lost what it showed, and wants a frame.
 	lacks bool
+	// settle counts the display's next frames that show the picture again. A
+	// drawable presented on a layer that Core Animation does not show yet,
+	// as while the app starts, never appears, and nothing tells.
+	settle int
 }
+
+// settleFrames is enough for the layer to be on the screen, and a frame of it
+// free.
+const settleFrames = 3
 
 var _ platform.LayerPresenter = (*Window)(nil)
 
@@ -56,7 +64,7 @@ func (w *Window) TakeLayer(use func(layer uintptr) (platform.LayerUser, error)) 
 		send(l, "release")
 		return err
 	}
-	w.metal = metalLayer{id: l, user: user}
+	w.metal = metalLayer{id: l, user: user, settle: settleFrames}
 	w.placeLayer()
 	send(w.b.layer, "addSublayer:", l)
 	return nil
@@ -66,6 +74,21 @@ func (w *Window) TakeLayer(use func(layer uintptr) (platform.LayerUser, error)) 
 func (w *Window) LayerPresented() {
 	w.metal.lacks = false
 	w.ClearNeedsFull()
+	if w.metal.settle > 0 {
+		w.RequestFrame()
+	}
+}
+
+// vsync lets the frame that waits for the display go. shown: the display gave
+// the signal, and not the clock in its place.
+func (w *Window) vsync(shown bool) {
+	if m := &w.metal; m.settle > 0 {
+		m.lacks = true
+		if shown {
+			m.settle--
+		}
+	}
+	w.VsyncDone()
 }
 
 // LayerLacks implements platform.LayerPresenter.
@@ -99,7 +122,7 @@ func (w *Window) suspendLayer(on bool) {
 	}
 	w.metal.user.Suspend(on)
 	if !on {
-		w.metal.lacks = true
+		w.metal.lacks, w.metal.settle = true, settleFrames
 		w.RequestFrame()
 	}
 }

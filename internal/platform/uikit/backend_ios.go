@@ -171,7 +171,7 @@ func (b *Backend) pump() {
 	b.pumping = true
 	w := b.open()
 	if w != nil && w.VsyncPending() && b.shown && b.Now()-b.asked >= standIn {
-		w.VsyncDone()
+		w.vsync(false)
 	}
 	repeat, repeats := b.repeatKey()
 	b.loop.Deliver(b.handler)
@@ -226,7 +226,7 @@ func (b *Backend) tick() {
 	b.refresh = time.Duration(objc.Send[float64](b.link, selDuration) * float64(time.Second))
 	w := b.open()
 	if w != nil && w.VsyncPending() {
-		w.VsyncDone()
+		w.vsync(true)
 	}
 	b.pump()
 	if w = b.open(); w == nil || !w.VsyncPending() {
