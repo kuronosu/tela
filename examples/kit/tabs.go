@@ -29,12 +29,14 @@ func tabsPage() tela.Node {
 					Footer: kit.Button{Text: tr("tabs.savePassword", "Save password")}}},
 			}}),
 		demo(tr("tabs.lineVariantDemo", "Line variant"), tr("tabs.lineVariantNote", "TabsLine draws no pill and underlines the selected tab; a tab can have an icon or be disabled."), col,
-			kit.Tabs[string]{Variant: kit.TabsLine, DefaultValue: new("overview"), AriaLabel: tr("tabs.project", "Project"), Tabs: []kit.Tab[string]{
-				{Value: "overview", Label: tr("tabs.overview", "Overview"), Icon: icons.LayoutGrid, Content: muted(tr("tabs.overviewText", "Everything about the project, at a glance."))},
-				{Value: "activity", Label: tr("tabs.activity", "Activity"), Icon: icons.Bell, Content: muted(tr("tabs.activityText", "Commits, comments and deployments."))},
-				{Value: "settings", Label: tr("tabs.settings", "Settings"), Icon: icons.Settings, Content: muted(tr("tabs.settingsText", "Names, access and integrations."))},
-				{Value: "billing", Label: tr("tabs.billing", "Billing"), Icon: icons.CreditCard, Disabled: true, Content: muted(tr("tabs.billingText", "Not available on this plan."))},
-			}}),
+			kit.Tabs[string]{Variant: kit.TabsLine, DefaultValue: new("overview"), AriaLabel: tr("tabs.project", "Project"),
+				// The four tabs take two rows in a window as wide as a phone.
+				ListClass: "max-sm:h-auto max-sm:flex-wrap", TriggerClass: "max-sm:h-8", Tabs: []kit.Tab[string]{
+					{Value: "overview", Label: tr("tabs.overview", "Overview"), Icon: icons.LayoutGrid, Content: muted(tr("tabs.overviewText", "Everything about the project, at a glance."))},
+					{Value: "activity", Label: tr("tabs.activity", "Activity"), Icon: icons.Bell, Content: muted(tr("tabs.activityText", "Commits, comments and deployments."))},
+					{Value: "settings", Label: tr("tabs.settings", "Settings"), Icon: icons.Settings, Content: muted(tr("tabs.settingsText", "Names, access and integrations."))},
+					{Value: "billing", Label: tr("tabs.billing", "Billing"), Icon: icons.CreditCard, Disabled: true, Content: muted(tr("tabs.billingText", "Not available on this plan."))},
+				}}),
 		demo(tr("tabs.verticalDemo", "Vertical"), tr("tabs.verticalNote", "Orientation Vertical lays the list out beside the panel and moves with the up and down arrows."), "",
 			kit.Tabs[string]{Orientation: kit.Vertical, DefaultValue: new("profile"), AriaLabel: tr("tabs.preferences", "Preferences"), Class: "w-full max-w-md", Tabs: []kit.Tab[string]{
 				{Value: "profile", Label: tr("tabs.profile", "Profile"), Content: muted(tr("tabs.profileText", "Your name, picture and bio."))},

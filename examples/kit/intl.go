@@ -37,7 +37,7 @@ func kv(key, value string, id ...string) tela.Node {
 	if len(id) > 0 {
 		props = append(props, TestID(id[0]))
 	}
-	return Div(Class("flex items-baseline gap-4 text-sm"),
+	return Div(Class("flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm"),
 		Span(Dir("ltr"), Class("font-mono text-xs text-muted-foreground"), Text(key)),
 		Span(props...))
 }
