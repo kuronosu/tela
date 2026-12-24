@@ -12,14 +12,15 @@ import (
 //	tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
 //
 // Call it on the UI thread. The error wraps [ErrUnsupported] where icons have no
-// numbers: Windows and macOS for now, and Firefox. A nil error does not say that
-// the user sees it, so show the number in the window or its title too: the other
+// numbers: Windows for now, and Firefox. A nil error does not say that the user
+// sees it, so show the number in the window or its title too: the other
 // browsers show it once the user installed the page as an app, and do not say
 // whether they did, and on Linux nobody answers. KDE's task bar and docks such as
 // Ubuntu's show it there, for an app with a desktop entry named after [AppID];
-// GNOME's own dash and most bars do not. Large numbers are shortened (99+). In a
-// browser it stays when the app ends, on Linux it goes with it. Tests read it with
-// telatest's App.Badge.
+// GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock,
+// unless the user turned the badges of the app off. Large numbers are shortened
+// (99+). In a browser it stays when the app ends, on Linux and macOS it goes with
+// it. Tests read it with telatest's App.Badge.
 func SetBadge(n int) error {
 	if n < 0 {
 		panic(fmt.Sprintf("desktop.SetBadge(%d): the number is not negative; 0 takes it away", n))
