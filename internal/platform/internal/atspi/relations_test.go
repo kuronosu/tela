@@ -3,12 +3,14 @@
 package atspi
 
 import (
+	"math/rand/v2"
 	"slices"
 	"testing"
 
 	"github.com/godbus/dbus/v5"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // formTree is a field with a label (a container that is not exposed, so
@@ -102,4 +104,107 @@ func TestBridgeRelations(t *testing.T) {
 	if got := changed(platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{button}}); len(got) != 0 {
 		t.Errorf("a name: changes of %v", got)
 	}
+}
+
+// TestChangesMatchFull: through random updates and selections, the nodes
+// whose relations and selected text the bridge reports as changed are those
+// where a comparison of every node finds a change.
+func TestChangesMatchFull(t *testing.T) {
+	relChanges, selChanges := 0, 0
+	for seed := range uint64(20) {
+		s := platformtest.NewAccessScript(seed)
+		r := rand.New(rand.NewPCG(seed, 5))
+		u := s.First()
+		tree, _, err := (*platform.AccessTree)(nil).Apply(&u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := buildView(tree)
+		var sel platform.AccessTextRange
+		for step := range 300 {
+			u := s.Next()
+			var texts []platform.AccessID
+			tree.Walk(func(n *platform.AccessNode, _ int) bool {
+				if n.Kind == platform.AccessText {
+					texts = append(texts, n.ID)
+				}
+				return true
+			})
+			pos := func() platform.AccessTextPosition {
+				return platform.AccessTextPosition{Node: texts[r.IntN(len(texts))], Offset: r.IntN(8)}
+			}
+			switch k := r.IntN(6); {
+			case k == 0:
+				sel = platform.AccessTextRange{}
+			case k == 1 && len(texts) > 0:
+				sel = platform.AccessTextRange{Anchor: pos(), Focus: pos()}
+			case k <= 3 && sel.Focus.Node != 0 && len(texts) > 0:
+				sel.Focus = pos()
+			}
+			u.Selection = sel
+			next, removed, err := tree.Apply(&u)
+			if err != nil {
+				t.Fatalf("seed %d step %d: %v", seed, step, err)
+			}
+			ids := make([]platform.AccessID, len(u.Nodes))
+			for i := range u.Nodes {
+				ids[i] = u.Nodes[i].ID
+			}
+			got, ch := updateView(v, next, ids, removed)
+			var rels, sels []platform.AccessID
+			got.nodes.Range(func(k uint64, x *vnode) bool {
+				o := v.get(platform.AccessID(k))
+				if o == nil {
+					return true
+				}
+				if !equalRelations(v.relationsOf(o), got.relationsOf(x)) {
+					rels = append(rels, x.n.ID)
+				}
+				if o.hasText && x.hasText {
+					os, oe, _ := v.selectedRange(o)
+					if s, e, _ := got.selectedRange(x); s != os || e != oe {
+						sels = append(sels, x.n.ID)
+					}
+				}
+				return true
+			})
+			relChanges, selChanges = relChanges+len(rels), selChanges+len(sels)
+			gotRels, gotSels := got.relationsChanged(v, ch), got.selectionChanged(v, ch)
+			for _, l := range [][]platform.AccessID{rels, sels, gotRels, gotSels} {
+				slices.Sort(l)
+			}
+			if !slices.Equal(gotRels, rels) {
+				t.Fatalf("seed %d step %d: relations changed at %v, full %v", seed, step, gotRels, rels)
+			}
+			if !slices.Equal(gotSels, sels) {
+				t.Fatalf("seed %d step %d: selected text changed at %v, full %v", seed, step, gotSels, sels)
+			}
+			// Each relation has its reverse on the other end.
+			reverse := map[uint32]uint32{relationLabelledBy: relationLabelFor, relationControllerFor: relationControlledBy,
+				relationDescribedBy: relationDescriptionFor, relationErrorMessage: relationErrorFor}
+			for k, v := range reverse {
+				reverse[v] = k
+			}
+			got.nodes.Range(func(k uint64, x *vnode) bool {
+				for _, r := range got.relationsOf(x) {
+					for _, id := range r.ids {
+						back := got.relationsOf(got.get(id))
+						i := slices.IndexFunc(back, func(b relatives) bool { return b.kind == reverse[r.kind] })
+						if i < 0 || !slices.Contains(back[i].ids, x.n.ID) {
+							t.Fatalf("seed %d step %d: node %d names %d (%d) but not back: %v", seed, step, k, id, r.kind, back)
+						}
+					}
+				}
+				return true
+			})
+			tree, v = next, got
+		}
+	}
+	if relChanges == 0 || selChanges == 0 {
+		t.Errorf("the updates changed %d relations and %d selections", relChanges, selChanges)
+	}
+}
+
+func equalRelations(a, b []relatives) bool {
+	return slices.EqualFunc(a, b, func(a, b relatives) bool { return a.kind == b.kind && slices.Equal(a.ids, b.ids) })
 }

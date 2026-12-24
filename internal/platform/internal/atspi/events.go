@@ -32,7 +32,8 @@ import (
 //     smallest replaced span), object:text-caret-moved and
 //     object:text-selection-changed for a field's caret and selection;
 //   - object:attributes-changed for the nodes whose relations changed
-//     (relations.go);
+//     (relations.go), and object:text-selection-changed for the texts
+//     whose part of the static text selection did;
 //   - object:active-descendant-changed when aria-activedescendant moves;
 //   - object:bounds-changed, only when an AT registered for it (it would
 //     follow every scroll);
@@ -151,6 +152,11 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, ch viewChanges, full 
 			// Without a name: all of them. libatspi reads the data as a
 			// string.
 			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "AttributesChanged", "", 0, 0, dbus.MakeVariant(""))
+		}
+	}
+	if b.wk.listeners.wants("object:textselectionchanged") {
+		for _, id := range nv.selectionChanged(ov, ch) {
+			b.emit(w.objectPath(nv.get(id)), eventObjectIface, "TextSelectionChanged", "", 0, 0, noData)
 		}
 	}
 	b.focusEvents(w, old, cur)

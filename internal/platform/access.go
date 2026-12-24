@@ -173,7 +173,7 @@ const (
 	// field to AccessActionEvent.Selection.
 	AccessActionSetSelection
 	// AccessActionShowMenu opens the context menu of the node, as the
-	// ContextMenu key does (AXShowMenu, AT-SPI's "showmenu").
+	// ContextMenu key does (AXShowMenu, AT-SPI's "show-context-menu").
 	AccessActionShowMenu
 	// AccessActionSetNumber sets a range widget (slider, spinbutton,
 	// scrollbar, the separator of a splitter) to
