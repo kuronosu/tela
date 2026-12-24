@@ -678,6 +678,9 @@
 //     hidden window (mediasession_windows.go, ADR-340), whose buttons and
 //     positions come on WinRT's threads and reach the UI thread through a
 //     private message.
+//   - What browsers have too (ADR-375), of which an app that asks for none
+//     has no code: the screen kept on, by a power request
+//     (awake_windows.go).
 //
 // # Accessibility
 //

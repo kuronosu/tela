@@ -90,6 +90,10 @@ type desktopState struct {
 	mediaRequests func()
 	mediaEnd      func()
 	mediaErr      error // why there can be none
+
+	// What browsers have too (ADR-375), each nil until it is asked for, so
+	// that the linker leaves out what an app does not use.
+	awakeEnd func() // ends KeepAwake (awake_windows.go)
 }
 
 // postedMessage is a message to post later.
@@ -366,6 +370,9 @@ func (b *Backend) desktopShutdown() {
 	b.printShutdown()
 	if d.mediaEnd != nil {
 		d.mediaEnd()
+	}
+	if d.awakeEnd != nil {
+		d.awakeEnd()
 	}
 	b.stopToastActivator()
 	b.toastShutdown()
