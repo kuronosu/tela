@@ -147,6 +147,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
+	"github.com/kuronosu/tela/form"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
@@ -166,6 +167,7 @@ var (
 	_ time.Duration
 	_ tela.Node
 	_ aria.Date
+	_ form.Errors
 	_ = Div
 	_ = i18n.UseLocale
 	_ kit.Button
@@ -213,6 +215,7 @@ var uses = map[string]string{
 	"github.com/kuronosu/tela/h":        "_ = Div",
 	"github.com/kuronosu/tela/kit":      "_ kit.Button",
 	"github.com/kuronosu/tela/aria":     "_ aria.Date",
+	"github.com/kuronosu/tela/form":     "_ form.Errors",
 	"github.com/kuronosu/tela/i18n":     "_ = i18n.UseLocale",
 	"github.com/kuronosu/tela/telatest": "_ *telatest.App",
 	localLucidePath:                     "_ = lucide.Check",

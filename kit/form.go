@@ -280,7 +280,7 @@ func (n formEntry[T]) name() string {
 }
 
 // Refuse shows what a server said of the values, each message at its field until
-// the user edits it. It returns what there is still to say: nil for a nil error
+// the user edits it or sends the form again. It returns what there is still to say: nil for a nil error
 // and for one whose messages were all shown, otherwise err.
 //
 // The error, or one that it wraps, has the messages by the name of the field in
@@ -294,6 +294,9 @@ func (f *Form[T]) Refuse(err error) error {
 	rest := len(said)
 	f.change(func() {
 		for k, entry := range f.fields {
+			if !*entry.asked {
+				continue // it would show nowhere
+			}
 			for name, message := range said {
 				if strings.EqualFold(name, entry.name()) && message != "" {
 					s := f.states[k]

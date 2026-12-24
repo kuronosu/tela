@@ -275,6 +275,20 @@ func TestFormWarnsOfAnErrorNobodyShows(t *testing.T) {
 	}
 }
 
+// A message for a field that shows no error is still to be told.
+func TestFormRefuseUnseen(t *testing.T) {
+	t.Parallel()
+	var f *kit.Form[signUp]
+	telatest.MountFunc(t, func() tela.Node {
+		f = kit.UseForm(signUp{}, nil)
+		return h.Form(f.OnSubmit(func(signUp) {}),
+			kit.Input{AriaLabel: "Email", Bind: f.Field(func(a *signUp) *string { return &a.Email })})
+	}, telatest.Theme(kit.Theme()))
+	if err := f.Refuse(refusal{"email": "taken"}); err == nil {
+		t.Error("Refuse said that a message shows, and nothing shows it")
+	}
+}
+
 func TestFormFieldIsTheSame(t *testing.T) {
 	t.Parallel()
 	s := openSignUp(t)

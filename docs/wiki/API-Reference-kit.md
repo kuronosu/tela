@@ -2711,7 +2711,7 @@ Form(f.OnSubmit(func(a Account) {
 func (f *Form[T]) Refuse(err error) error
 ```
 
-Refuse shows what a server said of the values, each message at its field until the user edits it. It returns what there is still to say: nil for a nil error and for one whose messages were all shown, otherwise err.
+Refuse shows what a server said of the values, each message at its field until the user edits it or sends the form again. It returns what there is still to say: nil for a nil error and for one whose messages were all shown, otherwise err.
 
 The error, or one that it wraps, has the messages by the name of the field in the JSON, in letters of any case: a \*web.Error does, in its Fields.
 
