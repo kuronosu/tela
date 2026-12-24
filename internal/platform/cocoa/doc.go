@@ -413,6 +413,8 @@
 //     MPRemoteCommandCenter (mediasession_darwin.go, ADR-340).
 //   - The screen kept on: a power assertion of IOKit (awake_darwin.go,
 //     ADR-375).
+//   - The network: SystemConfiguration's reachability of 0.0.0.0
+//     (network_darwin.go, ADR-375).
 //
 // # Shortcuts, single instance and launches
 //

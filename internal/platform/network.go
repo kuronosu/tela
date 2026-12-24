@@ -5,9 +5,9 @@ package platform
 // is one, and learns otherwise when a request fails.
 //
 // The web backend has navigator.onLine, and Linux the portal's NetworkMonitor
-// (GetAvailable, changed), else NetworkManager's State (ADR-375). Windows has
-// INetworkListManager (IsConnected, and its events) and macOS an NWPathMonitor or
-// SCNetworkReachability.
+// (GetAvailable, changed), else NetworkManager's State, and macOS
+// SCNetworkReachability of 0.0.0.0 (ADR-375). Windows has INetworkListManager
+// (IsConnected, and its events).
 type NetworkDesktop interface {
 	// Online reports whether there is a network, which may not reach the
 	// internet, nor the app's server. It does not wait for a system that is

@@ -68,7 +68,9 @@ type desktopState struct {
 	// What the app holds of the system (ADR-375) ends with these: nil without
 	// it, and no calls, so that an app that never asks for one does not link
 	// it.
-	awakeEnd func() // awake_darwin.go
+	awakeEnd   func()        // awake_darwin.go
+	networkEnd func()        // network_darwin.go
+	network    *networkWatch // nil until it is first asked for
 }
 
 // dsel holds the selectors of the desktop services.
@@ -191,7 +193,7 @@ func (b *Backend) stopDesktop() {
 	if b.desk.mediaEnd != nil {
 		b.desk.mediaEnd()
 	}
-	for _, end := range [...]func(){b.desk.awakeEnd} {
+	for _, end := range [...]func(){b.desk.awakeEnd, b.desk.networkEnd} {
 		if end != nil {
 			end()
 		}
