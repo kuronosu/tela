@@ -218,6 +218,29 @@ type IMESessionEvent struct {
 	Active bool
 }
 
+// TextFieldHandler is an optional interface of a [Handler]: what the
+// keyboards of phones ask of the focused text field beyond the IMEEvents
+// (ADR-382). They move the selection themselves (a finger that slides on the
+// space bar, a word chosen for another spelling) and ask where the text is.
+// The backend calls it on the UI thread, outside HandleEvent, with nothing
+// queued for the field.
+//
+// Offsets are bytes of the field's text as it is shown: during a composition,
+// SurroundingText.Text with the preedit at the caret.
+type TextFieldHandler interface {
+	// SelectText selects the text from anchor to cursor, where the caret
+	// goes. Offsets that no caret can have are moved to the ones before. It
+	// does nothing without a field, or during a composition.
+	SelectText(w Window, anchor, cursor int)
+	// TextRect returns the rectangle, in the window, of the first line of the
+	// text from start to end, or of the caret at start when they are equal.
+	// ok is false without a field, for a password and before the layout.
+	TextRect(w Window, start, end int) (r Rect, ok bool)
+	// TextAt returns the offset a caret put at p, a point of the window,
+	// would have. ok is as in TextRect.
+	TextAt(w Window, p Point) (offset int, ok bool)
+}
+
 func (IMEEvent) isEvent()        {}
 func (IMESessionEvent) isEvent() {}
 
