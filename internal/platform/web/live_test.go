@@ -586,6 +586,28 @@ func TestLiveSize(t *testing.T) {
 	}
 }
 
+// TestLiveRatio moves the browser's window between monitors of other scales.
+// The protocol's emulation of a ratio does not do: Chromium tells the page of
+// it only with a new size.
+func TestLiveRatio(t *testing.T) {
+	a := launchApp(t, chromium.Options{Width: 800, Height: 600, Flags: []string{"--screen-info={1600x1200}{3600x3200 devicePixelRatio=2}"}}, "/")
+	a.Call("Emulation.clearDeviceMetricsOverride", nil, nil)
+	var win struct{ WindowID int }
+	a.Call("Browser.getWindowForTarget", nil, &win)
+	// First the window keeps its device pixels, then the page's CSS pixels.
+	for _, grow := range []int{1, 2} {
+		for _, c := range []struct{ scale, left int }{{2, 1700}, {1, 10}} {
+			bounds := map[string]any{"left": c.left, "top": 10}
+			if grow > 1 {
+				bounds["width"], bounds["height"] = 800*c.scale, 700*c.scale
+			}
+			a.Call("Browser.setWindowBounds", map[string]any{"windowId": win.WindowID, "bounds": bounds}, nil)
+			a.expect(`(() => { const c = document.querySelector("#tela-root canvas"); return [devicePixelRatio, c.width / innerWidth, c.height / innerHeight, parseFloat(c.style.width) / innerWidth].join(" ") })()`,
+				fmt.Sprintf("%d %d %d 1", c.scale, c.scale, c.scale))
+		}
+	}
+}
+
 func TestLiveTouch(t *testing.T) {
 	a := launchApp(t, chromium.Options{Width: 800, Height: 700, Scale: 2, Mobile: true}, "/")
 	x, y := a.at("rows")
