@@ -1408,7 +1408,7 @@
 // replaced it, so a caller there needs three buffers where two do on
 // Wayland. Frames are paced by the backend's timer as before.
 // Win32 presents GPU frames through a swapchain on the window instead
-// (next section), and Cocoa will through a CAMetalLayer. Headless and
+// (next section), iOS on a layer (the one after it), as Cocoa will. Headless and
 // remote windows do not implement the interface: their frames are read
 // by tests and sent over a socket.
 //
@@ -1464,6 +1464,30 @@
 //     also registers a closer ([Win32SurfacePresenter.SetSurfaceCloser]):
 //     the window calls it once, on the UI thread, right before its HWND is
 //     destroyed, and the caller destroys its swapchain and surface there.
+//
+// # Presenting on a layer
+//
+// On iOS a GPU renderer presents on a CAMetalLayer of the window (ADR-382).
+// The window implements LayerPresenter, which exists in builds for iOS only:
+// TakeLayer makes the layer, over what Present drew and in its place, and
+// hands it out as an address; this package never sees Metal. The capability
+// is optional, and Present always works.
+//
+//   - Presenting. The caller presents a whole frame of the window's size,
+//     since a drawable keeps nothing of the one before, then calls
+//     LayerPresented, all inside the call that delivered the frame: the
+//     layer is added, moved and resized in the transaction of Core Animation
+//     that is open then, and a frame that shows with that transaction is
+//     never beside its place. Frames are paced by the backend as before (the
+//     display link), and the caller waits for no drawable.
+//   - The background. iOS lets no program use the GPU there. Suspend(true)
+//     runs before the window's frames pause, and what the caller gave the GPU
+//     must be done when it returns; Suspend(false) runs when the app comes
+//     back, and the window then asks for a frame (LayerLacks), changed or not.
+//   - Alternating. A Present takes the layer away in the transaction that
+//     shows its pixels, and calls Gone; it must be given the whole frame.
+//     Presenting on a layer after it takes a new one.
+//   - Closing. The window calls Gone when it closes.
 //
 // # History
 //

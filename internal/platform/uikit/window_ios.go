@@ -22,6 +22,7 @@ type Window struct {
 	visible bool
 	focused bool
 	text    *platform.TextInputState
+	metal   metalLayer // layer_ios.go
 }
 
 var _ platform.Window = (*Window)(nil)
@@ -38,7 +39,7 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 		return nil
 	}
 	platform.CheckFramebuffer(fb, w.Metrics())
-	if len(platform.ClipDamage(damage, fb.Rect, w.NeedsFull())) == 0 {
+	if len(platform.ClipDamage(damage, fb.Rect, w.NeedsFull())) == 0 && w.metal.id == 0 {
 		return nil
 	}
 	const noneSkipLast = 5 // CGImageAlphaInfo: RGBX, bytes in that order
@@ -56,6 +57,7 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 	}
 	w.b.layer.Send(selSetContents, objc.ID(img))
 	cgImageRelease(img)
+	w.dropLayer()
 	w.ClearNeedsFull()
 	return nil
 }
@@ -97,6 +99,7 @@ func (w *Window) ResetTextInput() {}
 // Close: see platform.Window.
 func (w *Window) Close() {
 	if !w.Closed() {
+		w.dropLayer()
 		w.b.loop.Remove(w)
 	}
 }

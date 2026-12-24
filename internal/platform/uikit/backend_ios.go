@@ -282,6 +282,9 @@ func (b *Backend) layout() {
 	}
 	send(b.view, "setFrame:", f)
 	send(b.layer, "setContentsScale:", scale)
+	if w := b.open(); w != nil {
+		w.placeLayer()
+	}
 	size := image.Pt(int(math.Round(f.W*scale)), int(math.Round(f.H*scale)))
 	if m := (platform.Metrics{Size: platform.LogicalSize(size, scale), Scale: scale}); m != b.metrics {
 		b.metrics = m
@@ -307,6 +310,7 @@ func (b *Backend) setShown(shown bool) {
 		b.calm = reduceMotion()
 	}
 	if w := b.open(); w != nil && b.metrics.Scale != 0 {
+		w.suspendLayer(!shown)
 		w.updateState()
 	}
 	b.pump()
