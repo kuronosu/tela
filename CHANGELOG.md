@@ -20,8 +20,18 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 (ADR-305). internal/lint's tests fail on an entry without one.
 -->
 
+## [0.14.17] - 2026-12-24
+
 ### Added
 
+- Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
+- Web apps (ADR-350): `tela build -web` (or `GOOS=js GOARCH=wasm`) writes a folder for any static host, at any path of it: the page with a small loader, the program under a name with its hash, its brotli and gzip copies, a manifest and icons, from `App.Title`, `Description`, `RootClass` and `icon.svg`; it prints what a visitor downloads, and `-size` lists the largest packages. `tela run -web` serves the app on this machine, and `tela dev -web` reloads the page on every save with the state of the app kept, and shows build errors and crashes over it. `tela new`'s `.gitignore` leaves the folder out.
+- Web pages without a program (ADR-352): `tela build -web` renders the package's `var App` to HTML and CSS, one page for each path of its `router.Routes`. A site whose pages need no program is only those pages, about 5 kB each; for any other app they are what a visitor and a search engine see until the program has started, and the build names what needs it. `-static` leaves the program out, `-static=false` always adds it. `telatest.SiteJSON` returns the pages.
+- Files in a browser (ADR-353): `os`, `desktop.Setting`, `desktop.Store`, `desktop.Logger` and crash reports work in a web app and last after a reload. File dialogs, dropped files and "save as" give paths that `os` reads and writes; a file saved where the browser cannot write is downloaded. A page has no safe place for secrets, so `desktop.SetSecret` answers `ErrUnsupported`.
+- Text in a browser without fonts in the program (ADR-353): `tela build -web` puts Tela's fonts beside the program and the page fetches each when text first needs it: a small file for the languages of western Europe, and the whole font for other characters. `tela.FontURL` names font files to fetch, for other scripts or an app's own look.
+- Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
+- Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
+- What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
 - `tela dev` gives the app the arguments that follow the package, and those after `--`: `tela dev ./cmd/notes a.txt -- -v`, as `tela run` does.
 - `web.Socket[Req, In, Out]` (ADR-357), a function that talks both ways for as long as it runs, over a WebSocket: the server's `Handle` and the client's `Call` each get a `web.Conn` with `Send` and `Receive`, and the socket closes when either returns. For what a client says many times a second (cursors, a game), where a stream and mutations are as many a second as the network has round trips. It works in process, from a browser and from a desktop client, with the middleware, sessions, origin rules, fakes and `web.Reconnect` of the other functions; behind nginx it needs the `Upgrade` lines of the wiki.
 - A touchpad's pinch reaches the app on every platform as browsers have it: `OnWheel` with `Ctrl` true and a small `DeltaY`, where `math.Exp(-DeltaY/100)` is the scale. In a browser Ctrl and the wheel get to the app too, and the page zooms unless the handler calls `PreventDefault` (ADR-358).
@@ -55,51 +65,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `desktop.Share`, the system's share sheet; `desktop.UseKeepAwake`, which keeps the screen on, as a playing video now does; `desktop.SetBadge`, a number on the icon of an installed app. In browsers; elsewhere they return `ErrUnsupported` (ADR-370).
 - `desktop.UseOnline`: whether there is a network, in browsers. `web.UseQuery` asks again for old or failed answers when it returns.
 - In a browser, the app's files are kept when the disk is full, if the browser agrees (ADR-370).
-
-### Changed
-
 - In a browser, large images are decoded by the browser, so that the app goes on meanwhile: they show a moment after the rest, with their room already there (ADR-374).
-- The first frame of a long list takes about 40% less time: repeated texts are shaped once, plain ASCII text takes a shorter path, and layout no longer measures sizes that nothing reads.
-
-### Fixed
-
-- The gallery of `kit` changes language on every page: choosing Español or العربية translates the header, the sidebar, the titles, notes and stages of all pages, and Arabic reads right to left; only some stages did (`examples/kit`).
-- A letter that an open menu, a list or a select searches for reaches the elements around it with `DefaultPrevented`, so that an app with keys of one letter can leave it alone.
-- `tela dev -web`: what an app asks its server before the first build is done waits for it, instead of getting a 404.
-- An app in a browser that throws any error out of its program (a full stack, not only a trap) stops with the message "stopped working", and `tela dev -web` prints the error. It went on half way through a function, and failed later in Go's runtime (`mcall called on m->g0 stack`).
-- `web.Stream`: a stream ends when its page is left in a browser, which may keep the page for the back button, so that the server's handler does not go on for someone who is gone. `web.Reconnect` opens it again when the page is back.
-- `Texture.Device` in a browser says the name of the GPU that draws the page; it said nothing, as when the CPU draws.
-- In a browser, frames that take longer than the time between two of the screen no longer run several in a row that nobody sees: each waits until the page showed the last one.
-- A canvas that draws more than about a thousand different texts no longer shapes them all again on every draw.
-- The first GPU frame of a long dashed line or curve no longer takes hundreds of milliseconds.
-- `web`: an address under a `files/*` route is no longer a 404 beside a `*` route, or because it looks like a file.
-- `web`: after a reload, what a mutation changed no longer comes from the browser's cache of before.
-- Pages of a server and of a static site have the fonts of `tela.FontURL`.
-- A page of a server or of a static site stays scrolled where it was when its program starts.
-- In a browser, a file written right before the page is reloaded, closed or killed is kept.
-- In a browser, tabs of one app no longer put back old versions of each other's files: the last to write a file has it.
-- The buttons of `kit.TitleBar` and `kit.WindowControls` are named in the app's language.
-- Layout as browsers do it: auto margins on a box that overflows its container, the width of a box with an aspect ratio when it is absolutely positioned or has wide padding, the content of a `Button` centered in its height, `justify-self` and `justify-items` on the children of a block, and an SVG with only a `viewBox`, which fills the width there is.
-- In a browser, a file that the user opened or dropped keeps its contents when the app renames it into a folder of its own.
-- `i18n.Formatter.Label`, and so what `aria` and `kit` say, follows a source set with `tela.SetLabelSource`.
-- `UseInterval` and the app's other timers no longer stop while a window is minimized, suspended or hidden just after its scrollbars showed.
-- `content-center` and `content-end` place the text of a `Textarea` by its own height, and leave that of an `Input` where a browser does.
-- A `Restart` of package `update` in a browser returns `errors.ErrUnsupported`; the package did not build there.
-- `audio.Record` returns when its context is done while the user is still asked for the microphone: it writes nothing, and a permission given later does not turn the microphone on.
-- In a browser, an app that writes a large file in a hidden tab no longer slows the browser down, and files are kept after the browser closed its database or was full once.
-
-## [0.14.17] - 2026-12-23
-
-### Added
-
-- Package `web`, one app with a client and a server (ADR-351): functions declared once (`web.Query`, `web.Mutation`, `web.Stream`) that run in process in a desktop app or a test, and over HTTP from a browser or, with `web.SetServer`, from a desktop client; the hooks `web.UseQuery` and `web.UseMutation` (shared answers, `StaleTime`, `Invalidates`, `Optimistic`); `web.Handler` and `web.ListenAndServe` for the functions and the built site, with cross-origin protection, limits, a Content-Security-Policy and compressed files; `web.Sessions` in an encrypted cookie; `web.Fetch`; `web.WithFakes` for tests. See the recipe `docs/llms/web.md`.
-- Web apps (ADR-350): `tela build -web` (or `GOOS=js GOARCH=wasm`) writes a folder for any static host, at any path of it: the page with a small loader, the program under a name with its hash, its brotli and gzip copies, a manifest and icons, from `App.Title`, `Description`, `RootClass` and `icon.svg`; it prints what a visitor downloads, and `-size` lists the largest packages. `tela run -web` serves the app on this machine, and `tela dev -web` reloads the page on every save with the state of the app kept, and shows build errors and crashes over it. `tela new`'s `.gitignore` leaves the folder out.
-- Web pages without a program (ADR-352): `tela build -web` renders the package's `var App` to HTML and CSS, one page for each path of its `router.Routes`. A site whose pages need no program is only those pages, about 5 kB each; for any other app they are what a visitor and a search engine see until the program has started, and the build names what needs it. `-static` leaves the program out, `-static=false` always adds it. `telatest.SiteJSON` returns the pages.
-- Files in a browser (ADR-353): `os`, `desktop.Setting`, `desktop.Store`, `desktop.Logger` and crash reports work in a web app and last after a reload. File dialogs, dropped files and "save as" give paths that `os` reads and writes; a file saved where the browser cannot write is downloaded. A page has no safe place for secrets, so `desktop.SetSecret` answers `ErrUnsupported`.
-- Text in a browser without fonts in the program (ADR-353): `tela build -web` puts Tela's fonts beside the program and the page fetches each when text first needs it: a small file for the languages of western Europe, and the whole font for other characters. `tela.FontURL` names font files to fetch, for other scripts or an app's own look.
-- Apps with a server in one package (ADR-355): `func main() { web.Main(App) }` runs the app in a browser, its server in the program that `tela build -web` writes (one static file for `linux/amd64` or `-server os/arch`, with the site in it), and a window otherwise. `tela dev -web` and `tela run -web` run both sides: a change restarts the server while requests wait, sessions go on, and errors of either side show over the page. `web.Configure` sets the server's options, `web.Handle` adds a handler of your own, and `tela new -template web` starts such an app.
-- Pages made on the server (ADR-355): `web.Pages(app)`, which `web.Main` uses, renders the address of each request to HTML with the answers of its `web.UseQuery` calls. The program starts with those answers, without a loading state or a second request, and a page that needs no program comes without one. `web.Head` gives a screen its title (the window's too), description, preview, canonical address, status and `MaxAge`; `router.Navigate` is a redirect there and a move in a running app; addresses that the app does not have are a 404. `telatest.OpenPage` tests a page, and starts the app in it.
-- What a visitor does before the program of a page has started is not lost: the text typed in its fields, the focus and the last button pressed are given to the app.
 
 ### Changed
 
@@ -109,6 +75,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Text that ends in a newline (`whitespace-pre`, `pre-wrap`, `pre-line`) has no empty line at its end, as in a browser; a `Textarea` keeps it.
 - Web apps are drawn by the GPU, through WebGPU, in the browsers and on the machines that have it, without a build tag (ADR-354): the same frames as the CPU rasterizer's, which draws everywhere else, while the device opens and after one is lost. A page chooses with `telaOptions = { renderer: "cpu" }`. A site whose own server sends a Content-Security-Policy adds the hash of the renderer's script, which the browser's console names, to `script-src`; `web.Handler` has it already.
 - The CPU rasterizer draws faster on every system, with the same pixels: rounded clips and shadows cost their edges and not their area, and gradients, blurs, layers and scaled images have tighter loops. In a browser it uses WebAssembly's vector instructions too (ADR-356): `tela build`, `run` and `dev` with `-web` turn them on with Go 1.27, and the page then needs Chrome 91, Firefox 89 or Safari 16.4; `GOEXPERIMENT=nosimd` leaves them out.
+- The first frame of a long list takes about 40% less time: repeated texts are shaped once, plain ASCII text takes a shorter path, and layout no longer measures sizes that nothing reads.
 
 ### Fixed
 
@@ -123,6 +90,16 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An image shown smaller than its natural size no longer makes the box around it scroll by its natural size, and the row of a grid is no higher than the images in it.
 - Web apps: when the focused element is removed or moved, such as a card that moves to another column, the keyboard stays with the app: it was lost until the next click.
 - `tela new -template web`: `GOOS=js go vet` passes in the new project.
+- The gallery of `kit` changes language on every page: choosing Español or العربية translates the header, the sidebar, the titles, notes and stages of all pages, and Arabic reads right to left; only some stages did (`examples/kit`).
+- A letter that an open menu, a list or a select searches for reaches the elements around it with `DefaultPrevented`, so that an app with keys of one letter can leave it alone.
+- A canvas that draws more than about a thousand different texts no longer shapes them all again on every draw.
+- The first GPU frame of a long dashed line or curve no longer takes hundreds of milliseconds.
+- The buttons of `kit.TitleBar` and `kit.WindowControls` are named in the app's language.
+- Layout as browsers do it: auto margins on a box that overflows its container, the width of a box with an aspect ratio when it is absolutely positioned or has wide padding, the content of a `Button` centered in its height, `justify-self` and `justify-items` on the children of a block, and an SVG with only a `viewBox`, which fills the width there is.
+- `i18n.Formatter.Label`, and so what `aria` and `kit` say, follows a source set with `tela.SetLabelSource`.
+- `UseInterval` and the app's other timers no longer stop while a window is minimized, suspended or hidden just after its scrollbars showed.
+- `content-center` and `content-end` place the text of a `Textarea` by its own height, and leave that of an `Input` where a browser does.
+- `audio.Record` returns when its context is done while the user is still asked for the microphone: it writes nothing, and a permission given later does not turn the microphone on.
 
 ## [0.14.16] - 2026-12-22
 
