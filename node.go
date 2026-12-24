@@ -123,7 +123,7 @@ func WithKey[K comparable](c Node, k K) Node { return core.WithKey(c, k) }
 // element or a struct component) is not a prop and cannot be merged into
 // one: dev mode panics, naming the argument, and otherwise it is ignored.
 //
-//	kit.Button{Children: Text("Save"), Props: tela.MergeProps(
+//	kit.Button{Text: "Save", Props: tela.MergeProps(
 //	    TestID("save"), OnMouseEnter(prefetch), AriaLabel("Save the draft"))}
 func MergeProps(props ...Child) Prop {
 	ps := make([]core.Prop, 0, len(props))

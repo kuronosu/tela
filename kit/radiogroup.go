@@ -236,7 +236,7 @@ func (g RadioGroup[K]) Build() tela.Node {
 			radio = append(radio, h.Span(cls(s.Indicator), h.Icon(iconCircle, cls(s.Icon))))
 		}
 		var text tela.Child
-		label := Label{For: grp.RadioID(it.Value), Children: h.Text(it.Label), Class: joinClass(s.Label, when(hasDesc, s.LabelWithDescription), g.LabelClass)}
+		label := Label{For: grp.RadioID(it.Value), Text: it.Label, Class: joinClass(s.Label, when(hasDesc, s.LabelWithDescription), g.LabelClass)}
 		if hasDesc {
 			text = h.Div(cls(s.Content), label, h.P(cls(s.Description, g.DescriptionClass), h.Text(it.Description)))
 		} else {

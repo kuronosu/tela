@@ -34,7 +34,7 @@ func (p ReportDialog) Build() tela.Node {
 				p.SetMode.Set("")
 			}
 		},
-		Title: Text(title), Description: Text(desc),
+		Title: title, Description: desc,
 		// The dialog mounts its content when it opens, so the form starts
 		// from the defaults each time.
 		Children: ReportForm{Mode: mode, Close: p.SetMode, Weekly: p.Weekly, SetWeekly: p.SetWeekly},
@@ -85,12 +85,12 @@ func (p ReportForm) Build() tela.Node {
 				AriaLabel: "Format", Class: "w-full", ItemClass: "flex-1", Indicator: segmentPill("format-pill")},
 		),
 		Div(Class("flex items-center justify-between"),
-			kit.Label{For: weeklyID, Children: Text("Send every Monday")},
+			kit.Label{For: weeklyID, Text: "Send every Monday"},
 			kit.Switch{ID: weeklyID, Checked: &weekly, OnCheckedChange: setWeekly.Set},
 		),
 		Div(Class(s.Dialog.Footer),
-			kit.Button{Type: "button", Variant: kit.Outline, OnClick: func() { p.Close.Set("") }, Children: Text("Cancel")},
-			kit.Button{Type: "submit", Children: Text(action)},
+			kit.Button{Type: "button", Variant: kit.Outline, OnClick: func() { p.Close.Set("") }, Text: "Cancel"},
+			kit.Button{Type: "submit", Text: action},
 		),
 	)
 }

@@ -50,7 +50,7 @@ func TestSavePanelAccessible(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		return Div(Class("flex flex-col gap-4 p-6"),
 			kit.Field{Label: "Email", Children: kit.Input{Type: "email"}},
-			kit.Button{Children: Text("Save")})
+			kit.Button{Text: "Save"})
 	}, telatest.Size(480, 240), telatest.Theme(kit.Theme()), telatest.Instrument())
 	app.ExpectAccessible()
 	app.Click(telatest.ByRole("button", "Save"), telatest.Modifiers("Shift"))

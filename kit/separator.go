@@ -75,12 +75,12 @@ func init() {
 //
 // A Caption puts a label in the middle of the line, as login forms do:
 //
-//	kit.Separator{Caption: h.Text("Or continue with")}
+//	kit.Separator{Caption: "Or continue with"}
 //
 // CaptionAlign moves the caption to the start or the end of the line, after
 // or before a short line, as a section heading does:
 //
-//	kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionStart}
+//	kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart}
 //
 // The caption is text for the page, so a captioned separator is not hidden
 // from assistive technologies, and has no separator role (a separator's
@@ -91,7 +91,10 @@ type Separator struct {
 	Orientation Orientation
 	// Caption is drawn in the middle of the line, between two lines that
 	// fill the rest of the width (or the height of a Vertical separator).
-	Caption tela.Component
+	Caption string
+	// CaptionContent is drawn in place of Caption, for one that is not plain
+	// text: an icon, a badge.
+	CaptionContent tela.Component
 	// CaptionAlign is CaptionCenter (the default), CaptionStart or CaptionEnd.
 	CaptionAlign CaptionAlign
 	// Semantic makes the separator part of the accessibility tree, with
@@ -111,7 +114,7 @@ type Separator struct {
 func (s Separator) Build() tela.Node {
 	r := &UseStyle().Separator
 	o := orientationOr(s.Orientation, Horizontal)
-	if s.Caption != nil {
+	if caption := textOr(s.CaptionContent, s.Caption); caption != nil {
 		line := func(short bool) tela.Child {
 			lines := r.Line
 			if short {
@@ -123,7 +126,7 @@ func (s Separator) Build() tela.Node {
 			panic("kit: Separator.CaptionAlign " + string(s.CaptionAlign) + " is not kit.CaptionCenter, kit.CaptionStart or kit.CaptionEnd")
 		}
 		return h.Div(cls(pick("Separator", "Orientation", r.Captioned, o), s.Class), s.Props,
-			line(s.CaptionAlign == CaptionStart), h.Div(cls(r.Caption, s.CaptionClass), s.Caption), line(s.CaptionAlign == CaptionEnd))
+			line(s.CaptionAlign == CaptionStart), h.Div(cls(r.Caption, s.CaptionClass), caption), line(s.CaptionAlign == CaptionEnd))
 	}
 	kids := []tela.Child{cls(r.Root, pick("Separator", "Orientation", r.Orientations, o), s.Class), s.Props}
 	if s.Semantic {

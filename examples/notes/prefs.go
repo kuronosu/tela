@@ -164,7 +164,7 @@ func (p Preferences) Build() tela.Node {
 	csd := tela.UseWindow().State().ClientSideDecorations
 
 	return Div(Class("flex h-screen flex-col"),
-		If(csd, kit.TitleBar{Variant: platform(p.Look), Title: Text("Preferences"), HideMinimize: true, HideMaximize: true}),
+		If(csd, kit.TitleBar{Variant: platform(p.Look), Title: "Preferences", HideMinimize: true, HideMaximize: true}),
 		Div(Class("flex min-h-0 flex-1"),
 			Div(Class("flex w-40 shrink-0 flex-col gap-0.5 p-2 pt-4", glass(p.Look, "bg-sidebar", "bg-sidebar/60")), Role("navigation"), AriaLabel("Sections"),
 				Span(Class("px-2.5 pb-3 text-base font-semibold tracking-tight"), Text("Preferences")),

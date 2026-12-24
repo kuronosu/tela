@@ -46,10 +46,10 @@ func start() tela.Node {
 	}
 	return page("Whiteboard", "A board to draw and write on with others, at the same time. Everyone who has its link can use it.",
 		web.Head{Title: "Whiteboard"},
-		If(add.Err != nil, kit.Alert{Variant: kit.Destructive, Title: Text(errorText(add.Err))}),
+		If(add.Err != nil, kit.Alert{Variant: kit.Destructive, Title: errorText(add.Err)}),
 		Div(Class("flex flex-wrap gap-3"),
-			kit.Button{Loading: add.IsPending, OnClick: open(false), Children: Text("New board")},
-			kit.Button{Variant: kit.Outline, Class: "bg-transparent dark:bg-transparent", Disabled: add.IsPending, OnClick: open(true), Children: Text("Open the sample")},
+			kit.Button{Loading: add.IsPending, OnClick: open(false), Text: "New board"},
+			kit.Button{Variant: kit.Outline, Class: "bg-transparent dark:bg-transparent", Disabled: add.IsPending, OnClick: open(true), Text: "Open the sample"},
 		),
 		hereOnly{Child: tela.C(latelyList)},
 	)
@@ -64,7 +64,7 @@ func latelyList() tela.Node {
 		H2(Class("text-sm font-semibold"), Text("Opened lately on this device")),
 		Div(Role("list"), Class("-mx-3 flex flex-col"), Map(lately, func(l opened) tela.Node {
 			return Div(Key(l.ID), Role("listitem"), Class("flex"),
-				router.Link{To: "/b/" + l.ID, Class: "min-w-0 grow truncate px-3 py-2.5 text-sm hover:bg-accent " + focus, Children: Text(l.Title)})
+				router.Link{To: "/b/" + l.ID, Class: "min-w-0 grow truncate px-3 py-2.5 text-sm hover:bg-accent " + focus, Text: l.Title})
 		})),
 	)
 }
@@ -74,7 +74,7 @@ func nowhere() tela.Node { return missing("Page not found", "There is nothing at
 func missing(title, text string) tela.Node {
 	return page(title, text,
 		web.Head{Title: title + " · Whiteboard", NoIndex: true},
-		Div(router.Link{To: "/", Class: linkClass, Children: Text("Go to the start")}),
+		Div(router.Link{To: "/", Class: linkClass, Text: "Go to the start"}),
 	)
 }
 
@@ -214,7 +214,7 @@ func (n nameCard) Build() tela.Node {
 			}),
 			kit.Field{Label: "Your name", Description: "The others on the board see it.", Error: wrong,
 				Children: kit.Input{Value: &typed, OnValueChange: setTyped.Set, AutoFocus: true}},
-			kit.Button{Type: "submit", Children: Text("Join")},
+			kit.Button{Type: "submit", Text: "Join"},
 		),
 	)
 }

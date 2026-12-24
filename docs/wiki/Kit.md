@@ -40,11 +40,11 @@ func Login() tela.Node {
 		kit.Card{
 			Class:       "w-full max-w-sm",
 			TitleLevel:  2,
-			Title:       Text("Login to your account"),
-			Description: Text("Enter your email below to login."),
+			Title:       "Login to your account",
+			Description: "Enter your email below to login.",
 			Children: kit.Field{Label: "Email",
 				Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}},
-			Footer: kit.Button{Class: "w-full", Children: Text("Login")},
+			Footer: kit.Button{Class: "w-full", Text: "Login"},
 		})
 }
 
@@ -69,8 +69,8 @@ every component:
 |---|---|
 | `Class` | Classes added to the root element after the component's own. Tela applies classes last-wins, so `Class: "w-full"` or `Class: "rounded-full"` overrides the look with no tailwind-merge. The `Class` of a part is named after it: `HeaderClass`, `FooterClass`, `ContentClass`. |
 | `Props` | A `tela.Child` with more props for the root element: `h.Key`, `h.TestID`, `h.AriaLabel`, `h.OnMouseEnter(...)`. It takes one value: for several, merge them with `tela.MergeProps(h.TestID("save"), h.OnMouseEnter(warm))`. |
-| `Children` | The content, a `tela.Component`. |
-| Slots | A component with several parts has a `tela.Component` field for each (`kit.Card` has `Title`, `Description`, `Action`, `Children` and `Footer`); `nil` leaves it out. A slot that is only text for assistive technologies (a `Field`'s `Label`, `Description` and `Error`) is a `string`. |
+| `Text`, `Children` | `Text` is the label of a `Button`, `Badge`, `Toggle`, `Label` or `Tooltip`, a string. `Children` (`Content` in a `Tooltip`) is the content as a `tela.Component`; in those it is drawn in place of `Text`, for a label that is more than text. |
+| Slots | A component with several parts has a `tela.Component` field for each (`kit.Card` has `Action`, `Children` and `Footer`); `nil` leaves it out. A slot that is nearly always text is a `string`, empty to leave it out (`Title`, `Description`, a `Field`'s `Label` and `Error`, a `Separator`'s `Caption`), with a second field for a component in its place: `TitleContent`, `DescriptionContent`, `CaptionContent`. |
 | Items | Components that choose take their options as a slice of structs, generic over the key: `kit.Tabs[K]{Tabs: []kit.Tab[K]{...}}`, `kit.Select[K]{Items: []kit.SelectItem[K]{...}}`, `kit.RadioGroup[K]`, `kit.ToggleGroup[K]`, and the menus' `[]kit.MenuItem[K]`. |
 | Behavior fields | Named after the HTML or React prop: `Disabled`, `OnClick`, `Type`, `Placeholder`, `Name`, `ID`, `ReadOnly`, `AutoFocus`, `MaxLength`, `Invalid`, `AriaLabel`. |
 | `Variant`, `Size` | Choose among the looks of the recipe: `kit.Outline`, `kit.Ghost`, `kit.Destructive`; `kit.Sm`, `kit.Lg`, `kit.Icon`. |
@@ -179,7 +179,7 @@ func App() tela.Node {
 ```
 
 ```go
-kit.Button{Variant: "glass", Children: Text("Share")} // defined by the recipe above
+kit.Button{Variant: "glass", Text: "Share"} // defined by the recipe above
 kit.Button{Variant: "glas"}                           // dev mode panics: did you mean "glass"?
 ```
 
@@ -199,7 +199,7 @@ variant, `[&_svg]:` classes sit on the icon slot, and a border with no color is
 change one component:
 
 ```go
-kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: Text("Billing")}
+kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: "Billing"}
 ```
 
 Plain classes apply last-wins and a class with a variant (`hover:`, `dark:`,
@@ -238,7 +238,7 @@ text with rich content (`Label` and `Description` still name and describe the
 control). A `RadioGroup` or `ToggleGroup` inside a `Field` is named by its label.
 
 ```go
-kit.Field{Label: "Password", LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Children: Text("Forgot password?")},
+kit.Field{Label: "Password", LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Text: "Forgot password?"},
 	Children: kit.Input{Type: "password"}}
 ```
 
@@ -289,16 +289,16 @@ with GitHub's extensions (tables, task lists, strikethrough, autolinks) in the
 theme's tokens.
 
 ```go
-kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: Text("Payment failed"), Description: Text("Your card was declined."),
-	Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: Text("Retry")}} // Action: a button at the top end corner
+kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed", Description: "Your card was declined.",
+	Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Retry"}} // Action: a button at the top end corner
 kit.Avatar{Fallback: "MT", Size: kit.Lg}
 kit.Avatar{Name: "Mei Tanaka", Color: kit.AvatarAuto} // "MT" on a color chosen by the name
 kit.AvatarGroup{Max: 3, Avatars: []kit.Avatar{{Name: "Mei Tanaka"}, {Name: "Ada Lovelace"}, {Name: "Alan Turing"}, {Name: "Grace Hopper"}}}
-kit.Badge{Variant: kit.Secondary, Icon: lucide.Check, Children: Text("Verified")}
-kit.Badge{Variant: kit.Success, Dot: true, Children: Text("Active")}
-kit.Separator{Caption: Text("Or continue with")}
-kit.Separator{Caption: Text("Yesterday"), CaptionAlign: kit.CaptionStart} // or CaptionEnd
-kit.Card{TitleLevel: 2, Title: Text("Notifications"), Description: Text("3 unread."), Children: list, Footer: markRead}
+kit.Badge{Variant: kit.Secondary, Icon: lucide.Check, Text: "Verified"}
+kit.Badge{Variant: kit.Success, Dot: true, Text: "Active"}
+kit.Separator{Caption: "Or continue with"}
+kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart} // or CaptionEnd
+kit.Card{TitleLevel: 2, Title: "Notifications", Description: "3 unread.", Children: list, Footer: markRead}
 kit.Separator{Orientation: kit.Vertical}
 kit.Skeleton{Class: "h-4 w-[250px]"}
 ```
@@ -325,7 +325,7 @@ stays pressed, `ToggleGroup` the segmented control and the toolbar, `Checkbox`,
 (one knob or several, vertical too) and `Progress`.
 
 ```go
-kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: lucide.Plus, OnClick: add, Children: Text("Add")}
+kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: lucide.Plus, OnClick: add, Text: "Add"}
 kit.Toggle{Variant: kit.Outline, Icon: lucide.Bold, AriaLabel: "Bold", Pressed: &bold, OnPressedChange: setBold.Set}
 kit.ToggleGroup[string]{AriaLabel: "View", DisallowEmptySelection: true, Value: &view, OnValueChange: setView.Set,
 	Items: []kit.ToggleGroupItem[string]{{Value: "list", Label: "List"}, {Value: "grid", Label: "Grid"}}}
@@ -378,12 +378,12 @@ hover or keyboard focus and describes its trigger. A dialog draws its close butt
 (an X in the corner) unless `HideClose` is set.
 
 ```go
-kit.Dialog{Trigger: kit.Button{Children: Text("Edit profile")}, Title: Text("Edit profile"),
-	Description: Text("Make changes here."), Children: form, Footer: save}
-kit.AlertDialog{Trigger: kit.Button{Variant: kit.Outline, Children: Text("Delete")}, Title: Text("Are you sure?"),
-	Description: Text("This cannot be undone."), Action: Text("Delete"), Destructive: true, OnAction: remove}
-kit.Popover{Trigger: kit.Button{Children: Text("Dimensions")}, Align: "start", Children: dimensions}
-kit.Tooltip{Trigger: kit.Button{Size: kit.Icon, Icon: lucide.Plus, AriaLabel: "Add"}, Content: Text("Add to library")}
+kit.Dialog{Trigger: kit.Button{Text: "Edit profile"}, Title: "Edit profile",
+	Description: "Make changes here.", Children: form, Footer: save}
+kit.AlertDialog{Trigger: kit.Button{Variant: kit.Outline, Text: "Delete"}, Title: "Are you sure?",
+	Description: "This cannot be undone.", Action: "Delete", Destructive: true, OnAction: remove}
+kit.Popover{Trigger: kit.Button{Text: "Dimensions"}, Align: "start", Children: dimensions}
+kit.Tooltip{Trigger: kit.Button{Size: kit.Icon, Icon: lucide.Plus, AriaLabel: "Add"}, Text: "Add to library"}
 ```
 
 The three menus take the same `[]kit.MenuItem[K]`: plain items (a label, an icon,
@@ -392,7 +392,7 @@ groups, labels, separators, groups and submenus (`Kind: kit.MenuSub`, with the
 submenu's `Items`).
 
 ```go
-kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Children: Text("Account")}, Align: "start",
+kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Text: "Account"}, Align: "start",
 	Items: []kit.MenuItem[string]{
 		{Kind: kit.MenuLabel, Label: "My account"},
 		{Key: "profile", Label: "Profile", Shortcut: "Shift+Cmd+P"},
@@ -447,7 +447,7 @@ controls (minimize, maximize or restore, close) are real buttons with
 func Notes() tela.Node {
 	return Div(Class("flex h-screen flex-col"),
 		kit.TitleBar{
-			Title:    Text("Notes"),
+			Title:    "Notes",
 			Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
 			Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 		},

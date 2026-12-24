@@ -91,7 +91,9 @@ type Toggle struct {
 	AriaLabel string
 	// Icon is drawn before the children.
 	Icon tela.Icon
-	// Children is the label.
+	// Text is the label. Children is drawn in its place, for a label that is
+	// not plain text.
+	Text     string
 	Children tela.Component
 	// Class is added after the recipe's classes.
 	Class string
@@ -133,6 +135,6 @@ func (t Toggle) Build() tela.Node {
 	if t.AriaLabel != "" {
 		kids = append(kids, h.AriaLabel(t.AriaLabel))
 	}
-	kids = append(kids, icon(t.Icon, s.Icon, s.IconVariants[t.Variant]), t.Children)
+	kids = append(kids, icon(t.Icon, s.Icon, s.IconVariants[t.Variant]), textOr(t.Children, t.Text))
 	return h.Button(kids...)
 }

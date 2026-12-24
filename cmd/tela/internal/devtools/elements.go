@@ -119,7 +119,7 @@ func (p ElementsPanel) Build() tela.Node {
 	return DetailsSplit{Width: p.Details, OnWidth: p.SetDetails, Pane: DetailsPane{V: v, M: m},
 		Main: Fragment(
 			Div(Class("flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card px-2"),
-				kit.Tooltip{Placement: "bottom", Content: Text("Pick an element in the app (Esc cancels)"), Trigger: kit.Button{
+				kit.Tooltip{Placement: "bottom", Text: "Pick an element in the app (Esc cancels)", Trigger: kit.Button{
 					Variant: pickVariant(v.Picking), Size: kit.IconSm, Icon: iconCrosshair, AriaLabel: "Pick an element",
 					Class: "size-7 " + pickClass(v.Picking), Props: AriaPressed(v.Picking), OnClick: m.TogglePick,
 				}},
@@ -129,9 +129,9 @@ func (p ElementsPanel) Build() tela.Node {
 					OnValueChange: func(s string) { setComps.Set(s == "components") }, Variant: kit.Outline, ItemClass: "h-7 px-2.5 text-xs",
 					Items: []kit.ToggleGroupItem[string]{{Value: "all", Label: "All"}, {Value: "components", Label: "Components"}}},
 				Div(Class("flex-1")),
-				kit.Tooltip{Placement: "bottom", Content: Text("Fold all"), Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: iconFoldAll,
+				kit.Tooltip{Placement: "bottom", Text: "Fold all", Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: iconFoldAll,
 					AriaLabel: "Fold all", Class: "size-7", OnClick: func() { m.SetAllCollapsed(true) }}},
-				kit.Tooltip{Placement: "bottom", Content: Text("Unfold all"), Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: iconUnfoldAll,
+				kit.Tooltip{Placement: "bottom", Text: "Unfold all", Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: iconUnfoldAll,
 					AriaLabel: "Unfold all", Class: "size-7", OnClick: func() { m.SetAllCollapsed(false) }}},
 			),
 			body,

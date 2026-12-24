@@ -60,15 +60,15 @@ func (c Controls) Build() tela.Node {
 
 	buttons := section("Buttons",
 		Div(Class("flex flex-wrap items-center gap-2"),
-			kit.Button{Children: Text("Default")},
-			kit.Button{Variant: kit.Secondary, Children: Text("Secondary")},
-			kit.Button{Variant: kit.Outline, Children: Text("Outline")},
-			kit.Button{Variant: kit.Ghost, Children: Text("Ghost")},
-			kit.Button{Variant: kit.Destructive, Children: Text("Delete")},
-			kit.Button{Variant: kit.Link, Children: Text("Link")},
-			kit.Button{Variant: kit.Outline, Icon: icons.Plus, Children: Text("New")},
+			kit.Button{Text: "Default"},
+			kit.Button{Variant: kit.Secondary, Text: "Secondary"},
+			kit.Button{Variant: kit.Outline, Text: "Outline"},
+			kit.Button{Variant: kit.Ghost, Text: "Ghost"},
+			kit.Button{Variant: kit.Destructive, Text: "Delete"},
+			kit.Button{Variant: kit.Link, Text: "Link"},
+			kit.Button{Variant: kit.Outline, Icon: icons.Plus, Text: "New"},
 			kit.Button{Variant: kit.Outline, Size: kit.Icon, Icon: icons.Bell, AriaLabel: "Notifications"},
-			kit.Button{Disabled: true, Children: Text("Disabled")},
+			kit.Button{Disabled: true, Text: "Disabled"},
 		))
 
 	fields := section("Fields",
@@ -84,11 +84,11 @@ func (c Controls) Build() tela.Node {
 	choices := section("Choices",
 		Div(Class("flex flex-col gap-2"),
 			Div(Class("flex items-center gap-2"), kit.Checkbox{DefaultChecked: true, AriaLabel: "Notifications", ID: "c1"},
-				kit.Label{For: "c1", Children: Text("Notifications")}),
+				kit.Label{For: "c1", Text: "Notifications"}),
 			Div(Class("flex items-center gap-2"), kit.Checkbox{AriaLabel: "Sounds", ID: "c2"},
-				kit.Label{For: "c2", Children: Text("Sounds")}),
+				kit.Label{For: "c2", Text: "Sounds"}),
 			Div(Class("flex items-center gap-2"), kit.Switch{DefaultChecked: true, AriaLabel: "Autosave", ID: "s1"},
-				kit.Label{For: "s1", Children: Text("Autosave")}),
+				kit.Label{For: "s1", Text: "Autosave"}),
 		),
 		kit.ToggleGroup[string]{
 			Items: []kit.ToggleGroupItem[string]{
@@ -139,7 +139,7 @@ func (c Controls) Build() tela.Node {
 	overlays := section("Menus and dialogs",
 		Div(Class("flex flex-wrap items-center gap-2"),
 			kit.DropdownMenu[string]{
-				Trigger:   kit.Button{Variant: kit.Outline, IconEnd: icons.ChevronDown, Children: Text("Actions")},
+				Trigger:   kit.Button{Variant: kit.Outline, IconEnd: icons.ChevronDown, Text: "Actions"},
 				AriaLabel: "Actions", Align: "start",
 				Items: []kit.MenuItem[string]{
 					{Key: "cut", Label: "Cut", Icon: icons.Scissors, Shortcut: "Ctrl+X"},
@@ -151,20 +151,20 @@ func (c Controls) Build() tela.Node {
 				OnSelect: func(string) {},
 			},
 			kit.Dialog{
-				Trigger: kit.Button{Variant: kit.Outline, Icon: icons.Pencil, Children: Text("Rename…")},
-				Title:   Text("Rename"), Description: Text("Type a new name for this item."),
+				Trigger: kit.Button{Variant: kit.Outline, Icon: icons.Pencil, Text: "Rename…"},
+				Title:   "Rename", Description: "Type a new name for this item.",
 				Open: &renaming, OnOpenChange: setRenaming.Set, HideClose: true,
 				Children: kit.Input{DefaultValue: selected, AriaLabel: "Name", AutoFocus: true, Class: "pl-3"},
 				Footer: Div(Class("flex justify-end gap-2"),
-					kit.Button{Variant: kit.Outline, OnClick: func() { setRenaming.Set(false) }, Children: Text("Cancel")},
-					kit.Button{OnClick: func() { setRenaming.Set(false) }, Children: Text("Rename")}),
+					kit.Button{Variant: kit.Outline, OnClick: func() { setRenaming.Set(false) }, Text: "Cancel"},
+					kit.Button{OnClick: func() { setRenaming.Set(false) }, Text: "Rename"}),
 			},
 		))
 
 	card := kit.Card{
-		TitleLevel: 2, Title: Text("Storage"), Description: Text("62% of 10 GB used"),
+		TitleLevel: 2, Title: "Storage", Description: "62% of 10 GB used",
 		Children: kit.Progress{Value: 62, AriaLabel: "Storage used"},
-		Footer:   Div(Class("flex gap-2"), kit.Button{Size: kit.Sm, Children: Text("Upgrade")}, kit.Button{Variant: kit.Ghost, Size: kit.Sm, Children: Text("Manage")}),
+		Footer:   Div(Class("flex gap-2"), kit.Button{Size: kit.Sm, Text: "Upgrade"}, kit.Button{Variant: kit.Ghost, Size: kit.Sm, Text: "Manage"}),
 	}
 
 	left := []tela.Child{buttons, fields, choices, ranges}

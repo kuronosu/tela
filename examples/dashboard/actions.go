@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/kuronosu/tela"
@@ -70,8 +71,8 @@ func (p TaskDialog) Build() tela.Node {
 	}
 	return kit.Dialog{
 		Open: &open, OnOpenChange: p.SetOpen,
-		Title:       Text(p.Title),
-		Description: Text(p.Description),
+		Title:       p.Title,
+		Description: p.Description,
 		Children: Div(Class("flex flex-col gap-4"),
 			kit.Field{Label: "Title", Error: errText, Children: kit.Input{
 				Value: &title, OnValueChange: edit(func(t *Task, v string) { t.Title = v }), AutoFocus: true,
@@ -84,8 +85,8 @@ func (p TaskDialog) Build() tela.Node {
 			}},
 		),
 		Footer: Fragment(
-			kit.Button{Variant: kit.Outline, OnClick: func() { p.SetOpen(false) }, Children: Text("Cancel")},
-			kit.Button{Disabled: invalid, OnClick: save, Children: Text(p.Submit)},
+			kit.Button{Variant: kit.Outline, OnClick: func() { p.SetOpen(false) }, Text: "Cancel"},
+			kit.Button{Disabled: invalid, OnClick: save, Text: p.Submit},
 		),
 	}
 }
@@ -104,9 +105,9 @@ func (p DeleteDialog) Build() tela.Node {
 	open := p.Open
 	return kit.AlertDialog{
 		Open: &open, OnOpenChange: p.SetOpen.Set,
-		Title:       Text("Delete this task?"),
-		Description: Textf("%q will be removed from the board. This cannot be undone.", p.Title),
-		Action:      Text("Delete task"),
+		Title:       "Delete this task?",
+		Description: fmt.Sprintf("%q will be removed from the board. This cannot be undone.", p.Title),
+		Action:      "Delete task",
 		Destructive: true,
 		OnAction: func() {
 			p.Set.Update(func(b Board) Board { return b.Remove(p.ID) })

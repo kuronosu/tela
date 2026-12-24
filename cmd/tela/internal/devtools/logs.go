@@ -83,7 +83,7 @@ func (p LogsPanel) Build() tela.Node {
 			Label(Class("flex items-center gap-2 text-xs text-muted-foreground"),
 				kit.Switch{Size: kit.Sm, Checked: &follow, OnCheckedChange: setFollow.Set, AriaLabel: "Follow the newest entry"}, Text("Follow")),
 			kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: iconTrash, Class: "h-7 gap-1.5 px-2.5 text-xs", Disabled: len(v.Logs) == 0,
-				OnClick: m.ClearLogs, Children: Text("Clear")},
+				OnClick: m.ClearLogs, Text: "Clear"},
 		),
 		body,
 		Div(Class("flex h-6 shrink-0 items-center border-t border-border bg-card px-3 text-[11px] text-muted-foreground"),

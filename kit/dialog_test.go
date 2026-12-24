@@ -40,11 +40,11 @@ func dialogCell(name string, s dialogSpec) cell {
 	var inner string
 	var header string
 	if s.title != "" {
-		d.Title = h.Text(s.title)
+		d.Title = s.title
 		header += fmt.Sprintf(`<h2 data-slot="dialog-title" class="%s">%s</h2>`, shadcnDialogTitle, s.title)
 	}
 	if s.description != "" {
-		d.Description = h.Text(s.description)
+		d.Description = s.description
 		header += fmt.Sprintf(`<p data-slot="dialog-description" class="%s">%s</p>`, shadcnDialogDescription, s.description)
 	}
 	if header != "" {
@@ -89,8 +89,8 @@ func profileForm() *part {
 
 func dialogSheet() *sheet {
 	footer := parts(
-		btn(kit.Button{Variant: kit.Outline, Children: h.Text("Cancel")}, "Cancel"),
-		btn(kit.Button{Children: h.Text("Save changes")}, "Save changes"))
+		btn(kit.Button{Variant: kit.Outline, Text: "Cancel"}, "Cancel"),
+		btn(kit.Button{Text: "Save changes"}, "Save changes"))
 	text := &part{c: h.P(h.Text("Anyone with the link can view this document.")),
 		html: `<p>Anyone with the link can view this document.</p>`}
 	return &sheet{name: "dialog", cells: []cell{
@@ -117,14 +117,14 @@ func TestChromiumDialog(t *testing.T) {
 // text field, and two buttons in the footer.
 func editDialog(d kit.Dialog) kit.Dialog {
 	if d.Trigger == nil {
-		d.Trigger = kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")}
+		d.Trigger = kit.Button{Variant: kit.Outline, Text: "Edit profile"}
 	}
-	d.Title = h.Text("Edit profile")
-	d.Description = h.Text("Make changes to your profile here.")
-	d.Children = h.Div(h.Class("grid gap-3"), kit.Label{For: "name", Children: h.Text("Name")}, kit.Input{Name: "name", Placeholder: "Your name", ID: "name"})
+	d.Title = "Edit profile"
+	d.Description = "Make changes to your profile here."
+	d.Children = h.Div(h.Class("grid gap-3"), kit.Label{For: "name", Text: "Name"}, kit.Input{Name: "name", Placeholder: "Your name", ID: "name"})
 	d.Footer = h.Fragment(
-		kit.Button{Variant: kit.Outline, Children: h.Text("Cancel")},
-		kit.Button{Children: h.Text("Save changes")})
+		kit.Button{Variant: kit.Outline, Text: "Cancel"},
+		kit.Button{Text: "Save changes"})
 	return d
 }
 
@@ -159,7 +159,7 @@ func TestDialogOpenAndClose(t *testing.T) {
 func TestDialogIsModal(t *testing.T) {
 	t.Parallel()
 	var saved int
-	page := pageUnder(editDialog(kit.Dialog{}), kit.Button{Children: h.Text("Other"), OnClick: func() { saved++ }})
+	page := pageUnder(editDialog(kit.Dialog{}), kit.Button{Text: "Other", OnClick: func() { saved++ }})
 	app := telatest.MountFunc(t, page, telatest.Theme(kit.Theme()))
 	app.Click(editButton)
 	// The page behind is inert: it is not in the semantics tree and a press
@@ -280,9 +280,9 @@ type controlledDialog struct{ log *[]bool }
 func (c controlledDialog) Build() tela.Node {
 	open, setOpen := tela.UseState(false)
 	return h.Div(h.Class("p-6"),
-		kit.Button{Children: h.Text("Open from outside"), OnClick: func() { setOpen.Set(true) }},
+		kit.Button{Text: "Open from outside", OnClick: func() { setOpen.Set(true) }},
 		kit.Dialog{Open: &open, OnOpenChange: func(next bool) { *c.log = append(*c.log, next); setOpen.Set(next) },
-			Title: h.Text("Controlled"), Description: h.Text("Opened by state.")})
+			Title: "Controlled", Description: "Opened by state."})
 }
 
 func TestDialogControlledByState(t *testing.T) {
@@ -336,7 +336,7 @@ func TestTriggerSlotRule(t *testing.T) {
 	// WithTriggerProps and a kit.TriggerFunc all open the dialog, and are
 	// the element the screen reader finds.
 	triggers := map[string]kit.Trigger{
-		"kit.Button": kit.Button{Children: h.Text("Open")},
+		"kit.Button": kit.Button{Text: "Open"},
 		"own type":   profileButton{Label: "Open"},
 		"TriggerFunc": kit.TriggerFunc(func(p tela.Prop) tela.Node {
 			return h.Button(p, h.Class("rounded-full bg-secondary px-3 py-1 text-sm"), h.Text("Open"))
@@ -345,7 +345,7 @@ func TestTriggerSlotRule(t *testing.T) {
 	for name, trig := range triggers {
 		t.Run(name, func(t *testing.T) {
 			app := telatest.MountFunc(t, func() tela.Node {
-				return h.Div(h.Class("p-6"), kit.Dialog{Trigger: trig, Title: h.Text("Hello"), Description: h.Text("World")})
+				return h.Div(h.Class("p-6"), kit.Dialog{Trigger: trig, Title: "Hello", Description: "World"})
 			}, telatest.Theme(kit.Theme()))
 			open := telatest.ByRole("button", "Open")
 			app.Expect(open, telatest.HasPopup("dialog"), telatest.Expanded(false))
@@ -366,8 +366,8 @@ func TestTriggerKeepsItsProps(t *testing.T) {
 	clicks := 0
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(h.Class("p-6"), kit.Dialog{
-			Trigger: kit.Button{Children: h.Text("Open"), OnClick: func() { clicks++ }, Props: h.TestID("trigger"), Class: "w-40"},
-			Title:   h.Text("Hello")})
+			Trigger: kit.Button{Text: "Open", OnClick: func() { clicks++ }, Props: h.TestID("trigger"), Class: "w-40"},
+			Title:   "Hello"})
 	}, telatest.Theme(kit.Theme()))
 	if w := app.Bounds(telatest.ByTestID("trigger")).Width; w != 160 {
 		t.Errorf("the trigger's Class was lost: width %v, want 160", w)
@@ -382,7 +382,7 @@ func TestTriggerKeepsItsProps(t *testing.T) {
 func TestDialogAriaLabelAndExit(t *testing.T) {
 	t.Parallel()
 	app := telatest.MountFunc(t, pageUnder(kit.Dialog{
-		Trigger:   kit.Button{Children: h.Text("Open")},
+		Trigger:   kit.Button{Text: "Open"},
 		AriaLabel: "Quick view", Children: h.Text("Content"),
 	}), telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
@@ -415,8 +415,8 @@ func TestDialogOpenGolden(t *testing.T) {
 func TestDialogIdle(t *testing.T) {
 	t.Parallel()
 	// No text field in it, so that no caret blinks.
-	expectIdle(t, pageUnder(kit.Dialog{DefaultOpen: true, Title: h.Text("Delete"), Description: h.Text("This cannot be undone."),
-		Footer: kit.Button{Children: h.Text("Delete")}}), nil)
+	expectIdle(t, pageUnder(kit.Dialog{DefaultOpen: true, Title: "Delete", Description: "This cannot be undone.",
+		Footer: kit.Button{Text: "Delete"}}), nil)
 }
 
 // the entrance and exit run on the frame clock.

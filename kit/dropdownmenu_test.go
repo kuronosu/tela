@@ -51,7 +51,7 @@ func ddItem(name string) telatest.Locator { return telatest.ByRole("menuitem", n
 func actionsMenu(log *[]string, edit func(*kit.DropdownMenu[string])) kit.DropdownMenu[string] {
 	rec := func(s string) func() { return func() { *log = append(*log, s) } }
 	d := kit.DropdownMenu[string]{
-		Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Actions")},
+		Trigger: kit.Button{Variant: kit.Outline, Text: "Actions"},
 		Items: []kit.MenuItem[string]{
 			{Key: "new", Label: "New file", Shortcut: "⌘N", OnSelect: rec("new")},
 			{Key: "open", Label: "Open", OnSelect: rec("open")},
@@ -288,7 +288,7 @@ func TestDropdownMenuControlledCheckbox(t *testing.T) {
 	page := func() tela.Node {
 		on := true
 		return pageUnder(kit.DropdownMenu[string]{
-			Trigger: kit.Button{Children: h.Text("View")},
+			Trigger: kit.Button{Text: "View"},
 			Items: []kit.MenuItem[string]{
 				{Kind: kit.MenuCheckbox, Key: "bars", Label: "Status bar", Checked: &on, OnCheckedChange: func(c bool) { asked = append(asked, c) }},
 			},
@@ -342,7 +342,7 @@ func TestDropdownMenuControlledRadioGroup(t *testing.T) {
 	var asked []string
 	page := func() tela.Node {
 		return pageUnder(kit.DropdownMenu[string]{
-			Trigger: kit.Button{Children: h.Text("Theme")},
+			Trigger: kit.Button{Text: "Theme"},
 			Items: []kit.MenuItem[string]{
 				{Kind: kit.MenuRadioGroup, Key: "theme", Value: &theme, OnValueChange: func(v string) { asked = append(asked, v); theme = v },
 					Items: []kit.MenuItem[string]{{Key: "light", Label: "Light"}, {Key: "dark", Label: "Dark"}}},

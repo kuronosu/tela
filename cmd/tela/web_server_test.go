@@ -90,14 +90,14 @@ func home() tela.Node {
 		Button(OnClick(func() { setN.Set(n + 1) }), Textf("Count %d", n)),
 		Button(OnClick(func() { add.Mutate(text) }), Text("Add")),
 		Button(OnClick(func() { crash.Mutate(web.None{}) }), Text("Crash")),
-		router.Link{To: "/plain", Children: Text("Plain")},
-		router.Link{To: "/me", Children: Text("Me")},
+		router.Link{To: "/plain", Text: "Plain"},
+		router.Link{To: "/me", Text: "Me"},
 	)
 }
 
 func plain() tela.Node {
 	return Div(H1(Text("Plain")), Map(web.UseQuery(Posts, web.None{}).Data, func(p string) tela.Node { return P(Key(p), Text(p)) }),
-		router.Link{To: "/", Children: Text("Home")})
+		router.Link{To: "/", Text: "Home"})
 }
 
 func count() tela.Node {
@@ -105,13 +105,13 @@ func count() tela.Node {
 	if web.InBrowser && !n.IsFetching {
 		fmt.Printf("ui posts: %d\n", n.Data)
 	}
-	return Div(Textf("%d posts", n.Data), router.Link{To: "/add", Children: Text("New")})
+	return Div(Textf("%d posts", n.Data), router.Link{To: "/add", Text: "New"})
 }
 
 func addOne() tela.Node {
 	add := web.UseMutation(Add, web.Invalidates(Count))
 	return Div(Button(OnClick(func() { add.Mutate("Tea", func(web.None, error) { fmt.Println("ui added") }) }), Text("Add one")),
-		router.Link{To: "/count", Children: Text("Count")})
+		router.Link{To: "/count", Text: "Count"})
 }
 
 func me() tela.Node {

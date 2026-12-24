@@ -65,7 +65,7 @@ func (SchemeToggle) Build() tela.Node {
 	if !dark {
 		icon, label, next = iconMoon, "Switch to the dark scheme", tela.Dark
 	}
-	return kit.Tooltip{Placement: "bottom", Content: Text(label), Trigger: kit.Button{
+	return kit.Tooltip{Placement: "bottom", Text: label, Trigger: kit.Button{
 		Variant: kit.Ghost, Size: kit.IconSm, Icon: icon, AriaLabel: label, Class: "size-7",
 		OnClick: func() { tela.SetColorScheme(next) },
 	}}

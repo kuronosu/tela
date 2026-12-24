@@ -14,9 +14,9 @@ var App = tela.App{
 	Root: Div(Class("flex h-full items-center justify-center"),
 		kit.Card{
 			Class:       "w-96",
-			Title:       Text("Notifications"),
-			Description: Text("Choose what Tela tells you."),
-			Action:      kit.Badge{Variant: kit.Secondary, Children: Text("Pro")},
+			Title:       "Notifications",
+			Description: "Choose what Tela tells you.",
+			Action:      kit.Badge{Variant: kit.Secondary, Text: "Pro"},
 			Children: Div(Class("flex flex-col gap-4"),
 				kit.Field{Label: "Email",
 					Children: kit.Input{Type: "email", Placeholder: "you@example.com"}},
@@ -24,7 +24,7 @@ var App = tela.App{
 					Text("Weekly digest"),
 					kit.Switch{DefaultChecked: true, AriaLabel: "Weekly digest"}),
 			),
-			Footer: kit.Button{Class: "w-full", Children: Text("Save changes")},
+			Footer: kit.Button{Class: "w-full", Text: "Save changes"},
 		}),
 }
 

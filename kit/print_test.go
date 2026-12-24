@@ -43,11 +43,11 @@ func printedInvoice() tela.Node {
 		total += l.Qty * l.Cents
 	}
 	return h.Div(h.Class("flex flex-col gap-4 p-1"),
-		h.Div(h.Class("flex gap-2 print:hidden"), kit.Button{Children: h.Text("Print")}, kit.Button{Variant: kit.Outline, Children: h.Text("Export PDF")}),
+		h.Div(h.Class("flex gap-2 print:hidden"), kit.Button{Text: "Print"}, kit.Button{Variant: kit.Outline, Text: "Export PDF"}),
 		kit.Card{
-			TitleLevel: 1, Title: h.Text("Invoice INV-2026-042"),
-			Description: h.Text("Acme Supplies · 12 Market Street, Springfield"),
-			Action:      kit.Badge{Variant: kit.Success, Dot: true, Children: h.Text("Paid")},
+			TitleLevel: 1, Title: "Invoice INV-2026-042",
+			Description: "Acme Supplies · 12 Market Street, Springfield",
+			Action:      kit.Badge{Variant: kit.Success, Dot: true, Text: "Paid"},
 			Children: h.Div(h.Class("grid grid-cols-2 gap-4 text-sm"),
 				h.Div(h.Div(h.Class("text-muted-foreground"), h.Text("Billed to")), h.Div(h.Text("Jordan Rivera, Northwind Traders"))),
 				h.Div(h.Class("text-right"), h.Div(h.Class("text-muted-foreground"), h.Text("Issued")), h.Div(h.Text("December 13, 2026")))),
@@ -65,7 +65,7 @@ func printedInvoice() tela.Node {
 		h.Div(h.Class("break-inside-avoid flex flex-col gap-4"),
 			kit.Separator{},
 			h.Div(h.Class("flex justify-between text-base font-semibold"), h.Span(h.Text("Total")), h.Span(h.Text(money(total)))),
-			kit.Alert{Role: "note", Title: h.Text("Thank you"), Description: h.Text("Payment was received on December 13, 2026. Keep this invoice for your records.")}),
+			kit.Alert{Role: "note", Title: "Thank you", Description: "Payment was received on December 13, 2026. Keep this invoice for your records."}),
 	)
 }
 

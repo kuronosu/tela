@@ -126,7 +126,7 @@ func TestDevStateKeepsColorPickerColor(t *testing.T) {
 // UseOnce), kept by its codec.
 func TestDevStateKeepsMenuCheckboxes(t *testing.T) {
 	root := devPage(kit.DropdownMenu[string]{
-		Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("View")},
+		Trigger: kit.Button{Variant: kit.Outline, Text: "View"},
 		Items: []kit.MenuItem[string]{
 			{Kind: kit.MenuCheckbox, Key: "bar", Label: "Status bar", DefaultChecked: true},
 			{Kind: kit.MenuCheckbox, Key: "grid", Label: "Grid"},

@@ -17,7 +17,7 @@ func StaticDialog(d Dialog) tela.Component {
 	return tela.C(func() tela.Node {
 		s := &UseStyle().Dialog
 		p := dialogPanel{
-			style: s, title: d.Title, description: d.Description, children: d.Children, footer: d.Footer,
+			style: s, title: textOr(d.TitleContent, d.Title), description: textOr(d.DescriptionContent, d.Description), children: d.Children, footer: d.Footer,
 			showClose: !d.HideClose, closeIcon: d.CloseIcon, closeLabel: d.CloseLabel,
 			class: d.Class, headerClass: d.HeaderClass, titleClass: d.TitleClass, descriptionClass: d.DescriptionClass,
 			footerClass: d.FooterClass, closeClass: d.CloseClass,

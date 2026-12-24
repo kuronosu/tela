@@ -71,11 +71,11 @@ func TestMenuRadioZeroKey(t *testing.T) {
 			{Key: 0, Label: "Off"}, {Key: 1, Label: "On"},
 		}}}
 	}
-	app := telatest.Mount(t, kit.DropdownMenu[int]{DefaultOpen: true, Trigger: kit.Button{Children: h.Text("Menu")}, Items: items(nil)})
+	app := telatest.Mount(t, kit.DropdownMenu[int]{DefaultOpen: true, Trigger: kit.Button{Text: "Menu"}, Items: items(nil)})
 	app.Expect(telatest.ByRole("menuitemradio", "Off"), telatest.Checked(false))
 	app.Expect(telatest.ByRole("menuitemradio", "On"), telatest.Checked(false))
 
-	app = telatest.Mount(t, kit.DropdownMenu[int]{DefaultOpen: true, Trigger: kit.Button{Children: h.Text("Menu")}, Items: items(new(0))})
+	app = telatest.Mount(t, kit.DropdownMenu[int]{DefaultOpen: true, Trigger: kit.Button{Text: "Menu"}, Items: items(new(0))})
 	app.Expect(telatest.ByRole("menuitemradio", "Off"), telatest.Checked(true))
 	app.Expect(telatest.ByRole("menuitemradio", "On"), telatest.Checked(false))
 }
@@ -102,7 +102,7 @@ func TestColorPickerInAField(t *testing.T) {
 	app.ExpectFocused(hex)
 
 	// Outside a Field, ID and AriaLabel do the same by hand.
-	app = telatest.Mount(t, h.Div(kit.Label{For: "tint", Children: h.Text("Tint")},
+	app = telatest.Mount(t, h.Div(kit.Label{For: "tint", Text: "Tint"},
 		kit.ColorPicker{ID: "tint", AriaLabel: "Tint picker"}))
 	app.ExpectCount(telatest.ByRole("group", "Tint picker"), 1)
 	app.Click(telatest.ByText("Tint"))
@@ -133,7 +133,7 @@ func TestColorInputInAField(t *testing.T) {
 	app.ExpectFocused(btn)
 
 	// Outside a Field: ID and AriaLabel.
-	app = telatest.Mount(t, h.Div(kit.Label{For: "fill", Children: h.Text("Fill")},
+	app = telatest.Mount(t, h.Div(kit.Label{For: "fill", Text: "Fill"},
 		kit.ColorInput{ID: "fill", AriaLabel: "Fill color", DefaultValue: new(tela.Hex("#6366f1"))}))
 	app.Click(telatest.ByText("Fill"))
 	app.ExpectCount(telatest.ByRole("dialog", "Fill color"), 1)

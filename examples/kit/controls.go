@@ -93,17 +93,17 @@ func tabsPage() tela.Node {
 		demo(tr("tabs.accountDemo", "Account"), tr("tabs.accountNote", "A Tabs with a form in each panel, as in shadcn's example. Only the selected panel is built."), "",
 			kit.Tabs[string]{DefaultValue: new("account"), Class: "w-full max-w-md", AriaLabel: tr("tabs.settings", "Settings"), Tabs: []kit.Tab[string]{
 				{Value: "account", Label: tr("tabs.account", "Account"), Content: kit.Card{
-					TitleLevel: 2, Title: Text(tr("tabs.account", "Account")), Description: Text(tr("tabs.accountText", "Make changes to your account here.")),
+					TitleLevel: 2, Title: tr("tabs.account", "Account"), Description: tr("tabs.accountText", "Make changes to your account here."),
 					Children: Div(Class("flex flex-col gap-4"),
 						kit.Field{Label: tr("tabs.name", "Name"), Children: kit.Input{DefaultValue: "Mei Tanaka"}},
 						kit.Field{Label: tr("tabs.username", "Username"), Children: kit.Input{DefaultValue: "@mei", Props: Dir("ltr")}}),
-					Footer: kit.Button{Children: Text(tr("tabs.saveChanges", "Save changes"))}}},
+					Footer: kit.Button{Text: tr("tabs.saveChanges", "Save changes")}}},
 				{Value: "password", Label: tr("tabs.password", "Password"), Content: kit.Card{
-					TitleLevel: 2, Title: Text(tr("tabs.password", "Password")), Description: Text(tr("tabs.passwordText", "Change your password here.")),
+					TitleLevel: 2, Title: tr("tabs.password", "Password"), Description: tr("tabs.passwordText", "Change your password here."),
 					Children: Div(Class("flex flex-col gap-4"),
 						kit.Field{Label: tr("tabs.currentPassword", "Current password"), Children: kit.Input{Type: "password"}},
 						kit.Field{Label: tr("tabs.newPassword", "New password"), Children: kit.Input{Type: "password"}}),
-					Footer: kit.Button{Children: Text(tr("tabs.savePassword", "Save password"))}}},
+					Footer: kit.Button{Text: tr("tabs.savePassword", "Save password")}}},
 			}}),
 		demo(tr("tabs.lineVariantDemo", "Line variant"), tr("tabs.lineVariantNote", "TabsLine draws no pill and underlines the selected tab; a tab can have an icon or be disabled."), col,
 			kit.Tabs[string]{Variant: kit.TabsLine, DefaultValue: new("overview"), AriaLabel: tr("tabs.project", "Project"), Tabs: []kit.Tab[string]{

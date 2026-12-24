@@ -9,7 +9,7 @@
 // Every component is a struct component: its props
 // are the fields of the struct, and Build returns its element.
 //
-//	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+//	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 //
 // Every component has the same few fields, with the same meaning:
 //
@@ -96,7 +96,7 @@
 // 3. Per instance. Class, the Class of a part, Props and the icon slots
 // change one component:
 //
-//	kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: h.Text("Billing")}
+//	kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: "Billing"}
 //
 // # What is there
 //
@@ -125,9 +125,9 @@
 // Caption; an [Avatar] a Name and a Color (AvatarAuto picks one from the
 // name), and an [AvatarGroup] overlaps a row of them with a "+N":
 //
-//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-//	    Description: h.Text("Your card was declined.")}
-//	kit.Button{Type: "submit", Loading: saving, Children: h.Text("Save")}
+//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+//	    Description: "Your card was declined."}
+//	kit.Button{Type: "submit", Loading: saving, Text: "Save"}
 //	kit.Input{Icon: lucide.Search, Placeholder: "Search...", Class: "max-w-sm"}
 //	kit.AvatarGroup{Max: 3, Avatars: []kit.Avatar{{Name: "Mei Tanaka", Color: kit.AvatarAuto}, {Name: "Ada Lovelace", Color: kit.AvatarAuto}}}
 //
@@ -187,7 +187,7 @@
 // outline while it is maximized.
 //
 //	kit.TitleBar{
-//	    Title:    h.Text("Notes"),
+//	    Title:    "Notes",
 //	    Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
 //	    Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 //	}
@@ -227,11 +227,11 @@
 // DefaultOpen and OnOpenChange of the controlled and uncontrolled rule.
 //
 //	kit.Dialog{
-//	    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-//	    Title:       h.Text("Edit profile"),
-//	    Description: h.Text("Make changes to your profile here."),
+//	    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+//	    Title:       "Edit profile",
+//	    Description: "Make changes to your profile here.",
 //	    Children:    form,
-//	    Footer:      kit.Button{Children: h.Text("Save changes")},
+//	    Footer:      kit.Button{Text: "Save changes"},
 //	}
 //
 // One rule makes every trigger slot of the kit work, Radix's asChild: the
@@ -249,7 +249,7 @@
 //	    Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
 //	        return h.Button(p, h.Class("rounded-full"), h.Text("Docs"))
 //	    }),
-//	    Content: h.Text("Open the manual"),
+//	    Text: "Open the manual",
 //	}
 //
 // A dialog is modal: the page is inert, Tab stays inside, Escape and a press
@@ -291,7 +291,7 @@
 // a Key, and the menu's OnSelect reports the key of a plain item:
 //
 //	kit.DropdownMenu[string]{
-//	    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+//	    Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
 //	    Align:   "start",
 //	    Items: []kit.MenuItem[string]{
 //	        {Kind: kit.MenuLabel, Label: "My account"},

@@ -118,8 +118,8 @@ func routes() tela.Node {
 	loc := router.UseLocation()
 	state("location", loc.String())
 	return Div(Class("flex flex-row gap-3"),
-		router.Link{To: "/notes/3?edit=1#top", Children: Text("Third note")},
-		router.Link{To: "/about", Children: Text("About")},
+		router.Link{To: "/notes/3?edit=1#top", Text: "Third note"},
+		router.Link{To: "/about", Text: "About"},
 		Span(Text(loc.String())),
 		tela.C(once))
 }

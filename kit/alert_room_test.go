@@ -15,12 +15,12 @@ func TestAlertActionRoomFollowsTheAction(t *testing.T) {
 	t.Parallel()
 	two := tela.C(func() tela.Node {
 		return h.Div(h.Class("flex gap-2"),
-			kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: h.Text("Discard"), Props: h.TestID("discard")},
-			kit.Button{Size: kit.Xs, Children: h.Text("Save"), Props: h.TestID("save")})
+			kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Discard", Props: h.TestID("discard")},
+			kit.Button{Size: kit.Xs, Text: "Save", Props: h.TestID("save")})
 	})
 	const text = "You have edits that were not saved to the server yet, and a long text."
-	app := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: h.Text("Unsaved changes"),
-		Description: h.Text(text), Props: h.TestID("alert"), Action: two}), telatest.Size(400, 200))
+	app := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: "Unsaved changes",
+		Description: text, Props: h.TestID("alert"), Action: two}), telatest.Size(400, 200))
 	root := app.Bounds(telatest.ByTestID("alert"))
 	save, discard := app.Bounds(telatest.ByTestID("save")), app.Bounds(telatest.ByTestID("discard"))
 	if got := root.X + root.Width - (save.X + save.Width); got != 13 {
@@ -36,8 +36,8 @@ func TestAlertActionRoomFollowsTheAction(t *testing.T) {
 	}
 
 	// An action that fits keeps shadcn's pe-18 alone.
-	small := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: h.Text("x"),
-		Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: h.Text("Restart")}}))
+	small := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: "x",
+		Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}))
 	small.ExpectCount(telatest.ByClass("pe-18"), 1)
 	small.ExpectCount(telatest.ByClass("pe-[72px]"), 0)
 }

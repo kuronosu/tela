@@ -15,18 +15,18 @@ func buttonLoadingSheet() *sheet {
 		return cell{name: name, probes: []string{name + "-button"}, tela: b}
 	}
 	return &sheet{name: "button_loading", slot: 176, cells: []cell{
-		c("text", kit.Button{Loading: true, Children: h.Text("Save changes")}),
-		c("text-idle", kit.Button{Children: h.Text("Save changes")}),
-		c("icon", kit.Button{Loading: true, Icon: iconMail, Children: h.Text("Login with email")}),
-		c("icon-idle", kit.Button{Icon: iconMail, Children: h.Text("Login with email")}),
-		c("icon-end", kit.Button{Loading: true, Variant: kit.Secondary, IconEnd: iconArrowRight, Children: h.Text("Continue")}),
-		c("outline", kit.Button{Loading: true, Variant: kit.Outline, Children: h.Text("Submit")}),
-		c("destructive", kit.Button{Loading: true, Variant: kit.Destructive, Icon: iconCircleAlert, Children: h.Text("Delete")}),
-		c("ghost", kit.Button{Loading: true, Variant: kit.Ghost, Children: h.Text("Refresh")}),
-		c("sm", kit.Button{Loading: true, Size: kit.Sm, Variant: kit.Outline, Children: h.Text("Small")}),
-		c("lg", kit.Button{Loading: true, Size: kit.Lg, Children: h.Text("Large")}),
+		c("text", kit.Button{Loading: true, Text: "Save changes"}),
+		c("text-idle", kit.Button{Text: "Save changes"}),
+		c("icon", kit.Button{Loading: true, Icon: iconMail, Text: "Login with email"}),
+		c("icon-idle", kit.Button{Icon: iconMail, Text: "Login with email"}),
+		c("icon-end", kit.Button{Loading: true, Variant: kit.Secondary, IconEnd: iconArrowRight, Text: "Continue"}),
+		c("outline", kit.Button{Loading: true, Variant: kit.Outline, Text: "Submit"}),
+		c("destructive", kit.Button{Loading: true, Variant: kit.Destructive, Icon: iconCircleAlert, Text: "Delete"}),
+		c("ghost", kit.Button{Loading: true, Variant: kit.Ghost, Text: "Refresh"}),
+		c("sm", kit.Button{Loading: true, Size: kit.Sm, Variant: kit.Outline, Text: "Small"}),
+		c("lg", kit.Button{Loading: true, Size: kit.Lg, Text: "Large"}),
 		c("icon-only", kit.Button{Loading: true, Variant: kit.Outline, Size: kit.Icon, Icon: iconChevronRight, AriaLabel: "Next"}),
-		c("link", kit.Button{Loading: true, Variant: kit.Link, Children: h.Text("Resend email")}),
+		c("link", kit.Button{Loading: true, Variant: kit.Link, Text: "Resend email"}),
 	}}
 }
 
@@ -77,8 +77,8 @@ func TestButtonLoadingIgnoresPresses(t *testing.T) {
 	press := func() { clicks++ }
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(
-			kit.Button{Loading: true, OnClick: press, Children: h.Text("Save")},
-			kit.Button{OnClick: press, Children: h.Text("Idle")})
+			kit.Button{Loading: true, OnClick: press, Text: "Save"},
+			kit.Button{OnClick: press, Text: "Idle"})
 	})
 	// The pointer goes through a loading button, as through a disabled one.
 	r := app.Bounds(telatest.ByRole("button", "Save"))
@@ -103,8 +103,8 @@ func TestButtonLoadingIgnoresPresses(t *testing.T) {
 func TestButtonLoadingKeepsItsName(t *testing.T) {
 	t.Parallel()
 	for _, b := range []kit.Button{
-		{Children: h.Text("Save")},
-		{Icon: iconMail, Children: h.Text("Save")},
+		{Text: "Save"},
+		{Icon: iconMail, Text: "Save"},
 	} {
 		b.Loading = true
 		app := telatest.Mount(t, b)
@@ -114,11 +114,11 @@ func TestButtonLoadingKeepsItsName(t *testing.T) {
 
 func TestButtonLoadingIsBusy(t *testing.T) {
 	t.Parallel()
-	app := telatest.Mount(t, kit.Button{Loading: true, Class: "aria-busy:w-40", Children: h.Text("Save"), Props: h.TestID("b")})
+	app := telatest.Mount(t, kit.Button{Loading: true, Class: "aria-busy:w-40", Text: "Save", Props: h.TestID("b")})
 	if w := app.Bounds(telatest.ByTestID("b")).Width; w != 160 {
 		t.Errorf("a loading button is not aria-busy: width %v", w)
 	}
-	app = telatest.Mount(t, kit.Button{Class: "aria-busy:w-40", Children: h.Text("Save"), Props: h.TestID("b")})
+	app = telatest.Mount(t, kit.Button{Class: "aria-busy:w-40", Text: "Save", Props: h.TestID("b")})
 	if w := app.Bounds(telatest.ByTestID("b")).Width; w == 160 {
 		t.Error("an idle button is aria-busy")
 	}
@@ -132,7 +132,7 @@ func TestButtonLoadingDoesNotSubmit(t *testing.T) {
 		submits = 0
 		app := telatest.MountFunc(t, func() tela.Node {
 			return h.Form(h.OnSubmit(func(tela.SubmitEvent) { submits++ }),
-				kit.Button{Type: "submit", Loading: loading, Children: h.Text("Send")})
+				kit.Button{Type: "submit", Loading: loading, Text: "Send"})
 		})
 		app.Focus(telatest.ByRole("button", "Send"))
 		app.Press("Enter")
@@ -147,7 +147,7 @@ func TestButtonLoadingIconSlot(t *testing.T) {
 	t.Parallel()
 	// LoadingIcon replaces the spinner; the recipe's classes keep it
 	// turning.
-	app := telatest.Mount(t, kit.Button{Loading: true, LoadingIcon: iconCheck, Children: h.Text("Save"), Props: h.TestID("b")})
+	app := telatest.Mount(t, kit.Button{Loading: true, LoadingIcon: iconCheck, Text: "Save", Props: h.TestID("b")})
 	app.ExpectCount(telatest.ByRole("button", "Save"), 1)
 }
 
@@ -155,15 +155,15 @@ func TestButtonLoadingIconSlot(t *testing.T) {
 // pointer or the keyboard, and keeps its focus and aria-busy.
 func TestButtonLoadingTriggerOpensNothing(t *testing.T) {
 	t.Parallel()
-	trigger := kit.Button{Loading: true, Variant: kit.Outline, Class: "aria-busy:w-40", Props: h.TestID("busy"), Children: h.Text("Open")}
+	trigger := kit.Button{Loading: true, Variant: kit.Outline, Class: "aria-busy:w-40", Props: h.TestID("busy"), Text: "Open"}
 	overlays := map[string]tela.Component{
-		"dialog":   kit.Dialog{Trigger: trigger, Title: h.Text("Panel"), Children: h.Text("Body")},
+		"dialog":   kit.Dialog{Trigger: trigger, Title: "Panel", Children: h.Text("Body")},
 		"popover":  kit.Popover{Trigger: trigger, Children: h.Text("Body")},
 		"dropdown": kit.DropdownMenu[string]{Trigger: trigger, Items: []kit.MenuItem[string]{{Key: "a", Label: "Item A"}}},
-		"alert":    kit.AlertDialog{Trigger: trigger, Title: h.Text("Panel"), Description: h.Text("Body")},
+		"alert":    kit.AlertDialog{Trigger: trigger, Title: "Panel", Description: "Body"},
 		// Nested: the busy trigger is found through the overlay between.
-		"popover over a tooltip": kit.Popover{Trigger: kit.Tooltip{Content: h.Text("Tip"), Trigger: trigger}, Children: h.Text("Body")},
-		"tooltip over a menu": kit.Tooltip{Content: h.Text("Tip"),
+		"popover over a tooltip": kit.Popover{Trigger: kit.Tooltip{Text: "Tip", Trigger: trigger}, Children: h.Text("Body")},
+		"tooltip over a menu": kit.Tooltip{Text: "Tip",
 			Trigger: kit.DropdownMenu[string]{Trigger: trigger, Items: []kit.MenuItem[string]{{Key: "a", Label: "Item A"}}}},
 	}
 	for name, ov := range overlays {

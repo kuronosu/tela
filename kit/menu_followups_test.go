@@ -118,7 +118,7 @@ func TestDropdownRoleFromTheKeyboard(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(h.Class("flex gap-4 p-6"),
 			kit.Input{AriaLabel: "Note"},
-			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Edit")}, Items: editItems(&log)})
+			kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Text: "Edit"}, Items: editItems(&log)})
 	}, telatest.Size(480, 360), telatest.Theme(kit.Theme()))
 	note := telatest.ByRole("textbox", "Note")
 	app.Click(note)
@@ -232,7 +232,7 @@ func TestMenuSubContentClass(t *testing.T) {
 			{Key: "email", Label: "Email"}, {Key: "message", Label: "Message"}}},
 	}
 	app := telatest.MountFunc(t, func() tela.Node {
-		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items, Class: "ring-1"})
+		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items, Class: "ring-1"})
 	}, telatest.Size(640, 480), telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
 	app.Click(cmItem("Invite users"))
@@ -256,7 +256,7 @@ func TestMenuSubContentClassGolden(t *testing.T) {
 	for _, dir := range []string{"ltr", "rtl"} {
 		page := func() tela.Node {
 			return h.Div(h.Class("flex justify-center p-6"), h.Dir(dir), kit.DropdownMenu[string]{
-				Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")}, Items: items,
+				Trigger: kit.Button{Variant: kit.Outline, Text: "Open"}, Items: items,
 			})
 		}
 		openGolden(t, "menu_sub_class_"+dir, 720, 260, page, func(a *telatest.App) {
@@ -278,7 +278,7 @@ func TestLoadingTriggerFunc(t *testing.T) {
 	t.Parallel()
 	trigger := func(loading bool) kit.Trigger {
 		f := kit.TriggerFunc(func(p tela.Prop) tela.Node {
-			return kit.Button{Loading: loading, Variant: kit.Outline, Props: p, Children: h.Text("Open")}
+			return kit.Button{Loading: loading, Variant: kit.Outline, Props: p, Text: "Open"}
 		})
 		return kit.LoadingTrigger(f, loading)
 	}
@@ -297,7 +297,7 @@ func TestLoadingTriggerFunc(t *testing.T) {
 				case "popover":
 					ov = kit.Popover{Trigger: trigger(l), Children: h.Text("Body")}
 				default:
-					ov = kit.Tooltip{Content: h.Text("Tip"), Trigger: kit.DropdownMenu[string]{Trigger: trigger(l), Items: items}}
+					ov = kit.Tooltip{Text: "Tip", Trigger: kit.DropdownMenu[string]{Trigger: trigger(l), Items: items}}
 				}
 				return h.Div(h.Class("p-6"), ov)
 			}, telatest.Theme(kit.Theme()))
@@ -341,7 +341,7 @@ func TestMenuRoleLabelsFollowTheProvider(t *testing.T) {
 	t.Cleanup(func() { i18n.SetLocale("") })
 	items := []kit.MenuItem[string]{{Key: "copy", Role: desktop.RoleCopy}, {Key: "paste", Role: desktop.RolePaste}}
 	app := telatest.Mount(t, i18n.Provider("tlm", tela.C(func() tela.Node {
-		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items})
+		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items})
 	})), telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
 	app.ExpectCount(cmItem("Copiar"), 1)

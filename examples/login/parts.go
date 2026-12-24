@@ -116,7 +116,7 @@ func (p PasswordField) Build() tela.Node {
 				Props:   AriaPressed(p.Show),
 				OnClick: tela.Toggle(p.SetShow),
 			},
-			Content: Text(tip),
+			Text: tip,
 		},
 	}
 	if !p.New {
@@ -217,7 +217,7 @@ func (p RememberRow) Build() tela.Node {
 			Children:    kit.Checkbox{Checked: &on, OnCheckedChange: p.Set},
 		},
 		kit.Button{Type: "button", Variant: kit.Link, Class: "h-auto p-0 font-normal text-muted-foreground hover:text-foreground",
-			Children: Text("Forgot password?")},
+			Text: "Forgot password?"},
 	)
 }
 
@@ -247,10 +247,10 @@ type Alternatives struct {
 
 func (p Alternatives) Build() tela.Node {
 	option := func(icon tela.Icon, label string) tela.Node {
-		return kit.Button{Type: "button", Variant: kit.Outline, Icon: icon, Disabled: p.Disabled, Children: Text(label)}
+		return kit.Button{Type: "button", Variant: kit.Outline, Icon: icon, Disabled: p.Disabled, Text: label}
 	}
 	return Div(Class("flex flex-col gap-5"),
-		kit.Separator{Caption: Text("Or continue with")},
+		kit.Separator{Caption: "Or continue with"},
 		Div(Class("grid grid-cols-3 gap-3"),
 			option(icons.KeyRound, "Passkey"),
 			option(icons.Mail, "Magic link"),
@@ -272,7 +272,7 @@ func (p ModeSwitch) Build() tela.Node {
 	return P(Class("text-center text-sm text-muted-foreground"),
 		Text(p.Prompt),
 		kit.Button{Type: "button", Variant: kit.Link, Class: "h-auto p-0 text-foreground",
-			AriaLabel: p.AriaLabel, OnClick: p.OnClick, Children: Text(p.Label)})
+			AriaLabel: p.AriaLabel, OnClick: p.OnClick, Text: p.Label})
 }
 
 // Welcome replaces the form once the sign-in succeeded.
@@ -289,7 +289,7 @@ func (p Welcome) Build() tela.Node {
 			H1(Class("text-2xl font-bold tracking-tight"), Text("You're signed in")),
 			P(Class("text-sm text-muted-foreground"), Textf("Welcome back, %s.", p.Email)),
 		),
-		kit.Button{Variant: kit.Outline, OnClick: p.SignOut, Children: Text("Sign out")},
+		kit.Button{Variant: kit.Outline, OnClick: p.SignOut, Text: "Sign out"},
 	)
 }
 
@@ -308,7 +308,7 @@ func (p AccountCreated) Build() tela.Node {
 			H1(Class("text-2xl font-bold tracking-tight"), Text("Account created")),
 			P(Class("text-sm text-muted-foreground"), Textf("Welcome, %s. We sent a confirmation link to %s.", p.Name, p.Email)),
 		),
-		kit.Button{Variant: kit.Outline, OnClick: p.SignIn, Children: Text("Continue to sign in")},
+		kit.Button{Variant: kit.Outline, OnClick: p.SignIn, Text: "Continue to sign in"},
 	)
 }
 

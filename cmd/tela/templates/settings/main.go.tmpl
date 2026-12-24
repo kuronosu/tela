@@ -131,13 +131,13 @@ func (w Preferences) Build() tela.Node {
 			Div(Class("flex items-center gap-2"),
 				kit.AlertDialog{
 					Disabled:    !dirty,
-					Trigger:     kit.Button{Variant: kit.Outline, Icon: lucide.Undo2, Children: Text("Discard")},
-					Title:       Text("Discard your changes?"),
-					Description: Text("Everything you changed since the last save goes back to how it was. This can't be undone."),
-					Cancel:      Text("Keep editing"), Action: Text("Discard"), Destructive: true,
+					Trigger:     kit.Button{Variant: kit.Outline, Icon: lucide.Undo2, Text: "Discard"},
+					Title:       "Discard your changes?",
+					Description: "Everything you changed since the last save goes back to how it was. This can't be undone.",
+					Cancel:      "Keep editing", Action: "Discard", Destructive: true,
 					OnAction: func() { setPrefs.Set(saved) },
 				},
-				kit.Button{Icon: lucide.Check, Disabled: !dirty || !valid, OnClick: save, Children: Text("Save")})))
+				kit.Button{Icon: lucide.Check, Disabled: !dirty || !valid, OnClick: save, Text: "Save"})))
 
 	return Div(Class("flex h-screen"),
 		OnKeyDown(func(e tela.KeyboardEvent) {

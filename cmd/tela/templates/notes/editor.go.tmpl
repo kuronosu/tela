@@ -126,7 +126,7 @@ func (e Editor) Build() tela.Node {
 				kit.Tooltip{
 					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
 						OnClick: e.OnDelete, Class: "size-7 text-muted-foreground"},
-					Content: Text("Delete note"), Placement: "bottom",
+					Text: "Delete note", Placement: "bottom",
 				},
 			),
 		),
@@ -187,7 +187,7 @@ func lockButton(n Note, hint string, busy bool, onClick func()) tela.Node {
 		button.Class += " opacity-50"
 		label = hint
 	}
-	return kit.Tooltip{Trigger: button, Content: Text(label), Placement: "bottom"}
+	return kit.Tooltip{Trigger: button, Text: label, Placement: "bottom"}
 }
 
 // lockedPane takes the place of the fields of a locked note that is not
@@ -213,7 +213,7 @@ func lockedPane(hint string, busy, keyGone bool, onUnlock func()) tela.Node {
 			H2(Class("text-lg font-semibold tracking-tight"), Text("This note is locked")),
 			P(Class("max-w-sm text-[13px] leading-5 text-muted-foreground"), Text(desc)),
 		),
-		kit.Button{Icon: icons.LockOpen, Disabled: hint != "" || busy, OnClick: onUnlock, Children: Text(button)},
+		kit.Button{Icon: icons.LockOpen, Disabled: hint != "" || busy, OnClick: onUnlock, Text: button},
 	)
 }
 
@@ -228,7 +228,7 @@ func pinButton(pinned bool, onClick func()) tela.Node {
 	return kit.Tooltip{
 		Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Pin, AriaLabel: "Pin note",
 			OnClick: onClick, Class: "size-7 " + class, Props: AriaPressed(pinned)},
-		Content: Text(label), Placement: "bottom",
+		Text: label, Placement: "bottom",
 	}
 }
 
@@ -269,7 +269,7 @@ func (m FolderMenu) Build() tela.Node {
 		kit.DropdownMenu[folderKey]{
 			Trigger: kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Folder, IconEnd: icons.ChevronDown,
 				AriaLabel: "Folder: " + label, Class: "h-7 gap-1.5 px-2 text-xs font-normal text-muted-foreground",
-				Children: Text(label)},
+				Text: label},
 			Align: "start",
 			Items: []kit.MenuItem[folderKey]{
 				{Kind: kit.MenuRadioGroup, Key: folderKey{Kind: keyFolderGroup}, Label: "Folder", Items: radios,
@@ -281,8 +281,8 @@ func (m FolderMenu) Build() tela.Node {
 		},
 		kit.Dialog{
 			Open: &creating, OnOpenChange: setCreating.Set,
-			Title:       Text("New folder"),
-			Description: Text("The note moves into it."),
+			Title:       "New folder",
+			Description: "The note moves into it.",
 			Class:       "sm:max-w-sm",
 			Children: newFolderForm{
 				OnCreate: func(name string) {
@@ -313,8 +313,8 @@ func (f newFolderForm) Build() tela.Node {
 		}),
 		kit.Input{AriaLabel: "Folder name", Placeholder: "Folder name", AutoFocus: true, Value: &name, OnValueChange: setName.Set},
 		Div(Class("flex justify-end gap-2"),
-			kit.Button{Variant: kit.Outline, Type: "button", OnClick: f.OnCancel, Children: Text("Cancel")},
-			kit.Button{Type: "submit", Disabled: !valid, Children: Text("Create")},
+			kit.Button{Variant: kit.Outline, Type: "button", OnClick: f.OnCancel, Text: "Cancel"},
+			kit.Button{Type: "submit", Disabled: !valid, Text: "Create"},
 		),
 	)
 }
@@ -340,6 +340,6 @@ func (m outputMenu) Build() tela.Node {
 				{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Shortcut: mod + "+Shift+E", Disabled: m.Locked, OnSelect: m.OnExport},
 			},
 		},
-		Content: Text("Print or export"), Placement: "bottom",
+		Text: "Print or export", Placement: "bottom",
 	}
 }

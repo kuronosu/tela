@@ -183,7 +183,7 @@ func TestCheckboxLabelAndField(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(
 			kit.Checkbox{ID: "terms", OnCheckedChange: func(b bool) { on = b }},
-			kit.Label{For: "terms", Children: h.Text("Accept terms")},
+			kit.Label{For: "terms", Text: "Accept terms"},
 			kit.Field{Orientation: kit.Horizontal, Label: "Newsletter", Description: "Once a month.", Children: kit.Checkbox{}})
 	})
 	// The label names the checkbox and clicking it toggles it.
@@ -239,7 +239,7 @@ func ExampleCheckbox() {
 	page := func() tela.Node {
 		return h.Div(h.Class("flex items-center gap-3"),
 			kit.Checkbox{ID: "terms", OnCheckedChange: func(b bool) { agreed = b }},
-			kit.Label{For: "terms", Children: h.Text("Accept the terms")})
+			kit.Label{For: "terms", Text: "Accept the terms"})
 	}
 	app := telatest.MountFunc(t, page)
 	app.Click(telatest.ByText("Accept the terms")) // the label toggles the checkbox

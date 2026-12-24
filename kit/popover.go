@@ -58,7 +58,7 @@ const NoOffset float32 = -1
 // trigger toggles it.
 //
 //	kit.Popover{
-//	    Trigger:   kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")},
+//	    Trigger:   kit.Button{Variant: kit.Outline, Text: "Dimensions"},
 //	    Placement: "bottom", Align: "start",
 //	    Children:  dimensionsForm,
 //	}

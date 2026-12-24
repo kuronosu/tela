@@ -34,7 +34,7 @@ func TestOpenPage(t *testing.T) {
 			n, set := tela.UseState(0)
 			return Div(web.Head{Title: "Tea \"1\"", Description: "Leaves & water"},
 				P(Text("A "), Strong(Text("cup")), Text(" of")), P(Text(tea.Data)),
-				router.Link{To: "/", Children: Text("Shop")},
+				router.Link{To: "/", Text: "Shop"},
 				Button(OnClick(func() { set.Set(n + 1) }), Textf("Pour %d", n)))
 		})},
 		router.Route{Path: "/", Element: P(Text("Welcome"))},

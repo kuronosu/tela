@@ -279,11 +279,11 @@ func TestStatic(t *testing.T) {
 		want string // in Page.Needs, "" for a page that needs none
 	}{
 		{"text", tela.C(func() tela.Node { n, _ := tela.UseState(1); return P(Text(fmt.Sprint(n))) }), ""},
-		{"kit", tela.C(func() tela.Node { return kit.Card{Title: Text("T"), Children: kit.Badge{Children: Text("b")}} }), ""},
+		{"kit", tela.C(func() tela.Node { return kit.Card{Title: "T", Children: kit.Badge{Text: "b"}} }), ""},
 		{"markdown", kit.Markdown{Source: "# T\n\n[a](https://e.x)"}, ""},
 		{"disabled", tela.C(func() tela.Node { return Button(Disabled(true), OnClick(func() {})) }), ""},
 		{"button", tela.C(func() tela.Node { return Button(Text("Go"), OnClick(func() {})) }), `a handler of click (<button> "Go" in webhtml_test.TestStatic.`},
-		{"kit button", tela.C(func() tela.Node { return kit.Button{Children: Text("Go"), OnClick: func() {}} }), `<button> "Go" in kit.Button)`},
+		{"kit button", tela.C(func() tela.Node { return kit.Button{Text: "Go", OnClick: func() {}} }), `<button> "Go" in kit.Button)`},
 		{"own link", tela.C(func() tela.Node { return A(Href("/x"), OnClick(func() {}), Text("Go")) }), "a handler of click"},
 		{"effect", tela.C(clock), "UseEffect in webhtml_test.clock"},
 		{"form", tela.C(func() tela.Node { return Form(core.SubmitTo(&core.FormAction{}), Text("f")) }), `a form of web.SubmitTo, which only the server of the app takes without it (<form> "f"`},
@@ -303,7 +303,7 @@ func TestStatic(t *testing.T) {
 // TestRouter renders a page for each path of the table.
 func TestRouter(t *testing.T) {
 	page := func(name string) tela.Node {
-		return tela.C(func() tela.Node { return Fragment(P(Text(name)), router.Link{To: "/about", Children: Text("About")}) })
+		return tela.C(func() tela.Node { return Fragment(P(Text(name)), router.Link{To: "/about", Text: "About"}) })
 	}
 	root := router.Router{Children: router.Routes(
 		router.Route{Path: "/", Element: page("home")},

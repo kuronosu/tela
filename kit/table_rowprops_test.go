@@ -19,7 +19,7 @@ func TestTableRowProps(t *testing.T) {
 	var clicked, entered, keys []string
 	tbl := invoiceTable(func(tb *kit.Table[trow]) {
 		tb.Columns = append(tb.Columns, kit.Column[trow]{ID: "open", Header: "Open", Cell: func(r trow) tela.Node {
-			return h.Span(kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: h.Text("Open " + r.v[0])})
+			return h.Span(kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: "Open " + r.v[0]})
 		}})
 		tb.RowProps = func(r trow) tela.Child {
 			id := r.v[0]

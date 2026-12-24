@@ -167,9 +167,9 @@ func (pc ParticlesCard) Build() tela.Node {
 	return kit.Card{
 		TitleLevel: 2,
 		Class:      "min-w-0", HeaderClass: tight, ContentClass: tight, FooterClass: tight,
-		Title:       cardTitle(icons.Sparkles, "Particles"),
-		Description: Text("Move the pointer over the field; press to pull harder."),
-		Action: kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icon, Children: Text(label),
+		TitleContent: cardTitle(icons.Sparkles, "Particles"),
+		Description:  "Move the pointer over the field; press to pull harder.",
+		Action: kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icon, Text: label,
 			OnClick: func() { setRunning.Set(!running) }},
 		Children: Div(Class("flex flex-col gap-6"),
 			Canvas(func(c *tela.Canvas) {

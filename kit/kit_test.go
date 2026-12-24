@@ -48,9 +48,9 @@ func TestStyleProviderChangesTheLook(t *testing.T) {
 	s.Card.Root += " ring-4"
 	page := func() tela.Node {
 		return h.Div(
-			kit.Button{Variant: "glass", Children: h.Text("Plain")},
+			kit.Button{Variant: "glass", Text: "Plain"},
 			kit.StyleProvider{Style: &s, Children: h.Div(
-				kit.Button{Variant: "glass", Children: h.Text("Glass")},
+				kit.Button{Variant: "glass", Text: "Glass"},
 				kit.Card{Children: h.Text("Body")})},
 		)
 	}
@@ -62,7 +62,7 @@ func TestStyleProviderChangesTheLook(t *testing.T) {
 	}
 	inside := func() tela.Node {
 		return kit.StyleProvider{Style: &s, Children: h.Div(
-			kit.Button{Variant: "glass", Children: h.Text("Glass")},
+			kit.Button{Variant: "glass", Text: "Glass"},
 			kit.Card{Children: h.Text("Body")})}
 	}
 	app := telatest.MountFunc(t, inside)
@@ -101,9 +101,9 @@ func TestButtonBehavior(t *testing.T) {
 	submitted := 0
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Form(h.OnSubmit(func() { submitted++ }),
-			kit.Button{Variant: kit.Outline, OnClick: func() { clicks++ }, Type: "button", Children: h.Text("Save")},
-			kit.Button{Disabled: true, OnClick: func() { clicks += 100 }, Children: h.Text("Locked")},
-			kit.Button{Type: "submit", Icon: iconCheck, Children: h.Text("Send")},
+			kit.Button{Variant: kit.Outline, OnClick: func() { clicks++ }, Type: "button", Text: "Save"},
+			kit.Button{Disabled: true, OnClick: func() { clicks += 100 }, Text: "Locked"},
+			kit.Button{Type: "submit", Icon: iconCheck, Text: "Send"},
 			kit.Button{Size: kit.Icon, Icon: iconX, AriaLabel: "Close"},
 		)
 	})
@@ -197,7 +197,7 @@ func TestCardSlotsAndAvatarFallback(t *testing.T) {
 	t.Parallel()
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(
-			kit.Card{Title: h.Text("Title"), Description: h.Text("Desc"), Children: h.Text("Content"), Footer: h.Text("Footer")},
+			kit.Card{Title: "Title", Description: "Desc", Children: h.Text("Content"), Footer: h.Text("Footer")},
 			kit.Card{Children: h.Text("Only content")},
 			kit.Avatar{Fallback: "MT"},
 		)

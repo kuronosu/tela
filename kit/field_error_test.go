@@ -80,7 +80,7 @@ func TestFieldAroundAGroupDoesNotWarn(t *testing.T) {
 	}
 	// A label that names nothing still warns.
 	var logs []string
-	telatest.Mount(logTB{t, &logs}, h.Div(kit.Label{For: "nope", Children: h.Text("Orphan")}), telatest.Dev())
+	telatest.Mount(logTB{t, &logs}, h.Div(kit.Label{For: "nope", Text: "Orphan"}), telatest.Dev())
 	found := false
 	for _, l := range logs {
 		found = found || strings.Contains(l, "names no control")

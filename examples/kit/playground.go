@@ -26,7 +26,7 @@ func (DemoWindow) Build() tela.Node {
 	open, setOpen := tela.UseState(false)
 	return Fragment(
 		kit.Button{Variant: kit.Outline, Icon: icons.LayoutGrid, OnClick: func() { setOpen.Set(true) },
-			Children: Text(tr("playground.open", "Open a frameless window"))},
+			Text: tr("playground.open", "Open a frameless window")},
 		If(open, tela.Component(tela.Window{
 			Title: tr("playground.title", "Frameless window"),
 			Width: 560, Height: 420, MinWidth: 380, MinHeight: 300,
@@ -76,7 +76,7 @@ func (demoCard) Build() tela.Node {
 		kit.TitleBar{
 			Variant: kit.Plain, Class: "border-b border-border bg-muted/40",
 			Leading: ic(icons.LayoutGrid, "size-4 text-primary"),
-			Title:   Text(tr("playground.title", "Frameless window")),
+			Title:   tr("playground.title", "Frameless window"),
 		},
 		Div(Class("border-b border-border px-2 py-1"),
 			kit.Menubar[string]{

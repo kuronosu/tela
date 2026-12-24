@@ -105,7 +105,7 @@ func TestOnlyOneRouterHasTheAddress(t *testing.T) {
 func TestNavigate(t *testing.T) {
 	signedIn := false
 	app := telatest.Mount(t, router.Router{Children: router.Routes(
-		router.Route{Path: "/", Element: router.Link{To: "/me", Children: h.Text("Me")}},
+		router.Route{Path: "/", Element: router.Link{To: "/me", Text: "Me"}},
 		router.Route{Path: "/me", Element: tela.C(func() tela.Node {
 			if !signedIn {
 				return router.Navigate{To: "/sign-in?next=/me"}

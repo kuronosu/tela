@@ -20,7 +20,7 @@ func tooltipPage() tela.Node {
 		return opts
 	}
 	tipText := func(label, content string, opts kit.Tooltip) tela.Node {
-		opts.Trigger = kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text(label)}
+		opts.Trigger = kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: label}
 		opts.Content = Text(content)
 		return opts
 	}
@@ -37,19 +37,19 @@ func tooltipPage() tela.Node {
 		demo(tr("tooltip.otherTriggersDemo", "Other triggers"), tr("tooltip.otherTriggersNote", "Anything that is a Trigger takes a tooltip: a DropdownMenu's button (its menu still opens), a Toggle, a Checkbox, a Switch and a Slider."), "flex flex-wrap items-center gap-x-6 gap-y-5",
 			kit.Tooltip{
 				Trigger: kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, Icon: icons.Ellipsis, AriaLabel: tr("tooltip.moreLabel", "More options")}, Items: items},
-				Content: Text(tr("tooltip.more", "More options"))},
+				Text:    tr("tooltip.more", "More options")},
 			kit.Tooltip{
 				Trigger: kit.Toggle{Variant: kit.Outline, Icon: icons.Bold, AriaLabel: tr("tooltip.boldLabel", "Bold")},
-				Content: Text(tr("tooltip.bold", "Bold, Ctrl+B"))},
+				Text:    tr("tooltip.bold", "Bold, Ctrl+B")},
 			kit.Tooltip{
 				Trigger: kit.Checkbox{AriaLabel: tr("tooltip.agreeLabel", "Accept the terms")},
-				Content: Text(tr("tooltip.agree", "You accept the terms of service"))},
+				Text:    tr("tooltip.agree", "You accept the terms of service")},
 			kit.Tooltip{
 				Trigger: kit.Switch{AriaLabel: tr("tooltip.airplaneLabel", "Airplane mode")},
-				Content: Text(tr("tooltip.airplane", "Turns off every connection"))},
+				Text:    tr("tooltip.airplane", "Turns off every connection")},
 			kit.Tooltip{
 				Trigger: kit.Slider{Class: "w-40", DefaultValue: new(40.0), AriaLabel: tr("tooltip.volumeLabel", "Volume")},
-				Content: Text(tr("tooltip.volume", "Volume"))}),
+				Text:    tr("tooltip.volume", "Volume")}),
 		demo(tr("tooltip.placementsDemo", "Placements"), tr("tooltip.placementsNote", "Placement and Align, with a flip when there is no room."), "",
 			tipText(tr("tooltip.top", "Top"), tr("tooltip.onTop", "On the top"), kit.Tooltip{Placement: "top"}),
 			tipText(tr("tooltip.right", "Right"), tr("tooltip.onRight", "On the right"), kit.Tooltip{Placement: "right"}),
@@ -57,15 +57,15 @@ func tooltipPage() tela.Node {
 			tipText(tr("tooltip.left", "Left"), tr("tooltip.onLeft", "On the left"), kit.Tooltip{Placement: "left"})),
 		demo(tr("tooltip.delayAndRichContentDemo", "Delay and rich content"), tr("tooltip.delayAndRichContentNote", "Delay makes the pointer rest first. Once one tooltip has opened the next opens at once. Content is any short component."), "",
 			kit.Tooltip{Delay: 600 * time.Millisecond,
-				Trigger: kit.Button{Variant: kit.Outline, Children: Text(tr("tooltip.wait", "Hover and wait"))},
-				Content: Text(tr("tooltip.after", "Opens after 600 ms"))},
+				Trigger: kit.Button{Variant: kit.Outline, Text: tr("tooltip.wait", "Hover and wait")},
+				Text:    tr("tooltip.after", "Opens after 600 ms")},
 			kit.Tooltip{
-				Trigger: kit.Button{Variant: kit.Outline, Icon: icons.Settings, Children: Text(tr("tooltip.settings", "Settings"))},
+				Trigger: kit.Button{Variant: kit.Outline, Icon: icons.Settings, Text: tr("tooltip.settings", "Settings")},
 				Content: Div(Class("flex items-center gap-2"), Text(tr("tooltip.openSettings", "Open settings")),
 					Span(Dir("ltr"), Class("rounded bg-background/20 px-1 font-mono text-[10px]"), Text("Ctrl ,")))}),
 		demo(tr("tooltip.disabledDemo", "Disabled"), tr("tooltip.disabledNote", "Disabled on the tooltip keeps it from opening; so does a disabled trigger (kit.Button{Disabled: true}): the trigger's own Disabled wins."), "",
-			kit.Tooltip{Disabled: true, Trigger: kit.Button{Variant: kit.Outline, Children: Text(tr("tooltip.none", "No tooltip"))}, Content: Text(tr("tooltip.noSee", "You will not see this"))},
-			kit.Tooltip{Trigger: kit.Button{Variant: kit.Outline, Disabled: true, Children: Text(tr("tooltip.disabledButton", "Disabled button"))}, Content: Text(tr("tooltip.noSee", "You will not see this"))}),
+			kit.Tooltip{Disabled: true, Trigger: kit.Button{Variant: kit.Outline, Text: tr("tooltip.none", "No tooltip")}, Text: tr("tooltip.noSee", "You will not see this")},
+			kit.Tooltip{Trigger: kit.Button{Variant: kit.Outline, Disabled: true, Text: tr("tooltip.disabledButton", "Disabled button")}, Text: tr("tooltip.noSee", "You will not see this")}),
 	)
 }
 
@@ -82,23 +82,23 @@ func toastPage() tela.Node {
 		demo(tr("toast.kindsDemo", "Kinds"), tr("toast.kindsNote", "Toasts stack at a corner of the window; the newest is in front. The pointer over the stack fans it out and stops the timers. The viewport (\"Notifications\") and the close button (\"Close toast\") are named in the window's language: the tela.toast.region and tela.toast.close messages of the catalogs."), "",
 			kit.Button{Variant: kit.Outline, OnClick: func() {
 				toast.Show(tr("toast.event", "Event created"), kit.ToastDescription(tr("toast.eventAt", "Sunday, October 25 at 9:00 AM")))
-			}, Children: Text(tr("toast.default", "Default"))},
-			kit.Button{Variant: kit.Outline, OnClick: func() { toast.Success(tr("toast.saved", "Changes saved")) }, Children: Text(tr("toast.success", "Success"))},
-			kit.Button{Variant: kit.Outline, OnClick: func() { toast.Info(tr("toast.version", "A new version is available")) }, Children: Text(tr("toast.info", "Info"))},
-			kit.Button{Variant: kit.Outline, OnClick: func() { toast.Warning(tr("toast.trial", "Your trial ends in 3 days")) }, Children: Text(tr("toast.warning", "Warning"))},
+			}, Text: tr("toast.default", "Default")},
+			kit.Button{Variant: kit.Outline, OnClick: func() { toast.Success(tr("toast.saved", "Changes saved")) }, Text: tr("toast.success", "Success")},
+			kit.Button{Variant: kit.Outline, OnClick: func() { toast.Info(tr("toast.version", "A new version is available")) }, Text: tr("toast.info", "Info")},
+			kit.Button{Variant: kit.Outline, OnClick: func() { toast.Warning(tr("toast.trial", "Your trial ends in 3 days")) }, Text: tr("toast.warning", "Warning")},
 			kit.Button{Variant: kit.Outline, OnClick: func() {
 				toast.Error(tr("toast.failed", "The upload failed"), kit.ToastDescription(tr("toast.retry", "Check your connection and try again.")))
-			}, Children: Text(tr("toast.error", "Error"))}),
+			}, Text: tr("toast.error", "Error")}),
 		demo(tr("toast.actionDemo", "Action"), tr("toast.actionNote", "ToastAction adds a button; clicking it runs your function and dismisses the toast."), "",
-			kit.Button{Variant: kit.Outline, Children: Text(tr("toast.deleteDraft", "Delete the draft")), OnClick: func() {
+			kit.Button{Variant: kit.Outline, Text: tr("toast.deleteDraft", "Delete the draft"), OnClick: func() {
 				toast.Show(tr("toast.draftDeleted", "Draft deleted"), kit.ToastAction(tr("toast.undo", "Undo"), func() { toast.Success(tr("toast.restored", "Draft restored")) }))
 			}}),
 		demo(tr("toast.loadingThenDoneDemo", "Loading, then done"), tr("toast.loadingThenDoneNote", "A Loading toast is replaced with ToastReplace; every method of the handle is safe from any goroutine."), "",
-			kit.Button{Variant: kit.Outline, Icon: icons.Download, OnClick: upload, Children: Text(tr("toast.upload", "Upload photos"))}),
+			kit.Button{Variant: kit.Outline, Icon: icons.Download, OnClick: upload, Text: tr("toast.upload", "Upload photos")}),
 		demo(tr("toast.foreverAndDismissingDemo", "Forever, and dismissing"), tr("toast.foreverAndDismissingNote", "ToastDuration(kit.ToastForever) keeps the toast until it is dismissed."), "",
-			kit.Button{Variant: kit.Outline, Children: Text(tr("toast.sticky", "Sticky toast")), OnClick: func() {
+			kit.Button{Variant: kit.Outline, Text: tr("toast.sticky", "Sticky toast"), OnClick: func() {
 				toast.Show(tr("toast.pinned", "Pinned until you close it"), kit.ToastDuration(kit.ToastForever))
 			}},
-			kit.Button{Variant: kit.Ghost, Children: Text(tr("toast.dismissAll", "Dismiss all")), OnClick: toast.DismissAll}),
+			kit.Button{Variant: kit.Ghost, Text: tr("toast.dismissAll", "Dismiss all"), OnClick: toast.DismissAll}),
 	)
 }

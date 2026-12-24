@@ -78,7 +78,7 @@ func pickerPage(c tela.Component) func() tela.Node {
 		return h.Div(h.Class("flex flex-col items-start gap-4 p-6"),
 			h.P(h.Class("text-sm text-muted-foreground"), h.Text("Pick the day of your appointment.")),
 			c,
-			kit.Button{Variant: kit.Secondary, Children: h.Text("Save changes")})
+			kit.Button{Variant: kit.Secondary, Text: "Save changes"})
 	}
 }
 

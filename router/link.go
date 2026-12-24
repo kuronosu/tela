@@ -14,7 +14,7 @@ import (
 // before it, and it is the current page
 // (aria-current="page") when that is the location's path.
 //
-//	router.Link{To: "/notes/3", Class: "underline", Children: h.Text("Groceries")}
+//	router.Link{To: "/notes/3", Class: "underline", Text: "Groceries"}
 //
 // In a browser, a click with Ctrl (Command on macOS) or Shift, or with the
 // middle button, opens the address in another tab or window instead.
@@ -27,7 +27,9 @@ type Link struct {
 	Replace bool
 	// Class adds Tailwind classes to the element.
 	Class string
-	// Children are the contents of the link.
+	// Text is the text of the link. Children is drawn in its place, for
+	// contents that are not plain text: an icon, a row of a list.
+	Text     string
 	Children tela.Node
 }
 
@@ -48,6 +50,10 @@ func (l Link) Build() tela.Node {
 			return goTo(hs, loc)
 		})
 	}
+	content := l.Children
+	if content == nil && l.Text != "" {
+		content = h.Text(l.Text)
+	}
 	current := ""
 	if target.Path == nav.loc.Path {
 		current = "page"
@@ -60,5 +66,5 @@ func (l Link) Build() tela.Node {
 				activate()
 			}
 		}),
-		l.Children)
+		content)
 }

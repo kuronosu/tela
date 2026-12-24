@@ -47,7 +47,7 @@ of the new window.
 func Notes() tela.Node {
 	prefsOpen, setPrefsOpen := tela.UseState(false)
 	return Div(Class("p-4"),
-		kit.Button{Children: Text("Preferences"), OnClick: func() { setPrefsOpen.Set(true) }},
+		kit.Button{Text: "Preferences", OnClick: func() { setPrefsOpen.Set(true) }},
 		If(prefsOpen, tela.Window{
 			Title: "Preferences", Width: 420, Height: 320,
 			Modal:   true,
@@ -263,7 +263,7 @@ the look of the OS:
 func Notes() tela.Node {
 	return Div(Class("flex h-screen flex-col"),
 		kit.TitleBar{
-			Title:    Text("Notes"),
+			Title:    "Notes",
 			Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
 			Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 		},

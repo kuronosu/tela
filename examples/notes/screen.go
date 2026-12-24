@@ -76,14 +76,14 @@ func (s screen) Build() tela.Node {
 	bar := kit.TitleBar{Variant: kit.Plain, Look: s.Look, Class: "bg-sidebar",
 		Leading: Span(Class("flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground"),
 			Icon(icons.NotebookPen, Class("size-3.5"))),
-		Title: Span(Class("font-semibold tracking-tight"), Text("Notes"))}
+		TitleContent: Span(Class("font-semibold tracking-tight"), Text("Notes"))}
 	switch {
 	case lib.Err != nil:
 		return Div(Class("flex h-screen flex-col"), bar,
 			Div(Class("flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-10 text-center"),
 				H2(Class("text-lg font-semibold tracking-tight"), Text("Your notes could not be opened")),
 				P(Class("max-w-md text-[13px] leading-5 text-muted-foreground"), Text(lib.Err.Error())),
-				kit.Button{OnClick: lib.Reload, Children: Text("Try again")}))
+				kit.Button{OnClick: lib.Reload, Text: "Try again"}))
 	case lib.Data.store == nil:
 		return Div(Class("flex h-screen flex-col"), bar,
 			Div(Class("flex flex-1 items-center justify-center text-[13px] text-muted-foreground"), Text("Opening your notes…")))
@@ -907,9 +907,9 @@ func (s workspace) Build() tela.Node {
 					setConfirming.Set(0)
 				}
 			},
-			Title:       Text(fmt.Sprintf("Delete %q?", toDelete.Heading())),
-			Description: Text(deleteWarning(toDelete)),
-			Cancel:      Text("Keep"), Action: Text("Delete"), Destructive: true,
+			Title:       fmt.Sprintf("Delete %q?", toDelete.Heading()),
+			Description: deleteWarning(toDelete),
+			Cancel:      "Keep", Action: "Delete", Destructive: true,
 			OnAction: func() { deleteNote(toDelete) },
 		},
 		// After locking a note that had a file: move the file to the
@@ -920,9 +920,9 @@ func (s workspace) Build() tela.Node {
 					setTrashAsk.Set(trashOffer{})
 				}
 			},
-			Title:       Text("Move the file to the Trash?"),
-			Description: Text(trashAsk.question()),
-			Cancel:      Text("Keep file"), Action: Text("Move to Trash"), Destructive: true,
+			Title:       "Move the file to the Trash?",
+			Description: trashAsk.question(),
+			Cancel:      "Keep file", Action: "Move to Trash", Destructive: true,
 			OnAction: func() { trashFile(trashAsk) },
 		},
 		// The same, on a desktop that cannot move it: where the file is.
@@ -932,11 +932,11 @@ func (s workspace) Build() tela.Node {
 					setTrashAsk.Set(trashOffer{})
 				}
 			},
-			Title:       Text("The file still holds the text"),
-			Description: Text(trashAsk.notice()),
+			Title:       "The file still holds the text",
+			Description: trashAsk.notice(),
 			HideClose:   true,
 			Footer: Div(Class("flex justify-end"),
-				kit.Button{Children: Text("OK"), OnClick: func() { setTrashAsk.Set(trashOffer{}) }}),
+				kit.Button{Text: "OK", OnClick: func() { setTrashAsk.Set(trashOffer{}) }}),
 		},
 		If(prefsOpen, tela.Component(desktop.SavedWindow{
 			Key: "preferences",
@@ -960,7 +960,7 @@ func (s workspace) Build() tela.Node {
 			Class:   "bg-sidebar",
 			Leading: Span(Class("flex size-6 items-center justify-center rounded-md bg-primary text-primary-foreground"),
 				Icon(icons.NotebookPen, Class("size-3.5"))),
-			Title: Span(Class("font-semibold tracking-tight"), Text("Notes")),
+			TitleContent: Span(Class("font-semibold tracking-tight"), Text("Notes")),
 			Trailing: Fragment(
 				tool("Open", icons.FolderOpen, openFile),
 				saveTool(hasCur && cur.Locked, save),
@@ -1129,7 +1129,7 @@ func saveTool(locked bool, onClick func()) tela.Node {
 	return kit.Tooltip{
 		Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Save, AriaLabel: "Save",
 			Props: AriaDisabled(true), Class: "opacity-50"},
-		Content:   Text(lockedSaveTitle + " " + lockedSaveHint),
+		Text:      lockedSaveTitle + " " + lockedSaveHint,
 		Placement: "bottom",
 	}
 }
@@ -1138,7 +1138,7 @@ func saveTool(locked bool, onClick func()) tela.Node {
 func tool(label string, icon tela.Icon, onClick func()) tela.Node {
 	return kit.Tooltip{
 		Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icon, AriaLabel: label, OnClick: onClick},
-		Content: Text(label), Placement: "bottom",
+		Text:    label, Placement: "bottom",
 	}
 }
 

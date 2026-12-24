@@ -78,7 +78,7 @@ var (
 // dimsPopover is the popover of the behavior tests.
 func dimsPopover(p kit.Popover) kit.Popover {
 	if p.Trigger == nil {
-		p.Trigger = kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")}
+		p.Trigger = kit.Button{Variant: kit.Outline, Text: "Dimensions"}
 	}
 	p.AriaLabel = "Dimensions"
 	p.Children = h.Div(h.Class("grid gap-3"), h.P(h.Text("Set the dimensions.")),
@@ -134,7 +134,7 @@ func TestPopoverOpenAndClose(t *testing.T) {
 func TestPopoverClosesOnOutsidePress(t *testing.T) {
 	t.Parallel()
 	clicked := 0
-	page := pageUnder(dimsPopover(kit.Popover{}), kit.Button{Class: "fixed top-6 right-6", Children: h.Text("Other"), OnClick: func() { clicked++ }})
+	page := pageUnder(dimsPopover(kit.Popover{}), kit.Button{Class: "fixed top-6 right-6", Text: "Other", OnClick: func() { clicked++ }})
 	app := telatest.MountFunc(t, page, telatest.Theme(kit.Theme()))
 	app.Click(dimsButton)
 	app.ExpectCount(dimsPanel, 1)
@@ -282,7 +282,7 @@ func TestPopoverStyleProvider(t *testing.T) {
 func TestPopoverOpenGolden(t *testing.T) {
 	t.Parallel()
 	page := pageUnder(h.Div(h.Class("self-center"), kit.Popover{
-		Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open popover")}, AriaLabel: "Dimensions",
+		Trigger: kit.Button{Variant: kit.Outline, Text: "Open popover"}, AriaLabel: "Dimensions",
 		Children: dimensions().c,
 	}))
 	openGolden(t, "popover", 640, 460, page, func(a *telatest.App) { a.Click(telatest.ByRole("button", "Open popover")) })
@@ -291,6 +291,6 @@ func TestPopoverOpenGolden(t *testing.T) {
 func TestPopoverIdle(t *testing.T) {
 	t.Parallel()
 	expectIdle(t, pageUnder(kit.Popover{DefaultOpen: true, AriaLabel: "Dimensions",
-		Trigger:  kit.Button{Children: h.Text("Dimensions")},
+		Trigger:  kit.Button{Text: "Dimensions"},
 		Children: h.P(h.Text("No fields, no caret."))}), nil)
 }

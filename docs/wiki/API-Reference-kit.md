@@ -135,7 +135,7 @@ Package kit provides styled components for Tela apps: a button, a card, a text f
 Every component is a struct component: its props are the fields of the struct, and Build returns its element.
 
 ```go
-kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 ```
 
 Every component has the same few fields, with the same meaning:
@@ -187,7 +187,7 @@ A Variant or Size is valid when the active recipe defines it, so "glass" above i
 3\. Per instance. Class, the Class of a part, Props and the icon slots change one component:
 
 ```go
-kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: h.Text("Billing")}
+kit.Card{Class: "w-full max-w-sm", HeaderClass: "pb-6 border-b", TitleLevel: 2, Title: "Billing"}
 ```
 
 ### What is there
@@ -203,9 +203,9 @@ kit.ColorInput{DefaultValue: new(tela.Hex("#6366f1")), OnValueCommit: save}
 An [`Alert`](#type-alert) is a callout with an icon, a title and a description; the tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) are variants of it and of [`Badge`](#type-badge), which also has a Dot; a [`Button`](#type-button) with Loading shows a spinner, ignores presses and keeps its width; an [`Input`](#type-input) takes an Icon and an IconEnd; a [`Separator`](#type-separator) a Caption; an [`Avatar`](#type-avatar) a Name and a Color (AvatarAuto picks one from the name), and an [`AvatarGroup`](#type-avatargroup) overlaps a row of them with a "+N":
 
 ```go
-kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-    Description: h.Text("Your card was declined.")}
-kit.Button{Type: "submit", Loading: saving, Children: h.Text("Save")}
+kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+    Description: "Your card was declined."}
+kit.Button{Type: "submit", Loading: saving, Text: "Save"}
 kit.Input{Icon: lucide.Search, Placeholder: "Search...", Class: "max-w-sm"}
 kit.AvatarGroup{Max: 3, Avatars: []kit.Avatar{{Name: "Mei Tanaka", Color: kit.AvatarAuto}, {Name: "Ada Lovelace", Color: kit.AvatarAuto}}}
 ```
@@ -249,7 +249,7 @@ A window that draws its own title bar (tela.Window and tela.App with Frameless, 
 
 ```go
 kit.TitleBar{
-    Title:    h.Text("Notes"),
+    Title:    "Notes",
     Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
     Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 }
@@ -274,11 +274,11 @@ A [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog), [`Popover`](#typ
 
 ```go
 kit.Dialog{
-    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-    Title:       h.Text("Edit profile"),
-    Description: h.Text("Make changes to your profile here."),
+    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+    Title:       "Edit profile",
+    Description: "Make changes to your profile here.",
     Children:    form,
-    Footer:      kit.Button{Children: h.Text("Save changes")},
+    Footer:      kit.Button{Text: "Save changes"},
 }
 ```
 
@@ -289,7 +289,7 @@ kit.Tooltip{
     Trigger: kit.TriggerFunc(func(p tela.Prop) tela.Node {
         return h.Button(p, h.Class("rounded-full"), h.Text("Docs"))
     }),
-    Content: h.Text("Open the manual"),
+    Text: "Open the manual",
 }
 ```
 
@@ -321,7 +321,7 @@ A [`DropdownMenu`](#type-dropdownmenu) (opens from a button), a [`Menubar`](#typ
 
 ```go
 kit.DropdownMenu[string]{
-    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+    Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
     Align:   "start",
     Items: []kit.MenuItem[string]{
         {Kind: kit.MenuLabel, Label: "My account"},
@@ -397,8 +397,11 @@ type Alert struct {
     // Icon is drawn in the first column, level with the title.
     Icon tela.Icon
     // Title is the first line, in medium weight; Description follows it
-    // in the muted color, and may be several lines or a few paragraphs.
-    Title, Description tela.Component
+    // in the muted color, and may be several lines. Empty draws nothing.
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain: a link, a few paragraphs.
+    TitleContent, DescriptionContent tela.Component
     // Action is drawn at the top end corner of the alert, over the room the
     // alert keeps for it; see above.
     Action tela.Component
@@ -417,11 +420,11 @@ type Alert struct {
 Alert is a callout that tells the user something, shadcn/ui's Alert: a bordered card with an optional icon, a title and a description.
 
 ```go
-kit.Alert{Icon: lucide.Terminal, Title: h.Text("Heads up!"),
-    Description: h.Text("You can add components to your app using the CLI.")}
+kit.Alert{Icon: lucide.Terminal, Title: "Heads up!",
+    Description: "You can add components to your app using the CLI."}
 
-kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-    Description: h.Text("Your card was declined. Update it and try again.")}
+kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+    Description: "Your card was declined. Update it and try again."}
 ```
 
 The variants are [`Default`](#type-variant) and [`Destructive`](#type-variant), as in shadcn, and the tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) that [`Badge`](#type-badge) has.
@@ -429,8 +432,8 @@ The variants are [`Default`](#type-variant) and [`Destructive`](#type-variant), 
 Action puts a button (or a few) at the top end corner, shadcn's AlertAction: a way to undo, retry or dismiss. The alert keeps 72 px free at its end for it, shadcn's pe-18, which holds an action up to 60 px wide; a wider one (two buttons) makes the room as wide as the action as laid out, with the corner's 12 px and 8 px between it and the text. Class can still set the padding ("pe-32").
 
 ```go
-kit.Alert{Title: h.Text("Update available"), Description: h.Text("Restart to install it."),
-    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: h.Text("Restart")}}
+kit.Alert{Title: "Update available", Description: "Restart to install it.",
+    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}
 ```
 
 An alert has the alert role, as shadcn's does: a live region that assistive technologies announce at once when it appears in the page, which is right for an error that shows after the user did something. An alert that is part of the page from the start (a notice at the top of a form) is not an interruption: give it Role "status" (a polite live region) or "note" (none).
@@ -452,9 +455,16 @@ type AlertDialog struct {
     Trigger Trigger
     // Title and Description are the question and its explanation; both name
     // the dialog for assistive technologies.
-    Title, Description tela.Component
-    // Cancel and Action are the labels of the buttons.
-    Cancel, Action tela.Component
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain.
+    TitleContent, DescriptionContent tela.Component
+    // Cancel and Action are the labels of the buttons, "Cancel" and
+    // "Continue" in the locale's language when empty. CancelContent and
+    // ActionContent are drawn in their place, for a label that is not plain
+    // text.
+    Cancel, Action               string
+    CancelContent, ActionContent tela.Component
     // Destructive gives the Action button the destructive variant.
     Destructive bool
     // OnAction and OnCancel are called when the Action or Cancel button is
@@ -494,10 +504,10 @@ AlertDialog is a modal dialog that interrupts the user with a question that need
 
 ```go
 kit.AlertDialog{
-    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")},
-    Title:       h.Text("Are you absolutely sure?"),
-    Description: h.Text("This action cannot be undone. The project and its deployments are deleted."),
-    Action:      h.Text("Delete"),
+    Trigger:     kit.Button{Variant: kit.Outline, Text: "Delete project"},
+    Title:       "Are you absolutely sure?",
+    Description: "This action cannot be undone. The project and its deployments are deleted.",
+    Action:      "Delete",
     Destructive: true,
     OnAction:    deleteProject,
 }
@@ -515,10 +525,10 @@ defer t.close()
 deleted := false
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.AlertDialog{
-        Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")},
-        Title:       h.Text("Are you absolutely sure?"),
-        Description: h.Text("This action cannot be undone."),
-        Action:      h.Text("Delete"),
+        Trigger:     kit.Button{Variant: kit.Outline, Text: "Delete project"},
+        Title:       "Are you absolutely sure?",
+        Description: "This action cannot be undone.",
+        Action:      "Delete",
         Destructive: true,
         OnAction:    func() { deleted = true },
     })
@@ -776,7 +786,9 @@ type Badge struct {
     // DotClass is added after the recipe's classes of the dot, such as
     // "bg-emerald-500" to color it apart from the text.
     DotClass string
-    // Children is the label.
+    // Text is the label. Children is drawn in its place, for a label that is
+    // not plain text.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes.
     Class string
@@ -788,15 +800,15 @@ type Badge struct {
 Badge is a small label, shadcn/ui's Badge: a status, a count, a tag.
 
 ```go
-kit.Badge{Variant: kit.Secondary, Children: h.Text("Draft")}
-kit.Badge{Variant: kit.Destructive, Icon: lucide.CircleAlert, Children: h.Text("Failed")}
+kit.Badge{Variant: kit.Secondary, Text: "Draft"}
+kit.Badge{Variant: kit.Destructive, Icon: lucide.CircleAlert, Text: "Failed"}
 ```
 
 The tones [`Success`](#type-variant), [`Warning`](#type-variant) and [`Info`](#type-variant) are for a status, and Dot puts a small disc before the label, as a status badge in a table does:
 
 ```go
-kit.Badge{Variant: kit.Success, Dot: true, Children: h.Text("Active")}
-kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-amber-500", Children: h.Text("Pending")}
+kit.Badge{Variant: kit.Success, Dot: true, Text: "Active"}
+kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-amber-500", Text: "Pending"}
 ```
 
 shadcn's hover styles for a badge that is a link (\[a\&\]:hover:) are not part of the recipe: a Badge is not a link here; put it in an h.A or give it Props with an OnClick and a Class with hover: classes.
@@ -858,7 +870,9 @@ type Button struct {
     Icon, IconEnd tela.Icon
     // IconClass is added to the classes of both icons, after the recipe's.
     IconClass string
-    // Children is the label.
+    // Text is the label. Children is drawn in its place, for a label that is
+    // not plain text: a bold word, a shortcut at its end.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes, so it wins over them.
     Class string
@@ -872,17 +886,17 @@ type Button struct {
 Button is a button, shadcn/ui's Button: the rounded, medium-weight control in six variants and eight sizes. It is an h.Button, so it takes focus with Tab, is activated with Enter and Space, shows hover and active states, and inside an h.Form submits it (Type "submit" is the HTML default there).
 
 ```go
-kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
+kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Text: "Save"}
 
 // An icon before the label (your own tela.Icon), and an icon-only button.
-kit.Button{Icon: lucide.Mail, Children: h.Text("Login with email")}
+kit.Button{Icon: lucide.Mail, Text: "Login with email"}
 kit.Button{Variant: kit.Outline, Size: kit.Icon, Icon: lucide.ChevronRight, AriaLabel: "Next"}
 ```
 
 Loading shows that the button's action is under way, as a button that submits a form does while the request is out. The button turns its Icon (or, with none, its IconEnd) into a spinner, or when it has neither draws a spinner over the content, which stays in place and invisible: either way the button keeps its width, so nothing around it moves. A loading button is marked aria-busy, ignores presses (the pointer and the keyboard, and it does not submit its form) and stays in the tab order, unlike a Disabled one, so the focus does not jump away from it.
 
 ```go
-kit.Button{Type: "submit", Loading: saving, Icon: lucide.Save, Children: h.Text("Save")}
+kit.Button{Type: "submit", Loading: saving, Icon: lucide.Save, Text: "Save"}
 ```
 
 A Variant or Size the active [`Style`](#type-style) does not define panics in dev mode with the closest one.
@@ -895,7 +909,7 @@ defer t.close()
 saved := 0
 page := func() tela.Node {
     return h.Div(h.Class("p-6"),
-        kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: func() { saved++ }, Children: h.Text("Save")})
+        kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: func() { saved++ }, Text: "Save"})
 }
 app := telatest.MountFunc(t, page)
 app.Click(telatest.ByRole("button", "Save"))
@@ -1153,8 +1167,12 @@ const (
 
 ```go
 type Card struct {
-    // Title and Description are the header's heading and its muted line.
-    Title, Description tela.Component
+    // Title and Description are the header's heading and its muted line;
+    // empty draws nothing.
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain.
+    TitleContent, DescriptionContent tela.Component
     // TitleLevel makes the Title a heading of that level, 1 to 6 (h1 to
     // h6); 0 keeps shadcn's div. A level outside 0 to 6 panics in dev mode
     // and is clamped otherwise.
@@ -1184,18 +1202,18 @@ Card is a surface with a header, content and a footer, shadcn/ui's Card. Its par
 
 ```go
 kit.Card{
-    Title:       h.Text("Create project"),
-    Description: h.Text("Deploy your new project in one click."),
+    Title:       "Create project",
+    Description: "Deploy your new project in one click.",
     Action:      kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.X, AriaLabel: "Close"},
     Children:    form,
-    Footer:      h.Fragment(kit.Button{Variant: kit.Outline, Children: h.Text("Cancel")}, ...),
+    Footer:      h.Fragment(kit.Button{Variant: kit.Outline, Text: "Cancel"}, ...),
 }
 ```
 
 The Title is a div, as in shadcn. TitleLevel from 1 to 6 makes it a heading (h1 to h6) with the same classes, so that assistive technologies list it and a screen reader user can jump to it; give it the level that fits the page's outline, with plain text in Title:
 
 ```go
-kit.Card{TitleLevel: 2, Title: h.Text("Notifications")}
+kit.Card{TitleLevel: 2, Title: "Notifications"}
 ```
 
 The recipe's Header, Title, Description, Action, Content and Footer classes style the parts; the fields ending in Class add to them for one card.
@@ -1295,7 +1313,7 @@ agreed := false
 page := func() tela.Node {
     return h.Div(h.Class("flex items-center gap-3"),
         kit.Checkbox{ID: "terms", OnCheckedChange: func(b bool) { agreed = b }},
-        kit.Label{For: "terms", Children: h.Text("Accept the terms")})
+        kit.Label{For: "terms", Text: "Accept the terms"})
 }
 app := telatest.MountFunc(t, page)
 app.Click(telatest.ByText("Accept the terms")) // the label toggles the checkbox
@@ -2032,7 +2050,11 @@ type Dialog struct {
     // Title and Description name and describe the dialog for assistive
     // technologies and sit in its header. Give a dialog that has no visible
     // title an AriaLabel.
-    Title, Description tela.Component
+    Title, Description string
+    // TitleContent and DescriptionContent are drawn in place of Title and
+    // Description, for text that is not plain, and name and describe the
+    // dialog as they do.
+    TitleContent, DescriptionContent tela.Component
     // Children is the content, between the header and the footer.
     Children tela.Component
     // Footer is the row of actions at the bottom, usually buttons.
@@ -2080,18 +2102,18 @@ Dialog is a modal window over the page, shadcn/ui's Dialog: a trigger, and a pan
 
 ```go
 kit.Dialog{
-    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-    Title:       h.Text("Edit profile"),
-    Description: h.Text("Make changes to your profile here."),
+    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+    Title:       "Edit profile",
+    Description: "Make changes to your profile here.",
     Children:    form,
-    Footer:      kit.Button{Children: h.Text("Save changes")},
+    Footer:      kit.Button{Text: "Save changes"},
 }
 ```
 
 The Trigger slot is a [`Trigger`](#type-trigger): a [`Button`](#type-button), or anything made one with [`TriggerFunc`](#type-triggerfunc). Without a Trigger the dialog is opened from your state:
 
 ```go
-kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: h.Text("Welcome")}
+kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: "Welcome"}
 ```
 
 The panel exists only while the dialog is open, so the state of what is inside it starts afresh each time. Open, DefaultOpen and OnOpenChange are the usual controlled and uncontrolled pair. Close the dialog from inside with a button whose handler asks for it through OnOpenChange, or with the state you control.
@@ -2105,11 +2127,11 @@ t := &exampleT{}
 defer t.close()
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.Dialog{
-        Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-        Title:       h.Text("Edit profile"),
-        Description: h.Text("Make changes to your profile here."),
+        Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+        Title:       "Edit profile",
+        Description: "Make changes to your profile here.",
         Children:    kit.Input{Placeholder: "Name"},
-        Footer:      kit.Button{Children: h.Text("Save changes")},
+        Footer:      kit.Button{Text: "Save changes"},
     })
 }
 app := telatest.MountFunc(t, page)
@@ -2134,8 +2156,8 @@ app := telatest.MountFunc(t, func() tela.Node {
     return kit.Dialog{
         Open:         &open,
         OnOpenChange: func(next bool) { fmt.Println("asked to open:", next) },
-        Title:        h.Text("Welcome"),
-        Description:  h.Text("Controlled by the app's own state."),
+        Title:        "Welcome",
+        Description:  "Controlled by the app's own state.",
     }
 })
 app.Press("Escape")
@@ -2241,7 +2263,7 @@ DropdownMenu is a menu of actions that opens from a button, shadcn/ui's Dropdown
 
 ```go
 kit.DropdownMenu[string]{
-    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")},
+    Trigger: kit.Button{Variant: kit.Outline, Text: "Open"},
     Align:   "start",
     Items: []kit.MenuItem[string]{
         {Kind: kit.MenuLabel, Label: "My account"},
@@ -2267,7 +2289,7 @@ defer t.close()
 dark := true
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{
-        Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+        Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
         Align:   "start",
         Items: []kit.MenuItem[string]{
             {Kind: kit.MenuLabel, Label: "My account"},
@@ -2391,7 +2413,7 @@ The label and the description are text, and take rich content too: LabelContent 
 ```go
 kit.Field{
     Label:    "Password",
-    LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Children: h.Text("Forgot password?")},
+    LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Text: "Forgot password?"},
     Children: kit.Input{Type: "password"},
 }
 ```
@@ -2711,7 +2733,9 @@ type Label struct {
     // that is a sibling after a label with the class "peer" dims it with
     // peer-disabled: without it.
     Disabled bool
-    // Children is the text.
+    // Text is the caption. Children is drawn in its place, for a caption that
+    // is not plain text: a link, an icon.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes.
     Class string
@@ -2723,7 +2747,7 @@ type Label struct {
 Label is the caption of a form control, shadcn/ui's Label. Clicking it focuses the control it labels, which also gets its accessible name from it. It labels the control whose ID is its For, or else the field or button inside it.
 
 ```go
-kit.Label{For: "email", Children: h.Text("Email")}
+kit.Label{For: "email", Text: "Email"}
 kit.Input{ID: "email", Type: "email"}
 ```
 
@@ -3411,7 +3435,7 @@ Popover is a panel anchored to its trigger, shadcn/ui's Popover: it opens next t
 
 ```go
 kit.Popover{
-    Trigger:   kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")},
+    Trigger:   kit.Button{Variant: kit.Outline, Text: "Dimensions"},
     Placement: "bottom", Align: "start",
     Children:  dimensionsForm,
 }
@@ -3426,7 +3450,7 @@ t := &exampleT{}
 defer t.close()
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.Popover{
-        Trigger:   kit.Button{Variant: kit.Outline, Children: h.Text("Dimensions")},
+        Trigger:   kit.Button{Variant: kit.Outline, Text: "Dimensions"},
         Placement: "bottom", Align: "start",
         AriaLabel: "Dimensions",
         Children:  h.P(h.Text("Set the dimensions for the layer.")),
@@ -4027,7 +4051,10 @@ type Separator struct {
     Orientation Orientation
     // Caption is drawn in the middle of the line, between two lines that
     // fill the rest of the width (or the height of a Vertical separator).
-    Caption tela.Component
+    Caption string
+    // CaptionContent is drawn in place of Caption, for one that is not plain
+    // text: an icon, a badge.
+    CaptionContent tela.Component
     // CaptionAlign is CaptionCenter (the default), CaptionStart or CaptionEnd.
     CaptionAlign CaptionAlign
     // Semantic makes the separator part of the accessibility tree, with
@@ -4054,13 +4081,13 @@ h.Div(cls("flex h-5 items-center gap-4"), h.Text("Blog"), kit.Separator{Orientat
 A Caption puts a label in the middle of the line, as login forms do:
 
 ```go
-kit.Separator{Caption: h.Text("Or continue with")}
+kit.Separator{Caption: "Or continue with"}
 ```
 
 CaptionAlign moves the caption to the start or the end of the line, after or before a short line, as a section heading does:
 
 ```go
-kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionStart}
+kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart}
 ```
 
 The caption is text for the page, so a captioned separator is not hidden from assistive technologies, and has no separator role (a separator's children are presentational in ARIA, which would drop the text): the lines are decorative and the caption is read as it is.
@@ -4460,7 +4487,7 @@ style := kit.DefaultStyle()
 style.Button.Variants["glass"] = "bg-white/10 text-white backdrop-blur hover:bg-white/20"
 page := func() tela.Node {
     return kit.StyleProvider{Style: &style, Children: h.Div(h.Class("bg-slate-900 p-6"),
-        kit.Button{Variant: "glass", Children: h.Text("Glass")})}
+        kit.Button{Variant: "glass", Text: "Glass"})}
 }
 app := telatest.MountFunc(t, page)
 fmt.Println(app.Count(telatest.ByClass("backdrop-blur")))
@@ -5066,7 +5093,9 @@ type TitleBar struct {
     // MacOS. Empty is the platform's. It is read only with Variant Plain.
     Look Variant
     // Title is the window's name, truncated when there is no room.
-    Title tela.Component
+    Title string
+    // TitleContent is drawn in place of Title, for one that is not plain text.
+    TitleContent tela.Component
     // Leading is drawn at the start, before the title: a menu button, the
     // app's icon, a back button. On MacOS it follows the window controls.
     Leading tela.Component
@@ -5104,7 +5133,7 @@ func Notes() tela.Node {
     return h.Div(h.Class("flex h-screen flex-col"),
         kit.TitleBar{
             Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
-            Title:    h.Text("Notes"),
+            Title:    "Notes",
             Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
         },
         h.Div(h.Class("min-h-0 grow"), content),
@@ -5188,7 +5217,7 @@ func Save() tela.Node {
     toast := kit.UseToast()
     return kit.Button{OnClick: func() {
         toast.Success("Saved", kit.ToastDescription("Your changes are live."))
-    }, Children: h.Text("Save")}
+    }, Text: "Save"}
 }
 ```
 
@@ -5507,7 +5536,9 @@ type Toggle struct {
     AriaLabel string
     // Icon is drawn before the children.
     Icon tela.Icon
-    // Children is the label.
+    // Text is the label. Children is drawn in its place, for a label that is
+    // not plain text.
+    Text     string
     Children tela.Component
     // Class is added after the recipe's classes.
     Class string
@@ -5779,7 +5810,9 @@ ToggleStyle is the recipe of [`Toggle`](#type-toggle) (shadcn/ui's toggleVariant
 type Tooltip struct {
     // Trigger is the element the tooltip is about.
     Trigger Trigger
-    // Content is what the tooltip says: text, or a short component.
+    // Text is what the tooltip says. Content is drawn in its place, for more
+    // than plain text: a shortcut after it, a short component.
+    Text    string
     Content tela.Component
     // Placement is the side of the trigger the tooltip is on: "top" (the
     // default), "bottom", "left" or "right"; a Floating UI placement such as
@@ -5818,7 +5851,7 @@ Tooltip is a small label that explains its trigger, shadcn/ui's Tooltip: it appe
 ```go
 kit.Tooltip{
     Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Icon: plus},
-    Content: h.Text("Add to library"),
+    Text: "Add to library",
 }
 ```
 
@@ -5833,8 +5866,8 @@ t := &exampleT{}
 defer t.close()
 page := func() tela.Node {
     return h.Div(h.Class("p-6"), kit.Tooltip{
-        Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Children: h.Text("+")},
-        Content: h.Text("Add to library"),
+        Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Text: "+"},
+        Text:    "Add to library",
     })
 }
 app := telatest.MountFunc(t, page, telatest.NoSettle())
@@ -5903,7 +5936,7 @@ Trigger is what a trigger slot takes: the Trigger field of [`Dialog`](#type-dial
 
 One rule holds for every trigger slot of the kit:
 
-- a kit component that can be a trigger implements Trigger: [`Button`](#type-button) (Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")}), [`Toggle`](#type-toggle), [`Checkbox`](#type-checkbox), [`Switch`](#type-switch) and [`Slider`](#type-slider) (so that they can have a tooltip), and the overlays [`Tooltip`](#type-tooltip), [`Popover`](#type-popover), [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog) and [`DropdownMenu`](#type-dropdownmenu), so that one element can have several overlays: Tooltip{Content: h.Text("More actions"), Trigger: kit.DropdownMenu\[string\]{Trigger: kit.Button{...}, Items: items}} is a button with a tooltip that opens a menu (Radix's asChild on both triggers; nest them either way);
+- a kit component that can be a trigger implements Trigger: [`Button`](#type-button) (Trigger: kit.Button{Variant: kit.Outline, Text: "Open"}), [`Toggle`](#type-toggle), [`Checkbox`](#type-checkbox), [`Switch`](#type-switch) and [`Slider`](#type-slider) (so that they can have a tooltip), and the overlays [`Tooltip`](#type-tooltip), [`Popover`](#type-popover), [`Dialog`](#type-dialog), [`AlertDialog`](#type-alertdialog) and [`DropdownMenu`](#type-dropdownmenu), so that one element can have several overlays: Tooltip{Text: "More actions", Trigger: kit.DropdownMenu\[string\]{Trigger: kit.Button{...}, Items: items}} is a button with a tooltip that opens a menu (Radix's asChild on both triggers; nest them either way);
 - a trigger's own Disabled wins over the overlay's props, as the overlay's Disabled does: a disabled trigger opens nothing, and a Loading [`Button`](#type-button) opens nothing either, from the pointer or the keyboard, while it keeps its tab stop, also when a [`TriggerFunc`](#type-triggerfunc) renders it (it tells the overlay itself; [`LoadingTrigger`](#func-loadingtrigger) is for a busy element that is not a Button);
 - a component of your own implements it with one method, merging p into the props of its root element (the way a kit component merges it with its Props field);
 - anything else, an element or a function component, is made a Trigger with [`TriggerFunc`](#type-triggerfunc), which receives the props and puts them on the element it chooses.

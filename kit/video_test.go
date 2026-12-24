@@ -522,7 +522,7 @@ func TestVideoLabelsAndTitle(t *testing.T) {
 }
 
 func TestVideoAction(t *testing.T) {
-	a := mountVideo(t, clip{opts: loop, v: kit.Video{Action: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Captions", Class: "text-white", Children: h.Text("CC")}}})
+	a := mountVideo(t, clip{opts: loop, v: kit.Video{Action: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Captions", Class: "text-white", Text: "CC"}}})
 	a.ExpectRole("button", "Captions")
 }
 

@@ -10,7 +10,7 @@ import (
 )
 
 func forgotLink() tela.Component {
-	return kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0 text-xs", Children: h.Text("Forgot password?")}
+	return kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0 text-xs", Text: "Forgot password?"}
 }
 
 func fieldSlotsSheet() *sheet {
@@ -84,7 +84,7 @@ func TestFieldLabelEndIsOutsideTheLabel(t *testing.T) {
 	t.Parallel()
 	var presses int
 	app := telatest.Mount(t, kit.Field{Label: "Password",
-		LabelEnd: kit.Button{Variant: kit.Link, OnClick: func() { presses++ }, Children: h.Text("Forgot password?")},
+		LabelEnd: kit.Button{Variant: kit.Link, OnClick: func() { presses++ }, Text: "Forgot password?"},
 		Children: kit.Input{Type: "password"}})
 	app.Expect(telatest.ByRole("textbox", "Password"), telatest.HasName("Password"))
 	app.Click(telatest.ByRole("button", "Forgot password?"))

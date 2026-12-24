@@ -34,20 +34,20 @@ func (s sheet) Build() tela.Node {
 	}
 	left := Div(Class("flex min-w-0 flex-1 flex-col gap-5"), Key("left"),
 		group("Buttons", row(
-			kit.Button{Children: Text("Continue")},
-			kit.Button{Variant: kit.Secondary, Children: Text("Cancel")},
-			kit.Button{Variant: kit.Destructive, Children: Text("Delete")},
-			kit.Button{Variant: kit.Ghost, Children: Text("Ghost")},
-			kit.Button{Size: kit.Sm, Children: Text("Small")},
-			kit.Button{Disabled: true, Children: Text("Disabled")},
+			kit.Button{Text: "Continue"},
+			kit.Button{Variant: kit.Secondary, Text: "Cancel"},
+			kit.Button{Variant: kit.Destructive, Text: "Delete"},
+			kit.Button{Variant: kit.Ghost, Text: "Ghost"},
+			kit.Button{Size: kit.Sm, Text: "Small"},
+			kit.Button{Disabled: true, Text: "Disabled"},
 		)),
 		group("Radios and checkboxes", row(
 			kit.RadioGroup[string]{AriaLabel: "View as", Value: &radio, OnValueChange: setRadio.Set,
 				Items: []kit.RadioItem[string]{{Value: "icons", Label: "as Icons"}, {Value: "list", Label: "as List"}, {Value: "columns", Label: "as Columns"}}},
 			Div(Class("flex flex-col gap-2"),
-				Div(Class("flex items-center gap-2"), kit.Checkbox{DefaultChecked: true, AriaLabel: "On", ID: "c1"}, kit.Label{For: "c1", Children: Text("On")}),
-				Div(Class("flex items-center gap-2"), kit.Checkbox{AriaLabel: "Off", ID: "c2"}, kit.Label{For: "c2", Children: Text("Off")}),
-				Div(Class("flex items-center gap-2"), kit.Checkbox{Disabled: true, AriaLabel: "Disabled", ID: "c3"}, kit.Label{For: "c3", Children: Text("Disabled")}),
+				Div(Class("flex items-center gap-2"), kit.Checkbox{DefaultChecked: true, AriaLabel: "On", ID: "c1"}, kit.Label{For: "c1", Text: "On"}),
+				Div(Class("flex items-center gap-2"), kit.Checkbox{AriaLabel: "Off", ID: "c2"}, kit.Label{For: "c2", Text: "Off"}),
+				Div(Class("flex items-center gap-2"), kit.Checkbox{Disabled: true, AriaLabel: "Disabled", ID: "c3"}, kit.Label{For: "c3", Text: "Disabled"}),
 			),
 		)),
 		group("Switches", row(
@@ -57,9 +57,9 @@ func (s sheet) Build() tela.Node {
 			kit.Switch{Size: kit.Sm, AriaLabel: "Small off"},
 		)),
 		group("Toggles", row(
-			kit.Toggle{Pressed: &pressed, OnPressedChange: setPressed.Set, Children: Text("Pressed")},
-			kit.Toggle{Variant: kit.Outline, DefaultPressed: true, Children: Text("Outline on")},
-			kit.Toggle{Variant: kit.Outline, Children: Text("Outline")},
+			kit.Toggle{Pressed: &pressed, OnPressedChange: setPressed.Set, Text: "Pressed"},
+			kit.Toggle{Variant: kit.Outline, DefaultPressed: true, Text: "Outline on"},
+			kit.Toggle{Variant: kit.Outline, Text: "Outline"},
 		)),
 	)
 	right := Div(Class("flex min-w-0 flex-1 flex-col gap-5"), Key("right"),
@@ -74,9 +74,9 @@ func (s sheet) Build() tela.Node {
 		group("Range",
 			kit.Slider{Value: &volume, OnValueChange: setVolume.Set, Max: 100, AriaLabel: "Volume"},
 			kit.Progress{Value: volume, AriaLabel: "Volume level"}),
-		kit.Card{TitleLevel: 2, Title: Text("Storage"), Description: Text("62% of 10 GB used"),
+		kit.Card{TitleLevel: 2, Title: "Storage", Description: "62% of 10 GB used",
 			Children: kit.Progress{Value: 62, AriaLabel: "Storage used"},
-			Footer:   Div(Class("flex gap-2"), kit.Button{Size: kit.Sm, Children: Text("Upgrade")}, kit.Button{Variant: kit.Ghost, Size: kit.Sm, Children: Text("Manage")})},
+			Footer:   Div(Class("flex gap-2"), kit.Button{Size: kit.Sm, Text: "Upgrade"}, kit.Button{Variant: kit.Ghost, Size: kit.Sm, Text: "Manage"})},
 	)
 	// What the glass shows: a sky of the accent, a pink and an orange blob.
 	backdrop := Div(Class("pointer-events-none absolute inset-0 overflow-hidden"),

@@ -11,8 +11,8 @@ var theme = kit.Theme()
 func panel(scheme tela.ColorScheme, title string) tela.Node {
 	return Div(Scheme(scheme), Class("flex flex-1 flex-col gap-3 bg-background p-5 text-foreground"),
 		Span(Class("text-xs font-medium tracking-widest text-muted-foreground uppercase"), Text(title)),
-		kit.Card{Title: Text("Tokens"), Description: Text("bg-card, text-muted-foreground"),
-			Footer: kit.Button{Children: Text("bg-primary")}},
+		kit.Card{Title: "Tokens", Description: "bg-card, text-muted-foreground",
+			Footer: kit.Button{Text: "bg-primary"}},
 	)
 }
 

@@ -62,7 +62,7 @@ func (p accountPanel) Build() tela.Node {
 		// A snapshot has no running app, which the keyring and the sign-in
 		// need: it draws the signed-out card.
 		return accountCard(Span(Class(accountText), Text("Sign in to keep your notes on every device.")),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, Children: Text("Sign in")})
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, Text: "Sign in"})
 	}
 	return liveAccount(p)
 }
@@ -147,12 +147,12 @@ func (p liveAccount) Build() tela.Node {
 	case oauth.SigningIn:
 		return card(
 			P(Class(small), Text("Finish signing in in your browser…")),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: acct.Cancel, Children: Text("Cancel")},
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: acct.Cancel, Text: "Cancel"},
 		)
 	case oauth.Failed:
 		return card(
 			P(Class("text-[12px] leading-4 text-gold"), Text(signInProblem(acct.Err))),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: acct.SignIn, Children: Text("Try again")},
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: acct.SignIn, Text: "Try again"},
 		)
 	case oauth.SignedIn:
 		who := name
@@ -192,14 +192,14 @@ func (p liveAccount) Build() tela.Node {
 			),
 			Div(Class("flex gap-1"),
 				kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", Disabled: run.Loading,
-					OnClick: func() { setKick.Update(func(n int) int { return n + 1 }) }, Children: Text("Sync now")},
-				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", OnClick: acct.SignOut, Children: Text("Sign out")},
+					OnClick: func() { setKick.Update(func(n int) int { return n + 1 }) }, Text: "Sync now"},
+				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Class: "min-w-0 flex-1 px-2 text-[12px]", OnClick: acct.SignOut, Text: "Sign out"},
 			),
 		)
 	case oauth.SignedOut:
 		return card(
 			P(Class(small), Text("Sign in to keep your notes on every device.")),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: acct.SignIn, Children: Text("Sign in")},
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.LogIn, OnClick: acct.SignIn, Text: "Sign in"},
 		)
 	}
 	return nil // the stored tokens are being read

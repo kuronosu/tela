@@ -11,13 +11,13 @@ import (
 
 func separatorAlignSheet() *sheet {
 	return &sheet{name: "separator_align", cells: []cell{
-		{name: "start", width: 320, tela: kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionStart}},
-		{name: "center", width: 320, tela: kit.Separator{Caption: h.Text("Yesterday")}},
-		{name: "end", width: 320, tela: kit.Separator{Caption: h.Text("Yesterday"), CaptionAlign: kit.CaptionEnd}},
+		{name: "start", width: 320, tela: kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionStart}},
+		{name: "center", width: 320, tela: kit.Separator{Caption: "Yesterday"}},
+		{name: "end", width: 320, tela: kit.Separator{Caption: "Yesterday", CaptionAlign: kit.CaptionEnd}},
 		{name: "vertical-start", tela: h.Div(h.Class("flex h-32 items-center gap-6 text-sm"),
-			h.Div(h.Text("Left")), kit.Separator{Orientation: kit.Vertical, Caption: h.Text("or"), CaptionAlign: kit.CaptionStart}, h.Div(h.Text("Right")))},
+			h.Div(h.Text("Left")), kit.Separator{Orientation: kit.Vertical, Caption: "or", CaptionAlign: kit.CaptionStart}, h.Div(h.Text("Right")))},
 		{name: "vertical-end", tela: h.Div(h.Class("flex h-32 items-center gap-6 text-sm"),
-			h.Div(h.Text("Left")), kit.Separator{Orientation: kit.Vertical, Caption: h.Text("or"), CaptionAlign: kit.CaptionEnd}, h.Div(h.Text("Right")))},
+			h.Div(h.Text("Left")), kit.Separator{Orientation: kit.Vertical, Caption: "or", CaptionAlign: kit.CaptionEnd}, h.Div(h.Text("Right")))},
 	}}
 }
 
@@ -37,7 +37,7 @@ func TestSeparatorAlignRTLGolden(t *testing.T) {
 func captionOffsets(t *testing.T, dir string, a kit.CaptionAlign) (fromStart, fromEnd float32) {
 	t.Helper()
 	app := telatest.MountFunc(t, func() tela.Node {
-		return h.Div(h.Dir(dir), h.Class("w-80"), kit.Separator{Caption: h.Text("or"), CaptionAlign: a, Props: h.TestID("sep")})
+		return h.Div(h.Dir(dir), h.Class("w-80"), kit.Separator{Caption: "or", CaptionAlign: a, Props: h.TestID("sep")})
 	}, telatest.Size(400, 60))
 	root, text := app.Bounds(telatest.ByTestID("sep")), app.Bounds(telatest.ByText("or"))
 	if dir == "rtl" {
@@ -72,5 +72,5 @@ func TestSeparatorCaptionAlignRejectsUnknown(t *testing.T) {
 			t.Error("an unknown CaptionAlign did not panic in dev mode")
 		}
 	}()
-	telatest.Mount(t, kit.Separator{Caption: h.Text("x"), CaptionAlign: "middle"})
+	telatest.Mount(t, kit.Separator{Caption: "x", CaptionAlign: "middle"})
 }

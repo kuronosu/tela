@@ -96,7 +96,7 @@ func (p A11yPanel) Build() tela.Node {
 			Div(Class("flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card px-3"),
 				Span(Class("text-xs text-muted-foreground"), Textf("%d nodes", len(rows))),
 				Div(Class("flex-1")),
-				kit.Button{Variant: kit.Ghost, Size: kit.Xs, Class: "text-xs", OnClick: m.Refresh, Children: Text("Refresh")},
+				kit.Button{Variant: kit.Ghost, Size: kit.Xs, Class: "text-xs", OnClick: m.Refresh, Text: "Refresh"},
 			),
 			body,
 		)}

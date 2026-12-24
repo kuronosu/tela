@@ -157,7 +157,7 @@ func bell() tela.Node {
 			Div(Class("flex items-center justify-between border-b border-border px-4 py-3"),
 				Span(Class("text-sm font-semibold"), Text("Notifications")),
 				kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.CheckCheck, Disabled: !unread,
-					OnClick: func() { setUnread.Set(false) }, Children: Text("Mark all as read")}),
+					OnClick: func() { setUnread.Set(false) }, Text: "Mark all as read"}),
 			Div(Class("flex flex-col p-1.5"),
 				Map(notices, func(n Notice) tela.Node {
 					return Div(Key(n.Title), Class("flex items-start gap-3 rounded-lg px-2.5 py-2"),

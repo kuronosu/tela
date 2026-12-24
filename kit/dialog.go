@@ -79,17 +79,17 @@ var iconX = tela.Icon{SVG: `<svg xmlns="http://www.w3.org/2000/svg" width="24" h
 // out.
 //
 //	kit.Dialog{
-//	    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Edit profile")},
-//	    Title:       h.Text("Edit profile"),
-//	    Description: h.Text("Make changes to your profile here."),
+//	    Trigger:     kit.Button{Variant: kit.Outline, Text: "Edit profile"},
+//	    Title:       "Edit profile",
+//	    Description: "Make changes to your profile here.",
 //	    Children:    form,
-//	    Footer:      kit.Button{Children: h.Text("Save changes")},
+//	    Footer:      kit.Button{Text: "Save changes"},
 //	}
 //
 // The Trigger slot is a [Trigger]: a [Button], or anything made one with
 // [TriggerFunc]. Without a Trigger the dialog is opened from your state:
 //
-//	kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: h.Text("Welcome")}
+//	kit.Dialog{Open: &open, OnOpenChange: setOpen.Set, Title: "Welcome"}
 //
 // The panel exists only while the dialog is open, so the state of what is
 // inside it starts afresh each time. Open, DefaultOpen and OnOpenChange are
@@ -106,7 +106,11 @@ type Dialog struct {
 	// Title and Description name and describe the dialog for assistive
 	// technologies and sit in its header. Give a dialog that has no visible
 	// title an AriaLabel.
-	Title, Description tela.Component
+	Title, Description string
+	// TitleContent and DescriptionContent are drawn in place of Title and
+	// Description, for text that is not plain, and name and describe the
+	// dialog as they do.
+	TitleContent, DescriptionContent tela.Component
 	// Children is the content, between the header and the footer.
 	Children tela.Component
 	// Footer is the row of actions at the bottom, usually buttons.
@@ -184,7 +188,7 @@ func (d Dialog) Build() tela.Node {
 	f := i18n.UseFormatter() // the close button follows the locale (ADR-251)
 
 	panel := dialogPanel{
-		style: s, title: d.Title, description: d.Description, children: d.Children, footer: d.Footer,
+		style: s, title: textOr(d.TitleContent, d.Title), description: textOr(d.DescriptionContent, d.Description), children: d.Children, footer: d.Footer,
 		showClose: !d.HideClose, closeIcon: d.CloseIcon, closeLabel: cmp.Or(d.CloseLabel, f.Label("tela.dialog.close")), onClose: trig.Close,
 		class: d.Class, headerClass: d.HeaderClass, titleClass: d.TitleClass, descriptionClass: d.DescriptionClass,
 		footerClass: d.FooterClass, closeClass: d.CloseClass,

@@ -150,8 +150,8 @@ func (cc ChartCard) Build() tela.Node {
 	return kit.Card{
 		TitleLevel: 2,
 		Class:      "min-w-0", HeaderClass: tight, ContentClass: tight, FooterClass: tight,
-		Title:       cardTitle(icons.ChartArea, "Twelve months"),
-		Description: Text("Move the pointer over the chart to read a point."),
+		TitleContent: cardTitle(icons.ChartArea, "Twelve months"),
+		Description:  "Move the pointer over the chart to read a point.",
 		Action: kit.ToggleGroup[string]{
 			Items: items, Variant: kit.Outline, Size: kit.Sm, AriaLabel: "Series", DisallowEmptySelection: true,
 			Value: &key, OnValueChange: choose,

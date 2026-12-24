@@ -119,7 +119,7 @@ func formApp() tela.App {
 			join := web.UseMutation(formJoin)
 			return Form(web.SubmitTo(join),
 				kit.Field{Label: "Email", Children: kit.Input{Name: "email", Type: "email"}},
-				kit.Button{Type: "submit", Children: Text("Join")})
+				kit.Button{Type: "submit", Text: "Join"})
 		})},
 		router.Route{Path: "*", Element: P(Text("Nothing here"))},
 	)}}

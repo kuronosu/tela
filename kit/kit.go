@@ -337,6 +337,15 @@ func orientationOr(o, def Orientation) Orientation {
 	return o
 }
 
+// textOr returns what a part with a text field and a content field draws:
+// the content, else the text, else nothing (nil).
+func textOr(content tela.Component, text string) tela.Component {
+	if content != nil || text == "" {
+		return content
+	}
+	return h.Text(text)
+}
+
 // when returns class if cond is true, else no class.
 func when(cond bool, class string) string {
 	if cond {

@@ -109,7 +109,7 @@ func init() {
 //	    return h.Div(h.Class("flex h-screen flex-col"),
 //	        kit.TitleBar{
 //	            Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Menu, AriaLabel: "Menu"},
-//	            Title:    h.Text("Notes"),
+//	            Title:    "Notes",
 //	            Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: lucide.Settings, AriaLabel: "Settings"},
 //	        },
 //	        h.Div(h.Class("min-h-0 grow"), content),
@@ -165,7 +165,9 @@ type TitleBar struct {
 	// MacOS. Empty is the platform's. It is read only with Variant Plain.
 	Look Variant
 	// Title is the window's name, truncated when there is no room.
-	Title tela.Component
+	Title string
+	// TitleContent is drawn in place of Title, for one that is not plain text.
+	TitleContent tela.Component
 	// Leading is drawn at the start, before the title: a menu button, the
 	// app's icon, a back button. On MacOS it follows the window controls.
 	Leading tela.Component
@@ -256,8 +258,8 @@ func (t TitleBar) Build() tela.Node {
 		kids = append(kids, h.Div(append(lead, t.Leading)...))
 	}
 	var title, content tela.Child
-	if t.Title != nil {
-		title = h.Div(cls(s.Title[lk], t.TitleClass), t.Title)
+	if text := textOr(t.TitleContent, t.Title); text != nil {
+		title = h.Div(cls(s.Title[lk], t.TitleClass), text)
 	}
 	if t.Children != nil {
 		content = h.Div(cls(s.Content[lk], t.ContentClass), t.Children)

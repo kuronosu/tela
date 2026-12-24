@@ -138,7 +138,7 @@ func TestMenuItemRoleOfAMenuPanics(t *testing.T) {
 	}()
 	items := []kit.MenuItem[string]{{Key: "edit", Label: "Edit", Role: desktop.RoleEditMenu}}
 	app := telatest.MountFunc(t, func() tela.Node {
-		return kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items}
+		return kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items}
 	}, telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
 }
@@ -179,7 +179,7 @@ func TestDropdownRoleOriginBelongsToItsOpening(t *testing.T) {
 		setOpen = set
 		return h.Div(h.Class("flex flex-col gap-4 p-6"),
 			kit.DropdownMenu[string]{AriaLabel: "Edit", Items: editItems(&log), Open: &open, OnOpenChange: set.Set,
-				Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Edit")}},
+				Trigger: kit.Button{Variant: kit.Outline, Text: "Edit"}},
 			kit.Input{AriaLabel: "A"}, kit.Input{AriaLabel: "B"})
 	}
 	app := telatest.MountFunc(t, page, telatest.Size(480, 360), telatest.Theme(kit.Theme()))

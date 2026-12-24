@@ -38,8 +38,8 @@ func (p SignInForm) Build() tela.Node {
 		If(p.Failed, kit.Alert{
 			Variant: kit.Destructive, Icon: icons.CircleAlert,
 			Class:       "border-destructive/30 bg-destructive/5 text-[oklch(0.55_0.235_27.3)] dark:bg-destructive/10 dark:text-destructive",
-			Title:       Text("Incorrect e-mail or password"),
-			Description: Text("Check your details and try again. The demo password is " + demoPassword + "."),
+			Title:       "Incorrect e-mail or password",
+			Description: "Check your details and try again. The demo password is " + demoPassword + ".",
 		}),
 		Form(Class("flex flex-col gap-5"),
 			// Enter in a field and the Sign in button both land here. The

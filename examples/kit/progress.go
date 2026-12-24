@@ -58,7 +58,7 @@ func (d Download) Build() tela.Node {
 			Div(Class("flex justify-between text-sm"), Span(Class("font-medium"), Text(d.Label)),
 				Span(Class("text-muted-foreground tabular-nums"), TestID("download-text"), TextFn(func() string { return d.Format(done.Get()) }))),
 			kit.Progress{ValueFn: done.Get, AriaLabel: d.Label}),
-		kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "self-start", Disabled: running, Icon: icons.Download, Children: Text(label),
+		kit.Button{Variant: kit.Outline, Size: kit.Sm, Class: "self-start", Disabled: running, Icon: icons.Download, Text: label,
 			OnClick: func() {
 				done.Set(0)
 				setRunning.Set(true)
@@ -77,9 +77,9 @@ func (t Tween) Build() tela.Node {
 	return Div(Class("flex w-full max-w-sm flex-col gap-3"),
 		kit.Progress{ValueFn: func() float64 { return float64(pct.Get()) }, AriaLabel: t.Label},
 		Div(Class("flex gap-2"),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text("+25%"),
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: "+25%",
 				OnClick: func() { setTarget.Update(func(v float32) float32 { return min(v+25, 100) }) }},
-			kit.Button{Variant: kit.Ghost, Size: kit.Sm, Children: Text(t.Reset), OnClick: func() { setTarget.Set(0) }}))
+			kit.Button{Variant: kit.Ghost, Size: kit.Sm, Text: t.Reset, OnClick: func() { setTarget.Set(0) }}))
 }
 
 func progressPage() tela.Node {
@@ -100,8 +100,8 @@ func progressPage() tela.Node {
 				Div(Class("flex justify-between text-sm"), Span(Class("font-medium"), Text(tr("progress.uploading", "Uploading photos"))), Span(Class("text-muted-foreground tabular-nums"), Text(percent(done)))),
 				kit.Progress{Value: done, AriaLabel: tr("progress.upload", "Upload")}),
 			Div(Class("flex gap-2"),
-				kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: bump(-15), Children: Text(f.Number(-15))},
-				kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: bump(15), Children: Text("+" + f.Number(15))})),
+				kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: bump(-15), Text: f.Number(-15)},
+				kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: bump(15), Text: "+" + f.Number(15)})),
 		demo(tr("progress.aDownloadDemo", "A download"), tr("progress.aDownloadNote", "ValueFn is read when the bar is painted, so a value that changes many times a second (here a tela.Value raised every 50 ms) moves the bar, its number and aria-valuenow without building the component."), col,
 			Download{Label: tr("progress.download", "Download"), Start: tr("progress.start", "Start the download"), Again: tr("progress.again", "Download again"),
 				Running: tr("progress.running", "Downloading..."), Format: percent}),

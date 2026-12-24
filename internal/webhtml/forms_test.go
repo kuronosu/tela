@@ -61,7 +61,7 @@ func formsPage() tela.Node {
 		row("kit", Div(Class("flex items-end gap-2"),
 			kit.Field{Label: "Amount", Class: "flex-1", Children: kit.Input{}},
 			kit.Field{Label: "Currency", Class: "flex-1", Children: kit.Input{}},
-			kit.Button{Children: Text("Convert")})),
+			kit.Button{Text: "Convert"})),
 		row("kit, a note", Div(Class("flex gap-2"), Div(Class("flex-1"), kit.Textarea{Placeholder: "Notes"}), Div(Class("flex-1"), kit.Textarea{Placeholder: "Something longer"}))),
 	)
 }

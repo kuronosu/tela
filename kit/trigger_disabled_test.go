@@ -14,7 +14,7 @@ import (
 // and clearing the field enables it again.
 func TestDisabledTrigger(t *testing.T) {
 	t.Parallel()
-	trigger := kit.Button{Variant: kit.Outline, Children: h.Text("Open")}
+	trigger := kit.Button{Variant: kit.Outline, Text: "Open"}
 	menu := []kit.MenuItem[string]{{Key: "a", Label: "Item"}}
 	cases := []struct {
 		name   string
@@ -23,10 +23,10 @@ func TestDisabledTrigger(t *testing.T) {
 		role   string
 	}{
 		{"Dialog", func(d bool) tela.Component {
-			return kit.Dialog{Trigger: trigger, Title: h.Text("Title"), Disabled: d}
+			return kit.Dialog{Trigger: trigger, Title: "Title", Disabled: d}
 		}, "Open", "dialog"},
 		{"AlertDialog", func(d bool) tela.Component {
-			return kit.AlertDialog{Trigger: trigger, Title: h.Text("Title"), Disabled: d}
+			return kit.AlertDialog{Trigger: trigger, Title: "Title", Disabled: d}
 		}, "Open", "alertdialog"},
 		{"Popover", func(d bool) tela.Component {
 			return kit.Popover{Trigger: trigger, Children: h.Text("Body"), Disabled: d}
@@ -67,19 +67,19 @@ func TestDisabledTrigger(t *testing.T) {
 // disabled and opens nothing (it was lost before, ADR-145).
 func TestTriggerOwnDisabledWins(t *testing.T) {
 	t.Parallel()
-	trigger := kit.Button{Variant: kit.Outline, Disabled: true, Children: h.Text("Open")}
+	trigger := kit.Button{Variant: kit.Outline, Disabled: true, Text: "Open"}
 	menu := []kit.MenuItem[string]{{Key: "a", Label: "Item"}}
 	cases := []struct {
 		name string
 		make func() tela.Component
 		role string
 	}{
-		{"Dialog", func() tela.Component { return kit.Dialog{Trigger: trigger, Title: h.Text("Title")} }, "dialog"},
+		{"Dialog", func() tela.Component { return kit.Dialog{Trigger: trigger, Title: "Title"} }, "dialog"},
 		{"Popover", func() tela.Component { return kit.Popover{Trigger: trigger, Children: h.Text("Body")} }, "dialog"},
 		{"DropdownMenu", func() tela.Component { return kit.DropdownMenu[string]{Trigger: trigger, Items: menu} }, "menu"},
 		{"Toggle", func() tela.Component {
-			return kit.Tooltip{Content: h.Text("Bold"), Trigger: kit.DropdownMenu[string]{
-				Trigger: kit.Toggle{Disabled: true, AriaLabel: "Open", Children: h.Text("B")}, Items: menu}}
+			return kit.Tooltip{Text: "Bold", Trigger: kit.DropdownMenu[string]{
+				Trigger: kit.Toggle{Disabled: true, AriaLabel: "Open", Text: "B"}, Items: menu}}
 		}, "menu"},
 	}
 	for _, c := range cases {

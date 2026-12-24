@@ -52,7 +52,7 @@ func site() tela.Node {
 func layout() tela.Node {
 	return Div(Class("mx-auto max-w-2xl p-6"),
 		Div(Role("navigation"), Class("flex gap-4 border-b pb-4"),
-			router.Link{To: "/", Children: Text("Home")}, router.Link{To: "/about", Children: Text("About")}),
+			router.Link{To: "/", Text: "Home"}, router.Link{To: "/about", Text: "About"}),
 		router.Outlet())
 }
 

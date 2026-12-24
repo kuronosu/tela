@@ -103,10 +103,10 @@ func Notes() tela.Node {
 		problem = cmp.Or(e.Fields["Title"], e.Message)
 	}
 	return Div(Class("p-4 space-y-2"),
-		If(notes.Err != nil, kit.Button{Children: Text("Try again"), OnClick: notes.Refetch}),
+		If(notes.Err != nil, kit.Button{Text: "Try again", OnClick: notes.Refetch}),
 		Map(notes.Data, func(n Note) tela.Node { return P(Key(n.ID), Text(n.Title)) }),
 		Input(AriaLabel("Title"), Bind(title, setTitle)), Text(problem),
-		kit.Button{Children: Text("Add"), Disabled: add.IsPending, OnClick: func() {
+		kit.Button{Text: "Add", Disabled: add.IsPending, OnClick: func() {
 			add.Mutate(NewNote{"home", title}, func(_ Note, err error) {
 				if err == nil {
 					setTitle.Set("")

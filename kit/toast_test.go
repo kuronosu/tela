@@ -168,8 +168,8 @@ func (b toastButtons) Build() tela.Node {
 	toast := kit.UseToast()
 	*b.got = toast
 	return h.Div(h.Class("p-4"),
-		kit.Button{OnClick: func() { toast.Show("Event created", kit.ToastDescription("Sunday at 9:00")) }, Children: h.Text("Show")},
-		kit.Button{OnClick: func() { toast.Error("Failed") }, Children: h.Text("Fail")},
+		kit.Button{OnClick: func() { toast.Show("Event created", kit.ToastDescription("Sunday at 9:00")) }, Text: "Show"},
+		kit.Button{OnClick: func() { toast.Error("Failed") }, Text: "Fail"},
 	)
 }
 
@@ -424,8 +424,8 @@ type seedOnClick struct{}
 func (seedOnClick) Build() tela.Node {
 	toast := kit.UseToast()
 	return kit.Button{
-		OnClick:  func() { toast.Success("Saved", kit.ToastDescription("Your changes are live.")) },
-		Children: h.Text("Save"),
+		OnClick: func() { toast.Success("Saved", kit.ToastDescription("Your changes are live.")) },
+		Text:    "Save",
 	}
 }
 

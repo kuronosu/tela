@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +55,7 @@ func (s Sidebar) Build() tela.Node {
 	return Div(Class("flex w-80 shrink-0 flex-col border-r border-border bg-muted/40"),
 		Div(Class("flex h-16 shrink-0 items-center justify-between px-5"),
 			H1(Class("text-lg font-semibold tracking-tight"), Text("Messages")),
-			If(s.Unread > 0, kit.Badge{Children: Textf("%d unread", s.Unread)}),
+			If(s.Unread > 0, kit.Badge{Text: fmt.Sprintf("%d unread", s.Unread)}),
 		),
 		Div(Class("relative px-4 pb-3"),
 			Icon(icons.Search, Class("pointer-events-none absolute top-2.5 left-7 size-4 text-muted-foreground")),
@@ -143,7 +144,7 @@ func (r ConvRow) Build() tela.Node {
 				If(c.Muted, Icon(icons.BellOff, Class("size-3.5 shrink-0 text-muted-foreground"))),
 				If(c.Unread > 0, kit.Badge{
 					Variant: badgeVariant(c.Muted), Class: "h-5 min-w-5 shrink-0 px-1.5 tabular-nums",
-					Children: Textf("%d", c.Unread),
+					Text: strconv.Itoa(c.Unread),
 				}),
 			),
 		),

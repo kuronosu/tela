@@ -87,25 +87,25 @@ var iconSizeNames = []struct {
 func buttonSheet() *sheet {
 	var cells []cell
 	for _, v := range variantNames {
-		cells = append(cells, buttonCell("variant-"+v.name, kit.Button{Variant: v.v, Children: h.Text("Button")}, "Button"))
+		cells = append(cells, buttonCell("variant-"+v.name, kit.Button{Variant: v.v, Text: "Button"}, "Button"))
 	}
 	for _, sz := range sizeNames {
-		cells = append(cells, buttonCell("size-"+sz.name, kit.Button{Variant: kit.Outline, Size: sz.s, Children: h.Text("Button")}, "Button"))
+		cells = append(cells, buttonCell("size-"+sz.name, kit.Button{Variant: kit.Outline, Size: sz.s, Text: "Button"}, "Button"))
 	}
 	for _, sz := range iconSizeNames {
 		cells = append(cells, buttonCell("size-"+sz.name, kit.Button{Variant: kit.Outline, Size: sz.s, Icon: iconChevronRight, AriaLabel: "Next"},
 			svgHTML(iconChevronRight)))
 	}
 	cells = append(cells,
-		buttonCell("icon-start", kit.Button{Icon: iconMail, Children: h.Text("Login with email")}, svgHTML(iconMail)+"Login with email"),
-		buttonCell("icon-end", kit.Button{Variant: kit.Secondary, IconEnd: iconArrowRight, Children: h.Text("Continue")}, "Continue"+svgHTML(iconArrowRight)),
-		buttonCell("icon-sm", kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: iconMail, Children: h.Text("Email")}, svgHTML(iconMail)+"Email"),
-		buttonCell("icon-lg", kit.Button{Variant: kit.Outline, Size: kit.Lg, IconEnd: iconArrowRight, Children: h.Text("Next")}, "Next"+svgHTML(iconArrowRight)),
-		buttonCell("icon-xs", kit.Button{Variant: kit.Secondary, Size: kit.Xs, Icon: iconCheck, Children: h.Text("Done")}, svgHTML(iconCheck)+"Done"),
-		buttonCell("icon-destructive", kit.Button{Variant: kit.Destructive, Icon: iconCircleAlert, Children: h.Text("Delete")}, svgHTML(iconCircleAlert)+"Delete"),
-		buttonCell("disabled-default", kit.Button{Disabled: true, Children: h.Text("Disabled")}, "Disabled"),
-		buttonCell("disabled-outline", kit.Button{Variant: kit.Outline, Disabled: true, Children: h.Text("Disabled")}, "Disabled"),
-		buttonCell("disabled-ghost", kit.Button{Variant: kit.Ghost, Disabled: true, Children: h.Text("Disabled")}, "Disabled"),
+		buttonCell("icon-start", kit.Button{Icon: iconMail, Text: "Login with email"}, svgHTML(iconMail)+"Login with email"),
+		buttonCell("icon-end", kit.Button{Variant: kit.Secondary, IconEnd: iconArrowRight, Text: "Continue"}, "Continue"+svgHTML(iconArrowRight)),
+		buttonCell("icon-sm", kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: iconMail, Text: "Email"}, svgHTML(iconMail)+"Email"),
+		buttonCell("icon-lg", kit.Button{Variant: kit.Outline, Size: kit.Lg, IconEnd: iconArrowRight, Text: "Next"}, "Next"+svgHTML(iconArrowRight)),
+		buttonCell("icon-xs", kit.Button{Variant: kit.Secondary, Size: kit.Xs, Icon: iconCheck, Text: "Done"}, svgHTML(iconCheck)+"Done"),
+		buttonCell("icon-destructive", kit.Button{Variant: kit.Destructive, Icon: iconCircleAlert, Text: "Delete"}, svgHTML(iconCircleAlert)+"Delete"),
+		buttonCell("disabled-default", kit.Button{Disabled: true, Text: "Disabled"}, "Disabled"),
+		buttonCell("disabled-outline", kit.Button{Variant: kit.Outline, Disabled: true, Text: "Disabled"}, "Disabled"),
+		buttonCell("disabled-ghost", kit.Button{Variant: kit.Ghost, Disabled: true, Text: "Disabled"}, "Disabled"),
 	)
 	return &sheet{name: "button", cells: cells, slot: 176}
 }

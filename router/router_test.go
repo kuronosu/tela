@@ -23,13 +23,13 @@ func notesLayout() tela.Node {
 
 func notesList() tela.Node {
 	return Div(Text("Notes list"),
-		router.Link{To: "3", Children: Text("open three")})
+		router.Link{To: "3", Text: "open three"})
 }
 
 func note() tela.Node {
 	id := router.UseParams()["id"]
-	return Div(Text("Note "+id), router.Link{To: "..", Children: Text("all notes")},
-		router.Link{To: "../4", Children: Text("note four")})
+	return Div(Text("Note "+id), router.Link{To: "..", Text: "all notes"},
+		router.Link{To: "../4", Text: "note four"})
 }
 
 func notFound() tela.Node {
@@ -53,8 +53,8 @@ func bar() tela.Node {
 	nav := router.UseNavigate()
 	loc := router.UseLocation()
 	return Div(Class("flex items-center gap-3 p-2"),
-		router.Link{To: "/", Children: Text("Home")},
-		router.Link{To: "/notes", Children: Text("Notes")},
+		router.Link{To: "/", Text: "Home"},
+		router.Link{To: "/notes", Text: "Notes"},
 		Button(Disabled(!nav.CanGoBack()), OnClick(nav.Back), Text("Back")),
 		Button(Disabled(!nav.CanGoForward()), OnClick(nav.Forward), Text("Forward")),
 		Span(TestID("location"), Text(loc.String())))

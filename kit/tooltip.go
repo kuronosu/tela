@@ -63,7 +63,7 @@ func init() {
 //
 //	kit.Tooltip{
 //	    Trigger: kit.Button{Variant: kit.Outline, Size: kit.Icon, AriaLabel: "Add", Icon: plus},
-//	    Content: h.Text("Add to library"),
+//	    Text: "Add to library",
 //	}
 //
 // The Trigger slot is a [Trigger]. The tooltips of a window are a group, as
@@ -78,7 +78,9 @@ func init() {
 type Tooltip struct {
 	// Trigger is the element the tooltip is about.
 	Trigger Trigger
-	// Content is what the tooltip says: text, or a short component.
+	// Text is what the tooltip says. Content is drawn in its place, for more
+	// than plain text: a shortcut after it, a short component.
+	Text    string
 	Content tela.Component
 	// Placement is the side of the trigger the tooltip is on: "top" (the
 	// default), "bottom", "left" or "right"; a Floating UI placement such as
@@ -151,7 +153,7 @@ func (t Tooltip) Build() tela.Node {
 		outsideSlot(h.Portal(h.Presence(h.If(tip.Open,
 			h.Div(tip.TooltipProps, fl.Props, h.Exit(s.Exit),
 				cls(s.Root, s.Sides[fl.Side], t.Class), t.Props,
-				t.Content,
+				textOr(t.Content, t.Text),
 				h.Div(h.Ref(arrow), fl.ArrowProps, cls(s.Arrow, s.ArrowSides[fl.Side], t.ArrowClass))))))),
 	)
 }

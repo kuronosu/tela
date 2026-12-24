@@ -33,7 +33,7 @@ func subItems(log *[]string) []kit.MenuItem[string] {
 func subDropdown(log *[]string, dir string) func() tela.Node {
 	return func() tela.Node {
 		return h.Div(h.Class("p-6"), h.Dir(dir), kit.DropdownMenu[string]{
-			Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")}, Align: "start",
+			Trigger: kit.Button{Variant: kit.Outline, Text: "Open"}, Align: "start",
 			Items: subItems(log), OnSelect: func(k string) { *log = append(*log, "select:"+k) },
 		})
 	}
@@ -208,7 +208,7 @@ func TestMenuSubmenuDuplicateKeyPanics(t *testing.T) {
 		{Kind: kit.MenuSub, Key: "invite", Label: "Invite", Items: []kit.MenuItem[string]{{Key: "team", Label: "Team again"}}},
 	}
 	app := telatest.MountFunc(t, func() tela.Node {
-		return kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items}
+		return kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items}
 	}, telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Open"))
 }
@@ -221,7 +221,7 @@ func TestDropdownSubmenuGolden(t *testing.T) {
 		var log []string
 		page := func() tela.Node {
 			return h.Div(h.Class("flex justify-center p-6"), h.Dir(dir), kit.DropdownMenu[string]{
-				Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")},
+				Trigger: kit.Button{Variant: kit.Outline, Text: "Open"},
 				Items:   subItems(&log),
 			})
 		}
@@ -274,7 +274,7 @@ func TestMenuSubmenuDuplicateKeyAcrossLevelsPanics(t *testing.T) {
 				}
 			}()
 			app := telatest.MountFunc(t, func() tela.Node {
-				return kit.DropdownMenu[string]{Trigger: kit.Button{Children: h.Text("Open")}, Items: items}
+				return kit.DropdownMenu[string]{Trigger: kit.Button{Text: "Open"}, Items: items}
 			}, telatest.Theme(kit.Theme()))
 			app.Click(telatest.ByRole("button", "Open"))
 		})

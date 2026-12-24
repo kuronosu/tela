@@ -25,7 +25,7 @@ func init() {
 // trigger when it closes.
 //
 //	kit.DropdownMenu[string]{
-//	    Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")},
+//	    Trigger: kit.Button{Variant: kit.Outline, Text: "Open"},
 //	    Align:   "start",
 //	    Items: []kit.MenuItem[string]{
 //	        {Kind: kit.MenuLabel, Label: "My account"},

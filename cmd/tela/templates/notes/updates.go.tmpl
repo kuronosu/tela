@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
@@ -88,12 +89,12 @@ func (u updateReady) Build() tela.Node {
 		Role:             "status",
 		Icon:             icons.Download,
 		Class:            "gap-x-2 rounded-lg border-border bg-card/70 px-2.5 py-2 text-[12px]",
-		Title:            Textf("Notes %s is ready", u.Version),
+		Title:            fmt.Sprintf("Notes %s is ready", u.Version),
 		TitleClass:       "text-[12px] line-clamp-2",
 		DescriptionClass: "text-[12px] gap-2",
-		Description: Fragment(
+		DescriptionContent: Fragment(
 			Text("Restart to use it."),
-			kit.Button{Variant: kit.Outline, Size: kit.Xs, OnClick: u.OnRestart, Children: Text("Restart")},
+			kit.Button{Variant: kit.Outline, Size: kit.Xs, OnClick: u.OnRestart, Text: "Restart"},
 		),
 	}
 }

@@ -21,8 +21,8 @@ type strip struct {
 func (s strip) Build() tela.Node {
 	return Div(Class("relative flex h-full w-full items-center gap-4 p-6 bg-background text-foreground select-none", s.Look.Regions.Window), Scheme(s.Scheme),
 		kit.StyleProvider{Style: s.Look.Style, Children: Div(Class("flex items-center gap-4"),
-			kit.Button{Children: Text("Continue")},
-			kit.Button{Variant: kit.Link, Children: Text("Learn more")},
+			kit.Button{Text: "Continue"},
+			kit.Button{Variant: kit.Link, Text: "Learn more"},
 			kit.Select[string]{DefaultValue: new("apple"), AriaLabel: "Fruit", Class: "w-40", Items: []kit.SelectItem[string]{
 				{Value: "apple", Label: "Apple"}, {Value: "banana", Label: "Banana"}}},
 		)})

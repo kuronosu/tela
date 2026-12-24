@@ -188,7 +188,7 @@ func (p LatestOrders) Build() tela.Node {
 			Div(Class("flex items-center gap-3 text-xs text-muted-foreground tabular-nums"),
 				Textf("%d total", len(orders)),
 				kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto px-0 text-xs", OnClick: func() { p.SetView.Set("orders") },
-					Children: Text("View all")})),
+					Text: "View all"})),
 		OrdersTable{Status: "All", Limit: 30, Class: "max-h-[17rem]"},
 	)
 }
@@ -246,6 +246,6 @@ func (p Pulse) Build() tela.Node {
 				Div(Class("text-[13px] font-medium"), Text("Weekly report")),
 				Div(Class("text-xs text-muted-foreground"), Text(next))),
 			kit.Button{Variant: kit.Outline, Size: kit.Sm, AriaLabel: "Edit the weekly report", OnClick: func() { p.OpenReport.Set("weekly") },
-				Children: Text("Edit")}),
+				Text: "Edit"}),
 	)
 }

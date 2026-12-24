@@ -26,12 +26,12 @@ func mountTrigger(t *testing.T, c tela.Component) *telatest.App {
 func TestTooltipAndMenuOnOneTrigger(t *testing.T) {
 	t.Parallel()
 	items := []kit.MenuItem[string]{{Key: "rename", Label: "Rename"}, {Key: "delete", Label: "Delete"}}
-	button := kit.Button{Variant: kit.Outline, Children: h.Text("Actions")}
+	button := kit.Button{Variant: kit.Outline, Text: "Actions"}
 	for name, c := range map[string]tela.Component{
-		"tooltip outside": kit.Tooltip{Content: h.Text("More actions"),
+		"tooltip outside": kit.Tooltip{Text: "More actions",
 			Trigger: kit.DropdownMenu[string]{Trigger: button, Items: items}},
 		"menu outside": kit.DropdownMenu[string]{Items: items,
-			Trigger: kit.Tooltip{Content: h.Text("More actions"), Trigger: button}},
+			Trigger: kit.Tooltip{Text: "More actions", Trigger: button}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app := mountTrigger(t, c)
@@ -65,8 +65,8 @@ func TestTooltipAndMenuOnOneTrigger(t *testing.T) {
 // A dialog's trigger with a tooltip.
 func TestTooltipOnDialogTrigger(t *testing.T) {
 	t.Parallel()
-	app := mountTrigger(t, kit.Tooltip{Content: h.Text("Edit your profile"),
-		Trigger: kit.Dialog{Trigger: kit.Button{Children: h.Text("Edit")}, Title: h.Text("Profile")}})
+	app := mountTrigger(t, kit.Tooltip{Text: "Edit your profile",
+		Trigger: kit.Dialog{Trigger: kit.Button{Text: "Edit"}, Title: "Profile"}})
 	edit := telatest.ByRole("button", "Edit")
 	app.Hover(edit)
 	app.ExpectCount(tipLoc, 1)
@@ -84,13 +84,13 @@ func TestControlsAsTooltipTriggers(t *testing.T) {
 		loc     telatest.Locator
 		after   telatest.State
 	}{
-		{"Toggle", kit.Toggle{AriaLabel: "Bold", Children: h.Text("B")}, telatest.ByRole("button", "Bold"), telatest.Pressed(true)},
+		{"Toggle", kit.Toggle{AriaLabel: "Bold", Text: "B"}, telatest.ByRole("button", "Bold"), telatest.Pressed(true)},
 		{"Checkbox", kit.Checkbox{AriaLabel: "Accept"}, telatest.ByRole("checkbox", "Accept"), telatest.Checked(true)},
 		{"Switch", kit.Switch{AriaLabel: "Wi-Fi"}, telatest.ByRole("switch", "Wi-Fi"), telatest.Checked(true)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			app := mountTrigger(t, kit.Tooltip{Content: h.Text("Explains it"), Trigger: c.trigger})
+			app := mountTrigger(t, kit.Tooltip{Text: "Explains it", Trigger: c.trigger})
 			app.Hover(c.loc)
 			app.ExpectCount(tipLoc, 1)
 			app.Click(c.loc)
@@ -108,7 +108,7 @@ func TestControlsAsTooltipTriggers(t *testing.T) {
 // keyboard focus on its thumb, inside the trigger.
 func TestSliderAsTooltipTrigger(t *testing.T) {
 	t.Parallel()
-	app := mountTrigger(t, kit.Tooltip{Content: h.Text("Volume"),
+	app := mountTrigger(t, kit.Tooltip{Text: "Volume",
 		Trigger: kit.Slider{AriaLabel: "Volume", DefaultValue: new(50.0), Class: "w-48"}})
 	thumb := telatest.ByRole("slider", "Volume")
 	app.Hover(thumb)

@@ -75,11 +75,11 @@ const (
 // Alert is a callout that tells the user something, shadcn/ui's Alert: a
 // bordered card with an optional icon, a title and a description.
 //
-//	kit.Alert{Icon: lucide.Terminal, Title: h.Text("Heads up!"),
-//	    Description: h.Text("You can add components to your app using the CLI.")}
+//	kit.Alert{Icon: lucide.Terminal, Title: "Heads up!",
+//	    Description: "You can add components to your app using the CLI."}
 //
-//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: h.Text("Payment failed"),
-//	    Description: h.Text("Your card was declined. Update it and try again.")}
+//	kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed",
+//	    Description: "Your card was declined. Update it and try again."}
 //
 // The variants are [Default] and [Destructive], as in shadcn, and the tones
 // [Success], [Warning] and [Info] that [Badge] has.
@@ -91,8 +91,8 @@ const (
 // with the corner's 12 px and 8 px between it and the text. Class can still
 // set the padding ("pe-32").
 //
-//	kit.Alert{Title: h.Text("Update available"), Description: h.Text("Restart to install it."),
-//	    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Children: h.Text("Restart")}}
+//	kit.Alert{Title: "Update available", Description: "Restart to install it.",
+//	    Action: kit.Button{Size: kit.Xs, Variant: kit.Outline, Text: "Restart"}}
 //
 // An alert has the alert role, as shadcn's does: a live region that
 // assistive technologies announce at once when it appears in the page, which
@@ -106,8 +106,11 @@ type Alert struct {
 	// Icon is drawn in the first column, level with the title.
 	Icon tela.Icon
 	// Title is the first line, in medium weight; Description follows it
-	// in the muted color, and may be several lines or a few paragraphs.
-	Title, Description tela.Component
+	// in the muted color, and may be several lines. Empty draws nothing.
+	Title, Description string
+	// TitleContent and DescriptionContent are drawn in place of Title and
+	// Description, for text that is not plain: a link, a few paragraphs.
+	TitleContent, DescriptionContent tela.Component
 	// Action is drawn at the top end corner of the alert, over the room the
 	// alert keeps for it; see above.
 	Action tela.Component
@@ -137,11 +140,11 @@ func (a Alert) Build() tela.Node {
 	}
 	hasIcon := a.Icon != (tela.Icon{})
 	var title, desc tela.Child
-	if a.Title != nil {
-		title = h.Div(cls(s.Title, a.TitleClass), a.Title)
+	if t := textOr(a.TitleContent, a.Title); t != nil {
+		title = h.Div(cls(s.Title, a.TitleClass), t)
 	}
-	if a.Description != nil {
-		desc = h.Div(cls(s.Description, s.DescriptionVariants[a.Variant], a.DescriptionClass), a.Description)
+	if d := textOr(a.DescriptionContent, a.Description); d != nil {
+		desc = h.Div(cls(s.Description, s.DescriptionVariants[a.Variant], a.DescriptionClass), d)
 	}
 	var action tela.Child
 	if a.Action != nil {

@@ -56,14 +56,14 @@ func init() {
 
 // Badge is a small label, shadcn/ui's Badge: a status, a count, a tag.
 //
-//	kit.Badge{Variant: kit.Secondary, Children: h.Text("Draft")}
-//	kit.Badge{Variant: kit.Destructive, Icon: lucide.CircleAlert, Children: h.Text("Failed")}
+//	kit.Badge{Variant: kit.Secondary, Text: "Draft"}
+//	kit.Badge{Variant: kit.Destructive, Icon: lucide.CircleAlert, Text: "Failed"}
 //
 // The tones [Success], [Warning] and [Info] are for a status, and Dot puts
 // a small disc before the label, as a status badge in a table does:
 //
-//	kit.Badge{Variant: kit.Success, Dot: true, Children: h.Text("Active")}
-//	kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-amber-500", Children: h.Text("Pending")}
+//	kit.Badge{Variant: kit.Success, Dot: true, Text: "Active"}
+//	kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-amber-500", Text: "Pending"}
 //
 // shadcn's hover styles for a badge that is a link ([a&]:hover:) are not
 // part of the recipe: a Badge is not a link here; put it in an h.A or give
@@ -80,7 +80,9 @@ type Badge struct {
 	// DotClass is added after the recipe's classes of the dot, such as
 	// "bg-emerald-500" to color it apart from the text.
 	DotClass string
-	// Children is the label.
+	// Text is the label. Children is drawn in its place, for a label that is
+	// not plain text.
+	Text     string
 	Children tela.Component
 	// Class is added after the recipe's classes.
 	Class string
@@ -96,5 +98,5 @@ func (b Badge) Build() tela.Node {
 		dot = h.Span(cls(s.Dot, b.DotClass), h.AriaHidden(true))
 	}
 	return h.Span(cls(s.Root, pick("Badge", "Variant", s.Variants, b.Variant), b.Class),
-		b.Props, icon(b.Icon, s.Icon), dot, b.Children)
+		b.Props, icon(b.Icon, s.Icon), dot, textOr(b.Children, b.Text))
 }

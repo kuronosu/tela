@@ -36,6 +36,8 @@ The smallest complete app. `var App` is the window that `main` opens and the scr
 package main
 
 import (
+	"fmt"
+
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
@@ -49,9 +51,9 @@ func counter() tela.Node {
 	return Div(Class("flex min-h-screen items-center justify-center"),
 		kit.Card{
 			Class:       "w-72",
-			Title:       Text("Counter"),
-			Description: Textf("Clicked %d times", count),
-			Footer: kit.Button{Class: "w-full", Children: Text("Add one"),
+			Title:       "Counter",
+			Description: fmt.Sprintf("Clicked %d times", count),
+			Footer: kit.Button{Class: "w-full", Text: "Add one",
 				OnClick: func() { setCount.Update(func(n int) int { return n + 1 }) }},
 		})
 }
@@ -207,7 +209,7 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 
 **Rules that hold for every component:**
 - Each is a struct; its fields are its props. `Class` adds classes to the root after the component's own (last wins); parts have `...Class` fields. `Props` takes one more `h` prop for the root (`Props: TestID("save")`).
-- Content is `Children tela.Component`; multi-part components have slots (`kit.Card{Title, Description, Action, Children, Footer}`). A kit component is a `tela.Node`: return it as it is.
+- Texts are strings: `Text` (`Button`, `Badge`, `Toggle`, `Label`, `Tooltip`), `Title`; components go in `Children`, `TitleContent` or a slot (`kit.Card{Title, Action, Children, Footer}`). A kit component is a `tela.Node`: return it as it is.
 - Values: controlled `Value *T` + `OnValueChange func(T)` (`Checked *bool` + `OnCheckedChange`, `Open *bool` + `OnOpenChange`), or uncontrolled `DefaultValue`/`DefaultChecked`/`DefaultOpen`. Choices among keys are generic: `kit.Select[string]`, `DefaultValue: new("pro")`.
 - `Variant`: `kit.Default` (zero), `kit.Secondary`, `kit.Outline`, `kit.Ghost`, `kit.Destructive`, `kit.Link`. `Size`: empty is the default size, then `kit.Xs`, `kit.Sm`, `kit.Lg`, and for icon-only buttons `kit.Icon`. An undefined variant or size panics in dev mode with the valid ones.
 - Overlays (`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, menus) take a `Trigger`: a `kit.Button{...}`, or any element through `kit.TriggerFunc`. Customize: theme tokens first, then `kit.StyleProvider` recipes, then `Class`. A form card with fields, errors and a submit is in the recipe kit.
@@ -220,7 +222,7 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 func TestCounterLike(t *testing.T) {
 	app := telatest.MountFunc(t, func() tela.Node {
 		n, setN := tela.UseState(0)
-		return Div(Class("p-6"), kit.Button{Children: Text("Add"), OnClick: func() { setN.Update(func(n int) int { return n + 1 }) }}, Textf("n=%d", n))
+		return Div(Class("p-6"), kit.Button{Text: "Add", OnClick: func() { setN.Update(func(n int) int { return n + 1 }) }}, Textf("n=%d", n))
 	}, telatest.Size(320, 120), telatest.Theme(kit.Theme()))
 	app.Click(telatest.ByRole("button", "Add"))
 	app.ExpectText("n=1")
@@ -279,7 +281,7 @@ func Panel() tela.Node {
 ```go mistake
 func DeleteRow() tela.Node {
 	return kit.Field{Label: "Account", Children: kit.AlertDialog{
-		Trigger: kit.Button{Children: Text("Delete")}, Title: Text("Delete?")}}
+		Trigger: kit.Button{Text: "Delete"}, Title: "Delete?"}}
 }
 ```
 

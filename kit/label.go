@@ -30,7 +30,7 @@ func init() {
 // it. It labels the control whose ID is its For, or else the field or button
 // inside it.
 //
-//	kit.Label{For: "email", Children: h.Text("Email")}
+//	kit.Label{For: "email", Text: "Email"}
 //	kit.Input{ID: "email", Type: "email"}
 //
 // A [Field] wires a label and its control with no ids to write.
@@ -41,7 +41,9 @@ type Label struct {
 	// that is a sibling after a label with the class "peer" dims it with
 	// peer-disabled: without it.
 	Disabled bool
-	// Children is the text.
+	// Text is the caption. Children is drawn in its place, for a caption that
+	// is not plain text: a link, an icon.
+	Text     string
 	Children tela.Component
 	// Class is added after the recipe's classes.
 	Class string
@@ -56,6 +58,6 @@ func (l Label) Build() tela.Node {
 	if l.For != "" {
 		kids = append(kids, h.For(l.For))
 	}
-	kids = append(kids, l.Children)
+	kids = append(kids, textOr(l.Children, l.Text))
 	return h.Label(kids...)
 }

@@ -58,11 +58,11 @@ func cardCell(name string, p cardSpec) cell {
 	c := kit.Card{Props: h.TestID(name + "-card"), Class: p.class, HeaderClass: p.headerClass, FooterClass: p.footerClass}
 	var body, header string
 	if p.title != "" {
-		c.Title = h.Text(p.title)
+		c.Title = p.title
 		header += fmt.Sprintf(`<div class="%s">%s</div>`, shadcnCardTitle, p.title)
 	}
 	if p.description != "" {
-		c.Description = h.Text(p.description)
+		c.Description = p.description
 		header += fmt.Sprintf(`<div class="%s">%s</div>`, shadcnCardDescription, p.description)
 	}
 	if p.action != nil {
@@ -87,12 +87,12 @@ func cardCell(name string, p cardSpec) cell {
 }
 
 func cardSheet() *sheet {
-	footer := parts(btn(kit.Button{Variant: kit.Outline, Children: h.Text("Cancel")}, "Cancel"), btn(kit.Button{Children: h.Text("Deploy")}, "Deploy"))
+	footer := parts(btn(kit.Button{Variant: kit.Outline, Text: "Cancel"}, "Cancel"), btn(kit.Button{Text: "Deploy"}, "Deploy"))
 	footer.html = `<div class="flex w-full justify-end gap-2">` + footer.html + `</div>`
 	footer.c = h.Div(h.Class("flex w-full justify-end gap-2"), footer.c)
-	signup := btn(kit.Button{Variant: kit.Link, Children: h.Text("Sign Up")}, "Sign Up")
+	signup := btn(kit.Button{Variant: kit.Link, Text: "Sign Up"}, "Sign Up")
 	closeBtn := btn(kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: iconX, AriaLabel: "Close"}, svgHTML(iconX))
-	full := btn(kit.Button{Class: "w-full", Children: h.Text("Login")}, "Login")
+	full := btn(kit.Button{Class: "w-full", Text: "Login"}, "Login")
 	cells := []cell{
 		cardCell("full", cardSpec{title: "Create project", description: "Deploy your new project in one click.",
 			content: "Your project will be live in a few seconds.", footer: &footer}),

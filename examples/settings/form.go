@@ -58,18 +58,18 @@ func (f form) general() tela.Node {
 	}
 	lib := p.Library
 	return f.stack(
-		kit.Card{TitleLevel: 2, Title: Text("Library"), Description: Text("One folder holds every negative, print and sidecar."),
+		kit.Card{TitleLevel: 2, Title: "Library", Description: "One folder holds every negative, print and sidecar.",
 			Children: Div(Class("flex flex-col gap-6"),
 				kit.Field{Label: "Library folder", Description: "Read-only here. Changing it does not move existing files.",
 					Children: Div(Class("flex gap-2"),
 						kit.Input{Class: "flex-1 font-mono text-[13px]", Value: &lib, ReadOnly: true, AriaLabel: "Library folder path"},
-						kit.Button{Variant: kit.Outline, Icon: lucide.FolderOpen, Children: Text("Change…"), OnClick: f.pickLibrary})},
+						kit.Button{Variant: kit.Outline, Icon: lucide.FolderOpen, Text: "Change…", OnClick: f.pickLibrary})},
 				kit.FieldSet{Legend: "When photos are imported", LegendVariant: kit.LegendVariantLabel,
 					Children: kit.RadioGroup[string]{Items: imports, Value: &p.Import,
 						OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Import = v }) }}},
 				f.switchRow("Skip duplicates", "Frames already in the library are left out of the import.", p.SkipDuplicates,
 					func(p *Prefs, v bool) { p.SkipDuplicates = v }))},
-		kit.Card{TitleLevel: 2, Title: Text("Language"), Description: Text("Menus, dates and messages."),
+		kit.Card{TitleLevel: 2, Title: "Language", Description: "Menus, dates and messages.",
 			Children: kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center gap-6",
 				Label: "Interface language", Description: "Takes effect the next time Darkroom starts.",
 				Children: kit.Select[string]{Items: langs, Class: "w-44", Value: &p.Language,
@@ -98,7 +98,7 @@ func (f form) develop() tela.Node {
 		strips[l.Key] = l.Strip
 	}
 	return f.stack(
-		kit.Card{TitleLevel: 2, Title: Text("Default look"), Description: Text("Applied to every new photo. Existing photos are left alone."),
+		kit.Card{TitleLevel: 2, Title: "Default look", Description: "Applied to every new photo. Existing photos are left alone.",
 			Children: kit.RadioGroup[string]{AriaLabel: "Default look", Items: items, Value: &p.Look, Class: "grid-cols-2",
 				OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Look = v }) },
 				Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
@@ -107,11 +107,11 @@ func (f form) develop() tela.Node {
 							return Div(Key(c), Class("h-full flex-1 bg-["+c+"]"))
 						})))
 				}}},
-		kit.Card{TitleLevel: 2, Title: Text("Detail"), Description: Text("The first pass of sharpening and noise."),
+		kit.Card{TitleLevel: 2, Title: "Detail", Description: "The first pass of sharpening and noise.",
 			Children: Div(Class("flex flex-col gap-6"),
 				f.sliderRow("Sharpening", "Amount", p.Sharpen, 0, 150, "%.0f", func(p *Prefs, v float64) { p.Sharpen = v }),
 				f.sliderRow("Noise reduction", "Luminance", p.Noise, 0, 100, "%.0f", func(p *Prefs, v float64) { p.Noise = v }))},
-		kit.Card{TitleLevel: 2, Title: Text("Corrections"),
+		kit.Card{TitleLevel: 2, Title: "Corrections",
 			Children: Div(Class("flex flex-col"),
 				f.switchRow("Lens corrections", "Distortion and vignetting, from the lens profile.", p.Lens, func(p *Prefs, v bool) { p.Lens = v }),
 				f.switchRow("Auto-straighten horizons", "Levels a tilted horizon up to five degrees.", p.Straighten, func(p *Prefs, v bool) { p.Straighten = v }))},
@@ -186,7 +186,7 @@ func (f form) export() tela.Node {
 	}
 
 	return f.stack(
-		kit.Card{TitleLevel: 2, Title: Text("Format"), Description: Text("What a finished frame is written as."),
+		kit.Card{TitleLevel: 2, Title: "Format", Description: "What a finished frame is written as.",
 			Children: Div(Class("flex flex-col gap-6"),
 				kit.RadioGroup[string]{AriaLabel: "File format", Items: formats, Value: &p.Format, Class: "grid-cols-2",
 					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Format = v }) },
@@ -196,13 +196,13 @@ func (f form) export() tela.Node {
 					Label: "Color space", Description: "sRGB is safest for the web.",
 					Children: kit.Select[string]{Items: spaces, Class: "w-44", Value: &p.ColorSpace,
 						OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.ColorSpace = v }) }}})},
-		kit.Card{TitleLevel: 2, Title: Text("Size"), Description: Text("Scale the long edge on export."),
+		kit.Card{TitleLevel: 2, Title: "Size", Description: "Scale the long edge on export.",
 			Children: Div(Class("flex flex-col gap-5"),
 				kit.FieldSet{Legend: "Resize long edge", LegendVariant: kit.LegendVariantLabel,
 					Children: kit.ToggleGroup[string]{Variant: kit.Outline, DisallowEmptySelection: true, Value: &p.Resize,
 						Items: sizes, OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Resize = v }) }}},
 				custom)},
-		kit.Card{TitleLevel: 2, Title: Text("Watermark"),
+		kit.Card{TitleLevel: 2, Title: "Watermark",
 			Children: Div(Class("flex flex-col"),
 				f.switchRow("Stamp exported frames", "A line of text in the lower corner.", p.Watermark, func(p *Prefs, v bool) { p.Watermark = v }),
 				wm)},
@@ -250,13 +250,13 @@ func (f form) safelight() tela.Node {
 	}
 	sz := int(p.Thumb)
 	return f.stack(
-		kit.Card{TitleLevel: 2, Title: Text("Theme"), Description: Text("Applied the moment you save."),
+		kit.Card{TitleLevel: 2, Title: "Theme", Description: "Applied the moment you save.",
 			Children: kit.RadioGroup[string]{AriaLabel: "Theme", Items: themes, Value: &p.Theme, Class: "grid-cols-3",
 				OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Theme = v }) },
 				Render: func(o kit.RadioItem[string], st kit.RadioState) tela.Node {
 					return optionCard(o, st, Div(Class("mb-1 flex h-16 w-full overflow-hidden rounded-md ring-1 ring-border"), minis[o.Value]))
 				}}},
-		kit.Card{TitleLevel: 2, Title: Text("Accent"), Description: Text("One color, used sparingly. Safelight red by default."),
+		kit.Card{TitleLevel: 2, Title: "Accent", Description: "One color, used sparingly. Safelight red by default.",
 			Children: Div(Class("flex flex-wrap items-center gap-x-6 gap-y-4"),
 				kit.RadioGroup[string]{AriaLabel: "Accent presets", Items: accItems, Value: &acc, Orientation: kit.Horizontal,
 					OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Accent = accHex[v] }) },
@@ -269,10 +269,10 @@ func (f form) safelight() tela.Node {
 					}},
 				Div(Class("flex items-center gap-2 text-sm text-muted-foreground"), Text("Custom"),
 					kit.ColorInput{AriaLabel: "Custom accent color", Value: &p.Accent, OnValueChange: func(c tela.Color) { f.edit(func(p *Prefs) { p.Accent = c }) }}))},
-		kit.Card{TitleLevel: 2, Title: Text("Interface density"),
+		kit.Card{TitleLevel: 2, Title: "Interface density",
 			Children: kit.ToggleGroup[string]{AriaLabel: "Interface density", Variant: kit.Outline, DisallowEmptySelection: true, Value: &p.Density, Items: dens,
 				OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Density = v }) }}},
-		kit.Card{TitleLevel: 2, Title: Text("Contact sheet"), Description: Text("How large thumbnails are drawn."),
+		kit.Card{TitleLevel: 2, Title: "Contact sheet", Description: "How large thumbnails are drawn.",
 			Children: Div(Class("flex flex-col gap-5"),
 				f.sliderRow("Thumbnail size", "In pixels", p.Thumb, 96, 256, "%.0f px", func(p *Prefs, v float64) { p.Thumb = v }),
 				Div(Class("flex h-[300px] flex-wrap content-start gap-3 overflow-hidden rounded-lg bg-muted p-4"), AriaHidden(true),
@@ -287,31 +287,31 @@ func (f form) account() tela.Node {
 	p := f.p
 	eerr := emailError(p.Email)
 	return f.stack(
-		kit.Card{TitleLevel: 2, Title: Text("Profile"), Description: Text("How you appear on shared contact sheets."),
+		kit.Card{TitleLevel: 2, Title: "Profile", Description: "How you appear on shared contact sheets.",
 			Children: Div(Class("flex flex-col gap-5"),
 				kit.Field{Label: "Name", Children: kit.Input{Value: &p.Name, OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Name = v }) }}},
 				kit.Field{Label: "E-mail", Description: "For receipts and sign-in. Never shared.", Error: eerr,
 					Children: kit.Input{Type: "email", Value: &p.Email, Invalid: eerr != "",
 						OnValueChange: func(v string) { f.edit(func(p *Prefs) { p.Email = v }) }}})},
-		kit.Card{TitleLevel: 2, Title: Text("Plan"),
-			Action:      kit.Badge{Icon: lucide.Gem, Children: Text("Fixer plan")},
-			Description: Text("Unlimited develops, 100 GB of archive."),
+		kit.Card{TitleLevel: 2, Title: "Plan",
+			Action:      kit.Badge{Icon: lucide.Gem, Text: "Fixer plan"},
+			Description: "Unlimited develops, 100 GB of archive.",
 			Children: Div(Class("flex flex-col gap-3"),
 				Div(Class("flex items-baseline justify-between text-sm"),
 					Span(Class("font-medium"), Text("Storage used")),
 					Span(Class("text-muted-foreground tabular-nums"), Text("41.2 GB of 100 GB"))),
 				kit.Progress{Value: 41.2, Max: 100, AriaLabel: "Storage used"},
 				P(Class("text-xs text-muted-foreground"), Text("58.8 GB free. Originals count; previews do not.")))},
-		kit.Card{TitleLevel: 2, Title: Text("Devices"),
+		kit.Card{TitleLevel: 2, Title: "Devices",
 			Children: Div(Class("flex items-center justify-between gap-6"),
 				Div(Class("flex flex-col gap-1.5"),
 					Span(Class("text-sm leading-snug font-medium"), Text("Sign out of all devices")),
 					Span(Class("text-sm text-muted-foreground"), Text("Every other computer and phone will need to sign in again."))),
 				kit.AlertDialog{
-					Trigger:     kit.Button{Variant: kit.Outline, Icon: lucide.LogOut, Children: Text("Sign out everywhere")},
-					Title:       Text("Sign out of all devices?"),
-					Description: Text("You will stay signed in here. Other devices lose access until you sign in again."),
-					Action:      Text("Sign out"), Destructive: true,
+					Trigger:     kit.Button{Variant: kit.Outline, Icon: lucide.LogOut, Text: "Sign out everywhere"},
+					Title:       "Sign out of all devices?",
+					Description: "You will stay signed in here. Other devices lose access until you sign in again.",
+					Action:      "Sign out", Destructive: true,
 					OnAction: func() { f.toast.Info("Signed out of all devices.") },
 				})},
 	)

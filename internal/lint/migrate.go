@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"go/types"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -413,6 +414,79 @@ func webFuncCall(p *pass, n ast.Node, m *Migration) {
 	case *ast.StarExpr:
 		if tv := p.info.Types[n.X]; tv.IsType() && isFunc(tv.Type) {
 			p.reportMigration(m, n.Pos(), m.message(""), p.replaceEdit(n.Pos(), n.X.Pos(), "", ""))
+		}
+	}
+}
+
+// kitTextFields are the fields of kit components that were a tela.Component
+// and are a string now, each with a field of the same name and Content that
+// takes the component.
+var kitTextFields = map[string][]string{
+	"Card":        {"Title", "Description"},
+	"Alert":       {"Title", "Description"},
+	"Dialog":      {"Title", "Description"},
+	"AlertDialog": {"Title", "Description", "Cancel", "Action"},
+	"TitleBar":    {"Title"},
+	"Separator":   {"Caption"},
+}
+
+// kitTextField is the migration of kitTextFields: Title: h.Text("Save") in a
+// literal becomes Title: "Save", h.Textf becomes fmt.Sprintf, and another
+// component goes to TitleContent, in an assignment too.
+func kitTextField(p *pass, n ast.Node, m *Migration) {
+	field := func(t types.Type, name string) bool {
+		for typ, fields := range kitTextFields {
+			if p.isTelaType(t, "kit", typ) {
+				return slices.Contains(fields, name)
+			}
+		}
+		return false
+	}
+	// component reports a value of the old type; one of an unknown type is not.
+	component := func(e ast.Expr) bool {
+		t := p.info.TypeOf(e)
+		if t == nil {
+			return false
+		}
+		b, basic := types.Unalias(t).Underlying().(*types.Basic)
+		return !basic || b.Kind() == types.UntypedNil
+	}
+	// rewrite is the fix of the field name given value v.
+	rewrite := func(name *ast.Ident, v ast.Expr) []edit {
+		if call, ok := v.(*ast.CallExpr); ok && len(call.Args) > 0 {
+			args, okText := p.sourceText(call.Args[0].Pos(), call.Args[len(call.Args)-1].End())
+			switch fn := p.callee(call); {
+			case fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != relPkg("h") || !okText:
+			case fn.Name() == "Text":
+				return p.replaceEdit(v.Pos(), v.End(), args, "")
+			case fn.Name() == "Textf" && !call.Ellipsis.IsValid():
+				if qual, imp, ok := p.pkgQualifier(name.Pos(), "fmt"); ok {
+					return p.replaceEdit(v.Pos(), v.End(), qual+"Sprintf("+args+")", imp)
+				}
+			}
+		}
+		return p.replaceEdit(name.Pos(), name.End(), name.Name+"Content", "")
+	}
+	switch n := n.(type) {
+	case *ast.CompositeLit:
+		t := p.info.TypeOf(n)
+		for _, el := range n.Elts {
+			kv, ok := el.(*ast.KeyValueExpr)
+			if !ok {
+				continue
+			}
+			key, ok := kv.Key.(*ast.Ident)
+			if !ok || !field(t, key.Name) || !component(kv.Value) {
+				continue
+			}
+			p.reportMigration(m, key.Pos(), m.message(""), rewrite(key, kv.Value))
+		}
+	case *ast.AssignStmt:
+		for i, l := range n.Lhs {
+			sel, ok := l.(*ast.SelectorExpr)
+			if ok && len(n.Lhs) == len(n.Rhs) && field(p.info.TypeOf(sel.X), sel.Sel.Name) && component(n.Rhs[i]) {
+				p.reportMigration(m, sel.Sel.Pos(), m.message(""), rewrite(sel.Sel, n.Rhs[i]))
+			}
 		}
 	}
 }

@@ -90,7 +90,7 @@ var auditItems = []kit.MenuItem[string]{
 	{Key: "logout", Label: "Log out", Variant: kit.Destructive},
 }
 
-func btn(label string) kit.Button { return kit.Button{Variant: kit.Outline, Children: h.Text(label)} }
+func btn(label string) kit.Button { return kit.Button{Variant: kit.Outline, Text: label} }
 
 func TestKitAccessibilityAudit(t *testing.T) {
 	fruits := []kit.SelectItem[string]{{Value: "apple", Label: "Apple"}, {Value: "banana", Label: "Banana"}, {Value: "cherry", Label: "Cherry", Disabled: true}}
@@ -100,26 +100,26 @@ func TestKitAccessibilityAudit(t *testing.T) {
 		// tela check; the theme's tokens are the fix, not this test).
 		{name: "controls", disable: []string{"color-contrast"}, focus: true, root: func() tela.Node {
 			return h.Div(h.Class("flex flex-col gap-4 p-4"),
-				kit.Button{Children: h.Text("Save")},
+				kit.Button{Text: "Save"},
 				kit.Button{Size: kit.Icon, Icon: tela.Icon{SVG: `<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>`}, AriaLabel: "More"},
-				kit.Field{Children: h.Fragment(kit.Checkbox{DefaultChecked: true, ID: "terms"}, kit.Label{For: "terms", Children: h.Text("Accept terms")})},
-				kit.Field{Children: h.Fragment(kit.Switch{ID: "air"}, kit.Label{For: "air", Children: h.Text("Airplane mode")})},
+				kit.Field{Children: h.Fragment(kit.Checkbox{DefaultChecked: true, ID: "terms"}, kit.Label{For: "terms", Text: "Accept terms"})},
+				kit.Field{Children: h.Fragment(kit.Switch{ID: "air"}, kit.Label{For: "air", Text: "Airplane mode"})},
 				kit.Checkbox{AriaLabel: "Bare"},
-				kit.Toggle{AriaLabel: "Bold", Children: h.Text("B")},
+				kit.Toggle{AriaLabel: "Bold", Text: "B"},
 				kit.ToggleGroup[string]{AriaLabel: "Align", Items: []kit.ToggleGroupItem[string]{{Value: "l", Label: "Left"}, {Value: "r", Label: "Right"}}},
 				kit.ToggleGroup[string]{AriaLabel: "Style", Multiple: true, Items: []kit.ToggleGroupItem[string]{{Value: "b", Label: "Bold"}, {Value: "i", Label: "Italic"}}},
 				kit.RadioGroup[string]{AriaLabel: "Plan", DefaultValue: new("pro"), Items: []kit.RadioItem[string]{{Value: "free", Label: "Free"}, {Value: "pro", Label: "Pro", Description: "For teams"}}},
 				kit.Slider{AriaLabel: "Volume", DefaultValue: new(30.0), Max: 100},
 				kit.Slider{AriaLabel: "Price", DefaultValues: []float64{20, 80}, Max: 100, ThumbLabels: []string{"Minimum", "Maximum"}},
 				kit.Progress{Value: 40, AriaLabel: "Upload"},
-				kit.Field{Children: h.Fragment(kit.Label{For: "email", Children: h.Text("Email")}, kit.Input{ID: "email", Type: "email", Placeholder: "you@example.com"})},
+				kit.Field{Children: h.Fragment(kit.Label{For: "email", Text: "Email"}, kit.Input{ID: "email", Type: "email", Placeholder: "you@example.com"})},
 				kit.Input{Type: "password", AriaLabel: "Password"},
 				kit.Textarea{AriaLabel: "Bio"},
 				kit.Separator{Semantic: true},
-				kit.Badge{Children: h.Text("New")},
+				kit.Badge{Text: "New"},
 				kit.Avatar{Alt: "Ada Lovelace", Fallback: "AL"},
 				kit.Skeleton{Props: h.Class("h-4 w-20")},
-				kit.Card{Title: h.Text("Card"), Description: h.Text("Text"), Children: h.Text("Body")},
+				kit.Card{Title: "Card", Description: "Text", Children: h.Text("Body")},
 				kit.FieldSet{Children: h.Text("Fields")},
 			)
 		}, check: func(t *testing.T, root *semantics.Node) {
@@ -176,21 +176,21 @@ func TestKitAccessibilityAudit(t *testing.T) {
 			}}
 		}, act: func(a *App) { a.Click(ByRole("menuitem", "File")) }},
 		{name: "dialog open", root: func() tela.Node {
-			return kit.Dialog{Trigger: btn("Edit profile"), Title: h.Text("Edit profile"), Description: h.Text("Make changes."),
-				Children: kit.Input{AriaLabel: "Name"}, Footer: kit.Button{Children: h.Text("Save changes")}}
+			return kit.Dialog{Trigger: btn("Edit profile"), Title: "Edit profile", Description: "Make changes.",
+				Children: kit.Input{AriaLabel: "Name"}, Footer: kit.Button{Text: "Save changes"}}
 		}, act: func(a *App) { a.Click(ByRole("button", "Edit profile")) }, check: func(t *testing.T, root *semantics.Node) {
 			if d := nodeOf(t, root, "dialog", "Edit profile"); !d.Modal || d.Description == "" {
 				t.Errorf("dialog %+v", d)
 			}
 		}},
 		{name: "alert dialog open", root: func() tela.Node {
-			return kit.AlertDialog{Trigger: btn("Delete"), Title: h.Text("Are you sure?"), Description: h.Text("This cannot be undone.")}
+			return kit.AlertDialog{Trigger: btn("Delete"), Title: "Are you sure?", Description: "This cannot be undone."}
 		}, act: func(a *App) { a.Click(ByRole("button", "Delete")) }},
 		{name: "popover open", root: func() tela.Node {
 			return kit.Popover{Trigger: btn("Dimensions"), Children: kit.Input{AriaLabel: "Width"}}
 		}, act: func(a *App) { a.Click(ByRole("button", "Dimensions")) }},
 		{name: "tooltip open", root: func() tela.Node {
-			return kit.Tooltip{Trigger: btn("Hover"), Content: h.Text("Add to library"), DefaultOpen: true}
+			return kit.Tooltip{Trigger: btn("Hover"), Text: "Add to library", DefaultOpen: true}
 		}, act: func(a *App) { a.Advance(time.Second) }, check: func(t *testing.T, root *semantics.Node) {
 			if n := nodeOf(t, root, "button", "Hover"); n.Description != "Add to library" {
 				t.Errorf("the trigger's description is %q", n.Description)
@@ -225,7 +225,7 @@ func TestKitAccessibilityAudit(t *testing.T) {
 			return kit.Toaster{Children: tela.C(func() tela.Node {
 				toast := kit.UseToast()
 				return h.Div(
-					kit.Button{Children: h.Text("Notify"), OnClick: func() {
+					kit.Button{Text: "Notify", OnClick: func() {
 						toast.Success("Event created", kit.ToastDescription("Sunday at 9:00"))
 						toast.Error("Upload failed")
 					}})
@@ -285,13 +285,13 @@ func TestKitAccessibilityAudit(t *testing.T) {
 		}, act: func(a *App) { a.Click(ByRole("button", "Background, #000000")) }},
 		// Each look, not the host's: the audit is the same on every system.
 		{name: "title bar gnome", root: func() tela.Node {
-			return kit.TitleBar{Title: h.Text("Notes"), Variant: kit.GNOME}
+			return kit.TitleBar{Title: "Notes", Variant: kit.GNOME}
 		}},
 		{name: "title bar windows", root: func() tela.Node {
-			return kit.TitleBar{Title: h.Text("Notes"), Variant: kit.Windows}
+			return kit.TitleBar{Title: "Notes", Variant: kit.Windows}
 		}},
 		{name: "title bar macos", root: func() tela.Node {
-			return kit.TitleBar{Title: h.Text("Notes"), Variant: kit.MacOS}
+			return kit.TitleBar{Title: "Notes", Variant: kit.MacOS}
 		}},
 	})
 }

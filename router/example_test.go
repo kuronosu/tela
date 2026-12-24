@@ -34,21 +34,21 @@ func exampleHome() tela.Node { return H1(Text("Home")) }
 
 func exampleNote() tela.Node {
 	id := router.UseParams()["id"]
-	return Div(Text("Note "+id), router.Link{To: "..", Children: Text("All notes")})
+	return Div(Text("Note "+id), router.Link{To: "..", Text: "All notes"})
 }
 
 func exampleNotes() tela.Node { return Div(H2(Text("Notes")), router.Outlet()) }
 
 func exampleList() tela.Node {
 	return Div(
-		router.Link{To: "1", Children: Text("First")},
-		router.Link{To: "2", Children: Text("Second")})
+		router.Link{To: "1", Text: "First"},
+		router.Link{To: "2", Text: "Second"})
 }
 
 func exampleApp() tela.Node {
 	return router.Router{Children: Div(
-		router.Link{To: "/", Children: Text("Home")},
-		router.Link{To: "/notes", Children: Text("Notes")},
+		router.Link{To: "/", Text: "Home"},
+		router.Link{To: "/notes", Text: "Notes"},
 		router.Routes(
 			router.Route{Path: "/", Element: tela.C(exampleHome)},
 			router.Route{Path: "/notes", Element: tela.C(exampleNotes), Children: []router.Route{

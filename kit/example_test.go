@@ -35,7 +35,7 @@ func ExampleButton() {
 	saved := 0
 	page := func() tela.Node {
 		return h.Div(h.Class("p-6"),
-			kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: func() { saved++ }, Children: h.Text("Save")})
+			kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: func() { saved++ }, Text: "Save"})
 	}
 	app := telatest.MountFunc(t, page)
 	app.Click(telatest.ByRole("button", "Save"))
@@ -52,7 +52,7 @@ func ExampleStyleProvider() {
 	style.Button.Variants["glass"] = "bg-white/10 text-white backdrop-blur hover:bg-white/20"
 	page := func() tela.Node {
 		return kit.StyleProvider{Style: &style, Children: h.Div(h.Class("bg-slate-900 p-6"),
-			kit.Button{Variant: "glass", Children: h.Text("Glass")})}
+			kit.Button{Variant: "glass", Text: "Glass"})}
 	}
 	app := telatest.MountFunc(t, page)
 	fmt.Println(app.Count(telatest.ByClass("backdrop-blur")))

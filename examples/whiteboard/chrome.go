@@ -479,7 +479,7 @@ func (n notices) Build() tela.Node {
 			Div(Class(float, "flex max-w-sm flex-col items-start gap-3 p-5"),
 				P(Class("text-sm font-semibold"), Text("The board did not open")),
 				P(Class("text-sm"), Text(state.Err)),
-				router.Link{To: "/", Class: linkClass, Children: Text("Go to the start")}))
+				router.Link{To: "/", Class: linkClass, Text: "Go to the start"}))
 	case note != "":
 	case state.Phase == Offline:
 		text = "No connection. Stay on this board: what you do is sent when it is back."

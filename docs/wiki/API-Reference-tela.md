@@ -6873,7 +6873,7 @@ MergeProps returns one [`Prop`](#type-prop) that applies props in order, for a p
 It takes only props, and style props such as tela.Width. A [`Node`](#type-node) (an element or a struct component) is not a prop and cannot be merged into one: dev mode panics, naming the argument, and otherwise it is ignored.
 
 ```go
-kit.Button{Children: Text("Save"), Props: tela.MergeProps(
+kit.Button{Text: "Save", Props: tela.MergeProps(
     TestID("save"), OnMouseEnter(prefetch), AriaLabel("Save the draft"))}
 ```
 

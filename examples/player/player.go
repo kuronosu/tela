@@ -63,9 +63,9 @@ func (p Theater) Build() tela.Node {
 		// next buttons: they go under it.
 		If(tr.Video.Err.Get() != nil, Div(Class("flex gap-2"),
 			kit.Button{Variant: kit.Outline, Size: kit.Sm, Icon: icons.SkipBack, AriaLabel: "Previous track", OnClick: tr.Prev, IconClass: "fill-current",
-				Children: Text("Previous")},
+				Text: "Previous"},
 			kit.Button{Variant: kit.Outline, Size: kit.Sm, IconEnd: icons.SkipForward, AriaLabel: "Next track", OnClick: tr.Next, IconClass: "fill-current",
-				Children: Text("Next")})),
+				Text: "Next"})),
 		Div(Class("flex flex-col gap-1"), Header{Tr: tr, Track: track}),
 		Learn{Tr: tr},
 	)
@@ -138,7 +138,7 @@ func (p Header) Build() tela.Node {
 			kit.Tooltip{
 				Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.FolderOpen, AriaLabel: "Open files",
 					OnClick: tr.Open, IconClass: "fill-none", Class: "-my-2 -mr-2 text-muted-foreground hover:text-foreground"},
-				Content: Text("Open files"),
+				Text: "Open files",
 			},
 		),
 		H2(Class("truncate text-2xl font-semibold tracking-tight"), Text(track.Title)),
@@ -272,17 +272,17 @@ func (p Controls) Build() tela.Node {
 		kit.Tooltip{
 			Trigger: kit.Button{Variant: kit.Ghost, Size: transport, Icon: icons.SkipBack, AriaLabel: "Previous track",
 				OnClick: tr.Prev, Class: "text-muted-foreground hover:text-foreground"},
-			Content: Text("Previous"),
+			Text: "Previous",
 		},
 		kit.Tooltip{
 			Trigger: kit.Button{Size: play, Icon: toggleIcon, AriaLabel: toggle, OnClick: tr.Toggle,
 				Class: "shadow-lg hover:scale-105 active:scale-95"},
-			Content: Text(toggle),
+			Text: toggle,
 		},
 		kit.Tooltip{
 			Trigger: kit.Button{Variant: kit.Ghost, Size: transport, Icon: icons.SkipForward, AriaLabel: "Next track",
 				OnClick: tr.Next, Class: "text-muted-foreground hover:text-foreground"},
-			Content: Text("Next"),
+			Text: "Next",
 		},
 	)
 }
@@ -325,7 +325,7 @@ func (p Queue) Build() tela.Node {
 		Class:        "hidden max-h-[calc(100vh-24px)] w-[420px] shrink-0 gap-2 rounded-3xl bg-card/60 py-4 lg:flex",
 		TitleLevel:   2,
 		TitleClass:   "text-lg leading-7 tracking-tight",
-		Title:        Text("Up next"),
+		Title:        "Up next",
 		Action:       Span(Class("text-xs text-muted-foreground"), Textf("%d tracks", len(queue))),
 		HeaderClass:  "items-baseline px-6 pb-1",
 		ContentClass: "flex min-h-0 flex-col gap-1 overflow-y-auto px-3",

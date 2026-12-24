@@ -34,11 +34,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - The labels, the description and the error message of a control; a `kit.Field` ties its error to its control.
   - A slider, a splitter or a color area can be set to a number at once.
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
+- `Text` in `kit.Button`, `Badge`, `Toggle`, `Label` and `Tooltip` and in `router.Link`: `kit.Button{Text: "Save"}` in place of `Children: Text("Save")`, which stays for a label that is more than text.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
 ### Breaking
 
+- In `kit`, texts that were a component are strings: `Title` and `Description` of `Card`, `Alert`, `Dialog` and `AlertDialog`, `Cancel` and `Action` of `AlertDialog`, `Title` of `TitleBar` and `Caption` of `Separator` (`Title: "Settings"` in place of `Title: Text("Settings")`). A component goes in the field of the same name and `Content`: `TitleContent`, `DescriptionContent`, `CancelContent`, `ActionContent`, `CaptionContent` (ADR-378). migrate: kit-text-fields
 - The functions that `web.Query`, `web.Mutation`, `web.Stream` and `web.Socket` declare are Go functions: `ListNotes(ctx, req)` in place of `ListNotes.Call(ctx, req)`, and `web.QueryFunc[Req, Resp]` in place of a pointer to it in a signature. `Handle`, `Fake`, `Invalidate` and the hooks are used as before (ADR-377). migrate: web-func-call
 
 ### Changed

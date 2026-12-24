@@ -15,7 +15,7 @@ func ExampleDropdownMenu() {
 	dark := true
 	page := func() tela.Node {
 		return h.Div(h.Class("p-6"), kit.DropdownMenu[string]{
-			Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Account")},
+			Trigger: kit.Button{Variant: kit.Outline, Text: "Account"},
 			Align:   "start",
 			Items: []kit.MenuItem[string]{
 				{Kind: kit.MenuLabel, Label: "My account"},

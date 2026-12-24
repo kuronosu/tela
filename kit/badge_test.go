@@ -33,13 +33,13 @@ func badgeCell(name string, b kit.Badge, inner string) cell {
 func badgeSheet() *sheet {
 	var cells []cell
 	for _, v := range variantNames {
-		cells = append(cells, badgeCell("variant-"+v.name, kit.Badge{Variant: v.v, Children: h.Text("Badge")}, "Badge"))
+		cells = append(cells, badgeCell("variant-"+v.name, kit.Badge{Variant: v.v, Text: "Badge"}, "Badge"))
 	}
 	cells = append(cells,
-		badgeCell("icon-check", kit.Badge{Variant: kit.Secondary, Icon: iconCheck, Children: h.Text("Verified")}, svgHTML(iconCheck)+"Verified"),
-		badgeCell("icon-alert", kit.Badge{Variant: kit.Destructive, Icon: iconCircleAlert, Children: h.Text("Failed")}, svgHTML(iconCircleAlert)+"Failed"),
-		badgeCell("count", kit.Badge{Class: "h-5 min-w-5 rounded-full px-1 tabular-nums", Children: h.Text("8")}, "8"),
-		badgeCell("count-wide", kit.Badge{Variant: kit.Outline, Class: "h-5 min-w-5 rounded-full px-1 tabular-nums", Children: h.Text("99+")}, "99+"),
+		badgeCell("icon-check", kit.Badge{Variant: kit.Secondary, Icon: iconCheck, Text: "Verified"}, svgHTML(iconCheck)+"Verified"),
+		badgeCell("icon-alert", kit.Badge{Variant: kit.Destructive, Icon: iconCircleAlert, Text: "Failed"}, svgHTML(iconCircleAlert)+"Failed"),
+		badgeCell("count", kit.Badge{Class: "h-5 min-w-5 rounded-full px-1 tabular-nums", Text: "8"}, "8"),
+		badgeCell("count-wide", kit.Badge{Variant: kit.Outline, Class: "h-5 min-w-5 rounded-full px-1 tabular-nums", Text: "99+"}, "99+"),
 	)
 	return &sheet{name: "badge", cells: cells, slot: 96}
 }

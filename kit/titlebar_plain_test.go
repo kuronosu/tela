@@ -26,7 +26,7 @@ func plainBar(look kit.Variant, st *tela.WindowState) kit.TitleBar {
 	return kit.TitleBar{
 		Variant: kit.Plain, Look: look, State: st,
 		Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Menu"},
-		Title:    h.Text("Notes"),
+		Title:    "Notes",
 		Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"},
 	}
 }
@@ -39,7 +39,7 @@ func TestPlainTitleBarPaintsNothing(t *testing.T) {
 	for _, l := range plainLooks {
 		for _, st := range []*tela.WindowState{stActive, stInactive, stMaximized} {
 			t.Run(fmt.Sprint(l.name, st.Focused, st.Maximized), func(t *testing.T) {
-				a := mountTitleBar(t, kit.TitleBar{Variant: kit.Plain, Look: l.look, State: st, Title: h.Text("Notes")})
+				a := mountTitleBar(t, kit.TitleBar{Variant: kit.Plain, Look: l.look, State: st, Title: "Notes"})
 				img := a.Screenshot()
 				page := img.RGBAAt(300, 110)
 				bar := a.Bounds(btnClose)
@@ -78,7 +78,7 @@ func TestPlainTitleBarArrangement(t *testing.T) {
 				t.Errorf("title at x=%v: centered = %v, want %v", title.X, !centered, centered)
 			}
 			// The same arrangement as the look's own bar.
-			own := mountTitleBar(t, kit.TitleBar{Variant: l.look, State: stActive, Title: h.Text("Notes"),
+			own := mountTitleBar(t, kit.TitleBar{Variant: l.look, State: stActive, Title: "Notes",
 				Leading: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Menu"}}).Bounds(btnClose)
 			if (closeX < 300) != (own.X < 300) {
 				t.Errorf("close at x=%v, want the side of the look's own bar (x=%v)", closeX, own.X)
@@ -100,8 +100,8 @@ func TestPlainTitleBarArrangement(t *testing.T) {
 // Variant.
 func TestPlainTitleBarDefaultLook(t *testing.T) {
 	t.Parallel()
-	a := mountTitleBar(t, kit.TitleBar{Variant: kit.Plain, State: stActive, Title: h.Text("Notes")})
-	b := mountTitleBar(t, kit.TitleBar{State: stActive, Title: h.Text("Notes")})
+	a := mountTitleBar(t, kit.TitleBar{Variant: kit.Plain, State: stActive, Title: "Notes"})
+	b := mountTitleBar(t, kit.TitleBar{State: stActive, Title: "Notes"})
 	if pa, pb := a.Bounds(btnClose), b.Bounds(btnClose); pa.X != pb.X {
 		t.Errorf("Plain's close at x=%v, the platform's at x=%v", pa.X, pb.X)
 	}
@@ -188,7 +188,7 @@ func TestPlainTitleBarWindowActions(t *testing.T) {
 		Width: 600, Height: 200, Frameless: true, Theme: &theme,
 		Root: tela.C(func() tela.Node {
 			return h.Div(h.Class("w-full bg-background text-foreground"),
-				kit.TitleBar{Variant: kit.Plain, Look: kit.Windows, Title: h.Text("Notes"),
+				kit.TitleBar{Variant: kit.Plain, Look: kit.Windows, Title: "Notes",
 					Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"}})
 		}),
 	})
@@ -217,7 +217,7 @@ func TestPlainTitleBarHitRegions(t *testing.T) {
 		Config: core.Config{Dev: true, IDPrefix: "tp-", Theme: (*core.Theme)(&theme)},
 		Root: core.NodeOf(tela.C(func() tela.Node {
 			return h.Div(h.Class("w-full bg-background text-foreground"),
-				kit.TitleBar{Variant: kit.Plain, Look: kit.Windows, Title: h.Text("Notes"),
+				kit.TitleBar{Variant: kit.Plain, Look: kit.Windows, Title: "Notes",
 					Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"}})
 		})),
 	})

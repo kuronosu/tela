@@ -1,6 +1,8 @@
 package main
 
 import (
+	"fmt"
+
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
@@ -20,8 +22,8 @@ func tip() tela.Node {
 
 	return kit.Card{
 		Class:       "w-96",
-		Title:       Text("Tip calculator"),
-		Description: Textf("%.0f%% on a $84.50 bill", pct),
+		Title:       "Tip calculator",
+		Description: fmt.Sprintf("%.0f%% on a $84.50 bill", pct),
 		Children: Div(Class("flex flex-col gap-5"),
 			kit.Slider{Value: &pct, OnValueChange: setPct.Set, Min: 0, Max: 30, Step: 1, AriaLabel: "Tip"},
 			Div(Class("flex items-baseline justify-between"),

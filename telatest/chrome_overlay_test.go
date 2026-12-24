@@ -20,7 +20,7 @@ func TestFallbackTitleBarClosesDialog(t *testing.T) {
 			Text("Notes"),
 			kit.Dialog{
 				Open: &open, OnOpenChange: setOpen.Set,
-				Title:    Text("Rename"),
+				Title:    "Rename",
 				Children: Text("A dialog over the window."),
 			},
 		)

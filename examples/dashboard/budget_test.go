@@ -39,9 +39,10 @@ const (
 	hoverPaints  = 11
 	hoverPlaced  = 180
 
-	// One character typed in the report dialog's name field.
+	// One character typed in the report dialog's name field; builds measured
+	// 2026-12-24: a button with a Text has comparable fields and is skipped.
 	typeFrames  = 1
-	typeBuilds  = 9
+	typeBuilds  = 8
 	typeStyles  = 0
 	typeLaidOut = 0
 	typePaints  = 1

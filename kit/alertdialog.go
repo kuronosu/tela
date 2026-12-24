@@ -6,6 +6,8 @@
 package kit
 
 import (
+	"cmp"
+
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
@@ -71,10 +73,10 @@ func init() {
 // only the buttons and Escape close it.
 //
 //	kit.AlertDialog{
-//	    Trigger:     kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")},
-//	    Title:       h.Text("Are you absolutely sure?"),
-//	    Description: h.Text("This action cannot be undone. The project and its deployments are deleted."),
-//	    Action:      h.Text("Delete"),
+//	    Trigger:     kit.Button{Variant: kit.Outline, Text: "Delete project"},
+//	    Title:       "Are you absolutely sure?",
+//	    Description: "This action cannot be undone. The project and its deployments are deleted.",
+//	    Action:      "Delete",
 //	    Destructive: true,
 //	    OnAction:    deleteProject,
 //	}
@@ -96,9 +98,16 @@ type AlertDialog struct {
 	Trigger Trigger
 	// Title and Description are the question and its explanation; both name
 	// the dialog for assistive technologies.
-	Title, Description tela.Component
-	// Cancel and Action are the labels of the buttons.
-	Cancel, Action tela.Component
+	Title, Description string
+	// TitleContent and DescriptionContent are drawn in place of Title and
+	// Description, for text that is not plain.
+	TitleContent, DescriptionContent tela.Component
+	// Cancel and Action are the labels of the buttons, "Cancel" and
+	// "Continue" in the locale's language when empty. CancelContent and
+	// ActionContent are drawn in their place, for a label that is not plain
+	// text.
+	Cancel, Action               string
+	CancelContent, ActionContent tela.Component
 	// Destructive gives the Action button the destructive variant.
 	Destructive bool
 	// OnAction and OnCancel are called when the Action or Cancel button is
@@ -165,12 +174,8 @@ func (a AlertDialog) Build() tela.Node {
 	desc := tela.UseElementRef()
 	size := pick("AlertDialog", "Size", s.Sizes, a.Size)
 	f := i18n.UseFormatter() // the buttons follow the locale (ADR-251)
-	if a.Cancel == nil {
-		a.Cancel = h.Text(f.Label("tela.alertdialog.cancel"))
-	}
-	if a.Action == nil {
-		a.Action = h.Text(f.Label("tela.alertdialog.continue"))
-	}
+	a.Cancel = cmp.Or(a.Cancel, f.Label("tela.alertdialog.cancel"))
+	a.Action = cmp.Or(a.Action, f.Label("tela.alertdialog.continue"))
 
 	root := alertDialogRoot(s, a, size, a.Size, overlay.Props, dlg.Props, dlg.TitleProps, desc, trig.Close)
 	return h.Fragment(
@@ -188,32 +193,28 @@ func (a AlertDialog) Build() tela.Node {
 func alertDialogRoot(s *AlertDialogStyle, a AlertDialog, sizeClass string, size Size,
 	overlay, dialog, titleProps tela.Prop, desc tela.ElementRef, closeIt func()) tela.Node {
 	kids := []tela.Child{cls(s.Root, sizeClass, a.Class), h.Exit(s.Exit), overlay, dialog, a.Props}
-	hasDesc := a.Description != nil && desc != (tela.ElementRef{})
+	title, description := textOr(a.TitleContent, a.Title), textOr(a.DescriptionContent, a.Description)
+	hasDesc := description != nil && desc != (tela.ElementRef{})
 	if hasDesc {
 		kids = append(kids, h.AriaDescribedBy(desc))
 	}
-	if a.Title != nil || a.Description != nil {
+	if title != nil || description != nil {
 		header := []tela.Child{cls(s.Header, s.HeaderSizes[size], a.HeaderClass)}
-		if a.Title != nil {
-			header = append(header, h.H2(titleProps, cls(s.Title, a.TitleClass), a.Title))
+		if title != nil {
+			header = append(header, h.H2(titleProps, cls(s.Title, a.TitleClass), title))
 		}
-		if a.Description != nil {
+		if description != nil {
 			dk := []tela.Child{cls(s.Description, a.DescriptionClass)}
 			if hasDesc {
 				dk = append(dk, h.Ref(desc))
 			}
-			header = append(header, h.P(append(dk, a.Description)...))
+			header = append(header, h.P(append(dk, description)...))
 		}
 		kids = append(kids, h.Div(header...))
 	}
 
-	cancel, action := a.Cancel, a.Action
-	if cancel == nil {
-		cancel = h.Text(tela.Label("tela.alertdialog.cancel"))
-	}
-	if action == nil {
-		action = h.Text(tela.Label("tela.alertdialog.continue"))
-	}
+	cancel := textOr(a.CancelContent, cmp.Or(a.Cancel, tela.Label("tela.alertdialog.cancel")))
+	action := textOr(a.ActionContent, cmp.Or(a.Action, tela.Label("tela.alertdialog.continue")))
 	actionVariant := Default
 	if a.Destructive {
 		actionVariant = Destructive

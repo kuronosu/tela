@@ -26,7 +26,7 @@ func textareaPage() tela.Node {
 			Div(Class("flex w-full max-w-sm flex-col gap-3"),
 				kit.Field{Label: tr("textarea.yourMessage", "Your message"), Description: tr("textarea.copied", "Your message will be copied to the support team."),
 					Children: kit.Textarea{Placeholder: tr("textarea.placeholder", "Type your message here.")}},
-				kit.Button{Children: Text(tr("textarea.send", "Send message"))})),
+				kit.Button{Text: tr("textarea.send", "Send message")})),
 		demo(tr("textarea.counterDemo", "Counter"), tr("textarea.counterNote", "MaxLength stops typing at {n} characters; the count is the app's.", "n", limit), col,
 			kit.Textarea{Class: "max-w-sm", Value: &msg, OnValueChange: setMsg.Set, MaxLength: limit, Rows: 3,
 				Placeholder: tr("textarea.working", "What are you working on?"), AriaLabel: tr("textarea.status", "Status")},

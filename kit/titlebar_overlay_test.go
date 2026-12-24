@@ -25,7 +25,7 @@ func overlayBar(variant, look kit.Variant) kit.TitleBar {
 	return kit.TitleBar{
 		Variant: variant, Look: look,
 		Leading:  kit.Button{Variant: kit.Ghost, Size: kit.Sm, Children: kitText("Menu"), AriaLabel: "Menu"},
-		Title:    h.Text("Notes"),
+		Title:    "Notes",
 		Trailing: kit.Button{Variant: kit.Ghost, Size: kit.Sm, Children: kitText("Share"), AriaLabel: "Share"},
 	}
 }

@@ -14,7 +14,7 @@ import (
 func TestOutlineButtonFocusBorder(t *testing.T) {
 	t.Parallel()
 	app := telatest.Mount(t, h.Div(h.Class("p-8"),
-		kit.Button{Variant: kit.Outline, Children: h.Text("Outline")}), telatest.Size(200, 100))
+		kit.Button{Variant: kit.Outline, Text: "Outline"}), telatest.Size(200, 100))
 	b := app.Bounds(telatest.ByRole("button", "Outline"))
 	x, y := b.X+0.5, b.Y+b.Height/2
 	before := app.PixelAt(x, y)

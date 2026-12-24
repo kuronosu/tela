@@ -141,7 +141,7 @@ func TestTitleBarSides(t *testing.T) {
 			a := mountTitleBar(t, kit.TitleBar{
 				Variant: l.v, State: stActive,
 				Leading:  kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Menu"},
-				Title:    h.Text("Notes"),
+				Title:    "Notes",
 				Children: kit.Input{Type: "search", AriaLabel: "Search"},
 				Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"},
 			})
@@ -164,7 +164,7 @@ func TestTitleBarSides(t *testing.T) {
 func TestTitleBarControlsSide(t *testing.T) {
 	t.Parallel()
 	bar := func(v kit.Variant, side string) float32 {
-		a := mountTitleBar(t, kit.TitleBar{Variant: v, State: stActive, ControlsSide: side, Title: h.Text("Notes")})
+		a := mountTitleBar(t, kit.TitleBar{Variant: v, State: stActive, ControlsSide: side, Title: "Notes"})
 		return a.Bounds(btnClose).X
 	}
 	if x := bar(kit.MacOS, "end"); x < 300 {
@@ -186,7 +186,7 @@ func TestTitleBarRTL(t *testing.T) {
 	t.Parallel()
 	for _, l := range titleBarLooks {
 		t.Run(l.name, func(t *testing.T) {
-			bar := kit.TitleBar{Variant: l.v, State: stActive, Title: h.Text("Notes")}
+			bar := kit.TitleBar{Variant: l.v, State: stActive, Title: "Notes"}
 			ltr := mountTitleBar(t, bar).Bounds(btnClose).X
 			rtl := mountTitleBar(t, h.Div(h.Dir("rtl"), bar)).Bounds(btnClose).X
 			if (ltr < 300) == (rtl < 300) {
@@ -203,7 +203,7 @@ func TestTitleBarStates(t *testing.T) {
 	for _, l := range titleBarLooks {
 		t.Run(l.name, func(t *testing.T) {
 			shot := func(st *tela.WindowState) []byte {
-				return mountTitleBar(t, kit.TitleBar{Variant: l.v, State: st, Title: h.Text("Notes")}).Screenshot().Pix
+				return mountTitleBar(t, kit.TitleBar{Variant: l.v, State: st, Title: "Notes"}).Screenshot().Pix
 			}
 			if bytes.Equal(shot(stActive), shot(stInactive)) {
 				t.Error("the inactive bar looks like the active one")
@@ -225,7 +225,7 @@ func TestTitleBarWindowActions(t *testing.T) {
 		Width: 600, Height: 200, Frameless: true, Theme: &theme,
 		Root: tela.C(func() tela.Node {
 			return h.Div(h.Class("w-full bg-background text-foreground"),
-				kit.TitleBar{Variant: kit.Windows, Title: h.Text("Notes"),
+				kit.TitleBar{Variant: kit.Windows, Title: "Notes",
 					Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"}})
 		}),
 	})
@@ -242,7 +242,7 @@ func TestTitleBarWindowActions(t *testing.T) {
 // of its slots (the bar itself is a generic box).
 func TestTitleBarAriaSnapshot(t *testing.T) {
 	t.Parallel()
-	a := mountTitleBar(t, kit.TitleBar{Variant: kit.Windows, State: stActive, Title: h.Text("Notes"),
+	a := mountTitleBar(t, kit.TitleBar{Variant: kit.Windows, State: stActive, Title: "Notes",
 		Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"}})
 	snap := a.AriaSnapshot()
 	for _, want := range []string{`button "Share"`, `group "Window controls"`, `button "Minimize"`, `button "Maximize"`, `button "Close"`} {
@@ -266,7 +266,7 @@ func TestTitleBarHitRegions(t *testing.T) {
 		Config: core.Config{Dev: true, IDPrefix: "tt-", Theme: (*core.Theme)(&theme)},
 		Root: core.NodeOf(tela.C(func() tela.Node {
 			return h.Div(h.Class("w-full bg-background text-foreground"),
-				kit.TitleBar{Variant: kit.Windows, Title: h.Text("Notes"),
+				kit.TitleBar{Variant: kit.Windows, Title: "Notes",
 					Trailing: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, AriaLabel: "Share"}})
 		})),
 	})
@@ -319,7 +319,7 @@ func TestTitleBarDotTargets(t *testing.T) {
 		{name: "no maximize", bar: kit.TitleBar{Variant: kit.MacOS, HideMaximize: true}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			c.bar.State, c.bar.Title = stActive, h.Text("Notes")
+			c.bar.State, c.bar.Title = stActive, "Notes"
 			dir := "ltr"
 			if c.rtl {
 				dir = "rtl"
@@ -338,7 +338,7 @@ func TestTitleBarDotTargets(t *testing.T) {
 		Window: core.WindowSpec{Frameless: true},
 		Config: core.Config{Dev: true, IDPrefix: "td-", Theme: (*core.Theme)(&theme)},
 		Root: core.NodeOf(tela.C(func() tela.Node {
-			return h.Div(h.Class("w-full bg-background text-foreground"), kit.TitleBar{Variant: kit.MacOS, Title: h.Text("Notes")})
+			return h.Div(h.Class("w-full bg-background text-foreground"), kit.TitleBar{Variant: kit.MacOS, Title: "Notes"})
 		})),
 	})
 	if err != nil {
@@ -369,7 +369,7 @@ func TestTitleBarDotTargets(t *testing.T) {
 	}
 
 	a := telatest.MountApp(t, tela.App{Width: 600, Height: 200, Frameless: true, Theme: &theme,
-		Root: tela.C(func() tela.Node { return kit.TitleBar{Variant: kit.MacOS, Title: h.Text("Notes")} })})
+		Root: tela.C(func() tela.Node { return kit.TitleBar{Variant: kit.MacOS, Title: "Notes"} })})
 	a.ClickAt(72, 10) // the far corner of maximize's target
 	a.ExpectRole("button", "Restore")
 	a.ClickAt(51, 30) // its near one, by minimize's

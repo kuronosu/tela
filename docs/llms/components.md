@@ -162,7 +162,7 @@ func notes() tela.Node {
 				return P(Key(i), If(i == len(items)-1, Ref(last)), Class("text-sm"), Text(s))
 			})),
 		kit.Input{Placeholder: "New note", AriaLabel: "New note", Value: &draft, OnValueChange: setDraft.Set},
-		kit.Button{Disabled: draft == "", Children: Text("Add"), OnClick: func() {
+		kit.Button{Disabled: draft == "", Text: "Add", OnClick: func() {
 			dispatch.Dispatch(action{kind: "add", text: draft})
 			setDraft.Set("")
 		}})

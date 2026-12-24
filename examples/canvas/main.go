@@ -42,7 +42,7 @@ func (g Gallery) Build() tela.Node {
 					H1(Class("text-3xl font-semibold tracking-tight"), Text("Drawn by a Go function")),
 					P(Class("text-sm text-muted-foreground"),
 						Text("The 2D context of a browser's canvas, as a Go function that runs when something changes and follows the theme."))),
-				kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-emerald-500", Children: Text("0% CPU when nothing moves")}),
+				kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-emerald-500", Text: "0% CPU when nothing moves"}),
 			ChartCard{Probe: g.Probe},
 			Div(Class("grid grid-cols-1 gap-6 lg:grid-cols-2"),
 				ParticlesCard{Still: g.Still},

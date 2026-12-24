@@ -97,8 +97,8 @@ func TestToggleUncontrolled(t *testing.T) {
 	var got []bool
 	app := telatest.MountFunc(t, func() tela.Node {
 		return h.Div(
-			kit.Toggle{AriaLabel: "Bold", Children: h.Text("B"), OnPressedChange: func(b bool) { got = append(got, b) }},
-			kit.Toggle{AriaLabel: "Italic", Children: h.Text("I"), DefaultPressed: true})
+			kit.Toggle{AriaLabel: "Bold", Text: "B", OnPressedChange: func(b bool) { got = append(got, b) }},
+			kit.Toggle{AriaLabel: "Italic", Text: "I", DefaultPressed: true})
 	})
 	app.Expect(toggleButton("Bold"), telatest.Pressed(false))
 	app.Expect(toggleButton("Italic"), telatest.Pressed(true))
@@ -119,7 +119,7 @@ type controlledToggle struct{}
 
 func (controlledToggle) Build() tela.Node {
 	on, setOn := tela.UseState(false)
-	return h.Div(kit.Toggle{AriaLabel: "Mute", Pressed: &on, OnPressedChange: setOn.Set, Children: h.Text("Mute")},
+	return h.Div(kit.Toggle{AriaLabel: "Mute", Pressed: &on, OnPressedChange: setOn.Set, Text: "Mute"},
 		h.Span(h.Class("sr-only"), h.Text(fmt.Sprintf("muted is %t", on))))
 }
 

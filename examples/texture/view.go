@@ -128,7 +128,7 @@ func (d Demo) Build() tela.Node {
 			Div(Class("flex shrink-0 flex-col gap-4 p-5"),
 				Div(Class("flex items-center gap-3"),
 					kit.Button{Class: "w-20", OnClick: func() { setCalm.Set(false); setPaused.Update(func(p bool) bool { return !p }) },
-						Children: Text(either(paused, "Play", "Pause"))},
+						Text: either(paused, "Play", "Pause")},
 					kit.Slider{Class: "flex-1", Value: &speed, OnValueChange: setSpeed.Set, Min: 0.25, Max: 4, Step: 0.25,
 						AriaLabel: "Speed", FormatValue: times},
 					Span(Class("w-12 text-right tabular-nums"), Text(times(speed)))),

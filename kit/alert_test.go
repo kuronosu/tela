@@ -23,23 +23,23 @@ func alertSheet() *sheet {
 		return cell{name: name, width: 380, probes: []string{name + "-alert"}, tela: a}
 	}
 	return &sheet{name: "alert", width: 880, cells: []cell{
-		cell1("default", kit.Alert{Icon: iconTerminal, Title: h.Text("Heads up!"),
-			Description: h.Text("You can add components to your app using the cli.")}),
-		cell1("destructive", kit.Alert{Variant: kit.Destructive, Icon: iconCircleAlert, Title: h.Text("Unable to process your payment."),
-			Description: h.Text("Please verify your billing information and try again.")}),
-		cell1("no-icon", kit.Alert{Title: h.Text("Your session has expired"), Description: h.Text("Log in again to keep working.")}),
-		cell1("title-only", kit.Alert{Icon: iconInfo, Title: h.Text("A new version is available")}),
-		cell1("description-only", kit.Alert{Icon: iconInfo, Description: h.Text("This account was created with a different sign-in method.")}),
-		cell1("wrapped", kit.Alert{Variant: kit.Destructive, Icon: iconCircleAlert, Title: h.Text("Unable to process your payment."),
-			Description: h.Div(h.Class("flex flex-col gap-1"),
+		cell1("default", kit.Alert{Icon: iconTerminal, Title: "Heads up!",
+			Description: "You can add components to your app using the cli."}),
+		cell1("destructive", kit.Alert{Variant: kit.Destructive, Icon: iconCircleAlert, Title: "Unable to process your payment.",
+			Description: "Please verify your billing information and try again."}),
+		cell1("no-icon", kit.Alert{Title: "Your session has expired", Description: "Log in again to keep working."}),
+		cell1("title-only", kit.Alert{Icon: iconInfo, Title: "A new version is available"}),
+		cell1("description-only", kit.Alert{Icon: iconInfo, Description: "This account was created with a different sign-in method."}),
+		cell1("wrapped", kit.Alert{Variant: kit.Destructive, Icon: iconCircleAlert, Title: "Unable to process your payment.",
+			DescriptionContent: h.Div(h.Class("flex flex-col gap-1"),
 				h.P(h.Text("Please verify your billing information and try again.")),
 				h.Div(h.Class("flex flex-col text-sm"), h.Div(h.Text("Check your card details")), h.Div(h.Text("Ensure sufficient funds"))))}),
-		cell1("success", kit.Alert{Variant: kit.Success, Icon: iconCircleCheck, Title: h.Text("Payment received"),
-			Description: h.Text("A receipt is on its way to your inbox.")}),
-		cell1("warning", kit.Alert{Variant: kit.Warning, Icon: iconTriangleAlert, Title: h.Text("Your trial ends in 3 days"),
-			Description: h.Text("Add a payment method to keep your projects.")}),
-		cell1("info", kit.Alert{Variant: kit.Info, Icon: iconInfo, Title: h.Text("Scheduled maintenance"),
-			Description: h.Text("The service is read-only on Sunday from 02:00 to 03:00 UTC.")}),
+		cell1("success", kit.Alert{Variant: kit.Success, Icon: iconCircleCheck, Title: "Payment received",
+			Description: "A receipt is on its way to your inbox."}),
+		cell1("warning", kit.Alert{Variant: kit.Warning, Icon: iconTriangleAlert, Title: "Your trial ends in 3 days",
+			Description: "Add a payment method to keep your projects."}),
+		cell1("info", kit.Alert{Variant: kit.Info, Icon: iconInfo, Title: "Scheduled maintenance",
+			Description: "The service is read-only on Sunday from 02:00 to 03:00 UTC."}),
 	}}
 }
 
@@ -63,14 +63,14 @@ func TestAlertRTLGolden(t *testing.T) {
 
 func TestAlertIsAnAlert(t *testing.T) {
 	t.Parallel()
-	app := telatest.Mount(t, kit.Alert{Icon: iconTerminal, Title: h.Text("Heads up!"), Description: h.Text("Add components with the cli.")})
+	app := telatest.Mount(t, kit.Alert{Icon: iconTerminal, Title: "Heads up!", Description: "Add components with the cli."})
 	app.ExpectAria(`- alert: Heads up! Add components with the cli.`)
 }
 
 func TestAlertRole(t *testing.T) {
 	t.Parallel()
 	for _, role := range []string{"status", "note"} {
-		app := telatest.Mount(t, kit.Alert{Role: role, Title: h.Text("Saved")})
+		app := telatest.Mount(t, kit.Alert{Role: role, Title: "Saved"})
 		app.ExpectCount(telatest.ByRole(role, ""), 1)
 		app.ExpectCount(telatest.ByRole("alert", ""), 0)
 	}
@@ -83,15 +83,15 @@ func TestAlertRoleIsChecked(t *testing.T) {
 			t.Error("a role the alert does not support did not panic in dev mode")
 		}
 	}()
-	telatest.Mount(t, kit.Alert{Role: "banner", Title: h.Text("x")})
+	telatest.Mount(t, kit.Alert{Role: "banner", Title: "x"})
 }
 
 // The icon column has no width without an icon, and the texts line up with
 // the title either way.
 func TestAlertTextColumn(t *testing.T) {
 	t.Parallel()
-	with := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Icon: iconTerminal, Title: h.Text("Heads up!"), Props: h.TestID("a")}))
-	without := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: h.Text("Heads up!"), Props: h.TestID("a")}))
+	with := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Icon: iconTerminal, Title: "Heads up!", Props: h.TestID("a")}))
+	without := telatest.Mount(t, h.Div(h.Class("w-96"), kit.Alert{Title: "Heads up!", Props: h.TestID("a")}))
 	if w, wo := with.Bounds(telatest.ByText("Heads up!")), without.Bounds(telatest.ByText("Heads up!")); w.X-wo.X < 27.5 || w.X-wo.X > 28.5 {
 		t.Errorf("the icon column pushes the title by %v px, want 28 (the 16 px icon column and the 12 px gap)", w.X-wo.X)
 	}

@@ -200,7 +200,7 @@ func (h Header) Build() tela.Node {
 		Div(Class("flex items-center gap-2.5 pr-2 max-md:pr-0"),
 			ic(mark, "size-8"),
 			Span(Class("text-sm font-semibold tracking-tight max-md:hidden"), Text("Tela kit")),
-			kit.Badge{Variant: kit.Secondary, Class: "max-md:hidden", Children: Text(tr("header.count", "{n} components", "n", len(pages)))},
+			kit.Badge{Variant: kit.Secondary, Class: "max-md:hidden", Text: tr("header.count", "{n} components", "n", len(pages))},
 		),
 		Div(Class("min-w-40 flex-1 md:hidden"), pageSelect(tr, h.Page, h.SetPage)),
 		Div(Class("flex-1 max-md:hidden")),

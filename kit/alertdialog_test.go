@@ -26,8 +26,8 @@ func alertCell(name string, a kit.AlertDialog, title, description, cancel, actio
 	if a.Size == kit.Sm {
 		size = "sm"
 	}
-	a.Title, a.Description = h.Text(title), h.Text(description)
-	a.Cancel, a.Action = h.Text(cancel), h.Text(action)
+	a.Title, a.Description = title, description
+	a.Cancel, a.Action = cancel, action
 	a.Props = h.TestID(name + "-panel")
 	actionVariant := kit.Default
 	if a.Destructive {
@@ -74,10 +74,10 @@ var (
 
 // deleteDialog is the alert dialog of the behavior tests.
 func deleteDialog(a kit.AlertDialog) kit.AlertDialog {
-	a.Trigger = kit.Button{Variant: kit.Outline, Children: h.Text("Delete project")}
-	a.Title = h.Text("Are you sure?")
-	a.Description = h.Text("This cannot be undone.")
-	a.Action = h.Text("Delete")
+	a.Trigger = kit.Button{Variant: kit.Outline, Text: "Delete project"}
+	a.Title = "Are you sure?"
+	a.Description = "This cannot be undone."
+	a.Action = "Delete"
 	a.Destructive = true
 	return a
 }
@@ -152,7 +152,7 @@ func TestAlertDialogDefaultLabelsAndControlled(t *testing.T) {
 	var log []bool
 	open := true
 	app := telatest.MountFunc(t, pageUnder(kit.AlertDialog{Open: &open, OnOpenChange: func(o bool) { log = append(log, o) },
-		Title: h.Text("Sure?")}), telatest.Theme(kit.Theme()))
+		Title: "Sure?"}), telatest.Theme(kit.Theme()))
 	app.ExpectCount(telatest.ByRole("alertdialog", "Sure?"), 1)
 	app.ExpectCount(telatest.ByRole("button", "Cancel"), 1)
 	app.ExpectCount(telatest.ByRole("button", "Continue"), 1)
@@ -166,7 +166,7 @@ func TestAlertDialogDefaultLabelsAndControlled(t *testing.T) {
 
 func TestAlertDialogSizeNeedsADefinedSize(t *testing.T) {
 	t.Parallel()
-	_, err := telatest.AriaSnapshot(tela.C(pageUnder(kit.AlertDialog{Size: "huge", DefaultOpen: true, Title: h.Text("x")})))
+	_, err := telatest.AriaSnapshot(tela.C(pageUnder(kit.AlertDialog{Size: "huge", DefaultOpen: true, Title: "x"})))
 	if err == nil {
 		t.Fatal("an undefined Size did not panic in dev mode")
 	}

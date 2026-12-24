@@ -86,8 +86,8 @@ func componentButtons(tr trFunc, nav router.Navigator) []tela.Child {
 	for i, p := range pages {
 		out[i] = kit.Button{
 			Variant: kit.Outline, Size: kit.Sm, Class: "justify-start", Props: Key(p.Name),
-			OnClick:  func() { nav.To(p.path()) },
-			Children: Text(p.title(tr)),
+			OnClick: func() { nav.To(p.path()) },
+			Text:    p.title(tr),
 		}
 	}
 	return out

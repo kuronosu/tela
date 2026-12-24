@@ -110,7 +110,7 @@ func TestVideoBigPlayKeepsTheKeys(t *testing.T) {
 // Fullscreen keeps the focus in the player, and Escape leaves it from any
 // control.
 func TestVideoFullscreenHoldsTheFocus(t *testing.T) {
-	a := mountVideo(t, clip{opts: loop, extra: kit.Button{AriaLabel: "Outside", Children: h.Text("Outside")}})
+	a := mountVideo(t, clip{opts: loop, extra: kit.Button{AriaLabel: "Outside", Text: "Outside"}})
 	a.Click(telatest.ByRole("button", "Enter fullscreen"))
 	a.ExpectWindowState(telatest.Fullscreen(true))
 	a.Focus(telatest.ByRole("button", "Exit fullscreen"))

@@ -28,8 +28,8 @@ import "github.com/kuronosu/tela/router"
 func App() tela.Node {
     return router.Router{Children: Div(Class("flex h-full flex-col"),
         Div(Class("flex gap-4 p-3"),
-            router.Link{To: "/", Children: Text("Home")},
-            router.Link{To: "/notes", Children: Text("Notes")}),
+            router.Link{To: "/", Text: "Home"},
+            router.Link{To: "/notes", Text: "Notes"}),
         Div(Class("relative flex-1"),
             router.Routes(
                 router.Route{Path: "/", Element: tela.C(Home)},
@@ -98,9 +98,9 @@ its text (add `focus-visible:` classes in `Class` for another). It is
 `aria-current="page"` when its path is the location's.
 
 ```go
-router.Link{To: "/notes/3", Class: "underline", Children: Text("Groceries")}
-router.Link{To: "../4", Children: Text("Next")} // relative
-router.Link{To: "?sort=name", Replace: true, Children: Text("By name")}
+router.Link{To: "/notes/3", Class: "underline", Text: "Groceries"}
+router.Link{To: "../4", Text: "Next"} // relative
+router.Link{To: "?sort=name", Replace: true, Text: "By name"}
 ```
 
 In a `Build`, `router.Navigate{To: "/sign-in"}` is a redirect: showing it

@@ -105,7 +105,7 @@ func init() {
 //
 //	kit.Field{
 //	    Label:    "Password",
-//	    LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Children: h.Text("Forgot password?")},
+//	    LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0", Text: "Forgot password?"},
 //	    Children: kit.Input{Type: "password"},
 //	}
 //

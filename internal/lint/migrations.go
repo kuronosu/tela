@@ -158,4 +158,64 @@ func both(ctx context.Context) error {
 `,
 		},
 	},
+	{
+		ID:     "kit-text-fields",
+		Since:  "v0.14.18",
+		Note:   "the Title and Description of kit's Card, Alert, Dialog and AlertDialog, AlertDialog's Cancel and Action, TitleBar.Title and Separator.Caption are strings since v0.14.18; TitleContent, DescriptionContent... take a component",
+		Custom: kitTextField,
+		Example: Example{
+			Old: `package example
+
+import (
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
+)
+
+func card(name string, n int, note tela.Component) tela.Node {
+	var d kit.Dialog
+	d.Title, d.Description = Text(name), note
+	return Div(
+		d,
+		kit.Card{Title: Text(name), Description: Textf("%d files", n)},
+		kit.Alert{Title: Span(Class("italic"), Text(name)), Description: note},
+		kit.Dialog{
+			Title:       Text("Delete " + name),
+			Description: Text("It is gone at once."),
+		},
+		kit.AlertDialog{Title: Text("Sure?"), Cancel: Text("No"), Action: Text("Yes")},
+		kit.TitleBar{Title: Text(name)},
+		kit.Separator{Caption: Text("or")},
+	)
+}
+`,
+			New: `package example
+
+import (
+	"fmt"
+
+	"github.com/kuronosu/tela"
+	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/kit"
+)
+
+func card(name string, n int, note tela.Component) tela.Node {
+	var d kit.Dialog
+	d.Title, d.DescriptionContent = name, note
+	return Div(
+		d,
+		kit.Card{Title: name, Description: fmt.Sprintf("%d files", n)},
+		kit.Alert{TitleContent: Span(Class("italic"), Text(name)), DescriptionContent: note},
+		kit.Dialog{
+			Title:       "Delete " + name,
+			Description: "It is gone at once.",
+		},
+		kit.AlertDialog{Title: "Sure?", Cancel: "No", Action: "Yes"},
+		kit.TitleBar{Title: name},
+		kit.Separator{Caption: "or"},
+	)
+}
+`,
+		},
+	},
 }

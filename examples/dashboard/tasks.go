@@ -36,7 +36,7 @@ func (p Sprint) Build() tela.Node {
 			Map([]string{"AL", "MK", "JS", "OM", "WK"}, func(i string) tela.Node {
 				return Div(Key(i), Class("rounded-full ring-2 ring-background"), kit.Avatar{Fallback: i, Class: "size-8"})
 			})),
-		kit.Button{Icon: icons.Plus, Disabled: p.Full, OnClick: func() { p.Compose.Set(todo) }, Children: Text("New task")})
+		kit.Button{Icon: icons.Plus, Disabled: p.Full, OnClick: func() { p.Compose.Set(todo) }, Text: "New task"})
 }
 
 // TasksTable is the tasks as a kit.Table: a checkbox that finishes a task

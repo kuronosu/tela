@@ -386,7 +386,7 @@ func (t ToastHandle) store() *toastStore {
 //	    toast := kit.UseToast()
 //	    return kit.Button{OnClick: func() {
 //	        toast.Success("Saved", kit.ToastDescription("Your changes are live."))
-//	    }, Children: h.Text("Save")}
+//	    }, Text: "Save"}
 //	}
 func UseToast() ToastHandle {
 	s := tela.UseContext(toastCtx)

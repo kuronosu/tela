@@ -90,11 +90,11 @@ func tablePage() tela.Node {
 	statusBadge := func(s string) tela.Node {
 		switch s {
 		case "Paid":
-			return kit.Badge{Variant: kit.Success, Children: Text(status(s))}
+			return kit.Badge{Variant: kit.Success, Text: status(s)}
 		case "Unpaid":
-			return kit.Badge{Variant: kit.Destructive, Children: Text(status(s))}
+			return kit.Badge{Variant: kit.Destructive, Text: status(s)}
 		}
-		return kit.Badge{Variant: kit.Outline, Children: Text(status(s))}
+		return kit.Badge{Variant: kit.Outline, Text: status(s)}
 	}
 	sortBy, setSort := tela.UseState(kit.SortState{Column: "amount", Direction: kit.Descending})
 	always, setAlways := tela.UseState(kit.SortState{Column: "name", Direction: kit.Ascending})
@@ -191,7 +191,7 @@ func tablePage() tela.Node {
 					{Header: tr("table.method", "Method"), Width: "160px", Cell: func(i Invoice) tela.Node { return Text(method(i.Method)) }},
 					{Header: tr("table.amount", "Amount"), Width: "120px", Align: kit.AlignRight, Class: "tabular-nums", Cell: func(i Invoice) tela.Node { return Text(money(i.Cents)) }},
 					{Header: tr("table.action", "Action"), Width: "140px", Cell: func(i Invoice) tela.Node {
-						return kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text(tr("table.view", "View {id}", "id", i.ID))}
+						return kit.Button{Variant: kit.Outline, Size: kit.Sm, Text: tr("table.view", "View {id}", "id", i.ID)}
 					}},
 				}}),
 		demo(tr("table.emptyDemo", "Empty"), tr("table.emptyNote", "Empty is drawn in a row of its own."), col,

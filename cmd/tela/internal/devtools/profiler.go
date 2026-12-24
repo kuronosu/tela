@@ -112,9 +112,9 @@ func (p ProfilerPanel) Build() tela.Node {
 	return Div(Class("flex min-h-0 flex-1 flex-col"),
 		Div(Class("flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card px-2"),
 			kit.Button{Variant: recordVariant, Size: kit.Sm, Icon: recordIcon, IconClass: recordMark, OnClick: func() { m.SetRecording(!v.Recording) },
-				Class: "h-7 gap-1.5 px-2.5 text-xs", AriaLabel: recordLabel + " frames", Children: Text(recordLabel)},
+				Class: "h-7 gap-1.5 px-2.5 text-xs", AriaLabel: recordLabel + " frames", Text: recordLabel},
 			kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: iconTrash, Disabled: len(v.Frames) == 0, OnClick: m.ClearFrames,
-				Class: "h-7 gap-1.5 px-2.5 text-xs", Children: Text("Clear")},
+				Class: "h-7 gap-1.5 px-2.5 text-xs", Text: "Clear"},
 			Div(Class("flex-1")),
 			SummaryBar{S: sum},
 		),
@@ -270,7 +270,7 @@ func (d FrameDetail) Build() tela.Node {
 			Div(Class("flex items-center gap-2 px-3 py-3"),
 				Span(Class("text-[13px] font-semibold"), Textf("Frame %d", f.Frame)),
 				Span(Class("font-mono text-[13px] tabular-nums", ifs(over, "text-destructive", "")), Text(fmtMs(f.Duration))),
-				If(over, kit.Badge{Variant: kit.Destructive, Class: "text-[10px]", Children: Text("over budget")})),
+				If(over, kit.Badge{Variant: kit.Destructive, Class: "text-[10px]", Text: "over budget"})),
 			Div(Class("pb-2"),
 				Map(phases, func(ph core.Phase) tela.Node {
 					dur := f.Phases[ph]

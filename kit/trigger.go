@@ -17,11 +17,11 @@ import (
 // One rule holds for every trigger slot of the kit:
 //
 //   - a kit component that can be a trigger implements Trigger: [Button]
-//     (Trigger: kit.Button{Variant: kit.Outline, Children: h.Text("Open")}),
+//     (Trigger: kit.Button{Variant: kit.Outline, Text: "Open"}),
 //     [Toggle], [Checkbox], [Switch] and [Slider] (so that they can have a
 //     tooltip), and the overlays [Tooltip], [Popover], [Dialog],
 //     [AlertDialog] and [DropdownMenu], so that one element can have
-//     several overlays: Tooltip{Content: h.Text("More actions"), Trigger:
+//     several overlays: Tooltip{Text: "More actions", Trigger:
 //     kit.DropdownMenu[string]{Trigger: kit.Button{...}, Items: items}} is a
 //     button with a tooltip that opens a menu (Radix's asChild on both
 //     triggers; nest them either way);

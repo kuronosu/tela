@@ -192,9 +192,9 @@ func (sc SketchCard) Build() tela.Node {
 	return kit.Card{
 		TitleLevel: 2,
 		Class:      "min-w-0", HeaderClass: tight, ContentClass: tight, FooterClass: tight,
-		Title:       cardTitle(icons.PenLine, "Sketch pad"),
-		Description: Text("Draw, erase and undo. Ctrl+Z works too."),
-		Action:      History{HasInk: hasInk, Undo: undo, Clear: wipe},
+		TitleContent: cardTitle(icons.PenLine, "Sketch pad"),
+		Description:  "Draw, erase and undo. Ctrl+Z works too.",
+		Action:       History{HasInk: hasInk, Undo: undo, Clear: wipe},
 		Props: OnKeyDown(func(e tela.KeyboardEvent) {
 			if e.CmdOrCtrl() && e.Key == "z" {
 				e.PreventDefault()
@@ -244,6 +244,6 @@ type History struct {
 func (hs History) Build() tela.Node {
 	empty := !hs.HasInk.Get()
 	return Div(Class("flex items-center gap-1"),
-		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Undo2, Disabled: empty, OnClick: hs.Undo, Children: Text("Undo")},
-		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Trash2, Disabled: empty, OnClick: hs.Clear, Children: Text("Clear")})
+		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Undo2, Disabled: empty, OnClick: hs.Undo, Text: "Undo"},
+		kit.Button{Variant: kit.Ghost, Size: kit.Sm, Icon: icons.Trash2, Disabled: empty, OnClick: hs.Clear, Text: "Clear"})
 }
