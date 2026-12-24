@@ -68,6 +68,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - In a browser, tabs of one app no longer put back old versions of each other's files: the last to write a file has it.
 - The buttons of `kit.TitleBar` and `kit.WindowControls` are named in the app's language.
 - Layout as browsers do it: auto margins on a box that overflows its container, the width of a box with an aspect ratio when it is absolutely positioned or has wide padding, the content of a `Button` centered in its height, `justify-self` and `justify-items` on the children of a block, and an SVG with only a `viewBox`, which fills the width there is.
+- In a browser, a file that the user opened or dropped keeps its contents when the app renames it into a folder of its own.
+- `i18n.Formatter.Label`, and so what `aria` and `kit` say, follows a source set with `tela.SetLabelSource`.
 
 ## [0.14.17] - 2026-12-23
 
