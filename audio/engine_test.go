@@ -622,8 +622,11 @@ func againstAModel(t *testing.T, seed uint64, wrap func(*device.Fake) device.Dri
 		slack := cut // of the step before
 		// Near the end, when it ends is the player's to say.
 		about := func() {
-			if !m.paused && (!m.loop || m.length == 0) && m.time > m.length-slack && r.p.Ended.Latest() {
-				m.end()
+			if !m.paused && (!m.loop || m.length == 0) && m.time > m.length-slack {
+				r.wait() // it may end with no time passed, between two steps
+				if r.p.Ended.Latest() {
+					m.end()
+				}
 			}
 		}
 		passed := 0.0

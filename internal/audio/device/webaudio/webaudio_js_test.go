@@ -121,6 +121,19 @@ func open(t testing.TB, rates ...int) (*Driver, func(d *Driver, rate int) *recor
 
 func sleep(d time.Duration) { time.Sleep(d) }
 
+// pass lets x pass, also on the clock of the context while it runs, which falls
+// behind on a busy computer. One that does not move plays nothing.
+func pass(d *Driver, x time.Duration) {
+	now := func() float64 { return d.main.ctx.Get("currentTime").Float() }
+	from := now()
+	sleep(x)
+	for last, moved := now(), time.Now(); now()-from < x.Seconds() && time.Since(moved) < 100*time.Millisecond; sleep(time.Millisecond) {
+		if n := now(); n != last {
+			last, moved = n, time.Now()
+		}
+	}
+}
+
 func TestContract(t *testing.T) {
 	devicetest.Run(t, func(t *testing.T, name string, f func(*testing.T, *devicetest.Bench)) {
 		switch name {
@@ -146,7 +159,7 @@ func TestContract(t *testing.T) {
 			sleep(20 * time.Millisecond)
 			b := &devicetest.Bench{
 				Driver:     d,
-				Pass:       func(x time.Duration) { sleep(x + 5*time.Millisecond) },
+				Pass:       func(x time.Duration) { pass(d, x+5*time.Millisecond) },
 				Heard:      func() []float32 { return rec(d, 48000).get() },
 				Plug:       plug(`[{kind: "audioinput", deviceId: "mic", label: "Microphone"}]`),
 				Unplug:     plug("[]"),
