@@ -18,11 +18,14 @@ import (
 
 // What poll tells the Activity to do. Keep in step with Shim.java.
 const (
-	flagFrame      = 1 << iota // call vsync at the display's next frame
-	flagShowKeys               // show the keyboard
-	flagHideKeys               // hide it
-	flagRestartKey             // the field is another one, or its text changed under the keyboard
-	flagFinish                 // the program ended
+	flagFrame     = 1 << iota // call vsync at the display's next frame
+	flagShowKeys              // show the keyboard
+	flagHideKeys              // hide it
+	flagText                  // take the text field, which is not what the keyboard has
+	flagFinish                // the program ended
+	flagWriteClip             // take the text for the clipboard
+	flagReadClip              // answer with the clipboard
+	flagClipTypes             // answer whether it has a text
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -33,15 +36,21 @@ type hostState struct {
 	fd     int           // eventfd: Go has flags for the Activity
 	notify chan struct{} // the Activity has work for Go (buffer 1)
 
-	mu      sync.Mutex
-	work    []func(*Backend)
-	flags   int32
-	dark    bool
-	purpose int32
+	mu     sync.Mutex
+	work   []func(*Backend)
+	flags  int32
+	dark   bool
+	field  int32      // see Shim.field
+	update textUpdate // the last one for the copy of the text field
+	taken  int32      // the number of the last one it took
+	clip   []uint16   // the text for the clipboard
 
 	surface surfaceState
 
-	ime []rune // Android's main thread only
+	// Android's main thread only: the text on its way to Go, and to Java, and
+	// the update taken last.
+	in, out []uint16
+	got     textUpdate
 }
 
 var host = func() *hostState {
@@ -49,7 +58,7 @@ var host = func() *hostState {
 	if err != nil {
 		panic("android: eventfd: " + err.Error())
 	}
-	return &hostState{fd: fd, notify: make(chan struct{}, 1)}
+	return &hostState{fd: fd, notify: make(chan struct{}, 1), field: -1}
 }()
 
 // post leaves f for the UI goroutine.
@@ -114,14 +123,13 @@ func Java_dev_telaui_Shim_poll(env, class unsafe.Pointer) int32 {
 	return f
 }
 
-// Java_dev_telaui_Shim_field is the purpose of the text field, plus 256 for
-// one of several lines, or -1 without a field.
+// Java_dev_telaui_Shim_field is the kind of the text field (inputField).
 //
 //export Java_dev_telaui_Shim_field
 func Java_dev_telaui_Shim_field(env, class unsafe.Pointer) int32 {
 	host.mu.Lock()
 	defer host.mu.Unlock()
-	return host.purpose - 1
+	return host.field
 }
 
 //export Java_dev_telaui_Shim_surface
@@ -163,25 +171,111 @@ func Java_dev_telaui_Shim_key(env, class unsafe.Pointer, code, char, down, repea
 	return 0
 }
 
-// The keyboard's text comes a character at a time: a string would need calls
+// Text comes and goes a few characters at a time: a string would need calls
 // back into Java.
 
-//export Java_dev_telaui_Shim_imeChar
-func Java_dev_telaui_Shim_imeChar(env, class unsafe.Pointer, r int32) { host.ime = append(host.ime, r) }
-
-// Java_dev_telaui_Shim_ime ends the text: 0 commits it, 1 makes it the
-// composition, 2 commits the composition as it is.
+// Java_dev_telaui_Shim_units adds n units, at most 4, to the text of the
+// function called next.
 //
-//export Java_dev_telaui_Shim_ime
-func Java_dev_telaui_Shim_ime(env, class unsafe.Pointer, kind int32) {
-	s := platform.SanitizeIMEText(string(host.ime))
-	host.ime = host.ime[:0]
-	host.post(func(b *Backend) { b.imeText(int(kind), s) })
+//export Java_dev_telaui_Shim_units
+func Java_dev_telaui_Shim_units(env, class unsafe.Pointer, v int64, n int32) {
+	host.in = unpack(host.in, uint64(v), n)
 }
 
-// Java_dev_telaui_Shim_imeDelete deletes UTF-16 units around the caret.
+// Java_dev_telaui_Shim_unitsAt is the 4 units at i of the text of the
+// function called last.
 //
-//export Java_dev_telaui_Shim_imeDelete
-func Java_dev_telaui_Shim_imeDelete(env, class unsafe.Pointer, before, after int32) {
-	host.post(func(b *Backend) { b.imeDelete(int(before), int(after)) })
+//export Java_dev_telaui_Shim_unitsAt
+func Java_dev_telaui_Shim_unitsAt(env, class unsafe.Pointer, i int32) int64 {
+	if i < 0 || int(i) >= len(host.out) {
+		return 0
+	}
+	return int64(pack(host.out[i:]))
+}
+
+func (h *hostState) taken16() []uint16 {
+	u := h.in
+	h.in = nil
+	return u
+}
+
+// Java_dev_telaui_Shim_edit is an edit of the keyboard (textEdit), after the
+// units of what changed.
+//
+//export Java_dev_telaui_Shim_edit
+func Java_dev_telaui_Shim_edit(env, class unsafe.Pointer, seq, taken, head, tail, anchor, cursor, markStart, markEnd int32) {
+	e := textEdit{seq: seq, taken: taken, head: head, tail: tail, middle: host.taken16(),
+		anchor: anchor, cursor: cursor, markStart: markStart, markEnd: markEnd}
+	host.post(func(b *Backend) { b.editText(e) })
+}
+
+// What Shim.update tells of the update it took. Keep in step with Shim.java.
+const (
+	updateLength = iota
+	updateAnchor
+	updateCursor
+	updateMarkStart
+	updateMarkEnd
+	updateRestart
+)
+
+// Java_dev_telaui_Shim_take takes the update of the text field for a copy
+// whose last edit was seq, and returns its number, or 0 when Go does not know
+// that edit yet: it will send another.
+//
+//export Java_dev_telaui_Shim_take
+func Java_dev_telaui_Shim_take(env, class unsafe.Pointer, seq int32) int32 {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	if host.update.seq != seq || host.update.id == host.taken {
+		return 0
+	}
+	host.got = host.update
+	host.taken, host.out = host.got.id, host.got.units
+	return host.taken
+}
+
+// Java_dev_telaui_Shim_update is a number of the update taken last.
+//
+//export Java_dev_telaui_Shim_update
+func Java_dev_telaui_Shim_update(env, class unsafe.Pointer, what int32) int32 {
+	d := &host.got.doc
+	at := func(o int) int32 { return int32(d.Unit(o)) }
+	switch what {
+	case updateLength:
+		return int32(len(host.got.units))
+	case updateAnchor:
+		return at(d.Anchor)
+	case updateCursor:
+		return at(d.Cursor)
+	case updateMarkStart:
+		return at(d.MarkStart)
+	case updateMarkEnd:
+		return at(d.MarkEnd)
+	case updateRestart:
+		if host.got.restart {
+			return 1
+		}
+	}
+	return 0
+}
+
+// Java_dev_telaui_Shim_copied returns the length of the text for the
+// clipboard.
+//
+//export Java_dev_telaui_Shim_copied
+func Java_dev_telaui_Shim_copied(env, class unsafe.Pointer) int32 {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	host.out = host.clip
+	return int32(len(host.out))
+}
+
+// Java_dev_telaui_Shim_clip has what the clipboard holds (clipNothing and the
+// others), after the units of its text.
+//
+//export Java_dev_telaui_Shim_clip
+func Java_dev_telaui_Shim_clip(env, class unsafe.Pointer, kind int32) {
+	text := host.taken16()
+	host.post(func(b *Backend) { b.clip.answer(kind, text) })
 }

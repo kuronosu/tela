@@ -14,12 +14,15 @@
 // on it (surface_android.go): the CPU, or the GPU's swapchain with the build
 // tag telagpu, which build.sh sets (ADR-383).
 //
+// The keyboard edits a copy of the text field that the Activity has, and Go
+// keeps the copy in step with the app's (textsync.go).
+//
 // It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
 // tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
 // build.sh.
 //
-// What is missing: a clipboard shared with other apps, accessibility,
-// services of package desktop, insets as part of the contract (the
-// Activity keeps the content out of the system's bars), the text around the
-// caret for the keyboard, and DNS.
+// What is missing: accessibility, services of package desktop, insets as part
+// of the contract (the Activity keeps the content out of the system's bars),
+// passwords that the system fills in, handles and a menu for the selection,
+// images in the clipboard, and DNS.
 package android

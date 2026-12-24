@@ -5,9 +5,9 @@ package android
 import (
 	"errors"
 	"time"
-	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/internal/keyboard"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
 )
 
@@ -18,8 +18,10 @@ type Backend struct {
 	win     *Window
 	refresh time.Duration
 	dark    bool
-	ran     bool
+	handler platform.Handler
 	clip    clipboard
+	text    textSync      // text_android.go
+	held    keyboard.Held // the keys that are down
 
 	// The surface of the Activity, which may come before the window.
 	shown   bool
@@ -62,7 +64,7 @@ func (b *Backend) Settings() platform.SystemSettings {
 	return platform.SystemSettings{DarkMode: b.dark, LightMode: !b.dark}
 }
 
-// Clipboard: see platform.Backend. It is the app's own for now.
+// Clipboard: see platform.Backend.
 func (b *Backend) Clipboard() platform.Clipboard { return &b.clip }
 
 // Desktop: see platform.Backend.
@@ -87,10 +89,10 @@ func (b *Backend) Run(h platform.Handler) error {
 	if h == nil {
 		panic("android: Run called with a nil Handler")
 	}
-	if b.ran {
+	if b.handler != nil {
 		panic("android: Run called twice; a Backend runs one event loop")
 	}
-	b.ran = true
+	b.handler = h
 	timer := time.NewTimer(time.Hour)
 	defer timer.Stop()
 	for !b.loop.Quitting() {
@@ -100,6 +102,7 @@ func (b *Backend) Run(h platform.Handler) error {
 		if b.loop.Deliver(h) > 0 {
 			continue
 		}
+		b.syncText()
 		at, ok := b.loop.Pace()
 		if b.loop.Ready() { // after Pace: a frame may become due between the two
 			continue
@@ -193,6 +196,11 @@ func (b *Backend) focus(focused bool) {
 func (b *Backend) tellFocus() {
 	if w := b.window(); w != nil && b.metrics.Scale != 0 && w.focused != b.focused {
 		w.focused = b.focused
+		if !w.focused {
+			for _, e := range b.held.ReleaseAll(b.Now()) {
+				b.loop.Enqueue(w, e)
+			}
+		}
 		b.loop.Enqueue(w, platform.FocusEvent{Focused: b.focused})
 	}
 }
@@ -222,64 +230,5 @@ func (b *Backend) touch(a platform.PointerAction, id int32, x, y float32, at tim
 				host.ask(flagShowKeys, flagHideKeys)
 			}
 		})
-	}
-}
-
-func (b *Backend) key(e platform.KeyEvent) {
-	if w := b.window(); w != nil {
-		e.Time = b.Now()
-		b.loop.Enqueue(w, e)
-	}
-}
-
-// imeText: see Shim.ime.
-func (b *Backend) imeText(kind int, s string) {
-	w := b.window()
-	if w == nil || w.text == nil {
-		return
-	}
-	switch kind {
-	case 0:
-		if s == "\n" {
-			// The core takes a key during a composition for the input
-			// method's, so the word is committed first.
-			b.imeText(2, "")
-			for _, a := range []platform.KeyAction{platform.KeyPress, platform.KeyRelease} {
-				b.key(platform.KeyEvent{Action: a, Code: platform.CodeEnter, Key: platform.KeyEnter})
-			}
-			return
-		}
-		if s == "" && w.preedit == "" {
-			return
-		}
-		w.preedit = ""
-		b.loop.Enqueue(w, platform.IMEEvent{Commit: s})
-	case 1:
-		if s != w.preedit {
-			w.preedit = s
-			b.loop.Enqueue(w, platform.IMEEvent{Preedit: s, CursorStart: len(s), CursorEnd: len(s)})
-		}
-	case 2:
-		if w.preedit != "" {
-			s, w.preedit = w.preedit, ""
-			b.loop.Enqueue(w, platform.IMEEvent{Commit: s})
-		}
-	}
-}
-
-func (b *Backend) imeDelete(before, after int) {
-	w := b.window()
-	if w == nil || w.text == nil {
-		return
-	}
-	e := platform.IMEEvent{Preedit: w.preedit, CursorStart: len(w.preedit), CursorEnd: len(w.preedit)}
-	if s := w.text.Surrounding; s != nil {
-		lo, hi := min(s.Cursor, s.Anchor), max(s.Cursor, s.Anchor)
-		e.DeleteBefore, e.DeleteAfter = utf16Tail(s.Text[:lo], before), utf16Head(s.Text[hi:], after)
-	} else if before > 0 {
-		e.DeleteBefore = utf8.RuneLen('x') // a password: a character at a time
-	}
-	if e.DeleteBefore != 0 || e.DeleteAfter != 0 {
-		b.loop.Enqueue(w, e)
 	}
 }

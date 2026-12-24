@@ -2,22 +2,45 @@ package android
 
 import "github.com/kuronosu/tela/internal/platform"
 
-// keyCodes are the KEYCODE_ constants of the keys that write nothing, and of
+// namedKeys are the KEYCODE_ constants of the keys that write nothing, and of
 // the space bar.
-var keyCodes = map[int32]struct {
+var namedKeys = map[int32]struct {
 	code platform.KeyCode
 	key  platform.Key
 }{
 	19: {platform.CodeArrowUp, platform.KeyArrowUp}, 20: {platform.CodeArrowDown, platform.KeyArrowDown},
 	21: {platform.CodeArrowLeft, platform.KeyArrowLeft}, 22: {platform.CodeArrowRight, platform.KeyArrowRight},
+	57: {platform.CodeAltLeft, platform.KeyAlt}, 58: {platform.CodeAltRight, platform.KeyAlt},
+	59: {platform.CodeShiftLeft, platform.KeyShift}, 60: {platform.CodeShiftRight, platform.KeyShift},
 	61: {platform.CodeTab, platform.KeyTab}, 62: {platform.CodeSpace, " "}, 66: {platform.CodeEnter, platform.KeyEnter},
 	67: {platform.CodeBackspace, platform.KeyBackspace}, 92: {platform.CodePageUp, platform.KeyPageUp},
 	93: {platform.CodePageDown, platform.KeyPageDown}, 111: {platform.CodeEscape, platform.KeyEscape},
 	112: {platform.CodeDelete, platform.KeyDelete}, 122: {platform.CodeHome, platform.KeyHome}, 123: {platform.CodeEnd, platform.KeyEnd},
+	113: {platform.CodeControlLeft, platform.KeyControl}, 114: {platform.CodeControlRight, platform.KeyControl},
+	117: {platform.CodeMetaLeft, platform.KeyMeta}, 118: {platform.CodeMetaRight, platform.KeyMeta},
+	160: {platform.CodeNumpadEnter, platform.KeyEnter},
 }
 
+// charKeys are the codes of the keys that write something.
+var charKeys = func() map[int32]platform.KeyCode {
+	m := map[int32]platform.KeyCode{55: platform.CodeComma, 56: platform.CodePeriod, 68: platform.CodeBackquote,
+		69: platform.CodeMinus, 70: platform.CodeEqual, 71: platform.CodeBracketLeft, 72: platform.CodeBracketRight,
+		73: platform.CodeBackslash, 74: platform.CodeSemicolon, 75: platform.CodeQuote, 76: platform.CodeSlash}
+	for i := range int32(26) {
+		m[29+i] = platform.CodeKeyA + platform.KeyCode(i)
+	}
+	for i := range int32(10) {
+		m[7+i] = platform.CodeDigit0 + platform.KeyCode(i)
+	}
+	return m
+}()
+
+// deadChar is the character of a key that puts an accent on the next one.
+const deadChar = -1
+
 // keyEvent translates a KeyEvent of Android: char is what the key writes, 0
-// for nothing. ok is false for a key that is the system's, such as Back.
+// for nothing, whether or not Ctrl or Meta are held. ok is false for a key
+// that is the system's, such as Back.
 func keyEvent(code, char int32, down, repeat bool, meta int32) (ev platform.KeyEvent, ok bool) {
 	if meta&1 != 0 {
 		ev.Mods |= platform.ModShift
@@ -31,15 +54,21 @@ func keyEvent(code, char int32, down, repeat bool, meta int32) (ev platform.KeyE
 	if meta&0x10000 != 0 {
 		ev.Mods |= platform.ModSuper
 	}
-	k, known := keyCodes[code]
+	k, known := namedKeys[code]
 	switch {
 	case known:
 		ev.Code, ev.Key = k.code, k.key
 	case char > 0:
 		ev.Code, ev.Key = platform.UnidentifiedKeyCode(uint32(code)), platform.Key(rune(char))
+	case char == deadChar:
+		ev.Code, ev.Key = platform.UnidentifiedKeyCode(uint32(code)), platform.KeyDead
 	default:
 		return ev, false
 	}
+	if c, ok := charKeys[code]; ok {
+		ev.Code = c
+	}
+	ev.Location = ev.Code.Location()
 	if !down {
 		ev.Action = platform.KeyRelease
 		return ev, true
@@ -49,35 +78,4 @@ func keyEvent(code, char int32, down, repeat bool, meta int32) (ev platform.KeyE
 		ev.Text = string(rune(char))
 	}
 	return ev, true
-}
-
-// utf16Tail is how many bytes the last n UTF-16 units of s take, and utf16Head
-// the first n: Android counts the text to delete in those units.
-func utf16Tail(s string, n int) int {
-	r := []rune(s)
-	bytes := 0
-	for i := len(r) - 1; i >= 0 && n > 0; i-- {
-		n -= units(r[i])
-		bytes += len(string(r[i]))
-	}
-	return bytes
-}
-
-func utf16Head(s string, n int) int {
-	bytes := 0
-	for _, r := range s {
-		if n <= 0 {
-			break
-		}
-		n -= units(r)
-		bytes += len(string(r))
-	}
-	return bytes
-}
-
-func units(r rune) int {
-	if r > 0xffff {
-		return 2
-	}
-	return 1
 }

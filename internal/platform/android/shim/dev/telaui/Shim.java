@@ -2,8 +2,11 @@ package dev.telaui;
 
 /** The functions of libapp.so (host_android.go). All run on the main thread. */
 final class Shim {
-    static final int FRAME = 1, SHOW_KEYS = 2, HIDE_KEYS = 4, RESTART_KEYS = 8, FINISH = 16;
-    static final int COMMIT = 0, COMPOSE = 1, END_COMPOSITION = 2;
+    static final int FRAME = 1, SHOW_KEYS = 2, HIDE_KEYS = 4, TEXT = 8, FINISH = 16, WRITE_CLIP = 32,
+            READ_CLIP = 64, CLIP_TYPES = 128;
+    static final int UPDATE_LENGTH = 0, UPDATE_ANCHOR = 1, UPDATE_CURSOR = 2, UPDATE_MARK_START = 3,
+            UPDATE_MARK_END = 4, UPDATE_RESTART = 5;
+    static final int CLIP_NOTHING = 0, CLIP_OWN = 1, CLIP_TEXT = 2, CLIP_HAS_TEXT = 3;
 
     private Shim() {}
 
@@ -15,7 +18,36 @@ final class Shim {
     static native void focus(int focused);
     static native void touch(int action, int id, float x, float y, int ageMs);
     static native int key(int code, int character, int down, int repeat, int meta);
-    static native void imeChar(int codePoint);
-    static native void ime(int kind);
-    static native void imeDelete(int before, int after);
+    static native void units(long four, int count);
+    static native long unitsAt(int index);
+    static native void edit(int seq, int taken, int head, int tail, int anchor, int cursor, int markStart, int markEnd);
+    static native int take(int seq);
+    static native int update(int what);
+    static native int copied();
+    static native void clip(int kind);
+
+    /** Sends the units [from, to) of s, for the function called next. */
+    static void send(CharSequence s, int from, int to) {
+        for (int i = from; i < to; i += 4) {
+            int n = Math.min(4, to - i);
+            long four = 0;
+            for (int j = 0; j < n; j++) {
+                four |= (long) s.charAt(i + j) << (16 * j);
+            }
+            units(four, n);
+        }
+    }
+
+    /** The text of the function called last, of so many units. */
+    static String receive(int length) {
+        char[] s = new char[length];
+        for (int i = 0; i < length; i += 4) {
+            long four = unitsAt(i);
+            for (int j = i; j < Math.min(i + 4, length); j++) {
+                s[j] = (char) four;
+                four >>>= 16;
+            }
+        }
+        return new String(s);
+    }
 }
