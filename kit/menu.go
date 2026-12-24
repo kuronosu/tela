@@ -98,7 +98,7 @@ const (
 // the parent menu closes it, except while the mouse moves toward it (React
 // Aria's pointer grace); choosing an item in it, or a press outside every
 // menu, closes the whole menu. Each submenu has its own typeahead. In a
-// native menu (ContextMenu and Menubar with Native, ADR-215) it is the OS's
+// native menu (ContextMenu and Menubar with Native) it is the OS's
 // submenu.
 //
 // # Roles
@@ -107,7 +107,7 @@ const (
 // (Electron's roles): Undo, Redo, Cut, Copy, Paste, Select All, Minimize,
 // Zoom and Close. An empty Label is the role's built-in label (English
 // unless the app's catalogs translate it, in the locale of the nearest
-// i18n.Provider; ADR-251) and an empty Shortcut the role's keys, so an
+// i18n.Provider) and an empty Shortcut the role's keys, so an
 // Edit menu can mix the app's items with the standard ones:
 //
 //	{Key: "undo", Role: desktop.RoleUndo},
@@ -121,7 +121,7 @@ const (
 // Choosing a role item without an OnSelect of its own carries the role out,
 // and neither the item's nor the menu's OnSelect is called (macOS's own
 // items never report the choice either): in a native menu the OS or
-// package desktop does it (ADR-226), and in a drawn one the menu closes and
+// package desktop does it, and in a drawn one the menu closes and
 // desktop.PerformRole does it once the focus is back where the menu was
 // opened from (the element that had it before the trigger or the menu bar
 // took it, by a press, Tab or the menu bar's F10 and Alt; a context menu's
@@ -132,7 +132,7 @@ const (
 // # Access keys
 //
 // On Windows and Linux (not under the Mac's key conventions) an item can
-// have an access key, as in native menus (ADR-260): typed in the open
+// have an access key, as in native menus: typed in the open
 // menu, alone or with Alt, it chooses the item (a submenu's item opens the
 // submenu), and the menu shows it underlined while the keyboard's cues
 // are on (Alt held, or the menu opened from the keyboard). AccessKey sets

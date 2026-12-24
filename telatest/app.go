@@ -26,7 +26,7 @@ import (
 // update was. Layouts counts layout phases, including the empty ones of a
 // frame that only restyled (a color change), so "nothing was laid out
 // again" is asserted on LaidOut, the boxes laid out, and Shapes and Breaks
-// for text (ADR-307).
+// for text.
 type Stats = core.Stats
 
 // idPrefix starts the strings of tela.UseID in mounted apps, so they do

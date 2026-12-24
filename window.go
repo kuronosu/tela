@@ -129,8 +129,9 @@ type Window struct {
 	// system's. Other platforms ignore it.
 	TitleBar TitleBarColors
 	// Backdrop is the system material behind the window (Mica, Mica Alt,
-	// Acrylic) on Windows 11 22H2; see [Backdrop]. The zero value is the
-	// system's choice. Other platforms ignore it.
+	// Acrylic): on Windows 11 22H2, as a vibrancy material on macOS, and
+	// as a blur behind a Transparent window on some Linux compositors;
+	// see [Backdrop]. The zero value is the system's choice.
 	Backdrop Backdrop
 	// RootClass are Tailwind classes for the window's root, which fills
 	// the window, as App.RootClass for the main window ("bg-background").

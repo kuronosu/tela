@@ -1,5 +1,5 @@
 // Package router moves an app between screens, with React Router's names
-// and a memory history (ADR-298).
+// and a memory history.
 //
 // A [Router] holds the history, a stack of locations with back and forward;
 // [Routes] renders the element of the route that matches the current
@@ -84,7 +84,7 @@
 // # State
 //
 // The history is hook state of the Router, so `tela dev` keeps it across
-// reloads (ADR-113). It is not saved when the app exits: to restore the
+// reloads. It is not saved when the app exits: to restore the
 // last screen, store the location (UseLocation) in a setting and give it to
 // Router.Initial.
 package router

@@ -50,8 +50,8 @@ type Crash struct {
 //
 // The reports are written in [LogDir] as crash-<UTC time>.txt, and only
 // by a release build (dev mode off: go build stamps it, or TELA_DEV=0)
-// or by a program without a usable standard error (a Windows GUI program,
-// ADR-127). The program still crashes as before: Tela records a panic and
+// or by a program without a usable standard error (a Windows GUI
+// program). The program still crashes as before: Tela records a panic and
 // panics again with the same value. A report of the UI thread or of
 // UseGo has the stack at the panic; a fatal error has the traces the
 // runtime writes (its stack and every goroutine's), but not the line that

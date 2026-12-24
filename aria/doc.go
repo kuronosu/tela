@@ -19,7 +19,7 @@
 //	return Button(press.Props, Class("rounded-md px-3 py-1.5"),
 //	    If(press.Pressed, Class("scale-95")), Text("Save"))
 //
-// Props merges several props into one (core's MergeProps): the handlers of
+// Props merges several props into one (as tela.MergeProps does): the handlers of
 // one event all run, in the order given, and the others (a class, a role)
 // follow the same rules as props given one after the other. So hook props
 // combine with your own props and with each other:
@@ -33,7 +33,7 @@
 //	    If(hover.Hovered, Class("bg-accent")),
 //	    If(ring.FocusVisible, Class("ring-2 ring-primary")), ...)
 //
-// The hooks are ordinary custom hooks (ADR-085): call them at the top
+// The hooks are ordinary custom hooks: call them at the top
 // level of a component, in the same order on every build.
 //
 // # One element, several hooks: the ref

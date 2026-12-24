@@ -93,7 +93,7 @@ func PopupMenu(w tela.WindowHandle, at tela.Point, items []MenuItem, done func(c
 //
 // Most desktops have no native window menu bars (Linux; frameless
 // windows, which draw their own title bar; macOS, whose menu bar belongs
-// to the app: a window's own bar is unsupported there, ADR-224, use
+// to the app: a window's own bar is unsupported there, use
 // [AppMenuBar]), and where there is no window of a running app (tela
 // snapshot): there OnError receives an error wrapping [ErrUnsupported]
 // after the first build, and the app draws its menu instead (kit's

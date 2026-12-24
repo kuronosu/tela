@@ -13,7 +13,7 @@ import (
 )
 
 // SubmitTo makes an h.Form send its fields to a function that changes
-// something, with the program of the app or without it (ADR-364):
+// something, with the program of the app or without it:
 //
 //	type Joining struct {
 //	    Email string `json:"email"`

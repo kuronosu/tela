@@ -1,49 +1,13 @@
-// Package vp8 registers the VP8 decoder of Tela's video (ADR-341):
+// Package vp8 registers the VP8 decoder of Tela's video:
 //
 //	import _ "github.com/kuronosu/tela/video/vp8"
 //
-// after which the player makes a decoder for a VP8
-// track. The package has no API of its own, and no type of the library is in
-// it.
+// after which the player plays VP8 tracks. The package has no API of its own.
 //
 // The decoder is github.com/gen2brain/vpx (BSD-3-Clause), a port of libvpx in
 // pure Go with Go assembly for amd64, arm64 and riscv64; building with
-// -tags noasm gives pure Go. The version is pinned at v0.4.1 and checked
-// against the test vectors of libvpx (below).
-//
-// # What it gives
-//
-// Frames in 4:2:0, 8 bits, studio range and BT.601 (RFC 6386 has no other),
-// in the order of the packets (VP8 does not reorder), of the size that the
-// last key frame says; a key frame may change it, and the upscaling hint of
-// the header is not applied, as libvpx does not. The planes are the
-// library's own, at its padded strides and with no copy, until Frame.Done
-// gives them back. A stream that starts with an inter frame is an error until
-// the first key frame.
-//
-// Several frames are in flight on several goroutines (the library's Video
-// type), so Decode returns the frames that are done and the first of them come
-// after a few packets; Flush returns the rest. Reset waits for the frames in
-// flight and drops them. The goroutines are half of GOMAXPROCS, at most 4: a
-// player decodes while the app draws and the sound plays, and 1080p scales to
-// about 2.7x at 4 (measured below), no further for what a screen needs.
-// Errors wrap media.ErrFormat (the data is wrong) or media.ErrUnsupported.
-//
-// # Measured
-//
-// On an Intel Core i5-10400 (6 cores, 12 threads), linux/amd64, Go 1.27, with
-// 150 frames of 1080p at about 5 Mbit/s (ffmpeg, libvpx, mandelbrot source):
-//
-//	frames per second          asm    noasm
-//	GOMAXPROCS=1               132     41
-//	GOMAXPROCS=12 (4 threads)  524    176
-//
-// (the library alone, with 12 threads, 824 with asm; ffmpeg's libvpx-based
-// decoder, 221 on one thread and 761 on 12.) A binary that imports the
-// package grows by 94 KB (37 KB with noasm) over examples/hello, built with
-// -trimpath -ldflags="-s -w", 16.1 MB. The 18 vectors "vp80-00-comprehensive"
-// of libvpx decode with the md5 of every frame (TestVectors, from the user's
-// cache).
+// -tags noasm gives pure Go. It decodes what VP8 has: 4:2:0 in 8 bits,
+// studio range, BT.601. See package codecs for the size and the speed.
 package vp8
 
 import (

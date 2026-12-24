@@ -12,7 +12,7 @@ import (
 
 // ColorPickerStyle is the recipe of [ColorPicker] and of the panel
 // [ColorInput] opens. shadcn/ui has no color picker: the look is the kit's
-// own, written in shadcn's language (ADR-143).
+// own, written in shadcn's language.
 type ColorPickerStyle struct {
 	// Root is the panel: a column that is 16rem wide, which is the room
 	// inside a [Popover]'s p-4 and w-72.

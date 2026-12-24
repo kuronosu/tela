@@ -7,8 +7,8 @@ import (
 	"github.com/kuronosu/tela/desktop"
 )
 
-// NativeMode says whether a menu is the OS's own or drawn by the kit
-// (ADR-215). [ContextMenu] and [Menubar] have a Native field of this
+// NativeMode says whether a menu is the OS's own or drawn by the kit.
+// [ContextMenu] and [Menubar] have a Native field of this
 // type; the zero value follows the app.
 //
 //	kit.ContextMenu[string]{Native: kit.NativeOn, ...}  // the OS's menu where there is one
@@ -20,8 +20,8 @@ const (
 	// drawn otherwise (the default). The zero value.
 	NativeAuto NativeMode = iota
 	// NativeOn uses the OS's menu where the platform has one, whatever
-	// the app asks. Where it has none (Linux, a menu bar on a frameless
-	// Windows window) the menu is drawn.
+	// the app asks. Where it has none (Linux, a browser, a menu bar on a
+	// frameless Windows window) the menu is drawn.
 	NativeOn
 	// NativeOff always draws the menu in the kit's look, so a menu can
 	// stay drawn while the app's others are native.

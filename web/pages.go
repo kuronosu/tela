@@ -31,8 +31,8 @@ import (
 	"github.com/kuronosu/tela/internal/webshell"
 )
 
-// Pages makes the pages of the app on the server, one for each request
-// (ADR-355): the screen of the address as HTML, with what its [UseQuery] calls
+// Pages makes the pages of the app on the server, one for each request:
+// the screen of the address as HTML, with what its [UseQuery] calls
 // answer to whoever asks. [Main] has it already.
 //
 //	web.ListenAndServe(":8080", web.Site(files), web.Pages(App))

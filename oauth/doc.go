@@ -1,5 +1,5 @@
 // Package oauth signs a desktop app's user in to an OAuth 2.0 server and
-// keeps the tokens (ADR-298).
+// keeps the tokens.
 //
 // It follows RFC 8252 (OAuth for native apps) and the security practice of
 // RFC 9700: the authorization code flow with PKCE (RFC 7636, S256) and a

@@ -61,7 +61,7 @@ type App struct {
 	// the MSIX publisher name, the CompanyName of the Windows
 	// executable's version info and the vendor of the Linux metadata.
 	// This field and the next ones up to Services are the app's
-	// declaration (ADR-294): tela build and tela package read them from
+	// declaration: tela build and tela package read them from
 	// the source without running the program, so each must be a constant
 	// (a literal, a constant or a concatenation of them), and Run ignores
 	// them.
@@ -153,8 +153,9 @@ type App struct {
 	// system's. Other platforms ignore it.
 	TitleBar TitleBarColors
 	// Backdrop is the system material behind the window (Mica, Mica Alt,
-	// Acrylic) on Windows 11 22H2; see [Backdrop]. The zero value is the
-	// system's choice. Other platforms ignore it.
+	// Acrylic): on Windows 11 22H2, as a vibrancy material on macOS, and
+	// as a blur behind a Transparent window on some Linux compositors;
+	// see [Backdrop]. The zero value is the system's choice.
 	Backdrop Backdrop
 	// Placement is where the window opens: a WindowPlacement saved from
 	// [WindowHandle].Placement in an earlier run, so the window comes back
@@ -204,7 +205,7 @@ type App struct {
 	// the Root itself: the theme and the color scheme belong to the window,
 	// which is set up before anything builds, so a Preview that a component
 	// returns applies its Wrap and not its Theme or ColorScheme (set them
-	// on the App; ADR-263).
+	// on the App).
 	Root Component
 	// ClassicScrollbars draws always-visible classic scrollbars (a
 	// Windows look) that take space next to the content, instead of the
@@ -218,14 +219,15 @@ type App struct {
 	// element.
 	InstantScroll bool
 	// NativeMenus makes kit's ContextMenu and Menubar use the OS's menus
-	// where the platform has them, instead of drawing their own (ADR-215).
+	// where the platform has them, instead of drawing their own.
 	// It is the app's default for every menu, and every child
 	// [Window] follows it; a menu's own Native setting (kit.NativeOn,
 	// kit.NativeOff) wins over it, so a menu can stay drawn while the
-	// others are native. Windows has native menus now (context menus, and
-	// menu bars on windows with a title bar of the OS), macOS will with
-	// its desktop integration; Linux never does, and a frameless Windows window has no
-	// menu bar: there the menus are drawn as if this were false.
+	// others are native. Windows has context menus, and menu bars on
+	// windows with the OS's title bar; macOS has context menus and the
+	// app's menu bar (a kit.Menubar with AppMenu; a window's own bar is
+	// drawn there). Linux and browsers have neither. Where there is none,
+	// the menu is drawn as if this were false.
 	//
 	// What a native menu cannot show (icons, descriptions, custom content,
 	// the destructive color, keeping the menu open) is dropped; see
@@ -301,7 +303,7 @@ type App struct {
 	// packages fonts/inter, fonts/jetbrainsmono, fonts/notoemoji,
 	// fonts/notoarabic, fonts/sourceserif and fonts/standard. Without them
 	// the app draws with the installed fonts, as a browser does, and its
-	// binary carries no font file (ADR-244). Run returns an error before
+	// binary carries no font file. Run returns an error before
 	// opening the window when a font cannot be used, such as a FontFS
 	// pattern that matches no file. Child windows share the app's fonts.
 	//
@@ -309,7 +311,7 @@ type App struct {
 	Fonts []Font
 	// Hyphenation are the hyphenation dictionaries of the class
 	// hyphens-auto, from Tela's packages hyphen/en, hyphen/es and
-	// hyphen/fr or tela.HyphenationPatterns (ADR-270). Without them no
+	// hyphen/fr or tela.HyphenationPatterns. Without them no
 	// word is hyphenated (soft hyphens still break) and the binary
 	// carries no patterns. Text is hyphenated in its language (h.Lang,
 	// else the app's default, tela.SetDefaultLang) when one of them is for
@@ -381,7 +383,8 @@ type DevState struct {
 // cleanups of their effects. It must be called from the main goroutine,
 // normally from main. The window is drawn by Tela's own renderer on the
 // native backend: Wayland or X11 on Linux, Win32 on Windows and Cocoa on
-// macOS 13 or later; [Window] components open more windows.
+// macOS 13 or later; [Window] components open more windows. In a browser
+// (GOOS=js) the app runs in the page.
 //
 // Run returns an error when the platform cannot open a window (for
 // example, no display is available). It panics when app.Root is nil, and

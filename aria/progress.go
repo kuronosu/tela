@@ -23,7 +23,7 @@ type ProgressBarOptions struct {
 	// ValueFn, when not nil, is read in place of Value, not while the
 	// component builds but when the bar is painted and when the semantics
 	// tree is built, so a tela.Value it reads moves the bar and the
-	// bar's aria-valuenow without building anything (ADR-250, ADR-256).
+	// bar's aria-valuenow without building anything.
 	// The result then has PercentFn and ValueTextFn instead of Percent and
 	// ValueText. NaN is Min, and the value is clamped to the range as
 	// Value is.

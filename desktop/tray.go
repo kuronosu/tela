@@ -12,8 +12,8 @@ import (
 )
 
 // Tray is a component that shows an icon in the system tray while it is
-// mounted (the Windows notification area, the StatusNotifierItem host of
-// KDE, GNOME with the AppIndicator extension, and most Linux panels),
+// mounted (the Windows notification area, macOS's menu bar, the
+// StatusNotifierItem host of KDE, GNOME with the AppIndicator extension, and most Linux panels),
 // updates it when its fields change, and removes it when it unmounts.
 // It renders nothing where it is declared; put it anywhere in the app:
 //
@@ -63,7 +63,8 @@ type Tray struct {
 	// Menu is the icon's context menu (a right click; on some Linux
 	// panels any click). Empty: no menu.
 	Menu []MenuItem
-	// OnClick runs when the user clicks the icon (Windows, KDE; some
+	// OnClick runs when the user clicks the icon (Windows, KDE, macOS
+	// without a Menu; some
 	// Linux panels open the menu instead and never report a click).
 	OnClick func()
 	// OnError receives the error when the icon cannot be shown or
@@ -80,7 +81,7 @@ type MenuItem struct {
 	// they are).
 	Label string
 	// AccessKey is the item's access key in Windows menus (HTML's
-	// accesskey; ADR-259): a letter or a digit, marked in the label where
+	// accesskey): a letter or a digit, marked in the label where
 	// it has that character ("F&ormat" for 'o'), else appended as the
 	// native apps of Chinese, Japanese and Korean do ("ファイル(&F)"), so
 	// a translated menu keeps the English keys. Zero, the usual value, lets

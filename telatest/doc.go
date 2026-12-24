@@ -1,7 +1,7 @@
 // Package telatest tests Tela UIs without a window: it mounts a tree in a
 // headless window, simulates a user with real pointer and key events, finds
 // elements by role and text like Playwright, and compares the pixels with
-// goldens (ARCHITECTURE section 17).
+// goldens.
 //
 //	func TestCounter(t *testing.T) {
 //	    app := telatest.Mount(t, Counter(), telatest.Size(400, 300))
@@ -62,7 +62,7 @@
 // animation, mount with [NoSettle]: actions, screenshots and the queries
 // ([App.AriaSnapshot], [App.Count], [App.Bounds], [App.Stats],
 // [App.Cursor]) then leave running animations where they are, and only
-// Advance moves them (ADR-097). [App.Film] does it for one action: it
+// Advance moves them. [App.Film] does it for one action: it
 // returns the frames of the motion the action starts, on an app mounted
 // either way.
 //
@@ -92,11 +92,11 @@
 // # Windows
 //
 // An app has one window per tela.Window that is mounted, besides its main
-// window. The headless backend plays a fake window manager (ADR-179): it
+// window. The headless backend plays a fake window manager: it
 // grants every request at once, gives hidden and minimized windows no
 // frames, and records parents, modality, hit regions and caption presses.
 // The app still builds and runs the effects of a hidden or minimized
-// window, as on a desktop (ADR-185): a tray item clicked while the main
+// window, as on a desktop: a tray item clicked while the main
 // window is hidden updates its state, its tray menu and the windows it
 // opens; settling waits for that work, and the window draws it when shown.
 //
@@ -204,7 +204,7 @@
 //
 // An element that shows a tela.Texture (h.Texture) is found like any other
 // ([ByTestID], or [ByRole]("img", name) when it has an AriaLabel), and the
-// test plays the application's producer (ADR-318). [App.SubmitTexture]
+// test plays the application's producer. [App.SubmitTexture]
 // shows a frame, which is on the screen when it returns, so goldens do not
 // depend on timing; [App.TextureSize] says what size to render it at and
 // [App.TextureStats] counts the frames; [App.Texture] returns the handle for
@@ -254,8 +254,8 @@
 //
 // # Sound
 //
-// Each app plays and captures on a fake speaker and microphone of its own
-// (ADR-339), whose time is the app's clock: [App.Advance] plays, and what is
+// Each app plays and captures on a fake speaker and microphone of its own,
+// whose time is the app's clock: [App.Advance] plays, and what is
 // heard does not depend on how fast the machine decodes it. [App.Audio] has what
 // was heard, feeds the microphone, plugs devices in and out, and denies the
 // permission; [WithAudioDevices] mounts the app in a computer with others, or
@@ -276,7 +276,7 @@
 //
 // # Cameras
 //
-// Each app has fake cameras of its own (ADR-372), for package camera: [App.Camera]
+// Each app has fake cameras of its own, for package camera: [App.Camera]
 // shows them a picture, refuses the permission, unplugs them and tells which are
 // on; [WithCameras] mounts the app in a computer with others, or with none.
 //
@@ -297,8 +297,8 @@
 //
 // [App.Golden] compares the window's pixels with testdata/<name>, bit by bit
 // unless a [Tolerance] is given (Tela renders the same pixels on every
-// platform, ADR-027); [App.GoldenScales] makes one golden per display
-// scale. TELA_UPDATE=1 go test regenerates goldens (ADR-022).
+// platform); [App.GoldenScales] makes one golden per display
+// scale. TELA_UPDATE=1 go test regenerates goldens.
 // [App.AriaSnapshot] returns the YAML that `tela inspect` prints, and
 // [App.ExpectAria] and [App.AriaGolden] compare it.
 //

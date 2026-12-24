@@ -79,7 +79,9 @@ func (n ShownNotification) Close() error {
 // no running app, or no notification service (errors.Is(err,
 // [ErrUnsupported])), where the app should show the news itself. Tests
 // read the notifications with telatest's App.Notifications and click them
-// with App.ClickNotification.
+// with App.ClickNotification. macOS shows notifications only for an app
+// bundle (tela build, tela run): outside one the error wraps
+// [ErrUnsupported].
 //
 // The callbacks live as long as the process. On Windows a notification
 // stays in the Action Center after the app exits, and clicking it there

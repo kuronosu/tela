@@ -10,7 +10,7 @@ import (
 // (variable fonts and static ones, TrueType and OpenType, color emoji
 // fonts included) under one family name, and the roles it plays. Without
 // App.Fonts an app draws its text with the fonts installed on the system,
-// and its binary carries no font file (ADR-244); a Font is how an app
+// and its binary carries no font file; a Font is how an app
 // that wants one fixed look embeds its own.
 //
 // Make one with [FontData] (files in memory, usually //go:embed) or
@@ -155,7 +155,7 @@ func (f Font) Emoji() Font {
 // "Jpan" for "Hani", "Hira" and "Kana", "Kore" for "Hang" and "Hani". A
 // code that is not the code of a script of text ("Zyyy", "Zsye", a typo)
 // is a programmer error: it panics in dev mode with the valid examples,
-// and is ignored in a release build (ARCHITECTURE section 19).
+// and is ignored in a release build.
 //
 //	tela.App{Fonts: []tela.Font{tela.FontData("Noto Sans Hebrew", hebrew).Scripts("Hebr")}}
 //	tela.App{Fonts: []tela.Font{tela.FontData("Noto Sans JP", jp).Scripts("Jpan")}}

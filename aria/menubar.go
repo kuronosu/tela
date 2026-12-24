@@ -198,7 +198,7 @@ type menuBar[K comparable] struct {
 //
 // A character typed on a trigger moves the focus by typeahead (TextValue).
 // On Windows and Linux the triggers can have access keys (AccessKey,
-// [AccessKeys]; ADR-260): the key opens its menu from a focused trigger,
+// [AccessKeys]): the key opens its menu from a focused trigger,
 // and with ActivationKeys Alt and the key do from anywhere in the window;
 // ShowAccessKeys says when to underline them (Alt held, or the keyboard
 // brought to the bar), for the triggers and the open menu, whose items

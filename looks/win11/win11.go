@@ -2,7 +2,7 @@
 // content pane with a rounded corner, a command bar, an address bar and a
 // search box with Fluent's thin bottom edge, 4 px radii and the blue 0067C0
 // accent (60CDFF in dark). The font is Segoe UI Variable Text; the embedded
-// Inter is the fallback, and goldens always get Inter.
+// Inter is the fallback.
 //
 // The tokens beyond kit's are the ones of package looks: toolbar and sidebar
 // follow the window, field is the text box, edge the line under it, and

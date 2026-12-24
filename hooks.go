@@ -184,8 +184,8 @@ func MapValue[T, U any](v *Value[T], f func(T) U) func() U {
 	return func() U { return f(v.Get()) }
 }
 
-// UseState returns the state of this hook slot and its [Setter]
-// (ARCHITECTURE section 7). The first build stores initial; later builds
+// UseState returns the state of this hook slot and its [Setter].
+// The first build stores initial; later builds
 // return the latest value set. Setting a different value rebuilds the
 // component in the next frame.
 //
@@ -405,7 +405,7 @@ type Async[T any] = core.Async[T]
 //	}
 //	return Div(P(Text(user.Data.Name)), Button(OnClick(func(tela.MouseEvent) { user.Reload() }), Text("Refresh")))
 //
-// Under tela dev (ADR-113) a Data that the dev state can keep survives
+// Under tela dev a Data that the dev state can keep survives
 // a reload of the code, and the run starts again with it shown.
 func UseAsync[T any](f func(ctx context.Context) (T, error), deps ...any) Async[T] {
 	return core.UseAsync(f, deps...)
@@ -557,7 +557,7 @@ func UseContext[T any](ctx *Context[T]) T { return core.UseContext(ctx) }
 
 // UseValue returns the [Value] of this hook slot: an observable value for
 // something that changes often, such as a drag offset, a scroll position
-// or download progress (ARCHITECTURE section 7, phase-deferred reads, as
+// or download progress (phase-deferred reads, as
 // in Jetpack Compose). The first build stores initial; every build returns
 // the same *Value.
 //
@@ -647,7 +647,7 @@ func UseID() string { return core.UseID() }
 var Once = core.Once
 
 // C returns a node that builds fn as a component with its own state: a
-// component boundary (ARCHITECTURE section 7). Calling fn() directly
+// component boundary. Calling fn() directly
 // instead runs it inside the caller's build, so its hooks would take the
 // caller's slots: dev mode panics when a hook is called from a function
 // that is neither the component being built (or a function literal inside

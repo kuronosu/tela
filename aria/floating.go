@@ -21,7 +21,7 @@ import (
 // anything is shown, when the placement differs from the one it built
 // with (a flip), and what mounted in the frame starts its transitions
 // again from its starting style: a menu that flips above its trigger
-// enters from the top side's classes in its first frame (ADR-164).
+// enters from the top side's classes in its first frame.
 type Floating struct {
 	// Props go on the floating element: they make it fixed to the window at
 	// its top-left corner (a later class such as "absolute" in the element's
@@ -82,7 +82,7 @@ type floatingPublish struct {
 
 // UseFloating positions a floating element (a popover, tooltip, menu or
 // select list) next to its anchor: Floating UI's computePosition with its
-// middleware, run by Tela's frame pipeline (ADR-099). It is a hook: call it
+// middleware, run by Tela's frame pipeline. It is a hook: call it
 // at the top level of a component.
 //
 //	func Popover(open bool) tela.Node {

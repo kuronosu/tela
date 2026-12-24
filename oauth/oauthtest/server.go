@@ -1,5 +1,5 @@
 // Package oauthtest is a fake OAuth 2.0 server for the tests of an app that
-// uses package oauth, and for telatest (ADR-298). It is to oauth what
+// uses package oauth, and for telatest. It is to oauth what
 // net/http/httptest is to net/http: start it, point the app's oauth.Config
 // at it, and let it approve, deny or expire.
 //

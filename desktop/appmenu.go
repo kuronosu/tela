@@ -10,7 +10,7 @@ import (
 )
 
 // AppMenuBar is a component that gives the app its menu bar while it is
-// mounted, declared once anywhere in the tree (ADR-224; Electron's
+// mounted, declared once anywhere in the tree (Electron's
 // Menu.setApplicationMenu), follows its fields, and restores the default
 // when it unmounts. It renders nothing where it is declared.
 //

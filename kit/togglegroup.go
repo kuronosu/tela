@@ -95,8 +95,8 @@ type ToggleGroupItem[K comparable] struct {
 // Selected, DefaultSelected and OnSelectionChange also work on a
 // single-choice group, for a controlled group that may have no item on.
 //
-// ValueFn and SelectedFn are the deferred forms of Value and Selected
-// (ADR-250): read when the group builds, not when the component that holds
+// ValueFn and SelectedFn are the deferred forms of Value and Selected:
+// read when the group builds, not when the component that holds
 // the choice does, so a choice kept in a tela.Value rebuilds the group
 // alone when it changes. With an Indicator, a pill that an h.LayoutID
 // slides from item to item, the items need no state of the caller's to

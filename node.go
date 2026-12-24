@@ -7,7 +7,7 @@ import (
 )
 
 // Node is what renders: a value whose Build method returns what it
-// renders (ADR-205). The elements of package h (h.Div, h.Text,
+// renders. The elements of package h (h.Div, h.Text,
 // h.Fragment...) and the components made with [C], [CP] and [Memo] are
 // Nodes, and so is every struct component, a struct with a Build method:
 //
@@ -28,8 +28,8 @@ import (
 //
 // A Node is an immutable, cheap description of UI: function components
 // return one, Build returns one, and every build creates new ones; the
-// persistent state lives elsewhere, keyed by position and key
-// (ARCHITECTURE section 6). A struct component can be returned, kept in
+// persistent state lives elsewhere, keyed by position and key.
+// A struct component can be returned, kept in
 // a []tela.Node, given to h.Map or to a field of type Node as it is.
 //
 // nil renders nothing. As a child of an element it keeps the positions of

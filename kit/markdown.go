@@ -36,7 +36,7 @@ type MarkdownStyle struct {
 	Root string
 	// Paragraph is a paragraph and a block of text in a list item. Its
 	// bottom margin is what makes copied text have a blank line between
-	// paragraphs (ADR-271: at least half the font size), and
+	// paragraphs (at least half the font size), and
 	// whitespace-pre-line is what makes a hard line break a break.
 	Paragraph string
 	// H1 to H6 are the headings, with the margins that set them off.

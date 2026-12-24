@@ -1,6 +1,6 @@
-// Package tela is the public API of Tela, a desktop UI framework written
-// in pure Go: no cgo, no webview, a React-like component model and
-// Tailwind CSS styling.
+// Package tela is the public API of Tela, a UI framework for desktop and
+// web apps written in pure Go: no cgo, no webview, a React-like component
+// model and Tailwind CSS styling.
 //
 // A UI is a tree of [Node] values built by components: struct values with
 // a Build method ([Component]) and functions. Elements (Div, Button,
@@ -235,8 +235,8 @@
 // focuses its field. Their events are [ChangeEvent] (every edit, React's
 // onChange), [InputEvent] (before an edit, cancelable), [CompositionEvent],
 // [SelectEvent] and [SubmitEvent]; [ElementRef] reads and selects their
-// text (Value, Select, SetSelectionRange, SelectionRange). See fields.go
-// for an example.
+// text (Value, Select, SetSelectionRange, SelectionRange). See
+// [InputEvent] and h.Input for examples.
 //
 // # Snapshots and inspection
 //

@@ -125,8 +125,8 @@ func (m Message) title() string {
 //	    } // AnswerCancel: keep editing
 //	})
 //
-// The box is the OS's where it has one (Windows); elsewhere (Linux, whose
-// desktop portal has no message box) Tela draws it in a small modal
+// The box is the OS's where it has one (Windows, macOS); elsewhere (Linux,
+// whose desktop portal has no message box, and a browser) Tela draws it in a small modal
 // window with the app's theme tokens, in light and dark. Call it on the
 // UI thread (a handler, an effect; from a goroutine, wrap it in
 // tela.Post). It returns at once and done runs later on the UI thread,

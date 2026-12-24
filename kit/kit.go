@@ -19,7 +19,7 @@ import (
 // registry style "new-york-v4" (apps/v4/registry/new-york-v4/ui) the class
 // strings of this package were ported from, and that the Chromium
 // conformance pages in testdata/chromium are written against. Every
-// component of the package follows this one commit (ADR-130).
+// component of the package follows this one commit.
 const ShadcnCommit = "617134d5810bba521803b3ed787190bacbb80b35"
 
 // Variant is the look of a component among the ones its recipe defines: a
@@ -87,7 +87,7 @@ func Theme() tela.Theme {
 }
 
 // Style holds the recipe of every component: the whole look of the kit as
-// data (ADR-129, K17). [DefaultStyle] returns a copy of the defaults to
+// data. [DefaultStyle] returns a copy of the defaults to
 // edit, and [StyleProvider] applies an edited one to a subtree.
 //
 // A recipe is a struct of class strings. Its fields follow one rule:

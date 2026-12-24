@@ -75,7 +75,7 @@ func init() {
 //
 // The menu is drawn in the kit's look unless Native (kit.NativeOn), or
 // tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the
-// OS's context menu (ADR-215). It then opens where the drawn one would
+// OS's context menu. It then opens where the drawn one would
 // (the pointer, or the focused element for Shift+F10 and the Menu key),
 // and
 // where the platform has no native context menu (Linux) the drawn menu

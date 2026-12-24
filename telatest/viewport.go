@@ -14,7 +14,7 @@ import (
 // max-lg:) and the layout follow the new size, and the app is settled
 // afterwards (with [NoSettle], only the work due is handled). The display
 // scale is kept; [App.SetScale] changes it. It fails the test for a size
-// that is not positive. tela mcp's resize tool is built on it (ADR-174).
+// that is not positive. tela mcp's resize tool is built on it.
 //
 //	app.Resize(390, 844) // a phone-sized window
 //	app.ExpectCount(telatest.ByRole("button", "Open menu"), 1)
@@ -68,7 +68,7 @@ func (a *App) LayoutJSON() []byte {
 // of its nearest ancestor that has one. Like the other locator queries it
 // settles the app first (under [NoSettle], handling only the work due), and
 // fails the test when l matches no element or several. tela mcp's inspect
-// tool is built on it (ADR-194).
+// tool is built on it.
 //
 //	js := app.LayoutJSONOf(telatest.ByRole("button", "Save"))
 func (a *App) LayoutJSONOf(l Locator) []byte {

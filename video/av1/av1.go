@@ -1,65 +1,18 @@
-// Package av1 registers the AV1 decoder of Tela's video (ADR-341):
+// Package av1 registers the AV1 decoder of Tela's video:
 //
 //	import _ "github.com/kuronosu/tela/video/av1"
 //
-// after which the player makes a decoder for an AV1
-// track. The package has no API of its own, and no type of the library is in
-// it.
+// after which the player plays AV1 tracks. The package has no API of its own.
 //
-// The decoder is github.com/gen2brain/gav1d (BSD-2-Clause), a port of dav1d in
-// pure Go with Go assembly for amd64, arm64 and riscv64; building with
-// -tags noasm gives pure Go. The version is pinned at v0.4.1 and checked
-// against the test vectors of libaom (below).
+// The decoder is github.com/gen2brain/gav1d (BSD-2-Clause), a port of dav1d
+// in pure Go with Go assembly for amd64, arm64 and riscv64. Building with
+// -tags noasm gives pure Go, several times slower: 1080p then plays in real
+// time only on several cores.
 //
-// # What it gives
-//
-// 4:2:0, 4:2:2, 4:4:4 and monochrome (no chroma planes), in 8, 10 and 12 bits,
-// in the studio or the full range, with the matrix of the sequence header's
-// CICP matrix coefficients (BT.709; BT.470 BG, BT.601 and SMPTE 240M as BT.601;
-// BT.2020; identity, which is RGB, and the unspecified as MatrixUnspecified).
-// Film grain is applied. The frames have the size of the decoded frame (after
-// the super-resolution); the "render size" is a hint that dav1d does not apply
-// either, and a player takes the display size from the container. The planes
-// are the library's, with no copy, until Frame.Done gives them back; above 8
-// bits the samples are 16 bits, native endian.
-//
-// The track's CodecPrivate (an av1C record, in a Matroska or MP4 file) carries
-// the sequence header: when the first key frame has none, the decoder gives
-// it to the library before it, and again after a Reset, which makes the
-// library forget it. A stream of spatial layers (L2T1 and the like)
-// gives the highest layer of each temporal unit, as libaom does; the lower
-// layers are dropped, and the operating point is the first of the stream.
-//
-// Frames are decoded in flight on several goroutines (the library's
-// FrameThreads), so the first frames come out of Decode after a few packets,
-// as many as are in flight, and Flush returns the rest; Reset drops them. The
-// goroutines of the tiles of a frame are half of GOMAXPROCS, at most 8, and
-// the frames in flight about the square root of that, as the library's own
-// default: 1080p with 4 tile columns scales to 3.8x at 4 tile threads with 3
-// frames in flight and no further (measured below). Errors wrap
-// media.ErrFormat (the data is wrong) or media.ErrUnsupported.
-//
-// # Measured
-//
-// On an Intel Core i5-10400 (6 cores, 12 threads), linux/amd64, Go 1.27, with
-// 150 frames of 1080p at about 5 Mbit/s with 4 tile columns (ffmpeg, libaom,
-// mandelbrot source):
-//
-//	frames per second          asm    noasm
-//	GOMAXPROCS=1                52      8
-//	GOMAXPROCS=12 (6 threads)  192     29
-//
-// (the library alone, with 4 tile threads and 3 frames in flight, 197 with
-// asm; ffmpeg with libdav1d, 101 on one thread and 373 on 12.) The pure Go
-// build is 6 times slower than the assembly on one thread: with -tags noasm
-// 1080p AV1 plays in real time only on several cores. A binary that imports the
-// package grows by 647 KB (369 KB with noasm) over examples/hello, built with
-// -trimpath -ldflags="-s -w", 16.1 MB. 23 vectors of libaom decode with the md5
-// of every frame (TestVectors, from the user's cache): the extreme quantizers
-// in 8 and 10 bits, sizes from 16x16 to 226x226, intra only, frame size changes
-// with scaled references (sizeup, sizedown), motion vectors, scalable streams
-// of 2 spatial and 2 temporal layers, film grain in 8 and 10 bits and
-// monochrome.
+// It decodes 4:2:0, 4:2:2, 4:4:4 and monochrome, in 8, 10 and 12 bits, in
+// the studio or the full range, with BT.601, BT.709, BT.2020 or identity
+// (RGB) matrix coefficients, and applies film grain. Of a stream of spatial
+// layers it shows the highest. See package codecs for the size and the speed.
 package av1
 
 import (

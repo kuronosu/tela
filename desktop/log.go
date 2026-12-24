@@ -52,7 +52,7 @@ var logging struct {
 //     Unix.
 //   - text to the standard error, when the process has one: a program
 //     started from a terminal, not a Windows GUI program (built with
-//     -ldflags=-H=windowsgui, ADR-127) or one whose standard error is
+//     -ldflags=-H=windowsgui) or one whose standard error is
 //     closed.
 //
 // Records below the level of [SetLogLevel] (Info at first) are dropped.

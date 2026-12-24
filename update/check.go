@@ -42,7 +42,7 @@ type Update struct {
 // one it accepts in desktop.StateDir.
 //
 // The running version (the one tela build or tela package wrote into the
-// binary, ADR-294) below the manifest's endOfSupport is an
+// binary) below the manifest's endOfSupport is an
 // [*EndOfSupportError]. Otherwise the release is the newest one of
 // cfg.Channel that is newer than the running version, includes this
 // install in its rollout, accepts the running version (minVersion), was

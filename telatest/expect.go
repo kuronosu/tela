@@ -239,7 +239,7 @@ type GoldenOption struct{ opts []golden.Option }
 // whose channels differ by at most maxDelta (0 to 255, on premultiplied
 // values) count as equal, and up to maxPixels pixels may differ by more.
 // Without it a golden must match bit by bit: Tela's pixels are the same on
-// every platform (ADR-027), so only a deliberate change should alter one.
+// every platform, so only a deliberate change should alter one.
 func Tolerance(maxDelta uint8, maxPixels int) GoldenOption {
 	return GoldenOption{[]golden.Option{golden.MaxDelta(maxDelta), golden.MaxPixels(maxPixels)}}
 }
@@ -248,7 +248,7 @@ func Tolerance(maxDelta uint8, maxPixels int) GoldenOption {
 // [NoSettle], at the current time: see [App.Screenshot]), with the
 // PNG testdata/<name> next to the test (a name without the ".png" extension
 // gets it), bit by bit unless a [Tolerance] is given. TELA_UPDATE=1 writes
-// the golden instead of comparing (ADR-022); review the PNG before
+// the golden instead of comparing; review the PNG before
 // committing it. On a mismatch, <name>_actual.png and <name>_diff.png are
 // written next to the golden.
 //

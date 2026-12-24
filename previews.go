@@ -36,7 +36,7 @@ import (
 //	}
 //
 // A preview can show the screen in a theme and a color scheme of its own,
-// which win over the package's App (ADR-250):
+// which win over the package's App:
 //
 //	var Previews = tela.Previews{
 //	    "Light": {Root: Main{}},
@@ -48,10 +48,10 @@ import (
 // exactly that, and a test mounts a preview the way the CLI does with
 // telatest.Mount(t, Previews["mocked"]), which applies its Theme and
 // ColorScheme too, as does an App whose Root is a Preview, for tela.Run
-// and tela.Main (ADR-256). Only a Preview that is the root counts: the
+// and tela.Main. Only a Preview that is the root counts: the
 // theme and the color scheme belong to the window, so one that a component
 // returns, deeper in the tree, applies its Wrap and not its Theme or
-// ColorScheme (ADR-263).
+// ColorScheme.
 type Preview struct {
 	// Root is the screen. It must not be nil.
 	Root Component
@@ -85,7 +85,7 @@ func (p Preview) Build() Node {
 }
 
 // Previews are the named screens of a package, for `tela snapshot` and
-// `tela inspect` (ARCHITECTURE section 17). Define one as a package-level
+// `tela inspect`. Define one as a package-level
 // variable called Previews:
 //
 //	var Previews = tela.Previews{

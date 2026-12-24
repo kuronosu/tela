@@ -328,7 +328,7 @@ func ClassicScrollbars() Option { return func(c *config) { c.classic = true } }
 func InstantScroll() Option { return func(c *config) { c.instant = true } }
 
 // PreferNativeMenus makes kit's ContextMenu and Menubar use the OS's menus
-// where the platform has them (tela.App.NativeMenus, ADR-215). The headless
+// where the platform has them (tela.App.NativeMenus). The headless
 // desktop has them, unless [App.Unsupported] takes them away
 // ([NativeMenus]) or the window is [Frameless] (no menu bar). Answer a
 // native context menu with [App.ChoosePopupItem] and read a native bar
@@ -337,7 +337,7 @@ func PreferNativeMenus() Option { return func(c *config) { c.nativeMenus = true 
 
 // PlatformKeys makes the app follow the key conventions of the platform
 // goos names, a runtime.GOOS value: "darwin" for macOS, "windows" for
-// Windows, anything else for Linux (ADR-221). The key bindings and word
+// Windows, anything else for Linux. The key bindings and word
 // rules of text fields follow it (Command+A selects all, Option+Left moves
 // by word under "darwin"), and so do the events' CmdOrCtrl and the aria
 // hooks built on it (Command+click toggles a selection on a Mac), and

@@ -68,8 +68,7 @@ type SortState struct {
 // TableStyle is the recipe of [Table] (shadcn/ui's Table, TableHeader,
 // TableBody, TableFooter, TableRow, TableHead, TableCell and TableCaption).
 //
-// shadcn's table is an HTML table; Tela has no table layout (ARCHITECTURE
-// §10), so this one is a CSS grid whose rows are display: contents
+// shadcn's table is an HTML table; Tela has no table layout, so this one is a CSS grid whose rows are display: contents
 // elements, as ARIA's table pattern allows: the cells are the grid's items
 // and the rows, row groups and header exist for the semantics tree and for
 // the classes the cells inherit. The classes shadcn puts on a row or a
@@ -92,7 +91,7 @@ type TableStyle struct {
 	// ones: text color, font, and the `group` the cells' variants read.
 	// The header is table-header-group and the footer table-footer-group,
 	// display: contents elements that a table printed over several pages
-	// repeats on each page it goes on (tela.Paginate, ADR-330); contents
+	// repeats on each page it goes on (tela.Paginate); contents
 	// does not.
 	Header, Body, Footer, Row string
 	// Head is a header cell (th) and Cell a body cell (td). Both are flex
@@ -257,7 +256,7 @@ func (c Column[T]) sortable() bool { return c.Sort != nil || c.Sortable }
 // the pointer is over them, for a table where the arrows are noise. The sort
 // is stable:
 // rows that compare equal keep their order in Rows (also when
-// descending). Sorting follows ADR-101's value rule: Sort (a pointer to
+// descending). Sorting follows the kit's value rule: Sort (a pointer to
 // your state) controls it, DefaultSort sets the start and OnSortChange
 // reports every change.
 //

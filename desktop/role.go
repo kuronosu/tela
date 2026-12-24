@@ -9,7 +9,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// Role marks a [MenuItem] as a standard item or menu (ADR-226), with
+// Role marks a [MenuItem] as a standard item or menu, with
 // Electron's names: the edit actions, the window actions, and the Edit,
 // Window and Help menus. The zero value, RoleNone, is an item of the
 // app's own.
@@ -72,7 +72,7 @@ func (r Role) String() string { return platform.MenuRole(r).String() }
 
 // Label returns the role's default label: "Undo", "Select All", "Edit"...
 // in the app's language ("" for RoleNone). It is the built-in label of
-// the role (ADR-251: "tela.menu.undo", "tela.menu.selectAll"... of
+// the role ("tela.menu.undo", "tela.menu.selectAll"... of
 // [tela.Labels]), English unless the app's catalogs translate it.
 func (r Role) Label() string {
 	if int(r) < len(roleLabelIDs) && roleLabelIDs[r] != "" {

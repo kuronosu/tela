@@ -1,4 +1,4 @@
-// Package audio plays and records sound (ADR-338, ADR-339): music and effects
+// Package audio plays and records sound: music and effects
 // from files, samples made as they are heard, and the microphone. It plays on
 // PipeWire or PulseAudio on Linux, on WASAPI on Windows, on CoreAudio on macOS
 // and on the Web Audio API in a browser, without cgo.
@@ -86,7 +86,7 @@
 // on a goroutine: in an event handler they would stop the page. A page plays on
 // the browser's default output, and does not know the others.
 //
-// AAC plays with the browser's decoder (ADR-369): packet by packet on a page from
+// AAC plays with the browser's decoder: packet by packet on a page from
 // https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder,
 // a file is decoded whole when it is opened, which is for up to 256 MB of
 // samples (11 minutes in stereo at 48 kHz) and not for a [Stream]. A longer one,

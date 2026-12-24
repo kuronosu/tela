@@ -23,7 +23,7 @@ const MaxSecretSize = platform.MaxSecretSize
 var ErrSecretNotFound = platform.ErrSecretNotFound
 
 // ErrSecretCanceled is returned by the secret functions when the user
-// canceled the OS's prompt to unlock the keyring (Linux): nothing was
+// canceled the OS's prompt to unlock the keyring (Linux, macOS): nothing was
 // read or written. Asking again later is fine; do not ask in a loop.
 var ErrSecretCanceled = platform.ErrSecretCanceled
 
@@ -33,7 +33,8 @@ var ErrSecretTooLarge = platform.ErrSecretTooLarge
 
 // SetSecret stores secret under name in the OS's secure storage, for this
 // app ([AppID]), replacing an earlier value: the Credential Manager on
-// Windows, the Secret Service (GNOME Keyring, KWallet) on Linux. Use it
+// Windows, the Keychain on macOS, the Secret Service (GNOME Keyring,
+// KWallet) on Linux. Use it
 // for passwords, tokens and encryption keys, never in a plain file.
 //
 //	tela.UseGo(func(ctx context.Context) {

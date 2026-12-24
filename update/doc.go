@@ -1,4 +1,4 @@
-// Package update updates an app from a signed manifest (ADR-296).
+// Package update updates an app from a signed manifest.
 //
 // The publisher makes a key once, and for every release a manifest that
 // lists the release's files with their sizes and SHA-256 sums, signed
@@ -47,7 +47,7 @@
 //
 // # Delta updates
 //
-// The manifest lists patches from older versions for each artifact
-// ([Patch]), so delta updates can come later without a new schema; this
-// version downloads full artifacts only, and ignores patches.
+// The manifest format has room for patches from older versions of each
+// artifact ([Patch]). Tela downloads full artifacts only, and ignores
+// patches.
 package update

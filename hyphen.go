@@ -3,8 +3,8 @@ package tela
 import "github.com/kuronosu/tela/internal/core"
 
 // Hyphenation is the hyphenation dictionary of a language, for
-// [App].Hyphenation: what the hyphens-auto class breaks words with
-// (ADR-270). Text is hyphenated in its language (h.Lang, else the app's
+// [App].Hyphenation: what the hyphens-auto class breaks words with.
+// Text is hyphenated in its language (h.Lang, else the app's
 // default language: [SetDefaultLang], package i18n's locale, else the
 // user's), when the app brings a dictionary for it; text of no known
 // language is not, as in browsers. Declare the language of text that

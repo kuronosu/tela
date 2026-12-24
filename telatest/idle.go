@@ -142,7 +142,7 @@ var coreKinds = map[core.PendingKind]PendingKind{
 	core.PendingCanvas: PendingCanvas,
 }
 
-// Pending names what keeps the app from being idle (ADR-291, ADR-308):
+// Pending names what keeps the app from being idle:
 // events waiting to be delivered, a frame request or a frame owed to a
 // window, a paced commit of a window without frames, and in each window's
 // tree queued updates, changed elements, running animations (endless ones
@@ -152,8 +152,7 @@ var coreKinds = map[core.PendingKind]PendingKind{
 // fade) and the goroutines of UseAsync runs and of UseGo that have not
 // returned. Each item has a [PendingKind]; the items of a window other
 // than this App's name it. It is empty when the app is idle: an idle app
-// asks for no frame and arms no timer (ARCHITECTURE §3.5, "0% CPU when
-// idle").
+// asks for no frame and arms no timer.
 //
 // The app is settled first, as a query is: the work due is handled and,
 // unless the app was mounted with [NoSettle], finite animations run to

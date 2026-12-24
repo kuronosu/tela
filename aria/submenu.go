@@ -78,7 +78,7 @@ type SubmenuTriggerResult struct {
 // fits on neither side of its parent goes on the side that overflows
 // least and is then shifted across into the window, over its parent, as
 // the native menus of Windows, GTK and macOS do (Floating UI's shift with
-// crossAxis, ADR-260; Floating's first option). Escape and the key
+// crossAxis; Floating's first option). Escape and the key
 // back close this submenu only, a press outside every menu of the chain
 // closes the whole menu, and a press inside one of the parent menus is
 // left to that menu (it moves the focus, which closes the submenu, or

@@ -30,8 +30,8 @@ import (
 //	    },
 //	}
 //
-// The OS decides: Windows refuses a combination another application
-// holds (ShortcutTaken), and on Wayland the desktop asks the user first
+// The OS decides: Windows and macOS refuse a combination another
+// application holds (ShortcutTaken), and on Wayland the desktop asks the user first
 // (through the GlobalShortcuts portal) and may bind other keys, which
 // ShortcutStatusEvent.Trigger reports, or none (Hyprland: see
 // ShortcutStatusEvent.Trigger). Where the desktop has no global
@@ -66,7 +66,7 @@ type GlobalShortcut struct {
 	// OnPress runs when the user presses the shortcut.
 	OnPress func()
 	// OnRelease runs when the user releases it, where the OS reports
-	// releases (Linux; not Windows).
+	// releases (Linux and macOS; not Windows).
 	OnRelease func()
 	// OnStatus receives the outcome of the registration and its later
 	// changes (the user bound other keys, or removed the shortcut). Nil

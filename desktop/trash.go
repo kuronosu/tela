@@ -12,7 +12,7 @@ import (
 // The trash (ADR-216).
 
 // MoveToTrash moves the file or folder at path to the user's trash (the
-// Recycle Bin on Windows, the Trash of the Linux desktop), where the user
+// Recycle Bin on Windows, the Trash on macOS and Linux), where the user
 // can restore it. A relative path is taken from the working directory.
 // It never deletes: when the trash cannot take the file (a desktop
 // without one, a file on a network drive or on another disk than the

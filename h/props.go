@@ -166,8 +166,8 @@ func SrcFS(fsys fs.FS, path string) tela.Prop {
 // Div(Class("size-5 bg-[#D97757] mask-[url(icons/claude.png)] mask-contain")).
 func Tint(c tela.Color) tela.Prop { return core.Tint(c) }
 
-// Href sets the destination of an A. Tela does not open links by itself
-// yet: handle OnClick. As in browsers, the A is then a link: the pointer
+// Href sets the destination of an A. Tela does not open links by itself:
+// handle OnClick (with tela.OpenURL, or use router.Link). As in browsers, the A is then a link: the pointer
 // shows the hand over it (cursor-pointer) unless its classes set another
 // cursor.
 //

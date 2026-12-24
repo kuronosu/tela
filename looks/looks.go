@@ -1,10 +1,10 @@
 // Package looks holds the platform looks of Tela: Windows 11 (Fluent), GNOME
 // (libadwaita), KDE (Breeze) and macOS (Aqua) as values an app can adopt, each in light and
-// dark. It is a separate module, github.com/kuronosu/tela/looks (ADR-197), so
+// dark. It is a separate module, github.com/kuronosu/tela/looks, so
 // that package kit stays platform neutral and the looks change at their own
 // pace.
 //
-// A look is the three levels of kit's customization (ADR-129):
+// A look is the three levels of kit's customization:
 //
 //   - Theme holds the tokens: colors with a light and a dark value (so no
 //     component writes a dark: class), the base radius and the font.

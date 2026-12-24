@@ -26,8 +26,8 @@ const (
 // SiteJSON renders root as the HTML pages of a site, one for each path of
 // its router.Routes without parameters and each that a Route.Prerender lists,
 // and returns them with their
-// stylesheets, images and fonts as the JSON that tela build -web reads
-// (ADR-352). Hooks have their first values and no effect runs. The options
+// stylesheets, images and fonts as the JSON that tela build -web reads.
+// Hooks have their first values and no effect runs. The options
 // are those of the other headless functions; [FromApp] gives the app's fonts,
 // theme and root class. [Size] and [Dark] change nothing: a page adapts to
 // the browser's window.

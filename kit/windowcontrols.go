@@ -9,7 +9,7 @@ import (
 	"github.com/kuronosu/tela/i18n"
 )
 
-// The looks of the window controls and the title bar (ADR-182). They are
+// The looks of the window controls and the title bar. They are
 // [Variant]s, like the looks of every other component: the recipes of
 // [WindowControlsStyle] and [TitleBarStyle] define them, and an app adds a
 // look by adding a name to their maps. Default, the zero value, is the
@@ -25,7 +25,7 @@ const (
 	// MacOS is Aqua's: the red, yellow and green dots at the start of the
 	// bar, whose glyphs show when the pointer is over them.
 	MacOS Variant = "macos"
-	// Plain is the platform's arrangement and glyphs drawn quietly (ADR-201):
+	// Plain is the platform's arrangement and glyphs drawn quietly:
 	// ghost buttons that follow the app's theme tokens, for an app with a
 	// design of its own. On a [TitleBar] it also draws no background, no
 	// border and no outline. The platform decides what Plain arranges

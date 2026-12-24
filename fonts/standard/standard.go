@@ -6,7 +6,8 @@
 // adds 10 MB to the binary (each font is read and parsed only when text
 // first needs it); import the packages of the fonts the app needs
 // (fonts/inter, fonts/jetbrainsmono, fonts/sourceserif, fonts/notoemoji,
-// fonts/notoarabic) to embed less.
+// fonts/notoarabic) to embed less. In a browser the fonts are files served
+// beside the program, not part of it.
 //
 //	import "github.com/kuronosu/tela/fonts/standard"
 //

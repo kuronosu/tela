@@ -2,11 +2,12 @@
 // the navigation, the location and the search entry, a sidebar of the same
 // gray, rounded rows with a tinted selection, 6 and 8 px radii and the blue
 // 3584E4 accent. The font is Adwaita Sans; the embedded Inter is the
-// fallback, and goldens always get Inter.
+// fallback.
 //
 // The header bar is drawn inside the client area, with a lead over the sidebar
-// (Regions.ToolbarLead) for the sidebar toggle and the main menu. The OS title
-// bar stays: Tela does not draw window controls here.
+// (Regions.ToolbarLead) for the sidebar toggle and the main menu. The look
+// keeps the OS title bar and draws no window controls; for those, see
+// kit.TitleBar.
 //
 // The tokens beyond kit's are the ones of package looks: toolbar and sidebar
 // are the grays of the header bar and the sidebar, and selection the tinted

@@ -31,9 +31,10 @@
 // # Locale
 //
 // The current locale is the one given to [SetLocale]; until then, the
-// system's (LC_ALL, LC_MESSAGES or LANG, and the user's default locale on
-// Windows) when a loaded catalog covers its language, else the fallback
-// locale ("en", else the first catalog loaded, or [SetFallback]). A message is looked
+// system's when a loaded catalog covers its language: the browser's
+// languages, the user's default locale on Windows, and elsewhere LC_ALL,
+// LC_MESSAGES or LANG (a macOS app opened from the Finder usually has none:
+// call SetLocale there). Else it is the fallback locale ("en", else the first catalog loaded, or [SetFallback]). A message is looked
 // up in the locale's catalog, then its parents' (es-MX, es) and the
 // fallback's; a key found nowhere is returned as is, and reported once in
 // dev mode (Tela's: on unless the program is a release build, App.Dev
@@ -97,7 +98,7 @@
 // CLDR) wins, with the symbols of that system in the locale, else the
 // root's (arab, arabext), else the locale's Latin ones, as ICU does; an
 // unknown or algorithmic system (-u-nu-roman) is ignored. Bare "ar" writes
-// Latin digits, as in CLDR 48 (ADR-258); say "ar-EG" or "ar-SA" for
+// Latin digits, as in CLDR 48; say "ar-EG" or "ar-SA" for
 // Arabic-Indic ones.
 //
 // [Dir] tells the direction of a locale ([LTR] or [RTL]); h.Dir with its
@@ -106,7 +107,7 @@
 // # Tela's own texts
 //
 // Importing i18n makes the catalogs the source of the texts Tela shows by
-// itself (ADR-251): the fallback title bar's buttons, message boxes, kit's
+// itself: the fallback title bar's buttons, message boxes, kit's
 // toast viewport, the standard menu items, the macOS save panel. A message
 // whose key is the label's ID translates it; tela.Labels lists the IDs
 // with their English texts, and [Formatter.Label] gives one for a locale:

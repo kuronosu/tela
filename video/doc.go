@@ -1,4 +1,4 @@
-// Package video plays video files (ADR-341): VP8, VP9 and AV1 in WebM,
+// Package video plays video files: VP8, VP9 and AV1 in WebM,
 // Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. In a
 // browser also what it decodes: H.264, HEVC and AAC.
 //
@@ -34,27 +34,19 @@
 // # In a browser
 //
 // A program for a browser decodes with the browser's own decoders, through
-// WebCodecs (ADR-367), whatever the app imported: VP8, VP9 and AV1, and H.264
+// WebCodecs, whatever the app imported: VP8, VP9 and AV1, and H.264
 // and HEVC in MP4 and Matroska where the browser says that it has them (most
 // have H.264; an open-source Chromium may not). A browser gives them only
 // to a secure page, one from https or localhost. On another, and when the
 // browser's decoder fails, the imported decoders play VP8, VP9 and AV1, and
-// H.264 sets Err with the reason. AAC sound plays there too (ADR-369), and is
+// H.264 sets Err with the reason. AAC sound plays there too, and is
 // left out where the browser gives no AudioDecoder. So import them there too, for pages over
 // plain http; they do not reach 1080p in WebAssembly.
 //
-// Measured in a headless Chromium 159 with WebGPU (an RTX 3060 Ti), with 8 s of
-// 1080p at 30 frames a second and 5 Mbit/s, on a computer that had other work:
-//
-//	                      browser's                 Tela's
-//	             main thread  frames shown   longest stop  frames shown
-//	VP8           16 ms/frame    240 of 240             -             -
-//	VP9           10 ms/frame    240 of 240        6.8 s             6
-//	AV1           10 ms/frame    240 of 240        3.6 s             8
-//	H.264          8 ms/frame    240 of 240        it has none
-//
-// Without WebGPU the picture is converted and scaled by the CPU rasterizer,
-// which takes about 90 ms for a 1080p frame there.
+// The browser's decoders take about 8 to 16 ms of the page's main thread for
+// each 1080p frame when WebGPU draws the app. Without WebGPU the picture is
+// converted and scaled by the CPU rasterizer, which takes about 90 ms for a
+// 1080p frame: show smaller videos there.
 //
 // # Sources
 //
@@ -89,8 +81,8 @@
 // the sound and by the picture.
 //
 // A 1080p VP9 video at 30 frames a second, in a 1280x720 window, takes about
-// half of one core of an i5-10400 with the GPU renderer, and one and a half with the CPU
-// rasterizer, which converts and scales every frame.
+// half of one core of a desktop CPU with the GPU renderer, and one and a half
+// with the CPU rasterizer, which converts and scales every frame.
 //
 // # tela dev and tests
 //

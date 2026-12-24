@@ -5,6 +5,7 @@
 // that does not import it carries no font file and draws emoji with the
 // system's emoji font (Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji
 // where installed).
+// In a browser the font is a file served beside the program, not part of it.
 //
 //	import "github.com/kuronosu/tela/fonts/notoemoji"
 //

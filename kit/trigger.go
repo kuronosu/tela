@@ -100,7 +100,7 @@ func triggerOf(t Trigger, p tela.Prop, ref tela.ElementRef) tela.Component {
 // Use it for a trigger the overlay cannot see is busy: a [TriggerFunc] (or
 // a component of your own) that renders a busy element of its own, such
 // as an h.Button with a spinner. A loading kit Button that the function
-// renders needs none: it tells the overlay that holds the slot (ADR-260),
+// renders needs none: it tells the overlay that holds the slot,
 // which builds again with its hook disabled before the frame paints.
 //
 //	kit.DropdownMenu[string]{

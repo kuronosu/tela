@@ -1,4 +1,4 @@
-// Package aqua is the look of macOS (ADR-197, ADR-223), in two designs that an
+// Package aqua is the look of macOS, in two designs that an
 // app can mix part by part:
 //
 //   - [Tahoe], the "Liquid Glass" of macOS 26: capsule controls (buttons,
@@ -42,9 +42,9 @@
 // The font is Inter and the icons Lucide's (the app's), never Apple's San
 // Francisco and SF Symbols, and no other asset of Apple's is used.
 //
-// Glass costs a backdrop blur on the CPU for each piece, on every frame in
+// Glass costs a backdrop blur for each piece, on every frame in
 // which what is behind it changes; the blur is cached while its input does not
-// change (ADR-200). [Sequoia] has no blur at all.
+// change. [Sequoia] has no blur at all.
 //
 // The tokens beyond kit's are the ones of package looks, and Tahoe's glass
 // ones (glass, glass-strong, glass-selected, glass-edge, glass-highlight,

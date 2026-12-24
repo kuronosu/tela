@@ -271,7 +271,7 @@ type MessageBox struct {
 
 // BackendStrings returns the texts the app gave the platform to show
 // itself in its language (the labels of native message boxes, of the macOS
-// menus and of the save panel; ADR-251), after settling the app: only the
+// menus and of the save panel), after settling the app: only the
 // IDs the app translated (see [tela.Labels]), nil with none.
 func (a *App) BackendStrings() map[string]string {
 	a.tb.Helper()

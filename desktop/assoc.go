@@ -207,7 +207,7 @@ type Registration struct {
 	// macOS); "" when nothing does.
 	Other string
 	// Role is the role the app is registered with, whatever the role of
-	// the Association asked about (ADR-259): HandlerNone for a file type
+	// the Association asked about: HandlerNone for a file type
 	// the app only declares; on macOS the role of the Info.plist entry
 	// (an entry the developer wrote in the bundle keeps its own role,
 	// which Register does not change); on Linux and Windows, which keep no
@@ -376,7 +376,7 @@ type AppRegistration struct {
 }
 
 // RegisterApp makes the desktop know the app, without any URL scheme or
-// file type (ADR-217). On Linux it writes the app's own desktop entry,
+// file type. On Linux it writes the app's own desktop entry,
 // ~/.local/share/applications/<AppID>.desktop, per user, with
 // NoDisplay=true (no launcher in the menus) and no file types: the Linux
 // global shortcuts portal refuses an app without one ([GlobalShortcut]).

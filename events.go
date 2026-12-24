@@ -289,7 +289,7 @@ const (
 // the key is held, and the modifiers held after the event (Shift, Ctrl,
 // Alt, Meta; Meta is the Windows, Command or Super key). CmdOrCtrl
 // reports the platform's shortcut modifier: Command (Meta) on a Mac, Ctrl
-// elsewhere (ADR-221); MouseEvent, PointerEvent, WheelEvent and DragEvent
+// elsewhere; MouseEvent, PointerEvent, WheelEvent and DragEvent
 // have it too. StopPropagation stops the bubbling; PreventDefault cancels
 // the key's default action (Tab's focus move, the click of Enter or Space
 // on a button, the text a key types into a text field). Typed text

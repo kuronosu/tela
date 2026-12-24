@@ -93,7 +93,7 @@ func UseNativeMenus() bool { return core.UseNativeMenus() }
 // follows, as a GOOS name: "darwin" (Command is the primary modifier of
 // shortcuts, as [KeyboardEvent.CmdOrCtrl] reports), "windows" or "linux".
 // It is the OS the app runs on, except in tests that ask for another
-// (telatest.PlatformKeys, ADR-221). It does not change while the app runs,
+// (telatest.PlatformKeys). It does not change while the app runs,
 // so the component does not build again for it. It is a hook: call it at
 // the top level of a component.
 //

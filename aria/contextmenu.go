@@ -42,7 +42,7 @@ type ContextMenuTriggerOptions struct {
 	// the menu nor calls OnOpenChange. When it returns false, the menu
 	// opens as usual, in the same event. A menu that is open already is
 	// only moved, without asking. kit's ContextMenu uses it for native
-	// menus (ADR-215).
+	// menus.
 	Intercept func(x, y float32) (handled bool)
 	// Position is the point, in window coordinates, where the menu
 	// appears when it opens with no point of its own: a controlled Open

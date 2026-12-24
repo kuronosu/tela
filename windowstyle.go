@@ -18,16 +18,21 @@ import "github.com/kuronosu/tela/internal/core"
 // Windows 11 (build 22000 and later) applies them to the native title bar
 // of a decorated window (Background, Text: the title and the glyphs of
 // the caption buttons) and to its border (Border, also the thin border
-// Windows 11 draws around a Frameless window). Windows 10, Linux (Wayland
-// and X11) and headless ignore them, as does a decorated window on
-// Wayland whose compositor draws no title bar for it. The dark or light
-// title bar already follows the app's color scheme ([App].ColorScheme);
-// these colors are on top of it. Changing the field of an open [Window]
+// Windows 11 draws around a Frameless window). Windows 10, macOS, Linux
+// (Wayland and X11), browsers and headless ignore them, as does a decorated
+// window on Wayland whose compositor draws no title bar for it. The dark or
+// light title bar already follows the app's color scheme
+// ([App].ColorScheme); these colors are on top of it. Changing the field of an open [Window]
 // updates the window.
 type TitleBarColors = core.TitleBarColors
 
 // Backdrop is the system material behind a window ([App].Backdrop,
 // [Window].Backdrop): Mica, Mica Alt or Acrylic on Windows 11.
+//
+// On macOS the three are vibrancy materials of AppKit, shown where the app
+// leaves the window transparent. On Linux they blur what is behind a
+// Transparent window, on compositors that offer it (KWin, and Wayland
+// compositors with ext-background-effect-v1).
 //
 // The zero value, [BackdropDefault], leaves the choice to the system. On
 // Windows 11 22H2 (build 22621 and later) the other values apply the
@@ -52,8 +57,9 @@ type TitleBarColors = core.TitleBarColors
 // over the app's maximize button; keep a frameless window without a
 // backdrop if that matters.
 //
-// Windows 10, Linux and headless ignore Backdrop, and so does Windows 11
-// before 22H2: the window stays as without it, so an app that leaves its
+// Windows 10, browsers and headless ignore Backdrop, and so does Windows 11
+// before 22H2, and Linux for a window that is not Transparent: the window
+// stays as without it, so an app that leaves its
 // root transparent should still give it a background color for them (a
 // dark: class pair, or a background only where the backdrop is missing).
 // Changing the field of an open [Window] updates the window.

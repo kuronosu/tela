@@ -6,7 +6,7 @@
 //
 // # The shape of a component
 //
-// Every component is a struct component (ARCHITECTURE ADR-088): its props
+// Every component is a struct component: its props
 // are the fields of the struct, and Build returns its element.
 //
 //	kit.Button{Variant: kit.Outline, Size: kit.Sm, OnClick: save, Children: h.Text("Save")}
@@ -41,7 +41,7 @@
 //
 // # Controlled and uncontrolled
 //
-// A component that has a value follows one rule (ADR-101), whatever the
+// A component that has a value follows one rule, whatever the
 // value is. Give a pointer to your state to control it, a default to leave
 // it to the component, and a callback to be told of changes:
 //
@@ -106,7 +106,8 @@
 // the controls that choose: Checkbox, Switch,
 // RadioGroup, Toggle, ToggleGroup (the segmented control), Slider and
 // Progress; and the dates: Calendar, RangeCalendar, DatePicker and
-// DateRangePicker; and the [TitleBar] and [WindowControls] of a frameless
+// DateRangePicker; [Markdown] and [Video]; and the [TitleBar] and
+// [WindowControls] of a frameless
 // window (below). A [ColorPicker] chooses a [tela.Color] with an area for the
 // saturation and brightness, a hue slider, an optional alpha slider, a hex
 // field and optional swatches; a [ColorInput] is the same behind a button
@@ -307,20 +308,15 @@
 // uncontrolled state is kept by the component, so it outlives the menu
 // closing. Choosing an item closes the menu, as Radix's does, unless the
 // item has KeepOpen. A MenuSub item opens a submenu, and a plain item with
-// a Role (desktop.RoleCopy...) is one of the standard items (ADR-247).
+// a Role (desktop.RoleCopy...) is one of the standard items.
 //
-// # The look and its tests
+// # The look
 //
 // The class strings are shadcn/ui's own, from the pinned commit
 // [ShadcnCommit], with the translations Tela needs: data-[state=...]: is
 // checked: or an aria-*: variant, [&_svg]: classes are on the icon slot, a
 // has-[>svg]: padding is a Go condition, and a border with no color (shadcn
 // sets the border color of every element in its base layer) is
-// border-border. Every component has a golden image in light at scales 1
-// and 2 and in dark at scale 1 in testdata, and a page in testdata/chromium written with
-// shadcn's markup, rendered by Chromium with Tailwind 4.3.3, which the
-// tests compare with Tela's rendering: boxes to a few hundredths of a pixel
-// and the pixels to the anti-aliasing of text. The color picker has no
-// shadcn original: its gradients are compared with Chromium's CSS gradients
-// of the same colors, and the rest is checked by goldens and behavior tests.
+// border-border. The components are compared with shadcn's markup rendered
+// by Chromium with Tailwind; the color picker has no shadcn original.
 package kit

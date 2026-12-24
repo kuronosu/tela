@@ -103,7 +103,7 @@ type MenubarMenu[K comparable] struct {
 //
 // The bar is drawn in the kit's look unless Native (kit.NativeOn), or
 // tela.App.NativeMenus when Native is left at kit.NativeAuto, asks for the
-// OS's window menu bar (ADR-215): the menus are given to the window
+// OS's window menu bar: the menus are given to the window
 // (desktop.MenuBar) and the component draws nothing where it is. A window
 // has a native bar on Windows when it has the OS's title bar; a frameless
 // window (kit.TitleBar draws its own), Linux, and a window of a tree with no
@@ -125,7 +125,7 @@ type MenubarMenu[K comparable] struct {
 //
 // # The app's menu bar
 //
-// AppMenu makes the bar the app's one menu bar (ADR-226; Electron's
+// AppMenu makes the bar the app's one menu bar (Electron's
 // Menu.setApplicationMenu) instead of a window's: declare it once, anywhere
 // in the tree. A native one is desktop.AppMenuBar: macOS's menu bar for
 // every window, after the app menu it always shows first (About, AppItems
@@ -148,7 +148,7 @@ type MenubarMenu[K comparable] struct {
 // A character typed on a focused menu button moves the focus to the next
 // button whose label starts with it (typeahead, the WAI-ARIA menubar's).
 // A drawn bar that is the window's bar has the keys of Windows' and GTK's
-// menu bars on Windows and Linux (ADR-255, ADR-260): an AppMenu bar, a bar
+// menu bars on Windows and Linux: an AppMenu bar, a bar
 // drawn because the native one it asked for is not there (Native, or
 // tela.App.NativeMenus), or one with ActivationKeys. F10 and a lone Alt
 // (pressed and released with no other key, press, wheel, pointer leaving

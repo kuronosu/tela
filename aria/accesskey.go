@@ -13,7 +13,7 @@ import (
 // AccessKey is the access key (mnemonic) of a menu entry and where its
 // label shows it ([AccessKeys]): Windows and GTK underline it while the
 // keyboard's cues are shown, Alt and the key open a menu bar's menu, and
-// the key alone chooses an item of an open menu (ADR-260).
+// the key alone chooses an item of an open menu.
 type AccessKey struct {
 	// Key is the key in lower case; 0 for none.
 	Key rune

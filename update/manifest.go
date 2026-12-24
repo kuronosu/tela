@@ -16,7 +16,7 @@ import (
 // Schema is the manifest schema this package reads and writes.
 const Schema = 1
 
-// Manifest is the update manifest of an app, schema 1 (ADR-296): a JSON
+// Manifest is the update manifest of an app, schema 1: a JSON
 // file next to its detached signature, <manifest>.sig ([Sign]). Clients
 // ignore the fields they do not know, so later versions of Tela add fields
 // (and patch kinds) without a new schema; a manifest whose Schema is not 1

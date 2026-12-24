@@ -3,6 +3,7 @@
 // Arabic letters on every machine instead of the system's. Importing it
 // adds 0.8 MB to the binary; an app that does not import it carries no
 // font file.
+// In a browser the font is a file served beside the program, not part of it.
 //
 //	import "github.com/kuronosu/tela/fonts/notoarabic"
 //

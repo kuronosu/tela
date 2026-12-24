@@ -1,18 +1,20 @@
-// Package desktop gives a Tela app the services of the desktop it runs on
-// (ADR-178, ADR-181): file and folder dialogs, message boxes,
-// notifications, a tray icon, the app's own folders, a settings store and
-// windows that open where the user left them. It works the same on Linux
-// (Wayland and X11, through the XDG Desktop Portal and the freedesktop
-// D-Bus services) and Windows, and in the headless backend of telatest and
-// tela snapshot.
+// Package desktop gives a Tela app the services of the desktop it runs on:
+// file and folder dialogs, message boxes, notifications, a tray icon, the
+// app's own folders, a settings store and windows that open where the user
+// left them. It has one API on Linux (Wayland and X11, through the XDG
+// Desktop Portal and the freedesktop D-Bus services), Windows and macOS,
+// and in the headless backend of telatest and tela snapshot. A browser has
+// some of it (dialogs, notifications, printing, the clipboard, sharing,
+// location); the rest returns [ErrUnsupported] there.
 //
 // # Dialogs
 //
 // [OpenFile], [OpenFiles], [SaveFile] and [PickFolder] show the OS's
 // dialogs; [Title], [Directory], [DefaultName], [Filter] and [Parent]
 // configure them. [ShowMessage] shows a message box with a fixed set of
-// buttons: the OS's on Windows, drawn by Tela with the app's theme on
-// Linux, whose portal has none. They are asynchronous like a browser's
+// buttons: the OS's on Windows and macOS, and drawn by Tela with the app's
+// theme on Linux, whose portal has none, and in a browser. They are
+// asynchronous like a browser's
 // APIs: the call returns at once, and the callback runs later on the UI
 // thread, so it may set state. Cancel is not an error: a dialog answers
 // "" (or nil paths) and a nil error.
