@@ -2,7 +2,7 @@
 
 # compare.json: supporting passages (as of 2026-10-31)
 
-Source ids match `site/src/data/compare.json`. Tela cells are from the repo (README, docs/wiki/CLI.md, docs/ROADMAP.md, LICENSE, `git tag` = v0.12.6) and are not repeated here except where noted.
+Source ids match `site/src/data/compare.json`. The date is that of the other projects' cells. Tela's cells have no sources here: they follow this repository, so update them when Tela changes.
 
 Versions were checked against the Go module proxy (`proxy.golang.org/<module>/@latest`) and `gh release list`:
 - fyne.io/fyne/v2 @latest = v2.8.2 (tag 2026-10-07; GitHub release "Latest", published 2026-10-12)
@@ -21,19 +21,19 @@ wails.io answers 403 to non-browser clients, so the Wails v3 docs are cited from
 - **Wails** [23]: "Your application logic is written in Go, your interface is built with HTML, CSS, and JavaScript (or any frontend framework), and Wails renders it in the operating system's native webview."
 - **Electron** [31]: "Electron is a framework for building desktop applications using JavaScript, HTML, and CSS. By embedding Chromium and Node.js into its binary, Electron allows you to maintain one JavaScript codebase..."
 
-## 2. Needs cgo or a C toolchain
+## 2. Builds without cgo or a C toolchain
 
-- **Fyne** = yes [1]: "To develop apps using Fyne you will need Go version 1.22 or later, a C compiler and your system's development tools." [2] (Quick start prerequisites: Go, a C compiler, a graphics driver): Windows: "The MSYS2 platform is the recommended approach for working on Windows." (installs the MinGW-w64 toolchain); macOS: install Xcode and run `xcode-select --install` for the command line tools; Linux: "You will need to install Go, GCC and the graphics library header files using your package manager."
+- **Fyne** = no [1]: "To develop apps using Fyne you will need Go version 1.22 or later, a C compiler and your system's development tools." [2] (Quick start prerequisites: Go, a C compiler, a graphics driver): Windows: "The MSYS2 platform is the recommended approach for working on Windows." (installs the MinGW-w64 toolchain); macOS: install Xcode and run `xcode-select --install` for the command line tools; Linux: "You will need to install Go, GCC and the graphics library header files using your package manager."
 - **Gio** = partial [12]: "no special compiler is needed, as we don't use CGo for Windows support." [14] `app/os_wayland.go` has a cgo preamble: `#cgo linux pkg-config: wayland-client wayland-cursor`. [15] `app/os_macos.go`: `#cgo LDFLAGS: -framework AppKit -framework QuartzCore` ... `import "C"`. (os_x11.go also uses cgo; os_windows.go does not.)
 - **Wails** = partial [24], "CGO Requirements" table: "Windows | No (default) | Native Go. Docker only if CGO_ENABLED=1"; "macOS | Yes | Docker with macOS SDK"; "Linux | Yes | Docker, or native if C compiler available". Also: "Windows is the simplest cross-compilation target because it doesn't require CGO by default." / "macOS builds require CGO for WebView integration" / "Linux builds require CGO for WebView integration."
-- **Electron** = no [32]: "During installation, the electron module will call out to @electron/get to download prebuilt binaries of Electron for your platform." [33]: "Native Node.js modules are supported by Electron, but since Electron has a different application binary interface (ABI) from a given Node.js binary ... the native modules you use will need to be recompiled for Electron." (uses `node-gyp` / `@electron/rebuild`). Electron is not Go, so cgo itself does not apply.
+- **Electron** = yes [32]: "During installation, the electron module will call out to @electron/get to download prebuilt binaries of Electron for your platform." [33]: "Native Node.js modules are supported by Electron, but since Electron has a different application binary interface (ABI) from a given Node.js binary ... the native modules you use will need to be recompiled for Electron." (uses `node-gyp` / `@electron/rebuild`). Electron is not Go, so cgo itself does not apply.
 
-## 3. Uses a web engine
+## 3. Draws without a web engine
 
-- **Fyne** = no [3]: "No web runtime. No JavaScript. Just Go."
-- **Gio** = no [11]: "Gio includes an efficient vector renderer based on the Pathfinder project implemented on OpenGL ES and Direct3D 11"; "Text and other shapes are rendered using only their outlines without baking them into texture images".
-- **Wails** = yes [23]: "Wails renders it in the operating system's native webview. The result is a small, fast, native-feeling application: no bundled browser"; platform table: Windows "Uses the WebView2 runtime"; Linux "The default stack is GTK4 with WebKitGTK 6.0". [46] (macOS): "That's it! macOS includes WebKit by default."
-- **Electron** = yes [31]: "By embedding Chromium and Node.js into its binary".
+- **Fyne** = yes [3]: "No web runtime. No JavaScript. Just Go."
+- **Gio** = yes [11]: "Gio includes an efficient vector renderer based on the Pathfinder project implemented on OpenGL ES and Direct3D 11"; "Text and other shapes are rendered using only their outlines without baking them into texture images".
+- **Wails** = no [23]: "Wails renders it in the operating system's native webview. The result is a small, fast, native-feeling application: no bundled browser"; platform table: Windows "Uses the WebView2 runtime"; Linux "The default stack is GTK4 with WebKitGTK 6.0". [46] (macOS): "That's it! macOS includes WebKit by default."
+- **Electron** = no [31]: "By embedding Chromium and Node.js into its binary".
 
 ## 4. Tailwind classes
 
@@ -115,4 +115,3 @@ wails.io answers 403 to non-browser clients, so the Wails v3 docs are cited from
 - **Gio** [43]: "This project is provided under the terms of the UNLICENSE or the MIT license".
 - **Wails** [44]: MIT (GitHub license API).
 - **Electron** [45]: MIT (GitHub license API; README "License: MIT").
-- **Tela**: LICENSE "BSD 3-Clause License".

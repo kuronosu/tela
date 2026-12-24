@@ -30,8 +30,8 @@ site builds, and the frames say what is missing.
 
 ## Deploying (ADR-229)
 
-Only tags deploy <https://telaui.dev> (`.github/workflows/site.yml`); pushes to
-`main` and pull requests only build and check it.
+Tags and manual runs deploy <https://telaui.dev> (`.github/workflows/site.yml`);
+pushes to `main` and pull requests only build and check it.
 
 - A release tag (`v0.13.3`) deploys the whole site from that tag.
 - A site tag deploys the site code of its commit with the docs of the latest
@@ -64,9 +64,10 @@ Only tags deploy <https://telaui.dev> (`.github/workflows/site.yml`); pushes to
 - The page shares its page, header and hairline colours with the docs
   (`src/styles/custom.css`); `.lp` aliases its tokens to Starlight's. It passes a
   `hero` in its frontmatter, and `src/components/Hero.astro` renders nothing for
-  `/` and Starlight's own Hero for every other hero page (the 404).
+  `/` and `/examples/`, and Starlight's own Hero for every other hero page (the
+  404).
 - `src/data/compare.json` is the comparison table; `compare-sources.md` has the
-  passages behind each cell.
+  passages behind the cells of the other projects.
 - `src/assets/brand/` is the logo (see its README); `public/` has the favicons,
   `og.png`, and `llms.txt`, `llms/` and `llms-full.txt` (generated: `docs/llms.txt`,
   its recipes `docs/llms/*.md` and their concatenation; ADR-313).

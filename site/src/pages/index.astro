@@ -7,9 +7,8 @@ import Compare from '../components/landing/Compare.astro';
 import CodePanel from '../components/landing/CodePanel.astro';
 import Window from '../components/landing/Window.astro';
 
-// The example screenshots come from docs/images of the checkout (main in the
-// deploy job), next to the code the page shows; src/assets/wiki holds the
-// docs' own copies.
+// The example screenshots come from docs/images of the checkout, the commit of
+// the code the page shows; src/assets/wiki holds the docs' own copies.
 import counter from '../../../docs/images/counter.png';
 import dashboard from '../../../docs/images/dashboard.png';
 import dashboardDark from '../../../docs/images/dashboard-dark.png';
@@ -46,8 +45,12 @@ const counterSource = counterRaw
 	.join('\n')
 	.replace(/\n*func Preview\b[\s\S]*$/, '\n');
 
+// The line of examples/counter/main.go that makes an element, as the
+// [src=] of `tela inspect` names it.
+const srcOf = (text: string) => `main.go:${counterRaw.split('\n').findIndex((line) => line.includes(text)) + 1}`;
+
 // ---------- Install ----------
-const installLinux = [
+const installUnix = [
 	'CGO_ENABLED=0 go install github.com/kuronosu/tela/cmd/tela@latest',
 	'tela new myapp',
 	'cd myapp',
@@ -133,8 +136,8 @@ const steps: { id: string; cmd: string; verb: string; title: string; body: strin
 		lines: [
 			sh('tela inspect --size 800x600 ./examples/counter'),
 			[['- text: COUNT', 'o']],
-			[['- heading "0" [level=1]', 'o']],
-			[['- button "Increment"', 'o']],
+			[['- heading "0" [level=1]', 'o'], [` [src=${srcOf('H1(')}]`, 'd']],
+			[['- button "Increment"', 'o'], [` [src=${srcOf('Button(')}]`, 'd']],
 		],
 	},
 	{
@@ -204,7 +207,7 @@ const slides = [
 <StarlightPage
 	frontmatter={{
 		title: 'Desktop UIs in pure Go',
-		description: 'A desktop UI framework in pure Go. Write components, render to pixels, inspect, lint and iterate from the terminal.',
+		description: 'A UI framework in pure Go, for the desktop and the browser. Write components, render to pixels, inspect, lint and iterate from the terminal.',
 		template: 'splash',
 		// A hero makes Starlight render the Hero component (src/components/Hero.astro,
 		// empty here) instead of a page title; the page draws its own first viewport.
@@ -222,13 +225,14 @@ const slides = [
 					<div class="lp-start-copy">
 						<p class="lp-lede">
 							A desktop UI framework in pure Go: React-style hooks, Tailwind v4 classes, no cgo and no webview. It
-							draws every pixel itself, so the same program renders to a window, to a PNG and to text.
+							draws every pixel itself, so the same program renders to a window, to a PNG and to text, and builds
+							for the browser too.
 						</p>
 						<div class="lp-actions">
 							<a class="lp-btn primary" href="/docs/getting-started/">Get started</a>
 							<a class="lp-btn" href="https://github.com/kuronosu/tela">GitHub</a>
 						</div>
-						<p class="lp-label lp-facts">Linux and Windows today · macOS planned · BSD 3-Clause</p>
+						<p class="lp-label lp-facts"><a href="/docs/platform-support/">Linux, Windows, macOS and browsers</a> · BSD 3-Clause</p>
 					</div>
 
 					<div class="lp-start-blocks">
@@ -238,21 +242,20 @@ const slides = [
 								<div class="lp-tabs" role="tablist" aria-label="Operating system">
 									<button class="lp-tab" role="tab" id="os-linux" aria-controls="os-linux-p" aria-selected="true" tabindex="0" type="button">Linux</button>
 									<button class="lp-tab" role="tab" id="os-windows" aria-controls="os-windows-p" aria-selected="false" tabindex="-1" type="button">Windows</button>
-									<button class="lp-tab lp-planned" role="tab" id="os-macos" aria-controls="os-macos-p" aria-selected="false" tabindex="-1" type="button">macOS <span class="lp-soon">planned</span></button>
+									<button class="lp-tab" role="tab" id="os-macos" aria-controls="os-macos-p" aria-selected="false" tabindex="-1" type="button">macOS</button>
 								</div>
 								<button class="lp-copy" type="button" data-copy-active>Copy</button>
 							</div>
-							<div class="lp-tabpanel" role="tabpanel" id="os-linux-p" aria-labelledby="os-linux" data-copy={installLinux.join('\n')}>
-								<pre>{installLinux.map((l) => <span class="lp-ln"><span class="p">$ </span><span class="c">{l}</span></span>)}</pre>
+							<div class="lp-tabpanel" role="tabpanel" id="os-linux-p" aria-labelledby="os-linux" data-copy={installUnix.join('\n')}>
+								<pre>{installUnix.map((l) => <span class="lp-ln"><span class="p">$ </span><span class="c">{l}</span></span>)}</pre>
 							</div>
 							<div class="lp-tabpanel" role="tabpanel" id="os-windows-p" aria-labelledby="os-windows" data-copy={installWindows.join('\n')} hidden>
 								<pre>{installWindows.map((l) => <span class="lp-ln"><span class="p">PS&gt; </span><span class="c">{l}</span></span>)}</pre>
 							</div>
-							<div class="lp-tabpanel lp-nowin" role="tabpanel" id="os-macos-p" aria-labelledby="os-macos" hidden>
-								<p><strong>No window backend yet; macOS is phase 14.</strong></p>
-								<p>The code cross-compiles with <code>GOOS=darwin</code> today, but it cannot open a window.</p>
+							<div class="lp-tabpanel" role="tabpanel" id="os-macos-p" aria-labelledby="os-macos" data-copy={installUnix.join('\n')} hidden>
+								<pre>{installUnix.map((l) => <span class="lp-ln"><span class="p">$ </span><span class="c">{l}</span></span>)}</pre>
 							</div>
-							<p class="lp-foot">Go 1.27+. Needs a Wayland or X11 session on Linux. <code>go install</code> puts <code>tela</code> in <code>$(go env GOPATH)/bin</code>.</p>
+							<p class="lp-foot">Go 1.27+. Linux needs a Wayland or X11 session, macOS 13 or later. <code>go install</code> puts <code>tela</code> in <code>$(go env GOPATH)/bin</code>.</p>
 						</div>
 
 						<!-- The agent block -->
@@ -401,7 +404,7 @@ const slides = [
 				<header class="lp-shead">
 					<p class="lp-label">03 · Real apps</p>
 					<h2>One binary, one window, every pixel yours.</h2>
-					<p class="lp-sub">The example apps in <code>examples/</code>, drawn by Tela. They also <a href="/examples/">run in your browser</a>.</p>
+					<p class="lp-sub">The example apps in <code>examples/</code>, drawn by Tela. Most of them also <a href="/examples/">run in your browser</a>.</p>
 				</header>
 				<div class="lp-car" data-carousel>
 					<Window title={slides[0].path} mono titleAttrs={{ 'data-car-title': '', 'aria-live': 'polite' }}>
@@ -442,7 +445,7 @@ const slides = [
 				<header class="lp-shead">
 					<p class="lp-label">04 · Compared</p>
 					<h2>Where Tela stands, honestly.</h2>
-					<p class="lp-sub">Against Fyne, Gio, Wails and Electron. Tela is pre-1.0, so some cells say no or planned.</p>
+					<p class="lp-sub">Against Fyne, Gio, Wails and Electron. Tela is pre-1.0 and has no mobile targets, so some of its cells say no.</p>
 				</header>
 				<Compare />
 			</div>
@@ -456,8 +459,8 @@ const slides = [
 					<h2>Install the command, render the counter.</h2>
 					<div class="lp-ctalines">
 						<div class="lp-ctaline">
-							<pre class="lp-install-line"><span class="p">$ </span><span class="c">{installLinux[0]}</span></pre>
-							<button class="lp-copy lp-copy-s" type="button" data-copy={installLinux[0]}>Copy</button>
+							<pre class="lp-install-line"><span class="p">$ </span><span class="c">{installUnix[0]}</span></pre>
+							<button class="lp-copy lp-copy-s" type="button" data-copy={installUnix[0]}>Copy</button>
 						</div>
 						<div class="lp-ctaline">
 							<p class="lp-install-line lp-agent-line"><span class="p" aria-hidden="true">&gt; </span>Read https://telaui.dev/llms.txt and build a Tela app that …</p>
@@ -472,7 +475,7 @@ const slides = [
 					</div>
 				</div>
 				<p class="lp-status">
-					<span>{VERSION}</span><i></i><span>pre-1.0: the API may still change</span><i></i><span>Linux and Windows, macOS planned</span><i></i><span>BSD 3-Clause</span>
+					<span>{VERSION}</span><i></i><span>pre-1.0: the API may still change</span><i></i><a href="/docs/platform-support/">Linux, Windows, macOS and browsers</a><i></i><span>BSD 3-Clause</span>
 				</p>
 			</div>
 		</section>
@@ -896,21 +899,6 @@ const slides = [
 		outline-color: var(--t-accent);
 		outline-offset: -2px;
 	}
-	.lp .lp-planned {
-		opacity: 0.55;
-	}
-	.lp .lp-planned[aria-selected='true'] {
-		opacity: 0.9;
-	}
-	.lp-soon {
-		margin-left: 0.25rem;
-		padding: 0 0.3125rem;
-		border: 1px solid currentColor;
-		border-radius: 0.25rem;
-		font-size: 0.625rem;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
-	}
 	.lp-install .lp-bar {
 		padding-left: 0.25rem;
 		min-height: 2.5rem;
@@ -984,6 +972,12 @@ const slides = [
 	.lp-facts {
 		margin-top: 1.25rem;
 	}
+	.lp .lp-facts a,
+	.lp .lp-status a {
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
 	.lp-start-blocks {
 		display: grid;
 		gap: 0.875rem;
@@ -998,21 +992,6 @@ const slides = [
 	.lp-install .lp-ln,
 	.lp-install pre {
 		font-size: 0.78125rem;
-	}
-	.lp-nowin {
-		padding: 1rem 1.125rem;
-		font-size: 0.875rem;
-		line-height: 1.55;
-		color: var(--t-dim);
-	}
-	.lp-nowin p + p {
-		margin-top: 0.375rem;
-	}
-	.lp-nowin strong {
-		color: var(--t-fn);
-	}
-	.lp-nowin code {
-		color: var(--t-fn);
 	}
 	.lp-foot {
 		padding: 0.5rem 1.125rem 0.75rem;

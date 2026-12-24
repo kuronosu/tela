@@ -25,7 +25,7 @@ export const groups: { label: string; items: Example[] }[] = [
 			{ ...here('chat'), name: 'Messages', blurb: 'Conversations, a long list of messages and replies.', docs: { label: 'Hooks', href: '/docs/hooks/' } },
 			{ ...here('player'), name: 'Music player', blurb: 'A queue, a seek bar and the picture of a video.', docs: { label: 'Audio', href: '/docs/audio/' } },
 			{ ...here('canvas'), name: 'Canvas', blurb: 'A chart, particles and a sketch pad, drawn by Go functions.', docs: { label: 'Canvas', href: '/docs/canvas/' } },
-			{ ...here('texture'), run: ['cd examples/texture', 'go run .'], name: 'Texture', blurb: 'Animated scenes that the app renders itself.', docs: { label: 'Hooks', href: '/docs/hooks/' } },
+			{ ...here('texture'), run: ['cd examples/texture', 'go run .'], name: 'Texture', blurb: 'Animated scenes that the app renders itself.', docs: { label: 'Hooks', href: '/docs/hooks/#external-textures-usetexture' } },
 			{ ...here('hello'), name: 'Hello', blurb: 'The smallest screen that looks like something.', docs: { label: 'Getting started', href: '/docs/getting-started/' } },
 			{ ...here('counter'), name: 'Counter', blurb: 'One number and one button: the first app to read.', docs: { label: 'Getting started', href: '/docs/getting-started/' } },
 		],

@@ -59,7 +59,7 @@ export default defineConfig({
 				{ tag: 'meta', attrs: { name: 'twitter:image', content: 'https://telaui.dev/og.png' } },
 			],
 			description:
-				'A desktop UI framework in pure Go. No cgo, no webview, no native toolkits. Tailwind classes, React-style hooks.',
+				'A UI framework in pure Go, for the desktop and the browser. No cgo, no webview, no native toolkits. Tailwind classes, React-style hooks.',
 			social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/kuronosu/tela' }],
 			sidebar,
 			customCss: ['@fontsource-variable/inter', './src/styles/custom.css'],

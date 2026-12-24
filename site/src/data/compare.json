@@ -372,8 +372,8 @@
       "label": "macOS",
       "cells": [
         {
-          "v": "planned",
-          "note": "Next phase: Cocoa without cgo",
+          "v": "yes",
+          "note": "Cocoa without cgo, macOS 13+; tested in CI, not yet by hand",
           "src": []
         },
         {
@@ -415,7 +415,7 @@
       "cells": [
         {
           "v": "no",
-          "note": "Deferred, not scheduled",
+          "note": "Not scheduled",
           "src": []
         },
         {
@@ -456,8 +456,8 @@
       "label": "Web",
       "cells": [
         {
-          "v": "no",
-          "note": "Deferred, not scheduled",
+          "v": "yes",
+          "note": "WebAssembly; plain HTML for pages that need no program",
           "src": []
         },
         {
@@ -496,8 +496,8 @@
       "label": "Screen reader support today",
       "cells": [
         {
-          "v": "planned",
-          "note": "Planned: AT-SPI, UI Automation, NSAccessibility",
+          "v": "yes",
+          "note": "AT-SPI, UI Automation, NSAccessibility; VoiceOver and browsers not yet tried",
           "src": []
         },
         {

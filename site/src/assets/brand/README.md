@@ -8,9 +8,7 @@ dark), and the keyline simply disappears.
 
 The SVG sources and the PNG tiles are here, in `site/src/assets/brand/`; the
 files the site serves as they are (`favicon.svg`, `favicon.ico`,
-`apple-touch-icon.png`, `og.png`, the social card) are in `site/public/`. The
-design history (other concepts, rounds, the filled-T variant) is not in the
-repository (ADR-207).
+`apple-touch-icon.png`, `og.png`, the social card) are in `site/public/`.
 
 ## Three drawings, by size
 
@@ -32,7 +30,7 @@ screen when you can (`-16`, `-20`, `-24`, `-mid` for 32, `-40`).
 | File | Where it goes |
 |---|---|
 | `tela-mark.svg`, `-mid`, `-16`, `-20`, `-24`, `-40` | The mark, one file for light and dark |
-| `tela-mark-light*.svg` | The same drawings under the name `final/` used |
+| `tela-mark-light*.svg` | Copies of the same drawings under a `-light` name |
 | `tela-mark-dark*.svg` | The manila card without the keyline, for dark-only places (identical in look on dark) |
 | `tela-mark-mono.svg` | One colour (`currentColor`), for print and monochrome contexts |
 | `tela-lockup-light.svg` | Keyline manila card + graphite "tela" (Inter SemiBold, outlined) |
@@ -49,30 +47,14 @@ the root `color` attribute; they render correctly without CSS.
 ## Starlight
 
 Starlight's header shows the logo at 32 px, and at 40 px from 50rem. The site
-uses the large mark there (the owner's choice over the small redrawn ones),
+uses the large mark there, not the small redrawn ones,
 redrawn on whole pixels for those two sizes so its square holes stay square:
 `tela-mark-header-32.svg` and `tela-mark-header-40.svg` (3 px holes, 2 px gaps,
 1 px prints). `src/components/SiteTitle.astro` overrides Starlight's title to
 pick one with `<picture>`; one file per size serves light and dark.
 
-Favicons:
-
-```html
-<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-```
-
-README:
-
-```html
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="site/src/assets/brand/tela-lockup-dark.svg">
-    <img src="site/src/assets/brand/tela-lockup-light.svg" alt="Tela" width="200">
-  </picture>
-</p>
-```
+The favicon links are in `astro.config.mjs`, and the root README shows the
+lockups with `<picture>`, one for each color scheme.
 
 ## Contrast (WCAG 2; graphics need 3:1)
 
@@ -86,4 +68,4 @@ README:
 | Wordmark | graphite **15.17** | **14.52** | stone-50 **18.12** | **16.74** |
 
 The hollow T on white is carried by its shape and, at 48 px and up, the size
-of its holes; that is the owner's choice (a filled T would read at 9.88:1). The printed positions (about 2:1) are decoration.
+of its holes. It is kept over a filled T, which would read at 9.88:1. The printed positions (about 2:1) are decoration.
