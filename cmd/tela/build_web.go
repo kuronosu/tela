@@ -262,6 +262,7 @@ func buildSite(goBin string, opts buildOptions, t *buildTarget, site webdist.Sit
 	if t.serves && !static {
 		site.Screens, site.Files = nil, nil
 	}
+	site.Offline, site.NoOffline = opts.Offline.on, opts.Offline.set && !opts.Offline.on
 	if static {
 		if opts.Size {
 			return errors.New("-size lists the packages of the program, and this site has none (-static=false adds it)")

@@ -97,6 +97,10 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		err  error
 	}
 	done := make([]written, len(files))
+	assets := map[string]bool{} // the files that a worker keeps, and whether with copies
+	if wasm != nil {
+		assets[p.Name] = true
+	}
 	var wg sync.WaitGroup
 	for i, f := range files {
 		if keep[f.Name] {
@@ -106,7 +110,7 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 		if compressible[f.Type] && len(f.Data) > 1<<10 {
 			zs = copies
 		}
-		keep[f.Name] = true
+		keep[f.Name], assets[f.Name] = true, len(zs) > 0
 		for _, ext := range zs {
 			keep[f.Name+ext] = true
 		}
@@ -171,6 +175,9 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 	}
 	for _, i := range s.Icons {
 		pages[i.Name] = i.Data
+	}
+	if err := s.addWorker(dir, p, assets, copies, pages); err != nil {
+		return r, err
 	}
 	for name, data := range pages {
 		full := filepath.Join(dir, filepath.FromSlash(name))
@@ -276,6 +283,9 @@ func sweep(dir string, keep func(name string) bool) error {
 		}
 		old := builtFile.MatchString(name)
 		if e.Name() == PageName || name == NotFoundName {
+			old = isOurs(full)
+		}
+		if name == webshell.OfflinePage {
 			old = isOurs(full)
 		}
 		old = old || name == webshell.Name

@@ -263,7 +263,8 @@ func (h *handler) servePage(w http.ResponseWriter, r *http.Request, name string)
 	// Of the file, not of what Render adds: a script that got into it with
 	// something a user wrote must not run.
 	scripts := inlineScripts(doc)
-	if h.render != nil {
+	// The page that works offline is nobody's: Render is not asked for it.
+	if h.render != nil && name != webshell.OfflinePage {
 		if p := h.rendered(r); p != nil {
 			if p.Body != "" {
 				if any := h.site.anyPage(); any != nil {

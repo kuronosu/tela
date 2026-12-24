@@ -16,6 +16,10 @@ import (
 // not give it to anyone.
 const Name = "tela-site.json"
 
+// OfflinePage is the page of the program that the service worker of a built
+// app keeps (tela build -web -offline, ADR-365). A server gives it as it is.
+const OfflinePage = "tela-offline.html"
+
 // Site is what the server knows of a built app, as JSON.
 type Site struct {
 	// Program is the page of a screen that the app's program takes over, and

@@ -1303,6 +1303,9 @@ the app needs its program (-static makes a site without it):
   shows its loading state, since what this machine loads is not for its
   visitors to see unless you ask for it.
 - `-static=false` adds the program also when no page needs it.
+- `-offline` adds a service worker, so that the site opens with no network, and
+  `-offline=false` removes it from the browsers that have it ([Offline
+  use](Web-Apps#offline-use)).
 - The first heading of a page is its title, and its first paragraph its
   description; the first page has the App's.
 - A path with a parameter (`item/:id`) has no page of its own: the program shows

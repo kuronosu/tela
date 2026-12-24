@@ -372,6 +372,41 @@ both, and a proxy speaks HTTP/1.1 to the server.
 for a server that you build yourself: `go build .`, then
 `./blog serve -site blog-web`.
 
+## Offline use
+
+```bash
+tela build -web -offline .
+```
+
+The site then has a service worker, `tela-sw.js`: after a visit the app opens
+with no network, at the site's root or under a path. It is off unless you ask,
+since a browser that keeps an app is one more place where an old version can
+hide.
+
+- **What it keeps**: the program, the fonts (all of them, about 5 MB compressed
+  with Tela's own, so that any text shows) and the pages of the build. For an app
+  with a server it keeps the page of the program alone: the pages that the server
+  makes are for who asked for them.
+- **What it never keeps** or answers: functions, streams and sockets
+  (`/_tela/...`), and any request that is not for a file of the build. Offline, a
+  `web.UseQuery` fails as any call does, and the app says what it wants to then.
+  Keep what has to be there with `os` or `tela.UseSetting`.
+- **A new build** shows at the next load: the network comes first for the pages,
+  and the worker takes the new files beside and deletes the former ones. Nothing
+  is added to what it keeps after that, so a page and a program are of one build.
+- **Where**: browsers run service workers on `https` and on `localhost` only.
+  A browser may empty what a site keeps when the disk is short.
+- With `web.Handler` it needs no setting: it fits its `Content-Security-Policy`.
+  A host of your own has to serve `tela-sw.js` without caching it for long
+  (`Cache-Control: no-cache`).
+
+**To stop**, build once with `-offline=false` and publish that. It writes a
+`tela-sw.js` that deletes what the former one kept and removes itself, at the
+visitor's next visit with a network. A build without the flag does the same in a
+folder that has a `tela-sw.js`, but not in an empty one, as in CI. Keep the file
+published for as long as former visitors may come back; a file that is just gone
+leaves their worker in place.
+
 ## The desktop app
 
 `tela build` makes the desktop app of the same package, with the handlers in it.
@@ -461,7 +496,7 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
 
 - **The GPU** draws the page where the browser has WebGPU, and the CPU where it has none: the same picture, slower on a large screen. Browsers have it on secure pages only: `https`, or `localhost`; a page opened by the address of another computer (`http://192.168.1.5:8080`) is drawn by the CPU. On Linux browsers often have it off: Firefox turns it on with `dom.webgpu.enabled` in `about:config`, and Chromium with `--enable-features=Vulkan`. `Texture.Device().Name` is empty when the CPU draws.
 - Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
-- There is no offline use (no service worker).
+- Offline use is opt-in ([above](#offline-use)).
 - A request, or a message of a socket's client, is 1 MB at most, and a call that
   is no stream or socket takes 30 seconds at most, unless its function says
   otherwise (`web.MaxRequest`, `web.Timeout`); send files to a handler of your

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -118,5 +119,41 @@ func TestLiveDoubleSlash(t *testing.T) {
 	var base string
 	if p.Eval("document.baseURI", &base); base != site.URL+"/" {
 		t.Errorf("the page's base is %s", base)
+	}
+}
+
+// TestLiveOfflinePages keeps a site without a program: its pages are shown
+// without a network, under the sub-path of the site.
+func TestLiveOfflinePages(t *testing.T) {
+	live(t)
+	screen := func(path, base, words string) Screen {
+		return Screen{Path: path, Head: base, Body: "<p>" + words + "</p>"}
+	}
+	dir := t.TempDir()
+	site := Site{Title: "Pages", Offline: true, Screens: []Screen{screen("/", "", "home"), screen("/about", `<base href="../">`, "about us")}}
+	if _, err := site.Write(dir, nil, ""); err != nil {
+		t.Fatal(err)
+	}
+	var down atomic.Bool
+	files := http.StripPrefix("/sub", Files(dir))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if down.Load() {
+			panic(http.ErrAbortHandler)
+		}
+		files.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	p := chromium.Launch(t, chromium.Options{})
+	p.Open(srv.URL + "/sub/")
+	p.Eval(`navigator.serviceWorker.ready.then(() => true)`, nil)
+	down.Store(true)
+	for path, want := range map[string]string{"/sub/about": "about us", "/sub/about/": "about us", "/sub/": "home"} {
+		p.Open(srv.URL + path)
+		var got, base string
+		p.Eval(`document.querySelector('p').textContent`, &got)
+		p.Eval(`document.baseURI`, &base)
+		if got != want || base != srv.URL+"/sub/" {
+			t.Errorf("%s without a network shows %q, base %s", path, got, base)
+		}
 	}
 }

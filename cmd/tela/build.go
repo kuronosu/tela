@@ -28,8 +28,8 @@ const buildUsage = `Usage:
 	tela build [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
 	           [-console] [-tags list] [-ldflags flags] [-gcflags flags]
 	           [-trimpath] [-v] [pkg]
-	tela build -web [-static[=false]] [-server os/arch|none] [-size] [-o path]
-	                [-name NAME]
+	tela build -web [-static[=false]] [-offline[=false]] [-server os/arch|none]
+	                [-size] [-o path] [-name NAME]
 	           [-version V] [-icon file] [build flags] [pkg]
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
@@ -104,6 +104,14 @@ for each request, and the command says how to run it. With -server none it
 is the folder, for a server that you build yourself with go build:
 <package> serve -site <folder>.
 
+With -offline the site also has a service worker, tela-sw.js, which keeps the
+files of this build in the visitor's browser, so that the app opens without a
+network. The network comes first for the pages, so a new build shows at the
+next load. Browsers have it on https and on localhost only. A site that stops:
+build it once with -offline=false (or into the same folder without the flag),
+which writes in its place a worker that removes the former one and what it
+kept; publish that file for as long as former visitors may come back.
+
 The title, the description and the icon are the App's (Title or -name,
 Description, icon.svg or icon.png). The page has the background of
 App.RootClass, in light and dark, until the first frame; without one it has
@@ -156,6 +164,8 @@ Flags:
 	               current folder)
 	-static        (with -web) only the pages, without the program; =false:
 	               with it also when no page needs it
+	-offline       (with -web) a service worker, to open the app without a
+	               network; =false: the worker that removes it
 	-id ID         the app's ID (CFBundleIdentifier): letters, digits,
 	               hyphens and periods, such as com.example.notes
 	-name NAME     the app's name (CFBundleName and the bundle's file name; the
@@ -264,6 +274,9 @@ type buildOptions struct {
 	// Static asks for a site without a program, or for one with it
 	// (-static); without it, the app says which.
 	Static optBool
+	// Offline asks a web build for a service worker that keeps the site, or
+	// with -offline=false for the one that removes it.
+	Offline optBool
 	// Addr and NoOpen are of the server of tela run -web.
 	Addr   string
 	NoOpen bool
@@ -320,6 +333,7 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	fs.BoolVar(&o.Web, "web", false, "")
 	fs.BoolVar(&o.Size, "size", false, "")
 	fs.Var(&o.Static, "static", "")
+	fs.Var(&o.Offline, "offline", "")
 	fs.StringVar(&o.Server, "server", "", "")
 	pkgs, err := parsePositionals("build", fs, args)
 	if err != nil {
@@ -726,6 +740,9 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 	}
 	if opts.Static.set {
 		return "", errors.New("-static is about the pages of a web build; add -web")
+	}
+	if opts.Offline.set {
+		return "", errors.New("-offline is about the pages of a web build; add -web")
 	}
 	if opts.Server != "" {
 		return "", errors.New("-server is about the server of a web build; add -web")

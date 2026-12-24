@@ -4,7 +4,8 @@
 //
 // CONFIG: wasm, the program's file; z, its precompressed copies as
 // [extension, DecompressionStream format]; size, its bytes; title; fonts, the
-// font files by family (fontFile in fonts.go); font, the one to fetch at once.
+// font files by family (fontFile in fonts.go); font, the one to fetch at once;
+// sw, the service worker of a site that works offline.
 ((cfg) => {
 	const d = document;
 	const dev = window.telaDev; // tela dev -web's script (dev.js)
@@ -206,6 +207,9 @@
 			if (!app.querySelector('canvas')?.style.width || d.getElementById('tela-ahead')) return;
 			seen.disconnect();
 			performance.mark('tela-frame');
+			// After the download, which the worker's install then finds in the
+			// browser's cache.
+			if (cfg.sw) navigator.serviceWorker?.register(cfg.sw).catch(console.warn);
 			requestAnimationFrame(() => bar.remove());
 		});
 		seen.observe(app, { attributes: true, childList: true, subtree: true });

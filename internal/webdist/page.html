@@ -38,7 +38,9 @@
 <link rel="{{.Rel}}" href="{{.Href}}"{{with .Type}} type="{{.}}"{{end}}{{with .Sizes}} sizes="{{.}}"{{end}}>{{end}}
 </head>
 {{- if .Static}}
-<body{{.Screen.Root}}>{{.Screen.Body}}{{.Screen.End}}</body>
+<body{{.Screen.Root}}>{{.Screen.Body}}{{.Screen.End}}
+{{- with .Register}}
+<script>navigator.serviceWorker?.register({{.}}).catch(console.warn)</script>{{end}}</body>
 {{- else if .Screen.Path}}
 <body>
 <div id="tela"><div id="tela-ahead"{{.Screen.Root}}>{{.Screen.Body}}</div></div>{{.Screen.End}}

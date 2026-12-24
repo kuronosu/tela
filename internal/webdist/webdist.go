@@ -55,6 +55,11 @@ type Site struct {
 	// NoFiles leaves out the file system that Go's os package calls
 	// (files.js, 3 KB compressed), for a program that uses no files.
 	NoFiles bool
+	// Offline writes a service worker (WorkerName) that keeps the site's
+	// files, so that it opens without a network (ADR-365). NoOffline writes
+	// in its place the worker that removes a former one, which Write also
+	// does in a folder that has one.
+	Offline, NoOffline bool
 	// WasmExec is Go's wasm_exec.js (WasmExec).
 	WasmExec []byte
 	// Screens are the app's pages rendered ahead as HTML (ADR-352): the
@@ -218,6 +223,9 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		if len(s.Fonts) > 0 {
 			config["fonts"], config["font"] = s.fontFiles(), s.FirstFont
 		}
+		if s.Offline {
+			config["sw"] = WorkerName
+		}
 		if loader, err = configure(loaderJS, config); err != nil {
 			return nil, err
 		}
@@ -284,11 +292,17 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		}
 		s.Description = cmp.Or(s.Description, a.Description)
 	}
+	static := p.Name == "" && ahead != nil && (p.DevScript == "" || shell)
+	register := ""
+	if static && !shell && s.Offline {
+		register = WorkerName
+	}
 	var buf bytes.Buffer
 	err := pageTemplate.Execute(&buf, struct {
 		Site
-		Static         bool // no program: the screen is the page
-		Shell          bool // for a server, with marks in place of a screen
+		Static         bool   // no program: the screen is the page
+		Register       string // the worker that a page without a program registers
+		Shell          bool   // for a server, with marks in place of a screen
 		Screen         any
 		Scheme         string
 		Themes         []themeColor
@@ -300,7 +314,7 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		DevScript      string
 		ManifestName   string
 	}{
-		Site: s, Static: p.Name == "" && ahead != nil && (p.DevScript == "" || shell), Shell: shell, DarkScript: template.JS(webshell.DarkScript), Screen: screen, Scheme: scheme, Themes: themes, Links: s.links(), Style: template.CSS(style),
+		Site: s, Static: static, Register: register, Shell: shell, DarkScript: template.JS(webshell.DarkScript), Screen: screen, Scheme: scheme, Themes: themes, Links: s.links(), Style: template.CSS(style),
 		Ahead: template.JS(first), Script: template.JS(exec), Loader: template.JS(loader),
 		DevScript: p.DevScript, ManifestName: ManifestName,
 	})
