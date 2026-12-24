@@ -13,7 +13,7 @@ This page is generated from the doc comments of the package; the same text is on
 - [Overview](#overview)
 - [Constants](#constants)
 - [Variables](#variables)
-- [Functions](#functions): [`AddRecentDocument`](#func-addrecentdocument) · [`AppID`](#func-appid) · [`AppStatus`](#func-appstatus) · [`CacheDir`](#func-cachedir) · [`ClearRecentDocuments`](#func-clearrecentdocuments) · [`ClipboardTypes`](#func-clipboardtypes) · [`ConfigDir`](#func-configdir) · [`DataDir`](#func-datadir) · [`DefaultName`](#func-defaultname) · [`DeleteSecret`](#func-deletesecret) · [`Directory`](#func-directory) · [`FileType`](#func-filetype) · [`Filter`](#func-filter) · [`Filters`](#func-filters) · [`FlushAll`](#func-flushall) · [`ForApp`](#func-forapp) · [`LoadPlacement`](#func-loadplacement) · [`LogDir`](#func-logdir) · [`Logger`](#func-logger) · [`MakeDefault`](#func-makedefault) · [`MessagePreview`](#func-messagepreview) · [`MoveToTrash`](#func-movetotrash) · [`Notify`](#func-notify) · [`OnCrash`](#func-oncrash) · [`OpenFile`](#func-openfile) · [`OpenFiles`](#func-openfiles) · [`OpenStore`](#func-openstore) · [`Parent`](#func-parent) · [`ParseKeys`](#func-parsekeys) · [`PerformRole`](#func-performrole) · [`PersistApp`](#func-persistapp) · [`PickFolder`](#func-pickfolder) · [`PopupMenu`](#func-popupmenu) · [`Print`](#func-print) · [`ReadClipboard`](#func-readclipboard) · [`ReadClipboardText`](#func-readclipboardtext) · [`Register`](#func-register) · [`RegisterApp`](#func-registerapp) · [`RegistrationStatus`](#func-registrationstatus) · [`Replace`](#func-replace) · [`SaveFile`](#func-savefile) · [`SavePlacement`](#func-saveplacement) · [`Secret`](#func-secret) · [`SetAppID`](#func-setappid) · [`SetLogLevel`](#func-setloglevel) · [`SetSecret`](#func-setsecret) · [`SetStartAtLogin`](#func-setstartatlogin) · [`SetTasks`](#func-settasks) · [`Settings`](#func-settings) · [`ShowMessage`](#func-showmessage) · [`SingleInstance`](#func-singleinstance) · [`StartsAtLogin`](#func-startsatlogin) · [`StateDir`](#func-statedir) · [`Title`](#func-title) · [`URLScheme`](#func-urlscheme) · [`Unregister`](#func-unregister) · [`UnregisterApp`](#func-unregisterapp) · [`UseLaunch`](#func-uselaunch) · [`UseSavePlacement`](#func-usesaveplacement) · [`UseSetting`](#func-usesetting) · [`UseStoreSetting`](#func-usestoresetting) · [`WriteClipboard`](#func-writeclipboard) · [`WriteClipboardText`](#func-writeclipboardtext)
+- [Functions](#functions): [`AddRecentDocument`](#func-addrecentdocument) · [`AppID`](#func-appid) · [`AppStatus`](#func-appstatus) · [`CacheDir`](#func-cachedir) · [`ClearRecentDocuments`](#func-clearrecentdocuments) · [`ClipboardTypes`](#func-clipboardtypes) · [`ConfigDir`](#func-configdir) · [`CurrentLocation`](#func-currentlocation) · [`DataDir`](#func-datadir) · [`DefaultName`](#func-defaultname) · [`DeleteSecret`](#func-deletesecret) · [`Directory`](#func-directory) · [`FileType`](#func-filetype) · [`Filter`](#func-filter) · [`Filters`](#func-filters) · [`FlushAll`](#func-flushall) · [`ForApp`](#func-forapp) · [`LoadPlacement`](#func-loadplacement) · [`LogDir`](#func-logdir) · [`Logger`](#func-logger) · [`MakeDefault`](#func-makedefault) · [`MessagePreview`](#func-messagepreview) · [`MoveToTrash`](#func-movetotrash) · [`Notify`](#func-notify) · [`OnCrash`](#func-oncrash) · [`OpenFile`](#func-openfile) · [`OpenFiles`](#func-openfiles) · [`OpenStore`](#func-openstore) · [`Parent`](#func-parent) · [`ParseKeys`](#func-parsekeys) · [`PerformRole`](#func-performrole) · [`PersistApp`](#func-persistapp) · [`PickFolder`](#func-pickfolder) · [`PopupMenu`](#func-popupmenu) · [`Print`](#func-print) · [`ReadClipboard`](#func-readclipboard) · [`ReadClipboardText`](#func-readclipboardtext) · [`Register`](#func-register) · [`RegisterApp`](#func-registerapp) · [`RegistrationStatus`](#func-registrationstatus) · [`Replace`](#func-replace) · [`SaveFile`](#func-savefile) · [`SavePlacement`](#func-saveplacement) · [`Secret`](#func-secret) · [`SetAppID`](#func-setappid) · [`SetLogLevel`](#func-setloglevel) · [`SetSecret`](#func-setsecret) · [`SetStartAtLogin`](#func-setstartatlogin) · [`SetTasks`](#func-settasks) · [`Settings`](#func-settings) · [`ShowMessage`](#func-showmessage) · [`SingleInstance`](#func-singleinstance) · [`StartsAtLogin`](#func-startsatlogin) · [`StateDir`](#func-statedir) · [`Title`](#func-title) · [`URLScheme`](#func-urlscheme) · [`Unregister`](#func-unregister) · [`UnregisterApp`](#func-unregisterapp) · [`UseLaunch`](#func-uselaunch) · [`UseLocation`](#func-uselocation) · [`UseSavePlacement`](#func-usesaveplacement) · [`UseSetting`](#func-usesetting) · [`UseStoreSetting`](#func-usestoresetting) · [`WriteClipboard`](#func-writeclipboard) · [`WriteClipboardText`](#func-writeclipboardtext)
 - [Types](#types)
   - [`type Answer`](#type-answer): [`String`](#func-answer-string)
   - [`type AppMenuBar`](#type-appmenubar): [`Build`](#func-appmenubar-build)
@@ -29,6 +29,9 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type HandlerRole`](#type-handlerrole): [`String`](#func-handlerrole-string)
   - [`type Launch`](#type-launch): [`Files`](#func-launch-files) · [`URLs`](#func-launch-urls)
   - [`type LaunchSource`](#type-launchsource): [`String`](#func-launchsource-string)
+  - [`type Location`](#type-location): [`CurrentLocation`](#func-currentlocation)
+  - [`type LocationAccuracy`](#type-locationaccuracy)
+  - [`type LocationState`](#type-locationstate): [`UseLocation`](#func-uselocation)
   - [`type MenuBar`](#type-menubar): [`Build`](#func-menubar-build)
   - [`type MenuItem`](#type-menuitem)
   - [`type Message`](#type-message)
@@ -85,6 +88,10 @@ theme, setTheme := desktop.UseSetting("theme", "system")
 
 [`ReadClipboard`](#func-readclipboard) and [`WriteClipboard`](#func-writeclipboard) copy and paste a tela.DataTransfer (text, HTML, images, files, custom types). [`GlobalShortcut`](#type-globalshortcut) is a component that registers a system-wide shortcut while mounted. [`SingleInstance`](#func-singleinstance) keeps one process per app: a second start hands its [`Launch`](#type-launch) to the first, whose [`UseLaunch`](#func-uselaunch) handlers open its files and links. [`Register`](#func-register) makes the app a handler of a [`URLScheme`](#func-urlscheme) or a [`FileType`](#func-filetype) for the user, without a running app too (an installer); [`MakeDefault`](#func-makedefault) is a separate, explicit request. [`SetSecret`](#func-setsecret), [`Secret`](#func-secret) and [`DeleteSecret`](#func-deletesecret) keep small secrets in the OS's keyring, from a goroutine. [`PopupMenu`](#func-popupmenu) and [`MenuBar`](#type-menubar) are the OS's menus where it has them, for kit's menus to use. [`AppMenuBar`](#type-appmenubar) is the app's one menu bar (macOS's, or every framed window's on Windows), and a [`Role`](#type-role) marks a [`MenuItem`](#type-menuitem) as a standard one (Copy, the Edit menu) that the OS or this package performs. [`MoveToTrash`](#func-movetotrash) moves a file where the user can restore it, never deleting it, also from a goroutine.
 
+### Location
+
+[`CurrentLocation`](#func-currentlocation) asks once where the device is and [`UseLocation`](#func-uselocation) follows it, in a browser and on Linux. The user is asked the first time: call them in answer to an action, and say why.
+
 ### Logs and crash reports
 
 [`Logger`](#func-logger) is the app's [`log/slog`](https://pkg.go.dev/log/slog) logger: JSON lines in [`LogDir`](#func-logdir) (rotated by size) and text on the standard error when the process has one, which a Windows GUI program does not; [`SetLogLevel`](#func-setloglevel) sets its level, and Tela's own warnings and errors reach the file too. A panic on the UI thread or in a UseGo goroutine, and a fatal error of the Go runtime, are written as crash reports in [`LogDir`](#func-logdir) by a release build, and the program still crashes; on the next start [`OnCrash`](#func-oncrash) receives each report, once, so the app can offer it to the user. Tela sends nothing anywhere.
@@ -118,6 +125,23 @@ const MaxSecretSize = platform.MaxSecretSize
 MaxSecretSize is the largest secret, in bytes, every OS stores (the limit of the Windows Credential Manager). Keep keys and tokens in secrets; encrypt larger data with a key kept there.
 
 ## Variables
+
+```go
+var (
+    // ErrLocationDenied: the user said no, now or before, or the system's
+    // settings do. Offer another way, such as typing a city, and do not ask
+    // again by yourself: only the user can change it, in the settings.
+    ErrLocationDenied = platform.ErrLocationDenied
+    // ErrLocationInsecure: the page came over plain http. Browsers give the
+    // location to pages over https, or on localhost while developing.
+    ErrLocationInsecure = platform.ErrLocationInsecure
+    // ErrLocationUnavailable: the app may know the location, and the system
+    // cannot find it now. Later it may.
+    ErrLocationUnavailable = platform.ErrLocationUnavailable
+)
+```
+
+The errors of a location, to tell apart with errors.Is. Without a way to find it at all, the error wraps [`ErrUnsupported`](#variables).
 
 ```go
 var ErrAppNotRegistered = platform.ErrAppNotRegistered
@@ -1774,6 +1798,145 @@ const (
 ```go
 func (s LaunchSource) String() string
 ```
+
+### type Location
+
+```go
+type Location struct {
+    // Latitude and Longitude are in degrees (WGS 84), north and east positive.
+    Latitude, Longitude float64
+    // Accuracy is the radius in metres of the circle that the device is likely
+    // in: a few with a satellite receiver, kilometres from a network address.
+    Accuracy float64
+    // Time is when the device was there.
+    Time time.Time
+    // Altitude is in metres. It is known only when HasAltitude, as few devices
+    // measure it: without it, 0 is not the height of the sea.
+    Altitude    float64
+    HasAltitude bool
+    // Heading is where the device moves to, in degrees clockwise from the north
+    // (90 is east). It is known only when HasHeading: not of one that is still.
+    Heading    float64
+    HasHeading bool
+    // Speed is in metres per second. It is known only when HasSpeed.
+    Speed    float64
+    HasSpeed bool
+}
+```
+
+Location is a position of the device, as [`CurrentLocation`](#func-currentlocation) and [`UseLocation`](#func-uselocation) give it. It is personal data: Tela writes it nowhere, and an app that logs, keeps or sends one says so to its user.
+
+#### func CurrentLocation
+
+```go
+func CurrentLocation(ctx context.Context, accuracy LocationAccuracy) (Location, error)
+```
+
+CurrentLocation asks once where the device is, and waits for the answer. The first time, the system or the browser asks the user whether the app may know, so call it in answer to something the user did that needs it ("Near me"), and say why beside it: nobody allows what they do not understand, and a browser does not ask twice.
+
+```go
+near := tela.UseCallback(func() {
+    go func() {
+        ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+        defer cancel()
+        here, err := desktop.CurrentLocation(ctx, desktop.ApproximateLocation)
+        tela.Post(func() { show(here, err) })
+    }()
+})
+```
+
+It ends when ctx does, with an error that wraps ctx's (context.DeadlineExceeded after a timeout). The time the user takes to answer counts. The other errors are [`ErrLocationDenied`](#variables), [`ErrLocationInsecure`](#variables), [`ErrLocationUnavailable`](#variables) and [`ErrUnsupported`](#variables); none of them has a position in its text.
+
+It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. Windows and macOS, and Linux under tela dev, have none yet and return [`ErrUnsupported`](#variables). Tests answer with telatest's App.SetLocation and App.FailLocation.
+
+**Example**
+
+Asked in answer to a click, with the reason beside the button.
+
+```go
+_ = tela.C(func() tela.Node {
+    status, setStatus := tela.UseState("")
+    find := func() {
+        setStatus.Set("Looking for you…")
+        go func() { // the user may take a while to answer
+            ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+            defer cancel()
+            here, err := desktop.CurrentLocation(ctx, desktop.ApproximateLocation)
+            switch {
+            case err == nil:
+                setStatus.Set(fmt.Sprintf("Shops within %.0f m", here.Accuracy))
+            case errors.Is(err, desktop.ErrLocationDenied):
+                setStatus.Set("Type your city instead")
+            default:
+                setStatus.Set("Your location is not known now")
+            }
+        }()
+    }
+    return Div(
+        P(Text("We use your location to sort the shops, and do not keep it.")),
+        Button(OnClick(find), Text("Near me")), Text(status))
+})
+```
+
+### type LocationAccuracy
+
+```go
+type LocationAccuracy uint8
+```
+
+LocationAccuracy is how exact a location an app asks for.
+
+```go
+const (
+    // ApproximateLocation is enough for the weather, a time zone or what is
+    // around: the system answers sooner and spends less battery. It is a wish,
+    // and the answer may still be exact: round what you keep or send.
+    ApproximateLocation LocationAccuracy = iota
+    // PreciseLocation is the best that the device has, to guide someone or
+    // record a route.
+    PreciseLocation
+)
+```
+
+### type LocationState
+
+```go
+type LocationState struct {
+    // Location is the last position, when Known. It stays when an Err follows.
+    Location Location
+    Known    bool
+    // Err is what went wrong since the last position, one of the errors of
+    // [CurrentLocation], or nil. After [ErrLocationUnavailable] positions may
+    // come again, which clears it. After the others none does, until on is
+    // false and true again.
+    Err error
+}
+```
+
+LocationState is what [`UseLocation`](#func-uselocation) knows. Before the first answer it is the zero value: the user is being asked, or the device looks for its position.
+
+#### func UseLocation
+
+```go
+func UseLocation(on bool, accuracy LocationAccuracy) LocationState
+```
+
+UseLocation follows where the device is while on is true: the component builds again with each new position. It stops when on is false and when the component unmounts.
+
+```go
+func Tracker() tela.Node {
+    on, setOn := tela.UseState(false)
+    here := desktop.UseLocation(on, desktop.PreciseLocation)
+    return Div(
+        P(Text("Your position draws the route, and stays on this device.")),
+        Button(OnClick(func() { setOn.Set(!on) }), Text("Record a route")),
+        If(here.Known, Route(here.Location)),
+        If(errors.Is(here.Err, desktop.ErrLocationDenied), Text("Allow the location in the settings to record.")),
+    )
+}
+```
+
+The first time on is true the system or the browser asks the user whether the app may know, as for [`CurrentLocation`](#func-currentlocation): start it with false and let an action turn it on. The battery pays for it as long as it is on. In a picture of the app (tela snapshot, a page that a server makes) nothing is asked.
 
 ### type MenuBar
 
