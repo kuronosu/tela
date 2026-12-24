@@ -64,6 +64,7 @@ func pixel(img *image.NRGBA, x, y int) [3]uint8 {
 
 func TestSnapshotPreview(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	for _, scale := range []string{"1", "2"} {
 		img, stdout, _ := snap(t, "--size", "300x160", "--scale", scale, "./testdata/preview")
 		golden.Image(t, "preview_x"+scale, img)
@@ -86,7 +87,7 @@ func TestSnapshotPreview(t *testing.T) {
 // form generated for a module whose tela predates the settled mount (ADR-059:
 // the commands work on any module that requires tela): it compiles against
 // the telatest functions of before and renders the same screen.
-func TestOlderTelaRendersWithTheFormOfBefore(t *testing.T) {
+func TestOlderTelaRendersWithTheFormOfBefore(t *testing.T) { // not parallel: it replaces runFeatures
 	skipShort(t)
 	settled, _, _ := snap(t, "--size", "300x160", "./testdata/preview")
 	var layout, aria bytes.Buffer
@@ -127,6 +128,7 @@ func TestOlderTelaRendersWithTheFormOfBefore(t *testing.T) {
 
 func TestSnapshotPreviews(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	// Without --preview, the first name in byte order: Alert (amber).
 	img, stdout, _ := snap(t, "--size", "240x120", "./testdata/previews")
 	if got := pixel(img, 2, 2); got != [3]uint8{0xfe, 0xf3, 0xc6} {
@@ -150,6 +152,7 @@ func TestSnapshotPreviews(t *testing.T) {
 
 func TestSnapshotUnknownPreview(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	msg := snapFails(t, "--preview", "Nope", "./testdata/previews")
 	for _, want := range []string{`unknown preview "Nope"`, "Alert, Counter"} {
 		if !strings.Contains(msg, want) {
@@ -220,6 +223,7 @@ func (b *box) find(key string) *box {
 
 func TestInspectLayout(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	stdout, stderr := inspectRun(t, 0, "--layout", "--size", "400x300", "./testdata/preview")
 	if stderr != "" {
 		t.Errorf("stderr %q, want none for a single screen", stderr)
@@ -260,6 +264,7 @@ func TestInspectLayout(t *testing.T) {
 // boxes are the grid's and the style summaries describe the grid.
 func TestInspectLayoutGrid(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	stdout, _ := inspectRun(t, 0, "--layout", "--size", "400x300", "./testdata/gridpreview")
 	var root box
 	if err := json.Unmarshal([]byte(stdout), &root); err != nil {
@@ -302,6 +307,7 @@ func TestInspectLayoutGrid(t *testing.T) {
 // is the committed aria snapshot of examples/counter, and the default mode.
 func TestInspectAria(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	stdout, stderr := inspectRun(t, 0, "--aria", "--size", "800x600", "../../examples/counter")
 	if stderr != "" {
 		t.Errorf("stderr %q", stderr)
@@ -328,6 +334,7 @@ func TestInspectAria(t *testing.T) {
 
 func TestInspectDark(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	light, _ := inspectRun(t, 0, "--layout", "--size", "400x300", "./testdata/preview")
 	dark, _ := inspectRun(t, 0, "--layout", "--size", "400x300", "--dark", "./testdata/preview")
 	if !strings.Contains(light, `"background": "#f1f5f9"`) || !strings.Contains(dark, `"background": "#0f172b"`) {
@@ -338,6 +345,7 @@ func TestInspectDark(t *testing.T) {
 
 func TestInspectPreviews(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	stdout, stderr := inspectRun(t, 0, "--layout", "--size", "300x200", "./testdata/previews")
 	if !strings.Contains(stdout, `"key": "box"`) || !strings.Contains(stderr, `preview "Alert"`) || !strings.Contains(stderr, "Counter") {
 		t.Errorf("default preview: stdout\n%s\nstderr %q", stdout, stderr)
@@ -382,6 +390,7 @@ func goldenText(t *testing.T, name, got string) {
 // by go test, which sees it.
 func TestSnapshotPreviewInTestFile(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	pkg, err := listPackage("go", "./testdata/testpreview")
 	if err != nil {
 		t.Fatal(err)
@@ -421,6 +430,7 @@ func TestWriteFileAtomic(t *testing.T) {
 // app as a test does instead of rendering one frame.
 func TestSettlesPassiveEffects(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	img, _, stderr := snap(t, "--size", "400x200", "./testdata/effectstate")
 	if stderr != "" {
 		t.Errorf("stderr %q", stderr)
@@ -453,6 +463,7 @@ func TestSettlesPassiveEffects(t *testing.T) {
 // screen that never stops asking for frames is rendered, with a note.
 func TestSettlesAnimations(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	img, _, stderr := snap(t, "--size", "400x200", "./testdata/effectanim")
 	if stderr != "" {
 		t.Errorf("stderr %q", stderr)

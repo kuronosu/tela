@@ -12,6 +12,7 @@ import (
 // there.
 func TestVerifyLanguage(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	var out, errOut bytes.Buffer
 	code := run([]string{"verify", "-json", "./testdata/checki18n"}, &out, &errOut)
 	var rep checkReport

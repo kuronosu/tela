@@ -16,6 +16,7 @@ import (
 // frame to frame and resting in the last.
 func TestSnapshotFilm(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	dir := t.TempDir()
 	sheetPath, apngPath := filepath.Join(dir, "sheet.png"), filepath.Join(dir, "motion.png")
 	var out, errOut bytes.Buffer
@@ -91,6 +92,7 @@ func TestSnapshotFilm(t *testing.T) {
 // interval of 1ms would make 10.
 func TestSnapshotFilmKeepsSubMillisecondValues(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	sheetPath := filepath.Join(t.TempDir(), "sheet.png")
 	var out, errOut bytes.Buffer
 	args := []string{"snapshot", "--film", "9ms", "--every", "1500us", "--size", "300x120", "-o", sheetPath, "./testdata/effectanim"}
@@ -109,6 +111,7 @@ func TestSnapshotFilmKeepsSubMillisecondValues(t *testing.T) {
 // that is not there is the error of the run.
 func TestSnapshotFilmAction(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	dir := t.TempDir()
 	sheetPath, apngPath := filepath.Join(dir, "sheet.png"), filepath.Join(dir, "motion.png")
 	var out, errOut bytes.Buffer

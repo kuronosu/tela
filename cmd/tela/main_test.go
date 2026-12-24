@@ -357,6 +357,7 @@ func readPNG(t *testing.T, path string) *image.NRGBA {
 
 func TestSnapshotSizeAndFractionalScale(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	outPath := filepath.Join(t.TempDir(), "o.png")
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"snapshot", "--size", "400x300", "--scale", "1.25", "-o", outPath, "../../examples/counter"}, &stdout, &stderr); code != 0 {

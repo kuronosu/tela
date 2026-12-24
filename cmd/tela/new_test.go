@@ -350,7 +350,12 @@ func TestNewHelp(t *testing.T) {
 func TestNewAppBuildsAndPasses(t *testing.T) {
 	skipShort(t)
 	for _, name := range templateNames {
-		t.Run(name, func(t *testing.T) { testNewApp(t, name) })
+		t.Run(name, func(t *testing.T) {
+			if name != "counter" { // which works in its folder
+				t.Parallel()
+			}
+			testNewApp(t, name)
+		})
 	}
 }
 

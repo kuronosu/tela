@@ -170,7 +170,7 @@ func TestOfflineServer(t *testing.T) {
 	dir := bundleModule(t, map[string]string{"served/app.go": servedApp["app.go"], "served/server.go": servedApp["server.go"]})
 	t.Chdir(dir)
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"build", "-web", "-offline", "-server", runtime.GOOS + "/" + runtime.GOARCH, "-o", "app", "./served"}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"build", "-web", "-offline", "-server", runtime.GOOS + "/" + runtime.GOARCH, "-o", serverName, "./served"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr.String())
 	}
 	l, err := listenWeb("")
@@ -180,7 +180,7 @@ func TestOfflineServer(t *testing.T) {
 	addr := l.Addr().String()
 	l.Close()
 	var out syncBuffer
-	cmd := exec.Command(filepath.Join(dir, "app"), "-addr", addr)
+	cmd := exec.Command(filepath.Join(dir, serverName), "-addr", addr)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)

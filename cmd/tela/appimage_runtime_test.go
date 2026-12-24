@@ -157,6 +157,7 @@ func aiVersions(t *testing.T, cache string) []string {
 
 func TestRuntime(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	if runtime.GOOS != "linux" || runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
 		t.Skip("runs the AppImage on this machine: linux/amd64 or linux/arm64 only")
 	}
@@ -448,6 +449,7 @@ func TestRuntime(t *testing.T) {
 // qemu-aarch64-static when that is installed.
 func TestRuntimeArm64(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	rt, err := appimage.BuildRuntime("go", "arm64", "test", os.Environ(), os.Stderr)
 	if err != nil {
 		t.Fatal(err)

@@ -31,6 +31,7 @@ func boxRect(t *testing.T, stdout, key string) (x, y, w, h int) {
 // seeds a context, and the package's App sets the window.
 func TestSeededPreviews(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	// Local state seeded through a field of the struct component.
 	out, _ := inspectRun(t, 0, "--preview", "1 Open", "./testdata/seeded")
 	if !strings.Contains(out, "tab=open user=guest") {
@@ -81,6 +82,7 @@ func TestSeededPreviews(t *testing.T) {
 // A preview that is a struct component, with no node around it.
 func TestPreviewComponent(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	out, _ := inspectRun(t, 0, "./testdata/component")
 	if stripSrc(out) != "- heading \"Card 3\" [level=1]\n" {
 		t.Errorf("inspect: %q", out)
@@ -95,6 +97,7 @@ func TestPreviewComponent(t *testing.T) {
 // tela.C(Preview), a component of its own (ADR-175).
 func TestPreviewWithHooks(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	out, _ := inspectRun(t, 0, "./testdata/previewhooks")
 	if stripSrc(out) != "- heading \"Hooks 7\" [level=1]\n" {
 		t.Errorf("inspect: %q", out)
@@ -108,6 +111,7 @@ func TestPreviewWithHooks(t *testing.T) {
 // A package with only an App: its Root is the screen.
 func TestAppOnly(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	img, stdout, _ := snap(t, "./testdata/apponly")
 	if b := img.Bounds(); b.Dx() != 200 || b.Dy() != 100 {
 		t.Errorf("image is %v, want the App's 200x100", b)
@@ -138,6 +142,7 @@ func TestAppOnly(t *testing.T) {
 // fields seed the state; an App without a Root is an error with the fix.
 func TestAppStructRootAndNilRoot(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	img, _, _ := snap(t, "./testdata/appstruct")
 	if b := img.Bounds(); b.Dx() != 160 || b.Dy() != 80 {
 		t.Errorf("image is %v, want the App's 160x80", b)
@@ -160,6 +165,7 @@ func TestAppStructRootAndNilRoot(t *testing.T) {
 // keeps only the output of the command.
 func TestDevMessagesForwarded(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	stdout, stderr := inspectRun(t, 0, "./testdata/devwarn")
 	if strings.Contains(stdout, "flex-colum") || strings.Contains(stdout, "key") {
 		t.Errorf("stdout has dev messages:\n%s", stdout)
@@ -183,6 +189,7 @@ func TestDevMessagesForwarded(t *testing.T) {
 // tela.App: the run ignores it, as v0.6.0 did, and a *tela.App applies.
 func TestAppOfAnotherType(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	img, _, stderr := snap(t, "./testdata/otherapp")
 	ref, _, _ := snap(t, "./testdata/component")
 	if img.Bounds() != ref.Bounds() {
@@ -207,6 +214,7 @@ func TestAppOfAnotherType(t *testing.T) {
 // of snapshot, inspect and mcp (ADR-244), before the standard set.
 func TestAppFontsReachTheRender(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	layout, _ := inspectRun(t, 0, "--layout", "./testdata/appfonts")
 	_, _, sansW, _ := boxRect(t, layout, "sans")
 	_, _, interW, _ := boxRect(t, layout, "inter")
@@ -228,6 +236,7 @@ func TestAppFontsReachTheRender(t *testing.T) {
 // them.
 func TestPreviewThemeAndScheme(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	red, blue, green, yellow := [3]uint8{0xff, 0, 0}, [3]uint8{0, 0, 0xff}, [3]uint8{0, 0xff, 0}, [3]uint8{0xff, 0xff, 0}
 	rose, emerald := [3]uint8{0xff, 0x20, 0x56}, [3]uint8{0x00, 0xbc, 0x7d}
 	layout, _ := inspectRun(t, 0, "--layout", "--preview", "1 App", "./testdata/previewtheme")
