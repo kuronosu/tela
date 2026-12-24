@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/godbus/dbus/v5/introspect"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -180,30 +179,39 @@ func (d *Desktop) exportInstance(conn *dbus.Conn, path dbus.ObjectPath) error {
 	}, path, ifaceApplication); err != nil {
 		return err
 	}
-	node := &introspect.Node{
-		Name: string(path),
-		Interfaces: []introspect.Interface{
-			introspect.IntrospectData,
-			{Name: ifaceInstance, Methods: []introspect.Method{{Name: "Launch", Args: []introspect.Arg{
-				{Name: "args", Type: "as", Direction: "in"},
-				{Name: "dir", Type: "s", Direction: "in"},
-				{Name: "token", Type: "s", Direction: "in"},
-			}}}},
-			{Name: ifaceApplication, Methods: []introspect.Method{
-				{Name: "Activate", Args: []introspect.Arg{{Name: "platform_data", Type: "a{sv}", Direction: "in"}}},
-				{Name: "Open", Args: []introspect.Arg{
-					{Name: "uris", Type: "as", Direction: "in"},
-					{Name: "platform_data", Type: "a{sv}", Direction: "in"},
-				}},
-				{Name: "ActivateAction", Args: []introspect.Arg{
-					{Name: "action_name", Type: "s", Direction: "in"},
-					{Name: "parameter", Type: "av", Direction: "in"},
-					{Name: "platform_data", Type: "a{sv}", Direction: "in"},
-				}},
-			}},
-		},
-	}
-	return conn.Export(introspect.NewIntrospectable(node), path, "org.freedesktop.DBus.Introspectable")
+	return exportIntrospection(conn, path, instanceIntrospection(path))
+}
+
+// instanceIntrospection returns the introspection data of the object at
+// path: what introspect.NewIntrospectable would write, without
+// encoding/xml's encoder.
+func instanceIntrospection(path dbus.ObjectPath) string {
+	return `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN"
+	 "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd"><node name="` + string(path) + `">` +
+		`<interface name="org.freedesktop.DBus.Introspectable">` +
+		`<method name="Introspect"><arg name="out" type="s" direction="out"></arg></method></interface>` +
+		`<interface name="` + ifaceInstance + `">` +
+		`<method name="Launch"><arg name="args" type="as" direction="in"></arg><arg name="dir" type="s" direction="in"></arg>` +
+		`<arg name="token" type="s" direction="in"></arg></method></interface>` +
+		`<interface name="` + ifaceApplication + `">` +
+		`<method name="Activate"><arg name="platform_data" type="a{sv}" direction="in"></arg></method>` +
+		`<method name="Open"><arg name="uris" type="as" direction="in"></arg>` +
+		`<arg name="platform_data" type="a{sv}" direction="in"></arg></method>` +
+		`<method name="ActivateAction"><arg name="action_name" type="s" direction="in"></arg>` +
+		`<arg name="parameter" type="av" direction="in"></arg><arg name="platform_data" type="a{sv}" direction="in"></arg></method></interface>` +
+		`<interface name="org.freedesktop.DBus.Peer"><method name="Ping"></method>` +
+		`<method name="GetMachineId"><arg name="machine_uuid" type="s" direction="out"></arg></method></interface></node>`
+}
+
+// exportIntrospection answers org.freedesktop.DBus.Introspectable at path
+// with xml. Every object is exported with ExportMethodTable and never with
+// conn.Export, which finds methods by reflection: the linker then keeps every
+// exported method of the program, 5.5 MB in each app that imports package
+// desktop (TestNoReflectMethod of examples/kit).
+func exportIntrospection(conn *dbus.Conn, path dbus.ObjectPath, xml string) error {
+	return conn.ExportMethodTable(map[string]any{
+		"Introspect": func() (string, *dbus.Error) { return xml, nil },
+	}, path, "org.freedesktop.DBus.Introspectable")
 }
 
 // platformDataToken returns the activation token of an

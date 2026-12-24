@@ -447,17 +447,12 @@ func (m *mediaPlayer) export() error {
 			},
 		},
 	}
-	// Not conn.Export, which finds methods by reflection: the linker then
-	// keeps every exported method of the program, 6 MB of hello.
-	tables["org.freedesktop.DBus.Introspectable"] = map[string]any{
-		"Introspect": func() (string, *dbus.Error) { return mprisIntrospection, nil },
-	}
 	for _, iface := range slices.Sorted(maps.Keys(tables)) {
 		if err := m.conn.ExportMethodTable(tables[iface], mprisPath, iface); err != nil {
 			return err
 		}
 	}
-	return nil
+	return exportIntrospection(m.conn, mprisPath, mprisIntrospection)
 }
 
 const mprisIntrospection = `<!DOCTYPE node PUBLIC "-//freedesktop//DTD D-BUS Object Introspection 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/introspect.dtd">

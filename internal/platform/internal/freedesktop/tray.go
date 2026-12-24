@@ -8,7 +8,6 @@ import (
 	"sync"
 
 	"github.com/godbus/dbus/v5"
-	"github.com/godbus/dbus/v5/introspect"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -336,7 +335,7 @@ func (t *tray) export() error {
 		if err := exportProperties(t.conn, e.path, e.iface, e.props); err != nil {
 			return err
 		}
-		if err := t.conn.Export(introspect.Introspectable(e.intros), e.path, "org.freedesktop.DBus.Introspectable"); err != nil {
+		if err := exportIntrospection(t.conn, e.path, e.intros); err != nil {
 			return err
 		}
 	}

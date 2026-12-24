@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/godbus/dbus/v5/introspect"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -50,6 +51,38 @@ func TestInstanceBusName(t *testing.T) {
 		if validBusName(s) {
 			t.Errorf("validBusName(%q) = true", s)
 		}
+	}
+}
+
+// The introspection data is written by hand; godbus' own encoder says the
+// same.
+func TestInstanceIntrospection(t *testing.T) {
+	const path = "/dev/telaui/Notes"
+	want := string(introspect.NewIntrospectable(&introspect.Node{
+		Name: path,
+		Interfaces: []introspect.Interface{
+			introspect.IntrospectData,
+			{Name: ifaceInstance, Methods: []introspect.Method{{Name: "Launch", Args: []introspect.Arg{
+				{Name: "args", Type: "as", Direction: "in"},
+				{Name: "dir", Type: "s", Direction: "in"},
+				{Name: "token", Type: "s", Direction: "in"},
+			}}}},
+			{Name: ifaceApplication, Methods: []introspect.Method{
+				{Name: "Activate", Args: []introspect.Arg{{Name: "platform_data", Type: "a{sv}", Direction: "in"}}},
+				{Name: "Open", Args: []introspect.Arg{
+					{Name: "uris", Type: "as", Direction: "in"},
+					{Name: "platform_data", Type: "a{sv}", Direction: "in"},
+				}},
+				{Name: "ActivateAction", Args: []introspect.Arg{
+					{Name: "action_name", Type: "s", Direction: "in"},
+					{Name: "parameter", Type: "av", Direction: "in"},
+					{Name: "platform_data", Type: "a{sv}", Direction: "in"},
+				}},
+			}},
+		},
+	}))
+	if got := instanceIntrospection(path); got != want {
+		t.Errorf("instanceIntrospection = %q\nwant %q", got, want)
 	}
 }
 
@@ -103,7 +136,7 @@ func TestClaimInstance(t *testing.T) {
 		t.Error("ActivateAction succeeded; the app has no actions")
 	}
 	var xml string
-	if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil || !strings.Contains(xml, ifaceInstance) {
+	if err := obj.Call("org.freedesktop.DBus.Introspectable.Introspect", 0).Store(&xml); err != nil || xml != instanceIntrospection(busNamePath(id)) {
 		t.Errorf("Introspect = %q, %v", xml, err)
 	}
 
