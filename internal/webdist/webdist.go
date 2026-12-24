@@ -53,7 +53,7 @@ type Site struct {
 	// for Served.
 	PageFonts *webshell.Fonts
 	// NoFiles leaves out the file system that Go's os package calls
-	// (files.js, 3 KB compressed), for a program that uses no files.
+	// (files.js, 4 KB compressed), for a program that uses no files.
 	NoFiles bool
 	// Offline writes a service worker (WorkerName) that keeps the site's
 	// files, so that it opens without a network (ADR-365). NoOffline writes
@@ -240,7 +240,7 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		}
 		exec = slices.Concat(stripJS([]byte(gpuJS)), []byte("\n"), stripJS(s.WasmExec))
 		if !s.NoFiles {
-			loader = slices.Concat(stripJS(filesJS), []byte("\n"), loader)
+			loader = slices.Concat(tightJS(filesJS), []byte("\n"), loader)
 		}
 	}
 	if p.Name == "" && ahead != nil && strings.Contains(ahead.Head, `<base href="/">`) {
@@ -399,4 +399,14 @@ var (
 func stripJS(src []byte) []byte {
 	notice := jsNotice.Find(src)
 	return slices.Concat(notice, bytes.TrimSpace(jsNoise.ReplaceAll(src[len(notice):], nil)))
+}
+
+// jsSpaces is a string, which stays, or punctuation with the spaces beside it.
+var jsSpaces = regexp.MustCompile("('[^'\n]*'|\"[^\"\n]*\"|`[^`]*`)| ?([=(){}\\[\\],;:!?|&<>*]+) ?")
+
+// tightJS is stripJS without the spaces beside punctuation too. It is for a
+// script of Tela's that is written for it: comments on lines of their own, and
+// no quotes or such spaces in a regular expression.
+func tightJS(src []byte) []byte {
+	return jsSpaces.ReplaceAll(stripJS(src), []byte("$1$2"))
 }

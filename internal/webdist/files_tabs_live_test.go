@@ -1,0 +1,173 @@
+package webdist
+
+import (
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela/internal/testutil/chromium"
+)
+
+// tabsPage is a page with the files of an app and no program: the calls are
+// the ones Go's os package makes, each ended when it returns.
+const tabsPage = `<!doctype html><script>
+window.fs = {}, window.path = {}, window.process = {}
+</script><script src="files.js"></script><script>
+const call = (k, ...a) => { let r; fs[k](...a, (e, v) => r = e ? e.code : v); return r }
+const open = (p, flags) => call("open", p, flags, 0o600)
+const put = (f, s) => { const b = typeof s == "string" ? new TextEncoder().encode(s) : s; return call("write", f, b, 0, b.length, null) }
+const get = (f, at = 0) => { const b = new Uint8Array(99), n = call("read", f, b, 0, 99, at); return typeof n == "string" ? n : new TextDecoder().decode(b.slice(0, n)) }
+const write = (p, s) => { const f = open(p, 577); put(f, s); call("close", f) }
+const read = p => { const f = open(p, 0); if (typeof f == "string") return f; const s = get(f); call("close", f); return s }
+const size = p => { const s = call("stat", p); return typeof s == "string" ? s : s.size }
+telaFiles.open().then(() => window.up = 1)
+</script>`
+
+func tabsSite(t *testing.T) string {
+	t.Helper()
+	live(t)
+	return chromium.Serve(t, map[string][]byte{"files.js": tightJS(filesJS)}, []byte(tabsPage))
+}
+
+func openTab(t *testing.T, p *chromium.Page, url string) filesPage {
+	t.Helper()
+	p.Open(url)
+	p.Wait("window.up", 5*time.Second)
+	return filesPage{p, t}
+}
+
+// TestLiveFilesKilled ends a page right after it wrote, from its next turn on,
+// in ways that tell it nothing or little: what it wrote is there.
+func TestLiveFilesKilled(t *testing.T) {
+	url := tabsSite(t)
+	p := chromium.Launch(t, chromium.Options{})
+	for _, tc := range []struct {
+		name string
+		end  func(tab filesPage)
+	}{
+		{"killed", func(tab filesPage) { tab.Crash() }},
+		{"closed", func(tab filesPage) { tab.Call("Page.close", nil, nil) }},
+		{"reloaded", func(tab filesPage) { tab.Eval("location.reload()", nil) }},
+	} {
+		tab := openTab(t, p.NewTab(), url)
+		tab.Eval(`write("/home/web/gone", "1"); write("/home/web/old", "1"); 0`, nil)
+		time.Sleep(200 * time.Millisecond)
+		tab.Eval(`for (const n of [10, 60000, 60001]) write("/home/web/" + n, new Uint8Array(n).fill(65))
+			call("unlink", "/home/web/gone"); call("rename", "/home/web/old", "/home/web/new")
+			const log = open("/home/web/log", 1 | 64 | 1024); put(log, "1"); 0`, nil)
+		tab.Eval(`put(log, "2"); 0`, nil) // while the first is on its way
+		tab.Eval(`write("/home/web/3000000", new Uint8Array(3e6)); 0`, nil)
+		tc.end(tab)
+		tab = openTab(t, p.NewTab(), url)
+		var got string
+		tab.Eval(`[10, 60000, 60001, 3e6].map(n => size("/home/web/" + n)).concat(["gone", "old", "new", "log"].map(s => read("/home/web/" + s))).join()`, &got)
+		if want := "10,60000,60001,3000000,ENOENT,ENOENT,1,12"; got != want {
+			t.Errorf("%s: the files are %s, want %s", tc.name, got, want)
+		}
+		tab.Eval(`for (const s of call("readdir", "/home/web")) call("unlink", "/home/web/" + s); 0`, nil)
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// TestLiveFilesTabs changes files in two tabs of one app.
+func TestLiveFilesTabs(t *testing.T) {
+	url := tabsSite(t)
+	p := chromium.Launch(t, chromium.Options{})
+	a, b := openTab(t, p, url), openTab(t, p.NewTab(), url)
+	both := func(js, want string) {
+		t.Helper()
+		a.expect(js, want)
+		b.expect(js, want)
+		c := openTab(t, p.NewTab(), url) // what the database has
+		c.expect(js, want)
+		c.Call("Page.close", nil, nil)
+	}
+
+	// Each writes its own, and neither takes the other's back.
+	a.Eval(`write("/home/web/one", "a1"); write("/home/web/two", "a1"); call("mkdir", "/home/web/dir", 0o700); write("/home/web/dir/in", "a1"); 0`, nil)
+	b.expect(`read("/home/web/dir/in")`, "a1")
+	b.Eval(`const f = open("/home/web/one", 2), gone = open("/home/web/two", 2); 0`, nil)
+	a.Eval(`write("/home/web/one", "a2 and more"); 0`, nil)
+	b.Eval(`write("/home/web/three", "b1"); 0`, nil)
+	both(`["one", "two", "three"].map(s => read("/home/web/" + s)).join()`, "a2 and more,a1,b1")
+
+	// The files b has open go on: one with what a wrote, one a removed as it was.
+	a.Eval(`call("unlink", "/home/web/two"); call("rename", "/home/web/dir", "/home/web/moved"); 0`, nil)
+	both(`["two", "dir/in", "dir", "moved/in"].map(s => read("/home/web/" + s)).join()`, "ENOENT,ENOENT,ENOENT,a1")
+	b.expect(`[get(f), get(gone)].join()`, "a2 and more,a1")
+	b.Eval(`put(gone, "b2"); put(f, "b2"); 0`, nil)
+	both(`["one", "two"].map(s => read("/home/web/" + s)).join()`, "b2 and more,ENOENT")
+
+	// A file in the place of a folder, and a smaller one of a large one.
+	a.Eval(`call("unlink", "/home/web/moved/in"); call("rmdir", "/home/web/moved"); write("/home/web/moved", "file")
+		write("/home/web/large", new Uint8Array(200000)); write("/home/web/small", "small"); 0`, nil)
+	both(`read("/home/web/moved") + size("/home/web/large")`, "file200000")
+	b.Eval(`call("rename", "/home/web/small", "/home/web/large"); 0`, nil)
+	both(`read("/home/web/large")`, "small")
+
+	// A folder one removes while the other puts a file in it stays.
+	a.Eval(`call("mkdir", "/home/web/busy", 0o700); 0`, nil)
+	b.expect(`call("readdir", "/home/web/busy").length`, "0")
+	b.Eval(`write("/home/web/busy/new", "b"); 0`, nil)
+	a.Eval(`call("rmdir", "/home/web/busy"); 0`, nil)
+	both(`read("/home/web/busy/new")`, "b")
+
+	// The second of two writes of a large file waits, 2 s here: what the other
+	// tab writes meanwhile is later than it. (Not so when the database takes
+	// longer than that for the first: the second goes before the news comes.)
+	b.Eval(`var began = Date.now(); write("/home/web/race", new Uint8Array(2e7)); 0`, nil)
+	b.Eval(`write("/home/web/race", new Uint8Array(2e7).fill(65)); 0`, nil)
+	a.Eval(`write("/home/web/race", "late"); 0`, nil)
+	b.Wait(`read("/home/web/race") == "late" || Date.now() - began > 2500`, 10*time.Second)
+	var took float64
+	b.Eval(`Date.now() - began`, &took)
+	t.Logf("the other tab had the later write after %.0f ms", took)
+	time.Sleep(2500 * time.Millisecond)
+	both(`read("/home/web/race")`, "late")
+
+	// Both write all the time: at the end all agree.
+	const storm = `(async () => { for (let i = 0; i < 300; i++) {
+		write("/home/web/s" + i % 7, NAME + i); if (i % 5 == 0) call("unlink", "/home/web/s" + i % 3)
+		write("/home/web/" + NAME + i % 9, NAME + i)
+		await new Promise(ok => setTimeout(ok, i % 4)) } })()`
+	a.Eval(`var NAME = "a", storm = `+storm+`; 0`, nil)
+	b.Eval(`var NAME = "b"; `+storm, nil)
+	a.Eval(`storm`, nil)
+	time.Sleep(300 * time.Millisecond)
+	const all = `call("readdir", "/home/web").sort().map(s => s + "=" + read("/home/web/" + s)).join()`
+	var want string
+	a.Eval(all, &want)
+	both(all, want)
+	both(`[0,1,2,3,4,5,6,7,8].map(i => read("/home/web/a" + i) + read("/home/web/b" + i)).join()`,
+		"a297b297,a298b298,a299b299,a291b291,a292b292,a293b293,a294b294,a295b295,a296b296")
+
+	for _, x := range []filesPage{a, b} {
+		if es := x.Errors(); len(es) > 0 {
+			t.Errorf("a page threw %q", es)
+		}
+	}
+}
+
+// TestLiveFilesMissedNews has a tab that heard nothing of the other's changes,
+// as one the browser had put away: it has them when the user comes back.
+func TestLiveFilesMissedNews(t *testing.T) {
+	url := tabsSite(t)
+	p := chromium.Launch(t, chromium.Options{})
+	a := openTab(t, p, url)
+	a.Eval(`write("/home/web/removed", "1"); write("/home/web/changed", "1"); write("/home/web/same", "1"); 0`, nil)
+	b := openTab(t, p.NewTab(), url)
+	b.expect(`read("/home/web/same")`, "1")
+	a.Eval(`BroadcastChannel.prototype.postMessage = () => {}
+		write("/home/web/changed", "2"); write("/home/web/new", "2"); call("unlink", "/home/web/removed"); 0`, nil)
+	time.Sleep(300 * time.Millisecond)
+	const all = `["removed", "changed", "same", "new", "mine"].map(s => read("/home/web/" + s)).join()`
+	b.Eval(`write("/home/web/mine", "b"); write("/home/web/x", "b"); 0`, nil)
+	time.Sleep(200 * time.Millisecond)
+	b.Eval(`call("rename", "/home/web/x", "/tmp/x"); 0`, nil) // where no file is kept
+	b.expect(all, "1,1,1,ENOENT,b")
+	b.Eval(`dispatchEvent(new Event("focus")); 0`, nil)
+	b.expect(all, "ENOENT,2,1,2,b")
+	b.expect(`read("/tmp/x")`, "b")
+	a.expect(all, "ENOENT,2,1,2,b")
+	c := openTab(t, p.NewTab(), url)
+	c.expect(all, "ENOENT,2,1,2,b")
+}

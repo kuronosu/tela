@@ -1,8 +1,13 @@
 // The files of a Tela app in a page (ADR-353): Node's fs, which Go's os
 // package calls, over a tree in memory that IndexedDB keeps. It is loaded
-// before the program starts, and written a moment after each change. Every
-// call answers before it returns: the program may read a file inside a
-// handler of the browser's, which cannot wait.
+// before the program starts, and each change is sent to the database as soon
+// as the program gives the browser its turn back. Every call answers before
+// it returns: the program may read a file inside a handler of the browser's,
+// which cannot wait.
+//
+// The app's tabs share the database, each with a tree of its own: a tab writes
+// only the files it changed and tells the others, which read them. The last
+// to write a file has it, whole.
 //
 // telaFiles.open() loads the tree kept for the app's folder of the site and
 // says when the program may start. mount, save and send are for the dialogs
@@ -43,120 +48,179 @@ window.telaFiles = (() => {
 		}, root));
 		dir.c.set(name, n);
 	};
-	const inside = (dir) => dir.ro && fail('EROFS');
+	// own is at for a change there, and drop takes the name out.
+	const own = (p) => {
+		const a = at(p);
+		return a[0].ro ? fail('EROFS') : a;
+	};
+	const drop = (p) => {
+		const [dir, name] = own(p);
+		dir.c.delete(name);
+	};
+
+	// The database has a node at its path, and what is in a file in pieces, at
+	// its path and where they start. Chromium takes a larger value from the
+	// page after the page asked to keep it: too late for one that ends.
+	const PIECE = 60000;
+	const pieces = (p) => IDBKeyRange.bound([p], [p, []]);
 
 	// What changed, for the database, the other tabs and the watchers. The
-	// folders of /tmp and /files end with the page. dirty is what the database
-	// lacks, from before it answered too, and none of it is read from there.
-	let db, tabs, timer, wait = 100, leaving;
-	let room = Infinity; // the bytes the browser still gives
-	const dirty = new Set(), watchers = new Set();
+	// folders of /tmp and /files end with the page. dirty has what the database
+	// lacks, from before it answered too, with the time of the change, and
+	// sending what is on its way: none of it is read from there, unless another
+	// tab wrote it later.
+	let db, tabs, timer, leaving, strict, busy = 0, stamp = 0;
+	// The bytes the browser still gives.
+	let room = Infinity;
+	const dirty = new Map(), sending = new Map(), watchers = new Set();
 	let changes = [];
 	const tell = (p) => {
 		if (watchers.size && changes.push(p) == 1) queueMicrotask(() => {
 			for (const c of changes.splice(0)) watchers.forEach((f) => f(c));
 		});
 	};
-	const later = () => {
-		if (leaving) queueMicrotask(flush);
-		else timer ||= setTimeout(flush, wait);
-	};
+	// The time of a change is the version of the file: none is given twice, by
+	// this tab or another.
+	const tab = Math.random();
+	const kept = (p) => !/^\/(tmp|files)\b/.test(p);
 	const changed = (p, n) => {
 		tell(p);
-		if (!/^\/(tmp|files)\b/.test(p)) {
-			dirty.add(p);
-			if (db) later();
+		if (kept(p)) {
+			dirty.set(p, stamp = Math.max(Date.now() + tab, stamp + .001));
+			queueMicrotask(flush);
 		}
 		n?.c?.forEach((x, s) => changed(p + '/' + s, x));
 	};
-	const ask = () => navigator.storage?.estimate?.().then((e) => room = e.quota - e.usage, () => {});
+	// peek is look for a path that may be in what is a file now.
+	const peek = (p) => {
+		try {
+			return look(p);
+		} catch {}
+	};
+	// flush sends what changed. A file is written whole, so a large one that
+	// changes all the time waits for its turn (10 MB a second), and all of
+	// them for a slow database; not when the page may be ending or the program
+	// asked for the disk (strict).
 	const flush = () => {
-		clearTimeout(timer);
-		timer = 0;
-		if (!db || !dirty.size) return;
-		const paths = [...dirty];
-		dirty.clear();
-		let bytes = 0;
-		const lost = (e) => {
+		const at = Date.now(), now = leaving || strict;
+		const paths = new Map([...dirty].filter(([p]) => now || !(peek(p)?.next > at)));
+		if (paths.size < dirty.size) timer ||= setTimeout(() => flush(timer = 0), 99);
+		if (!db || !paths.size || busy > 3 && !now) return;
+		const all = db.transaction('f', 'readwrite', { durability: strict || 'default' }).objectStore('f'), tx = all.transaction;
+		strict = 0;
+		busy++;
+		const end = (lost) => {
+			busy--;
+			paths.forEach((v, p) => {
+				if (sending.get(p) != v) return;
+				sending.delete(p);
+				if (lost && !dirty.has(p)) dirty.set(p, v);
+			});
+		};
+		tx.oncomplete = () => {
+			end();
+			tabs?.postMessage(paths);
+			navigator.storage?.estimate?.().then((e) => room = e.quota - e.usage, () => {});
+			flush();
+		};
+		tx.onabort = () => {
 			// Full, most likely: the next write that needs room says so.
-			console.error('tela: the files were not kept:', e);
-			paths.forEach((p) => dirty.add(p));
+			end(1);
+			console.error('tela: the files were not kept:', tx.error);
 			room = 0;
 		};
 		try {
-			const tx = db.transaction('f', 'readwrite'), all = tx.objectStore('f');
-			for (const p of paths) {
-				let n;
-				try {
-					n = look(p);
-				} catch {} // in what is a file now
-				if (n) all.put({ m: n.m, t: n.t, d: n.d?.slice(0, n.n) }, p);
-				else all.delete(p);
-				bytes += n?.n || 0;
-			}
-			tx.oncomplete = () => {
-				tabs?.postMessage(paths);
-				ask();
-			};
-			tx.onabort = () => lost(tx.error);
+			paths.forEach((v, p) => {
+				const n = peek(p);
+				dirty.delete(p);
+				sending.set(p, v);
+				all.delete(pieces(p));
+				if (!n) return all.delete(p);
+				n.next = at + n.n / 1e4;
+				all.put({ m: n.m, t: n.t, n: n.n, v: n.v = v }, p);
+				for (let i = 0; i < n.n; i += PIECE) all.put(n.d.slice(i, Math.min(n.n, i + PIECE)), [p, i]);
+			});
 			tx.commit?.();
-		} catch (e) {
-			lost(e);
+		} catch {
+			tx.abort();
 		}
-		wait = Math.max(100, bytes / 1e4); // a large file is not written at each line
 	};
-	const load = (p, r) => {
-		const n = Object.assign(look(p) || node(r.m), { m: r.m, t: r.t });
-		if (r.d) Object.assign(n, { d: r.d, n: r.d.length });
-		put(p, n);
-	};
-	// Another tab wrote these: what the database has is the truth, but for
-	// what this tab has yet to write, which will be.
-	const news = ({ data }) => {
-		const all = db.transaction('f').objectStore('f');
-		for (const p of data) all.get(p).onsuccess = (e) => {
-			if (dirty.has(p)) return;
-			if (e.target.result) load(p, e.target.result);
-			else if (look(p)) {
-				const [dir, name] = at(p);
-				dir.c.delete(name);
+	// pull reads what the database has and this tab does not: the paths another
+	// tab says it changed, and when, or whatever differs. A file keeps its
+	// node, and with it the descriptors the program has open.
+	const pull = (paths, done) => {
+		const all = db.transaction('f').objectStore('f'), got = [];
+		const get = (v, p) => all.get(p).onsuccess = (e) => {
+			const r = e.target.result, f = [p, r];
+			if (peek(p)?.v == r?.v) return;
+			got.push(f);
+			all.getAll(pieces(p)).onsuccess = (e) => f[2] = e.target.result;
+		};
+		const walk = (n, p) => n.c?.forEach((x, s) => {
+			walk(x, s = p + '/' + s);
+			if (x.v && kept(s)) get(0, s);
+		});
+		if (paths) paths.forEach(get);
+		else {
+			walk(root, '');
+			all.getAllKeys(IDBKeyRange.upperBound('0')).onsuccess = (e) => e.target.result.forEach((p) => peek(p)?.v || get(0, p));
+		}
+		const take = ([p, r, parts]) => {
+			// The last one to write a file has it: this tab, if it did after.
+			if (sending.has(p) || dirty.get(p) > (r?.v || paths?.get(p) || 0)) return;
+			dirty.delete(p);
+			try {
+				let n = look(p);
+				if (n?.c?.size && !(r?.m & DIR)) fail();
+				if (r) {
+					if (!n || !n.c == !!(r.m & DIR)) n = node(r.m);
+					Object.assign(n, r, { d: new Uint8Array(r.n) });
+					parts.forEach((d, i) => n.d.set(d, i * PIECE));
+					put(p, n);
+				} else if (n) drop(p);
+			} catch {
+				// This tab has something in the folder that went, or a file
+				// where the other has a folder: that stays, and is written.
+				changed(p);
 			}
 			tell(p);
+		};
+		all.transaction.oncomplete = () => {
+			// What went goes first, a folder after what is in it.
+			got.sort(([a], [b]) => a < b ? 1 : -1).forEach((f) => f[1] || take(f));
+			got.reverse().forEach((f) => f[1] && take(f));
+			done?.();
 		};
 	};
 	let ready;
 	const open = () => ready = new Promise((ok) => {
-		const name = 'tela:' + new URL('.', document.baseURI).pathname;
-		if (window.BroadcastChannel) (tabs = new BroadcastChannel(name)).onmessage = (e) => ready.then(() => db && news(e));
-		const q = indexedDB.open(name, 1);
+		const name = 'files:' + new URL('.', document.baseURI);
+		if (window.BroadcastChannel) (tabs = new BroadcastChannel(name)).onmessage = (e) => ready.then(() => db && pull(e.data));
+		const q = indexedDB.open(name);
 		q.onupgradeneeded = () => q.result.createObjectStore('f');
 		q.onerror = ok;
 		q.onsuccess = () => {
-			const all = q.result.transaction('f').objectStore('f'), keys = all.getAllKeys(), vals = all.getAll();
-			vals.onerror = ok;
-			vals.onsuccess = () => {
-				keys.result.forEach((p, i) => {
-					if (dirty.has(p)) return;
-					try {
-						load(p, vals.result[i]);
-						tell(p); // the program may have started without it
-					} catch {
-						dirty.add(p); // in what is a file since: it goes
-					}
-				});
-				db = q.result;
-				ask();
-				ok();
-				if (dirty.size) later();
-			};
+			db = q.result;
+			// The program may have started without them, and written its own.
+			pull(0, ok);
+			flush();
 		};
 		// A browser that does not answer: the program starts without its files,
 		// and has them, and keeps its own, if it ever does.
 		setTimeout(ok, 3000);
-	}).catch(() => {}); // no storage here
-	addEventListener('pagehide', () => { leaving = 1; flush(); });
-	addEventListener('pageshow', () => leaving = 0);
-	document.addEventListener('visibilitychange', () => { (leaving = document.hidden) && flush(); });
+	// No storage here.
+	}).catch(() => {});
+	// A page that was put away heard nothing, and one that was killed said
+	// nothing: the files are compared when the user comes back to this one.
+	const show = (e) => {
+		leaving = document.hidden || e.type == 'pagehide';
+		if (!leaving) return db && pull();
+		// The browser may drop what is on its way with the page, but not what
+		// the page sends as it goes.
+		sending.forEach((v, p) => dirty.has(p) || dirty.set(p, v));
+		flush();
+	};
+	for (const e of ['pagehide', 'pageshow', 'focus', 'visibilitychange']) addEventListener(e, show);
 
 	// slice reads a part of a Blob now, which only this old request does.
 	const slice = (b, from, to) => {
@@ -166,7 +230,8 @@ window.telaFiles = (() => {
 			r.overrideMimeType('text/plain; charset=x-user-defined');
 			r.send();
 		} catch {
-			fail('EIO'); // the file changed or is gone
+			// The file changed or is gone.
+			fail('EIO');
 		} finally {
 			URL.revokeObjectURL(url);
 		}
@@ -181,7 +246,7 @@ window.telaFiles = (() => {
 		}
 		if (to > n.n) {
 			if (to - n.n > room) {
-				later();
+				flush();
 				fail('ENOSPC');
 			}
 			room -= to - n.n;
@@ -246,26 +311,32 @@ window.telaFiles = (() => {
 		dev: 1, ino: n.i, mode: n.m, nlink: 1, uid: 0, gid: 0, rdev: 0, size: n.n, blksize: 4096, blocks: Math.ceil(n.n / 512),
 		atimeMs: n.t, mtimeMs: n.t, ctimeMs: n.t, isDirectory: () => !!n.c,
 	});
+	const make = (p, m) => {
+		const [dir, name, q] = own(p), n = node(m);
+		dir.c.set(name, n);
+		changed(q);
+		return n;
+	};
+	const wrote = (f) => {
+		f.new = 1;
+		if (peek(f.p) == f.n) changed(f.p);
+	};
 	const calls = {
 		open(p, flags, mode) {
 			let n = look(p);
 			if (n && flags & 128) fail('EEXIST');
 			if (!n) {
 				if (!(flags & 64)) fail('ENOENT');
-				const [dir, name, q] = at(p);
-				inside(dir);
-				dir.c.set(name, n = node(FILE | mode & 0o777));
-				changed(q);
+				n = make(p, FILE | mode & 0o777);
 			}
 			const w = flags & 3;
 			if (n.c ? w : flags & 65536) fail(w ? 'EISDIR' : 'ENOTDIR');
-			if (w) inside(at(p)[0]);
+			if (w) own(p);
 			const f = { n, w, p: full(p), at: 0, end: flags & 1024 };
 			if (w && flags & 512 && n.n) {
 				n.b = 0;
 				size(n, 0);
-				changed(f.p);
-				f.new = 1;
+				wrote(f);
 			}
 			fds.set(++last, f);
 			return last;
@@ -276,7 +347,8 @@ window.telaFiles = (() => {
 			if (f.new) written(f.p);
 		},
 		read(i, buf, off, len, pos) {
-			if (!i) return 0; // no standard input
+			// No standard input.
+			if (!i) return 0;
 			const f = fd(i), n = f.n, from = pos ?? f.at;
 			if (n.c) fail('EISDIR');
 			if (f.w == 1) fail('EBADF');
@@ -300,18 +372,20 @@ window.telaFiles = (() => {
 			size(n, Math.max(n.n, to + len));
 			n.d.set(buf.subarray(off, off + len), to);
 			if (pos == null) f.at = to + len;
-			f.new = 1;
-			if (look(f.p) == n) changed(f.p);
+			wrote(f);
 			return len;
 		},
 		fstat: (i) => stat(i > 2 ? fd(i).n : { m: 0o20600, i: 0, n: 0, t: 0 }),
 		stat: (p) => stat(find(p)),
-		fsync: flush,
+		// What comes in the same turn, such as the rename that puts a new file in
+		// the place of the old, goes in the same transaction: both or none.
+		fsync() {
+			strict = 'strict';
+		},
 		ftruncate(i, to) {
 			const f = fd(i);
 			size(f.n, to);
-			f.new = 1;
-			if (look(f.p) == f.n) changed(f.p);
+			wrote(f);
 		},
 		truncate(p, to) {
 			size(find(p), to);
@@ -320,31 +394,23 @@ window.telaFiles = (() => {
 		},
 		mkdir(p, mode) {
 			if (look(p)) fail('EEXIST');
-			const [dir, name, q] = at(p);
-			inside(dir);
-			dir.c.set(name, node(DIR | mode & 0o777));
-			changed(q);
+			make(p, DIR | mode & 0o777);
 		},
 		readdir: (p) => [...(find(p).c || fail('ENOTDIR')).keys()],
 		unlink(p) {
-			const [dir, name, q] = at(p);
-			inside(dir);
 			if (find(p).c) fail('EISDIR');
-			dir.c.delete(name);
-			changed(q);
+			drop(p);
+			changed(full(p));
 		},
 		rmdir(p) {
-			const [dir, name, q] = at(p), n = find(p);
-			inside(dir);
+			const n = find(p);
 			if (!n.c) fail('ENOTDIR');
 			if (n.c.size) fail('ENOTEMPTY');
-			dir.c.delete(name);
-			changed(q);
+			drop(p);
+			changed(full(p));
 		},
 		rename(a, b) {
-			const n = find(a), old = look(b), [from, x, p] = at(a), [to, y, q] = at(b);
-			inside(from);
-			inside(to);
+			const n = find(a), old = look(b), [from, x, p] = own(a), [to, y, q] = own(b);
 			if (p == q) return;
 			if (n.c && (q + '/').startsWith(p + '/')) fail('EINVAL');
 			if (old) {
@@ -352,7 +418,8 @@ window.telaFiles = (() => {
 				if (n.c && !old.c) fail('ENOTDIR');
 				if (old.c?.size) fail('ENOTEMPTY');
 			}
-			changed(p, n); // the old paths
+			// The old paths.
+			changed(p, n);
 			from.c.delete(x);
 			to.c.set(y, n);
 			changed(q, n);

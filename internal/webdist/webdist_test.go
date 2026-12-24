@@ -83,7 +83,7 @@ func TestPage(t *testing.T) {
 // under 4: every visit pays for them before the program.
 func TestLoaderSize(t *testing.T) {
 	loader := len(Gzip(stripJS([]byte(loaderJS))))
-	files := len(Gzip(stripJS(filesJS)))
+	files := len(Gzip(tightJS(filesJS)))
 	b, err := Site{Title: "App", NoFiles: true}.Page(Program{Name: "app.0123456789ab.wasm", Size: 20e6, Copies: []string{".br", ".gz"}})
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +113,10 @@ func TestStripJS(t *testing.T) {
 	const notice = "// Copyright 2018 A\n// A license.\n"
 	if got := string(stripJS([]byte(notice + "\n// about\nx()\n"))); got != notice+"x()" {
 		t.Errorf("with a notice: %q", got)
+	}
+	const tight = "// about\nconst f = (a, b) => {\n\tif (a in b) return 'x: ' + a - -1;\n\tlet c = [`; ${a} `], d = \" = \";\n};\n"
+	if got, want := string(tightJS([]byte(tight))), "const f=(a,b)=>{\nif(a in b)return 'x: ' + a - -1;\nlet c=[`; ${a} `],d=\" = \";\n};"; got != want {
+		t.Errorf("tight: got %q, want %q", got, want)
 	}
 }
 

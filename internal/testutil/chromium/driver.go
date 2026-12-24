@@ -53,6 +53,7 @@ type Page struct {
 	t    testing.TB
 	ws   *wsConn
 	next int
+	port string // of the browser's DevTools
 
 	mu      sync.Mutex
 	replies map[int]chan reply
@@ -158,6 +159,40 @@ func Launch(t testing.TB, o Options) *Page {
 	if p.ws, err = dialWS(target); err != nil {
 		t.Fatal(err)
 	}
+	p.port = port
+	p.start(o)
+	return p
+}
+
+// NewTab opens an empty tab beside p, in the same profile, with a viewport of
+// 1000x700. It ends with the browser.
+func (p *Page) NewTab() *Page {
+	p.t.Helper()
+	var r struct{ TargetID string }
+	p.Call("Target.createTarget", map[string]any{"url": "about:blank"}, &r)
+	ws, err := dialWS("ws://127.0.0.1:" + p.port + "/devtools/page/" + r.TargetID)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	tab := &Page{t: p.t, ws: ws, replies: map[int]chan reply{}, port: p.port}
+	p.t.Cleanup(ws.close)
+	tab.start(Options{Width: 1000, Height: 700, Scale: 1})
+	return tab
+}
+
+// Crash kills the page's process, which tells the page nothing. The page
+// answers no other call.
+func (p *Page) Crash() {
+	p.t.Helper()
+	// It has no answer either.
+	if err := p.ws.write(wsText, []byte(`{"id":999999,"method":"Page.crash"}`)); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// start makes the tab ready for a test.
+func (p *Page) start(o Options) {
+	p.t.Helper()
 	go p.read()
 	for _, m := range []string{"Page.enable", "Runtime.enable", "Accessibility.enable"} {
 		p.Call(m, nil, nil)
@@ -168,7 +203,6 @@ func Launch(t testing.TB, o Options) *Page {
 	}
 	// A headless window is not the system's active one.
 	p.Call("Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true}, nil)
-	return p
 }
 
 // read takes the browser's messages until the connection ends.
