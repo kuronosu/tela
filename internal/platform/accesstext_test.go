@@ -59,7 +59,7 @@ func TestAccessTextLayout(t *testing.T) {
 	for _, c := range []struct {
 		x, y float32
 		want int
-	}{{100, 50, 0}, {125, 60, 2}, {125, 75, 7}, {0, 0, 0}, {900, 55, 4}, {100, 95, 8}} {
+	}{{100, 50, 0}, {125, 60, 2}, {125, 75, 7}, {0, 0, 0}, {900, 55, 4}, {100, 95, 8}, {145, 71, 7}} {
 		if got := l.OffsetAt(c.x, c.y); got != c.want {
 			t.Errorf("OffsetAt(%v, %v) = %d, want %d", c.x, c.y, got, c.want)
 		}
