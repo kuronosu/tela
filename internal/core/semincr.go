@@ -416,12 +416,12 @@ func (t *Tree) semTrackVolatile(el *Element, inh semInherit) {
 			}
 		}
 	}
-	if (el.box.fld != nil || el.box.kind == style.KindButton) && (el.node.d.id != "" || inh.inLabel) {
+	if (el.box.fld != nil || el.box.kind == style.KindButton) && (el.node.d.id != "" || inh.txt.inLabel) {
 		v.labels = true
 		for _, l := range t.labelsOf(el) {
 			v.deps = append(v.deps, semDep{el: l})
 		}
-		if inh.inLabel {
+		if inh.txt.inLabel {
 			for a := el.styleParent(); a != nil; a = a.styleParent() {
 				if a.box.kind == style.KindLabel {
 					v.deps = append(v.deps, semDep{el: a})
