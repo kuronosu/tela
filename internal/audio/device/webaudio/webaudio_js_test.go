@@ -305,6 +305,14 @@ func TestGain(t *testing.T) {
 	sleep(300 * time.Millisecond)
 	s.(device.Gainer).SetGain(0.25)
 	sleep(100 * time.Millisecond) // far less than what is given ahead
+	s.(device.Gainer).SetGain(1)
+	sleep(100 * time.Millisecond)
+	for v := float32(1); v >= 0.25; v -= 0.05 { // a slider that is dragged
+		s.(device.Gainer).SetGain(v)
+		sleep(4 * time.Millisecond)
+	}
+	s.(device.Gainer).SetGain(0.25)
+	sleep(100 * time.Millisecond)
 	h := rec(d, 48000).get()
 	if v := h[len(h)-1]; v != 0.25 {
 		t.Errorf("it plays at %v", v)

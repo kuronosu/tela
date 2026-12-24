@@ -24,8 +24,6 @@ const (
 	maxAhead = 2 * time.Second
 	// maxBlock is the most that a node plays.
 	maxBlock = 50 * time.Millisecond
-	// rampTime is that of a change of volume.
-	rampTime = 0.01
 )
 
 // block is some frames of a stream, and where the context plays them.
@@ -45,6 +43,7 @@ type output struct {
 	cfg    device.Config
 	format pcm.Format
 	gain   js.Value
+	ramp   ramp // of gain; only SetGain uses it
 	ended  js.Func
 	size   int64     // of a call of Process
 	planar []float32 // one channel after another, to give the browser
@@ -89,6 +88,7 @@ func newOutput(g *graph, cfg device.Config, f pcm.Format) *output {
 	s.size = max(min(f.Frames(maxBlock), s.ahead/5), 1)
 	s.planar = make([]float32, s.size*int64(places(f.Channels)))
 	s.gain = g.ctx.Call("createGain")
+	s.ramp = ramp{from: 1, to: 1}
 	s.gain.Call("connect", g.destination())
 	s.ended = js.FuncOf(func(js.Value, []js.Value) any { s.signal(); return nil })
 	return s
@@ -433,14 +433,21 @@ func (s *output) SetGain(v float32) {
 	if !running {
 		p.Call("cancelScheduledValues", 0)
 		p.Call("setValueAtTime", v, now)
+		s.ramp = ramp{from: float64(v), to: float64(v)}
 		return
 	}
 	// Not cancelAndHoldAtTime: with no ramp under way it holds nothing, and the
 	// ramp would start at the last change, long ago, and be over at once.
-	old := p.Get("value").Float()
-	p.Call("cancelScheduledValues", now)
-	p.Call("setValueAtTime", old, now)
-	p.Call("linearRampToValueAtTime", v, now+rampTime)
+	start := now + rampAhead
+	old := s.ramp.at(start)
+	p.Call("cancelScheduledValues", start)
+	if s.ramp.start < start && start < s.ramp.end {
+		p.Call("linearRampToValueAtTime", old, start) // the part of the last one until then
+	} else {
+		p.Call("setValueAtTime", old, start)
+	}
+	p.Call("linearRampToValueAtTime", v, start+rampTime)
+	s.ramp = ramp{from: old, to: float64(v), start: start, end: start + rampTime}
 }
 
 // Position implements device.Stream.
