@@ -127,5 +127,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # Two release tags pushed together deploy one after the other, in any
+      # order: the older one leaves the site to the newer.
+      - id: newer
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          latest="$(git ls-remote --tags --refs --sort=-v:refname "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*' | sed 's,.*/,,' | grep -v -- - | head -n 1)"
+          if [ -n "$latest" ] && [ "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -n 1)" != "$GITHUB_REF_NAME" ]; then
+            echo "$latest is newer than $GITHUB_REF_NAME: nothing to deploy"
+            echo "tag=$latest" >> "$GITHUB_OUTPUT"
+          fi
       - id: deployment
+        if: steps.newer.outputs.tag == ''
         uses: actions/deploy-pages@v5
