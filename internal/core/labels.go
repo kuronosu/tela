@@ -119,6 +119,12 @@ var labelDefaults = map[string]string{
 
 	// The macOS save panel's file type popup.
 	"tela.panel.format": "Format:",
+
+	// What the system says of an app that keeps the screen on
+	// (desktop.UseKeepAwake), and of one that holds a logout
+	// (UseUnsavedChanges).
+	"tela.session.awake":   "The app keeps the screen on",
+	"tela.session.unsaved": "There are unsaved changes",
 }
 
 // LabelSource answers a label ID with the text in the app's language, or

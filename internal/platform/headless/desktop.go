@@ -143,6 +143,7 @@ type desktopState struct {
 	trays         []TrayRecord
 	lastTray      platform.TrayID
 	awake         bool // KeepAwake
+	awakeFailed   func(error)
 	network       networkState
 	badge         int // SetBadge
 

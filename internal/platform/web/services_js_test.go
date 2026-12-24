@@ -112,7 +112,7 @@ func TestKeepAwake(t *testing.T) {
 	d := &b.services
 	keep := func(on bool) {
 		t.Helper()
-		if err := d.KeepAwake(on, ""); err != nil {
+		if err := d.KeepAwake(on, "", nil); err != nil {
 			t.Error(err)
 		}
 	}
@@ -151,7 +151,7 @@ func TestKeepAwake(t *testing.T) {
 	is(`held()`, "0")
 
 	global.Get("navigator").Set("wakeLock", undef)
-	if err := d.KeepAwake(true, ""); !errors.Is(err, platform.ErrUnsupported) {
+	if err := d.KeepAwake(true, "", nil); !errors.Is(err, platform.ErrUnsupported) {
 		t.Errorf("without navigator.wakeLock: %v", err)
 	}
 }

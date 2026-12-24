@@ -203,6 +203,7 @@ func (b *Backend) NewWindow(opts platform.WindowOptions) (platform.Window, error
 	b.surfaces[w.surface] = w
 	w.acc = b.accessBridge().NewWindow(w, opts.Title)
 	w.SetHidden(opts.Hidden)
+	b.idle.windows()
 	return w, nil
 }
 
@@ -753,6 +754,7 @@ func (w *Window) Close() {
 	}
 	w.closeTextInput()
 	w.closeDrags()
+	b.idle.windows()
 	delete(b.surfaces, w.surface)
 
 	// Destruction order matters: the role objects first (destroyRole; a

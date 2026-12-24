@@ -134,6 +134,10 @@
     },
     "panel": {
       "format": "Formato:"
+    },
+    "session": {
+      "awake": "La aplicación mantiene la pantalla encendida",
+      "unsaved": "Hay cambios sin guardar"
     }
   },
   "gallery": {

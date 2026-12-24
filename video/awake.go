@@ -32,7 +32,7 @@ func (a *awake) sync(on bool) {
 	switch {
 	case on == (a.release != nil):
 	case on:
-		a.release, _ = a.d.KeepAwake() // without it the screen goes off, as always
+		a.release, _ = a.d.KeepAwake(nil) // without it the screen goes off, as always
 	default:
 		a.release()
 		a.release = nil

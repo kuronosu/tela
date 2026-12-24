@@ -114,6 +114,9 @@ type Desktop struct {
 	lastNote       platform.NotificationID
 	lastTray       platform.TrayID
 	media          *mediaPlayer // the media session's player (mpris.go), nil without one
+	strings        platform.Strings
+	awake          *awake        // KeepAwake (inhibit.go), nil while it is off
+	inhibitRetry   time.Duration // the constant, but in tests
 
 	// mu guards what godbus goroutines touch too.
 	mu       sync.Mutex
@@ -179,6 +182,8 @@ func New(opts Options) *Desktop {
 		notes:    map[platform.NotificationID]*note{},
 		byServer: map[uint32]platform.NotificationID{},
 		trays:    map[platform.TrayID]*tray{},
+
+		inhibitRetry: inhibitRetry,
 	}
 	d.life, d.end = context.WithCancel(context.Background())
 	d.pre = takePrefetch(d) // prefetch.go: a settings read started before

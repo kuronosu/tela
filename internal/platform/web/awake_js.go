@@ -20,7 +20,7 @@ type awake struct {
 }
 
 // KeepAwake: see platform.AwakeDesktop.
-func (d *desktop) KeepAwake(on bool, _ string) error {
+func (d *desktop) KeepAwake(on bool, _ string, _ func(error)) error {
 	if !on {
 		if d.awakeEnd != nil {
 			d.awakeEnd()

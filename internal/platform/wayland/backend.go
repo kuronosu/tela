@@ -83,6 +83,7 @@ type Backend struct {
 	// exporter is zxdg_exporter_v2 (foreign.go), nil when the compositor
 	// lacks it: portal requests then have no parent window.
 	exporter *protocols.ZxdgExporterV2
+	idle     idleState // idle.go
 	// backgroundEffect is ext_background_effect_manager_v1, nil when the
 	// compositor lacks it, and canBlur its blur capability: transparent
 	// windows with a backdrop blur what is behind their content
@@ -309,6 +310,9 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 		if b.exporter == nil {
 			b.exporter = protocols.WlRegistryBind[protocols.ZxdgExporterV2](b.registry, e.Name, min(e.Version, foreignVersion))
 		}
+	case protocols.ZwpIdleInhibitManagerV1InterfaceName:
+		// Only noted: bound at the first use (idle.go).
+		b.idle.name = e.Name
 	case protocols.ExtBackgroundEffectManagerV1InterfaceName:
 		b.bindBackgroundEffect(e.Name, e.Version)
 	case protocols.ZwpLinuxDmabufV1InterfaceName:

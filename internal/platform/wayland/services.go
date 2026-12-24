@@ -29,7 +29,14 @@ func (b *Backend) Desktop() platform.Desktop {
 			Now:     b.Now,
 		})
 	}
-	return b.desktop
+	return desktop{b.desktop, b}
+}
+
+// desktop is the services of freedesktop, the optional ones too, with what the
+// compositor adds (idle.go).
+type desktop struct {
+	*freedesktop.Desktop
+	b *Backend
 }
 
 // dispatchDesktop moves the desktop services' answers and events to the

@@ -57,6 +57,11 @@ const (
 
 	// The label of the save panel's file type popup (Cocoa).
 	StringPanelFormat = "tela.panel.format"
+
+	// Why the app keeps the screen on, and why it holds a logout, where the
+	// system shows it (KeepAwake, SetUnsaved).
+	StringAwakeReason   = "tela.session.awake"
+	StringUnsavedReason = "tela.session.unsaved"
 )
 
 // StringIDs lists the IDs above.
@@ -66,4 +71,5 @@ var StringIDs = []string{
 	StringMenuQuit, StringMenuEdit, StringMenuWindow, StringMenuHelp, StringMenuUndo, StringMenuRedo,
 	StringMenuCut, StringMenuCopy, StringMenuPaste, StringMenuSelectAll, StringMenuMinimize,
 	StringMenuZoom, StringMenuClose, StringMenuBringAllToFront, StringPanelFormat,
+	StringAwakeReason, StringUnsavedReason,
 }

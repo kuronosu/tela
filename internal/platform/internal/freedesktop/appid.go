@@ -11,9 +11,10 @@ import "github.com/kuronosu/tela/internal/platform"
 // protocol 5). The ID names the desktop entry the GlobalShortcuts portal
 // looks for, so it must be the app's, not the executable's.
 
-// SetStrings does nothing: no text of the portals' dialogs or the
-// notification and tray services is the backend's (ADR-251).
-func (d *Desktop) SetStrings(platform.Strings) {}
+// SetStrings keeps the reasons that the session shows for an inhibitor
+// (inhibit.go): no other text of the portals' dialogs or the notification and
+// tray services is the backend's (ADR-251). UI thread.
+func (d *Desktop) SetStrings(s platform.Strings) { d.strings = s }
 
 // SetAppID sets the app ID of the services: the portal registration of
 // the global shortcuts (a changed ID binds the registered shortcuts again

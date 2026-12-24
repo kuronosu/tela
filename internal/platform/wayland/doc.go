@@ -47,6 +47,9 @@
 //     xdg_activation_v1 tokens for the applications OpenURI and OpenPath
 //     start (foreign.go, see Desktop services). Without it portal
 //     dialogs have no parent.
+//   - zwp_idle_inhibit_manager_v1 (optional, version 1, bound at its first
+//     use): KeepAwake in a session where nothing on the bus does it
+//     (idle.go).
 //   - xdg_wm_base version 6: the suspended state (see Frame pacing).
 //   - zwp_linux_dmabuf_v1 (optional, version up to 4, bound at its first
 //     use): windows show dmabufs the GPU renderer exported, without a copy
