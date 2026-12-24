@@ -41,24 +41,25 @@ CGO_ENABLED=0 go run ./cmd/tela snapshot -o counter.png ./examples/counter
 
 | Command | Does |
 |---|---|
-| `tela new` | Creates an app in a new directory (see [tela new](#tela-new)) |
-| `tela snapshot` | Renders a screen to a PNG, or with `--film` the frames of its motion as a contact sheet and an animated PNG |
-| `tela inspect` | Prints a screen's aria snapshot (YAML) or layout tree (JSON) |
-| `tela lint` | Checks the Go source for the mistakes that dev mode reports at run time: unknown classes, roles and aria tokens, duplicate or missing keys, misused hooks, a redundant `Fragment`, a prop where a node goes (see [tela lint](#tela-lint)) |
-| `tela check`, `tela verify` | Look for cut-off or overlapping text, low contrast, small targets and focus problems on a package's screens: `check` the default preview in light and dark, `verify` every preview in a matrix of widths, large text, right-to-left and another language (see [tela check and tela verify](#tela-check-and-tela-verify)) |
-| `tela dev` | Runs an app and reloads it on every save, keeping the window and the state |
-| `tela mcp` | Serves a package's screen to agents over the Model Context Protocol: snapshot, screenshot, click, fill, film, test... on an instance that stays up and rebuilds on edits; `--attach` drives a running `tela dev`'s real windows instead (see [tela mcp](#tela-mcp)) |
-| `tela lsp` | Serves class diagnostics, completion and hover to editors over the Language Server Protocol, beside gopls (see [tela lsp](#tela-lsp)) |
-| `tela build` | Builds a program; for `GOOS=darwin`, as a macOS application bundle `<Name>.app`, for `GOOS=windows` as a GUI program with the app's icon and version information; with `-web`, as a web app (see [tela build and tela run](#tela-build-and-tela-run)) |
-| `tela run` | Builds a program and runs it, like `go run`; on macOS as a bundle in the user cache, so notifications, URL schemes and the Dock name work; with `-web`, in the browser |
-| `tela package` | Builds a program for each target and writes its packages: on Linux an AppImage, a deb and a flatpak manifest, the same bytes for the same inputs (see [tela package](#tela-package)) |
-| `tela icons gen` | Generates a Go package of `tela.Icon` variables from a directory of SVG files (see [Icons](Icons)) |
-| `tela version` | Prints the version of the tela module the binary was built from, its VCS revision when known, and the Go version and platform |
-| `tela help [command]` | Shows the help |
+| `tela new` | Creates an app in a new directory ([tela new](#tela-new)) |
+| `tela snapshot` | Renders a screen to a PNG or a PDF, or films its motion ([tela snapshot](#tela-snapshot)) |
+| `tela inspect` | Prints a screen's aria snapshot or layout tree ([tela inspect](#tela-inspect)) |
+| `tela dev` | Runs an app and reloads it on every save, keeping the state ([tela dev](#tela-dev)) |
+| `tela devtools` | Opens the DevTools of a running `tela dev` session ([tela devtools](#tela-devtools)) |
+| `tela lint` | Checks the source for the mistakes that dev mode reports at run time ([tela lint](#tela-lint)) |
+| `tela check`, `tela verify` | Look for visual and accessibility problems on a package's screens ([tela check and tela verify](#tela-check-and-tela-verify)) |
+| `tela mcp` | Serves a package's screen to agents ([tela mcp](#tela-mcp)) |
+| `tela lsp` | Serves class diagnostics, completion and hover to editors ([tela lsp](#tela-lsp)) |
+| `tela build`, `tela run` | Build a program, or build and run it; a bundle on macOS, a web app with `-web` ([tela build and tela run](#tela-build-and-tela-run)) |
+| `tela package` | Writes the packages of a program for each target ([tela package](#tela-package)) |
+| `tela icons gen` | Generates Go icons from SVG files ([tela icons gen](#tela-icons-gen)) |
+| `tela update` | Makes and signs the manifests of an app's updates ([tela update](#tela-update)) |
+| `tela version` | Prints the tela version, its VCS revision when known, the Go version and the platform |
+| `tela help [command]` | Shows the help of a command |
 
 Exit codes: 0 on success, 1 on failure (the message says what and how to fix
-it), 2 on a usage error. `tela lint` exits 1 when it reports something, and 2 when
-a package cannot be loaded. `tela add` is deferred, not available.
+it), 2 on a usage error. `tela lint`, `tela check` and `tela verify` exit 1 when
+they report something.
 
 ## What a package must define
 
@@ -146,9 +147,6 @@ var Previews = tela.Previews{
 
 A `tela.Preview` is itself a component, so a test mounts one the way the CLI
 does, its `Theme` and `ColorScheme` included: `telatest.Mount(t, Previews["mocked"])`.
-
-Before `v0.7.0` the entries were functions (`"Login": Login`); write
-`"Login": {Root: Login()}` now.
 
 ### One `App` for the window, `tela snapshot` and tests
 
@@ -243,9 +241,8 @@ They are the app's to edit.
 ### Templates
 
 `counter` is the small app above. `web` is as small: a guest book with its
-server, for `tela dev -web` (see [Web Apps](Web-Apps)). The other three start from
-a complete app, the same one that is in `examples/` of the repository, with its
-tests:
+server, for `tela dev -web` (see [Web Apps](Web-Apps)). The other three are
+complete apps with their tests:
 
 | Template | Is | Needs |
 |---|---|---|
@@ -253,16 +250,12 @@ tests:
 | `settings` | A preferences window: a form of sections, validation that blocks Save, a save bar, dialogs | |
 | `dashboard` | An analytics dashboard: panes of glass over a wallpaper, a task board you can drag, dialogs, a command palette | |
 
-They are copies made by `go generate ./cmd/tela` (a test fails when they are
-out of date): the Go sources and assets of the example with its own import
-paths changed to your module path, and its tests, including the text goldens
-(`AriaGolden`). Left out are the tests that need this repository (benchmarks,
-the GPU backend, memory and damage checks use its `internal/` packages) and
-the **pixel goldens**: they depend on the Tela release that drew them, and
-would add about 11 MB to the `tela` binary. A golden test of your own writes
-its PNG the first time you run it with `TELA_UPDATE=1`. The window title, the
-app name and the `notes:` link scheme are the example's: rename them when the
-app becomes yours.
+The templates are apps from `examples/` with their import paths changed to your
+module's. They keep the text goldens (`AriaGolden`) but not the pixel goldens,
+which depend on the Tela release that drew them: a golden test of your own
+writes its PNG the first time you run it with `TELA_UPDATE=1`. The window title,
+the app name and the `notes:` link scheme are the example's: rename them when
+the app becomes yours.
 
 ## tela snapshot
 
@@ -289,33 +282,32 @@ tela snapshot --pdf out.pdf [--dark] [--preview NAME] <pkg>
 tela snapshot --size 480x200 --scale 2 --dark -o counter-dark.png ./examples/counter
 ```
 
+Rendering uses Tela's own rasterizer and its standard fonts (the fonts of the
+package's `App.Fonts` first, never the system's), so the PNG is the same on
+every machine. It matches what a window shows when the app brings its own
+fonts; an app that uses the system's fonts looks like Inter, JetBrains Mono
+and Source Serif here and like the system's faces in its window
+([Fonts](Fonts)). Snapshots of the
+bundled examples are in
+[`docs/images`](https://github.com/kuronosu/tela/tree/main/docs/images).
+
 ### Film
 
 A still shows a screen at rest: finite animations are finished. `--film` shows
-it moving. The screen is mounted with the controllable clock of `telatest`
-stopped where it is (`NoSettle`) and its clock is advanced `--every` at a time
-up to `SPAN`, a screenshot at each step, so the entrance a passive effect
-starts, a `transition`, a `UseSpring`, a spinner or a `Presence` showing a
-child can be seen. The clock is the app's, not the wall's: the film is the
-same on every run and every machine.
+it moving: the entrance that an effect starts, a `transition`, a `UseSpring`, a
+spinner, a `Presence`. It steps the app's own clock `--every` at a time up to
+`SPAN`, so the film is the same on every run and every machine.
 
 ```bash
 tela snapshot --film 600ms --every 50ms --apng motion.png -o motion-sheet.png ./myapp
 ```
 
-The output is a **contact sheet**: a grid of the frames, each scaled down
-(the sheet stays within 1600 pixels a side, with the largest frames that fit)
-and captioned with its time (`0 ms`, `50 ms`...). A film of more than 24
-frames is sampled evenly for the sheet, first and last frame always in it. At
-most 60 frames and 30 s: `SPAN / every` must stay within 60.
-
-`--apng` writes every frame as an **animated PNG**, with the standard
-library's `image/png` data inside the `acTL`, `fcTL` and `fdAT` chunks of the
-format: it plays in browsers and image viewers, and a program that does not
-animate shows the first frame. Frames after the first hold only the box that
-changed, so a small motion in a big window is a small file; each lasts until
-the next frame's time and the last stays a second. Browsers play frames
-shorter than 20 ms slower than asked.
+The output is a **contact sheet**: a grid of the frames, each scaled down and
+captioned with its time (`0 ms`, `50 ms`...). More than 24 frames are sampled
+evenly for the sheet, the first and last always in it. A film is at most 60
+frames and 30 s, so `SPAN / every` must stay within 60. `--apng` also writes
+every frame as an **animated PNG**, which plays in browsers and image viewers;
+browsers play frames shorter than 20 ms slower than asked.
 
 A film starts at the mount, or with `--click`, `--hover` or `--press` at an
 action: the screen is settled first, the action runs, and the first frame is
@@ -331,15 +323,6 @@ tela snapshot --film 300ms --every 100ms --preview Slide --click 'role=button[na
 ```
 
 For a longer session, use the `film` tool of [`tela mcp`](#tela-mcp).
-
-Rendering uses Tela's own rasterizer and its standard fonts (the fonts of the
-package's `App.Fonts` first, never the system's), so the PNG is the same on
-every machine. It matches what a window shows when the app brings its own
-fonts; an app that uses the system's fonts looks like Inter, JetBrains Mono
-and Source Serif here and like the system's faces in its window
-([Fonts](Fonts)). Snapshots of the
-bundled examples are in
-[`docs/images`](https://github.com/kuronosu/tela/tree/main/docs/images).
 
 ## tela inspect
 
@@ -369,11 +352,14 @@ or of another module is named by its module path
 in logical pixels (`rect`, from the top-left of the window), the resolved
 margin, border and padding, the text and line count of paragraphs, the
 element's classes, a summary of its computed style (display, size, flex
+`--layout` prints the layout tree as JSON, one object per box: its border box
+in logical pixels (`rect`, from the top-left of the window), the resolved
+margin, border and padding, the text and line count of paragraphs, the
+element's classes, a summary of its computed style (display, size, flex
 settings, color, background, font, opacity), **the class errors** of the
-element and its source line (`"src": "settings.go:42"`, with `element`, the
-identity of the element, for the tools of `tela dev`). A box painted elsewhere (a transform, scrolled content) also has
-`bounds`, which is what `ElementRef.Bounds` returns. The order of the fields is
-stable.
+element and its source line (`"src": "settings.go:42"`). A box painted
+elsewhere (a transform, scrolled content) also has `bounds`, which is what
+`ElementRef.Bounds` returns. The order of the fields is stable.
 
 ## tela dev
 
@@ -382,10 +368,8 @@ tela dev [--size WxH] [--scale N] [--dark] [--preview NAME] [--no-state] [--devt
 ```
 
 Runs the app and reloads it every time you save, in the same window and with
-its state: the counter keeps its count, the text field its text, caret and
-undo history, the list its scroll position, the focused element its focus.
-A reload of `examples/dashboard` takes about 0.6 s from the save to the new
-frame.
+its state: the counter keeps its count, the text field its text and caret, the
+list its scroll position.
 
 ```bash
 tela dev ./examples/dashboard
@@ -393,39 +377,42 @@ tela dev --preview Empty ./ui        # one entry of a package's Previews
 tela dev ./cmd/notes a.txt -- -v     # what follows the package, and --, goes to the app
 ```
 
-Go cannot replace code in a running process, so `tela dev` owns the window
-and runs the app as a child process. On a save it builds the app in the
-background (the running app stays usable), starts the new build with the old
-one's state, and shows its first frame in place of the old one's: the window
-never closes. `<pkg>` defaults to `.`; a package `main` is built as is, and
-any other package (or `--preview`) gets a generated `main` that runs the same
-screen `tela snapshot` renders, with the window settings of its `var App`.
+`<pkg>` defaults to `.`. A package `main` is built as is; any other package (or
+`--preview`) gets a generated `main` that runs the same screen `tela snapshot`
+renders, with the window settings of its `var App`. Go cannot replace code in a
+running process, so `tela dev` owns the window and runs the app as a child
+process: it builds in the background (the running app stays usable) and swaps in
+the new build, and the window never closes. It works on Linux (Wayland, X11),
+Windows and macOS (13 or later).
 
 **What triggers a rebuild:** any non-test `.go` file of the module, `go.mod`,
 `go.sum`, files the module embeds, and files under directories registered with
 `tela.Assets(os.DirFS(...))`.
 
-**What is kept:** the values of `UseState`, `UseReducer`, `UseValue` and
-`UseRef` that `encoding/gob` can encode in full (no funcs, channels or
-unexported fields), matched by the component's place in the tree and the
-hook's position, as React Fast Refresh does; the state that `kit`'s
-components and `aria`'s hooks hold themselves (an uncontrolled choice,
-selection, tab, slider value, color, calendar date or menu checkbox, the
-focused item of a list, an `aria.Selection` in your own state); the text,
-selection and undo history of text fields, and an IME composition in
-progress in the focused one (the preedit stays and the IME goes on; if the
-new build has no such field any more, the preedit is committed as text, as
-when a field loses the focus); scroll offsets; the focus; the
-color scheme, theme and locale set at run time. A component whose hooks
-changed (one added, removed or of another type) starts fresh, with its
-children. A component you rename (its function or type, where it is
-declared) keeps its state when it stays at the same place in the tree with
-the same hooks; another component that takes its place does not, even with
-the same hooks. In dev mode every value of yours that cannot be kept is named once
-on the terminal, and `-v` lists at each reload every slot that reset, Tela's
-own included (a press, a hover, a timer, the typeahead's search). Animations
-restart from rest and effects run again, as on a new mount. State outside
-the tree (package variables, controllers) is kept with
+**What is kept:**
+
+- The values of `UseState`, `UseReducer`, `UseValue` and `UseRef` that
+  `encoding/gob` can encode in full (no funcs, channels or unexported fields),
+  matched by the component's place in the tree and the hook's position, as React
+  Fast Refresh does.
+- The state that `kit`'s components and `aria`'s hooks hold themselves (an
+  uncontrolled choice, selection, tab, slider value, color, calendar date or
+  menu checkbox, the focused item of a list, an `aria.Selection` in your own
+  state).
+- The text, selection and undo history of text fields, and an IME composition in
+  progress in the focused one (if the new build has no such field, the preedit
+  is committed as text).
+- Scroll offsets, the focus, and the color scheme, theme and locale set at run
+  time.
+
+A component whose hooks changed (one added, removed or of another type) starts
+fresh, with its children. A component you rename keeps its state when it stays
+at the same place in the tree with the same hooks; another component that takes
+its place does not. Every value of yours that cannot be kept is named once on
+the terminal, and `-v` lists at each reload every slot that reset, Tela's own
+included (a press, a hover, a timer). Animations restart from rest and effects
+run again, as on a new mount. State outside the tree (package variables,
+controllers) is kept with
 [`App.DevState`](https://pkg.go.dev/github.com/kuronosu/tela#DevState):
 
 ```go
@@ -451,18 +438,15 @@ func init() {
 output in a panel docked at the bottom of the window; a panic shows its stack
 over the last frame. Both are also printed on the terminal; `Esc` hides the
 panel and the next good build clears it.
+**Release builds do not change:** dev builds use the `teladev` build tag, and a
+plain `go build` links nothing of the dev loop. To build faster, dev builds have
+no symbol table or debug information: panics keep their `file:line`, but a
+debugger needs `--debug`.
 
-**Release builds do not change:** dev builds use the `teladev` build tag, and
-everything of the dev loop compiles only with it; a plain `go build` links
-none of it. Dev builds also skip the VCS stamp, the symbol table and DWARF,
-and inlining in the app's package, to build faster (panics keep their
-`file:line`, but a debugger cannot attach without `--debug`).
-
-**Debugging:** with `--debug` the builds keep DWARF and the symbol table, and
-no package is optimized or inlined (`-gcflags=all=-N -l`), so
-[Delve](https://github.com/go-delve/delve) can attach; the first build takes
-longer, as every package is compiled again once. Each reload is a new process,
-so every start prints its process ID and the command to attach to it:
+**Debugging:** with `--debug` the builds keep the debug information and nothing
+is optimized or inlined, so [Delve](https://github.com/go-delve/delve) can
+attach; the first build takes longer. Each reload is a new process, so every
+start prints its process ID and the command to attach to it:
 
 ```text
 tela dev: build 3 started (pid 41872); attach a debugger with: dlv attach 41872
@@ -489,29 +473,27 @@ does not update, and a reload in the meantime starts without the state. A
 
 Keys, when standard input is a terminal: `r` reloads keeping state, `R`
 reloads with fresh state, `q` quits (as does closing the window or Ctrl+C).
-Linux (Wayland, X11), Windows and macOS (Cocoa, macOS 13 or later).
 
-**Windows and desktop services under `tela dev`** (ADR-184): the window is the
-host's and the app runs in a child process, and everything about windows and
-services is forwarded: the window options (`Frameless`, size limits, icons...),
-window controls and the hit regions of a custom title bar, file dialogs,
-message boxes, notifications and the tray. The windows a
-[`tela.Window`](Windows-and-Desktop#several-windows) opens are real windows too,
-matched across a reload by their place in the tree, so a preferences window stays
-where it was while you edit its content (it opens anew if its `Frameless`,
-`FixedSize`, `Modal` or parent changed). A window that was hidden to the tray stays
-hidden, and trays and notifications are not duplicated by the effects that run
-again on the new build. Known limits: a window that a new build opens only later
-(from an effect) closes and reopens on reload, and a dialog opened at startup
-shows again on every reload.
+**Windows and desktop services under `tela dev`** work as in a normal run:
+window options, custom title bars, file dialogs, message boxes, notifications,
+the tray and the windows a
+[`tela.Window`](Windows-and-Desktop#several-windows) opens. Those windows are
+matched across a reload by their place in the tree, so a preferences window
+stays where it was while you edit its content (it opens anew if its
+`Frameless`, `FixedSize`, `Modal` or parent changed). A window hidden to the
+tray stays hidden, and trays and notifications are not duplicated by the effects
+that run again. Known limits: a window that a new build opens only later (from
+an effect) closes and reopens on reload, and a dialog opened at startup shows
+again on every reload. What differs for drags, global shortcuts, single instance
+and link registration is in
+[Desktop Integration](Desktop-Integration#under-tela-dev).
 
 **Windows and Microsoft Defender:** Defender scans every new executable on its
-first run, and every reload is a new build: on a Windows 11 machine that made a
-reload of `examples/dashboard` take 2.2 s instead of 1.1 s. When the build of a
-reload takes more than 400 ms to start, `tela dev` prints once the
-directories to exclude from real-time scanning, its build directory
-(`%TEMP%\tela-dev`, shared by all sessions when it is your own) and the Go build cache
-(`go env GOCACHE`), with the PowerShell command to run as administrator:
+first run, and every reload is a new build, which can make a reload about twice
+as slow. When the build of a reload takes more than 400 ms to start, `tela dev`
+prints once the directories to exclude from real-time scanning, its build
+directory (`%TEMP%\tela-dev`) and the Go build cache (`go env GOCACHE`), with
+the PowerShell command to run as administrator:
 
 ```powershell
 Add-MpPreference -ExclusionPath "$env:TEMP\tela-dev", "$(go env GOCACHE)"
@@ -528,11 +510,9 @@ tela dev -web [-addr host:port] [-no-open] [--preview NAME] [--no-state] [-v] [p
 
 With `-web` the app runs in a page that `tela dev` serves on this machine. A save
 rebuilds it and reloads every open page, which keeps the same state as a window
-does (hooks, text fields, scroll, focus, `App.DevState`): the page asks the old
-program for it and gives it to the new one through the tab's `sessionStorage`,
-which has room for about 5 MB. The last picture stays up until the first frame
-of the new build. Reloading the page yourself starts the app fresh, and so does
-`R` in the terminal.
+does, carried in the tab's `sessionStorage` (room for about 5 MB). The last
+picture stays up until the first frame of the new build. Reloading the page
+yourself starts the app fresh, and so does `R` in the terminal.
 
 A build error is a panel over the running app, and a crash one with the
 stack; the next good build takes over. What the app prints comes to the
@@ -551,10 +531,8 @@ tela devtools [-addr ADDRESS]
 tela dev --devtools [pkg]
 ```
 
-A DevTools window for the app a `tela dev` session runs, in the spirit of
-Chrome's and React's: it is a Tela app built with `kit`, inside the `tela`
-binary. Start the session, then the window (or let `tela dev --devtools` start
-both):
+A DevTools window for the app a `tela dev` session runs: the element tree, the
+accessibility tree, a frame profiler and the app's log.
 
 ```bash
 tela dev ./examples/settings      # in one terminal
@@ -562,57 +540,39 @@ tela devtools                     # in another
 tela dev --devtools ./examples/settings   # or both at once
 ```
 
-`tela devtools` attaches to the session's tools socket, which `tela dev` opens
-while it runs (and writes to `<user cache>/tela/dev/<pid>.json`). With one
-session running it needs no argument; with several, name one by the address
-`tela dev -v` prints. Closing the DevTools leaves the session running; when
-the session ends the DevTools close too. Release builds and plain `go run`
-never listen, so there is nothing to attach to outside `tela dev`.
+`tela devtools` attaches to the session's tools socket (`tela dev` writes its
+address to `<user cache>/tela/dev/<pid>.json`). With one session running it
+needs no argument; with several, name one by the address `tela dev -v` prints.
+Closing the DevTools leaves the session running; when the session ends the
+DevTools close too. Release builds and plain `go run` never listen.
 
 The window follows the app live and survives its reloads. Four panels:
 
-- **Elements**: the element tree of the window (components, primitives and
-  text, with keys and, for components, where in the source they are made),
-  folding, a search over kinds, keys, text and classes, a *Components* view
-  that leaves out the primitives, and a window picker when the app has several
-  windows. The crosshair turns on **pick mode** in the app: the box under the
-  pointer is highlighted, a click selects it here, Esc cancels. Pick mode
-  picks what is painted, as Chrome's picker does (`pointer-events-none` and
-  inert elements too), and keeps the app's input (clicks, the wheel, keys,
-  the title bar) from it until it ends; only the release of a press the app
-  already held reaches it. Hovering a row highlights its element in the app. The
-  selection shows its source line (`settings.go:42`), **why it rendered** (the
-  causes of its last builds, newest first: a `UseState` and the line that
-  declared it, new props and which fields differ, a context, a parent that
-  built it), its hooks with their values, its props, the box model (margin,
-  border, padding and content, as Chrome draws it) and its computed style.
-- **Accessibility**: the semantics tree as `tela inspect` prints it. Selecting
-  a node selects its element, with the same details; hovering or selecting a
-  node highlights its element in the app, as the Elements panel does.
-
-The details pane of both panels is as wide as you drag the splitter at its
-edge (or move it with the arrow keys once focused; a double click puts the
-default back). Its copy button puts the element on the clipboard as JSON (its
-details and its box), as its source location (`path/settings.go:42`, which
-editors open) or as its line of the aria snapshot. The tree follows the app by
-fetching what changed since the version it has, and a selection fetches its
-own box only, so big trees stay quick.
+- **Elements**: the element tree (components, primitives and text, with keys and
+  where components are made in the source), a search over kinds, keys, text and
+  classes, a *Components* view without the primitives, and a window picker. The
+  crosshair turns on **pick mode** in the app: the box under the pointer is
+  highlighted, a click selects it, Esc cancels. It picks what is painted
+  (`pointer-events-none` and inert elements too) and keeps the app's input from
+  it meanwhile. Hovering a row highlights its element in the app. The selection
+  shows its source line, **why it rendered** (a `UseState` and its line, new
+  props and which fields differ, a context, a parent), its hooks with their
+  values, its props, the box model and the computed style.
+- **Accessibility**: the semantics tree as `tela inspect` prints it. Selecting a
+  node selects its element, with the same details.
 - **Profiler**: *Record*, use the app, *Stop*. Each frame is a bar stacked by
   phase (input, animate, build, style, layout, paint, semantics, raster,
-  present, effects) against the 16.7 ms line; a summary counts the frames,
-  the ones over budget and the slowest phase. Click a frame for its time per
-  phase, its counts and damage, and the elements it built with the reason of
-  each build; a row opens the element in the Elements panel.
-- **Logs**: what the app printed on standard error, the warnings and errors
-  of its trees (unknown classes, duplicate keys, state that a reload cannot
-  keep; once each, though the app prints them on standard error too) and
-  `tela dev`'s own lines (building, a failed build with its errors),
-  filterable by level, source and text. Entries logged while the app is idle
-  arrive at once.
+  present, effects) against the 16.7 ms line, with a summary of the frames over
+  budget and the slowest phase. Click a frame for its times, counts, damage and
+  the elements it built, with the reason of each build.
+- **Logs**: what the app printed on standard error, the warnings and errors of
+  its trees and `tela dev`'s own lines, filterable by level, source and text.
 
-The look follows the system's color scheme, graphite in the dark and a calm
-grey in the light, and is dark when the system states no preference, as
-Chrome's and Flutter's DevTools are; the sun and moon button in the toolbar
+The details pane of the first two panels resizes with its splitter (drag, or
+arrow keys once focused; a double click puts the default back). Its copy button
+puts the element on the clipboard as JSON, as its source location
+(`path/settings.go:42`) or as its line of the aria snapshot. The look follows
+the system's color scheme (dark when the system states none); a toolbar button
 switches it.
 
 ## tela lint
@@ -622,10 +582,10 @@ tela lint [-json] [-tests] [-fix] [packages]
 ```
 
 Dev mode finds a typo in a class only on a screen that renders it. `tela lint`
-finds it in the source, so it fails in CI with dev mode off (ADR-173). It
-checks the packages (default `./...`, written as for `go build`; it needs the
-`go` command in `PATH`) and calls the runtime's own checks, so the messages and
-the "did you mean" are the ones of dev mode.
+finds it in the source, so it fails in CI with dev mode off. It checks the
+packages (default `./...`, written as for `go build`; it needs the `go` command
+in `PATH`) with the runtime's own checks, so the messages and the "did you mean"
+are those of dev mode.
 
 ```text
 $ tela lint ./...
@@ -638,17 +598,17 @@ Only **constant** strings are checked: a literal, a `const`, a concatenation of
 constants (also through dot imports, renamed imports and `const` names).
 Anything computed (`"p-" + strconv.Itoa(n)`) is skipped, never guessed.
 
-| Rule | Checks |
+| Rule | Reports |
 |---|---|
-| `class` | The classes of `h.Class` and `h.Exit`; the `Class` and `...Class` fields of the `kit` components, the string fields of the `kit` recipes (`kit.Style` and the `...Style` structs, also when assigned: `s.Button.Root = "..."`), `tela.App.RootClass`, `telatest.RootClass`; the values of `ClassAliases`. Unknown, unsupported and invalid classes are reported at the class inside the string. The class aliases (`tela.App.ClassAliases`, `telatest.ClassAliases`) and the theme colors (map literals of `tela.SchemeColor`, such as `Theme.Colors` and `theme.Colors["brand"] = ...`, and the constant arguments of calls to a function that stores a color under a name parameter, `set("gold", ...)` with `set := func(name string, ...) { t.Colors[name] = ... }`, also through a second function that passes the name on) declared in the linted packages are known: lint `./...` when you use them, and write the color names as constants (a name built at run time cannot be known) |
+| `class` | Unknown, unsupported and invalid classes in `h.Class` and `h.Exit`, the `Class` and `...Class` fields of `kit` components, the string fields of `kit` recipes, `App.RootClass`, `telatest.RootClass` and the values of `ClassAliases`. Aliases and theme colors declared in the linted packages are known, so lint `./...` and write color names as constants |
 | `role` | `h.Role` with a role that is not a WAI-ARIA 1.2 role |
 | `aria` | `h.AriaCurrent`, `h.AriaSort`, `h.AriaHasPopup`, `h.AriaOrientation` and `h.AriaAutoComplete` with a value outside their tokens |
-| `prop` | `h.Dir`, `h.Type` (against the types of the `h.Input` or `h.Button` it is given to) and the `Type` of `kit.Button` and `kit.Input`, and `tela.Ease`, with a value they do not take |
-| `key` | Two siblings with the same constant `h.Key` (or `tela.WithKey`, or the key of `tela.C`, `tela.CP`, `tela.Memo`), and an `h.Map` or `h.MapIndex` whose function returns elements without a `Key`. Dev mode only warns about these, so their severity is `warning` |
-| `hooks` | A hook (`Use...` of `tela`, `aria`, `kit`, `i18n`, or a custom hook of your code) called conditionally, in a loop, after an early return, from a function that is neither a component nor a custom hook, or in a function literal that is not a component; and a component (a function or `Build` method that uses hooks) called directly instead of through `tela.C`, `tela.CP` or an element. A function with the shape `func() tela.Node` or `func(P) tela.Node` is given the benefit of the doubt. A function is a custom hook when it is named `UseXxx` or `useXxx` and calls a hook |
-| `fragment` | `h.Fragment(x)` with a single child and no spread: a struct component is a `tela.Node` (ADR-205), so write `x`. It has a fix (`-fix`), and is reported only where removing the wrapper still type-checks and keeps the child's identity (its state): `x` is not a `Prop` or a `tela.Child` that could hold one (`Fragment(Key(k))` sets the key of the fragment), the place takes a `tela.Node` or `tela.Child` (an argument, an element or a field of a literal, a result, an assignment to a declared type; not `n := Fragment(x)`, an `any` or a generic parameter), no comment sits inside the call, the first argument of `tela.WithKey` is a struct literal, and the same function (or the same `IfElse`) has no `Fragment` of several children as an alternative: a child that moves between `Fragment(x)` and `Fragment(x, y)` keeps its state, and one that moves between a bare `x` and `Fragment(x, y)` does not |
-| `prop-node` | A `Prop` or `StyleProp` (`h.Class`, `h.Key`, `h.OnClick`, `tela.Width`...) where a `tela.Node` is expected: the result of a function or of a `Map` callback, an element of a `[]tela.Node`, a field of type `tela.Node` or `tela.Component`, an argument of `tela.WithKey`, an `If` of props. A prop has a `Build` method, so it compiles, and it panics when the node is consumed. Props go to an element: `Div(Class("p-4"), ...)`. A `tela.Child` takes props, so it is not reported |
-| `migrate` | A spelling of the public API that a release removed or renamed, such as `desktop.Launch.Forwarded` (now `Launch.Source == desktop.LaunchForwarded`) or `telatest.App.Move` (now `MoveWindow`). Every breaking change ships a rewrite (ADR-305), so `tela lint -fix` moves an app to the new release: the rewrites are in `internal/lint/migrations.go`, each with an example that a test runs. Old code does not type-check, so a package that fails to type-check is checked for this rule alone, and `-fix` goes on to the other rules once it compiles |
+| `prop` | `h.Dir`, `h.Type`, the `Type` of `kit.Button` and `kit.Input`, and `tela.Ease`, with a value they do not take |
+| `key` | Two siblings with the same constant key, and an `h.Map` or `h.MapIndex` whose function returns elements without a `Key`. Severity `warning`, as in dev mode |
+| `hooks` | A hook called conditionally, in a loop, after an early return, outside a component or a custom hook (`UseXxx` or `useXxx` that calls a hook), or in a function literal that is not a component; and a component that uses hooks called directly instead of through `tela.C`, `tela.CP` or an element |
+| `fragment` | `h.Fragment(x)` of a single child: write `x`. Reported, with a fix, only where removing the wrapper still type-checks and keeps the child's state |
+| `prop-node` | A `Prop` or `StyleProp` (`h.Class`, `h.Key`, `h.OnClick`, `tela.Width`...) where a `tela.Node` is expected: the result of a function or of a `Map` callback, a `[]tela.Node`, a `tela.Node` field, an argument of `tela.WithKey`. It compiles, and panics when the node is consumed. Props go to an element: `Div(Class("p-4"), ...)`. A `tela.Child` takes props, so it is not reported |
+| `migrate` | A spelling of the public API that a release removed or renamed, such as `desktop.Launch.Forwarded`; `tela lint -fix` rewrites it, to move an app to a new release. Old code does not type-check, so a package that fails to type-check is checked for this rule alone, and `-fix` goes on to the others once it compiles |
 
 Each finding is `file:line:col: rule: message`, sorted by position, with paths
 relative to the current directory. The exit status is 0 when nothing is
@@ -674,11 +634,8 @@ only a reason: `//tela:ignore -- generated`) covers every rule.
 | `-fix` | Applies the fixes of the findings that have one (the `fragment` and `migrate` rules): the files are rewritten and formatted with gofmt, an import that the fix left unused is removed, and a file whose fixed text would not parse is left as it was. It prints `fixed N findings in M files` on standard error and reports what is left. Review the result with `git diff` |
 
 Limits: only the files that the current platform and build tags select are read;
-aliases and theme colors come from the linted packages, so lint `./...` when you
-use them; a theme color whose name is built at run time is unknown, so a class
-that uses it is reported (write the names as constants, or silence it with
-`//tela:ignore class`); the `Type` of the `aria` options and the `Variant` and
-`Size` of the `kit` components are not checked.
+the `Type` of the `aria` options and the `Variant` and `Size` of the `kit`
+components are not checked.
 
 Run it in CI after `go vet`:
 
@@ -695,12 +652,12 @@ tela verify [--preview NAME] [--size WxH] [--widths LIST] [--text-scale N] [--la
 
 `tela inspect` shows the tree; these commands judge it. They mount the screen
 headlessly as `tela snapshot` does and run the rules of
-[`telatest`'s audit](Testing#checking-accessibility) (ADR-306, ADR-312): text
-that is cut off or lies over other text, targets over targets, contrast under
-WCAG 2.2 AA, targets under 24x24, controls a keyboard cannot operate, focus that
-shows nothing, and missing names and states. `tela check` is the fast pass: the
-screen of `tela snapshot` in light and dark. `tela verify` runs every preview
-(or `--preview`) in a matrix, one change from the baseline at a time:
+[`telatest`'s audit](Testing#checking-accessibility): text that is cut off or
+lies over other text, targets over targets, contrast under WCAG 2.2 AA, targets
+under 24x24, controls a keyboard cannot operate, focus that shows nothing, and
+missing names and states. `tela check` is the fast pass: the screen of
+`tela snapshot` in light and dark. `tela verify` runs every preview (or
+`--preview`) in a matrix, one change from the baseline at a time:
 
 | Variant | What changes |
 |---|---|
@@ -747,12 +704,11 @@ tela mcp --attach [-v] [addr]
 ```
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server over
-standard input and output (ADR-174): an agent drives the package's screen, the
-one `tela snapshot` renders, through tools, the way Playwright MCP drives a
-browser. The screen is mounted headlessly with `telatest` in a process that
-stays up between calls, so a call answers in milliseconds. `<pkg>` defaults to
-`.` and may not exist yet when the server starts: the agent can write it and
-call `snapshot`.
+standard input and output: an agent drives the package's screen, the one
+`tela snapshot` renders, through tools, the way Playwright MCP drives a browser.
+The screen is mounted headlessly and stays up between calls, so a call answers
+quickly. `<pkg>` defaults to `.` and may not exist yet when the server starts:
+the agent can write it and call `snapshot`.
 
 Add it to your client with the command line that starts it. For Claude Code:
 
@@ -796,7 +752,7 @@ services are not reachable through the tools yet.
 | `open` | Mounts another `preview`, size or scale afresh; without arguments, lists the previews (dark mode is `prefer`'s) |
 | `wait` | Advances the app's clock by `ms` (timers, animations), or waits for a `text` to appear or `textGone` to go |
 | `inspect` | The layout tree of `tela inspect --layout`, whole or of one element |
-| `state` | Why a component rendered and what it holds: props, hooks (kind, call site, value), build count and the reason of each of its last builds, for an element (its nearest component) or for the screen's components that have props or hooks (`max`) |
+| `state` | Why a component rendered and what it holds: props, hooks (kind, call site, value), build count and the reason of each of its last builds, for an element (its nearest component) or for the screen's components (`max`) |
 | `logs` | The dev warnings and errors and the app's output since the last `logs` call, with levels (`level`, `all`) |
 | `perf` | The last `frames` frames, or with `action: true` the frames the last click, press or wait caused: time per phase, what each built, styled, laid out and repainted, and a summary |
 | `prefer` | `reducedMotion`, `highContrast`, `textScale`, `locale`, `direction` and `dark`; without arguments, the current ones |
@@ -808,39 +764,31 @@ services are not reachable through the tools yet.
 
 An element is named by the `ref` of the latest snapshot, or by `role` and
 `name`, `text` or `testId` (`telatest`'s locators; `nth` picks one of several).
-Every tool that acts answers with the new snapshot and a line on the frames
-it caused (how many, their time, the slowest phase). A ref is the element
-itself, not its role and name: it stays with the element across actions
-and rebuilds of the tree whatever happens to its label or its siblings (a
-counter's text changes, rows before it are removed), for as long as the
-element is mounted, and a ref whose element was unmounted is the error `ref
-e4 is gone: take a new snapshot`. After the Go source changed and the screen
-was mounted afresh the refs are matched again by role, name and position, so
-`screenshot {"ref": "e5"}` right after an edit shows the same element
-rebuilt. A failed action (an element not found, a disabled button, a panic in
-a handler) is an error result of that call: the instance keeps running, and
-after a panic it mounts the screen afresh. An element that is not on the
-screen fails at once when nothing that can change the screen is pending (no animation, timer, queued
-update, or load on a `UseAsync` or `UseGo` goroutine; a caret blink, a spinner or a scrollbar fade does not count), and so does `wait` for a `text` that cannot come; while something is, the call waits up to two seconds for it to
-appear. Use `wait {"text": "Loaded"}` for data that arrives from a goroutine.
-The client's `notifications/cancelled` stops a wait or an action in progress,
-keeps the app's state and sends no response for that call.
+Every tool that acts answers with the new snapshot and a line on the frames it
+caused. A ref stays with its element across actions and rebuilds of the tree,
+even when its label or its siblings change; once the element is unmounted it is
+the error `ref e4 is gone: take a new snapshot`. After the Go source changed and
+the screen was mounted afresh, refs are matched again by role, name and
+position. A failed action (an element not found, a disabled button, a panic in a
+handler) is an error result of that call and the instance keeps running (after a
+panic it mounts the screen afresh). An element that is not on the screen fails
+at once when nothing pending can change the screen (no animation, timer, queued
+update or `UseAsync` or `UseGo` load); otherwise the call waits up to two seconds
+for it. For data that arrives from a goroutine use `wait {"text": "Loaded"}`.
+The client's `notifications/cancelled` stops a wait or an action in progress and
+keeps the app's state.
 
-**Source lines.** Each element line of `snapshot` and of every acting tool
-ends with its ref and then `[src=file:line]`, the line of the app's source
-that made it, so the agent edits the right place without searching; the
-paths are those of [`tela inspect`](#tela-inspect), and so is the `"src"` of
-`inspect`.
+**Source lines.** Each element line of `snapshot` and of every acting tool ends
+with its ref and `[src=file:line]`, as in [`tela inspect`](#tela-inspect):
 
 ```yaml
 - button "Count: 1" [ref=e4] [src=counter.go:21]
 ```
 
-**`state`, `perf`, `logs`.** `state {"ref": "e4"}` (or any element: `role`
-and `name`, `text`, `testId`) answers for the component that rendered the
-element: the setter behind its last build is named with its line. A
-component made at package level, as the `tela.C(Form)` of a `Previews`
-entry, is shown at its function's declaration.
+**`state`, `perf`, `logs`.** `state {"ref": "e4"}` answers for the component
+that rendered the element, and names the setter behind its last build with its
+line. A component made at package level, such as the `tela.C(Form)` of a
+`Previews` entry, is shown at its function's declaration.
 
 ```text
 ### app.Counter
@@ -849,15 +797,13 @@ built 2 time(s); why, newest first:
 - frame 2: UseState #1 at counter.go:14 was set
 - frame 1: mounted
 ```
-
-`perf {"action": true}` lists the frames the last action caused. Its times
-are those of the instance on this machine (headless, no GPU): compare frames
-with each other, and read the counts (built, styled, laid out, repainted
-pixels) as the exact part. `logs` lists what the screen and the app logged
-since its last call: the dev warnings and errors of Tela (`dev`) and what the
-app printed (`app`, from its first line: what the package's `init` functions
-print is kept too; a `log/slog` or `log` line carrying `ERROR` or `WARN` gets
-that level); every other result already carries the ones it caused.
+`perf {"action": true}` lists the frames the last action caused. Its times are
+those of this headless instance on this machine: compare frames with each other,
+and read the counts (built, styled, laid out, repainted pixels) as the exact
+part. `logs` lists the dev warnings and errors of Tela (`dev`) and what the app
+printed (`app`; a `log` or `log/slog` line with `ERROR` or `WARN` gets that
+level) since its last call; every other result already carries the ones it
+caused.
 
 **`prefer`.** What the user of the app prefers, to see the screen in it:
 `{"reducedMotion": true}`, `{"textScale": 1.5}`, `{"highContrast": true}`,
@@ -874,7 +820,7 @@ The preferences stay across rebuilds and `open`.
 
 **`film`.** A transition, a spring or a `Presence` exit is over by the time
 `screenshot` looks. `film` captures the motion on the app's clock and returns it
-as one image the agent can judge:
+as one image:
 
 ```json
 {"span": 600, "every": 50, "action": {"click": "e5"}}
@@ -882,14 +828,11 @@ as one image the agent can judge:
 
 `action` starts the motion: one tool and its arguments, `{"click": "e5"}`,
 `{"hover": "e3"}`, `{"press": "Escape"}`, or an object for the others
-(`{"fill": {"ref": "e7", "text": "ana"}}`, `scroll`, `drag`), resolved like the
-tool itself (refs, role and name). Without it, the app as it is is filmed
-(a spinner, a timer, a `UseInterval`). The result is the **contact sheet** (a
-grid of at most 24 frames, each scaled down and captioned with its time; at most
-60 frames and 30 000 ms in all) and the snapshot of the app once settled, so the
-last frame can be compared with where it ends up. `apng` also writes every frame
-as an animated PNG to a path. The same sheet and animation come from
-[`tela snapshot --film`](#film), with `--click`, `--hover` or `--press`.
+(`{"fill": {"ref": "e7", "text": "ana"}}`, `scroll`, `drag`). Without it, the
+app as it is is filmed (a spinner, a `UseInterval`). The result is the contact
+sheet of [`tela snapshot --film`](#film), with the same limits (at most 60
+frames and 30 000 ms), and the snapshot of the app once settled; `apng` also
+writes the animated PNG to a path.
 
 **`test`.** The session becomes a regression test:
 
@@ -898,19 +841,13 @@ as an animated PNG to a path. The same sheet and animation come from
 ```
 
 writes `checkout_flow_test.go` in the package (or `path`, a `_test.go` file in
-its directory; a relative path is relative to it), then runs `go vet` and
-`go test -run ^TestCheckoutFlow$` on it and reports the result with the source.
-What it records is the acting calls since the screen was last mounted: `click`,
-`fill`, `press`, `hover`, `scroll`, `drag`, `wait`, `resize`, the actions of
-`film`, and `prefer` where `telatest` has the method (dark mode, reduced motion,
-high contrast, text scale, locale). The mount has the session's preview, size,
-scale, dark mode and preferences (and the package's `App`): a locale is
-`i18n.SetLocale` before it (put back when the test ends), a direction the
-`h.Dir` around the screen that `prefer` put; `open` starts another
-mount in the same test; a change of the Go source starts the recording over,
-because the steps no longer say what the screen does. Each action is the
-`telatest` call for it, and an element is the most specific stable locator for
-it, never a node identity:
+its directory), then runs `go vet` and `go test` on it and reports the result
+with the source. It records the acting calls since the screen was last mounted:
+`click`, `fill`, `press`, `hover`, `scroll`, `drag`, `wait`, `resize`, the
+actions of `film`, and `prefer` where `telatest` has the method (dark mode,
+reduced motion, high contrast, text scale, locale). `open` starts another mount
+in the same test; a change of the Go source starts the recording over. Each
+action is the `telatest` call for it:
 
 ```go
 app := telatest.Mount(t, Previews["Form"], telatest.Size(480, 320))
@@ -922,30 +859,21 @@ app.Press("Enter")
 app.ExpectText("Hello, Ana!")
 app.Advance(100 * time.Millisecond)
 ```
+An element becomes `ByTestID` when it has an `h.TestID` no other element has,
+else `ByRole(role, name)` (with `.Nth(i)` when several look alike); a `text` you
+gave stays `ByText`. After each action come checks of **what changed** in the
+snapshot (an element that appeared or went, a state that flipped, a field's
+value, a text), at most eight, so the test breaks when the behavior does, not
+when the layout is edited. The tool replaces a test file it wrote and refuses to
+overwrite another one. A test that does not compile or vet is not kept (the
+error shows what was written); one that fails is kept, with the failure.
 
-A ref becomes `ByTestID` when its element has an `h.TestID` no other element
-has (Playwright's codegen prefers test ids too), else `ByRole(role, name)`,
-with `.Nth(i)` only when several elements of the snapshot look alike; a
-`testId` the agent gave stays `ByTestID`, and `text` stays `ByText`. After each action come checks of **what changed** in the
-snapshot (an element that appeared, a state that flipped to `Checked(true)` or
-`Expanded(true)`, a field's value, a text shown or gone, an element removed),
-at most eight, not a copy of the whole snapshot: the test breaks when the
-behavior does, not when the layout around it is edited. The file begins with a
-comment that marks it as the tool's; the tool replaces such a file and refuses
-to overwrite another one. If the test does not compile or vet it is not kept
-(the error shows what was written); if it compiles but fails it is kept, with
-the failure.
+Over [`--attach`](#tela-mcp---attach) both work on the real window.
 
-Over [`--attach`](#tela-mcp---attach) both work on the real window: `film`
-takes the frames it presents in real time, and `test` writes the session as a
-test of the package `tela dev` runs (see there).
-
-The instance is built against the `tela` your module requires, which may be
-older than the `tela` binary: the source lines, `state`, `perf` and `prefer`
-need the module to be on a version with the DevTools additions of `telatest`,
-and `film` and `tela snapshot --film` one with `App.Film`
-(`go get github.com/kuronosu/tela@latest`); without them the other tools keep
-working and these say what to update.
+The instance is built against the `tela` your module requires. If that is older
+than the `tela` binary, source lines, `state`, `perf`, `prefer` and `film` may
+say what to update (`go get github.com/kuronosu/tela@latest`); the other tools
+keep working.
 
 ```text
 → snapshot {}
@@ -960,51 +888,45 @@ Clicked switch "Weekly digest" [ref=e12].
 ```
 
 With `-v` the server logs the protocol, the builds and the instance's output on
-standard error; standard output carries only protocol messages. The instance is
-a test binary built with `go test -c` from a generated `_test.go` file in an
-overlay (nothing is written into the package), so the server works in any
-module that requires Tela.
+standard error; standard output carries only protocol messages. Nothing is
+written into your package.
 
 ### `tela mcp --attach`
 
 ```text
-tela mcp --attach[=addr] [-v] [addr]
+tela mcp --attach [-v] [addr]
 ```
 
 The same server, driving the **real windows** of a running [`tela dev`](#tela-dev)
-session instead of a headless instance (ADR-299). It talks to the session's
-tools socket: with no `addr` it finds the only session that runs (the discovery
-files `tela dev` writes in the user cache); with several it fails and lists
-them, so name one by the socket path; with none it says to start `tela dev`,
-and every tool answers that until a session runs. Start it in the directory
-`tela dev` runs in, so the source lines and `lint` resolve the same paths:
+session instead of a headless instance. With no `addr` it finds the only session
+that runs; with several it lists them, so name one by its socket path; with none
+it says to start `tela dev`. Start it in the directory `tela dev` runs in, so the
+source lines and `lint` resolve the same paths:
 
 ```bash
 claude mcp add tela -- tela mcp --attach
 ```
 
 The tools are the headless ones with a `window` argument (an ID of the new
-`windows` tool, default the first window the app shows) and these differences,
-because the app, its clock and its window are the person's and `tela dev`'s:
+`windows` tool; default the first window the app shows) and these differences,
+because the app, its clock and its window are yours and `tela dev`'s:
 
 | Tool | In attach mode |
 |---|---|
-| `windows` | New: lists ID, title, logical size, display scale and which window has the keyboard focus |
-| `snapshot` | The real window's aria snapshot, with refs and `[src=file:line]`. Refs are semantics node IDs per window, as in the headless server; after a `tela dev` reload (a new child, whose IDs start again) they are matched again by role, name and position, and the result says the app was built again |
-| `screenshot` | The frame the window presents, in real pixels at the display's scale (the answer says it: 480x400 logical at scale 2 is 960x800 pixels); with a `ref`, that element with an 8 px margin |
-| `click`, `hover`, `fill`, `press`, `scroll`, `drag` | Inject pointer, key and text events into the real window at the element's painted position (the path a person's input takes), wait until the app has drawn no frame for 100 ms (at most 5 s: an animation never settles, and the answer says so), and answer with the new snapshot. `fill` clicks the field, selects all and types the text, so `OnChange` fires per character; `press` with a `ref` clicks the field to focus it, and refuses an element a click would activate (use `Tab`). The element is scrolled into view first and acted on at a point where the app paints it (inside rounded corners and rotations), and refused when another element covers it there; `drag` presses on its start before it scrolls its end into view. `text` also finds a text of a paragraph that has no box of its own (beside a link or a button). `testId` is not available (the snapshot has no test ids): use `ref`, `role` and `name`, or `text` |
-| `wait` | Waits real time (`ms`, at most 60 s) and/or up to 10 s for a `text` to appear or `textGone` to go: the app's clock runs by itself |
-| `inspect`, `state`, `perf`, `logs` | Read the running app through the instrumentation `tela dev` turns on for the attached client: the layout tree, the component behind an element, the frames' time per phase (`action: true` for the frames of the last acting call, which its answer sums up) and what `tela dev` logged (the dev warnings and errors of Tela, and the app's standard error; standard output is not kept) |
-| `lint` | `tela lint -json` on the session's package, as `tela dev` was given it |
-| `film` | Takes the frame the window presents every `every` ms of real time over `span` ms, after an `action` or not: the times are the wall clock's, close to the ones asked (each frame is captioned with the time it was taken), and the motion runs at this machine's speed; `apng` writes in the module of `tela dev`'s package |
-| `test` | Writes the acting calls on the app's first window since `tela dev` last built the app as a `telatest` test of its package, which mounts the screen headlessly (the package's `var App`, `Preview` or `tela dev`'s preview) at the window's size and scale, then runs `go vet` and the test. The app's state when the recording started is not in the test: act from a fresh start for a test that passes. An action on another window, or one that failed part-way, stops the recording until the next build |
-| `resize`, `open`, `prefer` | Not available (they answer so): the window and the system's preferences are the person's, and there are no previews to mount; use the headless server |
+| `windows` | Lists ID, title, logical size, display scale and which window has the keyboard focus |
+| `snapshot` | The real window's aria snapshot. After a `tela dev` reload, refs are matched again by role, name and position, and the result says the app was built again |
+| `screenshot` | The frame the window presents, in real pixels at the display's scale |
+| `click`, `hover`, `fill`, `press`, `scroll`, `drag` | Inject pointer, key and text events into the real window, wait until the app stops drawing (at most 5 s: an animation never settles) and answer with the new snapshot. The element is scrolled into view and refused when another one covers it. `fill` selects all and types, so `OnChange` fires per character. `press` with a `ref` clicks the field to focus it, and refuses an element a click would activate (use `Tab`). `testId` is not available |
+| `wait` | Waits real time (`ms`, at most 60 s) and/or up to 10 s for a `text` to appear or `textGone` to go |
+| `inspect`, `state`, `perf`, `logs` | Read the running app and what `tela dev` logged (dev warnings and errors and the app's standard error; standard output is not kept) |
+| `lint` | `tela lint -json` on the session's package |
+| `film` | Takes the frames the window presents every `every` ms of real time over `span` ms, after an `action` or not; `apng` writes in the module of `tela dev`'s package |
+| `test` | Writes the acting calls on the app's first window since the last build as a `telatest` test, which mounts the screen headlessly at the window's size and scale. The app's state when recording started is not in the test: act from a fresh start. An action on another window, or one that failed part-way, stops the recording until the next build |
+| `resize`, `open`, `prefer` | Not available: the window and the system's preferences are yours; use the headless server |
 
-`[src=]` is known for what the app built since the session was instrumented
-(the first call): an element built earlier has none until it rebuilds, so a
-snapshot taken right after attaching shows few until the app changes or
-reloads. The paths are relative to the directory `tela dev` runs in, and so
-are those of `state` (its components and hooks).
+`[src=]` is known only for what the app built since the first call: an element
+built earlier has none until it rebuilds. Paths are relative to the directory
+`tela dev` runs in.
 
 ## tela lsp
 
@@ -1035,14 +957,13 @@ and leaves the rest to gopls:
 
 A string is a class string when it is an argument of `Class(...)`, the value of
 a field named `Class` or ending in `Class` (`kit.Button{Class: "..."}`,
+A string is a class string when it is an argument of `Class(...)`, the value of
+a field named `Class` or ending in `Class` (`kit.Button{Class: "..."}`,
 `App.RootClass`), or a value of `ClassAliases`; once the file has been linted
-every string that `tela lint` checks is one (the fields of a `kit` recipe, for
-example, and a constant that is used as a class: `const card = "..."` with
-`Class(card)`, where the finding is reported at the constant). Completion and hover read the text, not the type checker, so they
-answer at once and while the file does not compile. Diagnostics need the `go`
-command in `PATH`; a package takes about 150 ms to lint again after the first
-run (the first one builds the export data of its dependencies, as `tela lint`
-does), and the editor sees them 300 ms after the last keystroke.
+every string that `tela lint` checks is one (a constant used as a class, for
+example, reported at the constant). Completion and hover read the text, not the
+type checker, so they answer while the file does not compile. Diagnostics need
+the `go` command in `PATH`.
 
 Configure the editor to start `tela lsp` for Go files, next to gopls. In VS Code,
 an extension that runs a stdio language server, such as Generic LSP Client:
@@ -1104,15 +1025,11 @@ Notes.app/Contents/MacOS/Notes
 Notes.app/Contents/Resources/notes.icns     # with an icon
 ```
 
-The `Info.plist` has `CFBundleIdentifier` (the app's `AppID`), `CFBundleName`
-and `CFBundleDisplayName` (its title), `CFBundleExecutable`, the package type,
-the version (`CFBundleShortVersionString`, `CFBundleVersion`: the module's
-version when the build knows it, else `0.0.0`), `LSMinimumSystemVersion` 13.0
-and the high-resolution and graphics-switching keys, then what the rest of the
-declaration gives, as `tela package` writes it ([macOS](#macos)): the icon
-(`icon.svg` or `icon.png` in the package's folder, or `-icon`, drawn into
-`Resources/<name>.icns`), the category, the copyright, the usage descriptions
-and the URL schemes and file types.
+The `Info.plist` has the app's ID (`CFBundleIdentifier`), name, version (the
+module's when the build knows it, else `0.0.0`), macOS 13.0 as the minimum, and
+what the rest of the declaration gives, as `tela package` writes it
+([macOS](#macos)): icon, category, copyright, usage descriptions, URL schemes and
+file types.
 
 The ID and the name are read from the source, without running it: the
 `AppID` and `Title` of the `tela.App` passed to `tela.Main` in `main`, or of the
@@ -1206,24 +1123,22 @@ it to the browser as the theme color: set one (`RootClass: "bg-background
 text-foreground"`), or the page has the browser's white or black. An app without
 `Fonts` draws with Tela's, which are files of the site ([Fonts](Fonts#in-a-browser)).
 
-A web build is a release build (`-trimpath`, and linked without its symbol
-table and debug information). The table at the end is what a visitor downloads:
+A web build is a release build (`-trimpath`, without symbol table or debug
+information). At the end it prints a table of what a visitor downloads, raw,
+gzip and brotli. The brotli copy needs the
+[`brotli`](https://github.com/google/brotli) command and takes a while; it is
+made again only when the program changed. `-size` lists the packages with the
+most code, and a line says when `net/http` is in the program, which costs about
+1.8 MB compressed.
 
-```text
-                              raw       gzip     brotli
-app.276928b80aa8.wasm    23.67 MB    6.49 MB    4.61 MB
-index.html                19.4 kB     6.1 kB          -
-```
+With Go 1.27 the program draws with WebAssembly's vector instructions, which
+need Chrome 91, Firefox 89 or Safari 16.4. For older browsers build with
+`GOEXPERIMENT=nosimd`.
 
-The brotli copy needs the [`brotli`](https://github.com/google/brotli) command
-and takes most of a minute; it is made again only when the program changed.
-`-size` lists the packages with the most code, and a line says when `net/http`
-is in the program, which costs 1.8 MB compressed.
-
-**Compression on the host.** GitHub Pages and Cloudflare compress a
-`.wasm` file themselves. When a host sends it as it is (a plain file server, a
-storage bucket), the page stops that download, fetches the `.br` or `.gz` copy
-beside it and unpacks it, so nobody downloads the 20 MB. That works on every
+**Compression on the host.** GitHub Pages and Cloudflare compress a `.wasm`
+file themselves. When a host sends it as it is (a plain file server, a storage
+bucket), the page stops that download, fetches the `.br` or `.gz` copy beside it
+and unpacks it, so nobody downloads the uncompressed program. That works on every
 host, but the browser keeps its compiled code for the next visit only when the
 host sends the file compressed, so prefer one that does.
 
@@ -1325,11 +1240,11 @@ the source like `AppID` and `Title`, so they must be constants (a literal, a
 constant, a concatenation; a slice or struct literal of them, or a variable that
 holds one); anything else is an error that names the field. `Run` ignores them.
 
-The version the program reports (`internal/appver`, which the update check
-reads) is `-version` when given, else the module's version the go command
-stamps from a version control tag. `-version` is written with the linker's
-`-X` flag, merged into your `-ldflags`; macOS's `Info.plist` and the Windows
-version information carry the same value.
+The version the program reports (the update check reads it) is `-version` when
+given, else the module's version the go command stamps from a version control
+tag. `-version` is written with the linker's `-X` flag, merged into your
+`-ldflags`; macOS's `Info.plist` and the Windows version information carry the
+same value.
 
 ## tela package
 
@@ -1371,22 +1286,11 @@ They are checked before anything is built (the schemes and file types as
 costs no build. The icon is `icon.svg` or `icon.png` (512 px or more) in the
 package's folder, or `-icon`. The version is `-version`, else the module's
 version as the go command stamps it, else `0.0.0`.
-
-Each Linux package holds the program as `usr/bin/<name>` and the freedesktop.org
-metadata, written once for all of them:
-
-- `<AppID>.desktop`: `Name`, `Comment` (the description), `Exec` (with `%U` when
-  the app opens files or URLs), `Icon` (the app ID), `Categories`,
-  `StartupWMClass` (the app ID, which Tela sets as the Wayland app ID and the X11
-  class) and `MimeType` (the file types the app opens and
-  `x-scheme-handler/<scheme>` for its schemes);
-- `<AppID>.metainfo.xml`, the AppStream metainfo: ID, name, summary, developer
-  (`Publisher`), the desktop entry it launches, the program and media types it
-  provides, and the release with its version and date (metadata license
-  CC0-1.0);
-- a shared-mime-info package for the file types, `mime/packages/<AppID>.xml`;
-- the icon in the hicolor theme at 16 to 512 px, and the SVG as the scalable
-  one.
+Each Linux package holds the program as `usr/bin/<name>` with its freedesktop.org
+metadata: `<AppID>.desktop` (`StartupWMClass` is the app ID, which Tela sets as
+the Wayland app ID and the X11 class; `MimeType` has the file types and schemes
+the app opens), the AppStream `<AppID>.metainfo.xml`, a shared-mime-info package
+for the file types and the icon in the hicolor theme.
 
 **Same bytes.** The same inputs (the program's source, the go toolchain, tela's
 version) give the same files: every time is `SOURCE_DATE_EPOCH` when it is set,
@@ -1418,42 +1322,18 @@ stops being offline says `-offline=false`.
 
 ### AppImage
 
-The AppImage project's runtime mounts the payload with FUSE and links libfuse3;
-Tela writes its own runtime, in Go, without FUSE. `tela package` builds it from
-the copy of its source in the `tela` command (so it is the runtime of the tela
-that packages), for the target architecture, and writes the AppImage type 2
-layout: the runtime with `AI\x02` at offset 8 and the sections `.upd_info`,
-`.sha256_sig` and `.sig_key` that AppImage tools read (the signature is empty),
-then a squashfs image (version 4.0, zlib) where the ELF file ends. The payload:
-
-```text
-AppRun -> usr/bin/<name>
-<AppID>.desktop
-<AppID>.png, .DirIcon -> <AppID>.png
-usr/bin/<name>
-usr/share/applications/<AppID>.desktop
-usr/share/metainfo/<AppID>.metainfo.xml
-usr/share/mime/packages/<AppID>.xml
-usr/share/icons/hicolor/...
-```
-
-On the first start of a version the runtime checks the payload's SHA-256
-(recorded in its section `.tela_payload`; a damaged or incomplete download is
-refused with a message), extracts it into
+Tela writes its own AppImage runtime, in Go, so the target machine needs no FUSE
+or libfuse. The file is an AppImage type 2 (its signature sections are empty).
+On the first start of a version the runtime checks the content's SHA-256 (a
+damaged or incomplete download is refused), extracts it into
 `$XDG_CACHE_HOME/tela-appimage/<AppID>/<version>-<hash>/` (else
-`~/.cache/...`), and `exec`s its `AppRun` with `APPIMAGE`, `APPDIR`, `ARGV0` and
-`OWD` set and the arguments forwarded, so the app's process is the one you
-started. Extraction holds a lock, so a second instance started at the same time
-waits for it, and goes into a temporary folder renamed into place when complete;
-what a crashed start left is removed by the next one. Each later start checks
-the extracted files against a sealed list (types, modes, sizes; a file's content
-only when its time changed) and extracts again when something was changed or
-deleted, then removes the other versions of the app that no running instance
-uses (each instance holds a shared lock on its folder). The options are the
-usual ones: `--appimage-extract [pattern]` (into `./squashfs-root`),
-`--appimage-offset`, `--appimage-updateinformation`, `--appimage-signature`,
-`--appimage-version`, `--appimage-help`, `--appimage-extract-and-run`; there is
-no `--appimage-mount`.
+`~/.cache/...`) and runs it from there, with `APPIMAGE`, `APPDIR`, `ARGV0` and
+`OWD` set and the arguments forwarded. Later starts check that the extracted
+files are unchanged (and extract again when they are not) and remove the
+versions that no running instance uses. The options are the usual ones:
+`--appimage-extract [pattern]` (into `./squashfs-root`), `--appimage-offset`,
+`--appimage-updateinformation`, `--appimage-signature`, `--appimage-version`,
+`--appimage-help`, `--appimage-extract-and-run`; there is no `--appimage-mount`.
 
 An arm64 AppImage is built from any machine. To run one under `qemu-user` on
 another architecture, start it through `qemu-aarch64` itself: the AppImage magic
@@ -1461,27 +1341,22 @@ at offset 8 keeps it from matching a `binfmt_misc` entry, as with any AppImage.
 
 ### deb
 
-An ar archive of `debian-binary`, `control.tar.gz` and `data.tar.gz`. The
-control file has `Package` (the name), `Version` (the version made valid for
-Debian: `1.2.0-rc.1` is `1.2.0~rc.1`, so it sorts before `1.2.0`),
-`Architecture` (`amd64`, `arm64`, ...), `Maintainer` (`Publisher`: write it as
-`Name <email>`; without one it is `unknown`, and tela says so), `Description`,
-`Section` (from the category), `Priority` and `Installed-Size`; no `Depends`,
-since the program is static. `postinst` and `postrm` run `update-mime-database`
-and `update-desktop-database` when they are installed. apt manages the install,
-so package `update` reports `ErrManaged` there.
+`Maintainer` is `App.Publisher`: write it as `Name <email>` (without one it is
+`unknown`, and tela says so). The version is made valid for Debian
+(`1.2.0-rc.1` is `1.2.0~rc.1`, so it sorts before `1.2.0`). There are no
+`Depends`, since the program is static. The install and removal scripts run
+`update-mime-database` and `update-desktop-database` when they exist. apt
+manages the install, so package `update` reports `ErrManaged` there.
 
 ### flatpak
 
 `<name>-<version>-linux-<arch>-flatpak/` holds `<AppID>.json`, a flatpak-builder
-manifest for `org.freedesktop.Platform` 25.08 (the Freedesktop SDK of August
-2025, supported until August 2027) whose `simple` build installs the prebuilt
-files of `files/`. The app ID needs three parts or more. The permissions
-(`finish-args`):
+manifest for `org.freedesktop.Platform` 25.08 that installs the prebuilt files of
+`files/`. The app ID needs three parts or more. The permissions (`finish-args`):
 
 | From | Permission |
 |---|---|
-| always | `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`, `--device=dri`; the tray: `--talk-name=org.kde.StatusNotifierWatcher` and `--own-name=org.kde.*` (Tela's tray item owns `org.kde.StatusNotifierItem-<pid>-<n>`) |
+| always | `--socket=wayland`, `--socket=fallback-x11`, `--share=ipc`, `--device=dri`; for the tray, `--talk-name=org.kde.StatusNotifierWatcher` and `--own-name=org.kde.*` |
 | `Services.Network` | `--share=network` |
 | `Services.Notifications` | `--talk-name=org.freedesktop.Notifications` |
 | `Services.Secrets` | `--talk-name=org.freedesktop.secrets` |
@@ -1500,10 +1375,9 @@ otherwise it says how. flatpak manages the install, so package `update` reports
 
 ### macOS
 
-`<name>-<version>-darwin-<arch>.zip` holds the bundle at its top level, as
-`ditto -c -k --keepParent` makes it, so Finder's Archive Utility, `ditto -x -k`
-and package `update` unpack it with the program's executable bit and any
-symbolic link (each entry records the Unix host and its mode):
+`<name>-<version>-darwin-<arch>.zip` holds the bundle at its top level, so
+Finder, `ditto -x -k` and package `update` unpack it with the executable bit and
+symbolic links:
 
 ```text
 Notes.app/Contents/Info.plist
@@ -1512,12 +1386,11 @@ Notes.app/Contents/Resources/notes.icns
 Notes.app/Contents/_CodeSignature/CodeResources   # signed
 ```
 
-`-arch` takes `amd64`, `arm64` or `universal`: both programs in one file (a fat
-Mach-O written by tela, slices aligned to 16 KiB, each one the linker's file
-byte for byte), named `...-darwin-universal.zip`; `tela update manifest` lists
-it for `darwin/amd64` and `darwin/arm64`. Unsigned, nothing changes the program
-after the linker: the arm64 program keeps the linker's ad-hoc signature, which
-Apple silicon needs to run it (the amd64 one has none).
+`-arch` takes `amd64`, `arm64` or `universal`, both programs in one file, named
+`...-darwin-universal.zip`; `tela update manifest` lists it for `darwin/amd64`
+and `darwin/arm64`. Unsigned, the program is the linker's file as it is: the
+arm64 one keeps the linker's ad-hoc signature, which Apple silicon needs to run
+it (the amd64 one has none).
 
 The `Info.plist`, from the declaration:
 
@@ -1532,28 +1405,22 @@ The `Info.plist`, from the declaration:
 | `FileTypes` | `CFBundleDocumentTypes`, and `UTExportedTypeDeclarations` for the app's own types |
 
 A file type is the app's own unless its extension has a public type of the
-system (`.txt`, `.md`, `.json`, `.png`, `.pdf` and other common ones): the
-bundle exports the type `<AppID>.<ext>` (conforming to `public.data` and
-`public.content`, with the extension and MIME type as tags) and declares the
-document type with rank `Owner`, so Launch Services opens those files with the
-app. A public type is declared with rank `Alternate`: the app is offered, and
-never takes the default from the app that owns the format. The role is Editor by
-default, or Viewer or Shell; `HandlerNone` declares the type with role and rank
-None. Because everything is declared when the bundle is built, the registration
-of a running app (`desktop`) finds it declared and only asks Launch Services to
-read the bundle: it never edits a signed bundle's `Info.plist`, which the
-signature seals.
+system (`.txt`, `.md`, `.json`, `.png`, `.pdf` and other common ones). For its
+own types the bundle exports `<AppID>.<ext>` with rank `Owner`, so macOS opens
+those files with the app; a public type is declared with rank `Alternate`, so
+the app is offered and never takes the default from the app that owns the
+format. The role is Editor by default, or Viewer or Shell; `HandlerNone`
+declares the type with role and rank None. Because everything is declared at
+build time, a running app that registers these (`desktop`) never edits a signed
+bundle's `Info.plist`.
 
 `<name>.entitlements`, next to the packages, holds the hardened runtime's
 entitlements of `Services`, which `codesign` signs with: `Camera` is
 `com.apple.security.device.camera`, `Microphone`
 `com.apple.security.device.audio-input`, `Location`, `Contacts`, `Calendars` and
 `Photos` `com.apple.security.personal-information.location`, `.addressbook`,
-`.calendars` and `.photos-library`. There is no App Sandbox: a sandboxed app
-reaches only the files the user picks through the system's own dialogs, cannot
-register global shortcuts, and cannot have its schemes and file types
-registered the way Tela does; a sandboxed variant is later work. The other
-services need no entitlement outside the sandbox.
+`.calendars` and `.photos-library`. There is no App Sandbox.
+
 ### Windows zip
 
 `<name>-<version>-windows-<arch>.zip` holds one folder:
@@ -1572,22 +1439,16 @@ to the folder stay.
 
 ### MSIX
 
-`<name>-<version>-windows-<arch>.msix` is written in Go, as the MSIX SDK's
-packer writes one: the program, the tiles `Assets/Square44x44Logo.png`,
-`Square150x150Logo.png` and `StoreLogo.png` (drawn from the icon; a gray square
-without one), `AppxManifest.xml`, `AppxBlockMap.xml` (the SHA-256 of every
-64 KiB block of every file and of the manifest, each block deflated on its own)
-and `[Content_Types].xml`, in a zip with no folders or data descriptors and the
-zip64 end records. The manifest comes from the declaration:
+`<name>-<version>-windows-<arch>.msix` is written by tela, with tiles drawn from
+the icon (a gray square without one) and a manifest from the declaration:
 
-| Element | From |
-|---|---|
-| `Identity` | `Name` the app ID (3 to 50 characters), `Version` the version as four numbers (`1.2.3` is `1.2.3.0`; a pre-release or build metadata has no place in it, which tela says, and Windows updates only to a higher version), `ProcessorArchitecture` `x64`, `arm64` or `x86`, `Publisher` (below) |
-| `Properties` | `DisplayName` the name, `PublisherDisplayName` `App.Publisher` without an e-mail in angle brackets (else the name), `Logo` the store logo |
-| `Dependencies` | `Windows.Desktop` from 10.0.17763.0 (Windows 10 1809, the first with toasts for desktop apps), tested on 10.0.26100.0 |
-| `Application` | `App`, the program with `EntryPoint="Windows.FullTrustApplication"`, its tiles and description |
-| `Extensions` | a `uap:Protocol` per scheme (lowercase), a `uap:FileTypeAssociation` per MIME type the app opens (types of role `HandlerNone` have none), the toast activator: a `com:ExeServer` of the program with `-ToastActivated` and the class `ToastActivatorCLSID(AppID)`, named in `desktop:ToastNotificationActivation` (ADR-297) |
-| `Capabilities` | `runFullTrust` always, and from `App.Services`: |
+- The identity is the app ID (3 to 50 characters) and the version as four numbers
+  (`1.2.3` is `1.2.3.0`). A pre-release or build metadata has no place in it,
+  which tela says, and Windows updates only to a higher version.
+- It needs Windows 10 1809 or later.
+- Each scheme is registered as a protocol and each file MIME type the app opens
+  (not role `HandlerNone`) as a file type association; toasts activate the app.
+- The capabilities are `runFullTrust` and, from `App.Services`:
 
 | Service | Capability |
 |---|---|
@@ -1631,7 +1492,6 @@ App Installer installs only signed packages, and the server must send the files
 with their types (`application/msix`, `application/appinstaller`). package
 `update` reports `ErrManaged` in an MSIX install: the `.appinstaller` updates
 it. Without the flag, tela says that no `.appinstaller` was written.
-
 ### Signing
 
 Linux packages have no signing tool to run: `-sign` does nothing there and says
@@ -1649,18 +1509,14 @@ tela package -os darwin -arch universal -format app,dmg -sign \
     -codesign-identity "Developer ID Application: Example Ltd (TEAMID)" \
     -notary-profile notes .
 ```
-
-`codesign --force --options runtime --timestamp --entitlements <name>.entitlements
--s <identity>` signs the program, then the bundle (then `codesign --verify
---deep --strict` checks it); a dmg is signed as a whole. With `-notary-profile`
-(the keychain profile `notarytool store-credentials` saved), `xcrun notarytool
-submit --wait` sends the bundle (in a zip) or the dmg to Apple's notary service,
-and `xcrun stapler staple` attaches the ticket once it is accepted (a rejection
-says how to read the log); the app zip is made after the stapling. Without
-`-notary-profile` the packages are signed but not notarized, and Gatekeeper
-refuses them once downloaded. `-codesign-identity -` signs ad hoc, for a local
-check of the hardened runtime. `security find-identity -v -p codesigning` lists
-your identities.
+It signs the program and then the bundle with `codesign` (hardened runtime,
+secure timestamp, the entitlements), and a dmg as a whole. With
+`-notary-profile` (the keychain profile `notarytool store-credentials` saved) the
+bundle or the dmg goes to Apple's notary service, and the ticket is stapled once
+accepted (a rejection says how to read the log). Without it the packages are
+signed but not notarized, and Gatekeeper refuses them once downloaded.
+`-codesign-identity -` signs ad hoc, for a local check of the hardened runtime.
+`security find-identity -v -p codesigning` lists your identities.
 
 On Linux or Windows there is no `codesign`: `-sign` says so and writes the
 darwin packages unsigned. [rcodesign](https://github.com/indygreg/apple-platform-rs)
@@ -1675,10 +1531,9 @@ spctl --assess --type execute --verbose=2 "/tmp/n/Notes.app"   # Gatekeeper: "No
 xcrun stapler validate "/tmp/n/Notes.app"
 ```
 
-For Windows targets on a Windows machine, `-sign` runs `signtool` (from
-`PATH`, else the newest Windows SDK) on each program, after its icon and version
-information are added and before it goes into the zip and the MSIX, and on each
-MSIX once it is written:
+For Windows targets on a Windows machine, `-sign` runs `signtool` (from `PATH`,
+else the newest Windows SDK) on each program before it goes into the zip and the
+MSIX, and on each MSIX:
 
 ```text
 signtool sign /fd SHA256 /tr <-timestamp-url> /td SHA256 <certificate> <file>
@@ -1778,6 +1633,7 @@ fading ones. The CLI does not draw overlays.
 | `TELA_UPDATE=1` | `go test` writes goldens instead of comparing them; review the diff |
 | `TELA_BACKEND=...` | Chooses the window backend: `wayland`, `x11` (Linux), `win32` (Windows) or `cocoa` (macOS), or `headless`. On Linux, Wayland is tried first by default, then X11 |
 | `TELA_CHECK_DAMAGE=1` | In `telatest`, compares every frame with a full rendering (slow) |
+| `TELA_RENDERER=cpu`, `gpu` | In a build with `-tags telagpu`, chooses who draws the windows (default: the GPU when a device initializes) |
 
 ## For agents
 

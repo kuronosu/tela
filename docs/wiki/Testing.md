@@ -57,7 +57,7 @@ running the cleanups of its effects. Options configure it:
 | [`telatest.ColorScheme`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ColorScheme)(s) | The app's color scheme, like `tela.App.ColorScheme` (`tela.Light`, `tela.Dark`, `tela.System`) |
 | [`telatest.ReducedMotion`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ReducedMotion) | The system asks for reduced motion |
 | [`telatest.ClassicScrollbars`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ClassicScrollbars), [`telatest.InstantScroll`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#InstantScroll), [`telatest.RootClass`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#RootClass) | The `tela.App` fields of the same name |
-| [`telatest.NoDev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoDev) | Turns dev mode off, to test what a release build does. Apps run in dev mode by default: a dev error (an unknown class) **fails the test** at the action that triggered it, a dev panic (an unknown role, a hook outside its component) fails it like any panic, and a dev warning (a list without keys, nil dependencies...) is a test log line. `TELA_DEV=1` or `TELA_DEV=0` overrides the option. ([`telatest.Dev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Dev) is kept and changes nothing) |
+| [`telatest.NoDev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoDev) | Turns dev mode off, to test what a release build does. Apps run in dev mode by default: a dev error (an unknown class) **fails the test** at the action that triggered it, a dev panic (an unknown role, a hook outside its component) fails it like any panic, and a dev warning (a list without keys, nil dependencies...) is a test log line. `TELA_DEV=1` or `TELA_DEV=0` overrides the option. |
 | [`telatest.AllowDev`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#AllowDev) | Substrings of dev errors that do not fail the test |
 | [`telatest.Timeout`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Timeout) | How long waits last before failing (default 5 s of wall-clock time) |
 | [`telatest.Debug`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Debug), [`telatest.DebugClock`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#DebugClock) | Debug overlays drawn into screenshots; see [CLI](CLI#debug-overlays) |
@@ -154,6 +154,7 @@ arrives.
 | [`App.Expect`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Expect)(l, states...) | The located element has all the states: [`telatest.Checked`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Checked), `Pressed`, `Selected`, `Expanded`, `Disabled`, `Focused`, `Invalid` (each takes a `bool`), [`telatest.Sort`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Sort)(order), [`telatest.Current`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Current)(token), [`telatest.HasName`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasName) and [`telatest.HasValue`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasValue); the widget properties the aria snapshot does not print, [`telatest.HasPopup`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#HasPopup)(kind), [`telatest.ActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#ActiveDescendant)(loc) (or [`NoActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#NoActiveDescendant)()) and [`telatest.Controls`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#Controls)(loc), where `loc` locates the one element the reference must point to. The failure shows the element's actual states and its aria line |
 | [`App.ExpectAria`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectAria) | The aria snapshot equals the YAML (dedented, so a raw string may be indented) |
 | [`App.WaitFor`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.WaitFor)(what, cond) | `cond()` reports true: for conditions locators cannot see |
+| [`App.ExpectIdle`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.ExpectIdle) | Nothing asks for a frame or waits for a deadline: a forgotten `UseInterval`, an endless animation or a toast's timer fail it, naming what is pending |
 
 Inspection helpers that do not wait: [`App.Count`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Count), [`App.Bounds`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Bounds)
 (a `tela.Rect` in window coordinates, like `ElementRef.Bounds`),
@@ -169,7 +170,7 @@ another monitor: breakpoint variants and layout follow.
 
 ```go
 func TestSignup(t *testing.T) {
-	app := telatest.Mount(t, Signup(), telatest.Size(400, 300), telatest.Dev())
+	app := telatest.Mount(t, Signup(), telatest.Size(400, 300))
 
 	email := telatest.ByRole("textbox", "Email")
 	app.Fill(email, "ana@example.com")
@@ -269,6 +270,9 @@ func TestDialogEntrance(t *testing.T) {
 	app.Golden("dialog_100ms.png") // 100 ms into the entrance
 }
 ```
+
+[`App.Film`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.Film)(span, every, act) captures the whole motion that `act`
+starts, a frame every `every` of the app's time, without `NoSettle`.
 
 Actions still wait for their target and settle the app before acting, so the
 animations an earlier step started end before the next action. Expectations
@@ -537,6 +541,8 @@ desktop, and the test plays the part of the OS or the user. As with the other
 | The network | `app.SetOnline(false)` takes it away and `true` brings it back (`desktop.UseOnline`, the queries of package `web`) |
 | The icon's number | `app.Badge()` is what `desktop.SetBadge` set, 0 for none. `app.Unsupported(telatest.Badges)` is a system without them |
 | Unsupported | `app.Unsupported(telatest.GlobalShortcuts, telatest.Secrets, telatest.NativeMenus, telatest.ClipboardData, telatest.Associations, telatest.Trash, telatest.AppMenu, telatest.MediaSessions)`: from now on the calls return `desktop.ErrUnsupported`, and kit draws its menus. `telatest.WithUnsupported(...)` is the same as a mount option, for what a component asks when it mounts (`AppMenu` alone plays Windows, where the app's bar goes to every window; with `NativeMenus` too, Linux). Test the fallbacks |
+| Opened links and startup | `app.OpenedURLs()` lists the URLs the app opened (`tela.OpenURL`, a link, `oauth`'s sign-in). `app.Tasks()` and `app.RunTask(title)` are the jump list or Dock menu, `app.RecentDocuments()` the recent files, `app.StartsAtLogin()` and `app.SetStartsAtLogin(on)` the start at login |
+| Unsaved changes | `app.UnsavedChanges()` reports whether a window says it has unsaved work (`tela.UseUnsavedChanges`) |
 | Quit and title bar | `app.RequestQuit()` plays Cmd+Q (`App.OnQuit`, or a close request for every window). `telatest.TitleBarOverlay()`, `OnQuit(f)` and `TitleBarControls(rect)` are the options of the same `tela.App` fields (`MountApp` applies them), `PlatformKeys("darwin")` gives an overlay window the Mac's traffic lights, and `app.SetTitleBarControls(rect)` moves them. The headless desktop has the app menu bar by default; kit draws its app `Menubar` unless `PreferNativeMenus()` |
 
 ```go
@@ -614,7 +620,7 @@ func TestSaveShortcut(t *testing.T) {
 
 ## Testing a package of screens
 
-Write one test per behavior, and use `telatest.Dev()` so mistakes the
-framework would only report fail the test. The `examples/` directory has
-complete suites: goldens at scale 1 (and 2 for a few scenes), aria snapshots, interaction tests
-and, for `counter`, a comparison with Chromium.
+Write one test per behavior. The apps in the repository's
+[`examples/`](https://github.com/kuronosu/tela/tree/main/examples) have complete
+suites to copy from: goldens at scale 1 (and 2 for a few scenes), aria snapshots
+and interaction tests.

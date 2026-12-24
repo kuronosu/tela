@@ -1,9 +1,8 @@
 # Kit: ready-made components
 
 Package [`kit`](https://pkg.go.dev/github.com/kuronosu/tela/kit) is the layer an
-app is written with: 37 styled components in the look of
-[shadcn/ui](https://ui.shadcn.com) (style "new-york-v4", at one pinned registry
-commit), built on the behavior hooks of [`aria`](Aria) and the classes of
+app is written with: styled components in the look of
+[shadcn/ui](https://ui.shadcn.com) (style "new-york-v4"), built on the behavior hooks of [`aria`](Aria) and the classes of
 [`h`](Elements-and-Props). A button, a card, a select, a dialog, a calendar, a
 table: each is one struct, with the keyboard, focus and accessibility the `aria`
 hooks give it, and a look that follows the [theme tokens](Theming), the color
@@ -189,7 +188,12 @@ naming the ones it does and the closest, and uses the default look otherwise.
 Components of your own read the active style with `kit.UseStyle()`. Part names
 are public API; the class strings are defaults and may change with the look. See
 [`examples/kit/styles.go`](https://github.com/kuronosu/tela/blob/main/examples/kit/styles.go)
-for 40 edits that restyle every component.
+for edits that restyle every component.
+
+The default strings are shadcn/ui's own (from the commit `kit.ShadcnCommit`), with
+the translations Tela needs: `data-[state=checked]:` is `checked:` or an `aria-*:`
+variant, `[&_svg]:` classes sit on the icon slot, and a border with no color is
+`border-border`.
 
 **3. Per instance.** `Class`, the `Class` of a part, `Props` and the icon slots
 change one component:
@@ -280,7 +284,9 @@ go func() { upload(); toast.Success("Uploaded", kit.ToastReplace(id)) }()
 picture with a fallback, and `AvatarGroup` a row of them that overlap, with a
 "+N"; `Badge` a small label, with tones (`Success`, `Warning`, `Info`) and a
 `Dot`; `Card` a surface with slots; `Label`; `Separator`, with an optional
-`Caption`; `Skeleton` a pulsing placeholder.
+`Caption`; `Skeleton` a pulsing placeholder; `Markdown`, which renders CommonMark
+with GitHub's extensions (tables, task lists, strikethrough, autolinks) in the
+theme's tokens.
 
 ```go
 kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: Text("Payment failed"), Description: Text("Your card was declined."),
@@ -299,6 +305,16 @@ kit.Skeleton{Class: "h-4 w-[250px]"}
 
 A `Card`'s `Title` is a `div`, as in shadcn; `TitleLevel` from 1 to 6 makes it an
 `h1` to `h6` with the same classes.
+
+```go
+kit.Markdown{Source: note.Body, OnLink: openLink, OnToggleTask: note.Toggle}
+```
+
+A `Markdown` link calls `OnLink`, or else opens with `tela.OpenURL`. Images come
+only from `tela.Assets` (Tela fetches nothing over the network), and raw HTML is
+shown as text, so a document from outside the app is safe to show. A task list is
+read-only unless `OnToggleTask` is set, and code blocks have no syntax
+highlighting.
 
 ### Buttons and choices
 
@@ -372,7 +388,8 @@ kit.Tooltip{Trigger: kit.Button{Size: kit.Icon, Icon: lucide.Plus, AriaLabel: "A
 
 The three menus take the same `[]kit.MenuItem[K]`: plain items (a label, an icon,
 a shortcut that is only shown, a destructive variant), checkbox items, radio
-groups, labels, separators and groups.
+groups, labels, separators, groups and submenus (`Kind: kit.MenuSub`, with the
+submenu's `Items`).
 
 ```go
 kit.DropdownMenu[string]{Trigger: kit.Button{Variant: kit.Outline, Children: Text("Account")}, Align: "start",
@@ -418,10 +435,9 @@ use only the items' own `AccessKey`. Any bar has typeahead on its buttons.
 `TitleBar` and `WindowControls` are for a window that draws its own title bar: a
 `Frameless` window (`tela.App` or `tela.Window`), or one on a Wayland desktop
 whose compositor draws none (`tela.UseWindow().State().ClientSideDecorations`).
-The bar is a drag area (`h.WindowDrag`): the OS moves the window when it is
-dragged, maximizes it on a double click and opens the window menu on a right
-click, so the bar does nothing for those, and the buttons and fields you put in
-its `Leading`, `Children` and `Trailing` slots stay clickable. The window
+The bar is a drag area (`h.WindowDrag`): the OS moves, maximizes and opens the
+window menu from it, and the buttons and fields you put in its `Leading`,
+`Children` and `Trailing` slots stay clickable. The window
 controls (minimize, maximize or restore, close) are real buttons with
 `h.WindowControl`, so they act on click with no handler, named "Minimize",
 "Maximize" (or "Restore" while the window is maximized) and "Close"; set the
@@ -454,8 +470,10 @@ is for an app with a design of its own: the platform's arrangement (`Look` picks
 another) with no background, border or outline, so the surface under the bar
 shows (give it one with `Class: "bg-sidebar"`), and ghost window controls that
 follow the theme tokens (muted glyphs, an accent hover, a destructive hover on
-close; small neutral dots on macOS). In a window with `TitleBarOverlay: true` the OS
-keeps its own buttons over the bar (macOS's traffic lights): the bar reads
+close; small neutral dots on macOS). In a window with
+[`TitleBarOverlay: true`](Windows-and-Desktop#a-title-bar-with-the-oss-buttons) the OS
+keeps its own buttons over the bar (the traffic lights on macOS; minimize,
+maximize and close on Windows 11): the bar reads
 `State().TitleBarControls`, leaves that room free at the side they are on (the leading
 slot starts after them), and draws no controls of its own, in every variant;
 `WindowControls` alone draws nothing there. It does not hide itself: to show
@@ -568,11 +586,12 @@ return Div(Dir(f.Dir().String()),
 )
 ```
 
-What kit defaults to English (the date pickers' placeholder and month buttons, a
-dialog's close button, the alert dialog's Cancel and Continue) is a field of the
-component (`Placeholder`, `PreviousLabel`, `NextLabel`, `CloseLabel`, `Cancel`,
-`Action`): fill it from your catalog. The `Toaster`'s viewport and close button
-names ("Notifications", "Close toast") are English with no field yet. The gallery's **Internationalization** page
+The texts kit shows or says by itself (the date pickers' placeholder and month
+buttons, a dialog's and a toast's close button, the alert dialog's Cancel and
+Continue, the window controls, the video controls) are built-in labels
+([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)), in English
+until your `i18n` catalogs translate them. Each is also a field of its component
+(`Placeholder`, `CloseLabel`, `Cancel`, `Action`...). The gallery's **Internationalization** page
 shows catalogs, plurals and formats next to the date picker with its labels from the
 catalog (`tela dev --preview Internationalization ./examples/kit`), and the Language
 menu in its header turns every other page into Spanish or right-to-left Arabic; see
@@ -593,23 +612,11 @@ a.Expect(telatest.ByRole("switch", "Dark mode"), telatest.Checked(true))
 The [gallery's own tests](https://github.com/kuronosu/tela/tree/main/examples/kit)
 drive the sidebar with the keyboard alone and assert its aria snapshot.
 
-## How the look is checked
-
-The class strings are shadcn/ui's own, from the pinned commit
-(`kit.ShadcnCommit`), with the translations Tela needs (`data-[state=checked]:`
-is `checked:` or an `aria-*:` variant, `[&_svg]:` classes sit on the icon slot, a
-border with no color is `border-border`). Every component has a golden image in
-light at scales 1 and 2 and in dark at scale 1, and a page written with shadcn's markup,
-rendered by Chromium with Tailwind 4.3.3, that the tests compare with Tela's
-rendering: boxes to a few hundredths of a pixel and the pixels to the
-anti-aliasing of text.
-
 ## Known gaps
 
-- **Menus have no submenus** (`DropdownMenu`, `Menubar`, `ContextMenu`): a menu is one level.
-- **`Checkbox` has no indeterminate state** yet.
+- **`Checkbox`** has no indeterminate state.
 - **`Select`** always opens below (or above) its trigger, as shadcn's `position="popper"`; no scroll buttons.
-- **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it), no rich colors.
+- **`Toaster`** has no swipe to dismiss, no promise helper (show a `Loading` toast and replace it) and no rich colors.
 - **Dates**: no time of day and no typed date segments; `Calendar` has no year and month dropdowns, week numbers or multiple-date mode.
-- **`Table`**: no column resizing, row selection or editing. It is virtual only when `RowHeight` is set (fixed row height, no `Sticky` columns).
-- **`tela add <component>`**, which copies a component's source into your project (shadcn's model), is not there yet; customization is by recipes.
+- **`Table`**: no column resizing or editing, and no selection of its own: `Selected` marks the rows you say (`aria-selected`), and you handle the clicks (`RowProps`). It is virtual only when `RowHeight` is set (fixed row height, no `Sticky` columns).
+- There is no `tela add <component>` to copy a component's source into your project (shadcn's model); customize by recipes.

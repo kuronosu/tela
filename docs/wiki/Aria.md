@@ -34,6 +34,7 @@ import "github.com/kuronosu/tela/aria"
 | A tooltip with delays | [`aria.UseTooltipTrigger`](https://pkg.go.dev/github.com/kuronosu/tela/aria#UseTooltipTrigger) |
 | A list of options to select from, with the keyboard | [`aria.UseListBox`](https://pkg.go.dev/github.com/kuronosu/tela/aria#UseListBox) |
 | The menu that a menu button opens | [`aria.UseMenu`](https://pkg.go.dev/github.com/kuronosu/tela/aria#UseMenu) |
+| A submenu | [`MenuResult.SubmenuTrigger`](#submenus) |
 | A menu bar (File, Edit, View) | [`aria.UseMenuBar`](https://pkg.go.dev/github.com/kuronosu/tela/aria#UseMenuBar) |
 | A context menu: right click, long press, Shift+F10 | [`aria.UseContextMenuTrigger`](https://pkg.go.dev/github.com/kuronosu/tela/aria#UseContextMenuTrigger) |
 | Tabs and their panels | [`aria.UseTabs`](https://pkg.go.dev/github.com/kuronosu/tela/aria#UseTabs) |
@@ -182,7 +183,7 @@ func Notifications() tela.Node {
   `aria-pressed:`. `checked:` matches an element whose `h.AriaChecked` is
   true, because Tela has no native checkbox.
 - `ReadOnly` keeps the control focusable and readable but not changeable
-  (`aria-readonly`). There is no indeterminate state yet.
+  (`aria-readonly`). There is no indeterminate state.
 
 The aria snapshot shows them as Playwright does:
 
@@ -405,7 +406,7 @@ progress bar with `Indeterminate` has no value. `Percent` goes from 0 to 100.
 
 ### How it differs from React Aria
 
-- Options structs and `Props`, with the integrated state of ADR-101 (`Value *K`,
+- Options structs and `Props`, with the state built into the hooks (`Value *K`,
   `Values *[]float64`, `Selected Selection[K]`), instead of the stately layer.
 - A radio is checked on its click, not on a native input's change; Space checks
   on the key down. There is no hidden input and no form value.
@@ -460,8 +461,8 @@ across and a black gradient down. `TrackColors()` of a slider gives the stops
 of its gradient.)
 
 - **The color.** `ColorStateOptions.Value *tela.Color` controls it,
-  `DefaultValue` starts it and `OnChange` is called with every change, as
-  ADR-101's rule says. The state keeps the color as an `aria.HSB` (hue 0 to
+  `DefaultValue` starts it and `OnChange` is called with every change, by the
+  rule of the other controls. The state keeps the color as an `aria.HSB` (hue 0 to
   360, saturation and brightness 0 to 100, opacity 0 to 1) and reports a
   `tela.Color`, so that dragging to a gray or to black does not lose the hue:
   `ToHSB` of a gray has no hue, the state does. A color the caller passes back
@@ -501,16 +502,10 @@ of its gradient.)
 role and a value text for both channels, where React Aria has two hidden range
 inputs, since the semantics tree has no two-dimensional slider; a color is a
 `tela.Color` with the state holding the hue, where React Aria has `Color`
-objects of a color space; there is no `ColorWheel`, `ColorSwatchPicker` or
-color name; and there are no localized channel names, only `FormatValue`.
-
-## Testing
-
-Everything above runs in `telatest`: `app.Click`, `app.Press("Enter")`,
-`app.Press("Space")`, `app.Focus`, `app.Hover`, `app.Expect(loc,
-telatest.Checked(true))`, `app.AriaSnapshot()`. `app.Tap` and `app.LongPress`
-act as a finger. A pen has no `telatest` action yet; the package's own tests
-inject it as platform events.
+objects of a color space; and there is no `ColorWheel`, `ColorSwatchPicker` or
+color name. The channel names and value texts are built-in labels
+([`tela.Labels`](https://pkg.go.dev/github.com/kuronosu/tela#Labels)),
+translated by your `i18n` catalogs; `FormatValue` replaces the value text.
 
 ## Calendars: `UseCalendar`, `UseRangeCalendar`
 
@@ -625,8 +620,8 @@ names in the locale at an `i18n.NameWidth`, ordered from the first day, and
   `IsToday` is for the look).
 - Home and End go to the start and end of the week (the APG's keys); the
   calendar has no live region that announces a month change.
-- The labels of the month buttons are English ("Previous", "Next") unless
-  `PreviousLabel` and `NextLabel` say otherwise.
+- The labels of the month buttons ("Previous", "Next") are built-in labels that
+  your `i18n` catalogs translate; `PreviousLabel` and `NextLabel` replace them.
 - Outside dates are cells too, and pressing one moves to its month, where
   React Aria's grid hides them.
 - A range is not dragged with the pointer; it is two presses.
@@ -635,10 +630,8 @@ names in the locale at an `i18n.NameWidth`, ordered from the first day, and
 
 `UseFloating` places a floating element next to an anchor. It is a port of
 [Floating UI](https://floating-ui.com)'s `computePosition` and its
-middleware, built into Tela's frame pipeline so that the element is
-**in the right place in the first frame that shows it** and follows its
-anchor while an ancestor scrolls, with no frame of its own and no cost
-while nothing changes.
+middleware. The element is **in the right place in the first frame that shows
+it** and follows its anchor while an ancestor scrolls.
 
 ```go
 func Popover(open bool) tela.Node {
@@ -718,8 +711,7 @@ Portal(Div(fl.Props, Class("flex w-64 flex-col overflow-y-auto rounded-md border
 
 A limit that `apply` does not ask for in a run is removed. Putting `Size`
 after `Flip` and `Shift` gives the placement Floating UI gives; before them
-the two can settle on a different placement than Floating UI's
-(ADR-099).
+the two can settle on a different placement than Floating UI's.
 
 ### The arrow
 
@@ -766,9 +758,6 @@ Div(fl.Props, Style(tela.OpacityFn(tela.MapValue(fl.ReferenceHidden, func(hidden
   offsets, transforms and layout animations applied), not on rectangles that
   a `ResizeObserver` or scroll listener noticed a frame later. There is no
   `autoUpdate` to configure.
-- The size middleware does not measure the element again inside the
-  computation: Tela lays the tree out again within the frame (at most
-  twice) and runs the position again with the new size.
 - The clipping area is the window cut by the overflow clips of the
   element's containing-block chain: for an element in a `Portal`, the window.
   There is no `boundary` or `rootBoundary` option, and padding is one number.
@@ -814,9 +803,9 @@ mounted and open:
 - **Escape** calls `OnClose` of the top overlay only, and nothing below it
   sees the key. With `KeyboardDismissDisabled` the overlay still takes the key
   but ignores it.
-- A **press outside** (the left button, a touch or a pen; at its release, with
-  the press kept from what is under it and its click cancelled) calls
-  `OnClose` of the top overlay when it is `Dismissable` and
+- A **press outside** (any mouse button, a touch or a pen; the press is kept from
+  what is under it and its click is cancelled) calls `OnClose` of the top
+  overlay, at the release, when it is `Dismissable` and
   `ShouldCloseOnInteractOutside(e)` (default: yes) allows it. Inside means
   inside in the element tree: the content of a `Portal` rendered from inside
   an overlay, and the overlays opened from it, count, so a press in a
@@ -926,7 +915,7 @@ them in `telatest`, and a pending or open tooltip asks for no frames.
 
 Render the overlay inside a `Presence` with `If(open, ...)` and give its
 element `Exit` classes and a transition (and `starting:` for the entrance), as
-in the examples. While it exits the overlay is **inert** (ADR-080): it is
+in the examples. While it exits the overlay is **inert**: it is
 out of the overlay stack, so the page under it works, a second Escape reaches
 the next overlay, and it is gone from the aria snapshot; the exit ends when
 its transitions do.
@@ -1045,6 +1034,7 @@ and Space by itself). The options:
 | `ShouldFocusWrap` | ArrowDown on the last item focuses the first. |
 | `ShouldFocusOnHover` | The mouse focuses the item it moves over. |
 | `AutoFocus`, `FocusStrategy` | Focus on mount: the first selected item, else `aria.FocusFirst` / `aria.FocusLast`, else the list. |
+| `EscapeKeyBehavior` | `"clearSelection"` (default: Escape clears a selection) or `"none"`. |
 | `AriaLabel`, `AriaLabelledBy`, `Ref` | Name the list; share its ref with other hooks. |
 
 **Counting a selection.** `sel.Len()` counts an explicit selection only: for
@@ -1169,8 +1159,49 @@ items work as in a list box.
 
 Choosing an item closes the menu unless the selection is multiple (several
 checkbox items are toggled in a row); `CloseOnSelect` (a `*bool`) overrides it.
-A single selection never unchecks by choosing the checked item. There are no
-submenus yet (nor in the menu bar).
+A single selection never unchecks by choosing the checked item.
+
+#### Submenus
+
+List the items that open a submenu in `SubmenuKeys`, and render each submenu
+from the component of its parent while it is open. `menu.SubmenuTrigger(key)`
+returns what the submenu needs, and its `Submenu` option ties it to the parent:
+`Ref`, `FocusStrategy` and `OnClose` then come from it, and choosing an item
+closes the whole menu.
+
+```go
+func (m ActionsMenu) Build() tela.Node {
+	menu := aria.UseMenu(aria.MenuOptions[string]{
+		Keys: []string{"edit", "share"}, SubmenuKeys: []string{"share"},
+		OnAction: run, OnClose: m.Trigger.Close,
+		AutoFocus: true, FocusStrategy: m.Trigger.FocusStrategy, Ref: m.Trigger.MenuRef,
+	})
+	share := menu.SubmenuTrigger("share")
+	return Div(m.Popover.Props, m.Trigger.MenuProps, menu.Props,
+		Div(menu.ItemProps("edit"), Text("Edit")),
+		Div(menu.ItemProps("share"), Text("Share")),
+		Portal(If(share.Open, ShareMenu{share})))
+}
+
+type ShareMenu struct{ Sub aria.SubmenuTriggerResult }
+
+func (m ShareMenu) Build() tela.Node {
+	pop := aria.UsePopover(m.Sub.PopoverOptions())
+	menu := aria.UseMenu(aria.MenuOptions[string]{
+		Keys: []string{"email", "link"}, OnAction: run, Submenu: m.Sub,
+	})
+	return Div(pop.Props, m.Sub.MenuProps, menu.Props,
+		Div(menu.ItemProps("email"), Text("Email")),
+		Div(menu.ItemProps("link"), Text("Copy link")))
+}
+```
+
+Render the submenu as a child of the parent menu's element, not of its trigger
+item: the item would get the submenu's pointer events. ArrowRight (ArrowLeft
+under `"rtl"`), Enter, Space and a click open a submenu, and so does the mouse
+resting on the item (`aria.SubmenuDelay`); ArrowLeft and Escape close one level.
+While the mouse moves toward an open submenu, the items it crosses are not
+hovered. A submenu can have submenus.
 
 ### Menu bars: `UseMenuBar`
 
@@ -1243,7 +1274,7 @@ the menu and leaves the bar. A touch opens a menu on the release. A character
 typed on a trigger moves the focus to the next trigger whose text
 (`TextValue`) starts with it (the pattern's typeahead).
 
-Access keys (ADR-260, Windows and Linux; none under the Mac flavor):
+Access keys (Windows and Linux; none under the Mac flavor):
 `AccessKey func(K) rune` gives each trigger its key, and `aria.AccessKeys`
 computes them as the Win32 backend's native bars do (an item's own key, else
 the first free letter of its label, else a Latin letter appended, "ファイル(F)").
@@ -1369,8 +1400,8 @@ return Fragment(
 				}))))))
 ```
 
-The aria snapshot, closed and open, reads like React Aria's select in Chromium
-(checked against Playwright): a `button` named by its value and its label, and
+The aria snapshot, closed and open, reads like React Aria's select in a browser:
+a `button` named by its value and its label, and
 the `listbox` next to it.
 
 ```yaml
@@ -1496,8 +1527,9 @@ the preedit text without disturbing the composition.
 mouse highlights the option it moves over. A press outside moves the focus away,
 which commits the text and closes the list (the press reaches what it hits). The
 toggle button opens the list with every item or closes it, and keeps the focus on
-the input; it is not a tab stop and is labelled "Show suggestions" (set
-`ComboboxOptions.ButtonLabel` to change or translate the label).
+the input; it is not a tab stop and is labelled "Show suggestions" (a built-in
+label that your `i18n` catalogs translate; `ComboboxOptions.ButtonLabel`
+replaces it).
 
 The label: `cb.LabelProps` on a label element names the input and a click on it
 focuses the input; without one, give `AriaLabel`.
@@ -1510,7 +1542,7 @@ focuses the input; without one, give `AriaLabel`.
 - The selection is an immutable `Selection` with an `All` value, controlled
   when non-zero, instead of `selectedKeys` as a `Set` or `"all"`.
 - A menu's radio items cannot be unchecked by choosing them again; there are no
-  submenus, per-item `closeOnSelect`, `disabledBehavior`, links or press, drag and
+  per-item `closeOnSelect`, `disabledBehavior`, links or press, drag and
   release across menu items.
 - Typeahead is a case-insensitive prefix match (no collator).
 - When the focused item goes, the focus moves like react-stately's `useListState`
@@ -1527,8 +1559,7 @@ focuses the input; without one, give `AriaLabel`.
   case and diacritics (NFD without combining marks) instead of using a collator;
   a press outside the popover does not dismiss it by itself: the input blurs and
   that commits the text; blur always commits (no `shouldCloseOnBlur`);
-  `aria-autocomplete` is always `list`; the button's label is `ButtonLabel`, "Show
-  suggestions" by default (React Aria localizes it; here you pass the text); `OnOpenChange` does not tell what opened
+  `aria-autocomplete` is always `list`; `OnOpenChange` does not tell what opened
   the list; no `name` or `formValue`.
 - Shift+Tab into a list focuses its first item, not the last one: Tela's focus
   events do not carry the element the focus came from.
@@ -1538,24 +1569,20 @@ focuses the input; without one, give `AriaLabel`.
   the access keys of Windows' and GTK's bars. The context menu follows
   Radix's ContextMenu; a keyboard menu opens where Chromium opens one.
 
+## Testing
+
+Everything above runs in `telatest`: `app.Click`, `app.Press("Enter")`,
+`app.Press("Space")`, `app.Focus`, `app.Hover`, `app.Expect(loc,
+telatest.Checked(true))`, `app.AriaSnapshot()`. `app.Tap` and `app.LongPress`
+act as a finger. There is no `telatest` action for a pen.
+
 ## A complete screen
 
 [`examples/dashboard`](https://github.com/kuronosu/tela/tree/main/examples/dashboard)
-builds two of its controls directly on these hooks, with no `kit` component:
-the command palette (Ctrl+K) is an overlay (`UseOverlay`, modal) holding a
-dialog (`UseDialog`) around a combobox (`UseCombobox`) whose list is always
-open and filters the commands while the input keeps the focus, and every icon
-button of its rail and top bar has a tooltip (`UseTooltipTrigger` with
-`UseFloating`). Its `palette.go` is the code and `palette_test.go` drives both
-with the keyboard and the pointer; the rest of the screen is `kit`, whose
-components are built on the same hooks.
-
-The package's own tests include a whole screen made only of these hooks, the
-elements of `h` and Tailwind classes (`aria/screen_test.go`): a combobox, a
-tooltip with an arrow, a menu with sections and a menu of checkbox items, a
-modal dialog with a form (an `Input`, a select, a switch, a submit button),
-tabs and a multiple-selection list box. Its tests walk it **with the keyboard
-alone** and with the pointer, and assert the aria snapshots and where the
-focus is.
+builds its command palette (an overlay, a dialog and a combobox) and its
+tooltips directly on these hooks: `palette.go` is the code and `palette_test.go`
+drives it with the keyboard and the pointer. For a whole screen made only of
+these hooks, `h` elements and Tailwind classes, see
+[`aria/screen_test.go`](https://github.com/kuronosu/tela/blob/main/aria/screen_test.go).
 
 ![The command palette of the dashboard](https://raw.githubusercontent.com/kuronosu/tela/main/docs/images/dashboard-palette.png)
