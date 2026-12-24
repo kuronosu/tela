@@ -636,14 +636,18 @@ func TestOptimisticWithoutAnAnswer(t *testing.T) {
 	app.ExpectText("<milk new1 new2>")
 }
 
-// A mutation goes on without its component, and tells it nothing.
+// A mutation goes on without its component, and tells it nothing; only OnSettled
+// is called all the same.
 func TestMutationOutlivesItsComponent(t *testing.T) {
 	t.Parallel()
 	s := &store{hold: make(chan struct{})}
-	called := false
+	called, settled := false, []string(nil)
 	form := func(leave func()) tela.Node {
 		return tela.C(func() tela.Node {
-			add := web.UseMutation(addTodo, web.Invalidates(listTodos))
+			add := web.UseMutation(addTodo, web.Invalidates(listTodos),
+				web.OnSettled(func(got string, err error, sent todo) {
+					settled = append(settled, fmt.Sprint(got, err, sent))
+				}))
 			return Button(OnClick(func() {
 				add.Mutate(todo{"", "milk"}, func(string, error) { called = true })
 				leave()
@@ -663,6 +667,9 @@ func TestMutationOutlivesItsComponent(t *testing.T) {
 	if called {
 		t.Error("done was called for a component that is gone")
 	}
+	if len(settled) != 1 || !strings.Contains(settled[0], "milk") || !strings.Contains(settled[0], "<nil>") {
+		t.Errorf("OnSettled: %q", settled)
+	}
 }
 
 func TestHookMistakes(t *testing.T) {
@@ -677,6 +684,10 @@ func TestHookMistakes(t *testing.T) {
 			web.UseMutation(addTodo, web.Optimistic(listTodos, func(old []string, _ filter, n int) []string { return old }))
 			return nil
 		}, "web.UseMutation(todos.add): the function of web.Optimistic takes a int, and the request of todos.add is a web_test.todo"},
+		{func() tela.Node {
+			web.UseMutation(addTodo, web.OnSettled(func(int, error, todo) {}))
+			return nil
+		}, "web.UseMutation(todos.add): the function of web.OnSettled takes a int, and the result of todos.add is a "},
 	} {
 		var msg string
 		func() {

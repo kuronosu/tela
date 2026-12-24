@@ -115,7 +115,9 @@ var db = sync.OnceValue(func() *Store { return open(os.Getenv("DATABASE")) })
 | `web.Socket` | Values both ways, many times a second | A WebSocket |
 
 The screens show the first two with `web.UseQuery` and `web.UseMutation`, which
-have TanStack Query's names. The [package documentation](https://pkg.go.dev/github.com/kuronosu/tela/web)
+have TanStack Query's names. The function given to `Mutate` is not called when
+its component is gone; `web.OnSettled`, an option of `UseMutation`, is. The
+[package documentation](https://pkg.go.dev/github.com/kuronosu/tela/web)
 and the recipe [`llms/web.md`](https://github.com/kuronosu/tela/blob/main/docs/llms/web.md)
 have the options, errors, sessions and uploads.
 

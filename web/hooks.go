@@ -230,8 +230,9 @@ type MutationResult[Req, Resp any] struct {
 
 // Mutate sends req. done, if given, gets the result on the UI thread, to close a
 // dialog, empty a form or go to another screen; it is not called when the
-// component is gone by then. The mutation goes on without its component. Mutate
-// is safe from any goroutine.
+// component is gone by then, so that it does not move a user who left. What must
+// happen all the same goes in [OnSettled]. The mutation goes on without its
+// component. Mutate is safe from any goroutine.
 func (r MutationResult[Req, Resp]) Mutate(req Req, done ...func(resp Resp, err error)) {
 	if r.m == nil {
 		panic("web: Mutate called on a zero MutationResult; use the one web.UseMutation returned")
@@ -254,7 +255,9 @@ type mutationOption struct {
 	// change is of Optimistic: it puts the change of req on the answers to
 	// queries[0]. req is its type of request.
 	change func(c *cache, req any) (end func(ok bool))
-	req    reflect.Type
+	// settled is of OnSettled, with the types req and resp.
+	settled   func(resp any, err error, req any)
+	req, resp reflect.Type
 	// reset is of Resets: forget the answers to queries, or all without any.
 	reset bool
 }
@@ -273,6 +276,35 @@ func Invalidates(queries ...AnyQuery) MutationOption { return mutationOption{que
 //
 //	out := web.UseMutation(SignOut, web.Resets())
 func Resets(queries ...AnyQuery) MutationOption { return mutationOption{queries: queries, reset: true} }
+
+// OnSettled calls f on the UI thread when a Mutate ends, failed or not, with what
+// it sent: TanStack Query's onSettled of useMutation. Unlike the done of Mutate
+// it is called once for each Mutate, even when the component is gone by then, as
+// when a dialog closed or the user went to another screen:
+//
+//	upload := web.UseMutation(Upload, web.OnSettled(func(f File, err error, sent NewFile) {
+//	    if err != nil {
+//	        toast.Error("Could not upload " + sent.Name)
+//	    }
+//	}))
+//
+// It runs before done, with the f of the latest build before the Mutate. What f
+// captured of the component may be gone with it: setting its state does nothing
+// then. It is not called when the app ends first.
+func OnSettled[Req, Resp any](f func(resp Resp, err error, req Req)) MutationOption {
+	if f == nil {
+		panic("web.OnSettled(nil): pass the function to call when the mutation ends")
+	}
+	return mutationOption{
+		req:  reflect.TypeFor[Req](),
+		resp: reflect.TypeFor[Resp](),
+		settled: func(resp any, err error, req any) {
+			r, _ := resp.(Resp) // a nil of an interface type is the zero value
+			q, _ := req.(Req)
+			f(r, err, q)
+		},
+	}
+}
 
 // Optimistic shows the change at once, before the server confirms it, in every
 // answer to query that the app holds: change gets the answer, the request that
@@ -342,7 +374,7 @@ type mutation[Req, Resp any] struct {
 //	)
 //
 // [Invalidates], [Optimistic] and [Resets] say what it changes of what the app
-// shows.
+// shows, and [OnSettled] what to do when it ends, component or not.
 func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOption) MutationResult[Req, Resp] {
 	if f == nil {
 		panic("web.UseMutation(nil, ...): pass a function declared with web.Mutation")
@@ -353,8 +385,15 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 	m.f, m.opts = f, m.opts[:0]
 	for _, o := range opts {
 		o := o.option()
+		what := "web.Optimistic"
+		if o.settled != nil {
+			what = "web.OnSettled"
+		}
 		if o.req != nil && o.req != reflect.TypeFor[Req]() {
-			panic(fmt.Sprintf("web.UseMutation(%s): the function of web.Optimistic takes a %s, and the request of %s is a %s", f.d.name, o.req, f.d.name, reflect.TypeFor[Req]()))
+			panic(fmt.Sprintf("web.UseMutation(%s): the function of %s takes a %s, and the request of %s is a %s", f.d.name, what, o.req, f.d.name, reflect.TypeFor[Req]()))
+		}
+		if o.resp != nil && o.resp != reflect.TypeFor[Resp]() {
+			panic(fmt.Sprintf("web.UseMutation(%s): the function of %s takes a %s, and the result of %s is a %s", f.d.name, what, o.resp, f.d.name, reflect.TypeFor[Resp]()))
 		}
 		m.opts = append(m.opts, o)
 	}
@@ -396,6 +435,11 @@ func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
 				}
 				for _, q := range o.queries {
 					c.invalidate(q.query().name)
+				}
+			}
+			for _, o := range opts {
+				if o.settled != nil {
+					o.settled(resp, err, req)
 				}
 			}
 			if !m.mounted {
