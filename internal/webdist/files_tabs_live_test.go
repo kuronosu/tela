@@ -68,6 +68,50 @@ func TestLiveFilesKilled(t *testing.T) {
 	}
 }
 
+// TestLiveFilesTakenIn renames files of the user's, which are read as the
+// program asks, into the app's folder: another tab and the next visit have
+// what is in them.
+func TestLiveFilesTakenIn(t *testing.T) {
+	url := tabsSite(t)
+	p := chromium.Launch(t, chromium.Options{})
+	a, b := openTab(t, p, url), openTab(t, p.NewTab(), url)
+	const names = `["one", "dir/in", "dir/deep/er", "two", "empty"].map(s => s + ":" + size("/home/web/" + s) + read("/home/web/" + s).slice(0, 3)).join()`
+	const want = "one:3one,dir/in:2in,dir/deep/er:200000AAA,two:3two,empty:0"
+	a.Eval(`const file = (s, t) => new File([s], "x", { lastModified: t })
+		var d = telaFiles.mount([["one", file("one", 5000)], ["dir/in", file("in")], ["dir/deep/er", file("A".repeat(200000))], ["two", file("two")], ["empty", file("")]])
+		var opened = open(d + "/one", 0)
+		var done = ["one", "dir", "empty"].map(s => call("rename", d + "/" + s, "/home/web/" + s))
+		// By way of a folder that is not kept.
+		done.push(call("rename", d + "/two", "/tmp/two"), call("rename", "/tmp/two", "/home/web/two")); 0`, nil)
+	a.expect("done.join()", ",,,,")
+	a.expect(names, want)
+	a.expect("get(opened)", "one")
+	b.expect(names, want)
+	// The user's folder can only be read, but this one is the app's now.
+	a.expect(`(write("/home/web/dir/deep/new", "new"), read("/home/web/dir/deep/new"))`, "new")
+	a.Eval("window.up = 0; location.reload()", nil)
+	a.Wait("window.up", 5*time.Second)
+	a.expect(names, want)
+	a.expect(`call("stat", "/home/web/one").mtimeMs`, "5000") // a rename changes no time
+
+	// One the browser can no longer read stays where it is, and says so.
+	a.Eval(`var f = new File(["gone"], "x"); f.slice = () => { throw new Error() }
+		d = telaFiles.mount([["gone", f]]); write("/home/web/kept", "kept"); 0`, nil)
+	a.expect(`call("rename", d + "/gone", "/home/web/kept")`, "EIO")
+	a.expect(`size(d + "/gone") + read("/home/web/kept")`, "4kept")
+
+	// To the path of a file to save, it is what the user gets.
+	a.Eval(`window.downloads = []
+		HTMLAnchorElement.prototype.click = function () { fetch(this.href).then(async r => downloads.push(this.download + ": " + await r.text())) }
+		d = telaFiles.mount([["x", new File(["mine"], "x")]]); call("rename", d + "/x", telaFiles.save("note.md")); 0`, nil)
+	a.expect("downloads.join()", "note.md: mine")
+	for _, x := range []filesPage{a, b} {
+		if es := x.Errors(); len(es) > 0 {
+			t.Errorf("a page threw %q", es)
+		}
+	}
+}
+
 // TestLiveFilesTabs changes files in two tabs of one app.
 func TestLiveFilesTabs(t *testing.T) {
 	url := tabsSite(t)

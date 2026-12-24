@@ -48,14 +48,15 @@ window.telaFiles = (() => {
 		}, root));
 		dir.c.set(name, n);
 	};
-	// own is at for a change there, and drop takes the name out.
+	// own is at for a change there; drop takes the name out and returns the path.
 	const own = (p) => {
 		const a = at(p);
 		return a[0].ro ? fail('EROFS') : a;
 	};
 	const drop = (p) => {
-		const [dir, name] = own(p);
+		const [dir, name, q] = own(p);
 		dir.c.delete(name);
+		return q;
 	};
 
 	// The database has a node at its path, and what is in a file in pieces, at
@@ -73,12 +74,7 @@ window.telaFiles = (() => {
 	// The bytes the browser still gives.
 	let room = Infinity;
 	const dirty = new Map(), sending = new Map(), watchers = new Set();
-	let changes = [];
-	const tell = (p) => {
-		if (watchers.size && changes.push(p) == 1) queueMicrotask(() => {
-			for (const c of changes.splice(0)) watchers.forEach((f) => f(c));
-		});
-	};
+	const tell = (p) => watchers.size && queueMicrotask(() => watchers.forEach((f) => f(p)));
 	// The time of a change is the version of the file: none is given twice, by
 	// this tab or another.
 	const tab = Math.random();
@@ -86,6 +82,7 @@ window.telaFiles = (() => {
 	const changed = (p, n) => {
 		tell(p);
 		if (kept(p)) {
+			if (n) whole(n);
 			dirty.set(p, stamp = Math.max(Date.now() + tab, stamp + .001));
 			queueMicrotask(flush);
 		}
@@ -239,11 +236,15 @@ window.telaFiles = (() => {
 		for (let i = 0; i < d.length; i++) d[i] = s.charCodeAt(i);
 		return d;
 	};
+	// whole takes a file of the user's into memory, or its first bytes: it is
+	// the program's from there. One too large for a string comes short.
+	const whole = (n, to = n.n) => {
+		if (n.b) n.d = slice(n.b, 0, to);
+		if (n.b && n.d.length < Math.min(n.n, to)) fail('EIO');
+		n.b = n.ro = 0;
+	};
 	const size = (n, to) => {
-		if (n.b) {
-			n.d = slice(n.b, 0, Math.min(n.n, to));
-			n.b = 0;
-		}
+		whole(n, to);
 		if (to > n.n) {
 			if (to - n.n > room) {
 				flush();
@@ -301,7 +302,10 @@ window.telaFiles = (() => {
 	};
 	const written = (p) => {
 		const [dir, name] = at(p), n = dir.c.get(name);
-		if (n) dir.out?.[name]?.(name, n.d.slice(0, n.n));
+		if (n && dir.out) {
+			whole(n);
+			dir.out[name]?.(name, n.d.slice(0, n.n));
+		}
 	};
 
 	const fds = new Map();
@@ -399,15 +403,13 @@ window.telaFiles = (() => {
 		readdir: (p) => [...(find(p).c || fail('ENOTDIR')).keys()],
 		unlink(p) {
 			if (find(p).c) fail('EISDIR');
-			drop(p);
-			changed(full(p));
+			changed(drop(p));
 		},
 		rmdir(p) {
 			const n = find(p);
 			if (!n.c) fail('ENOTDIR');
 			if (n.c.size) fail('ENOTEMPTY');
-			drop(p);
-			changed(full(p));
+			changed(drop(p));
 		},
 		rename(a, b) {
 			const n = find(a), old = look(b), [from, x, p] = own(a), [to, y, q] = own(b);
@@ -418,11 +420,11 @@ window.telaFiles = (() => {
 				if (n.c && !old.c) fail('ENOTDIR');
 				if (old.c?.size) fail('ENOTEMPTY');
 			}
-			// The old paths.
+			// First what may fail: a file of the user's that is gone.
+			changed(q, n);
 			changed(p, n);
 			from.c.delete(x);
 			to.c.set(y, n);
-			changed(q, n);
 			fds.forEach((f) => { if (f.n == n) f.p = q; });
 			if (!n.c) written(q);
 		},
