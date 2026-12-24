@@ -37,6 +37,9 @@
     "answer": "اخترت «{answer}»."
   },
   "tela": {
+    "datepicker": {
+      "choose": "اختر التاريخ"
+    },
     "color": {
       "area": "منطقة اللون",
       "hue": "تدرج اللون",

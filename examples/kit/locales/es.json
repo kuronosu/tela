@@ -37,6 +37,9 @@
     "answer": "Elegiste «{answer}»."
   },
   "tela": {
+    "datepicker": {
+      "choose": "Elegir fecha"
+    },
     "color": {
       "area": "Área de color",
       "hue": "Tono",

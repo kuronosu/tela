@@ -110,7 +110,9 @@ type DatePicker struct {
 	ID string
 	// AriaLabel names the picker, and the popover; inside a Field with a
 	// Label that label is used. The chosen date is appended to the button's
-	// name.
+	// name. Without either, the popover is the built-in label
+	// "tela.datepicker.choose" ("Choose date") of [tela.Labels], in the
+	// picker's locale.
 	AriaLabel string
 	// Icon replaces the calendar icon of the button.
 	Icon tela.Icon
@@ -156,6 +158,7 @@ func (p DatePicker) Build() tela.Node {
 	}
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
+		choose: f.Label("tela.datepicker.choose"),
 		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
@@ -262,6 +265,7 @@ func (p DateRangePicker) Build() tela.Node {
 	}
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
+		choose: f.Label("tela.datepicker.choose"),
 		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
@@ -299,6 +303,7 @@ type pickerFrame struct {
 	text                     string
 	empty, invalid, disabled bool
 	id, ariaLabel            string
+	choose                   string // names the popover without a label
 	icon                     tela.Icon
 	align                    string
 	keepOpen                 bool
@@ -368,8 +373,8 @@ func usePicker(c pickerFrame, calendar func(done func(), label string) tela.Comp
 		return h.Button(kids...)
 	})
 	return Popover{
-		Trigger: trigger, Children: calendar(done, cmp.Or(label, "Choose date")),
-		Align: cmp.Or(c.align, "start"), AriaLabel: cmp.Or(label, "Choose date"),
+		Trigger: trigger, Children: calendar(done, cmp.Or(label, c.choose)),
+		Align: cmp.Or(c.align, "start"), AriaLabel: cmp.Or(label, c.choose),
 		Open: open, OnOpenChange: setOpen, Class: joinClass(s.Content, c.popoverClass),
 	}
 }

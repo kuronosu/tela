@@ -56,6 +56,9 @@ var labelDefaults = map[string]string{
 	"tela.color.hex":             "Hex",
 	"tela.color.picker":          "Color picker",
 
+	// kit's date pickers: the name of the popover and its calendar.
+	"tela.datepicker.choose": "Choose date",
+
 	// Menus: the labels of role items (desktop.Role.Label) and what the
 	// macOS backend adds to the app's menu bar.
 	"tela.menu.about":           "About {name}",

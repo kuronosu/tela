@@ -66,3 +66,11 @@ func TestColorPickerLabelsFromTheCatalogs(t *testing.T) {
 	expectAll(t, app, `dialog "«Color picker»"`, "«Hex»")
 	app.Expect(telatest.ByRole("slider", "«Hue»"), telatest.HasValue("«Hue 0°»"))
 }
+
+func TestDatePickerLabelsFromTheCatalogs(t *testing.T) {
+	t.Parallel()
+	app := pseudo(t, kit.DatePicker{DefaultOpen: true})
+	expectAll(t, app, `dialog "«Choose date»"`)
+	app = pseudo(t, kit.DateRangePicker{DefaultOpen: true})
+	expectAll(t, app, `dialog "«Choose date»"`)
+}
