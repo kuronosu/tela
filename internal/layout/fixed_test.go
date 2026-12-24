@@ -1,6 +1,9 @@
 package layout
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 // TestFixed: a fixed node is placed against the root, through positioned
 // and flex ancestors, at its static position where its insets are auto,
@@ -100,4 +103,53 @@ func TestFixedAndAbsoluteInGrids(t *testing.T) {
 	wantRect(t, "fixed at its static position", fixStatic, [4]float32{5, 5, 10, 10})
 	wantRect(t, "absolute in a transformed grid", absT, [4]float32{1, 2, 10, 10})
 	wantRect(t, "fixed in a transformed grid", fixT, [4]float32{3, 4, 10, 10})
+}
+
+// TestFixedInHoistedAbsolute: a fixed box in an absolute one that is laid out
+// by a containing block above its parent is found by the first layout, below
+// static blocks, flex containers, paragraphs and grids, also when a fixed
+// containing block is between the two.
+func TestFixedInHoistedAbsolute(t *testing.T) {
+	out := func(fixed bool, kids ...*testNode) *testNode {
+		return box(styleOf(func(s *Style) {
+			s.Position, s.Fixed = PositionAbsolute, fixed
+			s.Inset.Left, s.Inset.Top = Px(30), Px(20)
+			s.Width, s.Height = Px(10), Px(10)
+		}), kids...)
+	}
+	static := func(d Display, kids ...*testNode) *testNode {
+		return box(styleOf(func(s *Style) { s.Display, s.Padding = d, EdgesAll(Px(3)) }), kids...)
+	}
+	contains := func(s *Style) { s.ContainingBlock, s.Margin.Left = true, Px(7) }
+	relative := func(s *Style) { s.Position, s.Margin.Left = PositionRelative, Px(7) }
+	for _, d := range []Display{DisplayBlock, DisplayFlex, DisplayGrid} {
+		for _, c := range []struct {
+			name string
+			cb   func(*Style)
+			x    float32 // of the fixed box, from the absolute one
+		}{
+			{"no containing block", func(*Style) {}, 0},
+			{"positioned", relative, -7},
+			{"transformed", contains, 0},
+		} {
+			for _, keep := range []bool{false, true} {
+				fix := out(true)
+				abs := out(false, fix)
+				cb := static(d, static(d, static(d, abs)))
+				c.cb(&cb.style)
+				root := box(DefaultStyle(), cb)
+				e := Engine{KeepGrids: keep}
+				compute(&e, root, 200, 100)
+				wantRect(t, fmt.Sprint(c.name, " ", d), fix, [4]float32{c.x, 0, 10, 10})
+				checkIncremental(t, root)
+
+				// It moves with the absolute box.
+				abs.style.Inset.Left = Px(40)
+				e.MarkDirty(abs)
+				compute(&e, root, 200, 100)
+				wantRect(t, fmt.Sprint(c.name, " ", d, ", moved"), fix, [4]float32{c.x - 10, 0, 10, 10})
+				checkIncremental(t, root)
+			}
+		}
+	}
 }

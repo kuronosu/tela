@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Fixed boxes in an absolutely positioned one that is laid out by a containing block above its parent</title>
+</head>
+<body>
+
+<div id="test-root" style="position: relative; display: block; width: 300px; height: 200px; padding: 4px;">
+  <div style="position: static; display: block; padding: 3px;">
+    <div style="position: static; display: flex; padding: 3px;">
+      <div style="position: absolute; top: 10px; left: 20px; width: 60px; height: 40px;">
+        <div style="position: fixed; top: 0; right: 0; width: 25%; height: 7px;"></div>
+        <div style="position: static; display: grid;"><div style="position: fixed; width: 4px; height: 4px;"></div></div>
+      </div>
+    </div>
+  </div>
+  <div style="position: relative; display: block; margin-top: 50px; height: 30px;">
+    <div style="position: static; display: grid; padding: 3px;">
+      <div style="position: static; display: block;">
+        <div style="position: absolute; right: 10px; bottom: 5px; width: 60px; height: 20px;">
+          <div style="position: fixed; bottom: 0; left: 0; width: 9px; height: 7px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

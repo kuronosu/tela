@@ -448,6 +448,8 @@ func (fs *fixtureStyle) apply(prop, v string) {
 			st.Position = PositionRelative
 		case "absolute":
 			st.Position = PositionAbsolute
+		case "fixed":
+			st.Position, st.Fixed = PositionAbsolute, true
 		case "static":
 			st.Position = PositionStatic
 		default:

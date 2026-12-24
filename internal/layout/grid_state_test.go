@@ -44,15 +44,13 @@ func randomText(rng *rand.Rand) func(MeasureInput) Measurement {
 	return ahemMeasure(randomTexts[rng.IntN(len(randomTexts))])
 }
 
-// randomGridPages makes and changes random pages with a grid. The boxes out of
-// flow of a page are all absolute or all fixed: a fixed box in an absolute one
-// that is not a child of its containing block is only found by the second
-// layout (fixedPass runs before that ancestor lays the absolute one out), so
-// an incremental layout differs from a first one.
+// randomGridPages makes and changes random pages with a grid.
 type randomGridPages struct {
 	*rand.Rand
-	fixed bool
 }
+
+// fixed picks whether a box out of flow is fixed.
+func (rng *randomGridPages) fixed() bool { return rng.IntN(3) == 0 }
 
 // cellStyle changes a few properties of a grid item.
 func (rng *randomGridPages) cellStyle(st *Style) {
@@ -84,7 +82,7 @@ func (rng *randomGridPages) cellStyle(st *Style) {
 		case 9:
 			st.Position = []Position{PositionStatic, PositionStatic, PositionRelative, PositionAbsolute}[rng.IntN(4)]
 			st.Inset.Top = pick(Auto, Px(4))
-			st.Fixed = st.Position == PositionAbsolute && rng.fixed
+			st.Fixed = st.Position == PositionAbsolute && rng.fixed()
 		case 10:
 			st.GridColumn, st.GridRow = GridPlacement{}, GridPlacement{}
 			if rng.IntN(2) == 0 {
@@ -125,7 +123,7 @@ func (rng *randomGridPages) cell() *testNode {
 		}
 		if rng.IntN(8) == 0 {
 			n.children = append(n.children, box(styleOf(func(s *Style) {
-				s.Position, s.Width, s.Height, s.Fixed = PositionAbsolute, Px(5), Px(6), rng.fixed
+				s.Position, s.Width, s.Height, s.Fixed = PositionAbsolute, Px(5), Px(6), rng.fixed()
 			})))
 		}
 	}
@@ -176,7 +174,6 @@ func randomGridStyle(rng *rand.Rand, st *Style) {
 // page returns a page with a grid of up to 40 items, below a few ancestors
 // that ask it for its sizes in different ways, and the grid.
 func (rng *randomGridPages) page() (root, grid *testNode) {
-	rng.fixed = rng.IntN(3) == 0
 	grid = box(DefaultStyle())
 	randomGridStyle(rng.Rand, &grid.style)
 	for range rng.IntN(41) {
@@ -195,7 +192,7 @@ func (rng *randomGridPages) page() (root, grid *testNode) {
 		case 3:
 			st.Display = DisplayGrid
 		case 4:
-			st.Position, st.Fixed = PositionAbsolute, rng.fixed
+			st.Position, st.Fixed = PositionAbsolute, rng.fixed()
 		}
 		if rng.IntN(5) == 0 {
 			st.OverflowX, st.OverflowY = OverflowHidden, OverflowHidden

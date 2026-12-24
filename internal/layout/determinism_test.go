@@ -79,7 +79,10 @@ import (
 //
 // Recorded again for images with a ratio and no natural size: only their new
 // cases (viewbox_*).
-const wantLayoutDigest uint64 = 0x952c510984db51e2
+//
+// Recorded again for fixed boxes in absolute ones that another box lays out:
+// only its new case (fixed_in_absolute).
+const wantLayoutDigest uint64 = 0xbe2e3c61c36b7893
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

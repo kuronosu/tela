@@ -113,7 +113,8 @@
 // its own children. A fixed box (Style.Fixed) skips the positioned
 // ancestors: its containing block is the nearest ancestor with
 // ContainingBlock, or the root (the viewport), and fixed.go lays it out
-// for any container algorithm. A box of a paragraph's inline content
+// for any container algorithm, also from inside an absolute box that is
+// hoisted itself. A box of a paragraph's inline content
 // (InlineAnchored) is laid out by the block that holds the paragraph: its
 // static position is its place on its line, and a positioned inline
 // element of the paragraph can be its containing block (InlinePlacer,

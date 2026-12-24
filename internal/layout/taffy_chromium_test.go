@@ -3,13 +3,13 @@ package layout
 import (
 	"encoding/json"
 	"fmt"
-	"html"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/kuronosu/tela/internal/testutil/chromium"
 )
 
 // The expected layouts of the Taffy fixtures are measured with headless
@@ -175,6 +175,7 @@ document.fonts.load("10px ahem", "X").then(() => {
   }
   document.body.removeAttribute("style");
   const pre = document.createElement("pre");
+  pre.id = "out";
   pre.textContent = "BEGIN" + JSON.stringify(out) + "END";
   document.body.replaceChildren(pre);
 });
@@ -190,22 +191,8 @@ func (fs fixtureSet) regenerate(t *testing.T) {
 	if err := os.WriteFile(page, []byte(fs.chromiumPage(t, names)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("chromium", "--headless", "--disable-gpu", "--force-device-scale-factor=1",
-		"--allow-file-access-from-files", "--virtual-time-budget=60000", "--window-size=800,600",
-		"--dump-dom", "file://"+page)
-	outb, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("chromium: %v", err)
-	}
-	s := string(outb)
-	i, j := strings.Index(s, "BEGIN"), strings.Index(s, "END</pre>")
-	if i < 0 || j < 0 {
-		t.Fatalf("chromium output has no result:\n%s", s[:min(len(s), 2000)])
-	}
 	var res chromiumResults
-	if err := json.Unmarshal([]byte(html.UnescapeString(s[i+5:j])), &res); err != nil {
-		t.Fatal(err)
-	}
+	chromium.DumpJSON(t, "file://"+page, 800, 600, 1, &res)
 	if len(res.Fixtures) != len(names) {
 		t.Fatalf("chromium measured %d fixtures, want %d", len(res.Fixtures), len(names))
 	}

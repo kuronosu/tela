@@ -277,7 +277,12 @@ func (e *Engine) layoutEscaped(cb Node, area size, areaOffset point, dir Directi
 	return of
 }
 
-func (e *Engine) walkEscaped(x Node, off point, top bool, area size, areaOffset point, dir Direction, scrolls bool, of *rect) {
+// walkEscaped lays out the absolutely positioned boxes hoisted to cb from the
+// subtree of x (off is x's position from cb, top that x is cb). It reports
+// whether one of them holds fixed boxes that escape it, which x did not know
+// when it was laid out itself.
+func (e *Engine) walkEscaped(x Node, off point, top bool, area size, areaOffset point, dir Direction, scrolls bool, of *rect) bool {
+	fixed := false
 	for i, count := 0, x.LayoutChildCount(); i < count; i++ {
 		ch := x.LayoutChild(i)
 		st := ch.LayoutStyle()
@@ -291,12 +296,17 @@ func (e *Engine) walkEscaped(x Node, off point, top bool, area size, areaOffset 
 			// out; fixed ones belong to their fixed containing block.
 			if !top && !st.Fixed {
 				*of = of.union(e.layoutAbsolute(x, ch, st, area, areaOffset, d.static.translate(off), dir, scrolls, off))
+				fixed = fixed || d.lastOut.escapesFixed && !st.ContainingBlock
 			}
 		case st.passesAbs() && d.hasLast && d.lastOut.escapes:
 			l := d.unrounded.Location
-			e.walkEscaped(ch, point{off.x + l.X, off.y + l.Y}, false, area, areaOffset, dir, scrolls, of)
+			if e.walkEscaped(ch, point{off.x + l.X, off.y + l.Y}, false, area, areaOffset, dir, scrolls, of) {
+				x.LayoutData().holdsFixed(d)
+				fixed = true
+			}
 		}
 	}
+	return fixed
 }
 
 // flexAbsolute lays out the absolutely positioned children of a flex
