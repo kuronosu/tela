@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/gfx/raster"
 )
 
 // Images: DrawImage, with the geometry of raster/image.go. The covered
@@ -25,8 +26,16 @@ import (
 
 // drawImage encodes a DrawImage.
 func (e *Encoder) drawImage(c gfx.DrawImage) {
-	st := e.top()
 	img := c.Image
+	var pic *poolTarget
+	if p := raster.PictureOf(img); p != nil {
+		// Its missing tiles are passes of their own, before this one goes on.
+		if pic = e.pictureTarget(p); pic == nil {
+			e.unsupported("DrawImage (a picture larger than the device's textures)")
+			return
+		}
+	}
+	st := e.top()
 	src := c.Src.Intersect(img.Bounds())
 	if src.Empty() {
 		return
@@ -99,7 +108,9 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 		in.floats(SlotPaint+2, ulo, uhi, vlo, vhi)
 		flags |= PaintImageLinear << FlagPaintShift
 	}
-	if p := e.yuvOf(img); p != nil {
+	if pic != nil {
+		e.sources = [3]Source{Source(pic.id)}
+	} else if p := e.yuvOf(img); p != nil {
 		putYUV(&in, p)
 		flags |= FlagYUV
 		e.image = e.useYUV(img, p)
@@ -107,7 +118,7 @@ func (e *Encoder) drawImage(c gfx.DrawImage) {
 		e.image = e.useImage(img, img)
 	}
 	e.emitShape(&in, flags, st, quad, sh.inside(), false)
-	e.image = 0
+	e.image, e.sources = 0, [3]Source{}
 }
 
 // useImage makes sure the device has the texture of img when the frame is

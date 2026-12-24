@@ -184,10 +184,10 @@ func Drawer(open bool) tela.Node {
 }
 ```
 
-Read the value in a deferred style closure (`TranslateFn`, `OpacityFn`,
+Read the value in a deferred style closure (`TranslateFn`, `ScaleFn`, `OpacityFn`,
 `BgFn`, `BackgroundGradientFn`, `TextColorFn`, `WidthFn`, `HeightFn`,
 `h.TextFn`) and the animation runs without building the component: a
-`TranslateFn` or `OpacityFn` frame only composites, a `BgFn`,
+`TranslateFn`, `ScaleFn` or `OpacityFn` frame only composites, a `BgFn`,
 `BackgroundGradientFn` or `TextColorFn` frame only repaints, a `WidthFn` frame
 only lays out. Reading it in the body builds the component on every frame.
 

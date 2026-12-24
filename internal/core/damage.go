@@ -334,7 +334,8 @@ func (d *damager) devRect(r gfx.Rect) image.Rectangle {
 	s := d.scale
 	x0, y0 := math.Floor(float64(r.X0)*s)-1, math.Floor(float64(r.Y0)*s)-1
 	x1, y1 := math.Ceil(float64(r.X1)*s)+1, math.Ceil(float64(r.Y1)*s)+1
-	lim := float64(d.bounds.Max.X+d.bounds.Max.Y) + 1
+	b := d.bounds
+	lim := math.Abs(float64(b.Min.X)) + math.Abs(float64(b.Min.Y)) + math.Abs(float64(b.Max.X)) + math.Abs(float64(b.Max.Y)) + 1
 	clampf := func(v float64) int { return int(min(max(v, -lim), lim)) }
 	return image.Rect(clampf(x0), clampf(y0), clampf(x1), clampf(y1))
 }

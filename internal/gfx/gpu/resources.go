@@ -103,6 +103,9 @@ type resources struct {
 	targets     []*poolTarget
 	targetBytes int64
 	nextTarget  int
+	// pictures are the targets that hold pictures of lists, by the ID of
+	// their surface (picture.go).
+	pictures map[uint64]*pictureTex
 
 	paths pathTable
 	// graphs keeps the results of layers of filter graphs (graphcache.go).
@@ -197,6 +200,7 @@ func (r *resources) endFrame() {
 	}
 	r.paths.endFrame(r.mark)
 	r.graphs.endFrame(r, r.mark)
+	r.endFramePictures(r.mark)
 	r.endFrameTargets(r.mark)
 	r.masker.EndFrame()
 	r.mark = r.frame
@@ -239,6 +243,9 @@ func (r *resources) markImages(dl *gfx.DisplayList, depth int) {
 			if c.Image != nil {
 				r.markImage(c.Image.ID())
 				r.markImage(c.Image.ID() | yuvID) // its planes (yuv.go)
+				if p := raster.PictureOf(c.Image); p != nil && r.pictures[p.Surface.ID()] != nil {
+					r.pictures[p.Surface.ID()].used = r.frame
+				}
 			}
 		case gfx.PushLayer:
 			r.markImages(c.Mask.List, depth+1)

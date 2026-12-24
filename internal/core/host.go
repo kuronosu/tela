@@ -844,6 +844,11 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	}
 	t.SetScale(float32(m.Scale))          // box edges snap to device pixels
 	defer func() { v.committed = true }() // after the effects below
+	defer func() {
+		if len(t.lay.pics) > 0 {
+			t.picturesShown(h.backend.Now())
+		}
+	}()
 	_, changed := t.Frame()
 	defer t.FlushEffects()
 	if h.awaitsFonts(v) { // fonts.go

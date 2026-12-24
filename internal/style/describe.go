@@ -432,6 +432,7 @@ func descInitStatic() {
 		"visible": ds("visibility", "visible"), "invisible": ds("visibility", "hidden"),
 		"collapse": ds("visibility", "collapse"),
 		"isolate":  ds("isolation", "isolate"), "isolation-auto": ds("isolation", "auto"),
+		"will-change-transform": ds("will-change", "transform"), "will-change-auto": ds("will-change", "auto"),
 		"truncate": ds("overflow", "hidden", "text-overflow", "ellipsis", "white-space", "nowrap"),
 		"italic":   ds("font-style", "italic"), "not-italic": ds("font-style", "normal"),
 		"uppercase": ds("text-transform", "uppercase"), "lowercase": ds("text-transform", "lowercase"),

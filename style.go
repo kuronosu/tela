@@ -185,14 +185,33 @@ func BoxShadow(layers ...Shadow) StyleProp { return prop(style.BoxShadow(layers.
 // the last time changes. Read a [UseValue] inside fn to drive drags,
 // scroll effects and progress bars without building components: a change
 // redoes only that element's layout (WidthFn, HeightFn) or paint
-// (TranslateFn, OpacityFn, BgFn, BackgroundGradientFn, TextColorFn). fn
-// runs on the UI thread and should only compute the value.
+// (TranslateFn, ScaleFn, OpacityFn, BgFn, BackgroundGradientFn,
+// TextColorFn). fn runs on the UI thread and should only compute the value.
 
 // TranslateFn defers Translate to the paint phase: a change of the Values
 // fn reads repaints the element, without layout.
 //
 //	Style(tela.TranslateFn(func() (x, y float32) { return float32(pos.Get()), 0 }))
 func TranslateFn(fn func() (x, y float32)) StyleProp { return prop(style.TranslateFn(fn)) }
+
+// ScaleFn defers [Scale] to the paint phase: a change of the Values fn
+// reads repaints the element, without layout. The scale is about the point of
+// the origin-* classes, the middle by default, and goes before the
+// translation.
+//
+// Everything in the element is drawn again at each scale. To zoom something
+// large, a drawing or a map, add the class will-change-transform: while the
+// transform changes the frames show a picture of the element, moved and
+// scaled, which may be a little soft, and shortly after the last change it is
+// drawn sharp again:
+//
+//	view := tela.UseValue(View{Zoom: 1}) // a drawing, seen from X, Y
+//	Div(Class("origin-top-left will-change-transform"),
+//	    Style(
+//	        tela.TranslateFn(func() (x, y float32) { v := view.Get(); return v.X, v.Y }),
+//	        tela.ScaleFn(func() (x, y float32) { z := view.Get().Zoom; return z, z })),
+//	    drawing)
+func ScaleFn(fn func() (x, y float32)) StyleProp { return prop(style.ScaleFn(fn)) }
 
 // OpacityFn defers Opacity to the paint phase: a change of the Values fn
 // reads repaints the element, without layout.

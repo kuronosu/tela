@@ -20,7 +20,8 @@ const (
 	// PendingChange: changed elements or boxes waiting for a frame, or
 	// boxes waiting to be repainted.
 	PendingChange
-	// PendingAnimation: a running transition or animation that ends.
+	// PendingAnimation: a running transition or animation that ends, or a
+	// box with will-change-transform that moved and is not drawn sharp yet.
 	PendingAnimation
 	// PendingEndless: only endless animations run (animate-spin...).
 	PendingEndless
@@ -66,7 +67,7 @@ type PendingItem struct {
 // §8 "Scheduler"; ADR-291, ADR-308): queued updates, changed elements or
 // boxes waiting for a frame, running animations (endless or not), scroll
 // animations, debug overlays asking for frames, each deadline of the tree
-// (a long press, overlay scrollbars waiting to fade, a caret blink, every
+// (a long press, overlay scrollbars waiting to fade, a picture's rest, a caret blink, every
 // UseInterval and UseTimeout running, a drag's autoscroll), with its
 // distance from now on the tree's clock, and the goroutines of UseAsync
 // runs and of UseGo that have not returned. It is empty for an idle tree.
@@ -109,6 +110,11 @@ func (t *Tree) Pending(now time.Duration) []PendingItem {
 	}
 	timed := func(k PendingKind, at time.Duration, what string) {
 		why = append(why, PendingItem{Kind: k, What: what, In: max(at-now, 0)})
+	}
+	if at, ok := t.PictureDeadline(); ok {
+		timed(PendingAnimation, at, "a box with will-change-transform that moved, which is drawn sharp "+in(at))
+	} else if len(t.lay.pics) > 0 {
+		add(PendingAnimation, "a box with will-change-transform that moved, being drawn sharp")
 	}
 	if at, ok := t.in.arena.NextDeadline(); ok {
 		timed(PendingLongPress, at, "a gesture deadline (a long press) "+in(at))

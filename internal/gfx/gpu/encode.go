@@ -32,6 +32,9 @@ type Options struct {
 	// (BackdropCache.Retain); a list it was not moved to empties it. The
 	// pixels are those of a render without it.
 	Backdrops *BackdropCache
+	// Pictures are images of pictures (raster.NewPictureImage) that later
+	// frames draw: their targets are drawn now, whether dl draws them or not.
+	Pictures []*gfx.Image
 }
 
 // coordLimit bounds device coordinates, as in the rasterizer.
@@ -301,6 +304,11 @@ func (e *Encoder) Encode(dl *gfx.DisplayList, size image.Point, opts Options) *F
 			bc.Reset() // another list: its entries are not this one's
 		}
 	}
+	for _, img := range opts.Pictures {
+		if p := raster.PictureOf(img); p != nil && e.pictureTarget(p) == nil {
+			e.unsupported("DrawImage (a picture larger than the device's textures)")
+		}
+	}
 	if !region.Empty() {
 		draws := dl != nil && dl.Len() > 0
 		// The pixels rendered: the region, or when backdrop filters read
@@ -446,6 +454,11 @@ func (e *Encoder) Rest(lists ...*gfx.DisplayList) *Frame {
 	for id, im := range res.images {
 		if im.used != res.frame {
 			res.releaseImage(id, im)
+		}
+	}
+	for id, pt := range res.pictures {
+		if pt.used != res.frame {
+			res.dropPicture(id, pt)
 		}
 	}
 	for i := 0; i < len(res.targets); i++ {

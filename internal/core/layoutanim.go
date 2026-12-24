@@ -368,7 +368,7 @@ func (p *painter) layoutPlace(bx *Box) {
 	t.syncLayoutAnim(bx)
 	la := bx.lanim
 	if la == nil {
-		bx.deferPaint = hasPhase(bx.cs, style.PhasePaint)
+		bx.deferPaint = paintsLate(bx.cs)
 		return
 	}
 	rel := t.layoutParent(bx)
@@ -473,7 +473,7 @@ func (t *Tree) layoutStyle(bx *Box, placing bool) {
 	vis, active := t.layoutVisual(bx)
 	la.scale = gfx.Point{X: 1, Y: 1}
 	defer0 := bx.deferPaint
-	bx.deferPaint = hasPhase(bx.cs, style.PhasePaint) || active
+	bx.deferPaint = paintsLate(bx.cs) || active
 	if bx.deferPaint != defer0 && !placing {
 		t.lay.needPlace = true
 	}

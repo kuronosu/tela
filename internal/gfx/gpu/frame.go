@@ -219,6 +219,9 @@ type Pass struct {
 type Clear struct {
 	Rect  image.Rectangle
 	Color [4]uint8
+	// Part: the target is an offscreen one whose other pixels stay, as
+	// those of the destination always do. Without it they are no one's.
+	Part bool
 }
 
 // A Batch is a run of consecutive instances drawn by one pipeline under

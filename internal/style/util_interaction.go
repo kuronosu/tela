@@ -79,6 +79,10 @@ func registerInteraction(r *registry) {
 		"fixed":   op(func(e *env) { e.s.FieldSizing = FieldSizingFixed }),
 	})
 
+	// The picture kept while the transform changes (ADR-359).
+	r.static("will-change-transform", op(func(e *env) { e.s.WillChange = true }))
+	r.static("will-change-auto", op(func(e *env) { e.s.WillChange = false }))
+
 	// Accepted and ignored: Tela always uses border-box and has no native
 	// controls or compositor hints to configure.
 	// Marker classes: they style nothing, but variants refer to them.
@@ -123,7 +127,7 @@ func registerUnsupported(r *registry) {
 	r.unsupported["scroll"] = "scroll snapping and scroll margins are not supported yet"
 	r.unsupported["snap"] = r.unsupported["scroll"]
 	r.unsupported["resize"] = "resizable elements are not supported"
-	r.unsupported["will-change"] = "will-change is not needed: Tela decides which boxes get a layer"
+	r.unsupported["will-change"] = "only will-change-transform and will-change-auto are supported: Tela needs no hint for the rest"
 	r.unsupported["clip-path"] = "clip-path has no utility class; write the arbitrary property, e.g. [clip-path:circle(50%)] or [clip-path:polygon(0_0,100%_0,100%_80%,0_100%)]"
 	r.unsupported["forced-color-adjust"] = "forced colors are not supported"
 	r.unsupported["contain"] = "CSS containment is not supported"

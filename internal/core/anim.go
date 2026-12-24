@@ -719,7 +719,7 @@ func (t *Tree) animApply(bx *Box, old, u *style.ComputedStyle) {
 		}
 	}
 	wasDeferred := bx.deferPaint
-	bx.deferPaint = hasPhase(u, style.PhasePaint) || layoutActive(bx)
+	bx.deferPaint = paintsLate(u) || layoutActive(bx)
 	if !bx.deferPaint {
 		dropObserver(bx.paintObs)
 	}

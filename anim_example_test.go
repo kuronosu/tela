@@ -314,6 +314,32 @@ func ExampleVelocity() {
 	// Output: peak 19, rest 0
 }
 
+// A drawing that is zoomed: the change of the view builds nothing, and with
+// will-change-transform its frames show a picture of the drawing.
+func ExampleScaleFn() {
+	t := &exampleT{}
+	defer t.close()
+	type View struct{ X, Y, Zoom float32 }
+	var view *tela.Value[View]
+	app := telatest.Mount(t, tela.C(func() tela.Node {
+		view = tela.UseValue(View{Zoom: 1})
+		return Div(Class("size-full overflow-hidden bg-white"),
+			Div(Class("size-10 origin-top-left will-change-transform bg-black"),
+				Style(
+					tela.TranslateFn(func() (x, y float32) { v := view.Get(); return v.X, v.Y }),
+					tela.ScaleFn(func() (x, y float32) { z := view.Get().Zoom; return z, z }))))
+	}), telatest.Size(200, 200))
+	before := app.Stats()
+	view.Set(View{X: 10, Y: 10, Zoom: 3}) // from 10 to 130
+	after := app.Stats()                  // settles: the sharp frame too
+	img := app.Screenshot()
+	fmt.Println(img.RGBAAt(9, 60).R, img.RGBAAt(10, 60).R, img.RGBAAt(129, 60).R, img.RGBAAt(130, 60).R)
+	fmt.Println(after.Builds-before.Builds, after.Styles-before.Styles, after.Layouts-before.Layouts)
+	// Output:
+	// 255 0 0 255
+	// 0 0 0
+}
+
 func ExampleBgFn() {
 	t := &exampleT{}
 	defer t.close()

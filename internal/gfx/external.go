@@ -12,6 +12,14 @@ type External interface {
 	Pixels() []byte
 }
 
+// Reused is an External whose memory a later image may take over: the
+// Image does not keep the answer of Pixels but asks each time, and Pixels
+// makes the pixels again when the memory holds another image's by then.
+type Reused interface {
+	External
+	Reused()
+}
+
 // NewImageNoCopy creates an Image over premultiplied RGBA8 pixels that it
 // does not copy: pix must hold exactly 4*w*h bytes, which must not change
 // for as long as something draws the Image. opaque tells that every alpha

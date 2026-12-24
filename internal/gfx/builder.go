@@ -649,6 +649,13 @@ func (b *Builder) truncate(n int) {
 	}
 }
 
+// CTM returns the current transform: local to root space.
+func (b *Builder) CTM() Affine { b.begin(); return b.ctm }
+
+// Clip returns the root-space bounds of the current clip, the whole plane
+// outside any.
+func (b *Builder) Clip() Rect { b.begin(); return b.clip }
+
 // Depth returns the number of blocks (pushes) currently open, including
 // dropped ones.
 func (b *Builder) Depth() int { return len(b.stack) }

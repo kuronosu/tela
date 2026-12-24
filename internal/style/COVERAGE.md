@@ -76,7 +76,7 @@ this table is an `UnknownClassError` with a suggestion; a class in the
 | `rotate-x/y/z`, `translate-z`, `perspective-*`, `transform-3d`, `backface-*` | 2D transforms |
 | `stroke-[N%]` | a number of user units or a length |
 | `list-*`, `indent-*`, `hyphens-*`, `align-sub`, `align-super`, `align-[..]` | regular nodes; padding; `align-baseline/top/middle/bottom/text-top/text-bottom` (inline-level boxes in text) |
-| `accent-*`, `resize`, `scroll-m*`, `scroll-p*`, `snap-*`, `will-change-*`, `contain-*`, `content-visibility-*` | not supported yet or not needed |
+| `accent-*`, `resize`, `scroll-m*`, `scroll-p*`, `snap-*`, `will-change-*` other than `will-change-transform` and `will-change-auto`, `contain-*`, `content-visibility-*` | not supported yet or not needed |
 | `bg-fixed bg-local bg-scroll` | `position: fixed` layers |
 | `clip-path` (bare), `[clip-path:path()/url()/rect()/xywh()]`, reference boxes other than `border-box` | `[clip-path:inset()/circle()/ellipse()/polygon()]` |
 | `backdrop-opacity-*`, `mix-blend-plus-darker` | `backdrop-brightness`, `mix-blend-multiply` |

@@ -218,6 +218,14 @@ func TranslateFn(fn func() (x, y float32)) Op {
 	}}
 }
 
+// ScaleFn defers the scale to the paint phase, as TranslateFn does the
+// translation.
+func ScaleFn(fn func() (x, y float32)) Op {
+	return Op{phase: PhasePaint, def: func(s *ComputedStyle) {
+		s.Transform.ScaleX, s.Transform.ScaleY = fn()
+	}}
+}
+
 // OpacityFn defers the opacity to the paint phase.
 func OpacityFn(fn func() float32) Op {
 	return Op{phase: PhasePaint, def: func(s *ComputedStyle) { s.Opacity = clampf(fn(), 0, 1) }}

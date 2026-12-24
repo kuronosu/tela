@@ -556,6 +556,12 @@ func hasPhase(cs *style.ComputedStyle, phase style.Phase) bool {
 	return false
 }
 
+// paintsLate reports whether the compositor applies the effects of a box
+// with style cs: it has paint-phase deferred props, or keeps a picture.
+func paintsLate(cs *style.ComputedStyle) bool {
+	return cs.WillChange || hasPhase(cs, style.PhasePaint)
+}
+
 // resolveDeferred returns the style of box b with its deferred props of
 // phase (layout or paint) applied, tracking the Values they read.
 func (t *Tree) resolveDeferred(b *Box, phase style.Phase) *style.ComputedStyle {

@@ -737,7 +737,7 @@ func stacking(bx *Box) bool {
 func stacksByStyle(cs *style.ComputedStyle) bool {
 	return cs.Position == style.PositionFixed || cs.Position == style.PositionSticky ||
 		cs.Opacity < 1 || !cs.Transform.IsIdentity() || !cs.Filter.IsEmpty() ||
-		!cs.BackdropFilter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver || cs.Isolate || !cs.ClipPath.IsNone() ||
+		!cs.BackdropFilter.IsEmpty() || cs.MixBlendMode != gfx.SrcOver || cs.Isolate || cs.WillChange || !cs.ClipPath.IsNone() ||
 		!cs.Mask.IsNone()
 }
 
@@ -1060,7 +1060,7 @@ func containsPositioned(bx *Box) bool {
 // containsByStyle reports whether a box with computed style cs contains
 // positioned descendants by its style alone.
 func containsByStyle(cs *style.ComputedStyle) bool {
-	return !cs.Transform.IsIdentity() || !cs.Filter.IsEmpty() || !cs.BackdropFilter.IsEmpty()
+	return !cs.Transform.IsIdentity() || cs.WillChange || !cs.Filter.IsEmpty() || !cs.BackdropFilter.IsEmpty()
 }
 
 // paintFlow paints an in-flow box that is not a participant, atomically,

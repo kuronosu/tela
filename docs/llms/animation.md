@@ -10,7 +10,7 @@ Questions: how to animate a value without rebuilding; a spring or a tween; a gra
 - Boxes that move when the layout changes (a list reorders, a panel opens): `AnimateLayout()` on the container, and `LayoutID("id")` to follow an element across parents (the sliding pill of `kit.ToggleGroup.Indicator`).
 - Reduced motion: when the system asks for it, transitions take no time and the `motion-reduce:` classes apply (`motion-safe:` for the rest); `tela.UseReducedMotion()` reads it for motion computed in code, and `tela mcp`'s `prefer {"reducedMotion": true}` tries it.
 
-**Read a `Value` in a style closure, not in the build.** `v.Get()` in a build rebuilds the component on every frame of the animation. In a `...Fn` style prop the element only repaints (or relayouts, for `WidthFn`/`HeightFn`): `tela.TranslateFn`, `OpacityFn`, `WidthFn`, `HeightFn`, `BgFn`, `TextColorFn` and `tela.BackgroundGradientFn`; `TextFn` does it for text, `h.AriaValueNowFn` and `h.AriaValueTextFn` for a value in the accessibility tree.
+**Read a `Value` in a style closure, not in the build.** `v.Get()` in a build rebuilds the component on every frame of the animation. In a `...Fn` style prop the element only repaints (or relayouts, for `WidthFn`/`HeightFn`): `tela.TranslateFn`, `ScaleFn`, `OpacityFn`, `WidthFn`, `HeightFn`, `BgFn`, `TextColorFn` and `tela.BackgroundGradientFn`; `TextFn` does it for text, `h.AriaValueNowFn` and `h.AriaValueTextFn` for a value in the accessibility tree. To zoom a drawing or a map, add the class `will-change-transform` to the box with `ScaleFn`: frames show a kept picture, sharp again 150 ms after the last change.
 
 ```go
 func Drawer(open bool) tela.Node {

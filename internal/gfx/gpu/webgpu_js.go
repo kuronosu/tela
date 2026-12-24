@@ -791,9 +791,14 @@ func (t *webTarget) draw(f *Frame) error {
 }
 
 // partial reports whether a pass clears a part of its target only. The
-// pixels of an offscreen one outside what a pass clears are no one's.
+// pixels of an offscreen one outside what a pass clears are no one's,
+// unless the clear says otherwise.
 func (t *webTarget) partial(p *Pass) bool {
-	return p.Clear != nil && p.Target == 0 && !(image.Rectangle{Max: t.Size()}).In(p.Clear.Rect.Sub(p.Origin))
+	if p.Clear == nil || p.Target != 0 && !p.Clear.Part {
+		return false
+	}
+	s, ok := t.surfaceOf(p.Target)
+	return ok && !image.Rect(0, 0, int(s.w), int(s.h)).In(p.Clear.Rect.Sub(p.Origin))
 }
 
 func (d *webDevice) uploads(list []Upload, pixels int32) {

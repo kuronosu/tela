@@ -298,6 +298,13 @@ func TestDeferredProps(t *testing.T) {
 	eq(t, "source", s.Transform.TranslateX, PxLP(0))
 	x = 50
 	eq(t, "re-evaluated", s.Resolved(PhasePaint).Transform.TranslateX, PxLP(50))
+	// The scale too, over that of a class; on both axes, by itself.
+	scaled := styleIn(t, testCx, KindDiv, nil, "scale-50 translate-x-2", ScaleFn(func() (float32, float32) { return x, 3 }))
+	eq(t, "ScaleX before", scaled.Transform.ScaleX, 0.5)
+	m := scaled.Resolved(PhasePaint).Transform
+	eq(t, "ScaleX paint", m.ScaleX, 50)
+	eq(t, "ScaleY paint", m.ScaleY, 3)
+	eq(t, "TranslateX with it", m.TranslateX, scaled.Transform.TranslateX)
 	// No deferred props of the phase: the same pointer comes back.
 	plain := style(t, "p-4")
 	if plain.Resolved(PhasePaint) != plain {

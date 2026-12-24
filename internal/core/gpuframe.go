@@ -415,7 +415,7 @@ func (t *Tree) rasterizeAppGPU(fb *image.RGBA, s *GPUSurface, full bool) (Damage
 	// Until the frame is whole, the target holds none.
 	s.ras = nil
 	render := func(region image.Rectangle) error {
-		res, err := g.r.Render(s.target, f.dl, gpu.Options{Scale: f.scale, Region: region, Clear: &canvas, Backdrops: &s.bdc})
+		res, err := g.r.Render(s.target, f.dl, gpu.Options{Scale: f.scale, Region: region, Clear: &canvas, Backdrops: &s.bdc, Pictures: f.pics})
 		st.Renders++
 		st.Encode += res.Encode
 		st.Draw += res.Draw
@@ -487,6 +487,12 @@ func (t *Tree) rasterizeAppGPU(fb *image.RGBA, s *GPUSurface, full bool) (Damage
 			}
 		}
 		if err := read(d.Rects...); err != nil {
+			return d, err
+		}
+	}
+	if d.Empty() && L.ras != f && len(f.pics) > 0 {
+		// Nothing to show, but tiles for the frames after this one.
+		if _, err := g.r.Render(s.target, nil, gpu.Options{Scale: f.scale, Pictures: f.pics}); err != nil {
 			return d, err
 		}
 	}

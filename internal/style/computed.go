@@ -792,7 +792,11 @@ type ComputedStyle struct {
 	ObjectPosX, ObjectPosY LP
 
 	// Motion.
-	Transform  Transform
+	Transform Transform
+	// WillChange is will-change: transform: the box is a stacking context
+	// and a layer of its own, whose picture is kept while its transform
+	// changes (ADR-359).
+	WillChange bool
 	Transition ComputedTransition
 	// Animation is the raw animation shorthand of an animate-* class
 	// ("spin 1s linear infinite"); core parses it (anim.ParseSpec).

@@ -485,6 +485,21 @@ func (a *App) pendingWork() bool {
 	return a.soundEnding()
 }
 
+// sharpAt returns when the next box with will-change-transform that moved is
+// drawn sharp again (ADR-359). Until then no frame is owed, but what the window
+// shows is not final, as in the middle of a transition.
+func (a *App) sharpAt() (at time.Duration, ok bool) {
+	for _, w := range a.host.Windows() {
+		if !drawn(w.(*headless.Window)) {
+			continue
+		}
+		if d, has := a.host.TreeOf(w).PictureDeadline(); has && (!ok || d < at) {
+			at, ok = d, true
+		}
+	}
+	return at, ok
+}
+
 // nextDeadline returns the earliest deadline (a long press, a fade) of
 // the trees of the app's windows.
 func (a *App) nextDeadline() (at time.Duration, ok bool) {
@@ -553,6 +568,7 @@ func (a *App) settle() {
 	}
 	var st stall
 	var asyncSince time.Time
+	var sharp time.Duration // the sharp frame waited for (sharpAt)
 	a.sh.audio.sys.Touch()
 	for {
 		a.syncSound()
@@ -567,7 +583,13 @@ func (a *App) settle() {
 		// result before it ends (core's endRun), so a run that ends between
 		// the two reads leaves its result in pendingWork, never in neither.
 		inFlight := !a.cfg.noSettle && (a.asyncInFlight() || a.texturesInTransit())
-		if !a.pendingWork() {
+		pending := a.pendingWork()
+		if at, ok := a.sharpAt(); pending || !ok {
+			sharp = 0
+		} else if sharp == 0 || at <= sharp {
+			sharp, pending = at, true
+		} // else it moved again on its own: it never stops
+		if !pending {
 			if inFlight {
 				// A UseAsync run is on its goroutine and its result comes
 				// in real time: wait for it, up to the timeout (ADR-307).
@@ -593,6 +615,9 @@ func (a *App) settle() {
 		}
 		now := a.backend.Now()
 		step := a.nextStep(now)
+		if step == 0 && sharp > now && !a.workDue() {
+			step = sharp - now
+		}
 		if step == 0 {
 			// Dirty or pending without a frame to wait for: another
 			// round delivers it, without moving the clock.

@@ -4802,7 +4802,8 @@ const (
     PendingUpdate
     // PendingChange: changed elements or boxes waiting for a frame.
     PendingChange
-    // PendingAnimation: a transition or animation that ends.
+    // PendingAnimation: a transition or animation that ends, or a box with
+    // will-change-transform that moved and is not drawn sharp yet.
     PendingAnimation
     // PendingEndless: only endless animations run (animate-spin...).
     PendingEndless

@@ -1001,7 +1001,7 @@ func (t *Tree) checkPartial(f *frame) {
 		}
 	}
 	lay := t.lay
-	t.lay = layerState{noCull: lay.noCull, gen: lay.gen + 1}
+	t.lay = layerState{noCull: lay.noCull, gen: lay.gen + 1, ref: true}
 	p := painter{t: t, scale: float64(t.scale), ref: true}
 	t.recordAll(&p)
 	g := t.composite()

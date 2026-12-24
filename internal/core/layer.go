@@ -30,7 +30,7 @@ import (
 //     (sticky.go), whose offset is its negated sticky offset: its chunk
 //     always carries its translation and nothing in it is culled;
 //   - a deferred layer: a stacking context with paint-phase deferred props
-//     (TranslateFn, OpacityFn: Box.deferPaint) other than the root. Its
+//     (TranslateFn, ScaleFn, OpacityFn: Box.deferPaint) other than the root. Its
 //     list holds everything inside its effects; the compositor pushes its
 //     transform, backdrop filter and opacity with the values of this
 //     frame, so a change of them only composites again. A box that stops
@@ -38,7 +38,9 @@ import (
 //     identity) records everything again. This is also where an explicit
 //     repaint boundary, the animated transforms and opacity of anim.go
 //     and the flips of layout animations (layoutanim.go) belong: a box
-//     whose paint-phase props change often;
+//     whose paint-phase props change often. One with will-change-transform
+//     is always such a layer, and shows pictures of itself while its
+//     transform changes (picture.go);
 //   - the scrollbars of a scroll container that has a chunk or classic
 //     bars, recorded on every frame that paints (they follow the offsets,
 //     the fades and the hover states);
@@ -249,6 +251,17 @@ type layerState struct {
 	// snapSpare a released snapshot buffer (damagebase.go).
 	snaps, snapBuf []snapEntry
 	snapSpare      []uint8
+	// Pictures (picture.go): pics are the boxes whose picture is in use,
+	// picVer numbers the tiles drawn, picWork asks for a frame that draws
+	// more of them, picDmg is the scratch of their damage, flat is not 0
+	// while the content of one is composed, and ref while the last frame is
+	// composed again.
+	pics    []*boxPicture
+	picVer  uint64
+	picWork bool
+	picDmg  damageScratch
+	flat    int
+	ref     bool
 	// recorded counts the layers recorded by the last paint.
 	recorded int
 }
@@ -262,6 +275,9 @@ type frame struct {
 	// uses holds the decoded images painted while composing it (the masks
 	// of deferred layers, whose effects the compositor pushes).
 	uses []*imageAsset
+	// pics are the pictures that the renderer draws for this frame and the
+	// ones after it (picture.go).
+	pics []*gfx.Image
 }
 
 // hold keeps decoded image a alive with the list being recorded (its
@@ -619,6 +635,9 @@ func (t *Tree) composite() *gfx.DisplayList {
 	}
 	f.dl = L.comp.Finish()
 	L.cur = f
+	if !L.ref {
+		t.endPictures()
+	}
 	return f.dl
 }
 
@@ -684,6 +703,9 @@ func (t *Tree) composeLayer(m gfx.Marker) {
 			b.PopTransform()
 		}
 	case layerDeferred:
+		if t.composePicture(l) {
+			break
+		}
 		p := painter{t: t, b: b, scale: float64(t.scale)}
 		pops := p.pushEffects(l.box)
 		b.AppendList(l.dl, L.marker)
@@ -754,6 +776,9 @@ func (t *Tree) rasterizeApp(fb *image.RGBA, r *raster.Renderer, full bool) Damag
 	f := L.cur
 	if f == nil {
 		return Damage{}
+	}
+	for _, img := range f.pics {
+		img.Pix()
 	}
 	var d Damage
 	switch {
@@ -833,7 +858,7 @@ func (t *Tree) ReferenceFrame(noCull bool) *gfx.DisplayList {
 		}
 	}
 	lay, stats, moved := t.lay, t.stats, t.scr.moved
-	t.lay = layerState{noCull: noCull, gen: lay.gen + 1}
+	t.lay = layerState{noCull: noCull, gen: lay.gen + 1, ref: true}
 	p := painter{t: t, scale: float64(t.scale), full: true, ref: true}
 	p.place(t.rootBox, nil)
 	t.recordAll(&p)

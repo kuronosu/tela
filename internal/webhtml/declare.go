@@ -817,6 +817,7 @@ func (w *writer) motion(s *style.ComputedStyle, add func(prop, value string)) {
 	add("rotate", rotate)
 	add("scale", scale)
 	add("transform", skew)
+	add("will-change", map[bool]string{false: "auto", true: "transform"}[s.WillChange])
 	add("transform-origin", w.lp0(t.OriginX, true)+" "+w.lp0(t.OriginY, true))
 
 	tr := &s.Transition

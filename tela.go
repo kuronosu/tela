@@ -52,8 +52,8 @@
 // needs neither concatenation nor Style; [WH] and [Box] set several at once.
 //
 // Values that change every frame (a drag position, a progress bar) can be
-// deferred to a later phase with [TranslateFn], [OpacityFn], [WidthFn] and
-// [HeightFn]: a [UseValue] read inside them redoes only that element's
+// deferred to a later phase with [TranslateFn], [ScaleFn], [OpacityFn],
+// [WidthFn] and [HeightFn]: a [UseValue] read inside them redoes only that element's
 // layout or paint when it changes ([MapValue] and h.Scale compute from one).
 // Colors are extended sRGB; see [Color].
 //

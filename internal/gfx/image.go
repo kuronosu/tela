@@ -112,6 +112,9 @@ func (i *Image) Stride() int { return 4 * i.w }
 // external image (NewExternalImage) the first call reads the pixels.
 func (i *Image) Pix() []byte {
 	if i.ext != nil {
+		if r, ok := i.ext.(Reused); ok {
+			return r.Pixels()
+		}
 		i.extOnce.Do(func() {
 			if i.pix = i.ext.Pixels(); len(i.pix) != 4*i.w*i.h {
 				i.pix = make([]byte, 4*i.w*i.h)

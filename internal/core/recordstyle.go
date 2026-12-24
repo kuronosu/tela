@@ -39,7 +39,7 @@ func sameStyle(a, b *style.ComputedStyle, layer bool) bool {
 		return false
 	}
 	return a.Display == b.Display && a.Position == b.Position && a.InlineOrigin == b.InlineOrigin && a.Inset == b.Inset &&
-		a.ZIndex == b.ZIndex && a.Isolate == b.Isolate &&
+		a.ZIndex == b.ZIndex && a.Isolate == b.Isolate && a.WillChange == b.WillChange &&
 		a.OverflowX == b.OverflowX && a.OverflowY == b.OverflowY && a.Visibility == b.Visibility &&
 		a.ScrollBehavior == b.ScrollBehavior && a.Scrollbar == b.Scrollbar &&
 		a.OverscrollX == b.OverscrollX && a.OverscrollY == b.OverscrollY && a.TouchAction == b.TouchAction &&

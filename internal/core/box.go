@@ -194,6 +194,9 @@ type Box struct {
 	// lanim is the layout animation state of a box whose element has
 	// AnimateLayout or LayoutID (layoutanim.go); nil otherwise.
 	lanim *layoutAnim
+	// pic is the picture kept of a box with will-change-transform while its
+	// transform changes (picture.go).
+	pic *boxPicture
 	// scr is the scroll state of a scroll container (scroll.go).
 	scr *scroller
 	// portal marks the box of a Portal: a portal layer (portal.go).

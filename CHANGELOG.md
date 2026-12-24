@@ -30,6 +30,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `examples/whiteboard`: a whiteboard that several people draw and write on at the same time, in a browser and in a window, with its server.
 - [telaui.dev/examples](https://telaui.dev/examples/) has all the apps of `examples/`, ten of them running in the browser.
 - The gallery of `kit` runs in the browser, at [telaui.dev/examples/kit](https://telaui.dev/examples/kit/), with an address for each component, and `examples/kit` fits a phone: under 768 px a menu in the header takes the place of the sidebar.
+- `tela.ScaleFn`: a scale read from a `Value` in the paint phase, as `TranslateFn` does with a translation.
+- `will-change-transform` and `will-change-auto`: while the transform of a box with the class changes, frames show a kept picture of its content, moved and scaled, and 150 ms after the last change it is drawn sharp. Zooming a large drawing takes the time of an image (ADR-359).
 
 ### Fixed
 
@@ -39,9 +41,6 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An app in a browser that throws any error out of its program (a full stack, not only a trap) stops with the message "stopped working", and `tela dev -web` prints the error. It went on half way through a function, and failed later in Go's runtime (`mcall called on m->g0 stack`).
 - `web.Stream`: a stream ends when its page is left in a browser, which may keep the page for the back button, so that the server's handler does not go on for someone who is gone. `web.Reconnect` opens it again when the page is back.
 - `Texture.Device` in a browser says the name of the GPU that draws the page; it said nothing, as when the CPU draws.
-
-### Fixed
-
 - In a browser, frames that take longer than the time between two of the screen no longer run several in a row that nobody sees: each waits until the page showed the last one.
 
 ## [0.14.17] - 2026-12-23

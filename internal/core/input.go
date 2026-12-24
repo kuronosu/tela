@@ -729,6 +729,9 @@ func (t *Tree) NextWaitDeadline() (at time.Duration, ok bool) {
 	if c, has := t.dragAutoscrollDeadline(); has && (!ok || c < at) {
 		at, ok = c, true
 	}
+	if c, has := t.PictureDeadline(); has && (!ok || c < at) {
+		at, ok = c, true
+	}
 	return at, ok
 }
 
@@ -743,6 +746,7 @@ func (t *Tree) TickGestures(now time.Duration) {
 	t.tickCaret(now)
 	t.tickIntervals(now)
 	t.tickDragAutoscroll()
+	t.tickPictures(now)
 }
 
 // resetInput forgets every pointer: presses end without events (the

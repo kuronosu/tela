@@ -932,6 +932,10 @@ func (t *Tree) afterFrame() {
 	t.animAfterFrame()
 	t.floatAfterFrame()
 	t.texturesAfterFrame()
+	if t.lay.picWork {
+		t.lay.picWork = false
+		t.requestRepaint()
+	}
 	if t.cnv != nil {
 		t.cnv.afterFrame()
 	}
