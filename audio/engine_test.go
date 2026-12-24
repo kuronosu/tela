@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"math"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -879,4 +880,62 @@ func TestGainer(t *testing.T) {
 	if peak := slices.Max(heard); peak < 0.4 {
 		t.Errorf("the samples have the volume: their peak is %v", peak)
 	}
+}
+
+// askingDriver is a driver whose microphone waits for the user's answer.
+type askingDriver struct {
+	*device.Fake
+	asked, answer chan struct{}
+}
+
+func (d *askingDriver) OpenInput(cfg device.Config) (device.Stream, error) {
+	d.asked <- struct{}{}
+	<-d.answer
+	return d.Fake.OpenInput(cfg)
+}
+
+// A recording that is stopped while the user is asked for the microphone does not
+// wait for the answer, and one that comes later leaves the microphone off.
+func TestRecordWhileAsked(t *testing.T) {
+	d := &askingDriver{asked: make(chan struct{}), answer: make(chan struct{})}
+	r := newRig(t, Source{}, nil, func(f *device.Fake) device.Driver { d.Fake = f; return d })
+	defer r.host.Tree().ReceivePosts()() // it is the running app
+	for _, deny := range []bool{false, true} {
+		d.Deny(deny)
+		ctx, cancel := context.WithCancel(context.Background())
+		var file bytes.Buffer
+		done := make(chan error, 1)
+		go func() { done <- Record(ctx, &file, WAV, StreamOptions{}) }()
+		select {
+		case <-d.asked:
+		case err := <-done:
+			t.Fatalf("Record does not ask: %v", err)
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil || file.Len() != 0 {
+				t.Errorf("Record: %v, and %d bytes", err, file.Len())
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("Record waits for the answer")
+		}
+		d.answer <- struct{}{}
+		for end := time.Now().Add(10 * time.Second); goroutines("audio.Record") > 0; time.Sleep(time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("a goroutine of Record stays after the answer")
+			}
+		}
+	}
+	opened := d.Opened()
+	if len(opened) != 1 || !opened[0].Closed() {
+		t.Errorf("%d microphones were opened, and not closed", len(opened))
+	}
+	r.end()
+}
+
+// goroutines counts those that a function started or runs.
+func goroutines(f string) int {
+	b := make([]byte, 1<<20)
+	return strings.Count(string(b[:runtime.Stack(b, true)]), f)
 }

@@ -55,6 +55,13 @@ type stream struct {
 
 // openStream opens a stream of the app that is running, or of the process.
 func openStream(opts StreamOptions, process func([]float32), input bool) (*stream, error) {
+	sys, name, id := running()
+	return openStreamOf(sys, name, id, opts, process, input)
+}
+
+// openStreamOf is openStream for what running returned, which is for its
+// goroutine.
+func openStreamOf(sys *system.System, name, id string, opts StreamOptions, process func([]float32), input bool) (*stream, error) {
 	what, open := "OpenOutput", device.Driver.OpenOutput
 	if input {
 		what, open = "OpenInput", device.Driver.OpenInput
@@ -68,7 +75,6 @@ func openStream(opts StreamOptions, process func([]float32), input bool) (*strea
 			return nil, fmt.Errorf("audio: %s: %w", what, err)
 		}
 	}
-	sys, name, id := running()
 	st := &stream{sys: sys, what: "an output"}
 	if input {
 		st.what = "an input"
@@ -385,14 +391,16 @@ const recordAhead = 5 * time.Second
 //
 // With an error the file has what was captured before it, finished if it could
 // be: the device went away, w failed, or w was so slow that samples were lost, which
-// are silence in the file. If the stream cannot be opened it writes nothing.
+// are silence in the file. If the stream cannot be opened it writes nothing, nor
+// if ctx is done before it is, such as while the user is asked for the permission:
+// it does not wait for the answer.
 func Record(ctx context.Context, w io.Writer, codec Codec, opts StreamOptions, enc ...EncoderOption) error {
 	if ctx.Err() != nil {
 		return nil
 	}
 	r := &recorder{}
 	onError := opts.OnError
-	sys, _, _ := running()
+	sys, name, id := running()
 	defer sys.Hold(func() bool { return ctx.Err() != nil })() // an app that ends waits for the file
 	bell := sys.Bell()
 	defer bell.End()
@@ -405,13 +413,34 @@ func Record(ctx context.Context, w io.Writer, codec Codec, opts StreamOptions, e
 			onError(err)
 		}
 	}
-	in, err := OpenInput(opts, func(s []float32) {
-		r.put(s)
-		bell.Ring()
-	})
-	if err != nil {
-		return err
+	type opened struct {
+		s   *stream
+		err error
 	}
+	answer := make(chan opened, 1)
+	go func() {
+		s, err := openStreamOf(sys, name, id, opts, func(s []float32) {
+			r.put(s)
+			bell.Ring()
+		}, true)
+		answer <- opened{s, err}
+	}()
+	var a opened
+	select {
+	case a = <-answer:
+	case <-ctx.Done():
+		// The user may still say yes.
+		go func() {
+			if a := <-answer; a.err == nil {
+				a.s.close()
+			}
+		}()
+		return nil
+	}
+	if a.err != nil {
+		return a.err
+	}
+	in := &Input{a.s}
 	defer in.Close()
 	f := in.Format()
 	e, err := NewEncoder(w, codec, f, enc...)
