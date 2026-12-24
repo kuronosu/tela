@@ -349,6 +349,7 @@ func (p *presser) onPointerDown(e tela.PointerEvent) {
 	}
 	if core.PressOpensTab(p.ref, e) {
 		// The browser's, which opens the link somewhere else.
+		st.expectClick = false // of a press whose click was cancelled
 		if !p.c.AllowTextSelectionOnPress {
 			core.NoTextSelection(e)
 		}
@@ -483,10 +484,12 @@ func (p *presser) onClick(e tela.MouseEvent) {
 	if e.Button != tela.MouseButtonLeft {
 		return
 	}
-	if core.OpensTab(e) && !p.c.Disabled {
-		return // onPointerDown left the press alone
-	}
 	st := p.st
+	if core.OpensTab(e) && !p.c.Disabled && !st.expectClick {
+		// onPointerDown left the press alone. After a press that it took,
+		// whose Ctrl or Shift came later, the click is that press's.
+		return
+	}
 	// A press owns the activation: a Button does not submit its Form, a
 	// Label does not forward the click.
 	e.PreventDefault()

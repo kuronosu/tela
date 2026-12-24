@@ -7,7 +7,10 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	. "github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/headless"
+	"github.com/kuronosu/tela/internal/testutil/rawwin"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -141,4 +144,59 @@ func TestPressPreventFocusOnPress(t *testing.T) {
 	app.Focus(telatest.ByTestID("other"))
 	app.Click(telatest.ByTestID("box"))
 	app.ExpectFocused(telatest.ByTestID("other"))
+}
+
+// In a browser Ctrl may go down after a press that took a link began: the press
+// follows the link, and its click does not open it in another tab too. The next
+// click without a pointer presses again.
+func TestPressLinkWithALateCtrl(t *testing.T) {
+	presses := 0
+	var setOpen tela.Setter[bool]
+	page := tela.C(func() tela.Node {
+		open, set := tela.UseState(false)
+		setOpen = set
+		p := aria.UsePress(aria.PressOptions{OnPress: func(aria.PressEvent) { presses++ }})
+		return Div(
+			A(p.Props, Href("/there"), Class("block size-20"), Text("There")),
+			If(open, Div(core.Overlay(core.OverlayOptions{OnInteractOutside: func(e tela.PointerEvent) { e.PreventDefault() }}))))
+	})
+	b := headless.New(headless.Options{Size: platform.Size{W: 200, H: 100}, History: "/"})
+	host, err := core.NewHost(b, core.Options{Config: core.Config{Flavor: platform.FlavorLinux}, Root: page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawwin.Settle(b, host)
+	win := host.Window().(*headless.Window)
+	rawwin.Pointer(win, platform.PointerMouse, platform.PointerDown, 20, 20, platform.ButtonPrimary, true)
+	up := rawwin.PointerEvent(platform.PointerMouse, platform.PointerUp, 20, 20, platform.ButtonPrimary, false)
+	up.Mods = platform.ModCtrl
+	win.Inject(up)
+	rawwin.Settle(b, host)
+	if n := len(b.Opened()); presses != 1 || n != 0 {
+		t.Errorf("%d presses and %d tabs, want 1 and 0", presses, n)
+	}
+	link := rawwin.FindNode(host.TreeOf(win).Semantics(), "link", "There")
+	if err := host.TreeOf(win).ClickNode(link.ID); err != nil {
+		t.Fatal(err)
+	}
+	if presses != 2 {
+		t.Errorf("%d presses after a click without a pointer, want 2", presses)
+	}
+	// A press whose click an overlay cancels does not take the click with
+	// Ctrl that comes after it.
+	setOpen.Set(true)
+	rawwin.Settle(b, host)
+	rawwin.Pointer(win, platform.PointerMouse, platform.PointerDown, 20, 20, platform.ButtonPrimary, true)
+	rawwin.Pointer(win, platform.PointerMouse, platform.PointerUp, 20, 20, platform.ButtonPrimary, false)
+	rawwin.Settle(b, host)
+	setOpen.Set(false)
+	rawwin.Settle(b, host)
+	down := rawwin.PointerEvent(platform.PointerMouse, platform.PointerDown, 20, 20, platform.ButtonPrimary, true)
+	down.Mods = platform.ModCtrl
+	win.Inject(down)
+	win.Inject(up)
+	rawwin.Settle(b, host)
+	if n := len(b.Opened()); presses != 3 || n != 1 {
+		t.Errorf("Ctrl and a click: %d presses and %d tabs, want 3 and 1", presses, n)
+	}
 }
