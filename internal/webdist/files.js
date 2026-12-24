@@ -67,7 +67,7 @@ window.telaFiles = (() => {
 	// lacks, from before it answered too, with the time of the change, and
 	// sending what is on its way: none of it is read from there, unless another
 	// tab wrote it later.
-	let db, tabs, ready, timer, leaving, strict, busy = 0, stamp = 0;
+	let db, tabs, ready, timer, strict, busy = 0, stamp = 0;
 	// The bytes the browser still gives, a lot until it says.
 	let room = 1e15;
 	const dirty = new Map(), sending = new Map(), watchers = new Set();
@@ -79,7 +79,8 @@ window.telaFiles = (() => {
 	const changed = (p, n) => {
 		tell(p);
 		if (kept(p)) {
-			if (n) whole(n);
+			// Its turn is now: whole returns nothing.
+			if (n) n.next = whole(n);
 			dirty.set(p, stamp = Math.max(Date.now() + tab, stamp + .001));
 			queueMicrotask(flush);
 		}
@@ -103,12 +104,14 @@ window.telaFiles = (() => {
 	// flush sends what changed. A file is written whole, so a large one that
 	// changes all the time waits for its turn (10 MB a second), and all of
 	// them for a slow database; not when the page may be ending or the program
-	// asked for the disk (strict).
+	// asked for the disk (strict). A page that nobody sees may end without a
+	// word: what is not large, up to 100 KB, never waits there. A file with a
+	// new name goes with the change that takes out the old one.
 	const flush = () => {
-		const at = Date.now(), now = leaving || strict;
-		const paths = new Map([...dirty].filter(([p]) => now || !(peek(p)?.next > at)));
+		const at = Date.now(), hidden = document.hidden;
+		const paths = new Map([...dirty].filter(([p]) => strict || !(peek(p)?.next > at + (hidden && 10))));
 		if (paths.size < dirty.size) timer ||= setTimeout(() => flush(timer = 0), 99);
-		if (!db || !paths.size || !now && busy > 3) return;
+		if (!db || !paths.size || !strict && !hidden && busy > 3) return;
 		const all = store('readwrite', { durability: strict || 'default' });
 		if (!all) return;
 		const tx = all.transaction;
@@ -141,7 +144,7 @@ window.telaFiles = (() => {
 				sending.set(p, v);
 				all.delete(pieces(p));
 				if (!n) return all.delete(p);
-				n.next = at + n.n / 1e4;
+				n.next = at + n.n * busy / 1e4;
 				all.put({ m: n.m, t: n.t, n: n.n, v: n.v = v }, p);
 				for (let i = 0; i < n.n; i += PIECE) all.put(n.d.slice(i, Math.min(n.n, i + PIECE)), [p, i]);
 			});
@@ -154,9 +157,8 @@ window.telaFiles = (() => {
 	// tab says it changed, and when, or whatever differs. A file keeps its
 	// node, and with it the descriptors the program has open.
 	const pull = (paths, done) => {
-		const all = store();
+		const all = store(), got = [];
 		if (!all) return;
-		const got = [];
 		const get = (v, p) => all.get(p).onsuccess = (e) => {
 			const r = e.target.result, f = [p, r];
 			if (peek(p)?.v == r?.v) return;
@@ -217,18 +219,20 @@ window.telaFiles = (() => {
 		};
 		// A browser that does not answer: the program starts without its files,
 		// and has them, and keeps its own, if it ever does.
-		setTimeout(ok, 3000);
+		setTimeout(ok, 3e3);
 	// No storage here.
 	}).catch(() => {});
 	// A page that was put away heard nothing, and one that was killed said
 	// nothing: the files are compared when the user comes back to this one.
 	const show = (e) => {
-		leaving = document.hidden || e.type == 'pagehide';
-		if (!leaving) return db && pull();
+		if (!document.hidden && e.type != 'pagehide') return db && pull();
 		// The browser may drop what is on its way with the page, but not what
 		// the page sends as it goes.
 		sending.forEach((v, p) => dirty.has(p) || dirty.set(p, v));
+		strict ||= 'default';
 		flush();
+		// And once more, large or not: the program may write now too.
+		strict ||= 'default';
 	};
 	for (const e of ['pagehide', 'pageshow', 'focus', 'visibilitychange']) addEventListener(e, show);
 
@@ -339,10 +343,7 @@ window.telaFiles = (() => {
 		open(p, flags, mode) {
 			let n = look(p);
 			if (n && flags & 128) fail('EEXIST');
-			if (!n) {
-				if (!(flags & 64)) fail('ENOENT');
-				n = make(p, FILE | mode & 0o777);
-			}
+			n ||= flags & 64 ? make(p, FILE | mode & 0o777) : fail('ENOENT');
 			const w = flags & 3;
 			if (n.c ? w : flags & 65536) fail(w ? 'EISDIR' : 'ENOTDIR');
 			if (w) own(p);
@@ -421,7 +422,7 @@ window.telaFiles = (() => {
 			changed(drop(p));
 		},
 		rename(a, b) {
-			const n = find(a), old = look(b), [from, x, p] = own(a), [to, y, q] = own(b);
+			const n = find(a), old = look(b), p = own(a)[2], q = own(b)[2];
 			if (p == q) return;
 			if (n.c && (q + '/').startsWith(p + '/')) fail('EINVAL');
 			if (old?.c && !n.c) fail('EISDIR');
@@ -430,18 +431,18 @@ window.telaFiles = (() => {
 			// First what may fail: a file of the user's that is gone.
 			changed(q, n);
 			changed(p, n);
-			from.c.delete(x);
-			to.c.set(y, n);
+			drop(p);
+			put(q, n);
 			fds.forEach((f) => f.n == n && (f.p = q));
 			if (!n.c) written(q);
 		},
 		chmod(p, mode) {
-			find(p).m = find(p).m & ~0o777 | mode & 0o777;
+			find(p).m ^= (find(p).m ^ mode) & 0o777;
 			changed(full(p));
 		},
-		fchmod: (i, mode) => calls.chmod(fd(i).p, mode),
+		fchmod: (i, m) => calls.chmod(fd(i).p, m),
 		utimes(p, a, t) {
-			find(p).t = t * 1000;
+			find(p).t = t * 1e3;
 			changed(full(p));
 		},
 	};
