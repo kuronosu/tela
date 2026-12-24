@@ -38,7 +38,7 @@ func (l *Layout) SetInlineOffset(i int, dx, dy float32) bool {
 		return false
 	}
 	l.ioff[i] = gfx.Point{X: dx, Y: dy}
-	l.coff = nil
+	l.coff, l.geom = nil, nil
 	return true
 }
 

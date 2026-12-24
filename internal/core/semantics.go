@@ -115,6 +115,8 @@ type semState struct {
 	// For since the last build.
 	volatile map[*Element]semVolatile
 	labels   bool
+	// texts reports that the nodes of texts have a Layout (semTexts).
+	texts bool
 	// byID maps node IDs to the mounted elements that have them.
 	byID map[semantics.NodeID]*Element
 	next uint64
@@ -340,6 +342,7 @@ func (t *Tree) semElement(el *Element, parent *semantics.Node, inh semInherit, f
 				n.States |= semantics.StateHidden
 			} else {
 				n.Bounds = t.textBounds(el, inh.transformed)
+				n.Layout = t.semTextLayout(el)
 			}
 		}
 		if n = t.semKeep(el, old, oldGen, n, inh, false); n != nil {
@@ -645,6 +648,9 @@ func semFieldText(el *Element, n *semantics.Node, role string) {
 		Focus:  runeOffset(disp, sel.Focus.Offset),
 	}
 	n.Actions |= semantics.ActionSetSelection
+	if !n.Has(semantics.StateHidden) {
+		n.Layout = el.tree.semFieldLayout(f)
+	}
 }
 
 // runeOffset returns the number of code points of s before byte offset

@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/semantics"
 )
 
@@ -42,7 +43,11 @@ func TestSemNodeEqualCoversEveryField(t *testing.T) {
 				t.Fatalf("field %s: unexpected struct field kind %v", typ.Field(i).Name, g.Kind())
 			}
 		case reflect.Pointer:
-			c.Selection = &semantics.TextSelection{Anchor: 5}
+			if f.Type() == reflect.TypeOf(c.Selection) {
+				c.Selection = &semantics.TextSelection{Anchor: 5}
+			} else {
+				c.Layout = platform.FixedAccessText([]platform.AccessLine{{End: 1}}, [][]platform.AccessChar{nil})
+			}
 		case reflect.Slice:
 			if f.Type() == reflect.TypeOf(c.Children) {
 				c.Children = []*semantics.Node{{ID: 9}}

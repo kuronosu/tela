@@ -20,6 +20,7 @@ func fullNode() AccessNode {
 		Live: "polite", LiveRoot: 7, Controls: 8, ActiveDescendant: 9,
 		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,
 		Selection: AccessSelection{Anchor: 1, Focus: 2}, HasSelection: true,
+		Layout:   FixedAccessText([]AccessLine{{End: 1}}, [][]AccessChar{{{End: 1}}}),
 		Bounds:   Rect{X: 1, Y: 2, W: 3, H: 4},
 		Children: []AccessID{10, 11},
 	}
@@ -57,6 +58,8 @@ func TestAccessNodeEqualCoversEveryField(t *testing.T) {
 			}
 		case reflect.Slice:
 			f.Set(reflect.Append(f, reflect.ValueOf(AccessID(12))))
+		case reflect.Pointer:
+			f.SetZero()
 		default:
 			t.Fatalf("field %s of kind %v: extend this test", typ.Field(i).Name, f.Kind())
 		}

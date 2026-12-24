@@ -1,6 +1,9 @@
 package semantics
 
-import "github.com/kuronosu/tela/internal/gfx"
+import (
+	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/platform"
+)
 
 // NodeID identifies a node. The node of an element keeps its ID for the
 // life of the element, across builds of the tree, so a handle taken from
@@ -279,6 +282,10 @@ type Node struct {
 	// tag, where it differs from that of the node around it that is not
 	// hidden; on the root, the app's. Aria snapshots do not print it.
 	Language string
+	// Layout is where the lines and characters of Text, or of the text of a
+	// field, are, in the trees built for an accessibility bridge only
+	// (core's semTexts). Aria snapshots do not print it.
+	Layout *platform.AccessTextLayout
 	// Inline reports that the element is laid out inline (CSS display
 	// inline in a paragraph): its text runs on with its neighbors'. Block
 	// boundaries separate words when texts are concatenated (names,

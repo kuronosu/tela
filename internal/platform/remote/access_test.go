@@ -6,6 +6,7 @@ import (
 	"sync"
 	"testing"
 	"testing/quick"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
@@ -43,12 +44,30 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 	}
 	r := rand.New(rand.NewSource(2))
 	for range 100 {
-		v, _ := quick.Value(reflect.TypeOf(platform.AccessUpdate{}), r)
-		nilEmpty(v)
-		u := v.Interface().(platform.AccessUpdate)
-		if got := trip(u); !reflect.DeepEqual(got, u) {
+		u := randomAccessUpdate(r)
+		got := trip(u)
+		if len(got.Nodes) != len(u.Nodes) {
+			t.Fatalf("%d nodes, want %d", len(got.Nodes), len(u.Nodes))
+		}
+		for i := range u.Nodes {
+			if a, b := got.Nodes[i].Layout, u.Nodes[i].Layout; !a.Equal(b) {
+				t.Fatalf("layout %+v, want %+v", a.Lines(), b.Lines())
+			}
+			got.Nodes[i].Layout, u.Nodes[i].Layout = nil, nil
+		}
+		if !reflect.DeepEqual(got, u) {
 			t.Fatalf("random round trip\n got %+v\nwant %+v", got, u)
 		}
+	}
+	// Lines that do not cover their text fail.
+	bad := full
+	bad.Nodes = []platform.AccessNode{{ID: 1, Kind: platform.AccessText, Text: "ab",
+		Layout: platform.FixedAccessText([]platform.AccessLine{{End: 1}}, [][]platform.AccessChar{{{End: 1}}})}}
+	m := newMsg(msgSetAccessibility)
+	m.accessUpdate(&bad)
+	db := &dec{b: m.bytes()[5:]}
+	if db.accessUpdate(); db.end() == nil {
+		t.Error("a layout shorter than its text decoded")
 	}
 	// A count the message cannot hold fails instead of allocating.
 	e := newMsg(msgSetAccessibility)
@@ -192,4 +211,64 @@ func TestAccessibilityForwarded(t *testing.T) {
 	if hw.AccessIgnored() != 0 {
 		t.Errorf("%d updates reached an inactive bridge", hw.AccessIgnored())
 	}
+}
+
+// randomAccessUpdate returns an update with random values in every field of
+// its nodes, some with a layout of their text.
+func randomAccessUpdate(r *rand.Rand) platform.AccessUpdate {
+	value := func(typ reflect.Type) reflect.Value {
+		v, ok := quick.Value(typ, r)
+		if !ok {
+			panic("no random " + typ.String())
+		}
+		c := reflect.New(typ).Elem()
+		c.Set(v)
+		nilEmpty(c)
+		return c
+	}
+	var u platform.AccessUpdate
+	u.Root, u.Focus = platform.AccessID(r.Uint64()), platform.AccessID(r.Uint64())
+	u.Announcements = value(reflect.TypeOf(u.Announcements)).Interface().([]platform.Announcement)
+	for range r.Intn(20) {
+		var n platform.AccessNode
+		v := reflect.ValueOf(&n).Elem()
+		for i := range v.NumField() {
+			if f := v.Field(i); f.Type() != reflect.TypeOf(n.Layout) {
+				f.Set(value(f.Type()))
+			}
+		}
+		if r.Intn(2) == 0 {
+			n.Layout = randomLayout(r, &n)
+		}
+		u.Nodes = append(u.Nodes, n)
+	}
+	return u
+}
+
+// randomLayout returns lines and characters that cover n's text.
+func randomLayout(r *rand.Rand, n *platform.AccessNode) *platform.AccessTextLayout {
+	left := utf8.RuneCountInString(n.Text)
+	if n.HasSelection {
+		left = utf8.RuneCountInString(n.Value)
+	}
+	var lines []platform.AccessLine
+	var chars [][]platform.AccessChar
+	at := 0
+	for len(lines) == 0 || left > 0 {
+		ln := platform.AccessLine{Start: at, Continued: r.Intn(2) == 0, Rect: platform.Rect{X: r.Float32(), Y: r.Float32(), W: 100, H: 16}}
+		var cs []platform.AccessChar
+		for left > 0 && r.Intn(9) > 0 {
+			k := 1 + r.Intn(min(left, 3))
+			c := platform.AccessChar{Start: at, End: at + k, Rect: platform.Rect{X: r.Float32(), Y: ln.Rect.Y, W: r.Float32(), H: ln.Rect.H}}
+			if r.Intn(4) == 0 {
+				c.Rect.Y++
+			}
+			cs = append(cs, c)
+			at += k
+			left -= k
+		}
+		ln.End = at
+		lines, chars = append(lines, ln), append(chars, cs)
+	}
+	return platform.FixedAccessText(lines, chars)
 }

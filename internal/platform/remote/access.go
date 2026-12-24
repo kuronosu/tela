@@ -1,7 +1,9 @@
 package remote
 
 import (
+	"errors"
 	"fmt"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela/internal/platform"
 )
@@ -194,6 +196,7 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 		e.u64(uint64(id))
 	}
 	e.accessIDs(n.LabelledBy)
+	e.accessText(n.Layout)
 	e.rect(n.Bounds)
 	e.accessIDs(n.Children)
 }
@@ -269,6 +272,78 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 		*id = platform.AccessID(d.u64())
 	}
 	n.LabelledBy = d.accessIDs("accessibility labels")
+	s := n.Text
+	if n.HasSelection {
+		s = n.Value
+	}
+	n.Layout = d.accessText(s)
 	n.Bounds = d.rect()
 	n.Children = d.accessIDs("accessibility children")
+}
+
+// accessText writes the layout of a text, computed here: the host's bridge
+// answers its AT without asking the child, and only a child whose window
+// has an active bridge sends any. Ends give the offsets, since lines and
+// characters are contiguous; a character as high as its line sends only its
+// x and width.
+//
+// perf: the text of a field goes with every key, 13 bytes a character.
+func (e *enc) accessText(l *platform.AccessTextLayout) {
+	lines := l.Lines()
+	e.u32(uint32(len(lines)))
+	for i, ln := range lines {
+		e.u32(uint32(ln.End))
+		e.boolean(ln.Continued)
+		e.rect(ln.Rect)
+		chars := l.Chars(i)
+		e.u32(uint32(len(chars)))
+		for _, c := range chars {
+			flat := c.Rect.Y == ln.Rect.Y && c.Rect.H == ln.Rect.H
+			e.u32(uint32(c.End))
+			e.boolean(flat)
+			e.f32(c.Rect.X)
+			e.f32(c.Rect.W)
+			if !flat {
+				e.f32(c.Rect.Y)
+				e.f32(c.Rect.H)
+			}
+		}
+	}
+}
+
+// accessText reads the layout of the text s, nil without lines. It fails
+// when the lines or the characters do not cover s.
+func (d *dec) accessText(s string) *platform.AccessTextLayout {
+	n := d.accessCount(25, "accessibility lines")
+	if n == 0 {
+		return nil
+	}
+	lines, chars := make([]platform.AccessLine, n), make([][]platform.AccessChar, n)
+	at, bad := 0, false
+	for i := range lines {
+		ln := &lines[i]
+		*ln = platform.AccessLine{Start: at, End: int(d.u32()), Continued: d.boolean(), Rect: d.rect()}
+		if m := d.accessCount(13, "accessibility characters"); m > 0 {
+			chars[i] = make([]platform.AccessChar, m)
+		}
+		for j := range chars[i] {
+			c := &chars[i][j]
+			c.Start, c.End = at, int(d.u32())
+			flat := d.boolean()
+			c.Rect = platform.Rect{X: d.f32(), Y: ln.Rect.Y, W: d.f32(), H: ln.Rect.H}
+			if !flat {
+				c.Rect.Y, c.Rect.H = d.f32(), d.f32()
+			}
+			bad = bad || c.End <= at
+			at = c.End
+		}
+		bad = bad || ln.End != at
+	}
+	if d.err == nil && (bad || at != utf8.RuneCountInString(s)) {
+		d.fail(errors.New("remote: accessibility lines that do not cover their text"))
+	}
+	if d.err != nil {
+		return nil
+	}
+	return platform.FixedAccessText(lines, chars)
 }

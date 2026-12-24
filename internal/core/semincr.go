@@ -467,7 +467,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 			return false
 		}
 	}
-	return true
+	return a.Layout.Equal(b.Layout)
 }
 
 // checkSemanticsTree builds a full tree and panics where it differs from
@@ -496,6 +496,11 @@ func (t *Tree) checkSemanticsTree(root *semantics.Node) {
 func semDiff(a, b *semantics.Node, path string) (string, string) {
 	ca, cb := *a, *b
 	ca.Children, cb.Children = nil, nil
+	if ca.Layout.Equal(cb.Layout) {
+		ca.Layout, cb.Layout = nil, nil
+	} else {
+		return path, fmt.Sprintf("text at %+v, full %+v", ca.Layout.Lines(), cb.Layout.Lines())
+	}
 	sa, sb := semFields(&ca), semFields(&cb)
 	if sa != sb {
 		return path, fmt.Sprintf("incremental %s, full %s", sa, sb)

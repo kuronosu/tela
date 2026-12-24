@@ -20,6 +20,7 @@ func (l *Layout) BreakLines(maxWidth float32) {
 		maxWidth = 0
 	}
 	l.maxWidth = maxWidth
+	l.ownLines(true)
 	n := len(l.clusters)
 	l.intrinsic()
 	if cap(l.cadv) < n {
@@ -482,6 +483,7 @@ func (l *Layout) AlignTo(width float32) {
 		width = l.width
 	}
 	l.alignWidth = width
+	l.ownLines(false)
 	rtl := l.base == 1
 	for li := range l.lines {
 		ln := &l.lines[li]
