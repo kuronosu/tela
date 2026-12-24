@@ -47,7 +47,7 @@ func Search() tela.Node {
 }
 ```
 
-**Long lists:** `VirtualList(count, estimateSize, renderItem, props...)` builds only the visible rows; it is the scroll container (style it like a `Div`). `renderItem` returns a `tela.Node` (a struct component is one) and must not call hooks (return a struct component for rows with state). `ItemKey(func(i int) K)` keys rows by identity.
+**Long lists:** `VirtualList(count, estimateSize, renderItem, props...)` builds only the visible rows; it is the scroll container (style it like a `Div`). `renderItem` returns a `tela.Node` (a struct component is one) and must not call hooks (return a struct component for rows with state). `ItemKey(func(i int) K)` keys rows by identity; `ItemHeight(h)` is for rows of one height. Horizontal lists and grids are not virtualized.
 
 ```go
 type Row struct{ Name string }
@@ -64,7 +64,7 @@ func People(names []string) tela.Node {
 }
 ```
 
-**Struct components** are the default: the fields are the props, `Build` has a value receiver, children are a field of type `tela.Component` (the same type as `tela.Node`; several via `Fragment(...)`). A struct component is a `tela.Node`, so it can be returned from any function or `Build`, passed to `If`, `Map`, `tela.C` and `Root`, and used as a child, with no wrapper. A struct value used as a child is its own component, with its own state, and its build is skipped while its fields are `==` to the previous ones (func or slice fields make it rebuild every time; that is fine).
+**Struct components** (the default; rules in llms.txt): the fields are the props, and `tela.Component` (the same type as `tela.Node`) is the type of a children field.
 
 ```go
 type Stat struct {
@@ -100,7 +100,7 @@ func Overview() tela.Node {
 }
 ```
 
-**Function components** use `tela.C(fn)` (no props) or `tela.CP(fn, props)` (comparable props, skipped while `==`). Write the wrap once in a public function, so callers never call the private one:
+**Function components**, wrapped once in a public function:
 
 ```go
 func Clock() tela.Node { return tela.C(clock) }
@@ -120,9 +120,7 @@ func unread(p BadgeProps) tela.Node {
 }
 ```
 
-Keys: an element takes `Key(id)`; a component or fragment is keyed with `tela.WithKey(Card{...}, id)`, or `tela.C(fn, Key(id))`, `tela.CP(fn, p, Key(id))`, or `MapKeyed`.
-
-A custom hook is a function named `UseXxx`/`useXxx` that calls hooks. `tela.Post(f)` runs `f` on the UI thread from any goroutine.
+A fragment takes a key as a component does, and `tela.CP(fn, p, Key(id))` keys a component with props.
 
 **A reducer, a context and scrolling to the newest item** (`UseLayoutEffect` runs after layout and before paint, so the frame that shows a new note shows it in view):
 

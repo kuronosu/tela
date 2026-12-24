@@ -1,8 +1,6 @@
 # Tela
 
-> Tela is a desktop UI framework in pure Go (no cgo, no webview): React-style components and hooks, styled with Tailwind CSS v4 classes, drawn by its own renderer on Linux, Windows and macOS, and rendered headlessly to PNGs and aria snapshots so an agent can see what it built. This file is the core every agent reads; a question about one area (windows, kit, animation, canvas, i18n, testing...) is answered by a recipe in `llms/`, listed under Recipes. Every Go block in this file and in the recipes compiles against the current API.
-
-Contents: Start · The agent loop · Elements and props · Components and hooks · Styling · kit · Testing · Recipes · Common mistakes
+> Tela is a desktop UI framework in pure Go (no cgo, no webview): React-style components and hooks, styled with Tailwind CSS v4 classes, drawn by its own renderer on Linux, Windows and macOS (the same app also builds for a browser: recipe web), and rendered headlessly to PNGs and aria snapshots so an agent can see what it built. This file is the core every agent reads; a question about one area (windows, kit, animation, canvas, i18n, testing...) is answered by a recipe in `llms/`, listed under Recipes. Every Go block in this file and in the recipes compiles against the current API.
 
 ## Start
 
@@ -16,7 +14,7 @@ Contents: Start · The agent loop · Elements and props · Components and hooks 
 mkdir myapp && cd myapp && go mod init example.com/myapp
 go get github.com/kuronosu/tela@latest github.com/kuronosu/tela/icons/lucide@latest
 CGO_ENABLED=0 go install github.com/kuronosu/tela/cmd/tela@latest   # the CLI: mcp, snapshot, inspect, check, verify, lint, dev, run, build
-# or: tela new myapp  (a counter app with a test, go.mod ready)
+# or: tela new myapp  (a counter app with a test, go.mod ready; -template web: client and server)
 go mod tidy   # after you add imports: kit and aria need golang.org/x/text
 ```
 
@@ -99,7 +97,7 @@ func (in Inbox) Build() tela.Node {
 }
 ```
 
-**State previews.** `tela snapshot` renders one frame, so to see an edited form, an error or a dialog, make a preview whose struct component has a field that chooses the initial `UseState` (`Start string`, `Scenario string`), and give each state its own name in `Previews`: `"1 Sign in"`, `"2 Invalid"`... so the first sorts first. To see below the fold, render taller: `tela snapshot --size 1100x1700 --preview "2 Invalid"`.
+**State previews.** `tela snapshot` does not interact, so to see an edited form, an error or a dialog, make a preview whose struct component has a field that chooses the initial `UseState` (`Start string`, `Scenario string`), and give each state its own name in `Previews`: `"1 Sign in"`, `"2 Invalid"`... so the first sorts first. To see below the fold, render taller: `tela snapshot --size 1100x1700 --preview "2 Invalid"`.
 
 `tela.App` fields: `Title`, `AppID`, `Width`, `Height`, `RootClass`, `Root` (a `tela.Component`: `Settings()`, `Settings{}`, `kit.Toaster{Children: ...}`), `ColorScheme`, `Theme *tela.Theme`, `ClassAliases`, `ClassicScrollbars`, `InstantScroll`, `Dev *bool`; the window fields (`Frameless`, `Transparent`, `OnClose`...) are in the recipe windows. `tela.Main(app)` opens the window and runs until it closes; `tela.Run(app)` returns the error instead.
 
@@ -124,7 +122,7 @@ tela mcp [--size WxH] [--scale N] [--dark] [--preview NAME] [pkg]
 | `open {"preview": "2 Full"}` | Mount afresh (state reset): preview, size, scale; `{}` lists the previews |
 | `wait {"ms": 500}` / `{"text": "Saved"}` | Advance the app clock (timers, animations, toasts) or wait for a text |
 | `inspect {"ref": "e5"}` | Layout JSON: rects, spacing, classes, class errors, computed style, `src`. For misplaced boxes |
-| `state {"ref"}` (or role/name, text, testId), `perf {"action": true}`, `logs {}`, `prefer {"reducedMotion": true}` | Why a component rendered (hooks, setter line); frame times; dev warnings; reduced motion, `textScale`, `locale`, `"direction": "rtl"`, `dark`, live |
+| `state {"ref"}` (or role/name, text, testId), `perf {"action": true}`, `logs {}`, `prefer {"reducedMotion": true}` | Why a component rendered (hooks, setter line); frame times; dev warnings; reduced motion, `highContrast`, `textScale`, `locale`, `"direction": "rtl"`, `dark`, live |
 | `lint {}` | `tela lint -json` on the package |
 | `check {}` / `verify {}` | Audit the screen: cut-off or overlapping text, low contrast, small targets, missing names, focus. `check` in light and dark; `verify` every preview at several widths, large text, RTL and another language. **Run `check` before finishing UI work** |
 | `film {"span": 600, "action": {...}}`, `test {}` | Frames of the motion an action starts; the session as a `telatest` test |
@@ -138,11 +136,11 @@ Name elements by `ref` (latest snapshot), or `role` + `name`, `text`, `testId`, 
 **CLI equivalents** (same rendering, deterministic, no system fonts):
 
 ```sh
-tela snapshot --size 1040x800 --scale 2 --dark -o out.png ./myapp   # PNG (W*scale x H*scale); one frame: effects, timers and toasts do not show
+tela snapshot --size 1040x800 --scale 2 --dark -o out.png ./myapp   # PNG (W*scale x H*scale) of the screen at rest: effects have run, finite animations have ended
 tela snapshot --film 600ms --click 'role=button[name="Open"]' -o film.png ./myapp   # frames of the motion an action starts (also --hover, --press KEY; selectors role=..., text=..., testid=...)
 tela inspect ./myapp            # aria snapshot YAML; --layout for the layout JSON
 tela lint ./...                 # unknown classes, roles, aria tokens, keys, hook misuse, a prop where a node goes; file:line:col: rule: message
-tela lint -fix ./...            # also removes redundant single-child Fragment(x) wrappers
+tela lint -fix ./...            # rewrites renamed API, removes redundant single-child Fragment(x)
 tela check ./myapp              # audit one screen in light and dark; exit 1 with findings (file:line: rule (impact): message, then fix:)
 tela verify ./myapp             # the same for every preview at 360, 768 and 1280 px, 2x text, RTL and another language
 tela dev ./myapp                # a real window that reloads on save, keeping state (recipe dev)
@@ -153,7 +151,7 @@ tela run ./myapp [args]         # build and run the program; tela build -o dist 
 
 An element takes props and children in one list, in any order: `Div(Class("p-4"), H2(Text("Title")), OnClick(f))`. A string is not a child: write `Div(Text("x"))` or `Textf("%d items", n)`.
 
-**Elements:** `Div` (block box, the general container), `Span` (inline in text; a flex item inside `flex`), `P`, `H1`..`H6` (unstyled as in Preflight: size them with classes; heading roles), `Button` (no look of its own, focusable, Enter/Space click), `A` (`Href`; does not navigate: handle `OnClick`), `Strong`, `Em`, `Code`, `Img` (`SrcPath`, `SrcFS`, `SrcBytes`, `Src(image.Image)`, `Alt`; PNG, JPEG, GIF, WebP, SVG), `Icon(icon, props...)` (an SVG `tela.Icon`, 1em, colored by the text color), `Canvas(draw func(*tela.Canvas), props...)` (a Go function draws it: recipe canvas), `Input`, `Textarea`, `Form` (`OnSubmit`; Enter submits), `Label` (`For`), `Text`, `Textf`, `TextFn(func() string)`, `Fragment(children...)` (no box), `Portal(children...)` (a layer above the window: overlays), `Presence(children...)` (keeps exiting children mounted), `VirtualList`. There is no `Ul`, `Li`, `Nav`, `Section`, `Header`, `Table` or `Select` element: use `Div` with `Role("list")`, `Role("navigation")`... and `kit` components.
+**Elements:** `Div` (block box, the general container), `Span` (inline in text; a flex item inside `flex`), `P`, `H1`..`H6` (unstyled as in Preflight: size them with classes; heading roles), `Button` (no look of its own, focusable, Enter/Space click), `A` (`Href`; does not navigate: handle `OnClick`), `Strong`, `Em`, `Code`, `Img` (`SrcPath`, `SrcFS`, `SrcBytes`, `Src(image.Image)`, `Alt`; PNG, JPEG, GIF, WebP, SVG), `Icon(icon, props...)` (an SVG `tela.Icon`, 1em, colored by the text color), `Canvas(draw func(*tela.Canvas), props...)` (a Go function draws it: recipe canvas), `Texture(tex)` (frames the app renders), `Input`, `Textarea`, `Form` (`OnSubmit`; Enter submits), `Label` (`For`), `Text`, `Textf`, `TextFn(func() string)`, `Fragment(children...)` (no box), `Portal(children...)` (a layer above the window: overlays), `Presence(children...)` (keeps exiting children mounted), `VirtualList`. There is no `Ul`, `Li`, `Nav`, `Section`, `Header`, `Table` or `Select` element: use `Div` with `Role("list")`, `Role("navigation")`... and `kit` components.
 
 **Props:** `Class(classes...)`, `Style(tela.Width(w), tela.Bg(c), ...)` (typed values computed in code; they win over classes), `Key(id)`, `ID`, `For`, `Disabled(bool)`, `TabIndex`, `AutoFocus`, `Ref(elementRef)`, `TestID`, `Dir("rtl")`, `Scheme(tela.Dark)` (a subtree in another color scheme), `Inert`, `Href`, `Alt`, `Tint(color)`; text fields: `Value`, `DefaultValue`, `Bind(text, setText)`, `BindValue(*tela.Value[string])`, `Placeholder`, `Type("email")`, `Rows`, `ReadOnly`, `MaxLength`, `Name`; accessibility: `Role`, `AriaLabel`, `AriaLabelledBy`, `AriaCurrent("page")`, `AriaChecked`, `AriaExpanded`... (recipe accessibility); animation: `AnimateLayout()`, `LayoutID(id)`, `Exit(classes)`.
 
@@ -182,7 +180,7 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 | `ctx := tela.CreateContext(def)` (package level), `ctx.Provider(v, children...)`, `tela.UseContext(ctx)` | Context; only readers rebuild |
 | `v := tela.UseValue(init)` | Observable value: `v.Get()` in build rebuilds; read in a `...Fn` style prop (`tela.WidthFn`, `TranslateFn`, `OpacityFn`, `BgFn`...) or `TextFn` it only relayouts/repaints (recipe animation). `v.Set` from any goroutine |
 | `tela.UseInterval(d, f)`, `tela.UseTimeout(d, f, deps...)` | On the frame clock, no goroutine. `d <= 0` pauses/cancels |
-| `tela.UseGo(func(ctx context.Context), deps...)` | Background goroutine, cancelled when deps change or on unmount; update the UI through setters |
+| `tela.UseGo(func(ctx context.Context), deps...)`, `tela.UseAsync(f, deps...)` | Goroutine, cancelled when deps change or on unmount. `UseGo` updates the UI through setters; `UseAsync` returns `Data`, `Err`, `Loading` |
 | `tela.UseSpring(target, opts...)`, `tela.UseTween(target, opts...)` | A `*tela.Value[T]` that animates toward `target` (float32, Color, Point, Size, Rect) |
 | `tela.UseColorScheme()`, `tela.UseTheme()`, `tela.UseDirection()`, `tela.UseReducedMotion()`, `tela.UseWindow()` | Environment; `tela.SetColorScheme(tela.Dark)` switches the app |
 | `kit.UseToast()`, `kit.UseStyle()`, `i18n.UseT()` | `kit.ToastHandle` (under a `kit.Toaster`); the active kit recipe; translations (recipe i18n) |
@@ -201,7 +199,7 @@ Classes are Tailwind CSS v4's, verbatim, parsed into typed styles. If you would 
 
 **Icons:** `Icon(lucide.Settings, Class("size-4"))`: 1em square unless sized, colored by the text color, decorative unless it has an `AriaLabel`. Lucide names are the file names of lucide.dev in PascalCase (`arrow-up-right` is `lucide.ArrowUpRight`); to check one, `go doc github.com/kuronosu/tela/icons/lucide CircleAlert`. Your own SVGs: `tela.Icon{SVG: "<svg ...>"}` or `tela icons gen`.
 
-**Not implemented** (a dev error says what to use): floats, margin collapsing, `display: table` (use `kit.Table` or grid), `before:`/`after:`, `data-*:`, `has-*:`, `@container`, CSS variables other than the theme's, arbitrary properties other than `[clip-path:...]` and `[animation-delay:...]`, 3D transforms, `scroll-snap`, custom `@keyframes`.
+**Not implemented** (a dev error says what to use): floats, margin collapsing, `display: table` (use `kit.Table` or grid), `before:`/`after:`, `data-*:`, `has-*:`, `@container`, CSS variables other than the theme's, arbitrary properties other than `[clip-path:...]`, `[animation-*:...]` and `[grid-template-areas:...]`/`[grid-area:...]`, 3D transforms, `scroll-snap`, custom `@keyframes`.
 
 ## kit
 
@@ -235,7 +233,7 @@ func TestCounterLike(t *testing.T) {
 
 ## Recipes
 
-Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all.
+Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -m -f '{{.Dir}}' github.com/kuronosu/tela)/docs/llms/<name>.md`. Read those your task touches. `https://telaui.dev/llms-full.txt` has all. What each system has: https://telaui.dev/docs/platform-support/. Wiki and examples: https://github.com/kuronosu/tela.
 
 - [kit](llms/kit.md): the fields of every kit component, forms with errors, radio cards, selects, dialogs, menus, tables, toasts, calendars, customizing its look.
 - [settings-screen](llms/settings-screen.md): a whole settings screen to copy: sidebar, switch rows, radio cards, select, Save with a toast.
@@ -243,11 +241,11 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 - [styling](llms/styling.md): every supported class and variant, what is not implemented, brand themes, aliases, colors, fonts, icons.
 - [canvas](llms/canvas.md): charts, gauges, sketch pads and simulations drawn by a Go function with the browser's 2D context: when it draws, `Value`s, `RequestFrame`, hit testing, testing.
 - [audio](llms/audio.md): `UsePlayer`, formats, media keys, synthesis, recording, devices, testing.
-- [video](llms/video.md): `UsePlayer`, codecs, sync, tests.
+- [video](llms/video.md): `UsePlayer`, codecs, sync, the camera (browsers), tests.
 - [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
-- [web](llms/web.md): client and server, queries, pages, sign-in.
+- [web](llms/web.md): client and server (`tela dev -web`), queries, pages, sign-in, deploying.
 - [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparency, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
-- [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, links and file types, secrets, trash, native menus, system contrast, text scale.
+- [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, file types, secrets, trash, native menus, system settings, keep awake, badge, share, location.
 - [testing](llms/testing.md): `telatest` in full: locators, expectations, goldens, the clock, modifiers, idle checks, audits.
 - [accessibility](llms/accessibility.md): roles, names and aria props, keyboard and focus, access keys, high contrast, `tela check`, `tela verify`.
 - [i18n](llms/i18n.md): translating, plurals, number, currency and date formatting, skeletons, Tela's own texts, RTL, testing a locale.
@@ -255,7 +253,7 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 
 ## Common mistakes
 
-<!-- Lifecycle (ADR-313). A mistake stays here only while it is reproduced on the current API, and is written as symptom, cause and fix. It is removed when `tela lint` catches it or a dev error already tells the fix. If `tela lint` could catch it and does not yet, the entry is marked `(lint: could catch)` and follows with its wrong code in a go mistake block that must compile and pass `tela lint`: when lint learns the rule that test fails and the entry goes. Mistakes of one area live in its recipe. Wiki and examples: https://github.com/kuronosu/tela/wiki -->
+<!-- Lifecycle: an entry stays only while it reproduces on the current API, with no lint finding or dev error that tells the fix (rules: internal/gen/llmsdoc/doc.go). Mistakes of one area live in its recipe. -->
 
 - **A string or a slice as a child.** Symptom: `Div("Hello")` does not compile ("cannot use "Hello" ... missing method Build"), and neither does `Div(Class("flex"), children...)` ("too many arguments in call to Div"). Cause: children are `tela.Child` values, and Go cannot spread a slice after another argument. Fix: `Div(Text("Hello"))`, `Textf("%d", n)`, `Div(Class("flex"), Nodes(children))`. (lint: no)
 - **A name that `h` exports.** Symptom: "Button already declared through dot-import of package h". Cause: `h` is dot-imported, so its names (`Button`, `Label`, `Input`, `Text`, `Icon`, `Canvas`, `Form`, `Value`, `Name`, `Type`, `Key`, `Map`, `Range`, `Scale`, `Style`, `Rows`, `ID`, `P`, `A`, `Code`...) are taken in your package. Fix: name yours `SaveButton`, `FieldLabel`, `themes`. (lint: no)

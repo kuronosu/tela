@@ -1,8 +1,8 @@
 # Recipe: video
 
-Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264 and AAC (in a browser only); what is not there (captions).
+Questions: how to play a video with controls; which formats and codecs play; how frames and sound stay in sync; how to size the picture; how to test a video; H.264 and AAC (in a browser only); the camera (browsers only); what is not there (captions).
 
-Package `video` follows HTML's `<video>` and has the names of `audio.UsePlayer`. `UsePlayer` returns a `*video.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `VideoWidth`, `VideoHeight`, `Tags`, `Err`. The methods are `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. `View(props...)` shows the frames. A paused player runs nothing.
+Package `video` follows HTML's `<video>`. `video.UsePlayer` returns a `*video.Player` that works as `audio.Player` does (recipe audio): the same methods, and state in `tela.Value` fields that only it sets, plus `VideoWidth` and `VideoHeight`. `View(props...)` shows the frames. A paused player runs nothing.
 
 ```go
 package main
@@ -64,9 +64,10 @@ func TestTrailer(t *testing.T) {
 }
 ```
 
+**Camera** (package `camera`): in browsers only, on a secure page; on a desktop `Err` is `camera.ErrUnsupported`. `cam := camera.UseCamera()`, `cam.View(...)`, `cam.JPEG(85)`; mount it when the user asks for it.
+
 **Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on a desktop, captions, playback rate, media keys for a video (`audio.UseMediaSession` takes an `audio.Player`).
 
 ## Common mistakes
 
 - **No codec imported.** Symptom: `Err` says "no decoder for VP9". Cause: `video` links no decoder by itself. Fix: `import _ "github.com/kuronosu/tela/video/codecs"` (or the one codec). (lint: no)
-- **A seek bar that builds ten times a second.** Symptom: the CPU is never idle while it plays. Cause: `v.CurrentTime.Get()` is read in the build. Fix: read it in a `TextFn` and give the slider `ValueSource: v.CurrentTime`. (lint: no)
