@@ -6,7 +6,10 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 )
 
-// aheadInput reads what the visitor did in the page before the program ran.
+// aheadInput reads what the visitor did in the page before the program ran. The
+// page's script is of the tela command that built the site and this of the
+// module, which may be another version: what one of them does not know is left
+// out.
 func aheadInput() aheadState {
 	var s aheadState
 	take := js.Global().Get("telaAhead")
@@ -34,13 +37,18 @@ func aheadInput() aheadState {
 		return &aheadRef{button: v.Get("button").Bool(), at: num("at"), of: num("of"), words: str("words"),
 			value: str("value"), start: num("start"), end: num("end")}
 	}
-	fields := in.Get("fields")
-	for i := range fields.Length() {
-		s.fields = append(s.fields, *ref(fields.Index(i)))
+	list := func(name string) (all []js.Value) {
+		if v := in.Get(name); v.Type() == js.TypeObject {
+			for i := range v.Length() {
+				all = append(all, v.Index(i))
+			}
+		}
+		return all
 	}
-	scrolled := in.Get("scrolled")
-	for i := range scrolled.Length() {
-		v := scrolled.Index(i)
+	for _, v := range list("fields") {
+		s.fields = append(s.fields, *ref(v))
+	}
+	for _, v := range list("scrolled") {
 		s.scrolled = append(s.scrolled, aheadScroll{at: v.Get("at").Int(), of: v.Get("of").Int(), words: v.Get("words").String(),
 			pos: gfx.Point{X: float32(v.Get("x").Float()), Y: float32(v.Get("y").Float())}})
 	}
