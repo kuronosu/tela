@@ -1,8 +1,7 @@
 # Web Apps
 
 A Tela app also runs in a browser, from the same code: a page of text, a whole
-app, or an app with its server. Package `web` joins the two sides (ADR-350,
-ADR-351, ADR-355).
+app, or an app with its server. Package `web` joins the two sides.
 
 - [Which one do you need](#which-one-do-you-need)
 - [An app with a server](#an-app-with-a-server)
@@ -38,7 +37,8 @@ an app with a server: what several people draw at once, live, in a browser and i
 | A visitor downloads | A few kB of HTML and CSS, and a font | About 5 MB more (7 with gzip) |
 | It can have | Text, links (`router.Link`, `A(Href(...))`), images, `dark:`, `md:` and `hover:` classes, data that the server read, [forms](#forms) that it takes | Handlers, effects, `UseAsync`, most of `kit`'s controls |
 
-One handler anywhere on a screen makes its page one with a program. So a
+One handler anywhere in the first render of a screen makes its page one with a
+program, and so does most of `kit`'s controls. So a
 component with handlers around the whole router, such as `kit.Toaster` or a
 theme switch, gives the program to every page: put it around the screens that
 use it. A test says what on a page needs the program
@@ -313,8 +313,8 @@ when the address is the root.
 
 ## Before the program starts
 
-A program is about 25 MB, 5 MB on the wire with brotli and 7 with gzip, so a
-page is there first. In that time its links work.
+The program is several MB, so the page is there first. In the time it takes to
+arrive its links work.
 What a visitor types in a field, the focus and the selection are given to the
 program when it takes over, and the last button pressed is pressed then, once.
 The app opens scrolled as the page was, and so do the boxes in it that scroll.
@@ -326,7 +326,9 @@ A form with `OnSubmit` needs the program, whose Go code that is; one with
 
 ## Desktop and browser
 
-The same screens run in both. What differs:
+The same screens run in both. What each system supports is in
+[Platform Support](Platform-Support). What changes between a desktop window and a
+browser:
 
 | | Desktop window | Browser |
 |---|---|---|
@@ -334,18 +336,18 @@ The same screens run in both. What differs:
 | Secrets | `desktop.SetSecret`, the system's keychain | `ErrUnsupported`: keep them on the server |
 | Windows | Windows of the system | The page is one; other windows are boxes inside it |
 | Closing with unsaved changes | `tela.UseCloseRequest` asks | `tela.UseUnsavedChanges`: the browser asks ([more](Windows-and-Desktop#quitting-hiding-and-opening-things)) |
-| Sharing, keeping the screen on, whether there is a network, a number on the icon | On the three systems, but no sharing on Linux, nor of files on Windows | [Where the browser has them](Windows-and-Desktop#sharing) |
-| Tray, global shortcuts, native menus, start at login, file and link associations | Where the system has them | `ErrUnsupported` |
+| [Sharing](Windows-and-Desktop#sharing) | Keep a fallback for `ErrUnsupported` | The same, and only from a click or a key |
+| Tray, global shortcuts, native menus, start at login, file and link associations | Package `desktop` | `ErrUnsupported` |
 | Fonts | The app's, then the system's | The app's and Tela's, fetched when text first needs them ([more](Fonts#in-a-browser)) |
 | Threads | Goroutines run on every core | All on one thread: a long computation freezes the page, so give it to the server |
 | Audio | Plays and records | The same, once the user clicked or pressed a key in the page; the microphone needs https ([more](Audio#in-a-browser)) |
-| Location | On the three systems; on Linux with GeoClue | `desktop.CurrentLocation` and `UseLocation`, on pages over https ([more](Desktop-Integration#location)). `web.Handler` lets its own pages ask; a frame of another site needs `allow="geolocation"` |
-| Camera | Not yet: `camera.ErrUnsupported` | `camera.UseCamera`, over https ([more](Camera)) |
+| Location | `desktop.CurrentLocation` and `UseLocation` | The same, on pages over https ([more](Desktop-Integration#location)). `web.Handler` lets its own pages ask; a frame of another site needs `allow="geolocation"` |
+| Camera | `camera.ErrUnsupported` | `camera.UseCamera`, over https ([more](Camera)) |
 | Other servers | Any | CORS, and the page's policy: `web.CSP("connect-src", ...)` |
-| Links | A click follows them | A click too; with Ctrl, Command or Shift, or the middle button, they open in another tab or window. An `OnClick` that takes the event keeps such a click with `PreventDefault` |
+| Links | Your `OnClick` follows them, with `tela.OpenURL`; `router.Link` goes to a page of the app | The same, and in a page without a program the browser follows them. With Ctrl, Command or Shift, or the middle button, they open in another tab or window. An `OnClick` that takes the event keeps such a click with `PreventDefault` |
 | Keys | The app's | The browser keeps some, such as Ctrl+T and Ctrl+W |
 | Ctrl and the wheel, a touchpad's pinch | `OnWheel` with `Ctrl` | The same, and the page zooms unless the handler calls `PreventDefault` |
-| Fingers | No touch yet | Scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |
+| Fingers | No touch support | Scroll and zoom the page, unless a class such as `touch-none` keeps them for the app ([more](Events#fingers)) |
 
 Code that the browser cannot build goes in a file with `//go:build !js`, tests
 that use it too. Some packages do not build for it at all, such as
@@ -580,14 +582,12 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
 
 - **The GPU** draws the page where the browser has WebGPU, and the CPU where it has none: the same picture, slower on a large screen. Browsers have it on secure pages only: `https`, or `localhost`; a page opened by the address of another computer (`http://192.168.1.5:8080`) is drawn by the CPU. On Linux browsers often have it off: Firefox turns it on with `dom.webgpu.enabled` in `about:config`, and Chromium with `--enable-features=Vulkan`. `Texture.Device().Name` is empty when the CPU draws.
 - Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
-- Offline use is opt-in ([above](#offline-use)).
 - A request, or a message of a socket's client, is 1 MB at most, and a call that
   is no stream or socket takes 30 seconds at most, unless its function says
   otherwise (`web.MaxRequest`, `web.Timeout`); send files to a handler of your
   own (`web.Handle`).
-- The first render decides whether a page needs a program: a handler anywhere in
-  it does, and so does most of `kit`'s controls.
 - The color scheme of a page is the app's. With `dark:` classes a page follows
   the visitor's.
-- Pages are made one after another, about 0.4 ms for a page of text and 27 ms
-  for a full dashboard. Give what is the same for everyone a `MaxAge`.
+- The server builds components one at a time, about 0.4 ms for a page of text and
+  27 ms for a full dashboard, so a `Build` must not wait for anything: that is
+  what a query is for. Give what is the same for everyone a `MaxAge`.

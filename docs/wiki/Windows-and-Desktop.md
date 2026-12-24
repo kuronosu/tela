@@ -15,12 +15,16 @@ reopens where it was), see
 What makes an app part of the desktop beyond that (files dragged in from a file
 manager, the clipboard, global shortcuts, one running instance, `notes:` links and
 file types, secrets in the keyring, native menus and the system's high contrast and
-text size) is in [Desktop Integration](Desktop-Integration).
+text size) is in [Desktop Integration](Desktop-Integration). What each system
+(Linux, Windows, macOS, the browser) supports is in one table:
+[Platform Support](Platform-Support).
 
 - [Several windows](#several-windows)
 - [The window handle and its state](#the-window-handle-and-its-state)
 - [Quitting, hiding and opening things](#quitting-hiding-and-opening-things)
+- [Title bar colors and backdrops](#title-bar-colors-and-backdrops)
 - [Custom title bars](#custom-title-bars)
+- [Transparent windows](#transparent-windows)
 - [Dialogs](#dialogs)
 - [Message boxes](#message-boxes)
 - [Notifications](#notifications)
@@ -36,8 +40,7 @@ text size) is in [Desktop Integration](Desktop-Integration).
 
 A [`tela.Window`](API-Reference-tela#type-window) is a component. It opens a
 window while it is mounted and closes it when it unmounts, so whether a window
-exists is state, like whether a dialog is shown (this is the model of Flutter's
-multi-view). It draws nothing where it is declared; its `Root` is the content
+exists is state, like whether a dialog is shown. It draws nothing where it is declared; its `Root` is the content
 of the new window.
 
 ```go
@@ -72,19 +75,20 @@ there rebuilds it. Each window has its own layout, focus, hover, overlays
   in: that one takes no input while this one is visible, a press on it brings
   the modal window forward, and its close button is refused.
 - **Applied on change:** `Title`, `Width` and `Height`, the size limits,
-  `AlwaysOnTop`, `Hidden`, `Icon`, `TitleBar`, `Backdrop` and `RootClass`. **Read when the window
-  opens:** `FixedSize`, `Frameless`, `Modal` and `Placement`; give the `Window`
-  a new key to open it again with others.
+  `AlwaysOnTop` (which does nothing on Wayland), `Hidden`, `Icon`, `TitleBar`,
+  `Backdrop` and `RootClass`. **Read when the window opens:** `FixedSize`,
+  `Frameless`, `TitleBarOverlay`, `Transparent`, `Modal` and `Placement`; give
+  the `Window` a new key to open it again with others.
 - **The main window** is the `tela.App`'s. It has the same window fields
-  (`MinWidth`...`MaxHeight`, `FixedSize`, `Frameless`, `AlwaysOnTop`, `Hidden`,
-  `Icon`, `TitleBar`, `Backdrop`, `Placement`, `AppID`) and an
-  `OnClose func(tela.WindowHandle)`.
+  (`MinWidth`...`MaxHeight`, `FixedSize`, `Frameless`, `TitleBarOverlay`,
+  `Transparent`, `AlwaysOnTop`, `Hidden`, `Icon`, `TitleBar`, `Backdrop`,
+  `Placement`, `AppID`) and an `OnClose func(tela.WindowHandle)`.
 
-## Windows 11 look
+## Title bar colors and backdrops
 
-On Windows 11 a window can take the colors of the system's own chrome. Both
-fields exist on `tela.App` and on `tela.Window`, and Windows 10, Linux and the
-headless backend ignore them.
+A window can take the look of the system's own chrome. Both fields exist on
+`tela.App` and on `tela.Window`. Title bar colors are for Windows 11 only;
+backdrops are for Windows 11 and macOS. Elsewhere the fields are ignored.
 
 - `TitleBar: tela.TitleBarColors{Background, Text, Border}` colors the native
   title bar and the window border (Windows 11, build 22000 and later). A zero
@@ -92,13 +96,15 @@ headless backend ignore them.
   app's color scheme; these colors go on top of it. The border also applies to
   a `Frameless` window.
 - `Backdrop` is `BackdropMica`, `BackdropMicaAlt`, `BackdropAcrylic`,
-  `BackdropNone` or the zero `BackdropDefault` (Windows 11 22H2, build 22621).
-  The material always shows in the native title bar. It shows in the content
+  `BackdropNone` or the zero `BackdropDefault` (Windows 11 22H2, build 22621;
+  on macOS `BackdropMica`, `BackdropMicaAlt` and `BackdropAcrylic` are
+  translucent macOS materials). On Windows the material always shows in the
+  native title bar. It shows in the content
   only where the app draws nothing: leave the root without a background
   (`RootClass: "text-foreground"`, not `bg-background`) or give it some
   transparency (`bg-background/60`), and the surfaces you draw over it cover it.
-  Where the backdrop is missing (Windows 10, Linux) a transparent root is a
-  white window, so keep a fallback background such as `bg-background/60`.
+  Where the backdrop is missing (Windows 10, Linux) a root without a background
+  is a white window, so keep a fallback background such as `bg-background/60`.
 
 ```go
 tela.Run(tela.App{
@@ -129,7 +135,7 @@ is a small comparable value, the same for the window's whole life.
 | `Hide`, `Show` | Hide the window (it stays open, with its state) and show it again, activated |
 | `Focus` | Raise the window and give it the keyboard focus, bringing it back from minimized |
 | `Close` | Ask to close it, as its close button does: `OnClose` runs |
-| `State()` | `Maximized`, `Fullscreen`, `Minimized`, `Focused`, `Hidden`, `Suspended` (out of sight: a browser's tab in the background, a window that a Wayland compositor does not show) and `ClientSideDecorations`; reading it in a component rebuilds it when the state changes |
+| `State()` | `Maximized`, `Fullscreen`, `Minimized`, `Focused`, `Hidden`, `Suspended` (out of sight: a browser's tab in the background, a window that a Wayland compositor does not show), `ClientSideDecorations`, `TitleBarControls` and `Transparent`; reading it in a component rebuilds it when the state changes |
 | `Placement()` | Where the window is: size, position, maximized, fullscreen, a restore token |
 
 ```go
@@ -190,20 +196,22 @@ happened. The handle of a closed window does nothing, and so does the handle in
   	}
   })
   ```
-- In a browser the user closes the tab, reloads it or goes to another page without
-  a close request, and nobody waits for the app. `tela.UseUnsavedChanges(unsaved)`
-  says that there is something to lose, and the browser asks then, in its own
-  words. Pass it what your close handler looks at:
+- `tela.UseUnsavedChanges(unsaved)` tells the system that there is something to
+  lose, for the endings that your close handlers do not see. Pass it what your
+  close handler looks at:
 
   ```go
   tela.UseUnsavedChanges(text != saved)
   ```
 
-  It asks only while that is true, and only a user who did something in the page.
-  On Linux the desktop is asked not to log out meanwhile, which GNOME does, and
-  closing the window is still your close handler's to ask about. Windows holds a
-  logout or a shutdown and says why; the user may go on anyway. On macOS the close
-  button shows a dot, and a logout asks the app as Quit does. Tests read `app.UnsavedChanges()`.
+  In a browser the user closes the tab, reloads it or goes to another page without
+  a close request, and nobody waits for the app: the browser asks then, in its own
+  words, only while the value is true and only a user who did something in the
+  page. On Linux the desktop is asked not to log out meanwhile, which GNOME does
+  and others refuse without telling the app. Windows holds a logout or a shutdown
+  and says why; the user may go on anyway. On macOS the close button shows a dot,
+  and a logout asks the app as Quit does. Closing the window is still your close
+  handler's to ask about. Tests read `app.UnsavedChanges()`.
 - `tela.OpenURL("https://example.com")` opens a URL in the default application
   for its scheme (a web page, a `mailto:` address) and `tela.OpenPath(path)`
   opens a file in its default application or a folder in the file manager. Both
@@ -265,8 +273,10 @@ func Notes() tela.Node {
 ```
 
 The bar is a drag area: the OS moves the window when it is dragged, maximizes
-it on a double click and opens the window menu on a right click. Buttons,
-fields and other interactive elements inside it stay clickable.
+it on a double click and opens the window menu on a right click. macOS has no
+window menu, and a double click there does what System Settings says (zoom,
+minimize or nothing). Buttons, fields and other interactive elements inside the
+bar stay clickable.
 
 **Without `kit`:** build the bar from three `h` props. The kit components do
 exactly this, so use them unless you want another design.
@@ -287,9 +297,6 @@ Div(Class("flex h-10 items-center"), WindowDrag(),
 ```
 
 Give the buttons an `AriaLabel` (and a real `Button`, so the keyboard works).
-The OS answers these regions natively: `WM_NCHITTEST` on Windows,
-`xdg_toplevel.move`, `resize` and `show_window_menu` on Wayland,
-`_NET_WM_MOVERESIZE` on X11.
 
 To show the bar only where the OS draws none, test the state:
 `If(tela.UseWindow().State().ClientSideDecorations, kit.TitleBar{...})`; it
@@ -298,21 +305,41 @@ fullscreen window usually has no bar either.
 
 ### A title bar with the OS's buttons
 
-`TitleBarOverlay: true` (on `tela.App` or `tela.Window`; do not set `Frameless` too)
-extends the content under a transparent title bar while the OS keeps its window
-buttons over it, as Apple's apps do with the traffic lights. The window reports the
-rectangle they cover as `State().TitleBarControls`, so the app's bar leaves it free:
-`kit.TitleBar` keeps that room at the side the buttons are on (the leading slot
-starts after the traffic lights) and draws no controls of its own, with the Plain
-variant and the looks alike. Presses on the buttons are the OS's; the rest of the bar
-is a drag area as usual. Where the OS cannot do this (Linux, Windows) the window
-behaves as `Frameless`, `TitleBarControls` is empty, and `kit.TitleBar` draws its
-controls as before.
+`TitleBarOverlay: true` (on `tela.App` or `tela.Window`; do not set `Frameless`
+too, or it panics) extends the content under a transparent title bar while the OS
+keeps its window buttons over it. On macOS they are the traffic lights, centered in
+the height of the app's drag area along the top. On Windows 11 they are minimize,
+maximize and close (with snap layouts) at the end of the bar, on the bar's own color
+(`TitleBar.Background` when set). The window reports the rectangle they cover as
+`State().TitleBarControls`, so the app's bar leaves it free: `kit.TitleBar` keeps
+that room at the side the buttons are on and draws no controls of its own, in every
+variant. Presses on the buttons are the OS's; the rest of the bar is a drag area as
+usual. Where the OS cannot do this (Linux, Windows 10) the window behaves as
+`Frameless`, `TitleBarControls` is empty, and `kit.TitleBar` draws its controls.
 
 In tests, `telatest.TitleBarOverlay()` (or `MountApp` with the App's field) opens
 such a window; `telatest.PlatformKeys("darwin")` gives it the Mac's buttons
 (`telatest.MacTitleBarControls`), `telatest.TitleBarControls(rect)` any others, and
 `app.SetTitleBarControls(rect)` moves them while it runs.
+
+## Transparent windows
+
+`Transparent: true` with `Frameless: true` (on `tela.App` or `tela.Window`; it
+panics without `Frameless`) shows the desktop through every pixel that nothing
+paints. Leave the root without a background, so that its first element floats with
+its own `rounded-*` and `shadow-*`, and pad the root so that the shadow fits
+(`RootClass: "flex items-center justify-center p-12"`). The OS draws no frame,
+shadow or corners, a click on a transparent pixel goes to what is below, and
+`h.WindowResize` on the card lets the user resize it.
+
+Where the OS cannot show it (X11 without a compositing manager) the window is
+opaque and `State().Transparent` is false: give the root a background then. A
+`Backdrop` here is a material behind the card's shape on macOS and a blur on Linux
+compositors that offer one (KWin, `ext-background-effect-v1`); Windows ignores it.
+In tests, `telatest.Transparent()` keeps the alpha in goldens and
+`telatest.NoCompositing()` plays the opaque fallback. The recipe
+[`llms/windows.md`](https://github.com/kuronosu/tela/blob/main/docs/llms/windows.md)
+has a complete floating card.
 
 ## Dialogs
 
@@ -346,6 +373,13 @@ runs): no running app, or a desktop without the service. Cancel is not an error:
 `done` gets `""` (or nil paths) and a nil error. `SaveFile` returns a path and
 the OS has asked about overwriting; the app writes the file. Call these from
 handlers and effects; from a goroutine, wrap the call in `tela.Post`.
+
+On Linux the dialogs are the XDG Desktop Portal's: they need the
+`xdg-desktop-portal` service with a backend (`-gtk`, `-kde`, `-gnome` or `-wlr`),
+which minimal sessions and containers often lack. Without it the call returns
+`ErrUnsupported`; Tela draws no dialog of its own. On macOS a dialog is a sheet on
+its window, and a filter other than `*.ext` (`README*`, `*.tar.gz`) filters an open
+dialog but not a save dialog.
 
 ## Printing and PDF
 
@@ -430,11 +464,9 @@ page at the printer's resolution, off the UI thread too. Without a print
 service (Linux without the portal's printing) `done` gets an error wrapping
 `desktop.ErrUnsupported`. `tela snapshot --pdf out.pdf ./pkg` writes a screen
 as a PDF.
-[`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes) prints and exports a note this
-way (`print.go`): a component of its own that takes the note as a prop, `kit.Markdown` under a
-`kit.StyleProvider` whose recipe adds `break-after-avoid` to the headings and `break-inside-avoid` to code,
-tables and list items, paper by the locale, page numbers in the footer, and a test of the PDF in poppler and
-Ghostscript.
+[`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes)
+prints and exports a note this way (`print.go`), with `kit.Markdown`, paper by the
+locale and page numbers in the footer.
 
 ## Message boxes
 
@@ -458,10 +490,11 @@ Answers are `AnswerOK`, `AnswerCancel`, `AnswerYes` and `AnswerNo`. Escape or th
 close button answers `Buttons.DismissAnswer()` (Cancel when the set has it, No for
 Yes/No, OK for OK) and Enter chooses `Buttons.DefaultAnswer()`.
 
-On Windows the box is the OS's. Linux has no portal for message boxes, so Tela
-draws it: a modal window of its own with the app's theme, in the look of shadcn's
-alert dialog (the GNOME order of the buttons). The drawn box's button labels are in
-English only. `desktop.MessagePreview` renders the drawn box in a test or a
+On Windows and macOS the box is the OS's. Linux has no portal for message boxes,
+so Tela draws it: a modal window of its own with the app's theme, in the look of
+shadcn's alert dialog (the GNOME order of the buttons). Its button labels and
+default titles are built-in labels that your catalogs can
+[translate](Internationalization#telas-own-texts). `desktop.MessagePreview` renders the drawn box in a test or a
 gallery. For a message in the middle of your UI, use `kit.AlertDialog`; a message
 box is for the moments the OS's own would be used.
 
@@ -485,20 +518,23 @@ if err != nil {
 ```
 
 The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
-(`Close()` withdraws it; its callbacks are not called any more). On Windows 10
-1809 and later a notification is a toast with its actions as buttons; older
-Windows shows balloons without buttons, so keep every action reachable from the
-app too.
+(`Close()` withdraws it; its callbacks are not called any more). By system:
+
+- **Linux** needs a notification daemon (`org.freedesktop.Notifications`).
+- **Windows** 10 1809 and later shows a toast with the actions as buttons; older
+  Windows shows balloons without buttons, so keep every action reachable from the
+  app too.
+- **macOS** shows notifications only for an app bundle: run it with `tela run` or
+  `tela build`, not `go run`. The first `Notify` asks the user for permission.
+- Where the user turned the app's notifications off in Windows or macOS, `Notify`
+  returns `ErrUnsupported`.
 
 The callbacks live as long as the process. On Windows a toast stays in the Action
 Center after the app exits, and clicking it there starts the app again (through a
 COM activator Tela registers for the current user with the app's ID; an MSIX
-package declares it instead). The app starts as it always does: COM starts
-it with `-ToastActivated` (and may add `-Embedding`), and Tela removes both from
-`os.Args` before `main` runs, so an app that parses flags never sees them; the
-earlier run's callbacks are not called. While
-the app runs, a click on an old toast reaches the running process and starts
-nothing.
+package declares it instead). The app starts as it always does, and the earlier
+run's callbacks are not called. While the app runs, a click on an old toast
+reaches the running process and starts nothing.
 
 ## Sharing
 
@@ -522,9 +558,11 @@ func share() {
 Call it in the handler of a click or a key: a browser refuses it elsewhere. When the
 user cancels, `shared` is false and `err` is nil. `Files` are paths; a browser takes
 text, pictures, sounds, videos and PDF. Desktop programs have it on macOS, and on
-Windows 10 (1809) and later for a text and a URL, not files yet. Of the browsers, those
+Windows 10 (1809) and later for a text and a URL, but not files. Of the browsers, those
 of phones do, and Safari, Chrome and Edge on Windows and macOS. Linux, Firefox and the
-browsers of Linux answer `ErrUnsupported`, so keep the fallback.
+browsers of Linux answer `ErrUnsupported`, so keep the fallback. On macOS a program that
+the user picks may not say how it ended (Copy): `done` then runs, with true, when the
+next sheet is asked for.
 
 ## Keeping the screen on
 
@@ -608,7 +646,10 @@ func (n Notes) Build() tela.Node {
 `Icon` is required (dev mode panics without one). `MenuItem` has `Label`,
 `Separator`, `Checkbox`/`Checked`, `Disabled`, `Submenu` and `OnSelect`. Items
 have no IDs: tests name them by label. Some Linux panels show the menu on any click
-and never report `OnClick`. With `App.OnClose` hiding the main window, the app
+and never report `OnClick`, and GNOME shows no tray icons without the AppIndicator
+extension. On macOS the icon is in the menu bar, and a click opens the menu:
+`OnClick` runs only for a tray without one. `Template: true` makes the icon a
+template image there, which the menu bar tints. With `App.OnClose` hiding the main window, the app
 lives in the tray until `tela.Quit`.
 
 ## Settings
@@ -666,15 +707,15 @@ closes, in `windows.json` in `StateDir`. The parts are public if you want your o
 `desktop.LoadPlacement(key)`, `SavePlacement(key, p)` and the hook
 `desktop.UseSavePlacement(key)`; a `tela.Window` takes the result as `Placement`.
 **Wayland clients cannot place windows:** there only the size, maximized and fullscreen
-state come back, plus the position on compositors that restore sessions
-(`xdg-session-management-v1`). X11 and Windows restore the position too. A saved
-position is not clamped to the monitors that are present at the next start.
+state come back, plus the position on compositors that restore sessions. X11,
+Windows and macOS restore the position too. A position on a monitor that is gone
+(a laptop undocked) opens on the nearest one instead.
 
 ## Folders of the app
 
 `desktop.ConfigDir()`, `DataDir()`, `CacheDir()`, `StateDir()` and `LogDir()` return the
 folders the app should use, following each OS's conventions (XDG on Linux, `%APPDATA%`
-and `%LOCALAPPDATA%` on Windows), created on demand with mode 0700. They are named after
+and `%LOCALAPPDATA%` on Windows, `~/Library` on macOS), created on demand with mode 0700. They are named after
 the app ID: `desktop.SetAppID("com.example.notes")`, else `tela.App.AppID`, else the
 executable's name. Call `SetAppID` at the start of `main`, before anything reads a
 folder or a setting (`PersistApp` does it for you). The `TELA_DESKTOP_DIR` environment
@@ -735,34 +776,18 @@ error too. Tests make a service unsupported on purpose with `app.Unsupported(...
 
 ## Platform notes
 
-What is supported where (Linux is Wayland and X11 over the XDG Desktop Portal and the
-freedesktop D-Bus services; on macOS the desktop services are the next phase and return `ErrUnsupported`):
+What each service does on each system is in [Platform Support](Platform-Support);
+the sections above say what changes in your code.
 
-| | Linux | Windows |
-|---|---|---|
-| File dialogs | Portal `FileChooser` (the `xdg-desktop-portal` service with a backend such as `xdg-desktop-portal-gtk`, `-kde`, `-gnome` or `-wlr`; minimal sessions and containers often lack it); `ErrUnsupported` without a portal, and there is no fallback dialog. On Wayland the dialog is not parented to the window (no exported handle yet) | Common item dialogs |
-| Message boxes | Drawn by Tela (modal window) | The OS's (`MessageBoxW`) |
-| Notifications | `org.freedesktop.Notifications`, with actions | Toasts with actions (Windows 10 1809 and later); a click after the app exited starts it. Before 1809, balloons without buttons, each adding a notification-area icon while it lives |
-| Tray | StatusNotifierItem; `ErrUnsupported` on GNOME without the AppIndicator extension | `Shell_NotifyIconW`; icons are not redrawn on DPI changes |
-| Window position | Wayland: cannot be set or restored without session restore. X11: yes | Yes |
-| Always on top | Not on Wayland | Yes |
-| Minimized state | Wayland cannot report it | Yes |
-| Frameless windows | Resize edges by the backend; the move, the window menu and the double click go through the compositor | Aero Snap and Windows 11 snap layouts on the maximize button |
+An app icon for the title bar and task bar is `Icon: []image.Image` at several
+sizes (on Linux the default is the one of the `.desktop` file of the `AppID`). A
+Wayland desktop with server-side decorations draws its own title bar, and
+`ClientSideDecorations` is false there.
 
-Smaller things worth knowing: an app icon for the title bar and taskbar is
-`Icon: []image.Image` at several sizes (on Linux the default is the one of the
-`.desktop` file of the `AppID`); a Wayland desktop with server-side decorations
-draws its own title bar and `ClientSideDecorations` is false; some of these paths
-(window maximize and menu on every compositor, X11 on every window manager) have been
-checked live on a subset of desktops only.
-
-**Under `tela dev`** the windows and services are the host's: window options, controls,
-hit regions and icons are forwarded, a `tela.Window` that is open keeps its real window
-across a reload (matched by its place in the tree), trays and notifications survive, and
-a window closed to the tray stays hidden. A window that a new build opens only later (from an
-effect) closes and reopens on reload, and a dialog opened at startup shows again.
-**`tela snapshot` and `tela inspect`** render the main window's content only: they open no
-windows and no services. `tela mcp` sees only the main window.
+**Under [`tela dev`](CLI#tela-dev)** the windows and services are the host's, so
+they survive a reload. **`tela snapshot` and `tela inspect`** render the main
+window's content only: they open no windows and no services. `tela mcp` sees only
+the main window.
 
 ## In a browser
 
@@ -773,13 +798,14 @@ files in the browser's storage for its address:
   there after a reload. The page writes them behind the app, at once;
   only a rewrite of tens of MB can be lost by closing the tab during it.
 - File dialogs open the browser's own and must start from a click or a key. The
-  paths they return, and those of dropped files, are read and written with `os`.
+  paths they return, and those of dropped files, are read and written with `os`
+  (a picked folder can only be read).
   Where the browser cannot write to the user's disk (Firefox, Safari), a file
   saved is downloaded.
 - `SetSecret` returns `ErrUnsupported`: a page has no safe place for a secret.
   Keep it on the server, with a session.
-- `CurrentLocation` and `UseLocation` say where the device is, on pages over
-  `https` ([more](Desktop-Integration#location)).
+- `CurrentLocation` and `UseLocation` work on pages over `https`
+  ([Location](Desktop-Integration#location)).
 - The user can clear the storage, and a browser may when the disk is full, so
   keep what matters on a server too. The page asks the browser to keep the files
   once the app writes one because of something the user did (a cache, a log and

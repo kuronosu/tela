@@ -2,7 +2,7 @@
 
 [Package `camera`](https://pkg.go.dev/github.com/kuronosu/tela/camera) shows what
 a camera sees, takes photos and gives the pictures to the app. It works in a
-browser. On the desktop there is no driver yet: `Err` is
+browser only. Tela has no camera driver for the desktop: there `Err` is
 `camera.ErrUnsupported`, so the same code runs and can say so.
 
 ```go
@@ -123,4 +123,4 @@ app.ExpectText("Try again")
 the light goes out; `telatest.WithCameras()` is a computer without one. No test turns on
 the machine's camera.
 
-Recording a video to a file is not there.
+Recording video to a file is not supported.

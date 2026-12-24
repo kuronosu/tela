@@ -58,16 +58,11 @@ and a background for the bars. Its props go after these and win over them, so
 `aspect-video` or `object-cover` replace them. Before the first frame it shows
 its background. `v.Texture()` is the texture, for an `h.Texture` of your own.
 
-The frames go to the texture without a copy: the GPU uploads the planes and
-converts them, or the CPU rasterizer converts each frame once (see
-`Texture.SubmitYUV`).
-
 ## Sync
 
-The sound is the clock. A frame is submitted when the speaker plays its time
-(`Time()`, which counts the latency of the device), 16 ms ahead, so that the
-window's next frame and the compositor's vsync show it on time. A frame that
-comes late is dropped and the next one is shown.
+The sound is the clock. A frame is shown when the speaker plays its time
+(`Time()`, which counts the latency of the device), and a frame that comes late is
+dropped.
 
 - **Muted**, the sound plays at volume 0 on the same clock.
 - **Without a sound track**, or **without a device** to play it on, the video
@@ -89,8 +84,8 @@ set `Err` (`errors.Is(err, video.ErrUnsupported)`): convert them, as with `ffmpe
 AAC sound plays only in a browser too. A sound that is not decoded is left out
 with a dev warning, which says why, and the picture plays alone. Of several tracks of a kind, the default one plays.
 
-The sources are those of audio: `video.Path`, `FS`, `File`, `Bytes` and
-`Stream(key, open)`. A `Stream` is read once: it plays WebM as a live encoder
+The sources are [those of audio](Audio#sources-and-formats): `video.Path`, `FS`,
+`File`, `Bytes` and `Stream(key, open)`. A `Stream` is read once: it plays WebM as a live encoder
 writes it, IVF, and an MP4 whose index comes first (ffmpeg's
 `-movflags +faststart`, or a fragmented one); another MP4 fails with
 `video.ErrNotSeekable`. A stream does not seek or loop.
@@ -119,13 +114,9 @@ each frame, which takes about 90 ms at 1080p: use a smaller video.
 ## Cost
 
 A paused player runs nothing: no goroutine, no timer, no frame. One that plays
-decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p) on one
-goroutine (the VP9 and AV1 decoders spread a frame over half of GOMAXPROCS, at
-most 4 and 8), and sets `CurrentTime` ten times a second. A file that can seek
-is read twice, by the sound and by the picture. A 1080p VP9 video at 30 frames
-a second, in a 1280x720 window, takes about half of one core of an i5-10400
-with the GPU renderer, and one and a half with the CPU rasterizer, which converts and scales
-every frame.
+keeps a few decoded frames ahead (about 25 MB at 1080p). A 1080p VP9 video at 30
+frames a second, in a 1280x720 window, takes about half of one core of an i5-10400
+with the GPU renderer, and one and a half with the CPU rasterizer.
 
 ## Testing
 
@@ -153,7 +144,7 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 
 ## What is not there
 
-- **H.264, HEVC and AAC** outside a browser: convert the file.
+- **H.264, HEVC and AAC** outside a browser.
 - **Captions, playback rate, picture-in-picture.**
 - **Media keys** for a video: `audio.UseMediaSession` takes an `audio.Player`.
 

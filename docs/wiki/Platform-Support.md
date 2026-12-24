@@ -1,0 +1,148 @@
+# Platform Support
+
+What works on each system. The API is the same everywhere: where a system
+cannot do something, the call returns an error that wraps `ErrUnsupported`, or a
+window ignores the request, and the app goes on.
+
+- **Yes**: it works, with no more than the app has to do anywhere.
+- **Partly**: it works with a condition, which is in the notes under the table.
+- **No**: the system does not have it, or Tela has no code for it there yet.
+
+macOS means 13 or later. It is tested on real Macs in CI, but nobody has used
+Tela by hand on one yet.
+
+## Drawing and input
+
+| | Linux, Wayland | Linux, X11 | Windows | macOS | Browser |
+|---|---|---|---|---|---|
+| Drawing on the CPU | Yes | Yes | Yes | Yes | Yes |
+| Drawing on the GPU | Partly | Partly | Partly | No | Partly |
+| Frames from another renderer, [without a copy](Hooks#external-textures-usetexture) | Partly | Partly | Partly | No | No |
+| Mouse, touchpad, keyboard | Yes | Yes | Yes | Yes | Yes |
+| Touch | No | Partly | Partly | No | Yes |
+| Input methods (Japanese, Chinese...) | Yes | Yes | Yes | Yes | Yes |
+| Clipboard: text, HTML, images, files | Yes | Yes | Yes | Yes | Partly |
+| Dropping files and data on the app | Yes | Yes | Yes | Yes | Yes |
+| Dragging data out of an element | Yes | Yes | Yes | Yes | No |
+| [Screen readers](Accessibility) | Yes | Yes | Yes | Yes | Yes |
+| Following dark mode, reduced motion and contrast | Yes | Yes | Yes | Yes | Yes |
+| Following the system's text size | Yes | Yes | Yes | No | Yes |
+
+- **Drawing on the GPU:** on Linux and Windows it is Vulkan, with the build tag
+  `telagpu`. A browser needs WebGPU, which it gives to pages over `https` or
+  `localhost`. Without a GPU the CPU draws the same picture.
+- **Frames from another renderer:** the same build tag. Without a GPU, and on
+  macOS, the frame is copied. A browser takes images and video frames only.
+- **Touch:** on X11 and Windows a finger moves the pointer, as a mouse. In a
+  browser it is a finger, with scrolling, pinching and `touch-*` classes.
+- **Clipboard in a browser:** the browser decides which types a page may read,
+  and may ask the user.
+- **Dragging out:** in a browser `OnDrag`, which moves things inside the app,
+  works; `h.Draggable`, which gives data to another element or application, does
+  not.
+
+## Windows
+
+| | Linux, Wayland | Linux, X11 | Windows | macOS | Browser |
+|---|---|---|---|---|---|
+| [Several windows](Windows-and-Desktop#several-windows) | Yes | Yes | Yes | Yes | Partly |
+| [Custom title bars](Windows-and-Desktop#custom-title-bars) | Yes | Yes | Yes | Yes | Partly |
+| Fullscreen | Yes | Yes | Yes | Yes | Yes |
+| Setting and restoring the position | Partly | Yes | Yes | Yes | No |
+| Always on top | No | Yes | Yes | Yes | No |
+| Transparent windows | Yes | Partly | Yes | Yes | No |
+| Material behind the window (Mica, vibrancy, blur) | Partly | Partly | Partly | Yes | No |
+| Icon of the window | Partly | Yes | Yes | No | No |
+| Holding a logout, or the closing of a tab, with unsaved changes | Partly | Partly | Yes | Yes | Yes |
+
+- **In a browser** the page is the main window. The others are boxes inside it,
+  which may have a title bar of the app's.
+- **Position on Wayland:** an app cannot place its windows. The compositor puts
+  them back where they were if it has session restore.
+- **Transparent windows on X11** need a compositor running.
+- **Material:** Windows 11 22H2; on Wayland a compositor that offers background
+  blur, and on X11 KWin, both for transparent windows.
+- **Icon:** on Wayland a compositor may only use the one of the app's desktop
+  entry. On macOS the icon is the application's, in the Dock.
+- **Unsaved changes** (`tela.UseUnsavedChanges`): on Linux GNOME holds a logout,
+  and other desktops may not. On macOS a logout asks the app, as Quit does
+  (`tela.UseQuitRequest`). The app's own question when a window closes
+  (`tela.UseCloseRequest`) works on every desktop.
+
+## Desktop services
+
+Wayland and X11 are the same here, except where a note says so.
+
+| | Linux | Windows | macOS | Browser |
+|---|---|---|---|---|
+| [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
+| [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
+| [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Yes |
+| [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
+| [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
+| [Global shortcuts](Desktop-Integration#global-shortcuts) | Partly | Yes | Yes | No |
+| [One running instance](Desktop-Integration#one-instance-and-launches) | Yes | Yes | Yes | No |
+| [Links and file types](Desktop-Integration#links-and-file-types) | Yes | Yes | Partly | No |
+| [Secrets](Desktop-Integration#secrets) | Partly | Yes | Yes | No |
+| [Trash](Desktop-Integration#the-trash) | Yes | Yes | Yes | No |
+| Start at login | Yes | Partly | Partly | No |
+| Tasks in the icon's menu, recent documents | Yes | Yes | Yes | No |
+| [Printing](Windows-and-Desktop#printing-and-pdf) | Partly | Yes | Yes | Yes |
+| [Sharing](Windows-and-Desktop#sharing) | No | Partly | Yes | Partly |
+| [Keeping the screen on](Windows-and-Desktop#keeping-the-screen-on) | Yes | Yes | Yes | Yes |
+| [Whether there is a network](Windows-and-Desktop#whether-there-is-a-network) | Yes | Yes | Yes | Yes |
+| [A number on the icon](Windows-and-Desktop#a-number-on-the-apps-icon) | Partly | Yes | Yes | Partly |
+| [Location](Desktop-Integration#location) | Partly | Yes | Partly | Yes |
+| [Settings, files and logs](Windows-and-Desktop#settings) | Yes | Yes | Yes | Yes |
+
+- **Linux** gets most of these from the XDG Desktop Portal and D-Bus. A minimal
+  session or a container may lack them, and then the call returns
+  `ErrUnsupported`. File dialogs and printing need a portal backend, such as
+  `xdg-desktop-portal-gtk`; the tray needs an extension on GNOME; secrets need
+  GNOME Keyring or KWallet; location needs GeoClue; shortcuts on Wayland are
+  bound by the portal, which asks the user, and Hyprland assigns no keys; the
+  number on the icon shows in KDE's task bar and in some docks. A start at login
+  and the tasks need the desktop entry that `desktop.RegisterApp` writes.
+- **macOS**: notifications, links, file types and starting at login need the app
+  in a bundle, which `tela run` and `tela build` make. Location needs
+  `Services.Location` in the app too.
+- **Windows**: sharing takes a text and a link, no files, from Windows 10 1809.
+  An MSIX package cannot turn on its own start at login.
+- **Browser**: files are in the browser's storage. What needs permission asks the
+  user, and location needs `https`. Sharing and the number on the icon depend on
+  the browser, and the number on the page being installed as an app.
+
+## Sound, video and camera
+
+| | Linux | Windows | macOS | Browser |
+|---|---|---|---|---|
+| [Playing sound](Audio): WAV, FLAC, MP3, Vorbis, Opus | Yes | Yes | Yes | Yes |
+| AAC | No | No | No | Partly |
+| Recording | Yes | Yes | Yes | Yes |
+| Media keys and "now playing" | Yes | Yes | Yes | Yes |
+| [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
+| H.264, HEVC | No | No | No | Partly |
+| [Camera](Camera) | No | No | No | Yes |
+
+- **In a browser** sound starts after the user clicks or presses a key, the
+  microphone and the camera need `https`, and AAC, H.264 and HEVC play where the
+  browser has a decoder for them.
+
+## Shipping
+
+| | Linux | Windows | macOS | Browser |
+|---|---|---|---|---|
+| `tela package` writes | AppImage, deb, flatpak | zip, MSIX | app, dmg | a zip to upload, or a server |
+| [Updating itself](Updates) | AppImage | zip | app | on the next visit |
+| Building from another system | Yes | Yes | Partly | Yes |
+
+- **Building from another system:** everything but the `.flatpak` bundle, which
+  needs `flatpak-builder`, and the `.dmg`, which needs a Mac.
+
+## See also
+
+- [Windows and Desktop](Windows-and-Desktop#when-a-service-is-missing): what to
+  offer when a service is missing.
+- [Web Apps](Web-Apps#desktop-and-browser): what changes for an app in a browser.
+- [Known limitations](https://github.com/kuronosu/tela/blob/main/docs/LIMITATIONS.md):
+  the small gaps.

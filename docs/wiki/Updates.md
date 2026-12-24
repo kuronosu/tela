@@ -1,7 +1,7 @@
 # Updates
 
 Package `update` keeps an installed app up to date from a manifest that you
-sign and put on any web server (ADR-296). The app checks the manifest,
+sign and put on any web server. The app checks the manifest,
 downloads the file for its platform, verifies it, swaps it in and runs the new
 version at its next start, or at once when you ask. A new version that does
 not start properly is undone on its own.
@@ -88,9 +88,6 @@ The screen mounts `updateCheck{}` only when both are set, so `go run` and
    runs from the next start. Either way it marks itself healthy once its
    first frame is up; a 1.1.0 that never gets there is replaced by 1.0.0
    at its third start.
-
-`go test -run TestNotesAppImageUpdate ./cmd/tela/` plays steps 1 to 5 on
-Linux against a local server, with Notes on the headless backend.
 
 ## Publishing a release
 
@@ -305,9 +302,8 @@ fields without a new schema.
 }
 ```
 
-`patches` lists deltas from older versions, for delta updates later. This
-version of Tela downloads full files only and skips patch kinds it does not
-know.
+`patches` is reserved for delta updates from older versions. Tela downloads full
+files only and ignores it.
 
 ## The signature file
 

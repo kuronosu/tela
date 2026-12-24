@@ -1,11 +1,11 @@
 # Tela
 
-Tela is a desktop UI framework written in **pure Go**: no cgo, no webview, no
-native toolkits. You write components (structs with a `Build` method, or
-functions) with React-style hooks and style them with Tailwind v4 classes; Tela draws every pixel itself, on Linux
-(Wayland and X11) and Windows. The same tree also renders without a window, to
-a PNG and to a text tree, so both people and LLM agents can build and check
-interfaces without trial and error.
+Tela is a UI framework written in **pure Go**, for the desktop and the browser:
+no cgo, no webview, no native toolkits. You write components (structs with a
+`Build` method, or functions) with React-style hooks and style them with
+Tailwind v4 classes, and Tela draws every pixel itself on Linux, Windows, macOS
+and the web. The same tree also renders without a window, to a PNG and to a text
+tree, so both people and coding agents can build and check interfaces.
 
 ![Hello, Tela: the headline example rendered by Tela](https://raw.githubusercontent.com/kuronosu/tela/main/docs/images/hello.png)
 
@@ -28,38 +28,64 @@ func Counter() tela.Node {
 }
 ```
 
-> **Status: pre-1.0.** The public API (`tela`, `h`, `telatest`) may still
-> break between minor versions. macOS (13 or later) has a native backend,
-> verified on CI but not yet on a real Mac. See the [project status](https://github.com/kuronosu/tela#project-status).
+> **Status: pre-1.0.** The public API may still break between minor versions;
+> the [changelog](https://github.com/kuronosu/tela/blob/main/CHANGELOG.md) lists
+> each break. [Platform Support](Platform-Support) has what works on each system.
 
 ## Guides
+
+**Start**
 
 | Page | What you learn |
 |---|---|
 | [Getting Started](Getting-Started) | Install, write a counter, run it, render it without a window |
-| [Styling](Styling) | Tailwind classes, typed style props, variants, dark mode |
-| [Theming](Theming) | Semantic colors (shadcn/ui names) that follow the color scheme, radius and fonts, `Scheme` for part of the window, `UseTheme`, class aliases |
-| [Fonts](Fonts) | System fonts by default, the generic families per OS, bringing a font (`App.Fonts`, `FontData`, `FontFS`, Tela's font packages), what a binary costs, fonts in tests and snapshots |
-| [Hooks](Hooks) | State, effects, intervals and goroutines, memoization, context, refs, observable values |
+| [Elements and Props](Elements-and-Props) | The elements and props of package `h`, and how they compose |
+| [Hooks](Hooks) | State, effects, timers and goroutines, memoization, context, refs, values that move without a rebuild |
 | [Events](Events) | Pointer, keyboard, focus, drag, long press, wheel |
-| [Elements and Props](Elements-and-Props) | Everything package `h` exports and how elements compose |
+
+**Look**
+
+| Page | What you learn |
+|---|---|
+| [Styling](Styling) | Tailwind classes, typed style props, variants, dark mode |
+| [Theming](Theming) | Semantic colors that follow the color scheme, radius, fonts, class aliases |
+| [Fonts](Fonts) | System fonts, bringing your own, and what they cost in a binary |
+| [Animation](Animation) | Transitions, springs and tweens, enter and exit, layout animations |
+| [Icons](Icons) | `h.Icon`, the Lucide set, a set from your own SVG files |
+| [Canvas](Canvas) | A browser's 2D drawing context as a Go function |
+
+**Components**
+
+| Page | What you learn |
+|---|---|
+| [Kit](Kit) | Ready-made components in the look of shadcn/ui, and how to restyle them |
+| [Aria](Aria) | The behavior of components with no look: press, overlays, menus, lists, positioning |
 | [Forms and Text Input](Forms-and-Text-Input) | `Input`, `Textarea`, `Form`, `Label`, IME |
-| [Scrolling and VirtualList](Scrolling-and-VirtualList) | Scroll containers, scroll APIs, 100,000-row lists |
-| [Animation](Animation) | Transitions, `starting:`, springs and tweens, enter and exit with `Presence`, layout animations |
-| [Internationalization](Internationalization) | Message catalogs (ICU), plurals, locale-aware numbers, dates and lists, switching the language at run time |
-| [Icons](Icons) | `h.Icon`, the Lucide set, generating an icon set from SVG files with `tela icons gen`, what icons cost in a binary |
-| [Canvas](Canvas) | `h.Canvas`: the 2D context of a browser's canvas as a Go function, when it draws, `Value`s and `RequestFrame`, colors and fonts from classes, pointer events and hit testing, compositing, and how it differs from the browser, `Texture`, images and icons |
-| [Audio](Audio) | `audio`: `UsePlayer` with HTML's names, a seek bar and volume, sources and formats (WAV, FLAC, MP3, Ogg Vorbis, Opus), media keys and "now playing", synthesizing with `OpenOutput`, recording, devices, testing with a fake sound card, and what is not there (AAC, effects) |
-| [Video](Video) | `video`: `UsePlayer` and `View` with HTML's names, the codecs to import, how the frames follow the sound, sources and streams, testing, and what is not there (H.264, captions, fullscreen) |
-| [Camera](Camera) | `camera`: `UseCamera` and `View`, when the light is on, photos, reading the pictures, the errors to tell apart, privacy, what it costs in a browser, testing with a fake camera (browsers only for now) |
-| [Kit](Kit) | Ready-made components in the look of shadcn/ui: the shape of a component, controlled and uncontrolled values, trigger slots, customizing with theme tokens, recipes and classes, and every component with an example |
-| [Aria](Aria) | Behavior hooks: press, hover, focus, buttons, checkboxes and switches, and `UseFloating` for popovers, tooltips and menus |
-| [Windows and Desktop](Windows-and-Desktop) | Several windows with `tela.Window`, `UseWindow`, custom title bars, file dialogs, message boxes, notifications, the tray, settings, remembered window placement, app folders, what each platform lacks |
-| [Desktop Integration](Desktop-Integration) | Drag and drop with files and other applications, the clipboard, global shortcuts, one running instance and launches, registering `notes:` links and file types, secrets in the OS's keyring, native menus, high contrast and the text scale, and how `tela dev` and each platform differ |
-| [Web Apps](Web-Apps) | The same app in a browser: pages of text without a program, an app with its server in one package (`web.Main`), pages made on the server, sessions, developing, deploying and testing |
-| [Accessibility](Accessibility) | Roles, ARIA props, aria snapshots |
-| [Testing](Testing) | `telatest`: mount, click, expect, goldens, without a window |
-| [CLI](CLI) | `tela snapshot`, `tela inspect`, `tela icons gen`, debug overlays, environment variables |
+| [Scrolling and VirtualList](Scrolling-and-VirtualList) | Scroll containers and their API, long lists |
+| [Accessibility](Accessibility) | Roles, ARIA props, screen readers, aria snapshots |
+| [Internationalization](Internationalization) | Message catalogs, plurals, numbers and dates, right to left, switching the language |
+
+**Apps**
+
+| Page | What you learn |
+|---|---|
+| [Routing](Routing) | Screens with addresses, back and forward |
+| [Platform Support](Platform-Support) | What works on Linux, Windows, macOS and in a browser |
+| [Windows and Desktop](Windows-and-Desktop) | Several windows, title bars, dialogs, notifications, the tray, settings, app folders |
+| [Desktop Integration](Desktop-Integration) | Drag and drop, the clipboard, shortcuts, one running instance, links and file types, secrets, native menus |
+| [Web Apps](Web-Apps) | The same app in a browser, with its server and pages made on it |
+| [SQLite](SQLite) | A database in an app, without cgo |
+| [Audio](Audio) | Playing, synthesizing and recording sound, media keys |
+| [Video](Video) | Playing video, codecs, streams |
+| [Camera](Camera) | The camera and photos, in a browser |
+| [Updates](Updates) | Packages that update themselves from a signed manifest |
+
+**Tools**
+
+| Page | What you learn |
+|---|---|
+| [Testing](Testing) | `telatest`: mount, click, expect and compare images, without a window |
+| [CLI](CLI) | The `tela` command: `new`, `dev`, `snapshot`, `inspect`, `lint`, `verify`, `mcp`, `build`, `package` |
 
 ## API reference
 
@@ -68,26 +94,30 @@ comments as generated pages, which in addition list the fields and
 methods of the event, state and element-handle types (pkg.go.dev shows only
 the aliases for those).
 
-| Package | Import path | pkg.go.dev | Wiki |
-|---|---|---|---|
-| `tela` | `github.com/kuronosu/tela` | [docs](https://pkg.go.dev/github.com/kuronosu/tela) | [API-Reference-tela](API-Reference-tela) |
-| `h` | `github.com/kuronosu/tela/h` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/h) | [API-Reference-h](API-Reference-h) |
-| `aria` | `github.com/kuronosu/tela/aria` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/aria) | [API-Reference-aria](API-Reference-aria) |
-| `desktop` | `github.com/kuronosu/tela/desktop` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/desktop) | [API-Reference-desktop](API-Reference-desktop) |
-| `audio` | `github.com/kuronosu/tela/audio` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/audio) | [API-Reference-audio](API-Reference-audio) |
-| `video` | `github.com/kuronosu/tela/video` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/video) | [API-Reference-video](API-Reference-video) |
-| `camera` | `github.com/kuronosu/tela/camera` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/camera) | [API-Reference-camera](API-Reference-camera) |
-| `telatest` | `github.com/kuronosu/tela/telatest` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/telatest) | [API-Reference-telatest](API-Reference-telatest) |
-| `kit` | `github.com/kuronosu/tela/kit` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/kit) | [API-Reference-kit](API-Reference-kit) |
+| Package | On pkg.go.dev | Here |
+|---|---|---|
+| `tela` | [docs](https://pkg.go.dev/github.com/kuronosu/tela) | [API-Reference-tela](API-Reference-tela) |
+| `h` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/h) | [API-Reference-h](API-Reference-h) |
+| `aria` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/aria) | [API-Reference-aria](API-Reference-aria) |
+| `kit` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/kit) | [API-Reference-kit](API-Reference-kit) |
+| `desktop` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/desktop) | [API-Reference-desktop](API-Reference-desktop) |
+| `audio` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/audio) | [API-Reference-audio](API-Reference-audio) |
+| `video` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/video) | [API-Reference-video](API-Reference-video) |
+| `camera` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/camera) | [API-Reference-camera](API-Reference-camera) |
+| `telatest` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/telatest) | [API-Reference-telatest](API-Reference-telatest) |
+| `i18n` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/i18n) |  |
+| `router` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/router) |  |
+| `web` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/web) |  |
+| `update` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/update) |  |
+| `oauth` | [docs](https://pkg.go.dev/github.com/kuronosu/tela/oauth) |  |
 
-For LLM agents, [`docs/llms.txt`](https://github.com/kuronosu/tela/blob/main/docs/llms.txt)
-is the short guide (the API, the `tela mcp` loop and the common mistakes) and
-the [recipes](https://github.com/kuronosu/tela/tree/main/docs/llms) answer one
-area each (kit, a complete settings screen, windows, desktop integration,
-animation, i18n, accessibility, testing, `tela dev`), with every code block
-checked against the API.
+## More
 
-The design is in
-[`docs/ARCHITECTURE.md`](https://github.com/kuronosu/tela/blob/main/docs/ARCHITECTURE.md);
-full screens to imitate are in
-[`examples/`](https://github.com/kuronosu/tela/tree/main/examples).
+- [`docs/llms.txt`](https://github.com/kuronosu/tela/blob/main/docs/llms.txt) is
+  the short guide for coding agents, with
+  [recipes](https://github.com/kuronosu/tela/tree/main/docs/llms) of one area
+  each; every code block is checked against the API.
+- [`examples/`](https://github.com/kuronosu/tela/tree/main/examples) has whole
+  apps to imitate.
+- [`docs/ARCHITECTURE.md`](https://github.com/kuronosu/tela/blob/main/docs/ARCHITECTURE.md)
+  is the design of Tela itself.

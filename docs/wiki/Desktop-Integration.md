@@ -5,14 +5,15 @@ basic services of the OS: dialogs, notifications, the tray, settings. This guide
 covers what makes an app part of the desktop it runs on: files dragged in from a
 file manager, the clipboard, a shortcut that works while another application has
 the focus, links that open the app, one running copy per user, secrets kept in
-the OS's keyring, native menus and the system's accessibility settings.
+the OS's keyring, the device's location, native menus and the system's
+accessibility settings.
 
 Everything here follows the model of the rest of Tela. What lives while it is
 mounted is a component (`GlobalShortcut`), what answers later is a callback on
 the UI thread (`ReadClipboard`), and what blocks stays off the UI thread (the
-secrets). Each section ends with how a platform differs; the
-[Platform notes](#platform-notes) collect them. For a complete app that uses
-every feature, see
+secrets). Each section says how the systems differ, and
+[Platform Support](Platform-Support) has in one table what each of them supports.
+For a complete app, see
 [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes):
 it accepts dropped files, has a global quick-note shortcut, reopens in its
 running instance from `tela-notes:` links, registers itself for them and keeps locked
@@ -23,8 +24,10 @@ notes encrypted with a key in the keyring.
 - [Global shortcuts](#global-shortcuts)
 - [One instance and launches](#one-instance-and-launches)
 - [Links and file types](#links-and-file-types)
+- [Start at login, tasks and recent documents](#start-at-login-tasks-and-recent-documents)
 - [Secrets](#secrets)
 - [Location](#location)
+- [The trash](#the-trash)
 - [Native menus](#native-menus)
 - [System settings](#system-settings)
 - [Under tela dev](#under-tela-dev)
@@ -36,7 +39,9 @@ notes encrypted with a key in the keyring.
 Drag and drop is HTML's. It works inside a window, between the windows of the
 app and with other applications: a file manager drops files on your window, your
 window drops text in an editor. The data goes through the OS where it can, so
-the drag leaves the window.
+the drag leaves the window. In a browser, targets accept what is dropped from
+outside, but an `h.Draggable` element cannot start a drag: its `OnDragEnd` runs at
+once with `tela.DropNone`, so move things there with the drag gesture (`OnDrag`).
 
 There are two roles. A **target** accepts a drag, and a **source** starts one.
 Elements that are neither keep the drag *gesture* (`OnDragStart`, `OnDrag`,
@@ -132,7 +137,7 @@ its end and sits at their edge.
 An element with [`Draggable(true)`](API-Reference-h#func-draggable) is a source.
 When a press on it becomes a drag, its `OnDragStart` gets an empty
 `DataTransfer` to fill. If the handler puts data in it, Tela starts a real drag:
-the OS carries the data under the pointer, with a picture of the element (not on X11, which shows none), until
+the OS carries the data under the pointer, with a picture of the element, until
 the user drops it.
 
 ```go
@@ -211,6 +216,10 @@ replaces the whole content; a nil `DataTransfer` empties it.
 `ReadClipboardText` and `WriteClipboardText` are the short forms for text, and the
 fallback where a desktop's clipboard carries only text (`ErrUnsupported`).
 
+In a browser, a read that the app makes while it handles Ctrl+V gets what is pasted
+with no question. A read from a button or a menu of the app may make the browser ask
+the user.
+
 ## Global shortcuts
 
 [`desktop.GlobalShortcut`](API-Reference-desktop#type-globalshortcut) is a
@@ -264,7 +273,12 @@ rebuilding it is free. Several can be mounted at once; if two mounted components
 use the same `ID`, the latest wins. To let the user turn it off, render it
 conditionally: `If(enabled, desktop.GlobalShortcut{...})`.
 
-On Wayland, a compositor that implements the GlobalShortcuts portal asks the user
+Windows and macOS bind `Keys` as asked, without a prompt, and report
+`ShortcutTaken` when another application holds them. On macOS `Trigger` is written
+as macOS shows it (`⌃⌥⌘K`). Linux asks the desktop's GlobalShortcuts portal, and on
+X11 without one Tela grabs the keys itself.
+
+On Wayland, a compositor that implements the portal asks the user
 the first time, and the user may bind other keys: that is why `Trigger` exists.
 Compositors without it (or sessions without a portal) report
 `ShortcutFailed` with an `ErrUnsupported` error: offer the same action in the app
@@ -308,9 +322,10 @@ which it never takes over without `desktop.Replace()`. Scheme and file-type
 registration ([below](#links-and-file-types)) share the file; the entry stays while
 either needs it. [`UnregisterApp`](API-Reference-desktop#func-unregisterapp)
 removes it (keeping it for the associations that still need it), and
-[`AppStatus`](API-Reference-desktop#func-appstatus) reports it. Windows needs no
-entry, and nothing is written there. On X11, a refused ID makes Tela grab the keys
-itself instead, so shortcuts work without the entry.
+[`AppStatus`](API-Reference-desktop#func-appstatus) reports it. Windows and macOS
+need no entry for shortcuts: on Windows nothing is written, and on macOS
+`RegisterApp` only tells the system about the app's bundle. On X11, a refused ID
+makes Tela grab the keys itself, so shortcuts work without the entry.
 
 ## One instance and launches
 
@@ -387,19 +402,21 @@ What registering does, and does not do, follows three rules the API enforces:
 
 1. **It is per user.** Linux: the app gets its own `.desktop` file in
    `~/.local/share/applications` (and a MIME type for a new extension). Windows:
-   keys under `HKEY_CURRENT_USER\Software\Classes`. Nothing needs administrator
-   rights.
+   keys under `HKEY_CURRENT_USER\Software\Classes`. macOS: entries in the
+   `Info.plist` of the app's bundle. Nothing needs administrator rights.
 2. **It makes the app a candidate, not the default.** The app appears in "Open
    with", and a `notes:` link opens it when no other application is the default.
    Becoming *the* default is a separate request, [`desktop.MakeDefault`](API-Reference-desktop#func-makedefault),
    for when the user asks ("Make Notes the default app"). On Windows the user must
    choose the default for a *file type* themselves, so `MakeDefault` opens
    Settings' Default apps page and returns `DefaultAsked`: tell the user to pick
-   the app there.
+   the app there. On Linux, `xdg-mime query default x-scheme-handler/notes` shows
+   the current default.
 3. **It never takes what another application holds.** If another application
    owns the scheme, or its `.desktop` entry of the same ID was not written by Tela,
    `Register` returns an error wrapping `desktop.ErrAssociationTaken` and writes
-   nothing. Pass `desktop.Replace()` only after asking the user.
+   nothing. Pass `desktop.Replace()` only after asking the user. macOS keeps every
+   app's claim side by side, so this error does not happen there.
 
 `Register` looks before it writes: if the app is registered already it changes
 nothing and returns `changed == false`, so calling it at every start is fine.
@@ -419,9 +436,43 @@ running executable, which is the right answer for a built app and the wrong one
 for a temporary build: under `go run` register from the built program instead,
 and under `tela dev` see [below](#under-tela-dev).
 
+**On macOS the program must run from its app bundle** (`tela build` or `tela run`,
+not `go run`), with the app ID as the bundle's identifier; otherwise the calls
+return an error, outside a bundle one wrapping `ErrUnsupported`. A bundle that is
+signed for distribution is not edited: declare `Schemes` and `FileTypes` in
+`tela.App`, which `tela build` writes into the bundle. A bundle in a temporary
+folder is refused, because macOS ignores it.
+
 When the OS opens the app for a link or a file, it starts it with the link or the
-path as an argument; [`UseLaunch`](#one-instance-and-launches) is how the app reads
-it, with `SingleInstance` for the running copy.
+path as an argument (macOS hands it to the app instead);
+[`UseLaunch`](#one-instance-and-launches) is how the app reads it either way, with
+`SingleInstance` for the running copy.
+
+## Start at login, tasks and recent documents
+
+Three more things that the desktop keeps about an app:
+
+```go
+err := desktop.SetStartAtLogin(on) // the app starts when the user logs in
+desktop.SetTasks([]desktop.Task{{Title: "New note", Args: []string{"notes:new"}}})
+desktop.AddRecentDocument(path) // after opening or saving a file
+```
+
+- **Start at login.** The user can turn it off in the system's settings, so read
+  `desktop.StartsAtLogin()` when your settings screen opens. A start at login is
+  `Launch.AtLogin` in [`UseLaunch`](#one-instance-and-launches). Windows uses the
+  registry's Run key and Linux an XDG autostart entry (in Flatpak the Background
+  portal, which may ask the user). macOS needs version 13 or later and an app
+  bundle, and the user may have to approve it in Login Items. Under `tela dev`,
+  turning it on returns `ErrDevExecutable`.
+- **Tasks** are entries the system shows beside the app: the jump list on the
+  Windows task bar, the Dock menu on macOS, the launcher's menu on Linux (which
+  needs [`RegisterApp`](#global-shortcuts)'s entry, else `ErrAppNotRegistered`).
+  Choosing one gives its `Args` to `UseLaunch`; use `SingleInstance`, so that the
+  running app gets them.
+- **Recent documents.** Windows shows a file only for a type the app is registered
+  for, macOS only for the types its bundle declares.
+  `desktop.ClearRecentDocuments()` removes the app's list.
 
 ## Secrets
 
@@ -429,8 +480,8 @@ it, with `SingleInstance` for the running copy.
 [`Secret`](API-Reference-desktop#func-secret) and
 [`DeleteSecret`](API-Reference-desktop#func-deletesecret) keep small secrets
 (passwords, tokens, encryption keys) in the OS's secure storage, named and scoped
-to the app ID: the Credential Manager on Windows, the Secret Service (GNOME
-Keyring, KWallet) on Linux. Never keep them in a plain file or in
+to the app ID: the Credential Manager on Windows, the login keychain on macOS, the
+Secret Service (GNOME Keyring, KWallet) on Linux. Never keep them in a plain file or in
 `desktop.UseSetting`.
 
 **These calls block**: the OS may show a prompt to unlock the keyring and wait for
@@ -466,7 +517,7 @@ The errors tell you what to do:
 |---|---|---|
 | `ErrSecretNotFound` | Nothing is stored under that name | Make the secret (first run), or say it is gone. Do not silently make a new key that cannot open data encrypted with the old one |
 | `ErrSecretCanceled` | The user dismissed the unlock prompt | Nothing was read or written. Ask again when the user acts; never in a loop |
-| `ErrUnsupported` | The desktop has no secure storage (a Linux session without a keyring) | Turn the feature off, with a reason the user can read |
+| `ErrUnsupported` | No secure storage (a Linux session without a keyring; a macOS session that cannot show the keychain's prompt, such as SSH) | Turn the feature off, with a reason the user can read |
 | `ErrSecretTooLarge` | The value is above `desktop.MaxSecretSize` | Store a key, not the data |
 
 The secrets need a running app (`tela.Run` or `telatest`); in `tela snapshot` they
@@ -480,9 +531,11 @@ notes in `notes.json` holding only ciphertext.
 where the device is, and
 [`desktop.UseLocation`](API-Reference-desktop#func-uselocation) follows it while it
 is on and mounted. They work in a browser, on a page over `https` or on
-`localhost`, on Linux with the desktop portal and GeoClue, on Windows 10 and later,
-and on macOS for an app that says why in its `Services.Location` and was started from
-its bundle; elsewhere they give `ErrUnsupported`.
+`localhost`, on Linux with the desktop portal and GeoClue (without the portal,
+`ErrUnsupported`; without GeoClue, `ErrLocationUnavailable`), on Windows 10 and
+later, where the user allows it in Settings, and on macOS for an app that says why
+in its `Services.Location` and was started from its bundle; elsewhere they give
+`ErrUnsupported`.
 
 The first time, the browser asks the user whether the app may know. **Ask in
 answer to an action that needs it, and say why beside it**: a question that comes
@@ -592,8 +645,9 @@ drawn. To make every menu native, set `tela.App{NativeMenus: true}`; a menu's ow
 the rest are native.
 
 Where the platform has no such menu, the drawn one is used without any check of
-yours: Linux always draws, and a frameless Windows window has no native menu bar
-(its title bar is yours). A native context menu leaves the drawn state, `Open` and
+yours: Linux always draws, a frameless Windows window has no native menu bar (its
+title bar is yours), and a macOS window has none of its own (the bar there is
+[the app's](#the-apps-menu-bar)). A native context menu leaves the drawn state, `Open` and
 `OnOpenChange` untouched. `DropdownMenu` stays drawn: it hangs off a button and has
 no OS counterpart.
 
@@ -681,10 +735,9 @@ Mac, Ctrl elsewhere, where the text is only shown and the app handles the key).
 ## System settings
 
 Tela follows more of the user's system settings than dark mode and reduced
-motion: the accent color, high contrast and the text scale. Linux reads them from
-the settings portal (so dark mode follows the system on Wayland and X11 too), and Windows
-from the registry and its change notifications. A change reaches the running app
-at once.
+motion: the accent color, high contrast and the text scale. A change reaches the
+running app at once. Linux reads them from the settings portal. macOS has no
+system-wide text scale, so the scale there is always 1.
 
 - **High contrast** is the `contrast-more:` variant: `border-border
   contrast-more:border-foreground`. `tela.UseHighContrast()` reads it in code.
@@ -742,30 +795,14 @@ from that:
   dev (`examples/notes` does so, quietly).
 - **`UseLaunch`** does not get the process's own start again on a reload, only the
   forwarded ones.
-- **Secrets, associations, the clipboard and menus** go to the host's backend,
-  served off its UI thread.
+- **Secrets, associations, the clipboard and menus** work, through the host.
 - **The location, the screen kept on, the network, the badge and unsaved changes**
   are the host's too. What a build holds ends when the next one replaces it.
 
 ## Platform notes
 
-Linux is Wayland and X11 over the XDG Desktop Portal and the freedesktop D-Bus
-services. On macOS the clipboard works with every data type; drag and drop, menus,
-shortcuts, single instance, registration, secrets and the Trash are the next phase
-and return `ErrUnsupported`.
-
-| | Linux | Windows |
-|---|---|---|
-| Drag and drop | Wayland `wl_data_device`, X11 XDND | OLE `DoDragDrop` and `RegisterDragDrop` |
-| Clipboard | Text, HTML, PNG images, files and custom types on Wayland and X11 | The same types |
-| Global shortcuts | Wayland: the GlobalShortcuts portal, which asks the user and may bind other keys (`Trigger`; none on Hyprland), and needs the app's desktop entry (`RegisterApp`); X11: the portal, else key grabs; `ShortcutFailed` with `ErrUnsupported` without a portal | `RegisterHotKey`: `ShortcutTaken` if another application holds the keys; no release events |
-| Single instance | A well-known D-Bus name; without a D-Bus session the app runs on its own | A named mutex and a message to the first instance |
-| Registration | The app's own `.desktop` file in `~/.local/share/applications`, `mimeinfo.cache` kept by Tela, and a MIME type for a new extension (made with `update-mime-database` when it is installed); `xdg-mime query default x-scheme-handler/notes` shows the default | `HKCU\Software\Classes`; the default for a file type is chosen by the user in Settings, Default apps |
-| Secrets | The Secret Service (GNOME Keyring, KWallet) over D-Bus, with an encrypted session; `ErrUnsupported` without one | Credential Manager |
-| Location | The Location portal, with GeoClue; `ErrUnsupported` without the portal, `ErrLocationUnavailable` without GeoClue | `ErrUnsupported` |
-| Trash | The Trash portal, else the freedesktop home trash (`~/.local/share/Trash`) written by Tela for files on its disk; `ErrUnsupported` for files elsewhere | `IFileOperation` to the Recycle Bin; `ErrUnsupported` where Windows would delete the file instead (a network drive) |
-| Native menus | Never: kit draws them | Context menus, and menu bars on windows with a title bar of the OS (not frameless) |
-| Settings | The settings portal: dark mode, accent color, contrast, reduced motion, text scale | The registry, `SPI_GETHIGHCONTRAST` and `WM_SETTINGCHANGE` |
+What each feature does on each system is in [Platform Support](Platform-Support);
+the sections above say what changes in your code.
 
 Linux runs two freedesktop helper programs when they are installed and works
 without them: `xdg-open` (`tela.OpenURL` and `OpenPath` without a portal) and
@@ -776,9 +813,10 @@ program is run.
 ## Testing
 
 `telatest` plays the OS for all of this: a drag from a file manager, the user
-pressing the shortcut, a second start with a link, the keyring, the registry, native
-menus, the trash and the system's settings. Nothing touches the real clipboard,
-keyring, registry, trash or shortcuts. See [Testing](Testing#drag-and-drop) for the drag helpers
+pressing the shortcut, a second start with a link, the keyring, the registry,
+start at login and the tasks (`app.StartsAtLogin`, `app.RunTask`), native menus,
+the trash and the system's settings. Nothing touches the real clipboard, keyring,
+registry, trash or shortcuts. See [Testing](Testing#drag-and-drop) for the drag helpers
 and [the services](Testing#desktop-integration-in-tests) for the rest:
 
 ```go

@@ -4,11 +4,9 @@
 records sound: music and effects from files, samples that a function makes as
 they are heard, and the microphone. It talks to PipeWire or PulseAudio on Linux,
 WASAPI on Windows, CoreAudio on macOS and the Web Audio API in a
-[browser](#in-a-browser), in Go, without cgo. It is above `desktop` and nothing
-below it imports it, so an app without sound does not pay for it.
+[browser](#in-a-browser), in Go, without cgo.
 
-The player follows the names and the rules of HTML's `<audio>` element, which is
-what most code and most agents already know:
+The player follows the names and the rules of HTML's `<audio>` element:
 
 ```go
 func Song() tela.Node {
@@ -130,8 +128,8 @@ does not load it again.
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
 and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays
 [in a browser](#in-a-browser) only**, with the browser's decoder. In a program
-for the desktop it does not, and WMA never does (`audio.ErrUnsupported`): AAC has
-patents, and Tela does not ship what a project could not redistribute. A file that does not open or decode sets
+for the desktop it does not, because of its patents, and WMA never does
+(`audio.ErrUnsupported`). A file that does not open or decode sets
 `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
@@ -299,7 +297,6 @@ The same code plays on a page, over http too. What is different:
   browser without AAC, `Player.Err` says why (`audio.ErrUnsupported`). An `.aac`
   does not say how much silence its encoder put before the sound, about 25 to
   50 ms: use `.m4a` for a loop.
-- **Decoding** the formats above takes 1.5% of the time or less.
 
 ## Decoding and encoding
 
@@ -327,13 +324,11 @@ if s := app.Audio().Sounds(); len(s) != 1 || !s[0].Playing || s[0].Peak() == 0 {
 ```
 
 `app.Audio().Sounds()` lists a `Sound` for each stream (`Samples`, `Duration()`,
-`Peak()`), `Speak(samples)` makes the microphone hear, and the devices can be
-plugged, unplugged and chosen. `Speak` waits until the app records; wait for the
-file with `app.ExpectText("Saved")`, since a goroutine of the app's finishes it. A
-session is read with `app.MediaSession()`, and
-the media keys are `app.SendMediaAction("toggle")` and `app.SeekMedia(d)`. The
-helpers are in [Testing](Testing#desktop-integration-in-tests). Test a paused
-player with `app.ExpectIdle()`: nothing is pending.
+`Peak()`). `Speak(samples)` makes the microphone hear; it waits until the app
+records, and since a goroutine of the app finishes the file, wait for it with
+`app.ExpectText("Saved")`. A paused player passes `app.ExpectIdle()`. Devices can
+be plugged, unplugged and chosen, and the media session and media keys can be read
+and pressed: see [Testing](Testing#desktop-integration-in-tests).
 
 ## Latency and cost
 
@@ -351,7 +346,6 @@ binary of an app, and an app that never imports `audio` pays nothing.
   the list above: convert them, or
   decode them with a package of your own and give `Bytes` or an `Output` the
   samples.
-- **Video** is [package `video`](Video), whose player plays its sound on this one.
 - **Effects**: no reverb, equalizer or pitch-preserving rate (`playbackRate`);
   an `Output` can do them to its own samples.
 - ALSA without a sound server and PipeWire's own protocol: PipeWire is reached
@@ -359,6 +353,7 @@ binary of an app, and an app that never imports `audio` pays nothing.
 
 ## See also
 
+- [Video](Video): video files, whose sound plays through this package.
 - [Hooks](Hooks): `UseValue`, `UseGo`.
 - [Desktop Integration](Desktop-Integration): the tray, global shortcuts and
   launches that go with a player that lives in the background.
