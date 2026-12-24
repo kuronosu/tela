@@ -41,9 +41,9 @@ One handler anywhere on a screen makes its page one with a program. So a
 component with handlers around the whole router, such as `kit.Toaster` or a
 theme switch, gives the program to every page: put it around the screens that
 use it. A test says what on a page needs the program
-(`ExpectNoProgram`, [Testing](#testing)), and so does the log of a server that
-has none (`go run . serve`); `tela build -web` prints it only for an app
-without a server.
+(`ExpectNoProgram`, [Testing](#testing)), and so do `tela build -web`, which
+lists the pages that need the program and why, and the log of a server that has
+none (`go run . serve`).
 
 ## An app with a server
 

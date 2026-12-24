@@ -139,6 +139,39 @@ func TestPagesReport(t *testing.T) {
 	}
 }
 
+// The report of an app with a server says which pages the server sends with
+// the program.
+func TestServerReport(t *testing.T) {
+	var s sitePages
+	for _, c := range []struct {
+		path  string
+		needs []string
+	}{
+		{"/", []string{"a handler of click", "UseEffect in start", "a canvas", "a video"}},
+		{"/about", nil},
+		{"/list", []string{queryLoad + "that has not finished (in list)"}},
+	} {
+		p := struct {
+			webdist.Screen
+			Needs, Warnings []string
+		}{Screen: webdist.Screen{Path: c.path}, Needs: c.needs}
+		s.Pages = append(s.Pages, p)
+	}
+	s.Routes = []string{"/", "/about", "/list", "/b/:id", "*"}
+	want := "these pages need the program, which the server sends with them:\n" +
+		"\t/: a handler of click; UseEffect in start; a canvas; and 1 more (-v lists them)\n" +
+		"sent without it: /about, /list\n" +
+		"(the server answers web.UseQuery when it makes a page; one that takes over 3 s also needs the program)\n" +
+		"not rendered here, since the server makes them for each address: /b/:id\n"
+	if got := serverReport(&s, false); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	s.Pages[0].Needs, s.Pages[2].Needs, s.Routes = nil, nil, nil
+	if got := serverReport(&s, false); got != "none of the pages rendered here needs the program: the server sends them without it\n" {
+		t.Errorf("nothing needed:\n%s", got)
+	}
+}
+
 func TestGenerateSiteSource(t *testing.T) {
 	src := generateSiteSource("main")
 	if _, err := parser.ParseFile(token.NewFileSet(), "x_test.go", src, 0); err != nil {

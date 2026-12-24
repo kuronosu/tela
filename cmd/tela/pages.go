@@ -82,8 +82,9 @@ func renderPages(opts buildOptions, kind siteKind, stderr io.Writer) (*sitePages
 
 // addPages renders the App and puts its pages in site. It reports whether
 // they are the whole app, without a program. A package that cannot be
-// rendered is still a web app, unless -static asks for its pages.
-func addPages(site *webdist.Site, opts buildOptions, stderr io.Writer) (static bool, err error) {
+// rendered is still a web app, unless -static asks for its pages. served is
+// for an app with a server, which makes the pages at each request.
+func addPages(site *webdist.Site, opts buildOptions, served bool, stderr io.Writer) (static bool, err error) {
 	kind := opts.Static.kind()
 	s, err := renderPages(opts, kind, stderr)
 	if err != nil {
@@ -101,7 +102,11 @@ func addPages(site *webdist.Site, opts buildOptions, stderr io.Writer) (static b
 		site.Light, site.Dark = s.Light, s.Dark
 	}
 	static = kind == siteStatic || kind == siteAuto && s.Static
-	fmt.Fprint(stderr, pagesReport(s, static, kind, opts.Verbose))
+	if served && !static {
+		fmt.Fprint(stderr, serverReport(s, opts.Verbose))
+	} else {
+		fmt.Fprint(stderr, pagesReport(s, static, kind, opts.Verbose))
+	}
 	return static, nil
 }
 
@@ -161,6 +166,65 @@ func pagesReport(s *sitePages, static bool, kind siteKind, verbose bool) string 
 			b.WriteString("until the program starts, the pages show these otherwise:\n")
 			list(warnings, 10)
 		}
+	}
+	return b.String()
+}
+
+// queryLoad is the need of a page whose web.UseQuery had no answer, which at
+// the time of the build is every one: the server asks when it makes the page.
+const queryLoad = "a load of web.UseQuery "
+
+// serverReport says, for an app with a server, which of the pages that the
+// build rendered the server sends with the program, and why.
+func serverReport(s *sitePages, verbose bool) string {
+	most, reasons := 10, 3
+	if verbose {
+		most, reasons = len(s.Pages), 1<<30
+	}
+	var rows, without []string
+	asks := false
+	for _, p := range s.Pages {
+		var why []string
+		for _, n := range p.Needs {
+			if strings.HasPrefix(n, queryLoad) {
+				asks = true
+				continue
+			}
+			why = append(why, n)
+		}
+		if len(why) == 0 {
+			without = append(without, p.Path)
+			continue
+		}
+		if more := len(why) - reasons; more > 0 {
+			why = append(why[:reasons], fmt.Sprintf("and %d more (-v lists them)", more))
+		}
+		rows = append(rows, fmt.Sprintf("\t%s: %s", p.Path, strings.Join(why, "; ")))
+	}
+	var b strings.Builder
+	if len(rows) == 0 {
+		b.WriteString("none of the pages rendered here needs the program: the server sends them without it\n")
+	} else {
+		b.WriteString("these pages need the program, which the server sends with them:\n")
+		if more := len(rows) - most; more > 0 {
+			rows = append(rows[:most], fmt.Sprintf("\tand %d pages more (-v lists them)", more))
+		}
+		b.WriteString(strings.Join(rows, "\n") + "\n")
+		if len(without) > 0 {
+			fmt.Fprintf(&b, "sent without it: %s\n", strings.Join(without, ", "))
+		}
+	}
+	if asks {
+		b.WriteString("(the server answers web.UseQuery when it makes a page; one that takes over 3 s also needs the program)\n")
+	}
+	var params []string
+	for _, r := range s.Routes {
+		if strings.Contains(r, ":") || r != "*" && strings.HasSuffix(r, "*") {
+			params = append(params, r)
+		}
+	}
+	if len(params) > 0 {
+		fmt.Fprintf(&b, "not rendered here, since the server makes them for each address: %s\n", strings.Join(params, ", "))
 	}
 	return b.String()
 }

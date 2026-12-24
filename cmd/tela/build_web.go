@@ -252,7 +252,7 @@ func buildSite(goBin string, opts buildOptions, t *buildTarget, site webdist.Sit
 	if t.serves && !opts.Static.set {
 		opts.Static = optBool{set: true} // the server says which page needs the program
 	}
-	static, err := addPages(&site, opts, stderr)
+	static, err := addPages(&site, opts, t.serves, stderr)
 	if err != nil {
 		return err
 	}
