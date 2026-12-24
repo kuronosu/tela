@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"os/exec"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -48,13 +50,20 @@ func TestPackageWeb(t *testing.T) {
 		}
 	}
 
-	pack("-version", "1.2.0", "-arch", "arm64", "./served")
-	server := files("dist/served-1.2.0-linux-arm64-server.zip")
-	if len(server) != 1 || server["served-server"] != 0o755 {
+	// A server of another processor; on Windows its own, whose Tela the tests
+	// of tela build -web compile too (a full one takes over a minute there).
+	platform, program, target := "linux-arm64", "served-server", []string{"-arch", "arm64"}
+	if runtime.GOOS == "windows" {
+		platform, program, target = "windows-"+runtime.GOARCH, "served-server.exe", []string{"-os", "windows", "-arch", runtime.GOARCH}
+	}
+	serverZip := "dist/served-1.2.0-" + platform + "-server.zip"
+	pack(slices.Concat([]string{"-version", "1.2.0"}, target, []string{"./served"})...)
+	server := files(serverZip)
+	if len(server) != 1 || server[program] != 0o755 {
 		t.Errorf("the server's zip has %v", server)
 	}
 
-	for _, name := range []string{"dist/webapp-1.2.0-js-wasm.zip", "dist/served-1.2.0-linux-arm64-server.zip"} {
+	for _, name := range []string{"dist/webapp-1.2.0-js-wasm.zip", serverZip} {
 		if why, err := notArtifact(name, "1.2.0"); why == "" || err != nil {
 			t.Errorf("tela update manifest takes %s (%q, %v)", name, why, err)
 		}
