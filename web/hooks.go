@@ -77,7 +77,7 @@ func KeepPreviousData() QueryOption { return func(o *queryOptions) { o.keepsPrev
 //	notes := web.UseQuery(ListNotes, Filter{Folder: folder})
 //	switch {
 //	case notes.IsPending:
-//	    return kit.Spinner{}
+//	    return P(Text("Loading…"))
 //	case notes.Err != nil && len(notes.Data) == 0:
 //	    return Div(Text(notes.Err.Error()), Button(OnClick(notes.Refetch), Text("Try again")))
 //	}
