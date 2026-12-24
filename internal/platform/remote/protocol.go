@@ -72,7 +72,9 @@ import (
 //     AccessActionEvent.Number and AccessNode's relations,
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
-const ProtocolVersion = 24
+//   - 25: platform contract v24 (ADR-385): the insets of Metrics and
+//     InsetsEvent.
+const ProtocolVersion = 25
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -228,6 +230,14 @@ func (e *enc) rect(r platform.Rect)   { e.f32(r.X); e.f32(r.Y); e.f32(r.W); e.f3
 func (e *enc) metrics(m platform.Metrics) {
 	e.size(m.Size)
 	e.f64(m.Scale)
+	e.insets(m.Safe, m.Keyboard)
+}
+func (e *enc) insets(in platform.Insets, keyboard float32) {
+	e.f32(in.Top)
+	e.f32(in.Right)
+	e.f32(in.Bottom)
+	e.f32(in.Left)
+	e.f32(keyboard)
 }
 func (e *enc) settings(s platform.SystemSettings) {
 	e.boolean(s.DarkMode)
@@ -311,7 +321,10 @@ func (d *dec) rect() platform.Rect {
 	return platform.Rect{X: d.f32(), Y: d.f32(), W: d.f32(), H: d.f32()}
 }
 func (d *dec) metrics() platform.Metrics {
-	return platform.Metrics{Size: d.size(), Scale: d.f64()}
+	return platform.Metrics{Size: d.size(), Scale: d.f64(), Safe: d.insets(), Keyboard: d.f32()}
+}
+func (d *dec) insets() platform.Insets {
+	return platform.Insets{Top: d.f32(), Right: d.f32(), Bottom: d.f32(), Left: d.f32()}
 }
 func (d *dec) settings() platform.SystemSettings {
 	return platform.SystemSettings{
@@ -411,6 +424,8 @@ const (
 	evCaptionClick
 	// Version 22 (ADR-340).
 	evMediaSession
+	// Version 25 (ADR-385).
+	evInsets
 )
 
 // event encodes ev. It panics on an event type it does not know, which
@@ -421,6 +436,9 @@ func (e *enc) event(ev platform.Event) {
 	case platform.ConfigureEvent:
 		e.u8(evConfigure)
 		e.metrics(ev.Metrics)
+	case platform.InsetsEvent:
+		e.u8(evInsets)
+		e.insets(ev.Safe, ev.Keyboard)
 	case platform.FrameEvent:
 		e.u8(evFrame)
 		e.dur(ev.Time)
@@ -570,6 +588,8 @@ func (d *dec) event() platform.Event {
 	switch tag := d.u8(); tag {
 	case evConfigure:
 		return platform.ConfigureEvent{Metrics: d.metrics()}
+	case evInsets:
+		return platform.InsetsEvent{Safe: d.insets(), Keyboard: d.f32()}
 	case evFrame:
 		return platform.FrameEvent{Time: d.dur(), Refresh: d.dur()}
 	case evCloseRequested:

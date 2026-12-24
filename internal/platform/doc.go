@@ -41,7 +41,7 @@
 // stable: keyboard, text input and IME events (phases 4 and 5) are new event
 // types, not new methods.
 //
-// The event set: ConfigureEvent, FrameEvent, CloseRequestedEvent,
+// The event set: ConfigureEvent, InsetsEvent, FrameEvent, CloseRequestedEvent,
 // FocusEvent, WakeEvent, SettingsEvent, PointerEvent, ScrollEvent,
 // KeyEvent, IMEEvent, IMESessionEvent, WindowStateEvent, DragEvent,
 // DragDoneEvent, MenuEvent, AccessibilityEvent, AccessActionEvent,
@@ -1289,6 +1289,19 @@
 //
 // Pointer positions are logical pixels relative to the top-left of the
 // content area: the area Tela draws, excluding decorations drawn by the OS.
+//
+// # Insets
+//
+// Contract v24 (ADR-385). A phone's window is the whole screen, with the
+// bars of the system, the cutouts and the on-screen keyboard over it.
+// [Metrics] has the parts they cover: Safe, and Keyboard apart, since an app
+// that draws under the bars does not draw under the keyboard. Everything
+// else stays in the coordinates of the window: pointers, the caret of
+// [TextInputState], damage. A backend sends insets that change with the size
+// or the scale in that ConfigureEvent, and those that change alone, on each
+// frame of the keyboard's movement, in an [InsetsEvent]. Its window may
+// implement [BarColorer]. The remote backend forwards neither: no phone runs
+// tela dev.
 //
 // # Present
 //

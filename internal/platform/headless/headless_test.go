@@ -361,6 +361,55 @@ func TestPresentProgrammerErrors(t *testing.T) {
 	expectPanic(t, "invalid cursor", func() { w.SetCursor(platform.Cursor(200)) })
 }
 
+// TestInsets: insets that change alone come in an InsetsEvent and a frame
+// that may present a part of the window; with a new size, in its
+// ConfigureEvent.
+func TestInsets(t *testing.T) {
+	safe := platform.Insets{Top: 20, Bottom: 10}
+	b := New(Options{Size: platform.Size{W: 100, H: 80}, Safe: safe})
+	w := newWindow(t, b, platform.WindowOptions{Title: "w"})
+	var got []platform.Event
+	h := platform.HandlerFunc(func(_ platform.Window, e platform.Event) {
+		switch e.(type) {
+		case platform.ConfigureEvent, platform.InsetsEvent, platform.FrameEvent:
+			got = append(got, e)
+		}
+	})
+	b.Drain(h)
+	if m := w.Metrics(); m.Safe != safe || m.Keyboard != 0 {
+		t.Errorf("first metrics %v", m)
+	}
+	if err := w.Present(image.NewRGBA(image.Rect(0, 0, 100, 80)), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	got = nil
+	w.SetInsets(safe, 30)
+	w.SetInsets(safe, 30) // no change: no event
+	if w.Metrics().Keyboard != 0 {
+		t.Error("Metrics changed before the InsetsEvent was delivered")
+	}
+	b.Advance(b.FrameInterval())
+	b.Drain(h)
+	if len(got) != 2 || got[0] != (platform.InsetsEvent{Safe: safe, Keyboard: 30}) {
+		t.Fatalf("events %v, want an InsetsEvent and a FrameEvent", got)
+	}
+	if m := w.Metrics(); m.Safe != safe || m.Keyboard != 30 {
+		t.Errorf("metrics %v", m)
+	}
+	if w.NeedsFull() {
+		t.Error("an InsetsEvent asks for a full Present")
+	}
+
+	got = nil
+	w.Resize(platform.Size{W: 80, H: 100})
+	b.Drain(h)
+	if len(got) == 0 || got[0] != (platform.ConfigureEvent{Metrics: platform.Metrics{Size: platform.Size{W: 80, H: 100}, Scale: 1, Safe: safe, Keyboard: 30}}) {
+		t.Errorf("events %v, want a ConfigureEvent with the insets", got)
+	}
+	expectPanic(t, "insets are finite and not negative", func() { w.SetInsets(platform.Insets{Top: -1}, 0) })
+}
+
 func TestResizeAndScaleUseSizingRule(t *testing.T) {
 	b := New(Options{})
 	w := newWindow(t, b, platform.WindowOptions{Title: "w", Size: platform.Size{W: 101, H: 51}, MinSize: platform.Size{W: 50, H: 20}})

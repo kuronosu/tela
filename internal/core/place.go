@@ -5,6 +5,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
+	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/style"
 )
 
@@ -48,11 +49,12 @@ import (
 type placeState struct {
 	// gen numbers the places (Box.placeDeep).
 	gen uint64
-	// all asks the next place for a full one; scale and view are the
-	// scale and viewport of the last place.
+	// all asks the next place for a full one; scale, view and in are the
+	// scale, viewport and insets of the last place.
 	all   bool
 	scale float32
 	view  gfx.Size
+	in    platform.Insets
 	// relist: a partial place found a box that starts or stops being
 	// sticky or floating.
 	relist bool
@@ -94,9 +96,9 @@ func (t *Tree) placeAll() { t.plc.all = true }
 func (t *Tree) beginPlace(p *painter, marked []*Box, allow bool) bool {
 	P := &t.plc
 	P.gen++
-	partial := allow && !P.all && t.lay.root != nil && P.scale == t.scale && P.view == t.viewport
+	partial := allow && !P.all && t.lay.root != nil && P.scale == t.scale && P.view == t.viewport && P.in == t.insets.in
 	P.all, P.relist = false, false
-	P.scale, P.view = t.scale, t.viewport
+	P.scale, P.view, P.in = t.scale, t.viewport, t.insets.in
 	if !partial {
 		return false
 	}
@@ -123,6 +125,7 @@ func (t *Tree) beginPlace(p *painter, marked []*Box, allow bool) bool {
 	for _, b := range marked {
 		t.markPlace(b)
 	}
+	t.markEdges(p)
 	p.part = true
 	return true
 }
@@ -216,10 +219,17 @@ type placeSnap struct {
 	layerSC, hidden      bool
 	oitem, ioutl, outl   bool
 	wt, parts            uint16
+	edge                 edgeBox
+	hasEdge              bool
 }
 
 func snapOf(b *Box) placeSnap {
-	return placeSnap{pcs: b.pcs, u: b.u, ink: b.ink, hitSub: b.hitSub, hitB: b.hitBounds, space: b.space,
+	var e edgeBox
+	if b.edge != nil {
+		e = *b.edge
+	}
+	return placeSnap{edge: e, hasEdge: b.hasEdge,
+		pcs: b.pcs, u: b.u, ink: b.ink, hitSub: b.hitSub, hitB: b.hitBounds, space: b.space,
 		hasPart: b.hasPart, blend: b.blendDesc, grp: b.grp, layerSC: b.layerSC, hidden: b.hiddenAtom, wt: b.wt, parts: b.parts,
 		oitem: b.oitem, ioutl: b.ioutl, outl: b.outl}
 }

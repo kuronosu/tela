@@ -120,10 +120,14 @@ func (t *Tree) Rasterize(dl *gfx.DisplayList, scale float32) *image.RGBA {
 
 // newImage returns an empty image of the viewport at the given scale
 // (zero means 1).
-func (t *Tree) newImage(scale float32) *image.RGBA {
+func (t *Tree) newImage(scale float32) *image.RGBA { return image.NewRGBA(t.pixels(scale)) }
+
+// pixels returns the bounds of an image of the viewport at the given scale
+// (zero means 1).
+func (t *Tree) pixels(scale float32) image.Rectangle {
 	if scale == 0 {
 		scale = 1
 	}
 	phys := platform.PhysicalSize(platform.Size{W: t.viewport.W, H: t.viewport.H}, float64(scale))
-	return image.NewRGBA(image.Rect(0, 0, phys.X, phys.Y))
+	return image.Rect(0, 0, phys.X, phys.Y)
 }

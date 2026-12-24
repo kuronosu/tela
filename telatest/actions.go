@@ -8,7 +8,6 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gesture"
-	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/semantics"
 )
@@ -101,8 +100,7 @@ func (a *App) actionable(n *semantics.Node, verb string, needEnabled bool) (*sem
 	if needEnabled && n.Has(semantics.StateDisabled) {
 		return n, platform.Point{}, describeNode(n) + " is disabled"
 	}
-	vp := a.tree.Viewport()
-	view := gfx.Rect{X1: vp.W, Y1: vp.H}
+	view := a.tree.SafeArea()
 	if !view.Contains(n.Bounds.Center()) {
 		// Scroll it into view and look again.
 		if err := a.tree.ScrollNodeIntoView(n.ID); err != nil && !errors.Is(err, core.ErrNodeGone) {

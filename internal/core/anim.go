@@ -745,6 +745,10 @@ func (t *Tree) animApply(bx *Box, old, u *style.ComputedStyle) {
 		// (their inks, what the lists culled, the outline items).
 		L.needPlace = true
 		t.repaint = true
+	case bx.pcs != nil && !bx.deferPaint && t.inTree(bx) && !(&painter{t: t, scale: float64(t.scale)}).sameEdge(bx):
+		// It starts or stops being an edge box (insets.go).
+		L.needPlace = true
+		t.repaint = true
 	case changed:
 		t.repaint = true
 	}

@@ -286,20 +286,21 @@ func (t *Tree) auditClip(b *Box) (clip, visible gfx.Rect, by [4]AuditBox) {
 		}
 		c = cb
 	}
+	win := t.SafeArea()
 	if !absX {
-		if clip.X0 < 0 {
-			clip.X0, who[0] = 0, nil
+		if clip.X0 < win.X0 {
+			clip.X0, who[0] = win.X0, nil
 		}
-		if clip.X1 > t.viewport.W {
-			clip.X1, who[2] = t.viewport.W, nil
+		if clip.X1 > win.X1 {
+			clip.X1, who[2] = win.X1, nil
 		}
 	}
 	if !absY {
-		if clip.Y0 < 0 {
-			clip.Y0, who[1] = 0, nil
+		if clip.Y0 < win.Y0 {
+			clip.Y0, who[1] = win.Y0, nil
 		}
-		if clip.Y1 > t.viewport.H {
-			clip.Y1, who[3] = t.viewport.H, nil
+		if clip.Y1 > win.Y1 {
+			clip.Y1, who[3] = win.Y1, nil
 		}
 	}
 	for i, w := range who {
@@ -325,7 +326,7 @@ func (t *Tree) auditClip(b *Box) (clip, visible gfx.Rect, by [4]AuditBox) {
 			visible.Y0, visible.Y1 = max(visible.Y0, pad.Y0), min(visible.Y1, pad.Y1)
 		}
 	}
-	visible = visible.Intersect(gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H})
+	visible = visible.Intersect(win)
 	return clip, visible, by
 }
 

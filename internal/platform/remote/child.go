@@ -567,6 +567,13 @@ func checkHostEvent(id uint32, ev platform.Event) error {
 		if !(m.Scale > 0) || math.IsInf(m.Scale, 0) || try(func() { platform.CheckSize("ConfigureEvent size", m.Size) }) != nil {
 			return fmt.Errorf("remote: invalid ConfigureEvent %v", m)
 		}
+		if err := try(func() { platform.CheckInsets("ConfigureEvent", m.Safe, m.Keyboard) }); err != nil {
+			return fmt.Errorf("remote: %w", err)
+		}
+	case platform.InsetsEvent:
+		if err := try(func() { platform.CheckInsets("InsetsEvent", e.Safe, e.Keyboard) }); err != nil {
+			return fmt.Errorf("remote: %w", err)
+		}
 	}
 	if id == 0 {
 		return fmt.Errorf("remote: window event %T without a window", ev)

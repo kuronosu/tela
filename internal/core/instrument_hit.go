@@ -196,7 +196,7 @@ func (t *Tree) RevealElement(id ElementID) (visible gfx.Rect, moved bool, err er
 // A transformed rectangle is its bounding rectangle, so a rotation counts
 // more of a box (and of a clip) than paint shows.
 func (t *Tree) visiblePart(el *Element, bx *Box) gfx.Rect {
-	clip := gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
+	clip := t.SafeArea()
 	cut := func(cb *Box) {
 		cs := paintStyle(cb)
 		if cs == nil {

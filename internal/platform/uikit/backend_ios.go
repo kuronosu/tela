@@ -32,7 +32,7 @@ type Backend struct {
 	refresh time.Duration
 	dark    bool
 	calm    bool
-	edged   bool // the window told the color of its edges
+	barred  bool // the window told the color it has under the status bar
 	light   bool // which is light
 
 	queued  atomic.Bool // a pump waits in the main queue
@@ -297,20 +297,21 @@ func (b *Backend) readDark() {
 	}
 }
 
-// SetEdgeColor: see platform.EdgeColorer.
-func (w *Window) SetEdgeColor(c color.NRGBA) {
+// SetBarColors: see platform.BarColorer. The home indicator takes its color
+// from what is behind it by itself.
+func (w *Window) SetBarColors(top, bottom color.NRGBA) {
 	b := w.b
-	root := send(b.controller, "view")
-	send(root, "setBackgroundColor:", send(class("UIColor"), "colorWithRed:green:blue:alpha:",
-		float64(c.R)/255, float64(c.G)/255, float64(c.B)/255, 1.0))
-	b.light, b.edged = platform.LightColor(c), true
+	// What a rotation shows beyond the frame of the old size.
+	send(send(b.controller, "view"), "setBackgroundColor:", send(class("UIColor"), "colorWithRed:green:blue:alpha:",
+		float64(bottom.R)/255, float64(bottom.G)/255, float64(bottom.B)/255, 1.0))
+	b.light, b.barred = platform.LightColor(top), true
 	send(b.controller, "setNeedsStatusBarAppearanceUpdate")
 }
 
 // statusBar is a UIStatusBarStyle.
 func (b *Backend) statusBar() int {
 	switch {
-	case !b.edged:
+	case !b.barred:
 		return 0 // the system's scheme
 	case b.light:
 		return 3 // dark texts
@@ -318,7 +319,8 @@ func (b *Backend) statusBar() int {
 	return 1
 }
 
-// layout puts the view inside the safe area and above the keyboard.
+// layout gives the view the whole screen, and the window its size and what the
+// system has over it: the bars, the cutout and the keyboard.
 func (b *Backend) layout() {
 	if b.view == 0 {
 		return
@@ -327,27 +329,36 @@ func (b *Backend) layout() {
 	r := objc.Send[cgRect](root, sel("bounds"))
 	in := objc.Send[insets](root, sel("safeAreaInsets"))
 	scale := objc.Send[float64](send(class("UIScreen"), "mainScreen"), sel("scale"))
-	bottom := r.H - in.Bottom
-	if b.keysTop > 0 {
-		bottom = min(bottom, b.keysTop)
-	}
-	px := func(v float64) float64 { return math.Round(v*scale) / scale }
-	f := cgRect{X: px(in.Left), Y: px(in.Top)}
-	f.W, f.H = px(r.W-in.Right)-f.X, px(bottom)-f.Y
-	if f.W < 1 || f.H < 1 {
+	if r.W < 1 || r.H < 1 {
 		return
 	}
-	send(b.view, "setFrame:", f)
-	send(b.layer, "setContentsScale:", scale)
-	if w := b.open(); w != nil {
-		w.placeLayer()
+	size := image.Pt(int(math.Round(r.W*scale)), int(math.Round(r.H*scale)))
+	px := func(v float64) float32 { return float32(math.Round(max(v, 0)*scale) / scale) }
+	m := platform.Metrics{Size: platform.LogicalSize(size, scale), Scale: scale,
+		Safe: platform.Insets{Top: px(in.Top), Right: px(in.Right), Bottom: px(in.Bottom), Left: px(in.Left)}}
+	if b.keysTop > 0 {
+		m.Keyboard = px(r.H - b.keysTop)
 	}
-	size := image.Pt(int(math.Round(f.W*scale)), int(math.Round(f.H*scale)))
-	if m := (platform.Metrics{Size: platform.LogicalSize(size, scale), Scale: scale}); m != b.metrics {
-		b.metrics = m
+	old := b.metrics
+	b.metrics = m
+	switch {
+	case m == old:
+		return
+	case m.Size == old.Size && m.Scale == old.Scale:
+		// The keyboard moves: the surface stays, and the content alone is laid
+		// out again.
+		if w := b.open(); w != nil {
+			b.loop.Enqueue(w, platform.InsetsEvent{Safe: m.Safe, Keyboard: m.Keyboard})
+		}
+	default:
+		send(b.view, "setFrame:", cgRect{W: r.W, H: r.H})
+		send(b.layer, "setContentsScale:", scale)
+		if w := b.open(); w != nil {
+			w.placeLayer()
+		}
 		b.place()
-		b.pump()
 	}
+	b.pump()
 }
 
 // place gives the window the view's size and the app's state.

@@ -32,8 +32,13 @@ type Backend struct {
 	// The surface of the Activity, which may come before the window.
 	shown   bool
 	metrics platform.Metrics
+	covered covered
 	focused bool
 }
+
+// covered is what the system has over the window, in pixels: the bars and the
+// cutout along its edges, and the keyboard.
+type covered struct{ left, top, right, bottom, keyboard int32 }
 
 var _ platform.Backend = (*Backend)(nil)
 
@@ -164,11 +169,38 @@ func (b *Backend) setDark(dark bool) {
 	}
 }
 
+// newMetrics returns the metrics of a surface of w x h pixels, with what
+// covers it.
+func (b *Backend) newMetrics(w, h int, scale float64) platform.Metrics {
+	dp := func(px int32) float32 { return float32(float64(max(px, 0)) / scale) }
+	c := &b.covered
+	return platform.Metrics{Size: platform.LogicalSize(imagePoint(w, h), scale), Scale: scale,
+		Safe:     platform.Insets{Top: dp(c.top), Right: dp(c.right), Bottom: dp(c.bottom), Left: dp(c.left)},
+		Keyboard: dp(c.keyboard)}
+}
+
+// insetsChanged follows the bars and the keyboard. Before the surface has a
+// size it only keeps them.
+func (b *Backend) insetsChanged(c covered) {
+	if b.covered == c {
+		return
+	}
+	b.covered = c
+	if b.metrics.Scale == 0 {
+		return
+	}
+	m := b.newMetrics(0, 0, b.metrics.Scale)
+	b.metrics.Safe, b.metrics.Keyboard = m.Safe, m.Keyboard
+	if w := b.window(); w != nil {
+		b.loop.Enqueue(w, platform.InsetsEvent{Safe: m.Safe, Keyboard: m.Keyboard})
+	}
+}
+
 // surfaceChanged follows the Activity's surface: shown is false while the
 // app is in the background, which leaves it without one.
 func (b *Backend) surfaceChanged(shown bool, w, h int, scale float64) {
 	if shown {
-		m := platform.Metrics{Size: platform.LogicalSize(imagePoint(w, h), scale), Scale: scale}
+		m := b.newMetrics(w, h, scale)
 		if b.shown && b.metrics == m {
 			// Another surface of the same size has none of the pixels.
 			if win := b.window(); win != nil {

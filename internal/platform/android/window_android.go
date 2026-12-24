@@ -96,12 +96,15 @@ func (w *Window) SetBackdrop(b platform.Backdrop) {
 	platform.CheckBackdrop("SetBackdrop backdrop", b)
 }
 
-// SetEdgeColor: see platform.EdgeColorer.
-func (w *Window) SetEdgeColor(c color.NRGBA) {
+// SetBarColors: see platform.BarColorer.
+func (w *Window) SetBarColors(top, bottom color.NRGBA) {
+	argb := func(c color.NRGBA) int32 {
+		return int32(uint32(255)<<24 | uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B))
+	}
 	host.mu.Lock()
-	host.edge = int32(uint32(255)<<24 | uint32(c.R)<<16 | uint32(c.G)<<8 | uint32(c.B))
+	host.bars = [2]int32{argb(top), argb(bottom)}
 	host.mu.Unlock()
-	host.ask(flagEdge, 0)
+	host.ask(flagBars, 0)
 }
 
 func (w *Window) SetTitleBarColors(platform.TitleBarColors) {}

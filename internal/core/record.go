@@ -153,6 +153,7 @@ type paintIn struct {
 	// ink: a mask can clip to it. It grows with what the box's in-flow
 	// descendants paint, which the same list paints.
 	ink    gfx.Rect
+	edge   *edgeBox
 	lscale gfx.Point
 	mode   boxMode
 	flags  uint8
@@ -274,7 +275,7 @@ func (p *painter) inputsIn(bx *Box) paintIn {
 	l := bx.ld.Layout()
 	in := paintIn{
 		cs: bx.pcs, u: bx.u, border: l.Border, padding: l.Padding, bars: l.ScrollbarSize,
-		kids: kidsOf(bx.kids), mode: bx.mode, img: bx.img, fld: bx.fld, ink: bx.ink,
+		kids: kidsOf(bx.kids), mode: bx.mode, img: bx.img, fld: bx.fld, ink: bx.ink, edge: bx.edge,
 	}
 	if bx.deferPaint {
 		in.cs, in.bg, in.fg = bx.cs, bx.pcs.BackgroundColor, bx.pcs.Text.Color
@@ -703,6 +704,9 @@ func (p *painter) canRecord(l *layer) (at int, ok bool) {
 			b := l.lead
 			return -1, placed(b) && b.scr != nil && b.scr.chunked && b.scr == l.space
 		}
+		if l.band != 0 {
+			return -1, placed(l.lead) && l.lead.edge != nil && l.lead.space == l.space
+		}
 		e := l.hoist
 		if !placed(e) || !placed(l.sc) || participant(e) != !l.outl {
 			// An outline item is painted in flow (paint.go, "Outlines").
@@ -756,6 +760,10 @@ func (p *painter) recordLayer(l *layer, clips []*Box, at int) {
 		if l.hoist == nil {
 			p.dep(l.lead)
 			p.innerBody(l.lead)
+			break
+		}
+		if l.band != 0 {
+			p.paintEdge(l.lead)
 			break
 		}
 		e := l.hoist
@@ -836,7 +844,7 @@ func (L *layerState) bury() {
 
 // take returns the old child of l with the given identity, removing it
 // from the pool, or nil.
-func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box, outl bool) *layer {
+func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box, outl bool, band uint8) *layer {
 	n := len(l.pool)
 	for i := range n {
 		j := l.pi + i
@@ -844,7 +852,7 @@ func (l *layer) take(kind layerKind, box *Box, space *scroller, lead, hoist *Box
 			j -= n
 		}
 		k := l.pool[j]
-		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist && k.outl == outl {
+		if k != nil && k.kind == kind && k.box == box && k.space == space && k.lead == lead && k.hoist == hoist && k.outl == outl && k.band == band {
 			l.pool[j] = nil
 			l.pi = j + 1
 			k.pooled = false

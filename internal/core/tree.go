@@ -74,6 +74,9 @@ type Config struct {
 	// IgnoreTextScale keeps 1rem at the theme's size whatever the
 	// system's text scale (tela.App.IgnoreTextScale).
 	IgnoreTextScale bool
+	// EdgeToEdge lays the content out under the bars of the system and the
+	// cutouts of the screen (tela.App.EdgeToEdge, insets.go).
+	EdgeToEdge bool
 	// ThemeTransitions keeps the transitions of a change of the theme,
 	// the color scheme or the text scale (tela.App.ThemeTransitions);
 	// by default such a change applies without them (ADR-276).
@@ -438,6 +441,8 @@ type Tree struct {
 	// (winregion.go); chrome is the fallback title bar (chrome.go).
 	reg    regionState
 	chrome chromeState
+	// insets is what the system puts over the window (insets.go).
+	insets insetState
 	// dnd is the state of drag and drop (dnd.go).
 	dnd dndState
 
@@ -467,6 +472,7 @@ func NewTree(cfg Config) *Tree {
 	}
 	t.trk = t
 	t.foc.window = true
+	t.insets.edgeToEdge = cfg.EdgeToEdge
 	if hasDebug {
 		t.dbg.flags = cfg.Debug & DebugAll
 	}

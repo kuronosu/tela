@@ -7,10 +7,13 @@
 // The program is an ordinary executable. Run gives the main thread to
 // UIApplicationMain, which never returns, and every callback of UIKit pumps
 // the loop there. Other goroutines wake it through the main dispatch queue.
-// One view, inside the safe area and above the keyboard, holds the pixels as
-// its layer's contents, or under a CAMetalLayer that a GPU renderer draws on
-// (layer_ios.go, ADR-384); a CADisplayLink paces the frames and stops when
-// none is asked for.
+// One view, as large as the screen, holds the pixels as its layer's contents,
+// or under a CAMetalLayer that a GPU renderer draws on (layer_ios.go,
+// ADR-384); a CADisplayLink paces the frames and stops when none is asked for.
+//
+// The window's Metrics carry the safe area and the keyboard (ADR-385), whose
+// movement is an InsetsEvent on each of the display's frames
+// (keysmove_ios.go): the view keeps its size.
 //
 // What the program prints goes to Documents/tela.log, which the Files app
 // shows: a phone has no other place to read a panic without a Mac. Nor does
@@ -27,6 +30,6 @@
 // (keys_ios.go).
 //
 // Missing: the system's handles, magnifier and menu for a selection, inline
-// predictions, images in the pasteboard, VoiceOver, UIScene, insets in the
-// contract, the text size of the system, links and sharing.
+// predictions, images in the pasteboard, VoiceOver, UIScene, the text size of
+// the system, links and sharing.
 package uikit

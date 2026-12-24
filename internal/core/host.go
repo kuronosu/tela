@@ -447,8 +447,11 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 			t.SetViewport(gfx.Size{W: s.W, H: s.H})
 		}
 		t.SetScale(float32(e.Metrics.Scale))
+		t.SetInsets(e.Metrics.Safe, e.Metrics.Keyboard)
 		v.notePlacement(e.Metrics.Size)
 		v.placementMoved()
+	case platform.InsetsEvent:
+		t.SetInsets(e.Safe, e.Keyboard)
 	case platform.WindowStateEvent:
 		v.os, v.opening = e.State, false
 		if e.State.Minimized {
@@ -943,7 +946,7 @@ func (h *Host) frame(v *winView, now time.Duration) {
 	if shown {
 		v.presents++
 		t.texturesPresented()
-		v.tellEdgeColor()
+		v.tellBarColors(damage)
 	}
 }
 

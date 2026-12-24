@@ -137,6 +137,11 @@ type Box struct {
 	// (hitSub before it): a hit test skips a subtree whose bounds miss
 	// the point (hit.go).
 	hitBounds, hitSub gfx.Rect
+	// edge is, for an edge box, how its background reaches the edges of a
+	// window with insets (insets.go); nil for other boxes.
+	edge *edgeBox
+	// hasEdge reports edge boxes below it.
+	hasEdge bool
 	// ink contains what the box paints in flow (painter.paintFlow: its
 	// decorations, content, scrollbars and outline, and its in-flow
 	// descendants, or the scrollport of a scroller's content layer), in u
