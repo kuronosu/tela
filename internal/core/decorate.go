@@ -293,6 +293,11 @@ func (p *painter) paintBgLayer(l *style.BackgroundLayer, area gfx.Rect, clip gfx
 			p.t.reportOnce(what+"-url:"+l.URL, "tela: "+what+" "+err.Error())
 			return
 		}
+		if a.wait != nil {
+			if a = p.t.bgImage(a); a == nil {
+				return
+			}
+		}
 		p.hold(a)
 		img, doc = a.raster, a.doc
 	}

@@ -365,6 +365,7 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 		}
 		clear(t.paintQ)
 		t.paintQ = t.paintQ[:0]
+		t.bgHere = nil
 		// What changed until now is recorded: later changes are newer.
 		L.epoch++
 		L.nchg, L.recull = 0, false

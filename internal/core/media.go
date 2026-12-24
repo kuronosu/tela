@@ -200,6 +200,8 @@ type imageAsset struct {
 	// assets.mu).
 	prev, next *imageAsset
 	kept       bool
+	// wait is what it waits for while it has no pixels (webimage.go).
+	wait *imageWait
 }
 
 // rasterAsset returns the asset of a raster image.
@@ -217,6 +219,9 @@ func docAsset(doc *svg.Doc, srcLen int) *imageAsset {
 func (a *imageAsset) natural() (w, h, ratio float32) {
 	switch {
 	case a == nil:
+	case a.wait != nil:
+		w, h = float32(a.wait.w), float32(a.wait.h)
+		ratio = w / h
 	case a.raster != nil:
 		w, h = float32(a.raster.Width()), float32(a.raster.Height())
 		if w > 0 && h > 0 {
@@ -258,6 +263,9 @@ func decodeAsset(data []byte, fsys fs.FS, name string) (*imageAsset, error) {
 			return nil, err
 		}
 		return docAsset(doc, len(data)), nil
+	}
+	if a := decodeLater(data, name); a != nil {
+		return a, nil
 	}
 	img, err := decodeImage(data)
 	if err != nil {
@@ -557,6 +565,21 @@ func (t *Tree) updateMedia(el *Element, s *srcSpec) {
 		return
 	}
 	a, err := loadSource(s)
+	if a != nil && a.wait != nil && t.wv == nil {
+		a, err = a.decodeNow()
+	}
+	t.setMedia(b, s, a, err)
+	if a != nil && a.wait != nil {
+		t.awaitImage(a, func(to *imageAsset, err error) {
+			if el.mounted && b.med != nil && b.med.asset == a {
+				t.setMedia(b, &b.med.src, to, err)
+			}
+		})
+	}
+}
+
+// setMedia gives b the image a of source s, or the error of loading it.
+func (t *Tree) setMedia(b *Box, s *srcSpec, a *imageAsset, err error) {
 	if err != nil {
 		what := "Img source"
 		if s.kind == srcIcon {

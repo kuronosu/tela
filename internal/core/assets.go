@@ -212,6 +212,13 @@ func (r *assetRegistry) store(k any, a *imageAsset, err error, gen uint64) (*ima
 			return b, nil
 		}
 	}
+	if a != nil && a.wait != nil {
+		if w := a.wait; w.done { // decoded meanwhile (webimage.go)
+			a, err = w.to, w.err
+		} else {
+			w.key, w.gen = k, gen
+		}
+	}
 	if a == nil && err == nil {
 		return nil, nil // nothing to cache
 	}

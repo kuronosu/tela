@@ -105,9 +105,10 @@ func (h *Host) watchFonts() {
 	})
 }
 
-// awaitsFonts reports whether the first frame of v waits for its fonts.
+// awaitsFonts reports whether the first frame of v waits for its fonts, or for
+// the images that a browser decodes (webimage.go).
 func (h *Host) awaitsFonts(v *winView) bool {
-	if v.presents > 0 || v.fontsLate || !v.tree.fonts.WaitingForFonts() {
+	if v.presents > 0 || v.fontsLate || !v.tree.fonts.WaitingForFonts() && v.tree.imagesAwaited == 0 {
 		return false
 	}
 	if !v.fontsAwaited {

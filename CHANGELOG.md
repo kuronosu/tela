@@ -58,6 +58,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Changed
 
+- In a browser, large images are decoded by the browser, so that the app goes on meanwhile: they show a moment after the rest, with their room already there (ADR-374).
 - The first frame of a long list takes about 40% less time: repeated texts are shaped once, plain ASCII text takes a shorter path, and layout no longer measures sizes that nothing reads.
 
 ### Fixed

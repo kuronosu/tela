@@ -400,6 +400,12 @@ type Tree struct {
 	la layoutState
 	// pres holds the exits of Presence children (presence.go).
 	pres presenceState
+	// imagesAwaited counts the images that a browser decodes for the tree, and
+	// bgAwaited has those of backgrounds; bgHere, those that came since the last
+	// paint, so that they are in the cache for the next one (webimage.go).
+	imagesAwaited int
+	bgAwaited     map[*imageAsset]bool
+	bgHere        []*imageAsset
 	// textColorFns counts the mounted boxes with a TextColorFn: while it
 	// is 0 paragraphs paint their styles' colors as laid out (paint.go).
 	textColorFns int
