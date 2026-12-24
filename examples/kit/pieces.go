@@ -161,7 +161,7 @@ func badgePage() tela.Node {
 			kit.Badge{Variant: kit.Outline, Dot: true, DotClass: "bg-muted-foreground", Children: name("badge.offline", "Offline")},
 		),
 		demo(tr("badge.withIconsAndColorsDemo", "With icons and colors"), tr("badge.withIconsAndColorsNote", "The Icon slot; a color is a Class."), "",
-			kit.Badge{Variant: kit.Secondary, Icon: icons.Check, Class: "bg-blue-500 text-white dark:bg-blue-600", Children: name("badge.verified", "Verified")},
+			kit.Badge{Variant: kit.Secondary, Icon: icons.Check, Class: "bg-[oklch(0.57_0.214_259.8)] text-white dark:bg-blue-600", Children: name("badge.verified", "Verified")},
 			kit.Badge{Variant: kit.Destructive, Icon: icons.CircleAlert, Children: name("badge.failed", "Failed")},
 			kit.Badge{Variant: kit.Outline, Icon: icons.Star, Children: name("badge.starred", "Starred")},
 		),

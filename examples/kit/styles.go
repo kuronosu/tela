@@ -17,6 +17,10 @@ var styles = map[string]*kit.Style{
 	"rounded": roundedStyle(),
 }
 
+// violetDark is the violet under white text in dark mode: violet-500 with a
+// little less lightness, for WCAG's 4.5:1 (violet-500 has 4.4:1).
+const violetDark = "bg-[oklch(0.595_0.25_292.7)]"
+
 // roundedStyle is the customization the Style picker shows: a second look
 // for the whole kit, made of kit.DefaultStyle and a few edits of its class
 // strings, without a copy of any component's source. Pill-shaped controls,
@@ -33,11 +37,11 @@ func roundedStyle() *kit.Style {
 	// look as easily as a changed one.
 	swap(&s.Button.Root, "rounded-md", "rounded-full")
 	swapAll(s.Button.Sizes, "rounded-md", "rounded-full")
-	s.Button.Variants[kit.Default] = "bg-violet-600 text-white shadow-md shadow-violet-500/25 hover:bg-violet-600/90 dark:bg-violet-500 dark:hover:bg-violet-500/90"
+	s.Button.Variants[kit.Default] = "bg-violet-600 text-white shadow-md shadow-violet-500/25 hover:bg-violet-600/90 dark:" + violetDark + " dark:hover:" + violetDark + "/90"
 	s.Button.Variants[kit.Outline] += " hover:border-violet-400 dark:hover:border-violet-400"
 	s.Button.Variants[kit.Link] = "text-violet-600 underline-offset-4 hover:underline dark:text-violet-400"
 
-	swapIn(s.Badge.Variants, kit.Default, "bg-primary text-primary-foreground", "bg-violet-600 text-white dark:bg-violet-500")
+	swapIn(s.Badge.Variants, kit.Default, "bg-primary text-primary-foreground", "bg-violet-600 text-white dark:"+violetDark)
 
 	// Cards and dialogs: large corners and a softer shadow.
 	swap(&s.Card.Root, "rounded-xl", "rounded-3xl")
@@ -80,7 +84,7 @@ func roundedStyle() *kit.Style {
 
 	// The calendar's selected day.
 	swap(&s.Calendar.DayButtonWithSelected, "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground dark:hover:bg-primary",
-		"bg-violet-600 text-white hover:bg-violet-600 hover:text-white dark:bg-violet-500 dark:hover:bg-violet-500")
+		"bg-violet-600 text-white hover:bg-violet-600 hover:text-white dark:"+violetDark+" dark:hover:"+violetDark)
 
 	return &s
 }
