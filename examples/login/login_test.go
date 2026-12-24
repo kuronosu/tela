@@ -147,6 +147,18 @@ func TestGolden(t *testing.T) {
 	}
 }
 
+// TestLargeText is every state with the text at twice its size, and on a
+// narrow window: the page scrolls and no text is cut, as `tela verify` asks.
+func TestLargeText(t *testing.T) {
+	for _, name := range Previews.Names() {
+		t.Run(slug(name), func(t *testing.T) {
+			layout := telatest.WithRules("text-clipped", "text-overlap")
+			mountPreview(t, name, windowW, windowH, telatest.TextScale(2)).ExpectAccessible(layout)
+			mountPreview(t, name, 360, windowH).ExpectAccessible(layout)
+		})
+	}
+}
+
 // TestGoldenDark renders the form, the alert, the welcome, and the Create
 // account form with an error and its confirmation in the dark scheme.
 func TestGoldenDark(t *testing.T) {

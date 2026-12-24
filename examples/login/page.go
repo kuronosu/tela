@@ -25,12 +25,16 @@ type Page struct {
 
 func (p Page) Build() tela.Node {
 	c := useCard(p)
-	return Div(Class("flex min-h-screen items-center justify-center bg-muted/50 p-6 md:p-8"),
-		kit.Card{
-			Class:        "w-full max-w-4xl gap-0 overflow-hidden py-0 shadow-xl md:min-h-[640px]",
-			ContentClass: "grid flex-1 px-0 md:grid-cols-2",
-			Children:     Fragment(formColumn{c}, Panel{Mode: c.Mode}),
-		},
+	// The outer box scrolls: with large text or in a short window the card is
+	// taller than the window. When it is shorter, it is centered.
+	return Div(Class("h-screen overflow-y-auto bg-muted/50"),
+		Div(Class("flex min-h-full items-center justify-center p-6 md:p-8"),
+			kit.Card{
+				Class:        "w-full max-w-4xl gap-0 overflow-hidden py-0 shadow-xl md:min-h-[640px]",
+				ContentClass: "grid flex-1 px-0 md:grid-cols-2",
+				Children:     Fragment(formColumn{c}, Panel{Mode: c.Mode}),
+			},
+		),
 	)
 }
 
