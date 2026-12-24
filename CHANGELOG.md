@@ -42,6 +42,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `web.Stream`: a stream ends when its page is left in a browser, which may keep the page for the back button, so that the server's handler does not go on for someone who is gone. `web.Reconnect` opens it again when the page is back.
 - `Texture.Device` in a browser says the name of the GPU that draws the page; it said nothing, as when the CPU draws.
 - In a browser, frames that take longer than the time between two of the screen no longer run several in a row that nobody sees: each waits until the page showed the last one.
+- A canvas that draws more than about a thousand different texts no longer shapes them all again on every draw.
+- The first GPU frame of a long dashed line or curve no longer takes hundreds of milliseconds.
 
 ## [0.14.17] - 2026-12-23
 
