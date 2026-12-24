@@ -76,7 +76,8 @@ from a folder below it:
 	index.html              the page: the app's first screen as HTML and CSS,
 	                        and the loader of its program
 	<path>/index.html       the same for each path of the app's router.Routes
-	                        without parameters
+	                        without parameters, and for each that the
+	                        Prerender of a route with them lists
 	404.html                the page without a screen, or the one of the
 	                        route "*" on a site without a program, which static
 	                        hosts (GitHub Pages) show for any other address

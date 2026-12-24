@@ -235,6 +235,14 @@ has, else its fallback. `i18n.UseT` and `UseLocale` follow it, and a kept page
 is kept for each language apart. `i18n.SetLocale` or an `i18n.Provider` wins.
 `i18n.T`, which is no hook, keeps the server's language.
 
+A static site has no server to make pages, so a route with parameters lists
+the pages that `tela build -web` writes for it:
+
+```go
+router.Route{Path: "posts/:slug", Element: tela.C(Post),
+	Prerender: []router.Params{{"slug": "tea"}, {"slug": "milk"}}}
+```
+
 ## Users
 
 `web.Sessions[User]{}` keeps the user in an encrypted cookie. A page reads it as

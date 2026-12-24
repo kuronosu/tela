@@ -76,3 +76,23 @@ func TestRenderSite(t *testing.T) {
 		}
 	}
 }
+
+// A route with a Prerender has a page for each of its parameters, with the
+// screen of each.
+func TestRenderSitePrerender(t *testing.T) {
+	root := tela.C(func() tela.Node {
+		return router.Router{Children: router.Routes(
+			router.Route{Path: "/", Element: P(Text("Home"))},
+			router.Route{Path: "posts/:slug", Element: tela.C(func() tela.Node {
+				return H1(Text("post " + router.UseParams()["slug"]))
+			}), Prerender: []router.Params{{"slug": "green tea"}}},
+		)}
+	})
+	s, err := webhtml.RenderSite(core.NodeOf(root), webhtml.Options{}, webhtml.SiteStatic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Pages) != 2 || s.Pages[1].Path != "/posts/green tea" || !strings.Contains(s.Pages[1].Body, "post green tea") {
+		t.Errorf("the pages are %+v", s.Pages)
+	}
+}

@@ -38,6 +38,13 @@ type Route struct {
 	// Children are the routes nested in this one; the matching child
 	// renders where the Element puts [Outlet].
 	Children []Route
+	// Prerender lists the parameters of the pages that "tela build -web"
+	// writes for a route with parameters or a splat, one page each:
+	// []router.Params{{"slug": "tea"}} for "posts/:slug", with the splat
+	// under "*". A static site has no other page for the route; a server
+	// (web.Pages) makes every one and needs none. Give the parameters of the
+	// parents' paths too.
+	Prerender []Params
 }
 
 // Params are the values the matched path gave to the parameters of its

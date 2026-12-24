@@ -49,3 +49,32 @@ func TestNoOtherHost(t *testing.T) {
 		}
 	}
 }
+
+// A route with parameters has the pages that its Prerender lists.
+func TestStaticPathsPrerender(t *testing.T) {
+	page := h.Div()
+	v := routesView{routes: []Route{
+		{Path: "posts/:slug", Element: page, Prerender: []Params{{"slug": "tea"}, {"slug": "green milk"}, {"slug": "tea"}}},
+		{Path: ":lang", Children: []Route{{Path: "docs/*", Element: page, Prerender: []Params{{"lang": "es", "*": "a/b"}}}}},
+		{Path: "none/:id", Element: page},
+	}}
+	want := []string{"/es/docs/a/b", "/posts/green milk", "/posts/tea"}
+	if got := v.StaticPaths(); !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	for _, r := range []Route{
+		{Path: "a/:id", Element: page, Prerender: []Params{{"other": "x"}}},
+		{Path: "a/:id", Element: page, Prerender: []Params{{"id": "x/y"}}},
+		{Path: "a/*", Element: page, Prerender: []Params{{"*": "../x"}}},
+		{Path: "a", Element: page, Prerender: []Params{{}}},
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s %v: no panic", r.Path, r.Prerender)
+				}
+			}()
+			routesView{routes: []Route{r}}.StaticPaths()
+		}()
+	}
+}

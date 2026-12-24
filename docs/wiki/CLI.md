@@ -1192,7 +1192,7 @@ serves, at its root or in a folder below it: every address in it is relative.
 | File | Is |
 |---|---|
 | `index.html` | The page: the app's first screen as HTML and CSS, and the loader with Go's `wasm_exec.js` inside |
-| `about/index.html`, ... | The same for each path of the app's `router.Routes` without parameters |
+| `about/index.html`, ... | The same for each path of the app's `router.Routes` without parameters, and for each that the `Prerender` of a route with them lists |
 | `404.html` | The page without a screen: static hosts such as GitHub Pages show it for an address that is no file, which is what a screen inside the app is. On a site without a program, the page of the route `*` |
 | `app.<hash>.wasm` | The program. Its name changes with its content, so a host may send it with `Cache-Control: public, max-age=31536000, immutable`; the other files need `no-cache` |
 | `app.<hash>.wasm.br`, `.gz` | The program compressed, for hosts that send such copies |

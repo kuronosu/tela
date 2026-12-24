@@ -169,7 +169,7 @@ type Page struct {
 	// Heading and Summary are the texts of its first heading of level 1 and
 	// of its first paragraph of a sentence, for a title and a description.
 	Heading, Summary string
-	// Paths are the pages of the app without parameters, those of its
+	// Paths are the pages of the app (router.StaticPaths), those of its
 	// router.Routes, and "*" for the one it shows for any other address.
 	// Patterns are all the addresses of the table: "/notes/:id".
 	Paths, Patterns []string
