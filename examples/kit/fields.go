@@ -42,40 +42,41 @@ func inputPage() tela.Node {
 	tr := trFor(f)
 	name, setName := tela.UseState("")
 	return grid(
-		demo("Types", "Type is the HTML one: text, email, password, search, number...", col,
+		demo(tr("input.typesDemo", "Types"), tr("input.typesNote", "Type is the HTML one: text, email, password, search, number..."), col,
 			kit.Input{Class: "max-w-xs", Placeholder: tr("input.fullName", "Full name"), AriaLabel: tr("input.fullName", "Full name")},
 			kit.Input{Class: "max-w-xs", Type: "email", Placeholder: tr("input.email", "Email"), AriaLabel: tr("input.email", "Email")},
 			kit.Input{Class: "max-w-xs", Type: "password", DefaultValue: "correct horse", AriaLabel: tr("input.password", "Password")},
 			kit.Input{Class: "max-w-xs", Type: "search", Placeholder: tr("input.searchComponents", "Search components..."), AriaLabel: tr("input.search", "Search")},
 		),
-		demo("With icons", "Icon is drawn at the start of the field and IconEnd at its end (the left and the right under left-to-right, mirrored under right-to-left); with an icon Class is the wrapper's and InputClass the input's.", col,
+		demo(tr("input.withIconsDemo", "With icons"), tr("input.withIconsNote", "Icon is drawn at the start of the field and IconEnd at its end (the left and the right under left-to-right, mirrored under right-to-left); with an icon Class is the wrapper's and InputClass the input's."), col,
 			kit.Input{Class: "max-w-xs", Icon: icons.Search, Type: "search", Placeholder: tr("input.search", "Search"), AriaLabel: tr("input.search", "Search")},
 			kit.Input{Class: "max-w-xs", Icon: icons.Mail, Type: "email", Placeholder: tr("input.email", "Email"), AriaLabel: tr("input.email", "Email")},
 			kit.Input{Class: "max-w-xs", IconEnd: icons.CircleCheck, DefaultValue: "mei@telaui.dev", AriaLabel: tr("input.verified", "Verified email")},
 			kit.Input{Class: "max-w-xs", Icon: icons.Lock, IconEnd: icons.Eye, Type: "password", DefaultValue: "correct horse", AriaLabel: tr("input.password", "Password")},
 		),
-		demo("States", "A value, disabled, read-only and invalid (aria-invalid draws the red border and ring); an icon follows the state.", col,
+		demo(tr("input.statesDemo", "States"), tr("input.statesNote", "A value, disabled, read-only and invalid (aria-invalid draws the red border and ring); an icon follows the state."), col,
 			kit.Input{Class: "max-w-xs", DefaultValue: "mei@telaui.dev", AriaLabel: tr("input.withValue", "With a value")},
 			kit.Input{Class: "max-w-xs", Disabled: true, Placeholder: tr("input.disabled", "Disabled"), AriaLabel: tr("input.disabled", "Disabled")},
-			kit.Input{Class: "max-w-xs", ReadOnly: true, DefaultValue: tr("input.readOnly", "Read only"), AriaLabel: tr("input.readOnly", "Read only")},
+			// The field keeps its own text, so another language starts it afresh.
+			tela.WithKey(kit.Input{Class: "max-w-xs", ReadOnly: true, DefaultValue: tr("input.readOnly", "Read only"), AriaLabel: tr("input.readOnly", "Read only")}, f.Locale()),
 			kit.Input{Class: "max-w-xs", Invalid: true, DefaultValue: "not-an-email", AriaLabel: tr("input.invalid", "Invalid")},
 			kit.Input{Class: "max-w-xs", Icon: icons.Mail, Disabled: true, Placeholder: tr("input.disabledIcon", "Disabled, with an icon"), AriaLabel: tr("input.disabledIcon", "Disabled, with an icon")},
 			kit.Input{Class: "max-w-xs", Icon: icons.Mail, IconEnd: icons.CircleAlert, Invalid: true, DefaultValue: "not-an-email", AriaLabel: tr("input.invalidIcon", "Invalid, with an icon")},
 		),
-		demo("In a Field", "A Field names the input with its label and describes it; the icon is inside the wrapper, so the label still focuses the field.", col,
+		demo(tr("input.inAFieldDemo", "In a Field"), tr("input.inAFieldNote", "A Field names the input with its label and describes it; the icon is inside the wrapper, so the label still focuses the field."), col,
 			kit.Field{Class: "max-w-xs", Label: tr("input.email", "Email"), Description: tr("input.neverShare", "We never share it."),
 				Children: kit.Input{Icon: icons.Mail, Type: "email", Placeholder: "m@telaui.dev"}},
 			kit.Field{Class: "max-w-xs", Label: tr("input.search", "Search"),
 				Children: kit.Input{Icon: icons.Search, IconEnd: icons.Check, Type: "search", Placeholder: tr("input.searchComponents", "Search components...")}},
 		),
-		demo("With a button", "An input and a button in a row, as in a newsletter form.", "",
+		demo(tr("input.withAButtonDemo", "With a button"), tr("input.withAButtonNote", "An input and a button in a row, as in a newsletter form."), "",
 			Div(Class("flex w-full max-w-sm items-center gap-2"),
 				kit.Input{Type: "email", Placeholder: tr("input.email", "Email"), AriaLabel: tr("input.email", "Email")},
 				kit.Button{Children: Text(tr("input.subscribe", "Subscribe"))})),
-		demo("A button inside the field", "EndContent puts a component inside the end of the field, over its padding: here the button that reveals a password. Its icon and its accessible name follow the state (\"Show password\", \"Hide password\"); the field keeps room for a 24 px button, and with an EndContent the Class goes on the wrapper, as with an icon.", col,
+		demo(tr("input.aButtonInsideTheFieldDemo", "A button inside the field"), tr("input.aButtonInsideTheFieldNote", "EndContent puts a component inside the end of the field, over its padding: here the button that reveals a password. Its icon and its accessible name follow the state (\"Show password\", \"Hide password\"); the field keeps room for a 24 px button, and with an EndContent the Class goes on the wrapper, as with an icon."), col,
 			RevealInput{Class: "max-w-xs", Label: tr("input.yourPassword", "Your password"), Show: tr("input.showPassword", "Show password"),
 				Hide: tr("input.hidePassword", "Hide password"), Value: "correct horse"}),
-		demo("Controlled", "Value points to your state; OnValueChange is how the field asks for a change.", col,
+		demo(tr("input.controlledDemo", "Controlled"), tr("input.controlledNote", "Value points to your state; OnValueChange is how the field asks for a change."), col,
 			kit.Input{Class: "max-w-xs", Value: &name, OnValueChange: setName.Set, Placeholder: tr("input.yourName", "Your name"), AriaLabel: tr("input.yourName", "Your name")},
 			readout(map[bool]string{true: tr("input.type", "Type something."), false: tr("input.hello", "Hello, {name}!", "name", name)}[name == ""]),
 		),
@@ -86,7 +87,12 @@ func fieldPage() tela.Node {
 	f := i18n.UseFormatter()
 	tr := trFor(f)
 	email, setEmail := tela.UseState("mei@")
-	bio, setBio := tela.UseState(tr("field.bioSample", "Designer, cook and amateur astronomer."))
+	// Until it is edited, the bio is the sample in the window's language.
+	edited, setBio := tela.UseState[*string](nil)
+	bio := tr("field.bioSample", "Designer, cook and amateur astronomer.")
+	if edited != nil {
+		bio = *edited
+	}
 	plan, setPlan := tela.UseState("pro")
 	align, setAlign := tela.UseState("start")
 	const bioLimit = 140
@@ -109,32 +115,32 @@ func fieldPage() tela.Node {
 				Text(tr("field.use", "Use {name}", "name", suggestion))))
 	}
 	return grid(
-		demo("Label, description and error", "The label names the control and focuses it when clicked; the description or the error describes it. Edit the email to clear the error.", col,
+		demo(tr("field.labelDescriptionAndErrorDemo", "Label, description and error"), tr("field.labelDescriptionAndErrorNote", "The label names the control and focuses it when clicked; the description or the error describes it. Edit the email to clear the error."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.email", "Email"), Description: tr("field.neverShare", "We never share it."), Error: errText,
 				Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set, Props: Dir("ltr")}}),
-		demo("A slot beside the label", "LabelEnd sits at the end of the label's line, outside the label: pressing it does not focus the field.", col,
+		demo(tr("field.aSlotBesideTheLabelDemo", "A slot beside the label"), tr("field.aSlotBesideTheLabelNote", "LabelEnd sits at the end of the label's line, outside the label: pressing it does not focus the field."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.password", "Password"),
 				LabelEnd: kit.Button{Variant: kit.Link, Size: kit.Sm, Class: "h-auto p-0 text-xs", Children: Text(tr("field.forgot", "Forgot password?"))},
 				Children: kit.Input{Type: "password", DefaultValue: "correct horse"}}),
-		demo("A rich label", "LabelContent is drawn in place of the Label text: here the asterisk of a required field. Label still names the control for assistive technologies.", col,
+		demo(tr("field.aRichLabelDemo", "A rich label"), tr("field.aRichLabelNote", "LabelContent is drawn in place of the Label text: here the asterisk of a required field. Label still names the control for assistive technologies."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.fullName", "Full name"),
 				LabelContent: Span(Text(tr("field.fullName", "Full name")), Span(Class("ms-0.5 text-destructive"), AriaHidden(true), Text("*"))),
 				Description:  tr("field.required", "Required: it appears on your invoices."),
 				Children:     kit.Input{Placeholder: "Mei Tanaka"}}),
-		demo("A counter", "DescriptionEnd sits at the end of the description's line: a character counter beside the help text.", col,
+		demo(tr("field.aCounterDemo", "A counter"), tr("field.aCounterNote", "DescriptionEnd sits at the end of the description's line: a character counter beside the help text."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.bio", "Bio"), Description: tr("field.bioHelp", "A line about yourself."),
 				DescriptionEnd: Span(Class("text-xs text-muted-foreground tabular-nums"), Dir("ltr"), // "29 / 140" in every direction
 					Text(tr("field.count", "{n} / {max}", "n", f.Number(float64(utf8.RuneCountInString(bio))), "max", f.Number(bioLimit)))),
-				Children: kit.Textarea{Value: &bio, OnValueChange: setBio.Set, MaxLength: bioLimit, Rows: 3}}),
-		demo("A rich description", "DescriptionContent takes any inline content, such as a link.", col,
+				Children: kit.Textarea{Value: &bio, OnValueChange: func(s string) { setBio.Set(&s) }, MaxLength: bioLimit, Rows: 3}}),
+		demo(tr("field.aRichDescriptionDemo", "A rich description"), tr("field.aRichDescriptionNote", "DescriptionContent takes any inline content, such as a link."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.username", "Username"), Description: tr("field.usernameHelp", "Choose a username. Read the terms of service."),
 				DescriptionContent: Span(Text(tr("field.usernameText", "Choose a username. Read the")+" "),
 					A(Href("#terms"), Class("text-foreground underline underline-offset-4"), Text(tr("field.terms", "terms of service"))), Text(".")),
 				Children: kit.Input{DefaultValue: "mei"}}),
-		demo("A rich error", "ErrorContent is drawn in place of Error, for a message that is more than text: here a link. It makes the field invalid, shows as an alert under the control and describes it. Press the link, or edit the name, to clear it.", col,
+		demo(tr("field.aRichErrorDemo", "A rich error"), tr("field.aRichErrorNote", "ErrorContent is drawn in place of Error, for a message that is more than text: here a link. It makes the field invalid, shows as an alert under the control and describes it. Press the link, or edit the name, to clear it."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.handle", "Username"), Error: takenText, ErrorContent: takenError,
 				Children: kit.Input{Value: &handle, OnValueChange: setHandle.Set}}),
-		demo("A group in a Field", "A RadioGroup or a ToggleGroup in a Field is named by the Field's label: neither has an AriaLabel here.", col,
+		demo(tr("field.aGroupInAFieldDemo", "A group in a Field"), tr("field.aGroupInAFieldNote", "A RadioGroup or a ToggleGroup in a Field is named by the Field's label: neither has an AriaLabel here."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.plan", "Plan"), Description: tr("field.planHelp", "Choose how you are billed."),
 				Children: kit.RadioGroup[string]{Value: &plan, OnValueChange: setPlan.Set, Items: []kit.RadioItem[string]{
 					{Value: "free", Label: tr("field.free", "Free")}, {Value: "pro", Label: tr("field.pro", "Pro")}, {Value: "team", Label: tr("field.team", "Team")}}}},
@@ -144,21 +150,21 @@ func fieldPage() tela.Node {
 						{Value: "start", Icon: icons.TextAlignStart, AriaLabel: tr("field.alignStart", "Align left")},
 						{Value: "center", Icon: icons.TextAlignCenter, AriaLabel: tr("field.alignCenter", "Align center")},
 						{Value: "end", Icon: icons.TextAlignEnd, AriaLabel: tr("field.alignEnd", "Align right")}}}}),
-		demo("Other controls", "Select, Textarea, DatePicker and the choice controls take the field's id the same way.", col,
+		demo(tr("field.otherControlsDemo", "Other controls"), tr("field.otherControlsNote", "Select, Textarea, DatePicker and the choice controls take the field's id the same way."), col,
 			Div(Class("flex w-full max-w-sm flex-col gap-5"),
 				kit.Field{Label: tr("field.role", "Role"), Description: tr("field.roleHelp", "What you do in the team."),
 					Children: kit.Select[string]{Placeholder: tr("field.selectRole", "Select a role"), Items: []kit.SelectItem[string]{
 						{Value: "design", Label: tr("field.design", "Design")}, {Value: "eng", Label: tr("field.eng", "Engineering")}, {Value: "ops", Label: tr("field.ops", "Operations")}}}},
 				kit.Field{Label: tr("field.about", "About you"), Children: kit.Textarea{Placeholder: tr("field.tell", "Tell us a little about yourself"), Rows: 3}},
 			)),
-		demo("Horizontal", "Orientation Horizontal puts the label beside a checkbox; ControlAfter puts the control after the text.", col,
+		demo(tr("field.horizontalDemo", "Horizontal"), tr("field.horizontalNote", "Orientation Horizontal puts the label beside a checkbox; ControlAfter puts the control after the text."), col,
 			Div(Class("flex w-full max-w-sm flex-col gap-5"),
 				kit.Field{Orientation: kit.Horizontal, Label: tr("field.remember", "Remember me"), Description: tr("field.rememberHelp", "Stay signed in on this device."),
 					Children: kit.Checkbox{DefaultChecked: true}},
 				kit.Field{Orientation: kit.Horizontal, ControlAfter: true, Class: "items-center", Label: tr("field.marketing", "Marketing emails"),
 					Description: tr("field.marketingHelp", "News about the product, once a month."), Children: kit.Switch{}},
 			)),
-		demo("Invalid with no message", "Invalid marks the control and the label when the message is shown somewhere else.", col,
+		demo(tr("field.invalidWithNoMessageDemo", "Invalid with no message"), tr("field.invalidWithNoMessageNote", "Invalid marks the control and the label when the message is shown somewhere else."), col,
 			kit.Field{Class: "max-w-sm", Label: tr("field.nick", "Nickname"), Invalid: true,
 				Children: kit.Input{DefaultValue: "mei tanaka"}},
 			kit.Field{Class: "max-w-sm", Label: tr("field.password", "Password"), Error: tr("field.short", "Use at least 8 characters."),

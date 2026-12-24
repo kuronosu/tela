@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/examples/kit/icons"
@@ -63,13 +64,18 @@ var parts = []Part{
 }
 
 // relevance is how well a part answers a search: the earlier the text
-// matches and the shorter the name, the higher (0 is no match).
-func relevance(p Part, q string) int {
-	i := strings.Index(strings.ToLower(p.Name), strings.ToLower(q))
-	if i < 0 {
-		return 0
+// matches and the shorter the name, the higher (0 is no match). shown is the
+// part's name in the language of the window; a search for its Go name finds
+// it in every language.
+func relevance(p Part, shown, q string) int {
+	match := func(name string) int {
+		i := strings.Index(strings.ToLower(name), strings.ToLower(q))
+		if i < 0 {
+			return 0
+		}
+		return max(1, 100-10*i-utf8.RuneCountInString(name))
 	}
-	return max(1, 100-10*i-len(p.Name))
+	return max(match(p.Name), match(shown))
 }
 
 func tablePage() tela.Node {
@@ -100,15 +106,19 @@ func tablePage() tela.Node {
 		total += i.Cents
 	}
 
+	// A part is shown under the name of its page.
+	partName := func(p Part) string { return page{Name: p.Name, Label: p.Name}.title(tr) }
+	rank := func(p Part) int { return relevance(p, partName(p), query) }
+
 	// The search demo: rows come ordered by relevance (as a server would
 	// send them) while the table is in the Other state.
 	var results []Part
 	for _, p := range parts {
-		if query == "" || relevance(p, query) > 0 {
+		if query == "" || rank(p) > 0 {
 			results = append(results, p)
 		}
 	}
-	sort.SliceStable(results, func(a, b int) bool { return relevance(results[a], query) > relevance(results[b], query) })
+	sort.SliceStable(results, func(a, b int) bool { return rank(results[a]) > rank(results[b]) })
 	search := func(q string) {
 		setQuery.Set(q)
 		switch {
@@ -133,7 +143,7 @@ func tablePage() tela.Node {
 	}
 
 	return stack(
-		demo("Sortable", "A header with a Sort is a button (Enter and Space press it): ascending, descending, unsorted. The sort is the app's through Sort and OnSortChange.", col,
+		demo(tr("table.sortableDemo", "Sortable"), tr("table.sortableNote", "A header with a Sort is a button (Enter and Space press it): ascending, descending, unsorted. The sort is the app's through Sort and OnSortChange."), col,
 			kit.Table[Invoice]{
 				Caption: tr("table.caption", "A list of your recent invoices."), Rows: invoices[:5], RowKey: func(i Invoice) any { return i.ID },
 				Sort: &sortBy, OnSortChange: setSort.Set,
@@ -148,31 +158,31 @@ func tablePage() tela.Node {
 						Sort:   func(a, b Invoice) int { return cmp.Compare(a.Cents, b.Cents) },
 						Footer: Text(money(total))},
 				}}),
-		demo("Always sorted", "AlwaysSorted cycles a sorted header between ascending and descending and never back to unsorted, for a table that is always in some order.", col,
+		demo(tr("table.alwaysSortedDemo", "Always sorted"), tr("table.alwaysSortedNote", "AlwaysSorted cycles a sorted header between ascending and descending and never back to unsorted, for a table that is always in some order."), col,
 			kit.Table[Member]{Class: "max-w-xl", AriaLabel: tr("table.team", "Team"), Rows: members, RowKey: func(m Member) any { return m.Name },
 				Sort: &always, OnSortChange: setAlways.Set, AlwaysSorted: true, Columns: memberCols()}),
-		demo("Hidden unsorted arrow", "HideUnsortedIcon hides the arrow of the headers that are not sorted (it shows under the pointer and with the focus), keeping its place so nothing moves.", col,
+		demo(tr("table.hiddenUnsortedArrowDemo", "Hidden unsorted arrow"), tr("table.hiddenUnsortedArrowNote", "HideUnsortedIcon hides the arrow of the headers that are not sorted (it shows under the pointer and with the focus), keeping its place so nothing moves."), col,
 			kit.Table[Member]{Class: "max-w-xl", AriaLabel: tr("table.team2", "Team, sortable"), Rows: members, RowKey: func(m Member) any { return m.Name },
 				Sort: &hidden, OnSortChange: setHidden.Set, HideUnsortedIcon: true, Columns: memberCols()}),
-		demo("Sorted by something else", "A table whose rows came ordered by relevance is in the Other state: the header says aria-sort=\"other\", which a class such as aria-[sort=other]:text-blue-600 can style. Sorting by another column leaves it.", col,
+		demo(tr("table.sortedBySomethingElseDemo", "Sorted by something else"), tr("table.sortedBySomethingElseNote", "A table whose rows came ordered by relevance is in the Other state: the header says aria-sort=\"other\", which a class such as aria-[sort=other]:text-blue-600 can style. Sorting by another column leaves it."), col,
 			Div(Class("flex w-full max-w-xl flex-col gap-3"),
 				kit.Input{Icon: icons.Search, Type: "search", Value: &query, OnValueChange: search, Placeholder: tr("table.search", "Search components..."), AriaLabel: tr("table.searchLabel", "Search components")},
 				kit.Table[Part]{AriaLabel: tr("table.results", "Search results"), Rows: results, RowKey: func(p Part) any { return p.Name },
 					Sort: &found, OnSortChange: setFound.Set,
 					Empty: Div(Class("py-6 text-center text-sm text-muted-foreground"), Text(tr("table.empty", "No results."))),
 					Columns: []kit.Column[Part]{
-						{ID: "name", Header: tr("table.component", "Component"), Class: "font-medium", Cell: func(p Part) tela.Node { return Text(p.Name) },
-							Sort: func(a, b Part) int { return strings.Compare(a.Name, b.Name) }},
+						{ID: "name", Header: tr("table.component", "Component"), Class: "font-medium", Cell: func(p Part) tela.Node { return Text(partName(p)) },
+							Sort: func(a, b Part) int { return strings.Compare(partName(a), partName(b)) }},
 						{ID: "uses", Header: tr("table.uses", "Uses"), Align: kit.AlignRight, Class: "tabular-nums", Cell: func(p Part) tela.Node { return Text(f.Number(float64(p.Uses))) },
 							Sort: func(a, b Part) int { return cmp.Compare(a.Uses, b.Uses) }},
 						{ID: "relevance", Header: tr("table.relevance", "Relevance"), Sortable: true, Align: kit.AlignRight, Class: "tabular-nums",
 							HeaderClass: "aria-[sort=other]:font-semibold aria-[sort=other]:text-blue-600 dark:aria-[sort=other]:text-blue-400",
 							Cell: func(p Part) tela.Node {
-								return Text(f.Number(float64(relevance(p, query))/100, i18n.Percent()))
+								return Text(f.Number(float64(rank(p))/100, i18n.Percent()))
 							}},
 					}}),
 		),
-		demo("Scrolling", "In a container with a height the header sticks to the top; Sticky keeps the first column at the left. Scroll the table.", col,
+		demo(tr("table.scrollingDemo", "Scrolling"), tr("table.scrollingNote", "In a container with a height the header sticks to the top; Sticky keeps the first column at the left. Scroll the table."), col,
 			kit.Table[Invoice]{
 				Class: "max-h-64 max-w-xl", Rows: invoices, RowKey: func(i Invoice) any { return i.ID },
 				Columns: []kit.Column[Invoice]{
@@ -184,7 +194,7 @@ func tablePage() tela.Node {
 						return kit.Button{Variant: kit.Outline, Size: kit.Sm, Children: Text(tr("table.view", "View {id}", "id", i.ID))}
 					}},
 				}}),
-		demo("Empty", "Empty is drawn in a row of its own.", col,
+		demo(tr("table.emptyDemo", "Empty"), tr("table.emptyNote", "Empty is drawn in a row of its own."), col,
 			kit.Table[Invoice]{Class: "max-w-xl", AriaLabel: tr("table.noInvoices", "No invoices"), Rows: nil,
 				Empty: Div(Class("py-6 text-center text-sm text-muted-foreground"), Text(tr("table.empty", "No results."))),
 				Columns: []kit.Column[Invoice]{

@@ -1,6 +1,26 @@
 package main
 
-import "github.com/kuronosu/tela"
+import (
+	"strings"
+
+	"github.com/kuronosu/tela"
+)
+
+// The gallery writes a page's Label and Summary in the language of the
+// window (see title and summary): the messages are "<page>.pageTitle" and
+// "<page>.pageSummary", where <page> is the Name with a small first letter.
+// The path and the preview's name stay the English ones.
+
+// key is the id of one of the page's own messages.
+func (p page) key(what string) string {
+	return strings.ToLower(p.Name[:1]) + p.Name[1:] + "." + what
+}
+
+// title is the page's Label in the language of tr.
+func (p page) title(tr trFunc) string { return tr(p.key("pageTitle"), p.Label) }
+
+// summary is the page's Summary in the language of tr.
+func (p page) summary(tr trFunc) string { return tr(p.key("pageSummary"), p.Summary) }
 
 // guides are the pages that are not a component, at the top of the sidebar:
 // the Introduction, which the gallery opens on, and the Internationalization

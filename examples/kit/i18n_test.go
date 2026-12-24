@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/telatest"
@@ -280,8 +281,8 @@ func TestLanguageMenuSwitchesTheWindow(t *testing.T) {
 	a.Click(cell("en", oct(28)))
 	a.ExpectText("Wednesday, October 28, 2026")
 
-	introTab, pageTab := tabFor("Introduction"), tabFor("Alert Dialog")
-	ltrTab, ltrMenu, ltrStyle := a.Bounds(pageTab), a.Bounds(languageMenu), a.Bounds(telatest.ByRole("radio", "Default"))
+	style := func(name string) tela.Rect { return a.Bounds(telatest.ByRole("radio", name)) }
+	ltrTab, ltrMenu, ltrStyle := a.Bounds(tabIn("en", "AlertDialog")), a.Bounds(languageMenu), style("Default")
 	if ltrTab.X > 40 {
 		t.Fatalf("en: the sidebar is at x=%v, want it at the left edge", ltrTab.X)
 	}
@@ -291,7 +292,7 @@ func TestLanguageMenuSwitchesTheWindow(t *testing.T) {
 	a.ExpectNoText("Hello, Ana!")
 	a.Expect(languageMenu, telatest.HasName("العربية اللغة"))
 	a.ExpectText("الأربعاء، 28 أكتوبر 2026") // the chosen date, in Arabic, state kept
-	rtlTab, rtlMenu, rtlStyle := a.Bounds(pageTab), a.Bounds(languageMenu), a.Bounds(telatest.ByRole("radio", "Default"))
+	rtlTab, rtlMenu, rtlStyle := a.Bounds(tabIn("ar", "AlertDialog")), a.Bounds(languageMenu), style("افتراضي")
 	if rtlTab.X < 1280-224 {
 		t.Errorf("ar: the sidebar is at x=%v, want it at the right edge (mirrored)", rtlTab.X)
 	}
@@ -313,7 +314,7 @@ func TestLanguageMenuSwitchesTheWindow(t *testing.T) {
 	a.ExpectText("¡Hola, Ana!")
 	a.ExpectText("miércoles, 28 de octubre de 2026")
 	a.Expect(languageMenu, telatest.HasName("Español Idioma"))
-	if b := a.Bounds(pageTab); b.X != ltrTab.X {
+	if b := a.Bounds(tabIn("es", "AlertDialog")); b.X != ltrTab.X {
 		t.Errorf("es: the sidebar at x=%v, want %v as in English", b.X, ltrTab.X)
 	}
 	if b := a.Bounds(languageMenu); b.X != ltrMenu.X {
@@ -327,7 +328,7 @@ func TestLanguageMenuSwitchesTheWindow(t *testing.T) {
 
 	// The language is the window's, not the page's: it stays when another
 	// page opens, and the whole sidebar is in the new direction.
-	a.Click(introTab)
+	a.Click(tabIn("es", "Introduction"))
 	a.ExpectRole("heading", "Hola, kit.")
 	a.Expect(languageMenu, telatest.HasName("Español Idioma"))
 }
@@ -366,7 +367,7 @@ func TestComponentPagesMirrorInArabic(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ltr := mount(t, Gallery{Page: name})
 			rtl := mount(t, Gallery{Page: name, Locale: "ar"})
-			if lb, rb := ltr.Bounds(tabFor(find(name).Label)), rtl.Bounds(tabFor(find(name).Label)); rb.X <= lb.X || rb.X < 1000 {
+			if lb, rb := ltr.Bounds(tabIn("en", name)), rtl.Bounds(tabIn("ar", name)); rb.X <= lb.X || rb.X < 1000 {
 				t.Errorf("%s: the sidebar tab is at x=%v in Arabic, %v in English: want it at the right", name, rb.X, lb.X)
 			}
 		})

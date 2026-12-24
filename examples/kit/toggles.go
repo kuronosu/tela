@@ -41,27 +41,27 @@ func toggleGroupPage() tela.Node {
 	view, setView := tela.UseState("list")
 	align, setAlign := tela.UseState("start")
 	return grid(
-		demo("Segmented control", "One choice, always one on (DisallowEmptySelection). The group is one tab stop; the arrows move through it.", col,
+		demo(tr("tg.segmentedControlDemo", "Segmented control"), tr("tg.segmentedControlNote", "One choice, always one on (DisallowEmptySelection). The group is one tab stop; the arrows move through it."), col,
 			kit.ToggleGroup[string]{AriaLabel: tr("tg.view", "View"), Variant: kit.Outline, DisallowEmptySelection: true, Value: &view, OnValueChange: setView.Set,
 				Items: []kit.ToggleGroupItem[string]{
 					{Value: "list", Label: tr("tg.list", "List"), Icon: icons.List},
 					{Value: "grid", Label: tr("tg.grid", "Grid"), Icon: icons.LayoutGrid},
 				}},
 			readout(tr("tg.viewIs", "View: {view}", "view", map[string]string{"list": tr("tg.list", "List"), "grid": tr("tg.grid", "Grid")}[view]))),
-		demo("A sliding pill", "ValueFn (the Get of a tela.Value) and Indicator: a pill drawn in the item that is on, with a LayoutID, slides to the next one. A press rebuilds the group only, not the page.", col,
+		demo(tr("tg.aSlidingPillDemo", "A sliding pill"), tr("tg.aSlidingPillNote", "ValueFn (the Get of a tela.Value) and Indicator: a pill drawn in the item that is on, with a LayoutID, slides to the next one. A press rebuilds the group only, not the page."), col,
 			RangePills{Label: tr("tg.range", "Range"), Day: tr("tg.day", "Day"), Week: tr("tg.week", "Week"), Month: tr("tg.month", "Month"), Year: tr("tg.year", "Year"),
 				Readout: func(c string) string {
 					return tr("tg.showing", "Showing the last {range}.", "range", map[string]string{
 						"day": tr("tg.lastDay", "day"), "week": tr("tg.lastWeek", "week"), "month": tr("tg.lastMonth", "month"), "year": tr("tg.lastYear", "year")}[c])
 				}}),
-		demo("Multiple", "Any number on: the aria.Selection of the group is Selected, DefaultSelected and OnSelectionChange.", "",
+		demo(tr("tg.multipleDemo", "Multiple"), tr("tg.multipleNote", "Any number on: the aria.Selection of the group is Selected, DefaultSelected and OnSelectionChange."), "",
 			kit.ToggleGroup[string]{AriaLabel: tr("tg.formatting", "Text formatting"), Multiple: true, Variant: kit.Outline, DefaultSelected: aria.SelectionOf("bold", "italic"),
 				Items: []kit.ToggleGroupItem[string]{
 					{Value: "bold", Icon: icons.Bold, AriaLabel: tr("tg.bold", "Toggle bold")},
 					{Value: "italic", Icon: icons.Italic, AriaLabel: tr("tg.italic", "Toggle italic")},
 					{Value: "underline", Icon: icons.Underline, AriaLabel: tr("tg.underline", "Toggle underline")},
 				}}),
-		demo("Alignment", "Icons only, default variant.", col,
+		demo(tr("tg.alignmentDemo", "Alignment"), tr("tg.alignmentNote", "Icons only, default variant."), col,
 			kit.ToggleGroup[string]{AriaLabel: tr("tg.alignment", "Text alignment"), DisallowEmptySelection: true, Value: &align, OnValueChange: setAlign.Set,
 				Items: []kit.ToggleGroupItem[string]{
 					{Value: "start", Icon: icons.TextAlignStart, AriaLabel: tr("tg.alignStart", "Align left")},
@@ -70,7 +70,7 @@ func toggleGroupPage() tela.Node {
 				}},
 			P(Class("w-64 text-sm", map[string]string{"start": "text-start", "center": "text-center", "end": "text-end"}[align]),
 				Text(tr("tg.fox", "The quick brown fox jumps over the lazy dog.")))),
-		demo("Spacing, sizes and disabled", "Spacing 2 separates the items (4 px steps); Sm and Lg; one item disabled.", col,
+		demo(tr("tg.spacingSizesAndDisabledDemo", "Spacing, sizes and disabled"), tr("tg.spacingSizesAndDisabledNote", "Spacing 2 separates the items (4 px steps); Sm and Lg; one item disabled."), col,
 			kit.ToggleGroup[string]{AriaLabel: tr("tg.spaced", "Spaced"), Variant: kit.Outline, Spacing: 2, DefaultValue: ptr("a"),
 				Items: []kit.ToggleGroupItem[string]{{Value: "a", Label: tr("tg.top", "Top")}, {Value: "b", Label: tr("tg.bottom", "Bottom")}, {Value: "c", Label: tr("tg.left", "Left")}}},
 			kit.ToggleGroup[string]{AriaLabel: tr("tg.small", "Small"), Variant: kit.Outline, Size: kit.Sm, DefaultValue: ptr("a"),

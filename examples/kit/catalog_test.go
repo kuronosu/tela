@@ -17,20 +17,84 @@ import (
 // sources: the stages' texts, which the catalogs translate.
 var trCall = regexp.MustCompile(`\b(?:tr|name)\("([^"]+)",\s*"((?:[^"\\]|\\.)*)"`)
 
-// placeholders lists the {names} of a message, sorted.
+// icuArgument is the start of an ICU argument: "{name}" or "{name, ...".
+var icuArgument = regexp.MustCompile(`\{(\w+)(\}|,\s*(\w+)(?:,\s*)?)`)
+
+// placeholders lists the names of a message's arguments, sorted, each once:
+// {name}, and {name, plural, ...} with the arguments inside its branches. The
+// text of a branch, {like this}, is not an argument.
 func placeholders(s string) string {
-	var names []string
-	for _, m := range regexp.MustCompile(`\{(\w+)\}`).FindAllStringSubmatch(s, -1) {
-		names = append(names, m[1])
+	found := map[string]bool{}
+	var message func(s string)
+	message = func(s string) {
+		for i := 0; i < len(s); i++ {
+			if s[i] != '{' {
+				continue
+			}
+			end, depth := i, 0
+			for ; end < len(s); end++ {
+				if s[end] == '{' {
+					depth++
+				} else if s[end] == '}' {
+					if depth--; depth == 0 {
+						break
+					}
+				}
+			}
+			arg := s[i:min(end+1, len(s))]
+			if m := icuArgument.FindStringSubmatch(arg); m != nil && strings.HasPrefix(arg, m[0]) {
+				found[m[1]] = true
+				if kind := m[3]; kind == "plural" || kind == "select" || kind == "selectordinal" {
+					// The branches: each {...} after a selector is a message.
+					rest, d, from := arg[len(m[0]):], 0, 0
+					for j := 0; j < len(rest); j++ {
+						switch rest[j] {
+						case '{':
+							if d == 0 {
+								from = j + 1
+							}
+							d++
+						case '}':
+							if d--; d == 0 {
+								message(rest[from:j])
+							}
+						}
+					}
+				}
+			}
+			i = end
+		}
+	}
+	message(s)
+	names := make([]string, 0, len(found))
+	for n := range found {
+		names = append(names, n)
 	}
 	sort.Strings(names)
 	return strings.Join(names, ",")
 }
 
-// TestCatalogsHaveEveryText reads the sources of the gallery: every text a
-// stage writes with tr has a Spanish and an Arabic message under
-// "gallery.<id>" with the same {placeholders}, no catalog has a message that
-// no code uses, and one id never has two English texts.
+// TestPlaceholders checks the reading of the arguments of a message.
+func TestPlaceholders(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ message, want string }{
+		{"no arguments", ""},
+		{"{b} and {a}, then {a} again", "a,b"},
+		{"{n, plural, one {# file} other {# files of {total}}}", "n,total"},
+		{"{n, plural, =0 {none} one {one} other {{name} has #}}", "n,name"},
+		{"{n, number} of {total}", "n,total"},
+	} {
+		if got := placeholders(c.message); got != c.want {
+			t.Errorf("placeholders(%q) = %q, want %q", c.message, got, c.want)
+		}
+	}
+}
+
+// TestCatalogsHaveEveryText reads the sources of the gallery and its table
+// of pages: every text written with tr, and every page's title and summary,
+// has a Spanish and an Arabic message under "gallery.<id>" with the same
+// arguments, no catalog has a message that no code uses, and one id never has
+// two English texts.
 func TestCatalogsHaveEveryText(t *testing.T) {
 	t.Parallel()
 	files, err := filepath.Glob("*.go")
@@ -53,6 +117,19 @@ func TestCatalogsHaveEveryText(t *testing.T) {
 			}
 			english[id] = en
 		}
+	}
+	// The titles and summaries are data: tr gets them from the page, with an
+	// id made of its Name, not from a literal in the sources.
+	record := func(id, en string, _ ...any) string {
+		if prev, ok := english[id]; ok && prev != en {
+			t.Errorf("pages.go: the id %q has two English texts: %q and %q", id, prev, en)
+		}
+		english[id] = en
+		return en
+	}
+	for _, p := range sidebar() {
+		p.title(record)
+		p.summary(record)
 	}
 	if len(english) < 200 {
 		t.Fatalf("found only %d texts written with tr", len(english))

@@ -29,14 +29,14 @@ func selectPage() tela.Node {
 	someItems := []kit.SelectItem[string]{{Value: "one", Label: tr("select.one", "One")}, {Value: "two", Label: tr("select.two", "Two")}}
 	northAmerica, europe, asia := tr("select.northAmerica", "North America"), tr("select.europeAfrica", "Europe & Africa"), tr("select.asia", "Asia")
 	return grid(
-		demo("Basic", "Press, Enter, Space or the arrows open the list; typing jumps to an option; on the closed trigger typing chooses.", col,
+		demo(tr("select.basicDemo", "Basic"), tr("select.basicNote", "Press, Enter, Space or the arrows open the list; typing jumps to an option; on the closed trigger typing chooses."), col,
 			kit.Select[string]{Placeholder: tr("select.fruit", "Select a fruit"), Class: "w-48", Value: &fruit, OnValueChange: setFruit.Set, AriaLabel: tr("select.fruitLabel", "Fruit"),
 				Items: []kit.SelectItem[string]{
 					{Value: "apple", Label: fruitName["apple"]}, {Value: "banana", Label: fruitName["banana"]}, {Value: "blueberry", Label: fruitName["blueberry"]},
 					{Value: "grapes", Label: fruitName["grapes"], Disabled: true}, {Value: "pineapple", Label: fruitName["pineapple"]},
 				}},
 			readout(map[bool]string{true: tr("select.nothing", "Nothing chosen yet."), false: tr("select.chosen", "Chosen: {fruit}", "fruit", fruitName[fruit])}[fruit == ""])),
-		demo("Groups", "Consecutive items with the same Group are drawn under its label, with a separator between groups.", "",
+		demo(tr("select.groupsDemo", "Groups"), tr("select.groupsNote", "Consecutive items with the same Group are drawn under its label, with a separator between groups."), "",
 			kit.Select[string]{Placeholder: tr("select.timezone", "Select a timezone"), Class: "w-64", AriaLabel: tr("select.timezoneLabel", "Timezone"), Items: []kit.SelectItem[string]{
 				{Group: northAmerica, Value: "est", Label: tr("select.est", "Eastern Standard Time (EST)")},
 				{Group: northAmerica, Value: "cst", Label: tr("select.cst", "Central Standard Time (CST)")},
@@ -45,13 +45,13 @@ func selectPage() tela.Node {
 				{Group: europe, Value: "cet", Label: tr("select.cet", "Central European Time (CET)")},
 				{Group: asia, Value: "jst", Label: tr("select.jst", "Japan Standard Time (JST)")},
 			}}),
-		demo("Icons", "An Icon is drawn in the list and in the trigger.", col,
+		demo(tr("select.iconsDemo", "Icons"), tr("select.iconsNote", "An Icon is drawn in the list and in the trigger."), col,
 			kit.Select[string]{Class: "w-40", Value: &theme, OnValueChange: setTheme.Set, AriaLabel: tr("select.theme", "Theme"), Items: []kit.SelectItem[string]{
 				{Value: "light", Label: tr("select.light", "Light"), Icon: icons.Sun},
 				{Value: "dark", Label: tr("select.dark", "Dark"), Icon: icons.Moon},
 				{Value: "system", Label: tr("select.system", "System"), Icon: icons.Settings},
 			}}),
-		demo("Sizes and states", "The default size (36 px) and Sm (32 px); disabled and invalid.", "",
+		demo(tr("select.sizesAndStatesDemo", "Sizes and states"), tr("select.sizesAndStatesNote", "The default size (36 px) and Sm (32 px); disabled and invalid."), "",
 			kit.Select[string]{Placeholder: tr("select.default", "Default"), Class: "w-36", AriaLabel: tr("select.default", "Default"), Items: someItems},
 			kit.Select[string]{Placeholder: tr("select.small", "Small"), Size: kit.Sm, Class: "w-36", AriaLabel: tr("select.small", "Small"), Items: someItems},
 			kit.Select[string]{Placeholder: tr("select.disabled", "Disabled"), Disabled: true, Class: "w-36", AriaLabel: tr("select.disabled", "Disabled"), Items: someItems},
@@ -73,24 +73,24 @@ func sliderPage() tela.Node {
 			Span(Class("text-xs text-muted-foreground"), Text(band.name))))
 	}
 	return grid(
-		demo("Single value", "Dragging only repaints: the knob follows the pointer without the page being built on every move.", col,
+		demo(tr("slider.singleValueDemo", "Single value"), tr("slider.singleValueNote", "Dragging only repaints: the knob follows the pointer without the page being built on every move."), col,
 			kit.Slider{Class: "max-w-sm", Value: &volume, OnValueChange: setVolume.Set, Step: 1, AriaLabel: tr("slider.volume", "Volume")},
 			readout(tr("slider.volumeIs", "Volume: {value}%", "value", fmt.Sprintf("%.0f", volume)))),
-		demo("Range", "Values, with one per knob; the knobs never pass each other.", col,
+		demo(tr("slider.rangeDemo", "Range"), tr("slider.rangeNote", "Values, with one per knob; the knobs never pass each other."), col,
 			kit.Slider{Class: "max-w-sm", Values: &price, OnValuesChange: setPrice.Set, Min: 0, Max: 1000, Step: 10, MinStepsBetweenThumbs: 5,
 				ThumbLabels: []string{tr("slider.minPrice", "Minimum price"), tr("slider.maxPrice", "Maximum price")}},
 			readout(tr("slider.priceIs", "Price: ${min} - ${max}", "min", fmt.Sprintf("%.0f", price[0]), "max", fmt.Sprintf("%.0f", price[1])))),
-		demo("Steps and disabled", "Step 25 over 0 to 100; a disabled slider.", col,
+		demo(tr("slider.stepsAndDisabledDemo", "Steps and disabled"), tr("slider.stepsAndDisabledNote", "Step 25 over 0 to 100; a disabled slider."), col,
 			kit.Slider{Class: "max-w-sm", DefaultValue: new(50.0), Step: 25, AriaLabel: tr("slider.steps", "In steps of 25")},
 			kit.Slider{Class: "max-w-sm", DefaultValue: new(70.0), Disabled: true, AriaLabel: tr("slider.disabled", "Disabled")}),
-		demo("Vertical", "A vertical slider has its Min at the bottom.", "flex flex-wrap items-end gap-10", Fragment(bands...)),
+		demo(tr("slider.verticalDemo", "Vertical"), tr("slider.verticalNote", "A vertical slider has its Min at the bottom."), "flex flex-wrap items-end gap-10", Fragment(bands...)),
 	)
 }
 
 func tabsPage() tela.Node {
 	tr := trFor(i18n.UseFormatter())
 	return grid(
-		demo("Account", "A Tabs with a form in each panel, as in shadcn's example. Only the selected panel is built.", "",
+		demo(tr("tabs.accountDemo", "Account"), tr("tabs.accountNote", "A Tabs with a form in each panel, as in shadcn's example. Only the selected panel is built."), "",
 			kit.Tabs[string]{DefaultValue: new("account"), Class: "w-full max-w-md", AriaLabel: tr("tabs.settings", "Settings"), Tabs: []kit.Tab[string]{
 				{Value: "account", Label: tr("tabs.account", "Account"), Content: kit.Card{
 					TitleLevel: 2, Title: Text(tr("tabs.account", "Account")), Description: Text(tr("tabs.accountText", "Make changes to your account here.")),
@@ -105,20 +105,20 @@ func tabsPage() tela.Node {
 						kit.Field{Label: tr("tabs.newPassword", "New password"), Children: kit.Input{Type: "password"}}),
 					Footer: kit.Button{Children: Text(tr("tabs.savePassword", "Save password"))}}},
 			}}),
-		demo("Line variant", "TabsLine draws no pill and underlines the selected tab; a tab can have an icon or be disabled.", col,
+		demo(tr("tabs.lineVariantDemo", "Line variant"), tr("tabs.lineVariantNote", "TabsLine draws no pill and underlines the selected tab; a tab can have an icon or be disabled."), col,
 			kit.Tabs[string]{Variant: kit.TabsLine, DefaultValue: new("overview"), AriaLabel: tr("tabs.project", "Project"), Tabs: []kit.Tab[string]{
 				{Value: "overview", Label: tr("tabs.overview", "Overview"), Icon: icons.LayoutGrid, Content: muted(tr("tabs.overviewText", "Everything about the project, at a glance."))},
 				{Value: "activity", Label: tr("tabs.activity", "Activity"), Icon: icons.Bell, Content: muted(tr("tabs.activityText", "Commits, comments and deployments."))},
 				{Value: "settings", Label: tr("tabs.settings", "Settings"), Icon: icons.Settings, Content: muted(tr("tabs.settingsText", "Names, access and integrations."))},
 				{Value: "billing", Label: tr("tabs.billing", "Billing"), Icon: icons.CreditCard, Disabled: true, Content: muted(tr("tabs.billingText", "Not available on this plan."))},
 			}}),
-		demo("Vertical", "Orientation Vertical lays the list out beside the panel and moves with the up and down arrows.", "",
+		demo(tr("tabs.verticalDemo", "Vertical"), tr("tabs.verticalNote", "Orientation Vertical lays the list out beside the panel and moves with the up and down arrows."), "",
 			kit.Tabs[string]{Orientation: kit.Vertical, DefaultValue: new("profile"), AriaLabel: tr("tabs.preferences", "Preferences"), Class: "w-full max-w-md", Tabs: []kit.Tab[string]{
 				{Value: "profile", Label: tr("tabs.profile", "Profile"), Content: muted(tr("tabs.profileText", "Your name, picture and bio."))},
 				{Value: "security", Label: tr("tabs.security", "Security"), Content: muted(tr("tabs.securityText", "Password and two-factor authentication."))},
 				{Value: "notifications", Label: tr("tabs.notifications", "Notifications"), Content: muted(tr("tabs.notificationsText", "What reaches your inbox."))},
 			}}),
-		demo("Manual activation", "ManualActivation makes the arrows move the focus only; Enter or Space selects.", col,
+		demo(tr("tabs.manualActivationDemo", "Manual activation"), tr("tabs.manualActivationNote", "ManualActivation makes the arrows move the focus only; Enter or Space selects."), col,
 			kit.Tabs[string]{ManualActivation: true, DefaultValue: new("a"), AriaLabel: tr("tabs.manual", "Manual"), Tabs: []kit.Tab[string]{
 				{Value: "a", Label: tr("tabs.first", "First"), Content: muted(tr("tabs.firstText", "The first panel."))},
 				{Value: "b", Label: tr("tabs.second", "Second"), Content: muted(tr("tabs.secondText", "The second panel."))},

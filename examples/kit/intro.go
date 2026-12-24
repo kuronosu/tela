@@ -16,7 +16,7 @@ import (
 // then what kit is, how an app uses it, and the components, each a button that
 // opens its page. Only theme tokens, so it follows the scheme and the style.
 // Its texts are written with tr (English here, Spanish and Arabic in the
-// catalogs); the code and the names of the components stay as they are.
+// catalogs); the code and "TELA / KIT" stay as they are.
 
 // quickStart is the code the page shows.
 const quickStart = `var theme = kit.Theme()
@@ -67,7 +67,7 @@ func introPage() tela.Node {
 			section(tr("intro.componentsTitle", "Components"),
 				P(Class("text-base leading-relaxed text-muted-foreground"),
 					Text(tr("intro.pages", "{n} pages, each with its variants, sizes and states. Choose one.", "n", len(pages)))),
-				Div(Class("grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"), Fragment(componentButtons(nav)...))),
+				Div(Class("grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4"), Fragment(componentButtons(tr, nav)...))),
 		),
 	)
 }
@@ -81,13 +81,13 @@ func section(title string, children ...tela.Child) tela.Node {
 
 // componentButtons are the names of the components, each a button that
 // selects its page.
-func componentButtons(nav router.Navigator) []tela.Child {
+func componentButtons(tr trFunc, nav router.Navigator) []tela.Child {
 	out := make([]tela.Child, len(pages))
 	for i, p := range pages {
 		out[i] = kit.Button{
 			Variant: kit.Outline, Size: kit.Sm, Class: "justify-start", Props: Key(p.Name),
 			OnClick:  func() { nav.To(p.path()) },
-			Children: Text(p.Label),
+			Children: Text(p.title(tr)),
 		}
 	}
 	return out

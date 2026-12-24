@@ -77,10 +77,9 @@ func TestGoldenNewPages(t *testing.T) {
 	}
 }
 
-// The pages that phase 21 translated, whole, in Arabic: right to left, and
-// with no English sentence left in a stage (the captions above each stage
-// stay English and left to right on purpose). The Spanish and English pages
-// are checked by TestCatalogsHaveEveryText and the page tests.
+// The pages that phase 21 translated, whole, in Arabic: right to left, the
+// captions above each stage with the rest. The Spanish pages are checked by
+// TestEveryPageIsTranslated, the English ones by the page tests.
 var arabicPages = []struct {
 	name   string
 	height int

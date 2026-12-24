@@ -15,7 +15,7 @@ import (
 func cardPage() tela.Node {
 	tr := trFor(i18n.UseFormatter())
 	return grid(
-		demo("Login", "A header with an action, content and a footer.", "",
+		demo(tr("card.loginDemo", "Login"), tr("card.loginNote", "A header with an action, content and a footer."), "",
 			kit.Card{
 				Class:       "w-full max-w-sm",
 				TitleLevel:  2,
@@ -31,7 +31,7 @@ func cardPage() tela.Node {
 					kit.Button{Variant: kit.Outline, Class: "w-full", Children: Text(tr("card.loginGoogle", "Login with Google"))}),
 				FooterClass: "",
 			}),
-		demo("Notifications", "A list in the content slot.", "",
+		demo(tr("card.notificationsDemo", "Notifications"), tr("card.notificationsNote", "A list in the content slot."), "",
 			kit.Card{
 				Class:       "w-full max-w-sm",
 				TitleLevel:  2,
@@ -44,7 +44,7 @@ func cardPage() tela.Node {
 				),
 				Footer: kit.Button{Variant: kit.Outline, Class: "w-full", Icon: icons.Check, Children: Text(tr("card.markRead", "Mark all as read"))},
 			}),
-		demo("Plain surface", "Only content, or only a footer: slots that are nil draw nothing.", "",
+		demo(tr("card.plainSurfaceDemo", "Plain surface"), tr("card.plainSurfaceNote", "Only content, or only a footer: slots that are nil draw nothing."), "",
 			kit.Card{Class: "w-64", Children: Div(Class("flex flex-col gap-1"),
 				Span(Class("text-sm text-muted-foreground"), Text(tr("card.revenue", "Total revenue"))),
 				Span(Class("text-3xl font-semibold tabular-nums"), Text("$45,231.89")),
@@ -64,19 +64,19 @@ func notification(text, when string) tela.Node {
 func labelPage() tela.Node {
 	tr := trFor(i18n.UseFormatter())
 	return grid(
-		demo("With a checkbox", "A Label with For names the control and toggles it when clicked.", "",
+		demo(tr("label.withACheckboxDemo", "With a checkbox"), tr("label.withACheckboxNote", "A Label with For names the control and toggles it when clicked."), "",
 			Div(Class("flex items-center gap-2"),
 				kit.Checkbox{ID: "terms"},
 				kit.Label{For: "terms", Children: Text(tr("label.terms", "Accept terms and conditions"))})),
-		demo("With an input", "", col,
+		demo(tr("label.withAnInputDemo", "With an input"), "", col,
 			Div(Class("flex w-72 flex-col gap-2"),
 				kit.Label{For: "label-email", Children: Text(tr("label.email", "Email"))},
 				kit.Input{ID: "label-email", Type: "email", Placeholder: "m@telaui.dev"})),
-		demo("Disabled", "Disabled dims the label and ignores the pointer.", "",
+		demo(tr("label.disabledDemo", "Disabled"), tr("label.disabledNote", "Disabled dims the label and ignores the pointer."), "",
 			Div(Class("flex items-center gap-2"),
 				kit.Checkbox{ID: "terms-off", Disabled: true},
 				kit.Label{For: "terms-off", Disabled: true, Children: Text(tr("label.newsletter", "Subscribe to the newsletter"))})),
-		demo("Inside a Field", "A Field wires its label to its control with no ids to write.", col,
+		demo(tr("label.insideAFieldDemo", "Inside a Field"), tr("label.insideAFieldNote", "A Field wires its label to its control with no ids to write."), col,
 			kit.Field{Label: tr("label.displayName", "Display name"), Description: tr("label.displayHint", "Shown next to your comments."), Class: "w-72",
 				Children: kit.Input{DefaultValue: "Mei Tanaka"}}),
 	)

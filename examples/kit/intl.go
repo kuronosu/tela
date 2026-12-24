@@ -69,7 +69,7 @@ func digits(tag string) tela.Node {
 
 func internationalizationPage() tela.Node {
 	f := i18n.UseFormatter() // the locale's messages and formats; rebuilds when the language changes
-	t := f.T
+	t, tr := f.T, trFor(f)
 	k := kitTextFor(f)
 	count, setCount := tela.UseState(3)
 	day, setDay := tela.UseState(aria.Date{})
@@ -109,14 +109,14 @@ func internationalizationPage() tela.Node {
 	}
 
 	return grid(
-		demo("Messages", "Arguments in {braces}, numbers formatted for the language, and nested keys written with a dot: t(\"summary.updated\").", col,
+		demo(tr("intl.messagesDemo", "Messages"), tr("intl.messagesNote", "Arguments in {braces}, numbers formatted for the language, and nested keys written with a dot: t(\"summary.updated\").", "braces", "{braces}"), col,
 			rows(
 				kv(`t("greeting", "name", "Ana")`, t("greeting", "name", "Ana")),
 				kv(`t("step", "step", 3, "total", 4)`, t("step", "step", f.Number(3), "total", f.Number(float64(steps)))),
 				kv(`t("summary.discount")`, t("summary.discount")),
 				kv(`t("summary.updated")`, t("summary.updated")),
 			)),
-		demo("Plurals", "The language's own rules choose the form: English has one and other, Arabic zero, one, two, few, many and other. Count to see them change.", col,
+		demo(tr("intl.pluralsDemo", "Plurals"), tr("intl.pluralsNote", "The language's own rules choose the form: English has one and other, Arabic zero, one, two, few, many and other. Count to see them change."), col,
 			Div(Class("flex flex-wrap items-center gap-3"),
 				kit.Button{Variant: kit.Outline, Size: kit.IconSm, Icon: icons.Minus, AriaLabel: t("remove"), Disabled: count == 0,
 					OnClick: func() { setCount.Update(func(n int) int { return max(n-1, 0) }) }},
@@ -130,9 +130,9 @@ func internationalizationPage() tela.Node {
 				kv(`plural "messages"`, t("messages", "count", count), "plural-messages"),
 				kv(`plural "items"`, t("items", "count", count), "plural-items"),
 				kv(`selectordinal "rank"`, t("rank", "n", count), "ordinal"),
-				kv("the plural category", t("category", "count", count), "category"),
+				kv(tr("intl.pluralCategory", "the plural category"), t("category", "count", count), "category"),
 			)),
-		demo("Formatting", "i18n.UseFormatter gives numbers, percentages, dates, times and lists the way the language writes them, digits included.", col,
+		demo(tr("intl.formattingDemo", "Formatting"), tr("intl.formattingNote", "i18n.UseFormatter gives numbers, percentages, dates, times and lists the way the language writes them, digits included."), col,
 			rows(
 				kv("f.Number(1234.5, MinFractionDigits(2))", f.Number(subtotal, i18n.MinFractionDigits(2))),
 				kv("f.Number(0.15, Percent())", f.Number(discount, i18n.Percent())),
@@ -140,7 +140,7 @@ func internationalizationPage() tela.Node {
 				kv("f.Time(t, Short)", f.Time(updated, i18n.Short)),
 				kv("f.List(items)", f.List([]string{t("fruit.apples"), t("fruit.pears"), t("fruit.figs")})),
 			)),
-		demo("kit follows the language", "A DatePicker writes the date, names the months and weekdays, starts the week and lays the calendar out the way the language does. What kit defaults to English comes from the catalog (kit.* keys); Arabic's short weekday names do not fit a cell, so it asks for the narrow ones.", col,
+		demo(tr("intl.kitFollowsTheLanguageDemo", "kit follows the language"), tr("intl.kitFollowsTheLanguageNote", "A DatePicker writes the date, names the months and weekdays, starts the week and lays the calendar out the way the language does. What kit defaults to English comes from the catalog (kit.* keys); Arabic's short weekday names do not fit a cell, so it asks for the narrow ones."), col,
 			kit.Field{Label: t("deliveryDate"), Description: t("deliveryHint"), Class: "max-w-xs",
 				Children: kit.DatePicker{
 					Value: &day, OnValueChange: setDay.Set, Today: today, Min: today, Class: "w-full", Props: TestID("delivery"),
@@ -150,7 +150,7 @@ func internationalizationPage() tela.Node {
 				}},
 			If(!day.IsZero(), readout(chosen)),
 		),
-		demo("Tela's own texts", "The texts Tela draws itself have an ID and an English default (tela.Labels lists them): a catalog message with that key translates it, so the title bar, the message boxes, the toasts and the role items of a menu follow the language. Tela ships no translations; an app adds the messages, as locales/*.json does here.", col,
+		demo(tr("intl.telaSOwnTextsDemo", "Tela's own texts"), tr("intl.telaSOwnTextsNote", "The texts Tela draws itself have an ID and an English default (tela.Labels lists them): a catalog message with that key translates it, so the title bar, the message boxes, the toasts and the role items of a menu follow the language. Tela ships no translations; an app adds the messages, as locales/*.json does here."), col,
 			rows(
 				kv(`f.Label("tela.toast.region")`, f.Label("tela.toast.region")),
 				kv(`f.Label("tela.toast.close")`, f.Label("tela.toast.close")),
@@ -162,7 +162,7 @@ func internationalizationPage() tela.Node {
 			Div(Class("flex flex-wrap items-center gap-3"),
 				kit.Button{Variant: kit.Outline, Icon: icons.MessageSquare, Children: Text(t("builtin.show")), OnClick: showMessage},
 				If(answerText != "", readout(answerText)))),
-		demo("Digits of a locale", "Numbers and dates use the numbering system CLDR gives the locale by region, script and language: ar-EG and ar-SA write Arabic-Indic digits, a bare ar, ar-AE and ar-MA Latin ones (CLDR 48). A -u-nu- extension in the tag wins.", col,
+		demo(tr("intl.digitsOfALocaleDemo", "Digits of a locale"), tr("intl.digitsOfALocaleNote", "Numbers and dates use the numbering system CLDR gives the locale by region, script and language: ar-EG and ar-SA write Arabic-Indic digits, a bare ar, ar-AE and ar-MA Latin ones (CLDR 48). A -u-nu- extension in the tag wins."), col,
 			rows(digits("ar"), digits("ar-EG"), digits("ar-EG-u-nu-latn"), digits("ar-AE"), digits("es"))),
 	)
 }

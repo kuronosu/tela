@@ -1,11 +1,11 @@
-- heading "Internationalization" [level=1]
-- paragraph: Messages, plurals and formats in English, Spanish and Arabic. The Language menu in the header switches the whole window, and its direction.
+- heading "Internacionalización" [level=1]
+- paragraph: Mensajes, plurales y formatos en inglés, español y árabe. El menú de idioma del encabezado cambia toda la ventana y su dirección.
 - text: i18n
-- heading "Messages" [level=3]
-- paragraph: "Arguments in {braces}, numbers formatted for the language, and nested keys written with a dot: t(\"summary.updated\")."
+- heading "Mensajes" [level=3]
+- paragraph: "Argumentos entre {braces}, números con el formato del idioma y claves anidadas escritas con un punto: t(\"summary.updated\")."
 - text: t("greeting", "name", "Ana") ¡Hola, Ana! t("step", "step", 3, "total", 4) Paso 3 de 4 t("summary.discount") Descuento t("summary.updated") Actualizado
-- heading "Plurals" [level=3]
-- paragraph: "The language's own rules choose the form: English has one and other, Arabic zero, one, two, few, many and other. Count to see them change."
+- heading "Plurales" [level=3]
+- paragraph: "Las reglas del propio idioma eligen la forma: el inglés tiene one y other; el árabe, zero, one, two, few, many y other. Cuenta para verlas cambiar."
 - button "Quitar uno"
 - text: "3"
 - button "Añadir uno"
@@ -16,21 +16,21 @@
   - radio "3" [checked]
   - radio "11"
   - radio "100"
-- text: plural "messages" 3 mensajes nuevos plural "items" 3 artículos en tu carrito selectordinal "rank" Eres el 3.º de la fila the plural category other
-- heading "Formatting" [level=3]
-- paragraph: i18n.UseFormatter gives numbers, percentages, dates, times and lists the way the language writes them, digits included.
+- text: plural "messages" 3 mensajes nuevos plural "items" 3 artículos en tu carrito selectordinal "rank" Eres el 3.º de la fila la categoría de plural other
+- heading "Formatos" [level=3]
+- paragraph: i18n.UseFormatter escribe números, porcentajes, fechas, horas y listas como lo hace el idioma, dígitos incluidos.
 - text: f.Number(1234.5, MinFractionDigits(2)) 1234,50 f.Number(0.15, Percent()) 15 % f.Date(t, Full) sábado, 14 de marzo de 2026 f.Time(t, Short) 15:30 f.List(items) manzanas, peras y higos
-- heading "kit follows the language" [level=3]
-- paragraph: A DatePicker writes the date, names the months and weekdays, starts the week and lays the calendar out the way the language does. What kit defaults to English comes from the catalog (kit.* keys); Arabic's short weekday names do not fit a cell, so it asks for the narrow ones.
+- heading "kit sigue el idioma" [level=3]
+- paragraph: Un DatePicker escribe la fecha, nombra los meses y los días, empieza la semana y dispone el calendario como lo hace el idioma. Lo que kit trae en inglés viene del catálogo (claves kit.*); los nombres cortos de los días en árabe no caben en una celda, así que pide los más cortos.
 - group:
   - text: Fecha de entrega
   - button "Fecha de entrega": Elige una fecha
   - paragraph: No entregamos los domingos.
-- heading "Tela's own texts" [level=3]
-- paragraph: "The texts Tela draws itself have an ID and an English default (tela.Labels lists them): a catalog message with that key translates it, so the title bar, the message boxes, the toasts and the role items of a menu follow the language. Tela ships no translations; an app adds the messages, as locales/*.json does here."
+- heading "Los textos de Tela" [level=3]
+- paragraph: "Los textos que dibuja Tela tienen un ID y un valor predeterminado en inglés (tela.Labels los enumera): un mensaje del catálogo con esa clave lo traduce, así que la barra de título, los cuadros de mensaje, los toasts y los elementos de rol de un menú siguen el idioma. Tela no incluye traducciones; la aplicación añade los mensajes, como hace aquí locales/*.json."
 - text: f.Label("tela.toast.region") Notificaciones f.Label("tela.toast.close") Cerrar notificación f.Label("tela.titlebar.close") Cerrar f.Label("tela.menu.copy") Copiar f.Label("tela.menu.quit", "name", "Notes") Salir de Notes f.Label("tela.messagebox.question") Pregunta
 - button "Mostrar un cuadro de mensaje"
-- heading "Digits of a locale" [level=3]
-- paragraph: "Numbers and dates use the numbering system CLDR gives the locale by region, script and language: ar-EG and ar-SA write Arabic-Indic digits, a bare ar, ar-AE and ar-MA Latin ones (CLDR 48). A -u-nu- extension in the tag wins."
+- heading "Dígitos de una configuración regional" [level=3]
+- paragraph: "Los números y las fechas usan el sistema de numeración que CLDR da a la configuración según región, escritura e idioma: ar-EG y ar-SA escriben dígitos arábigo-índicos; ar, ar-AE y ar-MA, latinos (CLDR 48). Una extensión -u-nu- en la etiqueta tiene prioridad."
 - text: ar 1,234.50 · 14‏/03‏/2026 ar-EG ١٬٢٣٤٫٥٠ · ١٤‏/٠٣‏/٢٠٢٦ ar-EG-u-nu-latn 1,234.50 · 14‏/03‏/2026 ar-AE 1,234.50 · 14‏/03‏/2026 es 1234,50 · 14 mar 2026
 - region "Notificaciones"

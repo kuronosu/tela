@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/telatest"
 )
 
@@ -48,6 +49,11 @@ var (
 )
 
 func tabFor(label string) telatest.Locator { return telatest.ByRole("tab", label) }
+
+// tabIn is the sidebar's tab of the page named page in the language of tag.
+func tabIn(tag, page string) telatest.Locator {
+	return tabFor(find(page).title(trFor(i18n.For(tag))))
+}
 
 func heading(text string) telatest.Locator { return telatest.ByRole("heading", text) }
 
@@ -109,7 +115,7 @@ func TestEveryPageInEveryLanguage(t *testing.T) {
 			}
 			t.Run(p.Name+"/"+tag, func(t *testing.T) {
 				a := mount(t, Gallery{Page: p.Name, Locale: tag})
-				a.Expect(tabFor(p.Label), telatest.Selected(true))
+				a.Expect(tabIn(tag, p.Name), telatest.Selected(true))
 			})
 		}
 	}

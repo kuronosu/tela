@@ -62,28 +62,28 @@ func gallerySeconds(s float64) string {
 
 func videoPage() tela.Node {
 	tr := useTr()
-	// The keys are as the web's players have them: not translated, as code
-	// is not; what they do is.
+	// The keys are as the web's players have them; their names are those of
+	// the keyboard of the window's language.
 	shortcut := func(keys, does string) tela.Node {
 		return Div(Class("flex items-baseline justify-between gap-6 border-b border-border py-1.5 text-sm last:border-b-0"),
-			Span(Dir("ltr"), Class("font-mono text-xs"), Text(keys)), Span(Class("text-muted-foreground"), Text(does)))
+			Span(Class("font-mono text-xs"), Text(keys)), Span(Class("text-muted-foreground"), Text(does)))
 	}
 	keys := Div(Class("flex w-full max-w-sm flex-col"),
-		shortcut("Space, K", tr("video.keyPlay", "Play and pause")),
-		shortcut("Left, Right", tr("video.keySeek", "Seek 5 seconds back or forward")),
+		shortcut(tr("video.keysPlay", "Space, K"), tr("video.keyPlay", "Play and pause")),
+		shortcut(tr("video.keysSeek", "Left, Right"), tr("video.keySeek", "Seek 5 seconds back or forward")),
 		shortcut("J, L", tr("video.keySeekMore", "Seek 10 seconds back or forward")),
-		shortcut("Up, Down", tr("video.keyVolume", "Volume")),
+		shortcut(tr("video.keysVolume", "Up, Down"), tr("video.keyVolume", "Volume")),
 		shortcut("M", tr("video.keyMute", "Mute")),
-		shortcut("F, Escape", tr("video.keyFullscreen", "Fullscreen")),
-		shortcut("Home, End", tr("video.keyEnds", "Start and end")),
+		shortcut(tr("video.keysFullscreen", "F, Escape"), tr("video.keyFullscreen", "Fullscreen")),
+		shortcut(tr("video.keysEnds", "Home, End"), tr("video.keyEnds", "Start and end")),
 		shortcut("0 - 9", tr("video.keyTenths", "Jump to that tenth of the video")))
 	return grid(
-		demo("A player", "The picture, a control bar that hides while the video plays and nobody moves, a seek bar, the time, the volume and fullscreen. The seek bar and the time follow the player without building a component on each tick; dragging the knob shows the dragged time and seeks on release.", col,
+		demo(tr("video.aPlayerDemo", "A player"), tr("video.aPlayerNote", "The picture, a control bar that hides while the video plays and nobody moves, a seek bar, the time, the volume and fullscreen. The seek bar and the time follow the player without building a component on each tick; dragging the knob shows the dragged time and seeks on release."), col,
 			GalleryVideo{Src: "assets/clip.webm", Title: tr("video.title", "Moving gradients"), Class: "w-full max-w-xl", Loop: true}),
-		demo("A narrow player", "Under 420 px the volume slider is left out and the mute button stays.", col,
+		demo(tr("video.aNarrowPlayerDemo", "A narrow player"), tr("video.aNarrowPlayerNote", "Under 420 px the volume slider is left out and the mute button stays."), col,
 			GalleryVideo{Src: "assets/clip.webm", Title: tr("video.title", "Moving gradients"), Class: "w-72"}),
-		demo("Keyboard", "As the web's players: anywhere inside the player, and a press on the picture focuses it. A press on the picture plays and pauses, and a double press goes fullscreen.", col, keys),
-		demo("A video that does not play", "The reason and a button that tries again.", col,
+		demo(tr("video.keyboardDemo", "Keyboard"), tr("video.keyboardNote", "As the web's players: anywhere inside the player, and a press on the picture focuses it. A press on the picture plays and pauses, and a double press goes fullscreen."), col, keys),
+		demo(tr("video.aVideoThatDoesNotPlayDemo", "A video that does not play"), tr("video.aVideoThatDoesNotPlayNote", "The reason and a button that tries again."), col,
 			GalleryVideo{Src: "assets/missing.webm", Title: tr("video.titleMissing", "A missing file"), Class: "w-full max-w-md"}),
 	)
 }

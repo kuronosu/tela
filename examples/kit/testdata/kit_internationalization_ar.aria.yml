@@ -1,11 +1,11 @@
-- heading "Internationalization" [level=1]
-- paragraph: Messages, plurals and formats in English, Spanish and Arabic. The Language menu in the header switches the whole window, and its direction.
+- heading "التدويل" [level=1]
+- paragraph: الرسائل وصيغ الجمع والتنسيقات بالإنجليزية والإسبانية والعربية. تبدّل قائمة اللغة في الترويسة النافذة كلها واتجاهها.
 - text: i18n
-- heading "Messages" [level=3]
-- paragraph: "Arguments in {braces}, numbers formatted for the language, and nested keys written with a dot: t(\"summary.updated\")."
+- heading "الرسائل" [level=3]
+- paragraph: "وسائط بين ⁦{braces}⁩، وأرقام منسقة حسب اللغة، ومفاتيح متداخلة تُكتب بنقطة: ⁦t(\"summary.updated\")⁩."
 - text: t("greeting", "name", "Ana") مرحبا يا Ana! t("step", "step", 3, "total", 4) الخطوة 3 من 4 t("summary.discount") الخصم t("summary.updated") آخر تحديث
-- heading "Plurals" [level=3]
-- paragraph: "The language's own rules choose the form: English has one and other, Arabic zero, one, two, few, many and other. Count to see them change."
+- heading "صيغ الجمع" [level=3]
+- paragraph: "تختار قواعد اللغة نفسها الصيغة: للإنجليزية ⁦one⁩ و⁦other⁩، وللعربية ⁦zero⁩ و⁦one⁩ و⁦two⁩ و⁦few⁩ و⁦many⁩ و⁦other⁩. غيّر العدد لترى تغيّرها."
 - button "إزالة واحد"
 - text: "3"
 - button "إضافة واحد"
@@ -16,21 +16,21 @@
   - radio "3" [checked]
   - radio "11"
   - radio "100"
-- text: plural "messages" 3 رسائل جديدة plural "items" 3 عناصر في سلتك selectordinal "rank" ترتيبك 3 في الطابور the plural category few
-- heading "Formatting" [level=3]
-- paragraph: i18n.UseFormatter gives numbers, percentages, dates, times and lists the way the language writes them, digits included.
+- text: plural "messages" 3 رسائل جديدة plural "items" 3 عناصر في سلتك selectordinal "rank" ترتيبك 3 في الطابور فئة الجمع few
+- heading "التنسيق" [level=3]
+- paragraph: يقدّم ⁦i18n.UseFormatter⁩ الأرقام والنسب والتواريخ والأوقات والقوائم كما تكتبها اللغة، بأرقامها أيضًا.
 - text: f.Number(1234.5, MinFractionDigits(2)) 1,234.50 f.Number(0.15, Percent()) 15‎%‎ f.Date(t, Full) السبت، 14 مارس 2026 f.Time(t, Short) 3:30 م f.List(items) تفاح وكمثرى وتين
-- heading "kit follows the language" [level=3]
-- paragraph: A DatePicker writes the date, names the months and weekdays, starts the week and lays the calendar out the way the language does. What kit defaults to English comes from the catalog (kit.* keys); Arabic's short weekday names do not fit a cell, so it asks for the narrow ones.
+- heading "⁦kit⁩ يتبع اللغة" [level=3]
+- paragraph: يكتب ⁦DatePicker⁩ التاريخ ويسمّي الأشهر والأيام ويبدأ الأسبوع ويرتب التقويم كما تفعل اللغة. وما يأتي به ⁦kit⁩ بالإنجليزية يأخذه من القاموس (مفاتيح ⁦kit.*⁩)؛ أسماء الأيام القصيرة في العربية لا تسعها الخلية، لذا يطلب الأقصر.
 - group:
   - text: تاريخ التوصيل
   - button "تاريخ التوصيل": اختر تاريخًا
   - paragraph: لا نوصل أيام الأحد.
-- heading "Tela's own texts" [level=3]
-- paragraph: "The texts Tela draws itself have an ID and an English default (tela.Labels lists them): a catalog message with that key translates it, so the title bar, the message boxes, the toasts and the role items of a menu follow the language. Tela ships no translations; an app adds the messages, as locales/*.json does here."
+- heading "نصوص Tela الخاصة" [level=3]
+- paragraph: "للنصوص التي ترسمها Tela بنفسها معرّف وقيمة افتراضية بالإنجليزية (تسردها ⁦tela.Labels⁩): وتترجمها رسالة في القاموس بالمفتاح نفسه، فيتبع اللغةَ شريطُ العنوان ومربعات الرسائل والإشعارات المنبثقة وعناصر الأدوار في القوائم. لا تأتي Tela بترجمات؛ بل يضيف التطبيق الرسائل، كما تفعل ⁦locales/*.json⁩ هنا."
 - text: f.Label("tela.toast.region") الإشعارات f.Label("tela.toast.close") إغلاق الإشعار f.Label("tela.titlebar.close") إغلاق f.Label("tela.menu.copy") نسخ f.Label("tela.menu.quit", "name", "Notes") إنهاء Notes f.Label("tela.messagebox.question") سؤال
 - button "إظهار مربع رسالة"
-- heading "Digits of a locale" [level=3]
-- paragraph: "Numbers and dates use the numbering system CLDR gives the locale by region, script and language: ar-EG and ar-SA write Arabic-Indic digits, a bare ar, ar-AE and ar-MA Latin ones (CLDR 48). A -u-nu- extension in the tag wins."
+- heading "أرقام اللغة والمنطقة" [level=3]
+- paragraph: "تستخدم الأرقام والتواريخ نظام الترقيم الذي يحدده CLDR للغة حسب المنطقة والكتابة واللغة: تكتب ⁦ar-EG⁩ و⁦ar-SA⁩ الأرقام العربية الهندية، وتكتب ⁦ar⁩ و⁦ar-AE⁩ و⁦ar-MA⁩ الأرقام اللاتينية (⁦CLDR 48⁩). وللامتداد ⁦-u-nu-⁩ في الوسم الأولوية."
 - text: ar 1,234.50 · 14‏/03‏/2026 ar-EG ١٬٢٣٤٫٥٠ · ١٤‏/٠٣‏/٢٠٢٦ ar-EG-u-nu-latn 1,234.50 · 14‏/03‏/2026 ar-AE 1,234.50 · 14‏/03‏/2026 es 1234,50 · 14 mar 2026
 - region "الإشعارات"

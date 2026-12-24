@@ -56,6 +56,21 @@ func (demoCard) Build() tela.Node {
 	if !win.State().Transparent {
 		margin += " bg-background"
 	}
+	menus := []kit.MenubarMenu[string]{
+		{Key: "file", Label: tr("menubar.file", "File"), Items: []kit.MenuItem[string]{
+			{Key: "new", Label: tr("menubar.newTab", "New Tab"), Shortcut: "Cmd+T"},
+			{Key: "print", Label: tr("menubar.print", "Print..."), Shortcut: "Cmd+P"},
+			{Kind: kit.MenuSeparator},
+			{Key: "close", Label: tr("playground.close", "Close window"), Shortcut: "Cmd+W"},
+		}},
+		{Key: "view", Label: tr("menubar.view", "View"), Items: []kit.MenuItem[string]{
+			{Kind: kit.MenuCheckbox, Key: "size", Label: tr("playground.showSize", "Show the size"), Checked: &showSize, OnCheckedChange: setShowSize.Set},
+			{Key: "reload", Label: tr("menubar.reload", "Reload"), Shortcut: "Cmd+R"},
+		}},
+		{Key: "help", Label: tr("playground.help", "Help"), Items: []kit.MenuItem[string]{
+			{Key: "about", Label: tr("playground.about", "About")},
+		}},
+	}
 	return Shell{Class: margin, Children: Div(Ref(card), WindowResize(),
 		Class("flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground shadow-2xl"),
 		kit.TitleBar{
@@ -74,28 +89,14 @@ func (demoCard) Build() tela.Node {
 					}
 					setLast.Set(menu + " > " + item)
 				},
-				Menus: []kit.MenubarMenu[string]{
-					{Key: "file", Label: tr("menubar.file", "File"), Items: []kit.MenuItem[string]{
-						{Key: "new", Label: tr("menubar.newTab", "New Tab"), Shortcut: "Cmd+T"},
-						{Key: "print", Label: tr("menubar.print", "Print..."), Shortcut: "Cmd+P"},
-						{Kind: kit.MenuSeparator},
-						{Key: "close", Label: tr("playground.close", "Close window"), Shortcut: "Cmd+W"},
-					}},
-					{Key: "view", Label: tr("menubar.view", "View"), Items: []kit.MenuItem[string]{
-						{Kind: kit.MenuCheckbox, Key: "size", Label: tr("playground.showSize", "Show the size"), Checked: &showSize, OnCheckedChange: setShowSize.Set},
-						{Key: "reload", Label: tr("menubar.reload", "Reload"), Shortcut: "Cmd+R"},
-					}},
-					{Key: "help", Label: tr("playground.help", "Help"), Items: []kit.MenuItem[string]{
-						{Key: "about", Label: tr("playground.about", "About")},
-					}},
-				},
+				Menus: menus,
 			}),
 		Div(Class("flex min-h-0 flex-1 flex-col justify-center gap-3 p-6 text-sm"),
 			P(Text(tr("playground.keys", "Press F10 or Alt: the menu bar takes the focus. F10 or Escape gives it back."))),
 			P(Class("text-muted-foreground"), Text(tr("playground.edges", "Drag the title bar to move the window, and its edges or corners to resize it."))),
 			If(showSize, P(Class("font-medium tabular-nums"), TestID("playground-size"),
 				Text(tr("playground.size", "Size: {width} × {height}", "width", f.Number(float64(size.Width)), "height", f.Number(float64(size.Height)))))),
-			chose(tr, last, tr("playground.pick", "Choose something from the menus.")),
+			chose(tr, barName(f, menus, last), tr("playground.pick", "Choose something from the menus.")),
 		),
 	)}
 }

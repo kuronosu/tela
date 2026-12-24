@@ -147,17 +147,20 @@ func (g window) Build() tela.Node {
 	lang, setLang := tela.UseState(cmp.Or(g.Locale, "en"))
 	dark := tela.UseColorScheme() == tela.Dark
 
+	// The window is above the Provider of its language, so it asks for it
+	// by name.
+	tr := trFor(i18n.For(lang))
 	all := sidebar()
 	tabs := make([]kit.Tab[string], len(all))
 	for i, p := range all {
-		tabs[i] = kit.Tab[string]{Value: p.Name, Label: p.Label, Content: router.Outlet()}
+		tabs[i] = kit.Tab[string]{Value: p.Name, Label: p.title(tr), Content: router.Outlet()}
 	}
 
 	title := "Tela kit"
 	if page.Name != home {
-		title = page.Label + " · " + title
+		title = page.title(tr) + " · " + title
 	}
-	return i18n.Provider(lang, web.Head{Title: title, Description: page.Summary}, kit.StyleProvider{
+	return i18n.Provider(lang, web.Head{Title: title, Description: page.summary(tr)}, kit.StyleProvider{
 		Style: styles[styleName],
 		Children: kit.Toaster{CloseButton: true, Children: Shell{Class: "flex h-screen flex-col overflow-hidden bg-background text-foreground", Children: Fragment(
 			Header{Page: page.Name, SetPage: open, Style: styleName, SetStyle: setStyle.Set, Dark: dark, Lang: lang, SetLang: setLang.Set},
@@ -166,7 +169,7 @@ func (g window) Build() tela.Node {
 				Value:         &page.Name,
 				OnValueChange: open,
 				Orientation:   kit.Vertical,
-				AriaLabel:     "Pages",
+				AriaLabel:     tr("header.pages", "Pages"),
 				Class:         "min-h-0 flex-1 gap-0",
 				ListClass: "max-md:hidden h-full w-56 shrink-0 items-stretch justify-start gap-0.5 overflow-y-auto rounded-none border-e border-border " +
 					"bg-transparent p-3",
@@ -178,8 +181,9 @@ func (g window) Build() tela.Node {
 }
 
 // Header is the top bar: the name, the Style picker, the dark switch and the
-// Language menu, and on a narrow window the menu of the pages, in two rows. Its own words stay English; the menu names each language in
-// itself.
+// Language menu, and on a narrow window the menu of the pages, in two rows.
+// Its words are in the language of the window; the menu names each language
+// in itself.
 type Header struct {
 	Page     string
 	SetPage  func(string)
@@ -191,22 +195,23 @@ type Header struct {
 }
 
 func (h Header) Build() tela.Node {
+	tr := useTr()
 	return Div(Role("banner"), Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-4 max-md:h-auto max-md:flex-wrap max-md:justify-between max-md:py-2"),
 		Div(Class("flex items-center gap-2.5 pr-2 max-md:pr-0"),
 			ic(mark, "size-8"),
 			Span(Class("text-sm font-semibold tracking-tight max-md:hidden"), Text("Tela kit")),
-			kit.Badge{Variant: kit.Secondary, Class: "max-md:hidden", Children: Span(Dir("ltr"), Textf("%d components", len(pages)))},
+			kit.Badge{Variant: kit.Secondary, Class: "max-md:hidden", Children: Text(tr("header.count", "{n} components", "n", len(pages)))},
 		),
-		Div(Class("min-w-40 flex-1 md:hidden"), pageSelect(h.Page, h.SetPage)),
+		Div(Class("min-w-40 flex-1 md:hidden"), pageSelect(tr, h.Page, h.SetPage)),
 		Div(Class("flex-1 max-md:hidden")),
 		Div(Class("flex items-center gap-2 max-md:order-last"),
-			Span(Class("text-sm text-muted-foreground max-md:hidden"), Text("Style")),
+			Span(Class("text-sm text-muted-foreground max-md:hidden"), Text(tr("header.style", "Style"))),
 			kit.ToggleGroup[string]{
-				AriaLabel: "Style", Variant: kit.Outline, Size: kit.Sm, DisallowEmptySelection: true,
+				AriaLabel: tr("header.style", "Style"), Variant: kit.Outline, Size: kit.Sm, DisallowEmptySelection: true,
 				Value: &h.Style, OnValueChange: h.SetStyle,
 				Items: []kit.ToggleGroupItem[string]{
-					{Value: "default", Label: "Default"},
-					{Value: "rounded", Label: "Rounded"},
+					{Value: "default", Label: tr("header.default", "Default")},
+					{Value: "rounded", Label: tr("header.rounded", "Rounded")},
 				},
 			},
 		),
@@ -214,7 +219,7 @@ func (h Header) Build() tela.Node {
 		Div(Class("flex items-center gap-2"),
 			ic(icons.Sun, "size-4 text-muted-foreground"),
 			kit.Switch{
-				ID: "gallery-dark", AriaLabel: "Dark mode", Checked: &h.Dark,
+				ID: "gallery-dark", AriaLabel: tr("header.darkMode", "Dark mode"), Checked: &h.Dark,
 				OnCheckedChange: func(on bool) {
 					if on {
 						tela.SetColorScheme(tela.Dark)
@@ -234,15 +239,15 @@ func (h Header) Build() tela.Node {
 }
 
 // pageSelect is the sidebar of a narrow window: a menu of the pages.
-func pageSelect(current string, set func(string)) tela.Component {
+func pageSelect(tr trFunc, current string, set func(string)) tela.Component {
 	all := sidebar()
 	items := make([]kit.SelectItem[string], len(all))
 	for i, p := range all {
-		items[i] = kit.SelectItem[string]{Value: p.Name, Label: p.Label}
+		items[i] = kit.SelectItem[string]{Value: p.Name, Label: p.title(tr)}
 	}
 	return kit.Select[string]{
 		Items: items, Value: &current, OnValueChange: set,
-		AriaLabel: "Pages", Class: "w-full", Props: TestID("page"),
+		AriaLabel: tr("header.pages", "Pages"), Class: "w-full", Props: TestID("page"),
 	}
 }
 
@@ -260,19 +265,22 @@ func languageSelect(current string, set func(string)) tela.Component {
 	}
 }
 
-// PageView is the page of a component: its name, what it is, and the demos.
+// PageView is the page of a component: its name, what it is, and the demos,
+// in the language of the window. Its code badge is Go, so it reads left to
+// right in every language.
 type PageView struct{ Name string }
 
 func (v PageView) Build() tela.Node {
+	tr := useTr()
 	p := find(v.Name)
 	if p.Bare {
 		return Div(Key(p.Name), Class("mx-auto flex w-full max-w-6xl flex-col px-8 py-8 max-md:px-4 max-md:py-6"), p.Body)
 	}
 	return Div(Key(p.Name), Class("mx-auto flex w-full max-w-6xl flex-col gap-8 px-8 py-8 max-md:px-4 max-md:py-6"),
-		Div(Dir("ltr"), Class("flex flex-col gap-2"),
-			H1(Class("text-3xl font-bold tracking-tight"), Text(p.Label)),
-			P(Class("max-w-2xl text-base text-muted-foreground"), Text(p.Summary)),
-			Div(Class("flex"), kit.Badge{Variant: kit.Outline, Class: "font-mono", Children: Text(p.Code)}),
+		Div(Class("flex flex-col gap-2"),
+			H1(Class("text-3xl font-bold tracking-tight"), Text(p.title(tr))),
+			P(Class("max-w-2xl text-base text-muted-foreground"), Text(p.summary(tr))),
+			Div(Class("flex"), kit.Badge{Variant: kit.Outline, Class: "font-mono", Children: Span(Dir("ltr"), Text(p.Code))}),
 		),
 		p.Body,
 	)
