@@ -69,7 +69,8 @@
 // (macOS's, or every framed window's on Windows), and a [Role] marks a
 // [MenuItem] as a standard one (Copy, the Edit menu) that the OS or this
 // package performs. [MoveToTrash] moves a file where the user
-// can restore it, never deleting it, also from a goroutine.
+// can restore it, never deleting it, also from a goroutine. [Share] shows the
+// share sheet, where there is one (browsers).
 //
 // # Location
 //

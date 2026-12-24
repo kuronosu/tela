@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -81,17 +82,19 @@ WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => 
 	return map[string][]byte{"app.wasm": wasm, "wasm_exec.js": support, "inter.ttf": inter}, []byte(index)
 }
 
+// pageTests are the tests of the files *_js_test.go, which run in a page.
+var pageTests = []string{"TestConformance", "TestReleases", "TestSlowFrames", "TestMediaSession", "TestShare"}
+
 func TestLiveConformance(t *testing.T) {
 	live(t)
-	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=TestConformance|TestReleases|TestSlowFrames|TestMediaSession"]`)
+	files, index := sitePage(t, buildWasm(t, "test", "-c", "."), "", "", `["test", "-test.v", "-test.run=`+strings.Join(pageTests, "$|")+`$"]`)
 	p := chromium.Launch(t, chromium.Options{})
 	p.Open(chromium.Serve(t, files, index))
 	p.Wait("window.exitCode !== undefined", 90*time.Second)
 	out := strings.Join(p.Console(), "\n")
 	var code int
 	p.Eval("window.exitCode", &code)
-	if code != 0 || !strings.Contains(out, "--- PASS: TestConformance") || !strings.Contains(out, "--- PASS: TestReleases") ||
-		!strings.Contains(out, "--- PASS: TestSlowFrames") || !strings.Contains(out, "--- PASS: TestMediaSession") {
+	if code != 0 || slices.ContainsFunc(pageTests, func(name string) bool { return !strings.Contains(out, "--- PASS: "+name+" ") }) {
 		t.Errorf("exit code %d\n%s\n%q", code, out, p.Errors())
 	}
 	t.Log(out)

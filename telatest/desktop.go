@@ -92,6 +92,8 @@ const (
 	// Location: desktop.CurrentLocation and UseLocation, as on Windows and
 	// macOS, and on Linux without the portal.
 	Location
+	// Sharing: desktop.Share, as on every desktop and in Firefox.
+	Sharing
 )
 
 // Unsupported makes the headless desktop lack the given services from now
@@ -156,8 +158,10 @@ func headlessServices(services []DesktopService) ([]headless.Service, error) {
 			hs = append(hs, headless.ServiceMediaSession)
 		case Location:
 			hs = append(hs, headless.ServiceLocation)
+		case Sharing:
+			hs = append(hs, headless.ServiceShare)
 		default:
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions or Location", s)
+			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions, Location or Sharing", s)
 		}
 	}
 	return hs, nil

@@ -497,6 +497,31 @@ earlier run's callbacks are not called. While
 the app runs, a click on an old toast reaches the running process and starts
 nothing.
 
+## Sharing
+
+`desktop.Share` shows the system's share sheet, where the user sends a link, a text
+or files to a person or to another program:
+
+```go
+func share() {
+	err := desktop.Share(desktop.ShareData{Title: "Trip to Lisbon", URL: link}, func(shared bool, err error) {
+		if err != nil {
+			toast.Error("Could not share it", kit.ToastDescription(err.Error()))
+		}
+	})
+	if errors.Is(err, desktop.ErrUnsupported) {
+		desktop.WriteClipboardText(link)
+		toast.Show("Link copied")
+	}
+}
+```
+
+Call it in the handler of a click or a key: a browser refuses it elsewhere. When the
+user cancels, `shared` is false and `err` is nil. `Files` are paths; a browser takes
+text, pictures, sounds, videos and PDF. Only browsers have it for now, and not all:
+those of phones, and Safari, Chrome and Edge on Windows and macOS. Desktop programs,
+Firefox and the browsers of Linux answer `ErrUnsupported`, so keep the fallback.
+
 ## The tray
 
 `desktop.Tray` is a component: the icon is in the tray while it is mounted,
@@ -644,6 +669,7 @@ AppIndicator extension. The calls then return an error wrapping
 | Notifications | A message in the window |
 | Tray | Do not hide the window on close, so the app can still be reached |
 | Global shortcuts | Offer the same action inside the app; `OnStatus` gets `ShortcutFailed` |
+| Share sheet | Copy the link |
 | Secrets | Turn the feature off, with a reason the user can read |
 | Native menus | Nothing to do: kit draws its own (`kit.NativeOn` falls back by itself) |
 | `tela.OpenURL`, `tela.OpenPath` | Show the URL or path to copy |

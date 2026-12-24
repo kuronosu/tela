@@ -1,6 +1,9 @@
 package telatest
 
-import "github.com/kuronosu/tela/internal/platform/headless"
+import (
+	"github.com/kuronosu/tela/desktop"
+	"github.com/kuronosu/tela/internal/platform/headless"
+)
 
 // What a browser and a phone have beside a desktop's services, in tests
 // (ADR-370).
@@ -22,4 +25,37 @@ func (a *App) UnsavedChanges() bool {
 		}
 	}
 	return false
+}
+
+// ShareSheets returns what the share sheets open now have (desktop.Share),
+// oldest first, after settling the app.
+func (a *App) ShareSheets() []desktop.ShareData {
+	a.tb.Helper()
+	a.settleAfter()
+	var out []desktop.ShareData
+	for _, d := range a.backend.OpenDialogs() {
+		if d.Kind == headless.DialogShare {
+			out = append(out, desktop.ShareData{Title: d.Share.Title, Text: d.Share.Text, URL: d.Share.URL, Files: d.Share.Files})
+		}
+	}
+	return out
+}
+
+// AnswerShare answers the oldest open share sheet as the user would: shared, or
+// canceled. The app's callback runs and the app settles. It fails the test when
+// no sheet is open. (A system without one is App.Unsupported(telatest.Sharing).)
+//
+//	app.Click(telatest.ByRole("button", "Share"))
+//	app.AnswerShare(true)
+func (a *App) AnswerShare(shared bool) {
+	a.tb.Helper()
+	a.settleAfter()
+	for _, d := range a.backend.OpenDialogs() {
+		if d.Kind == headless.DialogShare {
+			a.backend.AnswerDialog(d.ID, headless.DialogResponse{Shared: shared})
+			a.settleAfter()
+			return
+		}
+	}
+	a.fatalf("AnswerShare: no share sheet is open (the app's desktop.Share was not called, or was answered already)")
 }

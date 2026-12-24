@@ -1,9 +1,14 @@
 package telatest_test
 
 import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/desktop"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/telatest"
 )
@@ -48,4 +53,45 @@ func TestUnsavedChanges(t *testing.T) {
 	if asked != 0 {
 		t.Errorf("the close request handler ran %d times", asked)
 	}
+}
+
+// shareApp shares a link, and copies it where nothing shares.
+func shareApp(files ...string) func() tela.Node {
+	return func() tela.Node {
+		status, setStatus := tela.UseState("")
+		share := func() {
+			err := desktop.Share(desktop.ShareData{Title: "Trip", URL: "https://example.com/trip", Files: files}, func(shared bool, err error) {
+				setStatus.Set(fmt.Sprint("shared ", shared, " ", err))
+			})
+			switch {
+			case errors.Is(err, desktop.ErrUnsupported):
+				setStatus.Set("copied")
+			case err != nil:
+				setStatus.Set("failed")
+			}
+		}
+		return Div(Button(OnClick(share), Text("Share")), P(Text(status)))
+	}
+}
+
+func TestShare(t *testing.T) {
+	app := telatest.Mount(t, tela.C(shareApp("notes/trip.txt")))
+	share := func() { app.Click(telatest.ByRole("button", "Share")) }
+	share()
+	got := app.ShareSheets()
+	abs, _ := filepath.Abs("notes/trip.txt")
+	if want := []desktop.ShareData{{Title: "Trip", URL: "https://example.com/trip", Files: []string{abs}}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("shares %+v, want %+v", got, want)
+	}
+	if n := len(app.FileDialogs()); n != 0 {
+		t.Errorf("%d file dialogs", n)
+	}
+	app.AnswerShare(true)
+	app.ExpectText("shared true <nil>")
+	share()
+	app.AnswerShare(false)
+	app.ExpectText("shared false <nil>")
+	app.Unsupported(telatest.Sharing)
+	share()
+	app.ExpectText("copied")
 }

@@ -33,6 +33,7 @@ const (
 	ServicePrint                          // Print (contract v19)
 	ServiceMediaSession                   // SetMediaSession (contract v20)
 	ServiceLocation                       // FollowLocation (platform.Locator)
+	ServiceShare                          // Share (platform.ShareDesktop, contract v22)
 	serviceCount
 )
 
@@ -46,9 +47,10 @@ const (
 	DialogMessageBox
 	DialogPopupMenu // Window.PopupMenu
 	DialogPrint     // Desktop.Print (contract v19, print.go)
+	DialogShare     // platform.ShareDesktop's Share (contract v22, share.go)
 )
 
-var dialogKindNames = [...]string{"OpenFiles", "SaveFile", "PickFolder", "MessageBox", "PopupMenu", "Print"}
+var dialogKindNames = [...]string{"OpenFiles", "SaveFile", "PickFolder", "MessageBox", "PopupMenu", "Print", "Share"}
 
 func (k DialogKind) String() string {
 	if int(k) < len(dialogKindNames) {
@@ -64,13 +66,14 @@ type Dialog struct {
 	ID   int
 	Kind DialogKind
 	// File holds the options of the file dialogs, Message those of a
-	// message box, Popup those of a popup menu, Print the job of a print
-	// dialog (its PDF a copy; Render is the app's, which a test may call
-	// as a rasterizing backend would).
+	// message box, Popup those of a popup menu, Share what a share sheet
+	// has, Print the job of a print dialog (its PDF a copy; Render is the
+	// app's, which a test may call as a rasterizing backend would).
 	File    platform.FileDialogOptions
 	Message platform.MessageBoxOptions
 	Popup   Popup
 	Print   platform.PrintJob
+	Share   platform.Share
 }
 
 // Popup is a popup menu the app asked for (Window.PopupMenu).
@@ -96,6 +99,8 @@ type DialogResponse struct {
 	// Print is the outcome of a print dialog: Printed with the setup the
 	// user chose, or the zero value when the user canceled.
 	Print platform.PrintResult
+	// Shared: the user shared what a share sheet has, and did not cancel.
+	Shared bool
 	// Err, if set, is reported instead (a failed dialog).
 	Err error
 }
@@ -257,6 +262,9 @@ func checkResponse(d Dialog, r DialogResponse) {
 	}
 	if r.Print != (platform.PrintResult{}) {
 		panic(fmt.Sprintf("headless: dialog %d (%v) answered with a print result", d.ID, d.Kind))
+	}
+	if r.Shared && d.Kind != DialogShare {
+		panic(fmt.Sprintf("headless: dialog %d (%v) answered as shared", d.ID, d.Kind))
 	}
 	if d.Kind == DialogPopupMenu {
 		if len(r.Paths) > 0 {

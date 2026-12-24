@@ -1,0 +1,97 @@
+package web
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/kuronosu/tela/internal/platform"
+)
+
+// The tests of the services that the headless browser has not, or keeps to
+// itself, with fakes of its objects. They run in a page, as TestConformance
+// does.
+
+// fakePage makes a backend, and what evaluates JavaScript to a string.
+func fakePage(t *testing.T, script string) (b *Backend, is func(js, want string)) {
+	t.Helper()
+	made, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = made.(*Backend)
+	global.Call("eval", `
+		window.said = js => String(eval(js))
+		window.fake = (o, name, value) => Object.defineProperty(o, name, { value, configurable: true, writable: true });`+script)
+	return b, func(js, want string) {
+		t.Helper()
+		if got := global.Call("said", js).String(); got != want {
+			t.Errorf("%s is %s, not %s", js, got, want)
+		}
+	}
+}
+
+// turn lets the browser settle its promises, and delivers what came of them.
+func turn(b *Backend) {
+	time.Sleep(20 * time.Millisecond)
+	b.loop.Deliver(&heardEvents{})
+}
+
+func TestShare(t *testing.T) {
+	b, is := fakePage(t, `
+		window.shares = []; window.refuse = null; window.can = true
+		fake(navigator, "userActivation", { isActive: false })
+		fake(navigator, "canShare", () => can)
+		fake(navigator, "share", async data => { shares.push(data); if (refuse) throw new DOMException("no", refuse) })
+		window.oldFS = { open: fs.open, close: fs.close, fstat: fs.fstat, read: fs.read }
+		Object.assign(fs, {
+			open: (p, f, m, cb) => cb(null, 7), close: (fd, cb) => cb(null),
+			fstat: (fd, cb) => cb(null, { dev: 0, ino: 1, mode: 0o100600, nlink: 1, uid: 0, gid: 0, rdev: 0, size: 2, blksize: 512, blocks: 1, atimeMs: 0, mtimeMs: 0, ctimeMs: 0, isDirectory: () => false }),
+			read: (fd, buf, off, len, pos, cb) => { const n = window.eof ? 0 : 2; window.eof = true; if (n) buf.set([72, 105], off); cb(null, n) } })`)
+	defer b.end()
+	defer global.Call("eval", `for (const k of ["share", "canShare", "userActivation"]) delete navigator[k]; Object.assign(fs, oldFS)`)
+	d := &b.services
+	var got []string
+	share := func(s platform.Share) error {
+		got = nil
+		err := d.Share(s, func(shared bool, err error) {
+			switch {
+			case err != nil:
+				got = append(got, "failed")
+			case shared:
+				got = append(got, "shared")
+			default:
+				got = append(got, "canceled")
+			}
+		})
+		turn(b)
+		return err
+	}
+	link := platform.Share{Title: "Trip", URL: "https://example.com/trip"}
+	if err := share(link); err == nil || errors.Is(err, platform.ErrUnsupported) || got != nil {
+		t.Errorf("without a click: %v %q", err, got)
+	}
+	global.Get("navigator").Get("userActivation").Set("isActive", true)
+	for _, c := range []struct{ refuse, want string }{{"", "shared"}, {"AbortError", "canceled"}, {"NotAllowedError", "failed"}} {
+		global.Set("refuse", c.refuse)
+		if err := share(link); err != nil || len(got) != 1 || got[0] != c.want {
+			t.Errorf("%q: %v %q, want %q once", c.refuse, err, got, c.want)
+		}
+	}
+	is(`JSON.stringify(shares[0])`, `{"title":"Trip","url":"https://example.com/trip"}`)
+	if err := share(platform.Share{Files: []string{"/home/web/photo.JPG"}}); err != nil {
+		t.Error(err)
+	}
+	is(`(f => [f.name, f.type, f.size])(shares.at(-1).files[0])`, "photo.JPG,image/jpeg,2")
+	if err := share(platform.Share{}); err == nil {
+		t.Error("shares nothing")
+	}
+	global.Set("can", false)
+	if err := share(link); !errors.Is(err, platform.ErrUnsupported) || got != nil {
+		t.Errorf("what the browser does not share: %v %q", err, got)
+	}
+	global.Get("navigator").Set("share", undef)
+	if err := share(link); !errors.Is(err, platform.ErrUnsupported) {
+		t.Errorf("without navigator.share: %v", err)
+	}
+}
