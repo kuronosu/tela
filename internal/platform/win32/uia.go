@@ -75,6 +75,7 @@ const (
 	uiaTextPatternID           = 10014
 	uiaTogglePatternID         = 10015
 	uiaScrollItemPatternID     = 10017
+	uiaTextPattern2ID          = 10024
 
 	uiaRuntimeIDPropertyID               = 30000
 	uiaBoundingRectanglePropertyID       = 30001
@@ -476,9 +477,9 @@ func uiaHasScroll(n *platform.AccessNode) bool {
 	return n.Has(platform.AccessScrollable) && n.Actions.Has(platform.AccessActionScrollBy)
 }
 
-// uiaSupports reports whether n supports the control pattern with UIA ID
-// pattern.
-func uiaSupports(n *platform.AccessNode, pattern int32) bool {
+// supports reports whether node n of s supports the control pattern with
+// UIA ID pattern.
+func (s *uiaSnapshot) supports(n *platform.AccessNode, pattern int32) bool {
 	switch pattern {
 	case uiaInvokePatternID:
 		return uiaHasInvoke(n)
@@ -499,7 +500,9 @@ func uiaSupports(n *platform.AccessNode, pattern int32) bool {
 	case uiaScrollPatternID:
 		return uiaHasScroll(n)
 	case uiaTextPatternID:
-		return uiaHasText(n)
+		return uiaHasText(n) || uiaIsDocument(n)
+	case uiaTextPattern2ID: // it adds the caret
+		return uiaIsTextField(n) && n.HasSelection
 	}
 	return false
 }
@@ -1275,11 +1278,61 @@ func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent)
 	}
 	// Menus that went away.
 	for _, id := range cur.lostSince(old) {
-		if n, _ := old.tree.Node(id); n != nil && n.Role == "menu" {
+		switch n, _ := old.tree.Node(id); {
+		case n == nil:
+		case n.Role == "menu":
 			out = append(out, uiaEvent{kind: uiaEventAutomation, node: id, id: uiaMenuClosedEventID})
 		}
 	}
-	return out
+	return uiaTextEvents(old, cur, u, out)
+}
+
+// uiaTextEvents appends the events of the text that is not a node's own: of
+// the documents whose text changed, and of the static text selected
+// (AccessUpdate.Selection), raised on the texts where the selection starts
+// and ends, before or now, and on the documents around them. A text between
+// them, selected whole, raises none: a drag over a long page would raise
+// one for each.
+func uiaTextEvents(old, cur *uiaSnapshot, u *platform.AccessUpdate, out []uiaEvent) []uiaEvent {
+	var raised []uiaEvent
+	raise := func(node platform.AccessID, id int32) {
+		e := uiaEvent{kind: uiaEventAutomation, node: node, id: id}
+		if !slices.Contains(raised, e) {
+			raised = append(raised, e)
+		}
+	}
+	documents := func(node platform.AccessID, id int32) {
+		for p := node; p != 0; p, _ = cur.tree.Parent(p) {
+			if n, ok := cur.node(p); ok && uiaIsDocument(n) && old.exposed(p) {
+				raise(p, id)
+			}
+		}
+	}
+	for i := range u.Nodes {
+		id := u.Nodes[i].ID
+		n, ok := cur.tree.Node(id)
+		o, was := old.tree.Node(id)
+		if ok && was && ((uiaHasText(o) || uiaHasText(n)) && uiaText(o) != uiaText(n) || !slices.Equal(o.Children, n.Children)) {
+			documents(id, uiaTextChangedEventID)
+		}
+	}
+	if a, b := old.tree.Selection(), cur.tree.Selection(); a != b {
+		for _, p := range [...]platform.AccessTextPosition{b.Focus, b.Anchor, a.Focus, a.Anchor} {
+			if p.Node == 0 {
+				continue
+			}
+			from, to, sel := cur.tree.SelectedRange(p.Node)
+			from0, to0, sel0 := old.tree.SelectedRange(p.Node)
+			if from == from0 && to == to0 && sel == sel0 {
+				continue
+			}
+			if cur.exposed(p.Node) {
+				raise(p.Node, uiaTextSelectionChangedEventID)
+			}
+			documents(p.Node, uiaTextSelectionChangedEventID)
+		}
+	}
+	return append(out, raised...)
 }
 
 // uiaNodeChanges appends the property and pattern events of a node that

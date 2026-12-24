@@ -64,6 +64,7 @@ func TestUIARoleMapping(t *testing.T) {
 }
 
 func TestUIAPatterns(t *testing.T) {
+	s := newUIASnapshot(nil)
 	click := platform.AccessActionsOf(platform.AccessActionDefault, platform.AccessActionFocus)
 	for _, c := range []struct {
 		name string
@@ -91,7 +92,7 @@ func TestUIAPatterns(t *testing.T) {
 		var got []int32
 		for _, p := range []int32{uiaInvokePatternID, uiaSelectionPatternID, uiaValuePatternID, uiaRangeValuePatternID,
 			uiaScrollPatternID, uiaExpandCollapsePatternID, uiaSelectionItemPatternID, uiaTextPatternID, uiaTogglePatternID, uiaScrollItemPatternID} {
-			if uiaSupports(&c.n, p) {
+			if s.supports(&c.n, p) {
 				got = append(got, p)
 			}
 		}
@@ -102,7 +103,7 @@ func TestUIAPatterns(t *testing.T) {
 		}
 	}
 	text := platform.AccessNode{Kind: platform.AccessText, Text: "Hi"}
-	if !uiaSupports(&text, uiaTextPatternID) || uiaSupports(&text, uiaValuePatternID) {
+	if !s.supports(&text, uiaTextPatternID) || s.supports(&text, uiaValuePatternID) {
 		t.Error("a text node has the Text pattern and no Value")
 	}
 }
@@ -386,7 +387,7 @@ func TestUIAUnitStarts(t *testing.T) {
 		{"whole text", uiaUnitDocument, []int{0, 10}},          //
 		{"whole", uiaUnitFormat, []int{0, 5}},                  //
 	} {
-		if got := uiaUnitStarts(u16(c.text), c.unit); !slices.Equal(got, c.want) {
+		if got := (&uiaUnitText{text: u16(c.text)}).bounds(c.unit); !slices.Equal(got, c.want) {
 			t.Errorf("starts(%q, %d) = %v, want %v", c.text, c.unit, got, c.want)
 		}
 	}
@@ -416,8 +417,8 @@ func TestUIATextRangeMoves(t *testing.T) {
 		t.Errorf("move word +1 = %v %d", r, moved)
 	}
 	r, moved = tx.move(r, uiaUnitWord, 5)
-	if r != (uiaTextRange{15, 15}) || moved != 2 {
-		t.Errorf("move word +5 = %v %d (stops at the end)", r, moved)
+	if r != (uiaTextRange{10, 15}) || moved != 1 {
+		t.Errorf("move word +5 = %v %d (stops at the last word)", r, moved)
 	}
 	r, moved = tx.move(uiaTextRange{6, 10}, uiaUnitWord, -1)
 	if r != (uiaTextRange{0, 6}) || moved != -1 {
@@ -467,7 +468,8 @@ func TestUIATextOffsets(t *testing.T) {
 		}
 	}
 	for off, want := range map[int]int{0: 0, 1: 1, 2: 2, 3: 2, 4: 3} {
-		if got := uiaUTF16ToCodePoints(u16(s), off); got != want {
+		tx := &uiaUnitText{text: u16(s)}
+		if got := tx.cpIn(&uiaPiece{end: len(tx.text)}, off); got != want {
 			t.Errorf("UTF-16 %d -> code point %d, want %d", off, got, want)
 		}
 	}

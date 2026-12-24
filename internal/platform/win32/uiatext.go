@@ -9,28 +9,32 @@
 package win32
 
 import (
+	"slices"
+	"sort"
+	"sync"
 	"unicode"
 	unicode16 "unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/kuronosu/tela/internal/platform"
 )
 
-// Text ranges of the UIA Text pattern (ADR-246), pure Go.
+// Text ranges of the UIA Text pattern (ADR-246, ADR-376), pure Go.
 //
-// A range is a pair of offsets in UTF-16 code units (UIA's unit) into
-// the text of one node: a text field's Value or a text node's Text. The
-// flat tree has no glyph positions and no line layout, so the units are
-// approximate:
+// A range is a pair of offsets in UTF-16 code units (UIA's unit) into a
+// text (uiaUnitText, uiatextview.go). The units:
 //
 //   - Character: a code point with the marks, variation selectors, emoji
 //     modifiers and zero-width-joiner sequences after it, and regional
 //     indicator pairs (most grapheme clusters; not every UAX #29 rule).
-//   - Word: a run of letters and digits, or of other non-space
-//     characters, with the spaces after it (a word starts where a
-//     non-space run starts, as in Windows' edit controls); a line break
-//     starts a word.
-//   - Line and Paragraph: hard line breaks only (LF, CR, CRLF, U+2028,
-//     U+2029); a line ends after its break. Soft wraps are not known.
-//   - Format, Page and Document: the whole text.
+//   - Format: a run of text with one style and language.
+//   - Word: a word of platform.AccessWords with the spaces after it, as in
+//     Word and Edge; a line break is a word of its own.
+//   - Line: a line as it shows, soft wraps included; without a layout,
+//     what is between line breaks. A line ends after its break.
+//   - Paragraph: what is between line breaks (LF, CR, CRLF, U+2028,
+//     U+2029).
+//   - Page and Document: the whole text.
 
 // TextUnit values.
 const (
@@ -42,41 +46,6 @@ const (
 	uiaUnitPage      = 5
 	uiaUnitDocument  = 6
 )
-
-// uiaUnitStarts returns the offsets where a unit starts in text, in order,
-// beginning with 0 and ending with len(text) (the document end, which is
-// the end of the last unit); for an empty text, just 0.
-func uiaUnitStarts(text []uint16, unit int32) []int {
-	n := len(text)
-	starts := []int{0}
-	if n == 0 {
-		return starts
-	}
-	switch unit {
-	case uiaUnitCharacter:
-		starts = uiaCharStarts(text)
-	case uiaUnitWord:
-		starts = uiaWordStarts(text)
-	case uiaUnitLine, uiaUnitParagraph:
-		for i := 0; i < n; i++ {
-			switch text[i] {
-			case '\r':
-				if i+1 < n && text[i+1] == '\n' {
-					i++
-				}
-				fallthrough
-			case '\n', 0x2028, 0x2029:
-				if i+1 < n {
-					starts = append(starts, i+1)
-				}
-			}
-		}
-	}
-	if starts[len(starts)-1] != n {
-		starts = append(starts, n)
-	}
-	return starts
-}
 
 // uiaRunes decodes text into code points with their UTF-16 offsets.
 func uiaRunes(text []uint16) (runes []rune, offs []int) {
@@ -131,42 +100,6 @@ func uiaCharStarts(text []uint16) []int {
 	return starts
 }
 
-// uiaWordClass returns the class of r for word breaks: 0 space, 1 line
-// break, 2 letters and digits, 3 anything else.
-func uiaWordClass(r rune) int {
-	switch {
-	case r == '\n' || r == '\r' || r == 0x2028 || r == 0x2029:
-		return 1
-	case unicode.IsSpace(r):
-		return 0
-	case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_' || uiaExtends(r):
-		return 2
-	}
-	return 3
-}
-
-// uiaWordStarts returns the starts of the words of text.
-func uiaWordStarts(text []uint16) []int {
-	runes, offs := uiaRunes(text)
-	starts := []int{0}
-	for i := 1; i < len(runes); i++ {
-		c, p := uiaWordClass(runes[i]), uiaWordClass(runes[i-1])
-		var start bool
-		switch c {
-		case 0: // spaces join the word before them, but after a break they start one
-			start = p == 1
-		case 1: // a line break is a word of its own (CRLF one)
-			start = !(runes[i-1] == '\r' && runes[i] == '\n')
-		default:
-			start = p != c
-		}
-		if start {
-			starts = append(starts, offs[i])
-		}
-	}
-	return starts
-}
-
 // uiaTextRange is a range of a node's text: start <= end, both in UTF-16
 // code units.
 type uiaTextRange struct{ start, end int }
@@ -181,63 +114,78 @@ func (r uiaTextRange) clamp(n int) uiaTextRange {
 	return r
 }
 
-// uiaUnitText is a text with the unit boundaries of its last query.
+// uiaUnitText is the text that the Text pattern of an element reads, with
+// the bounds of the units that were asked for. It does not change but for
+// what it computes when asked: any goroutine may use it.
 type uiaUnitText struct {
-	text   []uint16
-	unit   int32
-	starts []int
+	text []uint16
+	// pieces are the nodes it comes from, in order, and elems the ranges of
+	// the exposed elements in a document, nil for any other node.
+	pieces []uiaPiece
+	elems  map[platform.AccessID]uiaTextRange
+
+	mu     sync.Mutex
+	offs   []int
+	starts [uiaUnitDocument + 1][]int
 }
 
+// bounds returns the offsets where a unit starts, in order, from 0 to the
+// end of the text, which is the end of the last unit; for an empty text,
+// just 0.
 func (t *uiaUnitText) bounds(unit int32) []int {
-	if t.starts == nil || t.unit != unit {
-		t.unit, t.starts = unit, uiaUnitStarts(t.text, unit)
+	if unit = normUnit(unit); unit < 0 || unit > uiaUnitDocument {
+		unit = uiaUnitDocument
 	}
-	return t.starts
+	t.mu.Lock()
+	starts := t.starts[unit]
+	t.mu.Unlock()
+	if starts != nil {
+		return starts
+	}
+	starts = []int{0}
+	if n := len(t.text); n > 0 {
+		switch unit {
+		case uiaUnitCharacter:
+			starts = uiaCharStarts(t.text)
+		case uiaUnitFormat:
+			starts = t.formatStarts()
+		case uiaUnitWord:
+			starts = t.wordStarts()
+		case uiaUnitLine, uiaUnitParagraph:
+			starts = t.lineStarts(unit == uiaUnitParagraph)
+		}
+		if starts[len(starts)-1] != n {
+			starts = append(starts, n)
+		}
+	}
+	t.mu.Lock()
+	t.starts[unit] = starts
+	t.mu.Unlock()
+	return starts
 }
 
 // isStart reports whether pos starts a unit (or is the document end).
 func (t *uiaUnitText) isStart(pos int, unit int32) bool {
-	b := t.bounds(unit)
-	for _, s := range b {
-		if s == pos {
-			return true
-		}
-		if s > pos {
-			break
-		}
-	}
-	return false
+	_, ok := slices.BinarySearch(t.bounds(unit), pos)
+	return ok
 }
 
-// backToStart returns the start of the unit that holds pos.
+// backToStart returns the start of the unit that holds pos. The document
+// end starts no unit of its own.
 func (t *uiaUnitText) backToStart(pos int, unit int32) int {
-	b := t.bounds(unit)
-	best := 0
-	for _, s := range b {
-		if s > pos {
-			break
-		}
-		best = s
+	if pos == len(t.text) {
+		return t.backward(pos, unit)
 	}
-	if best == len(t.text) && best > 0 && pos == best {
-		// The document end starts no unit of its own.
-		for i := len(b) - 1; i >= 0; i-- {
-			if b[i] < best {
-				return b[i]
-			}
-		}
-	}
-	return best
+	return t.backward(pos+1, unit)
 }
 
 // forward returns the first unit boundary after pos (the document end at
 // most): the start of the next unit, which is also the end of the one at
 // pos.
 func (t *uiaUnitText) forward(pos int, unit int32) int {
-	for _, s := range t.bounds(unit) {
-		if s > pos {
-			return s
-		}
+	b := t.bounds(unit)
+	if i := sort.SearchInts(b, pos+1); i < len(b) {
+		return b[i]
 	}
 	return len(t.text)
 }
@@ -245,12 +193,7 @@ func (t *uiaUnitText) forward(pos int, unit int32) int {
 // backward returns the last unit start before pos (0 at least).
 func (t *uiaUnitText) backward(pos int, unit int32) int {
 	b := t.bounds(unit)
-	for i := len(b) - 1; i >= 0; i-- {
-		if b[i] < pos {
-			return b[i]
-		}
-	}
-	return 0
+	return b[max(sort.SearchInts(b, pos)-1, 0)]
 }
 
 // movePosition moves pos by count units (forward when positive) and
@@ -271,8 +214,7 @@ func (t *uiaUnitText) movePosition(pos int, unit int32, count int32) (int, int32
 
 // normUnit maps the units without data of their own to Document.
 func normUnit(unit int32) int32 {
-	switch unit {
-	case uiaUnitFormat, uiaUnitPage:
+	if unit == uiaUnitPage {
 		return uiaUnitDocument
 	}
 	return unit
@@ -291,10 +233,10 @@ func (t *uiaUnitText) expand(r uiaTextRange, unit int32) uiaTextRange {
 		// stay (AccessKit).
 		return r
 	}
-	start := t.backToStart(r.start, unit)
-	if r.start < n && t.isStart(r.start, unit) {
-		start = r.start
+	if (unit == uiaUnitLine || unit == uiaUnitParagraph) && r.start == n && t.emptyLastLine() {
+		return uiaTextRange{n, n}
 	}
+	start := t.backToStart(r.start, unit)
 	end := start
 	if start < n {
 		end = t.forward(start, unit)
@@ -315,17 +257,20 @@ func (t *uiaUnitText) move(r uiaTextRange, unit int32, count int32) (uiaTextRang
 	if unit == uiaUnitDocument {
 		// One document: moving forward reaches its end, backward its start.
 		switch {
-		case count > 0 && start < n:
+		case count > 0 && start < n && degenerate:
 			return uiaTextRange{n, n}, 1
 		case count < 0 && start > 0:
-			if degenerate {
-				return uiaTextRange{0, 0}, -1
-			}
-			return uiaTextRange{0, n}, -1
+			return uiaTextRange{0, 0}, -1
 		}
 		return r, 0
 	}
 	start, moved := t.movePosition(start, unit, count)
+	if !degenerate && count > 0 && moved > 0 && start == n &&
+		!((unit == uiaUnitLine || unit == uiaUnitParagraph) && t.emptyLastLine()) {
+		// A range with characters stops at the last unit, as in Chromium: a
+		// client that reads unit by unit ends when nothing moves.
+		start, moved = t.backward(n, unit), moved-1
+	}
 	if moved == 0 {
 		return r, 0
 	}
@@ -377,21 +322,6 @@ func (r uiaTextRange) setEndpoint(endEP bool, pos int) uiaTextRange {
 	return r
 }
 
-// uiaUTF16ToCodePoints converts an offset in UTF-16 code units of the
-// text u to code points.
-func uiaUTF16ToCodePoints(u []uint16, off int) int {
-	off = min(max(off, 0), len(u))
-	_, offs := uiaRunes(u)
-	cp := 0
-	for _, o := range offs {
-		if o >= off {
-			break
-		}
-		cp++
-	}
-	return cp
-}
-
 // uiaFind returns the first (or, backward, last) occurrence of needle in
 // the range r of text, as a range, or false.
 func uiaFind(text []uint16, r uiaTextRange, needle string, backward, ignoreCase bool) (uiaTextRange, bool) {
@@ -432,15 +362,13 @@ func uiaFind(text []uint16, r uiaTextRange, needle string, backward, ignoreCase 
 	return uiaTextRange{}, false
 }
 
-// uiaCaretPosition returns the CaretPosition text attribute of a
-// degenerate range at pos.
+// caretPosition returns the CaretPosition text attribute of a range without
+// characters at pos.
 func (t *uiaUnitText) caretPosition(pos int) int32 {
 	switch {
-	case t.isStart(pos, uiaUnitLine) && pos < len(t.text):
+	case pos == 0, t.isStart(pos, uiaUnitLine) && (pos < len(t.text) || t.emptyLastLine()):
 		return uiaCaretPositionBeginningOfLine
-	case pos == 0:
-		return uiaCaretPositionBeginningOfLine
-	case pos == len(t.text) || uiaWordClass(rune(t.text[pos])) == 1:
+	case pos == len(t.text) || uiaIsBreak(t.text[pos]):
 		return uiaCaretPositionEndOfLine
 	}
 	return uiaCaretPositionUnknown

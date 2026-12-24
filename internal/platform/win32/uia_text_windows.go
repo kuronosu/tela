@@ -8,25 +8,16 @@ import (
 	"unsafe"
 
 	"github.com/kuronosu/tela/internal/platform"
-	"github.com/kuronosu/tela/internal/utf16x"
 )
 
-// The Text pattern (ADR-246): ITextProvider on the nodes uiaHasText
-// accepts (text fields and texts) and ITextRangeProvider objects over
-// their text, with the units of uiatext.go. A range names its node by ID
-// and reads the node's text from the current snapshot at every call
-// (offsets are clamped when the text got shorter); once the node is gone
-// it answers UIA_E_ELEMENTNOTAVAILABLE. Approximate, from the flat tree:
-// bounding rectangles are the node's (a degenerate range gets a
-// zero-width rectangle at the caret's share of the width), RangeFromPoint
-// returns the start, the only attributes are IsReadOnly and CaretPosition
-// (every other one is not supported), and FindAttribute finds nothing.
-
-// The text attributes the ranges answer (UIAutomationClient.h).
-const (
-	uiaIsReadOnlyAttributeID    = 40015
-	uiaCaretPositionAttributeID = 40038
-)
+// The Text pattern (ADR-246, ADR-376): ITextProvider2 on the nodes with a
+// text of their own (fields, texts) and on documents, and
+// ITextRangeProvider objects over their text, with the rules of uiatext.go
+// and uiatextview.go. A range names its node by ID and answers from the
+// text of the current snapshot: its ends follow the text nodes they are in
+// when the text changed. Once the node is gone it answers
+// UIA_E_ELEMENTNOTAVAILABLE. The text of a node is made when a client asks
+// for it, and kept (uiaBridge.text) while it asks for the same.
 
 // uiaRange is a text range object.
 type uiaRange struct {
@@ -36,11 +27,12 @@ type uiaRange struct {
 
 	mu sync.Mutex
 	r  uiaTextRange
+	t  *uiaUnitText // the text r is in
 }
 
-// newRange creates a range of node id with one reference.
-func (b *uiaBridge) newRange(id platform.AccessID, r uiaTextRange) *uiaRange {
-	tr := &uiaRange{b: b, id: id, r: r}
+// newRange creates a range of node id, whose text is t, with one reference.
+func (b *uiaBridge) newRange(id platform.AccessID, t *uiaUnitText, r uiaTextRange) *uiaRange {
+	tr := &uiaRange{b: b, id: id, r: r, t: t}
 	tr.srv = newComServerOf([]comIface{{&uiaRangeVtbl[0], []guid{iidTextRangeProvider}}}, tr, nil)
 	return tr
 }
@@ -55,53 +47,76 @@ func uiaRangeOf(this uintptr) *uiaRange {
 	return r
 }
 
-// textOf returns the UTF-16 text of the node of a text pattern.
-func textOf(n *platform.AccessNode) []uint16 { return unicode16.Encode([]rune(uiaText(n))) }
-
-// resolveRange returns the range behind this with its node and text.
-func resolveRange(this uintptr) (tr *uiaRange, n *platform.AccessNode, t *uiaUnitText, hr uintptr) {
-	tr = uiaRangeOf(this)
-	if tr == nil || tr.b.closed.Load() {
-		return nil, nil, nil, uiaEElementNotAvailable
-	}
-	n, ok := tr.b.snap.Load().node(tr.id)
-	if !ok || !uiaHasText(n) {
-		return nil, nil, nil, uiaEElementNotAvailable
-	}
-	return tr, n, &uiaUnitText{text: textOf(n)}, sOK
+// uiaTextCache is the last text a client asked for: that of node n, and for
+// a document also of snapshot s, as the nodes in it change without it.
+type uiaTextCache struct {
+	n    *platform.AccessNode
+	s    *uiaSnapshot
+	lang string
+	t    *uiaUnitText
 }
 
-// get and put read and write the range, clamped to t.
+// textOf returns the text of node n of s.
+func (b *uiaBridge) textOf(s *uiaSnapshot, n *platform.AccessNode) *uiaUnitText {
+	k := uiaTextCache{n: n, lang: s.tree.Language(n.ID)}
+	if uiaIsDocument(n) {
+		k.s = s
+	}
+	if c := b.text.Load(); c != nil && c.n == k.n && c.s == k.s && c.lang == k.lang {
+		return c.t
+	}
+	k.t = s.textOf(n)
+	b.text.Store(&k)
+	return k.t
+}
+
+// resolveText is resolveFor for the Text pattern, with the node's text.
+func resolveText(this uintptr) (u *uiaNode, s *uiaSnapshot, n *platform.AccessNode, t *uiaUnitText, hr uintptr) {
+	if u, s, n, hr = resolveFor(this, uiaTextPatternID); hr == sOK {
+		t = u.b.textOf(s, n)
+	}
+	return u, s, n, t, hr
+}
+
+// resolveRange returns the range behind this with its node and text.
+func resolveRange(this uintptr) (tr *uiaRange, s *uiaSnapshot, n *platform.AccessNode, t *uiaUnitText, hr uintptr) {
+	tr = uiaRangeOf(this)
+	if tr == nil || tr.b.closed.Load() {
+		return nil, nil, nil, nil, uiaEElementNotAvailable
+	}
+	s = tr.b.snap.Load()
+	n, ok := s.node(tr.id)
+	if !ok || !s.supports(n, uiaTextPatternID) {
+		return nil, nil, nil, nil, uiaEElementNotAvailable
+	}
+	return tr, s, n, tr.b.textOf(s, n), sOK
+}
+
+// get returns the range in t, the text of its node now.
 func (tr *uiaRange) get(t *uiaUnitText) uiaTextRange {
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
-	return tr.r.clamp(len(t.text))
+	tr.r, tr.t = t.rebase(tr.t, tr.r), t
+	return tr.r
 }
 
-func (tr *uiaRange) put(r uiaTextRange) {
+func (tr *uiaRange) put(t *uiaUnitText, r uiaTextRange) {
 	tr.mu.Lock()
-	tr.r = r
+	tr.r, tr.t = r, t
 	tr.mu.Unlock()
 }
 
-// selectionRange returns the selection of a text field as a range.
-func selectionRange(n *platform.AccessNode) uiaTextRange {
-	v := uiaText(n)
-	a, f := utf16x.FromCodePoints(v, n.Selection.Anchor), utf16x.FromCodePoints(v, n.Selection.Focus)
-	return uiaTextRange{min(a, f), max(a, f)}
-}
-
 // rangeOut stores a new range of node id in *ret.
-func (b *uiaBridge) rangeOut(ret uintptr, id platform.AccessID, r uiaTextRange) uintptr {
-	*(*uintptr)(ptrFromUintptr(ret)) = b.newRange(id, r).srv.ptr()
+func (b *uiaBridge) rangeOut(ret uintptr, id platform.AccessID, t *uiaUnitText, r uiaTextRange) uintptr {
+	*(*uintptr)(ptrFromUintptr(ret)) = b.newRange(id, t, r).srv.ptr()
 	return sOK
 }
 
 // rangeArray returns a SAFEARRAY of new ranges of node id.
-func (b *uiaBridge) rangeArray(id platform.AccessID, rs ...uiaTextRange) uintptr {
+func (b *uiaBridge) rangeArray(id platform.AccessID, t *uiaUnitText, rs ...uiaTextRange) uintptr {
 	objs := make([]*uiaRange, len(rs))
 	for i, r := range rs {
-		objs[i] = b.newRange(id, r)
+		objs[i] = b.newRange(id, t, r)
 	}
 	sa := safeArray(vtUnknown, len(objs), func(i int) uintptr { return objs[i].srv.ptr() })
 	for _, o := range objs {
@@ -112,64 +127,77 @@ func (b *uiaBridge) rangeArray(id platform.AccessID, rs ...uiaTextRange) uintptr
 
 // --- ITextProvider ---
 
-// ITextProvider::GetSelection: the field's selection, or none.
+// ITextProvider::GetSelection: the field's selection, or the part of the
+// static text selected that is in the element; an empty array without one.
 func uiaTextGetSelection(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, n, hr := resolveFor(this, uiaTextPatternID)
+	u, s, n, t, hr := resolveText(this)
 	if hr != sOK {
 		return hr
 	}
-	if !n.HasSelection {
-		*(*uintptr)(ptrFromUintptr(ret)) = u.b.rangeArray(n.ID)
-		return sOK
+	var rs []uiaTextRange
+	if r, ok := s.selection(t); ok {
+		rs = append(rs, r)
 	}
-	*(*uintptr)(ptrFromUintptr(ret)) = u.b.rangeArray(n.ID, selectionRange(n))
+	*(*uintptr)(ptrFromUintptr(ret)) = u.b.rangeArray(n.ID, t, rs...)
 	return sOK
 }
 
-// ITextProvider::GetVisibleRanges: the whole text (scroll offsets inside
-// a field are not known).
+// ITextProvider::GetVisibleRanges: the lines that show.
 func uiaTextGetVisibleRanges(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, n, hr := resolveFor(this, uiaTextPatternID)
+	u, s, n, t, hr := resolveText(this)
 	if hr != sOK {
 		return hr
 	}
-	*(*uintptr)(ptrFromUintptr(ret)) = u.b.rangeArray(n.ID, uiaTextRange{0, len(textOf(n))})
+	*(*uintptr)(ptrFromUintptr(ret)) = u.b.rangeArray(n.ID, t, t.visible(s)...)
 	return sOK
 }
 
-// ITextProvider::RangeFromChild: the text has no embedded objects.
+// ITextProvider::RangeFromChild: the text of an element inside a document.
 func uiaTextRangeFromChild(this, child, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	return eInvalidArg
-}
-
-// ITextProvider::RangeFromPoint (the point arrives through
-// uiacall_windows_*.go): a degenerate range at the start, as the tree
-// has no glyph positions.
-func uiaTextRangeFromPoint(this uintptr, x, y float64, ret uintptr) (hr uintptr) {
-	defer uiaRecover(&hr)
-	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, n, hr := resolveFor(this, uiaTextPatternID)
+	u, _, n, t, hr := resolveText(this)
 	if hr != sOK {
 		return hr
 	}
-	return u.b.rangeOut(ret, n.ID, uiaTextRange{})
+	c := uiaNodeOf(child)
+	if c == nil || c.b != u.b {
+		return eInvalidArg
+	}
+	r, ok := t.elems[c.id]
+	if !ok {
+		return eInvalidArg
+	}
+	return u.b.rangeOut(ret, n.ID, t, r)
+}
+
+// ITextProvider::RangeFromPoint (the point arrives through
+// uiacall_windows_*.go, in physical screen pixels): before the character
+// there, or the nearest.
+func uiaTextRangeFromPoint(this uintptr, x, y float64, ret uintptr) (hr uintptr) {
+	defer uiaRecover(&hr)
+	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	u, _, n, t, hr := resolveText(this)
+	if hr != sOK {
+		return hr
+	}
+	off := t.offsetAt(u.b.toContent(x, y))
+	return u.b.rangeOut(ret, n.ID, t, uiaTextRange{off, off})
 }
 
 // ITextProvider::get_DocumentRange.
 func uiaTextDocumentRange(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, n, hr := resolveFor(this, uiaTextPatternID)
+	u, _, n, t, hr := resolveText(this)
 	if hr != sOK {
 		return hr
 	}
-	return u.b.rangeOut(ret, n.ID, uiaTextRange{0, len(textOf(n))})
+	return u.b.rangeOut(ret, n.ID, t, uiaTextRange{0, len(t.text)})
 }
 
 // ITextProvider::get_SupportedTextSelection.
@@ -177,10 +205,32 @@ func uiaTextSupportedSelection(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	setI32(ret, uiaSupportedTextSelectionNone)
 	_, _, n, hr := resolveFor(this, uiaTextPatternID)
-	if hr == sOK && n.HasSelection {
+	if hr == sOK && (n.HasSelection || !uiaIsTextField(n)) {
 		setI32(ret, uiaSupportedTextSelectionSingle)
 	}
 	return hr
+}
+
+// ITextProvider2::RangeFromAnnotation: the text has no annotations.
+func uiaTextRangeFromAnnotation(this, annotation, ret uintptr) (hr uintptr) {
+	defer uiaRecover(&hr)
+	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	return eInvalidArg
+}
+
+// ITextProvider2::GetCaretRange: the caret of a field; NULL for a text
+// without one.
+func uiaTextGetCaretRange(this, isActive, ret uintptr) (hr uintptr) {
+	defer uiaRecover(&hr)
+	setBool(isActive, false)
+	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	u, s, n, t, hr := resolveText(this)
+	if hr != sOK || !s.supports(n, uiaTextPattern2ID) {
+		return hr
+	}
+	setBool(isActive, s.focus == n.ID)
+	off := t.at(&t.pieces[0], n.Selection.Focus)
+	return u.b.rangeOut(ret, n.ID, t, uiaTextRange{off, off})
 }
 
 // --- ITextRangeProvider ---
@@ -194,9 +244,9 @@ func trClone(this, ret uintptr) (hr uintptr) {
 		return uiaEElementNotAvailable
 	}
 	tr.mu.Lock()
-	r := tr.r
+	r, t := tr.r, tr.t
 	tr.mu.Unlock()
-	return tr.b.rangeOut(ret, tr.id, r)
+	return tr.b.rangeOut(ret, tr.id, t, r)
 }
 
 // ITextRangeProvider::Compare.
@@ -207,17 +257,26 @@ func trCompare(this, other, ret uintptr) (hr uintptr) {
 	if tr == nil || o == nil {
 		return eInvalidArg
 	}
-	a, b := tr.snapshot(), o.snapshot()
-	setBool(ret, tr.b == o.b && tr.id == o.id && a == b)
+	if tr.b == o.b && tr.id == o.id {
+		a, b := bothRanges(this, tr, o)
+		setBool(ret, a == b)
+	}
 	return sOK
 }
 
-// snapshot returns the range's offsets without a text (for comparisons
-// that must work after the node is gone, as AccessKit allows).
-func (tr *uiaRange) snapshot() uiaTextRange {
-	tr.mu.Lock()
-	defer tr.mu.Unlock()
-	return tr.r
+// bothRanges returns two ranges of one node in one text: that of now, or
+// the ones they had when the node is gone (AccessKit compares them then
+// too).
+func bothRanges(this uintptr, tr, o *uiaRange) (a, b uiaTextRange) {
+	if _, _, _, t, hr := resolveRange(this); hr == sOK {
+		return tr.get(t), o.get(t)
+	}
+	last := func(tr *uiaRange) uiaTextRange {
+		tr.mu.Lock()
+		defer tr.mu.Unlock()
+		return tr.r
+	}
+	return last(tr), last(o)
 }
 
 // endpoint returns the offset of endpoint ep of r.
@@ -239,8 +298,9 @@ func trCompareEndpoints(this, ep, other, otherEP, ret uintptr) (hr uintptr) {
 	if tr == nil || o == nil || tr.b != o.b || tr.id != o.id {
 		return eInvalidArg
 	}
-	a, ok1 := endpoint(tr.snapshot(), ep)
-	b, ok2 := endpoint(o.snapshot(), otherEP)
+	r1, r2 := bothRanges(this, tr, o)
+	a, ok1 := endpoint(r1, ep)
+	b, ok2 := endpoint(r2, otherEP)
 	if !ok1 || !ok2 {
 		return eInvalidArg
 	}
@@ -251,19 +311,26 @@ func trCompareEndpoints(this, ep, other, otherEP, ret uintptr) (hr uintptr) {
 // ITextRangeProvider::ExpandToEnclosingUnit.
 func trExpandToEnclosingUnit(this, unit uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
-	tr, _, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	tr.put(t.expand(tr.get(t), int32(unit)))
+	tr.put(t, t.expand(tr.get(t), int32(unit)))
 	return sOK
 }
 
 // ITextRangeProvider::FindAttribute (the arguments arrive through
-// uiacall_windows_*.go): the text has no formatting, so nothing.
-func uiaFindAttribute(this, ret uintptr) (hr uintptr) {
+// uiacall_windows_*.go). The value stays the caller's.
+func uiaFindAttribute(this, attr uintptr, value *variant, backward, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	tr, _, _, t, hr := resolveRange(this)
+	if hr != sOK {
+		return hr
+	}
+	if found, ok := t.findAttribute(int32(attr), value.get(), tr.get(t), int32(backward) != 0); ok {
+		return tr.b.rangeOut(ret, tr.id, t, found)
+	}
 	return sOK
 }
 
@@ -271,82 +338,81 @@ func uiaFindAttribute(this, ret uintptr) (hr uintptr) {
 func trFindText(this, text, backward, ignoreCase, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	tr, _, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
 	if found, ok := uiaFind(t.text, tr.get(t), bstrString(text), int32(backward) != 0, int32(ignoreCase) != 0); ok {
-		return tr.b.rangeOut(ret, tr.id, found)
+		return tr.b.rangeOut(ret, tr.id, t, found)
 	}
 	return sOK
 }
 
-// ITextRangeProvider::GetAttributeValue.
+// ITextRangeProvider::GetAttributeValue: UIA's reserved objects stand for a
+// value that changes in the range and for an attribute there is not. The
+// VARIANT takes the reference that comes with them.
 func trGetAttributeValue(this, attr, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	v := (*variant)(ptrFromUintptr(ret))
 	*v = variant{}
-	tr, n, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	switch int32(attr) {
-	case uiaIsReadOnlyAttributeID:
-		v.set(uiaB(n.Kind == platform.AccessText || uiaValueReadOnly(n)))
-		return sOK
-	case uiaCaretPositionAttributeID:
-		r := tr.get(t)
-		pos := int32(uiaCaretPositionUnknown)
-		if r.start == r.end {
-			pos = t.caretPosition(r.start)
-		}
-		v.set(uiaI(pos))
+	x, mixed := t.attribute(int32(attr), tr.get(t))
+	if x.kind != uiaEmpty {
+		v.set(x)
 		return sOK
 	}
-	var ns uintptr
-	procUiaGetReservedNotSupportedValue.Call(uintptr(unsafe.Pointer(&ns)))
-	v.vt, v.val = vtUnknown, ns
+	reserved := procUiaGetReservedNotSupportedValue
+	if mixed {
+		reserved = procUiaGetReservedMixedAttributeValue
+	}
+	p := new(uintptr)
+	if r, _, _ := reserved.Call(uintptr(unsafe.Pointer(p))); int32(uint32(r)) < 0 {
+		return r
+	}
+	v.vt, v.val = vtUnknown, *p
 	return sOK
 }
 
-// ITextRangeProvider::GetBoundingRectangles: the node's rectangle (a
-// zero-width one at the caret's share of the width for a degenerate
-// range), as the tree has no glyph positions.
+// ITextRangeProvider::GetBoundingRectangles: a rectangle for each line that
+// shows, in physical screen pixels. Microsoft's page asks for none for a
+// range without characters, and that of GetCaretRange says that a client
+// finds the caret with them: it has the caret's, without width.
 func trGetBoundingRectangles(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	tr, n, t, hr := resolveRange(this)
+	tr, s, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	b := n.Bounds
-	if r := tr.get(t); r.start == r.end {
-		if len(t.text) > 0 && !n.Has(platform.AccessMultiline) {
-			b.X += b.W * float32(r.start) / float32(len(t.text))
-		}
-		b.W = 0
+	var out []float64
+	for _, r := range t.rects(s, tr.get(t)) {
+		q := tr.b.screenRect(r)
+		out = append(out, q[:]...)
 	}
-	q := tr.b.screenRect(b)
-	*(*uintptr)(ptrFromUintptr(ret)) = safeArrayR8(q[:])
+	*(*uintptr)(ptrFromUintptr(ret)) = safeArrayR8(out)
 	return sOK
 }
 
-// ITextRangeProvider::GetEnclosingElement: the node.
+// ITextRangeProvider::GetEnclosingElement: the node, or in a document the
+// innermost element that holds the range.
 func trGetEnclosingElement(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	tr, n, _, hr := resolveRange(this)
+	tr, s, n, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	return out(ret, tr.b.provider(n.ID), uiaIfSimple)
+	return out(ret, tr.b.provider(s.enclosing(t, n.ID, tr.get(t))), uiaIfSimple)
 }
 
 // ITextRangeProvider::GetText (maxLength -1: all).
 func trGetText(this, maxLength, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	tr, _, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
@@ -363,12 +429,12 @@ func trGetText(this, maxLength, ret uintptr) (hr uintptr) {
 func trMove(this, unit, count, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	setI32(ret, 0)
-	tr, _, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
 	r, moved := t.move(tr.get(t), int32(unit), int32(count))
-	tr.put(r)
+	tr.put(t, r)
 	setI32(ret, moved)
 	return sOK
 }
@@ -377,7 +443,7 @@ func trMove(this, unit, count, ret uintptr) (hr uintptr) {
 func trMoveEndpointByUnit(this, ep, unit, count, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	setI32(ret, 0)
-	tr, _, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
@@ -385,7 +451,7 @@ func trMoveEndpointByUnit(this, ep, unit, count, ret uintptr) (hr uintptr) {
 		return eInvalidArg
 	}
 	r, moved := t.moveEndpoint(tr.get(t), int32(ep) == uiaTextPatternRangeEndpointEnd, int32(unit), int32(count))
-	tr.put(r)
+	tr.put(t, r)
 	setI32(ret, moved)
 	return sOK
 }
@@ -393,7 +459,7 @@ func trMoveEndpointByUnit(this, ep, unit, count, ret uintptr) (hr uintptr) {
 // ITextRangeProvider::MoveEndpointByRange.
 func trMoveEndpointByRange(this, ep, other, otherEP uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
-	tr, _, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
@@ -405,23 +471,29 @@ func trMoveEndpointByRange(this, ep, other, otherEP uintptr) (hr uintptr) {
 	if _, ok2 := endpoint(uiaTextRange{}, ep); !ok || !ok2 {
 		return eInvalidArg
 	}
-	tr.put(tr.get(t).setEndpoint(int32(ep) == uiaTextPatternRangeEndpointEnd, pos))
+	tr.put(t, tr.get(t).setEndpoint(int32(ep) == uiaTextPatternRangeEndpointEnd, pos))
 	return sOK
 }
 
-// ITextRangeProvider::Select: the field's selection becomes the range.
+// ITextRangeProvider::Select: the field's selection becomes the range. The
+// tree has no action that selects static text.
 func trSelect(this uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
-	tr, n, t, hr := resolveRange(this)
+	tr, _, _, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	if !n.Actions.Has(platform.AccessActionSetSelection) {
+	r := tr.get(t)
+	i := t.pieceAt(r.start, false)
+	if i < 0 {
 		return uiaEInvalidOperation
 	}
-	r := tr.get(t)
-	sel := platform.AccessSelection{Anchor: uiaUTF16ToCodePoints(t.text, r.start), Focus: uiaUTF16ToCodePoints(t.text, r.end)}
-	tr.b.post(platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionSetSelection, Selection: sel})
+	p := &t.pieces[i]
+	if !p.node.Actions.Has(platform.AccessActionSetSelection) || r.start < p.start || r.end > p.end {
+		return uiaEInvalidOperation
+	}
+	sel := platform.AccessSelection{Anchor: t.cpIn(p, r.start), Focus: t.cpIn(p, r.end)}
+	tr.b.post(platform.AccessActionEvent{Node: p.node.ID, Action: platform.AccessActionSetSelection, Selection: sel})
 	return sOK
 }
 
@@ -429,22 +501,54 @@ func trSelect(this uintptr) (hr uintptr) {
 // selection only.
 func trNoMultipleSelection(this uintptr) uintptr { return uiaEInvalidOperation }
 
-// ITextRangeProvider::ScrollIntoView: the node scrolls into view.
+// ITextRangeProvider::ScrollIntoView: the node where the range starts
+// scrolls into view, or the nearest one around it that can.
 func trScrollIntoView(this, alignToTop uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
-	tr, n, _, hr := resolveRange(this)
+	tr, s, n, t, hr := resolveRange(this)
 	if hr != sOK {
 		return hr
 	}
-	if n.Actions.Has(platform.AccessActionScrollIntoView) {
-		tr.b.post(platform.AccessActionEvent{Node: n.ID, Action: platform.AccessActionScrollIntoView})
+	id := n.ID
+	if i := t.pieceAt(tr.get(t).start, false); i >= 0 {
+		id = t.pieces[i].node.ID
+	}
+	for ; id != 0; id, _ = s.tree.Parent(id) {
+		if p, ok := s.tree.Node(id); ok && p.Actions.Has(platform.AccessActionScrollIntoView) {
+			tr.b.post(platform.AccessActionEvent{Node: id, Action: platform.AccessActionScrollIntoView})
+			break
+		}
 	}
 	return sOK
 }
 
-// ITextRangeProvider::GetChildren: no embedded objects.
+// ITextRangeProvider::GetChildren: the elements inside the range of a
+// document.
 func trGetChildren(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
-	*(*uintptr)(ptrFromUintptr(ret)) = safeArray(vtUnknown, 0, nil)
+	*(*uintptr)(ptrFromUintptr(ret)) = 0
+	tr, s, n, t, hr := resolveRange(this)
+	if hr != sOK {
+		return hr
+	}
+	*(*uintptr)(ptrFromUintptr(ret)) = tr.b.providerArray(s.children(t, n.ID, tr.get(t)))
 	return sOK
+}
+
+// --- languages ---
+
+// localeID returns the LCID of a BCP 47 tag, or that of the tag without its
+// last parts when Windows gives it none, 0 without one.
+func localeID(tag string) int32 {
+	const unspecified = 0x1000 // LOCALE_CUSTOM_UNSPECIFIED: a locale without an LCID
+	for tag != "" {
+		if r, _, _ := procLocaleNameToLCID.Call(uintptr(unsafe.Pointer(utf16(tag))), 0); r != 0 && r != unspecified {
+			return int32(uint32(r))
+		}
+		i := len(tag) - 1
+		for ; i > 0 && tag[i] != '-'; i-- {
+		}
+		tag = tag[:max(i, 0)]
+	}
+	return 0
 }
