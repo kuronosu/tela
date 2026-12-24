@@ -411,6 +411,8 @@
 //     documents; any goroutine.
 //   - The media session: MPNowPlayingInfoCenter and
 //     MPRemoteCommandCenter (mediasession_darwin.go, ADR-340).
+//   - The screen kept on: a power assertion of IOKit (awake_darwin.go,
+//     ADR-375).
 //
 // # Shortcuts, single instance and launches
 //

@@ -8,7 +8,8 @@ package platform
 // (org.freedesktop.portal.Inhibit: idle and suspend), else that of
 // org.freedesktop.ScreenSaver, else, on Wayland, zwp_idle_inhibit_manager_v1
 // (ADR-375). Windows has PowerSetRequest or SetThreadExecutionState, on one
-// thread; macOS IOPMAssertionCreateWithName. All of them end with the process.
+// thread; macOS IOKit's IOPMAssertionCreateWithName, which answers at once. All
+// of them end with the process.
 type AwakeDesktop interface {
 	// KeepAwake keeps the screen on, and the computer from sleeping for want of
 	// input, until it is called with false. It is not counted: the caller calls

@@ -64,6 +64,11 @@ type desktopState struct {
 	// without one.
 	media    *mediaCenter
 	mediaEnd func()
+
+	// What the app holds of the system (ADR-375) ends with these: nil without
+	// it, and no calls, so that an app that never asks for one does not link
+	// it.
+	awakeEnd func() // awake_darwin.go
 }
 
 // dsel holds the selectors of the desktop services.
@@ -185,6 +190,11 @@ func (b *Backend) stopDesktop() {
 	b.desk.trays = nil
 	if b.desk.mediaEnd != nil {
 		b.desk.mediaEnd()
+	}
+	for _, end := range [...]func(){b.desk.awakeEnd} {
+		if end != nil {
+			end()
+		}
 	}
 	b.stopNotifications()
 	b.stopShortcuts()

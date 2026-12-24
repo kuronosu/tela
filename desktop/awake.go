@@ -23,8 +23,8 @@ import (
 // again when the user comes back to it; one on a low battery may refuse without
 // telling. Linux asks the desktop (its portal, or the screen saver's service, or
 // Wayland's idle inhibitors, which count while a window is seen), and may answer
-// a moment later: the component builds again if it cannot. Windows and macOS do
-// not have it yet.
+// a moment later: the component builds again if it cannot. On macOS it is a power
+// assertion, which needs no permission. Windows does not have it yet.
 //
 // Several components may ask at once: the screen stays on until the last one
 // stops. package video asks by itself while a video plays. Tests read it with
