@@ -64,19 +64,20 @@ func (e Editor) Build() tela.Node {
 	default:
 		content = fields
 	}
-	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col"), e.bar(view, wide), content, noteFooter(n))
+	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col max-[45rem]:h-[32rem] max-[45rem]:flex-none"), e.bar(view, wide), content, noteFooter(n))
 }
 
 // bar is the row over the note: its folder and tags, and what can be done
 // with it.
 func (e Editor) bar(view string, wide bool) tela.Node {
 	book, n := e.Book, e.Note
-	return Div(Class("flex h-11 shrink-0 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
+	// With large text it takes the rows it needs.
+	return Div(Class("flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
 		FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { book.setFolder(n.ID, name) }},
 		Map(n.Tags(), func(t string) tela.Node {
 			return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
 		}),
-		Span(Class("ms-auto flex items-center gap-2"),
+		Span(Class("ms-auto flex flex-wrap items-center justify-end gap-2"),
 			If(n.Dirty(), Span(Class("flex items-center gap-1.5"),
 				Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
 			If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
@@ -134,8 +135,8 @@ func noteFooter(n Note) tela.Node {
 	case n.Path != "":
 		where = n.Path
 	}
-	return Div(Class("flex h-9 shrink-0 items-center justify-between gap-4 border-t border-border px-6 text-[11px] text-muted-foreground"),
-		Span(Class("min-w-0 truncate"), Text(where)),
+	return Div(Class("flex min-h-9 shrink-0 flex-wrap items-center justify-between gap-x-4 border-t border-border px-6 text-[11px] text-muted-foreground"),
+		Span(Class("min-w-24 flex-1 truncate"), Text(where)),
 		If(!n.Hidden(), Span(Class("shrink-0 tabular-nums"), Textf("%d words · %d characters", n.Words(), n.Characters()))),
 	)
 }
@@ -164,7 +165,7 @@ func viewToggle(view string, split bool, onView func(string)) tela.Node {
 		items = append(items, kit.ToggleGroupItem[string]{Value: viewSplit, Icon: icons.Columns2, AriaLabel: "Side by side"})
 	}
 	items = append(items, kit.ToggleGroupItem[string]{Value: viewPreview, Icon: icons.Eye, AriaLabel: "Preview"})
-	return kit.ToggleGroup[string]{Items: items, Size: kit.Sm, Value: &view, OnValueChange: onView, Class: "me-1",
+	return kit.ToggleGroup[string]{AriaLabel: "View", Items: items, Size: kit.Sm, Value: &view, OnValueChange: onView, Class: "me-1",
 		ItemClass: "h-7 min-w-7 px-1.5 text-muted-foreground aria-pressed:text-foreground checked:text-foreground"}
 }
 

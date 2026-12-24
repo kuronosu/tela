@@ -25,10 +25,10 @@ type accent struct {
 
 // accents are the swatches of Preferences; the first is the default.
 var accents = []accent{
-	{"amber", "Amber", "#efb02e", "#a4600a", "#f0b13a", "#d99a1d"},
-	{"green", "Green", "#5fb878", "#2f7d4a", "#6fcf8b", "#3f9d5f"},
-	{"blue", "Blue", "#5b9dff", "#1f5fc7", "#7db2ff", "#3b7fe6"},
-	{"rose", "Rose", "#f0708f", "#c0305a", "#f58aa5", "#e0486f"},
+	{"amber", "Amber", "#efb02e", "#895008", "#f0b13a", "#d99a1d"},
+	{"green", "Green", "#5fb878", "#286a3f", "#6fcf8b", "#3f9d5f"},
+	{"blue", "Blue", "#5b9dff", "#1d59bb", "#7db2ff", "#3b7fe6"},
+	{"rose", "Rose", "#f0708f", "#ab2b50", "#f58aa5", "#e0486f"},
 	{"stone", "Stone", "#a8a29e", "#57534d", "#d6d3d1", "#79716b"},
 }
 
@@ -55,7 +55,7 @@ func themeFor(name string) tela.Theme {
 		t.Colors[token] = tela.SchemeColor{Light: tela.Hex(light), Dark: tela.Hex(dark)}
 	}
 	// Light is stone (Tailwind: 50 fafaf9, 100 f5f5f4, 200 e7e5e4, 300
-	// d6d3d1, 500 79716b, 800 292524): the frame is stone-200, the notes
+	// d6d3d1, 600 57534e, 800 292524): the frame is stone-200, the notes
 	// pane stone-100 and the cards stone-50 with a stone-300 border.
 	set("background", "#f5f5f4", "#131314")
 	// The tokens of the app's own are assigned with constant keys, which is
@@ -72,7 +72,7 @@ func themeFor(name string) tela.Theme {
 	set("secondary", "#e7e5e4", "#232326")
 	set("secondary-foreground", "#292524", "#ececee")
 	set("muted", "#e7e5e4", "#1f1f22")
-	set("muted-foreground", "#79716b", "#8d8d93")
+	set("muted-foreground", "#57534e", "#8d8d93")
 	set("accent", "#d6d3d1", "#242427")
 	set("accent-foreground", "#292524", "#ececee")
 	set("border", "#d6d3d1", "#2a2a2d")

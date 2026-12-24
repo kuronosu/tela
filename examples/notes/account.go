@@ -136,7 +136,7 @@ func accountStatus(a accountState, pending int) tela.Node {
 		iconClass += " animate-spin"
 	}
 	return Div(Class("flex items-center gap-2"),
-		Span(Class("flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/15 text-[12px] font-semibold text-gold"),
+		Span(Class("flex size-7 shrink-0 items-center justify-center rounded-full bg-gold/10 text-[12px] font-semibold text-gold dark:bg-gold/15"),
 			AriaHidden(true), Text(initial(who))),
 		Div(Class("flex min-w-0 flex-1 flex-col"),
 			Span(Class("truncate text-[13px] leading-4 font-medium"), Text(who)),

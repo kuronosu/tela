@@ -65,6 +65,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.
 - `examples/texture`: in a window under 640 px the controls are under the scene, so no text is cut at 360 px.
 - `examples/kit`: the Internationalization and Tabs pages of the gallery wrap, so no text is cut at 360 px.
+- `examples/notes`, also a template of `tela new`: its grey and accent text reads in the light scheme, the note rows and the theme choices show the focus ring, the view toggle has a name, narrow windows and large text stack the panes, and Ctrl+W closes a window as Preferences lists.
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
 - The items of a tree without groups are counted by `aria-level` ("2 of 5"), as in Chromium.
 - `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.

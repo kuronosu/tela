@@ -45,7 +45,7 @@ func (l List) Build() tela.Node {
 		}
 		book.choose(l.Filter)
 	})
-	return Div(Class("flex w-64 shrink-0 flex-col gap-3 border-e border-border pt-3"), escape,
+	return Div(Class("flex w-64 shrink-0 flex-col gap-3 border-e border-border pt-3 max-[45rem]:h-72 max-[45rem]:w-full max-[45rem]:border-e-0 max-[45rem]:border-b"), escape,
 		searchBox(l.Query, book.search, "mx-3"),
 		Div(Class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3"), Role("navigation"), AriaLabel("Notes"),
 			Map(l.Notes, func(n Note) tela.Node {
@@ -141,8 +141,8 @@ func (c Card) button(name, cur, lines string, limit int) tela.Node {
 	n := c.Note
 	return Button(AriaLabel(name), AriaCurrent(cur), OnClick(func() { c.Book.selectNote(n.ID) }),
 		Class("flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-start outline-none transition-colors",
-			"hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/40",
-			"aria-[current=page]:border-gold/60 aria-[current=page]:ring-1 aria-[current=page]:ring-gold/25"),
+			"hover:border-input aria-[current=page]:border-gold/60 aria-[current=page]:ring-1 aria-[current=page]:ring-gold/25",
+			"focus-visible:ring-[3px] focus-visible:ring-ring/40"), // the last ring wins: after the current one
 		Span(Class("flex items-center gap-2"),
 			Span(Class("min-w-0 flex-1 truncate text-[14px] font-semibold tracking-tight"), Text(n.Heading())),
 			If(n.Dirty(), Span(Class("size-1.5 shrink-0 rounded-full bg-gold"), AriaHidden(true))),
@@ -168,15 +168,15 @@ type Overview struct {
 }
 
 func (o Overview) Build() tela.Node {
-	return Div(Class("flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-7 pt-6 pb-6"),
-		Div(Class("flex items-center gap-4"),
-			Div(Class("flex min-w-0 flex-1 items-baseline gap-3"),
+	return Div(Class("flex min-w-0 flex-1 flex-col gap-4 overflow-y-auto px-7 pt-6 pb-6 max-[45rem]:flex-none max-[45rem]:overflow-visible max-[45rem]:px-4"),
+		Div(Class("flex items-center gap-4 max-[45rem]:flex-wrap"),
+			Div(Class("flex min-w-0 flex-1 items-baseline gap-3 max-[45rem]:basis-full"),
 				H1(Class("truncate text-2xl font-semibold tracking-tight"), Text(o.Filter.Title())),
 				Span(Class("text-sm text-muted-foreground tabular-nums"), Textf("%d", len(o.Notes))),
 			),
-			searchBox(o.Query, o.Card.Book.search, "w-56 shrink-0"),
+			searchBox(o.Query, o.Card.Book.search, "w-56 shrink-0 max-[45rem]:w-full"),
 		),
-		Div(Class("grid grid-cols-2 items-start gap-3 min-[880px]:grid-cols-3"),
+		Div(Class("grid grid-cols-2 items-start gap-3 min-[880px]:grid-cols-3 max-[45rem]:grid-cols-1"),
 			Map(o.Notes, func(n Note) tela.Node {
 				c := o.Card
 				c.Note, c.Grid = n, true

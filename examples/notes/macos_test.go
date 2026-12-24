@@ -234,6 +234,19 @@ func TestShortcutsWhereTheMenuIsNotNative(t *testing.T) {
 	a.WaitForWindow(func() { a.Press("ControlOrMeta+,") })
 }
 
+// Where there is no menu bar, Ctrl+W does what the window's close button
+// does, as Preferences lists it: with a note to lose, it asks. (telatest
+// cannot release a key in a window that the press of it closed.)
+func TestCloseShortcut(t *testing.T) {
+	sandbox(t)
+	a := mount(t, telatest.WithUnsupported(telatest.AppMenu, telatest.NativeMenus))
+	typeNote(a, "draft")
+	a.Press("ControlOrMeta+w")
+	if b := a.MessageBoxes(); len(b) != 1 || b[0].Kind != desktop.MessageQuestion {
+		t.Errorf("message boxes = %+v, want the question that closing asks", b)
+	}
+}
+
 // Windows gets no menu bar: not in the main window and not in the framed
 // Preferences window, which desktop.AppMenuBar would give one without
 // NativeOnly (ADR-253). The bar is declared on every platform.

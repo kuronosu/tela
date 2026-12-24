@@ -161,26 +161,37 @@ func (p Preferences) Build() tela.Node {
 	}
 	// GNOME on Wayland draws no title bars: without one the window could
 	// not be moved or closed, so draw the kit's there.
-	csd := tela.UseWindow().State().ClientSideDecorations
+	win := tela.UseWindow()
+	csd := win.State().ClientSideDecorations
 
 	return Div(Class("flex h-screen flex-col"),
+		// Ctrl+W closes the window, as it does the main one. On macOS the menu
+		// bar's Close Window takes Cmd+W first (appmenu.go).
+		OnKeyDown(func(e tela.KeyboardEvent) {
+			if e.CmdOrCtrl() && !e.Alt && !e.Shift && strings.EqualFold(string(e.Key), "w") {
+				e.PreventDefault()
+				win.Close()
+			}
+		}),
 		If(csd, kit.TitleBar{Variant: platform(p.Look), Title: "Preferences", HideMinimize: true, HideMaximize: true}),
-		Div(Class("flex min-h-0 flex-1"),
-			Div(Class("flex w-40 shrink-0 flex-col gap-0.5 p-2 pt-4", glass(p.Look, "bg-sidebar", "bg-sidebar/60")), Role("navigation"), AriaLabel("Sections"),
-				Span(Class("px-2.5 pb-3 text-base font-semibold tracking-tight"), Text("Preferences")),
+		// Narrower than 28 rem (under the window's smallest width: a small
+		// window, or large text) the sections are over their rows.
+		Div(Class("flex min-h-0 flex-1 max-[28rem]:flex-col max-[28rem]:overflow-y-auto"),
+			Div(Class("flex w-40 shrink-0 flex-col gap-0.5 p-2 pt-4 max-[28rem]:w-full max-[28rem]:flex-row max-[28rem]:flex-wrap max-[28rem]:pt-2", glass(p.Look, "bg-sidebar", "bg-sidebar/60")), Role("navigation"), AriaLabel("Sections"),
+				Span(Class("px-2.5 pb-3 text-base font-semibold tracking-tight max-[28rem]:w-full max-[28rem]:pb-1"), Text("Preferences")),
 				Map(sections, func(s section) tela.Node {
 					current := ""
 					if s.ID == tab {
 						current = "page"
 					}
 					return Button(Key(s.ID), AriaCurrent(current), OnClick(func() { setTab.Set(s.ID) }),
-						Class("flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-[13px] text-foreground/70 outline-none transition-colors",
+						Class("flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-start text-[13px] text-foreground/70 outline-none transition-colors max-[28rem]:w-auto max-[28rem]:flex-auto",
 							"hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40",
 							"aria-[current=page]:bg-accent aria-[current=page]:font-medium aria-[current=page]:text-foreground"),
 						Icon(s.Icon, Class("size-4 text-muted-foreground")), Text(s.Label))
 				}),
 			),
-			Div(Class("flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto border-s border-border px-6 py-5"),
+			Div(Class("flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto border-s border-border px-6 py-5 max-[28rem]:flex-none max-[28rem]:overflow-visible max-[28rem]:border-s-0 max-[28rem]:border-t max-[28rem]:px-4"),
 				tela.WithKey(sectionPane{Tab: tab, Look: p.Look}, tab),
 			),
 		),
@@ -216,7 +227,7 @@ func (appearanceSection) Build() tela.Node {
 	return Fragment(
 		Div(Class("flex flex-col gap-3"),
 			heading("Theme", "Follow the system, or choose one."),
-			Div(Class("grid grid-cols-3 gap-3"),
+			Div(Class("grid grid-cols-3 gap-3 max-[20rem]:grid-cols-1"),
 				themeTile("light", "Light", theme, setTheme.Set),
 				themeTile("dark", "Dark", theme, setTheme.Set),
 				themeTile("system", "System", theme, setTheme.Set),
@@ -224,7 +235,7 @@ func (appearanceSection) Build() tela.Node {
 		),
 		Div(Class("flex flex-col gap-3"),
 			heading("Accent", ""),
-			Div(Class("flex gap-2.5"), Role("group"), AriaLabel("Accent"),
+			Div(Class("flex flex-wrap gap-2.5"), Role("group"), AriaLabel("Accent"),
 				Map(accents, func(a accent) tela.Node { return swatch(a, current, setAccent.Set) }),
 			),
 		),
@@ -520,16 +531,16 @@ func rowNotice(label, hint string, notice bool, control tela.Component, below ..
 	if notice {
 		hintClass = "text-xs text-gold"
 	}
-	head := Div(Class("flex min-w-0 flex-col"),
+	head := Div(Class("flex min-w-0 flex-col max-[28rem]:flex-1 max-[28rem]:basis-40"),
 		Span(Class("text-[13px] font-medium"), Text(label)),
 		If(hint != "", Span(Class(hintClass), Text(hint))),
 	)
 	if len(below) == 0 {
-		return Div(Key(label), Class("flex min-h-12 items-center justify-between gap-4 border-t border-border py-2 first:border-t-0"),
+		return Div(Key(label), Class("flex min-h-12 items-center justify-between gap-4 border-t border-border py-2 first:border-t-0 max-[28rem]:flex-wrap"),
 			head, control)
 	}
 	return Div(Key(label), Class("flex flex-col gap-2 border-t border-border py-2 first:border-t-0"),
-		Div(Class("flex min-h-8 items-center justify-between gap-4"), head, control),
+		Div(Class("flex min-h-8 items-center justify-between gap-4 max-[28rem]:flex-wrap"), head, control),
 		Fragment(below...),
 	)
 }
@@ -594,8 +605,8 @@ func themeTile(id, label, current string, set func(string)) tela.Node {
 	}
 	return Button(Key(id), AriaPressed(id == current), AriaLabel(label), OnClick(func() { set(id) }),
 		Class("flex flex-col gap-2 rounded-xl border border-border p-2 text-start outline-none transition-colors",
-			"hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/40",
-			"aria-pressed:border-gold aria-pressed:ring-1 aria-pressed:ring-gold/40"),
+			"hover:border-input aria-pressed:border-gold aria-pressed:ring-1 aria-pressed:ring-gold/40",
+			"focus-visible:ring-[3px] focus-visible:ring-ring/40"), // the last ring wins: after the chosen one
 		mini,
 		Span(Class("flex items-center justify-between px-1 text-[13px] font-medium"), Text(label),
 			If(id == current, Icon(icons.Check, Class("size-3.5 text-gold")))),

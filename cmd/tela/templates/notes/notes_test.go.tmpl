@@ -192,6 +192,37 @@ func TestNoDevMessages(t *testing.T) {
 	mount(t, telatest.Dark())
 }
 
+// TestAccessible is every screen as `tela verify` tries them: in both schemes
+// and with every accent, in a window as wide as a phone and with the text at
+// twice its size.
+func TestAccessible(t *testing.T) {
+	sandbox(t)
+	screen := func(root tela.Component, opts ...telatest.Option) *telatest.App {
+		app := appFor(kit.GNOME)
+		app.Root, app.MinWidth, app.MinHeight = root, 0, 0
+		return mountApp(t, app, kit.GNOME, opts...)
+	}
+	roots := []tela.Component{Notes{Preview: true}, Notes{Overview: true, Preview: true}}
+	for _, s := range sections {
+		roots = append(roots, Preferences{Tab: s.ID})
+	}
+	layout := telatest.WithRules("text-clipped", "text-overlap")
+	for _, root := range roots {
+		size := telatest.Size(windowW, windowH)
+		if _, ok := root.(Preferences); ok {
+			size = telatest.Size(540, 440)
+		}
+		screen(root, size).ExpectAccessible()
+		screen(root, size, telatest.Dark()).ExpectAccessible()
+		screen(root, size, telatest.TextScale(2)).ExpectAccessible(layout)
+		screen(root, telatest.Size(360, windowH)).ExpectAccessible(layout)
+	}
+	for _, a := range accents {
+		setSetting(t, keyAccent, a.Name)
+		screen(roots[0]).ExpectAccessible(telatest.WithRules("color-contrast"))
+	}
+}
+
 // A frameless window: the title bar is the app's, with drag regions and
 // the window controls.
 func TestFramelessTitleBar(t *testing.T) {

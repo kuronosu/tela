@@ -144,11 +144,13 @@ func (s workspace) Build() tela.Node {
 				saveTool(hasOpen && open.Locked, files.save),
 			),
 		},
-		Div(Class("flex min-h-0 flex-1"),
+		// Narrower than 45 rem (the window's smallest width, or a small one
+		// with large text) the panes are one over the other, and scroll.
+		Div(Class("flex min-h-0 flex-1 max-[45rem]:flex-col max-[45rem]:overflow-y-auto"),
 			Rail{Book: book, Filter: here.Filter, OnPrefs: shell.showPrefs,
 				Account: account{Book: book, Server: s.Server, Preview: s.Preview},
 				Notice:  If(updatesOn(), updateCheck{})},
-			Div(Class("relative flex min-w-0 flex-1 rounded-ss-xl border-s border-t border-border bg-background"),
+			Div(Class("relative flex min-w-0 flex-1 rounded-ss-xl border-s border-t border-border bg-background max-[45rem]:flex-none max-[45rem]:flex-col max-[45rem]:rounded-none max-[45rem]:border-s-0"),
 				panes{Book: book, Files: files, Locks: locks, Here: here, Prefs: prefs},
 				If(drop.Over, dropOverlay{})),
 		),
@@ -183,6 +185,10 @@ func shortcuts(book notebook, files files, shell shell) tela.Prop {
 			book.newNote()
 		case ",":
 			shell.showPrefs()
+		case "w":
+			// As the window's close button does: it hides the window with
+			// "keep running in the tray" on, and else asks and quits.
+			shell.win.Close()
 		case "1", "2", "3":
 			book.choose([]filter{viewAll, viewPinned, viewUnsaved}[key[0]-'1'])
 		default:
