@@ -37,14 +37,14 @@ type Format = pcm.Format
 type Tags = pcm.Tags
 
 // Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and
-// II), Ogg Vorbis and Ogg Opus. [Open] and [NewDecoder] make one. It is for
+// II), Ogg Vorbis and Ogg Opus, and AAC in a browser. [Open] and [NewDecoder] make one. It is for
 // drawing a waveform, converting a file or mixing sounds in an [Output]; a
 // player decodes by itself ([UsePlayer]).
 //
 // It is used by one goroutine at a time.
 type Decoder struct {
 	d      pcm.Decoder
-	closer io.Closer // nil for NewDecoder's
+	closer io.Closer
 	once   sync.Once
 	closed error
 	err    error // for the next Read
@@ -100,7 +100,17 @@ func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, 
 		r.Close()
 		return nil, fmt.Errorf("audio: reading %v: %w", src, err)
 	}
-	return &Decoder{d: d, closer: r}, nil
+	return &Decoder{d: d, closer: closerFunc(func() error {
+		closeDecoder(d)
+		return r.Close()
+	})}, nil
+}
+
+// closeDecoder ends a decoder that has something to end: the browser's.
+func closeDecoder(d pcm.Decoder) {
+	if c, ok := d.(io.Closer); ok {
+		c.Close()
+	}
 }
 
 // NewDecoder reads the start of r and returns a decoder of its samples, whose
@@ -109,13 +119,13 @@ func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, 
 // reading ahead more than it needs. Closing the decoder does not close r.
 //
 // The error wraps [ErrFormat] when r is not a sound, and [ErrUnsupported] when
-// it is one that this package does not decode, such as AAC.
+// it is one that this package does not decode, such as AAC outside a browser.
 func NewDecoder(r io.Reader) (*Decoder, error) {
 	d, err := newDecoder(r)
 	if err != nil {
 		return nil, fmt.Errorf("audio: %w", err)
 	}
-	return &Decoder{d: d}, nil
+	return &Decoder{d: d, closer: closerFunc(func() error { closeDecoder(d); return nil })}, nil
 }
 
 // newDecoder turns a panic of a decoder, which only damaged data can cause,
@@ -253,6 +263,10 @@ func recognize(r io.Reader) (open func(io.Reader) (pcm.Decoder, error), from io.
 			return nil, nil, fmt.Errorf("%w: an Ogg file of %v; convert it to Opus, Vorbis or FLAC", pcm.ErrUnsupported, codec)
 		}
 	default:
+		if openAAC != nil && isAAC(head, has) {
+			open = openAAC
+			break
+		}
 		if err := foreign(head, has); err != nil {
 			return nil, nil, err
 		}
@@ -273,12 +287,18 @@ func newMP3(r io.Reader) (pcm.Decoder, error) {
 	return d, err
 }
 
+// isAAC reports whether the data is an MP4 file or ADTS frames.
+func isAAC(head []byte, has func(off int, magic string) bool) bool {
+	return has(4, "ftyp") || len(head) > 1 && head[0] == 0xff && head[1]&0xf6 == 0xf0
+}
+
+const convert = "convert it to Opus, MP3 or FLAC"
+
 // foreign returns the error of data of a format that is known not to be
 // decoded, nil for any other.
 func foreign(head []byte, has func(off int, magic string) bool) error {
-	const convert = "convert it to Opus, MP3 or FLAC"
 	switch {
-	case has(4, "ftyp"), len(head) > 1 && head[0] == 0xff && head[1]&0xf6 == 0xf0:
+	case isAAC(head, has):
 		return fmt.Errorf("%w: AAC, or another codec in an MP4 file, which Tela does not decode; %s", pcm.ErrUnsupported, convert)
 	case has(0, "\x30\x26\xb2\x75"):
 		return fmt.Errorf("%w: Windows Media Audio; %s", pcm.ErrUnsupported, convert)
@@ -360,9 +380,7 @@ func (d *Decoder) seekFrame(frame int64) (err error) {
 // Close closes the source of a decoder made by [Open].
 func (d *Decoder) Close() error {
 	d.once.Do(func() {
-		if d.closer != nil {
-			d.closed = d.closer.Close()
-		}
+		d.closed = d.closer.Close()
 	})
 	return d.closed
 }

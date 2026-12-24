@@ -26,9 +26,9 @@
 // function, and Paused or Err in the build. A sound without a picture, such as
 // the click of a button, is a player too: Seek(0) and Play.
 //
-// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; AAC
-// (M4A) and WMA do not ([ErrUnsupported]). The format is recognized by the
-// content of the file.
+// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA
+// does not ([ErrUnsupported]), and AAC (.m4a, .aac) only in a browser, with the
+// browser's decoder. The format is recognized by the content of the file.
 //
 // # Media keys
 //
@@ -85,6 +85,12 @@
 // ([ErrPermission]), and [OpenInput] and [Record] wait for the answer, so they go
 // on a goroutine: in an event handler they would stop the page. A page plays on
 // the browser's default output, and does not know the others.
+//
+// AAC plays with the browser's decoder (ADR-369): packet by packet on a page from
+// https or localhost. Elsewhere, and in a browser without WebCodecs' AudioDecoder,
+// a file is decoded whole when it is opened, which is for up to 256 MB of
+// samples (11 minutes in stereo at 48 kHz) and not for a [Stream]. A longer one,
+// and a browser that has no AAC, are [ErrUnsupported], with the reason.
 //
 // # What it costs
 //
