@@ -24,7 +24,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Layout (ADR-268):** scrolling item (textarea, `overflow-auto` box) in `display:grid` wrapper counts by its min-content (Chromium: minimum contribution), so one unbreakable long word in textarea widens a `1fr` column; ratio grid measuring its content sizes a `minmax(min-content, …)` row unconstrained; auto grid column of `aspect-*` item with `min-h-0` takes width its content height transfers (Chromium: its content width); line holding only out-of-flow anchors after a forced break makes an extra line box; positioned spans paint after their paragraph, not interleaved with stacking context's other positioned boxes; `top-[%]` on span counts as 0 even when block's height is definite
 - **Drag and drop (ADR-272):** after an autoscroll step moves content under resting drag, drop target and field's drop caret update only at the next platform drag event; Input's drag band is horizontal only; step bubbling from inner to an outer container ignores transforms between them; `starting:` does not apply when an ancestor's `display: none` ends (ADR-080)
 - **Web (phase 35):** Ctrl+Enter on a link opens no new tab; two tabs rewriting one big file may keep the earlier, and a hidden tab that is killed loses a last change of one over 100 KB; sound uses the default output; recording loses samples in frames over 85 ms; 1080p video needs WebGPU and https; pages lack `//go:build js` files' `tela.FontURL` fonts; in server pages `i18n.T` and labels keep the server's language; forms without the program have no checkbox, select or files; offline, an app with a server opens only the program's page; a list's first frame is slow (300 rows: 0.15 s)
-- **Browser services on desktops (ADR-370 to ADR-375):** no camera or `Share`; `UseKeepAwake`, `SetBadge`, `UseOnline`, unsaved changes and location only on Linux
+- **Browser services on desktops (ADR-370 to ADR-375):** no camera; no `Share` on Linux, nor of files on Windows; macOS answers a share service that reports nothing at the next `Share`; Windows: badge ignores DPI changes, window in the tray holds no logout
 - **Layout against Chromium (phase 35):** an SVG with only a `viewBox` in a flex row with padding or a fit-content parent; `justify-self` on absolute boxes
 - **Tests (phase 35):** `telatest` limits a wait while sound plays in real time only
 - **Frame memory (phase 24):** at x2 raster scratch (`getBuf` for backdrop filters, rounded-rect masks and layers, about 400 MB over session) and backdrop cache's stores dominate allocations; composed frame list is allocated afresh every frame (about 28 MB at x1; pooling needs to know when raster released it); `layout.blockItems` and `initTracks` could reuse per-depth buffers as flex items do
@@ -111,6 +111,7 @@ The VM has no GPU and runs at scale 1.
 ### Browsers
 
 - [ ] Phase 35: `examples/whiteboard` in Firefox, Safari, phones: touch, IME, clipboard, screen reader, Notify, print, fullscreen; WebGPU on AMD, Windows and macOS; a real proxy
+- [ ] ADR-375: badge, logout with unsaved changes, share sheet, location prompt on Windows, macOS, GNOME and KDE
 
 ### Linux desktops
 

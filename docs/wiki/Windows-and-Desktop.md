@@ -201,8 +201,9 @@ happened. The handle of a closed window does nothing, and so does the handle in
 
   It asks only while that is true, and only a user who did something in the page.
   On Linux the desktop is asked not to log out meanwhile, which GNOME does, and
-  closing the window is still your close handler's to ask about. On Windows and
-  macOS it does nothing yet. Tests read `app.UnsavedChanges()`.
+  closing the window is still your close handler's to ask about. Windows holds a
+  logout or a shutdown and says why; the user may go on anyway. On macOS the close
+  button shows a dot, and a logout asks the app as Quit does. Tests read `app.UnsavedChanges()`.
 - `tela.OpenURL("https://example.com")` opens a URL in the default application
   for its scheme (a web page, a `mailto:` address) and `tela.OpenPath(path)`
   opens a file in its default application or a folder in the file manager. Both
@@ -520,9 +521,10 @@ func share() {
 
 Call it in the handler of a click or a key: a browser refuses it elsewhere. When the
 user cancels, `shared` is false and `err` is nil. `Files` are paths; a browser takes
-text, pictures, sounds, videos and PDF. Only browsers have it for now, and not all:
-those of phones, and Safari, Chrome and Edge on Windows and macOS. Desktop programs,
-Firefox and the browsers of Linux answer `ErrUnsupported`, so keep the fallback.
+text, pictures, sounds, videos and PDF. Desktop programs have it on macOS, and on
+Windows 10 (1809) and later for a text and a URL, not files yet. Of the browsers, those
+of phones do, and Safari, Chrome and Edge on Windows and macOS. Linux, Firefox and the
+browsers of Linux answer `ErrUnsupported`, so keep the fallback.
 
 ## Keeping the screen on
 
@@ -534,9 +536,9 @@ as always once the last component that asks unmounts.
 desktop.UseKeepAwake(presenting)
 ```
 
-It returns nil, or an error that wraps `ErrUnsupported` where the system cannot,
-which for now is Windows and macOS. Browsers can, on a page with https: there it holds
-while the user sees the page, and again when they come back to it. Linux asks the
+It returns nil, or an error that wraps `ErrUnsupported` where the system cannot.
+Browsers can on a page with https: there it holds while the user sees the page, and
+again when they come back to it. Windows and macOS always can. Linux asks the
 desktop portal, else the screen saver's service, else Wayland, where it holds while a
 window is seen; the answer may come a moment later, and the component builds again if
 it is an error. A [video](Video#playing) that plays asks by itself.
@@ -553,8 +555,8 @@ if !desktop.UseOnline() {
 ```
 
 False is certain and true is not: the network may not reach your server, which only a
-request tells. Browsers tell it, and Linux by the desktop portal or NetworkManager (it is
-true for a moment at first); on Windows and macOS it is always true for now. The
+request tells. Browsers tell it, and so do Windows, macOS and Linux, where the desktop
+portal or NetworkManager is asked (it is true for a moment at first). The
 [queries](Web-Apps#functions) of package `web` ask again by themselves when the
 network is back.
 
@@ -571,7 +573,8 @@ Chrome, Edge and Safari show it once the user installed the page as an app, and 
 tell whether they did. On Linux, KDE's task bar and docks such as Ubuntu's show it, for
 an app with a [desktop entry](Desktop-Integration#links-and-file-types)
 named after its app ID; GNOME's own dash and most bars do not, and nobody tells. So show
-the number in the window or its title too. Firefox and, for now, Windows and macOS answer
+the number in the window or its title too. macOS shows it on the icon in the Dock and
+Windows over the task bar buttons, unless the user turned them off. Firefox answers
 `ErrUnsupported`.
 
 ## The tray

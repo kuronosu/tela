@@ -358,8 +358,8 @@ func UseCloseRequest(f func(CloseRequestEvent)) { core.UseCloseRequest(f) }
 // without a word. Closing the window does not ask by itself there: the app asks,
 // in UseCloseRequest. On macOS the window's close button shows a dot, and a logout
 // asks the app as its Quit does ([UseQuitRequest]): preventing the request cancels
-// the logout. On Windows it does nothing yet. Tests read it with telatest's
-// App.UnsavedChanges.
+// the logout. Windows holds a logout or a shutdown and shows the reason, and the
+// user may go on anyway. Tests read it with telatest's App.UnsavedChanges.
 func UseUnsavedChanges(unsaved bool) { core.UseUnsavedChanges(unsaved) }
 
 // UseQuitRequest calls f each time the user or the OS asks the app to

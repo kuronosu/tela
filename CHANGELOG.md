@@ -22,10 +22,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Added
 
-- On Linux, `desktop.UseKeepAwake` keeps the screen on, and so does a playing video: by the desktop portal, the screen saver's service or Wayland's idle inhibitors (ADR-375).
-- On Linux, `desktop.UseOnline` tells whether there is a network, by the desktop portal or NetworkManager (ADR-375).
-- On Linux, `desktop.SetBadge` shows a number on the app's icon in KDE's task bar and the docks that have it, for an app with a desktop entry (ADR-375).
-- On Linux, `tela.UseUnsavedChanges` holds a logout while a window has unsaved changes, where the desktop does so (GNOME) (ADR-375).
+- Desktop programs have what browsers had (ADR-375):
+  - `desktop.UseKeepAwake` keeps the screen on, and so does a playing video.
+  - `desktop.UseOnline` tells whether there is a network.
+  - `desktop.SetBadge` shows a number on the icon in macOS' Dock, over the task bar buttons on Windows, and on Linux in KDE's task bar and the docks that have it, for an app with a desktop entry.
+  - `tela.UseUnsavedChanges` holds a logout or a shutdown on Windows and in GNOME; on macOS, where a logout already asks the app, it marks the window's close button.
+  - `desktop.Share` shows the share sheet on macOS and on Windows 10 (1809) and later, there for a text and a URL, not files yet.
+  - `desktop.CurrentLocation` and `desktop.UseLocation` work on Windows 10 and later, and on macOS for an app that declares `Services.Location`.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
 ### Changed

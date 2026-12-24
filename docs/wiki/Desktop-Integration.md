@@ -480,8 +480,9 @@ notes in `notes.json` holding only ciphertext.
 where the device is, and
 [`desktop.UseLocation`](API-Reference-desktop#func-uselocation) follows it while it
 is on and mounted. They work in a browser, on a page over `https` or on
-`localhost`, and on Linux with the desktop portal and GeoClue; elsewhere they give
-`ErrUnsupported`.
+`localhost`, on Linux with the desktop portal and GeoClue, on Windows 10 and later,
+and on macOS for an app that says why in its `Services.Location` and was started from
+its bundle; elsewhere they give `ErrUnsupported`.
 
 The first time, the browser asks the user whether the app may know. **Ask in
 answer to an action that needs it, and say why beside it**: a question that comes

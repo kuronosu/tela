@@ -9,8 +9,9 @@ package platform
 // window has unsaved changes. Linux asks the session to hold a logout while one
 // has (the portal's Inhibit, ADR-375), which GNOME does. macOS shows a dot in the
 // close button (setDocumentEdited:), and asks the app before a logout with or
-// without it (QuitRequestedEvent). What Windows can do with it: hold a logout
-// (ShutdownBlockReasonCreate), with the text of StringUnsavedReason as Linux.
+// without it (QuitRequestedEvent). Windows holds a logout or a shutdown
+// (WM_QUERYENDSESSION, ShutdownBlockReasonCreate) and shows the text of
+// StringUnsavedReason, as Linux does.
 type UnsavedWindow interface {
 	// SetUnsaved tells whether the window has changes that were not saved,
 	// which it has not at first and never again once it closes. UI thread.

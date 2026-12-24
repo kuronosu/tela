@@ -87,11 +87,11 @@ theme, setTheme := desktop.UseSetting("theme", "system")
 
 ### Clipboard, shortcuts, launches, registration, secrets, menus and the trash
 
-[`ReadClipboard`](#func-readclipboard) and [`WriteClipboard`](#func-writeclipboard) copy and paste a tela.DataTransfer (text, HTML, images, files, custom types). [`GlobalShortcut`](#type-globalshortcut) is a component that registers a system-wide shortcut while mounted. [`SingleInstance`](#func-singleinstance) keeps one process per app: a second start hands its [`Launch`](#type-launch) to the first, whose [`UseLaunch`](#func-uselaunch) handlers open its files and links. [`Register`](#func-register) makes the app a handler of a [`URLScheme`](#func-urlscheme) or a [`FileType`](#func-filetype) for the user, without a running app too (an installer); [`MakeDefault`](#func-makedefault) is a separate, explicit request. [`SetSecret`](#func-setsecret), [`Secret`](#func-secret) and [`DeleteSecret`](#func-deletesecret) keep small secrets in the OS's keyring, from a goroutine. [`PopupMenu`](#func-popupmenu) and [`MenuBar`](#type-menubar) are the OS's menus where it has them, for kit's menus to use. [`AppMenuBar`](#type-appmenubar) is the app's one menu bar (macOS's, or every framed window's on Windows), and a [`Role`](#type-role) marks a [`MenuItem`](#type-menuitem) as a standard one (Copy, the Edit menu) that the OS or this package performs. [`MoveToTrash`](#func-movetotrash) moves a file where the user can restore it, never deleting it, also from a goroutine. [`Share`](#func-share) shows the share sheet, where the system has one (browsers), and [`UseKeepAwake`](#func-usekeepawake) keeps the screen on (browsers and Linux). [`UseOnline`](#func-useonline) tells whether there is a network, and [`SetBadge`](#func-setbadge) shows a number on the app's icon.
+[`ReadClipboard`](#func-readclipboard) and [`WriteClipboard`](#func-writeclipboard) copy and paste a tela.DataTransfer (text, HTML, images, files, custom types). [`GlobalShortcut`](#type-globalshortcut) is a component that registers a system-wide shortcut while mounted. [`SingleInstance`](#func-singleinstance) keeps one process per app: a second start hands its [`Launch`](#type-launch) to the first, whose [`UseLaunch`](#func-uselaunch) handlers open its files and links. [`Register`](#func-register) makes the app a handler of a [`URLScheme`](#func-urlscheme) or a [`FileType`](#func-filetype) for the user, without a running app too (an installer); [`MakeDefault`](#func-makedefault) is a separate, explicit request. [`SetSecret`](#func-setsecret), [`Secret`](#func-secret) and [`DeleteSecret`](#func-deletesecret) keep small secrets in the OS's keyring, from a goroutine. [`PopupMenu`](#func-popupmenu) and [`MenuBar`](#type-menubar) are the OS's menus where it has them, for kit's menus to use. [`AppMenuBar`](#type-appmenubar) is the app's one menu bar (macOS's, or every framed window's on Windows), and a [`Role`](#type-role) marks a [`MenuItem`](#type-menuitem) as a standard one (Copy, the Edit menu) that the OS or this package performs. [`MoveToTrash`](#func-movetotrash) moves a file where the user can restore it, never deleting it, also from a goroutine. [`Share`](#func-share) shows the share sheet, where the system has one (browsers and Windows), and [`UseKeepAwake`](#func-usekeepawake) keeps the screen on (browsers, Linux and Windows). [`UseOnline`](#func-useonline) tells whether there is a network, and [`SetBadge`](#func-setbadge) shows a number on the app's icon.
 
 ### Location
 
-[`CurrentLocation`](#func-currentlocation) asks once where the device is and [`UseLocation`](#func-uselocation) follows it, in a browser and on Linux. The user is asked the first time: call them in answer to an action, and say why.
+[`CurrentLocation`](#func-currentlocation) asks once where the device is and [`UseLocation`](#func-uselocation) follows it, in a browser, on Linux and on Windows. The user is asked the first time: call them in answer to an action, and say why.
 
 ### Logs and crash reports
 
@@ -833,7 +833,7 @@ SetBadge shows the number n on the app's icon, such as how many messages are not
 tela.UseEffectDo(func() { _ = desktop.SetBadge(unread) }, unread)
 ```
 
-Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers: Windows and macOS for now, and Firefox. A nil error does not say that the user sees it, so show the number in the window or its title too: the other browsers show it once the user installed the page as an app, and do not say whether they did, and on Linux nobody answers. KDE's task bar and docks such as Ubuntu's show it there, for an app with a desktop entry named after [`AppID`](#func-appid); GNOME's own dash and most bars do not. Large numbers are shortened (99+). In a browser it stays when the app ends, on Linux it goes with it. Tests read it with telatest's App.Badge.
+Call it on the UI thread. The error wraps [`ErrUnsupported`](#variables) where icons have no numbers, as in Firefox. A nil error does not say that the user sees it, so show the number in the window or its title too: the other browsers show it once the user installed the page as an app, and do not say whether they did, and on Linux nobody answers. KDE's task bar and docks such as Ubuntu's show it there, for an app with a desktop entry named after [`AppID`](#func-appid); GNOME's own dash and most bars do not. On macOS it is on the icon in the Dock, and on Windows over the task bar button of each window, unless the user turned the badges off. Large numbers are shortened (99+). In a browser it stays when the app ends, elsewhere it goes with it. Tests read it with telatest's App.Badge.
 
 ### func SetLogLevel
 
@@ -993,7 +993,7 @@ func share() {
 
 Call it on the UI thread, in the handler of a click or a key: a browser shows it only then. It returns at once; done runs later, on the UI thread, exactly once: with shared false and a nil error when the user canceled. The returned error says that no sheet is shown, and done is then never called: no running app, nothing to share, or no share sheet for it (errors.Is(err, [`ErrUnsupported`](#variables))).
 
-Browsers have it on the phone, and Safari, Chrome and Edge on Windows and macOS too; Firefox and the browsers of Linux do not, and no desktop program has it yet. Tests answer it with telatest's App.AnswerShare.
+Browsers have it on the phone, and Safari, Chrome and Edge on Windows and macOS too; Firefox and the browsers of Linux do not. Desktop programs have it on Windows 10 (1809) and later, for a text and a URL but no files yet, and on macOS, over the window at the pointer. There a program that was chosen may not tell how it ended (Copy): done then runs when the next sheet is asked for, with true. Tests answer it with telatest's App.AnswerShare.
 
 ### func ShowMessage
 
@@ -1142,7 +1142,7 @@ func Recipe(p RecipeProps) tela.Node {
 }
 ```
 
-It returns nil, or why the system does not, wrapping [`ErrUnsupported`](#variables) where it cannot: an app that offers a switch for it hides the switch then, and the others need not look. In a browser it holds while the page is seen, and starts again when the user comes back to it; one on a low battery may refuse without telling. Linux asks the desktop (its portal, or the screen saver's service, or Wayland's idle inhibitors, which count while a window is seen), and may answer a moment later: the component builds again if it cannot. Windows and macOS do not have it yet.
+It returns nil, or why the system does not, wrapping [`ErrUnsupported`](#variables) where it cannot: an app that offers a switch for it hides the switch then, and the others need not look. In a browser it holds while the page is seen, and starts again when the user comes back to it; one on a low battery may refuse without telling. Linux asks the desktop (its portal, or the screen saver's service, or Wayland's idle inhibitors, which count while a window is seen), and may answer a moment later: the component builds again if it cannot. On macOS it is a power assertion, on Windows a power request: neither needs a permission.
 
 Several components may ask at once: the screen stays on until the last one stops. package video asks by itself while a video plays. Tests read it with telatest's App.KeepsAwake.
 
@@ -1178,7 +1178,7 @@ if !desktop.UseOnline() {
 }
 ```
 
-False is certain; true is not: the network may not reach the internet, or the server may be down. So use it to say why something fails or to wait, and find out with a request. It is true where the system does not tell, as Windows and macOS for now, and in a picture of the app (tela snapshot). On Linux, where the desktop portal or NetworkManager tells, it is true for a moment at first, and false without a route out of the computer's own network. package web's queries that failed or are out of date ask again by themselves when the network is back. Tests change it with telatest's App.SetOnline.
+False is certain; true is not: the network may not reach the internet, or the server may be down. So use it to say why something fails or to wait, and find out with a request. It is true where the system does not tell, and in a picture of the app (tela snapshot). In a desktop program it is false without a route out of the computer's own network; on Linux, where the desktop portal or NetworkManager tells, it is true for a moment at first. package web's queries that failed or are out of date ask again by themselves when the network is back. Tests change it with telatest's App.SetOnline.
 
 ### func UseSavePlacement
 
@@ -1924,7 +1924,7 @@ near := tela.UseCallback(func() {
 
 It ends when ctx does, with an error that wraps ctx's (context.DeadlineExceeded after a timeout). The time the user takes to answer counts. The other errors are [`ErrLocationDenied`](#variables), [`ErrLocationInsecure`](#variables), [`ErrLocationUnavailable`](#variables) and [`ErrUnsupported`](#variables); none of them has a position in its text.
 
-It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. Windows and macOS have none yet and return [`ErrUnsupported`](#variables). Tests answer with telatest's App.SetLocation and App.FailLocation.
+It blocks: call it from a goroutine, not from a handler or an effect, which would freeze the app (dev mode warns). It is safe from any goroutine, and needs a running app (tela.Run or telatest). In a browser it is the Geolocation API, on Linux the desktop portal's Location with GeoClue, which asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason beside the button is all that tells them. On macOS it is Core Location, which shows the user the text of the app's Services.Location ([`tela.App`](API-Reference-tela#type-app)) and answers only a program with one, started from its bundle (tela run, tela build): any other gets [`ErrUnsupported`](#variables). On Windows 10 and later it is the system's location, which the user allows in Settings. Tests answer with telatest's App.SetLocation and App.FailLocation.
 
 **Example**
 

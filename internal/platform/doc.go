@@ -830,8 +830,8 @@
 // of a Desktop, [ShareDesktop] (the share sheet), [AwakeDesktop] (the screen
 // stays on), [NetworkDesktop] (whether there is a network) and [BadgeDesktop]
 // (a number on the app's icon), and of a Window, [UnsavedWindow] (changes that
-// the user did not save). The web, headless and macOS backends have them all, and
-// Linux's all but the share sheet (ADR-375). Remote protocol 23 carries them, and
+// the user did not save). Every backend has them, but Linux's no share sheet
+// (ADR-375). Remote protocol 23 carries them, and
 // the location.
 //
 // # Drag and drop and the clipboard

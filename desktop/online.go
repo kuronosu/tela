@@ -14,8 +14,8 @@ import (
 //
 // False is certain; true is not: the network may not reach the internet, or the
 // server may be down. So use it to say why something fails or to wait, and find
-// out with a request. It is true where the system does not tell, as Windows for
-// now, and in a picture of the app (tela snapshot). On Linux and macOS it is false
+// out with a request. It is true where the system does not tell, and in a
+// picture of the app (tela snapshot). In a desktop program it is false
 // without a route out of the computer's own network; on Linux, where the desktop
 // portal or NetworkManager tells, it is true for a moment at first. package web's
 // queries that failed or are out of date ask again by themselves when the network

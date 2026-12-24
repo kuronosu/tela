@@ -377,4 +377,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). `docs/ARCHITECTURE
 | [372](372-camera.md) | 2026-12-23 | Package `camera`: the live picture, photos and frames, in a browser | Proposed |
 | [373](373-size-budget-24-mb.md) | 2026-12-23 | The size budget of `examples/hello` is 24 MB (amends ADR-290, ADR-336) | Accepted |
 | [374](374-images-decoded-by-the-browser.md) | 2026-12-24 | In a browser, large images are decoded by it, off the page's thread (extends ADR-098, ADR-350) | Proposed |
-| [375](375-browser-services-on-desktops.md) | 2026-12-24 | The screen kept on, the network, the badge and unsaved changes on Linux, and under `tela dev` with the location (extends ADR-370, ADR-371) | Proposed |
+| [375](375-browser-services-on-desktops.md) | 2026-12-24 | The screen kept on, the network, the badge, unsaved changes, sharing and location on desktops, and under `tela dev` (extends ADR-370, ADR-371) | Proposed |

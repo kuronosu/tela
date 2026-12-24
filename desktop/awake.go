@@ -24,7 +24,7 @@ import (
 // telling. Linux asks the desktop (its portal, or the screen saver's service, or
 // Wayland's idle inhibitors, which count while a window is seen), and may answer
 // a moment later: the component builds again if it cannot. On macOS it is a power
-// assertion, which needs no permission. Windows does not have it yet.
+// assertion, on Windows a power request: neither needs a permission.
 //
 // Several components may ask at once: the screen stays on until the last one
 // stops. package video asks by itself while a video plays. Tests read it with

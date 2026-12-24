@@ -44,8 +44,9 @@ type ShareData struct {
 // [ErrUnsupported])).
 //
 // Browsers have it on the phone, and Safari, Chrome and Edge on Windows and
-// macOS too; Firefox and the browsers of Linux do not. Of the desktop programs,
-// those on macOS have it, over the window at the pointer. There a program that
+// macOS too; Firefox and the browsers of Linux do not. Desktop programs have it
+// on Windows 10 (1809) and later, for a text and a URL but no files yet, and on
+// macOS, over the window at the pointer. There a program that
 // was chosen may not tell how it ended (Copy): done then runs when the next sheet
 // is asked for, with true. Tests answer it with telatest's App.AnswerShare.
 func Share(s ShareData, done func(shared bool, err error)) error {

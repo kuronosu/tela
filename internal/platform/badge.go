@@ -8,7 +8,7 @@ package platform
 // Linux the signal com.canonical.Unity.LauncherEntry.Update for the app's desktop
 // entry, which KDE's task manager and docks show and GNOME does not (ADR-375).
 // Windows has ITaskbarList3::SetOverlayIcon, a picture of the number for each
-// window, and for a packaged app the BadgeUpdateManager.
+// window; the BadgeUpdateManager of a packaged app is not used.
 type BadgeDesktop interface {
 	// SetBadge shows n on the icon of app, and nothing for 0. n is not
 	// negative. It is nil where nobody can tell whether the number is seen.

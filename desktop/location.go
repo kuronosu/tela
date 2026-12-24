@@ -95,7 +95,8 @@ var (
 // beside the button is all that tells them. On macOS it is Core Location, which
 // shows the user the text of the app's Services.Location ([tela.App]) and answers
 // only a program with one, started from its bundle (tela run, tela build): any
-// other gets [ErrUnsupported]. Windows has none yet and returns it too. Tests
+// other gets [ErrUnsupported]. On Windows 10 and later it is the system's
+// location, which the user allows in Settings. Tests
 // answer with telatest's App.SetLocation and App.FailLocation.
 func CurrentLocation(ctx context.Context, accuracy LocationAccuracy) (Location, error) {
 	const what = "CurrentLocation"
