@@ -15,37 +15,16 @@ import (
 // note (see screen), so each note gets fields of its own, with their own
 // caret and undo history.
 type Editor struct {
+	Desk    *desk
 	Note    Note
 	Prefs   Prefs
 	Folders []string
-	// OnTitle and OnText report an edit of the title and of the text.
-	OnTitle, OnText func(string)
-	// OnFolder moves the note to a folder ("" for none); OnPin pins and
-	// unpins it.
-	OnFolder func(string)
-	OnPin    func()
-	// OnDelete asks to delete the note.
-	OnDelete func()
-	// OnPrint and OnExport are the items of the Print menu: the system's
-	// print dialog, and a PDF file (print.go).
-	OnPrint, OnExport func()
-	// OnLock is the lock button: it locks the note, or locks it again
-	// while it is unlocked, or unlocks it while it is locked (the Unlock
-	// button of the placeholder is the same). LockHint, when it is not
-	// empty, is why locking is not possible and the controls are disabled
-	// (no keyring); Busy is true while the keyring is being asked.
-	OnLock   func()
-	LockHint string
-	Busy     bool
-	// KeyGone is true when the keyring has no key for the locked notes.
-	KeyGone bool
+	Keys    keyring
 	// View is how the note is shown: viewEdit, viewSplit (the text beside
 	// its Markdown preview, when the editor is wide enough) or viewPreview;
-	// OnView changes it. OnLink is called with the destination of a link
-	// of the preview.
+	// OnView changes it.
 	View   string
 	OnView func(string)
-	OnLink func(string)
 }
 
 // The views of the editor.
@@ -59,7 +38,10 @@ const (
 const splitWidth = 720
 
 func (e Editor) Build() tela.Node {
-	n := e.Note
+	d, n := e.Desk, e.Note
+	setTitle := func(title string) { d.setTitle(n.ID, title) }
+	setText := func(text string) { d.setText(n.ID, text) }
+	toggleLock := func() { d.toggleLock(n.ID) }
 	body := tela.UseElementRef()
 	pane := tela.UseElementRef()
 	wide := tela.UseSize(pane).Get().Width >= splitWidth
@@ -85,7 +67,7 @@ func (e Editor) Build() tela.Node {
 	// Markdown.
 	fields := func(class string) tela.Node {
 		return Div(Class("flex min-h-0 min-w-0 flex-1 flex-col", class),
-			Input(AriaLabel("Title"), Placeholder("Untitled"), Bind(n.Title, e.OnTitle), AutoFocus(titleFirst),
+			Input(AriaLabel("Title"), Placeholder("Untitled"), Bind(n.Title, setTitle), AutoFocus(titleFirst),
 				OnKeyDown(func(k tela.KeyboardEvent) {
 					if k.Key == "Enter" {
 						k.PreventDefault()
@@ -93,7 +75,7 @@ func (e Editor) Build() tela.Node {
 					}
 				}),
 				Class("w-full bg-transparent text-[28px] leading-9 font-semibold tracking-tight caret-gold outline-none placeholder:text-muted-foreground/50")),
-			Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!titleFirst), Bind(n.Text, e.OnText),
+			Textarea(Ref(body), AriaLabel("Note text"), Placeholder("Start typing…"), AutoFocus(!titleFirst), Bind(n.Text, setText),
 				Class("mt-4 min-h-0 w-full flex-1 resize-none bg-transparent pb-6 text-foreground/90 caret-gold outline-none",
 					"selection:bg-gold/30 placeholder:text-muted-foreground/50",
 					fontClass(e.Prefs.FontSize), spacingClass(e.Prefs.LineSpacing), wrap)),
@@ -102,7 +84,7 @@ func (e Editor) Build() tela.Node {
 	var content tela.Child
 	switch {
 	case n.Hidden():
-		content = lockedPane(e.LockHint, e.Busy, e.KeyGone, e.OnLock)
+		content = lockedPane(e.Keys.Hint(), e.Keys.Busy, e.Keys.KeyGone, toggleLock)
 	case view == viewPreview:
 		content = Div(Class("flex min-h-0 flex-1"), preview(n, e, "px-8"))
 	case view == viewSplit:
@@ -112,7 +94,7 @@ func (e Editor) Build() tela.Node {
 	}
 	return Div(Ref(pane), Class("flex min-w-0 flex-1 flex-col"),
 		Div(Class("flex h-11 shrink-0 items-center gap-2 border-b border-border px-4 text-xs text-muted-foreground"),
-			FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: e.OnFolder},
+			FolderMenu{Folder: n.Folder, Folders: e.Folders, OnFolder: func(name string) { d.setFolder(n.ID, name) }},
 			Map(n.Tags(), func(t string) tela.Node {
 				return Span(Key(t), Class("rounded-md bg-gold/10 px-1.5 py-0.5 font-medium text-gold"), Text("#"+t))
 			}),
@@ -120,12 +102,12 @@ func (e Editor) Build() tela.Node {
 				If(n.Dirty(), Span(Class("flex items-center gap-1.5"),
 					Span(Role("img"), AriaLabel("Unsaved changes"), Class("size-1.5 rounded-full bg-gold")), Text("Unsaved"))),
 				If(!n.Hidden(), viewToggle(view, wide, e.OnView)),
-				lockButton(n, e.LockHint, e.Busy, e.OnLock),
-				pinButton(n.Pinned, e.OnPin),
-				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: e.OnPrint, OnExport: e.OnExport}),
+				lockButton(n, e.Keys.Hint(), e.Keys.Busy, toggleLock),
+				pinButton(n.Pinned, func() { d.togglePin(n.ID) }),
+				If(!n.Hidden(), outputMenu{Locked: n.Locked, OnPrint: func() { d.print(n.ID) }, OnExport: func() { d.export(n.ID) }}),
 				kit.Tooltip{
 					Trigger: kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icons.Trash, AriaLabel: "Delete note",
-						OnClick: e.OnDelete, Class: "size-7 text-muted-foreground"},
+						OnClick: d.deleteOpen, Class: "size-7 text-muted-foreground"},
 					Text: "Delete note", Placement: "bottom",
 				},
 			),
@@ -143,8 +125,8 @@ func (e Editor) Build() tela.Node {
 // (OnLink).
 func preview(n Note, e Editor, class string) tela.Node {
 	title := strings.TrimSpace(n.Title)
-	var body tela.Node = kit.Markdown{Source: n.Text, OnLink: e.OnLink, Class: fontClass(e.Prefs.FontSize),
-		OnToggleTask: func(i int, checked bool) { e.OnText(toggleTask(n.Text, i, checked)) }}
+	var body tela.Node = kit.Markdown{Source: n.Text, OnLink: e.Desk.openLink, Class: fontClass(e.Prefs.FontSize),
+		OnToggleTask: func(i int, checked bool) { e.Desk.setText(n.ID, toggleTask(n.Text, i, checked)) }}
 	if strings.TrimSpace(n.Text) == "" {
 		body = P(Class("text-muted-foreground/70"), Text("Nothing to preview yet."))
 	}

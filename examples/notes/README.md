@@ -35,25 +35,26 @@ endpoints (`/authorize`, `/token`, `/revoke`, `/api/me`, `/api/notes`).
 
 | Topic | What to look at | Where |
 |---|---|---|
+| [The structure of an app](../../docs/wiki/App-Structure.md) | A model in plain Go; `desk`, the state of the window with its actions, which `useDesk` makes; and views that read it and call them | `model.go`, `desk.go`, `screen.go` |
 | Title bar of its own | `TitleBarOverlay` with `kit.TitleBar`: the OS keeps its buttons on macOS and Windows 11; elsewhere the window is frameless and the bar draws them | `main.go`, `screen.go` |
-| Native dialogs and message boxes | `desktop.OpenFile`, `SaveFile`, `ShowMessage`, modal with `desktop.Parent`; the answer comes on the UI thread, and cancel does nothing | `screen.go` |
+| Native dialogs and message boxes | `desktop.OpenFile`, `SaveFile`, `ShowMessage`, modal with `desktop.Parent`; the answer comes on the UI thread, and cancel does nothing | `files.go`, `desk.go` |
 | A second window | Preferences is a `tela.Window` in the main window's tree: it exists while the state says so, and shares that state | `screen.go`, `prefs.go` |
 | Settings and window placement | `desktop.UseSetting` is state stored on disk; `desktop.PersistApp` and `SavedWindow` reopen windows where they were | `prefs.go`, `main.go`, `screen.go` |
 | Theme at run time | `tela.SetColorScheme`, `tela.SetTheme`, and the stored values before the first frame | `theme.go` |
 | Tray and hidden windows | `desktop.Tray`; a hidden window still builds, so the menu follows it | `screen.go` |
-| Closing and quitting | `tela.UseCloseRequest` hides to the tray or asks about unsaved notes; `UseQuitRequest` quits for real | `screen.go` |
+| Closing and quitting | `tela.UseCloseRequest` hides to the tray or asks about unsaved notes; `UseQuitRequest` quits for real | `desk.go` |
 | Drop target | `h.OnDragEnter`, `OnDragOver`, `OnDragLeave`, `OnDrop`, counting enters and leaves | `drop.go`, `intake.go` |
 | Global shortcut | `desktop.GlobalShortcut`, and what each desktop answers | `screen.go`, `prefs.go` |
-| One instance and deep links | `desktop.SingleInstance`, `desktop.UseLaunch` | `main.go`, `link.go` |
+| One instance and deep links | `desktop.SingleInstance`, `desktop.UseLaunch` | `main.go`, `desk.go`, `link.go` |
 | Registering a scheme and a file type | `desktop.Register`, `RegisterApp`; never the default on its own | `link.go`, `links.go` |
-| Keyring and trash | `desktop.SetSecret`, `MoveToTrash` | `lock.go` |
+| Keyring and trash | `desktop.SetSecret`, `MoveToTrash` | `locks.go`, `lock.go` |
 | SQLite off the UI thread | WAL, migrations, one writer goroutine, `tela.UseAsync` to load ([SQLite](../../docs/wiki/SQLite.md)) | `store.go`, `library.go` |
 | Sign-in and sync | `oauth.UseSession`, `tela.UseAsync`, `tela.UseDebounced` | `account.go`, `sync.go`, `demo.go` |
 | Markdown | `kit.Markdown`, tasks toggled in the preview, links between notes | `editor.go`, `preview.go` |
 | Back and forward | `router.Router`: mouse buttons, Alt+Left and Alt+Right (Cmd+[ and Cmd+] on a Mac) | `route.go` |
 | Print and PDF | `desktop.Print`, `tela.ExportPDF`, a page tree of its own with print styles | `print.go` |
 | macOS menu bar | `desktop.AppMenuBar`; its accelerators replace the window's key handler | `appmenu.go` |
-| Start at login, tasks, recent files | `desktop.SetStartAtLogin`, `SetTasks`, `AddRecentDocument` | `prefs.go`, `screen.go` |
+| Start at login, tasks, recent files | `desktop.SetStartAtLogin`, `SetTasks`, `AddRecentDocument` | `prefs.go`, `desk.go`, `files.go` |
 | Updates | package `update` | `updates.go` |
 
 What each system supports is in

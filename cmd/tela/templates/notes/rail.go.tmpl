@@ -12,11 +12,8 @@ import (
 // shows the overview of that filter (OnFilter), also when it is the one
 // that is already chosen: that is the way back from a note.
 type Rail struct {
-	Notes    []Note
-	Filter   filter
-	OnFilter func(filter)
-	OnNew    func()
-	OnPrefs  func()
+	Desk   *desk
+	Filter filter
 	// Account is the sign-in and the sync status (account.go), shown above
 	// Preferences; Notice is the update notice (updates.go). Either may be
 	// nil.
@@ -24,13 +21,15 @@ type Rail struct {
 }
 
 func (r Rail) Build() tela.Node {
-	count := func(f filter) int { return len(visible(r.Notes, f, "")) }
+	d := r.Desk
+	notes := d.seen()
+	count := func(f filter) int { return len(visible(notes, f, "")) }
 	item := func(icon tela.Icon, label string, f filter) tela.Node {
 		return tela.WithKey(RailItem{Icon: icon, Label: label, Count: count(f), Active: r.Filter == f,
-			OnClick: func() { r.OnFilter(f) }}, f.Kind+":"+f.Name)
+			OnClick: func() { d.choose(f) }}, f.Kind+":"+f.Name)
 	}
 	return Div(Class("flex w-44 shrink-0 flex-col gap-5 bg-sidebar px-2 pb-2 text-sm"),
-		Button(OnClick(r.OnNew),
+		Button(OnClick(d.newNote),
 			Class("flex h-9 w-full items-center justify-center gap-2 rounded-lg bg-primary text-[13px] font-semibold text-primary-foreground",
 				"outline-none transition hover:bg-primary/90 focus-visible:ring-[3px] focus-visible:ring-ring/40 active:scale-[0.98]"),
 			Icon(icons.Plus, Class("size-4")), Text("New note")),
@@ -40,23 +39,23 @@ func (r Rail) Build() tela.Node {
 				item(icons.Pin, "Pinned", viewPinned),
 				item(icons.CircleDashed, "Unsaved", viewUnsaved),
 			),
-			If(len(folders(r.Notes)) > 0, Div(Class("flex flex-col gap-px"),
+			If(len(folders(notes)) > 0, Div(Class("flex flex-col gap-px"),
 				Span(Class("px-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"), Text("Folders")),
-				Map(folders(r.Notes), func(f string) tela.Node { return item(icons.Folder, f, filter{kindFolder, f}) }),
+				Map(folders(notes), func(f string) tela.Node { return item(icons.Folder, f, filter{kindFolder, f}) }),
 			)),
-			If(len(tagsOf(r.Notes)) > 0, Div(Class("flex flex-col gap-1.5"),
+			If(len(tagsOf(notes)) > 0, Div(Class("flex flex-col gap-1.5"),
 				Span(Class("px-2 text-[11px] font-medium tracking-wide text-muted-foreground uppercase"), Text("Tags")),
 				Div(Class("flex flex-wrap gap-1 px-1"),
-					Map(tagsOf(r.Notes), func(t string) tela.Node {
+					Map(tagsOf(notes), func(t string) tela.Node {
 						f := filter{kindTag, t}
-						return tela.WithKey(TagChip{Tag: t, Active: r.Filter == f, OnClick: func() { r.OnFilter(f) }}, t)
+						return tela.WithKey(TagChip{Tag: t, Active: r.Filter == f, OnClick: func() { d.choose(f) }}, t)
 					}),
 				),
 			)),
 		),
 		r.Account,
 		r.Notice,
-		Button(OnClick(r.OnPrefs),
+		Button(OnClick(d.showPrefs),
 			Class("flex h-8 w-full items-center gap-2.5 rounded-md px-2 text-start text-[13px] text-foreground/70 outline-none transition-colors",
 				"hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/40"),
 			Icon(icons.Settings, Class("size-4 shrink-0 text-muted-foreground")), Text("Preferences")),

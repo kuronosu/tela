@@ -96,6 +96,8 @@ func (n *notes) add(text string) {
 
 - An action reads with `Latest`, which has the change it just made; a build reads
   with `Get`.
+- The function of an `Update` can run more than once, so it only computes: a random
+  identifier or the time is made before it.
 - What takes long goes off the UI thread: [`tela.UseAsync` and
   `tela.UseGo`](Hooks#loading-data-useasync-and-usedebounced) in the hook, or a
   goroutine that answers with [`tela.Post`](Hooks#background-work-post).
@@ -235,6 +237,9 @@ The state has no tests of its own: those of the screen go through it.
 
 ## Examples
 
+- [`examples/notes`](https://github.com/kuronosu/tela/tree/main/examples/notes): a
+  whole desktop app. `desk` is the state of its window, with the actions on notes,
+  files and locks in a file each.
 - [`examples/chat`](https://github.com/kuronosu/tela/tree/main/examples/chat): a
   model with a reducer, and parts that take small pieces of it.
 - [`examples/whiteboard`](https://github.com/kuronosu/tela/tree/main/examples/whiteboard):

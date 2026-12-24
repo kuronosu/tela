@@ -11,10 +11,13 @@
 //
 // Where things are:
 //
-//   - The window, its panes and its services: screen.go, rail.go, list.go,
-//     editor.go, preview.go, route.go; the second window: prefs.go.
-//   - The library: store.go (SQLite), library.go, and lock.go (notes encrypted
-//     with a key of the keyring).
+//   - The model, which knows nothing of the screen: model.go; preview.go (tasks
+//     and links in Markdown); lock.go (notes encrypted with a key of the
+//     keyring); store.go and library.go (the SQLite database).
+//   - The state of the window and all it can do: desk.go, with files.go and
+//     locks.go.
+//   - The views, which read it and call it: screen.go, rail.go, list.go,
+//     editor.go, and prefs.go, the second window. Where the user is: route.go.
 //   - What comes from outside: drop.go and intake.go (files and text), link.go
 //     and links.go (tela-notes: links, file types, one instance).
 //   - An account and sync: account.go, sync.go, and demo.go, the server that

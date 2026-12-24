@@ -51,7 +51,7 @@ import (
 // encrypted again and stored in the library, so notes.json never holds more
 // than the ciphertext. The key stays in memory only while some note is
 // unlocked. Reading the key from the keyring can ask the user to unlock it,
-// so it happens off the UI thread (screen.go).
+// so it happens off the UI thread (locks.go).
 
 // keyringName is the name of the library key in the system keyring.
 const keyringName = "library-key"

@@ -45,8 +45,7 @@ type accountPanel struct {
 	// Server is the server of the account; the zero value runs the demo
 	// server while the panel is mounted.
 	Server serverInfo
-	// Edits counts the edits that wait for the server (the screen's
-	// libState.Edits); Pending is how many notes and deletions the server
+	// Edits counts the edits that wait for the server (libState.Edits); Pending is how many notes and deletions the server
 	// does not have yet.
 	Edits, Pending int
 	// Snapshot returns the library as it is now, for a sync to read; Apply

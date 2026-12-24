@@ -24,21 +24,13 @@ func searchBox(query string, set func(string), class string) tela.Node {
 // with aria-current. Escape in it clears the search and then goes back to
 // the overview (OnBack).
 type List struct {
+	Desk     *desk
 	Notes    []Note
+	Filter   filter
 	Current  int
 	Query    string
 	Previews bool
-	OnQuery  func(string)
-	OnSelect func(id int)
-	OnBack   func()
-	// OnPin and OnDelete are the actions of a card's context menu.
-	OnPin, OnDelete func(id int)
-	// OnCopyLink copies the tela-notes: link of a note.
-	OnCopyLink func(id int)
-	// Locks are the lock items of the card's context menu.
-	Locks Locks
-	// Outputs are the Print and Export as PDF items of the context menu.
-	Outputs Outputs
+	Keys     keyring
 }
 
 func (l List) Build() tela.Node {
@@ -48,16 +40,16 @@ func (l List) Build() tela.Node {
 		}
 		e.PreventDefault()
 		if l.Query != "" {
-			l.OnQuery("")
+			l.Desk.query.Set("")
 			return
 		}
-		l.OnBack()
+		l.Desk.choose(l.Filter)
 	})
 	return Div(Class("flex w-64 shrink-0 flex-col gap-3 border-e border-border pt-3"), escape,
-		searchBox(l.Query, l.OnQuery, "mx-3"),
+		searchBox(l.Query, l.Desk.query.Set, "mx-3"),
 		Div(Class("flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3"), Role("navigation"), AriaLabel("Notes"),
 			Map(l.Notes, func(n Note) tela.Node {
-				return tela.WithKey(Card{Note: n, Active: n.ID == l.Current, Preview: l.Previews, OnSelect: l.OnSelect, OnPin: l.OnPin, OnDelete: l.OnDelete, OnCopyLink: l.OnCopyLink, Locks: l.Locks, Outputs: l.Outputs}, n.ID)
+				return tela.WithKey(Card{Desk: l.Desk, Note: n, Active: n.ID == l.Current, Preview: l.Previews, Keys: l.Keys}, n.ID)
 			}),
 			If(len(l.Notes) == 0, Span(Class("px-1 py-6 text-center text-[13px] text-muted-foreground"), Text(nothingText(l.Query)))),
 		),
@@ -79,39 +71,16 @@ func nothingText(query string) string {
 // more text than the one of the list; Preview, for the list, turns the text
 // off.
 type Card struct {
-	Note     Note
-	Active   bool
-	Grid     bool
-	Preview  bool
-	OnSelect func(id int)
-	// OnPin and OnDelete are the items of the card's context menu (a right
-	// click, or Shift+F10 with the card focused).
-	OnPin, OnDelete func(id int)
-	// OnCopyLink is the "Copy link" item of the context menu.
-	OnCopyLink func(id int)
-	// Locks are the lock items of the context menu.
-	Locks Locks
-	// Outputs are the Print and Export as PDF items of the context menu.
-	Outputs Outputs
+	Desk    *desk
+	Note    Note
+	Active  bool
+	Grid    bool
+	Preview bool
+	Keys    keyring
 }
-
-// Locks are the lock actions of a card's context menu. Lock locks a note,
-// locks an unlocked one again, or unlocks a locked one; RemoveLock takes
-// the lock off an unlocked note. Hint, when it is not empty, is why none of
-// them can be used (no keyring) and the items are disabled; Busy is true
-// while the keyring is being asked.
-type Locks struct {
-	Lock, RemoveLock func(id int)
-	Hint             string
-	Busy             bool
-}
-
-// Outputs are the print and export actions of a card's context menu, by
-// the note's ID (print.go).
-type Outputs struct{ Print, Export func(id int) }
 
 func (c Card) Build() tela.Node {
-	n := c.Note
+	d, n := c.Desk, c.Note
 	cur := ""
 	if c.Active {
 		cur = "page"
@@ -131,34 +100,31 @@ func (c Card) Build() tela.Node {
 	if n.Pinned {
 		pin = "Unpin"
 	}
-	items := []kit.MenuItem[string]{{Key: "pin", Label: pin, Icon: icons.Pin, OnSelect: func() { c.OnPin(n.ID) }}}
-	if c.Locks.Lock != nil {
-		off := c.Locks.Hint != "" || c.Locks.Busy
-		label := "Lock"
-		switch {
-		case n.Hidden():
-			label = "Unlock"
-		case n.Locked:
-			label = "Lock now"
-		}
-		items = append(items, kit.MenuItem[string]{Key: "lock", Label: label, Icon: icons.Lock, Disabled: off,
-			OnSelect: func() { c.Locks.Lock(n.ID) }})
-		if n.Unlocked {
-			items = append(items, kit.MenuItem[string]{Key: "remove-lock", Label: "Remove lock", Icon: icons.LockOpen, Disabled: off,
-				OnSelect: func() { c.Locks.RemoveLock(n.ID) }})
-		}
+	lock := "Lock"
+	switch {
+	case n.Hidden():
+		lock = "Unlock"
+	case n.Locked:
+		lock = "Lock now"
 	}
-	if c.OnCopyLink != nil {
-		items = append(items, kit.MenuItem[string]{Key: "copy-link", Label: "Copy link", Icon: icons.Link,
-			OnSelect: func() { c.OnCopyLink(n.ID) }})
+	noLock := c.Keys.Missing || c.Keys.Busy
+	// The context menu: a right click, or Shift+F10 with the card focused.
+	items := []kit.MenuItem[string]{
+		{Key: "pin", Label: pin, Icon: icons.Pin, OnSelect: func() { d.togglePin(n.ID) }},
+		{Key: "lock", Label: lock, Icon: icons.Lock, Disabled: noLock, OnSelect: func() { d.toggleLock(n.ID) }},
 	}
-	if c.Outputs.Print != nil && !n.Hidden() {
+	if n.Unlocked {
+		items = append(items, kit.MenuItem[string]{Key: "remove-lock", Label: "Remove lock", Icon: icons.LockOpen, Disabled: noLock,
+			OnSelect: func() { d.removeLock(n.ID) }})
+	}
+	items = append(items, kit.MenuItem[string]{Key: "copy-link", Label: "Copy link", Icon: icons.Link, OnSelect: func() { d.copyLink(n.ID) }})
+	if !n.Hidden() {
 		items = append(items,
-			kit.MenuItem[string]{Key: "print", Label: "Print…", Icon: icons.Printer, OnSelect: func() { c.Outputs.Print(n.ID) }},
-			kit.MenuItem[string]{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Disabled: n.Locked, OnSelect: func() { c.Outputs.Export(n.ID) }})
+			kit.MenuItem[string]{Key: "print", Label: "Print…", Icon: icons.Printer, OnSelect: func() { d.print(n.ID) }},
+			kit.MenuItem[string]{Key: "export", Label: "Export as PDF…", Icon: icons.FileDown, Disabled: n.Locked, OnSelect: func() { d.export(n.ID) }})
 	}
 	items = append(items,
-		kit.MenuItem[string]{Key: "delete", Label: "Delete", Icon: icons.Trash, Variant: kit.Destructive, OnSelect: func() { c.OnDelete(n.ID) }})
+		kit.MenuItem[string]{Key: "delete", Label: "Delete", Icon: icons.Trash, Variant: kit.Destructive, OnSelect: func() { d.askDelete(n.ID) }})
 	return kit.ContextMenu[string]{
 		AriaLabel: "Note actions", Class: "w-full",
 		Items:    items,
@@ -169,7 +135,7 @@ func (c Card) Build() tela.Node {
 // button is the card itself.
 func (c Card) button(name, cur, lines string, limit int) tela.Node {
 	n := c.Note
-	return Button(AriaLabel(name), AriaCurrent(cur), OnClick(func() { c.OnSelect(n.ID) }),
+	return Button(AriaLabel(name), AriaCurrent(cur), OnClick(func() { c.Desk.selectNote(n.ID) }),
 		Class("flex w-full flex-col gap-2 rounded-xl border border-border bg-card p-3.5 text-start outline-none transition-colors",
 			"hover:border-input focus-visible:ring-[3px] focus-visible:ring-ring/40",
 			"aria-[current=page]:border-gold/60 aria-[current=page]:ring-1 aria-[current=page]:ring-gold/25"),
@@ -191,19 +157,11 @@ func (c Card) button(name, cur, lines string, limit int) tela.Node {
 // Overview is what the notes pane shows with no note open: the title of the
 // filter with the number of notes, the search field and a grid of cards.
 type Overview struct {
-	Notes    []Note
-	Filter   filter
-	Query    string
-	OnQuery  func(string)
-	OnSelect func(id int)
-	// OnPin and OnDelete are the actions of a card's context menu.
-	OnPin, OnDelete func(id int)
-	// OnCopyLink copies the tela-notes: link of a note.
-	OnCopyLink func(id int)
-	// Locks are the lock items of the card's context menu.
-	Locks Locks
-	// Outputs are the Print and Export as PDF items of the context menu.
-	Outputs Outputs
+	Desk   *desk
+	Notes  []Note
+	Filter filter
+	Query  string
+	Keys   keyring
 }
 
 func (o Overview) Build() tela.Node {
@@ -213,11 +171,11 @@ func (o Overview) Build() tela.Node {
 				H1(Class("truncate text-2xl font-semibold tracking-tight"), Text(o.Filter.Title())),
 				Span(Class("text-sm text-muted-foreground tabular-nums"), Textf("%d", len(o.Notes))),
 			),
-			searchBox(o.Query, o.OnQuery, "w-56 shrink-0"),
+			searchBox(o.Query, o.Desk.query.Set, "w-56 shrink-0"),
 		),
 		Div(Class("grid grid-cols-2 items-start gap-3 min-[880px]:grid-cols-3"),
 			Map(o.Notes, func(n Note) tela.Node {
-				return tela.WithKey(Card{Note: n, Grid: true, OnSelect: o.OnSelect, OnPin: o.OnPin, OnDelete: o.OnDelete, OnCopyLink: o.OnCopyLink, Locks: o.Locks, Outputs: o.Outputs}, n.ID)
+				return tela.WithKey(Card{Desk: o.Desk, Note: n, Grid: true, Keys: o.Keys}, n.ID)
 			}),
 		),
 		If(len(o.Notes) == 0, Span(Class("py-10 text-center text-sm text-muted-foreground"), Text(nothingText(o.Query)))),
