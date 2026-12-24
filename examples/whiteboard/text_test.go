@@ -238,3 +238,22 @@ func TestWritingInWhatIsGone(t *testing.T) {
 		t.Error("the keys do nothing after it")
 	}
 }
+
+// A text that needs a higher shape does not jump while the shape grows, which
+// is after the frame that has the new line.
+func TestTextStaysWhileShapeGrows(t *testing.T) {
+	d := openDesk(t, Item{ID: "it", Kind: KindRect, X: 300, Y: 200, W: 160, H: 60, Text: "a\nb\nc\nd"})
+	d.s.look(View{0, 0, 1})
+	d.ClickAt(320, 230)
+	d.Press("Enter")
+	// Four lines of 18 have no room in 52: they start at the top, as they do
+	// when the shape has grown.
+	field := telatest.ByRole("textbox", "Text of the rectangle")
+	if y := d.Bounds(field).Y; y != 204 {
+		t.Errorf("the text is at %v before it is changed, want 204", y)
+	}
+	d.Press("Shift+Enter")
+	if y, h := d.Bounds(field).Y, d.only().H; y != 204 || h != 98 {
+		t.Errorf("the text is at %v in a shape of %v, want 204 and 98", y, h)
+	}
+}

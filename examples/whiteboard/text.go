@@ -207,12 +207,14 @@ func (t textEditor) Build() tela.Node {
 	case it.Fill:
 		color = "text-background"
 	}
-	around := Class("pointer-events-none absolute top-0 left-0 flex origin-top-left items-start")
 	if centered {
 		color += " text-center"
-		around = Class("pointer-events-none absolute top-0 left-0 flex origin-top-left items-center")
+		// Centered by its margins, which are none for a text higher than the
+		// place: it goes down from the top, where it stays once the item has
+		// grown for it, a frame later (fitText).
+		color += " my-auto"
 	}
-	return Div(around,
+	return Div(Class("pointer-events-none absolute top-0 left-0 flex origin-top-left items-start"),
 		tela.Translate(float32(corner.X), float32(corner.Y)), tela.Scale(float32(v.Zoom), float32(v.Zoom)),
 		If(area.W > 0, tela.WH(float32(area.W), float32(area.H))),
 		Textarea(Key(id), Ref(field), AriaLabel("Text of the "+kindName(it.Kind)), Rows(1), AutoFocus(true),

@@ -260,7 +260,7 @@ func (p *painter) drawItem(c *tela.Canvas, k *colors, it *Item, scale, zoom floa
 	if centered {
 		c.TextAlign = tela.TextAlignCenter
 		x += area.W / 2
-		y += (area.H - float64(len(lines))*l.Line) / 2
+		y += max(area.H-float64(len(lines))*l.Line, 0) / 2 // as the field
 	}
 	c.FillStyle = text
 	for i, s := range lines {
