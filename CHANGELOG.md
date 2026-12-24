@@ -35,6 +35,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 - Smaller programs, with nothing to do in the app: on Linux an app that uses `desktop` (a tray icon, a single instance, notifications, dialogs) is about 5 MB smaller, one with `kit` 5.6 MB (22.1 to 16.5) and any other 0.5 MB; on Windows and macOS an app with `kit` is 1.3 MB smaller and one with a tray icon 0.6 to 0.7 MB; in a browser one with `kit`, 0.7 MB.
 
+### Fixed
+
+- Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
+- `target-size` (`tela check`, `ExpectAccessible`) measures a small target with the parts inside it that reach out of its box, such as an empty `absolute -inset-2` child; `color-contrast` leaves out transparent text, such as the label of a loading `Button`.
+
 ## [0.14.17] - 2026-12-24
 
 ### Added

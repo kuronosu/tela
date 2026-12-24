@@ -25,7 +25,7 @@ func avatarGroupSheet() *sheet {
 	}
 	picture := team[0]
 	picture.Src, picture.Color = h.Src(portrait()), ""
-	return &sheet{name: "avatar_group", width: 640, cells: []cell{
+	return &sheet{name: "avatar_group", width: 640, except: mutedInitials, cells: []cell{
 		g("all", kit.AvatarGroup{Avatars: team[:4]}),
 		g("max", kit.AvatarGroup{Avatars: team, Max: 3}),
 		g("total", kit.AvatarGroup{Avatars: team[:3], Total: 12}),
@@ -55,7 +55,7 @@ func avatarColorSheet() *sheet {
 		cell{name: "one-word", tela: kit.Avatar{Name: "Ada", Color: kit.AvatarAuto}},
 		cell{name: "muted", tela: kit.Avatar{Name: "Mei Tanaka"}},
 	)
-	return &sheet{name: "avatar_color", slot: 64, cells: cells}
+	return &sheet{name: "avatar_color", slot: 64, except: mutedInitials, cells: cells}
 }
 
 func TestAvatarColorGolden(t *testing.T) {
