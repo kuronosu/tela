@@ -98,7 +98,8 @@ func (m Messages) Build() tela.Node {
 
 	// Whether the list is on screen: on a phone it is not displayed until its
 	// conversation is opened, and a list with no size cannot scroll.
-	shown := tela.UseSize(list).Get().Width > 0
+	size := tela.UseSize(list).Get()
+	shown := size.Width > 0
 
 	// A layout effect runs after layout and before paint, so the first frame
 	// of a message is already scrolled to it: no flash at the top. It runs
@@ -110,6 +111,16 @@ func (m Messages) Build() tela.Node {
 		list.ScrollToIndex(count-1, tela.AlignEnd)
 		return nil
 	}, len(rows), m.Typing, shown)
+
+	// A list that gets lower, as when a phone's keyboard opens, keeps its last
+	// message in view, unless the user has scrolled up to read.
+	reading := tela.UseRef(false)
+	tela.UseLayoutEffect(func() func() {
+		if !reading.Current {
+			list.ScrollToIndex(count-1, tela.AlignEnd)
+		}
+		return nil
+	}, size.Height)
 
 	if count == 0 {
 		return Empty{Name: m.Person.Name}.Build()
@@ -127,7 +138,10 @@ func (m Messages) Build() tela.Node {
 			}
 			return "typing"
 		}),
-		Ref(list), Class("flex-1 py-5"), Role("log"), AriaLabel("Conversation with "+m.Person.Name),
+		Ref(list), OnScroll(func(e tela.ScrollEvent) {
+			reading.Current = e.ScrollTop+e.ClientHeight < e.ScrollHeight-8
+		}),
+		Class("flex-1 py-5"), Role("log"), AriaLabel("Conversation with "+m.Person.Name),
 	)
 }
 

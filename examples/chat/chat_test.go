@@ -362,6 +362,22 @@ func TestPhoneGolden(t *testing.T) {
 	a.Golden("chat_phone_x1.png")
 }
 
+// TestPhoneKeyboard: the keyboard of a phone takes a third of the window. The
+// last message stays in view, unless the user is reading further up.
+func TestPhoneKeyboard(t *testing.T) {
+	a := mount(t, 412, 842)
+	a.Click(maya)
+	last := message("Maya Chen", "1:58 PM")
+	a.Resize(412, 500)
+	if !atEnd(a, last) {
+		t.Error("the keyboard covers the last message")
+	}
+	a.Resize(412, 842)
+	a.Scroll(log, 0, -300)
+	a.Resize(412, 500)
+	a.ExpectCount(last, 0) // further down than the list builds
+}
+
 // TestPhoneNavigation: on a phone a conversation is a screen of its own,
 // which its back button and Escape leave.
 func TestPhoneNavigation(t *testing.T) {
