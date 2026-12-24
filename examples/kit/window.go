@@ -35,18 +35,6 @@ func ghostIcon(icon tela.Icon, label string) tela.Component {
 	return kit.Button{Variant: kit.Ghost, Size: kit.IconSm, Icon: icon, AriaLabel: label}
 }
 
-// controls is c with its buttons and group named by the catalogs'
-// tela.titlebar.* messages. kit.TitleBar draws its own controls and has no
-// field for their names, so those stay English.
-func controls(f i18n.Formatter, c kit.WindowControls) kit.WindowControls {
-	c.AriaLabel = f.Label("tela.titlebar.controls")
-	c.MinimizeLabel = f.Label("tela.titlebar.minimize")
-	c.MaximizeLabel = f.Label("tela.titlebar.maximize")
-	c.RestoreLabel = f.Label("tela.titlebar.restore")
-	c.CloseLabel = f.Label("tela.titlebar.close")
-	return c
-}
-
 func titleBarPage() tela.Node {
 	f := i18n.UseFormatter()
 	tr := trFor(f)
@@ -109,17 +97,17 @@ func titleBarPage() tela.Node {
 			mockWindow(kit.TitleBar{Variant: kit.GNOME, State: stateMaximized, Title: Text(notesMaximized)}, "GNOME")),
 		demo(tr("titlebar.windowControlsAloneDemo", "Window controls alone"), tr("titlebar.windowControlsAloneNote", "WindowControls in each look; HideMinimize and HideMaximize leave a button out. Each is a real button that acts on click."), col,
 			Div(Class("flex flex-wrap items-center gap-x-8 gap-y-4"),
-				controls(f, kit.WindowControls{Variant: kit.Windows, State: stateActive}),
-				controls(f, kit.WindowControls{Variant: kit.GNOME, State: stateActive}),
-				controls(f, kit.WindowControls{Variant: kit.MacOS, State: stateActive})),
+				kit.WindowControls{Variant: kit.Windows, State: stateActive},
+				kit.WindowControls{Variant: kit.GNOME, State: stateActive},
+				kit.WindowControls{Variant: kit.MacOS, State: stateActive}),
 			Div(Class("flex flex-wrap items-center gap-x-8 gap-y-4"),
-				controls(f, kit.WindowControls{Variant: kit.Windows, State: stateMaximized}),
-				controls(f, kit.WindowControls{Variant: kit.GNOME, State: stateMaximized, HideMinimize: true}),
-				controls(f, kit.WindowControls{Variant: kit.Windows, State: stateInactive, HideMinimize: true, HideMaximize: true})),
+				kit.WindowControls{Variant: kit.Windows, State: stateMaximized},
+				kit.WindowControls{Variant: kit.GNOME, State: stateMaximized, HideMinimize: true},
+				kit.WindowControls{Variant: kit.Windows, State: stateInactive, HideMinimize: true, HideMaximize: true}),
 			Div(Class("flex flex-wrap items-center gap-x-8 gap-y-4"),
-				controls(f, kit.WindowControls{Variant: kit.Plain, Look: kit.Windows, State: stateActive}),
-				controls(f, kit.WindowControls{Variant: kit.Plain, Look: kit.GNOME, State: stateActive}),
-				controls(f, kit.WindowControls{Variant: kit.Plain, Look: kit.MacOS, State: stateActive}))),
+				kit.WindowControls{Variant: kit.Plain, Look: kit.Windows, State: stateActive},
+				kit.WindowControls{Variant: kit.Plain, Look: kit.GNOME, State: stateActive},
+				kit.WindowControls{Variant: kit.Plain, Look: kit.MacOS, State: stateActive})),
 		demo(tr("titlebar.resizingAFramelessWindowDemo", "Resizing a frameless window"), tr("titlebar.resizingAFramelessWindowNote", "h.WindowResize() on the card makes the inside of its edges the window's resize handles: a band 5 px wide (tela.ResizeBand changes it) on every side, corners 16 px, drawn here in color. It is for windows whose OS draws no resize border: a transparent one (tela.App.Transparent), whose edges are the margin around the card, and any frameless one. The gallery's own window is framed, so the band would do nothing here: the button opens a frameless, transparent window of its own to try it, and the snippet shows where it goes."), col,
 			Div(Class("relative w-full overflow-hidden rounded-lg"),
 				mockWindow(kit.TitleBar{Variant: kit.Windows, State: stateActive, Title: Text(notes)}, content),

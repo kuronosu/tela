@@ -31,12 +31,11 @@ var (
 		"email addresses, user names, file names and other sample data": "mei@telaui.dev mt@telaui.dev ag@telaui.dev " +
 			"oh@telaui.dev lf@telaui.dev mei@ mei mei.tanaka tanaka @mei not-an-email INV001 INV002 INV003 INV004 INV005 INV006 " +
 			"INV007 INV008 INV009 INV010 budget.xlsx notes.md photo.png report.pdf quarterly-report.pdf MB KB",
-		"brands, products and formats":                                            "Tela TELA KIT kit GitHub Google PayPal GNOME macOS Windows Wi-Fi",
-		"hexadecimal colors":                                                      "#6366f1 #6366f199 #3b82f699 #ec4899cc #22c55e #ef4444 #f97316 #eab308 #06b6d4 #3b82f6 #8b5cf6 #ec4899",
-		"CLDR's plural category, shown as the identifier it is":                   "other",
-		"keys that have one letter":                                               "J L M",
-		"the text a search demo starts with":                                      "a",
-		"kit.TitleBar draws its window controls and has no field for their names": "Window controls Minimize Maximize Restore Close",
+		"brands, products and formats":                          "Tela TELA KIT kit GitHub Google PayPal GNOME macOS Windows Wi-Fi",
+		"hexadecimal colors":                                    "#6366f1 #6366f199 #3b82f699 #ec4899cc #22c55e #ef4444 #f97316 #eab308 #06b6d4 #3b82f6 #8b5cf6 #ec4899",
+		"CLDR's plural category, shown as the identifier it is": "other",
+		"keys that have one letter":                             "J L M",
+		"the text a search demo starts with":                    "a",
 	})
 	// keptInSpanish are spelled the same in Spanish.
 	keptInSpanish = words(map[string]string{

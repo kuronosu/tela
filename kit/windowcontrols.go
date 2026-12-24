@@ -6,6 +6,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 )
 
 // The looks of the window controls and the title bar (ADR-182). They are
@@ -248,10 +249,14 @@ type WindowControls struct {
 	// glyphs of the look.
 	MinimizeIcon, MaximizeIcon, RestoreIcon, CloseIcon tela.Icon
 	// MinimizeLabel, MaximizeLabel, RestoreLabel and CloseLabel are the
-	// buttons' accessible names ("Minimize", "Maximize", "Restore",
-	// "Close"); set them to translate.
+	// buttons' accessible names, and AriaLabel the group's. Empty is the
+	// built-in label of the component's locale ("tela.titlebar.minimize",
+	// ".maximize", ".restore", ".close" and ".controls" of [tela.Labels]:
+	// "Minimize", "Maximize", "Restore", "Close" and "Window controls"
+	// unless the app's i18n catalogs translate them, and they follow an
+	// i18n.Provider). A [TitleBar]'s controls are named this way.
 	MinimizeLabel, MaximizeLabel, RestoreLabel, CloseLabel string
-	// AriaLabel names the group ("Window controls").
+	// AriaLabel names the group.
 	AriaLabel string
 	// Class is added after the recipe's classes.
 	Class string
@@ -263,6 +268,7 @@ type WindowControls struct {
 func (w WindowControls) Build() tela.Node {
 	st := useWindowState(w.State)
 	s := &UseStyle().WindowControls
+	f := i18n.UseFormatter() // the labels follow the locale (ADR-251)
 	if r := st.TitleBarControls; r.Width > 0 && r.Height > 0 {
 		return nil // the OS's own buttons are over the window
 	}
@@ -277,12 +283,12 @@ func (w WindowControls) Build() tela.Node {
 		glyphs = controlGlyphs[GNOME]
 	}
 
-	maxIcon, maxLabel := orIcon(w.MaximizeIcon, glyphs.maximize), orLabel(w.MaximizeLabel, "Maximize")
+	maxIcon, maxLabel := orIcon(w.MaximizeIcon, glyphs.maximize), orLabel(w.MaximizeLabel, f.Label("tela.titlebar.maximize"))
 	if st.Maximized {
-		maxIcon, maxLabel = orIcon(w.RestoreIcon, glyphs.restore), orLabel(w.RestoreLabel, "Restore")
+		maxIcon, maxLabel = orIcon(w.RestoreIcon, glyphs.restore), orLabel(w.RestoreLabel, f.Label("tela.titlebar.restore"))
 	}
-	minIcon, minLabel := orIcon(w.MinimizeIcon, glyphs.minimize), orLabel(w.MinimizeLabel, "Minimize")
-	closeIcon, closeLabel := orIcon(w.CloseIcon, glyphs.close), orLabel(w.CloseLabel, "Close")
+	minIcon, minLabel := orIcon(w.MinimizeIcon, glyphs.minimize), orLabel(w.MinimizeLabel, f.Label("tela.titlebar.minimize"))
+	closeIcon, closeLabel := orIcon(w.CloseIcon, glyphs.close), orLabel(w.CloseLabel, f.Label("tela.titlebar.close"))
 
 	button := func(c tela.WindowControl, label string, ic tela.Icon, extra map[Variant]string) tela.Child {
 		return h.Button(
@@ -294,7 +300,7 @@ func (w WindowControls) Build() tela.Node {
 	maximize := when2(!w.HideMaximize, func() tela.Child { return button(tela.WindowMaximize, maxLabel, maxIcon, s.MaximizeVariants) })
 	closeBtn := button(tela.WindowClose, closeLabel, closeIcon, s.CloseVariants)
 
-	label := orLabel(w.AriaLabel, "Window controls")
+	label := orLabel(w.AriaLabel, f.Label("tela.titlebar.controls"))
 	kids := []tela.Child{cls(s.Root, root, w.Class), h.Role("group"), h.AriaLabel(label), w.Props}
 	if lk == MacOS {
 		// Aqua orders them close, minimize, zoom.
