@@ -343,6 +343,18 @@ Without it the server is asked for `localhost` from its own computer. When no
 header such as `X-Forwarded-For` says otherwise, it takes the visitor for its
 developer, and gives a session a cookie that needs no https.
 
+The server does not read `X-Forwarded-Proto`, which anyone can send, until you
+name the proxies that it may believe:
+
+```go
+web.Configure(web.TrustProxies("127.0.0.1", "::1")) // or "10.0.0.0/8"
+```
+
+Then `web.Request(ctx).URL.Scheme` is what the visitor used, `https` or `http`,
+for a redirect address or a link in a mail, and the pages say their own address
+with it. The proxy that connects to the server has to set the header (in nginx,
+`proxy_set_header X-Forwarded-Proto $scheme;`; Caddy does by itself).
+
 Streams need no setting there: the server asks nginx not to buffer them, and
 sends an empty line every 15 seconds when there is nothing to say. Sockets need
 the last lines above in nginx, and nothing in Caddy. Behind a proxy that does

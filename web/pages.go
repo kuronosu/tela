@@ -179,6 +179,9 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 	sh := h.site.shell()
 	// The host is in the addresses that the page says of itself.
 	key := strings.Join([]string{sh.version, r.Host, at}, "\x00")
+	if proto := h.forwardedProto(r); proto != "" {
+		key = proto + "\x00" + key
+	}
 	m, ok := p.kept.get(key)
 	if ok {
 		if old := time.Since(m.at); old > 2*m.age {
@@ -350,6 +353,9 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at string) *madePag
 	origin := "https://" + r.Host
 	if !x.secure {
 		origin = "http://" + r.Host
+	}
+	if proto := h.forwardedProto(r); proto != "" {
+		origin = proto + "://" + r.Host
 	}
 	if !hostName.MatchString(r.Host) {
 		origin = ""

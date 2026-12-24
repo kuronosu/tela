@@ -40,6 +40,7 @@ type handler struct {
 	render  func(*http.Request) (*Page, error)
 	origins []string
 	cross   *http.CrossOriginProtection
+	proxies []netip.Prefix
 	headers map[string]string // of the pages
 	policy  map[string][]string
 	isolate bool
@@ -163,7 +164,7 @@ func Handle(pattern string, to http.Handler) HandlerOption {
 }
 
 func (h *handler) ServeHTTP(to http.ResponseWriter, r *http.Request) {
-	r = limitBody(to, r)
+	r = h.withScheme(limitBody(to, r))
 	if h.local && !loopback(r.Host) {
 		http.Error(to, "This server is for this computer alone: open http://localhost and its port.", http.StatusForbidden)
 		return
