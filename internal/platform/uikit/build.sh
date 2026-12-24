@@ -4,6 +4,12 @@
 #
 #   internal/platform/uikit/build.sh ./examples/hello dev.telaui.hello Hello out.ipa
 #
+# TAGS are the build tags, by default telagpu: the app draws with the GPU
+# (ADR-382), and TAGS= leaves it out. ENV holds environment variables for the
+# app of a test, which a phone cannot be given otherwise:
+#
+#   ENV='TELA_GPU_TRACE=1 TELA_RENDERER=cpu' internal/platform/uikit/build.sh ...
+#
 # It needs Go 1.28 (GO28, by default ~/sdk/go1.28rc1), LLVM's ld64.lld and zip:
 # no Mac, no Apple SDK, no C compiler. Whatever installs the .ipa signs it.
 set -eu
@@ -30,9 +36,10 @@ cp "$root/go.sum" "$work/ios.sum"
 app=$work/ipa/Payload/$name.app
 mkdir -p "$app"
 IOSLD_SOURCES=$go/src:$work/purego GOEXPERIMENT=cgobindings CGO_ENABLED=bindings CC=/nonexistent GOOS=ios GOARCH=arm64 \
-	"$go/bin/go" build -modfile="$work/ios.mod" -trimpath -ldflags="-s -w -extld=$work/iosld" -o "$app/app" "$pkg"
+	"$go/bin/go" build -modfile="$work/ios.mod" -tags="${TAGS-telagpu}" -trimpath -ldflags="-s -w -extld=$work/iosld" -o "$app/app" "$pkg"
 sed "s/APP_ID/$id/; s/APP_NAME/$name/" "$here/Info.plist" >"$app/Info.plist"
 cp "$go/lib/time/zoneinfo.zip" "$app/"
+if [ -n "${ENV-}" ]; then printf '%s\n' $ENV >"$app/tela.env"; fi
 rm -f "$out"
 (cd "$work/ipa" && zip -q -r "$out" Payload)
 ls -l "$out"
