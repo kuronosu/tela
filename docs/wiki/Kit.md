@@ -165,7 +165,7 @@ var rounded = func() *kit.Style {
 
 	// Change a variant, and add a new one: a variant is valid when the
 	// active recipe defines it, so "glass" is a variant of every Button below.
-	s.Button.Variants[kit.Default] = "bg-violet-600 text-white hover:bg-violet-600/90 dark:bg-violet-500"
+	s.Button.Variants[kit.Default] = "bg-violet-600 text-white hover:bg-violet-600/90"
 	s.Button.Variants["glass"] = "bg-white/10 text-white backdrop-blur hover:bg-white/20"
 
 	// Parts: a bigger corner and a colored indicator.

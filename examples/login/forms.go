@@ -37,7 +37,7 @@ func (p SignInForm) Build() tela.Node {
 		Header{Title: "Welcome back", Description: "Sign in to your account to continue."},
 		If(p.Failed, kit.Alert{
 			Variant: kit.Destructive, Icon: icons.CircleAlert,
-			Class:       "border-destructive/30 bg-destructive/5 dark:bg-destructive/10",
+			Class:       "border-destructive/30 bg-destructive/5 text-[oklch(0.55_0.235_27.3)] dark:bg-destructive/10 dark:text-destructive",
 			Title:       Text("Incorrect e-mail or password"),
 			Description: Text("Check your details and try again. The demo password is " + demoPassword + "."),
 		}),

@@ -55,10 +55,10 @@ func init() {
 		Title:       "col-start-2 line-clamp-1 min-h-4 font-medium tracking-tight",
 		Description: "col-start-2 grid justify-items-start gap-1 text-sm text-muted-foreground",
 		DescriptionVariants: map[Variant]string{
-			Destructive: "text-destructive/90",
-			Success:     "text-current/80",
-			Warning:     "text-current/80",
-			Info:        "text-current/80",
+			Destructive: "text-current/90",
+			Success:     "text-current/83",
+			Warning:     "text-current/83",
+			Info:        "text-current/83",
 		},
 	}
 }
