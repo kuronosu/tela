@@ -128,6 +128,8 @@ window.telaFiles = (() => {
 		tx.oncomplete = () => {
 			end();
 			tabs?.postMessage(paths);
+			// There is some, also for a browser that does not say how much.
+			room ||= 1e15;
 			navigator.storage?.estimate?.().then((e) => room = e.quota - e.usage, () => {});
 			flush();
 		};

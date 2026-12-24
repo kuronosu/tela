@@ -157,6 +157,24 @@ func TestLiveFilesClosed(t *testing.T) {
 	}
 }
 
+// TestLiveFilesRoom has no room for a file once, in a browser that does not say
+// how much it gives: after a write that was kept, there is room again.
+func TestLiveFilesRoom(t *testing.T) {
+	url := tabsSite(t)
+	tab := filesPage{chromium.Launch(t, chromium.Options{}), t}
+	tab.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `delete StorageManager.prototype.estimate
+		const put_ = IDBObjectStore.prototype.put
+		IDBObjectStore.prototype.put = function (...a) { if (window.full) throw new DOMException("full", "QuotaExceededError"); return put_.apply(this, a) }`}, nil)
+	tab = openTab(t, tab.Page, url)
+	tab.Eval(`window.full = true; write("/home/web/one", "1"); 0`, nil)
+	time.Sleep(200 * time.Millisecond)
+	const more = `(f => { const n = put(f, "22"); call("close", f); return n })(open("/home/web/two", 577))`
+	tab.expect(more, "ENOSPC")
+	tab.Eval(`full = false; call("mkdir", "/home/web/dir", 0o700); 0`, nil)
+	time.Sleep(200 * time.Millisecond)
+	tab.expect(more, "2")
+}
+
 // TestLiveFilesTakenIn renames files of the user's, which are read as the
 // program asks, into the app's folder: another tab and the next visit have
 // what is in them.
