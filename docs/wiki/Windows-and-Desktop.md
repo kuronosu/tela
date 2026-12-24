@@ -129,7 +129,7 @@ is a small comparable value, the same for the window's whole life.
 | `Hide`, `Show` | Hide the window (it stays open, with its state) and show it again, activated |
 | `Focus` | Raise the window and give it the keyboard focus, bringing it back from minimized |
 | `Close` | Ask to close it, as its close button does: `OnClose` runs |
-| `State()` | `Maximized`, `Fullscreen`, `Minimized`, `Focused`, `Hidden` and `ClientSideDecorations`; reading it in a component rebuilds it when the state changes |
+| `State()` | `Maximized`, `Fullscreen`, `Minimized`, `Focused`, `Hidden`, `Suspended` (out of sight: a browser's tab in the background, a window that a Wayland compositor does not show) and `ClientSideDecorations`; reading it in a component rebuilds it when the state changes |
 | `Placement()` | Where the window is: size, position, maximized, fullscreen, a restore token |
 
 ```go

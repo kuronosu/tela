@@ -192,7 +192,7 @@ func (w Window) spec() core.ChildWindowSpec {
 //   - Close: ask to close the window as its close button does (its
 //     OnClose runs; for the main window App.OnClose, or the app quits).
 //   - State() WindowState: maximized, fullscreen, minimized, focused,
-//     hidden, whether the app draws the title bar
+//     hidden, suspended (out of sight), whether the app draws the title bar
 //     (ClientSideDecorations) and where the OS's window buttons are over
 //     it (TitleBarControls). Read in a component's body, it rebuilds the
 //     component when the state changes.
@@ -209,7 +209,9 @@ type WindowHandle = core.WindowHandle
 // WindowState is the state of a window ([WindowHandle].State):
 // Maximized, Fullscreen and Minimized as the OS reports them (Wayland
 // cannot report minimized windows), Focused (the active window), Hidden
-// (the app hid it), ClientSideDecorations (the OS draws no title bar:
+// (the app hid it), Suspended (the system shows nothing of it now: a
+// browser's tab in the background, a window that a Wayland compositor says is
+// out of sight; false on the other systems), ClientSideDecorations (the OS draws no title bar:
 // the app draws one, as a frameless or TitleBarOverlay window does, and
 // so on a Wayland desktop without server-side decorations, such as GNOME;
 // there Tela draws a plain one for a framed window that has none of its

@@ -85,6 +85,7 @@ func controls() tela.Node {
 	moving, setMoving := tela.UseState(false)
 	state("scheme", fmt.Sprint(tela.UseColorScheme()))
 	state("reduced", tela.UseReducedMotion())
+	state("suspended", tela.UseWindow().State().Suspended)
 	open, setOpen := tela.UseState(false)
 	on, setOn := tela.UseState(false)
 	state("count", n)

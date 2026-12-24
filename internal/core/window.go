@@ -127,6 +127,14 @@ type WindowState struct {
 	Focused bool
 	// Hidden: the app hid the window (Hide, or Hidden).
 	Hidden bool
+	// Suspended: the system shows nothing of the window now: in a browser,
+	// its tab is not the one in view; on Wayland, it is minimized, on a
+	// hidden workspace, covered, or the screen is locked, where the
+	// compositor tells. The window gets no frames meanwhile, and its
+	// components build and run their effects as usual: what is only for the
+	// eyes, such as fetching again every few seconds, can stop. False where
+	// the system does not tell (Windows, macOS, X11, which report Minimized).
+	Suspended bool
 	// ClientSideDecorations: the OS draws no title bar or borders for the
 	// window (a Frameless or TitleBarOverlay window, or a Wayland
 	// compositor without server-side decorations), so the app draws its
@@ -310,7 +318,7 @@ func (v *winView) state() WindowState {
 	c := v.os.TitleBarControls
 	return WindowState{
 		Maximized: v.os.Maximized, Fullscreen: v.os.Fullscreen, Minimized: v.os.Minimized,
-		Focused: v.focused, Hidden: v.hidden, ClientSideDecorations: v.os.ClientSideDecorations,
+		Focused: v.focused, Hidden: v.hidden, Suspended: v.os.Suspended, ClientSideDecorations: v.os.ClientSideDecorations,
 		TitleBarControls: Rect{X: c.X, Y: c.Y, Width: c.W, Height: c.H},
 		Transparent:      v.os.Transparent,
 	}

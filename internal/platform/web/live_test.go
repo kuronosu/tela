@@ -918,7 +918,9 @@ func TestLiveHiddenTabPauses(t *testing.T) {
 	a.Eval("rafs = 0; timers = 0", nil)
 	time.Sleep(500 * time.Millisecond)
 	a.expect("rafs + timers", "0")
+	a.expect("state.suspended", "true")
 	show("visible")
+	a.expect("state.suspended", "false")
 	a.wait("rafs > 5")
 }
 

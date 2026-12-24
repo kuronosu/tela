@@ -29,8 +29,9 @@ type WindowState struct {
 	// suspended state of xdg-shell 6 on Wayland (minimized, on a hidden
 	// workspace, occluded, the screen locked; ADR-233). The layers above
 	// pause the window's frames as for Minimized and commit its work
-	// without them (ADR-185); apps do not see it. False on the other
-	// backends, whose Minimized covers it.
+	// without them (ADR-185), and apps see it (ADR-360). In a browser: the
+	// tab is hidden. False on the other backends, whose Minimized covers
+	// what they know.
 	Suspended bool
 	// ClientSideDecorations: the OS draws no title bar or borders for the
 	// window, so the app draws its own title bar and declares it with

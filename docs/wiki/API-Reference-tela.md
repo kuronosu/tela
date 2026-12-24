@@ -9172,7 +9172,7 @@ WindowHandle is a window of the app: the one a component renders in ([`UseWindow
 - Hide and Show: hide the window (it stays open, with its state) and show it again (activated). The app keeps running while its windows are hidden: App.OnClose can hide the main window to keep the app in the tray. A hidden or minimized window draws nothing, but its components build, its effects run and its Windows open as usual (a tray menu declared in it follows its state); it draws the current state when it shows.
 - Focus: raise the window and give it the keyboard focus, bringing it back from minimized.
 - Close: ask to close the window as its close button does (its OnClose runs; for the main window App.OnClose, or the app quits).
-- State() WindowState: maximized, fullscreen, minimized, focused, hidden, whether the app draws the title bar (ClientSideDecorations) and where the OS's window buttons are over it (TitleBarControls). Read in a component's body, it rebuilds the component when the state changes.
+- State() WindowState: maximized, fullscreen, minimized, focused, hidden, suspended (out of sight), whether the app draws the title bar (ClientSideDecorations) and where the OS's window buttons are over it (TitleBarControls). Read in a component's body, it rebuilds the component when the state changes.
 - Placement() WindowPlacement: where the window is, to save and give back as App.Placement or Window.Placement next time.
 - IsZero() bool: the zero handle (no window).
 
@@ -9374,7 +9374,7 @@ type WindowPlacement struct {
 type WindowState = core.WindowState
 ```
 
-WindowState is the state of a window ([`WindowHandle`](#type-windowhandle).State): Maximized, Fullscreen and Minimized as the OS reports them (Wayland cannot report minimized windows), Focused (the active window), Hidden (the app hid it), ClientSideDecorations (the OS draws no title bar: the app draws one, as a frameless or TitleBarOverlay window does, and so on a Wayland desktop without server-side decorations, such as GNOME; there Tela draws a plain one for a framed window that has none of its own, see [`App`](#type-app)) and TitleBarControls (the [`Rect`](#type-rect) the OS's window buttons cover in a TitleBarOverlay window, in the window's logical pixels: macOS's traffic lights, which the app's title bar leaves free; the zero Rect elsewhere) and Transparent (a Transparent window whose OS shows its transparent pixels: false where it cannot, as on X11 without a compositing manager, and the window is then opaque).
+WindowState is the state of a window ([`WindowHandle`](#type-windowhandle).State): Maximized, Fullscreen and Minimized as the OS reports them (Wayland cannot report minimized windows), Focused (the active window), Hidden (the app hid it), Suspended (the system shows nothing of it now: a browser's tab in the background, a window that a Wayland compositor says is out of sight; false on the other systems), ClientSideDecorations (the OS draws no title bar: the app draws one, as a frameless or TitleBarOverlay window does, and so on a Wayland desktop without server-side decorations, such as GNOME; there Tela draws a plain one for a framed window that has none of its own, see [`App`](#type-app)) and TitleBarControls (the [`Rect`](#type-rect) the OS's window buttons cover in a TitleBarOverlay window, in the window's logical pixels: macOS's traffic lights, which the app's title bar leaves free; the zero Rect elsewhere) and Transparent (a Transparent window whose OS shows its transparent pixels: false where it cannot, as on X11 without a compositing manager, and the window is then opaque).
 
 `WindowState` is an alias of `core.WindowState`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -9388,6 +9388,14 @@ type WindowState struct {
     Focused bool
     // Hidden: the app hid the window (Hide, or Hidden).
     Hidden bool
+    // Suspended: the system shows nothing of the window now: in a browser,
+    // its tab is not the one in view; on Wayland, it is minimized, on a
+    // hidden workspace, covered, or the screen is locked, where the
+    // compositor tells. The window gets no frames meanwhile, and its
+    // components build and run their effects as usual: what is only for the
+    // eyes, such as fetching again every few seconds, can stop. False where
+    // the system does not tell (Windows, macOS, X11, which report Minimized).
+    Suspended bool
     // ClientSideDecorations: the OS draws no title bar or borders for the
     // window (a Frameless or TitleBarOverlay window, or a Wayland
     // compositor without server-side decorations), so the app draws its

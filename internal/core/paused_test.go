@@ -148,8 +148,8 @@ func TestSuspendedWindowCommits(t *testing.T) {
 	main := x.windows()[0]
 	main.Suspend(true)
 	x.drain()
-	if !main.OSState().Suspended || c.w.State().Minimized {
-		t.Fatalf("suspended: OS state %v, app's Minimized %v", main.OSState(), c.w.State().Minimized)
+	if st := c.w.State(); !main.OSState().Suspended || st.Minimized || !st.Suspended {
+		t.Fatalf("suspended: OS state %v, the app's %+v", main.OSState(), st)
 	}
 	presents := main.Presents()
 	c.setN.Set(1)
@@ -164,6 +164,9 @@ func TestSuspendedWindowCommits(t *testing.T) {
 	x.drain()
 	if main.Presents() == presents {
 		t.Fatal("no present after the suspended state cleared")
+	}
+	if c.w.State().Suspended {
+		t.Error("the app's state is still suspended")
 	}
 	expectFullRender(t, main, x.h.Tree())
 }
