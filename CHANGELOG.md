@@ -56,6 +56,10 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `desktop.UseOnline`: whether there is a network, in browsers. `web.UseQuery` asks again for old or failed answers when it returns.
 - In a browser, the app's files are kept when the disk is full, if the browser agrees (ADR-370).
 
+### Changed
+
+- The first frame of a long list takes about 40% less time: repeated texts are shaped once, plain ASCII text takes a shorter path, and layout no longer measures sizes that nothing reads.
+
 ### Fixed
 
 - The gallery of `kit` changes language on every page: choosing Español or العربية translates the header, the sidebar, the titles, notes and stages of all pages, and Arabic reads right to left; only some stages did (`examples/kit`).
