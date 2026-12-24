@@ -427,6 +427,7 @@ web.SetServer(server.URL, web.HTTPClient(&http.Client{Jar: jar}))
 
 ## Limits
 
+- **The GPU** draws the page where the browser has WebGPU, and the CPU where it has none: the same picture, slower on a large screen. On Linux browsers often have it off: Firefox turns it on with `dom.webgpu.enabled` in `about:config`, and Chromium with `--enable-features=Vulkan`. `Texture.Device().Name` is empty when the CPU draws.
 - Effects and `UseAsync` do not run on the server; `web.UseQuery` does.
 - There is no offline use (no service worker).
 - A request, or a message of a socket's client, is 1 MB at most, and a call that
