@@ -3,9 +3,13 @@
 // large mark redrawn on whole pixels for the two sizes Starlight's header uses,
 // 32 px and 40 px from 50rem, so its square holes stay square (ADR-207).
 // Markup and styles otherwise follow Starlight's own component.
+//
+// The links of the header follow the title and not Starlight's icons, because
+// those go into the menu on a phone and the landing page has no menu.
 import mark32 from '../assets/brand/tela-mark-header-32.svg?url&no-inline';
 import mark40 from '../assets/brand/tela-mark-header-40.svg?url&no-inline';
 const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
+const inDocs = Astro.url.pathname.startsWith('/docs/');
 ---
 
 <a href={siteTitleHref} class="site-title sl-flex">
@@ -15,6 +19,10 @@ const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
 	</picture>
 	<span translate="no">{siteTitle}</span>
 </a>
+<nav class="site-links sl-flex print:hidden" aria-label="Site">
+	<a href="/docs/" aria-current={inDocs ? 'true' : undefined}>Docs</a>
+	<a href="/kit/">Kit</a>
+</nav>
 
 <style>
 	@layer starlight.core {
@@ -40,7 +48,27 @@ const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
 			width: 32px;
 			height: 32px;
 		}
+		.site-links {
+			align-items: center;
+			gap: 0.25rem;
+			margin-inline-start: 0.75rem;
+		}
+		.site-links a {
+			padding: 0.375rem 0.5rem;
+			border-radius: 0.375rem;
+			font-size: var(--sl-text-sm);
+			font-weight: 500;
+			color: var(--sl-color-gray-3);
+			text-decoration: none;
+		}
+		.site-links a:hover,
+		.site-links a[aria-current] {
+			color: var(--sl-color-white);
+		}
 		@media (min-width: 50rem) {
+			.site-links {
+				margin-inline-start: 1.25rem;
+			}
 			img {
 				width: 40px;
 				height: 40px;

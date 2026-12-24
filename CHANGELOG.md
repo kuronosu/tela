@@ -25,6 +25,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela dev` gives the app the arguments that follow the package, and those after `--`: `tela dev ./cmd/notes a.txt -- -v`, as `tela run` does.
 - `web.Socket[Req, In, Out]` (ADR-357), a function that talks both ways for as long as it runs, over a WebSocket: the server's `Handle` and the client's `Call` each get a `web.Conn` with `Send` and `Receive`, and the socket closes when either returns. For what a client says many times a second (cursors, a game), where a stream and mutations are as many a second as the network has round trips. It works in process, from a browser and from a desktop client, with the middleware, sessions, origin rules, fakes and `web.Reconnect` of the other functions; behind nginx it needs the `Upgrade` lines of the wiki.
 - `examples/whiteboard`: a whiteboard that several people draw and write on at the same time, in a browser and in a window, with its server.
+- The gallery of `kit` runs in the browser, at [telaui.dev/kit](https://telaui.dev/kit/), and `examples/kit` fits a phone: under 768 px a menu in the header takes the place of the sidebar.
 
 ### Fixed
 

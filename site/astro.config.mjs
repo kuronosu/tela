@@ -3,6 +3,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { syncWiki, wikiWatcher } from './scripts/sync-wiki.mjs';
+import { kitGallery } from './scripts/kit-gallery.mjs';
 
 // Sync docs/wiki into src/content/docs/docs before Astro reads the content.
 const sidebar = syncWiki();
@@ -26,6 +27,7 @@ export default defineConfig({
 	},
 	integrations: [
 		wikiWatcher(),
+		kitGallery(),
 		starlight({
 			title: 'Tela',
 			// The header shows the large mark (one file for light and dark), redrawn

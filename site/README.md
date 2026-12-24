@@ -14,6 +14,14 @@ at every `astro dev` and `astro build`; the generated files are not committed.
 `TELA_DOCS_DIR` points to another `docs/` (it needs `wiki/` and `images/`), for
 example the one of a release tag.
 
+## The kit gallery
+
+<https://telaui.dev/kit/> is `examples/kit` built with `tela build -web`.
+`scripts/build-kit.sh` writes it to `public/kit`, which is not committed: run it
+once to see the page in `npm run dev`, and again after a change to the gallery or
+to `kit`. The deploy runs it on the commit it deploys. Without it the site builds,
+and its links to `/kit/` lead nowhere.
+
 ## Deploying (ADR-229)
 
 Only tags deploy <https://telaui.dev> (`.github/workflows/site.yml`); pushes to
