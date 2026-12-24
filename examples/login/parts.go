@@ -38,8 +38,7 @@ func (p Header) Build() tela.Node {
 // until the form is valid and so cannot be tried, once the field was left
 // (SetTouched, from OnBlur).
 type EmailField struct {
-	Email string
-	Set   tela.Setter[string]
+	Email tela.Binding[string]
 	Error string
 	// AutoFocus takes the focus when the field mounts.
 	AutoFocus bool
@@ -48,10 +47,9 @@ type EmailField struct {
 }
 
 func (p EmailField) Build() tela.Node {
-	email := p.Email
 	in := kit.Input{
 		Name: "email", Type: "email", Placeholder: "you@telaui.dev", AutoFocus: p.AutoFocus,
-		Value: &email, OnValueChange: p.Set.Set,
+		Bind:  p.Email,
 		Props: AutoComplete("email"),
 	}
 	if !p.SetTouched.IsZero() {
@@ -60,20 +58,18 @@ func (p EmailField) Build() tela.Node {
 	return kit.Field{Label: "E-mail", Error: p.Error, Children: in}
 }
 
-// NameField is a plain controlled field. Input takes input-method text
+// NameField is a plain field. Input takes input-method text
 // (Japanese, Chinese, Korean) like any browser field.
 type NameField struct {
-	Name string
-	Set  tela.Setter[string]
+	Name tela.Binding[string]
 }
 
 func (p NameField) Build() tela.Node {
-	name := p.Name
 	return kit.Field{
 		Label: "Display name",
 		Children: kit.Input{
 			Name: "name", Placeholder: "Ana García", AutoFocus: true,
-			Value: &name, OnValueChange: p.Set.Set,
+			Bind:  p.Name,
 			Props: AutoComplete("name"),
 		},
 	}
@@ -85,8 +81,7 @@ func (p NameField) Build() tela.Node {
 // toggling it swaps the dots for the text without remounting the input. For
 // a new account (New) it adds a strength meter under the field.
 type PasswordField struct {
-	Password string
-	Set      tela.Setter[string]
+	Password tela.Binding[string]
 	Error    string
 	Show     bool
 	SetShow  tela.Setter[bool]
@@ -96,7 +91,6 @@ type PasswordField struct {
 }
 
 func (p PasswordField) Build() tela.Node {
-	password := p.Password
 	typ, icon, tip := "password", icons.Eye, "Show password"
 	if p.Show {
 		typ, icon, tip = "text", icons.EyeOff, "Hide password"
@@ -107,7 +101,7 @@ func (p PasswordField) Build() tela.Node {
 	}
 	field := kit.Input{
 		Name: "password", Type: typ, Placeholder: placeholder,
-		Value: &password, OnValueChange: p.Set.Set,
+		Bind:  p.Password,
 		Props: AutoComplete(complete),
 		EndContent: kit.Tooltip{
 			Trigger: kit.Button{
@@ -124,7 +118,7 @@ func (p PasswordField) Build() tela.Node {
 	}
 	return kit.Field{
 		Label: "Password", Error: p.Error,
-		Children: Div(Class("flex flex-col gap-2.5"), field, StrengthMeter{Password: password}),
+		Children: Div(Class("flex flex-col gap-2.5"), field, StrengthMeter{Password: p.Password.Get()}),
 	}
 }
 
@@ -158,7 +152,7 @@ func (m StrengthMeter) Build() tela.Node {
 
 // BioField is a Textarea that grows with its text between a minimum and a
 // maximum height (the recipe's field-sizing-content with min-h and max-h;
-// past the maximum it scrolls). It is bound to a tela.Value with BindValue,
+// past the maximum it scrolls). It has a Bind to a tela.Value,
 // and its counter is a TextFn that reads that Value: a keystroke repaints
 // the counter and nothing builds. The counter is the Field's LabelEnd, on
 // the label's line at the other end.
@@ -175,7 +169,7 @@ func (p BioField) Build() tela.Node {
 		Children: kit.Textarea{
 			Name: "bio", Rows: 3, MaxLength: bioLimit, Placeholder: "Tell us what you build…",
 			Class: "max-h-40 min-h-16 leading-5",
-			Props: BindValue(bio),
+			Bind:  bio,
 		},
 	}
 }
@@ -187,34 +181,30 @@ const termsLabel = "Accept terms and conditions"
 // TermsField is a horizontal Field with a kit.Checkbox: the label sits after
 // the box, and clicking it toggles the box.
 type TermsField struct {
-	On  bool
-	Set func(bool)
+	On tela.Binding[bool]
 }
 
 func (p TermsField) Build() tela.Node {
-	on := p.On
 	return kit.Field{
 		Orientation: kit.Horizontal,
 		Label:       termsLabel,
-		Children:    kit.Checkbox{Checked: &on, OnCheckedChange: p.Set, Class: "mt-px"},
+		Children:    kit.Checkbox{Bind: p.On, Class: "mt-px"},
 	}
 }
 
 // RememberRow has the "Remember me" checkbox, a horizontal Field, and the
 // link to reset the password at the other end.
 type RememberRow struct {
-	On  bool
-	Set func(bool)
+	On tela.Binding[bool]
 }
 
 func (p RememberRow) Build() tela.Node {
-	on := p.On
 	return Div(Class("flex items-center justify-between gap-4"),
 		kit.Field{
 			Orientation: kit.Horizontal,
 			Label:       "Remember me",
 			Class:       "w-auto items-center gap-2",
-			Children:    kit.Checkbox{Checked: &on, OnCheckedChange: p.Set},
+			Children:    kit.Checkbox{Bind: p.On},
 		},
 		kit.Button{Type: "button", Variant: kit.Link, Class: "h-auto p-0 font-normal text-muted-foreground hover:text-foreground",
 			Text: "Forgot password?"},

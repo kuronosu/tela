@@ -129,6 +129,10 @@ const (
 //
 //	kit.Input{Icon: lucide.Search, Placeholder: "Search...", Class: "max-w-sm"}
 type Input struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[string]
 	// Value points to the text of a controlled field; nil leaves the text
 	// to the field, which starts with DefaultValue.
 	Value *string
@@ -192,7 +196,7 @@ func (i Input) Build() tela.Node {
 		kids = append(kids, h.Type(i.Type))
 	}
 	kids = append(kids, useTextField(textFieldProps{
-		value: i.Value, defaultValue: i.DefaultValue, onChange: i.OnValueChange,
+		control: "Input", bind: i.Bind, value: i.Value, defaultValue: i.DefaultValue, onChange: i.OnValueChange,
 		placeholder: i.Placeholder, name: i.Name, id: i.ID, ariaLabel: i.AriaLabel,
 		disabled: i.Disabled, readOnly: i.ReadOnly, invalid: i.Invalid, autoFocus: i.AutoFocus, maxLength: i.MaxLength,
 	})...)

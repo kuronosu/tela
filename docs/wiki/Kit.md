@@ -105,6 +105,43 @@ kit.Input{DefaultValue: "Ana"}                      // uncontrolled
 | Several choices | `aria.Selection[K]`: `Selected`, `DefaultSelected`, `OnSelectionChange` |
 | A number, a date, a color | `Value *float64`, `*aria.Date`, `*aria.DateRange`, `*tela.Color`, the same three names. `DefaultValue` is a pointer where the zero value is a valid one (`Slider`: `new(0.0)`; `ColorPicker`, `ColorInput`: `new(tela.Hex("#6366f1"))`, nil is opaque black) and a plain value where the zero means none (`aria.Date`, `aria.DateRange`) |
 
+In dev mode a controlled value without its callback says so when the user changes
+it: the control would go back to what it had, with nothing to explain it.
+
+### Bind
+
+`Bind` is the value and its change in one field. It takes a `*tela.Value`, or a
+[`tela.Binding`](https://pkg.go.dev/github.com/kuronosu/tela#Binding) to one field of the struct in a `Value`, which
+[`Value.Field`](API-Reference-tela#func-value-field) makes. A form is then one value, with no setter for each field:
+
+```go
+type Account struct {
+	Name string
+	News bool
+	Plan string
+}
+
+form := tela.UseValue(Account{Plan: "free"})
+
+kit.Input{Bind: form.Field(func(a *Account) *string { return &a.Name })}
+kit.Switch{Bind: form.Field(func(a *Account) *bool { return &a.News })}
+kit.Select[string]{Items: plans, Bind: form.Field(func(a *Account) *string { return &a.Plan })}
+
+save := func() { store(form.Get()) }
+```
+
+The controls with a `Bind` are `Input`, `Textarea`, `Checkbox`, `Switch`, `Toggle`,
+`Slider`, `Select`, `RadioGroup`, `ToggleGroup`, `Tabs` and the calendars and pickers.
+The control reads the value, not the component that holds it, which builds only if it
+calls `form.Get()` itself; an `Input` or a `Textarea` with a whole `*tela.Value[string]`
+builds nothing at a key. The callback (`OnValueChange`...) may be given too, to be told
+of the user's changes. `Value` with `Bind` panics.
+
+The function returns the address of a field of the struct it gets, a nested one too.
+What a slice, a map or a pointer leads to belongs to the value on show and panics:
+change it with `Update`, on a copy. A type of your own with `Get` and `Set` is a
+`Binding` too, such as one that shows a number as text.
+
 ## Overlays and trigger slots
 
 A `Dialog`, `AlertDialog`, `Popover` and `Tooltip`, and the menus, selects and

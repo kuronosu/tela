@@ -16,14 +16,16 @@
 // Create account: a display name, an e-mail, a password with a strength
 // meter, a bio that grows with its text and counts its characters, and the
 // terms. The button stays disabled until the form is valid; then the same
-// fake request ends in a confirmation. The name, e-mail and password are
-// controlled (the validation and the meter read them). The bio uses
-// h.BindValue, so typing in it never rebuilds the form: only its counter,
-// an h.TextFn that reads the same tela.Value, repaints.
+// fake request ends in a confirmation. The page reads what is typed (the
+// validation and the meter need it), so it builds at every key. The bio is
+// a tela.Value of its own that the page does not read: typing in it builds
+// neither the page nor the form, and its counter, an h.TextFn that reads the
+// same Value, repaints.
 //
 // The request is tela.UseTimeout: it is on the frame clock, with no
-// goroutine, so a test moves it with App.Advance. The state is a handful of
-// tela.UseState values; the forms receive the Setters in their fields.
+// goroutine, so a test moves it with App.Advance. What the forms edit is one
+// Values in a tela.UseValue: each control has a Bind to its field, so a form
+// takes one Value and not a setter for each field.
 //
 // `tela snapshot ./examples/login` renders it without a window; pick a
 // state with --preview ("1 Sign in", "2 Invalid", "3 Wrong password",
@@ -59,21 +61,18 @@ type Page struct {
 }
 
 func (p Page) Build() tela.Node {
-	email, setEmail := tela.UseState(p.Initial.Email)
-	password, setPassword := tela.UseState(p.Initial.Password)
-	remember, setRemember := tela.UseState(p.Initial.Remember)
-	name, setName := tela.UseState(p.Initial.Name)
-	terms, setTerms := tela.UseState(p.Initial.Terms)
+	form := tela.UseValue(p.Initial)
 	mode, setMode := tela.UseState(p.Mode)
 	show, setShow := tela.UseState(p.ShowPassword)
 	submitted, setSubmitted := tela.UseState(p.Submitted)
 	touched, setTouched := tela.UseState(p.Touched)
 	status, setStatus := tela.UseState(p.Status)
 
-	// The bio is a tela.Value, not a state: see the file comment.
+	// The bio is a Value that this build does not read: see the file comment.
 	bio := tela.UseValue(p.Initial.Bio)
 
-	values := Values{Email: email, Password: password, Remember: remember, Name: name, Terms: terms}
+	values := form.Get()
+	password := form.Field(password)
 	loading := status == Loading
 
 	// The fake request: while Loading, answer after signInDelay. A delay of
@@ -103,15 +102,10 @@ func (p Page) Build() tela.Node {
 		return func() {
 			setMode.Set(m)
 			setStatus.Set(Idle)
-			setPassword.Set("")
+			password.Set("")
 			setSubmitted.Set(false)
 			setTouched.Set(false)
 		}
-	}
-
-	set := Setters{
-		Email: setEmail, Password: setPassword, Name: setName,
-		Remember: setRemember, Terms: setTerms, Show: setShow, Touched: setTouched,
 	}
 
 	// Create account is the taller form: a tighter column keeps it in the
@@ -126,16 +120,16 @@ func (p Page) Build() tela.Node {
 	var body tela.Child
 	switch {
 	case status == SignedIn:
-		body = Welcome{Email: email, SignOut: func() {
-			setPassword.Set("")
+		body = Welcome{Email: values.Email, SignOut: func() {
+			password.Set("")
 			setSubmitted.Set(false)
 			setStatus.Set(Idle)
 		}}
 	case status == Created:
-		body = AccountCreated{Name: name, Email: email, SignIn: switchTo(SignIn)}
+		body = AccountCreated{Name: values.Name, Email: values.Email, SignIn: switchTo(SignIn)}
 	case mode == CreateAccount:
 		body = CreateForm{
-			Values: values, Bio: bio, Set: set, Show: show, Touched: touched, Loading: loading,
+			Form: form, Bio: bio, Show: show, SetShow: setShow, Touched: touched, SetTouched: setTouched, Loading: loading,
 			OnSubmit: func() {
 				// Enter in a field and the Create account button both land here;
 				// check again because a handler is the last line of defense, not
@@ -148,7 +142,7 @@ func (p Page) Build() tela.Node {
 		}
 	default:
 		body = SignInForm{
-			Values: values, Set: set, Show: show, Submitted: submitted, Loading: loading, Failed: status == Failed,
+			Form: form, Show: show, SetShow: setShow, Submitted: submitted, Loading: loading, Failed: status == Failed,
 			OnSubmit: func() {
 				// Enter in a field and the Sign in button both land here.
 				setSubmitted.Set(true)

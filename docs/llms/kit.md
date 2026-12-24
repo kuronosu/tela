@@ -7,6 +7,7 @@ The rules of every component (a struct whose fields are its props, `Class` and `
 - `Class` last wins (`Class: "w-full"` overrides); the `...Class` fields of parts are `HeaderClass`, `ContentClass`, `ItemClass`... Several props at once: `Props: tela.MergeProps(TestID("x"), AutoComplete("email"))`.
 - `Text`, `Title`, `Description`, `Label`, `Error`, `Caption`, and `AlertDialog`'s `Cancel` and `Action` are strings; for a component in their place: `Children` for `Text` (`Content` in `Tooltip`), and `TitleContent`, `DescriptionContent`...
 - `Fragment` is only for several siblings: return one component as it is.
+- `Bind` is on every control with a value: `Input`, `Textarea`, `Checkbox`, `Switch`, `Toggle`, `Slider`, `Select`, `RadioGroup`, `ToggleGroup`, `Tabs`, the date and color pickers. The func given to `Value.Field` returns the address of a field of the struct itself (not through a slice, map or pointer: it panics).
 - Controlled pairs also include `Pressed`. A choice has `Value *K` and `DefaultValue *K`: write `new("pro")`.
 - `Variant`: `kit.Default` (zero), `kit.Secondary`, `kit.Outline`, `kit.Ghost`, `kit.Destructive`, `kit.Link` (and `kit.TabsLine` for Tabs). `Size`: empty is the default size, then `kit.Xs`, `kit.Sm`, `kit.Lg`, and for icon-only buttons `kit.Icon`, `kit.IconXs`, `kit.IconSm`, `kit.IconLg`. `Orientation`: `kit.Horizontal`, `kit.Vertical`. An undefined variant or size panics in dev mode with the valid ones.
 - Overlays (`Dialog`, `AlertDialog`, `Popover`, `Tooltip`, menus, pickers) take a `Trigger`: a `kit.Button{...}`, or any element through `kit.TriggerFunc(func(p tela.Prop) tela.Node { return Button(p, ...) })`. Overlays, `Toggle`, `Checkbox`, `Switch` and `Slider` are triggers too: `kit.Tooltip{Trigger: kit.DropdownMenu[K]{Trigger: btn}}`.
@@ -62,12 +63,13 @@ The rules of every component (a struct whose fields are its props, `Class` and `
 **Patterns.** A form card with fields, errors and a submit:
 
 ```go
+type Person struct{ Name, Email, Bio string }
+
 func Profile() tela.Node { return tela.C(profile) }
 
 func profile() tela.Node {
-	name, setName := tela.UseState("Ada Lovelace")
-	email, setEmail := tela.UseState("ada@example")
-	bio, setBio := tela.UseState("")
+	form := tela.UseValue(Person{Name: "Ada Lovelace", Email: "ada@example"})
+	email := form.Get().Email
 	emailError := ""
 	if !strings.Contains(email, ".") {
 		emailError = "Enter a valid e-mail address."
@@ -78,10 +80,10 @@ func profile() tela.Node {
 		Description: "This is how others see you.",
 		Action:      kit.Badge{Variant: kit.Secondary, Text: "Public"},
 		Children: Div(Class("flex flex-col gap-5"),
-			kit.Field{Label: "Name", Children: kit.Input{Value: &name, OnValueChange: setName.Set}},
+			kit.Field{Label: "Name", Children: kit.Input{Bind: form.Field(func(p *Person) *string { return &p.Name })}},
 			kit.Field{Label: "E-mail", Description: "We never share it.", Error: emailError,
-				Children: kit.Input{Type: "email", Value: &email, OnValueChange: setEmail.Set}},
-			kit.Field{Label: "Bio", Children: kit.Textarea{Rows: 3, Placeholder: "A few words", Value: &bio, OnValueChange: setBio.Set}}),
+				Children: kit.Input{Type: "email", Bind: form.Field(func(p *Person) *string { return &p.Email })}},
+			kit.Field{Label: "Bio", Children: kit.Textarea{Rows: 3, Placeholder: "A few words", Bind: form.Field(func(p *Person) *string { return &p.Bio })}}),
 		FooterClass: "justify-end gap-2",
 		Footer: Fragment(
 			kit.Button{Variant: kit.Outline, Text: "Cancel"},

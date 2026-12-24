@@ -150,6 +150,18 @@ type Context[T any] = core.Context[T]
 // For comparable types, a value == to the current one changes nothing.
 type Value[T any] = core.Value[T]
 
+// Binding is a value that a control shows and changes, what the Bind field
+// of kit's controls takes: a *[Value], or one field of a struct that a Value
+// holds.
+//
+//	note := tela.UseValue(Note{})
+//	kit.Input{Bind: note.Field(func(n *Note) *string { return &n.Title })}
+//
+// Get reads it, and what builds with it builds again when it changes. An app
+// may give a control a type of its own with these two methods, such as one
+// that converts a number to its text.
+type Binding[T any] = core.Binding[T]
+
 // Toggle returns a function that flips set's state, for a handler:
 // OnClick(tela.Toggle(setOpen)). It uses [Setter].Update, so two clicks
 // that land in one frame both count and the state ends where it started,

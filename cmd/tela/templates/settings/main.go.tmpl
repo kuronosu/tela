@@ -34,11 +34,12 @@ func (w Preferences) Build() tela.Node {
 		start = "General"
 	}
 	cur, setCur := tela.UseState(start)
-	prefs, setPrefs := tela.UseState(scenario(w.Scenario))
+	edited := tela.UseValue(scenario(w.Scenario))
+	prefs := edited.Get()
 	saved, setSaved := tela.UseState(defaults)
 	toast := kit.UseToast()
 
-	f := form{p: prefs, gap: densityGap[saved.Density], edit: func(fn func(p *Prefs)) { setPrefs.Update(func(p Prefs) Prefs { fn(&p); return p }) }, toast: toast}
+	f := form{prefs: edited, p: prefs, gap: densityGap[saved.Density], toast: toast}
 	dirty := prefs != saved
 	valid := prefs.valid()
 
@@ -135,7 +136,7 @@ func (w Preferences) Build() tela.Node {
 					Title:       "Discard your changes?",
 					Description: "Everything you changed since the last save goes back to how it was. This can't be undone.",
 					Cancel:      "Keep editing", Action: "Discard", Destructive: true,
-					OnAction: func() { setPrefs.Set(saved) },
+					OnAction: func() { edited.Set(saved) },
 				},
 				kit.Button{Icon: lucide.Check, Disabled: !dirty || !valid, OnClick: save, Text: "Save"})))
 

@@ -34,6 +34,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - The labels, the description and the error message of a control; a `kit.Field` ties its error to its control.
   - A slider, a splitter or a color area can be set to a number at once.
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
+- `Bind` on every control of `kit` that has a value: the value and its change in one field, `kit.Input{Bind: name}` with `name := tela.UseValue("")`. `Value.Field` makes a binding to one field of a struct, so a form is one value: `kit.Switch{Bind: form.Field(func(f *Form) *bool { return &f.News })}` (ADR-379).
+- Dev mode warns when the user changes a control that has a `Value` (`Checked`, `Pressed`) and nothing that stores the change, in `kit` and in `h.Input` and `h.Textarea`: it went back to its value with no message.
 - `Text` in `kit.Button`, `Badge`, `Toggle`, `Label` and `Tooltip` and in `router.Link`: `kit.Button{Text: "Save"}` in place of `Children: Text("Save")`, which stays for a label that is more than text.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).

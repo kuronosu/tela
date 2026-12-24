@@ -20,6 +20,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type App`](#type-app)
   - [`type Async`](#type-async): [`UseAsync`](#func-useasync) · [`Reload`](#func-async-reload)
   - [`type Backdrop`](#type-backdrop)
+  - [`type Binding`](#type-binding)
   - [`type Callback`](#type-callback): [`UseCallback`](#func-usecallback) · [`Fn`](#func-callback-fn) · [`IsZero`](#func-callback-iszero)
   - [`type Canvas`](#type-canvas): [`Arc`](#func-canvas-arc) · [`ArcTo`](#func-canvas-arcto) · [`BeginPath`](#func-canvas-beginpath) · [`BezierCurveTo`](#func-canvas-beziercurveto) · [`ClearRect`](#func-canvas-clearrect) · [`Clip`](#func-canvas-clip) · [`ClipPath`](#func-canvas-clippath) · [`ClosePath`](#func-canvas-closepath) · [`Color`](#func-canvas-color) · [`CreateConicGradient`](#func-canvas-createconicgradient) · [`CreateLinearGradient`](#func-canvas-createlineargradient) · [`CreatePattern`](#func-canvas-createpattern) · [`CreateRadialGradient`](#func-canvas-createradialgradient) · [`DrawIcon`](#func-canvas-drawicon) · [`DrawImage`](#func-canvas-drawimage) · [`DrawImageRegion`](#func-canvas-drawimageregion) · [`DrawImageSize`](#func-canvas-drawimagesize) · [`Ellipse`](#func-canvas-ellipse) · [`Fill`](#func-canvas-fill) · [`FillPath`](#func-canvas-fillpath) · [`FillRect`](#func-canvas-fillrect) · [`FillText`](#func-canvas-filltext) · [`IsPointInPath`](#func-canvas-ispointinpath) · [`IsPointInStroke`](#func-canvas-ispointinstroke) · [`LineDash`](#func-canvas-linedash) · [`LineTo`](#func-canvas-lineto) · [`MeasureText`](#func-canvas-measuretext) · [`MoveTo`](#func-canvas-moveto) · [`QuadraticCurveTo`](#func-canvas-quadraticcurveto) · [`Rect`](#func-canvas-rect) · [`RequestFrame`](#func-canvas-requestframe) · [`Reset`](#func-canvas-reset) · [`ResetTransform`](#func-canvas-resettransform) · [`Restore`](#func-canvas-restore) · [`Rotate`](#func-canvas-rotate) · [`RoundRect`](#func-canvas-roundrect) · [`Save`](#func-canvas-save) · [`Scale`](#func-canvas-scale) · [`SetLineDash`](#func-canvas-setlinedash) · [`SetTransform`](#func-canvas-settransform) · [`Stroke`](#func-canvas-stroke) · [`StrokePath`](#func-canvas-strokepath) · [`StrokeRect`](#func-canvas-strokerect) · [`StrokeText`](#func-canvas-stroketext) · [`Transform`](#func-canvas-transform) · [`Translate`](#func-canvas-translate)
   - [`type CanvasFont`](#type-canvasfont)
@@ -111,7 +112,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type Theme`](#type-theme): [`DefaultTheme`](#func-defaulttheme)
   - [`type ThemeValues`](#type-themevalues): [`UseTheme`](#func-usetheme) · [`Color`](#func-themevalues-color) · [`FontMono`](#func-themevalues-fontmono) · [`FontSans`](#func-themevalues-fontsans) · [`Lookup`](#func-themevalues-lookup) · [`Radius`](#func-themevalues-radius) · [`Scheme`](#func-themevalues-scheme) · [`Tokens`](#func-themevalues-tokens)
   - [`type TitleBarColors`](#type-titlebarcolors)
-  - [`type Value`](#type-value): [`UseBounds`](#func-usebounds) · [`UsePresenceTween`](#func-usepresencetween) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseTween`](#func-usetween) · [`UseValue`](#func-usevalue) · [`Get`](#func-value-get) · [`Latest`](#func-value-latest) · [`Set`](#func-value-set) · [`Update`](#func-value-update)
+  - [`type Value`](#type-value): [`UseBounds`](#func-usebounds) · [`UsePresenceTween`](#func-usepresencetween) · [`UseScroll`](#func-usescroll) · [`UseSize`](#func-usesize) · [`UseSpring`](#func-usespring) · [`UseTween`](#func-usetween) · [`UseValue`](#func-usevalue) · [`Field`](#func-value-field) · [`Get`](#func-value-get) · [`Latest`](#func-value-latest) · [`Set`](#func-value-set) · [`Update`](#func-value-update)
   - [`type WheelEvent`](#type-wheelevent): [`CmdOrCtrl`](#func-wheelevent-cmdorctrl) · [`DefaultPrevented`](#func-wheelevent-defaultprevented) · [`PreventDefault`](#func-wheelevent-preventdefault) · [`StopPropagation`](#func-wheelevent-stoppropagation)
   - [`type Window`](#type-window): [`Build`](#func-window-build)
   - [`type WindowControl`](#type-windowcontrol): [`String`](#func-windowcontrol-string)
@@ -2226,6 +2227,32 @@ Windows 10, browsers and headless ignore Backdrop, and so does Windows 11 before
 
 ```go
 type Backdrop = platform.Backdrop
+```
+
+### type Binding
+
+```go
+type Binding[T any] = core.Binding[T]
+```
+
+Binding is a value that a control shows and changes, what the Bind field of kit's controls takes: a \*[`Value`](#type-value), or one field of a struct that a Value holds.
+
+```go
+note := tela.UseValue(Note{})
+kit.Input{Bind: note.Field(func(n *Note) *string { return &n.Title })}
+```
+
+Get reads it, and what builds with it builds again when it changes. An app may give a control a type of its own with these two methods, such as one that converts a number to its text.
+
+`Binding` is an alias of `core.Binding`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Binding[T any] interface {
+    // Get returns the value, and subscribes what is being built to it.
+    Get() T
+    // Set queues setting it. Safe from any goroutine.
+    Set(T)
+}
 ```
 
 ### type Callback
@@ -8906,6 +8933,21 @@ func UseDrag() Drag {
 ```
 
 In handlers, effects and goroutines, read a Value that may have queued changes with Latest: Get returns the value applied last, and dev mode warns about a Get that misses queued changes.
+
+#### func (*Value) Field
+
+```go
+func (v *Value[S]) Field[T any](at func(*S) *T) Binding[T]
+```
+
+Field returns a binding to one field of the struct that v holds, for a control to show and edit: at returns the address of that field in the struct it is given. Its Get reads v, so what builds with it builds again when any field of v changes; its Set is an Update of v that changes the field and keeps the others.
+
+```go
+note := tela.UseValue(Note{})
+title := note.Field(func(n *Note) *string { return &n.Title })
+```
+
+at runs at every Get and Set, on a copy of the struct, and must only return an address inside it, of a nested struct or an array too. One reached through a pointer, a slice or a map belongs to the value that is being shown, which nothing may write: it panics. Edit such an element with Update, on a copy of the slice.
 
 #### func (*Value) Get
 

@@ -143,6 +143,10 @@ func init() {
 // there; the date cell's aria-label is the full localized date without
 // "Today" or "selected" (aria-selected carries the state).
 type Calendar struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[aria.Date]
 	// Value points to the selected date of a controlled calendar; nil
 	// leaves it to the calendar, which starts at DefaultValue.
 	Value        *aria.Date
@@ -223,6 +227,7 @@ type Calendar struct {
 
 // Build returns the calendar element.
 func (c Calendar) Build() tela.Node {
+	c.Value, c.OnValueChange = control("Calendar", "Value", c.Bind, c.Value, c.OnValueChange, c.Disabled)
 	keysDir := useCalendarDirection(c.Direction, c.Locale)
 	res := aria.UseCalendar(aria.CalendarOptions{
 		Value: c.Value, DefaultValue: c.DefaultValue, OnValueChange: c.OnValueChange,
@@ -255,6 +260,10 @@ func (c Calendar) Build() tela.Node {
 // OnValueChange is called when a range is completed, not when it is
 // anchored. The other fields are those of [Calendar].
 type RangeCalendar struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[aria.DateRange]
 	// Value points to the selected range of a controlled calendar; nil
 	// leaves it to the calendar, which starts at DefaultValue.
 	Value        *aria.DateRange
@@ -296,6 +305,7 @@ type RangeCalendar struct {
 
 // Build returns the calendar element.
 func (c RangeCalendar) Build() tela.Node {
+	c.Value, c.OnValueChange = control("RangeCalendar", "Value", c.Bind, c.Value, c.OnValueChange, c.Disabled)
 	keysDir := useCalendarDirection(c.Direction, c.Locale)
 	res := aria.UseRangeCalendar(aria.RangeCalendarOptions{
 		Value: c.Value, DefaultValue: c.DefaultValue, OnValueChange: c.OnValueChange,

@@ -120,6 +120,10 @@ type ToggleGroup[K comparable] struct {
 	Spacing int
 	// Multiple lets any number of items be on.
 	Multiple bool
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[K]
 	// Value points to the key that is on in a controlled single-choice
 	// group; nil leaves it to the group, which starts at DefaultValue (nil:
 	// none on). OnValueChange is called with the key that has just been
@@ -180,6 +184,7 @@ type ToggleGroup[K comparable] struct {
 
 // Build returns the group element.
 func (g ToggleGroup[K]) Build() tela.Node {
+	g.Value, g.OnValueChange = control("ToggleGroup", "Value", g.Bind, g.Value, g.OnValueChange, g.OnSelectionChange != nil || g.Disabled)
 	s := UseStyle()
 	r, t := &s.ToggleGroup, &s.Toggle
 	o := aria.ToggleGroupOptions[K]{

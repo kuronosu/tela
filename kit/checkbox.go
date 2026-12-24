@@ -53,6 +53,10 @@ func init() {
 //
 // The indeterminate state is not supported (aria has none yet).
 type Checkbox struct {
+	// Bind is the value and its change in one, in place of Checked and
+	// OnCheckedChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[bool]
 	// Checked points to the state of a controlled checkbox; nil leaves it
 	// to the checkbox, which starts at DefaultChecked.
 	Checked *bool
@@ -107,6 +111,7 @@ func (c Checkbox) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the checkbox element.
 func (c Checkbox) Build() tela.Node {
+	c.Checked, c.OnCheckedChange = control("Checkbox", "Checked", c.Bind, c.Checked, c.OnCheckedChange, c.Disabled)
 	s := &UseStyle().Checkbox
 	id, _, field := useChoiceField(c.ID, c.Invalid)
 	box := aria.UseCheckbox(aria.ToggleOptions{Selected: c.Checked, DefaultSelected: c.DefaultChecked,

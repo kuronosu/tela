@@ -72,6 +72,10 @@ func init() {
 // a range see [DateRangePicker]. There is no time of day and no typed date:
 // the date is chosen in the calendar.
 type DatePicker struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[aria.Date]
 	// Value points to the chosen date of a controlled picker; nil leaves it
 	// to the picker, which starts at DefaultValue. OnValueChange is called
 	// with the date the user chooses.
@@ -140,6 +144,7 @@ type DatePicker struct {
 
 // Build returns the button and its popover.
 func (p DatePicker) Build() tela.Node {
+	p.Value, p.OnValueChange = control("DatePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
 	f := i18n.UseFormatter()
 	if p.Locale != "" {
 		f = i18n.For(p.Locale)
@@ -195,6 +200,10 @@ func (p DatePicker) Build() tela.Node {
 // defaults to 2 here, as in shadcn's demo; the other fields are those of
 // [DatePicker] and [RangeCalendar].
 type DateRangePicker struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[aria.DateRange]
 	// Value points to the chosen range of a controlled picker; nil leaves it
 	// to the picker, which starts at DefaultValue. OnValueChange is called
 	// with the range the user completes.
@@ -239,6 +248,7 @@ type DateRangePicker struct {
 
 // Build returns the button and its popover.
 func (p DateRangePicker) Build() tela.Node {
+	p.Value, p.OnValueChange = control("DateRangePicker", "Value", p.Bind, p.Value, p.OnValueChange, p.Disabled)
 	f := i18n.UseFormatter()
 	if p.Locale != "" {
 		f = i18n.For(p.Locale)

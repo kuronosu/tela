@@ -62,6 +62,10 @@ func init() {
 type Switch struct {
 	// Size is Default or Sm.
 	Size Size
+	// Bind is the value and its change in one, in place of Checked and
+	// OnCheckedChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[bool]
 	// Checked points to the state of a controlled switch; nil leaves it to
 	// the switch, which starts at DefaultChecked.
 	Checked *bool
@@ -112,6 +116,7 @@ func (s Switch) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the switch element.
 func (s Switch) Build() tela.Node {
+	s.Checked, s.OnCheckedChange = control("Switch", "Checked", s.Bind, s.Checked, s.OnCheckedChange, s.Disabled)
 	r := &UseStyle().Switch
 	id, _, field := useChoiceField(s.ID, s.Invalid)
 	sw := aria.UseSwitch(aria.ToggleOptions{Selected: s.Checked, DefaultSelected: s.DefaultChecked,

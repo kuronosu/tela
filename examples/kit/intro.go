@@ -24,11 +24,10 @@ const quickStart = `var theme = kit.Theme()
 func Hello() tela.Node { return tela.C(hello) }
 
 func hello() tela.Node {
-	name, setName := tela.UseState("")
+	name := tela.UseValue("")
 	return Div(Class("flex max-w-sm flex-col gap-3 p-6"),
-		kit.Input{Placeholder: "Your name", Value: &name,
-			OnValueChange: setName.Set},
-		kit.Button{Children: Textf("Hello, %s", name)})
+		kit.Input{Placeholder: "Your name", Bind: name},
+		kit.Button{Text: "Hello, " + name.Get()})
 }
 
 func main() {

@@ -46,6 +46,9 @@ var fieldCtx = tela.CreateContext(fieldInfo{})
 
 // textFieldProps are the props Input and Textarea share.
 type textFieldProps struct {
+	// control is the name of the component, for messages.
+	control      string
+	bind         tela.Binding[string]
 	value        *string
 	defaultValue string
 	onChange     func(string)
@@ -64,7 +67,14 @@ type textFieldProps struct {
 // is one. It is a hook (it reads the field's context).
 func useTextField(p textFieldProps) []tela.Child {
 	var kids []tela.Child
+	whole, _ := p.bind.(*tela.Value[string])
+	if whole == nil || p.value != nil {
+		p.value, p.onChange = bound(p.control, p.bind, p.value, p.onChange)
+	}
 	switch {
+	case whole != nil:
+		// The engine writes and shows it with no build at a key.
+		kids = append(kids, h.BindValue(whole))
 	case p.value != nil:
 		kids = append(kids, h.Value(*p.value))
 	case p.defaultValue != "":
@@ -108,4 +118,36 @@ func useTextField(p textFieldProps) []tela.Child {
 		kids = append(kids, h.MaxLength(p.maxLength))
 	}
 	return kids
+}
+
+// bound returns the value and the change handler of a control: those of its
+// Bind when it has one, else its own. The build that calls it follows the
+// binding.
+func bound[T any](name string, b tela.Binding[T], value *T, on func(T)) (*T, func(T)) {
+	if b == nil {
+		return value, on
+	}
+	if value != nil {
+		panic("kit: " + name + " has a Bind and a value of its own: give it one of them (Bind is the value and its change)")
+	}
+	v := b.Get()
+	return &v, func(x T) {
+		b.Set(x)
+		if on != nil {
+			on(x)
+		}
+	}
+}
+
+// control is bound for a control whose value is the field named field. In dev
+// mode it also warns when the user changes a value that nothing stores,
+// unless the caller knows better (quiet: it is disabled, or another of its
+// handlers stores it). The text fields leave that to the engine.
+func control[T any](name, field string, b tela.Binding[T], value *T, on func(T), quiet bool) (*T, func(T)) {
+	value, on = bound(name, b, value, on)
+	if value == nil || on != nil || quiet || !devMode() {
+		return value, on
+	}
+	warn := core.FrozenValue("kit."+name, field, "On"+field+"Change")
+	return value, func(T) { warn() }
 }

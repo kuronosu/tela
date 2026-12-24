@@ -555,7 +555,8 @@ deferred closure that misses queued changes. A [`tela.Value`](https://pkg.go.dev
 go in the props of a [`tela.CP`](https://pkg.go.dev/github.com/kuronosu/tela#CP) component or through a context.
 
 Text can be deferred the same way with [`TextFn`](https://pkg.go.dev/github.com/kuronosu/tela/h#TextFn), and a field can be bound to a
-`Value[string]` with [`BindValue`](https://pkg.go.dev/github.com/kuronosu/tela/h#BindValue).
+`Value[string]` with [`BindValue`](https://pkg.go.dev/github.com/kuronosu/tela/h#BindValue). The controls of `kit` take
+a Value, or [one field of the struct in it](Kit#bind), in `Bind`.
 
 ### Scroll offsets and bounds
 

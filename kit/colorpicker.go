@@ -142,6 +142,10 @@ func init() {
 // it loses the focus, and goes back to the color when the text is not a
 // code. Use [ColorInput] for a picker that opens from a button.
 type ColorPicker struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[tela.Color]
 	// Value points to the color of a controlled picker; nil leaves it to
 	// the picker, which starts at DefaultValue. OnValueChange is called with
 	// the next color on every change.
@@ -194,6 +198,7 @@ type ColorPicker struct {
 // field's id, description and invalid state, and the picker is named by
 // the field's label.
 func (p ColorPicker) Build() tela.Node {
+	p.Value, p.OnValueChange = control("ColorPicker", "Value", p.Bind, p.Value, p.OnValueChange, p.OnValueCommit != nil || p.Disabled)
 	fc := tela.UseContext(fieldCtx)
 	field := colorField{id: cmp.Or(p.ID, fc.id), label: cmp.Or(p.AriaLabel, fc.label), desc: fc.desc, invalid: fc.invalid}
 	return colorPanel{p: p, parts: useColorParts(p), field: field}.node(UseStyle())
@@ -460,6 +465,10 @@ func (c colorPanel) hexNode(st *Style) tela.Node {
 // [Trigger]): the button is the one you write, with the popover's props.
 // Then nothing on it shows the color unless you draw it from OnValueChange.
 type ColorInput struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[tela.Color]
 	// The color, as in [ColorPicker].
 	Value         *tela.Color
 	DefaultValue  *tela.Color
@@ -519,6 +528,7 @@ type ColorInput struct {
 
 // Build returns the button and its popover.
 func (c ColorInput) Build() tela.Node {
+	c.Value, c.OnValueChange = control("ColorInput", "Value", c.Bind, c.Value, c.OnValueChange, c.OnValueCommit != nil || c.Disabled)
 	r := &UseStyle().ColorInput
 	p := ColorPicker{
 		Value: c.Value, DefaultValue: c.DefaultValue, OnValueChange: c.OnValueChange, OnValueCommit: c.OnValueCommit,

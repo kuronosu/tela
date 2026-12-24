@@ -47,10 +47,10 @@ The page is in `main.go`, the pieces in `parts.go`, the rules in `model.go`.
 - **Show and hide the password.** An icon button in `kit.Input`'s `EndContent`,
   with `AriaPressed` and a name that does not change. Changing `Type` keeps the
   text and the caret.
-- **Controlled and bound fields.** Name, e-mail and password are `Value` and
-  `OnValueChange`, because validation and the strength meter read them. The bio
-  is `h.BindValue` on a `tela.UseValue` with its counter in an `h.TextFn`, so a
-  keystroke builds no component.
+- **Bound fields.** The page keeps what the forms edit in one `tela.UseValue`,
+  and each control has a `Bind` to its field (`Value.Field`). The page reads it,
+  for the validation and the strength meter. The bio is a `Value` of its own that
+  only its counter reads, in an `h.TextFn`, so a keystroke builds no component.
 - **A textarea that grows** (`field-sizing-content`, `min-h-16 max-h-40`) and
   `MaxLength`, which counts as HTML does (an emoji is 2).
 - **Narrow windows.** `md:grid-cols-2`, `hidden md:flex` for the panel, and

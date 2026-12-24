@@ -168,6 +168,10 @@ type SelectItem[K comparable] struct {
 type Select[K comparable] struct {
 	// Items are the options, in order.
 	Items []SelectItem[K]
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[K]
 	// Value points to the chosen option of a controlled Select; nil leaves
 	// the choice to the component, which starts at DefaultValue.
 	Value *K
@@ -225,6 +229,7 @@ type selectRowKey struct {
 
 // Build returns the trigger and, in a portal, the list while it is open.
 func (s Select[K]) Build() tela.Node {
+	s.Value, s.OnValueChange = control("Select", "Value", s.Bind, s.Value, s.OnValueChange, s.Disabled)
 	st := &UseStyle().Select
 	fc := tela.UseContext(fieldCtx)
 

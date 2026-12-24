@@ -7,21 +7,15 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Setters are the Setters of the page's state, which the two forms share:
-// the e-mail and the password stay when the card switches mode.
-type Setters struct {
-	Email, Password, Name tela.Setter[string]
-	Remember, Terms, Show tela.Setter[bool]
-	Touched               tela.Setter[bool]
-}
-
 // SignInForm is the "Welcome back" form: an e-mail, a password, "Remember
 // me", the Sign in button and the other ways in.
 type SignInForm struct {
-	Values Values
-	Set    Setters
+	// Form is what the user edits, which the two forms share: the e-mail
+	// stays when the card switches mode.
+	Form *tela.Value[Values]
 	// Show reveals the password.
-	Show bool
+	Show    bool
+	SetShow tela.Setter[bool]
 	// Submitted means the user tried to sign in, so the errors show.
 	Submitted bool
 	// Loading is the request in flight; Failed a rejected one.
@@ -32,7 +26,7 @@ type SignInForm struct {
 }
 
 func (p SignInForm) Build() tela.Node {
-	v := p.Values
+	v := p.Form.Get()
 	return Fragment(
 		Header{Title: "Welcome back", Description: "Sign in to your account to continue."},
 		If(p.Failed, kit.Alert{
@@ -50,9 +44,9 @@ func (p SignInForm) Build() tela.Node {
 			// after a rejection takes the alert away.
 			OnChange(p.OnEdit),
 
-			EmailField{Email: v.Email, Set: p.Set.Email, Error: shown(p.Submitted, v.EmailError()), AutoFocus: true},
-			PasswordField{Password: v.Password, Set: p.Set.Password, Error: shown(p.Submitted, v.PasswordError()), Show: p.Show, SetShow: p.Set.Show},
-			RememberRow{On: v.Remember, Set: p.Set.Remember.Set},
+			EmailField{Email: p.Form.Field(email), Error: shown(p.Submitted, v.EmailError()), AutoFocus: true},
+			PasswordField{Password: p.Form.Field(password), Error: shown(p.Submitted, v.PasswordError()), Show: p.Show, SetShow: p.SetShow},
+			RememberRow{On: p.Form.Field(func(v *Values) *bool { return &v.Remember })},
 			SubmitButton{Label: "Sign in", LoadingLabel: "Signing in…", Loading: p.Loading},
 		),
 		Alternatives{Disabled: p.Loading},
@@ -64,25 +58,25 @@ func (p SignInForm) Build() tela.Node {
 }
 
 // CreateForm is the "Create your account" form: a display name, an e-mail, a
-// password with a strength meter, a bio and the terms. The name, e-mail and
-// password are controlled (the validation and the meter read them); the bio
-// is bound to a tela.Value, so typing in it builds nothing.
+// password with a strength meter, a bio and the terms. The bio is a
+// tela.Value of its own, so typing in it builds nothing else.
 type CreateForm struct {
-	Values Values
-	// Bio is the bio's text: a Value, not a state (see BioField).
-	Bio  *tela.Value[string]
-	Set  Setters
-	Show bool
+	Form *tela.Value[Values]
+	// Bio is the bio's text, not a field of Form (see BioField).
+	Bio     *tela.Value[string]
+	Show    bool
+	SetShow tela.Setter[bool]
 	// Touched means the e-mail field was left once, so its error shows.
-	Touched bool
-	Loading bool
+	Touched    bool
+	SetTouched tela.Setter[bool]
+	Loading    bool
 	// OnSubmit is Enter in a field and the Create account button; SwitchMode
 	// the link back to Sign in.
 	OnSubmit, SwitchMode func()
 }
 
 func (p CreateForm) Build() tela.Node {
-	v := p.Values
+	v := p.Form.Get()
 	emailError := ""
 	if p.Touched && v.Email != "" {
 		emailError = v.EmailError()
@@ -93,11 +87,11 @@ func (p CreateForm) Build() tela.Node {
 		Form(Class("flex flex-col gap-4"),
 			OnSubmit(p.OnSubmit),
 
-			NameField{Name: v.Name, Set: p.Set.Name},
-			EmailField{Email: v.Email, Set: p.Set.Email, Error: emailError, SetTouched: p.Set.Touched},
-			PasswordField{Password: v.Password, Set: p.Set.Password, Show: p.Show, SetShow: p.Set.Show, New: true},
+			NameField{Name: p.Form.Field(func(v *Values) *string { return &v.Name })},
+			EmailField{Email: p.Form.Field(email), Error: emailError, SetTouched: p.SetTouched},
+			PasswordField{Password: p.Form.Field(password), Show: p.Show, SetShow: p.SetShow, New: true},
 			BioField{Bio: p.Bio},
-			TermsField{On: v.Terms, Set: p.Set.Terms.Set},
+			TermsField{On: p.Form.Field(func(v *Values) *bool { return &v.Terms })},
 			Div(Class("flex flex-col gap-2"),
 				SubmitButton{Label: "Create account", LoadingLabel: "Creating account…", Loading: p.Loading, Disabled: !canCreate},
 				If(!canCreate && !p.Loading, P(Class("text-center text-xs text-muted-foreground"),
@@ -110,6 +104,10 @@ func (p CreateForm) Build() tela.Node {
 		},
 	)
 }
+
+// email and password are the fields that both forms edit.
+func email(v *Values) *string    { return &v.Email }
+func password(v *Values) *string { return &v.Password }
 
 // shown is the error message of a field once the user tried to send the
 // form: nobody is scolded for a form they have not sent yet.

@@ -84,6 +84,10 @@ func init() {
 // A Vertical slider has its Min at the bottom and takes the height of its
 // container (at least 11rem).
 type Slider struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[float64]
 	// Value points to the value of a controlled one-knob slider; nil leaves
 	// it to the slider, which starts at DefaultValue (Min when it is nil: a
 	// pointer, so that 0 can be a start, as RadioGroup.DefaultValue is).
@@ -165,6 +169,7 @@ func (s Slider) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the slider element.
 func (s Slider) Build() tela.Node {
+	s.Value, s.OnValueChange = control("Slider", "Value", s.Bind, s.Value, s.OnValueChange, s.Values != nil || s.OnValuesChange != nil || s.OnValueCommit != nil || s.Disabled)
 	r := &UseStyle().Slider
 	_, bump := tela.UseState(0)
 	o := orientationOr(s.Orientation, Horizontal)

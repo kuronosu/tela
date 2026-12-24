@@ -30,6 +30,10 @@ func init() {
 //
 //	kit.Textarea{Placeholder: "Write a message", Value: &msg, OnValueChange: setMsg.Set}
 type Textarea struct {
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[string]
 	// Value points to the text of a controlled field; nil leaves the text
 	// to the field, which starts with DefaultValue.
 	Value        *string
@@ -67,7 +71,7 @@ func (t Textarea) Build() tela.Node {
 		kids = append(kids, h.Rows(t.Rows))
 	}
 	kids = append(kids, useTextField(textFieldProps{
-		value: t.Value, defaultValue: t.DefaultValue, onChange: t.OnValueChange,
+		control: "Textarea", bind: t.Bind, value: t.Value, defaultValue: t.DefaultValue, onChange: t.OnValueChange,
 		placeholder: t.Placeholder, name: t.Name, id: t.ID, ariaLabel: t.AriaLabel,
 		disabled: t.Disabled, readOnly: t.ReadOnly, invalid: t.Invalid, autoFocus: t.AutoFocus, maxLength: t.MaxLength,
 	})...)

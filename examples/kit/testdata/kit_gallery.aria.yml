@@ -56,7 +56,7 @@
   - paragraph: "Change a recipe and every component of that kind changes: the Rounded style in the header is kit.DefaultStyle() with about forty edited class strings. Switch the language in the header to see the same pages in Spanish and, mirrored, in Arabic."
   - heading "Use it" [level=2]
   - paragraph: Give the app kit.Theme(), then write components as structs or h elements.
-  - text: "var theme = kit.Theme() func Hello() tela.Node { return tela.C(hello) } func hello() tela.Node { name, setName := tela.UseState(\"\") return Div(Class(\"flex max-w-sm flex-col gap-3 p-6\"), kit.Input{Placeholder: \"Your name\", Value: &name, OnValueChange: setName.Set}, kit.Button{Children: Textf(\"Hello, %s\", name)}) } func main() { tela.Main(tela.App{Title: \"Hello\", Theme: &theme, RootClass: \"bg-background text-foreground\", Root: Hello()}) }"
+  - text: "var theme = kit.Theme() func Hello() tela.Node { return tela.C(hello) } func hello() tela.Node { name := tela.UseValue(\"\") return Div(Class(\"flex max-w-sm flex-col gap-3 p-6\"), kit.Input{Placeholder: \"Your name\", Bind: name}, kit.Button{Text: \"Hello, \" + name.Get()}) } func main() { tela.Main(tela.App{Title: \"Hello\", Theme: &theme, RootClass: \"bg-background text-foreground\", Root: Hello()}) }"
   - heading "Components" [level=2]
   - paragraph: 39 pages, each with its variants, sizes and states. Choose one.
   - button "Alert"

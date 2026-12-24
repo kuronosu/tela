@@ -381,7 +381,10 @@ func (t *Tree) fieldEdit(f *field, r edit.Result, composing bool) {
 	if it == "" {
 		return
 	}
-	fire(t, evChange, f.el, ChangeEvent{Value: raw, InputType: string(it), Data: r.Data, IsComposing: composing}, true)
+	st := fire(t, evChange, f.el, ChangeEvent{Value: raw, InputType: string(it), Data: r.Data, IsComposing: composing}, true)
+	if st == nil && f.props().hasValue {
+		t.warnFrozenField(f)
+	}
 	t.flushDiscrete()
 	t.restoreControlled(f)
 }

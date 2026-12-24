@@ -132,6 +132,10 @@ type Tab[K comparable] struct {
 type Tabs[K comparable] struct {
 	// Tabs are the tabs, in order.
 	Tabs []Tab[K]
+	// Bind is the value and its change in one, in place of Value and
+	// OnValueChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[K]
 	// Value points to the selected tab of a controlled Tabs; nil leaves
 	// the selection to the component, which starts at DefaultValue.
 	Value *K
@@ -179,6 +183,7 @@ type Tabs[K comparable] struct {
 // Build returns the tabs element: the list of triggers and the selected
 // panel.
 func (t Tabs[K]) Build() tela.Node {
+	t.Value, t.OnValueChange = control("Tabs", "Value", t.Bind, t.Value, t.OnValueChange, false)
 	s := &UseStyle().Tabs
 	orient := orientationOr(t.Orientation, Horizontal)
 	rootClass := pick("Tabs", "Orientation", s.Orientations, orient)

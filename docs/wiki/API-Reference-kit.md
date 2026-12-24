@@ -972,6 +972,10 @@ ButtonStyle is the recipe of [`Button`](#type-button) (shadcn/ui's buttonVariant
 
 ```go
 type Calendar struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.Date]
     // Value points to the selected date of a controlled calendar; nil
     // leaves it to the calendar, which starts at DefaultValue.
     Value        *aria.Date
@@ -1252,6 +1256,10 @@ CardStyle is the recipe of [`Card`](#type-card) (shadcn/ui's Card, CardHeader, C
 
 ```go
 type Checkbox struct {
+    // Bind is the value and its change in one, in place of Checked and
+    // OnCheckedChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[bool]
     // Checked points to the state of a controlled checkbox; nil leaves it
     // to the checkbox, which starts at DefaultChecked.
     Checked *bool
@@ -1360,6 +1368,10 @@ CheckboxStyle is the recipe of [`Checkbox`](#type-checkbox) (shadcn/ui's Checkbo
 
 ```go
 type ColorInput struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[tela.Color]
     // The color, as in [ColorPicker].
     Value         *tela.Color
     DefaultValue  *tela.Color
@@ -1480,6 +1492,10 @@ ColorInputStyle is the recipe of [`ColorInput`](#type-colorinput).
 
 ```go
 type ColorPicker struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[tela.Color]
     // Value points to the color of a controlled picker; nil leaves it to
     // the picker, which starts at DefaultValue. OnValueChange is called with
     // the next color on every change.
@@ -1821,6 +1837,10 @@ Build returns the area and, in a portal, the menu.
 
 ```go
 type DatePicker struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.Date]
     // Value points to the chosen date of a controlled picker; nil leaves it
     // to the picker, which starts at DefaultValue. OnValueChange is called
     // with the date the user chooses.
@@ -1959,6 +1979,10 @@ DatePickerStyle is the recipe of [`DatePicker`](#type-datepicker) and [`DateRang
 
 ```go
 type DateRangePicker struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.DateRange]
     // Value points to the chosen range of a controlled picker; nil leaves it
     // to the picker, which starts at DefaultValue. OnValueChange is called
     // with the range the user completes.
@@ -2595,6 +2619,10 @@ FieldStyle is the recipe of [`Field`](#type-field) (shadcn/ui's Field, FieldLabe
 
 ```go
 type Input struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[string]
     // Value points to the text of a controlled field; nil leaves the text
     // to the field, which starts with DefaultValue.
     Value *string
@@ -3603,6 +3631,10 @@ ProgressStyle is the recipe of [`Progress`](#type-progress) (shadcn/ui's Progres
 type RadioGroup[K comparable] struct {
     // Items are the options, in order.
     Items []RadioItem[K]
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the checked key of a controlled group; nil leaves it
     // to the group, which starts at DefaultValue (nil: nothing checked).
     Value        *K
@@ -3786,6 +3818,10 @@ RadioState is what a [`RadioGroup`](#type-radiogroup)'s Render func is given abo
 
 ```go
 type RangeCalendar struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[aria.DateRange]
     // Value points to the selected range of a controlled calendar; nil
     // leaves it to the calendar, which starts at DefaultValue.
     Value        *aria.DateRange
@@ -3869,6 +3905,10 @@ Build returns the calendar element.
 type Select[K comparable] struct {
     // Items are the options, in order.
     Items []SelectItem[K]
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the chosen option of a controlled Select; nil leaves
     // the choice to the component, which starts at DefaultValue.
     Value *K
@@ -4190,6 +4230,10 @@ SkeletonStyle is the recipe of [`Skeleton`](#type-skeleton) (shadcn/ui's Skeleto
 
 ```go
 type Slider struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[float64]
     // Value points to the value of a controlled one-knob slider; nil leaves
     // it to the slider, which starts at DefaultValue (Min when it is nil: a
     // pointer, so that 0 can be a start, as RadioGroup.DefaultValue is).
@@ -4508,6 +4552,10 @@ Build provides the style to the children.
 type Switch struct {
     // Size is Default or Sm.
     Size Size
+    // Bind is the value and its change in one, in place of Checked and
+    // OnCheckedChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[bool]
     // Checked points to the state of a controlled switch; nil leaves it to
     // the switch, which starts at DefaultChecked.
     Checked *bool
@@ -4895,6 +4943,10 @@ shadcn's table is an HTML table; Tela has no table layout, so this one is a CSS 
 type Tabs[K comparable] struct {
     // Tabs are the tabs, in order.
     Tabs []Tab[K]
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the selected tab of a controlled Tabs; nil leaves
     // the selection to the component, which starts at DefaultValue.
     Value *K
@@ -5026,6 +5078,10 @@ TabsStyle is the recipe of [`Tabs`](#type-tabs) (shadcn/ui's Tabs, TabsList, Tab
 
 ```go
 type Textarea struct {
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[string]
     // Value points to the text of a controlled field; nil leaves the text
     // to the field, which starts with DefaultValue.
     Value        *string
@@ -5519,6 +5575,10 @@ type Toggle struct {
     Variant Variant
     // Size is Default, Sm or Lg.
     Size Size
+    // Bind is the value and its change in one, in place of Pressed and
+    // OnPressedChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[bool]
     // Pressed points to the state of a controlled toggle; nil leaves it to
     // the toggle, which starts at DefaultPressed.
     Pressed *bool
@@ -5605,6 +5665,10 @@ type ToggleGroup[K comparable] struct {
     Spacing int
     // Multiple lets any number of items be on.
     Multiple bool
+    // Bind is the value and its change in one, in place of Value and
+    // OnValueChange: a *tela.Value, or a field of the struct in one
+    // ([tela.Value.Field]). The control follows it, whoever changes it.
+    Bind tela.Binding[K]
     // Value points to the key that is on in a controlled single-choice
     // group; nil leaves it to the group, which starts at DefaultValue (nil:
     // none on). OnValueChange is called with the key that has just been

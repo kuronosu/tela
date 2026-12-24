@@ -74,6 +74,10 @@ type Toggle struct {
 	Variant Variant
 	// Size is Default, Sm or Lg.
 	Size Size
+	// Bind is the value and its change in one, in place of Pressed and
+	// OnPressedChange: a *tela.Value, or a field of the struct in one
+	// ([tela.Value.Field]). The control follows it, whoever changes it.
+	Bind tela.Binding[bool]
 	// Pressed points to the state of a controlled toggle; nil leaves it to
 	// the toggle, which starts at DefaultPressed.
 	Pressed *bool
@@ -121,6 +125,7 @@ func (t Toggle) withTrigger(p tela.Prop, ref tela.ElementRef) tela.Component {
 
 // Build returns the toggle element.
 func (t Toggle) Build() tela.Node {
+	t.Pressed, t.OnPressedChange = control("Toggle", "Pressed", t.Bind, t.Pressed, t.OnPressedChange, t.Disabled)
 	s := &UseStyle().Toggle
 	tb := aria.UseToggleButton(aria.ToggleOptions{Selected: t.Pressed, DefaultSelected: t.DefaultPressed,
 		OnChange: t.OnPressedChange, Disabled: t.Disabled, Ref: t.outer.ref})

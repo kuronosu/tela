@@ -76,6 +76,9 @@ func Filter() tela.Node {
 }
 ```
 
+The controls of `kit` take a Value of any type, or [one field of the struct in
+it](Kit#bind), in their `Bind`.
+
 ## Field props
 
 | Prop | Does |
