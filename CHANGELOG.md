@@ -43,6 +43,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
 - `web.TrustProxies`: the addresses of the proxies whose `X-Forwarded-Proto` the server believes.
 - `web.SubmitTo` makes an `h.Form` send its fields to a `web.Mutation`, also from a page without the program or with JavaScript off; `web.MutationResult.IsSuccess` (ADR-364).
+- In a browser, a click with Ctrl (Command on a Mac) or Shift, or with the middle button, opens a link in another tab or window (ADR-360).
+- `tela.WindowState.Suspended`: the system shows nothing of the window now, as a hidden tab.
 
 ### Fixed
 
@@ -58,6 +60,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `web`: an address under a `files/*` route is no longer a 404 beside a `*` route, or because it looks like a file.
 - `web`: after a reload, what a mutation changed no longer comes from the browser's cache of before.
 - Pages of a server and of a static site have the fonts of `tela.FontURL`.
+- A page of a server or of a static site stays scrolled where it was when its program starts.
 
 ## [0.14.17] - 2026-12-23
 
