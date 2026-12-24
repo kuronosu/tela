@@ -180,10 +180,18 @@ func (a *Atoms) Place(i int, x, y float32) {
 // content box with the children laid out and placed.
 func (e *Engine) inline(n Node, ic InlineContainer, st *Style, in input) output {
 	a := &Atoms{e: e, n: n, items: make([]atomItem, n.LayoutChildCount())} // perf: reuse
+	fills := false
 	for i := range a.items {
-		n.LayoutChild(i).LayoutData().parent = n
+		c := n.LayoutChild(i)
+		c.LayoutData().parent = n
+		fills = fills || c.LayoutStyle().NoNaturalSize
 	}
 	out := e.leafMeasure(n, st, in, func(known optSize, avail availSize) measured {
+		if fills && in.run == performLayout && in.known.w.ok && !known.w.ok {
+			// The content is wider than its contributions say: an image
+			// without a natural size takes the width of its line.
+			known.w = avail.w.opt()
+		}
 		return e.measureInline(ic, a, known, avail)
 	})
 	if in.run != performLayout {

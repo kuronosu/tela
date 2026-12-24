@@ -57,6 +57,12 @@ func (e *Engine) replacedSize(n Node, st *Style, pb size, parent optSize, x, y r
 	} else if m.w > 0 && m.h > 0 {
 		r.ratio, r.around = m.w/m.h, pb
 	}
+	if st.NoNaturalSize && r.ratio > 0 && !x.ignore {
+		// Without a natural size it takes the width there is, and none
+		// where that is what is asked for (a contribution). A flex item is
+		// sized by flex.go (ADR-157), which ignores its own sizes here.
+		r.w = fmax(pb.w, x.avail.or0())
+	}
 	if r.ratio > 0 {
 		r.h = r.heightOf(r.w)
 	}

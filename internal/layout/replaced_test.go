@@ -125,3 +125,20 @@ func TestReplacedOverflow(t *testing.T) {
 		t.Errorf("scrollable overflow %v, want 240 by 80", got)
 	}
 }
+
+// TestNoNaturalSizeInText checks the height of a paragraph with an image
+// that has a ratio and no size, which is as wide as the paragraph.
+func TestNoNaturalSizeInText(t *testing.T) {
+	img := &testNode{style: styleOf(func(s *Style) {
+		s.Replaced, s.NoNaturalSize, s.AspectRatio, s.MaxWidth = true, true, 3, Percent(1)
+	}), measure: naturalMeasure(48, 16)}
+	p := &rowNode{testNode: *box(DefaultStyle(), img)}
+	wrap := &wrapNode{style: styleOf(func(s *Style) { s.Width = Px(240) }), child: p}
+	new(Engine).Compute(wrap, DefiniteSpace(800), DefiniteSpace(600))
+	if got := p.data.Layout().Size; got.W != 240 || got.H != 80 {
+		t.Errorf("the paragraph is %gx%g, want 240x80", got.W, got.H)
+	}
+	if got := img.data.Layout().Size; got.W != 240 || got.H != 80 {
+		t.Errorf("the image is %gx%g, want 240x80", got.W, got.H)
+	}
+}

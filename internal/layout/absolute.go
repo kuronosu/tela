@@ -108,7 +108,7 @@ func (e *Engine) placeAbsolute(p, c Node, st *Style, area size, areaOffset point
 	if st.Replaced {
 		// The insets do not stretch an image.
 		known = e.replacedSize(c, st, pbSum, areaOpts,
-			replacedAxis{avail: some(fmax(area.w-left.or0()-right.or0()-margin.l.or0()-margin.r.or0(), 0))},
+			replacedAxis{avail: some(fmax(absAvailable(area.w, left, right, sp.x0-areaOffset.x, sp.x1-areaOffset.x, sp.modeX)-margin.l.or0()-margin.r.or0(), 0))},
 			replacedAxis{avail: some(fmax(area.h-top.or0()-bottom.or0()-margin.t.or0()-margin.b.or0(), 0))}).opts()
 		minSize, maxSize = optSize{}, optSize{}
 	}

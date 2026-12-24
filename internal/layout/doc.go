@@ -195,7 +195,8 @@
 //     no such rule).
 //   - An image is sized as a whole by one function in every container,
 //     which limits both axes and keeps its ratio (replaced.go). Taffy
-//     knows only that a block does not stretch it.
+//     knows only that a block does not stretch it. One with a ratio and no
+//     natural size takes the width there is, except as a flex item.
 //   - A block, flex or grid container with an aspect ratio and a known
 //     width (from its parent or its width style) takes its height from
 //     the ratio; while its min-height is auto and it is neither a scroll

@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Absolutely positioned images with only a viewBox and insets</title>
+</head>
+<body>
+
+<div id="test-root" style="display: block; width: 400px;">
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; left: 10px;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; right: 10px;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; inset: 10px;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; inset: 0; margin: auto;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; inset: 0; margin: auto; width: 20px;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; left: 60px; top: 20px;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px;"><svg viewBox="0 0 48 16" style="position: absolute; top: 10px; bottom: 10px;"></svg></div>
+  <div style="display: block; position: relative; width: 100px; height: 60px; padding: 10px;"><svg viewBox="0 0 48 16" style="position: absolute;"></svg></div>
+</div>
+
+</body>
+</html>

@@ -24,11 +24,11 @@ import (
 
 // replacedTags are the elements other than div of Tela's cases: a canvas
 // stands for an image, with the natural size of its width and height
-// attributes. replacedCSS gives them in Chromium what the parser gives them
+// attributes, and an svg for an image with only a viewBox. replacedCSS gives them in Chromium what the parser gives them
 // here. An input is 20 characters wide, a textarea also has a scrollbar.
-var replacedTags = []string{"canvas", "input", "textarea"}
+var replacedTags = []string{"canvas", "svg", "input", "textarea"}
 
-const replacedCSS = `canvas, input, textarea { display: block; position: relative; margin: 0; padding: 0;
+const replacedCSS = `canvas, svg, input, textarea { display: block; position: relative; margin: 0; padding: 0;
   border: 0 solid red; border-radius: 0; appearance: none; font: inherit; }
 textarea { resize: none; }`
 
@@ -1200,6 +1200,16 @@ func replacedNode(n *testNode, el *htmlElem) error {
 			return fmt.Errorf("canvas without a size")
 		}
 		st.Replaced = true
+		n.measure = naturalMeasure(w, h)
+	case "svg":
+		var w, h float32
+		if _, err := fmt.Sscanf(el.attrs["viewbox"]+el.attrs["viewBox"], "0 0 %g %g", &w, &h); err != nil {
+			return fmt.Errorf("svg without a viewBox: %v", err)
+		}
+		st.Replaced, st.NoNaturalSize = true, true
+		if st.AspectRatio == 0 {
+			st.AspectRatio = w / h
+		}
 		n.measure = naturalMeasure(w, h)
 	case "input", "textarea":
 		st.Field = true
