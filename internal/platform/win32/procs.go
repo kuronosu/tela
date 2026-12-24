@@ -190,6 +190,7 @@ var (
 	procUiaRaiseNotificationEvent              = uiautomationcore.NewProc("UiaRaiseNotificationEvent") // Windows 10 1709
 	procUiaClientsAreListening                 = uiautomationcore.NewProc("UiaClientsAreListening")
 	procUiaGetReservedNotSupportedValue        = uiautomationcore.NewProc("UiaGetReservedNotSupportedValue")
+	procUiaGetReservedMixedAttributeValue      = uiautomationcore.NewProc("UiaGetReservedMixedAttributeValue")
 	procUiaDisconnectProvider                  = uiautomationcore.NewProc("UiaDisconnectProvider") // Windows 8
 
 	procSysAllocStringLen     = oleaut32.NewProc("SysAllocStringLen")
@@ -201,6 +202,8 @@ var (
 	procSafeArrayGetUBound    = oleaut32.NewProc("SafeArrayGetUBound")
 	procSafeArrayDestroy      = oleaut32.NewProc("SafeArrayDestroy")
 	procVariantClear          = oleaut32.NewProc("VariantClear")
+
+	procLocaleNameToLCID = kernel32.NewProc("LocaleNameToLCID")
 )
 
 // available reports whether an optional procedure exists on this system.

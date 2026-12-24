@@ -42,7 +42,7 @@ func uiaArchCallbacks() (fromPoint, rangeSetValue, setScrollPercent, textFromPoi
 		return uiaTextRangeFromPoint(this, p[0], p[1], ret)
 	})
 	findAttribute = syscall.NewCallback(func(this, attr, value, backward, ret uintptr) uintptr {
-		return uiaFindAttribute(this, ret)
+		return uiaFindAttribute(this, attr, (*variant)(ptrFromUintptr(value)), backward, ret)
 	})
 	return uiaFromPointThunkAddr, uiaRangeSetValueThunkAddr, setScrollPercent, textFromPoint, findAttribute
 }

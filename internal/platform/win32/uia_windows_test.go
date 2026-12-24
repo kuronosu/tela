@@ -4,6 +4,7 @@ package win32
 
 import (
 	"math"
+	"runtime"
 	"slices"
 	"testing"
 	"unsafe"
@@ -277,12 +278,6 @@ func TestUIAProvidersThroughVtables(t *testing.T) {
 	defer comObject(text).release()
 	var doc uintptr
 	uiaCall(text, 7, uintptr(unsafe.Pointer(&doc)))
-	rangeText := func(r uintptr) string {
-		var s uintptr
-		uiaCall(r, 12, ^uintptr(0), uintptr(unsafe.Pointer(&s)))
-		defer procSysFreeString.Call(s)
-		return bstrString(s)
-	}
 	if s := rangeText(doc); s != "ana@example.com" {
 		t.Errorf("document text %q", s)
 	}
@@ -291,8 +286,8 @@ func TestUIAProvidersThroughVtables(t *testing.T) {
 	if s := rangeText(doc); s != "ana" {
 		t.Errorf("first word %q", s)
 	}
-	uiaCall(doc, 13, uiaUnitWord, 2, uintptr(unsafe.Pointer(&moved))) // Move +2 words: "@", "example"
-	if s := rangeText(doc); s != "example" || moved != 2 {
+	uiaCall(doc, 13, uiaUnitWord, 2, uintptr(unsafe.Pointer(&moved))) // Move +2 words: "@", "example.com"
+	if s := rangeText(doc); s != "example.com" || moved != 2 {
 		t.Errorf("after moving two words: %q, moved %d", s, moved)
 	}
 	comObject(doc).release()
@@ -335,5 +330,290 @@ func TestUIAProvidersThroughVtables(t *testing.T) {
 	comObject(caret).release()
 	if _, ok := b.nodes[8]; ok {
 		t.Error("the cache keeps the removed button")
+	}
+}
+
+// objects returns how many COM objects there are.
+func objects() int {
+	comServers.Lock()
+	defer comServers.Unlock()
+	seen := map[*comServer]bool{}
+	for _, s := range comServers.m {
+		seen[s] = true
+	}
+	return len(seen)
+}
+
+// element returns the object of node id with a reference, as Navigate
+// would.
+func element(t *testing.T, b *uiaBridge, id platform.AccessID) uintptr {
+	t.Helper()
+	u := b.provider(id)
+	if u == nil {
+		t.Fatalf("node %d is not exposed", id)
+	}
+	return u.srv.iface(uiaIfSimple)
+}
+
+// idsOf returns the nodes of the objects of a SAFEARRAY, and destroys it.
+func idsOf(sa uintptr) []platform.AccessID {
+	var ids []platform.AccessID
+	for i := range safeArrayLen(sa) {
+		p := new(uintptr)
+		safeArrayAt(sa, i, unsafe.Pointer(p))
+		ids = append(ids, uiaNodeOf(*p).id)
+		comObject(*p).release()
+	}
+	destroySafeArray(sa)
+	return ids
+}
+
+// arrayOf calls method i of p, a getter of a SAFEARRAY of elements.
+func arrayOf(t *testing.T, p uintptr, i int) []platform.AccessID {
+	t.Helper()
+	sa := new(uintptr)
+	if hr := uiaCall(p, i, uintptr(unsafe.Pointer(sa))); hr != sOK {
+		t.Errorf("method %d = %#x", i, hr)
+	}
+	return idsOf(*sa)
+}
+
+func intOf(t *testing.T, p uintptr, i int) int32 {
+	t.Helper()
+	v := new(int32)
+	if hr := uiaCall(p, i, uintptr(unsafe.Pointer(v))); hr != sOK {
+		t.Errorf("method %d = %#x", i, hr)
+	}
+	return *v
+}
+
+// newTestBridge returns a bridge at scale 1.5 with the tree of u. At the
+// end, every object it made must be released but by the bridge itself.
+func newTestBridge(t *testing.T, u platform.AccessUpdate) *uiaBridge {
+	t.Helper()
+	if !uiaAvailable() {
+		t.Skip("no UI Automation on this system")
+	}
+	before := objects()
+	b := newUIABridge(0, 1.5, 0)
+	b.apply(&u)
+	t.Cleanup(func() {
+		for id, n := range b.nodes {
+			if r := n.srv.refs.Load(); r != 1 {
+				t.Errorf("node %d keeps %d references, want the cache's", id, r)
+			}
+		}
+		b.close()
+		if n := objects(); n != before {
+			t.Errorf("%d COM objects left", n-before)
+		}
+	})
+	return b
+}
+
+func rangeText(r uintptr) string {
+	s := new(uintptr)
+	uiaCall(r, 12, ^uintptr(0), uintptr(unsafe.Pointer(s)))
+	defer procSysFreeString.Call(*s)
+	return bstrString(*s)
+}
+
+// rectsOf returns GetBoundingRectangles of range r.
+func rectsOf(r uintptr) []float64 {
+	sa := new(uintptr)
+	uiaCall(r, 10, uintptr(unsafe.Pointer(sa)))
+	defer destroySafeArray(*sa)
+	var out []float64
+	for i := range safeArrayLen(*sa) {
+		v := new(float64)
+		safeArrayAt(*sa, i, unsafe.Pointer(v))
+		out = append(out, *v)
+	}
+	return out
+}
+
+func TestUIATextThroughVtables(t *testing.T) {
+	u := docTree()
+	u.Selection = platform.AccessTextRange{Anchor: platform.AccessTextPosition{Node: 4, Offset: 6}, Focus: platform.AccessTextPosition{Node: 6, Offset: 2}}
+	b := newTestBridge(t, u)
+	doc := element(t, b, 2)
+	defer comObject(doc).release()
+	text := pattern(t, doc, uiaTextPatternID)
+	defer comObject(text).release()
+	if p := pattern(t, doc, uiaTextPattern2ID); p != 0 {
+		t.Error("a document has a caret of its own")
+	}
+	get := func(p uintptr, i int, args ...uintptr) uintptr { // a new range
+		out := new(uintptr)
+		var hr uint32
+		if len(args) == 0 {
+			hr = uiaCall(p, i, uintptr(unsafe.Pointer(out)))
+		} else {
+			hr = uiaCall(p, i, args[0], uintptr(unsafe.Pointer(out)))
+		}
+		if hr != sOK || *out == 0 {
+			t.Fatalf("method %d = %#x, %#x", i, hr, *out)
+		}
+		return *out
+	}
+	all := get(text, 7) // get_DocumentRange
+	defer comObject(all).release()
+	if s := rangeText(all); s != docText {
+		t.Errorf("document %q", s)
+	}
+	// The static text selected, over two nodes, and its box at 150%.
+	sa := new(uintptr)
+	uiaCall(text, 3, uintptr(unsafe.Pointer(sa)))
+	if n := safeArrayLen(*sa); n != 1 {
+		t.Fatalf("%d ranges selected", n)
+	}
+	sel := new(uintptr)
+	safeArrayAt(*sa, 0, unsafe.Pointer(sel))
+	destroySafeArray(*sa)
+	defer comObject(*sel).release()
+	if s := rangeText(*sel); s != "world" {
+		t.Errorf("selected %q", s)
+	}
+	if got := rectsOf(*sel); !slices.Equal(got, []float64{105, 15, 75, 30}) {
+		t.Errorf("rectangles %v", got)
+	}
+	if hr := uiaCall(*sel, 16); hr != uiaEInvalidOperation {
+		t.Errorf("Select on static text = %#x", hr)
+	}
+	// Lines, as they wrap.
+	moved := new(int32)
+	line := get(all, 3) // Clone
+	uiaCall(line, 6, uiaUnitLine)
+	if s := rangeText(line); s != "Hello world of " {
+		t.Errorf("first line %q", s)
+	}
+	uiaCall(line, 13, uiaUnitLine, 1, uintptr(unsafe.Pointer(moved)))
+	if s := rangeText(line); s != "text end\n" || *moved != 1 {
+		t.Errorf("second line %q, moved %d", s, *moved)
+	}
+	cmp := new(int32)
+	uiaCall(line, 5, uiaTextPatternRangeEndpointStart, all, uiaTextPatternRangeEndpointStart, uintptr(unsafe.Pointer(cmp)))
+	if *cmp != 15 {
+		t.Errorf("CompareEndpoints %d", *cmp)
+	}
+	enc := get(line, 11)
+	if id := uiaNodeOf(enc).id; id != 3 {
+		t.Errorf("the line is in node %d", id)
+	}
+	comObject(enc).release()
+	comObject(line).release()
+	// Attributes: a value, a mixed one, one there is not, and a color.
+	attr := func(r uintptr, id int32) *variant {
+		v := new(variant)
+		if hr := uiaCall(r, 9, uintptr(id), uintptr(unsafe.Pointer(v))); hr != sOK {
+			t.Errorf("GetAttributeValue(%d) = %#x", id, hr)
+		}
+		return v
+	}
+	for id, want := range map[int32]any{uiaFontNameAttributeID: "Inter", uiaFontSizeAttributeID: 12.0, uiaCultureAttributeID: int32(0x0C0A)} {
+		if got := variantValue(attr(*sel, id)); got != want {
+			t.Errorf("attribute %d = %v, want %v", id, got, want)
+		}
+	}
+	mixed, none := new(uintptr), new(uintptr)
+	procUiaGetReservedMixedAttributeValue.Call(uintptr(unsafe.Pointer(mixed)))
+	procUiaGetReservedNotSupportedValue.Call(uintptr(unsafe.Pointer(none)))
+	if v := attr(*sel, uiaFontWeightAttributeID); v.vt != vtUnknown || v.val != *mixed {
+		t.Errorf("mixed weight = %+v", v)
+	}
+	if v := attr(*sel, 40002); v.vt != vtUnknown || v.val != *none {
+		t.Errorf("bullet style = %+v", v)
+	}
+	// FindAttribute takes a VARIANT by value: a number and a string.
+	find := func(id int32, val uiaVal) string {
+		v, out := new(variant), new(uintptr)
+		v.set(val)
+		defer v.clear()
+		args := append([]uintptr{uintptr(id)}, variantArgs(v)...)
+		if hr := uiaCall(all, 7, append(args, 0, uintptr(unsafe.Pointer(out)))...); hr != sOK {
+			t.Errorf("FindAttribute(%d) = %#x", id, hr)
+		}
+		runtime.KeepAlive(v)
+		if *out == 0 {
+			return ""
+		}
+		defer comObject(*out).release()
+		return rangeText(*out)
+	}
+	if s := find(uiaFontWeightAttributeID, uiaI(700)); s != "ld of text" {
+		t.Errorf("bold text %q", s)
+	}
+	if s := find(uiaFontNameAttributeID, uiaS("Inter")); s != docText {
+		t.Errorf("text in Inter %q", s)
+	}
+	if s := find(uiaFontNameAttributeID, uiaS("Arial")); s != "" {
+		t.Errorf("text in Arial %q", s)
+	}
+	// RangeFromPoint, in screen pixels: a UiaPoint goes by reference on x64.
+	if runtime.GOARCH == "amd64" {
+		pt := &[2]float64{75 * 1.5, 15 * 1.5}
+		r := get(text, 6, uintptr(unsafe.Pointer(pt)))
+		uiaCall(r, 6, uiaUnitWord)
+		if s := rangeText(r); s != "world " {
+			t.Errorf("the word at the point %q", s)
+		}
+		comObject(r).release()
+	}
+	// The elements in the text.
+	if got := arrayOf(t, all, 20); !slices.Equal(got, []platform.AccessID{3, 8, 10}) {
+		t.Errorf("children %v", got)
+	}
+	button := element(t, b, 8)
+	child := get(text, 5, button)
+	if s := rangeText(child); s != "Save" {
+		t.Errorf("the button's text %q", s)
+	}
+	comObject(child).release()
+	comObject(button).release()
+	out := new(uintptr)
+	if hr := uiaCall(text, 5, doc, uintptr(unsafe.Pointer(out))); hr != eInvalidArg || *out != 0 {
+		t.Errorf("RangeFromChild of the document itself = %#x", hr)
+	}
+	// The field's caret, through ITextProvider2.
+	field := element(t, b, 10)
+	defer comObject(field).release()
+	text2 := pattern(t, field, uiaTextPattern2ID)
+	defer comObject(text2).release()
+	if p := uiaQI(t, text2, iidTextProvider2); p != text2 {
+		t.Errorf("ITextProvider2 at %#x, want %#x", p, text2)
+	} else {
+		comObject(p).release()
+	}
+	active, caret := new(int32), new(uintptr)
+	*active = 7
+	if hr := uiaCall(text2, 10, uintptr(unsafe.Pointer(active)), uintptr(unsafe.Pointer(caret))); hr != sOK || *caret == 0 || *active != 0 {
+		t.Fatalf("GetCaretRange = %#x, active %d", hr, *active)
+	}
+	uiaCall(*caret, 14, uiaTextPatternRangeEndpointStart, uiaUnitCharacter, ^uintptr(1), uintptr(unsafe.Pointer(moved)))
+	if s := rangeText(*caret); s != "b\n" || *moved != -2 {
+		t.Errorf("the two characters before the caret %q, moved %d", s, *moved)
+	}
+	comObject(*caret).release()
+
+	// A range follows its nodes when the text before them changes.
+	n := u.Nodes[3]
+	n.Text, n.Layout = "Bye wor", nil
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 10, Nodes: []platform.AccessNode{n}})
+	uiaCall(*sel, 15, uiaTextPatternRangeEndpointEnd, all, uiaTextPatternRangeEndpointEnd)
+	if s := rangeText(*sel); s != "r"+docText[9:] {
+		t.Errorf("after an update %q", s)
+	}
+	uiaCall(text2, 10, uintptr(unsafe.Pointer(active)), uintptr(unsafe.Pointer(caret)))
+	if *active == 0 {
+		t.Error("the caret of the field with the focus is not active")
+	}
+	comObject(*caret).release()
+}
+
+func TestLocaleID(t *testing.T) {
+	for tag, want := range map[string]int32{"en-US": 0x0409, "es": 0x0C0A, "ja": 0x0411, "es-CO": 0x240A, "": 0, "qqx": 0} {
+		if got := localeID(tag); got != want {
+			t.Errorf("localeID(%q) = %#x, want %#x", tag, got, want)
+		}
 	}
 }

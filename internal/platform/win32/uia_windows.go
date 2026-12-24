@@ -19,7 +19,9 @@ import (
 // The UI Automation bridge (platform contract v5, ADR-246): UIA providers
 // implemented as Go COM servers (comserver_windows.go), after AccessKit's
 // Windows adapter. uia.go holds the OS-independent rules (roles,
-// properties, patterns, events), uiatext.go the text units.
+// properties, patterns, events), uiatext.go and uiatextview.go the text;
+// uia_text_windows.go has its providers. The IDs, the IIDs and the order of the methods are
+// those of the Windows SDK (Microsoft's metadata, as windows-rs has them).
 //
 //   - Activation. Nothing of this file runs, and uiautomationcore.dll is
 //     not loaded, until a client sends the window WM_GETOBJECT for
@@ -66,6 +68,12 @@ import (
 //     while) returns UIA_E_ELEMENTNOTAVAILABLE. Creation and removal hold
 //     the cache's mutex together with the snapshot swap, so an object is
 //     never created for a node the current snapshot does not expose.
+//     UiaDisconnectProvider is for the window's root alone (close): it
+//     calls out to the clients, so it fails inside a message that another
+//     thread sent, and may run the window's procedure in the middle of an
+//     update; what UIA keeps of a dead object is small.
+//   - Text (ADR-376). It is made on the client's thread when it asks, from
+//     the snapshot, and the last one is kept; an update makes none.
 //   - Actions. Pattern calls (Invoke, Toggle, SetValue, Expand, Select,
 //     ScrollIntoView, SetFocus, text Select...) check what the node
 //     supports, queue a platform.AccessActionEvent and post wmTelaAccess
@@ -103,6 +111,7 @@ var (
 	iidScrollItemProvider             = guid{0x2360c714, 0x4bf1, 0x4b26, [8]byte{0xba, 0x65, 0x9b, 0x21, 0x31, 0x61, 0x27, 0xeb}}
 	iidScrollProvider                 = guid{0xb38b8077, 0x1fc3, 0x42a5, [8]byte{0x8c, 0xae, 0xd4, 0x0c, 0x22, 0x15, 0x05, 0x5a}}
 	iidTextProvider                   = guid{0x3589c92c, 0x63f3, 0x4367, [8]byte{0x99, 0xbb, 0xad, 0xa6, 0x53, 0xb7, 0x7c, 0xf2}}
+	iidTextProvider2                  = guid{0x0dc5e6ed, 0x3e16, 0x4bf1, [8]byte{0x8f, 0x9a, 0xa9, 0x79, 0x87, 0x8b, 0xc1, 0x95}}
 	iidTextRangeProvider              = guid{0x5347ad7b, 0xc355, 0x46f8, [8]byte{0xaf, 0xf5, 0x90, 0x90, 0x33, 0x58, 0x2f, 0x63}}
 )
 
@@ -161,6 +170,22 @@ func (v *variant) set(x uiaVal) {
 	case uiaString:
 		v.vt, v.val = vtBSTR, bstr(x.s)
 	}
+}
+
+// get returns the value of v, which keeps what it owns; empty for a type
+// that no property or attribute here has.
+func (v *variant) get() uiaVal {
+	switch v.vt {
+	case vtBool:
+		return uiaB(uint16(v.val) != 0)
+	case vtI4:
+		return uiaI(*(*int32)(unsafe.Pointer(&v.val)))
+	case vtR8:
+		return uiaF(*(*float64)(unsafe.Pointer(&v.val)))
+	case vtBSTR:
+		return uiaS(bstrString(v.val))
+	}
+	return uiaVal{}
 }
 
 // clear frees what v owns.
@@ -260,7 +285,6 @@ const (
 	uiaIfScrollItem
 	uiaIfScroll
 	uiaIfText
-	uiaIfCount
 )
 
 // uiaPatternIface maps a pattern ID to its interface.
@@ -275,6 +299,7 @@ var uiaPatternIface = map[int32]int{
 	uiaScrollItemPatternID:     uiaIfScrollItem,
 	uiaScrollPatternID:         uiaIfScroll,
 	uiaTextPatternID:           uiaIfText,
+	uiaTextPattern2ID:          uiaIfText,
 }
 
 // The vtables, created once per process (like comserver_windows.go's).
@@ -292,7 +317,7 @@ var (
 	uiaSelectionVtbl     [6]uintptr
 	uiaScrollItemVtbl    [4]uintptr
 	uiaScrollVtbl        [11]uintptr
-	uiaTextVtbl          [9]uintptr
+	uiaTextVtbl          [11]uintptr // ITextProvider2, which starts as ITextProvider
 	uiaRangeVtbl         [21]uintptr
 
 	// The interface lists of the root's object and of an element's.
@@ -303,6 +328,7 @@ var (
 func uiaInitVtables() {
 	uiaVtblOnce.Do(func() {
 		initComVtables()
+		uiaLocaleID = localeID
 		qi, addRef, release := dropTargetVtbl[0], dropTargetVtbl[1], dropTargetVtbl[2]
 		cb := syscall.NewCallback
 		fromPoint, rangeSetValue, setScrollPercent, textFromPoint, findAttribute := uiaArchCallbacks()
@@ -342,8 +368,9 @@ func uiaInitVtables() {
 			cb(uiaScrollGet(false, true)), cb(uiaScrollGet(true, true)), // horizontal, vertical percent
 			cb(uiaScrollGet(false, false)), cb(uiaScrollGet(true, false)), // view sizes
 			cb(uiaScrollable(false)), cb(uiaScrollable(true))}
-		uiaTextVtbl = [9]uintptr{qi, addRef, release, cb(uiaTextGetSelection), cb(uiaTextGetVisibleRanges),
-			cb(uiaTextRangeFromChild), textFromPoint, cb(uiaTextDocumentRange), cb(uiaTextSupportedSelection)}
+		uiaTextVtbl = [11]uintptr{qi, addRef, release, cb(uiaTextGetSelection), cb(uiaTextGetVisibleRanges),
+			cb(uiaTextRangeFromChild), textFromPoint, cb(uiaTextDocumentRange), cb(uiaTextSupportedSelection),
+			cb(uiaTextRangeFromAnnotation), cb(uiaTextGetCaretRange)}
 		uiaRangeVtbl = [21]uintptr{qi, addRef, release,
 			cb(trClone), cb(trCompare), cb(trCompareEndpoints), cb(trExpandToEnclosingUnit), findAttribute,
 			cb(trFindText), cb(trGetAttributeValue), cb(trGetBoundingRectangles), cb(trGetEnclosingElement),
@@ -364,7 +391,7 @@ func uiaInitVtables() {
 				uiaIfSelection:      {&uiaSelectionVtbl[0], []guid{iidSelectionProvider}},
 				uiaIfScrollItem:     {&uiaScrollItemVtbl[0], []guid{iidScrollItemProvider}},
 				uiaIfScroll:         {&uiaScrollVtbl[0], []guid{iidScrollProvider}},
-				uiaIfText:           {&uiaTextVtbl[0], []guid{iidTextProvider}},
+				uiaIfText:           {&uiaTextVtbl[0], []guid{iidTextProvider, iidTextProvider2}},
 			}
 			if root {
 				f[uiaIfRoot] = comIface{&uiaRootVtbl[0], []guid{iidRawElementProviderFragmentRoot}}
@@ -405,6 +432,9 @@ type uiaBridge struct {
 	// mu guards nodes, and orders object creation with snapshot swaps.
 	mu    sync.Mutex
 	nodes map[platform.AccessID]*uiaNode
+
+	// The last text a client asked for, made then on its thread.
+	text atomic.Pointer[uiaTextCache]
 
 	// tree is the tree as applied (UI thread).
 	tree *platform.AccessTree
@@ -479,6 +509,18 @@ func (b *uiaBridge) provider(id platform.AccessID) *uiaNode {
 	return u
 }
 
+// providerArray returns a SAFEARRAY of the objects of nodes ids, without
+// those that are gone; the caller owns it.
+func (b *uiaBridge) providerArray(ids []platform.AccessID) uintptr {
+	var nodes []*uiaNode
+	for _, id := range ids {
+		if u := b.provider(id); u != nil {
+			nodes = append(nodes, u)
+		}
+	}
+	return safeArrayProviders(nodes)
+}
+
 // out stores the interface i of u in *ret, handing u's reference to the
 // caller (nil stores NULL).
 func out(ret uintptr, u *uiaNode, i int) uintptr {
@@ -536,6 +578,9 @@ func (b *uiaBridge) apply(u *platform.AccessUpdate) {
 		}
 	}
 	b.mu.Unlock()
+	if c := b.text.Load(); c != nil && c.s != nil {
+		b.text.Store(nil) // a document's: another node's may still be good
+	}
 	if uiaListening() {
 		b.raise(uiaEvents(old, cur, u), gone)
 	}
@@ -764,7 +809,7 @@ func resolveFor(this uintptr, pattern int32) (*uiaNode, *uiaSnapshot, *platform.
 	if hr != sOK {
 		return nil, nil, nil, hr
 	}
-	if n == nil || !uiaSupports(n, pattern) {
+	if n == nil || !s.supports(n, pattern) {
 		return nil, nil, nil, uiaEInvalidOperation
 	}
 	return u, s, n, sOK
@@ -806,12 +851,12 @@ func uiaProviderOptions(this, ret uintptr) (hr uintptr) {
 func uiaGetPatternProvider(this, pattern, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
-	u, _, n, hr := resolve(this)
+	u, s, n, hr := resolve(this)
 	if hr != sOK {
 		return hr
 	}
 	i, ok := uiaPatternIface[int32(pattern)]
-	if !ok || n == nil || !uiaSupports(n, int32(pattern)) {
+	if !ok || n == nil || !s.supports(n, int32(pattern)) {
 		return sOK // NULL: not supported
 	}
 	u.srv.addRef()
@@ -1177,13 +1222,7 @@ func uiaGetSelection(this, ret uintptr) (hr uintptr) {
 	if hr != sOK {
 		return hr
 	}
-	var items []*uiaNode
-	for _, id := range s.selected(n.ID) {
-		if p := u.b.provider(id); p != nil {
-			items = append(items, p)
-		}
-	}
-	*(*uintptr)(ptrFromUintptr(ret)) = safeArrayProviders(items)
+	*(*uintptr)(ptrFromUintptr(ret)) = u.b.providerArray(s.selected(n.ID))
 	return sOK
 }
 
