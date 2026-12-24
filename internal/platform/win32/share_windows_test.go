@@ -79,7 +79,8 @@ func TestSharePackage(t *testing.T) {
 }
 
 // TestShareManager gets the DataTransferManager of a window, short of showing
-// its sheet.
+// its sheet, and takes its handlers away. Windows holds the last one it took
+// away until it gets another: only the ones before must be gone.
 func TestShareManager(t *testing.T) {
 	b := serviceBackend(t)
 	w, err := b.NewWindow(platform.WindowOptions{Title: "tela share", Size: platform.Size{W: 200, H: 100}, Hidden: true})
@@ -103,18 +104,18 @@ func TestShareManager(t *testing.T) {
 			t.Fatal(hresultError("DataRequested", hr))
 		}
 		handlers = append(handlers, d.server)
-		t.Logf("added: %d references", refs(d.server))
 		if hr := d.remove(m, vtTransferRemoveDataRequested); hr < 0 {
 			t.Error(hresultError("removing the handler of DataRequested", hr))
 		}
-		t.Logf("removed: %d references", refs(handlers[len(handlers)-1]))
 	}
 	m.release()
-	for i, s := range handlers {
-		// -1: it is gone.
-		if n := refs(s); n != -1 {
-			t.Errorf("handler %d: %d references are left without the manager", i, n)
+	for i, s := range handlers[:len(handlers)-1] {
+		if n := refs(s); n != -1 { // -1: it is gone
+			t.Errorf("%d references to handler %d are left", n, i)
 		}
+	}
+	if n := refs(handlers[len(handlers)-1]); n > 1 {
+		t.Errorf("%d references to the last handler are left, want Windows' at most", n)
 	}
 }
 

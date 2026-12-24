@@ -227,7 +227,8 @@ func (sh *sharer) finish(h *sharing, shared bool) {
 	sh.b.notify()
 }
 
-// release takes the handlers of h away.
+// release takes the handlers of h away. Windows holds that of DataRequested,
+// and so the package, until the window shares again.
 func (h *sharing) release() {
 	h.requested.remove(h.manager, vtTransferRemoveDataRequested)
 	h.completed.remove(h.data3, vtPackageRemoveOutcome)
