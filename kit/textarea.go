@@ -25,8 +25,8 @@ func init() {
 
 // Textarea is a multi-line text field, shadcn/ui's Textarea. It grows with
 // its text (field-sizing-content) from a minimum height of 64 px, and
-// scrolls once a max-h-* class in Class caps it. Its value follows the
-// same rule as [Input]'s.
+// scrolls once a max-h-* class in Class caps it. With Rows it is that many
+// lines tall and scrolls. Its value follows the same rule as [Input]'s.
 //
 //	kit.Textarea{Placeholder: "Write a message", Value: &msg, OnValueChange: setMsg.Set}
 type Textarea struct {
@@ -47,8 +47,8 @@ type Textarea struct {
 	ID string
 	// AriaLabel names a field that has no label of its own (see [Input]).
 	AriaLabel string
-	// Rows is the number of lines the field is tall (h.Rows); 0 leaves the
-	// recipe's minimum height and the text to size it.
+	// Rows is the number of lines the field is tall (h.Rows), whatever its
+	// text; 0 leaves the recipe's minimum height and the text to size it.
 	Rows     int
 	Disabled bool
 	ReadOnly bool
@@ -66,10 +66,13 @@ type Textarea struct {
 // Build returns the textarea element.
 func (t Textarea) Build() tela.Node {
 	s := &UseStyle().Textarea
-	kids := []tela.Child{cls(s.Root, t.Class), t.Props}
+	size, rows := "", tela.Child(nil)
 	if t.Rows > 0 {
-		kids = append(kids, h.Rows(t.Rows))
+		// The recipe sizes the field to its text, and then rows count for
+		// nothing, as in CSS.
+		size, rows = "field-sizing-fixed min-h-0", h.Rows(t.Rows)
 	}
+	kids := []tela.Child{cls(s.Root, size, t.Class), t.Props, rows}
 	kids = append(kids, useTextField(textFieldProps{
 		control: "Textarea", bind: t.Bind, value: t.Value, defaultValue: t.DefaultValue, onChange: t.OnValueChange,
 		placeholder: t.Placeholder, name: t.Name, id: t.ID, ariaLabel: t.AriaLabel,

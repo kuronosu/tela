@@ -58,6 +58,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Fixed
 
 - `examples/notes`: with Caps Lock on, Ctrl+D no longer deletes the open note, as only Ctrl+Shift+D should.
+- `kit.Textarea{Rows: n}` is n lines tall and scrolls, as its documentation says; `Rows` did nothing. Leave `Rows` out for a field that grows with its text.
 - `examples/dashboard`, also a template of `tela new`: deleting a task frees its place, so the board no longer says that it is full after twelve new ones, and a new task for a full column says so and is no longer announced as created.
 - Accessibility of `kit`, as `tela verify` measures it: the text of `Alert`'s Success, Warning and Info and of `Badge`'s Warning reaches 4.5:1 on its tint; a `Tabs` panel shows the focus; the dots of the macOS title bar take the pointer in 24x24 px each and look the same.
 - The items of a tree without groups are counted by `aria-level` ("2 of 5"), as in Chromium.

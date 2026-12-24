@@ -5263,8 +5263,8 @@ type Textarea struct {
     ID string
     // AriaLabel names a field that has no label of its own (see [Input]).
     AriaLabel string
-    // Rows is the number of lines the field is tall (h.Rows); 0 leaves the
-    // recipe's minimum height and the text to size it.
+    // Rows is the number of lines the field is tall (h.Rows), whatever its
+    // text; 0 leaves the recipe's minimum height and the text to size it.
     Rows     int
     Disabled bool
     ReadOnly bool
@@ -5280,7 +5280,7 @@ type Textarea struct {
 }
 ```
 
-Textarea is a multi-line text field, shadcn/ui's Textarea. It grows with its text (field-sizing-content) from a minimum height of 64 px, and scrolls once a max-h-\* class in Class caps it. Its value follows the same rule as [`Input`](#type-input)'s.
+Textarea is a multi-line text field, shadcn/ui's Textarea. It grows with its text (field-sizing-content) from a minimum height of 64 px, and scrolls once a max-h-\* class in Class caps it. With Rows it is that many lines tall and scrolls. Its value follows the same rule as [`Input`](#type-input)'s.
 
 ```go
 kit.Textarea{Placeholder: "Write a message", Value: &msg, OnValueChange: setMsg.Set}
