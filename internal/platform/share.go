@@ -27,9 +27,10 @@ type Share struct {
 // optional: a Desktop that does not implement it has none, and one that does
 // may answer [ErrUnsupported] still.
 //
-// The web backend has navigator.share. Windows has the DataTransferManager of a
-// window (IDataTransferManagerInterop), macOS NSSharingServicePicker, which
-// needs a place in the window (the pointer's, or its middle), and Linux
+// The web backend has navigator.share, and macOS NSSharingServicePicker, at the
+// pointer or in the middle of the window (ADR-375); a service that does not tell
+// how it ended is answered when the next sheet opens. Windows has the
+// DataTransferManager of a window (IDataTransferManagerInterop), and Linux
 // nothing: no portal shares.
 type ShareDesktop interface {
 	// Share shows the share sheet for s, which passes CheckShare. done is

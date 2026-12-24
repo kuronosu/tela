@@ -71,6 +71,9 @@ type desktopState struct {
 	awakeEnd   func()        // awake_darwin.go
 	networkEnd func()        // network_darwin.go
 	network    *networkWatch // nil until it is first asked for
+	// shareEnd ends the share sheet that has not answered (share_darwin.go),
+	// with an answer if another one replaces it.
+	shareEnd func(replaced bool)
 }
 
 // dsel holds the selectors of the desktop services.
@@ -197,6 +200,9 @@ func (b *Backend) stopDesktop() {
 		if end != nil {
 			end()
 		}
+	}
+	if b.desk.shareEnd != nil {
+		b.desk.shareEnd(false)
 	}
 	b.stopNotifications()
 	b.stopShortcuts()

@@ -419,6 +419,7 @@
 //     (badge_darwin.go, ADR-375).
 //   - Unsaved changes: the window's documentEdited (unsaved_darwin.go,
 //     ADR-375).
+//   - The share sheet: NSSharingServicePicker (share_darwin.go, ADR-375).
 //
 // # Shortcuts, single instance and launches
 //
