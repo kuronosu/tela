@@ -158,6 +158,62 @@ func TestLiveOfflinePages(t *testing.T) {
 	}
 }
 
+// TestLiveOfflineDeploy installs the worker in the middle of a deploy to a host
+// that answers what it does not have with a page: neither that page nor what the
+// host had until then is kept, and the next load installs the files.
+func TestLiveOfflineDeploy(t *testing.T) {
+	live(t)
+	for _, kind := range []string{"text/html", "application/xhtml+xml"} {
+		sw, err := configure(workerJS, map[string]any{"version": "v1", "hashed": []asset{{"app.0.wasm", false}, {"tela.1.ttf", false}},
+			"z": [][2]string{}, "pages": []string{"icon.svg", "index.html"}, "shell": "index.html", "wasm": "app.0.wasm"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var missing atomic.Value
+		missing.Store("/tela.1.ttf")
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			types := map[string]string{"/tela-sw.js": "text/javascript", "/app.0.wasm": "application/wasm", "/tela.1.ttf": "font/ttf", "/icon.svg": "image/svg+xml"}
+			switch typ := types[r.URL.Path]; {
+			case r.URL.Path == "/":
+				w.Header().Set("Content-Type", "text/html")
+				w.Write([]byte("<!doctype html><title>app.0.wasm</title>"))
+			case typ == "" || r.URL.Path == missing.Load():
+				w.Header().Set("Content-Type", kind)
+				w.Write([]byte(`<html xmlns="http://www.w3.org/1999/xhtml"><title>app.0.wasm</title></html>`))
+			case r.URL.Path == "/tela-sw.js":
+				w.Header().Set("Content-Type", typ)
+				w.Write(sw)
+			default:
+				w.Header().Set("Content-Type", typ)
+				w.Write([]byte("the file, after " + missing.Load().(string)))
+			}
+		}))
+		defer srv.Close()
+		p := chromium.Launch(t, chromium.Options{})
+		p.Open(srv.URL)
+		const install = `navigator.serviceWorker.register("tela-sw.js").then((r) => new Promise((ok) => {
+			const w = r.installing || r.waiting || r.active, f = () => /activated|redundant/.test(w.state) && ok(w.state)
+			w.onstatechange = f; f() })).then(async (s) => s + (await caches.keys()).length)`
+		var got string
+		for _, name := range []string{"/tela.1.ttf", "/icon.svg"} {
+			missing.Store(name)
+			if p.Eval(install, &got); got != "redundant0" {
+				t.Errorf("%s: without %s the install ends %s", kind, name, got)
+			}
+		}
+		missing.Store("none")
+		if p.Eval(install, &got); got != "activated1" {
+			t.Errorf("%s: the next install ends %s", kind, got)
+		}
+		p.Open(srv.URL)
+		for _, name := range []string{"app.0.wasm", "tela.1.ttf"} {
+			if p.Eval(`fetch("`+name+`").then((r) => r.text())`, &got); got != "the file, after none" {
+				t.Errorf("%s: %s is %q", kind, name, got)
+			}
+		}
+	}
+}
+
 // TestLiveDevLeaves has the page of tela dev reload itself for a new build while
 // the program would ask whether to leave: that is for the user, not for this.
 func TestLiveDevLeaves(t *testing.T) {

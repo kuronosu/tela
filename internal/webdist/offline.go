@@ -66,28 +66,30 @@ func (s Site) addWorker(dir string, p Program, assets map[string]bool, exts []st
 	}
 	slices.Sort(kept)
 
-	version := sha256.New()
-	add := func(name string, b []byte) {
-		sum := sha256.Sum256(b)
-		version.Write([]byte(name + "\x00"))
-		version.Write(sum[:])
-	}
 	files := []asset{}
 	for _, name := range slices.Sorted(maps.Keys(assets)) {
-		add(name, nil) // the name says the content
 		files = append(files, asset{name, assets[name]})
-	}
-	for _, name := range kept {
-		add(name, pages[name])
 	}
 	copies := [][2]string{}
 	for _, ext := range exts {
 		copies = append(copies, [2]string{ext, formats[ext]})
 	}
-	js, err := configure(workerJS, map[string]any{
-		"version": hex.EncodeToString(version.Sum(nil)[:8]), "hashed": files, "z": copies,
-		"pages": kept, "shell": shell, "wasm": p.Name,
-	})
+	config := map[string]any{"hashed": files, "z": copies, "pages": kept, "shell": shell, "wasm": p.Name}
+	// The version names the worker's cache, which its install empties: another
+	// worker of the same files has another one, or it would empty that of the
+	// worker in use. A hashed file's name says its content.
+	js, err := configure(workerJS, config)
+	if err != nil {
+		return err
+	}
+	version := sha256.New()
+	version.Write(js)
+	for _, name := range kept {
+		sum := sha256.Sum256(pages[name])
+		version.Write(sum[:])
+	}
+	config["version"] = hex.EncodeToString(version.Sum(nil)[:8])
+	js, err = configure(workerJS, config)
 	pages[WorkerName] = js
 	return err
 }
