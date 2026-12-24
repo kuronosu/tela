@@ -243,9 +243,11 @@ func (f *fixedText) Same(o AccessTextSource) bool { return f == o }
 //     FontWeight, IsItalic, UnderlineStyle, StrikethroughStyle,
 //     ForegroundColor, BackgroundColor (COLORREF), and TextUnit_Format, a
 //     run of equal styles.
-//   - NSAccessibility's accessibilityAttributedString(for:): AXFont (with
-//     AXFontFamily, AXFontSize and the bold and italic traits), AXUnderline,
-//     AXStrikethrough, AXForegroundColor, AXBackgroundColor.
+//   - NSAccessibility's accessibilityAttributedString(for:): AXFont (a
+//     dictionary: AXFontName, which is required, AXFontFamily, AXFontSize in
+//     points, which are logical pixels, and the traits AXFontBold and
+//     AXFontItalic, which have no constant), AXUnderline, AXStrikethrough,
+//     AXForegroundColor and AXBackgroundColor (CGColorRef, not NSColor).
 type AccessTextStyle struct {
 	// Family is the family of the first font the text uses, not a CSS
 	// generic; a character it lacks shows in another.
