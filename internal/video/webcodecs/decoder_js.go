@@ -518,3 +518,16 @@ func await(p js.Value) (js.Value, error) {
 		return js.Undefined(), errors.New("the browser does not answer")
 	}
 }
+
+// matrixOf is the matrix of a VideoColorSpace.
+func matrixOf(name string) media.Matrix {
+	switch name {
+	case "bt709":
+		return media.MatrixBT709
+	case "bt470bg", "smpte170m":
+		return media.MatrixBT601
+	case "bt2020-ncl":
+		return media.MatrixBT2020
+	}
+	return media.MatrixUnspecified
+}

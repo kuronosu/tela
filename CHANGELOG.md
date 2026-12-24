@@ -48,6 +48,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Package `audio` plays and records in a browser, over plain http too (ADR-366): sound starts after the first click or key, and the microphone needs https or localhost. `audio.UseMediaSession` has the browser's media controls and the media keys.
 - In a browser, package `video` decodes with the browser's codecs (WebCodecs, on https or localhost): 1080p VP8, VP9 and AV1 play smoothly with WebGPU, and H.264 and HEVC play where the browser has them (ADR-367).
 - Every text that `aria` and `kit` say by themselves can be translated with the built-in labels (`tela.Labels`): the color picker, the calendar, the date pickers, dialogs, comboboxes, the video controls (ADR-368).
+- In a browser, AAC plays with the browser's decoder: the sound of MP4 and Matroska videos, and `.m4a` and `.aac` files with package `audio` (ADR-369).
 
 ### Fixed
 

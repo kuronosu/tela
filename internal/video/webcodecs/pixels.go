@@ -115,16 +115,3 @@ func even(x uint64) uint32 {
 	x = (x | x>>8) & 0x0000ffff0000ffff
 	return uint32(x | x>>16)
 }
-
-// matrixOf is the matrix of a VideoColorSpace.
-func matrixOf(name string) media.Matrix {
-	switch name {
-	case "bt709":
-		return media.MatrixBT709
-	case "bt470bg", "smpte170m":
-		return media.MatrixBT601
-	case "bt2020-ncl":
-		return media.MatrixBT2020
-	}
-	return media.MatrixUnspecified
-}

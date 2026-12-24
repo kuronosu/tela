@@ -144,7 +144,7 @@ func vp9Key(b []byte) (profile, depth int, ok bool) {
 	if profile == 3 {
 		read(1)
 	}
-	if read(1) != 0 || read(1) != 0 { // a frame shown again, or not a key frame
+	if read(2) != 0 { // a frame shown again, or not a key frame
 		return 0, 0, false
 	}
 	read(2)

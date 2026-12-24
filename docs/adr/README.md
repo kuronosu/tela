@@ -371,3 +371,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). `docs/ARCHITECTURE
 | [366](366-audio-in-a-browser.md) | 2026-12-23 | Audio in a browser: a driver over the Web Audio API, the microphone and the media session (extends ADR-338, ADR-340) | Proposed |
 | [367](367-browser-codecs.md) | 2026-12-23 | A browser's codecs: package `video` decodes with WebCodecs, H.264 and HEVC with it, and Tela's decoders behind (amends ADR-341) | Proposed |
 | [368](368-labels-for-arias-and-kits-texts.md) | 2026-12-23 | Built-in labels for every text that `aria` and `kit` say (extends ADR-251) | Proposed |
+| [369](369-aac-in-a-browser.md) | 2026-12-23 | AAC in a browser: `AudioDecoder`, or `decodeAudioData` up to 256 MB decoded (extends ADR-366, ADR-367, amends ADR-338) | Proposed |
