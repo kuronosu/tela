@@ -70,15 +70,15 @@
 // [MenuItem] as a standard one (Copy, the Edit menu) that the OS or this
 // package performs. [MoveToTrash] moves a file where the user
 // can restore it, never deleting it, also from a goroutine. [Share] shows the
-// share sheet, where the system has one (browsers and Windows), and [UseKeepAwake] keeps the
-// screen on (browsers, Linux and Windows). [UseOnline] tells whether there is a network, and
+// share sheet, where the system has one (not Linux), and [UseKeepAwake] keeps the
+// screen on. [UseOnline] tells whether there is a network, and
 // [SetBadge] shows a number on the app's icon.
 //
 // # Location
 //
 // [CurrentLocation] asks once where the device is and [UseLocation] follows
-// it, in a browser, on Linux and on Windows. The user is asked the first time: call them in
-// answer to an action, and say why.
+// it. The user is asked the first time: call them in answer to an action, and
+// say why.
 //
 // # Logs and crash reports
 //
