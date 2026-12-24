@@ -29,6 +29,7 @@ type ariaWidget struct {
 	orientation  string // "" unset or undefined
 	autoComplete string // "" unset or none
 	setNumber    func(v float64)
+	errorMsg     *elemRef
 }
 
 func ariaWidgetProp(name string, f func(w *ariaWidget)) Prop {
@@ -169,6 +170,18 @@ func AriaAutoComplete(mode string) Prop {
 			w.autoComplete = v
 		}
 	})
+}
+
+// AriaErrorMessage names the element with the error of a control whose value
+// is invalid (aria-errormessage): the element r is attached to. It counts
+// only while the control is invalid, as ARIA says, and gives it no
+// description (AriaDescribedBy does). For package kit; it is not exposed by
+// tela or h.
+func AriaErrorMessage(r ElementRef) Prop {
+	if r.r == nil {
+		panic("tela: AriaErrorMessage(zero ElementRef): pass an ElementRef from tela.UseElementRef attached with Ref to the element with the error")
+	}
+	return ariaWidgetProp("AriaErrorMessage", func(w *ariaWidget) { w.errorMsg = r.r })
 }
 
 // OnSetNumber makes a range widget (a slider, the separator of a splitter)

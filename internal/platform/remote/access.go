@@ -75,7 +75,10 @@ func checkAccessIDs(u *platform.AccessUpdate) error {
 	bad := u.Root >= limit || u.Focus >= limit
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
-		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit
+		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit || n.DescribedBy >= limit || n.ErrorMessage >= limit
+		for _, l := range n.LabelledBy {
+			bad = bad || l >= limit
+		}
 		for _, ch := range n.Children {
 			bad = bad || ch >= limit
 		}
@@ -99,6 +102,10 @@ func (c *Child) mapAccess(u *platform.AccessUpdate) {
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
 		n.ID, n.LiveRoot, n.Controls, n.ActiveDescendant = m(n.ID), m(n.LiveRoot), m(n.Controls), m(n.ActiveDescendant)
+		n.DescribedBy, n.ErrorMessage = m(n.DescribedBy), m(n.ErrorMessage)
+		for j, l := range n.LabelledBy {
+			n.LabelledBy[j] = m(l)
+		}
 		for j, ch := range n.Children {
 			n.Children[j] = m(ch)
 		}
@@ -183,14 +190,31 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 		e.i64(int64(v))
 	}
 	e.boolean(n.HasSelection)
-	for _, id := range [...]platform.AccessID{n.LiveRoot, n.Controls, n.ActiveDescendant} {
+	for _, id := range [...]platform.AccessID{n.LiveRoot, n.Controls, n.ActiveDescendant, n.DescribedBy, n.ErrorMessage} {
 		e.u64(uint64(id))
 	}
+	e.accessIDs(n.LabelledBy)
 	e.rect(n.Bounds)
-	e.u32(uint32(len(n.Children)))
-	for _, c := range n.Children {
-		e.u64(uint64(c))
+	e.accessIDs(n.Children)
+}
+
+func (e *enc) accessIDs(ids []platform.AccessID) {
+	e.u32(uint32(len(ids)))
+	for _, id := range ids {
+		e.u64(uint64(id))
 	}
+}
+
+func (d *dec) accessIDs(what string) []platform.AccessID {
+	n := d.accessCount(8, what)
+	if n == 0 {
+		return nil
+	}
+	ids := make([]platform.AccessID, n)
+	for i := range ids {
+		ids[i] = platform.AccessID(d.u64())
+	}
+	return ids
 }
 
 // accessCount reads a list length of at most maxAccessNodes items of at
@@ -241,14 +265,10 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 		*v = int(d.i64())
 	}
 	n.HasSelection = d.boolean()
-	for _, id := range [...]*platform.AccessID{&n.LiveRoot, &n.Controls, &n.ActiveDescendant} {
+	for _, id := range [...]*platform.AccessID{&n.LiveRoot, &n.Controls, &n.ActiveDescendant, &n.DescribedBy, &n.ErrorMessage} {
 		*id = platform.AccessID(d.u64())
 	}
+	n.LabelledBy = d.accessIDs("accessibility labels")
 	n.Bounds = d.rect()
-	if c := d.accessCount(8, "accessibility children"); c > 0 {
-		n.Children = make([]platform.AccessID, c)
-		for i := range n.Children {
-			n.Children[i] = platform.AccessID(d.u64())
-		}
-	}
+	n.Children = d.accessIDs("accessibility children")
 }

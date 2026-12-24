@@ -182,6 +182,9 @@ func attrsOf(dst []attr, n *platform.AccessNode, win string) []attr {
 		attr{"aria-autocomplete", n.AutoComplete},
 		attr{"aria-controls", idOf(win, n.Controls)},
 		attr{"aria-activedescendant", idOf(win, n.ActiveDescendant)},
+		// The name and the description are above, as text: aria-labelledby
+		// and aria-describedby would say the same.
+		attr{"aria-errormessage", idOf(win, n.ErrorMessage)},
 		attr{"aria-valuemin", floatAttr(n.Range.Min, n.Range.HasMin)},
 		attr{"aria-valuemax", floatAttr(n.Range.Max, n.Range.HasMax)},
 		attr{"aria-valuenow", floatAttr(n.Range.Now, n.Range.HasNow)}, // after its bounds, which an input clamps it to
