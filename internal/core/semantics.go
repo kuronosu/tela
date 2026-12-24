@@ -289,6 +289,9 @@ type semInherit struct {
 	inLabel bool
 	// liveRoot is the node ID of the live region around (0 for none).
 	liveRoot semantics.NodeID
+	// lang is the language of the nearest node around that is not hidden
+	// (the bridges get no hidden one).
+	lang string
 }
 
 // blockifies reports whether a box with style cs makes its children
@@ -400,6 +403,10 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	cinh.invisible = cs.Visibility != style.VisibilityVisible
 	cinh.unnumbered = inh.unnumbered || n.Has(semantics.StateHidden)
 	cinh.inLabel = inh.inLabel || bx.kind == style.KindLabel
+	cinh.lang = inh.lang
+	if l := cs.Text.Language; l != inh.lang && !n.Has(semantics.StateHidden) {
+		n.Language, cinh.lang = l, l
+	}
 	sticky := false
 	for _, c := range el.children {
 		t.semElement(c, n, cinh, force)

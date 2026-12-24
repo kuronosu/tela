@@ -274,6 +274,15 @@ type AccessNode struct {
 	Placeholder string
 	// KeyShortcuts is aria-keyshortcuts ("Control+S Meta+S").
 	KeyShortcuts string
+	// Language is the language of the node and of what is below it, a BCP
+	// 47 tag ("es", "zh-Hant"), where it differs from its parent's; on the
+	// root, that of the window's texts, "" when nobody said it (contract
+	// v23, ADR-376). [AccessTree.Language] gives the language of any node,
+	// through the parents a bridge leaves out too: AT-SPI's Locale
+	// property (a POSIX locale: es_CO) and the text attribute "language",
+	// UIA's UIA_CulturePropertyId and UIA_CultureAttributeId (an LCID),
+	// NSAccessibility's AXLanguage of attributed strings (the tag).
+	Language string
 	// Range holds a range widget's values.
 	Range AccessRange
 	// States, toggles and the supported actions.
@@ -371,7 +380,7 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 	return n.ID == o.ID && n.Kind == o.Kind && n.Role == o.Role &&
 		n.Name == o.Name && n.Description == o.Description && n.Value == o.Value &&
 		n.Text == o.Text && n.URL == o.URL && n.Placeholder == o.Placeholder &&
-		n.KeyShortcuts == o.KeyShortcuts && n.Range == o.Range && n.States == o.States &&
+		n.KeyShortcuts == o.KeyShortcuts && n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
 		n.Checked == o.Checked && n.Pressed == o.Pressed && n.Selected == o.Selected &&
 		n.Expanded == o.Expanded && n.Actions == o.Actions && n.Level == o.Level &&
 		n.PosInSet == o.PosInSet && n.SetSize == o.SetSize &&
@@ -478,7 +487,7 @@ func CheckAccessUpdate(u *AccessUpdate) {
 			}
 		}
 		for _, s := range [...]string{n.Role, n.Name, n.Description, n.Value, n.Text, n.URL, n.Placeholder, n.KeyShortcuts,
-			n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live} {
+			n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language} {
 			if !utf8.ValidString(s) {
 				panicf("platform: SetAccessibility: node %d has a string that is not valid UTF-8: %q", n.ID, s)
 			}
@@ -842,6 +851,22 @@ func (t *AccessTree) Parent(id AccessID) (AccessID, bool) {
 	}
 	e, ok := t.nodes.Get(uint64(id))
 	return e.parent, ok
+}
+
+// Language returns the language of node id, a BCP 47 tag: its own, else
+// that of its nearest ancestor with one; "" when it is not known.
+func (t *AccessTree) Language(id AccessID) string {
+	for id != 0 {
+		n, ok := t.Node(id)
+		if !ok {
+			return ""
+		}
+		if n.Language != "" {
+			return n.Language
+		}
+		id, _ = t.Parent(id)
+	}
+	return ""
 }
 
 // Walk calls f for every node in tree order, with its depth (0 for the

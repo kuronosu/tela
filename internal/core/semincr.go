@@ -142,13 +142,13 @@ func (b *Box) LayoutChanged() {
 }
 
 // semStyled notes the computed style cs that replaces old on bx (nil when
-// it had none): the display and the visibility are semantics, the
+// it had none): the display, the visibility and the language are semantics, the
 // position and what makes a box a containing block move its subtree.
 func (t *Tree) semStyled(bx *Box, old, cs *style.ComputedStyle) {
 	if t.sem.root == nil || bx.el == nil || old == cs {
 		return
 	}
-	if old == nil || cs == nil || old.Display != cs.Display || old.Visibility != cs.Visibility {
+	if old == nil || cs == nil || old.Display != cs.Display || old.Visibility != cs.Visibility || old.Text.Language != cs.Text.Language {
 		t.semMark(bx.el, semSelf)
 	}
 	if old == nil || cs == nil || old.Position != cs.Position || containsByStyle(old) != containsByStyle(cs) || old.Transform != cs.Transform {
@@ -284,7 +284,8 @@ func (t *Tree) semPass() {
 		}
 		force := t.root.sem.flags&semGeom != 0 || !s.reuse
 		sticky := false
-		inh := semInherit{blockify: blockifies(t.rootBox.cs), invisible: t.rootBox.cs.Visibility != style.VisibilityVisible}
+		root.Language = t.rootBox.cs.Text.Language
+		inh := semInherit{blockify: blockifies(t.rootBox.cs), invisible: t.rootBox.cs.Visibility != style.VisibilityVisible, lang: root.Language}
 		s.portal = nil
 		for _, c := range t.root.children {
 			t.semElement(c, root, inh, force)
@@ -294,7 +295,7 @@ func (t *Tree) semPass() {
 		// body (portal.go).
 		for _, p := range t.portalsIn(t.root, nil) {
 			s.portal = p
-			t.semElement(p, root, semInherit{}, force)
+			t.semElement(p, root, semInherit{lang: root.Language}, force)
 			sticky = sticky || p.sem.flags != 0
 		}
 		s.portal = nil
@@ -455,7 +456,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Orientation != b.Orientation || a.AutoComplete != b.AutoComplete ||
 		a.Controls != b.Controls || a.ActiveDescendant != b.ActiveDescendant ||
 		a.DescribedBy != b.DescribedBy || a.ErrorMessage != b.ErrorMessage || !slices.Equal(a.LabelledBy, b.LabelledBy) ||
-		a.Inline != b.Inline || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
+		a.Language != b.Language || a.Inline != b.Inline || a.Bounds != b.Bounds || len(a.Children) != len(b.Children) {
 		return false
 	}
 	if (a.Selection == nil) != (b.Selection == nil) || a.Selection != nil && *a.Selection != *b.Selection {

@@ -273,6 +273,10 @@ func (a *access) create(id platform.AccessID, tag string) {
 }
 
 func (a *access) setAttr(id platform.AccessID, name, value string) {
+	if id == a.tree.root {
+		setAttr(a.box, name, value)
+		return
+	}
 	setAttr(a.els[id], name, value)
 }
 

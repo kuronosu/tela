@@ -11,7 +11,7 @@ import (
 func fullNode() AccessNode {
 	return AccessNode{
 		ID: 7, Kind: AccessElement, Role: "slider", Name: "Volume", Description: "Output", Value: "40",
-		Text: "t", URL: "https://example.com", Placeholder: "p", KeyShortcuts: "Control+V",
+		Text: "t", URL: "https://example.com", Placeholder: "p", KeyShortcuts: "Control+V", Language: "es",
 		Range:  AccessRange{Now: 40, Min: 0, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 		States: AccessFocusable | AccessFocused, Checked: ToggleTrue, Pressed: ToggleMixed, Selected: ToggleFalse, Expanded: ToggleTrue,
 		Actions: AccessActionsOf(AccessActionIncrement, AccessActionDecrement),
@@ -207,6 +207,30 @@ func TestAccessTreeApply(t *testing.T) {
 	} {
 		if got, _, err := next.Apply(&c.u); err == nil || got != next {
 			t.Errorf("%s: err %v", c.name, err)
+		}
+	}
+}
+
+// TestAccessTreeLanguage: a node has its nearest ancestor's language.
+func TestAccessTreeLanguage(t *testing.T) {
+	var tr *AccessTree
+	if tr.Language(1) != "" {
+		t.Error("the empty tree has a language")
+	}
+	tr, _, err := tr.Apply(&AccessUpdate{Root: 1, Focus: 1, Nodes: []AccessNode{
+		{ID: 1, Kind: AccessRoot, Children: []AccessID{2, 3}},
+		{ID: 2, Role: "paragraph"},
+		{ID: 3, Role: "generic", Language: "es", Children: []AccessID{4}},
+		{ID: 4, Role: "generic", Children: []AccessID{5, 6}},
+		{ID: 5, Kind: AccessText, Text: "Hola"},
+		{ID: 6, Role: "paragraph", Language: "ja"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range map[AccessID]string{1: "", 2: "", 3: "es", 5: "es", 6: "ja", 9: ""} {
+		if got := tr.Language(id); got != want {
+			t.Errorf("node %d: %q, want %q", id, got, want)
 		}
 	}
 }

@@ -97,3 +97,51 @@ func TestSemanticsRelationsFollowTheirElements(t *testing.T) {
 		t.Errorf("after: %v, %d", n.LabelledBy, n.ErrorMessage)
 	}
 }
+
+// TestSemanticsLanguage: a node has its language where it differs from the
+// one around it, the root the app's, and a change of any of them follows.
+func TestSemanticsLanguage(t *testing.T) {
+	SetDefaultLang("en")
+	defer SetDefaultLang("")
+	var lang func(string)
+	x := newAccess(t, Component(func() Node {
+		l, set := UseStateSet("es")
+		lang = set
+		return div(
+			p(Text("Hello")),
+			div(Lang(l), h2(Text("Hola")), p(Lang("es"), Text("igual")), div(Class("invisible"), Lang("ja"), button(Class("visible"), Text("Ok")))),
+			LangProvider("fr", p(Text("Bonjour"))),
+			div(Class("invisible"), Lang("de"), button(Class("visible"), Lang("en"), Text("Fine"))),
+		)
+	}))
+	x.on()
+	check := func(what string, want map[string]string) {
+		t.Helper()
+		tr := x.w.AccessTree()
+		got := map[string]string{"root": tr.Language(tr.Root())}
+		tr.Walk(func(n *platform.AccessNode, _ int) bool {
+			if n.Kind == platform.AccessText {
+				got[n.Text] = tr.Language(n.ID)
+			}
+			if p, ok := tr.Parent(n.ID); ok && n.Language != "" && n.Language == tr.Language(p) {
+				t.Errorf("%s: %s %q repeats the language %q of its parent", what, n.Role, n.Name, n.Language)
+			}
+			return true
+		})
+		for k, l := range want {
+			if got[k] != l {
+				t.Errorf("%s: %q in %q, want %q", what, k, got[k], l)
+			}
+		}
+	}
+	check("at the start", map[string]string{"root": "en", "Hello": "en", "Hola": "es", "igual": "es", "Ok": "ja", "Bonjour": "fr", "Fine": "en"})
+	lang("pt-BR")
+	x.w.RequestFrame()
+	x.drain()
+	check("after Lang changed", map[string]string{"root": "en", "Hello": "en", "Hola": "pt-BR", "igual": "es", "Ok": "ja", "Bonjour": "fr"})
+	SetDefaultLang("de")
+	x.h.tree.syncLang() // what the posted update does on the UI thread
+	x.b.Wake()
+	x.drain()
+	check("after the default changed", map[string]string{"root": "de", "Hello": "de", "Hola": "pt-BR", "Fine": "en"})
+}
