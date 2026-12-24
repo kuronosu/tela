@@ -229,7 +229,9 @@ func (r *room) join(v Visit) (*person, error) {
 		r.drop(old)
 	}
 	r.sessions = append(r.sessions, p.session)
-	r.sessions = slices.Delete(r.sessions, 0, max(len(r.sessions)-maxSessions, 0))
+	for len(r.sessions) > maxSessions {
+		r.forget(p.session)
+	}
 	if len(r.people) >= maxPeople {
 		return nil, web.Errorf(web.Conflict, "There are too many people on this board. Try again later.")
 	}
@@ -243,6 +245,20 @@ func (r *room) join(v Visit) (*person, error) {
 	r.people = append(r.people, p)
 	r.moved(p)
 	return p, nil
+}
+
+// forget drops a session of who is not here, nor is joining with the one given:
+// the oldest that changed nothing or, when there is none, the oldest. There are
+// more of them than people. r.mu is held.
+func (r *room) forget(joining *session) {
+	away := func(s *session) bool {
+		return s != joining && !slices.ContainsFunc(r.people, func(p *person) bool { return p.session == s })
+	}
+	i := slices.IndexFunc(r.sessions, func(s *session) bool { return s.Last == 0 && away(s) })
+	if i < 0 {
+		i = slices.IndexFunc(r.sessions, away)
+	}
+	r.sessions = slices.Delete(r.sessions, i, i+1)
 }
 
 // freeTone returns the tone, of those that are colors, that the fewest people
@@ -332,7 +348,7 @@ func (r *room) hear(ctx context.Context, p *person, receive func() (Update, erro
 		if err != nil {
 			return err
 		}
-		cost := 0
+		cost := u.Now.weight()
 		for _, ch := range u.Changes {
 			cost += changeWeight + weigh(ch.Ops)
 		}
@@ -346,6 +362,24 @@ func (r *room) hear(ctx context.Context, p *person, receive func() (Update, erro
 			return err
 		}
 	}
+}
+
+// weight is about how many bytes it takes to say what is drawn and dragged; the
+// rest is always little.
+func (p *Doing) weight() int {
+	n := 0
+	if p == nil {
+		return n
+	}
+	if d := p.Draw; d != nil {
+		n += d.Item.weight() + 6*len(d.More)
+	}
+	if d := p.Drag; d != nil {
+		for _, id := range d.IDs {
+			n += 3 + len(id)
+		}
+	}
+	return n
 }
 
 // errAgain makes a client join again (web.Reconnect).

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -334,6 +335,12 @@ func TestRates(t *testing.T) {
 		if d := says(ana, 4, func(i int) Update { return Update{Changes: change(i, set(SetText, line))} }); d < 5*time.Second || d > 7*time.Second {
 			t.Errorf("large changes took %v", d)
 		}
+		// What is drawn and dragged counts too.
+		if d := says(ana, 4, func(int) Update {
+			return Update{Now: &Doing{Draw: &Drawing{Item: Item{ID: "l", Kind: KindPen}, More: make(Points, 200_000)}}}
+		}); d < 5*time.Second {
+			t.Errorf("large lines took %v", d)
+		}
 		if len(ana.refused) != 4 {
 			t.Errorf("%d were refused", len(ana.refused))
 		}
@@ -397,5 +404,38 @@ func TestRefusedAlone(t *testing.T) {
 	}
 	if r.doc.items["a"] == nil || r.doc.items["b"] != nil || r.doc.items["c"] == nil {
 		t.Errorf("the board has %+v", contents(r.doc))
+	}
+}
+
+// Who only looks does not make the board forget a person who is on it, nor what
+// they did.
+func TestManyVisitors(t *testing.T) {
+	h := freshBoards(t, "")
+	r := openRoom(t, h, newBoard(t, h))
+	v := Visit{Name: "Ana", Session: rand.Text()}
+	_, err := r.join(v)
+	must(t, err)
+	gone := func(name string, changes ...Change) {
+		p := enter(t, r, name)
+		must(t, r.do(p, Update{Changes: changes}))
+		r.mu.Lock()
+		r.drop(p)
+		r.mu.Unlock()
+	}
+	gone("Ben", change(1, add(note("n", "")))...)
+	ben := r.sessions[1]
+	for range maxSessions + 10 {
+		gone("Someone")
+	}
+	if len(r.sessions) != maxSessions || !slices.Contains(r.sessions, ben) {
+		t.Error("Ben, who changed something, is forgotten before those who did not")
+	}
+	for range maxSessions + 10 {
+		gone("Someone", change(1, Op{Do: Rename, Item: Item{Text: "x"}})...)
+	}
+	back, err := r.join(v)
+	must(t, err)
+	if len(r.people) != 1 || back.ID != 1 {
+		t.Errorf("Ana came back, and there are %d people", len(r.people))
 	}
 }
