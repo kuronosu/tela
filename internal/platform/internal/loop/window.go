@@ -62,6 +62,9 @@ func (s *WindowState) Closed() bool { return s.closed }
 // by a delivered ConfigureEvent.
 func (s *WindowState) FramePending() bool { return s.requested || s.forced }
 
+// Requested reports whether RequestFrame was called since the last FrameEvent.
+func (s *WindowState) Requested() bool { return s.requested }
+
 // LastFrame returns the Time of the latest FrameEvent (0 before the first).
 func (s *WindowState) LastFrame() time.Duration { return s.last }
 

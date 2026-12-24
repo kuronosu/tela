@@ -167,7 +167,9 @@ func (b *Backend) Run(h platform.Handler) error {
 	passes := 0
 	for !b.loop.Quitting() {
 		if passes++; passes <= passLimit {
-			if b.loop.Deliver(h) > 0 || b.loop.Ready() {
+			n := b.loop.Deliver(h)
+			b.paceNext()
+			if n > 0 || b.loop.Ready() {
 				continue
 			}
 			// The page follows the state the app left, still inside the
@@ -237,6 +239,18 @@ func (b *Backend) used(without bool) bool {
 		return r.InputUsed()
 	}
 	return without
+}
+
+// paceNext makes a frame that was asked for during the last pass, by a frame
+// too, wait for the browser's: what a callback draws after its first frame
+// nobody sees. (The loop alone would draw at once after a frame that took longer
+// than the time between two.)
+func (b *Backend) paceNext() {
+	for _, w := range b.loop.Windows() {
+		if w.Requested() && !w.VsyncPending() && !w.Hidden() {
+			b.pace(w, 0)
+		}
+	}
 }
 
 // pace requests an animation frame for w's frame. One serves every window.

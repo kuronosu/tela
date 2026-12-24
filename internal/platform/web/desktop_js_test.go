@@ -78,3 +78,50 @@ func TestReleases(t *testing.T) {
 		t.Errorf("%d frames and %d addresses at the end", f, u)
 	}
 }
+
+// slowApp asks for a frame in each, which takes longer than the time between two
+// of the browser.
+type slowApp struct {
+	b     *Backend
+	times []float64 // of the browser's frame that each was drawn in
+}
+
+func (a *slowApp) HandleEvent(w platform.Window, e platform.Event) {
+	if _, ok := e.(platform.FrameEvent); !ok {
+		return
+	}
+	a.times = append(a.times, document.Get("timeline").Get("currentTime").Float())
+	for end := time.Now().Add(40 * time.Millisecond); time.Now().Before(end); {
+	}
+	if len(a.times) == 12 {
+		a.b.Quit()
+		return
+	}
+	w.RequestFrame()
+}
+
+// TestSlowFrames runs in a page, as TestConformance does: however long a frame
+// takes, the next one waits until the browser showed it.
+func TestSlowFrames(t *testing.T) {
+	made, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &slowApp{b: made.(*Backend)}
+	w, err := a.b.NewWindow(platform.WindowOptions{Title: "Slow"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.RequestFrame()
+	if err := a.b.Run(a); err != nil {
+		t.Fatal(err)
+	}
+	for i := 2; i < len(a.times); i++ { // the first two may be the window's own
+		if a.times[i] == a.times[i-1] {
+			t.Errorf("frames %d and %d were drawn in the same frame of the browser", i-1, i)
+		}
+	}
+	if len(a.times) != 12 {
+		t.Errorf("%d frames, want 12", len(a.times))
+	}
+}
