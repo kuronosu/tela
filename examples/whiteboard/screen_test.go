@@ -206,6 +206,9 @@ func TestUnsent(t *testing.T) {
 	if d.UnsavedChanges() {
 		t.Error("with a connection")
 	}
+	// The connection is still there, so what is pending below has the number
+	// of a change that it sent already: it does not send it again.
+	d.WaitFor("the move is on the board", func() bool { return !d.s.c.State().Saving })
 	d.s.c.phase(Offline, "")
 	d.s.c.mu.Lock()
 	d.s.c.pending = nil
@@ -215,7 +218,7 @@ func TestUnsent(t *testing.T) {
 		t.Error("with nothing to send")
 	}
 	d.s.c.mu.Lock()
-	d.s.c.pending = []Change{{N: 100}}
+	d.s.c.pending = []Change{{N: d.s.c.last}}
 	d.s.c.show(false)
 	d.s.c.mu.Unlock()
 	if !d.UnsavedChanges() {
