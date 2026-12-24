@@ -67,6 +67,7 @@ var server atomic.Pointer[serverConfig]
 type serverConfig struct {
 	base   string // ends in a slash
 	client any    // *http.Client, where there is one (client_http.go)
+	memory bool   // CookiesInMemory
 }
 
 // serving: the program is the server that Main runs, which answers its own
@@ -84,10 +85,25 @@ func theServer() *serverConfig {
 // ServerOption configures [SetServer].
 type ServerOption func(*serverConfig)
 
+// CookiesInMemory makes a desktop client keep the server's cookies until it
+// ends and no longer, so that who uses it signs in again at each start: an app
+// for a shared computer. In a browser the cookies are the browser's, and this
+// says nothing.
+func CookiesInMemory() ServerOption { return func(s *serverConfig) { s.memory = true } }
+
 // SetServer makes the calls of this program go to a server: the client of an
 // app whose data is elsewhere. rawURL is where its [Handler] is, with the base
 // path if it has one: "https://notes.example.com" or
 // "https://example.com/notes/". Use https; a session's cookies go there.
+//
+// A desktop client keeps the cookies of that origin between runs, so that who
+// signed in stays signed in: in a file of [desktop.DataDir] that only the user
+// can read, never sent to another origin. It is not encrypted, as a browser's
+// is not on every system. As a browser does, it forgets a cookie when it
+// expires or the server deletes it, and keeps one without an expiry only until
+// the program ends ([Sessions] sets an expiry). [CookiesInMemory] keeps none,
+// and so does a test binary without TELA_DESKTOP_DIR. Set App.AppID: it names
+// the folder.
 //
 // Set it in main, or when the user says which server is theirs. It wins over
 // the handlers that the program has itself; "" goes back to them. In a browser

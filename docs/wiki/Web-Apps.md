@@ -386,6 +386,10 @@ func main() {
 
 This `main` is right in the three programs that it makes. In the desktop app,
 every call goes to that server, which keeps its cookies apart from any other's.
+They are kept between runs, in a file of `desktop.DataDir` that only the user
+can read, so a person signs in once; those without an expiry end with the
+program, and `web.CookiesInMemory()` keeps none. Set `App.AppID`, which names
+the folder.
 In the browser the calls go where the page came from. The server that `web.Main`
 runs ignores `SetServer` and answers its own functions; one that you run
 yourself with `web.ListenAndServe` or `web.Handler` must not call it with its

@@ -4,15 +4,14 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"strings"
-	"sync"
 )
 
 // InBrowser is whether the program runs in a browser (GOOS=js). It is a
@@ -27,9 +26,10 @@ import (
 const InBrowser = false
 
 // HTTPClient makes the requests to the server with c, in a desktop client: with
-// the token of an oauth.Session (its Client), a proxy, or a jar that keeps the
-// cookies between runs. The default client keeps them until the program ends.
-// The jar is not for what a handler asks of the server: see [SetServer].
+// the token of an oauth.Session (its Client), a proxy, or a jar of your own.
+// Its cookies are those of c.Jar; the default client keeps those of the server
+// between runs ([SetServer]). The jar is not for what a handler asks of the
+// server: see [SetServer].
 func HTTPClient(c *http.Client) ServerOption {
 	if c == nil {
 		panic("web.HTTPClient(nil): pass the *http.Client that makes the requests")
@@ -37,15 +37,9 @@ func HTTPClient(c *http.Client) ServerOption {
 	return func(s *serverConfig) { s.client = c }
 }
 
-// serverClient has the cookies of the server; otherClient, for a Fetch
-// elsewhere, has none, as fetch does in a browser.
-var (
-	serverClient = sync.OnceValue(func() *http.Client {
-		jar, _ := cookiejar.New(nil) // it never fails
-		return &http.Client{Jar: jar}
-	})
-	otherClient = &http.Client{}
-)
+// otherClient, for a Fetch elsewhere than the server of SetServer, has no
+// cookies, as fetch does in a browser (defaultClient has the server's).
+var otherClient = &http.Client{}
 
 func transport(ctx context.Context, r *request) (*response, error) {
 	body := r.stream
@@ -61,14 +55,17 @@ func transport(ctx context.Context, r *request) (*response, error) {
 	}
 	c := otherClient
 	if s := theServer(); s != nil && strings.HasPrefix(r.url, s.base) {
-		if c, _ = s.client.(*http.Client); c == nil {
-			c = serverClient()
-		}
-		if answering(ctx) {
+		custom, _ := s.client.(*http.Client)
+		switch {
+		case answering(ctx):
 			// The jar is the program's, and who asked is one of its visitors.
-			own := *c
+			own := *cmp.Or(custom, otherClient)
 			own.Jar = nil
 			c = &own
+		case custom != nil:
+			c = custom
+		default:
+			c = defaultClient(s.base, s.memory)
 		}
 	}
 	if r.call {
