@@ -82,6 +82,8 @@ func TestFrozenFieldWarning(t *testing.T) {
 		x := newInput(t, c.root, 200, 100)
 		var warns []string
 		x.tree().warn = func(m string) { warns = append(warns, m) }
+		x.w.SetFocused(true)
+		x.b.Drain(x.h)
 		x.tab()
 		x.typeText("ab")
 		if len(warns) != c.want || c.want == 1 && !strings.Contains(warns[0], "the Value of <input>, which has no OnChange") {
