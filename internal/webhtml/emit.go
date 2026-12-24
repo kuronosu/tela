@@ -35,6 +35,10 @@ type emitter struct {
 	// when they are not the same.
 	dark     []*core.MarkupNode
 	canvases int
+	// sent is the form that the page answers, and forms how many there are of
+	// each FormAction.Key so far.
+	sent  *core.SentForm
+	forms map[string]int
 
 	page *Page
 }
@@ -44,7 +48,7 @@ type emitter struct {
 func (e *emitter) again() {
 	e.html = buffer{}
 	e.ids, e.used, e.icons = map[*core.MarkupNode]string{}, map[string]bool{}, map[string]*iconUse{}
-	e.defs, e.portals, e.dark, e.canvases = nil, nil, nil, 0
+	e.defs, e.portals, e.dark, e.canvases, e.forms = nil, nil, nil, 0, map[string]int{}
 }
 
 // buffer is a strings.Builder that something can be put into later.
@@ -72,7 +76,15 @@ type place struct {
 	// paragraph, a heading, a button.
 	phrasing                         bool
 	inLink, inButton, inForm, inList bool
+	form                             *sentTo
 	ancestors                        []ancestor
+}
+
+// sentTo is a form that the browser sends by itself (core.FormAction).
+type sentTo struct {
+	*core.FormAction
+	// was is what was sent, when the page is the answer to this form.
+	was []core.FormField
 }
 
 func (e *emitter) warn(n *core.MarkupNode, format string, args ...any) {
@@ -384,6 +396,7 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	}
 
 	tag, role, block := e.tag(n, &p)
+	value := "" // of a field
 	if block && !flowTags[tag] {
 		classes = append(classes, "tela-block")
 	}
@@ -401,19 +414,23 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	case "button":
 		// A submit without a program would load the page again.
 		t := "button"
-		if n.Button == "reset" {
-			t = "reset"
+		if n.Button == "reset" || n.Button == "submit" && p.form != nil {
+			t = n.Button
 		}
 		e.attr("type", t)
 	case "form":
-		e.attr("method", "dialog") // outside a dialog it does nothing, as a Form
+		method := "dialog" // outside a dialog it does nothing, as a Form
+		if n.Action != nil && e.r.opt.Served {
+			method = "post" // to the address of the page
+		}
+		e.attr("method", method)
 		e.html.WriteString(" novalidate")
 	case "label":
 		if n.For != "" {
 			e.attr("for", n.For)
 		}
 	case "input", "textarea":
-		e.field(n, tag)
+		value = e.field(n, tag, r, p.form)
 	}
 	if n.Disabled {
 		switch tag {
@@ -428,10 +445,10 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	case "input":
 		return r
 	case "textarea":
-		if strings.HasPrefix(n.Field.Value, "\n") {
+		if strings.HasPrefix(value, "\n") {
 			e.html.WriteByte('\n') // the parser takes the first one away
 		}
-		e.text(n.Field.Value)
+		e.text(value)
 		e.html.WriteString("</textarea>")
 		return r
 	}
@@ -446,6 +463,9 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	in.inButton = p.inButton || tag == "button"
 	in.inForm = p.inForm || tag == "form"
 	in.inList = tag == "ul"
+	if n.Action != nil {
+		in.form = e.action(n, tag)
+	}
 	in.ancestors = append(p.ancestors[:len(p.ancestors):len(p.ancestors)], ancestor{n, p.cx})
 	e.children(n, r, in)
 	if n.Rest > 0 {
@@ -570,17 +590,61 @@ func (e *emitter) common(n *core.MarkupNode, classes []string, inline, role stri
 	}
 }
 
-func (e *emitter) field(n *core.MarkupNode, tag string) {
+// action writes what the form n says to the server about itself, and returns
+// nil when the browser cannot send it.
+func (e *emitter) action(n *core.MarkupNode, tag string) *sentTo {
+	a := n.Action
+	switch {
+	case !e.r.opt.Served:
+		e.needs(n, "a form of web.SubmitTo, which only the server of the app takes without it")
+		return nil
+	case tag != "form":
+		e.needs(n, "a form of web.SubmitTo inside another form or a text")
+		return nil
+	}
+	at := e.forms[a.Key]
+	e.forms[a.Key]++
+	e.html.WriteString("<input type=\"hidden\"")
+	e.attr("name", core.FormKey) // the first one of its form
+	e.attr("value", a.Key+":"+strconv.Itoa(at))
+	e.html.WriteByte('>')
+	to := &sentTo{FormAction: a}
+	if s := e.sent; s != nil && s.Key == a.Key && s.At == at {
+		to.was = s.Fields
+	}
+	return to
+}
+
+// field writes the attributes of a field in form, nil for none that is sent,
+// and returns its text.
+func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (value string) {
 	f := n.Field
 	if f == nil {
-		return
+		return ""
+	}
+	value = f.Value
+	if form != nil {
+		switch {
+		case f.Name == "":
+			e.warn(n, "a field without a Name is not sent with its form")
+		case !form.Takes(f.Name):
+			e.warn(n, "the request of the form has no field %q", f.Name)
+		default:
+			e.attr("name", f.Name)
+			// What the visitor typed, and only that: a page is not the place of
+			// a secret, and what is read-only or not shown is the app's.
+			if i := slices.IndexFunc(form.was, func(was core.FormField) bool { return was.Name == f.Name }); i >= 0 &&
+				f.Type != "password" && !f.ReadOnly && !n.Disabled && r.display != "none" {
+				value = form.was[i].Value
+			}
+		}
 	}
 	if tag == "input" {
 		if f.Type != "" && f.Type != "text" {
 			e.attr("type", f.Type)
 		}
-		if f.Value != "" {
-			e.attr("value", f.Value)
+		if value != "" {
+			e.attr("value", value)
 		}
 	} else if f.Rows > 0 {
 		e.attr("rows", strconv.Itoa(f.Rows))
@@ -594,6 +658,7 @@ func (e *emitter) field(n *core.MarkupNode, tag string) {
 	if f.MaxLength > 0 {
 		e.attr("maxlength", strconv.Itoa(f.MaxLength))
 	}
+	return value
 }
 
 // activation are the events that make an element do something; the others

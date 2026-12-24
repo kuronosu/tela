@@ -121,6 +121,8 @@ type formProps struct {
 	maxLength   int
 	rows        int
 	forID       string
+	name        string
+	action      *FormAction
 	// set records which props were given, for the checks of Primitive.
 	set uint32
 }
@@ -138,6 +140,7 @@ const (
 	fpSpellCheck
 	fpName
 	fpRows
+	fpAction
 	fpFor
 )
 
@@ -147,7 +150,7 @@ const fpFieldOnly = fpValue | fpDefault | fpBind | fpPlaceholder | fpReadOnly | 
 var fpNames = map[uint32]string{
 	fpType: "Type", fpValue: "Value", fpDefault: "DefaultValue", fpBind: "BindValue", fpPlaceholder: "Placeholder",
 	fpReadOnly: "ReadOnly", fpMaxLength: "MaxLength", fpAutoComplete: "AutoComplete", fpSpellCheck: "SpellCheck",
-	fpName: "Name", fpRows: "Rows", fpFor: "For",
+	fpName: "Name", fpRows: "Rows", fpAction: "SubmitTo", fpFor: "For",
 }
 
 // f may be nil for a prop that is accepted and ignored.
@@ -262,7 +265,34 @@ func SpellCheck(on bool) Prop {
 
 // Name names a text field or a button in its form (HTML's name).
 func Name(s string) Prop {
-	return formProp("Name", fpName, nil)
+	return formProp("Name", fpName, func(fp *formProps) { fp.name = s })
+}
+
+// FormAction is what a Form does when it is submitted and no OnSubmit handler
+// prevented it, as the action of an HTML form (web.SubmitTo).
+type FormAction struct {
+	// Key names it in the page that a server makes: the browser sends the form
+	// there by itself, without a program (ADR-364).
+	Key string
+	// Takes reports whether it has a use for a field of this name.
+	Takes func(name string) bool
+	// Submit gets the fields that have a name and are not disabled, in the
+	// order of the tree. reset restores the DefaultValue of the uncontrolled
+	// ones, for when the form is done; it may be called later.
+	Submit func(fields []FormField, reset func())
+}
+
+// FormKey is the name of the field that says, in a form that the browser sends,
+// which one of the page it is: the FormAction's Key, and its place among those
+// with that Key.
+const FormKey = "_tela"
+
+// FormField is what a field of a form that is submitted has.
+type FormField struct{ Name, Value string }
+
+// SubmitTo gives a Form its action.
+func SubmitTo(a *FormAction) Prop {
+	return formProp("SubmitTo", fpAction, func(fp *formProps) { fp.action = a })
 }
 
 // For makes a Label label the element whose ID is id.
@@ -295,6 +325,8 @@ func checkFormProps(kind style.Kind, d *desc) {
 			ok = field || kind == style.KindButton
 		case bit == fpRows:
 			ok = kind == style.KindTextarea
+		case bit == fpAction:
+			ok = kind == style.KindForm
 		case bit == fpFor:
 			ok = kind == style.KindLabel
 		}
@@ -346,6 +378,8 @@ func fpWhere(bit uint32) string {
 		return "only Input, Textarea and Button take it"
 	case bit == fpRows:
 		return "only Textarea takes it"
+	case bit == fpAction:
+		return "only Form takes it"
 	}
 	return "only Label takes it (give the labeled element an Id)"
 }

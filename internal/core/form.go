@@ -25,7 +25,8 @@ import (
 //
 // # Submission
 //
-// Submitting a Form fires OnSubmit on it (it bubbles). Tela does not
+// Submitting a Form fires OnSubmit on it (it bubbles), and then runs its
+// FormAction, if it has one and no handler prevented it. Tela does not
 // navigate and has no interactive validation: invalid fields (invalid:)
 // do not block it. Enter in a single-line field of a form submits it
 // implicitly (HTML): by clicking the form's first submit button when it
@@ -477,13 +478,44 @@ func ActivateButton(r ElementRef, typ string) {
 	}
 }
 
-// submitForm fires OnSubmit at form.
+// submitForm fires OnSubmit at form, and does what its FormAction says unless a
+// handler prevented it.
 func (t *Tree) submitForm(form *Element) {
 	if !form.mounted {
 		return
 	}
-	fire(t, evSubmit, form, SubmitEvent{}, true)
+	st := fire(t, evSubmit, form, SubmitEvent{}, true)
 	t.flushNested()
+	if st.defaultPrevented() || !form.mounted {
+		return
+	}
+	fp := form.node.d.fp
+	if fp == nil || fp.action == nil {
+		return
+	}
+	fp.action.Submit(formFields(form), func() {
+		if form.mounted {
+			t.resetForm(form)
+		}
+	})
+	t.flushNested()
+}
+
+// formFields returns what the fields of form have, as HTML sends them: those
+// with a name that are not disabled.
+func formFields(form *Element) []FormField {
+	var out []FormField
+	var walk func(el *Element)
+	walk = func(el *Element) {
+		for _, c := range el.children {
+			if f := textField(c); f != nil && f.props().name != "" && outermostDisabled(c) == nil {
+				out = append(out, FormField{f.props().name, f.ed.RawValue()})
+			}
+			walk(c)
+		}
+	}
+	walk(form)
+	return out
 }
 
 // flushNested is flushDiscrete for the events that code can make from a

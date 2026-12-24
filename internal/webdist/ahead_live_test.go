@@ -10,12 +10,13 @@ import (
 )
 
 // TestLiveAhead uses a page rendered ahead while its program comes, and while
-// the first frame waits for a font: the app has all of it.
+// the first frame waits for a font: the app has all of it. The form is one that
+// the browser sends by itself where no script runs (web.SubmitTo).
 func TestLiveAhead(t *testing.T) {
 	fonts := Fonts()
 	site := Site{Title: "Ahead", NoFiles: true, FirstFont: fonts[0].First(), Fonts: fonts, Screens: []Screen{{Path: "/", Title: "Ahead",
 		Head: `<style id="tela-css">h1,input,button{display:block;box-sizing:border-box;width:320px;height:40px;margin:0}</style>`,
-		Body: `<h1>Write 🎈</h1><input aria-label="Message"><button>Add</button>`}}}
+		Body: `<h1>Write 🎈</h1><form method="post" novalidate><input type="hidden" name="_tela" value="add:0:0"><input aria-label="Message" name="text"><button type="submit">Add</button></form>`}}}
 	files := Files(liveSite(t, "ahead", site))
 	for name, press := range map[string]bool{"typing goes on": false, "a press on the app": true} {
 		t.Run(name, func(t *testing.T) {
@@ -47,7 +48,7 @@ func TestLiveAhead(t *testing.T) {
 			p.Wait(`!document.getElementById("tela-ahead")`, 5*time.Second)
 			p.Type("ef")
 			p.expect("state.text", "abcdef")
-			p.expect("state.clicks", "1")
+			p.expect("state.sent", "1")
 			if es := p.Errors(); len(es) > 0 {
 				t.Errorf("errors %q", es)
 			}

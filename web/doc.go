@@ -53,8 +53,9 @@
 //
 // The server makes the page of each address as HTML ([Pages]), with the answers
 // of its UseQuery calls. The program starts with those answers, without asking
-// again, and a page that needs no program is sent without one. [Head] says what
-// a page is: its title, its status, how long it may be kept.
+// again, and a page that needs no program is sent without one: a form of
+// [SubmitTo] does not. [Head] says what a page is: its title, its status, how long
+// it may be kept.
 //
 // # Tests
 //

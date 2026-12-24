@@ -219,9 +219,10 @@ func (r *Renderer) Render(node core.Node, path string) (page *Page, err error) {
 
 // RenderFor is Render for a request, whose context it gives to the queries of
 // package web: it waits for them for up to Options.Wait, and UseAsync does not
-// run (core.MarkupOptions.Context).
-func (r *Renderer) RenderFor(ctx stdcontext.Context, node core.Node, path string) (page *Page, err error) {
-	return r.render(node, path, core.MarkupOptions{Context: ctx})
+// run (core.MarkupOptions.Context). sent is the form that the page is the
+// answer to, nil for none.
+func (r *Renderer) RenderFor(ctx stdcontext.Context, node core.Node, path string, sent *core.SentForm) (page *Page, err error) {
+	return r.render(node, path, core.MarkupOptions{Context: ctx, Sent: sent})
 }
 
 func (r *Renderer) render(node core.Node, path string, mo core.MarkupOptions) (page *Page, err error) {
@@ -260,7 +261,7 @@ func (r *Renderer) write(m *core.Markup, node core.Node, cfg core.Config, mo cor
 		st = r.reset()
 	}
 	e := &emitter{r: r, st: st, page: page, names: map[string]string{}, ids: map[*core.MarkupNode]string{},
-		used: map[string]bool{}, icons: map[string]*iconUse{}}
+		used: map[string]bool{}, icons: map[string]*iconUse{}, sent: mo.Sent, forms: map[string]int{}}
 	var dark *core.Markup // what a dark window shows, when it is something else
 	if cfg.ColorScheme == core.ColorSchemeSystem {
 		dark = r.inDark(e, node, cfg, mo, m)

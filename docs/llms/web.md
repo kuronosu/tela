@@ -2,7 +2,7 @@
 
 Questions: server data; one app in a browser and on a desktop; errors; sign-in; live updates; pages; deploying; testing.
 
-Package `web` has functions that screens call and the server runs. Declare each once, in a file both sides have (see `examples/whiteboard`).
+Screens call functions that the server runs. Declare each once, in a file both sides have (whole app: `examples/whiteboard`).
 
 ```go
 package notebook
@@ -24,7 +24,7 @@ var (
 )
 ```
 
-Answer them in a file that browsers do not get:
+Answer them in a server file:
 
 ```go
 //go:build !js
@@ -70,7 +70,7 @@ func init() {
 }
 ```
 
-Screens use hooks named as TanStack Query's; equal queries share a call.
+Hooks are named as TanStack Query's; equal queries share a call.
 
 ```go
 package notebook
@@ -118,9 +118,9 @@ func Notes() tela.Node {
 
 - **`UseQuery` options:** `StaleTime(d)` (0: asks again on mount and focus), `Enabled(cond)`, `RefetchInterval(d)`, `KeepPreviousData()`. Results: `Data`, `Err` (Data stays), `IsPending` (no Data yet), `IsFetching`, `IsPlaceholder`, `Refetch`.
 - **`UseMutation` options:** `Invalidates(queries...)`; `Resets()`, to sign in and out, forgets every answer; `Optimistic(ListNotes, func(old []Note, f Filter, n NewNote) []Note {...})` shows it until a failure (copy `old`). `Mutate`'s callback does not run if its component left.
-- **Without a hook:** `ListNotes.Call(ctx, f)` waits: call it in `UseGo`, `UseAsync` or a goroutine, not in a handler (panics).
+- **Without a hook:** `ListNotes.Call(ctx, f)` waits: call it in `UseGo` or `UseAsync`, not in a handler (panics).
 
-**Both ways, many times a second** (cursors, a game): `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live.Call(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
+**Both ways, many times a second**: `var Live = web.Socket[Req, In, Out]("board.live")`; server `Live.Handle(func(ctx, r Req, c *web.Conn[Out, In]) error {...})`; client, in `UseGo`, `Live.Call(ctx, r, func(ctx, c *web.Conn[In, Out]) error {...}, web.Reconnect(nil))`. It closes when either func returns. Loop on `v, err := c.Receive()` and return its error. `c.Send(v)` waits: send on another goroutine; a handler leaves it the last value in a channel of one (`select { case <-latest: default: }; latest <- v`).
 
 **Where a call goes:** the page's server in a browser; else the handler in the program (a desktop app, a test). Desktop client: `if !web.InBrowser { web.SetServer("https://example.com") }` before `web.Main`. A handler's calls carry no cookies.
 
@@ -128,15 +128,17 @@ func Notes() tela.Node {
 
 **One package main** (`tela new -template web`) with `func main() { web.Main(App) }` is the app in a browser, the server as `myapp serve` or as built by `tela build -web` (`myapp-server`, linux/amd64 or `-server os/arch`), and else a window. `tela dev -web` rebuilds on save. A server file's `init` also runs in the desktop app and tests: open databases when first used (`sync.OnceValue`).
 
-**Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy with the certificate that passes `Host` (nginx: `proxy_set_header Host $host`; for sockets `Upgrade` and `Connection` too). Settings: the environment. Under a path: `web.BasePath("/app/")`.
+**Deploy:** `./myapp-server -addr 127.0.0.1:8080` behind a proxy with the certificate that passes `Host` (nginx: `proxy_set_header Host $host`; for sockets `Upgrade` and `Connection` too).
 
-**Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); a wrapper such as `kit.Toaster` has them. Link with `router.Link`. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge` is for a page that all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` redirects.
+**Pages.** The server renders each `router` path as HTML with the answers of its `UseQuery` calls; effects and `UseAsync` do not run there. A screen without handlers or effects has no program (5 MB); a wrapper such as `kit.Toaster` has them. `web.Head{Title, Description, Image, Canonical, Status, NoIndex, MaxAge}` in a screen describes it; `MaxAge` is for a page that all see alike. `*` and a `web.NotFound` answer are a 404; `router.Navigate{To: "/signin"}` redirects.
 
-**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. For your own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
+**Forms without a program:** `Form(web.SubmitTo(add), Input(Name("title")), Button(Text("Add")))`: a flat request, by JSON name; no `Bind` or `OnSubmit`. Show `add.Err`; go on with `if add.IsSuccess { return router.Navigate{To: "/done"} }`.
+
+**Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. Own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
 
 **One side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus, audio or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
 
-**Testing,** with the program's handlers or fakes:
+**Testing:**
 
 ```go
 package notebook
@@ -161,7 +163,7 @@ func TestNotes(t *testing.T) {
 }
 ```
 
-Tests may run in parallel. Who may call what, over HTTP: `httptest.NewServer(web.Handler())`, then `web.SetServer(url, web.HTTPClient(&http.Client{Jar: jar}))` per person (global: no `t.Parallel`; `""` undoes it). `telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` asks for a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, `Start(App)`.
+Who may call what, over HTTP: `httptest.NewServer(web.Handler())`, then `web.SetServer(url, web.HTTPClient(&http.Client{Jar: jar}))` per person (global: no `t.Parallel`; `""` undoes it). `telatest.OpenPage(t, web.Handler(web.Pages(App)), "/notes")` gets a page: `Status`, `Title`, `Links`, `ExpectText`, `ExpectNoProgram`, `Start(App)`.
 
 ## Common mistakes
 

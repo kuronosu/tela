@@ -112,15 +112,20 @@ func (d *decl) guarded() runner {
 	if h == nil {
 		return nil
 	}
+	return d.within(*h)
+}
+
+// within returns r inside the middleware of the function.
+func (d *decl) within(r runner) runner {
 	ms := middlewareOf(d.name)
 	if len(ms) == 0 {
-		return *h
+		return r
 	}
 	return func(ctx context.Context, body []byte, l link) (out []byte, err error) {
 		called, failed := false, error(nil)
 		next := func(ctx context.Context) error {
 			called = true
-			out, failed = (*h)(ctx, body, l)
+			out, failed = r(ctx, body, l)
 			return failed
 		}
 		for _, m := range ms {

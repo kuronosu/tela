@@ -75,8 +75,9 @@ func typeOf(name string) string {
 }
 
 // serveSite answers a path that is not a function's: a file, or a page.
-func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string) {
-	if r.Method != "GET" && r.Method != "HEAD" {
+func (h *handler) serveSite(w *clientWriter, r *http.Request, name string) {
+	form := h.pages != nil && isForm(r) // SubmitTo
+	if r.Method != "GET" && r.Method != "HEAD" && !form {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -89,6 +90,15 @@ func (h *handler) serveSite(w http.ResponseWriter, r *http.Request, name string)
 	name = strings.TrimSuffix(name, "/")
 	if h.site == nil && h.pages == nil || strings.EqualFold(name, webshell.Name) || name != "" && !fs.ValidPath(name) || strings.ContainsAny(name, "\\\x00") || hidden(name, runtime.GOOS == "windows") || strings.HasPrefix(name+"/", "_tela/") {
 		http.NotFound(w, r)
+		return
+	}
+	if form {
+		if ext := path.Ext(name); types[strings.ToLower(ext)] != "" && !isHTML(name) && !h.site.isScreen(name) || h.site.hasPage(name) {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h.serveForm(w, r, name)
 		return
 	}
 	if name != "" && !isHTML(name) {

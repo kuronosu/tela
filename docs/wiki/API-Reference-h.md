@@ -1486,7 +1486,7 @@ MaxLength limits what the user can type or paste into a text field to n UTF-16 c
 func Name(s string) tela.Prop
 ```
 
-Name names a text field or a button in its form (HTML's name).
+Name names a text field or a button in its form (HTML's name): it is the field of the request that a form with web.SubmitTo sends the text as.
 
 ### func Nodes
 

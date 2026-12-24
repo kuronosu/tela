@@ -93,12 +93,16 @@ func TestSlowClients(t *testing.T) {
 	const length = " HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\nContent-Length: 1000"
 
 	for what, status := range map[string]int{
-		"POST /_tela/fn/slow.echo": 400, "POST /_tela/fn/slow.nothing": 404, "POST /": 405, "GET /": 200, "GET /index.html": 200, "POST /hook": 400,
+		"POST /_tela/fn/slow.echo": 400, "POST /_tela/fn/slow.nothing": 404, "POST /": 405, "POST /?form": 400, "GET /": 200, "GET /index.html": 200, "POST /hook": 400,
 	} {
 		for _, trickles := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s trickles=%v", what, trickles), func(t *testing.T) {
 				t.Parallel()
-				c := dial(t, what+length)
+				request := what + length
+				if strings.HasSuffix(what, "?form") {
+					request = strings.Replace(request, "json", "x-www-form-urlencoded\r\nOrigin: http://localhost", 1)
+				}
+				c := dial(t, request)
 				if trickles {
 					go func() {
 						for range 900 {

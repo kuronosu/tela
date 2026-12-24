@@ -200,7 +200,7 @@ func TestPagesRemadeInVain(t *testing.T) {
 		return w.Body.String()
 	}
 	kept := func() *madePage {
-		m, ok := s.pages.kept.get("\x00example.com\x00/")
+		m, ok := s.pages.kept.get(s.pageKey(httptest.NewRequest("GET", "/", nil), s.site.shell(), "/", ""))
 		if !ok {
 			t.Fatal("the page is not kept")
 		}

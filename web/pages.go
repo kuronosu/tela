@@ -41,8 +41,8 @@ import (
 // program, when there is one to load, starts with the answers that the page
 // has: it does not ask for them again and shows no loading state. A page that
 // needs no program is sent without one, also when its content came from a
-// database: text, links and images do not, what has a handler or an effect
-// does. Without a [Site] there is no program for any.
+// database: text, links, images and the forms of [SubmitTo] do not, what has a
+// handler or an effect does. Without a [Site] there is no program for any.
 //
 // What runs on the server is the first build of the components and the functions
 // of UseQuery, with the cookies of the request, so that [Use] and [Sessions]
@@ -173,8 +173,8 @@ type madePage struct {
 	remakes atomic.Bool
 }
 
-// servePage answers the address name of the app.
-func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, name string) {
+// address returns the address in the app of a request for name.
+func (p *pages) address(r *http.Request, name string) string {
 	path := strings.TrimPrefix(r.URL.EscapedPath(), p.base)
 	if path == r.URL.EscapedPath() { // %-escapes in the base path
 		path = (&url.URL{Path: name}).EscapedPath()
@@ -186,19 +186,29 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 	if r.URL.RawQuery != "" {
 		at += "?" + r.URL.RawQuery
 	}
-	sh := h.site.shell()
-	lang, langs := "", false
-	if core.MatchLanguages != nil {
-		lang, langs = core.MatchLanguages(strings.Join(r.Header.Values("Accept-Language"), ","))
+	return at
+}
+
+// language is the app's locale for who asked for a page ("" for the server's),
+// and whether another Accept-Language could get another.
+func language(r *http.Request) (lang string, varies bool) {
+	if core.MatchLanguages == nil {
+		return "", false
 	}
-	// The host is in the addresses that the page says of itself.
-	key := strings.Join([]string{sh.version, r.Host, at}, "\x00")
-	if lang != "" {
-		key = lang + "\x00" + key
-	}
-	if proto := h.forwardedProto(r); proto != "" {
-		key = proto + "\x00" + key
-	}
+	return core.MatchLanguages(strings.Join(r.Header.Values("Accept-Language"), ","))
+}
+
+// pageKey is what a page is kept under. The scheme and the host are in the
+// addresses that the page says of itself.
+func (h *handler) pageKey(r *http.Request, sh *shell, at, lang string) string {
+	return strings.Join([]string{h.forwardedProto(r), lang, sh.version, r.Host, at}, "\x00")
+}
+
+// servePage answers the address name of the app.
+func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, name string) {
+	at, sh := p.address(r, name), h.site.shell()
+	lang, langs := language(r)
+	key := h.pageKey(r, sh, at, lang)
 	m, ok := p.kept.get(key)
 	if ok {
 		if old := time.Since(m.at); old > 2*m.age {
@@ -208,7 +218,7 @@ func (p *pages) servePage(w http.ResponseWriter, r *http.Request, h *handler, na
 		}
 	}
 	if !ok {
-		if m = p.make(r, h, sh, at, lang); m == nil {
+		if m = p.make(r, h, sh, at, lang, newPageExchange(r), nil); m == nil {
 			return // the client left
 		}
 		p.keep(key, m)
@@ -229,7 +239,7 @@ func (p *pages) remake(m *madePage, key string, r *http.Request, h *handler, sh 
 			slog.Error("web: the page "+at+" failed", "panic", fmt.Sprintf("%v\n%s", v, debug.Stack()))
 		}
 	}()
-	if again := p.make(r, h, sh, at, lang); again != nil && !again.failed {
+	if again := p.make(r, h, sh, at, lang, newPageExchange(r), nil); again != nil && !again.failed {
 		p.keep(key, again)
 	}
 }
@@ -293,8 +303,17 @@ func (m *madePage) serve(w http.ResponseWriter, r *http.Request, h *handler) {
 	writeText(w, r, m.status, m.doc, m.gz)
 }
 
-// make makes the page of an address, and returns nil when the client left.
-func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *madePage {
+// newPageExchange returns the exchange of the request of a page, whose cookies
+// go with it when it is made.
+func newPageExchange(r *http.Request) *exchange {
+	in := r.WithContext(r.Context())
+	in.Body = http.NoBody
+	return &exchange{r: in, secure: secure(r), put: func(*http.Cookie) error { return nil }}
+}
+
+// make makes the page of an address, and returns nil when the client left. sent
+// is the form that it answers, whose call had x too; nil for none.
+func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string, x *exchange, sent *sentForm) *madePage {
 	select {
 	case p.slots <- struct{}{}:
 		defer func() { <-p.slots }()
@@ -303,21 +322,26 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *m
 		return p.without(h, sh, http.StatusServiceUnavailable)
 	}
 
-	in := r.WithContext(r.Context())
-	in.Body = http.NoBody
-	x := &exchange{r: in, secure: secure(r), put: func(*http.Cookie) error { return nil }}
 	as := &answers{}
 	ctx := context.WithValue(withExchange(watched{r.Context(), x}, x), answersKey{}, as)
 	if lang != "" {
 		ctx = core.WithLocale(ctx, lang)
 	}
-	page, err := p.r.RenderFor(ctx, p.root, at)
+	var again *core.SentForm // with what was sent, to correct it
+	if sent != nil {
+		if ctx = context.WithValue(ctx, sentKey{}, sent); sent.err != nil {
+			again = &sent.SentForm
+		}
+	}
+	page, err := p.r.RenderFor(ctx, p.root, at, again)
 	data, dataErr := as.end()
 	x.mu.Lock()
 	x.put = func(*http.Cookie) error { return errBegun }
 	m := &madePage{status: http.StatusOK, cookies: x.set, at: time.Now()}
 	x.mu.Unlock()
-	if w := x.read.Load(); w != nil {
+	if sent != nil {
+		m.personal = "a form"
+	} else if w := x.read.Load(); w != nil {
 		m.personal = *w
 	} else if len(m.cookies) > 0 {
 		m.personal = "a cookie that it sets"
@@ -333,7 +357,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *m
 
 	about := page.About
 	if page.Redirect != "" {
-		m.location = inHeader(p.base + strings.TrimLeft(page.Redirect, `/\`))
+		m.location = p.location(page.Redirect)
 		if m.status = http.StatusFound; about.Status == 301 || about.Status == 303 || about.Status == 307 || about.Status == 308 {
 			m.status = about.Status
 		}
@@ -349,7 +373,7 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *m
 	m.failed = as.failed || page.Late || m.status >= 500
 	if m.age = about.MaxAge; m.age > 0 {
 		switch {
-		case m.failed:
+		case m.failed, sent != nil:
 			m.age = 0
 		case m.personal != "":
 			p.say(slog.LevelWarn, "web: the page "+at+" has a MaxAge in its web.Head and is not kept: it depends on who asks, as it reads "+m.personal)
@@ -358,7 +382,13 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *m
 
 	m.needs, m.data = page.Needs, data
 	t, scripts := sh.plain, sh.plainScripts
-	if !page.Static() {
+	switch {
+	case page.Static():
+	case sent != nil:
+		// The program would start without the error and what was typed. This page
+		// is for who runs none, or has a form in a page without it.
+		p.say(slog.LevelWarn, "web: the page "+at+", as the answer to its form, is sent without the app's program, which it needs: "+strings.Join(page.Needs, "; "))
+	default:
 		if n := r.Context().Value(webshell.NotesKey{}); sh.program == nil && n == nil {
 			p.say(slog.LevelWarn, fmt.Sprintf("web: the page %s needs the app's program, which this server does not have (web.Site, tela build -web): %s", at, strings.Join(page.Needs, "; ")))
 		} else if sh.program != nil {
@@ -401,6 +431,9 @@ func (p *pages) make(r *http.Request, h *handler, sh *shell, at, lang string) *m
 	return m
 }
 
+// location returns an address of the app for a header.
+func (p *pages) location(at string) string { return inHeader(p.base + strings.TrimLeft(at, `/\`)) }
+
 // inHeader escapes what a location may have and a URL in a header may not: a
 // backslash first of all, which browsers read as a slash.
 func inHeader(s string) string {
@@ -417,10 +450,13 @@ func inHeader(s string) string {
 
 var hostName = regexp.MustCompile(`^([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(:[0-9]+)?$`)
 
+// withoutScreen is madePage.personal of a page that could not be made.
+const withoutScreen = "a failure"
+
 // without returns a page without a screen: that of the program, which shows it
 // itself, or else a few words.
 func (p *pages) without(h *handler, sh *shell, status int) *madePage {
-	m := &madePage{status: status, personal: "a failure", failed: true}
+	m := &madePage{status: status, personal: withoutScreen, failed: true}
 	if doc := h.site.anyPage(); doc != nil {
 		if status == http.StatusServiceUnavailable {
 			m.status = http.StatusOK // nothing is missing for a browser

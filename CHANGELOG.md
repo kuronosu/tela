@@ -42,6 +42,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Pages that a server makes are in the visitor's language (`Accept-Language`) when the app has it, and an app in a browser tries all the languages of the visitor (ADR-362).
 - `router.Route.Prerender`: the parameters of the pages that `tela build -web` writes for a route such as `/posts/:slug`.
 - `web.TrustProxies`: the addresses of the proxies whose `X-Forwarded-Proto` the server believes.
+- `web.SubmitTo` makes an `h.Form` send its fields to a `web.Mutation`, also from a page without the program or with JavaScript off; `web.MutationResult.IsSuccess` (ADR-364).
 
 ### Fixed
 

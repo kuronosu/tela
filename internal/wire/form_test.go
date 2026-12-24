@@ -1,0 +1,91 @@
+package wire
+
+import (
+	"iter"
+	"maps"
+	"reflect"
+	"slices"
+	"testing"
+	"time"
+)
+
+func TestForm(t *testing.T) {
+	type Email string
+	type Base struct{ Ref string }
+	type req struct {
+		Base
+		Email Email `json:"email"`
+		Text  string
+		Age   int8
+		N     uint
+		Price float64
+		Rate  float32
+		Yes   bool
+		Not   string `json:"-"`
+	}
+	f, err := FormOf(reflect.TypeFor[req]())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Has("email") || !f.Has("text") || !f.Has("ref") || f.Has("Not") || f.Has("") {
+		t.Error("the names of the form are not those of the JSON")
+	}
+	pairs := func(kv ...string) iter.Seq2[string, string] {
+		return func(yield func(string, string) bool) {
+			for p := range slices.Chunk(kv, 2) {
+				if !yield(p[0], p[1]) {
+					return
+				}
+			}
+		}
+	}
+	for _, c := range []struct {
+		in    []string
+		want  req
+		wrong map[string]string
+	}{
+		{nil, req{}, nil},
+		{[]string{"email", "a@b.c", "text", "\"<é>\\\n\u2028\x00\xff", "age", " -128 ", "n", "+7", "price", "1e30", "rate", "0.1", "yes", "on", "ref", "r"},
+			req{Base: Base{"r"}, Email: "a@b.c", Text: "\"<é>\\\n\u2028\x00\ufffd", Age: -128, N: 7, Price: 1e30, Rate: 0.1, Yes: true}, nil},
+		{[]string{"age", "", "price", " ", "yes", "", "n", ""}, req{}, nil},
+		{[]string{"yes", "0", "Text", "first", "text", "second", "Not", "x", "other", "y"}, req{Text: "first"}, nil},
+		{[]string{"age", "128", "n", "-1", "price", "1,5", "rate", "1e39", "yes", "maybe"}, req{},
+			map[string]string{"age": "is too large", "n": "is less than zero", "price": "is not a number", "rate": "is too large", "yes": "is not true or false"}},
+		{[]string{"age", "1.5", "price", "NaN", "rate", "-Inf", "n", "0x1"}, req{},
+			map[string]string{"age": "is not a whole number", "price": "is not a number", "rate": "is not a number", "n": "is not a whole number"}},
+	} {
+		b, wrong := f.Encode(pairs(c.in...))
+		if !maps.Equal(wrong, c.wrong) {
+			t.Errorf("%q: %v is wrong, want %v", c.in, wrong, c.wrong)
+		}
+		var got req
+		if err := Unmarshal(b, &got); err != nil {
+			t.Errorf("%q: %s: %v", c.in, b, err)
+		} else if got != c.want {
+			t.Errorf("%q: %+v, want %+v", c.in, got, c.want)
+		}
+	}
+}
+
+func TestFormOf(t *testing.T) {
+	for _, c := range []struct {
+		t    reflect.Type
+		want string
+	}{
+		{reflect.TypeFor[struct{}](), ""},
+		{reflect.TypeFor[string](), "string is not a struct with a field for each one of the form"},
+		{reflect.TypeFor[time.Time](), "time.Time is not a struct with a field for each one of the form"},
+		{reflect.TypeFor[Tags](), "wire.Tags.List is a []string, and a form has only strings, numbers and bools"},
+		{reflect.TypeFor[struct{ At time.Time }](), "struct { At time.Time }.At is a time.Time, and a form has only strings, numbers and bools"},
+	} {
+		got := ""
+		if _, err := FormOf(c.t); err != nil {
+			got = err.Error()
+		}
+		if got != c.want {
+			t.Errorf("%v: %q, want %q", c.t, got, c.want)
+		}
+	}
+}
+
+type Tags struct{ List []string }

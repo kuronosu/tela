@@ -337,6 +337,35 @@ func ExampleUseMutation() {
 	// Output: added {3 Eggs}
 }
 
+func ExampleSubmitTo() {
+	form := func() tela.Node {
+		add := web.UseMutation(AddNote)
+		if add.IsSuccess { // a router.Navigate, for a page without the program
+			return Text(fmt.Sprint("Added ", add.Data))
+		}
+		problem := ""
+		if e, ok := errors.AsType[*web.Error](add.Err); ok {
+			problem = e.Fields["Title"]
+		}
+		return Form(web.SubmitTo(add),
+			Label(Text("Title "), Input(Name("title"))),
+			Text(problem),
+			Button(Disabled(add.IsPending), Text("Add")))
+	}
+	t := &exampleT{}
+	defer t.close()
+	page := telatest.OpenPage(t, web.Handler(web.Pages(tela.App{Root: tela.C(form)})), "/")
+	fmt.Println(len(page.Needs), "reasons for a program")
+
+	app := telatest.MountFunc(t, form)
+	app.Click(telatest.ByRole("button", "Add"))
+	app.ExpectText("Write a title")
+	app.Fill(telatest.ByRole("textbox", "Title"), "Eggs")
+	app.Press("Enter")
+	app.ExpectText("Added {3 Eggs}")
+	// Output: 0 reasons for a program
+}
+
 func ExampleOptimistic() {
 	notes := func() tela.Node {
 		q := web.UseQuery(ListNotes, Filter{})

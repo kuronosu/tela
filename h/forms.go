@@ -142,7 +142,8 @@ func AutoComplete(s string) tela.Prop { return core.AutoComplete(s) }
 // has no spell checker.
 func SpellCheck(on bool) tela.Prop { return core.SpellCheck(on) }
 
-// Name names a text field or a button in its form (HTML's name).
+// Name names a text field or a button in its form (HTML's name): it is the
+// field of the request that a form with web.SubmitTo sends the text as.
 func Name(s string) tela.Prop { return core.Name(s) }
 
 // ID gives an element an identifier, unique in the window, that a Label's

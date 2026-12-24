@@ -286,6 +286,7 @@ func TestStatic(t *testing.T) {
 		{"kit button", tela.C(func() tela.Node { return kit.Button{Children: Text("Go"), OnClick: func() {}} }), `<button> "Go" in kit.Button)`},
 		{"own link", tela.C(func() tela.Node { return A(Href("/x"), OnClick(func() {}), Text("Go")) }), "a handler of click"},
 		{"effect", tela.C(clock), "UseEffect in webhtml_test.clock"},
+		{"form", tela.C(func() tela.Node { return Form(core.SubmitTo(&core.FormAction{}), Text("f")) }), `a form of web.SubmitTo, which only the server of the app takes without it (<form> "f"`},
 		{"load", tela.C(loads), "a load of UseAsync that has not finished (in webhtml_test.loads)"},
 	} {
 		p := render(t, webhtml.Options{}, "", tt.root)
@@ -511,5 +512,35 @@ func TestLoads(t *testing.T) {
 	// A page with a canvas is rendered for a dark window too.
 	if n := loads.Load(); n != 100 {
 		t.Errorf("the load ran %d times in 50 pages, want 2 in each", n)
+	}
+}
+
+// A form of a page of a server is one that the browser sends.
+func TestSubmitTo(t *testing.T) {
+	to := &core.FormAction{Key: "f:0", Takes: func(name string) bool { return name == "a" }}
+	form := func() tela.Node {
+		return Form(core.SubmitTo(to), Input(Name("a"), Value("x")), Input(Name("b")), Textarea(),
+			Button(Text("Send")), Button(Type("reset")), Button(Type("button")))
+	}
+	r := webhtml.New(webhtml.Options{Served: true})
+	p, err := r.RenderFor(t.Context(), core.NodeOf(tela.C(func() tela.Node {
+		return Div(tela.C(form), tela.C(form), Button(Text("Outside")), Input(Name("a")))
+	})), "/", &core.SentForm{Key: "f:0", At: 1, Fields: []core.FormField{{Name: "a", Value: `"<`}, {Name: "b", Value: "c"}}})
+	if err != nil || !p.Static() {
+		t.Fatal(err, p.Needs)
+	}
+	const rest = `><input><textarea></textarea><button type="submit">Send</button><button type="reset"></button><button type="button"></button></form>`
+	want := `<div><form method="post" novalidate><input type="hidden" name="_tela" value="f:0:0"><input name="a" value="x"` + rest +
+		`<form method="post" novalidate><input type="hidden" name="_tela" value="f:0:1"><input name="a" value="&quot;&lt;"` + rest +
+		`<button type="button">Outside</button><input></div>`
+	if p.Body != want {
+		t.Errorf("the body is\n%s\nand not\n%s", p.Body, want)
+	}
+	if w := strings.Join(p.Warnings, "\n"); len(p.Warnings) != 4 || !strings.Contains(w, `the request of the form has no field "b"`) || !strings.Contains(w, "a field without a Name is not sent") {
+		t.Errorf("the warnings are %q", p.Warnings)
+	}
+	p, _ = r.RenderFor(t.Context(), core.NodeOf(tela.C(func() tela.Node { return Form(tela.C(form)) })), "/", nil)
+	if p.Static() {
+		t.Error("a form in a form needs no program")
 	}
 }

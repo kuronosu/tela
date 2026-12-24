@@ -93,8 +93,9 @@ type MarkupNode struct {
 	Events []string
 
 	Field  *MarkupField
-	Button string // the type of a button
-	For    string // the ID a Label names
+	Action *FormAction // of a Form
+	Button string      // the type of a button
+	For    string      // the ID a Label names
 
 	Icon   string // the SVG document of an Icon
 	Image  *MarkupImage
@@ -120,6 +121,7 @@ type MarkupRef struct {
 // MarkupField is what an Input or a Textarea says.
 type MarkupField struct {
 	Type, Value, Placeholder string
+	Name                     string
 	ReadOnly                 bool
 	MaxLength, Rows          int
 }
@@ -151,6 +153,19 @@ type MarkupOptions struct {
 	// up to Wait, with a context made from it, and those of UseAsync do not
 	// run: what an app reads for its user is not for a server to read.
 	Context context.Context
+	// Sent is the form that the page is the answer to, nil for none: the
+	// fields of that one have what was sent (internal/webhtml).
+	Sent *SentForm
+}
+
+// SentForm is a form of a page that the browser sent, and that the page shows
+// again with what is wrong in it.
+type SentForm struct {
+	// Key is the FormAction's, and At the place of the form among those of the
+	// page with that Key.
+	Key    string
+	At     int
+	Fields []FormField
 }
 
 // markupMode is what a tree of BuildMarkup does otherwise.
@@ -528,11 +543,11 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 		n.Button = buttonType(d)
 	}
 	if fp := d.fp; fp != nil {
-		n.For = fp.forID
+		n.For, n.Action = fp.forID, fp.action
 	}
 	if f := el.box.fld; f != nil {
 		fp := f.props()
-		n.Field = &MarkupField{Value: f.ed.RawValue(), Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
+		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
 			MaxLength: fp.maxLength, Rows: fp.rows}
 		if !f.multi {
 			n.Field.Type = fieldTypeNames[f.typ]

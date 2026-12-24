@@ -25,7 +25,7 @@
 	});
 	const about = (el) => {
 		const button = el.localName == 'button';
-		const all = [...screen().querySelectorAll(button ? 'button' : 'input,textarea')];
+		const all = [...screen().querySelectorAll(button ? 'button' : 'input:not([type=hidden]),textarea')];
 		const words = el.getAttribute('aria-label') || (button ? el.textContent : el.placeholder);
 		return { button, at: all.indexOf(el), of: all.length, words, value: el.value, start: el.selectionStart, end: el.selectionEnd };
 	};

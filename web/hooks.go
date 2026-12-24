@@ -224,6 +224,9 @@ type MutationResult[Req, Resp any] struct {
 	// IsPending is whether the latest Mutate has not ended: disable the
 	// button.
 	IsPending bool
+	// IsSuccess is whether the latest Mutate worked: show what follows, or go
+	// there with a router.Navigate.
+	IsSuccess bool
 
 	m *mutation[Req, Resp]
 }
@@ -345,6 +348,7 @@ type mutationState[Resp any] struct {
 	data    Resp
 	err     error
 	pending bool
+	done    bool
 }
 
 // mutation is what a UseMutation call keeps; UI thread.
@@ -355,6 +359,7 @@ type mutation[Req, Resp any] struct {
 	opts    []mutationOption // the latest build's
 	run     int
 	mounted bool
+	at      int // in a page that is being made (sentTo)
 }
 
 // UseMutation gives a component a function that changes something, with the
@@ -374,14 +379,17 @@ type mutation[Req, Resp any] struct {
 //	)
 //
 // [Invalidates], [Optimistic] and [Resets] say what it changes of what the app
-// shows, and [OnSettled] what to do when it ends, component or not.
+// shows, and [OnSettled] what to do when it ends, component or not. [SubmitTo] is
+// for a form that a browser can send without the program.
 func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOption) MutationResult[Req, Resp] {
 	if f == nil {
 		panic("web.UseMutation(nil, ...): pass a function declared with web.Mutation")
 	}
 	owner := core.CurrentOwner().Main()
 	st, set := tela.UseState(mutationState[Resp]{})
-	m := tela.UseOnce(func() *mutation[Req, Resp] { return &mutation[Req, Resp]{f: f, owner: owner, set: set} })
+	m := tela.UseOnce(func() *mutation[Req, Resp] {
+		return &mutation[Req, Resp]{f: f, owner: owner, set: set, at: placeInPage(owner, f.d.name)}
+	})
 	m.f, m.opts = f, m.opts[:0]
 	for _, o := range opts {
 		o := o.option()
@@ -403,7 +411,15 @@ func UseMutation[Req, Resp any](f *MutationFunc[Req, Resp], opts ...MutationOpti
 		return func() { m.mounted = false }
 	})
 	core.QuietHooks(false)
-	return MutationResult[Req, Resp]{Data: st.data, Err: st.err, IsPending: st.pending, m: m}
+	if ctx, page := owner.Markup(); page {
+		if s := m.sentTo(ctx); s != nil {
+			st.err, st.done = s.err, s.err == nil
+			if st.done {
+				st.err = wire.Unmarshal(s.out, &st.data)
+			}
+		}
+	}
+	return MutationResult[Req, Resp]{Data: st.data, Err: st.err, IsPending: st.pending, IsSuccess: st.done, m: m}
 }
 
 func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
@@ -417,7 +433,7 @@ func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
 		}
 	}
 	m.set.Update(func(s mutationState[Resp]) mutationState[Resp] {
-		s.err, s.pending = nil, true
+		s.err, s.pending, s.done = nil, true, false
 		return s
 	})
 	m.owner.Go("a web.UseMutation request to "+f.d.name, func(ctx context.Context) {
@@ -447,7 +463,7 @@ func (m *mutation[Req, Resp]) start(req Req, done []func(Resp, error)) {
 			}
 			if m.run == run {
 				m.set.Update(func(s mutationState[Resp]) mutationState[Resp] {
-					s.err, s.pending = err, false
+					s.err, s.pending, s.done = err, false, err == nil
 					if err == nil {
 						s.data = resp
 					}

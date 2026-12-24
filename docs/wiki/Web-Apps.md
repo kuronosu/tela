@@ -8,6 +8,7 @@ ADR-351, ADR-355).
 - [An app with a server](#an-app-with-a-server)
 - [Functions](#functions)
 - [Pages](#pages)
+- [Forms](#forms)
 - [Users](#users)
 - [Before the program starts](#before-the-program-starts)
 - [Desktop and browser](#desktop-and-browser)
@@ -33,9 +34,9 @@ an app with a server: what several people draw at once, live, in a browser and i
 
 | | Without a program | With the program |
 |---|---|---|
-| For | What people read and leave: a landing page, docs, a public record | Where people work: forms, menus, drag and drop, live data |
+| For | What people read and leave: a landing page, docs, a public record, a contact form | Where people work: editors, menus, drag and drop, live data |
 | A visitor downloads | A few kB of HTML and CSS, and a font | About 5 MB more (7 with gzip) |
-| It can have | Text, links (`router.Link`, `A(Href(...))`), images, `dark:`, `md:` and `hover:` classes, data that the server read | Handlers, effects, `UseAsync`, most of `kit`'s controls |
+| It can have | Text, links (`router.Link`, `A(Href(...))`), images, `dark:`, `md:` and `hover:` classes, data that the server read, [forms](#forms) that it takes | Handlers, effects, `UseAsync`, most of `kit`'s controls |
 
 One handler anywhere on a screen makes its page one with a program. So a
 component with handlers around the whole router, such as `kit.Toaster` or a
@@ -243,6 +244,53 @@ router.Route{Path: "posts/:slug", Element: tela.C(Post),
 	Prerender: []router.Params{{"slug": "tea"}, {"slug": "milk"}}}
 ```
 
+## Forms
+
+`web.SubmitTo` makes a form send its fields to a mutation. A page with nothing
+else to do is sent without the program: the browser sends the form itself, also
+with JavaScript off.
+
+```go
+type Message struct {
+	Email string `json:"email"`
+	Text  string `json:"text"`
+}
+
+var Contact = web.Mutation[Message, web.None]("contact.send")
+
+func ContactPage() tela.Node {
+	send := web.UseMutation(Contact)
+	if send.IsSuccess {
+		return router.Navigate{To: "/thanks"}
+	}
+	return Form(web.SubmitTo(send),
+		Label(Text("Email "), Input(Name("email"), Type("email"))),
+		Label(Text("Message "), Textarea(Name("text"))),
+		If(send.Err != nil, P(Text(fmt.Sprint(send.Err)))),
+		Button(Disabled(send.IsPending), Text("Send")))
+}
+```
+
+- **The request** is a struct of strings, numbers and bools; each field gets the
+  text of the input with its `Name`, the name in the JSON. A number that is none
+  is an error before the handler, which checks the rest: nothing in the page does.
+  (From an `Input` of `Type("number")` a browser sends no such text: it is 0.)
+- **After an error** the page comes again with `send.Err`, and with what was typed
+  in the fields, but for passwords, `ReadOnly` fields and hidden ones.
+- **When it worked** the browser goes where `router.Navigate` says, which may be
+  made from `send.Data`, else to the same page again, without the result: say
+  thanks in another screen. Loading that page again sends nothing.
+- **In a running program**, on a desktop too, the same form calls the mutation and
+  stays in the page. `OnSubmit` runs before, and `PreventDefault` in it stops it.
+- `Bind`, `OnChange` and `OnSubmit` need the program, and so does a checkbox or a
+  select of `kit`. `kit.Field`, `kit.Input` and `kit.Button` do not:
+  `ExpectNoProgram` says so in a test.
+
+The function is called as any other: `web.Use`, sessions, `web.MaxRequest` and
+`web.Timeout` count, and a form of another site is refused. A proxy that limits
+the calls by their address has to count the `POST` of a page too. There are no
+files in such a form.
+
 ## Users
 
 `web.Sessions[User]{}` keeps the user in an encrypted cookie. A page reads it as
@@ -272,7 +320,8 @@ program when it takes over, and the last button pressed is pressed then, once.
 An element is recognized by its place and its words; when that is not certain,
 the press is dropped.
 
-A form needs the program: `OnSubmit` is Go code of the browser's side.
+A form with `OnSubmit` needs the program, whose Go code that is; one with
+`web.SubmitTo` does not ([Forms](#forms)).
 
 ## Desktop and browser
 

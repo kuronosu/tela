@@ -44,6 +44,7 @@ type decl struct {
 	timeout    time.Duration
 	maxRequest int64
 	maxAge     time.Duration
+	req        reflect.Type
 	handler    atomic.Pointer[runner]
 }
 
@@ -117,7 +118,7 @@ func declare(k kind, name string, req, resp reflect.Type, opts []FuncOption) *de
 	if !validName(name) {
 		panic(who + ": a name has letters, digits, - and _, in parts separated by dots, such as \"notes.list\"")
 	}
-	d := &decl{name: name, kind: k, timeout: 30 * time.Second, maxRequest: 1 << 20}
+	d := &decl{name: name, kind: k, req: req, timeout: 30 * time.Second, maxRequest: 1 << 20}
 	for _, o := range opts {
 		o(d)
 	}
