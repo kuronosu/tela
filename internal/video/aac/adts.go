@@ -53,7 +53,7 @@ func parseADTS(b []byte) (h adtsHeader, ok bool) {
 // long the file lasts and where its places are.
 func openADTS(src media.Source, seek bool) (*adts, error) {
 	d := &adts{src: src, seek: seek, r: bufio.NewReaderSize(src, 16<<10)}
-	h, err := d.header()
+	h, _, err := d.header()
 	if err != nil {
 		return nil, fmt.Errorf("%w: no ADTS frame", media.ErrFormat)
 	}
@@ -73,12 +73,13 @@ func openADTS(src media.Source, seek bool) (*adts, error) {
 	}
 	at := start - int64(d.r.Buffered())
 	for {
-		if d.count%stride == 0 {
-			d.index = append(d.index, at)
-		}
-		h, err := d.header()
+		h, skipped, err := d.header()
 		if err != nil {
 			break
+		}
+		at += skipped
+		if d.count%stride == 0 {
+			d.index = append(d.index, at)
 		}
 		if n, _ := d.r.Discard(h.size); n < h.size {
 			break // cut
@@ -98,30 +99,30 @@ func (d *adts) time(n int64) time.Duration {
 	return time.Duration(n/r)*time.Second + time.Duration(n%r)*time.Second/time.Duration(r)
 }
 
-// header reads the header of the next frame, which it does not take, after what
-// is between the two: damage, or the tags at the end of a file. The first one,
-// and one after something else, has another after it, or is no header.
-func (d *adts) header() (adtsHeader, error) {
-	for i := range 64 << 10 {
+// header reads the header of the next frame, which it does not take, after the
+// skipped bytes that are between the two: damage, or tags. The first one, and one
+// after something else, has another after it, or is no header.
+func (d *adts) header() (h adtsHeader, skipped int64, err error) {
+	for i := range int64(64 << 10) {
 		b, err := d.r.Peek(7)
 		if err != nil {
-			return adtsHeader{}, io.EOF
+			return adtsHeader{}, i, io.EOF
 		}
 		if h, ok := parseADTS(b); ok && (d.track.ID == 0 || h.rate == d.c.index) {
 			if d.track.ID != 0 && i == 0 {
-				return h, nil
+				return h, i, nil
 			}
 			after, err := d.r.Peek(h.size + 7)
 			if err != nil {
-				return h, nil // the last one
+				return h, i, nil // the last one
 			}
 			if _, ok := parseADTS(after[h.size:]); ok {
-				return h, nil
+				return h, i, nil
 			}
 		}
 		_, _ = d.r.Discard(1)
 	}
-	return adtsHeader{}, io.EOF
+	return adtsHeader{}, 64 << 10, io.EOF
 }
 
 func (d *adts) Tracks() []media.Track   { return []media.Track{d.track} }
@@ -130,7 +131,7 @@ func (d *adts) Tags() map[string]string { return nil }
 func (d *adts) Close() error            { return nil }
 
 func (d *adts) ReadPacket() (media.Packet, error) {
-	h, err := d.header()
+	h, _, err := d.header()
 	if err != nil {
 		return media.Packet{}, err
 	}
@@ -158,7 +159,7 @@ func (d *adts) Seek(t time.Duration) (time.Duration, error) {
 	d.r.Reset(d.src)
 	d.next = k * stride
 	for d.next < n {
-		h, err := d.header()
+		h, _, err := d.header()
 		if err != nil {
 			break
 		}

@@ -2,6 +2,7 @@ package aac
 
 import (
 	"bytes"
+	"encoding/binary"
 	"io"
 	"os"
 	"testing"
@@ -113,6 +114,51 @@ func TestADTS(t *testing.T) {
 			if err != nil || at < d.Duration() && (e != nil || p.PTS != got || p.PTS > at || p.PTS+p.Duration <= at) || at >= d.Duration() && e != io.EOF {
 				t.Errorf("%s: a seek to %v: at %v (%v), a packet at %v (%v)", name, at, got, err, p.PTS, e)
 			}
+		}
+	}
+}
+
+// What is between the frames, such as the ID3 tag before each segment of an HLS
+// stream saved as one file, does not move the places of a seek.
+func TestADTSTags(t *testing.T) {
+	file, err := os.ReadFile("testdata/chirp.aac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := openADTS(bytes.NewReader(file), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := packets(t, src)
+	tag := append([]byte("ID3\x04\x00\x00\x00\x00\x00\x3f"), make([]byte, 63)...)
+	var tagged []byte
+	for i := range 2000 { // the data of each starts with its number
+		if i%50 == 0 {
+			tagged = append(tagged, tag...)
+		}
+		data := bytes.Clone(frames[i%len(frames)].Data)
+		binary.BigEndian.PutUint32(data, uint32(i))
+		h, _ := src.c.adts(len(data))
+		tagged = append(append(tagged, h[:]...), data...)
+	}
+	d, err := openADTS(bytes.NewReader(tagged), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Duration() != d.time(2000) {
+		t.Errorf("it lasts %v, want %v", d.Duration(), d.time(2000))
+	}
+	for _, n := range []int64{0, 49, 50, 700, 1999} {
+		at, err := d.Seek(d.time(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := d.ReadPacket()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := binary.BigEndian.Uint32(p.Data); int64(got) != n || at != d.time(n) || p.PTS != at {
+			t.Errorf("a seek to the frame %d gives the frame %d, at %v", n, got, p.PTS)
 		}
 	}
 }
