@@ -40,6 +40,7 @@ var (
 	queryAnswers  = web.Query[ask, note]("test.query", web.Timeout(200*time.Millisecond))
 	changeAnswers = web.Mutation[ask, note]("test.change")
 	countTo       = web.Stream[ask, *int]("test.count")
+	stay          = web.Stream[web.None, int]("leavetest.stay")
 	setPlain      = web.Mutation[string, string]("session.cookie")
 	talk          = web.Socket[hello, said, said]("sockettest.talk")
 	private       = web.Socket[web.None, said, said]("sockettest.private")
@@ -90,6 +91,10 @@ func inPage(ctx context.Context, what string, say func(what string, v ...any)) {
 		say("done", err)
 	case "reconnect":
 		say("done", talk.Call(ctx, hello{Do: "echo"}, count, web.Reconnect(func(err error) { say("dropped", err) })))
+	case "stream":
+		for n, err := range stay.Call(ctx, web.None{}, web.Reconnect(func(error) { say("dropped") })) {
+			say("listening", n, err)
+		}
 	case "leave":
 		say("done", talk.Call(ctx, hello{Do: "send for ever"}, func(ctx context.Context, c *web.Conn[said, said]) error {
 			go func() {

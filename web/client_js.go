@@ -58,6 +58,19 @@ func transport(ctx context.Context, r *request) (_ *response, err error) {
 	}
 	// Aborting makes the promises below reject, the body's included.
 	stop := context.AfterFunc(ctx, func() { abort.Call("abort") })
+	if r.headers["Accept"] == streamType {
+		// A stream ends when its page is left, as a Socket does (openSocket).
+		if page := global.Get("window"); page.Truthy() {
+			left := js.FuncOf(func(js.Value, []js.Value) any { abort.Call("abort"); return nil })
+			page.Call("addEventListener", "pagehide", left)
+			running := stop
+			stop = func() bool {
+				page.Call("removeEventListener", "pagehide", left)
+				left.Release()
+				return running()
+			}
+		}
+	}
 	resp, err := await(global.Call("fetch", r.url, init))
 	if err != nil {
 		stop()

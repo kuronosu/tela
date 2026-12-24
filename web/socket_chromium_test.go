@@ -12,12 +12,28 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"github.com/kuronosu/tela/internal/testutil/chromium"
 )
+
+// staying counts the handlers of a Stream that says one thing and waits.
+var staying atomic.Int32
+
+func init() {
+	Stream[None, int]("leavetest.stay").Handle(func(ctx context.Context, _ None, send func(int) error) error {
+		staying.Add(1)
+		defer staying.Add(-1)
+		if err := send(1); err != nil {
+			return err
+		}
+		<-ctx.Done()
+		return ctx.Err()
+	})
+}
 
 // A program in a page of a real browser: its WebSocket, its cookies, its policy.
 func TestSocketInChromium(t *testing.T) {
@@ -164,6 +180,23 @@ func TestSocketInChromium(t *testing.T) {
 		var gone any
 		p.Eval("history.back()", &gone)
 		wait("dropped: the page was left\ncount: 1\ncount: 2")
+	})
+
+	t.Run("a page with a stream that goes away and comes back", func(t *testing.T) {
+		s := httptest.NewServer(Handler(site))
+		defer s.Close()
+		p, wait := open(t, s.URL+"/#stream")
+		defer s.CloseClientConnections() // Close waits for the stream that came back
+		wait("listening: 1")
+		p.Open("about:blank")
+		for end := time.Now().Add(10 * time.Second); staying.Load() > 0; time.Sleep(10 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatal("the handler goes on without the page")
+			}
+		}
+		var gone any
+		p.Eval("history.back()", &gone)
+		wait("dropped:\nlistening: 1")
 	})
 
 	t.Run("another origin", func(t *testing.T) {

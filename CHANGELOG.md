@@ -35,6 +35,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A letter that an open menu, a list or a select searches for reaches the elements around it with `DefaultPrevented`, so that an app with keys of one letter can leave it alone.
 - `tela dev -web`: what an app asks its server before the first build is done waits for it, instead of getting a 404.
 - An app in a browser that throws any error out of its program (a full stack, not only a trap) stops with the message "stopped working", and `tela dev -web` prints the error. It went on half way through a function, and failed later in Go's runtime (`mcall called on m->g0 stack`).
+- `web.Stream`: a stream ends when its page is left in a browser, which may keep the page for the back button, so that the server's handler does not go on for someone who is gone. `web.Reconnect` opens it again when the page is back.
 
 ## [0.14.17] - 2026-12-23
 
