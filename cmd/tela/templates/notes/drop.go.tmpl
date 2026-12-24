@@ -6,8 +6,8 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// Dropping files and text on the main window (drag and drop, ADR-209 and
-// ADR-211). The whole window is the drop target: files become notes as
+// Dropping files and text on the main window (drag and
+// drop). The whole window is the drop target: files become notes as
 // Open makes them, and text becomes a note of its own. While a drag that
 // carries either is over the window, the notes pane shows an overlay that
 // says so; any other drag (an image, a custom type) gets no overlay and is

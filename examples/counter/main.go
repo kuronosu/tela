@@ -1,13 +1,7 @@
-// Command counter is the Counter example of ARCHITECTURE section 1: a card
-// with a label, a number and a button on a stone background, styled only with
-// Tailwind classes. It is the phase-3 showcase: `tela snapshot
-// ./examples/counter` renders it without a window, and the tests compare that
-// render with Chromium's rendering of the same markup styled by Tailwind's own
-// compiled CSS.
-//
-// The button reacts: a click increments the count, and the hover: and active:
-// classes restyle it under the pointer, and the transition class animates the
-// change on the frame clock.
+// Command counter is the first app to read: a card with a label, a number and
+// a button, styled only with Tailwind classes. A click adds one, the hover: and
+// active: classes restyle the button under the pointer, and transition animates
+// the change. The tests compare its render with Chromium's of the same markup.
 package main
 
 import (
@@ -15,10 +9,8 @@ import (
 	. "github.com/kuronosu/tela/h"
 )
 
-// Counter is the example of ARCHITECTURE section 1 and the README, in the
-// phase-7 API: Class takes several strings, a handler that ignores its event
-// is a func(), and the state updates from the previous one. Counter is the
-// public name, with its component boundary; counter has the hooks.
+// Counter is the public component, with a component boundary of its own;
+// counter has the hooks.
 func Counter() tela.Node { return tela.C(counter) }
 
 func counter() tela.Node {

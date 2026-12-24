@@ -1,154 +1,131 @@
 # notes
 
-A small plain-text notes app, and the acceptance test of phase 12 ("desktop essentials") and of phase 13 ("desktop integration, the rest"), on Linux and Windows, and of phase 15 (macOS desktop integration) on macOS. Phase 12: a tray icon, native open and save dialogs, two windows and a remembered window position. Phase 13: it accepts a dropped file, registers a global shortcut, reopens in its running instance from a deep link, registers itself for `notes:` links and `.md` files, and keeps its locked notes encrypted with a key in the system keyring.
+A notes app with the parts a desktop app needs around its interface: native
+file dialogs, a second window, a tray icon, settings, a global shortcut, one
+running instance with deep links, drag and drop, the system keyring, a SQLite
+library, sign-in and sync, Markdown, printing and PDF export, and packaging
+with updates. It runs on Linux, Windows and macOS.
 
-Phase 27 (app building blocks, ADR-298) made it the example of `tela.UseAsync`, package `router`, `kit.Markdown`, package `oauth` and the desktop surfaces (start at login, tasks, recent documents), and moved it to **a module of its own** (`go.mod` here, with `replace github.com/kuronosu/tela => ../..`): its library is a SQLite database (modernc.org/sqlite, pure Go), the only dependency the core module must not have. Run everything for it from this folder (`cd examples/notes`); see "Phase 27" below.
-
-Its look is "Graphite, Tela light with amber": stone in the light scheme (the palette of `examples/hello`), graphite in the dark one, and one amber accent in both that Preferences can change. The theme (`theme.go`) is `kit.Theme()` with two tokens of its own, `sidebar` and `gold`, and a radius of 10.
-
-The main window has no OS title bar (`TitleBarOverlay`: `Frameless` everywhere but macOS) and draws its own (`kit.TitleBar` with `kit.Plain`, the platform's arrangement in the `sidebar` color) with the app's badge and the Open and Save buttons. On macOS the OS keeps its traffic lights over that bar, which leaves room for them and draws no window controls of its own. Under it are three panes:
-
-- **The rail**: New note, the views (All notes, Pinned, Unsaved), the folders and the #tags of the library, each with its count, and Preferences at the bottom.
-- **The list and the editor**, when a note is open: the search field and the cards of the notes of the chosen filter, and the note: a header with its folder menu, its tags, an Unsaved mark and the pin, a title field, the text, and a status line (the file's path or "In your library", words, characters).
-- **The overview**, when no note is open: the title of the filter with its count, the search field and a grid of cards.
-
-A rail item always shows the overview of its filter, also the one that is already chosen, and a card opens its note with the list of the same filter next to it. The way back to the overview from a note is the rail's item (again) or Escape in the list: the first Escape clears the search, the second goes back. The app icon is drawn in code (`icon.go`), so the example has no image file.
-
-The library:
-
-- A note has a **title** (the editor's title field, separate from the text), a **text** (the body: the only thing a file holds), an optional **folder**, a **pin** and the date it last changed. With no title, a note is called by its file's name, else its first line, else "Untitled note". Opening a file makes a note titled with the file's name without its extension.
-- **Tags** are the `#hashtags` written in the text, as in Bear (a `#` that starts the text or follows a space, then letters, digits, `-` or `_`; `# Heading`, `C#` and URL anchors are not tags). The rail lists all of them and the cards and the header show them: there is no other tag editor.
-- **Folders** exist while a note is in one. A note's folder is chosen from its header: a menu of the folders, "No folder" and "New folder…", which asks for a name. A new note (or an opened file) goes into the folder that the rail has chosen, and is pinned in the Pinned view; where it would not show in the list (a tag, Unsaved, a search), the list goes back to all notes.
-- **Deleting:** the trash button of the editor's header, Ctrl+Shift+D (Delete and Ctrl+Backspace edit the text, so they are not used), or Delete in the context menu of a card (a right click, or Shift+F10), which also pins. A note with changes that are not saved to a file, or tied to a file, asks first (`kit.AlertDialog`, which says that a file on disk is not deleted); any other is deleted at once, with a toast that has an Undo action. The note after it in the list opens (else the one before, else the overview).
-- Pinned notes come first, then the most recently changed. Dates read "Today, 09:41", "Yesterday, 22:03", the weekday within the week, else "Oct 12". The clock is the package variable `now`, which the tests replace.
-- The first run has four short welcome notes that show folders, tags and a pin. The `notes.json` of an earlier version (no title, folder, pin or date) is imported once into the database, and its notes look the same, without any of them.
-
-What it shows:
-
-- **Native dialogs** (`desktop.OpenFile`, `desktop.SaveFile`). Open reads a `.txt` or `.md` file into a new note and remembers its path (a file already open just selects its note); Save writes the note to its file, or asks where with the title as the suggested name. Both are modal to the main window (`desktop.Parent`), answer on the UI thread (the callback sets state directly), and treat cancel as "do nothing". Errors are `kit` toasts.
-- **A second window.** Preferences is a `tela.Window` declared inside the main window's tree, so it exists exactly while `prefsOpen` is true, and its `OnClose` sets that state to false. It shares the app's component tree: it reads the same settings the main window reads, with no plumbing. It is a column of sections (Appearance, Editor, General, Shortcuts) and the rows of the chosen one.
-- **Windows 11 look.** Preferences sets `Backdrop: tela.BackdropMica` and, on Windows, a root of `bg-background/60`, so on Windows 11 22H2 the window is Mica (in its title bar and through the 40% the root leaves clear); everywhere else the backdrop is ignored and the root is opaque.
-- **Settings as state.** `desktop.UseSetting(key, default)` is a `useState` stored in `settings.json`: theme, accent, previews in the list, font size, line spacing, word wrap, "Keep running in the tray", "Notify when a file is saved". The Preferences window and the main window call it with the same keys, and a change in one builds the other.
-- **Theme and accent at runtime.** Theme (Light, Dark or System) is `tela.SetColorScheme` and the accent swatches are `tela.SetTheme` with a theme whose `primary`, `gold` and `ring` tokens change (`theme.go`, `useAppearance`); both apply to every window. `withAppearance` gives `tela.Main` the stored values, so the first frame already has them.
-- **The library** is a SQLite database, `notes.db` in `desktop.DataDir()` (phase 27, `store.go`; `docs/wiki/SQLite.md` is the recipe): WAL, a schema version with migrations, an import of an old `notes.json` once, and a writer goroutine that stores what changed a moment after every edit, so typing never waits for the disk. The first run has nothing to read and shows at once; a library on disk is read off the UI thread with `tela.UseAsync`. A database that is not one is kept as `notes.db.corrupt` (and an unreadable `notes.json` as `notes.json.corrupt`) with a toast saying so.
-- **Window placement.** The main window is `desktop.PersistApp(App)` and Preferences is a `desktop.SavedWindow{Key: "preferences"}`: both open where they were closed (position too on Windows and X11; on Wayland the size and the maximized state, and the position where the compositor restores sessions).
-- **A tray icon** (`desktop.Tray`): click toggles the window, the menu has New note, Show Notes or Hide Notes (following the window), Preferences… and Quit. With "keep running in the tray" on and a tray that works (`OnError` clears it), closing the window hides it (`App.OnClose`).
-- **A question before quitting** (`desktop.ShowMessage`, Yes/No/Cancel): with the tray off and notes that changed since their last Save, closing asks whether to save them. Yes saves each (a save dialog for a note with no file) and quits only if every save worked; No quits and leaves the changes in the library as drafts; Cancel keeps the app running.
-- **A notification** (`desktop.Notify`, "Saved <name>") after a successful save when the setting is on; a desktop without notifications gets a toast instead.
-- **Shortcuts:** Ctrl+N, Ctrl+O, Ctrl+S and Ctrl+, (Cmd on macOS), Ctrl+Shift+D (delete the open note), Ctrl+W (close the window), Ctrl+1, Ctrl+2 and Ctrl+3 (the views of the rail), and Escape in the list. The Keyboard shortcuts note of the first run and the list in Preferences name the modifier of the platform whose key conventions the window follows (`useCmdName` in `prefs.go`, from `tela.UsePlatformKeys`): Cmd on a Mac, Ctrl elsewhere (`modifier_test.go` plays the three with `telatest.PlatformKeys`). On macOS the same keys are the key equivalents of the app menu bar's items (see Phase 15).
-
-## Phase 13: desktop integration
-
-- **Dropped files and text** (`drop.go`, `intake.go`). The whole main window is a drop target (`h.OnDragEnter`, `OnDragOver`, `OnDragLeave`, `OnDrop`). `.txt` and `.md` files become notes exactly as Open makes them (a title from the file's name, nothing unsaved, a file already open selects its note); several files make several notes and the last one opens. Dropped text becomes a note of its own, unsaved like a typed one. A file of another kind is named in a toast and does not stop the others. While a drag that carries files or text is over the window, the notes pane shows a dashed amber overlay, "Drop to import". It is counted the way `tela.DragEvent` documents (enter adds one, leave takes one off, because the enter of the new element comes before the leave of the old one), so it stays while the drag moves over the cards and the fields and goes when it leaves, drops or is canceled. Any other drag (an image, a custom type) gets no overlay and is refused (`DropNone`). Preferences takes no drops.
-- **A global shortcut**: Quick note, `Ctrl+Alt+N`, is a `desktop.GlobalShortcut` (ID `quick-note`) mounted while the setting "Quick note from any application" is on (Preferences, Shortcuts; on by default). Pressed from any application it shows and raises the main window, also from the tray or when minimized, and makes a note with the cursor in its title, in the folder the rail has chosen. Preferences shows the shortcut and what the OS said through `OnStatus`: the keys that were bound (the desktop may choose others: the Wayland portal asks the user), the keys asked for with a dashed outline and the `hyprland.conf` line that binds them when the desktop registered the shortcut without assigning keys (Hyprland: `bind = CTRL ALT, N, global, dev.telaui.notes:quick-note`), or "Taken by another application", "Refused: the desktop did not bind it", "Removed in the desktop's shortcut settings", "The desktop does not know Notes yet" (`ErrAppNotRegistered`) and, for `ErrUnsupported`, "Not available on this desktop". The Linux portal accepts the app only with its desktop entry, so `main` calls `desktop.RegisterApp` before `tela.Main`, in the built program only: it writes `~/.local/share/applications/dev.telaui.notes.desktop` (no launcher in the menus, no file types) unless it is there already, and writes nothing on Windows.
-- **One instance and deep links** (`link.go`). `main` is `tela.Main(desktop.SingleInstance(withAppearance(desktop.PersistApp(App))))`: a second process hands its arguments and working directory to the running one and exits, and the running one brings its window up (from the tray too). `desktop.UseLaunch` handles the program's own start and every forwarded launch:
-  - files (absolute, relative to the working directory of the process that was started, or `file:` URIs) open as notes, as Open does, whatever their extension: the user named them;
-  - `tela-notes://new?title=Groceries&text=milk%20and%20eggs` makes a note (both parameters are optional; with neither, it is a blank note), in the folder the rail has chosen;
-  - `tela-notes://open?id=3` shows the note with that ID. A card's context menu has "Copy link", which puts that link on the clipboard.
-
-  `tela-notes:new?...` and `tela-notes:open?id=3` (no slashes), and a slash after the action, mean the same. Another scheme or a flag is not Notes's and is ignored; an unknown action, a missing ID or a note that is not in the library is a toast that says how to write it.
-- **Registration** (`links.go`). At start Notes calls `desktop.Register(desktop.URLScheme("notes"))`, which makes it a candidate handler (Linux: its own `.desktop` file in `~/.local/share/applications`; Windows: `HKCU\Software\Classes`) and never the default, never takes what another application holds, and writes nothing when nothing changes. It is skipped when the setting is off (Unregister turns it off), in tests, in `tela snapshot`, under `go run` (a temporary program: the OS would keep running a path that no longer exists) and under `tela dev` (`ErrDevExecutable`, handled quietly). Preferences, General, "Links and files":
-  - "Open tela-notes: links": the status (not registered, registered, registered and the default, held by another application), a Register or Unregister button and, when Notes is registered and is not the default, a separate "Make default" button;
-  - "Open .md files with Notes": a switch that registers Notes as a candidate for `.md` (`desktop.FileType`), and a "Make default" button. Windows lets only the user choose the default for a file type, so the button opens the Default apps settings (`DefaultAsked`) and the row says so.
-
-  Notes never makes itself the default without that button.
-- **Locked notes** (`lock.go`). A note is locked from the lock button next to the pin in the editor's header, or "Lock" in the card's context menu. Its title and text (and the text of its last Save, which would give it away) are stored encrypted in the library (`notes.db`): AES-256-GCM with a random nonce for every write, under a 32-byte random key that is made the first time a note is locked and kept with `desktop.SetSecret` under the name `library-key`. The folder, the pin and the date stay in the clear. The note's row then has `locked` set and `sealed` "v1:<base64 of nonce, ciphertext and tag>" with empty `title`, `body`, `saved` and `path`. The database zeroes what an update leaves behind (`secure_delete`) and truncates its write-ahead log after a lock, so the old text does not stay in a page. The note's ID is the additional authenticated data, so a sealed value copied to another note does not open there.
-
-  A locked note's card has a lock, the title "Locked note" and no preview; opening it shows "This note is locked" and an Unlock button. Unlocking reads the key off the UI thread (a goroutine that gives the result back with `tela.Post`: the keyring may be waiting for the user), decrypts, and keeps the note unlocked **until it is locked again ("Lock now") or the window is hidden** (to the tray); the key and the text stay in memory only while a note is unlocked. While it is unlocked every edit is encrypted again and stored, so the database never holds more than the ciphertext. "Remove lock" in the card's menu stores an unlocked note in the clear again. Search and tags do not look into locked notes.
-
-  **A locked note is not tied to a file.** Locking a note that was opened from or saved to a file detaches it: its path leaves the library too, since a file's name can say what the note is about. The file itself still holds the text in the clear, so a `kit.AlertDialog` asks right away: "Move the file to the Trash?", naming the note, the file and its folder, with "Keep file" and "Move to Trash" (destructive). Nothing happens without that answer, and the file is never deleted: Move to Trash calls `desktop.MoveToTrash` in a goroutine (it blocks), which moves it where the user can restore it, and a toast says so. When the desktop cannot move it there (`ErrUnsupported`: no trash, or a file the trash cannot take, such as one on a network drive or another disk), the file stays and a dialog says where it is; for the rest of the session the question after a lock is that notice, without a button that would not work. Any other error is a toast that says the file is still in its folder, and a file that is already gone is a quiet toast. A locked note is never written to a file: the title bar's Save is off while one is open (its tooltip: "Locked notes stay in your library. Remove the lock to save to a file."), Ctrl+S shows the same in a toast, it never counts as unsaved, and quitting never asks about it. "Remove lock" leaves the note in the library, detached. A library from an earlier build of this phase that has a locked note with a path loses that path when it is opened.
-
-  The keyring's answers: `ErrSecretCanceled` (the user dismissed the prompt) is a quiet toast, "The keyring stayed locked"; `ErrSecretNotFound` while locked notes exist says that the key is gone and keeps the encrypted notes as they are (a new key is never made then, it would not open them); `ErrUnsupported` (no keyring) turns the lock controls off, with a tooltip that says why. Only `crypto/*` of the standard library is used.
-
-How it handles a hidden window: a hidden window draws nothing, but its components still build and its effects run (ADR-185), so the tray's handlers set state as usual and the tray menu follows the window. The tray is a small component of its own (`notesTray`) that reads `UseWindow().State()`, so only it builds again when the window's state changes; its toggle reads the state when it runs (`win.State()` outside a build only reads), so two quick clicks act on what the window is.
-
-`App.OnClose` is a plain function outside the component tree, but what closing does depends on state (the tray setting, the unsaved notes). The screen registers its latest handler in a small gate (`close.go`) after every build.
-
-## Phase 15: macOS desktop integration
-
-On a Mac the app follows the platform's own model (ADR-224). The Linux and Windows builds are unchanged: their goldens are the same.
-
-- **Traffic lights** (`main.go`, `kit.TitleBar`). The main window is `TitleBarOverlay: true`: the content runs under a transparent title bar and the OS draws its close, minimize and zoom buttons over it, centered in the bar (`kit.Plain` with the Mac arrangement is 40 px high). The window reports their rectangle (`WindowState().TitleBarControls`), and the bar keeps it free at its start and draws no `WindowControls`. Where the OS cannot do this the window is a `Frameless` one and the bar draws the controls (the goldens of Linux and Windows). Preferences is a window with its own OS title bar. `notes_macos.png` is the window as it looks on a Mac, with the room at the start of the bar empty.
-- **The app's menu bar** (`appmenu.go`). `desktop.AppMenuBar` is declared once, in the screen, and only where Notes follows the macOS conventions: on Windows it would put a bar in the framed Preferences window, and Linux has none, so Notes draws no menu bar of its own anywhere (its `OnError` ignores `ErrUnsupported`). Its items call the functions of the buttons and keys, so a menu item, the button and the key do the same:
-
-  | Menu | Items |
-  |---|---|
-  | Notes (the app's menu) | About, **Settings…** (`Cmd+,`: opens Preferences), Services, Hide, Hide Others, Show All and Quit, the last ones the OS's |
-  | File | **New Note** (`Cmd+N`), **Open…** (`Cmd+O`), **Save** (`Cmd+S`), **Delete Note** (`Cmd+Shift+D`), a separator, **Close Window** (`Cmd+W`, the close role) |
-  | Edit | the standard Edit menu role: Undo, Redo, Cut, Copy, Paste, Select All, on the focused field |
-  | View | **All Notes**, **Pinned**, **Unsaved** (`Cmd+1`, `Cmd+2`, `Cmd+3`: the views of the rail) |
-  | Window | Minimize and Zoom (roles); macOS lists the open windows |
-
-  Save and Delete Note are off while no note is open (the overview). On macOS a menu accelerator is the item's key equivalent: the key chooses the item and never reaches the window as a key event. The window's `OnKeyDown` handler (`shortcuts` in `screen.go`) takes the same keys everywhere there is no native bar (Linux, Windows), with `Ctrl` for `Cmd`; `Ctrl+1`, `Ctrl+2` and `Ctrl+3` are new there.
-- **Quit** (`close.go`). `App.OnQuit` is "ask about the unsaved notes, then quit": Cmd+Q, the Dock's Quit and the app menu's Quit ask the question that the close button asks with "Keep running in the tray" off (`desktop.ShowMessage`, a sheet of the window), and really quit, also with the tray setting on (where closing only hides the window: so does Cmd+W). With the window hidden in the tray and notes to save, the window is shown first, so the question has a window to be a sheet of.
-- **What the OS does itself.** The key of the locked notes is in the Keychain (`desktop.SetSecret`), the file of a note that was locked goes to the Trash (`desktop.MoveToTrash`, which never deletes), the open and save dialogs and the message boxes with a parent are sheets of that window, the tray icon is a menu bar extra (`NSStatusItem`), notifications come from `UNUserNotificationCenter` and the global shortcut is Control+Option+N, registered with Carbon (no permission prompt).
-- **Registration needs the app's bundle** (ADR-228). `registerApp` and `registerAtStart` register only a program that runs from `<Name>.app/Contents/MacOS/` (`tela run` or `tela build`): `registrationBlocked` says so otherwise, in Preferences too ("Notes registers from its app bundle. Run it with tela run (in examples/notes)…"), the buttons are off and nothing is attempted, so a plain `go run` or `go build` binary is quiet. In a bundle Notes declares `tela-notes:` in the bundle's `Info.plist` and Launch Services lists it.
-
-### Try it on a Mac
-
-`go run` and `go build` give a bare executable, and notifications, links and file types belong to a bundle: run Notes with `tela run` (ADR-227), which builds `Notes.app` (its `Info.plist` has the app ID `dev.telaui.notes`, read from `App.AppID`) in `~/Library/Caches/tela/run/dev.telaui.notes/` and runs it with the terminal attached:
-
-```sh
-go install ./cmd/tela            # once, in a checkout (or go run github.com/kuronosu/tela/cmd/tela run . in this folder)
-cd examples/notes
-tela run .
-```
-
-or build the bundle to keep: `tela build -o dist .` (in this folder) and `open dist/Notes.app`. Notes registers `tela-notes:` links when it starts, so, with it running or not:
-
-```sh
-open 'tela-notes://new?title=Call&text=ring+back'     # a new note in the running Notes (or starts it)
-open 'tela-notes://open?id=3'
-```
-
-Press `Control+Option+N` in any application to make a note, `Cmd+,` for Preferences and `Cmd+Q` to quit; Preferences, General, "Links and files" shows the registration and has "Make default". `notes.db` and the settings are in `~/Library/Application Support/dev.telaui.notes` (set `TELA_DESKTOP_DIR=/tmp/notes` to move every folder of the app).
-
-The macOS end-to-end check, on a Mac with a window server session (CI runs it on `macos-latest`): `CGO_ENABLED=0 go test -v -count=1 -run TestNotesMacOS ./cmd/tela/`. It builds Notes into an `.app` with `tela build` under `<user cache>/tela/test` (Launch Services ignores bundles in `/var/folders`, where temporary folders are), runs it with `TELA_DESKTOP_DIR` in a temporary folder and checks that the app declared its `tela-notes:` scheme (not `notes:`, which Apple's Notes owns) and Launch Services lists the bundle, that `open 'tela-notes://new?title=CI&text=from+a+link'` reaches the running instance and lands in `notes.json` (only with `CI` or `TELA_E2E_OPEN=1` set, since it can make Launch Services start another Notes), and that a second start of the executable with a link forwards it and exits 0. Every step is logged; (b) is skipped with its reason on a Mac that is not CI. The tests of `macos_test.go` play a Mac on any OS (`telatest.PlatformKeys("darwin")`, `Notes.Look` set to `kit.MacOS`): the traffic lights' room, the menu bar and its items (`AppMenuBar`, `ChooseAppMenuItem`), and `RequestQuit` with the tray setting on and off.
-
-## Phase 26: packages and updates
-
-Notes is the sample app of `tela package` and package `update`: one command packages it for Linux, Windows and macOS, and an installed copy updates itself from a signed manifest. The walkthrough is "Ship it" in [`docs/wiki/Updates.md`](../../docs/wiki/Updates.md).
-
-- **The declaration** (`main.go`): `Publisher` "Tela", a `Description`, `Category` "Office", the `tela-notes` scheme and `.md` files (what Notes registers itself at run time, `link.go`) and its `Services`: the network (the update check), notifications, secrets (the key of locked notes) and global shortcuts (Quick note).
-- **The icon**: `icon.svg`, the amber badge of the window and tray icon; a placeholder until a design is chosen. `tela package` draws every size of every format from it.
-- **Updates** (`updates.go`): the manifest's URL and its public key are package variables set when the program is built, `-ldflags "-X main.updateURL=https://telaui.dev/notes/manifest.json -X main.updateKey=ed25519:..."`. Without them (`go run`, `tela dev`, the tests) Notes does not check. With them it checks once at start with `update.UseUpdate`, downloads and applies the update in the background, and once it is in place shows "Notes 1.1.0 is ready" with a Restart button at the foot of the rail (`testdata/notes_update.png`, `notes_update_dark.png`); it shows nothing while it checks, downloads or is up to date, nor in a deb, flatpak or MSIX install, which their package managers update.
-- **The end-to-end test**: `CGO_ENABLED=0 go test -run 'TestNotesPackage|TestNotesAppImageUpdate' ./cmd/tela/` packages Notes for the three systems from one command and makes the manifest from the folder, then packages versions 1.0.0 and 1.1.0 as AppImages pointed at a local server, runs 1.0.0 on the headless backend until it has applied 1.1.0, and checks that the next start runs 1.1.0 and that it stays.
-
-## Phase 27: app building blocks
-
-What an app needs besides its interface (ADR-298), in one program; each piece is usable alone. The phase's done criterion is this app: it signs in against a fake OAuth server, loads and syncs its notes with `tela.UseAsync`, keeps them in SQLite, shows them as Markdown, navigates back and forward from the mouse and the keyboard, starts at login and appears in the recent documents.
-
-- **A module of its own.** `go.mod` here depends on modernc.org/sqlite and replaces `github.com/kuronosu/tela` with `../..`. The root's `go test ./...` and `go vet ./...` do not reach it: the gate (`go run ./internal/gate`) and the `examples/notes` CI job (Linux and Windows, and macOS in its own job) build, vet, lint and test it. `tela build`, `tela package` and `tela run` run inside this folder.
-- **SQLite** (`store.go`, `library.go`, [`docs/wiki/SQLite.md`](../../docs/wiki/SQLite.md)). `notes.db` in `desktop.DataDir()`, WAL, `PRAGMA user_version` with two migrations (the library; then the sync columns and the tombstones), `secure_delete`, and an import of an older `notes.json` once (it is set aside as `notes.json.imported`). Reads and writes are off the UI thread: the screen opens the library with `tela.UseAsync` (a first run, with nothing on disk, shows at once), and `store.Put` keeps the latest library and returns while a goroutine writes the notes that changed in one transaction. A write that fails is a toast; quitting flushes.
-- **Sign in and sync** (`account.go`, `sync.go`, `demo.go`). The rail's card at the foot is `oauth.UseSession`: Sign in opens the system browser (authorization code with PKCE and a loopback redirect), the account and its sync state show in the card, and Sign out revokes the token. A sync is a `tela.UseAsync` run: when the sign-in is done, on "Sync now" and two seconds after the edits stop (`tela.UseDebounced`). Every note has a UID and an Updated time; the later change wins (last writer wins), deletions are tombstones, locked notes never leave the device, and offline the app keeps working and says what waits. With no server given, the card starts **the demo server** (`demo.go`) for as long as it is mounted: package `oauth/oauthtest`'s fake server behind the same address as a small notes API (`GET /api/me`, `GET /api/notes`, `PUT /api/notes/{uid}`), in memory (its notes and its sign-in end with the program). `-server`/`NOTES_SERVER` and `-client-id`/`NOTES_CLIENT_ID` point it at a real server with the same endpoints (`/authorize`, `/token`, `/revoke`).
-- **Markdown** (`editor.go`, `preview.go`). The header of a note has Edit, Side by side (when the editor is 720 px wide) and Preview. The preview is `kit.Markdown` over the note's text under its title; checking a task edits the source (`OnToggleTask`, `toggleTask`), and a link to another note (`notes:3`, `[x](Groceries)`, a relative `3`) opens it inside the app, while the web goes to the browser (`OnLink`).
-- **Router** (`route.go`). The screen lives in a `router.Router`; the overview of each filter (`/?in=folder:Home`) and a note (`/notes/3?in=tag:travel`) are routes, so the mouse's back and forward buttons and Alt+Left and Alt+Right (Cmd+[ and Cmd+] on a Mac) move between the notes and lists you have seen. `tela-notes:` links navigate too. The note that was open is open at the next start. The router's own `Scheme` is not used: the app's `desktop.UseLaunch` already handles `tela-notes:` links and files, and the first `UseLaunch` of a tree takes the start launch.
-- **Desktop surfaces.** Preferences, General has "Open at login" (`desktop.SetStartAtLogin`, read with `StartsAtLogin`); a program started at login that keeps running in the tray stays hidden (`Launch.AtLogin`); files that are opened, dropped or saved are `desktop.AddRecentDocument`s; and `desktop.SetTasks` puts New note in the jump list, the Dock menu or the launcher's menu (it starts Notes with `tela-notes://new`).
-
-The tests of the phase: `sync_test.go` (sign in through the system browser with `App.OpenedURLs`, approve and deny, sign out, last writer wins, deletions, undo after a sync, offline, a server that forgets the sign-in, locked notes), `sync_unit_test.go` (the sync as functions of two lists), `store_test.go` (WAL, migrations, the JSON import, a locked database), `preview_test.go`, `router_test.go` (`telatest.MouseBack` and `Press("Alt+ArrowLeft")`) and `surfaces_test.go` (`StartsAtLogin`, `RecentDocuments`, `Tasks` and `RunTask`). The goldens are `notes_signed_out.png`, `notes_signed_in.png`, `notes_offline_dark.png`, `notes_preview.png`, `notes_preview_dark.png` and `notes_split_dark.png`.
-
-## Phase 32: pages and PDF
-
-A note prints and exports as a document (ADR-328, ADR-327, ADR-324); the phase's done criterion, "a page exports to a PDF that two viewers render identically", is `TestExportedPDFInTwoViewers`.
-
-- **Where.** The printer button in the note's header opens a menu with Print… (Ctrl+P, Cmd+P on a Mac) and Export as PDF… (Ctrl+Shift+E); a card's context menu has both for its own note; on a Mac they are in File, in the menu bar. Print… shows the OS's print dialog (`desktop.Print`), and Export as PDF… a save dialog (`desktop.SaveFile`) and then writes the file (`tela.ExportPDF`, to memory first, so a failure leaves no half file). A locked note cannot be printed or exported while it is locked; unlocked, it can be printed but not exported (it stays out of files, as Save keeps it); a desktop without a print service or file dialogs says what to install. `desktop.Print` writes the PDF off the UI thread and opens the dialog when it is written (ADR-330).
-- **The page is a tree of its own** (`print.go`), not the window with `print:` classes, nor the window as it shows (`tela.Snapshot`): the window (three panes, a textarea, scroll containers; the preview prints only what it scrolls to) has nothing to say on paper, and the note is in the store, so it is given to `tela.Paginate` as a prop; a small component with the title, the date, the folder and tags, and `kit.Markdown` of the text, the same Markdown the Preview shows, is simpler than hiding all of it, and sets the breaks where the content is made: a `kit.StyleProvider` with a print recipe of `kit.Markdown` adds `break-after-avoid` to the headings (never the last line of a page) and `break-inside-avoid` to code blocks, quotes, tables, list items and images, makes code wrap instead of scroll, and uses the accent's dark text color for links.
-- **Paper.** A4 or Letter by the system's locale (`i18n.Locale()`: Letter for the United States, Canada, Mexico and the other Letter regions, and where the locale has no country; A4 elsewhere), 2 cm margins, the light scheme, a white page and the theme's text color, and "Page 2 of 4" in the bottom margin (`Footer`; none on a note of one page). The job and the PDF are named after the note (`Title`, and the folder and tags as `Subject` and `Keywords`).
-- **Tests** (`print_test.go`): `TestPrintedPagesGolden` (`print_note_p1.png` to `p4.png`, the pages of a long note: Letter, 4 pages), `TestPrintedPagesText` (pdftotext: the note and nothing of the window, no page ends on a heading, each page's number), `TestPaperFor`, `TestPrintFlow` (`telatest`'s `PrintDialogs`, `AnswerPrintDialog`, `PrintDialogPage`: pages, paper, the Windows band renderer), `TestPrintShortcutAndCancel`, `TestPrintFromACard`, `TestOnePageUnnumbered`, `TestPrintUnsupported`, `TestExportFlow` and `TestExportEdges` (the save dialog: name, `.pdf` added, canceled, unwritable), `TestPrintLockedNote`, `TestMacPrintMenuItems` and `TestExportedPDFInTwoViewers`, which renders the exported file with poppler (`pdftoppm`) and Ghostscript at 96 dpi and compares each page with Tela's own rendering and with the other viewer, within 6% of the pixels over 24 levels and a mean of 4 (the three differ by anti-aliasing and hinting only: measured 0.6% to 1.6% of pixels for poppler against Tela, 1.1% to 2.8% for Ghostscript against Tela and 1.2% to 3.2% between the two, means 0.4 to 2.1 levels; it skips where a viewer is missing). The goldens `notes_print_menu.png`, `notes_card_menu.png` and the Preferences shortcuts show the menus.
+![The notes example](testdata/notes_x1.png)
 
 ## Run it
 
-All from this folder (`cd examples/notes`), which is a module of its own. On a Mac, use `tela run .` instead (see "Try it on a Mac" above): registration needs the app's bundle. Elsewhere, build the program first for what registers it: `CGO_ENABLED=0 go build -o notes .` and run `./notes` (`go run` makes a temporary program, which Notes does not register, and under `tela dev` registering is off too). The rest works either way.
+Run everything from this folder. It is a module of its own, because its library
+uses `modernc.org/sqlite` (pure Go), so it does not run in a browser and the
+root's `go test ./...` does not reach it.
 
-- In a window: `CGO_ENABLED=0 go run .` (it starts its own demo server, so sign-in and sync work offline; `-server https://… -client-id …` or `NOTES_SERVER` and `NOTES_CLIENT_ID` name a real one).
-- Without a window or a tray: `CGO_ENABLED=0 go run github.com/kuronosu/tela/cmd/tela snapshot --size 960x640 [--dark] -o notes.png .`; the other screens are previews: `--preview "2 Overview"` and `--preview "3 Preferences" --size 540x440`. Under `tela snapshot` the library is one in memory, with the welcome notes.
-- Try the phase 13 features:
-  - Drop: drag a `.md` or `.txt` file from the file manager onto the window; the overlay shows while it is over it.
-  - Quick note: press `Ctrl+Alt+N` in another application. On GNOME and KDE the desktop asks the first time (the GlobalShortcuts portal; some bind other keys, which Preferences shows). Hyprland binds no keys: add the line Preferences shows to `hyprland.conf`. On X11 and Windows the key is grabbed at once, or Preferences says another application holds it.
-  - A deep link from a terminal, with Notes registered (Preferences, General, or the first start of a built program):
-    - Linux: `xdg-open 'tela-notes://new?title=Call&text=hi'`; `xdg-open 'tela-notes://open?id=3'`.
-    - Windows (cmd): `start tela-notes://new?text=hi`; (PowerShell) `Start-Process 'tela-notes://new?text=hi'`.
-    - Without registering, run the program with the link or a file: `./notes 'tela-notes://new?text=hi'`, `./notes todo.md`. Notes already running comes up with the result and the new process exits.
-  - Registration: General, "Links and files". Check it with `xdg-mime query default x-scheme-handler/notes` (Linux; Notes is only a candidate until Make default) or, on Windows, Settings, Default apps.
-  - Locked notes: open a note and press the lock in its header. The keyring is GNOME Keyring or KWallet on Linux and the Credential Manager on Windows. `sqlite3 ~/.local/share/dev.telaui.notes/notes.db "select id, sealed from notes where locked"` (Windows: `%AppData%`) shows the ciphertext.
-- Tests: `CGO_ENABLED=0 go test ./...` in this folder (the root `go test ./...` does not reach this module; the gate and CI run them). They use `telatest.TempDesktopDirs`, so no test touches the real folders (nor the real keyring, global shortcuts, applications folder, registry or clipboard: the headless desktop plays them), and drive both windows through the headless window manager: dialogs answered with `AnswerFileDialog`, the message box with `AnswerMessage`, notifications read with `Notifications`, the tray clicked with `ClickTrayItem`, `ExpectWindowState` and `ExpectQuit` for close, and placements checked after a restart. The phase 13 tests: `drop_test.go` (`DropFiles`, `DropData`, `HoverDrag`: files and text, an open file, refused types, the overlay through enters and leaves), `shortcut_test.go` (`PressShortcut`, `SetShortcutStatus`, `SetShortcutUnassigned`, `FailShortcuts`, the setting, the statuses in Preferences), `launch_test.go` (`InjectLaunch` with links, absolute and relative files, bad links, a hidden window), `register_test.go` (`RegisteredApps`, `Registrations`, `HoldAssociation`, `SetDefaultHandler`: registering, unregistering, a scheme another application holds, Make default, `.md` files) `lock_test.go` (the cipher, locking, that `notes.json` has no plaintext, unlocking, edits, locking again and hiding, a canceled prompt, a lost key, a wrong key, no keyring, an older library) and `trash_test.go` (`Trashed`, `FailTrash`, `Unsupported(telatest.Trash)`: locking a file's note leaves no path nor plaintext in `notes.json`, Keep file, Move to Trash, a desktop without a trash, a failure and a file already gone, Remove lock staying detached, Save off and Ctrl+S, quitting with locked notes, an older library with a locked note's path). Goldens (`testdata/notes_x1.png` and `notes_dark_x1.png` for the note, `notes_overview*.png` for the overview, `notes_edited.png`, `notes_folder_menu.png`, `preferences.png`, `preferences_dark.png` and `notes.aria.yml`, and for phase 13 `notes_drop*.png`, `notes_locked*.png`, `notes_unlocked.png`, `notes_no_keyring.png`, `notes_trash_dialog*.png`, `notes_trash_notice.png`, `notes_save_locked.png`, `preferences_general.png` and `preferences_shortcuts*.png`; all with a fixed clock) are regenerated with `TELA_UPDATE=1 CGO_ENABLED=0 go test ./examples/notes`.
+```sh
+cd examples/notes
+CGO_ENABLED=0 go run .
+CGO_ENABLED=0 go build -o notes . && ./notes   # a program that can register itself (below)
+CGO_ENABLED=0 go run github.com/kuronosu/tela/cmd/tela snapshot --size 960x640 [--dark] -o notes.png .
+# the other screens: --preview "2 Overview", --preview "3 Preferences" --size 540x440
+```
+
+On a Mac, use `tela run .`: notifications, links and file types belong to an
+app bundle, and `tela run` builds `Notes.app` and runs it with the terminal
+attached. `tela build -o dist .` keeps one.
+
+Sign in and sync work offline: with no server given, the app starts a fake OAuth
+and notes server in its own process. `-server` and `-client-id` (or
+`NOTES_SERVER` and `NOTES_CLIENT_ID`) point it at a real one with the same
+endpoints (`/authorize`, `/token`, `/revoke`, `/api/me`, `/api/notes`).
+
+## What it teaches
+
+| Topic | What to look at | Where |
+|---|---|---|
+| Title bar of its own | `TitleBarOverlay` with `kit.TitleBar`: the OS keeps its buttons on macOS and Windows 11; elsewhere the window is frameless and the bar draws them | `main.go`, `screen.go` |
+| Native dialogs and message boxes | `desktop.OpenFile`, `SaveFile`, `ShowMessage`, modal with `desktop.Parent`; the answer comes on the UI thread, and cancel does nothing | `screen.go` |
+| A second window | Preferences is a `tela.Window` in the main window's tree: it exists while the state says so, and shares that state | `screen.go`, `prefs.go` |
+| Settings and window placement | `desktop.UseSetting` is state stored on disk; `desktop.PersistApp` and `SavedWindow` reopen windows where they were | `prefs.go`, `main.go`, `screen.go` |
+| Theme at run time | `tela.SetColorScheme`, `tela.SetTheme`, and the stored values before the first frame | `theme.go` |
+| Tray and hidden windows | `desktop.Tray`; a hidden window still builds, so the menu follows it | `screen.go` |
+| Closing and quitting | `tela.UseCloseRequest` hides to the tray or asks about unsaved notes; `UseQuitRequest` quits for real | `screen.go` |
+| Drop target | `h.OnDragEnter`, `OnDragOver`, `OnDragLeave`, `OnDrop`, counting enters and leaves | `drop.go`, `intake.go` |
+| Global shortcut | `desktop.GlobalShortcut`, and what each desktop answers | `screen.go`, `prefs.go` |
+| One instance and deep links | `desktop.SingleInstance`, `desktop.UseLaunch` | `main.go`, `link.go` |
+| Registering a scheme and a file type | `desktop.Register`, `RegisterApp`; never the default on its own | `link.go`, `links.go` |
+| Keyring and trash | `desktop.SetSecret`, `MoveToTrash` | `lock.go` |
+| SQLite off the UI thread | WAL, migrations, one writer goroutine, `tela.UseAsync` to load ([SQLite](../../docs/wiki/SQLite.md)) | `store.go`, `library.go` |
+| Sign-in and sync | `oauth.UseSession`, `tela.UseAsync`, `tela.UseDebounced` | `account.go`, `sync.go`, `demo.go` |
+| Markdown | `kit.Markdown`, tasks toggled in the preview, links between notes | `editor.go`, `preview.go` |
+| Back and forward | `router.Router`: mouse buttons, Alt+Left and Alt+Right (Cmd+[ and Cmd+] on a Mac) | `route.go` |
+| Print and PDF | `desktop.Print`, `tela.ExportPDF`, a page tree of its own with print styles | `print.go` |
+| macOS menu bar | `desktop.AppMenuBar`; its accelerators replace the window's key handler | `appmenu.go` |
+| Start at login, tasks, recent files | `desktop.SetStartAtLogin`, `SetTasks`, `AddRecentDocument` | `prefs.go`, `screen.go` |
+| Updates | package `update` | `updates.go` |
+
+What each system supports is in
+[Platform Support](../../docs/wiki/Platform-Support.md).
+
+## Try the desktop features
+
+- **Drop:** drag a `.md` or `.txt` file from the file manager onto the window.
+- **Quick note:** press `Ctrl+Alt+N` (`Control+Option+N` on a Mac) in another
+  application. GNOME and KDE ask the first time and may bind other keys.
+  Hyprland binds none: add the line Preferences shows to `hyprland.conf`.
+- **Deep links**, once Notes is registered (below):
+  - Linux: `xdg-open 'tela-notes://new?title=Call&text=hi'`
+  - Windows: `start tela-notes://new?text=hi` (cmd) or
+    `Start-Process 'tela-notes://new?text=hi'` (PowerShell)
+  - macOS: `open 'tela-notes://open?id=3'`
+  - Without registering: `./notes 'tela-notes://new?text=hi'` or
+    `./notes todo.md`. A second process hands its arguments to the running one
+    and exits.
+- **Registration:** Preferences, General, "Links and files". Notes makes itself
+  a candidate for `tela-notes:` links, and for `.md` files when you ask; it
+  becomes the default only from the "Make default" button (on Windows that opens
+  the Default apps settings). On Linux check it with
+  `xdg-mime query default x-scheme-handler/tela-notes`.
+- **Locked notes:** press the lock in a note's header.
+
+## Things worth copying
+
+- **Register only a program that stays.** The OS keeps the path it is given, so
+  Notes does not register under `go run`, `tela dev`, or outside its bundle on a
+  Mac.
+- **The Linux shortcuts portal needs the app's desktop entry**, so `main` calls
+  `desktop.RegisterApp` before `tela.Main`.
+- **Locking** encrypts title and text with AES-256-GCM under a key kept in the
+  keyring. A locked note is detached from its file and Notes offers to move that
+  file to the Trash, because it still holds the text in the clear. A dismissed
+  keyring prompt, a lost key and a desktop with no keyring are three different
+  errors (`lock.go`).
+- **Saving never blocks typing:** `store.Put` returns at once and a goroutine
+  writes what changed. A database that does not open is kept as
+  `notes.db.corrupt` and the app says so.
+- **Sync** is last writer wins by an updated time, deletions leave tombstones,
+  and locked notes stay on the device.
+- **Print what you mean, not the window.** The printed note is a small component
+  given to `tela.Paginate`, with page break classes set through a
+  `kit.StyleProvider`.
+
+The library is `notes.db` in `desktop.DataDir()`. `TELA_DESKTOP_DIR=/tmp/notes`
+moves every folder of the app.
+
+## Package and update it
+
+`App` declares what the packages need, and `icon.svg` is the icon. A build given
+an update URL and key checks for updates and offers a restart:
+`-ldflags "-X main.updateURL=https://... -X main.updateKey=ed25519:..."`. The
+walkthrough is "Ship it" in [Updates](../../docs/wiki/Updates.md).
+
+## Test it
+
+```sh
+CGO_ENABLED=0 go test ./...                  # in this folder
+TELA_UPDATE=1 CGO_ENABLED=0 go test ./...    # rewrite the goldens in testdata/, then look at them
+```
+
+The tests use `telatest.TempDesktopDirs` and the headless desktop, so they never
+touch your files, keyring, registry or clipboard. They are a good place to see
+how to test each desktop feature (`drop_test.go`, `shortcut_test.go`,
+`launch_test.go`, `register_test.go`, `lock_test.go`, `trash_test.go`,
+`sync_test.go`, `print_test.go`, `macos_test.go`, which plays a Mac on any
+system). `TestExportedPDFInTwoViewers` compares the exported PDF in poppler and
+Ghostscript, and skips where one is missing.
+
+From the repository root, `CGO_ENABLED=0 go test -run TestNotesPackage ./cmd/tela/`
+packages Notes, and on a Mac `-run TestNotesMacOS` builds the bundle and checks
+its registration and a deep link.

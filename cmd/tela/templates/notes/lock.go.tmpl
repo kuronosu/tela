@@ -14,7 +14,7 @@ import (
 	"github.com/kuronosu/tela/desktop"
 )
 
-// Locked notes (phase 13, secure storage).
+// Locked notes (secure storage).
 //
 // A locked note keeps its title and its text encrypted in notes.json:
 // AES-256-GCM with a random 12-byte nonce for every write, under a 32-byte

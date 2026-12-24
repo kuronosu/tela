@@ -494,7 +494,7 @@ func (i quickNoteInfo) Describe(on bool) (text string, notice bool) {
 	case i.Unsupported:
 		return "Not available on this desktop.", true
 	case i.NotRegistered:
-		return "The desktop does not know Notes yet. Build it (go build -o notes ./examples/notes) and run that program once to register it.", true
+		return "The desktop does not know Notes yet. Build it (go build -o notes . in examples/notes) and run that program once to register it.", true
 	}
 	return "Could not be registered: " + i.Err, true
 }

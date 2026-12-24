@@ -12,7 +12,7 @@ import (
 )
 
 // "Links and files" in Preferences: how the OS opens tela-notes: links and .md
-// files with Notes (desktop.Register and friends, ADR-209's conditions).
+// files with Notes (desktop.Register and friends).
 //
 //   - Registering makes Notes a candidate: the link opens it when no other
 //     application is the default, and ".md files" lists it in "Open with".

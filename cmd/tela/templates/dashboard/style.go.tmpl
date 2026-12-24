@@ -8,7 +8,7 @@ import (
 // Frosted graphite is a cool graphite scale with one accent, amber, and
 // glass in the manner of Apple's materials: panes of translucent graphite
 // (or white, in the light scheme) over a wallpaper, blurred. It is the
-// kit's three levels of customization (ADR-129):
+// kit's three levels of customization:
 //
 //  1. Tokens. theme is kit.Theme() with the colors of the page, dark first.
 //     Besides shadcn/ui's names it has pane and pane-border (the glass of
@@ -65,7 +65,7 @@ func graphiteTheme() tela.Theme {
 // pane is a sheet of frosted glass: translucent graphite over the
 // wallpaper, blurred, a hairline and a soft drop shadow. The three panes
 // are fixed in the window and only their content scrolls, so what a pane
-// blurs never moves (the glass budget in the README).
+// blurs never moves: a blur is drawn again only when what is under it changes.
 const pane = "rounded-2xl border border-pane-border bg-pane shadow-2xl shadow-black/25 backdrop-blur-2xl"
 
 // eyebrow is the small uppercase caption over a section.

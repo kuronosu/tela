@@ -29,7 +29,7 @@ import (
 // them), and so does a slash after the action ("tela-notes://open/?id=3", which
 // browsers add). A note's link is made by "Copy link" in the context menu
 // of its card. The scheme is tela-notes, not notes: macOS's Notes app owns
-// notes:, and an app never takes another's association (ADR-209).
+// notes:, and an app never takes another's association.
 
 // link is a parsed tela-notes: link.
 type link struct {
@@ -96,7 +96,7 @@ var autoRegister atomic.Bool
 // it can. What it registers is the path of the running program, and the OS
 // would keep running that path after the program is gone: under `go run` the
 // program is a temporary build, which `go run` deletes when it ends. On
-// macOS the app is its bundle (ADR-228): outside an .app there is nothing
+// macOS the app is its bundle: outside an .app there is nothing
 // for Launch Services to register. (Under tela dev desktop.Register refuses
 // by itself, with ErrDevExecutable.)
 func registrationBlocked() string {
@@ -135,7 +135,7 @@ var blockedBy atomic.Pointer[func() string]
 // that registers.
 var registerCalls atomic.Int32
 
-// registerApp makes the desktop know Notes before it starts (ADR-217): on
+// registerApp makes the desktop know Notes before it starts: on
 // Linux its own desktop entry, which the global shortcuts portal needs for
 // Quick note (Windows needs none, and nothing is written there). It runs
 // in main, synchronously, so the entry exists before the shortcut is

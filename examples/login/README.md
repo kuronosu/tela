@@ -1,47 +1,71 @@
 # login
 
-A "Welcome back" sign-in screen built on package `kit` in its default (shadcn) style, in the shape of shadcn's login-04 block: one `kit.Card` on a muted page, with the form on the left and a brand panel (gradient, grid, a glass card with a quote) on the right. Below `md:` (768 px) the panel hides and the form takes the whole card. The link under the form ("Don't have an account? Sign up") turns the same card into a **Create account** form, and its own link ("Already have an account? Sign in") turns it back: the mode is a `tela.UseState` in the root, with no routing. It is the example to imitate for forms: the short one with a request in flight (Sign in) and the long one with every kind of text field (Create account).
+A sign-in screen on package `kit` in its default style: one card with the form on
+the left and a brand panel on the right, which hides below `md:` (768 px). The
+link under the form turns the same card into a create-account form, with plain
+state and no router. It is the example to imitate for forms.
 
-The fake server accepts any well-formed e-mail with the password `weave-2026` (the alert for a wrong one says so) and creates any account that is valid.
+| Sign in | Create account |
+|---|---|
+| ![sign in](testdata/login_sign_in_x1.png) | ![create account](testdata/login_create_account_filled_x1.png) |
 
-## Sign in
-
-What it shows:
-
-- **A form that asks nothing it should not.** `Form(OnSubmit(...))`: Enter in a field and the Sign in button (`Type: "submit"`) both land in the handler, which marks the form as tried (`Submitted`) and, if it is valid, starts the request. Each field is a `kit.Field` whose `Error` shows once the user tried (`shown(submitted, ...)`), so nobody is scolded for the first letter; the field is `aria-invalid` (red border and ring from the recipe, `[invalid]` in tests) and the message has the `alert` role. The messages are `Values.EmailError` and `PasswordError` in `model.go`; the e-mail syntax is HTML's, the same `Type("email")` checks.
-- **A request without a goroutine: `tela.UseTimeout`.** While the status is `Loading` the page asks for a timeout of `signInDelay`; the delay is 0 otherwise, which cancels it, and a change of delay restarts it, so every attempt gets its own. The function it calls is the latest build's, so it judges what is typed at that moment. It is on the frame clock, so a test moves it with `App.Advance` and a screen with no request pending is idle. A real app would use `tela.UseGo` with a context for a real network call.
-- **A loading button.** The same `kit.Button` with a spinner (`Icon(icons.LoaderCircle, Class("animate-spin"))`) and "Signing in…" as children, `Disabled` so it cannot be sent twice (the handler checks too: the last line of defense is the handler, not the button). The three other ways in are disabled as well.
-- **Show/hide password.** A ghost icon `kit.Button` (`IconXs`, with a `kit.Tooltip` around it) in `kit.Input`'s `EndContent`, inside the end of the field, with `AriaPressed` and a constant `AriaLabel` ("Show password": the state is the pressed attribute, not the name). `Type` is just a prop, so toggling it swaps the dots for the text without remounting the input, and the text and caret survive.
-- **An alert.** `kit.Alert` with the `Destructive` variant and the tinted `Class` the form always had (`border-destructive/30 bg-destructive/5`); it has the `alert` role, which a screen reader announces when it appears. The next edit takes it away: `OnChange` on the Form bubbles from every text field.
-- **Horizontal `Field`, social buttons, a captioned separator.** "Remember me" is a horizontal `Field` around a `kit.Checkbox` (the label toggles it); the other ways in (Passkey, Magic link, SSO) are outline `kit.Button`s with generic Lucide icons, no brand logos; "Or continue with" is a `kit.Separator` with a `Caption`.
-
-## Create account
-
-The same card with the longer form, in the same visual language: a display name, an e-mail, a password with a strength meter, a bio and the terms. The card's column is a little tighter in this mode so the form fits the 1000x760 window.
-
-- **`kit.Field` around every control.** `kit.Field{Label, Description, Error, Children: kit.Input{...}}` ties the label, the control and its help text with an id: the label names the field (`textbox "E-mail"`), clicking it focuses the field, and the field is described by its error or its description. This holds for both modes, for `kit.Input`, `kit.Textarea` and `kit.Checkbox` alike. The terms are a horizontal `Field` with a `kit.Checkbox`, as in shadcn's docs.
-- **Controlled fields.** The name, e-mail and password are `Value: &value, OnValueChange: set.Set`, because the validation and the strength meter read them (and the e-mail and the password are shared with Sign in: switching modes keeps the e-mail). `Values.CanCreate()` (`model.go`) decides whether the submit button is `Disabled`; the e-mail rule is the one of Sign in (`EmailError`), not a second copy. Enter in a field clicks the first submit button and does nothing while it is disabled, as in a browser; the handler checks again.
-- **`BindValue` for the bio, and why.** The bio is a `tela.UseValue` in the root passed to the `kit.Textarea` as `Props: h.BindValue(bio)`. Typing in it writes the Value without rebuilding the page, and its counter is an `h.TextFn` that reads the same Value, so a keystroke repaints one span and builds nothing (`TestBio` checks `Stats().Builds` does not move). Nothing else reads the bio, so it needs no state; a submit that sent it would read `bio.Latest()`. Being a Value of the root, it survives a trip to Sign in and back.
-- **A growing Textarea.** The recipe's `field-sizing-content` with `min-h-16 max-h-40`: 64 px when empty, taller with every line up to 160 px, then it scrolls. `MaxLength: 160` counts UTF-16 code units as HTML does (an emoji is 2). The counter is the Field's `LabelEnd`, on the label's line at the other end; the left column has `min-w-0` so a long line in the textarea cannot widen the grid column in a narrow window.
-- **Invalid states.** The e-mail field gets an `Error` once it was left (`OnBlur`) and its value is not an address by HTML's syntax. The button is disabled until the form is valid, so unlike Sign in there is no "try" to wait for, and the field shows its error on blur; the `Field` marks the input `aria-invalid` as in Sign in. The disabled button says why in a line under it.
-- **Password button and strength meter.** The same ghost icon `kit.Button` as in Sign in, with a `kit.Tooltip` that names what the next press does and `AriaPressed`. The strength is a `kit.Progress` from 0 to 4 whose `IndicatorClass` is the color of the score (`Strength` in `model.go`).
-- **The same request.** A valid form starts the same `UseTimeout`, the button turns into a disabled "Creating account…" with a spinner, and `signInDelay` later the form is replaced by "Account created", a `status` region like Sign in's welcome, with "Continue to sign in".
-- **Any language.** The name field is a plain text input; with an input method (IME) it composes Japanese, Chinese or Korean like any browser field. The goldens use Latin text only: `telatest` and `tela snapshot` shape with the embedded fonts, which have no CJK glyphs (ADR-031); a real window uses the system's fonts.
-
-## Both modes
-
-- **Screen readers.** Every control has an accessible name from its `Field` label (or `AriaLabel` for the icon button), the errors have the `alert` role, a request's answer is an `alert` (the wrong password) or a `status` (the welcome, the confirmation), and the mode switch is a real `kit.Button` of the `Link` variant whose `AriaLabel` ("Sign up for an account", "Sign in to your account") says where it goes and contains its visible text, so it makes sense out of the sentence around it.
-- **Theme tokens.** `bg-background`, `bg-muted/50`, `text-muted-foreground`, `bg-card` come from `kit.Theme()`, so the screen follows the color scheme with no `dark:` pairs (`tela snapshot --dark`). The brand panel is decoration and keeps its own gradient in both schemes; its headline follows the mode.
-- **Responsive.** `md:grid-cols-2` on the card's content and `hidden ... md:flex` on the panel; the card has `md:min-h-[640px]` so it does not shrink around the short welcome. A window shorter than the form scrolls like a page.
-- **`var App` and `Previews`.** `var App` is the window (1000x760, the theme and the root class); `Previews` start `Page` in each state (`Mode`, `Initial`, `Submitted`, `Touched`, `Status`): "1 Sign in", "2 Invalid", "3 Wrong password", "4 Signing in", "5 Signed in", "6 Create account", "7 Create account filled", "8 Create account invalid" and "9 Account created".
-- **Icons** are a Lucide subset generated by `tela icons gen` (`icons/`: layers, eye, eye-off, loader-circle, circle-alert, circle-check, mail, key-round, building).
-
-The alert, the bio's counter (`Field.LabelEnd`) and the "Or continue with" separator (`Separator.Caption`) are kit's; the password reveal is `kit.Input`'s `EndContent`.
+The server is pretend: it accepts any well-formed e-mail with the password
+`weave-2026`, and creates any valid account.
 
 ## Run it
 
-- In a window: `CGO_ENABLED=0 go run ./examples/login` (1000x760). Sign in with any e-mail and `weave-2026`, or follow "Sign up".
-- Without a window, one image per state: `CGO_ENABLED=0 go run ./cmd/tela snapshot --scale 2 [--dark] --preview "3 Wrong password" -o login.png ./examples/login`; the one-column layout with `--size 600x800`.
-- Its aria snapshot: `CGO_ENABLED=0 go run ./cmd/tela inspect ./examples/login` (`testdata/login.aria.yml`; `testdata/login_create_account.aria.yml` is the other mode).
-- Drive it as an agent: `tela mcp ./examples/login`, then `fill` the fields (`submit: true` presses Enter), and `wait` 1500 ms for the answer.
-- Tests: `CGO_ENABLED=0 go test ./examples/login`. They check the validation (errors wait for the first try, `Invalid`, they go away as the values become valid), the password toggle and its tooltip in both modes, the whole sign-in on the app's clock (`NoSettle` and `Advance`: the spinner, the disabled controls, the welcome and Sign out), a rejected one (the alert, and the edit that clears it), Enter on an invalid form, one timeout per attempt, the checkbox with its label and the keyboard, the labels, the breakpoint; and for Create account: the mode switch, the whole flow (disabled until valid, the spinner, the confirmation), Enter on a form that is not valid yet, the e-mail's error and its red border by pixel, the strength meter, the eight-character rule, the bio (growth, `MaxLength`, builds, survives a mode switch), the terms with the keyboard, the focus ring and any language; plus the goldens of the nine previews at scale 1 (the sign-in form also at scale 2), the dark ones and the narrow ones (`testdata/login_*.png`; regenerate with `TELA_UPDATE=1 CGO_ENABLED=0 go test ./examples/login`).
+```sh
+CGO_ENABLED=0 go run ./examples/login                      # a window, 1000x760
+CGO_ENABLED=0 go run ./cmd/tela run -web ./examples/login  # the browser
+CGO_ENABLED=0 go run ./cmd/tela snapshot --scale 2 --preview "3 Wrong password" -o login.png ./examples/login
+CGO_ENABLED=0 go run ./cmd/tela inspect ./examples/login   # the aria snapshot
+```
+
+Previews: `1 Sign in`, `2 Invalid`, `3 Wrong password`, `4 Signing in`,
+`5 Signed in`, `6 Create account`, `7 Create account filled`,
+`8 Create account invalid`, `9 Account created`. Add `--size 600x800` for the
+narrow layout. To drive it as an agent, `tela mcp ./examples/login`, then `fill`
+the fields (`submit: true` presses Enter) and `wait` for the answer.
+
+## What it teaches
+
+The page is in `main.go`, the pieces in `parts.go`, the rules in `model.go`.
+
+- **Submit.** `Form(OnSubmit(...))`: Enter and the submit button land in one
+  handler. It checks again, even though the button is disabled while a request
+  runs.
+- **When errors show.** On sign in, after the first try; on create account, when
+  the e-mail field is left (`OnBlur`), because its button is disabled until the
+  form is valid. A `kit.Field` with `Error` marks the control `aria-invalid` and
+  gives the message the `alert` role.
+- **A field and its name.** `kit.Field{Label, Description, Error, Children}` ties
+  them to the control: clicking the label focuses it.
+- **A request with no goroutine.** `tela.UseTimeout` runs while the status is
+  loading, on the frame clock, so a test moves it with `App.Advance` and an idle
+  screen draws nothing. For a real network call use `tela.UseGo`.
+- **A loading button.** The same `kit.Button` with a spinner and `Disabled`.
+- **Show and hide the password.** An icon button in `kit.Input`'s `EndContent`,
+  with `AriaPressed` and a name that does not change. Changing `Type` keeps the
+  text and the caret.
+- **Controlled and bound fields.** Name, e-mail and password are `Value` and
+  `OnValueChange`, because validation and the strength meter read them. The bio
+  is `h.BindValue` on a `tela.UseValue` with its counter in an `h.TextFn`, so a
+  keystroke builds no component.
+- **A textarea that grows** (`field-sizing-content`, `min-h-16 max-h-40`) and
+  `MaxLength`, which counts as HTML does (an emoji is 2).
+- **Narrow windows.** `md:grid-cols-2`, `hidden md:flex` for the panel, and
+  `min-w-0` on the form column so a long line cannot widen it.
+- **Color schemes.** Theme tokens only, so there are no `dark:` pairs.
+
+`icons/` is a Lucide subset made with `tela icons gen`.
+
+## Test it
+
+```sh
+CGO_ENABLED=0 go test ./examples/login
+TELA_UPDATE=1 CGO_ENABLED=0 go test ./examples/login   # rewrite the goldens in testdata/
+```
+
+The tests run the whole flow on the app's clock (`NoSettle`, `Advance`) and are
+a model for testing a form. `telatest` and `tela snapshot` draw with the embedded
+fonts, which have no CJK glyphs; a window uses the system's.

@@ -316,7 +316,7 @@ func TestInspectAria(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Each element line ends with the line that made it ([src=main.go:31]).
+	// Each element line ends with the line that made it ([src=main.go:23]).
 	if got := stripSrc(stdout); got != string(want) {
 		t.Errorf("tela inspect --aria ./examples/counter:\n%s\nwant (examples/counter/testdata/counter.aria.yml):\n%s", stdout, want)
 	}

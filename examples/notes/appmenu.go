@@ -9,7 +9,7 @@ import (
 	"github.com/kuronosu/tela/desktop"
 )
 
-// The app's menu bar (ADR-224, ADR-226). On macOS the menu bar belongs to
+// The app's menu bar. On macOS the menu bar belongs to
 // the app, and Notes declares it once with desktop.AppMenuBar: File, Edit,
 // View and Window, and Settings… in the app's own menu. Cmd+Q, About, Hide
 // and the rest of the app menu are the OS's.

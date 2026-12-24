@@ -11,7 +11,7 @@ import (
 	"github.com/kuronosu/tela/update"
 )
 
-// Updates (package update, ADR-296). Where Notes's updates are and the key
+// Updates (package update). Where Notes's updates are and the key
 // that signs them are given when the program is packaged, with the linker's
 // -X flag on these variables:
 //

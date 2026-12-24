@@ -14,7 +14,7 @@ import (
 	"github.com/kuronosu/tela/kit"
 )
 
-// Printing and PDF export of a note (ADR-328, ADR-327, ADR-330).
+// Printing and PDF export of a note.
 //
 // The page is a tree of its own, not the window with print: classes, nor
 // the window as it shows (tela.Snapshot). The window is a three-pane screen
@@ -172,7 +172,7 @@ func refuse(n Note, export bool) (title, hint string) {
 
 // Print lays n out on pages and shows the system's print dialog for it.
 // Paginate runs here, on the UI thread, so the document has the app's
-// fonts and theme (ADR-328).
+// fonts and theme.
 func (p printer) Print(n Note) {
 	if title, hint := refuse(n, false); title != "" {
 		p.Toast.Show(title, kit.ToastDescription(hint))

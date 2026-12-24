@@ -2,9 +2,9 @@
 
 The looks of Windows 11 (Fluent), GNOME (libadwaita), KDE (Breeze) and macOS
 (Aqua, in two designs, Tahoe and Sequoia), each in light and dark, as values an
-app can adopt. A separate module
-(`github.com/kuronosu/tela/looks`, ADR-197), like `icons/lucide`: `kit` stays
-platform neutral and the looks change at their own pace.
+app can adopt. It is a separate module
+(`github.com/kuronosu/tela/looks`), like `icons/lucide`, so `kit` stays
+platform neutral.
 
 <p align="center">
   <img src="../docs/images/looks-win11.png" alt="Windows 11" width="32%">
@@ -12,7 +12,7 @@ platform neutral and the looks change at their own pace.
   <img src="../docs/images/looks-breeze.png" alt="KDE" width="32%">
 </p>
 
-A look is the three levels of kit's customization (ADR-129):
+A look is the three levels of kit's customization:
 
 | | |
 |---|---|

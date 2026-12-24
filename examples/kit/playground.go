@@ -12,10 +12,10 @@ import (
 // window is framed, so it has no resize handles of its own to replace and
 // no bar that is the window's: what h.WindowResize and an AppMenu bar do
 // has to be tried in a window the app draws itself. The pages' button opens
-// one (a tela.Window, ADR-183): frameless and transparent, a card with a
-// shadow over the desktop (ADR-249), resizable at its edges and corners
-// (h.WindowResize, ADR-257), with a kit.TitleBar and a drawn kit.Menubar
-// that is the window's bar (AppMenu: F10 and a lone Alt reach it, ADR-255).
+// one (a tela.Window): frameless and transparent, a card with a
+// shadow over the desktop, resizable at its edges and corners
+// (h.WindowResize), with a kit.TitleBar and a drawn kit.Menubar
+// that is the window's bar (AppMenu: F10 and a lone Alt reach it).
 
 // DemoWindow is a button that opens the demo window while it is on, and the
 // window. It is a component of its own so each page keeps its state.
