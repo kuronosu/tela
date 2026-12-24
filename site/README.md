@@ -14,13 +14,19 @@ at every `astro dev` and `astro build`; the generated files are not committed.
 `TELA_DOCS_DIR` points to another `docs/` (it needs `wiki/` and `images/`), for
 example the one of a release tag.
 
-## The kit gallery
+## The examples
 
-<https://telaui.dev/kit/> is `examples/kit` built with `tela build -web`.
-`scripts/build-kit.sh` writes it to `public/kit`, which is not committed: run it
-once to see the page in `npm run dev`, and again after a change to the gallery or
-to `kit`. The deploy runs it on the commit it deploys. Without it the site builds,
-and its links to `/kit/` lead nowhere.
+<https://telaui.dev/examples/> shows every app of `examples/`
+(`src/pages/examples/[...id].astro`, with their texts in `src/data/examples.ts`;
+the build fails for an app that is not there). Those that run in a browser are
+built with `tela build -web` and shown in a frame: the gallery of `kit` is at
+`/kit/`, with a page for each component, and the others at `/apps/<name>/`.
+
+`scripts/build-apps.sh` writes them to `public/kit` and `public/apps`, about
+450 MB that are not committed (GitHub Pages takes a site of 1 GB). Run it once to
+see them in `npm run dev`, and with a name (`scripts/build-apps.sh kit`) after a
+change to that app. The deploy runs it on the commit it deploys. Without it the
+site builds, and the frames say what is missing.
 
 ## Deploying (ADR-229)
 

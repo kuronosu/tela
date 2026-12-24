@@ -6,7 +6,7 @@ The gallery of package [`kit`](../../kit): it opens on an Introduction, and has 
 |---|---|
 | ![the Introduction](../../docs/images/kit.png) | ![the Button page in the Rounded style, dark](../../docs/images/kit-dark.png) |
 
-It also runs in a browser, at <https://telaui.dev/kit/> (`tela build -web ./examples/kit`; the site's `scripts/build-kit.sh` builds it).
+It also runs in a browser, at <https://telaui.dev/examples/kit/> (`tela build -web ./examples/kit`; the site's `scripts/build-apps.sh` builds it).
 
 ## The window
 

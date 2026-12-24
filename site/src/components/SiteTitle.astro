@@ -9,7 +9,12 @@
 import mark32 from '../assets/brand/tela-mark-header-32.svg?url&no-inline';
 import mark40 from '../assets/brand/tela-mark-header-40.svg?url&no-inline';
 const { siteTitle, siteTitleHref } = Astro.locals.starlightRoute;
-const inDocs = Astro.url.pathname.startsWith('/docs/');
+const here = Astro.url.pathname;
+const links = [
+	{ href: '/docs/', label: 'Docs', current: here.startsWith('/docs/') },
+	{ href: '/examples/kit/', label: 'Kit', current: here === '/examples/kit/' },
+	{ href: '/examples/', label: 'Examples', current: here.startsWith('/examples/') && here !== '/examples/kit/' },
+];
 ---
 
 <a href={siteTitleHref} class="site-title sl-flex">
@@ -20,8 +25,7 @@ const inDocs = Astro.url.pathname.startsWith('/docs/');
 	<span translate="no">{siteTitle}</span>
 </a>
 <nav class="site-links sl-flex print:hidden" aria-label="Site">
-	<a href="/docs/" aria-current={inDocs ? 'true' : undefined}>Docs</a>
-	<a href="/kit/">Kit</a>
+	{links.map((l) => <a href={l.href} aria-current={l.current ? 'true' : undefined}>{l.label}</a>)}
 </nav>
 
 <style>
@@ -64,6 +68,18 @@ const inDocs = Astro.url.pathname.startsWith('/docs/');
 		.site-links a:hover,
 		.site-links a[aria-current] {
 			color: var(--sl-color-white);
+		}
+		/* A phone has no room for the name beside the links: the mark is it. */
+		@media (max-width: 27rem) {
+			.site-title span {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				clip-path: inset(50%);
+			}
+			.site-links {
+				margin-inline-start: 0.25rem;
+			}
 		}
 		@media (min-width: 50rem) {
 			.site-links {

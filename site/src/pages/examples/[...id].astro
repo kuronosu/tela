@@ -1,0 +1,309 @@
+---
+// /examples/, all the apps of examples/ as cards, and /examples/<id>/, each app
+// in a frame with the site around it: the header, and the other examples in
+// Starlight's sidebar (its menu on a phone). What a frame shows is built by
+// scripts/build-apps.sh; its own address (/kit/, /apps/<id>/) has it alone.
+import fs from 'node:fs';
+import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
+import { Image } from 'astro:assets';
+import { examples, groups, type Example } from '../../data/examples';
+import whiteboard from '../../../../examples/whiteboard/testdata/board.png';
+
+export function getStaticPaths() {
+	return [{ params: { id: undefined }, props: {} }, ...examples.map((example) => ({ params: { id: example.id }, props: { example } }))];
+}
+const { example } = Astro.props as { example?: Example };
+
+for (const dir of fs.readdirSync('../examples', { withFileTypes: true })) {
+	if (dir.isDirectory() && !examples.some((e) => e.id === dir.name)) {
+		throw new Error(`examples/${dir.name} is not in site/src/data/examples.ts`);
+	}
+}
+
+const images = import.meta.glob<ImageMetadata>('../../../../docs/images/*.png', { import: 'default', eager: true });
+const picture = (id: string) => (id === 'whiteboard' ? whiteboard : images[`../../../../docs/images/${id}.png`]);
+
+const at = example ? examples.indexOf(example) : 0;
+const before = examples[(at + examples.length - 1) % examples.length];
+const after = examples[(at + 1) % examples.length];
+const source = (id: string) => `https://github.com/kuronosu/tela/tree/main/examples/${id}`;
+const sidebar = [
+	{ label: 'All examples', link: '/examples/' },
+	...groups.map((g) => ({ label: g.label, items: g.items.map((e) => ({ label: e.name, link: `/examples/${e.id}/` })) })),
+];
+---
+
+<StarlightPage
+	frontmatter={{
+		title: example ? `${example.name} example` : 'Examples',
+		description: example ? example.blurb : 'Apps made with Tela, most of them running in your browser.',
+		tableOfContents: false,
+		hero: {},
+	}}
+	sidebar={sidebar}
+>
+	{
+		example ? (
+			<div class="ex not-content">
+				<div class="ex-bar">
+					<div class="ex-what">
+						<h1 id="_top">{example.name}</h1>
+						<p>{example.blurb}</p>
+					</div>
+					<nav class="ex-links" aria-label="This example">
+						{example.docs && <a href={example.docs.href}>Docs: {example.docs.label}</a>}
+						<a href={source(example.id)}>Source</a>
+						{example.app && <a href={example.app} data-alone>Full page</a>}
+					</nav>
+					<nav class="ex-step" aria-label="Other examples">
+						<a href={`/examples/${before.id}/`} aria-label={`Previous: ${before.name}`} title={before.name}>&larr;</a>
+						<a href={`/examples/${after.id}/`} aria-label={`Next: ${after.name}`} title={after.name}>&rarr;</a>
+					</nav>
+				</div>
+				{example.app ? (
+					<iframe src={example.app} title={example.name} allow="fullscreen; clipboard-read; clipboard-write; autoplay" data-app={example.app} />
+				) : (
+					<div class="ex-still">
+						<p>{example.why} On your computer, with a clone of the repository:</p>
+						<pre>{example.run.join('\n')}</pre>
+						<Image src={picture(example.id)} alt={`The ${example.name} example.`} widths={[640, 1280, 1600]} sizes="(min-width: 72rem) 60rem, 92vw" loading="eager" />
+					</div>
+				)}
+			</div>
+		) : (
+			<div class="ex-all not-content">
+				<h1 id="_top">Examples</h1>
+				<p class="ex-lede">
+					The apps in <a href="https://github.com/kuronosu/tela/tree/main/examples"><code>examples/</code></a>. The same Go code opens a window on
+					your computer and runs here, in your browser.
+				</p>
+				{groups.map((g) => (
+					<section>
+						<h2>{g.label}</h2>
+						<ul>
+							{g.items.map((e) => (
+								<li>
+									<a href={`/examples/${e.id}/`}>
+										<Image src={picture(e.id)} alt="" widths={[400, 800]} sizes="(min-width: 50rem) 22rem, 92vw" loading="lazy" />
+										<b>{e.name}</b>
+										<span>{e.blurb}</span>
+									</a>
+								</li>
+							))}
+						</ul>
+					</section>
+				))}
+			</div>
+		)
+	}
+</StarlightPage>
+
+<script>
+	// The page inside an app (the sections of the kit) is in the address as ?at=,
+	// so a link to it can be shared and a reload comes back to it. The app's own
+	// navigations are in the browser's history already.
+	const frame = document.querySelector<HTMLIFrameElement>('iframe[data-app]');
+	if (frame) {
+		const root = frame.dataset.app!;
+		const alone = document.querySelector<HTMLAnchorElement>('[data-alone]');
+		const asked = new URLSearchParams(location.search).get('at');
+		if (asked && /^[a-z-]+$/.test(asked)) frame.contentWindow!.location.replace(`${root}${asked}/`);
+		const follow = () => {
+			const path = frame.contentWindow!.location.pathname;
+			if (!path.startsWith(root)) return;
+			const at = path.slice(root.length).replace(/\/$/, '');
+			history.replaceState(history.state, '', at ? `?at=${at}` : location.pathname);
+			if (alone) alone.href = path;
+		};
+		const watch = () => {
+			const inner = frame.contentWindow!;
+			for (const name of ['pushState', 'replaceState'] as const) {
+				const own = inner.history[name];
+				inner.history[name] = function (...args) {
+					own.apply(this, args);
+					follow();
+				};
+			}
+			inner.addEventListener('popstate', follow);
+			follow();
+		};
+		frame.addEventListener('load', watch);
+		const now = frame.contentWindow!;
+		if (now.document.readyState === 'complete' && now.location.pathname.startsWith(root)) watch();
+	}
+</script>
+
+<style is:global>
+	/* An app fills what the header and the sidebar leave. */
+	main:has(.ex) {
+		--sl-content-width: none;
+		--sl-content-pad-x: 0px;
+		--sl-main-pad: 0;
+	}
+	main:has(.ex-all) {
+		--sl-content-width: 72rem;
+	}
+	body:has(.ex) footer {
+		display: none;
+	}
+	.ex {
+		display: flex;
+		flex-direction: column;
+		height: calc(100dvh - var(--sl-nav-height));
+		margin-block: -1.5rem; /* the hero panel's padding */
+	}
+	.ex :is(h1, p, pre),
+	.ex-all :is(h1, h2, p, ul) {
+		margin: 0;
+		padding: 0;
+	}
+	.ex-bar {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem 1.25rem;
+		padding: 0.5rem 1rem;
+		border-bottom: 1px solid var(--sl-color-hairline-shade);
+		font-size: var(--sl-text-sm);
+	}
+	.ex-what {
+		display: flex;
+		align-items: baseline;
+		gap: 0.75rem;
+		flex: 1;
+		min-width: 0;
+	}
+	.ex-what h1 {
+		font-size: var(--sl-text-base);
+		font-weight: 600;
+		white-space: nowrap;
+	}
+	.ex-what p {
+		overflow: hidden;
+		color: var(--sl-color-gray-3);
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.ex-links,
+	.ex-step {
+		display: flex;
+		gap: 1rem;
+		white-space: nowrap;
+	}
+	.ex-step {
+		gap: 0.25rem;
+	}
+	.ex-bar a {
+		color: var(--sl-color-gray-2);
+		text-decoration: none;
+	}
+	.ex-bar a:hover {
+		color: var(--sl-color-white);
+	}
+	.ex-step a {
+		display: grid;
+		place-items: center;
+		width: 2rem;
+		height: 2rem;
+		border: 1px solid var(--sl-color-hairline-shade);
+		border-radius: 0.375rem;
+	}
+	.ex iframe {
+		flex: 1;
+		width: 100%;
+		min-height: 0;
+		border: 0;
+		color-scheme: dark; /* what the app takes for the scheme of the system */
+	}
+	:root[data-theme='light'] .ex iframe {
+		color-scheme: light;
+	}
+	.ex-still {
+		flex: 1;
+		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 1rem;
+		padding: 2rem 1rem;
+		color: var(--sl-color-gray-2);
+		text-align: center;
+	}
+	.ex-still pre {
+		flex: none;
+		max-width: 100%;
+		padding: 0.75rem 1rem;
+		overflow-x: auto;
+		border: 1px solid var(--sl-color-hairline-shade);
+		border-radius: 0.5rem;
+		background: var(--sl-color-gray-6);
+		font-size: var(--sl-text-sm);
+		text-align: start;
+	}
+	.ex-still img {
+		flex: none;
+		width: min(100%, 60rem);
+		height: auto;
+		border: 1px solid var(--sl-color-hairline-shade);
+		border-radius: 0.75rem;
+	}
+	@media (max-width: 64rem) {
+		.ex-what p {
+			display: none;
+		}
+	}
+	@media (max-width: 30rem) {
+		.ex-links a:first-child:not(:only-child) {
+			display: none;
+		}
+	}
+
+	.ex-all {
+		display: grid;
+		gap: 1rem;
+	}
+	.ex-all h1 {
+		font-size: var(--sl-text-h1);
+	}
+	.ex-all h2 {
+		margin-block: 1.5rem 1rem;
+		font-size: var(--sl-text-h4);
+	}
+	.ex-lede {
+		max-width: 44rem;
+		color: var(--sl-color-gray-3);
+	}
+	.ex-lede a {
+		color: var(--sl-color-white);
+	}
+	.ex-all ul {
+		display: grid;
+		grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+		gap: 1.5rem;
+		list-style: none;
+	}
+	.ex-all li a {
+		display: grid;
+		gap: 0.25rem;
+		color: var(--sl-color-gray-3);
+		font-size: var(--sl-text-sm);
+		text-decoration: none;
+	}
+	.ex-all li img {
+		width: 100%;
+		height: auto;
+		aspect-ratio: 16 / 10;
+		margin-bottom: 0.5rem;
+		border: 1px solid var(--sl-color-hairline-shade);
+		border-radius: 0.75rem;
+		object-fit: cover;
+		object-position: top;
+	}
+	.ex-all li a:hover img {
+		border-color: var(--sl-color-gray-4);
+	}
+	.ex-all li b {
+		color: var(--sl-color-white);
+		font-size: var(--sl-text-base);
+		font-weight: 600;
+	}
+</style>

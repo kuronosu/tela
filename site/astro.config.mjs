@@ -3,7 +3,7 @@ import { satteri } from '@astrojs/markdown-satteri';
 import starlight from '@astrojs/starlight';
 import starlightLinksValidator from 'starlight-links-validator';
 import { syncWiki, wikiWatcher } from './scripts/sync-wiki.mjs';
-import { kitGallery } from './scripts/kit-gallery.mjs';
+import { exampleApps } from './scripts/apps.mjs';
 
 // Sync docs/wiki into src/content/docs/docs before Astro reads the content.
 const sidebar = syncWiki();
@@ -21,13 +21,13 @@ export default defineConfig({
 				// The landing page imports files from outside site/: the screenshots
 				// of ../docs/images and the source of ../examples/counter (?raw). Paths
 				// are relative to site/, which stays allowed through '.'.
-				allow: ['.', '../docs/images', '../examples/counter'],
+				allow: ['.', '../docs/images', '../examples/counter', '../examples/whiteboard/testdata'],
 			},
 		},
 	},
 	integrations: [
 		wikiWatcher(),
-		kitGallery(),
+		exampleApps(),
 		starlight({
 			title: 'Tela',
 			// The header shows the large mark (one file for light and dark), redrawn

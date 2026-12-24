@@ -15,7 +15,7 @@ import "github.com/kuronosu/tela/kit"
 
 ![The kit gallery: the Introduction](https://raw.githubusercontent.com/kuronosu/tela/main/docs/images/kit.png)
 
-The whole kit is on show [in your browser](https://telaui.dev/kit/): it is
+The whole kit is on show [in your browser](https://telaui.dev/examples/kit/): it is
 [`examples/kit`](https://github.com/kuronosu/tela/tree/main/examples/kit), a
 gallery that opens on an Introduction and has a page per component, light and dark, in
 the default style and in a second one made of a few edits (see

@@ -102,11 +102,11 @@ jobs:
             echo "TELA_DOCS_DIR=$RUNNER_TEMP/docs-src/docs" >> "$GITHUB_ENV"
           fi
           echo "TELA_VERSION=$tag" >> "$GITHUB_ENV"
-      # examples/kit in the browser, at /kit/.
+      # The examples that run in the browser, at /kit/ and /apps/.
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - run: site/scripts/build-kit.sh
+      - run: site/scripts/build-apps.sh
       - uses: withastro/action@v6
         with:
           path: site
