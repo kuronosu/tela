@@ -3,12 +3,8 @@
   "languageLabel": "اللغة",
   "kit": {
     "pickDate": "اختر تاريخًا",
-    "pickDateRange": "اختر نطاق تواريخ",
     "previous": "السابق",
-    "next": "التالي",
-    "close": "إغلاق",
-    "cancel": "إلغاء",
-    "continue": "متابعة"
+    "next": "التالي"
   },
   "greeting": "مرحبا يا {name}!",
   "step": "الخطوة {step} من {total}",
@@ -37,7 +33,45 @@
     "answer": "اخترت «{answer}»."
   },
   "tela": {
+    "video": {
+      "title": "فيديو",
+      "play": "تشغيل",
+      "pause": "إيقاف مؤقت",
+      "replay": "إعادة التشغيل",
+      "mute": "كتم الصوت",
+      "unmute": "إلغاء كتم الصوت",
+      "volume": "مستوى الصوت",
+      "seek": "الموضع",
+      "fullscreen": "ملء الشاشة",
+      "exitFullscreen": "الخروج من ملء الشاشة",
+      "buffering": "جارٍ التحميل",
+      "error": "لا يمكن تشغيل هذا الفيديو",
+      "retry": "حاول مرة أخرى",
+      "position": "{elapsed} من {total}",
+      "hour": "ساعة واحدة",
+      "minute": "دقيقة واحدة",
+      "second": "ثانية واحدة",
+      "hours": "{n, plural, zero {# ساعة} two {ساعتان} few {# ساعات} many {# ساعة} other {# ساعة}}",
+      "minutes": "{n, plural, zero {# دقيقة} two {دقيقتان} few {# دقائق} many {# دقيقة} other {# دقيقة}}",
+      "seconds": "{n, plural, zero {# ثانية} two {ثانيتان} few {# ثوان} many {# ثانية} other {# ثانية}}"
+    },
+    "combobox": {
+      "showSuggestions": "إظهار الاقتراحات"
+    },
+    "alertdialog": {
+      "cancel": "إلغاء",
+      "continue": "متابعة"
+    },
+    "dialog": {
+      "close": "إغلاق"
+    },
+    "calendar": {
+      "previous": "السابق",
+      "next": "التالي"
+    },
     "datepicker": {
+      "placeholder": "اختر تاريخًا",
+      "rangePlaceholder": "اختر نطاق تواريخ",
       "choose": "اختر التاريخ"
     },
     "color": {
@@ -1285,10 +1319,6 @@
     "video.aPlayerNote": "الصورة، وشريط تحكم يختفي أثناء التشغيل ما لم يتحرك أحد، وشريط تمرير الوقت، والزمن، ومستوى الصوت، وملء الشاشة. يتبع شريط الوقت والزمنُ المشغّلَ دون بناء مكوّن في كل خطوة؛ ويعرض سحب المقبض الوقت المسحوب ويقفز عند الإفلات.",
     "video.aVideoThatDoesNotPlayDemo": "فيديو لا يعمل",
     "video.aVideoThatDoesNotPlayNote": "السبب وزر لإعادة المحاولة.",
-    "video.buffering": "جارٍ التحميل",
-    "video.error": "لا يمكن تشغيل هذا الفيديو",
-    "video.exitFullscreen": "الخروج من ملء الشاشة",
-    "video.fullscreen": "ملء الشاشة",
     "video.keyEnds": "البداية والنهاية",
     "video.keyFullscreen": "ملء الشاشة",
     "video.keyMute": "كتم الصوت",
@@ -1304,18 +1334,9 @@
     "video.keysPlay": "المسافة، K",
     "video.keysSeek": "السهم الأيسر، السهم الأيمن",
     "video.keysVolume": "السهم الأعلى، السهم الأسفل",
-    "video.mute": "كتم الصوت",
     "video.pageSummary": "مشغّل فيديو: صورة ⁦video.Player⁩ مع شريط تمرير الوقت والزمن ومستوى الصوت وملء الشاشة ومفاتيح مشغّلات الويب.",
     "video.pageTitle": "فيديو",
-    "video.pause": "إيقاف مؤقت",
-    "video.play": "تشغيل",
-    "video.position": "{elapsed} من {total}",
-    "video.replay": "إعادة التشغيل",
-    "video.retry": "حاول مرة أخرى",
-    "video.seek": "الموضع",
     "video.title": "تدرجات متحركة",
-    "video.titleMissing": "ملف مفقود",
-    "video.unmute": "إلغاء كتم الصوت",
-    "video.volume": "مستوى الصوت"
+    "video.titleMissing": "ملف مفقود"
   }
 }

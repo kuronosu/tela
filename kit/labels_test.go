@@ -2,11 +2,14 @@ package kit_test
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"testing/fstest"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/aria"
+	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
 	"github.com/kuronosu/tela/telatest"
@@ -73,4 +76,47 @@ func TestDatePickerLabelsFromTheCatalogs(t *testing.T) {
 	expectAll(t, app, `dialog "«Choose date»"`)
 	app = pseudo(t, kit.DateRangePicker{DefaultOpen: true})
 	expectAll(t, app, `dialog "«Choose date»"`)
+}
+
+func TestCalendarDialogAndPickerLabelsFromTheCatalogs(t *testing.T) {
+	t.Parallel()
+	app := pseudo(t, kit.DatePicker{})
+	expectAll(t, app, "«Pick a date»")
+	app = pseudo(t, kit.DateRangePicker{})
+	expectAll(t, app, "«Pick a date range»")
+	app = pseudo(t, kit.Calendar{})
+	expectAll(t, app, `button "«Previous»"`, `button "«Next»"`)
+	app = pseudo(t, kit.Dialog{DefaultOpen: true, AriaLabel: "d"})
+	expectAll(t, app, `button "«Close»"`)
+	app = pseudo(t, kit.AlertDialog{DefaultOpen: true})
+	expectAll(t, app, `button "«Cancel»"`, `button "«Continue»"`)
+}
+
+func TestVideoLabelsFromTheCatalogs(t *testing.T) {
+	t.Parallel()
+	var f *fakePlayer
+	app := pseudo(t, fakeClip{on: func(p *fakePlayer) { f = p }})
+	expectAll(t, app, `group "«Video»"`, "«Play»", "«Mute»", "«Volume»", "«Seek»", "«Enter fullscreen»")
+	app.Expect(telatest.ByRole("slider", "«Seek»"),
+		telatest.HasValue("««0 seconds» of «10 seconds»»"))
+	f.CurrentTime.Set(1)
+	app.Expect(telatest.ByRole("slider", "«Seek»"),
+		telatest.HasValue("««1 second» of «10 seconds»»"))
+	f.Err.Set(errors.New("no codec"))
+	expectAll(t, app, "«This video does not play»: no codec", "«Try again»")
+}
+
+// comboToggle is aria.UseCombobox with its toggle button, which kit has no
+// component for.
+type comboToggle struct{}
+
+func (comboToggle) Build() tela.Node {
+	cb := aria.UseCombobox(aria.ComboboxOptions[string]{Items: []string{"a"}, AriaLabel: "Search"})
+	return h.Div(h.Input(cb.InputProps), h.Button(cb.ButtonProps))
+}
+
+func TestComboboxButtonLabelFromTheCatalogs(t *testing.T) {
+	t.Parallel()
+	app := pseudo(t, comboToggle{})
+	expectAll(t, app, `button "«Show suggestions»"`)
 }

@@ -2,9 +2,11 @@ package tela
 
 import "github.com/kuronosu/tela/internal/core"
 
-// Built-in labels (ADR-251). Tela shows a few texts of its own: the
-// fallback title bar's button names, the buttons and default titles of
-// message boxes, kit's toast viewport and close button, the standard items
+// Built-in labels (ADR-251, ADR-368). Tela shows texts of its own: the
+// title bar's button names, the buttons and default titles of
+// message boxes, what aria's and kit's components say by themselves (the
+// toast viewport, the color picker and its value texts, the date pickers,
+// dialogs, the video player and the rest), the standard items
 // of menus and the macOS menu bar, the macOS save panel's "Format:". Each
 // has a fixed ID and an English text, and one hook translates them all:
 // package i18n installs a [LabelSource] that looks the ID up in the app's

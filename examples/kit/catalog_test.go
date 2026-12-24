@@ -169,12 +169,12 @@ func TestBuiltinTextsAreTranslated(t *testing.T) {
 	t.Parallel()
 	// The ones that Spanish spells as English does.
 	same := map[string]bool{"tela.menu.zoom": true, "tela.messagebox.error": true, "tela.messagebox.no": true,
-		"tela.color.valuePair": true}
+		"tela.color.valuePair": true, "tela.video.title": true}
 	for _, tag := range []string{"es", "ar"} {
 		f := i18n.For(tag)
 		for id, en := range tela.Labels() {
-			got := f.Label(id, "name", "Notes")
-			if got == strings.ReplaceAll(en, "{name}", "Notes") && !same[id] {
+			got := f.Label(id, "name", "Notes", "n", 2)
+			if got == strings.NewReplacer("{name}", "Notes", "{n}", "2").Replace(en) && !same[id] {
 				t.Errorf("%s: the label %q is still the English %q: add it to the catalog's \"tela\" messages", tag, id, en)
 			}
 		}

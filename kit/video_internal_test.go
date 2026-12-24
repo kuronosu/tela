@@ -1,17 +1,21 @@
 package kit
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/kuronosu/tela/i18n"
+)
 
 func TestVideoSpokenTime(t *testing.T) {
 	for _, c := range []struct {
 		s    float64
 		want string
 	}{{0, "0 seconds"}, {1, "1 second"}, {65, "1 minute 5 seconds"}, {180, "3 minutes"}, {3723, "1 hour 2 minutes 3 seconds"}, {-4, "0 seconds"}} {
-		if got := spokenTime(c.s); got != c.want {
+		if got := spokenTime(i18n.For("en"), c.s); got != c.want {
 			t.Errorf("spokenTime(%g) = %q, want %q", c.s, got, c.want)
 		}
 	}
-	l := VideoLabels{}.orDefault()
+	l := VideoLabels{}.orDefault(i18n.For("en"))
 	if got := l.Position(65, 180); got != "1 minute 5 seconds of 3 minutes" {
 		t.Errorf("Position = %q", got)
 	}

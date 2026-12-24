@@ -9,13 +9,13 @@ package kit
 import (
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 )
 
@@ -112,8 +112,9 @@ func init() {
 	}
 }
 
-// VideoLabels are the texts of [Video], in English by default. An empty
-// field keeps its English text: set them to translate the player.
+// VideoLabels are the texts of [Video]. An empty field is the built-in label
+// of the component's locale ("tela.video.play" and the others of
+// [tela.Labels]): English unless the app's i18n catalogs translate them.
 type VideoLabels struct {
 	Play, Pause, Replay string
 	Mute, Unmute        string
@@ -128,37 +129,40 @@ type VideoLabels struct {
 	// names the button that tries again.
 	Error, Retry string
 	// Position is how the seek bar says where it is, as its
-	// aria-valuetext; the default is "1 minute 5 seconds of 3 minutes".
+	// aria-valuetext; the default is "1 minute 5 seconds of 3 minutes", from
+	// the labels "tela.video.position", ".hour", ".hours", ".minute",
+	// ".minutes", ".second" and ".seconds" (their {n} is a number, so a
+	// catalog message may choose a plural form with it).
 	// total is 0 when the length is not known (a stream, or a video that is
 	// not loaded yet).
 	Position func(elapsed, total float64) string
 }
 
-// orDefault fills what is empty with the English text.
-func (l VideoLabels) orDefault() VideoLabels {
-	d := func(s *string, def string) {
+// orDefault fills what is empty with the built-in labels of f's locale.
+func (l VideoLabels) orDefault(f i18n.Formatter) VideoLabels {
+	d := func(s *string, id string) {
 		if *s == "" {
-			*s = def
+			*s = f.Label(id)
 		}
 	}
-	d(&l.Play, "Play")
-	d(&l.Pause, "Pause")
-	d(&l.Replay, "Replay")
-	d(&l.Mute, "Mute")
-	d(&l.Unmute, "Unmute")
-	d(&l.Volume, "Volume")
-	d(&l.Seek, "Seek")
-	d(&l.Fullscreen, "Enter fullscreen")
-	d(&l.ExitFullscreen, "Exit fullscreen")
-	d(&l.Buffering, "Buffering")
-	d(&l.Error, "This video does not play")
-	d(&l.Retry, "Try again")
+	d(&l.Play, "tela.video.play")
+	d(&l.Pause, "tela.video.pause")
+	d(&l.Replay, "tela.video.replay")
+	d(&l.Mute, "tela.video.mute")
+	d(&l.Unmute, "tela.video.unmute")
+	d(&l.Volume, "tela.video.volume")
+	d(&l.Seek, "tela.video.seek")
+	d(&l.Fullscreen, "tela.video.fullscreen")
+	d(&l.ExitFullscreen, "tela.video.exitFullscreen")
+	d(&l.Buffering, "tela.video.buffering")
+	d(&l.Error, "tela.video.error")
+	d(&l.Retry, "tela.video.retry")
 	if l.Position == nil {
 		l.Position = func(elapsed, total float64) string {
 			if total <= 0 || math.IsInf(total, 0) {
-				return spokenTime(elapsed)
+				return spokenTime(f, elapsed)
 			}
-			return spokenTime(elapsed) + " of " + spokenTime(total)
+			return f.Label("tela.video.position", "elapsed", spokenTime(f, elapsed), "total", spokenTime(f, total))
 		}
 	}
 	return l
@@ -334,11 +338,12 @@ type videoPlayer struct{ v Video }
 func (vp videoPlayer) Build() tela.Node {
 	v := vp.v
 	s := &UseStyle().Video
-	lb, ic := v.Labels.orDefault(), v.Icons
+	f := i18n.UseFormatter() // the labels follow the locale (ADR-251)
+	lb, ic := v.Labels.orDefault(f), v.Icons
 	p := &videoCtl{v.Player, v.Player.State()}
 	title := v.Title
 	if title == "" {
-		title = "Video"
+		title = f.Label("tela.video.title")
 	}
 	win := tela.UseWindow()
 	onScreen := win.State().Fullscreen
@@ -845,28 +850,29 @@ func clockString(sec float64, hours bool) string {
 	return fmt.Sprintf("%d:%02d", n/60, n%60)
 }
 
-// spokenTime says seconds as people do: "1 minute 5 seconds".
-func spokenTime(sec float64) string {
+// spokenTime says seconds as people do, in f's locale: "1 minute 5 seconds".
+func spokenTime(f i18n.Formatter, sec float64) string {
 	if math.IsNaN(sec) || sec < 0 {
 		sec = 0
 	}
 	n := int(sec)
 	var parts []string
-	unit := func(v int, one string) {
-		if v == 0 {
-			return
-		}
-		w := strconv.Itoa(v) + " " + one
+	unit := func(v int, id string) {
 		if v != 1 {
-			w += "s"
+			id += "s"
 		}
-		parts = append(parts, w)
+		parts = append(parts, f.Label(id, "n", v))
 	}
-	unit(n/3600, "hour")
-	unit(n/60%60, "minute")
-	unit(n%60, "second")
+	for _, u := range []struct {
+		v  int
+		id string
+	}{{n / 3600, "tela.video.hour"}, {n / 60 % 60, "tela.video.minute"}, {n % 60, "tela.video.second"}} {
+		if u.v != 0 {
+			unit(u.v, u.id)
+		}
+	}
 	if len(parts) == 0 {
-		return "0 seconds"
+		unit(0, "tela.video.second")
 	}
 	return strings.Join(parts, " ")
 }

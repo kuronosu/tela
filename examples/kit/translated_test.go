@@ -11,6 +11,7 @@ import (
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/kit"
+	"github.com/kuronosu/tela/telatest"
 )
 
 // Words that a page may show in Spanish or in Arabic exactly as in English,
@@ -48,8 +49,9 @@ var (
 )
 
 // codeStarts begin a text that is Go: the Introduction's program, the
-// snippets and the calls of the Internationalization page's rows.
-var codeStarts = []string{"var theme = kit.Theme()", "kit.TitleBar{", "Div(Class(", "t(", "f.", `plural \"`, `selectordinal \"`}
+// snippets and the calls of the Internationalization page's rows. So does the
+// address that the share dialog copies.
+var codeStarts = []string{"https://", "var theme = kit.Theme()", "kit.TitleBar{", "Div(Class(", "t(", "f.", `plural \"`, `selectordinal \"`}
 
 func words(groups map[string]string) map[string]bool {
 	set := map[string]bool{}
@@ -167,6 +169,58 @@ func TestEveryPageIsTranslated(t *testing.T) {
 					}
 				}
 			}
+		})
+	}
+}
+
+// TestOpenOverlaysAreTranslated opens what the pages' snapshots above do not
+// show, a popover or a dialog, and compares its names the same way: the texts
+// that kit says by itself there (tela.Labels) follow the language.
+func TestOpenOverlaysAreTranslated(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		page string
+		open func(tr trFunc) telatest.Locator
+	}{
+		{"ColorInput", func(trFunc) telatest.Locator { return telatest.ByRole("button", "#6366f1") }},
+		{"DatePicker", func(tr trFunc) telatest.Locator { return telatest.ByRole("button", tr("picker.date", "Date")) }},
+		{"Dialog", func(tr trFunc) telatest.Locator { return telatest.ByRole("button", tr("dialog.share", "Share")) }},
+		{"AlertDialog", func(tr trFunc) telatest.Locator {
+			return telatest.ByRole("button", tr("alertDialog.publish", "Publish"))
+		}},
+	} {
+		t.Run(c.page, func(t *testing.T) {
+			texts := func(tag string) map[string]int {
+				a := mount(t, Stage{Page: c.page, Locale: tag})
+				a.Click(c.open(trFor(i18n.For(tag))))
+				return ariaTexts(t, a.AriaSnapshot())
+			}
+			english := texts("en")
+			for tag, kept := range map[string]map[string]bool{"es": keptInSpanish, "ar": keptInArabic} {
+				other := texts(tag)
+				for text := range english {
+					if other[text] > 0 && untranslated(text, kept) {
+						t.Errorf("%s: %q is the same as in English", tag, text)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestColorValueTextsAreTranslated: what a screen reader is told of the color
+// picker's thumbs, which an aria snapshot does not hold.
+func TestColorValueTextsAreTranslated(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ tag, area, areaValue, hue, hueValue string }{
+		{"es", "Área de color", "Saturación 59%, Brillo 95%", "Tono", "Tono 239°"},
+		{"ar", "منطقة اللون", "التشبع 59%، السطوع 95%", "تدرج اللون", "تدرج اللون 239°"},
+	} {
+		t.Run(c.tag, func(t *testing.T) {
+			a := mount(t, Stage{Page: "ColorInput", Locale: c.tag})
+			a.Click(telatest.ByRole("button", "#6366f1"))
+			a.Expect(telatest.ByRole("slider", c.area), telatest.HasValue(c.areaValue))
+			a.Expect(telatest.ByRole("slider", c.hue), telatest.HasValue(c.hueValue))
 		})
 	}
 }

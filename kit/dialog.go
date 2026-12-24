@@ -10,9 +10,11 @@
 package kit
 
 import (
+	"cmp"
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 )
 
 // DialogStyle is the recipe of [Dialog] (shadcn/ui's DialogOverlay,
@@ -114,7 +116,8 @@ type Dialog struct {
 	// CloseLabel are for the button when it is drawn.
 	HideClose bool
 	// CloseIcon replaces the X of the close button; CloseLabel is its
-	// accessible name ("Close").
+	// accessible name, empty being the built-in label "tela.dialog.close"
+	// ("Close") of [tela.Labels] in the component's locale.
 	CloseIcon  tela.Icon
 	CloseLabel string
 	// AriaLabel names a dialog that has no Title.
@@ -178,10 +181,11 @@ func (d Dialog) Build() tela.Node {
 	})
 	dlg := aria.UseDialog(aria.DialogOptions{Modal: true, AriaLabel: d.AriaLabel, Ref: trig.OverlayRef})
 	desc := tela.UseElementRef()
+	f := i18n.UseFormatter() // the close button follows the locale (ADR-251)
 
 	panel := dialogPanel{
 		style: s, title: d.Title, description: d.Description, children: d.Children, footer: d.Footer,
-		showClose: !d.HideClose, closeIcon: d.CloseIcon, closeLabel: d.CloseLabel, onClose: trig.Close,
+		showClose: !d.HideClose, closeIcon: d.CloseIcon, closeLabel: cmp.Or(d.CloseLabel, f.Label("tela.dialog.close")), onClose: trig.Close,
 		class: d.Class, headerClass: d.HeaderClass, titleClass: d.TitleClass, descriptionClass: d.DescriptionClass,
 		footerClass: d.FooterClass, closeClass: d.CloseClass,
 		titleProps: dlg.TitleProps, descriptionRef: desc,
@@ -248,7 +252,7 @@ func (p dialogPanel) root(props ...tela.Child) tela.Node {
 		}
 		label := p.closeLabel
 		if label == "" {
-			label = "Close"
+			label = tela.Label("tela.dialog.close")
 		}
 		close := p.onClose
 		kids = append(kids, h.Button(cls(s.Close, p.closeClass), h.Type("button"), h.AriaLabel(label),

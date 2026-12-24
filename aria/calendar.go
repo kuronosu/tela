@@ -1029,12 +1029,12 @@ func (r CalendarResult) navProps(dir int) tela.Prop {
 	c := r.c
 	label, disabled := c.s.prevLabel, c.prevDisabled()
 	if label == "" {
-		label = "Previous"
+		label = c.f.Label("tela.calendar.previous")
 	}
 	if dir > 0 {
 		label, disabled = c.s.nextLabel, c.nextDisabled()
 		if label == "" {
-			label = "Next"
+			label = c.f.Label("tela.calendar.next")
 		}
 	}
 	return core.MergeProps(h.AriaLabel(strings.TrimSpace(label)), h.Disabled(disabled),

@@ -1,9 +1,6 @@
 package main
 
 import (
-	"fmt"
-	"math"
-
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/kit"
@@ -23,41 +20,15 @@ import (
 // Every player starts paused: the gallery makes no sound by itself, and an
 // idle page runs nothing.
 
-// GalleryVideo is a kit.Video over a player of one of the page's files, with
-// the labels of the window's language.
+// GalleryVideo is a kit.Video over a player of one of the page's files.
 type GalleryVideo struct {
 	Src, Title, Class string
 	Loop              bool
 }
 
 func (g GalleryVideo) Build() tela.Node {
-	tr := useTr()
 	p := video.UsePlayer(video.FS(assets, g.Src), video.InitialVolume(0.5), video.Loop(g.Loop))
-	return kit.Video{
-		Player: p, Title: g.Title, Class: g.Class,
-		Labels: kit.VideoLabels{
-			Play: tr("video.play", "Play"), Pause: tr("video.pause", "Pause"), Replay: tr("video.replay", "Replay"),
-			Mute: tr("video.mute", "Mute"), Unmute: tr("video.unmute", "Unmute"), Volume: tr("video.volume", "Volume"),
-			Seek: tr("video.seek", "Seek"), Fullscreen: tr("video.fullscreen", "Enter fullscreen"),
-			ExitFullscreen: tr("video.exitFullscreen", "Exit fullscreen"), Buffering: tr("video.buffering", "Buffering"),
-			Error: tr("video.error", "This video does not play"), Retry: tr("video.retry", "Try again"),
-			Position: func(elapsed, total float64) string {
-				if total <= 0 { // the length is not known: a stream
-					return gallerySeconds(elapsed)
-				}
-				return tr("video.position", "{elapsed} of {total}", "elapsed", gallerySeconds(elapsed), "total", gallerySeconds(total))
-			},
-		},
-	}
-}
-
-// gallerySeconds is seconds as m:ss; a time that is not a number, not finite
-// or negative is 0:00.
-func gallerySeconds(s float64) string {
-	if math.IsNaN(s) || math.IsInf(s, 0) || s < 0 {
-		s = 0
-	}
-	return fmt.Sprintf("%d:%02d", int(s)/60, int(s)%60)
+	return kit.Video{Player: p, Title: g.Title, Class: g.Class}
 }
 
 func videoPage() tela.Node {

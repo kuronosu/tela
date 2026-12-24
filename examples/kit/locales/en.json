@@ -3,12 +3,8 @@
   "languageLabel": "Language",
   "kit": {
     "pickDate": "Pick a date",
-    "pickDateRange": "Pick a date range",
     "previous": "Previous",
-    "next": "Next",
-    "close": "Close",
-    "cancel": "Cancel",
-    "continue": "Continue"
+    "next": "Next"
   },
   "greeting": "Hello, {name}!",
   "step": "Step {step} of {total}",

@@ -9,6 +9,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 )
 
 // AlertDialogStyle is the recipe of [AlertDialog] (shadcn/ui's
@@ -78,8 +79,9 @@ func init() {
 //	    OnAction:    deleteProject,
 //	}
 //
-// Cancel and Action are the labels of the two buttons ("Cancel" and
-// "Continue" when nil); a slot may be any component, such as a label with an
+// Cancel and Action are the labels of the two buttons; nil is the built-in
+// labels "tela.alertdialog.cancel" and ".continue" of [tela.Labels]
+// ("Cancel" and "Continue") in the component's locale. A slot may be any component, such as a label with an
 // icon. The buttons are [Button]s: Action is the default variant, or
 // Destructive with Destructive set, and Cancel is the outline variant;
 // ActionClass and CancelClass add classes to them. Both close the dialog;
@@ -162,6 +164,13 @@ func (a AlertDialog) Build() tela.Node {
 	dlg := aria.UseDialog(aria.DialogOptions{Role: "alertdialog", Modal: true, Ref: trig.OverlayRef})
 	desc := tela.UseElementRef()
 	size := pick("AlertDialog", "Size", s.Sizes, a.Size)
+	f := i18n.UseFormatter() // the buttons follow the locale (ADR-251)
+	if a.Cancel == nil {
+		a.Cancel = h.Text(f.Label("tela.alertdialog.cancel"))
+	}
+	if a.Action == nil {
+		a.Action = h.Text(f.Label("tela.alertdialog.continue"))
+	}
 
 	root := alertDialogRoot(s, a, size, a.Size, overlay.Props, dlg.Props, dlg.TitleProps, desc, trig.Close)
 	return h.Fragment(
@@ -200,10 +209,10 @@ func alertDialogRoot(s *AlertDialogStyle, a AlertDialog, sizeClass string, size 
 
 	cancel, action := a.Cancel, a.Action
 	if cancel == nil {
-		cancel = h.Text("Cancel")
+		cancel = h.Text(tela.Label("tela.alertdialog.cancel"))
 	}
 	if action == nil {
-		action = h.Text("Continue")
+		action = h.Text(tela.Label("tela.alertdialog.continue"))
 	}
 	actionVariant := Default
 	if a.Destructive {

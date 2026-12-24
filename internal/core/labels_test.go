@@ -180,3 +180,19 @@ func TestUseLabelsCatchesUpBeforeMount(t *testing.T) {
 		t.Errorf("built %d times, want 2 (the change caught up once)", builds)
 	}
 }
+
+// A label with placeholders that no backend reads is not asked for: its
+// message may expect a number.
+func TestLabelOverridesSkipTheComponentsPlaceholders(t *testing.T) {
+	SetLabelSource(func(id string, args ...any) (string, bool) { return id, true })
+	defer SetLabelSource(nil)
+	got := LabelOverrides()
+	if _, ok := got["tela.video.seconds"]; ok {
+		t.Error("LabelOverrides asked for tela.video.seconds, which a component fills")
+	}
+	for _, id := range []string{"tela.menu.quit", "tela.toast.close"} {
+		if got[id] != id {
+			t.Errorf("LabelOverrides lacks %q", id)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -58,6 +59,41 @@ var labelDefaults = map[string]string{
 
 	// kit's date pickers: the name of the popover and its calendar.
 	"tela.datepicker.choose": "Choose date",
+
+	// The other texts of aria and kit: the calendar's buttons, the date
+	// pickers' placeholders, the close button of a dialog, the alert dialog's
+	// buttons and the combobox's toggle.
+	"tela.calendar.previous":           "Previous",
+	"tela.calendar.next":               "Next",
+	"tela.datepicker.placeholder":      "Pick a date",
+	"tela.datepicker.rangePlaceholder": "Pick a date range",
+	"tela.dialog.close":                "Close",
+	"tela.alertdialog.cancel":          "Cancel",
+	"tela.alertdialog.continue":        "Continue",
+	"tela.combobox.showSuggestions":    "Show suggestions",
+
+	// kit.Video. A spoken time is made of hours, minutes and seconds, each
+	// with its own text for one and for any other number.
+	"tela.video.title":          "Video",
+	"tela.video.play":           "Play",
+	"tela.video.pause":          "Pause",
+	"tela.video.replay":         "Replay",
+	"tela.video.mute":           "Mute",
+	"tela.video.unmute":         "Unmute",
+	"tela.video.volume":         "Volume",
+	"tela.video.seek":           "Seek",
+	"tela.video.fullscreen":     "Enter fullscreen",
+	"tela.video.exitFullscreen": "Exit fullscreen",
+	"tela.video.buffering":      "Buffering",
+	"tela.video.error":          "This video does not play",
+	"tela.video.retry":          "Try again",
+	"tela.video.position":       "{elapsed} of {total}",
+	"tela.video.hour":           "{n} hour",
+	"tela.video.hours":          "{n} hours",
+	"tela.video.minute":         "{n} minute",
+	"tela.video.minutes":        "{n} minutes",
+	"tela.video.second":         "{n} second",
+	"tela.video.seconds":        "{n} seconds",
 
 	// Menus: the labels of role items (desktop.Role.Label) and what the
 	// macOS backend adds to the app's menu bar.
@@ -178,6 +214,12 @@ func LabelOverrides() map[string]string {
 	}
 	out := map[string]string{}
 	for id, def := range labelDefaults {
+		// A backend reads only platform.StringIDs: the other texts with
+		// placeholders are filled by the component that shows them, and
+		// their messages may expect a number ({n, plural, ...}).
+		if strings.Contains(def, "{") && !slices.Contains(platform.StringIDs, id) {
+			continue
+		}
 		var args []any
 		for rest := def; ; {
 			i := strings.IndexByte(rest, '{')

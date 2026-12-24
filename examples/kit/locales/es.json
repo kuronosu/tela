@@ -3,12 +3,8 @@
   "languageLabel": "Idioma",
   "kit": {
     "pickDate": "Elige una fecha",
-    "pickDateRange": "Elige un rango de fechas",
     "previous": "Anterior",
-    "next": "Siguiente",
-    "close": "Cerrar",
-    "cancel": "Cancelar",
-    "continue": "Continuar"
+    "next": "Siguiente"
   },
   "greeting": "¡Hola, {name}!",
   "step": "Paso {step} de {total}",
@@ -37,7 +33,45 @@
     "answer": "Elegiste «{answer}»."
   },
   "tela": {
+    "video": {
+      "title": "Video",
+      "play": "Reproducir",
+      "pause": "Pausar",
+      "replay": "Repetir",
+      "mute": "Silenciar",
+      "unmute": "Activar el sonido",
+      "volume": "Volumen",
+      "seek": "Posición",
+      "fullscreen": "Pantalla completa",
+      "exitFullscreen": "Salir de pantalla completa",
+      "buffering": "Cargando",
+      "error": "Este vídeo no se reproduce",
+      "retry": "Reintentar",
+      "position": "{elapsed} de {total}",
+      "hour": "{n} hora",
+      "hours": "{n} horas",
+      "minute": "{n} minuto",
+      "minutes": "{n} minutos",
+      "second": "{n} segundo",
+      "seconds": "{n} segundos"
+    },
+    "combobox": {
+      "showSuggestions": "Mostrar sugerencias"
+    },
+    "alertdialog": {
+      "cancel": "Cancelar",
+      "continue": "Continuar"
+    },
+    "dialog": {
+      "close": "Cerrar"
+    },
+    "calendar": {
+      "previous": "Anterior",
+      "next": "Siguiente"
+    },
     "datepicker": {
+      "placeholder": "Elige una fecha",
+      "rangePlaceholder": "Elige un rango de fechas",
       "choose": "Elegir fecha"
     },
     "color": {
@@ -1285,10 +1319,6 @@
     "video.aPlayerNote": "La imagen, una barra de controles que se oculta mientras el video corre y nadie se mueve, una barra de búsqueda, el tiempo, el volumen y la pantalla completa. La barra de búsqueda y el tiempo siguen al reproductor sin construir un componente en cada paso; al arrastrar se muestra el tiempo arrastrado y se salta al soltar.",
     "video.aVideoThatDoesNotPlayDemo": "Un video que no se reproduce",
     "video.aVideoThatDoesNotPlayNote": "El motivo y un botón para volver a intentarlo.",
-    "video.buffering": "Cargando",
-    "video.error": "Este vídeo no se reproduce",
-    "video.exitFullscreen": "Salir de pantalla completa",
-    "video.fullscreen": "Pantalla completa",
     "video.keyEnds": "Inicio y final",
     "video.keyFullscreen": "Pantalla completa",
     "video.keyMute": "Silenciar",
@@ -1304,18 +1334,9 @@
     "video.keysPlay": "Espacio, K",
     "video.keysSeek": "Izquierda, Derecha",
     "video.keysVolume": "Arriba, Abajo",
-    "video.mute": "Silenciar",
     "video.pageSummary": "Un reproductor de video: la imagen de un video.Player con barra de búsqueda, tiempo, volumen, pantalla completa y las teclas de los reproductores web.",
     "video.pageTitle": "Video",
-    "video.pause": "Pausar",
-    "video.play": "Reproducir",
-    "video.position": "{elapsed} de {total}",
-    "video.replay": "Repetir",
-    "video.retry": "Reintentar",
-    "video.seek": "Posición",
     "video.title": "Degradados en movimiento",
-    "video.titleMissing": "Un archivo que falta",
-    "video.unmute": "Activar el sonido",
-    "video.volume": "Volumen"
+    "video.titleMissing": "Un archivo que falta"
   }
 }

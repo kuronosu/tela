@@ -12,6 +12,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 )
 
@@ -109,8 +110,9 @@ type ComboboxOptions[K comparable] struct {
 	// LabelProps the label element names it.
 	AriaLabel string
 	// ButtonLabel is the accessible name of the toggle button that
-	// ButtonProps go to (default "Show suggestions"). Set it to translate
-	// the name.
+	// ButtonProps go to. Empty is the built-in label of the component's
+	// locale, "tela.combobox.showSuggestions" of [tela.Labels] ("Show
+	// suggestions" unless the app's i18n catalogs translate it).
 	ButtonLabel string
 	// Ref is the input's ref, for a hook used together with others on the
 	// same element; the zero value makes the hook create its own.
@@ -255,6 +257,7 @@ type comboState[K comparable] struct {
 // suggestions"` and the list a listbox named by the label.
 func UseCombobox[K comparable](o ComboboxOptions[K]) ComboboxResult[K] {
 	const hook = "UseCombobox: ComboboxOptions."
+	f := i18n.UseFormatter() // the button's default name follows the locale (ADR-251)
 	menuTrigger := checkChoice(hook, "MenuTrigger", o.MenuTrigger, MenuTriggerInput, MenuTriggerInput, MenuTriggerFocus, MenuTriggerManual)
 	itemsMode := o.Items != nil
 	if core.DevNow() {
@@ -420,7 +423,7 @@ func UseCombobox[K comparable](o ComboboxOptions[K]) ComboboxResult[K] {
 		},
 		enter: true,
 	})
-	buttonLabel := cmp.Or(o.ButtonLabel, "Show suggestions")
+	buttonLabel := cmp.Or(o.ButtonLabel, f.Label("tela.combobox.showSuggestions"))
 	buttonProps := []tela.Prop{
 		press, h.Role("button"), h.Disabled(o.Disabled), h.TabIndex(-1),
 		h.AriaLabel(buttonLabel), h.AriaHasPopup("listbox"), h.AriaExpanded(open),

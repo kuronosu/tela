@@ -20,11 +20,10 @@ func dialogPage() tela.Node {
 	saved, setSaved := tela.UseState(false)
 	toast := kit.UseToast()
 	f := i18n.UseFormatter()
-	tr, k := trFor(f), kitTextFor(f)
+	tr := trFor(f)
 	return grid(
 		demo(tr("dialog.editProfileDemo", "Edit profile"), tr("dialog.editProfileNote", "A modal dialog: the page is inert, Tab stays inside, Escape and a press on the scrim close it, and the focus returns to the trigger."), colStart,
 			kit.Dialog{
-				CloseLabel:  k.Close,
 				Trigger:     kit.Button{Variant: kit.Outline, Children: Text(tr("dialog.editProfile", "Edit profile"))},
 				Title:       Text(tr("dialog.editProfile", "Edit profile")),
 				Description: Text(tr("dialog.editProfileText", "Make changes to your profile here. Click save when you're done.")),
@@ -45,7 +44,6 @@ func dialogPage() tela.Node {
 			readout(map[bool]string{true: tr("dialog.saved", "Profile saved"), false: tr("dialog.noChanges", "No changes yet.")}[saved])),
 		demo(tr("dialog.shareLinkDemo", "Share link"), tr("dialog.shareLinkNote", "A dialog with a read-only field and a button, and the close button, which shows by default."), "",
 			kit.Dialog{
-				CloseLabel:  k.Close,
 				Trigger:     kit.Button{Variant: kit.Outline, Icon: icons.Share2, Children: Text(tr("dialog.share", "Share"))},
 				Title:       Text(tr("dialog.shareLink", "Share link")),
 				Description: Text(tr("dialog.shareText", "Anyone who has this link will be able to view this.")),
@@ -56,7 +54,6 @@ func dialogPage() tela.Node {
 			}),
 		demo(tr("dialog.scrollingContentDemo", "Scrolling content"), tr("dialog.scrollingContentNote", "The content slot scrolls inside the panel with a max-h class."), "",
 			kit.Dialog{
-				CloseLabel:  k.Close,
 				Trigger:     kit.Button{Variant: kit.Outline, Children: Text(tr("dialog.terms", "Terms of service"))},
 				Title:       Text(tr("dialog.terms", "Terms of service")),
 				Description: Text(tr("dialog.termsText", "Please read them before you continue.")),
@@ -70,7 +67,7 @@ func dialogPage() tela.Node {
 			}),
 		demo(tr("dialog.openedByYourStateDemo", "Opened by your state"), tr("dialog.openedByYourStateNote", "With no Trigger the dialog is opened by Open, which is your state; the button here is not its trigger."), "",
 			kit.Button{Variant: kit.Secondary, OnClick: func() { setExternal.Set(true) }, Children: Text(tr("dialog.showWelcome", "Show the welcome dialog"))},
-			kit.Dialog{CloseLabel: k.Close, Open: &external, OnOpenChange: setExternal.Set,
+			kit.Dialog{Open: &external, OnOpenChange: setExternal.Set,
 				Title: Text(tr("dialog.welcome", "Welcome to Tela")), Description: Text(tr("dialog.welcomeText", "This dialog has no trigger: its state is yours.")),
 				Footer: kit.Button{OnClick: func() { setExternal.Set(false) }, Children: Text(tr("dialog.getStarted", "Get started"))}}),
 	)
@@ -80,7 +77,7 @@ func alertDialogPage() tela.Node {
 	// The decision is kept, not its text: the readout follows the language.
 	result, setResult := tela.UseState("")
 	f := i18n.UseFormatter()
-	tr, k := trFor(f), kitTextFor(f)
+	tr := trFor(f)
 	outcome := map[string]string{
 		"":          tr("alertDialog.noDecision", "No decision yet."),
 		"deleted":   tr("alertDialog.deleted", "Deleted the project."),
@@ -92,7 +89,7 @@ func alertDialogPage() tela.Node {
 				Trigger:     kit.Button{Variant: kit.Outline, Children: Text(tr("alertDialog.deleteProject", "Delete project"))},
 				Title:       Text(tr("alertDialog.sure", "Are you absolutely sure?")),
 				Description: Text(tr("alertDialog.sureText", "This action cannot be undone. The project and its deployments are deleted from our servers.")),
-				Cancel:      Text(k.Cancel), Action: Text(tr("alertDialog.delete", "Delete")), Destructive: true,
+				Action:      Text(tr("alertDialog.delete", "Delete")), Destructive: true,
 				OnAction: func() { setResult.Set("deleted") },
 				OnCancel: func() { setResult.Set("cancelled") },
 			},
@@ -107,7 +104,7 @@ func alertDialogPage() tela.Node {
 			}),
 		demo(tr("alertDialog.defaultLabelsDemo", "Default labels"), tr("alertDialog.defaultLabelsNote", "Cancel and Continue are the labels when the slots are nil; here they come from the language's catalog."), "",
 			kit.AlertDialog{
-				Cancel: Text(k.Cancel), Action: Text(k.Continue),
+
 				Trigger:     kit.Button{Children: Text(tr("alertDialog.publish", "Publish"))},
 				Title:       Text(tr("alertDialog.publishQuestion", "Publish this page?")),
 				Description: Text(tr("alertDialog.publishText", "It will be visible to everyone with the link.")),

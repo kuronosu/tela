@@ -69,8 +69,8 @@ func digits(tag string) tela.Node {
 
 func internationalizationPage() tela.Node {
 	f := i18n.UseFormatter() // the locale's messages and formats; rebuilds when the language changes
-	t, tr := f.T, trFor(f)
 	k := kitTextFor(f)
+	t, tr := f.T, trFor(f)
 	count, setCount := tela.UseState(3)
 	day, setDay := tela.UseState(aria.Date{})
 	answer, setAnswer := tela.UseState(noAnswer)
@@ -144,8 +144,9 @@ func internationalizationPage() tela.Node {
 			kit.Field{Label: t("deliveryDate"), Description: t("deliveryHint"), Class: "max-w-xs",
 				Children: kit.DatePicker{
 					Value: &day, OnValueChange: setDay.Set, Today: today, Min: today, Class: "w-full", Props: TestID("delivery"),
+
 					Placeholder: k.PickDate, PreviousLabel: k.Previous, NextLabel: k.Next,
-					NarrowWeekdays:    k.Narrow,
+					NarrowWeekdays:    narrowWeekdays(f),
 					IsDateUnavailable: func(d aria.Date) bool { return d.Weekday() == time.Sunday },
 				}},
 			If(!day.IsZero(), readout(chosen)),

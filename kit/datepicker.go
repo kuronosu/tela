@@ -151,7 +151,7 @@ func (p DatePicker) Build() tela.Node {
 	}
 	text := p.Placeholder
 	if text == "" {
-		text = "Pick a date"
+		text = f.Label("tela.datepicker.placeholder")
 	}
 	if !value.IsZero() {
 		text = formatDate(p.Format, f, *value)
@@ -159,7 +159,7 @@ func (p DatePicker) Build() tela.Node {
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
 		choose: f.Label("tela.datepicker.choose"),
-		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
+		icon:   p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
 		return Calendar{
@@ -250,7 +250,7 @@ func (p DateRangePicker) Build() tela.Node {
 	}
 	text := p.Placeholder
 	if text == "" {
-		text = "Pick a date range"
+		text = f.Label("tela.datepicker.rangePlaceholder")
 	}
 	if !value.IsZero() {
 		if p.Format != nil {
@@ -266,7 +266,7 @@ func (p DateRangePicker) Build() tela.Node {
 	return usePicker(pickerFrame{
 		text: text, empty: value.IsZero(), invalid: p.Invalid, disabled: p.Disabled, id: p.ID, ariaLabel: p.AriaLabel,
 		choose: f.Label("tela.datepicker.choose"),
-		icon: p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
+		icon:   p.Icon, align: p.Align, keepOpen: p.KeepOpen, open: p.Open, defaultOpen: p.DefaultOpen, onOpenChange: p.OnOpenChange,
 		class: p.Class, popoverClass: p.PopoverClass, props: p.Props,
 	}, func(done func(), label string) tela.Component {
 		return RangeCalendar{
