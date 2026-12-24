@@ -3,9 +3,9 @@
 [Package `audio`](https://pkg.go.dev/github.com/kuronosu/tela/audio) plays and
 records sound: music and effects from files, samples that a function makes as
 they are heard, and the microphone. It talks to PipeWire or PulseAudio on Linux,
-WASAPI on Windows and CoreAudio on macOS, in Go, without cgo. It is above
-`desktop` and nothing below it imports it, so an app without sound does not pay
-for it.
+WASAPI on Windows, CoreAudio on macOS and the Web Audio API in a
+[browser](#in-a-browser), in Go, without cgo. It is above `desktop` and nothing
+below it imports it, so an app without sound does not pay for it.
 
 The player follows the names and the rules of HTML's `<audio>` element, which is
 what most code and most agents already know:
@@ -146,8 +146,8 @@ title of the recording or the app's. Tela does not mix nor resample.
 
 `audio.UseMediaSession` puts what a player plays in the system's media controls
 (the shell's player widget on Linux, the volume flyout and lock screen on
-Windows, the Now Playing center on macOS) and makes the keyboard's media keys
-work. It is the web's Media Session API:
+Windows, the Now Playing center on macOS, the browser's own controls on a page)
+and makes the keyboard's media keys work. It is the web's Media Session API:
 
 ```go
 audio.UseMediaSession(audio.MediaSession{
@@ -249,6 +249,8 @@ The microphone is a permission:
   says to allow it there.
 - **Linux**: a sandbox needs the permission declared in the same `Services`; a
   plain session needs none.
+- **Browser**: the browser asks the user, and only on a page over https or on
+  localhost. See [In a browser](#in-a-browser).
 
 Test for `audio.ErrPermission` and `audio.ErrNoDevice` with `errors.Is` and say
 what the user can do; `App.Audio().DenyMicrophone(true)` plays the refusal in a
@@ -262,6 +264,32 @@ picker follows a headset being plugged in. `audio.Devices()` is the same list
 once. A player or stream with no device follows the default one when the user
 changes it, and one whose device goes away goes on in the default one; give
 `OutputDevice(id)` or `StreamOptions.Device` to choose.
+
+## In a browser
+
+The same code plays on a page, over http too. What is different:
+
+- **The first click.** A browser lets a page sound once the user clicked, tapped
+  or pressed a key in it. A player that starts before (`audio.Autoplay(true)`)
+  waits for it: `Paused` is false, `CurrentTime` stands still, and it is heard
+  from its start then. It is not an error, so show a Play button rather than
+  count on it.
+- **Long frames.** The page has one thread. A player gives the browser half a
+  second ahead, so a frame that takes less does not cut it; pausing, seeking and
+  the volume are heard at once all the same. An `Output` starts with 80 ms ahead,
+  and takes more each time the page was late; ask for more with
+  `StreamOptions.Latency` if a gap is worse than a delay.
+- **A tab in the background** goes on playing, and goes to the next song.
+- **The microphone** needs a page over https or on localhost: elsewhere browsers
+  have none, and the error, an `audio.ErrNoDevice`, says so. When the user
+  refuses it is `audio.ErrPermission`. `Record` and `OpenInput` wait for the
+  answer: call them on a goroutine (`tela.UseGo`), never in an event handler,
+  which would stop the page. A frame longer than some 85 ms loses samples, which
+  `Input.Overruns` counts; a longer `Latency` allows longer frames.
+- **Devices.** A page plays on the browser's default output, the only one that
+  `UseDevices` lists. The microphones come without their names until the user
+  allows one.
+- **Decoding** the formats above takes 1.5% of the time or less.
 
 ## Decoding and encoding
 

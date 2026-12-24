@@ -136,7 +136,7 @@ func Notes() tela.Node {
 
 **Options,** in that `init`: `web.Configure(web.CSP("connect-src", "https://api.example.com"), web.Handle("POST /hooks/pay", h))`, also `BasePath`, `Header`, `TrustOrigins`. Own mux: `web.Handler(web.Site(files), web.Pages(App))`. Who may call: `web.Use`; whose data the request names, each handler checks. HTTP: `web.Request(ctx)`, `web.SetCookie(ctx, c)`. Per function: `web.Timeout(d)` (30 s; streams, sockets none), `web.MaxRequest(n)` (1 MB; per socket message), `web.MaxAge(d)`. Files: `web.Handle` and `web.Fetch`.
 
-**One side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus, audio or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
+**One side:** `if web.InBrowser {...}` (a constant), or a `//go:build js` file; tests of server code need `!js`. A browser has one thread, its storage as `os`, and no secrets, trays, native menus or system fonts. Keep `net/http` (1.8 MB) and what does not build for `js` (`modernc.org/sqlite`) in server files.
 
 **Testing:**
 

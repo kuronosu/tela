@@ -31,7 +31,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 ## Overview
 
-Package audio plays and records sound (ADR-338, ADR-339): music and effects from files, samples made as they are heard, and the microphone. It plays on PipeWire or PulseAudio on Linux, on WASAPI on Windows and on CoreAudio on macOS, without cgo.
+Package audio plays and records sound (ADR-338, ADR-339): music and effects from files, samples made as they are heard, and the microphone. It plays on PipeWire or PulseAudio on Linux, on WASAPI on Windows, on CoreAudio on macOS and on the Web Audio API in a browser, without cgo.
 
 ### Playing
 
@@ -78,7 +78,13 @@ The system mixes the streams of every app and converts the samples to the device
 
 An [`Output`](#type-output) that asks for the lowest latency gets about 16 ms on PipeWire, two periods of 10 ms and what the device takes on Windows, and some 20 ms on macOS, and goes up if the machine does not keep up. A player asks for 100 ms, which wakes the computer less.
 
+In a browser the sound shares its thread with the app, so it is given ahead: 80 ms to an Output that asks for the lowest latency, and half a second to a player, which a long frame does not cut.
+
 Pausing and seeking do not wait for what was buffered: it is replaced, and the change is heard 30 to 40 ms later on all of them, plus what the device takes, which is a lot over Bluetooth or a remote desktop. A short fade avoids the click of a sound that is cut.
+
+### In a browser
+
+A page may sound once the user clicked, tapped or pressed a key in it. What plays before, with [`Autoplay`](#func-autoplay) for example, waits for that with its position still, and is not an error. The microphone needs a page over https or on localhost ([`ErrNoDevice`](#variables) elsewhere) and the user's permission ([`ErrPermission`](#variables)), and [`OpenInput`](#func-openinput) and [`Record`](#func-record) wait for the answer, so they go on a goroutine: in an event handler they would stop the page. A page plays on the browser's default output, and does not know the others.
 
 ### What it costs
 
