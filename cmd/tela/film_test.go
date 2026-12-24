@@ -85,6 +85,7 @@ func TestScaleBox(t *testing.T) {
 }
 
 func TestContactSheet(t *testing.T) {
+	t.Parallel()
 	bg := color.RGBA{255, 255, 255, 255}
 	var frames []filmFrame
 	for i := 0; i < 13; i++ {

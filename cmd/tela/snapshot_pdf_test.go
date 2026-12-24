@@ -45,6 +45,7 @@ func TestParseSnapshotPDF(t *testing.T) {
 // text, light unless --dark.
 func TestSnapshotPDF(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	for _, dark := range []bool{false, true} {
 		out := filepath.Join(t.TempDir(), "screen.pdf")
 		args := []string{"snapshot", "--pdf", out, "./testdata/preview"}

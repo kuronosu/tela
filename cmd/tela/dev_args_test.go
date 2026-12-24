@@ -148,6 +148,7 @@ func TestDevRunnersCompile(t *testing.T) {
 		{"examples/dashboard", "Nope"},
 	} {
 		t.Run(filepath.Base(c.pkg), func(t *testing.T) {
+			t.Parallel()
 			tg, err := resolveDevTarget(goBin, devOptions{Pkg: filepath.Join(root, filepath.FromSlash(c.pkg)), Preview: c.preview})
 			if err != nil {
 				t.Fatal(err)

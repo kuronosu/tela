@@ -35,6 +35,7 @@ func (r *checkReport) findings(rule, preview string) []checkFinding {
 
 func TestCheckFindsAndNamesTheElements(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	code, rep, _ := checkRun(t, "check", "--preview", "Broken")
 	if code != 1 {
 		t.Fatalf("exit code %d, want 1", code)
@@ -63,6 +64,7 @@ func TestCheckFindsAndNamesTheElements(t *testing.T) {
 
 func TestCheckCleanScreenExitsZero(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	code, rep, _ := checkRun(t, "check", "--preview", "Clean")
 	if code != 0 || len(rep.Findings) != 0 {
 		t.Errorf("exit %d, findings %+v", code, rep.Findings)
@@ -75,6 +77,7 @@ func TestCheckCleanScreenExitsZero(t *testing.T) {
 
 func TestCheckRulesAndDisable(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	_, rep, _ := checkRun(t, "check", "--preview", "Broken", "--rules", "color-contrast,text-clipped")
 	if len(rep.Findings) != 2 {
 		t.Errorf("--rules: %+v", rep.Findings)
@@ -89,6 +92,7 @@ func TestCheckRulesAndDisable(t *testing.T) {
 // language shows is found by verify and named with its variant.
 func TestVerifyMatrix(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	code, rep, _ := checkRun(t, "verify")
 	if code != 1 {
 		t.Fatalf("exit code %d, want 1", code)
@@ -131,6 +135,7 @@ func TestVerifyMatrix(t *testing.T) {
 
 func TestCheckErrors(t *testing.T) {
 	skipShort(t)
+	t.Parallel()
 	var out, errOut bytes.Buffer
 	if code := run([]string{"check", "--preview", "Nope", "./testdata/checkscreens"}, &out, &errOut); code != 2 || !strings.Contains(errOut.String(), `unknown preview "Nope"`) {
 		t.Errorf("unknown preview: %d %s", code, errOut.String())

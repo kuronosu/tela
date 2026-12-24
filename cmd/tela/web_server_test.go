@@ -207,6 +207,9 @@ func TestServerPlatform(t *testing.T) {
 	}
 }
 
+// serverName is what the tests build a server as: Windows runs only an .exe.
+var serverName = map[bool]string{false: "app", true: "app.exe"}[runtime.GOOS == "windows"]
+
 // TestBuildServer builds the server of an app with its site in it, runs it, and
 // asks for pages as a browser without scripts does.
 func TestBuildServer(t *testing.T) {
@@ -219,21 +222,21 @@ func TestBuildServer(t *testing.T) {
 	dir := bundleModule(t, map[string]string{"served/app.go": servedApp["app.go"], "served/server.go": servedApp["server.go"]})
 	t.Chdir(dir)
 	var stdout, stderr bytes.Buffer
-	if code := run([]string{"build", "-web", "-server", runtime.GOOS + "/" + runtime.GOARCH, "-o", "app", "./served"}, &stdout, &stderr); code != 0 {
+	if code := run([]string{"build", "-web", "-server", runtime.GOOS + "/" + runtime.GOARCH, "-o", serverName, "./served"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("code %d\n%s", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "app -addr :8080") {
+	if !strings.Contains(stderr.String(), serverName+" -addr :8080") {
 		t.Errorf("it does not say how to run it:\n%s", stderr.String())
 	}
 	if entries, _ := os.ReadDir("served"); len(entries) != 2 {
 		t.Errorf("the package's folder has %v", entries)
 	}
 
-	if b, err := os.ReadFile("app"); err != nil || bytes.Contains(b, simdBuild) {
+	if b, err := os.ReadFile(serverName); err != nil || bytes.Contains(b, simdBuild) {
 		t.Errorf("the server is built with the page's experiments (%v)", err)
 	}
 
-	s, err := startServer(filepath.Join(dir, "app"), dir, io.Discard) // which has no site of its own
+	s, err := startServer(filepath.Join(dir, serverName), dir, io.Discard) // which has no site of its own
 	if err == nil {
 		s.stop()
 	}
@@ -247,7 +250,7 @@ func TestBuildServer(t *testing.T) {
 	addr := l.Addr().String()
 	l.Close()
 	var out syncBuffer
-	cmd := exec.Command(filepath.Join(dir, "app"), "-addr", addr)
+	cmd := exec.Command(filepath.Join(dir, serverName), "-addr", addr)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
