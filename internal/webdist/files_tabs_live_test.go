@@ -68,6 +68,50 @@ func TestLiveFilesKilled(t *testing.T) {
 	}
 }
 
+// TestLiveFilesClosed writes after the browser closed the database: with the
+// site's data, or on its own and without a word. What is written then is kept,
+// and where the database does not open again the program is told.
+func TestLiveFilesClosed(t *testing.T) {
+	url := tabsSite(t)
+	p := chromium.Launch(t, chromium.Options{})
+	for _, tc := range []struct {
+		name, js, old string
+		gone          bool
+	}{
+		{name: "deleted", old: "ENOENT"},
+		{name: "closed", js: "base.close()", old: "1"},
+		{name: "gone", js: "IDBFactory.prototype.open = () => { const q = {}; setTimeout(() => q.onerror()); return q }; base.close()", gone: true},
+	} {
+		tab := filesPage{p.NewTab(), t}
+		tab.Call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": `const open_ = IDBFactory.prototype.open
+			IDBFactory.prototype.open = function (...a) { const q = open_.apply(this, a); q.addEventListener("success", () => window.base = q.result); return q }
+			window.errors = []; addEventListener("error", e => errors.push(e.message))`}, nil)
+		tab = openTab(t, tab.Page, url)
+		tab.Eval(`write("/home/web/old", "1"); 0`, nil)
+		time.Sleep(200 * time.Millisecond)
+		if tc.js == "" {
+			tab.Call("Storage.clearDataForOrigin", map[string]any{"origin": url, "storageTypes": "indexeddb"}, nil)
+		} else {
+			tab.Eval(tc.js+"; 0", nil)
+		}
+		tab.Eval(`write("/home/web/new", "2"); 0`, nil)
+		time.Sleep(300 * time.Millisecond)
+		tab.expect("errors.join()", "")
+		if tc.gone {
+			time.Sleep(time.Second)
+			tab.expect(`(f => put(f, "3"))(open("/home/web/more", 577))`, "ENOSPC")
+			continue
+		}
+		tab.Eval("window.up = 0; location.reload()", nil)
+		tab.Wait("window.up", 5*time.Second)
+		tab.expect(`read("/home/web/new")`, "2")
+		tab.expect(`read("/home/web/old")`, tc.old)
+		tab.Eval(`for (const s of call("readdir", "/home/web")) call("unlink", "/home/web/" + s); 0`, nil)
+		time.Sleep(200 * time.Millisecond)
+		tab.Call("Page.close", nil, nil)
+	}
+}
+
 // TestLiveFilesTakenIn renames files of the user's, which are read as the
 // program asks, into the app's folder: another tab and the next visit have
 // what is in them.

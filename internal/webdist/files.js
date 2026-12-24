@@ -49,10 +49,7 @@ window.telaFiles = (() => {
 		dir.c.set(name, n);
 	};
 	// own is at for a change there; drop takes the name out and returns the path.
-	const own = (p) => {
-		const a = at(p);
-		return a[0].ro ? fail('EROFS') : a;
-	};
+	const own = (p) => at(p)[0].ro ? fail('EROFS') : at(p);
 	const drop = (p) => {
 		const [dir, name, q] = own(p);
 		dir.c.delete(name);
@@ -70,9 +67,9 @@ window.telaFiles = (() => {
 	// lacks, from before it answered too, with the time of the change, and
 	// sending what is on its way: none of it is read from there, unless another
 	// tab wrote it later.
-	let db, tabs, timer, leaving, strict, busy = 0, stamp = 0;
-	// The bytes the browser still gives.
-	let room = Infinity;
+	let db, tabs, ready, timer, leaving, strict, busy = 0, stamp = 0;
+	// The bytes the browser still gives, a lot until it says.
+	let room = 1e15;
 	const dirty = new Map(), sending = new Map(), watchers = new Set();
 	const tell = (p) => watchers.size && queueMicrotask(() => watchers.forEach((f) => f(p)));
 	// The time of a change is the version of the file: none is given twice, by
@@ -94,6 +91,15 @@ window.telaFiles = (() => {
 			return look(p);
 		} catch {}
 	};
+	// store is the database's, or nothing: the browser may have closed it, with
+	// the site's data or on its own, and it is opened again.
+	const store = (...a) => {
+		try {
+			return db.transaction('f', ...a).objectStore('f');
+		} catch {
+			open(db = 0);
+		}
+	};
 	// flush sends what changed. A file is written whole, so a large one that
 	// changes all the time waits for its turn (10 MB a second), and all of
 	// them for a slow database; not when the page may be ending or the program
@@ -102,8 +108,10 @@ window.telaFiles = (() => {
 		const at = Date.now(), now = leaving || strict;
 		const paths = new Map([...dirty].filter(([p]) => now || !(peek(p)?.next > at)));
 		if (paths.size < dirty.size) timer ||= setTimeout(() => flush(timer = 0), 99);
-		if (!db || !paths.size || busy > 3 && !now) return;
-		const all = db.transaction('f', 'readwrite', { durability: strict || 'default' }).objectStore('f'), tx = all.transaction;
+		if (!db || !paths.size || !now && busy > 3) return;
+		const all = store('readwrite', { durability: strict || 'default' });
+		if (!all) return;
+		const tx = all.transaction;
 		strict = 0;
 		busy++;
 		const end = (lost) => {
@@ -111,7 +119,7 @@ window.telaFiles = (() => {
 			paths.forEach((v, p) => {
 				if (sending.get(p) != v) return;
 				sending.delete(p);
-				if (lost && !dirty.has(p)) dirty.set(p, v);
+				if (lost) dirty.has(p) || dirty.set(p, v);
 			});
 		};
 		tx.oncomplete = () => {
@@ -123,7 +131,7 @@ window.telaFiles = (() => {
 		tx.onabort = () => {
 			// Full, most likely: the next write that needs room says so.
 			end(1);
-			console.error('tela: the files were not kept:', tx.error);
+			console.error('tela: not kept:', tx.error);
 			room = 0;
 		};
 		try {
@@ -146,7 +154,9 @@ window.telaFiles = (() => {
 	// tab says it changed, and when, or whatever differs. A file keeps its
 	// node, and with it the descriptors the program has open.
 	const pull = (paths, done) => {
-		const all = db.transaction('f').objectStore('f'), got = [];
+		const all = store();
+		if (!all) return;
+		const got = [];
 		const get = (v, p) => all.get(p).onsuccess = (e) => {
 			const r = e.target.result, f = [p, r];
 			if (peek(p)?.v == r?.v) return;
@@ -189,17 +199,20 @@ window.telaFiles = (() => {
 			done?.();
 		};
 	};
-	let ready;
 	const open = () => ready = new Promise((ok) => {
 		const name = 'files:' + new URL('.', document.baseURI);
-		if (window.BroadcastChannel) (tabs = new BroadcastChannel(name)).onmessage = (e) => ready.then(() => db && pull(e.data));
+		if (window.BroadcastChannel) (tabs ||= new BroadcastChannel(name)).onmessage = (e) => ready.then(() => db && pull(e.data));
 		const q = indexedDB.open(name);
 		q.onupgradeneeded = () => q.result.createObjectStore('f');
-		q.onerror = ok;
+		// It was open before, and does not open while the browser deletes it, for
+		// one. After a second of that there is no room: a write says so.
+		q.onerror = () => ok(db == 0 && setTimeout(open, 99, room /= 99));
 		q.onsuccess = () => {
 			db = q.result;
+			db.onclose = () => open(db = 0);
+			room = 1e15;
 			// The program may have started without them, and written its own.
-			pull(0, ok);
+			pull(null, ok);
 			flush();
 		};
 		// A browser that does not answer: the program starts without its files,
@@ -253,7 +266,7 @@ window.telaFiles = (() => {
 			room -= to - n.n;
 		}
 		if (to > n.d.length) {
-			const d = new Uint8Array(Math.max(to, to > n.n && n.n ? 2 * n.n : 0));
+			const d = new Uint8Array(Math.max(to, to > n.n ? 2 * n.n : 0));
 			d.set(n.d);
 			n.d = d;
 		} else if (to < n.n) n.d = n.d.slice(0, to);
@@ -281,10 +294,7 @@ window.telaFiles = (() => {
 			put(dir + '/' + p, Object.assign(node(FILE | 0o600, f.lastModified), { b: f, n: f.size }));
 			out[p] = send;
 		}
-		const lock = (n) => n.c?.forEach((x) => {
-			x.ro = 1;
-			lock(x);
-		});
+		const lock = (n) => n.c?.forEach((x) => lock(x, x.ro = 1));
 		lock(top);
 		top.out = out;
 		return dir;
@@ -298,7 +308,7 @@ window.telaFiles = (() => {
 			const w = await to.createWritable();
 			await w.write(d);
 			await w.close();
-		}).catch((e) => console.error('tela: ' + name + ' was not saved:', e)) : send }) + '/' + name;
+		}).catch((e) => console.error('tela: not kept:', e, name)) : send }) + '/' + name;
 	};
 	const written = (p) => {
 		const [dir, name] = at(p), n = dir.c.get(name);
@@ -359,7 +369,7 @@ window.telaFiles = (() => {
 			len = Math.max(0, Math.min(len, n.n - from));
 			if (n.b && len) {
 				// A large file is read in pieces, as the program asks for it.
-				if (!(from >= f.from && from + len <= f.from + f.part.length)) {
+				if (!(from >= f.from && f.part.length >= from - f.from + len)) {
 					f.part = slice(n.b, from, from + Math.max(len, 1 << 19));
 					f.from = from;
 				}
@@ -369,7 +379,7 @@ window.telaFiles = (() => {
 			return len;
 		},
 		write(i, buf, off, len, pos) {
-			if (i == 1 || i == 2) return fs.writeSync(i, buf);
+			if (i && i < 3) return fs.writeSync(i, buf);
 			const f = fd(i), n = f.n;
 			if (!f.w) fail('EBADF');
 			const to = f.end ? n.n : pos ?? f.at;
@@ -397,8 +407,7 @@ window.telaFiles = (() => {
 			written(p);
 		},
 		mkdir(p, mode) {
-			if (look(p)) fail('EEXIST');
-			make(p, DIR | mode & 0o777);
+			look(p) ? fail('EEXIST') : make(p, DIR | mode & 0o777);
 		},
 		readdir: (p) => [...(find(p).c || fail('ENOTDIR')).keys()],
 		unlink(p) {
@@ -415,22 +424,19 @@ window.telaFiles = (() => {
 			const n = find(a), old = look(b), [from, x, p] = own(a), [to, y, q] = own(b);
 			if (p == q) return;
 			if (n.c && (q + '/').startsWith(p + '/')) fail('EINVAL');
-			if (old) {
-				if (old.c && !n.c) fail('EISDIR');
-				if (n.c && !old.c) fail('ENOTDIR');
-				if (old.c?.size) fail('ENOTEMPTY');
-			}
+			if (old?.c && !n.c) fail('EISDIR');
+			if (old && !old.c && n.c) fail('ENOTDIR');
+			if (old?.c?.size) fail('ENOTEMPTY');
 			// First what may fail: a file of the user's that is gone.
 			changed(q, n);
 			changed(p, n);
 			from.c.delete(x);
 			to.c.set(y, n);
-			fds.forEach((f) => { if (f.n == n) f.p = q; });
+			fds.forEach((f) => f.n == n && (f.p = q));
 			if (!n.c) written(q);
 		},
 		chmod(p, mode) {
-			const n = find(p);
-			n.m = n.m & ~0o777 | mode & 0o777;
+			find(p).m = find(p).m & ~0o777 | mode & 0o777;
 			changed(full(p));
 		},
 		fchmod: (i, mode) => calls.chmod(fd(i).p, mode),
@@ -447,7 +453,7 @@ window.telaFiles = (() => {
 			try {
 				v = calls[k](...a);
 			} catch (x) {
-				e = x.code ? x : { code: 'EIO' };
+				e = { code: x.code || 'EIO' };
 			}
 			done(e, v);
 		};
