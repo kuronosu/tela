@@ -369,3 +369,5 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). `docs/ARCHITECTURE
 | [364](364-forms-without-a-program.md) | 2026-12-23 | Forms without a program: `web.SubmitTo` sends an `h.Form` to a mutation, also with JavaScript off (extends ADR-355) | Proposed |
 | [365](365-web-offline.md) | 2026-12-23 | A web app that works offline, opt in: `tela build -web -offline` writes a service worker with one cache for each build; `tela package -web` (extends ADR-350, ADR-355) | Proposed |
 | [366](366-audio-in-a-browser.md) | 2026-12-23 | Audio in a browser: a driver over the Web Audio API, the microphone and the media session (extends ADR-338, ADR-340) | Proposed |
+| [367](367-browser-codecs.md) | 2026-12-23 | A browser's codecs: package `video` decodes with WebCodecs, H.264 and HEVC with it, and Tela's decoders behind (amends ADR-341) | Proposed |
+| [368](368-labels-for-arias-and-kits-texts.md) | 2026-12-23 | Built-in labels for every text that `aria` and `kit` say (extends ADR-251) | Proposed |

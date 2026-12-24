@@ -677,8 +677,8 @@ A web app (`tela build -web`) uses the same functions. The page keeps the app's
 files in the browser's storage for its address:
 
 - `os`, `UseSetting`, stores, the log and crash reports work as they are and are
-  there after a reload. The page writes them behind the app, a moment later, so
-  a tab closed at once may lose the last write of a large file.
+  there after a reload. The page writes them behind the app, at once;
+  only a rewrite of tens of MB can be lost by closing the tab during it.
 - File dialogs open the browser's own and must start from a click or a key. The
   paths they return, and those of dropped files, are read and written with `os`.
   Where the browser cannot write to the user's disk (Firefox, Safari), a file
