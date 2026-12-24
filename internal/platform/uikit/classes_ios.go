@@ -25,7 +25,7 @@ var (
 func registerClasses() error {
 	type def = objc.MethodDef
 	var errs error
-	register := func(name, super string, protocols []string, methods []def) {
+	register := func(name, super string, protocols []string, fields []objc.FieldDef, methods []def) objc.Class {
 		var ps []*objc.Protocol
 		for _, p := range protocols {
 			if v := objc.GetProtocol(p); v != nil {
@@ -34,14 +34,16 @@ func registerClasses() error {
 				errs = errors.Join(errs, errors.New("no protocol "+p))
 			}
 		}
-		_, err := objc.RegisterClass(name, objc.GetClass(super), ps, nil, methods)
+		c, err := objc.RegisterClass(name, objc.GetClass(super), ps, fields, methods)
 		errs = errors.Join(errs, err)
+		return c
 	}
+	registerText(register)
 
 	call := func(name string, fn func()) def {
 		return def{Cmd: sel(name), Fn: func(objc.ID, objc.SEL, objc.ID) { fn() }}
 	}
-	register("TelaAppDelegate", "UIResponder", nil, []def{
+	register("TelaAppDelegate", "UIResponder", nil, nil, []def{
 		{Cmd: sel("application:didFinishLaunchingWithOptions:"), Fn: func(_ objc.ID, _ objc.SEL, _, _ objc.ID) bool {
 			app.launched()
 			return true
@@ -52,6 +54,14 @@ func registerClasses() error {
 		call("applicationWillEnterForeground:", func() { app.setShown(true) }),
 	})
 
+	var controller objc.Class
+	press := func(name string, down bool) def {
+		return def{Cmd: sel(name), Fn: func(self objc.ID, cmd objc.SEL, presses, event objc.ID) {
+			if pass := app.presses(presses, down); pass != 0 {
+				self.SendSuper2(controller, cmd, pass, event)
+			}
+		}}
+	}
 	// after calls the method of UIViewController first.
 	after := func(name string, fn func()) def {
 		return def{Cmd: sel(name), Fn: func(self objc.ID, cmd objc.SEL) {
@@ -59,7 +69,12 @@ func registerClasses() error {
 			fn()
 		}}
 	}
-	register("TelaController", "UIViewController", nil, []def{
+	controller = register("TelaController", "UIViewController", nil, nil, []def{
+		// Without a text field it gets the keys.
+		{Cmd: sel("canBecomeFirstResponder"), Fn: func(objc.ID, objc.SEL) bool { return true }},
+		press("pressesBegan:withEvent:", true),
+		press("pressesEnded:withEvent:", false),
+		press("pressesCancelled:withEvent:", false),
 		after("viewDidLayoutSubviews", func() { app.layout() }),
 		after("viewSafeAreaInsetsDidChange", func() { app.layout() }),
 		{Cmd: sel("traitCollectionDidChange:"), Fn: func(self objc.ID, cmd objc.SEL, old objc.ID) {
@@ -73,9 +88,9 @@ func registerClasses() error {
 			end := send(send(note, "userInfo"), "objectForKey:", nsString("UIKeyboardFrameEndUserInfoKey"))
 			root := send(self, "view")
 			r := objc.Send[cgRect](root, sel("convertRect:fromView:"), objc.Send[cgRect](end, sel("CGRectValue")), objc.ID(0))
-			app.keyboard = 0
+			app.keysTop = 0
 			if r.H > 0 && r.Y < objc.Send[cgRect](root, sel("bounds")).H {
-				app.keyboard = r.Y
+				app.keysTop = r.Y
 			}
 			app.layout()
 		}},
@@ -84,42 +99,11 @@ func registerClasses() error {
 	touch := func(name string, a platform.PointerAction) def {
 		return def{Cmd: sel(name), Fn: func(_ objc.ID, _ objc.SEL, touches, _ objc.ID) { app.touch(a, touches) }}
 	}
-	// text is the field with the focus, or the zero value.
-	text := func() platform.TextInputState {
-		if w := app.open(); w != nil && w.text != nil {
-			return *w.text
-		}
-		return platform.TextInputState{}
-	}
-	register("TelaView", "UIView", []string{"UIKeyInput"}, []def{
+	register("TelaView", "UIView", []string{"UITextInput"}, nil, append(textMethods(),
 		touch("touchesBegan:withEvent:", platform.PointerDown),
 		touch("touchesMoved:withEvent:", platform.PointerMove),
 		touch("touchesEnded:withEvent:", platform.PointerUp),
 		touch("touchesCancelled:withEvent:", platform.PointerCancel),
-
-		{Cmd: sel("canBecomeFirstResponder"), Fn: func(objc.ID, objc.SEL) bool {
-			w := app.open()
-			return w != nil && w.text != nil
-		}},
-		{Cmd: sel("hasText"), Fn: func(objc.ID, objc.SEL) bool { return true }},
-		{Cmd: sel("insertText:"), Fn: func(_ objc.ID, _ objc.SEL, s objc.ID) { app.insert(goString(s)) }},
-		{Cmd: sel("deleteBackward"), Fn: func(objc.ID, objc.SEL) {
-			app.press(platform.CodeBackspace, platform.KeyBackspace)
-		}},
-		{Cmd: sel("keyboardType"), Fn: func(objc.ID, objc.SEL) int { return keyboardType(text().Purpose) }},
-		{Cmd: sel("returnKeyType"), Fn: func(objc.ID, objc.SEL) int {
-			const plain, search, done = 0, 6, 9
-			switch st := text(); {
-			case st.Multiline:
-				return plain
-			case st.Purpose == platform.TextPurposeSearch:
-				return search
-			}
-			return done
-		}},
-		{Cmd: sel("isSecureTextEntry"), Fn: func(objc.ID, objc.SEL) bool {
-			return text().Purpose == platform.TextPurposePassword
-		}},
-	})
+	))
 	return errs
 }
