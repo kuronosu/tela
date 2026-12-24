@@ -38,6 +38,8 @@ type config struct {
 	scheme        tela.ColorScheme
 	classic       bool
 	instant       bool
+	edgeToEdge    bool
+	insets        Insets
 	nativeMenus   bool
 	dev           bool
 	allowDev      []string
@@ -99,6 +101,9 @@ func (c config) validate() error {
 		return fmt.Errorf("telatest.Timeout(%v): the timeout must be positive, such as telatest.Timeout(2 * time.Second)", c.timeout)
 	case c.textScale != 0 && !(c.textScale > 0 && c.textScale <= platform.MaxTextScale):
 		return fmt.Errorf("telatest.TextScale(%g): give a factor above 0 and at most %d, such as telatest.TextScale(1.25)", c.textScale, platform.MaxTextScale)
+	}
+	if err := c.insets.check(); err != nil {
+		return fmt.Errorf("telatest.WithInsets: %v", err)
 	}
 	if c.scheme > tela.Dark {
 		return fmt.Errorf("color scheme %d: a tela.Preview's ColorScheme is tela.Light, tela.Dark or tela.System", c.scheme)
@@ -208,6 +213,7 @@ func (c config) coreConfig() core.Config {
 		Dev:               c.devMode(),
 		ClassicScrollbars: c.classic,
 		InstantScroll:     c.instant,
+		EdgeToEdge:        c.edgeToEdge,
 		NativeMenus:       c.nativeMenus,
 		Theme:             (*core.Theme)(c.theme),
 		ClassAliases:      c.aliases,
@@ -326,6 +332,10 @@ func ClassicScrollbars() Option { return func(c *config) { c.classic = true } }
 // InstantScroll makes user scrolling jump, without animation or flings
 // (tela.App.InstantScroll).
 func InstantScroll() Option { return func(c *config) { c.instant = true } }
+
+// EdgeToEdge lays the content out under a phone's bars
+// (tela.App.EdgeToEdge); [WithInsets] gives the window some.
+func EdgeToEdge() Option { return func(c *config) { c.edgeToEdge = true } }
 
 // PreferNativeMenus makes kit's ContextMenu and Menubar use the OS's menus
 // where the platform has them (tela.App.NativeMenus). The headless
@@ -478,7 +488,7 @@ func Hyphenation(hs ...tela.Hyphenation) Option {
 // a test, `tela snapshot` and the window see the same app: the size when
 // both Width and Height are set, RootClass, ColorScheme, Theme,
 // ClassAliases, Fonts, Hyphenation, ClassicScrollbars, InstantScroll,
-// NativeMenus, IgnoreTextScale, ThemeTransitions, Dev and Transparent (the picture keeps the frame's
+// EdgeToEdge, NativeMenus, IgnoreTextScale, ThemeTransitions, Dev and Transparent (the picture keeps the frame's
 // alpha, as [Transparent]). It sets only
 // what the app sets, so it never undoes an earlier option, and the options
 // after it override it:
@@ -533,6 +543,9 @@ func FromApp(app tela.App) Option {
 		}
 		if app.InstantScroll {
 			c.instant = true
+		}
+		if app.EdgeToEdge {
+			c.edgeToEdge = true
 		}
 		if app.NativeMenus {
 			c.nativeMenus = true
