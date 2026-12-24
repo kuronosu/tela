@@ -830,7 +830,7 @@
 // of a Desktop, [ShareDesktop] (the share sheet), [AwakeDesktop] (the screen
 // stays on), [NetworkDesktop] (whether there is a network) and [BadgeDesktop]
 // (a number on the app's icon), and of a Window, [UnsavedWindow] (changes that
-// the user did not save). The web and headless backends have them all, and
+// the user did not save). The web, headless and macOS backends have them all, and
 // Linux's all but the share sheet (ADR-375). Remote protocol 23 carries them, and
 // the location.
 //
@@ -1474,10 +1474,10 @@
 //
 // ADR-371. A [Desktop] whose system can tell where the device is implements
 // [Locator]: the web backend (navigator.geolocation, on secure pages), those of
-// Linux (the Location portal), headless and remote. One method follows the position; a
-// caller that wants it once stops after the first answer. Nothing is asked
-// before it is called, and no backend writes a position anywhere, errors
-// included.
+// Linux (the Location portal) and macOS (Core Location), headless and remote. One
+// method follows the position; a caller that wants it once stops after the first
+// answer. Nothing is asked before it is called, and no backend writes a position
+// anywhere, errors included.
 //
 // # Errors
 //

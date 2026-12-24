@@ -92,9 +92,11 @@ var (
 // needs a running app (tela.Run or telatest). In a browser it is the
 // Geolocation API, on Linux the desktop portal's Location with GeoClue, which
 // asks the user only for a sandboxed app (Flatpak, Snap): elsewhere the reason
-// beside the button is all that tells them. Windows and macOS have none yet and
-// return [ErrUnsupported]. Tests answer with telatest's App.SetLocation and
-// App.FailLocation.
+// beside the button is all that tells them. On macOS it is Core Location, which
+// shows the user the text of the app's Services.Location ([tela.App]) and answers
+// only a program with one, started from its bundle (tela run, tela build): any
+// other gets [ErrUnsupported]. Windows has none yet and returns it too. Tests
+// answer with telatest's App.SetLocation and App.FailLocation.
 func CurrentLocation(ctx context.Context, accuracy LocationAccuracy) (Location, error) {
 	const what = "CurrentLocation"
 	checkAccuracy(what, accuracy)

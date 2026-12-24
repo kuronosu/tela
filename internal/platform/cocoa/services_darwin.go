@@ -68,9 +68,10 @@ type desktopState struct {
 	// What the app holds of the system (ADR-375) ends with these: nil without
 	// it, and no calls, so that an app that never asks for one does not link
 	// it.
-	awakeEnd   func()        // awake_darwin.go
-	networkEnd func()        // network_darwin.go
-	network    *networkWatch // nil until it is first asked for
+	awakeEnd    func()        // awake_darwin.go
+	networkEnd  func()        // network_darwin.go
+	network     *networkWatch // nil until it is first asked for
+	locationEnd func()        // location_darwin.go
 	// shareEnd ends the share sheet that has not answered (share_darwin.go),
 	// with an answer if another one replaces it.
 	shareEnd func(replaced bool)
@@ -196,7 +197,7 @@ func (b *Backend) stopDesktop() {
 	if b.desk.mediaEnd != nil {
 		b.desk.mediaEnd()
 	}
-	for _, end := range [...]func(){b.desk.awakeEnd, b.desk.networkEnd} {
+	for _, end := range [...]func(){b.desk.awakeEnd, b.desk.networkEnd, b.desk.locationEnd} {
 		if end != nil {
 			end()
 		}

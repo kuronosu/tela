@@ -420,6 +420,9 @@
 //   - Unsaved changes: the window's documentEdited (unsaved_darwin.go,
 //     ADR-375).
 //   - The share sheet: NSSharingServicePicker (share_darwin.go, ADR-375).
+//   - The location: CoreLocation, only for a program whose Info.plist has
+//     the text of the question (location_darwin.go, ADR-375); any
+//     goroutine.
 //
 // # Shortcuts, single instance and launches
 //
