@@ -59,12 +59,13 @@ func (d desktop) SetBadge(app platform.HandlerApp, n int) error {
 	if d.b.closed {
 		return errClosed
 	}
-	if desk.badge == nil {
+	g, _ := desk.badge.(*badge)
+	if g == nil {
 		if n == 0 {
 			return nil
 		}
-		desk.badge = &badge{waiting: map[uintptr]int{}}
-		desk.badgeButton = desk.badge.button
+		g = &badge{waiting: map[uintptr]int{}}
+		desk.badge, desk.badgeButton = g, g.button
 		m, _, _ := procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(utf16("TaskbarButtonCreated"))))
 		desk.badgeMessage = uint32(m)
 		// To an elevated process Explorer's message comes only if it lets it in.
@@ -73,10 +74,10 @@ func (d desktop) SetBadge(app platform.HandlerApp, n int) error {
 			p.Call(m, add)
 		}
 	}
-	if desk.badge.n != n {
-		desk.badge.n = n
+	if g.n != n {
+		g.n = n
 		for _, w := range d.b.loop.Windows() {
-			desk.badge.send(w)
+			g.send(w)
 		}
 	}
 	return nil

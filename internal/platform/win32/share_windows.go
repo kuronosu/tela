@@ -108,14 +108,15 @@ func (d desktop) Share(s platform.Share, done func(shared bool, err error)) erro
 		h.s.Title = platform.DefaultAppID() // Windows shows no sheet without one
 	}
 	desk := &d.b.desk
-	if desk.sharer == nil {
-		sh, err := d.b.openSharer()
-		if err != nil {
+	sh, _ := desk.sharer.(*sharer)
+	if sh == nil {
+		var err error
+		if sh, err = d.b.openSharer(); err != nil {
 			return fmt.Errorf("win32: Share: %w: %w", err, platform.ErrUnsupported)
 		}
 		desk.sharer, desk.shareAnswers, desk.shareEnd = sh, sh.answers, sh.end
 	}
-	return desk.sharer.share(h)
+	return sh.share(h)
 }
 
 // openSharer gets what gives the DataTransferManager of a window.

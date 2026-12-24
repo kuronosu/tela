@@ -77,10 +77,11 @@ func (d desktop) WatchNetwork(f func(online bool)) (stop func()) {
 // followNetwork starts following the routes the first time; nil after Run.
 func (b *Backend) followNetwork() *networkState {
 	desk := &b.desk
-	if desk.network != nil || b.closed {
-		return desk.network
+	n, _ := desk.network.(*networkState)
+	if n != nil || b.closed {
+		return n
 	}
-	n := &networkState{b: b, dll: windows.NewLazySystemDLL("iphlpapi.dll")}
+	n = &networkState{b: b, dll: windows.NewLazySystemDLL("iphlpapi.dll")}
 	n.inbox.hwnd, n.inbox.msg = b.msgHwnd, wmTelaNetwork
 	networkStates.Lock()
 	if networkStates.m == nil {

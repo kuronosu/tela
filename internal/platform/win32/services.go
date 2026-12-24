@@ -93,19 +93,20 @@ type desktopState struct {
 	mediaErr      error // why there can be none
 
 	// What browsers have too (ADR-375), each nil until it is asked for, so
-	// that the linker leaves out what an app does not use.
+	// that the linker leaves out what an app does not use. Their states are any:
+	// this struct's type descriptor would bring those of their types.
 	awakeEnd func() // ends KeepAwake (awake_windows.go)
 	// The network (network_windows.go).
-	network        *networkState
+	network        any // *networkState
 	networkChanged func()
 	networkEnd     func()
 	// The number on the icon (badge_windows.go): badgeButton is called for a
 	// window that gets badgeMessage.
-	badge        *badge
+	badge        any // *badge
 	badgeMessage uint32
 	badgeButton  func(*Window)
 	// The share sheet (share_windows.go).
-	sharer       *sharer
+	sharer       any // *sharer
 	shareAnswers func()
 	shareEnd     func()
 	// What other goroutines have done on the UI thread (location_windows.go).

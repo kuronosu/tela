@@ -93,7 +93,7 @@ func TestNetwork(t *testing.T) {
 		t.Error("the network is followed before anybody asks")
 	}
 	online := d.Online()
-	n := b.desk.network
+	n := b.desk.network.(*networkState)
 	t.Logf("online: %v, %d subscriptions", online, len(n.handles))
 	// Connecting a UDP socket sends nothing, and fails without a route. (Not
 	// net.Dial, which sets an option that Wine lacks.)
@@ -244,7 +244,7 @@ func TestSetBadge(t *testing.T) {
 		t.Error("0 before any number starts something")
 	}
 	set(3)
-	g := b.desk.badge
+	g := b.desk.badge.(*badge)
 	idle := func() {
 		t.Helper()
 		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
