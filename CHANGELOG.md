@@ -32,6 +32,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - The gallery of `kit` runs in the browser, at [telaui.dev/examples/kit](https://telaui.dev/examples/kit/), with an address for each component, and `examples/kit` fits a phone: under 768 px a menu in the header takes the place of the sidebar.
 - `tela.ScaleFn`: a scale read from a `Value` in the paint phase, as `TranslateFn` does with a translation.
 - `will-change-transform` and `will-change-auto`: while the transform of a box with the class changes, frames show a kept picture of its content, moved and scaled, and 150 ms after the last change it is drawn sharp. Zooming a large drawing takes the time of an image (ADR-359).
+- `web`: a desktop client keeps the cookies of its server between runs, so that who signed in stays signed in; `web.CookiesInMemory` does not keep them (ADR-363).
+- `web.ParseFlags`: an app's own flags and arguments beside `web.Main`'s, and whether this run serves. A window warns in development of the arguments it ignores.
+- `web.OnSettled`: called when a mutation ends, even if the component that started it is gone.
+- `Sessions.SignedIn`: a test calls a handler as someone who signed in.
+- `tela build -web` lists the pages that need the program, and why, for an app with a server too.
 
 ### Fixed
 

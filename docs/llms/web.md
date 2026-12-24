@@ -2,7 +2,7 @@
 
 Questions: server data; one app in a browser and on a desktop; errors; sign-in; live updates; pages; deploying; testing.
 
-Package `web` has functions that screens call and the server runs. Declare each once, in a file both sides have (whole app: `examples/whiteboard`).
+Package `web` has functions that screens call and the server runs. Declare each once, in a file both sides have (see `examples/whiteboard`).
 
 ```go
 package notebook
