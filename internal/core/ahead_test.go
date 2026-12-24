@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/assets/fonts/inter"
+	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/headless"
 	"github.com/kuronosu/tela/internal/text"
@@ -142,5 +143,41 @@ func TestAheadDuringTheWaitForFonts(t *testing.T) {
 		if got := x.value("name"); got != want || focusedName(x.tree()) != "name" || n != 1 || reads != 1 || x.h.Presents() == 0 {
 			t.Errorf("press %v: the field has %q, the focus is on %s, %d clicks, the page read %d times", press, got, focusedName(x.tree()), n, reads)
 		}
+	}
+}
+
+// The app opens scrolled as the page was: the page itself, and the containers
+// that are certainly the ones of the page.
+func TestAheadScrolled(t *testing.T) {
+	list := func(key, label string) Node {
+		return div(Key(key), AriaLabel(label), Class("h-20 overflow-y-auto scroll-smooth"), div(Class("h-[500px]")))
+	}
+	root := div(input(Key("name"), Placeholder("Name"), Class("h-10")), list("a", "A"),
+		div(Class("h-20 overflow-hidden"), div(Class("h-40"))), list("b", ""), div(Class("h-[900px]")))
+	at := func(x *inputHarness, key string) float32 {
+		el := x.tree().rootBox
+		if key != "" {
+			el = keyed(x.tree(), key).box
+		}
+		return el.scr.pos.Y
+	}
+	focus := &aheadRef{at: 0, of: 1, words: "Name", start: -1, end: -1}
+	x := openAhead(t, root, aheadState{focus: focus, scrolled: []aheadScroll{
+		{at: -1, pos: gfx.Point{Y: 200}},
+		{at: 0, of: 2, words: "A", pos: gfx.Point{Y: 30}},
+		{at: 1, of: 2, pos: gfx.Point{Y: 9000}},
+	}})
+	if p, a, b := at(x, ""), at(x, "a"), at(x, "b"); p != 200 || a != 30 || b != 420 {
+		t.Errorf("the page is at %v and the lists at %v and %v; want 200, 30 and 420, the end", p, a, b)
+	}
+	if got := focusedName(x.tree()); got != "name" {
+		t.Errorf("the focus is on %q", got)
+	}
+	x = openAhead(t, root, aheadState{scrolled: []aheadScroll{
+		{at: 0, of: 3, words: "A", pos: gfx.Point{Y: 30}},
+		{at: 1, of: 2, words: "B", pos: gfx.Point{Y: 30}},
+	}})
+	if p, a, b := at(x, ""), at(x, "a"), at(x, "b"); p != 0 || a != 0 || b != 0 {
+		t.Errorf("containers of another page: the page is at %v and the lists at %v and %v", p, a, b)
 	}
 }

@@ -1,6 +1,10 @@
 package core
 
-import "syscall/js"
+import (
+	"syscall/js"
+
+	"github.com/kuronosu/tela/internal/gfx"
+)
 
 // aheadInput reads what the visitor did in the page before the program ran.
 func aheadInput() aheadState {
@@ -33,6 +37,12 @@ func aheadInput() aheadState {
 	fields := in.Get("fields")
 	for i := range fields.Length() {
 		s.fields = append(s.fields, *ref(fields.Index(i)))
+	}
+	scrolled := in.Get("scrolled")
+	for i := range scrolled.Length() {
+		v := scrolled.Index(i)
+		s.scrolled = append(s.scrolled, aheadScroll{at: v.Get("at").Int(), of: v.Get("of").Int(), words: v.Get("words").String(),
+			pos: gfx.Point{X: float32(v.Get("x").Float()), Y: float32(v.Get("y").Float())}})
 	}
 	s.focus, s.click = ref(in.Get("focus")), ref(in.Get("click"))
 	return s

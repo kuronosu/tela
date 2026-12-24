@@ -317,6 +317,7 @@ A program is about 25 MB, 5 MB on the wire with brotli and 7 with gzip, so a
 page is there first. In that time its links work.
 What a visitor types in a field, the focus and the selection are given to the
 program when it takes over, and the last button pressed is pressed then, once.
+The app opens scrolled as the page was, and so do the boxes in it that scroll.
 An element is recognized by its place and its words; when that is not certain,
 the press is dropped.
 

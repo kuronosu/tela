@@ -374,6 +374,7 @@ func (p *page) init(opts js.Value) error {
 			// is in the middle of; in a browser without one the focus is given
 			// back.
 			moves, active := p.before.Get("moveBefore").Truthy(), document.Get("activeElement")
+			offsets := scrolledIn(c, !moves)
 			for n := c.Get("firstChild"); !n.Equal(p.before); n = c.Get("firstChild") {
 				if moves {
 					p.before.Call("moveBefore", n, nil)
@@ -384,6 +385,7 @@ func (p *page) init(opts js.Value) error {
 			if active.Truthy() && !active.Equal(document.Get("activeElement")) && p.before.Call("contains", active).Bool() {
 				active.Call("focus", map[string]any{"preventScroll": true})
 			}
+			offsets(p.before)
 		}
 		if c.Get("clientHeight").Int() == 0 {
 			// A block without content has no height, and the app takes its
@@ -408,6 +410,35 @@ func (p *page) init(opts js.Value) error {
 	}
 	p.root.Set("id", p.id+"root")
 	return nil
+}
+
+// scrolledIn notes how far the container c is scrolled, and with all what is in
+// it. The function it returns puts that back once the content is in before,
+// which scrolls in the place of c.
+func scrolledIn(c js.Value, all bool) (restore func(before js.Value)) {
+	type offset struct{ el, x, y js.Value }
+	var list []offset
+	note := func(el js.Value) {
+		if x, y := el.Get("scrollLeft"), el.Get("scrollTop"); x.Truthy() || y.Truthy() {
+			list = append(list, offset{el, x, y})
+		}
+	}
+	note(c)
+	if all {
+		inside := c.Call("querySelectorAll", "*")
+		for i := range inside.Length() {
+			note(inside.Index(i))
+		}
+	}
+	return func(before js.Value) {
+		for _, o := range list {
+			if o.el.Equal(c) {
+				o.el = before
+			}
+			o.el.Set("scrollLeft", o.x)
+			o.el.Set("scrollTop", o.y)
+		}
+	}
 }
 
 // presented takes out what the first frame of the main window replaces, and

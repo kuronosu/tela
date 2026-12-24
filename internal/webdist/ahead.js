@@ -11,7 +11,8 @@
 	if (at != null && path(location) != path(new URL('./' + at, d.baseURI))) d.documentElement.classList.add('tela-other');
 	// Links work at once. What else the visitor does here is for the program,
 	// which takes it before its first frame (internal/core/ahead.go): the text
-	// typed in the fields, the focus, and the last button that was pressed. An
+	// typed in the fields, the focus, the last button that was pressed, and how
+	// far the page and the boxes in it are scrolled. An
 	// element is known by its place among those of its kind, and by its words.
 	const typed = new Set();
 	let pressed;
@@ -29,6 +30,17 @@
 		const words = el.getAttribute('aria-label') || (button ? el.textContent : el.placeholder);
 		return { button, at: all.indexOf(el), of: all.length, words, value: el.value, start: el.selectionStart, end: el.selectionEnd };
 	};
+	// The page scrolls in the screen when that has the window's height, else in
+	// what the screen is in, which is another element once the program starts.
+	const scrolled = () => {
+		const s = screen();
+		const said = (el, at, of) => ({ at, of, words: el.getAttribute('aria-label') || '', x: el.scrollLeft, y: el.scrollTop });
+		const moved = (el) => el.scrollLeft || el.scrollTop;
+		const inside = [...s.querySelectorAll('*')];
+		const boxes = !inside.some(moved) ? [] : inside.filter((el) => el.localName != 'textarea' && /auto|scroll/.test(getComputedStyle(el).overflow));
+		const page = [s, s.parentNode, d.getElementById('tela')].filter(moved).map((el) => said(el, -1, 0));
+		return [...page, ...boxes.map((el, i) => moved(el) && said(el, i, boxes.length)).filter(Boolean)];
+	};
 	window.telaAhead = () => {
 		const el = d.activeElement;
 		const has = (el) => el && screen()?.contains(el) && !d.documentElement.classList.contains('tela-other');
@@ -36,6 +48,7 @@
 			fields: [...typed].filter(has).map(about),
 			focus: has(el) && el.matches('input,textarea,button') ? about(el) : null,
 			click: has(pressed) ? about(pressed) : null,
+			scrolled: has(screen()) ? scrolled() : [],
 		};
 	};
 	// Its style is not for what the program puts in the page.

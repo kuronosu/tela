@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"syscall/js"
 
 	"github.com/kuronosu/tela"
@@ -22,4 +23,26 @@ func app() tela.Node {
 			Button(Class("h-10 border"), Text("Add"))))
 }
 
-func main() { tela.Main(tela.App{Title: "Ahead", Root: tela.C(app)}) }
+// long is a page taller than its window, with a list in it. where says how far
+// each is scrolled.
+func long() tela.Node {
+	list := tela.UseElementRef()
+	tela.UseMount(func() func() {
+		js.Global().Set("where", js.FuncOf(func(js.Value, []js.Value) any {
+			_, y := list.ScrollOffset()
+			return fmt.Sprintf("%.0f %.0f", 40-list.Bounds().Y, y)
+		}))
+		return nil
+	})
+	return Div(H1(Class("h-10 text-3xl"), Text("Write 🎈")),
+		Div(Ref(list), AriaLabel("List"), Class("h-20 overflow-y-auto"), Div(Class("h-[500px]"))),
+		Div(Class("h-[3000px]")))
+}
+
+func main() {
+	root := tela.C(app)
+	if js.Global().Get("location").Get("search").String() == "?long" {
+		root = tela.C(long)
+	}
+	tela.Main(tela.App{Title: "Ahead", Root: root})
+}

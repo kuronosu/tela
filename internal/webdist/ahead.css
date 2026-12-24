@@ -1,4 +1,4 @@
-#tela, #tela > div { overflow: auto }
+#tela, #tela > div, #tela-ahead { overflow: auto }
 #tela, #tela * { scrollbar-width: none }
 .tela-other #tela-ahead { display: none }
 #tela-ahead button { cursor: progress }

@@ -5,6 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/style"
 )
 
@@ -12,7 +13,8 @@ import (
 // (ADR-352), and a visitor does not wait to use it. Links are the browser's;
 // the rest is noted by the script of the page (internal/webdist/ahead.js) and
 // given to the app with its first frame (ADR-355): the text typed in the
-// fields, the focus with its selection, and the last button pressed, once.
+// fields, the focus with its selection, the last button pressed, once, and how
+// far the page and the scroll containers in it are scrolled.
 // What cannot be matched for certain is dropped.
 
 // aheadRef is an element of the page: its place among the fields or the
@@ -27,13 +29,23 @@ type aheadRef struct {
 	start, end int
 }
 
+// aheadScroll is how far a scroll container of the page is scrolled (its
+// scrollLeft and scrollTop): the page itself with at -1, or the one at its
+// place among those that the user can scroll, with its accessible label.
+type aheadScroll struct {
+	at, of int
+	words  string
+	pos    gfx.Point
+}
+
 // aheadState is what the visitor did.
 type aheadState struct {
+	scrolled     []aheadScroll
 	fields       []aheadRef
 	focus, click *aheadRef
 }
 
-// takeAhead gives the app the fields and the focus, once, and reports whether
+// takeAhead gives the app the fields, the focus and the scrolling, once, and reports whether
 // there were any. The page is in use, with the keyboard's focus, until the first
 // frame takes its place, which may wait for fonts (awaitsFonts), so this is just
 // before; or at the first press on the app, which lies over the page and has
@@ -44,7 +56,7 @@ func (h *Host) takeAhead(v *winView) bool {
 	}
 	s := h.readAhead()
 	h.ahead = &s
-	if len(s.fields) == 0 && s.focus == nil {
+	if len(s.fields) == 0 && s.focus == nil && len(s.scrolled) == 0 {
 		return false
 	}
 	t, m := h.tree, h.win.Metrics()
@@ -63,7 +75,46 @@ func (h *Host) takeAhead(v *winView) bool {
 			}
 		}
 	}
+	t.scrollAhead(s.scrolled)
 	return true
+}
+
+// scrollAhead scrolls the app to where the page is, at once also where it
+// scrolls smoothly.
+func (t *Tree) scrollAhead(to []aheadScroll) {
+	if len(to) == 0 {
+		return
+	}
+	t.scr.reveal = nil // the focus is where the visitor left it
+	var all []*scroller
+	t.walkAhead(t.root, func(el *Element) {
+		if s := el.box.scr; s != nil && (s.userX || s.userY) && el.box != t.rootBox && el.box.fld == nil {
+			all = append(all, s)
+		}
+	})
+	for _, a := range to {
+		var s *scroller
+		switch {
+		case a.at < 0:
+			s = t.rootBox.scr
+		case len(all) == a.of && a.at < len(all) && t.aheadLabel(all[a.at].box.el) == bare(a.words):
+			s = all[a.at]
+		}
+		if s != nil {
+			s.stop()
+			t.setScroll(s, s.flip(a.pos))
+		}
+	}
+}
+
+// walkAhead calls f with the elements below el, in the order of the page.
+func (t *Tree) walkAhead(el *Element, f func(*Element)) {
+	for _, c := range el.children {
+		if c.kind == elemPrimitive && !c.node.d.chrome {
+			f(c)
+		}
+		t.walkAhead(c, f)
+	}
 }
 
 // pressAhead presses the button, once its app is laid out.
@@ -80,18 +131,11 @@ func (h *Host) pressAhead() {
 // there, else the only one with them.
 func (t *Tree) findAhead(r aheadRef) *Element {
 	var all []*Element
-	var walk func(el *Element)
-	walk = func(el *Element) {
-		for _, c := range el.children {
-			if c.kind == elemPrimitive && !c.node.d.chrome {
-				if k := c.box.kind; r.button && k == style.KindButton || !r.button && k.IsTextField() {
-					all = append(all, c)
-				}
-			}
-			walk(c)
+	t.walkAhead(t.root, func(el *Element) {
+		if k := el.box.kind; r.button && k == style.KindButton || !r.button && k.IsTextField() {
+			all = append(all, el)
 		}
-	}
-	walk(t.root)
+	})
 	words := bare(r.words)
 	if len(all) == r.of && r.at >= 0 && r.at < len(all) && t.aheadWords(all[r.at]) == words {
 		return all[r.at]
@@ -110,20 +154,25 @@ func (t *Tree) findAhead(r aheadRef) *Element {
 
 // aheadWords are the words of an element as the page's script reads them.
 func (t *Tree) aheadWords(el *Element) string {
-	d := el.node.d
-	if a := d.aria; a != nil {
-		label := a.label
-		if a.labelFn != nil {
-			label = a.labelFn()
-		}
-		if label != "" {
-			return bare(label)
-		}
+	if label := t.aheadLabel(el); label != "" {
+		return label
 	}
 	if f := el.box.fld; f != nil {
 		return bare(f.props().placeholder)
 	}
 	return bare(textContent(el))
+}
+
+// aheadLabel is the element's AriaLabel, bare.
+func (t *Tree) aheadLabel(el *Element) string {
+	a := el.node.d.aria
+	switch {
+	case a == nil:
+		return ""
+	case a.labelFn != nil:
+		return bare(a.labelFn())
+	}
+	return bare(a.label)
 }
 
 // bare leaves out the spaces: a page has others between elements.

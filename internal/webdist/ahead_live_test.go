@@ -1,8 +1,11 @@
 package webdist
 
 import (
+	"fmt"
 	"net/http"
 	"path"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -53,5 +56,61 @@ func TestLiveAhead(t *testing.T) {
 				t.Errorf("errors %q", es)
 			}
 		})
+	}
+}
+
+// TestLiveAheadScrolled scrolls a page and a list in it before the program
+// comes: neither jumps when it starts, and the app opens where they are.
+func TestLiveAheadScrolled(t *testing.T) {
+	fonts := Fonts()
+	for name, css := range map[string]string{"the page grows": "min-height:100svh", "the page has the window's height": "height:100svh"} {
+		for _, moves := range []bool{true, false} {
+			t.Run(fmt.Sprintf("%s, moveBefore %v", name, moves), func(t *testing.T) {
+				script := ""
+				if !moves {
+					script = `<script>delete Element.prototype.moveBefore</script>`
+				}
+				site := Site{Title: "Ahead", NoFiles: true, FirstFont: fonts[0].First(), Fonts: fonts, Screens: []Screen{{Path: "/", Title: "Ahead",
+					Head: `<style id="tela-css">h1{height:40px;margin:0}#tela-ahead{position:relative;` + css + `}</style>` + script,
+					Body: `<h1>Write 🎈</h1><div id="list" aria-label="List" style="height:80px;overflow-y:auto"><div style="height:500px"></div></div><div style="height:3000px"></div>`}}}
+				files := Files(liveSite(t, "ahead", site))
+				program, font, asked := make(chan struct{}), make(chan struct{}), make(chan struct{}, 1)
+				run, draw := sync.OnceFunc(func() { close(program) }), sync.OnceFunc(func() { close(font) })
+				defer run()
+				defer draw()
+				url := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					switch f := path.Base(r.URL.Path); {
+					case strings.Contains(f, ".wasm"):
+						<-program
+					case f == fonts[5].Name:
+						asked <- struct{}{}
+						<-font
+					}
+					files.ServeHTTP(w, r)
+				}))
+				p := filesPage{chromium.Launch(t, chromium.Options{}), t}
+				p.Call("Page.navigate", map[string]any{"url": url + "/?long"}, nil)
+				p.Wait(`document.querySelector("#list")`, 5*time.Second)
+				at := `[40 - document.querySelector("#list").getBoundingClientRect().top, document.querySelector("#list").scrollTop].join(" ")`
+				p.Wheel(300, 100, 0, 50, 0) // the list
+				p.expect(at, "0 50")
+				p.Wheel(300, 400, 0, 30, 0) // the page
+				p.expect(at, "30 50")
+				run()
+				select {
+				case <-asked: // by the text of the first frame
+				case <-time.After(20 * time.Second):
+					t.Fatal("the program did not ask for its font")
+				}
+				// The page, or the app when its first frame did not wait longer.
+				p.expect(`document.querySelector("#list") ? `+at+` : where()`, "30 50")
+				draw()
+				p.Wait(`!document.getElementById("tela-ahead")`, 5*time.Second)
+				p.expect("where()", "30 50")
+				if es := p.Errors(); len(es) > 0 {
+					t.Errorf("errors %q", es)
+				}
+			})
+		}
 	}
 }
