@@ -89,6 +89,9 @@ const (
 	// SetMediaSession), as on a Linux session without a session bus or a
 	// Windows before 10: the hook does nothing.
 	MediaSessions
+	// Location: desktop.CurrentLocation and UseLocation, as on Windows and
+	// macOS.
+	Location
 )
 
 // Unsupported makes the headless desktop lack the given services from now
@@ -151,8 +154,10 @@ func headlessServices(services []DesktopService) ([]headless.Service, error) {
 			hs = append(hs, headless.ServicePrint)
 		case MediaSessions:
 			hs = append(hs, headless.ServiceMediaSession)
+		case Location:
+			hs = append(hs, headless.ServiceLocation)
 		default:
-			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing or MediaSessions", s)
+			return nil, fmt.Errorf("(%d): not a DesktopService; use telatest.FileDialogs, MessageBoxes, Notifications, TrayIcons, OpenURLs, NativeMenus, GlobalShortcuts, Secrets, ClipboardData, Associations, Trash, AppMenu, StartAtLogin, Tasks, RecentDocuments, Printing, MediaSessions or Location", s)
 		}
 	}
 	return hs, nil

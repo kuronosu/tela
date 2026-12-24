@@ -32,6 +32,7 @@ const (
 	ServiceRecentDocuments                // AddRecentDocument, ClearRecentDocuments (contract v16)
 	ServicePrint                          // Print (contract v19)
 	ServiceMediaSession                   // SetMediaSession (contract v20)
+	ServiceLocation                       // FollowLocation (platform.Locator)
 	serviceCount
 )
 
@@ -156,6 +157,9 @@ type desktopState struct {
 
 	// Platform contract v20 (mediasession.go).
 	media mediaState
+
+	// The device's position (location.go).
+	location locationState
 }
 
 // Desktop returns the headless desktop services: nothing is shown; every

@@ -24,6 +24,7 @@ notes encrypted with a key in the keyring.
 - [One instance and launches](#one-instance-and-launches)
 - [Links and file types](#links-and-file-types)
 - [Secrets](#secrets)
+- [Location](#location)
 - [Native menus](#native-menus)
 - [System settings](#system-settings)
 - [Under tela dev](#under-tela-dev)
@@ -473,6 +474,64 @@ return an error. `examples/notes` uses them for **locked notes**: a random AES k
 made when the first note is locked and kept as the secret `library-key`, with the
 notes in `notes.json` holding only ciphertext.
 
+## Location
+
+[`desktop.CurrentLocation`](API-Reference-desktop#func-currentlocation) asks once
+where the device is, and
+[`desktop.UseLocation`](API-Reference-desktop#func-uselocation) follows it while it
+is on and mounted. Both work in a browser, on a page over `https` or on
+`localhost`; elsewhere they give `ErrUnsupported`.
+
+The first time, the browser asks the user whether the app may know. **Ask in
+answer to an action that needs it, and say why beside it**: a question that comes
+with the page is refused, and a browser does not ask a second time.
+
+```go
+func NearMe() tela.Node {
+	status, setStatus := tela.UseState("")
+	find := func() {
+		setStatus.Set("Looking for you…")
+		go func() { // the user may take a while to answer
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			here, err := desktop.CurrentLocation(ctx, desktop.ApproximateLocation)
+			switch {
+			case err == nil:
+				setStatus.Set(shopsNear(here.Latitude, here.Longitude))
+			case errors.Is(err, desktop.ErrLocationDenied):
+				setStatus.Set("Type your city instead")
+			default:
+				setStatus.Set("Your location is not known now")
+			}
+		}()
+	}
+	return Div(
+		P(Text("We use your location to sort the shops, and do not keep it.")),
+		Button(OnClick(find), Text("Near me")), Text(status))
+}
+```
+
+`UseLocation(on, accuracy)` is for a map or a route: give it a state that a button
+turns on. It returns a `LocationState`: `Location` when `Known`, and `Err`. The
+battery pays for it while it is on.
+
+A `Location` has `Latitude`, `Longitude`, `Accuracy` in metres and its `Time`.
+`Altitude`, `Heading` and `Speed` are zero when the device does not know them:
+look at `HasAltitude`, `HasHeading` and `HasSpeed` first.
+
+| Error | What happened | Do |
+|---|---|---|
+| `ErrLocationDenied` | The user said no, now or before | Offer another way, such as typing a city. Only the user can change it, in the settings of the browser |
+| `ErrLocationInsecure` | The page came over plain `http` | Serve it over `https` |
+| `ErrLocationUnavailable` | It cannot be found now | Try again later; `UseLocation` does it by itself |
+| `context.DeadlineExceeded` | The context ended first, while the user was asked or the device looked | Try again when the user acts |
+| `ErrUnsupported` | The system has no location for apps | Offer another way |
+
+Where someone is says where they live and work. Ask for `ApproximateLocation`
+unless metres matter; a system may still answer with the exact one, so round what
+you keep or send. Do not write it in a log or in an address, and tell the user if it
+leaves the device. Tela writes it nowhere.
+
 ## The trash
 
 [`desktop.MoveToTrash(path)`](API-Reference-desktop#func-movetotrash) moves a
@@ -696,6 +755,7 @@ and return `ErrUnsupported`.
 | Single instance | A well-known D-Bus name; without a D-Bus session the app runs on its own | A named mutex and a message to the first instance |
 | Registration | The app's own `.desktop` file in `~/.local/share/applications`, `mimeinfo.cache` kept by Tela, and a MIME type for a new extension (made with `update-mime-database` when it is installed); `xdg-mime query default x-scheme-handler/notes` shows the default | `HKCU\Software\Classes`; the default for a file type is chosen by the user in Settings, Default apps |
 | Secrets | The Secret Service (GNOME Keyring, KWallet) over D-Bus, with an encrypted session; `ErrUnsupported` without one | Credential Manager |
+| Location | `ErrUnsupported` | `ErrUnsupported` |
 | Trash | The Trash portal, else the freedesktop home trash (`~/.local/share/Trash`) written by Tela for files on its disk; `ErrUnsupported` for files elsewhere | `IFileOperation` to the Recycle Bin; `ErrUnsupported` where Windows would delete the file instead (a network drive) |
 | Native menus | Never: kit draws them | Context menus, and menu bars on windows with a title bar of the OS (not frameless) |
 | Settings | The settings portal: dark mode, accent color, contrast, reduced motion, text scale | The registry, `SPI_GETHIGHCONTRAST` and `WM_SETTINGCHANGE` |

@@ -1462,6 +1462,15 @@
 // Options.History asks for it, and the desktop backends none: package
 // router keeps its own there.
 //
+// # Location
+//
+// ADR-371. A [Desktop] whose system can tell where the device is implements
+// [Locator]: the web backend (navigator.geolocation, on secure pages) and
+// headless. One method follows the position; a
+// caller that wants it once stops after the first answer. Nothing is asked
+// before it is called, and no backend writes a position anywhere, errors
+// included.
+//
 // # Errors
 //
 // Platform and resource errors are returned as error: a missing display

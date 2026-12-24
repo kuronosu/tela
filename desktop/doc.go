@@ -71,6 +71,12 @@
 // package performs. [MoveToTrash] moves a file where the user
 // can restore it, never deleting it, also from a goroutine.
 //
+// # Location
+//
+// [CurrentLocation] asks once where the device is and [UseLocation] follows
+// it, in a browser. The user is asked the first time: call them in answer to an
+// action, and say why.
+//
 // # Logs and crash reports
 //
 // [Logger] is the app's [log/slog] logger: JSON lines in [LogDir] (rotated

@@ -685,6 +685,8 @@ files in the browser's storage for its address:
   saved is downloaded.
 - `SetSecret` returns `ErrUnsupported`: a page has no safe place for a secret.
   Keep it on the server, with a session.
+- `CurrentLocation` and `UseLocation` say where the device is, on pages over
+  `https` ([more](Desktop-Integration#location)).
 - The user can clear the storage, and a browser may when the disk is full, so
   keep what matters on a server too. Two tabs share the files, and the last
   write wins.
