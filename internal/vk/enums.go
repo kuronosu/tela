@@ -883,22 +883,25 @@ const (
 )
 
 // --- Presenting to a window (ADR-289): VK_KHR_surface,
-// VK_KHR_win32_surface, VK_KHR_swapchain and VK_KHR_incremental_present. ---
+// VK_KHR_win32_surface, VK_KHR_android_surface, VK_KHR_swapchain and
+// VK_KHR_incremental_present. ---
 
 // Names of the extensions of presenting to a window.
 const (
 	KhrSurfaceExtensionName            = "VK_KHR_surface"             // VK_KHR_SURFACE_EXTENSION_NAME
 	KhrWin32SurfaceExtensionName       = "VK_KHR_win32_surface"       // VK_KHR_WIN32_SURFACE_EXTENSION_NAME
+	KhrAndroidSurfaceExtensionName     = "VK_KHR_android_surface"     // VK_KHR_ANDROID_SURFACE_EXTENSION_NAME
 	KhrSwapchainExtensionName          = "VK_KHR_swapchain"           // VK_KHR_SWAPCHAIN_EXTENSION_NAME
 	KhrIncrementalPresentExtensionName = "VK_KHR_incremental_present" // VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME
 )
 
 // The structure types of presenting to a window.
 const (
-	StructureTypeSwapchainCreateInfoKHR    StructureType = 1000001000 // VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR
-	StructureTypePresentInfoKHR            StructureType = 1000001001 // VK_STRUCTURE_TYPE_PRESENT_INFO_KHR
-	StructureTypeWin32SurfaceCreateInfoKHR StructureType = 1000009000 // VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR
-	StructureTypePresentRegionsKHR         StructureType = 1000084000 // VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR
+	StructureTypeSwapchainCreateInfoKHR      StructureType = 1000001000 // VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR
+	StructureTypePresentInfoKHR              StructureType = 1000001001 // VK_STRUCTURE_TYPE_PRESENT_INFO_KHR
+	StructureTypeWin32SurfaceCreateInfoKHR   StructureType = 1000009000 // VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR
+	StructureTypeAndroidSurfaceCreateInfoKHR StructureType = 1000008000 // VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR
+	StructureTypePresentRegionsKHR           StructureType = 1000084000 // VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR
 )
 
 // ColorSpaceKHR is how a presentation engine reads the values of a

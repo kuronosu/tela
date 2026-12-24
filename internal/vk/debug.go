@@ -132,11 +132,12 @@ type InstanceConfig struct {
 	// which then fails.
 	Debug func(DebugMessage)
 
-	// Win32Surface enables VK_KHR_surface and VK_KHR_win32_surface when
+	// WindowSurface enables VK_KHR_surface and the extension of this
+	// system's windows (VK_KHR_win32_surface, VK_KHR_android_surface) when
 	// the loader has both, so that the instance can make surfaces of
-	// windows (surface.go, ADR-289); [Instance.HasWin32Surface] tells.
+	// windows (surface.go, ADR-289); [Instance.HasWindowSurface] tells.
 	// Without them the instance is made as without the option.
-	Win32Surface bool
+	WindowSurface bool
 }
 
 // NewInstance creates an instance for Vulkan 1.1, the version the
@@ -174,8 +175,8 @@ func NewInstance(cfg InstanceConfig) (*Instance, error) {
 			return nil, fmt.Errorf("vk: validation was asked for and its messages cannot be received: no %s", ExtDebugUtilsExtensionName)
 		}
 	}
-	if cfg.Win32Surface {
-		names, err := win32SurfaceExtensions()
+	if cfg.WindowSurface {
+		names, err := windowSurfaceExtensions()
 		if err != nil {
 			return nil, err
 		}

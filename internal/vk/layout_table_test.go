@@ -1070,6 +1070,12 @@ var layoutTable = []structLayout{
 		{"hinstance", unsafe.Offsetof(Win32SurfaceCreateInfoKHR{}.Hinstance), unsafe.Sizeof(Win32SurfaceCreateInfoKHR{}.Hinstance), 24, 8},
 		{"hwnd", unsafe.Offsetof(Win32SurfaceCreateInfoKHR{}.Hwnd), unsafe.Sizeof(Win32SurfaceCreateInfoKHR{}.Hwnd), 32, 8},
 	}},
+	{"VkAndroidSurfaceCreateInfoKHR", reflect.TypeOf(AndroidSurfaceCreateInfoKHR{}), 32, 8, false, []fieldLayout{
+		{"sType", unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.SType), unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.SType), 0, 4},
+		{"pNext", unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.PNext), unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.PNext), 8, 8},
+		{"flags", unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.Flags), unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.Flags), 16, 4},
+		{"window", unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.Window), unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.Window), 24, 8},
+	}},
 	{"VkSwapchainCreateInfoKHR", reflect.TypeOf(SwapchainCreateInfoKHR{}), 104, 8, false, []fieldLayout{
 		{"sType", unsafe.Offsetof(SwapchainCreateInfoKHR{}.SType), unsafe.Sizeof(SwapchainCreateInfoKHR{}.SType), 0, 4},
 		{"pNext", unsafe.Offsetof(SwapchainCreateInfoKHR{}.PNext), unsafe.Sizeof(SwapchainCreateInfoKHR{}.PNext), 8, 8},
@@ -2996,6 +3002,16 @@ var (
 	_ = [1]struct{}{}[unsafe.Sizeof(Win32SurfaceCreateInfoKHR{}.Hinstance)-8]
 	_ = [1]struct{}{}[unsafe.Offsetof(Win32SurfaceCreateInfoKHR{}.Hwnd)-32]
 	_ = [1]struct{}{}[unsafe.Sizeof(Win32SurfaceCreateInfoKHR{}.Hwnd)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{})-32]
+	_ = [1]struct{}{}[unsafe.Alignof(AndroidSurfaceCreateInfoKHR{})-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.SType)-0]
+	_ = [1]struct{}{}[unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.SType)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.PNext)-8]
+	_ = [1]struct{}{}[unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.Flags)-16]
+	_ = [1]struct{}{}[unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.Flags)-4]
+	_ = [1]struct{}{}[unsafe.Offsetof(AndroidSurfaceCreateInfoKHR{}.Window)-24]
+	_ = [1]struct{}{}[unsafe.Sizeof(AndroidSurfaceCreateInfoKHR{}.Window)-8]
 	_ = [1]struct{}{}[unsafe.Sizeof(SwapchainCreateInfoKHR{})-104]
 	_ = [1]struct{}{}[unsafe.Alignof(SwapchainCreateInfoKHR{})-8]
 	_ = [1]struct{}{}[unsafe.Offsetof(SwapchainCreateInfoKHR{}.SType)-0]
@@ -3519,6 +3535,7 @@ var constTable = []constValue{
 	{"VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR", u64(StructureTypeSwapchainCreateInfoKHR), 0x3b9acde8},
 	{"VK_STRUCTURE_TYPE_PRESENT_INFO_KHR", u64(StructureTypePresentInfoKHR), 0x3b9acde9},
 	{"VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR", u64(StructureTypeWin32SurfaceCreateInfoKHR), 0x3b9aed28},
+	{"VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR", u64(StructureTypeAndroidSurfaceCreateInfoKHR), 0x3b9ae940},
 	{"VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR", u64(StructureTypePresentRegionsKHR), 0x3b9c1220},
 	{"VK_COLOR_SPACE_SRGB_NONLINEAR_KHR", u64(ColorSpaceSrgbNonlinearKHR), 0},
 	{"VK_PRESENT_MODE_IMMEDIATE_KHR", u64(PresentModeImmediateKHR), 0},
@@ -3546,6 +3563,7 @@ var stringConstTable = []stringConst{
 	{"VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME", KhrWin32KeyedMutexExtensionName, "VK_KHR_win32_keyed_mutex"},
 	{"VK_KHR_SURFACE_EXTENSION_NAME", KhrSurfaceExtensionName, "VK_KHR_surface"},
 	{"VK_KHR_WIN32_SURFACE_EXTENSION_NAME", KhrWin32SurfaceExtensionName, "VK_KHR_win32_surface"},
+	{"VK_KHR_ANDROID_SURFACE_EXTENSION_NAME", KhrAndroidSurfaceExtensionName, "VK_KHR_android_surface"},
 	{"VK_KHR_SWAPCHAIN_EXTENSION_NAME", KhrSwapchainExtensionName, "VK_KHR_swapchain"},
 	{"VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME", KhrIncrementalPresentExtensionName, "VK_KHR_incremental_present"},
 }

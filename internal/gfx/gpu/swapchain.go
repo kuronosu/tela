@@ -11,8 +11,9 @@ import (
 // Presenting a target through a swapchain on a window (ADR-281, ADR-289):
 // on Windows, a Vulkan swapchain on the window's HWND
 // (VK_KHR_win32_surface), whose images the presentation engine and DWM
-// show. This package does not know the platform layer: it is given the
-// window's two handles, as plain values.
+// show, and on Android one on the Activity's ANativeWindow
+// (VK_KHR_android_surface, ADR-382). This package does not know the
+// platform layer: it is given the window's handles, as plain values.
 //
 // A window's target stays the frame, drawn into, shifted and kept between
 // frames as before. A present acquires an image of the swapchain without
@@ -30,17 +31,18 @@ import (
 //
 // The Swapchain below is that logic, written against SwapchainOps (the
 // calls into the device and the surface) and tested with a fake one; the
-// Vulkan device implements them on Windows (vulkan_swapchain_windows.go).
+// Vulkan device implements them there (vulkan_swapchain_surface.go).
 
 // NativeWindow names an OS window to present to: on Windows the HINSTANCE
-// of the module that registered its class and its HWND.
+// of the module that registered its class and its HWND, on Android the
+// ANativeWindow alone.
 type NativeWindow struct {
 	Instance, Window uintptr
 }
 
 // A WindowPresenter is a Device that presents its targets to OS windows
 // through a swapchain on a surface of the window: the Vulkan device on
-// Windows. A caller asks a Device for it with a type assertion.
+// Windows and Android. A caller asks a Device for it with a type assertion.
 type WindowPresenter interface {
 	// NewSwapchain makes a surface of the window and returns its
 	// Swapchain, which makes the swapchain itself at its first Present.
@@ -74,7 +76,7 @@ type SurfaceInfo struct {
 	// Extent is the size a swapchain must have: the window's client area,
 	// empty while it is minimized. AnyExtent reports that the surface takes
 	// the swapchain's size instead (an extent of 0xFFFFFFFF in Vulkan; not
-	// on Windows).
+	// on Windows), or that the frame decides (Android).
 	Extent    image.Point
 	AnyExtent bool
 	// MinImages and MaxImages bound the images of a swapchain (MaxImages
@@ -86,7 +88,7 @@ type SurfaceInfo struct {
 }
 
 // SwapchainOps are the calls a Swapchain makes into a device and a
-// window's surface. The Vulkan device implements them on Windows; a test
+// window's surface. The Vulkan device implements them on Windows and Android; a test
 // implements them with a fake.
 type SwapchainOps interface {
 	// Surface returns what the surface allows now.

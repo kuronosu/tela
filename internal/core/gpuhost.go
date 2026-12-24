@@ -109,6 +109,14 @@ package core
 // FIFO never queues more than one present and the UI thread never waits
 // in the presentation engine.
 //
+// On Android (gpuwin_android.go, ADR-382) the same swapchain is on the
+// surface of the Activity, which the system takes away and gives again
+// (the app goes to the background): the window
+// (platform.AndroidSurfacePresenter) lends its ANativeWindow and has it
+// given back, on the UI thread, while Android's main thread waits. Without
+// a surface a frame is owed, and read back only while the CPU has the
+// window.
+//
 // On the canvas of a page (gpuwin_js.go, ADR-354): the window
 // (platform.CanvasPresenter) gives a canvas, and each present copies the
 // whole target to it, since a canvas keeps nothing between two frames.

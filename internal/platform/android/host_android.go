@@ -39,8 +39,7 @@ type hostState struct {
 	dark    bool
 	purpose int32
 
-	surface sync.Mutex // held while the pixels of win are written
-	win     unsafe.Pointer
+	surface surfaceState
 
 	ime []rune // Android's main thread only
 }
@@ -129,17 +128,9 @@ func Java_dev_telaui_Shim_field(env, class unsafe.Pointer) int32 {
 func Java_dev_telaui_Shim_surface(env, class, surface unsafe.Pointer, w, h, dpi int32) {
 	var win unsafe.Pointer
 	if surface != nil {
-		if win = aWindowFromSurface(env, surface); win != nil {
-			aWindowSetGeometry(win, w, h, formatRGBX)
-		}
+		win = aWindowFromSurface(env, surface)
 	}
-	host.surface.Lock()
-	old := host.win
-	host.win = win
-	host.surface.Unlock()
-	if old != nil {
-		aWindowRelease(old)
-	}
+	host.surface.set(win, w, h)
 	host.post(func(b *Backend) { b.surfaceChanged(win != nil, int(w), int(h), float64(dpi)/160) })
 }
 

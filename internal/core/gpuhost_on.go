@@ -64,7 +64,8 @@ type viewGPU struct {
 	// that does not present dmabufs, and until its first frame on the GPU.
 	chain *GPUSwapchain
 	// wsurf presents the frames of a Win32 window through a swapchain on
-	// the window (gpuwin.go), and those of a page's on its canvas
+	// the window (gpuwin.go), those of an Android one likewise
+	// (gpuwin_android.go) and those of a page's on its canvas
 	// (gpuwin_js.go); nil for other windows, and until the first frame on
 	// the GPU.
 	wsurf *GPUWindowSurface

@@ -10,12 +10,18 @@ import (
 )
 
 // libraryNames are the names the Vulkan loader is installed under: the
-// versioned one of every distribution, then the development symlink.
+// versioned one of every distribution, then the development symlink, which
+// is the name Android's has.
 var libraryNames = []string{"libvulkan.so.1", "libvulkan.so"}
 
 // openLibrary opens the Vulkan loader and returns the address of
 // vkGetInstanceProcAddr.
-func openLibrary() (uintptr, error) { return openLibraryNamed(libraryNames) }
+func openLibrary() (uintptr, error) {
+	if runtime.GOOS == "android" {
+		return openLibraryNamed(libraryNames[1:])
+	}
+	return openLibraryNamed(libraryNames)
+}
 
 // openLibraryNamed opens the first of the libraries that exists and
 // returns the address of its vkGetInstanceProcAddr.

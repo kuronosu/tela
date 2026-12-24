@@ -21,12 +21,13 @@
 
 #include <vulkan/vulkan_core.h>
 
-// The types of vulkan_win32.h, without windows.h.
+// The types of vulkan_win32.h, without windows.h, and vulkan_android.h.
 typedef void *HINSTANCE, *HWND, *HANDLE, *HMONITOR;
 typedef unsigned int DWORD;
 typedef const unsigned short *LPCWSTR;
 typedef struct _SECURITY_ATTRIBUTES SECURITY_ATTRIBUTES;
 #include <vulkan/vulkan_win32.h>
+#include <vulkan/vulkan_android.h>
 
 // What layouts prints.
 enum { TABLE, GO_ASSERTS, C_ASSERTS };
@@ -1126,6 +1127,12 @@ static void layouts(void) {
 	FIELD(VkWin32SurfaceCreateInfoKHR, Win32SurfaceCreateInfoKHR, hinstance, Hinstance);
 	FIELD(VkWin32SurfaceCreateInfoKHR, Win32SurfaceCreateInfoKHR, hwnd, Hwnd);
 	END();
+	STRUCT(VkAndroidSurfaceCreateInfoKHR, AndroidSurfaceCreateInfoKHR);
+	FIELD(VkAndroidSurfaceCreateInfoKHR, AndroidSurfaceCreateInfoKHR, sType, SType);
+	FIELD(VkAndroidSurfaceCreateInfoKHR, AndroidSurfaceCreateInfoKHR, pNext, PNext);
+	FIELD(VkAndroidSurfaceCreateInfoKHR, AndroidSurfaceCreateInfoKHR, flags, Flags);
+	FIELD(VkAndroidSurfaceCreateInfoKHR, AndroidSurfaceCreateInfoKHR, window, Window);
+	END();
 	STRUCT(VkSwapchainCreateInfoKHR, SwapchainCreateInfoKHR);
 	FIELD(VkSwapchainCreateInfoKHR, SwapchainCreateInfoKHR, sType, SType);
 	FIELD(VkSwapchainCreateInfoKHR, SwapchainCreateInfoKHR, pNext, PNext);
@@ -1176,7 +1183,7 @@ static void layouts(void) {
 int main(int argc, char **argv) {
 	if (argc > 1 && strcmp(argv[1], "assert") == 0) {
 		mode = C_ASSERTS;
-		printf("#include <stddef.h>\n#include <vulkan/vulkan_core.h>\n\n%s\n", "typedef void *HINSTANCE, *HWND, *HANDLE, *HMONITOR;\ntypedef unsigned int DWORD;\ntypedef const unsigned short *LPCWSTR;\ntypedef struct _SECURITY_ATTRIBUTES SECURITY_ATTRIBUTES;\n#include <vulkan/vulkan_win32.h>\n");
+		printf("#include <stddef.h>\n#include <vulkan/vulkan_core.h>\n\n%s\n", "typedef void *HINSTANCE, *HWND, *HANDLE, *HMONITOR;\ntypedef unsigned int DWORD;\ntypedef const unsigned short *LPCWSTR;\ntypedef struct _SECURITY_ATTRIBUTES SECURITY_ATTRIBUTES;\n#include <vulkan/vulkan_win32.h>\n#include <vulkan/vulkan_android.h>\n");
 		layouts();
 		return 0;
 	}
@@ -1638,6 +1645,7 @@ int main(int argc, char **argv) {
 	CONST(VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR, StructureTypeSwapchainCreateInfoKHR);
 	CONST(VK_STRUCTURE_TYPE_PRESENT_INFO_KHR, StructureTypePresentInfoKHR);
 	CONST(VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR, StructureTypeWin32SurfaceCreateInfoKHR);
+	CONST(VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR, StructureTypeAndroidSurfaceCreateInfoKHR);
 	CONST(VK_STRUCTURE_TYPE_PRESENT_REGIONS_KHR, StructureTypePresentRegionsKHR);
 	CONST(VK_COLOR_SPACE_SRGB_NONLINEAR_KHR, ColorSpaceSrgbNonlinearKHR);
 	CONST(VK_PRESENT_MODE_IMMEDIATE_KHR, PresentModeImmediateKHR);
@@ -1666,6 +1674,7 @@ int main(int argc, char **argv) {
 	STRCONST(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME, KhrWin32KeyedMutexExtensionName);
 	STRCONST(VK_KHR_SURFACE_EXTENSION_NAME, KhrSurfaceExtensionName);
 	STRCONST(VK_KHR_WIN32_SURFACE_EXTENSION_NAME, KhrWin32SurfaceExtensionName);
+	STRCONST(VK_KHR_ANDROID_SURFACE_EXTENSION_NAME, KhrAndroidSurfaceExtensionName);
 	STRCONST(VK_KHR_SWAPCHAIN_EXTENSION_NAME, KhrSwapchainExtensionName);
 	STRCONST(VK_KHR_INCREMENTAL_PRESENT_EXTENSION_NAME, KhrIncrementalPresentExtensionName);
 

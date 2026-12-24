@@ -57,13 +57,14 @@
 // [Instance.GetPhysicalDeviceID]) and dmabuf_import_linux.go
 // ([Device.ImportDmabufImage], [Device.ImportDmabufBuffer]);
 // TestDmabufImport is its worked example.
-// Presenting to a window is in surface.go: VK_KHR_surface and
-// VK_KHR_win32_surface ([InstanceConfig].Win32Surface,
-// [Instance.CreateWin32SurfaceKHR]), VK_KHR_swapchain and
+// Presenting to a window is in surface.go: VK_KHR_surface with
+// VK_KHR_win32_surface or VK_KHR_android_surface
+// ([InstanceConfig].WindowSurface, [Instance.CreateWin32SurfaceKHR],
+// [Instance.CreateAndroidSurfaceKHR]), VK_KHR_swapchain and
 // VK_KHR_incremental_present ([SwapchainExtensions],
-// [Device.CreateSwapchainKHR], [Device.QueuePresentKHR]); the one struct of
-// vulkan_win32.h is checked like the others (layoutgen declares the
-// Windows types it names).
+// [Device.CreateSwapchainKHR], [Device.QueuePresentKHR]); the structs of
+// vulkan_win32.h and vulkan_android.h are checked like the others
+// (layoutgen declares the Windows types they name).
 //
 // # Calls and pointers
 //

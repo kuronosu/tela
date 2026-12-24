@@ -16,9 +16,9 @@ type Instance struct {
 	debug         *DebugCallback
 	debugHandle   DebugUtilsMessengerEXT
 	hasDebugUtils bool
-	// hasWin32Surface: VK_KHR_surface and VK_KHR_win32_surface are enabled
-	// (surface.go).
-	hasWin32Surface bool
+	// hasWindowSurface: VK_KHR_surface and the extension of this system's
+	// windows are enabled (surface.go).
+	hasWindowSurface bool
 }
 
 // CreateInstance is vkCreateInstance. It also binds the commands of the

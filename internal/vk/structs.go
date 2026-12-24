@@ -1436,8 +1436,9 @@ type Win32KeyedMutexAcquireReleaseInfoKHR struct {
 }
 
 // --- Presenting to a window (ADR-289): VK_KHR_surface,
-// VK_KHR_win32_surface (whose struct is in vulkan_win32.h), VK_KHR_swapchain
-// and VK_KHR_incremental_present. Their wrappers are in surface.go. ---
+// VK_KHR_win32_surface (whose struct is in vulkan_win32.h),
+// VK_KHR_android_surface (vulkan_android.h), VK_KHR_swapchain and
+// VK_KHR_incremental_present. Their wrappers are in surface.go. ---
 
 // SurfaceCapabilitiesKHR is VkSurfaceCapabilitiesKHR.
 type SurfaceCapabilitiesKHR struct {
@@ -1471,6 +1472,16 @@ type Win32SurfaceCreateInfoKHR struct {
 	Flags     uint32
 	Hinstance uintptr
 	Hwnd      uintptr
+}
+
+// AndroidSurfaceCreateInfoKHR is VkAndroidSurfaceCreateInfoKHR. Window is
+// the ANativeWindow of a surface: the system's memory, not Go's.
+type AndroidSurfaceCreateInfoKHR struct {
+	_      structs.HostLayout
+	SType  StructureType
+	PNext  unsafe.Pointer
+	Flags  uint32
+	Window uintptr
 }
 
 // SwapchainCreateInfoKHR is VkSwapchainCreateInfoKHR.

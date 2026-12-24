@@ -64,9 +64,9 @@ const waitTimeout = 30e9
 // usable device is missing, and ErrSoftwareDevice when cfg.HardwareOnly
 // refuses the device chosen.
 func Open(cfg Config) (Device, error) {
-	// On Windows the instance makes surfaces of windows, for the
-	// swapchains that present to them (swapchain.go).
-	icfg := vk.InstanceConfig{AppName: "tela", Validation: cfg.Validate, Win32Surface: surfaceSupported}
+	// On Windows and Android the instance makes surfaces of windows, for
+	// the swapchains that present to them (swapchain.go).
+	icfg := vk.InstanceConfig{AppName: "tela", Validation: cfg.Validate, WindowSurface: surfaceSupported}
 	if cfg.Log != nil {
 		icfg.Debug = func(m vk.DebugMessage) { cfg.Log(m.String()) }
 	}
@@ -239,7 +239,7 @@ type vkDevice struct {
 	// Close has waited for it (discard). Under mu.
 	held []func()
 	// windows are the swapchains on windows' surfaces
-	// (vulkan_swapchain_windows.go); nil when the device was created
+	// (vulkan_swapchain_surface.go); nil when the device was created
 	// without VK_KHR_swapchain. incremental: the device has
 	// VK_KHR_incremental_present.
 	windows     map[*vkSwapchain]struct{}
@@ -455,7 +455,7 @@ func (d *vkDevice) init() error {
 		d.imports = map[*vkImported]struct{}{}
 		d.keyedMutex = keyed
 	}
-	if names, incremental, ok := vk.SwapchainExtensions(&d.info); ok && surfaceSupported && d.inst.HasWin32Surface() {
+	if names, incremental, ok := vk.SwapchainExtensions(&d.info); ok && surfaceSupported && d.inst.HasWindowSurface() {
 		extensions = append(extensions, names...)
 		d.windows = map[*vkSwapchain]struct{}{}
 		d.incremental = incremental

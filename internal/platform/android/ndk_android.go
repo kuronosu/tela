@@ -9,6 +9,7 @@ import "unsafe"
 // The system's functions, bound by name: no headers and no C compiler.
 
 //cgo:func aWindowFromSurface C.ANativeWindow_fromSurface "libandroid.so"
+//cgo:func aWindowAcquire C.ANativeWindow_acquire "libandroid.so"
 //cgo:func aWindowRelease C.ANativeWindow_release "libandroid.so"
 //cgo:func aWindowSetGeometry C.ANativeWindow_setBuffersGeometry "libandroid.so"
 //cgo:func aWindowLock C.ANativeWindow_lock "libandroid.so"
@@ -17,6 +18,7 @@ import "unsafe"
 //cgo:func cGetenv C.getenv libc
 
 func aWindowFromSurface(env, surface unsafe.Pointer) unsafe.Pointer
+func aWindowAcquire(w unsafe.Pointer)
 func aWindowRelease(w unsafe.Pointer)
 func aWindowSetGeometry(w unsafe.Pointer, width, height, format int32) int32
 func aWindowLock(w, buffer, dirty unsafe.Pointer) int32

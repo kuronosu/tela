@@ -2,13 +2,17 @@
 
 package vk
 
-import "unsafe"
+import (
+	"runtime"
+	"unsafe"
+)
 
-// Presenting to a window (ADR-281, ADR-289).
+// Presenting to a window (ADR-281, ADR-289, ADR-382).
 //
 // On Windows the renderer presents through a swapchain on the window's
-// HWND: VK_KHR_surface and VK_KHR_win32_surface make a surface of the
-// window (instance extensions, which [InstanceConfig].Win32Surface
+// HWND, and on Android on the Activity's ANativeWindow: VK_KHR_surface
+// with VK_KHR_win32_surface or VK_KHR_android_surface make a surface of the
+// window (instance extensions, which [InstanceConfig].WindowSurface
 // enables), VK_KHR_swapchain the images the presentation engine shows
 // (a device extension), and VK_KHR_incremental_present, where the driver
 // has it, tells it the rectangles a present changed. Their wrappers and
@@ -17,13 +21,17 @@ import "unsafe"
 // surface: dmabuf.go).
 //
 // The handles a surface is made from are the OS's: an HINSTANCE and an
-// HWND, which the platform layer hands out (platform.Win32Surface) and
-// which are never Go memory.
+// HWND, or an ANativeWindow, which the platform layer hands out
+// (platform.Win32Surface, platform.AndroidSurfacePresenter) and which are
+// never Go memory.
 
-// win32SurfaceExtensions returns the instance extensions of a surface of
-// a window on Windows, when the loader has both, else none.
-func win32SurfaceExtensions() ([]string, error) {
+// windowSurfaceExtensions returns the instance extensions of a surface of
+// a window of this system, when the loader has both, else none.
+func windowSurfaceExtensions() ([]string, error) {
 	names := []string{KhrSurfaceExtensionName, KhrWin32SurfaceExtensionName}
+	if runtime.GOOS == "android" {
+		names[1] = KhrAndroidSurfaceExtensionName
+	}
 	for _, name := range names {
 		found, err := hasInstanceExtension(name, nil)
 		if err != nil || !found {
@@ -33,10 +41,11 @@ func win32SurfaceExtensions() ([]string, error) {
 	return names, nil
 }
 
-// HasWin32Surface reports whether the instance was created with
-// VK_KHR_surface and VK_KHR_win32_surface: it can make a surface of a
-// window ([Instance.CreateWin32SurfaceKHR]).
-func (i *Instance) HasWin32Surface() bool { return i.hasWin32Surface }
+// HasWindowSurface reports whether the instance was created with
+// VK_KHR_surface and the extension of this system's windows: it can make a
+// surface of a window ([Instance.CreateWin32SurfaceKHR],
+// [Instance.CreateAndroidSurfaceKHR]).
+func (i *Instance) HasWindowSurface() bool { return i.hasWindowSurface }
 
 // forgetSurfaces clears the entry points of the surface extensions that
 // info does not enable, as CreateInstance does for VK_EXT_debug_utils.
@@ -56,7 +65,10 @@ func (i *Instance) forgetSurfaces(info *InstanceCreateInfo) {
 		i.fn.CreateWin32SurfaceKHR = 0
 		i.fn.GetPhysicalDeviceWin32PresentationSupportKHR = 0
 	}
-	i.hasWin32Surface = i.fn.CreateWin32SurfaceKHR != 0 && i.fn.DestroySurfaceKHR != 0 &&
+	if !enabled[KhrSurfaceExtensionName] || !enabled[KhrAndroidSurfaceExtensionName] {
+		i.fn.CreateAndroidSurfaceKHR = 0
+	}
+	i.hasWindowSurface = (i.fn.CreateWin32SurfaceKHR != 0 || i.fn.CreateAndroidSurfaceKHR != 0) && i.fn.DestroySurfaceKHR != 0 &&
 		i.fn.GetPhysicalDeviceSurfaceCapabilitiesKHR != 0 && i.fn.GetPhysicalDeviceSurfaceFormatsKHR != 0
 }
 
@@ -104,6 +116,20 @@ func (i *Instance) CreateWin32SurfaceKHR(info *Win32SurfaceCreateInfoKHR) (Surfa
 	}
 	var h SurfaceKHR
 	r := call4(i.fn.CreateWin32SurfaceKHR, uintptr(i.h), uintptr(unsafe.Pointer(info)), 0, uintptr(unsafe.Pointer(&h)))
+	return h, result(r)
+}
+
+// CreateAndroidSurfaceKHR is vkCreateAndroidSurfaceKHR. It returns
+// [ErrorExtensionNotPresent] when the instance was created without the
+// surface extensions, and [ErrorNativeWindowInUseKHR] while something else
+// draws on the window: another surface, or the CPU (ANativeWindow_lock
+// connects it until the system destroys it).
+func (i *Instance) CreateAndroidSurfaceKHR(info *AndroidSurfaceCreateInfoKHR) (SurfaceKHR, error) {
+	if i.fn.CreateAndroidSurfaceKHR == 0 {
+		return 0, ErrorExtensionNotPresent
+	}
+	var h SurfaceKHR
+	r := call4(i.fn.CreateAndroidSurfaceKHR, uintptr(i.h), uintptr(unsafe.Pointer(info)), 0, uintptr(unsafe.Pointer(&h)))
 	return h, result(r)
 }
 

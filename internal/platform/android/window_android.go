@@ -5,7 +5,6 @@ package android
 import (
 	"fmt"
 	"image"
-	"unsafe"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/loop"
@@ -20,6 +19,7 @@ type Window struct {
 	focused bool
 	text    *platform.TextInputState
 	preedit string
+	release func() // has the renderer give the surface back; see TakeSurface
 }
 
 var _ platform.Window = (*Window)(nil)
@@ -31,9 +31,8 @@ func (w *Window) updateState() {
 	w.SetHidden(!w.visible || !w.b.shown)
 }
 
-// Present: see platform.Window. The whole frame is copied: ANativeWindow_lock
-// can copy what did not change from the buffer on the screen, but now and
-// then it left part of it black (Android 16's emulator).
+// Present: see platform.Window. Without a surface (in the background) it
+// draws nothing: the next one gets a full frame.
 func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 	if w.Closed() {
 		return nil
@@ -43,32 +42,16 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 		return nil
 	}
 
-	host.surface.Lock()
-	defer host.surface.Unlock()
-	if host.win == nil {
-		return nil // in the background; the next surface gets a full frame
-	}
-	var buf aBuffer
-	if r := aWindowLock(host.win, unsafe.Pointer(&buf), nil); r != 0 {
-		return fmt.Errorf("android: ANativeWindow_lock: error %d", r)
-	}
-	r := fb.Rect.Intersect(image.Rect(0, 0, int(buf.width), int(buf.height)))
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		src := fb.Pix[fb.PixOffset(r.Min.X, y):][:4*r.Dx()]
-		copy(unsafe.Slice((*byte)(cptr(buf.bits+uintptr(4*y*int(buf.stride)))), len(src)), src)
-	}
-	if r := aWindowPost(host.win); r != 0 {
-		return fmt.Errorf("android: ANativeWindow_unlockAndPost: error %d", r)
+	size, err := host.surface.draw(fb)
+	if err != nil {
+		return err
 	}
 	// After a resize the old size may still be on its way: draw all again.
-	if int(buf.width) == fb.Rect.Dx() && int(buf.height) == fb.Rect.Dy() {
+	if size == fb.Rect.Size() {
 		w.ClearNeedsFull()
 	}
 	return nil
 }
-
-// cptr is the address p of memory that is not Go's.
-func cptr(p uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&p)) }
 
 // SetTextInput: see platform.Window. A field brings the keyboard up.
 func (w *Window) SetTextInput(st *platform.TextInputState) {
@@ -111,6 +94,7 @@ func (w *Window) ResetTextInput() {
 // Close: see platform.Window.
 func (w *Window) Close() {
 	if !w.Closed() {
+		w.releaseSurface()
 		w.b.loop.Remove(w)
 	}
 }

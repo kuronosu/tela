@@ -55,6 +55,7 @@ type instanceFuncs struct {
 	GetPhysicalDeviceSurfacePresentModesKHR      uintptr `vk:"optional"`
 	CreateWin32SurfaceKHR                        uintptr `vk:"optional"` // VK_KHR_win32_surface
 	GetPhysicalDeviceWin32PresentationSupportKHR uintptr `vk:"optional"`
+	CreateAndroidSurfaceKHR                      uintptr `vk:"optional"` // VK_KHR_android_surface
 }
 
 // deviceFuncs are the commands that dispatch on a device, a queue or a

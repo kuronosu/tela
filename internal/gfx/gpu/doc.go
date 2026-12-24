@@ -18,8 +18,8 @@
 // (ADR-041), then written as float32 relative to each instance's origin.
 //
 // A Device executes frames. The only one is Vulkan (vulkan.go, over
-// internal/vk), compiled with the build tag telagpu on Linux and Windows
-// (ADR-281). Without the tag, and on other systems, Open returns
+// internal/vk), compiled with the build tag telagpu on Linux, Windows and
+// Android (ADR-281). Without the tag, and on other systems, Open returns
 // ErrUnavailable and nothing of Vulkan or purego is linked.
 //
 // # What is drawn
@@ -172,7 +172,11 @@
 // gets no present, and a frame that finds no image free or the window at
 // another size is presented at the next one. The state machine is written
 // against SwapchainOps and tested with a fake; the Vulkan side
-// (vulkan_swapchain_windows.go) runs only on Windows.
+// (vulkan_swapchain_surface.go) runs only on Windows and Android.
+//
+// On Android (ADR-382) the surface is of the Activity's ANativeWindow and
+// the swapchain has the frame's size and no transform, whatever the surface
+// says (vulkan_swapchain_android.go).
 //
 // # Drawing an application's GPU memory
 //

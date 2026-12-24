@@ -1,10 +1,10 @@
-//go:build telagpu && linux
+//go:build telagpu && linux && !android
 
 package gpu
 
-// Swapchains on windows are Windows' (swapchain.go): on Linux a window is
-// presented by reading back or through dmabufs (export.go), and the device
-// is not a WindowPresenter.
+// Swapchains on windows are Windows' and Android's (swapchain.go): on Linux
+// a window is presented by reading back or through dmabufs (export.go), and
+// the device is not a WindowPresenter.
 
 // surfaceSupported: this build makes no surfaces of windows.
 const surfaceSupported = false
