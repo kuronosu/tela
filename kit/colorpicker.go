@@ -7,6 +7,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 )
 
 // ColorPickerStyle is the recipe of [ColorPicker] and of the panel
@@ -162,9 +163,11 @@ type ColorPicker struct {
 	// Disabled dims the picker and makes it ignore the user.
 	Disabled bool
 	// AreaLabel, HueLabel, AlphaLabel and HexLabel name the controls for
-	// assistive technologies ("Color area", "Hue", "Alpha" and "Hex" by
-	// default); set them for another language. The value texts ("Hue
-	// 180°") are aria's English ones.
+	// assistive technologies. Empty is the built-in label of the component's
+	// locale ("tela.color.area", ".hue", ".alpha" and ".hex" of
+	// [tela.Labels]: "Color area", "Hue", "Alpha" and "Hex" unless the app's
+	// i18n catalogs translate them). The value texts ("Hue 180°") are the
+	// labels "tela.color.hueValue" and the others, translated the same way.
 	AreaLabel, HueLabel, AlphaLabel, HexLabel string
 	// Direction is "ltr" or "rtl"; empty is the direction at the component's
 	// position (tela.UseDirection: the nearest h.Dir above it, left to right
@@ -277,6 +280,7 @@ func useColorParts(p ColorPicker) colorParts {
 		return &colorShared{cur: start, committed: start}
 	})
 	sh.onChange, sh.onCommit = p.OnValueChange, p.OnValueCommit
+	f := i18n.UseFormatter() // the labels follow the locale (ADR-251)
 	st := aria.UseColorState(aria.ColorStateOptions{Value: p.Value, DefaultValue: &def, OnChange: sh.changed})
 	end := func(tela.Color) { sh.commit() }
 	dir, rootDir := useDirection("ColorPicker", p.Direction)
@@ -284,7 +288,7 @@ func useColorParts(p ColorPicker) colorParts {
 	c.area = aria.UseColorArea(aria.ColorAreaOptions{State: st, Disabled: p.Disabled, AriaLabel: p.AreaLabel, OnChangeEnd: end, Direction: dir})
 	c.hue = aria.UseColorSlider(aria.ColorSliderOptions{State: st, Channel: aria.ColorHue, Disabled: p.Disabled, AriaLabel: p.HueLabel, OnChangeEnd: end, Direction: dir})
 	c.alpha = aria.UseColorSlider(aria.ColorSliderOptions{State: st, Channel: aria.ColorAlpha, Disabled: p.Disabled, AriaLabel: p.AlphaLabel, OnChangeEnd: end, Direction: dir})
-	c.hex = aria.UseColorField(aria.ColorFieldOptions{State: st, Alpha: p.Alpha, Disabled: p.Disabled, AriaLabel: orStr(p.HexLabel, "Hex")})
+	c.hex = aria.UseColorField(aria.ColorFieldOptions{State: st, Alpha: p.Alpha, Disabled: p.Disabled, AriaLabel: orStr(p.HexLabel, f.Label("tela.color.hex"))})
 	c.areaSize, c.areaThumb = tela.UseSize(c.area.AreaRef), tela.UseSize(c.area.ThumbRef)
 	c.hueTrack, c.hueThumb = tela.UseSize(c.hue.TrackRef), tela.UseSize(c.hue.ThumbRef)
 	c.alphaTrack, c.alphaThumb = tela.UseSize(c.alpha.TrackRef), tela.UseSize(c.alpha.ThumbRef)
@@ -485,7 +489,8 @@ type ColorInput struct {
 	// controls, as in [ColorPicker].
 	AreaLabel, HueLabel, AlphaLabel, HexLabel string
 	// AriaLabel names the button, followed by its color ("Brand color,
-	// #6366f1"), and the panel ("Color picker" when it is empty); inside a
+	// #6366f1"), and the panel (the built-in label "tela.color.picker",
+	// "Color picker", when it is empty); inside a
 	// [Field] with a Label that label is used. The color in the name is the
 	// one of the last build, while the code shown on the button follows a
 	// drag: an uncontrolled drag names the color it ends on when it ends
@@ -524,6 +529,7 @@ func (c ColorInput) Build() tela.Node {
 		Direction: c.Direction,
 	}
 	parts := useColorParts(p)
+	f := i18n.UseFormatter()
 	fc := tela.UseContext(fieldCtx)
 	label := cmp.Or(c.AriaLabel, fc.label)
 	trig := c.Trigger
@@ -549,7 +555,7 @@ func (c ColorInput) Build() tela.Node {
 	return Popover{
 		Trigger: trig, Placement: c.Placement, Align: orStr(c.Align, "start"), Offset: c.Offset,
 		Open: c.Open, DefaultOpen: c.DefaultOpen, OnOpenChange: c.OnOpenChange, Disabled: c.Disabled,
-		AriaLabel: orStr(label, "Color picker"), Class: c.PopoverClass,
+		AriaLabel: orStr(label, f.Label("tela.color.picker")), Class: c.PopoverClass,
 		Children: colorPanel{p: p, parts: parts},
 	}
 }

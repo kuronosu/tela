@@ -168,7 +168,8 @@ func TestCatalogsHaveEveryText(t *testing.T) {
 func TestBuiltinTextsAreTranslated(t *testing.T) {
 	t.Parallel()
 	// The ones that Spanish spells as English does.
-	same := map[string]bool{"tela.menu.zoom": true, "tela.messagebox.error": true, "tela.messagebox.no": true}
+	same := map[string]bool{"tela.menu.zoom": true, "tela.messagebox.error": true, "tela.messagebox.no": true,
+		"tela.color.valuePair": true}
 	for _, tag := range []string{"es", "ar"} {
 		f := i18n.For(tag)
 		for id, en := range tela.Labels() {

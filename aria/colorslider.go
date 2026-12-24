@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 )
 
@@ -39,11 +40,13 @@ type ColorSliderOptions struct {
 	// OnChangeEnd is called with the color when the user stops changing it.
 	OnChangeEnd func(tela.Color)
 	// FormatValue returns the text of the value for aria-valuetext and
-	// [ColorSliderResult.ValueText]; the default is English ("Hue 180°",
-	// "Alpha 80%"). Use package i18n for another language.
+	// [ColorSliderResult.ValueText]; the default is the built-in label of
+	// the component's locale ("Hue 180°", "Alpha 80%", from
+	// "tela.color.hueValue", ".alphaValue" and the others of [tela.Labels]:
+	// English unless the app's i18n catalogs translate them).
 	FormatValue func(ColorChannel, float64) string
-	// AriaLabel names the slider; the default is the channel's name
-	// ("Hue"). A visible label is the slider's name with AriaLabelledBy.
+	// AriaLabel names the slider; the default is the channel's name, the
+	// built-in label "tela.color.hue" and the others ("Hue"). A visible label is the slider's name with AriaLabelledBy.
 	AriaLabel string
 	// AriaLabelledBy is the element that names the slider.
 	AriaLabelledBy tela.ElementRef
@@ -149,14 +152,15 @@ func UseColorSlider(o ColorSliderOptions) ColorSliderResult {
 	}
 	info := infoOf(ch)
 	st := o.State
+	f := i18n.UseFormatter() // the default texts follow the locale (ADR-251)
 	format := o.FormatValue
 	if format == nil {
-		format = channelText
+		format = func(ch ColorChannel, v float64) string { return channelText(f, ch, v) }
 	}
 
 	label := o.AriaLabel
 	if label == "" && o.AriaLabelledBy == (tela.ElementRef{}) {
-		label = info.name
+		label = channelName(f, ch)
 	}
 	var res SliderResult
 	cur := []float64{st.channelOf(st.built, space, ch)}

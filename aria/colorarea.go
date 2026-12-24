@@ -10,6 +10,7 @@ import (
 
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 )
 
@@ -34,11 +35,14 @@ type ColorAreaOptions struct {
 	// it: the pointer is released, or a key changed it.
 	OnChangeEnd func(tela.Color)
 	// FormatValue returns the text of a channel's value for aria-valuetext
-	// and [ColorAreaResult.ValueText]; the default is English ("Saturation
-	// 50%"). Use package i18n for another language.
+	// and [ColorAreaResult.ValueText]; the default is the built-in label of
+	// the component's locale ("Saturation 50%", from
+	// "tela.color.saturationValue" of [tela.Labels]: English unless the app's
+	// i18n catalogs translate it). The two channels of the area are joined
+	// by "tela.color.valuePair".
 	FormatValue func(ColorChannel, float64) string
-	// AriaLabel names the area ("Color area" by default); else it is named
-	// by AriaLabelledBy.
+	// AriaLabel names the area; else it is named by AriaLabelledBy, else by
+	// the built-in label "tela.color.area" ("Color area").
 	AriaLabel string
 	// AriaLabelledBy is the element that names the area.
 	AriaLabelledBy tela.ElementRef
@@ -132,14 +136,16 @@ func UseColorArea(o ColorAreaOptions) ColorAreaResult {
 	})
 	a.st, a.x, a.y, a.rtl, a.disabled = o.State, xch, ych, dir == "rtl", o.Disabled
 	a.onEnd, a.format = o.OnChangeEnd, o.FormatValue
+	f := i18n.UseFormatter() // the default texts follow the locale (ADR-251)
+	a.loc = f
 	if a.format == nil {
-		a.format = channelText
+		a.format = func(ch ColorChannel, v float64) string { return channelText(f, ch, v) }
 	}
 	if o.Disabled {
 		a.drag.active = false
 	}
 
-	name := h.AriaLabel(cmpOr(o.AriaLabel, "Color area"))
+	name := h.AriaLabel(cmpOr(o.AriaLabel, f.Label("tela.color.area")))
 	if o.AriaLabel == "" && o.AriaLabelledBy != (tela.ElementRef{}) {
 		name = h.AriaLabelledBy(o.AriaLabelledBy)
 	}
@@ -176,6 +182,7 @@ type colorAreaState struct {
 	disabled bool
 	onEnd    func(tela.Color)
 	format   func(ColorChannel, float64) string
+	loc      i18n.Formatter
 	name     tela.Prop
 
 	area, thumb tela.ElementRef
@@ -210,7 +217,7 @@ func (a *colorAreaState) thumbPercent() (x, y float64) {
 
 func (a *colorAreaState) valueText() string {
 	c := a.st.LiveHSB()
-	return formatChannels(a.format, a.x, a.st.channelOf(c, "hsb", a.x), a.y, a.st.channelOf(c, "hsb", a.y))
+	return formatChannels(a.loc, a.format, a.x, a.st.channelOf(c, "hsb", a.x), a.y, a.st.channelOf(c, "hsb", a.y))
 }
 
 func (a *colorAreaState) thumbProps() tela.Prop {
@@ -220,7 +227,7 @@ func (a *colorAreaState) thumbProps() tela.Prop {
 	ps := []tela.Prop{
 		h.Ref(a.thumb), h.Role("slider"), a.name,
 		h.AriaValueNow(xv), h.AriaValueMin(xi.min), h.AriaValueMax(xi.max),
-		h.AriaValueText(formatChannels(a.format, a.x, xv, a.y, a.st.channelOf(c, "hsb", a.y))),
+		h.AriaValueText(formatChannels(a.loc, a.format, a.x, xv, a.y, a.st.channelOf(c, "hsb", a.y))),
 	}
 	if a.disabled {
 		return core.MergeProps(append(ps, h.Disabled(true), h.AriaDisabled(true))...)

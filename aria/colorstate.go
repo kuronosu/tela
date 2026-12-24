@@ -7,11 +7,10 @@
 package aria
 
 import (
-	"fmt"
 	"math"
-	"strconv"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 )
 
@@ -39,36 +38,37 @@ const (
 // (React Aria's getChannelRange).
 type channelInfo struct {
 	min, max, step, page float64
-	name                 string
 }
 
 func infoOf(ch ColorChannel) channelInfo {
 	switch ch {
 	case ColorHue:
-		return channelInfo{0, 360, 1, 15, "Hue"}
+		return channelInfo{0, 360, 1, 15}
 	case ColorSaturation:
-		return channelInfo{0, 100, 1, 10, "Saturation"}
+		return channelInfo{0, 100, 1, 10}
 	case ColorBrightness:
-		return channelInfo{0, 100, 1, 10, "Brightness"}
+		return channelInfo{0, 100, 1, 10}
 	case ColorLightness:
-		return channelInfo{0, 100, 1, 10, "Lightness"}
+		return channelInfo{0, 100, 1, 10}
 	default:
-		return channelInfo{0, 1, 0.01, 0.1, "Alpha"}
+		return channelInfo{0, 1, 0.01, 0.1}
 	}
 }
 
+// channelName is the built-in label of a channel's name ("Hue").
+func channelName(f i18n.Formatter, ch ColorChannel) string {
+	return f.Label("tela.color." + string(ch))
+}
+
 // channelText is the default text of a channel's value, as aria-valuetext
-// reads it: "Hue 180°", "Saturation 50%", "Alpha 80%". Use a FormatValue
-// option (and package i18n) for another language.
-func channelText(ch ColorChannel, v float64) string {
-	info := infoOf(ch)
-	switch ch {
-	case ColorHue:
-		return info.name + " " + strconv.FormatFloat(math.Round(v), 'f', -1, 64) + "°"
-	case ColorAlpha:
+// reads it: "Hue 180°", "Saturation 50%", "Alpha 80%", the built-in labels
+// of f's locale ("tela.color.hueValue" and the others, ADR-368) with the
+// number written in it.
+func channelText(f i18n.Formatter, ch ColorChannel, v float64) string {
+	if ch == ColorAlpha {
 		v *= 100
 	}
-	return info.name + " " + strconv.FormatFloat(math.Round(v), 'f', -1, 64) + "%"
+	return f.Label("tela.color."+string(ch)+"Value", "value", f.Number(math.Round(v)))
 }
 
 // ColorStateOptions configures [UseColorState].
@@ -375,6 +375,6 @@ func checkSpace(hook, v string) string {
 }
 
 // formatChannels is the text of an area's two channels.
-func formatChannels(f func(ColorChannel, float64) string, x ColorChannel, xv float64, y ColorChannel, yv float64) string {
-	return fmt.Sprintf("%s, %s", f(x, xv), f(y, yv))
+func formatChannels(l i18n.Formatter, f func(ColorChannel, float64) string, x ColorChannel, xv float64, y ColorChannel, yv float64) string {
+	return l.Label("tela.color.valuePair", "first", f(x, xv), "second", f(y, yv))
 }

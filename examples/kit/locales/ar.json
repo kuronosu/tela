@@ -37,6 +37,22 @@
     "answer": "اخترت «{answer}»."
   },
   "tela": {
+    "color": {
+      "area": "منطقة اللون",
+      "hue": "تدرج اللون",
+      "saturation": "التشبع",
+      "brightness": "السطوع",
+      "lightness": "الإضاءة",
+      "alpha": "الشفافية",
+      "hueValue": "تدرج اللون {value}°",
+      "saturationValue": "التشبع {value}%",
+      "brightnessValue": "السطوع {value}%",
+      "lightnessValue": "الإضاءة {value}%",
+      "alphaValue": "الشفافية {value}%",
+      "valuePair": "{first}، {second}",
+      "hex": "رمز اللون",
+      "picker": "منتقي الألوان"
+    },
     "titlebar": {
       "minimize": "تصغير",
       "maximize": "تكبير",
@@ -330,15 +346,11 @@
     "color.withAlphaAndSwatchesDemo": "مع الشفافية والعينات",
     "colorInput.pageSummary": "زر يعرض لونًا ويفتح منتقي الألوان في نافذة منبثقة.",
     "colorInput.pageTitle": "حقل اللون",
-    "colorPicker.alpha": "الشفافية",
     "colorPicker.alphaAndSwatchesDemo": "الشفافية والعينات",
     "colorPicker.alphaAndSwatchesNote": "يضيف ⁦Alpha⁩ منزلق الشفافية ويتيح للحقل الست عشري قبول ⁦#rrggbbaa⁩؛ و⁦Swatches⁩ ألوان جاهزة.",
-    "colorPicker.area": "مساحة اللون",
     "colorPicker.basicDemo": "أساسي",
     "colorPicker.basicNote": "مساحة للتشبع والسطوع، ومنزلق للصبغة، وحقل ست عشري. تحرّك الأسهم المقبض (ويحرّكه Shift أو Page Up وPage Down مسافة أكبر).",
     "colorPicker.disabledDemo": "معطّل",
-    "colorPicker.hex": "ست عشري",
-    "colorPicker.hue": "الصبغة",
     "colorPicker.pageSummary": "مساحة للتشبع والسطوع، ومنزلق للصبغة، ومنزلق اختياري للشفافية، وحقل ست عشري، وعينات ألوان.",
     "colorPicker.pageTitle": "منتقي الألوان",
     "context.aListBoxInsideDemo": "مع مربع قائمة بداخلها",

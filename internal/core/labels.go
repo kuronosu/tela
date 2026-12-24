@@ -40,6 +40,22 @@ var labelDefaults = map[string]string{
 	"tela.toast.region": "Notifications",
 	"tela.toast.close":  "Close toast",
 
+	// The color picker (aria's color hooks, kit.ColorPicker and ColorInput).
+	"tela.color.area":            "Color area",
+	"tela.color.hue":             "Hue",
+	"tela.color.saturation":      "Saturation",
+	"tela.color.brightness":      "Brightness",
+	"tela.color.lightness":       "Lightness",
+	"tela.color.alpha":           "Alpha",
+	"tela.color.hueValue":        "Hue {value}°",
+	"tela.color.saturationValue": "Saturation {value}%",
+	"tela.color.brightnessValue": "Brightness {value}%",
+	"tela.color.lightnessValue":  "Lightness {value}%",
+	"tela.color.alphaValue":      "Alpha {value}%",
+	"tela.color.valuePair":       "{first}, {second}",
+	"tela.color.hex":             "Hex",
+	"tela.color.picker":          "Color picker",
+
 	// Menus: the labels of role items (desktop.Role.Label) and what the
 	// macOS backend adds to the app's menu bar.
 	"tela.menu.about":           "About {name}",

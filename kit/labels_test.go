@@ -27,10 +27,10 @@ func pseudo(t *testing.T, node tela.Component) *telatest.App {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := i18n.Load(fstest.MapFS{"l/tok.json": {Data: data}}, "l/*.json"); err != nil {
+	if err := i18n.Load(fstest.MapFS{"l/qaa.json": {Data: data}}, "l/*.json"); err != nil {
 		t.Fatal(err)
 	}
-	return telatest.Mount(t, i18n.Provider("tok", node), telatest.Size(640, 560), telatest.Theme(kit.Theme()))
+	return telatest.Mount(t, i18n.Provider("qaa", node), telatest.Size(640, 560), telatest.Theme(kit.Theme()))
 }
 
 // expectAll fails for a name the aria snapshot lacks.
@@ -50,4 +50,19 @@ func TestWindowControlsLabelsFromTheCatalogs(t *testing.T) {
 	expectAll(t, app, "«Window controls»", "«Minimize»", "«Maximize»", "«Close»")
 	app = pseudo(t, kit.TitleBar{Variant: kit.Windows, State: &tela.WindowState{Maximized: true}})
 	expectAll(t, app, "«Restore»")
+}
+
+func TestColorPickerLabelsFromTheCatalogs(t *testing.T) {
+	t.Parallel()
+	c := tela.Hex("#ff0000")
+	app := pseudo(t, kit.ColorPicker{DefaultValue: &c, Alpha: true})
+	expectAll(t, app, "«Color area»", "«Hue»", "«Alpha»", "«Hex»")
+	app.Expect(telatest.ByRole("slider", "«Hue»"), telatest.HasValue("«Hue 0°»"))
+	app.Expect(telatest.ByRole("slider", "«Alpha»"), telatest.HasValue("«Alpha 100%»"))
+	app.Expect(telatest.ByRole("slider", "«Color area»"),
+		telatest.HasValue("««Saturation 100%», «Brightness 100%»»"))
+
+	app = pseudo(t, kit.ColorInput{DefaultValue: &c, DefaultOpen: true})
+	expectAll(t, app, `dialog "«Color picker»"`, "«Hex»")
+	app.Expect(telatest.ByRole("slider", "«Hue»"), telatest.HasValue("«Hue 0°»"))
 }

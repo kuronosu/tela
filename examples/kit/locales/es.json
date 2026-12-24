@@ -37,6 +37,22 @@
     "answer": "Elegiste «{answer}»."
   },
   "tela": {
+    "color": {
+      "area": "Área de color",
+      "hue": "Tono",
+      "saturation": "Saturación",
+      "brightness": "Brillo",
+      "lightness": "Luminosidad",
+      "alpha": "Alfa",
+      "hueValue": "Tono {value}°",
+      "saturationValue": "Saturación {value}%",
+      "brightnessValue": "Brillo {value}%",
+      "lightnessValue": "Luminosidad {value}%",
+      "alphaValue": "Alfa {value}%",
+      "valuePair": "{first}, {second}",
+      "hex": "Hexadecimal",
+      "picker": "Selector de color"
+    },
     "titlebar": {
       "minimize": "Minimizar",
       "maximize": "Maximizar",
@@ -330,15 +346,11 @@
     "color.withAlphaAndSwatchesDemo": "Con opacidad y muestras",
     "colorInput.pageSummary": "Un botón que muestra un color y abre un selector de color en un popover.",
     "colorInput.pageTitle": "Campo de color",
-    "colorPicker.alpha": "Opacidad",
     "colorPicker.alphaAndSwatchesDemo": "Opacidad y muestras",
     "colorPicker.alphaAndSwatchesNote": "Alpha añade el control de opacidad y permite que el campo hexadecimal acepte #rrggbbaa; Swatches son colores predefinidos.",
-    "colorPicker.area": "Área de color",
     "colorPicker.basicDemo": "Básico",
     "colorPicker.basicNote": "Un área de saturación y brillo, un control de tono y un campo hexadecimal. Las flechas mueven el control (Shift o Page Up y Page Down lo mueven más).",
     "colorPicker.disabledDemo": "Desactivado",
-    "colorPicker.hex": "Hexadecimal",
-    "colorPicker.hue": "Tono",
     "colorPicker.pageSummary": "Un área de saturación y brillo, un control de tono, un control de opacidad opcional, un campo hexadecimal y muestras.",
     "colorPicker.pageTitle": "Selector de color",
     "context.aListBoxInsideDemo": "Con un cuadro de lista",
