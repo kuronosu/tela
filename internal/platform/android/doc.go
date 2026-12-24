@@ -1,0 +1,23 @@
+// Package android is the experimental backend of Android phones (ADR-378).
+//
+// The program is a library, libapp.so, that an Activity loads. The Activity
+// (shim/dev/telaui) is the only Java there is, and it leads: it owns the
+// surface, the touches, the keyboard and the display's clock, and calls the
+// functions exported here. Go never calls Java. When it wants something (a
+// frame, the keyboard) it sets a flag and signals an eventfd that the
+// Activity's looper watches, and the Activity asks with poll.
+//
+// The app's main runs on a goroutine with a thread of its own, which is the
+// UI thread of the platform contract; Android's main thread only leaves work
+// in a queue. The surface is the one thing both touch: Android destroys it
+// when its callback returns, so presenting holds a lock.
+//
+// It builds only with Go 1.28 and CGO_ENABLED=bindings, which gives the build
+// tag cgobindings: Go's own runtime/cgo, no C source and no C compiler. See
+// build.sh.
+//
+// What is missing: a clipboard shared with other apps, accessibility, the
+// GPU, services of package desktop, insets as part of the contract (the
+// Activity keeps the content out of the system's bars), the text around the
+// caret for the keyboard, and DNS.
+package android

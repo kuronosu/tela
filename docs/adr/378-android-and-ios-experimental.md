@@ -8,9 +8,9 @@
 `GOOS=android` and `GOOS=ios` (arm64) become experimental platforms: the same trees, layout, text and pixels, with a backend each. Android first, since it can be built and tested from Linux.
 
 1. **No C, instead of no cgo, for these two only.** They need a program loaded by a host (`c-shared`) or linked by the system's rules, which Go does only with `runtime/cgo`. Go 1.28 has one in Go and assembly: `CGO_ENABLED=bindings` with `GOEXPERIMENT=cgobindings`. No C source and no C compiler, only a linker (`ld.lld`, `ld64.lld`). Desktops and browsers stay at `CGO_ENABLED=0`.
-2. **Android** (`internal/platform/android`): `libapp.so` exports `JNI_OnLoad`, written in Go with `//export`. A small Java shim, checked in as DEX with its source, holds what only Java can: the Activity, `InputConnection`, `AccessibilityNodeProvider`, permissions. Pixels through `ANativeWindow`, then the Vulkan device.
+2. **Android** (`internal/platform/android`): `libapp.so` exports the native methods of a small Java shim, written in Go with `//export`. The shim holds what only Java can: the Activity, `InputConnection`, later `AccessibilityNodeProvider` and permissions. It leads and Go never calls Java: Go sets a flag and signals an eventfd, and the shim asks. So the system's C functions, bound by name, are enough, and purego is not needed. Pixels through `ANativeWindow`, then the Vulkan device.
 3. **iOS** (`internal/platform/uikit`): UIKit through purego's Objective-C, on `UIScene`. Pixels through an IOSurface, then a Metal device, which macOS gains too.
-4. **An app does not change.** `main` is not called in a library, so `tela build` adds a file to the package through its overlay that hands `main` to the backend.
+4. **An app does not change.** A library's `main` is not called by the runtime, so the backend calls it, by linkname, on a goroutine with a thread of its own: the UI thread. Android's main thread only queues work for it.
 5. **Contract**, one version before the backends, with fakes in `telatest`: insets (safe area and keyboard), lifecycle with the surface lost, back, orientation, memory pressure.
 6. The desktop backends are kept out where a backend is chosen, not in each file: GOOS=android satisfies `linux`, and ios `darwin`.
 
@@ -21,9 +21,11 @@
 | A Go library loaded by Android's linker and libc (Termux's image; amd64, and arm64 under qemu): runtime, `JNI_OnLoad` in Go, calls into C, callbacks, one from a foreign thread | pass |
 | `gfx/raster`, `text`, `layout`, `platform/headless` and `telatest` with `-short`, goldens included, there (amd64) | pass |
 | Tela's packages for ios/arm64 | compile |
-| A Java VM, a device, an emulator; iOS running at all | **not tried** |
+| `examples/hello` and an app with a list and a field in the emulator (Android 16, x86_64): taps, a fling, the on-screen keyboard with composition, dark mode, rotation, Home and Back and return with the state kept | pass |
+| An APK for arm64 | builds |
+| A phone; frame times; iOS running at all | **not tried** |
 
-purego, up to its main branch of 2026-12-18, does not compile in this mode for either system. On Android it lacks an import of `dlopen` and `dlsym` from `libdl.so`: some 20 lines, tried in a copy. A `replace` does not reach Tela's users, so it has to go upstream, or be vendored.
+purego, up to its main branch of 2026-12-18, does not compile in this mode for either system. iOS and Vulkan call through pointers and need it. On Android it lacks an import of `dlopen` and `dlsym` from `libdl.so`: some 20 lines, tried in a copy. A `replace` does not reach Tela's users, so it has to go upstream, or be vendored.
 
 ## Risks
 
@@ -38,4 +40,4 @@ purego, up to its main branch of 2026-12-18, does not compile in this mode for e
 
 ## Changes
 
-Now: build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. Once accepted: the documents above.
+Now: `internal/platform/android`, behind Go 1.28's build tag `cgobindings`, with a script that makes an APK until `tela build` does; build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. Once accepted: the documents above.

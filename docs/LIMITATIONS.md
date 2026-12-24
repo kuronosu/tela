@@ -108,7 +108,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
 - **`tela mcp` (ADR-308):** with `--attach`, `test` records only the app's first window, stops at an action that fails part-way until the next build, and cannot replay a resize, dark mode or the state from before. The frame times of `film` are wall-clock. A line merged from several texts acts on the first. It waits out its timeout in an app that loops on `NextFrame`.
 - **Guide for agents (ADR-313):** `docs/llms` has no recipe for `router`, `oauth` and `update`, nor for `UseDebounced` and `UseCloseRequest`.
-- **`telatest`:** while a sound plays, only real time limits a wait.
+- **`telatest`:** while a sound plays, only real time limits a wait. `target-overlap` compares whole boxes, so it reports rows scrolled out of sight under a field below the list.
 - **Codec tests:** the test vectors (65 files) are read from `~/.cache/tela/{vp8,vp9,av1}-vectors` and skipped without them, so CI does not run them (a step that fetches them needs the owner's approval). Run the container fuzzers with `-fuzzminimizetime 2s`: they stall on large inputs.
 
 ## Live checks (not blocking)

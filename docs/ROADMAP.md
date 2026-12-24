@@ -57,12 +57,13 @@ Android, then iOS ([ADR-378](adr/378-android-and-ios-experimental.md), proposed;
 
 - [x] Go on Android's linker and libc, with callbacks and `JNI_OnLoad` in Go; Tela's rasterizer, text and `telatest` there
 - [x] Desktop backends out of android and ios builds
-- [ ] Decide: "no C" for mobile, the DEX shim, purego upstream or vendored, the oldest systems
-- [ ] Go or no-go, on a device or emulator: `examples/hello` in an Activity with a tap, the keyboard, DNS, and pause and resume; the same on an iPhone or simulator
+- [x] An app in the emulator (Android 16), with touch, the on-screen keyboard, dark mode, rotation, pause and resume, on the CPU rasterizer
+- [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
+- [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; then `examples/hello` on an iPhone or simulator
 - [ ] Contract: insets, lifecycle with the surface lost, back, orientation, memory pressure; fakes in `telatest`
 - [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch); safe-area classes. Browsers on phones gain both
-- [ ] `internal/platform/android`: `ANativeWindow`, Choreographer, `InputConnection`, clipboard, TalkBack; then Vulkan. The app's folders as `HOME` and the cache, which fontscan needs; the time zone and DNS, which Go does not read there
-- [ ] `tela build`, `run` and `package` for android: manifest, resources, signed APK, AAB
+- [ ] The rest of `internal/platform/android`: the system's clipboard, TalkBack, DNS (Go does not read it there), the text around the caret for the keyboard, sharing and opening links, the text scale, bars in the app's color; then Vulkan
+- [ ] `tela build`, `run` and `package` for android instead of `build.sh`: manifest, icon, the shim as a checked-in DEX so that users need no JDK, a signed APK, AAB
 - [ ] `internal/platform/uikit`, then Metal; `.app`, `.ipa` and signing; the interface font of iOS checked on a device
 - [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
 

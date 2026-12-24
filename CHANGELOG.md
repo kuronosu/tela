@@ -35,6 +35,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - A slider, a splitter or a color area can be set to a number at once.
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
+- Android, experimental (ADR-378, proposed): an app runs unchanged, with touch and the on-screen keyboard, drawn on the CPU. It is built for Android 12 and later, and tried only in the emulator with Android 16. It needs Go 1.28 and a script of the repository, `internal/platform/android/build.sh`; there is no screen reader, shared clipboard or GPU yet.
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
 ### Breaking
