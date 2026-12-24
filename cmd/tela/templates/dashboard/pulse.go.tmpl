@@ -15,7 +15,7 @@ type Pulse struct{ Reports reports }
 
 func (p Pulse) Build() tela.Node {
 	reports := p.Reports
-	return Div(Role("complementary"), AriaLabel("Pulse"), Class("flex w-80 shrink-0 flex-col gap-6 overflow-hidden p-5", pane),
+	return Div(Role("complementary"), AriaLabel("Pulse"), Class("flex w-80 shrink-0 flex-col gap-6 overflow-hidden p-5 max-lg:w-full", pane),
 		Goal{},
 		Traffic{},
 		Activity{},
@@ -61,7 +61,7 @@ func (Traffic) Build() tela.Node {
 type Activity struct{}
 
 func (Activity) Build() tela.Node {
-	return Div(Class("flex min-h-0 flex-1 flex-col"),
+	return Div(Class("flex min-h-0 flex-1 flex-col max-lg:flex-none"),
 		H2(Class(eyebrow), Text("Activity")),
 		Div(Class("mt-3 flex flex-col"),
 			Map(feed, func(e Event) tela.Node {

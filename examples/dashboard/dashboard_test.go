@@ -76,6 +76,19 @@ func TestNoDevMessages(t *testing.T) {
 	}
 }
 
+// TestFits is every preview on windows of the widths of a phone and a tablet
+// and with the text at twice its size, where the panes are one over the other:
+// no text is cut or lies over another, as `tela verify` asks.
+func TestFits(t *testing.T) {
+	t.Parallel()
+	layout := telatest.WithRules("text-clipped", "text-overlap")
+	for _, name := range Previews.Names() {
+		mountPreview(t, name, telatest.Size(360, windowH)).ExpectAccessible(layout)
+		mountPreview(t, name, telatest.Size(768, windowH)).ExpectAccessible(layout)
+		mountPreview(t, name, telatest.TextScale(2)).ExpectAccessible(layout)
+	}
+}
+
 // TestGolden is the overview (the "1 Overview" preview, with the peak's
 // tooltip open) in light at scales 1 and 2 and in dark at scale 1 (ADR-347).
 // Under -short it is light at scale 2 and dark at scale 1: both schemes,

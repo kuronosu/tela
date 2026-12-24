@@ -80,7 +80,7 @@ type BoardView struct {
 func (p BoardView) Build() tela.Node {
 	d := useDrag()
 	full := p.Sprint.Board.Full()
-	return Div(Class("grid flex-1 grid-cols-3 gap-5"),
+	return Div(Class("grid flex-1 grid-cols-3 gap-5 max-md:grid-cols-1"),
 		MapKeyed(upto(3), func(i int) int { return i }, func(i int) tela.Component {
 			return Lane{Index: i, Cards: p.Sprint.Board[i], Tasks: p.Sprint.Tasks, Full: full, D: d, Actions: p.Actions, Compose: p.Compose}
 		}))

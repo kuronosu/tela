@@ -39,11 +39,11 @@ func (p SprintStrip) Build() tela.Node {
 		pct = float32(p.Done) / float32(p.Total)
 	}
 	w := tela.UseSpring(pct, tela.Stiffness(120), tela.Damping(20))
-	return Div(Class("flex items-center gap-8 rounded-xl border border-border bg-card px-5 py-4"),
+	return Div(Class("flex items-center gap-8 rounded-xl border border-border bg-card px-5 py-4 max-md:flex-wrap max-md:gap-4"),
 		Div(
 			H2(Class(eyebrow), Text("Sprint 24")),
 			Div(Class("mt-1 text-lg font-light tracking-tight"), Text("Oct 28 - Nov 8"))),
-		Div(Class("flex-1"),
+		Div(Class("flex-1 max-md:min-w-48"),
 			Div(Class("mb-2 flex justify-between text-xs text-muted-foreground"),
 				Span(Textf("%d of %d done", p.Done, p.Total)),
 				Span(Class("tabular-nums"), Textf("%.0f%%", pct*100))),

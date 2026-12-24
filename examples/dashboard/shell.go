@@ -39,19 +39,20 @@ var views = []View{
 	{"orders", "Orders", icons.Receipt},
 }
 
-// Rail is the pane of icons on the left: one button per view, each with a
-// tooltip (Tip, on aria hooks), and an amber bar by the active one.
+// Rail is the pane of icons on the left (on top in a narrow window): one
+// button per view, each with a tooltip (Tip, on aria hooks), and an amber bar
+// by the active one.
 type Rail struct{ Nav navigation }
 
 func (p Rail) Build() tela.Node {
 	active := p.Nav.View()
-	return Div(Role("navigation"), AriaLabel("Views"), Class("flex w-16 shrink-0 flex-col items-center gap-2 py-4", pane),
-		Div(Class("mb-3 flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground"), AriaHidden(true),
+	return Div(Role("navigation"), AriaLabel("Views"), Class("flex w-16 shrink-0 flex-col items-center gap-2 py-4 max-lg:w-full max-lg:flex-row max-lg:px-3 max-lg:py-2", pane),
+		Div(Class("mb-3 flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground max-lg:mb-0 max-lg:me-auto"), AriaHidden(true),
 			Icon(icons.Grid3x3, Class("size-5"))),
 		MapKeyed(views, func(v View) string { return v.ID }, func(v View) tela.Component {
 			return RailButton{View: v, Active: v.ID == active, Nav: p.Nav}
 		}),
-		Div(Class("mt-auto"), kit.Avatar{Fallback: "OM", Alt: "Olivia Martin", Class: "size-8"}),
+		Div(Class("mt-auto max-lg:mt-0 max-lg:ms-auto"), kit.Avatar{Fallback: "OM", Alt: "Olivia Martin", Class: "size-8"}),
 	)
 }
 
@@ -68,7 +69,9 @@ func (p RailButton) Build() tela.Node {
 		return Button(tp, AriaLabel(p.View.Label), AriaCurrent(when(p.Active, "page")), OnClick(func() { p.Nav.Go(p.View.ID) }),
 			Class("relative flex size-10 items-center justify-center rounded-xl text-muted-foreground transition-colors outline-none",
 				"hover:bg-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground"),
-			If(p.Active, Span(Key("bar"), LayoutID("rail-bar"), Class("absolute top-1/2 -left-[13px] h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary"))),
+			If(p.Active, Span(Key("bar"), LayoutID("rail-bar"), Class("absolute top-1/2 -left-[13px] h-5 w-[3px] -translate-y-1/2 rounded-r-full bg-primary",
+				// Under the button in the rail of a narrow window.
+				"max-lg:top-auto max-lg:-bottom-2 max-lg:left-1/2 max-lg:h-[3px] max-lg:w-5 max-lg:-translate-x-1/2 max-lg:translate-y-0 max-lg:rounded-t-full max-lg:rounded-r-none"))),
 			Icon(p.View.Icon, Class("size-[18px]")))
 	}}
 }
@@ -91,14 +94,15 @@ type TopBar struct {
 }
 
 func (p TopBar) Build() tela.Node {
-	return Div(Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-6"),
+	return Div(Class("flex h-14 shrink-0 items-center gap-3 border-b border-border px-6",
+		"max-xl:h-auto max-xl:min-h-14 max-xl:flex-wrap max-xl:gap-y-2 max-xl:py-2 max-sm:px-4"),
 		Div(Class("flex items-baseline gap-2.5"),
 			H1(Class("text-[15px] font-semibold tracking-tight"), Text(p.Title)),
 			Span(Class("text-sm text-muted-foreground"), Text(p.Sub))),
-		Div(Class("ml-auto flex items-center gap-2"),
+		Div(Class("ml-auto flex items-center gap-2 max-xl:flex-wrap max-xl:justify-end"),
 			If(p.Right != nil, p.Right),
 			Button(Class("flex h-8 w-60 items-center gap-2 rounded-lg border border-border bg-white/[0.03] px-2.5 text-[13px] text-muted-foreground transition-colors outline-none",
-				"hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring"),
+				"hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring max-sm:w-auto"),
 				AriaLabel("Search"), OnClick(p.Nav.Search),
 				Icon(icons.Search, Class("size-3.5")),
 				Span(Class("flex-1 text-left"), Text("Search…")),
@@ -195,7 +199,7 @@ func segmented[K comparable](label, pill string, bind tela.Binding[K], keys []K,
 		items[i] = kit.ToggleGroupItem[K]{Value: k, Icon: ic, Label: text(k)}
 	}
 	return kit.ToggleGroup[K]{Items: items, Bind: bind, DisallowEmptySelection: true, AriaLabel: label,
-		Indicator: segmentPill(pill)}
+		Indicator: segmentPill(pill), Class: "max-sm:flex-wrap max-sm:justify-center"}
 }
 
 // Periods is the 7D / 30D / 90D switch of the overview.

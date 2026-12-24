@@ -35,7 +35,8 @@ func (p Page) Build() tela.Node {
 }
 
 // body makes the states that several parts of the page use, and lays out the
-// panes and what opens over them.
+// panes and what opens over them. A window narrower than lg: has them one
+// over the other, the rail on top, and the overview scrolls as a whole.
 type body struct{ Page }
 
 func (p body) Build() tela.Node {
@@ -43,7 +44,7 @@ func (p body) Build() tela.Node {
 	nav := useNavigation(p.View, p.Palette)
 	compose := useComposer()
 	report := useReports(p.Report)
-	return Div(Class("relative isolate flex h-screen gap-3 overflow-hidden p-3"), OnKeyDown(nav.Shortcut),
+	return Div(Class("relative isolate flex h-screen gap-3 overflow-hidden p-3 max-lg:flex-col max-lg:overflow-y-auto"), OnKeyDown(nav.Shortcut),
 		Wallpaper(),
 		Rail{Nav: nav},
 		mainPane{Page: p.Page, Nav: nav, Sprint: sprint, Compose: compose},
@@ -76,6 +77,9 @@ func (p mainPane) Build() tela.Node {
 	var content tela.Child
 	// The orders table scrolls itself; the other views scroll as a whole.
 	scroll := "overflow-y-auto"
+	// In a narrow window the overview is as tall as its content, over the
+	// Pulse pane: the page is what scrolls.
+	var tall, flow string
 	switch view {
 	case "tasks":
 		title, sub = "Tasks", fmt.Sprintf("%d tasks", p.Sprint.Get().Board.Count())
@@ -90,10 +94,11 @@ func (p mainPane) Build() tela.Node {
 		title, sub = "Overview", "Acme workspace"
 		control = Periods{Bind: period}
 		content = Overview{Range: period.Get(), TipOpen: p.Page.TipOpen, Nav: p.Nav}
+		tall, flow = "max-lg:flex-none", "max-lg:flex-none max-lg:overflow-visible"
 	}
-	return Div(Role("main"), Class("flex min-w-0 flex-1 flex-col overflow-hidden", pane),
+	return Div(Role("main"), Class("flex min-w-0 flex-1 flex-col overflow-hidden", pane, tall),
 		TopBar{Title: title, Sub: sub, Right: control, Nav: p.Nav},
-		Div(Key(view), TestID("content"), Class("flex min-h-0 flex-1 flex-col gap-6 px-6 py-6", scroll), content))
+		Div(Key(view), TestID("content"), Class("flex min-h-0 flex-1 flex-col gap-6 px-6 py-6 max-sm:px-4", scroll, flow), content))
 }
 
 // ShowToast shows a toast when it mounts: the Toast preview starts the

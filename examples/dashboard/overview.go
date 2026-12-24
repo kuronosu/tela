@@ -18,7 +18,7 @@ type Overview struct {
 func (p Overview) Build() tela.Node {
 	return Fragment(
 		Hero{Range: p.Range, TipOpen: p.TipOpen},
-		Div(Class("grid grid-cols-4"),
+		Div(Class("grid grid-cols-4 max-md:grid-cols-2 max-md:gap-y-5"),
 			MapKeyed(upto(len(stats)), func(i int) int { return i }, func(i int) tela.Component { return StatCell{Index: i, Range: p.Range} })),
 		LatestOrders{Nav: p.Nav},
 	)
@@ -45,14 +45,15 @@ func (p Hero) Build() tela.Node {
 		tabs[i] = kit.Tab[string]{Value: mm.ID, Label: mm.Label}
 	}
 	return Div(Class("flex flex-col gap-5"),
-		Div(Class("flex items-end justify-between"),
+		Div(Class("flex items-end justify-between max-xl:flex-wrap max-xl:gap-3"),
 			Div(
-				Div(Class("flex items-center gap-4"),
+				Div(Class("flex items-center gap-4 max-xl:flex-wrap max-xl:gap-y-1"),
 					kit.Tabs[string]{Tabs: tabs, Variant: kit.TabsLine, Value: &tab, OnValueChange: setTab.Set, AriaLabel: "Metric",
 						Indicator: Div(Key("line"), LayoutID("metric-line"), Class("absolute inset-x-0 bottom-0 h-0.5 rounded-full bg-primary"))},
 					Span(Class("pb-1.5 opacity-70", eyebrow), Textf("· last %s", per.Caption))),
-				Div(Class("mt-3 flex items-baseline gap-4"),
-					Div(Class("text-7xl leading-none font-extralight tracking-tight tabular-nums"),
+				Div(Class("mt-3 flex items-baseline gap-4 max-xl:flex-wrap"),
+					// The long amounts do not fit a phone's width at this size.
+					Div(Class("text-7xl leading-none font-extralight tracking-tight tabular-nums max-sm:text-5xl"),
 						TextFn(func() string { return m.Format(v.Get()) })),
 					Span(Class("inline-flex items-center gap-1 rounded-md bg-primary/15 px-1.5 py-0.5 text-xs font-semibold text-accent-text"),
 						Icon(icons.ArrowUpRight, Class("size-3.5")), Text(m.Deltas[p.Range])))),
@@ -140,9 +141,10 @@ func (p StatCell) Build() tela.Node {
 		tone, icon = "text-negative", icons.ArrowDownRight
 	}
 	data := series(24, float64(p.Index)*1.7+0.3, p.Range)
-	return Div(Class("flex flex-col gap-2 border-l border-border px-5 first:border-l-0 first:pl-0 last:pr-0"),
+	return Div(Class("flex flex-col gap-2 border-l border-border px-5 first:border-l-0 first:pl-0 last:pr-0",
+		"max-md:odd:border-l-0 max-md:odd:pl-0 max-md:even:pr-0"),
 		H2(Class(eyebrow), Text(st.Label)),
-		Div(Class("flex items-baseline gap-2"),
+		Div(Class("flex items-baseline gap-2 max-xl:flex-wrap"),
 			Span(Class("text-2xl font-light tracking-tight tabular-nums"), TextFn(func() string { return st.Format(v.Get()) })),
 			Span(Class("inline-flex items-center text-xs", tone), Icon(icon, Class("size-3")), Text(st.Deltas[p.Range]))),
 		Div(Class("flex h-6 items-end gap-[2px]"), AriaHidden(true),

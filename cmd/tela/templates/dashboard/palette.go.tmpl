@@ -102,7 +102,7 @@ func (p Palette) Build() tela.Node {
 				Div(Class("flex items-center gap-3 border-b border-border px-4"),
 					Icon(icons.Search, Class("size-[18px] text-muted-foreground")),
 					Input(cb.InputProps, AutoFocus(true), Placeholder("Type a command or search…"),
-						Class("h-14 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground")),
+						Class("h-14 min-w-0 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground")),
 					Span(Class(kbd), AriaHidden(true), Text("esc")),
 				),
 				Div(cb.ListBox.Props, Class("max-h-[26rem] overflow-y-auto p-2 outline-none"),
