@@ -31,20 +31,16 @@ func (w *Window) updateState() {
 	w.SetHidden(!w.visible || !w.b.shown)
 }
 
-// Present: see platform.Window. The system keeps two or three buffers and
-// answers which part of this one is old, so what is copied is that part.
+// Present: see platform.Window. The whole frame is copied: ANativeWindow_lock
+// can copy what did not change from the buffer on the screen, but now and
+// then it left part of it black (Android 16's emulator).
 func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 	if w.Closed() {
 		return nil
 	}
 	platform.CheckFramebuffer(fb, w.Metrics())
-	rects := platform.ClipDamage(damage, fb.Rect, w.NeedsFull())
-	if len(rects) == 0 {
+	if len(platform.ClipDamage(damage, fb.Rect, w.NeedsFull())) == 0 {
 		return nil
-	}
-	all := rects[0]
-	for _, r := range rects[1:] {
-		all = all.Union(r)
 	}
 
 	host.surface.Lock()
@@ -53,16 +49,13 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 		return nil // in the background; the next surface gets a full frame
 	}
 	var buf aBuffer
-	dirty := aRect{int32(all.Min.X), int32(all.Min.Y), int32(all.Max.X), int32(all.Max.Y)}
-	if r := aWindowLock(host.win, unsafe.Pointer(&buf), unsafe.Pointer(&dirty)); r != 0 {
+	if r := aWindowLock(host.win, unsafe.Pointer(&buf), nil); r != 0 {
 		return fmt.Errorf("android: ANativeWindow_lock: error %d", r)
 	}
-	r := image.Rect(int(dirty.left), int(dirty.top), int(dirty.right), int(dirty.bottom)).
-		Intersect(fb.Rect).Intersect(image.Rect(0, 0, int(buf.width), int(buf.height)))
+	r := fb.Rect.Intersect(image.Rect(0, 0, int(buf.width), int(buf.height)))
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		src := fb.Pix[fb.PixOffset(r.Min.X, y):][:4*r.Dx()]
-		dst := unsafe.Slice((*byte)(cptr(buf.bits+uintptr(4*(y*int(buf.stride)+r.Min.X)))), len(src))
-		copy(dst, src)
+		copy(unsafe.Slice((*byte)(cptr(buf.bits+uintptr(4*y*int(buf.stride)))), len(src)), src)
 	}
 	if r := aWindowPost(host.win); r != 0 {
 		return fmt.Errorf("android: ANativeWindow_unlockAndPost: error %d", r)

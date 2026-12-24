@@ -31,9 +31,6 @@ type aBuffer struct {
 	reserved                      [6]uint32
 }
 
-// aRect is ARect.
-type aRect struct{ left, top, right, bottom int32 }
-
 const formatRGBX = 2 // WINDOW_FORMAT_RGBX_8888: the window is opaque
 
 func cstr(s string) unsafe.Pointer { return unsafe.Pointer(&append([]byte(s), 0)[0]) }
