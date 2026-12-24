@@ -700,8 +700,8 @@
 // object per exposed node. Pattern calls become AccessActionEvents posted
 // to the UI thread; each update raises the UIA events of what changed.
 // The OS-independent rules (roles after Core-AAM, properties, patterns,
-// event diffing, text ranges) are pure Go in uia.go, uiatext.go and
-// uiatextview.go. The
+// event diffing, text ranges, tables) are pure Go in uia.go, uiatext.go,
+// uiatextview.go and uiagrid.go. The
 // methods that take doubles get them through small assembly thunks
 // (uiathunk_windows_*.s), since syscall callbacks take integer arguments
 // only.

@@ -19,9 +19,11 @@ import (
 // The UI Automation bridge (platform contract v5, ADR-246): UIA providers
 // implemented as Go COM servers (comserver_windows.go), after AccessKit's
 // Windows adapter. uia.go holds the OS-independent rules (roles,
-// properties, patterns, events), uiatext.go and uiatextview.go the text;
-// uia_text_windows.go has its providers. The IDs, the IIDs and the order of the methods are
-// those of the Windows SDK (Microsoft's metadata, as windows-rs has them).
+// properties, patterns, events), uiatext.go and uiatextview.go the text,
+// uiagrid.go the tables; uia_text_windows.go and uia_grid_windows.go the
+// providers of those. The IIDs and the order of the methods follow
+// mingw-w64's uiautomationcore.idl; those of the text, window, grid and
+// table providers were also compared with Microsoft's metadata.
 //
 //   - Activation. Nothing of this file runs, and uiautomationcore.dll is
 //     not loaded, until a client sends the window WM_GETOBJECT for
@@ -68,12 +70,12 @@ import (
 //     while) returns UIA_E_ELEMENTNOTAVAILABLE. Creation and removal hold
 //     the cache's mutex together with the snapshot swap, so an object is
 //     never created for a node the current snapshot does not expose.
-//     UiaDisconnectProvider is for the window's root alone (close): it
-//     calls out to the clients, so it fails inside a message that another
-//     thread sent, and may run the window's procedure in the middle of an
-//     update; what UIA keeps of a dead object is small.
-//   - Text (ADR-376). It is made on the client's thread when it asks, from
-//     the snapshot, and the last one is kept; an update makes none.
+//     UiaDisconnectProvider is called for the window's root alone
+//     (close), not per node: whether it is safe in the middle of an update
+//     was never shown.
+//   - Text and tables (ADR-376). Their contents are made on the client's
+//     thread when it asks, from the snapshot, and the last one is kept; an
+//     update makes none.
 //   - Actions. Pattern calls (Invoke, Toggle, SetValue, Expand, Select,
 //     ScrollIntoView, SetFocus, text Select...) check what the node
 //     supports, queue a platform.AccessActionEvent and post wmTelaAccess
@@ -87,7 +89,7 @@ import (
 //     inside a raise): focus changes, property changes (name, description,
 //     help text, enabled, toggle, expand/collapse, value, range value,
 //     selection), structure changes (children invalidated), text and text
-//     selection changes, menus opened and closed, dialogs opened, a named
+//     selection changes, menus and dialogs opened and closed, a named
 //     live region's name, and core's announcements as notification events
 //     (UiaRaiseNotificationEvent: assertive ImportantMostRecent, polite
 //     All, on the root).
@@ -112,6 +114,11 @@ var (
 	iidScrollProvider                 = guid{0xb38b8077, 0x1fc3, 0x42a5, [8]byte{0x8c, 0xae, 0xd4, 0x0c, 0x22, 0x15, 0x05, 0x5a}}
 	iidTextProvider                   = guid{0x3589c92c, 0x63f3, 0x4367, [8]byte{0x99, 0xbb, 0xad, 0xa6, 0x53, 0xb7, 0x7c, 0xf2}}
 	iidTextProvider2                  = guid{0x0dc5e6ed, 0x3e16, 0x4bf1, [8]byte{0x8f, 0x9a, 0xa9, 0x79, 0x87, 0x8b, 0xc1, 0x95}}
+	iidWindowProvider                 = guid{0x987df77b, 0xdb06, 0x4d77, [8]byte{0x8f, 0x8a, 0x86, 0xa9, 0xc3, 0xbb, 0x90, 0xb9}}
+	iidGridProvider                   = guid{0xb17d6187, 0x0907, 0x464b, [8]byte{0xa1, 0x68, 0x0e, 0xf1, 0x7a, 0x15, 0x72, 0xb1}}
+	iidGridItemProvider               = guid{0xd02541f1, 0xfb81, 0x4d64, [8]byte{0xae, 0x32, 0xf5, 0x20, 0xf8, 0xa6, 0xdb, 0xd1}}
+	iidTableProvider                  = guid{0x9c860395, 0x97b3, 0x490a, [8]byte{0xb5, 0x2a, 0x85, 0x8c, 0xc2, 0x2a, 0xf1, 0x66}}
+	iidTableItemProvider              = guid{0xb9734fa6, 0x771f, 0x4d78, [8]byte{0x9c, 0x90, 0x25, 0x17, 0x99, 0x93, 0x49, 0xcd}}
 	iidTextRangeProvider              = guid{0x5347ad7b, 0xc355, 0x46f8, [8]byte{0xaf, 0xf5, 0x90, 0x90, 0x33, 0x58, 0x2f, 0x63}}
 )
 
@@ -285,6 +292,11 @@ const (
 	uiaIfScrollItem
 	uiaIfScroll
 	uiaIfText
+	uiaIfWindow
+	uiaIfGrid
+	uiaIfGridItem
+	uiaIfTable
+	uiaIfTableItem
 )
 
 // uiaPatternIface maps a pattern ID to its interface.
@@ -300,6 +312,11 @@ var uiaPatternIface = map[int32]int{
 	uiaScrollPatternID:         uiaIfScroll,
 	uiaTextPatternID:           uiaIfText,
 	uiaTextPattern2ID:          uiaIfText,
+	uiaWindowPatternID:         uiaIfWindow,
+	uiaGridPatternID:           uiaIfGrid,
+	uiaGridItemPatternID:       uiaIfGridItem,
+	uiaTablePatternID:          uiaIfTable,
+	uiaTableItemPatternID:      uiaIfTableItem,
 }
 
 // The vtables, created once per process (like comserver_windows.go's).
@@ -318,6 +335,11 @@ var (
 	uiaScrollItemVtbl    [4]uintptr
 	uiaScrollVtbl        [11]uintptr
 	uiaTextVtbl          [11]uintptr // ITextProvider2, which starts as ITextProvider
+	uiaWindowVtbl        [12]uintptr
+	uiaGridVtbl          [6]uintptr
+	uiaGridItemVtbl      [8]uintptr
+	uiaTableVtbl         [6]uintptr
+	uiaTableItemVtbl     [5]uintptr
 	uiaRangeVtbl         [21]uintptr
 
 	// The interface lists of the root's object and of an element's.
@@ -371,6 +393,35 @@ func uiaInitVtables() {
 		uiaTextVtbl = [11]uintptr{qi, addRef, release, cb(uiaTextGetSelection), cb(uiaTextGetVisibleRanges),
 			cb(uiaTextRangeFromChild), textFromPoint, cb(uiaTextDocumentRange), cb(uiaTextSupportedSelection),
 			cb(uiaTextRangeFromAnnotation), cb(uiaTextGetCaretRange)}
+		uiaWindowVtbl = [12]uintptr{qi, addRef, release, cb(uiaWindowSetVisualState), cb(uiaWindowClose), cb(uiaWindowWaitForInputIdle),
+			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return 0 })), // CanMaximize
+			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return 0 })), // CanMinimize
+			cb(uiaWindowGet(func(n *platform.AccessNode) int32 {
+				if n.Has(platform.AccessModal) {
+					return 1
+				}
+				return 0
+			})),
+			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return uiaWindowVisualStateNormal })),
+			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return uiaWindowInteractionStateReadyForUser })),
+			cb(uiaWindowGet(func(*platform.AccessNode) int32 { return 0 })), // IsTopmost
+		}
+		uiaGridVtbl = [6]uintptr{qi, addRef, release, cb(uiaGridGetItem),
+			cb(uiaGridGet(uiaGridPatternID, func(g *uiaGrid, _ platform.AccessID) int { return g.nRows })),
+			cb(uiaGridGet(uiaGridPatternID, func(g *uiaGrid, _ platform.AccessID) int { return g.nCols }))}
+		uiaGridItemVtbl = [8]uintptr{qi, addRef, release,
+			cb(uiaGridGet(uiaGridItemPatternID, func(g *uiaGrid, id platform.AccessID) int { return g.cells[id].row })),
+			cb(uiaGridGet(uiaGridItemPatternID, func(g *uiaGrid, id platform.AccessID) int { return g.cells[id].col })),
+			cb(uiaGridGet(uiaGridItemPatternID, func(*uiaGrid, platform.AccessID) int { return 1 })), // RowSpan: not known
+			cb(uiaGridGet(uiaGridItemPatternID, func(*uiaGrid, platform.AccessID) int { return 1 })), // ColumnSpan: not known
+			cb(uiaContainingGrid)}
+		uiaTableVtbl = [6]uintptr{qi, addRef, release,
+			cb(uiaGridList(uiaTablePatternID, func(g *uiaGrid, _ platform.AccessID) []platform.AccessID { return g.stubs })),
+			cb(uiaGridList(uiaTablePatternID, func(g *uiaGrid, _ platform.AccessID) []platform.AccessID { return g.heads })),
+			cb(uiaGridGet(uiaTablePatternID, func(*uiaGrid, platform.AccessID) int { return uiaRowOrColumnMajorRowMajor }))}
+		uiaTableItemVtbl = [5]uintptr{qi, addRef, release,
+			cb(uiaGridList(uiaTableItemPatternID, func(g *uiaGrid, id platform.AccessID) []platform.AccessID { return g.headers(id, false) })),
+			cb(uiaGridList(uiaTableItemPatternID, func(g *uiaGrid, id platform.AccessID) []platform.AccessID { return g.headers(id, true) }))}
 		uiaRangeVtbl = [21]uintptr{qi, addRef, release,
 			cb(trClone), cb(trCompare), cb(trCompareEndpoints), cb(trExpandToEnclosingUnit), findAttribute,
 			cb(trFindText), cb(trGetAttributeValue), cb(trGetBoundingRectangles), cb(trGetEnclosingElement),
@@ -392,6 +443,11 @@ func uiaInitVtables() {
 				uiaIfScrollItem:     {&uiaScrollItemVtbl[0], []guid{iidScrollItemProvider}},
 				uiaIfScroll:         {&uiaScrollVtbl[0], []guid{iidScrollProvider}},
 				uiaIfText:           {&uiaTextVtbl[0], []guid{iidTextProvider, iidTextProvider2}},
+				uiaIfWindow:         {&uiaWindowVtbl[0], []guid{iidWindowProvider}},
+				uiaIfGrid:           {&uiaGridVtbl[0], []guid{iidGridProvider}},
+				uiaIfGridItem:       {&uiaGridItemVtbl[0], []guid{iidGridItemProvider}},
+				uiaIfTable:          {&uiaTableVtbl[0], []guid{iidTableProvider}},
+				uiaIfTableItem:      {&uiaTableItemVtbl[0], []guid{iidTableItemProvider}},
 			}
 			if root {
 				f[uiaIfRoot] = comIface{&uiaRootVtbl[0], []guid{iidRawElementProviderFragmentRoot}}
@@ -433,8 +489,10 @@ type uiaBridge struct {
 	mu    sync.Mutex
 	nodes map[platform.AccessID]*uiaNode
 
-	// The last text a client asked for, made then on its thread.
+	// The last text and the last table a client asked for, made then on
+	// its thread.
 	text atomic.Pointer[uiaTextCache]
+	grid atomic.Pointer[uiaGridCache]
 
 	// tree is the tree as applied (UI thread).
 	tree *platform.AccessTree
@@ -581,6 +639,7 @@ func (b *uiaBridge) apply(u *platform.AccessUpdate) {
 	if c := b.text.Load(); c != nil && c.s != nil {
 		b.text.Store(nil) // a document's: another node's may still be good
 	}
+	b.grid.Store(nil)
 	if uiaListening() {
 		b.raise(uiaEvents(old, cur, u), gone)
 	}
