@@ -2,9 +2,10 @@ package text
 
 import (
 	"sort"
-	"unicode"
 
 	"github.com/go-text/typesetting/segmenter"
+
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 // This file holds keyboard navigation: logical and visual movement by
@@ -548,50 +549,11 @@ func (l *Layout) nextWordStart(c Cursor) Cursor {
 // markWords sets segWordStart and segWordEnd in out (one entry per rune
 // boundary) for the UAX #29 words of runes (segments that start with a
 // letter or a digit), from seg, a Segmenter initialized with runes.
-//
-// go-text's WordIterator (at e49e2bd) never reports a word that starts
-// where the previous reported word ends: after returning a word it moves
-// to the next boundary without checking whether the segment it skips is a
-// word, so in "日本語" (one word per ideograph) it reports 日 and 語 but not
-// 本. Every word it skips that way directly follows a reported one, so
-// each is recovered by segmenting a window of the text from the reported
-// word's end.
 func markWords(seg *segmenter.Segmenter, runes []rune, out []uint8) {
-	mark := func(s, e int) {
+	platform.EachWord(seg, runes, func(s, e int) {
 		out[s] |= segWordStart
 		out[e] |= segWordEnd
-	}
-	wit := seg.WordIterator()
-	for wit.Next() {
-		w := wit.Word()
-		e := w.Offset + len(w.Text)
-		mark(w.Offset, e)
-		if e < len(runes) && (unicode.IsLetter(runes[e]) || unicode.IsNumber(runes[e])) {
-			if e2 := firstWordEnd(runes, e); e2 > e {
-				mark(e, e2)
-			}
-		}
-	}
-}
-
-// firstWordEnd returns the end of the word that starts at rune b (b if no
-// word starts there), segmenting a window that grows until the end is far
-// enough from its edge for the UAX #29 rules (which look two characters
-// ahead) to be unaffected by it.
-func firstWordEnd(runes []rune, b int) int {
-	var seg segmenter.Segmenter
-	for win := 32; ; win *= 2 {
-		end := min(b+win, len(runes))
-		seg.Init(runes[b:end])
-		it := seg.WordIterator()
-		if !it.Next() || it.Word().Offset != 0 {
-			return b
-		}
-		e := b + len(it.Word().Text)
-		if end == len(runes) || e < end-2 {
-			return e
-		}
-	}
+	})
 }
 
 // runeOffset returns the source offset of the boundary before processed
