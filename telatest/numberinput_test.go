@@ -29,9 +29,9 @@ func TestNumberInputFromAssistiveTechnology(t *testing.T) {
 		text string
 	}{
 		{func() error { return a.tree.SetNumberNode(node().ID, 1234.5) }, 1234.5, "1.234,5"},
-		{func() error { return a.tree.IncrementNode(node().ID) }, 1235, "1.235"},
+		{func() error { return a.tree.IncrementNode(node().ID) }, 1235, "1.235,0"},
 		{func() error { return a.tree.DecrementNode(node().ID) }, 1234.5, "1.234,5"},
-		{func() error { return a.tree.SetNumberNode(node().ID, 9000) }, 5000, "5.000"},
+		{func() error { return a.tree.SetNumberNode(node().ID, 9000) }, 5000, "5.000,0"},
 	} {
 		if err := c.do(); err != nil {
 			t.Fatal(err)
