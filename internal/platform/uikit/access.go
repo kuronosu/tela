@@ -57,8 +57,8 @@ func traitsOfStop(e *reader.Entry) accessTraits {
 		t = traitUpdates
 	case e.Adjustable():
 		// The value and the hint of an adjustable element say what it is.
-	case n.Actions.Has(platform.AccessActionDefault):
-		t = traitButton
+	case n.Actions.Has(platform.AccessActionDefault), n.Role == "button":
+		t = traitButton // a disabled one has no action
 	case e.Heading == 0:
 		t = traitStatic
 	}

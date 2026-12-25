@@ -25,6 +25,7 @@ type fake struct {
 	fail     map[int]int32   // what the nth packet fails with, once
 	always   map[string]bool // the packets that fail always
 	silent   bool            // it never calls out
+	forgets  map[int]bool    // the packets that it does not call out for
 	noChip   bool
 	packets  int
 	pictures int
@@ -57,7 +58,7 @@ func (s *fakeSession) decode(n uintptr, data []byte) error {
 	if f.always[string(data)] {
 		code = badData
 	}
-	if f.silent {
+	if f.silent || f.forgets[f.packets] {
 		return nil
 	}
 	if code != 0 && f.packets%2 == 0 {
@@ -282,6 +283,33 @@ func TestDamaged(t *testing.T) {
 	f.always = nil
 	if got := decodeAll(t, d, ps); len(got) != len(ps) {
 		t.Errorf("%d frames after it, want %d", len(got), len(ps))
+	}
+}
+
+// The system may forget a packet: its frame is not shown, and all others are.
+func TestForgotten(t *testing.T) {
+	track, ps := clip(t)
+	for _, n := range []int{2, len(ps) / 2, len(ps) - 1, len(ps)} {
+		f := &fake{forgets: map[int]bool{n: true}}
+		d, err := platform{f}.New(track)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := slices.DeleteFunc(shown(ps), func(at time.Duration) bool { return at == ps[n-1].PTS })
+		var got []media.Frame
+		for _, p := range ps {
+			frames, err := d.Decode(p)
+			if err != nil {
+				t.Fatalf("without the packet %d: %v", n, err)
+			}
+			got = append(got, frames...)
+		}
+		frames, err := d.Flush()
+		if got = append(got, frames...); err != nil || !slices.Equal(times(got), want) {
+			t.Errorf("without the packet %d: %v, want %v: %v", n, times(got), want, err)
+		}
+		d.Close()
+		f.idle(t)
 	}
 }
 

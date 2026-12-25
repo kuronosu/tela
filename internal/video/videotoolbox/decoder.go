@@ -136,10 +136,18 @@ func (p platform) newDecoder(t media.Track) (*decoder, error) {
 // for each holds a picture.
 const inFlight = 3
 
-// limit is how long the system may do nothing before it is taken for stuck, which
-// an iPhone was a few times, nobody knows why: the player shows nothing new
-// meanwhile. A packet takes a few milliseconds. It is a variable for the tests.
+// limit is how long the system may do nothing before it is taken for stuck. A
+// packet takes a few milliseconds. It is a variable for the tests.
 var limit = 500 * time.Millisecond
+
+// An iPhone 17 (iOS 27.2) did not call out for one packet of some hundred
+// thousand, and went on with those after it: a frame that is not shown. It is so
+// when that many of the later ones came, or some and then nothing for a while.
+// The last one before a Flush has none after it, and only the while.
+const (
+	lateAfter = 2 * inFlight
+	lateRest  = 100 * time.Millisecond
+)
 
 // decoder is a media.Decoder over a session.
 //
@@ -173,6 +181,7 @@ type decoder struct {
 	next    uintptr                   // that of the first one whose result was not taken
 	waiting map[uintptr]time.Duration // the times of the packets that the system has
 	results map[uintptr]result
+	came    bool // the session gave something
 }
 
 // result is what came of a packet.
@@ -195,6 +204,7 @@ func (d *decoder) open() error {
 func (d *decoder) out(n uintptr, p picture, code int32) {
 	d.mu.Lock()
 	pts, ok := d.waiting[n]
+	d.came = d.came || ok
 	if ok {
 		delete(d.waiting, n)
 		d.results[n] = result{pts, p, code}
@@ -274,22 +284,43 @@ func (d *decoder) Flush() ([]media.Frame, error) {
 // take waits until the system works on so many packets at most, and returns the
 // frames that do not wait for others that may still come, or all of them.
 func (d *decoder) take(working int, all bool) (frames []media.Frame, err error) {
-	var stuck *time.Timer
+	var timer *time.Timer
+	quiet := false // nothing came for lateRest
 	for {
 		d.mu.Lock()
-		n, at := len(d.waiting), d.waiting[d.next+1]
+		first, later := d.oldest()
+		at := d.waiting[first]
+		missing := later > 0 || all && len(d.waiting) == 1 && d.came
+		if missing && (quiet || later >= lateAfter) {
+			delete(d.waiting, first)
+			d.results[first] = result{pts: at}
+			quiet = false
+			d.mu.Unlock()
+			continue
+		}
+		n := len(d.waiting)
 		d.mu.Unlock()
 		if n <= working {
 			break
 		}
-		if stuck == nil {
-			stuck = time.NewTimer(limit)
-			defer stuck.Stop()
+		rest := limit
+		if missing {
+			rest = lateRest
 		}
+		if timer == nil {
+			timer = time.NewTimer(rest)
+			defer timer.Stop()
+		} else {
+			timer.Reset(rest)
+		}
+		quiet = false
 		select {
 		case <-d.wake:
-		case <-stuck.C:
-			return d.failure(nil, at, errors.New("it does not answer"))
+		case <-timer.C:
+			if !missing {
+				return d.failure(nil, at, errors.New("it does not answer"))
+			}
+			quiet = true
 		}
 	}
 	for {
@@ -318,6 +349,22 @@ func (d *decoder) take(working int, all bool) (frames []media.Frame, err error) 
 		return d.show(frames, 0)
 	}
 	return frames, nil
+}
+
+// oldest returns the first packet that the system has, and how many of those
+// after it came. The lock is held.
+func (d *decoder) oldest() (first uintptr, later int) {
+	for n := range d.waiting {
+		if first == 0 || n < first {
+			first = n
+		}
+	}
+	for n := range d.results {
+		if first != 0 && n > first {
+			later++
+		}
+	}
+	return first, later
 }
 
 // show copies the first of the pictures that are ready, all but the last so
@@ -357,7 +404,7 @@ func (d *decoder) drop() {
 	old := d.results
 	d.results = map[uintptr]result{}
 	clear(d.waiting)
-	d.next = d.last
+	d.next, d.came = d.last, false
 	d.mu.Unlock()
 	for _, r := range old {
 		if r.p != nil {
