@@ -295,12 +295,9 @@ func placeOf(r, in platform.Rect, p *platform.AccessNode) place {
 // its content.
 func rolled(o, n *platform.AccessNode) bool {
 	near := func(a, b float32) bool { return math.Abs(float64(a-b)) < 1.0/32 }
-	if !scrolls(n) || !near(o.Origin.X+o.Scroll.X, n.Origin.X+n.Scroll.X) || !near(o.Origin.Y+o.Scroll.Y, n.Origin.Y+n.Scroll.Y) {
-		return false // under a scale they do not go together
-	}
-	was := *o
-	was.Scroll.X, was.Scroll.Y, was.Origin = n.Scroll.X, n.Scroll.Y, n.Origin
-	return was.Equal(n)
+	return scrolls(n) &&
+		near(o.Origin.X+o.Scroll.X, n.Origin.X+n.Scroll.X) && near(o.Origin.Y+o.Scroll.Y, n.Origin.Y+n.Scroll.Y) && // not under a scale
+		n.Rolled(o)
 }
 
 // point is a position in an element, or the size of its content.

@@ -127,6 +127,30 @@ func TestUIADocumentUnits(t *testing.T) {
 	}
 }
 
+// TestUIASameText: which updates leave the text of a document as it was.
+func TestUIASameText(t *testing.T) {
+	u := docTree()
+	s := newUIASnapshot(applyTree(t, nil, u))
+	for i, c := range []struct {
+		change func(n *platform.AccessNode)
+		want   bool
+	}{
+		{func(n *platform.AccessNode) { n.Origin.Y, n.Scroll.Y = -30, 30 }, true},
+		{func(n *platform.AccessNode) { n.Scroll.ContentH = 900 }, false},
+		{func(n *platform.AccessNode) { n.Language = "ja" }, false},
+		{func(n *platform.AccessNode) { n.ID = 99 }, false},
+	} {
+		n := u.Nodes[1]
+		c.change(&n)
+		if got := s.sameText(&platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{n}}); got != c.want {
+			t.Errorf("update %d: %v", i, got)
+		}
+	}
+	if !s.sameText(&platform.AccessUpdate{Root: 1, Focus: 3}) {
+		t.Error("the focus changes the text")
+	}
+}
+
 func TestUIATextGeometry(t *testing.T) {
 	t.Run("window", func(t *testing.T) {
 		testUIATextGeometry(t, func(u platform.AccessUpdate) platform.AccessUpdate { return u })

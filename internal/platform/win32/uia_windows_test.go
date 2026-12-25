@@ -840,12 +840,18 @@ func TestUIAWindowTextThroughVtables(t *testing.T) {
 	if s != "in\nana@example.com\nRemember me\nSign" {
 		t.Errorf("selected %q", s)
 	}
-	// A selection that is dragged does not make the text again; a change of
-	// a node does.
+	// A selection that is dragged does not make the text again, nor does a
+	// scroll; a change of a node does.
 	u.Selection.Focus.Offset = 1
 	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection})
 	if s, again := selected(); s != "in\nana@example.com\nRemember me\nS" || again != made {
 		t.Errorf("selected %q, the same text: %v", s, again == made)
+	}
+	scrolled := u.Nodes[0]
+	scrolled.Scroll.Y, scrolled.Origin.Y = 20, -20
+	b.apply(&platform.AccessUpdate{Root: 1, Focus: 1, Selection: u.Selection, Nodes: []platform.AccessNode{scrolled}})
+	if _, again := selected(); again != made {
+		t.Error("a scroll made the text again")
 	}
 	n := u.Nodes[6]
 	n.Text = "Remember"

@@ -532,6 +532,14 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
 }
 
+// Rolled reports whether n is o but for where its content is scrolled to: the
+// Origin, and the X and the Y of Scroll.
+func (n *AccessNode) Rolled(o *AccessNode) bool {
+	was := *o
+	was.Scroll.X, was.Scroll.Y, was.Origin = n.Scroll.X, n.Scroll.Y, n.Origin
+	return was.Equal(n)
+}
+
 // Strings returns the fields of n that are strings, for what is done to each of
 // them. The remote protocol sends them in this order.
 func (n *AccessNode) Strings() [17]*string {

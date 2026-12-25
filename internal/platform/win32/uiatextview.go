@@ -104,6 +104,18 @@ func (s *uiaSnapshot) textOf(n *platform.AccessNode) *uiaUnitText {
 	return t
 }
 
+// sameText reports whether update u of the tree of s changes nothing in the text
+// of a document: it has the focus or the selection alone, or scrolls.
+func (s *uiaSnapshot) sameText(u *platform.AccessUpdate) bool {
+	for i := range u.Nodes {
+		n := &u.Nodes[i]
+		if o, ok := s.tree.Node(n.ID); !ok || uiaHasText(n) || !n.Rolled(o) {
+			return false
+		}
+	}
+	return true
+}
+
 func uiaIsBreak(u uint16) bool { return u == '\n' || u == '\r' || u == 0x2028 || u == 0x2029 }
 
 // offsets returns the UTF-16 offset of each code point, and that of the

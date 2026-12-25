@@ -673,7 +673,7 @@ func (b *uiaBridge) apply(u *platform.AccessUpdate) {
 		}
 	}
 	b.mu.Unlock()
-	b.keepViews(old, cur, len(u.Nodes) == 0)
+	b.keepViews(old, cur, old != nil && old.sameText(u))
 	if uiaListening() {
 		b.raise(uiaEvents(old, cur, u, b.known), gone)
 	}
@@ -681,15 +681,14 @@ func (b *uiaBridge) apply(u *platform.AccessUpdate) {
 }
 
 // keepViews drops the text and the table made from old, so that they are not
-// kept until the next one is asked for; with same, an update of the focus
-// or the selection alone, they go on for cur: a selection that is dragged
-// does not make the text of the window each time. The text of a node (text)
-// does not depend on the others.
+// kept until the next one is asked for; with same (sameText) they go on for
+// cur: a selection that is dragged, or a scroll, does not make the text of the
+// window each time. The text of a node (text) does not depend on the others.
 func (b *uiaBridge) keepViews(old, cur *uiaSnapshot, same bool) {
 	if c := b.doc.Load(); c != nil && c.s != cur {
 		var next *uiaTextCache
-		if same && c.s == old {
-			next = &uiaTextCache{n: c.n, s: cur, lang: c.lang, t: c.t}
+		if n, ok := cur.tree.Node(c.n.ID); ok && same && c.s == old {
+			next = &uiaTextCache{n: n, s: cur, lang: c.lang, t: c.t}
 		}
 		b.doc.CompareAndSwap(c, next)
 	}
