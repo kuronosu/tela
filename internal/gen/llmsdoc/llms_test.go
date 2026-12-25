@@ -43,6 +43,7 @@ const (
 var recipeMaxBytes = map[string]int{
 	"accessibility":       7_000,
 	"animation":           5_000,
+	"app":                 5_500,
 	"audio":               7_500,
 	"canvas":              7_500,
 	"components":          8_000,

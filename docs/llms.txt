@@ -239,6 +239,7 @@ Recipes are at `https://telaui.dev/llms/<name>.md`, or in a project `$(go list -
 - [audio](llms/audio.md): `UsePlayer`, formats, media keys, synthesis, recording, devices, testing.
 - [video](llms/video.md): `UsePlayer`, codecs, sync, the camera (browsers), tests.
 - [animation](llms/animation.md): transitions, springs, tweens, drawers, enter and exit, layout animations, gradients, motion.
+- [app](llms/app.md): screens (`router`), OAuth sign-in, self-update, `UseDebounced`, `UseCloseRequest`.
 - [web](llms/web.md): client and server (`tela dev -web`), queries, pages, sign-in, deploying.
 - [windows](llms/windows.md): second windows, closing and hiding, custom title bars, transparency, file dialogs, message boxes, notifications, tray, settings, placement, printing, PDF.
 - [desktop-integration](llms/desktop-integration.md): drag and drop, clipboard, global shortcuts, launches, file types, secrets, trash, native menus, system settings, keep awake, badge, share, location.
