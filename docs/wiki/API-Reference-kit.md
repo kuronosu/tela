@@ -18,6 +18,7 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type AlertDialog`](#type-alertdialog): [`Build`](#func-alertdialog-build) · [`WithTriggerProps`](#func-alertdialog-withtriggerprops)
   - [`type AlertDialogStyle`](#type-alertdialogstyle)
   - [`type AlertStyle`](#type-alertstyle)
+  - [`type AnyField`](#type-anyfield)
   - [`type Avatar`](#type-avatar): [`Build`](#func-avatar-build)
   - [`type AvatarColor`](#type-avatarcolor)
   - [`type AvatarGroup`](#type-avatargroup): [`Build`](#func-avatargroup-build)
@@ -648,6 +649,16 @@ type AlertStyle struct {
 ```
 
 AlertStyle is the recipe of [`Alert`](#type-alert) (shadcn/ui's Alert, AlertTitle and AlertDescription).
+
+### type AnyField
+
+```go
+type AnyField interface {
+    // contains filtered or unexported methods
+}
+```
+
+AnyField is a [`FormField`](#type-formfield) or a [`FormList`](#type-formlist), of any type, for [`Form.Validate`](#func-formt-validate).
 
 ### type Avatar
 
@@ -2810,13 +2821,15 @@ Form(f.OnSubmit(func(a Account) {
 }), ...)
 ```
 
+While the answer has not come, give the submit button [`Button`](#type-button).Loading: a second send makes the form forget the first, and [`Form.Refuse`](#func-formt-refuse) takes the answer that comes before for that of the last.
+
 #### func (*Form[T]) Refuse
 
 ```go
 func (f *Form[T]) Refuse(err error) error
 ```
 
-Refuse shows what a server said of the values, each message at its field until the user edits it or sends the form again. It returns what there is still to say: nil for a nil error and for one whose messages were all shown, otherwise err.
+Refuse shows what a server said of the values, each message at its field until the user edits it or sends the form again. A field that was edited since the form was sent shows nothing: the message was about another value. It returns what there is still to say: nil for a nil error and for one whose messages are all of fields on the screen, otherwise err. Safe from any goroutine.
 
 The error, or one that it wraps, has the messages by the name of the field in the JSON, in letters of any case: a \*web.Error does, in its Fields. A row of a list goes by its index in the values that were sent, as in "lines.2.qty", and the message finds it where it is now.
 
@@ -2841,10 +2854,20 @@ The form does not know what became of each row of a list: it takes the one at an
 #### func (*Form[T]) Validate
 
 ```go
-func (f *Form[T]) Validate() bool
+func (f *Form[T]) Validate(fields ...AnyField) bool
 ```
 
-Validate shows every error, as trying to send the form does, and reports whether there is none: for the Next of a form in steps, or a form that opens with values that may be wrong.
+Validate shows the errors of these fields, or every one without any, and reports whether there is none. It is for the Next of a form in steps, with the fields of the step, or for a form that opens with values that may be wrong:
+
+```go
+kit.Button{Type: "button", Text: "Next", OnClick: func() {
+    if f.Validate(email, password) {
+        setStep.Set(1)
+    }
+}}
+```
+
+Give the elements of each step another Key, or its submit button takes the place of that Next in the middle of the click, which then sends the form. A list counts with its rows, and a struct with its fields. The focus stays where it is.
 
 ### type FormField
 
@@ -2856,7 +2879,7 @@ type FormField[V any] struct {
 
 FormField is a field of a [`Form`](#type-form), or of a row of a [`FormList`](#type-formlist). It is a [`tela.Binding`](API-Reference-tela#type-binding), for the Bind of a control of this package.
 
-A control of your own reads Get and calls Set. The form knows when the user leaves the controls of this package, and focuses them; what is wrong with another one shows when the form is sent.
+A control of your own reads Get and calls Set, as h.BindValue does for a plain h.Input. The form knows when the user leaves the controls of this package, and focuses them; what is wrong with another one shows when the form is sent.
 
 #### func (*FormField[V]) Error
 
@@ -3283,11 +3306,36 @@ UseMarkdown parses a document, again only when source changes, for an app that d
 ```go
 doc := kit.UseMarkdown(guide)
 return Div(Class("flex"),
-    Nav(Map(doc.Headings(), func(h kit.MarkdownHeading) tela.Node {
-        return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
-    })),
+    Div(Role("navigation"), AriaLabel("Contents"), MapKeyed(doc.Headings(),
+        func(h kit.MarkdownHeading) string { return h.Anchor },
+        func(h kit.MarkdownHeading) tela.Node {
+            return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+        })),
     kit.Markdown{Doc: doc},
 )
+```
+
+**Example**
+
+```go
+t := &exampleT{}
+defer t.close()
+// A document with a table of contents.
+app := telatest.MountFunc(t, func() tela.Node {
+    doc := kit.UseMarkdown("# Tela\n\n## Install\n\nRun `go get`.\n")
+    return h.Div(h.Class("flex"),
+        h.Div(h.Role("navigation"), h.AriaLabel("Contents"), h.MapKeyed(doc.Headings(),
+            func(m kit.MarkdownHeading) string { return m.Anchor },
+            func(m kit.MarkdownHeading) tela.Node {
+                return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(m.Anchor) }, Text: m.Text}
+            })),
+        kit.Markdown{Doc: doc},
+    )
+})
+app.Click(telatest.ByRole("button", "Install"))
+app.ExpectFocused(telatest.ByRole("heading", "Install"))
+fmt.Println("at Install")
+// Output: at Install
 ```
 
 #### func (*MarkdownDoc) Headings
@@ -3855,10 +3903,13 @@ func (n NativeMode) String() string
 type NumberButtons string
 ```
 
-NumberButtons is where the two buttons of a [`NumberInput`](#type-numberinput) are. The zero value is the default: at the end, one over the other, an arrow up and an arrow down.
+NumberButtons is where the two buttons of a [`NumberInput`](#type-numberinput) are.
 
 ```go
 const (
+    // NumberStacked, the default, has an arrow up and an arrow down at the end,
+    // one over the other.
+    NumberStacked NumberButtons = ""
     // NumberSides has a minus at the start and a plus at the end, with the
     // number centered between them: the largest buttons, for a touchscreen or a
     // small amount.
@@ -3878,7 +3929,8 @@ type NumberInput[T number] struct {
     Bind tela.Binding[T]
     // BindOptional is Bind for a number that may be missing: nil shows the empty
     // text and its Placeholder, and an empty text sets nil. A step from nil goes
-    // to Min, or to 0 without one. Each change sets a new pointer.
+    // to Min, or to 0 without one. Each change sets a new pointer. To hear of
+    // each change, nil too, give it a [tela.Binding] of your own.
     //
     //	type Guest struct {
     //		Name string
@@ -3901,8 +3953,7 @@ type NumberInput[T number] struct {
     Min, Max *T
     // Step is what a key or a button adds: 0 is 1.
     Step T
-    // Buttons is where the buttons are: at the end, one over the other, or
-    // NumberSides or NumberEnd.
+    // Buttons is where the buttons are: NumberStacked, NumberSides or NumberEnd.
     Buttons     NumberButtons
     Placeholder string
     // Name names the field in its h.Form, which sends the number as JSON writes
@@ -3979,8 +4030,8 @@ type NumberInputStyle struct {
     // Input is the text.
     Input  string
     Inputs map[NumberButtons]string
-    // Stepper is the box of the buttons that are together: those of the
-    // default and of NumberEnd.
+    // Stepper is the box of the buttons that are together: those of
+    // NumberStacked and NumberEnd.
     Stepper map[NumberButtons]string
     // Button is each of the two buttons, and Increase and Decrease are added to
     // one of them. ButtonDisabled is added to one that is at its limit.

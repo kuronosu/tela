@@ -685,7 +685,7 @@ fmt.Println(app.AriaSnapshot())
 ### func BindValue
 
 ```go
-func BindValue(v *tela.Value[string]) tela.Prop
+func BindValue(v tela.Binding[string]) tela.Prop
 ```
 
 BindValue binds a text field to v, from tela.UseValue: the field shows v's value and writes every edit to it without rebuilding the component (only what reads v rebuilds or repaints), and follows v.Set from anywhere.
@@ -693,6 +693,12 @@ BindValue binds a text field to v, from tela.UseValue: the field shows v's value
 ```go
 query := tela.UseValue("")
 Input(Type("search"), BindValue(query))
+```
+
+Any other [`tela.Binding`](API-Reference-tela#type-binding) does too, such as one field of the struct in a Value ([`tela.Value.Field`](API-Reference-tela#func-value-field)). The component reads it, and so builds again when it changes.
+
+```go
+Input(BindValue(note.Field(func(n *Note) *string { return &n.Title })))
 ```
 
 ### func Button

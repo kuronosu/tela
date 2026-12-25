@@ -11,12 +11,14 @@ This page is generated from the doc comments of the package; the same text is on
 ## Index
 
 - [Overview](#overview)
+- [Constants](#constants)
 - [Variables](#variables)
 - [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
 - [Types](#types)
   - [`type MediaSession`](#type-mediasession)
   - [`type Player`](#type-player): [`UsePlayer`](#func-useplayer) · [`Pause`](#func-player-pause) · [`Play`](#func-player-play) · [`Seek`](#func-player-seek) · [`SetMuted`](#func-player-setmuted) · [`SetVolume`](#func-player-setvolume) · [`State`](#func-player-state) · [`Texture`](#func-player-texture) · [`Time`](#func-player-time) · [`Toggle`](#func-player-toggle) · [`View`](#func-player-view)
   - [`type PlayerOption`](#type-playeroption): [`Autoplay`](#func-autoplay) · [`InitialVolume`](#func-initialvolume) · [`Loop`](#func-loop) · [`Muted`](#func-muted) · [`Name`](#func-name) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`OutputDevice`](#func-outputdevice)
+  - [`type RepeatMode`](#type-repeatmode)
   - [`type Source`](#type-source): [`Bytes`](#func-bytes) · [`FS`](#func-fs) · [`File`](#func-file) · [`Live`](#func-live) · [`Path`](#func-path) · [`Stream`](#func-stream) · [`IsZero`](#func-source-iszero) · [`String`](#func-source-string)
   - [`type State`](#type-state)
   - [`type Tags`](#type-tags)
@@ -88,6 +90,19 @@ A 1080p VP9 video at 30 frames a second, in a 1280x720 window, takes about half 
 A reload of tela dev goes on where the video was, as audio's player does.
 
 In telatest the video plays on the app's fake speaker and clock (App.Audio): a test advances it frame by frame, and a playing video is pending as telatest.PendingVideo. The headless captures show its first frame.
+
+## Constants
+
+```go
+const (
+    // RepeatOff stops at the end of the list.
+    RepeatOff = audio.RepeatOff
+    // RepeatOne plays the same one again, with [Loop].
+    RepeatOne = audio.RepeatOne
+    // RepeatAll goes on with the start of the list.
+    RepeatAll = audio.RepeatAll
+)
+```
 
 ## Variables
 
@@ -400,6 +415,31 @@ func OutputDevice(id string) PlayerOption
 ```
 
 OutputDevice plays the sound on the device with the ID, one of audio.Devices, instead of on the default one.
+
+### type RepeatMode
+
+```go
+type RepeatMode = audio.RepeatMode
+```
+
+RepeatMode is the Repeat of a [`MediaSession`](#type-mediasession).
+
+`RepeatMode` is an alias of `audio.RepeatMode`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type RepeatMode int
+```
+
+```go
+const (
+    // RepeatOff stops at the end of the list.
+    RepeatOff RepeatMode = iota
+    // RepeatOne plays the same sound again.
+    RepeatOne
+    // RepeatAll goes on with the start of the list.
+    RepeatAll
+)
+```
 
 ### type Source
 
