@@ -40,17 +40,15 @@ func (f *Face) hbFont() *harfbuzz.Font {
 }
 
 // hbFontFor returns the HarfBuzz font of f for a run of script: hbFont,
-// except for a Hebrew run at a variable instance of a typeface whose
-// go-text font has no gvar and whose GPOS has no Hebrew script. HarfBuzz
-// then positions marks from glyph extents (its Hebrew shaper disables such
-// a GPOS), which need the outlines: the run is shaped with the typeface's
-// full go-text font (gotextglyf.go). shapeMu must be held.
+// except for a Hebrew run that needs the outlines that the typeface's go-text
+// font does not have (lacksExtents): it is shaped with the typeface's full
+// go-text font (gotextglyf.go). shapeMu must be held.
 func (f *Face) hbFontFor(script language.Script) *harfbuzz.Font {
 	if f.base != nil {
 		return f.base.hbFontFor(script)
 	}
 	tf := f.tf
-	if script != language.Hebrew || f.coords == nil || !tf.goTextNoGvar || tf.ft.GPOS.FindScript(tagHebr) >= 0 {
+	if !tf.lacksExtents(script, f.coords) {
 		return f.hbFont()
 	}
 	if f.hbFull == nil {

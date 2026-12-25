@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/go-text/typesetting/font"
+	"github.com/go-text/typesetting/font/cff"
 	ot "github.com/go-text/typesetting/font/opentype"
 	"github.com/go-text/typesetting/font/opentype/tables"
 )
@@ -85,11 +86,14 @@ type Typeface struct {
 	subOffset, superOffset int16
 	hasScripts             bool
 
-	// cff extracts CFF and CFF2 outlines through go-text; a font.Face is not
-	// safe for concurrent use, so it is guarded by cffMu. CFF2 faces set the
-	// instance coordinates before each call.
-	cffMu sync.Mutex
-	cff   *font.Face
+	// cff has the CFF outlines, over the bytes of the file (gotextglyf.go).
+	// The CFF2 ones, and those of a font without file bytes (WOFF), come from
+	// go-text by outlines; a font.Face is not safe for concurrent use, so it is
+	// guarded by outlinesMu. CFF2 faces set the instance coordinates before
+	// each call.
+	cff        *cff.CFF
+	outlinesMu sync.Mutex
+	outlines   *font.Face
 
 	// Color bitmaps (bitmap.go): the raw CBLC, CBDT and sbix tables,
 	// parsed on first use, and the bitmaps of each glyph, found on first
@@ -112,7 +116,9 @@ type Typeface struct {
 	// loca and no gvar of a variable font (gotextglyf.go); goTextSrc then
 	// reads the font again for goTextFullFont, which the Hebrew runs that
 	// need the outlines are shaped with (Face.hbFontFor).
+	// goTextNoCFF is the same for a font whose CFF table go-text did not get.
 	goTextNoGvar   bool
+	goTextNoCFF    bool
 	goTextSrc      tableSource
 	goTextFullOnce sync.Once
 	goTextFull     *font.Font
@@ -156,7 +162,7 @@ func ParseTypefaces(data []byte, family string) ([]*Typeface, error) {
 // the bitmap tables raw (see glyfTables and bitmap.go); then go-text parses
 // the font (font.NewFont, which keeps its own copy of every table it uses,
 // except the bitmap tables and most of the outline tables, which it sees
-// as small stubs: see goTextLoader and goTextFont).
+// as small stubs or not at all: see goTextLoader and goTextFont).
 func newTypeface(src tableSource, family string) (*Typeface, error) {
 	ld := src.ld
 	tf := &Typeface{faces: map[string]*Face{}, file: src.data, fileIndex: src.index}
@@ -223,13 +229,16 @@ func newTypeface(src tableSource, family string) (*Typeface, error) {
 			}
 		}
 	}
+	if tf.glyf == nil && src.data != nil {
+		tf.cff = parseCFF(src, tf.nGlyphs)
+	}
 	ft, err := goTextFont(src, tf)
 	if err != nil {
 		return nil, err
 	}
 	tf.ft = ft
-	if tf.glyf == nil {
-		tf.cff = font.NewFace(ft)
+	if tf.glyf == nil && tf.cff == nil {
+		tf.outlines = font.NewFace(ft)
 	}
 	tf.cblcRaw, tf.cbdtRaw, tf.sbixRaw = src.table(tagCBLC), src.table(tagCBDT), src.table(tagSbix)
 

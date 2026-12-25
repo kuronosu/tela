@@ -89,19 +89,19 @@ func goTextHides(tag ot.Tag) bool {
 	return false
 }
 
-// goTextOutlines is what go-text sees of a TrueType font's outlines (see
-// goTextGlyfStub): stubs of glyf and loca, or nil for the font's own, and
-// whether gvar is hidden.
+// goTextOutlines is what go-text sees of a font's outlines (gotextglyf.go):
+// stubs of glyf and loca, or nil for the font's own, and whether gvar and CFF
+// are hidden.
 type goTextOutlines struct {
-	glyf, loca []byte
-	hideGvar   bool
+	glyf, loca        []byte
+	hideGvar, hideCFF bool
 }
 
 // goTextLoader returns the Loader for go-text's font.NewFont of src: src's
 // own when there is nothing to hide (no bitmap tables, no outline stubs) or
 // src does not read the file's table directory (WOFF, dfont), else a
 // Loader over the same file whose directory has the stubs in place of the
-// bitmap tables and of glyf and loca, and no gvar when out hides it.
+// bitmap tables and of glyf and loca, and no gvar or CFF when out hides them.
 func goTextLoader(src tableSource, out goTextOutlines) *ot.Loader {
 	if src.data == nil {
 		return src.ld
@@ -112,6 +112,8 @@ func goTextLoader(src tableSource, out goTextOutlines) *ot.Loader {
 			return out.glyf != nil
 		case tagGvar:
 			return out.hideGvar
+		case tagCFF:
+			return out.hideCFF
 		}
 		return goTextHides(tag)
 	}

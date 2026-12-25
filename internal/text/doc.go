@@ -153,7 +153,9 @@
 // of glyph headers (bounding boxes, which give the same glyph extents) and,
 // for a variable font with HVAR and GPOS, no gvar (gotextglyf.go): the
 // eight files of the standard set take 17 MiB of heap instead of 42, and
-// parse in 13 ms instead of 54. Since a FontSource parses a font
+// parse in 13 ms instead of 54. It does not get a CFF table either when the
+// font has GPOS: a font of Noto Sans CJK takes 4 MiB instead of 20. Since a
+// FontSource parses a font
 // only when text draws with it (ADR-244), a program pays for the faces it
 // uses: text in Inter upright parses that one file. go-text does not see
 // the bitmap tables (CBLC/CBDT, EBLC/EBDT, sbix): it gets stubs of a few

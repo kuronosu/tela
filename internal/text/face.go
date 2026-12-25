@@ -430,7 +430,7 @@ func (f *Face) loadGlyph(gid tables.GlyphID) *glyphEntry {
 	return e
 }
 
-// cffPath extracts a CFF or CFF2 outline through go-text.
+// cffPath extracts a CFF or CFF2 outline with go-text's parsers.
 //
 // CFF charstrings only add and subtract, so CFF outlines are the same on
 // every architecture; CFF2 blending (variable CFF2 fonts) multiplies and
@@ -438,19 +438,28 @@ func (f *Face) loadGlyph(gid tables.GlyphID) *glyphEntry {
 // architectures. No embedded font uses CFF2.
 func (f *Face) cffPath(gid tables.GlyphID) gfx.Path {
 	tf := f.tf
-	tf.cffMu.Lock()
-	tf.cff.SetCoords(f.coords)
-	out, ok := tf.cff.GlyphDataOutline(font.GID(gid))
-	tf.cffMu.Unlock()
-	if !ok {
-		return gfx.Path{}
+	var segments []ot.Segment
+	if tf.cff != nil {
+		var err error
+		if segments, _, err = tf.cff.LoadGlyph(gid); err != nil {
+			return gfx.Path{}
+		}
+	} else {
+		tf.outlinesMu.Lock()
+		tf.outlines.SetCoords(f.coords)
+		out, ok := tf.outlines.GlyphDataOutline(font.GID(gid))
+		tf.outlinesMu.Unlock()
+		if !ok {
+			return gfx.Path{}
+		}
+		segments = out.Segments
 	}
 	var p gfx.Path
 	em := func(q ot.SegmentPoint) gfx.Point {
 		return gfx.Point{X: float32(float64(q.X) / f.upem), Y: float32(-float64(q.Y) / f.upem)}
 	}
 	open := false
-	for _, s := range out.Segments {
+	for _, s := range segments {
 		switch s.Op {
 		case ot.SegmentOpMoveTo:
 			if open {
