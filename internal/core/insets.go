@@ -32,19 +32,34 @@ import (
 // # Painting
 //
 // The bands are what the window has outside the safe area. They show the
-// canvas and the backgrounds of the edge boxes: those that cover the safe
-// area while nothing around them is scrolled, and are painted plain (no
-// transform, rounded corner, filter, mask or blend mode) inside an edge box
-// (a parent, or the containing block of an absolute or fixed box), as a page
-// and the scrim of a dialog. The background of an edge box, its gradient and
-// its images included, is that of its box grown to the edges of the window
-// (edgeBox.ext), so it has no seam where the safe area ends. Everything else
-// is cut there:
+// canvas and the backgrounds of the edge boxes, which go on to the edges of
+// the window (edgeBox.ext), gradients and images included, so that they have
+// no seam where the safe area ends. An edge box is inside another one (its
+// parent, or its containing block when it is absolute or fixed), is painted
+// plain (no filter, mask, blend mode nor transform but a translation), and
+//
+//   - covers the safe area while nothing around it is scrolled, as a page
+//     and the scrim of a dialog; or
+//   - is a bar (edgeBox.bar): it covers one axis of the safe area and lies
+//     along an edge of it, as a header, tabs at the bottom or a rail.
+//
+// A bar goes on beyond the sides where it meets the edge of the safe area
+// (barSides), provided that the corners of that side are square, and at the
+// ends of such a side, where a rounded corner goes with it to the edge of the
+// window: tabs with rounded top corners have no gaps beside them on a phone
+// held sideways. It stays where it is when something scrolls it along that
+// axis (what rests at the end of a list is not a bar), and when a box that
+// clips it does. Its shadows and its other borders go with its background; a
+// border along a side that goes on is not painted, as it would be a line in
+// the middle of the bar. What is thinner than minBar is a line, and stays.
+//
+// Everything else is cut where the safe area ends:
 //
 //   - The stacking contexts that are edge boxes in window space, and the
 //     root, are bare: they are painted without the clip of the safe area,
-//     with their opacity and their backdrop filter, and put it around what
-//     they paint inside, but for the bare ones.
+//     with their opacity, their translation and their backdrop filter, and
+//     put it around what they paint inside, but for the bare ones. So a sheet
+//     that slides takes what it has beyond the safe area with it.
 //   - The background of the other edge boxes, a page in flow or one that
 //     scrolls, is painted twice: where it always was, under the clip, and in
 //     the bands before that (paintBands). So the lists of the content are
@@ -134,10 +149,36 @@ func (t *Tree) bandBorders(ls *layout.Style) {
 type edgeBox struct {
 	// ext is the border box its background is painted for.
 	ext gfx.Rect
+	// sides are the sides it goes on beyond, whether the window has a band
+	// there or not.
+	sides uint8
+	// bar: it covers one axis of the safe area, or has rounded corners. Its
+	// decorations and its overflow clip are those of ext (barGeom).
+	bar bool
 	// bare: it is painted without the clip of the safe area, as the stacking
 	// context that paints it is.
 	bare bool
 }
+
+// The sides of a box, in the order of boxGeom.bw: side 1<<i is between the
+// corners i and i+1.
+const (
+	sideTop uint8 = 1 << iota
+	sideRight
+	sideBottom
+	sideLeft
+
+	sidesX, sidesY = sideLeft | sideRight, sideTop | sideBottom
+)
+
+const (
+	// edgeSlack is how far from the edge of the safe area a box still meets
+	// it: layouts round.
+	edgeSlack = 1
+	// minBar is the least thickness of a bar: a separator or the track of a
+	// progress bar along the edge would fill a whole band.
+	minBar = 12
+)
 
 // placeEdge decides, when bx is placed, whether it is an edge box, and
 // reports whether that changed.
@@ -170,17 +211,23 @@ func (p *painter) edgeOf(bx, parent *Box) (e edgeBox, ok bool) {
 	}
 	win := gfx.Rect{X1: t.viewport.W, Y1: t.viewport.H}
 	if parent == nil {
-		return edgeBox{ext: win, bare: true}, true
+		return edgeBox{ext: win, sides: sidesX | sidesY, bare: true}, true
+	}
+	const slack = edgeSlack
+	u, a := bx.u, t.contentArea()
+	spanX := u.X0 <= a.X0+slack && u.X1 >= a.X1-slack
+	spanY := u.Y0 <= a.Y0+slack && u.Y1 >= a.Y1-slack
+	if !spanX && !spanY {
+		return e, false // most boxes
 	}
 	cs := bx.pcs
-	if cs == nil || !cs.Transform.IsIdentity() || cs.WillChange || !cs.Filter.IsEmpty() ||
+	if cs == nil || cs.WillChange || !cs.Filter.IsEmpty() ||
 		cs.MixBlendMode != gfx.SrcOver || !cs.ClipPath.IsNone() || !cs.Mask.IsNone() ||
-		cs.Radius != (style.Corners[style.LP]{}) || cs.Position == style.PositionSticky || bx.flt != nil || layoutActive(bx) {
+		cs.Position == style.PositionSticky || bx.flt != nil || layoutActive(bx) {
 		return e, false
 	}
-	const slack = 1 // of layouts that round
-	u, a := bx.u, t.contentArea()
-	if u.X0 > a.X0+slack || u.Y0 > a.Y0+slack || u.X1 < a.X1-slack || u.Y1 < a.Y1-slack {
+	moved := !cs.Transform.IsIdentity()
+	if moved && !translates(&cs.Transform) {
 		return e, false
 	}
 	outer := parent
@@ -189,6 +236,12 @@ func (p *painter) edgeOf(bx, parent *Box) (e edgeBox, ok bool) {
 	}
 	if outer == nil || outer.edge == nil {
 		return e, false
+	}
+	e.sides = sidesX | sidesY
+	if e.bar = !spanX || !spanY || cs.Radius != (style.Corners[style.LP]{}) || outer.edge.bar; e.bar {
+		if e.sides = barSides(bx, outer, u, a, spanX, spanY); e.sides == 0 {
+			return e, false
+		}
 	}
 	// The stacking context that paints it: the boxes on the way that are not
 	// edge boxes paint nothing around it.
@@ -200,7 +253,8 @@ func (p *painter) edgeOf(bx, parent *Box) (e edgeBox, ok bool) {
 			return e, false
 		}
 	}
-	// How far the scroll containers around it move it, to the left and up.
+	// How far the scroll containers around it move it, to the left and up. A
+	// bar is not moved across its edge (barSides).
 	var x0, x1, y float32
 	for s := bx.space; s != nil; s = s.outer() {
 		if s.own() {
@@ -216,27 +270,117 @@ func (p *painter) edgeOf(bx, parent *Box) (e edgeBox, ok bool) {
 	// A side that leaves the edge of the safe area at some offset stays
 	// where it is: the content goes on beyond it.
 	e.ext = u
-	e.ext.Y0 = min(u.Y0, win.Y0)
 	grow := func(by float32) float32 { // the offset is rounded to a device pixel
 		if by > 0 {
 			return by + slack
 		}
 		return 0
 	}
-	if u.X0+x0 <= a.X0+slack {
+	if e.sides&sideTop != 0 {
+		e.ext.Y0 = min(u.Y0, win.Y0)
+	}
+	if e.sides&sideLeft != 0 && u.X0+x0 <= a.X0+slack {
 		e.ext.X0 = min(u.X0, win.X0-grow(x0))
 	}
-	if u.X1-x1 >= a.X1-slack {
+	if e.sides&sideRight != 0 && u.X1-x1 >= a.X1-slack {
 		e.ext.X1 = max(u.X1, win.X1+grow(x1))
 	}
-	if u.Y1-y >= a.Y1-slack {
+	if e.sides&sideBottom != 0 && u.Y1-y >= a.Y1-slack {
 		e.ext.Y1 = max(u.Y1, win.Y1+grow(y))
 	}
+	if e.bar && e.sides&t.bandSides() == 0 {
+		return e, false // nothing to paint
+	}
 	e.bare = bareBox(sc) && bx.space == nil && stacking(bx)
-	if !e.bare && grouped(bx) {
+	if !e.bare && (moved || grouped(bx)) {
 		return e, false // its effects are around its content too
 	}
 	return e, true
+}
+
+// barSides returns the sides that bx, which covers the safe area a along the
+// axes spanX and spanY, goes on beyond as a bar. u is its border box and
+// outer, an edge box, contains it.
+func barSides(bx, outer *Box, u, a gfx.Rect, spanX, spanY bool) uint8 {
+	// The sides that meet the edge.
+	var at uint8
+	if spanX || spanY && min(u.X1, a.X1)-max(u.X0, a.X0) >= minBar {
+		if u.X0 <= a.X0+edgeSlack {
+			at |= sideLeft
+		}
+		if u.X1 >= a.X1-edgeSlack {
+			at |= sideRight
+		}
+	}
+	if spanY || spanX && min(u.Y1, a.Y1)-max(u.Y0, a.Y0) >= minBar {
+		if u.Y0 <= a.Y0+edgeSlack {
+			at |= sideTop
+		}
+		if u.Y1 >= a.Y1-edgeSlack {
+			at |= sideBottom
+		}
+	}
+	// Those that a box around it moves, clips or has a border along.
+	if !outer.edge.bar {
+		b := &outer.pcs.Border
+		for i, side := range [4]*style.Border{&b.Top, &b.Right, &b.Bottom, &b.Left} {
+			if side.Width > 0 {
+				at &^= 1 << i
+			}
+		}
+	}
+	fixed := bx.pcs.Position == style.PositionFixed
+	for c := outer; c != nil && at != 0; c = containingBlock(c) {
+		if c.edge == nil || c.parent == nil && fixed { // the root does not scroll what is fixed
+			break
+		}
+		if s := c.scr; s != nil {
+			if !spanX && (s.max.X > 0 || c.parent != nil && userAxis(c.pcs.OverflowX)) {
+				at &^= sidesX
+			}
+			if !spanY && (s.max.Y > 0 || c.parent != nil && userAxis(c.pcs.OverflowY)) {
+				at &^= sidesY
+			}
+		}
+		if clipsOverflow(c.pcs) {
+			at &= c.edge.sides
+		}
+		fixed = c.pcs.Position == style.PositionFixed
+	}
+	// The sides it lies along, whose corners are square, and their ends.
+	r := &bx.pcs.Radius
+	corners := [4]style.LP{r.TopLeft, r.TopRight, r.BottomRight, r.BottomLeft}
+	var along uint8
+	for i := range corners {
+		side := uint8(1) << i
+		if at&side != 0 && (side&sidesY != 0 || spanY) && corners[i] == (style.LP{}) && corners[(i+1)%4] == (style.LP{}) {
+			along |= side
+		}
+	}
+	ends := uint8(0)
+	if along&sidesX != 0 {
+		ends |= sidesY
+	}
+	if along&sidesY != 0 {
+		ends |= sidesX
+	}
+	return along | at&ends
+}
+
+// translates reports whether m does nothing but move the box.
+func translates(m *style.Transform) bool {
+	return m.Rotate == 0 && m.ScaleX == 1 && m.ScaleY == 1 && m.SkewX == 0 && m.SkewY == 0
+}
+
+// bandSides returns the sides of the window that something covers.
+func (t *Tree) bandSides() (sides uint8) {
+	in := &t.insets.in
+	for i, v := range [4]float32{in.Top, in.Right, in.Bottom, in.Left} {
+		if v > 0 {
+			sides |= 1 << i
+		}
+	}
+	return sides
 }
 
 // grouped reports whether bx has effects, now or as they change, around what
@@ -289,8 +433,30 @@ func (p *painter) bgGeom(bx *Box) boxGeom {
 	if bx.edge == nil {
 		return p.geom(bx)
 	}
+	if bx.edge.bar {
+		return p.barGeom(bx)
+	}
 	return p.geomOf(bx.pcs, bx.edge.ext)
 }
+
+// barGeom returns the geometry that bar bx is painted with: that of its box
+// grown to the edges of the window, with the radii it has, and without the
+// borders of the sides that go on in a band.
+func (p *painter) barGeom(bx *Box) boxGeom {
+	g := p.geom(bx)
+	g.border.Rect = p.snapRect(bx.edge.ext)
+	grown := bx.edge.sides & p.t.bandSides()
+	for i := range g.bw {
+		if grown&(1<<i) != 0 {
+			g.bw[i] = 0
+		}
+	}
+	g.padding = insetRRect(g.border, g.bw[0], g.bw[1], g.bw[2], g.bw[3])
+	return g
+}
+
+// barBox reports whether bx is a bar.
+func barBox(bx *Box) bool { return bx.edge != nil && bx.edge.bar }
 
 // bareBox reports whether bx is painted without the clip of the safe area,
 // which it puts around its content.
@@ -341,7 +507,8 @@ func (p *painter) paintBands(sc, e *Box) {
 		p.edgeFlow(sc)
 	}
 	edges := slices.DeleteFunc(p.edges[start:], func(b *Box) bool {
-		return b.pcs.BackgroundColor.A == 0 && len(b.pcs.Backgrounds) == 0
+		cs := b.pcs
+		return cs.BackgroundColor.A == 0 && len(cs.Backgrounds) == 0 && (!b.edge.bar || len(cs.BoxShadows) == 0 && cs.Border == (style.ComputedStyle{}).Border)
 	})
 	win, safe := gfx.Rect{X1: p.t.viewport.W, Y1: p.t.viewport.H}, p.snapRect(p.t.SafeArea())
 	for i, band := range [...]gfx.Rect{
@@ -355,15 +522,18 @@ func (p *painter) paintBands(sc, e *Box) {
 		}
 		p.b.PushClipRect(band)
 		for _, b := range edges {
+			clips := p.pushBarClips(b, sc)
 			p.band = uint8(i + 1)
 			st := p.enter(b.space, b, b, sc)
 			p.band = 0
-			if st == enterKept {
-				continue
+			if st != enterKept {
+				p.paintEdge(b)
 			}
-			p.paintEdge(b)
 			if st == enterNew {
 				p.leave()
+			}
+			for range clips {
+				p.b.PopClip()
 			}
 		}
 		p.b.PopClip()
@@ -372,11 +542,32 @@ func (p *painter) paintBands(sc, e *Box) {
 	p.edges = p.edges[:start]
 }
 
-// paintEdge paints the background of edge box b in the list being recorded.
+// pushBarClips pushes the overflow clips of the bars that edge box b, painted
+// by stacking context sc, is in, and returns how many: the rounded corners of
+// a bar cut what is in it in the bands too.
+func (p *painter) pushBarClips(b, sc *Box) (n int) {
+	for c := b; c != sc; {
+		if c = containingBlock(c); c == nil || !barBox(c) {
+			break
+		}
+		p.odep(c)
+		if clipsOverflow(c.pcs) && c.space == p.space && p.pushOverflowClip(c) {
+			n++
+		}
+	}
+	return n
+}
+
+// paintEdge paints the background of edge box b in the list being recorded,
+// and all the decorations of a bar.
 func (p *painter) paintEdge(b *Box) {
 	p.dep(b)
 	if b.pcs.Visibility == style.VisibilityVisible {
 		g := p.bgGeom(b)
+		if b.edge.bar {
+			p.paintDecor(b.pcs, &g, &g, b.ld.Layout().Padding, false, nil)
+			return
+		}
 		p.paintBackground(b.pcs, &g, b.ld.Layout().Padding, false, nil)
 	}
 }

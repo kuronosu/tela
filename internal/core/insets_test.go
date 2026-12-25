@@ -126,6 +126,9 @@ func TestInsetsContentUnchanged(t *testing.T) {
 					return
 				}
 				for i := range got.Pix { // a shadow elsewhere rounds otherwise
+					if x := i / 4 % want.Rect.Dx(); name == "page" && min(x, want.Rect.Dx()-1-x) < 12 {
+						continue // the shadow of the header goes on beyond the sides
+					}
 					if d := int(got.Pix[i]) - int(want.Pix[i]); d < -1 || d > 1 {
 						t.Fatalf("byte %d: %d, want %d", i, got.Pix[i], want.Pix[i])
 					}
@@ -150,8 +153,8 @@ func TestInsetsBands(t *testing.T) {
 		{"a page", div(Class("h-full bg-black")), black, black},
 		{"a tall page", div(Class("h-[900px] bg-black")), black, black},
 		{"a card", div(Class("h-full p-4"), div(Class("h-full bg-black"))), white, white},
-		{"a header", div(Class("h-full bg-white"), div(Class("h-10 bg-black"))), white, white},
-		{"a header under", div(Class("h-full bg-white"), div(Class("-mt-10 h-20 bg-black"))), white, white},
+		{"a header", div(Class("h-full bg-white"), div(Class("h-10 bg-black"))), black, white},
+		{"a header under", div(Class("h-full bg-white"), div(Class("-mt-10 h-20 bg-black"))), black, white},
 		{"content below", div(Class("h-full bg-white"), div(Class("h-full")), div(Class("h-20 bg-black"))), white, white},
 		{"a page inside", div(Class("h-full bg-black"), div(Class("size-full bg-[#ff0000]"))), red, red},
 		{"a page that scrolls", div(Class("h-full overflow-y-auto"), div(Class("h-[900px] bg-black"))), black, black},
@@ -169,7 +172,8 @@ func TestInsetsBands(t *testing.T) {
 		{"a scrim in a page that clips", div(Class("relative h-full overflow-hidden bg-white"), div(Class("absolute inset-0 bg-black opacity-50"))), gray, gray},
 		{"a hidden page", div(Class("h-full bg-black invisible")), white, white},
 		{"a rounded page", div(Class("h-full bg-black rounded-xl")), white, white},
-		{"a moved page", div(Class("h-full bg-black translate-x-1")), white, white},
+		{"a moved page", div(Class("h-full bg-black -translate-x-1")), black, black},
+		{"a scaled page", div(Class("h-full bg-black scale-[1.01]")), white, white},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			_, img := insetTree(t, c.root, w, h, 1, phone, 0, Config{})
@@ -182,6 +186,109 @@ func TestInsetsBands(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestInsetsBars: which sides a bar goes on beyond, in a window with
+// something over its four sides: the safe area is 20,40 to 180,270.
+func TestInsetsBars(t *testing.T) {
+	in := platform.Insets{Top: 40, Right: 20, Bottom: 30, Left: 20}
+	// The marks are where the bars of the cases are: w is white, the page, b
+	// black, the bar, and r red.
+	const (
+		bottom = "fixed inset-x-0 bottom-0 h-10 bg-black "
+		rail   = "h-full w-10 bg-black "
+	)
+	page := func(kids ...Child) Node {
+		return div(append([]Child{Class("h-full bg-white")}, kids...)...)
+	}
+	fill := func() Node { return div(Class("h-[190px]")) }
+	corner := func(x, y int) image.Point { return image.Pt(x, y) }
+	below, belowLeft, beside, above := corner(100, 290), corner(2, 298), corner(5, 250), corner(5, 200)
+	top, topLeft, left := corner(100, 5), corner(2, 2), corner(5, 150)
+	tabs := map[image.Point]string{below: "b", belowLeft: "b", beside: "b", above: "w", top: "w"}
+	none := map[image.Point]string{below: "w", belowLeft: "w", beside: "w", above: "w", top: "w", left: "w"}
+	with := func(m map[image.Point]string, more map[image.Point]string) map[image.Point]string {
+		out := map[image.Point]string{}
+		for _, m := range []map[image.Point]string{m, more} {
+			for at, c := range m {
+				out[at] = c
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		name string
+		root Node
+		want map[image.Point]string
+	}{
+		{"fixed", page(div(Class(bottom))), tabs},
+		{"in flow", page(fill(), div(Class("h-10 bg-black"))), tabs},
+		{"in a column", page(div(Class("flex h-full flex-col"), div(Class("grow")), div(Class("h-10 bg-black")))), tabs},
+		{"a header", page(div(Class("h-10 bg-black"))), map[image.Point]string{top: "b", topLeft: "b", corner(5, 60): "b", corner(5, 90): "w", below: "w"}},
+		{"round above", page(div(Class(bottom + "rounded-t-xl"))), with(tabs, map[image.Point]string{corner(0, 230): "w", corner(20, 230): "b", corner(179, 230): "b"})},
+		{"round below", page(div(Class(bottom + "rounded-b-xl"))), none},
+		{"round at one end", page(div(Class(bottom + "rounded-l-xl"))), none},
+		{"a pill", page(div(Class(bottom + "rounded-full"))), none},
+		{"a line", page(div(Class("fixed inset-x-0 bottom-0 h-1.5 bg-black"))), none},
+		{"narrow", page(div(Class("fixed left-0 bottom-0 h-10 w-20 bg-black"))), none},
+		{"higher", page(div(Class("fixed inset-x-0 bottom-2 h-10 bg-black"))), none},
+		{"sticky", page(div(Class("sticky top-0 h-10 bg-black"))), none},
+		{"a rail", page(div(Class(rail))), map[image.Point]string{left: "b", topLeft: "b", belowLeft: "b", corner(50, 5): "b", corner(50, 295): "b", corner(65, 5): "w", below: "w"}},
+		{"a round rail", page(div(Class(rail + "rounded-r-xl"))), map[image.Point]string{left: "b", topLeft: "b", belowLeft: "b", corner(59, 0): "w", corner(59, 40): "b", corner(59, 299): "w"}},
+		{"a column between", page(div(Class("absolute inset-y-0 left-1/3 w-20 bg-black"))), map[image.Point]string{top: "b", below: "b", left: "w", corner(175, 5): "w"}},
+		{"a separator", page(div(Class("absolute inset-y-0 left-0 w-px bg-black"))), map[image.Point]string{left: "w", corner(20, 5): "b", topLeft: "w"}},
+		{"at the end of a list", div(Class("h-full overflow-y-auto bg-white"), div(Class("h-96")), div(Class("h-10 bg-black"))), none},
+		{"at the end of a short list", div(Class("h-full overflow-y-auto bg-white"), fill(), div(Class("h-10 bg-black"))), none},
+		{"at the top of a page that scrolls", div(Class("min-h-full bg-white"), div(Class("h-10 bg-black")), div(Class("h-96"))), none},
+		{"over a list", div(Class("h-full overflow-y-auto bg-white"), div(Class("h-96")), div(Class(bottom))), tabs},
+		{"beside a list", page(div(Class("flex h-full flex-col"), div(Class("grow overflow-y-auto"), div(Class("h-96"))), div(Class("h-10 shrink-0 bg-black")))), tabs},
+		{"in a page that clips", div(Class("h-full overflow-hidden bg-white"), fill(), div(Class("h-10 bg-black"))), tabs},
+		{"in a page that clips, on its own", div(Class("relative h-full overflow-hidden bg-white"), div(Class("absolute inset-x-0 bottom-0 z-10 h-10 bg-black"))), tabs},
+		{"in a round page", page(div(Class("h-full overflow-hidden rounded-xl"), fill(), div(Class("h-10 bg-black")))), none},
+		{"in a page with a border", div(Class("h-full border border-white bg-white"), div(Class("absolute inset-x-0 bottom-0 h-10 bg-black"))), tabs},
+		{"in the border of a page", div(Class("relative h-full border border-white bg-white"), div(Class("absolute inset-x-0 bottom-0 h-10 bg-black"))), none},
+		{"in a page that fades", page(div(Class("relative w-20 opacity-50"), div(Class(bottom)))), none},
+		{"its child", page(div(Class("fixed inset-x-0 bottom-0"), div(Class("h-10 bg-black")))), tabs},
+		{"cut by its corners", page(div(Class("fixed inset-x-0 bottom-0 overflow-hidden rounded-t-xl"), div(Class("h-10 bg-black")))), with(tabs, map[image.Point]string{corner(0, 230): "w", corner(20, 230): "b"})},
+		{"cut by its corners, on its own", page(div(Class("fixed inset-x-0 bottom-0 overflow-hidden rounded-t-xl"), div(Class("relative z-10 h-10 bg-black")))), with(tabs, map[image.Point]string{corner(0, 230): "w", corner(20, 230): "b"})},
+		{"borders", page(div(Class(bottom + "border-4 border-[#ff0000]"))), with(tabs, map[image.Point]string{corner(5, 231): "r", corner(100, 231): "r", corner(195, 231): "r", corner(100, 268): "b", corner(21, 250): "b", corner(100, 299): "b"})},
+		{"a border without a background", page(div(Class("fixed inset-x-0 bottom-0 h-10 border-t-4 border-[#ff0000]"))), map[image.Point]string{corner(5, 231): "r", below: "w"}},
+		{"moved", page(div(Class(bottom + "translate-y-2"))), with(tabs, map[image.Point]string{corner(5, 235): "w", corner(5, 239): "b"})},
+		{"scaled", page(div(Class(bottom + "scale-105"))), none},
+		{"over glass", page(div(Class(bottom + "backdrop-blur-md"))), tabs},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			_, img := insetTree(t, c.root, 200, 300, 1, in, 0, Config{})
+			for at, want := range c.want {
+				if got, want := img.RGBAAt(at.X, at.Y), map[string]color.RGBA{"w": {255, 255, 255, 255}, "b": {A: 255}, "r": {R: 255, A: 255}}[want]; got != want {
+					t.Errorf("%v: %v, want %v", at, got, want)
+				}
+			}
+		})
+	}
+}
+
+// TestInsetsBarSlides: a sheet at the bottom that slides in has what it has
+// below the safe area all the way, so nothing appears at the end.
+func TestInsetsBarSlides(t *testing.T) {
+	var y *Value[float32]
+	tr, _ := insetTree(t, Component(func() Node {
+		y = UseValue[float32](40)
+		return div(Class("h-full bg-white"), div(Class("fixed inset-x-0 bottom-0 h-20 rounded-t-xl bg-black"),
+			Style(style.TranslateFn(func() (float32, float32) { return 0, y.Get() }))))
+	}), 200, 300, 1, phone, 0, Config{})
+	for _, at := range []float32{40, 12, 1, 0.25, 0} {
+		y.Set(at)
+		img := tr.Rasterize(tr.Settle(), 1)
+		top := int(266 - 80 + at + 0.75)
+		for y := range 300 {
+			c := img.RGBAAt(100, y)
+			if y < top-1 && c.R != 255 || y > top && c.R != 0 {
+				t.Errorf("moved by %g: %d has %v", at, y, c)
+				break
+			}
+		}
 	}
 }
 
@@ -220,10 +327,12 @@ func TestInsetsGradient(t *testing.T) {
 	}
 }
 
-// TestInsetsClip: nothing but backgrounds is painted in the bands, nor hit.
+// TestInsetsClip: nothing but the backgrounds of edge boxes is painted in the
+// bands, nor is anything hit there.
 func TestInsetsClip(t *testing.T) {
 	x := newKeys(t, div(Key("page"), Class("relative h-full bg-white"),
-		div(Key("out"), Class("absolute -top-10 -bottom-10 left-0 w-20 bg-black"))), 200, 300)
+		div(Key("out"), Class("absolute -top-10 left-0 h-40 w-20 bg-black")),
+		div(Class("absolute -bottom-10 left-0 h-20 w-20 bg-black"))), 200, 300)
 	x.w.SetInsets(phone, 0)
 	x.frame()
 	img := x.w.Frame()
@@ -331,6 +440,45 @@ func insetScene(st *sceneState) Node {
 	return Component(comp)
 }
 
+// barScene has a header, tabs that change, come and go and slide, a rail, and
+// a list between them that scrolls.
+func barScene(st *sceneState) Node {
+	comp := func() Node {
+		st.refs[0] = UseElementRef()
+		st.values[0], st.values[1] = UseValue[float32](0), UseValue[float32](1)
+		v, set := UseState(0)
+		w, setW := UseState(0)
+		st.setters[0], st.setters[1] = set, setW
+		x, o := st.values[0], st.values[1]
+		rows := []Child{AttachRef(st.refs[0]), Class("min-h-0 grow overflow-y-auto")}
+		for i := range 20 {
+			rows = append(rows, div(Key(i), Class("h-10 border-b bg-white/20 px-2 hover:bg-white/60"), Textf("Row %d", i)))
+		}
+		header := []string{"bg-sky-200", "bg-linear-to-r from-sky-300 to-rose-300", "bg-white/60 backdrop-blur-sm", "z-10 bg-sky-500"}[v%4]
+		var tabs Child = Fragment()
+		const at = "fixed inset-x-0 bottom-0 flex h-14 border-t shadow-lg transition-all duration-100 "
+		switch w % 7 {
+		case 1:
+			tabs = div(Class(at + "rounded-t-2xl bg-rose-300"))
+		case 2:
+			tabs = div(Class(at+"rounded-t-2xl bg-white/50 backdrop-blur-md"), Style(style.TranslateFn(func() (float32, float32) { return 0, max(x.Get(), 0) })), Text("Tabs"))
+		case 3:
+			tabs = div(Class(at+"bg-emerald-300"), Style(style.OpacityFn(func() float32 { return o.Get() })))
+		case 4:
+			tabs = div(Class(at+"overflow-hidden rounded-t-2xl"), div(Class("grow bg-violet-300")), div(Class("absolute inset-x-0 bottom-0 h-6 bg-violet-500")))
+		case 5:
+			tabs = div(Class(at + "bottom-2 rounded-2xl bg-rose-300"))
+		case 6:
+			tabs = div(Class(at + "h-2 bg-rose-300"))
+		}
+		return div(Class("flex h-full bg-linear-to-br from-amber-100 to-lime-200"),
+			div(Class("w-14 shrink-0 border-r bg-slate-200 transition-colors hover:bg-slate-400")),
+			div(Class("flex grow flex-col"), div(rows...)),
+			div(Class("absolute inset-x-0 top-0 h-12 border-b transition-colors duration-100 "+header)), tabs)
+	}
+	return Component(comp)
+}
+
 // TestInsetsDamage: with insets that come, change and go, what a window
 // shows is what a tree painted from scratch does.
 func TestInsetsDamage(t *testing.T) {
@@ -360,6 +508,8 @@ func TestInsetsDamage(t *testing.T) {
 	}
 	run("insets", insetScene, Config{InstantScroll: true})
 	run("insets_edge", insetScene, Config{EdgeToEdge: true})
+	run("bars", barScene, Config{InstantScroll: true})
+	run("bars_smooth", barScene, Config{})
 	run("rows", func(st *sceneState) Node { return rowScene(st, 120, "grow overflow-y-auto bg-white") }, Config{})
 	run("page", pageScene, Config{InstantScroll: true})
 	run("plainpage", plainPageScene, Config{InstantScroll: true})

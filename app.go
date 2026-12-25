@@ -222,10 +222,11 @@ type App struct {
 	// and the cutouts of its screen, as viewport-fit=cover does in a
 	// browser. By default the content stays in the safe area between
 	// them, h-full, h-screen, fixed elements and the breakpoints are the
-	// safe area's, and only the backgrounds (colors, gradients, images)
-	// of the root and of the elements that cover it, such as a page and
-	// the scrim of a dialog, reach the edges of the screen. An app that
-	// draws there itself, as a header under the status bar, sets it and
+	// safe area's, and only backgrounds (colors, gradients, images) reach
+	// the edges of the screen: those of the root, of the elements that
+	// cover the safe area, such as a page and the scrim of a dialog, and
+	// of the bars along an edge of it, such as a header and tabs at the
+	// bottom. An app that puts contents there, as a photo, sets it and
 	// keeps its texts and buttons out of the bars with the classes
 	// pt-safe, pb-safe, px-safe and the others (p-*, m-*, top-*,
 	// inset-*), which are 0 without it and where nothing is over the

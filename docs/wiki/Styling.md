@@ -472,11 +472,16 @@ func Gallery() tela.Node {
 On a phone (experimental) the window is the whole screen, under the status bar,
 the cutouts, the home indicator and the keyboard. An app needs to do nothing:
 its content is laid out in the safe area between them, and `h-full`, `h-screen`,
-`fixed` and the breakpoints are the safe area's. Only the backgrounds (colors,
-gradients, images) of the root and of the elements that cover the safe area,
-such as a page or a dialog's scrim, are painted up to the edges of the screen.
+`fixed` and the breakpoints are the safe area's. Only backgrounds (colors,
+gradients, images) are painted up to the edges of the screen: those of the root,
+of the elements that cover the safe area, such as a page or a dialog's scrim, and
+of the bars along an edge of it, such as a header, tabs with
+`fixed inset-x-0 bottom-0` or a sidebar. A bar covers the whole width (or height) of
+the safe area, has square corners on that side (`rounded-t-2xl` is fine at the
+bottom), and is not inside what scrolls it: put it beside the list, not in it. A
+`sticky` header stays in the safe area.
 
-An app that puts something of its own under the bars, such as a colored header,
+An app that puts contents of its own under the bars, such as a photo or a map,
 sets `tela.App{EdgeToEdge: true}`, the `viewport-fit=cover` of a browser. Its
 content then takes the whole screen but the keyboard, and these classes (the names
 of the tailwindcss-safe-area plugin) keep texts and buttons out of the bars:

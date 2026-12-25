@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -58,6 +59,26 @@ func TestPhoneGolden(t *testing.T) {
 	a := mount(t, 412, 842)
 	a.ExpectAccessible()
 	a.Golden("overview_phone_x1")
+}
+
+// TestPhoneBar: the bar at the bottom goes on below the safe area of a phone,
+// to the edge of the screen. It is not quite opaque, and the shadow of the
+// main pane under it ends with the safe area: a level of difference.
+func TestPhoneBar(t *testing.T) {
+	t.Parallel()
+	const h, bottom, x = 874, 34, 6
+	for _, sc := range schemes {
+		a := mount(t, 402, h, append(scheme(sc), telatest.WithInsets(telatest.Insets{Top: 62, Bottom: bottom}))...)
+		img := a.Screenshot()
+		in, out, end := img.RGBAAt(x, h-bottom-1), img.RGBAAt(x, h-bottom), img.RGBAAt(x, h-1)
+		near := func(a, b color.RGBA) bool {
+			d := func(a, b uint8) bool { return max(a, b)-min(a, b) <= 1 }
+			return d(a.R, b.R) && d(a.G, b.G) && d(a.B, b.B)
+		}
+		if !near(in, out) || !near(out, end) {
+			t.Errorf("%s: %v above the edge of the safe area, %v below it, %v at the edge of the screen", sc, in, out, end)
+		}
+	}
 }
 
 // TestNoDevMessages opens the page at several window sizes, up to 4K, and

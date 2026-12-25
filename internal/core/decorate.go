@@ -41,6 +41,9 @@ func (p *painter) paintSelf(bx *Box) {
 	bg := g
 	if bx.edge != nil {
 		bg = p.bgGeom(bx) // insets.go
+		if bx.edge.bar {
+			g = bg
+		}
 	}
 	p.paintDecor(cs, &g, &bg, bx.ld.Layout().Padding, bx == p.t.rootBox, mask)
 }
