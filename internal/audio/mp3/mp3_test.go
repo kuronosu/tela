@@ -585,6 +585,30 @@ func TestDamaged(t *testing.T) {
 		t.Errorf("Length of half a file is %d, with %d frames", n, len(got)/2)
 	}
 	equal(t, "half", got, want[:len(got)])
+
+	// The tag of one with frames missing in the middle is believed up to there.
+	b = bytes.Clone(whole)
+	at = frameOffsets(t, whole)
+	clear(b[at[10]:at[14]])
+	d = open(t, bytes.NewReader(b))
+	if n := d.Length(); n != int64(len(want)/2) {
+		t.Errorf("Length before the damage is %d, want %d", n, len(want)/2)
+	}
+	for _, seek := range []bool{false, true} {
+		if d = open(t, bytes.NewReader(b)); seek {
+			if err := d.SeekFrame(20 * 1152); err != nil {
+				t.Fatal(err)
+			}
+			n = d.Length()
+			if err := d.SeekFrame(0); err != nil {
+				t.Fatal(err)
+			}
+		}
+		got = readAll(t, d, 4096)
+		if seek && n != int64(len(got)/2) || d.Length() != int64(len(got)/2) || len(got) >= len(want) {
+			t.Errorf("Length after the damage is %d, with %d frames", d.Length(), len(got)/2)
+		}
+	}
 }
 
 // TestInfoTags replaces the tag of LAME with others.
@@ -823,6 +847,10 @@ func FuzzDecoder(f *testing.F) {
 		f.Add(x.data(f)[:2500], uint32(3000))
 	}
 	f.Add(fixtureData(f, "vbr-44100-stereo"), uint32(40000))
+	crc := fixtureData(f, "cbr-44100-crc")
+	at := frameOffsets(f, crc)
+	clear(crc[at[10]:at[14]])
+	f.Add(crc, uint32(20000))
 	f.Fuzz(func(t *testing.T, data []byte, at uint32) {
 		d, err := NewDecoder(bytes.NewReader(data))
 		if err != nil {

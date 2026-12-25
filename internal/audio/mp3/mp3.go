@@ -297,6 +297,8 @@ func (d *Decoder) nextFrame() ([]byte, error) {
 			}
 			continue
 		}
+		// The tag counts the frames that this data was.
+		d.trusted = false
 		if err := d.resync(); err != nil {
 			return nil, err
 		}
@@ -401,7 +403,8 @@ func (d *Decoder) heardBefore(raw int64) int64 {
 
 // Length implements [pcm.Decoder]. It is what LAME's tag says if it counts
 // the bytes of the source right. Otherwise the first call reads the headers of
-// all frames, or it is -1 if the source cannot seek.
+// all frames, or it is -1 if the source cannot seek. Damage found on the way,
+// where frames are missing, changes what the tag says.
 func (d *Decoder) Length() int64 {
 	if !d.index.done && (d.trusted || d.s.seeker == nil) {
 		if d.info.frames == 0 {

@@ -64,8 +64,10 @@ type track struct {
 	// Of fill only.
 	dec *Decoder
 	at  int64 // the decoder's frame
-	// said are its tags, one value while they are the same.
+	// said are its tags, one value while they are the same, and told is its
+	// length.
 	said *Tags
+	told int64
 	buf  []float32
 
 	mu sync.Mutex
@@ -464,7 +466,8 @@ func (t *track) load() {
 	t.decodeErr = nil
 	tags := d.Tags()
 	t.said = &tags
-	t.format, t.length, t.tags = f, d.d.Length(), t.said
+	t.told = d.d.Length()
+	t.format, t.length, t.tags = f, t.told, t.said
 	if n, ok := d.d.(interface{ Nowhere() bool }); ok {
 		t.nowhere = n.Nowhere()
 	}
@@ -512,6 +515,13 @@ func (t *track) seekSource(to int64) bool {
 func (t *track) decode(r *ring, n int) {
 	at := t.at
 	got, err := t.dec.read(t.buf[:n*t.format.Channels])
+	if n := t.dec.d.Length(); n != t.told { // a damaged file is not as long as it said
+		t.told = n
+		t.mu.Lock()
+		t.length = n
+		t.mu.Unlock()
+		t.p.publish(t)
+	}
 	if err == io.EOF && t.around(r) {
 		return
 	}

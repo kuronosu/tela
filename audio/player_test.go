@@ -858,3 +858,25 @@ func TestTagsOfAChain(t *testing.T) {
 		expect("in the second", "Two")
 	}
 }
+
+// The duration is what is left of a file once its damage is reached.
+func TestDurationOfADamagedFile(t *testing.T) {
+	data, err := os.ReadFile("../internal/audio/mp3/testdata/cbr-44100-crc.mp3") // 0.7 s
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(data[len(data)/2:])
+	s := play(t, audio.Bytes(data), nil)
+	s.settle()
+	if d := s.Duration.Get(); d != 0.7 {
+		t.Errorf("Duration %v as the file opens, want 0.7", d)
+	}
+	s.Play()
+	s.app.Advance(100 * time.Millisecond)
+	s.settle()
+	if d := s.Duration.Get(); d < 0.3 || d > 0.4 {
+		t.Errorf("Duration %v of a file with half its data", d)
+	}
+	s.app.Advance(500 * time.Millisecond)
+	s.expect(t, "at the end", s.Duration.Get(), true, true, false)
+}
