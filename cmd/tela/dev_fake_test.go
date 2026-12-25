@@ -39,7 +39,7 @@ import (
 // "noframe" (never
 // presents); "crash" (exits with status 3 before connecting its window);
 // "panic" (reports a panic and exits with status 2 at startup); "nosave"
-// (no state.save handler); "late" (the state report comes 150 ms after
+// (no state.save handler); "noquit" (stays when it is asked to quit); "late" (the state report comes 150 ms after
 // start), "noreport" (none) and "lines" (the report has fakeReportLines,
 // for -v); "stdio" checks that its standard output
 // and error are pipes and writes fakeLines numbered lines to each;
@@ -245,7 +245,9 @@ func fakeChild(mode string) int {
 		})
 	}
 	b.Handle(devloop.KindQuit, func([]byte) ([]byte, error) {
-		b.Quit()
+		if mode != "noquit" {
+			b.Quit()
+		}
 		return nil, nil
 	})
 	w, err := b.NewWindow(platform.WindowOptions{Title: "fake " + strconv.Itoa(gen), Size: platform.Size{W: 100, H: 80}})
