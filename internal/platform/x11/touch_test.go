@@ -93,6 +93,12 @@ func TestTouch(t *testing.T) {
 		deviceChanged(aTouchscreen, buttonClass(), valuatorClass(0, 0), valuatorClass(1, 0)),
 		touch(xiTouchBegin, 1, 10, 20), touch(xiTouchEnd, 1, 10, 20))
 
+	// One that is plugged in, or enabled again: its enter comes before its touch.
+	g.b.xi.query = func(id uint16) ([]*xiDevice, error) { return []*xiDevice{{id: id, touchscreen: true}}, nil }
+	g.expect("the first tap of a new touch screen", "pointer down 10,20 btn=1 held=1 mods=0 touch 1; pointer up 10,20 btn=1 held=0 mods=0 touch 1", "",
+		hierarchyChanged(aTouchscreen), enterFrom(aTouchscreen, 10, 20, xproto.NotifyModeNormal),
+		touch(xiTouchBegin, 1, 10, 20), touch(xiTouchEnd, 1, 10, 20))
+
 	// Two fingers that move together, one move for each.
 	g.expect("two fingers", "pointer down 10,20 btn=1 held=1 mods=0 touch 1; pointer down 60,20 btn=1 held=1 mods=0 touch 2; "+
 		"pointer move 12,20 btn=0 held=1 mods=0 touch 1; pointer move 58,20 btn=0 held=1 mods=0 touch 2", "",

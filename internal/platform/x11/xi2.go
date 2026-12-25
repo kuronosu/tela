@@ -566,11 +566,8 @@ func (b *Backend) xiEvent(raw []byte) {
 			b.xi.resetScroll()
 			// One that the server makes at the end of a grab has the master
 			// pointer as its source.
-			source := le.Uint16(raw[16:])
-			if d := b.xi.devices[source]; d != nil && d.touchscreen {
-				b.touch.cursor = true
-			} else if source != p.device {
-				b.touch.cursor = false
+			if source := le.Uint16(raw[16:]); source != p.device {
+				b.touch.cursor = b.xi.device(source).touchscreen
 			}
 			if !b.touch.cursor {
 				b.ptrEnter(p, mode, detail)
