@@ -155,6 +155,9 @@
 //     replaced build showed is the LaunchEvent (LaunchNotification) of its
 //     link for the active child, as if that build's process were an app's
 //     that ended.
+//   - Platform contract v27 (protocol 28, ADR-404; optional.go): the lock of
+//     the pointer is the active child's, and the host ends it when another
+//     takes the window or the child goes.
 //   - Run returns an error when the connection is lost.
 //
 // The child's loop is internal/loop's (queue, coalesced wake, quit,

@@ -24,6 +24,7 @@ import (
 //     tells the changes to every child that asked, starting builds too. The
 //     child answers later questions by itself.
 //   - Share is a dialog like the others.
+//   - The lock of the pointer is the active child's, and ends with its turn.
 //   - Location: messages that nobody waits for, since FollowLocation may run on
 //     the UI thread and the answers come from any. A child's requests end with
 //     it.
@@ -38,12 +39,13 @@ const (
 // --- child side ---
 
 var (
-	_ platform.AwakeDesktop   = childDesktop{}
-	_ platform.NetworkDesktop = childDesktop{}
-	_ platform.BadgeDesktop   = childDesktop{}
-	_ platform.ShareDesktop   = childDesktop{}
-	_ platform.Locator        = childDesktop{}
-	_ platform.UnsavedWindow  = (*Window)(nil)
+	_ platform.AwakeDesktop      = childDesktop{}
+	_ platform.NetworkDesktop    = childDesktop{}
+	_ platform.BadgeDesktop      = childDesktop{}
+	_ platform.ShareDesktop      = childDesktop{}
+	_ platform.Locator           = childDesktop{}
+	_ platform.UnsavedWindow     = (*Window)(nil)
+	_ platform.PointerLockWindow = (*Window)(nil)
 )
 
 // childNetwork is what the child knows of the host's network. UI thread.
@@ -139,6 +141,12 @@ func (d childDesktop) Share(s platform.Share, done func(shared bool, err error))
 func (w *Window) SetUnsaved(unsaved bool) {
 	w.ctl(ctlUnsaved, func(e *enc) { e.boolean(unsaved) })
 }
+
+// LockPointer asks the host.
+func (w *Window) LockPointer() { w.ctl(ctlPointerLock, func(e *enc) { e.boolean(true) }) }
+
+// UnlockPointer tells the host.
+func (w *Window) UnlockPointer() { w.ctl(ctlPointerLock, func(e *enc) { e.boolean(false) }) }
 
 // FollowLocation asks the host. The answers run on the reader goroutine.
 func (d childDesktop) FollowLocation(precise bool, f func(platform.Location, error)) (stop func()) {
@@ -509,6 +517,27 @@ func (h *Host) applyUnsaved(rw *realWin, unsaved bool) {
 	rw.unsaved = unsaved
 	if w, ok := rw.w.(platform.UnsavedWindow); ok {
 		w.SetUnsaved(unsaved)
+	}
+}
+
+// lockPointer locks the pointer of the real window for its active child, or
+// frees it. A backend that cannot refuses.
+func (h *Host) lockPointer(rw *realWin, lock bool) {
+	if rw.closed || rw.locked == lock {
+		return
+	}
+	w, ok := rw.w.(platform.PointerLockWindow)
+	switch {
+	case !ok:
+		if rw.active != nil {
+			h.deliver(rw.active, platform.PointerLockEvent{Time: h.b.Now()})
+		}
+	case lock:
+		rw.locked = true
+		w.LockPointer()
+	default:
+		rw.locked = false
+		w.UnlockPointer()
 	}
 }
 

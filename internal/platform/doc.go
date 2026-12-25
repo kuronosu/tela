@@ -861,6 +861,10 @@
 // Contract v26 (ADR-403) adds [SystemSettings].AccessKeyCues, whether access keys
 // are always underlined. Remote protocol 27 carries it.
 //
+// Contract v27 (ADR-404) adds the lock of the mouse: [PointerLockWindow], its
+// answer [PointerLockEvent], and [PointerEvent].Motion. Remote protocol 28
+// carries them.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set

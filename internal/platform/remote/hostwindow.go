@@ -25,6 +25,7 @@ type realWin struct {
 	refresh time.Duration        // of the latest delivered FrameEvent
 	token   string               // the latest RestoreToken sent to children
 	unsaved bool                 // SetUnsaved (optional.go)
+	locked  bool                 // the active child's lock of the pointer, or its asking (optional.go)
 	// wasActive: an active child had it (it shows that child's last frame
 	// and is kept for the error overlay when no child uses it).
 	wasActive bool

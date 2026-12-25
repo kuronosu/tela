@@ -79,7 +79,9 @@ import (
 //   - 26: platform contract v25 (ADR-400): Notification.Open,
 //     NotificationAction.Open and the launch source LaunchNotification.
 //   - 27: platform contract v26 (ADR-403): SystemSettings.AccessKeyCues.
-const ProtocolVersion = 27
+//   - 28: platform contract v27 (ADR-404): the lock of the pointer,
+//     PointerLockEvent and PointerEvent.Motion.
+const ProtocolVersion = 28
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -160,6 +162,7 @@ const (
 	ctlBackdrop            // u8
 	ctlActivateToken       // token (version 5, ADR-214)
 	ctlUnsaved             // bool (version 23, ADR-375)
+	ctlPointerLock         // bool (version 28, ADR-404)
 )
 
 // Limits of decoded lists: a corrupt count fails the message instead of
@@ -420,6 +423,8 @@ const (
 	evCaptionClick
 	// Version 22 (ADR-340).
 	evMediaSession
+	// Version 28 (ADR-404).
+	evPointerLock
 )
 
 // event encodes ev. It panics on an event type it does not know, which
@@ -453,6 +458,11 @@ func (e *enc) event(ev platform.Event) {
 		e.u8(uint8(ev.Button))
 		e.u8(uint8(ev.Buttons))
 		e.u8(uint8(ev.Mods))
+		e.dur(ev.Time)
+		e.point(ev.Motion) // version 28
+	case platform.PointerLockEvent:
+		e.u8(evPointerLock)
+		e.boolean(ev.Locked)
 		e.dur(ev.Time)
 	case platform.ScrollEvent:
 		e.u8(evScroll)
@@ -600,7 +610,10 @@ func (d *dec) event() platform.Event {
 			Buttons: platform.Buttons(d.u8()),
 			Mods:    platform.Modifiers(d.u8()),
 			Time:    d.dur(),
+			Motion:  d.point(),
 		}
+	case evPointerLock:
+		return platform.PointerLockEvent{Locked: d.boolean(), Time: d.dur()}
 	case evScroll:
 		return platform.ScrollEvent{
 			Kind:  platform.PointerKind(d.u8()),

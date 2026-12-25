@@ -467,6 +467,7 @@ func (h *Host) detachKeeping(c *Child, keep map[*realWin]*childWin) {
 			continue
 		}
 		if rw.active == cw {
+			h.lockPointer(rw, false)
 			rw.active = nil
 			if _, taken := keep[rw]; !taken {
 				h.setTextInput(rw, nil)
@@ -636,6 +637,12 @@ func (h *Host) windowEvent(rw *realWin, e platform.Event) {
 		if changed {
 			h.windowsChanged()
 		}
+	case platform.PointerLockEvent:
+		if ev.Locked && !rw.locked {
+			return // the child that asked is gone, or gave up
+		}
+		rw.locked = ev.Locked
+		h.forward(rw, e)
 	case platform.AccessibilityEvent, platform.AccessActionEvent:
 		h.accessEvent(rw, e) // access.go
 	case platform.DragEvent, platform.DragDoneEvent, platform.MenuEvent:
@@ -1129,6 +1136,7 @@ func (h *Host) activate(rw *realWin, cw *childWin) { h.activateAfter(rw, cw, nil
 // activateAfter is activate for cw taking rw over from prev, the child
 // window that was active on it (nil for none).
 func (h *Host) activateAfter(rw *realWin, cw *childWin, prev *childWin) {
+	h.lockPointer(rw, false) // the lock was another child's
 	rw.active = cw
 	rw.src = cw
 	rw.wasActive = true

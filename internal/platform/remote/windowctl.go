@@ -243,7 +243,7 @@ func (c *Child) windowCtl(d *dec) error {
 	case ctlMinimize, ctlActivate:
 	case ctlActivateToken:
 		token = d.str()
-	case ctlMaximized, ctlFullscreen, ctlVisible, ctlOnTop, ctlUnsaved:
+	case ctlMaximized, ctlFullscreen, ctlVisible, ctlOnTop, ctlUnsaved, ctlPointerLock:
 		flag = d.boolean()
 	case ctlMinSize, ctlMaxSize:
 		size = d.size()
@@ -317,6 +317,13 @@ func (c *Child) windowCtl(d *dec) error {
 			cw.unsaved = flag
 			if active {
 				h.applyUnsaved(rw, flag)
+			}
+		case ctlPointerLock:
+			switch {
+			case active:
+				h.lockPointer(rw, flag) // optional.go
+			case flag:
+				h.deliver(cw, platform.PointerLockEvent{Time: h.b.Now()})
 			}
 		case ctlMinSize:
 			cw.min = size

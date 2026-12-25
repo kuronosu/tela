@@ -256,12 +256,15 @@ func (l *Loop[W]) Enqueue(w W, e platform.Event) {
 
 // QueuePointer queues e for w like Enqueue, coalescing consecutive motion:
 // a PointerMove that directly follows a queued PointerMove of the same
-// window with the same buttons and modifiers replaces it in place.
+// window with the same buttons and modifiers replaces it in place, with the
+// Motion of both.
 func (l *Loop[W]) QueuePointer(w W, e platform.PointerEvent) {
 	if n := len(l.queue); n > 0 && e.Action == platform.PointerMove {
 		last := &l.queue[n-1]
 		if prev, ok := last.ev.(platform.PointerEvent); ok && last.w == w && last.fn == nil && !last.configure &&
 			prev.Action == platform.PointerMove && prev.Buttons == e.Buttons && prev.Mods == e.Mods {
+			e.Motion.X += prev.Motion.X
+			e.Motion.Y += prev.Motion.Y
 			last.ev = e
 			return
 		}

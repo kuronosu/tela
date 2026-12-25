@@ -211,6 +211,13 @@ type PointerEvent struct {
 	// Pos is in logical pixels relative to the content area's top-left.
 	// It may lie outside the window while a button is held.
 	Pos Point
+	// Motion is how far the mouse moved since the event before, in a PointerMove
+	// while the pointer is locked ([PointerLockWindow]); zero otherwise. It is
+	// the mouse's own, without the system's acceleration, where the system
+	// tells it: Windows' counts, X11's raw values and Wayland's unaccelerated
+	// distance, one unit of which is about a logical pixel at a low speed.
+	// Elsewhere it is the accelerated distance in logical pixels.
+	Motion Point
 	// Button is the button that changed, for PointerDown and PointerUp;
 	// ButtonNone otherwise.
 	Button PointerButton
@@ -479,5 +486,6 @@ func (FocusEvent) isEvent()          {}
 func (WakeEvent) isEvent()           {}
 func (SettingsEvent) isEvent()       {}
 func (PointerEvent) isEvent()        {}
+func (PointerLockEvent) isEvent()    {}
 func (ScrollEvent) isEvent()         {}
 func (KeyEvent) isEvent()            {}

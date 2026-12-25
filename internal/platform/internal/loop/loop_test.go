@@ -569,6 +569,26 @@ func TestQueuePointer(t *testing.T) {
 	}
 }
 
+// TestQueuePointerMotion: joining moves loses none of a locked mouse's
+// distance.
+func TestQueuePointerMotion(t *testing.T) {
+	r := newRig(t, nil)
+	a := r.window("a")
+	for _, m := range []platform.Point{{X: 1, Y: 2}, {X: 3, Y: -5}, {X: -0.5}} {
+		r.l.QueuePointer(a, platform.PointerEvent{Action: platform.PointerMove, Motion: m})
+	}
+	var got []platform.Point
+	r.on = func(_ platform.Window, e platform.Event) {
+		if p, ok := e.(platform.PointerEvent); ok {
+			got = append(got, p.Motion)
+		}
+	}
+	r.pass()
+	if want := "[{3.5 -3}]"; fmt.Sprint(got) != want {
+		t.Errorf("the motion of three moves = %v, want %s", got, want)
+	}
+}
+
 func TestQueueDrag(t *testing.T) {
 	r := newRig(t, nil)
 	a, b := r.window("a"), r.window("b")
