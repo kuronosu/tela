@@ -98,7 +98,7 @@ Wayland and X11 are the same here, except where a note says so.
 | Start at login | Yes | Partly | Partly | No |
 | Tasks in the icon's menu, recent documents | Yes | Yes | Yes | No |
 | [Printing](Windows-and-Desktop#printing-and-pdf) | Partly | Yes | Yes | Yes |
-| [Sharing](Windows-and-Desktop#sharing) | No | Partly | Yes | Partly |
+| [Sharing](Windows-and-Desktop#sharing) | No | Yes | Yes | Partly |
 | [Keeping the screen on](Windows-and-Desktop#keeping-the-screen-on) | Yes | Yes | Yes | Yes |
 | [Whether there is a network](Windows-and-Desktop#whether-there-is-a-network) | Yes | Yes | Yes | Yes |
 | [A number on the icon](Windows-and-Desktop#a-number-on-the-apps-icon) | Partly | Yes | Yes | Partly |
@@ -116,9 +116,8 @@ Wayland and X11 are the same here, except where a note says so.
 - **macOS**: notifications, links, file types and starting at login need the app
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.
-- **Windows**: sharing takes a text and a link, no files, from Windows 10 1809.
-  An MSIX package cannot turn on its own start at login. Notifications outlive
-  the app from Windows 10 1809.
+- **Windows**: an MSIX package cannot turn on its own start at login. Sharing, and
+  notifications that outlive the app, need Windows 10 1809.
 - **Browser**: files are in the browser's storage. What needs permission asks the
   user, and location needs `https`. Sharing and the number on the icon depend on
   the browser, and the number on the page being installed as an app.

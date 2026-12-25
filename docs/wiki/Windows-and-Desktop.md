@@ -591,12 +591,13 @@ func share() {
 
 Call it in the handler of a click or a key: a browser refuses it elsewhere. When the
 user cancels, `shared` is false and `err` is nil. `Files` are paths; a browser takes
-text, pictures, sounds, videos and PDF. Desktop programs have it on macOS, and on
-Windows 10 (1809) and later for a text and a URL, but not files. Of the browsers, those
-of phones do, and Safari, Chrome and Edge on Windows and macOS. Linux, Firefox and the
-browsers of Linux answer `ErrUnsupported`, so keep the fallback. On macOS a program that
-the user picks may not say how it ended (Copy): `done` then runs, with true, when the
-next sheet is asked for.
+text, pictures, sounds, videos and PDF. Desktop programs have it on macOS and on
+Windows 10 (1809) and later, where a folder may be among the files. No sheet shows for
+a file that is not there: `Share` returns the error or, on Windows, `done` gets it. Of
+the browsers, those of phones do, and Safari, Chrome and Edge on Windows and macOS.
+Linux, Firefox and the browsers of Linux answer `ErrUnsupported`, so keep the fallback.
+On macOS a program that the user picks may not say how it ended (Copy): `done` then
+runs, with true, when the next sheet is asked for.
 
 ## Keeping the screen on
 

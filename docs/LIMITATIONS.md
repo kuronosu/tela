@@ -12,7 +12,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
-- **Browser services (ADR-370 to ADR-375):** Linux has no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
+- **Browser services (ADR-370 to ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB, and knows no side. The macOS driver was never run.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
@@ -147,6 +147,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] `examples/notes`: no menu bar in its windows; a file type registered with None keeps its description and icon and leaves "Open with"; a store reloads when another program edits its file
 - [ ] The alpha of tray and notification icons, by eye
 - [ ] (VM) A toast's button after the app exited: `TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`; and with the notes installed from its `.appinstaller` ("Notify when a file is saved", save, quit, click: notes starts from `WindowsApps`). `Notification.Open` (ADR-400) with real clicks, on the toast and on a button, after the app exited and with it running, in front; without `SingleInstance`, open twice, only the process that showed the toast reacts
+- [ ] (VM) The share sheet: the toasts' command with `-run TestLiveShare`
 - [ ] (VM) Start at login: the Run value and `Launch.AtLogin` after a logon; jump list tasks with icons reach `UseLaunch`; the Recent category and `ClearRecentDocuments`
 - [ ] An arm64 MSIX on arm64 Windows
 - [ ] Printing (ADR-327): copies and page ranges, and no printer installed
@@ -156,7 +157,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
 - [ ] Sound: a device unplugged or changed while it plays, `IAudioClient3`'s short periods, Bluetooth, a denied microphone, Windows 10, the media flyout and keys
 - [ ] Video: the player and `kit.Video` in fullscreen
-- [ ] Browser services (ADR-375): the badge (after a change of the scale too), a logout with unsaved changes (with the window in the tray too), the share sheet, the location prompt
+- [ ] Browser services (ADR-375): the badge (after a change of the scale too), a logout with unsaved changes (with the window in the tray too), the location prompt
 - [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 Hz, Alt+Tab, Win+L and a UAC prompt during a lock, and turning past the edge in a remote desktop and a virtual machine
 - [ ] Gamepads (ADR-407), never run with a pad: every button of an Xbox pad (Guide too, with the Game Bar) by cable, dongle and Bluetooth; which motor is the low one, both stopped by Alt+Tab and at exit; a pad that goes and comes back; the CPU that polling takes
 

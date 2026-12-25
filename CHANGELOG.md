@@ -29,7 +29,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - `desktop.UseOnline` tells whether there is a network.
   - `desktop.SetBadge` shows a number on the icon in macOS' Dock, over the task bar buttons on Windows, and on Linux in KDE's task bar and the docks that have it, for an app with a desktop entry.
   - `tela.UseUnsavedChanges` holds a logout or a shutdown on Windows and in GNOME; on macOS, where a logout already asks the app, it marks the window's close button.
-  - `desktop.Share` shows the share sheet on macOS and on Windows 10 (1809) and later, there for a text and a URL, not files yet.
+  - `desktop.Share` shows the share sheet on macOS and on Windows 10 (1809) and later.
   - `desktop.CurrentLocation` and `desktop.UseLocation` work on Windows 10 and later, and on macOS for an app that declares `Services.Location`.
 - Screen readers get more from every app (ADR-376):
   - Text by the lines on the screen, soft wraps included, by whole words in any language, with the box of each character, its font, colors and language, and the text selected in the page.
