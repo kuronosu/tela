@@ -4,14 +4,20 @@
 // # Playing
 //
 // Go runs on the page's only thread, with the app's frames, so nothing can
-// ask it for samples in time. What Process gives goes into short
-// AudioBufferSourceNodes that start one where the other ends, on whole frames
-// of the context's clock, some hundred milliseconds ahead: a frame of the app
-// may take that long and nothing is heard of it. An AudioWorklet would need a
-// secure page (https or localhost) and a script that the page's
-// Content-Security-Policy allows; this needs neither.
+// ask it for samples in time. What Process gives is cut into short blocks that
+// start one where the other ends, on whole frames of the context's clock, some
+// hundred milliseconds ahead: a frame of the app may take that long and nothing
+// is heard of it.
 //
-// The end of a node is what asks for the next one. It is an event of the
+// A block goes to the stream's processor in an AudioWorklet (package worklet,
+// ADR-421), or into an AudioBufferSourceNode where there is none: on a page that
+// is not secure, in an older browser, under a Content-Security-Policy that
+// refuses the script, without the script, while it loads, and after an error
+// of the processor. Both play on the same frames, so a stream goes from one to the
+// other between two blocks, and nothing is heard of it. The processor changes the
+// volume at once, fades what the page is late for and costs the page less.
+//
+// The end of a block is what asks for the next one. It is an event of the
 // sound's, not a timer: browsers slow the timers of a hidden tab to one a
 // second or less, and not these events.
 //
@@ -37,6 +43,7 @@ import (
 	"time"
 
 	"github.com/kuronosu/tela/internal/audio/device"
+	"github.com/kuronosu/tela/internal/audio/device/webaudio/worklet"
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
@@ -360,8 +367,11 @@ type graph struct {
 	rate  int
 	burst int64 // how many frames it draws at once
 	state js.Func
+	// loaded is closed once it is known whether there is a worklet.
+	loaded chan struct{}
 
 	mu      sync.Mutex
+	worklet bool // the context has the processors
 	on      bool // it runs
 	members map[member]struct{}
 	idle    *time.Timer
@@ -373,7 +383,7 @@ type graph struct {
 
 // newGraph makes a context, of the device's rate if rate is 0.
 func (d *Driver) newGraph(rate int) (*graph, error) {
-	g := &graph{d: d, members: map[member]struct{}{}}
+	g := &graph{d: d, members: map[member]struct{}{}, loaded: make(chan struct{})}
 	opts := global.Get("Object").New()
 	opts.Set("latencyHint", "interactive")
 	if rate != 0 {
@@ -398,7 +408,65 @@ func (d *Driver) newGraph(rate int) (*graph, error) {
 	if g.on {
 		g.restLater()
 	}
+	g.load()
 	return g, nil
+}
+
+// load asks for the processors, where the page has their script and browsers
+// have worklets: on secure pages. Nothing waits for it.
+func (g *graph) load() {
+	script, w := global.Get(worklet.Global), g.ctx.Get("audioWorklet")
+	if !script.Truthy() || !w.Truthy() || !global.Get("AudioWorkletNode").Truthy() {
+		close(g.loaded)
+		return
+	}
+	if try(func() {
+		settle(w.Call("addModule", script), func(_ js.Value, ok bool) {
+			g.mu.Lock()
+			g.worklet = ok
+			g.mu.Unlock()
+			close(g.loaded)
+		})
+	}) != nil {
+		close(g.loaded)
+	}
+}
+
+func (g *graph) hasWorklet() bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.worklet && !g.closed
+}
+
+// processor makes a node with a processor of the worklet, or returns an
+// undefined one if the browser refuses. failed is told of an error in the
+// processor, which ends it.
+func (g *graph) processor(name string, opts map[string]any, message, failed js.Func) (node js.Value) {
+	if try(func() {
+		node = global.Get("AudioWorkletNode").New(g.ctx, name, opts)
+		node.Set("onprocessorerror", failed)
+		node.Get("port").Set("onmessage", message)
+	}) != nil {
+		g.broken()
+		return js.Undefined()
+	}
+	return node
+}
+
+// broken tells that a processor failed: no stream gets another.
+func (g *graph) broken() {
+	g.mu.Lock()
+	g.worklet = false
+	g.mu.Unlock()
+}
+
+// end ends the processor of a node, after which nothing is heard from it.
+func end(node js.Value) {
+	port := node.Get("port")
+	port.Set("onmessage", nil)
+	node.Set("onprocessorerror", nil)
+	port.Call("postMessage", map[string]any{"end": true})
+	node.Call("disconnect")
 }
 
 // format is the format of what the device plays, as far as a page knows.

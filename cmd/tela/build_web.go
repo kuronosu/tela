@@ -90,6 +90,9 @@ func checkWebFlags(opts buildOptions) error {
 	return nil
 }
 
+// audioDriver is in every program for a browser that plays or captures sound.
+const audioDriver = telaModule + "/internal/audio/device/webaudio"
+
 // webSite reads what the page says about the app.
 func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (webdist.Site, error) {
 	src, err := readAppSource(t.pkg, t.deps)
@@ -97,8 +100,9 @@ func webSite(goBin string, opts buildOptions, t *buildTarget, log io.Writer) (we
 		return webdist.Site{}, err
 	}
 	_, asks := t.deps[webImportPath]
+	_, sounds := t.deps[audioDriver]
 	t.serves = src.Serves
-	s := webdist.Site{Title: opts.Name, Description: strings.TrimSpace(src.Description), Scheme: strings.ToLower(src.Scheme), Served: asks}
+	s := webdist.Site{Title: opts.Name, Description: strings.TrimSpace(src.Description), Scheme: strings.ToLower(src.Scheme), Served: asks, Audio: sounds}
 	from := "-name"
 	if s.Title == "" {
 		if src.TitleErr != nil {
@@ -251,7 +255,7 @@ func buildSiteFast(goBin string, opts buildOptions, site webdist.Site, dir strin
 	for _, i := range site.Icons {
 		files[i.Name] = i.Data
 	}
-	for _, f := range site.FontFiles() {
+	for _, f := range site.ProgramFiles() {
 		files[f.Name] = f.Data
 	}
 	for name, data := range files {

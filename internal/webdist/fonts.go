@@ -9,6 +9,7 @@ import (
 	"github.com/kuronosu/tela/internal/assets/fonts/notocoloremoji"
 	"github.com/kuronosu/tela/internal/assets/fonts/notosansarabic"
 	"github.com/kuronosu/tela/internal/assets/fonts/sourceserif4"
+	"github.com/kuronosu/tela/internal/audio/device/webaudio/worklet"
 	"github.com/kuronosu/tela/internal/webfont"
 )
 
@@ -82,9 +83,20 @@ func (s Site) fontFiles() map[string][]fontFile {
 	return m
 }
 
-// FontFiles are the files of s.Fonts.
-func (s Site) FontFiles() []File {
+// workletScript is the script of the program's sound (webaudio, ADR-421), as a
+// site has it.
+var workletScript = sync.OnceValue(func() File {
+	data := tightJS(worklet.Script)
+	return File{Name: webfont.FileName(data, ".js"), Type: types[".js"], Data: data}
+})
+
+// ProgramFiles are the files that the program asks for: those of s.Fonts, and
+// the script of its sound.
+func (s Site) ProgramFiles() []File {
 	var out []File
+	if s.Audio {
+		out = append(out, workletScript())
+	}
 	for _, f := range s.Fonts {
 		out = append(out, File{Name: f.Name, Type: types[path.Ext(f.Name)], Data: f.Data})
 		if f.LatinName != "" {

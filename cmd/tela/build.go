@@ -86,7 +86,8 @@ from a folder below it:
 	app.<hash>.wasm.br, .gz the program compressed, for hosts that serve such
 	                        copies; on a host that compresses nothing the
 	                        page fetches one and unpacks it
-	tela.<hash>.*           the fonts and images that the pages show
+	tela.<hash>.*           the fonts and images that the pages show, and the
+	                        script that plays the sound of an app with some
 	manifest.webmanifest, icon.svg, icon-192.png, icon-512.png
 
 The pages are real HTML, rendered on this machine from the package's var App:

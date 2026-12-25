@@ -23,6 +23,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kuronosu/tela/internal/audio/device/webaudio/worklet"
 	"github.com/kuronosu/tela/internal/webshell"
 )
 
@@ -55,6 +56,9 @@ type Site struct {
 	// NoFiles leaves out the file system that Go's os package calls
 	// (files.js, 4 KB compressed), for a program that uses no files.
 	NoFiles bool
+	// Audio adds the script that plays the program's sound on the browser's
+	// sound thread, for a program that has some.
+	Audio bool
 	// Offline writes a service worker (WorkerName) that keeps the site's
 	// files, so that it opens without a network (ADR-365). NoOffline writes
 	// in its place the worker that removes a former one, which Write also
@@ -241,6 +245,9 @@ func (s Site) write(p Program, ahead *Screen, shell bool) ([]byte, error) {
 		exec = slices.Concat(stripJS([]byte(gpuJS)), []byte("\n"), stripJS(s.WasmExec))
 		if !s.NoFiles {
 			loader = slices.Concat(tightJS(filesJS), []byte("\n"), loader)
+		}
+		if s.Audio {
+			loader = fmt.Appendf(nil, "%s=%q;\n%s", worklet.Global, workletScript().Name, loader)
 		}
 	}
 	if p.Name == "" && ahead != nil && strings.Contains(ahead.Head, `<base href="/">`) {

@@ -90,7 +90,7 @@ func (s Site) Write(dir string, wasm []byte, brotli string) (Report, error) {
 	files := s.Files
 	if wasm != nil {
 		// A page rendered ahead and the program name the same fonts.
-		files = slices.Concat(files, s.FontFiles())
+		files = slices.Concat(files, s.ProgramFiles())
 	}
 	type written struct {
 		size FileSize

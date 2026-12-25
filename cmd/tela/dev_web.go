@@ -520,7 +520,7 @@ func (d *webDev) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	for _, f := range site.FontFiles() {
+	for _, f := range site.ProgramFiles() {
 		if path.Clean("/"+r.URL.Path) == "/"+f.Name {
 			send(f.Type, f.Data)
 			return

@@ -493,7 +493,7 @@ func runWebServer(goBin string, opts buildOptions, t *buildTarget, site webdist.
 	if err := writeServed(dir, site, webdist.Program{Name: name, Size: st.Size()}, opts.Addr); err != nil {
 		return 1, err
 	}
-	files := site.FontFiles()
+	files := site.ProgramFiles()
 	for _, i := range site.Icons {
 		files = append(files, webdist.File{Name: i.Name, Data: i.Data})
 	}
