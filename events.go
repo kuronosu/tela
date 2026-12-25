@@ -266,7 +266,7 @@ type KeyName = core.KeyValue
 // (Ctrl+Z):
 //
 //	if e.Code == tela.CodeKeyW || e.Code == "ArrowUp" { moveUp() }
-type KeyCode = core.CodeValue
+type KeyCode = core.KeyCode
 
 // KeyLocation tells apart keys with the same meaning: the left and right
 // Shift, Control, Alt and Meta keys, and the numeric keypad.

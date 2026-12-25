@@ -317,6 +317,10 @@ func (v *Value[T]) store(p *T) bool {
 // unmounts; queued updates of it are dropped (ApplyUpdates).
 func (v *Value[T]) unmount(*Tree) {
 	v.stopAnim()
+	v.dropSubs()
+}
+
+func (v *valueCore) dropSubs() {
 	for _, s := range v.subs {
 		s.obs.removeSub(s)
 		s.vidx = -1

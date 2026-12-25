@@ -1002,6 +1002,7 @@ func (t *Tree) buildQueued() {
 			t.syncChrome()
 		}
 	}
+	t.gameFocus() // a view mounted or unmounted
 }
 
 // layoutPhase maps the changed layout styles and lays the tree out into

@@ -88,8 +88,9 @@ type Ref[T any] = core.Ref[T]
 //     element's, with the distance it moved in MovementX and MovementY. A press
 //     then clicks, but starts no drag. h.OnPointerLockChange tells the answer.
 //     ExitPointerLock releases it, and so does the user with Escape, which the
-//     app does not see; so do the window losing the focus and the element
-//     unmounting or getting hidden, disabled or behind a modal.
+//     app does not see; so do the window or the element losing the
+//     focus and the element unmounting or getting hidden, disabled or behind a
+//     modal.
 //     PointerLocked reports whether the element has it. When another element
 //     asks, the lock moves to it.
 //   - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's
@@ -524,25 +525,135 @@ func UseRef[T any](initial T) *Ref[T] { return core.UseRef(initial) }
 func UseElementRef() ElementRef { return core.UseElementRef() }
 
 // GameInput is the input of an element as state that a loop reads once a frame,
-// returned by [UseGameInput]: the same pointer on every build. Its Read returns
-// what happened since the Read before, a [GameFrame], and forgets it. It is
-// safe from any goroutine and allocates nothing. It has one reader: of two, each
-// event reaches one.
+// returned by [UseGameInput]: the same pointer on every build. It has one reader:
+// of two, each event reaches one.
+//
+// Read returns what happened since the Read before, a [GameFrame], and forgets it.
+// It is safe from any goroutine and allocates nothing. In the draw function of an
+// h.Canvas it also has the canvas drawn again when there is something new, so one
+// that rests needs neither handlers nor a timer.
+//
+// Wait(ctx) blocks until there is something new to Read, for a loop that rests in a
+// goroutine of its own. A key that is held or a stick that is pushed is not new. It
+// returns the error of ctx, which ends with the component in [UseGo], and panics on
+// the UI thread:
+//
+//	tela.UseGo(func(ctx context.Context) {
+//	    for in.Wait(ctx) == nil {
+//	        step(in.Read())
+//	    }
+//	}, tela.Once)
 type GameInput = core.GameInput
 
-// GameFrame is what [GameInput] Read returns: how far the mouse moved (MouseX,
-// MouseY) and its wheel scrolled (WheelX, WheelY) since the Read before, in the
-// units of [MouseEvent] and [WheelEvent], and the physical keys. Down(code)
-// reports whether a key is down now, and Pressed(code) whether it went down
-// since the Read before, even if it is up again: a quick press is never missed.
-// The codes are those of KeyboardEvent.Code, the place of the key whatever the
-// layout: "KeyW", "ArrowUp", "Space" ([CodeKeyW]...). In dev mode a code that no
-// key has panics.
+// GameFrame is the mouse, the keyboard and the gamepads in a frame, returned by
+// [GameInput] Read: Mouse, Keys and Pad(0), the first [Gamepad].
+//
+// Each of them answers three questions about a button or a key:
+//
+//   - Down: is it down? A tap that began and ended since the Read before counts for
+//     one frame.
+//   - Pressed: was it pressed since the Read before? Once for each press: a key
+//     that repeats is not pressed again.
+//   - Released: did the user let it go since the Read before? When the view loses
+//     the focus or the gamepad goes, nothing is down and nobody released it.
+//
+// And Used says whether the user is using the device: something of it moved, or is
+// down. It tells whether to show the keys or the buttons of the gamepad.
+//
+// In dev mode a name that no key or button has panics.
 type GameFrame = core.GameFrame
 
-// UseGameInput returns a [GameInput] with the mouse and the keyboard of the
-// element view is attached to, for a loop that draws frames: a Canvas, or a
-// goroutine that renders to a [Texture].
+// GameMouse is the mouse of a view in a [GameFrame]. Its buttons are those of
+// events: f.Mouse.Down([MouseButtonLeft]).
+//
+// X and Y are where the pointer is, from the top-left corner of the view, as LocalX
+// and LocalY of a [MouseEvent]. MovementX and MovementY are how far the mouse moved
+// while the view had it locked ([ElementRef] RequestPointerLock) or a button that
+// was pressed on the view was down, so a pointer that only passes over the view
+// turns nothing.
+//
+// WheelX and WheelY are how far the wheel scrolled, in pixels, down and right
+// positive. Notches is WheelY in whole notches of 53 pixels, to go through a list
+// one by one; what is left of one counts for the next.
+//
+// Locked is whether the view has the mouse. The click that asks for the lock comes
+// while Locked is still false, and is over when it is true: a game that shoots only
+// while Locked does not shoot with it.
+type GameMouse = core.GameMouse
+
+// GameKeys are the keys of a view in a [GameFrame], by their place on the keyboard
+// whatever the layout: f.Keys.Down("KeyW"), or [CodeKeyW].
+//
+// Axis("KeyA", "KeyD") is two keys as a stick: -1 while the first is down, 1 while
+// the second is, and 0 with both or none.
+type GameKeys = core.GameKeys
+
+// Gamepad is a gamepad in a [GameFrame], as its Pad returns it. Pad(0) is the
+// first one, and there are eight at most: one keeps its number while it is
+// connected, and a new one takes the lowest free. Without one it is at rest and
+// Rumble does nothing, so a loop need not ask for Connected; Name is for the user.
+//
+//	pad := f.Pad(0)
+//	cam.Turn(pad.RightX*speed, pad.RightY*speed)
+//	car.Throttle(pad.RightTrigger)
+//	if pad.Pressed(tela.GamepadSouth) {
+//	    player.Jump()
+//	    pad.Rumble(0.3, 0.8, 150*time.Millisecond)
+//	}
+//
+// The sticks, LeftX, LeftY, RightX and RightY, go from -1 to 1, right and down
+// positive as the mouse; the triggers, LeftTrigger and RightTrigger, from 0 to 1.
+// All are 0 at rest: the dead zones are applied. Axis("DPadLeft", "DPadRight") is
+// two buttons as a stick.
+//
+// Rumble(low, high, d) runs the heavy and the light motor at a speed from 0 to 1,
+// for 5 seconds at most. Another call replaces it, and it ends when the window
+// loses the focus.
+type Gamepad = core.Gamepad
+
+// GamepadButton is a button of a [Gamepad] by its place, as the letters change with
+// the make. The sticks and the triggers are buttons too, for a menu or a shot:
+// "LeftStickUp" is down while the stick is pushed at least halfway up, and
+// "LeftTrigger" while the trigger is pulled at all.
+type GamepadButton = core.GamepadButton
+
+// The buttons of a [Gamepad].
+const (
+	GamepadSouth GamepadButton = "South" // A on an Xbox gamepad, the cross on a PlayStation's, B on a Nintendo's
+	GamepadEast  GamepadButton = "East"  // B, the circle, A
+	GamepadWest  GamepadButton = "West"  // X, the square, Y
+	GamepadNorth GamepadButton = "North" // Y, the triangle, X
+
+	GamepadLeftShoulder  GamepadButton = "LeftShoulder"
+	GamepadRightShoulder GamepadButton = "RightShoulder"
+	GamepadLeftTrigger   GamepadButton = "LeftTrigger"
+	GamepadRightTrigger  GamepadButton = "RightTrigger"
+
+	GamepadDPadUp    GamepadButton = "DPadUp"
+	GamepadDPadDown  GamepadButton = "DPadDown"
+	GamepadDPadLeft  GamepadButton = "DPadLeft"
+	GamepadDPadRight GamepadButton = "DPadRight"
+
+	GamepadLeftStick      GamepadButton = "LeftStick" // pressed in
+	GamepadLeftStickUp    GamepadButton = "LeftStickUp"
+	GamepadLeftStickDown  GamepadButton = "LeftStickDown"
+	GamepadLeftStickLeft  GamepadButton = "LeftStickLeft"
+	GamepadLeftStickRight GamepadButton = "LeftStickRight"
+
+	GamepadRightStick      GamepadButton = "RightStick" // pressed in
+	GamepadRightStickUp    GamepadButton = "RightStickUp"
+	GamepadRightStickDown  GamepadButton = "RightStickDown"
+	GamepadRightStickLeft  GamepadButton = "RightStickLeft"
+	GamepadRightStickRight GamepadButton = "RightStickRight"
+
+	GamepadStart GamepadButton = "Start" // Menu, Options, plus
+	GamepadBack  GamepadButton = "Back"  // View, Share, Create, minus
+	GamepadGuide GamepadButton = "Guide" // the one with the logo; often the system's
+)
+
+// UseGameInput returns a [GameInput] with the mouse, the keyboard and the
+// gamepads for the element view is attached to, for a loop that draws frames: a
+// Canvas, or a goroutine that renders to a [Texture].
 //
 //	view := tela.UseElementRef()
 //	in := tela.UseGameInput(view)
@@ -550,12 +661,15 @@ type GameFrame = core.GameFrame
 //	return Div(Class("relative h-full"),
 //	    Canvas(func(c *tela.Canvas) {
 //	        f := in.Read() // what happened since the last read
-//	        cam.Turn(f.MouseX*sens, f.MouseY*sens)
-//	        if f.Down("KeyW") {
-//	            cam.Forward(c.Delta)
+//	        pad := f.Pad(0)
+//	        dt := float32(c.Delta.Seconds())
+//	        cam.Turn(f.Mouse.MovementX*sens+pad.RightX*turn*dt, f.Mouse.MovementY*sens+pad.RightY*turn*dt)
+//	        player.Walk((f.Keys.Axis("KeyA", "KeyD") + pad.LeftX) * dt)
+//	        if f.Keys.Pressed("Space") || pad.Pressed(tela.GamepadSouth) {
+//	            player.Jump()
 //	        }
-//	        if f.Pressed("Space") {
-//	            player.Jump() // even if it was already released
+//	        if f.Mouse.Locked && f.Mouse.Pressed(tela.MouseButtonLeft) {
+//	            gun.Fire()
 //	        }
 //	        scene.Draw(c, cam)
 //	        c.RequestFrame()
@@ -564,19 +678,22 @@ type GameFrame = core.GameFrame
 //	        OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) })),
 //	    If(paused, Text("Click to play")))
 //
-// The keys count while the view, or something inside it, has the keyboard focus,
-// so it needs an h.TabIndex; all of them go up when it loses it. The mouse and
-// its wheel count while their events go to the view, or inside it, and it has
-// the focus or the lock of the mouse ([ElementRef] RequestPointerLock). The view
-// is in the window of the component.
+// The view is in the window of the component. The keys count while the view, or
+// something inside it, has the keyboard focus, so it needs an h.TabIndex; the
+// gamepads while its window has it, whatever has it inside. A button of the mouse
+// counts when it is pressed on the view while that has the focus or the lock, and so
+// does the press that gives it the focus.
 //
-// It only listens: handlers get the same events, whether they stop them or not,
-// and so do the defaults of the keys. Space and the arrows scroll what is around
-// the view, and Tab moves the focus; the view keeps them with a handler:
+// The keys that the loop asks for are the game's while the view itself has the
+// focus: Space and the arrows do not scroll the page, for example, and Tab stays if
+// the game reads it. The others, and the shortcuts with Ctrl, Alt or Meta, work as
+// always. To the loop a key is a key: Ctrl+S has KeyS down too.
 //
-//	OnKeyDown(func(e tela.KeyboardEvent) { e.PreventDefault() })
+// The system's gamepads are opened at the app's first call of Pad, so the frames
+// after that one have them.
 //
-// Buttons are events (h.OnPointerDown, h.OnClick).
+// Handlers get the same events, whether the loop reads them or not. An event counts
+// before its handlers run, so a Read after them has it.
 func UseGameInput(view ElementRef) *GameInput { return core.UseGameInput(view) }
 
 // UseScroll returns two [Value] objects that follow the scroll offsets of the

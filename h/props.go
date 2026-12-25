@@ -334,9 +334,10 @@ func OnPointerLeave[F ~func() | ~func(tela.PointerEvent)](handler F) tela.Prop {
 
 // OnPointerLockChange calls handler when the element gets the lock of the mouse
 // that ref.RequestPointerLock asked for (true), and when the lock ends or is
-// refused (false): the user pressed Escape, the window lost the focus, the
-// element was hidden, disabled or unmounted, the system said no. Each request
-// is answered with one false, after its true if it got one. It does not bubble.
+// refused (false): the user pressed Escape, the window or the element lost the
+// focus, the element was hidden, disabled or unmounted, the system said no. Each
+// request is answered with one false, after its true if it got one. It does not
+// bubble.
 //
 //	Canvas(draw, Ref(view), TabIndex(0),
 //	    OnClick(func() { view.RequestPointerLock() }),

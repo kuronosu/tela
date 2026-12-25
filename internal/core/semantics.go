@@ -1666,7 +1666,7 @@ func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
 // accessibility action; it reports whether a handler prevented the keydown's
 // default. No default action runs.
 func (t *Tree) sendKey(el *Element, key platform.Key, code platform.KeyCode) (prevented bool) {
-	ke := KeyboardEvent{Key: KeyValue(key), Code: CodeValue(code.String())}
+	ke := KeyboardEvent{Key: KeyValue(key), Code: KeyCode(code.String())}
 	st := fire(t, evKeyDown, el, ke, true)
 	t.flushDiscrete()
 	prevented = st.defaultPrevented()

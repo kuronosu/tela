@@ -24,10 +24,10 @@ func (o orbit) Build() tela.Node {
 	return Div(Class("flex flex-col h-full"),
 		Canvas(func(c *tela.Canvas) {
 			f := in.Read()
-			o.got.MouseX += f.MouseX
-			o.got.MouseY += f.MouseY
-			if f.Pressed("Space") {
-				o.got.WheelX++ // jumps
+			o.got.Mouse.MovementX += f.Mouse.MovementX
+			o.got.Mouse.MovementY += f.Mouse.MovementY
+			if f.Keys.Pressed("Space") {
+				o.got.Mouse.WheelX++ // jumps
 			}
 			c.RequestFrame()
 		}, Ref(view), TabIndex(0), Role("img"), AriaLabel("Level"), Class("h-40 w-full"),
@@ -57,7 +57,7 @@ func TestPointerLock(t *testing.T) {
 	app.Press("Space")
 	app.Click(level) // the view has it
 	app.Advance(100e6)
-	if got.MouseX != 800 || got.MouseY != -3 || got.WheelX != 1 {
+	if got.Mouse.MovementX != 800 || got.Mouse.MovementY != -3 || got.Mouse.WheelX != 1 {
 		t.Errorf("the view read %+v", got)
 	}
 	app.ExpectText("Playing")

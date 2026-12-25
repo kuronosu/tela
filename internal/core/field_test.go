@@ -550,7 +550,7 @@ func TestFieldBindings(t *testing.T) {
 		e := KeyboardEvent{Key: KeyValue(key)}
 		e.Shift, e.Ctrl, e.Alt, e.Meta = modifiers(mods)
 		if c, ok := platform.ParseKeyCode("Key" + strings.ToUpper(string(key))); ok {
-			e.Code = CodeValue(c.String())
+			e.Code = KeyCode(c.String())
 		}
 		return e
 	}

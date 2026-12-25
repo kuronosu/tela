@@ -468,6 +468,7 @@ func (t *Tree) noteMouse() {
 // differ.
 func (t *Tree) syncFocus() {
 	t.gameFocus() // gameinput.go
+	t.lockFocus() // pointerlock.go
 	f := &t.foc
 	var want *Element
 	if f.window && f.el != nil && f.el.mounted {

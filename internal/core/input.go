@@ -309,6 +309,9 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 		t.breakLatch()
 	}
 	ps.move(e, locked)
+	if e.Kind == platform.PointerMouse {
+		t.gameHeld(e.Buttons, e.Action != platform.PointerCancel, ps.motion) // gameinput.go
+	}
 	switch e.Action {
 	case platform.PointerEnter, platform.PointerMove:
 		t.pointerMove(ps, e)
@@ -319,6 +322,7 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 		t.pointerLeave(ps)
 	case platform.PointerDown:
 		t.pointerDown(ps, e, prev)
+		t.gamePressed()
 	case platform.PointerUp:
 		t.pointerUp(ps, e)
 	case platform.PointerCancel:
@@ -394,8 +398,8 @@ func (t *Tree) pointerMove(ps *pointerState, e platform.PointerEvent) {
 	ps.inside = ps.inside || !locked
 	target, _ := t.pointerTarget(ps)
 	ps.target = target
-	if ps.key.kind == platform.PointerMouse {
-		t.gameMouse(target, ps.motion, gfx.Point{})
+	if !locked && ps.key.kind == platform.PointerMouse {
+		t.gamePoint(target, ps.pos)
 	}
 	if !ps.panned {
 		// A panned touch left its chain at the pointercancel
@@ -453,6 +457,12 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 	ps.inside = ps.inside || !locked
 	target, bar := t.pointerTarget(ps)
 	ps.target = target
+	if ps.key.kind == platform.PointerMouse {
+		if !locked {
+			t.gamePoint(target, ps.pos)
+		}
+		t.gamePress(target, MouseButton(e.Button))
+	}
 	if !locked {
 		t.updateOver(ps, target)
 	}

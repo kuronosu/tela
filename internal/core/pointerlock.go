@@ -29,8 +29,9 @@ import (
 //
 // The app releases it, or the user does with Escape: the first press, its
 // repeats and its release go nowhere else. It ends also when the window loses
-// the focus or is hidden, and with an element that unmounts, or that could not
-// keep the focus: hidden, disabled, inert or outside a modal overlay (usable).
+// the focus or is hidden, and with an element that unmounts, that loses the focus
+// it had (with Tab), or that could not keep it: hidden, disabled, inert or outside
+// a modal overlay (usable).
 //
 // Every request that finds its element without the lock is answered with one
 // OnPointerLockChange: true, and false when the lock ends, or only false. The
@@ -51,6 +52,8 @@ type lockState struct {
 	// still down.
 	esc     platform.KeyCode
 	escHeld bool
+	// focused: el, or something inside it, has had the focus since it asked.
+	focused bool
 }
 
 // RequestPointerLock asks for the lock of the mouse for the element (the
@@ -91,7 +94,8 @@ func (t *Tree) requestLock(el *Element) {
 		return
 	}
 	old := l.el
-	l.el = el
+	l.el, l.focused = el, false
+	t.lockFocus()
 	if l.on {
 		t.unlockMouse(old)
 	}
@@ -140,6 +144,18 @@ func (t *Tree) canLock(el *Element) bool {
 // any more (fixFocus's twin).
 func (t *Tree) fixLock() {
 	if el := t.lock.el; el != nil && !t.canLock(el) {
+		t.endLock(true)
+	}
+}
+
+// lockFocus ends the lock, or the request, of an element that lost the focus.
+func (t *Tree) lockFocus() {
+	l := &t.lock
+	switch f := t.foc.el; {
+	case l.el == nil:
+	case f != nil && isInside(f, l.el):
+		l.focused = true
+	case l.focused:
 		t.endLock(true)
 	}
 }
@@ -228,6 +244,7 @@ func (t *Tree) locked(k platform.PointerKind) *Element {
 // lockMouse makes the mouse's events el's.
 func (t *Tree) lockMouse(el *Element) {
 	t.scr.wheel = wheelLatch{}
+	t.gameLock()
 	ps := t.in.ptrs[pointerKey{kind: platform.PointerMouse}]
 	if ps == nil {
 		return
@@ -246,6 +263,7 @@ func (t *Tree) lockMouse(el *Element) {
 // the pointer (rehover).
 func (t *Tree) unlockMouse(el *Element) {
 	t.scr.wheel = wheelLatch{}
+	t.gameLock()
 	t.scr.moved = true
 	t.requestRepaint()
 	ps := t.in.ptrs[pointerKey{kind: platform.PointerMouse}]
@@ -266,6 +284,7 @@ func (t *Tree) unlockMouse(el *Element) {
 func (t *Tree) cancelMouse(ps *pointerState, el *Element) {
 	t.dropPress(ps, t.scr.now)
 	ps.buttons = 0
+	t.gameHeld(0, false, gfx.Point{})
 	e := t.pointerEvent(ps, platform.ButtonNone)
 	t.enqueue(update{post: func() { fire(t, evPointerCancel, mountedAncestor(el), e, true) }})
 }

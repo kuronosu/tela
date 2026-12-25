@@ -69,13 +69,13 @@ import (
 // every named key.
 type KeyValue string
 
-// CodeValue is a physical key (tela.KeyCode): a W3C UI Events KeyboardEvent
+// KeyCode is a physical key (tela.KeyCode): a W3C UI Events KeyboardEvent
 // "code" value, what a browser reports as KeyboardEvent.code: the
 // position on the keyboard, independent of the layout ("KeyA" is the key
 // labeled A on a US keyboard, which types "q" on AZERTY), "Unidentified"
 // for a key with no W3C name. Package tela declares a constant for every
 // code.
-type CodeValue string
+type KeyCode string
 
 // KeyLocation tells apart keys with the same meaning: the left and right
 // modifiers, the numeric keypad (the DOM's KeyboardEvent.location).
@@ -106,7 +106,7 @@ type KeyboardEvent struct {
 	Key KeyValue
 	// Code is the physical key ("KeyS", "Enter", "ShiftLeft"), the same
 	// whatever the layout and modifiers.
-	Code CodeValue
+	Code KeyCode
 	// Location tells left and right modifiers and the numeric keypad
 	// apart.
 	Location KeyLocation
@@ -221,7 +221,7 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 		t.foc.gone = false
 	}
 	ke := KeyboardEvent{
-		Key: KeyValue(e.Key), Code: CodeValue(e.Code.String()),
+		Key: KeyValue(e.Key), Code: KeyCode(e.Code.String()),
 		Location: KeyLocation(e.Location), Repeat: e.Repeat,
 	}
 	ke.Shift, ke.Ctrl, ke.Alt, ke.Meta = modifiers(e.Mods)
@@ -232,6 +232,9 @@ func (t *Tree) HandleKey(e platform.KeyEvent) {
 		t.noteKey(e)
 		st := fire(t, evKeyDown, target, ke, true)
 		t.flushDiscrete()
+		if t.gameTakes(target, e.Code, ke) {
+			st.prevent()
+		}
 		t.inputUsed = st.defaultPrevented()
 		if t.menuKeyDown(ke, st) {
 			t.inputUsed = true

@@ -1104,7 +1104,7 @@ func (t *Tree) HandleScroll(e platform.ScrollEvent) {
 		if target == nil {
 			return
 		}
-		t.gameMouse(target, gfx.Point{}, d)
+		t.gameWheel(target, d)
 		we := WheelEvent{X: pos.X, Y: pos.Y, DeltaX: d.X, DeltaY: d.Y}
 		we.Shift, we.Ctrl, we.Alt, we.Meta = modifiers(e.Mods)
 		st := fire(t, evWheel, target, we, true)

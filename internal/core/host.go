@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kuronosu/tela/internal/gamepad"
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/auto"
@@ -58,6 +59,9 @@ type Options struct {
 	// Config.Fonts) and returns an error before it opens a window when one
 	// cannot be used (CheckHyphenation).
 	AppHyphenation []Hyphenation
+	// Gamepads are the gamepads of the app; nil opens those of the system when
+	// it asks for one. For package telatest.
+	Gamepads *gamepad.Pads
 	// ErrorLog receives platform errors (a failed Present). Nil means
 	// stderr.
 	ErrorLog io.Writer
@@ -266,6 +270,10 @@ type Host struct {
 	// services are the backend's OS services, read once on the UI thread
 	// so that RunningServices can give them to any goroutine.
 	services platform.Desktop
+	// pads are the gamepads (gameinput.go): Options.Gamepads, or nil until a
+	// GameFrame asks for one.
+	padsMu sync.Mutex
+	pads   *gamepad.Pads
 
 	// FullFrames rasterizes every frame fully, as before damage tracking
 	// (benchmarks and debugging).
@@ -333,7 +341,7 @@ func NewHost(b platform.Backend, opts Options) (*Host, error) {
 	// The log keeps its errors in the main tree's log while it is
 	// instrumented (instrument_log.go).
 	log := insHostLog{w: hostLog(errorLog(opts.ErrorLog)), t: t}
-	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin, readAhead: aheadInput}
+	h := &Host{backend: b, win: win, tree: t, log: log, name: opts.Window.Title, ownServices: opts.Services, appID: opts.AppID, onClose: opts.OnClose, onQuit: opts.OnQuit, services: b.Desktop(), start: opts.StartLaunch, startAtLogin: opts.StartAtLogin, readAhead: aheadInput, pads: opts.Gamepads}
 	if t.dev {
 		h.uiG = goid()
 	}
