@@ -13,8 +13,12 @@ import (
 // calcSum is the relative part of a calculated length (length.v is the px).
 type calcSum struct{ pct, em, rem float32 }
 
-// maxCalcDepth bounds the nesting of parentheses.
-const maxCalcDepth = 32
+// maxCalcDepth bounds the nesting of parentheses, and maxCalcLen the bytes of
+// a calculation, which costs much more to read than a number (maxWork).
+const (
+	maxCalcDepth = 32
+	maxCalcLen   = 4096
+)
 
 type calcKind uint8
 
@@ -57,7 +61,7 @@ func isCalc(s string, i int) bool {
 
 // scanCalc scans the calc() at s[i:] (isCalc).
 func scanCalc(s string, i int) (calcVal, int, bool) {
-	p := calcParser{s: s, i: i + len("calc(")}
+	p := calcParser{s: s[:min(len(s), i+maxCalcLen)], i: i + len("calc(")}
 	v, ok := p.sum(0)
 	if !ok || !v.finite() {
 		return calcVal{}, i, false

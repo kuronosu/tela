@@ -89,6 +89,7 @@ func TestCalcLimits(t *testing.T) {
 		"calc(", "calc()", "calc(1px", "calc(1px +", "calc(1px + )", "calc(1px / 0)", "calc(1 / 1px)", "calc(1px + 1deg)",
 		"calc(1e30px * 1e30)", "calc(min(1px, 2px))", "calc(1px) x",
 		strings.Repeat("calc(", 1000) + "1px" + strings.Repeat(")", 1000),
+		"calc(" + strings.Repeat("1px + ", maxCalcLen/6) + "1px)",
 	} {
 		if l, ok := parseLength(s); ok {
 			t.Errorf("%.40q: %v, want none", s, l)
