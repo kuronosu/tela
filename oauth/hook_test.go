@@ -97,6 +97,21 @@ func TestUseSessionLoadsStoredTokens(t *testing.T) {
 	}
 }
 
+// The component goes while the user is asked to unlock the stored tokens: the
+// UI thread does not wait for the answer.
+func TestUseSessionUnmountWhileLoading(t *testing.T) {
+	asked, answer := make(chan struct{}), make(chan struct{})
+	oauth.BeforeLoading(t, func() { close(asked); <-answer })
+	_, _, app := mountSession(t, nil)
+	<-asked
+	late := time.AfterFunc(time.Second, func() { close(answer) })
+	app.Close()
+	if !late.Stop() {
+		t.Fatal("the unmount waited for the user")
+	}
+	close(answer)
+}
+
 func TestUseSessionDenied(t *testing.T) {
 	srv, _, app := mountSession(t, nil)
 	srv.SetMode(oauthtest.Deny)

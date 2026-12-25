@@ -26,18 +26,22 @@ type Session struct {
 	// storeMu is held to write the secure storage, and taken before mu.
 	storeMu sync.Mutex
 
-	mu        sync.Mutex
-	loaded    bool
-	tok       *Token
-	gen       int // changes whenever the account does, so a late refresh is dropped
-	flight    *flight
-	listeners []func(signedIn bool, storeErr error)
+	mu     sync.Mutex // held while the OS asks the user to unlock the stored tokens
+	loaded bool
+	tok    *Token
+	gen    int // changes whenever the account does, so a late refresh is dropped
+	flight *flight
 	// storeErr is why the secure storage does not have the refresh token the
 	// server rotated to.
 	storeErr error
 	// refused is an access token that a server answered 401 to right after it
 	// was issued: another one would not change its mind.
 	refused string
+
+	// listenMu is one of its own for the UI thread, which must not wait for
+	// the user as mu may.
+	listenMu  sync.Mutex
+	listeners []func(signedIn bool, storeErr error)
 }
 
 // flight is one refresh in progress, shared by the callers that wait for
@@ -89,7 +93,7 @@ func (s *Session) loadLocked() error {
 	if s.loaded {
 		return nil
 	}
-	b, err := desktop.Secret(s.cfg.secretName())
+	b, err := secret(s.cfg.secretName())
 	switch {
 	case errors.Is(err, desktop.ErrSecretNotFound), errors.Is(err, desktop.ErrUnsupported):
 		s.loaded = true
@@ -107,7 +111,7 @@ func (s *Session) loadLocked() error {
 }
 
 // Replaced in tests.
-var setSecret = desktop.SetSecret
+var secret, setSecret = desktop.Secret, desktop.SetSecret
 
 // save makes the secure storage hold what the session has now: its tokens, or
 // nothing. That is what the last of several calls leaves, whatever each was
@@ -431,21 +435,21 @@ func (s *Session) revoke(ctx context.Context, endpoint, token, hint string) erro
 // or out (false), or what is stored stops or starts being what it has
 // (true, with why or nil), until stop is called.
 func (s *Session) watch(f func(signedIn bool, storeErr error)) (stop func()) {
-	s.mu.Lock()
+	s.listenMu.Lock()
 	s.listeners = append(s.listeners, f)
 	i := len(s.listeners) - 1
-	s.mu.Unlock()
+	s.listenMu.Unlock()
 	return func() {
-		s.mu.Lock()
+		s.listenMu.Lock()
 		s.listeners[i] = nil
-		s.mu.Unlock()
+		s.listenMu.Unlock()
 	}
 }
 
 func (s *Session) notify(signedIn bool, storeErr error) {
-	s.mu.Lock()
+	s.listenMu.Lock()
 	ls := slices.Clone(s.listeners)
-	s.mu.Unlock()
+	s.listenMu.Unlock()
 	for _, f := range ls {
 		if f != nil {
 			f(signedIn, storeErr)
