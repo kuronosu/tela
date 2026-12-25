@@ -121,6 +121,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
 - A page that a server makes lets a visitor without the program type decimals in a `kit.NumberInput` of floats.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.
+- `tela dev`: a notification that the new build shows with other buttons appears with them; the one on screen kept its own.
 - `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
 - On Windows `tela mcp`, and `tela dev` when it polls, see a save that keeps a file's size and puts back its modification time.

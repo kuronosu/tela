@@ -410,8 +410,8 @@ type hostTray struct {
 type hostNote struct {
 	id          platform.NotificationID
 	title, body string
-	open        string            // Notification.Open
-	actions     map[string]string // NotificationAction.Open by ID
+	open        string // Notification.Open
+	actions     []platform.NotificationAction
 	claims      map[*Child]bool
 }
 
@@ -428,7 +428,11 @@ func (h *Host) noteEvent(c *Child, ne platform.NotificationEvent) platform.Event
 	case platform.NotificationActivated:
 		link = hn.open
 	case platform.NotificationActionInvoked:
-		link = hn.actions[ne.Action]
+		for _, a := range hn.actions {
+			if a.ID == ne.Action {
+				link = a.Open
+			}
+		}
 	}
 	if le, ok := platform.NotificationLaunch(link, false); ok {
 		return le
@@ -728,7 +732,8 @@ func (h *Host) notify(c *Child, n platform.Notification, call func(func() error)
 	if c.state == statePending && h.active != nil {
 		for _, id := range h.active.notes {
 			hn := h.notes[id]
-			if hn != nil && !hn.claims[c] && hn.title == n.Title && hn.body == n.Body {
+			if hn != nil && !hn.claims[c] && hn.title == n.Title && hn.body == n.Body &&
+				hn.open == n.Open && slices.Equal(hn.actions, n.Actions) {
 				hn.claims[c] = true
 				c.notes = append(c.notes, id)
 				return id, nil
@@ -739,11 +744,7 @@ func (h *Host) notify(c *Child, n platform.Notification, call func(func() error)
 	if err := call(func() (err error) { id, err = h.b.Desktop().Notify(n); return err }); err != nil {
 		return 0, err
 	}
-	hn := &hostNote{id: id, title: n.Title, body: n.Body, open: n.Open, actions: map[string]string{}, claims: map[*Child]bool{c: true}}
-	for _, a := range n.Actions {
-		hn.actions[a.ID] = a.Open
-	}
-	h.notes[id] = hn
+	h.notes[id] = &hostNote{id: id, title: n.Title, body: n.Body, open: n.Open, actions: n.Actions, claims: map[*Child]bool{c: true}}
 	c.notes = append(c.notes, id)
 	return id, nil
 }

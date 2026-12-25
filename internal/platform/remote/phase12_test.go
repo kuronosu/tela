@@ -617,3 +617,61 @@ func TestNotificationLinksAcrossSwap(t *testing.T) {
 		}
 	}
 }
+
+// TestNotificationAdopted: a starting build takes over the notification of the
+// active one only if it is the same in all that the user sees and opens.
+func TestNotificationAdopted(t *testing.T) {
+	was := platform.Notification{Title: "one", Body: "body", Open: "notes:open?id=1",
+		Actions: []platform.NotificationAction{{ID: "1", Label: "Later", Open: "notes:later"}, {ID: "2", Label: "Mute"}}}
+	for name, tc := range map[string]struct {
+		change func(n *platform.Notification)
+		same   bool
+	}{
+		"nothing":  {func(*platform.Notification) {}, true},
+		"title":    {func(n *platform.Notification) { n.Title = "two" }, false},
+		"body":     {func(n *platform.Notification) { n.Body = "" }, false},
+		"link":     {func(n *platform.Notification) { n.Open = "notes:open?id=2" }, false},
+		"label":    {func(n *platform.Notification) { n.Actions[1].Label = "Quiet" }, false},
+		"its link": {func(n *platform.Notification) { n.Actions[0].Open = "notes:now" }, false},
+		"a button": {func(n *platform.Notification) { n.Actions = n.Actions[:1] }, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPair(t, HostOptions{}, headless.Options{})
+			show := func(a *app, n platform.Notification) (id platform.NotificationID) {
+				t.Helper()
+				a.newWindow(platform.WindowOptions{Title: "notes"})
+				a.ui(func() {
+					var err error
+					if id, err = a.b.Desktop().Notify(n); err != nil {
+						t.Errorf("Notify: %v", err)
+					}
+				})
+				return id
+			}
+			a := p.dial("a").start()
+			first := show(a, was)
+			a.configured()
+			now := was
+			now.Actions = slices.Clone(was.Actions)
+			tc.change(&now)
+			b := p.dial("b").start()
+			second := show(b, now)
+			cb := p.child(1)
+			b.configured()
+			p.promote(cb)
+			if (first == second) != tc.same {
+				t.Errorf("the notifications are %d and %d, want the same: %v", first, second, tc.same)
+			}
+			// A third build gets the link of what the second one shows.
+			c := p.dial("c").start()
+			c.newWindow(platform.WindowOptions{Title: "notes"})
+			cc := p.child(2)
+			c.configured()
+			p.promote(cc)
+			p.hb.InjectApp(platform.NotificationEvent{ID: second, Kind: platform.NotificationActivated})
+			if got := c.waitEvent("launch event", isType[platform.LaunchEvent]).(platform.LaunchEvent); !slices.Equal(got.Launch.Args, []string{now.Open}) {
+				t.Errorf("the click gave %+v, want the link %s", got, now.Open)
+			}
+		})
+	}
+}
