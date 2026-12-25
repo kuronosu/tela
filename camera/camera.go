@@ -20,8 +20,9 @@ import (
 // h.TextFn or a style function, which follow them without a build; with Latest in
 // a handler.
 //
-// [Camera.View] shows its picture. The methods do not wait, and are safe from any
-// goroutine.
+// [Camera.View] shows its picture. The methods are safe from any goroutine. None waits
+// for the user or for the camera to start, but [Camera.Close] waits until the light is
+// out.
 type Camera struct {
 	// Live is whether the camera is on and gives pictures.
 	Live *tela.Value[bool]
@@ -102,7 +103,9 @@ func OnFrame(f func(*Frame)) Option { return func(o *options) { o.onFrame = f } 
 func OnError(f func(error)) Option { return func(o *options) { o.onError = f } }
 
 // UseCamera opens a camera while the component is mounted, and returns it, the same
-// one on every build. The user is asked for the permission when it opens, so mount
+// one on every build. To show a camera in several places give them the *Camera: where the
+// system lends a camera once, as Linux does, a second UseCamera of it ends in
+// [ErrInUse]. The user is asked for the permission when it opens, so mount
 // it when they ask for the camera, or use [StartClosed].
 //
 // Another [DeviceID], [Facing], [Size] or [FrameRate] in a later build opens it
@@ -167,7 +170,7 @@ func UseCamera(opts ...Option) *Camera {
 //	cam.View(h.Class("w-full rounded-lg bg-black"), h.AriaLabel("Camera"))
 //
 // It shows its background while there is no picture. Call it in the build of a
-// component: it follows Width and Height.
+// component: it follows Width and Height. Several may show the same camera.
 func (c *Camera) View(props ...tela.Child) tela.Node {
 	all := make([]tela.Child, 0, len(props)+3)
 	all = append(all, h.Class("object-contain"))
@@ -185,7 +188,8 @@ func (c *Camera) View(props ...tela.Child) tela.Node {
 func (c *Camera) Texture() *tela.Texture { return c.tex }
 
 // Open opens the camera, again if it is open: after [Camera.Close], or to try again
-// after an error. The user is asked for the permission, if they were not.
+// after an error. The user is asked for the permission, if they were not. One that is
+// open is closed first, as [Camera.Close] does.
 func (c *Camera) Open() {
 	c.mu.Lock()
 	if c.ended {
@@ -233,7 +237,9 @@ func (c *Camera) Open() {
 	}
 }
 
-// Close turns the camera off, and takes its picture from the view.
+// Close turns the camera off, and takes its picture from the view. It waits for the
+// system to do it, on macOS a second at most. So do the unmount, and another [Size] or
+// [DeviceID] in a build.
 func (c *Camera) Close() {
 	c.mu.Lock()
 	if c.ended {

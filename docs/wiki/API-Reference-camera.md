@@ -85,7 +85,7 @@ var (
     ErrInsecure = device.ErrInsecure
     // ErrNoCamera: there is none, or the one that was asked for is gone.
     ErrNoCamera = device.ErrNoCamera
-    // ErrInUse: another program has the camera.
+    // ErrInUse: another program has the camera, or another [UseCamera] of this app.
     ErrInUse = device.ErrInUse
     // ErrUnsupported: Tela has no camera on this system, or the browser has none
     // for pages.
@@ -123,7 +123,7 @@ type Camera struct {
 
 Camera is a camera that a component uses: the handle of [`UseCamera`](#func-usecamera). Its fields are Values that it sets and the application reads: with Get in a build, or in an h.TextFn or a style function, which follow them without a build; with Latest in a handler.
 
-[`Camera.View`](#func-camera-view) shows its picture. The methods do not wait, and are safe from any goroutine.
+[`Camera.View`](#func-camera-view) shows its picture. The methods are safe from any goroutine. None waits for the user or for the camera to start, but [`Camera.Close`](#func-camera-close) waits until the light is out.
 
 #### func UseCamera
 
@@ -131,7 +131,7 @@ Camera is a camera that a component uses: the handle of [`UseCamera`](#func-usec
 func UseCamera(opts ...Option) *Camera
 ```
 
-UseCamera opens a camera while the component is mounted, and returns it, the same one on every build. The user is asked for the permission when it opens, so mount it when they ask for the camera, or use [`StartClosed`](#func-startclosed).
+UseCamera opens a camera while the component is mounted, and returns it, the same one on every build. To show a camera in several places give them the \*Camera: where the system lends a camera once, as Linux does, a second UseCamera of it ends in [`ErrInUse`](#variables). The user is asked for the permission when it opens, so mount it when they ask for the camera, or use [`StartClosed`](#func-startclosed).
 
 Another [`DeviceID`](#func-deviceid), [`Facing`](#func-facing), [`Size`](#func-size) or [`FrameRate`](#func-framerate) in a later build opens it again with them. The light goes out when the component unmounts, after [`Camera.Close`](#func-camera-close), and when the user leaves the page; if the browser brings the page back as it was, the camera opens again.
 
@@ -141,7 +141,7 @@ Another [`DeviceID`](#func-deviceid), [`Facing`](#func-facing), [`Size`](#func-s
 func (c *Camera) Close()
 ```
 
-Close turns the camera off, and takes its picture from the view.
+Close turns the camera off, and takes its picture from the view. It waits for the system to do it, on macOS a second at most. So do the unmount, and another [`Size`](#func-size) or [`DeviceID`](#func-deviceid) in a build.
 
 #### func (*Camera) JPEG
 
@@ -157,7 +157,7 @@ JPEG is [`Camera.Photo`](#func-camera-photo) as the bytes of a JPEG file, with a
 func (c *Camera) Open()
 ```
 
-Open opens the camera, again if it is open: after [`Camera.Close`](#func-camera-close), or to try again after an error. The user is asked for the permission, if they were not.
+Open opens the camera, again if it is open: after [`Camera.Close`](#func-camera-close), or to try again after an error. The user is asked for the permission, if they were not. One that is open is closed first, as [`Camera.Close`](#func-camera-close) does.
 
 #### func (*Camera) Photo
 
@@ -187,7 +187,7 @@ View shows the picture of the camera: an h.Texture, fitted in its box with objec
 cam.View(h.Class("w-full rounded-lg bg-black"), h.AriaLabel("Camera"))
 ```
 
-It shows its background while there is no picture. Call it in the build of a component: it follows Width and Height.
+It shows its background while there is no picture. Call it in the build of a component: it follows Width and Height. Several may show the same camera.
 
 ### type Device
 

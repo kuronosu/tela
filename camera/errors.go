@@ -19,7 +19,7 @@ var (
 	ErrInsecure = device.ErrInsecure
 	// ErrNoCamera: there is none, or the one that was asked for is gone.
 	ErrNoCamera = device.ErrNoCamera
-	// ErrInUse: another program has the camera.
+	// ErrInUse: another program has the camera, or another [UseCamera] of this app.
 	ErrInUse = device.ErrInUse
 	// ErrUnsupported: Tela has no camera on this system, or the browser has none
 	// for pages.
@@ -45,7 +45,7 @@ func refine(err error) error {
 	case errors.Is(err, ErrNoCamera):
 		do = "connect a camera, or choose another of camera.Devices, and open it again"
 	case errors.Is(err, ErrInUse):
-		do = "close the program that uses it, and open it again"
+		do = "close what uses it, and open it again"
 	default:
 		return err
 	}

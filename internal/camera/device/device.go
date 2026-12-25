@@ -52,7 +52,7 @@ var (
 	ErrPermission  = errors.New("camera: no permission to use the camera")
 	ErrInsecure    = errors.New("camera: a browser gives the camera to secure pages only")
 	ErrNoCamera    = errors.New("camera: there is no such camera")
-	ErrInUse       = errors.New("camera: another program uses the camera")
+	ErrInUse       = errors.New("camera: another program, or another component of this app, uses the camera")
 	ErrUnsupported = errors.New("camera: not supported here")
 )
 
@@ -100,7 +100,8 @@ type Config struct {
 	// ones. It has memory for a few: those that were not released.
 	Frame func(Frame)
 	// Failed is called once, if the stream ends by itself. The stream still has
-	// to be closed.
+	// to be closed. It may be called after Close returned, when the stream was
+	// ending as it was closed.
 	Failed func(error)
 }
 
@@ -123,7 +124,6 @@ type Stream interface {
 	// Info is the camera, with its name.
 	Info() Info
 	// Close turns it off, light included, before it returns, and does not wait
-	// for long. Neither function of the Config is called after it. It may be
-	// called again.
+	// for long. Frame is not called after it. It may be called again.
 	Close()
 }

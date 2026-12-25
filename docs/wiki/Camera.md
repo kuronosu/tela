@@ -26,7 +26,7 @@ func Scanner() tela.Node {
 
 The camera is on, with its light, from the moment a component with `UseCamera` is
 mounted until it unmounts, so show that component when the user asks for the
-camera. `cam.Close()` turns it off before that, and `cam.Open()` on again;
+camera. `cam.Close()` turns it off before that, and waits until it is, and `cam.Open()` on again;
 `camera.StartClosed()` waits for the first `Open`. When the user leaves the page the
 light goes out too. In a browser's hidden tab the camera stays on, and gives no
 pictures until the tab is seen.
@@ -52,6 +52,11 @@ leaves their names and IDs empty.
 `cam.View(props...)` is an `h.Texture` with the ratio of the picture and
 `object-contain`, as a [video](Video#the-picture)'s: give it one size, or
 `object-cover` and two.
+
+To show one camera in several places, or in a component and the ones inside it, call
+`UseCamera` once and give them `cam`: each may have its `View`. A second `UseCamera` of the
+same camera works in a browser, but not on Linux, which lends a camera once: it ends in
+`camera.ErrInUse`.
 
 ## Photos, and reading the pictures
 
@@ -81,7 +86,7 @@ during the call; `f.Image()` is a copy to keep.
 | `camera.ErrPermission` | The user said no, or took it back, or the page's `Permissions-Policy` forbids it. Most browsers do not ask again: the user allows it in the settings of the site. On Linux, the user may not open `/dev/video*`; on Windows and macOS, its privacy settings |
 | `camera.ErrInsecure` | The page is not on https, nor on localhost |
 | `camera.ErrNoCamera` | There is none, or it was unplugged |
-| `camera.ErrInUse` | Another program has it |
+| `camera.ErrInUse` | Another program has it, or another `UseCamera` of the app |
 | `camera.ErrUnsupported` | No camera on this system, or in this browser |
 
 ## Privacy
