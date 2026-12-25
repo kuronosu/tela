@@ -156,6 +156,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] Sound: a device unplugged or changed while it plays, `IAudioClient3`'s short periods, Bluetooth, a denied microphone, Windows 10, the media flyout and keys
 - [ ] Video: the player and `kit.Video` in fullscreen
 - [ ] Browser services (ADR-375): the badge, also after a change of the scale, a logout with unsaved changes, also with the window hidden in the tray, the share sheet, the location prompt
+- [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 reports a second, Alt+Tab, Win+L and a UAC prompt during a lock, and in a remote desktop and a virtual machine turning on and on past the edge
 
 ### Browsers
 

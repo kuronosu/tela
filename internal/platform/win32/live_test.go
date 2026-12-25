@@ -27,7 +27,6 @@ var (
 	procGetPixel         = gdi32.NewProc("GetPixel")
 	procOpenInputDesktop = user32.NewProc("OpenInputDesktop")
 	procCloseDesktop     = user32.NewProc("CloseDesktop")
-	procSetCursorPos     = user32.NewProc("SetCursorPos")
 )
 
 // parkCursor moves the real mouse cursor to the bottom-right corner of the
@@ -166,6 +165,10 @@ func TestStructLayout(t *testing.T) {
 		"monitorInfo":      {unsafe.Sizeof(monitorInfo{}), 40},
 		"flashWInfo":       {unsafe.Sizeof(flashWInfo{}), pick(32, 20)},
 		"iconInfo":         {unsafe.Sizeof(iconInfo{}), pick(32, 20)},
+		"rawInputDevice":   {unsafe.Sizeof(rawInputDevice{}), pick(16, 12)},
+		"rawInputHeader":   {unsafe.Sizeof(rawInputHeader{}), pick(24, 16)},
+		"rawMouse":         {unsafe.Sizeof(rawMouse{}), 24},
+		"rawInput":         {unsafe.Sizeof(rawInput{}), pick(48, 40)},
 	} {
 		if tc.got != tc.want {
 			t.Errorf("sizeof(%s) = %d, want %d", name, tc.got, tc.want)

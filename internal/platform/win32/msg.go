@@ -9,6 +9,19 @@ import (
 // Window message numbers and flags that the pure decoders below depend on.
 // The rest of the messages live in the Windows-only files.
 const (
+	wmDestroy       = 0x0002
+	wmMove          = 0x0003
+	wmSize          = 0x0005
+	sizeMinimized   = 1
+	wmActivate      = 0x0006
+	wmEnable        = 0x000A
+	wmShowWindow    = 0x0018
+	wmCancelMode    = 0x001F
+	wmDisplayChange = 0x007E
+	wmEnterMenuLoop = 0x0211
+	wmEnterSizeMove = 0x0231
+	wmDPIChanged    = 0x02E0
+
 	wmKeyFirst    = 0x0100
 	wmKeyDown     = 0x0100
 	wmKeyUp       = 0x0101

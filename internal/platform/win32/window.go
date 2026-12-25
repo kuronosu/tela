@@ -47,6 +47,7 @@ type Window struct {
 	mods     platform.Modifiers          // keyboard modifiers of the message being handled
 	tracking bool                        // TrackMouseEvent(TME_LEAVE) is armed
 	cursor   platform.Cursor
+	lock     lockState // pointerlock_windows.go
 
 	// IME state (ime_windows.go).
 	ime imeWindow
@@ -282,8 +283,13 @@ func (w *Window) SetCursor(c platform.Cursor) {
 	}
 }
 
-// applyCursor makes the current cursor the visible one.
+// applyCursor makes the current cursor the visible one, or hides it during a
+// pointer lock.
 func (w *Window) applyCursor() {
+	if w.ptr.locked {
+		procSetCursor.Call(w.b.lockCursor(w.lock.remote))
+		return
+	}
 	procSetCursor.Call(w.b.cursorHandle(w.cursor))
 }
 
@@ -320,6 +326,7 @@ func (w *Window) Close() {
 	if w.Closed() {
 		return
 	}
+	w.stopLock()
 	for _, c := range slices.Clone(w.b.loop.Windows()) {
 		if c.parent == w {
 			c.Close()
@@ -367,10 +374,11 @@ func (w *Window) unregister() {
 // keys that are held first (synthetic releases, ADR-050); gaining it presses
 // nothing, so the keys already down are ignored until their release. The IME
 // session ends before the FocusEvent of a loss and starts after the one of a
-// gain (as in the headless backend).
+// gain (as in the headless backend). A pointer lock ends first.
 func (w *Window) setFocused(focused bool) {
 	if w.focused != focused {
 		if !focused {
+			w.endLock()
 			w.kbd.focusLost(w.kenv) // while keyEvent still delivers
 		}
 		w.focused = focused

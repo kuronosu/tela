@@ -440,6 +440,7 @@ func (w *Window) StartDrag(opts platform.DragOptions) error {
 	}
 	b.integ.drag = d
 	// OLE takes the pointer from here on.
+	w.endLock()
 	w.mods = w.modifiers()
 	w.ptr.captureLost(w.emitFn)
 	w.releaseCapture()

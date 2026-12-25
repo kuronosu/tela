@@ -352,6 +352,7 @@ func (w *Window) trackPopup(at platform.Point, items []platform.MenuItem) (platf
 			flags |= tpmRightAlign
 		}
 	}
+	w.b.endLocks()
 	procSetForegroundWindow.Call(w.hwnd)
 	cmd, _, _ := procTrackPopupMenuEx.Call(menu, flags, uintptr(p.x), uintptr(p.y), w.hwnd, 0)
 	postMessage(w.hwnd, wmNull, 0, 0)

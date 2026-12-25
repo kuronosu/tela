@@ -278,7 +278,7 @@ func (w *Window) takesInput(x, y int) bool {
 // passIfFaint lets the pointer through when the cursor rests over the
 // window's client area outside the input mask, with no button held.
 func (w *Window) passIfFaint() {
-	if w.ptr.held != 0 {
+	if w.ptr.held != 0 || w.ptr.locked {
 		return
 	}
 	var p point

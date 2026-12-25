@@ -52,6 +52,8 @@ type Backend struct {
 	failed  bool // the handler panicked inside WndProc
 	failure any  // the panic value, re-raised by Run
 	cursors map[platform.Cursor]uintptr
+	blank   uintptr // the cursor of a remote pointer lock (lockCursor)
+	raw     rawBuffers
 	msg     msg
 	// settings are the system settings as last read (see settings.go).
 	settings platform.SystemSettings
@@ -166,15 +168,17 @@ func (b *Backend) Run(h platform.Handler) error {
 	b.pump() // the ConfigureEvents queued by NewWindow
 	for !b.loop.Quitting() && !b.failed {
 		b.iterations.Add(1)
-		r, _, e := procGetMessageW.Call(uintptr(unsafe.Pointer(&b.msg)), 0, 0, 0)
+		// SyscallN, unlike Call, allocates nothing: a locked mouse may send
+		// 8000 messages a second.
+		r, _, e := syscall.SyscallN(procGetMessageW.Addr(), uintptr(unsafe.Pointer(&b.msg)), 0, 0, 0)
 		switch int32(r) {
 		case 0: // WM_QUIT
 			return b.exit()
 		case -1:
 			return winError("GetMessageW", e)
 		}
-		procTranslateMessage.Call(uintptr(unsafe.Pointer(&b.msg)))
-		procDispatchMessageW.Call(uintptr(unsafe.Pointer(&b.msg)))
+		syscall.SyscallN(procTranslateMessage.Addr(), uintptr(unsafe.Pointer(&b.msg)))
+		syscall.SyscallN(procDispatchMessageW.Addr(), uintptr(unsafe.Pointer(&b.msg)))
 	}
 	return b.exit()
 }

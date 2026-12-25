@@ -109,6 +109,28 @@
 // release, like the other backends. WM_POINTER (touch and pen) is not used
 // yet: touch arrives as the mouse messages Windows synthesizes.
 //
+// # Pointer lock
+//
+// pointerlock.go and pointerlock_windows.go (platform.PointerLockWindow,
+// ADR-404). The motion is raw mouse input (WM_INPUT), registered only during
+// a lock and without RIDEV_NOLEGACY: the buttons and the wheel keep their
+// messages. ClipCursor holds the pointer on the pixel where it was, or on the
+// center of the app's area if it was elsewhere, so that those messages go to
+// the window under it: this one. Every way out ends in stopLock, which
+// removes the clip and the registration and puts the pointer back.
+//
+//   - The lock needs the foreground and not only WM_SETFOCUS, which a window
+//     shown behind another program's gets too.
+//   - WM_KILLFOCUS, hiding, minimizing, disabling and the modal loops (menus,
+//     move and size, dialogs, drags) end it. A popup menu with TPM_NONOTIFY
+//     sends no WM_ENTERMENULOOP, so what opens one ends it first (endLocks).
+//   - Windows drops the clip at times: it is set again when the window or the
+//     displays change, and at a WM_MOUSEMOVE outside it.
+//   - Remote desktops, virtual machines and tablets send absolute positions,
+//     whose differences are the motion, in logical pixels. In a remote session
+//     the pointer that moves is the client's: the clip is the app's whole area,
+//     and a pointer near its edge goes back to the center (SDL's approach).
+//
 // # Keyboard
 //
 // A key press is several messages, and a KeyEvent needs them all

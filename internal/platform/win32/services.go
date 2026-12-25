@@ -307,6 +307,7 @@ func (b *Backend) runModal() {
 	}
 	show := d.modal[0]
 	d.modal = slices.Delete(d.modal, 0, 1)
+	b.endLocks()
 	func() {
 		d.modalRunning = true
 		defer func() { d.modalRunning = false }()

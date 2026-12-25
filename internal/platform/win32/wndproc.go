@@ -94,6 +94,9 @@ func wndProc(hwnd, msg, wparam, lparam uintptr) (ret uintptr) {
 		return b.message(hwnd, uint32(msg), wparam, lparam)
 	}
 	ret = w.message(uint32(msg), wparam, lparam)
+	if w.ptr.locked {
+		w.lockAfter(uint32(msg), wparam)
+	}
 	// Run a pass for the events this message queued. Inside the modal loops
 	// of DefWindowProc this is the only place that runs one; outside, it
 	// saves a round trip through the message queue.
@@ -131,6 +134,11 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 		// A click (in the client area, on the frame or a side button) or
 		// a wheel between Alt's press and release: Alt was not alone.
 		w.integ.keys.reset()
+	}
+	if w.ptr.locked {
+		if r, done := w.lockMessage(msg, wparam, lparam); done {
+			return r
+		}
 	}
 	if w.overlay {
 		// DWM's caption buttons over a TitleBarOverlay window

@@ -28,17 +28,23 @@ const (
 //     another window, a modal dialog, Alt+Tab) ends with a PointerCancel.
 //   - A release without a press the window saw (the press began on the title
 //     bar) is dropped.
+//   - During a pointer lock there are no moves, enters nor leaves, and the
+//     rest comes from where the lock began (lock, in pointerlock.go).
 type pointerState struct {
 	inside       bool // the app believes the pointer is in the window
 	leavePending bool // the pointer left while buttons were held
 	held         platform.Buttons
 	pos          platform.Point // last known position, logical px
+	locked       bool           // pos is where the lock began, and stays
 }
 
 // move handles WM_MOUSEMOVE at pos. inClient says whether the position lies
 // inside the client area. It reports whether the window must (re)arm the
 // WM_MOUSELEAVE tracking, which is the case while the pointer is inside.
 func (p *pointerState) move(pos platform.Point, inClient bool, emit func(platform.PointerEvent)) (track bool) {
+	if p.locked {
+		return false
+	}
 	p.pos = pos
 	switch {
 	case inClient && p.leavePending:
@@ -55,6 +61,9 @@ func (p *pointerState) move(pos platform.Point, inClient bool, emit func(platfor
 
 // button handles a button press or release at pos.
 func (p *pointerState) button(btn platform.PointerButton, down bool, pos platform.Point, emit func(platform.PointerEvent)) captureAction {
+	if p.locked {
+		pos = p.pos
+	}
 	p.pos = pos
 	if down {
 		if !p.inside {
@@ -87,7 +96,7 @@ func (p *pointerState) button(btn platform.PointerButton, down bool, pos platfor
 // buttons held the leave waits for their release.
 func (p *pointerState) leaveMessage(emit func(platform.PointerEvent)) {
 	switch {
-	case !p.inside:
+	case !p.inside, p.locked:
 	case p.held != 0:
 		p.leavePending = true
 	default:
@@ -111,6 +120,9 @@ func (p *pointerState) captureLost(emit func(platform.PointerEvent)) {
 }
 
 func (p *pointerState) enter(emit func(platform.PointerEvent)) {
+	if p.locked {
+		return
+	}
 	p.inside = true
 	emit(platform.PointerEvent{Action: platform.PointerEnter, Pos: p.pos, Buttons: p.held})
 }
