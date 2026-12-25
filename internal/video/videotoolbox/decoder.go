@@ -142,7 +142,8 @@ var limit = 500 * time.Millisecond
 
 // An iPhone 17 (iOS 27.2) did not call out for one packet of some hundred
 // thousand, and went on with those after it: a frame that is not shown. It is so
-// when that many of the later ones came, or some and then nothing for a while.
+// when later ones came and then nothing for a while. When that many came, Decode
+// gives the system no more and waits for it, since each of them holds a picture.
 // The last one before a Flush has none after it, and only the while.
 const (
 	lateAfter = 2 * inFlight
@@ -291,7 +292,7 @@ func (d *decoder) take(working int, all bool) (frames []media.Frame, err error) 
 		first, later := d.oldest()
 		at := d.waiting[first]
 		missing := later > 0 || all && len(d.waiting) == 1 && d.came
-		if missing && (quiet || later >= lateAfter) {
+		if missing && quiet {
 			delete(d.waiting, first)
 			d.results[first] = result{pts: at}
 			quiet = false
@@ -300,7 +301,7 @@ func (d *decoder) take(working int, all bool) (frames []media.Frame, err error) 
 		}
 		n := len(d.waiting)
 		d.mu.Unlock()
-		if n <= working {
+		if n <= working && later < lateAfter {
 			break
 		}
 		rest := limit
