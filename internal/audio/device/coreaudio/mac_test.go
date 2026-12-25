@@ -250,6 +250,8 @@ func (m *fakeMac) held() bool {
 	return m.kept
 }
 
+func (m *fakeMac) wanted() {}
+
 func (m *fakeMac) yields() uint64 {
 	m.mu.Lock()
 	defer m.mu.Unlock()

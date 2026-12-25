@@ -198,13 +198,14 @@ func (s *stream) adjust() error {
 	held := running && s.d.sys.held()
 	running = running && !held
 	if stuck > stalls {
-		return fmt.Errorf("%w: %q does not run (OSStatus %d)", device.ErrNoDevice, s.on.name, code)
+		return fmt.Errorf("%w: %q does not run (status %d)", device.ErrNoDevice, s.on.name, code)
 	}
 	h, err := s.d.pick(s.cfg.Device, s.out, false)
 	if err != nil {
 		return err
 	}
-	if s.unit != nil && (reopen || !s.on.same(&h)) {
+	as := s.as(h)
+	if s.unit != nil && (reopen || !s.on.same(&as)) {
 		s.shut()
 	}
 	if s.holds.id != 0 && s.holds.id != h.id {
@@ -217,6 +218,8 @@ func (s *stream) adjust() error {
 		ask = min(ask, 4*cutCycle)
 	}
 	h.buffer = s.d.want(s, &h, cycleFrames(&h, ask, doubled))
+	changed := was != h.buffer
+	h = s.as(h)
 	if s.unit == nil {
 		if err := s.fit(h); err != nil {
 			return err
@@ -225,7 +228,7 @@ func (s *stream) adjust() error {
 	s.mu.Lock()
 	s.hw = h
 	s.level()
-	if was != h.buffer {
+	if changed {
 		s.base = mark{after: time.Now().Add(stall / 6)}
 	}
 	if !s.lostAt.IsZero() && !running {
@@ -253,6 +256,14 @@ func (s *stream) adjust() error {
 	}
 	s.mu.Unlock()
 	return nil
+}
+
+// as is h as this stream's unit sees it.
+func (s *stream) as(h hardware) hardware {
+	if s.out {
+		return h
+	}
+	return h.in(s.format.Rate)
 }
 
 // fit opens the unit on h.
@@ -535,14 +546,18 @@ func (s *stream) observe(now time.Time) {
 			timed = false // a device was seen to give nonsense (Chromium)
 		}
 	}
+	late := dev.Duration(int64(s.hw.latency)) // between the device and the air
+	if timed && s.hw.heard {
+		late = 0
+	}
 	if s.out {
 		if c.got > 0 {
-			s.clock.Report(int64(c.frame), at.Add(dev.Duration(int64(s.hw.latency))), true)
+			s.clock.Report(int64(c.frame), at.Add(late), true)
 		}
 	} else {
 		// The frames that wait have the numbers after those given.
 		waits := int64(c.frame - atomic.LoadUint64(&s.ring.read))
-		s.clock.Report(s.given+waits*int64(s.format.Rate)/int64(s.hw.rate), at.Add(-dev.Duration(int64(s.hw.latency))), true)
+		s.clock.Report(s.given+waits*int64(s.format.Rate)/int64(s.hw.rate), at.Add(-late), true)
 	}
 	if c.lacks != old.lacks {
 		s.stats.Underruns += int64(c.lacks - old.lacks)
@@ -556,7 +571,7 @@ func (s *stream) observe(now time.Time) {
 			}
 		}
 	}
-	if timed {
+	if timed && !s.hw.heard {
 		s.skipped(c, at, now)
 	}
 }
@@ -603,6 +618,7 @@ func (s *stream) Start() error {
 	if err := s.check(); err != nil || s.stop != nil {
 		return err
 	}
+	s.d.sys.wanted()
 	s.mu.Lock()
 	s.running, s.yields = true, s.d.sys.yields()
 	if c, ok := s.ring.last(); ok {
@@ -655,6 +671,9 @@ func (s *stream) flushLocked(now time.Time) {
 		return
 	}
 	s.ring.skip(0)
+	if !s.running {
+		s.ring.stale.Store(true)
+	}
 	if !s.live {
 		s.ring.drop(s.ring.written) // no cycle will
 	}

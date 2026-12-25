@@ -93,6 +93,7 @@ func (p *fakePhone) open(cfg unitConfig) (unit, error) {
 
 func (p *fakePhone) held() bool     { return p.s.held() }
 func (p *fakePhone) yields() uint64 { return p.s.yields() }
+func (p *fakePhone) wanted()        { p.s.wanted() }
 func (p *fakePhone) byDefault(input bool) uint32 {
 	return p.fakeMac.byDefault(input) + 100*p.s.current()
 }
@@ -294,6 +295,40 @@ func TestRefusedAndReset(t *testing.T) {
 		want(t, c, "record false", "on")
 		if s.Stats().Moves != 0 {
 			t.Error("it did not go to another device")
+		}
+	})
+}
+
+// TestTaken is Android's loss of the audio focus, which nobody gives back.
+func TestTaken(t *testing.T) {
+	onPhoneScript(t, func(t *testing.T, p *fakePhone, c *fakeClaim, d *Driver) {
+		failed := make(chan error, 10)
+		music := device.Config{Yields: true, Failed: func(err error) { failed <- err }}
+		s, _ := play(t, d, music)
+		game, _ := play(t, d, device.Config{Failed: func(err error) { t.Errorf("it failed: %v", err) }})
+		s.Start()
+		game.Start()
+		going(t, game, true)
+		c.take()
+		p.s.take()
+		going(t, game, false)
+		if len(failed) != 1 || <-failed != device.ErrYielded {
+			t.Error("the music did not pause")
+		}
+		time.Sleep(time.Minute)
+		want(t, c)
+		// The user plays it again, and with it all the app sounds.
+		s, _ = play(t, d, music)
+		s.Start()
+		going(t, s, true)
+		going(t, game, true)
+		want(t, c, "on")
+		p.s.take()
+		p.s.front()
+		time.Sleep(2 * regret)
+		going(t, game, true)
+		if len(failed) != 1 {
+			t.Error("the music did not pause the second time")
 		}
 	})
 }

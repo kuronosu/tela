@@ -9,6 +9,9 @@
 // the phone's sound (session.go): a call or the background makes the streams
 // wait. The rest below holds there too.
 //
+// On Android (ADR-386, experimental) nothing is CoreAudio's: AAudio is below the
+// same streams (system_android.go), with procs in Go (softproc.go).
+//
 // References: Apple's headers of the macOS 15.5 SDK, its Technical Note
 // TN2091, and, for what they do not say, Chromium's media/audio (BSD),
 // Mozilla's cubeb-coreaudio-rs (ISC), PortAudio and miniaudio. Nothing is
@@ -53,6 +56,7 @@ package coreaudio
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"sync"
 	"time"
@@ -122,7 +126,12 @@ func newDriver(sys system) *Driver {
 }
 
 // Name implements device.Driver.
-func (d *Driver) Name() string { return "coreaudio" }
+func (d *Driver) Name() string {
+	if runtime.GOOS == "android" {
+		return "aaudio"
+	}
+	return "coreaudio"
+}
 
 // spawn runs f on a goroutine that Close waits for.
 func (d *Driver) spawn(f func()) {

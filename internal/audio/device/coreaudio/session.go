@@ -12,7 +12,8 @@ import (
 // category), and from when to when (active). While another one has it, the
 // units do not run. session keeps the claim for the units there are, and turns
 // what the system tells of it into system.held and system.yields. What needs a
-// phone is in system_ios.go.
+// phone is in system_ios.go. Android's audio focus is the same kind of claim,
+// without categories (system_android.go).
 //
 // The category is Playback, which sounds with the silent switch on, and
 // PlayAndRecord only while an input is open: it changes how the speaker sounds
@@ -75,6 +76,7 @@ type session struct {
 	hidden      bool
 	lost        bool
 	refused     bool
+	taken       bool // interrupted is for good: another app has the sound now
 	yielded     uint64
 	listeners   map[int]func()
 	last        int
@@ -240,8 +242,28 @@ func (s *session) resume(goOn bool) {
 		if s.interrupted && !goOn {
 			s.yielded++
 		}
-		s.interrupted = false
+		s.interrupted, s.taken = false, false
 	})
+}
+
+// take: another app has the sound for good, as Android says of its audio focus.
+// What the user started pauses, and the rest waits until the app is used again
+// (front), or starts a stream (wanted).
+func (s *session) take() {
+	s.tell(func() {
+		s.era++
+		s.yielded++
+		s.interrupted, s.taken = true, true
+	})
+}
+
+func (s *session) wanted() {
+	s.mu.Lock()
+	taken := s.taken
+	s.mu.Unlock()
+	if taken {
+		s.tell(func() { s.interrupted, s.taken = false, false })
+	}
 }
 
 // unplug: what was heard went away. stopped tells that the system stopped the
@@ -261,7 +283,7 @@ func (s *session) die() { s.tell(func() { s.lost = true; s.era++ }) }
 
 func (s *session) revive() {
 	s.tell(func() {
-		s.lost, s.interrupted, s.reset = false, false, true
+		s.lost, s.interrupted, s.taken, s.reset = false, false, false, true
 		s.era++
 	})
 }

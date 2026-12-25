@@ -144,6 +144,7 @@ type mac struct{ toolbox }
 
 func (mac) held() bool     { return false }
 func (mac) yields() uint64 { return 0 }
+func (mac) wanted()        {}
 
 func (mac) open(cfg unitConfig) (unit, error) {
 	u, err := newHAL(cfg)

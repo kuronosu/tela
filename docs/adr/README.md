@@ -385,3 +385,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [382](382-android-and-ios-experimental.md) | 2026-12-24 | Android and iOS, experimental: no C instead of no cgo, on Go 1.28 | proposed; would amend 001 |
 | [383](383-vulkan-on-android.md) | 2026-12-24 | The GPU on Android: the Vulkan device, a swapchain on the Activity's surface | proposed; amends 281, 289, 382 |
 | [384](384-metal-device.md) | 2026-12-24 | A Metal device, for iOS first | proposed; would extend 281, 282, 288 |
+| [386](386-audio-on-phones.md) | 2026-12-24 | Audio on iOS (RemoteIO) and Android (AAudio): the Mac's engine, and who has the phone's sound | proposed; extends 338, 382 |

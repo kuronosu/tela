@@ -26,7 +26,7 @@
 // app gets as keys what does not write, and the system types the rest
 // (keys_ios.go).
 //
-// Missing: the system's handles, magnifier and menu for a selection, inline
-// predictions, images in the pasteboard, VoiceOver, UIScene, insets in the
-// contract, the text size of the system, links and sharing.
+// Missing: the media session, the system's handles, magnifier and menu for a
+// selection, inline predictions, images in the pasteboard, VoiceOver, UIScene,
+// insets in the contract, the text size of the system, links and sharing.
 package uikit

@@ -76,6 +76,14 @@
 // which is a lot over Bluetooth or a remote desktop. A short fade avoids the click
 // of a sound that is cut.
 //
+// # On a phone (experimental)
+//
+// The phone decides who sounds. During a call, or with the app in the
+// background, a sound waits with its position still, and then goes on. When the
+// headphones are taken out, or another app plays, a [Player] pauses, as the
+// user expects, without an error, and Play goes on from there. What plays here
+// stops the music of other apps.
+//
 // # In a browser
 //
 // A page may sound once the user clicked, tapped or pressed a key in it. What

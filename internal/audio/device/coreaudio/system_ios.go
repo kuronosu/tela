@@ -243,6 +243,7 @@ func (p *phone) deactivate() { _ = p.setActive(false, notifyOthers) } // without
 
 func (p *phone) held() bool     { return p.s.held() }
 func (p *phone) yields() uint64 { return p.s.yields() }
+func (p *phone) wanted()        { p.s.wanted() }
 func (p *phone) devices() ([]uint32, error) {
 	ids := []uint32{p.id(false)}
 	if p.byDefault(true) != 0 {
