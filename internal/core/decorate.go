@@ -605,17 +605,25 @@ func (p *painter) paintOutlineSplit(cs *style.ComputedStyle, s *stitch) {
 }
 
 // paintOutlineOf paints the outline of style cs around the border box of
-// geometry g.
+// geometry g. A negative offset takes at most half of the box from each
+// side, along each axis on its own, in whole device pixels, so that the
+// outline never gets smaller than its two widths (CSS UI 4 section 3.4,
+// Blink's AdjustedOutlineOffset).
 func (p *painter) paintOutlineOf(cs *style.ComputedStyle, g *boxGeom) {
 	o := &cs.Outline
 	w := p.snapWidth(o.Width)
 	off := snapLineOffset(o.Offset, p.scale)
-	in := gfx.RRect{Rect: g.border.Rect.Outset(off)}
+	box := g.border.Rect
+	half := func(size float32) float32 {
+		return float32(math.Floor(math.Round(float64(size)*p.scale)/2) / p.scale)
+	}
+	offX, offY := max(off, -half(box.Width())), max(off, -half(box.Height()))
+	in := gfx.RRect{Rect: box.InsetEdges(-offX, -offY, -offX, -offY)}
 	out := gfx.RRect{Rect: in.Rect.Outset(w)}
 	for i, r := range g.border.Radii {
 		if r.X > 0 && r.Y > 0 {
-			in.Radii[i] = gfx.Point{X: max(r.X+off, 0), Y: max(r.Y+off, 0)}
-			out.Radii[i] = gfx.Point{X: max(r.X+off+w, 0), Y: max(r.Y+off+w, 0)}
+			in.Radii[i] = gfx.Point{X: max(r.X+offX, 0), Y: max(r.Y+offY, 0)}
+			out.Radii[i] = gfx.Point{X: max(r.X+offX+w, 0), Y: max(r.Y+offY+w, 0)}
 		}
 	}
 	if in.Rect.Empty() {

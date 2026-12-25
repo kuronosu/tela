@@ -97,6 +97,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An `Img` of an SVG with only a `viewBox` in a `Row` or a box that fits its content has the size of a browser's: with `min-w-0` it leaves the others their room and shrinks from the width there is, its padding keeps its proportions, and it adds no width of its own to the box around it.
 - A `relative` or `sticky` `Span` is drawn, and takes the pointer, over the blocks after its paragraph and among the other positioned boxes by its `z-index`, as in Chromium: it was under any later box. Its `top-1/2` and other vertical insets in percent work inside a box with a height.
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
+- A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
 
 ## [0.14.17] - 2026-12-24
 

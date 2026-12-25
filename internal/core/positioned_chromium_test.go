@@ -473,6 +473,30 @@ func init() {
 	})
 }
 
+// The scene of outlines with a negative offset, up to more than half the
+// box, on boxes of even and odd sizes and with rounded corners.
+func init() {
+	var cells []inode
+	for _, c := range []string{
+		"h-5 w-10", "h-10 w-5", "h-[21px] w-[41px]", "h-[7px] w-[7px]", "h-5 w-10 rounded-[8px]", "size-10 rounded-[20px]", "h-5 w-10 outline-4",
+	} {
+		w := " outline-2"
+		if strings.Contains(c, "outline-4") {
+			w = ""
+		}
+		for _, off := range []string{"-2", "-4", "-8", "-9", "-10", "-11", "-12", "-20", "-40"} {
+			cells = append(cells, iel("div", "size-12 shrink-0", iel("div", c+w+" bg-[#e5e7eb] outline-[#dc2626] outline-offset-["+off+"px]")))
+		}
+	}
+	posScenes = append(posScenes, &posScene{
+		name: "outline_offset", w: 540, h: 400,
+		root:  iel("div", "flex flex-wrap items-start gap-2 p-2", cells...),
+		steps: [][]posScroll{{}},
+		geom:  0.01,
+		mean:  [2]float64{0.06, 0.04}, maxd: [2]int{60, 60},
+	})
+}
+
 func TestChromiumPositioned(t *testing.T) {
 	for _, s := range posScenes {
 		t.Run(s.name, s.compare)
