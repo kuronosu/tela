@@ -37,8 +37,9 @@ var thePhone struct {
 
 // The constants of the frameworks: NSStrings.
 var (
-	categoryPlayback, categoryPlayAndRecord, modeDefault darwin.ID
-	mediaAudio                                           darwin.ID
+	categoryPlayback, categoryPlayAndRecord darwin.ID
+	modeDefault, modeMeasurement            darwin.ID
+	mediaAudio                              darwin.ID
 
 	noteInterruption, noteRoute, noteLost, noteReset darwin.ID
 	noteBackground, noteForeground, noteActive       darwin.ID
@@ -72,6 +73,7 @@ func loadSystem() {
 		{av, &categoryPlayAndRecord, "AVAudioSessionCategoryPlayAndRecord"},
 		{av, &modeDefault, "AVAudioSessionModeDefault"},
 		{av, &mediaAudio, "AVMediaTypeAudio"},
+		{av, &modeMeasurement, "AVAudioSessionModeMeasurement"},
 		{av, &noteInterruption, "AVAudioSessionInterruptionNotification"},
 		{av, &noteRoute, "AVAudioSessionRouteChangeNotification"},
 		{av, &noteLost, "AVAudioSessionMediaServicesWereLostNotification"},
@@ -217,12 +219,16 @@ func problem(what string, e darwin.ID) error {
 
 func (p *phone) category(record bool) error {
 	defer darwin.Pool()()
-	category, options := categoryPlayback, uint64(0)
+	category, mode, options := categoryPlayback, modeDefault, uint64(0)
 	if record {
-		category, options = categoryPlayAndRecord, allowBluetooth|allowBluetoothA2DP|defaultToSpeaker
+		// The samples as they are, as in a browser (webaudio): the default mode
+		// has an automatic gain, made for a voice. The price is that what plays
+		// meanwhile is softer (AVAudioSessionTypes.h).
+		category, mode = categoryPlayAndRecord, modeMeasurement
+		options = allowBluetooth | allowBluetoothA2DP | defaultToSpeaker
 	}
 	var e darwin.ID
-	if !darwin.SendBool(p.obj, darwin.Sel("setCategory:mode:options:error:"), category, modeDefault, options, unsafe.Pointer(&e)) {
+	if !darwin.SendBool(p.obj, darwin.Sel("setCategory:mode:options:error:"), category, mode, options, unsafe.Pointer(&e)) {
 		return problem("setCategory", e)
 	}
 	return nil
