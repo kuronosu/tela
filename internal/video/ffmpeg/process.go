@@ -33,6 +33,7 @@ type output struct {
 type process struct {
 	cmd   *exec.Cmd
 	in    io.WriteCloser
+	out   io.Closer
 	says  tail
 	pool  *planes.Pool
 	extra int           // how many more packets than expected it was given for one output
@@ -65,7 +66,7 @@ func (p *program) start(args []string, header []byte, pool *planes.Pool) (*proce
 	if err != nil {
 		return nil, err
 	}
-	s.in = in
+	s.in, s.out = in, out
 	widen(out)
 	if err := s.cmd.Start(); err != nil {
 		return nil, err
@@ -275,11 +276,14 @@ func (s *process) failure(err error) error {
 	return fmt.Errorf("%w: %v", err, s.cmd.ProcessState)
 }
 
-// close ends it, whatever it is doing.
+// close ends it, whatever it is doing. It may be a script, and what that one runs ends
+// with its pipes.
 func (s *process) close() {
 	s.mu.Lock()
 	s.closed = true
 	s.mu.Unlock()
 	poke(s.write)
 	s.cmd.Process.Kill()
+	s.in.Close()
+	s.out.Close()
 }

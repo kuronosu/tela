@@ -177,6 +177,34 @@ func TestCloseStuck(t *testing.T) {
 	v.Close()
 }
 
+// The ffmpeg of the PATH may be a script that runs another: that one ends too, also when
+// nobody reads what it writes.
+func TestCloseWrapper(t *testing.T) {
+	need(t, media.H264)
+	path, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), fmt.Appendf(nil, "#!/bin/sh\n%q \"$@\"\nexit $?\n", path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	v, ps := clip(t, "h264-high.mp4")
+	if _, err := v.Decode(ps[0].at, ps[0].data); err != nil {
+		t.Fatal(err)
+	}
+	s := v.p
+	for n := range int64(200) { // more than a pipe holds
+		for _, p := range ps {
+			s.send(p.at+(n+1)*gap, false, p.data)
+		}
+	}
+	time.Sleep(200 * time.Millisecond)
+	v.Close()
+	ends(t, s)
+}
+
 // One that dies is an error, and the next packet starts another.
 func TestKilled(t *testing.T) {
 	need(t, media.H264)
