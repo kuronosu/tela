@@ -222,7 +222,7 @@ func TestUIAProvidersThroughVtables(t *testing.T) {
 	// C caller passes doubles.
 	fr := uiaQI(t, root, iidRawElementProviderFragmentRoot)
 	var hit uintptr
-	hr := uiaCall(fr, 3, uintptr(math.Float64bits(30)), uintptr(math.Float64bits(80)), uintptr(unsafe.Pointer(&hit)))
+	hr := uiaCall(fr, 3, append(doubles(30, 80), uintptr(unsafe.Pointer(&hit)))...)
 	if hr != sOK || hit == 0 {
 		t.Errorf("ElementProviderFromPoint = %#x, %#x", hr, hit)
 	} else {
@@ -392,6 +392,21 @@ func intOf(t *testing.T, p uintptr, i int) int32 {
 		t.Errorf("method %d = %#x", i, hr)
 	}
 	return *v
+}
+
+// doubles are double arguments as uiaCall takes them: two words each on
+// 32-bit Windows.
+func doubles(v ...float64) []uintptr {
+	var out []uintptr
+	for _, f := range v {
+		b := math.Float64bits(f)
+		if runtime.GOARCH == "386" {
+			out = append(out, uintptr(uint32(b)), uintptr(b>>32))
+		} else {
+			out = append(out, uintptr(b))
+		}
+	}
+	return out
 }
 
 // waitDisconnected waits for the objects given to uiaDisconnect.
@@ -727,11 +742,7 @@ func TestUIAScrollThroughVtables(t *testing.T) {
 	expect("Scroll(aside)", uiaCall(sp, 3, uiaScrollSmallIncrement, none), uiaEInvalidOperation, 0)
 	expect("Scroll(9)", uiaCall(sp, 3, none, 9), eInvalidArg, 0)
 	set := func(x, y float64) uint32 { // through the double-argument thunk
-		if runtime.GOARCH == "386" {
-			bx, by := math.Float64bits(x), math.Float64bits(y)
-			return uiaCall(sp, 4, uintptr(uint32(bx)), uintptr(bx>>32), uintptr(uint32(by)), uintptr(by>>32))
-		}
-		return uiaCall(sp, 4, uintptr(math.Float64bits(x)), uintptr(math.Float64bits(y)))
+		return uiaCall(sp, 4, doubles(x, y)...)
 	}
 	expect("SetScrollPercent(-, 50)", set(-1, 50), sOK, 75)
 	expect("SetScrollPercent(-, 25)", set(-1, 25), sOK, 0) // where it is
@@ -911,13 +922,11 @@ func TestUIARelationsThroughVtables(t *testing.T) {
 	// SetValue through the double-argument thunk.
 	rv := pattern(t, slider, uiaRangeValuePatternID)
 	defer comObject(rv).release()
-	if runtime.GOARCH != "386" {
-		if hr := uiaCall(rv, 3, uintptr(math.Float64bits(72.5))); hr != sOK {
-			t.Errorf("SetValue = %#x", hr)
-		}
-		if got := b.takeActions(); !slices.Equal(got, []platform.AccessActionEvent{{Node: 6, Action: platform.AccessActionSetNumber, Number: 72.5}}) {
-			t.Errorf("SetValue queued %+v", got)
-		}
+	if hr := uiaCall(rv, 3, doubles(72.5)...); hr != sOK {
+		t.Errorf("SetValue = %#x", hr)
+	}
+	if got := b.takeActions(); !slices.Equal(got, []platform.AccessActionEvent{{Node: 6, Action: platform.AccessActionSetNumber, Number: 72.5}}) {
+		t.Errorf("SetValue queued %+v", got)
 	}
 	// The dialog is a window of its own.
 	w := pattern(t, dialog, uiaWindowPatternID)

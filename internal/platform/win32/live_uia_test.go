@@ -8,7 +8,6 @@ import (
 	"flag"
 	"fmt"
 	"image/color"
-	"math"
 	"os"
 	"os/exec"
 	"runtime"
@@ -258,15 +257,6 @@ func initClientVtbls() {
 		}
 		clientPropertyVtbl = [4]uintptr{qi, addRef, release, property}
 	})
-}
-
-// setScrollPercent calls IUIAutomationScrollPattern::SetScrollPercent.
-func setScrollPercent(p comObject, x, y float64) int32 {
-	bx, by := math.Float64bits(x), math.Float64bits(y)
-	if runtime.GOARCH == "386" {
-		return p.call(vtScrollSetPercent, uintptr(uint32(bx)), uintptr(bx>>32), uintptr(uint32(by)), uintptr(by>>32))
-	}
-	return p.call(vtScrollSetPercent, uintptr(bx), uintptr(by))
 }
 
 // propertyValue returns a new value as text, and leaves it to UIA.
@@ -613,7 +603,7 @@ func TestLiveUIAProperties(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		setScrollPercent(sp, -1, 50)
+		sp.call(vtScrollSetPercent, doubles(-1, 50)...)
 		sp.release()
 		for scrolled := false; !scrolled; {
 			select {
