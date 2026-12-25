@@ -139,6 +139,24 @@ func TestDeviceLost(t *testing.T) {
 	})
 }
 
+// TestBufferWithoutMemory: a buffer that the device had no memory for is made
+// by the next frame, also by one with nothing for it, whose shaders' set names
+// it all the same.
+func TestBufferWithoutMemory(t *testing.T) {
+	eachDevice(t, func(t *testing.T, dev Device) {
+		d := dev.(*vkDevice)
+		// As newBuffer leaves it when AllocateMemory fails.
+		d.destroyBuffer(&d.edges)
+		var err error
+		if d.edges.buf, err = d.dev.CreateBuffer(&vk.BufferCreateInfo{SType: vk.StructureTypeBufferCreateInfo, Size: 4096, Usage: vk.BufferUsageStorageBuffer, SharingMode: vk.SharingModeExclusive}); err != nil {
+			t.Fatal(err)
+		}
+		if err := d.growBuffer(&d.edges, 0, vk.BufferUsageStorageBuffer); err != nil || d.edges.mem == 0 {
+			t.Errorf("the next frame leaves the buffer without memory: %v", err)
+		}
+	})
+}
+
 // TestWaitTimeout checks that a submission whose wait fails, a timeout
 // included, loses the device: the submission may still run, so the call
 // fails with ErrDeviceLost (the caller moves every window to the CPU) and

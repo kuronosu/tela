@@ -918,12 +918,13 @@ func (d *vkDevice) Close() {
 // ---------------------------------------------------------------------------
 
 // growBuffer makes b a mapped buffer of at least size bytes, replacing a
-// smaller one (whose content is lost).
+// smaller one (whose content is lost). One of 0 bytes is made too, when the
+// device had no memory for b before: the shaders' set names it.
 func (d *vkDevice) growBuffer(b *hostBuffer, size int, usage vk.BufferUsageFlags) error {
-	if len(b.bytes) >= size {
+	if b.bytes != nil && len(b.bytes) >= size {
 		return nil
 	}
-	size = max(size, 2*len(b.bytes)) // amortized growth
+	size = max(size, 2*len(b.bytes), 4096) // amortized growth
 	d.destroyBuffer(b)
 	d.setStale = true
 	return d.newBuffer(b, size, usage)
