@@ -698,6 +698,7 @@ func elementMethods() []darwin.Method {
 		str(axSelLabel, func(c axCall) string { return c.v.label(c.n) }),
 		str(axSelHelp, func(c axCall) string { return c.n.Description }),
 		str(axSelPlaceholder, func(c axCall) string { return c.n.Placeholder }),
+		str(axSelIdentifier, func(c axCall) string { return c.n.AutomationID }),
 		str(axSelValueDescription, func(c axCall) string { return axValueDescription(c.n) }),
 		obj(axSelValue, func(c axCall) darwin.ID {
 			switch v := axValueOf(c.n); v.kind {

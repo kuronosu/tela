@@ -174,7 +174,7 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 	e.u64(uint64(n.ID))
 	e.u8(uint8(n.Kind))
 	for _, s := range [...]string{n.Role, n.Name, n.Description, n.Value, n.Text, n.URL, n.Placeholder, n.KeyShortcuts,
-		n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language, n.Key} {
+		n.Sort, n.Current, n.HasPopup, n.Orientation, n.AutoComplete, n.Live, n.Language, n.Key, n.AutomationID} {
 		e.str(s)
 	}
 	r := n.Range
@@ -274,7 +274,7 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 	n.ID = platform.AccessID(d.u64())
 	n.Kind = platform.AccessKind(d.u8())
 	for _, s := range [...]*string{&n.Role, &n.Name, &n.Description, &n.Value, &n.Text, &n.URL, &n.Placeholder, &n.KeyShortcuts,
-		&n.Sort, &n.Current, &n.HasPopup, &n.Orientation, &n.AutoComplete, &n.Live, &n.Language, &n.Key} {
+		&n.Sort, &n.Current, &n.HasPopup, &n.Orientation, &n.AutoComplete, &n.Live, &n.Language, &n.Key, &n.AutomationID} {
 		*s = d.str()
 	}
 	n.Range = platform.AccessRange{Now: d.f64(), Min: d.f64(), Max: d.f64(), HasNow: d.boolean(), HasMin: d.boolean(), HasMax: d.boolean()}

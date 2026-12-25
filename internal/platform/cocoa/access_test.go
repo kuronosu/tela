@@ -269,6 +269,7 @@ func TestAXAllows(t *testing.T) {
 		{8, axSelSetSelectedRange, true},
 		{8, axSelStringForRange, true},
 		{8, axSelPlaceholder, false},
+		{8, axSelIdentifier, false},
 		{9, axSelSelectedChildren, true},
 		{10, axSelSelected, true},
 		{10, axSelIndex, false},

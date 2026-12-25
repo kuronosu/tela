@@ -185,8 +185,7 @@ func AriaRowIndex(i int) Prop {
 // (aria-colindex), for a cell that is not in the one after the cell before
 // it. AriaColSpan and AriaRowSpan set how many columns and rows a cell covers
 // (aria-colspan, aria-rowspan), which its classes (col-span-2) do not say.
-// Values below 1 are ignored, but for a count of -1. For packages aria and
-// kit; they are not exposed by tela or h.
+// Values below 1 are ignored, but for a count of -1.
 func AriaColCount(n int) Prop {
 	c := int32(max(min(n, math.MaxInt32), -1))
 	return ariaProp("AriaColCount", func(a *ariaProps) { a.colCount = c })

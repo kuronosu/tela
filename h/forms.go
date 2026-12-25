@@ -148,6 +148,10 @@ func Name(s string) tela.Prop { return core.Name(s) }
 
 // ID gives an element an identifier, unique in the window, that a Label's
 // For refers to (HTML's id). tela.UseID makes one for a reusable field.
+//
+// A program that tests the app from outside finds the element by it: it is the
+// AutomationId of UI Automation, the AXIdentifier of macOS and the attribute id of
+// AT-SPI. One that tela.UseID made is not, since another run may give another.
 func ID(id string) tela.Prop { return core.ID(id) }
 
 // For makes a Label label the element whose ID is id.

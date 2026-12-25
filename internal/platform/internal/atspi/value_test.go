@@ -65,6 +65,25 @@ func TestEmptySpinbutton(t *testing.T) {
 	}
 }
 
+// The ID of the app is AccessibleId and, as Chromium does, the attribute "id".
+func TestBridgeAutomationID(t *testing.T) {
+	_, w, _, _, a := activate(t)
+	n := el(2, "button", "Save")
+	n.AutomationID = "save"
+	replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 3}}, n, el(3, "button", "Close")}})
+	for id, want := range map[platform.AccessID]string{2: "save", 3: ""} {
+		p := pathOf(w, id)
+		var got dbus.Variant
+		if err := a.call(p, propsIface+".Get", []any{ifaceAccessible, "AccessibleId"}, &got); err != nil {
+			t.Fatal(err)
+		}
+		if attr := a.attributes(p)["id"]; got.Value() != want || attr != want {
+			t.Errorf("node %d has the AccessibleId %v and the attribute %q, want %q", id, got, attr, want)
+		}
+	}
+}
+
 // TestBridgeSelection: the selected items of a container are those of its
 // groups too, not those of another container in it, and clearing the
 // selection clicks each.

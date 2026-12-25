@@ -85,7 +85,8 @@ import (
 //     msgClipRead and msgClipWrite.
 //   - 30: platform contract v28 (ADR-408): the shuffle and repeat of
 //     MediaSession and MediaSessionEvent.
-const ProtocolVersion = 30
+//   - 31: platform contract v29 (ADR-412): AccessNode.AutomationID.
+const ProtocolVersion = 31
 
 // magic opens the hello message.
 const magic = "TELA"

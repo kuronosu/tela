@@ -30,7 +30,7 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 	}
 	full := platform.AccessUpdate{Root: 1, Focus: 3, Nodes: []platform.AccessNode{
 		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{3}},
-		{ID: 3, Role: "slider", Name: "Volume", Description: "d", Value: "40", Text: "t", URL: "u", Placeholder: "p", KeyShortcuts: "Control+V", Language: "es",
+		{ID: 3, Role: "slider", Name: "Volume", Description: "d", Value: "40", Text: "t", URL: "u", Placeholder: "p", KeyShortcuts: "Control+V", AutomationID: "volume", Language: "es",
 			Range:  platform.AccessRange{Now: 40, Min: -1.5, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 			States: platform.AccessFocused | platform.AccessInline, Checked: platform.ToggleMixed, Pressed: platform.ToggleTrue,
 			Selected: platform.ToggleFalse, Expanded: platform.ToggleTrue, Actions: platform.AccessActionsOf(platform.AccessActionIncrement),

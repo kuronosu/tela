@@ -132,7 +132,7 @@ func TestUIAReadOnly(t *testing.T) {
 }
 
 func TestUIAProperties(t *testing.T) {
-	n := &platform.AccessNode{ID: 3, Kind: platform.AccessElement, Role: "heading", Name: "Settings", Level: 2,
+	n := &platform.AccessNode{ID: 3, Kind: platform.AccessElement, Role: "heading", Name: "Settings", Level: 2, AutomationID: "title",
 		Description: "All of them", KeyShortcuts: "Control+S Meta+Shift+S", States: platform.AccessRequired | platform.AccessInvalid,
 		PosInSet: 2, SetSize: 5, Bounds: platform.Rect{X: 10, Y: 10, W: 100, H: 20}}
 	s := testSnapshot(t, n)
@@ -159,7 +159,7 @@ func TestUIAProperties(t *testing.T) {
 		{uiaAriaPropertiesPropertyID, uiaS("level=2;posinset=2;required=true;setsize=5")},
 		{uiaIsPasswordPropertyID, uiaB(false)},
 		{uiaClassNamePropertyID, uiaS("Tela.heading")},
-		{uiaAutomationIDPropertyID, uiaVal{}},
+		{uiaAutomationIDPropertyID, uiaS("title")},
 	} {
 		if got := uiaProperty(s, n, c.id); got != c.want {
 			t.Errorf("property %d = %+v, want %+v", c.id, got, c.want)

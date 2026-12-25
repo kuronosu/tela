@@ -727,7 +727,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Invalid != b.Invalid || a.Sort != b.Sort || a.Current != b.Current ||
 		a.States != b.States || a.Actions != b.Actions ||
 		a.Live != b.Live || a.Atomic != b.Atomic || a.LiveRoot != b.LiveRoot ||
-		a.KeyShortcuts != b.KeyShortcuts || a.Placeholder != b.Placeholder ||
+		a.KeyShortcuts != b.KeyShortcuts || a.AutomationID != b.AutomationID || a.Placeholder != b.Placeholder ||
 		a.HasPopup != b.HasPopup || a.Modal != b.Modal || a.MultiSelectable != b.MultiSelectable ||
 		a.Orientation != b.Orientation || a.AutoComplete != b.AutoComplete ||
 		a.Controls != b.Controls || a.ActiveDescendant != b.ActiveDescendant ||

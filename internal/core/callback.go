@@ -3,6 +3,7 @@ package core
 import (
 	"reflect"
 	"strconv"
+	"strings"
 )
 
 // ---------------------------------------------------------------------
@@ -192,4 +193,11 @@ func UseID() string {
 	t.idNext++
 	el.hooks = append(el.hooks, s)
 	return s.id
+}
+
+// madeID reports whether id is one of UseID, or made from one, in this window or
+// in the ones that it is in: another run may give another.
+func (t *Tree) madeID(id string) bool {
+	root, _, _ := strings.Cut(t.idPrefix, "-") // childConfig adds to the parent's
+	return strings.HasPrefix(id, root+"-")
 }

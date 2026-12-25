@@ -1431,6 +1431,7 @@ const (
 	axSelIndex            = "accessibilityIndex"
 	axSelURL              = "accessibilityURL"
 	axSelPlaceholder      = "accessibilityPlaceholderValue"
+	axSelIdentifier       = "accessibilityIdentifier"
 	axSelOrientation      = "accessibilityOrientation"
 	axSelValue            = "accessibilityValue"
 	axSelLabel            = "accessibilityLabel"
@@ -1515,6 +1516,8 @@ func axAllows(v *axTree, n *platform.AccessNode, sel string) (allowed, known boo
 		return n.URL != "", true
 	case axSelPlaceholder:
 		return n.Placeholder != "", true
+	case axSelIdentifier:
+		return n.AutomationID != "", true
 	case axSelOrientation:
 		return n.Orientation != "", true
 	case axSelValue:
@@ -1604,6 +1607,7 @@ var axAttrs = []axAttr{
 	{"AXMinValue", axSelMinValue, attrObject, ""},
 	{"AXMaxValue", axSelMaxValue, attrObject, ""},
 	{"AXPlaceholderValue", axSelPlaceholder, attrObject, ""},
+	{"AXIdentifier", axSelIdentifier, attrObject, ""},
 	{"AXEnabled", "isAccessibilityEnabled", attrBool, ""},
 	{"AXFocused", "isAccessibilityFocused", attrBool, axSelSetFocused},
 	{"AXRequired", axSelRequired, attrBool, ""},

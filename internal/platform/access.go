@@ -372,6 +372,11 @@ type AccessNode struct {
 	Placeholder string
 	// KeyShortcuts is aria-keyshortcuts ("Control+S Meta+S").
 	KeyShortcuts string
+	// AutomationID is the ID that the app gave the element ("save"), for the
+	// tests of another program, the same in every run (contract v29, ADR-412):
+	// UIA's AutomationId, NSAccessibility's AXIdentifier, and AT-SPI's
+	// AccessibleId and object attribute "id".
+	AutomationID string
 	// Language is the language of the node and of what is below it, a BCP
 	// 47 tag ("es", "zh-Hant"), where it differs from its parent's; on the
 	// root, that of the window's texts, "" when nobody said it (contract
@@ -499,7 +504,7 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 	return n.ID == o.ID && n.Kind == o.Kind && n.Role == o.Role &&
 		n.Name == o.Name && n.Description == o.Description && n.Value == o.Value &&
 		n.Text == o.Text && n.URL == o.URL && n.Placeholder == o.Placeholder &&
-		n.KeyShortcuts == o.KeyShortcuts && n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
+		n.KeyShortcuts == o.KeyShortcuts && n.AutomationID == o.AutomationID && n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
 		n.Checked == o.Checked && n.Pressed == o.Pressed && n.Selected == o.Selected &&
 		n.Expanded == o.Expanded && n.Actions == o.Actions && n.Level == o.Level &&
 		n.PosInSet == o.PosInSet && n.SetSize == o.SetSize &&
@@ -547,7 +552,7 @@ type Announcement struct {
 //     the other way around.
 //   - PosInSet, SetSize and Level: an item that comes or goes sends the
 //     others of its set, numbered again.
-//   - Sort, Current, KeyShortcuts, HasPopup, Orientation, AutoComplete,
+//   - AutomationID, Sort, Current, KeyShortcuts, HasPopup, Orientation, AutoComplete,
 //     Placeholder, URL, Live and LiveRoot, Language.
 //   - RowCount, RowIndex, ColCount, ColIndex, RowSpan and ColSpan.
 //   - Role, Name, Description, States, Checked, Pressed, Selected, Expanded and

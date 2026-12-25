@@ -125,6 +125,29 @@ func AriaRowCount(n int) tela.Prop { return core.AriaRowCount(n) }
 //	Div(Role("row"), AriaRowIndex(i+2), cells) // the header is row 1
 func AriaRowIndex(i int) tela.Prop { return core.AriaRowIndex(i) }
 
+// AriaColCount sets the total number of columns of a Role("table"), "grid" or
+// "treegrid" that has only some of them in the tree, or -1 when the total is
+// unknown. Pair it with AriaColIndex on the cells that are built.
+//
+//	Div(Role("grid"), AriaColCount(365), rows)
+func AriaColCount(n int) tela.Prop { return core.AriaColCount(n) }
+
+// AriaColIndex sets the column, from 1, of a cell of a table that has only some
+// of its columns in the tree. A cell without it is in the column after the cell
+// before it.
+//
+//	Div(Role("gridcell"), AriaColIndex(first+i), content)
+func AriaColIndex(i int) tela.Prop { return core.AriaColIndex(i) }
+
+// AriaColSpan sets how many columns a cell covers, which its classes do not
+// tell assistive technologies.
+//
+//	Div(Role("cell"), AriaColSpan(2), Class("col-span-2"), Text("Total"))
+func AriaColSpan(n int) tela.Prop { return core.AriaColSpan(n) }
+
+// AriaRowSpan sets how many rows a cell covers: see AriaColSpan.
+func AriaRowSpan(n int) tela.Prop { return core.AriaRowSpan(n) }
+
 // AriaValueNow sets the current value of a range widget (Role("slider"),
 // "progressbar", "spinbutton", "meter").
 //

@@ -499,12 +499,14 @@ func (c *call) props(ifc string) (map[string]dbus.Variant, error) {
 	switch ifc {
 	case ifaceAccessible:
 		name, desc, parent, count := c.b.appName, "", c.b.desktopRef(), int32(len(c.b.liveWindows()))
+		id := ""
 		if c.v != nil {
 			name, desc, parent, count = c.nodeName(), c.v.n.Description, c.parentRef(), int32(len(c.v.children))
+			id = c.v.n.AutomationID
 		}
 		return map[string]dbus.Variant{
 			"Name": mv(name), "Description": mv(desc), "Parent": mv(parent), "ChildCount": mv(count),
-			"Locale": mv(c.locale()), "AccessibleId": mv(""), "HelpText": mv(""),
+			"Locale": mv(c.locale()), "AccessibleId": mv(id), "HelpText": mv(""),
 		}, nil
 	case ifaceApplication:
 		v := toolkitVersion()

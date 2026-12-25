@@ -368,6 +368,13 @@ visible). The options `telatest.Title`, `MinSize`, `MaxSize`, `FixedSize`,
 `Placement`, `OnClose` and `Screen` (the size of the fake screen that maximized windows fill) set them by
 hand for `Mount`.
 
+A tool that drives the app from another program (Appium, FlaUI, XCUITest, dogtail)
+finds an element by its role and name, as `ByRole` does, or by its
+[`h.ID`](https://pkg.go.dev/github.com/kuronosu/tela/h#ID): it is the AutomationId on Windows, the
+AXIdentifier on macOS, and on Linux the AccessibleId and the attribute `id` of AT-SPI. One
+made with `tela.UseID` is not there, since another run may give another. An element
+without a role, a name or a focus is not in those trees, with an ID or not.
+
 ## Several windows
 
 An app has one window per mounted `tela.Window`, besides its main window. The

@@ -11,7 +11,7 @@ import (
 func fullNode() AccessNode {
 	return AccessNode{
 		ID: 7, Kind: AccessElement, Role: "slider", Name: "Volume", Description: "Output", Value: "40",
-		Text: "t", URL: "https://example.com", Placeholder: "p", KeyShortcuts: "Control+V", Language: "es",
+		Text: "t", URL: "https://example.com", Placeholder: "p", KeyShortcuts: "Control+V", AutomationID: "volume", Language: "es",
 		Range:  AccessRange{Now: 40, Min: 0, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 		States: AccessFocusable | AccessFocused, Checked: ToggleTrue, Pressed: ToggleMixed, Selected: ToggleFalse, Expanded: ToggleTrue,
 		Actions: AccessActionsOf(AccessActionIncrement, AccessActionDecrement),

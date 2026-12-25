@@ -712,9 +712,6 @@ func uiaName(n *platform.AccessNode) string {
 // (whose root's bounds are the window's content). It covers the
 // properties that need no COM objects or window: the providers add the
 // rest (ControllerFor, LabeledBy, DescribedBy, the root's name).
-//
-// There is no AutomationId: it must be the same in every run of the app,
-// and the tree has only the IDs of this one.
 func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 	switch id {
 	case uiaControlTypePropertyID:
@@ -723,6 +720,8 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 		return uiaSOpt(uiaRoleOf(n).localized)
 	case uiaNamePropertyID:
 		return uiaSOpt(uiaName(n))
+	case uiaAutomationIDPropertyID:
+		return uiaSOpt(n.AutomationID)
 	case uiaHelpTextPropertyID:
 		if n.Placeholder != "" {
 			return uiaS(n.Placeholder)

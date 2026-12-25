@@ -448,6 +448,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		URL:          n.URL,
 		Placeholder:  n.Placeholder,
 		KeyShortcuts: n.KeyShortcuts,
+		AutomationID: n.AutomationID,
 		Language:     n.Language,
 		Range: platform.AccessRange{Now: n.Range.Now, Min: n.Range.Min, Max: n.Range.Max,
 			HasNow: n.Range.HasNow, HasMin: n.Range.HasMin, HasMax: n.Range.HasMax},

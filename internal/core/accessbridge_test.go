@@ -103,6 +103,28 @@ func TestAccessScrollRootAndField(t *testing.T) {
 	}
 }
 
+// TestAccessAutomationID: the bridges get the IDs that the app wrote, and none of
+// UseID's.
+func TestAccessAutomationID(t *testing.T) {
+	x := newAccess(t, div(Component(func() Node {
+		id := UseID()
+		return div(div(Role("button"), AriaLabel("Mine"), ID("save")), div(Role("button"), AriaLabel("Made"), ID(id)),
+			div(Role("button"), AriaLabel("From one"), ID(id+"-label")))
+	})))
+	x.on()
+	for name, want := range map[string]string{"Mine": "save", "Made": "", "From one": ""} {
+		if got := x.node("button", name).AutomationID; got != want {
+			t.Errorf("%s has the ID %q, want %q", name, got, want)
+		}
+	}
+	child := &Tree{idPrefix: "t0-w1-"}
+	for id, made := range map[string]bool{"t0-5": true, "t0-w1-2": true, "title": false, "t1-5": false, "": false} {
+		if child.madeID(id) != made {
+			t.Errorf("in a window of the window t0, madeID(%q) is %v", id, !made)
+		}
+	}
+}
+
 // TestAccessAttributeAlone: an attribute that changes alone sends its node,
 // with that field as the only difference, and no other node.
 func TestAccessAttributeAlone(t *testing.T) {
@@ -125,6 +147,7 @@ func TestAccessAttributeAlone(t *testing.T) {
 		{"colindex", "cell", func(on bool) Prop { return AriaColIndex(pick(on, 4, 5)) }, func(n, old *platform.AccessNode) { n.ColIndex = old.ColIndex }},
 		{"colcount", "grid", func(on bool) Prop { return AriaColCount(pick(on, 4, -1)) }, func(n, old *platform.AccessNode) { n.ColCount = old.ColCount }},
 		{"colspan", "gridcell", func(on bool) Prop { return AriaColSpan(pick(on, 1, 2)) }, func(n, old *platform.AccessNode) { n.ColSpan = old.ColSpan }},
+		{"id", "button", func(on bool) Prop { return ID(pick(on, "save", "store")) }, func(n, old *platform.AccessNode) { n.AutomationID = old.AutomationID }},
 		{"rowspan", "gridcell", func(on bool) Prop { return AriaRowSpan(pick(on, 1, 2)) }, func(n, old *platform.AccessNode) { n.RowSpan = old.RowSpan }},
 	} {
 		t.Run(c.name, func(t *testing.T) {

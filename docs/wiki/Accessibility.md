@@ -33,6 +33,9 @@ tests. VoiceOver and Narrator have not been listened to, and no screen reader
 has been tried with a browser build. Try your app with the screen readers your
 users have.
 
+An element's [`ID`](https://pkg.go.dev/github.com/kuronosu/tela/h#ID) goes there too, for the tests of
+[another program](Testing#testing-the-app-as-it-runs); no screen reader says it.
+
 Two limits to know:
 
 - A live region announces its text and the names of its images, but not an
@@ -86,6 +89,8 @@ The props follow React's `aria-*` attributes:
 | [`AriaKeyShortcuts`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaKeyShortcuts) | The keys that activate an element, in ARIA's syntax: `"Control+S Meta+S"` (it only describes them; `Ctrl` and `Cmd` panic in dev mode with the right name) |
 | [`AriaHasPopup`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaHasPopup), [`AriaControls`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaControls), [`AriaActiveDescendant`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaActiveDescendant), [`AriaModal`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaModal), [`AriaMultiSelectable`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaMultiSelectable), [`AriaOrientation`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaOrientation), [`AriaAutoComplete`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaAutoComplete) | The widget patterns: what a button opens or controls, the active option of a listbox, a modal dialog. [`aria`](Aria)'s hooks set them for you; the snapshot does not print them |
 | [`AriaRowCount`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaRowCount), [`AriaRowIndex`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaRowIndex) | The size of a table that has only some of its rows in the tree (a virtualized one) and the position of each |
+| [`AriaColCount`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaColCount), [`AriaColIndex`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaColIndex) | The same of the columns; the index goes on the cells |
+| [`AriaColSpan`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaColSpan), [`AriaRowSpan`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaRowSpan) | How many columns and rows a cell covers, which `col-span-2` does not tell |
 | [`AriaPosInSet`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaPosInSet), [`AriaSetSize`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaSetSize) | The position of an item and the size of its set, for a list, listbox or menu that has only some of its items in the tree; otherwise they are counted (`-1` is an unknown size) |
 | [`AriaLabelFn`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaLabelFn) | A name computed from `tela.Value`s when the semantics tree is built: a change of one rebuilds nothing |
 | [`AriaValueNowFn`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaValueNowFn), [`AriaValueTextFn`](https://pkg.go.dev/github.com/kuronosu/tela/h#AriaValueTextFn) | The value of a range widget computed from `tela.Value`s when the semantics tree is built, as `AriaLabelFn` (`kit.Progress.ValueFn` uses them) |

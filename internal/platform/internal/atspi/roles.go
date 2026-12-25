@@ -352,6 +352,9 @@ func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]s
 		return a
 	}
 	a["xml-roles"] = n.Role
+	if n.AutomationID != "" {
+		a["id"] = n.AutomationID
+	}
 	if n.Level > 0 {
 		a["level"] = strconv.Itoa(n.Level)
 	}

@@ -277,6 +277,9 @@ type Node struct {
 	// KeyShortcuts is AriaKeyShortcuts: the keys that activate or focus
 	// the element, in ARIA's syntax ("Control+S Meta+S"); "" for none.
 	KeyShortcuts string
+	// AutomationID is the element's ID, "" for one that UseID made. Aria
+	// snapshots do not print it.
+	AutomationID string
 	// Placeholder is the Placeholder of a text field (Input, Textarea).
 	Placeholder string
 	// Selection is the caret and selection of a text field (Input,

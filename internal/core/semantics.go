@@ -398,6 +398,9 @@ func (t *Tree) semPrimitive(el *Element, parent *semantics.Node, inh semInherit,
 	if bx.kind == style.KindA {
 		n.URL = d.href
 	}
+	if !t.madeID(d.id) {
+		n.AutomationID = d.id
+	}
 	if !cinh.disabled && (d.evMask&clickMask != 0 || clickRole(role)) {
 		n.Actions |= semantics.ActionClick
 	}

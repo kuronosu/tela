@@ -23,7 +23,7 @@ type uiaDiff struct {
 // uiaPatternProperties those of its patterns, which UIA also gives as
 // properties. HasKeyboardFocus has the focus event instead.
 var (
-	uiaElementProperties = [...]int32{uiaNamePropertyID, uiaControlTypePropertyID, uiaLocalizedControlTypePropertyID, uiaClassNamePropertyID,
+	uiaElementProperties = [...]int32{uiaNamePropertyID, uiaControlTypePropertyID, uiaLocalizedControlTypePropertyID, uiaClassNamePropertyID, uiaAutomationIDPropertyID,
 		uiaFullDescriptionPropertyID, uiaHelpTextPropertyID, uiaAcceleratorKeyPropertyID, uiaIsEnabledPropertyID,
 		uiaIsKeyboardFocusablePropertyID, uiaIsPasswordPropertyID, uiaIsDataValidForFormPropertyID, uiaIsRequiredForFormPropertyID,
 		uiaPositionInSetPropertyID, uiaSizeOfSetPropertyID, uiaLevelPropertyID, uiaHeadingLevelPropertyID,

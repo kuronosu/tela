@@ -895,6 +895,9 @@
 // Contract v28 (ADR-408) adds [MediaSession].Shuffle and Repeat, with the actions
 // that set them. Remote protocol 30 carries them.
 //
+// Contract v29 (ADR-412) adds [AccessNode].AutomationID. Remote protocol 31
+// carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
