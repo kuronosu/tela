@@ -148,12 +148,13 @@ func (w *Window) endLock() {
 	}
 }
 
-// endLocks makes room for a modal loop that needs the pointer and that
-// Windows does not announce with a message (a popup menu with TPM_NONOTIFY),
-// or only once the dialog is there.
-func (b *Backend) endLocks() {
+// freePointers makes room for a modal loop that needs the mouse and the
+// fingers and that Windows does not announce with a message (a popup menu with
+// TPM_NONOTIFY), or only once the dialog is there.
+func (b *Backend) freePointers() {
 	for _, w := range b.loop.Windows() {
 		w.endLock()
+		w.cancelTouch()
 	}
 }
 
@@ -285,7 +286,7 @@ func (w *Window) readRawInput(lparam uintptr, sum *vec) (button bool) {
 	b.size = uint32(unsafe.Sizeof(b.input))
 	n, _, _ := syscall.SyscallN(procGetRawInputData.Addr(), lparam, ridInput, uintptr(unsafe.Pointer(&b.input)), uintptr(unsafe.Pointer(&b.size)), rawInputHeaderBytes)
 	in := &b.input
-	if int32(n) <= 0 || in.typ != rimTypeMouse || !w.ptr.locked {
+	if int32(n) <= 0 || in.typ != rimTypeMouse || !w.ptr.locked || fromTouch(uintptr(in.mouse.extra)) {
 		return false
 	}
 	d := vec{float64(in.mouse.lastX), float64(in.mouse.lastY)}

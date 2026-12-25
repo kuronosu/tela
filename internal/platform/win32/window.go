@@ -47,7 +47,8 @@ type Window struct {
 	mods     platform.Modifiers          // keyboard modifiers of the message being handled
 	tracking bool                        // TrackMouseEvent(TME_LEAVE) is armed
 	cursor   platform.Cursor
-	lock     lockState // pointerlock_windows.go
+	lock     lockState  // pointerlock_windows.go
+	touch    touchState // touch_windows.go
 
 	// IME state (ime_windows.go).
 	ime imeWindow

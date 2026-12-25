@@ -135,6 +135,9 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 		// a wheel between Alt's press and release: Alt was not alone.
 		w.integ.keys.reset()
 	}
+	if endsTouch(msg, wparam) {
+		w.cancelTouch()
+	}
 	if w.ptr.locked {
 		if r, done := w.lockMessage(msg, wparam, lparam); done {
 			return r
@@ -152,6 +155,9 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 		if r, done := w.transparentMessage(msg, wparam, lparam); done {
 			return r
 		}
+	}
+	if r, done := w.fingerMouse(msg, wparam, lparam); done {
+		return r
 	}
 	if d := &w.b.desk; msg == d.badgeMessage && d.badgeButton != nil {
 		d.badgeButton(w) // it has a new task bar button (badge_windows.go)
@@ -363,6 +369,11 @@ func (w *Window) message(msg uint32, wparam, lparam uintptr) uintptr {
 			return 1
 		}
 
+	case wmPointerDown, wmPointerUpdate, wmPointerUp, wmPointerEnter, wmPointerLeave, wmPointerCaptureChanged,
+		wmNCPointerDown, wmNCPointerUpdate, wmNCPointerUp:
+		if w.onPointer(msg, wparam, lparam) {
+			return 0
+		}
 	case wmMouseMove:
 		w.onMouseMove(lparam)
 		return 0

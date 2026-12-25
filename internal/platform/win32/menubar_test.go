@@ -193,7 +193,7 @@ func TestMenuKeys(t *testing.T) {
 		t.Errorf("reset did not disarm the bar")
 	}
 	for _, msg := range []uint32{wmLButtonDown, wmRButtonUp, wmMButtonDown, wmXButtonDown, wmXButtonUp, wmMouseWheel, wmMouseHWheel,
-		wmNCLButtonDown, wmNCRButtonDown, wmNCMButtonUp, wmNCXButtonDown, wmNCXButtonDblClk} {
+		wmNCLButtonDown, wmNCRButtonDown, wmNCMButtonUp, wmNCXButtonDown, wmNCXButtonDblClk, wmPointerDown, wmNCPointerDown} {
 		if !mouseDisarmsMenu(msg) {
 			t.Errorf("message %#x does not disarm the bar", msg)
 		}

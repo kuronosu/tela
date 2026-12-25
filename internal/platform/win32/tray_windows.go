@@ -257,7 +257,7 @@ func (b *Backend) trayMenu(ic *shellIcon, x, y int) {
 			flags |= tpmRightAlign
 		}
 	}
-	b.endLocks()
+	b.freePointers()
 	procSetForegroundWindow.Call(d.hwnd)
 	cmd, _, _ := procTrackPopupMenuEx.Call(menu, flags, uintptr(x), uintptr(y), d.hwnd, 0)
 	postMessage(d.hwnd, wmNull, 0, 0)

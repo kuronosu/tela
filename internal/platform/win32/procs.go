@@ -224,7 +224,6 @@ const (
 	wmSetCursor             = 0x0020
 	wmGetMinMaxInfo         = 0x0024
 	wmNCDestroy             = 0x0082
-	wmMouseMove             = 0x0200
 	wmInput                 = 0x00FF
 	wmCaptureChanged        = 0x0215
 	wmMouseLeave            = 0x02A3

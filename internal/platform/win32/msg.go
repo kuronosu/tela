@@ -32,6 +32,7 @@ const (
 	wmSysChar     = 0x0106
 	wmSysDeadChar = 0x0107
 	wmKeyLast     = 0x0109 // WM_UNICHAR
+	wmMouseMove   = 0x0200
 	wmLButtonDown = 0x0201
 	wmLButtonUp   = 0x0202
 	wmRButtonDown = 0x0204
@@ -41,6 +42,7 @@ const (
 	wmMouseWheel  = 0x020A
 	wmXButtonDown = 0x020B
 	wmXButtonUp   = 0x020C
+	wmLastButton  = 0x020D // WM_XBUTTONDBLCLK
 	wmMouseHWheel = 0x020E
 	xButton1      = 0x0001
 	xButton2      = 0x0002

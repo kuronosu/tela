@@ -689,15 +689,19 @@ func (w *Window) onNCMouseMove(wparam, lparam uintptr) {
 // menu, resize).
 func (w *Window) onNCButton(msg uint32, wparam, lparam uintptr) bool {
 	btn, down, hit, ok := ncButtonFromMessage(msg, wparam)
-	if !ok || !isAppButton(hit) {
-		return false
-	}
 	x, y := w.screenPointToApp(lparam)
-	if !w.inClient(x, y) || w.osButtonAt(x, y) {
-		return false // the OS's frame, or DWM's buttons for DefWindowProc
+	if !ok || !w.appButtonAt(hit, x, y) {
+		return false
 	}
 	w.button(btn, down, x, y)
 	return true
+}
+
+// appButtonAt reports whether the hit-test code answered for a point of the
+// app's is one of the app's window buttons, and not the OS's frame nor DWM's
+// buttons, which are DefWindowProc's.
+func (w *Window) appButtonAt(hit uintptr, x, y int) bool {
+	return isAppButton(hit) && w.inClient(x, y) && !w.osButtonAt(x, y)
 }
 
 // captionPress runs DefWindowProc's move loop for a primary press in the

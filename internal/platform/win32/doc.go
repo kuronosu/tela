@@ -9,7 +9,7 @@
 // The code that touches the OS is built only on Windows. The files without a
 // build constraint (dib.go, dpi.go, msg.go, pointer.go, cursor.go,
 // keyboard.go, scancode.go, vkey.go, text.go, systemsettings.go, ime.go,
-// frame.go, dataformat.go, droptarget.go, menu.go, style.go, dialog.go,
+// frame.go, touch.go, dataformat.go, droptarget.go, menu.go, style.go, dialog.go,
 // shell.go, tray.go, toast.go, hotkey.go, instance.go, secret.go, trash.go) hold the
 // pure logic behind it (pixel conversion, DPI and size math, message
 // decoding, the pointer state machine, the cursor table, the keyboard
@@ -106,8 +106,32 @@
 // WM_MOUSEWHEEL with MK_CONTROL, see wheelMods). A press captures the mouse (SetCapture)
 // until every button is released, so drags keep reporting outside the
 // window; a leave that happens during the capture is reported after the
-// release, like the other backends. WM_POINTER (touch and pen) is not used
-// yet: touch arrives as the mouse messages Windows synthesizes.
+// release, like the other backends. A pen arrives as the mouse messages that
+// DefWindowProc makes of its WM_POINTER messages.
+//
+// # Fingers
+//
+// touch.go and touch_windows.go (the contract's "Touch screens", ADR-410):
+// the WM_POINTER messages of PT_TOUCH, as Chromium handles them.
+//
+//   - It is DefWindowProc that makes mouse messages, gestures and the right
+//     click of a long press out of a finger, so a finger is ours or its, from
+//     its down to its end: Microsoft leaves a mix undefined. In the client area
+//     and on the app's window buttons it is ours. On the frame and in a caption
+//     region it is DefWindowProc's, which moves, resizes and maximizes the
+//     window, and opens the system menu, from the mouse messages it makes. They
+//     carry a mark (GetMessageExtraInfo), and fingerMouse keeps them from the
+//     app.
+//   - The first message of a report moves every finger in it
+//     (GetPointerFrameInfo). Positions have the fractions of the digitizer
+//     (himetric), where they agree with the pixel that Windows says.
+//   - WM_POINTERCAPTURECHANGED, POINTER_FLAG_CANCELED, a window that hides,
+//     minimizes or is disabled, a menu and a dialog cancel the fingers.
+//   - Windows draws its circles under a finger, as in Chromium. The tablet
+//     service's messages and properties (WM_TABLET_QUERYSYSTEMGESTURESTATUS)
+//     are not used: they do nothing to a finger that is not DefWindowProc's.
+//   - While the mouse rests on a see-through part of a transparent window,
+//     fingers go through the whole window ("Transparent windows").
 //
 // # Pointer lock
 //
@@ -123,7 +147,7 @@
 //     shown behind another program's gets too.
 //   - WM_KILLFOCUS, hiding, minimizing, disabling and the modal loops (menus,
 //     move and size, dialogs, drags) end it. A popup menu with TPM_NONOTIFY
-//     sends no WM_ENTERMENULOOP, so what opens one ends it first (endLocks).
+//     sends no WM_ENTERMENULOOP, so what opens one ends it first (freePointers).
 //   - Windows drops the clip at times: it is set again when the window or the
 //     displays change, and at a WM_MOUSEMOVE outside it.
 //   - Remote desktops, virtual machines and tablets send absolute positions,
