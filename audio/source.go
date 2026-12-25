@@ -85,10 +85,12 @@ func Bytes(data []byte) Source {
 }
 
 // Stream is a sound that is read once, forward, as it comes: a song of the
-// network, the output of a program. For a radio, use [Live]. open is called when it is first to be played, not
-// before, on a goroutine of the player's, and again when it is played again
-// after its end. When the player does not want it any more the context is
-// done and the reader is closed, also while it is being read, as the body of
+// network, the output of a program. For a radio, use [Live].
+//
+// open is called when it is first to be played, not before, on a goroutine of
+// the player's, and again when it is played again after its end. When the
+// player does not want it any more the context is done and the reader is
+// closed, also while it is being read, as the body of
 // an HTTP response, a file or a pipe allows.
 //
 // key identifies the stream, as the key of an element does: two Streams with

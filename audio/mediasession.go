@@ -87,9 +87,8 @@ const seekStep = 10 * time.Second
 //
 // An app has one session. With several components, those of videos too, it is
 // that of the player that was started last, and it goes back to another when it
-// is unmounted. On a
-// system without sessions, or in a picture of the app (tela snapshot), it does
-// nothing. Tests read the session with telatest's App.MediaSession and use the
+// is unmounted. On a system without sessions, or in a picture of the app (tela
+// snapshot), it does nothing. Tests read the session with telatest's App.MediaSession and use the
 // keys with SendMediaAction.
 func UseMediaSession(player *Player, s MediaSession) {
 	if player == nil {

@@ -1169,7 +1169,9 @@ p := audio.UsePlayer(audio.Path("sounds/intro.ogg"))
 func Stream(key string, open func(ctx context.Context) (io.ReadCloser, error)) Source
 ```
 
-Stream is a sound that is read once, forward, as it comes: a song of the network, the output of a program. For a radio, use [`Live`](#func-live). open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end. When the player does not want it any more the context is done and the reader is closed, also while it is being read, as the body of an HTTP response, a file or a pipe allows.
+Stream is a sound that is read once, forward, as it comes: a song of the network, the output of a program. For a radio, use [`Live`](#func-live).
+
+open is called when it is first to be played, not before, on a goroutine of the player's, and again when it is played again after its end. When the player does not want it any more the context is done and the reader is closed, also while it is being read, as the body of an HTTP response, a file or a pipe allows.
 
 key identifies the stream, as the key of an element does: two Streams with the same key are the same source, whatever their functions, of which the last one given is called. The URL is a good key.
 

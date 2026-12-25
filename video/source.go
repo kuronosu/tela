@@ -52,8 +52,10 @@ func File(path string) Source { return Source{audio.File(path)} }
 func Bytes(data []byte) Source { return Source{audio.Bytes(data)} }
 
 // Stream is a video that is read once, forward, as it comes: a film of the
-// network, the output of a program. For a broadcast, use [Live]. open is called when it is first to be
-// played, not before, on a goroutine of the player's, and again when it is
+// network, the output of a program. For a broadcast, use [Live].
+//
+// open is called when it is first to be played, not before, on a goroutine of
+// the player's, and again when it is
 // played again after its end; the context is done, and the reader closed, when
 // the player does not want it any more. key identifies the stream, as the key
 // of an element does: the URL is a good one. See audio.Stream.
