@@ -57,6 +57,9 @@ func openADTS(src media.Source, seek bool) (*adts, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: no ADTS frame", media.ErrFormat)
 	}
+	if h.blocks > 1 { // later it is damage
+		return nil, fmt.Errorf("%w: ADTS frames of several blocks", media.ErrUnsupported)
+	}
 	asc := uint16(h.profile+1)<<11 | uint16(h.rate)<<7 | uint16(h.layout)<<3
 	d.track = media.Track{ID: 1, Kind: media.KindAudio, Codec: media.AAC, CodecName: "AAC", Default: true,
 		CodecPrivate: []byte{byte(asc >> 8), byte(asc)}}
@@ -134,9 +137,6 @@ func (d *adts) ReadPacket() (media.Packet, error) {
 	h, _, err := d.header()
 	if err != nil {
 		return media.Packet{}, err
-	}
-	if h.blocks > 1 {
-		return media.Packet{}, fmt.Errorf("%w: ADTS frames of several blocks", media.ErrUnsupported)
 	}
 	b := make([]byte, h.size)
 	if _, err := io.ReadFull(d.r, b); err != nil {
