@@ -321,6 +321,8 @@ type Decoration struct {
 	// Thickness is the line thickness in pixels; zero is auto (the
 	// font's own).
 	Thickness float32
+	// FromFont takes the thickness from the font, in place of Thickness.
+	FromFont bool
 	// Offset is the distance of an underline from its default position
 	// in pixels; it applies when OffsetSet is true.
 	Offset    float32

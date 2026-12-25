@@ -76,6 +76,32 @@ func TestLineThroughSnapped(t *testing.T) {
 	}
 }
 
+// The thickness of the font (decoration-from-font), for the sizes 12, 16, 24, 48
+// and 72: the rows of headless Chromium 159, one paragraph under the other from
+// y = 8.
+func TestLineThroughFromFont(t *testing.T) {
+	coll := testCollection(t)
+	if _, err := coll.Register(sourceserif4.Upright, sourceserif4.Family); err != nil {
+		t.Fatal(err)
+	}
+	for scale, want := range map[float32][3]string{
+		1: {"9+1 12+1 18+1 36+3 54+4", "9+1 12+1 17+1 35+2 52+3", "9+1 11+1 17+1 35+2 53+3"},
+		2: {"18+1 24+2 36+3 73+6 108+9", "17+1 23+1 35+2 70+4 105+7", "17+1 23+1 35+2 71+4 107+7"},
+	} {
+		top := float32(8)
+		for i, font := range []string{"Inter", "Source Serif 4", "JetBrains Mono"} {
+			var got []string
+			for _, size := range []float32{12, 16, 24, 48, 72} {
+				got = append(got, lineThroughRows(t, coll, font, size, top, scale, TextDecoration{Thickness: 20, FromFont: true}))
+				top += 1.5 * size
+			}
+			if g := strings.Join(got, " "); g != want[i] {
+				t.Errorf("%s at x%g:\n got %s\nwant %s", font, scale, g, want[i])
+			}
+		}
+	}
+}
+
 // lineThroughRows returns the rows of a line-through as they are painted.
 func lineThroughRows(t *testing.T, coll *Collection, font string, size, top, scale float32, dec TextDecoration) string {
 	t.Helper()

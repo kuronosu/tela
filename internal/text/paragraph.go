@@ -274,6 +274,9 @@ type TextDecoration struct {
 	// Thickness is the line thickness in logical pixels; zero or negative
 	// means auto: the font's underline (or strikeout) thickness.
 	Thickness float32
+	// FromFont takes the thickness from the font's underline, for every line
+	// (CSS text-decoration-thickness: from-font), in place of Thickness.
+	FromFont bool
 	// Offset is the distance from the baseline down to the top of the
 	// underline in logical pixels, when OffsetSet is true (CSS
 	// text-underline-offset); otherwise it depends on the thickness.

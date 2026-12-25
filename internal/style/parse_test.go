@@ -939,6 +939,13 @@ func TestTypographyClasses(t *testing.T) {
 			eq(t, "Color", s.Text.Decoration.Color, gfx.Black)
 		}},
 		{"line-through no-underline", func(t *testing.T, s *ComputedStyle) { eq(t, "Lines", s.Text.Decoration.Lines, 0) }},
+		{"underline decoration-from-font", func(t *testing.T, s *ComputedStyle) {
+			eq(t, "FromFont", s.TextStyle().Decoration.FromFont, true)
+		}},
+		{"underline decoration-from-font decoration-2", func(t *testing.T, s *ComputedStyle) {
+			eq(t, "FromFont", s.TextStyle().Decoration.FromFont, false)
+			eq(t, "Thickness", s.TextStyle().Decoration.Thickness, 2)
+		}},
 		{"text-red-500 underline decoration-wavy decoration-2 decoration-blue-500 underline-offset-4", func(t *testing.T, s *ComputedStyle) {
 			d := s.Text.Decoration
 			eq(t, "Style", d.Style, DecorationWavy)

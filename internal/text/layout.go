@@ -352,6 +352,9 @@ func (l *Layout) resolveStyles() {
 		}
 		m := faceMetrics(si.face)
 		l.resolveMetrics(i)
+		if st.Decoration.FromFont {
+			st.Decoration.Thickness = float32(m.UnderlineThickness * si.size)
+		}
 		si.underline = float32(m.UnderlineOffset * si.size)
 		si.underlineThick = float32(m.UnderlineThickness * si.size)
 		si.strike = float32(m.StrikeoutOffset * si.size)
