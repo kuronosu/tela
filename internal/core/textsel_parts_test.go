@@ -42,12 +42,11 @@ func TestTextSelInlineStyles(t *testing.T) {
 		t.Errorf("selected %q, want %q", got, want)
 	}
 	img := x.w.Frame()
-	blue, red, white := color.RGBA{51, 103, 209, 255}, img.RGBAAt(0, 0), color.RGBA{255, 255, 255, 255}
+	blue, red, white := color.RGBA{51, 103, 209, 255}, color.RGBA{251, 44, 54, 255}, color.RGBA{255, 255, 255, 255} // red-500
 	at := func(k string, off int, dx float32) color.RGBA {
 		pt := textAt(t, tr, k, off, dx)
 		return img.RGBAAt(int(pt.X), int(pt.Y)+9) // under the letters
 	}
-	red = color.RGBA{251, 44, 54, 255} // red-500
 	for _, c := range []struct {
 		k    string
 		off  int

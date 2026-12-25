@@ -69,13 +69,6 @@ func (o opt) or0() float32 { return o.unwrapOr(0) }
 // Option<f32> operand: an unset operand leaves o unchanged, an unset o
 // stays unset.
 
-func (o opt) maybeMin(b opt) opt {
-	if o.ok && b.ok {
-		return some(fmin(o.v, b.v))
-	}
-	return o
-}
-
 func (o opt) maybeMax(b opt) opt {
 	if o.ok && b.ok {
 		return some(fmax(o.v, b.v))

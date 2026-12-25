@@ -266,6 +266,11 @@ func (b *Backend) toastActivations() (queued bool) {
 // reported; a later one is not the start's. UI thread.
 var toastStartReported bool
 
+// toastRunMutex is the name of the mutex a process that showed toasts holds
+// while its backend lives, which tells the other processes of the user that
+// run (toastRun) still runs.
+func toastRunMutex(run string) string { return `Local\Tela-toasts-` + run }
+
 // holdToastRun creates the mutex of this run's toasts, once; releaseToasts
 // closes it. Without it another process of the app reports the clicks this
 // one reports too.

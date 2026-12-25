@@ -47,9 +47,6 @@ func clampOZ(l int) int { return min(max(l, -maxGridTracks), maxGridTracks) }
 // lineSpan is a pair of origin-zero lines.
 type lineSpan struct{ start, end int }
 
-// span returns the number of tracks between the lines.
-func (l lineSpan) span() int { return max(l.end-l.start, 0) }
-
 // trackCounts holds the number of tracks of an axis before, in and after
 // the explicit grid.
 type trackCounts struct{ neg, explicit, pos int }

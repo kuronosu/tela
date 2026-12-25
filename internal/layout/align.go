@@ -187,11 +187,3 @@ func (e *Engine) resolveAbsoluteSizingKeywords(p, c Node, known *optSize, sizeSt
 		known.h = some(e.measureChildSize(p, c, *known, area.opts(), availSize{w, ah}, sizing, vertical))
 	}
 }
-
-// overflowIn returns the overflow of st in axis a.
-func overflowIn(st *Style, a axis) Overflow {
-	if a == horizontal {
-		return st.OverflowX
-	}
-	return st.OverflowY
-}

@@ -163,11 +163,6 @@ func activationEvent(args, run string, started bool, running func(run string) bo
 	return ne, 0
 }
 
-// toastRunMutex is the name of the mutex a process that showed toasts holds
-// while its backend lives, which tells the other processes of the user that
-// run (toastRun) still runs.
-func toastRunMutex(run string) string { return `Local\Tela-toasts-` + run }
-
 // toastContent is what a toast shows.
 type toastContent struct {
 	ID      platform.NotificationID

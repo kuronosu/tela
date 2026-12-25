@@ -71,8 +71,6 @@ type flexItem struct {
 	offsetMain, offsetCross float32
 }
 
-func (it *flexItem) isScrollContainer() bool { return it.st.isScrollContainer() }
-
 // clampContentByRatio clamps a main size measured from the content of an
 // item with an aspect ratio by its min and max cross sizes transferred
 // through the ratio, as Chromium clamps such a box's intrinsic sizes

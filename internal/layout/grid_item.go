@@ -304,10 +304,3 @@ func (s *optSize) set(a axis, v opt) {
 		s.h = v
 	}
 }
-
-func (s availSize) get(a axis) AvailableSpace {
-	if a == horizontal {
-		return s.w
-	}
-	return s.h
-}

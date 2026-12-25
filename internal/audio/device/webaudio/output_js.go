@@ -12,6 +12,16 @@ import (
 )
 
 const (
+	// rampTime is that of a change of volume, in seconds.
+	rampTime = 0.01
+	// rampAhead is how long after it is asked the change begins. The thread
+	// of the page asks and the one of the sound obeys, so a page that is busy
+	// in between is late: a ramp that began at once would be over by then,
+	// and the volume would step, which is heard as a click.
+	rampAhead = 0.05
+)
+
+const (
 	// cutAhead is how far ahead a stream that can be cut is given: nothing is
 	// late for it, since what was given is taken back.
 	cutAhead = 500 * time.Millisecond

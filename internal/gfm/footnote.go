@@ -33,6 +33,22 @@ type footnotes struct {
 	byRef map[string]*east.Footnote
 }
 
+// labelEnd returns where the bracket that ends the label at the start of line
+// is, or -1: it is on that line, and a label has no bracket that is not escaped.
+func labelEnd(line []byte) int {
+	for i := 0; i < len(line); i++ {
+		switch c := line[i]; {
+		case c == '\\' && i < len(line)-1 && util.IsPunct(line[i+1]):
+			i++
+		case c == '[':
+			return -1
+		case c == ']':
+			return i
+		}
+	}
+	return -1
+}
+
 // footnoteBlockParser parses the definitions, "[^label]: text", with the
 // blocks that are indented under them.
 type footnoteBlockParser struct{}
@@ -55,7 +71,7 @@ func (footnoteBlockParser) Open(parent gast.Node, reader text.Reader, pc parser.
 		}
 	}
 	open := pos + 1
-	closure := util.FindClosure(line[pos+1:min(len(line), pos+1+footnoteLabelLimit)], '[', ']', false, false) //nolint:staticcheck
+	closure := labelEnd(line[pos+1 : min(len(line), pos+1+footnoteLabelLimit)])
 	closes := pos + 1 + closure
 	next := closes + 1
 	if closure < 0 || next >= len(line) || line[next] != ':' {
@@ -134,7 +150,7 @@ func (footnoteParser) Parse(parent gast.Node, block text.Reader, pc parser.Conte
 	if pos >= len(line) {
 		return nil
 	}
-	closure := util.FindClosure(line[pos:min(len(line), pos+footnoteLabelLimit)], '[', ']', false, false) //nolint:staticcheck
+	closure := labelEnd(line[pos:min(len(line), pos+footnoteLabelLimit)])
 	if closure < 0 {
 		return nil
 	}
