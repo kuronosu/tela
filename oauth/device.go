@@ -54,13 +54,14 @@ var slowDownStep = 5 * time.Second
 // do not block), and polls the token endpoint at the server's interval,
 // slowing down when it says so, until the user approves, denies
 // ([ErrAccessDenied]), the code expires ([ErrExpired]) or ctx is done.
-// It needs Config.DeviceURL. Run it off the UI thread.
+// It needs Config.DeviceURL, or an Issuer that publishes it. Run it off the UI thread.
 func (s *Session) DeviceSignIn(ctx context.Context, show func(DeviceCode)) error {
 	cfg := &s.cfg
-	if err := cfg.need("DeviceSignIn", "DeviceURL", cfg.DeviceURL); err != nil {
+	device, err := s.endpoint(ctx, "DeviceSignIn", deviceEndpoint)
+	if err != nil {
 		return err
 	}
-	if err := cfg.need("DeviceSignIn", "TokenURL", cfg.TokenURL); err != nil {
+	if _, err := s.endpoint(ctx, "DeviceSignIn", tokenEndpoint); err != nil {
 		return err
 	}
 	form := url.Values{"client_id": {cfg.ClientID}}
@@ -70,7 +71,7 @@ func (s *Session) DeviceSignIn(ctx context.Context, show func(DeviceCode)) error
 	if cfg.ClientSecret != "" && cfg.SecretInBody {
 		form.Set("client_secret", cfg.ClientSecret)
 	}
-	body, err := s.post(ctx, cfg.DeviceURL, form)
+	body, err := s.post(ctx, device, form)
 	if err != nil {
 		return fmt.Errorf("oauth: asking for a device code: %w", err)
 	}

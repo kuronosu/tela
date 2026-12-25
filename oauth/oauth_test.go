@@ -655,6 +655,8 @@ func TestConfigChecks(t *testing.T) {
 		"relative":     {func(c *oauth.Config) { c.AuthURL = "/authorize" }, "AuthURL"},
 		"reserved":     {func(c *oauth.Config) { c.Params = map[string]string{"state": "x"} }, "state"},
 		"redirect":     {func(c *oauth.Config) { c.RedirectPath = "cb" }, "slash"},
+		"issuer":       {func(c *oauth.Config) { c.Issuer = "login.example.com" }, "Config.Issuer"},
+		"issuer query": {func(c *oauth.Config) { c.Issuer = "https://example.com/a?b" }, `write "https://example.com/a"`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			c := good

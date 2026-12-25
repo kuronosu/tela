@@ -101,7 +101,7 @@ func (p Profile) Build() tela.Node {
 }
 ```
 
-Tests sign in against `oauth/oauthtest`.
+OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests sign in against `oauth/oauthtest`.
 
 ## Updates (`tela/update`)
 

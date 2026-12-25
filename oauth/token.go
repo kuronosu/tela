@@ -130,11 +130,15 @@ func unwrapURL(err error) error {
 
 // tokenRequest sends a token endpoint request and parses the Token.
 func (s *Session) tokenRequest(ctx context.Context, form url.Values) (Token, error) {
+	endpoint, err := s.endpoint(ctx, "a request for a token", tokenEndpoint)
+	if err != nil {
+		return Token{}, err
+	}
 	form.Set("client_id", s.cfg.ClientID)
 	if s.cfg.ClientSecret != "" && s.cfg.SecretInBody {
 		form.Set("client_secret", s.cfg.ClientSecret)
 	}
-	body, err := s.post(ctx, s.cfg.TokenURL, form)
+	body, err := s.post(ctx, endpoint, form)
 	if err != nil {
 		return Token{}, err
 	}

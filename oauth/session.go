@@ -321,7 +321,7 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 }
 
 // SignOut forgets the account: the stored tokens are deleted and, when
-// Config.RevokeURL is set, revoked at the server (RFC 7009). The local sign
+// Config.RevokeURL is set or the Issuer publishes it, revoked at the server (RFC 7009). The local sign
 // out always happens; the error reports a deletion that failed or a
 // revocation the server did not accept (the tokens then live until they
 // expire). It is fine to call it when signed out.
@@ -342,17 +342,24 @@ func (s *Session) SignOut(ctx context.Context) error {
 		errs = append(errs, fmt.Errorf("oauth: deleting the stored tokens: %w", derr))
 	}
 	s.notify(false, nil)
-	if t != nil && s.cfg.RevokeURL != "" {
+	var revoke string
+	if t != nil {
+		var err error
+		if revoke, err = s.revokeURL(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if revoke != "" {
 		// Revoking the refresh token also ends the access tokens of the
 		// grant (RFC 7009 §2.1); the access token is revoked too, for
 		// servers that keep them apart.
 		if t.RefreshToken != "" {
-			if rerr := s.revoke(ctx, t.RefreshToken, "refresh_token"); rerr != nil {
+			if rerr := s.revoke(ctx, revoke, t.RefreshToken, "refresh_token"); rerr != nil {
 				errs = append(errs, rerr)
 			}
 		}
 		if t.AccessToken != "" {
-			if rerr := s.revoke(ctx, t.AccessToken, "access_token"); rerr != nil && t.RefreshToken == "" {
+			if rerr := s.revoke(ctx, revoke, t.AccessToken, "access_token"); rerr != nil && t.RefreshToken == "" {
 				errs = append(errs, rerr)
 			}
 		}
@@ -360,13 +367,29 @@ func (s *Session) SignOut(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
+// revokeURL returns where to revoke a token, "" when the server is not known to
+// have a place for it.
+func (s *Session) revokeURL(ctx context.Context) (string, error) {
+	if s.cfg.RevokeURL != "" || s.cfg.Issuer == "" {
+		return s.cfg.RevokeURL, nil
+	}
+	m, err := s.published(ctx)
+	if _, none := errors.AsType[errUnpublished](err); none {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("oauth: revoking the tokens: %w", err)
+	}
+	return m.RevocationEndpoint, nil
+}
+
 // revoke sends one revocation request (RFC 7009 §2.1).
-func (s *Session) revoke(ctx context.Context, token, hint string) error {
+func (s *Session) revoke(ctx context.Context, endpoint, token, hint string) error {
 	form := url.Values{"token": {token}, "token_type_hint": {hint}, "client_id": {s.cfg.ClientID}}
 	if s.cfg.ClientSecret != "" && s.cfg.SecretInBody {
 		form.Set("client_secret", s.cfg.ClientSecret)
 	}
-	if _, err := s.post(ctx, s.cfg.RevokeURL, form); err != nil {
+	if _, err := s.post(ctx, endpoint, form); err != nil {
 		return fmt.Errorf("oauth: revoking the %s: %w", hint, err)
 	}
 	return nil

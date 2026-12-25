@@ -3,65 +3,221 @@ package oauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"sync"
 )
 
-// The check of RFC 9207: an authorization response names the server that
-// made it, in "iss", so that a response of one server is not taken for that
-// of another (the mix-up attack, RFC 9700 §4.4). The app configures
-// endpoints and no issuer, so the issuer is learned from the metadata the
-// server of AuthURL publishes about itself (RFC 8414). Without such a
+// What a server publishes about itself (RFC 8414, OpenID Connect Discovery):
+// the endpoints that a Config with an Issuer leaves empty, and what the check
+// of RFC 9207 needs. An authorization response names the server that made it,
+// in "iss", so that a response of one server is not taken for that of another
+// (the mix-up attack, RFC 9700 §4.4). For a Config without an Issuer it is
+// learned from the metadata of the server of AuthURL, and without such a
 // document nothing is checked.
 
-// serverMetadata is the part of an authorization server's metadata that the
-// check needs.
+// serverMetadata is the part of an authorization server's metadata that is
+// used.
 type serverMetadata struct {
 	Issuer                string `json:"issuer"`
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
+	TokenEndpoint         string `json:"token_endpoint"`
+	DeviceEndpoint        string `json:"device_authorization_endpoint"`
+	RevocationEndpoint    string `json:"revocation_endpoint"`
 	// ResponsesHaveIssuer says that every authorization response has "iss"
 	// (RFC 9207 §3).
 	ResponsesHaveIssuer bool `json:"authorization_response_iss_parameter_supported"`
 }
 
-// wellKnown are where RFC 8414 and OpenID Connect Discovery put the metadata
-// of an issuer that has no path.
-var wellKnown = []string{"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"}
+// Where RFC 8414 and OpenID Connect Discovery put the metadata: the first
+// before the path of the issuer and the second after it.
+const (
+	wellKnownOAuth  = "/.well-known/oauth-authorization-server"
+	wellKnownOpenID = "/.well-known/openid-configuration"
+)
 
-// metadata returns the metadata of the server of Config.AuthURL, nil when it
-// publishes none at its origin. A document counts only if it is the one of
-// that origin's issuer (RFC 8414 §3.3) and of this authorization endpoint,
-// so that an issuer with a path, which would publish it elsewhere, is not
-// judged by another's.
+// metadata returns the metadata that the redirect is judged by, nil for none:
+// of the Issuer, or of the server of AuthURL when it publishes one at its
+// origin. The latter counts only if it is the one of that origin's issuer (RFC
+// 8414 §3.3) and of this authorization endpoint, so that an issuer with a path,
+// which would publish it elsewhere, is not judged by another's.
 func (s *Session) metadata(ctx context.Context) *serverMetadata {
+	if s.cfg.Issuer != "" {
+		m, err := s.published(ctx)
+		if err != nil {
+			return &serverMetadata{Issuer: s.cfg.Issuer}
+		}
+		return m
+	}
 	auth, err := url.Parse(s.cfg.AuthURL)
 	if err != nil {
 		return nil
 	}
 	origin := auth.Scheme + "://" + auth.Host
-	for _, path := range wellKnown {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+path, nil)
-		if err != nil {
-			return nil
-		}
-		req.Header.Set("Accept", "application/json")
-		resp, err := s.cfg.client().Do(req)
-		if err != nil {
-			continue
-		}
-		var m serverMetadata
-		err = json.NewDecoder(io.LimitReader(resp.Body, maxResponse)).Decode(&m)
-		resp.Body.Close()
-		if err != nil || resp.StatusCode != http.StatusOK {
-			continue
-		}
-		if (m.Issuer == origin || m.Issuer == origin+"/") && sameEndpoint(m.AuthorizationEndpoint, auth) {
-			return &m
+	for _, path := range []string{wellKnownOAuth, wellKnownOpenID} {
+		m, err := s.fetchMetadata(ctx, origin+path)
+		if err == nil && (m.Issuer == origin || m.Issuer == origin+"/") && sameEndpoint(m.AuthorizationEndpoint, auth) {
+			return m
 		}
 	}
 	return nil
+}
+
+// fetchMetadata reads the document at address. The error is an errUnpublished
+// when the server answered with something else.
+func (s *Session) fetchMetadata(ctx context.Context, address string) (*serverMetadata, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	resp, err := s.cfg.client().Do(req)
+	if err != nil {
+		return nil, unwrapURL(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode >= 500 {
+			return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+		}
+		return nil, errUnpublished(fmt.Sprintf("HTTP %d", resp.StatusCode))
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse))
+	if err != nil {
+		return nil, err
+	}
+	var m serverMetadata
+	if json.Unmarshal(b, &m) != nil {
+		return nil, errUnpublished("it is not the JSON of a server's metadata")
+	}
+	return &m, nil
+}
+
+// errUnpublished is why what a server answers is not its metadata: to ask again
+// would not help.
+type errUnpublished string
+
+func (e errUnpublished) Error() string { return string(e) }
+
+// issuerDoc is the metadata of an issuer, which is kept while the program runs
+// once it could be read.
+type issuerDoc struct {
+	turn chan struct{} // who has its one place reads it
+	doc  *serverMetadata
+}
+
+// issuerKey names an issuer and who asks it: an app may give a client that
+// reaches another server.
+type issuerKey struct {
+	issuer string
+	client *http.Client
+}
+
+var issuerDocs sync.Map // issuerKey -> *issuerDoc
+
+// published returns the metadata of Config.Issuer, in which every endpoint is
+// valid.
+func (s *Session) published(ctx context.Context) (*serverMetadata, error) {
+	v, _ := issuerDocs.LoadOrStore(issuerKey{s.cfg.Issuer, s.cfg.client()}, &issuerDoc{turn: make(chan struct{}, 1)})
+	d := v.(*issuerDoc)
+	select {
+	case d.turn <- struct{}{}:
+		defer func() { <-d.turn }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	if d.doc != nil {
+		return d.doc, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
+	defer cancel()
+	u, err := url.Parse(s.cfg.Issuer)
+	if err != nil {
+		return nil, err
+	}
+	origin, path := u.Scheme+"://"+u.Host, strings.TrimSuffix(u.EscapedPath(), "/")
+	var tried []string
+	unpublished := true
+	for _, address := range []string{origin + wellKnownOAuth + path, origin + path + wellKnownOpenID} {
+		m, err := s.fetchMetadata(ctx, address)
+		if err == nil {
+			err = m.check(s.cfg.Issuer)
+		}
+		if err == nil {
+			d.doc = m
+			return m, nil
+		}
+		if _, ok := errors.AsType[errUnpublished](err); !ok {
+			unpublished = false
+		}
+		tried = append(tried, address+": "+err.Error())
+	}
+	why := "no metadata of the issuer " + s.cfg.Issuer + " (" + strings.Join(tried, "; ") + ")"
+	if unpublished {
+		return nil, errUnpublished(why)
+	}
+	return nil, errors.New(why)
+}
+
+// check reports what is wrong with the metadata of issuer.
+func (m *serverMetadata) check(issuer string) error {
+	if m.Issuer != issuer {
+		return errUnpublished(fmt.Sprintf("it is of the issuer %q", m.Issuer))
+	}
+	for _, e := range []string{m.AuthorizationEndpoint, m.TokenEndpoint, m.DeviceEndpoint, m.RevocationEndpoint} {
+		if e == "" {
+			continue
+		}
+		if err := checkEndpoint(e); err != nil {
+			return errUnpublished(err.Error())
+		}
+	}
+	return nil
+}
+
+// endpoint names one of the Config's: its field, and what the metadata calls it.
+type endpoint struct {
+	field, name string
+	own         func(*Config) string
+	published   func(*serverMetadata) string
+}
+
+var (
+	authEndpoint = endpoint{"AuthURL", "authorization_endpoint",
+		func(c *Config) string { return c.AuthURL }, func(m *serverMetadata) string { return m.AuthorizationEndpoint }}
+	tokenEndpoint = endpoint{"TokenURL", "token_endpoint",
+		func(c *Config) string { return c.TokenURL }, func(m *serverMetadata) string { return m.TokenEndpoint }}
+	deviceEndpoint = endpoint{"DeviceURL", "device_authorization_endpoint",
+		func(c *Config) string { return c.DeviceURL }, func(m *serverMetadata) string { return m.DeviceEndpoint }}
+	revokeEndpoint = endpoint{"RevokeURL", "revocation_endpoint",
+		func(c *Config) string { return c.RevokeURL }, func(m *serverMetadata) string { return m.RevocationEndpoint }}
+)
+
+// endpoint returns the URL of e, of the Config or else of what the Issuer
+// publishes, or an error that says what flow is missing.
+func (s *Session) endpoint(ctx context.Context, flow string, e endpoint) (string, error) {
+	if u := e.own(&s.cfg); u != "" {
+		return u, nil
+	}
+	if s.cfg.Issuer == "" {
+		return "", fmt.Errorf("oauth: %s needs Config.%s; set it to the server's endpoint (https://…), or set Config.Issuer for a server that publishes its endpoints", flow, e.field)
+	}
+	m, err := s.published(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
+		return "", fmt.Errorf("oauth: %s needs Config.%s, and there is %w; write the Issuer as the server does, letter by letter, or set %s to the server's endpoint (https://…)", flow, e.field, err, e.field)
+	}
+	u := e.published(m)
+	if u == "" {
+		return "", fmt.Errorf("oauth: %s needs Config.%s, and the issuer %s publishes no %s; set %s if the server has one", flow, e.field, m.Issuer, e.name, e.field)
+	}
+	return u, nil
 }
 
 // sameEndpoint reports whether endpoint is auth, whose query, if the Config
@@ -79,7 +235,7 @@ func checkIssuer(m *serverMetadata, q url.Values) error {
 	}
 	switch {
 	case q.Has("iss") && q.Get("iss") != m.Issuer:
-		return fmt.Errorf("oauth: the redirect comes from the issuer %q, not from %q, the one of Config.AuthURL (RFC 9207)", q.Get("iss"), m.Issuer)
+		return fmt.Errorf("oauth: the redirect comes from the issuer %q, not from %q, the one of the Config's server (RFC 9207)", q.Get("iss"), m.Issuer)
 	case !q.Has("iss") && m.ResponsesHaveIssuer:
 		return fmt.Errorf("oauth: the redirect does not name its issuer, as %q says its redirects do (RFC 9207)", m.Issuer)
 	}

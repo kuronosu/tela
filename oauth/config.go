@@ -23,12 +23,27 @@ type Config struct {
 	ClientSecret string
 	SecretInBody bool
 
+	// Issuer is the URL that names the server, as it writes it, for one that
+	// publishes its endpoints (RFC 8414, or OpenID Connect Discovery):
+	//
+	//	oauth.Config{
+	//		Issuer:   "https://login.example.com/realms/acme",
+	//		ClientID: "notes",
+	//		Scopes:   []string{"openid"},
+	//	}
+	//
+	// The endpoints that are empty below come from there, read when they are
+	// first needed and once while the program runs. The document must have this
+	// very Issuer. The redirect's issuer is checked too ([Session.SignIn]).
+	Issuer string
+
 	// AuthURL is the authorization endpoint, TokenURL the token endpoint.
 	// DeviceURL (the device authorization endpoint, RFC 8628) is needed
 	// for DeviceSignIn only, and RevokeURL (RFC 7009) is optional: with
 	// it SignOut also revokes the tokens at the server. They must be
 	// https URLs; http is accepted for a loopback host only (tests and
-	// local servers).
+	// local servers). With an Issuer they are optional, and win over what it
+	// publishes.
 	AuthURL   string
 	TokenURL  string
 	DeviceURL string
@@ -114,22 +129,16 @@ func (c *Config) validate() error {
 			return fmt.Errorf("oauth: Config.Params[%q] is set by the sign-in itself; remove it (use Scopes for the scope)", k)
 		}
 	}
-	for _, e := range []struct{ name, u string }{{"AuthURL", c.AuthURL}, {"TokenURL", c.TokenURL}, {"DeviceURL", c.DeviceURL}, {"RevokeURL", c.RevokeURL}} {
+	if u, err := url.Parse(c.Issuer); err == nil && strings.ContainsAny(c.Issuer, "?#") {
+		return fmt.Errorf("oauth: Config.Issuer %q has a query or a fragment, which no issuer has; write %q", c.Issuer, u.Scheme+"://"+u.Host+u.EscapedPath())
+	}
+	for _, e := range []struct{ name, u string }{{"Issuer", c.Issuer}, {"AuthURL", c.AuthURL}, {"TokenURL", c.TokenURL}, {"DeviceURL", c.DeviceURL}, {"RevokeURL", c.RevokeURL}} {
 		if e.u == "" {
 			continue
 		}
 		if err := checkEndpoint(e.u); err != nil {
 			return fmt.Errorf("oauth: Config.%s: %w", e.name, err)
 		}
-	}
-	return nil
-}
-
-// need returns an error naming the endpoint a flow needs and the Config
-// does not have.
-func (c *Config) need(flow, field, value string) error {
-	if value == "" {
-		return fmt.Errorf("oauth: %s needs Config.%s; set it to the server's endpoint (https://…)", flow, field)
 	}
 	return nil
 }

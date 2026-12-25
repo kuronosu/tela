@@ -3,8 +3,8 @@
 //
 // It follows RFC 8252 (OAuth for native apps) and the security practice of
 // RFC 9700: the authorization code flow with PKCE (RFC 7636, S256) and a
-// random state, with the issuer of the redirect checked where the server
-// publishes it (RFC 9207), through the system browser and a redirect to a loopback
+// random state, with the issuer of the redirect checked against
+// Config.Issuer or what the server publishes (RFC 9207), through the system browser and a redirect to a loopback
 // listener on 127.0.0.1 at a free port, so the app needs no secret of its
 // own; and the device flow (RFC 8628) for a sign-in that happens on another
 // device. Only the standard library is used.
@@ -16,6 +16,9 @@
 //	    Scopes:     []string{"read:user"},
 //	    SecretName: "github-token",
 //	}
+//
+// A server that publishes its endpoints, as those of OpenID Connect do, needs
+// only its Config.Issuer in place of them.
 //
 // A [Session] is one signed-in account of a [Config]. [New] makes it;
 // [Session.SignIn] runs the flow, [Session.Client] gives an HTTP client

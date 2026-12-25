@@ -42,23 +42,26 @@ const metadataTimeout = 10 * time.Second
 // a server's refusal is an *[Error] ([ErrAccessDenied] for a user who said
 // no).
 //
-// When the server publishes its metadata at the origin of AuthURL
+// With Config.Issuer the redirect's issuer is checked (RFC 9207): another one
+// fails the sign-in, and so does none when the server's metadata says that its
+// redirects name it. Without it, that is so when the server publishes its
+// metadata at the origin of AuthURL
 // (/.well-known/oauth-authorization-server, RFC 8414, or
 // /.well-known/openid-configuration) with that AuthURL as its authorization
-// endpoint, the redirect's issuer is checked (RFC 9207): another issuer, or
-// none when the metadata says the redirects name it, fails the sign-in.
-// SignIn asks for the document while the user is in the browser. A server
-// that publishes none there, or whose issuer has a path, is not checked.
+// endpoint: one that publishes none there, or whose issuer has a path, needs
+// the Issuer to be checked. SignIn asks for the document while the user is in
+// the browser, or before when it needs an endpoint from it.
 //
 // When the tokens could not be stored (desktop.ErrUnsupported without a
 // keyring, ErrSecretCanceled), the error wraps that and the session stays
 // signed in for this run.
 func (s *Session) SignIn(ctx context.Context) error {
 	cfg := &s.cfg
-	if err := cfg.need("SignIn", "AuthURL", cfg.AuthURL); err != nil {
+	authorize, err := s.endpoint(ctx, "SignIn", authEndpoint)
+	if err != nil {
 		return err
 	}
-	if err := cfg.need("SignIn", "TokenURL", cfg.TokenURL); err != nil {
+	if _, err := s.endpoint(ctx, "SignIn", tokenEndpoint); err != nil {
 		return err
 	}
 	verifier := randomString(32)
@@ -107,7 +110,7 @@ func (s *Session) SignIn(ctx context.Context) error {
 	published := make(chan *serverMetadata, 1)
 	go func() { published <- s.metadata(mctx) }()
 
-	authURL := s.authURL(redirect, state, challengeS256(verifier))
+	authURL := s.authURL(authorize, redirect, state, challengeS256(verifier))
 	open := cfg.Open
 	if open == nil {
 		open = func(u string) error { return openBrowser(ctx, u) }
@@ -158,9 +161,9 @@ func (s *Session) SignIn(ctx context.Context) error {
 
 // authURL builds the authorization request (RFC 6749 §4.1.1, RFC 7636
 // §4.3).
-func (s *Session) authURL(redirect, state, challenge string) string {
+func (s *Session) authURL(authorize, redirect, state, challenge string) string {
 	cfg := &s.cfg
-	u, _ := url.Parse(cfg.AuthURL) // validated
+	u, _ := url.Parse(authorize) // validated
 	q := u.Query()
 	for k, v := range cfg.Params {
 		q.Set(k, v)
