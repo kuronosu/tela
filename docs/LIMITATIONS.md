@@ -129,7 +129,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Gamepads (ADR-407), never run on a Mac: `go test -v ./internal/gamepad/gamecontroller` with a pad connected; an app sees the pads connected before and after its first `Pad`, also under `tela dev`; every button by its place, on a Nintendo pad too; Home, Menu and Options with and without the focus; the rumble; a pad that goes and comes back
 - [ ] Sound: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), a device unplugged, sleep, the microphone's prompt from the bundle and from the Terminal, Now Playing and the media keys
 - [ ] Video: the player and `kit.Video` in fullscreen
-- [ ] H.264, HEVC and AAC (ADR-415), never run: `TELA_LIVE=1 go test ./internal/video/videotoolbox ./internal/video/audiotoolbox`; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
+- [ ] H.264, HEVC, VP9, AV1 and AAC, never run: `TELA_LIVE=1 go test ./internal/video/videotoolbox ./internal/video/audiotoolbox`; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
 - [ ] Camera (ADR-413), never run: the tests of `internal/camera/device/avf`, with `TestLiveCamera`; the prompt from a bundle, Terminal and an editor; the light goes out; unplugging, sleep, a closed lid, an iPhone
 - [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
 

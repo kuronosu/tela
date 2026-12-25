@@ -79,7 +79,7 @@ dropped.
 | [Browser](#in-a-browser) | Its own, on https or localhost | Those it has, on https or localhost |
 | Windows | With the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have | H.264 (of 8 bits) and AAC; HEVC with "HEVC Video Extensions"; an N edition needs its Media Feature Pack |
 | [Linux](#on-linux) | With the `ffmpeg` program | With the `ffmpeg` program |
-| macOS | VP9; AV1 only on a Mac with hardware for it; not VP8 | Yes |
+| macOS | VP9 on Apple silicon and many Macs with Intel; AV1 only with hardware for it (M3 or later); not VP8 | Yes |
 
 Without a decoder a video sets `Err`, which says what is missing
 (`errors.Is(err, video.ErrUnsupported)`). Files of your own play on most machines

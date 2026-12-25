@@ -143,7 +143,8 @@ Wayland and X11 are the same here, except where a note says so.
   need the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store,
   which many PCs already have, and HEVC its "HEVC Video Extensions". An N edition needs
   its Media Feature Pack for the camera, AAC and H.264.
-- **On macOS** VP9 plays, AV1 only on a Mac with hardware for it, and VP8 does not. The
+- **On macOS** VP9 plays from version 11 on, on Apple silicon and on many Macs with
+  Intel, AV1 only on a Mac with hardware for it (M3 or later), and VP8 does not. The
   camera and the system's decoders were never tried on a Mac: the code is written from
   Apple's documentation.
 - **In a browser** sound starts after the user clicks or presses a key, the

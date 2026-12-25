@@ -27,8 +27,8 @@
 // Microsoft Store, which many PCs already have, "HEVC Video Extensions" for HEVC
 // and, on an N edition, the Media Feature Pack; on Linux the ffmpeg program, 4.4
 // or later, if it is installed (each video is a process of it, and an app that
-// opens no such file runs none); on macOS VP9, AV1 only on a Mac with hardware
-// for it, and not VP8.
+// opens no such file runs none); on macOS VP9, on Apple silicon and many Macs
+// with Intel, AV1 only on a Mac with hardware for it (M3 or later), and not VP8.
 //
 // Tela has decoders of VP8, VP9 and AV1 of its own, as a fallback for where the
 // platform has none, which a program does not have unless it asks:

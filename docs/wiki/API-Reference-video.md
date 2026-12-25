@@ -45,7 +45,7 @@ func Trailer() tela.Node {
 }
 ```
 
-VP8, VP9, AV1, H.264, HEVC and AAC play with the decoders of the platform, with nothing to import: in a browser its own (see below); on Windows those of the system, with the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have, "HEVC Video Extensions" for HEVC and, on an N edition, the Media Feature Pack; on Linux the ffmpeg program, 4.4 or later, if it is installed (each video is a process of it, and an app that opens no such file runs none); on macOS VP9, AV1 only on a Mac with hardware for it, and not VP8.
+VP8, VP9, AV1, H.264, HEVC and AAC play with the decoders of the platform, with nothing to import: in a browser its own (see below); on Windows those of the system, with the free "VP9 Video Extensions" and "AV1 Video Extension" of the Microsoft Store, which many PCs already have, "HEVC Video Extensions" for HEVC and, on an N edition, the Media Feature Pack; on Linux the ffmpeg program, 4.4 or later, if it is installed (each video is a process of it, and an app that opens no such file runs none); on macOS VP9, on Apple silicon and many Macs with Intel, AV1 only on a Mac with hardware for it (M3 or later), and not VP8.
 
 Tela has decoders of VP8, VP9 and AV1 of its own, as a fallback for where the platform has none, which a program does not have unless it asks:
 
