@@ -293,20 +293,22 @@ func TestGPUReopens(t *testing.T) {
 	}
 }
 
-// TestGPUReopensInVain loses a device that worked for long and finds no other:
-// the tries are in a row, and end.
+// TestGPUReopensInVain loses a device that worked for long and finds no other,
+// or a software one while the driver starts again: the tries are in a row, and
+// end.
 func TestGPUReopensInVain(t *testing.T) {
 	x := newOpenRig(t)
 	x.h.OpenGPU()
 	x.b.Drain(x.h)
 	x.b.Advance(gpuSteady + time.Second)
 	x.h.lostGPU(fmt.Errorf("%w: %w", gpu.ErrDeviceLost, errInjected))
-	for try := 1; try <= gpuReopens; try++ {
-		if n := strings.Count(x.log.String(), "until another opens"); n != try {
-			t.Fatalf("%d other tries before number %d: %q", n, try, x.log)
+	found := [gpuReopens]error{gpu.ErrSoftwareDevice, errInjected, errInjected}
+	for i, err := range found { // by openGPU, which a timer calls
+		if n := strings.Count(x.log.String(), "until another opens"); n != i+1 {
+			t.Fatalf("%d tries promised before number %d: %q", n, i+1, x.log)
 		}
 		x.b.Advance(time.Second)
-		x.h.openedGPU(nil, errInjected, false) // what openGPU, called by the timer, finds
+		x.h.openedGPU(nil, err, false)
 	}
 	if n := strings.Count(x.log.String(), "until another opens"); n != gpuReopens || !strings.Contains(x.log.String(), "from now on") {
 		t.Errorf("after %d tries: %q", gpuReopens, x.log)

@@ -186,6 +186,9 @@ func (h *Host) openGPU() {
 // says why there is none.
 func (h *Host) openedGPU(g *GPU, err error, trace bool) {
 	switch {
+	case err != nil && h.gpu.losses > 0:
+		h.lostGPU(err) // no device in the place of the lost one, yet
+		return
 	case errors.Is(err, gpu.ErrSoftwareDevice):
 		// A machine whose only Vulkan device is a software one (a virtual
 		// machine, a server): not worth a line, unless a device was asked
@@ -197,9 +200,6 @@ func (h *Host) openedGPU(g *GPU, err error, trace bool) {
 	case onPage && errors.Is(err, gpu.ErrUnavailable) && !trace && os.Getenv(EnvRenderer) == "":
 		// Many browsers have no WebGPU: nothing the console's reader can
 		// change.
-		return
-	case err != nil && h.gpu.losses > 0:
-		h.lostGPU(err) // no device in the place of the lost one, yet
 		return
 	case err != nil:
 		fmt.Fprintf(h.log, "tela: no GPU renderer, using the CPU rasterizer: %s\n", oneLine(err))
