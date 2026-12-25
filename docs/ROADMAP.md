@@ -67,7 +67,7 @@ What the bridges of ADR-246 and ADR-376 leave out.
   - The client test of CI runs in the app's process, which is answered off the main thread; a client out of the process should check the main thread, the way VoiceOver comes
   - `TelaAccessElement` answers the old attribute API itself, because AppKit ignored the protocol methods on macOS 26 (declaring the protocol was not tried)
   - Role descriptions are in English where AppKit has none; `AXFontName` holds the family; no `AXColumn` elements, scroll bars or scroll by an amount; what was added with ADR-387 has never run on a Mac
-- [ ] Cost of the semantics tree (ADR-277): a component built again gives new nodes to everything below it; a parent copies its list of children at every change below it (a flat list of 10,000); a scroll builds the whole moved subtree again, names included; a change of an ID or a `For` builds every field and button with an ID or in a Label
+- [ ] Cost of the semantics tree (ADR-277): a wheel notch sends every node that moved, because the bridges get window coordinates (12 ms for 8,600 nodes); less needs bounds relative to the scroll container in the platform contract
 
 ## Known limitations and live checks
 
