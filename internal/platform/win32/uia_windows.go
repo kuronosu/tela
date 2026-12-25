@@ -35,13 +35,19 @@ import (
 //     window's host provider describes it. A nested WM_GETOBJECT, which
 //     UIA's first load can send from inside UiaReturnRawElementProvider
 //     (AccessKit issue #37), gets the same root: nothing here holds a lock
-//     across that call. Other object IDs (MSAA's OBJID_CLIENT) get
-//     DefWindowProc's default, so MSAA-only clients see a plain client
-//     area. The bridge never deactivates: UIA cannot tell when
+//     across that call. The bridge never deactivates: UIA cannot tell when
 //     its last client left (UiaClientsAreListening covers event listeners
 //     only, and a client that only queries listens to nothing), so it
 //     reports Active true once and keeps it, as the contract allows for
 //     such backends; events are raised only while UiaClientsAreListening.
+//   - MSAA. The older clients ask for OBJID_CLIENT. With the same answer
+//     UI Automation makes their IAccessible objects from the providers
+//     (WPF does the same; Chromium, older than UIA, has its own). Many
+//     programs ask every window for that object and look no further, so
+//     the app is told only when a client goes on to the tree
+//     (uiaBridge.want). The other object IDs are passed on too once there
+//     is a bridge: "filtering can cause problems with Microsoft Active
+//     Accessibility clients" (UiaReturnRawElementProvider).
 //   - Threading. The providers are free-threaded: ProviderOptions is
 //     ServerSideProvider without UseComThreading, so UIA calls them on its
 //     own threads (MTA workers for other processes' clients, the client's
@@ -133,6 +139,8 @@ const (
 	// uiaRootObjectID is UiaRootObjectId, the WM_GETOBJECT object ID of
 	// UIA's root.
 	uiaRootObjectID = -25
+	// objidClient is OBJID_CLIENT, MSAA's object of the client area.
+	objidClient = -4
 	// uiaAppendRuntimeID starts a runtime ID that UIA completes with the
 	// fragment root's; uiaHwndRuntimeIDBase starts a window's own.
 	uiaAppendRuntimeID   = 3
@@ -496,6 +504,11 @@ type uiaBridge struct {
 	text, doc atomic.Pointer[uiaTextCache]
 	grid      atomic.Pointer[uiaGridCache]
 
+	// wanted is set when a client asks for the tree, and told (UI thread)
+	// when the app was told.
+	wanted atomic.Bool
+	told   bool
+
 	// tree is the tree as applied (UI thread).
 	tree *platform.AccessTree
 
@@ -539,6 +552,13 @@ func (b *uiaBridge) newNode(id platform.AccessID, root bool) *uiaNode {
 func (b *uiaBridge) setGeometry(scale float64, top int) {
 	b.scale.Store(math.Float64bits(scale))
 	b.top.Store(int32(top))
+}
+
+// want tells the UI thread that a client wants the tree, once (any thread).
+func (b *uiaBridge) want() {
+	if !b.wanted.Swap(true) {
+		postMessage(b.hwnd, wmTelaAccess, 0, 0)
+	}
 }
 
 // known reports whether UIA has asked for the object of node id.
@@ -838,20 +858,32 @@ func (b *uiaBridge) toContent(x, y float64) (float32, float32) {
 
 // --- the window's side (UI thread) ---
 
-// onGetObject answers WM_GETOBJECT for the UIA root; ok is false for
-// every other object ID (DefWindowProc answers them).
+// onGetObject answers WM_GETOBJECT; ok is false when DefWindowProc does
+// (see "Activation" and "MSAA" above).
 func (w *Window) onGetObject(wparam, lparam uintptr) (ret uintptr, ok bool) {
 	// The object ID is a DWORD; some senders sign-extend it into the
 	// 64-bit LPARAM and others do not (AccessKit's normalize_objid).
-	if int32(uint32(lparam)) != uiaRootObjectID || w.Closed() || !uiaAvailable() {
+	id := int32(uint32(lparam))
+	if id != uiaRootObjectID && id != objidClient && w.uia == nil || w.Closed() || !uiaAvailable() {
 		return 0, false
 	}
 	if w.uia == nil {
 		w.uia = newUIABridge(w.hwnd, w.scale(), w.top)
-		w.b.enqueue(w, platform.AccessibilityEvent{Active: true})
+	}
+	if id == uiaRootObjectID {
+		w.uia.wanted.Store(true)
+		w.activateUIA()
 	}
 	r, _, _ := procUiaReturnRawElementProvider.Call(w.hwnd, wparam, lparam, w.uia.root.srv.iface(uiaIfSimple))
-	return r, true
+	return r, r != 0 || id == uiaRootObjectID
+}
+
+// activateUIA tells the app, once, that a client wants the tree.
+func (w *Window) activateUIA() {
+	if w.uia.wanted.Load() && !w.uia.told {
+		w.uia.told = true
+		w.b.enqueue(w, platform.AccessibilityEvent{Active: true})
+	}
 }
 
 // onAccessActions queues the actions UIA clients asked for.
@@ -859,6 +891,7 @@ func (w *Window) onAccessActions() {
 	if w.uia == nil {
 		return
 	}
+	w.activateUIA()
 	for _, e := range w.uia.takeActions() {
 		if platform.CheckAccessActionEvent(e) == "" {
 			w.b.enqueue(w, e)
@@ -1038,6 +1071,9 @@ func uiaNavigate(this, dir, ret uintptr) (hr uintptr) {
 	if hr != sOK {
 		return hr
 	}
+	if u.root && int32(dir) != uiaNavigateParent {
+		u.b.want()
+	}
 	if n == nil || (u.root && int32(dir) != uiaNavigateFirstChild && int32(dir) != uiaNavigateLastChild) {
 		return sOK // the host provider navigates around the window
 	}
@@ -1116,6 +1152,9 @@ func uiaElementProviderFromPoint(this uintptr, x, y float64, ret uintptr) (hr ui
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
 	u, s, n, hr := resolve(this)
+	if hr == sOK {
+		u.b.want()
+	}
 	if hr != sOK || n == nil {
 		return hr
 	}
@@ -1129,6 +1168,9 @@ func uiaGetFocus(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	*(*uintptr)(ptrFromUintptr(ret)) = 0
 	u, s, n, hr := resolve(this)
+	if hr == sOK {
+		u.b.want()
+	}
 	if hr != sOK || n == nil || s.focus == s.root() {
 		return hr
 	}
