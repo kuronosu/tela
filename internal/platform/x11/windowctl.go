@@ -442,8 +442,14 @@ func (w *Window) reportPosition(p image.Point) {
 
 // endBatch runs after a batch of events is translated: the positions of
 // reparented windows that moved are read with one TranslateCoordinates
-// each, instead of one per ConfigureNotify of a drag.
+// each, instead of one per ConfigureNotify of a drag, and a finger moves or
+// resizes its window.
 func (b *Backend) endBatch() {
+	for _, f := range b.touch.fingers {
+		if f.moved {
+			f.dragWindow()
+		}
+	}
 	for _, w := range b.loop.Windows() {
 		if !w.posDirty {
 			continue
@@ -647,6 +653,10 @@ func (w *Window) SetPosition(pos image.Point) {
 	if !w.mapped {
 		w.updateNormalHints()
 	}
+	w.configurePosition(pos)
+}
+
+func (w *Window) configurePosition(pos image.Point) {
 	w.b.srv.configure(w.id, xproto.ConfigWindowX|xproto.ConfigWindowY, []uint32{uint32(int32(pos.X)), uint32(int32(pos.Y))})
 }
 

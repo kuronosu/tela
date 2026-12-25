@@ -144,11 +144,12 @@ func TestTouchCaption(t *testing.T) {
 	touch := func(evtype uint16, id uint32, x, y float64) xgb.Event { return touchEv(9, evtype, id, x, y) }
 
 	g.expect("on the caption", "", "", touch(xiTouchBegin, 1, 50, 16), touch(xiTouchUpdate, 1, 54, 19))
-	// The window manager's grab needs the pointer of the finger.
-	g.expect("past the threshold", "", "allow touch=1 win=9 dev=2 mode=7; ungrab dev=2; msg _NET_WM_MOVERESIZE win=9 [150 116 8 1 1]", touch(xiTouchUpdate, 1, 60, 20))
-	g.expect("the rest", "", "", touch(xiTouchEnd, 1, 60, 20))
-	// Only one finger has it.
-	g.expect("another finger", "", "", touch(xiTouchBegin, 2, 50, 16), touch(xiTouchUpdate, 2, 80, 16), touch(xiTouchEnd, 2, 80, 16))
+	// The window follows the finger, once for each batch of events, without the
+	// window manager. No ConfigureNotify comes: it stays at (100, 100).
+	g.expect("past the threshold", "", "configure win=9 x=112 y=104", touch(xiTouchUpdate, 1, 60, 20), touch(xiTouchUpdate, 1, 62, 20))
+	g.expect("the end", "", "configure win=9 x=120 y=104", touch(xiTouchUpdate, 1, 64, 20), touch(xiTouchEnd, 1, 70, 20))
+	g.expect("a finger without the pointer", "", "configure win=9 x=130 y=100", touch(xiTouchBegin, 2, 50, 16), touch(xiTouchUpdate, 2, 80, 16))
+	g.expect("its end where it was", "", "", touch(xiTouchEnd, 2, 80, 16))
 	g.expect("a tap", "caption click 52,17", "", touch(xiTouchBegin, 1, 52, 17), touch(xiTouchEnd, 1, 52, 17))
 	g.expect("a double tap", "", "msg _NET_WM_STATE win=9 [1 _NET_WM_STATE_MAXIMIZED_VERT _NET_WM_STATE_MAXIMIZED_HORZ 1]",
 		touch(xiTouchBegin, 1, 80, 20), touch(xiTouchEnd, 1, 80, 20))
@@ -156,10 +157,33 @@ func TestTouchCaption(t *testing.T) {
 		touch(xiTouchBegin, 1, 52, 17), touch(xiTouchBegin, 2, 80, 17), touch(xiTouchEnd, 1, 52, 17), touch(xiTouchEnd, 2, 80, 17))
 	g.expect("the close button", "pointer down 370,16 btn=1 held=1 mods=0 touch 1; pointer up 370,16 btn=1 held=0 mods=0 touch 1", "",
 		touch(xiTouchBegin, 1, 370, 16), touch(xiTouchEnd, 1, 370, 16))
-	g.expect("a border", "", "allow touch=1 win=9 dev=2 mode=7; prop WM_NORMAL_HINTS win=9 = min=32x32 gravity=10; ungrab dev=2; msg _NET_WM_MOVERESIZE win=9 [102 250 7 1 1]",
-		touch(xiTouchBegin, 1, 2, 150))
-	g.expect("the next finger", "pointer down 200,150 btn=1 held=1 mods=0 touch 1", "prop WM_NORMAL_HINTS win=9 = gravity=10",
-		touch(xiTouchEnd, 1, 9, 150), touch(xiTouchBegin, 1, 200, 150))
+	// The opposite edges stay, and the size keeps its limits.
+	for _, tc := range []struct {
+		name     string
+		from, to image.Point
+		want     string
+	}{
+		{"the left", image.Pt(2, 150), image.Pt(12, 160), "x=110 y=100 w=390 h=300"},
+		{"the right", image.Pt(398, 150), image.Pt(388, 160), "x=100 y=100 w=390 h=300"},
+		{"the bottom right", image.Pt(398, 298), image.Pt(408, 308), "x=100 y=100 w=410 h=310"},
+		{"the top left past the floor", image.Pt(2, 2), image.Pt(900, 900), "x=468 y=368 w=32 h=32"},
+	} {
+		g.expect(tc.name, "", "configure win=9 "+tc.want, touch(xiTouchBegin, 1, float64(tc.from.X), float64(tc.from.Y)), touch(xiTouchUpdate, 1, float64(tc.to.X), float64(tc.to.Y)))
+		g.b.dropFinger(g.b.touch.fingers[0])
+	}
+	w.SetMinSize(platform.Size{W: 60})
+	g.sent("SetMinSize after a resize", "prop WM_NORMAL_HINTS win=9 = min=60x1 gravity=10")
+
+	// A maximized window is restored, and its title bar stays under the finger.
+	a := &g.b.atoms
+	g.f.set(9, a.netWMState, uint32(a.netWMStateMaxVert), uint32(a.netWMStateMaxHorz))
+	g.feed(xproto.PropertyNotifyEvent{Window: 9, Atom: a.netWMState}, xproto.ConfigureNotifyEvent{Event: 9, Window: 9, Width: 800, Height: 600})
+	w.SetHitRegions([]platform.HitRegion{{Kind: platform.HitCaption, Rect: platform.Rect{W: 800, H: 32}}})
+	const restore = "msg _NET_WM_STATE win=9 [0 _NET_WM_STATE_MAXIMIZED_VERT _NET_WM_STATE_MAXIMIZED_HORZ 1]"
+	g.expect("maximized", "", restore, touch(xiTouchBegin, 1, 600, 16), touch(xiTouchUpdate, 1, 600, 40), touch(xiTouchUpdate, 1, 600, 50))
+	g.f.set(9, a.netWMState)
+	g.feed(xproto.PropertyNotifyEvent{Window: 9, Atom: a.netWMState}, xproto.ConfigureNotifyEvent{Event: 9, Window: 9, Width: 400, Height: 300})
+	g.expect("restored", "", "configure win=9 x=400 y=144", touch(xiTouchUpdate, 1, 600, 60))
 }
 
 // A drag that starts from a finger: the grab gets the pointer that the server

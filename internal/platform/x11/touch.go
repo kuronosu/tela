@@ -3,6 +3,8 @@
 package x11
 
 import (
+	"image"
+	"math"
 	"slices"
 
 	"github.com/kuronosu/tela/internal/platform"
@@ -29,9 +31,14 @@ import (
 //     manager has a grab for (its click to focus) begins here once the window
 //     manager gave it up, and nobody can take it afterwards. An XI_TouchEnd is
 //     then always the finger that went up, or the device that went away.
-//   - The window manager's move or resize and our own drag need the pointer of
-//     the finger. Rejecting the touch leaves the pointer for their grab (Qt
-//     does the same), and only the finger that has the pointer can start one.
+//   - Our own drag needs the pointer of the finger. Rejecting the touch leaves
+//     it for the drag's grab, and only the finger that has it can start one.
+//   - A finger moves and resizes its window by requests of ours, as in GTK
+//     (gdksurface-x11.c, _should_perform_ewmh_drag), not with
+//     _NET_WM_MOVERESIZE. A window manager needs the pointer for that, the
+//     reject that leaves it releases the button, and mutter ends a move whose
+//     button is up (window-x11.c). Qt sends the message to KWin and Openbox
+//     alone.
 
 const (
 	xiOpAllowEvents = 53
@@ -73,6 +80,14 @@ type finger struct {
 	// hears nothing of it. caption: it has not moved out of the drag threshold
 	// of the caption.
 	os, caption bool
+	// grips: it moves the window, or resizes it from edge, from size (physical
+	// pixels) down to minSize. rootX, rootY is where it is, and moved says that
+	// the window is not there yet.
+	grips, moved bool
+	edge         platform.Edge
+	size         image.Point
+	minSize      platform.Size
+	rootX, rootY float64
 }
 
 // xiTouch handles a touch event of w.
@@ -97,16 +112,20 @@ func (b *Backend) xiTouch(p ptr, ev xiDeviceEvent) {
 		case !f.os:
 			b.touchEvent(f, platform.PointerEvent{Action: platform.PointerMove, Buttons: platform.ButtonPrimary.Mask(), Mods: p.mods, Time: t})
 		case f.caption:
-			dx, dy := pos.X-w.posf(f.press.x, f.press.y).X, pos.Y-w.posf(f.press.x, f.press.y).Y
+			from := w.posf(f.press.x, f.press.y)
+			dx, dy := pos.X-from.X, pos.Y-from.Y
 			if dx*dx+dy*dy >= platform.CaptionDragThreshold*platform.CaptionDragThreshold {
 				f.caption = false
 				w.captions.Reset() // a drag is not half of a double tap
-				if b.touchPointer(f) {
-					b.moveResize(f.press, moveResizeMove)
-				}
+				f.grip(0)
 			}
 		}
+		f.track(p)
 		return
+	}
+	f.track(p)
+	if f.moved {
+		f.dragWindow()
 	}
 	b.dropFinger(f)
 	switch {
@@ -117,10 +136,10 @@ func (b *Backend) xiTouch(p ptr, ev xiDeviceEvent) {
 	}
 }
 
-// touchBegin starts a finger. As with a mouse, one on a resize edge starts the
-// window manager's resize, and one in a HitCaption region moves the window once
-// it leaves the drag threshold, maximizes it with a double tap, and otherwise
-// is a CaptionClickEvent.
+// touchBegin starts a finger. As with a mouse, one on a resize edge resizes the
+// window, and one in a HitCaption region moves it once it leaves the drag
+// threshold, maximizes it with a double tap, and otherwise is a
+// CaptionClickEvent.
 func (b *Backend) touchBegin(p ptr, pos platform.Point, ev xiDeviceEvent) {
 	w, t := p.w, b.scrollTime(ev.time)
 	b.userTime = ev.time
@@ -129,16 +148,15 @@ func (b *Backend) touchBegin(p ptr, pos platform.Point, ev xiDeviceEvent) {
 		// at the end of the grab.
 		b.srv.allowTouch(w.id, p.device, ev.detail, xiAcceptTouch)
 	}
-	f := &finger{id: ev.detail, press: p, pos: pos, pointer: ev.flags&xiTouchEmulatingPointer != 0}
+	f := &finger{id: ev.detail, press: p, rootX: p.rootX, rootY: p.rootY, pos: pos, pointer: ev.flags&xiTouchEmulatingPointer != 0}
 	b.touch.cursor = b.touch.cursor || f.pointer
 	alone := len(b.touch.fingers) == 0
 	b.touch.fingers = append(b.touch.fingers, f)
 	b.touch.last = f
-	w.endResize() // the window manager is done with the finger before
 	if edge := w.edgeAt(pos); edge != 0 {
 		f.os = true
-		if b.touchPointer(f) {
-			b.startResize(p, edge)
+		if alone {
+			f.grip(edge)
 		}
 		return
 	}
@@ -157,15 +175,60 @@ func (b *Backend) touchBegin(p ptr, pos platform.Point, ev xiDeviceEvent) {
 	b.touchEvent(f, platform.PointerEvent{Action: platform.PointerDown, Button: platform.ButtonPrimary, Buttons: platform.ButtonPrimary.Mask(), Mods: p.mods, Time: t})
 }
 
-// touchPointer leaves the finger to a grab of the pointer, the window manager's
-// or ours, and reports whether the pointer is this finger's. No event of it
-// comes afterwards but its XI_TouchEnd.
-func (b *Backend) touchPointer(f *finger) bool {
-	if f.pointer {
-		b.srv.allowTouch(f.press.w.id, f.press.device, f.id, xiRejectTouch)
-		b.dropFinger(f)
+// grip starts the resize of the window from edge, or its move for 0.
+func (f *finger) grip(edge platform.Edge) {
+	w := f.press.w
+	f.grips, f.edge, f.size = true, edge, w.osSize
+	f.minSize = platform.ResizeMinSize(w.opts.MinSize, w.osMetrics().Size, w.regions)
+}
+
+func (f *finger) track(p ptr) {
+	f.moved = f.moved || f.grips && (p.rootX != f.rootX || p.rootY != f.rootY)
+	f.rootX, f.rootY = p.rootX, p.rootY
+}
+
+// dragWindow puts the window where the finger has it, once for a batch of
+// events (endBatch).
+func (f *finger) dragWindow() {
+	f.moved = false
+	w := f.press.w
+	at := func(root, pos float64) int { return int(math.Round(root - pos)) }
+	if f.edge == 0 {
+		switch {
+		case w.osState.Fullscreen:
+		case w.osState.Maximized:
+			w.SetMaximized(false) // the next move finds it restored
+		default:
+			// The same part of the title bar stays under the finger, also in a
+			// window that was maximized.
+			x := f.press.x * float64(w.osSize.X) / float64(f.size.X)
+			w.configurePosition(image.Pt(at(f.rootX, x), at(f.rootY, f.press.y)))
+		}
+		return
 	}
-	return f.pointer
+	size, d := f.size, image.Pt(at(f.rootX, f.press.rootX), at(f.rootY, f.press.rootY))
+	if f.edge&platform.EdgeLeft != 0 {
+		size.X -= d.X
+	} else if f.edge&platform.EdgeRight != 0 {
+		size.X += d.X
+	}
+	if f.edge&platform.EdgeTop != 0 {
+		size.Y -= d.Y
+	} else if f.edge&platform.EdgeBottom != 0 {
+		size.Y += d.Y
+	}
+	s := w.b.scale
+	size = clampPhysical(platform.PhysicalSize(platform.ClampSize(platform.LogicalSize(size, s), f.minSize, w.opts.MaxSize), s))
+	// The opposite edges stay.
+	pos := image.Pt(at(f.press.rootX, f.press.x), at(f.press.rootY, f.press.y))
+	if f.edge&platform.EdgeLeft != 0 {
+		pos.X += f.size.X - size.X
+	}
+	if f.edge&platform.EdgeTop != 0 {
+		pos.Y += f.size.Y - size.Y
+	}
+	w.b.srv.configure(w.id, xproto.ConfigWindowX|xproto.ConfigWindowY|xproto.ConfigWindowWidth|xproto.ConfigWindowHeight,
+		[]uint32{uint32(int32(pos.X)), uint32(int32(pos.Y)), uint32(size.X), uint32(size.Y)})
 }
 
 // dragFinger is the finger that a drag from w starts with, nil without one.
