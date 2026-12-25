@@ -332,17 +332,11 @@ func allocShm(shm *protocols.WlShm, format protocols.WlShmFormat, size image.Poi
 	if size.X <= 0 || size.Y <= 0 || n/size.Y != stride || n > 1<<31-1 {
 		return nil, fmt.Errorf("wayland: cannot allocate a %dx%d buffer: too large for wl_shm", size.X, size.Y)
 	}
-	fd, err := unix.MemfdCreate("tela-wayland-shm", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+	fd, err := shmFile(n)
 	if err != nil {
-		return nil, fmt.Errorf("wayland: memfd_create failed: %w", err)
+		return nil, err
 	}
 	defer unix.Close(fd)
-	if err := unix.Ftruncate(fd, int64(n)); err != nil {
-		return nil, fmt.Errorf("wayland: cannot size a %d byte shm buffer: %w", n, err)
-	}
-	// Seal the size so nobody can shrink the file under the compositor's
-	// mapping (it would get SIGBUS). Not fatal if unsupported.
-	unix.FcntlInt(uintptr(fd), unix.F_ADD_SEALS, unix.F_SEAL_SHRINK|unix.F_SEAL_GROW|unix.F_SEAL_SEAL)
 	data, err := unix.Mmap(fd, 0, n, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_SHARED)
 	if err != nil {
 		return nil, fmt.Errorf("wayland: cannot map a %d byte shm buffer: %w", n, err)
@@ -360,6 +354,22 @@ func allocShm(shm *protocols.WlShm, format protocols.WlShmFormat, size image.Poi
 		shmMappings.Add(-1)
 	}
 	return b, nil
+}
+
+// shmFile returns a new memfd of n bytes.
+func shmFile(n int) (int, error) {
+	fd, err := unix.MemfdCreate("tela-wayland-shm", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
+	if err != nil {
+		return -1, fmt.Errorf("wayland: memfd_create failed: %w", err)
+	}
+	if err := unix.Ftruncate(fd, int64(n)); err != nil {
+		unix.Close(fd)
+		return -1, fmt.Errorf("wayland: cannot size a %d byte shm buffer: %w", n, err)
+	}
+	// Seal the size so nobody can shrink the file under the compositor's
+	// mapping (it would get SIGBUS). Not fatal if unsupported.
+	unix.FcntlInt(uintptr(fd), unix.F_ADD_SEALS, unix.F_SEAL_SHRINK|unix.F_SEAL_GROW|unix.F_SEAL_SEAL)
+	return fd, nil
 }
 
 // trimBuffers trims the windows' unused buffers that are due (swapchain.trim).

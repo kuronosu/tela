@@ -67,6 +67,11 @@ func (o *output) apply() {
 			w.updateScale()
 		}
 	}
+	for _, s := range o.b.seats {
+		if slices.Contains(s.cursor.outputs, o) {
+			s.cursorRescaled()
+		}
+	}
 }
 
 // removeOutput handles the output's global going away.
@@ -76,6 +81,9 @@ func (b *Backend) removeOutput(o *output) {
 			w.outputs = slices.Delete(w.outputs, i, i+1)
 			w.updateScale()
 		}
+	}
+	for _, s := range b.seats {
+		s.cursorLeft(o)
 	}
 	o.release()
 }
