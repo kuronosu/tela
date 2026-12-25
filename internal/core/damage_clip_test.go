@@ -40,6 +40,12 @@ func clipScenes() []clipScene {
 	}
 	add("outside the clip", around(div(Class("relative top-21 size-6 blur-md "+red))), "", "overflow-hidden")
 
+	// What changes under an opaque panel, on glass that spreads it (spread).
+	add("under a panel on glass", func(class string) Node {
+		return div(Class("relative h-screen"),
+			div(Class("absolute top-12 left-12 size-16 "+class)),
+			div(Class("absolute inset-0 backdrop-blur-md"), div(Class("absolute top-10 left-10 size-20 bg-white"))))
+	}, "bg-red-500", "bg-black")
 	return out
 }
 

@@ -1384,7 +1384,6 @@ func subtract(a, b image.Rectangle) []image.Rectangle {
 // it. Their filtered backdrop is the old one (raster.BackdropCache).
 func (d *damager) backdropClosure(shifts []Shift) {
 	A, B := d.a.dl, d.b.dl
-	scale := float32(d.scale)
 	s := d.scratch
 	n := B.NumBackdrops()
 	s.carryBuf = resized(s.carryBuf, n)
@@ -1402,11 +1401,10 @@ func (d *damager) backdropClosure(shifts []Shift) {
 				continue
 			}
 			changed = true
+			o = o.Union(d.refiltered(k, r))
 			if inFilter {
-				o = d.devB(i)
 				break
 			}
-			o = o.Union(raster.BackdropOutputRegion(B, scale, k, r))
 		}
 		for _, sh := range shifts {
 			if sh.Rect.Overlaps(rd) || sh.Rect.Sub(image.Pt(sh.DX, sh.DY)).Overlaps(rd) {
@@ -1432,6 +1430,15 @@ func (d *damager) backdropClosure(shifts []Shift) {
 			}
 		}
 	}
+}
+
+// refiltered returns the pixels of the k-th backdrop filter of the new frame
+// that change when those of r, which it reads, do.
+func (d *damager) refiltered(k int, r image.Rectangle) image.Rectangle {
+	if i, _, _, inFilter := d.b.dl.Backdrop(k); inFilter {
+		return d.devB(i)
+	}
+	return raster.BackdropOutputRegion(d.b.dl, float32(d.scale), k, r)
 }
 
 // mergeRects merges rectangles whose bounding box covers little more
