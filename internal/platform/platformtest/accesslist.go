@@ -8,7 +8,7 @@ import (
 
 // AccessList is a window that shows a long list, not virtual, for the
 // benchmarks of a scroll in the bridges (ADR-277): a scroll container with
-// Rows rows in groups of 20, six nodes each, the tree of internal/core's
+// rows rows in groups of 20, six nodes each, the tree of internal/core's
 // BenchmarkAccessScroll10k.
 type AccessList struct {
 	u  platform.AccessUpdate
@@ -58,6 +58,9 @@ func NewAccessList(rows int) *AccessList {
 		groups = append(groups, add(platform.AccessNode{Role: "group", Bounds: platform.Rect{Y: float32(g) * 28, W: 800, H: float32(len(kids)) * 28}, Children: kids}))
 	}
 	l.node(list).Children = groups
+	for i := 2; i < len(l.u.Nodes); i++ {
+		l.u.Nodes[i].Scroller = box
+	}
 	l.u.Root, l.u.Focus = root, root
 	return l
 }
@@ -75,25 +78,9 @@ func (l *AccessList) Notch() platform.AccessUpdate {
 		d = -l.at
 	}
 	l.at += d
-	l.node(2).Scroll.Y = l.at
-	u := platform.AccessUpdate{Root: l.u.Root, Focus: l.u.Focus}
-	u.Nodes = append(u.Nodes, l.node(2).Clone())
-	for i := 2; i < len(l.u.Nodes); i++ {
-		n := &l.u.Nodes[i]
-		n.Bounds.Y -= d
-		if n.Layout != nil {
-			lines, chars := n.Layout.Lines(), n.Layout.Chars(0)
-			line, moved := lines[0], make([]platform.AccessChar, len(chars))
-			line.Rect.Y -= d
-			for j, c := range chars {
-				c.Rect.Y -= d
-				moved[j] = c
-			}
-			n.Layout = platform.FixedAccessText([]platform.AccessLine{line}, [][]platform.AccessChar{moved})
-		}
-		u.Nodes = append(u.Nodes, n.Clone())
-	}
-	return u
+	box := l.node(2)
+	box.Scroll.Y, box.Origin.Y = l.at, -l.at
+	return platform.AccessUpdate{Root: l.u.Root, Focus: l.u.Focus, Nodes: []platform.AccessNode{box.Clone()}}
 }
 
 // IDs returns the nodes that u holds.
@@ -103,4 +90,22 @@ func (l *AccessList) IDs(u *platform.AccessUpdate) []platform.AccessID {
 		ids[i] = u.Nodes[i].ID
 	}
 	return ids
+}
+
+// AccessScrolled returns u, the first update of a window, scrolled by d (contract
+// v31): every node is where it was in the window, measured from the content of
+// the root. A bridge gives its clients the same places for both.
+func AccessScrolled(u platform.AccessUpdate, d platform.Point) platform.AccessUpdate {
+	u = u.Clone()
+	for i := range u.Nodes {
+		n := &u.Nodes[i]
+		if n.ID == u.Root {
+			n.Origin = platform.Point{X: -d.X, Y: -d.Y}
+			continue
+		}
+		n.Scroller = u.Root
+		n.Bounds.X, n.Bounds.Y = n.Bounds.X+d.X, n.Bounds.Y+d.Y
+		n.Layout = n.Layout.Moved(d)
+	}
+	return u
 }

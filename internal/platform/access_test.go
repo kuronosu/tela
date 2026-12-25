@@ -137,6 +137,8 @@ func TestCheckAccessUpdate(t *testing.T) {
 		{"utf-8", "not valid UTF-8", func(u *AccessUpdate) { u.Nodes[1].Name = "\xff" }},
 		{"NaN", "must be finite", func(u *AccessUpdate) { u.Nodes[1].Bounds.X = float32(math.NaN()) }},
 		{"scroll", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Scroll.Y = float32(math.Inf(1)) }},
+		{"origin", "it must be finite", func(u *AccessUpdate) { u.Nodes[1].Origin.X = float32(math.NaN()) }},
+		{"its own scroller", "its own Scroller", func(u *AccessUpdate) { u.Nodes[1].Scroller = 2 }},
 		{"negative", "negative size", func(u *AccessUpdate) { u.Nodes[1].Bounds.W = -1 }},
 		{"child 0", "child with ID 0", func(u *AccessUpdate) { u.Nodes[0].Children = []AccessID{0} }},
 		{"label 0", "labelled by a node with ID 0", func(u *AccessUpdate) { u.Nodes[1].LabelledBy = []AccessID{3, 0} }},

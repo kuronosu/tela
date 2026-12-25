@@ -300,7 +300,7 @@ type AccessSelection struct {
 //     difference (By).
 //   - AT-SPI and NSAccessibility have no offset of a container: a scroll
 //     bar's value is Percent()/100, and AXVisibleChildren are the children
-//     whose Bounds meet the container's.
+//     whose bounds meet the container's.
 type AccessScroll struct {
 	X, Y               float32
 	ViewW, ViewH       float32
@@ -462,13 +462,24 @@ type AccessNode struct {
 	// build in the tree of the last one with it; bridges do not use it.
 	Key string
 	// Scroll is where an AccessScrollable node is scrolled to, zero for any
-	// other. Its content's Bounds follow it.
+	// other. Origin has where that puts its content.
 	Scroll AccessScroll
-	// Bounds is the node's rectangle in logical pixels, window
-	// coordinates (the content area's top-left is the origin), with
-	// scrolling and transforms applied: the bounding box of what it shows.
-	// It may lie outside the window (scrolled away).
+	// Bounds is the node's rectangle in logical pixels, with transforms
+	// applied: the bounding box of what it shows. It is measured from the
+	// Origin of the node Scroller, or from the top left of the window's
+	// content area when Scroller is 0; [AccessTree.Bounds] has it in the
+	// window, where it may lie outside (scrolled away). So a scroll changes
+	// the scroll container alone (contract v31, ADR-417).
 	Bounds Rect
+	// Scroller is the nearest scroll container whose content the node moves
+	// with, an ancestor of it; 0 for one that no scroll moves, as a fixed
+	// element. It is not always the nearest scroll container around the node:
+	// an absolutely positioned one may escape it.
+	Scroller AccessID
+	// Origin is where the content of a scroll container starts, measured as
+	// its Bounds; it moves with the content, against Scroll. Zero for a node
+	// that is not the Scroller of any.
+	Origin Point
 	// Children are the node's children in order.
 	Children []AccessID
 }
@@ -516,7 +527,8 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Controls == o.Controls && n.ActiveDescendant == o.ActiveDescendant &&
 		n.DescribedBy == o.DescribedBy && n.ErrorMessage == o.ErrorMessage && slices.Equal(n.LabelledBy, o.LabelledBy) &&
 		n.Selection == o.Selection && n.HasSelection == o.HasSelection &&
-		n.Key == o.Key && n.Scroll == o.Scroll && n.Bounds == o.Bounds && slices.Equal(n.Children, o.Children) &&
+		n.Key == o.Key && n.Scroll == o.Scroll && n.Bounds == o.Bounds &&
+		n.Scroller == o.Scroller && n.Origin == o.Origin && slices.Equal(n.Children, o.Children) &&
 		(n.Style == o.Style || n.Style != nil && o.Style != nil && *n.Style == *o.Style) && n.Layout.Equal(o.Layout)
 }
 
@@ -557,7 +569,8 @@ type Announcement struct {
 //   - RowCount, RowIndex, ColCount, ColIndex, RowSpan and ColSpan.
 //   - Role, Name, Description, States, Checked, Pressed, Selected, Expanded and
 //     Actions; LabelledBy, DescribedBy, ErrorMessage, Controls and
-//     ActiveDescendant; Selection, Layout, Style, Scroll and Bounds.
+//     ActiveDescendant; Selection, Layout, Style, Scroll, Bounds, Scroller and
+//     Origin.
 //
 // AT-SPI has a signal for some of them (PropertyChange, StateChanged) and
 // object:attributes-changed for the rest, which clears the cache of libatspi;
@@ -566,7 +579,8 @@ type Announcement struct {
 // What a node says of others changes without them in the update: the language
 // of what is below it ([AccessTree.Language]), the places of the cells of its
 // table ([AccessTree.Table]) and the reverse of its relations (what it labels,
-// describes or explains).
+// describes or explains), and where what a scroll container holds is in the
+// window ([AccessTree.Bounds]), which a new Origin moves.
 type AccessUpdate struct {
 	// Nodes are the nodes that are new or changed since the previous
 	// update, in no required order (core sends them parents first). The
@@ -605,8 +619,8 @@ func (u AccessUpdate) Clone() AccessUpdate {
 // CheckAccessUpdate panics with an actionable message if u is not a valid
 // update: Root or Focus 0, a node with ID 0 or listed twice, an unknown
 // kind or toggle, a kind and Role that do not go together, a child or label
-// ID of 0, a text selection with one end, a string that is not valid UTF-8, or bounds that are not finite or
-// have a negative size. It checks u alone; whether its children are known
+// ID of 0, a text selection with one end, a string that is not valid UTF-8, a node that is its own Scroller, or
+// bounds that are not finite or have a negative size. It checks u alone; whether its children are known
 // depends on the updates before it ([AccessTree.Apply] checks that).
 // Every backend calls it at the top of SetAccessibility.
 func CheckAccessUpdate(u *AccessUpdate) {
@@ -655,6 +669,12 @@ func CheckAccessUpdate(u *AccessUpdate) {
 		b := n.Bounds
 		if !finite(b.X, b.Y, b.W, b.H) {
 			panicf("platform: SetAccessibility: node %d has the bounds %v; coordinates must be finite", n.ID, b)
+		}
+		if o := n.Origin; !finite(o.X, o.Y) {
+			panicf("platform: SetAccessibility: node %d has the origin %v; it must be finite", n.ID, o)
+		}
+		if n.Scroller == n.ID {
+			panicf("platform: SetAccessibility: node %d is its own Scroller", n.ID)
 		}
 		if s := n.Scroll; !finite(s.X, s.Y, s.ViewW, s.ViewH, s.ContentW, s.ContentH) {
 			panicf("platform: SetAccessibility: node %d has the scroll %+v; it must be finite", n.ID, s)
@@ -738,7 +758,8 @@ type accessEntry struct {
 // first), and the IDs of the nodes it removed (no longer reachable from
 // the root), in no particular order. It fails, leaving t as it is, when
 // the update names a child that neither it nor t holds, when a node would
-// be reached twice (two parents, or a cycle), or when Focus is not in the
+// be reached twice (two parents, or a cycle), when the Scroller of a node of
+// the update is not an ancestor of it, or when Focus is not in the
 // tree. Its cost follows the update: the nodes it holds, their children
 // lists and the nodes it removes, not the tree's size (the first update,
 // or one with a new root, builds the whole tree).
@@ -795,6 +816,9 @@ func (t *AccessTree) applyFull(u *AccessUpdate) (*AccessTree, []AccessID, error)
 			return t, nil, fmt.Errorf("platform: AccessTree: node %d, a child of %d, is a root", id, it.parent)
 		}
 		b.Set(uint64(id), accessEntry{n: n, parent: it.parent})
+		if !scrollerAbove(b.Get, n, it.parent) {
+			return t, nil, fmt.Errorf("platform: AccessTree: the Scroller %d of node %d is not an ancestor of it", n.Scroller, id)
+		}
 		for i := len(n.Children) - 1; i >= 0; i-- {
 			stack = append(stack, item{n.Children[i], id})
 		}
@@ -980,7 +1004,33 @@ func (t *AccessTree) applyDiff(u *AccessUpdate) (nt *AccessTree, removed []Acces
 		e.parent = p
 		b.Set(uint64(c), e)
 	}
+	for id, n := range changed {
+		if e, in := b.Get(uint64(id)); in && !scrollerAbove(b.Get, n, e.parent) {
+			return nil, nil, false
+		}
+	}
 	return &AccessTree{nodes: b.Map(), root: u.Root, focus: u.Focus, sel: u.Selection}, removed, true
+}
+
+// scrollerAbove reports whether the Scroller of n, a child of p, is p or an
+// ancestor of it (get finds the nodes above n).
+func scrollerAbove(get func(uint64) (accessEntry, bool), n *AccessNode, p AccessID) bool {
+	if n.Scroller == 0 || n.Scroller == p {
+		return true
+	}
+	for p != 0 {
+		e, ok := get(uint64(p))
+		if !ok {
+			return false
+		}
+		if n.Scroller == e.n.Scroller {
+			return true // it is above p already
+		}
+		if p = e.parent; n.Scroller == p {
+			return true
+		}
+	}
+	return false
 }
 
 // Root returns the ID of the root, 0 for the empty tree.
@@ -1041,6 +1091,88 @@ func (t *AccessTree) Language(id AccessID) string {
 		id, _ = t.Parent(id)
 	}
 	return ""
+}
+
+// Offset returns what a scroll and the place of its containers move node id by:
+// from where its Bounds, its Layout and its Origin are measured to the window.
+func (t *AccessTree) Offset(id AccessID) Point {
+	var at Point
+	n, ok := t.Node(id)
+	// A node that moved without its Scroller could make a circle.
+	for i := t.Len(); ok && n.Scroller != 0 && i > 0; i-- {
+		if n, ok = t.Node(n.Scroller); ok {
+			at = at.add(n.Origin)
+		}
+	}
+	return at
+}
+
+// Bounds returns the rectangle of node id in the window's logical pixels
+// (AccessNode.Bounds, as its scroll containers place it), zero for a node that
+// is not in the tree or has none. It is where the node is, also when a container
+// clips it.
+func (t *AccessTree) Bounds(id AccessID) Rect {
+	n, ok := t.Node(id)
+	if !ok || n.Bounds == (Rect{}) {
+		return Rect{}
+	}
+	return n.Bounds.moved(t.Offset(id))
+}
+
+// Layout returns the layout of the text of node id with its boxes in the
+// window's logical pixels, nil without one.
+func (t *AccessTree) Layout(id AccessID) *AccessTextLayout {
+	n, ok := t.Node(id)
+	if !ok || n.Layout == nil {
+		return nil
+	}
+	return n.Layout.Moved(t.Offset(id))
+}
+
+// Moved calls f, in tree order, for the nodes that an update moved in the window
+// without holding them: those that a scroll container it did hold moves. old is
+// the tree before the update and changed are the nodes of it; was and now are the
+// node's Bounds in both trees.
+func (t *AccessTree) Moved(old *AccessTree, changed []AccessID, f func(n *AccessNode, was, now Rect)) {
+	tops := map[AccessID]struct{}{}
+	for _, id := range changed {
+		n, ok := t.Node(id)
+		if o, was := old.Node(id); ok && was && (n.Origin != o.Origin || n.Scroller != o.Scroller) {
+			tops[id] = struct{}{}
+		}
+	}
+	scroller, a, b := AccessID(0), Point{}, Point{} // where the last one was measured from
+	var walk func(id AccessID)
+	walk = func(id AccessID) {
+		n, _ := t.Node(id)
+		// Apply gives a new pointer to the nodes of the update.
+		if o, _ := old.Node(id); o == n && n.Bounds != (Rect{}) {
+			if n.Scroller != scroller {
+				scroller, a, b = n.Scroller, old.Offset(id), t.Offset(id)
+			}
+			if a != b {
+				f(n, n.Bounds.moved(a), n.Bounds.moved(b))
+			}
+		}
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	for _, id := range changed {
+		if _, top := tops[id]; !top {
+			continue
+		}
+		up, _ := t.Parent(id)
+		for up != 0 {
+			if _, in := tops[up]; in {
+				break
+			}
+			up, _ = t.Parent(up)
+		}
+		if up == 0 { // else that one's walk has it
+			walk(id)
+		}
+	}
 }
 
 // Walk calls f for every node in tree order, with its depth (0 for the

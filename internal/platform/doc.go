@@ -902,6 +902,12 @@
 // with a mouse or with a finger. It changes while the program runs, with the
 // devices. Remote protocol 32 carries it.
 //
+// Contract v31 (ADR-417) measures [AccessNode].Bounds, and the boxes of Layout,
+// from the content of the scroll container that the node moves with
+// ([AccessNode].Scroller, and its Origin), so that a scroll sends the container
+// alone. [AccessTree.Bounds] and [AccessTree.Layout] have them in the window.
+// Remote protocol 33 carries it.
+//
 // # Drag and drop and the clipboard
 //
 // One data type, [Data], carries a drag and the clipboard: an ordered set
@@ -1801,8 +1807,14 @@
 //     platform's after W3C Core-AAM 1.2 and HTML-AAM, as Chromium and
 //     AccessKit do, and leaves out the nodes [AccessNode.Ignored]
 //     reports (layout-only containers), exposing their children instead.
-//     Coordinates are logical pixels of the window's content area;
-//     bridges convert to the screen's.
+//     Coordinates are logical pixels, from the content of the scroll
+//     container a node is in. A bridge asks the tree where a node is in the
+//     window when its AT does ([AccessTree.Bounds], [AccessTree.Layout]) and
+//     converts to the screen's.
+//   - A new Origin moves all that has the node as its Scroller, also through
+//     others, without them in the update. An AT is told only of what it may
+//     hold: the containers' scroll, and the nodes on the screen or on their
+//     way in or out, as each bridge says.
 //
 // Wayland and X11 share an AT-SPI2 bridge over D-Bus
 // (internal/platform/internal/atspi): it reports Active while the

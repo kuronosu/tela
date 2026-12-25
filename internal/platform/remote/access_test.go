@@ -39,7 +39,8 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 			Orientation: "vertical", AutoComplete: "both", Live: "assertive", LiveRoot: 3, Controls: 9, ActiveDescendant: 10,
 			LabelledBy: []platform.AccessID{4, 5}, DescribedBy: 6, ErrorMessage: 7,
 			Selection: platform.AccessSelection{Anchor: 4, Focus: 1}, HasSelection: true,
-			Scroll: platform.AccessScroll{X: 1, Y: 2, ViewW: 3, ViewH: 4, ContentW: 5, ContentH: 6}, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20}},
+			Scroll: platform.AccessScroll{X: 1, Y: 2, ViewW: 3, ViewH: 4, ContentW: 5, ContentH: 6}, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20},
+			Scroller: 1, Origin: platform.Point{X: -1.5, Y: 7}},
 	}, Announcements: []platform.Announcement{{Text: "Saved", Assertive: true}, {Text: "Polite"}}}
 	if got := trip(full); !reflect.DeepEqual(got, full) {
 		t.Errorf("round trip\n got %+v\nwant %+v", got, full)
@@ -85,13 +86,13 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 }
 
 // accessUpdate is a small tree: a root with buttons named names, IDs from
-// 2.
+// 2, in its content.
 func accessUpdate(names ...string) platform.AccessUpdate {
 	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot}}}
 	for i, n := range names {
 		id := platform.AccessID(i + 2)
 		u.Nodes[0].Children = append(u.Nodes[0].Children, id)
-		u.Nodes = append(u.Nodes, platform.AccessNode{ID: id, Role: "button", Name: n})
+		u.Nodes = append(u.Nodes, platform.AccessNode{ID: id, Role: "button", Name: n, Scroller: 1})
 	}
 	return u
 }
@@ -151,7 +152,7 @@ func TestAccessibilityForwarded(t *testing.T) {
 	if tree.Root() != sa|1 || tree.Len() != 3 {
 		t.Fatalf("real window's tree: root %#x, %d nodes", tree.Root(), tree.Len())
 	}
-	if n, ok := tree.Node(sa | 3); !ok || n.Name != "Cancel" {
+	if n, ok := tree.Node(sa | 3); !ok || n.Name != "Cancel" || n.Scroller != sa|1 {
 		t.Errorf("node %#x: %+v", sa|3, n)
 	}
 	for _, e := range p.settled(a) {

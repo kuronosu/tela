@@ -25,6 +25,10 @@ type Rect struct {
 	X, Y, W, H float32
 }
 
+func (p Point) add(q Point) Point { return Point{p.X + q.X, p.Y + q.Y} }
+
+func (r Rect) moved(d Point) Rect { return Rect{r.X + d.X, r.Y + d.Y, r.W, r.H} }
+
 func (r Rect) String() string { return fmt.Sprintf("(%g,%g %gx%g)", r.X, r.Y, r.W, r.H) }
 
 // Empty reports whether s has no area.

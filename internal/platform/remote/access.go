@@ -81,7 +81,7 @@ func checkAccessIDs(u *platform.AccessUpdate) error {
 	bad := u.Root >= limit || u.Focus >= limit || u.Selection.Anchor.Node >= limit || u.Selection.Focus.Node >= limit
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
-		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit || n.DescribedBy >= limit || n.ErrorMessage >= limit
+		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit || n.DescribedBy >= limit || n.ErrorMessage >= limit || n.Scroller >= limit
 		for _, l := range n.LabelledBy {
 			bad = bad || l >= limit
 		}
@@ -108,7 +108,7 @@ func mapAccess(u *platform.AccessUpdate, m func(platform.AccessID) platform.Acce
 	at(&u.Selection.Focus.Node)
 	for i := range u.Nodes {
 		n := &u.Nodes[i]
-		for _, id := range [...]*platform.AccessID{&n.ID, &n.LiveRoot, &n.Controls, &n.ActiveDescendant, &n.DescribedBy, &n.ErrorMessage} {
+		for _, id := range [...]*platform.AccessID{&n.ID, &n.LiveRoot, &n.Controls, &n.ActiveDescendant, &n.DescribedBy, &n.ErrorMessage, &n.Scroller} {
 			at(id)
 		}
 		for j := range n.LabelledBy {
@@ -214,6 +214,8 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 		e.f32(v)
 	}
 	e.rect(n.Bounds)
+	e.u64(uint64(n.Scroller))
+	e.point(n.Origin)
 	e.accessIDs(n.Children)
 }
 
@@ -305,6 +307,8 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 		*v = d.f32()
 	}
 	n.Bounds = d.rect()
+	n.Scroller = platform.AccessID(d.u64())
+	n.Origin = d.point()
 	n.Children = d.accessIDs("accessibility children")
 }
 

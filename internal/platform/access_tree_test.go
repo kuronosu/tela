@@ -2,6 +2,7 @@ package platform
 
 import (
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"testing"
@@ -30,7 +31,7 @@ func newAccessModel(seed uint64) *accessModel {
 func (m *accessModel) add(parent AccessID) *AccessNode {
 	id := m.next
 	m.next++
-	n := &AccessNode{ID: id, Kind: AccessElement, Role: "generic", Name: fmt.Sprint("n", id)}
+	n := &AccessNode{ID: id, Kind: AccessElement, Role: "generic", Name: fmt.Sprint("n", id), Bounds: Rect{X: float32(m.r.IntN(50)), Y: float32(m.r.IntN(500)), W: 20, H: 10}}
 	m.nodes[id] = n
 	if parent != 0 {
 		p := m.nodes[parent]
@@ -67,6 +68,46 @@ func (m *accessModel) removeSubtree(id AccessID) {
 	}
 	delete(m.nodes, id)
 	delete(m.parent, id)
+}
+
+// contains reports whether node id is a scroll container of the model.
+func (m *accessModel) contains(id AccessID) bool { return id%4 == 1 }
+
+// scrollers gives every node its Scroller, the nearest container above it but
+// for one in five, which goes to the next, and returns those it changes.
+func (m *accessModel) scrollers() []AccessID {
+	var changed []AccessID
+	for id, n := range m.nodes {
+		up, skip := m.parent[id], id%5 == 0
+		for up != 0 && (skip || !m.contains(up)) {
+			skip = skip && !m.contains(up)
+			up = m.parent[up]
+		}
+		if n.Scroller != up {
+			n.Scroller = up
+			changed = append(changed, id)
+		}
+	}
+	return changed
+}
+
+// scroll moves the content of a container and returns it, 0 for none.
+func (m *accessModel) scroll() AccessID {
+	id := m.pick()
+	if !m.contains(id) {
+		return 0
+	}
+	m.nodes[id].Origin.Y -= float32(1 + m.r.IntN(100))
+	return id
+}
+
+// bounds is where node id is in the window.
+func (m *accessModel) bounds(id AccessID) Rect {
+	r := m.nodes[id].Bounds
+	for up := m.nodes[id].Scroller; up != 0; up = m.nodes[up].Scroller {
+		r.X, r.Y = r.X+m.nodes[up].Origin.X, r.Y+m.nodes[up].Origin.Y
+	}
+	return r
 }
 
 // edit changes the tree at random and returns the IDs of the nodes that
@@ -168,6 +209,7 @@ func TestAccessTreeApplyIncremental(t *testing.T) {
 		for id := range m.nodes {
 			all = append(all, id)
 		}
+		m.scrollers()
 		first := m.update(all)
 		first.Focus = 1
 		tree, _, err := (*AccessTree)(nil).Apply(&first)
@@ -175,7 +217,9 @@ func TestAccessTreeApplyIncremental(t *testing.T) {
 			t.Fatal(err)
 		}
 		for step := range 200 {
-			u := m.update(m.edit())
+			changed := append(m.edit(), m.scroll())
+			changed = append(changed, m.scrollers()...)
+			u := m.update(changed)
 			got, removed, err := tree.Apply(&u)
 			want, wremoved, werr := tree.applyFull(&u)
 			if err != nil || werr != nil {
@@ -197,10 +241,25 @@ func TestAccessTreeApplyIncremental(t *testing.T) {
 				}
 				return true
 			})
+			seen := map[AccessID]bool{}
+			got.Moved(tree, slices.Collect(maps.Keys(named)), func(n *AccessNode, was, now Rect) {
+				if seen[n.ID] || named[n.ID] || was != tree.Bounds(n.ID) || now != got.Bounds(n.ID) {
+					t.Fatalf("seed %d step %d: node %d moved from %v to %v, want %v and %v once", seed, step, n.ID, was, now, tree.Bounds(n.ID), got.Bounds(n.ID))
+				}
+				seen[n.ID] = true
+			})
+			for id := range m.nodes {
+				if _, was := tree.Node(id); was && !named[id] && !seen[id] && tree.Bounds(id) != got.Bounds(id) {
+					t.Fatalf("seed %d step %d: nothing said that node %d moved from %v to %v", seed, step, id, tree.Bounds(id), got.Bounds(id))
+				}
+				if r := got.Bounds(id); r != m.bounds(id) {
+					t.Fatalf("seed %d step %d: node %d is at %v, want %v", seed, step, id, r, m.bounds(id))
+				}
+			}
 			tree = got
 		}
 		// Invalid updates: a second parent, a cycle, an unknown child, a
-		// focus outside the tree.
+		// focus outside the tree, a Scroller that is not around its node.
 		root, _ := tree.Node(1)
 		if len(root.Children) == 0 {
 			continue
@@ -213,11 +272,14 @@ func TestAccessTreeApplyIncremental(t *testing.T) {
 		unknown.Children = append(unknown.Children, 9999)
 		cycle := cn.Clone()
 		cycle.Children = append(cycle.Children, 1)
+		below := root.Clone()
+		below.Scroller = c
 		for i, bad := range []AccessUpdate{
 			{Root: 1, Focus: 1, Nodes: []AccessNode{twice}},
 			{Root: 1, Focus: 1, Nodes: []AccessNode{unknown}},
 			{Root: 1, Focus: 1, Nodes: []AccessNode{cycle}},
 			{Root: 1, Focus: 9999},
+			{Root: 1, Focus: 1, Nodes: []AccessNode{below}},
 		} {
 			_, _, err := tree.Apply(&bad)
 			_, _, werr := tree.applyFull(&bad)
@@ -225,6 +287,72 @@ func TestAccessTreeApplyIncremental(t *testing.T) {
 				t.Errorf("seed %d, invalid update %d: %v, full %v", seed, i, err, werr)
 			}
 		}
+	}
+}
+
+// TestAccessTreeWindow: where a node and its text are in the window, through a
+// container in another, and that a scroll of either moves them without them in
+// the update.
+func TestAccessTreeWindow(t *testing.T) {
+	text := FixedAccessText([]AccessLine{{End: 2, Rect: Rect{X: 5, Y: 300, W: 20, H: 10}}},
+		[][]AccessChar{{{Start: 0, End: 1, Rect: Rect{X: 5, Y: 300, W: 10, H: 10}}, {Start: 1, End: 2, Rect: Rect{X: 15, Y: 300, W: 10, H: 10}}}})
+	list := AccessNode{ID: 2, Kind: AccessElement, Role: "list", Scroller: 1, Bounds: Rect{X: 100, Y: 1000, W: 200, H: 100}, Origin: Point{X: 100, Y: 800}, Children: []AccessID{3}}
+	u := AccessUpdate{Root: 1, Focus: 1, Nodes: []AccessNode{
+		{ID: 1, Kind: AccessRoot, Bounds: Rect{W: 800, H: 600}, Origin: Point{Y: -900}, Children: []AccessID{2, 4}},
+		list,
+		{ID: 3, Kind: AccessText, Text: "ab", Scroller: 2, Bounds: Rect{X: 5, Y: 300, W: 20, H: 10}, Layout: text},
+		{ID: 4, Kind: AccessElement, Role: "button", Bounds: Rect{X: 1, Y: 2, W: 3, H: 4}}, // fixed
+	}}
+	tree, _, err := (*AccessTree)(nil).Apply(&u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(tree *AccessTree, id AccessID, want Rect) {
+		t.Helper()
+		if got := tree.Bounds(id); got != want {
+			t.Errorf("node %d is at %v, want %v", id, got, want)
+		}
+	}
+	check(tree, 1, Rect{W: 800, H: 600})
+	check(tree, 2, Rect{X: 100, Y: 100, W: 200, H: 100})
+	check(tree, 3, Rect{X: 105, Y: 200, W: 20, H: 10})
+	check(tree, 4, Rect{X: 1, Y: 2, W: 3, H: 4})
+	check(tree, 9, Rect{})
+	check(nil, 1, Rect{})
+
+	list.Origin.Y -= 120
+	next, _, err := tree.Apply(&AccessUpdate{Root: 1, Focus: 1, Nodes: []AccessNode{list}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(next, 2, Rect{X: 100, Y: 100, W: 200, H: 100})
+	check(next, 3, Rect{X: 105, Y: 80, W: 20, H: 10})
+	check(tree, 3, Rect{X: 105, Y: 200, W: 20, H: 10})
+
+	l := next.Layout(3)
+	if got := l.Lines(); len(got) != 1 || got[0].Rect != (Rect{X: 105, Y: 80, W: 20, H: 10}) {
+		t.Errorf("lines %+v", got)
+	}
+	if got := l.Chars(0); len(got) != 2 || got[1].Rect != (Rect{X: 115, Y: 80, W: 10, H: 10}) {
+		t.Errorf("characters %+v", got)
+	}
+	if c, _ := l.CharAt(2); c.Rect != (Rect{X: 125, Y: 80, H: 10}) {
+		t.Errorf("the caret at the end is at %v", c.Rect)
+	}
+	if c, _ := l.CharAt(1); c.Rect != (Rect{X: 115, Y: 80, W: 10, H: 10}) {
+		t.Errorf("the second character is at %v", c.Rect)
+	}
+	if got := l.RangeRects(0, 2); !slices.Equal(got, []Rect{{X: 105, Y: 80, W: 20, H: 10}}) {
+		t.Errorf("the box of the text is %v", got)
+	}
+	if got := l.OffsetAt(120, 85); got != 1 {
+		t.Errorf("the character at a point is %d", got)
+	}
+	if text.Lines()[0].Rect.Y != 300 || l.Equal(text) || !l.Equal(tree.Layout(3).Moved(Point{Y: -120})) {
+		t.Error("the layout moved is not a layout of its own")
+	}
+	if next.Layout(4) != nil || next.Layout(9) != nil {
+		t.Error("a layout of a node without one")
 	}
 }
 

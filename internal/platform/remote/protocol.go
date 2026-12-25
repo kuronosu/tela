@@ -87,7 +87,8 @@ import (
 //     MediaSession and MediaSessionEvent.
 //   - 31: platform contract v29 (ADR-412): AccessNode.AutomationID.
 //   - 32: platform contract v30 (ADR-414): SystemSettings.Pointers.
-const ProtocolVersion = 32
+//   - 33: platform contract v31 (ADR-417): AccessNode.Scroller and Origin.
+const ProtocolVersion = 33
 
 // magic opens the hello message.
 const magic = "TELA"
