@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"unicode/utf16"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
@@ -51,7 +52,10 @@ func listChangeTimes(dir string) map[string]int64 {
 	}
 	defer f.Close()
 	times := map[string]int64{}
-	buf := make([]byte, 64<<10)
+	// Windows refuses a buffer that does not begin at a multiple of 8, as one
+	// of bytes may.
+	words := make([]uint64, 8<<10)
+	buf := unsafe.Slice((*byte)(unsafe.Pointer(&words[0])), 8*len(words))
 	class := uint32(windows.FileIdBothDirectoryRestartInfo)
 	var name []uint16
 	for {
