@@ -180,7 +180,7 @@ vec2 tileCorner(int corner) {
     int near = t.x + t.y < 1.0 ? 0 : 1;
     ivec2 d = corner == 0 ? ivec2(near) : corner == 1 ? ivec2(1 - near, near) : ivec2(near, 1 - near);
     vec2 c = vec2((ivec2(gl_FragCoord.xy) / n + d) * n);
-    return vec2(c.x - 0.5 * u.size.x, 0.5 * u.size.y - c.y) * u.v[6].y;
+    return vec2(c.x - 0.5 * u.size.x, 0.5 * u.size.y - c.y) * u.v[6].y + u.v[6].zw;
 }
 
 // tileMix interpolates the values at the corners.

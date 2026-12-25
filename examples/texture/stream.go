@@ -54,7 +54,7 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 		var w, h int
 		if size.Width > 0 {
 			w, h = frameSize(size, pic.percent, p.limit())
-			u := sceneAt(pic.scene, ctl.now(), w, h)
+			u := sceneAt(pic.scene, ctl.now(), camera{}, w, h)
 			start := time.Now()
 			err := p.paint(ctx, &u)
 			switch {

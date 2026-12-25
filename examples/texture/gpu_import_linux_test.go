@@ -64,7 +64,7 @@ func TestTelasRendererReadsTheFrames(t *testing.T) {
 				t.Logf("modifier %#x, planes %v", target.Modifier, target.Planes)
 				for i := range 2 * len(scenes) {
 					s, at := Scene(i%len(scenes)), time.Duration(4+3*i)*time.Second
-					u := sceneAt(s, at, 640, 360)
+					u := sceneAt(s, at, camera{}, 640, 360)
 					fd, err := target.Draw(u.bytes())
 					if err != nil {
 						t.Fatal(err)

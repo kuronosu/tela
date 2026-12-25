@@ -10,7 +10,8 @@ layout(location = 0) out vec4 outColor;
 layout(push_constant) uniform Uniforms { // Go: uniforms, in scene.go
     vec4 size; // width, height, pixels per unit of the scene, which scene
     vec4 v[7]; // the scene's, but for the last: the pixels of a side of the
-               // tiles, 1 / pixels per unit of the scene
+               // tiles, 1 / pixels per unit of the scene, and the
+               // point of the scene in the middle of the picture
 } u;
 
 #include "common.glsl"
@@ -19,7 +20,7 @@ layout(push_constant) uniform Uniforms { // Go: uniforms, in scene.go
 #include "satin.glsl"
 
 void main() {
-    vec2 p = vec2(gl_FragCoord.x - 0.5 * u.size.x, 0.5 * u.size.y - gl_FragCoord.y) * u.v[6].y;
+    vec2 p = vec2(gl_FragCoord.x - 0.5 * u.size.x, 0.5 * u.size.y - gl_FragCoord.y) * u.v[6].y + u.v[6].zw;
     vec3 c;
     if (u.size.w == 0.0) c = planetScene(p);
     else if (u.size.w == 1.0) c = mountainsScene(p);

@@ -30,16 +30,24 @@ type uniforms struct {
 	// scene, and the Scene.
 	Size [4]float32
 	// V is the scene's own, but for the last: the pixels of a side of the
-	// tiles of what changes slowly (grid), and 1 / pixels per unit.
+	// tiles of what changes slowly (grid), 1 / pixels per unit, and the point of
+	// the scene in the middle of the picture, where the camera looks.
 	V [7][4]float32
 }
 
-// sceneAt returns a scene at a time of its clock, for a picture of w by h
-// pixels.
-func sceneAt(s Scene, at time.Duration, w, h int) uniforms {
+// sceneAt returns a scene at a time of its clock, as the camera sees it, for a
+// picture of w by h pixels.
+func sceneAt(s Scene, at time.Duration, cam camera, w, h int) uniforms {
 	u := uniforms{Size: [4]float32{float32(w), float32(h), float32(min(float64(h), float64(w)/1.6)), float32(s)}}
+	if s == Mountains {
+		u.Size[2] = float32(float64(u.Size[2]) * cam.zoom())
+	}
 	tiles := [...]float64{Planet: 54, Mountains: 144, Satin: 290}[s] // to a unit
-	u.V[6] = [4]float32{float32(max(1, math.Round(float64(u.Size[2])/tiles))), 1 / u.Size[2]}
+	u.V[6] = [4]float32{float32(max(1, math.Round(float64(u.Size[2])/tiles))), 1 / u.Size[2], 0, 0}
+	if s.hasCamera() {
+		look := vec4(cam.yaw, -cam.pitch, 0, 0)
+		u.V[6][2], u.V[6][3] = look[0], look[1]
+	}
 	// turn is how far what turns in period seconds is in its turn, from 0 to
 	// 1, however long the clock runs.
 	turn := func(period, phase float64) float64 {
@@ -55,7 +63,7 @@ func sceneAt(s Scene, at time.Duration, w, h int) uniforms {
 			0.27+0.004*sin(61, 0), // the sun
 			0.026-0.018*cos(150, 0.03),
 			turn(4, 0), // the twinkling of the stars
-			at.Seconds()*0.004)
+			at.Seconds()*0.004+cam.along)
 		u.V[1] = vec4(
 			at.Seconds()*0.012, // the clouds
 			at.Seconds()*0.020, // the mist
@@ -81,13 +89,19 @@ func sceneAt(s Scene, at time.Duration, w, h int) uniforms {
 				e1[2]*c + e2[2]*s + axis[2]*up,
 			}
 		}
-		u.V[0] = vec3to4(axis, turn(4, 0)) // and the twinkling of the stars
+		seen := cam.see(axis)
+		if edge := 0.004; math.Abs(seen[2]) < edge { // along the plane of the rings, whose slope is over this
+			seen[2] = math.Copysign(edge, seen[2])
+		}
+		u.V[0] = vec3to4(seen, turn(4, 0)) // and the twinkling of the stars
 		// The planet turns, and its finer clouds a little faster.
-		u.V[1] = vec3to4(around(75, 0.02, 1, 0), 0)
-		u.V[2] = vec3to4(around(66, 0.01, 1, 0), 0)
-		u.V[3] = vec3to4(normal(-0.86, 0.34+0.05*sin(43, 0.1), 0.30+0.07*sin(71, 0)), 0)
-		u.V[4] = vec3to4(around(90, 0.55, 2.62, 0.25), 0.060) // the moons
-		u.V[5] = vec3to4(around(58, 0.905, 2.45, 0.05), 0.036)
+		u.V[1] = vec3to4(cam.see(around(75, 0.02, 1, 0)), 0)
+		u.V[2] = vec3to4(cam.see(around(66, 0.01, 1, 0)), 0)
+		u.V[3] = vec3to4(cam.see(normal(-0.86, 0.34+0.05*sin(43, 0.1), 0.30+0.07*sin(71, 0))), 0)
+		u.V[4] = vec3to4(cam.see(around(90, 0.55, 2.62, 0.25)), 0.060) // the moons
+		u.V[5] = vec3to4(cam.see(around(58, 0.905, 2.45, 0.05)), 0.036)
+		r := planetR * cam.zoom()
+		u.V[1][3], u.V[2][3] = float32(r), float32(1/r)
 	}
 	return u
 }

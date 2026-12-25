@@ -71,7 +71,7 @@ func drawStill(tex *tela.Texture, size tela.TextureSize, pic picture, at time.Du
 		return 0, 0, false
 	}
 	w, h = frameSize(size, pic.percent, frameLimit)
-	u := sceneAt(pic.scene, at, w, h)
+	u := sceneAt(pic.scene, at, camera{}, w, h)
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
 	drawScene(img, &u)
 	tex.SubmitImage(img, func() {})

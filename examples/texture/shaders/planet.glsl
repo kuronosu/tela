@@ -3,12 +3,11 @@
 //
 //   v[0]  the planet's axis, which is the normal of its rings; the phase of
 //         the stars' twinkling
-//   v[1]  where the longitude 0 of the planet is, as it turns
-//   v[2]  and that of its finer clouds
+//   v[1]  where the longitude 0 of the planet is, as it turns; its radius
+//   v[2]  and that of its finer clouds; 1 / the radius
 //   v[3]  the direction to the light
 //   v[4], v[5]  the moons: where they are, and their radii
 
-const float planetR = 0.36;
 const vec2 planetAt = vec2(0.10, -0.02);
 const float ringIn = 1.30, ringOut = 2.31;
 
@@ -83,7 +82,7 @@ vec3 planet(vec2 p, float dd) {
 
 // ring lays the rings over c, at a point of their plane r from the center.
 vec3 ring(vec3 c, vec3 q, float r, float pixel) {
-    float a = ringDensity(r, 0.8 * pixel / u.v[0].z);
+    float a = ringDensity(r, 0.8 * pixel / abs(u.v[0].z));
     if (a <= 0.0) return c;
     float k = 0.03 + 0.95 * lit(q);
     return lerp(c, lerp(vec3(0.50, 0.40, 0.31), vec3(0.88, 0.80, 0.69), smoothTo(1.35, 2.0, r)) * k, a);
@@ -103,8 +102,8 @@ vec3 moon(vec3 c, vec2 p, int i, bool front, float pixel, float pixels) {
 }
 
 vec3 planetScene(vec2 at) {
-    float pixels = u.size.z * planetR, pixel = 1.0 / pixels;
-    vec2 p = (at - planetAt) * (1.0 / planetR);
+    float pixels = u.size.z * u.v[1].w, pixel = 1.0 / pixels;
+    vec2 p = (at - (planetAt + u.v[6].zw)) * u.v[2].w; // the camera looks at it
     float dd = dot(p, p), r = 2.0, cover = 0.0; // of the planet
     if (dd < 2.0) {
         r = sqrt(dd);
