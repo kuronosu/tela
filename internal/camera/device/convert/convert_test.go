@@ -161,6 +161,60 @@ func TestBottomUp(t *testing.T) {
 }
 
 // What the memory holds is less than a picture: no plane leaves it.
+func TestRGBA(t *testing.T) {
+	var pool Pool
+	for _, f := range []Format{RGBx, BGRx} {
+		for _, w := range []int{1, 2, 5, 8} {
+			for _, pad := range []int{0, 12} {
+				const h = 3
+				stride := 4*w + pad
+				mem, want := make([]byte, stride*h), []byte(nil)
+				for i := range mem {
+					mem[i] = byte(7*i + 1)
+				}
+				for y := range h {
+					for x := range w {
+						s := mem[y*stride+4*x:]
+						if f == BGRx {
+							want = append(want, s[2], s[1], s[0], 255)
+						} else {
+							want = append(want, s[0], s[1], s[2], 255)
+						}
+					}
+				}
+				p := Picture{Format: f, Width: w, Height: h}
+				p.SetPlanes(mem, pad*stride/max(pad, 1)) // 0 without padding
+				img, release, err := pool.RGBA(&p)
+				if err != nil {
+					t.Fatalf("%v %d+%d: %v", f, w, pad, err)
+				}
+				if img.Rect != image.Rect(0, 0, w, h) || !bytes.Equal(img.Pix, want) {
+					t.Errorf("%v %d+%d: %v\n%v, want\n%v", f, w, pad, img.Rect, img.Pix, want)
+				}
+				release()
+				// From the last row to the first.
+				p.SetPlanes(mem, -stride)
+				if img, _, err = pool.RGBA(&p); err != nil || !bytes.Equal(img.Pix[:4*w], want[4*w*(h-1):]) {
+					t.Errorf("%v %d+%d upside down: %v", f, w, pad, err)
+				}
+				p.SetPlanes(mem[:len(mem)-pad-1], stride)
+				if _, _, err := pool.RGBA(&p); err == nil {
+					t.Errorf("%v %d+%d: one that is cut was read", f, w, pad)
+				}
+			}
+		}
+	}
+	p := Picture{Format: NV12, Width: 2, Height: 2}
+	if _, _, err := pool.RGBA(&p); err == nil {
+		t.Error("NV12 was read as RGB")
+	}
+	p.Format = RGBx
+	p.SetPlanes(make([]byte, 16), 0)
+	if _, err := pool.Frame(&p); err == nil {
+		t.Error("RGBx was read as planes")
+	}
+}
+
 func TestSetPlanesShort(t *testing.T) {
 	for _, f := range []Format{I420, NV12, YUYV, UYVY, MJPEG} {
 		for n := range 40 {
