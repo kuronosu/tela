@@ -709,7 +709,8 @@
 // (combase, Windows 10 1809 and later, ADR-235), else NIF_INFO balloons
 // without actions (a click is NotificationActivated, a timeout or
 // dismissal NotificationClosed). A toast clicked after the app exited
-// starts it through a COM activator (contract v15, ADR-297).
+// starts it through a COM activator (contract v15, ADR-297), with its link as
+// a LaunchEvent when it has one (contract v25, ADR-400).
 //
 // Phase 13 (ADR-209, ADR-210) adds drag and drop, clipboard data, native
 // menus, global shortcuts, system settings v2, secrets, single instance,
@@ -848,6 +849,14 @@
 // ([AccessScroll]), where the cells of a table are ([AccessTree.Table]), and the actions of the clipboard ([AccessActionCut] and
 // the ones after it) and of the selection of a list ([AccessActionSelect]).
 // Remote protocol 25 carries it.
+//
+// Contract v25 (ADR-400) adds the link of a notification ([Notification].Open
+// and [NotificationAction].Open): a click on a notification whose process is
+// gone arrives as a [LaunchEvent] with the source [LaunchNotification]
+// (Win32's toasts through the COM activator, macOS through the notification's
+// userInfo), after [CheckNotificationLink] on what came back. The other
+// backends' notifications do not outlive the process. Remote protocol 26
+// carries it.
 //
 // # Drag and drop and the clipboard
 //
@@ -1237,7 +1246,9 @@
 // raises a window with [Window.ActivateWithToken]. The claim ends when the
 // process exits. Links and files the OS hands the running app itself
 // (macOS Launch Services, also at the start; Linux launchers through
-// org.freedesktop.Application) are LaunchEvents with Source LaunchOpened,
+// org.freedesktop.Application) are LaunchEvents with Source LaunchOpened, and
+// the link of a notification clicked after its process ended is one with
+// Source LaunchNotification (contract v25),
 // delivered as soon as they arrive: the layers above hold the app-scoped
 // events that come before the app's first commit (ADR-253), so backends
 // hold none.

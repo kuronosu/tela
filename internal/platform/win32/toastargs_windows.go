@@ -13,7 +13,7 @@ var startedByToast bool
 // main runs (every Tela program on Windows imports this package), so an
 // app that parses its flags with package flag starts as at any start
 // instead of failing on "-ToastActivated" or "-Embedding". The click
-// itself arrives as a NotificationEvent marked Earlier.
+// itself arrives later, through COM (toastactivator_windows.go).
 func init() {
 	os.Args, startedByToast = stripToastFlags(os.Args)
 }

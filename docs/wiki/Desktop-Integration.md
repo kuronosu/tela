@@ -363,9 +363,11 @@ desktop.UseLaunch(func(l desktop.Launch) {
 
 The handler gets the process's *own* start once, and every forwarded start after
 that; `l.Source` tells them apart: `LaunchStart`, `LaunchForwarded` (another process
-of the app), or `LaunchOpened` (the OS opened a link or a file with the running app:
+of the app), `LaunchOpened` (the OS opened a link or a file with the running app:
 on macOS a link clicked or a file opened from the Finder, including the one that
-started the app, which comes just after the start). Launches that arrive before the
+started the app, which comes just after the start), or `LaunchNotification` (a
+click on a [notification](Windows-and-Desktop#notifications) with an `Open` link).
+Launches that arrive before the
 app's first frame wait for it. So the same code handles
 `notes todo.md` typed into a terminal whether or not the app is running. `Files()`
 and `URLs()` split the arguments: flags are neither, `file:` URIs (which Linux

@@ -1152,7 +1152,7 @@ Several components may ask at once: the screen stays on until the last one stops
 func UseLaunch(f func(Launch))
 ```
 
-UseLaunch calls f, on the UI thread, with each launch of the app: once with the process's own start, after the component mounts (LaunchStart), with every later start that [`SingleInstance`](#func-singleinstance) forwarded to this process (LaunchForwarded), and with the links and files the OS opens with the running app (LaunchOpened: macOS Launch Services, also the file that started the app, just after the start). Launches that arrive before the app's first frame wait for it, so the UseLaunch calls of the first frame get them. Use Launch.Files and Launch.URLs to open what the user asked for:
+UseLaunch calls f, on the UI thread, with each launch of the app: once with the process's own start, after the component mounts (LaunchStart), with every later start that [`SingleInstance`](#func-singleinstance) forwarded to this process (LaunchForwarded), with the links and files the OS opens with the running app (LaunchOpened: macOS Launch Services, also the file that started the app, just after the start), and with the links of the notifications the user clicked (LaunchNotification: see [`Notification`](#type-notification).Open). In a [`SingleInstance`](#func-singleinstance) app each later launch brings the main window to the front; another app does it itself. Launches that arrive before the app's first frame wait for it, so the UseLaunch calls of the first frame get them. Use Launch.Files and Launch.URLs to open what the user asked for:
 
 ```go
 desktop.UseLaunch(func(l desktop.Launch) {
@@ -1779,7 +1779,8 @@ func (r HandlerRole) String() string
 ```go
 type Launch struct {
     // Args are the command-line arguments after the program's name, or
-    // the links and files opened (files as paths).
+    // the links and files opened (files as paths), or the notification's
+    // link alone.
     Args []string
     // Dir is the working directory of the process that was started, for
     // relative paths in Args.
@@ -1788,18 +1789,16 @@ type Launch struct {
     // another process of the app, or the OS.
     Source LaunchSource
     // AtStart reports a launch that came with this process's start: the
-    // LaunchStart one, and a LaunchOpened that names the files or links
-    // the user opened to start the app. On macOS Launch Services hands
-    // them just after the start; elsewhere a LaunchOpened that
-    // arrives before the main window first shows is marked: on
-    // Linux the org.freedesktop.Application Open call of a D-Bus
-    // activation. On Windows and Linux a file or link the app was started
+    // LaunchStart one, a LaunchOpened that names the files or links
+    // the user opened to start the app, and a LaunchNotification whose
+    // click started it. On macOS Launch Services hands
+    // them just after the start, and on Linux D-Bus does, with the
+    // org.freedesktop.Application Open call that it activated the app
+    // for. On Windows and Linux a file or link the app was started
     // with is normally on its command line, so in the LaunchStart launch.
     // A LaunchForwarded launch, another process's start, never is. An app
     // that restores its last session at start can skip it when such a
-    // launch names what to open. An app started hidden (a tray app) shows
-    // nothing at first, so outside macOS its LaunchOpened launches are not
-    // marked.
+    // launch names what to open.
     AtStart bool
     // AtLogin reports, on the LaunchStart launch, that the desktop started
     // the app because the user logged in ([SetStartAtLogin]): an app that
@@ -1812,7 +1811,7 @@ type Launch struct {
 }
 ```
 
-Launch is a request to open something: the command-line arguments and the working directory of a process of the app, or the links and files the OS opened with it. [`UseLaunch`](#func-uselaunch) gives the app its own start's, with [`SingleInstance`](#func-singleinstance) those of every later start that another process forwarded (a file opened from a file manager, a deep link such as "notes:open?id=3" clicked in a browser), and on macOS the links and files Launch Services hands the app. Source says which.
+Launch is a request to open something: the command-line arguments and the working directory of a process of the app, or the links and files the OS opened with it. [`UseLaunch`](#func-uselaunch) gives the app its own start's, with [`SingleInstance`](#func-singleinstance) those of every later start that another process forwarded (a file opened from a file manager, a deep link such as "notes:open?id=3" clicked in a browser), on macOS the links and files Launch Services hands the app, and the links of the notifications ([`Notification`](#type-notification).Open). Source says which.
 
 **Example**
 
@@ -1867,6 +1866,12 @@ const (
     // are then empty); on Linux the desktop's launchers that call the
     // running instance over D-Bus (org.freedesktop.Application).
     LaunchOpened
+    // LaunchNotification is a click on a notification, or on one of its
+    // actions, that has a link ([Notification].Open): one an earlier process
+    // of the app left on screen or in the OS's list, whether the click
+    // started the app or a running one got it, or one of this process
+    // without an OnClick. Launch.URLs has the link.
+    LaunchNotification
 )
 ```
 
@@ -2185,8 +2190,19 @@ type Notification struct {
     // shows none (its balloon notifications have no buttons): keep every
     // action reachable from the app too.
     Actions []NotificationAction
-    // OnClick runs when the user clicks the notification itself.
+    // OnClick runs when the user clicks the notification itself, while the
+    // process that showed it runs.
     OnClick func()
+    // Open is a link of the app that says what the notification is about,
+    // such as "notes:open?id=3". When the user clicks the notification after
+    // the process that showed it ended, the app starts, or its running
+    // instance gets the click, and the link arrives in [UseLaunch] as a
+    // [Launch] with the source [LaunchNotification]. Without an OnClick it
+    // arrives there while the process runs too, so an app can have one path
+    // for every click. Empty: a click after the process ended says nothing
+    // to the app. See [Notify] for the links it takes and the desktops that
+    // keep it.
+    Open string
     // OnClose runs when the notification goes away without OnClick or an
     // action: the user dismissed it, or it expired, as far as the OS
     // reports it (not after [ShownNotification].Close).
@@ -2202,8 +2218,12 @@ Notification is a desktop notification: a toast in the OS's notification area.
 type NotificationAction struct {
     // Label is the button's text.
     Label string
-    // OnClick runs when the user clicks the button.
+    // OnClick runs when the user clicks the button, while the process that
+    // showed the notification runs.
     OnClick func()
+    // Open is the button's link, as [Notification].Open is the
+    // notification's: a button without one does not use the notification's.
+    Open string
 }
 ```
 
@@ -2529,7 +2549,22 @@ desktop.Notify(desktop.Notification{
 
 Call it on the UI thread (a handler, an effect; from a goroutine, wrap it in tela.Post). The error says the notification could not be shown: no running app, or no notification service (errors.Is(err, [`ErrUnsupported`](#variables))), where the app should show the news itself. Tests read the notifications with telatest's App.Notifications and click them with App.ClickNotification. macOS shows notifications only for an app bundle (tela build, tela run): outside one the error wraps [`ErrUnsupported`](#variables).
 
-The callbacks live as long as the process. On Windows a notification stays in the Action Center after the app exits, and clicking it there starts the app again (its main window opens as at any start; while a process of the app runs, the click reaches it instead): the process started so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them. The callbacks of the earlier run are not called.
+The callbacks live as long as the process, but a notification may stay longer. Its Open is what a click then says, to the app started for it or to the one that runs:
+
+```go
+desktop.Notify(desktop.Notification{
+    Title: "Reminder: call Ana",
+    Open:  "notes:open?id=" + url.QueryEscape(id),
+})
+...
+desktop.UseLaunch(func(l desktop.Launch) {
+    for _, u := range l.URLs() { openLink(u) }
+})
+```
+
+Open is a URL with a scheme (not file:) of at most 512 bytes without control characters; Notify returns an error for another. The scheme needs no registration. The link comes back from outside the process, where another program can send one too: check what it names, as with every link, and never do because of it what cannot be undone.
+
+On Windows (10 1809 and later) the toasts stay in the Action Center, and on macOS in Notification Center: a click starts the app when it is not running (Launch.AtStart is set then). The process Windows starts so gets "-ToastActivated" from COM, which may add "-Embedding", and Tela removes both from os.Args before main runs, so an app that parses its flags never sees them. On Linux and on the web a click reaches only the process, or the page, that showed the notification: Open arrives there while it runs, and a later click does nothing.
 
 **Example**
 

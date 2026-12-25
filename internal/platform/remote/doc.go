@@ -150,6 +150,11 @@
 //     ErrUnsupported and a network where it has none. The screen kept on, a
 //     logout held and the location end with the build that asked; the badge
 //     stays for the next one, as the media session does.
+//   - Platform contract v25 (protocol 26, ADR-400): the links of the
+//     notifications travel with them. A click on a notification only a
+//     replaced build showed is the LaunchEvent (LaunchNotification) of its
+//     link for the active child, as if that build's process were an app's
+//     that ended.
 //   - Run returns an error when the connection is lost.
 //
 // The child's loop is internal/loop's (queue, coalesced wake, quit,

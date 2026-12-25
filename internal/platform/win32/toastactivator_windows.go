@@ -15,8 +15,9 @@ import (
 )
 
 // The COM toast activator (ADR-297): a toast clicked after the app exited
-// starts it, and the click arrives as the NotificationEvent it would have
-// been, marked Earlier.
+// starts it, and the click arrives as the LaunchEvent of the toast's link
+// (LaunchNotification, ADR-400), or without a link as the NotificationEvent
+// it would have been, marked Earlier.
 //
 //   - The class. Its CLSID is assoc.ToastActivatorCLSID of the app ID, a
 //     name-based UUID, so it is the same in every version of the app and
@@ -46,14 +47,15 @@ import (
 //     the app's main runs (toastargs_windows.go); the app starts as it
 //     always does, its main window
 //     opens, and Run registers the class object, which COM then calls. The
-//     NotificationEvent is app-scoped, so core holds it until the main
-//     window's first commit (ADR-253). While a process of the app runs,
+//     event is app-scoped, so core holds it until the main window's first
+//     commit (ADR-253); the click a process was started for is marked
+//     AtStart even if it comes later. While a process of the app runs,
 //     COM calls its class object instead and starts nothing: with
 //     desktop.SingleInstance no second process is started at all. The one
 //     exception is the moment between a process's start and its Run, when
 //     nothing is registered yet: COM then starts another process, which
 //     (as a second instance) forwards its launch and exits before it registers, so the click raises the
-//     running app's window and its NotificationEvent is lost.
+//     running app's window and its event, link and all, is lost.
 //   - Threads. The class object lives in the UI thread's single-threaded
 //     apartment (initCOM), so COM calls Activate on the UI thread through
 //     its message loop, possibly inside an outgoing COM call of a handler
@@ -65,8 +67,11 @@ import (
 //     (toastArguments), so the activator's report of a toast of this run
 //     is the delegate's: whichever arrives first finishes the toast and
 //     reports it, and the other finds it gone. A toast of another run is
-//     reported with Earlier set, and its ID (that run's) touches nothing
-//     of this run's.
+//     reported with its link, or with Earlier set, and its ID (that run's)
+//     touches nothing of this run's. Of two processes of an app without
+//     desktop.SingleInstance COM may call either one's class object; the one
+//     that showed the toast hears its delegate, and holds a mutex named
+//     after its run (toastRunMutex), so the other leaves the click to it.
 
 var (
 	procCoRegisterClassObject = ole32.NewProc("CoRegisterClassObject")
@@ -231,7 +236,7 @@ func (b *Backend) stopToastActivator() {
 }
 
 // toastActivations turns the activations Activate queued into
-// NotificationEvents, reporting whether it queued any.
+// events, reporting whether it queued any.
 func (b *Backend) toastActivations() (queued bool) {
 	a := &b.desk.activator
 	if a.inbox == nil {
@@ -239,12 +244,13 @@ func (b *Backend) toastActivations() (queued bool) {
 	}
 	run := toastRun(b.start)
 	for _, q := range a.inbox.take() {
-		ev, thisRun, ok := activationEvent(q.args, run)
-		if !ok {
+		ev, note := activationEvent(q.args, run, startedByToast && !toastStartReported, toastRunAlive)
+		if ev == nil {
 			continue // not a Tela toast's arguments
 		}
-		if thisRun {
-			e := b.desk.toast.entries[ev.ID]
+		toastStartReported = true // the first one is the click COM started the process for
+		if note != 0 {
+			e := b.desk.toast.entries[note]
 			if e == nil {
 				continue // its delegate reported it, or it was closed
 			}
@@ -254,6 +260,38 @@ func (b *Backend) toastActivations() (queued bool) {
 		queued = true
 	}
 	return queued
+}
+
+// toastStartReported says the click COM started this process for was
+// reported; a later one is not the start's. UI thread.
+var toastStartReported bool
+
+// holdToastRun creates the mutex of this run's toasts, once; releaseToasts
+// closes it. Without it another process of the app reports the clicks this
+// one reports too.
+func (b *Backend) holdToastRun() {
+	t := &b.desk.toast
+	if t.runMutex != 0 {
+		return
+	}
+	if name, err := windows.UTF16PtrFromString(toastRunMutex(toastRun(b.start))); err == nil {
+		t.runMutex, _ = windows.CreateMutex(nil, false, name)
+	}
+}
+
+// toastRunAlive reports whether the process of another run still runs. run
+// comes from outside: a name that is not one opens nothing.
+func toastRunAlive(run string) bool {
+	name, err := windows.UTF16PtrFromString(toastRunMutex(run))
+	if run == "" || err != nil {
+		return false
+	}
+	h, err := windows.OpenMutex(windows.SYNCHRONIZE, false, name)
+	if err != nil {
+		return false
+	}
+	_ = windows.CloseHandle(h)
+	return true
 }
 
 // IClassFactory::CreateInstance(outer, riid, ppv): the activator, which is

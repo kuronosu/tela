@@ -5,7 +5,10 @@ import (
 	"fmt"
 	"image"
 	"net/url"
+	"os"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // ErrUnsupported is returned by a service or operation the backend does not
@@ -389,6 +392,8 @@ type NotificationAction struct {
 	ID string
 	// Label is the button text.
 	Label string
+	// Open is the button's Notification.Open.
+	Open string
 }
 
 // Notification is a desktop notification.
@@ -400,6 +405,15 @@ type Notification struct {
 	Icon []image.Image
 	// Actions are buttons; backends that have none drop them.
 	Actions []NotificationAction
+	// Open is the link a click on the notification opens when the process
+	// that showed it is gone (contract v25, ADR-400): the backend keeps it
+	// with the notification, and the process that gets the click delivers
+	// it as a LaunchEvent (LaunchNotification). A click while this process
+	// runs is a NotificationEvent, link or not. "" for none. Notify's
+	// caller checked it with [CheckNotificationLink]; a backend checks what
+	// comes back again ([NotificationLaunch]). A backend whose
+	// notifications end with the process ignores it.
+	Open string
 }
 
 // TrayID identifies a tray icon of this process; never 0.
@@ -518,6 +532,54 @@ func CheckNotification(n Notification) {
 			}
 		}
 	}
+}
+
+// maxNotificationLink bounds Notification.Open, in bytes: the OS holds the
+// link in the notification itself, whose size it limits. Windows 11 (build
+// 26200) shows a toast with an XML of 12.0 KB and refuses one of 12.8 KB
+// (WPN_E_NOTIFICATION_SIZE); six of the longest links, percent-encoded, take 10.
+const maxNotificationLink = 512
+
+// CheckNotificationLink returns an error if link cannot be a
+// Notification.Open: it is longer than 512 bytes, is not valid UTF-8, holds
+// control characters, or does not start with a scheme of two characters or
+// more (RFC 3986), so a flag ("-x") and a Windows path ("C:\x") never pass. A
+// file: URI is refused too: the app's own links name what to open.
+func CheckNotificationLink(link string) error {
+	short := link
+	if len(short) > 64 {
+		short = strings.ToValidUTF8(short[:64], "") + "…"
+	}
+	scheme, _, ok := strings.Cut(link, ":")
+	ok = ok && len(scheme) >= 2
+	for i, c := range []byte(scheme) {
+		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+		ok = ok && (letter || i > 0 && (c >= '0' && c <= '9' || c == '+' || c == '-' || c == '.'))
+	}
+	switch {
+	case len(link) > maxNotificationLink:
+		return fmt.Errorf("the Open link %q is %d bytes long; the limit is %d, so give what to open an ID", short, len(link), maxNotificationLink)
+	case !utf8.ValidString(link) || strings.ContainsFunc(link, unicode.IsControl):
+		return fmt.Errorf("the Open link %q holds control characters or is not UTF-8; escape its data (url.QueryEscape)", short)
+	case !ok:
+		return fmt.Errorf("the Open link %q has no scheme; write it as a link of the app, such as notes:open?id=3", short)
+	case strings.EqualFold(scheme, "file"):
+		return fmt.Errorf("the Open link %q is a file URI; write it as a link of the app, such as notes:open?id=3", short)
+	}
+	return nil
+}
+
+// NotificationLaunch returns the LaunchEvent of a click on a notification
+// whose process is gone, from the link that came back with it; ok is false
+// without a link or with one that Notify would not have taken: it comes from
+// outside the process. Dir is the working directory of this process.
+func NotificationLaunch(link string, atStart bool) (e LaunchEvent, ok bool) {
+	if link == "" || CheckNotificationLink(link) != nil {
+		return LaunchEvent{}, false
+	}
+	e = LaunchEvent{Launch: Launch{Args: []string{link}}, Source: LaunchNotification, AtStart: atStart}
+	e.Launch.Dir, _ = os.Getwd()
+	return e, true
 }
 
 // CheckTrayOptions panics with an actionable message if opts has no icon,

@@ -8,10 +8,12 @@ import (
 	"image/color"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unsafe"
 
 	winreg "golang.org/x/sys/windows/registry"
 
@@ -26,6 +28,9 @@ import (
 // click a button and then a toast's body.
 
 const liveToastAppID = "dev.telaui.tela-live-toast"
+
+// liveToastLink is the link TestLiveToastActivator's click brings back.
+var liveToastLink = awkwardLinks[1]
 
 // liveToastBackend returns a backend whose app ID is liveToastAppID, and
 // removes the AUMID registration afterwards when the test created it.
@@ -222,26 +227,25 @@ func TestLiveToastClick(t *testing.T) {
 // with its toast still on screen or in the Action Center, and checks the
 // registration that lets a click start the app again (ADR-297): the
 // CLSID's LocalServer32 command and Tela's marker, and the AUMID's
-// CustomActivator. With TELA_LIVE_CLICK=1 it asks a person to click the
-// toast's "Second" button within 60 s: COM starts this test binary again
-// (TestLiveToastActivatedChild), whose Run gets the click as an Earlier
-// NotificationEvent and writes it to a file this test reads.
+// CustomActivator. Then it does what the shell does for a click on the
+// toast's "Second" button (activateToastServer), or with TELA_LIVE_CLICK=1
+// asks a person for the click within 60 s: COM starts this test binary again
+// (TestLiveToastActivatedChild), whose Run gets the button's link as a
+// LaunchEvent and writes it to a file this test reads.
 func TestLiveToastActivator(t *testing.T) {
 	click := os.Getenv("TELA_LIVE_CLICK") == "1"
 	result := filepath.Join(t.TempDir(), "activated.txt")
-	if click {
-		exe, err := os.Executable()
-		if err != nil {
-			t.Fatal(err)
-		}
-		// The child test: flag.Args() after "--" are what the app would
-		// see after its executable (COM may append -Embedding).
-		old := toastActivatorCommand
-		toastActivatorCommand = func() (string, error) {
-			return `"` + exe + `" -test.run=^TestLiveToastActivatedChild$ -test.v -- ` + assoc.ToastActivatorFlag + ` "` + result + `"`, nil
-		}
-		t.Cleanup(func() { toastActivatorCommand = old })
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
 	}
+	// The child test: flag.Args() after "--" are what the app would
+	// see after its executable (COM may append -Embedding).
+	old := toastActivatorCommand
+	toastActivatorCommand = func() (string, error) {
+		return `"` + exe + `" -test.run=^TestLiveToastActivatedChild$ -test.v -- ` + assoc.ToastActivatorFlag + ` "` + result + `"`, nil
+	}
+	t.Cleanup(func() { toastActivatorCommand = old })
 	b := liveToastBackend(t)
 	d := b.Desktop()
 	var (
@@ -257,7 +261,19 @@ func TestLiveToastActivator(t *testing.T) {
 			return
 		}
 		var err error
-		if id, err = d.Notify(liveToast("Click \"Second\" after this window closed")); err != nil {
+		// Windows must take the longest links on the body and on every
+		// button; Second's is the one the click brings back.
+		n := liveToast("Click \"Second\" after this window closed")
+		longest := awkwardLinks[len(awkwardLinks)-1]
+		n.Open = longest
+		for _, l := range []string{"Third", "Fourth", "Fifth"} {
+			n.Actions = append(n.Actions, platform.NotificationAction{ID: l, Label: l})
+		}
+		for i := range n.Actions {
+			n.Actions[i].Open = longest
+		}
+		n.Actions[1].Open = liveToastLink
+		if id, err = d.Notify(n); err != nil {
 			t.Errorf("Notify: %v", err)
 		} else if b.desk.toast.entries[id] == nil {
 			t.Errorf("the notification was a balloon (%v): this test needs Windows 10 1809 or later", b.desk.toast.err)
@@ -284,11 +300,13 @@ func TestLiveToastActivator(t *testing.T) {
 	if v, ok, err := reg.String(aumidKey, customActivatorValue); !ok || err != nil || v != "{"+clsid+"}" {
 		t.Errorf("HKCU\\%s\\%s = %q, %v, %v; want {%s}", aumidKey, customActivatorValue, v, ok, err, clsid)
 	}
-	if !click {
-		return
+	if click {
+		t.Logf("click the button \"Second\" of the toast %d (on screen or in the Action Center) within 60 s", id)
+	} else {
+		defer removeToast(t, id, toastGroup(b.start))
+		activateToastServer(t, clsid, toastArguments(id, toastRun(b.start), "second", liveToastLink))
 	}
-	t.Logf("click the button \"Second\" of the toast %d (on screen or in the Action Center) within 60 s", id)
-	wantEvent := fmt.Sprint([]platform.NotificationEvent{{ID: id, Kind: platform.NotificationActionInvoked, Action: "second", Earlier: true}})
+	wantEvent := fmt.Sprintf("notification@start %q", []string{liveToastLink})
 	for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(250 * time.Millisecond) {
 		if _, err := os.Stat(result); err != nil {
 			continue
@@ -307,10 +325,55 @@ func TestLiveToastActivator(t *testing.T) {
 	t.Errorf("no process reported the click within 60 s (COM runs: %s)", want)
 }
 
+// removeToast takes the toast id of an ended run out of the Action Center,
+// where no click closed it.
+func removeToast(t *testing.T, id platform.NotificationID, group string) {
+	t.Helper()
+	b := liveBackend(t)
+	b.Desktop().SetAppID(liveToastAppID)
+	if err := b.startToasts(); err != nil {
+		t.Errorf("startToasts: %v", err)
+	}
+	if history := b.desk.toast.history; history != 0 {
+		tag, _ := newHString(fmt.Sprint(id))
+		g, _ := newHString(group)
+		aumid, _ := newHString(b.toastAppAUMID())
+		if hr := history.call(vtHistoryRemoveGroupedTagWithID, uintptr(tag), uintptr(g), uintptr(aumid)); hr < 0 {
+			t.Errorf("removing the toast: %#x", uint32(hr))
+		}
+		tag.free()
+		g.free()
+		aumid.free()
+	}
+}
+
+// activateToastServer makes COM start the registered server of clsid and
+// calls its activator with args, as the shell does for a click.
+func activateToastServer(t *testing.T, clsid, args string) {
+	t.Helper()
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if r, _, _ := procOleInitialize.Call(0); int32(uint32(r)) < 0 {
+		t.Fatalf("OleInitialize = %#x", uint32(r))
+	}
+	defer procOleUninitialize.Call()
+	id := guidOf(clsid)
+	var p uintptr
+	r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&id)), 0, clsctxLocalServer,
+		uintptr(unsafe.Pointer(&iidNotificationActivationCallback)), uintptr(unsafe.Pointer(&p)))
+	if hr := int32(uint32(r)); hr < 0 || p == 0 {
+		t.Fatalf("CoCreateInstance(%s) = %#x", clsid, uint32(hr))
+	}
+	defer comObject(p).release()
+	if hr := activateToast(comObject(p), args); hr != sOK {
+		t.Errorf("Activate = %#x", uint32(hr))
+	}
+}
+
 // TestLiveToastActivatedChild is the app COM starts for
 // TestLiveToastActivator's click; it skips in any other run. Its Run
 // registers the activator of the test's app ID, waits up to 30 s for the
-// click, and writes the NotificationEvents and its command line to the
+// click, and writes the events and its command line to the
 // file named after the flag.
 func TestLiveToastActivatedChild(t *testing.T) {
 	// init removed the activator's flags from the command line, which
@@ -327,17 +390,26 @@ func TestLiveToastActivatedChild(t *testing.T) {
 	b.Desktop().SetAppID(liveToastAppID)
 	timer := time.AfterFunc(30*time.Second, b.Quit)
 	defer timer.Stop()
-	var events []platform.NotificationEvent
+	var events []string
 	err = b.Run(platform.HandlerFunc(func(_ platform.Window, e platform.Event) {
-		if ne, ok := e.(platform.NotificationEvent); ok {
-			events = append(events, ne)
-			time.AfterFunc(time.Second, b.Quit) // a second report would show
+		switch e := e.(type) {
+		case platform.LaunchEvent:
+			s := e.Source.String()
+			if e.AtStart {
+				s += "@start"
+			}
+			events = append(events, fmt.Sprintf("%s %q", s, e.Launch.Args))
+		case platform.NotificationEvent:
+			events = append(events, fmt.Sprintf("%+v", e))
+		default:
+			return
 		}
+		time.AfterFunc(time.Second, b.Quit) // a second report would show
 	}))
 	if err != nil {
 		t.Errorf("Run: %v", err)
 	}
-	if err := os.WriteFile(result, []byte(fmt.Sprint(events)+"\n"+strings.Join(os.Args, " ")), 0o600); err != nil {
+	if err := os.WriteFile(result, []byte(strings.Join(events, "; ")+"\n"+strings.Join(os.Args, " ")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }

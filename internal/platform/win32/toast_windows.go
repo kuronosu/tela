@@ -173,6 +173,8 @@ type toastState struct {
 	inbox   *toastInbox
 	entries map[platform.NotificationID]*toastEntry
 	serial  uint64
+
+	runMutex windows.Handle // holdToastRun's
 }
 
 // toastEntry is a toast on screen or in the Action Center.
@@ -444,6 +446,9 @@ func (b *Backend) releaseToasts() {
 	if t.roInit {
 		procRoUninitialize.Call()
 	}
+	if t.runMutex != 0 {
+		_ = windows.CloseHandle(t.runMutex)
+	}
 	*t = toastState{off: t.off, appID: t.appID}
 }
 
@@ -614,7 +619,8 @@ func (b *Backend) replaceToast(id platform.NotificationID, n platform.Notificati
 // its events) and shows it.
 func (b *Backend) raiseToast(id platform.NotificationID, n platform.Notification, notifier comObject, aumid string) error {
 	t := &b.desk.toast
-	content := toastContent{ID: id, Run: toastRun(b.start), Title: n.Title, Body: n.Body, Actions: n.Actions}
+	content := toastContent{ID: id, Run: toastRun(b.start), Title: n.Title, Body: n.Body, Open: n.Open, Actions: n.Actions}
+	b.holdToastRun() // toastactivator_windows.go
 	if len(n.Icon) > 0 {
 		if p := b.toastIconPath(platform.PickIcon(n.Icon, toastIconSide)); p != "" {
 			content.Image = fileURI(p)

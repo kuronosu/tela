@@ -394,3 +394,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | extends 376 |
 | [388](388-number-input.md) | 2026-12-24 | `kit.NumberInput`: a field for a number, pointers for its limits, three places for its buttons |  |
 | [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
+| [400](400-notification-links.md) | 2026-12-24 | `Notification.Open`: a link that `UseLaunch` gets when a notification is clicked after its process ended, or without an `OnClick` | extends 297 |

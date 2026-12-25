@@ -78,6 +78,7 @@ Wayland and X11 are the same here, except where a note says so.
 | [File dialogs](Windows-and-Desktop#dialogs) | Partly | Yes | Yes | Yes |
 | [Message boxes](Windows-and-Desktop#message-boxes) | Yes | Yes | Yes | Yes |
 | [Notifications](Windows-and-Desktop#notifications) | Yes | Yes | Partly | Yes |
+| [A notification clicked after the app exited](Windows-and-Desktop#notifications) | No | Yes | Yes | No |
 | [Tray icon](Windows-and-Desktop#the-tray) | Partly | Yes | Yes | No |
 | [Native menus](Desktop-Integration#native-menus) | No | Yes | Yes | No |
 | [Global shortcuts](Desktop-Integration#global-shortcuts) | Partly | Yes | Yes | No |
@@ -107,7 +108,8 @@ Wayland and X11 are the same here, except where a note says so.
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.
 - **Windows**: sharing takes a text and a link, no files, from Windows 10 1809.
-  An MSIX package cannot turn on its own start at login.
+  An MSIX package cannot turn on its own start at login. Notifications outlive
+  the app from Windows 10 1809.
 - **Browser**: files are in the browser's storage. What needs permission asks the
   user, and location needs `https`. Sharing and the number on the icon depend on
   the browser, and the number on the page being installed as an app.

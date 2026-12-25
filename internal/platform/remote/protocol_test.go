@@ -57,6 +57,7 @@ var eventSamples = []platform.Event{
 	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"notes:open?id=3", "/tmp/x y"}, Dir: "/home/u", Token: "tok_TIME42"}},
 	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"/Users/u/a.note"}, Dir: "/"}, Source: platform.LaunchOpened},                // version 13
 	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"/Users/u/b.note"}, Dir: "/"}, Source: platform.LaunchOpened, AtStart: true}, // version 15
+	platform.LaunchEvent{Launch: platform.Launch{Args: []string{"notes:open?id=3"}}, Source: platform.LaunchNotification, AtStart: true},     // version 26
 	platform.QuitRequestedEvent{},
 	platform.AppMenuEvent{Item: 78},
 	platform.AccessibilityEvent{Active: true},
@@ -279,7 +280,7 @@ func TestDesktopEncodings(t *testing.T) {
 	mb := platform.MessageBoxOptions{Kind: platform.MessageQuestion, Title: "Quit?", Text: "Unsaved", Buttons: platform.ButtonsYesNoCancel}
 	e.messageBox(mb, 2)
 	n := platform.Notification{Title: "Saved", Body: "notes.txt", Icon: []image.Image{small},
-		Actions: []platform.NotificationAction{{ID: "open", Label: "Open"}}}
+		Actions: []platform.NotificationAction{{ID: "open", Label: "Open", Open: "notes:open?id=3"}}, Open: "notes:open"}
 	e.notification(n)
 	tray := platform.TrayOptions{Icon: []image.Image{icon}, Tooltip: "Notes", Template: true, Menu: []platform.MenuItem{
 		{ID: 1, Label: "Show"}, {Separator: true},

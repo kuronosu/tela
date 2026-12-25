@@ -362,7 +362,10 @@ type NotificationEvent struct {
 	// through its COM activator, or reaches the running one. ID and Action
 	// are that process's, so they name none of this process's
 	// notifications; Kind is NotificationActivated or
-	// NotificationActionInvoked. Only Win32 sends it.
+	// NotificationActionInvoked. Only Win32 sends it, and only for a
+	// notification without a link (Notification.Open), or whose process
+	// still runs and reports the click itself; the others are a
+	// LaunchEvent (contract v25, ADR-400).
 	Earlier bool
 }
 

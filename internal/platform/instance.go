@@ -53,19 +53,20 @@ func CurrentLaunch() Launch {
 // open something while it runs: to the first instance of an app that
 // claimed single instance ([Desktop.ClaimInstance]) when another process of
 // the app was started (LaunchForwarded), and to any app the OS hands links
-// or files (LaunchOpened). The app opens what Launch.Args name and raises a
+// or files (LaunchOpened) or a click on a notification of an earlier process
+// (LaunchNotification). The app opens what Launch.Args name and raises a
 // window with Launch.Token.
 type LaunchEvent struct {
 	Launch Launch
 	// Source says where the launch comes from.
 	Source LaunchSource
-	// AtStart marks a LaunchOpened that started the process: the OS
-	// started the app to open these links or files (contract v11,
-	// ADR-259). Cocoa knows (application:openURLs: before
+	// AtStart marks a LaunchOpened or LaunchNotification that started the
+	// process: the OS started the app to open these links or files
+	// (contract v11, ADR-259), or for the click (v25, ADR-400). Cocoa knows (application:openURLs: before
 	// applicationDidFinishLaunching:), and so does Linux (the call that
 	// D-Bus held until the app had its name); the others always leave it
-	// false, and core marks a LaunchOpened that arrives before the main
-	// window's first commit itself (ADR-262).
+	// false, but for Win32's toasts, and core marks one that arrives before
+	// the main window's first commit itself (ADR-262).
 	AtStart bool
 }
 
@@ -84,6 +85,11 @@ const (
 	// after the start), and on Linux the org.freedesktop.Application
 	// Activate and Open calls of the desktop's launchers.
 	LaunchOpened
+	// LaunchNotification: the user clicked a notification, or one of its
+	// actions, of a process of the app that is gone, and it has a link
+	// (Notification.Open), the only one of Launch.Args (contract v25,
+	// ADR-400).
+	LaunchNotification
 )
 
 func (s LaunchSource) String() string {
@@ -92,6 +98,8 @@ func (s LaunchSource) String() string {
 		return "forwarded"
 	case LaunchOpened:
 		return "opened"
+	case LaunchNotification:
+		return "notification"
 	}
 	return "LaunchSource(invalid)"
 }

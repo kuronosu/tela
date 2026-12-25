@@ -23,8 +23,19 @@ type Notification struct {
 	// shows none (its balloon notifications have no buttons): keep every
 	// action reachable from the app too.
 	Actions []NotificationAction
-	// OnClick runs when the user clicks the notification itself.
+	// OnClick runs when the user clicks the notification itself, while the
+	// process that showed it runs.
 	OnClick func()
+	// Open is a link of the app that says what the notification is about,
+	// such as "notes:open?id=3". When the user clicks the notification after
+	// the process that showed it ended, the app starts, or its running
+	// instance gets the click, and the link arrives in [UseLaunch] as a
+	// [Launch] with the source [LaunchNotification]. Without an OnClick it
+	// arrives there while the process runs too, so an app can have one path
+	// for every click. Empty: a click after the process ended says nothing
+	// to the app. See [Notify] for the links it takes and the desktops that
+	// keep it.
+	Open string
 	// OnClose runs when the notification goes away without OnClick or an
 	// action: the user dismissed it, or it expired, as far as the OS
 	// reports it (not after [ShownNotification].Close).
@@ -35,8 +46,12 @@ type Notification struct {
 type NotificationAction struct {
 	// Label is the button's text.
 	Label string
-	// OnClick runs when the user clicks the button.
+	// OnClick runs when the user clicks the button, while the process that
+	// showed the notification runs.
 	OnClick func()
+	// Open is the button's link, as [Notification].Open is the
+	// notification's: a button without one does not use the notification's.
+	Open string
 }
 
 // ShownNotification is a notification on screen, returned by [Notify].
@@ -83,14 +98,33 @@ func (n ShownNotification) Close() error {
 // bundle (tela build, tela run): outside one the error wraps
 // [ErrUnsupported].
 //
-// The callbacks live as long as the process. On Windows a notification
-// stays in the Action Center after the app exits, and clicking it there
-// starts the app again (its main window opens as at any start; while a
-// process of the app runs, the click reaches it instead): the process
-// started so gets "-ToastActivated" from COM, which may add "-Embedding",
-// and Tela removes both from os.Args before main runs, so an app that
-// parses its flags never sees them. The callbacks of the earlier run are
-// not called.
+// The callbacks live as long as the process, but a notification may stay
+// longer. Its Open is what a click then says, to the app started for it or
+// to the one that runs:
+//
+//	desktop.Notify(desktop.Notification{
+//	    Title: "Reminder: call Ana",
+//	    Open:  "notes:open?id=" + url.QueryEscape(id),
+//	})
+//	...
+//	desktop.UseLaunch(func(l desktop.Launch) {
+//	    for _, u := range l.URLs() { openLink(u) }
+//	})
+//
+// Open is a URL with a scheme (not file:) of at most 512 bytes without
+// control characters; Notify returns an error for another. The scheme needs
+// no registration. The link comes back from outside the process, where
+// another program can send one too: check what it names, as with every link,
+// and never do because of it what cannot be undone.
+//
+// On Windows (10 1809 and later) the toasts stay in the Action Center, and
+// on macOS in Notification Center: a click starts the app when it is not
+// running (Launch.AtStart is set then). The process Windows starts so gets
+// "-ToastActivated" from COM, which may add "-Embedding", and Tela removes
+// both from os.Args before main runs, so an app that parses its flags never
+// sees them. On Linux and on the web a click reaches only the process, or
+// the page, that showed the notification: Open arrives there while it runs,
+// and a later click does nothing.
 func Notify(n Notification) (ShownNotification, error) {
 	if n.Title == "" {
 		panic("desktop.Notify: the Notification has no Title; give it a short summary, such as desktop.Notification{Title: \"Export finished\", Body: \"notes.pdf was saved.\"}")
@@ -100,7 +134,11 @@ func Notify(n Notification) (ShownNotification, error) {
 		if a.Label == "" {
 			panic(fmt.Sprintf("desktop.Notify: Actions[%d] has no Label; an action is a button with a text", i))
 		}
-		pn.Actions = append(pn.Actions, platform.NotificationAction{ID: strconv.Itoa(i + 1), Label: a.Label})
+		pn.Actions = append(pn.Actions, platform.NotificationAction{ID: strconv.Itoa(i + 1), Label: a.Label, Open: a.Open})
+	}
+	pn.Open = n.Open
+	if err := checkLinks(pn); err != nil {
+		return ShownNotification{}, err
 	}
 	d, err := running("Notify")
 	if err != nil {
@@ -114,9 +152,27 @@ func Notify(n Notification) (ShownNotification, error) {
 	return ShownNotification{d: d, id: id}, nil
 }
 
+// checkLinks returns the error of the first link of n that cannot be one.
+func checkLinks(n platform.Notification) error {
+	links := []string{n.Open}
+	for _, a := range n.Actions {
+		links = append(links, a.Open)
+	}
+	for _, l := range links {
+		if l == "" {
+			continue
+		}
+		if err := platform.CheckNotificationLink(l); err != nil {
+			return wrap("Notify", err)
+		}
+	}
+	return nil
+}
+
 // notifications holds the callbacks of the notifications an app shows,
 // until they close.
 type notifications struct {
+	d     core.Desktop
 	shown map[platform.NotificationID]Notification
 }
 
@@ -126,7 +182,7 @@ type notificationsKey struct{}
 // events from the first use on.
 func notificationsOf(d core.Desktop) *notifications {
 	return d.Local(notificationsKey{}, func() any {
-		ns := &notifications{shown: map[platform.NotificationID]Notification{}}
+		ns := &notifications{d: d, shown: map[platform.NotificationID]Notification{}}
 		d.Listen(ns.event)
 		return ns
 	}).(*notifications)
@@ -140,9 +196,9 @@ func (ns *notifications) forget(id platform.NotificationID) { delete(ns.shown, i
 func (ns *notifications) event(e platform.Event) {
 	ne, ok := e.(platform.NotificationEvent)
 	if !ok || ne.Earlier {
-		// A click on an earlier run's toast (Windows, ADR-297): its
-		// callbacks went with that process, and its ID may be one of
-		// this run's.
+		// A click on an earlier run's toast without a link (Windows,
+		// ADR-297): its callbacks went with that process, and its ID may
+		// be one of this run's.
 		return
 	}
 	n, ok := ns.shown[ne.ID]
@@ -152,18 +208,27 @@ func (ns *notifications) event(e platform.Event) {
 	delete(ns.shown, ne.ID)
 	switch ne.Kind {
 	case platform.NotificationActivated:
-		if n.OnClick != nil {
-			n.OnClick()
-		}
+		ns.clicked(n.OnClick, n.Open)
 	case platform.NotificationActionInvoked:
 		if i, err := strconv.Atoi(ne.Action); err == nil && i >= 1 && i <= len(n.Actions) {
-			if f := n.Actions[i-1].OnClick; f != nil {
-				f()
-			}
+			ns.clicked(n.Actions[i-1].OnClick, n.Actions[i-1].Open)
 		}
 	case platform.NotificationClosed:
 		if n.OnClose != nil {
 			n.OnClose()
 		}
+	}
+}
+
+// clicked runs the handler of a click, or without one gives the link to
+// UseLaunch as the click on an earlier process's notification does (and to
+// SingleInstance, which raises the window).
+func (ns *notifications) clicked(f func(), link string) {
+	if f != nil {
+		f()
+		return
+	}
+	if le, ok := platform.NotificationLaunch(link, false); ok {
+		ns.d.Deliver(le)
 	}
 }

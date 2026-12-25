@@ -410,7 +410,30 @@ type hostTray struct {
 type hostNote struct {
 	id          platform.NotificationID
 	title, body string
+	open        string            // Notification.Open
+	actions     map[string]string // NotificationAction.Open by ID
 	claims      map[*Child]bool
+}
+
+// noteEvent returns what c gets for a click on a notification of a build
+// that is gone: the launch its link makes, as after the end of the app's
+// process (ADR-400). Any other event is ne itself.
+func (h *Host) noteEvent(c *Child, ne platform.NotificationEvent) platform.Event {
+	hn := h.notes[ne.ID]
+	if hn == nil || hn.claims[c] {
+		return ne
+	}
+	link := ""
+	switch ne.Kind {
+	case platform.NotificationActivated:
+		link = hn.open
+	case platform.NotificationActionInvoked:
+		link = hn.actions[ne.Action]
+	}
+	if le, ok := platform.NotificationLaunch(link, false); ok {
+		return le
+	}
+	return ne
 }
 
 // encodeOutcome writes err as an outcome code and text.
@@ -716,7 +739,11 @@ func (h *Host) notify(c *Child, n platform.Notification, call func(func() error)
 	if err := call(func() (err error) { id, err = h.b.Desktop().Notify(n); return err }); err != nil {
 		return 0, err
 	}
-	h.notes[id] = &hostNote{id: id, title: n.Title, body: n.Body, claims: map[*Child]bool{c: true}}
+	hn := &hostNote{id: id, title: n.Title, body: n.Body, open: n.Open, actions: map[string]string{}, claims: map[*Child]bool{c: true}}
+	for _, a := range n.Actions {
+		hn.actions[a.ID] = a.Open
+	}
+	h.notes[id] = hn
 	c.notes = append(c.notes, id)
 	return id, nil
 }

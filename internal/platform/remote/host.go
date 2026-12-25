@@ -750,6 +750,9 @@ func (h *Host) routeApp(e platform.Event) {
 		if me, ok := e.(platform.MediaSessionEvent); ok && !h.holdsMedia(c, me.Action) {
 			return
 		}
+		if ne, ok := e.(platform.NotificationEvent); ok {
+			e = h.noteEvent(c, ne) // services.go
+		}
 		c.sendEvent(0, e)
 	} else if fn := h.opts.OnUnhandled; fn != nil {
 		fn(nil, e)

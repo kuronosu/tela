@@ -75,9 +75,12 @@ func toastGroup(start time.Time) string { return "tela-" + toastRun(start) }
 
 // Activation arguments. The body of a toast (its launch attribute) and each
 // button carry a query string with the notification's ID, the run that
-// showed it (toastRun) and, for a button, its action ID:
+// showed it (toastRun), for a button its action ID, and the link of what was
+// clicked (Notification.Open, ADR-400), percent-encoded, so the whole is
+// ASCII and a link can add no parameter of its own:
 // "tela-notification=3&run=kx3j9a" and
-// "tela-notification=3&run=kx3j9a&action=save". While the app runs the
+// "tela-notification=3&run=kx3j9a&action=save&open=notes%3Aopen%3Fid%3D3".
+// They never pass through a command line: COM hands them to Activate. While the app runs the
 // event's sender already names the toast; the ID and the run are there for
 // the COM activator (toastactivator_windows.go), which gets only the
 // string, possibly in a later process: the run tells a toast of this
@@ -86,11 +89,13 @@ const (
 	toastArgNote   = "tela-notification"
 	toastArgRun    = "run"
 	toastArgAction = "action"
+	toastArgOpen   = "open"
 )
 
 // toastArguments returns the activation arguments of a notification's body
-// (action "") or of one of its buttons; run is "" in tests only.
-func toastArguments(id platform.NotificationID, run, action string) string {
+// (action "") or of one of its buttons, whose link is open; run is "" in
+// tests only.
+func toastArguments(id platform.NotificationID, run, action, open string) string {
 	s := toastArgNote + "=" + strconv.FormatUint(uint64(id), 10)
 	if run != "" {
 		s += "&" + toastArgRun + "=" + url.QueryEscape(run)
@@ -98,43 +103,70 @@ func toastArguments(id platform.NotificationID, run, action string) string {
 	if action != "" {
 		s += "&" + toastArgAction + "=" + url.QueryEscape(action)
 	}
+	if open != "" {
+		s += "&" + toastArgOpen + "=" + url.QueryEscape(open)
+	}
 	return s
+}
+
+// toastArgs is what toastArguments wrote.
+type toastArgs struct {
+	id                platform.NotificationID
+	run, action, open string
 }
 
 // parseToastArguments decodes toastArguments; ok is false for a string Tela
 // did not write. run is "" in the arguments of a Tela that did not write
-// it (before ADR-297).
-func parseToastArguments(s string) (id platform.NotificationID, run, action string, ok bool) {
+// it (before ADR-297), and open is not checked yet.
+func parseToastArguments(s string) (a toastArgs, ok bool) {
 	v, err := url.ParseQuery(s)
 	if err != nil || !v.Has(toastArgNote) {
-		return 0, "", "", false
+		return toastArgs{}, false
 	}
 	n, err := strconv.ParseUint(v.Get(toastArgNote), 10, 32)
 	if err != nil || n == 0 {
-		return 0, "", "", false
+		return toastArgs{}, false
 	}
-	return platform.NotificationID(n), v.Get(toastArgRun), v.Get(toastArgAction), true
+	return toastArgs{platform.NotificationID(n), v.Get(toastArgRun), v.Get(toastArgAction), v.Get(toastArgOpen)}, true
+}
+
+// event returns the NotificationEvent of a click.
+func (a toastArgs) event() platform.NotificationEvent {
+	if a.action != "" {
+		return platform.NotificationEvent{ID: a.id, Kind: platform.NotificationActionInvoked, Action: a.action}
+	}
+	return platform.NotificationEvent{ID: a.id, Kind: platform.NotificationActivated}
 }
 
 // activationEvent maps the arguments a COM activation carries (a toast's
-// launch, or a button's arguments) to the NotificationEvent it reports; run
-// is this process's toastRun. thisRun says the toast is one of this
-// process's, which its Activated delegate reports too (the caller reports
-// the click once, while the toast is still known); any other is Earlier.
-// ok is false for arguments Tela did not write.
-func activationEvent(args, run string) (ev platform.NotificationEvent, thisRun, ok bool) {
-	id, from, action, ok := parseToastArguments(args)
+// launch, or a button's arguments) to the event it reports; run is this
+// process's toastRun. note is not 0 for a toast of this process, which its
+// Activated delegate reports too (the caller reports the click once, while
+// the toast is still known). A click on any other toast is the LaunchEvent
+// of its link, or without a valid one, or while the process that showed it
+// still runs (running) and so reports it, a NotificationEvent with Earlier
+// set. started says COM started this process for the click. ev is nil for
+// arguments Tela did not write.
+func activationEvent(args, run string, started bool, running func(run string) bool) (ev platform.Event, note platform.NotificationID) {
+	a, ok := parseToastArguments(args)
 	if !ok {
-		return ev, false, false
+		return nil, 0
 	}
-	ev = platform.NotificationEvent{ID: id, Kind: platform.NotificationActivated}
-	if action != "" {
-		ev.Kind, ev.Action = platform.NotificationActionInvoked, action
+	ne := a.event()
+	if a.run != "" && a.run == run {
+		return ne, a.id
 	}
-	thisRun = from != "" && from == run
-	ev.Earlier = !thisRun
-	return ev, thisRun, true
+	if le, ok := platform.NotificationLaunch(a.open, started); ok && !running(a.run) {
+		return le, 0
+	}
+	ne.Earlier = true
+	return ne, 0
 }
+
+// toastRunMutex is the name of the mutex a process that showed toasts holds
+// while its backend lives, which tells the other processes of the user that
+// run (toastRun) still runs.
+func toastRunMutex(run string) string { return `Local\Tela-toasts-` + run }
 
 // toastContent is what a toast shows.
 type toastContent struct {
@@ -142,6 +174,7 @@ type toastContent struct {
 	Run     string // toastRun of the process
 	Title   string
 	Body    string
+	Open    string // Notification.Open
 	Image   string // a file: URI of the logo image, or ""
 	Actions []platform.NotificationAction
 }
@@ -158,7 +191,7 @@ func (c toastContent) xml() string {
 		_ = xml.EscapeText(&b, []byte(s)) // a strings.Builder does not fail
 	}
 	b.WriteString(`<toast launch="`)
-	esc(toastArguments(c.ID, c.Run, ""))
+	esc(toastArguments(c.ID, c.Run, "", c.Open))
 	b.WriteString(`" activationType="foreground"><visual><binding template="ToastGeneric">`)
 	texts := slices.DeleteFunc([]string{c.Title, c.Body}, func(s string) bool { return s == "" })
 	if len(texts) == 0 {
@@ -185,7 +218,7 @@ func (c toastContent) xml() string {
 			b.WriteString(`<action content="`)
 			esc(label)
 			b.WriteString(`" arguments="`)
-			esc(toastArguments(c.ID, c.Run, a.ID))
+			esc(toastArguments(c.ID, c.Run, a.ID, a.Open))
 			b.WriteString(`" activationType="foreground"/>`)
 		}
 		b.WriteString("</actions>")
@@ -242,11 +275,9 @@ func (e toastEvent) notificationEvent() (ev platform.NotificationEvent, report, 
 	ev.ID = e.id
 	switch e.kind {
 	case toastActivated:
-		ev.Kind = platform.NotificationActivated
-		if _, _, action, ok := parseToastArguments(e.args); ok && action != "" {
-			ev.Kind, ev.Action = platform.NotificationActionInvoked, action
-		}
-		return ev, true, true
+		a, _ := parseToastArguments(e.args)
+		a.id = e.id
+		return a.event(), true, true
 	case toastDismissed:
 		if e.reason == toastTimedOut {
 			return ev, false, false

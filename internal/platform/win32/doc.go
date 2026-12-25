@@ -657,7 +657,8 @@
 //     (toastactivator_windows.go, ADR-297): a class object Run registers
 //     under a CLSID derived from the app ID, the LocalServer32 command and
 //     the AUMID's CustomActivator written with the AUMID, and the click
-//     reported as a NotificationEvent marked Earlier. Without WinRT or
+//     reported as the LaunchEvent of its link (ADR-400), or without one as
+//     a NotificationEvent marked Earlier. Without WinRT or
 //     before Windows 10 1809, and when a toast fails to show, the
 //     notification is a balloon.
 //   - Tray icons and balloons: Shell_NotifyIconW on a hidden window

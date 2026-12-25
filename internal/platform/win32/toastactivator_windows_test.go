@@ -5,6 +5,7 @@ package win32
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -77,7 +78,7 @@ func TestToastActivatorObjects(t *testing.T) {
 		t.Errorf("LockServer = %#x", uint32(hr))
 	}
 
-	args := toastArguments(4, "kx3j9a", "1")
+	args := toastArguments(4, "kx3j9a", "1", "notes:open?id=3")
 	if hr := activateToast(c, args); hr != sOK {
 		t.Errorf("Activate = %#x", uint32(hr))
 	}
@@ -131,10 +132,10 @@ func TestToastActivationsReportOnce(t *testing.T) {
 
 	// The activator first, then the delegate, then an earlier run's toast 3.
 	tst.entries = map[platform.NotificationID]*toastEntry{3: {id: 3, serial: 1}, 4: {id: 4, serial: 1}}
-	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(3, run, "1")}})
-	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(3, earlier, "")}})
+	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(3, run, "1", "n1:x")}})
+	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(3, earlier, "", "")}})
 	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: "not Tela's"}})
-	tst.inbox.push(queuedToastEvent{toastEvent{id: 3, kind: toastActivated, args: toastArguments(3, run, "1")}, 1})
+	tst.inbox.push(queuedToastEvent{toastEvent{id: 3, kind: toastActivated, args: toastArguments(3, run, "1", "n1:x")}, 1})
 	b.toastMessages()
 	want := []platform.NotificationEvent{
 		{ID: 3, Kind: platform.NotificationActionInvoked, Action: "1"},
@@ -149,9 +150,9 @@ func TestToastActivationsReportOnce(t *testing.T) {
 
 	// The delegate first, in an earlier message: the activator's report
 	// finds the toast gone.
-	tst.inbox.push(queuedToastEvent{toastEvent{id: 4, kind: toastActivated, args: toastArguments(4, run, "")}, 1})
+	tst.inbox.push(queuedToastEvent{toastEvent{id: 4, kind: toastActivated, args: toastArguments(4, run, "", "n1:x")}, 1})
 	b.toastMessages()
-	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(4, run, "")}})
+	a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(4, run, "", "n1:x")}})
 	b.toastMessages()
 	want = []platform.NotificationEvent{{ID: 4, Kind: platform.NotificationActivated}}
 	if got := deliveredNotifications(b); !slices.Equal(got, want) {
@@ -159,9 +160,65 @@ func TestToastActivationsReportOnce(t *testing.T) {
 	}
 }
 
+// TestToastLinks feeds the activator clicks on toasts with a link: an earlier
+// run's is a launch, AtStart only for the first click of a process COM
+// started for it, unless the process of that run still holds its mutex
+// (another process of an app without a single instance, which hears its own
+// toast's delegate).
+func TestToastLinks(t *testing.T) {
+	b, err := New()
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	defer func() {
+		b.Quit()
+		_ = b.Run(platform.HandlerFunc(func(platform.Window, platform.Event) {}))
+	}()
+	oldStarted, oldReported := startedByToast, toastStartReported
+	startedByToast, toastStartReported = true, false
+	defer func() { startedByToast, toastStartReported = oldStarted, oldReported }()
+	a := &b.desk.activator
+	a.inbox = &toastInbox{}
+	defer func() { a.inbox = nil }()
+
+	other := &Backend{start: b.start.Add(-time.Minute)} // the other process
+	other.holdToastRun()
+	if other.desk.toast.runMutex == 0 {
+		t.Fatal("no mutex for the run of the toasts")
+	}
+	click := func(run string) []platform.Event {
+		a.inbox.push(queuedToastEvent{toastEvent: toastEvent{kind: toastActivated, args: toastArguments(3, run, "1", "notes:open?id=3")}})
+		b.toastMessages()
+		var got []platform.Event
+		b.loop.Deliver(platform.HandlerFunc(func(_ platform.Window, e platform.Event) { got = append(got, e) }))
+		return got
+	}
+	dir, _ := os.Getwd()
+	launch := func(start bool) []platform.Event {
+		return []platform.Event{platform.LaunchEvent{Launch: platform.Launch{Args: []string{"notes:open?id=3"}, Dir: dir}, Source: platform.LaunchNotification, AtStart: start}}
+	}
+	gone := toastRun(b.start.Add(-time.Hour))
+	if got := click(gone); !reflect.DeepEqual(got, launch(true)) {
+		t.Errorf("the click that started the process: %+v", got)
+	}
+	if got := click(gone); !reflect.DeepEqual(got, launch(false)) {
+		t.Errorf("a later click: %+v", got)
+	}
+	run := toastRun(other.start)
+	want := []platform.Event{platform.NotificationEvent{ID: 3, Kind: platform.NotificationActionInvoked, Action: "1", Earlier: true}}
+	if got := click(run); !reflect.DeepEqual(got, want) {
+		t.Errorf("a click on the toast of a process that runs: %+v", got)
+	}
+	other.toastShutdown()
+	if got := click(run); !reflect.DeepEqual(got, launch(false)) {
+		t.Errorf("a click after that process ended: %+v", got)
+	}
+}
+
 // TestToastActivatorClassObject registers the class object with COM (as
 // Run does), creates the activator through CoCreateInstance and the app's
-// CLSID, and activates it: the click arrives once, as an earlier run's.
+// CLSID, and activates it: the click on an earlier run's toast arrives
+// once, with its link whole.
 // SetAppID during Run registers the new ID's CLSID; Run's end revokes it
 // and leaves no object alive.
 func TestToastActivatorClassObject(t *testing.T) {
@@ -179,7 +236,7 @@ func TestToastActivatorClassObject(t *testing.T) {
 	comServers.Unlock()
 	timer := time.AfterFunc(10*time.Second, b.Quit)
 	defer timer.Stop()
-	var events []platform.NotificationEvent
+	var events []platform.Event
 	var registered, again string
 	b.Wake()
 	err = b.Run(platform.HandlerFunc(func(_ platform.Window, e platform.Event) {
@@ -205,11 +262,11 @@ func TestToastActivatorClassObject(t *testing.T) {
 				b.Quit()
 				return
 			}
-			if hr := activateToast(comObject(p), toastArguments(2, "earlier", "save")); hr != sOK {
+			if hr := activateToast(comObject(p), toastArguments(2, "earlier", "save", awkwardLinks[1])); hr != sOK {
 				t.Errorf("Activate = %#x", uint32(hr))
 			}
 			comObject(p).release()
-		case platform.NotificationEvent:
+		case platform.NotificationEvent, platform.LaunchEvent:
 			events = append(events, e)
 			b.Desktop().SetAppID(otherID)
 			again = b.desk.activator.clsid
@@ -228,7 +285,9 @@ func TestToastActivatorClassObject(t *testing.T) {
 	if registered != assoc.ToastActivatorCLSID(appID) {
 		t.Errorf("registered under %q, want %s", registered, assoc.ToastActivatorCLSID(appID))
 	}
-	if want := []platform.NotificationEvent{{ID: 2, Kind: platform.NotificationActionInvoked, Action: "save", Earlier: true}}; !slices.Equal(events, want) {
+	dir, _ := os.Getwd()
+	want := []platform.Event{platform.LaunchEvent{Launch: platform.Launch{Args: []string{awkwardLinks[1]}, Dir: dir}, Source: platform.LaunchNotification}}
+	if !reflect.DeepEqual(events, want) {
 		t.Errorf("events %+v, want %+v", events, want)
 	}
 	if again != assoc.ToastActivatorCLSID(otherID) {

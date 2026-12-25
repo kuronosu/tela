@@ -564,3 +564,54 @@ func TestNotificationsAcrossSwap(t *testing.T) {
 		t.Errorf("%d notifications shown, want 2", n)
 	}
 }
+
+// TestNotificationLinksAcrossSwap checks that a click on a notification that
+// only the replaced build showed gives the new build its link, as a launch
+// (ADR-400), and that a click on one the new build shows stays its event.
+func TestNotificationLinksAcrossSwap(t *testing.T) {
+	p := newPair(t, HostOptions{}, headless.Options{})
+	notify := func(a *app, n platform.Notification) (id platform.NotificationID) {
+		t.Helper()
+		a.ui(func() {
+			var err error
+			if id, err = a.b.Desktop().Notify(n); err != nil {
+				t.Errorf("Notify: %v", err)
+			}
+		})
+		return id
+	}
+	a := p.dial("a").start()
+	a.newWindow(platform.WindowOptions{Title: "notes"})
+	a.configured()
+	actions := []platform.NotificationAction{{ID: "1", Label: "Later", Open: "notes:later"}, {ID: "2", Label: "Mute"}}
+	n1 := notify(a, platform.Notification{Title: "one", Open: "notes:open?id=1", Actions: actions})
+	n2 := notify(a, platform.Notification{Title: "two", Actions: actions})
+	b := p.dial("b").start()
+	b.newWindow(platform.WindowOptions{Title: "notes"})
+	cb := p.child(1)
+	b.configured()
+	p.promote(cb)
+	n3 := notify(b, platform.Notification{Title: "three", Open: "notes:open?id=3"})
+	for _, tc := range []struct {
+		ev   platform.NotificationEvent
+		link string // "": the event itself
+	}{
+		{platform.NotificationEvent{ID: n1, Kind: platform.NotificationActivated}, "notes:open?id=1"},
+		{platform.NotificationEvent{ID: n2, Kind: platform.NotificationActionInvoked, Action: "1"}, "notes:later"},
+		{platform.NotificationEvent{ID: n2, Kind: platform.NotificationActionInvoked, Action: "2"}, ""},
+		{platform.NotificationEvent{ID: n2, Kind: platform.NotificationActivated}, ""},
+		{platform.NotificationEvent{ID: n3, Kind: platform.NotificationActivated}, ""},
+	} {
+		p.hb.InjectApp(tc.ev)
+		if tc.link == "" {
+			if got := b.waitEvent("notification event", isType[platform.NotificationEvent]); got != tc.ev {
+				t.Errorf("got %+v, want %+v", got, tc.ev)
+			}
+			continue
+		}
+		got := b.waitEvent("launch event", isType[platform.LaunchEvent]).(platform.LaunchEvent)
+		if len(got.Launch.Args) != 1 || got.Launch.Args[0] != tc.link || got.Source != platform.LaunchNotification || got.AtStart {
+			t.Errorf("click %+v gave %+v, want the link %s", tc.ev, got, tc.link)
+		}
+	}
+}

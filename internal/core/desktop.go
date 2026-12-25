@@ -144,6 +144,12 @@ func (d Desktop) Listen(f func(platform.Event)) (stop func()) {
 	}
 }
 
+// Deliver gives e to the listeners at once, as an event of the backend: a
+// click on a notification that has a link and no handler is a
+// platform.LaunchEvent for the others (ADR-400). UI thread; a listener may
+// call it.
+func (d Desktop) Deliver(e platform.Event) { d.h.deliverApp(e) }
+
 // Local returns the value stored for key in this app, making it with init
 // the first time: per-app state of package desktop (the notifications it
 // shows), dropped with the app.
@@ -196,7 +202,8 @@ func (h *Host) desktop() *hostDesktop {
 // launch forwarded before Run, the file that started a macOS app, a
 // shortcut's status).
 //
-// A LaunchOpened held so is marked AtStart (ADR-262): the OS handed the
+// A LaunchOpened held so is marked AtStart (ADR-262), and so is a
+// LaunchNotification (ADR-400): the OS handed the
 // app those links or files before it showed anything, so they came with
 // its start, whatever the backend could tell (the Linux D-Bus activation
 // whose Open call started the app, as Cocoa's application:openURLs:
@@ -204,7 +211,7 @@ func (h *Host) desktop() *hostDesktop {
 // is another process's start.
 func (h *Host) appEvent(e platform.Event) {
 	if !h.main.committed {
-		if le, ok := e.(platform.LaunchEvent); ok && le.Source == platform.LaunchOpened {
+		if le, ok := e.(platform.LaunchEvent); ok && le.Source != platform.LaunchForwarded {
 			le.AtStart = true
 			e = le
 		}

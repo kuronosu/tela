@@ -57,6 +57,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `web.UseStream` listens to a `web.Stream` while its component is mounted: `price := web.UseStream(Prices, symbol, nil)` has the last event, the error and whether it is connected, and a function in place of `nil` gets each event. It calls again after a lost connection (ADR-384).
 - A guide on the [structure of an app](docs/wiki/App-Structure.md): where the state goes, and how to split a screen that grows (ADR-381). The examples and the apps that `tela new` makes follow it.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
+- A click on a notification after its app exited says what to open: `Open: "notes:open?id=3"` in `desktop.Notification` and `NotificationAction` arrives in `desktop.UseLaunch`, with the source `desktop.LaunchNotification`, on Windows and macOS, in the app that the click started or in the one that runs. Without an `OnClick` it arrives there on every system while the app runs (ADR-400).
 - `tela dev` carries the location, the screen kept on, the network, the badge, unsaved changes and the share sheet, as in a plain run (ADR-375).
 
 ### Breaking

@@ -529,12 +529,46 @@ The callbacks run on the UI thread. `Notify` returns the `ShownNotification`
 - Where the user turned the app's notifications off in Windows or macOS, `Notify`
   returns `ErrUnsupported`.
 
-The callbacks live as long as the process. On Windows a toast stays in the Action
-Center after the app exits, and clicking it there starts the app again (through a
-COM activator Tela registers for the current user with the app's ID; an MSIX
-package declares it instead). The app starts as it always does, and the earlier
-run's callbacks are not called. While the app runs, a click on an old toast
-reaches the running process and starts nothing.
+The callbacks live as long as the process, but the notification may stay longer. Give
+it a link of the app in `Open`, and the link says what a later click is about:
+
+```go
+desktop.Notify(desktop.Notification{
+	Title: "Call Ana",
+	Open:  "notes:open?id=" + url.QueryEscape(id),
+	Actions: []desktop.NotificationAction{
+		{Label: "Snooze", Open: "notes:snooze?id=" + url.QueryEscape(id)},
+	},
+})
+// ...
+desktop.UseLaunch(func(l desktop.Launch) {
+	for _, u := range l.URLs() {
+		openLink(u)
+	}
+})
+```
+
+The click starts the app, or reaches the one that runs, and the link arrives in
+[`UseLaunch`](Desktop-Integration#one-instance-and-launches) with the source
+`LaunchNotification`, and with `AtStart` when it started the app. With
+`desktop.SingleInstance` the main window comes to the front. While the process that
+showed the notification runs, `OnClick` runs as always; without an `OnClick` the
+link goes to `UseLaunch` then too, so an app can have one path for every click. An
+action uses its own `Open`, never the notification's. Without an `Open`, a click
+after the process ended starts the app on Windows and macOS, and says nothing to it.
+
+- The link is a URL with a scheme (not `file:`), at most 512 bytes and without
+  control characters; `Notify` returns an error for another. The scheme needs no
+  registration.
+- It comes back from outside the process: check what it names, as with any link, and
+  never do because of it what cannot be undone.
+- **Windows** keeps the toasts in the Action Center. Tela registers a COM activator
+  for the current user with the app's ID, so a plain executable works too; an MSIX
+  package declares it instead. A click in the moment when the app is starting, before
+  its window opens, only brings the window forward.
+- **macOS** keeps them in Notification Center.
+- On **Linux** and in the **browser** a click reaches only the process, or the page,
+  that showed the notification: `Open` works while it runs, and later nothing happens.
 
 ## Sharing
 

@@ -18,11 +18,13 @@ import (
 // the OS opened with it. [UseLaunch] gives the app its own start's, with
 // [SingleInstance] those of every later start that another process
 // forwarded (a file opened from a file manager, a deep link such as
-// "notes:open?id=3" clicked in a browser), and on macOS the links and
-// files Launch Services hands the app. Source says which.
+// "notes:open?id=3" clicked in a browser), on macOS the links and
+// files Launch Services hands the app, and the links of the notifications
+// ([Notification].Open). Source says which.
 type Launch struct {
 	// Args are the command-line arguments after the program's name, or
-	// the links and files opened (files as paths).
+	// the links and files opened (files as paths), or the notification's
+	// link alone.
 	Args []string
 	// Dir is the working directory of the process that was started, for
 	// relative paths in Args.
@@ -31,8 +33,9 @@ type Launch struct {
 	// another process of the app, or the OS.
 	Source LaunchSource
 	// AtStart reports a launch that came with this process's start: the
-	// LaunchStart one, and a LaunchOpened that names the files or links
-	// the user opened to start the app. On macOS Launch Services hands
+	// LaunchStart one, a LaunchOpened that names the files or links
+	// the user opened to start the app, and a LaunchNotification whose
+	// click started it. On macOS Launch Services hands
 	// them just after the start, and on Linux D-Bus does, with the
 	// org.freedesktop.Application Open call that it activated the app
 	// for. On Windows and Linux a file or link the app was started
@@ -69,6 +72,12 @@ const (
 	// are then empty); on Linux the desktop's launchers that call the
 	// running instance over D-Bus (org.freedesktop.Application).
 	LaunchOpened
+	// LaunchNotification is a click on a notification, or on one of its
+	// actions, that has a link ([Notification].Open): one an earlier process
+	// of the app left on screen or in the OS's list, whether the click
+	// started the app or a running one got it, or one of this process
+	// without an OnClick. Launch.URLs has the link.
+	LaunchNotification
 )
 
 func (s LaunchSource) String() string {
@@ -79,6 +88,8 @@ func (s LaunchSource) String() string {
 		return "forwarded"
 	case LaunchOpened:
 		return "opened"
+	case LaunchNotification:
+		return "notification"
 	}
 	return "LaunchSource(invalid)"
 }
@@ -175,8 +186,11 @@ var startedAtLogin = platform.StartedAtLogin
 
 // launchSource returns the Source of a platform LaunchEvent.
 func launchSource(e platform.LaunchEvent) LaunchSource {
-	if e.Source == platform.LaunchOpened {
+	switch e.Source {
+	case platform.LaunchOpened:
 		return LaunchOpened
+	case platform.LaunchNotification:
+		return LaunchNotification
 	}
 	return LaunchForwarded
 }
@@ -302,7 +316,7 @@ func startLaunch() (platform.Launch, bool) {
 }
 
 // instanceRoot is the root of a SingleInstance app: it raises the main
-// window for each forwarded launch.
+// window for each launch that reaches the running app.
 type instanceRoot struct{ Root tela.Component }
 
 func (r instanceRoot) Build() tela.Node {
@@ -324,9 +338,12 @@ func (r instanceRoot) Build() tela.Node {
 // UseLaunch calls f, on the UI thread, with each launch of the app: once
 // with the process's own start, after the component mounts
 // (LaunchStart), with every later start that [SingleInstance] forwarded
-// to this process (LaunchForwarded), and with the links and files the OS
+// to this process (LaunchForwarded), with the links and files the OS
 // opens with the running app (LaunchOpened: macOS Launch Services, also
-// the file that started the app, just after the start). Launches that
+// the file that started the app, just after the start), and with the links
+// of the notifications the user clicked (LaunchNotification: see
+// [Notification].Open). In a [SingleInstance] app each later launch brings
+// the main window to the front; another app does it itself. Launches that
 // arrive before the app's first frame wait for it, so the UseLaunch calls
 // of the first frame get them. Use Launch.Files and Launch.URLs to open
 // what the user asked for:
@@ -374,7 +391,7 @@ func UseLaunch(f func(Launch)) {
 		return d.Listen(func(e platform.Event) {
 			if le, ok := e.(platform.LaunchEvent); ok {
 				l := launchOf(le.Launch, launchSource(le))
-				l.AtStart = le.AtStart && l.Source == LaunchOpened
+				l.AtStart = le.AtStart && l.Source != LaunchForwarded
 				cur.Current(l)
 			}
 		})

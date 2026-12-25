@@ -76,7 +76,9 @@ import (
 //     ColCount, ColIndex, RowSpan, ColSpan and Key, the clipboard and list
 //     selection actions (AccessNode.Actions has 32 bits) and
 //     AccessActionEvent.HasSelection.
-const ProtocolVersion = 25
+//   - 26: platform contract v25 (ADR-400): Notification.Open,
+//     NotificationAction.Open and the launch source LaunchNotification.
+const ProtocolVersion = 26
 
 // magic opens the hello message.
 const magic = "TELA"
@@ -974,15 +976,18 @@ func (e *enc) notification(n platform.Notification) {
 	for _, a := range n.Actions {
 		e.str(a.ID)
 		e.str(a.Label)
+		e.str(a.Open) // version 26
 	}
+	e.str(n.Open) // version 26
 }
 
 func (d *dec) notification() platform.Notification {
 	n := platform.Notification{Title: d.str(), Body: d.str(), Icon: d.images()}
 	c := d.count(maxItems, "notification actions")
 	for range c {
-		n.Actions = append(n.Actions, platform.NotificationAction{ID: d.str(), Label: d.str()})
+		n.Actions = append(n.Actions, platform.NotificationAction{ID: d.str(), Label: d.str(), Open: d.str()})
 	}
+	n.Open = d.str()
 	return n
 }
 

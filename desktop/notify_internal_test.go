@@ -13,7 +13,7 @@ import (
 func TestNotificationEarlierRun(t *testing.T) {
 	clicked := ""
 	ns := &notifications{shown: map[platform.NotificationID]Notification{
-		1: {Title: "this run's", OnClick: func() { clicked = "body" }, Actions: []NotificationAction{{Label: "Open", OnClick: func() { clicked = "action" }}}},
+		1: {Title: "this run's", Open: "notes:x", OnClick: func() { clicked = "body" }, Actions: []NotificationAction{{Label: "Open", OnClick: func() { clicked = "action" }}}},
 	}}
 	ns.event(platform.NotificationEvent{ID: 1, Kind: platform.NotificationActivated, Earlier: true})
 	ns.event(platform.NotificationEvent{ID: 1, Kind: platform.NotificationActionInvoked, Action: "1", Earlier: true})

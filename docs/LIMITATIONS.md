@@ -10,7 +10,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Platform and desktop
 
-- **Notifications (ADR-297):** on Windows, a click on a toast of an earlier run does nothing visible if the app is running again: `desktop` drops the event (`NotificationEvent.Earlier`) and the window is not raised. It needs public API.
+- **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time. Stores and the native watcher see it.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
@@ -118,7 +118,7 @@ This session gates v1.0's "macOS supported".
 - [ ] System fonts: `system-ui` is SF, `ui-serif` New York and `ui-monospace` SF Mono; the glyphs of Apple Color Emoji sit where CoreText puts them
 - [ ] `looks/gallery` in its Aqua designs, and `detect.Look()` choosing by the macOS version
 - [ ] `examples/notes` as an app (`tela run ./examples/notes`): the tray, two windows, saved position, a file dropped from the Finder, a global shortcut in the background and with a non-US layout, a `tela-notes:` link from Safari into the running app, a note locked in the Keychain, the Trash, the file dialog's "Format:" popup
-- [ ] Its notifications: the authorization prompt, actions, a click
+- [ ] Its notifications: the authorization prompt, actions, a click; and `Notification.Open` (ADR-400), which has never run on a Mac: a click on one, and on its button, after the app quit starts it and reaches `UseLaunch` once as `LaunchNotification` with `AtStart`, a click with the app running again without it, the window in front, and whether the buttons of old notifications stay after the app shows others
 - [ ] Its windows: the traffic lights over its bar and their hover glyphs after they move, vibrancy backdrops, a second start from the Terminal taking the focus (macOS 14's activation)
 - [ ] Quitting: Cmd+Q, the Dock's Quit and a logout, with and without `OnQuit`'s dialog, and with unsaved notes (`UseQuitRequest`)
 - [ ] Menus: Control-click opens a kit context menu; the app bar's key equivalents with real keys (whether cocoa's own matching is still needed); native message boxes and the app, Edit and Window menus in Spanish
@@ -152,7 +152,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] Saved positions on a monitor that is gone open on the primary one (mixed DPI, the taskbar at the top or left, maximized), inside the visible frame
 - [ ] `examples/notes`: no menu bar in its windows; a file type registered with None keeps its description and icon and leaves "Open with"; a store reloads when another program edits its file
 - [ ] The alpha of tray and notification icons, by eye
-- [ ] (VM) A toast's button after the app exited: `TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`; and with the notes installed from its `.appinstaller` ("Notify when a file is saved", save, quit, click: notes starts from `WindowsApps`)
+- [ ] (VM) A toast's button after the app exited: `TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`; and with the notes installed from its `.appinstaller` ("Notify when a file is saved", save, quit, click: notes starts from `WindowsApps`). `Notification.Open` (ADR-400) with real clicks: the link of the toast and of a button after the app exited and with it running again, in front; and an app without `SingleInstance` open twice, where only the process that showed the toast reacts
 - [ ] (VM) Start at login: the Run value and `Launch.AtLogin` after a logon; jump list tasks with icons reach `UseLaunch`; the Recent category and `ClearRecentDocuments`
 - [ ] An arm64 MSIX on arm64 Windows
 - [ ] Printing (ADR-327): copies and page ranges, and no printer installed
