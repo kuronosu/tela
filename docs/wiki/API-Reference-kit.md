@@ -12,7 +12,7 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Constants](#constants)
-- [Functions](#functions): [`App`](#func-app) · [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseForm`](#func-useform) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
+- [Functions](#functions): [`App`](#func-app) · [`DefaultStyle`](#func-defaultstyle) · [`Initials`](#func-initials) · [`LoadingTrigger`](#func-loadingtrigger) · [`Theme`](#func-theme) · [`ToastAction`](#func-toastaction) · [`ToastDescription`](#func-toastdescription) · [`ToastDuration`](#func-toastduration) · [`ToastOnAutoClose`](#func-toastonautoclose) · [`ToastOnDismiss`](#func-toastondismiss) · [`ToastReplace`](#func-toastreplace) · [`UseForm`](#func-useform) · [`UseMarkdown`](#func-usemarkdown) · [`UseStyle`](#func-usestyle) · [`UseToast`](#func-usetoast)
 - [Types](#types)
   - [`type Alert`](#type-alert): [`Build`](#func-alert-build)
   - [`type AlertDialog`](#type-alertdialog): [`Build`](#func-alertdialog-build) · [`WithTriggerProps`](#func-alertdialog-withtriggerprops)
@@ -60,6 +60,8 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type LabelStyle`](#type-labelstyle)
   - [`type LegendVariant`](#type-legendvariant)
   - [`type Markdown`](#type-markdown): [`Build`](#func-markdown-build)
+  - [`type MarkdownDoc`](#type-markdowndoc): [`UseMarkdown`](#func-usemarkdown) · [`Headings`](#func-markdowndoc-headings) · [`ScrollTo`](#func-markdowndoc-scrollto)
+  - [`type MarkdownHeading`](#type-markdownheading)
   - [`type MarkdownStyle`](#type-markdownstyle)
   - [`type MenuItem`](#type-menuitem)
   - [`type MenuKind`](#type-menukind)
@@ -3180,6 +3182,9 @@ const (
 type Markdown struct {
     // Source is the document, in Markdown.
     Source string
+    // Doc is the document that [UseMarkdown] returned, in place of Source, for
+    // an app that lists its headings or goes to one.
+    Doc *MarkdownDoc
     // OnLink is called with the destination of a link when it is pressed
     // (the URL as an HTML renderer would write it: percent-encoded). Nil
     // opens it with [tela.OpenURL]; a destination that has no scheme (a
@@ -3257,6 +3262,70 @@ func (m Markdown) Build() tela.Node
 
 Build returns the document's element.
 
+### type MarkdownDoc
+
+```go
+type MarkdownDoc struct {
+    // contains filtered or unexported fields
+}
+```
+
+MarkdownDoc is a document that [`UseMarkdown`](#func-usemarkdown) parsed, for the Doc of one [`Markdown`](#type-markdown).
+
+#### func UseMarkdown
+
+```go
+func UseMarkdown(source string) *MarkdownDoc
+```
+
+UseMarkdown parses a document, again only when source changes, for an app that does more than show it, such as a table of contents:
+
+```go
+doc := kit.UseMarkdown(guide)
+return Div(Class("flex"),
+    Nav(Map(doc.Headings(), func(h kit.MarkdownHeading) tela.Node {
+        return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+    })),
+    kit.Markdown{Doc: doc},
+)
+```
+
+#### func (*MarkdownDoc) Headings
+
+```go
+func (d *MarkdownDoc) Headings() []MarkdownHeading
+```
+
+Headings returns the headings in the order of the document.
+
+#### func (*MarkdownDoc) ScrollTo
+
+```go
+func (d *MarkdownDoc) ScrollTo(anchor string) bool
+```
+
+ScrollTo scrolls the heading with this anchor to the top and gives it the focus, as a link of the document does; the anchor may have its "#". It returns false when there is no such heading, or no [`Markdown`](#type-markdown) shows the document yet.
+
+An effect may call it, such as for a link that opens the app at a heading:
+
+```go
+tela.UseEffectDo(func() { doc.ScrollTo(loc.Hash) }, loc.Hash)
+```
+
+### type MarkdownHeading
+
+```go
+type MarkdownHeading struct {
+    Level int // 1 to 6
+    Text  string
+    // Anchor is what a link of the document to the heading has after its "#"
+    // (see [Markdown]).
+    Anchor string
+}
+```
+
+MarkdownHeading is a heading of a [`MarkdownDoc`](#type-markdowndoc).
+
 ### type MarkdownStyle
 
 ```go
@@ -3312,6 +3381,9 @@ type MarkdownStyle struct {
     Table, Grid, Head, Cell, LastRow string
     // HTML is a raw HTML block, shown as the text it is.
     HTML string
+    // FootnoteRef is the number in the text that links to a footnote, after
+    // Link. Footnotes is the box of the notes at the end.
+    FootnoteRef, Footnotes string
 }
 ```
 

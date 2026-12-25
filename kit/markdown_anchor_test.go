@@ -144,3 +144,64 @@ func TestMarkdownHeadingAnchors(t *testing.T) {
 		t.Errorf("OnLink got %q, want %q", got, want)
 	}
 }
+
+// TestUseMarkdown: the headings of a document, and going to one from an effect
+// and from a handler.
+func TestUseMarkdown(t *testing.T) {
+	t.Parallel()
+	src := "# The `guide`\n\n" + mdFiller + "> ## Setup\n\n" + mdFiller + "Setup[^n]\n---\n\n[^n]: Note.\n\n###### ![Logo](https://x.org/x.png)\n"
+	var doc *kit.MarkdownDoc
+	early, late := true, false
+	a := telatest.MountFunc(t, func() tela.Node {
+		source, set := tela.UseState(src)
+		doc = kit.UseMarkdown(source)
+		tela.UseMemo(func() bool { early = doc.ScrollTo("setup"); return true })
+		tela.UseEffectDo(func() { late = doc.ScrollTo("#setup") }, 0)
+		return h.Div(h.Class("h-full overflow-y-auto"), kit.Markdown{Doc: doc},
+			kit.Button{Text: "Change", OnClick: func() { set.Set("# Other") }})
+	}, telatest.Size(400, 200), telatest.Theme(kit.Theme()))
+	want := []kit.MarkdownHeading{{Level: 1, Text: "The guide", Anchor: "the-guide"}, {Level: 2, Text: "Setup", Anchor: "setup"},
+		{Level: 2, Text: "Setup", Anchor: "setup-1"}, {Level: 6, Text: "Logo"}}
+	if got := doc.Headings(); !slices.Equal(got, want) {
+		t.Errorf("the headings are %+v, want %+v", got, want)
+	}
+	if early || !late {
+		t.Errorf("ScrollTo returned %v in the first build and %v in the effect", early, late)
+	}
+	top := func(name string, nth int) {
+		t.Helper()
+		l := telatest.ByRole("heading", name).Nth(nth)
+		a.ExpectFocused(l)
+		if y := a.Bounds(l).Y; y < -1 || y > 1 {
+			t.Errorf("heading %q is at %v, want at the top", name, y)
+		}
+	}
+	top("Setup", 0)
+	if !doc.ScrollTo("the-guide") {
+		t.Error("no heading the-guide")
+	}
+	a.Advance(0)
+	top("The guide", 0)
+	for _, none := range []string{"", "#", "nothing", "Setup"} {
+		if doc.ScrollTo(none) {
+			t.Errorf("ScrollTo(%q) found a heading", none)
+		}
+	}
+	old := doc
+	a.Click(telatest.ByRole("button", "Change"))
+	if doc == old || len(doc.Headings()) != 1 || old.ScrollTo("the-guide") {
+		t.Errorf("the document did not follow its source: %+v", doc.Headings())
+	}
+}
+
+// A document looks the same as a Source and as a Doc, whose headings have a ref.
+func TestMarkdownDocLooksTheSame(t *testing.T) {
+	t.Parallel()
+	shot := func(root func() tela.Node) []byte {
+		return telatest.MountFunc(t, root, telatest.Size(480, 900), telatest.Theme(kit.Theme())).Screenshot().Pix
+	}
+	if !slices.Equal(shot(func() tela.Node { return kit.Markdown{Source: mdDocument} }),
+		shot(func() tela.Node { return kit.Markdown{Doc: kit.UseMarkdown(mdDocument)} })) {
+		t.Error("the Doc is drawn otherwise")
+	}
+}

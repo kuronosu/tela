@@ -87,6 +87,9 @@ type MarkdownStyle struct {
 	Table, Grid, Head, Cell, LastRow string
 	// HTML is a raw HTML block, shown as the text it is.
 	HTML string
+	// FootnoteRef is the number in the text that links to a footnote, after
+	// Link. Footnotes is the box of the notes at the end.
+	FootnoteRef, Footnotes string
 }
 
 func init() {
@@ -131,6 +134,9 @@ func init() {
 		Cell:    "border-b border-border px-3 py-2",
 		LastRow: "border-b-0",
 		HTML:    "mb-4 font-mono text-[0.8125rem] whitespace-pre-wrap last:mb-0",
+
+		FootnoteRef: "inline-block align-text-top text-[0.75em] leading-none no-underline hover:underline",
+		Footnotes:   "text-xs leading-5 text-muted-foreground",
 	}
 }
 
@@ -192,6 +198,9 @@ func init() {
 type Markdown struct {
 	// Source is the document, in Markdown.
 	Source string
+	// Doc is the document that [UseMarkdown] returned, in place of Source, for
+	// an app that lists its headings or goes to one.
+	Doc *MarkdownDoc
 	// OnLink is called with the destination of a link when it is pressed
 	// (the URL as an HTML renderer would write it: percent-encoded). Nil
 	// opens it with [tela.OpenURL]; a destination that has no scheme (a
@@ -211,31 +220,72 @@ type Markdown struct {
 	Props tela.Child
 }
 
-// mdDoc is a parsed document: the source bytes the nodes point into and the
-// root of the tree, which is only read once built.
-type mdDoc struct {
-	src  []byte
-	root ast.Node
+// MarkdownDoc is a document that [UseMarkdown] parsed, for the Doc of one
+// [Markdown].
+type MarkdownDoc struct {
+	src      []byte   // what the nodes point into
+	root     ast.Node // only read once built
+	headings []MarkdownHeading
 	// tasks numbers the task-list items in the order of the source: that of
 	// the tree is another, since the footnotes are moved to its end.
 	tasks map[ast.Node]int
-	// anchors are the headings that a link of the document goes to, with
-	// their anchors.
+	// anchors are the headings that a link of the document goes to, or all in
+	// that of UseMarkdown, with their anchors.
 	anchors map[ast.Node]string
 	// refs are the elements that links within the document go to, by
 	// mdHeadingKey, mdNoteKey and mdRefKey.
 	refs map[string]tela.ElementRef
 }
 
-func parseMarkdown(source string) *mdDoc {
+// MarkdownHeading is a heading of a [MarkdownDoc].
+type MarkdownHeading struct {
+	Level int // 1 to 6
+	Text  string
+	// Anchor is what a link of the document to the heading has after its "#"
+	// (see [Markdown]).
+	Anchor string
+}
+
+// UseMarkdown parses a document, again only when source changes, for an app that
+// does more than show it, such as a table of contents:
+//
+//	doc := kit.UseMarkdown(guide)
+//	return Div(Class("flex"),
+//		Nav(Map(doc.Headings(), func(h kit.MarkdownHeading) tela.Node {
+//			return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+//		})),
+//		kit.Markdown{Doc: doc},
+//	)
+func UseMarkdown(source string) *MarkdownDoc {
+	return tela.UseMemo(func() *MarkdownDoc { return parseMarkdown(source, true) }, source)
+}
+
+// Headings returns the headings in the order of the document.
+func (d *MarkdownDoc) Headings() []MarkdownHeading { return slices.Clone(d.headings) }
+
+// ScrollTo scrolls the heading with this anchor to the top and gives it the
+// focus, as a link of the document does; the anchor may have its "#". It returns
+// false when there is no such heading, or no [Markdown] shows the document yet.
+//
+// An effect may call it, such as for a link that opens the app at a heading:
+//
+//	tela.UseEffectDo(func() { doc.ScrollTo(loc.Hash) }, loc.Hash)
+func (d *MarkdownDoc) ScrollTo(anchor string) bool {
+	a, ok := mdFragment("#" + strings.TrimPrefix(anchor, "#"))
+	return ok && d.goTo(mdHeadingKey(a))
+}
+
+// parseMarkdown parses a document. all is whether every heading is a target, and
+// not only those of the links in it.
+func parseMarkdown(source string, all bool) *MarkdownDoc {
 	src := []byte(source)
-	d := &mdDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src))}
-	d.index()
+	d := &MarkdownDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src))}
+	d.index(all)
 	return d
 }
 
 // index numbers the tasks and finds what the links of the document go to.
-func (d *mdDoc) index() {
+func (d *MarkdownDoc) index(all bool) {
 	type task struct {
 		item ast.Node
 		at   int
@@ -277,21 +327,25 @@ func (d *mdDoc) index() {
 		}
 		d.tasks[t.item] = i
 	}
-	if targets == nil {
+	if targets == nil && !all {
 		return
 	}
 	r := &mdRender{src: d.src}
 	r.out = bufio.NewWriter(&r.buf)
 	seen := map[string]int{} // how many times each slug was repeated
 	for _, h := range headings {
-		first := mdSlug(r.headingText(h))
+		name := r.headingText(h)
+		first := mdSlug(name)
 		slug := first
 		for _, used := seen[slug]; used; _, used = seen[slug] {
 			seen[first]++
 			slug = first + "-" + strconv.Itoa(seen[first])
 		}
 		seen[slug] = 0
-		if targets[slug] {
+		if all {
+			d.headings = append(d.headings, MarkdownHeading{h.Level, cmp.Or(name, strings.TrimSpace(r.plain(h))), slug})
+		}
+		if all && slug != "" || targets[slug] {
 			if d.anchors == nil {
 				d.anchors = map[ast.Node]string{}
 			}
@@ -301,11 +355,12 @@ func (d *mdDoc) index() {
 	}
 }
 
-// goTo moves the focus to the element of key and scrolls it to the top.
-func (d *mdDoc) goTo(key string) {
+// goTo moves the focus to the element of key and scrolls it to the top, and
+// reports whether there is one.
+func (d *MarkdownDoc) goTo(key string) bool {
 	ref := d.refs[key]
 	ref.Focus()
-	core.ScrollIntoViewStart(ref)
+	return core.ScrollIntoViewStart(ref)
 }
 
 func mdHeadingKey(slug string) string { return "h:" + slug }
@@ -347,10 +402,24 @@ func mdSlug(s string) string {
 func (m Markdown) Build() tela.Node {
 	s := &UseStyle().Markdown
 	f := i18n.UseFormatter() // the labels follow the locale (ADR-251)
-	doc := tela.UseMemo(func() *mdDoc { return parseMarkdown(m.Source) }, m.Source)
+	doc := tela.UseMemo(func() *MarkdownDoc {
+		if m.Doc != nil {
+			return nil
+		}
+		return parseMarkdown(m.Source, false)
+	}, m.Source, m.Doc != nil)
+	if m.Doc != nil {
+		if m.Source != "" {
+			panic("kit: Markdown has a Doc and a Source: give it one of them")
+		}
+		doc = m.Doc
+	}
 	r := &mdRender{src: doc.src, s: s, m: &m, doc: doc, f: f}
 	r.out = bufio.NewWriter(&r.buf)
-	kids := r.blocks(doc.root, mdCtx{})
+	var kids []tela.Child
+	if doc.root != nil {
+		kids = r.blocks(doc.root, mdCtx{})
+	}
 	return h.Div(cls(s.Root, m.Class), m.Props, h.Fragment(kids...))
 }
 
@@ -367,7 +436,7 @@ type mdRender struct {
 	src []byte
 	s   *MarkdownStyle
 	m   *Markdown
-	doc *mdDoc
+	doc *MarkdownDoc
 	// f says the built-in labels.
 	f i18n.Formatter
 	// deep is how many inlines there are around the one that is rendered.
@@ -557,8 +626,9 @@ func (r *mdRender) taskCheckbox(item ast.Node, checked bool) tela.Child {
 }
 
 // mdTargetClass is the look of what a link within the document goes to: a
-// ring when the keyboard has the focus on it.
-const mdTargetClass = "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+// ring when the keyboard has the focus on it, and nothing else, since the line
+// under a heading would show the round corners.
+const mdTargetClass = "outline-none focus-visible:rounded-sm focus-visible:ring-[3px] focus-visible:ring-ring/50"
 
 // footnotes renders the notes at the end of the document, numbered.
 func (r *mdRender) footnotes(list *east.FootnoteList) tela.Child {
@@ -585,13 +655,10 @@ func (r *mdRender) footnotes(list *east.FootnoteList) tela.Child {
 			h.Span(cls(s.Marker, s.Number, mdNumberWidth(list.Count)), h.AriaHidden(true), h.Text(strconv.Itoa(note.Index)+".")),
 			h.Div(cls(s.ItemBody), h.Fragment(body...))))
 	}
-	return h.Div(h.Role("region"), h.AriaLabel(r.f.Label("tela.markdown.footnotes")), h.Class("text-xs leading-5 text-muted-foreground"),
+	return h.Div(h.Role("region"), h.AriaLabel(r.f.Label("tela.markdown.footnotes")), cls(s.Footnotes),
 		h.Div(h.Role("separator"), cls(s.Rule)),
 		h.Div(h.Role("list"), cls(s.List), h.Fragment(items...)))
 }
-
-// footnoteClass makes a link a small raised number.
-const footnoteClass = "inline-block align-text-top text-[0.75em] leading-none no-underline hover:underline"
 
 // footnoteLink is the number in the text that goes to the note.
 func (r *mdRender) footnoteLink(l *east.FootnoteLink) tela.Child {
@@ -600,7 +667,7 @@ func (r *mdRender) footnoteLink(l *east.FootnoteLink) tela.Child {
 	return mdLink{Href: "#fn-" + num, Ref: doc.refs[mdRefKey(l.Index, l.RefIndex)],
 		Label: r.f.Label("tela.markdown.footnote", "n", l.Index),
 		Go:    func() { doc.goTo(note) },
-		Class: joinClass(r.s.Link, footnoteClass), Kids: []tela.Child{h.Text(num)}}
+		Class: joinClass(r.s.Link, r.s.FootnoteRef), Kids: []tela.Child{h.Text(num)}}
 }
 
 // footnoteBack is the arrow in a note that goes back to one reference.

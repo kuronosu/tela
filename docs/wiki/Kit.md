@@ -516,8 +516,24 @@ Footnotes (`text[^1]` and `[^1]: the note`) are raised numbers that link to a
 anchor that GitHub gives it, so a table of contents such as
 `[Install](#install-on-linux)` works: the link moves the focus to the heading and
 scrolls it to the top, without calling `OnLink`. A `#...` that names no heading
-of the document is a link like any other. Another component cannot scroll the
-document to a heading.
+of the document is a link like any other.
+
+`UseMarkdown` parses a document for more than showing it: `Headings` has the level,
+the text and the anchor of each heading, and `ScrollTo` goes to one as a link does.
+
+```go
+doc := kit.UseMarkdown(guide)
+return Div(Class("flex"),
+	Nav(Map(doc.Headings(), func(h kit.MarkdownHeading) tela.Node {
+		return kit.Button{Variant: kit.Link, OnClick: func() { doc.ScrollTo(h.Anchor) }, Text: h.Text}
+	})),
+	kit.Markdown{Doc: doc},
+)
+```
+
+To open the app at the heading of a link, call it from an effect:
+`tela.UseEffectDo(func() { doc.ScrollTo(loc.Hash) }, loc.Hash)`. It returns false for an
+anchor that the document does not have.
 
 ### Buttons and choices
 

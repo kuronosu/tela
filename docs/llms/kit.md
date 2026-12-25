@@ -24,7 +24,7 @@ The rules of every component (a struct whose fields are its props, `Class` and `
 - `kit.AvatarGroup{Avatars, Max, Total, Size, AriaLabel}`: overlapping avatars and a "+N".
 - `kit.Separator{Orientation, Semantic, Caption}`: a 1 px line (`Semantic`: in the accessibility tree); `Caption: "or"` centers a label on it.
 - `kit.Skeleton{Class}`: a pulsing placeholder (`Class: "h-4 w-40 rounded-md"`).
-- `kit.Markdown{Source, OnLink, OnToggleTask}`: CommonMark + GFM; links call `OnLink` or `tela.OpenURL`; images from `tela.Assets` only.
+- `kit.Markdown{Source, OnLink, OnToggleTask}`: CommonMark, GFM; images of `tela.Assets`. `doc := kit.UseMarkdown(src)`: `{Doc: doc}`, `doc.Headings()`, `doc.ScrollTo(anchor)`.
 - `kit.Video{Player, Title, HideDelay, HideFullscreen, Action, Labels, Icons, PictureClass, BarClass}`: controls over a `*video.Player` (`video.UsePlayer`; `Player` is the interface `kit.VideoPlayer`, so kit does not link the decoders): picture, big play button, seek bar and time that follow the player without building, volume and mute, fullscreen (the window's), buffering and error with "Try again"; the bar hides while it plays (`HideDelay`, negative = never); web-player keys (Space/K, arrows, J/L, M, F, Home/End); `Action` is a slot at the bar's end.
 - `kit.Label{For, Disabled, Text}`: a styled label for a control with an `ID`.
 - `kit.Input{Value, DefaultValue, OnValueChange, Type, Placeholder, Name, ID, AriaLabel, Disabled, ReadOnly, Invalid, AutoFocus, MaxLength, Icon, IconEnd}`: with an icon `Class` is the wrapper's, `InputClass` the input's.

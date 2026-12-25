@@ -1946,11 +1946,13 @@ func (r ElementRef) ScrollIntoView() {
 // ScrollIntoViewStart is [ElementRef.ScrollIntoView] with block "start": each
 // scroll container around the element moves so that its top edge is at the
 // container's, as far as the container scrolls, as a browser shows the target
-// of a fragment link.
-func ScrollIntoViewStart(r ElementRef) {
-	if el := r.element(); el != nil {
+// of a fragment link. It reports whether the element is mounted.
+func ScrollIntoViewStart(r ElementRef) bool {
+	el := r.element()
+	if el != nil {
 		el.tree.intoView(el, true)
 	}
+	return el != nil
 }
 
 // intoView scrolls el into view now when the extents are current, else
