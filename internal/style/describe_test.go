@@ -165,6 +165,7 @@ func TestDescribeVariants(t *testing.T) {
 		"aria-expanded":   "aria-expanded is true",
 		"min-[600px]":     "at least 600px",
 		"motion-reduce":   "reduced motion",
+		"pointer-coarse":  "a finger",
 		"peer-focus":      "preceding peer",
 		"aria-[sort=asc]": "aria-sort=asc",
 	} {

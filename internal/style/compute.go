@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/text"
 )
 
@@ -25,6 +26,9 @@ type Context struct {
 	// HighContrast selects contrast-more: (the system's high contrast,
 	// CSS prefers-contrast: more; ADR-209).
 	HighContrast bool
+	// Pointers is what the user points with: pointer-coarse:, pointer-fine:,
+	// any-pointer-coarse: and any-pointer-fine: (ADR-414).
+	Pointers platform.PointerDevices
 	// Print selects the print: variants: the tree is laid out on pages
 	// (ADR-328).
 	Print bool
@@ -271,6 +275,7 @@ func Compute(cx *Context, in Input) *ComputedStyle {
 		Dark:          dark,
 		ReducedMotion: cx.ReducedMotion,
 		HighContrast:  cx.HighContrast,
+		Pointers:      cx.Pointers,
 		Print:         cx.Print,
 		Starting:      in.Starting,
 		RTL:           s.Text.Direction == text.DirectionRTL,

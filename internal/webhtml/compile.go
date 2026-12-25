@@ -254,7 +254,10 @@ func live(k ruleKey, classes []*style.Classes) []style.Rule {
 func holds(r, env style.Condition) bool {
 	return r.State&^env.State == 0 && r.Group&^env.Group == 0 && r.Peer&^env.Peer == 0 &&
 		(!r.Dark || env.Dark) && (!r.MotionReduce || env.MotionReduce) && (!r.MotionSafe || env.MotionSafe) &&
-		(!r.ContrastMore || env.ContrastMore) && (!r.Print || env.Print) && (!r.Starting || env.Starting) &&
+		(!r.ContrastMore || env.ContrastMore) &&
+		(!r.PointerCoarse || env.PointerCoarse) && (!r.PointerFine || env.PointerFine) &&
+		(!r.AnyPointerCoarse || env.AnyPointerCoarse) && (!r.AnyPointerFine || env.AnyPointerFine) &&
+		(!r.Print || env.Print) && (!r.Starting || env.Starting) &&
 		r.MinWidth <= env.MinWidth && (!r.HasMaxWidth || env.HasMaxWidth && env.MaxWidth <= r.MaxWidth)
 }
 
@@ -268,13 +271,17 @@ func both(a, b style.Condition) (style.Condition, bool) {
 	a.MotionReduce = a.MotionReduce || b.MotionReduce
 	a.MotionSafe = a.MotionSafe || b.MotionSafe
 	a.ContrastMore = a.ContrastMore || b.ContrastMore
+	a.PointerCoarse = a.PointerCoarse || b.PointerCoarse
+	a.PointerFine = a.PointerFine || b.PointerFine
+	a.AnyPointerCoarse = a.AnyPointerCoarse || b.AnyPointerCoarse
+	a.AnyPointerFine = a.AnyPointerFine || b.AnyPointerFine
 	a.Print = a.Print || b.Print
 	a.Starting = a.Starting || b.Starting
 	a.MinWidth = max(a.MinWidth, b.MinWidth)
 	if b.HasMaxWidth && (!a.HasMaxWidth || b.MaxWidth < a.MaxWidth) {
 		a.HasMaxWidth, a.MaxWidth = true, b.MaxWidth
 	}
-	return a, !(a.MotionReduce && a.MotionSafe) && !(a.HasMaxWidth && a.MinWidth >= a.MaxWidth)
+	return a, !(a.MotionReduce && a.MotionSafe) && !(a.PointerCoarse && a.PointerFine) && !(a.HasMaxWidth && a.MinWidth >= a.MaxWidth)
 }
 
 // block is what a condition changes.
@@ -633,6 +640,18 @@ func conditionCSS(cd style.Condition) (media, sel, close string) {
 	}
 	if cd.ContrastMore {
 		q = append(q, "(prefers-contrast:more)")
+	}
+	if cd.PointerCoarse {
+		q = append(q, "(pointer:coarse)")
+	}
+	if cd.PointerFine {
+		q = append(q, "(pointer:fine)")
+	}
+	if cd.AnyPointerCoarse {
+		q = append(q, "(any-pointer:coarse)")
+	}
+	if cd.AnyPointerFine {
+		q = append(q, "(any-pointer:fine)")
 	}
 	if (cd.State|cd.Group|cd.Peer)&style.StateHover != 0 {
 		q = append(q, "(hover:hover)") // as Tailwind: a tap leaves no hover behind

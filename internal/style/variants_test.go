@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
+	"github.com/kuronosu/tela/internal/platform"
 )
 
 func TestConditionMatches(t *testing.T) {
@@ -34,6 +35,15 @@ func TestConditionMatches(t *testing.T) {
 		{"contrast-more", Condition{ContrastMore: true}, VariantContext{HighContrast: true}, true},
 		{"contrast-more off", Condition{ContrastMore: true}, VariantContext{}, false},
 		{"contrast-more dark", Condition{ContrastMore: true, Dark: true}, VariantContext{HighContrast: true}, false},
+		{"pointer-coarse with a mouse", Condition{PointerCoarse: true}, VariantContext{}, false},
+		{"pointer-coarse with a mouse and a touch screen", Condition{PointerCoarse: true}, VariantContext{Pointers: platform.PointersFineAndCoarse}, false},
+		{"pointer-coarse with a finger", Condition{PointerCoarse: true}, VariantContext{Pointers: platform.PointersCoarse}, true},
+		{"pointer-fine with a mouse", Condition{PointerFine: true}, VariantContext{}, true},
+		{"pointer-fine with a finger", Condition{PointerFine: true}, VariantContext{Pointers: platform.PointersCoarseAndFine}, false},
+		{"any-pointer-coarse with a mouse", Condition{AnyPointerCoarse: true}, VariantContext{}, false},
+		{"any-pointer-coarse with both", Condition{AnyPointerCoarse: true}, VariantContext{Pointers: platform.PointersFineAndCoarse}, true},
+		{"any-pointer-fine with both", Condition{AnyPointerFine: true}, VariantContext{Pointers: platform.PointersCoarseAndFine}, true},
+		{"any-pointer-fine with a finger", Condition{AnyPointerFine: true}, VariantContext{Pointers: platform.PointersCoarse}, false},
 		{"starting off", Condition{Starting: true}, VariantContext{}, false},
 		{"starting on", Condition{Starting: true}, VariantContext{Starting: true}, true},
 		{"plain in the starting style", Condition{}, VariantContext{Starting: true}, true},
@@ -82,6 +92,10 @@ func TestVariantParsing(t *testing.T) {
 		{"motion-reduce", Condition{MotionReduce: true}},
 		{"motion-safe", Condition{MotionSafe: true}},
 		{"contrast-more", Condition{ContrastMore: true}},
+		{"pointer-coarse", Condition{PointerCoarse: true}},
+		{"pointer-fine", Condition{PointerFine: true}},
+		{"any-pointer-coarse", Condition{AnyPointerCoarse: true}},
+		{"any-pointer-fine", Condition{AnyPointerFine: true}},
 		{"print", Condition{Print: true}},
 		{"starting", Condition{Starting: true}},
 		{"rtl", Condition{RTL: true}},
@@ -116,7 +130,7 @@ func TestVariantErrors(t *testing.T) {
 	if _, err := parseVariant(th, "hoverr"); err == nil || err.Error() != `unknown variant "hoverr"; did you mean "hover"?` {
 		t.Errorf("message = %v", err)
 	}
-	for _, v := range []string{"before", "after", "marker", "contrast-less", "forced-colors", "group-hover/item", "data-open", "has-checked", "@lg", "aria-[checked=false]", "aria-[checked]", "aria-[sort=non]", "aria-[current=foo]", "aria-[current=false]", "aria-[current]"} {
+	for _, v := range []string{"before", "after", "marker", "contrast-less", "pointer-none", "any-pointer-none", "forced-colors", "group-hover/item", "data-open", "has-checked", "@lg", "aria-[checked=false]", "aria-[checked]", "aria-[sort=non]", "aria-[current=foo]", "aria-[current=false]", "aria-[current]"} {
 		_, err := parseVariant(th, v)
 		var u *UnsupportedClassError
 		if !errors.As(err, &u) {
@@ -152,6 +166,35 @@ func TestContrastMore(t *testing.T) {
 	var u *UnknownClassError
 	if _, err := parseVariant(DefaultTheme(), "contrast-mor"); !errors.As(err, &u) || u.Suggestion != "contrast-more" {
 		t.Errorf("contrast-mor: error %v, want a suggestion of contrast-more", err)
+	}
+}
+
+// The pointer variants with the others and in the order of the classes, and the
+// words of what is none (ADR-414).
+func TestPointerVariants(t *testing.T) {
+	c := mustCompile(t, "h-9 pointer-coarse:h-11 md:pointer-coarse:h-12 any-pointer-coarse:w-4 any-pointer-fine:pointer-fine:w-6")
+	in := Input{Kind: KindDiv, Classes: []*Classes{c}}
+	for _, tt := range []struct {
+		cx   Context
+		h, w float32
+	}{
+		{Context{}, 36, 24},
+		{Context{Pointers: platform.PointersFineAndCoarse}, 36, 24},
+		{Context{Pointers: platform.PointersCoarseAndFine}, 44, 16},
+		{Context{Pointers: platform.PointersCoarse}, 44, 16},
+		{Context{Pointers: platform.PointersCoarse, Viewport: gfx.Size{W: 800}}, 48, 16},
+	} {
+		if s := Compute(&tt.cx, in); s.Height.Px != tt.h || s.Width.Px != tt.w {
+			t.Errorf("%+v: %v by %v, want %v by %v", tt.cx, s.Width, s.Height, tt.w, tt.h)
+		}
+	}
+	_, err := DefaultParser().parseToken("pointer-none:h-9")
+	if err == nil || !strings.Contains(err.Error(), "pointer-coarse:") {
+		t.Errorf("pointer-none: error %v, want one that names pointer-coarse:", err)
+	}
+	var u *UnknownClassError
+	if _, err := parseVariant(DefaultTheme(), "pointer-corse"); !errors.As(err, &u) || u.Suggestion != "pointer-coarse" {
+		t.Errorf("pointer-corse: error %v, want a suggestion of pointer-coarse", err)
 	}
 }
 
