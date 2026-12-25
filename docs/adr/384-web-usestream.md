@@ -5,7 +5,7 @@
 
 ## Decision
 
-- `web.UseStream(f, req, on)` listens while the component is mounted, and returns `Last`, `Err` and `IsConnected`. `on`, or nil, gets each event in order on the UI thread: the latest build's, never after the unmount.
+- `web.UseStream(f, req, on...)` listens while the component is mounted, and returns `Last`, `Err` and `IsConnected`. `on`, if given, gets each event in order on the UI thread: the latest build's, never after the unmount.
 - A lost connection (`Unavailable`) is called again as `web.Reconnect` does: `IsConnected` is false, `Err` says it until the server lets the call in, and `Last` stays. Any other error ends the stream and stays in `Err`.
 - A handler that returns nil ends it with a nil `Err`: an end is not a failure. It is not called again.
 - Another request, compared as JSON as in `UseQuery`, starts from the zero value, and nothing of the old call is seen.

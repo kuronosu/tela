@@ -136,7 +136,7 @@ func TestUseStreamReconnects(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := make(calls, 9)
 		app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
-			return Text(showStream(web.UseStream(watch, "a", nil)))
+			return Text(showStream(web.UseStream(watch, "a")))
 		}), c.fake(t)))
 		w := <-c
 		w.events(7)
@@ -179,7 +179,7 @@ func TestUseStreamEnds(t *testing.T) {
 			c := make(calls, 9)
 			app := telatest.Mount(t, web.WithFakes(tela.C(func() tela.Node {
 				_, again := tela.UseState(0)
-				s := web.UseStream(watch, "a", nil)
+				s := web.UseStream(watch, "a")
 				return Div(Text(showStream(s)), Button(OnClick(func() { again.Update(func(n int) int { return n + 1 }) }), Text("Build")))
 			}), c.fake(t)))
 			w := <-c
@@ -272,7 +272,7 @@ func TestUseStreamFunction(t *testing.T) {
 func TestUseStreamTwice(t *testing.T) {
 	t.Parallel()
 	c := make(calls, 9)
-	one := func() tela.Node { return Div(Text(showStream(web.UseStream(watch, "a", nil)))) }
+	one := func() tela.Node { return Div(Text(showStream(web.UseStream(watch, "a")))) }
 	app := telatest.Mount(t, web.WithFakes(Div(tela.C(one), tela.C(one)), c.fake(t)))
 	first, second := <-c, <-c
 	first.events(1)
@@ -310,7 +310,7 @@ func init() {
 func TestUseStreamIsConnected(t *testing.T) {
 	bothWays(t, func(t *testing.T) {
 		for do, want := range map[string]string{"": "<0 connected>", "refuse": "<0 error:sign in to continue>", "cookie": "<0 error:too late>"} {
-			app := telatest.MountFunc(t, func() tela.Node { return Text(showStream(web.UseStream(quiet, do, nil))) })
+			app := telatest.MountFunc(t, func() tela.Node { return Text(showStream(web.UseStream(quiet, do))) })
 			app.ExpectText(want)
 			app.Close()
 		}
@@ -322,7 +322,7 @@ func TestUseStreamIsConnected(t *testing.T) {
 func TestUseStreamInAPage(t *testing.T) {
 	before := quietCalls.Load()
 	app := tela.App{Title: "Page", Root: tela.C(func() tela.Node {
-		return Text(showStream(web.UseStream(quiet, "", nil)))
+		return Text(showStream(web.UseStream(quiet, "")))
 	})}
 	page := telatest.OpenPage(t, web.Handler(web.Pages(app)), "/")
 	page.ExpectText("<0>")
@@ -379,7 +379,7 @@ func TestUseStreamOverHTTP(t *testing.T) {
 		}
 		var last error
 		app := telatest.MountFunc(t, func() tela.Node {
-			s := web.UseStream(quiet, "", nil)
+			s := web.UseStream(quiet, "")
 			last = s.Err
 			return Textf("connected %v, failed %v", s.IsConnected, s.Err != nil)
 		})

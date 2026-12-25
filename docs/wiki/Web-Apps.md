@@ -167,7 +167,7 @@ before, so they are as many a second as the network has round trips:
 var Prices = web.Stream[Symbol, Price]("prices.watch") // both sides
 
 func Ticker(symbol Symbol) tela.Node {
-	price := web.UseStream(Prices, symbol, nil)
+	price := web.UseStream(Prices, symbol)
 	return Div(
 		Textf("%.2f", price.Last.Amount),
 		If(price.Err != nil, P(Textf("%v", price.Err))),

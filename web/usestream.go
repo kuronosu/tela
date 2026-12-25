@@ -28,16 +28,16 @@ type StreamResult[Event any] struct {
 // UseStream listens to a function while the component is mounted, and shows its
 // last event:
 //
-//	price := web.UseStream(Prices, symbol, nil)
+//	price := web.UseStream(Prices, symbol)
 //	return Div(
 //	    Textf("%.2f", price.Last.Amount),
 //	    If(!price.IsConnected, Text("Connecting…")),
 //	    If(price.Err != nil, P(Textf("%v", price.Err))),
 //	)
 //
-// Several events may come between two frames, and Last has the last one. on,
-// unless nil, gets each of them, in order, on the UI thread, where it sets state
-// or tells a query that its answer is old:
+// Several events may come between two frames, and Last has the last one. on, if
+// given, gets each of them, in order, on the UI thread, where it sets state or
+// tells a query that its answer is old:
 //
 //	web.UseStream(NoteChanges, web.None{}, func(int64) { ListNotes.Invalidate() })
 //
@@ -56,7 +56,7 @@ type StreamResult[Event any] struct {
 //
 // In a page that the server makes ([Pages]) it does not listen, and the program
 // of the page does.
-func UseStream[Req, Event any](f StreamFunc[Req, Event], req Req, on func(Event)) StreamResult[Event] {
+func UseStream[Req, Event any](f StreamFunc[Req, Event], req Req, on ...func(Event)) StreamResult[Event] {
 	d := f.stream()
 	owner := core.CurrentOwner()
 	body, err := d.encodeRequest(&req) // perf: once per build, as in UseQuery
@@ -96,8 +96,8 @@ func UseStream[Req, Event any](f StreamFunc[Req, Event], req Req, on func(Event)
 			}
 			change(func() {
 				now.Last = ev
-				if l.on != nil {
-					l.on(ev)
+				for _, on := range l.on {
+					on(ev)
 				}
 			})
 			return nil
@@ -116,7 +116,7 @@ func UseStream[Req, Event any](f StreamFunc[Req, Event], req Req, on func(Event)
 // listener is what a UseStream call keeps; UI thread.
 type listener[Event any] struct {
 	now *listening[Event] // nil once the component is gone
-	on  func(Event)       // the latest build's
+	on  []func(Event)     // the latest build's
 }
 
 // listening is one request of a listener and what came of it. A new request has
