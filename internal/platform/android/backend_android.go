@@ -34,6 +34,8 @@ type Backend struct {
 	backUsed bool
 	pressed  platform.PointerEvent // the last press of a finger
 
+	access accessBridge // access_android.go
+
 	// The surface of the Activity, which may come before the window.
 	shown   bool
 	metrics platform.Metrics
@@ -231,6 +233,7 @@ func (b *Backend) place() {
 	b.loop.Enqueue(w, platform.ConfigureEvent{Metrics: b.metrics})
 	b.tellFocus()
 	w.updateState()
+	b.syncAccess()
 }
 
 func (b *Backend) focus(focused bool) {

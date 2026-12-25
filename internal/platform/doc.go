@@ -1310,7 +1310,9 @@
 // the menu that it is given, never one of its own.
 //
 // Contract v26 (ADR-389) adds to [Strings] the words that the screen readers
-// of phones lack (StringAccessMixed and the others).
+// of phones lack (StringAccessMixed and the others), and to an [AccessNode]
+// how far it is scrolled ([AccessScroll]): a phone's reader scrolls by pages,
+// and asks first whether there is more.
 //
 // # Present
 //

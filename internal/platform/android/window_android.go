@@ -57,6 +57,7 @@ func (w *Window) Present(fb *image.RGBA, damage []image.Rectangle) error {
 func (w *Window) Close() {
 	if !w.Closed() {
 		w.releaseSurface()
+		w.b.dropAccess()
 		w.b.loop.Remove(w)
 	}
 }
@@ -113,9 +114,6 @@ func (w *Window) RestoreToken() string                      { return "" }
 func (w *Window) SetDropEffect(effect platform.DropEffect, types ...string) {
 	platform.CheckSetDropEffect(effect, types)
 }
-
-// SetAccessibility: see platform.Window. TalkBack is still to come.
-func (w *Window) SetAccessibility(u platform.AccessUpdate) { platform.CheckAccessUpdate(&u) }
 
 // StartDrag: see platform.Window.
 func (w *Window) StartDrag(opts platform.DragOptions) error {

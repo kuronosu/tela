@@ -61,8 +61,7 @@ type Entry struct {
 	// Scroll is the nearest entry around it that scrolls, nil for none.
 	Scroll *Entry
 
-	extent platform.Rect // of what is inside, for one that scrolls
-	order  int           // among the stops
+	order int // among the stops
 }
 
 // View is a tree as the reader goes through it.
@@ -135,11 +134,7 @@ func (v *View) firstIn(id platform.AccessID) *Entry {
 		return nil
 	}
 	for _, c := range n.Children {
-		s := v.firstIn(c)
-		if e := v.byID[c]; e != nil {
-			s = firstStop(e)
-		}
-		if s != nil {
+		if s := v.firstOf(c); s != nil {
 			return s
 		}
 	}
@@ -422,25 +417,6 @@ func (v *View) place(e *Entry) {
 		k.Visible = intersect(k.Bounds, clipOf(k, v.Root))
 		v.place(k)
 	}
-	if scrolls(e.Node) {
-		e.extent = v.extent(e.Node, e.Bounds)
-	}
-}
-
-// extent returns the union of r and the rectangles of what is inside n, up to
-// what scrolls by itself or is not laid out.
-func (v *View) extent(n *platform.AccessNode, r platform.Rect) platform.Rect {
-	for _, id := range n.Children {
-		c, ok := v.Tree.Node(id)
-		if !ok {
-			continue
-		}
-		r = union(r, c.Bounds)
-		if !scrolls(c) {
-			r = v.extent(c, r)
-		}
-	}
-	return r
 }
 
 // Direction is where a reader scrolls to: the part of the content that it
@@ -455,25 +431,52 @@ const (
 )
 
 // Page returns how far e scrolls for a page in that direction: nine tenths of
-// what shows, or what is left, which is estimated from the rectangles of what
-// is inside; ok is false at the end, or for an entry that does not scroll.
+// what shows, or what is left; ok is false at the end, or for an entry that
+// does not scroll.
 func (e *Entry) Page(d Direction) (dx, dy float32, ok bool) {
-	if e == nil || e.Node == nil || !scrolls(e.Node) {
+	if e == nil || !scrolls(e.Node) {
 		return 0, 0, false
 	}
-	b, x := e.Bounds, e.extent
-	step := func(left, size float32) float32 { return min(left, size*0.9) }
+	b, s := e.Bounds, e.Node.Scroll
+	step := func(left, size float32) float32 { return max(min(left, size*0.9), 0) }
 	switch d {
 	case Up:
-		dy = -step(b.Y-x.Y, b.H)
+		dy = -step(s.Y, b.H)
 	case Down:
-		dy = step(x.Y+x.H-b.Y-b.H, b.H)
+		dy = step(s.MaxY-s.Y, b.H)
 	case Left:
-		dx = -step(b.X-x.X, b.W)
+		dx = -step(s.X, b.W)
 	case Right:
-		dx = step(x.X+x.W-b.X-b.W, b.W)
+		dx = step(s.MaxX-s.X, b.W)
 	}
 	return dx, dy, abs(dx)+abs(dy) >= 1
+}
+
+// Item returns the place of e among the items of its group, from 1, and how
+// many there are (-1: not known); 0 for what is not an item. What is first
+// inside an item has its place.
+func (v *View) Item(e *Entry) (at, of int) {
+	if e.Up == nil {
+		return 0, 0
+	}
+	for id := e.ID; id != 0 && id != e.Up.ID; id, _ = v.Tree.Parent(id) {
+		n, _ := v.Tree.Node(id)
+		if n.PosInSet > 0 {
+			if v.firstOf(id) != e {
+				return 0, 0
+			}
+			return n.PosInSet, n.SetSize
+		}
+	}
+	return 0, 0
+}
+
+// firstOf returns the first stop of node id: its own, or the first inside it.
+func (v *View) firstOf(id platform.AccessID) *Entry {
+	if e := v.byID[id]; e != nil {
+		return firstStop(e)
+	}
+	return v.firstIn(id)
 }
 
 // Scroller returns the entry to scroll from e in that direction: the nearest
@@ -534,6 +537,18 @@ func Field(n *platform.AccessNode) bool {
 // Adjustable reports whether e takes steps: a slider, a spinbutton.
 func (e *Entry) Adjustable() bool {
 	return e.Node.Actions.Has(platform.AccessActionIncrement) || e.Node.Actions.Has(platform.AccessActionDecrement)
+}
+
+// Menu returns the node that opens the context menu of e: its own, or the
+// nearest one around it that has one, since the menu of an area is that of what
+// is in it; 0 for none.
+func (v *View) Menu(e *Entry) platform.AccessID {
+	for id := e.ID; id != 0 && id != v.Root.ID; id, _ = v.Tree.Parent(id) {
+		if n, _ := v.Tree.Node(id); n.Actions.Has(platform.AccessActionShowMenu) {
+			return id
+		}
+	}
+	return 0
 }
 
 // Toggle returns the state of something that is on or off, unset for the rest:

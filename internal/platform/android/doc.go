@@ -42,8 +42,11 @@
 // (editmenu_android.go, ADR-388). The settings are the scheme, the text size,
 // whether there are animations and, from Android 14, high contrast.
 //
-// What is missing: sound in the background and the media session,
-// accessibility, the other services of package desktop (file dialogs,
-// notifications, secrets, the location), passwords that the system fills in,
-// the accent color, the magnifier of a selection, and images in the clipboard.
+// TalkBack goes through virtual views, which it asks the Activity for and the
+// Activity asks Go (Access.java, access_android.go, ADR-389).
+//
+// What is missing: sound in the background and the media session, the other
+// services of package desktop (file dialogs, notifications, secrets, the
+// location), passwords that the system fills in, the accent color, the magnifier
+// of a selection, and images in the clipboard.
 package android

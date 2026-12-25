@@ -1217,6 +1217,13 @@ func TestScrollNodeBy(t *testing.T) {
 	if y := keyed(tr, "list").box.scr.pos.Y; y != 45 {
 		t.Errorf("scrolled to %v, want 45", y)
 	}
+	if n.Scroll != (semantics.Scroll{MaxY: 304}) {
+		t.Errorf("before scrolling %+v", n.Scroll)
+	}
+	tr.Frame()
+	if n := mustNode(t, tr, "list", "Rows"); n.Scroll != (semantics.Scroll{Y: 45, MaxY: 304}) {
+		t.Errorf("after scrolling %+v", n.Scroll)
+	}
 	if err := tr.ScrollNodeBy(mustNode(t, tr, "button", "B").ID, 0, 10); !errors.Is(err, ErrNoAction) {
 		t.Errorf("ScrollNodeBy(button) = %v", err)
 	}

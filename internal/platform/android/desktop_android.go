@@ -21,6 +21,13 @@ type desktop struct {
 	b *Backend
 }
 
+// SetStrings: see platform.Desktop. The words are for TalkBack.
+func (d desktop) SetStrings(words platform.Strings) {
+	host.access.Lock()
+	defer host.access.Unlock()
+	host.access.words = words
+}
+
 var (
 	_ platform.ShareDesktop   = desktop{}
 	_ platform.AwakeDesktop   = desktop{}

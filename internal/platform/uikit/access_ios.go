@@ -301,6 +301,20 @@ func (b *Backend) screenFrame(r platform.Rect) cgRect {
 		cgRect{X: float64(r.X), Y: float64(r.Y), W: float64(r.W), H: float64(r.H)}, space)
 }
 
+var accessTraitNames = map[accessTraits]string{
+	traitButton:     "UIAccessibilityTraitButton",
+	traitLink:       "UIAccessibilityTraitLink",
+	traitHeader:     "UIAccessibilityTraitHeader",
+	traitImage:      "UIAccessibilityTraitImage",
+	traitSearch:     "UIAccessibilityTraitSearchField",
+	traitStatic:     "UIAccessibilityTraitStaticText",
+	traitSelected:   "UIAccessibilityTraitSelected",
+	traitDisabled:   "UIAccessibilityTraitNotEnabled",
+	traitAdjustable: "UIAccessibilityTraitAdjustable",
+	traitUpdates:    "UIAccessibilityTraitUpdatesFrequently",
+	traitTabs:       "UIAccessibilityTraitTabBar",
+}
+
 // uiTraits returns the UIAccessibilityTraits of a stop.
 func (b *Backend) uiTraits(e *reader.Entry) uint64 {
 	t := traitsOfStop(e)
@@ -524,7 +538,7 @@ func registerAccess(register func(name, super string, protocols []string, fields
 			}),
 			// The context menu, which a finger opens by staying.
 			elementMethod("accessibilityCustomActions", func(b *Backend, e *reader.Entry) objc.ID {
-				if !e.Stop || !e.Node.Actions.Has(platform.AccessActionShowMenu) {
+				if !e.Stop || b.access.view.Menu(e) == 0 {
 					return 0
 				}
 				action := send(send(send(class("UIAccessibilityCustomAction"), "alloc"), "initWithName:target:selector:",
@@ -533,10 +547,11 @@ func registerAccess(register func(name, super string, protocols []string, fields
 			}),
 			{Cmd: sel("telaMenu:"), Fn: func(self objc.ID, _ objc.SEL, _ objc.ID) bool {
 				e := app.entryOf(self)
-				if e != nil {
-					app.act(platform.AccessActionEvent{Node: e.ID, Action: platform.AccessActionShowMenu})
+				if e == nil || app.access.view.Menu(e) == 0 {
+					return false
 				}
-				return e != nil
+				app.act(platform.AccessActionEvent{Node: app.access.view.Menu(e), Action: platform.AccessActionShowMenu})
+				return true
 			}},
 		})
 	if elementClass == 0 {

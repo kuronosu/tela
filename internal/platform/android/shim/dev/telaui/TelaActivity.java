@@ -28,6 +28,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsAnimation;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityNodeProvider;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
@@ -286,6 +287,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         if ((f & Shim.MENU) != 0) {
             view.menu.update();
         }
+        if ((f & Shim.ACCESS) != 0) {
+            view.access.events();
+        }
         if ((f & Shim.LEAVE) != 0) {
             moveTaskToBack(true);
         }
@@ -321,6 +325,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
     static final class AppView extends SurfaceView implements SurfaceHolder.Callback {
         final TextField field = new TextField(this);
         final EditMenu menu = new EditMenu(this);
+        final Access access = new Access(this);
         private int accent; // of a key that puts it on the next one
 
         AppView(Context c) {
@@ -328,6 +333,28 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
             setFocusable(true);
             setFocusableInTouchMode(true);
             getHolder().addCallback(this);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            access.attach();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            access.detach();
+            super.onDetachedFromWindow();
+        }
+
+        @Override
+        public AccessibilityNodeProvider getAccessibilityNodeProvider() {
+            return access;
+        }
+
+        @Override
+        public boolean dispatchHoverEvent(MotionEvent e) {
+            return access.hover(e) || super.dispatchHoverEvent(e);
         }
 
         @Override

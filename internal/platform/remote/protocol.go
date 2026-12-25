@@ -74,7 +74,8 @@ import (
 //     AccessUpdate.Selection.
 //   - 25: platform contract v24 (ADR-385): the insets of Metrics and
 //     InsetsEvent.
-const ProtocolVersion = 25
+//   - 26: platform contract v26 (ADR-389): AccessNode.Scroll.
+const ProtocolVersion = 26
 
 // magic opens the hello message.
 const magic = "TELA"

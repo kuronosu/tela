@@ -238,6 +238,14 @@ type AccessRange struct {
 	HasNow, HasMin, HasMax bool
 }
 
+// AccessScroll is how far a container is scrolled, in logical pixels from the
+// left and the top of its content, and the farthest it goes, 0 on an axis that
+// the user cannot scroll: a page less than the end is what is left to scroll by
+// with AccessActionScrollBy.
+type AccessScroll struct {
+	X, Y, MaxX, MaxY float32
+}
+
 // AccessSelection is the caret and selection of a text field, as offsets
 // in Unicode code points into the node's Value (not bytes: bridges
 // convert to their platform's unit, UTF-16 for UI Automation and
@@ -298,6 +306,9 @@ type AccessNode struct {
 	// RowCount is aria-rowcount of a table or grid (-1: unknown) and
 	// RowIndex aria-rowindex of a row (from 1).
 	RowCount, RowIndex int
+	// Scroll is how far an AccessScrollable node is scrolled (contract v26,
+	// ADR-389).
+	Scroll AccessScroll
 	// Sort is aria-sort of a header ("ascending", "descending", "other")
 	// and Current aria-current ("page", "step", "location", "date",
 	// "time", "true").
@@ -392,7 +403,7 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Checked == o.Checked && n.Pressed == o.Pressed && n.Selected == o.Selected &&
 		n.Expanded == o.Expanded && n.Actions == o.Actions && n.Level == o.Level &&
 		n.PosInSet == o.PosInSet && n.SetSize == o.SetSize &&
-		n.RowCount == o.RowCount && n.RowIndex == o.RowIndex &&
+		n.RowCount == o.RowCount && n.RowIndex == o.RowIndex && n.Scroll == o.Scroll &&
 		n.Sort == o.Sort && n.Current == o.Current && n.HasPopup == o.HasPopup &&
 		n.Orientation == o.Orientation && n.AutoComplete == o.AutoComplete &&
 		n.Live == o.Live && n.LiveRoot == o.LiveRoot &&

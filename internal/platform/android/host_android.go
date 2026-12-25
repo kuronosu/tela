@@ -37,6 +37,7 @@ const (
 	flagRequest                // take the requests: a link, a sheet to share
 	flagNetwork                // tell whether there is a network, from now on
 	flagMenu                   // take the edit menu
+	flagAccess                 // take the events for TalkBack
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -61,6 +62,7 @@ type hostState struct {
 	bars   [2]int32   // ARGB, what is under the bars at the top and at the bottom; 0 before the first frame
 
 	surface surfaceState
+	access  accessShared
 
 	// Android's main thread only: the text on its way to Go, and to Java, and
 	// the update taken last.

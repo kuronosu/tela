@@ -158,7 +158,8 @@ func TestEntries(t *testing.T) {
 // scrolled is a list of ten rows of 100, of which 400 show from y 100, at 200.
 func scrolled() *tree {
 	var rows []any
-	rows = append(rows, platform.AccessScrollable, platform.Rect{Y: 100, W: 400, H: 400})
+	rows = append(rows, platform.AccessScrollable, platform.Rect{Y: 100, W: 400, H: 400},
+		opt(func(n *platform.AccessNode, _ *tree) { n.Scroll = platform.AccessScroll{Y: 200, MaxY: 600} }))
 	for i := range 10 {
 		r := platform.Rect{Y: float32(100 + i*100 - 200), W: 400, H: 100}
 		rows = append(rows, el("listitem", "", r, text(fmt.Sprint("row ", i), r)))
@@ -296,5 +297,17 @@ func TestStates(t *testing.T) {
 	}
 	if d := v.Entry(5); !d.Editable() || d.Value() != "••" || v.ErrorText(d) != "Too short" {
 		t.Errorf("field: %q, %q", d.Value(), v.ErrorText(d))
+	}
+}
+
+// TestMenu: the menu of an area is that of what is in it.
+func TestMenu(t *testing.T) {
+	v := newTree(
+		el("region", "Area", platform.AccessActionShowMenu, el("button", "In"), el("button", "Own", platform.AccessActionShowMenu)),
+		el("button", "Out")).view(t)
+	for id, want := range map[platform.AccessID]platform.AccessID{2: 2, 3: 2, 4: 4, 5: 0} {
+		if e := v.Entry(id); e == nil || v.Menu(e) != want {
+			t.Errorf("the menu of %d (%v), want %d", id, e, want)
+		}
 	}
 }

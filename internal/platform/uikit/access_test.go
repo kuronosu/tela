@@ -67,3 +67,28 @@ func TestMembers(t *testing.T) {
 		t.Error("containerOf")
 	}
 }
+
+// TestAccessContainers: the numbers are those of UIAccessibilityContainerType
+// and UIAccessibilityScrollDirection.
+func TestAccessContainers(t *testing.T) {
+	for _, tc := range []struct {
+		role, label string
+		want        int
+	}{{"list", "", 2}, {"navigation", "", 3}, {"group", "Size", 4}, {"group", "", 0}} {
+		e := &reader.Entry{Node: &platform.AccessNode{Role: tc.role}, Label: tc.label}
+		if got := containerType(e); got != tc.want {
+			t.Errorf("%s %q: container %d, want %d", tc.role, tc.label, got, tc.want)
+		}
+	}
+	for d, want := range map[int][2]reader.Direction{
+		1: {reader.Left, reader.Left}, 2: {reader.Right, reader.Right}, 3: {reader.Up, reader.Up},
+		4: {reader.Down, reader.Down}, 5: {reader.Down, reader.Right}, 6: {reader.Up, reader.Left},
+	} {
+		if got, ok := scrollDirection(d); !ok || got != want {
+			t.Errorf("scroll %d: %v %v, want %v", d, got, ok, want)
+		}
+	}
+	if _, ok := scrollDirection(0); ok {
+		t.Error("scroll 0 goes somewhere")
+	}
+}

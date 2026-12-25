@@ -11,7 +11,7 @@ import (
 // iOS.
 
 // accessTraits are the UIAccessibilityTraits that a stop has. Their values are
-// the system's, which accessTraitNames names.
+// the system's (accessTraitNames, access_ios.go).
 type accessTraits uint16
 
 const (
@@ -32,20 +32,6 @@ const (
 	traitField
 	traitSecure
 )
-
-var accessTraitNames = map[accessTraits]string{
-	traitButton:     "UIAccessibilityTraitButton",
-	traitLink:       "UIAccessibilityTraitLink",
-	traitHeader:     "UIAccessibilityTraitHeader",
-	traitImage:      "UIAccessibilityTraitImage",
-	traitSearch:     "UIAccessibilityTraitSearchField",
-	traitStatic:     "UIAccessibilityTraitStaticText",
-	traitSelected:   "UIAccessibilityTraitSelected",
-	traitDisabled:   "UIAccessibilityTraitNotEnabled",
-	traitAdjustable: "UIAccessibilityTraitAdjustable",
-	traitUpdates:    "UIAccessibilityTraitUpdatesFrequently",
-	traitTabs:       "UIAccessibilityTraitTabBar",
-}
 
 // traitsOfStop returns the traits of a stop.
 func traitsOfStop(e *reader.Entry) accessTraits {
