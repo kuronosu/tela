@@ -366,3 +366,20 @@ func TestHiddenFrames(t *testing.T) {
 		t.Errorf("shown %v, %d given back", got, x.done)
 	}
 }
+
+// one is a demuxer of a packet.
+type one struct {
+	media.Demuxer
+	p media.Packet
+}
+
+func (o one) ReadPacket() (media.Packet, error) { return o.p, nil }
+
+// All the times of a Live count from its first packet, also those of a frame that is
+// not shown.
+func TestFromNow(t *testing.T) {
+	d := &fromNow{Demuxer: one{p: media.Packet{PTS: media.Hidden, DTS: time.Second, Place: 1200 * time.Millisecond}}}
+	if p, err := d.ReadPacket(); err != nil || p.PTS != media.Hidden || p.DTS != 0 || p.Place != 200*time.Millisecond {
+		t.Errorf("%+v, %v", p, err)
+	}
+}

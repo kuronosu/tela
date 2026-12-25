@@ -174,6 +174,7 @@ func (d *fromNow) ReadPacket() (media.Packet, error) {
 		p.PTS -= d.from
 	}
 	p.DTS -= d.from
+	p.Place -= d.from
 	return p, nil
 }
 
