@@ -12,7 +12,7 @@ import (
 
 func TestDriver(t *testing.T) {
 	d, err := Driver()
-	if runtime.GOOS == "linux" {
+	if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
 		if d == nil || err != nil {
 			t.Errorf("%v, %v", d, err)
 		}
