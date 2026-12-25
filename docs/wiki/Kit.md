@@ -636,8 +636,9 @@ without one. Each change sets a new pointer, so yours is never written through.
   text (an empty one is nil in a `*int` of the request), and a form that worked gives the field its `DefaultValue` back.
 - **`Class`** is the whole field's and **`InputClass`** the text's.
 
-On a narrow window, below `md`, the buttons are larger. For a screen that is used with
-a finger, `NumberSides` and `NumberEnd` are the easier ones.
+Where the user points with a finger ([`pointer-coarse:`](Styling#fingers-and-mice)) the
+buttons are larger. For a screen that is used with one, `NumberSides` and `NumberEnd` are
+the easier ones.
 
 ### Overlays and menus
 

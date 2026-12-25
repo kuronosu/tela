@@ -174,6 +174,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 
 - [ ] Gamepads (ADR-407), by USB and Bluetooth: every button by its place, the rumble, a pad that goes and comes back, a button held while the focus comes back
 - [ ] A touch screen (ADR-410), never tried, on Wayland, X11 (mutter, KWin, Xwayland) and Windows (`TestLiveTouch` first): fling a list; select text and move its handles; a long press with `OnContextMenu`; two fingers on `examples/whiteboard`; a mouse between touches; tap, double tap and drag a title bar that the app draws, resize from an edge; a `Draggable` dropped in another app; a gesture of the system; a screen that is unplugged or turns
+- [ ] `pointer-coarse:` (ADR-414), tried on fake devices only, on Wayland, X11 and Windows: `kit.NumberInput` on a machine with a touch screen while its mouse comes and goes, and on a Windows convertible that turns into a tablet
 - [ ] Orca on `login`: lines, labels, errors and announcements (ADR-376)
 - [ ] Browser services on GNOME and KDE (ADR-375): the badge, a logout with unsaved changes, the location prompt
 - [ ] DevTools: `tela dev --devtools ./examples/hello` on Wayland and X11 (its window beside the app, picking and highlighting, the profiler, resizes down to 760x440), and `tela mcp --attach` on the same session

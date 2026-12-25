@@ -304,7 +304,7 @@ Variants combine (`dark:md:hover:bg-slate-700`); every part must hold.
 | Structure | `first:` `last:` `only:` `odd:` `even:`: the element's place among its own siblings, as in CSS. If you wrap each item in a `Div` only to give it a key, the item is the first and last child of its wrapper: key the item itself with `Key(...)` or `tela.WithKey` (which adds no element), or put the variant on the wrapper |
 | Text fields | `read-only:` `placeholder-shown:` `invalid:` `placeholder:` (style the placeholder text) `selection:` (style the selected text) |
 | Ancestors and siblings | `group-hover:` and the other state variants after `group-`, on a descendant of an element with the class `group`; `peer-*` for the following siblings of an element with the class `peer` (named groups and peers are not supported) |
-| Environment | `dark:` `motion-reduce:` `motion-safe:` `contrast-more:` (the system asks for high contrast; see [below](#high-contrast-and-the-text-scale)), `print:` (laid out on pages by `tela.ExportPDF` or `desktop.Print`: see [Printing and PDF](Windows-and-Desktop#printing-and-pdf)) and the breakpoints `sm:` `md:` `lg:` `xl:` `2xl:` (window width at least), `max-sm:` … `max-2xl:` (window width below the breakpoint), `min-[600px]:` and `max-[40rem]:` (px, rem or em); they stack: `md:max-xl:flex-row` applies from 768 to 1279 px |
+| Environment | `dark:` `motion-reduce:` `motion-safe:` `contrast-more:` (the system asks for high contrast; see [below](#high-contrast-and-the-text-scale)), `pointer-coarse:` `pointer-fine:` `any-pointer-coarse:` `any-pointer-fine:` (a finger or a mouse; see [below](#fingers-and-mice)), `print:` (laid out on pages by `tela.ExportPDF` or `desktop.Print`: see [Printing and PDF](Windows-and-Desktop#printing-and-pdf)) and the breakpoints `sm:` `md:` `lg:` `xl:` `2xl:` (window width at least), `max-sm:` … `max-2xl:` (window width below the breakpoint), `min-[600px]:` and `max-[40rem]:` (px, rem or em); they stack: `md:max-xl:flex-row` applies from 768 to 1279 px |
 | Direction | `rtl:` `ltr:`: the element's direction, set with [`Dir`](https://pkg.go.dev/github.com/kuronosu/tela/h#Dir) on it or an ancestor (see [Right to left](#right-to-left)) |
 
 ```go
@@ -414,6 +414,23 @@ In tests, `telatest.Dark()` makes the system prefer dark and
 
 Set the window background with `RootClass` on the [`tela.App`](https://pkg.go.dev/github.com/kuronosu/tela#App), which styles the
 root box that fills the window: `RootClass: "bg-white dark:bg-zinc-950"`.
+
+## Fingers and mice
+
+**`pointer-coarse:`** applies when the user points with a finger first: a phone, a
+tablet, a touch screen without a mouse. Use it for larger targets, and not a
+breakpoint: a narrow window on a desktop still has a mouse, and a large tablet does
+not. `size-6 pointer-coarse:size-10` is a button of 24 px that has 40 px for a finger.
+**`pointer-fine:`** is the opposite.
+
+A laptop with a touch screen has both, and the mouse is the first one, as in
+browsers. **`any-pointer-coarse:`** applies there too, and **`any-pointer-fine:`** wherever
+there is a mouse. The classes follow the devices while the app runs: a mouse that is
+connected to a tablet changes them. macOS always says a mouse. `pointer-none:` is an
+error, because a system with nothing to point with counts as one with a mouse.
+
+A component that needs another layout and not other classes reads
+[`tela.UseCoarsePointer`](https://pkg.go.dev/github.com/kuronosu/tela#UseCoarsePointer).
 
 ## High contrast and the text scale
 

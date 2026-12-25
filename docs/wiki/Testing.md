@@ -579,7 +579,7 @@ func TestVaultAndLinks(t *testing.T) {
 ### System settings
 
 The options set what the system says when the app mounts:
-`telatest.Dark()`, `ReducedMotion()`, `HighContrast()`, `TextScale(1.25)` and
+`telatest.Dark()`, `ReducedMotion()`, `HighContrast()`, `CoarsePointer()`, `TextScale(1.25)` and
 `AccentColor(c)`. The methods change it while the app runs, as the user does in the
 system's settings: the tree restyles and the components that read the setting
 rebuild.
@@ -589,13 +589,14 @@ func TestReadout(t *testing.T) {
 	app := telatest.Mount(t, Readout{}, telatest.TextScale(1.5), telatest.HighContrast())
 	app.ExpectText("Text scale 1.50")
 
-	app.SetTextScale(2) // also SetDarkMode, SetReducedMotion, SetHighContrast, SetAccessKeyCues, SetAccentColor
+	app.SetTextScale(2) // also SetDarkMode, SetReducedMotion, SetHighContrast, SetCoarsePointer, SetAccessKeyCues, SetAccentColor
 	app.ExpectText("Text scale 2.00")
 	app.Golden("readout_big.png") // rem values doubled; px values did not move
 }
 ```
 
-A test that checks the `contrast-more:` classes mounts with `telatest.HighContrast()`
+A test that checks the `contrast-more:` classes mounts with `telatest.HighContrast()`,
+one of the `pointer-coarse:` classes with `telatest.CoarsePointer()`,
 and compares a golden or reads the layout (`app.Bounds`). The scale is 1 by
 default, so goldens do not depend on the machine that renders them.
 

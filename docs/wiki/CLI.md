@@ -757,7 +757,7 @@ services are not reachable through the tools yet.
 | `state` | Why a component rendered and what it holds: props, hooks (kind, call site, value), build count and the reason of each of its last builds, for an element (its nearest component) or for the screen's components (`max`) |
 | `logs` | The dev warnings and errors and the app's output since the last `logs` call, with levels (`level`, `all`) |
 | `perf` | The last `frames` frames, or with `action: true` the frames the last click, press or wait caused: time per phase, what each built, styled, laid out and repainted, and a summary |
-| `prefer` | `reducedMotion`, `highContrast`, `textScale`, `locale`, `direction` and `dark`; without arguments, the current ones |
+| `prefer` | `reducedMotion`, `highContrast`, `coarsePointer`, `textScale`, `locale`, `direction` and `dark`; without arguments, the current ones |
 | `lint` | `tela lint -json` on the package |
 | `check` | `tela check` on the package's source as it is, in a process of its own: findings with rule, element, `[src=file:line]` and fix (`preview`, `rules`, `disable`) |
 | `verify` | `tela verify`: every preview in light and dark, at several widths, with large text, right-to-left and in another language (`preview`, `widths`, `textScale`, `lang`, `rules`, `disable`) |
@@ -809,6 +809,7 @@ caused.
 
 **`prefer`.** What the user of the app prefers, to see the screen in it:
 `{"reducedMotion": true}`, `{"textScale": 1.5}`, `{"highContrast": true}`,
+`{"coarsePointer": true}` (a finger in place of a mouse),
 `{"dark": true}` and `{"locale": "es"}` change while the app runs, as in the
 system's settings: the state is kept, the components that read them rebuild,
 and the answer says each one is `live`. The locale is
