@@ -403,7 +403,8 @@
 //     (trash_darwin.go), which never deletes; any goroutine.
 //   - Notifications: UNUserNotificationCenter, only from an app bundle with
 //     a bundle identifier (notify_darwin.go); without one Notify returns
-//     ErrUnsupported naming tela run.
+//     ErrUnsupported naming tela run. A click after the process ended is
+//     the LaunchEvent of the notification's link (ADR-400).
 //   - The desktop surfaces of contract v16 (surfaces_darwin.go): the
 //     login item of SMAppService.mainAppService (a bundle, macOS 13+),
 //     the Dock menu of the tasks (applicationDockMenu:, a click is a

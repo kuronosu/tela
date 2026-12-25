@@ -46,6 +46,14 @@ import (
 //     completion handler is called at once. It also shows notifications
 //     while the app is in front (willPresentNotification: with banner,
 //     list and sound), which macOS otherwise hides.
+//   - A notification stays in Notification Center after the process, and a
+//     click starts the app or reaches the one that runs. Its links
+//     (Notification.Open) are in the content's userInfo, and a response to
+//     a notification of another run is the LaunchEvent of the link
+//     (LaunchNotification, ADR-400), or nothing without one. The center
+//     hands the response that started the app only to a delegate set before
+//     the app finishes launching (UNUserNotificationCenter.delegate), so
+//     Run sets it first in a bundle (serveNotifications).
 //   - CloseNotification removes the request and the delivered
 //     notification. Expired notifications are not reported (the center
 //     does not say).
@@ -84,6 +92,7 @@ var nsel = struct {
 	setAttachments, attachment, requestWithIdentifier, actionWithIdentifier darwin.SEL
 	categoryWithIdentifier, setCategories, setWithArray, actionIdentifier   darwin.SEL
 	notification, request, identifier                                       darwin.SEL
+	content, userInfo, setUserInfo, objectForKey                            darwin.SEL
 }{
 	mainBundle:             darwin.Sel("mainBundle"),
 	bundlePath:             darwin.Sel("bundlePath"),
@@ -110,6 +119,10 @@ var nsel = struct {
 	notification:           darwin.Sel("notification"),
 	request:                darwin.Sel("request"),
 	identifier:             darwin.Sel("identifier"),
+	content:                darwin.Sel("content"),
+	userInfo:               darwin.Sel("userInfo"),
+	setUserInfo:            darwin.Sel("setUserInfo:"),
+	objectForKey:           darwin.Sel("objectForKey:"),
 }
 
 // mainBundleUsable reports whether the process runs from an app bundle
@@ -182,6 +195,18 @@ func (d desktop) CloseNotification(id platform.NotificationID) error {
 	darwin.Send(s.center, nsel.removePending, ids)
 	darwin.Send(s.center, nsel.removeDelivered, ids)
 	return nil
+}
+
+// serveNotifications sets the center's delegate before [NSApp run], so that
+// the click that started the app reaches it. Outside a bundle, and without
+// the framework, there is nothing to serve.
+func (b *Backend) serveNotifications() {
+	if !mainBundleUsable() || !darwin.LoadUserNotifications() || setupDesktop() != nil {
+		return
+	}
+	if b.desk.notes.center == 0 {
+		b.startNotifications()
+	}
 }
 
 // startNotifications gets the center and sets its delegate, once per run.
@@ -311,6 +336,13 @@ func (b *Backend) noteRequest(id platform.NotificationID, n platform.Notificatio
 		darwin.Send(content, nsel.setSound, sound)
 	}
 	darwin.Send(content, nsel.setCategoryIdentifier, darwin.AutoString(b.noteCategory(n.Actions)))
+	if opens := noteOpens(n); len(opens) > 0 {
+		info := darwin.NewDictionary()
+		for k, link := range opens {
+			darwin.DictionarySet(info, darwin.AutoString(k), darwin.AutoString(link))
+		}
+		darwin.Send(content, nsel.setUserInfo, info)
+	}
 	icon := ""
 	if len(n.Icon) > 0 {
 		if path, err := writeNoteIcon(n); err == nil {
@@ -394,13 +426,43 @@ func noteBackend(delegate darwin.ID) *Backend {
 	return deskObjects.notes[delegate]
 }
 
-// noteResponse reports the user's response to a notification of this run.
+// launchedByNote says a click on a notification started this process: the
+// userInfo of applicationDidFinishLaunching: has the response. The first
+// launch of a notification takes it. Main thread.
+var launchedByNote bool
+
+// markNoteLaunch reads launchedByNote from did, the
+// NSApplicationDidFinishLaunchingNotification.
+func markNoteLaunch(did darwin.ID) {
+	if key := darwin.NSApplicationLaunchUserNotificationKey; key != 0 && did != 0 {
+		launchedByNote = darwin.Send(darwin.Send(did, nsel.userInfo), nsel.objectForKey, key) != 0
+	}
+}
+
+// noteLink returns the link of response in the content's userInfo, "" for
+// none: only a string counts.
+func noteLink(content darwin.ID, action string) string {
+	key := noteLinkKey(action, darwin.UNNotificationDefaultActionIdentifier, darwin.UNNotificationDismissActionIdentifier)
+	if key == "" {
+		return ""
+	}
+	v := darwin.Send(darwin.Send(content, nsel.userInfo), nsel.objectForKey, darwin.AutoString(key))
+	if v == 0 || !darwin.SendBool(v, msel.isKindOfClass, darwin.ID(darwin.GetClass("NSString"))) {
+		return ""
+	}
+	return darwin.GoString(v)
+}
+
+// noteResponse reports the user's response to a notification of this run,
+// or the link of one of an earlier run.
 // It may run on any thread: it reads the response, calls the completion
 // handler and hands the rest to the main thread.
 func noteResponse(self darwin.ID, _ darwin.SEL, _, response, completion darwin.ID) {
 	pool := darwin.PoolPush()
 	action := darwin.GoString(darwin.Send(response, nsel.actionIdentifier))
-	ident := darwin.GoString(darwin.Send(darwin.Send(darwin.Send(response, nsel.notification), nsel.request), nsel.identifier))
+	request := darwin.Send(darwin.Send(response, nsel.notification), nsel.request)
+	ident := darwin.GoString(darwin.Send(request, nsel.identifier))
+	link := noteLink(darwin.Send(request, nsel.content), action)
 	darwin.PoolPop(pool)
 	darwin.CallBlock(completion)
 	b := noteBackend(self)
@@ -410,7 +472,15 @@ func noteResponse(self darwin.ID, _ darwin.SEL, _, response, completion darwin.I
 	b.onMain(func() {
 		s := &b.desk.notes
 		id, ok := noteID(s.prefix, ident)
-		if !ok || !s.live[id] {
+		if !ok {
+			start := !appLaunched || launchedByNote
+			launchedByNote = false
+			if le, ok := platform.NotificationLaunch(link, start); ok {
+				b.appEvent(le)
+			}
+			return
+		}
+		if !s.live[id] {
 			return
 		}
 		delete(s.live, id)

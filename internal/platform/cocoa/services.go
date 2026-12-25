@@ -174,6 +174,37 @@ func noteEvent(id platform.NotificationID, action, defaultAction, dismissAction 
 	return platform.NotificationEvent{ID: id, Kind: platform.NotificationActionInvoked, Action: action}
 }
 
+// noteOpenKey is the key, in a notification's userInfo, of its link
+// (Notification.Open, ADR-400); an action's is noteOpenKey.<action ID>. The
+// center gives them back with the response, in a later process too.
+const noteOpenKey = "dev.telaui.open"
+
+// noteOpens returns the links of n by their userInfo key.
+func noteOpens(n platform.Notification) map[string]string {
+	m := map[string]string{}
+	if n.Open != "" {
+		m[noteOpenKey] = n.Open
+	}
+	for _, a := range n.Actions {
+		if a.Open != "" {
+			m[noteOpenKey+"."+a.ID] = a.Open
+		}
+	}
+	return m
+}
+
+// noteLinkKey returns the userInfo key of the link of a response with the
+// action identifier action: "" for a dismissal, which has none.
+func noteLinkKey(action, defaultAction, dismissAction string) string {
+	switch action {
+	case defaultAction:
+		return noteOpenKey
+	case dismissAction:
+		return ""
+	}
+	return noteOpenKey + "." + action
+}
+
 // noteCategory returns the identifier of the UNNotificationCategory of a
 // notification with actions: one category per distinct list of actions
 // (IDs and labels), registered once per process. Every category has the

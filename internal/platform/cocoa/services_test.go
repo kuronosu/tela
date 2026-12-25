@@ -117,6 +117,17 @@ func TestNotificationNames(t *testing.T) {
 		t.Errorf("an app action = %+v", e)
 	}
 
+	// The links are kept under keys the response's action names.
+	opens := noteOpens(platform.Notification{Open: "notes:open?id=3", Actions: []platform.NotificationAction{{ID: "1", Open: `notes:é "&<%`}, {ID: "2"}}})
+	for action, want := range map[string]string{def: "notes:open?id=3", "1": `notes:é "&<%`, "2": "", dismiss: ""} {
+		if got := opens[noteLinkKey(action, def, dismiss)]; got != want {
+			t.Errorf("the link of action %q = %q, want %q", action, got, want)
+		}
+	}
+	if len(opens) != 2 {
+		t.Errorf("links %q, want 2", opens)
+	}
+
 	a := []platform.NotificationAction{{ID: "open", Label: "Open"}, {ID: "later", Label: "Later"}}
 	b := []platform.NotificationAction{{ID: "open", Label: "Open"}, {ID: "later", Label: "Not now"}}
 	if noteCategory(nil) == noteCategory(a) || noteCategory(a) == noteCategory(b) {

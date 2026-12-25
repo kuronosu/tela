@@ -188,6 +188,7 @@ func (b *Backend) Run(h platform.Handler) error {
 		b.running = true
 		b.notify() // the first pass delivers the ConfigureEvents queued by NewWindow
 		pool := darwin.PoolPush()
+		b.serveNotifications() // before the app finishes launching (notify_darwin.go)
 		darwin.Send(app.ns, sel.run)
 		darwin.PoolPop(pool)
 		b.running = false

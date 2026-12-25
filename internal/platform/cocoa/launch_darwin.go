@@ -149,9 +149,10 @@ var appLaunched bool
 
 // applicationDidFinishLaunching is -[NSApplicationDelegate
 // applicationDidFinishLaunching:].
-func applicationDidFinishLaunching(_ darwin.ID, _ darwin.SEL, _ darwin.ID) {
+func applicationDidFinishLaunching(_ darwin.ID, _ darwin.SEL, did darwin.ID) {
 	if !appLaunched {
-		markLoginLaunch() // surfaces_darwin.go: a start as a login item
+		markLoginLaunch()   // surfaces_darwin.go: a start as a login item
+		markNoteLaunch(did) // notify_darwin.go: a click on a notification
 	}
 	appLaunched = true
 }
