@@ -69,8 +69,10 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
 - [ ] The rest of `internal/platform/android`: the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
-- [ ] `tela build`, `run` and `package` for android instead of `build.sh`: manifest, icon, the shim as a checked-in DEX so that users need no JDK, a signed APK, AAB
-- [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; `.ipa` and signing in `tela build`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
+- [ ] `tela build` and `run -android` ([ADR-420](adr/420-tela-build-for-phones.md)) instead of `build.sh`: manifest, icon, the shim as a checked-in DEX, the signature, `adb`
+- [ ] `tela build` and `run -ios`: the `.ipa`, signed with a key and a profile of the user or by their command, and installed; then `tela dev` on both, which reinstalls and gives back the state
+- [ ] Packages for the stores: AAB, App Store
+- [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
 - [x] Sound on both, playing and capturing ([ADR-386](adr/386-audio-on-phones.md)); heard on an iPhone 17 (39 checks, no underrun); in the Android emulator, without anybody hearing it
 - [x] The system's decoders on both, H.264, HEVC and AAC, and VP9 and AV1 where the chip has them ([ADR-387](adr/387-system-codecs-on-phones.md)); in the Android emulator
 - [x] The decoders on an iPhone 17: H.264, HEVC of 8 and 10 bits, VP9, AV1 and AAC, to the last bit; 1.5 ms for a frame of 1080p
@@ -95,7 +97,6 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] The code that the Mac shares with the iPhone and moved (`corelocation`, `corevideo`, `notes`), with its tests on a Mac
 - [ ] The other services of package `desktop` on both, `ErrUnsupported` today: choosing a folder, printing; images in the clipboard
 - [ ] Links that open the app (`desktop.UseLaunch`), haptics, and the system's back gesture on iOS
-- [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
 
 **Done when:** `examples/hello` and `examples/settings` run on an Android phone and an iPhone with touch, keyboard and a screen reader, and survive pause and resume.
 
