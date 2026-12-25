@@ -92,6 +92,40 @@ func TestFieldAutoFocusRevealAfterLayout(t *testing.T) {
 	}
 }
 
+// A field that does not have the focus does not scroll when the app gives it
+// another value or type, or selects in it: Chromium's scrollLeft and scrollTop.
+func TestFieldNotFocusedStays(t *testing.T) {
+	type state struct{ value, typ string }
+	var set Setter[state]
+	var ref ElementRef
+	one, many := strings.Repeat("word ", 30), strings.Repeat("line\n", 12)
+	x := newInput(t, Component(func() Node {
+		s, ss := UseState(state{one, "text"})
+		set = ss
+		ref = UseElementRef()
+		return div(input(Key("in"), Class("w-40"), AttachRef(ref), FieldType(s.typ), FieldValue(s.value)),
+			textarea(Key("area"), Class("w-40"), Rows(2), FieldValue(strings.ReplaceAll(s.value, " ", "\n"))))
+	}), 300, 200)
+	in := fieldOf(t, x.tree(), "in")
+	for _, do := range []func(){
+		func() { set.Set(state{one, "password"}) },
+		func() { set.Set(state{many + one, "text"}) },
+		func() { ref.SetSelectionRange(100, 110) },
+	} {
+		do()
+		x.b.Drain(x.h)
+		x.settle()
+		if at := scr(t, x.tree(), "area").pos.Y; in.scrollX != 0 || at != 0 {
+			t.Errorf("the input is at %v and the textarea at %v, want 0", in.scrollX, at)
+		}
+	}
+	ref.Focus()
+	x.settle()
+	if in.scrollX == 0 {
+		t.Error("the focus does not show the selection")
+	}
+}
+
 // A caret moved to the end of a long value before the first layout (a
 // controlled Value set by the first frame's build) of an AutoFocus field is
 // revealed as when the field is focused after its layout.

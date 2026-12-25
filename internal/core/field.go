@@ -728,7 +728,8 @@ func (t *Tree) fieldChanged(f *field, r edit.Result) { t.fieldChangedBy(f, r, tr
 
 // fieldChangedBy is fieldChanged; pad false reveals the caret without the
 // padding at the ends of a Textarea's horizontal overflow (revealNowBy):
-// a caret the pointer placed, which is under it.
+// a caret the pointer placed, which is under it. A field without the focus
+// stays where it is, as in Chromium, until it gets it (fieldFocused).
 func (t *Tree) fieldChangedBy(f *field, r edit.Result, pad bool) {
 	if !r.ValueChanged && !r.SelectionChanged && !r.DisplayChanged {
 		return
@@ -741,7 +742,9 @@ func (t *Tree) fieldChangedBy(f *field, r edit.Result, pad bool) {
 	if r.ValueChanged {
 		t.autoDirChanged(f.el) // Dir("auto") follows the value
 	}
-	f.revealBy(pad)
+	if t.foc.el == f.el {
+		f.revealBy(pad)
+	}
 	f.markPaint()
 }
 

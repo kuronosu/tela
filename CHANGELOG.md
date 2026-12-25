@@ -129,6 +129,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - What is behind a selection shows through it, as over a colored background.
   - In a `relative` span that is moved, the highlight is over its background and a click puts the caret where the text is painted.
   - The rows of a `VirtualList` that a selection covers stay mounted, up to 256, so scrolling no longer clears it.
+- An `Input` or a `Textarea` without the focus stays where it is scrolled when the app sets its value or its selection, as in a browser: it went to its caret, mostly at the end.
 - A line-through is as thick as a browser's and on whole pixels, so it is sharp. `decoration-from-font` gives a line the thickness of the font: it did nothing.
 - `space-x-*` between the inline elements of a paragraph is a margin, as in Tailwind: the negative ones work, it goes on the side where an element with `Dir` ends, elements without a space between them no longer break apart, and it works in a span too. A class that changes it is applied again.
 - `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it.
