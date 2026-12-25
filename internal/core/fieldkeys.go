@@ -16,18 +16,13 @@ import (
 // A keydown that no handler prevented runs the field's key binding
 // (fieldBinding) before the other default actions. The bindings are
 // those of the Tree's flavor (Config.Flavor, the host's by default,
-// ADR-221), so every platform's are tested on any OS. They follow
-// Chromium on each platform: Windows and Linux (Ctrl shortcuts,
-// Ctrl+arrows by word with the Windows or GTK word convention,
-// Shift+Delete, Ctrl+Insert and Shift+Insert, Ctrl+Y and Ctrl+Shift+Z for
-// redo; on Linux Up, Down, Page Up and Page Down in a single-line field go
-// to its start or end, on Windows they do nothing), and macOS's Command
-// and Option conventions (macBinding) for the Cocoa backend. A key's
-// Text is typed when neither Ctrl nor Meta is held, nor Alt on Windows
-// and Linux (Option types characters on macOS). Tab is not consumed
-// (it moves the focus), nor are keys without a binding (Escape, function
-// keys), which keep their default actions. During an IME composition and
-// for KeyProcess keys nothing runs: the IME owns the keys.
+// ADR-221), so every platform's are tested on any OS, and follow Chromium
+// on each platform: pcKeys has those of Linux and Windows, macKeys the
+// Mac's. A key without one keeps its default actions (Tab moves the focus,
+// Escape, the function keys), and a key's Text is typed when neither Ctrl
+// nor Meta is held, nor Alt on Windows and Linux (Option types characters
+// on macOS). During an IME composition and for KeyProcess keys nothing
+// runs: the IME owns the keys.
 //
 // Edits run as edit commands: Plan, OnBeforeInput (canceled by
 // PreventDefault), Apply, OnChange; movements and selections fire no
@@ -62,6 +57,121 @@ const (
 	actSubmit                     // implicit submission (form.go)
 )
 
+// keyRow is what a key does in a text field, by the modifiers held; what is
+// left out is no command. With Shift a movement extends the selection.
+type keyRow struct {
+	plain, ctrl edit.CommandKind
+	// Linux and Windows, where Alt and Meta have no commands.
+	shift, ctrlShift edit.CommandKind
+	// A Mac, where a modifier that the row does not name changes nothing:
+	// Control+Left is Left. Only commandShift tells Shift apart.
+	option, command, commandShift edit.CommandKind
+}
+
+// pcKeys are the keys of a text field on Linux and Windows, by name or, for
+// the shortcuts, by letter. The commands of several lines are those of a
+// Textarea: singleLine has the Input's.
+var pcKeys = map[platform.Key]keyRow{
+	platform.KeyArrowLeft:  {plain: edit.MoveLeft, shift: edit.MoveLeft, ctrl: edit.MoveWordLeft, ctrlShift: edit.MoveWordLeft},
+	platform.KeyArrowRight: {plain: edit.MoveRight, shift: edit.MoveRight, ctrl: edit.MoveWordRight, ctrlShift: edit.MoveWordRight},
+	platform.KeyArrowUp:    {plain: edit.MoveUp, shift: edit.MoveUp, ctrl: edit.MoveUp, ctrlShift: edit.MoveUp},
+	platform.KeyArrowDown:  {plain: edit.MoveDown, shift: edit.MoveDown, ctrl: edit.MoveDown, ctrlShift: edit.MoveDown},
+	platform.KeyPageUp:     {plain: edit.MovePageUp, shift: edit.MovePageUp, ctrl: edit.MovePageUp, ctrlShift: edit.MovePageUp},
+	platform.KeyPageDown:   {plain: edit.MovePageDown, shift: edit.MovePageDown, ctrl: edit.MovePageDown, ctrlShift: edit.MovePageDown},
+	platform.KeyHome:       {plain: edit.MoveLineStart, shift: edit.MoveLineStart, ctrl: edit.MoveDocumentStart, ctrlShift: edit.MoveDocumentStart},
+	platform.KeyEnd:        {plain: edit.MoveLineEnd, shift: edit.MoveLineEnd, ctrl: edit.MoveDocumentEnd, ctrlShift: edit.MoveDocumentEnd},
+
+	platform.KeyBackspace: {plain: edit.DeleteBackward, shift: edit.DeleteBackward, ctrl: edit.DeleteWordBackward, ctrlShift: edit.DeleteWordBackward},
+	platform.KeyDelete:    {plain: edit.DeleteForward, shift: edit.Cut, ctrl: edit.DeleteWordForward},
+	platform.KeyInsert:    {shift: edit.Paste, ctrl: edit.Copy},
+	platform.KeyEnter:     {plain: edit.InsertLineBreak, shift: edit.InsertLineBreak},
+	platform.KeyTab:       {},
+	platform.KeyEscape:    {},
+
+	"a": {ctrl: edit.SelectAll},
+	"c": {ctrl: edit.Copy},
+	"v": {ctrl: edit.Paste, ctrlShift: edit.Paste}, // Ctrl+Shift+V pastes plain text, as all pastes here
+	"x": {ctrl: edit.Cut},
+	"y": {ctrl: edit.Redo},
+	"z": {ctrl: edit.Undo, ctrlShift: edit.Redo},
+}
+
+// macKeys are the keys of a text field on a Mac, as pcKeys. Home, End, Page
+// Up and Page Down are not there: they scroll and leave the caret.
+var macKeys = map[platform.Key]keyRow{
+	platform.KeyArrowLeft:  {plain: edit.MoveLeft, option: edit.MoveWordLeft, command: edit.MoveLineStart},
+	platform.KeyArrowRight: {plain: edit.MoveRight, option: edit.MoveWordRight, command: edit.MoveLineEnd},
+	platform.KeyArrowUp:    {plain: edit.MoveUp, command: edit.MoveDocumentStart},
+	platform.KeyArrowDown:  {plain: edit.MoveDown, command: edit.MoveDocumentEnd},
+
+	platform.KeyBackspace: {plain: edit.DeleteBackward, option: edit.DeleteWordBackward, command: edit.DeleteToLineStart},
+	platform.KeyDelete:    {plain: edit.DeleteForward, option: edit.DeleteWordForward},
+	platform.KeyEnter:     {plain: edit.InsertLineBreak},
+	platform.KeyTab:       {},
+	platform.KeyEscape:    {},
+
+	"a": {ctrl: edit.MoveLineStart, command: edit.SelectAll},
+	"c": {command: edit.Copy},
+	"e": {ctrl: edit.MoveLineEnd},
+	"k": {ctrl: edit.DeleteToLineEnd},
+	"v": {command: edit.Paste},
+	"x": {command: edit.Cut},
+	"z": {command: edit.Undo, commandShift: edit.Redo},
+}
+
+// singleLine returns what an Input does with command k, for the ones of
+// several lines: Enter submits, and up and down go to the ends of the text,
+// or do nothing on Windows.
+func singleLine(fl platform.Flavor, k edit.CommandKind) (edit.CommandKind, fieldAction) {
+	edge := edit.MoveDocumentStart
+	switch k {
+	case edit.InsertLineBreak:
+		return edit.CommandNone, actSubmit
+	case edit.MoveUp, edit.MovePageUp:
+	case edit.MoveDown, edit.MovePageDown:
+		edge = edit.MoveDocumentEnd
+	default:
+		return k, actCommand
+	}
+	if fl == platform.FlavorWindows {
+		return edit.CommandNone, actConsume
+	}
+	return edge, actCommand
+}
+
+// pc returns the command of row r of pcKeys for the modifiers of e.
+func (r keyRow) pc(e KeyboardEvent) edit.CommandKind {
+	switch {
+	case e.Alt || e.Meta:
+		return edit.CommandNone
+	case e.Ctrl && e.Shift:
+		return r.ctrlShift
+	case e.Ctrl:
+		return r.ctrl
+	case e.Shift:
+		return r.shift
+	}
+	return r.plain
+}
+
+// mac returns the command of row r of macKeys for the modifiers of e. A
+// letter (not a named key) has none with Control and Command together.
+func (r keyRow) mac(e KeyboardEvent, named bool) edit.CommandKind {
+	switch {
+	case e.Ctrl && e.Meta && !named:
+		return edit.CommandNone
+	case e.Meta && e.Shift && r.commandShift != edit.CommandNone:
+		return r.commandShift
+	case e.Meta && r.command != edit.CommandNone:
+		return r.command
+	case e.Ctrl && r.ctrl != edit.CommandNone:
+		return r.ctrl
+	case e.Alt && r.option != edit.CommandNone:
+		return r.option
+	}
+	return r.plain
+}
+
 // shortcutLetter returns the lower-case Latin letter of a shortcut key:
 // the logical key when it is a letter, else the physical key's ("KeyZ"),
 // so Ctrl+Z works on non-Latin layouts as in Chromium.
@@ -76,231 +186,44 @@ func shortcutLetter(e KeyboardEvent) string {
 	return ""
 }
 
-// fieldBinding returns what keydown e does in field f with the bindings
-// of flavor fl (resolved); txt is the text the key produces.
+// fieldBinding returns what keydown e does in a text field, multi a
+// Textarea, with the bindings of flavor fl (resolved); txt is the text the
+// key produces.
 func fieldBinding(fl platform.Flavor, multi bool, e KeyboardEvent, txt string) (edit.Command, fieldAction) {
-	if fl == platform.FlavorMac {
-		return macBinding(multi, e, txt)
+	mac := fl == platform.FlavorMac
+	keys := pcKeys
+	if mac {
+		keys = macKeys
 	}
-	cmd := func(k edit.CommandKind) (edit.Command, fieldAction) {
-		return edit.Command{Kind: k, Extend: e.Shift}, actCommand
+	row, named := keys[platform.Key(e.Key)]
+	named = named && len(e.Key) > 1 // not a letter's row
+	if !named && (e.Ctrl || e.Meta) {
+		row = keys[platform.Key(shortcutLetter(e))]
 	}
-	ctrl := e.Ctrl && !e.Alt && !e.Meta
-	plain := !e.Ctrl && !e.Alt && !e.Meta
-	switch Key := e.Key; Key {
-	case KeyValue(platform.KeyArrowLeft), KeyValue(platform.KeyArrowRight):
-		left := Key == KeyValue(platform.KeyArrowLeft)
-		switch {
-		case ctrl && left:
-			return cmd(edit.MoveWordLeft)
-		case ctrl:
-			return cmd(edit.MoveWordRight)
-		case plain && left:
-			return cmd(edit.MoveLeft)
-		case plain:
-			return cmd(edit.MoveRight)
+	var k edit.CommandKind
+	if mac {
+		k = row.mac(e, named)
+	} else {
+		k = row.pc(e)
+	}
+	switch k {
+	case edit.CommandNone:
+		// Alt chords are shortcuts, not text (Chromium: WM_SYSCHAR on
+		// Windows, GTK's accelerators on Linux). AltGr is never reported as
+		// Alt, so its characters type; an Alt+numpad character arrives after
+		// the Alt release, without Alt (win32).
+		if txt != "" && !named && !e.Ctrl && !e.Meta && (mac || !e.Alt) {
+			return edit.Command{Kind: edit.InsertText, Text: txt}, actCommand
 		}
 		return edit.Command{}, actNone
-	case KeyValue(platform.KeyArrowUp), KeyValue(platform.KeyArrowDown), KeyValue(platform.KeyPageUp), KeyValue(platform.KeyPageDown):
-		if e.Alt || e.Meta {
-			return edit.Command{}, actNone
-		}
-		up := Key == KeyValue(platform.KeyArrowUp) || Key == KeyValue(platform.KeyPageUp)
-		page := Key == KeyValue(platform.KeyPageUp) || Key == KeyValue(platform.KeyPageDown)
-		switch {
-		case multi && page && up:
-			return cmd(edit.MovePageUp)
-		case multi && page:
-			return cmd(edit.MovePageDown)
-		case multi && up:
-			return cmd(edit.MoveUp)
-		case multi:
-			return cmd(edit.MoveDown)
-		case fl == platform.FlavorWindows:
-			return edit.Command{}, actConsume
-		case up:
-			return cmd(edit.MoveDocumentStart)
-		}
-		return cmd(edit.MoveDocumentEnd)
-	case KeyValue(platform.KeyHome), KeyValue(platform.KeyEnd):
-		home := Key == KeyValue(platform.KeyHome)
-		switch {
-		case ctrl && home:
-			return cmd(edit.MoveDocumentStart)
-		case ctrl:
-			return cmd(edit.MoveDocumentEnd)
-		case plain && home:
-			return cmd(edit.MoveLineStart)
-		case plain:
-			return cmd(edit.MoveLineEnd)
-		}
-		return edit.Command{}, actNone
-	case KeyValue(platform.KeyBackspace):
-		switch {
-		case ctrl:
-			return edit.Command{Kind: edit.DeleteWordBackward}, actCommand
-		case plain:
-			return edit.Command{Kind: edit.DeleteBackward}, actCommand
-		}
-		return edit.Command{}, actNone
-	case KeyValue(platform.KeyDelete):
-		switch {
-		case plain && e.Shift:
-			return edit.Command{Kind: edit.Cut}, actCommand
-		case ctrl && !e.Shift:
-			return edit.Command{Kind: edit.DeleteWordForward}, actCommand
-		case plain:
-			return edit.Command{Kind: edit.DeleteForward}, actCommand
-		}
-		return edit.Command{}, actNone
-	case KeyValue(platform.KeyInsert):
-		switch {
-		case ctrl && !e.Shift:
-			return edit.Command{Kind: edit.Copy}, actCommand
-		case plain && e.Shift:
-			return edit.Command{}, actPaste
-		}
-		return edit.Command{}, actNone
-	case KeyValue(platform.KeyEnter):
-		switch {
-		case e.Ctrl || e.Alt || e.Meta:
-			return edit.Command{}, actNone
-		case multi:
-			return edit.Command{Kind: edit.InsertLineBreak}, actCommand
-		}
-		return edit.Command{}, actSubmit
-	case KeyValue(platform.KeyTab), KeyValue(platform.KeyEscape):
-		return edit.Command{}, actNone
+	case edit.Paste:
+		return edit.Command{}, actPaste
 	}
-	if ctrl {
-		switch shortcutLetter(e) {
-		case "a":
-			if !e.Shift {
-				return edit.Command{Kind: edit.SelectAll}, actCommand
-			}
-		case "z":
-			if e.Shift {
-				return edit.Command{Kind: edit.Redo}, actCommand
-			}
-			return edit.Command{Kind: edit.Undo}, actCommand
-		case "y":
-			if !e.Shift {
-				return edit.Command{Kind: edit.Redo}, actCommand
-			}
-		case "c":
-			if !e.Shift {
-				return edit.Command{Kind: edit.Copy}, actCommand
-			}
-		case "x":
-			if !e.Shift {
-				return edit.Command{Kind: edit.Cut}, actCommand
-			}
-		case "v":
-			// Ctrl+Shift+V pastes as plain text: the same for plain text.
-			return edit.Command{}, actPaste
-		}
+	act := actCommand
+	if !multi {
+		k, act = singleLine(fl, k)
 	}
-	// Alt chords are shortcuts, not text (Chromium: WM_SYSCHAR on
-	// Windows, GTK's accelerators on Linux). AltGr is never reported as
-	// Alt, so its characters type; an Alt+numpad character arrives after
-	// the Alt release, without Alt (win32).
-	if txt != "" && plain {
-		return edit.Command{Kind: edit.InsertText, Text: txt}, actCommand
-	}
-	return edit.Command{}, actNone
-}
-
-// macBinding is fieldBinding with macOS's conventions: Command for the
-// clipboard, undo and select all; Option+arrows by word; Command+arrows
-// to the line and text edges; Option+Backspace and Command+Backspace
-// delete by word and to the line start.
-func macBinding(multi bool, e KeyboardEvent, txt string) (edit.Command, fieldAction) {
-	cmd := func(k edit.CommandKind) (edit.Command, fieldAction) {
-		return edit.Command{Kind: k, Extend: e.Shift}, actCommand
-	}
-	switch e.Key {
-	case KeyValue(platform.KeyArrowLeft), KeyValue(platform.KeyArrowRight):
-		left := e.Key == KeyValue(platform.KeyArrowLeft)
-		switch {
-		case e.Meta && left:
-			return cmd(edit.MoveLineStart)
-		case e.Meta:
-			return cmd(edit.MoveLineEnd)
-		case e.Alt && left:
-			return cmd(edit.MoveWordLeft)
-		case e.Alt:
-			return cmd(edit.MoveWordRight)
-		case left:
-			return cmd(edit.MoveLeft)
-		}
-		return cmd(edit.MoveRight)
-	case KeyValue(platform.KeyArrowUp), KeyValue(platform.KeyArrowDown):
-		up := e.Key == KeyValue(platform.KeyArrowUp)
-		switch {
-		case e.Meta && up:
-			return cmd(edit.MoveDocumentStart)
-		case e.Meta:
-			return cmd(edit.MoveDocumentEnd)
-		case multi && up:
-			return cmd(edit.MoveUp)
-		case multi:
-			return cmd(edit.MoveDown)
-		case up:
-			return cmd(edit.MoveDocumentStart)
-		}
-		return cmd(edit.MoveDocumentEnd)
-	case KeyValue(platform.KeyBackspace):
-		switch {
-		case e.Meta:
-			return edit.Command{Kind: edit.DeleteToLineStart}, actCommand
-		case e.Alt:
-			return edit.Command{Kind: edit.DeleteWordBackward}, actCommand
-		}
-		return edit.Command{Kind: edit.DeleteBackward}, actCommand
-	case KeyValue(platform.KeyDelete):
-		if e.Alt {
-			return edit.Command{Kind: edit.DeleteWordForward}, actCommand
-		}
-		return edit.Command{Kind: edit.DeleteForward}, actCommand
-	case KeyValue(platform.KeyEnter):
-		if multi {
-			return edit.Command{Kind: edit.InsertLineBreak}, actCommand
-		}
-		return edit.Command{}, actSubmit
-	case KeyValue(platform.KeyTab), KeyValue(platform.KeyEscape):
-		return edit.Command{}, actNone
-	}
-	if e.Meta && !e.Ctrl {
-		switch shortcutLetter(e) {
-		case "a":
-			return edit.Command{Kind: edit.SelectAll}, actCommand
-		case "z":
-			if e.Shift {
-				return edit.Command{Kind: edit.Redo}, actCommand
-			}
-			return edit.Command{Kind: edit.Undo}, actCommand
-		case "c":
-			return edit.Command{Kind: edit.Copy}, actCommand
-		case "x":
-			return edit.Command{Kind: edit.Cut}, actCommand
-		case "v":
-			return edit.Command{}, actPaste
-		}
-	}
-	if e.Ctrl && !e.Meta {
-		switch shortcutLetter(e) {
-		case "a":
-			return cmd(edit.MoveLineStart)
-		case "e":
-			return cmd(edit.MoveLineEnd)
-		case "k":
-			return edit.Command{Kind: edit.DeleteToLineEnd}, actCommand
-		}
-	}
-	if txt != "" && !e.Ctrl && !e.Meta {
-		return edit.Command{Kind: edit.InsertText, Text: txt}, actCommand
-	}
-	return edit.Command{}, actNone
+	return edit.Command{Kind: k, Extend: e.Shift}, act
 }
 
 // fieldKey runs the default action of keydown e in the focused field f
