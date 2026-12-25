@@ -347,12 +347,21 @@ func (p pipes) Accept() (net.Conn, error) {
 func (p pipes) Close() error   { return nil }
 func (p pipes) Addr() net.Addr { return &net.TCPAddr{} }
 
-// The network goes, in the middle of a stream, and comes back.
+// The network goes, in the middle of a stream, and comes back, before the server
+// behind its gateway does.
 func TestUseStreamOverHTTP(t *testing.T) {
 	defer web.SetServer("")
 	synctest.Test(t, func(t *testing.T) {
 		network := make(pipes)
-		server := &http.Server{Handler: web.Handler()}
+		var starting atomic.Bool
+		handler := web.Handler()
+		server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if starting.CompareAndSwap(true, false) {
+				http.Error(w, "<h1>Gateway Timeout</h1>", http.StatusGatewayTimeout)
+				return
+			}
+			handler.ServeHTTP(w, r)
+		})}
 		go server.Serve(network)
 		var wire net.Conn
 		var down atomic.Bool
@@ -386,8 +395,12 @@ func TestUseStreamOverHTTP(t *testing.T) {
 		if !errors.Is(last, web.Unavailable) {
 			t.Errorf("it fails with %v", last)
 		}
+		starting.Store(true)
 		down.Store(false)
 		app.ExpectText("connected true, failed false")
+		if starting.Load() {
+			t.Error("the gateway was not asked")
+		}
 		app.Close()
 		close(network)
 		transport.CloseIdleConnections()

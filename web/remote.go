@@ -274,6 +274,11 @@ func (d *decl) answered(ctx context.Context, resp *response, r *request, want st
 		}
 	}
 	code := codeOfStatus(resp.status)
+	if code == TimedOut && d.kind.lasts() {
+		// Of a gateway whose server does not answer, as in a restart: a Stream
+		// and a Socket have no limit of their own.
+		code = Unavailable
+	}
 	where, _, _ := strings.Cut(r.url, "?")
 	var cause error
 	switch {

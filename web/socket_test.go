@@ -778,6 +778,19 @@ func TestSocketRestart(t *testing.T) {
 	if err := talk(t.Context(), hello{Do: "echo"}, nothing); !errors.Is(err, Unavailable) {
 		t.Errorf("without a server: %v", err)
 	}
+
+	// A gateway answers for a server that is not there yet.
+	var asked atomic.Int32
+	real := Handler()
+	inBubble(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if asked.Add(1) == 1 {
+			http.Error(w, "<h1>Gateway Timeout</h1>", http.StatusGatewayTimeout)
+			return
+		}
+		real.ServeHTTP(w, r)
+	}), func(t *testing.T, _ *memNet) {
+		is(t, "behind a gateway", talk(t.Context(), hello{Do: "echo"}, nothing, Reconnect(nil)), nil)
+	})
 }
 
 // Many clients that talk, leave and vanish at once leave nothing behind.
