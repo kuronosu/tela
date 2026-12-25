@@ -44,6 +44,25 @@ func simdEnv(gotool, experiments string) []string {
 	return []string{"GOEXPERIMENT=" + strings.TrimPrefix(experiments+",simd", ",")}
 }
 
+// codecsTag is the build tag that puts the video decoders of Tela that an app
+// imports in a program for the browser (ADR-422).
+const codecsTag = "telacodecs"
+
+var errCodecs = errors.New("-codecs is about the video decoders of a web app, and other programs have those that they import; add -web")
+
+// codecTags are the build tags of a program with them: tags, or without any
+// those of goflags, which a -tags on the command line replaces, and codecsTag.
+func codecTags(tags, goflags string) string {
+	user := tagsValue(tags)
+	if tags == "" {
+		user = goflagsTags(goflags)
+	}
+	if !slices.Contains(user, codecsTag) {
+		user = append(user, codecsTag)
+	}
+	return strings.Join(user, ",")
+}
+
 // webLdflags are the linker flags of a program for the web, before the
 // user's: without the symbol table and DWARF, which only a download pays
 // for (a panic keeps its file:line).

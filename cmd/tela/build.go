@@ -28,8 +28,8 @@ const buildUsage = `Usage:
 	tela build [-o path] [-id ID] [-name NAME] [-version V] [-icon file]
 	           [-console] [-tags list] [-ldflags flags] [-gcflags flags]
 	           [-trimpath] [-v] [pkg]
-	tela build -web [-static[=false]] [-offline[=false]] [-server os/arch|none]
-	                [-size] [-o path] [-name NAME]
+	tela build -web [-static[=false]] [-offline[=false]] [-codecs]
+	                [-server os/arch|none] [-size] [-o path] [-name NAME]
 	           [-version V] [-icon file] [build flags] [pkg]
 
 Builds the program of a package main (default ".") with CGO_ENABLED=0 for
@@ -113,6 +113,12 @@ build it once with -offline=false (or into the same folder without the flag),
 which writes in its place a worker that removes the former one and what it
 kept; publish that file for as long as former visitors may come back.
 
+Video plays with the browser's own decoders, which browsers have on https and
+on localhost only. With -codecs the program also has Tela's of VP8, VP9 and
+AV1, those that the app imports (video/codecs), about 0.5 MB compressed. They
+play where the browser's do not: on a page over plain http, in a browser
+without WebCodecs, or when the browser's fails. They are slow at 1080p.
+
 The title, the description and the icon are the App's (Title or -name,
 Description, icon.svg or icon.png). The page has the background of
 App.RootClass, in light and dark, until the first frame; without one it has
@@ -167,6 +173,8 @@ Flags:
 	               with it also when no page needs it
 	-offline       (with -web) a service worker, to open the app without a
 	               network; =false: the worker that removes it
+	-codecs        (with -web) Tela's own video decoders in the program too, for
+	               pages without https and browsers without WebCodecs
 	-id ID         the app's ID (CFBundleIdentifier): letters, digits,
 	               hyphens and periods, such as com.example.notes
 	-name NAME     the app's name (CFBundleName and the bundle's file name; the
@@ -196,7 +204,7 @@ const runUsage = `Usage:
 
 	tela run [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags flags]
 	         [-gcflags flags] [-trimpath] [-v] [pkg [args...]]
-	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
+	tela run -web [-addr host:port] [-no-open] [-codecs] [build flags] [pkg]
 
 Builds the program of a package main (default ".") and runs it, like go
 run, with CGO_ENABLED=0. Everything after pkg goes to the program as its
@@ -245,6 +253,8 @@ Flags:
 	               every network of this machine (default: localhost and the
 	               first free port from 8080)
 	-no-open       with -web, only print the address
+	-codecs        with -web, Tela's own video decoders in the program too (see
+	               "tela help build")
 
 Flags go before pkg: after it, everything belongs to the program.
 `
@@ -278,6 +288,9 @@ type buildOptions struct {
 	// Offline asks a web build for a service worker that keeps the site, or
 	// with -offline=false for the one that removes it.
 	Offline optBool
+	// Codecs puts the video decoders of Tela that the app imports in a program
+	// for the browser (-codecs, ADR-422).
+	Codecs bool
 	// Addr and NoOpen are of the server of tela run -web.
 	Addr   string
 	NoOpen bool
@@ -288,24 +301,38 @@ type buildOptions struct {
 	// Env is added to the go command's environment: tela package sets
 	// GOOS and GOARCH for each target there.
 	Env []string
-	// simd is added when that target is js (buildTarget.simd).
-	simd []string
+	// simd is added when that target is js (buildTarget.simd), where webTags
+	// take the place of Tags if there are any (buildTarget.webTags).
+	simd    []string
+	webTags string
 }
 
 // env is the go command's environment for o.
 func (o *buildOptions) env() []string {
 	env := append(goEnv(), o.Env...)
-	// The server of an app is built with the options of its page, for
-	// another target.
-	for _, v := range slices.Backward(env) {
-		if goos, ok := strings.CutPrefix(v, "GOOS="); ok {
-			if goos == "js" {
-				env = append(env, o.simd...)
-			}
-			break
-		}
+	if targetsJS(env) {
+		env = append(env, o.simd...)
 	}
 	return env
+}
+
+// tags are the -tags of go build for o, "" for those of GOFLAGS.
+func (o *buildOptions) tags() string {
+	if o.webTags != "" && targetsJS(append(goEnv(), o.Env...)) {
+		return o.webTags
+	}
+	return o.Tags
+}
+
+// targetsJS reports whether a program built with env is one for a browser: the
+// server of an app is built with the options of its page, for another target.
+func targetsJS(env []string) bool {
+	for _, v := range slices.Backward(env) {
+		if goos, ok := strings.CutPrefix(v, "GOOS="); ok {
+			return goos == "js"
+		}
+	}
+	return false
 }
 
 // register adds the flags both commands take.
@@ -335,6 +362,7 @@ func parseBuildArgs(args []string) (buildOptions, error) {
 	fs.BoolVar(&o.Size, "size", false, "")
 	fs.Var(&o.Static, "static", "")
 	fs.Var(&o.Offline, "offline", "")
+	fs.BoolVar(&o.Codecs, "codecs", false, "")
 	fs.StringVar(&o.Server, "server", "", "")
 	pkgs, err := parsePositionals("build", fs, args)
 	if err != nil {
@@ -360,6 +388,7 @@ func parseRunArgs(args []string) (buildOptions, error) {
 	fs.SetOutput(io.Discard)
 	o.register(fs)
 	fs.BoolVar(&o.Web, "web", false, "")
+	fs.BoolVar(&o.Codecs, "codecs", false, "")
 	registerServe(fs, &o.Addr, &o.NoOpen)
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -374,8 +403,12 @@ func parseRunArgs(args []string) (buildOptions, error) {
 			o.Args = rest[1:]
 		}
 	}
-	if err := checkServe(o.Web || os.Getenv("GOOS") == "js", o.Addr, o.NoOpen); err != nil {
+	web := o.Web || os.Getenv("GOOS") == "js"
+	if err := checkServe(web, o.Addr, o.NoOpen); err != nil {
 		return o, err
+	}
+	if o.Codecs && !web {
+		return o, errCodecs
 	}
 	err := o.validate("run") // changes o
 	return o, err
@@ -457,6 +490,8 @@ type buildTarget struct {
 	// simd is what the environment of a build for the web needs besides its
 	// target (simdEnv).
 	simd []string
+	// webTags are the build tags of such a build with -codecs, "" for its own.
+	webTags string
 	// deps are the packages go list printed besides pkg, by import path
 	// (only when the app's source is read).
 	deps map[string]listedPackage
@@ -487,14 +522,18 @@ func resolveBuildTarget(goBin string, opts buildOptions, command string) (*build
 	t.goos, t.goarch, t.goflags = env.GOOS, env.GOARCH, env.GOFLAGS
 	if t.goos == "js" {
 		t.simd = simdEnv(env.GOVERSION, env.GOEXPERIMENT)
+		if opts.Codecs {
+			t.webTags = codecTags(opts.Tags, t.goflags)
+			opts.webTags = t.webTags
+		}
 	}
 
 	args := []string{"list", "-e", "-json=" + buildListFields}
 	if t.goos == "darwin" || t.goos == "js" || t.goos == "windows" && command == "build" || command == "package" {
 		args = append(args, "-deps")
 	}
-	if opts.Tags != "" {
-		args = append(args, "-tags", opts.Tags)
+	if tags := opts.tags(); tags != "" {
+		args = append(args, "-tags", tags)
 	}
 	args = append(args, "--", opts.Pkg)
 	cmd = exec.Command(goBin, args...)
@@ -609,8 +648,8 @@ func packageBaseName(p listedPackage) string {
 // goBuild runs go build for opts into the file out.
 func goBuild(goBin string, opts buildOptions, out string, stderr io.Writer) error {
 	args := []string{"build", "-o", out}
-	if opts.Tags != "" {
-		args = append(args, "-tags", opts.Tags)
+	if tags := opts.tags(); tags != "" {
+		args = append(args, "-tags", tags)
 	}
 	if opts.Ldflags != "" {
 		args = append(args, "-ldflags", opts.Ldflags)
@@ -735,7 +774,7 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 		if err := checkWebFlags(opts); err != nil {
 			return "", err
 		}
-		opts.simd = t.simd
+		opts.simd, opts.webTags = t.simd, t.webTags
 		return buildWeb(goBin, opts, t, stderr)
 	}
 	if opts.Size {
@@ -746,6 +785,9 @@ func buildProgram(goBin string, opts buildOptions, stderr io.Writer) (string, er
 	}
 	if opts.Offline.set {
 		return "", errors.New("-offline is about the pages of a web build; add -web")
+	}
+	if opts.Codecs {
+		return "", errCodecs
 	}
 	if opts.Server != "" {
 		return "", errors.New("-server is about the server of a web build; add -web")
@@ -830,7 +872,7 @@ func runProgram(goBin string, opts buildOptions, stdout, stderr io.Writer) (int,
 		return 1, err
 	}
 	if probe.goos == "js" {
-		opts.simd = probe.simd
+		opts.simd, opts.webTags = probe.simd, probe.webTags
 		return runWeb(goBin, opts, probe, stdout, stderr)
 	}
 	if probe.goos != runtime.GOOS || probe.goarch != runtime.GOARCH {

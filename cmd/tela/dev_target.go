@@ -103,8 +103,10 @@ type devTarget struct {
 	// contents (empty for a package main built as is).
 	overlay map[string][]byte
 	// goflags is the GOFLAGS the go command applies in modDir (readGoEnv),
-	// for the flags and tags of the builds and of go list.
-	goflags string
+	// for the flags and tags of the builds and of go list. With tela dev -web
+	// -codecs the tag for them is in it, and hostFlags, those of the app's
+	// server, are without.
+	goflags, hostFlags string
 	// gocache and gotmpdir are GOCACHE and the user's GOTMPDIR there (the
 	// slow-start hint and the builds' temporary files, dev_hint.go).
 	gocache, gotmpdir string
@@ -161,6 +163,10 @@ func resolveDevTarget(goBin string, opts devOptions) (*devTarget, error) {
 		there = readGoEnv(goBin, t.modDir, goEnv())
 	}
 	t.goflags, t.gocache, t.gotmpdir = there.flags, there.gocache, there.gotmpdir
+	t.hostFlags = t.goflags
+	if opts.Codecs {
+		t.goflags += " -tags=" + codecTags("", t.goflags) // the last one counts
+	}
 	if opts.Web {
 		t.env = append(t.env[:len(t.env):len(t.env)], simdEnv(there.version, there.experiments)...)
 	}

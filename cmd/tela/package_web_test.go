@@ -74,6 +74,7 @@ func TestPackageWeb(t *testing.T) {
 		"-web -format zip ./webapp":         "about desktop packages",
 		"-web -os js ./served":              "one platform",
 		"-offline ./webapp":                 "add -web",
+		"-codecs ./webapp":                  "add -web",
 		"-os js -arch wasm ./webapp":        "pass -web",
 		"-web -static -arch arm64 ./served": "a site without one",
 	} {

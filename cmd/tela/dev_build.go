@@ -111,19 +111,23 @@ func hasGoFlag(goflags, name string) bool {
 // space-separated one ("-tags=a b", quoted whole in GOFLAGS), split by
 // tagsValue.
 func devTags(goflags string) string {
-	var user []string
-	for _, f := range splitGoFlags(goflags) {
-		if name, value, ok := goFlag(f); name == "tags" && ok {
-			user = tagsValue(value)
-		}
-	}
 	tags := []string{devBuildTags}
-	for _, t := range user {
+	for _, t := range goflagsTags(goflags) {
 		if !slices.Contains(tags, t) {
 			tags = append(tags, t)
 		}
 	}
 	return strings.Join(tags, ",")
+}
+
+// goflagsTags are the build tags that goflags sets.
+func goflagsTags(goflags string) (tags []string) {
+	for _, f := range splitGoFlags(goflags) {
+		if name, value, ok := goFlag(f); name == "tags" && ok {
+			tags = tagsValue(value)
+		}
+	}
+	return tags
 }
 
 // tagsValue splits the value of a -tags flag as the go command does

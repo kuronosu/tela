@@ -13,7 +13,7 @@
 //	tela mcp      [--size WxH] [--scale N] [--dark] [--preview NAME] [-v] [pkg]
 //	tela lsp      [-v]
 //	tela build    [-o path] [-id ID] [-name NAME] [-version V] [-icon file] [-console] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg]
-//	tela build -web [-static] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
+//	tela build -web [-static] [-codecs] [-server os/arch|none] [-size] [-o path] [-name NAME] [-version V] [-icon file] [build flags] [pkg]
 //	tela run      [-id ID] [-name NAME] [-version V] [-tags list] [-ldflags f] [-gcflags f] [-trimpath] [-v] [pkg [args...]]
 //	tela run -web [-addr host:port] [-no-open] [build flags] [pkg]
 //	tela package  [-format list] [-os list] [-arch list] [-o dir] [-version V] [-icon file] [-sign] [-sign-cmd cmd] [build flags] [pkg]

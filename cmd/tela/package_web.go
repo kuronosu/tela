@@ -34,7 +34,7 @@ func packageWeb(goBin string, opts packageOptions, log io.Writer) ([]pkgfmt.Outp
 	if err != nil {
 		return nil, err
 	}
-	o.simd = t.simd
+	o.simd, o.webTags = t.simd, t.webTags
 	src, err := readAppSource(t.pkg, t.deps)
 	if err != nil {
 		return nil, err
