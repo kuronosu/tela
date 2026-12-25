@@ -24,6 +24,10 @@ type callback struct {
 	reply chan error // the sign-in's outcome, for the page shown in the browser
 }
 
+// metadataTimeout bounds how long a sign-in may wait for the server's metadata,
+// which it asks for when it opens the browser.
+const metadataTimeout = 10 * time.Second
+
 // SignIn signs the user in with the authorization code flow, PKCE and
 // the system browser (RFC 8252, RFC 7636): it listens on 127.0.0.1 at a
 // free port, opens the authorization URL with Config.Open, waits for the
@@ -98,7 +102,7 @@ func (s *Session) SignIn(ctx context.Context) error {
 		<-served
 	}()
 
-	mctx, stopMetadata := context.WithCancel(ctx)
+	mctx, stopMetadata := context.WithTimeout(ctx, metadataTimeout)
 	defer stopMetadata()
 	published := make(chan *serverMetadata, 1)
 	go func() { published <- s.metadata(mctx) }()

@@ -395,7 +395,6 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [388](388-number-input.md) | 2026-12-24 | `kit.NumberInput`: a field for a number, pointers for its limits, three places for its buttons |  |
 | [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
 | [400](400-notification-links.md) | 2026-12-24 | `Notification.Open`: a link that `UseLaunch` gets when a notification is clicked after its process ended, or without an `OnClick` | extends 297 |
-| [403](403-drags-svg-print-and-menu-cues.md) | 2026-12-24 | A resting drag follows what scrolls under it; CSS geometry and `calc()` in SVG; ink crosses pages; drawn menus follow Windows' access key setting | amends 260, 272, 329, 330, 334 |
-| [401](401-app-building-blocks-rest.md) | 2026-12-24 | The router's history keeps 50 entries; `kit.Markdown` has footnotes, heading anchors and in-document links | amends 298 |
 | [401](401-app-building-blocks-rest.md) | 2026-12-24 | The router's history keeps 50 entries; `kit.Markdown` has footnotes, heading anchors and in-document links; `oauth` checks `iss`, retries a 401 and tells of a token not stored | amends 298 |
 | [402](402-mcp-attach-test-and-pending.md) | 2026-12-24 | `tela mcp --attach` tests replay other windows, resizes and dark mode; a `UseGo` goroutine parked in `NextFrame` is pending once | amends 308 |
+| [403](403-drags-svg-print-and-menu-cues.md) | 2026-12-24 | A resting drag follows what scrolls under it; CSS geometry and `calc()` in SVG; ink crosses pages; drawn menus follow Windows' access key setting | amends 260, 272, 329, 330, 334 |
