@@ -213,6 +213,7 @@ func TestStickFromBefore(t *testing.T) {
 		r := p.NewReader(func() { news++ })
 		told := func(when string) {
 			t.Helper()
+			synctest.Wait()
 			if news != 1 {
 				t.Errorf("%s: told %d times", when, news)
 			}
