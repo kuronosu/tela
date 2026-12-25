@@ -31,8 +31,8 @@ type Session struct {
 	tok    *Token
 	gen    int // changes whenever the account does, so a late refresh is dropped
 	flight *flight
-	// storeErr is why the secure storage does not have the refresh token the
-	// server rotated to.
+	// storeErr is why the secure storage does not have the tokens of the
+	// sign-in, or the refresh token the server rotated to.
 	storeErr error
 	// refused is an access token that a server answered 401 to right after it
 	// was issued: another one would not change its mind.
@@ -72,9 +72,10 @@ const refreshTimeout = 30 * time.Second
 // the secure storage's (desktop.ErrSecretCanceled when the user dismissed
 // the unlock prompt; ask again later).
 //
-// True with an error says that a refresh got a new refresh token that could
-// not be stored: the session works while the app runs, and the next start
-// would have to sign in again. A later refresh that is stored clears it.
+// True with an error says that the tokens of the sign-in, or a new refresh
+// token that a refresh got, could not be stored: the session works while the
+// app runs, and the next start would have to sign in again. A later refresh
+// that is stored clears it.
 func (s *Session) SignedIn(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -145,10 +146,12 @@ func (s *Session) signedIn(t Token) error {
 	s.loaded = true
 	s.tok = &t
 	s.gen++
+	gen := s.gen
 	s.storeErr, s.refused = nil, ""
 	s.mu.Unlock()
 	err := s.save()
 	s.notify(true, nil)
+	s.noteStored(gen, true, err)
 	return err
 }
 
@@ -255,17 +258,17 @@ func (s *Session) refuse(access string) {
 }
 
 // noteStored records whether the secure storage has what the session of
-// generation gen has, after writing it failed with err or worked: a rotated
-// refresh token that it does not have is lost with the process. A desktop
-// without secure storage keeps nothing, which SignIn has said.
-func (s *Session) noteStored(gen int, rotated bool, err error) {
+// generation gen has, after writing it failed with err or worked: a refresh
+// token that is new and that it does not have is lost with the process. A
+// desktop without secure storage keeps nothing, which SignIn has said.
+func (s *Session) noteStored(gen int, isNew bool, err error) {
 	s.mu.Lock()
 	was := s.storeErr
 	switch {
 	case s.gen != gen:
 	case err == nil:
 		s.storeErr = nil
-	case rotated && !errors.Is(err, desktop.ErrUnsupported):
+	case isNew && !errors.Is(err, desktop.ErrUnsupported):
 		s.storeErr = err
 	}
 	is := s.storeErr

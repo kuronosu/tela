@@ -12,9 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/desktop"
-	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/oauth"
 	"github.com/kuronosu/tela/oauth/oauthtest"
 	"github.com/kuronosu/tela/telatest"
@@ -146,55 +144,36 @@ func TestRetryWithARevokedGrant(t *testing.T) {
 	}
 }
 
-// A rotated refresh token that the secure storage does not take is not lost
-// silently: the session works, and says so.
-func TestRotatedTokenNotStored(t *testing.T) {
-	w := newWorld(t, oauthtest.TokenLifetime(time.Hour))
-	var clk clock
-	oauth.SetNow(t, clk.now)
-	s := w.signedIn()
-	first, _ := w.stored()
-
-	w.app.FailSecrets(desktop.ErrSecretCanceled)
-	clk.advance(2 * time.Hour)
-	tok, err := tokenOf(t, s)
-	if err != nil || tok.AccessToken == first.AccessToken {
-		t.Fatalf("Token: %v", err)
-	}
-	ok, err := call(func() (bool, error) { return s.SignedIn(ctx(t)) })
-	if !ok || !errors.Is(err, desktop.ErrSecretCanceled) {
-		t.Errorf("SignedIn: %v, %v; want true and the storage's error", ok, err)
-	}
-
-	w.app.FailSecrets(nil)
-	clk.advance(2 * time.Hour)
-	_, err = tokenOf(t, s)
-	check(t, err)
-	if ok, err := call(func() (bool, error) { return s.SignedIn(ctx(t)) }); !ok || err != nil {
-		t.Errorf("after a refresh that was stored: %v, %v", ok, err)
-	}
-}
-
-// UseSession puts that error in State.Err, and the account stays signed in.
-func TestUseSessionRotatedTokenNotStored(t *testing.T) {
+// Tokens that the secure storage does not take, of a sign-in or of a refresh
+// that rotated them, are not lost silently: the session works, and SignedIn and
+// State.Err say so for as long as it is so.
+func TestUseSessionTokensNotStored(t *testing.T) {
 	srv := oauthtest.NewServer()
 	t.Cleanup(srv.Close)
-	cfg := srv.Config()
 	var st oauth.State
-	app := telatest.MountFunc(t, func() tela.Node {
-		return h.Div(tela.C(sessionView(cfg, func(s oauth.State) { st = s })))
-	}, telatest.Timeout(10*time.Second))
-	app.Click(telatest.ByRole("button", "Sign in"))
-	app.ExpectText("status: signed in")
-
+	app := telatest.MountFunc(t, sessionView(srv.Config(), func(s oauth.State) { st = s }), telatest.Timeout(10*time.Second))
+	app.ExpectText("status: signed out")
+	refresh := func() {
+		t.Helper()
+		srv.ExpireAccessTokens()
+		if code, err := fetch(st.Session().Client(ctx(t)), srv.ResourceURL()); err != nil || code != 200 {
+			t.Fatalf("%d, %v", code, err)
+		}
+	}
+	shows := func(want error) {
+		t.Helper()
+		app.WaitFor("State.Err", func() bool { return st.Status == oauth.SignedIn && errors.Is(st.Err, want) })
+		if in, err := call(func() (bool, error) { return st.Session().SignedIn(ctx(t)) }); !in || !errors.Is(err, want) {
+			t.Errorf("SignedIn: %v, %v; want true, %v", in, err, want)
+		}
+	}
 	app.FailSecrets(desktop.ErrSecretCanceled)
-	srv.ExpireAccessTokens()
-	code, err := fetch(st.Session().Client(ctx(t)), srv.ResourceURL())
-	if err != nil || code != 200 {
-		t.Fatalf("%d, %v", code, err)
-	}
-	app.WaitFor("State.Err", func() bool { return errors.Is(st.Err, desktop.ErrSecretCanceled) })
-	if st.Status != oauth.SignedIn {
-		t.Errorf("status %v", st.Status)
-	}
+	app.Click(telatest.ByRole("button", "Sign in"))
+	shows(desktop.ErrSecretCanceled)
+	app.FailSecrets(nil)
+	refresh()
+	shows(nil)
+	app.FailSecrets(desktop.ErrSecretCanceled)
+	refresh()
+	shows(desktop.ErrSecretCanceled)
 }
