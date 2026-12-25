@@ -44,7 +44,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own, which its positioned descendants leave.
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
   - A row whose container is translucent, or has no background of its own, can show a light line between items that paint side by side at 125, 150 and 300 dpi, and any box one where a page's part meets the fill below it.
-  - A forced break in an item of a padded row leaves the bottom padding on the first page beside a stretched item.
+  - After a forced break, an item stretched to its row's height goes on with all its height that is left, so the row can be taller there; in a padded row, the bottom padding stays on the first page beside a stretched item.
 - **Router, Markdown, OAuth (ADR-298):** Alt+Left navigates a `Router` behind a modal dialog, as in Chromium. `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
 - **Examples:** `notes` and `dashboard` write many text sizes in px, which large text does not grow.
 
