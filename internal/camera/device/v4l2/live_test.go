@@ -3,7 +3,9 @@
 package v4l2
 
 import (
+	"flag"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,12 +14,13 @@ import (
 
 // TestLiveCamera turns on the first camera of the computer, with its light, for a
 // second at each size. It looks at the size, the rate and the average lightness of
-// the pictures, and keeps none.
+// the pictures, and keeps none. It has to be asked for by its name: nobody expects
+// the camera from all the live tests.
 //
 //	TELA_LIVE=1 CGO_ENABLED=0 go test -count=1 -v -run LiveCamera ./internal/camera/device/v4l2
 func TestLiveCamera(t *testing.T) {
-	if os.Getenv("TELA_LIVE") != "1" {
-		t.Skip("set TELA_LIVE=1 to turn on the camera of this computer")
+	if os.Getenv("TELA_LIVE") != "1" || !strings.Contains(flag.Lookup("test.run").Value.String(), "LiveCamera") {
+		t.Skip("set TELA_LIVE=1 and -run LiveCamera to turn on the camera of this computer")
 	}
 	d := newDriver(computer)
 	list, err := d.Devices()

@@ -176,7 +176,7 @@ On Hyprland, a headless sway, GNOME or KDE.
 - [ ] Printing: `TestLivePrint` (`internal/platform/internal/freedesktop`) with a print portal (GTK, GNOME or KDE), to a file
 - [ ] Drag and drop, and clipboard data (images, files, rich text), with real apps on Wayland and X11: only a drop from Nautilus into a Wayland window has been tried; text dropped into a field; text drags within a window, between windows and apps (move, and Ctrl to copy)
 - [ ] The drag autoscroll of a scroll container and the drag image; static text selection with real presses (double and triple click, Ctrl+C into another app)
-- [ ] Camera (ADR-409), never turned on: `TestLiveCamera` of `internal/camera/device/v4l2`; the light goes out, and unplugging it while it is open
+- [ ] Camera (ADR-409), never turned on: `TELA_LIVE=1 go test -v -run LiveCamera ./internal/camera/device/v4l2`; the light goes out, and unplugging it while it is open
 - [ ] Sound: the media controls and keys of GNOME and KDE with `examples/player`, `playerctl`, PulseAudio on real hardware
 - [ ] Video: X11's pacing on a 144 Hz monitor (ADR-343), `kit.Video` in fullscreen on Wayland and X11
 - [ ] `examples/notes`: sign in through a real browser with its demo server and a real one, the Secret Service's unlock prompts, desktop entry actions in the launchers (the entry is `NoDisplay`)
