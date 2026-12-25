@@ -41,6 +41,7 @@ const (
 	sessionVersion    = 1 // xdg_session_manager_v1
 	// wl_data_device_manager: dataDeviceManagerVersion in clipboard.go.
 	// zwp_text_input_manager_v3: textInputVersion in textinput.go.
+	// The pointer lock's two: pointerlock.go.
 )
 
 // startupTimeout bounds the roundtrips done by New.
@@ -85,7 +86,8 @@ type Backend struct {
 	// exporter is zxdg_exporter_v2 (foreign.go), nil when the compositor
 	// lacks it: portal requests then have no parent window.
 	exporter *protocols.ZxdgExporterV2
-	idle     idleState // idle.go
+	idle     idleState   // idle.go
+	locks    lockGlobals // pointerlock.go
 	// backgroundEffect is ext_background_effect_manager_v1, nil when the
 	// compositor lacks it, and canBlur its blur capability: transparent
 	// windows with a backdrop blur what is behind their content
@@ -278,6 +280,16 @@ func (b *Backend) onGlobal(e protocols.WlRegistryGlobalEvent) {
 				s.attachPinch()
 			}
 		}
+	case protocols.ZwpPointerConstraintsV1InterfaceName:
+		if g := &b.locks; g.constraints == nil {
+			g.constraints = protocols.WlRegistryBind[protocols.ZwpPointerConstraintsV1](b.registry, e.Name, min(e.Version, pointerConstraintsVersion))
+			g.constraintsName = e.Name
+		}
+	case protocols.ZwpRelativePointerManagerV1InterfaceName:
+		if g := &b.locks; g.relative == nil {
+			g.relative = protocols.WlRegistryBind[protocols.ZwpRelativePointerManagerV1](b.registry, e.Name, min(e.Version, relativePointerVersion))
+			g.relativeName = e.Name
+		}
 	case protocols.ZxdgDecorationManagerV1InterfaceName:
 		if b.decoration == nil {
 			b.decoration = protocols.WlRegistryBind[protocols.ZxdgDecorationManagerV1](b.registry, e.Name, min(e.Version, decorationVersion))
@@ -355,7 +367,8 @@ func (b *Backend) onGlobalRemove(e protocols.WlRegistryGlobalRemoveEvent) {
 			return
 		}
 	}
-	// Removing a singleton (compositor, shm, xdg_wm_base) only happens
+	b.lockGlobalRemoved(e.Name)
+	// Removing another singleton (compositor, shm, xdg_wm_base) only happens
 	// when the compositor shuts down; the connection error follows.
 }
 
@@ -576,6 +589,7 @@ func (b *Backend) poll(timeout int) error {
 	// A key event waits for a modifiers event that may follow it; at the
 	// end of what arrived, it is queued as is.
 	b.flushKeys()
+	b.flushMotion()
 	return err
 }
 
@@ -600,6 +614,12 @@ func (b *Backend) release() {
 		}
 		if b.gestures != nil && b.gestures.Version() >= 2 {
 			b.gestures.Release()
+		}
+		if b.locks.constraints != nil {
+			b.locks.constraints.Destroy()
+		}
+		if b.locks.relative != nil {
+			b.locks.relative.Destroy()
 		}
 		if b.decoration != nil {
 			b.decoration.Destroy()

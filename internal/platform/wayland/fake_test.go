@@ -114,7 +114,9 @@ func (fc *fakeComp) setRespond(f func(fc *fakeComp, r freq)) {
 //   - xdg_toplevel.destroy before its decoration (orphaned) or its dialog
 //     object (the backend's own rule: the dialog goes first);
 //   - xdg_surface.destroy before its toplevel (defunct_role_object);
-//   - wl_surface.destroy before its xdg_surface.
+//   - wl_surface.destroy before its xdg_surface;
+//   - lock_pointer on a surface that has a live lock (already_constrained), or
+//     a surface destroyed before its lock (the backend's own rule).
 //
 // Requests on destroyed objects are caught by handle (unknown object).
 type protoCheck struct {
@@ -129,6 +131,7 @@ type protoCheck struct {
 	attached  map[uint32]uint32 // wl_surface -> buffer attached, not committed
 	committed map[uint32]bool   // wl_surface -> a non-null buffer is committed
 	acked     map[uint32]bool   // xdg_surface -> ack_configure was sent
+	locks     map[uint32]uint32 // zwp_locked_pointer_v1 -> wl_surface
 }
 
 func (p *protoCheck) check(t *testing.T, r freq) {
@@ -137,7 +140,7 @@ func (p *protoCheck) check(t *testing.T, r freq) {
 			xsSurface: map[uint32]uint32{}, surfaceXs: map[uint32]uint32{}, xsTop: map[uint32]uint32{},
 			topXs: map[uint32]uint32{}, topDeco: map[uint32]uint32{}, decoTop: map[uint32]uint32{},
 			topDialog: map[uint32]uint32{}, dialogTop: map[uint32]uint32{}, attached: map[uint32]uint32{},
-			committed: map[uint32]bool{}, acked: map[uint32]bool{},
+			committed: map[uint32]bool{}, acked: map[uint32]bool{}, locks: map[uint32]uint32{},
 		}
 	}
 	switch {
@@ -196,7 +199,21 @@ func (p *protoCheck) check(t *testing.T, r freq) {
 			t.Errorf("fake: buffer committed to wl_surface#%d before xdg_surface#%d was configured (unconfigured_buffer)", r.id, xs)
 		}
 		p.committed[r.id] = b != 0
+	case r.is("zwp_pointer_constraints_v1.lock_pointer"):
+		for l, s := range p.locks {
+			if s == r.u(1) {
+				t.Errorf("fake: lock_pointer on wl_surface#%d, which has zwp_locked_pointer_v1#%d (already_constrained)", s, l)
+			}
+		}
+		p.locks[r.u(0)] = r.u(1)
+	case r.is("zwp_locked_pointer_v1.destroy"):
+		delete(p.locks, r.id)
 	case r.is("wl_surface.destroy"):
+		for l, s := range p.locks {
+			if s == r.id {
+				t.Errorf("fake: wl_surface#%d destroyed before its zwp_locked_pointer_v1#%d", s, l)
+			}
+		}
 		if xs, ok := p.surfaceXs[r.id]; ok {
 			t.Errorf("fake: wl_surface#%d destroyed before its xdg_surface#%d", r.id, xs)
 		}

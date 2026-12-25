@@ -566,6 +566,7 @@ func (ds *dragSource) destroyIcon() {
 // seat's pointer events are ignored until the compositor's leave or next
 // enter (pointerState.taken).
 func (s *seat) takePointer() {
+	s.endLock(s.ptr.focus)
 	s.flushPointer()
 	p := &s.ptr
 	w := p.focus

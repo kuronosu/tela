@@ -202,6 +202,7 @@ func (k *kbd) loseFocus(now time.Duration) {
 	if w == nil {
 		return
 	}
+	k.s.endLock(w)
 	k.focus = nil
 	for _, r := range k.held.ReleaseAll(now) {
 		k.s.b.enqueue(w, r)

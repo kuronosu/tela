@@ -370,6 +370,7 @@ func (w *Window) SetVisible(visible bool) {
 	}
 	w.ctl.hidden = !visible
 	if !visible {
+		w.endLock()
 		w.SetHidden(true)
 		w.ctl.activationToken = "" // an activation waiting for the map is void
 		if w.mapped {

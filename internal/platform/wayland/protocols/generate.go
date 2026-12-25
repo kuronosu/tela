@@ -11,7 +11,8 @@
 // xdg-toplevel-icon-v1, xdg-session-management-v1 and
 // ext-background-effect-v1, from the 1.49 release tarball). KDE's
 // plasma-wayland-protocols are not vendored: their XML is
-// LGPL-2.1-or-later (ADR-261). To add a protocol, copy its XML into xml/ and run
+// LGPL-2.1-or-later (ADR-261). pointer-constraints-unstable-v1 and
+// relative-pointer-unstable-v1 (ADR-404) are from 1.50. To add a protocol, copy its XML into xml/ and run
 //
 //	go generate ./internal/platform/wayland/...
 //

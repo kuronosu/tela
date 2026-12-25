@@ -25,6 +25,10 @@
 //   - zwp_pointer_gestures_v1 (optional, version up to 2): the pinch of a
 //     touchpad, delivered as the wheel with Ctrl (pinch.go). Without it a
 //     pinch does not reach the app.
+//   - zwp_pointer_constraints_v1 and zwp_relative_pointer_manager_v1
+//     (optional, version 1, used only together): the lock of the pointer
+//     (pointerlock.go). Without them LockPointer is refused. Without
+//     wp_cursor_shape_manager_v1 the cursor stays visible.
 //   - zxdg_decoration_manager_v1 (optional): server-side decorations are
 //     requested for decorated windows, client-side ones for frameless
 //     windows. Without it, or when the compositor picks client-side,

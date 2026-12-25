@@ -86,6 +86,7 @@ func (s *seat) attachCursorShape() {
 }
 
 func (s *seat) releasePointer() {
+	s.endLock(s.ptr.focus)
 	if s.ptr.focus != nil {
 		// The device went away mid-sequence: end it for the app.
 		s.ptr.leave(s.b.Now())
@@ -146,6 +147,11 @@ func (s *seat) listen() {
 		if w == nil {
 			return // not ours (or already destroyed)
 		}
+		if s.ptr.locked && s.ptr.focus == w {
+			s.applyCursor(w.cursor) // hidden again, with the new serial
+			return
+		}
+		s.endLock(s.ptr.focus)
 		s.ptr.enter(w, e.SurfaceX, e.SurfaceY, b.Now())
 		w.endResize() // the compositor had the pointer for all of it
 		// The cursor image is undefined on enter: set it now (the resize
@@ -156,12 +162,13 @@ func (s *seat) listen() {
 	})
 	p.SetLeaveHandler(func(e protocols.WlPointerLeaveEvent) {
 		s.inputSerial(e.Serial)
+		s.endLock(s.ptr.focus)
 		s.ptr.leave(b.Now())
 		after()
 	})
 	p.SetMotionHandler(func(e protocols.WlPointerMotionEvent) {
 		s.ptr.motion(e.SurfaceX, e.SurfaceY, b.eventTime(e.Time))
-		if !s.ptr.taken {
+		if !s.ptr.taken && !s.ptr.locked {
 			s.pointerMoved()
 		}
 		after()
@@ -172,8 +179,9 @@ func (s *seat) listen() {
 		t := b.eventTime(e.Time)
 		// Presses on a resize edge or in a caption region, and the rest
 		// of their sequence, are the compositor's (windowctl.go); so is
-		// the pointer while a drag of ours holds it (taken).
-		if !s.ptr.taken && !s.osButton(pointerButton(e.Button), pressed, e.Serial, t) {
+		// the pointer while a drag of ours holds it (taken). A locked
+		// pointer is nowhere: every press is the app's.
+		if !s.ptr.taken && (s.ptr.locked || !s.osButton(pointerButton(e.Button), pressed, e.Serial, t)) {
 			if pressed {
 				s.pressSerial = e.Serial
 			}
@@ -212,12 +220,13 @@ func (s *seat) flushPointer() {
 // wp_cursor_shape_v1 any shape works, and CursorNone hides the cursor with
 // wl_pointer.set_cursor(NULL). Without the protocol the cursor is left
 // alone, including for CursorNone, because a hidden cursor could not be
-// restored without loading an xcursor theme (a later task).
+// restored without loading an xcursor theme (a later task). A locked pointer
+// shows none, whatever c is.
 func (s *seat) applyCursor(c platform.Cursor) {
 	if s.pointer == nil || s.shape == nil {
 		return
 	}
-	if c == platform.CursorNone {
+	if c == platform.CursorNone || s.ptr.locked {
 		s.pointer.SetCursor(s.enterSerial, nil, 0, 0)
 		return
 	}
@@ -297,6 +306,13 @@ type pointerState struct {
 	// was told it left, and nothing is delivered until the compositor's
 	// leave or next enter, or the drag's end.
 	taken bool
+	// locked: the pointer is locked to focus (pointerlock.go): pos stays
+	// where it was, and moved is the motion of the frame not emitted yet
+	// (hasMoved), with the time of its last part.
+	locked   bool
+	moved    [2]float64
+	movedAt  time.Duration
+	hasMoved bool
 
 	// Events of the current frame, in order.
 	out []windowEvent
@@ -360,7 +376,7 @@ func (p *pointerState) leave(now time.Duration) {
 }
 
 func (p *pointerState) motion(x, y float64, t time.Duration) {
-	if p.focus == nil || p.taken {
+	if p.focus == nil || p.taken || p.locked {
 		return
 	}
 	p.pos = platform.Point{X: float32(x), Y: float32(y)}
@@ -375,6 +391,7 @@ func (p *pointerState) button(code uint32, pressed bool, t time.Duration) {
 	if p.focus == nil || p.taken || btn == platform.ButtonNone {
 		return
 	}
+	p.emitMotion() // it came before, with the buttons of then
 	action := platform.PointerUp
 	if pressed {
 		if p.buttons.Has(btn) {
@@ -455,7 +472,11 @@ func (p *pointerState) axisStop(a protocols.WlPointerAxis, t time.Duration) {
 }
 
 func (p *pointerState) emit(a platform.PointerAction, btn platform.PointerButton, t time.Duration) {
-	p.out = append(p.out, windowEvent{p.focus, platform.PointerEvent{
+	p.out = append(p.out, windowEvent{p.focus, p.event(a, btn, t)})
+}
+
+func (p *pointerState) event(a platform.PointerAction, btn platform.PointerButton, t time.Duration) platform.PointerEvent {
+	return platform.PointerEvent{
 		Action:  a,
 		Kind:    platform.PointerMouse,
 		Pos:     p.pos,
@@ -463,7 +484,7 @@ func (p *pointerState) emit(a platform.PointerAction, btn platform.PointerButton
 		Buttons: p.buttons,
 		Mods:    p.mods,
 		Time:    t,
-	}})
+	}
 }
 
 // frame ends a pointer frame and returns its events: the pointer events in
@@ -485,6 +506,7 @@ func (p *pointerState) emit(a platform.PointerAction, btn platform.PointerButton
 // may or may not send axis_stop, so their events have ScrollPhaseNone and
 // their stops are ignored.
 func (p *pointerState) frame() []windowEvent {
+	p.emitMotion()
 	out := p.out
 	p.out = nil
 	moved := p.hasDelta || p.hasV120 || p.hasDiscr

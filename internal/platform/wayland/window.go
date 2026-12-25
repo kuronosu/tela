@@ -132,6 +132,9 @@ type Window struct {
 	// dmabuf is the window's side of presenting dmabufs (dmabuf.go).
 	dmabuf dmabufState
 
+	// lock is the lock of the pointer, nil without one (pointerlock.go).
+	lock *pointerLock
+
 	// saved ends its unsaved changes, nil while it has none (unsaved.go).
 	saved func()
 }
@@ -382,6 +385,9 @@ func (w *Window) updateFocus() {
 	f := w.activated || w.kbdFocus > 0
 	if f == w.focused {
 		return
+	}
+	if !f {
+		w.endLock()
 	}
 	w.focused = f
 	w.b.enqueue(w, platform.FocusEvent{Focused: f})
@@ -748,7 +754,8 @@ func (w *Window) Close() {
 	}
 	b := w.b
 	w.closeChildren()
-	b.loop.Remove(w) // marks it closed and drops its queued events
+	w.UnlockPointer() // the lock goes before its surface
+	b.loop.Remove(w)  // marks it closed and drops its queued events
 	if w.saved != nil {
 		w.saved()
 	}
