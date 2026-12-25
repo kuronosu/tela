@@ -105,7 +105,7 @@ OpenID Connect: `Issuer: "https://…"` replaces the URLs. Tests sign in against
 
 ## Updates (`tela/update`)
 
-Publish with `tela update keygen`, `tela package`, `tela update manifest` and `tela update sign`. The app checks, downloads and applies; show a banner near the root:
+Publish with `tela update keygen`, `tela package`, `tela update manifest` and `tela update sign`. The app checks, downloads and applies:
 
 ```go
 package shell
@@ -123,10 +123,12 @@ var updates = update.Config{
 
 func UpdateBanner() tela.Node {
 	up := update.UseUpdate(updates) // once per app
-	return If(up.Status == update.Ready,
-		Div(Class("flex items-center gap-3 p-2"),
-			Textf("Version %s is ready.", up.Update.Version),
-			Button(OnClick(up.Restart), Text("Restart"))))
+	if up.Status != update.Ready {
+		return nil // Update is nil
+	}
+	return Div(Class("flex items-center gap-3 p-2"),
+		Textf("Version %s is ready.", up.Update.Version),
+		Button(OnClick(up.Restart), Text("Restart")))
 }
 ```
 

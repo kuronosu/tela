@@ -150,15 +150,17 @@ var updates = update.Config{
 }
 
 func Root() tela.Node {
+    return Div(Class("flex flex-col h-full"), tela.C(UpdateBanner), Content{})
+}
+
+func UpdateBanner() tela.Node {
     up := update.UseUpdate(updates)
-    return Div(Class("flex flex-col h-full"),
-        If(up.Status == update.Ready && up.Update.Policy == update.ActivateByApp,
-            Div(Class("flex items-center gap-3 px-4 py-2 bg-sky-100 text-sky-900"),
-                Textf("Notes %s is ready.", up.Update.Version),
-                Button(Class("ml-auto font-medium"), OnClick(up.Restart), Text("Restart now")),
-            ),
-        ),
-        Content{},
+    if up.Status != update.Ready || up.Update.Policy != update.ActivateByApp {
+        return nil // up.Update is nil until there is one
+    }
+    return Div(Class("flex items-center gap-3 px-4 py-2 bg-sky-100 text-sky-900"),
+        Textf("Notes %s is ready.", up.Update.Version),
+        Button(Class("ml-auto font-medium"), OnClick(up.Restart), Text("Restart now")),
     )
 }
 ```

@@ -29,19 +29,24 @@ func Example() {
 }
 
 func Root() tela.Node {
-	up := update.UseUpdate(updates)
 	return Div(Class("flex flex-col h-full"),
-		If(up.Status == update.Ready && up.Update.Policy == update.ActivateByApp,
-			Div(Class("flex items-center gap-3 px-4 py-2 bg-sky-100 text-sky-900"),
-				Textf("Notes %s is ready.", up.Update.Version),
-				Button(Class("ml-auto font-medium"), OnClick(up.Restart), Text("Restart now")),
-			),
-		),
-		If(errors.Is(up.Err, update.ErrEndOfSupport),
-			Div(Class("px-4 py-2 bg-amber-100"), Text(endOfSupport(up.Err))),
-		),
+		tela.C(UpdateBanner),
 		Div(Class("flex-1 p-6"), Text("Your notes")),
 	)
+}
+
+func UpdateBanner() tela.Node {
+	up := update.UseUpdate(updates)
+	switch {
+	case errors.Is(up.Err, update.ErrEndOfSupport):
+		return Div(Class("px-4 py-2 bg-amber-100"), Text(endOfSupport(up.Err)))
+	case up.Status == update.Ready && up.Update.Policy == update.ActivateByApp:
+		return Div(Class("flex items-center gap-3 px-4 py-2 bg-sky-100 text-sky-900"),
+			Textf("Notes %s is ready.", up.Update.Version),
+			Button(Class("ml-auto font-medium"), OnClick(up.Restart), Text("Restart now")),
+		)
+	}
+	return nil
 }
 
 func endOfSupport(err error) string {
