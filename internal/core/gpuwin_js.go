@@ -16,19 +16,8 @@ import (
 // the page did not ask for it early. One that comes later takes over then.
 const gpuWait = 400 * time.Millisecond
 
-// A device lost (the browser's GPU process restarted, the system changed
-// GPUs) is replaced by a new one after gpuReopen, gpuReopens times: a page
-// stays open for days, and what fails that often would go on failing.
-const (
-	gpuReopen  = time.Second
-	gpuReopens = 3
-)
-
 // gpuOpening is the device prefetchGPU asked for, until a Host takes it.
 var gpuOpening *gpu.Opening
-
-// gpuLosses counts the devices the page lost.
-var gpuLosses int
 
 // prefetchGPU asks the browser for its device, whose shaders it compiles
 // beside the program's start.
@@ -71,7 +60,7 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 	}
 	ch := make(chan opened, 1)
 	go func() { ch <- open() }()
-	if gpuLosses == 0 {
+	if h.gpu.losses == 0 {
 		select {
 		case r := <-ch:
 			done(r.g, r.err)
@@ -82,27 +71,18 @@ func (h *Host) startGPU(cfg gpu.Config, done func(*GPU, error)) {
 	go func() {
 		r := <-ch
 		h.tree.enqueue(update{post: func() {
-			if done(r.g, r.err); h.gpu.g == nil {
-				return
-			}
-			for _, v := range h.views {
-				v.stale = true // drawn by the CPU rasterizer
-				v.win.RequestFrame()
+			if done(r.g, r.err); h.gpu.g != nil {
+				h.takeOverGPU()
 			}
 		}})
 	}()
 }
 
-// goneGPU runs after a device was lost, by err, and reports whether another
-// one will be opened.
-func (h *Host) goneGPU(err error) bool {
-	gpuLosses++
-	if gpuLosses > gpuReopens || h.ended || errors.Is(err, gpu.ErrUnavailable) {
-		return false
-	}
-	time.AfterFunc(gpuReopen, func() { h.tree.enqueue(update{post: h.openGPU}) })
-	return true
-}
+// gpuStart is empty: gpu.Opening is the device being opened, and startGPU
+// waits for it.
+type gpuStart struct{}
+
+func (h *Host) dropGPUStart() {}
 
 // surfacePresenter is a window that takes frames from the GPU.
 type surfacePresenter = platform.CanvasPresenter

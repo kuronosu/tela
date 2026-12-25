@@ -292,6 +292,7 @@ type Host struct {
 	// texMu. clockBase is the time of the backend's clock 0 (frameTime).
 	texMu     sync.Mutex
 	texImp    textureImporter
+	texReady  <-chan struct{} // closed once texImp is set, nil when it is
 	clockBase time.Time
 	// texHooks is what a test harness attaches to the app's textures
 	// (texture_testhook.go), nil outside tests; set before the first frame.

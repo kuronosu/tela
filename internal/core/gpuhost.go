@@ -12,7 +12,7 @@ package core
 //
 // # Choosing
 //
-// Run opens the GPU after the main window exists: the device
+// Run opens the GPU once the main window exists: the device
 // TELA_GPU_DEVICE names, else the one the main window's display server
 // composites with, when the window says (its dmabuf feedback names a DRM
 // node, and a Vulkan device has it), else the first discrete one, else
@@ -30,6 +30,13 @@ package core
 // tests, telatest, the headless backend) never opens one by itself, so
 // headless rendering, goldens, telatest and the tela commands always
 // rasterize on the CPU.
+//
+// Nothing waits for the device (gpuopen.go). The driver is loaded beside the
+// start of the app, and the device opened beside its first frame, which the
+// CPU rasterizer draws; the GPU takes the windows over with a full frame.
+// Opening took 95 to 140 ms of every start, and 1.6 s of the first one of a
+// new application, whose shaders the driver compiles; the ones compiled are
+// kept in the user's cache folder (gpu.Config.CacheDir).
 //
 // A browser gives its device later (gpuwin_js.go). The page asks for it
 // beside the download of the program and the program when it starts, so it
@@ -145,23 +152,29 @@ package core
 // larger than the device's textures: gpu.Result.Unsupported) never costs a
 // frame: RasterizeFrameGPU draws that frame in full with the CPU
 // rasterizer and returns the error. The Host then draws that window with
-// the CPU rasterizer for good, or every window when the device is lost,
-// which it closes, and writes one line to the error log. What becomes of the
+// the CPU rasterizer, or every window when the device is lost, which it
+// closes, and writes one line to the error log. What becomes of the
 // imported memory of textures is in gputexture.go.
 //
-// In a page an error comes after the frame it spoiled, and the next frame,
-// asked for at once, is the CPU rasterizer's. A page stays open for days
-// and loses its device when the browser's GPU process restarts, so another
-// one is opened a second later, three times at most; not when the canvas
-// was found to show nothing (gpu.ErrUnavailable).
+// Errors pass: another program filled the GPU's memory, the driver was
+// reset, the system slept. So a window goes back to the GPU 1 s later, at a
+// frame it draws anyway, and after each failure in a row four times as long
+// later, six times at most (gpuRetry). A frame that fails again is the CPU
+// rasterizer's, so nothing flickers. A lost device is replaced by another
+// one 1, 4 and 16 s later (goneGPU). What worked for ten minutes starts
+// counting again.
 //
-// Presenting without a copy falls back to reading back, for that window
-// and for good, with one line of the log: a buffer the display server
-// does not import (CreateDmabuf: a driver whose modifiers it lists but
-// whose memory it cannot use), an image the device cannot export, a copy
-// or a present that fails. The frame is read back whole and presented
-// with Window.Present at once, so it is not lost either; when the device
-// is gone the CPU rasterizer draws it.
+// In a page an error comes after the frame it spoiled, and the next frame,
+// asked for at once, is the CPU rasterizer's. No other device is opened when
+// the canvas was found to show nothing (gpu.ErrUnavailable).
+//
+// Presenting without a copy falls back to reading back, for that window,
+// until it is tried again in the same way, with one line of the log: a
+// buffer the display server does not import (CreateDmabuf: a driver whose
+// modifiers it lists but whose memory it cannot use), an image the device
+// cannot export, a copy or a present that fails. The frame is read back
+// whole and presented with Window.Present at once, so it is not lost
+// either; when the device is gone the CPU rasterizer draws it.
 //
 // # Memory at rest
 //

@@ -105,6 +105,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A flex row that only becomes wider or narrower, with room for its items, keeps the layout of what is in it: a list whose window is resized, the cells of a column.
 - In a long page, a sticky box or a popover that appears or leaves takes 0.04 ms of a frame where it took 5.5 ms (12,000 elements), and a change beside a long selected text 0.08 ms where it took 8 (9,000 paragraphs).
 - With a screen reader on, a large screen follows its changes with less work. In one of 10,000 elements, building a component again, a new text in a long list or an `ID` that changes took 3 to 10 ms of a frame and takes under 0.5 ms; a wheel notch in a long list, 22 ms and now 12.
+- With `-tags telagpu`:
+  - The window opens as soon as with the CPU rasterizer, which draws until the GPU is ready: 38 ms in place of 172 for `examples/hello` on an RTX 3060 Ti, and in place of 1.6 s the first time an application ran. The compiled shaders are kept in the user's cache folder, under `tela/gpu`.
+  - A window that the GPU failed to draw goes back to it after a while, and a GPU that was lost (a driver reset, a sleep) is opened again; before, the CPU rasterizer drew until the app ended.
 
 ### Fixed
 

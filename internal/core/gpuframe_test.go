@@ -1425,9 +1425,9 @@ type namedBackend struct{ *headless.Backend }
 
 func (namedBackend) Name() string { return "test" }
 
-// TestGPURendererChoice checks what a Host opens (openGPU, which Run
-// calls): nothing on the headless backend and with TELA_RENDERER=cpu; by
-// default the GPU when the device chosen is a hardware one, integrated
+// TestGPURendererChoice checks what a Host opens (OpenGPU, which waits for
+// what Run opens in the background): nothing on the headless backend and
+// with TELA_RENDERER=cpu; by default the GPU when the device chosen is a hardware one, integrated
 // ones included, and the CPU rasterizer, silently, when it is a software
 // one; that device too with TELA_RENDERER=gpu; the device the main
 // window's display server names before the first discrete one, and the
@@ -1515,7 +1515,7 @@ func TestGPURendererChoice(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Cleanup(func() { h.stopTimer(); h.end() })
-			h.openGPU()
+			h.OpenGPU()
 			drain(h)
 			if got := h.GPU() != nil; got != c.gpu {
 				t.Fatalf("the host has a GPU: %v, want %v (log %q)", got, c.gpu, log)

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"image"
-	"os"
 	"strings"
 	"time"
 
@@ -28,8 +27,8 @@ import (
 // that draws into its targets. It belongs to the UI thread.
 type GPU struct {
 	dev gpu.Device
-	// own: Close closes the device (OpenGPU); otherwise it is the
-	// caller's (NewGPU).
+	// own: Close closes the device (the ones a Host opens); otherwise it
+	// is the caller's (NewGPU).
 	own bool
 	r   gpu.Renderer
 	// used: a frame was drawn since the last Trim, so the Renderer may
@@ -41,29 +40,6 @@ type GPU struct {
 	// tex imports the memory of the app's textures (gputexture.go), nil
 	// until it is asked for.
 	tex *gpuTextures
-}
-
-// OpenGPU opens the device ADR-281 chooses (the environment variable
-// TELA_GPU_DEVICE, else the first discrete device, else the first
-// integrated one). With TELA_VK_VALIDATE=1
-// the device runs under the API's validation layer, whose messages go to
-// log. It returns an error when the build has no GPU backend
-// (gpu.ErrUnavailable) or no device initializes: the caller then draws
-// with the CPU rasterizer.
-func OpenGPU(log func(msg string)) (*GPU, error) { return OpenGPUWith(gpu.Config{}, log) }
-
-// OpenGPUWith is OpenGPU with a choice of the device: the display server's
-// (cfg.DRM), and only a hardware one (cfg.HardwareOnly, which fails with
-// gpu.ErrSoftwareDevice).
-func OpenGPUWith(cfg gpu.Config, log func(msg string)) (*GPU, error) {
-	if os.Getenv("TELA_VK_VALIDATE") == "1" {
-		cfg.Validate, cfg.Log = true, log
-	}
-	dev, err := gpu.Open(cfg)
-	if err != nil {
-		return nil, err
-	}
-	return &GPU{dev: dev, own: true}, nil
 }
 
 // NewGPU returns the GPU renderer of a device the caller opened and
@@ -128,7 +104,7 @@ func (g *GPU) Trim(lists ...*gfx.DisplayList) {
 // Memory returns what the Renderer holds on the device (gpu.Memory).
 func (g *GPU) Memory() gpu.Memory { return g.r.Memory() }
 
-// Close releases the Renderer's memory and closes the device OpenGPU
+// Close releases the Renderer's memory and closes the device a Host
 // opened, with the targets of the surfaces that were not released.
 func (g *GPU) Close() {
 	if g.dev == nil {

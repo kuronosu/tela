@@ -60,7 +60,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Backends:** there is no Metal device (macOS uses the CPU rasterizer under `telagpu`) and no D3D11, by the owner's choice.
 - **Speed (ADR-281 to ADR-289):** on the UHD 630 at x2 the dashboard's glass, dialogs, palette and typing take frames over 16.7 ms (fill rate); on the RTX 3060 Ti, the theme switch and the palette's first results (new atlas pictures). Subpixel scrolling rasterizes coverage again, paths are hashed at every draw, an instance takes 384 bytes, and each new atlas picture is its own copy region (slow on ANV). Outer shadows would need a cache of coverage drawn by the device.
-- **Robustness:** a window that fell back to the CPU stays there after a transient error. `gpu.Open` delays the first frame, and `tela dev` pays it at every reload. Pictures larger than the device's largest texture are left out.
+- **Robustness:** pictures larger than the device's largest texture are left out.
 - **Presenting:** no explicit sync (`wp_linux_drm_syncobj_v1`), no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a buffer per frame, a buffer copy is a submission of its own that is waited for, and the framebuffer stays allocated without use. `FramePixels` and drag images read the whole target. Core cannot answer a backend that asks for a full frame when nothing changed.
 - **CI** runs the GPU packages without a device.
 - **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
