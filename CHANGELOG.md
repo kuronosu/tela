@@ -110,6 +110,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A button, a link or another control painted over the band of an `h.WindowResize`, or over an `h.WindowDrag`, that it is not in takes the press, as one in an `h.Portal` did: it resized or moved the window. `h.WindowNoDrag` does the same for any other element.
 - On Windows the number of `desktop.SetBadge` is drawn again for a new scale of the screen.
 - A program that an AppImage app started, such as the browser of a link, no longer keeps the version it came from in the cache.
+- `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed, and the `patches` of a file given again unchanged.
 
 ## [0.14.17] - 2026-12-24
 

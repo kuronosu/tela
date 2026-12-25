@@ -77,7 +77,8 @@ Adds the release V to the manifest (made when missing; -app-id is then
 required), with one artifact per file: its size and SHA-256, and its URL,
 the file's name relative to the manifest, or under -base-url. A release
 already in the channel keeps the fields not given as flags; an artifact for
-the same target is replaced. Each run sets the publication time to now and
+the same target is replaced. Fields that this tela does not know are kept,
+but those of an artifact whose file changed. Each run sets the publication time to now and
 the expiry to now plus -expires, so run it without a release to extend a
 manifest before it expires. Then sign it (or give -key here).
 
@@ -368,6 +369,13 @@ func updateManifest(args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if before, err := os.ReadFile(o.path); err == nil {
+		if data, err = keepUnknown(data, before, o.eosBelow != ""); err != nil {
+			return fmt.Errorf("%s: %v", o.path, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
 	if err := os.WriteFile(o.path, data, 0o644); err != nil {
 		return err
 	}
@@ -516,6 +524,9 @@ func buildManifest(o manifestOptions, now time.Time) (*update.Manifest, []string
 			replaced := false
 			for i := range r.Artifacts {
 				if x := &r.Artifacts[i]; x.OS == a.OS && x.Arch == a.Arch && x.Format == a.Format {
+					if strings.EqualFold(x.SHA256, a.SHA256) {
+						a.Patches = x.Patches // they make this very file
+					}
 					r.Artifacts[i], replaced = a, true
 				}
 			}

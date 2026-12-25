@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -134,6 +135,69 @@ func TestUpdateManifestAndSign(t *testing.T) {
 	if err := update.Verify(data, sig, []update.PublicKey{pub2}); err != nil {
 		t.Errorf("-key on manifest did not sign it: %v", err)
 	}
+}
+
+// TestUpdateManifestKeepsUnknown rewrites a manifest that has fields of a later
+// version everywhere.
+func TestUpdateManifestKeepsUnknown(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "manifest.json")
+	for _, n := range []string{"notes-1.2.0-linux-amd64.AppImage", "notes-1.2.0-windows-amd64.zip", "notes-1.3.0-linux-amd64.AppImage"} {
+		writeFile(t, filepath.Join(dir, n), n)
+	}
+	run := func(args ...string) string {
+		t.Helper()
+		if code, out := telaIn(t, dir, append([]string{"update", "manifest"}, args...)...); code != 0 {
+			t.Fatalf("manifest %q: %d %s", args, code, out)
+		}
+		return readFileString(t, path)
+	}
+	run("-app-id", "a.b", "-version", "1.2.0", "-end-of-support", "1.0.0", "-notes", "a <b> & c", "notes-1.2.0-linux-amd64.AppImage", "notes-1.2.0-windows-amd64.zip")
+
+	// Without any, the bytes are those of Encode.
+	data, err := readManifest(t, path).Encode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readFileString(t, path); got != string(data) {
+		t.Errorf("the manifest is not as Encode writes it:\n%s\nwant\n%s", got, data)
+	}
+
+	s := string(data)
+	for _, r := range []struct{ old, new string }{
+		{`"schema": 1,`, `"schema": 1, "x-top": {"b": 1.50, "a": "<&>"}, "AppName": "Notes",`},
+		{`"below": "1.0.0"`, `"below": "1.0.0", "x-eos": true`},
+		{`"notes": "a`, `"x-release": [1, 2], "notes": "a`},
+		{`"os": "linux",`, `"x-linux": 12345678901234567890, "os": "linux", "patches": [{"from": "1.1.0", "fromSha256": "", "kind": "k", "url": "p", "size": 1, "sha256": "ab", "x-patch": 0}],`},
+		{`"os": "windows",`, `"x-windows": 1, "os": "windows",`},
+	} {
+		if strings.Count(s, r.old) != 1 {
+			t.Fatalf("%q is not once in\n%s", r.old, s)
+		}
+		s = strings.Replace(s, r.old, r.new, 1)
+	}
+	writeFile(t, path, s)
+	all := []string{`"x-top": {`, `"b": 1.50,`, `"a": "<&>"`, `"AppName": "Notes"`, `"x-eos": true`, `"x-release": [`, `"x-linux": 12345678901234567890`, `"x-patch": 0`, `"x-windows": 1`}
+	want := func(step, got string, gone ...string) {
+		t.Helper()
+		for _, f := range all {
+			if n, w := strings.Count(got, f), 1; slices.Contains(gone, f) && n != 0 || !slices.Contains(gone, f) && n != w {
+				t.Errorf("%s: %s is there %d times; gone should be %q\n%s", step, f, n, gone, got)
+			}
+		}
+		if readManifest(t, path).AppID != "a.b" {
+			t.Errorf("%s: the app ID is lost", step)
+		}
+	}
+	want("extended", run())
+	want("a release added, listed first", run("-version", "1.3.0", "notes-1.3.0-linux-amd64.AppImage"))
+	if rs := readManifest(t, path).Channels["stable"]; len(rs) != 2 || rs[0].Version != "1.3.0" {
+		t.Errorf("the releases: %+v", rs)
+	}
+	want("the same file again", run("-version", "1.2.0", "notes-1.2.0-linux-amd64.AppImage"))
+	writeFile(t, filepath.Join(dir, "notes-1.2.0-windows-amd64.zip"), "another")
+	want("another file", run("-version", "1.2.0", "notes-1.2.0-windows-amd64.zip"), `"x-windows": 1`)
+	want("another end of support", run("-end-of-support", "1.1.0"), `"x-windows": 1`, `"x-eos": true`)
 }
 
 // TestUpdateManifestFolder: the files may be a whole folder of tela

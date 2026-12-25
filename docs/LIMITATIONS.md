@@ -19,7 +19,6 @@ A phase that works in the area, or an application that needs one, moves it into 
   - Delta updates are not written: a manifest's `patches` is read and ignored.
   - The flatpak bundle has never been built (no `flatpak-builder` here), and no other squashfs reader has checked the AppImage's image.
   - A Windows zip swap that is killed midway has no recovery. Downloads that were not applied stay cached.
-  - `tela update manifest` drops the fields it does not know when it rewrites a manifest.
 
 ### Text and fonts
 
