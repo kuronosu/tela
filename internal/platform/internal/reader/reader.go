@@ -414,6 +414,11 @@ func (v *View) place(e *Entry) {
 		if k.Scroll = e.Scroll; scrolls(e.Node) {
 			k.Scroll = e
 		}
+		if e.Node.Role == "group" && len(e.Kids) == 1 && k.Stop && k.Adjustable() {
+			// The element of a slider is its thumb, too small for a finger that
+			// looks for it: with one thumb, it is the whole slider.
+			k.Bounds = e.Bounds
+		}
 		k.Visible = intersect(k.Bounds, clipOf(k, v.Root))
 		v.place(k)
 	}

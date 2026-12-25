@@ -217,6 +217,25 @@ func TestHitLabel(t *testing.T) {
 	}
 }
 
+// A finger finds a slider anywhere on it, and each of two thumbs where it is.
+func TestHitSlider(t *testing.T) {
+	thumb := func(name string, x float32) func(t *tree) platform.AccessID {
+		return el("slider", name, platform.Rect{X: x, W: 15, H: 15}, platform.AccessActionIncrement, platform.AccessActionDecrement)
+	}
+	whole := platform.Rect{W: 300, H: 20}
+	v := newTree(el("group", "Volume", whole, thumb("Volume", 100))).view(t)
+	if e := v.Hit(250, 10); e == nil || e.Label != "Volume" || e.Frame() != whole {
+		t.Errorf("one thumb: %+v", e)
+	}
+	v = newTree(el("group", "Price", whole, thumb("From", 100), thumb("To", 200))).view(t)
+	if e := v.Hit(205, 10); e == nil || e.Label != "To" {
+		t.Errorf("two thumbs: %+v", e)
+	}
+	if e := v.Hit(250, 10); e != nil {
+		t.Errorf("beside two thumbs: %+v", e)
+	}
+}
+
 func TestSince(t *testing.T) {
 	button := func(name string, opts ...any) func(t *tree) platform.AccessID {
 		return el("button", name, append(opts, platform.AccessActionDefault, platform.AccessFocusable)...)
