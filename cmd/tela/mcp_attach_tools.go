@@ -88,7 +88,7 @@ var attachDefs = func() []attachToolDef {
 		}
 	}
 	const resizeWhy = "the window is the person's, on the real desktop, and tela dev does not resize it. Resize it by hand, or use the headless server (tela mcp ./pkg), which keeps a window of its own"
-	const openWhy = "there is one running app, not previews to mount. Use the headless server (tela mcp ./pkg) for another preview, scheme or size"
+	const openWhy = "there is one running app, not previews to mount. Use the headless server (tela mcp ./pkg) for another preview, size or scale"
 	const preferWhy = "the running app reads the system's own preferences (dark mode, reduced motion, text scale...); change them in the desktop's settings, or use the headless server (tela mcp ./pkg), which sets them live"
 	return []attachToolDef{
 		def("windows", `List the windows the running app shows: ID, title, logical size, display scale and which one has the keyboard focus. Every other tool takes one of these IDs as window; without it, the first window. Example: {}`,

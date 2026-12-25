@@ -122,6 +122,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Security, `oauth`: a user who signed out at the moment that the token was being refreshed was signed in again at the next start of the app: the refresh stored its tokens after `SignOut` had deleted them. It concerns whoever shares a computer account, in any app with a refresh token. Now nothing is left, and what the server answers to such a refresh after the sign-out is revoked too.
 - `oauth`: the window no longer stops when a component with `UseSession` goes while the system asks the user to unlock the stored tokens.
 - `web`: a `web.Stream` of a desktop client is no longer cut each time that the `Timeout` of the `http.Client` of `web.HTTPClient` passes, as a `web.Socket` was not.
+- The update banner of the guide, of `update.UseUpdate`'s doc and of the recipe `app` panicked until there was an update: it read the version inside an `If`. Who copied it should copy it again.
 - A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.
 - `tela dev`: a notification that the new build shows with other buttons appears with them; the one on screen kept its own.
