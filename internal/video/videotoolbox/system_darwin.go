@@ -40,7 +40,12 @@ var (
 	sessionAccepts    func(session, format uintptr) uint8
 	sessionInvalidate func(session uintptr)
 
-	extensionAtoms, pixelFormat darwin.ID // CFStringRefs
+	// Those that an older macOS lacks, nil there: since 11.0 and 10.13 (VTUtilities.h,
+	// VTDecompressionSession.h). The second returns a Boolean.
+	registerDecoder   func(codec uint32)
+	hardwareSupported func(codec uint32) uint8
+
+	extensionAtoms, fullRange, pixelFormat darwin.ID // CFStringRefs
 
 	// output is the VTDecompressionOutputCallback of every session: a function that C
 	// calls is never freed.
@@ -51,11 +56,20 @@ var (
 type callbackRecord struct{ proc, ref uintptr }
 
 const (
-	codecH264      = 'a'<<24 | 'v'<<16 | 'c'<<8 | '1' // kCMVideoCodecType_H264
-	codecHEVC      = 'h'<<24 | 'v'<<16 | 'c'<<8 | '1' // kCMVideoCodecType_HEVC
-	memoryNow      = 1                                // kCMBlockBufferAssureMemoryNowFlag
-	asynchronously = 1                                // kVTDecodeFrame_EnableAsynchronousDecompression
+	memoryNow      = 1 // kCMBlockBufferAssureMemoryNowFlag
+	asynchronously = 1 // kVTDecodeFrame_EnableAsynchronousDecompression
 )
+
+// kinds are the kCMVideoCodecType_… of the codecs, and the names of their boxes.
+var kinds = map[media.Codec]struct {
+	code uint32
+	box  string
+}{
+	media.H264: {'a'<<24 | 'v'<<16 | 'c'<<8 | '1', "avcC"},
+	media.HEVC: {'h'<<24 | 'v'<<16 | 'c'<<8 | '1', "hvcC"},
+	media.VP9:  {'v'<<24 | 'p'<<16 | '0'<<8 | '9', "vpcC"},
+	media.AV1:  {'a'<<24 | 'v'<<16 | '0'<<8 | '1', "av1C"},
+}
 
 var loaded struct {
 	once sync.Once
@@ -109,6 +123,17 @@ func bind() (err error) {
 	} {
 		purego.RegisterLibFunc(f.fn, f.lib, f.name)
 	}
+	for _, f := range []struct {
+		fn   any
+		name string
+	}{
+		{&registerDecoder, "VTRegisterSupplementalVideoDecoderIfAvailable"},
+		{&hardwareSupported, "VTIsHardwareDecodeSupported"},
+	} {
+		if p, err := purego.Dlsym(vt, f.name); err == nil {
+			purego.RegisterFunc(f.fn, p)
+		}
+	}
 	constant := func(lib uintptr, name string) darwin.ID {
 		p, err := purego.Dlsym(lib, name)
 		if err != nil {
@@ -118,6 +143,7 @@ func bind() (err error) {
 		return darwin.ID(*(*uintptr)(*(*unsafe.Pointer)(unsafe.Pointer(&p))))
 	}
 	extensionAtoms = constant(cm, "kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms")
+	fullRange = constant(cm, "kCMFormatDescriptionExtension_FullRangeVideo")
 	pixelFormat = constant(cv, "kCVPixelBufferPixelFormatTypeKey")
 	// The callback has two more arguments, the time and the duration, which are CMTimes
 	// by value. They are of 24 bytes, so arm64 passes their addresses and amd64 has them
@@ -132,6 +158,20 @@ func bind() (err error) {
 // mac is this Mac.
 type mac struct{}
 
+func (mac) register() (bool, error) {
+	if err := load(); err != nil || registerDecoder == nil {
+		return false, err
+	}
+	defer darwin.Pool()()
+	registerDecoder(kinds[media.VP9].code)
+	registerDecoder(kinds[media.AV1].code)
+	return true, nil
+}
+
+func (mac) hardware(c media.Codec) bool {
+	return hardwareSupported != nil && hardwareSupported(kinds[c].code) != 0
+}
+
 func (mac) describe(s sysdec.Stream) (ref, error) {
 	if err := load(); err != nil {
 		return 0, err
@@ -139,16 +179,17 @@ func (mac) describe(s sysdec.Stream) (ref, error) {
 	defer darwin.Pool()()
 	var format uintptr
 	if s.Box != nil {
-		codec, name := uint32(codecH264), "avcC"
-		if s.Codec == media.HEVC {
-			codec, name = codecHEVC, "hvcC"
-		}
+		kind := kinds[s.Codec]
 		box := darwin.NSData(s.Box)
 		defer darwin.Release(box)
 		atoms, extensions := darwin.NewDictionary(), darwin.NewDictionary()
-		darwin.DictionarySet(atoms, darwin.AutoString(name), box)
+		darwin.DictionarySet(atoms, darwin.AutoString(kind.box), box)
 		darwin.DictionarySet(extensions, extensionAtoms, atoms)
-		if code := formatCreate(0, codec, int32(s.Width), int32(s.Height), uintptr(extensions), &format); code != 0 {
+		if s.Codec == media.VP9 || s.Codec == media.AV1 {
+			// Without it the pictures are of the limited range, which macOS would convert.
+			darwin.DictionarySet(extensions, fullRange, darwin.NSBool(s.FullRange))
+		}
+		if code := formatCreate(0, kind.code, int32(s.Width), int32(s.Height), uintptr(extensions), &format); code != 0 {
 			return 0, &status{"CMVideoFormatDescriptionCreate", code}
 		}
 		return ref(format), nil

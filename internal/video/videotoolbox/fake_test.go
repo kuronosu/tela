@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kuronosu/tela/internal/video/media"
 	"github.com/kuronosu/tela/internal/video/sysdec"
 )
 
@@ -29,6 +30,15 @@ type fake struct {
 	streams []sysdec.Stream // that were described
 	opened  int
 	packets int
+
+	old        bool                 // it has no decoders to register
+	registered int                  // how many times it was asked for them
+	parts      map[media.Codec]bool // what the hardware decodes
+	sizes      map[int][2]int       // of the pictures of the nth packet, if they are others
+	data       [][]byte             // the packets
+	// stuck, if there is one, is what the end of a session waits for that forgot a
+	// packet, as that of VP9 on Macs with Intel does.
+	stuck chan struct{}
 }
 
 type object struct {
@@ -38,7 +48,17 @@ type object struct {
 	pixels uint32
 	id     uintptr
 	light  byte
+	lost   bool // a session that forgot a packet
 }
+
+func (f *fake) register() (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.registered++
+	return !f.old, nil
+}
+
+func (f *fake) hardware(c media.Codec) bool { return f.parts[c] }
 
 func (f *fake) add(o *object) ref {
 	if f.held == nil {
@@ -91,11 +111,16 @@ func (f *fake) decode(session, format ref, n uintptr, data []byte) error {
 	s := f.use(session, "session")
 	stream := f.use(format, "description").stream
 	f.packets++
+	f.data = append(f.data, bytes.Clone(data))
+	if size, ok := f.sizes[f.packets]; ok {
+		stream.Width, stream.Height = size[0], size[1]
+	}
 	code := f.fail[f.packets]
 	if f.always != nil && bytes.Equal(data, f.always) {
 		code = badData
 	}
 	if f.silent || f.forgets[f.packets] {
+		s.lost = true
 		return nil
 	}
 	if code != 0 && f.packets%2 == 0 {
@@ -121,13 +146,19 @@ func (f *fake) decode(session, format ref, n uintptr, data []byte) error {
 	return nil
 }
 
-func (f *fake) finish(session ref)     { f.check(session, "session") }
-func (f *fake) invalidate(session ref) { f.check(session, "session") }
-
-func (f *fake) check(r ref, kind string) {
+func (f *fake) finish(session ref) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.use(r, kind)
+	f.use(session, "session")
+}
+
+func (f *fake) invalidate(session ref) {
+	f.mu.Lock()
+	lost := f.use(session, "session").lost
+	f.mu.Unlock()
+	if lost && f.stuck != nil {
+		<-f.stuck
+	}
 }
 
 // read gives a picture whose samples are its number and, in the last row and column that
