@@ -26,7 +26,7 @@
 //	import _ "github.com/kuronosu/tela/video/codecs"
 //
 // H.264, HEVC and AAC need no import: they play with the decoders of the system, on
-// Windows and in a browser, and not yet on macOS and Linux. Windows has those of
+// Windows, on macOS and in a browser, and not yet on Linux. Windows has those of
 // H.264, of 8 bits, and AAC, an N edition with its Media Feature Pack, and that of
 // HEVC with "HEVC Video Extensions" from the Microsoft Store.
 //

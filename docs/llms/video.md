@@ -23,7 +23,7 @@ func Trailer() tela.Node {
 
 Controls of your own: read the time in `TextFn` or a slider's `ValueSource`, never `Get()` in the build (it builds ten times a second). A seek bar seeks on `OnValueCommit` (a `[]float64`), not on each `OnValueChange` (a seek restarts the sound), and its `Max` is `v.Duration.Latest()` only when that is above 0 and not `+Inf` (a stream); `kit.Video` does all this.
 
-**Codecs are imports.** Without `video/vp8`, `video/vp9`, `video/av1` (or `video/codecs` for the three) a file of that codec sets `Err` to an error that names the import. H.264, HEVC and AAC need none: the system decodes them, on Windows (HEVC with an extension of its Store) and in a browser (https or localhost), not on macOS and Linux yet. Without a decoder, `errors.Is(err, video.ErrUnsupported)`: convert your own files with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track without a decoder is left out with a dev warning.
+**Codecs are imports.** Without `video/vp8`, `video/vp9`, `video/av1` (or `video/codecs` for the three) a file of that codec sets `Err` to an error that names the import. H.264, HEVC and AAC need none: the system decodes them, on Windows (HEVC with an extension of its Store), on macOS and in a browser (https or localhost), not on Linux yet. Without a decoder, `errors.Is(err, video.ErrUnsupported)`: convert your own files with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`. Sound: Opus and Vorbis; an AAC track without a decoder is left out with a dev warning.
 
 **The picture.** `View` is an `h.Texture` with `object-contain` and, once known, the video's ratio (`aspect-[W/H]`), so one size (`w-full`) sizes it; give it a background. Props after it win. `v.Texture()` is the texture for an `h.Texture` of your own. Before the first frame it shows its background; mounted, it shows the first frame.
 
@@ -68,7 +68,7 @@ func TestTrailer(t *testing.T) {
 
 **Camera** (package `camera`): on the desktop, and in browsers on a secure page; on macOS (never tried on a Mac) `tela.App` says why: `Services: tela.Services{Camera: "Scan tickets"}`. `cam := camera.UseCamera()`, `cam.View(...)`, `cam.JPEG(85)`; mount it when the user asks for it.
 
-**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on macOS and Linux, captions, playback rate.
+**Controls:** `kit.Video{Player: p}` (recipe kit): play, seek, volume, time, fullscreen, keys. **Not there:** H.264, HEVC and AAC on Linux, captions, playback rate.
 
 ## Common mistakes
 

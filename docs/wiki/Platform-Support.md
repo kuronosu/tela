@@ -127,12 +127,12 @@ Wayland and X11 are the same here, except where a note says so.
 | | Linux | Windows | macOS | Browser |
 |---|---|---|---|---|
 | [Playing sound](Audio): WAV, FLAC, MP3, Vorbis, Opus | Yes | Yes | Yes | Yes |
-| AAC | No | Yes | No | Partly |
+| AAC | No | Yes | Partly | Partly |
 | Recording | Yes | Yes | Yes | Yes |
 | Media keys and "now playing" | Yes | Yes | Yes | Yes |
 | Shuffle and repeat in "now playing" | Yes | Yes | Yes | No |
 | [Video](Video): VP8, VP9, AV1 | Yes | Yes | Yes | Yes |
-| H.264, HEVC | No | Partly | No | Partly |
+| H.264, HEVC | No | Partly | Partly | Partly |
 | [Camera](Camera) | Yes | Yes | Partly | Yes |
 
 - **On Linux** the camera needs a `/dev/video*` that the user may open, as those of USB
@@ -141,8 +141,8 @@ Wayland and X11 are the same here, except where a note says so.
 - **On Windows** the privacy settings may keep the camera from an app. HEVC needs "HEVC
   Video Extensions" from the Microsoft Store, and an N edition its Media Feature Pack for
   the camera, AAC and H.264.
-- **On macOS** the camera was never tried on a Mac: the code is written from Apple's
-  documentation.
+- **On macOS** the camera, AAC, H.264 and HEVC were never tried on a Mac: the code is
+  written from Apple's documentation.
 - **In a browser** sound starts after the user clicks or presses a key, the
   microphone and the camera need `https`, and AAC, H.264 and HEVC play where the
   browser has a decoder for them.

@@ -116,7 +116,7 @@ func TestSong(t *testing.T) {
 
 `Sounds()` (`Samples`, `Duration()`, `Peak()`), `Speak(samples)`, `Devices`, `AddDevice`, `RemoveDevice`, `SetDefaultDevice`, `DenyMicrophone(true)`, `telatest.WithAudioDevices(...)`. `app.MediaSession()` (`Title`, `Artist`, `Artwork`, `State`, `Position`, `Actions`, `Updates`), `app.SendMediaAction("toggle"|"nexttrack"|...)`, `app.SeekMedia(d)`, `app.SetMediaVolume(v)`, `app.SetMediaShuffle(true)`, `app.SetMediaRepeat("one")`, `app.Unsupported(telatest.MediaSessions)`.
 
-**Not there:** AAC on macOS and Linux, effects, playback rate, ALSA without a server.
+**Not there:** AAC on Linux, effects, playback rate, ALSA without a server.
 
 ## Common mistakes
 

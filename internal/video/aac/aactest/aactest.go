@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"testing"
 
@@ -98,9 +99,13 @@ func (c clip) worst(got, want []float32) (d float64, at int) {
 	return d, at
 }
 
-// Run tests the decoder that aac.SetSystem was given.
-func Run(t *testing.T, dir string) {
+// Run tests the decoder that aac.SetSystem was given. without is the clips that the
+// system is known not to read right.
+func Run(t *testing.T, dir string, without ...string) {
 	for _, c := range clips {
+		if slices.Contains(without, c.file) {
+			continue
+		}
 		t.Run(c.file, func(t *testing.T) {
 			want := reference(t, dir, c.want, c.channels)
 			f := open(t, read(t, dir, c.file))

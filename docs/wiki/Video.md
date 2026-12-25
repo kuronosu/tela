@@ -81,8 +81,8 @@ the binary, and how fast it decodes, is in
 A file of a codec that is not imported sets `Err` to an error that names the
 import.
 
-**H.264, HEVC and AAC** need no import: the system decodes them, on Windows and
-[in a browser](#in-a-browser), and not yet on macOS and Linux. Windows has H.264 (of
+**H.264, HEVC and AAC** need no import: the system decodes them, on Windows, on macOS
+and [in a browser](#in-a-browser), and not yet on Linux. Windows has H.264 (of
 8 bits) and AAC, an N edition with its Media Feature Pack, and HEVC with "HEVC Video
 Extensions" from the Microsoft Store. Without a decoder they set `Err`, which says
 what is missing (`errors.Is(err, video.ErrUnsupported)`): files of your own play
@@ -164,7 +164,7 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 
 ## What is not there
 
-- **H.264, HEVC and AAC** on macOS and Linux.
+- **H.264, HEVC and AAC** on Linux.
 - **Captions, playback rate, picture-in-picture.**
 
 ## See also

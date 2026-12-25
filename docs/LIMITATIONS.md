@@ -13,14 +13,14 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
 - **File watcher on Windows:** on FAT, which keeps no change time, the poller and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370 to ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
-- **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB, and knows no side. The macOS driver was never run.
+- **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB, and knows no side.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
-- **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
+- **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.
-  - The flatpak bundle has never been built (no `flatpak-builder` here), and no other squashfs reader has checked the AppImage's image.
+  - The flatpak bundle was never built (no `flatpak-builder` here), and no other squashfs reader checked the AppImage's.
   - A Windows zip swap that is killed between the renames of the program itself leaves a folder with no program to start; the old one is in `.update\old`.
 
 ### Text and fonts
@@ -70,14 +70,13 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 - **Audio (ADR-338 to ADR-340):**
   - No WMA. No AAC, H.264 nor HEVC on Linux (ADR-415).
-  - On macOS, HE-AAC that the file does not declare, only its packets, plays as plain AAC: at half the rate, without its highs.
-  - A damaged MP3 with LAME's tag tells a longer `Duration` up to the damage.
+  - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
+  - A damaged MP3 with LAME's tag tells a longer `Duration`.
   - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**
   - On Windows, H.264 cropped at the left or top shows a few pixels off.
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
-- **H.264, HEVC and AAC on macOS (ADR-415):** VideoToolbox and AudioToolbox were never run on a Mac.
 - **Video player (ADR-344):** The timer that decodes ahead has no deterministic test.
 
 ### Web
@@ -130,7 +129,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Gamepads (ADR-407), never run on a Mac: `go test -v ./internal/gamepad/gamecontroller` with a pad connected; an app sees the pads connected before and after its first `Pad`, also under `tela dev`; every button by its place, on a Nintendo pad too; Home, Menu and Options with and without the focus; the rumble; a pad that goes and comes back
 - [ ] Sound: `examples/player` on speakers and over Bluetooth, at 44.1 and 48 kHz (clicks, latency), a device unplugged, sleep, the microphone's prompt from the bundle and from the Terminal, Now Playing and the media keys
 - [ ] Video: the player and `kit.Video` in fullscreen
-- [ ] H.264, HEVC and AAC (ADR-415), never run: the tests of `internal/video/videotoolbox`, with `TestLiveDecoders`, and of `internal/video/audiotoolbox`; HEVC of 8 and 10 bits, HE-AAC, 5.1; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
+- [ ] H.264, HEVC and AAC (ADR-415), never run: `TELA_LIVE=1 go test ./internal/video/videotoolbox ./internal/video/audiotoolbox`; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
 - [ ] Camera (ADR-413), never run: the tests of `internal/camera/device/avf`, with `TestLiveCamera`; the prompt from a bundle, Terminal and an editor; the light goes out; unplugging, sleep, a closed lid, an iPhone
 - [ ] Browser services (ADR-375): the badge, a logout with unsaved changes, the share sheet, the location prompt
 

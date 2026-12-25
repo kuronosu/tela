@@ -128,8 +128,8 @@ does not load it again.
 
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
 and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with
-the system's decoder**: on Windows (an N edition needs its Media Feature Pack) and
-[in a browser](#in-a-browser), and not yet on macOS and Linux. There, and for WMA,
+the system's decoder**: on Windows (an N edition needs its Media Feature Pack), on macOS and
+[in a browser](#in-a-browser), and not yet on Linux. There, and for WMA,
 the error is `audio.ErrUnsupported`. A file that does not open or decode sets
 `Player.Err` and calls `OnError`; `Play` tries again.
 
@@ -360,7 +360,7 @@ binary of an app, and an app that never imports `audio` pays nothing.
 
 ## What is not there
 
-- **AAC and M4A** on macOS and Linux, **WMA**, and any other format that is not in
+- **AAC and M4A** on Linux, **WMA**, and any other format that is not in
   the list above: convert them, or
   decode them with a package of your own and give `Bytes` or an `Output` the
   samples.

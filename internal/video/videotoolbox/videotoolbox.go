@@ -182,7 +182,7 @@ type decoder struct {
 // packet is one that macOS has, or had.
 type packet struct {
 	n      uintptr // for macOS: never used again, for a call may come after a Reset
-	id     int64   // for sysdec
+	at     int64   // for sysdec
 	params nal.Params
 	done   bool
 	image  ref // 0 for a frame that is not to be seen
@@ -240,7 +240,7 @@ func (d *decoder) stop() {
 	d.session, d.format = 0, 0
 }
 
-func (d *decoder) Decode(id int64, data []byte) ([]sysdec.Picture, error) {
+func (d *decoder) Decode(at int64, data []byte) ([]sysdec.Picture, error) {
 	before, err := d.follow(data)
 	if err != nil {
 		return before, err
@@ -248,7 +248,7 @@ func (d *decoder) Decode(id int64, data []byte) ([]sysdec.Picture, error) {
 	d.last++
 	n := d.last
 	d.mu.Lock()
-	d.queue = append(d.queue, &packet{n: n, id: id, params: d.now.Params})
+	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params})
 	d.mu.Unlock()
 	if err := d.sys.decode(d.session, d.format, n, data); err != nil {
 		d.done(n, 0, err)
@@ -483,7 +483,7 @@ func (d *decoder) wait(working int, all bool) error {
 
 // copy copies the picture of a packet.
 func (d *decoder) copy(p *packet) (sysdec.Picture, error) {
-	picture := sysdec.Picture{ID: p.id}
+	picture := sysdec.Picture{At: p.at}
 	err := d.sys.read(p.image, func(have pixels) error {
 		if have.format != pixelsOf(p.params) {
 			f := have.format

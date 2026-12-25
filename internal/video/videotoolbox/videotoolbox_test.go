@@ -456,7 +456,7 @@ func TestLate(t *testing.T) {
 	late(2)
 	late(2)
 	pictures, err := c.Flush()
-	if err != nil || len(pictures) != 1 || pictures[0].ID != 5 || pictures[0].Planes[0][0] != 2 {
+	if err != nil || len(pictures) != 1 || pictures[0].At != 5 || pictures[0].Planes[0][0] != 2 {
 		t.Errorf("%d pictures, %v", len(pictures), err)
 	}
 	for _, p := range pictures {
