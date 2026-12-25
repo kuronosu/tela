@@ -14,7 +14,7 @@ import (
 )
 
 // The go command that builds a program for a system whose libraries are C's
-// without a C compiler (ADR-382): Go 1.28 has its runtime/cgo in Go and
+// without a C compiler (ADR-393): Go 1.28 has its runtime/cgo in Go and
 // assembly, with CGO_ENABLED=bindings and GOEXPERIMENT=cgobindings. Android
 // is built with it, and iOS will be.
 

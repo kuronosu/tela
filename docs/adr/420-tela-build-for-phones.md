@@ -1,7 +1,7 @@
 # ADR-420: `tela build`, `run` and `dev` for phones
 
 - **Date:** 2026-12-25
-- **Status:** Accepted by the owner, for the experimental systems of ADR-382
+- **Status:** Accepted by the owner, for the experimental systems of ADR-393
 
 ## Decision
 

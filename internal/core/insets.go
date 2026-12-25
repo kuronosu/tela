@@ -13,7 +13,7 @@ import (
 	"github.com/kuronosu/tela/internal/style"
 )
 
-// Insets (ADR-385): a phone's window is the whole screen, with the bars of
+// Insets (ADR-396): a phone's window is the whole screen, with the bars of
 // the system, the cutouts of the screen and the on-screen keyboard over it
 // (platform.Metrics).
 //

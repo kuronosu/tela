@@ -1,5 +1,5 @@
 // Package androidsound is what the audio driver and the Activity of an Android
-// app tell each other (ADR-386): AAudio plays without Java, but who may play
+// app tell each other (ADR-397): AAudio plays without Java, but who may play
 // now, the headphones that go away and the permission for the microphone are
 // known only there. The driver and the backend import it, and not each other.
 package androidsound

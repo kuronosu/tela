@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// The safe area classes (ADR-385), with the names and the meaning of the
+// The safe area classes (ADR-396), with the names and the meaning of the
 // plugin tailwindcss-safe-area: padding, margins and insets of what the bars
 // of the system and the cutouts of the screen cover (Context.Safe), CSS's
 // env(safe-area-inset-*).

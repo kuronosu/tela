@@ -26,7 +26,7 @@ const (
 	Vorbis
 	// H264 and HEVC have no decoder of Tela's: they play where the platform
 	// decodes them (Platform), as a browser may (ADR-367) and a phone does
-	// (ADR-387).
+	// (ADR-398).
 	H264
 	HEVC
 	// AAC has none either: a browser or a phone decodes it (internal/video/aac).

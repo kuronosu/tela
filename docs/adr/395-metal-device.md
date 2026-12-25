@@ -1,7 +1,7 @@
-# ADR-384: A Metal device, for iOS first
+# ADR-395: A Metal device, for iOS first
 
 - **Date:** 2026-12-24
-- **Status:** Proposed. It needs a run on a phone: nothing on the machine that wrote it runs Metal. Would extend 281, 282 and 288, and 382's third point.
+- **Status:** Proposed. It needs a run on a phone: nothing on the machine that wrote it runs Metal. Would extend 281, 282 and 288, and 393's third point.
 
 ## Decision
 
@@ -16,7 +16,7 @@
 
 - **MSL by hand:** a third source to keep equal to the others, with no compiler here to say so.
 - **MoltenVK:** a C++ library to ship.
-- **An IOSurface as the layer's contents** (ADR-382's plan): the same device, plus the pacing and the reuse of buffers that `CAMetalLayer` does.
+- **An IOSurface as the layer's contents** (ADR-393's plan): the same device, plus the pacing and the reuse of buffers that `CAMetalLayer` does.
 
 ## What it changes
 

@@ -15,7 +15,7 @@ import (
 )
 
 // openAAC opens an MP4 or ADTS file with the decoder of the browser (ADR-369) or
-// of the phone (ADR-387).
+// of the phone (ADR-398).
 var openAAC = func(r io.Reader) (pcm.Decoder, error) {
 	f, err := aac.OpenFile(r)
 	if err != nil {

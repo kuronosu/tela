@@ -1,6 +1,6 @@
 // Package textdoc is the text field as a phone's keyboard sees it, and the
 // way from what the keyboard did to it to the events of the platform
-// contract (ADR-382).
+// contract (ADR-393).
 //
 // The keyboards of Android and iOS edit a document: they read the text around
 // the caret, mark a part of it as the composition, replace a word they

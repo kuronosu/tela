@@ -12,7 +12,7 @@ import (
 
 // A GPU that takes long to open (gpuhost.go has the design): the browser's,
 // which answers later (ADR-354), and a phone's, whose shaders are compiled
-// when it opens (ADR-384).
+// when it opens (ADR-395).
 
 // gpuWait is how long the first frame waits for the device. One that comes
 // later takes over then.

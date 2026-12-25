@@ -8,5 +8,5 @@ import (
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
-// openAAC is nil: only a browser and a phone decode AAC (ADR-369, ADR-387).
+// openAAC is nil: only a browser and a phone decode AAC (ADR-369, ADR-398).
 var openAAC func(io.Reader) (pcm.Decoder, error)

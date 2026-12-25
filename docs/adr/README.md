@@ -382,15 +382,14 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [375](375-browser-services-on-desktops.md) | 2026-12-24 | The browser services and location on desktops | proposed; amends 370, 371 |
 | [376](376-access-tree-for-bridges.md) | 2026-12-24 | What the accessibility tree gives the bridges: settable numbers, relations, text geometry (contract v23) | proposed; amends 246, 277 |
 | [377](377-web-functions-are-funcs.md) | 2026-12-24 | A function that `web.Query` declares is called as a function: `ListNotes(ctx, req)` | amends 351 |
-| [382](382-android-and-ios-experimental.md) | 2026-12-24 | Android and iOS, experimental: no C instead of no cgo, on Go 1.28 | proposed; would amend 001 |
-| [383](383-vulkan-on-android.md) | 2026-12-24 | The GPU on Android: the Vulkan device, a swapchain on the Activity's surface | proposed; amends 281, 289, 382 |
-| [384](384-metal-device.md) | 2026-12-24 | A Metal device, for iOS first | proposed; would extend 281, 282, 288 |
-| [385](385-safe-area.md) | 2026-12-24 | The window of a phone is the whole screen: `Metrics.Safe` and `Keyboard`, content in the safe area, backgrounds under the bars, `App.EdgeToEdge`, `pt-safe` | proposed; amends 382, extends 238 |
-| [386](386-audio-on-phones.md) | 2026-12-24 | Audio on iOS (RemoteIO) and Android (AAudio): the Mac's engine, and who has the phone's sound | proposed; extends 338, 382 |
-| [387](387-system-codecs-on-phones.md) | 2026-12-24 | H.264, HEVC and AAC on iOS (VideoToolbox, AudioConverter) and Android (AMediaCodec), VP9 and AV1 of the chip | proposed; extends 367, 369, 382 |
-| [388](388-touch-text-selection.md) | 2026-12-24 | A finger selects and edits text: long press, handles, the edit menu (`platform.EditMenuer`, the system's on iOS and Android), the focus of a touch at its release | proposed; extends 271, 382 |
-| [389](389-screen-readers-on-phones.md) | 2026-12-24 | VoiceOver and TalkBack: the stops of a phone's reader (`internal/platform/internal/reader`), `AccessNode.Scroll`, the labels `tela.access.*` (contract v26) | proposed; extends 246, 382 |
-| [390](390-files-notifications-secrets-on-phones.md) | 2026-12-24 | Files, notifications and secrets on phones: copies to open, documents that get what the app writes, permission at the first notification, Keychain and AndroidKeyStore | proposed; extends 353, 382 |
-| [391](391-camera-and-location-on-phones.md) | 2026-12-25 | The camera and the location on phones: pictures upright, off in the background and back with the app, the location only on the screen, the texts of the questions in the build | proposed; extends 371, 375, 382 |
+| [390](390-files-notifications-secrets-on-phones.md) | 2026-12-24 | Files, notifications and secrets on phones: copies to open, documents that get what the app writes, permission at the first notification, Keychain and AndroidKeyStore | proposed; extends 353, 393 |
+| [391](391-camera-and-location-on-phones.md) | 2026-12-25 | The camera and the location on phones: pictures upright, off in the background and back with the app, the location only on the screen, the texts of the questions in the build | proposed; extends 371, 375, 393 |
 | [392](392-each-finger-clicks.md) | 2026-12-25 | Each finger clicks what it taps while others are down, one finger at a time for an element; mouse events stay with the first one | proposed |
-| [420](420-tela-build-for-phones.md) | 2026-12-25 | `-android` and `-ios` of `tela build`, `run` and `dev`: Tela writes and signs the packages, never handles an Apple account, and `dev` reinstalls | accepted; extends 227, 295, 382 |
+| [393](393-android-and-ios-experimental.md) | 2026-12-24 | Android and iOS, experimental: no C instead of no cgo, on Go 1.28 | proposed; would amend 001 |
+| [394](394-vulkan-on-android.md) | 2026-12-24 | The GPU on Android: the Vulkan device, a swapchain on the Activity's surface | proposed; amends 281, 289, 393 |
+| [395](395-metal-device.md) | 2026-12-24 | A Metal device, for iOS first | proposed; would extend 281, 282, 288 |
+| [396](396-safe-area.md) | 2026-12-24 | The window of a phone is the whole screen: `Metrics.Safe` and `Keyboard`, content in the safe area, backgrounds under the bars, `App.EdgeToEdge`, `pt-safe` | proposed; amends 393, extends 238 |
+| [397](397-audio-on-phones.md) | 2026-12-24 | Audio on iOS (RemoteIO) and Android (AAudio): the Mac's engine, and who has the phone's sound | proposed; extends 338, 393 |
+| [398](398-system-codecs-on-phones.md) | 2026-12-24 | H.264, HEVC and AAC on iOS (VideoToolbox, AudioConverter) and Android (AMediaCodec), VP9 and AV1 of the chip | proposed; extends 367, 369, 393 |
+| [399](399-screen-readers-on-phones.md) | 2026-12-24 | VoiceOver and TalkBack: the stops of a phone's reader (`internal/platform/internal/reader`), `AccessNode.Scroll`, the labels `tela.access.*` (contract v26) | proposed; extends 246, 393 |
+| [420](420-tela-build-for-phones.md) | 2026-12-25 | `-android` and `-ios` of `tela build`, `run` and `dev`: Tela writes and signs the packages, never handles an Apple account, and `dev` reinstalls | accepted; extends 227, 295, 393 |

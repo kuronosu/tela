@@ -15,7 +15,7 @@ import (
 	"github.com/kuronosu/tela/internal/metal"
 )
 
-// The Metal device of a phone (ADR-384). It executes the frames the other
+// The Metal device of a phone (ADR-395). It executes the frames the other
 // devices do, with the shaders of shaders/*.metal, which are the Vulkan
 // device's translated (shaders/metal.sh) and are compiled when it opens.
 //

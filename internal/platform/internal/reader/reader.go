@@ -3,7 +3,7 @@
 // walk a tree of roles as those of the desktop do, they stop at one thing
 // after another, the next with a swipe or the one under the finger, and read
 // it whole. The bridges of packages uikit and android are made of it
-// (ADR-389).
+// (ADR-399).
 //
 // # Stops and groups
 //

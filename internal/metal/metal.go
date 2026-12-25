@@ -1,5 +1,5 @@
 // Package metal holds hand-written Metal bindings for the GPU backend
-// (ADR-384): what a 2D renderer drawing into textures it owns needs, and a
+// (ADR-395): what a 2D renderer drawing into textures it owns needs, and a
 // CAMetalLayer to show them, called without cgo through
 // github.com/ebitengine/purego.
 //

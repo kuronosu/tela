@@ -72,9 +72,9 @@ import (
 //     AccessActionEvent.Number and AccessNode's relations,
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
-//   - 25: platform contract v24 (ADR-385): the insets of Metrics and
+//   - 25: platform contract v24 (ADR-396): the insets of Metrics and
 //     InsetsEvent.
-//   - 26: platform contract v26 (ADR-389): AccessNode.Scroll.
+//   - 26: platform contract v26 (ADR-399): AccessNode.Scroll.
 const ProtocolVersion = 26
 
 // magic opens the hello message.
@@ -425,7 +425,7 @@ const (
 	evCaptionClick
 	// Version 22 (ADR-340).
 	evMediaSession
-	// Version 25 (ADR-385).
+	// Version 25 (ADR-396).
 	evInsets
 )
 

@@ -307,7 +307,7 @@ type AccessNode struct {
 	// RowIndex aria-rowindex of a row (from 1).
 	RowCount, RowIndex int
 	// Scroll is how far an AccessScrollable node is scrolled (contract v26,
-	// ADR-389).
+	// ADR-399).
 	Scroll AccessScroll
 	// Sort is aria-sort of a header ("ascending", "descending", "other")
 	// and Current aria-current ("page", "step", "location", "date",

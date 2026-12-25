@@ -1,5 +1,5 @@
 // Package audiotoolbox decodes AAC with the AudioConverter of an iPhone or a
-// Mac (ADR-387). Importing it on such a system gives its decoders to package
+// Mac (ADR-398). Importing it on such a system gives its decoders to package
 // aac; elsewhere it is empty but for what its tests need.
 package audiotoolbox
 

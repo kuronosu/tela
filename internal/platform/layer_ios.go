@@ -1,7 +1,7 @@
 package platform
 
 // LayerPresenter is a Window of iOS whose frames may reach it without its
-// Present: a renderer draws them on a CAMetalLayer of the window (ADR-384) and
+// Present: a renderer draws them on a CAMetalLayer of the window (ADR-395) and
 // tells the window. It is found by a type assertion. See "Presenting on a
 // layer" in the package documentation.
 type LayerPresenter interface {

@@ -1,5 +1,5 @@
 // Package mediacodec decodes with the codecs of an Android device, through the
-// AMediaCodec of its NDK (ADR-387): H.264, H.265 and AAC, which Tela has no
+// AMediaCodec of its NDK (ADR-398): H.264, H.265 and AAC, which Tela has no
 // decoder for, and VP9 and AV1 where the chip decodes them, before Tela's own.
 // Importing it on Android makes it the media.Platform and the codec of package
 // aac; elsewhere it is only what its tests need, all but the calls of the NDK.

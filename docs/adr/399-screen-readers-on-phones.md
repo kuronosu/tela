@@ -1,4 +1,4 @@
-# ADR-389: Screen readers on phones
+# ADR-399: Screen readers on phones
 
 Status: Proposed (2026-12-24)
 

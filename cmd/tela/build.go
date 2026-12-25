@@ -133,7 +133,7 @@ With Go 1.27 the program draws with WebAssembly's vector instructions
 older browsers, set GOEXPERIMENT=nosimd.
 
 With -android (or GOOS=android) the output is <Name>.apk, an Android app,
-experimental (ADR-382), for Android 12 and later: for arm64 phones, or with
+experimental (ADR-393), for Android 12 and later: for arm64 phones, or with
 GOARCH=amd64 for an emulator. The ID, the name, the icon and the version are
 those of a bundle, and the permissions are those of App.Services (Camera,
 Microphone, Location, Notifications; every app may use the network). Android's
@@ -153,7 +153,7 @@ build keeps a patched copy of github.com/ebitengine/purego in the user's cache
 folder; the app's go.mod is not changed.
 
 With -ios (or GOOS=ios) the output is <Name>.ipa, an app for iPhones and iPads
-with iOS 15 or later, experimental (ADR-382), from any system: no Mac, Xcode or
+with iOS 15 or later, experimental (ADR-393), from any system: no Mac, Xcode or
 C compiler, but Go 1.28 as above and LLVM's ld64.lld. The ID, the name, the
 icon and the version are those of a bundle, and what App.Services declares
 (Camera, Microphone, Location and the rest) is what iOS tells the user when it

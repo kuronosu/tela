@@ -1,7 +1,7 @@
-# ADR-385: The window of a phone is the whole screen, and the content stays in the safe area
+# ADR-396: The window of a phone is the whole screen, and the content stays in the safe area
 
 - **Date:** 2026-12-24
-- **Status:** Proposed. Amends 382; extends 238 (the strip of the title bar).
+- **Status:** Proposed. Amends 393; extends 238 (the strip of the title bar).
 
 ## Decision
 

@@ -1,5 +1,5 @@
 // Package videotoolbox decodes video with the decoders of an iPhone or a Mac,
-// through VideoToolbox (ADR-387): H.264 and H.265, which Tela has none for, and
+// through VideoToolbox (ADR-398): H.264 and H.265, which Tela has none for, and
 // VP9 and AV1 where the chip decodes them, before Tela's own. Importing it on
 // such a system makes it the media.Platform; elsewhere it is only what its
 // tests need, all but the calls of the system.

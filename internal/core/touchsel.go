@@ -12,7 +12,7 @@ import (
 	"github.com/kuronosu/tela/internal/text/edit"
 )
 
-// Selecting and editing text with a finger (ADR-388): what PointerTouch does
+// Selecting and editing text with a finger (ADR-410): what PointerTouch does
 // where a mouse or a pen drags (textsel.go, fieldkeys.go). Chromium on Android
 // and WebKit on iOS are the references; where they differ, Android's rule is
 // taken for every system. The selection itself, its colors and its keys are

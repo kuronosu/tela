@@ -1,7 +1,7 @@
 # ADR-391: The camera and the location on phones
 
 - **Date:** 2026-12-25
-- **Status:** Proposed, with ADR-382. Extends ADR-371 and ADR-375 (location).
+- **Status:** Proposed, with ADR-393. Extends ADR-371 and ADR-375 (location).
 
 ## Decision
 

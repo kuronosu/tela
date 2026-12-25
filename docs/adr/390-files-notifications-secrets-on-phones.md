@@ -1,7 +1,7 @@
 # ADR-390: Files, notifications and secrets on phones
 
 - **Date:** 2026-12-24
-- **Status:** Proposed, with ADR-382. Extends ADR-353 (paths where the system has documents).
+- **Status:** Proposed, with ADR-393. Extends ADR-353 (paths where the system has documents).
 
 ## Decision
 

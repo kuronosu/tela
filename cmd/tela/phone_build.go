@@ -44,7 +44,7 @@ func checkPhoneFlags(o *buildOptions, system string) error {
 }
 
 // phoneTags are the build tags: telagpu, so the app draws with the phone's
-// GPU (ADR-383, ADR-384), and the user's, from -tags or else from GOFLAGS. -tags ""
+// GPU (ADR-394, ADR-395), and the user's, from -tags or else from GOFLAGS. -tags ""
 // builds without any. tela dev adds that of its runtime.
 func phoneTags(opts buildOptions, goflags string) string {
 	if opts.NoTags {

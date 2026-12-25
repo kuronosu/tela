@@ -81,7 +81,7 @@ var host = func() *hostState {
 }()
 
 // The drivers of the audio and of the camera work without the backend, through
-// the Activity (ADR-386, ADR-391).
+// the Activity (ADR-397, ADR-391).
 func init() {
 	androidsound.Host(func(w androidsound.Want) {
 		switch w {

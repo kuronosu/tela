@@ -12,7 +12,7 @@
 ## Current status
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
-- **In progress:** on the branch `experimental-mobile`, the groundwork of Mobile (below), whose ADR-382 is proposed.
+- **In progress:** on the branch `experimental-mobile`, the groundwork of Mobile (below), whose ADR-393 is proposed.
 - **Next step:** what waits for the owner, below; then the next phase, Game input.
 
 ### Waits for the owner
@@ -53,7 +53,7 @@ What an application that draws its own frames (External textures) needs from the
 
 ### Mobile (experimental)
 
-Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
+Android, then iOS ([ADR-393](adr/393-android-and-ios-experimental.md), proposed; the owner opens the phase). Needs Go 1.28 with `GOEXPERIMENT=cgobindings`.
 
 - [x] Go on Android's linker and libc, with callbacks and `JNI_OnLoad` in Go; Tela's rasterizer, text and `telatest` there
 - [x] Desktop backends out of android and ios builds
@@ -61,11 +61,11 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
 - [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; an Android phone is still missing
 - [x] An app on the owner's iPhone (iOS 27.2), built on Linux: touch, scrolling at about 100 frames a second, the keyboard
-- [x] Contract: insets ([ADR-385](adr/385-safe-area.md)): the window is the whole screen, backgrounds go under the system's bars, `App.EdgeToEdge` and the `safe` classes
+- [x] Contract: insets ([ADR-396](adr/396-safe-area.md)): the window is the whole screen, backgrounds go under the system's bars, `App.EdgeToEdge` and the `safe` classes
 - [ ] Contract: lifecycle with the surface lost, orientation, memory pressure; fakes in `telatest`
 - [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch). Browsers on phones gain it
-- [x] Android: the GPU (Vulkan, ADR-383), a keyboard that corrects and composes, the system's clipboard for text, Back; in the emulator
-- [x] iOS: the GPU (Metal, ADR-384); its comparison tests pass on the iPhone (A19)
+- [x] Android: the GPU (Vulkan, ADR-394), a keyboard that corrects and composes, the system's clipboard for text, Back; in the emulator
+- [x] iOS: the GPU (Metal, ADR-395); its comparison tests pass on the iPhone (A19)
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
 - [x] `examples/chat`, `settings` and `dashboard` on a narrow window
 - [ ] The rest of `internal/platform/android`: the keyboard for a field focused at start, a pipeline cache (the screen is black until the first frame); `examples/notes` ends at its start in the x86_64 emulator, whose sandbox forbids a system call of modernc.org/libc (arm64 has no such call; untried)
@@ -78,13 +78,13 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] `tela run -ios` opens the app itself. Two other projects do it on iOS 17.4 and later without Xcode's disk image, by what they document: a tunnel over the cable (`CoreDeviceProxy`), which needs IPv6 and TCP in the program, and Apple's DTX messages. A project of its own
 - [ ] Packages for the stores: AAB, with a `versionCode` that grows, App Store
 - [ ] The rest of `internal/platform/uikit`: hardware keys tried on the phone (written, never run), autocorrection, dictation and the space bar's cursor tried by hand, VoiceOver, `UIScene`; the family name of iOS's interface font (`.SF UI`, from memory) checked on a device
-- [x] Sound on both, playing and capturing ([ADR-386](adr/386-audio-on-phones.md)); heard on an iPhone 17 (39 checks, no underrun); in the Android emulator, without anybody hearing it
-- [x] The system's decoders on both, H.264, HEVC and AAC, and VP9 and AV1 where the chip has them ([ADR-387](adr/387-system-codecs-on-phones.md)); in the Android emulator
+- [x] Sound on both, playing and capturing ([ADR-397](adr/397-audio-on-phones.md)); heard on an iPhone 17 (39 checks, no underrun); in the Android emulator, without anybody hearing it
+- [x] The system's decoders on both, H.264, HEVC and AAC, and VP9 and AV1 where the chip has them ([ADR-398](adr/398-system-codecs-on-phones.md)); in the Android emulator
 - [x] The decoders on an iPhone 17: H.264, HEVC of 8 and 10 bits, VP9, AV1 and AAC, to the last bit; 1.5 ms for a frame of 1080p
 - [x] A decoder of the iPhone stopped now and then: iOS calls out for every packet but one, and Tela waited for it; that frame is skipped now, after six later ones or 100 ms. Whether iOS or the callback of purego loses it is not known
-- [x] Selecting text with a finger, the system's edit menu and its text size ([ADR-388](adr/388-touch-text-selection.md)); on an iPhone 17 and in the Android emulator
+- [x] Selecting text with a finger, the system's edit menu and its text size ([ADR-410](adr/410-touch-on-the-desktop.md)); on an iPhone 17 and in the Android emulator
 - [ ] Proposed, not approved: showing what an app draws with the phone's GPU without a copy; `examples/texture` draws its scenes with the CPU on both. Android needs a public type for `Texture.Import`, such as `tela.HardwareBuffer` (an `AHardwareBuffer`, `VK_ANDROID_external_memory_android_hardware_buffer`, which the emulator has; it has no dmabufs), and the example keeps its Vulkan. iOS needs no new API: `tela.IOSurface` on the Metal device, and the example's shaders through SPIRV-Cross. Frames of video and of the camera would use the same
-- [x] VoiceOver and TalkBack ([ADR-389](adr/389-screen-readers-on-phones.md)): labels, states, actions, scrolling, fields, announcements; by hand on an iPhone 17, where buttons, switches, scrolling, explore by touch and typing work; in the Android emulator, asked as a service does (50 checks)
+- [x] VoiceOver and TalkBack ([ADR-399](adr/399-screen-readers-on-phones.md)): labels, states, actions, scrolling, fields, announcements; by hand on an iPhone 17, where buttons, switches, scrolling, explore by touch and typing work; in the Android emulator, asked as a service does (50 checks)
 - [ ] The screen readers: a slider and deleting text with VoiceOver, TalkBack itself (not in the emulator's image), and touches with it on; the hit test before iOS 18; the cost of a long list, whose stops are made again on each update; a `kit.Slider` in a `kit.Field` has no name
 - [ ] Selecting text: the magnifier, haptics, dragging the selected text, Back taking the handles away on Android; `examples/dashboard` with large text
 - [ ] The decoders: HE-AAC, the background; the same code on a Mac, with its tests (`system_darwin_test.go`); frames without a copy (`CVMetalTextureCache`, `AImageReader`); a stream whose size changes; an Android file whose profile no decoder has plays without a picture or an error

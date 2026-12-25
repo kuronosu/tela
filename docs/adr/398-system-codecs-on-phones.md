@@ -1,7 +1,7 @@
-# ADR-387: The system's codecs on phones
+# ADR-398: The system's codecs on phones
 
 - **Date:** 2026-12-24
-- **Status:** Proposed (that phones play what the system decodes: the owner's decision of 2026-12-24). Extends ADR-367, ADR-369 and ADR-382.
+- **Status:** Proposed (that phones play what the system decodes: the owner's decision of 2026-12-24). Extends ADR-367, ADR-369 and ADR-393.
 
 ## Decision
 

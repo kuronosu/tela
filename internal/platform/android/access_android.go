@@ -14,7 +14,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform/internal/reader"
 )
 
-// TalkBack (ADR-389). The view of the Activity has a tree of virtual views
+// TalkBack (ADR-399). The view of the Activity has a tree of virtual views
 // (Access.java, an AccessibilityNodeProvider), one for each stop and group of
 // package reader. TalkBack asks for them on Android's main thread, which
 // answers from the last tree without waiting for the UI thread; what it does

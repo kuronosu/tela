@@ -1,4 +1,4 @@
-# ADR-382: Android and iOS, experimental
+# ADR-393: Android and iOS, experimental
 
 - **Date:** 2026-12-24
 - **Status:** Proposed. The owner asked to start on a branch; the constraint below is the owner's to change. Would amend §1's non-goals, §2, §5, §15 and "Never use cgo" of `AGENTS.md`.
@@ -12,7 +12,8 @@
 3. **iOS** (`internal/platform/uikit`): UIKit through purego's Objective-C, for now with an app delegate, later on `UIScene`. Pixels as the layer's image, then an IOSurface and a Metal device, which macOS gains too. The program links on Linux without Apple's SDK: `tela build` writes the linker's stub libraries from the `//go:cgo_import_dynamic` lines of Go and purego.
 4. **An app does not change.** A library's `main` is not called by the runtime, so the backend calls it, by linkname, on a goroutine with a thread of its own: the UI thread. Android's main thread only queues work for it.
 5. **Contract**, one version before the backends, with fakes in `telatest`: insets (safe area and keyboard), lifecycle with the surface lost, back, orientation, memory pressure.
-6. The desktop backends are kept out where a backend is chosen, not in each file: GOOS=android satisfies `linux`, and ios `darwin`.
+6. **Text under a finger** is that of ADR-410, with the edit menu of the system (`platform.EditMenuer`, iOS 16 and Android). iOS asks the user about each paste, except those of its own menu, whose words are in the phone's language by `CFBundleAllowMixedLocalizations`.
+7. The desktop backends are kept out where a backend is chosen, not in each file: GOOS=android satisfies `linux`, and ios `darwin`.
 
 ## What was tried (Go 1.28rc1, `CC=/nonexistent`)
 
@@ -42,4 +43,4 @@ purego, up to its main branch of 2026-12-18, does not compile in this mode for e
 
 ## Changes
 
-Now: `internal/platform/android`, behind Go 1.28's build tag `cgobindings`, with a script that makes an APK until `tela build` does; build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. Once accepted: the documents above.
+Now: `internal/platform/android`, behind Go 1.28's build tag `cgobindings`; build tags of `internal/platform/auto`, `assoc`, `internal/audio/device/auto` and `internal/core`'s IOSurfaces, with a test that walks the imports; Android's font families; the Mac's keys on iOS. Once accepted: the documents above.

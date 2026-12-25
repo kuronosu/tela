@@ -12,7 +12,7 @@ import (
 // on Windows, a Vulkan swapchain on the window's HWND
 // (VK_KHR_win32_surface), whose images the presentation engine and DWM
 // show, and on Android one on the Activity's ANativeWindow
-// (VK_KHR_android_surface, ADR-383). This package does not know the
+// (VK_KHR_android_surface, ADR-394). This package does not know the
 // platform layer: it is given the window's handles, as plain values.
 //
 // A window's target stays the frame, drawn into, shifted and kept between

@@ -1,7 +1,7 @@
-# ADR-386: Audio on phones
+# ADR-397: Audio on phones
 
 - **Date:** 2026-12-24
-- **Status:** Proposed, with ADR-382. Extends ADR-338.
+- **Status:** Proposed, with ADR-393. Extends ADR-338.
 
 ## Decision
 

@@ -13,7 +13,7 @@ import (
 )
 
 // A build with cgo bindings needs a later purego than Tela's go.mod has, with
-// a patch, until purego releases it (ADR-383). tela build keeps a patched copy
+// a patch, until purego releases it (ADR-394). tela build keeps a patched copy
 // in the user's cache and replaces the module with it through a go.work of
 // its own, which leaves the app's go.mod as it is, and works in a workspace,
 // where -modfile does not.

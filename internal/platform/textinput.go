@@ -220,7 +220,7 @@ type IMESessionEvent struct {
 
 // TextFieldHandler is an optional interface of a [Handler]: what the
 // keyboards of phones ask of the focused text field beyond the IMEEvents
-// (ADR-382). They move the selection themselves (a finger that slides on the
+// (ADR-393). They move the selection themselves (a finger that slides on the
 // space bar, a word chosen for another spelling) and ask where the text is.
 // The backend calls it on the UI thread, outside HandleEvent, with nothing
 // queued for the field.

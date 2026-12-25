@@ -1294,7 +1294,7 @@
 //
 // # Insets
 //
-// Contract v24 (ADR-385). A phone's window is the whole screen, with the
+// Contract v24 (ADR-396). A phone's window is the whole screen, with the
 // bars of the system, the cutouts and the on-screen keyboard over it.
 // [Metrics] has the parts they cover: Safe, and Keyboard apart, since an app
 // that draws under the bars does not draw under the keyboard. Everything
@@ -1307,11 +1307,11 @@
 //
 // # The edit menu
 //
-// Contract v25 (ADR-388). A window whose system has a menu for the selected
+// Contract v25 (ADR-410). A window whose system has a menu for the selected
 // text implements [EditMenuer], and calls the [EditMenuHandler]. It shows
 // the menu that it is given, never one of its own.
 //
-// Contract v26 (ADR-389) adds to [Strings] the words that the screen readers
+// Contract v26 (ADR-399) adds to [Strings] the words that the screen readers
 // of phones lack (StringAccessMixed and the others), and to an [AccessNode]
 // how far it is scrolled ([AccessScroll]): a phone's reader scrolls by pages,
 // and asks first whether there is more.
@@ -1493,7 +1493,7 @@
 //
 // # Presenting on a layer
 //
-// On iOS a GPU renderer presents on a CAMetalLayer of the window (ADR-384).
+// On iOS a GPU renderer presents on a CAMetalLayer of the window (ADR-395).
 // The window implements LayerPresenter, which exists in builds for iOS only:
 // TakeLayer makes the layer, over what Present drew and in its place, and
 // hands it out as an address; this package never sees Metal. The capability
@@ -1809,7 +1809,7 @@
 // reader runs: Active is true once, in the first idle moment after the first
 // frame, and the elements follow the updates ten times a second at most.
 //
-// On phones (ADR-389) the reader stops at one thing after another, which
+// On phones (ADR-399) the reader stops at one thing after another, which
 // package reader (internal/platform/internal/reader) finds in the tree. Package
 // uikit gives VoiceOver a UIAccessibilityElement for each, and package android
 // gives TalkBack a virtual view. Both report Active false when the reader

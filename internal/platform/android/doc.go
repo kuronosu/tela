@@ -1,4 +1,4 @@
-// Package android is the experimental backend of Android phones (ADR-382).
+// Package android is the experimental backend of Android phones (ADR-393).
 //
 // The program is a library, libapp.so, that an Activity loads. The Activity
 // (shim/dev/telaui) is the only Java there is, and it leads: it owns the
@@ -12,11 +12,11 @@
 // in a queue. The surface is the one thing both touch: Android destroys it
 // when its callback returns, so the main thread waits there for whoever draws
 // on it (surface_android.go): the CPU, or the GPU's swapchain with the build
-// tag telagpu, which tela build -android sets (ADR-383).
+// tag telagpu, which tela build -android sets (ADR-394).
 //
 // The surface is as large as the screen, under the system's bars. The Activity
 // tells what they cover of it, and the keyboard, on each frame of its movement
-// (the Metrics of the window, ADR-385), and Go tells the Activity what color
+// (the Metrics of the window, ADR-396), and Go tells the Activity what color
 // is under the bars, for their icons.
 //
 // The keyboard edits a copy of the text field that the Activity has, and Go
@@ -47,11 +47,11 @@
 // names of hosts, in every package of the app (dns_android.go).
 //
 // The app draws the handles of a selection, and the system its floating toolbar
-// (editmenu_android.go, ADR-388). The settings are the scheme, the text size,
+// (editmenu_android.go, ADR-410). The settings are the scheme, the text size,
 // whether there are animations and, from Android 14, high contrast.
 //
 // TalkBack goes through virtual views, which it asks the Activity for and the
-// Activity asks Go (Access.java, access_android.go, ADR-389).
+// Activity asks Go (Access.java, access_android.go, ADR-399).
 //
 // What is missing: sound in the background and the media session, notifications
 // that come at a time while the app does not run, passwords that the system

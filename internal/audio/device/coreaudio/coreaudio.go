@@ -4,12 +4,12 @@
 // unit for each stream, through purego (system_darwin.go). All that needs no
 // Mac builds on Linux too, where the tests run it on a scripted CoreAudio.
 //
-// On iOS (ADR-386, experimental) the units are RemoteIO's, on the one route
+// On iOS (ADR-397, experimental) the units are RemoteIO's, on the one route
 // that AVAudioSession tells (system_ios.go), and they run while the app has
 // the phone's sound (session.go): a call or the background makes the streams
 // wait. The rest below holds there too.
 //
-// On Android (ADR-386, experimental) nothing is CoreAudio's: AAudio is below the
+// On Android (ADR-397, experimental) nothing is CoreAudio's: AAudio is below the
 // same streams (system_android.go), with procs in Go (softproc.go).
 //
 // References: Apple's headers of the macOS 15.5 SDK, its Technical Note

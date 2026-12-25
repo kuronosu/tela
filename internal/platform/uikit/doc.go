@@ -1,4 +1,4 @@
-// Package uikit is the experimental backend of iOS (ADR-382).
+// Package uikit is the experimental backend of iOS (ADR-393).
 //
 // It is UIKit through purego's Objective-C, with Go 1.28's cgo bindings in
 // place of a C compiler: `CGO_ENABLED=bindings`, build tag cgobindings.
@@ -9,9 +9,9 @@
 // the loop there. Other goroutines wake it through the main dispatch queue.
 // One view, as large as the screen, holds the pixels as its layer's contents,
 // or under a CAMetalLayer that a GPU renderer draws on (layer_ios.go,
-// ADR-384); a CADisplayLink paces the frames and stops when none is asked for.
+// ADR-395); a CADisplayLink paces the frames and stops when none is asked for.
 //
-// The window's Metrics carry the safe area and the keyboard (ADR-385), whose
+// The window's Metrics carry the safe area and the keyboard (ADR-396), whose
 // movement is an InsetsEvent on each of the display's frames
 // (keysmove_ios.go): the view keeps its size.
 //
@@ -42,11 +42,11 @@
 // (internal/camera/device/avcapture).
 //
 // The app draws the handles of a selection, and the system its edit menu
-// (editmenu_ios.go, ADR-388), from iOS 16. The settings are the scheme, the
+// (editmenu_ios.go, ADR-410), from iOS 16. The settings are the scheme, the
 // text size, reduced motion and high contrast (readSettings).
 //
 // VoiceOver goes through the elements that the view has for each stop
-// (access_ios.go, ADR-389).
+// (access_ios.go, ADR-399).
 //
 // Missing: the media session, the magnifier of a selection, inline
 // predictions, images in the pasteboard, UIScene, the accent color, and

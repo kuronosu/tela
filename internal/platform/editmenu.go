@@ -1,6 +1,6 @@
 package platform
 
-// The menu of the system for a selection that a finger made (ADR-388).
+// The menu of the system for a selection that a finger made (ADR-410).
 
 // EditItems are the commands of an edit menu.
 type EditItems uint8

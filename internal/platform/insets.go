@@ -6,7 +6,7 @@ import (
 	"math"
 )
 
-// What a phone's system puts over a window (ADR-385): the window is the
+// What a phone's system puts over a window (ADR-396): the window is the
 // whole screen, and the status bar, the home indicator, the cutouts of the
 // screen and the on-screen keyboard lie on it. [Metrics] tells where, the
 // layers above keep the content out of there, and what they paint there

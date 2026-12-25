@@ -16,7 +16,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform/internal/reader"
 )
 
-// VoiceOver (ADR-389): the view is a container of TelaElement objects, one for
+// VoiceOver (ADR-399): the view is a container of TelaElement objects, one for
 // each stop and group of package reader, which answer from the last tree. As in
 // Flutter's engine, what the system has no public trait for (a switch, a
 // password) is read from a control of UIKit that never shows, and the field

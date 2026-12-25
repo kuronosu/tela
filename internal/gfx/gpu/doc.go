@@ -175,7 +175,7 @@
 // against SwapchainOps and tested with a fake; the Vulkan side
 // (vulkan_swapchain_surface.go) runs only on Windows and Android.
 //
-// On Android (ADR-383) the surface is of the Activity's ANativeWindow and
+// On Android (ADR-394) the surface is of the Activity's ANativeWindow and
 // the swapchain has the frame's size and no transform, whatever the surface
 // says (vulkan_swapchain_android.go).
 //
@@ -416,7 +416,7 @@
 // # On a phone
 //
 // The device of a program for iOS is Metal's (metal_ios.go, over
-// internal/metal, ADR-384), with the build tag telagpu. Its shaders are the
+// internal/metal, ADR-395), with the build tag telagpu. Its shaders are the
 // SPIR-V ones translated (shaders/metal.sh writes shaders/*.metal, which are
 // checked in, embedded, and compiled by the system when the device opens);
 // TestMetalShaders fails when they are not those of the SPIR-V. Like the

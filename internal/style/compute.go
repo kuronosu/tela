@@ -20,7 +20,7 @@ type Context struct {
 	Viewport gfx.Size
 	// Safe is what the bars of the system and the cutouts of the screen
 	// cover of the content along its edges: pt-safe and the other -safe
-	// classes (ADR-385).
+	// classes (ADR-396).
 	Safe Sides[float32]
 	// Dark selects the dark: variants.
 	Dark bool

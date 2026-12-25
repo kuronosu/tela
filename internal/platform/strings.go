@@ -64,7 +64,7 @@ const (
 	StringUnsavedReason = "tela.session.unsaved"
 
 	// What the screen reader of a phone has no words of its own for (contract
-	// v26, ADR-389): states, and the action that opens a context menu.
+	// v26, ADR-399): states, and the action that opens a context menu.
 	StringAccessMixed     = "tela.access.mixed"
 	StringAccessExpanded  = "tela.access.expanded"
 	StringAccessCollapsed = "tela.access.collapsed"

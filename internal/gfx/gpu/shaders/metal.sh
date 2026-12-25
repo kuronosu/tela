@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the Metal shaders (metal.go, ADR-384) from the SPIR-V ones, so that
+# Makes the Metal shaders (metal.go, ADR-395) from the SPIR-V ones, so that
 # the statements are those of the GLSL sources:
 #
 #	sh internal/gfx/gpu/shaders/metal.sh

@@ -9,7 +9,7 @@ import (
 	"github.com/kuronosu/tela/internal/platform"
 )
 
-// A phone's window drawn by its GPU (ADR-384; gpuhost.go has the design).
+// A phone's window drawn by its GPU (ADR-395; gpuhost.go has the design).
 
 // surfacePresenter is a window that takes frames from the GPU.
 type surfacePresenter = platform.LayerPresenter

@@ -111,7 +111,7 @@ package core
 // FIFO never queues more than one present and the UI thread never waits
 // in the presentation engine.
 //
-// On Android (gpuwin_android.go, ADR-383) the same swapchain is on the
+// On Android (gpuwin_android.go, ADR-394) the same swapchain is on the
 // surface of the Activity, which the system takes away and gives again
 // (the app goes to the background): the window
 // (platform.AndroidSurfacePresenter) lends its ANativeWindow and has it
@@ -123,7 +123,7 @@ package core
 // (platform.CanvasPresenter) gives a canvas, and each present copies the
 // whole target to it, since a canvas keeps nothing between two frames.
 //
-// On a layer of a phone's window (gpuwin_ios.go, ADR-384): the window
+// On a layer of a phone's window (gpuwin_ios.go, ADR-395): the window
 // (platform.LayerPresenter) makes a CAMetalLayer, and each present draws the
 // whole target into one of its three drawables (gpu.Layer). None free within
 // a few milliseconds, the present is owed and tried again at the next frame.

@@ -11,7 +11,7 @@ import (
 )
 
 // The CAMetalLayer that a GPU renderer draws the window's frames on
-// (platform.LayerPresenter, ADR-384). This package knows it as a layer: its
+// (platform.LayerPresenter, ADR-395). This package knows it as a layer: its
 // device and its drawables are the renderer's.
 //
 // It lies over the view's own layer, whose contents Present sets, and leaves

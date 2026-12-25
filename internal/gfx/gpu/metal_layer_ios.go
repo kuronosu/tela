@@ -11,7 +11,7 @@ import (
 	"github.com/kuronosu/tela/internal/metal"
 )
 
-// Presenting a target on a CAMetalLayer (ADR-384). The layer has three
+// Presenting a target on a CAMetalLayer (ADR-395). The layer has three
 // drawables, textures that its nextDrawable lends and Core Animation shows,
 // and nothing of what one held is there the next time: every present draws
 // the whole target into one.
