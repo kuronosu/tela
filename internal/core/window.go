@@ -955,7 +955,7 @@ func checkWindowSpec(kind, title string, s *WindowSpec) {
 		panic(fmt.Sprintf("tela: %s sets only one of Width and Height (%vx%v); set both, or neither for the default %vx%v", what(), s.Width, s.Height, platform.DefaultWindowSize.W, platform.DefaultWindowSize.H))
 	}
 	if s.Frameless && s.TitleBarOverlay {
-		panic(fmt.Sprintf("tela: %s sets both Frameless and TitleBarOverlay; set one: Frameless removes the OS's window buttons too (the app draws them), TitleBarOverlay keeps them over the app's title bar on macOS (and is Frameless elsewhere)", what()))
+		panic(fmt.Sprintf("tela: %s sets both Frameless and TitleBarOverlay; set one: Frameless removes the OS's window buttons too (the app draws them), TitleBarOverlay keeps them over the app's title bar on macOS and Windows 11 (and is Frameless elsewhere)", what()))
 	}
 	if s.Transparent && !s.Frameless {
 		panic(fmt.Sprintf("tela: %s sets Transparent without Frameless; a transparent window has no OS title bar or borders: set Frameless: true too (and give the root's first element its own background, radius and shadow)", what()))

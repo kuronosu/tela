@@ -209,6 +209,10 @@ func TestVideoEndsAndPlaysNext(t *testing.T) {
 // shows its picture, learns its length when it plays, and says why when its
 // codec is not one that Tela plays.
 func TestVideoOfTheUser(t *testing.T) {
+	// The audio package plays the sound of this one, where the system has AAC.
+	if tr := probeFile("../../video/testdata/ramp-vp9-aac.mp4"); !tr.Video {
+		t.Error("an MP4 video with AAC is taken for music")
+	}
 	webm, err := os.ReadFile("../../video/testdata/ramp-vp9-opus.webm")
 	if err != nil {
 		t.Fatal(err)

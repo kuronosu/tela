@@ -118,6 +118,13 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Fixed
 
+- `desktop.MakeDefault` with `desktop.Replace()` takes over what another application holds; it failed with `ErrAssociationTaken`.
+- `web.UseStream` with a nil function did panic at the first event.
+- `i18n.For("es_MX")` and `i18n.For("es-MX")` are the same `Formatter`, as its documentation says.
+- `update.Check` in a browser is `ErrNotInstalled`, which there is nothing to show of; it was an error of its own.
+- `tela lint` warns of a hook of `video` or `camera` that is called conditionally.
+- `tela version -h` prints its help, and `tela new` names the version that the app requires when its dependencies have to be added by hand. The app that it makes passes `tela check`: its button shows the focus of the keyboard.
+- `github.com/kuronosu/tela/looks` and `.../icons/lucide` require a version of Tela that exists.
 - Security, `oauth`: `Session.Client` sent the access token to another host when a redirect of the API led there and that host redirected again, within itself. It concerns the apps whose API, or something behind it, redirects to hosts that others control: who controls one could take the token. A chain of redirects that leaves the API's host no longer carries it, not even when it comes back.
 - Security, `oauth`: a user who signed out at the moment that the token was being refreshed was signed in again at the next start of the app: the refresh stored its tokens after `SignOut` had deleted them. It concerns whoever shares a computer account, in any app with a refresh token. Now nothing is left, and what the server answers to such a refresh after the sign-out is revoked too.
 - `oauth`: the window no longer stops when a component with `UseSession` goes while the system asks the user to unlock the stored tokens.

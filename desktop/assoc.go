@@ -291,9 +291,14 @@ func Unregister(a Association, opts ...RegisterOption) (changed bool, err error)
 // DefaultAsked. On an error it returns DefaultNone. Call it only when the
 // user asked ("Make Notes the default app for .note files").
 func MakeDefault(a Association, opts ...RegisterOption) (DefaultResult, error) {
-	_, app, err := regPrepare("MakeDefault", a, opts, true)
+	c, app, err := regPrepare("MakeDefault", a, opts, true)
 	if err != nil {
 		return DefaultNone, err
+	}
+	if c.replace { // the system's own registers without taking over
+		if _, err := Register(a, opts...); err != nil {
+			return DefaultNone, err
+		}
 	}
 	r, err := associations().MakeDefault(app, a.platform())
 	if err != nil {

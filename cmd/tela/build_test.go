@@ -89,7 +89,7 @@ func TestParseRunArgs(t *testing.T) {
 }
 
 func TestBuildHelp(t *testing.T) {
-	for _, cmd := range []string{"build", "run"} {
+	for _, cmd := range []string{"build", "run", "version"} {
 		var out, errOut bytes.Buffer
 		if code := run([]string{"help", cmd}, &out, &errOut); code != 0 || !strings.Contains(out.String(), "tela "+cmd) {
 			t.Errorf("help %s: code %d, %q", cmd, code, out.String())

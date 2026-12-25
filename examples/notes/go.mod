@@ -3,7 +3,7 @@ module github.com/kuronosu/tela/examples/notes
 go 1.27
 
 require (
-	github.com/kuronosu/tela v0.14.7
+	github.com/kuronosu/tela v0.15.0
 	modernc.org/sqlite v1.62.0
 )
 

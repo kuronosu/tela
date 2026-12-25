@@ -55,7 +55,7 @@ func isTelaHook(fn *types.Func) bool {
 		return false
 	}
 	switch fn.Pkg().Path() {
-	case relPkg(""), relPkg("aria"), relPkg("kit"), relPkg("i18n"), relPkg("desktop"), relPkg("audio"), relPkg("update"), relPkg("router"), relPkg("oauth"), relPkg("web"):
+	case relPkg(""), relPkg("aria"), relPkg("kit"), relPkg("i18n"), relPkg("desktop"), relPkg("audio"), relPkg("video"), relPkg("camera"), relPkg("update"), relPkg("router"), relPkg("oauth"), relPkg("web"):
 	default:
 		return false
 	}

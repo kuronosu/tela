@@ -72,6 +72,9 @@ func TestTelaVersion(t *testing.T) {
 			t.Errorf("telaVersion(%s, %q) = %q, want %q", c.path, c.version, got, c.want)
 		}
 	}
+	if got := telaQuery(); got != telaModule+"@"+telaVersion(debug.ReadBuildInfo()) {
+		t.Errorf("telaQuery = %q", got)
+	}
 	if got := telaVersion(nil, false); got != "latest" {
 		t.Errorf("telaVersion without build info = %q, want latest", got)
 	}

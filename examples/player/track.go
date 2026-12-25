@@ -5,6 +5,7 @@ import (
 	"errors"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -92,17 +93,21 @@ func probe(src audio.Source, name string) (*Track, error) {
 	return t, nil
 }
 
-// probeFile makes a track of a file of the user's: music, or a video. A
-// container that the audio package does not decode (Matroska, WebM, MP4: it
-// says ErrUnsupported) is a video, which plays on a video.Player; it shows its
-// picture, and says why in the player if its codec is not one that Tela
-// plays. A video's length is not known before it plays (see Learn).
+// probeFile makes a track of a file of the user's: music, or a video, by its
+// name, since the audio package also plays the sound of an MP4 video, or because
+// audio does not decode it. A video plays on a video.Player, which says why if
+// its codec is not one that Tela plays. Its length is not known before it plays
+// (see Learn).
 func probeFile(p string) *Track {
 	t, err := probe(audio.File(p), filepath.Base(p))
-	if errors.Is(err, audio.ErrUnsupported) {
+	if isVideo(p) || errors.Is(err, audio.ErrUnsupported) {
 		return &Track{Video: true, VSource: video.File(p), Title: t.Title, Artist: "Video"}
 	}
 	return t
+}
+
+func isVideo(p string) bool {
+	return slices.Contains([]string{".mp4", ".m4v", ".mov", ".mkv", ".webm", ".ivf"}, strings.ToLower(filepath.Ext(p)))
 }
 
 func first(a, b string) string {

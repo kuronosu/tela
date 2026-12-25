@@ -111,6 +111,9 @@ func findSelf() (*install, error) { return detect("", false) }
 
 func detect(format string, scanDpkg bool) (*install, error) {
 	e := detectEnv()
+	if e.goos == "js" {
+		return nil, fmt.Errorf("%w: it runs in a browser, where the site has the newest", ErrNotInstalled)
+	}
 	exe, err := e.executable()
 	if err != nil {
 		return nil, fmt.Errorf("update: cannot find the running program: %w", err)

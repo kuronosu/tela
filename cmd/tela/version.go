@@ -5,6 +5,7 @@ import (
 	"io"
 	"runtime"
 	"runtime/debug"
+	"slices"
 )
 
 const versionUsage = `Usage:
@@ -19,6 +20,10 @@ revision when the build recorded one, and the Go version and platform.
 // release tag (v0.3.0) when installed with go install at a version, a
 // pseudo-version or "(devel)" otherwise.
 func runVersion(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && slices.Contains([]string{"-h", "-help", "--help"}, args[0]) {
+		fmt.Fprint(stdout, versionUsage)
+		return 0
+	}
 	if len(args) > 0 {
 		fmt.Fprintf(stderr, "tela version: unexpected arguments %q\n\n%s", args, versionUsage)
 		return 2

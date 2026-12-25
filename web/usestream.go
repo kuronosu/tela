@@ -97,7 +97,9 @@ func UseStream[Req, Event any](f StreamFunc[Req, Event], req Req, on ...func(Eve
 			change(func() {
 				now.Last = ev
 				for _, on := range l.on {
-					on(ev)
+					if on != nil {
+						on(ev)
+					}
 				}
 			})
 			return nil

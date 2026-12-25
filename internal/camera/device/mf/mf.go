@@ -40,7 +40,7 @@ func refusal(what string, err error) error {
 	if errors.Is(err, mfapi.ErrMissing) {
 		return device.Advice{
 			Err: fmt.Errorf("%w: %w", device.ErrUnsupported, err),
-			Do:  "install the Media Feature Pack, in the optional features of Windows' Settings, and restart",
+			Do:  "install the Media Feature Pack, in the optional features of Windows' Settings, or on Windows Server the feature Server-Media-Foundation, and restart",
 		}
 	}
 	var hr mfapi.HRESULT

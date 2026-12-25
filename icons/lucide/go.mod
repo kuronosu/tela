@@ -2,7 +2,7 @@ module github.com/kuronosu/tela/icons/lucide
 
 go 1.27
 
-require github.com/kuronosu/tela v0.8.0
+require github.com/kuronosu/tela v0.15.0
 
 require (
 	github.com/ebitengine/purego v0.11.2 // indirect
