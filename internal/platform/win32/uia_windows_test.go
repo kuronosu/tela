@@ -708,11 +708,13 @@ func TestUIAGridThroughVtables(t *testing.T) {
 }
 
 func TestUIAScrollThroughVtables(t *testing.T) {
-	b := newTestBridge(t, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
 		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2}},
 		{ID: 2, Kind: platform.AccessElement, Role: "list", States: platform.AccessScrollable, Actions: platform.AccessActionsOf(platform.AccessActionScrollBy),
-			Scroll: platform.AccessScroll{Y: 75, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}},
-	}})
+			Scroll: platform.AccessScroll{Y: 75, ViewW: 200, ViewH: 100, ContentW: 200, ContentH: 400}, Origin: platform.Point{X: 10, Y: -55}, Children: []platform.AccessID{3}},
+		{ID: 3, Kind: platform.AccessElement, Role: "listitem", Name: "Song", Scroller: 2, Bounds: platform.Rect{Y: 80, W: 200, H: 20}},
+	}}
+	b := newTestBridge(t, u)
 	list := element(t, b, 2)
 	defer comObject(list).release()
 	sp := pattern(t, list, uiaScrollPatternID)
@@ -748,6 +750,24 @@ func TestUIAScrollThroughVtables(t *testing.T) {
 	expect("SetScrollPercent(-, 25)", set(-1, 25), sOK, 0) // where it is
 	expect("SetScrollPercent(50, -)", set(50, -1), uiaEInvalidOperation, 0)
 	expect("SetScrollPercent(-, 101)", set(-1, 101), eInvalidArg, 0)
+
+	// The container alone moves what a client has of its content (at 150%).
+	song := element(t, b, 3)
+	defer comObject(song).release()
+	f := uiaQI(t, song, iidRawElementProviderFragment)
+	defer comObject(f).release()
+	at := func(want uiaRect) {
+		t.Helper()
+		r := new(uiaRect)
+		if hr := uiaCall(f, 5, uintptr(unsafe.Pointer(r))); hr != sOK || *r != want {
+			t.Errorf("BoundingRectangle = %#x, %v, want %v", hr, *r, want)
+		}
+	}
+	at(uiaRect{15, 37.5, 300, 30})
+	u.Nodes = u.Nodes[1:2]
+	u.Nodes[0].Scroll.Y, u.Nodes[0].Origin.Y = 65, -45
+	b.apply(&u)
+	at(uiaRect{15, 52.5, 300, 30})
 }
 
 func TestUIASelectionThroughVtables(t *testing.T) {

@@ -117,6 +117,29 @@ func TestUIAPropertyChanges(t *testing.T) {
 	}
 }
 
+// TestUIAScrollMoves: a scroll container sent alone raises its percent and, for
+// a client that has them, the places of what shows in the window or did, but not
+// of what is in the update or was out of sight all along.
+func TestUIAScrollMoves(t *testing.T) {
+	list := platform.AccessNode{ID: 2, Role: "list", States: platform.AccessScrollable, Actions: platform.AccessActionsOf(platform.AccessActionScrollBy),
+		Scroll: platform.AccessScroll{ViewW: 400, ViewH: 100, ContentW: 400, ContentH: 1000}, Bounds: platform.Rect{Y: 200, W: 400, H: 100}, Origin: platform.Point{Y: 200}}
+	u := platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{{ID: 1, Kind: platform.AccessRoot, Bounds: platform.Rect{W: 400, H: 300}, Children: []platform.AccessID{2}}}}
+	for i := range platform.AccessID(10) {
+		list.Children = append(list.Children, 3+i)
+		u.Nodes = append(u.Nodes, platform.AccessNode{ID: 3 + i, Role: "listitem", Scroller: 2, Bounds: platform.Rect{Y: 100 * float32(i), W: 400, H: 100}})
+	}
+	u.Nodes = append(u.Nodes, list)
+	scroll := func(n map[platform.AccessID]*platform.AccessNode) {
+		n[2].Scroll.Y, n[2].Origin.Y = 400, -200
+	}
+	not5 := func(id platform.AccessID) bool { return id != 5 }
+	want := []string{"30055@2", "30001@3", "30022@3", // the first item, which was the one in the window
+		"30001@6", "30022@6", "30001@7", "30022@7"} // those that come, but for the one that the client does not have
+	if got := changes(t, u, not5, scroll); !slices.Equal(got, want) {
+		t.Errorf("%v, want %v", got, want)
+	}
+}
+
 func TestUIATableChanges(t *testing.T) {
 	type nodes = map[platform.AccessID]*platform.AccessNode
 	for _, c := range []struct {

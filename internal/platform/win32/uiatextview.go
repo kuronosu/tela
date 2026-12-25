@@ -318,11 +318,11 @@ func (s *uiaSnapshot) view(n *platform.AccessNode) platform.Rect {
 	const inf = math.MaxFloat32 / 4
 	v := platform.Rect{X: -inf, Y: -inf, W: 2 * inf, H: 2 * inf}
 	if uiaIsTextField(n) {
-		v = n.Bounds
+		v = s.tree.Bounds(n.ID)
 	}
 	for id, _ := s.tree.Parent(n.ID); id != 0; id, _ = s.tree.Parent(id) {
 		if p, _ := s.tree.Node(id); p.Kind == platform.AccessRoot || p.Has(platform.AccessScrollable) {
-			v = intersect(v, p.Bounds)
+			v = intersect(v, s.tree.Bounds(id))
 		}
 	}
 	return v
@@ -330,8 +330,8 @@ func (s *uiaSnapshot) view(n *platform.AccessNode) platform.Rect {
 
 // near reports whether some of the text of p may show in v. The lines of a
 // text are in its bounds, which are known without laying it out.
-func (p *uiaPiece) near(v platform.Rect) bool {
-	b := p.node.Bounds
+func (p *uiaPiece) near(s *uiaSnapshot, v platform.Rect) bool {
+	b := s.tree.Bounds(p.node.ID)
 	return b.W <= 0 || b.H <= 0 || b.X <= v.X+v.W && v.X <= b.X+b.W && b.Y <= v.Y+v.H && v.Y <= b.Y+b.H
 }
 
@@ -340,7 +340,7 @@ func (p *uiaPiece) near(v platform.Rect) bool {
 // pixels. A range without characters has the caret's, without width.
 func (t *uiaUnitText) rects(s *uiaSnapshot, r uiaTextRange) []platform.Rect {
 	if r.start == r.end {
-		if c, n := t.caret(r.start); n != nil {
+		if c, n := t.caret(s, r.start); n != nil {
 			if v := s.view(n); c.X >= v.X && c.X <= v.X+v.W && intersect(c, v).H > 0 {
 				return []platform.Rect{c}
 			}
@@ -350,12 +350,12 @@ func (t *uiaUnitText) rects(s *uiaSnapshot, r uiaTextRange) []platform.Rect {
 	var out []platform.Rect
 	for _, p := range t.overlapping(r) {
 		v := s.view(p.node)
-		if !p.near(v) {
+		if !p.near(s, v) {
 			continue
 		}
-		boxes := []platform.Rect{p.node.Bounds}
+		boxes := []platform.Rect{s.tree.Bounds(p.node.ID)}
 		if p.node.Layout != nil {
-			boxes = p.node.Layout.RangeRects(t.cpIn(&p, r.start), t.cpIn(&p, r.end))
+			boxes = s.tree.Layout(p.node.ID).RangeRects(t.cpIn(&p, r.start), t.cpIn(&p, r.end))
 		}
 		for _, b := range boxes {
 			if b = intersect(b, v); b.W <= 0 || b.H <= 0 {
@@ -376,17 +376,17 @@ func (t *uiaUnitText) rects(s *uiaSnapshot, r uiaTextRange) []platform.Rect {
 
 // caret returns the box of a caret at off, without width, and the node it
 // is in, nil without text nodes.
-func (t *uiaUnitText) caret(off int) (platform.Rect, *platform.AccessNode) {
+func (t *uiaUnitText) caret(s *uiaSnapshot, off int) (platform.Rect, *platform.AccessNode) {
 	i := t.pieceAt(off, false)
 	if i < 0 {
 		return platform.Rect{}, nil
 	}
 	p := &t.pieces[i]
-	if c, ok := p.node.Layout.CharAt(t.cpIn(p, off)); ok {
+	if c, ok := s.tree.Layout(p.node.ID).CharAt(t.cpIn(p, off)); ok {
 		c.Rect.W = 0
 		return c.Rect, p.node
 	}
-	b := p.node.Bounds
+	b := s.tree.Bounds(p.node.ID)
 	if p.end > p.start && !p.node.Has(platform.AccessMultiline) {
 		b.X += b.W * float32(min(off, p.end)-p.start) / float32(p.end-p.start)
 	}
@@ -424,19 +424,19 @@ func (t *uiaUnitText) offsetAt(s *uiaSnapshot, x, y float32) int {
 	nearer := func(h, v float32) bool { return at < 0 || v < dy || v == dy && h < dx }
 	first := 0
 	for i := range ps {
-		if h, v := far(ps[i].node.Bounds); nearer(h, v) {
+		if h, v := far(s.tree.Bounds(ps[i].node.ID)); nearer(h, v) {
 			at, first, dx, dy = i, i, h, v
 		}
 	}
 	at = -1
 	look := func(i int) {
 		n := ps[i].node
-		if h, v := far(n.Bounds); !nearer(h, v) {
+		if h, v := far(s.tree.Bounds(n.ID)); !nearer(h, v) {
 			return
 		} else if n.Layout == nil {
 			at, dx, dy = i, h, v
 		}
-		for _, ln := range n.Layout.Lines() {
+		for _, ln := range s.tree.Layout(n.ID).Lines() {
 			if h, v := far(ln.Rect); nearer(h, v) {
 				at, dx, dy = i, h, v
 			}
@@ -450,7 +450,7 @@ func (t *uiaUnitText) offsetAt(s *uiaSnapshot, x, y float32) int {
 		at = first
 	}
 	p := &ps[at]
-	return t.at(p, max(p.node.Layout.OffsetAt(x, y), 0))
+	return t.at(p, max(s.tree.Layout(p.node.ID).OffsetAt(x, y), 0))
 }
 
 // visible returns the ranges of the lines that show, one without characters
@@ -461,7 +461,7 @@ func (t *uiaUnitText) visible(s *uiaSnapshot) []uiaTextRange {
 	for i := range t.pieces {
 		p := &t.pieces[i]
 		v := s.view(p.node)
-		if !p.near(v) {
+		if !p.near(s, v) {
 			joined = false
 			continue
 		}
@@ -478,9 +478,9 @@ func (t *uiaUnitText) visible(s *uiaSnapshot) []uiaTextRange {
 			}
 			joined = true
 		}
-		lines := p.node.Layout.Lines()
+		lines := s.tree.Layout(p.node.ID).Lines()
 		if lines == nil {
-			line(p.start, p.end, p.node.Bounds)
+			line(p.start, p.end, s.tree.Bounds(p.node.ID))
 		}
 		for _, ln := range lines {
 			line(t.at(p, ln.Start), t.at(p, ln.End), ln.Rect)

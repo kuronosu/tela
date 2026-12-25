@@ -67,12 +67,33 @@ func (d *uiaDiff) event(node platform.AccessID, id int32) {
 	d.out = append(d.out, uiaEvent{kind: uiaEventAutomation, node: node, id: id})
 }
 
+// moved adds the events of the place of node id, which was or is outside the
+// window.
+func (d *uiaDiff) moved(id platform.AccessID, was, is bool) {
+	d.prop(id, uiaBoundingRectanglePropertyID, uiaVal{}, uiaVal{kind: uiaObject})
+	d.prop(id, uiaIsOffscreenPropertyID, uiaB(was), uiaB(is))
+}
+
+// scrolled adds the events of the nodes that the update changed only by moving
+// a scroll container that they are in: of those that show in the window or did.
+// The others moved from one place that nobody sees to another, and the
+// container's scroll percent says that it scrolled, the one sign that Chromium
+// gives.
+func (d *uiaDiff) scrolled(changed []platform.AccessID) {
+	before, after := d.old.tree.Bounds(d.old.root()), d.cur.tree.Bounds(d.cur.root())
+	d.cur.tree.Moved(d.old.tree, changed, func(n *platform.AccessNode, was, now platform.Rect) {
+		o, c := uiaOutside(was, before), uiaOutside(now, after)
+		if (!o || !c) && d.known(n.ID) && d.old.exposed(n.ID) && d.cur.exposed(n.ID) {
+			d.moved(n.ID, o, c)
+		}
+	})
+}
+
 // node adds the events of a node that stayed exposed, from o to n.
 func (d *uiaDiff) node(o, n *platform.AccessNode) {
 	id := n.ID
-	if o.Bounds != n.Bounds && n.Kind != platform.AccessRoot && d.known(id) {
-		d.prop(id, uiaBoundingRectanglePropertyID, uiaVal{}, uiaVal{kind: uiaObject})
-		d.prop(id, uiaIsOffscreenPropertyID, uiaB(d.old.offscreen(o)), uiaB(d.cur.offscreen(n)))
+	if n.Kind != platform.AccessRoot && d.known(id) && d.old.tree.Bounds(id) != d.cur.tree.Bounds(id) {
+		d.moved(id, d.old.offscreen(o), d.cur.offscreen(n))
 	}
 	if o.Scroll != n.Scroll && uiaHasScroll(o) && uiaHasScroll(n) {
 		for _, p := range uiaScrollProperties {
@@ -82,6 +103,7 @@ func (d *uiaDiff) node(o, n *platform.AccessNode) {
 	// Most nodes of an update that scrolls only moved.
 	moved := *o
 	moved.Bounds, moved.Scroll, moved.Layout, moved.Children = n.Bounds, n.Scroll, n.Layout, n.Children
+	moved.Scroller, moved.Origin = n.Scroller, n.Origin
 	if moved.Equal(n) || n.Kind == platform.AccessRoot { // the window's own provider has the rest of the root
 		return
 	}

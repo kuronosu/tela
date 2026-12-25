@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 	"github.com/kuronosu/tela/internal/utf16x"
 )
 
@@ -167,8 +168,8 @@ func TestUIAProperties(t *testing.T) {
 	}
 	off := *n
 	off.Bounds = platform.Rect{X: 900, Y: 10, W: 50, H: 20}
-	if got := uiaProperty(s, &off, uiaIsOffscreenPropertyID); got != uiaB(true) {
-		t.Errorf("a node right of the window: IsOffscreen %+v", got)
+	if s := testSnapshot(t, &off); uiaProperty(s, &off, uiaIsOffscreenPropertyID) != uiaB(true) {
+		t.Error("a node right of the window: IsOffscreen is false")
 	}
 	if got := uiaAriaProperties(&platform.AccessNode{Kind: platform.AccessElement, Role: "x", Current: "a=b;c"}); got != `current=a\=b\;c` {
 		t.Errorf("escaping: %q", got)
@@ -234,6 +235,7 @@ func TestUIASnapshot(t *testing.T) {
 	if got := s.kids(3); !slices.Equal(got, []platform.AccessID{4}) {
 		t.Errorf("heading's children %v", got)
 	}
+	scrolled := newUIASnapshot(applyTree(t, nil, platformtest.AccessScrolled(loginTree(), platform.Point{X: 7, Y: 900})))
 	for _, id := range []platform.AccessID{2, 7, 9} {
 		if _, ok := s.node(id); ok {
 			t.Errorf("node %d is exposed", id)
@@ -259,6 +261,9 @@ func TestUIASnapshot(t *testing.T) {
 	}{{15, 55, 5}, {15, 15, 4}, {150, 15, 3}, {390, 290, 1}, {25, 128, 8}} {
 		if got := s.at(c.x, c.y); got != c.want {
 			t.Errorf("at(%v, %v) = %d, want %d", c.x, c.y, got, c.want)
+		}
+		if got := scrolled.at(c.x, c.y); got != c.want {
+			t.Errorf("at(%v, %v) of a scrolled window = %d, want %d", c.x, c.y, got, c.want)
 		}
 	}
 	text, _ := s.node(4)

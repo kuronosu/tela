@@ -837,7 +837,7 @@ func (b *uiaBridge) objectValue(v *variant, node platform.AccessID, id int32) {
 	}
 	switch id {
 	case uiaBoundingRectanglePropertyID:
-		r := b.screenRect(n.Bounds)
+		r := b.screenRect(s.tree.Bounds(n.ID))
 		v.vt, v.val = vtArray|vtR8, safeArrayR8(r[:])
 	case uiaControllerForPropertyID:
 		if c := s.controls(n); c != 0 {
@@ -1186,11 +1186,11 @@ func uiaBoundingRectangle(this, ret uintptr) (hr uintptr) {
 	defer uiaRecover(&hr)
 	r := (*uiaRect)(ptrFromUintptr(ret))
 	*r = uiaRect{}
-	u, _, n, hr := resolve(this)
+	u, s, n, hr := resolve(this)
 	if hr != sOK || u.root || n == nil {
 		return hr
 	}
-	q := u.b.screenRect(n.Bounds)
+	q := u.b.screenRect(s.tree.Bounds(n.ID))
 	*r = uiaRect{q[0], q[1], q[2], q[3]}
 	return sOK
 }

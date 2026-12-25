@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/platformtest"
 )
 
 // textLayout returns the layout of lines of text from (x, y): 10 px for each
@@ -127,7 +128,18 @@ func TestUIADocumentUnits(t *testing.T) {
 }
 
 func TestUIATextGeometry(t *testing.T) {
-	s := newUIASnapshot(applyTree(t, nil, docTree()))
+	t.Run("window", func(t *testing.T) {
+		testUIATextGeometry(t, func(u platform.AccessUpdate) platform.AccessUpdate { return u })
+	})
+	t.Run("scrolled", func(t *testing.T) {
+		testUIATextGeometry(t, func(u platform.AccessUpdate) platform.AccessUpdate {
+			return platformtest.AccessScrolled(u, platform.Point{X: 4, Y: 64})
+		})
+	})
+}
+
+func testUIATextGeometry(t *testing.T, scrolled func(platform.AccessUpdate) platform.AccessUpdate) {
+	s := newUIASnapshot(applyTree(t, nil, scrolled(docTree())))
 	d := viewOf(t, s, 2)
 	at := func(sub string) uiaTextRange {
 		i := strings.Index(docText, sub)
@@ -165,13 +177,13 @@ func TestUIATextGeometry(t *testing.T) {
 	u := docTree()
 	u.Nodes[1].States = platform.AccessScrollable
 	u.Nodes[1].Bounds = platform.Rect{X: 0, Y: 25, W: 400, H: 60}
-	s = newUIASnapshot(applyTree(t, nil, u))
+	s = newUIASnapshot(applyTree(t, nil, scrolled(u)))
 	d = viewOf(t, s, 2)
 	if got, want := d.rects(s, uiaTextRange{0, len(d.text)}), []platform.Rect{{X: 10, Y: 25, W: 150, H: 5}, {X: 10, Y: 30, W: 80, H: 20}, {X: 20, Y: 65, W: 40, H: 20}}; !slices.Equal(got, want) {
 		t.Errorf("scrolled: %v, want %v", got, want)
 	}
 	// Without a layout: the node's box, and the caret's share of its width.
-	plain := newUIASnapshot(applyTree(t, nil, loginTree()))
+	plain := newUIASnapshot(applyTree(t, nil, scrolled(loginTree())))
 	e := viewOf(t, plain, 5)
 	if got := e.rects(plain, uiaTextRange{0, 3}); !slices.Equal(got, []platform.Rect{{X: 10, Y: 50, W: 300, H: 30}}) {
 		t.Errorf("no layout: %v", got)
