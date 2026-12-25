@@ -111,6 +111,11 @@ func registerClasses() error {
 		touch("touchesEnded:withEvent:", platform.PointerUp),
 		touch("touchesCancelled:withEvent:", platform.PointerCancel),
 	))
+	var menu objc.Class
+	menu = register("TelaMenuView", "UIView", nil, nil, append(menuMethods(func() objc.Class { return menu }),
+		def{Cmd: sel("canBecomeFirstResponder"), Fn: func(objc.ID, objc.SEL) bool { return true }},
+		def{Cmd: sel("pointInside:withEvent:"), Fn: func(_ objc.ID, _ objc.SEL, _ cgPoint, _ objc.ID) bool { return false }},
+	))
 	return errs
 }
 

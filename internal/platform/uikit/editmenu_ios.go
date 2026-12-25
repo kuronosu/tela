@@ -14,8 +14,12 @@ import (
 // The system's edit menu (platform.EditMenuer): a UIEditMenuInteraction of the
 // view, which iOS 16 brought, as Flutter's. The commands are those that UIKit
 // suggests for the view, the first responder of a text field, so that Paste is
-// the system's own: iOS lets it read the pasteboard without a question. Static
-// text has no first responder that edits, and gets actions with UIKit's words.
+// the system's own: iOS lets it read the pasteboard without a question.
+//
+// UIKit shows no menu for a view that is not the first responder, and TelaView
+// is only that of a field, with the keyboard. For static text there is another
+// view over it while the menu shows, TelaMenuView, which draws nothing, lets
+// the touches through and takes no text.
 
 // editMenu is the menu of the window.
 type editMenu struct {
@@ -25,10 +29,56 @@ type editMenu struct {
 	serial int
 	// last are the commands of the one that UIKit closed, and closed when: a
 	// command may run after its menu is gone.
-	last        platform.EditItems
-	closed      time.Duration
-	interaction objc.ID
-	blocks      map[platform.EditItems]objc.Block
+	last   platform.EditItems
+	closed time.Duration
+	// host is the view of the menu that shows, and text the one for static text.
+	host, text   objc.ID
+	interactions map[objc.ID]objc.ID // of each view
+	blocks       map[platform.EditItems]objc.Block
+}
+
+// interaction returns the interaction of a view, which keeps it.
+func (m *editMenu) interaction(view objc.ID) objc.ID {
+	i, ok := m.interactions[view]
+	if !ok {
+		i = send(send(class("UIEditMenuInteraction"), "alloc"), "initWithDelegate:", view)
+		send(view, "addInteraction:", i)
+		if m.interactions == nil {
+			m.interactions = map[objc.ID]objc.ID{}
+		}
+		m.interactions[view] = i
+	}
+	return i
+}
+
+// menuHost returns the view for a menu, the first responder.
+func (b *Backend) menuHost() objc.ID {
+	if objc.Send[bool](b.view, sel("isFirstResponder")) {
+		return b.view
+	}
+	m := &b.menu
+	if m.text == 0 {
+		m.text = send(send(class("TelaMenuView"), "alloc"), "init")
+	}
+	if send(m.text, "superview") == 0 {
+		m.text.Send(sel("setFrame:"), objc.Send[cgRect](b.view, sel("bounds")))
+		send(b.view, "addSubview:", m.text)
+	}
+	send(m.text, "becomeFirstResponder")
+	return m.text
+}
+
+// menuGone gives the keys back to the controller after the menu of static text.
+func (b *Backend) menuGone() {
+	m := &b.menu
+	if m.text == 0 || send(m.text, "superview") == 0 {
+		return
+	}
+	was := objc.Send[bool](m.text, sel("isFirstResponder"))
+	send(m.text, "removeFromSuperview")
+	if was {
+		send(b.controller, "becomeFirstResponder")
+	}
 }
 
 var editCommands = [...]struct {
@@ -64,31 +114,40 @@ func (b *Backend) syncMenu() {
 		want = nil
 	}
 	switch {
-	case want == nil && m.shown == nil || want != nil && m.shown != nil && *want == *m.shown:
+	case want == nil && m.shown == nil:
+		if b.Now()-m.closed > time.Second/2 {
+			b.menuGone() // not before the command that closed it
+		}
+		return
+	case want != nil && m.shown != nil && *want == *m.shown:
 		return
 	case b.inText || b.showing || b.unsent > 0 || b.view == 0:
 		b.signal() // UIKit does not have the field yet
 		return
 	}
 	was := m.shown
+	if was != nil && want != nil && !objc.Send[bool](m.host, sel("isFirstResponder")) {
+		send(m.interaction(m.host), "dismissMenu") // a field took the keys: another view
+		m.shown = nil
+		b.signal()
+		return
+	}
 	m.shown = want
 	switch {
 	case want == nil:
-		send(m.interaction, "dismissMenu")
+		send(m.interaction(m.host), "dismissMenu")
+		b.menuGone()
 	case was == nil:
-		if m.interaction == 0 {
-			m.interaction = send(send(class("UIEditMenuInteraction"), "alloc"), "initWithDelegate:", b.view)
-			send(b.view, "addInteraction:", m.interaction)
-		}
+		m.host = b.menuHost()
 		m.serial++
 		at := cgPoint{X: float64(want.Area.X + want.Area.W/2), Y: float64(want.Area.Y + want.Area.H/2)}
-		send(m.interaction, "presentEditMenuWithConfiguration:",
+		send(m.interaction(m.host), "presentEditMenuWithConfiguration:",
 			send(class("UIEditMenuConfiguration"), "configurationWithIdentifier:sourcePoint:", nsString(strconv.Itoa(m.serial)), at))
 	default:
 		if was.Items != want.Items {
-			send(m.interaction, "reloadVisibleMenu")
+			send(m.interaction(m.host), "reloadVisibleMenu")
 		}
-		send(m.interaction, "updateVisibleMenuPositionAnimated:", false)
+		send(m.interaction(m.host), "updateVisibleMenuPositionAnimated:", false)
 	}
 }
 
@@ -173,7 +232,7 @@ func findCommand(elements objc.ID, action objc.SEL) objc.ID {
 	return 0
 }
 
-// menuMethods are the view's methods of UIEditMenuInteractionDelegate and
+// menuMethods are the methods of both views: of UIEditMenuInteractionDelegate and
 // UIResponderStandardEditActions. super gives the view's class.
 func menuMethods(super func() objc.Class) []objc.MethodDef {
 	type def = objc.MethodDef
@@ -202,11 +261,12 @@ func menuMethods(super func() objc.Class) []objc.MethodDef {
 				}
 			}
 		}},
-		// Only while the menu shows, and not for the shortcuts of a keyboard
-		// with keys, which the app has as keys.
+		// Only while the menu shows, whose commands are UIKeyCommands too, and
+		// not for the shortcuts of a keyboard with keys, which the app has as
+		// keys.
 		{Cmd: sel("canPerformAction:withSender:"), Fn: func(self objc.ID, cmd, action objc.SEL, sender objc.ID) bool {
 			if item, ok := app.allows(action); item != 0 {
-				return ok && !isA(sender, "UIKeyCommand")
+				return ok && app.held.Len() == 0
 			}
 			return objc.SendSuper2[bool](self, super(), cmd, action, sender)
 		}},
