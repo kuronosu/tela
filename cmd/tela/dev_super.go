@@ -44,12 +44,57 @@ import (
 //     child: devloop.KindQuit, and after stopTimeout the connection is
 //     closed and the process killed.
 //
-// If the new child exits or times out before its first frame, the input is
-// unfrozen and the old child stays. Once its promotion is posted, the
-// promotion's result alone decides: an exit in between waits for it, and is
-// a crash of the app if the host showed the new child, or a failed swap if
-// not (ADR-121). When no child is alive (the app crashed), a build starts
-// fresh: no state, nothing frozen.
+// When no child is alive (the app crashed), a build starts fresh: no state,
+// nothing frozen.
+//
+// The states. Four things go on at once, each with its own:
+//
+//   - the session: sessionPhase.
+//   - the build: none, or one running (building and trig). A newer one
+//     cancels it. A good one waits in ready while a swap is in progress;
+//     the latest wins.
+//   - the swap: none (swap is nil), or its swapPhase.
+//   - the app: active, the child shown. It is nil before the first
+//     promotion and after a crash, until the next good build is shown.
+//
+// Every process in procs is the app, the swap's, or stopping. What each event
+// does is in handle.
+
+// sessionPhase is how far tela dev is from its end.
+type sessionPhase int
+
+const (
+	// sessionRunning: until quit (q, a signal, the window closed, the app
+	// exited with status 0, the host's loop ended).
+	sessionRunning sessionPhase = iota
+	// sessionQuitting: nothing starts any more. It waits for every process
+	// and build to end (maybeFinish), or for a second signal or
+	// evQuitTimeout, which kill what is left (forceQuit).
+	sessionQuitting
+	// sessionFinished: run returns once the host's loop has ended too.
+	sessionFinished
+)
+
+// swapPhase is what a swap waits for. A failure (swapFailed) unfreezes the
+// input and keeps the old child; a quit drops the swap in any phase.
+type swapPhase int
+
+const (
+	// swapSaving: no process yet. evSaved, with the old child's state or
+	// without, starts it; when there is nothing to save it starts at once.
+	swapSaving swapPhase = iota
+	// swapStarting: evFirstFrame posts the promotion. An exit or evTimeout
+	// fails the swap.
+	swapStarting
+	// swapPromoting: the host may show the new child and detach the old one
+	// at any moment, so only the promotion's result (evPromoted) decides,
+	// not evTimeout nor an exit.
+	swapPromoting
+	// swapExited: the new child exited while promoting. The result says what
+	// that was: a crash of the app if the host showed it, or a failed swap
+	// (ADR-121).
+	swapExited
+)
 
 // supervisorConfig are the parts the supervisor works with; the tests give
 // fakes.
@@ -135,10 +180,9 @@ type supervisor struct {
 	started  bool      // a child has been promoted once
 	hinted   bool      // the slow-start hint was printed
 
-	quitting   bool
+	phase      sessionPhase
 	exitCode   int
-	finished   bool
-	hostDone   bool
+	hostDone   bool // the host's loop ended
 	quitByTime *time.Timer
 
 	stateMu sync.Mutex
@@ -183,23 +227,16 @@ const defaultExitSettle = 500 * time.Millisecond
 
 // swapState is a swap in progress.
 type swapState struct {
-	res    buildResult
-	trig   trigger
-	proc   *proc
-	frozen bool
-	// promoting: the promotion of proc is posted to the host. From then on
-	// the host may show proc and detach the old child at any moment, so
-	// only the promotion's result (evPromoted) decides the swap, not the
-	// first-frame timeout nor an exit of proc.
-	promoting bool
-	// exitPending: proc exited while promoting; its exit is classified once
-	// the promotion's result says whether it was the app (ADR-121).
-	exitPending bool
-	state       string // "kept", "fresh", or why it was not kept
-	timer       *time.Timer
-	saved       time.Time
-	started     time.Time
-	first       time.Time // when proc's first frame was seen (zero before)
+	res     buildResult
+	trig    trigger
+	phase   swapPhase
+	proc    *proc // nil in swapSaving
+	frozen  bool
+	state   string // "kept", "fresh", or why it was not kept
+	timer   *time.Timer
+	saved   time.Time
+	started time.Time
+	first   time.Time // when proc's first frame was seen
 }
 
 // Events of the supervisor's queue.
@@ -438,7 +475,7 @@ func (s *supervisor) run() int {
 	}
 	s.log.printf("running %s%s; r reload, R reload without state, q quit", what, s.cfg.watching)
 	s.startBuild(trigger{at: time.Now(), keep: true, first: true})
-	for !s.finished || !s.hostDone {
+	for s.phase != sessionFinished || !s.hostDone {
 		s.handle(s.q.pop())
 	}
 	return s.exitCode
@@ -447,7 +484,7 @@ func (s *supervisor) run() int {
 func (s *supervisor) handle(e any) {
 	switch e := e.(type) {
 	case evBatch:
-		if s.quitting {
+		if s.phase != sessionRunning {
 			return
 		}
 		why := describeChange(e.b)
@@ -463,7 +500,7 @@ func (s *supervisor) handle(e any) {
 			s.quit(0, "")
 		}
 	case evSignal:
-		if s.quitting {
+		if s.phase != sessionRunning {
 			s.forceQuit()
 			return
 		}
@@ -495,7 +532,7 @@ func (s *supervisor) handle(e any) {
 	case evSaved:
 		s.saved(e.gen, e.data, e.err)
 	case evTimeout:
-		if sw := s.swap; sw != nil && sw.res.gen == e.gen && sw.proc != nil && !sw.promoting {
+		if sw := s.swap; sw != nil && sw.res.gen == e.gen && sw.phase == swapStarting {
 			s.swapFailed(problem{kind: problemStart, summary: fmt.Sprintf("the new build showed no frame in %v; %s", s.cfg.firstFrameTimeout, s.stays())})
 		}
 	case evDisconnected:
@@ -572,7 +609,7 @@ func (s *supervisor) handle(e any) {
 		s.log.printf("another process of %s is running (another tela dev, or the app itself) and holds its single-instance claim: the launch went to it, and this build exits as a second instance does; close the other one to run this one", e.appID)
 	case evHostDone:
 		s.hostDone = true
-		if !s.quitting {
+		if s.phase == sessionRunning {
 			msg := "the window's event loop ended"
 			if e.err != nil {
 				msg = fmt.Sprintf("the window's event loop failed: %v", e.err)
@@ -621,18 +658,16 @@ func (s *supervisor) procOf(c *remote.Child) *proc {
 
 // startBuild starts a build, cancelling the one running.
 func (s *supervisor) startBuild(t trigger) {
-	if s.quitting {
+	if s.phase != sessionRunning {
 		return
 	}
 	if s.building != nil {
 		s.building()
 		// A cancelled reload keeps the oldest trigger time (the timing
 		// counts from the first save) and loses state if either wanted to.
-		if s.trig != nil {
-			t.at = minTime(t.at, s.trig.at)
-			t.keep = t.keep && s.trig.keep
-			t.first = t.first || s.trig.first
-		}
+		t.at = minTime(t.at, s.trig.at)
+		t.keep = t.keep && s.trig.keep
+		t.first = t.first || s.trig.first
 		s.log.verbosef("build %d cancelled by a newer change", s.gen)
 	}
 	s.gen++
@@ -659,7 +694,7 @@ func minTime(a, b time.Time) time.Time {
 
 func (s *supervisor) built(res buildResult) {
 	s.inflight--
-	if s.quitting {
+	if s.phase != sessionRunning {
 		s.goSafe(res.remove)
 		s.maybeFinish()
 		return
@@ -704,7 +739,7 @@ type readyBuild struct {
 // --- swaps ---
 
 func (s *supervisor) maybeSwap() {
-	if s.swap != nil || s.ready == nil || s.quitting {
+	if s.swap != nil || s.ready == nil || s.phase != sessionRunning {
 		return
 	}
 	rb := s.ready
@@ -753,7 +788,7 @@ func (s *supervisor) alive() *proc {
 
 func (s *supervisor) saved(gen int, data []byte, err error) {
 	sw := s.swap
-	if sw == nil || sw.res.gen != gen || sw.proc != nil {
+	if sw == nil || sw.res.gen != gen || sw.phase != swapSaving {
 		return
 	}
 	sw.saved = time.Now()
@@ -804,7 +839,7 @@ func (s *supervisor) startChild(sw *swapState, state []byte) {
 	out.start(s.goSafe)
 	p := &proc{gen: res.gen, cmd: cmd, exe: res.exe, owned: res.owned, tail: tail, exited: make(chan struct{})}
 	s.procs[p.gen] = p
-	sw.proc = p
+	sw.proc, sw.phase = p, swapStarting
 	s.goSafe(func() {
 		err := cmd.Wait() // at the exit: the copies are not exec's
 		// The exit is classified with the child's output read to its end,
@@ -890,10 +925,10 @@ func (s *supervisor) firstFrame(c *remote.Child) {
 		return
 	}
 	sw := s.swap
-	if sw == nil || sw.proc != p || sw.promoting {
+	if sw == nil || sw.proc != p || sw.phase != swapStarting {
 		return
 	}
-	sw.promoting = true
+	sw.phase = swapPromoting
 	sw.first = time.Now()
 	gen := p.gen
 	h := s.host
@@ -914,10 +949,9 @@ func (s *supervisor) promoted(gen int, err error) {
 		return
 	}
 	if err != nil {
-		if sw.exitPending {
+		if sw.phase == swapExited {
 			// Not shown: the exit failed the swap, the old child stays.
-			sw.promoting = false
-			s.exited(sw.proc)
+			s.classify(sw.proc)
 			return
 		}
 		s.swapFailed(problem{kind: problemStart, summary: fmt.Sprintf("the new build went away before it was shown (%v); %s", err, s.stays())})
@@ -942,12 +976,12 @@ func (s *supervisor) promoted(gen int, err error) {
 		s.view.clear()
 	}
 	s.flushHeld()
-	if sw.exitPending {
+	if sw.phase == swapExited {
 		// Shown, then gone: a crash of the app (the window keeps its last
 		// frame, and the next build starts fresh). It is reported as such,
 		// with no reload line or timing for a build that is already gone.
 		s.started = true
-		s.exited(sw.proc)
+		s.classify(sw.proc)
 		s.maybeSwap()
 		return
 	}
@@ -1105,19 +1139,25 @@ func (s *supervisor) stop(p *proc) {
 	})
 }
 
+// exited handles the exit of p once what it sent last has arrived, or did not
+// in time; both may happen.
 func (s *supervisor) exited(p *proc) {
 	if p.classified {
 		return
 	}
-	if sw := s.swap; sw != nil && sw.proc == p && sw.promoting && !p.stopping {
-		// The host may already show p and have detached the old child: the
-		// promotion's result decides what this exit is (promoted).
-		if !sw.exitPending {
-			sw.exitPending = true
+	if sw := s.swap; sw != nil && sw.proc == p && sw.phase >= swapPromoting {
+		if sw.phase == swapPromoting {
+			sw.phase = swapExited
 			s.log.verbosef("build %d %s while its promotion was pending", p.gen, describeExit(p.waitErr))
 		}
 		return
 	}
+	s.classify(p)
+}
+
+// classify says what the exit of p was: that of a child told to stop, a
+// failed swap, or the end of the app.
+func (s *supervisor) classify(p *proc) {
 	p.classified = true
 	delete(s.procs, p.gen)
 	if p.lostConn != nil {
@@ -1143,9 +1183,9 @@ func (s *supervisor) exited(p *proc) {
 	case p.stopping:
 		s.log.verbosef("build %d stopped (%s)", p.gen, status)
 	case s.swap != nil && s.swap.proc == p:
-		// Its first frame was seen when its promotion failed after the exit
-		// (the host saw the connection end first).
-		shown := !s.swap.first.IsZero()
+		// Its promotion failed after the exit: the host saw the connection
+		// end first.
+		shown := s.swap.phase == swapExited
 		switch {
 		case p.panic != "" && shown:
 			s.swapFailed(problem{kind: problemPanic, text: p.panic,
@@ -1202,18 +1242,18 @@ func describeExit(err error) string {
 
 // quit stops everything; msg, if any, is printed first.
 func (s *supervisor) quit(code int, msg string) {
-	if s.quitting {
+	if s.phase != sessionRunning {
 		return
 	}
 	s.flushHeld()
 	if msg != "" {
 		s.log.printf("%s", msg)
 	}
-	s.quitting = true
+	s.phase = sessionQuitting
 	s.exitCode = code
 	if s.building != nil {
 		s.building()
-		s.building = nil
+		s.building, s.trig = nil, nil
 	}
 	// The swap in progress ends here: its child is stopped with the others,
 	// and a promotion's result that the host's loop still delivers finds no
@@ -1227,10 +1267,10 @@ func (s *supervisor) quit(code int, msg string) {
 		s.stop(p)
 	}
 	s.quitByTime = time.AfterFunc(s.cfg.stopTimeout+2*time.Second, func() { s.push(evQuitTimeout{}) })
-	if sw != nil && sw.exitPending {
+	if sw != nil && sw.phase == swapExited {
 		// Its exit no longer waits for the promotion (whose result may never
 		// come once the host's loop has ended): a stopped child's.
-		s.exited(sw.proc)
+		s.classify(sw.proc)
 	}
 	s.maybeFinish()
 }
@@ -1238,7 +1278,7 @@ func (s *supervisor) quit(code int, msg string) {
 // forceQuit kills the children and finishes at once (a second Ctrl+C, or
 // children that do not die).
 func (s *supervisor) forceQuit() {
-	if !s.quitting {
+	if s.phase == sessionRunning {
 		s.quit(0, "")
 	}
 	for _, p := range s.procs {
@@ -1247,20 +1287,20 @@ func (s *supervisor) forceQuit() {
 	s.finish()
 }
 
-// finish closes the host and ends its event loop; run returns once the
-// loop has ended.
 // maybeFinish finishes a quit once no child and no build is left.
 func (s *supervisor) maybeFinish() {
-	if s.quitting && len(s.procs) == 0 && s.inflight == 0 {
+	if s.phase == sessionQuitting && len(s.procs) == 0 && s.inflight == 0 {
 		s.finish()
 	}
 }
 
+// finish closes the host and ends its event loop; run returns once the
+// loop has ended.
 func (s *supervisor) finish() {
-	if s.finished {
+	if s.phase == sessionFinished {
 		return
 	}
-	s.finished = true
+	s.phase = sessionFinished
 	if s.quitByTime != nil {
 		s.quitByTime.Stop()
 	}
@@ -1317,7 +1357,7 @@ func (s *supervisor) show(p problem) {
 	// already (it shows the first child that connects while none is
 	// active, and Promote presents it), though the supervisor learns so
 	// only from evPromoted.
-	p.live = s.active != nil || (s.swap != nil && s.swap.promoting)
+	p.live = s.active != nil || (s.swap != nil && s.swap.phase >= swapPromoting)
 	s.view.show(p)
 }
 

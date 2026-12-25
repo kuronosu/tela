@@ -25,10 +25,10 @@ func swapAt(t *testing.T, s *supervisor, at string) (old, new *proc) {
 	if at != "saving" {
 		new = &proc{gen: 2, exited: make(chan struct{})}
 		s.procs[2] = new
-		sw.proc, sw.started, sw.timer = new, time.Now(), time.NewTimer(time.Hour)
+		sw.phase, sw.proc, sw.started, sw.timer = swapStarting, new, time.Now(), time.NewTimer(time.Hour)
 	}
 	if at == "promoting" {
-		sw.promoting, sw.first = true, time.Now()
+		sw.phase, sw.first = swapPromoting, time.Now()
 	}
 	return old, new
 }
