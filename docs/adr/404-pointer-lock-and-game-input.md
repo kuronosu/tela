@@ -5,7 +5,7 @@
 
 ## Decision
 
-- **Pointer lock** has the web's names: `ElementRef.RequestPointerLock`, `ExitPointerLock` and `PointerLocked`, `MovementX` and `MovementY` in the mouse and pointer events, and `h.OnPointerLockChange(func(locked bool))`. While an element has the lock, every mouse event is its own, at the place where the lock began, and nothing is hovered.
+- **Pointer lock** has the web's names: `ElementRef.RequestPointerLock`, `ExitPointerLock` and `PointerLocked`, `MovementX` and `MovementY` in the mouse and pointer events, and `h.OnPointerLockChange(func(locked bool))`. While an element has the lock, every mouse event is its own, at the place where the lock began, and what is hovered does not change.
 - **The user can always leave.** The first Escape only releases the mouse and does not reach the app. Losing the window's focus, unmounting the element or hiding it releases it too. No app can prevent it.
 - **A refusal is an answer:** `OnPointerLockChange(false)`. A lock that the system does not grant within a second (Wayland's compositor decides, and may never say) is given up.
 - **The motion has no acceleration** where the system tells it: Windows, X11 and Wayland. macOS and some browsers give the accelerated one. There is no option.
