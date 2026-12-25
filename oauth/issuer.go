@@ -103,11 +103,12 @@ type errUnpublished string
 
 func (e errUnpublished) Error() string { return string(e) }
 
-// issuerDoc is the metadata of an issuer, which is kept while the program runs
-// once it could be read.
+// issuerDoc is the metadata of an issuer, or why it could not be read, for all
+// who asked while it was being read.
 type issuerDoc struct {
-	turn chan struct{} // who has its one place reads it
-	doc  *serverMetadata
+	done chan struct{} // closed once the others are there
+	m    *serverMetadata
+	err  error
 }
 
 // issuerKey names an issuer and who asks it: an app may give a client that
@@ -117,24 +118,45 @@ type issuerKey struct {
 	client *http.Client
 }
 
-var issuerDocs sync.Map // issuerKey -> *issuerDoc
+// issuerDocs has what is being read, and what could be read, which is kept
+// while the program runs.
+var issuerDocs = struct {
+	sync.Mutex
+	m map[issuerKey]*issuerDoc
+}{m: map[issuerKey]*issuerDoc{}}
 
 // published returns the metadata of Config.Issuer, in which every endpoint is
-// valid.
+// valid. It waits for metadataTimeout at most, and no longer than ctx.
 func (s *Session) published(ctx context.Context) (*serverMetadata, error) {
-	v, _ := issuerDocs.LoadOrStore(issuerKey{s.cfg.Issuer, s.cfg.client()}, &issuerDoc{turn: make(chan struct{}, 1)})
-	d := v.(*issuerDoc)
+	key := issuerKey{s.cfg.Issuer, s.cfg.client()}
+	issuerDocs.Lock()
+	d := issuerDocs.m[key]
+	if d == nil {
+		d = &issuerDoc{done: make(chan struct{})}
+		issuerDocs.m[key] = d
+		go func() {
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), metadataTimeout)
+			defer cancel()
+			d.m, d.err = s.readPublished(ctx)
+			if d.err != nil { // the next one asks again
+				issuerDocs.Lock()
+				delete(issuerDocs.m, key)
+				issuerDocs.Unlock()
+			}
+			close(d.done)
+		}()
+	}
+	issuerDocs.Unlock()
 	select {
-	case d.turn <- struct{}{}:
-		defer func() { <-d.turn }()
+	case <-d.done:
+		return d.m, d.err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	if d.doc != nil {
-		return d.doc, nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, metadataTimeout)
-	defer cancel()
+}
+
+// readPublished asks the issuer for its metadata.
+func (s *Session) readPublished(ctx context.Context) (*serverMetadata, error) {
 	u, err := url.Parse(s.cfg.Issuer)
 	if err != nil {
 		return nil, err
@@ -148,7 +170,6 @@ func (s *Session) published(ctx context.Context) (*serverMetadata, error) {
 			err = m.check(s.cfg.Issuer)
 		}
 		if err == nil {
-			d.doc = m
 			return m, nil
 		}
 		if _, ok := errors.AsType[errUnpublished](err); !ok {

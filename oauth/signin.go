@@ -24,8 +24,7 @@ type callback struct {
 	reply chan error // the sign-in's outcome, for the page shown in the browser
 }
 
-// metadataTimeout bounds how long a sign-in may wait for the server's metadata,
-// which it asks for when it opens the browser.
+// metadataTimeout bounds how long anything waits for the server's metadata.
 const metadataTimeout = 10 * time.Second
 
 // SignIn signs the user in with the authorization code flow, PKCE and

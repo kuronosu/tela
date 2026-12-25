@@ -10,8 +10,13 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
+	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/oauth"
+	"github.com/kuronosu/tela/telatest"
 )
 
 // RFC 9207: the redirect's issuer is checked against the one of the metadata
@@ -250,4 +255,39 @@ func TestIssuerAgain(t *testing.T) {
 	if err := bg(func() error { return s.SignIn(ctx(t)) }); err != nil {
 		t.Error(err)
 	}
+}
+
+// Those who ask while the issuer does not answer wait for the same request, and
+// each no longer than its context.
+func TestIssuerSharedWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		app := telatest.MountFunc(t, func() tela.Node { return h.Div() })
+		cfg := oauth.Config{ClientID: "id", SecretName: "issuer-wait", Issuer: "https://login.example.com",
+			HTTPClient: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+				<-r.Context().Done()
+				return nil, r.Context().Err()
+			})}}
+		app.SetStoredSecret(cfg.SecretName, mustJSON(oauth.Token{AccessToken: "at"}))
+		done := make(chan time.Duration)
+		begin := time.Now()
+		for _, limit := range []time.Duration{time.Minute, time.Minute, 3 * time.Second} {
+			s := oauth.New(cfg)
+			if in, err := call(func() (bool, error) { return s.SignedIn(t.Context()) }); !in {
+				t.Fatal(err)
+			}
+			go func() {
+				c, cancel := context.WithTimeout(t.Context(), limit)
+				defer cancel()
+				if err := s.SignOut(c); err == nil {
+					t.Error("SignOut says that it revoked the token")
+				}
+				done <- time.Since(begin)
+			}()
+		}
+		for _, want := range []time.Duration{3 * time.Second, 10 * time.Second, 10 * time.Second} {
+			if took := <-done; took != want {
+				t.Errorf("a SignOut took %v, want %v", took, want)
+			}
+		}
+	})
 }
