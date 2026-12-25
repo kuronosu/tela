@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/kuronosu/tela"
+	"github.com/kuronosu/tela/aria"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/webhtml/webhtmltest"
 	"github.com/kuronosu/tela/kit"
 
@@ -73,4 +75,49 @@ func TestConformForms(t *testing.T) {
 	theme := kit.Theme()
 	app := tela.App{Title: "Forms", Theme: &theme, RootClass: "bg-background text-foreground", Root: tela.C(formsPage)}
 	webhtmltest.Compare(t, webhtmltest.Screen{Name: "forms", App: app, Height: 2600})
+}
+
+// choicesPage has the fields of a form that the browser sends by itself (choice.go).
+func choicesPage() tela.Node {
+	fruits := []kit.SelectItem[string]{{Value: "apple", Label: "Apple"}, {Value: "fig", Label: "Fig"}, {Value: "grape", Label: "Grape", Group: "In bunches"}}
+	plans := []kit.RadioItem[int]{{Value: 1, Label: "Free"}, {Value: 2, Label: "Pro", Description: "For small teams."}, {Value: 3, Label: "Gone", Disabled: true}}
+	row := func(kids ...tela.Child) tela.Node {
+		return Div(Class("flex flex-wrap items-center gap-3"), Fragment(kids...))
+	}
+	made := func(class string, on bool) tela.Node {
+		return tela.C(func() tela.Node {
+			box := aria.UseCheckbox(aria.ToggleOptions{DefaultSelected: on})
+			return Button(box.Props, Name("made"), Class("group border checked:bg-primary checked:text-primary-foreground", class),
+				Text("On my own "), Span(Class("group-checked:underline"), Text("mark")))
+		})
+	}
+	return Form(core.SubmitTo(&core.FormAction{Key: "f:0", Takes: func(string) bool { return true }}), Class("flex flex-col gap-4 p-4"),
+		row(kit.Checkbox{Name: "a"}, kit.Checkbox{Name: "b", DefaultChecked: true}, kit.Checkbox{Name: "c", DefaultChecked: true, Disabled: true},
+			kit.Checkbox{Name: "d", Invalid: true}, kit.Switch{Name: "e"}, kit.Switch{Name: "f", DefaultChecked: true},
+			kit.Switch{Name: "g", Size: kit.Sm, DefaultChecked: true}, kit.Switch{Name: "h", Disabled: true}),
+		kit.Field{Label: "I agree to the terms", Orientation: kit.Horizontal, Children: kit.Checkbox{Name: "terms", DefaultChecked: true}},
+		kit.Field{Label: "Plan", Description: "Change it at any time.", Children: kit.RadioGroup[int]{Name: "plan", DefaultValue: new(2), Items: plans}},
+		kit.RadioGroup[int]{Name: "row", AriaLabel: "In a row", Orientation: kit.Horizontal, Items: plans[:1], Invalid: true},
+		kit.RadioGroup[int]{Name: "cards", AriaLabel: "Cards", DefaultValue: new(1), Class: "grid-cols-2", Items: plans, Render: func(it kit.RadioItem[int], st kit.RadioState) tela.Node {
+			return Button(st.Props, Class("flex items-center gap-2 rounded-lg border p-3 text-sm checked:border-primary checked:bg-accent disabled:opacity-50"), st.Indicator, Text(it.Label))
+		}},
+		row(kit.Select[string]{Name: "s1", AriaLabel: "Fruit", Class: "w-48", Placeholder: "Select a fruit", Items: fruits},
+			kit.Select[string]{Name: "s2", AriaLabel: "Fruit", Class: "w-48", DefaultValue: new("fig"), Items: fruits},
+			kit.Select[string]{Name: "s3", AriaLabel: "Fruit", Class: "w-40", Size: kit.Sm, DefaultValue: new("fig"), Items: fruits, Disabled: true},
+			kit.Select[string]{Name: "s4", AriaLabel: "Fruit", Class: "w-40", DefaultValue: new("apple"), Items: fruits, Invalid: true}),
+		kit.Field{Label: "Fruit", Children: kit.Select[string]{Name: "s5", Class: "w-full", DefaultValue: new("grape"), Items: fruits}},
+		Div(made("block h-12 px-3", true), made("flex items-center px-3", false), made("h-10 px-3", true), made("block w-full", false)),
+		Label(Class("flex items-center gap-2"), kit.Checkbox{Name: "in", DefaultChecked: true}, Text("In a label")),
+	)
+}
+
+func TestConformChoices(t *testing.T) {
+	if os.Getenv("TELA_CHROMIUM") != "1" {
+		t.Skip("TELA_CHROMIUM=1 compares the page with Chromium")
+	}
+	theme := kit.Theme()
+	app := tela.App{Title: "Choices", Theme: &theme, RootClass: "bg-background text-foreground", Root: tela.C(choicesPage)}
+	webhtmltest.Compare(t, webhtmltest.Screen{Name: "choices", App: app, Height: 900, Served: true,
+		// The text under that of a select, which is not seen, has room for the others.
+		Skip: []string{"line-clamp-1"}})
 }

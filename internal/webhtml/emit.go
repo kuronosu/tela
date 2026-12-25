@@ -39,6 +39,7 @@ type emitter struct {
 	// each FormAction.Key so far.
 	sent  *core.SentForm
 	forms map[string]int
+	picks bool // the page has fields of choice.go
 
 	page *Page
 }
@@ -76,7 +77,11 @@ type place struct {
 	// paragraph, a heading, a button.
 	phrasing                         bool
 	inLink, inButton, inForm, inList bool
+	inLabel                          bool
+	inBlock                          bool // the parent lays out its children as blocks
 	form                             *sentTo
+	inPick                           bool // in an element with a field over it (choice.go)
+	value                            bool // directly in one with a select, which has the text
 	ancestors                        []ancestor
 }
 
@@ -84,7 +89,8 @@ type place struct {
 type sentTo struct {
 	*core.FormAction
 	// was is what was sent, when the page is the answer to this form.
-	was []core.FormField
+	was      []core.FormField
+	answered bool
 }
 
 func (e *emitter) warn(n *core.MarkupNode, format string, args ...any) {
@@ -356,7 +362,12 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 		e.warn(n, "an element that the program places next to another is left out")
 		return nil
 	}
+	if n.Mark == core.MarkOff && !p.inPick {
+		return nil
+	}
+	pick := isPick(n, &p)
 	cx := p.cx
+	cx.picks.own = pick
 	switch n.Dir {
 	case style.DirLTR:
 		cx.rtl = false
@@ -381,13 +392,26 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	if r.peer {
 		classes = append(classes, "peer")
 	}
+	if n.Mark != core.NoMark && p.inPick {
+		classes = append(classes, "tela-mark")
+	}
+	if p.value && textOf(n, 1) != "" {
+		classes = append(classes, "tela-value")
+	}
 	inline := ""
 	if len(n.Props) > 0 {
 		inline = e.st.c.inline(r, n.Kind, link, n.Classes, n.States, cx, n.Props)
 		inline = e.files(inline)
 		e.inline.WriteString(inline)
 	}
-	e.handlers(n)
+	if n.Choice != nil {
+		e.pickNeeds(n, &p, pick)
+	}
+	if pick {
+		e.handlers(n, n.Choice.Events)
+	} else if n.Choice == nil || n.Choice.Name != "" || p.form == nil {
+		e.handlers(n, n.Events)
+	}
 
 	switch n.Kind {
 	case style.KindImg, style.KindSVG, style.KindCanvas, style.KindTexture:
@@ -397,11 +421,20 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 
 	tag, role, block := e.tag(n, &p)
 	value := "" // of a field
+	seen := n
+	if pick {
+		tag, classes = e.pickTag(n, &p, r, classes)
+		role, block = "", false
+		seen = &core.MarkupNode{Kind: n.Kind, Classes: n.Classes, Dir: n.Dir, Lang: n.Lang, Scheme: n.Scheme, Inert: n.Inert, Bounds: n.Bounds, Component: n.Component}
+		if n.Choice.Kind == core.ChoiceSelect {
+			inline = strings.TrimPrefix(inline+";"+pickWidth(n), ";")
+		}
+	}
 	if block && !flowTags[tag] {
 		classes = append(classes, "tela-block")
 	}
 	e.html.WriteString("<" + tag)
-	e.common(n, classes, inline, role, p.cx.scheme)
+	e.common(seen, classes, inline, role, p.cx.scheme)
 	switch tag {
 	case "a":
 		if n.Href != "" {
@@ -432,7 +465,7 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	case "input", "textarea":
 		value = e.field(n, tag, r, p.form)
 	}
-	if n.Disabled {
+	if n.Disabled && !pick {
 		switch tag {
 		case "button", "input", "textarea":
 			e.html.WriteString(" disabled")
@@ -441,6 +474,9 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 		}
 	}
 	e.html.WriteByte('>')
+	if pick {
+		e.pick(n, r, p.form)
+	}
 	switch tag {
 	case "input":
 		return r
@@ -455,18 +491,31 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 	in := p
 	in.cx = cx
 	in.cx.divided = r.divides
+	in.cx.picks.own = false
 	if r.group {
 		in.cx.group |= n.States
+		in.cx.picks.group = in.cx.picks.group || pick
 	}
 	in.phrasing = p.phrasing || phrasingTags[tag]
 	in.inLink = p.inLink || tag == "a"
-	in.inButton = p.inButton || tag == "button"
+	in.inButton = p.inButton || tag == "button" || pick
+	in.inLabel = p.inLabel || tag == "label"
 	in.inForm = p.inForm || tag == "form"
 	in.inList = tag == "ul"
 	if n.Action != nil {
 		in.form = e.action(n, tag)
 	}
 	in.ancestors = append(p.ancestors[:len(p.ancestors):len(p.ancestors)], ancestor{n, p.cx})
+	in.value = false
+	if pick {
+		in.inPick = true
+		if n.Choice.Kind == core.ChoiceSelect {
+			in.value = true
+			kids := *n
+			kids.Children = overText(n.Children)
+			n = &kids
+		}
+	}
 	e.children(n, r, in)
 	if n.Rest > 0 {
 		e.html.WriteString(`<div style="height:` + num(n.Rest) + `px"></div>`)
@@ -482,6 +531,7 @@ func (e *emitter) element(n *core.MarkupNode, p place) *rule {
 func (e *emitter) children(n *core.MarkupNode, r *rule, p place) {
 	blockFlow := r.display == "flow-root" || r.display == "inline-block" || r.display == "-webkit-box"
 	divided := p.cx.divided
+	p.inBlock = blockFlow
 	last := -1
 	for i, c := range n.Children {
 		if !c.IsText && !c.Portal {
@@ -505,6 +555,7 @@ func (e *emitter) children(n *core.MarkupNode, r *rule, p place) {
 		}
 		if cr.peer {
 			p.cx.peer |= c.States
+			p.cx.picks.peer = p.cx.picks.peer || isPick(c, &p)
 		}
 		if n.Kind == style.KindRoot && (cr.fixedHeight || cr.scrolls) {
 			e.definite = true
@@ -556,24 +607,7 @@ func (e *emitter) common(n *core.MarkupNode, classes []string, inline, role stri
 	if n.Lang != "" {
 		e.attr("lang", n.Lang)
 	}
-	if role != "" {
-		e.attr("role", role)
-	}
-	for _, a := range n.Attrs {
-		if a.Name == "aria-level" && role != "heading" && role != "treeitem" && role != "row" || a.Name == "alt" {
-			continue
-		}
-		e.attr(a.Name, a.Value)
-	}
-	for _, ref := range n.Refs {
-		ids := make([]string, len(ref.To))
-		for i, to := range ref.To {
-			ids[i] = e.id(to)
-		}
-		if len(ids) > 0 {
-			e.attr(ref.Name, strings.Join(ids, " "))
-		}
-	}
+	e.says(role, n.Attrs, n.Refs)
 	native := n.Kind == style.KindA && n.Href != "" || n.Kind == style.KindButton || n.Kind.IsTextField()
 	if n.HasTab && !(native && n.Tab == 0) {
 		e.attr("tabindex", strconv.Itoa(n.Tab))
@@ -587,6 +621,28 @@ func (e *emitter) common(n *core.MarkupNode, classes []string, inline, role stri
 	if e.r.opt.Probe {
 		e.attr("data-n", strconv.Itoa(len(e.page.Probes)))
 		e.page.Probes = append(e.page.Probes, n)
+	}
+}
+
+// says writes the role and the aria-* attributes of an element.
+func (e *emitter) says(role string, attrs []core.MarkupAttr, refs []core.MarkupRef) {
+	if role != "" {
+		e.attr("role", role)
+	}
+	for _, a := range attrs {
+		if a.Name == "aria-level" && role != "heading" && role != "treeitem" && role != "row" || a.Name == "alt" {
+			continue
+		}
+		e.attr(a.Name, a.Value)
+	}
+	for _, ref := range refs {
+		ids := make([]string, len(ref.To))
+		for i, to := range ref.To {
+			ids[i] = e.id(to)
+		}
+		if len(ids) > 0 {
+			e.attr(ref.Name, strings.Join(ids, " "))
+		}
 	}
 }
 
@@ -614,7 +670,7 @@ func (e *emitter) action(n *core.MarkupNode, tag string) *sentTo {
 	e.html.WriteByte('>')
 	to := &sentTo{FormAction: a}
 	if s := e.sent; s != nil && s.Key == a.Key && s.At == at {
-		to.was = s.Fields
+		to.was, to.answered = s.Fields, true
 	}
 	return to
 }
@@ -680,15 +736,15 @@ func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (
 // of Tela's own components only refine it (a tooltip, a focus ring).
 var activation = []string{"click", "dblclick", "contextmenu", "change", "beforeinput", "submit", "drop", "drag", "dragstart", "longpress"}
 
-// handlers notes the events of n that only a program answers. A link needs
-// none: the browser follows it.
-func (e *emitter) handlers(n *core.MarkupNode) {
+// handlers notes the events of n, among those given, that only a program answers.
+// A link needs none: the browser follows it.
+func (e *emitter) handlers(n *core.MarkupNode, events []string) {
 	own := ownComponent(n.Component)
 	if n.Kind == style.KindA && n.Href != "" && own || n.Disabled {
 		return
 	}
 	var names []string
-	for _, ev := range n.Events {
+	for _, ev := range events {
 		if (!own || slices.Contains(activation, ev)) && !slices.Contains(names, ev) {
 			names = append(names, ev)
 		}

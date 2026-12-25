@@ -37,6 +37,32 @@ import (
 const dynamicStates = style.StateHover | style.StateActive | style.StateFocus | style.StateFocusVisible |
 	style.StateFocusWithin | style.StatePlaceholderShown | style.StateInvalid
 
+// checkedStates are those that the browser keeps too of a field in the place of a
+// choice (choice.go), and pickStates all that such a field has for its element.
+const (
+	checkedStates = style.StateChecked | style.StateAriaChecked
+	pickStates    = checkedStates | style.StateFocus | style.StateFocusVisible | style.StatePlaceholderShown
+)
+
+// picks says which of an element, its groups and its peers have such a field.
+type picks struct{ own, group, peer bool }
+
+// kept returns the states that the browser keeps of an element.
+func kept(pick bool) style.StateFlags {
+	if pick {
+		return dynamicStates | checkedStates
+	}
+	return dynamicStates
+}
+
+// kept returns those of the element of k: no button shows a placeholder.
+func (k *ruleKey) kept() style.StateFlags {
+	if !k.picks.own && !k.kind.IsTextField() {
+		return dynamicStates &^ style.StatePlaceholderShown
+	}
+	return kept(k.picks.own)
+}
+
 // The parts of a rule: the element, what it sets on its children
 // (space-y-4, divide-y), its placeholder and its selected text.
 const (
@@ -61,6 +87,7 @@ type ruleKey struct {
 	scheme  style.Scheme
 	// The static states that the classes ask about.
 	own, group, peer style.StateFlags
+	picks            picks
 	classes          string // the sources, joined
 }
 
@@ -160,6 +187,7 @@ type context struct {
 	divided     bool
 	scheme      style.Scheme
 	group, peer style.StateFlags // the static states of its groups and peers
+	picks       picks
 }
 
 // rule returns the rule of an element.
@@ -175,9 +203,12 @@ func (c *compiler) rule(kind style.Kind, link bool, classes []*style.Classes, st
 		dark = dark || u.dark || strings.Contains(cl.Source, "var(")
 		src[i] = cl.Source
 	}
-	k.own &= states &^ dynamicStates
-	k.group &= cx.group &^ dynamicStates
-	k.peer &= cx.peer &^ dynamicStates
+	k.picks.own = cx.picks.own && k.own&pickStates != 0
+	k.picks.group = cx.picks.group && k.group&pickStates != 0
+	k.picks.peer = cx.picks.peer && k.peer&pickStates != 0
+	k.own &= states &^ k.kept()
+	k.group &= cx.group &^ kept(k.picks.group)
+	k.peer &= cx.peer &^ kept(k.picks.peer)
 	if dark {
 		k.scheme = cx.scheme
 	}
@@ -202,8 +233,8 @@ func (c *compiler) rule(kind style.Kind, link bool, classes []*style.Classes, st
 // inline returns the declarations of a style attribute: what the typed
 // props of an element change of the style of its classes.
 func (c *compiler) inline(r *rule, kind style.Kind, link bool, classes []*style.Classes, states style.StateFlags, cx context, props []style.Op) string {
-	k := ruleKey{kind: kind, link: link, rtl: cx.rtl, divided: cx.divided, scheme: cx.scheme,
-		own: states &^ dynamicStates, group: cx.group &^ dynamicStates, peer: cx.peer &^ dynamicStates}
+	k := ruleKey{kind: kind, link: link, rtl: cx.rtl, divided: cx.divided, scheme: cx.scheme, picks: cx.picks}
+	k.own, k.group, k.peer = states&^k.kept(), cx.group&^kept(cx.picks.group), cx.peer&^kept(cx.picks.peer)
 	at := &r.plain[int(cx.scheme)&3]
 	p := at.Load()
 	if p == nil {
@@ -223,17 +254,17 @@ func (c *compiler) inline(r *rule, kind style.Kind, link bool, classes []*style.
 // live returns the rules of classes that may apply, without what is decided
 // already in their conditions.
 func live(k ruleKey, classes []*style.Classes) []style.Rule {
-	static := func(want, have style.StateFlags) (left style.StateFlags, ok bool) {
-		return want & dynamicStates, want&^dynamicStates&^have == 0
+	static := func(want, have, kept style.StateFlags) (left style.StateFlags, ok bool) {
+		return want & kept, want&^kept&^have == 0
 	}
 	var out []style.Rule
 	for _, cl := range classes {
 		for _, r := range cl.Rules {
 			cd := &r.Cond
 			var ok [3]bool
-			cd.State, ok[0] = static(cd.State, k.own)
-			cd.Group, ok[1] = static(cd.Group, k.group)
-			cd.Peer, ok[2] = static(cd.Peer, k.peer)
+			cd.State, ok[0] = static(cd.State, k.own, k.kept())
+			cd.Group, ok[1] = static(cd.Group, k.group, kept(k.picks.group))
+			cd.Peer, ok[2] = static(cd.Peer, k.peer, kept(k.picks.peer))
 			switch {
 			case !ok[0] || !ok[1] || !ok[2], cd.Enabled && k.own&style.StateDisabled != 0,
 				cd.RTL && !k.rtl, cd.LTR && k.rtl, cd.Dark && k.scheme == style.SchemeLight:
@@ -575,7 +606,7 @@ func (c *compiler) write(blocks []block, k ruleKey) string {
 		if bl.set == nil {
 			continue
 		}
-		media, sel, close := conditionCSS(bl.cond)
+		media, sel, close := conditionCSS(bl.cond, k.picks)
 		for part := uint8(partSelf); part <= partSelection; part++ {
 			ds := declarations(bl.set, part)
 			if ds == "" {
@@ -617,7 +648,7 @@ func orAmp(sel string) string {
 
 // conditionCSS returns the at-rules of a condition, its selector from the
 // element ("" for the element itself), and what closes the at-rules.
-func conditionCSS(cd style.Condition) (media, sel, close string) {
+func conditionCSS(cd style.Condition, p picks) (media, sel, close string) {
 	open := func(s string) { media += s + "{"; close += "}" }
 	var q []string
 	if cd.Print {
@@ -664,15 +695,29 @@ func conditionCSS(cd style.Condition) (media, sel, close string) {
 	}
 	for _, s := range stateSelectors {
 		if cd.State&s.flag != 0 {
-			sel += ":where(" + s.css + ")"
+			css := s.css
+			if p.own && s.pick != "" {
+				css = s.pick
+			}
+			sel += ":where(" + css + ")"
 		}
+	}
+	// Of the groups and peers, one may have a field and another not.
+	of := func(class string, css, field string, pick bool) string {
+		switch {
+		case !pick || field == "":
+			return class + css
+		case css == "":
+			return class + ".tela-pick" + field
+		}
+		return class + ":is(" + css + ",.tela-pick" + field + ")"
 	}
 	for _, s := range stateSelectors {
 		if cd.Group&s.flag != 0 {
-			sel += ":where(.group" + s.css + " *)"
+			sel += ":where(" + of(".group", s.css, s.pick, p.group) + " *)"
 		}
 		if cd.Peer&s.flag != 0 {
-			sel += ":where(.peer" + s.css + "~*)"
+			sel += ":where(" + of(".peer", s.css, s.pick, p.peer) + "~*)"
 		}
 	}
 	if sel != "" {
@@ -684,10 +729,12 @@ func conditionCSS(cd style.Condition) (media, sel, close string) {
 var stateSelectors = []struct {
 	flag style.StateFlags
 	css  string
+	pick string // for the element of a choice, "" for the same
 }{
-	{style.StateHover, ":hover"}, {style.StateActive, ":active"}, {style.StateFocus, ":focus"},
-	{style.StateFocusVisible, ":focus-visible"}, {style.StateFocusWithin, ":focus-within"},
-	{style.StatePlaceholderShown, ":placeholder-shown"}, {style.StateInvalid, ":invalid"},
+	{style.StateHover, ":hover", ""}, {style.StateActive, ":active", ""}, {style.StateFocus, ":focus", ":has(>:focus)"},
+	{style.StateFocusVisible, ":focus-visible", ":has(>:focus-visible)"}, {style.StateFocusWithin, ":focus-within", ""},
+	{style.StatePlaceholderShown, ":placeholder-shown", ":has(>*>[hidden]:checked)"}, {style.StateInvalid, ":invalid", ""},
+	{checkedStates, "", ":has(>:checked)"},
 }
 
 // rems writes a width of a media query, whose rem is the browser's own and

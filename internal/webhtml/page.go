@@ -32,6 +32,9 @@ import (
 //go:embed base.css
 var baseCSS string
 
+//go:embed choice.css
+var choiceCSS string // of a page with fields of choice.go
+
 // Options say how the pages of a Renderer are.
 type Options struct {
 	// Config has the theme, the root's classes, the aliases and the color
@@ -613,6 +616,9 @@ func (e *emitter) stylesheet() string {
 		root += ";font-size:" + num(th.RootFontSize/16*100) + "%"
 	}
 	out.WriteString(minBase() + "\n")
+	if e.picks {
+		out.WriteString(minChoice() + "\n")
+	}
 	out.WriteString("html{" + root + ";")
 	switch r.opt.Config.ColorScheme {
 	case core.ColorSchemeLight:
@@ -632,9 +638,14 @@ func (e *emitter) stylesheet() string {
 	return out.String()
 }
 
-// minBase is base.css without its comments and lines.
-var minBase = sync.OnceValue(func() string {
-	s := baseCSS
+// minBase and minChoice are base.css and choice.css without their comments and
+// lines.
+var (
+	minBase   = sync.OnceValue(func() string { return minify(baseCSS) })
+	minChoice = sync.OnceValue(func() string { return minify(choiceCSS) })
+)
+
+func minify(s string) string {
 	for {
 		i := strings.Index(s, "/*")
 		if i < 0 {
@@ -644,7 +655,7 @@ var minBase = sync.OnceValue(func() string {
 		s = s[:i] + s[i+j+2:]
 	}
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == '\n' }), "")
-})
+}
 
 // keyframes are the @keyframes that Tela has: Tailwind's.
 var keyframes = map[string]string{
