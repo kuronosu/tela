@@ -42,8 +42,20 @@ func barsApp() tela.Node {
 	)
 }
 
+// tabsApp has a header and tabs with rounded top corners over a page with a
+// gradient, and knows nothing of phones. bar are the classes of its bars.
+func tabsApp(bar string) tela.Component {
+	return Div(Class("relative flex h-full flex-col bg-linear-to-b from-sky-300 to-amber-200 text-slate-900"),
+		Div(Class("border-b border-slate-900/20 px-4 py-3 text-lg font-semibold", bar), Text("Photos")),
+		Div(Class("min-h-0 grow overflow-y-auto px-4"), Text(strings.Repeat("The quick brown fox jumps over the lazy dog. ", 40))),
+		Div(Class("absolute inset-x-0 bottom-0 flex justify-around rounded-t-3xl border border-slate-900/20 px-4 py-3 shadow-[0_-4px_12px_rgb(0_0_0/0.25)]", bar),
+			Button(Text("Library")), Button(Text("Albums")), Button(Text("Search"))),
+	)
+}
+
 func TestInsetsGoldens(t *testing.T) {
 	const w, h = 390, 560
+	const solid, glass = "bg-white", "bg-white/50 backdrop-blur-md"
 	page := glowPage(Div(Class("text-lg"), Text("Queue")), rows(4))
 	for _, c := range []struct {
 		name string
@@ -60,6 +72,11 @@ func TestInsetsGoldens(t *testing.T) {
 		{"edge", tela.C(barsApp), w, h, phone, []telatest.Option{telatest.EdgeToEdge()}},
 		{"edge_side", tela.C(barsApp), h, w, phoneSide, []telatest.Option{telatest.EdgeToEdge()}},
 		{"edge_off", tela.C(barsApp), w, h, phone, nil},
+		{"bars", tabsApp(solid), w, h, phone, nil},
+		{"bars_side", tabsApp(solid), h, w, phoneSide, nil},
+		{"bars_keyboard", tabsApp(solid), w, h, telatest.Insets{Top: 47, Bottom: 34, Keyboard: phoneKeyboard}, nil},
+		{"bars_glass", tabsApp(glass), w, h, phone, nil},
+		{"bars_glass_side", tabsApp(glass), h, w, phoneSide, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			opts := append([]telatest.Option{telatest.Size(c.w, c.h), telatest.WithInsets(c.in), telatest.CheckDamage()}, c.opts...)

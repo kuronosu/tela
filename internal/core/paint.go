@@ -678,16 +678,20 @@ type inkKey struct {
 
 func (p *painter) computeSelfInk(bx *Box) gfx.Rect {
 	cs := bx.pcs
-	r := bx.u.Outset(1)
+	u := bx.u
+	r := u.Outset(1)
 	if bx.edge != nil {
 		r = r.Union(bx.edge.ext.Outset(1))
+		if bx.edge.bar {
+			u = bx.edge.ext // its shadows'
+		}
 	}
 	if cs.Visibility != style.VisibilityVisible {
 		return r
 	}
 	for i := range cs.BoxShadows {
 		if sh := &cs.BoxShadows[i]; !sh.Inset {
-			r = r.Union(bx.u.Translate(sh.OffsetX, sh.OffsetY).Outset(max(sh.Spread, 0) + 1.5*max(sh.Blur, 0) + 2))
+			r = r.Union(u.Translate(sh.OffsetX, sh.OffsetY).Outset(max(sh.Spread, 0) + 1.5*max(sh.Blur, 0) + 2))
 		}
 	}
 	if o := &cs.Outline; o.Width > 0 {
@@ -899,7 +903,7 @@ func (p *painter) clipChain(root, e *Box, note bool) {
 			p.odep(a)
 		}
 		if a == cb {
-			if clipsOverflow(a.pcs) && !bareBox(e) { // the clips around one cover the safe area (insets.go)
+			if clipsOverflow(a.pcs) && (!bareBox(e) || barBox(a)) { // the clips of the others around a bare box cover the safe area (insets.go)
 				p.clips = append(p.clips, a)
 			}
 			cb = containingBlock(a)
@@ -1398,8 +1402,13 @@ func (p *painter) overflowClip(bx *Box) gfx.RRect {
 	}
 	both := scrolls(x) || scrolls(y) || (x == style.OverflowClip && y == style.OverflowClip)
 	g := p.geom(bx)
+	l := bx.ld.Layout()
+	gutters := l.ScrollbarSize.W > 0 || l.ScrollbarSize.H > 0
+	if barBox(bx) && !gutters {
+		g = p.barGeom(bx) // insets.go
+	}
 	pad := g.padding
-	if l := bx.ld.Layout(); l.ScrollbarSize.W > 0 || l.ScrollbarSize.H > 0 {
+	if gutters {
 		// The classic scrollbar gutters are not part of the scrollport:
 		// the content is clipped to the rounded padding box and the
 		// scrollport rectangle, whose corners at a gutter are square.
