@@ -79,10 +79,10 @@ func UseDevices() []Device {
 			asked++
 			n := asked
 			owner.Go("listing the cameras", func(context.Context) {
-				l, err := drv.Devices()
+				l, _ := drv.Devices() // with an error there is none
 				mu.Lock()
 				defer mu.Unlock()
-				if err == nil && n == asked && !ended && !slices.Equal(l, last) {
+				if n == asked && !ended && !slices.Equal(l, last) {
 					last = l
 					setList.Set(l)
 				}
