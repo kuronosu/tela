@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"math"
 	"math/rand/v2"
@@ -985,4 +986,38 @@ func TestUseDevicesAwaits(t *testing.T) {
 	if len(list) != 2 || waiting.Load() {
 		t.Errorf("with a server: %v, waiting %v", list, waiting.Load())
 	}
+}
+
+// A context that ends while a stream opens closes the reader once, without
+// touching what open is still setting (go test -race).
+func TestStreamEndsAsItOpens(t *testing.T) {
+	for range 200 {
+		var closed atomic.Int32
+		ctx, cancel := context.WithCancel(t.Context())
+		src := Stream(t.Name(), func(context.Context) (io.ReadCloser, error) {
+			cancel()
+			return closing{strings.NewReader(""), &closed}, nil
+		})
+		r, err := src.open(ctx, system.None)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Close(); !errors.Is(err, fs.ErrClosed) {
+			t.Fatalf("Close = %v, want the reader's error", err)
+		}
+		if n := closed.Load(); n != 1 {
+			t.Fatalf("the reader closed %d times", n)
+		}
+	}
+}
+
+// closing counts its closes, whose error is fs.ErrClosed.
+type closing struct {
+	io.Reader
+	n *atomic.Int32
+}
+
+func (c closing) Close() error {
+	c.n.Add(1)
+	return fs.ErrClosed
 }

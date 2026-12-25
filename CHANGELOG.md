@@ -216,6 +216,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Dev mode warns about a `tela.Preview` below the root with a `Theme` or a `ColorScheme`, which it ignores.
 - With a layout that has Home on the A key, as Neo's fourth layer, Ctrl+Home outside a text field, and Command+Home on a Mac, no longer select all the text.
 - Chained Ogg: `Player.Tags`, `Decoder.Tags` and the media session follow the song that is heard, such as those of a network radio, and files joined into one, whose streams have the same serial, play whole.
+- `go test -race` reports no race when a sound from `audio.Stream` is closed while it connects.
 - The system's media controls stop counting the time while a player waits for data, and the play/pause key pauses it then.
 - A damaged MP3 whose tag counts more frames than are left has its right `Duration` once it plays, or seeks, past the damage, and not only at its end.
 - `audio.UseDevices` lists the devices on Linux also when the sound server starts, or comes back, after the component mounted.

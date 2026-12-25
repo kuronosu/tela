@@ -281,7 +281,7 @@ func (s Source) open(ctx context.Context, sys *system.System) (io.ReadCloser, er
 			return nil, errors.New("the open function of the stream returned a nil reader and a nil error")
 		}
 		f := &forward{r: r, sys: sys}
-		f.stop = context.AfterFunc(ctx, func() { f.Close() })
+		f.stop = context.AfterFunc(ctx, f.end)
 		return f, nil
 	}
 	return nil, fmt.Errorf("the zero Source is no sound; make one with audio.Path, FS, File, Bytes, Stream or Live")
@@ -322,11 +322,13 @@ func (f *forward) Read(b []byte) (int, error) {
 }
 
 func (f *forward) Close() error {
-	f.once.Do(func() {
-		if f.stop != nil {
-			f.stop()
-		}
-		f.err = f.r.Close()
-	})
+	f.stop()
+	f.end()
 	return f.err
+}
+
+// end closes the reader. The context's end calls it, which may be before open
+// has set stop.
+func (f *forward) end() {
+	f.once.Do(func() { f.err = f.r.Close() })
 }
