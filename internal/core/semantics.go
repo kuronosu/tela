@@ -489,6 +489,7 @@ func (t *Tree) semStates(el *Element, n *semantics.Node, inh semInherit) semInhe
 	if s := el.box.scr; s != nil && !ci.none && (s.userX && s.max.X > 0 || s.userY && s.max.Y > 0) {
 		n.States |= semantics.StateScrollable
 		n.Actions |= semantics.ActionScroll
+		n.Scroll = s.semScrollOf()
 	}
 	return ci
 }

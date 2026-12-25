@@ -62,6 +62,16 @@ const (
 	// system shows it (KeepAwake, SetUnsaved).
 	StringAwakeReason   = "tela.session.awake"
 	StringUnsavedReason = "tela.session.unsaved"
+
+	// What the screen reader of a phone has no words of its own for (contract
+	// v26, ADR-389): states, and the action that opens a context menu.
+	StringAccessMixed     = "tela.access.mixed"
+	StringAccessExpanded  = "tela.access.expanded"
+	StringAccessCollapsed = "tela.access.collapsed"
+	StringAccessBusy      = "tela.access.busy"
+	StringAccessRequired  = "tela.access.required"
+	StringAccessInvalid   = "tela.access.invalid"
+	StringAccessMenu      = "tela.access.menu"
 )
 
 // StringIDs lists the IDs above.
@@ -72,4 +82,6 @@ var StringIDs = []string{
 	StringMenuCut, StringMenuCopy, StringMenuPaste, StringMenuSelectAll, StringMenuMinimize,
 	StringMenuZoom, StringMenuClose, StringMenuBringAllToFront, StringPanelFormat,
 	StringAwakeReason, StringUnsavedReason,
+	StringAccessMixed, StringAccessExpanded, StringAccessCollapsed, StringAccessBusy,
+	StringAccessRequired, StringAccessInvalid, StringAccessMenu,
 }

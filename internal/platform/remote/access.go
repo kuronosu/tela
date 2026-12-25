@@ -197,6 +197,9 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 	for _, v := range [...]int{n.Level, n.PosInSet, n.SetSize, n.RowCount, n.RowIndex, n.Selection.Anchor, n.Selection.Focus} {
 		e.i64(int64(v))
 	}
+	for _, v := range [...]float32{n.Scroll.X, n.Scroll.Y, n.Scroll.MaxX, n.Scroll.MaxY} {
+		e.f32(v)
+	}
 	e.boolean(n.HasSelection)
 	for _, id := range [...]platform.AccessID{n.LiveRoot, n.Controls, n.ActiveDescendant, n.DescribedBy, n.ErrorMessage} {
 		e.u64(uint64(id))
@@ -287,6 +290,7 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 	for _, v := range [...]*int{&n.Level, &n.PosInSet, &n.SetSize, &n.RowCount, &n.RowIndex, &n.Selection.Anchor, &n.Selection.Focus} {
 		*v = int(d.i64())
 	}
+	n.Scroll = platform.AccessScroll{X: d.f32(), Y: d.f32(), MaxX: d.f32(), MaxY: d.f32()}
 	n.HasSelection = d.boolean()
 	for _, id := range [...]*platform.AccessID{&n.LiveRoot, &n.Controls, &n.ActiveDescendant, &n.DescribedBy, &n.ErrorMessage} {
 		*id = platform.AccessID(d.u64())

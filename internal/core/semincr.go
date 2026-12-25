@@ -170,16 +170,33 @@ func (t *Tree) semPainted(bx *Box, old *style.ComputedStyle) {
 }
 
 // semScrollable notes the extents or axes of scroll container s: its
-// node's scrollable state follows them.
+// node's scrollable state and how far it goes follow them.
 func (t *Tree) semScrollable(s *scroller) {
-	on := s.userX && s.max.X > 0 || s.userY && s.max.Y > 0
-	if on == s.semScroll {
+	far := s.semScrollOf()
+	far.X, far.Y = 0, 0 // the offset is geometry
+	if far == s.semScroll {
 		return
 	}
-	s.semScroll = on
+	s.semScroll = far
 	if el := s.box.el; el != nil {
 		t.semMark(el, semSelf)
 	}
+}
+
+// semScrollOf returns the Scroll of the node of s, at the painted offset as the
+// bounds are. The X of a right-to-left container counts from its left too.
+func (s *scroller) semScrollOf() (at semantics.Scroll) {
+	pos := s.flip(s.soff)
+	if s.userX && s.max.X > 0 {
+		at.X, at.MaxX = min(max(pos.X, 0), s.max.X), s.max.X
+		if s.rtl {
+			at.X = s.max.X - at.X
+		}
+	}
+	if s.userY && s.max.Y > 0 {
+		at.Y, at.MaxY = min(max(pos.Y, 0), s.max.Y), s.max.Y
+	}
+	return at
 }
 
 // semLabelsChanged notes a change of the IDs or of a Label's For: the
@@ -281,6 +298,7 @@ func (t *Tree) semPass() {
 		if sc := t.rootBox.scr; sc != nil && (sc.userX && sc.max.X > 0 || sc.userY && sc.max.Y > 0) {
 			root.States |= semantics.StateScrollable
 			root.Actions |= semantics.ActionScroll
+			root.Scroll = sc.semScrollOf()
 		}
 		force := t.root.sem.flags&semGeom != 0 || !s.reuse
 		sticky := false
@@ -447,7 +465,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Decorative != b.Decorative || a.Name != b.Name || a.Description != b.Description ||
 		a.Value != b.Value || a.Range != b.Range || a.Text != b.Text || a.URL != b.URL ||
 		a.Level != b.Level || a.PosInSet != b.PosInSet || a.SetSize != b.SetSize ||
-		a.RowCount != b.RowCount || a.RowIndex != b.RowIndex ||
+		a.RowCount != b.RowCount || a.RowIndex != b.RowIndex || a.Scroll != b.Scroll ||
 		a.Checked != b.Checked || a.Pressed != b.Pressed || a.Selected != b.Selected || a.Expanded != b.Expanded ||
 		a.Invalid != b.Invalid || a.Sort != b.Sort || a.Current != b.Current ||
 		a.States != b.States || a.Actions != b.Actions ||

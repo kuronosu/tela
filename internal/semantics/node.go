@@ -167,6 +167,11 @@ type Range struct {
 	HasNow, HasMin, HasMax bool
 }
 
+// Scroll is how far a container is scrolled, in logical pixels from the left
+// and the top of its content, and the farthest it goes: 0 on an axis that the
+// user cannot scroll.
+type Scroll struct{ X, Y, MaxX, MaxY float32 }
+
 // Node is a semantics node. A tree is built by package core and must not be
 // modified by its consumers: core may hand out the same tree again while
 // nothing changed, and successive trees share the subtrees that did not
@@ -217,6 +222,9 @@ type Node struct {
 	// treegrid (-1: unknown) and the AriaRowIndex of a row (from 1); 0 when
 	// unset. Aria snapshots do not print them.
 	RowCount, RowIndex int
+	// Scroll is how far a StateScrollable element is scrolled. Aria snapshots
+	// do not print it.
+	Scroll Scroll
 	// Checked, Pressed, Selected and Expanded are the ARIA states set by
 	// the props of the same names.
 	Checked, Pressed, Selected, Expanded Toggle

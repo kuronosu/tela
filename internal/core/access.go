@@ -391,6 +391,7 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 		SetSize:          n.SetSize,
 		RowCount:         n.RowCount,
 		RowIndex:         n.RowIndex,
+		Scroll:           platform.AccessScroll(n.Scroll),
 		Sort:             n.Sort,
 		Current:          n.Current,
 		HasPopup:         n.HasPopup,

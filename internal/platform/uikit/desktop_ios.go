@@ -23,6 +23,9 @@ type desktop struct {
 	b *Backend
 }
 
+// SetStrings: see platform.Desktop. The words are for VoiceOver.
+func (d desktop) SetStrings(words platform.Strings) { d.b.words = words }
+
 var (
 	_ platform.ShareDesktop   = desktop{}
 	_ platform.AwakeDesktop   = desktop{}

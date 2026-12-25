@@ -34,7 +34,7 @@ func TestAccessUpdateRoundTrip(t *testing.T) {
 			Range:  platform.AccessRange{Now: 40, Min: -1.5, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 			States: platform.AccessFocused | platform.AccessInline, Checked: platform.ToggleMixed, Pressed: platform.ToggleTrue,
 			Selected: platform.ToggleFalse, Expanded: platform.ToggleTrue, Actions: platform.AccessActionsOf(platform.AccessActionIncrement),
-			Level: 2, PosInSet: 3, SetSize: -1, RowCount: 7, RowIndex: 2, Sort: "ascending", Current: "page", HasPopup: "menu",
+			Level: 2, PosInSet: 3, SetSize: -1, RowCount: 7, RowIndex: 2, Scroll: platform.AccessScroll{X: 1, Y: 2, MaxX: 3, MaxY: 4.5}, Sort: "ascending", Current: "page", HasPopup: "menu",
 			Orientation: "vertical", AutoComplete: "both", Live: "assertive", LiveRoot: 3, Controls: 9, ActiveDescendant: 10,
 			LabelledBy: []platform.AccessID{4, 5}, DescribedBy: 6, ErrorMessage: 7,
 			Selection: platform.AccessSelection{Anchor: 4, Focus: 1}, HasSelection: true, Bounds: platform.Rect{X: -3, Y: 4.5, W: 10, H: 20}},

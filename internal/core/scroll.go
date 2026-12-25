@@ -11,6 +11,7 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/layout"
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/semantics"
 	"github.com/kuronosu/tela/internal/style"
 	"github.com/kuronosu/tela/internal/text"
 )
@@ -212,9 +213,9 @@ type scroller struct {
 	fling [2]axisFling
 	// soff is the offset of the last paint, snapped to device pixels.
 	soff gfx.Point
-	// semScroll is the scrollable state the semantics tree was told of
+	// semScroll is how far it goes, as the semantics tree was told
 	// (semScrollable).
-	semScroll bool
+	semScroll semantics.Scroll
 	// Layers (layer.go). chunked reports a content layer: the content can
 	// move (it overflows, or the offset is not zero). interest is the
 	// part of the content recorded in it (u coordinates), recGen the

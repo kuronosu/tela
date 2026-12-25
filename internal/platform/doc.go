@@ -1309,6 +1309,11 @@
 // text implements [EditMenuer], and calls the [EditMenuHandler]. It shows
 // the menu that it is given, never one of its own.
 //
+// Contract v26 (ADR-389) adds to [Strings] the words that the screen readers
+// of phones lack (StringAccessMixed and the others), and to an [AccessNode]
+// how far it is scrolled ([AccessScroll]): a phone's reader scrolls by pages,
+// and asks first whether there is more.
+//
 // # Present
 //
 // Present(fb, damage) shows a frame. fb is premultiplied RGBA8 in sRGB
@@ -1800,6 +1805,12 @@
 // nodes' ARIA attributes, in the nodes' places. A page cannot know that a
 // reader runs: Active is true once, in the first idle moment after the first
 // frame, and the elements follow the updates ten times a second at most.
+//
+// On phones (ADR-389) the reader stops at one thing after another, which
+// package reader (internal/platform/internal/reader) finds in the tree. Package
+// uikit gives VoiceOver a UIAccessibilityElement for each, and package android
+// gives TalkBack a virtual view. Both report Active false when the reader
+// stops.
 //
 // # Desktop integration on each OS
 //

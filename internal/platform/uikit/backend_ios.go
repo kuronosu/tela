@@ -64,6 +64,9 @@ type Backend struct {
 
 	menu editMenu // editmenu_ios.go
 
+	access access           // access_ios.go
+	words  platform.Strings // of the app, in its language
+
 	touches map[objc.ID]platform.PointerID
 	lastID  platform.PointerID
 
@@ -227,6 +230,7 @@ func (b *Backend) pump() {
 	}
 	b.syncText()
 	b.syncMenu()
+	b.syncAccess()
 }
 
 // pace asks for the display's next frame.
@@ -286,11 +290,16 @@ func (b *Backend) launched() {
 
 	send(send(class("NSNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", b.controller,
 		sel("telaKeyboard:"), nsString("UIKeyboardWillChangeFrameNotification"), objc.ID(0))
-	for _, name := range []string{"UIContentSizeCategoryDidChangeNotification",
-		"UIAccessibilityReduceMotionStatusDidChangeNotification", "UIAccessibilityDarkerSystemColorsStatusDidChangeNotification"} {
+	for name, method := range map[string]string{
+		"UIContentSizeCategoryDidChangeNotification":                   "telaSettings:",
+		"UIAccessibilityReduceMotionStatusDidChangeNotification":       "telaSettings:",
+		"UIAccessibilityDarkerSystemColorsStatusDidChangeNotification": "telaSettings:",
+		"UIAccessibilityVoiceOverStatusDidChangeNotification":          "telaAccess:",
+		"UIAccessibilitySwitchControlStatusDidChangeNotification":      "telaAccess:",
+	} {
 		if name := constant(name); name != 0 {
 			send(send(class("NSNotificationCenter"), "defaultCenter"), "addObserver:selector:name:object:", b.controller,
-				sel("telaSettings:"), name, objc.ID(0))
+				sel(method), name, objc.ID(0))
 		}
 	}
 
@@ -395,6 +404,7 @@ func (b *Backend) place() {
 	b.loop.Enqueue(w, platform.ConfigureEvent{Metrics: b.metrics})
 	b.tellFocus()
 	w.updateState()
+	b.readAccess()
 }
 
 func (b *Backend) setShown(shown bool) {
