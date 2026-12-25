@@ -34,16 +34,7 @@
 
 In order. Each phase ends with verifiable criteria and is not done unless they pass with `CGO_ENABLED=0`. Before starting a task, read the matching row in ARCHITECTURE §20 (references). What needs hardware or a desktop the project does not have goes to [Live checks](LIMITATIONS.md#live-checks-not-blocking) and does not block the phase.
 
-### Accessibility gaps
-
-What the bridges of ADR-246 and ADR-376 leave out.
-
-- [ ] AT-SPI:
-  - Wayland's screen extents are window coordinates; announcements need Orca 45
-- [ ] NSAccessibility:
-  - The client test of CI runs in the app's process, which is answered off the main thread; a client out of the process should check the main thread, the way VoiceOver comes
-  - `TelaAccessElement` answers the old attribute API itself, because AppKit ignored the protocol methods on macOS 26 (declaring the protocol was not tried)
-  - Role descriptions are in English where AppKit has none; `AXFontName` holds the family; no `AXColumn` elements, scroll bars or scroll by an amount; what was added with ADR-387 has never run on a Mac
+None is planned: what was open is written, and what needs a machine that the project lacks is in the live checks. The owner opens the next one.
 
 ## Known limitations and live checks
 

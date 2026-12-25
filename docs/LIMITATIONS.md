@@ -15,9 +15,10 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Browser services (ADR-370 to ADR-375):** Linux has no `Share`. macOS answers a silent share service only at the next `Share`.
 - **Camera (ADR-409, ADR-411, ADR-413):** Linux has only V4L2: no laptop cameras that need libcamera, and no portal, so a Flatpak needs `--device=all`. Windows refuses one that gives only H.264 or RGB, and knows no side.
 - **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
-- **Touch screens on X11 (ADR-410):** a window that a finger drags by the app's own title bar does not snap, as in GTK.
+- **Touch (ADR-410):** on X11 a window that a finger drags by the app's own title bar does not snap, as in GTK. On the desktop a pen is a mouse. On Windows a field opens no touch keyboard.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
-- **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words.
+- **AT-SPI (ADR-387):** no Hypertext: Orca drops U+FFFC with the link's words. On Wayland the extents on the screen are those in the window, and announcements need Orca 45.
+- **NSAccessibility (ADR-376):** role descriptions are in English where AppKit has none; `AXFontName` has the family; no `AXColumn` elements, no scroll bars, no scroll by an amount. The client of CI's test runs inside the app, not outside as VoiceOver does.
 - **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.
@@ -32,13 +33,13 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Selection (ADR-271):**
   - The copy is plain text only, and an app cannot cancel the drag of a selection.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
-- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the locale's percent pattern (ICU the percent unit's: another space in a dozen languages, "pct." in Danish, "50 %" in Latin American Spanish). Currency names and compact patterns cover the 113 generated locales, and a currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`. ICU 78.3 and cldr-json 48 differ in fr-CH grouping, the currency formats of the new European English locales and currency names in `my`.
+- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the locale's percent pattern (ICU the percent unit's: another space in a dozen languages, "pct." in Danish, "50 %" in Latin American Spanish). Currency names and compact patterns cover the 113 generated locales, and a currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`.
 
 ### Layout, drawing and input
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
 - **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. `width: stretch` does nothing on a canvas or a field in a flex container, a canvas with `min-w-0` widens a `w-min` grid, and fields with margins that are children of a block can differ in size.
-- **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount. The Chromium pages of Tela-only pieces need the Tailwind CLI.
+- **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - Text that overflows a row's item sideways is torn after a break: its positioned descendants leave a list of its own.
@@ -73,12 +74,10 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Audio (ADR-338 to ADR-340):**
   - No WMA. Fedora's `ffmpeg-free` is untried (ADR-416).
   - On macOS, HE-AAC that only the packets declare plays as plain AAC, without its highs.
-  - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**
   - On Windows, H.264 cropped at the left or top shows a few pixels off.
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
   - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
-- **Video player (ADR-344):** The timer that decodes ahead has no deterministic test.
 
 ### Web
 
