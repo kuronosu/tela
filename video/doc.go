@@ -84,9 +84,10 @@
 //
 // # What it costs
 //
-// A paused player runs nothing: no goroutine, no timer, no frame. One that
-// plays decodes up to 200 ms of frames ahead (8 at most, about 25 MB at 1080p)
-// on one goroutine, which the decoders of VP9 and AV1 spread over half of
+// A paused player runs nothing: no goroutine, no timer, no frame, but one that has
+// no picture of its place yet asks for it now and then while the system has no
+// decoder. One that plays decodes up to 200 ms of frames ahead (8 at most, about
+// 25 MB at 1080p) on one goroutine, which the decoders of VP9 and AV1 spread over half of
 // GOMAXPROCS (at most 4 and 8), so that a key frame that takes longer than an
 // interval to decode does not make the next ones late; a timer submits each to
 // the texture when its time comes, with no copy: the planes go to the GPU, or

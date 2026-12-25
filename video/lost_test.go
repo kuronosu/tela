@@ -155,7 +155,7 @@ func (d *takenDecoder) Decode(p media.Packet) ([]media.Frame, error) {
 }
 
 // A decoder that gives frames and is lost at the same packet every time is tried now
-// and then.
+// and then, and the player pauses and ends meanwhile.
 func TestLostAtTheSamePacket(t *testing.T) {
 	defer media.SetPlatform(nil)
 	b := &taken{at: 200 * time.Millisecond}
@@ -169,10 +169,17 @@ func TestLostAtTheSamePacket(t *testing.T) {
 	for range 10 {
 		app.Advance(100 * time.Millisecond)
 	}
-	if n := b.tries.Load(); n < 3 || n > 10 {
+	n := b.tries.Load()
+	if n < 3 || n > 10 {
 		t.Errorf("%d tries in a second", n)
 	}
 	if at := reelOf(p, func(r *reel) time.Duration { return r.showing }); at < 100*time.Millisecond || at >= b.at {
 		t.Errorf("the frame of %v is on screen, want the last one before it", at)
+	}
+	p.Pause()
+	app.Advance(time.Second)
+	app.ExpectIdle()
+	if more := b.tries.Load() - n; more > 3 {
+		t.Errorf("%d tries of a paused player that shows a frame", more)
 	}
 }

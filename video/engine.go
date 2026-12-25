@@ -32,7 +32,8 @@ import (
 // for the next one. The timer (tick) submits the frame that comes due while
 // the worker decodes, which a key frame may take longer than an interval to.
 // Paused, it shows the frame of the place where the player is and ends, with
-// no timer: nothing runs. The player's changes (a new source, play, pause, a
+// no timer: nothing runs, unless the system has no decoder for that frame now,
+// which it asks for until it has. The player's changes (a new source, play, pause, a
 // seek) wake it. While it is paused, its clock moves only for a seek: else the
 // frame on screen stays, which a pause leaves as it was (place).
 //
@@ -318,8 +319,8 @@ func (e *engine) step() (stay bool) {
 		e.loaded(gen)
 	}
 	if !playing {
-		if r.lost {
-			e.scheduleNext(r)
+		if r.lost && !r.shown {
+			e.scheduleNext(r) // it has no picture yet
 		}
 		return false
 	}
