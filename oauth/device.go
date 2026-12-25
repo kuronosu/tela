@@ -54,7 +54,8 @@ var slowDownStep = 5 * time.Second
 // do not block), and polls the token endpoint at the server's interval,
 // slowing down when it says so, until the user approves, denies
 // ([ErrAccessDenied]), the code expires ([ErrExpired]) or ctx is done.
-// It needs Config.DeviceURL, or an Issuer that publishes it. Run it off the UI thread.
+// It needs Config.DeviceURL, or an Issuer that publishes it. Run it off the
+// UI thread.
 func (s *Session) DeviceSignIn(ctx context.Context, show func(DeviceCode)) error {
 	cfg := &s.cfg
 	device, err := s.endpoint(ctx, "DeviceSignIn", deviceEndpoint)

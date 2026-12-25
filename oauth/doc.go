@@ -33,12 +33,11 @@
 // session is first used; they need a running app (tela.Run or telatest).
 // A token is refreshed shortly before it expires, and once when a server
 // answers 401 to it ([Session.Client]); a rotated refresh token is stored,
-// and [Session.SignedIn] and State.Err say when it could not be;
-// simultaneous callers share one refresh; a refresh the server
-// rejects with invalid_grant means the grant is gone (revoked, or a used
-// refresh token came back: RFC 9700 §4.14), and the session is signed out
-// ([ErrSignedOut]). A token never appears in an error message or a log:
-// [Token] prints as "[redacted]".
+// and [Session.SignedIn] and State.Err say when it could not be; simultaneous
+// callers share one refresh; a refresh the server rejects with invalid_grant
+// means the grant is gone (revoked, or a used refresh token came back: RFC
+// 9700 §4.14), and the session is signed out ([ErrSignedOut]). A token never
+// appears in an error message or a log: [Token] prints as "[redacted]".
 //
 // # Testing
 //

@@ -357,10 +357,10 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 }
 
 // SignOut forgets the account: the stored tokens are deleted and, when
-// Config.RevokeURL is set or the Issuer publishes it, revoked at the server (RFC 7009). The local sign
-// out always happens; the error reports a deletion that failed or a
-// revocation the server did not accept (the tokens then live until they
-// expire). It is fine to call it when signed out.
+// Config.RevokeURL is set or the Issuer publishes it, revoked at the server
+// (RFC 7009). The local sign out always happens; the error reports a deletion
+// that failed or a revocation the server did not accept (the tokens then live
+// until they expire). It is fine to call it when signed out.
 func (s *Session) SignOut(ctx context.Context) error {
 	s.mu.Lock()
 	loadErr := s.loadLocked()
