@@ -156,6 +156,13 @@ func TestUIATableChanges(t *testing.T) {
 			t.Errorf("%s: %v, want %v", c.name, got, c.want)
 		}
 	}
+	wrapped := gridTree()
+	row := slices.IndexFunc(wrapped.Nodes, func(n platform.AccessNode) bool { return n.ID == 7 })
+	wrapped.Nodes[row].Children = []platform.AccessID{50}
+	wrapped.Nodes = append(wrapped.Nodes, platform.AccessNode{ID: 50, Role: "generic", Children: []platform.AccessID{14, 15, 16}})
+	if got, want := changes(t, wrapped, allKnown, func(n nodes) { n[7].RowIndex = 50 }), []string{"30064@14", "30064@15", "30064@16"}; !slices.Equal(got, want) {
+		t.Errorf("a row whose cells are in an element of it: %v, want %v", got, want)
+	}
 	none := func(platform.AccessID) bool { return false }
 	if got := changes(t, gridTree(), none, func(n nodes) { n[7].RowIndex = 50 }); got != nil {
 		t.Errorf("cells that no client has: %v", got)

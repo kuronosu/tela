@@ -15,8 +15,10 @@ type uiaDiff struct {
 	old, cur *uiaSnapshot
 	known    func(platform.AccessID) bool // see uiaEvents
 	out      []uiaEvent
-	// The tables whose cells were asked for, before and now.
+	// The tables whose cells were asked for, before and now, and those that
+	// cells went over.
 	tables map[platform.AccessID][2]*platform.AccessTable
+	placed map[platform.AccessID]bool
 }
 
 // uiaElementProperties are the properties of a node itself, and
@@ -184,16 +186,10 @@ func (d *uiaDiff) around(id platform.AccessID) {
 		}
 	case uiaIsCell(n):
 		if o.RowIndex != n.RowIndex || o.ColIndex != n.ColIndex || o.RowSpan != n.RowSpan || o.ColSpan != n.ColSpan {
-			d.cell(id, d.cur.gridOf(n))
+			d.cells(d.cur.gridOf(n))
 		}
 	case n.Role == "row" && o.RowIndex != n.RowIndex:
-		if grid := d.cur.tree.TableOf(id); grid != 0 {
-			for _, c := range d.table(grid)[1].Cells {
-				if p, _ := d.cur.tree.Parent(c.ID); p == id {
-					d.cell(c.ID, grid)
-				}
-			}
-		}
+		d.cells(d.cur.tree.TableOf(id))
 	}
 }
 
@@ -237,24 +233,34 @@ func (d *uiaDiff) table(id platform.AccessID) [2]*platform.AccessTable {
 	return t
 }
 
-// cell adds the changed events of the place of cell id of table grid.
-func (d *uiaDiff) cell(id, grid platform.AccessID) {
+// cells adds the changed events of the places of the cells of table grid (0 for
+// none), once: the index of a row or of a cell counts for those after it.
+func (d *uiaDiff) cells(grid platform.AccessID) {
+	if d.placed[grid] {
+		return
+	}
+	if d.placed == nil {
+		d.placed = map[platform.AccessID]bool{}
+	}
+	d.placed[grid] = true
 	t := d.table(grid)
-	if t[0] == nil || t[1] == nil || !d.known(id) {
+	if t[0] == nil || t[1] == nil {
 		return
 	}
-	o, was := t[0].Cell(id)
-	n, ok := t[1].Cell(id)
-	if !was || !ok {
-		return
-	}
-	for _, p := range [...]struct {
-		id   int32
-		o, n int
-	}{
-		{uiaGridItemRowPropertyID, o.RowIndex - 1, n.RowIndex - 1}, {uiaGridItemColumnPropertyID, o.ColIndex - 1, n.ColIndex - 1},
-		{uiaGridItemRowSpanPropertyID, o.RowSpan, n.RowSpan}, {uiaGridItemColumnSpanPropertyID, o.ColSpan, n.ColSpan},
-	} {
-		d.prop(id, p.id, uiaI(int32(p.o)), uiaI(int32(p.n)))
+	for i := range t[1].Cells {
+		n := &t[1].Cells[i]
+		o, was := t[0].Cell(n.ID)
+		if !was || !d.known(n.ID) {
+			continue
+		}
+		for _, p := range [...]struct {
+			id   int32
+			o, n int
+		}{
+			{uiaGridItemRowPropertyID, o.RowIndex - 1, n.RowIndex - 1}, {uiaGridItemColumnPropertyID, o.ColIndex - 1, n.ColIndex - 1},
+			{uiaGridItemRowSpanPropertyID, o.RowSpan, n.RowSpan}, {uiaGridItemColumnSpanPropertyID, o.ColSpan, n.ColSpan},
+		} {
+			d.prop(n.ID, p.id, uiaI(int32(p.o)), uiaI(int32(p.n)))
+		}
 	}
 }
