@@ -733,6 +733,49 @@ func TestGroupDisabledAndEnabled(t *testing.T) {
 	}
 }
 
+// group-enabled: and peer-enabled: hold when some group or previous peer is
+// not disabled, and never without one.
+func TestGroupEnabled(t *testing.T) {
+	var outer, inner, peer Setter[bool]
+	const box = "h-4 bg-white group-enabled:bg-black peer-enabled:bg-black"
+	app := func() Node {
+		o, so := UseState(true)
+		i, si := UseState(true)
+		p, sp := UseState(true)
+		outer, inner, peer = so, si, sp
+		return div(
+			div(Key("none"), Class(box)),
+			div(Class("group"), Disabled(o), div(Class("group"), Disabled(i), div(Key("group"), Class(box)))),
+			div(div(Key("before"), Class(box)), div(Class("peer"), Disabled(p)), div(Key("peer"), Class(box))),
+		)
+	}
+	x := newInput(t, Component(app), 400, 300)
+	check := func(when, want string) {
+		t.Helper()
+		x.frame()
+		got := ""
+		for _, k := range []string{"none", "group", "before", "peer"} {
+			if keyed(x.tree(), k).box.cs.BackgroundColor == gfx.Black {
+				got += k + " "
+			}
+		}
+		if got != want {
+			t.Errorf("%s: %q match, want %q", when, got, want)
+		}
+	}
+	check("all disabled", "")
+	outer.Set(false)
+	check("outer group enabled", "group ")
+	inner.Set(false)
+	outer.Set(true)
+	check("inner group enabled", "group ")
+	inner.Set(true)
+	peer.Set(false)
+	check("peer enabled", "peer ")
+	peer.Set(true)
+	check("all disabled again", "")
+}
+
 func TestCursor(t *testing.T) {
 	root := div(Class("p-10"),
 		button(Key("b"), Class("h-[40px] w-[100px]"), span(Text("label"))),

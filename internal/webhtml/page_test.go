@@ -98,6 +98,29 @@ func TestRules(t *testing.T) {
 	}
 }
 
+// TestGroupEnabled: whether a group or a peer is disabled is known when the
+// page is made, so group-enabled: and peer-enabled: leave no selector.
+func TestGroupEnabled(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		node tela.Node
+		want bool
+	}{
+		{"no group", Div(Div(Class("group-enabled:p-4 peer-enabled:p-4"))), false},
+		{"group", Div(Class("group"), Div(Class("group-enabled:p-4"))), true},
+		{"disabled group", Div(Class("group"), Disabled(true), Div(Class("group-enabled:p-4"))), false},
+		{"disabled group in one that is not", Div(Class("group"), Div(Class("group"), Disabled(true), Div(Class("group-enabled:p-4")))), true},
+		{"peer", Div(Input(Class("peer")), Div(Class("peer-enabled:p-4"))), true},
+		{"disabled peer", Div(Input(Class("peer"), Disabled(true)), Div(Class("peer-enabled:p-4"))), false},
+		{"a later peer", Div(Div(Class("peer-enabled:p-4")), Input(Class("peer"))), false},
+	} {
+		p := render(t, webhtml.Options{}, "", tela.C(func() tela.Node { return tt.node }))
+		if got := strings.Contains(rulesOf(p), "{padding:1rem}"); got != tt.want {
+			t.Errorf("%s: applies %v, want %v in\n%s", tt.name, got, tt.want, rulesOf(p))
+		}
+	}
+}
+
 // TestContainer: container picks a width by the window's.
 func TestContainer(t *testing.T) {
 	p := render(t, webhtml.Options{}, "", tela.C(func() tela.Node { return Div(Class("container")) }))

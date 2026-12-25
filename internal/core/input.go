@@ -1114,6 +1114,12 @@ func (t *Tree) clearActive(ps *pointerState) {
 // (peer-*).
 func (t *Tree) setState(el *Element, flag style.StateFlags, on bool) {
 	old := el.istate
+	if flag == style.StateDisabled {
+		el.istate |= style.StateEnabled
+		if on {
+			el.istate &^= style.StateEnabled
+		}
+	}
 	if on {
 		el.istate |= flag
 	} else {

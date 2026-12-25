@@ -169,6 +169,7 @@ func TestDescribeVariants(t *testing.T) {
 		"motion-reduce":   "reduced motion",
 		"pointer-coarse":  "a finger",
 		"peer-focus":      "preceding peer",
+		"group-enabled":   "enabled",
 		"aria-[sort=asc]": "aria-sort=asc",
 	} {
 		if got := describeVariant(DefaultTheme(), v); !strings.Contains(got, want) {

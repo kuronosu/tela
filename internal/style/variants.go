@@ -41,9 +41,6 @@ const (
 	// (:invalid); a read-only or disabled one is barred from it and never
 	// has the state.
 	StateInvalid
-	// StateEnabled is the absence of StateDisabled; the caller does not
-	// set it, enabled: tests that StateDisabled is clear.
-
 	// The aria-* variants (ADR-097) match the attribute selectors
 	// [aria-x="true"] of Tailwind: the element's own Aria… prop set to
 	// true, not the state it may have implicitly (a Button's Disabled
@@ -76,6 +73,10 @@ const (
 	StateAriaCurrentDate
 	StateAriaCurrentTime
 	StateAriaCurrentTrue
+	// StateEnabled: an element that is not StateDisabled. Only group-enabled:
+	// and peer-enabled: test it, since without a group or a peer nothing is
+	// enabled; enabled: tests that StateDisabled is clear.
+	StateEnabled
 )
 
 // Variant state names, in the order of the flags.
@@ -337,13 +338,20 @@ func parseVariant(th *Theme, name string) (Condition, error) {
 			}
 			return Condition{Peer: c.State}, nil
 		}
+		var state StateFlags
+		if rest == "enabled" {
+			state = StateEnabled
+		}
 		for _, sv := range stateVariants {
-			if rest == sv.name && sv.flag&groupable != 0 {
-				if prefix == "group-" {
-					return Condition{Group: sv.flag}, nil
-				}
-				return Condition{Peer: sv.flag}, nil
+			if rest == sv.name {
+				state = sv.flag & groupable
 			}
+		}
+		if state != 0 {
+			if prefix == "group-" {
+				return Condition{Group: state}, nil
+			}
+			return Condition{Peer: state}, nil
 		}
 		return Condition{}, &UnknownClassError{Class: name, Suggestion: suggestVariant(th, name), Variant: true}
 	}
@@ -374,7 +382,7 @@ func variantNames(th *Theme) []string {
 			out = append(out, "group-"+sv.name, "peer-"+sv.name)
 		}
 	}
-	out = append(out, "enabled", "dark", "motion-reduce", "motion-safe", "contrast-more", "pointer-coarse", "pointer-fine", "any-pointer-coarse", "any-pointer-fine", "print", "starting", "rtl", "ltr", "placeholder", "selection")
+	out = append(out, "enabled", "group-enabled", "peer-enabled", "dark", "motion-reduce", "motion-safe", "contrast-more", "pointer-coarse", "pointer-fine", "any-pointer-coarse", "any-pointer-fine", "print", "starting", "rtl", "ltr", "placeholder", "selection")
 	for _, bp := range th.Keys(NamespaceBreakpoint) {
 		out = append(out, bp, "max-"+bp, "min-"+bp)
 	}
