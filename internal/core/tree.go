@@ -133,7 +133,8 @@ type Config struct {
 	Debug DebugFlags
 	// DebugClock is the clock the fps overlay times frames with (the
 	// work of a frame is the difference of two readings). Nil means a
-	// monotonic wall clock; tests pass a deterministic one.
+	// monotonic wall clock (QueryPerformanceCounter on Windows); tests pass a
+	// deterministic one.
 	DebugClock func() time.Duration
 }
 

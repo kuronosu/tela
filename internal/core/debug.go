@@ -257,11 +257,6 @@ type debugState struct {
 	scr    overlayScratch
 }
 
-// debugEpoch is the zero of the default overlay work clock.
-var debugEpoch = time.Now()
-
-func defaultDebugClock() time.Duration { return time.Since(debugEpoch) }
-
 // Debug returns the overlays that are on (with the internal debugInspect
 // while an instrumented tree's highlight shows).
 func (t *Tree) Debug() DebugFlags { return t.dbg.flags }
@@ -288,7 +283,8 @@ func (t *Tree) setOverlayFlags(f DebugFlags) {
 }
 
 // DebugNow reads the clock the frame meter times frames with (a
-// monotonic clock unless Config.DebugClock replaced it).
+// monotonic clock, QueryPerformanceCounter on Windows, unless
+// Config.DebugClock replaced it).
 func (t *Tree) DebugNow() time.Duration {
 	if t.dbg.clock != nil {
 		return t.dbg.clock()
