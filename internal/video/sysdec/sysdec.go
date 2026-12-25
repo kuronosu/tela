@@ -75,6 +75,9 @@ type Stream struct {
 
 // Codec is a decoder of the system. It is used by one goroutine at a time, but not
 // always the same.
+//
+// One with a method Key(at int64) is told with it, before Decode, that the packet of that
+// time is a key frame.
 type Codec interface {
 	// Decode takes a packet, and returns the pictures that are ready, of any packet.
 	// After an error the codec is closed.
@@ -304,6 +307,9 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	d.key = false
 	at := d.place(p)
 	d.waiting[at] = waiting{p.PTS, p.Place, d.params}
+	if c, ok := d.c.(interface{ Key(at int64) }); ok && p.Key {
+		c.Key(at)
+	}
 	pictures, err := d.c.Decode(at, data)
 	frames := append(before, d.sort(pictures, d.params.Reorder)...)
 	if err != nil {

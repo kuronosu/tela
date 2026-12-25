@@ -11,7 +11,7 @@
 
 ## Current status
 
-- **Done:** phases 1–35. The next version is `v0.15.0`, by the owner's decision, with all since `v0.14.17` (phase 35), which has no tag. Versions follow ADR-208.
+- **Done:** phases 1–35. The next version is `v0.15.0`, by the owner's decision, with phase 35 (Web) and all that followed it; the last one released is `v0.14.16`. Versions follow ADR-208.
 - **In progress:** nothing. What was open here and in the limitations is written (ADR-383 to ADR-423), its code reviewed in twelve areas and its documents read again.
 - **Next step:** the owner's: the tag `v0.15.0`, and what waits below.
 

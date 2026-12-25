@@ -128,6 +128,11 @@ func (mac) create(from, to streamFormat, cookie []byte, layout uint32) (ref uint
 		converterDispose(ref)
 		return 0, &status{"the parameters", code}
 	}
+	// Else some give HE-AAC without the delay of its decoder, 962 frames too soon (macOS
+	// 15) and others with it (iOS 27): kConverterPrimeMethod_None is with it, as the
+	// other systems. It goes on without the property.
+	method := uint32(2)
+	converterSetProperty(ref, fourCC("prmm"), 4, unsafe.Pointer(&method))
 	if layout != 0 {
 		l := channelLayout{tag: layout}
 		if code := converterSetProperty(ref, fourCC("ocl "), uint32(unsafe.Sizeof(l)), unsafe.Pointer(&l)); code != 0 {
