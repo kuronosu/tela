@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -35,9 +36,9 @@ type file interface {
 	ioctl(req uintptr, arg unsafe.Pointer) error
 	mmap(offset int64, length int) ([]byte, error)
 	munmap([]byte) error
-	// wait blocks until there is a frame, the device fails, or wake is called,
-	// and returns the events of poll.
-	wait() (int16, error)
+	// wait blocks until there is a frame, the device fails, wake is called, or d
+	// passes, and returns the events of poll: none for the last two.
+	wait(d time.Duration) (int16, error)
 	// wake ends the wait there is, or the next one.
 	wake()
 	close()
@@ -189,9 +190,10 @@ func (n *node) mmap(offset int64, length int) ([]byte, error) {
 
 func (n *node) munmap(b []byte) error { return unix.Munmap(b) }
 
-func (n *node) wait() (int16, error) {
+func (n *node) wait(d time.Duration) (int16, error) {
 	fds := []unix.PollFd{{Fd: int32(n.fd), Events: unix.POLLIN}, {Fd: int32(n.event), Events: unix.POLLIN}}
-	_, err := ignoringEINTR(func() (int, error) { return unix.Poll(fds, -1) })
+	end := time.Now().Add(d)
+	_, err := ignoringEINTR(func() (int, error) { return unix.Poll(fds, int(max(0, time.Until(end)).Milliseconds())) })
 	return fds[0].Revents, err
 }
 

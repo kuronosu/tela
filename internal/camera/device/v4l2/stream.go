@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -21,6 +22,9 @@ const (
 	// maxBad is how many pictures that cannot be read come one after another
 	// before the stream fails. The first ones of many cameras cannot.
 	maxBad = 100
+	// silent is how long a camera may give nothing before the stream fails: that of
+	// Chromium (v4l2_capture_delegate.cc).
+	silent = 10 * time.Second
 )
 
 // stream is a camera that is on. A goroutine of its own waits for the frames and
@@ -35,6 +39,7 @@ type stream struct {
 	picture convert.Picture
 	stride  int
 	pool    convert.Pool
+	bad     int    // the pictures that could not be read since the last that could
 	arg     buffer // of the ioctls of each frame
 
 	mu       sync.Mutex
@@ -107,7 +112,7 @@ func (s *stream) queue(i uint32) error {
 }
 
 // newest takes the last picture that the camera finished, and gives the older ones
-// back unseen. It returns nil if there is none.
+// back unseen. It returns nil if there is none. Those that lost a part count as bad.
 func (s *stream) newest() (i uint32, picture []byte, err error) {
 	for {
 		s.arg = buffer{Type: bufCapture, Memory: memoryMmap}
@@ -122,7 +127,9 @@ func (s *stream) newest() (i uint32, picture []byte, err error) {
 			return 0, nil, fmt.Errorf("the buffer %d of %d", b.Index, len(s.memory))
 		}
 		drop := b.Index
-		if b.Flags&bufFlagError == 0 { // else it lost a part on its way
+		if b.Flags&bufFlagError != 0 { // it lost a part on its way
+			s.bad++
+		} else {
 			older := picture != nil
 			i, drop = b.Index, i
 			mem := s.memory[i]
@@ -149,9 +156,9 @@ func (s *stream) run() {
 }
 
 func (s *stream) pump() error {
-	bad := 0
+	why := errors.New("parts of them are lost on their way")
 	for {
-		events, err := s.file.wait()
+		events, err := s.file.wait(silent)
 		if s.isClosing() {
 			return nil
 		}
@@ -166,27 +173,31 @@ func (s *stream) pump() error {
 		if err != nil {
 			return s.gone(err)
 		}
-		if data == nil {
-			continue
+		if data == nil && events == 0 {
+			return device.Advice{Err: fmt.Errorf("camera: %s gives no pictures", s.info.Name), Do: "connect it again, and open it again"}
 		}
-		s.picture.SetPlanes(data, s.stride)
-		m, unread := s.pool.Frame(&s.picture)
-		if err := s.queue(i); err != nil {
-			m.Done()
-			return s.gone(err)
-		}
-		if unread != nil {
-			if bad++; bad == maxBad {
-				return fmt.Errorf("%w: the pictures of %s cannot be read: %w", device.ErrUnsupported, s.info.Name, unread)
+		if data != nil {
+			s.picture.SetPlanes(data, s.stride)
+			m, unread := s.pool.Frame(&s.picture)
+			if err := s.queue(i); err != nil {
+				m.Done()
+				return s.gone(err)
 			}
-			continue
+			if unread == nil {
+				s.bad = 0
+				if s.isClosing() {
+					m.Done()
+					return nil
+				}
+				s.cfg.Frame(device.Frame{Frame: m})
+				continue
+			}
+			s.bad++
+			why = unread
 		}
-		bad = 0
-		if s.isClosing() {
-			m.Done()
-			return nil
+		if s.bad >= maxBad {
+			return fmt.Errorf("%w: the pictures of %s cannot be read: %w", device.ErrUnsupported, s.info.Name, why)
 		}
-		s.cfg.Frame(device.Frame{Frame: m})
 	}
 }
 

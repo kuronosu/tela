@@ -370,6 +370,50 @@ func TestUnplug(t *testing.T) {
 	}
 }
 
+// A camera that gives nothing for a while, or only pictures that lost a part on their
+// way, as through a hub without room for them, ends too.
+func TestNoPictures(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := webcam("Brio 100")
+		o := open(t, c, 64, 16)
+		for range 3 {
+			time.Sleep(silent - time.Second)
+			c.shoot(gray(64, 16, 1), 0)
+			f := <-o.frames
+			f.Done()
+		}
+		time.Sleep(silent + time.Second)
+		if err := next(t, o.failed); !has(err, "Brio 100 gives no pictures", "connect it again") {
+			t.Errorf("a camera that gives nothing: %v", err)
+		}
+		c.free(t)
+
+		o = open(t, c, 64, 16)
+		for i := range 5 * maxBad {
+			flags := uint32(bufFlagError)
+			if i%maxBad == maxBad-1 {
+				flags = 0 // one in time
+			}
+			if !c.shoot(gray(64, 16, 1), flags) {
+				t.Fatalf("it ended at %d", i)
+			}
+			synctest.Wait()
+		}
+		if len(o.frames) != 5 || len(o.failed) != 0 {
+			t.Errorf("%d pictures, %d errors", len(o.frames), len(o.failed))
+		}
+		n := 0
+		for c.shoot(gray(64, 16, 1), bufFlagError) {
+			synctest.Wait()
+			n++
+		}
+		if err := next(t, o.failed); n != maxBad || !errors.Is(err, device.ErrUnsupported) || !has(err, "lost on their way") {
+			t.Errorf("after %d: %v", n, err)
+		}
+		c.free(t)
+	})
+}
+
 // Close turns the light off at once, also while a picture is being used, and
 // returns when nothing uses the camera any more.
 func TestCloseInFrame(t *testing.T) {
@@ -625,15 +669,19 @@ func TestNode(t *testing.T) {
 	}
 	defer f.close()
 	go f.wake()
-	if ev, err := f.wait(); ev != 0 || err != nil {
+	if ev, err := f.wait(time.Minute); ev != 0 || err != nil {
 		t.Errorf("woken: %#x, %v", ev, err)
 	}
 	n := f.(*node)
 	if _, err := unix.Write(n.fd, []byte("x")); err != nil {
 		t.Fatal(err)
 	}
-	if ev, err := f.wait(); ev != unix.POLLIN || err != nil {
+	if ev, err := f.wait(time.Minute); ev != unix.POLLIN || err != nil {
 		t.Errorf("a frame: %#x, %v", ev, err)
+	}
+	unix.Read(n.fd, make([]byte, 1))
+	if ev, err := f.wait(time.Millisecond); ev != 0 || err != nil {
+		t.Errorf("nothing came: %#x, %v", ev, err)
 	}
 	var c camera
 	if captures, reads := c.query(f); captures || reads {

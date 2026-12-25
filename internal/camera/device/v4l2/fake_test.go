@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/unix"
@@ -318,8 +319,15 @@ func (f *fakeFile) munmap(b []byte) error {
 	return nil
 }
 
-func (f *fakeFile) wait() (int16, error) {
+func (f *fakeFile) wait(d time.Duration) (int16, error) {
 	c := f.c
+	late := false
+	defer time.AfterFunc(d, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		late = true
+		c.cond.Broadcast()
+	}).Stop()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for {
@@ -335,6 +343,8 @@ func (f *fakeFile) wait() (int16, error) {
 			return 0, nil
 		case len(c.ready) > 0:
 			return unix.POLLIN, nil
+		case late:
+			return 0, nil
 		}
 		c.cond.Wait()
 	}
