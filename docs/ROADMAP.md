@@ -29,7 +29,7 @@
 
 ### Refactors not started
 
-- [ ] From the complexity review of 2026-10-31: split `resolveMotion` (`internal/core/valueanim.go`) into collecting and building, put the text fields' key bindings in one table per flavor, and give the supervisor of `tela dev` explicit states
+- [ ] From the complexity review of 2026-10-31: split `resolveMotion` (`internal/core/valueanim.go`) into collecting and building, and put the text fields' key bindings in one table per flavor. (The supervisor of `tela dev` has explicit states.)
 
 ### How checks run on the owner's machine
 
