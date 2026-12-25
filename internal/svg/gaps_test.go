@@ -120,6 +120,8 @@ func TestTransformsAsChromium(t *testing.T) {
 		{`style="transform:scaleZ(3) translateX(3px)"`, gfx.Translate(3, 0)},
 		{`style="transform:scale3d(2,3,4)"`, gfx.Scale(2, 3)},
 		{`style="transform:scale3d(50%,2,1)"`, gfx.Scale(.5, 2)},
+		{`style="transform:scale(calc(50%),calc(50% + 25%))"`, gfx.Scale(.5, .75)},
+		{`style="transform:scale(calc(50% + 1px))" transform="scale(3)"`, gfx.Scale(3, 3)},
 		{`style="transform:scale(50%)"`, gfx.Scale(.5, .5)},
 		{`style="transform:matrix3d(1,2,0,0,3,4,0,0,0,0,9,0,5,6,8,1)"`, gfx.Affine{1, 2, 3, 4, 5, 6}},
 		// 3D: the flat part of the product with the origin, its perspective dropped.

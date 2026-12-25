@@ -264,7 +264,11 @@ func scanArg(s string, i int) (cssArg, int, bool) {
 	if isCalc(s, i) {
 		c, j, ok := scanCalc(s, i)
 		l, _ := c.length()
-		return cssArg{kind: c.kind, v: float32(c.v), l: l}, j, ok
+		a := cssArg{kind: c.kind, v: float32(c.v), l: l}
+		if a.pct = c.kind == calcLength && !c.unit; a.pct {
+			a.v = float32(c.pct)
+		}
+		return a, j, ok
 	}
 	v, j, ok := scanNumber(s, i)
 	if !ok {

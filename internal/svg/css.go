@@ -583,7 +583,7 @@ func (ix *sheetIndex) match(e *element) []cssDecl {
 		// Each element parses the values of its rules again.
 		ix.tests -= len(h.decls)
 		for _, d := range h.decls {
-			ix.tests -= len(d.value) / 64
+			ix.tests -= len(d.value) / 16
 		}
 		if ix.tests < 0 {
 			return nil

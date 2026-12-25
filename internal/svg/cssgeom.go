@@ -78,7 +78,8 @@ func (d *decls) declareGeom(p geomProp, value string) {
 	d.geom = &g
 }
 
-// parsePathFunc parses the value of d: none, or path("...").
+// parsePathFunc parses the value of d: none, or path("...") without an error
+// (an attribute is drawn up to its error).
 func parsePathFunc(s string) (string, bool) {
 	if strings.EqualFold(s, "none") {
 		return "", true
@@ -90,7 +91,9 @@ func parsePathFunc(s string) (string, bool) {
 	if len(s) < 2 || s[0] != '"' && s[0] != '\'' || s[len(s)-1] != s[0] {
 		return "", false
 	}
-	return s[1 : len(s)-1], true
+	s = s[1 : len(s)-1]
+	_, _, want := scanPath(s)
+	return s, want == ""
 }
 
 // cssGeom returns the declarations of e that hold p, or nil.

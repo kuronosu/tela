@@ -52,6 +52,9 @@ func TestLengthsAsChromium(t *testing.T) {
 		{`<rect width="20" height="20" style="width:auto"/>`, gfx.Rect{}},
 		{`<style>path{d:path("M0 0H40V20H0Z")}</style><path/>`, r(0, 0, 40, 20)},
 		{`<path d="M0 0H40V20H0Z" style="d:none"/>`, gfx.Rect{}},
+		{`<path d="M0 0H40V20H0Z" style="d:path('M0 0H50V50 bogus')"/>`, r(0, 0, 40, 20)},
+		{`<path d="M0 0H40V20H0Z" style="d:path('H50V50')"/>`, r(0, 0, 40, 20)},
+		{`<path d="M0 0H40V20H0Z" style="d:path('')"/>`, gfx.Rect{}},
 		{`<defs><rect width="20" height="20" id="a"/></defs><use href="#a" x="10" style="x:50px;y:5px;width:9px"/>`, r(50, 5, 20, 20)},
 		{`<svg width="20" height="20" x="5" style="width:40px;x:30px"><rect width="100%" height="100%"/></svg>`, r(5, 0, 20, 20)},
 		{`<image width="20" style="width:40px;x:30px"` + img + `/>`, r(30, 0, 40, 20)},
@@ -65,6 +68,8 @@ func TestLengthsAsChromium(t *testing.T) {
 		{`<rect width="calc(5px+1em)" height="20"/>`, gfx.Rect{}},
 		{`<rect width="calc(10px * 2px)" height="20"/>`, gfx.Rect{}},
 		{`<rect width="calc(2*(10px + 5px)*.5)" height="calc(30)"/>`, r(0, 0, 15, 30)},
+		{`<rect width="20" height="20" style="width:calc(30);height:30;x:calc(5)"/>`, r(5, 0, 20, 30)},
+		{`<rect width="1em" height="20" style="font-size:calc(30)"/>`, r(0, 0, 10, 20)},
 	} {
 		got := bounds(t, c.body)
 		if c.want.Empty() {

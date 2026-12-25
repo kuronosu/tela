@@ -235,6 +235,12 @@ func declsOf(e *element) *decls {
 // declareAny records a declaration of the property name (a CSS
 // declaration: the font shorthand included).
 func (d *decls) declareAny(name, value string) {
+	switch name {
+	case "width", "height", "font-size", "letter-spacing", "word-spacing": // the others take numbers
+		if isCalcNumber(strings.TrimSpace(value)) {
+			return
+		}
+	}
 	if p, ok := propNames[name]; ok {
 		d.declare(p, value)
 	} else if p, ok := textPropNames[name]; ok {

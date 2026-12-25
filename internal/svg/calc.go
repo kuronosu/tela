@@ -33,6 +33,7 @@ type calcVal struct {
 	kind       calcKind
 	v          float64 // the number, px or degrees
 	pct, em, r float64
+	unit       bool // a calcLength that has more than percentages
 }
 
 func (a calcVal) finite() bool {
@@ -45,7 +46,7 @@ func (a calcVal) finite() bool {
 }
 
 func (a calcVal) scale(k float64) calcVal {
-	return calcVal{a.kind, float64(a.v * k), float64(a.pct * k), float64(a.em * k), float64(a.r * k)}
+	return calcVal{a.kind, float64(a.v * k), float64(a.pct * k), float64(a.em * k), float64(a.r * k), a.unit}
 }
 
 // length returns a as a length; ok is false for an angle. A number is user
@@ -57,6 +58,16 @@ func (a calcVal) length() (length, bool) {
 // isCalc reports whether a calc() starts at s[i:].
 func isCalc(s string, i int) bool {
 	return len(s)-i >= 5 && (s[i] == 'c' || s[i] == 'C') && strings.EqualFold(s[i:i+5], "calc(")
+}
+
+// isCalcNumber reports whether s is a calculation of a number, which CSS does
+// not take for a length even where it takes a number without a unit.
+func isCalcNumber(s string) bool {
+	if !isCalc(s, 0) {
+		return false
+	}
+	v, _, ok := scanCalc(s, 0)
+	return ok && v.kind == calcNumber
 }
 
 // scanCalc scans the calc() at s[i:] (isCalc).
@@ -102,7 +113,7 @@ func (p *calcParser) sum(depth int) (calcVal, bool) {
 		if op == '-' {
 			b = b.scale(-1)
 		}
-		a.v, a.pct, a.em, a.r = a.v+b.v, a.pct+b.pct, a.em+b.em, a.r+b.r
+		a.v, a.pct, a.em, a.r, a.unit = a.v+b.v, a.pct+b.pct, a.em+b.em, a.r+b.r, a.unit || b.unit
 	}
 	return a, false
 }
@@ -167,14 +178,14 @@ func (p *calcParser) value(depth int) (calcVal, bool) {
 	case uPercent:
 		return calcVal{kind: calcLength, pct: v}, true
 	case uEm:
-		return calcVal{kind: calcLength, em: v}, true
+		return calcVal{kind: calcLength, em: v, unit: true}, true
 	case uEx:
-		return calcVal{kind: calcLength, em: v / 2}, true
+		return calcVal{kind: calcLength, em: v / 2, unit: true}, true
 	case uRem:
-		return calcVal{kind: calcLength, r: v}, true
+		return calcVal{kind: calcLength, r: v, unit: true}, true
 	default:
 		px := length{v: 1, u: u}.resolve(axisX, viewport{}, fonts{})
-		return calcVal{kind: calcLength, v: float64(v * float64(px))}, true
+		return calcVal{kind: calcLength, v: float64(v * float64(px)), unit: true}, true
 	}
 }
 
