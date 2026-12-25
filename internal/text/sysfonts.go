@@ -23,14 +23,10 @@ import (
 // directories, an on-disk index in the user cache directory and the
 // operating system's generic families.
 type SystemFontOptions struct {
-	// CacheDir is the directory of go-text's font index cache (the file
-	// font_index_v*.cache). The default is os.UserCacheDir()/tela/fonts.
-	//
-	// The index is process-wide and loaded once (fontscan.SystemFonts): the
-	// first Collection that reaches the system fonts decides the directory
-	// for the whole process. When the directory cannot be created or written
-	// the fonts are scanned without a cache instead (slower, every start),
-	// and the problem is reported to Logger.
+	// CacheDir is the directory of the index of the installed fonts (the
+	// file index_*.fonts). The default is os.UserCacheDir()/tela/fonts.
+	// When it cannot be written the fonts are read again on every start
+	// (slower), and the problem is reported to Logger.
 	CacheDir string
 	// NoCache scans the font directories on every start instead of using an
 	// on-disk index.
@@ -75,7 +71,7 @@ type SystemFontOptions struct {
 const hasSystemFonts = runtime.GOOS != "js"
 
 // EnableSystemFonts lets the collection use the fonts installed on the
-// machine, found with go-text's fontscan. A collection made by
+// machine, in the directories that go-text's fontscan finds. A collection made by
 // NewCollection does not use them until this is called;
 // NewSystemCollection, which internal/core uses for an app's text when the
 // app embeds no font (ADR-244), calls it. Tests must not depend on the
@@ -217,7 +213,7 @@ func (c *Collection) SetDesktopFamilies(ui, mono string) bool {
 
 // Preload loads the index of the installed fonts on the calling
 // goroutine, ahead of the first text that needs it: a scan of the font
-// directories the first time, the on-disk index otherwise (about 20 ms
+// directories the first time, the on-disk index otherwise (about 7 ms
 // for 800 fonts). internal/core calls it on a goroutine when an app
 // starts, so that the index loads while the window opens instead of in
 // the first frame. Without system fonts, or once the index is loaded, it

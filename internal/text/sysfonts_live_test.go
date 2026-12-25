@@ -5,6 +5,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -52,14 +53,16 @@ func TestSystemFontsLive(t *testing.T) {
 	}
 	t.Logf("index: %d fonts, %d families, scanned in %v (cache %s)", len(c.sys.entries), len(c.sys.byFamily), c.sys.scanTime, cache)
 
-	// The scan without fontscan's cache (NoCache, or an unusable cache
-	// directory) is this package's own scan of the same directories.
+	// The scan without the index finds the same fonts.
 	nc := NewDefaultCollection()
 	if err := nc.EnableSystemFonts(SystemFontOptions{NoCache: true}); err != nil {
 		t.Fatal(err)
 	}
 	nc.sys.ensureIndex()
 	t.Logf("uncached scan: %d fonts in %v", len(nc.sys.entries), nc.sys.scanTime)
+	if !reflect.DeepEqual(nc.sys.entries, c.sys.entries) {
+		t.Error("the index and a scan without it differ")
+	}
 
 	scripts := []struct{ name, text string }{
 		{"Hebrew", "שלום עולם"},
