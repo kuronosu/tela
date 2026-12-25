@@ -405,13 +405,18 @@ func TestFragmentDuration(t *testing.T) {
 		{"last fragment", false, 10, nil, ms(1200)},
 		{"after samples in the movie box", true, 10, nil, ms(1200)},
 		{"long fragments", false, 10000, nil, ms(1200)},
-		{"fragments of 5 MB", false, 500000, nil, 0},
+		{"fragments of 1.5 MB", false, 150000, nil, ms(1200)},
+		{"a last one of 17 MB", false, 1700000, nil, 0},
 		{"fragments of 5 MB and their index", false, 500000, func(b []byte) []byte { return withMfra(b, 400) }, ms(1200)},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			v, a := video(1, 30), sound(2, 60)
 			for i := range v.samples {
-				v.samples[i].data = bytes.Repeat([]byte{byte(i)}, c.size)
+				size := c.size
+				if i < 20 {
+					size = min(size, 500000)
+				}
+				v.samples[i].data = bytes.Repeat([]byte{byte(i)}, size)
 			}
 			b := fragmented(v, a, c.tables, nil)
 			if c.more != nil {
@@ -425,10 +430,15 @@ func TestFragmentDuration(t *testing.T) {
 			if d.Duration() != c.want {
 				t.Errorf("duration %v, want %v", d.Duration(), c.want)
 			}
-			if r.N > 1300<<10 || c.more != nil && r.N > 200<<10 {
+			limit := int64(max(2*10*c.size, 64<<10)) + 256<<10
+			if c.want == 0 {
+				limit = 16<<20 + 256<<10
+			} else if c.more != nil {
+				limit = 200 << 10
+			}
+			if r.N > limit {
 				t.Errorf("%d bytes read of %d", r.N, len(b))
 			}
-			t.Logf("%d bytes read of %d", r.N, len(b))
 			same(t, probetest.ReadAll(t, d), expect(v), expect(a))
 		})
 	}

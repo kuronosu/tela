@@ -78,7 +78,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - On Windows, AV1 of 4K decodes some 50 pictures a second.
   - With `ffmpeg`, VP9 and AV1 whose size changes between key frames keep the first size. VP9 without a key frame shows nothing.
   - An MP4 whose sound changes its rate or its channels midway is silent from there. A fragmented one takes no edit that goes back in it. Without seeks no MP4 with `moov` after `mdat` plays.
-  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
+  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 16 MB (an MP4 without `mfra`, a live Matroska).
 
 ### Web
 

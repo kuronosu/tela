@@ -247,9 +247,10 @@ func (d *demuxer) findPoints() []point {
 }
 
 const (
-	// maxTail is how much of the end of a file is searched for its last
-	// fragment, in parts of tailStep at first.
-	maxTail  = 1 << 20
+	// maxTail is how much of the end of a file is searched for its last fragment: some
+	// seconds of 4K. The parts are of tailStep at first and double, so that it takes 8
+	// reads at most, and as much as twice that fragment.
+	maxTail  = 16 << 20
 	tailStep = 64 << 10
 )
 
