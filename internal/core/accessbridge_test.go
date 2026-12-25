@@ -487,6 +487,61 @@ func TestActionsOnLeaving(t *testing.T) {
 	}
 }
 
+// TestActionsOnHidden: an action of an assistive technology on what it does not
+// have anymore, or behind a modal dialog, does nothing.
+func TestActionsOnHidden(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		refer string      // what the action is for: the button, its text or the button of a portal
+		wrap  func() Prop // on the element around the button
+		more  func() Node // beside it
+		runs  bool
+	}{
+		{name: "nothing", refer: "button", wrap: func() Prop { return Class("p-1") }, runs: true},
+		{name: "inert", refer: "button", wrap: func() Prop { return Inert(true) }},
+		{name: "aria-hidden", refer: "button", wrap: func() Prop { return AriaHidden(true) }},
+		{name: "display none", refer: "button", wrap: func() Prop { return Class("hidden") }},
+		{name: "invisible", refer: "button", wrap: func() Prop { return Class("invisible") }},
+		{name: "text", refer: "text", wrap: func() Prop { return Class("invisible") }},
+		{name: "modal", refer: "button", more: func() Node {
+			return Portal(div(Role("dialog"), Overlay(OverlayOptions{Modal: true}), Text("dialog")))
+		}},
+		{name: "portal of a hidden element", refer: "portal", wrap: func() Prop { return AriaHidden(true) }, runs: true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			clicks := 0
+			var change func(bool)
+			x := newAccess(t, Component(func() Node {
+				on, set := UseStateSet(false)
+				change = set
+				click := On("click", func(MouseEvent) { clicks++ })
+				kids := []Child{button(Text("Go"), click), Portal(button(Text("Out"), click))}
+				if on && c.wrap != nil {
+					kids = append(kids, c.wrap())
+				}
+				if on && c.more != nil {
+					return div(div(kids...), c.more())
+				}
+				return div(div(kids...))
+			}))
+			x.on()
+			id := x.node("button", "Go").ID
+			switch c.refer {
+			case "text":
+				id = platform.AccessID(mustNode(t, x.h.tree, "button", "Go").Children[0].ID)
+			case "portal":
+				id = x.node("button", "Out").ID
+			}
+			change(true)
+			x.drain()
+			x.act(platform.AccessActionEvent{Node: id, Action: platform.AccessActionDefault})
+			if (clicks == 1) != c.runs || len(x.logs) > 0 == c.runs {
+				t.Errorf("%d clicks, logs %q", clicks, x.logs)
+			}
+		})
+	}
+}
+
 // TestAccessBeforeTheFirstFrame: an assistive technology that looks at a
 // window before its first frame gets the root at once and the content with the
 // frame, which announces nothing.

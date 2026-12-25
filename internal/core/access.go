@@ -11,6 +11,7 @@ import (
 	"github.com/kuronosu/tela/internal/gfx"
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/semantics"
+	"github.com/kuronosu/tela/internal/style"
 )
 
 // OS accessibility (platform contract v5, ADR-246): what core gives the
@@ -89,8 +90,9 @@ import (
 // accessedit.go: EditTextNode for the clipboard, SelectNode for a list),
 // then the updates are applied as after a discrete event (input); the
 // outcome reaches the bridge as the next update. An action on a node that
-// is gone or cannot do it is logged (Config.Log: dev mode) and ignored,
-// and so is an action on a window blocked by a modal child window.
+// is gone, is hidden or inert since, or cannot do it is logged (Config.Log:
+// dev mode) and ignored, and so is an action on a window blocked by a modal
+// child window.
 // Child windows have their own trees and bridges and work the same.
 
 // accessView is the accessibility state of a window whose bridge is
@@ -924,6 +926,32 @@ func regionText(nodes accessNodes, id platform.AccessID, keep func(n *platform.A
 	return semantics.NormalizeWhiteSpace(b.String())
 }
 
+// accessible reports whether an assistive technology has el, as it is now: it
+// is displayed, visible and not inert, and no AriaHidden or modal overlay
+// hides it. An action can come from before that changed.
+func (el *Element) accessible() bool {
+	if el.kind == elemText {
+		if el = el.styleParent(); el == nil {
+			return true
+		}
+	}
+	if el.kind == elemPrimitive && el.box.cs.Visibility != style.VisibilityVisible {
+		return false
+	}
+	for ; el != nil; el = el.parent {
+		if el.kind != elemPrimitive {
+			continue
+		}
+		if childInherit(el, semInherit{}).hidden {
+			return false
+		}
+		if isPortal(el) {
+			break // it is not in the nodes around it
+		}
+	}
+	return true
+}
+
 // accessAction performs an assistive technology's request on window v
 // (see the top of access.go).
 func (h *Host) accessAction(v *winView, e platform.AccessActionEvent) {
@@ -932,6 +960,10 @@ func (h *Host) accessAction(v *winView, e platform.AccessActionEvent) {
 	}
 	t := v.tree
 	id := semantics.NodeID(e.Node)
+	if el := t.liveElement(id); el != nil && !el.accessible() {
+		t.logf("tela: accessibility action %v on node %d: %v", e.Action, e.Node, fmt.Errorf("%w: %s is hidden or inert", ErrNodeGone, t.describe(el)))
+		return
+	}
 	var err error
 	switch e.Action {
 	case platform.AccessActionDefault:

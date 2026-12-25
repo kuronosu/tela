@@ -128,6 +128,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
 - An app with a text that is not valid UTF-8, such as the name of a file, no longer ends with a panic when a screen reader runs, nor in a browser, where the elements for screen readers are always there. The same for a placeholder, a link, `AriaValueText` and `AriaKeyShortcuts`. A NUL in one of them no longer leaves the element without a name on Linux.
+- A screen reader's click or other action on what was hidden, made inert or covered by a modal dialog in the meantime does nothing.
 - On Windows a notification with a very long title or text keeps its buttons and its link: the text ends a little after the lines that Windows shows, and the toast stays under the size it takes.
 - On Windows the frame meter and the profiler time with `QueryPerformanceCounter`: fast phases showed 0 ms.
 - The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
