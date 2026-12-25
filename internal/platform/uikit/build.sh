@@ -51,7 +51,8 @@ add() {
 if [ -n "${MICROPHONE-}" ]; then
 	add NSMicrophoneUsageDescription "<string>$(printf %s "$MICROPHONE" | sed 's/&/\&amp;/g; s/</\&lt;/g')</string>"
 fi
-if [ -n "${BACKGROUND-}" ]; then add UIBackgroundModes "<array><string>$BACKGROUND</string></array>"; fi
+# Nothing else counts: terminals export a BACKGROUND of their own, a color.
+if [ "${BACKGROUND-}" = audio ]; then add UIBackgroundModes "<array><string>audio</string></array>"; fi
 cp "$go/lib/time/zoneinfo.zip" "$app/"
 if [ -n "${ENV-}" ]; then printf '%s\n' $ENV >"$app/tela.env"; fi
 rm -f "$out"
