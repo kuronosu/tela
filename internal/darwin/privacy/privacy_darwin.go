@@ -3,7 +3,6 @@ package privacy
 import (
 	"fmt"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"unsafe"
@@ -109,18 +108,8 @@ func (s Service) mac() (*mac, error) {
 	return &mac{s, media}, nil
 }
 
-// pool opens an autorelease pool and returns what ends it, on the same thread.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
-}
-
 func (m *mac) status() int {
-	defer pool()()
+	defer darwin.Pool()()
 	return darwin.SendInt(darwin.ID(darwin.GetClass("AVCaptureDevice")), loaded.authorization, m.media)
 }
 
@@ -128,7 +117,7 @@ func (m *mac) ask() bool {
 	answer := make(chan bool, 1)
 	// The handler runs on a queue of the system's.
 	block := darwin.NewBlock(func(_ darwin.Block, granted bool) { answer <- granted })
-	end := pool()
+	end := darwin.Pool()
 	darwin.SendClass(darwin.GetClass("AVCaptureDevice"), loaded.requestAccess, m.media, block)
 	end()
 	block.Release() // the method copied it
@@ -147,13 +136,13 @@ func (m *mac) textOf(bundle darwin.ID) string {
 }
 
 func (m *mac) bundled() bool {
-	defer pool()()
+	defer darwin.Pool()()
 	b := mainBundle()
 	return b != 0 && strings.HasSuffix(darwin.GoString(darwin.Send(b, loaded.bundlePath)), ".app")
 }
 
 func (m *mac) usage() string {
-	defer pool()()
+	defer darwin.Pool()()
 	return m.textOf(mainBundle())
 }
 
@@ -176,6 +165,6 @@ func (m *mac) responsible() (app, usage string, other, ok bool) {
 	if app = appOf(string(buf[:n])); app == "" {
 		return "", "", true, true
 	}
-	defer pool()()
+	defer darwin.Pool()()
 	return app, m.textOf(darwin.SendClass(darwin.GetClass("NSBundle"), loaded.bundleWithPath, darwin.AutoString(app))), true, true
 }

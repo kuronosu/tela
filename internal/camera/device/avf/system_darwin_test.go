@@ -36,7 +36,7 @@ func TestSystem(t *testing.T) {
 		t.Error("a camera that is not there")
 	}
 	// A CMTime goes to an NSValue and back.
-	defer pool()()
+	defer darwin.Pool()()
 	want := durationOf(24)
 	var got cmTime
 	darwin.Send(valueOf(want), darwin.Sel("getValue:size:"), unsafe.Pointer(&got), uint(unsafe.Sizeof(got)))

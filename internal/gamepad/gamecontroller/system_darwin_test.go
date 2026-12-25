@@ -30,7 +30,7 @@ func virtual(t *testing.T) virtualMac {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer pool()()
+	defer darwin.Pool()()
 	c := darwin.Retain(darwin.Send(m.controllers, darwin.Sel("controllerWithExtendedGamepad")))
 	if c == 0 {
 		t.Fatal("no virtual controller")
@@ -43,7 +43,7 @@ func virtual(t *testing.T) virtualMac {
 // its own register.
 func invoke(t *testing.T, id darwin.ID, getter string, value float32, pressed bool) {
 	t.Helper()
-	defer pool()()
+	defer darwin.Pool()()
 	block := uintptr(darwin.Send(id, darwin.Sel(getter)))
 	if block == 0 {
 		t.Fatalf("%s is not set", getter)
@@ -112,7 +112,7 @@ func TestVirtualHandlers(t *testing.T) {
 	invoke(t, p.triggers[1], "valueChangedHandler", 0.625, true)
 	expect("a trigger", gamepad.State{RightTrigger: 0.625})
 	d.SetActive(false)
-	defer pool()()
+	defer darwin.Pool()()
 	if darwin.Send(south.id, darwin.Sel("pressedChangedHandler")) != 0 {
 		t.Error("inactive, a handler stays")
 	}

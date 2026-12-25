@@ -3,7 +3,6 @@
 package gamecontroller
 
 import (
-	"runtime"
 	"sync"
 	"time"
 
@@ -113,16 +112,6 @@ func load() (*mac, error) {
 	return loaded.mac, loaded.err
 }
 
-// pool is an autorelease pool for the calls until the function it returns.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
-}
-
 // onMain runs f on the main thread, as the framework's users do, without
 // waiting for it. The child of tela dev has no main run loop: there f runs a
 // second later on another thread.
@@ -130,7 +119,7 @@ func onMain(f func()) {
 	var once sync.Once
 	run := func() {
 		once.Do(func() {
-			defer pool()()
+			defer darwin.Pool()()
 			f()
 		})
 	}
@@ -158,7 +147,7 @@ func (m *mac) stop() {
 }
 
 func (m *mac) look(f func(keys []uintptr)) {
-	defer pool()() // the array keeps the controllers until its end
+	defer darwin.Pool()() // the array keeps the controllers until its end
 	var keys []uintptr
 	for _, c := range darwin.ArrayItems(darwin.Send(m.controllers, m.sel.list)) {
 		keys = append(keys, uintptr(c))
@@ -167,7 +156,7 @@ func (m *mac) look(f func(keys []uintptr)) {
 }
 
 func (m *mac) open(key uintptr) controller {
-	defer pool()()
+	defer darwin.Pool()()
 	if c := m.gamepad(darwin.ID(key)); c != nil {
 		return c
 	}
@@ -244,7 +233,7 @@ func (m *mac) gamepad(ctrl darwin.ID) *macPad {
 }
 
 func (p *macPad) close() {
-	defer pool()()
+	defer darwin.Pool()()
 	for i := range p.motors {
 		p.motors[i].stop(p.mac)
 	}
@@ -254,7 +243,7 @@ func (p *macPad) close() {
 }
 
 func (p *macPad) name() string {
-	defer pool()()
+	defer darwin.Pool()()
 	for _, sel := range [...]darwin.SEL{p.sel.vendor, p.sel.product} {
 		if s := darwin.GoString(darwin.Send(p.ctrl, sel)); s != "" {
 			return s
@@ -283,7 +272,7 @@ func (p *macPad) sticks() func(*gamepad.State) {
 }
 
 func (p *macPad) listen(change func(edit func(*gamepad.State))) {
-	defer pool()()
+	defer darwin.Pool()()
 	// Both kinds of handler of a button have the type
 	// void (^)(GCControllerButtonInput *button, float value, BOOL pressed).
 	handle := func(id darwin.ID, set darwin.SEL, f func(value float32, pressed bool)) {
@@ -311,7 +300,7 @@ func (p *macPad) listen(change func(edit func(*gamepad.State))) {
 }
 
 func (p *macPad) quiet() {
-	defer pool()()
+	defer darwin.Pool()()
 	for _, b := range p.buttons {
 		darwin.Send(b.id, p.sel.setPressed, uintptr(0))
 	}
@@ -330,7 +319,7 @@ func (p *macPad) quiet() {
 type motor struct{ engine, player darwin.ID }
 
 func (p *macPad) rumble(low, high float32, d time.Duration) {
-	defer pool()()
+	defer darwin.Pool()()
 	device := darwin.Send(p.ctrl, p.sel.haptics)
 	if device == 0 {
 		return // no motors

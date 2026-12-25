@@ -3,7 +3,6 @@ package avf
 import (
 	"errors"
 	"fmt"
-	"runtime"
 	"sync"
 	"unsafe"
 
@@ -86,7 +85,7 @@ func (m *mac) bind() (err error) {
 			err = fmt.Errorf("%v", r)
 		}
 	}()
-	defer pool()()
+	defer darwin.Pool()()
 	open := func(path string) uintptr {
 		lib, err := purego.Dlopen(path, purego.RTLD_NOW|purego.RTLD_GLOBAL)
 		if err != nil {
@@ -162,16 +161,6 @@ func constant(lib uintptr, name string) darwin.ID {
 	return darwin.ID(*(*uintptr)(*(*unsafe.Pointer)(unsafe.Pointer(&p))))
 }
 
-// pool opens an autorelease pool and returns what ends it, on the same thread.
-func pool() func() {
-	runtime.LockOSThread()
-	p := darwin.PoolPush()
-	return func() {
-		darwin.PoolPop(p)
-		runtime.UnlockOSThread()
-	}
-}
-
 func send(id darwin.ID, sel string, args ...any) darwin.ID {
 	return darwin.Send(id, darwin.Sel(sel), args...)
 }
@@ -209,7 +198,7 @@ func (m *mac) listen() error {
 			}
 		}},
 		{Sel: note, Fn: func(_ darwin.ID, _ darwin.SEL, n darwin.ID) {
-			defer pool()()
+			defer darwin.Pool()()
 			m.heard(send(n, "name"), send(n, "object"), send(n, "userInfo"))
 		}},
 	})
@@ -291,7 +280,7 @@ func (m *mac) cameras() ([]camera, error) {
 	if err := m.load(); err != nil {
 		return nil, err
 	}
-	defer pool()()
+	defer darwin.Pool()()
 	found := send(class("AVCaptureDeviceDiscoverySession"), "discoverySessionWithDeviceTypes:mediaType:position:",
 		darwin.NSArray(deviceTypes...), mediaVideo, 0)
 	var list []camera
@@ -326,7 +315,7 @@ type session struct {
 
 // open implements system.
 func (m *mac) open(id string) (source, error) {
-	defer pool()()
+	defer darwin.Pool()()
 	d := send(class("AVCaptureDevice"), "deviceWithUniqueID:", darwin.AutoString(id))
 	if d == 0 {
 		return nil, fmt.Errorf("%w: %q", device.ErrNoCamera, id)
@@ -340,7 +329,7 @@ func ranges(format darwin.ID) []darwin.ID {
 
 // formats implements source.
 func (s *session) formats() (list []format) {
-	defer pool()()
+	defer darwin.Pool()()
 	for _, f := range darwin.ArrayItems(s.has) {
 		about := uintptr(send(f, "formatDescription"))
 		size := getDimensions(about)
@@ -355,7 +344,7 @@ func (s *session) formats() (list []format) {
 
 // start implements source.
 func (s *session) start(c choice, to sink) error {
-	defer pool()()
+	defer darwin.Pool()()
 	s.to = to
 	var nserr darwin.ID
 	if s.input = darwin.Retain(send(class("AVCaptureDeviceInput"), "deviceInputWithDevice:error:", s.camera, unsafe.Pointer(&nserr))); s.input == 0 {
@@ -447,7 +436,7 @@ func valueOf(t cmTime) darwin.ID {
 
 // stop implements source. stopRunning returns when the camera is off.
 func (s *session) stop() {
-	defer pool()()
+	defer darwin.Pool()()
 	if s.session != 0 {
 		send(s.session, "stopRunning")
 	}
@@ -469,7 +458,7 @@ func (s *session) stop() {
 
 // picture gives a CMSampleBuffer, on the queue.
 func (s *session) picture(sample uintptr) {
-	defer pool()()
+	defer darwin.Pool()()
 	buffer := getImageBuffer(sample)
 	if buffer == 0 {
 		return // a sample without a picture
