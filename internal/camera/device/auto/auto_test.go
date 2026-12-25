@@ -5,6 +5,7 @@ package auto
 import (
 	"errors"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/camera/device"
@@ -12,7 +13,7 @@ import (
 
 func TestDriver(t *testing.T) {
 	d, err := Driver()
-	if runtime.GOOS == "linux" || runtime.GOOS == "windows" {
+	if slices.Contains([]string{"darwin", "linux", "windows"}, runtime.GOOS) {
 		if d == nil || err != nil {
 			t.Errorf("%v, %v", d, err)
 		}
