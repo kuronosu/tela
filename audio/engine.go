@@ -554,7 +554,7 @@ func (t *track) saying() *Tags {
 	tags := t.dec.Tags()
 	if s := t.said; s.Title != tags.Title || s.Artist != tags.Artist || s.Album != tags.Album || s.Track != tags.Track ||
 		!bytes.Equal(s.Cover, tags.Cover) {
-		t.said = &Tags{tags.Title, tags.Artist, tags.Album, tags.Track, tags.Cover}
+		t.said = &Tags{Title: tags.Title, Artist: tags.Artist, Album: tags.Album, Track: tags.Track, Cover: tags.Cover}
 	}
 	return t.said
 }
