@@ -97,6 +97,7 @@ func (t *Tree) buildBoxes(el *Element) {
 	el.boxFrame = t.frame
 	el.needsBoxes = false
 	bx := el.box
+	built := bx.built
 	bx.built = true
 	bx.inPara = nil
 	t.stats.Structures++
@@ -220,7 +221,9 @@ func (t *Tree) buildBoxes(el *Element) {
 			k.hiddenAtom = false // block-level: on no line
 		}
 	}
-	if !slices.Equal(kids, bx.kids) || oldMode != bx.mode {
+	// A box that was not built (inline content, display: contents) lost its
+	// children then, and has the layout they gave it.
+	if !built || !slices.Equal(kids, bx.kids) || oldMode != bx.mode {
 		if len(kids) == 0 {
 			bx.kids = nil
 		} else {

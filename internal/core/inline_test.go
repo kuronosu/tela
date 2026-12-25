@@ -174,6 +174,23 @@ func TestAbsoluteInAtomicInline(t *testing.T) {
 	likeMounted(t, 200, 200, step("relative", ""), step("relative", "absolute"))
 }
 
+// An inline element that held a block, holds nothing, and is a block then:
+// it has the height of nothing.
+func TestInlineElementEmptied(t *testing.T) {
+	step := func(class string, kids ...Child) func() Node {
+		return func() Node {
+			return div(div(append(kids, Class(class))...), div(Class("h-6 bg-green-500")))
+		}
+	}
+	tall := div(Class("size-10 bg-red-500"))
+	for _, class := range []string{"block", "inline-block", "flex", "absolute"} {
+		t.Run(class, func(t *testing.T) {
+			likeMounted(t, 200, 100, step("inline", tall), step("inline"), step(class))
+			likeMounted(t, 200, 100, step("block", tall), step("contents"), step(class))
+		})
+	}
+}
+
 func TestTruncatedAtomHidden(t *testing.T) {
 	root := div(Class("p-0"), p(Key("p"), Class("w-[120px] truncate"),
 		Text("A long line of text that is truncated "), button(Key("b"), Class("bg-red-500 px-2"), Text("Hidden"))))
