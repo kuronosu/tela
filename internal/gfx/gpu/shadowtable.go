@@ -30,7 +30,8 @@ const (
 	// twentieth of a level.
 	tableBefore = 3.5
 	tableAfter  = 3.5
-	// maxTables is the number of tables an Encoder keeps.
+	// maxTables is the number of tables an Encoder keeps, or as many as one
+	// frame reads.
 	maxTables = 16
 )
 
@@ -130,15 +131,17 @@ func (e *Encoder) useCornerTable(in *instance, s *shape, sx, sy, wx, wy float64)
 	if t == nil {
 		t = &cornerTable{rx: rx, ry: ry}
 		t.build()
-		if len(e.corners) < maxTables {
+		// It takes the place of the one used longest ago, but not of one
+		// that this frame holds: the next one would make them all again.
+		old := -1
+		for i, c := range e.corners {
+			if c.serial != e.serial && (old < 0 || c.used < e.corners[old].used) {
+				old = i
+			}
+		}
+		if old < 0 || len(e.corners) < maxTables {
 			e.corners = append(e.corners, t)
 		} else {
-			old := 0
-			for i, c := range e.corners {
-				if c.used < e.corners[old].used {
-					old = i
-				}
-			}
 			e.corners[old] = t
 		}
 	}

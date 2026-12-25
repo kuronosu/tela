@@ -3,6 +3,7 @@ package gpu
 import (
 	"image"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/gfx"
@@ -109,5 +110,16 @@ func TestEncodeShadowTable(t *testing.T) {
 	}
 	if len(e.corners) != maxTables {
 		t.Errorf("%d tables kept, want %d", len(e.corners), maxTables)
+	}
+	// A frame that reads more of them makes none again for the next.
+	many := func(b *gfx.Builder) {
+		for r := range maxTables + 1 {
+			shadow(b, 60, 200, float32(1+r), 40)
+		}
+	}
+	encode(1, many)
+	made := slices.Clone(e.corners)
+	if encode(1, many); len(made) != maxTables+1 || !slices.Equal(e.corners, made) {
+		t.Errorf("a frame of %d tables keeps %d, and the next one makes them again", maxTables+1, len(made))
 	}
 }
