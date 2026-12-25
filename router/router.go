@@ -18,14 +18,7 @@ type history struct {
 	Entries []string
 	// Index is the current entry.
 	Index int
-	// Max bounds the entries of a history that is only in memory; 0 is one
-	// that follows a page's, which the browser bounds.
-	Max int
 }
-
-// maxEntries is how many entries a history keeps: Chromium's
-// kMaxSessionHistoryEntries.
-const maxEntries = 50
 
 func newHistory(initial string) history {
 	if initial == "" {
@@ -37,23 +30,17 @@ func newHistory(initial string) history {
 func (h history) current() Location { return parseLocation(h.Entries[h.Index]) }
 
 // push goes to loc, dropping the entries after the current one (the
-// forward history), and the oldest one when there are more than Max, as a
-// browser does.
+// forward history), as a browser does.
 func (h history) push(loc Location) history {
 	es := append(h.Entries[:h.Index+1:h.Index+1], loc.String())
-	if h.Max > 0 && len(es) > h.Max {
-		es = es[len(es)-h.Max:]
-	}
-	h.Entries, h.Index = es, len(es)-1
-	return h
+	return history{Entries: es, Index: len(es) - 1}
 }
 
 // replace swaps the current entry for loc.
 func (h history) replace(loc Location) history {
 	es := append([]string(nil), h.Entries...)
 	es[h.Index] = loc.String()
-	h.Entries = es
-	return h
+	return history{Entries: es, Index: h.Index}
 }
 
 // move goes delta entries, staying in the stack.
@@ -62,8 +49,7 @@ func (h history) move(delta int) history {
 	if i < 0 || i >= len(h.Entries) {
 		return h
 	}
-	h.Index = i
-	return h
+	return history{Entries: h.Entries, Index: i}
 }
 
 // routerState is what a Router gives to the components below it. Its
@@ -213,20 +199,11 @@ func (d deepLinks) Build() tela.Node {
 	desktop.UseLaunch(func(l desktop.Launch) {
 		for _, u := range l.URLs() {
 			if loc, ok := deepLinkLocation(d.Scheme, u); ok {
-				rs.set.Update(func(h history) history { return goTo(h, loc) })
+				rs.set.Update(func(h history) history { return rs.addr.goTo(h, loc) })
 			}
 		}
 	})
 	return nil
-}
-
-// goTo pushes loc, or replaces the current entry when it is the same
-// location, as a click on the link of the page one is on does.
-func goTo(h history, loc Location) history {
-	if h.current() == loc {
-		return h.replace(loc)
-	}
-	return h.push(loc)
 }
 
 // deepLinkLocation returns the location a link of scheme names:

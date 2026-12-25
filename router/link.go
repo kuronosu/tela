@@ -47,7 +47,7 @@ func (l Link) Build() tela.Node {
 			if l.Replace {
 				return hs.replace(loc)
 			}
-			return goTo(hs, loc)
+			return nav.addr.goTo(hs, loc)
 		})
 	}
 	content := l.Children
