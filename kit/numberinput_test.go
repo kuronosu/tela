@@ -635,6 +635,45 @@ func TestNumberInputLanguage(t *testing.T) {
 	app.ExpectValue(amount, "2.501")
 }
 
+// A value of the app that is under Min keeps its minus while the user corrects it.
+func TestNumberInputUnderMin(t *testing.T) {
+	t.Parallel()
+	app := telatest.MountFunc(t, func() tela.Node {
+		v := tela.UseValue(-52)
+		return h.Div(kit.NumberInput[int]{AriaLabel: "Amount", Bind: v, Min: new(0)}, kit.Button{Text: "Away"}, h.Text(fmt.Sprint("is ", v.Get())))
+	}, telatest.Theme(kit.Theme()))
+	app.Focus(amount)
+	app.Press("End")
+	app.Press("Backspace")
+	app.ExpectValue(amount, "-5")
+	app.Press("Backspace")
+	app.Press("Backspace")
+	app.Type("-7")
+	app.ExpectValue(amount, "7")
+	app.ExpectText("is 7")
+}
+
+// The other separator makes no decimals in an integer, and no other number.
+func TestNumberInputIntegerWithDecimals(t *testing.T) {
+	t.Parallel()
+	var got []int
+	app := telatest.Mount(t, h.Div(i18n.Provider("es", kit.NumberInput[int]{AriaLabel: "Amount",
+		OnValueChange: func(v int) { got = append(got, v) }}), kit.Button{Text: "Away"}), telatest.Theme(kit.Theme()))
+	app.Focus(amount)
+	app.Press("Control+a")
+	app.Type("1.5")
+	app.ExpectValue(amount, "1.5")
+	app.Press("Enter")
+	app.ExpectValue(amount, "1")
+	app.Press("Control+a")
+	app.Type("1.500")
+	app.Press("Enter")
+	app.ExpectValue(amount, "1500")
+	if !slices.Equal(got, []int{1, 1500}) {
+		t.Errorf("changes %v, want 1 and 1500", got)
+	}
+}
+
 // The point of a keypad makes decimals in a language that writes them with a comma,
 // and the groups of the field stay groups when it is edited.
 func TestNumberInputKeypadPoint(t *testing.T) {

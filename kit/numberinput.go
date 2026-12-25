@@ -455,7 +455,14 @@ func (x *numberField[T]) sent() string {
 
 func (x *numberField[T]) format(r *big.Rat) string { return x.text.format(r, x.places) }
 
-func (x *numberField[T]) parse(text string) *big.Rat { return x.text.parse(text, x.typed) }
+func (x *numberField[T]) parse(text string) *big.Rat { return x.text.parse(text, x.typed, x.decimals) }
+
+// accepts reports whether text may be in the field. The minus of a value that is
+// under the limits may stay while the user corrects it.
+func (x *numberField[T]) accepts(text string) bool {
+	shown, _ := x.text.normal(x.valid)
+	return x.text.accepts(text, x.negative || strings.HasPrefix(shown, "-"), x.decimals)
+}
 
 // write shows the value in place of what was typed.
 func (x *numberField[T]) write() {
@@ -530,7 +537,7 @@ func (x *numberField[T]) onBeforeInput(e tela.InputEvent) {
 	text := in.Value()
 	from, to := in.SelectionRange()
 	_, plain := x.text.normal(e.Data)
-	if !plain && e.InputType == "insertText" || !x.text.accepts(text[:from]+e.Data+text[to:], x.negative, x.decimals) {
+	if !plain && e.InputType == "insertText" || !x.accepts(text[:from]+e.Data+text[to:]) {
 		e.PreventDefault()
 		return
 	}
@@ -548,7 +555,7 @@ func (x *numberField[T]) onChange(e tela.ChangeEvent) {
 // take takes the text of the user: a number within the limits is the value, and an
 // empty text none where there may be none.
 func (x *numberField[T]) take(text string) {
-	if !x.text.accepts(text, x.negative, x.decimals) {
+	if !x.accepts(text) {
 		core.PublishValue(x.shown, x.valid)
 		return
 	}

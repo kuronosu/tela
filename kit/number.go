@@ -234,7 +234,9 @@ func (t *numberText) format(r *big.Rat, places int) string {
 }
 
 // normal returns what the user wrote as the ASCII digits, '-', '.' for the
-// decimal separator and ',' for that of the groups. ok is false for a character that no number of the language has.
+// decimal separator and ',' for that of the groups. A point or a comma that is
+// neither in the language is of the decimals. ok is false for a character that is in
+// no number.
 func (t *numberText) normal(s string) (_ string, ok bool) {
 	arabic := t.decimal == "٫"
 	space := t.group == "\u202f" || t.group == "\u00a0"
@@ -254,6 +256,8 @@ func (t *numberText) normal(s string) (_ string, ok bool) {
 		case x == t.group || arabic && c == '.' || quote && (c == '\'' || c == '’') ||
 			space && (c == ' ' || c == '\u00a0' || c == '\u202f'):
 			b.WriteByte(',')
+		case c == '.' || c == ',':
+			b.WriteByte('.')
 		default:
 			d := digitIn(t.digits, x)
 			if d < 0 {
@@ -304,8 +308,8 @@ const maxNumberText = 2000
 // is one of decimals when what follows it cannot be a group: 1.234 stays a
 // thousand, and a text with its groups wrong in any other way is no number. When
 // it was not typed the groups are those of format, which the user has edited:
-// 1,250 without its last digit is 125.
-func (t *numberText) parse(s string, typed bool) *big.Rat {
+// 1,250 without its last digit is 125. Without decimals, 1.5 is no number.
+func (t *numberText) parse(s string, typed, decimals bool) *big.Rat {
 	n, ok := t.normal(strings.TrimSpace(s))
 	if !ok || !strings.ContainsAny(n, "0123456789") || utf8.RuneCountInString(n) > maxNumberText {
 		return nil
@@ -318,7 +322,7 @@ func (t *numberText) parse(s string, typed bool) *big.Rat {
 		whole, fraction, has := strings.Cut(n, ".")
 		if groups := strings.Split(whole, ","); !grouped(groups) {
 			last := len(groups) - 1
-			if has || !grouped(groups[:last]) {
+			if has || !decimals || !grouped(groups[:last]) {
 				return nil
 			}
 			whole, fraction = strings.Join(groups[:last], ""), groups[last]
