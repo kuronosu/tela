@@ -21,6 +21,8 @@ type mirrored struct {
 	Text       string
 	Start, End int
 	Anchored   bool
+	// Skipped are the code points of the field before Text.
+	Skipped int
 }
 
 // anchor is the invisible text (zero width space) of a mirrored field
@@ -38,7 +40,7 @@ func mirror(st *platform.TextInputState) mirrored {
 		return mirrored{Text: anchor, Start: len(anchor), End: len(anchor), Anchored: true}
 	}
 	lo, hi := min(s.Cursor, s.Anchor), max(s.Cursor, s.Anchor)
-	text := s.Text
+	text, skipped := s.Text, 0
 	if len(text) > 2*mirrorLimit {
 		if hi-lo > mirrorLimit {
 			// A selection too long to mirror: its end, which is what
@@ -55,9 +57,10 @@ func mirror(st *platform.TextInputState) mirrored {
 		for to < len(text) && !utf8.RuneStart(text[to]) {
 			to--
 		}
+		skipped = utf8.RuneCountInString(text[:from])
 		text, lo, hi = text[from:to], lo-from, hi-from
 	}
-	return mirrored{Text: text, Start: lo, End: hi}
+	return mirrored{Text: text, Start: lo, End: hi, Skipped: skipped}
 }
 
 // edit is what changed in the element: bytes of the committed text deleted
@@ -118,5 +121,5 @@ func (m mirrored) apply(e edit, commit bool) mirrored {
 		ins = e.Insert
 	}
 	head := base[:c-e.Before]
-	return mirrored{Text: head + ins + base[c+e.After:], Start: len(head) + len(ins), End: len(head) + len(ins), Anchored: m.Anchored}
+	return mirrored{Text: head + ins + base[c+e.After:], Start: len(head) + len(ins), End: len(head) + len(ins), Anchored: m.Anchored, Skipped: m.Skipped}
 }

@@ -258,14 +258,13 @@ func (t *textField) selected() {
 	if t.state == nil || !t.on || t.composing || t.changed || t.m.Anchored || t.cur.Get("value").String() != t.m.Text {
 		return
 	}
-	was := textRange{Start: utf16x.FromByte(t.m.Text, t.m.Start), End: utf16x.FromByte(t.m.Text, t.m.End)}
 	r := selectionOf(t.cur)
-	if r.Start == was.Start && r.End == was.End {
+	if r.Start == utf16x.FromByte(t.m.Text, t.m.Start) && r.End == utf16x.FromByte(t.m.Text, t.m.End) {
 		return
 	}
 	// Whatever the app makes of it, the element shows it.
 	t.stale, t.changed = true, true
-	if t.left && t.w.b.Now()-t.leftAt < leftKeyTime || !t.w.acc.selectField(t.m.Text, was, r) {
+	if t.left && t.w.b.Now()-t.leftAt < leftKeyTime || !t.w.acc.selectField(t.m, r) {
 		t.settle() // the browser moved it with a key that the app left
 	}
 }

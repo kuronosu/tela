@@ -5,6 +5,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -250,9 +251,15 @@ func TestMirror(t *testing.T) {
 	if m := mirror(st("abc", 1, 3)); m != (mirrored{Text: "abc", Start: 1, End: 3}) {
 		t.Errorf("a selection backward: %+v", m)
 	}
+	if m := mirror(st(long, 9000, 9000)); m.Skipped != (9000-mirrorLimit)/2 {
+		t.Errorf("it skips %d characters", m.Skipped)
+	}
 	for _, m := range []mirrored{mirror(st(long, 9000, 9000)), mirror(st(long, 0, len(long))), mirror(st(long, 0, 0))} {
 		if len(m.Text) > 3*mirrorLimit+4 || m.Text[m.Start:] != long[len(long)-len(m.Text)+m.Start:] || m.End < m.Start {
 			t.Errorf("a window of %d bytes at %d..%d", len(m.Text), m.Start, m.End)
+		}
+		if at := 2 * m.Skipped; !strings.HasPrefix(long[at:], m.Text) || m.Skipped != m.apply(m.diff(m.Text[:m.Start]+"x"+m.Text[m.End:], m.Start+1), true).Skipped {
+			t.Errorf("the window begins after %d characters", m.Skipped)
 		}
 	}
 }
