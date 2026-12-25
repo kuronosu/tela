@@ -45,6 +45,10 @@ var Clips = []Clip{
 	{"h264-sizes.mp4", media.H264, 130, 74, 16, 8, media.MatrixBT601, true, "0837270e6ca3477834510e33dd4f43c5"},
 }
 
+// Damages is how many ways of damage each clip gets. A test of decoders that take long to
+// start sets fewer.
+var Damages uint64 = 40
+
 // Change is the packet where the last clip goes on in 98x66, without colors.
 const Change = 8
 
@@ -192,7 +196,7 @@ func (s *suite) lost(t *testing.T) {
 // damaged changes bytes of the packets of the first group.
 func (s *suite) damaged(t *testing.T) {
 	want := hashes(t, s.open(t), s.ps)
-	for seed := range uint64(40) {
+	for seed := range Damages {
 		r := rand.New(rand.NewPCG(seed, 1))
 		s.survives(t, want, func(i int, p media.Packet) (media.Packet, bool) {
 			if i == 0 || i >= 5 {
