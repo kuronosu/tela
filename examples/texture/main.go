@@ -10,13 +10,14 @@
 //   - What uses Tela's textures: frames.go (the hook that fills the window's
 //     tela.Texture) and stream.go (the loop that draws the frames at the
 //     window's pace, asleep while paused or out of sight).
+//   - The mouse and the keys that move the camera: input.go.
 //   - Who draws a frame and submits it: painter.go chooses; gpu_linux.go
 //     submits dmabufs drawn by package vulkan, the application's own Vulkan
 //     renderer, on the GPU that Texture.Device names; software.go submits
 //     pixels. status.go is what the window says of it.
-//   - The scenes, which know nothing of Tela: scene.go moves them; shaders/
-//     draws them with a GPU, and shade.go, planet.go, mountains.go and
-//     satin.go draw the same with the CPU.
+//   - The scenes, which know nothing of Tela: scene.go moves them, as
+//     camera.go sees them; shaders/ draws them with a GPU, and shade.go,
+//     planet.go, mountains.go and satin.go draw the same with the CPU.
 //
 // Built with -tags telagpu the frames never leave the GPU:
 //

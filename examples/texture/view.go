@@ -25,7 +25,7 @@ type Demo struct {
 	// Paused starts it paused.
 	Paused bool
 	// Still draws the scene At in software, inside the frame that shows it,
-	// and starts no loop: for snapshots.
+	// and starts no loop until Play or the camera turns: for snapshots.
 	Still bool
 }
 
@@ -61,21 +61,22 @@ func startPercent() int {
 
 func (d Demo) Build() tela.Node {
 	tex := tela.UseTexture()
-	// With reduced motion the scene starts as a still, until Play.
-	calm, setCalm := tela.UseState(tela.UseReducedMotion() && !d.Still)
-	still := d.Still || calm
+	// With reduced motion too the scene starts as a still.
+	still, setStill := tela.UseState(tela.UseReducedMotion() || d.Still)
 	paused, setPaused := tela.UseState(d.Paused || still)
 	speed, setSpeed := tela.UseState(1.0)
 	mode, setMode := tela.UseState(Auto)
 	scene, setScene := tela.UseState(d.Scene)
 	percent, setPercent := tela.UseState(cmp.Or(d.Percent, startPercent()))
 	size, setSize := tela.UseState(cmp.Or(d.Size, Medium))
-	status := useFrames(tex, d, choice{
-		pic: picture{scene, percent}, mode: mode, paused: paused, speed: speed, still: still,
-	})
+	pic := picture{scene, percent}
+	ctl := tela.UseOnce(func() *controls { return newControls(d.At, pic) })
+	in, camera, grip := useCamera(ctl, scene.hasCamera(), func() { setStill.Set(false) })
+	status := useFrames(tex, in, ctl, d, choice{pic: pic, mode: mode, paused: paused, speed: speed, still: still})
+	hint := tela.UseElementRef()
 
 	play := func() {
-		setCalm.Set(false)
+		setStill.Set(false)
 		setPaused.Update(func(p bool) bool { return !p })
 	}
 	// A window under 640 px, which a tiling window manager can give, has the
@@ -86,9 +87,15 @@ func (d Demo) Build() tela.Node {
 		Div(Class("flex min-w-0 flex-1 items-center justify-center max-[640px]:flex-none"),
 			Div(Class("w-full", cardWidths[size]),
 				Div(Class("relative overflow-hidden rounded-3xl border border-border bg-black shadow-2xl"),
-					Texture(tex, Class("block aspect-video w-full"), AriaLabel(scenes[scene].about)),
+					Texture(tex, Class("peer block aspect-video w-full outline-none"), AriaLabel(scenes[scene].about),
+						camera, If(scene.hasCamera(), AriaDescribedBy(hint))),
+					// The focus ring, which the scene would cover.
+					Div(Class("pointer-events-none absolute inset-0 rounded-3xl peer-focus-visible:ring-[3px] peer-focus-visible:ring-inset peer-focus-visible:ring-ring")),
 					Div(Class("absolute left-4 top-4 rounded-full bg-black/60 px-3 py-1 text-xs font-medium text-white/85 tabular-nums"),
-						TextFn(func() string { return status.Get().badge() }))))),
+						TextFn(func() string { return status.Get().badge() })),
+					If(scene.hasCamera(), Div(Class("pointer-events-none absolute inset-x-4 bottom-4 flex justify-center"),
+						Div(Ref(hint), AriaLive("polite"), Class("rounded-2xl bg-black/60 px-3 py-1 text-center text-xs font-medium text-white/85"),
+							Text(grip.hint()))))))),
 		// The controls, and under them what the frames are like.
 		Div(Class("flex w-88 shrink-0 flex-col overflow-hidden rounded-3xl border border-border bg-card text-sm text-card-foreground max-[640px]:w-full"),
 			Div(Class("flex shrink-0 flex-col gap-4 p-5"),

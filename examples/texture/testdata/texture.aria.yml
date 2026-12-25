@@ -1,5 +1,5 @@
 - img "A ringed planet the color of sand, turning among stars"
-- text: Still
+- text: Still Click to look around, or use W A S D and the arrows
 - button "Play"
 - group "Speed":
   - slider "Speed"

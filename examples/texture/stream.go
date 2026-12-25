@@ -30,10 +30,10 @@ func frameSize(size tela.TextureSize, percent, limit int) (w, h int) {
 }
 
 // stream draws the scene until ctx is done or the texture is closed: a frame
-// for each frame of the window, and none while paused, unless the scene or
-// the size changes. NextFrame blocks while the texture is out of sight, so
-// there is no timer, and nothing runs at rest.
-func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, report func(Status)) {
+// for each frame of the window, and none while paused, unless the scene, the
+// size or the camera changes. NextFrame blocks while the texture is out of
+// sight, so there is no timer, and nothing runs at rest.
+func stream(ctx context.Context, tex *tela.Texture, in *tela.GameInput, ctl *controls, mode Mode, report func(Status)) {
 	ft, err := tex.NextFrame(ctx) // the window is open: its device is known
 	if err != nil {
 		return
@@ -48,13 +48,16 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 		p, note = next, why
 	}
 	m := newMeter(tex)
+	var last time.Time // of the frame before, zero after a rest
 	for {
 		moving := ctl.advance(ft.Time)
+		turning := ctl.steer(in.Read(), sinceFrame(last, ft.Time))
+		last = ft.Time
 		size, pic := tex.Size(), ctl.picture()
 		var w, h int
 		if size.Width > 0 {
 			w, h = frameSize(size, pic.percent, p.limit())
-			u := sceneAt(pic.scene, ctl.now(), camera{}, w, h)
+			u := sceneAt(pic.scene, ctl.now(), ctl.camera(), w, h)
 			start := time.Now()
 			err := p.paint(ctx, &u)
 			switch {
@@ -76,7 +79,8 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 				time.Sleep(took)
 			}
 		}
-		if m.due(ft.Time) || !moving {
+		rest := !moving && !turning
+		if m.due(ft.Time) || rest {
 			// Tela may have opened its GPU, or lost it and drawn with the CPU
 			// since.
 			if now := tex.Device(); now.Name != dev.Name || now.GPU != dev.GPU || now.UUID != dev.UUID {
@@ -87,12 +91,13 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 			}
 			report(m.status(dev, p, note, size, w, h, ft, moving))
 		}
-		if !moving {
-			for !ctl.playing() && tex.Size() == size && ctl.picture() == pic {
+		if rest {
+			for !ctl.playing() && tex.Size() == size && ctl.picture() == pic && !ctl.steer(in.Read(), 0) {
 				if !ctl.wait(ctx, p) {
 					return
 				}
 			}
+			last = time.Time{}
 		}
 		if ft, err = tex.NextFrame(ctx); err != nil {
 			return
@@ -100,8 +105,16 @@ func stream(ctx context.Context, tex *tela.Texture, ctl *controls, mode Mode, re
 	}
 }
 
-// controls is what the window tells the loop, and the scene's clock. Safe
-// from any goroutine.
+// sinceFrame returns the time that keys move the camera for in the frame at t.
+func sinceFrame(last, t time.Time) time.Duration {
+	if last.IsZero() {
+		return time.Second / 60
+	}
+	return min(max(t.Sub(last), time.Millisecond), 100*time.Millisecond)
+}
+
+// controls is what the window tells the loop, the scene's clock and the
+// cameras. Safe from any goroutine.
 type controls struct {
 	mu     sync.Mutex
 	paused bool
@@ -110,6 +123,10 @@ type controls struct {
 	at     time.Duration // the scene's clock
 	last   time.Time     // the time of the frame it was advanced to
 	wake   chan struct{} // what a paused loop waits for: something changed
+
+	cams   [len(scenes)]camera
+	locked bool                  // the view has the mouse (lock)
+	held   [len(cameraKeys)]bool // the keys that move the camera (steer)
 }
 
 // picture is what to draw: a scene, in percent of the size it is shown at.
@@ -184,6 +201,12 @@ func (c *controls) playing() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return !c.paused
+}
+
+func (c *controls) camera() camera {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.cams[c.pic.scene]
 }
 
 func (c *controls) now() time.Duration {
