@@ -147,9 +147,10 @@ func releaseHandles(pix []byte, stride int, rects []image.Rectangle) {
 const minHandleSpan = 2 * resizeCorner
 
 // ResizeFloor returns the smallest size, in logical pixels, that the
-// interactive resizes a backend bounds itself (Win32's minimum tracking
-// size of a frameless or transparent window, the Cocoa backend's own
-// resize loop) leave a window of the given size whose hit regions are
+// interactive resizes of a backend (Win32's minimum tracking size of a
+// frameless or transparent window, the Cocoa backend's own resize loop, the
+// minimum that Wayland and X11 declare during a resize from its edges or
+// handles) leave a window of the given size whose hit regions are
 // regions, on the axes the app's MinSize does not limit: the size at which
 // the extent of the resize handles along each axis is minHandleSpan, the
 // window's margin around them staying as it is (a transparent window's
@@ -194,4 +195,17 @@ func ResizeFloor(size Size, regions []HitRegion) Size {
 		out[i] = max(min(full[i]-ext+minHandleSpan, full[i]), 0)
 	}
 	return Size{W: out[0], H: out[1]}
+}
+
+// ResizeMinSize returns the smallest size of an interactive resize: minSize
+// on the axes it sets, else the [ResizeFloor].
+func ResizeMinSize(minSize, size Size, regions []HitRegion) Size {
+	f := ResizeFloor(size, regions)
+	if minSize.W > 0 {
+		f.W = minSize.W
+	}
+	if minSize.H > 0 {
+		f.H = minSize.H
+	}
+	return f
 }

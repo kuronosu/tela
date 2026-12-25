@@ -276,6 +276,7 @@ func (w *Window) destroyRole() {
 	w.releaseCtl()
 	w.toplevel.Destroy()
 	w.toplevel = nil
+	w.sizes.floor = image.Point{} // a resize ends with its toplevel
 	w.xdgSurface.Destroy()
 	w.xdgSurface = nil
 }
@@ -314,7 +315,7 @@ func (w *Window) onConfigure(e protocols.XdgSurfaceConfigureEvent) {
 	// work without frames (ADR-185, ADR-233). Resumed, a frame requested
 	// meanwhile is due at once, without waiting for a callback asked for
 	// before.
-	was := w.suspended()
+	was, resized := w.suspended(), w.states.resizing && !st.resizing
 	w.states = st
 	if w.suspended() != was {
 		w.voidCallback()
@@ -357,6 +358,9 @@ func (w *Window) onConfigure(e protocols.XdgSurfaceConfigureEvent) {
 	}
 	if first {
 		w.b.loop.UpdateState(w, w.osState())
+	}
+	if resized {
+		w.endResize()
 	}
 	w.activated = st.activated
 	w.updateFocus()
@@ -701,6 +705,7 @@ func (w *Window) SetSize(size platform.Size) {
 	if w.Closed() {
 		return
 	}
+	w.endResize() // the app's size, not the user's
 	p := w.sizes.limit(logicalPoint(size))
 	if p.X == 0 || p.Y == 0 {
 		return

@@ -64,10 +64,14 @@ type sizeChoice struct {
 	min       image.Point // MinSize (or SetMinSize), rounded up
 	max       image.Point // MaxSize (or SetMaxSize), rounded down; 0 = no limit
 	fixed     bool        // FixedSize: the window picks its size, not the user
+	// floor is the smallest size of the interactive resize started from
+	// the window's edges or handles (startResize), zero when there is none.
+	floor image.Point
 }
 
-// limit applies the size limits to p: clamped to max, then raised to min,
-// per axis (the minimum wins, like platform.ClampSize).
+// limit applies the size limits to p: clamped to max, then raised to min
+// and to the floor of a resize, per axis (the minimum wins, like
+// platform.ClampSize).
 func (c *sizeChoice) limit(p image.Point) image.Point {
 	if c.max.X > 0 && p.X > c.max.X {
 		p.X = c.max.X
@@ -75,7 +79,7 @@ func (c *sizeChoice) limit(p image.Point) image.Point {
 	if c.max.Y > 0 && p.Y > c.max.Y {
 		p.Y = c.max.Y
 	}
-	return raise(p, c.min)
+	return raise(raise(p, c.min), c.floor)
 }
 
 // hints returns the xdg_toplevel min and max sizes to send: the limits,
@@ -83,7 +87,7 @@ func (c *sizeChoice) limit(p image.Point) image.Point {
 // minimum is raised to it, since xdg_toplevel rejects a minimum above the
 // maximum (invalid_size) and the minimum wins anyway.
 func (c *sizeChoice) hints() (min, max image.Point) {
-	min, max = c.min, c.max
+	min, max = raise(c.min, c.floor), c.max
 	if c.fixed {
 		min, max = c.stateless, c.stateless
 	}

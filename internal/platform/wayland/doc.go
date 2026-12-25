@@ -268,6 +268,8 @@
 //     minimum is sent as the minimum (xdg_toplevel rejects the opposite).
 //     A floating window outside new limits picks the clamped size, like
 //     SetSize; imposed (maximized, fullscreen, tiled) sizes are kept.
+//     During a resize that started on the window's own edges or handles,
+//     the minimum is platform.ResizeMinSize.
 //   - SetVisible(false) commits a null buffer, which unmaps the toplevel,
 //     then destroys the role objects (decoration, dialog, toplevel
 //     session, xdg_toplevel, xdg_surface), as GTK 4 and Qt do; the

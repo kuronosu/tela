@@ -141,6 +141,7 @@ func (s *seat) listen() {
 			return // not ours (or already destroyed)
 		}
 		s.ptr.enter(w, e.SurfaceX, e.SurfaceY, b.Now())
+		w.endResize() // the compositor had the pointer for all of it
 		// The cursor image is undefined on enter: set it now (the resize
 		// cursor if the pointer entered on a resize edge).
 		s.ptr.edge = w.resizeEdgeAt(s.ptr.pos)

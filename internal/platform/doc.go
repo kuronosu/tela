@@ -506,11 +506,13 @@
 //     resize cursors of AppKit's frame, the diagonal ones from
 //     frameResizeCursorFromPosition:inDirections: on macOS 15 and the
 //     private window frame cursors before); headless records them
-//     (ResizeStarts). Where the backend bounds the resize itself (Win32's
-//     minimum tracking size of a frameless or transparent window, which
-//     has no caption to keep, and the Cocoa loop), the axes MinSize leaves
-//     free stop at [ResizeFloor]: the handles keep two corners, the margin
-//     around them as it is (contract v12, ADR-261). The layers above put
+//     (ResizeStarts). The axes MinSize leaves free stop at [ResizeFloor]: the
+//     handles keep two corners, the margin around them as it is (contract
+//     v12, ADR-261). Win32 does it in the minimum tracking size of a
+//     frameless or transparent window, which has no caption to keep, and
+//     Cocoa in its loop; Wayland and X11 declare the floor as the window's
+//     minimum size from the press to the end of the resize, which the
+//     compositor or the window manager runs. The layers above put
 //     HitClient regions over content painted above the handles and
 //     captions (core: the portal layers, popovers and dialogs), so it
 //     takes the press.

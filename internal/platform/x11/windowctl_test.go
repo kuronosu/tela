@@ -547,7 +547,7 @@ func TestCaptionAndEdges(t *testing.T) {
 
 	// Resize edges: the cursor follows the band, a press starts a resize.
 	g.expect("into the band", "pointer move 2,150 btn=0 held=0 mods=0", "cursor win=9 w-resize", motion(2, 150, 0))
-	g.expect("edge press", "", "ungrab dev=0; msg _NET_WM_MOVERESIZE win=9 [102 250 7 1 1]", press(1, 2, 150, 0), release(1, 2, 150, b1))
+	g.expect("edge press", "", "prop WM_NORMAL_HINTS win=9 = min=32x32 gravity=10; ungrab dev=0; msg _NET_WM_MOVERESIZE win=9 [102 250 7 1 1]; prop WM_NORMAL_HINTS win=9 = gravity=10", press(1, 2, 150, 0), release(1, 2, 150, b1))
 	g.expect("out of the band", "pointer move 200,150 btn=0 held=0 mods=0", "cursor win=9 default", motion(200, 150, 0))
 	g.expect("corner", "pointer move 395,295 btn=0 held=0 mods=0", "cursor win=9 se-resize", motion(395, 295, 0))
 	w.SetCursor(platform.CursorText)
@@ -590,7 +590,16 @@ func TestResizeHandles(t *testing.T) {
 			continue
 		}
 		g.expect("onto the left handle", "pointer move 42,100 btn=0 held=0 mods=0", "cursor win=9 w-resize", xproto.MotionNotifyEvent{Event: 9, EventX: 42, EventY: 100})
-		g.expect("press", "", "ungrab dev=0; msg _NET_WM_MOVERESIZE win=9 [142 200 7 1 1]", press, release)
+		// The window manager gets the floor of the handles as the minimum
+		// (the margin and two corners) for as long as the resize lasts.
+		g.expect("press", "", "prop WM_NORMAL_HINTS win=9 = min=112x72 gravity=10; ungrab dev=0; msg _NET_WM_MOVERESIZE win=9 [142 200 7 1 1]", press)
+		g.expect("the end of the window manager's grab", "pointer enter 42,100 btn=0 held=0 mods=0", "prop WM_NORMAL_HINTS win=9 = gravity=10",
+			xproto.EnterNotifyEvent{Event: 9, EventX: 42, EventY: 100, Mode: xproto.NotifyModeUngrab, Detail: xproto.NotifyDetailNonlinear})
+		g.expect("press and release without a grab", "", "prop WM_NORMAL_HINTS win=9 = min=112x72 gravity=10; ungrab dev=0; msg _NET_WM_MOVERESIZE win=9 [142 200 7 1 1]; prop WM_NORMAL_HINTS win=9 = gravity=10", press, release)
+		// MinSize wins on its axis.
+		w.SetMinSize(platform.Size{W: 60})
+		g.sent("SetMinSize", "prop WM_NORMAL_HINTS win=9 = min=60x1 gravity=10")
+		g.expect("press with a MinSize", "", "prop WM_NORMAL_HINTS win=9 = min=60x72 gravity=10; ungrab dev=0; msg _NET_WM_MOVERESIZE win=9 [142 200 7 1 1]; prop WM_NORMAL_HINTS win=9 = min=60x1 gravity=10", press, release)
 		g.expect("the corner handle", "pointer move 350,257 btn=0 held=0 mods=0", "cursor win=9 se-resize", xproto.MotionNotifyEvent{Event: 9, EventX: 350, EventY: 257})
 	}
 }

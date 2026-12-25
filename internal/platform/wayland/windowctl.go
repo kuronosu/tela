@@ -640,6 +640,32 @@ func xdgEdge(e platform.Edge) protocols.XdgToplevelResizeEdge {
 	return x
 }
 
+// startResize asks the compositor for the interactive resize of a press on
+// e. The compositor runs it and knows only the size limits, so for as long
+// as it lasts the minimum is platform.ResizeMinSize: without it a card in a
+// wide transparent margin shrinks past its own handles.
+func (w *Window) startResize(s *seat, serial uint32, e platform.Edge) {
+	size := platform.Size{W: float32(w.surfaceSize.X), H: float32(w.surfaceSize.Y)}
+	w.setResizeFloor(ceilPoint(platform.ResizeMinSize(sizeOf(w.sizes.min), size, w.ctl.regions)))
+	w.toplevel.Resize(s.wl, serial, xdgEdge(e))
+}
+
+// endResize gives the app's limits back once the resize ended: the
+// compositor says that the window is no longer resizing, or gives the
+// pointer back.
+func (w *Window) endResize() { w.setResizeFloor(image.Point{}) }
+
+func (w *Window) setResizeFloor(floor image.Point) {
+	if floor == w.sizes.floor {
+		return
+	}
+	w.sizes.floor = floor
+	if w.toplevel != nil && !w.ctl.unmapped {
+		w.applySizeHints()
+		w.surface.Commit() // the hints are double-buffered
+	}
+}
+
 // cursorFor is the cursor the seat shows over w: the resize cursor on a
 // resize edge, else the window's.
 func (s *seat) cursorFor(w *Window) platform.Cursor {
@@ -687,7 +713,7 @@ func (s *seat) pointerMoved() {
 //     release of the last button held is its own (motion too, see
 //     pointerState.motion); a pointer leave ends the sequence silently.
 //   - A press that starts a sequence (no app button held) on a resize
-//     edge starts xdg_toplevel.resize for the primary button.
+//     edge starts xdg_toplevel.resize for the primary button (startResize).
 //   - A press in a HitCaption region: primary, a double click toggles
 //     maximize, otherwise an interactive move starts once the pointer
 //     moves past the drag threshold (pointerMoved), and a release before
@@ -721,6 +747,7 @@ func (s *seat) osButton(btn platform.PointerButton, pressed bool, serial uint32,
 				w.b.enqueue(w, platform.CaptionClickEvent{Pos: p.pos, Time: t})
 			}
 			p.captionPending, p.captionClick = false, false
+			w.endResize() // the compositor did not take the press
 		}
 		return true
 	}
@@ -732,7 +759,7 @@ func (s *seat) osButton(btn platform.PointerButton, pressed bool, serial uint32,
 	if e := w.resizeEdgeAt(p.pos); e != 0 {
 		p.osHeld = btn.Mask()
 		if btn == platform.ButtonPrimary {
-			w.toplevel.Resize(s.wl, serial, xdgEdge(e))
+			w.startResize(s, serial, e)
 		}
 		return true
 	}

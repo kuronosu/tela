@@ -128,6 +128,9 @@
 //     not delivered. HitResize… regions (the app's resize handles,
 //     ADR-257) act as the band does, after it, on any window that can be
 //     resized: the resize cursor, _NET_WM_MOVERESIZE with their edge.
+//     During a resize the minimum of WM_NORMAL_HINTS is
+//     platform.ResizeMinSize; the first pointer event without the primary
+//     button brings MinSize back.
 //   - Parents are WM_TRANSIENT_FOR; modal children also have
 //     _NET_WM_WINDOW_TYPE_DIALOG and _NET_WM_STATE_MODAL. Close closes the
 //     children first. RestoreToken is "": X11 restores by position.

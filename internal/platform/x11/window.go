@@ -109,6 +109,7 @@ type Window struct {
 	regions     []platform.HitRegion
 	edge        platform.Edge    // resize band under the pointer, or 0
 	osHeld      platform.Buttons // buttons of a press sequence the OS owns
+	resizeMin   platform.Size    // minimum size during a resize from our edges (startResize), or zero
 	// The last primary caption press, for double clicks.
 	captions platform.CaptionClicks
 	// A primary caption press waiting for the drag threshold before the
@@ -299,6 +300,7 @@ func (w *Window) SetSize(size platform.Size) {
 	if w.Closed() {
 		return
 	}
+	w.endResize() // the app's size, not the user's
 	w.opts.Size = w.opts.ClampSize(size)
 	p := clampPhysical(platform.PhysicalSize(w.opts.Size, w.b.scale))
 	if w.opts.FixedSize {
@@ -309,13 +311,18 @@ func (w *Window) SetSize(size platform.Size) {
 	w.b.srv.configure(w.id, xproto.ConfigWindowWidth|xproto.ConfigWindowHeight, []uint32{uint32(p.X), uint32(p.Y)})
 }
 
-// updateNormalHints writes WM_NORMAL_HINTS from the options (size limits)
-// and the wanted position at the current scale.
+// updateNormalHints writes WM_NORMAL_HINTS from the options (size limits;
+// the minimum of the resize in progress, if any) and the wanted position at
+// the current scale.
 func (w *Window) updateNormalHints() {
 	s := w.b.scale
+	minSize := w.opts.MinSize
+	if w.resizeMin != (platform.Size{}) {
+		minSize = w.resizeMin
+	}
 	h := normalHints{
 		size:   clampPhysical(platform.PhysicalSize(w.opts.Size, s)),
-		min:    platform.PhysicalSize(w.opts.MinSize, s),
+		min:    platform.PhysicalSize(minSize, s),
 		max:    platform.PhysicalSize(w.opts.MaxSize, s),
 		fixed:  w.opts.FixedSize,
 		pos:    w.req.pos,
