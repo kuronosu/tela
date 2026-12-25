@@ -57,8 +57,6 @@ What the bridges of ADR-246 and ADR-376 leave out.
 
 - [ ] AT-SPI:
   - Wayland's screen extents are window coordinates; announcements need Orca 45
-- [ ] UI Automation:
-  - No AutomationId: `h.ID` could be it, with a new field in the contract
 - [ ] NSAccessibility:
   - The client test of CI runs in the app's process, which is answered off the main thread; a client out of the process should check the main thread, the way VoiceOver comes
   - `TelaAccessElement` answers the old attribute API itself, because AppKit ignored the protocol methods on macOS 26 (declaring the protocol was not tried)

@@ -199,7 +199,7 @@ tela/
 │   └── stdfonts/         # the deterministic font set of tests, telatest and cmd/tela (ADR-244)
 ├── cmd/tela/
 ├── fonts/                # opt-in embedded fonts: inter, jetbrainsmono, notoemoji, notoarabic, a serif, standard (ADR-244)
-├── hyphen/               # opt-in hyphenation dictionaries: en, es, fr (ADR-270)
+├── hyphen/               # opt-in hyphenation dictionaries: de, en, es, fr (ADR-270)
 ├── icons/lucide/         # separate module (own go.mod): Lucide as tela.Icon variables (ADR-102)
 ├── looks/                # separate module (own go.mod): platform looks for kit: Windows 11, GNOME, KDE, macOS (ADR-197)
 ├── examples/             # full screens: dashboard, login, settings, chat…
