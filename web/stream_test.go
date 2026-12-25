@@ -121,6 +121,38 @@ func TestStreamIsLost(t *testing.T) {
 	}
 }
 
+var (
+	guarded    = Stream[None, int]("streamtest.guarded")
+	guardTakes time.Duration
+)
+
+func init() {
+	Use("streamtest.guarded", func(ctx context.Context, _ string, next func(context.Context) error) error {
+		time.Sleep(guardTakes)
+		if err := SetCookie(ctx, &http.Cookie{Name: "a", Value: "b"}); err != nil {
+			return err
+		}
+		return Unauthorized
+	})
+	guarded.Handle(func(context.Context, None, func(int) error) error { return nil })
+}
+
+// A middleware that takes long decides before the answer begins, unless the
+// client gave up.
+func TestStreamSlowMiddleware(t *testing.T) {
+	for takes, want := range map[time.Duration]error{35 * time.Second: Unauthorized, time.Minute: Unavailable} {
+		inBubble(t, Handler(), func(t *testing.T, _ *memNet) {
+			guardTakes = takes
+			for _, err := range guarded(t.Context(), None{}) {
+				if !errors.Is(err, want) {
+					t.Errorf("a middleware of %v: %v, want %v", takes, err, want)
+				}
+			}
+			time.Sleep(takes)
+		})
+	}
+}
+
 // deafWriter takes the line that opens the stream and the first message, and then
 // its connection is closed.
 type deafWriter struct {
