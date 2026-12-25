@@ -220,6 +220,12 @@ type winView struct {
 	parent *winView
 	modal  bool
 
+	// edit is the menu that the window shows for a touch selection, while
+	// editing (touchsel.go).
+	edit    platform.EditMenu
+	editing bool
+	chose   bool
+
 	// The pipeline (host.go).
 	fb       *image.RGBA
 	renderer raster.Renderer

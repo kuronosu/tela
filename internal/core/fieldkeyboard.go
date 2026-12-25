@@ -22,7 +22,11 @@ func (h *Host) SelectText(w platform.Window, anchor, cursor int) {
 	if f == nil || f.ed.Composing() {
 		return
 	}
+	was := f.ed.Selection()
 	r := f.ed.Select(anchor, cursor)
+	if now := f.ed.Selection(); now.Anchor.Offset != was.Anchor.Offset || now.Focus.Offset != was.Focus.Offset {
+		t.touchOff() // the keyboard has it now
+	}
 	t.caretReset(f)
 	t.fieldChanged(f, r)
 	t.fieldSelect(f, true)

@@ -498,6 +498,7 @@ func (h *Host) handle(w platform.Window, e platform.Event) {
 		}
 		h.updateCursor(v)
 		h.syncTextInput(v)
+		v.syncEditMenu()
 		h.syncRegions(v)
 		h.armTimer()
 	case platform.PointerEvent:

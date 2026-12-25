@@ -94,12 +94,20 @@ func portalStyle(cs *style.ComputedStyle) {
 // portalBoxes appends the boxes of the portal layers to the root's
 // children, in mount order.
 func (t *Tree) portalBoxes(kids []*Box) []*Box {
+	var last *Box // the touch selection's is above the others (touchsel.go)
 	for _, p := range t.portals {
 		if !p.mounted || p.box.cs == nil {
 			continue
 		}
 		t.ensureBuilt(p)
+		if p.node.d.touchUI {
+			last = p.box
+			continue
+		}
 		kids = append(kids, p.box)
+	}
+	if last != nil {
+		kids = append(kids, last)
 	}
 	return kids
 }

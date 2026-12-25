@@ -168,6 +168,9 @@ type Options struct {
 	// (platform.Metrics); Window.SetInsets changes a window's.
 	Safe     platform.Insets
 	Keyboard float32
+	// EditMenu makes the system have an edit menu (platform.EditMenuer),
+	// which Window.EditMenu returns.
+	EditMenu bool
 	// Settings are the initial system settings.
 	Settings platform.SystemSettings
 	// FrameInterval is the simulated refresh interval. Zero means

@@ -34,6 +34,7 @@ type windowCtl struct {
 	titleBar     platform.TitleBarColors
 	backdrop     platform.Backdrop
 	styleChanges int // SetTitleBarColors and SetBackdrop calls
+	editMenu     *platform.EditMenu
 
 	regionChanges int
 	activations   int
@@ -306,6 +307,23 @@ func (w *Window) SetIcon(images []image.Image) {
 	if !w.WindowState.Closed() {
 		w.ctl.icon = icon
 	}
+}
+
+// HasEditMenu implements platform.EditMenuer (Options.EditMenu).
+func (w *Window) HasEditMenu() bool { return w.b.opts.EditMenu }
+
+// SetEditMenu records the menu (EditMenu).
+func (w *Window) SetEditMenu(m *platform.EditMenu) {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	w.ctl.editMenu = m
+}
+
+// EditMenu returns the edit menu that shows, or nil.
+func (w *Window) EditMenu() *platform.EditMenu {
+	w.b.mu.Lock()
+	defer w.b.mu.Unlock()
+	return w.ctl.editMenu
 }
 
 // SetTitleBarColors records the colors (TitleBar). The headless window

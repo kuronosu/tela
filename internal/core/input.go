@@ -189,6 +189,12 @@ type pointerState struct {
 	// does not run at its release.
 	side      MouseButton
 	sideTaken bool
+	// tap is the target of a touch press whose default action waits for its
+	// release, nil once something else took it or a handler prevented it;
+	// pressed is when it began (touchsel.go).
+	tap     *Element
+	tapAt   gfx.Point
+	pressed time.Duration
 	// middle is the link that a middle press may open (newtab.go).
 	middle *Element
 	// hit is what the last hit test at the pointer found (hitPointer).
@@ -290,6 +296,16 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 		// A moved pointer ends a wheel transaction (scroll.go).
 		t.breakLatch()
 	}
+	switch d := t.touch.drag; {
+	case d != nil && d.ps == ps:
+		t.touchDragged(ps, e.Action)
+		return
+	case e.Action != platform.PointerDown:
+	case e.Kind != platform.PointerTouch:
+		t.touchOff() // the selection is of this pointer now
+	case prev == 0 && t.touchGrab(ps):
+		return
+	}
 	switch e.Action {
 	case platform.PointerEnter, platform.PointerMove:
 		t.pointerMove(ps, e)
@@ -339,6 +355,11 @@ func (t *Tree) pointerMove(ps *pointerState, e platform.PointerEvent) {
 			fire(t, evMouseMove, target, t.mouseEvent(ps, platform.ButtonNone, 0), true)
 		}
 	}
+	if ps.tap != nil {
+		if d := ps.pos.Sub(ps.tapAt); max(d.X, -d.X, d.Y, -d.Y) > gesture.TouchSlop {
+			ps.tap = nil
+		}
+	}
 	if ps.pressing {
 		t.in.arena.Move(t.gestureEvent(ps, e.Time))
 	}
@@ -379,6 +400,8 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 	t.fireBoundary(ps)
 	// A press stops kinetic scrolling.
 	t.stopFlings()
+	own := inTouchUI(target) // the menu of a selection: a press of nothing else
+	ps.tap = nil
 	if prev == 0 {
 		if ps.key.kind != platform.PointerMouse {
 			ps.capture = target
@@ -387,7 +410,7 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 		pe := t.pointerEvent(ps, e.Button)
 		st := &eventState{}
 		ps.noClick = false
-		if outsideButton(ps, e.Button) {
+		if outsideButton(ps, e.Button) && !own {
 			// The top overlay's press outside, as in the capture phase
 			// of the document (overlay.go): a right or middle click too.
 			t.outsideDown(ps, target, pe, st)
@@ -418,7 +441,11 @@ func (t *Tree) pointerDown(ps *pointerState, e platform.PointerEvent, prev platf
 		// The default action of a primary mousedown moves the focus
 		// (focus.go); cancelling pointerdown or mousedown prevents it. A
 		// press on a scrollbar does not move it.
-		if prev == 0 && e.Button == platform.ButtonPrimary && !prevented && bar.s == nil {
+		switch {
+		case prev != 0 || e.Button != platform.ButtonPrimary || prevented || bar.s != nil || own:
+		case ps.key.kind == platform.PointerTouch:
+			ps.tap, ps.tapAt, ps.pressed = target, ps.pos, e.Time // at the release (touchTap)
+		default:
 			focused := t.foc.el == target
 			t.mouseFocus(target)
 			// A press in a text field puts its caret (fieldkeys.go), so
@@ -495,6 +522,11 @@ func (t *Tree) pointerUp(ps *pointerState, e platform.PointerEvent) {
 		ps.pressing = false
 		t.fieldPointerUp(ps, false)
 		t.selPointerUp(ps, false)
+		t.touchReleased(ps)
+		if el := ps.tap; el != nil {
+			ps.tap = nil
+			t.touchTap(ps, el)
+		}
 		// Routes the release: the click (tap), the end of a drag.
 		t.in.arena.Up(t.gestureEvent(ps, e.Time))
 		ctxClick, ps.ctxClick = ps.ctxClick, false
@@ -526,6 +558,7 @@ func (t *Tree) pointerCancel(ps *pointerState, e platform.PointerEvent) {
 		ps.pressing = false
 		t.fieldPointerUp(ps, true)
 		t.selPointerUp(ps, true)
+		t.touchReleased(ps)
 		t.in.arena.Cancel(t.gestureEvent(ps, e.Time))
 		t.in.clicks.Reset()
 		t.clearActive(ps)
@@ -538,7 +571,10 @@ func (t *Tree) pointerCancel(ps *pointerState, e platform.PointerEvent) {
 // endPress ends the capture once every button is up: a touch contact is
 // gone (it leaves everything), a pen goes back to hovering.
 func (t *Tree) endPress(ps *pointerState) {
-	ps.noMouse, ps.panned = false, false
+	if ps.panned && t.touch.mode != touchNone {
+		t.requestRepaint() // the handles come back
+	}
+	ps.noMouse, ps.panned, ps.tap = false, false, nil
 	captured := ps.capture != nil
 	ps.capture = nil
 	switch {
@@ -593,6 +629,10 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 	}
 	if r := t.selDragRecognizer(ps); r != nil {
 		// So does a press on the selection of static text (textsel.go).
+		rs = append(rs, r)
+	}
+	if r := t.touchRecognizer(ps, target); r != nil {
+		// A long press of a finger selects a word (touchsel.go).
 		rs = append(rs, r)
 	}
 	tap := false
@@ -670,7 +710,7 @@ func (t *Tree) click(ps *pointerState) {
 
 func (t *Tree) longPress(ps *pointerState, el *Element, ge gesture.Event) {
 	t.in.clicks.Reset()
-	ps.ctxClick = false
+	ps.ctxClick, ps.tap = false, nil
 	if !el.mounted {
 		return
 	}
@@ -684,7 +724,7 @@ func (t *Tree) longPress(ps *pointerState, el *Element, ge gesture.Event) {
 func (t *Tree) drag(ps *pointerState, el *Element, k eventKind, u gesture.DragUpdate) {
 	if k == evDragStart {
 		t.in.clicks.Reset()
-		ps.ctxClick = false
+		ps.ctxClick, ps.tap = false, nil
 		t.selDragWon(ps) // the drag takes the press (textsel.go)
 	}
 	if ps.osDrag || !el.mounted {
@@ -747,6 +787,7 @@ func (t *Tree) nextWaitDeadline(past time.Duration) (at time.Duration, ok bool) 
 	next(t.intervalDeadline())
 	next(t.dragAutoscrollDeadline())
 	next(t.PictureDeadline())
+	next(t.touchDeadline())
 	return at, ok
 }
 
@@ -762,6 +803,7 @@ func (t *Tree) TickGestures(now time.Duration) {
 	t.tickIntervals(now)
 	t.tickDragAutoscroll()
 	t.tickPictures(now)
+	t.tickTouch(now)
 }
 
 // resetInput forgets every pointer: presses end without events (the
@@ -773,6 +815,7 @@ func (t *Tree) resetInput() {
 	t.in.fdrag = nil
 	t.in.fsel = nil
 	t.tsel.drag, t.tsel.inSel = nil, nil
+	t.touch = touchSel{ui: t.touch.ui}
 	t.scr.wheel = wheelLatch{}
 	t.dnd = dndState{}
 }

@@ -236,6 +236,16 @@ func (e *Editor) Select(anchor, focus int) Result {
 	return e.applySelection(e.toDisplaySel(vs))
 }
 
+// Reselect sets the selection to s, which is over the layout of Display: an
+// end keeps its affinity, and the unit that a drag extends s by. It does
+// nothing during a composition.
+func (e *Editor) Reselect(s text.Selection) Result {
+	if e.composing {
+		return Result{}
+	}
+	return e.applySelection(s)
+}
+
 // SetTextMode tells SetText what to do with the undo history.
 type SetTextMode uint8
 
