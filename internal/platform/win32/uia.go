@@ -740,7 +740,7 @@ func uiaProperty(s *uiaSnapshot, n *platform.AccessNode, id int32) uiaVal {
 	case uiaIsPasswordPropertyID:
 		return uiaB(n.Has(platform.AccessProtected))
 	case uiaIsOffscreenPropertyID:
-		return uiaB(s.offscreen(n))
+		return uiaB(n.Kind != platform.AccessRoot && uiaOffscreen(s.tree.Place(n.ID)))
 	case uiaIsControlElementPropertyID, uiaIsContentElementPropertyID:
 		return uiaB(true)
 	case uiaFrameworkIDPropertyID:
@@ -1416,21 +1416,10 @@ func (s *uiaSnapshot) at(x, y float32) platform.AccessID {
 	}
 }
 
-// offscreen reports IsOffscreen: n has no area or lies outside the
-// window's content (the root's bounds).
-func (s *uiaSnapshot) offscreen(n *platform.AccessNode) bool {
-	if n.Kind == platform.AccessRoot {
-		return false
-	}
-	return s.root() == 0 || uiaOutside(s.tree.Bounds(n.ID), s.tree.Bounds(s.root()))
-}
-
-// uiaOutside reports whether b has no area or is outside the window w.
-func uiaOutside(b, w platform.Rect) bool {
-	if b.W <= 0 || b.H <= 0 {
-		return true
-	}
-	return b.X >= w.X+w.W || b.Y >= w.Y+w.H || b.X+b.W <= w.X || b.Y+b.H <= w.Y
+// uiaOffscreen is IsOffscreen of a node at p: it has no area, or nothing of it
+// shows.
+func uiaOffscreen(p platform.AccessPlace) bool {
+	return p.Bounds.W <= 0 || p.Bounds.H <= 0 || !p.Shows
 }
 
 // selectionContainer returns the nearest exposed ancestor of id with the
@@ -1570,7 +1559,7 @@ func uiaChanges(old, cur *uiaSnapshot, u *platform.AccessUpdate, known func(plat
 		c.node(o, n)
 		out, c.out = append(out, c.out...), c.out[:0]
 	}
-	c.scrolled(changed)
+	c.places(changed)
 	out = append(out, c.out...)
 	// Menus and dialogs that went away.
 	for _, id := range cur.lostSince(old) {

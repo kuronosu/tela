@@ -177,10 +177,26 @@ func testUIATextGeometry(t *testing.T, scrolled func(platform.AccessUpdate) plat
 	u := docTree()
 	u.Nodes[1].States = platform.AccessScrollable
 	u.Nodes[1].Bounds = platform.Rect{X: 0, Y: 25, W: 400, H: 60}
-	s = newUIASnapshot(applyTree(t, nil, scrolled(u)))
+	u = scrolled(u)
+	around := u.Nodes[2].Scroller
+	for i := 2; i < len(u.Nodes); i++ {
+		u.Nodes[i].Scroller = 2
+	}
+	s = newUIASnapshot(applyTree(t, nil, u))
 	d = viewOf(t, s, 2)
 	if got, want := d.rects(s, uiaTextRange{0, len(d.text)}), []platform.Rect{{X: 10, Y: 25, W: 150, H: 5}, {X: 10, Y: 30, W: 80, H: 20}, {X: 20, Y: 65, W: 40, H: 20}}; !slices.Equal(got, want) {
 		t.Errorf("scrolled: %v, want %v", got, want)
+	}
+	// A button that escapes the container (position: fixed) is not cut by it.
+	u.Nodes[1].Bounds.Y, u.Nodes[1].Bounds.H = u.Nodes[1].Bounds.Y+125, 50
+	u.Nodes[7].Scroller, u.Nodes[8].Scroller = around, around
+	s = newUIASnapshot(applyTree(t, nil, u))
+	d = viewOf(t, s, 2)
+	if got, want := d.rects(s, uiaTextRange{0, len(d.text)}), []platform.Rect{{X: 20, Y: 65, W: 40, H: 20}}; !slices.Equal(got, want) {
+		t.Errorf("a fixed button: %v, want %v", got, want)
+	}
+	if got := d.visible(s); !slices.Equal(got, []uiaTextRange{at("Save")}) {
+		t.Errorf("visible lines with a fixed button: %v", got)
 	}
 	// Without a layout: the node's box, and the caret's share of its width.
 	plain := newUIASnapshot(applyTree(t, nil, scrolled(loginTree())))

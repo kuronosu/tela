@@ -431,26 +431,27 @@ func TestBridgeScroll(t *testing.T) {
 			replaceTree(t, w, u)
 			a.drain()
 
-			list.Scroll.Y, list.Origin.Y = 300, -100 // the items 1 to 3 are in the window, where 0 was
-			replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{list}})
-			var got []string
-			for _, e := range a.drain() {
-				got = append(got, fmt.Sprintf("%s %s:%s %d", e.path[len(w.path):], e.name, e.detail, e.d1))
-			}
-			var want []string
-			for _, c := range []struct {
-				id    platform.AccessID
-				shows int
-			}{{3, 0}, {4, 1}, {5, 1}, {6, 1}} {
-				at := pathOf(w, c.id)[len(w.path):]
-				want = append(want, fmt.Sprintf("%s StateChanged:showing %d", at, c.shows))
-				if bounds {
-					want = append(want, fmt.Sprintf("%s BoundsChanged: 0", at))
+			// check wants the changes of showing "node 0 or 1", in order.
+			check := func(moved bool, want ...string) {
+				t.Helper()
+				var got, evs []string
+				for _, e := range a.drain() {
+					got = append(got, fmt.Sprintf("%s %s:%s %d", e.path[len(w.path):], e.name, e.detail, e.d1))
+				}
+				for _, s := range want {
+					id, shows, _ := strings.Cut(s, " ")
+					evs = append(evs, fmt.Sprintf("_%s StateChanged:showing %s", id, shows))
+					if bounds && moved {
+						evs = append(evs, fmt.Sprintf("_%s BoundsChanged: 0", id))
+					}
+				}
+				if !slices.Equal(got, evs) {
+					t.Errorf("events\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(evs, "\n"))
 				}
 			}
-			if !slices.Equal(got, want) {
-				t.Errorf("events\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
-			}
+			list.Scroll.Y, list.Origin.Y = 300, -100 // the item 3 takes the place of 0
+			replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{list}})
+			check(true, "3 0", "6 1")
 			if a.states(pathOf(w, 3)).has(stateShowing) || !a.states(pathOf(w, 6)).has(stateShowing) {
 				t.Error("the first item is still showing, or the fourth is not")
 			}
@@ -461,6 +462,14 @@ func TestBridgeScroll(t *testing.T) {
 			if e != (extents{0, 200, 400, 100}) || hit.Path != pathOf(w, 6) {
 				t.Errorf("the fourth item is at %+v; %s is at 20, 250", e, hit.Path)
 			}
+			// A lower window hides what was at its end; nothing moves.
+			root := u.Nodes[0]
+			root.Bounds.H = 150
+			replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{root}})
+			if bounds { // the window's own
+				a.waitEvent("the bounds of the window", func(e event) bool { return e.name == "BoundsChanged" && e.path == w.path })
+			}
+			check(false, "2 0", "6 0")
 		})
 	}
 }

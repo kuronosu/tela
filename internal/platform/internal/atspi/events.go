@@ -27,9 +27,9 @@ import (
 //   - object:state-changed:<state> for each AT-SPI state that changed
 //     (checked, expanded, selected, pressed, busy, enabled, invalid-entry,
 //     showing...), focused last: off on the old focus, then on on the
-//     new one; showing also for the nodes that a scroll brings into the
-//     window or takes out of it, which the update does not hold
-//     (scrollEvents);
+//     new one; showing also for the nodes that a scroll or a resize brings
+//     into view or takes out of it, which the update does not hold
+//     (placeEvents);
 //   - object:text-changed:delete and insert for a text that changed (the
 //     smallest replaced span), object:text-caret-moved and
 //     object:text-selection-changed for a field's caret and selection;
@@ -45,7 +45,7 @@ import (
 //   - object:active-descendant-changed when aria-activedescendant moves;
 //   - object:bounds-changed, only when an AT registered for it (it would
 //     follow every scroll), and of what a scroll moves only for the nodes
-//     in the window;
+//     that show;
 //   - window:activate and deactivate, and the frame's active state, from
 //     the window's focus; window:create and destroy and the
 //     application's children-changed when windows come and go.
@@ -165,7 +165,7 @@ func (b *Bridge) treeEvents(w *Window, old, cur *snapshot, changed []platform.Ac
 		}
 	}
 	if !full {
-		b.scrollEvents(w, old, cur, changed, bounds)
+		b.placeEvents(w, old, cur, changed, bounds)
 	}
 	if b.wk.listeners.wants("object:textselectionchanged") {
 		for _, id := range nv.selectionChanged(ov, ch) {
@@ -267,31 +267,29 @@ func (b *Bridge) boundsEvent(path dbus.ObjectPath, cur *snapshot, r platform.Rec
 	b.emit(path, eventObjectIface, "BoundsChanged", "", 0, 0, dbus.MakeVariant(extents{ex, ey, ew, eh}))
 }
 
-// scrollEvents reports the nodes that the update changed only by moving a scroll
-// container that they are in: those that come into the window or leave it, as
-// libatspi keeps the states it read, and for an AT that asked for the bounds,
-// those that are in it or were. The others have moved too, but libatspi asks for
-// the extents each time.
-func (b *Bridge) scrollEvents(w *Window, old, cur *snapshot, changed []platform.AccessID, bounds bool) {
+// placeEvents reports the nodes that the update changed only by scrolling a
+// container that they are in, or by giving it or the window another size: those
+// that show now or no longer do, as libatspi keeps the states it read, and for
+// an AT that asked for the bounds, those that show or did. The others have moved
+// too, but libatspi asks for the extents each time.
+func (b *Bridge) placeEvents(w *Window, old, cur *snapshot, changed []platform.AccessID, bounds bool) {
 	if !bounds && !b.wk.listeners.wants("object:statechanged:showing") {
 		return
 	}
 	ov, nv := old.view, cur.view
-	before, after := ov.bounds(ov.root), nv.bounds(nv.root)
-	nv.tree.Moved(ov.tree, changed, func(n *platform.AccessNode, was, now platform.Rect) {
-		showed, shows := intersects(was, before), intersects(now, after)
-		if !showed && !shows {
+	nv.tree.Moved(ov.tree, changed, func(n *platform.AccessNode, was, now platform.AccessPlace) {
+		if !was.Shows && !now.Shows {
 			return
 		}
 		x := nv.get(n.ID)
 		if x == nil || ov.get(n.ID) == nil {
 			return // not exposed, or it was not
 		}
-		if showed != shows {
-			b.emit(w.objectPath(x), eventObjectIface, "StateChanged", stateNames[stateShowing], boolInt(shows), 0, noData)
+		if was.Shows != now.Shows {
+			b.emit(w.objectPath(x), eventObjectIface, "StateChanged", stateNames[stateShowing], boolInt(now.Shows), 0, noData)
 		}
-		if bounds {
-			b.boundsEvent(w.objectPath(x), cur, now)
+		if bounds && was.Bounds != now.Bounds {
+			b.boundsEvent(w.objectPath(x), cur, now.Bounds)
 		}
 	})
 }

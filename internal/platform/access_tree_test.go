@@ -32,6 +32,9 @@ func (m *accessModel) add(parent AccessID) *AccessNode {
 	id := m.next
 	m.next++
 	n := &AccessNode{ID: id, Kind: AccessElement, Role: "generic", Name: fmt.Sprint("n", id), Bounds: Rect{X: float32(m.r.IntN(50)), Y: float32(m.r.IntN(500)), W: 20, H: 10}}
+	if m.contains(id) {
+		n.States, n.Bounds.W, n.Bounds.H = AccessScrollable, 300, 300
+	}
 	m.nodes[id] = n
 	if parent != 0 {
 		p := m.nodes[parent]
@@ -91,13 +94,18 @@ func (m *accessModel) scrollers() []AccessID {
 	return changed
 }
 
-// scroll moves the content of a container and returns it, 0 for none.
+// scroll moves the content of a container, or gives it another height, and
+// returns it, 0 for none.
 func (m *accessModel) scroll() AccessID {
 	id := m.pick()
 	if !m.contains(id) {
 		return 0
 	}
-	m.nodes[id].Origin.Y -= float32(1 + m.r.IntN(100))
+	if n := m.nodes[id]; m.r.IntN(3) == 0 {
+		n.Bounds.H = float32(m.r.IntN(200))
+	} else {
+		n.Origin.Y -= float32(1 + m.r.IntN(100))
+	}
 	return id
 }
 
@@ -108,6 +116,24 @@ func (m *accessModel) bounds(id AccessID) Rect {
 		r.X, r.Y = r.X+m.nodes[up].Origin.X, r.Y+m.nodes[up].Origin.Y
 	}
 	return r
+}
+
+// place is where node id is and whether it shows: some of it is in the window
+// and in every container it moves with.
+func (m *accessModel) place(id AccessID) AccessPlace {
+	r := m.bounds(id)
+	left, top, right, bottom := r.X, r.Y, r.X+r.W, r.Y+r.H
+	clip := func(b Rect) {
+		left, top, right, bottom = max(left, b.X), max(top, b.Y), min(right, b.X+b.W), min(bottom, b.Y+b.H)
+	}
+	clip(m.nodes[1].Bounds)
+	for up := m.nodes[id].Scroller; up != 0; up = m.nodes[up].Scroller {
+		clip(m.bounds(up))
+	}
+	if r.W == 0 || r.H == 0 {
+		return AccessPlace{r, left <= right && top <= bottom}
+	}
+	return AccessPlace{r, left < right && top < bottom}
 }
 
 // edit changes the tree at random and returns the IDs of the nodes that
@@ -242,18 +268,18 @@ func TestAccessTreeApplyIncremental(t *testing.T) {
 				return true
 			})
 			seen := map[AccessID]bool{}
-			got.Moved(tree, slices.Collect(maps.Keys(named)), func(n *AccessNode, was, now Rect) {
-				if seen[n.ID] || named[n.ID] || was != tree.Bounds(n.ID) || now != got.Bounds(n.ID) {
-					t.Fatalf("seed %d step %d: node %d moved from %v to %v, want %v and %v once", seed, step, n.ID, was, now, tree.Bounds(n.ID), got.Bounds(n.ID))
+			got.Moved(tree, slices.Collect(maps.Keys(named)), func(n *AccessNode, was, now AccessPlace) {
+				if seen[n.ID] || named[n.ID] || was != tree.Place(n.ID) || now != got.Place(n.ID) {
+					t.Fatalf("seed %d step %d: node %d moved from %v to %v, want %v and %v once", seed, step, n.ID, was, now, tree.Place(n.ID), got.Place(n.ID))
 				}
 				seen[n.ID] = true
 			})
 			for id := range m.nodes {
-				if _, was := tree.Node(id); was && !named[id] && !seen[id] && tree.Bounds(id) != got.Bounds(id) {
-					t.Fatalf("seed %d step %d: nothing said that node %d moved from %v to %v", seed, step, id, tree.Bounds(id), got.Bounds(id))
+				if _, was := tree.Node(id); was && !named[id] && !seen[id] && tree.Place(id) != got.Place(id) {
+					t.Fatalf("seed %d step %d: nothing said that node %d moved from %v to %v", seed, step, id, tree.Place(id), got.Place(id))
 				}
-				if r := got.Bounds(id); r != m.bounds(id) {
-					t.Fatalf("seed %d step %d: node %d is at %v, want %v", seed, step, id, r, m.bounds(id))
+				if p := got.Place(id); p != m.place(id) {
+					t.Fatalf("seed %d step %d: node %d is at %v, want %v", seed, step, id, p, m.place(id))
 				}
 			}
 			tree = got
@@ -354,6 +380,65 @@ func TestAccessTreeWindow(t *testing.T) {
 	if next.Layout(4) != nil || next.Layout(9) != nil {
 		t.Error("a layout of a node without one")
 	}
+}
+
+// TestAccessTreePlaceClipped: a container that gets another size says what it
+// shows now, also one that a user does not scroll (overflow: hidden) and whose
+// content starts where the window does; a node that escapes it is not cut by it,
+// and an empty one at the start of its content is there.
+func TestAccessTreePlaceClipped(t *testing.T) {
+	pane := AccessNode{ID: 2, Kind: AccessElement, Role: "generic", Bounds: Rect{W: 200, H: 100}, Children: []AccessID{3, 4, 5}}
+	u := AccessUpdate{Root: 1, Focus: 1, Nodes: []AccessNode{
+		{ID: 1, Kind: AccessRoot, Bounds: Rect{W: 400, H: 300}, Children: []AccessID{2}},
+		pane,
+		{ID: 3, Kind: AccessElement, Role: "status", Scroller: 2},
+		{ID: 4, Kind: AccessElement, Role: "button", Scroller: 2, Bounds: Rect{X: 50, Y: 60, W: 20, H: 20}},
+		{ID: 5, Kind: AccessElement, Role: "button", Bounds: Rect{X: 50, Y: 200, W: 20, H: 20}}, // fixed
+	}}
+	tree, _, err := (*AccessTree)(nil).Apply(&u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	shows := func(tree *AccessTree, want ...AccessID) {
+		t.Helper()
+		var got []AccessID
+		for id := range AccessID(5) {
+			if tree.Place(id + 1).Shows {
+				got = append(got, id+1)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%v show, want %v", got, want)
+		}
+	}
+	change := func(from *AccessTree, n AccessNode, want ...AccessID) *AccessTree {
+		t.Helper()
+		next, _, err := from.Apply(&AccessUpdate{Root: 1, Focus: 1, Nodes: []AccessNode{n}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []AccessID
+		next.Moved(from, []AccessID{n.ID}, func(n *AccessNode, was, now AccessPlace) { got = append(got, n.ID) })
+		if !slices.Equal(got, want) {
+			t.Errorf("%v moved, showed or hid, want %v", got, want)
+		}
+		return next
+	}
+	shows(tree, 1, 2, 3, 4, 5)
+	if got := tree.Clip(4); got != (Rect{W: 200, H: 100}) {
+		t.Errorf("the button can show in %v", got)
+	}
+	pane.Bounds.W = 40
+	narrow := change(tree, pane, 4)
+	shows(narrow, 1, 2, 3, 5)
+	pane.Bounds, pane.Origin = Rect{X: 30, Y: 40, W: 200, H: 100}, Point{X: 30, Y: 40}
+	moved := change(tree, pane, 3, 4)
+	if got := moved.Bounds(3); got != (Rect{X: 30, Y: 40}) {
+		t.Errorf("the empty element is at %v", got)
+	}
+	root := u.Nodes[0]
+	root.Bounds.H = 70
+	shows(change(tree, root, 5), 1, 2, 3, 4)
 }
 
 // accessBenchTree returns an update with a tree of about n nodes: a root,

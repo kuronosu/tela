@@ -29,6 +29,12 @@ func (p Point) add(q Point) Point { return Point{p.X + q.X, p.Y + q.Y} }
 
 func (r Rect) moved(d Point) Rect { return Rect{r.X + d.X, r.Y + d.Y, r.W, r.H} }
 
+// Intersect returns the part of a in b, without size when there is none.
+func Intersect(a, b Rect) Rect {
+	x, y := max(a.X, b.X), max(a.Y, b.Y)
+	return Rect{X: x, Y: y, W: max(min(a.X+a.W, b.X+b.W)-x, 0), H: max(min(a.Y+a.H, b.Y+b.H)-y, 0)}
+}
+
 func (r Rect) String() string { return fmt.Sprintf("(%g,%g %gx%g)", r.X, r.Y, r.W, r.H) }
 
 // Empty reports whether s has no area.

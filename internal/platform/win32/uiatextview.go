@@ -305,25 +305,13 @@ func (t *uiaUnitText) emptyLastLine() bool {
 
 // --- geometry ---
 
-// intersect returns the part of a in b, without size when there is none.
-func intersect(a, b platform.Rect) platform.Rect {
-	x, y := max(a.X, b.X), max(a.Y, b.Y)
-	return platform.Rect{X: x, Y: y, W: max(min(a.X+a.W, b.X+b.W)-x, 0), H: max(min(a.Y+a.H, b.Y+b.H)-y, 0)}
-}
-
 // view returns the part of the window where the text of n can show: the
 // boxes of a text are not clipped by the field and the containers that
 // scroll it.
 func (s *uiaSnapshot) view(n *platform.AccessNode) platform.Rect {
-	const inf = math.MaxFloat32 / 4
-	v := platform.Rect{X: -inf, Y: -inf, W: 2 * inf, H: 2 * inf}
+	v := s.tree.Clip(n.ID)
 	if uiaIsTextField(n) {
-		v = s.tree.Bounds(n.ID)
-	}
-	for id, _ := s.tree.Parent(n.ID); id != 0; id, _ = s.tree.Parent(id) {
-		if p, _ := s.tree.Node(id); p.Kind == platform.AccessRoot || p.Has(platform.AccessScrollable) {
-			v = intersect(v, s.tree.Bounds(id))
-		}
+		v = platform.Intersect(v, s.tree.Bounds(n.ID))
 	}
 	return v
 }
@@ -341,7 +329,7 @@ func (p *uiaPiece) near(s *uiaSnapshot, v platform.Rect) bool {
 func (t *uiaUnitText) rects(s *uiaSnapshot, r uiaTextRange) []platform.Rect {
 	if r.start == r.end {
 		if c, n := t.caret(s, r.start); n != nil {
-			if v := s.view(n); c.X >= v.X && c.X <= v.X+v.W && intersect(c, v).H > 0 {
+			if v := s.view(n); c.X >= v.X && c.X <= v.X+v.W && platform.Intersect(c, v).H > 0 {
 				return []platform.Rect{c}
 			}
 		}
@@ -358,7 +346,7 @@ func (t *uiaUnitText) rects(s *uiaSnapshot, r uiaTextRange) []platform.Rect {
 			boxes = s.tree.Layout(p.node.ID).RangeRects(t.cpIn(&p, r.start), t.cpIn(&p, r.end))
 		}
 		for _, b := range boxes {
-			if b = intersect(b, v); b.W <= 0 || b.H <= 0 {
+			if b = platform.Intersect(b, v); b.W <= 0 || b.H <= 0 {
 				continue
 			}
 			// The parts of a line in two nodes are one.
@@ -467,7 +455,7 @@ func (t *uiaUnitText) visible(s *uiaSnapshot) []uiaTextRange {
 		}
 		line := func(start, end int, r platform.Rect) {
 			// An empty line has no width.
-			if r.X > v.X+v.W || r.X+r.W < v.X || intersect(r, v).H <= 0 {
+			if r.X > v.X+v.W || r.X+r.W < v.X || platform.Intersect(r, v).H <= 0 {
 				joined = false
 				return
 			}

@@ -473,8 +473,8 @@ type AccessNode struct {
 	Bounds Rect
 	// Scroller is the nearest scroll container whose content the node moves
 	// with, an ancestor of it; 0 for one that no scroll moves, as a fixed
-	// element. It is not always the nearest scroll container around the node:
-	// an absolutely positioned one may escape it.
+	// element, or that is not laid out. It is not always the nearest scroll
+	// container around the node: an absolutely positioned one may escape it.
 	Scroller AccessID
 	// Origin is where the content of a scroll container starts, measured as
 	// its Bounds; it moves with the content, against Scroll. Zero for a node
@@ -1099,30 +1099,68 @@ func (t *AccessTree) Language(id AccessID) string {
 	return ""
 }
 
-// Offset returns what a scroll and the place of its containers move node id by:
-// from where its Bounds, its Layout and its Origin are measured to the window.
-func (t *AccessTree) Offset(id AccessID) Point {
-	var at Point
-	n, ok := t.Node(id)
-	// A node that moved without its Scroller could make a circle.
-	for i := t.Len(); ok && n.Scroller != 0 && i > 0; i-- {
-		if n, ok = t.Node(n.Scroller); ok {
-			at = at.add(n.Origin)
+// frame returns where what is measured from the content of scroll container s
+// (0: the window) starts, and the part of the window where it shows, without
+// size when that is nothing. n limits the containers it goes through: a node
+// that moved without its Scroller could make a circle.
+func (t *AccessTree) frame(s AccessID, n int) (at Point, clip Rect) {
+	if s == 0 || n == 0 {
+		if root, ok := t.Node(t.Root()); ok {
+			clip = root.Bounds
 		}
+		return at, clip
 	}
-	return at
+	c, ok := t.Node(s)
+	if !ok {
+		return t.frame(0, 0)
+	}
+	at, clip = t.frame(c.Scroller, n-1)
+	return at.add(c.Origin), Intersect(clip, c.Bounds.moved(at))
 }
 
 // Bounds returns the rectangle of node id in the window's logical pixels
 // (AccessNode.Bounds, as its scroll containers place it), zero for a node that
 // is not in the tree or has none. It is where the node is, also when a container
 // clips it.
-func (t *AccessTree) Bounds(id AccessID) Rect {
+func (t *AccessTree) Bounds(id AccessID) Rect { return t.Place(id).Bounds }
+
+// Clip returns the part of the window where node id can show: what its scroll
+// containers leave of it, without size when that is nothing.
+func (t *AccessTree) Clip(id AccessID) Rect {
 	n, ok := t.Node(id)
-	if !ok || n.Bounds == (Rect{}) {
+	if !ok {
 		return Rect{}
 	}
-	return n.Bounds.moved(t.Offset(id))
+	_, clip := t.frame(n.Scroller, t.Len())
+	return clip
+}
+
+// AccessPlace is where a node is.
+type AccessPlace struct {
+	// Bounds is its rectangle in the window ([AccessTree.Bounds]).
+	Bounds Rect
+	// Shows is whether some of it is in its [AccessTree.Clip]; without an area,
+	// whether its corner is.
+	Shows bool
+}
+
+// Place returns where node id is, zero for one that is not in the tree.
+func (t *AccessTree) Place(id AccessID) AccessPlace {
+	n, ok := t.Node(id)
+	if !ok {
+		return AccessPlace{}
+	}
+	return n.placed(t.frame(n.Scroller, t.Len()))
+}
+
+// placed returns where n is, measured from at in the part clip of the window.
+func (n *AccessNode) placed(at Point, clip Rect) AccessPlace {
+	r := n.Bounds.moved(at)
+	x, y := clip.X+clip.W, clip.Y+clip.H
+	if r.W == 0 || r.H == 0 {
+		return AccessPlace{r, r.X >= clip.X && r.Y >= clip.Y && r.X <= x && r.Y <= y}
+	}
+	return AccessPlace{r, clip.W > 0 && clip.H > 0 && r.Y < y && clip.Y < r.Y+r.H && r.X < x && clip.X < r.X+r.W}
 }
 
 // Layout returns the layout of the text of node id with its boxes in the
@@ -1132,32 +1170,42 @@ func (t *AccessTree) Layout(id AccessID) *AccessTextLayout {
 	if !ok || n.Layout == nil {
 		return nil
 	}
-	return n.Layout.Moved(t.Offset(id))
+	at, _ := t.frame(n.Scroller, t.Len())
+	return n.Layout.Moved(at)
 }
 
-// Moved calls f, in tree order, for the nodes that an update moved in the window
-// without holding them: those that a scroll container it did hold moves. old is
-// the tree before the update and changed are the nodes of it; was and now are the
-// node's Bounds in both trees.
-func (t *AccessTree) Moved(old *AccessTree, changed []AccessID, f func(n *AccessNode, was, now Rect)) {
+// Moved calls f, in tree order, for the nodes that an update moved in the
+// window, showed or hid without holding them: those in a scroll container, or in
+// the window, that it scrolled or gave another size. old is the tree before the
+// update and changed are the nodes of it.
+func (t *AccessTree) Moved(old *AccessTree, changed []AccessID, f func(n *AccessNode, was, now AccessPlace)) {
 	tops := map[AccessID]struct{}{}
 	for _, id := range changed {
 		n, ok := t.Node(id)
-		if o, was := old.Node(id); ok && was && (n.Origin != o.Origin || n.Scroller != o.Scroller) {
+		if o, was := old.Node(id); ok && was && (n.Origin != o.Origin || n.Scroller != o.Scroller || n.Bounds != o.Bounds && t.scrolls(n)) {
 			tops[id] = struct{}{}
 		}
 	}
-	scroller, a, b := AccessID(0), Point{}, Point{} // where the last one was measured from
+	type frame struct {
+		at   Point
+		clip Rect
+	}
+	var a, b frame // of the Scroller of the last one
+	scroller, have := AccessID(0), false
 	var walk func(id AccessID)
 	walk = func(id AccessID) {
 		n, _ := t.Node(id)
 		// Apply gives a new pointer to the nodes of the update.
-		if o, _ := old.Node(id); o == n && n.Bounds != (Rect{}) {
-			if n.Scroller != scroller {
-				scroller, a, b = n.Scroller, old.Offset(id), t.Offset(id)
+		if o, _ := old.Node(id); o == n {
+			if !have || n.Scroller != scroller {
+				scroller, have = n.Scroller, true
+				a.at, a.clip = old.frame(scroller, old.Len())
+				b.at, b.clip = t.frame(scroller, t.Len())
 			}
 			if a != b {
-				f(n, n.Bounds.moved(a), n.Bounds.moved(b))
+				if was, now := n.placed(a.at, a.clip), n.placed(b.at, b.clip); a.at != b.at || was.Shows != now.Shows {
+					f(n, was, now)
+				}
 			}
 		}
 		for _, c := range n.Children {
@@ -1179,6 +1227,21 @@ func (t *AccessTree) Moved(old *AccessTree, changed []AccessID, f func(n *Access
 			walk(id)
 		}
 	}
+}
+
+// scrolls reports whether what n holds is cut by its size: it is a scroll
+// container, or the root, which has the window's.
+func (t *AccessTree) scrolls(n *AccessNode) bool {
+	if n.Kind == AccessRoot || n.Has(AccessScrollable) || n.Origin != (Point{}) {
+		return true
+	}
+	if len(n.Children) == 0 {
+		return false
+	}
+	// One with overflow: hidden has only this when its content starts where that
+	// of the container around it does.
+	c, ok := t.Node(n.Children[0])
+	return ok && c.Scroller == n.ID
 }
 
 // Walk calls f for every node in tree order, with its depth (0 for the

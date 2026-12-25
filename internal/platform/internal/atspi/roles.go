@@ -236,10 +236,10 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 		s.set(stateEnabled)
 		s.set(stateSensitive)
 	}
-	// Hidden nodes are not sent: every node is visible; showing when it
-	// is on the window's content area.
+	// Hidden nodes are not sent: every node is visible; showing when no
+	// scroll container hides it, nor the edge of the window.
 	s.set(stateVisible)
-	if root := w.root(); root != nil && intersects(w.view.bounds(v), w.view.bounds(root)) {
+	if w.view.tree.Place(n.ID).Shows {
 		s.set(stateShowing)
 	}
 	if n.Has(platform.AccessFocusable) {
@@ -331,15 +331,6 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 		s.set(stateReadOnly)
 	}
 	return s
-}
-
-// intersects reports whether a and b overlap, or a is an empty rectangle
-// inside b.
-func intersects(a, b platform.Rect) bool {
-	if a.W == 0 || a.H == 0 {
-		return a.X >= b.X && a.Y >= b.Y && a.X <= b.X+b.W && a.Y <= b.Y+b.H
-	}
-	return a.X < b.X+b.W && b.X < a.X+a.W && a.Y < b.Y+b.H && b.Y < a.Y+a.H
 }
 
 // nodeAttributes returns the object attributes of n but its place in a table

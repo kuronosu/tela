@@ -118,8 +118,8 @@ func TestUIAPropertyChanges(t *testing.T) {
 }
 
 // TestUIAScrollMoves: a scroll container sent alone raises its percent and, for
-// a client that has them, the places of what shows in the window or did, but not
-// of what is in the update or was out of sight all along.
+// a client that has them, the places of what shows in it or did, but not of what
+// is in the update or was out of sight all along, inside the window or not.
 func TestUIAScrollMoves(t *testing.T) {
 	list := platform.AccessNode{ID: 2, Role: "list", States: platform.AccessScrollable, Actions: platform.AccessActionsOf(platform.AccessActionScrollBy),
 		Scroll: platform.AccessScroll{ViewW: 400, ViewH: 100, ContentW: 400, ContentH: 1000}, Bounds: platform.Rect{Y: 200, W: 400, H: 100}, Origin: platform.Point{Y: 200}}
@@ -132,11 +132,27 @@ func TestUIAScrollMoves(t *testing.T) {
 	scroll := func(n map[platform.AccessID]*platform.AccessNode) {
 		n[2].Scroll.Y, n[2].Origin.Y = 400, -200
 	}
-	not5 := func(id platform.AccessID) bool { return id != 5 }
-	want := []string{"30055@2", "30001@3", "30022@3", // the first item, which was the one in the window
-		"30001@6", "30022@6", "30001@7", "30022@7"} // those that come, but for the one that the client does not have
-	if got := changes(t, u, not5, scroll); !slices.Equal(got, want) {
-		t.Errorf("%v, want %v", got, want)
+	not8 := func(id platform.AccessID) bool { return id != 8 }
+	for _, c := range []struct {
+		name   string
+		known  func(platform.AccessID) bool
+		change func(n map[platform.AccessID]*platform.AccessNode)
+		want   []string
+	}{
+		{"scroll", allKnown, scroll, []string{"30055@2", "30001@3", "30022@3", "30001@7", "30022@7"}}, // the first item goes, the fifth comes
+		{"half an item", not8, func(n map[platform.AccessID]*platform.AccessNode) {
+			scroll(n)
+			n[2].Origin.Y -= 50
+		}, []string{"30055@2", "30001@3", "30022@3", "30001@7", "30022@7"}}, // the client does not have the sixth
+		{"a shorter window", allKnown, func(n map[platform.AccessID]*platform.AccessNode) { n[1].Bounds.H = 200 }, []string{"30022@2", "30022@3"}},
+		{"a higher list", allKnown, func(n map[platform.AccessID]*platform.AccessNode) {
+			n[2].Bounds, n[2].Origin.Y = platform.Rect{Y: 100, W: 400, H: 200}, 100
+		}, []string{"30001@2", "30001@3", "30001@4", "30022@4"}},
+		{"a narrower list", allKnown, func(n map[platform.AccessID]*platform.AccessNode) { n[2].Bounds.W = 200 }, []string{"30001@2"}},
+	} {
+		if got := changes(t, u, c.known, c.change); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
 	}
 }
 

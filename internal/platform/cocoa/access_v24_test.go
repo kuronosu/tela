@@ -17,7 +17,7 @@ import (
 // rows; and a row with a cell that covers two columns), a list where several
 // options can be selected, and a slider with its label.
 func axTableTree() platform.AccessUpdate {
-	root := platform.AccessNode{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 30, 40, 42}}
+	root := platform.AccessNode{ID: 1, Kind: platform.AccessRoot, Bounds: platform.Rect{W: 400, H: 300}, Children: []platform.AccessID{2, 30, 40, 42}}
 	grid := el(2, "grid", "People", 3, 10, 20)
 	grid.RowCount, grid.ColCount = 100, 6
 	grid.Bounds = platform.Rect{W: 100, H: 40}

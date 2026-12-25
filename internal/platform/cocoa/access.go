@@ -719,11 +719,7 @@ func (v *axTree) visibleChildren(n *platform.AccessNode) []platform.AccessID {
 	if !n.Has(platform.AccessScrollable) {
 		return nil
 	}
-	b := v.tree.Bounds(n.ID)
-	return v.filter(v.kids(n.ID), func(c *platform.AccessNode) bool {
-		o := v.tree.Bounds(c.ID)
-		return o.X < b.X+b.W && b.X < o.X+o.W && o.Y < b.Y+b.H && b.Y < o.Y+o.H
-	})
+	return v.filter(v.kids(n.ID), func(c *platform.AccessNode) bool { return v.tree.Place(c.ID).Shows })
 }
 
 // table returns where the cells of table id are, nil when it is not a table.
