@@ -9,12 +9,14 @@ import (
 	"github.com/ebitengine/purego"
 )
 
-// From signal.h. The signals of faults are not held, for Go makes panics of them.
+// From signal.h. The signals of faults are not held, for Go makes panics of them, and
+// macOS lets nobody hold two.
 const (
 	sigBlock   = 1                                                // SIG_BLOCK
 	sigSetmask = 3                                                // SIG_SETMASK
 	faults     = 1<<3 | 1<<4 | 1<<5 | 1<<7 | 1<<9 | 1<<10 | 1<<11 // SIGILL, TRAP, ABRT, FPE, BUS, SEGV, SYS
-	held       = ^uint32(faults)
+	never      = 1<<8 | 1<<16                                     // SIGKILL, SIGSTOP
+	held       = ^uint32(faults | never)
 )
 
 var threadSigmask struct {

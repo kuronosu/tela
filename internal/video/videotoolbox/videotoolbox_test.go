@@ -117,8 +117,8 @@ func TestOrder(t *testing.T) {
 		t.Error(err)
 	}
 	f.isFree(t)
-	if f.opened != 2 {
-		t.Errorf("%d sessions, want that of Supports and one more", f.opened)
+	if f.opened != 5 {
+		t.Errorf("%d sessions, want that of Supports, one, and one more after each Reset midway", f.opened)
 	}
 	if len(decoders.all) != 0 {
 		t.Errorf("%d decoders are left", len(decoders.all))
