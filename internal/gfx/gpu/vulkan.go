@@ -215,6 +215,8 @@ type vkDevice struct {
 	cacheDir      string
 	quad, blend   vk.Pipeline
 	plain, opaque vk.Pipeline
+	image, shadow vk.Pipeline
+	shadowTurned  vk.Pipeline
 	filter        [2]vk.Pipeline
 
 	instances hostBuffer // the instances of the frame (a storage buffer)
@@ -653,20 +655,29 @@ func (d *vkDevice) init() error {
 		return fmt.Errorf("creating the plain shader: %w", err)
 	}
 	before := d.loadPipelines()
-	if d.quad, err = d.pipeline(d.frag, FormatRGBA8, true); err != nil {
+	if d.quad, err = d.pipeline(d.frag, 0, FormatRGBA8, true); err != nil {
 		return fmt.Errorf("creating the quad pipeline: %w", err)
 	}
-	if d.blend, err = d.pipeline(d.frag, FormatRGBA8, false); err != nil {
+	if d.blend, err = d.pipeline(d.frag, 0, FormatRGBA8, false); err != nil {
 		return fmt.Errorf("creating the blend pipeline: %w", err)
 	}
-	if d.plain, err = d.pipeline(d.plainFrag, FormatRGBA8, true); err != nil {
+	if d.image, err = d.pipeline(d.frag, 1, FormatRGBA8, true); err != nil {
+		return fmt.Errorf("creating the image pipeline: %w", err)
+	}
+	if d.shadow, err = d.pipeline(d.frag, 2, FormatRGBA8, true); err != nil {
+		return fmt.Errorf("creating the shadow pipeline: %w", err)
+	}
+	if d.shadowTurned, err = d.pipeline(d.frag, 3, FormatRGBA8, true); err != nil {
+		return fmt.Errorf("creating the pipeline of turned shadows: %w", err)
+	}
+	if d.plain, err = d.pipeline(d.plainFrag, 0, FormatRGBA8, true); err != nil {
 		return fmt.Errorf("creating the plain pipeline: %w", err)
 	}
-	if d.opaque, err = d.pipeline(d.plainFrag, FormatRGBA8, false); err != nil {
+	if d.opaque, err = d.pipeline(d.plainFrag, 0, FormatRGBA8, false); err != nil {
 		return fmt.Errorf("creating the opaque pipeline: %w", err)
 	}
 	for i := range d.filter {
-		if d.filter[i], err = d.pipeline(d.filterFrag, TargetFormat(i), false); err != nil {
+		if d.filter[i], err = d.pipeline(d.filterFrag, 0, TargetFormat(i), false); err != nil {
 			return fmt.Errorf("creating the filter pipeline: %w", err)
 		}
 	}
@@ -713,8 +724,9 @@ func (d *vkDevice) module(code []byte) (vk.ShaderModule, error) {
 // pipeline creates a pipeline of instanced quads for the targets of a
 // format: four vertices per instance as a triangle strip, no vertex
 // buffers, the given fragment shader, and either premultiplied source-over
-// or no blending (the shader's output replaces the pixel).
-func (d *vkDevice) pipeline(frag vk.ShaderModule, format TargetFormat, blend bool) (vk.Pipeline, error) {
+// or no blending (the shader's output replaces the pixel). only is the value
+// of the shader's constant 0, which quad.frag has (ONLY).
+func (d *vkDevice) pipeline(frag vk.ShaderModule, only uint32, format TargetFormat, blend bool) (vk.Pipeline, error) {
 	entry := vk.CString("main")
 	enable := vk.Bool32(vk.False)
 	if blend {
@@ -725,7 +737,12 @@ func (d *vkDevice) pipeline(frag vk.ShaderModule, format TargetFormat, blend boo
 		StageCount: 2,
 		PStages: unsafe.SliceData([]vk.PipelineShaderStageCreateInfo{
 			{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: vk.ShaderStageVertex, Module: d.vert, PName: entry},
-			{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: vk.ShaderStageFragment, Module: frag, PName: entry},
+			{SType: vk.StructureTypePipelineShaderStageCreateInfo, Stage: vk.ShaderStageFragment, Module: frag, PName: entry, PSpecializationInfo: &vk.SpecializationInfo{
+				MapEntryCount: 1,
+				PMapEntries:   &vk.SpecializationMapEntry{Size: 4},
+				DataSize:      4,
+				PData:         unsafe.Pointer(&only),
+			}},
 		}),
 		PVertexInputState: &vk.PipelineVertexInputStateCreateInfo{
 			SType: vk.StructureTypePipelineVertexInputStateCreateInfo,
@@ -848,7 +865,7 @@ func (d *vkDevice) Close() {
 		for _, b := range []*hostBuffer{&d.instances, &d.segments, &d.taps, &d.edges, &d.staging, &d.readback} {
 			d.destroyBuffer(b)
 		}
-		for _, p := range []vk.Pipeline{d.quad, d.blend, d.plain, d.opaque, d.filter[0], d.filter[1]} {
+		for _, p := range []vk.Pipeline{d.quad, d.blend, d.image, d.shadow, d.shadowTurned, d.plain, d.opaque, d.filter[0], d.filter[1]} {
 			if p != 0 {
 				dev.DestroyPipeline(p)
 			}
@@ -1843,6 +1860,12 @@ func (d *vkDevice) planFrame(t *vkTarget, f *Frame) error {
 				pb.pipeline = d.plain
 			case b.Pipeline == PipelineOpaque && s.format == FormatRGBA8:
 				pb.pipeline = d.opaque
+			case b.Pipeline == PipelineImage && s.format == FormatRGBA8:
+				pb.pipeline = d.image
+			case b.Pipeline == PipelineShadow && s.format == FormatRGBA8:
+				pb.pipeline = d.shadow
+			case b.Pipeline == PipelineShadowTurned && s.format == FormatRGBA8:
+				pb.pipeline = d.shadowTurned
 			case b.Pipeline == PipelineFilter:
 				pb.pipeline = d.filter[s.format]
 			default:

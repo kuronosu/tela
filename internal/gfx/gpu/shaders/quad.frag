@@ -122,6 +122,8 @@ const uint REPEAT_Y = 262144u;
 // Or, for a DrawImage, that the image is a texture of Y'CbCr planes, which
 // the blur shape's slots describe (yuvTexel).
 const uint YUV = 524288u;
+// Or, for a shadow, that its corners are read from a table (softShadow).
+const uint SHADOW_TABLE = 65536u;
 
 const uint PAINT_IMAGE = 5u;
 const uint PAINT_NEAREST = 6u;
@@ -395,6 +397,8 @@ const float SHADOW_K = 4.0;  // raster.ShadowCutoff
 const float PANEL_LEN = 2.0; // the longest quadrature panel, in standard deviations
 const float MAX_PANELS = 6.0;
 const float INV_SQRT_2PI = 0.3989422804014327;
+const float TABLE_BEFORE = 3.5; // the tables of corners (shadowtable.go)
+const float TABLE_STEPS = 6.0;
 
 // gauss returns the standard normal CDF and density at t. The CDF uses
 // Abramowitz and Stegun 7.1.26 (error below 1e-7), which shares its
@@ -533,6 +537,32 @@ float blurred(Shape sh, vec2 s, vec2 w, vec2 p) {
         v -= d;
     }
     return v;
+}
+
+// cornerTaken returns what a rounded corner takes from a shadow, by its
+// table, which tex tells (the first cell and the size): q is the pixel's
+// center from the corner on, into the shape, in standard deviations.
+float cornerTaken(vec2 q) {
+    ivec2 size = ivec2(IT.tex.y & 65535, IT.tex.y >> 16);
+    q = (q + TABLE_BEFORE) * TABLE_STEPS;
+    ivec2 i = ivec2(floor(q));
+    if (any(lessThan(i, ivec2(0))) || any(greaterThanEqual(i, size))) {
+        return 0.0;
+    }
+    q -= vec2(i);
+    vec4 c = edges.items[IT.tex.x + i.y * size.x + i.x];
+    return mix(mix(c.x, c.y, q.x), mix(c.z, c.w, q.x), q.y);
+}
+
+// softShadow is blurred for a wide blur of a shape with four corners alike
+// (SHADOW_TABLE).
+float softShadow(Shape sh, vec2 s, vec2 w, vec2 p) {
+    vec4 r = sh.rect;
+    float v = (stepAvg(p.x, w.x, r.x, s.x) - stepAvg(p.x, w.x, r.z, s.x)) *
+              (stepAvg(p.y, w.y, r.y, s.y) - stepAvg(p.y, w.y, r.w, s.y));
+    p += 0.5 * w;
+    vec2 a = (p - r.xy) / s, b = (r.zw - p) / s;
+    return v - cornerTaken(a) - cornerTaken(vec2(b.x, a.y)) - cornerTaken(b) - cornerTaken(vec2(a.x, b.y));
 }
 
 // ---------------------------------------------------------------------------
@@ -745,6 +775,9 @@ vec4 imageColor(vec2 uv, vec2 rel, uint flags, bool nearest) {
         }
         return vec4((sum + 32768u) >> 16) / 255.0;
     }
+    if (wj == uvec2(0u) && wi == uvec2(256u)) {
+        return vec4(texel8(i, size)) / 255.0; // drawn at its size: one texel
+    }
     uvec4 sum = texel8(i, size) * (wi.x * wi.y)
               + texel8(ivec2(j.x, i.y), size) * (wj.x * wi.y)
               + texel8(ivec2(i.x, j.y), size) * (wi.x * wj.y)
@@ -752,24 +785,50 @@ vec4 imageColor(vec2 uv, vec2 rel, uint flags, bool nearest) {
     return vec4((sum + 32768u) >> 16) / 255.0;
 }
 
+// The instances the pipeline draws: 0, any. The others are those of a kind
+// that covers many pixels and needs little of this shader, which is compiled
+// once more for each without the rest (frame.go): the inside of an image
+// sampled with the bilinear filter (PipelineImage), and an outer shadow
+// whose corners are in a table, without clips (PipelineShadow, and
+// PipelineShadowTurned for a box that is turned: apart, since its coverage
+// makes the shader half as fast). The port for WebGPU has one pipeline.
+layout(constant_id = 0) const uint ONLY = 0u;
+
+// flagsOf returns the flags of the instance: a value the compiler knows
+// where the pipeline draws one kind.
+uint flagsOf() {
+    if (ONLY == 1u) {
+        return FULL | PAINT_IMAGE << PAINT_SHIFT;
+    }
+    if (ONLY == 2u) {
+        return KIND_OUTER | SHADOW_TABLE;
+    }
+    if (ONLY == 3u) {
+        return KIND_OUTER | SHADOW_TABLE | SHAPE_LOCAL;
+    }
+    return IT.head.x;
+}
+
 // paintColor returns the premultiplied color of the instance's paint at
 // the pixel center rel (relative to the origin) of the pixel px.
 vec4 paintColor(vec2 rel, ivec2 px) {
-    uint kind = (IT.head.x >> PAINT_SHIFT) & 7u;
+    uint kind = (flagsOf() >> PAINT_SHIFT) & 7u;
     if (kind == 0u) {
         return unpackUnorm4x8(IT.head.z);
     }
     if (kind == PAINT_SPRITE) {
         return texelFetch(sprites, ivec3(px + IT.tex.xy, int(IT.origin.z)), 0);
     }
-    uint spread = (IT.head.x >> SPREAD_SHIFT) & 3u;
-    float p = IT.paint0.x * rel.x + IT.paint0.y * rel.y + IT.paint0.z;
+    uint spread = (flagsOf() >> SPREAD_SHIFT) & 3u;
+    // precise: every pipeline of this shader rounds the coordinates alike, and
+    // so takes the same taps of an image with the same weights.
+    precise float p = IT.paint0.x * rel.x + IT.paint0.y * rel.y + IT.paint0.z;
     if (kind == 1u) {
         return rampColor(spreadT(p, spread));
     }
-    float q = IT.paint1.x * rel.x + IT.paint1.y * rel.y + IT.paint1.z;
+    precise float q = IT.paint1.x * rel.x + IT.paint1.y * rel.y + IT.paint1.z;
     if (kind == PAINT_IMAGE || kind == PAINT_NEAREST) {
-        return imageColor(vec2(p, q), rel, IT.head.x, kind == PAINT_NEAREST);
+        return imageColor(vec2(p, q), rel, flagsOf(), kind == PAINT_NEAREST);
     }
     if (kind == 2u) {
         return rampColor(spreadT(sqrt(p * p + q * q), spread));
@@ -988,7 +1047,7 @@ ivec4 blendPixel(uint mode, ivec4 s, ivec4 d) {
 // ---------------------------------------------------------------------------
 
 void main() {
-    uint flags = IT.head.x;
+    uint flags = flagsOf();
     vec2 center = gl_FragCoord.xy + target.origin; // in device pixels: whole numbers and a half
     vec2 rel = center - IT.origin.xy;
     ivec2 px = ivec2(floor(center));
@@ -1026,7 +1085,12 @@ void main() {
                 vec2 w = IT.sigma.zw;
                 vec2 p = vec2(IT.blur.inv.x * rel.x + IT.blur.inv.z * rel.y + IT.blur.invT.x,
                               IT.blur.inv.y * rel.x + IT.blur.inv.w * rel.y + IT.blur.invT.y) - 0.5 * w;
-                v = clamp(blurred(IT.blur, IT.sigma.xy, w, p), 0.0, 1.0);
+                if ((flags & SHADOW_TABLE) != 0u) {
+                    v = softShadow(IT.blur, IT.sigma.xy, w, p);
+                } else {
+                    v = blurred(IT.blur, IT.sigma.xy, w, p);
+                }
+                v = clamp(v, 0.0, 1.0);
             } else if (mode != 3u) {
                 v = cover8(IT.blur, mode == 2u, rel) / 255.0;
             }

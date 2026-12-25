@@ -138,9 +138,9 @@ type Encoder struct {
 	src           coverSrc
 	glyph         raster.Glyph
 
-	// noPlain draws everything PipelinePlain and PipelineOpaque would
-	// with PipelineQuad, and copies with PipelineFilter (the tests compare
-	// the two). srcOpaque: every pixel of the layer being composited is
+	// noPlain draws everything the pipelines of one kind of instance
+	// (PipelinePlain and those after it) would with PipelineQuad, and
+	// copies with PipelineFilter (the tests compare the two). srcOpaque: every pixel of the layer being composited is
 	// opaque (a filtered backdrop of an opaque surface).
 	noPlain, srcOpaque bool
 
@@ -151,9 +151,10 @@ type Encoder struct {
 
 	visitFn func(int, gfx.Command)
 
-	ramps  []*bakedRamp
-	serial uint64 // of the frame being encoded
-	tick   uint64
+	ramps   []*bakedRamp
+	corners []*cornerTable
+	serial  uint64 // of the frame being encoded
+	tick    uint64
 }
 
 // passHead is what a pass starts with.
@@ -566,7 +567,7 @@ func (e *Encoder) Memory() Memory {
 // Rest, which keeps what is costly to make again.
 func (e *Encoder) Trim() {
 	e.res = nil
-	e.ramps = nil
+	e.ramps, e.corners = nil, nil
 	e.frame.Data, e.frame.Images, e.frame.Taps, e.frame.Edges = nil, nil, nil, nil
 	e.graphPix = nil
 }
@@ -963,7 +964,15 @@ func (e *Encoder) emitPiece(in *instance, flags uint32, st *state, quad, piece i
 		first = e.marks[len(e.marks)-1].batches // of the pass being encoded
 	}
 	pl := e.pipeline
-	if pl == PipelineQuad && !e.noPlain && plain(flags, out[SlotHead][1]) {
+	switch {
+	case pl != PipelineQuad || e.noPlain:
+	case flags&^FlagShapeLocal == FlagFull|PaintImageLinear<<FlagPaintShift:
+		pl = PipelineImage
+	case flags == FlagOuterShadow|BlurAnalytic<<FlagBlurShift|PaintSolid<<FlagPaintShift|FlagShadowTable:
+		pl = PipelineShadow
+	case flags == FlagOuterShadow|FlagShapeLocal|BlurAnalytic<<FlagBlurShift|PaintSolid<<FlagPaintShift|FlagShadowTable:
+		pl = PipelineShadowTurned
+	case plain(flags, out[SlotHead][1]):
 		pl = PipelinePlain
 		if (flags&FlagLayer == 0 && flags&FlagOpacity == 0 && out[SlotHead][2]>>24 == 255) || (flags&FlagLayer != 0 && e.srcOpaque && out[SlotHead][1]&255 == 255) {
 			pl = PipelineOpaque // source-over gives the source

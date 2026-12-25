@@ -153,6 +153,8 @@ func classify(pipeline Pipeline, in []byte) (class string, taps int) {
 		}
 		if (flags>>FlagBlurShift)&3 != BlurAnalytic {
 			class += " (hard)"
+		} else if flags&FlagShadowTable != 0 {
+			class += " (table)"
 		}
 	default:
 		class = "fill rect"

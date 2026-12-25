@@ -24,6 +24,9 @@ import (
 //     the rasterizer blurs the rasterized shape with the two marginal
 //     device standard deviations instead, an approximation of the same
 //     picture, so the two differ there by a few levels.
+//
+// With a wide blur, what the rounded corners take from the shadow is read
+// from a table (shadowtable.go).
 func (e *Encoder) shadow(c gfx.DrawShadow) {
 	st := e.top()
 	m := &st.ctm
@@ -97,7 +100,11 @@ func (e *Encoder) shadow(c gfx.DrawShadow) {
 				s.put(&in, SlotBlur, ox, oy)
 				in.floats(SlotBlur+3, 1, 0, 0, 1)
 				in.floats(SlotBlur+4, 0, 0, 0, 0)
-				in.floats(SlotSigma, max(sx, raster.MinSigma), max(sy, raster.MinSigma), 1, 1)
+				sx, sy = max(sx, raster.MinSigma), max(sy, raster.MinSigma)
+				in.floats(SlotSigma, sx, sy, 1, 1)
+				if e.useCornerTable(&in, &s, sx, sy, 1, 1) {
+					flags |= FlagShadowTable
+				}
 			}
 		default:
 			inv, iok := invert(m)
@@ -114,6 +121,9 @@ func (e *Encoder) shadow(c gfx.DrawShadow) {
 				wx := math.Sqrt(float64(inv.a*inv.a) + float64(inv.c*inv.c))
 				wy := math.Sqrt(float64(inv.b*inv.b) + float64(inv.d*inv.d))
 				in.floats(SlotSigma, sigma, sigma, wx, wy)
+				if e.useCornerTable(&in, &s, sigma, sigma, wx, wy) {
+					flags |= FlagShadowTable
+				}
 			}
 		}
 	}

@@ -72,6 +72,7 @@ const PATTERN = 65536u;
 const REPEAT_X = 131072u;
 const REPEAT_Y = 262144u;
 const YUV = 524288u;
+const SHADOW_TABLE = 65536u;
 
 const PAINT_IMAGE = 5u;
 const PAINT_NEAREST = 6u;
@@ -314,6 +315,8 @@ const SHADOW_K = 4.0;
 const PANEL_LEN = 2.0;
 const MAX_PANELS = 6.0;
 const INV_SQRT_2PI = 0.3989422804014327;
+const TABLE_BEFORE = 3.5;
+const TABLE_STEPS = 6.0;
 
 // gauss returns the CDF in x and the density in y.
 fn gauss(t: f32) -> vec2f {
@@ -432,6 +435,28 @@ fn blurred(sh: Shape, s: vec2f, w: vec2f, p: vec2f) -> f32 {
         v -= d;
     }
     return v;
+}
+
+fn cornerTaken(at: vec2f) -> f32 {
+    let size = vec2i(instances[it].tex.y & 65535, instances[it].tex.y >> 16u);
+    let q = (at + TABLE_BEFORE) * TABLE_STEPS;
+    let i = vec2i(floor(q));
+    if (any(i < vec2i(0)) || any(i >= size)) {
+        return 0.0;
+    }
+    let f = q - vec2f(i);
+    let c = edges[instances[it].tex.x + i.y * size.x + i.x];
+    return mix(mix(c.x, c.y, f.x), mix(c.z, c.w, f.x), f.y);
+}
+
+fn softShadow(sh: Shape, s: vec2f, w: vec2f, p: vec2f) -> f32 {
+    let r = sh.rect;
+    let v = (stepAvg(p.x, w.x, r.x, s.x) - stepAvg(p.x, w.x, r.z, s.x)) *
+            (stepAvg(p.y, w.y, r.y, s.y) - stepAvg(p.y, w.y, r.w, s.y));
+    let q = p + 0.5 * w;
+    let a = (q - r.xy) / s;
+    let b = (r.zw - q) / s;
+    return v - cornerTaken(a) - cornerTaken(vec2f(b.x, a.y)) - cornerTaken(b) - cornerTaken(vec2f(a.x, b.y));
 }
 
 // ---------------------------------------------------------------------------
@@ -629,6 +654,9 @@ fn imageColor(uv: vec2f, rel: vec2f, flags: u32, nearest: bool) -> vec4f {
         }
         return vec4f((sum + 32768u) >> vec4u(16u)) / 255.0;
     }
+    if (all(wj == vec2u(0u)) && all(wi == vec2u(256u))) {
+        return vec4f(texel8(i, size)) / 255.0;
+    }
     let sum = texel8(i, size) * (wi.x * wi.y)
             + texel8(vec2i(j.x, i.y), size) * (wj.x * wi.y)
             + texel8(vec2i(i.x, j.y), size) * (wi.x * wj.y)
@@ -636,22 +664,27 @@ fn imageColor(uv: vec2f, rel: vec2f, flags: u32, nearest: bool) -> vec4f {
     return vec4f((sum + 32768u) >> vec4u(16u)) / 255.0;
 }
 
+// flagsOf returns the flags of the instance (quad.frag knows some of them).
+fn flagsOf() -> u32 {
+    return instances[it].head.x;
+}
+
 fn paintColor(rel: vec2f, px: vec2i) -> vec4f {
-    let kind = (instances[it].head.x >> PAINT_SHIFT) & 7u;
+    let kind = (flagsOf() >> PAINT_SHIFT) & 7u;
     if (kind == 0u) {
         return unpack4x8unorm(instances[it].head.z);
     }
     if (kind == PAINT_SPRITE) {
         return textureLoad(sprites, px + instances[it].tex.xy, i32(instances[it].origin.z), 0);
     }
-    let spread = (instances[it].head.x >> SPREAD_SHIFT) & 3u;
+    let spread = (flagsOf() >> SPREAD_SHIFT) & 3u;
     let p = instances[it].paint0.x * rel.x + instances[it].paint0.y * rel.y + instances[it].paint0.z;
     if (kind == 1u) {
         return rampColor(spreadT(p, spread));
     }
     let q = instances[it].paint1.x * rel.x + instances[it].paint1.y * rel.y + instances[it].paint1.z;
     if (kind == PAINT_IMAGE || kind == PAINT_NEAREST) {
-        return imageColor(vec2f(p, q), rel, instances[it].head.x, kind == PAINT_NEAREST);
+        return imageColor(vec2f(p, q), rel, flagsOf(), kind == PAINT_NEAREST);
     }
     if (kind == 2u) {
         return rampColor(spreadT(sqrt(p * p + q * q), spread));
@@ -871,7 +904,7 @@ fn blendPixel(mode: u32, src: vec4i, dst: vec4i) -> vec4i {
 @fragment
 fn main(@builtin(position) position: vec4f, @location(0) @interpolate(flat) index: u32) -> @location(0) vec4f {
     it = index;
-    let flags = instances[it].head.x;
+    let flags = flagsOf();
     let center = position.xy + tgt.origin;
     let rel = center - instances[it].origin.xy;
     let px = vec2i(floor(center));
@@ -906,7 +939,12 @@ fn main(@builtin(position) position: vec4f, @location(0) @interpolate(flat) inde
                 let invT = instances[it].blur.invT;
                 let p = vec2f(inv.x * rel.x + inv.z * rel.y + invT.x,
                               inv.y * rel.x + inv.w * rel.y + invT.y) - 0.5 * w;
-                v = clamp(blurred(instances[it].blur, instances[it].sigma.xy, w, p), 0.0, 1.0);
+                if ((flags & SHADOW_TABLE) != 0u) {
+                    v = softShadow(instances[it].blur, instances[it].sigma.xy, w, p);
+                } else {
+                    v = blurred(instances[it].blur, instances[it].sigma.xy, w, p);
+                }
+                v = clamp(v, 0.0, 1.0);
             } else if (mode != 3u) {
                 v = cover8(instances[it].blur, mode == 2u, rel) / 255.0;
             }

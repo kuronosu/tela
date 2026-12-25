@@ -78,7 +78,8 @@ type Frame struct {
 	// computes (FlagCoverEdges), EdgeSize float32 values each: a line from
 	// (x0, y0) to (x1, y1) in device pixels relative to the origin of the
 	// instance that reads it, on the rasterizer's 1/256 pixel grid but
-	// where contours cross (overlap.go).
+	// where contours cross (overlap.go). And the tables of the corners of
+	// soft shadows (FlagShadowTable).
 	Edges []float32
 	// Unsupported names what the display list holds that this device
 	// cannot draw, each once, in the order met: a command name with the
@@ -276,6 +277,16 @@ const (
 	// FormatRGBA8, and for the pixels an operator clears (popLayer): the
 	// shader's output replaces the pixel.
 	PipelineOpaque
+	// PipelineImage, PipelineShadow and PipelineShadowTurned draw instances
+	// of the quad that cover many pixels and need little of its shader. A
+	// device may compile it once more for each without the rest (ONLY in
+	// shaders/quad.frag), or draw them with the quad's: the inside
+	// (FlagFull) of a DrawImage with the bilinear filter, and an outer
+	// shadow whose corners are in a table (FlagShadowTable), without clips,
+	// of a box in device space or turned (FlagShapeLocal).
+	PipelineImage
+	PipelineShadow
+	PipelineShadowTurned
 )
 
 // The layout of an instance of PipelineQuad: InstanceSlots slots of four
@@ -330,7 +341,7 @@ const (
 	// get the texel of the instance's own pixels in their atlas page
 	// (FlagCoverAtlas: the coverage atlas; PaintSprite: the color atlas),
 	// or the first of its edges in Frame.Edges and their number
-	// (FlagCoverEdges), and what to add to get the texel of the clip mask
+	// (FlagCoverEdges), or a shadow's table (FlagShadowTable), and what to add to get the texel of the clip mask
 	// in the coverage atlas (FlagMask).
 	SlotTex = 23
 
@@ -427,6 +438,10 @@ const (
 	// planes (yuv.go), which SlotYUV describes: each texel it reads is
 	// converted to RGBA first.
 	FlagYUV = 1 << 19
+	// FlagShadowTable says, of a blurred shadow, that what its corners take
+	// is read from a table in Frame.Edges, of cells of four values: SlotTex
+	// holds the first cell, and the width and the height (16 bits each).
+	FlagShadowTable = 1 << 16
 )
 
 // The paint kinds.
