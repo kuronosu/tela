@@ -142,7 +142,7 @@ func gone(err error) bool {
 
 func driver(sys system) sysdec.Driver {
 	register := sync.OnceValues(sys.register)
-	return sysdec.Driver{Gone: gone, Open: func(s sysdec.Stream) (sysdec.Codec, error) {
+	return sysdec.Driver{Gone: gone, FromKey: true, Open: func(s sysdec.Stream) (sysdec.Codec, error) {
 		switch s.Codec {
 		case media.H264, media.HEVC:
 			return open(sys, s)
@@ -212,7 +212,6 @@ type decoder struct {
 	format, session ref // 0 until there are parameter sets
 	pool            planes.Pool
 	last            uintptr // the number of the last packet
-	key             int64   // the time of the last key frame
 	wake            chan struct{}
 	hidden          [][]byte // packets of VP9 that wait for the one that is shown
 
@@ -228,12 +227,9 @@ type packet struct {
 	n      uintptr // for macOS: never used again, for a call may come after a Reset
 	at     int64   // for sysdec
 	params nal.Params
-	// leading is whether it is shown before the key frame that it comes after: it may
-	// need what is before that one, which may not have come.
-	leading bool
-	done    bool
-	image   ref // 0 for a frame that is not to be seen
-	err     error
+	done   bool
+	image  ref // 0 for a frame that is not to be seen
+	err    error
 }
 
 // decoders are those that a session may call, by the number that it was made with:
@@ -316,9 +312,6 @@ func (d *decoder) stop() {
 	}
 }
 
-// Key is told by package sysdec of a key frame.
-func (d *decoder) Key(at int64) { d.key = at }
-
 func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err error) {
 	if d.units() {
 		before, err = d.follow(data)
@@ -345,7 +338,7 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 	d.busy = true
 	n := d.last
 	d.mu.Lock()
-	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params, leading: at < d.key})
+	d.queue = append(d.queue, &packet{n: n, at: at, params: d.now.Params})
 	d.owed[n] = true
 	d.mu.Unlock()
 	if err := d.sys.decode(d.session, d.format, n, data); err != nil {
@@ -373,6 +366,9 @@ func (d *decoder) again() error {
 //
 // Sets without a sequence parameter set among them, or that are the same, are left for
 // macOS to read in the packet, as FFmpeg leaves them.
+//
+// After damage that it does not tell, the decoder of interlaced H.264 has wrong samples in
+// every group of pictures, for ever: each one that needs none before it has its session.
 func (d *decoder) follow(data []byte) (pictures []sysdec.Picture, err error) {
 	next := d.now
 	if d.fresh && len(d.file.Sets) > 0 {
@@ -383,7 +379,8 @@ func (d *decoder) follow(data []byte) (pictures []sysdec.Picture, err error) {
 		next.Params = next.Update(next.Codec, data)
 		next.Sets, next.Box = sets, nil
 	}
-	if d.session != 0 && slices.EqualFunc(next.Sets, d.now.Sets, bytes.Equal) {
+	anew := d.busy && next.Interlaced && nal.Closed(data, next.LengthSize)
+	if d.session != 0 && !anew && slices.EqualFunc(next.Sets, d.now.Sets, bytes.Equal) {
 		return nil, nil
 	}
 	if len(next.Sets) == 0 {
@@ -393,7 +390,7 @@ func (d *decoder) follow(data []byte) (pictures []sysdec.Picture, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if d.session != 0 && pixelsOf(next.Params) == pixelsOf(d.now.Params) && d.sys.accepts(d.session, format) {
+	if d.session != 0 && !anew && pixelsOf(next.Params) == pixelsOf(d.now.Params) && d.sys.accepts(d.session, format) {
 		d.sys.release(d.format)
 		d.now, d.format = next, format
 		return nil, nil
@@ -508,7 +505,7 @@ func (d *decoder) take(working int, all bool) (pictures []sysdec.Picture, err er
 		}
 		if p.err != nil {
 			var s *status
-			if errors.As(p.err, &s) && (s.code == referenceMissing || p.leading && !gone(s)) {
+			if errors.As(p.err, &s) && s.code == referenceMissing {
 				continue // it cannot be shown, and those after it can
 			}
 			return pictures, p.err

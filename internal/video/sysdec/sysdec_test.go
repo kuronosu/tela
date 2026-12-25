@@ -478,3 +478,59 @@ func TestUnsupported(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// A system that fails at them gets no pictures from before the key frame that it starts at,
+// and the others do.
+func TestFromKey(t *testing.T) {
+	b, err := os.Open("testdata/h264-high.mp4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	c, err := container.Open(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ps []media.Packet
+	for {
+		p, err := c.ReadPacket()
+		if err != nil {
+			break
+		}
+		ps = append(ps, p)
+	}
+	const key = 5 // it has three after it that are shown before
+	if !ps[key].Key || ps[key+3].PTS > ps[key].PTS || ps[key+4].PTS < ps[key].PTS {
+		t.Fatal("the clip is another")
+	}
+	for _, from := range []bool{false, true} {
+		f := &fake{}
+		d := open(t, Driver{Open: f.open, FromKey: from}, c.Tracks()[0])
+		send := func(ps []media.Packet) (got int) {
+			f.packets = 0
+			for _, p := range ps {
+				frames, err := d.Decode(p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, m := range frames {
+					m.Done()
+				}
+			}
+			return f.packets
+		}
+		if n := send(ps); n != len(ps) {
+			t.Errorf("FromKey %v: %d packets from the start, want %d", from, n, len(ps))
+		}
+		d.Reset()
+		want := len(ps) - key
+		if from {
+			want -= 3
+		}
+		if n := send(ps[key:]); n != want {
+			t.Errorf("FromKey %v: %d packets from a key frame, want %d", from, n, want)
+		}
+		d.Close()
+		f.idle(t)
+	}
+}
