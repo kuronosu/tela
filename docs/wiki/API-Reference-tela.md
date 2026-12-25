@@ -55,8 +55,12 @@ This page is generated from the doc comments of the package; the same text is on
   - [`type FocusEvent`](#type-focusevent): [`DefaultPrevented`](#func-focusevent-defaultprevented) · [`PreventDefault`](#func-focusevent-preventdefault) · [`StopPropagation`](#func-focusevent-stoppropagation)
   - [`type Font`](#type-font): [`FontData`](#func-fontdata) · [`FontFS`](#func-fontfs) · [`FontURL`](#func-fonturl) · [`Emoji`](#func-font-emoji) · [`Mono`](#func-font-mono) · [`Sans`](#func-font-sans) · [`Scripts`](#func-font-scripts) · [`Serif`](#func-font-serif)
   - [`type FrameTime`](#type-frametime)
-  - [`type GameFrame`](#type-gameframe): [`Down`](#func-gameframe-down) · [`Pressed`](#func-gameframe-pressed)
-  - [`type GameInput`](#type-gameinput): [`UseGameInput`](#func-usegameinput) · [`Read`](#func-gameinput-read)
+  - [`type GameFrame`](#type-gameframe): [`Pad`](#func-gameframe-pad)
+  - [`type GameInput`](#type-gameinput): [`UseGameInput`](#func-usegameinput) · [`Read`](#func-gameinput-read) · [`Wait`](#func-gameinput-wait)
+  - [`type GameKeys`](#type-gamekeys): [`Axis`](#func-gamekeys-axis) · [`Down`](#func-gamekeys-down) · [`Pressed`](#func-gamekeys-pressed) · [`Released`](#func-gamekeys-released)
+  - [`type GameMouse`](#type-gamemouse): [`Down`](#func-gamemouse-down) · [`Pressed`](#func-gamemouse-pressed) · [`Released`](#func-gamemouse-released)
+  - [`type Gamepad`](#type-gamepad): [`Axis`](#func-gamepad-axis) · [`Down`](#func-gamepad-down) · [`Pressed`](#func-gamepad-pressed) · [`Released`](#func-gamepad-released) · [`Rumble`](#func-gamepad-rumble)
+  - [`type GamepadButton`](#type-gamepadbutton)
   - [`type Gradient`](#type-gradient): [`LinearGradient`](#func-lineargradient) · [`Paint`](#func-gradient-paint)
   - [`type GradientStop`](#type-gradientstop): [`Stop`](#func-stop) · [`StopAt`](#func-stopat)
   - [`type HandlerRole`](#type-handlerrole)
@@ -4482,7 +4486,7 @@ ElementRef is a handle on the element it is attached to with h.Ref, returned by 
 - ScrollIntoView scrolls every scrolling ancestor of the element so that it is visible, each as little as possible (block and inline "nearest").
 - Bounds returns the element's border box in window coordinates as a [`Rect`](#type-rect), moved by scrolling and transforms (getBoundingClientRect); the zero Rect before it is laid out. [`UseBounds`](#func-usebounds) follows it in a [`Value`](#type-value).
 - ScrollToIndex(i, align) scrolls an h.VirtualList to item i, placed as [`ScrollAlign`](#type-scrollalign) says, and keeps it there while the items around it are measured; it does nothing for other elements.
-- RequestPointerLock asks for the lock of the mouse, to turn a camera or drag a value without an edge (the DOM's requestPointerLock): its pointer is hidden and stays where it is, and every event of the mouse is the element's, with the distance it moved in MovementX and MovementY. A press then clicks, but starts no drag. h.OnPointerLockChange tells the answer. ExitPointerLock releases it, and so does the user with Escape, which the app does not see; so do the window losing the focus and the element unmounting or getting hidden, disabled or behind a modal. PointerLocked reports whether the element has it. When another element asks, the lock moves to it.
+- RequestPointerLock asks for the lock of the mouse, to turn a camera or drag a value without an edge (the DOM's requestPointerLock): its pointer is hidden and stays where it is, and every event of the mouse is the element's, with the distance it moved in MovementX and MovementY. A press then clicks, but starts no drag. h.OnPointerLockChange tells the answer. ExitPointerLock releases it, and so does the user with Escape, which the app does not see; so do the window or the element losing the focus and the element unmounting or getting hidden, disabled or behind a modal. PointerLocked reports whether the element has it. When another element asks, the lock moves to it.
 - Text fields (h.Input, h.Textarea): Value returns the value (the DOM's input.value: mainly for uncontrolled fields), Select selects all of it, SetSelectionRange(start, end) selects part of it and SelectionRange returns the selection, in UTF-8 byte offsets of the value (HTML's select(), setSelectionRange, selectionStart and selectionEnd); on other elements they do nothing and return "" or 0, 0.
 
 For example, "/" focuses a search box:
@@ -5077,37 +5081,35 @@ type FrameTime struct {
 type GameFrame = core.GameFrame
 ```
 
-GameFrame is what [`GameInput`](#type-gameinput) Read returns: how far the mouse moved (MouseX, MouseY) and its wheel scrolled (WheelX, WheelY) since the Read before, in the units of [`MouseEvent`](#type-mouseevent) and [`WheelEvent`](#type-wheelevent), and the physical keys. Down(code) reports whether a key is down now, and Pressed(code) whether it went down since the Read before, even if it is up again: a quick press is never missed. The codes are those of KeyboardEvent.Code, the place of the key whatever the layout: "KeyW", "ArrowUp", "Space" ([`CodeKeyW`](#type-keycode)...). In dev mode a code that no key has panics.
+GameFrame is the mouse, the keyboard and the gamepads in a frame, returned by [`GameInput`](#type-gameinput) Read: Mouse, Keys and Pad(0), the first [`Gamepad`](#type-gamepad).
+
+Each of them answers three questions about a button or a key:
+
+- Down: is it down? A tap that began and ended since the Read before counts for one frame.
+- Pressed: was it pressed since the Read before? Once for each press: a key that repeats is not pressed again.
+- Released: did the user let it go since the Read before? When the view loses the focus or the gamepad goes, nothing is down and nobody released it.
+
+And Used says whether the user is using the device: something of it moved, or is down. It tells whether to show the keys or the buttons of the gamepad.
+
+In dev mode a name that no key or button has panics.
 
 `GameFrame` is an alias of `core.GameFrame`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
 type GameFrame struct {
-    // MouseX and MouseY are how far the mouse moved, the sum of the MovementX
-    // and MovementY of its events.
-    MouseX, MouseY float32
-    // WheelX and WheelY are how far the wheel or the touchpad scrolled, the sum
-    // of the DeltaX and DeltaY of its WheelEvents.
-    WheelX, WheelY float32
+    Mouse GameMouse
+    Keys  GameKeys
     // contains filtered or unexported fields
 }
 ```
 
-#### func (GameFrame) Down
+#### func (GameFrame) Pad
 
 ```go
-func (f GameFrame) Down(code CodeValue) bool
+func (f GameFrame) Pad(i int) Gamepad
 ```
 
-Down reports whether the physical key code is down now. The values are those of KeyboardEvent.Code: "KeyW", "ArrowUp", "Space", "ShiftLeft".
-
-#### func (GameFrame) Pressed
-
-```go
-func (f GameFrame) Pressed(code CodeValue) bool
-```
-
-Pressed reports whether the physical key code went down since the Read before, even if it is up again by now. The repeats of a key that is held are not presses.
+Pad returns gamepad i, from 0. Without one it is at rest, and Rumble does nothing. The first call in the app opens the gamepads of the system, which the frames after it have.
 
 ### type GameInput
 
@@ -5115,7 +5117,19 @@ Pressed reports whether the physical key code went down since the Read before, e
 type GameInput = core.GameInput
 ```
 
-GameInput is the input of an element as state that a loop reads once a frame, returned by [`UseGameInput`](#func-usegameinput): the same pointer on every build. Its Read returns what happened since the Read before, a [`GameFrame`](#type-gameframe), and forgets it. It is safe from any goroutine and allocates nothing. It has one reader: of two, each event reaches one.
+GameInput is the input of an element as state that a loop reads once a frame, returned by [`UseGameInput`](#func-usegameinput): the same pointer on every build. It has one reader: of two, each event reaches one.
+
+Read returns what happened since the Read before, a [`GameFrame`](#type-gameframe), and forgets it. It is safe from any goroutine and allocates nothing. In the draw function of an h.Canvas it also has the canvas drawn again when there is something new, so one that rests needs neither handlers nor a timer.
+
+Wait(ctx) blocks until there is something new to Read, for a loop that rests in a goroutine of its own. A key that is held or a stick that is pushed is not new. It returns the error of ctx, which ends with the component in [`UseGo`](#func-usego), and panics on the UI thread:
+
+```go
+tela.UseGo(func(ctx context.Context) {
+    for in.Wait(ctx) == nil {
+        step(in.Read())
+    }
+}, tela.Once)
+```
 
 `GameInput` is an alias of `core.GameInput`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
@@ -5131,7 +5145,7 @@ type GameInput struct {
 func UseGameInput(view ElementRef) *GameInput
 ```
 
-UseGameInput returns a [`GameInput`](#type-gameinput) with the mouse and the keyboard of the element view is attached to, for a loop that draws frames: a Canvas, or a goroutine that renders to a [`Texture`](#type-texture).
+UseGameInput returns a [`GameInput`](#type-gameinput) with the mouse, the keyboard and the gamepads for the element view is attached to, for a loop that draws frames: a Canvas, or a goroutine that renders to a [`Texture`](#type-texture).
 
 ```go
 view := tela.UseElementRef()
@@ -5140,12 +5154,15 @@ paused, setPaused := tela.UseState(true)
 return Div(Class("relative h-full"),
     Canvas(func(c *tela.Canvas) {
         f := in.Read() // what happened since the last read
-        cam.Turn(f.MouseX*sens, f.MouseY*sens)
-        if f.Down("KeyW") {
-            cam.Forward(c.Delta)
+        pad := f.Pad(0)
+        dt := float32(c.Delta.Seconds())
+        cam.Turn(f.Mouse.MovementX*sens+pad.RightX*turn*dt, f.Mouse.MovementY*sens+pad.RightY*turn*dt)
+        player.Walk((f.Keys.Axis("KeyA", "KeyD") + pad.LeftX) * dt)
+        if f.Keys.Pressed("Space") || pad.Pressed(tela.GamepadSouth) {
+            player.Jump()
         }
-        if f.Pressed("Space") {
-            player.Jump() // even if it was already released
+        if f.Mouse.Locked && f.Mouse.Pressed(tela.MouseButtonLeft) {
+            gun.Fire()
         }
         scene.Draw(c, cam)
         c.RequestFrame()
@@ -5155,15 +5172,13 @@ return Div(Class("relative h-full"),
     If(paused, Text("Click to play")))
 ```
 
-The keys count while the view, or something inside it, has the keyboard focus, so it needs an h.TabIndex; all of them go up when it loses it. The mouse and its wheel count while their events go to the view, or inside it, and it has the focus or the lock of the mouse ([`ElementRef`](#type-elementref) RequestPointerLock). The view is in the window of the component.
+The view is in the window of the component. The keys count while the view, or something inside it, has the keyboard focus, so it needs an h.TabIndex; the gamepads while its window has it, whatever has it inside. A button of the mouse counts when it is pressed on the view while that has the focus or the lock, and so does the press that gives it the focus.
 
-It only listens: handlers get the same events, whether they stop them or not, and so do the defaults of the keys. Space and the arrows scroll what is around the view, and Tab moves the focus; the view keeps them with a handler:
+The keys that the loop asks for are the game's while the view itself has the focus: Space and the arrows do not scroll the page, for example, and Tab stays if the game reads it. The others, and the shortcuts with Ctrl, Alt or Meta, work as always. To the loop a key is a key: Ctrl+S has KeyS down too.
 
-```go
-OnKeyDown(func(e tela.KeyboardEvent) { e.PreventDefault() })
-```
+The system's gamepads are opened at the app's first call of Pad, so the frames after that one have them.
 
-Buttons are events (h.OnPointerDown, h.OnClick).
+Handlers get the same events, whether the loop reads them or not. An event counts before its handlers run, so a Read after them has it.
 
 #### func (*GameInput) Read
 
@@ -5171,7 +5186,258 @@ Buttons are events (h.OnPointerDown, h.OnClick).
 func (g *GameInput) Read() GameFrame
 ```
 
-Read returns what happened since the Read before, and forgets it.
+Read returns what happened since the Read before, and forgets it. The draw function of a Canvas that calls it runs again when there is something new.
+
+#### func (*GameInput) Wait
+
+```go
+func (g *GameInput) Wait(ctx context.Context) error
+```
+
+Wait blocks until there is something new to read, which it leaves there: of the mouse, of the keys or, once the loop has asked for one, of a gamepad. What stays as it is, a key that is held or a stick that is pushed, is not new. It returns the error of ctx once ctx is done, and context.Canceled when the component unmounts. It panics on the UI thread, where the input arrives.
+
+### type GameKeys
+
+```go
+type GameKeys = core.GameKeys
+```
+
+GameKeys are the keys of a view in a [`GameFrame`](#type-gameframe), by their place on the keyboard whatever the layout: f.Keys.Down("KeyW"), or [`CodeKeyW`](#type-keycode).
+
+Axis("KeyA", "KeyD") is two keys as a stick: -1 while the first is down, 1 while the second is, and 0 with both or none.
+
+`GameKeys` is an alias of `core.GameKeys`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameKeys struct {
+    Used bool // a key is down, or was let go
+    // contains filtered or unexported fields
+}
+```
+
+#### func (GameKeys) Axis
+
+```go
+func (k GameKeys) Axis(negative, positive KeyCode) float32
+```
+
+Axis is two keys as a stick: -1 while the first is down, 1 while the second is, 0 with both or none.
+
+#### func (GameKeys) Down
+
+```go
+func (k GameKeys) Down(code KeyCode) bool
+```
+
+Down reports whether a key is down. A tap that began and ended since the Read before counts for one frame.
+
+#### func (GameKeys) Pressed
+
+```go
+func (k GameKeys) Pressed(code KeyCode) bool
+```
+
+Pressed reports whether a key was pressed since the Read before. The repeats of a key that is held are not presses.
+
+#### func (GameKeys) Released
+
+```go
+func (k GameKeys) Released(code KeyCode) bool
+```
+
+Released reports whether the user let a key go since the Read before.
+
+### type GameMouse
+
+```go
+type GameMouse = core.GameMouse
+```
+
+GameMouse is the mouse of a view in a [`GameFrame`](#type-gameframe). Its buttons are those of events: f.Mouse.Down([`MouseButtonLeft`](#constants)).
+
+X and Y are where the pointer is, from the top-left corner of the view, as LocalX and LocalY of a [`MouseEvent`](#type-mouseevent). MovementX and MovementY are how far the mouse moved while the view had it locked ([`ElementRef`](#type-elementref) RequestPointerLock) or a button that was pressed on the view was down, so a pointer that only passes over the view turns nothing.
+
+WheelX and WheelY are how far the wheel scrolled, in pixels, down and right positive. Notches is WheelY in whole notches of 53 pixels, to go through a list one by one; what is left of one counts for the next.
+
+Locked is whether the view has the mouse. The click that asks for the lock comes while Locked is still false, and is over when it is true: a game that shoots only while Locked does not shoot with it.
+
+`GameMouse` is an alias of `core.GameMouse`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GameMouse struct {
+    // X and Y are where the pointer is, in pixels from the top-left corner of the
+    // view, as LocalX and LocalY of its events. They stay while the mouse is locked
+    // and when the pointer leaves.
+    X, Y float32
+    // MovementX and MovementY are how far the mouse moved while it was locked, or
+    // while a button pressed on the view was down.
+    MovementX, MovementY float32
+    // WheelX and WheelY are how far the wheel scrolled, in pixels, down and right
+    // positive. Notches is WheelY in whole notches of 53 pixels; what is left of
+    // one counts for the next.
+    WheelX, WheelY float32
+    Notches        int
+    // Locked is whether the view has the mouse (RequestPointerLock). The click
+    // that asks for it comes while Locked is still false, and is over when it is
+    // true.
+    Locked bool
+    Used   bool // it moved, also when it only passed over the view, or a button is down
+    // contains filtered or unexported fields
+}
+```
+
+#### func (GameMouse) Down
+
+```go
+func (m GameMouse) Down(b MouseButton) bool
+```
+
+Down reports whether a button that was pressed on the view is down. A click that began and ended since the Read before counts for one frame.
+
+#### func (GameMouse) Pressed
+
+```go
+func (m GameMouse) Pressed(b MouseButton) bool
+```
+
+Pressed reports whether a button was pressed on the view since the Read before.
+
+#### func (GameMouse) Released
+
+```go
+func (m GameMouse) Released(b MouseButton) bool
+```
+
+Released reports whether the user let a button go since the Read before.
+
+### type Gamepad
+
+```go
+type Gamepad = core.Gamepad
+```
+
+Gamepad is a gamepad in a [`GameFrame`](#type-gameframe), as its Pad returns it. Pad(0) is the first one, and there are eight at most: one keeps its number while it is connected, and a new one takes the lowest free. Without one it is at rest and Rumble does nothing, so a loop need not ask for Connected; Name is for the user.
+
+```go
+pad := f.Pad(0)
+cam.Turn(pad.RightX*speed, pad.RightY*speed)
+car.Throttle(pad.RightTrigger)
+if pad.Pressed(tela.GamepadSouth) {
+    player.Jump()
+    pad.Rumble(0.3, 0.8, 150*time.Millisecond)
+}
+```
+
+The sticks, LeftX, LeftY, RightX and RightY, go from -1 to 1, right and down positive as the mouse; the triggers, LeftTrigger and RightTrigger, from 0 to 1. All are 0 at rest: the dead zones are applied. Axis("DPadLeft", "DPadRight") is two buttons as a stick.
+
+Rumble(low, high, d) runs the heavy and the light motor at a speed from 0 to 1, for 5 seconds at most. Another call replaces it, and it ends when the window loses the focus.
+
+`Gamepad` is an alias of `core.Gamepad`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type Gamepad struct {
+    Connected bool
+    Name      string // for the user
+    // The sticks go from -1 to 1, right and down positive as the mouse, and are 0
+    // at rest: the dead zone is applied.
+    LeftX, LeftY, RightX, RightY float32
+    // The triggers go from 0 to 1.
+    LeftTrigger, RightTrigger float32
+    Used                      bool // a stick, a trigger or a button is not at rest, or was let go
+    // contains filtered or unexported fields
+}
+```
+
+#### func (Gamepad) Axis
+
+```go
+func (p Gamepad) Axis(negative, positive GamepadButton) float32
+```
+
+Axis is two buttons as a stick, as GameKeys.Axis: Axis("DPadLeft", "DPadRight").
+
+#### func (Gamepad) Down
+
+```go
+func (p Gamepad) Down(b GamepadButton) bool
+```
+
+Down reports whether a button is down. A tap that began and ended since the Read before counts for one frame.
+
+#### func (Gamepad) Pressed
+
+```go
+func (p Gamepad) Pressed(b GamepadButton) bool
+```
+
+Pressed reports whether a button was pressed since the Read before.
+
+#### func (Gamepad) Released
+
+```go
+func (p Gamepad) Released(b GamepadButton) bool
+```
+
+Released reports whether the user let a button go since the Read before.
+
+#### func (Gamepad) Rumble
+
+```go
+func (p Gamepad) Rumble(low, high float32, d time.Duration)
+```
+
+Rumble runs the motors at low (the heavy one) and high (the light one), from 0 to 1, for d, at most 5 seconds. Another call replaces it, and it ends when the window loses the focus.
+
+### type GamepadButton
+
+```go
+type GamepadButton = core.GamepadButton
+```
+
+GamepadButton is a button of a [`Gamepad`](#type-gamepad) by its place, as the letters change with the make. The sticks and the triggers are buttons too, for a menu or a shot: "LeftStickUp" is down while the stick is pushed at least halfway up, and "LeftTrigger" while the trigger is pulled at all.
+
+`GamepadButton` is an alias of `core.GamepadButton`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+
+```go
+type GamepadButton string
+```
+
+```go
+const (
+    GamepadSouth GamepadButton = "South" // A on an Xbox gamepad, the cross on a PlayStation's, B on a Nintendo's
+    GamepadEast  GamepadButton = "East"  // B, the circle, A
+    GamepadWest  GamepadButton = "West"  // X, the square, Y
+    GamepadNorth GamepadButton = "North" // Y, the triangle, X
+
+    GamepadLeftShoulder  GamepadButton = "LeftShoulder"
+    GamepadRightShoulder GamepadButton = "RightShoulder"
+    GamepadLeftTrigger   GamepadButton = "LeftTrigger"
+    GamepadRightTrigger  GamepadButton = "RightTrigger"
+
+    GamepadDPadUp    GamepadButton = "DPadUp"
+    GamepadDPadDown  GamepadButton = "DPadDown"
+    GamepadDPadLeft  GamepadButton = "DPadLeft"
+    GamepadDPadRight GamepadButton = "DPadRight"
+
+    GamepadLeftStick      GamepadButton = "LeftStick" // pressed in
+    GamepadLeftStickUp    GamepadButton = "LeftStickUp"
+    GamepadLeftStickDown  GamepadButton = "LeftStickDown"
+    GamepadLeftStickLeft  GamepadButton = "LeftStickLeft"
+    GamepadLeftStickRight GamepadButton = "LeftStickRight"
+
+    GamepadRightStick      GamepadButton = "RightStick" // pressed in
+    GamepadRightStickUp    GamepadButton = "RightStickUp"
+    GamepadRightStickDown  GamepadButton = "RightStickDown"
+    GamepadRightStickLeft  GamepadButton = "RightStickLeft"
+    GamepadRightStickRight GamepadButton = "RightStickRight"
+
+    GamepadStart GamepadButton = "Start" // Menu, Options, plus
+    GamepadBack  GamepadButton = "Back"  // View, Share, Create, minus
+    GamepadGuide GamepadButton = "Guide" // the one with the logo; often the system's
+)
+```
+
+The buttons of a [`Gamepad`](#type-gamepad).
 
 ### type Gradient
 
@@ -5476,7 +5742,7 @@ StopPropagation stops the event from bubbling (see MouseEvent).
 ### type KeyCode
 
 ```go
-type KeyCode = core.CodeValue
+type KeyCode = core.KeyCode
 ```
 
 KeyCode is a physical key, the type of [`KeyboardEvent`](#type-keyboardevent).Code: its position on the keyboard whatever the layout (a W3C KeyboardEvent code value), one of the Code constants. Use it for shortcuts that depend on the position (WASD), and Key for those that depend on the meaning (Ctrl+Z):
@@ -5485,10 +5751,10 @@ KeyCode is a physical key, the type of [`KeyboardEvent`](#type-keyboardevent).Co
 if e.Code == tela.CodeKeyW || e.Code == "ArrowUp" { moveUp() }
 ```
 
-`KeyCode` is an alias of `core.CodeValue`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
+`KeyCode` is an alias of `core.KeyCode`, declared in an internal package of the module. pkg.go.dev shows only the alias; the exported fields and methods of the aliased type, listed here, are part of the API:
 
 ```go
-type CodeValue string
+type KeyCode string
 ```
 
 ```go
@@ -5978,7 +6244,7 @@ type KeyboardEvent struct {
     Key KeyValue
     // Code is the physical key ("KeyS", "Enter", "ShiftLeft"), the same
     // whatever the layout and modifiers.
-    Code CodeValue
+    Code KeyCode
     // Location tells left and right modifiers and the numeric keypad
     // apart.
     Location KeyLocation

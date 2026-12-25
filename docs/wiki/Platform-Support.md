@@ -19,7 +19,8 @@ Tela by hand on one yet.
 | Drawing on the GPU | Partly | Partly | Partly | No | Partly |
 | Frames from another renderer, [without a copy](Hooks#external-textures-usetexture) | Partly | Partly | Partly | No | No |
 | Mouse, touchpad, keyboard | Yes | Yes | Yes | Yes | Yes |
-| [Lock of the mouse](Events#games-and-cameras-lock-the-mouse) | Yes | Yes | Yes | Yes | Yes |
+| [Lock of the mouse](Events#games-and-cameras) | Yes | Yes | Yes | Yes | Yes |
+| [Gamepads](Events#gamepads) | Yes | Yes | Partly | Yes | Partly |
 | Touch | No | Partly | Partly | No | Yes |
 | Input methods (Japanese, Chinese...) | Yes | Yes | Yes | Yes | Yes |
 | Clipboard: text, HTML, images, files | Yes | Yes | Yes | Yes | Partly |
@@ -37,6 +38,9 @@ Tela by hand on one yet.
 - **Lock of the mouse:** on Wayland the compositor decides whether it gives it. The
   motion has no acceleration on Linux and Windows; on macOS and in some browsers
   it has the system's.
+- **Gamepads:** on Windows those that work as an Xbox one, four at most; a PlayStation
+  or a Switch gamepad needs something like Steam Input. In a browser those that it
+  knows, from the first button that the user presses, on pages over `https`.
 - **Touch:** on X11 and Windows a finger moves the pointer, as a mouse. In a
   browser it is a finger, with scrolling, pinching and `touch-*` classes.
 - **Clipboard in a browser:** the browser decides which types a page may read,

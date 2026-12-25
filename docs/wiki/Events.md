@@ -61,7 +61,7 @@ default, as React Aria does.)
 |---|---|---|
 | Mouse | [`OnClick`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnClick) [`OnDoubleClick`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDoubleClick) [`OnContextMenu`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnContextMenu) [`OnMouseDown`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseDown) [`OnMouseUp`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseUp) [`OnMouseMove`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseMove) [`OnMouseEnter`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseEnter) [`OnMouseLeave`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnMouseLeave) | [`tela.MouseEvent`](https://pkg.go.dev/github.com/kuronosu/tela#MouseEvent) |
 | Pointer (mouse, touch, pen) | [`OnPointerDown`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerDown) [`OnPointerMove`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerMove) [`OnPointerUp`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerUp) [`OnPointerCancel`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerCancel) [`OnPointerEnter`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerEnter) [`OnPointerLeave`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerLeave) [`OnLongPress`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnLongPress) | [`tela.PointerEvent`](https://pkg.go.dev/github.com/kuronosu/tela#PointerEvent) |
-| Lock of the mouse | [`OnPointerLockChange`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerLockChange) | `bool`: see [Games and cameras](#games-and-cameras-lock-the-mouse) |
+| Lock of the mouse | [`OnPointerLockChange`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnPointerLockChange) | `bool`: see [Games and cameras](#games-and-cameras) |
 | Drag | [`OnDragStart`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDragStart) [`OnDrag`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDrag) [`OnDragEnd`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnDragEnd) | [`tela.DragEvent`](https://pkg.go.dev/github.com/kuronosu/tela#DragEvent) |
 | Keyboard | [`OnKeyDown`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnKeyDown) [`OnKeyUp`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnKeyUp) | [`tela.KeyboardEvent`](https://pkg.go.dev/github.com/kuronosu/tela#KeyboardEvent) |
 | Focus | [`OnFocus`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnFocus) [`OnBlur`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnBlur) | [`tela.FocusEvent`](https://pkg.go.dev/github.com/kuronosu/tela#FocusEvent) |
@@ -281,65 +281,143 @@ small, so that `math.Exp(-DeltaY/100)` is how much it grows. Linux needs a
 compositor with `zwp_pointer_gestures_v1`, or an X server with XInput 2.4. In a
 browser the page zooms, unless a handler calls `PreventDefault()`.
 
-## Games and cameras: lock the mouse
+## Games and cameras
 
-`RequestPointerLock` on an [`ElementRef`](Hooks#handles-on-elements-useelementref) gives
-the mouse to the element, with the names of the web: the pointer is hidden and
-stays where it is, every event of the mouse is the element's, and `MovementX` and
-`MovementY` say how far it moved, with no edge to stop at.
-[`tela.UseGameInput`](https://pkg.go.dev/github.com/kuronosu/tela#UseGameInput) gathers that motion and the keys for a
-loop that draws frames, which asks once a frame:
+A loop that draws frames asks what is down now, instead of waiting for events.
+[`tela.UseGameInput`](https://pkg.go.dev/github.com/kuronosu/tela#UseGameInput) gives it the
+mouse, the keys and the gamepads of an element: `Read`, once a frame and from any
+goroutine, returns what happened since the last one.
 
 ```go
-func Game(cam *Camera, player *Player, scene *Scene) tela.Node {
+func Game() tela.Node {
 	view := tela.UseElementRef()
 	in := tela.UseGameInput(view)
-	paused, setPaused := tela.UseState(true)
+	player := tela.UseRef(ship{})
+	playing, setPlaying := tela.UseState(false)
 
 	return Div(Class("relative h-full"),
 		Canvas(func(c *tela.Canvas) {
-			f := in.Read() // what happened since the last read; from any goroutine
-			cam.Turn(f.MouseX*sens, f.MouseY*sens)
-			if f.Down("KeyW") {
-				cam.Forward(c.Delta)
-			}
-			if f.Pressed("Space") {
-				player.Jump() // even if it was already released
-			}
-			scene.Draw(c, cam)
+			player.Current.step(in.Read(), float32(c.Delta.Seconds()))
+			player.Current.draw(c)
 			c.RequestFrame()
-		}, Ref(view), TabIndex(0), Class("size-full"),
-			OnClick(func() { view.RequestPointerLock() }),
-			OnPointerLockChange(func(locked bool) { setPaused.Set(!locked) })),
-		If(paused, P(Class("absolute inset-x-0 top-4 text-center"), Text("Click to play"))))
+		}, Ref(view), TabIndex(0), AriaLabel("Level"), Class("size-full"),
+			OnClick(view.RequestPointerLock),
+			OnPointerLockChange(setPlaying.Set)),
+		If(!playing, P(Class("pointer-events-none absolute inset-x-0 top-4 text-center"), Text("Click to play"))))
+}
+
+type ship struct {
+	x, y, angle float32
+	shots       int
+}
+
+func (s *ship) step(f tela.GameFrame, dt float32) {
+	pad := f.Pad(0) // the first gamepad; without one, everything at rest
+	x := f.Keys.Axis("KeyA", "KeyD") + pad.LeftX
+	y := f.Keys.Axis("KeyW", "KeyS") + pad.LeftY
+	if l := float32(math.Hypot(float64(x), float64(y))); l > 1 {
+		x, y = x/l, y/l // two keys, or a key and the stick, are not faster
+	}
+	s.x += x * 200 * dt
+	s.y += y * 200 * dt
+	s.angle += f.Mouse.MovementX*0.005 + pad.RightX*3*dt
+	if f.Mouse.Locked && f.Mouse.Pressed(tela.MouseButtonLeft) || pad.Pressed(tela.GamepadRightTrigger) {
+		s.shots++
+		pad.Rumble(0.2, 0.6, 80*time.Millisecond)
+	}
+}
+
+func (s *ship) draw(c *tela.Canvas) {
+	c.FillText(fmt.Sprint("Shots: ", s.shots), 8, 20)
+	c.Translate(c.Width/2+float64(s.x), c.Height/2+float64(s.y))
+	c.Rotate(float64(s.angle))
+	c.MoveTo(0, -16)
+	c.LineTo(10, 12)
+	c.LineTo(-10, 12)
+	c.Fill()
 }
 ```
+
+The size of the view is the canvas's, `c.Width` and `c.Height`. For what a click
+does once, as the tool of an editor, `OnClick` is enough.
+
+### Three questions
+
+A key, a button of the mouse and one of a gamepad answer the same three:
+
+| Method | It is true |
+|---|---|
+| `Down` | While it is down. A tap that began and ended between two frames counts for one, so none is missed |
+| `Pressed` | In the frame after it was pressed, once: a key that repeats is not pressed again |
+| `Released` | In the frame after the user let it go. When the view loses the focus or the gamepad goes, nothing is down and nobody released it, so Alt+Tab does not shoot |
+
+`Axis` is two keys, or two buttons, as a stick: -1, 0 or 1. `Used` says that the user
+is using the device, to show the keys or the buttons of the gamepad.
+
+- **Keys** go by their place: `"KeyW"` is the same key in every layout. They count
+  while the view, or something in it, has the focus, so give it a `TabIndex`.
+- **The keys that the loop asks for are the game's** while the view itself has the
+  focus: Space and the arrows do not scroll the page, and Tab stays in a game that
+  reads it. The others, and the shortcuts with Ctrl, Alt or Meta, work as always.
+  Ctrl+S is also S to the loop.
+- **Buttons of the mouse** count when they are pressed on the view while it has the
+  focus or the lock; the click that gives it the focus counts too.
+- **A loop that rests** needs no handlers. A canvas whose draw function calls `Read`
+  is drawn again when there is something new, without `RequestFrame`. Its
+  `c.Delta` is 0 in that first draw, so what a key moves by the time starts in the
+  next. A loop in a goroutine, for a scene that
+  [another renderer draws](Hooks#external-textures-usetexture), rests in
+  `in.Wait(ctx)`.
+- **Handlers** get the same events, after the loop's state has them.
+
+### The mouse, and its lock
+
+`f.Mouse.X` and `Y` are where the pointer is in the view, and `MovementX` and
+`MovementY` how far the mouse moved while a button that was pressed on the view is
+down, or while the view has the mouse locked. So a drag turns a camera without a
+lock, and a pointer that passes over it does nothing. `WheelX` and `WheelY` are the
+wheel's pixels, and `Notches` its whole notches, to go through a list one by one.
+
+`RequestPointerLock` on an [`ElementRef`](Hooks#handles-on-elements-useelementref) gives
+the mouse to the element, with the names of the web: the pointer is hidden and
+stays where it is, every event of the mouse is the element's, and there is no edge to
+stop at.
 
 - **The answer comes later**, to `OnPointerLockChange`: `true`, or `false` when the
   system refuses, as without the window's focus, or says nothing in a second.
 - **The user can always leave:** the first Escape releases the mouse and does
-  nothing else; the app does not see it. `ExitPointerLock`, the window losing the
-  focus, and the element unmounting, hidden, disabled or behind a modal end the
-  lock too, each with one `false`.
-- **While it is locked** a press clicks but starts no drag, nothing is hovered or
-  left, and fingers work as always.
-- **`Read`** returns what happened since the last one, so it has one reader. It has
-  the mouse's motion, the wheel, the keys that are down (`Down`) and those that
-  went down (`Pressed`), by their place on the keyboard: `"KeyW"` is the same key
-  in every layout. A repeat is not a press, and all keys go up when the focus
-  leaves.
-- **What counts:** the keys, while the view or something in it has the focus, so
-  give it a `TabIndex`; the mouse, while its events go to the view and it has the
-  focus or the lock.
-- **It only listens.** Handlers get the same events, and Space still scrolls and
-  Tab still moves the focus, unless the view has
-  `OnKeyDown(func(e tela.KeyboardEvent) { e.PreventDefault() })`.
+  nothing else; the app does not see it. `ExitPointerLock`, the element or the window
+  losing the focus, and the element unmounting, hidden, disabled or behind a modal end
+  the lock too, each with one `false`.
+- **While it is locked** a press clicks but starts no drag, and nothing is hovered or
+  left. A finger does what it always does; one that focuses another element ends the
+  lock.
+- **The click that asks for the lock** comes while `f.Mouse.Locked` is still false, and
+  is over when it is true: shoot only while `Locked`. The buttons are up again when the
+  lock ends.
 
-Without a lock `MovementX` and `MovementY` are the distance from the pointer's
-move before, as in the DOM. For a scene that another renderer draws, read the
-input in the goroutine that waits in
-[`Texture.NextFrame`](Hooks#external-textures-usetexture). A test moves the locked
-mouse with [`App.MoveMouseBy`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.MoveMouseBy).
+Without a lock the `MovementX` and `MovementY` of a `MouseEvent` are the distance
+from the pointer's move before, as in the DOM.
+
+### Gamepads
+
+`f.Pad(0)` is the first gamepad, and one keeps its number while it is connected.
+Without one it is at rest and `Rumble` does nothing, so no check is needed;
+`Connected` and `Name` are for the user.
+
+- **Sticks and triggers:** `LeftX`, `LeftY`, `RightX` and `RightY` go from -1 to 1, right
+  and down positive as the mouse, and `LeftTrigger` and `RightTrigger` from 0 to 1, with
+  their dead zones applied.
+- **Buttons go by their place,** as their letters change with the make:
+  [`tela.GamepadSouth`](https://pkg.go.dev/github.com/kuronosu/tela#GamepadSouth) is A on an Xbox
+  gamepad and the cross on a PlayStation's. The sticks and the triggers are buttons too,
+  for a menu: `"LeftStickUp"` is down from half of the way.
+- **`Rumble(low, high, d)`** runs the heavy and the light motor for 5 seconds at most.
+- **They count while the window has the focus,** whatever has it inside, so Start works
+  before anybody clicks. The system's are opened at the app's first call of `Pad`.
+
+Which gamepads work on each system is in [Platform Support](Platform-Support), and
+[Testing](Testing#actions) has a mouse, held keys and a gamepad for the tests.
 
 ## Fingers
 

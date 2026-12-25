@@ -172,7 +172,7 @@ An element takes props and children in one list, in any order: `Div(Class("p-4")
 | `tela.UseMemo(compute, deps...)`, `tela.UseOnce(init)`, `tela.UseCallback(fn)` | Cached value; computed once; a stable comparable `tela.Callback[F]` (call `cb.Fn()`) |
 | `r := tela.UseRef(init)` | `r.Current` persists, no rebuild |
 | `el := tela.UseElementRef()` + `Ref(el)` | `el.Focus()`, `Blur`, `Click`, `Bounds()`, `ScrollTo/ScrollBy`, `ScrollIntoView()`, `ScrollToIndex(i, tela.AlignEnd)`, `Value()`, `Select()`, `RequestPointerLock()` |
-| `in := tela.UseGameInput(el)` | `f := in.Read()` in a draw loop: `f.MouseX`, `f.Down("KeyW")`, `f.Pressed("Space")` |
+| `in := tela.UseGameInput(el)` | `f := in.Read()` in a draw loop: `f.Mouse.MovementX`, `f.Keys.Down("KeyW")`, `f.Pad(0).LeftX` |
 | `tela.UseID()` | A stable unique id (label `For` + input `ID`) |
 | `ctx := tela.CreateContext(def)` (package level), `ctx.Provider(v, children...)`, `tela.UseContext(ctx)` | Context; only readers rebuild |
 | `v := tela.UseValue(init)` | Observable value: `v.Get()` in build rebuilds; read in a `...Fn` style prop (`tela.WidthFn`, `TranslateFn`, `OpacityFn`, `BgFn`...) or `TextFn` it only relayouts/repaints (recipe animation). `v.Set` from any goroutine |
