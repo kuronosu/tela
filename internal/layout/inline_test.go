@@ -219,3 +219,35 @@ func TestInlineMargins(t *testing.T) {
 		}
 	}
 }
+
+// An absolutely positioned box in a child of an inline container that is its
+// containing block.
+func TestInlineEscapedAbsolute(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(*Style)
+		x, y float32
+	}{
+		{"relative", func(s *Style) { s.Position = PositionRelative }, 2 + 80, 2 + 40},
+		{"transform", func(s *Style) { s.ContainingBlock = true }, 2 + 80, 2 + 40},
+		{"rtl", func(s *Style) { s.Position, s.Direction = PositionRelative, RTL }, 2 + 80, 2 + 40},
+		{"static", func(*Style) {}, 150, 100}, // the root's
+	} {
+		abs := box(styleOf(func(s *Style) {
+			s.Position, s.Width, s.Height = PositionAbsolute, Px(10), Px(10)
+			s.Inset = Edges{Left: Percent(0.5), Top: Percent(0.5), Right: Auto, Bottom: Auto}
+		}))
+		atom := box(styleOf(func(s *Style) { s.Width, s.Height = Px(40), Px(20) }), abs)
+		row := &rowNode{testNode: testNode{children: []*testNode{atom}, style: styleOf(func(s *Style) {
+			s.Width, s.Height, s.Border = Px(164), Px(84), EdgesAll(Px(2))
+			s.Padding = EdgesAll(Px(5))
+			c.set(s)
+		})}}
+		var e Engine
+		e.Compute(&wrapper{style: styleOf(func(s *Style) { s.Width, s.Height = Px(300), Px(200) }), kid: row}, DefiniteSpace(300), DefiniteSpace(200))
+		a, r := rectOf(atom), rectOf(abs)
+		if x, y := a[0]+r[0], a[1]+r[1]; x != c.x || y != c.y || r[2] != 10 || r[3] != 10 {
+			t.Errorf("%s: the box is at %g, %g, %g x %g; want %g, %g, 10 x 10", c.name, x, y, r[2], r[3], c.x, c.y)
+		}
+	}
+}

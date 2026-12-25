@@ -155,6 +155,25 @@ func TestInlineRelativeOffsetChange(t *testing.T) {
 	}
 }
 
+// An absolute box in a button of a relative box, whose content is a
+// paragraph: placed in the relative box, also when it starts or stops being
+// one (a badge in a Button).
+func TestAbsoluteInAtomicInline(t *testing.T) {
+	step := func(outer, inner string) func() Node {
+		return func() Node {
+			return div(Class("p-4"), div(Class("h-20 w-40 "+outer),
+				button(Class("h-6 w-20 bg-red-500"), div(Key("a"), Class("top-1/2 left-1/2 size-4 bg-blue-500 "+inner)))))
+		}
+	}
+	tr := newTestTree(t, 200, 200, step("relative", "absolute")(), nil)
+	tr.Frame()
+	wantRect(t, mustFind(t, tr, "a"), 16+80, 16+40, 16, 16)
+	likeMounted(t, 200, 200, step("", "absolute"), step("relative", "absolute"))
+	likeMounted(t, 200, 200, step("", "absolute"), step("translate-x-2", "absolute"))
+	likeMounted(t, 200, 200, step("relative", "absolute"), step("", "absolute"))
+	likeMounted(t, 200, 200, step("relative", ""), step("relative", "absolute"))
+}
+
 func TestTruncatedAtomHidden(t *testing.T) {
 	root := div(Class("p-0"), p(Key("p"), Class("w-[120px] truncate"),
 		Text("A long line of text that is truncated "), button(Key("b"), Class("bg-red-500 px-2"), Text("Hidden"))))
