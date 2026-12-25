@@ -159,8 +159,11 @@
 //
 //   - A flex container sized under definite available space is
 //     fit-content sized (Taffy sums the flex bases).
-//   - The flex base size alone clamps the intrinsic contributions of items
-//     that do not grow or shrink (Taffy also takes the preferred size).
+//   - Intrinsic main sizes are Blink's: an item of a row counts with its
+//     content contribution within its min and max widths, or with its
+//     hypothetical width when it cannot grow or shrink to it, a scroll
+//     container too (Taffy counts one with its flex base size), and an item
+//     of a column with its hypothetical height.
 //   - An item with an aspect ratio and a definite cross size has the
 //     transferred size as its content size suggestion, which the min and
 //     max cross sizes transferred through the ratio clamp.
@@ -250,7 +253,9 @@
 //     aspect ratio into its minimum contribution. A percentage min size
 //     of an indefinite grid area counts as 0 (its length part for a
 //     calc()) in the minimum contribution, not as auto, as for flex items
-//     (ADR-268).
+//     (ADR-268). That contribution is never less than the item's padding
+//     and border, a definite size is within its min and max sizes in it, and
+//     a min-content or max-content one counts whole (Blink).
 //   - Items whose width depends on their height (an aspect ratio and an
 //     auto width) are measured with an estimate of the rows, sized first.
 //   - Named lines follow CSS Grid 1 section 8.3 (see grid_tracks.go).

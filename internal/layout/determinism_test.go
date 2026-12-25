@@ -82,7 +82,11 @@ import (
 //
 // Recorded again for fixed boxes in absolute ones that another box lays out:
 // only its new case (fixed_in_absolute).
-const wantLayoutDigest uint64 = 0xbe2e3c61c36b7893
+//
+// Recorded again for the contributions of the items of grids and flex rows:
+// their new cases (grid_item_minimum, flex_row_contributions) and 43 of the
+// 200 random trees; every Taffy fixture and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0xb3aec5c41293e6dd
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

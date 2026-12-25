@@ -59,10 +59,6 @@ type flexItem struct {
 	violation      float32
 	frozen         bool
 
-	// contentFlexFraction is the max- or min-content flex fraction
-	// (https://www.w3.org/TR/css-flexbox-1/#intrinsic-main-sizes).
-	contentFlexFraction float32
-
 	hypoInner   size
 	hypoOuter   size
 	target      size
@@ -905,158 +901,94 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 
 // flexIntrinsicMainSize returns the container's min- or max-content main
 // size: the largest sum, over the lines, of the items' content
-// contributions (9.9.1).
+// contributions (9.9.1). They are Blink's: an item of a column counts with
+// its hypothetical height, as a column of indefinite height lays it out, and
+// one of a row with its min- or max-content contribution (rowContribution).
 func (e *Engine) flexIntrinsicMainSize(n Node, avail availSize, lines []flexLine, c *flexConsts) float32 {
 	dir := c.dir
 	var mainSize float32
 	for li := range lines {
 		line := &lines[li]
-		for i := range line.items {
-			it := &line.items[i]
-			styleMin := it.minSize.main(dir)
-			stylePref := it.size.main(dir)
-			styleMax := it.maxSize.main(dir)
-			marginMain := it.margin.mainSum(dir)
-
-			// The flex base size clamps the contribution of items that do
-			// not grow (max) or shrink (min) (csswg-drafts#1435). Taffy
-			// takes the larger of the base size and the preferred size;
-			// Chromium 152 uses the base size alone
-			// (xpadding_border_overrides_size_flex_basis_0).
-			clampingBasis := some(it.flexBasis)
-			var basisMin, basisMax opt
-			if it.flexShrink == 0 {
-				basisMin = clampingBasis
-			}
-			if it.flexGrow == 0 {
-				basisMax = clampingBasis
-			}
-			minMain := fmax(styleMin.maybeMax(basisMin).or(basisMin).unwrapOr(it.resolvedMinMain), it.resolvedMinMain)
-			maxMain := styleMax.maybeMin(basisMax).or(basisMax).unwrapOr(inf)
-
-			var contribution float32
-			switch {
-			case stylePref.ok && (maxMain <= minMain || maxMain <= stylePref.v):
-				contribution = fmax(fmin(stylePref.v, maxMain), minMain) + marginMain
-			case maxMain <= minMain:
-				contribution = minMain + marginMain
-			case it.isScrollContainer():
-				contribution = it.flexBasis + marginMain
-			case stylePref.ok:
-				// A definite preferred size is the content contribution,
-				// floored by padding and border.
-				pb := it.padding.mainSum(dir) + it.border.mainSum(dir)
-				content := fmax(stylePref.v, pb) + marginMain
-				if c.isRow {
-					contribution = fclampOpt(content, styleMin, styleMax)
-				} else {
-					contribution = fclampOpt(fmax(content, it.flexBasis), styleMin, styleMax)
-				}
-			case it.replaced:
-				contribution = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).main(dir) + marginMain
-				if !c.isRow {
-					contribution = fmax(contribution, it.flexBasis)
-				}
-				contribution = fclampOpt(contribution, styleMin, styleMax)
-			default:
-				crossParent := c.nodeInner.cross(dir)
-				crossMarginSum := c.margin.crossSum(dir)
-				childMinCross := it.minSize.cross(dir).addF(crossMarginSum)
-				childMaxCross := it.maxSize.cross(dir).addF(crossMarginSum)
-				crossAvail := avail.cross(dir)
-				if crossAvail.Kind == Definite {
-					crossAvail.Value = crossParent.unwrapOr(crossAvail.Value)
-				}
-				crossAvail = crossAvail.maybeClamp(childMinCross, childMaxCross)
-
-				// The same cross size as the flex base size's
-				// (measureCross): a w-fit item of a column contributes
-				// its height at its fit-content width.
-				var ckd optSize
-				var crossKnown opt
-				crossKnown, crossAvail, _ = measureCross(c, it, crossAvail, none, none)
-				if !crossKnown.ok {
-					crossKnown = e.fitCross(n, c, it, crossAvail, c.nodeInner)
-				}
-				ckd.setCross(dir, crossKnown)
-				childAvail := avail.withCross(dir, crossAvail)
-				measured := e.measureChildSize(n, it.node, ckd, c.nodeInner, childAvail, contentSize, dir.mainAxis())
-
-				// A known cross size transferred through the aspect ratio
-				// floors the measured size: the content grows the box only
-				// through its automatic minimum, so a min main size or a
-				// scroll container keeps the transferred size (an
-				// aspect-square min-h-0 item at 5 px wide contributes 5
-				// px whatever its content, ADR-268). Without a known cross
-				// size, the transferred min and max cross sizes clamp the
-				// measured size, as for the base size.
-				if it.ratio.ok {
-					if cross := ckd.cross(dir); cross.ok {
-						transferred := transferToMain(dir, cross, it.ratio).v
-						if styleMin.ok || automaticMinSize(overflowIn(it.st, dir.mainAxis())).ok {
-							measured = transferred
-						} else {
-							measured = fmax(measured, transferred)
-						}
-					} else {
-						measured = it.clampContentByRatio(dir, measured)
-					}
-				}
-				content := measured + marginMain
-				// Asymmetric between rows and columns; this matches WebKit
-				// and Firefox (the flex_basis_unconstraint_* fixtures).
-				if c.isRow {
-					contribution = fclampOpt(content, styleMin, styleMax)
-				} else {
-					contribution = fclampOpt(fmax(content, it.flexBasis), styleMin, styleMax)
-				}
-			}
-
-			if c.isRow {
-				if w := it.st.compressedWidth(it.padding.hsum() + it.border.hsum()); w.ok && avail.w.Kind == MinContentSpace {
-					// An item that cannot flex to it keeps its size
-					// (Chromium).
-					if it.basisDefinite && (w.v > it.flexBasis && it.flexGrow == 0 || w.v < it.flexBasis && it.flexShrink == 0) {
-						w.v = it.hypoInner.w
-					}
-					contribution = w.v + marginMain
-				}
-			}
-
-			diff := contribution - it.flexBasis
-			switch {
-			case diff > 0:
-				it.contentFlexFraction = diff / fmax(1, it.flexGrow)
-			case diff < 0:
-				it.contentFlexFraction = diff / float32(fmax(1, it.flexShrink)*it.innerFlexBasis)
-			default:
-				it.contentFlexFraction = 0
-			}
-		}
-
-		// The spec scales by the line's largest flex fraction; Chrome and
-		// Firefox use each item's own fraction, and so does Taffy.
 		var sum float32
 		for i := range line.items {
 			it := &line.items[i]
-			var contribution float32
-			switch {
-			case it.contentFlexFraction > 0:
-				contribution = float32(fmax(1, it.flexGrow) * it.contentFlexFraction)
-			case it.contentFlexFraction < 0:
-				scaled := float32(fmax(1, it.flexShrink) * it.innerFlexBasis)
-				if scaled != 0 {
-					contribution = float32(scaled * it.contentFlexFraction)
-				}
+			size := it.hypoInner.main(dir)
+			if c.isRow {
+				size = e.rowContribution(n, avail, c, it)
 			}
-			s := it.flexBasis + contribution
-			it.outerTarget.setMain(dir, s)
-			it.target.setMain(dir, s)
-			sum += s
+			size += it.margin.mainSum(dir)
+			if c.isRow && c.isWrap {
+				size = fmax(size, 0) // a negative margin takes no more than the item
+			}
+			it.outerTarget.setMain(dir, size)
+			it.target.setMain(dir, size)
+			sum += size
 		}
 		mainSize = fmax(mainSize, sum+sumGaps(c.gap.main(dir), len(line.items)))
 	}
 	return mainSize
+}
+
+// rowContribution returns the border-box width that an item of a row
+// contributes to the row's min- or max-content width.
+func (e *Engine) rowContribution(n Node, avail availSize, c *flexConsts, it *flexItem) float32 {
+	pb := it.padding.hsum() + it.border.hsum()
+	var w float32
+	switch compressed := it.st.compressedWidth(pb); {
+	case compressed.ok && avail.w.Kind == MinContentSpace:
+		w = compressed.v
+	case it.size.w.ok:
+		// A definite preferred size is the contribution, floored by
+		// padding and border.
+		w = fmax(it.size.w.v, pb)
+	case it.replaced:
+		w = e.flexReplaced(c, it, replacedAxis{ignore: true}, false).w
+	default:
+		w = e.rowContentContribution(n, avail, c, it)
+	}
+	w = fmax(fclampOpt(w, it.minSize.w, it.maxSize.w), pb)
+	if it.basisDefinite && (w > it.flexBasis && it.flexGrow == 0 || w < it.flexBasis && it.flexShrink == 0) {
+		// An item that cannot flex to it keeps its hypothetical size.
+		w = it.hypoInner.w
+	}
+	return w
+}
+
+// rowContentContribution measures the content of an item of a row for
+// rowContribution.
+func (e *Engine) rowContentContribution(n Node, avail availSize, c *flexConsts, it *flexItem) float32 {
+	marginSum := c.margin.vsum()
+	crossAvail := avail.h
+	if crossAvail.Kind == Definite {
+		crossAvail.Value = c.nodeInner.h.unwrapOr(crossAvail.Value)
+	}
+	crossAvail = crossAvail.maybeClamp(it.minSize.h.addF(marginSum), it.maxSize.h.addF(marginSum))
+
+	// The same cross size as the flex base size's (measureCross).
+	h, crossAvail, _ := measureCross(c, it, crossAvail, none, none)
+	space := avail.w
+	if k, s, _ := resolveSizingKeyword(it.sizeStyle.w, none, none); k == keywordMeasure {
+		space = s // a width of its own, such as max-content
+	}
+	w := e.measureChildSize(n, it.node, optSize{h: h}, c.nodeInner, availSize{space, crossAvail}, contentSize, horizontal)
+	switch {
+	case !it.ratio.ok:
+		return w
+	case !h.ok:
+		// The transferred min and max heights clamp the measured size, as
+		// for the base size.
+		return it.clampContentByRatio(c.dir, w)
+	}
+	// A known height transferred through the aspect ratio floors the
+	// measured size: the content grows the box only through its automatic
+	// minimum, so a min width or a scroll container keeps the transferred
+	// size (an aspect-square min-h-0 item at 5 px wide contributes 5 px
+	// whatever its content, ADR-268).
+	t := float32(h.v * it.ratio.v)
+	if it.minSize.w.ok || automaticMinSize(it.st.OverflowX).ok {
+		return t
+	}
+	return fmax(w, t)
 }
 
 // resolveFlexibleLengths resolves the flexible lengths of a line's items

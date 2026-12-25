@@ -43,7 +43,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Layout, drawing and input
 
 - **Layout against Chromium (ADR-268):**
-  - A scrolling item (a textarea, an `overflow-auto` box) in a grid counts by its min-content, so one long word widens a `1fr` column.
   - A grid with a ratio that measures its content sizes a `minmax(min-content, …)` row unconstrained. An auto column of an `aspect-*` item with `min-h-0` takes the width that the content's height gives. `aspect-*` with `w-full` takes its height from the width before `max-w-*`.
   - A line that holds only out-of-flow anchors after a forced break makes a line box of its own.
   - Positioned spans are painted after their paragraph, not among the stacking context's other boxes. `top-[N%]` on a span counts as 0.

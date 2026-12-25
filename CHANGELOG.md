@@ -91,6 +91,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `examples/chat`: in a window under 640 px the conversations are over the open one, so no message or header is cut at 360 px.
 - `examples/dashboard`, also a template of `tela new`: in a narrower window the header and the rows wrap, the board is one column and, under 1024 px, the rail is on top and the Pulse pane under the overview, so no text is cut at 360 px or with large text.
 - A `fixed` box inside an `absolute` one is in its place, at its size, from the first frame, also when the `absolute` one belongs to a box further up than its parent.
+- A long word in a box that scrolls no longer widens the grid column or the row around it past the box's `max-w-*`, and in a grid such a box counts with its padding. A `h-*` or `w-*` over the item's `max-h-*` or `max-w-*` no longer makes its row or column larger than the item.
 
 ## [0.14.17] - 2026-12-24
 

@@ -27,6 +27,25 @@ func TestGridItems(t *testing.T) {
 	wantRect(t, mustFind(t, tr, "d"), 0, 32, 300, 16)
 }
 
+// TestGridScrollItems checks that a long word in an item that scrolls does
+// not widen its column: the automatic minimum size of a scroll container
+// is 0, and it counts with its padding and border.
+func TestGridScrollItems(t *testing.T) {
+	const word = "Donaudampfschiffahrtselektrizitätenhauptbetriebswerk"
+	for name, item := range map[string]Node{
+		"textarea": textarea(Key("s"), DefaultValue(word), Class("p-3")),
+		"auto":     div(Key("s"), Class("overflow-auto p-3"), Text(word)),
+		"max":      div(Class("flex"), div(Key("s"), Class("overflow-auto p-3 max-w-[100px]"), Text(word))),
+	} {
+		tr := newTestTree(t, 400, 300, div(Class("flex w-[200px]"),
+			div(Key("g"), Class("grid flex-1 min-w-0 grid-cols-[1fr_1fr]"), item, div(Key("b"), Class("h-4")))), nil)
+		tr.Frame()
+		if g, s, b := mustFind(t, tr, "g"), mustFind(t, tr, "s"), mustFind(t, tr, "b"); g.Rect.Width() != 200 || s.Rect.Width() != 100 || b.Rect.X0 != 100 {
+			t.Errorf("%s: the grid is %v wide, the item %v and the next one at %v, want 200, 100 and 100", name, g.Rect.Width(), s.Rect.Width(), b.Rect.X0)
+		}
+	}
+}
+
 // TestGridDisplayChange switches a container between flex and grid and
 // changes its template: the boxes follow, and an equal template keeps its
 // layout pointer.

@@ -310,7 +310,8 @@ func (ts *trackSizer) measure(i int, space AvailableSpace) float32 {
 
 // measureMinimum measures the minimum contribution of item i (CSS Grid 1
 // section 6.6): its preferred size, else its min size, else 0 for a scroll
-// container, else its automatic minimum size.
+// container, else its automatic minimum size, and never less than its
+// padding and border.
 func (ts *trackSizer) measureMinimum(i int) float32 {
 	it, area := ts.box(i), ts.area(i)
 	v := ts.minimumOf(i, &it, area)
@@ -324,10 +325,16 @@ func (ts *trackSizer) minimumOf(i int, it *gridBox, area optSize) float32 {
 	if st.Replaced {
 		ratio = none // its size is its content's (knownDimensions)
 	}
+	style, minStyle, pb := st.Width, st.MinWidth, it.inlinePB()
+	if a == vertical {
+		style, minStyle = st.Height, st.MinHeight
+		pb = st.Padding.resolveOrZero(area.w).vsum() + st.Border.resolveOrZero(area.w).vsum()
+	}
 	sz, minSize, maxSize := ts.e.ratioSizes(it.node, st, area)
 	if v := sz.applyAspectRatioClamped(ratio, minSize, maxSize).get(a); v.ok {
+		v.v = fmax(fclampOpt(v.v, minSize.get(a), maxSize.get(a)), pb)
 		if a == horizontal {
-			return st.contribution(v.v, it.inlinePB(), MinContentConstraint)
+			return st.contribution(v.v, pb, MinContentConstraint)
 		}
 		return v.v
 	}
@@ -336,18 +343,25 @@ func (ts *trackSizer) minimumOf(i int, it *gridBox, area optSize) float32 {
 	// Taffy transfers it). A percentage min size of an indefinite area
 	// counts as 0 (its length part for a calc()), not as auto (CSS Sizing 3
 	// section 5.2.1, as for flex items since ADR-157; Chromium, ADR-268).
-	minStyle := st.minSize().w
-	if a == vertical {
-		minStyle = st.minSize().h
+	// A track with an auto min is not a fixed one: the area is not known
+	// in a, as min-content contributions are measured.
+	minContent := func() float32 {
+		if c := ts.c[i].minContent; c == c {
+			return c
+		}
+		return ts.measure(i, MinContentConstraint)
+	}
+	if style.Unit == UnitMinContent || style.Unit == UnitMaxContent {
+		return minContent() // a size of its own, whatever the area (Blink)
 	}
 	if v := minStyle.resolveSize(area.get(a)); v.ok {
-		return v.v
+		return fmax(v.v, pb)
 	}
 	if v := minStyle.resolveSize(some(0)); v.ok {
-		return v.v
+		return fmax(v.v, pb)
 	}
 	if ts.m.items[i].is(itemScrolls, a) {
-		return 0
+		return pb
 	}
 	// The content-based minimum applies when the item spans a track with
 	// an auto min sizing function and, spanning several tracks, none is
@@ -359,17 +373,15 @@ func (ts *trackSizer) minimumOf(i int, it *gridBox, area optSize) float32 {
 		flexible = flexible || sp[k].isFlexible()
 	}
 	if !autoMin || (len(sp) > 1 && flexible) {
-		return 0
+		return pb
 	}
-	// A track with an auto min is not a fixed one: the area is not known
-	// in a, as min-content contributions are measured.
-	c := ts.c[i].minContent
-	if c != c {
-		c = ts.measure(i, MinContentConstraint)
+	// The content-based minimum is clamped by what the fixed max sizing
+	// functions of the spanned tracks leave the item.
+	limit := spannedFixedTrackLimit(sp, ts.inner.get(a)).subF(ts.c[i].margin)
+	if limit.ok {
+		limit.v = fmax(limit.v, pb)
 	}
-	// The content-based minimum is clamped by the fixed max sizing
-	// functions of the spanned tracks.
-	return fminOpt(c, spannedFixedTrackLimit(sp, ts.inner.get(a)))
+	return fminOpt(minContent(), limit)
 }
 
 // distribution says whether minimum or maximum contributions are being
@@ -483,7 +495,7 @@ func (ts *trackSizer) resolveIntrinsic() {
 				}
 				if anyMax {
 					distributeToBase(isFlex, space, sp, maxContentMin, func(*gridTrack) float32 { return inf }, distMaximum, basis)
-				} else {
+				} else if !isFlex { // auto mins beside a flexible track are left to its fraction (Blink)
 					distributeToBase(isFlex, space, sp, autoMin, func(t *gridTrack) float32 { return t.fitContentLimitedGrowthLimit(basis) }, distMaximum, basis)
 				}
 			}
@@ -935,7 +947,7 @@ func (ts *trackSizer) expandFlexible(space AvailableSpace) {
 				continue
 			}
 			// resolveIntrinsic has measured it.
-			b = fmax(b, findFrSize(it.spanned(ts.a, tracks), ts.c[i].maxContent))
+			b = fmax(b, findFrSize(it.spanned(ts.a, tracks), ts.maxContent(i)))
 		}
 		frac = fmax(a, b)
 
