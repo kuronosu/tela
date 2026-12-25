@@ -83,6 +83,7 @@ func TestRefused(t *testing.T) {
 		{"AV1", &fake{noOpen: notAvailable}, av1, "this Mac has no decoder of AV1"},
 		{"AV1 without its parameters", &fake{}, bare, "this Mac has no decoder of AV1"},
 		{"AV1 without its parameters and with hardware", &fake{parts: parts}, bare, ""},
+		{"AV1 that it only says it has", &fake{noOpen: noDecoder, parts: parts}, av1, "this Mac has no decoder of AV1"},
 		{"an older macOS", &fake{old: true, parts: parts}, vp9, "this version of macOS has no decoder of VP9"},
 		{"another failure", &fake{noOpen: badData, parts: parts}, vp9, "this computer has no decoder for VP9 of 131x75 in 10 bits (open: the data is damaged)"},
 		{"not now", &fake{noOpen: notAvailable, parts: parts}, av1, ""},

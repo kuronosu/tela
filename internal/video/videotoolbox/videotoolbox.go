@@ -153,8 +153,10 @@ func driver(sys system) sysdec.Driver {
 				return nil, media.ErrPlatform{Why: fmt.Sprintf("this version of macOS has no decoder of %v", s.Codec)}
 			}
 			c, err := open(sys, s)
-			// Whatever the status says, a Mac without the hardware just has none.
-			if err != nil && !sys.hardware(s.Codec) {
+			// Whatever the status says, a Mac without the hardware just has none, and so
+			// does a virtual one that says it has it.
+			var no *status
+			if err != nil && (!sys.hardware(s.Codec) || errors.As(err, &no) && no.code == noDecoder) {
 				return nil, none(s.Codec)
 			}
 			return c, err
