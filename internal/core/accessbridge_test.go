@@ -126,11 +126,11 @@ func TestAccessAutomationID(t *testing.T) {
 	}
 }
 
-// TestAccessInvalidUTF8: what the app writes and is not UTF-8 reaches the
-// bridges with a U+FFFD for each wrong byte, which is what they take
+// TestAccessInvalidUTF8: what the app writes and is not UTF-8, or is a NUL,
+// reaches the bridges with a U+FFFD for each wrong byte, which is what they take
 // (platform.CheckAccessUpdate panics), and the lines still cover the text.
 func TestAccessInvalidUTF8(t *testing.T) {
-	const bad, want = "a\xff\xfeb", "a\uFFFD\uFFFDb"
+	const bad, want = "a\xff\xfe\x00b", "a\uFFFD\uFFFD\uFFFDb"
 	var set func(string)
 	x := newAccess(t, Component(func() Node {
 		text, setText := UseStateSet(bad)

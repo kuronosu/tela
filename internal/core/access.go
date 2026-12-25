@@ -512,13 +512,19 @@ func accessNode(n *semantics.Node) platform.AccessNode {
 }
 
 // accessString returns s as the bridges take it: each byte that is not UTF-8 is
-// a U+FFFD, as in text on screen and in NormalizeWhiteSpace. One for each, unlike
-// strings.ToValidUTF8, so that the offsets of the text stay right.
+// a U+FFFD, as in text on screen and in NormalizeWhiteSpace, and so is each NUL,
+// which no string of D-Bus may have. One for each, unlike strings.ToValidUTF8,
+// so that the offsets of the text stay right.
 func accessString(s string) string {
-	if utf8.ValidString(s) {
+	if utf8.ValidString(s) && strings.IndexByte(s, 0) < 0 {
 		return s
 	}
-	return string([]rune(s))
+	return strings.Map(func(r rune) rune {
+		if r == 0 {
+			return utf8.RuneError
+		}
+		return r // RuneError for a byte that is not UTF-8
+	}, s)
 }
 
 // accessStateMap maps the semantics states onto the platform's.
