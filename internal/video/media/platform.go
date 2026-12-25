@@ -32,6 +32,16 @@ func SetPlatform(p Platform) {
 	platform = p
 }
 
+var ownFirst bool
+
+// OwnFirst has the registered decoders come before the platform's, as in the tests of an
+// app (package telatest): what they see does not depend on the computer.
+func OwnFirst(on bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	ownFirst = on
+}
+
 // ErrPlatform is why the platform does not decode a track.
 type ErrPlatform struct{ Why string }
 
@@ -81,6 +91,9 @@ func notRegistered(c Codec, err error) error {
 func DecoderFor(t Track) (Decoder, error) {
 	mu.RLock()
 	own, p := registry[t.Codec], platform
+	if ownFirst && own != nil {
+		p = nil
+	}
 	mu.RUnlock()
 	var err error
 	if p != nil && t.Codec != CodecUnknown {

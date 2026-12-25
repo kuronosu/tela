@@ -28,9 +28,11 @@ func withSystem(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.Close()
+	media.OwnFirst(false)
 	media.SetPlatform(ffmpeg.Video())
 	sysaac.SetSystem(ffmpeg.Sound)
 	t.Cleanup(func() {
+		media.OwnFirst(true)
 		media.SetPlatform(nil)
 		sysaac.SetSystem(nil)
 	})

@@ -99,6 +99,26 @@ func TestPlatform(t *testing.T) {
 	}
 }
 
+func TestOwnFirst(t *testing.T) {
+	defer SetPlatform(nil)
+	defer OwnFirst(false)
+	OwnFirst(true)
+	own, its := &fake{name: "own"}, &fake{name: "web"}
+	mu.Lock()
+	registry[VP8] = func(Track) (Decoder, error) { return own, nil }
+	mu.Unlock()
+	defer func() { mu.Lock(); delete(registry, VP8); mu.Unlock() }()
+	SetPlatform(fakePlatform{d: its})
+	for _, c := range []struct {
+		codec Codec
+		want  Decoder
+	}{{VP8, own}, {H264, its}, {VP9, its}} {
+		if d, err := DecoderFor(Track{Codec: c.codec}); d != c.want || err != nil {
+			t.Errorf("%v: %v, %v", c.codec, d, err)
+		}
+	}
+}
+
 func TestCheck(t *testing.T) {
 	defer SetPlatform(nil)
 	no := fakePlatform{err: ErrPlatform{"because"}}
