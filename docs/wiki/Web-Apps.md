@@ -276,6 +276,8 @@ and the tab's too), `Description`, `Image` for previews, `Canonical`, `NoIndex`,
 whether it changed. With `MaxAge` the server makes it once in that time, and
 caches such as a CDN keep it too; an old copy is served while a new one is made,
 or cannot be made, for as long again.
+A page with a form of [`web.SubmitTo`](#forms) is kept by the server alone: it
+has a token of each visitor, so it goes out as `private`.
 A page whose handlers read the session or the request is the visitor's own: it
 is never kept, whatever `MaxAge` says, and the log says so. It is compressed when
 your own pages or the visitor asked for it, and sent whole when another site did,
@@ -343,7 +345,12 @@ func ContactPage() tela.Node {
   `ExpectNoProgram` says so in a test.
 
 The function is called as any other: `web.Use`, sessions, `web.MaxRequest` and
-`web.Timeout` count, and a form of another site is refused. A proxy that limits
+`web.Timeout` count, and a form of another site is refused: by its origin, and by
+a token in the form that a cookie, `__Host-tela-form`, has too. There is nothing to
+set up. Without a good token (the cookies were deleted, or are blocked) the function
+does not run: the page comes again with what was typed and `send.Err`, a
+`web.Forbidden` that says to send it again. A test that posts a form by hand sends
+the cookie and the field `_tela` of the page. A proxy that limits
 the calls by their address has to count the `POST` of a page too. There are no
 files in such a form.
 
