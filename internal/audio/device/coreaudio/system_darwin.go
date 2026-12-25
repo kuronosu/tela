@@ -16,12 +16,13 @@ import (
 
 	"github.com/kuronosu/tela/internal/audio/device"
 	"github.com/kuronosu/tela/internal/darwin"
+	"github.com/kuronosu/tela/internal/darwin/privacy"
 )
 
 // The functions of CoreAudio.framework (AudioHardware.h), AudioToolbox.framework
 // (AUComponent.h, AudioComponent.h, AudioOutputUnit.h, AudioConverter.h) and
-// libSystem (dispatch/semaphore.h, dispatch/time.h, mach/mach_time.h,
-// libproc.h). An int32 result is an OSStatus, 0 for success.
+// libSystem (dispatch/semaphore.h, dispatch/time.h, mach/mach_time.h). An int32
+// result is an OSStatus, 0 for success.
 var (
 	audioObjectGetPropertyDataSize    func(object uint32, address *propertyAddress, qualifierSize uint32, qualifier unsafe.Pointer, size *uint32) int32
 	audioObjectGetPropertyData        func(object uint32, address *propertyAddress, qualifierSize uint32, qualifier unsafe.Pointer, size *uint32, data unsafe.Pointer) int32
@@ -51,19 +52,17 @@ var (
 	dispatchTime            func(when uint64, delta int64) uint64
 	machAbsoluteTime        func() uint64
 	machTimebaseInfo        func(info *[2]uint32) int32
-	procPidPath             func(pid int32, buf *byte, size uint32) int32
 
 	// The addresses that the procs call.
 	audioUnitRenderAddr, signalAddr uintptr
-	// The process that TCC holds responsible for another one. It is private,
-	// of libquarantine in libSystem: nil where it is not.
-	responsiblePid func(pid int32) int32
 
 	ticks [2]uint32 // numer and denom of mach_timebase_info
 )
 
-// load loads the frameworks and the functions of this file, once (see
-// privacy_darwin.go for why it is not a sync.OnceValue variable).
+// load loads the frameworks and the functions of this file, once. What is made once in
+// this package is not a package-level sync.OnceValue variable, whose closure an init
+// makes: that would link the driver into every app that imports package audio, through
+// kit, also one that plays nothing.
 func load() error {
 	loaded.once.Do(func() { loaded.err = loadFrameworks() })
 	return loaded.err
@@ -130,15 +129,11 @@ func loadFrameworks() (err error) {
 		{system, &dispatchTime, "dispatch_time"},
 		{system, &machAbsoluteTime, "mach_absolute_time"},
 		{system, &machTimebaseInfo, "mach_timebase_info"},
-		{system, &procPidPath, "proc_pidpath"},
 	} {
 		purego.RegisterFunc(f.fn, address(f.lib, f.name))
 	}
 	audioUnitRenderAddr = address(toolbox, "AudioUnitRender")
 	signalAddr = address(system, "dispatch_semaphore_signal")
-	if p, err := purego.Dlsym(system, "responsibility_get_pid_responsible_for_pid"); err == nil && p != 0 {
-		purego.RegisterFunc(&responsiblePid, p)
-	}
 	if machTimebaseInfo(&ticks); ticks[0] == 0 || ticks[1] == 0 {
 		ticks = [2]uint32{1, 1}
 	}
@@ -286,6 +281,14 @@ func pool() func() {
 
 // mac is the system of this Mac.
 type mac struct{}
+
+func (mac) askMicrophone() error {
+	err := privacy.Microphone.Ask()
+	if r, ok := errors.AsType[*privacy.Refusal](err); ok {
+		return fmt.Errorf("%w: %w", device.ErrPermission, r)
+	}
+	return err
+}
 
 func (mac) devices() ([]uint32, error) {
 	ids, st := getU32s(systemObject, propDevices, scopeGlobal)
