@@ -86,7 +86,9 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [x] Opening links and files, sharing, keeping the screen on, the network's state, and on Android names of hosts and certificate roots, for every user of `net/http`; on an iPhone 17 and in the Android emulator
 - [ ] Safe area: a `sticky top-0` header, a header in one pane of several and a bar with blur inside a scrolled page do not go on to the edge; a shadow that is not a bar's is cut at the safe area; the board of `examples/whiteboard` ends there (it would need `EdgeToEdge`); each frame of the keyboard lays out the whole tree, unmeasured; a browser's page does not reserve it before the program starts
 - [ ] The same behind a VPN, on an Android phone, and an iPad's share sheet
-- [ ] The other services of package `desktop` on both, `ErrUnsupported` today: choosing and saving files, notifications, the keychain, the location, the badge, printing; the camera (ADR-372 has none outside browsers); images in the clipboard
+- [x] Files, notifications and secrets ([ADR-390](adr/390-files-notifications-secrets-on-phones.md)): opening and saving documents, notifications with actions, the badge on iOS, the system's keystore; in the Android emulator (23 checks, and the dialogs and notifications by hand); on iOS only compiled
+- [ ] The same on an iPhone: writing at the path of `SaveFile` long after the dialog and in iCloud Drive, photos that come from iCloud, the keychain with a free profile. On Android a phone, documents in a cloud, and replacing one that exists. A failure to copy a saved file to its document on Android is only in the log; notifications there have a generic icon, and nothing notifies while the app is stopped
+- [ ] The other services of package `desktop` on both, `ErrUnsupported` today: choosing a folder, the location, printing; the camera (ADR-372 has none outside browsers); images in the clipboard
 - [ ] Links that open the app (`desktop.UseLaunch`), haptics, and the system's back gesture on iOS
 - [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
 
