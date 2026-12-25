@@ -9,9 +9,9 @@ import (
 
 // Fingerprint walks the trees at roots as the poller does, with the
 // SkipDir and Filter of opts (Filter is called with dir false), and
-// returns a hash of the path, size, modification time and mode of every
-// file that passes the filter. Two fingerprints differ when a file that
-// matters was added, removed or saved in between; like the poller, a save
+// returns a hash of the path, size, times and mode of every file that
+// passes the filter. Two fingerprints differ when a file that matters was
+// added, removed or saved in between; like the poller, on Windows a save
 // that keeps the size and the modification time is missed. It is how
 // tela mcp decides, before each call, whether the sources changed since
 // its build (ADR-174), without a watcher running in the background.
@@ -29,7 +29,7 @@ func Fingerprint(opts Options, roots ...string) uint64 {
 				return
 			}
 			if fi, err := d.Info(); err == nil {
-				files = append(files, entry{path, stamp{fi.Size(), fi.ModTime(), fi.Mode()}})
+				files = append(files, entry{path, stampOf(fi)})
 			}
 		})
 	}
@@ -49,6 +49,7 @@ func Fingerprint(opts Options, roots ...string) uint64 {
 		num(uint64(f.st.size))
 		num(uint64(f.st.mod.UnixNano()))
 		num(uint64(f.st.mode))
+		num(uint64(f.st.change))
 	}
 	return h.Sum64()
 }

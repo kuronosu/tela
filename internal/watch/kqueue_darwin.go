@@ -60,7 +60,7 @@ type kqueue struct {
 	// polled are the files watched without a descriptor (past the open
 	// file limit), with their last stamps; pollStop ends their poll,
 	// started with the first.
-	polled   map[string]kstamp
+	polled   map[string]stamp
 	pollStop chan struct{}
 	// closing are the descriptors of watches removed while a batch of
 	// events is handled, closed after it (closeRemoved): a descriptor
@@ -257,14 +257,14 @@ var kqFileLimit atomic.Pointer[func(path string) bool]
 // every PollInterval (pollLoop, started with the first such file). k.mu
 // is held.
 func (k *kqueue) poll(path string, e fs.DirEntry) {
-	st, ok := entryStamp(e)
-	if !ok {
+	fi, err := e.Info()
+	if err != nil {
 		return
 	}
 	if k.polled == nil {
-		k.polled = map[string]kstamp{}
+		k.polled = map[string]stamp{}
 	}
-	k.polled[path] = st
+	k.polled[path] = stampOf(fi)
 	if k.pollStop == nil {
 		k.pollStop = make(chan struct{})
 		go k.pollLoop(k.pollStop)
@@ -290,7 +290,7 @@ func (k *kqueue) pollLoop(stop chan struct{}) {
 			if err != nil {
 				continue // the directory's scan reports it
 			}
-			st := statStamp(fi)
+			st := stampOf(fi)
 			if st != old {
 				k.polled[path] = st
 				out = append(out, path)
@@ -508,8 +508,7 @@ func entryStamp(e fs.DirEntry) (kstamp, bool) {
 	return statStamp(fi), true
 }
 
-// statStamp returns what a scan, or the poll of a file without a
-// descriptor, compares of fi.
+// statStamp returns what a scan compares of fi.
 func statStamp(fi fs.FileInfo) kstamp {
 	st := kstamp{dir: fi.IsDir(), size: fi.Size(), mod: fi.ModTime().UnixNano()}
 	if sys, ok := fi.Sys().(*syscall.Stat_t); ok {

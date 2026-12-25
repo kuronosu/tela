@@ -11,7 +11,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Platform and desktop
 
 - **Notifications (ADR-297):** on Windows, a click on a toast of an earlier run does nothing visible if the app is running again: `desktop` drops the event (`NotificationEvent.Earlier`) and the window is not raised. It needs public API.
-- **File watcher:** the poller misses a write that keeps the size and the modification time. Stores and the native watchers see it.
+- **File watcher on Windows:** the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time. Stores and the native watcher see it.
 - **Windows (ADR-261):** on Wayland and X11 the compositor runs the resize, so `platform.ResizeFloor` is not applied and a card in a wide margin can shrink past its handles (`set_min_size` or `WM_NORMAL_HINTS` at the press would fix it). Only portal content punches holes in hit regions: an `absolute z-10` sibling over a resize band still resizes.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`. On Windows a badge ignores DPI changes, and a window in the tray does not hold a logout.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.

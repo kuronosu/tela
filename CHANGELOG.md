@@ -105,6 +105,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Margins of a box sized by its content count once, as in a browser. With content that wraps, a `Row`, `Column` or `Grid` with `mx-*` that is `w-fit`, `inline-*`, a `justify-items-start` item or `absolute` and `w-fit` between insets was too narrow by its margins, and a `Div` with `mx-*` in an `items-start` column, or `absolute` with one inset, was too wide by them. A column item with `mx-*` and `max-w-*` was too tall, and a grid row too short for the text of an item with a margin in percent. A layout that made up for it with a wider box can drop that.
 - A wrapping `Column` whose height is its content's does not wrap at the height of its container, only at its own `max-h-*`, and a `flex-wrap` box as wide or as tall as its items no longer puts the last one on a new line by a rounding error. A `Column` with `max-w-*` sized by its content has the height of its text at that width.
 - On Linux an app that starts hidden gets `Launch.AtStart` for the link or file that D-Bus started it to open.
+- `tela mcp`, and `tela dev` where it polls, see a write that keeps a file's size and puts back its modification time (not on Windows).
 
 ## [0.14.17] - 2026-12-24
 

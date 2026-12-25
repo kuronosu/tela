@@ -7,9 +7,11 @@ import (
 )
 
 // poller is the fallback: it walks the trees every PollInterval and
-// compares each file's size, modification time and mode with the previous
-// walk. A save that keeps both size and modification time (within the file
-// system's timestamp resolution) is missed; editors change the time.
+// compares each file's size, times and mode with the previous walk. A save
+// that keeps the size and puts back the modification time is missed only
+// where changeTime knows nothing (Windows); editors change the time. The
+// inode is not compared: a remote file system may give a file another one
+// at each look.
 type poller struct {
 	w     *Watcher
 	stop  chan struct{}
@@ -26,6 +28,12 @@ type stamp struct {
 	size int64
 	mod  time.Time
 	mode fs.FileMode
+	// change is the time of the last change of the inode (changeTime).
+	change int64
+}
+
+func stampOf(fi fs.FileInfo) stamp {
+	return stamp{fi.Size(), fi.ModTime(), fi.Mode(), changeTime(fi)}
 }
 
 func newPoller(w *Watcher) *poller {
@@ -65,14 +73,14 @@ func (p *poller) snapshot(roots []string) (map[string]stamp, map[string]bool) {
 				if e.IsDir() {
 					dirs[path] = true
 				} else if fi, err := e.Info(); err == nil {
-					files[path] = stamp{fi.Size(), fi.ModTime(), fi.Mode()}
+					files[path] = stampOf(fi)
 				}
 			}
 			continue
 		}
 		p.w.walk(r, func(path string) error { dirs[path] = true; return nil }, func(path string, d fs.DirEntry) {
 			if fi, err := d.Info(); err == nil {
-				files[path] = stamp{fi.Size(), fi.ModTime(), fi.Mode()}
+				files[path] = stampOf(fi)
 			}
 		})
 	}
