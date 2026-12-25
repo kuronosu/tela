@@ -1,13 +1,14 @@
-// Package aac plays AAC with the decoder of the browser (ADR-369): the sound of
-// a video's track (New, Open) and that of an audio file (OpenFile), MP4 or ADTS.
-// Tela has no decoder of AAC, so in a program for the desktop Check says that
-// it is not decoded, and nothing else here is reached. It is with the
-// containers, and not with the codecs of internal/audio, because it reads
-// theirs.
+// Package aac plays AAC with the decoder of a browser (ADR-369) or of a phone
+// (ADR-387): the sound of a video's track (New, Open) and that of an audio file
+// (OpenFile), MP4 or ADTS. Tela has no decoder of AAC, so in a program for the
+// desktop Check says that it is not decoded, and nothing else here is reached.
+// It is with the containers, and not with the codecs of internal/audio, because
+// it reads theirs.
 //
-// A page from https or localhost decodes packet by packet with WebCodecs'
-// AudioDecoder. On another one, or in a browser without it, a file is decoded
-// whole by AudioContext.decodeAudioData, up to [MaxWhole].
+// A phone decodes packet by packet (SetSystem), and so does a page from https
+// or localhost, with WebCodecs' AudioDecoder. On another page, or in a browser
+// without it, a file is decoded whole by AudioContext.decodeAudioData, up to
+// [MaxWhole].
 package aac
 
 import (
@@ -37,7 +38,7 @@ type Block struct {
 	Samples        []float32 // interleaved
 }
 
-// Decoder decodes the packets of a track. Its methods wait for the browser on
+// Decoder decodes the packets of a track. Its methods wait for the system on
 // their goroutine, not for the UI thread. It is not safe for concurrent use.
 type Decoder interface {
 	// Decode takes a packet and returns the blocks that are ready, of this one
