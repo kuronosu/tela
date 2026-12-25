@@ -22,6 +22,8 @@ type atlasSim struct {
 	t     *testing.T
 	info  [NumAtlases]AtlasInfo
 	pages [NumAtlases][][]byte
+	// gather, when not nil, applies the uploads gathered in regions.
+	gather *uploadPlan
 }
 
 func bppOf(atlas int) int {
@@ -44,6 +46,10 @@ func (s *atlasSim) upload(f *Frame, p *Pass) {
 		for len(s.pages[i]) < info.Pages {
 			s.pages[i] = append(s.pages[i], make([]byte, info.PageSize*info.PageSize*bppOf(i)))
 		}
+	}
+	if s.gather != nil {
+		s.regions(f, p)
+		return
 	}
 	for _, u := range p.Uploads {
 		size, bpp := s.info[u.Atlas].PageSize, bppOf(u.Atlas)

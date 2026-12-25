@@ -225,7 +225,7 @@ func (d *vkDevice) timed(record func(cb vk.CommandBuffer)) (time.Duration, error
 
 // drawProfiled is the recording of draw, measured: see the top of the
 // file.
-func (d *vkDevice) drawProfiled(t *vkTarget, f *Frame, prelude func(cb vk.CommandBuffer), dataOff int) error {
+func (d *vkDevice) drawProfiled(t *vkTarget, f *Frame, prelude func(cb vk.CommandBuffer)) error {
 	p := d.prof
 	dev := d.dev
 	if err := d.run(prelude); err != nil {
@@ -348,7 +348,7 @@ func (d *vkDevice) drawProfiled(t *vkTarget, f *Frame, prelude func(cb vk.Comman
 			p.add(class, n, 0, 0, max(best-empty, 0))
 		}
 		// The pass itself.
-		dt, err := d.timed(func(cb vk.CommandBuffer) { d.recordPass(cb, t, pass, plan, dataOff) })
+		dt, err := d.timed(func(cb vk.CommandBuffer) { d.recordPass(cb, t, pass, plan, d.copies.pass(pi)) })
 		if err != nil {
 			return err
 		}

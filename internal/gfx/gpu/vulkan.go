@@ -250,6 +250,7 @@ type vkDevice struct {
 	sourceSets  map[[3]vk.ImageView]vk.DescriptorSet
 	sourceUsed  int
 	plan        []plannedBatch
+	copies      uploadPlan
 	undo        []layoutChange
 
 	targets map[*vkTarget]struct{}
@@ -2030,13 +2031,13 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	}
 
 	// Everything on its way to a texture goes through the staging buffer:
-	// the ramps, the atlas uploads of every pass (Frame.Data, at the
-	// offsets the uploads name) and the pixels of the new images.
+	// the ramps, the atlas uploads of every pass, gathered (uploads.go), and
+	// the pixels of the new images.
 	rampOff, dataOff := 0, 0
 	if rampUpload {
 		dataOff = len(f.Ramps)
 	}
-	staged := dataOff + (len(f.Data)+3)&^3
+	staged := d.copies.plan(f, dataOff)
 	for i := range created {
 		created[i].off = staged
 		if p := created[i].up.YUV; p != nil {
@@ -2061,7 +2062,7 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 		if rampUpload {
 			copy(d.staging.bytes[rampOff:], f.Ramps)
 		}
-		copy(d.staging.bytes[dataOff:], f.Data)
+		d.copies.stage(d.staging.bytes, f)
 		for i, c := range created {
 			if p := c.up.YUV; p != nil {
 				created[i].planes = stageYUV(d.staging.bytes[c.off:], p)
@@ -2125,7 +2126,7 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 	var err error
 	if d.prof != nil {
 		// A measurement: a submission per pass, and more (vulkan_profile.go).
-		err = d.drawProfiled(t, f, prelude, dataOff)
+		err = d.drawProfiled(t, f, prelude)
 	} else {
 		err = d.run(func(cb vk.CommandBuffer) {
 			prelude(cb)
@@ -2134,7 +2135,7 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 				pass := &f.Passes[pi]
 				plan := d.plan[next : next+len(pass.Batches)]
 				next += len(pass.Batches)
-				d.recordPass(cb, t, pass, plan, dataOff)
+				d.recordPass(cb, t, pass, plan, d.copies.pass(pi))
 			}
 			d.giveImports(cb, f)
 			// The destination rests ready to be read back.
@@ -2152,9 +2153,9 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 
 // recordPass records one pass of a frame drawn into t: its uploads, the
 // barriers of the targets it reads and draws into, and its render pass.
-// plan is what its batches are drawn with (planFrame), and dataOff where
-// Frame.Data starts in the staging buffer.
-func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan []plannedBatch, dataOff int) {
+// plan is what its batches are drawn with (planFrame), and uploads the
+// regions its uploads make.
+func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan []plannedBatch, uploads []uploadRegion) {
 	dev := d.dev
 	s := d.surfaceOf(t, pass.Target)
 	toDst := func(img vk.Image) {
@@ -2171,15 +2172,15 @@ func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan
 	// passes before, which may have read the same places.
 	for ai := range d.atlases {
 		var regions []vk.BufferImageCopy
-		for _, u := range pass.Uploads {
-			if u.Atlas != ai {
+		for _, u := range uploads {
+			if u.atlas != ai {
 				continue
 			}
 			regions = append(regions, vk.BufferImageCopy{
-				BufferOffset:     uint64(dataOff + u.Offset),
-				ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectColor, BaseArrayLayer: uint32(u.Page), LayerCount: 1},
-				ImageOffset:      vk.Offset3D{X: int32(u.Rect.Min.X), Y: int32(u.Rect.Min.Y)},
-				ImageExtent:      vk.Extent3D{Width: uint32(u.Rect.Dx()), Height: uint32(u.Rect.Dy()), Depth: 1},
+				BufferOffset:     uint64(u.off),
+				ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectColor, BaseArrayLayer: uint32(u.page), LayerCount: 1},
+				ImageOffset:      vk.Offset3D{X: int32(u.rect.Min.X), Y: int32(u.rect.Min.Y)},
+				ImageExtent:      vk.Extent3D{Width: uint32(u.rect.Dx()), Height: uint32(u.rect.Dy()), Depth: 1},
 			})
 		}
 		if len(regions) > 0 {
