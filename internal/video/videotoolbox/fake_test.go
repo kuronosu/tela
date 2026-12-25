@@ -39,6 +39,9 @@ type fake struct {
 	// stuck, if there is one, is what the end of a session waits for that forgot a
 	// packet, as that of VP9 on Macs with Intel does.
 	stuck chan struct{}
+	// slow is how long the end of a session takes, in which no other one may be opened.
+	slow   time.Duration
+	ending int
 }
 
 type object struct {
@@ -93,7 +96,9 @@ func (f *fake) open(format ref, pixels uint32, id uintptr) (ref, error) {
 	if f.noOpen != 0 {
 		return 0, &status{"open", f.noOpen}
 	}
-	f.opened++
+	if f.opened++; f.ending > 0 {
+		f.bad = append(f.bad, "open while another session ends")
+	}
 	return f.add(&object{kind: "session", stream: o.stream, pixels: pixels, id: id}), nil
 }
 
@@ -155,7 +160,14 @@ func (f *fake) finish(session ref) {
 func (f *fake) invalidate(session ref) {
 	f.mu.Lock()
 	lost := f.use(session, "session").lost
+	f.ending++
 	f.mu.Unlock()
+	defer func() {
+		f.mu.Lock()
+		f.ending--
+		f.mu.Unlock()
+	}()
+	time.Sleep(f.slow)
 	if lost && f.stuck != nil {
 		<-f.stuck
 	}

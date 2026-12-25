@@ -107,6 +107,7 @@ const (
 	decoderRemoved   = -17690
 	sessionFailed    = -17691
 	referenceMissing = -17694
+	otherEnds        = -19092 // in no header: see ending
 )
 
 var names = map[int32]string{
@@ -120,6 +121,7 @@ var names = map[int32]string{
 	decoderRemoved:   "the decoder is gone",
 	sessionFailed:    "the session failed",
 	referenceMissing: "a reference is missing",
+	otherEnds:        "the decoder is not available while another one ends",
 	-8960:            "the decoder failed",
 	-8969:            "the data is damaged",
 }
@@ -134,7 +136,7 @@ func gone(err error) bool {
 		return false
 	}
 	switch s.code {
-	case invalidSession, notAvailable, decoderRemoved:
+	case invalidSession, notAvailable, decoderRemoved, otherEnds:
 		return true
 	}
 	return false
@@ -278,19 +280,41 @@ func open(sys system, s sysdec.Stream) (sysdec.Codec, error) {
 // units reports whether the packets are of NAL units.
 func (d *decoder) units() bool { return d.file.Codec == media.H264 || d.file.Codec == media.HEVC }
 
+// ending are the sessions of VP9 that are on their way to their end. On Macs of Apple
+// (seen on virtual ones, macOS 15 and 26) it takes 2 seconds, and what another session is
+// asked for in the meantime fails with otherEnds, after as long.
+var ending struct {
+	sync.Mutex
+	n    int
+	none chan struct{} // closed when there is none left
+}
+
+// afterEnds waits until no session is ending, or for longer than that takes.
+func afterEnds() {
+	ending.Lock()
+	n, none := ending.n, ending.none
+	ending.Unlock()
+	if n > 0 {
+		select {
+		case <-none:
+		case <-time.After(starting + limit):
+		}
+	}
+}
+
 // start makes the session of a description, which it takes.
 func (d *decoder) start(format ref) (err error) {
+	afterEnds()
 	d.format = format
 	d.session, err = d.sys.open(format, pixelsOf(d.now.Params), d.id)
 	d.busy = false
 	return err
 }
 
-// stop ends the session.
+// stop ends the session, one of VP9 on a goroutine of its own (ending).
 //
 // On Macs with Intel, a frame of VP9 that fails may not be called out for, and then the
-// end of its session waits for ever: one that owes something ends on a goroutine of its
-// own.
+// end of its session waits for ever, so nobody waits for one that owes something.
 func (d *decoder) stop() {
 	d.mu.Lock()
 	owes := len(d.owed) > 0
@@ -307,10 +331,25 @@ func (d *decoder) stop() {
 			d.sys.release(format)
 		}
 	}
-	if owes && d.file.Codec == media.VP9 {
-		go end()
-	} else {
+	switch {
+	case session == 0 || d.file.Codec != media.VP9:
 		end()
+	case owes:
+		go end()
+	default:
+		ending.Lock()
+		if ending.n++; ending.n == 1 {
+			ending.none = make(chan struct{})
+		}
+		ending.Unlock()
+		go func() {
+			end()
+			ending.Lock()
+			if ending.n--; ending.n == 0 {
+				close(ending.none)
+			}
+			ending.Unlock()
+		}()
 	}
 }
 
@@ -318,7 +357,7 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 	if d.units() {
 		before, err = d.follow(data)
 	} else if d.session == 0 {
-		err = d.again()
+		err = errors.New("the packet does not have the parameters")
 	}
 	if err != nil {
 		return before, err
@@ -348,18 +387,6 @@ func (d *decoder) Decode(at int64, data []byte) (before []sysdec.Picture, err er
 	}
 	pictures, err := d.take(inFlight, false)
 	return append(before, pictures...), err
-}
-
-// again makes the session of VP9 or AV1 that a Reset ended.
-func (d *decoder) again() error {
-	if d.file.Codec == media.AV1 && d.file.Box == nil {
-		return errors.New("the packet does not have the parameters")
-	}
-	format, err := d.sys.describe(d.file)
-	if err != nil {
-		return err
-	}
-	return d.start(format)
 }
 
 // follow has the session decode with the parameter sets that a packet has, or those of
@@ -620,8 +647,9 @@ func (d *decoder) Flush() ([]sysdec.Picture, error) {
 	return d.take(0, true)
 }
 
-// Reset ends the session of a stream that stops midway: the H.264 decoder in software
-// that Macs have fails at a key frame which does not follow what it had.
+// Reset ends the session of a stream of H.264 or H.265 that stops midway: the decoder of
+// H.264 in software that Macs have fails at a key frame which does not follow what it had.
+// One of VP9 or AV1 goes on, as its key frames start everything again.
 func (d *decoder) Reset() error {
 	d.fresh, d.hidden = true, nil
 	d.mu.Lock()
@@ -633,7 +661,7 @@ func (d *decoder) Reset() error {
 			d.sys.release(p.image)
 		}
 	}
-	if d.busy {
+	if d.busy && d.units() {
 		d.stop()
 	}
 	return nil
