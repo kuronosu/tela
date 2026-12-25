@@ -143,6 +143,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A line-through is as thick as a browser's and on whole pixels, so it is sharp. `decoration-from-font` gives a line the thickness of the font: it did nothing.
 - `space-x-*` between the inline elements of a paragraph is a margin, as in Tailwind: the negative ones work, it goes on the side where an element with `Dir` ends, elements without a space between them no longer break apart, and it works in a span too. `space-y-*` puts space under buttons, inputs, images and `inline-block` elements too. A class or a last child that changes the space of what was there is applied.
 - An `absolute` element in a `Button`, or in any `inline-block`, of a `relative` element is placed in it: it had no size.
+- An element that starts to clip (`overflow-hidden`, `overflow-clip`) in a page that scrolls cuts its `relative` children, their shadows and the outlines in it at once.
 - `hyphens-auto`: a word that spans split breaks as in a browser, each part in its own language and never between two parts, and the hyphen is selected with the letter before it.
 - Two elements with `Dir` side by side and nothing between them are in the order of the text around them.
 - Installed fonts: a variable font counts with every weight that it has, so it is no longer passed over, or drawn emboldened, for a family with a file of that weight. Text whose language is Chinese, Japanese or Korean is in a font of that region, also when it has some characters that only another one has.

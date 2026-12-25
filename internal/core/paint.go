@@ -965,7 +965,9 @@ func (p *painter) clipChain(root, e *Box, note bool) {
 // clips[i], clips[i-1], ..., clips[0] (the outermost first), each pushed in
 // the scroll space of its box, and e in its own. here: the list being
 // recorded is the chunk of clips[i] (record.go). A chunk kept clean
-// (enterKept) holds the rest: nothing more is painted.
+// (enterKept) holds the rest: nothing more is painted. So a chunk reads how
+// every box from e to the one that leads it is placed: any of them may
+// start to clip.
 func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 	astart := len(p.acts)
 	for ; i >= 0; i-- {
@@ -975,9 +977,15 @@ func (p *painter) hoistChain(root, e *Box, clips []*Box, i int, here bool) {
 			switch p.enter(c.space, c, e, root) {
 			case enterNew:
 				act |= 1
+				here = true
 			case enterKept:
 				p.unwind(astart)
 				return
+			}
+		}
+		if here {
+			for a := e; a != c; a = a.parent {
+				p.odep(a)
 			}
 		}
 		here = false
