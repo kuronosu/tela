@@ -553,6 +553,75 @@ func TestSignOutRevokeFailsStillSignsOut(t *testing.T) {
 	}
 }
 
+// A sign-out while a refresh stores its tokens: they do not come back.
+func TestSignOutWhileARefreshStores(t *testing.T) {
+	w := newWorld(t)
+	var clk clock
+	oauth.SetNow(t, clk.now)
+	s := w.signedIn()
+	out := make(chan error, 1)
+	var once sync.Once
+	oauth.BeforeStoring(t, func() {
+		once.Do(func() {
+			go func() { out <- s.SignOut(ctx(t)) }()
+			for in := true; in; {
+				in, _ = s.SignedIn(ctx(t))
+			}
+			time.Sleep(20 * time.Millisecond) // for a deletion that does not wait
+		})
+	})
+	clk.advance(2 * time.Hour)
+	_, err := tokenOf(t, s)
+	check(t, err)
+	check(t, <-out)
+	if _, ok := w.stored(); ok {
+		t.Error("the tokens are stored after the sign-out")
+	}
+}
+
+// A sign-out while the server answers a refresh: the tokens of the answer are
+// revoked too, by a server that does not end the grant with the old ones.
+func TestSignOutDuringARefresh(t *testing.T) {
+	w := newWorld(t)
+	var clk clock
+	oauth.SetNow(t, clk.now)
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var mu sync.Mutex
+	var revoked []string
+	ts := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/revoke" {
+			mu.Lock()
+			revoked = append(revoked, r.PostFormValue("token"))
+			mu.Unlock()
+			return
+		}
+		close(asked)
+		<-answer
+		rw.Header().Set("Content-Type", "application/json")
+		_, _ = rw.Write([]byte(`{"access_token":"a2","refresh_token":"r2","token_type":"Bearer"}`))
+	}))
+	defer ts.Close()
+	w.cfg.TokenURL, w.cfg.RevokeURL = ts.URL+"/token", ts.URL+"/revoke"
+	w.app.SetStoredSecret(w.cfg.SecretName, mustJSON(oauth.Token{AccessToken: "a1", RefreshToken: "r1", Expiry: clk.now()}))
+	s := w.session()
+	got := make(chan error, 1)
+	go func() { _, err := s.Token(ctx(t)); got <- err }()
+	<-asked
+	check(t, bg(func() error { return s.SignOut(ctx(t)) }))
+	close(answer)
+	if err := <-got; !errors.Is(err, oauth.ErrSignedOut) {
+		t.Errorf("Token = %v, want ErrSignedOut", err)
+	}
+	w.app.WaitFor("the four tokens revoked", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Equal(revoked, []string{"r1", "a1", "r2", "a2"})
+	})
+	if _, ok := w.stored(); ok {
+		t.Error("the tokens are stored after the sign-out")
+	}
+}
+
 // ---------------------------------------------------------------------
 // The client's care of the token.
 

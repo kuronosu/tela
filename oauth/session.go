@@ -23,6 +23,9 @@ import (
 type Session struct {
 	cfg Config
 
+	// storeMu is held to write the secure storage, and taken before mu.
+	storeMu sync.Mutex
+
 	mu        sync.Mutex
 	loaded    bool
 	tok       *Token
@@ -103,13 +106,29 @@ func (s *Session) loadLocked() error {
 	return nil
 }
 
-// persist stores t in the secure storage.
-func (s *Session) persist(t Token) error {
+// Replaced in tests.
+var setSecret = desktop.SetSecret
+
+// save makes the secure storage hold what the session has now: its tokens, or
+// nothing. That is what the last of several calls leaves, whatever each was
+// for: a refresh that ends during a sign-out does not store its tokens again.
+func (s *Session) save() error {
+	s.storeMu.Lock()
+	defer s.storeMu.Unlock()
+	s.mu.Lock()
+	t := s.tok // replaced, never changed
+	s.mu.Unlock()
+	if t == nil {
+		if err := desktop.DeleteSecret(s.cfg.secretName()); err != nil {
+			return fmt.Errorf("oauth: deleting the stored tokens: %w", err)
+		}
+		return nil
+	}
 	b, err := json.Marshal(t)
 	if err != nil {
 		return err
 	}
-	if err := desktop.SetSecret(s.cfg.secretName(), b); err != nil {
+	if err := setSecret(s.cfg.secretName(), b); err != nil {
 		return fmt.Errorf("oauth: storing the tokens: %w", err)
 	}
 	return nil
@@ -124,7 +143,7 @@ func (s *Session) signedIn(t Token) error {
 	s.gen++
 	s.storeErr, s.refused = nil, ""
 	s.mu.Unlock()
-	err := s.persist(t)
+	err := s.save()
 	s.notify(true, nil)
 	return err
 }
@@ -258,7 +277,7 @@ func (s *Session) dropExpiredLocked() {
 	s.tok = nil
 	s.gen++
 	go func() {
-		_ = desktop.DeleteSecret(s.cfg.secretName())
+		_ = s.save()
 		s.notify(false, nil)
 	}()
 }
@@ -283,6 +302,7 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 
 	s.mu.Lock()
 	changed := s.gen != gen
+	signedOut := s.tok == nil
 	switch {
 	case changed: // signed in again or out meanwhile: the result is stale
 		if s.tok != nil {
@@ -311,13 +331,22 @@ func (s *Session) refresh(f *flight, old Token, gen int) {
 	if !changed {
 		switch {
 		case err == nil:
-			s.noteStored(gen, nt.RefreshToken != old.RefreshToken, s.persist(nt))
+			s.noteStored(gen, nt.RefreshToken != old.RefreshToken, s.save())
 		case grantGone:
-			_ = desktop.DeleteSecret(s.cfg.secretName())
+			_ = s.save()
 			s.notify(false, nil)
 		}
 	}
 	close(f.done)
+
+	// SignOut revoked the tokens it knew, and the server made these after. If
+	// somebody signed in since, they stay until they expire: with some servers
+	// a revocation ends all that the user gave the app, the new sign-in too.
+	if changed && signedOut && err == nil {
+		ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
+		defer cancel()
+		_ = s.revokeTokens(ctx, nt) // nobody is left to tell
+	}
 }
 
 // SignOut forgets the account: the stored tokens are deleted and, when
@@ -338,33 +367,36 @@ func (s *Session) SignOut(ctx context.Context) error {
 	if loadErr != nil {
 		errs = append(errs, loadErr)
 	}
-	if derr := desktop.DeleteSecret(s.cfg.secretName()); derr != nil && !errors.Is(derr, desktop.ErrUnsupported) {
-		errs = append(errs, fmt.Errorf("oauth: deleting the stored tokens: %w", derr))
+	if err := s.save(); err != nil && !errors.Is(err, desktop.ErrUnsupported) {
+		errs = append(errs, err)
 	}
 	s.notify(false, nil)
-	var revoke string
 	if t != nil {
-		var err error
-		if revoke, err = s.revokeURL(ctx); err != nil {
+		if err := s.revokeTokens(ctx, *t); err != nil {
 			errs = append(errs, err)
 		}
 	}
-	if revoke != "" {
-		// Revoking the refresh token also ends the access tokens of the
-		// grant (RFC 7009 §2.1); the access token is revoked too, for
-		// servers that keep them apart.
-		if t.RefreshToken != "" {
-			if rerr := s.revoke(ctx, revoke, t.RefreshToken, "refresh_token"); rerr != nil {
-				errs = append(errs, rerr)
-			}
-		}
-		if t.AccessToken != "" {
-			if rerr := s.revoke(ctx, revoke, t.AccessToken, "access_token"); rerr != nil && t.RefreshToken == "" {
-				errs = append(errs, rerr)
-			}
+	return errors.Join(errs...)
+}
+
+// revokeTokens revokes t at the server, if it is known to have a place for it.
+func (s *Session) revokeTokens(ctx context.Context, t Token) error {
+	endpoint, err := s.revokeURL(ctx)
+	if endpoint == "" || err != nil {
+		return err
+	}
+	// Revoking the refresh token also ends the access tokens of the
+	// grant (RFC 7009 §2.1); the access token is revoked too, for
+	// servers that keep them apart.
+	if t.RefreshToken != "" {
+		err = s.revoke(ctx, endpoint, t.RefreshToken, "refresh_token")
+	}
+	if t.AccessToken != "" {
+		if aerr := s.revoke(ctx, endpoint, t.AccessToken, "access_token"); t.RefreshToken == "" {
+			err = aerr
 		}
 	}
-	return errors.Join(errs...)
+	return err
 }
 
 // revokeURL returns where to revoke a token, "" when the server is not known to
