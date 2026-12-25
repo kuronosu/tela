@@ -100,6 +100,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
 - A menu, or any floating element, limited to the room there is ends at the window's edge at a scale such as 150%: it could end a pixel past it.
 - A submenu of `kit` wider than the window, by its `ContentClass`, takes the window's width in place of going past its edge.
+- `starting:` applies, and `animate-*` starts again, when a `hidden` ancestor is shown, in the frame that shows it. A class that changes with it starts no transition, and a finished `animate-*` also runs again when its own `hidden` ends.
 
 ## [0.14.17] - 2026-12-24
 

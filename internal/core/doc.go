@@ -376,9 +376,9 @@
 // runner not wait for them. Reduced motion (Config.ReducedMotion, the
 // system setting) removes transitions; the motion-reduce: variants handle
 // the animate-* classes. A box that starts being rendered (it mounts, or
-// its display: none ends) has no before-change style and starts no
-// transition, except from its starting style when its classes have
-// starting: rules (CSS @starting-style).
+// its display: none or an ancestor's ends) has no before-change style and
+// starts no transition, except from its starting style when its classes
+// have starting: rules (CSS @starting-style).
 //
 // Explicit animations (valueanim.go) drive Values: UseSpring and UseTween
 // follow a target that changes between builds, and Animate moves any

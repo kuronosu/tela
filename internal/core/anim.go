@@ -308,13 +308,15 @@ func (t *Tree) animRestyle(el *Element, bx *Box, old, cs *style.ComputedStyle) *
 
 // beforeChange returns the before-change style of a restyle from old to
 // cs (CSS Transitions Level 1, 3): old, unless the box starts being
-// rendered (it mounts, or its display: none ends). Such a box has no
+// rendered (it mounts, or its display: none or an ancestor's ends:
+// showInside). Such a box has no
 // before-change style, so it starts no transition (and running ones are
 // cancelled), except from its starting style when its classes have
 // starting: rules (CSS @starting-style, Tailwind's starting: variant): in
 // is the input of cs, computed again with those rules.
 func (t *Tree) beforeChange(bx *Box, old, cs *style.ComputedStyle, in style.Input) *style.ComputedStyle {
-	if old != nil && (old.Display != style.DisplayNone || cs.Display == style.DisplayNone) {
+	shown := old != nil && bx.shownFrame == t.frame
+	if old != nil && !shown && (old.Display != style.DisplayNone || cs.Display == style.DisplayNone) {
 		return old
 	}
 	if cs.Display == style.DisplayNone {
@@ -323,7 +325,7 @@ func (t *Tree) beforeChange(bx *Box, old, cs *style.ComputedStyle, in style.Inpu
 	if old != nil {
 		bx.shownFrame = t.frame // shown again (animBefore: a rerun enters again)
 		if ba := bx.anim; ba != nil {
-			ba.trans = nil // what ran while hidden ends
+			ba.trans, ba.kf = nil, nil // what ran before ends, and keyframes start again
 		}
 	}
 	if !bx.startingUse || !t.anim.driven || t.cx.ReducedMotion {
@@ -331,6 +333,28 @@ func (t *Tree) beforeChange(bx *Box, old, cs *style.ComputedStyle, in style.Inpu
 	}
 	in.Starting = true
 	return style.Compute(&t.cx, in)
+}
+
+// showInside notes that the boxes inside el, whose display: none ended,
+// start being rendered with it, but for those with a display: none of their
+// own: they have no before-change style in this frame (beforeChange), so
+// they enter from their starting style and their keyframes start again
+// (CSS Animations Level 1, 3). Only the boxes that this changes style
+// again. A Portal's content was rendered all along (portal.go).
+func (t *Tree) showInside(el *Element) {
+	for _, c := range el.children {
+		if c.kind == elemPrimitive {
+			bx := c.box
+			if bx.portal || bx.cs == nil || bx.cs.Display == style.DisplayNone {
+				continue
+			}
+			bx.shownFrame = t.frame
+			if bx.startingUse || bx.anim != nil {
+				t.markStyle(c)
+			}
+		}
+		t.showInside(c)
+	}
 }
 
 // mayTransition reports whether the change from old to cs may start a
@@ -814,7 +838,8 @@ func (t *Tree) wakeDormant() {
 }
 
 // rendered reports whether the element and its ancestors are displayed
-// (none of them is display: none).
+// (none of them is display: none). The ones above a Portal do not count:
+// its content is displayed all the same.
 func (t *Tree) rendered(el *Element) bool {
 	return t.shown(el, el.box.cs)
 }
@@ -825,7 +850,10 @@ func (t *Tree) shown(el *Element, cs *style.ComputedStyle) bool {
 	if cs == nil || cs.Display == style.DisplayNone {
 		return false
 	}
-	for e := el.styleParent(); e != nil; e = e.styleParent() {
+	for e := el; !isPortal(e); {
+		if e = e.styleParent(); e == nil {
+			break
+		}
 		if e.box == nil || e.box.cs == nil || e.box.cs.Display == style.DisplayNone {
 			return false
 		}

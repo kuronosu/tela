@@ -100,7 +100,8 @@ func TestStartingWithoutPresence(t *testing.T) {
 
 // TestStartingAfterDisplayNone: a box shown again after display: none
 // transitions from its starting style, and without one it does not
-// transition at all (it has no before-change style; CSS Transitions).
+// transition at all (it has no before-change style; CSS Transitions). Its
+// keyframes run again, also when they had finished.
 func TestStartingAfterDisplayNone(t *testing.T) {
 	var set Setter[bool]
 	root := Component(func() Node {
@@ -112,7 +113,8 @@ func TestStartingAfterDisplayNone(t *testing.T) {
 		}
 		return div(
 			div(Key("s"), Class(fadeBox+hidden)),
-			div(Key("n"), Class("h-10 bg-red-500 transition duration-200 opacity-100"+hidden)))
+			div(Key("n"), Class("h-10 bg-red-500 transition duration-200 opacity-100"+hidden)),
+			div(Key("k"), Class("size-8 animate-[spin_200ms_linear]"+hidden)))
 	})
 	x := newHarness(t, root, false)
 	set.Set(false)
@@ -124,6 +126,9 @@ func TestStartingAfterDisplayNone(t *testing.T) {
 	}
 	if op := x.opacity("n"); op != 1 || keyed(x.tree(), "n").box.anim != nil {
 		t.Errorf("shown again without starting: opacity %v (animating %v), want 1 at once", op, keyed(x.tree(), "n").box.anim != nil)
+	}
+	if ba := keyed(x.tree(), "k").box.anim; ba == nil || ba.kf == nil || ba.kf.finished {
+		t.Error("shown again, the keyframes do not start again")
 	}
 	x.settle()
 }
@@ -529,4 +534,70 @@ func TestExitRestoresFocus(t *testing.T) {
 		t.Errorf("focused %s during the exit, want open (restored)", got)
 	}
 	x.settle()
+}
+
+// TestStartingAfterAncestorShown: when the display: none of an ancestor
+// ends, the boxes inside start being rendered, as Chromium does: they
+// transition from their starting style, a class that changes in the same
+// frame (or did while they were hidden) starts no transition, one that was
+// running does not go on, and keyframes start again. A box that is hidden
+// itself waits for its own display: none to end.
+func TestStartingAfterAncestorShown(t *testing.T) {
+	var set Setter[string]
+	root := Component(func() Node {
+		at, s := UseState("hidden")
+		set = s
+		wrap, own, plain := "hidden", "hidden", "opacity-100"
+		switch at {
+		case "shown":
+			wrap, plain = "flex text-red-500", "opacity-50"
+		case "all":
+			wrap, own, plain = "flex text-red-500", "", "opacity-50"
+		}
+		return div(div(Class(wrap),
+			Component(func() Node {
+				return div(Class("contents"),
+					div(Key("s"), Class(fadeBox)),
+					div(Class(own), div(Key("own"), Class(fadeBox))),
+					div(Key("n"), Class("h-10 text-[1em] transition-all duration-200 "+plain)),
+					div(Key("k"), Class("size-8 animate-[spin_200ms_linear]")),
+					Portal(div(Key("out"), Class(fadeBox)), div(Key("spin"), Class("size-8 animate-[spin_200ms_linear]"))))
+			})))
+	})
+	x := newHarness(t, root, false)
+	x.settle()
+	if ba := keyed(x.tree(), "spin").box.anim; x.opacity("out") != 1 || ba == nil || ba.kf == nil {
+		t.Fatalf("the animations of a portal in a hidden box did not run: opacity %v, %+v", x.opacity("out"), ba)
+	}
+	for range 2 { // shown for the first time, and again
+		set.Set("shown")
+		x.frame()
+		if op := x.opacity("s"); op != 0 {
+			t.Errorf("shown with its ancestor: opacity %v, want 0", op)
+		}
+		if op := x.opacity("n"); op != 0.5 || keyed(x.tree(), "n").box.anim != nil {
+			t.Errorf("changed when its ancestor was shown: opacity %v (animating %v), want 0.5 at once", op, keyed(x.tree(), "n").box.anim != nil)
+		}
+		if ba := keyed(x.tree(), "k").box.anim; ba == nil || ba.kf == nil || ba.kf.finished {
+			t.Error("the keyframes do not start again with the frame that shows them")
+		}
+		if op := x.opacity("out"); op != 1 {
+			t.Errorf("a portal's box entered again: opacity %v", op)
+		}
+		x.settle()
+		if op := x.opacity("s"); op != 1 {
+			t.Errorf("after its entrance: opacity %v, want 1", op)
+		}
+		set.Set("all")
+		x.frame()
+		if op := x.opacity("own"); op != 0 {
+			t.Errorf("shown after its ancestor: opacity %v, want 0", op)
+		}
+		if op := x.opacity("s"); op != 1 {
+			t.Errorf("already shown: opacity %v, want 1", op)
+		}
+		x.settle()
+		set.Set("hidden")
+		x.settle()
+	}
 }

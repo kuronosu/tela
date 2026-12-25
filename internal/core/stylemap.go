@@ -136,6 +136,9 @@ func (t *Tree) restyle(el *Element) {
 		return // a new element: reconciliation marked its structure
 	}
 	t.invalidateAfterRestyle(el, sp, old, cs)
+	if old.Display == style.DisplayNone && t.rendered(el) {
+		t.showInside(el)
+	}
 }
 
 // animBefore returns the style the animations of box bx start from
