@@ -36,6 +36,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
   - On Windows also tables with their headers and dialogs as windows; on macOS the active option, the sort direction, the current item, keyboard shortcuts and the rows of a treegrid; on Linux the selected items inside groups.
 - Dev mode warns when Tab reaches an element with neither a role nor a name.
 - On Android and iOS, experimental: `tela.OpenURL` and `OpenPath`, `desktop.Share`, `UseKeepAwake` and `UseOnline`; and `net/http` finds hosts on Android.
+- On Android and iOS, experimental: package `camera`, and `desktop.CurrentLocation` and `UseLocation` (ADR-391, proposed). The build scripts need `CAMERA='why'` and `LOCATION='why'`; without them the calls return an error.
 - On Android and iOS, experimental: `desktop.OpenFile`, `OpenFiles`, `SaveFile`, `Notify`, `Secret`, `SetSecret` and `DeleteSecret`, and on iOS `SetBadge` (ADR-390, proposed). An opened file is a copy, gone at the next start; `PickFolder` and `MoveToTrash` are `ErrUnsupported`.
 - On Android and iOS, experimental: VoiceOver and TalkBack read and operate an app (ADR-389, proposed). Seven new labels, `tela.access.*`, can be translated with `tela.Labels`.
 - On Android and iOS, experimental: a long press selects text, with handles and the system's edit menu, and the text follows the size chosen in the phone's settings (`App.IgnoreTextScale` opts out). The focus of a touch now comes at its release, so scrolling moves no focus (ADR-388, proposed).

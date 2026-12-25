@@ -88,7 +88,10 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] The same behind a VPN, on an Android phone, and an iPad's share sheet
 - [x] Files, notifications and secrets ([ADR-390](adr/390-files-notifications-secrets-on-phones.md)): opening and saving documents, notifications with actions, the badge on iOS, the system's keystore; in the Android emulator (23 checks, and the dialogs and notifications by hand); on iOS only compiled
 - [ ] The same on an iPhone: writing at the path of `SaveFile` long after the dialog and in iCloud Drive, photos that come from iCloud, the keychain with a free profile. On Android a phone, documents in a cloud, and replacing one that exists. A failure to copy a saved file to its document on Android is only in the log; notifications there have a generic icon, and nothing notifies while the app is stopped
-- [ ] The other services of package `desktop` on both, `ErrUnsupported` today: choosing a folder, the location, printing; the camera (ADR-372 has none outside browsers); images in the clipboard
+- [x] The camera and the location ([ADR-391](adr/391-camera-and-location-on-phones.md)): in the Android emulator, with the phone turned, in the background and with each answer to the questions; on iOS only compiled
+- [ ] The same on an iPhone: both cameras in every orientation, the colors, coming back from the background, the location. On Android a phone, its rate (16 and 11 pictures a second in the emulator, the cause unknown) and a camera that another app takes; the names of the cameras are in English there
+- [ ] The code that the Mac shares with the iPhone and moved (`corelocation`, `corevideo`, `notes`), with its tests on a Mac
+- [ ] The other services of package `desktop` on both, `ErrUnsupported` today: choosing a folder, printing; images in the clipboard
 - [ ] Links that open the app (`desktop.UseLaunch`), haptics, and the system's back gesture on iOS
 - [ ] `tela dev` on a device: the remote protocol shares memory, so it does not cross machines
 
