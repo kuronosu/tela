@@ -53,7 +53,7 @@ func main() {
 1. **`CGO_ENABLED=0` always**, for every build, test and CI job.
 2. **OS access only through:**
    - **Linux:** Wayland and X11 protocols directly over Unix sockets, plus syscalls (and D-Bus, below); the helpers `xdg-open` and `update-mime-database` only when installed (ADR-212).
-   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore` and `oleaut32` for UI Automation, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, gamepads) via `golang.org/x/sys/windows` / `syscall`.
+   - **Windows:** system DLLs (`user32`, `gdi32`, `imm32`, `dwmapi`, `shcore`, `kernel32`; `shell32`, `ole32`, `comdlg32` for desktop services, ADR-178; `advapi32` for Credential Manager, registry, ADR-209; `combase` for WinRT toasts, ADR-230; `uxtheme` for dark popup menus, ADR-239; `uiautomationcore` and `oleaut32` for UI Automation, ADR-246; `avrt`, audio; `iphlpapi`, routes; `xinput1_4`, gamepads; `mf`, `mfplat`, `mfreadwrite`, `cfgmgr32`, cameras) via `golang.org/x/sys/windows` / `syscall`.
    - **macOS:** Objective-C runtime and system frameworks (AppKit, QuartzCore, CoreGraphics, IOSurface, ADR-278; CoreAudio, MediaPlayer, ADR-375's) via `github.com/ebitengine/purego`.
    - **Browser:** its JavaScript APIs through `syscall/js` (ADR-350).
 3. **Dependencies:** pure Go only, permissive licenses (MIT, BSD, Apache-2.0, OFL for fonts). Approved list below; new ones need an ADR.
@@ -158,7 +158,7 @@ platform → gfx → text → svg → canvas → style → layout → {anim, ges
 ```
 
 - `platform` does not know `gfx`; it receives an `*image.RGBA` framebuffer and damage rects.
-- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` for macOS bundles (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, the macOS bindings over purego (ADR-222), `internal/vk`, the Vulkan bindings (ADR-281), `internal/watch`, the file watcher of stores and `tela dev` (ADR-253, ADR-259), `internal/wire` (ADR-351), `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
+- Leaf packages that import nothing from Tela (`internal/fmath`, `internal/utf16x`, `internal/editdist`, `internal/plist` (ADR-227), `internal/appver` (ADR-294), `internal/darwin`, macOS over purego (ADR-222), `internal/vk`, Vulkan (ADR-281), `internal/mfapi`, Media Foundation (ADR-411), `internal/watch`, the file watcher (ADR-253, ADR-259), `internal/wire` (ADR-351), `form` and `internal/ws`, WebSockets (ADR-357)) may be imported by every layer, `platform` included (ADR-189).
 - `layout` does not know `core`; it works on a layout-node interface that `core` implements.
 - **Public API:** `tela`, `h`, `desktop`, `audio` (ADR-338), `video` (ADR-341), `camera` (ADR-372), `update`, `router`, `oauth` (ADR-298), `web` (ADR-351), `form`, `i18n`, `aria`, `kit`, `telatest`, `cmd/tela`.
 - `internal/{audio,video,camera,gamepad}/…` (ADR-338, ADR-341, ADR-407) import only leaf packages; `core` reads `gamepad`.

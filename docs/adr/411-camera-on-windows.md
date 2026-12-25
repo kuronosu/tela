@@ -16,4 +16,4 @@
 
 The side of a camera: Windows knows that of some laptops' (`DEVPKEY_Device_PhysicalDeviceLocation`), but we have none to try it on. H.264 and RGB cameras.
 
-ARCHITECTURE §2 gains `mfplat`, `mf`, `mfreadwrite` and `cfgmgr32`, and §5 `internal/mfapi` among the leaf packages.
+ARCHITECTURE §2 has `mfplat`, `mf`, `mfreadwrite` and `cfgmgr32`, and §5 `internal/mfapi` among the leaf packages.

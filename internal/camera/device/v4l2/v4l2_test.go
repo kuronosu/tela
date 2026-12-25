@@ -319,9 +319,9 @@ func TestMJPEG(t *testing.T) {
 		if !c.shoot(whole[:99], 0) {
 			break
 		}
-		// Each is seen: those that wait are dropped.
+		// Each is seen: those that wait are dropped. It has its buffer back then.
 		c.mu.Lock()
-		for len(c.ready) > 0 && c.on {
+		for len(c.queued) < len(c.mem) && c.on {
 			c.cond.Wait()
 		}
 		c.mu.Unlock()
