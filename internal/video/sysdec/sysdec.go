@@ -131,17 +131,18 @@ type decoder struct {
 	losses  codec.Losses
 	data    []byte
 
-	from, most int64 // the time of a PTS of 0, and the last one there was
-	shown      int64 // the time of the last picture
-	astray     bool  // the times of the pictures are not theirs any more (show)
+	last       time.Duration // the Place of the last packet
+	from, most int64         // the time of a Place of 0, and the last one there was
+	shown      int64         // the time of the last picture
+	astray     bool          // the times of the pictures are not theirs any more (show)
 	waiting    map[int64]waiting
 	ready      pictures
 }
 
 // waiting is a packet whose picture did not come.
 type waiting struct {
-	pts    time.Duration
-	params nal.Params
+	pts, place time.Duration
+	params     nal.Params
 }
 
 // gap is what goes between the pictures of a file whose times go back, as the parts of
@@ -193,6 +194,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 			return before, err
 		}
 	}
+	d.last = p.Place
 	if p.Key {
 		d.params = d.params.Update(d.codec, p.Data)
 		d.leading = d.key
@@ -201,7 +203,7 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 	}
 	if d.c == nil {
 		if err := d.open(); err != nil {
-			return d.failure(before, p.PTS, err)
+			return d.failure(before, err)
 		}
 	}
 	data := p.Data
@@ -214,17 +216,17 @@ func (d *decoder) Decode(p media.Packet) ([]media.Frame, error) {
 		}
 		var ok bool
 		if d.data, ok = nal.AnnexB(d.data, p.Data, d.params.LengthSize); !ok {
-			return d.failure(before, p.PTS, errors.New("a packet with NAL units that do not add up"))
+			return d.failure(before, errors.New("a packet with NAL units that do not add up"))
 		}
 		data = d.data
 	}
 	d.key = false
 	at := d.place(p)
-	d.waiting[at] = waiting{p.PTS, d.params}
+	d.waiting[at] = waiting{p.PTS, p.Place, d.params}
 	pictures, err := d.c.Decode(at, data)
 	frames := append(before, d.sort(pictures, d.params.Reorder)...)
 	if err != nil {
-		return d.failure(frames, p.PTS, err)
+		return d.failure(frames, err)
 	}
 	return frames, nil
 }
@@ -237,7 +239,6 @@ func (d *decoder) Flush() ([]media.Frame, error) {
 		return nil, nil
 	}
 	d.key = true
-	last := d.waiting[d.most].pts
 	pictures, err := d.c.Flush()
 	frames := d.sort(pictures, 0)
 	clear(d.waiting)
@@ -246,7 +247,7 @@ func (d *decoder) Flush() ([]media.Frame, error) {
 	}
 	d.astray, d.shown = false, 0
 	if err != nil {
-		return d.failure(frames, last, err)
+		return d.failure(frames, err)
 	}
 	return frames, nil
 }
@@ -289,17 +290,17 @@ func (d *decoder) show(out []media.Frame, p Picture) []media.Frame {
 			delete(d.waiting, at)
 		}
 	}
-	d.losses.Frame(w.pts)
+	d.losses.Frame(w.place)
 	p.PTS, p.Matrix, p.FullRange = w.pts, w.params.Matrix, w.params.FullRange
 	return append(out, p.Frame)
 }
 
-// failure ends the codec, which failed at the packet of a time.
-func (d *decoder) failure(out []media.Frame, at time.Duration, err error) ([]media.Frame, error) {
+// failure ends the codec, which failed at the last packet.
+func (d *decoder) failure(out []media.Frame, err error) ([]media.Frame, error) {
 	d.drop()
 	d.shut()
 	kind := media.ErrFormat
-	if d.losses.Failed(at, d.gone(err)) {
+	if d.losses.Failed(d.last, d.gone(err)) {
 		kind = media.ErrLost
 	}
 	return out, fmt.Errorf("%w: the %v decoder of this computer: %w", kind, d.codec, err)

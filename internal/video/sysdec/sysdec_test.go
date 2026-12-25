@@ -433,6 +433,27 @@ func TestDamaged(t *testing.T) {
 	}
 }
 
+// Two packets that no edit shows are not the same one.
+func TestDamagedHidden(t *testing.T) {
+	track, ps := clip(t)
+	for i := range ps {
+		ps[i].PTS = media.Hidden
+	}
+	f := &fake{fail: map[int]error{3: errBroken, 3 + 8: errBroken}}
+	d := open(t, f.driver(), track)
+	for range 2 {
+		var err error
+		for i := 0; err == nil && i < len(ps); i++ {
+			_, err = d.Decode(ps[i])
+		}
+		if !errors.Is(err, media.ErrLost) {
+			t.Errorf("another packet is not tried again: %v", err)
+		}
+		d.Reset()
+	}
+	d.Close()
+}
+
 func TestUnsupported(t *testing.T) {
 	track, _ := clip(t)
 	advice := media.ErrPlatform{Why: "install it"}
