@@ -389,3 +389,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [386](386-audio-on-phones.md) | 2026-12-24 | Audio on iOS (RemoteIO) and Android (AAudio): the Mac's engine, and who has the phone's sound | proposed; extends 338, 382 |
 | [387](387-system-codecs-on-phones.md) | 2026-12-24 | H.264, HEVC and AAC on iOS (VideoToolbox, AudioConverter) and Android (AMediaCodec), VP9 and AV1 of the chip | proposed; extends 367, 369, 382 |
 | [388](388-touch-text-selection.md) | 2026-12-24 | A finger selects and edits text: long press, handles, the edit menu (`platform.EditMenuer`, the system's on iOS and Android), the focus of a touch at its release | proposed; extends 271, 382 |
+| [389](389-screen-readers-on-phones.md) | 2026-12-24 | VoiceOver and TalkBack: the stops of a phone's reader (`internal/platform/internal/reader`), `AccessNode.Scroll`, the labels `tela.access.*` (contract v26) | proposed; extends 246, 382 |
