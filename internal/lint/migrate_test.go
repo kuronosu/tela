@@ -53,7 +53,7 @@ func checkMigration(t *testing.T, m Migration, opts Options) {
 		t.Fatalf("the old code of the example reports nothing (load errors %v)", res.LoadErrors)
 	}
 	for _, d := range res.Diagnostics {
-		if d.Rule != RuleMigrate || !d.Fixable || !strings.Contains(d.Message, "migrate: "+m.ID) {
+		if d.Rule != RuleMigrate || !d.Fixable || !strings.Contains(d.Message, "-fix rewrites it (migrate: "+m.ID+")") {
 			t.Errorf("finding %s: want a fixable migrate finding that names %q", d, m.ID)
 		}
 	}
@@ -401,7 +401,7 @@ func f(p *audio.Player) {
 	}
 	var lines []int
 	for _, d := range res.Diagnostics {
-		if d.Fixable || !strings.Contains(d.Message, "migrate: media-session-player") {
+		if d.Fixable || strings.Contains(d.Message, "-fix") || !strings.Contains(d.Message, "migrate: media-session-player") {
 			t.Errorf("finding %s", d)
 		}
 		lines = append(lines, d.Line)

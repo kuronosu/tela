@@ -102,9 +102,13 @@ func (m *Migration) message(what string) string {
 	return fmt.Sprintf("%s was removed in %s", what, m.Since)
 }
 
-// reportMigration reports a finding of m at pos, with the edits that fix it.
+// reportMigration reports a finding of m at pos, with the edits that fix it,
+// nil when that is for the author.
 func (p *pass) reportMigration(m *Migration, pos token.Pos, msg string, edits []edit) {
-	p.reportFix(pos, RuleMigrate, SeverityError, msg+"; tela lint -fix rewrites it (migrate: "+m.ID+")", "", edits)
+	if edits != nil {
+		msg += "; tela lint -fix rewrites it"
+	}
+	p.reportFix(pos, RuleMigrate, SeverityError, msg+" (migrate: "+m.ID+")", "", edits)
 }
 
 // replaceEdit replaces the source of [from, to) with text.
