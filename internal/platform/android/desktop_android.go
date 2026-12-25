@@ -32,6 +32,7 @@ var (
 	_ platform.ShareDesktop   = desktop{}
 	_ platform.AwakeDesktop   = desktop{}
 	_ platform.NetworkDesktop = desktop{}
+	_ platform.Locator        = desktop{}
 )
 
 // sharing is the share sheet that has not answered.
