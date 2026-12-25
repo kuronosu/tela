@@ -19,7 +19,6 @@
 
 - [ ] Create the tag `v0.15.0` on the commit that closes the version: `v0.14.16`, the only one tagged, has the two security faults of `oauth` that it fixes
 - [ ] Approve ADR-345 (Direct3D textures), once it has run on Windows
-- [ ] Approve ADR-424 (indeterminate checkbox), ADR-425 (choices in the forms of pages) and ADR-426 (tests decode videos with Tela's decoders)
 - [ ] Decide on the tests that are skipped
 - [ ] Listen to the three accessibility bridges with Orca, NVDA and VoiceOver: only tests have read them since ADR-376
 - [ ] Run the Direct3D textures on the Intel Arc laptop with Windows (Smart App Control blocks some test programs): they have never run. The command is in [Live checks](LIMITATIONS.md#live-checks-not-blocking), with the other checks that need a Mac, Windows on real hardware, a phone or another desktop
