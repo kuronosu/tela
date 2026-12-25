@@ -168,8 +168,9 @@ func Mount(tb testing.TB, root tela.Component, opts ...Option) *App {
 	}
 	// The headless trash moves what the app trashes into a temporary
 	// folder (App.Trashed), never the user's trash. It is made here rather
-	// than with tb.TempDir, which a testing.TB of the caller's may lack.
-	if dir, err := os.MkdirTemp("", "telatest-trash-"); err == nil {
+	// than with tb.TempDir, which a testing.TB of the caller's may lack, and
+	// beside its folders, as a file is not moved to another file system.
+	if dir, err := os.MkdirTemp(os.Getenv("GOTMPDIR"), "telatest-trash-"); err == nil {
 		a.backend.SetTrashDir(dir)
 		tb.Cleanup(func() { os.RemoveAll(dir) })
 	}
