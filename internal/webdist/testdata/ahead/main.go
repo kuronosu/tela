@@ -9,6 +9,7 @@ import (
 	"github.com/kuronosu/tela"
 	. "github.com/kuronosu/tela/h"
 	"github.com/kuronosu/tela/internal/core"
+	"github.com/kuronosu/tela/kit"
 )
 
 func app() tela.Node {
@@ -39,10 +40,25 @@ func long() tela.Node {
 		Div(Class("h-[3000px]")))
 }
 
+// choices says what its form sends when it is asked to.
+func choices() tela.Node {
+	send := &core.FormAction{Submit: func(fields []core.FormField, _ func()) { js.Global().Set("sent", fmt.Sprint(fields)) }}
+	return Form(core.SubmitTo(send), Class("flex flex-col bg-white"),
+		H1(Class("h-10 text-3xl"), Text("Write 🎈")),
+		kit.Checkbox{Name: "terms", Class: "size-10"},
+		kit.Switch{Name: "news", DefaultChecked: true, Class: "h-10"},
+		kit.RadioGroup[int]{Name: "plan", AriaLabel: "Plan", ItemClass: "size-10", Class: "gap-0", Items: []kit.RadioItem[int]{{Value: 1, Label: "Free"}, {Value: 2, Label: "Pro"}}},
+		kit.Select[string]{Name: "fruit", AriaLabel: "Fruit", Class: "h-10", Items: []kit.SelectItem[string]{{Value: "fig", Label: "Fig"}, {Value: "kiwi", Label: "Kiwi"}}},
+		Button(Class("h-10 border"), Text("Send")))
+}
+
 func main() {
 	root := tela.C(app)
-	if js.Global().Get("location").Get("search").String() == "?long" {
+	switch js.Global().Get("location").Get("search").String() {
+	case "?long":
 		root = tela.C(long)
+	case "?choices":
+		root = tela.C(choices)
 	}
 	tela.Main(tela.App{Title: "Ahead", Root: root})
 }

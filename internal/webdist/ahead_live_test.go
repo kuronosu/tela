@@ -59,6 +59,46 @@ func TestLiveAhead(t *testing.T) {
 	}
 }
 
+// TestLiveAheadChoices checks and chooses in a page before its program comes, in
+// the fields that internal/webhtml writes: the app has all of it, and sends it.
+func TestLiveAheadChoices(t *testing.T) {
+	fonts := Fonts()
+	field := func(attrs string) string {
+		return `<label class="tela-pick"><input ` + attrs + `></label>`
+	}
+	files := Files(liveSite(t, "ahead", Site{Title: "Ahead", NoFiles: true, FirstFont: fonts[0].First(), Fonts: fonts, Screens: []Screen{{Path: "/", Title: "Ahead",
+		Head: `<style id="tela-css">h1,input,select,button{display:block;box-sizing:border-box;width:320px;height:40px;margin:0}</style>`,
+		Body: `<h1>Write 🎈</h1><form method="post" novalidate><input type="hidden" name="_tela" value="add:0:0">` + field(`type="checkbox" name="terms"`) +
+			field(`type="checkbox" checked name="news" role="switch"`) + field(`type="radio" value="1" name="plan"`) + field(`type="radio" value="2" name="plan"`) +
+			`<span class="tela-pick"><select name="fruit" aria-label="Fruit"><option value="" selected disabled hidden></option><option value="fig">Fig</option><option value="kiwi">Kiwi</option></select></span>` +
+			`<button type="submit">Send</button></form>`}}}))
+	run := make(chan struct{})
+	start := sync.OnceFunc(func() { close(run) })
+	defer start()
+	url := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, ".wasm") {
+			<-run
+		}
+		files.ServeHTTP(w, r)
+	}))
+	p := filesPage{chromium.Launch(t, chromium.Options{}), t}
+	p.Call("Page.navigate", map[string]any{"url": url + "/?choices"}, nil)
+	p.Wait(`document.querySelector("#tela-ahead button")`, 5*time.Second)
+	for _, i := range []int{1, 2, 3, 4} {
+		p.row(i)
+	}
+	p.Press(chromium.Tab, 0)
+	p.Type("k")
+	p.expect(`[...document.querySelectorAll("form :checked")].map(el => (el.name || "") + el.value)`, "termson,plan2,kiwi")
+	p.row(6)
+	start()
+	p.Wait(`!document.getElementById("tela-ahead")`, 20*time.Second)
+	p.expect("window.sent", "[{terms on} {plan 2} {fruit kiwi}]")
+	if es := p.Errors(); len(es) > 0 {
+		t.Errorf("errors %q", es)
+	}
+}
+
 // TestLiveAheadScrolled scrolls a page and a list in it before the program
 // comes: neither jumps when it starts, and the app opens where they are.
 func TestLiveAheadScrolled(t *testing.T) {
