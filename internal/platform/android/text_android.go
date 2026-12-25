@@ -188,3 +188,16 @@ func (b *Backend) press(code platform.KeyCode, key platform.Key) {
 		b.loop.Enqueue(b.win, platform.KeyEvent{Action: a, Code: code, Key: key, Time: b.Now()})
 	}
 }
+
+// inputField is the number of a field for Shim.field: its purpose, plus 256
+// for one of several lines, or -1 without one.
+func inputField(st *platform.TextInputState) int32 {
+	if st == nil {
+		return -1
+	}
+	n := int32(st.Purpose)
+	if st.Multiline {
+		n += 256
+	}
+	return n
+}

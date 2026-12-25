@@ -4,7 +4,6 @@ import (
 	"slices"
 	"unicode/utf16"
 
-	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/internal/textdoc"
 )
 
@@ -131,19 +130,6 @@ func (s *textSync) update(taken int32) (u textUpdate, ok bool) {
 	s.restart = false
 	s.sent = append(s.sent, u)
 	return u, true
-}
-
-// inputField is the number of a field for Shim.field: its purpose, plus 256
-// for one of several lines, or -1 without one.
-func inputField(st *platform.TextInputState) int32 {
-	if st == nil {
-		return -1
-	}
-	n := int32(st.Purpose)
-	if st.Multiline {
-		n += 256
-	}
-	return n
 }
 
 // unpack takes n UTF-16 units, at most 4, out of v, the first in its low

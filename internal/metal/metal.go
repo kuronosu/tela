@@ -82,25 +82,3 @@ type (
 	Size        struct{ Width, Height, Depth uint }
 	ScissorRect struct{ X, Y, Width, Height uint }
 )
-
-// The values the bindings alone use.
-const (
-	languageVersion24 = 2<<16 + 4 // MTLLanguageVersion2_4: iOS 15
-	mathModeSafe      = 0         // MTLMathModeSafe
-
-	usageShaderRead   = 1 // MTLTextureUsage
-	usageRenderTarget = 4
-
-	storageShared  = 0 // MTLStorageMode, and MTLResourceOptions
-	storagePrivate = 2
-
-	type2D      = 2 // MTLTextureType
-	type2DArray = 3
-
-	storeActionStore = 1
-
-	blendOne                 = 1 // MTLBlendFactor
-	blendOneMinusSourceAlpha = 5
-
-	statusCompleted = 4 // MTLCommandBufferStatus
-)

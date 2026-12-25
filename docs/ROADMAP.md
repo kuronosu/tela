@@ -61,8 +61,9 @@ Android, then iOS ([ADR-382](adr/382-android-and-ios-experimental.md), proposed;
 - [ ] Decide: "no C" for mobile, the Java shim, purego upstream or vendored, the oldest systems (now API 31)
 - [ ] Go or no-go: the same on an arm64 phone, with frame times and DNS; an Android phone is still missing
 - [x] An app on the owner's iPhone (iOS 27.2), built on Linux: touch, scrolling at about 100 frames a second, the keyboard
-- [ ] Contract: insets (until then the bands under the system's bars have one color, which `examples/player` shows beside its gradient), lifecycle with the surface lost, orientation, memory pressure; fakes in `telatest`
-- [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch); safe-area classes. Browsers on phones gain both
+- [x] Contract: insets ([ADR-385](adr/385-safe-area.md)): the window is the whole screen, backgrounds go under the system's bars, `App.EdgeToEdge` and the `safe` classes
+- [ ] Contract: lifecycle with the surface lost, orientation, memory pressure; fakes in `telatest`
+- [ ] Touch text selection: long press, handles, edit menu (`selPress` in `internal/core/textsel.go` ignores touch). Browsers on phones gain it
 - [x] Android: the GPU (Vulkan, ADR-383), a keyboard that corrects and composes, the system's clipboard for text, Back; in the emulator
 - [x] iOS: the GPU (Metal, ADR-384); its comparison tests pass on the iPhone (A19)
 - [x] Eleven examples on the iPhone, driven by a test program outside the repository: pictures, typing through `UITextInput`, the keyboard, rotation, scrolling at 106 to 120 frames a second
