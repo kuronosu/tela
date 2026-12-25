@@ -30,6 +30,7 @@ func checkboxPage() tela.Node {
 			all = false
 		}
 	}
+	some := len(on) > 0 && !all
 	toggle := func(it string, v bool) {
 		next := map[string]bool{}
 		for k, b := range on {
@@ -67,10 +68,10 @@ func checkboxPage() tela.Node {
 			kit.Field{Orientation: kit.Horizontal, Class: "max-w-sm", Label: tr("checkbox.terms", "Accept terms and conditions"),
 				Description: tr("checkbox.termsText", "By clicking this checkbox, you agree to the terms and conditions."),
 				Children:    kit.Checkbox{DefaultChecked: true}}),
-		demo(tr("checkbox.aListDemo", "A list"), tr("checkbox.aListNote", "The first row selects every item; its state follows the others (there is no indeterminate state yet)."), col,
+		demo(tr("checkbox.aListDemo", "A list"), tr("checkbox.aListNote", "The first row selects every item; while only some are selected, its box shows a dash (Indeterminate)."), col,
 			Div(Class("flex w-64 flex-col gap-3"),
 				kit.Field{Orientation: kit.Horizontal, Label: tr("checkbox.all", "Select all"), Class: "font-medium",
-					Children: kit.Checkbox{Checked: &all, OnCheckedChange: setAll}},
+					Children: kit.Checkbox{Checked: &all, Indeterminate: some, OnCheckedChange: setAll}},
 				kit.Separator{},
 				Fragment(rows...)),
 			readout(tr("checkbox.count", "{n} of {total} selected", "n", len(on), "total", len(items)))),

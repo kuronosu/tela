@@ -98,6 +98,21 @@ func TestRules(t *testing.T) {
 	}
 }
 
+// TestCheckedMixed: a mixed checkbox says so in the page, and matches
+// aria-[checked=mixed]: and neither checked: nor aria-checked:.
+func TestCheckedMixed(t *testing.T) {
+	p := render(t, webhtml.Options{}, "", tela.C(func() tela.Node {
+		return Button(Role("checkbox"), AriaCheckedMixed(), Class("checked:p-1 aria-checked:p-1 aria-[checked=mixed]:p-4"))
+	}))
+	if !strings.Contains(p.Body, `aria-checked="mixed"`) || rulesOf(p) != ".t0{padding:1rem}" {
+		t.Errorf("body %s\nrules %s", p.Body, rulesOf(p))
+	}
+	k := render(t, webhtml.Options{}, "", kit.Checkbox{AriaLabel: "All", Indeterminate: true})
+	if !strings.Contains(k.Body, `aria-checked="mixed"`) || !strings.Contains(k.Body, `d="M5 12h14"`) {
+		t.Errorf("kit.Checkbox: %s", k.Body)
+	}
+}
+
 // TestGroupEnabled: whether a group or a peer is disabled is known when the
 // page is made, so group-enabled: and peer-enabled: leave no selector.
 func TestGroupEnabled(t *testing.T) {

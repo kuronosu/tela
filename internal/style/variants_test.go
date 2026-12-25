@@ -421,6 +421,8 @@ func TestAriaVariantParsing(t *testing.T) {
 		"group-aria-[current=page]":   {Group: StateAriaCurrentPage},
 		"peer-aria-[current=true]":    {Peer: StateAriaCurrentTrue},
 		`aria-[invalid="true"]`:       {State: StateAriaInvalid},
+		"aria-[checked=mixed]":        {State: StateAriaCheckedMixed},
+		"peer-aria-[checked=mixed]":   {Peer: StateAriaCheckedMixed},
 	} {
 		got, err := parseVariant(th, variant)
 		if err != nil {

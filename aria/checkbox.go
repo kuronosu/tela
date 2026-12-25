@@ -28,8 +28,9 @@ import (
 // it when it is clicked: Tela's Label does that for an Input, a Textarea
 // or a Button.
 //
-// Selected, DefaultSelected and OnChange follow [ToggleOptions]. There is
-// no indeterminate state yet.
+// Selected, DefaultSelected, OnChange and Indeterminate follow
+// [ToggleOptions]. An indeterminate checkbox matches the
+// aria-[checked=mixed]: variant and neither checked: nor aria-checked:.
 func UseCheckbox(o ToggleOptions) ToggleResult { return useCheck(o, "checkbox") }
 
 // UseSwitch returns the props of a switch (React Aria's useSwitch): the
@@ -45,7 +46,11 @@ func useCheck(o ToggleOptions, role string) ToggleResult {
 	id := useToggleID(o)
 	// Enter does nothing on a checkbox: only Space and clicks toggle.
 	props, pressed, ref := usePressCore(pressConfig{PressOptions: o.press(toggle)})
-	ps := []tela.Prop{h.Role(role), h.Disabled(o.Disabled), h.ID(id), h.AriaChecked(selected), readOnlyProp(o.ReadOnly)}
+	checked := h.AriaChecked(selected)
+	if o.Indeterminate && role == "checkbox" {
+		checked = h.AriaCheckedMixed()
+	}
+	ps := []tela.Prop{h.Role(role), h.Disabled(o.Disabled), h.ID(id), checked, readOnlyProp(o.ReadOnly)}
 	if !o.Disabled {
 		ps = append(ps, h.TabIndex(0))
 	}

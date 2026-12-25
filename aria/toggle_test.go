@@ -1,6 +1,7 @@
 package aria_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela"
@@ -124,6 +125,54 @@ func TestCheckboxDisabledAndReadOnly(t *testing.T) {
 	if len(asked) != 0 {
 		t.Errorf("OnChange got %v", asked)
 	}
+}
+
+// An indeterminate checkbox is announced and styled as mixed whatever its
+// state, stays so, and a press asks for the opposite of the state.
+func TestCheckboxIndeterminate(t *testing.T) {
+	for _, selected := range []bool{false, true} {
+		var asked []bool
+		app := telatest.MountFunc(t, func() tela.Node {
+			box := aria.UseCheckbox(aria.ToggleOptions{Selected: &selected, Indeterminate: true,
+				OnChange: func(next bool) { asked = append(asked, next) }})
+			return Div(Button(box.Props, AriaLabel("All"), TestID("box"),
+				Class("h-4 w-4 checked:w-8 aria-checked:w-8 aria-[checked=mixed]:h-8")))
+		}, telatest.Size(300, 100))
+		all := telatest.ByRole("checkbox", "All")
+		app.Click(all)
+		app.Focus(all)
+		app.Press("Space")
+		if len(asked) != 2 || asked[0] == selected || asked[1] == selected {
+			t.Errorf("selected %v: OnChange got %v, want the opposite twice", selected, asked)
+		}
+		if got := app.AriaSnapshot(); got != `- checkbox "All" [checked=mixed]` {
+			t.Errorf("selected %v: snapshot %q", selected, got)
+		}
+		if b := app.Bounds(telatest.ByTestID("box")); b.Width != 16 || b.Height != 32 {
+			t.Errorf("selected %v: box %gx%g, want 16x32 (aria-[checked=mixed]: alone)", selected, b.Width, b.Height)
+		}
+	}
+}
+
+// Uncontrolled, the state changes under the mixed look, which shows it once
+// Indeterminate is gone. A switch has no mixed state.
+func TestCheckboxIndeterminateEnds(t *testing.T) {
+	var setSome tela.Setter[bool]
+	app := telatest.MountFunc(t, func() tela.Node {
+		some, set := tela.UseState(true)
+		setSome = set
+		box := aria.UseCheckbox(aria.ToggleOptions{Indeterminate: some})
+		sw := aria.UseSwitch(aria.ToggleOptions{Indeterminate: some})
+		return Div(Button(box.Props, AriaLabel("All"), Class("size-4")), Button(sw.Props, AriaLabel("Wi-Fi"), Class("size-4")))
+	}, telatest.Size(300, 100))
+	all := telatest.ByRole("checkbox", "All")
+	app.Expect(telatest.ByRole("switch", "Wi-Fi"), telatest.Checked(false))
+	app.Click(all)
+	if got := app.AriaSnapshot(); !strings.Contains(got, `checkbox "All" [checked=mixed]`) {
+		t.Errorf("snapshot %q", got)
+	}
+	setSome.Set(false)
+	app.Expect(all, telatest.Checked(true))
 }
 
 func TestSwitch(t *testing.T) {

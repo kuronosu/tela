@@ -62,6 +62,9 @@ var ariaTable = []AriaRow{
 	{Attr: "current", Prop: "AriaCurrent", Token: "time", State: StateAriaCurrentTime},
 	{Attr: "current", Prop: "AriaCurrent", Token: "true", State: StateAriaCurrentTrue},
 	{Attr: "current", Prop: "AriaCurrent", Token: "false", Unset: true},
+
+	// The one value of a boolean attribute besides true that has a variant.
+	{Attr: "checked", Prop: "AriaCheckedMixed", Token: "mixed", State: StateAriaCheckedMixed},
 }
 
 // AriaStates is the set of the aria-* states: the flags of the aria table.
@@ -160,12 +163,15 @@ func ariaNamedVariants() []stateVariant {
 // ariaVariantHint lists the aria variants for messages.
 var ariaVariantHint = func() string {
 	var props, named, sorts, currents []string
+	var mixed string
 	for _, r := range ariaTable {
 		switch {
 		case r.Token == "":
 			props = append(props, r.Prop)
 			named = append(named, "aria-"+r.Attr+":")
 		case r.State == 0:
+		case r.Attr == "checked":
+			mixed = r.Prop + " with aria-[" + r.Attr + "=" + r.Token + "]:"
 		case r.Attr == "sort":
 			sorts = append(sorts, "aria-[sort="+r.Token+"]:")
 		case r.Attr == "current":
@@ -173,7 +179,7 @@ var ariaVariantHint = func() string {
 		}
 	}
 	return "the aria variants test the props " + andList(props) + " when they are true: " +
-		strings.Join(named, ", ") + ", AriaSort with " + andList(sorts) +
+		strings.Join(named, ", ") + ", " + mixed + ", AriaSort with " + andList(sorts) +
 		", and AriaCurrent with " + andList(currents) +
 		" (also group-aria-checked: and peer-aria-[sort=ascending]:)"
 }()

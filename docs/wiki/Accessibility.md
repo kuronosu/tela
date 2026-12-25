@@ -111,6 +111,9 @@ when the element's prop is `true`, so the look follows the semantics:
 header (`group-aria-[sort=descending]:rotate-180` turns its arrow), and
 `aria-[current=page]:` (also `step`, `location`, `date`, `time` and `true`)
 match the `AriaCurrent` of a link or step (Tailwind has no bare `aria-current:`).
+A checkbox over several things takes `AriaCheckedMixed()` while only some are
+selected: it prints `[checked=mixed]` and matches `aria-[checked=mixed]:`,
+not `aria-checked:`.
 The aria snapshot prints `[invalid]` (from `AriaInvalid(true)` only, on the
 roles that support it) but not `required`, `readonly`, `busy`, the sort, the
 current item, live regions, shortcuts or positions in sets, as Playwright's

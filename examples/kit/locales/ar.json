@@ -365,7 +365,7 @@
     "card.storageUsed": "تم استخدام 62% من 10 غيغابايت",
     "card.unread": "لديك 3 رسائل غير مقروءة.",
     "checkbox.aListDemo": "قائمة",
-    "checkbox.aListNote": "يحدد الصف الأول كل العناصر؛ وتتبع حالته حالة البقية (لا توجد حالة غير محددة بعد).",
+    "checkbox.aListNote": "يحدد الصف الأول كل العناصر؛ وتعرض خانته شرطة ما دام بعضها فقط محددًا (⁦Indeterminate⁩).",
     "checkbox.all": "تحديد الكل",
     "checkbox.applications": "التطبيقات",
     "checkbox.checked": "محدد",
