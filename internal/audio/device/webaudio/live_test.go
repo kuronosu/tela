@@ -34,6 +34,11 @@ func each(t *testing.T, f func(t *testing.T, script string)) {
 // script is for a page with the worklet.
 const script = `window.telaWorklet = "/worklet.js"`
 
+// rate makes the device's rate the one that the tests count with, whatever that
+// of the computer is.
+const rate = `window.AudioContext = class extends AudioContext { constructor(o) { super({sampleRate: 48000, ...o}) } }
+`
+
 // run starts a page with a script that runs the tests of a pattern.
 func run(t *testing.T, script, tests string, flags ...string) *chromium.Page {
 	t.Helper()
@@ -75,7 +80,7 @@ func serve(t *testing.T, head, script, tests string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	index := `<!doctype html><title>test</title>` + head + `<script src="/wasm_exec.js"></script><script>` + script + `
+	index := `<!doctype html><title>test</title>` + head + `<script src="/wasm_exec.js"></script><script>` + rate + script + `
 const go = new Go(); go.argv = ["test", "-test.v", "-test.run=` + tests + `"]
 go.exit = code => { window.exitCode = code }
 WebAssembly.instantiateStreaming(fetch("/app.wasm"), go.importObject).then(r => go.run(r.instance))
