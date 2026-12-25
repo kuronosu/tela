@@ -11,6 +11,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/video/container"
 	"github.com/kuronosu/tela/internal/video/media"
+	"github.com/kuronosu/tela/internal/video/nal"
 )
 
 const tenth = 100 * time.Millisecond // a frame of the clip
@@ -126,6 +127,104 @@ func TestCut(t *testing.T) {
 					t.Errorf("the frames of the media %v, want %v", got, want)
 				}
 			})
+		}
+	}
+}
+
+// whole is a Codec that gives pictures of the whole size at once, whose samples tell their
+// place.
+type whole struct{ Stream }
+
+func (w whole) Decode(at int64, data []byte) ([]Picture, error) {
+	if w.Left != 0 || w.Top != 0 || w.Width%8 != 0 || w.Height%8 != 0 {
+		return nil, fmt.Errorf("a stream of %dx%d at %d, %d", w.Width, w.Height, w.Left, w.Top)
+	}
+	p := Picture{At: at}
+	p.Width, p.Height, p.BitDepth = w.Width, w.Height, w.BitDepth
+	size := (w.BitDepth + 7) / 8
+	for i := range p.Planes {
+		width, height := w.Width, w.Height
+		if i > 0 {
+			width, height = width/2, height/2
+		}
+		p.Stride[i] = size*width + 8
+		p.Planes[i] = make([]byte, p.Stride[i]*height)
+		for y := range height {
+			for x := range width {
+				p.Planes[i][y*p.Stride[i]+size*x] = byte(x + 3*y)
+			}
+		}
+	}
+	return []Picture{p}, nil
+}
+func (whole) Flush() ([]Picture, error) { return nil, nil }
+func (whole) Reset() error              { return nil }
+func (whole) Close()                    {}
+
+// The systems get streams that cut nothing at the left or the top, whether the file or a
+// packet says it, and what they give is cut.
+func TestWhole(t *testing.T) {
+	for _, name := range []string{"h264-corner.mp4", "h265-corner.mp4"} {
+		b, err := os.ReadFile("testdata/" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := container.Open(bytes.NewReader(b))
+		if err != nil {
+			t.Fatal(err)
+		}
+		track := f.Tracks()[0]
+		file, err := nal.Parse(track)
+		if err != nil || file.Left != 6 || file.Top != 4 {
+			t.Fatalf("%s: %+v, %v", name, file, err)
+		}
+		all, box := file.Whole(track.Codec, track.CodecPrivate)
+		track.CodecPrivate = box
+		again, err := nal.Parse(track)
+		if err != nil || again.Left != 0 || again.Top != 0 || again.Width != all.Width || again.Height != all.Height ||
+			again.Reorder != file.Reorder || again.Matrix != file.Matrix || again.FullRange != file.FullRange ||
+			!slices.EqualFunc(again.Sets, all.Sets, bytes.Equal) {
+			t.Errorf("%s: %+v became %+v, %v", name, file, again, err)
+		}
+		track = f.Tracks()[0]
+
+		var streams []Stream
+		d := open(t, Driver{Open: func(s Stream) (Codec, error) {
+			streams = append(streams, s)
+			return whole{s}, nil
+		}}, track)
+		p, err := f.ReadPacket()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sets []byte
+		for _, s := range file.Sets {
+			sets = append(binary.BigEndian.AppendUint32(sets, uint32(len(s))), s...)
+		}
+		if got := nal.Whole(track.Codec, append(sets, p.Data...), file.LengthSize); !bytes.HasSuffix(got, p.Data) ||
+			!bytes.Contains(got, all.Sets[len(all.Sets)-2]) || bytes.Contains(got, file.Sets[len(file.Sets)-2]) {
+			t.Errorf("%s: the sets of a packet are not whole", name)
+		}
+		if got := nal.Whole(track.Codec, p.Data, file.LengthSize); &got[0] != &p.Data[0] {
+			t.Errorf("%s: a packet without sets is copied", name)
+		}
+		frames, err := d.Decode(p)
+		more, _ := d.Flush()
+		if frames = append(frames, more...); err != nil || len(frames) != 1 {
+			t.Fatalf("%s: %d frames, %v", name, len(frames), err)
+		}
+		m := frames[0]
+		if m.Width != 124 || m.Height != 70 {
+			t.Fatalf("%s: a frame of %dx%d", name, m.Width, m.Height)
+		}
+		for i, plane := range m.Planes {
+			w, h, first := 124, 70, 6+3*4
+			if i > 0 {
+				w, h, first = 62, 35, 3+3*2
+			}
+			if a, b := plane[0], plane[(h-1)*m.Stride[i]+w-1]; int(a) != first || b != byte(first+w-1+3*(h-1)) {
+				t.Errorf("%s: the corners of the plane %d are %d and %d", name, i, a, b)
+			}
 		}
 	}
 }

@@ -56,7 +56,7 @@ func TestParse(t *testing.T) {
 		if err != nil || len(got.Sets) != sets || got.LengthSize != 4 || got.Chroma != 1 {
 			t.Errorf("%v, %s: %d sets, %+v, %v", c.codec, c.name, len(got.Sets), got, err)
 		}
-		got.Sets, got.LengthSize, got.Chroma = nil, 0, 0
+		got.Sets, got.LengthSize, got.Chroma, got.cut = nil, 0, 0, [2]int{}
 		if fmt.Sprint(got) != fmt.Sprint(c.want) {
 			t.Errorf("%v, %s: %+v, want %+v", c.codec, c.name, got, c.want)
 		}

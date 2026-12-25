@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"unsafe"
 
@@ -150,7 +151,8 @@ type converter struct {
 	description packetDescription
 	end         bool // there are no more
 
-	chunk int // the values that a packet gives
+	chunk int  // the values that a packet gives
+	fresh bool // it gave nothing since the start or a Reset
 	out   []float32
 }
 
@@ -186,7 +188,7 @@ func newConverter(sys system, from streamFormat, magic []byte) (*converter, erro
 		packetBytes: size, packetFrames: 1, frameBytes: size,
 		channels: from.channels, bits: 32,
 	}
-	c := &converter{sys: sys, rate: int(from.rate), channels: int(from.channels)}
+	c := &converter{sys: sys, rate: int(from.rate), channels: int(from.channels), fresh: true}
 	c.chunk = max(int(from.packetFrames), 1024) * c.channels
 	var err error
 	if c.ref, err = sys.open(from, to, magic, layout(c.channels)); err != nil {
@@ -229,12 +231,27 @@ func input(id uintptr) (packet []byte, description *packetDescription, code int3
 
 func (c *converter) Format() (rate, channels int) { return c.rate, c.channels }
 
+// delay is that of a decoder of SBR, in frames.
+const delay = 2 * 481
+
 func (c *converter) Decode(packet []byte) ([]float32, error) {
 	if len(packet) == 0 {
 		return nil, nil
 	}
 	c.packet = packet
-	return c.fill()
+	out, err := c.fill()
+	if len(out) == 0 {
+		return out, err
+	}
+	// Of HE-AAC, whose packets are of 2048 frames, macOS leaves out the first ones, the
+	// delay of its decoder. No other system does, nor iOS: silence takes their place, or
+	// all the sound would be 22 ms too soon.
+	if left := delay * c.channels; c.fresh && c.chunk == 2048*c.channels && len(out) == c.chunk-left {
+		c.out = slices.Insert(c.out, 0, make([]float32, left)...)
+		out = c.out[:c.chunk]
+	}
+	c.fresh = false
+	return out, err
 }
 
 // Flush leaves the converter as new: at the end it takes no more packets until a Reset.
@@ -268,7 +285,7 @@ func (c *converter) fill() ([]float32, error) {
 
 func (c *converter) Reset() {
 	c.sys.reset(c.ref)
-	c.packet, c.given, c.end = nil, nil, false
+	c.packet, c.given, c.end, c.fresh = nil, nil, false, true
 }
 
 func (c *converter) Close() {

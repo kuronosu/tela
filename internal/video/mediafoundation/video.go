@@ -74,12 +74,6 @@ func (v *video) into(out *[]sysdec.Picture) func(output) error {
 		}
 		p := sysdec.Picture{At: at}
 		f := v.t.format()
-		if v.stream.Codec == media.H264 {
-			// Of a file with a crop at the left or the top, Windows' decoder says where
-			// the visible part is, and copies as much from the corner of the picture, with
-			// nothing in the rest. What there is is shown, some pixels off.
-			f.visible.left, f.visible.top = 0, 0
-		}
 		raw, shown, err := f.picture(mem, pitch, top, v.crop(f))
 		if err != nil {
 			return err
@@ -97,8 +91,8 @@ func (v *video) into(out *[]sysdec.Picture) func(output) error {
 // parameters of the file, if it is of pictures of this size.
 func (v *video) crop(f format) area {
 	p := v.stream.Params
-	if w, h := f.width-p.Left-p.Width, f.height-p.Top-p.Height; w >= 0 && h >= 0 && w < 64 && h < 64 {
-		return area{p.Left, p.Top, p.Width, p.Height}
+	if w, h := f.width-p.Width, f.height-p.Height; w >= 0 && h >= 0 && w < 64 && h < 64 {
+		return area{0, 0, p.Width, p.Height}
 	}
 	return area{0, 0, f.width, f.height}
 }
