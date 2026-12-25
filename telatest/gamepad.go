@@ -45,7 +45,6 @@ func (p *Gamepad) Down(b tela.GamepadButton) {
 	}
 	p.state.Buttons |= m
 	p.tell()
-	p.a.settleAfter()
 }
 
 // Up lets a button go.
@@ -57,7 +56,6 @@ func (p *Gamepad) Up(b tela.GamepadButton) {
 	}
 	p.state.Buttons &^= m
 	p.tell()
-	p.a.settleAfter()
 }
 
 // Press presses a button and lets it go before the app's next frame, which has
@@ -69,10 +67,9 @@ func (p *Gamepad) Press(b tela.GamepadButton) {
 		p.a.fatalf("Gamepad.Press(%q): it is held; let it go first with Up", string(b))
 	}
 	p.state.Buttons |= m
-	p.tell()
+	p.a.sh.pads.SetState(p.id, p.state)
 	p.state.Buttons &^= m
 	p.tell()
-	p.a.settleAfter()
 }
 
 // LeftStick moves the left stick and leaves it there: x to the right and y down,
@@ -83,7 +80,6 @@ func (p *Gamepad) LeftStick(x, y float32) {
 	p.check("LeftStick")
 	p.state.LeftX, p.state.LeftY = x, y
 	p.tell()
-	p.a.settleAfter()
 }
 
 // RightStick moves the right stick, as LeftStick the left one.
@@ -92,7 +88,6 @@ func (p *Gamepad) RightStick(x, y float32) {
 	p.check("RightStick")
 	p.state.RightX, p.state.RightY = x, y
 	p.tell()
-	p.a.settleAfter()
 }
 
 // Triggers pulls the triggers and leaves them there, from 0 to 1.
@@ -101,7 +96,6 @@ func (p *Gamepad) Triggers(left, right float32) {
 	p.check("Triggers")
 	p.state.LeftTrigger, p.state.RightTrigger = left, right
 	p.tell()
-	p.a.settleAfter()
 }
 
 // Rumbling returns the speed of the motors now, as [tela.Gamepad] Rumble set
@@ -121,7 +115,12 @@ func (p *Gamepad) Disconnect() {
 	p.a.settleAfter()
 }
 
-func (p *Gamepad) tell() { p.a.sh.pads.SetState(p.id, p.state) }
+// tell tells the app the state, and lets it settle.
+func (p *Gamepad) tell() {
+	p.a.tb.Helper()
+	p.a.sh.pads.SetState(p.id, p.state)
+	p.a.settleAfter()
+}
 
 func (p *Gamepad) check(method string) {
 	p.a.tb.Helper()
