@@ -39,7 +39,7 @@ type block struct {
 }
 
 // OpenFile opens the file of r, which is one that seeks when it is an
-// io.Seeker. With no AudioDecoder it decodes all of it.
+// io.Seeker. In a browser with no AudioDecoder it decodes all of it.
 func OpenFile(r io.Reader) (*File, error) {
 	src, seek := isSeeker(r)
 	var head []byte
@@ -92,7 +92,7 @@ func OpenFile(r io.Reader) (*File, error) {
 	}
 	if err := Check(f.track); err != nil {
 		var no media.ErrPlatform
-		if !errors.As(err, &no) {
+		if !errors.As(err, &no) || !hasWhole {
 			return nil, err
 		}
 		if !seek {

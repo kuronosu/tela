@@ -306,6 +306,8 @@ func (d *decoder) Close() error {
 
 // ---- A file decoded whole ----
 
+const hasWhole = true
+
 // whole is the samples of a file, which stay in the browser's AudioBuffer.
 type whole struct {
 	buf            js.Value

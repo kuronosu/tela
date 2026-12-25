@@ -1,0 +1,567 @@
+// Package nal reads what a system's decoder has to be told of an H.264 or
+// H.265 track (sysdec): the parameter sets of its
+// configuration box, and of the sequence parameter set the size, the depth, the
+// colors and how many frames wait for others to be shown in order. It does not
+// decode, and imports only internal/video/media.
+//
+// The syntax is that of ITU-T H.264 (7.3.2.1.1, annex E), H.265 (7.3.2.2,
+// annex E) and ISO/IEC 14496-15 (the boxes).
+package nal
+
+import (
+	"encoding/binary"
+	"fmt"
+
+	"github.com/kuronosu/tela/internal/video/media"
+)
+
+// Params are the parameters of a track.
+type Params struct {
+	// Sets are its parameter sets, NAL units without their length: SPS and
+	// PPS, after the VPS of H.265.
+	Sets [][]byte
+	// LengthSize is how many bytes the length of each NAL unit takes in the
+	// packets.
+	LengthSize int
+	// Width and Height are those of the picture, cropped, and Left and Top how
+	// far it is from the corner of the coded one.
+	Width, Height int
+	Left, Top     int
+	BitDepth      int
+	// Chroma is chroma_format_idc: 1 is 4:2:0.
+	Chroma int
+	// Reorder is the most frames that come before another one in the file and
+	// are shown after it.
+	Reorder   int
+	FullRange bool
+	Matrix    media.Matrix
+}
+
+// Parse reads the CodecPrivate of an H.264 or H.265 track, an avcC or hvcC box. A
+// box without parameter sets, which are in the packets then (avc3, hev1), gives
+// what the track says; Update gives the rest.
+func Parse(t media.Track) (Params, error) {
+	p := Params{Width: t.Width, Height: t.Height, BitDepth: 8, Chroma: 1}
+	var sps []byte
+	b := t.CodecPrivate
+	bad := fmt.Errorf("%w: the parameters of the %v track", media.ErrFormat, t.Codec)
+	take := func(n int) ([]byte, bool) {
+		if len(b) < n {
+			return nil, false
+		}
+		v := b[:n]
+		b = b[n:]
+		return v, true
+	}
+	// set takes a parameter set after its length, if it is one: x265 writes a
+	// message about itself among them.
+	set := func(keep bool) bool {
+		n, ok := take(2)
+		if !ok {
+			return false
+		}
+		s, ok := take(int(binary.BigEndian.Uint16(n)))
+		if ok && keep && len(s) > 0 {
+			p.Sets = append(p.Sets, s)
+		}
+		return ok
+	}
+	switch t.Codec {
+	case media.H264:
+		head, ok := take(6)
+		if !ok || head[0] != 1 {
+			return p, bad
+		}
+		p.LengthSize = int(head[4]&3) + 1
+		for range head[5] & 31 {
+			if !set(true) {
+				return p, bad
+			}
+		}
+		if len(p.Sets) > 0 {
+			sps = p.Sets[0]
+		}
+		n, ok := take(1)
+		if !ok {
+			return p, bad
+		}
+		for range n[0] {
+			if !set(true) {
+				return p, bad
+			}
+		}
+		if len(sps) > 0 && !p.h264(sps) {
+			return p, bad
+		}
+	case media.HEVC:
+		head, ok := take(23)
+		if !ok {
+			return p, bad
+		}
+		p.LengthSize = int(head[21]&3) + 1
+		for range head[22] {
+			h, ok := take(3)
+			if !ok {
+				return p, bad
+			}
+			for range binary.BigEndian.Uint16(h[1:]) {
+				kind := h[0] & 63
+				if !set(kind >= 32 && kind <= 34) {
+					return p, bad
+				}
+				if s := p.Sets; len(s) > 0 && kind == 33 && sps == nil {
+					sps = s[len(s)-1]
+				}
+			}
+		}
+		if len(sps) > 0 && !p.h265(sps) {
+			return p, bad
+		}
+	default:
+		return p, media.ErrUnsupported
+	}
+	return p, nil
+}
+
+// AnnexB appends the NAL units of a packet to dst, each after a start code
+// instead of its length. It reports false for lengths that do not add up.
+func AnnexB(dst, data []byte, lengthSize int) ([]byte, bool) {
+	ok := each(data, lengthSize, func(unit []byte) bool {
+		dst = append(append(dst, 0, 0, 0, 1), unit...)
+		return true
+	})
+	return dst, ok
+}
+
+// MatrixOf is the matrix of H.273's matrix_coefficients.
+func MatrixOf(code int) media.Matrix {
+	switch code {
+	case 1:
+		return media.MatrixBT709
+	case 5, 6:
+		return media.MatrixBT601
+	case 9:
+		return media.MatrixBT2020
+	}
+	return media.MatrixUnspecified
+}
+
+// bits reads the payload of a NAL unit.
+type bits struct {
+	b   []byte
+	pos int
+	bad bool // it read past the end, or a code that cannot be
+}
+
+// payload drops the emulation prevention bytes of a NAL unit after its header.
+func payload(nal []byte, header int) *bits {
+	out := make([]byte, 0, len(nal))
+	zeros := 0
+	for _, c := range nal[min(header, len(nal)):] {
+		if zeros >= 2 && c == 3 {
+			zeros = 0
+			continue
+		}
+		if c == 0 {
+			zeros++
+		} else {
+			zeros = 0
+		}
+		out = append(out, c)
+	}
+	return &bits{b: out}
+}
+
+func (r *bits) u(n int) (v int) {
+	for range n {
+		if r.pos>>3 >= len(r.b) {
+			r.bad = true
+			return 0
+		}
+		v = v<<1 | int(r.b[r.pos>>3]>>(7-r.pos&7))&1
+		r.pos++
+	}
+	return v
+}
+
+func (r *bits) flag() bool { return r.u(1) == 1 }
+
+func (r *bits) skip(n int) {
+	if r.pos += n; r.pos > 8*len(r.b) {
+		r.bad = true
+	}
+}
+
+// ue reads an Exp-Golomb code; se, a signed one, is as long and only skipped.
+func (r *bits) ue() int {
+	n := 0
+	for !r.flag() {
+		if n++; n > 31 || r.bad {
+			r.bad = true
+			return 0
+		}
+	}
+	return 1<<n - 1 + r.u(n)
+}
+
+// signed is the value of a code of ue as se(v).
+func signed(v int) int {
+	if v&1 == 1 {
+		return (v + 1) / 2
+	}
+	return -v / 2
+}
+
+// h264 reads a seq_parameter_set_rbsp.
+func (p *Params) h264(sps []byte) bool {
+	r := payload(sps, 1)
+	profile, constraints, level := r.u(8), r.u(8), r.u(8)
+	r.ue()
+	switch profile {
+	case 100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135:
+		p.Chroma = r.ue()
+		if p.Chroma == 3 {
+			r.skip(1)
+		}
+		p.BitDepth = 8 + max(r.ue(), r.ue())
+		r.skip(1)
+		if r.flag() { // the scaling matrices
+			lists := 8
+			if p.Chroma == 3 {
+				lists = 12
+			}
+			for i := range lists {
+				if !r.flag() {
+					continue
+				}
+				size, last, next := 16, 8, 8
+				if i >= 6 {
+					size = 64
+				}
+				for j := 0; j < size && !r.bad; j++ {
+					if next != 0 {
+						next = (last + signed(r.ue()) + 256) & 255
+					}
+					if next != 0 {
+						last = next
+					}
+				}
+			}
+		}
+	}
+	r.ue()
+	order := r.ue()
+	switch order {
+	case 0:
+		r.ue()
+	case 1:
+		r.skip(1)
+		r.ue()
+		r.ue()
+		for n := r.ue(); n > 0 && !r.bad; n-- {
+			r.ue()
+		}
+	}
+	refs := r.ue()
+	r.skip(1)
+	w, h := r.ue()+1, r.ue()+1
+	frames := r.flag()
+	if !frames {
+		h *= 2
+		r.skip(1)
+	}
+	mbs := w * h
+	r.skip(1)
+	p.Width, p.Height = 16*w, 16*h
+	if r.flag() {
+		x, y := 1, 1
+		if p.Chroma == 1 || p.Chroma == 2 {
+			x = 2
+		}
+		if p.Chroma == 1 {
+			y = 2
+		}
+		if !frames {
+			y *= 2
+		}
+		p.crop(r, x, y)
+	}
+	if r.bad || p.Width <= 0 || p.Height <= 0 || p.Chroma > 3 {
+		return false
+	}
+	// Without max_num_reorder_frames: none for a stream whose order is that of
+	// the file, or of key frames only, and else what the level holds (E.2.1).
+	p.Reorder = max(dpb(level, profile, constraints)/mbs, refs)
+	p.Reorder = min(p.Reorder, 16)
+	if order == 2 || constraints&0x10 != 0 && (profile >= 86 || profile == 44) {
+		p.Reorder = 0
+	}
+	if !r.flag() {
+		return !r.bad
+	}
+	p.colors(r)
+	if r.flag() { // the timing
+		r.skip(65)
+	}
+	hrd := false
+	for range 2 {
+		if !r.flag() {
+			continue
+		}
+		hrd = true
+		n := r.ue() + 1
+		r.skip(8)
+		for ; n > 0 && !r.bad; n-- {
+			r.ue()
+			r.ue()
+			r.skip(1)
+		}
+		r.skip(20)
+	}
+	if hrd {
+		r.skip(1)
+	}
+	r.skip(1)
+	if r.flag() {
+		r.skip(1)
+		for range 4 {
+			r.ue()
+		}
+		if n := r.ue(); !r.bad {
+			p.Reorder = min(n, 16)
+		}
+	}
+	return true
+}
+
+// crop reads the four sides that are cut, in units of x columns and y rows.
+func (p *Params) crop(r *bits, x, y int) {
+	left, right, top, bottom := x*r.ue(), x*r.ue(), y*r.ue(), y*r.ue()
+	p.Left, p.Top = left, top
+	p.Width -= left + right
+	p.Height -= top + bottom
+}
+
+// dpb is MaxDpbMbs (H.264, table A-1).
+func dpb(level, profile, constraints int) int {
+	if level == 11 && profile < 86 && constraints&0x10 != 0 {
+		level = 10 // 1b
+	}
+	for _, l := range [...][2]int{{10, 396}, {11, 900}, {20, 2376}, {21, 4752}, {30, 8100}, {31, 18000},
+		{32, 20480}, {41, 32768}, {42, 34816}, {50, 110400}, {52, 184320}} {
+		if level <= l[0] {
+			return l[1]
+		}
+	}
+	return 696320
+}
+
+// colors reads the start of vui_parameters, which H.264 and H.265 share, up to
+// the place of the chroma samples.
+func (p *Params) colors(r *bits) {
+	if r.flag() && r.u(8) == 255 {
+		r.skip(32)
+	}
+	if r.flag() {
+		r.skip(1)
+	}
+	if r.flag() {
+		r.skip(3)
+		full, matrix := r.flag(), 2
+		if r.flag() {
+			r.skip(16)
+			matrix = r.u(8)
+		}
+		if !r.bad {
+			p.FullRange, p.Matrix = full, MatrixOf(matrix)
+		}
+	}
+	if r.flag() {
+		r.ue()
+		r.ue()
+	}
+}
+
+// h265 reads a seq_parameter_set_rbsp.
+func (p *Params) h265(sps []byte) bool {
+	r := payload(sps, 2)
+	r.skip(4)
+	layers := r.u(3)
+	r.skip(1)
+	r.skip(96) // the profile and the level
+	var has [8][2]bool
+	for i := range layers {
+		has[i] = [2]bool{r.flag(), r.flag()}
+	}
+	if layers > 0 {
+		r.skip(2 * (8 - layers))
+	}
+	for _, l := range has {
+		if l[0] {
+			r.skip(88)
+		}
+		if l[1] {
+			r.skip(8)
+		}
+	}
+	r.ue()
+	p.Chroma = r.ue()
+	if p.Chroma == 3 {
+		r.skip(1)
+	}
+	p.Width, p.Height = r.ue(), r.ue()
+	if r.flag() {
+		x, y := 1, 1
+		if p.Chroma == 1 || p.Chroma == 2 {
+			x = 2
+		}
+		if p.Chroma == 1 {
+			y = 2
+		}
+		p.crop(r, x, y)
+	}
+	p.BitDepth = 8 + max(r.ue(), r.ue())
+	poc := r.ue() + 4
+	n := 1
+	if r.flag() {
+		n = layers + 1
+	}
+	for range n { // the last one is that of all the layers
+		r.ue()
+		p.Reorder = min(r.ue(), 16)
+		r.ue()
+	}
+	if r.bad || p.Width <= 0 || p.Height <= 0 || p.Chroma > 3 {
+		return false
+	}
+	p.h265Colors(r, poc)
+	return true
+}
+
+// h265Colors goes on to the colors, which are after all the rest. Without them
+// a track plays, as one that does not say them.
+func (p *Params) h265Colors(r *bits, poc int) {
+	for range 6 {
+		r.ue()
+	}
+	lists := r.flag()
+	if lists {
+		lists = r.flag() // those of the stream, or the default ones
+	}
+	if lists {
+		for size := range 4 {
+			for m := 0; m < 6; m++ {
+				if size == 3 && m%3 != 0 {
+					continue
+				}
+				if !r.flag() {
+					r.ue()
+					continue
+				}
+				if size > 1 {
+					r.ue()
+				}
+				for range min(64, 1<<(4+2*size)) {
+					r.ue()
+				}
+			}
+		}
+	}
+	r.skip(2)
+	if r.flag() {
+		r.skip(8)
+		r.ue()
+		r.ue()
+		r.skip(1)
+	}
+	sets := r.ue()
+	if sets > 64 {
+		return
+	}
+	pics := 0 // of the set before
+	for i := range sets {
+		if i > 0 && r.flag() {
+			r.skip(1)
+			r.ue()
+			n := 0
+			for range pics + 1 {
+				used := r.flag()
+				if !used {
+					used = r.flag() // by another picture
+				}
+				if used {
+					n++
+				}
+			}
+			pics = n
+			continue
+		}
+		pics = r.ue() + r.ue()
+		if pics > 32 {
+			return
+		}
+		for range pics {
+			r.ue()
+			r.skip(1)
+		}
+	}
+	if r.flag() {
+		for n := r.ue(); n > 0 && !r.bad; n-- {
+			r.skip(poc + 1)
+		}
+	}
+	r.skip(2)
+	if r.flag() && !r.bad {
+		p.colors(r)
+	}
+}
+
+// Update returns the parameters from a packet on: those of the sequence parameter
+// set in it, which a stream whose size changes has, or p if there is none. The
+// Sets are the same: a decoder reads the new ones in the packet.
+func (p Params) Update(c media.Codec, data []byte) Params {
+	each(data, p.LengthSize, func(unit []byte) bool {
+		q := Params{Sets: p.Sets, LengthSize: p.LengthSize, BitDepth: 8, Chroma: 1}
+		switch {
+		case c == media.H264 && unit[0]&31 == 7 && q.h264(unit), c == media.HEVC && unit[0]>>1&63 == 33 && q.h265(unit):
+			p = q
+		}
+		return true
+	})
+	return p
+}
+
+// each calls f with the NAL units of a packet that are not empty, until it returns
+// false. It reports false for lengths that do not add up.
+func each(data []byte, lengthSize int, f func(unit []byte) bool) bool {
+	for len(data) > 0 {
+		if len(data) < lengthSize {
+			return false
+		}
+		n := 0
+		for _, c := range data[:lengthSize] {
+			n = n<<8 | int(c)
+		}
+		data = data[lengthSize:]
+		if n > len(data) {
+			return false
+		}
+		if n > 0 && !f(data[:n]) {
+			return true
+		}
+		data = data[n:]
+	}
+	return true
+}
+
+// Skipped reports whether an H.265 packet is of a picture that a decoder that
+// started at the key frame before it cannot decode, for it refers to those
+// before that one (RASL). They are shown before the key frame.
+func Skipped(data []byte, lengthSize int) (skipped bool) {
+	each(data, lengthSize, func(unit []byte) bool {
+		kind := unit[0] >> 1 & 63
+		skipped = kind == 8 || kind == 9
+		return kind >= 32
+	})
+	return skipped
+}

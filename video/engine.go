@@ -128,8 +128,11 @@ type reel struct {
 	dec    media.Decoder
 	none   bool // there is nothing to show: no video, or it failed
 	// lost is whether the decoder lost its references (media.ErrLost): place
-	// goes back to the key frame before the clock.
-	lost bool
+	// goes back to the key frame before the clock. losses is how many times
+	// in a row it did, without a frame since: a system that took its
+	// decoder back may give none for a while, however often it asks.
+	lost   bool
+	losses int
 
 	queue []media.Frame // decoded and not shown, in order
 	eof   bool          // the decoder gave its last frame
@@ -311,6 +314,9 @@ func (e *engine) step() (stay bool) {
 		e.loaded(gen)
 	}
 	if !playing {
+		if r.lost {
+			e.scheduleNext(r)
+		}
 		return false
 	}
 	// Decode ahead, so that a frame that takes longer than an interval to
@@ -334,6 +340,9 @@ func (e *engine) scheduleNext(r *reel) {
 	target := link.Time(e.sound) + lead
 	var wait time.Duration
 	switch {
+	case r.lost:
+		e.schedule(min(time.Duration(max(r.losses, 1))*idlePoll, time.Second))
+		return
 	case len(r.queue) > 0:
 		wait = r.queue[0].PTS - target
 	case !r.eof:
@@ -404,6 +413,9 @@ func (e *engine) place(r *reel, clock, target time.Duration, playing, loop, soug
 			break // a stream waits for its packets
 		}
 		if r.lost {
+			if r.losses > 1 {
+				break // the timer tries again
+			}
 			e.seek(r, target)
 		}
 		r.trim(target)
@@ -450,7 +462,13 @@ func (e *engine) decode(r *reel, dst *[]media.Frame, eof *bool) bool {
 	e.fm.Unlock()
 	frames, end, lost, ok := e.decodeNext(r)
 	e.fm.Lock()
-	r.lost = r.lost || lost
+	if len(frames) > 0 {
+		r.losses = 0
+	}
+	if lost {
+		r.lost = true
+		r.losses++
+	}
 	*dst = append(*dst, frames...)
 	if end {
 		*eof = true

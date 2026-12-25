@@ -8,5 +8,5 @@ import (
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
 
-// openAAC is nil: only a browser decodes AAC (ADR-369).
+// openAAC is nil: Tela has no decoder of AAC, and uses none of this system (ADR-415).
 var openAAC func(io.Reader) (pcm.Decoder, error)

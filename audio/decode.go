@@ -106,7 +106,7 @@ func openSource(ctx context.Context, sys *system.System, src Source) (*Decoder, 
 	})}, nil
 }
 
-// closeDecoder ends a decoder that has something to end: the browser's.
+// closeDecoder ends a decoder that has something to end: that of the system or the browser.
 func closeDecoder(d pcm.Decoder) {
 	if c, ok := d.(io.Closer); ok {
 		c.Close()

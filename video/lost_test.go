@@ -1,6 +1,7 @@
 package video
 
 import (
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -61,6 +62,70 @@ func TestLostDecoder(t *testing.T) {
 		}
 		if p.e.warned["decoding 1"] {
 			t.Errorf("lost at packet %d: a warning", n)
+		}
+	}
+}
+
+// absent is a platform that gives no frames while it is away.
+type absent struct {
+	away  atomic.Bool
+	tries atomic.Int64
+}
+
+func (b *absent) Supports(media.Track) error { return nil }
+func (b *absent) New(t media.Track) (media.Decoder, error) {
+	d, err := vp9.New(t)
+	return &awayDecoder{Decoder: d, b: b}, err
+}
+
+type awayDecoder struct {
+	media.Decoder
+	b *absent
+}
+
+func (d *awayDecoder) Decode(p media.Packet) ([]media.Frame, error) {
+	if d.b.away.Load() {
+		d.b.tries.Add(1)
+		return nil, media.ErrLost
+	}
+	return d.Decoder.Decode(p)
+}
+
+// While the system gives no decoder the player asks for it now and then, and
+// not all the time, and the frame of the clock is back soon after it does,
+// also of a player that is paused.
+func TestDecoderAway(t *testing.T) {
+	defer media.SetPlatform(nil)
+	for _, paused := range []bool{false, true} {
+		b := &absent{}
+		media.SetPlatform(b)
+		var p *Player
+		app := telatest.MountFunc(t, func() tela.Node {
+			p = UsePlayer(File(ramp))
+			return p.View()
+		})
+		p.Play()
+		for range 3 {
+			app.Advance(100 * time.Millisecond)
+		}
+		b.away.Store(true)
+		if paused {
+			p.Pause()
+			p.Seek(0.2)
+		}
+		for range 5 {
+			app.Advance(100 * time.Millisecond)
+		}
+		if n := b.tries.Load(); n < 1 || n > 12 {
+			t.Errorf("paused %v: it asked %d times in half a second", paused, n)
+		}
+		b.away.Store(false)
+		for range 11 {
+			app.Advance(100 * time.Millisecond)
+		}
+		at := reelOf(p, func(r *reel) time.Duration { return r.showing })
+		if late := p.Time() - at; late > 110*time.Millisecond || late < -lead {
+			t.Errorf("paused %v: the frame of %v at %v", paused, at, p.Time())
 		}
 	}
 }

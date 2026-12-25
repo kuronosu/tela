@@ -1,13 +1,14 @@
-// Package aac plays AAC with the decoder of the browser (ADR-369): the sound of
-// a video's track (New, Open) and that of an audio file (OpenFile), MP4 or ADTS.
-// Tela has no decoder of AAC, so in a program for the desktop Check says that
-// it is not decoded, and nothing else here is reached. It is with the
-// containers, and not with the codecs of internal/audio, because it reads
-// theirs.
+// Package aac plays AAC with the decoder of a browser (ADR-369) or of the system
+// (ADR-415): the sound of a video's track (New, Open) and that of an audio file
+// (OpenFile), MP4 or ADTS. Tela has no decoder of AAC, so where nobody called
+// SetSystem Check says that it is not decoded, and nothing else here is reached.
+// It is with the containers, and not with the codecs of internal/audio, because
+// it reads theirs.
 //
-// A page from https or localhost decodes packet by packet with WebCodecs'
-// AudioDecoder. On another one, or in a browser without it, a file is decoded
-// whole by AudioContext.decodeAudioData, up to [MaxWhole].
+// A desktop decodes packet by packet (SetSystem), and so does a page from https
+// or localhost, with WebCodecs' AudioDecoder. On another page, or in a browser
+// without it, a file is decoded whole by AudioContext.decodeAudioData, up to
+// [MaxWhole].
 package aac
 
 import (
@@ -37,7 +38,7 @@ type Block struct {
 	Samples        []float32 // interleaved
 }
 
-// Decoder decodes the packets of a track. Its methods wait for the browser on
+// Decoder decodes the packets of a track. Its methods wait for the system on
 // their goroutine, not for the UI thread. It is not safe for concurrent use.
 type Decoder interface {
 	// Decode takes a packet and returns the blocks that are ready, of this one
@@ -48,6 +49,33 @@ type Decoder interface {
 	// Reset forgets the packets, for a seek.
 	Reset()
 	Close() error
+}
+
+// Codec is a decoder of the system for a track of AAC. It is used by one
+// goroutine at a time.
+//
+// It gives the samples of every packet, in order: it may keep some for later,
+// but it does not leave out those of its first packets, which come before the
+// sound (the delay of the encoder) and which the times of the file place before
+// the start.
+type Codec interface {
+	// Decode takes a packet and returns the samples that are ready,
+	// interleaved, in the order of WAV files, and valid until the next call.
+	Decode(packet []byte) ([]float32, error)
+	// Flush returns the rest, after which it is as new.
+	Flush() ([]float32, error)
+	Reset()
+	// Format is that of the samples, once there are some.
+	Format() (rate, channels int)
+	Close()
+}
+
+// Params are those of a track.
+type Params struct {
+	Config []byte // an AudioSpecificConfig
+	// Object is the audio object type: 2 is AAC-LC, 5 and 29 are HE-AAC.
+	Object         int
+	Rate, Channels int // of the sound, as far as the file says
 }
 
 // config is what an AudioSpecificConfig (ISO/IEC 14496-3, 1.6.2.1) says.

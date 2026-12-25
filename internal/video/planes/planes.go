@@ -1,5 +1,6 @@
-// Package planes finds the planes of a media.Frame in the memory that a
-// browser copied a VideoFrame to: a decoder's (webcodecs) or a camera's
+// Package planes makes the planes of a media.Frame: a copy of those in the
+// memory of a system's decoder (Raw), and a view of those that a browser copied
+// a VideoFrame to, a decoder's (webcodecs) or a camera's
 // (internal/camera/device/webcam).
 package planes
 

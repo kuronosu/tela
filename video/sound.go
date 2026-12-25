@@ -50,12 +50,12 @@ type sink interface {
 type sound struct {
 	dmx   media.Demuxer // nil for a silence that needs no packets
 	track int           // the ID of the audio track, -1 for none
-	codec ogg.Stream    // nil for silence, and for the browser's
-	// browser decodes AAC in place of codec: a packet's samples come later.
-	browser aac.Decoder
-	ready   []aac.Block // of browser
-	format  pcm.Format
-	length  int64 // in frames, -1 if unknown
+	codec ogg.Stream    // nil for silence, and for the system's
+	// system decodes AAC in place of codec: a packet's samples come later.
+	system aac.Decoder
+	ready  []aac.Block // of system
+	format pcm.Format
+	length int64 // in frames, -1 if unknown
 	// last is where the sound track ends, as the file says, in frames; -1 if
 	// it does not say.
 	last int64
@@ -95,7 +95,7 @@ func newSound(ctx context.Context, dmx media.Demuxer, a *media.Track, video sink
 	switch {
 	case a != nil && a.Codec == media.AAC:
 		var err error
-		if s.dmx, s.browser, s.format.Rate, s.format.Channels, err = aac.Open(dmx, *a); err != nil {
+		if s.dmx, s.system, s.format.Rate, s.format.Channels, err = aac.Open(dmx, *a); err != nil {
 			return nil, err
 		}
 		s.track, s.preroll = a.ID, aac.Preroll(s.format.Rate)
@@ -231,7 +231,7 @@ func (s *sound) Tags() pcm.Tags { return s.tags }
 func (s *sound) Nowhere() bool { return s.silent() }
 
 // silent reports whether there is no sound track.
-func (s *sound) silent() bool { return s.codec == nil && s.browser == nil }
+func (s *sound) silent() bool { return s.codec == nil && s.system == nil }
 
 // Read implements pcm.Decoder.
 func (s *sound) Read(dst []float32) (int, error) {
@@ -355,8 +355,8 @@ func (s *sound) readPacket() error {
 		if s.video != nil {
 			s.video.end()
 		}
-		if s.browser != nil {
-			s.ready, err = s.browser.Flush()
+		if s.system != nil {
+			s.ready, err = s.system.Flush()
 			return err
 		}
 		return nil
@@ -373,9 +373,9 @@ func (s *sound) readPacket() error {
 		}
 		return nil
 	}
-	if s.browser != nil {
+	if s.system != nil {
 		if s.format.Duration(s.pos)-p.PTS-p.Duration < s.preroll { // or it is of no use to a seek
-			s.ready, err = s.browser.Decode(p)
+			s.ready, err = s.system.Decode(p)
 		}
 		return err
 	}
@@ -399,12 +399,12 @@ func (s *sound) readPacket() error {
 	return nil
 }
 
-// Close ends the browser's decoder, if there is one.
+// Close ends the decoder of the system, if there is one.
 func (s *sound) Close() error {
-	if s.browser == nil {
+	if s.system == nil {
 		return nil
 	}
-	return s.browser.Close()
+	return s.system.Close()
 }
 
 func abs(x int64) int64 {
@@ -446,8 +446,8 @@ func (s *sound) SeekFrame(f int64) error {
 	if s.codec != nil {
 		s.codec.Reset()
 	}
-	if s.browser != nil {
-		s.browser.Reset()
+	if s.system != nil {
+		s.system.Reset()
 		s.ready = nil
 	}
 	s.eof, s.end = false, s.pos

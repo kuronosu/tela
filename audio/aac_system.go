@@ -1,3 +1,5 @@
+//go:build js
+
 package audio
 
 import (
@@ -12,7 +14,8 @@ import (
 	"github.com/kuronosu/tela/internal/video/media"
 )
 
-// openAAC opens an MP4 or ADTS file with the browser's decoder (ADR-369).
+// openAAC opens an MP4 or ADTS file with the decoder of the browser (ADR-369) or
+// of the system (ADR-415).
 var openAAC = func(r io.Reader) (pcm.Decoder, error) {
 	f, err := aac.OpenFile(r)
 	if err != nil {
