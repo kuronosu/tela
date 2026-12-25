@@ -133,8 +133,8 @@ type resources struct {
 func (r *resources) init(l Limits) {
 	l = l.withDefaults()
 	*r = resources{limits: l, id: nextResourceID.Add(1)}
-	r.atlas[AtlasCoverage].init(1, l.CoveragePage, l.CoveragePages)
-	r.atlas[AtlasColor].init(4, l.ColorPage, l.ColorPages)
+	r.atlas[AtlasCoverage].init(bytesPerPixel(AtlasCoverage), l.CoveragePage, l.CoveragePages)
+	r.atlas[AtlasColor].init(bytesPerPixel(AtlasColor), l.ColorPage, l.ColorPages)
 	r.images = map[uint64]*imageTex{}
 	r.levels = map[uint64][]uint64{}
 	r.styles = map[uint64][]*styleRec{}
@@ -309,7 +309,7 @@ func (r *resources) markPattern(id uint64) {
 }
 
 // setBase notes that the image id, im, is a mip level of base that a pattern
-// draws.
+// draws, or a tile of base.
 func (r *resources) setBase(id uint64, im *imageTex, base uint64) {
 	im.base = base
 	r.levels[base] = append(r.levels[base], id)

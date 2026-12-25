@@ -1953,23 +1953,16 @@ func (d *vkDevice) draw(t *vkTarget, f *Frame) error {
 		return fmt.Errorf("gpu: %w", err)
 	}
 	copy(d.instances.bytes, f.Instances)
-	if err := d.growBuffer(&d.segments, 4*len(f.RampSegments), vk.BufferUsageStorageBuffer); err != nil {
-		return fmt.Errorf("gpu: %w", err)
-	}
-	if n := len(f.RampSegments); n > 0 {
-		copy(d.segments.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.RampSegments[0])), 4*n))
-	}
-	if err := d.growBuffer(&d.taps, 4*len(f.Taps), vk.BufferUsageStorageBuffer); err != nil {
-		return fmt.Errorf("gpu: %w", err)
-	}
-	if n := len(f.Taps); n > 0 {
-		copy(d.taps.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.Taps[0])), 4*n))
-	}
-	if err := d.growBuffer(&d.edges, 4*len(f.Edges), vk.BufferUsageStorageBuffer); err != nil {
-		return fmt.Errorf("gpu: %w", err)
-	}
-	if n := len(f.Edges); n > 0 {
-		copy(d.edges.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&f.Edges[0])), 4*n))
+	for _, u := range []struct {
+		b    *hostBuffer
+		data []float32
+	}{{&d.segments, f.RampSegments}, {&d.taps, f.Taps}, {&d.edges, f.Edges}} {
+		if err := d.growBuffer(u.b, 4*len(u.data), vk.BufferUsageStorageBuffer); err != nil {
+			return fmt.Errorf("gpu: %w", err)
+		}
+		if n := len(u.data); n > 0 {
+			copy(u.b.bytes, unsafe.Slice((*byte)(unsafe.Pointer(&u.data[0])), 4*n))
+		}
 	}
 	rampRows := len(f.Ramps) / (4 * RampWidth)
 	// perf: the ramps are uploaded whole whenever they differ from the
@@ -2171,19 +2164,16 @@ func (d *vkDevice) recordPass(cb vk.CommandBuffer, t *vkTarget, pass *Pass, plan
 	}
 	// The pictures new in the atlases, after the draws of the
 	// passes before, which may have read the same places.
-	for ai := range d.atlases {
-		var regions []vk.BufferImageCopy
-		for _, u := range uploads {
-			if u.atlas != ai {
-				continue
-			}
-			regions = append(regions, vk.BufferImageCopy{
-				BufferOffset:     uint64(u.off),
-				ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectColor, BaseArrayLayer: uint32(u.page), LayerCount: 1},
-				ImageOffset:      vk.Offset3D{X: int32(u.rect.Min.X), Y: int32(u.rect.Min.Y)},
-				ImageExtent:      vk.Extent3D{Width: uint32(u.rect.Dx()), Height: uint32(u.rect.Dy()), Depth: 1},
-			})
-		}
+	var copies [NumAtlases][]vk.BufferImageCopy
+	for _, u := range uploads {
+		copies[u.atlas] = append(copies[u.atlas], vk.BufferImageCopy{
+			BufferOffset:     uint64(u.off),
+			ImageSubresource: vk.ImageSubresourceLayers{AspectMask: vk.ImageAspectColor, BaseArrayLayer: uint32(u.page), LayerCount: 1},
+			ImageOffset:      vk.Offset3D{X: int32(u.rect.Min.X), Y: int32(u.rect.Min.Y)},
+			ImageExtent:      vk.Extent3D{Width: uint32(u.rect.Dx()), Height: uint32(u.rect.Dy()), Depth: 1},
+		})
+	}
+	for ai, regions := range copies {
 		if len(regions) > 0 {
 			img := d.atlases[ai].tex.img
 			toDst(img)

@@ -30,6 +30,7 @@ type uploadPlan struct {
 // than the shelves that are filled at a time.
 const uploadReach = 16
 
+// bytesPerPixel returns the size of a pixel of an atlas.
 func bytesPerPixel(atlas int) int {
 	if atlas == AtlasColor {
 		return 4
