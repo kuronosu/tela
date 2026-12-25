@@ -97,7 +97,7 @@ func Launch(t testing.TB, o Options) *Page {
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := append([]string{"--headless=new", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
+	args := append([]string{"--headless=new", "--mute-audio", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
 		"--disable-background-networking", "--disable-component-update", "--password-store=basic", "--use-mock-keychain",
 		"--user-data-dir=" + profile, "--remote-debugging-port=0", fmt.Sprintf("--window-size=%d,%d", o.Width, o.Height+150)}, o.Flags...)
 	if o.GPU != "" {
