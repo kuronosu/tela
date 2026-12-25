@@ -16,8 +16,15 @@ func (x *inputHarness) touch(a platform.PointerAction, px, py float32) {
 // nothing.
 func TestTouchHandleDragWork(t *testing.T) {
 	x := newInput(t, div(Class("p-4 text-base"), p(Text("one two three four five six seven eight nine ten"))), 300, 300)
+	used := func() bool { return x.h.TouchUsed(x.w, 1, platform.Point{Y: 30}) }
 	x.touch(platform.PointerDown, 25, 28)
+	if used() {
+		t.Error("the page around the window does not scroll")
+	}
 	x.hold(600 * time.Millisecond)
+	if !used() {
+		t.Error("the page scrolls with the finger that selected a word")
+	}
 	x.touch(platform.PointerUp, 25, 28)
 	x.frame()
 	if got := x.tree().selectedText(); got != "one" {
@@ -26,6 +33,9 @@ func TestTouchHandleDragWork(t *testing.T) {
 	_, e, _ := x.tree().touchEnds()
 	px, py := e.at.X0+8, e.at.Y1+10
 	x.touch(platform.PointerDown, px, py)
+	if !used() {
+		t.Error("the page scrolls with the finger on a handle")
+	}
 	x.touch(platform.PointerMove, px+10, py)
 	x.frame() // hides the menu
 	was := x.tree().Stats()
@@ -69,5 +79,139 @@ func TestTouchSelectionGone(t *testing.T) {
 	x.frame()
 	if s := &x.tree().touch; s.mode != touchNone || s.ui != (touchUI{}) {
 		t.Errorf("left: %v", fmt.Sprintf("%+v", s.ui))
+	}
+}
+
+// TestTouchHandleDragLost: a mouse that presses takes the selection from the
+// finger that drags a handle of it, whose next moves do nothing.
+func TestTouchHandleDragLost(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		node Child
+		read func(tr *Tree) string
+	}{
+		{"static text", p(Text("one two three four five six seven")), func(tr *Tree) string { return tr.selectedText() }},
+		{"a field", input(Key("f"), Class("block w-full p-0"), DefaultValue("one two three four five six seven")), func(tr *Tree) string {
+			f := keyed(tr, "f").box.fld
+			a, b, _ := f.ed.SelectionRange()
+			return f.ed.Value()[a:b]
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			x := newInput(t, div(Class("p-4 text-base"), tc.node, button(Key("b"), Class("mt-40 h-10 w-20"), Text("x"))), 300, 300)
+			x.touch(platform.PointerDown, 25, 28)
+			x.hold(600 * time.Millisecond)
+			x.touch(platform.PointerUp, 25, 28)
+			x.frame()
+			_, e, _ := x.tree().touchEnds()
+			px, py := e.at.X0+8, e.at.Y1+10
+			x.touch(platform.PointerDown, px, py)
+			x.touch(platform.PointerMove, px+40, py)
+			x.frame()
+			was := tc.read(x.tree())
+			if len(was) < 5 {
+				t.Fatalf("selected %q", was)
+			}
+			// On a button, which leaves the selection.
+			b := keyed(x.tree(), "b")
+			r := x.tree().elemBounds(b)
+			x.send(kindEv(platform.PointerDown, platform.PointerMouse, r.X0+5, r.Y0+5))
+			x.frame()
+			if s := &x.tree().touch; s.mode != touchNone || s.ui != (touchUI{}) {
+				t.Errorf("the handles stay: %+v", s.ui)
+			}
+			x.touch(platform.PointerMove, px+90, py)
+			x.frame()
+			x.send(kindEv(platform.PointerUp, platform.PointerMouse, r.X0+5, r.Y0+5))
+			x.touch(platform.PointerMove, px+120, py)
+			x.touch(platform.PointerUp, px+120, py)
+			x.frame()
+			if got := tc.read(x.tree()); got != was {
+				t.Errorf("the finger went on: %q, then %q", was, got)
+			}
+			if s := &x.tree().touch; s.drag != nil || s.ui != (touchUI{}) || x.tree().in.fdrag != nil || x.tree().tsel.drag != nil {
+				t.Errorf("left: %+v", s)
+			}
+		})
+	}
+}
+
+// TestPenOnHandle: a pen drags a handle too.
+func TestPenOnHandle(t *testing.T) {
+	x := newInput(t, div(Class("p-4 text-base"), p(Text("one two three four five six seven"))), 300, 300)
+	x.touch(platform.PointerDown, 25, 28)
+	x.hold(600 * time.Millisecond)
+	x.touch(platform.PointerUp, 25, 28)
+	x.frame()
+	_, e, _ := x.tree().touchEnds()
+	px, py := e.at.X0+8, e.at.Y1+10
+	x.send(kindEv(platform.PointerMove, platform.PointerPen, px, py))
+	x.send(kindEv(platform.PointerDown, platform.PointerPen, px, py))
+	x.send(kindEv(platform.PointerMove, platform.PointerPen, px+60, py))
+	x.send(kindEv(platform.PointerUp, platform.PointerPen, px+60, py))
+	x.frame()
+	if got := x.tree().selectedText(); len(got) < 8 || x.tree().touch.ui.handles != 2 {
+		t.Errorf("selected %q, %+v", got, x.tree().touch.ui)
+	}
+	// Elsewhere it is a press like the mouse's.
+	x.send(kindEv(platform.PointerDown, platform.PointerPen, 200, 200))
+	x.send(kindEv(platform.PointerUp, platform.PointerPen, 200, 200))
+	x.frame()
+	if got := x.tree().selectedText(); got != "" || x.tree().touch.ui != (touchUI{}) {
+		t.Errorf("selected %q, %+v", got, x.tree().touch.ui)
+	}
+}
+
+// TestTouchEndsHover: a finger takes away the hover of a mouse that rests,
+// which comes back when the mouse moves.
+func TestTouchEndsHover(t *testing.T) {
+	var log []string
+	x := newInput(t, div(
+		div(Key("a"), Class("h-20 hover:h-10"), On("mouseleave", func(MouseEvent) { log = append(log, "leave a") })),
+		div(Key("b"), Class("h-20"), On("pointerdown", func(PointerEvent) { log = append(log, "down b") }))), 300, 300)
+	hovered := func() bool { return keyed(x.tree(), "a").hoverN > 0 }
+	x.send(kindEv(platform.PointerMove, platform.PointerMouse, 10, 5))
+	if x.frame(); !hovered() {
+		t.Fatal("no hover")
+	}
+	x.touch(platform.PointerDown, 10, 60)
+	x.frame()
+	if hovered() || fmt.Sprint(log) != "[leave a down b]" {
+		t.Errorf("hovered %v, %v", hovered(), log)
+	}
+	x.touch(platform.PointerUp, 10, 60)
+	if x.frame(); hovered() {
+		t.Error("the hover came back without the mouse")
+	}
+	x.send(kindEv(platform.PointerMove, platform.PointerMouse, 11, 5))
+	if !hovered() {
+		t.Error("no hover after the mouse moved")
+	}
+}
+
+// TestTouchContextMenu: a finger that stays asks for the context menu, where
+// nothing on its path has a long press of its own.
+func TestTouchContextMenu(t *testing.T) {
+	var log []string
+	note := func(s string) func(MouseEvent) {
+		return func(e MouseEvent) { log = append(log, fmt.Sprint(s, e.Button == MouseButtonRight)) }
+	}
+	x := newInput(t, div(Class("text-base"),
+		div(On("contextmenu", note("menu ")), p(Key("text"), Text("words here"), On("click", note("click ")))),
+		div(On("contextmenu", note("menu ")), div(Key("own"), Class("h-10"), On("longpress", func(PointerEvent) { log = append(log, "long") }))),
+		div(OnMouseContextMenu(note("menu ")), div(Key("mouse"), Class("h-10"), On("click", note("click "))))), 300, 300)
+	for _, tc := range []struct{ key, want string }{
+		{"text", "[menu true]"}, {"own", "[long]"}, {"mouse", "[click false]"},
+	} {
+		log = nil
+		r := x.tree().elemBounds(keyed(x.tree(), tc.key))
+		px, py := r.X0+10, r.Y0+10
+		x.touch(platform.PointerDown, px, py)
+		x.hold(600 * time.Millisecond)
+		x.touch(platform.PointerUp, px, py)
+		x.frame()
+		if fmt.Sprint(log) != tc.want || x.tree().selectedText() != "" {
+			t.Errorf("%s: %v, want %s; selected %q", tc.key, log, tc.want, x.tree().selectedText())
+		}
 	}
 }

@@ -230,7 +230,7 @@ func UseContextMenuTrigger(o ContextMenuTriggerOptions) ContextMenuTriggerResult
 	point := func(x, y float32) tela.Rect { return tela.Rect{X: x, Y: y} }
 	ps := []tela.Prop{
 		h.Ref(ref),
-		h.OnContextMenu(func(e tela.MouseEvent) {
+		core.OnMouseContextMenu(func(e tela.MouseEvent) {
 			if o.Disabled {
 				return
 			}
@@ -309,7 +309,7 @@ func UseContextMenuTrigger(o ContextMenuTriggerOptions) ContextMenuTriggerResult
 		MenuProps: core.MergeProps(h.Ref(menuRef),
 			core.Scope(core.ScopeOptions{Restore: true}),
 			// A right click on the menu is not the area's.
-			h.OnContextMenu(func(e tela.MouseEvent) {
+			core.OnMouseContextMenu(func(e tela.MouseEvent) {
 				e.PreventDefault()
 				e.StopPropagation()
 			})),

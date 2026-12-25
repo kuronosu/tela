@@ -879,7 +879,7 @@ func (c *collState[K]) itemProps(k K) tela.Prop {
 	if c.cfg.kind == kindListBox {
 		ps = append(ps, h.OnDoubleClick(func(e tela.MouseEvent) { c.onItemDoubleClick(k, e) }))
 		if c.selectable() && !c.cfg.external && c.cfg.onChosen == nil {
-			ps = append(ps, h.OnContextMenu(func() { c.onItemContextMenu(k) }))
+			ps = append(ps, core.OnMouseContextMenu(func(tela.MouseEvent) { c.onItemContextMenu(k) }))
 		}
 	}
 	if c.isSub(k) {

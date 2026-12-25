@@ -431,7 +431,7 @@ func (t *Tree) fieldDragTo(d *fieldDrag) {
 // handle is dragged. A finger leaves a character selected at least.
 func (t *Tree) fieldDragBy(d *fieldDrag, pt gfx.Point) {
 	f := d.f
-	if d.ps.key.kind == platform.PointerTouch {
+	if t.touchDrags(d.ps) {
 		lay := f.layout()
 		if lay == nil {
 			return
@@ -586,7 +586,7 @@ func (t *Tree) animateFields() {
 	}
 	pt := t.fieldPoint(f, d.ps.pos.Add(d.off))
 	if p, ok := t.textareaAutoscroll(f, pt); ok {
-		if s := f.bx.scr; d.ps.key.kind == platform.PointerTouch {
+		if s := f.bx.scr; t.touchDrags(d.ps) {
 			p = s.pos.Add(times(p.Sub(s.pos), min(touchSpeed*t.touchStep(), 1)))
 		}
 		t.scrollDirect(f.bx.scr, p)

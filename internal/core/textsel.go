@@ -1351,7 +1351,7 @@ func (t *Tree) selDragTo(ps *pointerState) {
 		t.clearSel()
 		return
 	}
-	if ps.key.kind == platform.PointerTouch {
+	if t.touchDrags(ps) {
 		p := ps.pos.Add(s.off)
 		if pos, ok := t.posAt(s.root, p); ok && (s.unit != selChar || pos.bx != s.anchor.bx || pos.cur.Offset != s.anchor.cur.Offset) {
 			t.selExtendTo(pos, p, false) // a finger leaves a character at least
@@ -1444,7 +1444,7 @@ func (t *Tree) selAutoscroll(move bool) bool {
 		return false
 	}
 	r := gfx.Rect{X0: ps.pos.X, Y0: ps.pos.Y, X1: ps.pos.X + 1, Y1: ps.pos.Y + 1}
-	touch := ps.key.kind == platform.PointerTouch
+	touch := t.touchDrags(ps)
 	k := float32(1)
 	if touch {
 		if d := ps.pos.Sub(s.from); max(d.X, -d.X, d.Y, -d.Y) <= touchHandle/2 {

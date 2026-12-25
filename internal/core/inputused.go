@@ -57,7 +57,7 @@ func (t *Tree) focusLeft() {
 
 // TouchUsed reports whether the app has a use for a finger that was pressed
 // in window w and is now d away: something under it scrolls that way, is
-// dragged, or follows the pointer (it has both OnPointerDown and
+// dragged, it selects text, or something follows the pointer (it has both OnPointerDown and
 // OnPointerMove, as a slider or a drawing, and is not there to be clicked).
 // Where a class says the touch-action, that is what counts, and not the last
 // two (touchaction.go). The page may scroll with the ones it has none for. UI
@@ -72,7 +72,11 @@ func (t *Tree) touchUsed(id platform.PointerID, d gfx.Point) bool {
 	switch {
 	case t.pickSwallows():
 		return true
-	case ps == nil || ps.down == nil || d == (gfx.Point{}):
+	case ps == nil || d == (gfx.Point{}):
+		return false
+	case t.touch.word == ps || t.touch.drag != nil && t.touch.drag.ps == ps:
+		return true // it selects text (touchsel.go)
+	case ps.down == nil:
 		return false
 	}
 	allow := touchAt(ps.down)

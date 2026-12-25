@@ -56,8 +56,8 @@ import (
 //
 // A tap on the selection hides or shows the menu; one elsewhere clears the
 // selection, but on a button, which acts on it. Typing, a press of a mouse or a
-// pen that is not on the menu, or the keyboard take the handles away and leave
-// the selection.
+// pen that is on neither the menu nor (a pen) a handle, or the keyboard take the
+// handles away, also from the finger that drags one, and leave the selection.
 //
 // # Painting
 //
@@ -170,11 +170,31 @@ func (t *Tree) touchOff() {
 	if s.mode == touchNone {
 		return
 	}
-	s.mode, s.f, s.menu, s.caret, s.word = touchNone, nil, false, false, nil
-	if s.drag == nil {
-		s.again = t.inFrame // which ends without looking at what it asks for
-		t.requestRepaint()
+	if d := s.drag; d != nil {
+		t.touchLoses(d.ps)
 	}
+	if s.word != nil {
+		t.touchLoses(s.word)
+	}
+	s.mode, s.f, s.menu, s.caret, s.word = touchNone, nil, false, false, nil
+	s.again = t.inFrame // which ends without looking at what it asks for
+	t.requestRepaint()
+}
+
+// touchLoses ends what ps does to the selection, which something else took.
+func (t *Tree) touchLoses(ps *pointerState) {
+	if d := t.in.fdrag; d != nil && d.ps == ps {
+		t.in.fdrag = nil
+	}
+	if t.tsel.drag == ps {
+		t.tsel.drag = nil
+	}
+}
+
+// touchDrags reports whether ps drags a selection as this file does: a finger,
+// or a pen on a handle.
+func (t *Tree) touchDrags(ps *pointerState) bool {
+	return ps.key.kind == platform.PointerTouch || t.touch.drag != nil && t.touch.drag.ps == ps
 }
 
 // ---------------------------------------------------------------------
@@ -503,7 +523,7 @@ func touchPortal(u touchUI) Node {
 		} {
 			if u.items&it.item != 0 {
 				kids = append(kids, Primitive(style.KindButton, Key(it.label), FieldType("button"), TabIndex(-1),
-					Class("h-11 px-3.5 text-sm font-medium whitespace-nowrap active:bg-accent active:text-accent-foreground"),
+					Class("h-11 px-3.5 text-sm font-medium whitespace-nowrap hover:bg-accent hover:text-accent-foreground active:bg-accent active:text-accent-foreground"),
 					On("click", func(MouseEvent) { t.touchDo(it.item) }), Text(lbl(it.label))))
 			}
 		}
@@ -732,7 +752,7 @@ func (t *Tree) toggleTouchMenu() {
 // touchGrab starts the drag of the handle under ps, if there is one.
 func (t *Tree) touchGrab(ps *pointerState) bool {
 	s := &t.touch
-	if s.ui.handles == 0 || s.mode == touchNone || s.drag != nil || s.word != nil || ps.key.kind != platform.PointerTouch || !t.touchValid() {
+	if s.ui.handles == 0 || s.mode == touchNone || s.drag != nil || s.word != nil || ps.key.kind == platform.PointerMouse || !t.touchValid() {
 		return false
 	}
 	a, b, ok := t.touchEnds()
@@ -810,13 +830,11 @@ func (t *Tree) touchDragged(ps *pointerState, a platform.PointerAction) {
 	}
 	ps.pressing = false
 	s.drag = nil
-	if t.in.fdrag != nil && t.in.fdrag.ps == ps {
-		t.in.fdrag = nil
+	t.fieldPointerUp(ps, true)
+	t.selPointerUp(ps, true)
+	if ps.key.kind == platform.PointerTouch {
+		delete(t.in.ptrs, ps.key)
 	}
-	if t.tsel.drag == ps {
-		t.tsel.drag = nil
-	}
-	delete(t.in.ptrs, ps.key)
 	t.requestRepaint()
 	if s.mode == touchNone {
 		return

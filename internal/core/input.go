@@ -62,7 +62,9 @@ import (
 // Config.DoubleClickInterval and SetDoubleClickInterval, or 500 ms when it
 // is unknown, and 5 px, the rule title bars drawn by the backends share,
 // ADR-192; 300 ms and 100 px for touch); a double click fires after the
-// click whose count is 2. OnContextMenu fires on the release of the secondary button.
+// click whose count is 2. OnContextMenu fires on the release of the secondary
+// button, and for a finger or a pen that stays down, unless an element of the
+// path has a long press of its own.
 //
 // Under the Mac flavor (Config.Flavor, ADR-221) a primary press with
 // Control is a context click, as in Chromium on the Mac (Blink's
@@ -103,7 +105,8 @@ import (
 // # Interaction states
 //
 // An element is hovered while a mouse or pen pointer is over it or a
-// descendant (touch does not hover), active while the primary button
+// descendant (touch does not hover, and ends the hover of a mouse that rests:
+// unhover), active while the primary button
 // pressed on it or a descendant is held (a touch until a scroll takes it
 // over), and disabled with Disabled(true).
 // A change restyles only the elements whose classes test it: the element
@@ -317,17 +320,18 @@ func (t *Tree) HandlePointer(e platform.PointerEvent) {
 	if e.Kind == platform.PointerMouse {
 		t.gameHeld(e.Buttons, e.Action != platform.PointerCancel, ps.motion) // gameinput.go
 	}
+	if e.Kind == platform.PointerTouch && e.Action == platform.PointerDown {
+		t.unhover()
+	}
 	switch d := t.touch.drag; {
 	case d != nil && d.ps == ps:
 		t.touchDragged(ps, e.Action)
 		return
 	case e.Action != platform.PointerDown:
-	case e.Kind != platform.PointerTouch:
-		if !t.onTouchMenu(ps) {
-			t.touchOff() // the selection is of this pointer now
-		}
 	case prev == 0 && t.touchGrab(ps):
 		return
+	case e.Kind != platform.PointerTouch && !t.onTouchMenu(ps):
+		t.touchOff() // the selection is of this pointer now
 	}
 	switch e.Action {
 	case platform.PointerEnter, platform.PointerMove:
@@ -463,6 +467,17 @@ func (t *Tree) pointerLeave(ps *pointerState) {
 	t.hoverBars(ps)
 	if ps.key.kind == platform.PointerTouch && ps.buttons == 0 && !ps.pressing {
 		delete(t.in.ptrs, ps.key)
+	}
+}
+
+// unhover takes away the hover of a mouse or a pen that rests on the window,
+// for a finger that presses it (Chromium's too): the pointer comes back when it
+// moves or presses.
+func (t *Tree) unhover() {
+	for _, ps := range t.in.ptrs {
+		if ps.inside && ps.buttons == 0 && ps.key.kind != platform.PointerTouch && t.locked(ps.key.kind) == nil {
+			t.pointerLeave(ps)
+		}
 	}
 }
 
@@ -736,8 +751,11 @@ func (t *Tree) recognizers(ps *pointerState, target *Element) []gesture.Recogniz
 		// So does a press on the selection of static text (textsel.go).
 		rs = append(rs, r)
 	}
-	if r := t.touchRecognizer(ps, target); r != nil {
-		// A long press of a finger selects a word (touchsel.go).
+	if t.touchMenu(ps, target) {
+		// A finger that stays asks for the context menu.
+		rs = append(rs, &gesture.LongPress{OnLongPress: func(gesture.Event) { t.longMenu(ps, target) }})
+	} else if r := t.touchRecognizer(ps, target); r != nil {
+		// Or it selects a word (touchsel.go).
 		rs = append(rs, r)
 	}
 	tap := false
@@ -824,6 +842,42 @@ func (t *Tree) longPress(ps *pointerState, el *Element, ge gesture.Event) {
 	// The press rides along, for KeepOutsidePress (overlay.go).
 	dispatchWith(t, evLongPress, el, e, false, true, &eventState{press: ps})
 	t.flushDiscrete()
+}
+
+// touchMenu reports whether a long press of ps, a finger or a pen, on target
+// fires OnContextMenu: an element of the path has a handler for it and none has
+// a long press of its own, which goes first.
+func (t *Tree) touchMenu(ps *pointerState, target *Element) (menu bool) {
+	if ps.key.kind == platform.PointerMouse {
+		return false
+	}
+	inert := outermostDisabled(target)
+	for el := target; el != nil; el = el.styleParent() {
+		if inert != nil {
+			if el == inert {
+				inert = nil
+			}
+			continue
+		}
+		if el.node.d.evMask&evLongPress.mask() != 0 {
+			return false
+		}
+		menu = menu || el.node.d.touchMenu
+	}
+	return menu
+}
+
+// longMenu fires OnContextMenu for a long press of ps on target, with the
+// secondary button, as the context menu asked for in other ways has. It makes
+// no click.
+func (t *Tree) longMenu(ps *pointerState, target *Element) {
+	t.in.clicks.Reset()
+	ps.tap = nil
+	t.clearActive(ps)
+	if target.mounted {
+		fire(t, evContextMenu, target, t.mouseEvent(ps, platform.ButtonSecondary, 0), true)
+		t.flushDiscrete()
+	}
 }
 
 func (t *Tree) drag(ps *pointerState, el *Element, k eventKind, u gesture.DragUpdate) {

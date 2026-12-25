@@ -673,6 +673,17 @@ func OnTouchLongPress(handler func(PointerEvent)) Prop {
 	}}
 }
 
+// OnMouseContextMenu is On("contextmenu") for a handler that a finger does not
+// wait for: a finger that stays down on the element still clicks, unless
+// another element wants the long press. Reserved for package aria: its menus,
+// lists and areas, whose long press is OnTouchLongPress.
+func OnMouseContextMenu(handler func(MouseEvent)) Prop {
+	return Prop{name: "OnMouseContextMenu", apply: func(d *desc) {
+		d.events = append(d.events, EventProp{Name: "contextmenu", Handler: handler, kind: evContextMenu})
+		d.evMask |= evContextMenu.mask()
+	}}
+}
+
 // mouseLongPress reports whether a long-press handler of d is for the
 // mouse too (any but OnTouchLongPress's).
 func (d *desc) mouseLongPress() bool {
@@ -708,6 +719,7 @@ func On(event string, handler any) Prop {
 	return Prop{name: "On", apply: func(d *desc) {
 		d.events = append(d.events, EventProp{Name: event, Handler: handler, kind: k})
 		d.evMask |= k.mask()
+		d.touchMenu = d.touchMenu || k == evContextMenu
 	}}
 }
 
