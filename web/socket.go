@@ -512,11 +512,13 @@ func (d *decl) converse(ctx context.Context, req any, opts []StreamOption, fn fu
 			return err
 		}
 		begin := time.Now()
+		opened := false
+		talk := func(ctx context.Context, s *socket) error { opened = true; return fn(ctx, s) }
 		var err error
 		if run != nil {
-			err = d.localSocket(ctx, app, run, body, fn)
+			err = d.localSocket(ctx, app, run, body, talk)
 		} else {
-			err = d.remoteSocket(ctx, base+funcPath+d.name+"?q="+q, fn)
+			err = d.remoteSocket(ctx, base+funcPath+d.name+"?q="+q, talk)
 		}
 		switch {
 		case err == nil:
@@ -526,7 +528,7 @@ func (d *decl) converse(ctx context.Context, req any, opts []StreamOption, fn fu
 		case !o.reconnect || !errors.Is(err, Unavailable):
 			return err
 		}
-		if time.Since(begin) > 10*time.Second {
+		if opened && time.Since(begin) > 10*time.Second {
 			wait.reset() // it was a connection, and not one more attempt
 		}
 		if o.dropped != nil {

@@ -7,6 +7,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kuronosu/tela/internal/core"
@@ -300,6 +301,8 @@ func (d *decl) listenTo(ctx context.Context, body []byte, o streamOptions, event
 	wait := backoff{first: time.Second, max: 30 * time.Second}
 	for {
 		begin := time.Now()
+		var let atomic.Bool // the server let it in
+		opened := func() { let.Store(true); o.opened() }
 		var left error // what event returned, however it comes back
 		got := func(b []byte) error {
 			wait.reset()
@@ -307,9 +310,9 @@ func (d *decl) listenTo(ctx context.Context, body []byte, o streamOptions, event
 			return left
 		}
 		if run != nil {
-			err = d.localStream(ctx, app, run, body, o.opened, got)
+			err = d.localStream(ctx, app, run, body, opened, got)
 		} else {
-			err = d.remoteStream(ctx, base, body, o.opened, got)
+			err = d.remoteStream(ctx, base, body, opened, got)
 		}
 		switch {
 		case errors.Is(left, errLeft):
@@ -321,7 +324,7 @@ func (d *decl) listenTo(ctx context.Context, body []byte, o streamOptions, event
 		case !o.reconnect || !errors.Is(err, Unavailable):
 			return err
 		}
-		if time.Since(begin) > 10*time.Second {
+		if let.Load() && time.Since(begin) > 10*time.Second {
 			wait.reset() // it was a quiet connection, and not one more attempt
 		}
 		if o.dropped != nil {

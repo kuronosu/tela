@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -216,6 +217,34 @@ func TestReconnect(t *testing.T) {
 	start := time.Now()
 	if got, err := collect(ctx, tick{}, 0, Reconnect(func(error) { cancel() })); len(got) != 1 || err != nil || time.Since(start) > 400*time.Millisecond {
 		t.Errorf("%v, %v after %v", got, err, time.Since(start))
+	}
+}
+
+// A server that takes a call and never answers is called less and less often.
+func TestReconnectToASilentServer(t *testing.T) {
+	quietLog(t)
+	for name, call := range map[string]func(context.Context, StreamOption) error{
+		"stream": func(ctx context.Context, o StreamOption) error {
+			_, err := collect(ctx, tick{}, 0, o)
+			return err
+		},
+		"socket": func(ctx context.Context, o StreamOption) error { return talk(ctx, hello{}, nothing, o) },
+	} {
+		inBubble(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body) // or the server does not see that the client left
+			<-r.Context().Done()
+		}), func(t *testing.T, _ *memNet) {
+			ctx, cancel := context.WithCancel(t.Context())
+			var lost []time.Time
+			_ = call(ctx, Reconnect(func(error) {
+				if lost = append(lost, time.Now()); len(lost) == 6 {
+					cancel()
+				}
+			}))
+			if waited := lost[5].Sub(lost[4]) - silence; waited < 8*time.Second {
+				t.Errorf("%s: the fifth wait is %v", name, waited)
+			}
+		})
 	}
 }
 
