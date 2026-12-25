@@ -152,13 +152,16 @@ func FourCC(s string) GUID {
 
 // NewVideoType returns a type of video that says its format and nothing else, to
 // release.
-func NewVideoType(subtype GUID) (t MediaType, err error) {
+func NewVideoType(subtype GUID) (t MediaType, err error) { return NewType(Video, subtype) }
+
+// NewType returns a media type that says its major type and its format and nothing
+// else, to release.
+func NewType(major, subtype GUID) (t MediaType, err error) {
 	r, _, _ := procMFCreateMediaType.Call(uintptr(unsafe.Pointer(&t.Object)))
 	if err := HRESULT(r).Check("MFCreateMediaType"); err != nil {
 		return t, err
 	}
-	video := Video
-	if err = t.SetGUID(&MajorType, &video); err == nil {
+	if err = t.SetGUID(&MajorType, &major); err == nil {
 		err = t.SetGUID(&Subtype, &subtype)
 	}
 	if err != nil {
