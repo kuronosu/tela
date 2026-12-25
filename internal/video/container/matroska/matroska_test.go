@@ -3,9 +3,11 @@ package matroska_test
 import (
 	"bytes"
 	"compress/zlib"
+	"encoding/binary"
 	"errors"
 	"io"
 	"os"
+	"slices"
 	"testing"
 	"time"
 
@@ -391,6 +393,17 @@ func TestEncodings(t *testing.T) {
 	}
 }
 
+// TestPreSkipOfZlib reads the pre-skip of an Opus track in a CodecPrivate that
+// is compressed.
+func TestPreSkipOfZlib(t *testing.T) {
+	f := file{tracks: [][]byte{audioTrack(1, "A_OPUS", 48000, 2, el(idCodecPriv, deflate(opusHead(2, 312))),
+		encoding(2, 0, nil))}, clusters: []cluster{{}}}
+	tr := open(t, f.bytes()).Tracks()[0]
+	if tr.PreSkip != 312 || !bytes.Equal(tr.CodecPrivate, opusHead(2, 312)) {
+		t.Errorf("pre-skip %d, CodecPrivate %x", tr.PreSkip, tr.CodecPrivate)
+	}
+}
+
 func deflate(b []byte) []byte {
 	var z bytes.Buffer
 	w := zlib.NewWriter(&z)
@@ -602,6 +615,135 @@ func TestDamaged(t *testing.T) {
 	}
 }
 
+// TestResync reads a file damaged in its first Cluster: what is before the
+// damage, and the next Cluster.
+func TestResync(t *testing.T) {
+	const at = 10 // the block that is damaged
+	c := makeClip()
+	c.f.clusters[0].blocks = c.f.clusters[0].blocks[:at]
+	want := probetest.ReadAll(t, open(t, c.f.bytes()))
+	for _, x := range []struct {
+		name    string
+		unknown bool // the sizes of the Clusters
+		bad     []byte
+	}{
+		{"zeros", false, make([]byte, 40)},
+		{"zeros, sizes unknown", true, make([]byte, 40)},
+		{"a size past the Cluster", false, cat(idBytes(idSimpleBlock), size(3000), []byte{0x81, 0, 0, 0x80})},
+		{"a size past the file", true, cat(idBytes(idSimpleBlock), size(1<<40), []byte{0x81, 0, 0, 0x80})},
+		{"a size unknown", true, cat(idBytes(idSimpleBlock), unknown, []byte{0x81, 0, 0, 0x80})},
+		{"a part of a Cluster", true, cat([]byte{0}, idBytes(idCluster), []byte{0x40, 0, 0, 0})},
+	} {
+		t.Run(x.name, func(t *testing.T) {
+			c := makeClip()
+			for i := range c.f.clusters {
+				c.f.clusters[i].unknown = x.unknown
+			}
+			c.f.clusters[0].blocks[at] = x.bad
+			b := c.f.bytes()
+			d := open(t, b)
+			same(t, probetest.ReadAll(t, d), want)
+			for _, to := range []int{0, 1500, 1999} {
+				got, err := d.Seek(ms(to))
+				if want := ms(to / 400 * 400); err != nil || got != want {
+					t.Errorf("seek to %d ms: %v %v, want %v", to, got, err, want)
+				}
+			}
+			d, err := matroska.Open(probetest.OneWay(bytes.NewReader(b)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			same(t, probetest.ReadAll(t, d), want)
+		})
+	}
+	// The size of the Cluster itself.
+	b := makeClip().f.bytes()
+	i := bytes.Index(b, idBytes(idCluster)) + 4
+	for _, n := range []uint16{100, 0x3ff0} {
+		binary.BigEndian.PutUint16(b[i:], 0x4000|n)
+		got := probetest.ReadAll(t, open(t, b))
+		c := makeClip()
+		next := c.all[slices.IndexFunc(c.all, func(p media.Packet) bool { return p.PTS == ms(1000) }):]
+		if len(got) < len(next) {
+			t.Fatalf("a Cluster of %d bytes: %d packets", n, len(got))
+		}
+		same(t, got[len(got)-len(next):], next)
+	}
+}
+
+// TestLastDuration finds how long a file lasts that does not say it.
+func TestLastDuration(t *testing.T) {
+	c := makeClip()
+	c.f.duration, c.f.unknownSeg, c.f.clusters[1].unknown = 0, true, true
+	last := c.audio[len(c.audio)-1]
+	if d := open(t, c.f.bytes()); d.Duration() != last.PTS+last.Duration {
+		t.Errorf("duration %v, want %v", d.Duration(), last.PTS+last.Duration)
+	} else {
+		same(t, probetest.ReadAll(t, d), c.all)
+	}
+	if d, err := matroska.Open(probetest.OneWay(bytes.NewReader(c.f.bytes()))); err != nil || d.Duration() != 0 {
+		t.Errorf("duration %v of a source that cannot seek, %v", d.Duration(), err)
+	}
+	// Only what is in the end of the file is read.
+	for _, long := range []bool{false, true} {
+		f := file{tracks: [][]byte{videoTrack(1, "V_VP9", 32, 32)}}
+		for cl := range 20 {
+			var blocks [][]byte
+			for i := range 25 {
+				n := 4 << 10
+				if long {
+					n = 50 << 10
+				}
+				blocks = append(blocks, simpleBlock(1, int16(i*40), i%5 == 0, noLacing, make([]byte, n)))
+			}
+			f.clusters = append(f.clusters, cluster{time: uint64(cl * 1000), blocks: blocks})
+		}
+		b := f.bytes()
+		r := &probetest.Counter{R: bytes.NewReader(b)}
+		d, err := matroska.Open(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := ms(20000) // the last frame lasts as long as the one before
+		if long {
+			want = 0
+		}
+		if d.Duration() != want || r.N > 1400<<10 || !long && r.N > 400<<10 {
+			t.Errorf("duration %v, want %v, with %d bytes read of %d", d.Duration(), want, r.N, len(b))
+		}
+		t.Logf("%d bytes read of %d", r.N, len(b))
+	}
+}
+
+// TestSelect reads the sound only.
+func TestSelect(t *testing.T) {
+	c := makeClip().withCues()
+	d := open(t, c.f.bytes())
+	d.(media.Selector).Select(2)
+	same(t, probetest.ReadAll(t, d), c.audio)
+	if got, err := d.Seek(ms(1500)); err != nil || got != ms(1500) {
+		t.Errorf("seek: %v %v", got, err)
+	}
+	if p, err := d.ReadPacket(); err != nil || p.Track != 2 || p.PTS > ms(1500) || p.PTS+p.Duration <= ms(1500) {
+		t.Errorf("after the seek: %d %v %v", p.Track, p.PTS, err)
+	}
+	f := file{tracks: [][]byte{videoTrack(1, "V_VP9", 32, 32), audioTrack(2, "A_OPUS", 48000, 2)}, duration: 10000}
+	for i := range 10 {
+		f.clusters = append(f.clusters, cluster{time: uint64(i * 1000), blocks: [][]byte{
+			simpleBlock(1, 0, true, noLacing, make([]byte, 1<<20)), simpleBlock(2, 0, true, noLacing, []byte("sound"))}})
+	}
+	b := f.bytes()
+	r := &probetest.Counter{R: bytes.NewReader(b)}
+	d, err := matroska.Open(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.(media.Selector).Select(2)
+	if n := len(probetest.ReadAll(t, d)); n != 10 || r.N > int64(len(b))/10 {
+		t.Errorf("%d packets, %d bytes read of %d", n, r.N, len(b))
+	}
+}
+
 func TestHostile(t *testing.T) {
 	head := el(idEBML, strEl(idDocType, "webm"))
 	tracks := el(idTracks, audioTrack(1, "A_OPUS", 48000, 2))
@@ -652,8 +794,8 @@ func TestHostile(t *testing.T) {
 //	ffmpeg -f lavfi -i testsrc=size=64x48:rate=10:duration=2 -c:v libvpx -g 4 -b:v 50k vp8.webm
 //	ffmpeg -f lavfi -i testsrc=size=64x48:rate=10:duration=2 -f lavfi -i sine=frequency=440:sample_rate=44100:duration=2 -c:v libvpx -g 5 -b:v 50k -c:a libvorbis -q:a 0 -f matroska - > vp8-vorbis-nocues.mkv
 //
-// The last one, written to a pipe, has a Segment of unknown size and no
-// Cues.
+// The last one, written to a pipe, has a Segment of unknown size, no Cues and
+// no duration.
 func TestFFprobe(t *testing.T) {
 	for _, c := range []struct {
 		file     string
@@ -661,7 +803,7 @@ func TestFFprobe(t *testing.T) {
 	}{
 		{"vp9-opus.webm", ms(2008)},
 		{"vp8.webm", 2 * time.Second},
-		{"vp8-vorbis-nocues.mkv", 0},
+		{"vp8-vorbis-nocues.mkv", 2000097506}, // of its last blocks; ffprobe tells none
 	} {
 		t.Run(c.file, func(t *testing.T) {
 			b, err := os.ReadFile("testdata/" + c.file)
@@ -704,6 +846,10 @@ func FuzzOpen(f *testing.F) {
 	c = makeClip(fixed)
 	c.f.unknownSeg = true
 	c.f.clusters[1].unknown = true
+	f.Add(c.f.bytes())
+	c = makeClip()
+	c.f.duration, c.f.clusters[0].unknown = 0, true
+	c.f.clusters[0].blocks[10] = cat([]byte{0}, idBytes(idCluster), []byte{0x40, 0, 0, 0})
 	f.Add(c.f.bytes())
 	for _, name := range []string{"vp9-opus.webm", "vp8.webm", "vp8-vorbis-nocues.mkv"} {
 		if b, err := os.ReadFile("testdata/" + name); err == nil {

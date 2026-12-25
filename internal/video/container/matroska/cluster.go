@@ -1,7 +1,9 @@
 package matroska
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"math"
 	"time"
@@ -12,8 +14,9 @@ import (
 
 // next returns the header of the next element inside a Cluster, entering
 // Clusters as they come and reading their Timestamp; the Segment's other
-// children are skipped. io.EOF at the end of the Segment, of the file, or
-// at an element of unknown size that is not a Cluster.
+// children are skipped, and after damage the rest of its Cluster. io.EOF at
+// the end of the Segment, of the file, or at an element of unknown size that
+// is not a Cluster.
 func (d *demuxer) next() (header, error) {
 	for {
 		pos := d.r.Pos()
@@ -28,7 +31,10 @@ func (d *demuxer) next() (header, error) {
 			if cio.ErrTruncated(err) {
 				return h, io.EOF
 			}
-			return h, err
+			if err = d.resync(err); err != nil {
+				return h, err
+			}
+			continue
 		}
 		switch {
 		case h.id == idCluster:
@@ -39,17 +45,21 @@ func (d *demuxer) next() (header, error) {
 			if h.id == idEBML || h.id == idSegment || h.size < 0 {
 				return h, io.EOF
 			}
-		case h.size < 0:
-			return h, errf("element %#x of unknown size in a Cluster", h.id)
+		case h.size < 0, d.inCluster && (d.clusterEnd >= 0 && h.end() > d.clusterEnd || d.past(h)),
+			!d.inCluster && h.id != idVoid && h.id != idCRC32:
+			if err := d.resync(media.ErrFormat); err != nil {
+				return h, err
+			}
+			continue
 		case !d.inCluster:
 			// Void or CRC-32 between level-1 elements: skipped.
 		case h.id == idTimestamp:
 			b, err := d.r.Bytes(h.size, 8)
 			if err != nil {
-				if cio.ErrTruncated(err) {
-					return h, io.EOF
+				if err = d.resync(err); err != nil {
+					return h, err
 				}
-				return h, err
+				continue
 			}
 			d.clusterTime = int64(min(uintOf(b), math.MaxInt64/4))
 			continue
@@ -61,6 +71,139 @@ func (d *demuxer) next() (header, error) {
 				return h, io.EOF
 			}
 			return h, err
+		}
+	}
+}
+
+// past reports whether h goes past the end of the file: its size is damaged, or
+// the file is cut in it.
+func (d *demuxer) past(h header) bool { return d.r.Size() >= 0 && h.end() > d.r.Size() }
+
+// resync goes on after damage, which err tells of, at the next Cluster. It
+// returns err when it is not of the format, and io.EOF without more Clusters.
+func (d *demuxer) resync(err error) error {
+	if !errors.Is(err, media.ErrFormat) && !cio.ErrTruncated(err) {
+		return err
+	}
+	d.inCluster = false
+	limit := int64(math.MaxInt64)
+	if d.segEnd >= 0 {
+		limit = d.segEnd
+	}
+	return d.find(limit)
+}
+
+// find moves to the next Cluster that starts before limit, io.EOF if there is
+// none.
+func (d *demuxer) find(limit int64) error {
+	// It searches a little first: what is buffered is not moved for each of
+	// many Clusters that are damaged too.
+	for window := 256; ; window *= 2 {
+		pos := d.r.Pos()
+		b, err := d.r.Peek(window)
+		window = min(window, 32<<10)
+		at := 0
+		for {
+			i := bytes.Index(b[at:], []byte{0x1F, 0x43, 0xB6, 0x75})
+			if i < 0 {
+				at = max(at, len(b)-3)
+				break
+			}
+			at += i
+			if len(b)-at < 16 && err == nil {
+				break // its first element may not be in b
+			}
+			if startsCluster(b[at:]) {
+				if pos+int64(at) >= limit {
+					return io.EOF
+				}
+				return d.r.SeekTo(pos + int64(at))
+			}
+			at++
+		}
+		switch {
+		case err != nil && !cio.ErrTruncated(err):
+			return err
+		case err != nil || pos+int64(at) >= limit:
+			return io.EOF
+		}
+		if err := d.r.SeekTo(pos + int64(at)); err != nil {
+			return err
+		}
+	}
+}
+
+// startsCluster reports whether b, which starts as a Cluster, goes on with the
+// size and the first element of one.
+func startsCluster(b []byte) bool {
+	_, n := vint(b[4:], false)
+	if n == 0 {
+		return false
+	}
+	id, m := vint(b[4+n:], true)
+	switch uint32(id) {
+	case idTimestamp, idPosition, idPrevSize, idCRC32, idVoid:
+		return m > 0
+	}
+	return false
+}
+
+// maxTail is how much of the end of a file is searched for its last Clusters.
+const maxTail = 1 << 20
+
+// lastEnd is when the blocks of the last Clusters end, 0 if they are not in the
+// last part of the file. A block without a duration lasts as long as the one
+// before it of its track. It leaves the reader where it ends.
+func (d *demuxer) lastEnd() time.Duration {
+	last := d.r.Size()
+	if d.segEnd >= 0 {
+		last = min(last, d.segEnd)
+	}
+	for end, size := last, int64(64<<10); ; size *= 2 {
+		from := max(end-size, last-maxTail, d.first)
+		if d.r.SeekTo(from) != nil {
+			return 0
+		}
+		if err := d.find(end); err == nil {
+			break
+		} else if err != io.EOF || from == d.first || from == last-maxTail {
+			return 0
+		}
+		end = from
+	}
+	defer d.reset()
+	d.reset()
+	var end time.Duration
+	before := map[uint64]time.Duration{}
+	for {
+		h, err := d.next()
+		if err != nil {
+			return end
+		}
+		var b blockHead
+		ok := false
+		switch h.id {
+		case idSimpleBlock:
+			b, ok = d.blockHeader(h.size)
+		case idBlockGroup:
+			b, ok = d.groupHeader(h)
+		}
+		if t := d.byNum[b.num]; ok && t != nil {
+			long := time.Duration(0)
+			if prev, ok := before[b.num]; b.dur >= 0 {
+				long = cio.Time(b.dur, d.scale, 1e9)
+			} else if t.defaultDur > 0 && t.defaultDur < time.Minute {
+				long = t.defaultDur * time.Duration(b.frames)
+			} else if ok {
+				long = b.at - prev
+			}
+			before[b.num] = b.at
+			if long >= 0 && long < time.Hour { // else it is damaged
+				end = max(end, b.at+long)
+			}
+		}
+		if d.r.SeekTo(h.end()) != nil {
+			return end
 		}
 	}
 }
@@ -84,12 +227,18 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 		}
 		switch h.id {
 		case idSimpleBlock, idBlockGroup:
+			if h.id == idSimpleBlock && d.leftOut(h.size) {
+				if err := d.r.SeekTo(h.end()); err != nil && !cio.ErrTruncated(err) {
+					return media.Packet{}, err
+				}
+				continue
+			}
 			b, err := d.r.Bytes(h.size, cio.MaxPacket)
 			if err != nil {
-				if cio.ErrTruncated(err) {
-					return media.Packet{}, io.EOF
+				if err = d.resync(err); err != nil {
+					return media.Packet{}, err
 				}
-				return media.Packet{}, err
+				continue
 			}
 			if h.id == idSimpleBlock {
 				if err := d.block(b, true, -1, false); err != nil {
@@ -126,6 +275,15 @@ func (d *demuxer) ReadPacket() (media.Packet, error) {
 	}
 }
 
+// leftOut reports whether the block of size bytes at the reader's position is
+// of a track that is not selected.
+func (d *demuxer) leftOut(size int64) bool {
+	b, _ := d.r.Peek(int(min(size, 8)))
+	num, _ := vint(b, false)
+	t := d.byNum[num]
+	return t != nil && t.off
+}
+
 // block queues the frames of a block. dur is its duration in ticks, -1
 // when unknown; key is a BlockGroup's (a SimpleBlock says it in its
 // flags). A damaged block is dropped, a frame that zlib cannot inflate too;
@@ -137,7 +295,7 @@ func (d *demuxer) block(b []byte, simple bool, dur int64, key bool) error {
 		return nil
 	}
 	t := d.byNum[num]
-	if t == nil {
+	if t == nil || t.off {
 		return nil
 	}
 	rel := int64(int16(binary.BigEndian.Uint16(b[n:])))

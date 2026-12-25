@@ -74,9 +74,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
-  - Matroska does not resync after a damaged cluster element.
-  - `Duration` is 0 for a fragmented MP4 without any index whose last fragments take over 1 MB, and a Matroska file without `DURATION` tags.
-  - Matroska's Opus with a zlib CodecPrivate reads PreSkip before inflating it.
+  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (a fragmented MP4 without `mfra`, a live recording in Matroska).
 - **Video player (ADR-344):** `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys nor "now playing". The timer that decodes ahead has no deterministic test.
 
 ### Web
