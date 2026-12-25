@@ -13,7 +13,7 @@
 
 - **Done:** phases 1–35. The latest version prepared is `v0.14.17` (phase 35, Web, and what followed it); the tag does not exist yet. Work after it is in `Unreleased` of the changelog. Versions follow ADR-208.
 - **In progress:** everything open here and in the limitations, on the branch `pending`, by the owner's decision of 2026-12-24: what users notice (done), accessibility, the other limitations, Game input, touch and the camera on desktops, a smaller binary, and last the system's codecs (H.264, HEVC and AAC on Windows, macOS and Linux, in that order).
-- **Next step:** the accessibility gaps.
+- **Next step:** the other limitations: text and fonts, SVG and printing, then performance.
 
 ### Waits for the owner
 

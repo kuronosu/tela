@@ -43,6 +43,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Layout, drawing and input
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
+- **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. `width: stretch` does nothing on a canvas or a field in a flex container, a canvas with `min-w-0` widens a `w-min` grid, and fields with margins that are children of a block can differ in size.
 - **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), and menus opened by a long press show the underlines.
 - **kit (ADR-263):** `Input` and `Alert` rebuild once after mount to apply their measured padding. A `Preview` below the root ignores its Theme and ColorScheme without a warning. Regenerating the Chromium pages of Tela-only pieces needs the Tailwind CLI.
 - **Drag and drop (ADR-272):** after an autoscroll moves content under a resting drag, the drop target and the caret update only at the next drag event. An Input scrolls only sideways, and a step that goes from an inner container to an outer one ignores the transforms between them.
