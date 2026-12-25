@@ -475,21 +475,32 @@ func (b *Backend) readOffer(receive func(mime string, fd int), target string, do
 // readSelection starts reading the seat's selection as text. done is
 // always posted to the loop, never called from here.
 func (d *dataDevice) readSelection(done func(string, error)) {
-	b := d.s.b
-	if d.own && d.source != nil {
-		text, _ := d.source.data.Text()
+	var own *dataSource
+	if d.own {
+		own = d.source
+	}
+	if o := d.selection; o != nil {
+		d.s.b.readText(own, o.mimes, o.wl.Receive, done)
+	} else {
+		d.s.b.readText(own, nil, nil, done)
+	}
+}
+
+// readText reads the text of a selection: from memory when it is our own (nil
+// if not), else from the offer with mimes and its receive request. No text in
+// it is empty. done is always posted.
+func (b *Backend) readText(own *dataSource, mimes []string, receive func(mime string, fd int), done func(string, error)) {
+	if own != nil {
+		text, _ := own.data.Text()
 		b.loop.Post(func() { done(text, nil) })
 		return
 	}
-	mime := ""
-	if d.selection != nil {
-		mime = chooseMime(d.selection.mimes)
-	}
+	mime := chooseMime(mimes)
 	if mime == "" {
-		b.loop.Post(func() { done("", nil) }) // empty, or no text in it
+		b.loop.Post(func() { done("", nil) })
 		return
 	}
-	b.readOffer(d.selection.wl.Receive, mime, func(data []byte, err error) {
+	b.readOffer(receive, mime, func(data []byte, err error) {
 		if err != nil {
 			done("", err)
 			return
@@ -747,16 +758,25 @@ type clipboard struct{ b *Backend }
 var _ platform.Clipboard = clipboard{}
 
 func (b *Backend) clipboardDevice() *dataDevice {
-	var first *dataDevice
+	if s := b.selectionSeat(func(s *seat) bool { return s.data != nil }); s != nil {
+		return s.data
+	}
+	return nil
+}
+
+// selectionSeat returns, of the seats that have a device, the one with the
+// keyboard focus, else the first; nil without one.
+func (b *Backend) selectionSeat(has func(*seat) bool) *seat {
+	var first *seat
 	for _, s := range b.seats {
-		if s.data == nil {
+		if !has(s) {
 			continue
 		}
 		if s.kbd != nil && s.kbd.focus != nil {
-			return s.data
+			return s
 		}
 		if first == nil {
-			first = s.data
+			first = s
 		}
 	}
 	return first

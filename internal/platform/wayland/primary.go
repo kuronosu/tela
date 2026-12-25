@@ -4,6 +4,7 @@ package wayland
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/kuronosu/tela/internal/platform"
 	"github.com/kuronosu/tela/internal/platform/wayland/protocols"
@@ -98,7 +99,7 @@ func (d *primaryDevice) onSelection(e protocols.ZwpPrimarySelectionDeviceV1Selec
 		if !e.Id.Destroyed() { // else d.selection, said again
 			e.Id.Destroy() // not announced: a compositor bug; no MIME types
 		}
-	case d.source != nil && (&dataOffer{mimes: o.mimes}).has(d.source.marker):
+	case d.source != nil && slices.Contains(o.mimes, d.source.marker):
 		d.own = true
 		o.destroy()
 	default:
@@ -129,27 +130,15 @@ func (d *primaryDevice) set(text string) {
 
 // read reads the primary selection's text. done is always posted.
 func (d *primaryDevice) read(done func(string, error)) {
-	b := d.s.b
+	var own *dataSource
 	if d.own && d.source != nil {
-		text, _ := d.source.data.Text()
-		b.loop.Post(func() { done(text, nil) })
-		return
+		own = d.source.dataSource
 	}
-	mime := ""
-	if d.selection != nil {
-		mime = chooseMime(d.selection.mimes)
+	if o := d.selection; o != nil {
+		d.s.b.readText(own, o.mimes, o.wl.Receive, done)
+	} else {
+		d.s.b.readText(own, nil, nil, done)
 	}
-	if mime == "" {
-		b.loop.Post(func() { done("", nil) }) // empty, or no text in it
-		return
-	}
-	b.readOffer(d.selection.wl.Receive, mime, func(data []byte, err error) {
-		if err != nil {
-			done("", err)
-			return
-		}
-		done(decodeText(data, mime), nil)
-	})
 }
 
 // --- platform.PrimarySelection ---
@@ -158,19 +147,10 @@ var _ platform.PrimarySelection = clipboard{}
 
 // primaryDevice is clipboardDevice for the primary selection.
 func (b *Backend) primaryDevice() *primaryDevice {
-	var first *primaryDevice
-	for _, s := range b.seats {
-		if s.primary == nil {
-			continue
-		}
-		if s.kbd != nil && s.kbd.focus != nil {
-			return s.primary
-		}
-		if first == nil {
-			first = s.primary
-		}
+	if s := b.selectionSeat(func(s *seat) bool { return s.primary != nil }); s != nil {
+		return s.primary
 	}
-	return first
+	return nil
 }
 
 // ReadPrimary reads the primary selection's text.
