@@ -253,62 +253,37 @@ func (p *pass) importMove(m *Migration, n ast.Node) {
 	p.reportMigration(m, spec.Path.Pos(), m.message("the package "+r.Old+" moved to "+r.New+" in "+m.Since+" and"), edits)
 }
 
-// pkgQualifier returns what a reference to the package at importPath is
-// written with in the file at pos: its local name and a dot, nothing when
-// the file dot-imports it, and the import to add when the file has none.
-// ok is false when the name the package would take is already used in the
-// file for something else.
-func (p *pass) pkgQualifier(pos token.Pos, importPath string) (qual, addImport string, ok bool) {
+// pkgRef returns how to write name, of the package at importPath, at pos, and
+// the import to add when the file has none. ok is false when what that takes is
+// something else there, such as a local variable with the name of the package.
+func (p *pass) pkgRef(pos token.Pos, importPath, name string) (ref, addImport string, ok bool) {
 	f := p.r.fileAST[p.r.l.fset.Position(pos).Filename]
-	if f == nil {
+	scope := p.u.pkg.Scope().Innermost(pos)
+	if f == nil || scope == nil {
 		return "", "", false
 	}
-	name := path.Base(importPath)
-	taken := map[string]bool{}
 	for _, imp := range f.Imports {
-		v, err := strconv.Unquote(imp.Path.Value)
-		if err != nil {
+		if v, err := strconv.Unquote(imp.Path.Value); err != nil || v != importPath {
 			continue
 		}
-		local := path.Base(v)
+		local := path.Base(importPath)
 		if imp.Name != nil {
 			local = imp.Name.Name
 		}
-		if v == importPath {
-			switch local {
-			case ".":
-				return "", "", true
-			case "_":
-			default:
-				return local + ".", "", true
-			}
+		switch local {
+		case "_":
 			continue
+		case ".":
+			_, obj := scope.LookupParent(name, pos)
+			return name, "", obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == importPath
 		}
-		taken[local] = true
+		_, obj := scope.LookupParent(local, pos)
+		pn, isPkg := obj.(*types.PkgName)
+		return local + "." + name, "", isPkg && pn.Imported().Path() == importPath
 	}
-	for _, d := range f.Decls {
-		switch d := d.(type) {
-		case *ast.FuncDecl:
-			if d.Recv == nil {
-				taken[d.Name.Name] = true
-			}
-		case *ast.GenDecl:
-			for _, s := range d.Specs {
-				switch s := s.(type) {
-				case *ast.ValueSpec:
-					for _, id := range s.Names {
-						taken[id.Name] = true
-					}
-				case *ast.TypeSpec:
-					taken[s.Name.Name] = true
-				}
-			}
-		}
-	}
-	if taken[name] {
-		return "", "", false
-	}
-	return name + ".", importPath, true
+	local := path.Base(importPath)
+	_, obj := scope.LookupParent(local, pos)
+	return local + "." + name, importPath, obj == nil
 }
 
 // sourceText returns the source of [from, to) of the file it is in.
@@ -341,7 +316,7 @@ func launchForwarded(p *pass, n ast.Node, m *Migration) {
 			return
 		}
 		msg := m.message("desktop.Launch.Forwarded")
-		qual, imp, ok := p.pkgQualifier(n.Pos(), relPkg("desktop"))
+		forwarded, imp, ok := p.pkgRef(n.Pos(), relPkg("desktop"), "LaunchForwarded")
 		x, okText := p.sourceText(n.X.Pos(), n.X.End())
 		parent, hasParent := p.parentOf(n)
 		if !ok || !okText || !hasParent {
@@ -362,7 +337,7 @@ func launchForwarded(p *pass, n ast.Node, m *Migration) {
 		} else {
 			wrap = needsParens(parent)
 		}
-		text := x + ".Source " + op + " " + qual + "LaunchForwarded"
+		text := x + ".Source " + op + " " + forwarded
 		if wrap {
 			text = "(" + text + ")"
 		}
@@ -378,9 +353,9 @@ func launchForwarded(p *pass, n ast.Node, m *Migration) {
 				continue
 			}
 			msg := m.message("desktop.Launch.Forwarded")
-			qual, imp, ok := p.pkgQualifier(kv.Pos(), relPkg("desktop"))
+			forwarded, imp, ok := p.pkgRef(kv.Pos(), relPkg("desktop"), "LaunchForwarded")
 			if v, isConst := p.constBool(kv.Value); ok && isConst && v {
-				p.reportMigration(m, kv.Key.Pos(), msg, p.replaceEdit(kv.Pos(), kv.End(), "Source: "+qual+"LaunchForwarded", imp))
+				p.reportMigration(m, kv.Key.Pos(), msg, p.replaceEdit(kv.Pos(), kv.End(), "Source: "+forwarded, imp))
 			} else {
 				p.reportMigration(m, kv.Key.Pos(), msg, nil)
 			}
@@ -391,7 +366,8 @@ func launchForwarded(p *pass, n ast.Node, m *Migration) {
 // webFuncCall is the migration of the method Call of the declared functions of
 // package web, which are funcs themselves now: ListNotes.Call(ctx, req) and the
 // method value ListNotes.Call lose the .Call, and the type *web.QueryFunc its
-// star.
+// star. What was a pointer of that type has no star to follow then: the next
+// pass finds it.
 func webFuncCall(p *pass, n ast.Node, m *Migration) {
 	isFunc := func(t types.Type) bool {
 		for _, name := range []string{"QueryFunc", "MutationFunc", "StreamFunc", "SocketFunc"} {
@@ -412,7 +388,7 @@ func webFuncCall(p *pass, n ast.Node, m *Migration) {
 		}
 		p.reportMigration(m, n.Sel.Pos(), m.message(""), p.replaceEdit(n.X.End(), n.Sel.End(), "", ""))
 	case *ast.StarExpr:
-		if tv := p.info.Types[n.X]; tv.IsType() && isFunc(tv.Type) {
+		if isFunc(p.info.TypeOf(n.X)) {
 			p.reportMigration(m, n.Pos(), m.message(""), p.replaceEdit(n.Pos(), n.X.Pos(), "", ""))
 		}
 	}
@@ -460,8 +436,8 @@ func kitTextField(p *pass, n ast.Node, m *Migration) {
 			case fn.Name() == "Text":
 				return p.replaceEdit(v.Pos(), v.End(), args, "")
 			case fn.Name() == "Textf" && !call.Ellipsis.IsValid():
-				if qual, imp, ok := p.pkgQualifier(name.Pos(), "fmt"); ok {
-					return p.replaceEdit(v.Pos(), v.End(), qual+"Sprintf("+args+")", imp)
+				if sprintf, imp, ok := p.pkgRef(name.Pos(), "fmt", "Sprintf"); ok {
+					return p.replaceEdit(v.Pos(), v.End(), sprintf+"("+args+")", imp)
 				}
 			}
 		}
@@ -541,7 +517,8 @@ func playerOf(lit *ast.CompositeLit) *ast.KeyValueExpr {
 }
 
 // playerFirst moves the value of the field kv of lit before lit. What is
-// around the field stays, such as a comment.
+// around the field stays, such as a comment, but one between the value and its
+// comma leaves the fix to the author.
 func (p *pass) playerFirst(lit *ast.CompositeLit, kv *ast.KeyValueExpr) []edit {
 	player, ok := p.sourceText(kv.Value.Pos(), kv.Value.End())
 	after, okAfter := p.sourceText(kv.End(), lit.Rbrace)
@@ -551,6 +528,8 @@ func (p *pass) playerFirst(lit *ast.CompositeLit, kv *ast.KeyValueExpr) []edit {
 	end := kv.End()
 	if rest := strings.TrimLeft(after, " \t\r\n"); strings.HasPrefix(rest, ",") {
 		end += token.Pos(len(after) - len(strings.TrimLeft(rest[1:], " \t\r\n")))
+	} else if rest != "" {
+		return nil
 	}
 	return append(p.replaceEdit(lit.Pos(), lit.Pos(), player+", ", ""), p.replaceEdit(kv.Pos(), end, "", "")...)
 }
