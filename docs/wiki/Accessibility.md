@@ -40,7 +40,8 @@ Two limits to know:
 
 - A live region announces its text and the names of its images, but not an
   element that has only an `aria-label`.
-- On Linux, announcements need Orca 45 or later.
+- On Linux, announcements need Orca 45 or later, and the keys that jump to the next
+  heading, link or table are off until the user presses Orca+Z twice.
 
 ## Implicit roles
 

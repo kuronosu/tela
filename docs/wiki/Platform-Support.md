@@ -95,8 +95,8 @@ Wayland and X11 are the same here, except where a note says so.
 | [Links and file types](Desktop-Integration#links-and-file-types) | Yes | Yes | Partly | No |
 | [Secrets](Desktop-Integration#secrets) | Partly | Yes | Yes | No |
 | [Trash](Desktop-Integration#the-trash) | Yes | Yes | Yes | No |
-| Start at login | Yes | Partly | Partly | No |
-| Tasks in the icon's menu, recent documents | Yes | Yes | Yes | No |
+| [Start at login](Desktop-Integration#start-at-login-tasks-and-recent-documents) | Yes | Partly | Partly | No |
+| Tasks in the icon's menu, recent documents | Partly | Yes | Yes | No |
 | [Printing](Windows-and-Desktop#printing-and-pdf) | Partly | Yes | Yes | Yes |
 | [Sharing](Windows-and-Desktop#sharing) | No | Yes | Yes | Partly |
 | [Keeping the screen on](Windows-and-Desktop#keeping-the-screen-on) | Yes | Yes | Yes | Yes |
@@ -111,8 +111,8 @@ Wayland and X11 are the same here, except where a note says so.
   `xdg-desktop-portal-gtk`; the tray needs an extension on GNOME; secrets need
   GNOME Keyring or KWallet; location needs GeoClue; shortcuts on Wayland are
   bound by the portal, which asks the user, and Hyprland assigns no keys; the
-  number on the icon shows in KDE's task bar and in some docks. A start at login
-  and the tasks need the desktop entry that `desktop.RegisterApp` writes.
+  number on the icon shows in KDE's task bar and in some docks. The tasks, and
+  shortcuts on Wayland, need the desktop entry that `desktop.RegisterApp` writes.
 - **macOS**: notifications, links, file types and starting at login need the app
   in a bundle, which `tela run` and `tela build` make. Location needs
   `Services.Location` in the app too.

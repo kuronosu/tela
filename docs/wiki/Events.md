@@ -43,8 +43,8 @@ default, as React Aria does.)
   `pointer-events-none` and invisible elements.
 - Events **bubble** from the target to the root, calling each ancestor's
   handler. `StopPropagation()` stops that. `OnMouseEnter`, `OnMouseLeave`,
-  `OnPointerEnter`, `OnPointerLeave`, `OnLongPress`, the drag handlers and
-  `OnScroll` do not bubble.
+  `OnPointerEnter`, `OnPointerLeave`, `OnLongPress`, `OnPointerLockChange`, the drag
+  handlers and `OnScroll` do not bubble.
 - A [`Disabled`](https://pkg.go.dev/github.com/kuronosu/tela/h#Disabled) element and its descendants receive no pointer events.
 - `PreventDefault()` cancels Tela's default action for the event (the focus
   move of Tab, the scroll of a wheel notch, the text a key types). Which
@@ -392,7 +392,8 @@ stop at.
 - **The user can always leave:** the first Escape releases the mouse and does
   nothing else; the app does not see it. `ExitPointerLock`, the element or the window
   losing the focus, and the element unmounting, hidden, disabled or behind a modal end
-  the lock too, each with one `false`.
+  the lock too, each with one `false`. After Escape, or when the window lost the focus, a
+  request is refused until the user presses a key or a button in the window.
 - **While it is locked** a press clicks but starts no drag, and nothing is hovered or
   left. A finger does what it always does; one that focuses another element ends the
   lock.

@@ -51,6 +51,8 @@ It runs when something it draws with changed:
   `stroke-*` classes, its font), the theme or the color scheme change;
 - when a [`tela.Value`](Hooks#observable-values-usevalue) it read with `Get`
   changes: only the canvas draws again, and no component builds;
+- when there is new input for the [`tela.UseGameInput`](Events#games-and-cameras) that
+  it reads with `Read`;
 - when a draw asked for it with `c.RequestFrame()`.
 
 A canvas that nothing shows (off screen in a scroll container, in a window that

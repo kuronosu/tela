@@ -18,9 +18,10 @@ order panics with both call sites, and so does a hook called from a function
 that is neither the component being built (its `Build`, its function, or a
 function literal inside them) nor a custom hook named `UseXxx` or `useXxx`.
 
-Everything runs on the UI thread except the methods of [`tela.Setter`](https://pkg.go.dev/github.com/kuronosu/tela#Setter),
-[`tela.Dispatcher`](https://pkg.go.dev/github.com/kuronosu/tela#Dispatcher) and [`tela.Value`](https://pkg.go.dev/github.com/kuronosu/tela#Value), and [`tela.Post`](https://pkg.go.dev/github.com/kuronosu/tela#Post), which are safe from any
-goroutine.
+Handlers, effects and builds run on the UI thread, and so must most calls. From another
+goroutine use the methods of [`tela.Setter`](https://pkg.go.dev/github.com/kuronosu/tela#Setter),
+[`tela.Dispatcher`](https://pkg.go.dev/github.com/kuronosu/tela#Dispatcher) and [`tela.Value`](https://pkg.go.dev/github.com/kuronosu/tela#Value), and [`tela.Post`](https://pkg.go.dev/github.com/kuronosu/tela#Post); whatever
+else is safe there says so in its documentation.
 
 ## Components
 

@@ -135,6 +135,8 @@ is a small comparable value, the same for the window's whole life.
 | `Hide`, `Show` | Hide the window (it stays open, with its state) and show it again, activated |
 | `Focus` | Raise the window and give it the keyboard focus, bringing it back from minimized |
 | `Close` | Ask to close it, as its close button does: `OnClose` runs |
+| `Destroy` | Close it without asking the `UseCloseRequest` handlers: what they call once the user has answered |
+| `ActiveElement()` | The element that has the focus, as an `ElementRef`, and whether there is one |
 | `State()` | `Maximized`, `Fullscreen`, `Minimized`, `Focused`, `Hidden`, `Suspended` (out of sight: a browser's tab in the background, a window that a Wayland compositor does not show), `ClientSideDecorations`, `TitleBarControls` and `Transparent`; reading it in a component rebuilds it when the state changes |
 | `Placement()` | Where the window is: size, position, maximized, fullscreen, a restore token |
 
@@ -284,7 +286,7 @@ exactly this, so use them unless you want another design.
 | Prop | Does |
 |---|---|
 | `h.WindowDrag()` | Marks a drag area. Interactive descendants (buttons, links, fields, anything with a press handler) are holes in it by themselves |
-| `h.WindowNoDrag()` | Leaves a plain area out of the drag area around it |
+| `h.WindowNoDrag()` | Leaves a plain area out of the drag area around it, and takes the press from an `h.WindowResize` band that it is painted over |
 | `h.WindowControl(tela.WindowMinimize)` (also `WindowMaximize`, `WindowClose`) | Makes a button a window control: a click acts with no handler, and Windows 11 shows its snap layouts over the maximize button |
 
 ```go
