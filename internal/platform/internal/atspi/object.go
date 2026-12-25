@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/godbus/dbus/v5"
 
@@ -275,7 +276,9 @@ func (c *call) interfaces() []string {
 	if c.v.hasText {
 		out = append(out, ifaceText)
 	}
-	if editable(n) {
+	// On a field that cannot be edited now too, as GTK's: libatspi keeps
+	// the interfaces it read for good, and a read-only field has text to copy.
+	if textField(n) {
 		out = append(out, ifaceEditableText)
 	}
 	if rangeWidget(n) {
@@ -411,6 +414,13 @@ func (c *call) perform(a platform.AccessAction) bool {
 		return false
 	}
 	return c.request(platform.AccessActionEvent{Action: a})
+}
+
+// on returns the call with node x as its target.
+func (c *call) on(x *vnode) *call {
+	cc := *c
+	cc.v = x
+	return &cc
 }
 
 // --- org.freedesktop.DBus.Properties ---
@@ -911,7 +921,11 @@ func (c *call) text(name string) ([]any, error) {
 		}
 		return []any{c.setSelection(clampOffset(a[1], n), clampOffset(a[2], n))}, nil
 	case "RemoveSelection":
-		if !c.v.n.HasSelection {
+		i, err := c.int(0)
+		if err != nil {
+			return nil, err
+		}
+		if i != 0 || !c.v.n.HasSelection {
 			return []any{false}, nil // a static text has no action for it
 		}
 		f := clampOffset(c.v.n.Selection.Focus, n)
@@ -987,12 +1001,23 @@ func (c *call) setSelection(anchor, focus int) bool {
 
 // --- org.a11y.atspi.EditableText ---
 
+// editableText answers with whether the field can do what is asked, as GTK
+// does: the edit comes later, on the UI thread.
 func (c *call) editableText(name string) ([]any, error) {
-	set := func(s string) []any {
-		return []any{c.request(platform.AccessActionEvent{Action: platform.AccessActionSetValue, Value: s})}
-	}
 	rs := []rune(c.v.text)
-	// A password field's Value is masked: only replacing it all works.
+	set := func(s string) bool {
+		return editable(c.v.n) && c.request(platform.AccessActionEvent{Action: platform.AccessActionSetValue, Value: s})
+	}
+	// clip asks for clipboard action a on the characters from s to e.
+	clip := func(a platform.AccessAction, s, e int) bool {
+		if !c.v.n.Actions.Has(a) {
+			return false
+		}
+		return c.request(platform.AccessActionEvent{Action: a, HasSelection: true,
+			Selection: platform.AccessSelection{Anchor: s, Focus: e}})
+	}
+	// A password field's Value is masked: a value made from it would write
+	// the mask.
 	masked := c.v.n.Has(platform.AccessProtected)
 	switch name {
 	case "SetTextContents":
@@ -1000,7 +1025,7 @@ func (c *call) editableText(name string) ([]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return set(s), nil
+		return []any{set(s)}, nil
 	case "InsertText":
 		pos, err := c.int(0)
 		if err != nil {
@@ -1017,26 +1042,41 @@ func (c *call) editableText(name string) ([]any, error) {
 		if masked {
 			return []any{false}, nil
 		}
-		ins := []rune(s)
-		if length >= 0 && length < len(ins) {
-			ins = ins[:length]
+		// The length is in bytes, as ATK's and GtkTextBuffer's.
+		if length >= 0 && length < len(s) {
+			for length > 0 && !utf8.RuneStart(s[length]) {
+				length--
+			}
+			s = s[:length]
 		}
 		pos = clampOffset(pos, len(rs))
-		return set(string(rs[:pos]) + string(ins) + string(rs[pos:])), nil
-	case "DeleteText":
+		return []any{set(string(rs[:pos]) + s + string(rs[pos:]))}, nil
+	case "PasteText":
+		pos, err := c.int(0)
+		if err != nil {
+			return nil, err
+		}
+		pos = clampOffset(pos, len(rs))
+		return []any{clip(platform.AccessActionPaste, pos, pos)}, nil
+	case "CopyText", "CutText", "DeleteText":
 		a, err := c.ints(2)
 		if err != nil {
 			return nil, err
 		}
-		if masked {
-			return []any{false}, nil
-		}
 		s, e := clampRange(rs, a[0], a[1])
-		return set(string(rs[:s]) + string(rs[e:])), nil
-	case "CopyText":
-		return nil, nil
-	case "CutText", "PasteText":
-		return []any{false}, nil
+		switch name {
+		case "CopyText": // answers nothing
+			if s < e {
+				clip(platform.AccessActionCopy, s, e)
+			}
+			return nil, nil
+		case "CutText":
+			return []any{clip(platform.AccessActionCut, s, e)}, nil
+		}
+		if !c.v.n.Actions.Has(platform.AccessActionDelete) && !masked {
+			return []any{set(string(rs[:s]) + string(rs[e:]))}, nil
+		}
+		return []any{clip(platform.AccessActionDelete, s, e)}, nil
 	}
 	return nil, unknownMethod(ifaceEditableText, name)
 }
@@ -1077,78 +1117,113 @@ func (c *call) selected() []*vnode {
 	return out
 }
 
-func (c *call) selection(name string) ([]any, error) {
-	child := func(i int) *vnode {
-		if i < 0 || i >= len(c.v.children) {
-			return nil
-		}
-		return c.s.node(c.v.children[i])
+// selectItem asks for item x to be selected: added to the others where
+// several can be, else in their place. An item without an action of its own
+// for it is clicked, but not the selected one, which that may undo.
+func (c *call) selectItem(x *vnode) bool {
+	if x == nil {
+		return false
 	}
-	// click performs the default action of item x (which selects an
-	// option, a tab or a radio; it toggles an item of a multi-selectable
-	// container).
-	click := func(x *vnode) bool {
-		if x == nil || !x.n.Actions.Has(platform.AccessActionDefault) {
+	if isSelected(x) {
+		return true
+	}
+	c = c.on(x)
+	return c.perform(platform.AccessActionAddToSelection) || c.perform(platform.AccessActionSelect) ||
+		c.perform(platform.AccessActionDefault)
+}
+
+// canDeselect reports whether selected item x of the container can be taken
+// out of the selection, and with which action: its own, or the click that
+// toggles an item where several can be selected.
+func (c *call) canDeselect(x *vnode) (platform.AccessAction, bool) {
+	switch acts := x.n.Actions; {
+	case acts.Has(platform.AccessActionRemoveFromSelection):
+		return platform.AccessActionRemoveFromSelection, true
+	case acts.Has(platform.AccessActionSelect), acts.Has(platform.AccessActionAddToSelection):
+		return 0, false // the last one of a container that needs one
+	default:
+		return platform.AccessActionDefault, c.v.n.Has(platform.AccessMultiSelectable) && acts.Has(platform.AccessActionDefault)
+	}
+}
+
+// deselectItem asks for item x of the container not to be selected; false when
+// it is not.
+func (c *call) deselectItem(x *vnode) bool {
+	if x == nil || !isSelected(x) {
+		return false
+	}
+	a, ok := c.canDeselect(x)
+	return ok && c.on(x).perform(a)
+}
+
+// clearSelection asks for no item of the container to be selected. Without an
+// action for it, each selected item is clicked, as Chromium does (core renders
+// between two), but not those with actions of their own: such a container
+// needs one selected.
+func (c *call) clearSelection() bool {
+	if c.perform(platform.AccessActionClearSelection) {
+		return true
+	}
+	sel := c.selected()
+	for _, x := range sel {
+		if a, ok := c.canDeselect(x); !ok || a != platform.AccessActionDefault {
 			return false
 		}
-		cc := *c
-		cc.v = x
-		return cc.request(platform.AccessActionEvent{Action: platform.AccessActionDefault})
 	}
-	multi := c.v.n.Has(platform.AccessMultiSelectable)
+	for _, x := range sel {
+		c.deselectItem(x)
+	}
+	return true
+}
+
+func (c *call) selection(name string) ([]any, error) {
 	switch name {
 	case "SelectAll":
-		// The tree has no action for it, and the items' default action will
-		// not do: with nothing selected it may open the item (a list with
-		// actions, as React Aria's) instead of selecting it.
-		return []any{false}, nil
+		// Not by the items' click: with nothing selected it may open the item
+		// (a list with actions, as React Aria's) instead of selecting it.
+		return []any{c.perform(platform.AccessActionSelectAll)}, nil
 	case "ClearSelection":
-		// Each selected item is clicked, which toggles it, as Chromium does;
-		// core renders between two clicks.
-		sel := c.selected()
-		ok := multi || len(sel) == 0
-		for _, x := range sel {
-			ok = ok && x.n.Actions.Has(platform.AccessActionDefault)
-		}
-		for i := 0; ok && i < len(sel); i++ {
-			ok = click(sel[i])
-		}
-		return []any{ok}, nil
+		return []any{c.clearSelection()}, nil
 	}
 	i, err := c.int(0)
 	if err != nil {
 		return nil, err
 	}
+	nth := func(of []*vnode) *vnode {
+		if i < 0 || i >= len(of) {
+			return nil
+		}
+		return of[i]
+	}
+	child := func() *vnode {
+		if i < 0 || i >= len(c.v.children) {
+			return nil
+		}
+		return c.s.node(c.v.children[i])
+	}
 	switch name {
 	case "GetSelectedChild":
-		sel := c.selected()
-		if i < 0 || i >= len(sel) {
-			return []any{c.b.nullRef()}, nil
-		}
-		return []any{c.b.ref(c.w, sel[i])}, nil
+		return []any{c.refOrNull(nth(c.selected()))}, nil
 	case "SelectChild":
-		x := child(i)
-		if x != nil && isSelected(x) {
-			return []any{true}, nil
-		}
-		return []any{click(x)}, nil
+		return []any{c.selectItem(child())}, nil
 	case "DeselectSelectedChild":
-		sel := c.selected()
-		if !multi || i < 0 || i >= len(sel) {
-			return []any{false}, nil
-		}
-		return []any{click(sel[i])}, nil
+		return []any{c.deselectItem(nth(c.selected()))}, nil
 	case "DeselectChild":
-		x := child(i)
-		if !multi || x == nil || !isSelected(x) {
-			return []any{false}, nil
-		}
-		return []any{click(x)}, nil
+		return []any{c.deselectItem(child())}, nil
 	case "IsChildSelected":
-		x := child(i)
+		x := child()
 		return []any{x != nil && isSelected(x)}, nil
 	}
 	return nil, unknownMethod(ifaceSelection, name)
+}
+
+// refOrNull returns the reference of node x of the call's window, the null
+// one for nil.
+func (c *call) refOrNull(x *vnode) ref {
+	if x == nil {
+		return c.b.nullRef()
+	}
+	return c.b.ref(c.w, x)
 }
 
 // --- org.a11y.atspi.Cache ---

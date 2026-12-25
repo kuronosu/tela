@@ -84,7 +84,7 @@ func TestBridgeSelection(t *testing.T) {
 	var ok bool
 	a.must(box, ifaceSelection+".SelectAll", nil, &ok)
 	if ok {
-		t.Error("SelectAll answered true: the tree has no action for it")
+		t.Error("SelectAll answered true for a container without the action")
 	}
 	a.must(box, ifaceSelection+".ClearSelection", nil, &ok)
 	if !ok {
@@ -101,4 +101,145 @@ func TestBridgeSelection(t *testing.T) {
 	if ok {
 		t.Error("ClearSelection of a single selection answered true")
 	}
+}
+
+// TestBridgeSelectionActions: each method of Selection asks for the action
+// that the item or the container lists, never for a click that would open the
+// item or undo what is selected.
+func TestBridgeSelectionActions(t *testing.T) {
+	const click, sel, add, rem, all, clr = platform.AccessActionDefault, platform.AccessActionSelect, platform.AccessActionAddToSelection,
+		platform.AccessActionRemoveFromSelection, platform.AccessActionSelectAll, platform.AccessActionClearSelection
+	h, w, _, _, a := activate(t)
+	item := func(id platform.AccessID, on platform.AccessToggle, acts ...platform.AccessAction) platform.AccessNode {
+		n := el(id, "option", "Option")
+		n.Selected, n.Actions = on, platform.AccessActionsOf(acts...)
+		return n
+	}
+	on, off := platform.ToggleTrue, platform.ToggleFalse
+	files := el(2, "listbox", "Files", 10, 11)
+	files.States, files.Actions = platform.AccessMultiSelectable, platform.AccessActionsOf(all, clr)
+	one := el(3, "listbox", "One", 12, 13)
+	tabs := el(4, "tablist", "Tabs", 14, 15)
+	needs := el(5, "listbox", "One at least", 16, 17)
+	needs.States, needs.Actions = platform.AccessMultiSelectable, platform.AccessActionsOf(all)
+	replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 3, 4, 5}}, files, one, tabs, needs,
+		item(10, on, click, sel, add, rem), item(11, off, click, sel, add, rem),
+		item(12, on, click, sel), item(13, off, click, sel),
+		item(14, on, click), item(15, off, click),
+		item(16, on, click, sel, add), item(17, on, click, sel, add, rem)}})
+	for _, c := range []struct {
+		box    platform.AccessID
+		method string
+		i      int // -1: no argument
+		want   bool
+		node   platform.AccessID // 0: no action
+		action platform.AccessAction
+	}{
+		{2, "SelectAll", -1, true, 2, all},
+		{2, "ClearSelection", -1, true, 2, clr},
+		{2, "SelectChild", 1, true, 11, add},
+		{2, "SelectChild", 0, true, 0, 0},
+		{2, "DeselectChild", 0, true, 10, rem},
+		{2, "DeselectChild", 1, false, 0, 0},
+		{2, "DeselectSelectedChild", 0, true, 10, rem},
+		{2, "DeselectSelectedChild", 1, false, 0, 0},
+		{2, "SelectChild", 9, false, 0, 0},
+		{3, "SelectAll", -1, false, 0, 0},
+		{3, "SelectChild", 1, true, 13, sel},
+		{3, "SelectChild", 0, true, 0, 0},
+		{3, "DeselectChild", 0, false, 0, 0},
+		{3, "ClearSelection", -1, false, 0, 0},
+		{4, "SelectChild", 1, true, 15, click},
+		{4, "SelectChild", 0, true, 0, 0},
+		{4, "DeselectChild", 0, false, 0, 0},
+		{5, "ClearSelection", -1, false, 0, 0},
+		{5, "DeselectSelectedChild", 0, false, 0, 0},
+		{5, "DeselectSelectedChild", 1, true, 17, rem},
+	} {
+		var args []any
+		if c.i >= 0 {
+			args = []any{int32(c.i)}
+		}
+		var got bool
+		a.must(pathOf(w, c.box), ifaceSelection+"."+c.method, args, &got)
+		if got != c.want {
+			t.Errorf("%s(%d) of %d answered %v", c.method, c.i, c.box, got)
+		}
+		if c.node != 0 {
+			h.expect(platform.AccessActionEvent{Node: c.node, Action: c.action})
+		}
+	}
+	h.expectNone()
+}
+
+// TestBridgeClipboard: EditableText acts on the range it is given, with the
+// clipboard's actions, and answers whether the field can.
+func TestBridgeClipboard(t *testing.T) {
+	const cut, cp, paste, del, all, set = platform.AccessActionCut, platform.AccessActionCopy, platform.AccessActionPaste,
+		platform.AccessActionDelete, platform.AccessActionSelectAll, platform.AccessActionSetValue
+	h, w, _, _, a := activate(t)
+	field := func(id platform.AccessID, value string, st platform.AccessStates, acts ...platform.AccessAction) platform.AccessNode {
+		n := el(id, "textbox", "Field")
+		n.Value, n.States, n.Actions = value, st, platform.AccessActionsOf(acts...)
+		n.HasSelection = true
+		return n
+	}
+	replaceTree(t, w, platform.AccessUpdate{Root: 1, Focus: 1, Nodes: []platform.AccessNode{
+		{ID: 1, Kind: platform.AccessRoot, Children: []platform.AccessID{2, 3, 4, 5}},
+		field(2, "año nuevo", 0, cut, cp, paste, del, all, set),
+		field(3, "read only", platform.AccessReadOnly, cp, all),
+		field(4, "\u2022\u2022\u2022", platform.AccessProtected, paste, del, all, set),
+		field(5, "plain", 0, set)}})
+	type e = platform.AccessActionEvent
+	on := func(id platform.AccessID, act platform.AccessAction, s, end int) e {
+		return e{Node: id, Action: act, HasSelection: true, Selection: platform.AccessSelection{Anchor: s, Focus: end}}
+	}
+	for _, c := range []struct {
+		id     platform.AccessID
+		method string
+		args   []any
+		want   bool
+		event  e // Node 0: none
+	}{
+		{2, "CutText", []any{int32(1), int32(3)}, true, on(2, cut, 1, 3)},
+		{2, "DeleteText", []any{int32(4), int32(-1)}, true, on(2, del, 4, 9)},
+		{2, "PasteText", []any{int32(4)}, true, on(2, paste, 4, 4)},
+		{2, "PasteText", []any{int32(99)}, true, on(2, paste, 9, 9)},
+		// The length counts bytes: "é" is two, and half of one is none.
+		{2, "InsertText", []any{int32(3), "é!", int32(2)}, true, e{Node: 2, Action: set, Value: "añoé nuevo"}},
+		{2, "InsertText", []any{int32(3), "xé", int32(2)}, true, e{Node: 2, Action: set, Value: "añox nuevo"}},
+		{2, "InsertText", []any{int32(0), "é!", int32(-1)}, true, e{Node: 2, Action: set, Value: "é!año nuevo"}},
+		{3, "CutText", []any{int32(0), int32(4)}, false, e{}},
+		{3, "DeleteText", []any{int32(0), int32(4)}, false, e{}},
+		{3, "PasteText", []any{int32(0)}, false, e{}},
+		{3, "SetTextContents", []any{"x"}, false, e{}},
+		{3, "InsertText", []any{int32(0), "x", int32(1)}, false, e{}},
+		{4, "CutText", []any{int32(0), int32(2)}, false, e{}},
+		{4, "DeleteText", []any{int32(0), int32(2)}, true, on(4, del, 0, 2)},
+		{4, "PasteText", []any{int32(3)}, true, on(4, paste, 3, 3)},
+		{4, "InsertText", []any{int32(0), "x", int32(1)}, false, e{}},
+		{4, "SetTextContents", []any{"secret"}, true, e{Node: 4, Action: set, Value: "secret"}},
+		{5, "DeleteText", []any{int32(0), int32(2)}, true, e{Node: 5, Action: set, Value: "ain"}},
+	} {
+		var got bool
+		a.must(pathOf(w, c.id), ifaceEditableText+"."+c.method, c.args, &got)
+		if got != c.want {
+			t.Errorf("%s%v of %d answered %v", c.method, c.args, c.id, got)
+		}
+		if c.event.Node != 0 {
+			h.expect(c.event)
+		}
+	}
+	// CopyText answers nothing, whether it copies or not.
+	for _, id := range []platform.AccessID{2, 3, 4} {
+		call := a.conn.Object(a.app, pathOf(w, id)).Call(ifaceEditableText+".CopyText", 0, int32(5), int32(0))
+		if call.Err != nil || len(call.Body) != 0 {
+			t.Errorf("CopyText of %d answered %v, %v", id, call.Body, call.Err)
+		}
+		if id != 4 {
+			h.expect(on(id, cp, 0, 5))
+		}
+	}
+	h.expectNone()
 }
