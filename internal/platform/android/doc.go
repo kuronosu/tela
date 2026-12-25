@@ -31,7 +31,8 @@
 //
 // The sound is the audio driver's (internal/audio/device/coreaudio), which asks
 // the Activity for the audio focus and the microphone (Sound.java) through
-// internal/androidsound.
+// internal/androidsound. The camera is the NDK's (internal/camera/device/camera2),
+// with the permission from Camera.java through internal/androidcamera.
 //
 // Of package desktop there are links and files that other apps open, the share
 // sheet, the screen that stays on, whether there is a network

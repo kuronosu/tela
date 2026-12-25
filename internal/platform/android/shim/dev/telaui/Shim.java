@@ -5,7 +5,7 @@ final class Shim {
     static final int FRAME = 1, SHOW_KEYS = 2, HIDE_KEYS = 4, TEXT = 8, FINISH = 16, WRITE_CLIP = 32,
             READ_CLIP = 64, CLIP_TYPES = 128, BARS = 256, LEAVE = 512,
             FOCUS = 1024, UNFOCUS = 2048, MICROPHONE = 4096,
-            AWAKE = 8192, REQUEST = 16384, NETWORK = 32768, MENU = 65536, ACCESS = 131072;
+            AWAKE = 8192, REQUEST = 16384, NETWORK = 32768, MENU = 65536, ACCESS = 131072, CAMERA = 262144;
     static final int UPDATE_LENGTH = 0, UPDATE_ANCHOR = 1, UPDATE_CURSOR = 2, UPDATE_MARK_START = 3,
             UPDATE_MARK_END = 4, UPDATE_RESTART = 5;
     static final int DARK = 1, STILL = 2, CONTRAST = 4;
@@ -40,6 +40,7 @@ final class Shim {
     static native void picked(int id, int how);
     static native void noteAnswer(int answer);
     static native void noted(int how);
+    static native void camera(int event, int turn);
     static native void located(int id, int how, long time, int has, double latitude, double longitude,
             double altitude, float accuracy, float heading, float speed);
     static native void ciphered(int id, int how);

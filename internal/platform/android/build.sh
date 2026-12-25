@@ -5,8 +5,8 @@
 #
 # arch is amd64 (an emulator) or arm64 (a phone); both by default. TAGS are the
 # build tags, telagpu by default: the program draws with the phone's GPU
-# (TAGS= builds without it, and without purego). MICROPHONE and LOCATION, not
-# empty, let the app ask for each. It needs Go 1.28 (GO28, by default
+# (TAGS= builds without it, and without purego). MICROPHONE, CAMERA and LOCATION,
+# not empty, let the app ask for each. It needs Go 1.28 (GO28, by default
 # ~/sdk/go1.28rc1), clang and lld as a linker, a JDK, patch, and the SDK's
 # platform 36 and build tools 36 (ANDROID_HOME). It needs no NDK and compiles no
 # C.
@@ -75,6 +75,7 @@ optional() {
 	sed -i 's|^    <application|    <uses-feature android:name="android.hardware.'"$1"'" android:required="false" />\n&|' "$work/AndroidManifest.xml"
 }
 if [ -n "${MICROPHONE:-}" ]; then may RECORD_AUDIO; fi
+if [ -n "${CAMERA:-}" ]; then may CAMERA; optional camera; optional camera.autofocus; fi
 if [ -n "${LOCATION:-}" ]; then may ACCESS_COARSE_LOCATION; may ACCESS_FINE_LOCATION; optional location; optional location.gps; optional location.network; fi
 "$bt/aapt2" link -I "$jar" --manifest "$work/AndroidManifest.xml" -o "$work/base.apk"
 # Stored, not compressed: the system maps the library from the APK.

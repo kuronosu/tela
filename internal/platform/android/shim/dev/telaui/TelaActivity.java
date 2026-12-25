@@ -334,6 +334,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         if ((f & Shim.FOCUS) != 0) {
             Sound.focus(this);
         }
+        if ((f & Shim.CAMERA) != 0) {
+            Camera.ask(this);
+        }
         if ((f & Shim.MICROPHONE) != 0) {
             Sound.microphone(this);
         }
