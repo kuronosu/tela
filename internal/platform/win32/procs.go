@@ -320,7 +320,6 @@ type (
 		lParam  uintptr
 		time    uint32
 		pt      point
-		private uint32
 	}
 
 	wndClassEx struct {
