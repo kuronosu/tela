@@ -126,9 +126,9 @@ const (
 	// ActionSetValue: an editable text field (telatest's Fill).
 	ActionSetValue
 	// ActionIncrement and ActionDecrement: a range widget the user moves
-	// with the arrow keys (slider, spinbutton, scrollbar) that is
-	// focusable and neither disabled nor read-only. Core synthesizes the
-	// arrow key presses, as Chromium does for ARIA range widgets.
+	// with the arrow keys (slider, spinbutton, scrollbar) that is neither
+	// disabled nor read-only. Core sends it the arrow keys, without the
+	// focus, as Chromium does for ARIA range widgets.
 	ActionIncrement
 	ActionDecrement
 	// ActionExpand and ActionCollapse: an element with AriaExpanded that is

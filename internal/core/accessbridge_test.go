@@ -1,11 +1,13 @@
 package core
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/headless"
 	"github.com/kuronosu/tela/internal/semantics"
 )
 
@@ -326,5 +328,122 @@ func TestAccessSelectItems(t *testing.T) {
 	}
 	if len(x.logs) != 3 {
 		t.Errorf("%d refusals logged, want 3:\n%s", len(x.logs), strings.Join(x.logs, "\n"))
+	}
+}
+
+// TestSemanticsNameFromUnbuilt: an element named and described by what the
+// semantics pass does not visit (inside a display: none element, or leaving a
+// Presence) has that text, and follows it.
+func TestSemanticsNameFromUnbuilt(t *testing.T) {
+	for _, where := range []string{"hidden", "leaving", "named while leaving"} {
+		t.Run(where, func(t *testing.T) {
+			ref := NewElementRef()
+			var show func(bool)
+			var text func(string)
+			source := Component(func() Node {
+				s, set := UseStateSet("one")
+				text = set
+				return div(AttachRef(ref), Text(s), span(Text("!")))
+			})
+			named := div(button(AriaLabelledBy(ref), Text("x")), button(AriaDescribedBy(ref), Text("y")))
+			x := newAccess(t, Component(func() Node {
+				on, set := UseStateSet(true)
+				show = set
+				if where == "hidden" {
+					return div(div(Class("hidden"), div(source)), named)
+				}
+				return div(Presence(If(on, div(Key("k"), Class("transition-opacity duration-300"), Exit("opacity-0"), div(source)))),
+					If(where == "leaving" || !on, named))
+			}))
+			x.on()
+			tr := x.h.tree
+			frame := func() {
+				tr.ApplyUpdates()
+				tr.Frame()
+			}
+			check := func(want string) {
+				t.Helper()
+				mustNode(t, tr, "button", want)
+				if n := mustNode(t, tr, "button", "y"); n.Description != want {
+					t.Errorf("described by %q, want %q", n.Description, want)
+				}
+			}
+			if where != "named while leaving" {
+				check("one!")
+			}
+			if where != "hidden" {
+				show(false)
+				frame()
+				if ref.r.el == nil || !ref.r.el.leaving() {
+					t.Fatal("the source is not leaving")
+				}
+				check("one!")
+			}
+			for _, s := range []string{"two", "three"} {
+				text(s)
+				frame()
+				check(s + "!")
+			}
+		})
+	}
+}
+
+// TestActionsOnLeaving: what is leaving a Presence is gone for the actions of
+// an assistive technology, and back when its exit is canceled.
+func TestActionsOnLeaving(t *testing.T) {
+	clicks := 0
+	var show func(bool)
+	x := newAccess(t, Component(func() Node {
+		on, set := UseStateSet(true)
+		show = set
+		return div(Presence(If(on, div(Key("k"), Class("transition-opacity duration-300"), Exit("opacity-0"),
+			button(Text("Go"), On("click", func(MouseEvent) { clicks++ }))))))
+	}))
+	x.on()
+	tr := x.h.tree
+	id := mustNode(t, tr, "button", "Go").ID
+	set := func(on bool) {
+		show(on)
+		tr.ApplyUpdates()
+		tr.Frame()
+	}
+	set(false)
+	if tr.sem.byID[id] == nil || !tr.sem.byID[id].mounted {
+		t.Fatal("the button is not on screen anymore")
+	}
+	for name, err := range map[string]error{"click": tr.ClickNode(id), "focus": tr.FocusNode(id), "scroll into view": tr.ScrollNodeIntoView(id), "menu": tr.ShowMenuNode(id)} {
+		if !errors.Is(err, ErrNodeGone) {
+			t.Errorf("%s: %v, want ErrNodeGone", name, err)
+		}
+	}
+	set(true)
+	if err := tr.ClickNode(id); err != nil || clicks != 1 {
+		t.Errorf("after the exit was canceled: %v, %d clicks", err, clicks)
+	}
+}
+
+// TestAccessBeforeTheFirstFrame: an assistive technology that looks at a
+// window before its first frame gets the root at once and the content with the
+// frame, which announces nothing.
+func TestAccessBeforeTheFirstFrame(t *testing.T) {
+	b := headless.New(headless.Options{Size: platform.Size{W: 400, H: 300}})
+	h, err := NewHost(b, Options{Fonts: testFonts, Root: div(button(Text("Save")), div(Role("alert"), Text("Offline")))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.stopTimer)
+	x := &winHarness{t: t, b: b, h: h}
+	w := x.windows()[0]
+	w.Inject(platform.AccessibilityEvent{Active: true})
+	x.drain()
+	us := w.AccessUpdates()
+	if len(us) != 2 {
+		t.Fatalf("%d updates, want the root's and the content's", len(us))
+	}
+	if n := us[0].Nodes; len(n) != 1 || n[0].Kind != platform.AccessRoot || us[0].Focus != n[0].ID {
+		t.Errorf("before the first frame: %+v", us[0])
+	}
+	if len(us[1].Nodes) != w.AccessTree().Len() || us[1].Root != us[0].Root || len(us[1].Announcements) != 0 {
+		t.Errorf("with the first frame: %d nodes of %d, root %d, %+v", len(us[1].Nodes), w.AccessTree().Len(), us[1].Root, us[1].Announcements)
 	}
 }

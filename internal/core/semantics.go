@@ -556,7 +556,7 @@ func semWidgetActions(el *Element, n *semantics.Node) {
 	}
 	switch n.Role {
 	case "slider", "spinbutton", "scrollbar":
-		if n.Has(semantics.StateFocusable) && !n.Has(semantics.StateReadOnly) {
+		if !n.Has(semantics.StateReadOnly) {
 			n.Actions |= semantics.ActionIncrement | semantics.ActionDecrement
 		}
 	}
@@ -1459,10 +1459,24 @@ var (
 // unmounted element keeps its parent, so a lookup must check this before
 // climbing from it.
 func (t *Tree) liveElement(id semantics.NodeID) *Element {
-	if el := t.sem.byID[id]; el != nil && el.mounted {
+	if el := t.sem.byID[id]; el != nil && el.mounted && !el.leaving() {
 		return el
 	}
 	return nil
+}
+
+// leaving reports whether el is, or is inside, a child of a Presence that
+// exits: it is still on screen, inert, and out of the semantics tree.
+func (el *Element) leaving() bool {
+	if !el.inert {
+		return false // as what exits is (refreshInert)
+	}
+	for ; el != nil; el = el.parent {
+		if el.exiting() {
+			return true
+		}
+	}
+	return false
 }
 
 // actionElement returns the primitive that acts for node id: its element,
@@ -1535,16 +1549,16 @@ func (t *Tree) ScrollNodeIntoView(id semantics.NodeID) error {
 
 // IncrementNode and DecrementNode step the range widget of node id (a
 // slider, spinbutton or scrollbar) the way Chromium does for ARIA range
-// widgets: they focus it (ElementRef.Focus) and press and release an arrow
-// key through the normal key path (HandleKey), so its key handlers move it
-// as for a user. The arrow is ArrowUp or ArrowDown for a vertical widget
+// widgets (AXNodeObject::OnNativeIncrementAction): a keydown and a keyup of
+// an arrow key go to it and bubble, so its key handlers move it as for a
+// user; the focus stays where it is, and the widget need not be focusable.
+// The arrow is ArrowUp or ArrowDown for a vertical widget
 // (AriaOrientation("vertical"), a spinbutton, a scrollbar without
 // orientation) and ArrowRight or ArrowLeft for a horizontal one (a slider
 // without orientation), mirrored in a right-to-left element, where package
 // aria's sliders decrease with ArrowRight. Another role gives ErrNoAction,
 // as does AriaReadOnly(true); a disabled element (natively or with
-// AriaDisabled, semDisabled) ErrNodeDisabled; one that cannot take the
-// focus ErrNotFocusable.
+// AriaDisabled, semDisabled) ErrNodeDisabled.
 func (t *Tree) IncrementNode(id semantics.NodeID) error { return t.stepNode(id, true) }
 
 // DecrementNode: see IncrementNode.
@@ -1564,8 +1578,6 @@ func (t *Tree) stepNode(id semantics.NodeID, up bool) error {
 		return fmt.Errorf("%w: %s is read-only (AriaReadOnly)", ErrNoAction, t.describe(el))
 	case semDisabled(el):
 		return fmt.Errorf("%w: %s", ErrNodeDisabled, t.describe(el))
-	case !t.focusable(el):
-		return fmt.Errorf("%w: %s", ErrNotFocusable, t.describe(el))
 	}
 	vertical := role != "slider"
 	if a != nil && a.w != nil && a.w.orientation != "" {
@@ -1585,7 +1597,7 @@ func (t *Tree) stepNode(id semantics.NodeID, up bool) error {
 			key, code = platform.KeyArrowRight, platform.CodeArrowRight
 		}
 	}
-	t.pressKey(el, key, code)
+	t.sendKey(el, key, code)
 	return nil
 }
 
@@ -1626,15 +1638,19 @@ func (t *Tree) SetNumberNode(id semantics.NodeID, v float64) error {
 	return nil
 }
 
-// pressKey focuses el, unless it has the focus, and presses and releases
-// a key through HandleKey, as a synthesized key press of an accessibility
-// action.
-func (t *Tree) pressKey(el *Element, key platform.Key, code platform.KeyCode) {
-	if t.foc.el != el {
-		t.focusElement(el)
+// sendKey dispatches a keydown and a keyup to el, as the key press of an
+// accessibility action; it reports whether a handler prevented the keydown's
+// default. No default action runs.
+func (t *Tree) sendKey(el *Element, key platform.Key, code platform.KeyCode) (prevented bool) {
+	ke := KeyboardEvent{Key: KeyValue(key), Code: CodeValue(code.String())}
+	st := fire(t, evKeyDown, el, ke, true)
+	t.flushDiscrete()
+	prevented = st.defaultPrevented()
+	if el.mounted {
+		fire(t, evKeyUp, el, ke, true)
+		t.flushDiscrete()
 	}
-	t.HandleKey(platform.KeyEvent{Action: platform.KeyPress, Key: key, Code: code, Time: t.scr.now})
-	t.HandleKey(platform.KeyEvent{Action: platform.KeyRelease, Key: key, Code: code, Time: t.scr.now})
+	return prevented
 }
 
 // ExpandNode and CollapseNode expand or collapse the element of node id,
@@ -1688,14 +1704,7 @@ func (t *Tree) ShowMenuNode(id semantics.NodeID) error {
 	if t.foc.el != el && t.focusable(el) {
 		t.focusElement(el)
 	}
-	ke := KeyboardEvent{Key: KeyValue(platform.KeyContextMenu), Code: CodeValue(platform.CodeContextMenu.String())}
-	st := fire(t, evKeyDown, el, ke, true)
-	t.flushDiscrete()
-	prevented := st.defaultPrevented()
-	if el.mounted {
-		fire(t, evKeyUp, el, ke, true)
-		t.flushDiscrete()
-	}
+	prevented := t.sendKey(el, platform.KeyContextMenu, platform.CodeContextMenu)
 	if prevented || !el.mounted {
 		return nil
 	}

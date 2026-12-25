@@ -1718,7 +1718,8 @@
 //   - While active, the app calls [Window.SetAccessibility] with an
 //     [AccessUpdate] after every commit that changed the tree: the new
 //     and changed [AccessNode]s (every node in the first update after
-//     activation), the root, the focused node, and the [Announcement]s
+//     activation, which is the root alone, without Bounds, for a window that
+//     has no frame yet), the root, the focused node, and the [Announcement]s
 //     of live regions, which the app computes so that every platform
 //     speaks the same thing. A node no longer reachable from the root is
 //     gone. The bridge applies updates in order; [AccessTree] does it as

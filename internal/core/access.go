@@ -48,7 +48,9 @@ import (
 // click sends the checkbox, and a new child also its parent. A removed
 // node is not reachable from the root anymore. An update goes out only
 // when some node, the root, the focus or the static selection changed, or
-// there is something to announce. The focus is the node with StateFocused, else the root.
+// there is something to announce. A window that has no frame yet when its
+// bridge starts sends its root alone, so that an assistive technology finds
+// the window and is told of its content when it comes. The focus is the node with StateFocused, else the root.
 //
 // # Announcements
 //
@@ -72,7 +74,8 @@ import (
 //     alert; one present at the activation is not;
 //   - nothing is announced in the activation's update, and a region that
 //     is busy (AriaBusy) announces nothing until it is not: it is then
-//     compared with its content before it became busy;
+//     compared with its content before it became busy, or with the one it
+//     appeared with when it was busy already (an alert with none);
 //   - empty texts are not announced; white space is collapsed, and block
 //     boundaries between items are word breaks.
 //
@@ -98,8 +101,9 @@ import (
 // that left the tree are found from the children lists that dropped
 // them, and only the live regions whose subtree changed are compared.
 type accessView struct {
-	// first: nothing was sent since the activation.
-	first bool
+	// first: nothing was sent since the activation, but perhaps the root
+	// alone (rooted).
+	first, rooted bool
 	// sem is the semantics tree last converted (nil before the first).
 	sem *semantics.Node
 	// sent are the nodes last sent, by ID (with root and focus).
@@ -175,6 +179,14 @@ func (h *Host) syncAccess() {
 // pushAccess sends window v's bridge the update its tree needs, if any.
 func (h *Host) pushAccess(v *winView) {
 	t, a := v.tree, v.acc
+	if a.first && !a.rooted && t.root != nil && t.rootBox.cs == nil {
+		a.rooted = true
+		if t.sem.byID == nil {
+			t.sem.byID = map[semantics.NodeID]*Element{}
+		}
+		id := platform.AccessID(t.semID(t.root))
+		v.win.SetAccessibility(platform.AccessUpdate{Root: id, Focus: id, Nodes: []platform.AccessNode{{ID: id, Kind: platform.AccessRoot}}})
+	}
 	if t.Dirty() {
 		return // a frame or a commit follows; the update goes after it
 	}
@@ -553,10 +565,8 @@ func (a *accessView) announce() []platform.Announcement {
 			continue // the activation's update announces nothing
 		}
 		if r.Has(platform.AccessBusy) {
-			// A busy region keeps the content it had (none if it is new)
-			// until it is not.
 			if !known {
-				prev = map[platform.AccessID]string{}
+				prev = busyContent(r, cur)
 			}
 			a.regions[r.ID] = prev
 			continue
@@ -567,6 +577,17 @@ func (a *accessView) announce() []platform.Announcement {
 		}
 	}
 	return out
+}
+
+// busyContent returns the content that region r, busy as it appears with cur,
+// is compared with when it is not busy anymore: cur, which nobody was told of
+// and is not news then, or nothing for an alert, which is announced for being
+// there (Chromium tells of an alert that appears whether it is busy or not).
+func busyContent(r *platform.AccessNode, cur map[platform.AccessID]string) map[platform.AccessID]string {
+	if r.Role == "alert" {
+		return map[platform.AccessID]string{}
+	}
+	return cur
 }
 
 // regionContent returns the items of live region id in nodes: the texts
@@ -703,7 +724,7 @@ func accessFull(prev *accessView, root *semantics.Node) (platform.AccessUpdate, 
 		}
 		if r.Has(platform.AccessBusy) {
 			if !known {
-				prevC = map[platform.AccessID]string{}
+				prevC = busyContent(r, cur)
 			}
 			content[r.ID] = prevC
 			continue

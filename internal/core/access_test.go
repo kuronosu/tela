@@ -219,6 +219,7 @@ func TestAccessAnnouncements(t *testing.T) {
 		setBusy   func(bool)
 		setFeed   func(string)
 		setStatic func(string)
+		setNew    func(kind int, busy bool, text string)
 	)
 	x := newAccess(t, div(
 		Component(func() Node {
@@ -252,6 +253,20 @@ func TestAccessAnnouncements(t *testing.T) {
 			setStatic = set.Set
 			return div(Role("alert"), Text(s))
 		}),
+		Component(func() Node {
+			type region struct {
+				kind int
+				busy bool
+				text string
+			}
+			r, set := UseState(region{})
+			setNew = func(kind int, busy bool, text string) { set.Set(region{kind, busy, text}) }
+			return div(
+				If(r.kind == 1, div(Key(1), AriaLive("polite"), AriaBusy(r.busy), p(Text("Results")), p(Text(r.text)))),
+				If(r.kind == 2, div(Key(2), Role("status"), AriaBusy(r.busy), Text(r.text))),
+				If(r.kind == 3, div(Key(3), Role("alert"), AriaBusy(r.busy), Text(r.text))),
+			)
+		}),
 	))
 	x.on()
 	if u := x.last(1); len(u.Announcements) != 0 {
@@ -283,6 +298,17 @@ func TestAccessAnnouncements(t *testing.T) {
 	step("an alert present at the activation", func() { setStatic("Ready") })
 	step("its text changes", func() { setStatic("Offline") }, platform.Announcement{Text: "Offline", Assertive: true})
 	step("emptied", func() { setStatic("") })
+	step("a busy region appears", func() { setNew(1, true, "Loading") })
+	step("it is not busy with the same text", func() { setNew(1, false, "Loading") })
+	step("nothing is left to say", func() { setNew(0, false, "") })
+	step("a busy region appears again", func() { setNew(1, true, "Loading") })
+	step("its text changes", func() { setNew(1, true, "Almost") })
+	step("only what changed", func() { setNew(1, false, "Five found") }, platform.Announcement{Text: "Five found"})
+	step("a busy status appears", func() { setNew(2, true, "Saving") })
+	step("not busy, the same", func() { setNew(2, false, "Saving") })
+	step("a status that is not busy", func() { setNew(2, false, "Saved") }, platform.Announcement{Text: "Saved"})
+	step("a busy alert appears", func() { setNew(3, true, "No network") })
+	step("the alert is not busy", func() { setNew(3, false, "No network") }, platform.Announcement{Text: "No network", Assertive: true})
 }
 
 // TestAccessActions: each action of the bridge runs the node's action.

@@ -1001,7 +1001,7 @@ func TestSemanticsWidgetActions(t *testing.T) {
 	}{
 		{"slider", "Volume", step, 0},
 		{"slider", "Locked", 0, step},
-		{"slider", "Static", 0, step},
+		{"slider", "Static", step, 0}, // not focusable
 		{"spinbutton", "Off", 0, step},
 		{"button", "Closed", semantics.ActionExpand, semantics.ActionCollapse},
 		{"button", "Open", semantics.ActionCollapse, semantics.ActionExpand},
@@ -1040,6 +1040,7 @@ func TestIncrementDecrementNode(t *testing.T) {
 		Component(func() Node { return stepSlider("V", &keys, AriaOrientation("vertical")) }),
 		Component(func() Node { return stepSlider("R", &keys, Dir("rtl")) }),
 		Component(func() Node { return stepSlider("RO", &keys, AriaReadOnly(true)) }),
+		div(Role("scrollbar"), AriaLabel("Bar"), On("keydown", func(e KeyboardEvent) { keys = append(keys, string(e.Key)) })),
 		button(Text("B"))))
 	for _, c := range []struct {
 		name string
@@ -1062,8 +1063,8 @@ func TestIncrementDecrementNode(t *testing.T) {
 		if len(keys) != 1 || keys[0] != c.key {
 			t.Errorf("%s up=%v: keys %v, want [%s]", c.name, c.up, keys, c.key)
 		}
-		if el := tr.liveElement(n.ID); tr.foc.el != el {
-			t.Errorf("%s: not focused", c.name)
+		if tr.foc.el != nil {
+			t.Errorf("%s took the focus", c.name)
 		}
 	}
 	tr.Frame()
@@ -1077,6 +1078,13 @@ func TestIncrementDecrementNode(t *testing.T) {
 	tr.Frame()
 	if n := mustNode(t, tr, "slider", "V"); n.Value != "6" {
 		t.Errorf("V value after an increment %q, want 6", n.Value)
+	}
+	// A widget that cannot take the focus is stepped too.
+	keys = keys[:0]
+	if n := mustNode(t, tr, "scrollbar", "Bar"); !n.Can(semantics.ActionIncrement | semantics.ActionDecrement) {
+		t.Errorf("a scrollbar that is not focusable has %v", n.Actions)
+	} else if err := tr.IncrementNode(n.ID); err != nil || len(keys) != 1 || keys[0] != "ArrowUp" {
+		t.Errorf("its increment: %v, keys %v", err, keys)
 	}
 	if err := tr.IncrementNode(mustNode(t, tr, "slider", "RO").ID); !errors.Is(err, ErrNoAction) {
 		t.Errorf("IncrementNode(read-only) = %v", err)

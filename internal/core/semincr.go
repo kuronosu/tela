@@ -52,7 +52,9 @@ import (
 // button, aria-controls and -activedescendant) make the element
 // volatile: it records what it read (semDep), and when one of those was
 // built again in the pass (or unmounted, or a ref moved, or an ID or a
-// Label's For changed anywhere), a second pass builds it again.
+// Label's For changed anywhere), a second pass builds it again. A pass does
+// not visit what has no style yet or is leaving: the text that an element
+// takes from there is compared instead (semRenamed).
 //
 // # Check
 //
@@ -278,7 +280,7 @@ func (t *Tree) buildSemantics(charged bool) {
 				delete(s.volatile, el)
 				continue
 			}
-			if el.sem.seen != first && (s.labels && v.labels || semDepsChanged(v.deps, first)) {
+			if el.sem.seen != first && (s.labels && v.labels || semDepsChanged(v.deps, first) || t.semRenamed(el, v.deps)) {
 				t.semMark(el, semSelf)
 				again = true
 			}
@@ -301,6 +303,29 @@ func semDepsChanged(deps []semDep, gen uint64) bool {
 		if e := d.el; e != nil && (!e.mounted || e.sem.seen == gen) {
 			return true
 		}
+	}
+	return false
+}
+
+// semRenamed reports whether the name or the description of volatile element
+// el changed through a dep that the passes do not visit, so that its marks
+// wait: one without a style (inside a display: none element) or in a subtree
+// that is leaving (Presence).
+func (t *Tree) semRenamed(el *Element, deps []semDep) bool {
+	n := el.sem.node
+	if n == nil {
+		return false
+	}
+	for _, d := range deps {
+		if e := d.el; e == nil || e.kind != elemPrimitive || !e.inert && e.box.cs != nil {
+			continue
+		}
+		role, _ := t.semRole(el)
+		if n.Name != semantics.NormalizeWhiteSpace(t.accName(el, role, n.Has(semantics.StateHidden))) {
+			return true
+		}
+		a := el.node.d.aria
+		return a != nil && n.Description != t.semDescription(a)
 	}
 	return false
 }
