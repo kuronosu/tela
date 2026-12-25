@@ -134,12 +134,6 @@ func TestBrowserAACStream(t *testing.T) {
 	_, want := decoded(t, bytes.NewReader(fetch(t, "chirp.flac")))
 	for _, name := range []string{"chirp.m4a", "chirp.aac"} {
 		r := struct{ io.Reader }{bytes.NewReader(fetch(t, name))}
-		if name == "chirp.m4a" { // its index is at its end
-			if _, err := audio.NewDecoder(r); !errors.Is(err, audio.ErrNotSeekable) {
-				t.Errorf("%s: %v", name, err)
-			}
-			continue
-		}
 		if !js.Global().Get("isSecureContext").Bool() {
 			if _, err := audio.NewDecoder(r); !errors.Is(err, audio.ErrUnsupported) || !strings.Contains(err.Error(), "https") {
 				t.Errorf("%s: %v", name, err)
@@ -147,6 +141,13 @@ func TestBrowserAACStream(t *testing.T) {
 			continue
 		}
 		d, got := decoded(t, r)
+		if name == "chirp.m4a" { // whose index is at its end
+			same(t, name, got, want)
+			if s := d.Duration(); math.Abs(s-float64(len(want)/2)/44100) > 1e-6 || d.Seek(0) != audio.ErrNotSeekable {
+				t.Errorf("%s: a stream of %v s", name, s)
+			}
+			continue
+		}
 		same(t, name, got[2048:][:len(want)], want)
 		if !math.IsInf(d.Duration(), 1) || d.Seek(0) != audio.ErrNotSeekable {
 			t.Errorf("%s: a stream of %v s", name, d.Duration())

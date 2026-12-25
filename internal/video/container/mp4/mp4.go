@@ -11,8 +11,8 @@
 // them, so a file of millions of samples costs no memory per sample. The
 // packets of all tracks come in the order of their offsets in the file, or
 // only those of the tracks that are selected ([media.Selector]).
-// A movie box after the media (mdat) needs a source that can seek; one
-// before it does not.
+// From a source that cannot seek, the media (mdat) that comes before the movie
+// box is kept in memory, up to [maxLate].
 //
 // # Fragmented files
 //
@@ -72,7 +72,6 @@
 package mp4
 
 import (
-	"fmt"
 	"io"
 	"math"
 	"slices"
@@ -84,6 +83,7 @@ import (
 
 type demuxer struct {
 	r         *cio.Reader
+	seekable  bool // the source is; r is too if it reads what late keeps
 	m         *movie
 	video     int // the track that seeks find key frames in, -1 for none
 	fragStart int64
@@ -120,7 +120,8 @@ type demuxer struct {
 // Open reads the boxes of an ISO base media file up to its movie box.
 func Open(src media.Source) (media.Demuxer, error) {
 	r := cio.NewReader(src)
-	d := &demuxer{r: r, video: -1, fragPos: -1}
+	d := &demuxer{r: r, video: -1, fragPos: -1, seekable: r.Seekable()}
+	var kept *late
 	for d.m == nil {
 		h, err := readHeader(r)
 		if err != nil {
@@ -142,15 +143,31 @@ func Open(src media.Source) (media.Demuxer, error) {
 				}
 				return nil, err
 			}
+			if kept != nil {
+				r = kept.reader(r.Pos())
+				d.r = r
+			}
 			if d.m, err = parseMoov(b, r.Size()); err != nil {
 				return nil, err
+			}
+			if kept != nil && d.m.frag {
+				return nil, errLate // the fragments are in the source
 			}
 			d.fragStart = r.Pos()
 		case "moof":
 			return nil, errf("a fragment before the movie box")
 		case "mdat":
-			if !r.Seekable() {
-				return nil, fmt.Errorf("mp4: the movie box follows the media: %w", media.ErrNoSeek)
+			if !r.Seekable() && h.size >= 0 {
+				if kept == nil {
+					kept = &late{}
+				}
+				if err := kept.add(r, h); err != nil {
+					if cio.ErrTruncated(err) {
+						return nil, errf("no movie box")
+					}
+					return nil, err
+				}
+				continue
 			}
 			fallthrough
 		default:
@@ -509,7 +526,7 @@ func (d *demuxer) Seek(t time.Duration) (time.Duration, error) {
 	if d.closed {
 		return 0, io.ErrClosedPipe
 	}
-	if !d.r.Seekable() {
+	if !d.seekable {
 		return 0, media.ErrNoSeek
 	}
 	t = max(t, 0)

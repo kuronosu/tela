@@ -131,8 +131,8 @@ and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with the
 system's decoder**: on Windows (an N edition needs its Media Feature Pack), on
 macOS, on Linux with the [`ffmpeg` program](Video#on-linux) installed, and
 [in a browser](#in-a-browser). Without a decoder, and for WMA, the error is
-`audio.ErrUnsupported`. A `Stream` of an `.m4a` needs its index first (ffmpeg's
-`-movflags +faststart`): another fails with `audio.ErrNotSeekable`. A file that
+`audio.ErrUnsupported`. A `Stream` of an `.m4a` plays at once if its index comes
+first (ffmpeg's `-movflags +faststart`), and else once it is whole, up to 64 MB. A file that
 does not open or decode sets `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,

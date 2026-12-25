@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,9 +215,28 @@ func TestOneWay(t *testing.T) {
 	if _, err := d.Seek(0); !errors.Is(err, media.ErrNoSeek) {
 		t.Errorf("seek: %v", err)
 	}
+	// The media before the movie box is kept, if it is not much.
 	m.moovLast = true
-	if _, err := mp4.Open(probetest.OneWay(bytes.NewReader(m.bytes()))); !errors.Is(err, media.ErrNoSeek) {
-		t.Errorf("the movie box after the media: %v", err)
+	b := m.bytes()
+	if d, err = mp4.Open(probetest.OneWay(bytes.NewReader(b))); err != nil {
+		t.Fatal(err)
+	}
+	same(t, probetest.ReadAll(t, d), expect(v), expect(a))
+	if _, err := d.Seek(0); !errors.Is(err, media.ErrNoSeek) {
+		t.Errorf("seek in what was kept: %v", err)
+	}
+	if _, err := mp4.Open(probetest.OneWay(bytes.NewReader(b[:len(b)/2]))); !errors.Is(err, media.ErrFormat) {
+		t.Errorf("without the movie box: %v", err)
+	}
+	mdat := bytes.Index(b, []byte("mdat")) - 4
+	large := cat(b[:mdat], u32(64<<20+9), b[mdat+4:])
+	v.trex, a.trex, m.mvex = trex(v.id, 0, 0, 0), trex(a.id, 0, 0, 0), true
+	for name, b := range map[string][]byte{"64 MB": large, "fragments": m.bytes()} {
+		r := &probetest.Counter{R: bytes.NewReader(b)}
+		_, err := mp4.Open(probetest.OneWay(r))
+		if !errors.Is(err, media.ErrNoSeek) || !strings.Contains(err.Error(), "+faststart") {
+			t.Errorf("%s before the movie box: %v", name, err)
+		}
 	}
 }
 
