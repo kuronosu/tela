@@ -397,11 +397,11 @@ func (t *Tree) paintPhase(full bool) *gfx.DisplayList {
 		// starts or stops moving) places them all.
 		partial := t.beginPlace(&p, marked, full && !needPlace)
 		p.place(t.rootBox, nil)
-		switch {
-		case partial && !t.endPlace(&p):
-			p.place(t.rootBox, nil) // the sticky or floating boxes changed
-		case partial && checkLayout:
-			t.checkPlace(&p)
+		if partial {
+			t.endPlace(&p)
+			if checkLayout {
+				t.checkPlace(&p)
+			}
 		}
 	}
 	// The floating elements follow their anchors (floating.go), before

@@ -38,12 +38,13 @@ import (
 //     layer), its position or whether it contains positioned boxes.
 //
 // The sticky boxes and floating elements stay listed in tree order
-// (Tree.stickies, floatTree.boxes); a partial place that finds one that
+// (Tree.stickies, floatTree.boxes): when a partial place finds one that
 // starts or stops being one, or new children of a box with one below
-// (a sort may reorder them), places every box instead. So do the first
-// place, a new scale or viewport, and a frame that asks for it (needPlace,
-// a floating element mounting). TELA_CHECK_LAYOUT=1 compares every
-// partial place with a full one (checkPlace).
+// (a sort may reorder them), the lists are made again from the boxes that
+// have one below them (relist). The first place, a new scale or viewport,
+// and a frame that asks for it (needPlace) place every box.
+// TELA_CHECK_LAYOUT=1 compares every partial place with a full one
+// (checkPlace).
 
 // placeState is the state of the partial places of a Tree.
 type placeState struct {
@@ -54,8 +55,8 @@ type placeState struct {
 	all   bool
 	scale float32
 	view  gfx.Size
-	// relist: a partial place found a box that starts or stops being
-	// sticky or floating.
+	// relist: the partial place found a box that starts or stops being
+	// sticky or floating, or that some may have changed their order.
 	relist bool
 }
 
@@ -134,11 +135,15 @@ func (t *Tree) beginPlace(p *painter, marked []*Box, allow bool) bool {
 func (p *painter) listIn(bx *Box, flag uint8) {
 	t := p.t
 	if p.part {
-		if bx.listed != flag {
-			t.plc.relist = true
-		}
+		t.plc.relist = t.plc.relist || bx.listed != flag
+		bx.listed = flag
 		return
 	}
+	t.list(bx, flag)
+}
+
+// list lists box bx after those listed before it.
+func (t *Tree) list(bx *Box, flag uint8) {
 	bx.listed = flag
 	switch flag {
 	case listedSticky:
@@ -148,8 +153,32 @@ func (p *painter) listIn(bx *Box, flag uint8) {
 	}
 }
 
-// unlistAll empties the lists of sticky boxes and floating elements, for
-// a full place.
+// relist lists the sticky boxes and floating elements below box b, in tree
+// order.
+func (t *Tree) relist(b *Box) {
+	for i := 0; i < len(b.kids); i++ {
+		if r := b.runs; r != nil && i%aggChunk == 0 && !r.aggs[i/aggChunk].listed {
+			i += aggChunk - 1 // none in this run
+			continue
+		}
+		k := b.kids[i]
+		if k.ls.Display == layout.DisplayNone {
+			continue
+		}
+		switch {
+		case k.flt != nil:
+			t.list(k, listedFloat)
+		case isSticky(k):
+			t.list(k, listedSticky)
+		}
+		if k.hasListed {
+			t.relist(k)
+		}
+	}
+}
+
+// unlistAll empties the lists of sticky boxes and floating elements, to make
+// them again.
 func (t *Tree) unlistAll() {
 	for _, b := range t.stickies {
 		b.listed = 0
@@ -169,14 +198,15 @@ func (p *painter) placeKid(k *Box, all bool) bool {
 	return !p.part || all || k.placeDirty || k.dirtyBelow || k.placeDeep == p.t.plc.gen
 }
 
-// endPlace ends a partial place: the sticky boxes and floating elements
-// that left the tree leave their lists. It reports false when the lists
-// must be made again by a full place (a box started or stopped being
-// one).
-func (t *Tree) endPlace(p *painter) bool {
+// endPlace ends a partial place: the lists of the sticky boxes and floating
+// elements are made again if one started or stopped being one, and those
+// that left the tree leave them.
+func (t *Tree) endPlace(p *painter) {
 	p.part = false
 	if t.plc.relist {
-		return false
+		t.unlistAll()
+		t.relist(t.rootBox)
+		return
 	}
 	keep := func(list []*Box, sticky bool) []*Box {
 		out := list[:0]
@@ -192,7 +222,6 @@ func (t *Tree) endPlace(p *painter) bool {
 	}
 	t.stickies = keep(t.stickies, true)
 	t.flt.boxes = keep(t.flt.boxes, false)
-	return true
 }
 
 // Box.listed flags: the box is in Tree.stickies, in floatTree.boxes.
