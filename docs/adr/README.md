@@ -416,3 +416,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [419](419-smaller-programs.md) | 2026-12-25 | The index of the installed fonts is Tela's own, and `internal/core` imports neither `encoding/json` nor `log/slog`; SVG and `kit.Markdown` stay in every app that has them today | extends 35, 244 |
 | [420](420-a-token-in-page-forms.md) | 2026-12-25 | An anti-CSRF token in the forms of `web.SubmitTo`: a cookie and a masked field; pages with such a form are private to caches | amends 364 |
 | [422](422-codecs-of-a-web-build.md) | 2026-12-25 | Tela's video decoders are in a program for a browser only when the build asks: `tela build -web -codecs`, the tag `telacodecs` | amends 367 |
+| [423](423-orientation-of-photos-and-videos.md) | 2026-12-25 | Photos turned by their Exif orientation and videos by the matrix of their file, as in browsers; `internal/orient` | amends 98, 341, 374 |
