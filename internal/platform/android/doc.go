@@ -33,8 +33,13 @@
 // the Activity for the audio focus and the microphone (Sound.java) through
 // internal/androidsound.
 //
+// Of package desktop there are links and files that other apps open, the share
+// sheet, the screen that stays on, and whether there is a network
+// (desktop_android.go, Services.java). net's resolver asks the system for the
+// names of hosts, in every package of the app (dns_android.go).
+//
 // What is missing: sound in the background and the media session,
-// accessibility, services of package desktop, passwords that the system fills
-// in, handles and a menu for the selection, images in the
-// clipboard, and DNS.
+// accessibility, the other services of package desktop (file dialogs,
+// notifications, secrets, the location), passwords that the system fills in,
+// handles and a menu for the selection, and images in the clipboard.
 package android
