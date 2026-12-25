@@ -13,7 +13,6 @@ import (
 
 	"github.com/kuronosu/tela/internal/darwin"
 	"github.com/kuronosu/tela/internal/video/media"
-	"github.com/kuronosu/tela/internal/video/nal"
 	"github.com/kuronosu/tela/internal/video/planes"
 )
 
@@ -22,8 +21,7 @@ func init() { media.SetPlatform(platform{toolbox{}}) }
 
 // The functions, checked with the headers of the SDK of iOS 18.0: CoreFoundation
 // (CFString.h, CFNumber.h, CFDictionary.h), CoreMedia (CMFormatDescription.h,
-// CMBlockBuffer.h, CMSampleBuffer.h), CoreVideo (CVPixelBuffer.h, CVBuffer.h,
-// CVImageBuffer.h) and VideoToolbox (VTDecompressionSession.h, VTUtilities.h).
+// CMBlockBuffer.h, CMSampleBuffer.h), CoreVideo (CVPixelBuffer.h) and VideoToolbox (VTDecompressionSession.h, VTUtilities.h).
 // An int32 result is an OSStatus or a CVReturn, 0 for success. A Boolean is an
 // unsigned char, of which the rest of the register says nothing.
 //
@@ -49,8 +47,6 @@ var (
 	cvPixelBufferGetBaseAddressOfPlane func(buffer uintptr, plane int) unsafe.Pointer
 	cvPixelBufferGetBytesPerRowOfPlane func(buffer uintptr, plane int) int
 	cvPixelBufferGetHeightOfPlane      func(buffer uintptr, plane int) int
-	cvBufferGetAttachment              func(buffer, key uintptr, mode *uint32) uintptr
-	cvYCbCrMatrixCodePoint             func(matrix uintptr) int32
 
 	vtDecompressionSessionCreate              func(allocator, format, specification, attributes uintptr, callback *callbackRecord, out *uintptr) int32
 	vtDecompressionSessionDecodeFrame         func(session, sample uintptr, flags uint32, frame uintptr, info *uint32) int32
@@ -64,8 +60,8 @@ var (
 
 	// The addresses of CoreFoundation's callbacks of a dictionary, and the
 	// strings, CFStringRefs.
-	cfTypeKeys, cfTypeValues                    uintptr
-	extensionAtoms, pixelFormatType, matrixName uintptr
+	cfTypeKeys, cfTypeValues        uintptr
+	extensionAtoms, pixelFormatType uintptr
 
 	// outProc is the VTDecompressionOutputCallback of every session.
 	outProc uintptr
@@ -75,16 +71,15 @@ var (
 type callbackRecord struct{ proc, ref uintptr }
 
 const (
-	utf8            = 0x08000100 // kCFStringEncodingUTF8
-	numberInt32     = 3          // kCFNumberSInt32Type
-	memoryNow       = 1          // kCMBlockBufferAssureMemoryNowFlag
-	asynchronously  = 1          // kVTDecodeFrame_EnableAsynchronousDecompression
-	readOnly        = 1          // kCVPixelBufferLock_ReadOnly
-	videoRange8     = '4'<<24 | '2'<<16 | '0'<<8 | 'v'
-	fullRange8      = '4'<<24 | '2'<<16 | '0'<<8 | 'f'
-	videoRange10    = 'x'<<24 | '4'<<16 | '2'<<8 | '0'
-	fullRange10     = 'x'<<24 | 'f'<<16 | '2'<<8 | '0'
-	unspecifiedCode = 2 // of H.273
+	utf8           = 0x08000100 // kCFStringEncodingUTF8
+	numberInt32    = 3          // kCFNumberSInt32Type
+	memoryNow      = 1          // kCMBlockBufferAssureMemoryNowFlag
+	asynchronously = 1          // kVTDecodeFrame_EnableAsynchronousDecompression
+	readOnly       = 1          // kCVPixelBufferLock_ReadOnly
+	videoRange8    = '4'<<24 | '2'<<16 | '0'<<8 | 'v'
+	fullRange8     = '4'<<24 | '2'<<16 | '0'<<8 | 'f'
+	videoRange10   = 'x'<<24 | '4'<<16 | '2'<<8 | '0'
+	fullRange10    = 'x'<<24 | 'f'<<16 | '2'<<8 | '0'
 )
 
 var loaded struct {
@@ -137,8 +132,6 @@ func loadFrameworks() (err error) {
 		{cv, &cvPixelBufferGetBaseAddressOfPlane, "CVPixelBufferGetBaseAddressOfPlane"},
 		{cv, &cvPixelBufferGetBytesPerRowOfPlane, "CVPixelBufferGetBytesPerRowOfPlane"},
 		{cv, &cvPixelBufferGetHeightOfPlane, "CVPixelBufferGetHeightOfPlane"},
-		{cv, &cvBufferGetAttachment, "CVBufferGetAttachment"},
-		{cv, &cvYCbCrMatrixCodePoint, "CVYCbCrMatrixGetIntegerCodePointForString"},
 		{vt, &vtDecompressionSessionCreate, "VTDecompressionSessionCreate"},
 		{vt, &vtDecompressionSessionDecodeFrame, "VTDecompressionSessionDecodeFrame"},
 		{vt, &vtDecompressionSessionFinishDelayedFrames, "VTDecompressionSessionFinishDelayedFrames"},
@@ -166,7 +159,6 @@ func loadFrameworks() (err error) {
 	cfTypeKeys, cfTypeValues = symbol(cf, "kCFTypeDictionaryKeyCallBacks"), symbol(cf, "kCFTypeDictionaryValueCallBacks")
 	extensionAtoms = value(cm, "kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms")
 	pixelFormatType = value(cv, "kCVPixelBufferPixelFormatTypeKey")
-	matrixName = value(cv, "kCVImageBufferYCbCrMatrixKey")
 
 	// The callback has two more arguments, the time and the duration, which are
 	// CMTimes by value: 24 bytes, so that arm64 passes their addresses and
@@ -346,12 +338,9 @@ func (b pixelBuffer) copy(m *media.Frame, memory *planes.Pool) error {
 	default:
 		return fmt.Errorf("a picture whose pixels are %q", []byte{byte(kind >> 24), byte(kind >> 16), byte(kind >> 8), byte(kind)})
 	}
-	// The matrix of the picture, if it says one. The reference is the buffer's.
-	if name := cvBufferGetAttachment(ref, matrixName, nil); name != 0 {
-		if code := cvYCbCrMatrixCodePoint(name); code != unspecifiedCode {
-			m.Matrix = nal.MatrixOf(int(code))
-		}
-	}
+	// The matrix is what the stream says (config.matrix), and not the attachment
+	// kCVImageBufferYCbCrMatrixKey: an iPhone writes BT.601 there whatever the
+	// stream says, as the format description has no matrix.
 	m.Width, m.Height = min(m.Width, cvPixelBufferGetWidth(ref)), min(m.Height, cvPixelBufferGetHeight(ref))
 	if code := cvPixelBufferLockBaseAddress(ref, readOnly); code != 0 {
 		return &status{"CVPixelBufferLockBaseAddress", code}

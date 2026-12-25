@@ -136,9 +136,10 @@ func (p platform) newDecoder(t media.Track) (*decoder, error) {
 // for each holds a picture.
 const inFlight = 3
 
-// limit is how long the system may do nothing before it is taken for stuck. It
-// is a variable for the tests.
-var limit = 10 * time.Second
+// limit is how long the system may do nothing before it is taken for stuck, as an
+// iPhone was once: the player shows nothing new meanwhile. It is a variable for
+// the tests.
+var limit = 2 * time.Second
 
 // decoder is a media.Decoder over a session.
 //
