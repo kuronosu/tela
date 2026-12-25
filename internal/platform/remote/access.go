@@ -78,17 +78,11 @@ func (c *Child) setAccessibility(d *dec) error {
 // accessShift, which the host's mapping needs.
 func checkAccessIDs(u *platform.AccessUpdate) error {
 	const limit = platform.AccessID(1) << accessShift
-	bad := u.Root >= limit || u.Focus >= limit || u.Selection.Anchor.Node >= limit || u.Selection.Focus.Node >= limit
-	for i := range u.Nodes {
-		n := &u.Nodes[i]
-		bad = bad || n.ID >= limit || n.LiveRoot >= limit || n.Controls >= limit || n.ActiveDescendant >= limit || n.DescribedBy >= limit || n.ErrorMessage >= limit || n.Scroller >= limit
-		for _, l := range n.LabelledBy {
-			bad = bad || l >= limit
-		}
-		for _, ch := range n.Children {
-			bad = bad || ch >= limit
-		}
-	}
+	bad := false
+	mapAccess(u, func(id platform.AccessID) platform.AccessID {
+		bad = bad || id >= limit
+		return id
+	})
 	if bad {
 		return fmt.Errorf("remote: an accessibility node ID of 2^%d or more", accessShift)
 	}

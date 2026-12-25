@@ -56,11 +56,16 @@ const (
 	maxRowSpan = 65534
 )
 
-func accessIsTable(n *AccessNode) bool {
+// IsTable reports whether n is a table: a table, a grid or a treegrid.
+func (n *AccessNode) IsTable() bool {
 	return n.Kind == AccessElement && (n.Role == "table" || n.Role == "grid" || n.Role == "treegrid")
 }
 
-func accessIsCell(n *AccessNode) bool {
+// IsRow reports whether n is a row of a table.
+func (n *AccessNode) IsRow() bool { return n.Kind == AccessElement && n.Role == "row" }
+
+// IsCell reports whether n is a cell of a table, a header or not.
+func (n *AccessNode) IsCell() bool {
 	if n.Kind != AccessElement {
 		return false
 	}
@@ -71,26 +76,24 @@ func accessIsCell(n *AccessNode) bool {
 	return false
 }
 
-func accessIsRow(n *AccessNode) bool { return n.Kind == AccessElement && n.Role == "row" }
-
 // TableOf returns the table that a row or a cell of a row is in, 0 for any
 // other node.
 func (t *AccessTree) TableOf(id AccessID) AccessID {
 	n, ok := t.Node(id)
-	if !ok || !accessIsRow(n) && !accessIsCell(n) {
+	if !ok || !n.IsRow() && !n.IsCell() {
 		return 0
 	}
-	row := accessIsRow(n)
+	row := n.IsRow()
 	for id, _ = t.Parent(id); id != 0; id, _ = t.Parent(id) {
 		switch p, _ := t.Node(id); {
-		case accessIsTable(p):
+		case p.IsTable():
 			if row {
 				return id
 			}
 			return 0
-		case accessIsCell(p):
+		case p.IsCell():
 			return 0
-		case accessIsRow(p):
+		case p.IsRow():
 			if row {
 				return 0
 			}
@@ -103,19 +106,19 @@ func (t *AccessTree) TableOf(id AccessID) AccessID {
 // Table returns the cells of table id, nil when it is not a table.
 func (t *AccessTree) Table(id AccessID) *AccessTable {
 	n, ok := t.Node(id)
-	if !ok || !accessIsTable(n) {
+	if !ok || !n.IsTable() {
 		return nil
 	}
 	a := &AccessTable{byID: map[AccessID]int{}}
 	var rows []*AccessNode
-	t.within(id, accessIsRow, func(r *AccessNode) { rows = append(rows, r) })
+	t.within(id, (*AccessNode).IsRow, func(r *AccessNode) { rows = append(rows, r) })
 	a.at = make([][]int, len(rows))
 	next := 1               // the index of the next row that has none
 	maxRow, maxCol := 0, 0  // the highest indices
 	var cells []*AccessNode // of a row
 	for r, rn := range rows {
 		cells = cells[:0]
-		t.within(rn.ID, accessIsCell, func(c *AccessNode) { cells = append(cells, c) })
+		t.within(rn.ID, (*AccessNode).IsCell, func(c *AccessNode) { cells = append(cells, c) })
 		index := rn.RowIndex
 		if len(cells) > 0 && cells[0].RowIndex > 0 {
 			index = cells[0].RowIndex
@@ -175,7 +178,7 @@ func (t *AccessTree) within(id AccessID, is func(n *AccessNode) bool, fn func(n 
 		switch cn, _ := t.Node(c); {
 		case is(cn):
 			fn(cn)
-		case !accessIsTable(cn) && !accessIsCell(cn):
+		case !cn.IsTable() && !cn.IsCell():
 			t.within(c, is, fn)
 		}
 	}
@@ -218,6 +221,24 @@ func (a *AccessTable) AtIndex(row, col int) AccessID {
 	return 0
 }
 
+// AllHeaders returns the column headers, or the row headers, of the table.
+func (a *AccessTable) AllHeaders(column bool) []AccessID {
+	var out []AccessID
+	for i := range a.Cells {
+		if a.Cells[i].Role == headerRole(column) {
+			out = append(out, a.Cells[i].ID)
+		}
+	}
+	return out
+}
+
+func headerRole(column bool) string {
+	if column {
+		return "columnheader"
+	}
+	return "rowheader"
+}
+
 // Headers returns the headers of cell id, in order: the column headers of the
 // columns it covers, by their ColIndex (the first week of a calendar may lack
 // days before the cell), or the row headers of its rows.
@@ -226,14 +247,10 @@ func (a *AccessTable) Headers(id AccessID, column bool) []AccessID {
 	if !ok {
 		return nil
 	}
-	role := "rowheader"
-	if column {
-		role = "columnheader"
-	}
 	var out []AccessID
 	for i := range a.Cells {
 		c := &a.Cells[i]
-		if c.Role != role || c.ID == id {
+		if c.Role != headerRole(column) || c.ID == id {
 			continue
 		}
 		if column && c.ColIndex < at.ColIndex+at.ColSpan && at.ColIndex < c.ColIndex+c.ColSpan ||

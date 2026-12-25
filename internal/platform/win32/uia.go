@@ -658,7 +658,7 @@ func (s *uiaSnapshot) supports(n *platform.AccessNode, pattern int32) bool {
 	case uiaTextChildPatternID:
 		return s.textContainer(n.ID) != 0
 	case uiaGridPatternID, uiaTablePatternID:
-		return uiaIsGrid(n)
+		return n.IsTable()
 	case uiaGridItemPatternID, uiaTableItemPatternID:
 		return s.gridOf(n) != 0
 	}

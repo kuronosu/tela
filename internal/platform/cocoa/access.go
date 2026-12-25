@@ -23,8 +23,9 @@ import (
 // axTree is a window's accessibility tree as the bridge exposes it: the
 // platform tree and, computed per update, the structure AppKit sees. It
 // is immutable once built, like the AccessTree it wraps, but for asked, which
-// has a lock: any thread may ask. Successive trees share what did not change (a persistent map, ADR-277): updateAXTree
-// makes the next one from an update's changes.
+// has a lock: any thread may ask. Successive trees share what did not change (a
+// persistent map, ADR-277): updateAXTree makes the next one from an update's
+// changes.
 type axTree struct {
 	tree *platform.AccessTree
 	// ents holds the root's entry and one for each exposed node: its
@@ -630,7 +631,7 @@ func (v *axTree) selectedRows(id platform.AccessID) []platform.AccessID {
 }
 
 func (v *axTree) selectedCells(id platform.AccessID) []platform.AccessID {
-	return v.filter(v.selectedChildren(id), func(n *platform.AccessNode) bool { return cellRole(n.Role) })
+	return v.filter(v.selectedChildren(id), (*platform.AccessNode).IsCell)
 }
 
 // axSetSelected returns the action that a client asks for on item n when it
@@ -741,7 +742,7 @@ func (v *axTree) table(id platform.AccessID) *platform.AccessTable {
 
 // cell returns where cell n is in its table; ok is false for any other node.
 func (v *axTree) cell(n *platform.AccessNode) (t *platform.AccessTable, c platform.AccessCell, ok bool) {
-	if !cellRole(n.Role) {
+	if !n.IsCell() {
 		return nil, c, false
 	}
 	if t = v.table(v.tree.TableOf(n.ID)); t != nil {
@@ -761,15 +762,10 @@ func (v *axTree) headers(n *platform.AccessNode, column bool) []platform.AccessI
 	if t, c, ok := v.cell(n); ok && n.Role != role {
 		return v.stand(t.Headers(c.ID, column))
 	}
-	var out []platform.AccessID
 	if t := v.table(n.ID); t != nil {
-		for i := range t.Cells {
-			if t.Cells[i].Role == role {
-				out = append(out, t.Cells[i].ID)
-			}
-		}
+		return v.stand(t.AllHeaders(column))
 	}
-	return v.stand(out)
+	return nil
 }
 
 // --- roles ---
@@ -976,15 +972,6 @@ func tableLike(role string) bool {
 	return false
 }
 
-// cellRole reports whether role is a cell of a table.
-func cellRole(role string) bool {
-	switch role {
-	case "cell", "gridcell", "columnheader", "rowheader":
-		return true
-	}
-	return false
-}
-
 // selectContainer reports whether role holds selectable items
 // (AXSelectedChildren).
 func selectContainer(role string) bool {
@@ -1074,9 +1061,10 @@ func toggleNumber(t platform.AccessToggle) float64 {
 }
 
 // axValueOf returns the AXValue of n: a text's text, an option's name (as in
-// Chromium: both are AXStaticText), a text field's value (also when empty), a toggle's state (aria-checked, a toggle button's
-// aria-pressed, a tab's aria-selected), a heading's level, a range
-// widget's number, or another element's aria-valuetext.
+// Chromium: both are AXStaticText), a text field's value (also when empty), a
+// toggle's state (aria-checked, a toggle button's aria-pressed, a tab's
+// aria-selected), a heading's level, a range widget's number, or another
+// element's aria-valuetext.
 func axValueOf(n *platform.AccessNode) axValue {
 	switch {
 	case n.Kind == platform.AccessText:
@@ -2072,9 +2060,9 @@ func (cur *axTree) changedTables(old *axTree, u *platform.AccessUpdate, lost []p
 // which AppKit asked for and got empty), the row count changes of
 // tables, then for each changed node that is exposed in both its value,
 // title, text selection, the selection of its container, its expanded and
-// invalid states, aria-current and its sort direction, then the selection of the static text
-// (on the texts of its two ends) and the focus when they moved, and the
-// announcements.
+// invalid states, aria-current and its sort direction, then the selection of
+// the static text (on the texts of its two ends) and the focus when they moved,
+// and the announcements.
 func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 	var notes []axNote
 	announce := func() []axNote {
@@ -2138,7 +2126,7 @@ func axNotes(old, cur *axTree, u *platform.AccessUpdate) []axNote {
 				switch {
 				case n.Role == "row":
 					note.kind = noteSelectedRows
-				case cellRole(n.Role):
+				case n.IsCell():
 					note.kind = noteSelectedCells
 				}
 			}

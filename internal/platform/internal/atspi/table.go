@@ -3,6 +3,7 @@
 package atspi
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -72,11 +73,7 @@ func (v *view) table(id platform.AccessID) *tableInfo {
 func (v *view) asked() map[platform.AccessID]*tableInfo {
 	v.tables.mu.Lock()
 	defer v.tables.mu.Unlock()
-	out := make(map[platform.AccessID]*tableInfo, len(v.tables.m))
-	for id, t := range v.tables.m {
-		out[id] = t
-	}
-	return out
+	return maps.Clone(v.tables.m)
 }
 
 // samePlaces reports whether o and n say the same to Tree.Table.
@@ -85,15 +82,11 @@ func samePlaces(o, n *platform.AccessNode) bool {
 		o.ColCount == n.ColCount && o.ColIndex == n.ColIndex && o.RowSpan == n.RowSpan && o.ColSpan == n.ColSpan
 }
 
-func isTable(n *platform.AccessNode) bool {
-	return n.Kind == platform.AccessElement && (n.Role == "table" || n.Role == "grid" || n.Role == "treegrid")
-}
-
 func isHeader(role string) bool { return role == "columnheader" || role == "rowheader" }
 
 // tableOf returns the table that n is, or is a row or a cell of, 0 for none.
 func (v *view) tableOf(n *platform.AccessNode) platform.AccessID {
-	if isTable(n) {
+	if n.IsTable() {
 		return n.ID
 	}
 	return v.tree.TableOf(n.ID)
@@ -118,7 +111,7 @@ func (v *view) attributesIn(n *platform.AccessNode, t *tableInfo) map[string]str
 		set("colcount", n.ColCount, n.ColCount != 0)
 		set("rowindex", n.RowIndex, n.RowIndex > 0)
 		set("colindex", n.ColIndex, n.ColIndex > 0)
-	} else if isTable(n) {
+	} else if n.IsTable() {
 		set("rowcount", t.RowCount, n.RowCount != 0 || t.RowCount != len(t.Rows))
 		set("colcount", t.ColCount, n.ColCount != 0 || t.ColCount != t.Cols)
 	} else if i, ok := t.index[n.ID]; ok && n.Role == "row" {
@@ -139,11 +132,7 @@ func (c *call) tableInfo() *tableInfo { return c.s.view.table(c.s.view.tableOf(c
 
 // isCell reports whether the call's node is a cell of a table.
 func (c *call) isCell() bool {
-	switch c.v.n.Role {
-	case "cell", "gridcell", "columnheader", "rowheader":
-		return c.s.view.tree.TableOf(c.v.n.ID) != 0
-	}
-	return false
+	return c.v.n.IsCell() && c.s.view.tree.TableOf(c.v.n.ID) != 0
 }
 
 func (c *call) refs(ids []platform.AccessID) []ref {

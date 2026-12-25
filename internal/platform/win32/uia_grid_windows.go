@@ -76,7 +76,7 @@ func resolveGrid(this uintptr, pattern int32) (u *uiaNode, n *platform.AccessNod
 	if hr != sOK {
 		return nil, nil, 0, nil, hr
 	}
-	if id = n.ID; !uiaIsGrid(n) {
+	if id = n.ID; !n.IsTable() {
 		id = s.gridOf(n)
 	}
 	if c := u.b.grid.Load(); c != nil && c.tree == s.tree && c.id == id {

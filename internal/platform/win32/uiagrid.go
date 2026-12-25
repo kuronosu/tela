@@ -8,33 +8,10 @@ import "github.com/kuronosu/tela/internal/platform"
 // virtual table does not have in the tree keeps its number: RowIndex and
 // ColIndex less 1, as in Chromium.
 
-// uiaIsGrid reports whether n gets the Grid and Table patterns.
-func uiaIsGrid(n *platform.AccessNode) bool {
-	if n.Kind != platform.AccessElement {
-		return false
-	}
-	switch n.Role {
-	case "table", "grid", "treegrid":
-		return true
-	}
-	return false
-}
-
-func uiaIsCell(n *platform.AccessNode) bool {
-	if n.Kind != platform.AccessElement {
-		return false
-	}
-	switch n.Role {
-	case "cell", "gridcell", "columnheader", "rowheader":
-		return true
-	}
-	return false
-}
-
 // gridOf returns the table of cell n, 0 when n is not a cell in a row of
 // one.
 func (s *uiaSnapshot) gridOf(n *platform.AccessNode) platform.AccessID {
-	if !uiaIsCell(n) {
+	if !n.IsCell() {
 		return 0
 	}
 	return s.tree.TableOf(n.ID)
@@ -76,20 +53,4 @@ func uiaGridItem(t *platform.AccessTable, row, col int) (id platform.AccessID, o
 		return 0, false
 	}
 	return t.AtIndex(row+1, col+1), true
-}
-
-// uiaTableHeaders returns the column headers, or the row headers, of the
-// whole table.
-func uiaTableHeaders(t *platform.AccessTable, column bool) []platform.AccessID {
-	role := "rowheader"
-	if column {
-		role = "columnheader"
-	}
-	var out []platform.AccessID
-	for i := range t.Cells {
-		if t.Cells[i].Role == role {
-			out = append(out, t.Cells[i].ID)
-		}
-	}
-	return out
 }

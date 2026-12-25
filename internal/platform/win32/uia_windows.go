@@ -421,10 +421,10 @@ func uiaInitVtables() {
 			cb(uiaContainingGrid)}
 		uiaTableVtbl = [6]uintptr{qi, addRef, release,
 			cb(uiaGridList(uiaTablePatternID, func(t *platform.AccessTable, _ platform.AccessID) []platform.AccessID {
-				return uiaTableHeaders(t, false)
+				return t.AllHeaders(false)
 			})),
 			cb(uiaGridList(uiaTablePatternID, func(t *platform.AccessTable, _ platform.AccessID) []platform.AccessID {
-				return uiaTableHeaders(t, true)
+				return t.AllHeaders(true)
 			})),
 			cb(uiaGridGet(uiaTablePatternID, func(*platform.AccessTable, platform.AccessCell) int { return uiaRowOrColumnMajorRowMajor }))}
 		uiaTableItemVtbl = [5]uintptr{qi, addRef, release,

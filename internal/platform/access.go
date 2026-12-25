@@ -300,7 +300,7 @@ type AccessSelection struct {
 //     difference (By).
 //   - AT-SPI and NSAccessibility have no offset of a container: a scroll
 //     bar's value is Percent()/100, and AXVisibleChildren are the children
-//     whose bounds meet the container's.
+//     that show ([AccessTree.Place]).
 type AccessScroll struct {
 	X, Y               float32
 	ViewW, ViewH       float32
@@ -515,7 +515,8 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 	return n.ID == o.ID && n.Kind == o.Kind && n.Role == o.Role &&
 		n.Name == o.Name && n.Description == o.Description && n.Value == o.Value &&
 		n.Text == o.Text && n.URL == o.URL && n.Placeholder == o.Placeholder &&
-		n.KeyShortcuts == o.KeyShortcuts && n.AutomationID == o.AutomationID && n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
+		n.KeyShortcuts == o.KeyShortcuts && n.AutomationID == o.AutomationID &&
+		n.Language == o.Language && n.Range == o.Range && n.States == o.States &&
 		n.Checked == o.Checked && n.Pressed == o.Pressed && n.Selected == o.Selected &&
 		n.Expanded == o.Expanded && n.Actions == o.Actions && n.Level == o.Level &&
 		n.PosInSet == o.PosInSet && n.SetSize == o.SetSize &&
@@ -579,8 +580,8 @@ type Announcement struct {
 //     the other way around.
 //   - PosInSet, SetSize and Level: an item that comes or goes sends the
 //     others of its set, numbered again.
-//   - AutomationID, Sort, Current, KeyShortcuts, HasPopup, Orientation, AutoComplete,
-//     Placeholder, URL, Live and LiveRoot, Language.
+//   - AutomationID, Sort, Current, KeyShortcuts, HasPopup, Orientation,
+//     AutoComplete, Placeholder, URL, Live and LiveRoot, Language.
 //   - RowCount, RowIndex, ColCount, ColIndex, RowSpan and ColSpan.
 //   - Role, Name, Description, States, Checked, Pressed, Selected, Expanded and
 //     Actions; LabelledBy, DescribedBy, ErrorMessage, Controls and
@@ -634,9 +635,10 @@ func (u AccessUpdate) Clone() AccessUpdate {
 // CheckAccessUpdate panics with an actionable message if u is not a valid
 // update: Root or Focus 0, a node with ID 0 or listed twice, an unknown
 // kind or toggle, a kind and Role that do not go together, a child or label
-// ID of 0, a text selection with one end, a string that is not valid UTF-8, a node that is its own Scroller, or
-// bounds that are not finite or have a negative size. It checks u alone; whether its children are known
-// depends on the updates before it ([AccessTree.Apply] checks that).
+// ID of 0, a text selection with one end, a string that is not valid UTF-8, a
+// node that is its own Scroller, or bounds that are not finite or have a
+// negative size. It checks u alone; whether its children are known depends on
+// the updates before it ([AccessTree.Apply] checks that).
 // Every backend calls it at the top of SetAccessibility.
 func CheckAccessUpdate(u *AccessUpdate) {
 	if u.Root == 0 {
@@ -1107,23 +1109,29 @@ func (t *AccessTree) Language(id AccessID) string {
 	return ""
 }
 
-// frame returns where what is measured from the content of scroll container s
-// (0: the window) starts, and the part of the window where it shows, without
-// size when that is nothing. n limits the containers it goes through: a node
-// that moved without its Scroller could make a circle.
-func (t *AccessTree) frame(s AccessID, n int) (at Point, clip Rect) {
-	if s == 0 || n == 0 {
-		if root, ok := t.Node(t.Root()); ok {
-			clip = root.Bounds
-		}
-		return at, clip
-	}
+// accessFrame is what the nodes of a scroll container are measured from: where
+// its content starts, and the part of the window where it shows, without size
+// when that is nothing.
+type accessFrame struct {
+	at   Point
+	clip Rect
+}
+
+// frame returns the frame of scroll container s, 0 for that of the window.
+func (t *AccessTree) frame(s AccessID) accessFrame { return t.frameIn(s, t.Len()) }
+
+// frameIn is frame through n containers at most: a node that moved without its
+// Scroller could make a circle.
+func (t *AccessTree) frameIn(s AccessID, n int) accessFrame {
 	c, ok := t.Node(s)
-	if !ok {
-		return t.frame(0, 0)
+	if !ok || n == 0 {
+		if c, ok = t.Node(t.Root()); !ok {
+			return accessFrame{}
+		}
+		return accessFrame{clip: c.Bounds}
 	}
-	at, clip = t.frame(c.Scroller, n-1)
-	return at.add(c.Origin), Intersect(clip, c.Bounds.moved(at))
+	f := t.frameIn(c.Scroller, n-1)
+	return accessFrame{f.at.add(c.Origin), Intersect(f.clip, c.Bounds.moved(f.at))}
 }
 
 // Bounds returns the rectangle of node id in the window's logical pixels
@@ -1139,8 +1147,7 @@ func (t *AccessTree) Clip(id AccessID) Rect {
 	if !ok {
 		return Rect{}
 	}
-	_, clip := t.frame(n.Scroller, t.Len())
-	return clip
+	return t.frame(n.Scroller).clip
 }
 
 // AccessPlace is where a node is.
@@ -1158,12 +1165,12 @@ func (t *AccessTree) Place(id AccessID) AccessPlace {
 	if !ok {
 		return AccessPlace{}
 	}
-	return n.placed(t.frame(n.Scroller, t.Len()))
+	return n.placed(t.frame(n.Scroller))
 }
 
-// placed returns where n is, measured from at in the part clip of the window.
-func (n *AccessNode) placed(at Point, clip Rect) AccessPlace {
-	r := n.Bounds.moved(at)
+// placed returns where n is, given the frame of its Scroller.
+func (n *AccessNode) placed(f accessFrame) AccessPlace {
+	r, clip := n.Bounds.moved(f.at), f.clip
 	x, y := clip.X+clip.W, clip.Y+clip.H
 	if r.W == 0 || r.H == 0 {
 		return AccessPlace{r, r.X >= clip.X && r.Y >= clip.Y && r.X <= x && r.Y <= y}
@@ -1178,8 +1185,7 @@ func (t *AccessTree) Layout(id AccessID) *AccessTextLayout {
 	if !ok || n.Layout == nil {
 		return nil
 	}
-	at, _ := t.frame(n.Scroller, t.Len())
-	return n.Layout.Moved(at)
+	return n.Layout.Moved(t.frame(n.Scroller).at)
 }
 
 // Moved calls f, in tree order, for the nodes that an update moved in the
@@ -1194,24 +1200,19 @@ func (t *AccessTree) Moved(old *AccessTree, changed []AccessID, f func(n *Access
 			tops[id] = struct{}{}
 		}
 	}
-	type frame struct {
-		at   Point
-		clip Rect
-	}
-	var a, b frame // of the Scroller of the last one
-	scroller, have := AccessID(0), false
+	scroller := AccessID(0)
+	a, b := old.frame(0), t.frame(0) // of scroller, that of the last one
 	var walk func(id AccessID)
 	walk = func(id AccessID) {
 		n, _ := t.Node(id)
 		// Apply gives a new pointer to the nodes of the update.
 		if o, _ := old.Node(id); o == n {
-			if !have || n.Scroller != scroller {
-				scroller, have = n.Scroller, true
-				a.at, a.clip = old.frame(scroller, old.Len())
-				b.at, b.clip = t.frame(scroller, t.Len())
+			if n.Scroller != scroller {
+				scroller = n.Scroller
+				a, b = old.frame(scroller), t.frame(scroller)
 			}
 			if a != b {
-				if was, now := n.placed(a.at, a.clip), n.placed(b.at, b.clip); a.at != b.at || was.Shows != now.Shows {
+				if was, now := n.placed(a), n.placed(b); a.at != b.at || was.Shows != now.Shows {
 					f(n, was, now)
 				}
 			}

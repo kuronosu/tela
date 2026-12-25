@@ -47,9 +47,12 @@ var uiaPatternAvailable = [...]struct{ pattern, property int32 }{
 	{uiaTogglePatternID, 30041}, {uiaValuePatternID, 30043}, {uiaWindowPatternID, 30044}, {uiaTextPattern2ID, 30119},
 }
 
-// uiaDefault returns what a client reads for a property that a node does
-// not have.
-func uiaDefault(id int32) uiaVal {
+// uiaOrDefault returns v, or what a client reads for property id when a node
+// does not have it.
+func uiaOrDefault(v uiaVal, id int32) uiaVal {
+	if v.kind != uiaEmpty {
+		return v
+	}
 	switch id {
 	case uiaPositionInSetPropertyID, uiaSizeOfSetPropertyID, uiaLevelPropertyID, uiaOrientationPropertyID, uiaLandmarkTypePropertyID, uiaCulturePropertyID:
 		return uiaI(0)
@@ -110,16 +113,9 @@ func (d *uiaDiff) node(o, n *platform.AccessNode) {
 	}
 	for _, p := range uiaElementProperties {
 		ov, nv := uiaProperty(d.old, o, p), uiaProperty(d.cur, n, p)
-		if ov == nv {
-			continue
+		if ov != nv {
+			d.prop(id, p, uiaOrDefault(ov, p), uiaOrDefault(nv, p))
 		}
-		if ov.kind == uiaEmpty {
-			ov = uiaDefault(p)
-		}
-		if nv.kind == uiaEmpty {
-			nv = uiaDefault(p)
-		}
-		d.prop(id, p, ov, nv)
 	}
 	for _, p := range uiaPatternAvailable {
 		d.prop(id, p.property, uiaB(d.old.supports(o, p.pattern)), uiaB(d.cur.supports(n, p.pattern)))
@@ -177,13 +173,13 @@ func (d *uiaDiff) around(id platform.AccessID) {
 		d.language(n, uiaCulture(d.old.tree.Language(id)), uiaCulture(d.cur.tree.Language(id)))
 	}
 	switch {
-	case uiaIsGrid(n) && uiaIsGrid(o):
+	case n.IsTable() && o.IsTable():
 		if o.RowCount != n.RowCount || o.ColCount != n.ColCount {
 			t := d.table(id)
 			d.prop(id, uiaGridRowCountPropertyID, uiaI(int32(uiaRowCount(t[0]))), uiaI(int32(uiaRowCount(t[1]))))
 			d.prop(id, uiaGridColumnCountPropertyID, uiaI(int32(uiaColCount(t[0]))), uiaI(int32(uiaColCount(t[1]))))
 		}
-	case uiaIsCell(n):
+	case n.IsCell():
 		if o.RowIndex != n.RowIndex || o.ColIndex != n.ColIndex || o.RowSpan != n.RowSpan || o.ColSpan != n.ColSpan {
 			d.cells(d.cur.gridOf(n))
 		}
@@ -198,12 +194,7 @@ func (d *uiaDiff) language(n *platform.AccessNode, old, cur uiaVal) {
 	if old == cur {
 		return
 	}
-	if old.kind == uiaEmpty {
-		old = uiaDefault(uiaCulturePropertyID)
-	}
-	if cur.kind == uiaEmpty {
-		cur = uiaDefault(uiaCulturePropertyID)
-	}
+	old, cur = uiaOrDefault(old, uiaCulturePropertyID), uiaOrDefault(cur, uiaCulturePropertyID)
 	var walk func(n *platform.AccessNode)
 	walk = func(n *platform.AccessNode) {
 		if d.old.exposed(n.ID) && d.cur.exposed(n.ID) && d.known(n.ID) {

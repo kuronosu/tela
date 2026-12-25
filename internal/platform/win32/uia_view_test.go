@@ -509,10 +509,10 @@ func TestUIAGrid(t *testing.T) {
 			t.Errorf("item(%d, %d) = %d, %v", c.row, c.col, got, ok)
 		}
 	}
-	if got := uiaTableHeaders(g, true); !slices.Equal(got, []platform.AccessID{10, 11}) {
+	if got := g.AllHeaders(true); !slices.Equal(got, []platform.AccessID{10, 11}) {
 		t.Errorf("column headers %v", got)
 	}
-	if got := uiaTableHeaders(g, false); !slices.Equal(got, []platform.AccessID{12, 14}) {
+	if got := g.AllHeaders(false); !slices.Equal(got, []platform.AccessID{12, 14}) {
 		t.Errorf("row headers %v", got)
 	}
 	for id, want := range map[platform.AccessID]platform.AccessID{13: 2, 22: 20, 40: 0, 5: 0} {

@@ -287,7 +287,7 @@ func (c *call) interfaces() []string {
 	if selectionContainer(n) {
 		out = append(out, ifaceSelection)
 	}
-	if isTable(n) {
+	if n.IsTable() {
 		out = append(out, ifaceTable)
 	}
 	if c.isCell() {

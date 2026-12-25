@@ -334,8 +334,8 @@ func nodeStates(w *snapshot, v *vnode) stateSet {
 }
 
 // nodeAttributes returns the object attributes of n but its place in a table
-// (view.attributes): what Chromium and Firefox report for the same ARIA data, which Orca
-// reads (xml-roles for landmarks, the container-live family for live
+// (view.attributes): what Chromium and Firefox report for the same ARIA data,
+// which Orca reads (xml-roles for landmarks, the container-live family for live
 // regions, level, posinset and setsize for items).
 func nodeAttributes(t *platform.AccessTree, n *platform.AccessNode) map[string]string {
 	a := map[string]string{"toolkit": "Tela"}

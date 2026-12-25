@@ -40,10 +40,11 @@ func (v *view) attributesChanged(old *view, ch viewChanges) []platform.AccessID 
 		}
 		check(id)
 		if o.n.Live != x.n.Live || (o.n.States^x.n.States)&(platform.AccessAtomic|platform.AccessBusy) != 0 {
-			v.eachBelow(x, func(y *vnode) {
+			v.walk(x, true, func(y *vnode) bool {
 				if y.n.LiveRoot == id {
 					check(y.n.ID)
 				}
+				return true
 			})
 		}
 	}
@@ -75,7 +76,7 @@ func (v *view) attributesChanged(old *view, ch viewChanges) []platform.AccessID 
 			moved(o, t)
 		}
 		for _, id := range ch.touched { // the new tables, with rows of before
-			if x := v.get(id); x != nil && isTable(x.n) && (old.get(id) == nil || !isTable(old.get(id).n)) {
+			if x := v.get(id); x != nil && x.n.IsTable() && (old.get(id) == nil || !old.get(id).n.IsTable()) {
 				moved(v.table(id), nil)
 			}
 		}
@@ -86,14 +87,4 @@ func (v *view) attributesChanged(old *view, ch viewChanges) []platform.AccessID 
 		}
 	}
 	return out
-}
-
-// eachBelow calls f with the exposed nodes below x, in order.
-func (v *view) eachBelow(x *vnode, f func(*vnode)) {
-	for _, id := range x.children {
-		if c := v.get(id); c != nil {
-			f(c)
-			v.eachBelow(c, f)
-		}
-	}
 }

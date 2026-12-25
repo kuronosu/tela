@@ -196,7 +196,6 @@ func (a *accessHost) match(u *platform.AccessUpdate) {
 		a.real[n.ID], a.child[o.ID] = o.ID, n.ID
 		todo = append(todo, pair{o, n})
 	}
-	free := func(o, n *platform.AccessNode) bool { return a.child[o.ID] == 0 && a.real[n.ID] == 0 }
 	children := func() {
 		for len(todo) > 0 {
 			p := todo[len(todo)-1]
@@ -259,7 +258,7 @@ func (a *accessHost) match(u *platform.AccessUpdate) {
 	for i := range u.Nodes { // in the order of the tree, so that containers go first
 		n := &u.Nodes[i]
 		s := accessSig{n.Kind, n.Role, accessLabel(n), ""}
-		if o, ok := olds[s]; ok && !o.many && moved[s].n == n && !moved[s].many && free(o.n, n) {
+		if o, ok := olds[s]; ok && !o.many && moved[s].n == n && !moved[s].many && a.child[o.n.ID] == 0 && a.real[n.ID] == 0 {
 			same(o.n, n)
 			children()
 		}
