@@ -94,39 +94,6 @@ func TestBundled(t *testing.T) {
 	}
 }
 
-func TestNotificationNames(t *testing.T) {
-	const prefix = "dev.telaui.42.1700000000."
-	ident := noteIdentifier(prefix, 7)
-	if id, ok := noteID(prefix, ident); !ok || id != 7 {
-		t.Errorf("noteID(%q) = %d, %v; want 7", ident, id, ok)
-	}
-	for _, other := range []string{"dev.telaui.41.1700000000.7", prefix + "0", prefix + "x", prefix, "com.example.7"} {
-		if id, ok := noteID(prefix, other); ok {
-			t.Errorf("noteID(%q) = %d, want not ours", other, id)
-		}
-	}
-
-	const def, dismiss = "com.apple.UNNotificationDefaultActionIdentifier", "com.apple.UNNotificationDismissActionIdentifier"
-	if e := noteEvent(3, def, def, dismiss); e != (platform.NotificationEvent{ID: 3, Kind: platform.NotificationActivated}) {
-		t.Errorf("default action = %+v", e)
-	}
-	if e := noteEvent(3, dismiss, def, dismiss); e != (platform.NotificationEvent{ID: 3, Kind: platform.NotificationClosed}) {
-		t.Errorf("dismiss action = %+v", e)
-	}
-	if e := noteEvent(3, "reply", def, dismiss); e != (platform.NotificationEvent{ID: 3, Kind: platform.NotificationActionInvoked, Action: "reply"}) {
-		t.Errorf("an app action = %+v", e)
-	}
-
-	a := []platform.NotificationAction{{ID: "open", Label: "Open"}, {ID: "later", Label: "Later"}}
-	b := []platform.NotificationAction{{ID: "open", Label: "Open"}, {ID: "later", Label: "Not now"}}
-	if noteCategory(nil) == noteCategory(a) || noteCategory(a) == noteCategory(b) {
-		t.Errorf("categories %q, %q, %q: want one per list of actions", noteCategory(nil), noteCategory(a), noteCategory(b))
-	}
-	if noteCategory(a) != noteCategory(append([]platform.NotificationAction(nil), a...)) {
-		t.Errorf("the same actions got two categories")
-	}
-}
-
 func TestTraySizes(t *testing.T) {
 	for _, c := range []struct{ thickness, want float64 }{{22, 18}, {24, 20}, {37, 33}, {0, 18}, {-1, 18}, {12, 16}} {
 		if got := trayIconPoints(c.thickness); got != c.want {

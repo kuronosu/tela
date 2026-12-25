@@ -35,15 +35,6 @@ const (
 	UNNotificationCategoryOptionCustomDismissAction = 1 << 0
 )
 
-// The action identifiers of a UNNotificationResponse that are not the
-// app's: the user clicked the notification itself, or dismissed it. Set by
-// LoadUserNotifications (the framework's NSString constants, or strings of
-// their documented values).
-var (
-	UNNotificationDefaultActionIdentifier string
-	UNNotificationDismissActionIdentifier string
-)
-
 var (
 	unOnce sync.Once
 	unOK   bool
@@ -54,16 +45,7 @@ var (
 // the main thread, after Load.
 func LoadUserNotifications() bool {
 	unOnce.Do(func() {
-		UNNotificationDefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
-		UNNotificationDismissActionIdentifier = "com.apple.UNNotificationDismissActionIdentifier"
-		err := loadOptional(frameworkUN, func(lib uintptr) {
-			if v := ID(symbolValue(lib, "UNNotificationDefaultActionIdentifier")); v != 0 {
-				UNNotificationDefaultActionIdentifier = GoString(v)
-			}
-			if v := ID(symbolValue(lib, "UNNotificationDismissActionIdentifier")); v != 0 {
-				UNNotificationDismissActionIdentifier = GoString(v)
-			}
-		})
+		err := loadOptional(frameworkUN, func(uintptr) {})
 		unOK = err == nil && objc.GetClass("UNUserNotificationCenter") != 0
 	})
 	return unOK

@@ -4,7 +4,6 @@ package cocoa
 
 import (
 	"fmt"
-	"image/png"
 	"os"
 	"sync"
 	"time"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/kuronosu/tela/internal/darwin"
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/internal/notes"
 )
 
 // Notifications are UNUserNotificationCenter requests (ADR-224), which
@@ -38,7 +38,7 @@ import (
 //     shown as the notification's thumbnail. The app's icon is the
 //     notification's own.
 //   - Actions are UNNotificationActions of a category, one category per
-//     distinct list of actions (services.go names them). Every category has
+//     distinct list of actions (package notes names them). Every category has
 //     the custom dismiss option, so a dismissal is reported.
 //   - The center's delegate (TelaNotificationDelegate) reports a response:
 //     the default action is NotificationActivated, the dismiss action
@@ -178,7 +178,7 @@ func (d desktop) CloseNotification(id platform.NotificationID) error {
 	delete(s.live, id) // a waiting request is dropped when authorization answers
 	pool := darwin.PoolPush()
 	defer darwin.PoolPop(pool)
-	ids := darwin.NSArray(darwin.AutoString(noteIdentifier(s.prefix, id)))
+	ids := darwin.NSArray(darwin.AutoString(notes.Identifier(s.prefix, id)))
 	darwin.Send(s.center, nsel.removePending, ids)
 	darwin.Send(s.center, nsel.removeDelivered, ids)
 	return nil
@@ -313,7 +313,7 @@ func (b *Backend) noteRequest(id platform.NotificationID, n platform.Notificatio
 	darwin.Send(content, nsel.setCategoryIdentifier, darwin.AutoString(b.noteCategory(n.Actions)))
 	icon := ""
 	if len(n.Icon) > 0 {
-		if path, err := writeNoteIcon(n); err == nil {
+		if path, err := notes.WriteIcon(n); err == nil {
 			out := new(darwin.ID) // the NSError out-parameter, on the heap
 			att := darwin.SendClass(darwin.GetClass("UNNotificationAttachment"), nsel.attachment,
 				darwin.AutoString("icon"), darwin.FileURL(path, false), darwin.ID(0), unsafe.Pointer(out))
@@ -326,35 +326,15 @@ func (b *Backend) noteRequest(id platform.NotificationID, n platform.Notificatio
 		}
 	}
 	req := darwin.SendClass(darwin.GetClass("UNNotificationRequest"), nsel.requestWithIdentifier,
-		darwin.AutoString(noteIdentifier(s.prefix, id)), content, darwin.ID(0))
+		darwin.AutoString(notes.Identifier(s.prefix, id)), content, darwin.ID(0))
 	return darwin.Retain(req), icon
-}
-
-// writeNoteIcon writes the notification's icon, at the size that fits
-// 256 pixels, to a temporary PNG file.
-func writeNoteIcon(n platform.Notification) (string, error) {
-	img := platform.IconNRGBA(platform.PickIcon(n.Icon, 256))
-	f, err := os.CreateTemp("", "tela-notification-*.png")
-	if err != nil {
-		return "", err
-	}
-	if err := png.Encode(f, img); err != nil {
-		f.Close()
-		os.Remove(f.Name())
-		return "", err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(f.Name())
-		return "", err
-	}
-	return f.Name(), nil
 }
 
 // noteCategory returns the category identifier of a notification with
 // actions, registering the category with the center the first time.
 func (b *Backend) noteCategory(actions []platform.NotificationAction) string {
 	s := &b.desk.notes
-	id := noteCategory(actions)
+	id := notes.Category(actions)
 	if _, ok := s.categories[id]; ok {
 		return id
 	}
@@ -409,12 +389,12 @@ func noteResponse(self darwin.ID, _ darwin.SEL, _, response, completion darwin.I
 	}
 	b.onMain(func() {
 		s := &b.desk.notes
-		id, ok := noteID(s.prefix, ident)
+		id, ok := notes.ID(s.prefix, ident)
 		if !ok || !s.live[id] {
 			return
 		}
 		delete(s.live, id)
-		b.appEvent(noteEvent(id, action, darwin.UNNotificationDefaultActionIdentifier, darwin.UNNotificationDismissActionIdentifier))
+		b.appEvent(notes.Event(id, action))
 	})
 }
 

@@ -9,6 +9,7 @@ import (
 	"syscall/js"
 
 	"github.com/kuronosu/tela/internal/platform"
+	"github.com/kuronosu/tela/internal/platform/internal/userfiles"
 )
 
 // The files of the user's: the dialogs, drops and pastes give the app paths
@@ -82,7 +83,7 @@ func mountAll(files js.Value) []string {
 		list[i] = files.Index(i)
 		names[i] = fileName(list[i])
 	}
-	names = distinct(names)
+	names = userfiles.Distinct(names)
 	i := -1
 	dir := mount(list, func(js.Value) string { i++; return names[i] })
 	for i := range paths {
@@ -146,7 +147,7 @@ func (d *desktop) SaveFile(opts platform.FileDialogOptions, done func(string, er
 	if !fs.Truthy() {
 		return platform.ErrUnsupported
 	}
-	name := saveName(opts)
+	name := userfiles.SaveName(opts)
 	answer := func(to any) {
 		path := fs.Call("save", to).String()
 		d.b.loop.Post(func() { done(path, nil) })
@@ -161,7 +162,7 @@ func (d *desktop) SaveFile(opts platform.FileDialogOptions, done func(string, er
 	}
 	types := global.Get("Array").New()
 	for _, f := range opts.Filters {
-		if exts := extensions(f.Patterns); exts != nil {
+		if exts := userfiles.Extensions(f.Patterns); exts != nil {
 			list := global.Get("Array").New()
 			for _, e := range exts {
 				list.Call("push", e)
