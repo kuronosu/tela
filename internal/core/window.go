@@ -224,7 +224,7 @@ type winView struct {
 	// editing (touchsel.go).
 	edit    platform.EditMenu
 	editing bool
-	chose   bool
+	chose   time.Duration // when a command of it was chosen
 
 	// The pipeline (host.go).
 	fb       *image.RGBA

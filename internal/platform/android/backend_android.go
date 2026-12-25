@@ -32,6 +32,7 @@ type Backend struct {
 	// the last press.
 	back     int
 	backUsed bool
+	pressed  platform.PointerEvent // the last press of a finger
 
 	// The surface of the Activity, which may come before the window.
 	shown   bool
@@ -267,7 +268,10 @@ func (b *Backend) touch(a platform.PointerAction, id int32, x, y float32, at tim
 		e.Button = platform.ButtonPrimary
 	}
 	b.loop.QueuePointer(w, e)
-	if a == platform.PointerUp {
+	const slop = 18 // of a tap: a scroll leaves the keyboard as it is
+	if a == platform.PointerDown {
+		b.pressed = e
+	} else if d := b.pressed; a == platform.PointerUp && d.ID == e.ID && max(d.Pos.X-e.Pos.X, e.Pos.X-d.Pos.X, d.Pos.Y-e.Pos.Y, e.Pos.Y-d.Pos.Y) <= slop {
 		// A tap on a field that has the focus already brings back a keyboard
 		// the user put away.
 		b.loop.Post(func() {

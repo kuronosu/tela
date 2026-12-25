@@ -35,6 +35,7 @@ const (
 	flagAwake                  // take whether the screen stays on
 	flagRequest                // take the requests: a link, a sheet to share
 	flagNetwork                // tell whether there is a network, from now on
+	flagMenu                   // take the edit menu
 )
 
 // hostState is what the Activity and the backend share. An Activity can come
@@ -55,6 +56,7 @@ type hostState struct {
 	clip   []uint16   // the text for the clipboard
 	awake  bool       // the screen stays on
 	wants  [][]uint16 // the requests (request in desktop.go)
+	menu   [5]int32   // the edit menu: its platform.EditItems, 0 for none, and its area in pixels
 	bars   [2]int32   // ARGB, what is under the bars at the top and at the bottom; 0 before the first frame
 
 	surface surfaceState
@@ -164,6 +166,24 @@ func Java_dev_telaui_Shim_barColor(env, class unsafe.Pointer, bottom int32) int3
 	host.mu.Lock()
 	defer host.mu.Unlock()
 	return host.bars[bottom&1]
+}
+
+// Java_dev_telaui_Shim_menu is a number of the edit menu: the commands, then
+// the left, the top, the right and the bottom of what it is for.
+//
+//export Java_dev_telaui_Shim_menu
+func Java_dev_telaui_Shim_menu(env, class unsafe.Pointer, what int32) int32 {
+	host.mu.Lock()
+	defer host.mu.Unlock()
+	return host.menu[min(max(what, 0), 4)]
+}
+
+// Java_dev_telaui_Shim_menuChosen has a platform.EditItems, or 0 when the menu
+// went away by itself.
+//
+//export Java_dev_telaui_Shim_menuChosen
+func Java_dev_telaui_Shim_menuChosen(env, class unsafe.Pointer, item int32) {
+	host.post(func(b *Backend) { b.menuChosen(platform.EditItems(item)) })
 }
 
 // Java_dev_telaui_Shim_insets has what the system's bars and the cutout

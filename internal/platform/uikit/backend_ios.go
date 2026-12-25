@@ -63,6 +63,8 @@ type Backend struct {
 	held   keyboard.Held
 	repeat repeating
 
+	menu editMenu // editmenu_ios.go
+
 	touches map[objc.ID]platform.PointerID
 	lastID  platform.PointerID
 
@@ -225,6 +227,7 @@ func (b *Backend) pump() {
 		b.signal()
 	}
 	b.syncText()
+	b.syncMenu()
 }
 
 // pace asks for the display's next frame.

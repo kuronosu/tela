@@ -268,6 +268,9 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
         if ((f & Shim.BARS) != 0) {
             bars(getResources().getConfiguration());
         }
+        if ((f & Shim.MENU) != 0) {
+            view.menu.update();
+        }
         if ((f & Shim.LEAVE) != 0) {
             moveTaskToBack(true);
         }
@@ -302,6 +305,7 @@ public final class TelaActivity extends Activity implements Choreographer.FrameC
 
     static final class AppView extends SurfaceView implements SurfaceHolder.Callback {
         final TextField field = new TextField(this);
+        final EditMenu menu = new EditMenu(this);
         private int accent; // of a key that puts it on the next one
 
         AppView(Context c) {

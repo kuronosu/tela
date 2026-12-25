@@ -77,6 +77,9 @@ const (
 	// touchBelt is how near the edge of a scroll container a finger scrolls
 	// it, and touchSpeed the pixels a second for each one into the belt.
 	touchBelt, touchSpeed = 40, 15
+	// menuCloses is how long the system takes to close its menu after a
+	// command of it.
+	menuCloses = 500 * time.Millisecond
 	// touchWordSlack is how far from a word a long press still selects it.
 	touchWordSlack = 12
 	// handleSlop is how far a finger moves on a handle before it drags it.
@@ -859,7 +862,9 @@ func (t *Tree) touchStep() float32 {
 	return float32(min(max(d, 0), 50*time.Millisecond).Seconds())
 }
 
-func times(p gfx.Point, k float32) gfx.Point { return gfx.Point{X: float32(p.X * k), Y: float32(p.Y * k)} }
+func times(p gfx.Point, k float32) gfx.Point {
+	return gfx.Point{X: float32(p.X * k), Y: float32(p.Y * k)}
+}
 
 // ---------------------------------------------------------------------
 // The menu of the system.
@@ -909,7 +914,7 @@ func (h *Host) EditMenuChosen(w platform.Window, item platform.EditItems, text s
 	if v == nil || h.cut(v, false, h.backend.Now()) || v.tree.pickSwallows() {
 		return
 	}
-	v.chose = true
+	v.chose = h.backend.Now()
 	v.tree.touchDo(item, text, true)
 	h.syncTextInput(v)
 	h.armTimer()
@@ -926,9 +931,9 @@ func (h *Host) EditMenuClosed(w platform.Window) {
 	v.editing = false
 	t := v.tree
 	s := &t.touch
-	if v.chose {
-		v.chose = false // Select All shows it again
-	} else if s.menu {
+	// It closes for a command too, before or after it runs: Select All shows
+	// it again.
+	if s.menu && (v.chose == 0 || h.backend.Now()-v.chose > menuCloses) {
 		s.menu, s.closed = false, h.backend.Now()
 	}
 	s.caretUntil = t.scr.now + caretHandleTime

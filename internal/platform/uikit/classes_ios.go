@@ -103,7 +103,8 @@ func registerClasses() error {
 	touch := func(name string, a platform.PointerAction) def {
 		return def{Cmd: sel(name), Fn: func(_ objc.ID, _ objc.SEL, touches, _ objc.ID) { app.touch(a, touches) }}
 	}
-	register("TelaView", "UIView", []string{"UITextInput"}, nil, append(textMethods(),
+	var view objc.Class
+	view = register("TelaView", "UIView", []string{"UITextInput"}, nil, append(append(textMethods(), menuMethods(func() objc.Class { return view })...),
 		touch("touchesBegan:withEvent:", platform.PointerDown),
 		touch("touchesMoved:withEvent:", platform.PointerMove),
 		touch("touchesEnded:withEvent:", platform.PointerUp),
