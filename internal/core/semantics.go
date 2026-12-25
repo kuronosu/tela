@@ -537,6 +537,8 @@ func (t *Tree) semAriaFields(el *Element, n *semantics.Node) {
 	}
 	if a != nil {
 		n.RowCount, n.RowIndex = int(a.rowCount), int(a.rowIndex)
+		n.ColCount, n.ColIndex = int(a.colCount), int(a.colIndex)
+		n.RowSpan, n.ColSpan = int(a.rowSpan), int(a.colSpan)
 	}
 }
 

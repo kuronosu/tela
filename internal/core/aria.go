@@ -37,6 +37,10 @@ type ariaProps struct {
 	level       int32
 	rowCount    int32 // AriaRowCount; 0 unset
 	rowIndex    int32 // AriaRowIndex; 0 unset
+	colCount    int32 // AriaColCount, AriaColIndex, AriaColSpan and AriaRowSpan; 0 unset
+	colIndex    int32
+	colSpan     int32
+	rowSpan     int32
 	rng         semantics.Range
 	nowFn       func() float64 // AriaValueNowFn (aria_live.go); rng.HasNow is false then
 	valueText   string
@@ -173,6 +177,37 @@ func AriaRowCount(n int) Prop {
 func AriaRowIndex(i int) Prop {
 	c := int32(max(min(i, math.MaxInt32), 0))
 	return ariaProp("AriaRowIndex", func(a *ariaProps) { a.rowIndex = c })
+}
+
+// AriaColCount and AriaColIndex are AriaRowCount and AriaRowIndex of the
+// columns: the total of a table that has only some of them in the tree
+// (aria-colcount), and the column of a cell, counting from 1
+// (aria-colindex), for a cell that is not in the one after the cell before
+// it. AriaColSpan and AriaRowSpan set how many columns and rows a cell covers
+// (aria-colspan, aria-rowspan), which its classes (col-span-2) do not say.
+// Values below 1 are ignored, but for a count of -1. For packages aria and
+// kit; they are not exposed by tela or h.
+func AriaColCount(n int) Prop {
+	c := int32(max(min(n, math.MaxInt32), -1))
+	return ariaProp("AriaColCount", func(a *ariaProps) { a.colCount = c })
+}
+
+// AriaColIndex: see AriaColCount.
+func AriaColIndex(i int) Prop {
+	c := int32(max(min(i, math.MaxInt32), 0))
+	return ariaProp("AriaColIndex", func(a *ariaProps) { a.colIndex = c })
+}
+
+// AriaColSpan: see AriaColCount.
+func AriaColSpan(n int) Prop {
+	c := int32(max(min(n, math.MaxInt32), 0))
+	return ariaProp("AriaColSpan", func(a *ariaProps) { a.colSpan = c })
+}
+
+// AriaRowSpan: see AriaColCount.
+func AriaRowSpan(n int) Prop {
+	c := int32(max(min(n, math.MaxInt32), 0))
+	return ariaProp("AriaRowSpan", func(a *ariaProps) { a.rowSpan = c })
 }
 
 // AriaValueNow sets the current value of a range widget (aria-valuenow).

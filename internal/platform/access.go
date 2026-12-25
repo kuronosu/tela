@@ -394,8 +394,13 @@ type AccessNode struct {
 	// the set's size (-1: unknown); 0 outside a set.
 	PosInSet, SetSize int
 	// RowCount is aria-rowcount of a table or grid (-1: unknown) and
-	// RowIndex aria-rowindex of a row (from 1).
-	RowCount, RowIndex int
+	// RowIndex aria-rowindex of a row, or of a cell (from 1). ColCount and
+	// ColIndex are the same of the columns, and RowSpan and ColSpan how many
+	// rows and columns a cell covers (contract v24, ADR-387). They are what
+	// the app said, 0 when it said nothing: [AccessTree.Table] has where
+	// each cell is.
+	RowCount, RowIndex                   int
+	ColCount, ColIndex, RowSpan, ColSpan int
 	// Sort is aria-sort of a header ("ascending", "descending", "other")
 	// and Current aria-current ("page", "step", "location", "date",
 	// "time", "true").
@@ -494,6 +499,7 @@ func (n *AccessNode) Equal(o *AccessNode) bool {
 		n.Expanded == o.Expanded && n.Actions == o.Actions && n.Level == o.Level &&
 		n.PosInSet == o.PosInSet && n.SetSize == o.SetSize &&
 		n.RowCount == o.RowCount && n.RowIndex == o.RowIndex &&
+		n.ColCount == o.ColCount && n.ColIndex == o.ColIndex && n.RowSpan == o.RowSpan && n.ColSpan == o.ColSpan &&
 		n.Sort == o.Sort && n.Current == o.Current && n.HasPopup == o.HasPopup &&
 		n.Orientation == o.Orientation && n.AutoComplete == o.AutoComplete &&
 		n.Live == o.Live && n.LiveRoot == o.LiveRoot &&
@@ -537,7 +543,8 @@ type Announcement struct {
 //   - PosInSet, SetSize and Level: an item that comes or goes sends the
 //     others of its set, numbered again.
 //   - Sort, Current, KeyShortcuts, HasPopup, Orientation, AutoComplete,
-//     Placeholder, URL, Live and LiveRoot, Language, RowCount and RowIndex.
+//     Placeholder, URL, Live and LiveRoot, Language.
+//   - RowCount, RowIndex, ColCount, ColIndex, RowSpan and ColSpan.
 //   - Role, Name, Description, States, Checked, Pressed, Selected, Expanded and
 //     Actions; LabelledBy, DescribedBy, ErrorMessage, Controls and
 //     ActiveDescendant; Selection, Layout, Style, Scroll and Bounds.
@@ -547,8 +554,9 @@ type Announcement struct {
 // UIA raises the property's changed event, or AriaProperties'.
 //
 // What a node says of others changes without them in the update: the language
-// of what is below it ([AccessTree.Language]) and the reverse of its relations
-// (what it labels, describes or explains).
+// of what is below it ([AccessTree.Language]), the places of the cells of its
+// table ([AccessTree.Table]) and the reverse of its relations (what it labels,
+// describes or explains).
 type AccessUpdate struct {
 	// Nodes are the nodes that are new or changed since the previous
 	// update, in no required order (core sends them parents first). The

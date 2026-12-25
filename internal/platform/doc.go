@@ -842,7 +842,7 @@
 // and [AccessWords], the words of any text. Remote protocol 24 carries it.
 //
 // Contract v24 (ADR-387) goes on: where a scroll container is
-// ([AccessScroll]), and the actions of the clipboard ([AccessActionCut] and
+// ([AccessScroll]), where the cells of a table are ([AccessTree.Table]), and the actions of the clipboard ([AccessActionCut] and
 // the ones after it) and of the selection of a list ([AccessActionSelect]).
 // Remote protocol 25 carries it.
 //

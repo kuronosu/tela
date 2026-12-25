@@ -133,7 +133,7 @@ func (s *AccessScript) fill(n *platform.AccessNode) {
 
 // tweak changes one value of element n that changes nothing else in it.
 func (s *AccessScript) tweak(n *platform.AccessNode) {
-	switch s.r.IntN(5) {
+	switch s.r.IntN(6) {
 	case 0:
 		n.Value += "'"
 	case 1:
@@ -144,6 +144,8 @@ func (s *AccessScript) tweak(n *platform.AccessNode) {
 		n.Level++
 	case 4:
 		n.Sort = []string{"", "ascending", "descending"}[s.r.IntN(3)]
+	case 5:
+		n.ColIndex, n.ColSpan = n.ColIndex+1, 2
 	}
 	if n.Has(platform.AccessScrollable) {
 		n.Scroll.Y++

@@ -15,7 +15,7 @@ func fullNode() AccessNode {
 		Range:  AccessRange{Now: 40, Min: 0, Max: 100, HasNow: true, HasMin: true, HasMax: true},
 		States: AccessFocusable | AccessFocused, Checked: ToggleTrue, Pressed: ToggleMixed, Selected: ToggleFalse, Expanded: ToggleTrue,
 		Actions: AccessActionsOf(AccessActionIncrement, AccessActionDecrement),
-		Level:   2, PosInSet: 3, SetSize: 9, RowCount: 4, RowIndex: 2,
+		Level:   2, PosInSet: 3, SetSize: 9, RowCount: 4, RowIndex: 2, ColCount: 5, ColIndex: 3, RowSpan: 2, ColSpan: 2,
 		Sort: "ascending", Current: "page", HasPopup: "menu", Orientation: "horizontal", AutoComplete: "list",
 		Live: "polite", LiveRoot: 7, Controls: 8, ActiveDescendant: 9,
 		LabelledBy: []AccessID{12}, DescribedBy: 13, ErrorMessage: 14,

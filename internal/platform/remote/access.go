@@ -194,7 +194,8 @@ func (e *enc) accessNode(n *platform.AccessNode) {
 		e.u8(uint8(t))
 	}
 	e.u32(uint32(n.Actions))
-	for _, v := range [...]int{n.Level, n.PosInSet, n.SetSize, n.RowCount, n.RowIndex, n.Selection.Anchor, n.Selection.Focus} {
+	for _, v := range [...]int{n.Level, n.PosInSet, n.SetSize, n.RowCount, n.RowIndex,
+		n.ColCount, n.ColIndex, n.RowSpan, n.ColSpan, n.Selection.Anchor, n.Selection.Focus} {
 		e.i64(int64(v))
 	}
 	e.boolean(n.HasSelection)
@@ -287,7 +288,8 @@ func (d *dec) accessNode(n *platform.AccessNode) {
 		*t = platform.AccessToggle(d.u8())
 	}
 	n.Actions = platform.AccessActions(d.u32())
-	for _, v := range [...]*int{&n.Level, &n.PosInSet, &n.SetSize, &n.RowCount, &n.RowIndex, &n.Selection.Anchor, &n.Selection.Focus} {
+	for _, v := range [...]*int{&n.Level, &n.PosInSet, &n.SetSize, &n.RowCount, &n.RowIndex,
+		&n.ColCount, &n.ColIndex, &n.RowSpan, &n.ColSpan, &n.Selection.Anchor, &n.Selection.Focus} {
 		*v = int(d.i64())
 	}
 	n.HasSelection = d.boolean()

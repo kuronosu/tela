@@ -24,6 +24,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gfm"
 )
 
@@ -437,7 +438,7 @@ func (r *mdRender) table(t *east.Table, ctx mdCtx) tela.Child {
 			if last {
 				class = joinClass(class, s.LastRow)
 			}
-			cells = append(cells, h.Div(h.Role("cell"), cls(class, "col-span-"+strconv.Itoa(cols-n))))
+			cells = append(cells, h.Div(h.Role("cell"), core.AriaColSpan(cols-n), cls(class, "col-span-"+strconv.Itoa(cols-n))))
 		}
 		out = append(out, h.Div(h.Role("row"), h.Class("contents"), h.Fragment(cells...)))
 	}

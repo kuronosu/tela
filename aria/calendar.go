@@ -851,7 +851,7 @@ func (r CalendarResult) WeekdayNames(width i18n.NameWidth) []string {
 // the short text it shows.
 func (r CalendarResult) ColumnHeaderProps(i int) tela.Prop {
 	day := time.Weekday((int(r.c.firstDay) + i) % 7)
-	return core.MergeProps(h.Role("columnheader"), h.AriaLabel(r.c.f.WeekdayName(day, i18n.NameWide)))
+	return core.MergeProps(h.Role("columnheader"), core.AriaColIndex(i+1), h.AriaLabel(r.c.f.WeekdayName(day, i18n.NameWide)))
 }
 
 // FirstDayOfWeek returns the first column's weekday.
@@ -904,6 +904,8 @@ func (r CalendarResult) CellProps(i int, d Date) tela.Prop {
 	ps := []tela.Prop{
 		h.Ref(ref), h.Role("gridcell"), h.AriaLabel(c.f.Date(utc(d), i18n.Full)),
 		h.AriaSelected(c.highlight().Contains(d)),
+		// A week may show only some of its days.
+		core.AriaColIndex((int(d.Weekday())-int(c.firstDay)+7)%7 + 1),
 		// A cell in a Form is not its default button.
 		core.DefaultButtonType("button"),
 	}

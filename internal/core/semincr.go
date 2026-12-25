@@ -481,6 +481,7 @@ func semNodeEqual(a, b *semantics.Node) bool {
 		a.Value != b.Value || a.Range != b.Range || a.Text != b.Text || a.URL != b.URL ||
 		a.Level != b.Level || a.PosInSet != b.PosInSet || a.SetSize != b.SetSize ||
 		a.RowCount != b.RowCount || a.RowIndex != b.RowIndex ||
+		a.ColCount != b.ColCount || a.ColIndex != b.ColIndex || a.RowSpan != b.RowSpan || a.ColSpan != b.ColSpan ||
 		a.Checked != b.Checked || a.Pressed != b.Pressed || a.Selected != b.Selected || a.Expanded != b.Expanded ||
 		a.Invalid != b.Invalid || a.Sort != b.Sort || a.Current != b.Current ||
 		a.States != b.States || a.Actions != b.Actions ||

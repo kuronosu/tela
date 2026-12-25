@@ -120,6 +120,10 @@ func TestAccessAttributeAlone(t *testing.T) {
 		{"keyshortcuts", "button", func(on bool) Prop { return AriaKeyShortcuts(pick(on, "Control+S", "Control+D")) }, func(n, old *platform.AccessNode) { n.KeyShortcuts = old.KeyShortcuts }},
 		{"rowindex", "row", func(on bool) Prop { return AriaRowIndex(pick(on, 4, 5)) }, func(n, old *platform.AccessNode) { n.RowIndex = old.RowIndex }},
 		{"rowcount", "table", func(on bool) Prop { return AriaRowCount(pick(on, 40, 50)) }, func(n, old *platform.AccessNode) { n.RowCount = old.RowCount }},
+		{"colindex", "cell", func(on bool) Prop { return AriaColIndex(pick(on, 4, 5)) }, func(n, old *platform.AccessNode) { n.ColIndex = old.ColIndex }},
+		{"colcount", "grid", func(on bool) Prop { return AriaColCount(pick(on, 4, -1)) }, func(n, old *platform.AccessNode) { n.ColCount = old.ColCount }},
+		{"colspan", "gridcell", func(on bool) Prop { return AriaColSpan(pick(on, 1, 2)) }, func(n, old *platform.AccessNode) { n.ColSpan = old.ColSpan }},
+		{"rowspan", "gridcell", func(on bool) Prop { return AriaRowSpan(pick(on, 1, 2)) }, func(n, old *platform.AccessNode) { n.RowSpan = old.RowSpan }},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			var set func(bool)

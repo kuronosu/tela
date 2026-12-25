@@ -750,6 +750,10 @@ func (b *markupBuilder) aria(el *Element, n *MarkupNode) {
 	num("aria-level", a.level)
 	num("aria-rowcount", a.rowCount)
 	num("aria-rowindex", a.rowIndex)
+	num("aria-colcount", a.colCount)
+	num("aria-colindex", a.colIndex)
+	num("aria-colspan", a.colSpan)
+	num("aria-rowspan", a.rowSpan)
 	if w := a.w; w != nil {
 		add("aria-haspopup", w.hasPopup)
 		b.ref(n, "aria-controls", w.controls)

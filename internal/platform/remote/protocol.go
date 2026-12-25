@@ -73,7 +73,7 @@ import (
 //     Language, Layout (computed by the child) and Style, and
 //     AccessUpdate.Selection.
 //   - 25: platform contract v24 (ADR-387; access.go): AccessNode.Scroll,
-//     the clipboard and list selection actions (AccessNode.Actions has 32
+//     ColCount, ColIndex, RowSpan and ColSpan, the clipboard and list selection actions (AccessNode.Actions has 32
 //     bits) and AccessActionEvent.HasSelection.
 const ProtocolVersion = 25
 
@@ -552,7 +552,7 @@ func (e *enc) event(ev platform.Event) {
 		e.f32(ev.DY)
 		e.i64(int64(ev.Selection.Anchor))
 		e.i64(int64(ev.Selection.Focus))
-		e.f64(ev.Number)        // version 24
+		e.f64(ev.Number)           // version 24
 		e.boolean(ev.HasSelection) // version 25
 	case platform.CaptionClickEvent:
 		e.u8(evCaptionClick)

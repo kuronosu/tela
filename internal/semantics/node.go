@@ -236,6 +236,10 @@ type Node struct {
 	// treegrid (-1: unknown) and the AriaRowIndex of a row (from 1); 0 when
 	// unset. Aria snapshots do not print them.
 	RowCount, RowIndex int
+	// ColCount, ColIndex, RowSpan and ColSpan are the same of the columns,
+	// and how many rows and columns a cell covers (core.AriaColCount and the
+	// props after it); 0 when unset.
+	ColCount, ColIndex, RowSpan, ColSpan int
 	// Checked, Pressed, Selected and Expanded are the ARIA states set by
 	// the props of the same names.
 	Checked, Pressed, Selected, Expanded Toggle
