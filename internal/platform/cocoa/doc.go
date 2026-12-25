@@ -277,6 +277,11 @@
 //     (magnifyWithEvent:) is the wheel with Ctrl (platform.PinchScroll).
 //   - Cursors: cursor rectangles, and CursorNone hides the cursor while the
 //     pointer is in the view (+[NSCursor hide], balanced by unhide).
+//   - Pointer lock (pointerlock_darwin.go, ADR-404): the window server holds
+//     the cursor still, hidden, and Motion is deltaX and deltaY, which have
+//     the system's acceleration. A pointer outside the view, or at its edge,
+//     is held in the middle and put back at the end. Losing the key window,
+//     the Dock, hiding the window or the app, and an open menu end it.
 //
 // # IME
 //

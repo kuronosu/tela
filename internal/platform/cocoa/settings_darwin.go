@@ -106,6 +106,11 @@ func setupSettings() error {
 			{Sel: setSel.note, Fn: func(self darwin.ID, _ darwin.SEL, _ darwin.ID) { settingsChanged(self) }},
 			{Sel: darwin.Sel("observeValueForKeyPath:ofObject:change:context:"),
 				Fn: func(self darwin.ID, _ darwin.SEL, _, _, _ darwin.ID, _ uintptr) { settingsChanged(self) }},
+			{Sel: plsel.note, Fn: func(self darwin.ID, _ darwin.SEL, _ darwin.ID) {
+				if b := observerBackend(self); b != nil {
+					b.guard(b.endLocks) // pointerlock_darwin.go
+				}
+			}},
 		})
 		if s.err != nil {
 			s.err = fmt.Errorf("cocoa: registering TelaSettingsObserver: %w", s.err)
@@ -120,13 +125,16 @@ var observers = struct {
 	m map[darwin.ID]*Backend
 }{m: map[darwin.ID]*Backend{}}
 
+func observerBackend(observer darwin.ID) *Backend {
+	observers.Lock()
+	defer observers.Unlock()
+	return observers.m[observer]
+}
+
 // settingsChanged runs on the main thread for every notification and KVO
 // change: it schedules one refresh.
 func settingsChanged(observer darwin.ID) {
-	observers.Lock()
-	b := observers.m[observer]
-	observers.Unlock()
-	if b != nil {
+	if b := observerBackend(observer); b != nil {
 		b.guard(b.scheduleSettingsRefresh)
 	}
 }
@@ -149,6 +157,9 @@ func (b *Backend) startSettings() {
 	center := darwin.SendClass(darwin.GetClass("NSNotificationCenter"), setSel.defaultCenter)
 	for _, n := range s.appNotes {
 		darwin.Send(center, setSel.addObserverSelector, obs, setSel.note, n, darwin.ID(0))
+	}
+	for _, n := range lockNotes() {
+		darwin.Send(center, setSel.addObserverSelector, obs, plsel.note, n, darwin.ID(0))
 	}
 	ws := darwin.Send(darwin.SendClass(darwin.GetClass("NSWorkspace"), setSel.sharedWorkspace), setSel.notificationCenter)
 	for _, n := range s.workspaceNotes {

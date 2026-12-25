@@ -105,6 +105,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Every example at Retina scale: trackpad scrolling, momentum and gestures, Cmd shortcuts, word movement; IOSurface presents at Retina scale, in a live resize and in a transparent window (ADR-278)
 - [ ] Language: on a Mac set to Spanish, an app with `es` and `en` catalogs, opened from the Finder, is in Spanish
 - [ ] Keyboard: the swap of kVK_ISO_Section and the grave key on ISO keyboards, `charactersIgnoringModifiers` with Cmd+Shift, dead keys without an IME, the `flagsChanged:` pattern of Caps Lock, the keycode of the Globe key on new keyboards
+- [ ] Pointer lock (ADR-404): `TestPointerLock` of `internal/platform/cocoa`; then by hand, with a mouse and with a touchpad, the cursor stays hidden and in place, no jump at the start, no pause of the cursor at the end, clicks and drags near the edges of the window; Cmd+Tab, Cmd+H, Cmd+M, a sheet and a menu opened with Ctrl+F2 give the mouse back, and a shortcut of the menu bar does not
 - [ ] Japanese through the macOS IME, and dead keys with real key presses (synthetic events do not finish a composition)
 - [ ] VoiceOver on `login`: reads, navigates and operates it, lines, labels and incremental updates, whether it speaks announcements and layout changes (they are posted on the NSWindow) and offers AXScrollToVisible; the headers and spans of a table and selecting in a list (ADR-246, ADR-277, ADR-376, ADR-387)
 - [ ] System fonts: `system-ui` is SF, `ui-serif` New York and `ui-monospace` SF Mono; the glyphs of Apple Color Emoji sit where CoreText puts them

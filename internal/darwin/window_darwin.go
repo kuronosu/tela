@@ -86,9 +86,10 @@ var (
 // CGWarpMouseCursorPosition moves the cursor to p (global display
 // coordinates: points, top-left origin of the main display, y down)
 // without generating events, and returns the CGError (0 is success), or
-// -1 when CoreGraphics lacks the function. Tests park the real pointer
-// away from their windows with it, so that where a CI runner left the
-// cursor does not add enter and move events. It is bound on first use.
+// -1 when CoreGraphics lacks the function. The lock of the mouse uses it, and
+// tests park the real pointer away from their windows with it, so that where a
+// CI runner left the cursor does not add enter and move events. It is bound on
+// first use.
 // The CGPoint goes by value in two floating-point registers on both
 // architectures (a homogeneous aggregate on arm64, xmm0 and xmm1 on
 // amd64), as CGEventCreateMouseEvent's location does.
@@ -105,4 +106,30 @@ func CGWarpMouseCursorPosition(p CGPoint) int32 {
 		return -1
 	}
 	return warp(p)
+}
+
+var (
+	associateOnce sync.Once
+	associate     func(connected int32) int32
+)
+
+// CGAssociateMouseAndMouseCursorPosition says whether the cursor follows the
+// mouse. Its errors are those of CGWarpMouseCursorPosition. Events go on with
+// their deltas when it does not.
+func CGAssociateMouseAndMouseCursorPosition(connected bool) int32 {
+	associateOnce.Do(func() {
+		if cgLib == 0 {
+			return
+		}
+		if _, err := purego.Dlsym(cgLib, "CGAssociateMouseAndMouseCursorPosition"); err == nil {
+			bind(&associate, cgLib, "CGAssociateMouseAndMouseCursorPosition")
+		}
+	})
+	if associate == nil {
+		return -1
+	}
+	if connected {
+		return associate(1)
+	}
+	return associate(0)
 }

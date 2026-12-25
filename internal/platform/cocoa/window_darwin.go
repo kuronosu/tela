@@ -49,6 +49,8 @@ type Window struct {
 	gesture      scrollGesture // the touchpad scroll gesture (input.go)
 	tracking     darwin.ID     // the view's tracking area (the view owns it)
 	cursorHidden bool          // this window's +[NSCursor hide] is in effect
+	lock         mouseLock     // the lock of the mouse (pointerlock_darwin.go)
+	lockWarped   bool          // the lock moved the cursor
 	ime          imeWindow     // text input and IME (ime_darwin.go)
 	dnd          windowDnD     // drag and drop (dnd_darwin.go)
 	acc          windowAccess  // the accessibility bridge (access_darwin.go)
@@ -362,6 +364,7 @@ func (w *Window) SetVisible(visible bool) {
 	case !visible && w.shown:
 		// Not shown before orderOut:, which may make the parent key at
 		// once: the parent must not bring this child back (raiseModal).
+		w.endLock(true)
 		wasKey := darwin.SendBool(w.ns, wsel.isKeyWindow)
 		w.shown = false
 		p := w.parent
@@ -393,6 +396,7 @@ func (w *Window) Close() {
 			c.Close()
 		}
 	}
+	w.endLock(false)
 	w.b.loop.Remove(w) // marks it closed and drops its queued events
 	w.updateCursorHidden()
 	if w.saved != nil {
@@ -449,6 +453,7 @@ func (w *Window) setFocused(focused bool) {
 		w.syncIME()
 		return
 	}
+	w.endLock(true)
 	for _, e := range w.held.ReleaseAll(w.b.Now()) {
 		w.b.enqueue(w, e)
 	}
@@ -528,6 +533,7 @@ func windowDelegateMethods() []darwin.Method {
 		}),
 		on("windowDidResignKey:", func(w *Window) { w.setFocused(false) }),
 		on("windowDidChangeScreen:", func(w *Window) { w.followScreen() }),
+		on("windowWillMiniaturize:", func(w *Window) { w.endLock(true) }),
 		on("windowDidMiniaturize:", (*Window).syncState),
 		on("windowDidDeminiaturize:", (*Window).syncState),
 		on("windowWillEnterFullScreen:", func(w *Window) { w.fullscreenWill(true) }),

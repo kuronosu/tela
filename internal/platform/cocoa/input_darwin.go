@@ -264,6 +264,10 @@ func (w *Window) mouseButton(ev darwin.ID, btn platform.PointerButton, down bool
 	if btn == platform.ButtonNone || w.dragTakes(ev) {
 		return
 	}
+	if w.lock.on {
+		w.lock.button(&w.ptr, btn, down, w.emitter(ev))
+		return
+	}
 	pos := w.eventPos(ev)
 	defer w.keepPress(ev) // the press StartDrag starts from (dnd_darwin.go)
 	if down && w.passPointer(pos) {
@@ -298,6 +302,10 @@ func (w *Window) mouseMove(ev darwin.ID) {
 	if w.dragTakes(ev) {
 		return
 	}
+	if w.lock.on {
+		w.lockedMove(ev)
+		return
+	}
 	defer w.keepPress(ev)
 	if darwin.SendUint(ev, isel.typ) == darwin.NSEventTypeMouseMoved {
 		w.ctl.caption.moved()
@@ -325,7 +333,7 @@ func (w *Window) mouseMove(ev darwin.ID) {
 // area (events of other tracking areas, such as AppKit's own, are not
 // ours; events built without one are taken).
 func (w *Window) mouseCross(ev darwin.ID, entered bool) {
-	if area := darwin.Send(ev, isel.trackingArea); area != 0 && area != w.tracking || w.dragTakes(ev) {
+	if area := darwin.Send(ev, isel.trackingArea); area != 0 && area != w.tracking || w.dragTakes(ev) || w.lock.on {
 		return
 	}
 	if entered {
@@ -350,7 +358,7 @@ func (w *Window) scroll(ev darwin.ID) {
 	}
 	w.b.enqueue(w, platform.ScrollEvent{
 		Kind:  platform.PointerMouse,
-		Pos:   w.eventPos(ev),
+		Pos:   w.wheelPos(ev),
 		Delta: delta,
 		Steps: steps,
 		Phase: phase,
@@ -363,16 +371,16 @@ func (w *Window) scroll(ev darwin.ID) {
 // growth since the one before it: Chromium's scale is magnification + 1
 // (web_input_event_builders_mac.mm).
 func (w *Window) magnify(ev darwin.ID) {
-	if e, ok := platform.PinchScroll(w.eventPos(ev), 1+darwin.SendFloat(ev, isel.magnification), eventMods(ev), w.b.eventTime(ev)); ok {
+	if e, ok := platform.PinchScroll(w.wheelPos(ev), 1+darwin.SendFloat(ev, isel.magnification), eventMods(ev), w.b.eventTime(ev)); ok {
 		w.b.enqueue(w, e)
 	}
 }
 
 // updateCursorHidden hides the cursor while CursorNone is set and the
-// pointer is in the view, and shows it again otherwise. +[NSCursor hide]
-// and unhide nest, so each window balances its own.
+// pointer is in the view, or it is locked, and shows it again otherwise.
+// +[NSCursor hide] and unhide nest, so each window balances its own.
 func (w *Window) updateCursorHidden() {
-	want := w.cursor == platform.CursorNone && w.ptr.inside && !w.Closed()
+	want := (w.lock.on || w.cursor == platform.CursorNone && w.ptr.inside) && !w.Closed()
 	if want == w.cursorHidden {
 		return
 	}
