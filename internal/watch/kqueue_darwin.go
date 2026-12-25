@@ -21,11 +21,13 @@ import (
 // not keep a volume from being unmounted) and an EVFILT_VNODE event, as
 // fsnotify's kqueue backend does (ADR-259). A directory's NOTE_WRITE (an
 // entry added, removed or renamed) scans it again against the entries
-// seen before; a file's NOTE_WRITE, NOTE_EXTEND or NOTE_ATTRIB is a write
-// in place; NOTE_DELETE, NOTE_RENAME and NOTE_REVOKE close the descriptor
-// (the directory reports the name). FSEvents, the other macOS API, would
-// need CoreServices through purego and a dispatch queue calling into Go;
-// kqueue is plain syscalls.
+// seen before; a file's NOTE_WRITE or NOTE_EXTEND is a write in place, and
+// its NOTE_ATTRIB a change if its size, modification time or mode are
+// others: the system tells one of a file that was only read too.
+// NOTE_DELETE, NOTE_RENAME and NOTE_REVOKE close the descriptor (the
+// directory reports the name). FSEvents, the other macOS API, would need
+// CoreServices through purego and a dispatch queue calling into Go; kqueue
+// is plain syscalls.
 //
 // Quirks handled:
 //   - kqueue is not recursive and takes one descriptor per watched file,
@@ -82,6 +84,7 @@ type kstamp struct {
 	ino  uint64
 	size int64
 	mod  int64
+	mode uint32
 }
 
 // kent is what a descriptor watches.
@@ -407,6 +410,8 @@ func (k *kqueue) event(fd int, fflags uint32) {
 			// Removed or renamed away: the directory's scan reports the
 			// name, and watches a file that takes it.
 			k.unwatchFile(ent.path)
+		} else if !k.saved(fd, ent.path) && fflags&^unix.NOTE_ATTRIB == 0 {
+			break
 		}
 		out = append(out, change{ent.path, false})
 	case fflags&kqGone != 0:
@@ -427,6 +432,23 @@ func (k *kqueue) event(fd int, fflags uint32) {
 	for _, c := range out {
 		k.w.changed(c.path, c.dir)
 	}
+}
+
+// saved reports whether the file of a descriptor is another than when it was
+// last seen, and notes it. k.mu is held.
+func (k *kqueue) saved(fd int, path string) bool {
+	var st unix.Stat_t
+	d := k.dirs[filepath.Dir(path)]
+	if d == nil || unix.Fstat(fd, &st) != nil {
+		return true
+	}
+	name := filepath.Base(path)
+	old, had := d.entries[name]
+	now := kstamp{ino: st.Ino, size: st.Size, mod: st.Mtim.Nano(), mode: uint32(st.Mode)}
+	if had && old.ino == now.ino { // else its directory reports what took the name
+		d.entries[name] = now
+	}
+	return old != now
 }
 
 // scan compares the entries of the watched directory path with its last
@@ -512,10 +534,10 @@ func entryStamp(e fs.DirEntry) (kstamp, bool) {
 func statStamp(fi fs.FileInfo) kstamp {
 	st := kstamp{dir: fi.IsDir(), size: fi.Size(), mod: fi.ModTime().UnixNano()}
 	if sys, ok := fi.Sys().(*syscall.Stat_t); ok {
-		st.ino = sys.Ino
+		st.ino, st.mode = sys.Ino, uint32(sys.Mode)
 	}
 	if st.dir {
-		st.size, st.mod = 0, 0 // a directory changes with its entries
+		st.size, st.mod, st.mode = 0, 0, 0 // a directory changes with its entries
 	}
 	return st
 }
