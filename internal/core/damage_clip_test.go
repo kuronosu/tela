@@ -1,6 +1,11 @@
 package core
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+
+	"github.com/kuronosu/tela/internal/gfx"
+)
 
 // clipScene is a page before and after a change that moves pixels of
 // something that did not change.
@@ -55,5 +60,41 @@ func TestDamageOfClips(t *testing.T) {
 			likeMounted(t, 200, 200, s.from, s.to)
 			likeMounted(t, 200, 200, s.to, s.from)
 		})
+	}
+}
+
+// TestDamageOfScrollAndClip: what a scroll shifts and does not move with it
+// is drawn again: a box in a list of its own (a field, a layer) that gets a
+// clip in the same frame, and one that does not scroll in a layer that does.
+func TestDamageOfScrollAndClip(t *testing.T) {
+	for _, s := range []struct {
+		name string
+		kid  func(clip string) Node
+	}{
+		{"clip", func(clip string) Node { return div(Class("w-24 "+clip), textarea(Class("w-40 bg-red-500"))) }},
+		{"fixed in place", func(string) Node {
+			return div(div(Class("h-20 bg-sky-200")), div(Class("mix-blend-multiply"), textarea(Class("absolute top-24 left-20"), Placeholder("text"))))
+		}},
+	} {
+		for _, scale := range []float64{1, 1.5} {
+			t.Run(fmt.Sprint(s.name, scale), func(t *testing.T) {
+				var set func(bool)
+				x := newDamageHarness(t, Component(func() Node {
+					on, st := UseStateSet(false)
+					set = st
+					clip := ""
+					if on {
+						clip = "overflow-hidden"
+					}
+					return div(Key("page"), Class("h-screen overflow-auto"), s.kid(clip), div(Class("h-96")))
+				}), 200, 200, scale, Config{}, 1)
+				for i, y := range []float32{40, 20, 0, 40, 0} {
+					sc := x.tree().rootBox.kids[0].scr
+					x.tree().setScroll(sc, gfx.Point{Y: y})
+					set(i%2 == 1)
+					x.frame(fmt.Sprint("scroll to ", y))
+				}
+			})
+		}
 	}
 }

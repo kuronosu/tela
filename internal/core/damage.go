@@ -66,8 +66,9 @@ import (
 //     covering R, the same in both frames (the backdrop is uniform);
 //
 // then the pixels of R are shifted by Δ instead of rasterized, and the
-// commands of the unit are matched by their values and their bounds in
-// their own lists (not on screen). The damage then also holds: the pixels
+// commands of the unit are matched by their values, their bounds in their
+// own lists and, where the shift keeps pixels, their bounds on screen moved
+// by Δ (moved). The damage then also holds: the pixels
 // of R whose source is outside R (the exposed strips); the unit's pixels
 // outside R (anti-aliased clip edges, rounded corners); the old commands
 // of the unit that are unmatched, moved by Δ; everything painted after the
@@ -947,8 +948,8 @@ func (d *damager) eq(i, j int) bool {
 		return false
 	}
 	if si >= 0 && sj >= 0 {
-		la, lb := d.a.inst[A.Tag(i)].dl, d.b.inst[B.Tag(j)].dl
-		if la.BoundsAt(si) != lb.BoundsAt(sj) {
+		own := d.a.inst[A.Tag(i)].dl.BoundsAt(si)
+		if own != d.b.inst[B.Tag(j)].dl.BoundsAt(sj) || !d.moved(&d.ub[ui], own, A.BoundsAt(i), B.BoundsAt(j)) {
 			return false
 		}
 	} else {
@@ -962,6 +963,24 @@ func (d *damager) eq(i, j int) bool {
 		}
 	}
 	return same || gfx.Equal(ca, cb)
+}
+
+// moved reports whether what a command of unit u shows moved with the unit,
+// where the shift keeps pixels: a and b are its bounds on screen in the two
+// frames, own those in its own list. A list inside the unit may have a new
+// clip around it, or not scroll with the unit.
+func (d *damager) moved(u *unit, own, a, b gfx.Rect) bool {
+	r := u.r.Intersect(u.r.Add(image.Pt(u.dx, u.dy)))
+	s := float32(d.scale)
+	kept := gfx.Rect{X0: float32(r.Min.X) / s, Y0: float32(r.Min.Y) / s, X1: float32(r.Max.X) / s, Y1: float32(r.Max.Y) / s}
+	a, b = a.Translate(float32(u.dx)/s, float32(u.dy)/s).Intersect(kept), b.Intersect(kept)
+	if a.Empty() || b.Empty() {
+		return a.Empty() && b.Empty()
+	}
+	// The coordinates of a long content are rounded.
+	eps := 1.0/64 + max(-own.X0, -own.Y0, own.X1, own.Y1)/(1<<22)
+	near := func(x, y float32) bool { return x-y <= eps && y-x <= eps }
+	return near(a.X0, b.X0) && near(a.Y0, b.Y0) && near(a.X1, b.X1) && near(a.Y1, b.Y1)
 }
 
 // shiftExact reports whether a command paints the same pixels moved by a

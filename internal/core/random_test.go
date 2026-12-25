@@ -229,7 +229,7 @@ func play(t *testing.T, seed uint64) (failed string) {
 
 func TestRandomChanges(t *testing.T) {
 	// The first ones, and others that found a fault once.
-	seeds := []uint64{131, 134, 141, 286, 524, 682, 1015, 1020, 1168, 1378, 1762, 2664, 2926}
+	seeds := []uint64{131, 134, 141, 286, 524, 682, 1015, 1020, 1168, 1378, 1762, 2664, 2926, 3063, 3752, 4727}
 	for seed := range uint64(60) {
 		seeds = append(seeds, seed)
 	}
