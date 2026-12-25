@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall/js"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 // where hold takes the buttons down, the axes and the triggers.
 func fake(t *testing.T) {
 	t.Helper()
-	global.Call("eval", `
+	js.Global().Call("eval", `
 		window.pads = [null, null, null, null]; window.asked = 0; window.refuse = false; window.played = []
 		const motors = i => ({
 			playEffect(type, p) { played.push([i, type, p.duration, p.strongMagnitude, p.weakMagnitude].join(" ")); return Promise.reject(new Error("busy")) },
@@ -33,10 +34,10 @@ func fake(t *testing.T) {
 		window.pull = i => { const p = pads[i]; pads[i] = null; p.connected = false; tell("gamepaddisconnected", p) }
 		Object.defineProperty(navigator, "getGamepads", { configurable: true, writable: true,
 			value() { asked++; if (refuse) throw new DOMException("no", "SecurityError"); return [...pads] } })`)
-	t.Cleanup(func() { global.Call("eval", `delete navigator.getGamepads`) })
+	t.Cleanup(func() { js.Global().Call("eval", `delete navigator.getGamepads`) })
 }
 
-func eval(js string) string { return global.Call("eval", "String("+js+")").String() }
+func eval(expr string) string { return js.Global().Call("eval", "String("+expr+")").String() }
 
 // heard is a sink that keeps what it is told, with the pads numbered from the
 // first.
@@ -220,8 +221,8 @@ func TestReal(t *testing.T) {
 	d.Close()
 	h.expect(t, "no pad")
 
-	global.Call("eval", `Object.defineProperty(navigator, "getGamepads", { value: undefined, configurable: true })`)
-	defer global.Call("eval", `delete navigator.getGamepads`)
+	js.Global().Call("eval", `Object.defineProperty(navigator, "getGamepads", { value: undefined, configurable: true })`)
+	defer js.Global().Call("eval", `delete navigator.getGamepads`)
 	if Open(h) != nil {
 		t.Error("a driver without the API")
 	}
@@ -231,7 +232,7 @@ func TestReal(t *testing.T) {
 func TestReader(t *testing.T) {
 	fake(t)
 	p := gamepad.New(Open)
-	r := p.NewReader()
+	r := p.NewReader(nil)
 	defer r.Close()
 	r.Start()
 	r.SetOn(true)

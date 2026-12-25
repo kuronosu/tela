@@ -36,16 +36,31 @@ const (
 	DPadLeft
 	DPadRight
 	Guide
-	NumButtons
+	NumButtons // of a driver
 )
 
-var buttonNames = [NumButtons]string{
+// The sticks as buttons, which filter and hold tell from the axes.
+const (
+	LeftStickUp Button = NumButtons + iota
+	LeftStickDown
+	LeftStickLeft
+	LeftStickRight
+	RightStickUp
+	RightStickDown
+	RightStickLeft
+	RightStickRight
+	numNames
+)
+
+var buttonNames = [numNames]string{
 	"South", "East", "West", "North", "LeftShoulder", "RightShoulder", "LeftTrigger", "RightTrigger", "Back", "Start",
 	"LeftStick", "RightStick", "DPadUp", "DPadDown", "DPadLeft", "DPadRight", "Guide",
+	"LeftStickUp", "LeftStickDown", "LeftStickLeft", "LeftStickRight",
+	"RightStickUp", "RightStickDown", "RightStickLeft", "RightStickRight",
 }
 
 func (b Button) String() string {
-	if b < NumButtons {
+	if b < numNames {
 		return buttonNames[b]
 	}
 	return "Unknown"
@@ -58,7 +73,7 @@ func ParseButton(name string) (Button, bool) {
 			return Button(b), true
 		}
 	}
-	return NumButtons, false
+	return numNames, false
 }
 
 // Buttons is a set of buttons.
@@ -68,7 +83,7 @@ type Buttons uint32
 func (b Button) Mask() Buttons { return 1 << b }
 
 // Has reports whether b is in the set.
-func (s Buttons) Has(b Button) bool { return b < NumButtons && s&b.Mask() != 0 }
+func (s Buttons) Has(b Button) bool { return b < numNames && s&b.Mask() != 0 }
 
 // State is how a pad is held. The sticks go from -1 to 1, right and down
 // positive, as the mouse's motion; the triggers from 0 to 1.
@@ -125,15 +140,38 @@ const (
 
 // filter returns s without the noise of the sticks and the triggers at rest,
 // and the triggers among the buttons.
-func filter(s State) State {
-	s.LeftX, s.LeftY = stick(s.LeftX, s.LeftY, leftDeadZone)
-	s.RightX, s.RightY = stick(s.RightX, s.RightY, rightDeadZone)
-	s.LeftTrigger, s.RightTrigger = trigger(s.LeftTrigger), trigger(s.RightTrigger)
+func filter(s State) State { return deadZones(s, leftDeadZone, rightDeadZone, triggerDeadZone) }
+
+func deadZones(s State, left, right, triggers float64) State {
+	s.LeftX, s.LeftY = stick(s.LeftX, s.LeftY, left)
+	s.RightX, s.RightY = stick(s.RightX, s.RightY, right)
+	s.LeftTrigger, s.RightTrigger = trigger(s.LeftTrigger, triggers), trigger(s.RightTrigger, triggers)
 	if s.LeftTrigger > 0 {
 		s.Buttons |= LeftTrigger.Mask()
 	}
 	if s.RightTrigger > 0 {
 		s.Buttons |= RightTrigger.Mask()
+	}
+	return s
+}
+
+// A stick is down in a direction from stickDown of its way, after the dead zone,
+// and up again below stickUp: one that is held between does not chatter. On a
+// diagonal it is down in two.
+const (
+	stickDown = 0.5
+	stickUp   = 0.4
+)
+
+// hold adds the sticks to the buttons of s, which were was before it.
+func hold(s State, was Buttons) State {
+	for i, v := range [...]float32{
+		-s.LeftY, s.LeftY, -s.LeftX, s.LeftX, -s.RightY, s.RightY, -s.RightX, s.RightX,
+	} {
+		b := LeftStickUp + Button(i)
+		if v >= stickDown || v >= stickUp && was.Has(b) {
+			s.Buttons |= b.Mask()
+		}
 	}
 	return s
 }
@@ -151,8 +189,8 @@ func stick(x, y float32, dead float64) (float32, float32) {
 	return float32(fx * k), float32(fy * k)
 }
 
-func trigger(v float32) float32 {
-	return float32(max(0, min((finite(v)-triggerDeadZone)/(1-triggerDeadZone), 1)))
+func trigger(v float32, dead float64) float32 {
+	return float32(max(0, min((finite(v)-dead)/(1-dead), 1)))
 }
 
 func finite(v float32) float64 {

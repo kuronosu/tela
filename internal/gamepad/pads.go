@@ -20,6 +20,8 @@ const maxRumble = 5 * time.Second
 type Pads struct {
 	open func(Sink) Driver
 	wake chan struct{} // for run: something changed
+	// now is the clock of a test, which ends the rumbles without timers.
+	now func() time.Time
 
 	mu      sync.Mutex
 	slots   [Max]slot
@@ -48,34 +50,59 @@ type rumble struct {
 // the sink itself: a test.
 func New(open func(Sink) Driver) *Pads { return &Pads{open: open, wake: make(chan struct{}, 1)} }
 
+// NewFake returns the pads of a test, which tells them itself. A rumble ends by
+// the clock now.
+func NewFake(now func() time.Time) *Pads {
+	p := New(nil)
+	p.now = now
+	return p
+}
+
 // Reader is one who reads the pads.
 type Reader struct {
 	p       *Pads
+	notify  func()
 	started bool // it has asked for a pad
 	on      bool
+	fresh   bool // a Read would return something else
 	pads    [Max]readerPad
 }
 
 type readerPad struct {
 	// ignored are the buttons that were down when the reader came on, which it
 	// does not see until they are up.
-	ignored, down, pressed Buttons
+	ignored, down, pressed, released Buttons
+}
+
+// tell says that r has something new to read; p.mu is held.
+func (r *Reader) tell() {
+	if r.started && !r.fresh {
+		r.fresh = true
+		if r.notify != nil {
+			r.notify()
+		}
+	}
 }
 
 // Pad is a pad as a Reader sees it.
 type Pad struct {
 	Connected bool
 	Name      string
-	State     State   // at rest while the reader is off
-	Pressed   Buttons // that went down since the Read before, though they may be up again
+	State     State // at rest while the reader is off
+	// Pressed and Released are the buttons that the user pressed and let go since
+	// the Read before. When the reader goes off or the pad goes, all are up and
+	// none is Released.
+	Pressed, Released Buttons
 
 	slot int
 	id   ID
 }
 
-// NewReader returns a Reader, off and not started. Close it.
-func (p *Pads) NewReader() *Reader {
-	r := &Reader{p: p}
+// NewReader returns a Reader, off and not started. Close it. Once it has started,
+// notify is called when it has something new to read, once until the next Read:
+// from any goroutine, under a lock, so it only passes the news on.
+func (p *Pads) NewReader(notify func()) *Reader {
+	r := &Reader{p: p, notify: notify}
 	p.mu.Lock()
 	p.readers = append(p.readers, r)
 	p.mu.Unlock()
@@ -87,7 +114,8 @@ func (r *Reader) Close() {
 	p := r.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	r.on, r.started = false, false
+	r.setOn(false)
+	r.started = false
 	p.readers = slices.DeleteFunc(p.readers, func(x *Reader) bool { return x == r })
 	p.changed()
 }
@@ -109,33 +137,44 @@ func (r *Reader) SetOn(on bool) {
 	p := r.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if r.on == on {
-		return
+	if r.on != on {
+		r.setOn(on)
+		p.changed()
 	}
-	r.on = on
-	for i := range r.pads {
-		r.pads[i] = readerPad{ignored: p.slots[i].state.Buttons}
-	}
-	p.changed()
 }
 
-// Read returns the pads, and forgets what was pressed.
+func (r *Reader) setOn(on bool) {
+	r.on = on
+	for i := range r.pads {
+		r.pads[i].down, r.pads[i].ignored = 0, r.p.slots[i].state.Buttons
+	}
+	r.tell()
+}
+
+// Fresh reports whether a Read would return something new.
+func (r *Reader) Fresh() bool {
+	r.p.mu.Lock()
+	defer r.p.mu.Unlock()
+	return r.fresh
+}
+
+// Read returns the pads, and forgets what was pressed and released.
 func (r *Reader) Read() (pads [Max]Pad) {
 	p := r.p
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	r.fresh = false
 	for i := range pads {
 		s, rp := &p.slots[i], &r.pads[i]
 		if !s.on {
-			rp.pressed = 0
 			continue
 		}
-		pads[i] = Pad{Connected: true, Name: s.name, slot: i, id: s.id}
+		pads[i] = Pad{Connected: true, Name: s.name, Pressed: rp.pressed, Released: rp.released, slot: i, id: s.id}
 		if r.on {
-			pads[i].State, pads[i].Pressed = s.state, rp.pressed
+			pads[i].State = s.state
 			pads[i].State.Buttons = rp.down
 		}
-		rp.pressed = 0
+		rp.pressed, rp.released = 0, 0
 	}
 	return pads
 }
@@ -169,6 +208,10 @@ func (p *Pads) setRumble(s *slot, low, high float32, d time.Duration) {
 	if low == 0 && high == 0 {
 		return
 	}
+	if p.now != nil {
+		s.rumble.until = p.now().Add(d)
+		return
+	}
 	s.rumble.until = time.Now().Add(d)
 	id := s.id
 	var t *time.Timer
@@ -184,10 +227,18 @@ func (p *Pads) setRumble(s *slot, low, high float32, d time.Duration) {
 }
 
 // Rumbling returns the speed of the motors of a pad. For tests.
-func (p *Pads) Rumbling(pad int) (low, high float32) {
+func (p *Pads) Rumbling(id ID) (low, high float32) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.slots[pad].rumble.low, p.slots[pad].rumble.high
+	_, s := p.slot(id)
+	if s == nil {
+		return 0, 0
+	}
+	r := s.rumble
+	if p.now != nil && !p.now().Before(r.until) {
+		return 0, 0
+	}
+	return r.low, r.high
 }
 
 // --- Sink ---
@@ -203,20 +254,31 @@ func (p *Pads) slot(id ID) (int, *slot) {
 	return -1, nil
 }
 
+func (p *Pads) tell() {
+	for _, r := range p.readers {
+		r.tell()
+	}
+}
+
 // Connected is Sink's.
-func (p *Pads) Connected(id ID, name string) {
+func (p *Pads) Connected(id ID, name string) { p.Connect(id, name) }
+
+// Connect is Connected, and reports whether there was a number for the pad.
+func (p *Pads) Connect(id ID, name string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	defer p.tell()
 	if _, s := p.slot(id); s != nil {
 		s.name = name
-		return
+		return true
 	}
 	for i := range p.slots {
 		if s := &p.slots[i]; !s.on {
 			*s = slot{id: id, on: true, name: name}
-			return
+			return true
 		}
 	}
+	return false
 }
 
 // Disconnected is Sink's.
@@ -237,17 +299,27 @@ func (p *Pads) drop(i int) {
 	for _, r := range p.readers {
 		r.pads[i] = readerPad{}
 	}
+	p.tell()
 }
 
 // State is Sink's.
 func (p *Pads) State(id ID, st State) {
-	st = filter(st)
+	p.set(id, filter(st))
+}
+
+// SetState is State with what is left past the dead zones: what the readers get.
+// For tests.
+func (p *Pads) SetState(id ID, st State) { p.set(id, deadZones(st, 0, 0, 0)) }
+
+func (p *Pads) set(id ID, st State) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	i, s := p.slot(id)
 	if s == nil {
 		return
 	}
+	st = hold(st, s.state.Buttons)
+	changed := s.state != st
 	s.state = st
 	for _, r := range p.readers {
 		if !r.on {
@@ -260,7 +332,11 @@ func (p *Pads) State(id ID, st State) {
 		rp.ignored &= st.Buttons
 		down := st.Buttons &^ rp.ignored
 		rp.pressed |= down &^ rp.down
+		rp.released |= rp.down &^ down
 		rp.down = down
+		if changed {
+			r.tell()
+		}
 	}
 }
 

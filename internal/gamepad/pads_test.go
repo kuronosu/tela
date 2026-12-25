@@ -11,7 +11,7 @@ import (
 )
 
 func TestButtonNames(t *testing.T) {
-	for b := range NumButtons {
+	for b := range numNames {
 		if got, ok := ParseButton(b.String()); !ok || got != b {
 			t.Errorf("ParseButton(%q) = %v, %v", b, got, ok)
 		}
@@ -43,7 +43,8 @@ func TestFilter(t *testing.T) {
 
 func TestReader(t *testing.T) {
 	p := New(nil)
-	r := p.NewReader()
+	news := 0
+	r := p.NewReader(func() { news++ })
 	hold := func(b ...Button) {
 		var s State
 		for _, b := range b {
@@ -51,40 +52,92 @@ func TestReader(t *testing.T) {
 		}
 		p.State(7, s)
 	}
-	expect := func(when string, down, pressed Buttons) {
+	expect := func(when string, down, pressed, released Buttons) {
 		t.Helper()
-		if got := r.Read()[0]; got.State.Buttons != down || got.Pressed != pressed {
-			t.Errorf("%s: down %b pressed %b, want %b and %b", when, got.State.Buttons, got.Pressed, down, pressed)
+		if got := r.Read()[0]; got.State.Buttons != down || got.Pressed != pressed || got.Released != released {
+			t.Errorf("%s: down %b pressed %b released %b, want %b, %b and %b", when, got.State.Buttons, got.Pressed, got.Released, down, pressed, released)
+		}
+		if r.Fresh() {
+			t.Errorf("%s: something new after the Read", when)
 		}
 	}
+	const s, e, w = 1 << South, 1 << East, 1 << West
 	p.Connected(7, "Pad")
 	hold(South)
 	if got := r.Read()[0]; !got.Connected || got.Name != "Pad" || got.State != (State{}) {
 		t.Errorf("off: %+v", got)
 	}
 	r.SetOn(true)
-	expect("a button from before it came on", 0, 0)
+	expect("a button from before it came on", 0, 0, 0)
 	hold(South, East)
-	expect("another", East.Mask(), East.Mask())
+	expect("another", e, e, 0)
 	hold()
+	expect("up", 0, 0, e)
 	hold(South)
 	hold()
-	expect("a quick press", 0, South.Mask())
-	expect("the same, read again", 0, 0)
+	expect("a quick press", 0, s, s)
+	expect("the same, read again", 0, 0, 0)
 	hold(West)
+	expect("held", w, w, 0)
 	r.SetOn(false)
+	expect("off", 0, 0, 0)
 	r.SetOn(true)
-	expect("off and on", 0, 0)
+	expect("and on", 0, 0, 0)
+	hold()
+	hold(West)
+	expect("pressed again", w, w, 0)
+
+	r.Start()
+	news = 0
+	hold(West)
+	if r.Fresh() || news != 0 {
+		t.Error("the same state is new")
+	}
 	hold(West, North)
+	hold(West, North, East)
+	if !r.Fresh() || news != 1 {
+		t.Errorf("a change: fresh %v, told %d times, want once until the Read", r.Fresh(), news)
+	}
+	r.Read()
 	p.Disconnected(7)
-	if got := r.Read()[0]; got != (Pad{}) {
-		t.Errorf("gone: %+v", got)
+	if got := r.Read()[0]; got != (Pad{}) || news != 2 {
+		t.Errorf("gone: %+v, told %d times", got, news)
+	}
+}
+
+func TestSticksAsButtons(t *testing.T) {
+	p := New(nil)
+	r := p.NewReader(nil)
+	r.SetOn(true)
+	p.Connected(1, "Pad")
+	for _, c := range []struct {
+		x, y float32
+		want Buttons
+	}{
+		{0, -0.49, 0},
+		{0, -0.5, LeftStickUp.Mask()},
+		{0, -0.45, LeftStickUp.Mask()}, // held there
+		{0, -0.39, 0},
+		{0, -0.45, 0},
+		{0.7, -0.7, LeftStickUp.Mask() | LeftStickRight.Mask()},
+		{-1, 0, LeftStickLeft.Mask()},
+		{0, 1, LeftStickDown.Mask()},
+	} {
+		p.SetState(1, State{LeftX: c.x, LeftY: c.y})
+		if got := r.Read()[0].State.Buttons; got != c.want {
+			t.Errorf("(%g, %g): %b, want %b", c.x, c.y, got, c.want)
+		}
+	}
+	p.SetState(1, State{RightX: 1, RightY: -0.6})
+	pad := r.Read()[0]
+	if pad.State.Buttons != RightStickRight.Mask()|RightStickUp.Mask() || pad.Pressed != pad.State.Buttons || pad.Released != LeftStickDown.Mask() {
+		t.Errorf("the right one: %+v", pad)
 	}
 }
 
 func TestNumbers(t *testing.T) {
 	p := New(nil)
-	r := p.NewReader()
+	r := p.NewReader(nil)
 	for id := range ID(Max + 1) {
 		p.Connected(id, fmt.Sprint(id))
 	}
@@ -116,7 +169,7 @@ func TestHeldBeforeActive(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var sink Sink
 		p := New(func(s Sink) Driver { sink = s; s.Connected(1, "Pad"); return &heldDriver{sink: s} })
-		r := p.NewReader()
+		r := p.NewReader(nil)
 		r.Start()
 		r.SetOn(true)
 		synctest.Wait()
@@ -163,7 +216,7 @@ func TestDriver(t *testing.T) {
 			}
 			d.log = nil
 		}
-		r := p.NewReader()
+		r := p.NewReader(nil)
 		r.SetOn(true)
 		expect("before anybody asks for a pad")
 		r.Start()
@@ -182,7 +235,7 @@ func TestDriver(t *testing.T) {
 		expect("a rumble while off")
 		r.Close()
 		expect("closed", "close")
-		r = p.NewReader()
+		r = p.NewReader(nil)
 		r.Start()
 		expect("again", "open")
 		p.Disconnected(1)

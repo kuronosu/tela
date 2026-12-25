@@ -22,8 +22,6 @@ const period = 4
 // refuses a longer one.
 const maxEffect = 5000
 
-var global = js.Global()
-
 var lastID atomic.Uint64
 
 // Driver reads the pads of the page.
@@ -51,7 +49,7 @@ type pad struct {
 
 // Open returns the page's driver, or nil if the browser gives it no pads.
 func Open(sink gamepad.Sink) gamepad.Driver {
-	nav := global.Get("navigator")
+	nav := js.Global().Get("navigator")
 	if !nav.Truthy() || nav.Get("getGamepads").Type() != js.TypeFunction {
 		return nil
 	}
@@ -87,7 +85,7 @@ func try(f func()) {
 // permissions policy makes it throw: then there are none.
 func gamepads() (list []js.Value) {
 	try(func() {
-		v := global.Get("navigator").Call("getGamepads")
+		v := js.Global().Get("navigator").Call("getGamepads")
 		for i := range v.Length() {
 			list = append(list, v.Index(i))
 		}
@@ -110,8 +108,8 @@ func (d *Driver) SetActive(active bool) {
 	if active {
 		method = "addEventListener"
 	}
-	global.Call(method, "gamepadconnected", d.changed)
-	global.Call(method, "gamepaddisconnected", d.gone)
+	js.Global().Call(method, "gamepadconnected", d.changed)
+	js.Global().Call(method, "gamepaddisconnected", d.gone)
 	if active {
 		d.look() // before returning: what is held now is no press
 	}
@@ -122,9 +120,9 @@ func (d *Driver) schedule() {
 	need := d.active && len(d.pads) > 0
 	switch {
 	case need && d.timer.IsUndefined():
-		d.timer = global.Call("setInterval", d.tick, period)
+		d.timer = js.Global().Call("setInterval", d.tick, period)
 	case !need && !d.timer.IsUndefined():
-		global.Call("clearInterval", d.timer)
+		js.Global().Call("clearInterval", d.timer)
 		d.timer = js.Undefined()
 	}
 }
@@ -252,7 +250,7 @@ func (d *Driver) Rumble(id gamepad.ID, low, high float32, dur time.Duration) {
 		if p.Truthy() {
 			// Any function of the browser's: a refusal nobody takes is an
 			// error in the console.
-			p.Call("catch", global.Get("Boolean"))
+			p.Call("catch", js.Global().Get("Boolean"))
 		}
 	})
 }

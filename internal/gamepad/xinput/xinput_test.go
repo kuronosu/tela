@@ -276,7 +276,7 @@ func TestPads(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		f := &fake{}
 		p := gamepad.New(func(s gamepad.Sink) gamepad.Driver { return newDriver(f, s) })
-		r := p.NewReader()
+		r := p.NewReader(nil)
 		r.Start()
 		r.SetOn(true)
 		synctest.Wait()
