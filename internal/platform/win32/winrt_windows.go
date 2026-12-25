@@ -23,11 +23,10 @@ var delegateVtbl struct {
 	fns [4]uintptr // IUnknown + Invoke
 }
 
-// add adds a handler to the event of o whose add_ method is vt. iid is the
-// ID of the handler's type, a TypedEventHandler. f is called with the event's
-// arguments, which are WinRT's, on any thread: it must not block. keep, if it is
-// not 0, lives until no call of f can come.
-func (h *delegate) add(o comObject, vt int, iid string, keep comObject, f func(args comObject)) int32 {
+// newDelegate returns a handler of the type iid with one reference, the
+// caller's. f is called with the second argument of its Invoke, which is
+// WinRT's, on any thread; final runs when the last reference goes.
+func newDelegate(iid string, f func(arg comObject), final func()) *comServer {
 	delegateVtbl.Do(func() {
 		delegateVtbl.fns = [4]uintptr{
 			syscall.NewCallback(comQueryInterface),
@@ -36,7 +35,15 @@ func (h *delegate) add(o comObject, vt int, iid string, keep comObject, f func(a
 			syscall.NewCallback(delegateInvoke),
 		}
 	})
-	h.server = newComServer(&delegateVtbl.fns[0], []guid{guidOf(iid), iidAgileObject}, f, keep.release)
+	return newComServer(&delegateVtbl.fns[0], []guid{guidOf(iid), iidAgileObject}, f, final)
+}
+
+// add adds a handler to the event of o whose add_ method is vt. iid is the
+// ID of the handler's type, a TypedEventHandler. f is called with the event's
+// arguments, which are WinRT's, on any thread: it must not block. keep, if it is
+// not 0, lives until no call of f can come.
+func (h *delegate) add(o comObject, vt int, iid string, keep comObject, f func(args comObject)) int32 {
+	h.server = newDelegate(iid, f, keep.release)
 	if keep != 0 {
 		keep.call(vtAddRef)
 	}
@@ -59,7 +66,8 @@ func (h *delegate) remove(o comObject, vt int) (hr int32) {
 	return hr
 }
 
-// delegateInvoke is ITypedEventHandler::Invoke(sender, args).
+// delegateInvoke is ITypedEventHandler::Invoke(sender, args), and
+// IAsyncOperationCompletedHandler::Invoke(operation, status).
 func delegateInvoke(this, _, args uintptr) uintptr {
 	if s := comServerOf(this); s != nil {
 		s.impl.(func(comObject))(comObject(args))
@@ -102,7 +110,8 @@ const (
 	vtAsyncInfoStatus    = 6 + 1
 	vtAsyncInfoErrorCode = 6 + 2
 	vtAsyncInfoCancel    = 6 + 3
-	vtAsyncGetResults    = 6 + 2 // IAsyncOperation<T>
+	vtAsyncPutCompleted  = 6 + 0 // IAsyncOperation<T>
+	vtAsyncGetResults    = 6 + 2
 )
 
 // await waits for an IAsyncOperation, or cancels it when ctx is done, and has it
@@ -142,5 +151,26 @@ func await(ctx context.Context, op comObject, what string, result unsafe.Pointer
 			return hresultError(what, code)
 		}
 		return hresultError(what, hrCanceled)
+	}
+}
+
+// whenDone takes op, an IAsyncOperation of an object, and calls f once with its
+// result, which f releases, or with why there is none: when it ends, on any
+// thread, or at once. iid is the ID of the handler's type, an
+// AsyncOperationCompletedHandler.
+func whenDone(op comObject, iid, what string, f func(result comObject, err error)) {
+	// The operation lets go of the handler, and so of itself, once it called it.
+	h := newDelegate(iid, func(comObject) {
+		var r comObject
+		if hr := op.call(vtAsyncGetResults, uintptr(unsafe.Pointer(&r))); hr < 0 {
+			f(0, hresultError(what, hr))
+			return
+		}
+		f(r, nil)
+	}, op.release)
+	hr := op.call(vtAsyncPutCompleted, h.ptr())
+	h.release()
+	if hr < 0 {
+		f(0, hresultError(what, hr))
 	}
 }
