@@ -52,7 +52,8 @@ import (
 // when some node, the root, the focus or the static selection changed, or
 // there is something to announce. A window that has no frame yet when its
 // bridge starts sends its root alone, so that an assistive technology finds
-// the window and is told of its content when it comes. The focus is the node with StateFocused, else the root.
+// the window and is told of its content when it comes. The focus is the node
+// with StateFocused, else the root.
 //
 // # Announcements
 //
@@ -952,61 +953,61 @@ func (el *Element) accessible() bool {
 	return true
 }
 
-// accessAction performs an assistive technology's request on window v
-// (see the top of access.go).
+// accessAction runs an assistive technology's request on window v (see the
+// top of access.go).
 func (h *Host) accessAction(v *winView, e platform.AccessActionEvent) {
 	if v.acc == nil {
 		return // the bridge stopped: the node IDs name nothing sent
 	}
 	t := v.tree
-	id := semantics.NodeID(e.Node)
-	if el := t.liveElement(id); el != nil && !el.accessible() {
-		t.logf("tela: accessibility action %v on node %d: %v", e.Action, e.Node, fmt.Errorf("%w: %s is hidden or inert", ErrNodeGone, t.describe(el)))
-		return
-	}
-	var err error
-	switch e.Action {
-	case platform.AccessActionDefault:
-		err = t.ClickNode(id)
-	case platform.AccessActionFocus:
-		err = t.FocusNode(id)
-	case platform.AccessActionSetValue:
-		err = t.FillNode(id, e.Value)
-	case platform.AccessActionIncrement:
-		err = t.IncrementNode(id)
-	case platform.AccessActionDecrement:
-		err = t.DecrementNode(id)
-	case platform.AccessActionExpand:
-		err = t.ExpandNode(id)
-	case platform.AccessActionCollapse:
-		err = t.CollapseNode(id)
-	case platform.AccessActionScrollIntoView:
-		err = t.ScrollNodeIntoView(id)
-	case platform.AccessActionScrollBy:
-		err = t.ScrollNodeBy(id, e.DX, e.DY)
-	case platform.AccessActionSetSelection:
-		err = t.SetTextSelectionNode(id, e.Selection.Anchor, e.Selection.Focus)
-	case platform.AccessActionShowMenu:
-		err = t.ShowMenuNode(id)
-	case platform.AccessActionSetNumber:
-		err = t.SetNumberNode(id, e.Number)
-	default:
-		a := semAction(e.Action)
-		switch {
-		case a == 0:
-			return
-		case a&clipboardActions != 0 && !(a == semantics.ActionSelectAll && t.selectsItems(id)):
-			var sel *semantics.TextSelection
-			if e.HasSelection {
-				sel = &semantics.TextSelection{Anchor: e.Selection.Anchor, Focus: e.Selection.Focus}
-			}
-			err = t.EditTextNode(id, a, sel)
-		default:
-			err = t.SelectNode(id, a)
-		}
-	}
+	err := t.accessAction(e)
 	t.flushDiscrete()
 	if err != nil {
 		t.logf("tela: accessibility action %v on node %d: %v", e.Action, e.Node, err)
 	}
+}
+
+func (t *Tree) accessAction(e platform.AccessActionEvent) error {
+	id := semantics.NodeID(e.Node)
+	if el := t.liveElement(id); el != nil && !el.accessible() {
+		return fmt.Errorf("%w: %s is hidden or inert", ErrNodeGone, t.describe(el))
+	}
+	switch e.Action {
+	case platform.AccessActionDefault:
+		return t.ClickNode(id)
+	case platform.AccessActionFocus:
+		return t.FocusNode(id)
+	case platform.AccessActionSetValue:
+		return t.FillNode(id, e.Value)
+	case platform.AccessActionIncrement:
+		return t.IncrementNode(id)
+	case platform.AccessActionDecrement:
+		return t.DecrementNode(id)
+	case platform.AccessActionExpand:
+		return t.ExpandNode(id)
+	case platform.AccessActionCollapse:
+		return t.CollapseNode(id)
+	case platform.AccessActionScrollIntoView:
+		return t.ScrollNodeIntoView(id)
+	case platform.AccessActionScrollBy:
+		return t.ScrollNodeBy(id, e.DX, e.DY)
+	case platform.AccessActionSetSelection:
+		return t.SetTextSelectionNode(id, e.Selection.Anchor, e.Selection.Focus)
+	case platform.AccessActionShowMenu:
+		return t.ShowMenuNode(id)
+	case platform.AccessActionSetNumber:
+		return t.SetNumberNode(id, e.Number)
+	}
+	a := semAction(e.Action)
+	switch {
+	case a == 0:
+		return nil
+	case a&clipboardActions != 0 && !(a == semantics.ActionSelectAll && t.selectsItems(id)):
+		var sel *semantics.TextSelection
+		if e.HasSelection {
+			sel = &semantics.TextSelection{Anchor: e.Selection.Anchor, Focus: e.Selection.Focus}
+		}
+		return t.EditTextNode(id, a, sel)
+	}
+	return t.SelectNode(id, a)
 }

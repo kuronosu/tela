@@ -665,22 +665,17 @@ func (t *Tree) semTrackVolatile(el *Element) {
 	}
 	var deps []semDep
 	if a := el.node.d.aria; a != nil {
-		for _, r := range a.labelledBy {
-			deps = append(deps, semDep{ref: r, el: r.el})
+		read := func(refs ...*elemRef) {
+			for _, r := range refs {
+				if r != nil {
+					deps = append(deps, semDep{ref: r, el: r.el})
+				}
+			}
 		}
-		if r := a.describedBy; r != nil {
-			deps = append(deps, semDep{ref: r, el: r.el})
-		}
+		read(a.labelledBy...)
+		read(a.describedBy)
 		if w := a.w; w != nil {
-			if r := w.controls; r != nil {
-				deps = append(deps, semDep{ref: r, el: r.el})
-			}
-			if r := w.activeDesc; r != nil {
-				deps = append(deps, semDep{ref: r, el: r.el})
-			}
-			if r := w.errorMsg; r != nil {
-				deps = append(deps, semDep{ref: r, el: r.el})
-			}
+			read(w.controls, w.activeDesc, w.errorMsg)
 		}
 	}
 	if el.box.fld != nil || el.box.kind == style.KindButton {

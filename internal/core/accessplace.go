@@ -63,15 +63,21 @@ func (t *Tree) semTextScroller(p *Box) *Box {
 	return t.semScroller(p)
 }
 
-// semScrollerID returns the ID of the node of scroll container s.
+// semScrollerID returns the ID of the node of scroll container s, 0 for nil.
 func (t *Tree) semScrollerID(s *Box) semantics.NodeID {
-	switch {
-	case s == nil:
+	if s == nil {
 		return 0
-	case s == t.rootBox:
-		return t.semID(t.root)
 	}
-	return t.semID(s.el)
+	return t.semID(t.semScrollerEl(s))
+}
+
+// semScrollerEl returns the element of scroll container s, the root's for the
+// window's.
+func (t *Tree) semScrollerEl(s *Box) *Element {
+	if s == t.rootBox {
+		return t.root
+	}
+	return s.el
 }
 
 // semScrollerOf returns the scroll container that n is measured from.
@@ -139,11 +145,7 @@ func (t *Tree) semScrolled(bx *Box) {
 		t.semGeomBox(bx)
 		return
 	}
-	el := bx.el
-	if bx == t.rootBox {
-		el = t.root
-	}
-	t.semMark(el, semPlace)
+	t.semMark(t.semScrollerEl(bx), semPlace)
 	for el := range t.sem.loose {
 		t.semMark(el, semPlace)
 	}
@@ -169,7 +171,7 @@ func (t *Tree) semKeepPlace(el *Element, n *semantics.Node, same bool) *semantic
 	es := &el.sem
 	old := es.node
 	if same && n.Bounds == old.Bounds && n.Scroll == old.Scroll && n.Scroller == old.Scroller && n.Origin == old.Origin &&
-		(n.Layout == nil) == (old.Layout == nil) && n.Layout.Equal(old.Layout) {
+		n.Layout.Equal(old.Layout) {
 		return old
 	}
 	c := *n // in the heap, only now
