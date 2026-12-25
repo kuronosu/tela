@@ -28,6 +28,9 @@ type Pads struct {
 	readers []*Reader
 	running bool // run has not ended
 	waking  bool // the driver is becoming active: what it tells is from before
+	// followed: the driver has been active since a reader came on, so the states
+	// are of now. A Pads without a driver has no other.
+	followed bool
 }
 
 type slot struct {
@@ -88,7 +91,7 @@ func (r *Reader) tell() {
 type Pad struct {
 	Connected bool
 	Name      string
-	State     State // at rest while the reader is off
+	State     State // at rest while the reader is off, and until the driver has looked
 	// Pressed and Released are the buttons that the user pressed and let go since
 	// the Read before. When the reader goes off or the pad goes, all are up and
 	// none is Released.
@@ -175,7 +178,7 @@ func (r *Reader) Read() (pads [Max]Pad) {
 			continue
 		}
 		pads[i] = Pad{Connected: true, Name: s.name, Pressed: rp.pressed, Released: rp.released, slot: i, id: s.id}
-		if r.on {
+		if r.on && (p.followed || p.open == nil) {
 			pads[i].State = s.state
 			pads[i].State.Buttons = rp.down
 		}
@@ -353,6 +356,7 @@ func (p *Pads) set(id ID, st State) {
 // changed makes run look again; p.mu is held.
 func (p *Pads) changed() {
 	if !p.active() {
+		p.followed = false
 		for i := range p.slots { // nobody may stop them later
 			if s := &p.slots[i]; s.rumble.low != 0 || s.rumble.high != 0 {
 				p.setRumble(s, 0, 0, 0)
@@ -380,10 +384,21 @@ func (p *Pads) active() bool {
 	return slices.ContainsFunc(p.readers, func(r *Reader) bool { return r.started && r.on })
 }
 
-func (p *Pads) setWaking(on bool) {
+func (p *Pads) wakes() {
 	p.mu.Lock()
-	p.waking = on
+	p.waking = true
 	p.mu.Unlock()
+}
+
+// follows says that the driver is active: it has told what the pads are like now.
+func (p *Pads) follows() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.waking = false
+	if !p.followed && p.active() {
+		p.followed = true
+		p.tell()
+	}
 }
 
 // run opens the driver, tells it what changes and closes it when no reader is
@@ -406,9 +421,11 @@ func (p *Pads) run() {
 		}
 		p.mu.Unlock()
 		if on && !active {
-			p.setWaking(true)
+			p.wakes()
 			d.SetActive(true)
-			p.setWaking(false)
+		}
+		if on {
+			p.follows()
 		}
 		for _, s := range rumbles {
 			var left time.Duration

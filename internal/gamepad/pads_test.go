@@ -190,6 +190,70 @@ func TestHeldBeforeActive(t *testing.T) {
 	})
 }
 
+// slowDriver takes a while to look at its pad.
+type slowDriver struct {
+	logDriver
+	sink Sink
+	held State
+}
+
+func (d *slowDriver) SetActive(on bool) {
+	if on {
+		time.Sleep(time.Millisecond)
+		d.sink.State(1, d.held)
+	}
+}
+
+// A stick that was let go while nobody listened is not pushed when somebody does.
+func TestStickFromBefore(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		d := &slowDriver{held: State{LeftX: 1, RightTrigger: 1}}
+		p := New(func(s Sink) Driver { d.sink = s; s.Connected(1, "Pad"); return d })
+		news := 0
+		r := p.NewReader(func() { news++ })
+		told := func(when string) {
+			t.Helper()
+			if news != 1 {
+				t.Errorf("%s: told %d times", when, news)
+			}
+			news = 0
+		}
+		r.SetOn(true)
+		r.Start()
+		time.Sleep(time.Second)
+		told("started")
+		if s := r.Read()[0].State; s.LeftX != 1 || s.RightTrigger != 1 {
+			t.Errorf("held: %+v", s)
+		}
+		for _, held := range []State{{}, {LeftX: -1}, {LeftX: -1}} {
+			r.SetOn(false)
+			time.Sleep(time.Second)
+			told("off")
+			r.Read()
+			d.held = held
+			r.SetOn(true)
+			told("on")
+			if s := r.Read()[0].State; s != (State{}) {
+				t.Errorf("before the driver has looked: %+v", s)
+			}
+			time.Sleep(time.Second)
+			told("looked")
+			if s := r.Read()[0].State; s.LeftX != held.LeftX || s.RightTrigger != 0 {
+				t.Errorf("after it: %+v, want %+v", s, held)
+			}
+		}
+		// Off and on before the driver hears of it.
+		r.SetOn(false)
+		r.SetOn(true)
+		synctest.Wait()
+		if s := r.Read()[0].State; s.LeftX != -1 {
+			t.Errorf("off and on at once: %+v", s)
+		}
+		r.Close()
+		synctest.Wait()
+	})
+}
+
 type logDriver struct {
 	mu  sync.Mutex
 	log []string
