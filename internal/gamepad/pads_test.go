@@ -100,6 +100,39 @@ func TestNumbers(t *testing.T) {
 	}
 }
 
+// heldDriver has a pad whose South was held before it became active.
+type heldDriver struct {
+	logDriver
+	sink Sink
+}
+
+func (d *heldDriver) SetActive(on bool) {
+	if on {
+		d.sink.State(1, State{Buttons: South.Mask(), LeftTrigger: 1})
+	}
+}
+
+func TestHeldBeforeActive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var sink Sink
+		p := New(func(s Sink) Driver { sink = s; s.Connected(1, "Pad"); return &heldDriver{sink: s} })
+		r := p.NewReader()
+		r.Start()
+		r.SetOn(true)
+		synctest.Wait()
+		if got := r.Read()[0]; got.State.Buttons != 0 || got.Pressed != 0 {
+			t.Errorf("held from before: down %b pressed %b", got.State.Buttons, got.Pressed)
+		}
+		sink.State(1, State{})
+		sink.State(1, State{Buttons: South.Mask()})
+		if got := r.Read()[0]; got.Pressed != South.Mask() {
+			t.Errorf("pressed again: %b", got.Pressed)
+		}
+		r.Close()
+		synctest.Wait()
+	})
+}
+
 type logDriver struct {
 	mu  sync.Mutex
 	log []string

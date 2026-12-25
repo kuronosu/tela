@@ -103,7 +103,8 @@ type Sink interface {
 type Driver interface {
 	// SetActive says whether anybody listens. A driver starts inactive. While
 	// it is it need not follow the pads, and must not poll them; when it is
-	// active again it tells what changed.
+	// active again it tells what changed, before it returns if it can: a button
+	// that it tells down by then was held from before, and is not a press.
 	SetActive(active bool)
 	// Rumble sets the speed of the motors, low (the heavy one) and high, from 0
 	// to 1, until the next call or, at most, for d. Both are 0 to stop. A pad

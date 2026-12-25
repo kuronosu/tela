@@ -25,6 +25,7 @@ type Pads struct {
 	slots   [Max]slot
 	readers []*Reader
 	running bool // run has not ended
+	waking  bool // the driver is becoming active: what it tells is from before
 }
 
 type slot struct {
@@ -253,6 +254,9 @@ func (p *Pads) State(id ID, st State) {
 			continue
 		}
 		rp := &r.pads[i]
+		if p.waking {
+			rp.ignored |= st.Buttons &^ rp.down
+		}
 		rp.ignored &= st.Buttons
 		down := st.Buttons &^ rp.ignored
 		rp.pressed |= down &^ rp.down
@@ -292,6 +296,12 @@ func (p *Pads) active() bool {
 	return slices.ContainsFunc(p.readers, func(r *Reader) bool { return r.started && r.on })
 }
 
+func (p *Pads) setWaking(on bool) {
+	p.mu.Lock()
+	p.waking = on
+	p.mu.Unlock()
+}
+
 // run opens the driver, tells it what changes and closes it when no reader is
 // left.
 func (p *Pads) run() {
@@ -312,7 +322,9 @@ func (p *Pads) run() {
 		}
 		p.mu.Unlock()
 		if on && !active {
+			p.setWaking(true)
 			d.SetActive(true)
+			p.setWaking(false)
 		}
 		for _, s := range rumbles {
 			var left time.Duration
