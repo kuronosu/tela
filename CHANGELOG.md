@@ -98,6 +98,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - A `relative` or `sticky` `Span` is drawn, and takes the pointer, over the blocks after its paragraph and among the other positioned boxes by its `z-index`, as in Chromium: it was under any later box. Its `top-1/2` and other vertical insets in percent work inside a box with a height.
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
 - A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
+- A menu, or any floating element, limited to the room there is ends at the window's edge at a scale such as 150%: it could end a pixel past it.
 
 ## [0.14.17] - 2026-12-24
 

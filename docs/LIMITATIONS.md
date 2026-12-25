@@ -43,7 +43,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Layout, drawing and input
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
-- **Floating elements:** a menu limited to the room there is can end half a device pixel past the window at x1.5.
 - **Menus (ADR-260):** drawn menus do not read Windows' "always underline access keys" setting (the native menu bar does), menus opened by a long press show the underlines, and a submenu wider than the window overflows on one side.
 - **kit (ADR-263):** `Input` and `Alert` rebuild once after mount to apply their measured padding. A `Preview` below the root ignores its Theme and ColorScheme without a warning. Regenerating the Chromium pages of Tela-only pieces needs the Tailwind CLI.
 - **Drag and drop (ADR-272):** after an autoscroll moves content under a resting drag, the drop target and the caret update only at the next drag event. An Input scrolls only sideways, and a step that goes from an inner container to an outer one ignores the transforms between them. `starting:` does not apply when an ancestor's `display: none` ends.
