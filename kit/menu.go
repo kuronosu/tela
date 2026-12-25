@@ -373,6 +373,17 @@ func menuFloating() []aria.FloatingOption {
 	return []aria.FloatingOption{aria.Size(func(a aria.Available) { a.MaxHeight(a.Height) })}
 }
 
+// submenuFloating is menuFloating for a submenu, which has no room on
+// either side of its trigger when it is wide: it moves over it, up to the
+// window's edge (aria's PopoverOptions), so it may be as wide as the window
+// and no wider.
+func submenuFloating() []aria.FloatingOption {
+	return []aria.FloatingOption{aria.Size(func(a aria.Available) {
+		a.MaxHeight(a.Height)
+		a.MaxWidth(a.Width)
+	})}
+}
+
 // menuStore keeps the state of the uncontrolled checkbox items and radio
 // groups of a menu. It belongs to the component that is always mounted
 // (the dropdown, the bar, the area), because the panel exists only while
@@ -687,7 +698,7 @@ func (p menuPanel[K]) Build() tela.Node {
 	content := st.Content
 	if p.isSub {
 		p.popover = p.sub.PopoverOptions()
-		p.popover.Floating = append(p.popover.Floating, menuFloating()...)
+		p.popover.Floating = append(p.popover.Floating, submenuFloating()...)
 		p.menuProps, p.ref, p.close, content = p.sub.MenuProps, p.sub.MenuRef, p.sub.CloseAll, st.SubContent
 	}
 	pop := aria.UsePopover(p.popover)

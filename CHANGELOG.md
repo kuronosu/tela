@@ -99,6 +99,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - An `inline-block` in the text of a box with a height takes its percentage height (`h-1/2`), and an `absolute` element after a last line break in text is under the last line, not at its end.
 - A negative `outline-offset` past half of its box leaves a small outline in the middle, as in a browser, in place of one that grows out of the box.
 - A menu, or any floating element, limited to the room there is ends at the window's edge at a scale such as 150%: it could end a pixel past it.
+- A submenu of `kit` wider than the window, by its `ContentClass`, takes the window's width in place of going past its edge.
 
 ## [0.14.17] - 2026-12-24
 
