@@ -69,12 +69,13 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Audio and video
 
 - **Audio (ADR-338 to ADR-340):**
-  - AAC plays only in a browser. There is no WMA.
+  - No WMA. No AAC, H.264 nor HEVC on macOS and Linux (ADR-415).
   - A damaged MP3 with LAME's tag tells a longer `Duration` up to the damage.
   - An idle PulseAudio null sink plays the first sound up to 2 s late, and its clock can jump at the start (2 to 4 video frames dropped).
 - **Video files (ADR-341):**
+  - On Windows, H.264 cropped at the left or top shows a few pixels off.
   - An MP4 whose codec or its configuration changes midway stops there. Of a fragmented one only the first edit counts. A source that cannot seek plays no MP4 with `moov` after `mdat`.
-  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (a fragmented MP4 without `mfra`, a live recording in Matroska).
+  - `Duration` is 0 for a file that does not say it when its last fragments or clusters take over 1 MB (an MP4 without `mfra`, a live Matroska).
 - **Video player (ADR-344):** The timer that decodes ahead has no deterministic test.
 
 ### Web

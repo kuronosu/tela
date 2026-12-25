@@ -1,6 +1,6 @@
 # Recipe: audio
 
-Questions: how to play a sound, a song with a seek bar and volume, a queue; "now playing" and the media keys; making samples (a synthesizer, a game); recording the microphone; which formats play (AAC only in a browser); devices; testing sound; what is not there.
+Questions: how to play a sound, a song with a seek bar and volume, a queue; "now playing" and the media keys; making samples (a synthesizer, a game); recording the microphone; which formats play (AAC on Windows and in a browser); devices; testing sound; what is not there.
 
 Package `audio` follows HTML's `<audio>`. `UsePlayer` returns a `*audio.Player` whose state is `tela.Value` fields that only it sets: `CurrentTime`, `Duration`, `Paused`, `Ended`, `Waiting`, `Volume`, `Muted`, `Tags` (`Title`, `Artist`, `Album`, `Cover`), `Err`. Methods: `Play`, `Pause`, `Toggle`, `Seek(seconds)`, `SetVolume(0..1)`, `SetMuted`, `Time()`. They never wait and are safe from any goroutine. A paused player runs nothing.
 
@@ -116,7 +116,7 @@ func TestSong(t *testing.T) {
 
 `Sounds()` (`Samples`, `Duration()`, `Peak()`), `Speak(samples)`, `Devices`, `AddDevice`, `RemoveDevice`, `SetDefaultDevice`, `DenyMicrophone(true)`, `telatest.WithAudioDevices(...)`. `app.MediaSession()` (`Title`, `Artist`, `Artwork`, `State`, `Position`, `Actions`, `Updates`), `app.SendMediaAction("toggle"|"nexttrack"|...)`, `app.SeekMedia(d)`, `app.SetMediaVolume(v)`, `app.SetMediaShuffle(true)`, `app.SetMediaRepeat("one")`, `app.Unsupported(telatest.MediaSessions)`.
 
-**Not there:** AAC on a desktop, effects, playback rate, ALSA without a server.
+**Not there:** AAC on macOS and Linux, effects, playback rate, ALSA without a server.
 
 ## Common mistakes
 

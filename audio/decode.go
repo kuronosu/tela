@@ -37,9 +37,9 @@ type Format = pcm.Format
 type Tags = pcm.Tags
 
 // Decoder reads the samples of a sound: WAV, FLAC, MP3 (and MPEG Layers I and
-// II), Ogg Vorbis and Ogg Opus, and AAC in a browser. [Open] and [NewDecoder] make one. It is for
-// drawing a waveform, converting a file or mixing sounds in an [Output]; a
-// player decodes by itself ([UsePlayer]).
+// II), Ogg Vorbis and Ogg Opus, and AAC where the system decodes it. [Open] and
+// [NewDecoder] make one. It is for drawing a waveform, converting a file or mixing
+// sounds in an [Output]; a player decodes by itself ([UsePlayer]).
 //
 // It is used by one goroutine at a time.
 type Decoder struct {
@@ -119,7 +119,8 @@ func closeDecoder(d pcm.Decoder) {
 // reading ahead more than it needs. Closing the decoder does not close r.
 //
 // The error wraps [ErrFormat] when r is not a sound, and [ErrUnsupported] when
-// it is one that this package does not decode, such as AAC outside a browser.
+// it is one that this package does not decode, such as AAC where the system does
+// not.
 func NewDecoder(r io.Reader) (*Decoder, error) {
 	d, err := newDecoder(r)
 	if err != nil {

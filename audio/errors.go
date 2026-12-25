@@ -21,7 +21,8 @@ var (
 	// damaged.
 	ErrFormat = pcm.ErrFormat
 	// ErrUnsupported: the data is sound, in a format or with a feature that
-	// this package does not have, such as AAC outside a browser.
+	// this package does not have, such as AAC where the system does not
+	// decode it.
 	ErrUnsupported = pcm.ErrUnsupported
 	// ErrNotSeekable is returned by [Decoder.Seek] for a source that is read
 	// once, forward.

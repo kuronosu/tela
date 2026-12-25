@@ -26,9 +26,11 @@
 // function, and Paused or Err in the build. A sound without a picture, such as
 // the click of a button, is a player too: Seek(0) and Play.
 //
-// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play; WMA
-// does not ([ErrUnsupported]), and AAC (.m4a, .aac) only in a browser, with the
-// browser's decoder. The format is recognized by the content of the file.
+// WAV, FLAC, MP3 (and MPEG Layers I and II), Ogg Vorbis and Ogg Opus play, and AAC
+// (.m4a, .aac) with the decoder of the system: on Windows, where an N edition needs
+// its Media Feature Pack, and in a browser, and not yet on macOS and Linux. What does
+// not play, as WMA, is [ErrUnsupported]. The format is recognized by the content of
+// the file.
 //
 // # Media keys
 //

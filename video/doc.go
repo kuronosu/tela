@@ -1,6 +1,6 @@
 // Package video plays video files: VP8, VP9 and AV1 in WebM,
-// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. In a
-// browser also what it decodes: H.264, HEVC and AAC.
+// Matroska, MP4 and IVF, with their Opus or Vorbis sound, without cgo. On Windows
+// and in a browser also what the system decodes: H.264, HEVC and AAC.
 //
 // # Playing
 //
@@ -25,11 +25,15 @@
 //
 //	import _ "github.com/kuronosu/tela/video/codecs"
 //
-// A file of a codec that is not imported, or of one Tela does not decode
-// (H.264, HEVC), sets Err with an error that says so and wraps
-// [ErrUnsupported]. A sound that is not decoded (AAC, outside a browser) is
-// left out, with a dev warning, and the picture plays alone. Of several tracks of a kind, the
-// default one plays, else the first.
+// H.264, HEVC and AAC need no import: they play with the decoders of the system, on
+// Windows and in a browser, and not yet on macOS and Linux. Windows has those of
+// H.264, of 8 bits, and AAC, an N edition with its Media Feature Pack, and that of
+// HEVC with "HEVC Video Extensions" from the Microsoft Store.
+//
+// A file of a codec that is not imported, or that the system does not decode, sets
+// Err with an error that says what is missing and wraps [ErrUnsupported]. A sound
+// that is not decoded is left out, with a dev warning, and the picture plays alone.
+// Of several tracks of a kind, the default one plays, else the first.
 //
 // # In a browser
 //

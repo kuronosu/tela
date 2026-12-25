@@ -10,6 +10,11 @@
 // github.com/gen2brain/gav1d (AV1, from dav1d), pure Go ports with Go assembly
 // for amd64, arm64 and riscv64; -tags noasm builds them without the assembly.
 //
+// H.264, HEVC and AAC have none: they play with those of the system, where Tela uses
+// them (see package video). What calls them adds about 170 KB to a program for Windows
+// that plays video, and there H.264 of 1080p goes at some 270 frames per second in a
+// virtual machine of 6 cores.
+//
 // What they add to a stripped linux/amd64 binary, about:
 //
 //	                 asm      noasm

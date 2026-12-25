@@ -127,10 +127,10 @@ does not load it again.
 | `audio.Live(key, open)` | A `Stream` of what goes on without the player, such as a radio: `Pause` ends the connection, and `Play` opens another and plays what is on now, from time 0 |
 
 The format is recognized by the content: **WAV, FLAC, MP3** (and MPEG layers I
-and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays
-[in a browser](#in-a-browser) only**, with the browser's decoder. In a program
-for the desktop it does not, because of its patents, and WMA never does
-(`audio.ErrUnsupported`). A file that does not open or decode sets
+and II), **Ogg Vorbis and Ogg Opus**. **AAC (`.m4a`, `.aac`) plays with
+the system's decoder**: on Windows (an N edition needs its Media Feature Pack) and
+[in a browser](#in-a-browser), and not yet on macOS and Linux. There, and for WMA,
+the error is `audio.ErrUnsupported`. A file that does not open or decode sets
 `Player.Err` and calls `OnError`; `Play` tries again.
 
 `Player.Tags` is what the file says about itself: `Title`, `Artist`, `Album`,
@@ -360,7 +360,7 @@ binary of an app, and an app that never imports `audio` pays nothing.
 
 ## What is not there
 
-- **AAC and M4A** outside a browser, **WMA**, and any other format that is not in
+- **AAC and M4A** on macOS and Linux, **WMA**, and any other format that is not in
   the list above: convert them, or
   decode them with a package of your own and give `Bytes` or an `Output` the
   samples.

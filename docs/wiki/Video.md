@@ -79,9 +79,16 @@ The decoders are not linked unless the app imports them: `video/vp8`,
 the binary, and how fast it decodes, is in
 [their documentation](https://pkg.go.dev/github.com/kuronosu/tela/video/codecs)).
 A file of a codec that is not imported sets `Err` to an error that names the
-import. H.264 and HEVC play only [in a browser](#in-a-browser); elsewhere they
-set `Err` (`errors.Is(err, video.ErrUnsupported)`): convert them, as with `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
-AAC sound plays only in a browser too. A sound that is not decoded is left out
+import.
+
+**H.264, HEVC and AAC** need no import: the system decodes them, on Windows and
+[in a browser](#in-a-browser), and not yet on macOS and Linux. Windows has H.264 (of
+8 bits) and AAC, an N edition with its Media Feature Pack, and HEVC with "HEVC Video
+Extensions" from the Microsoft Store. Without a decoder they set `Err`, which says
+what is missing (`errors.Is(err, video.ErrUnsupported)`): files of your own play
+everywhere as VP9, `ffmpeg -i in.mp4 -c:v libvpx-vp9 -c:a libopus out.webm`.
+
+A sound that is not decoded is left out
 with a dev warning, which says why, and the picture plays alone. Of several tracks of a kind, the default one plays.
 
 The sources are [those of audio](Audio#sources-and-formats): `video.Path`, `FS`,
@@ -157,7 +164,7 @@ A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 
 ## What is not there
 
-- **H.264, HEVC and AAC** outside a browser.
+- **H.264, HEVC and AAC** on macOS and Linux.
 - **Captions, playback rate, picture-in-picture.**
 
 ## See also
