@@ -161,6 +161,38 @@ func TestTouchSelectMenuCommands(t *testing.T) {
 	wantMenu(t, a, "Copy")
 }
 
+// TestTouchSelectMouse: a mouse beside the finger, as on a laptop with a touch
+// screen.
+func TestTouchSelectMouse(t *testing.T) {
+	a := mountPhone(t, paragraphs)
+	a.LongPress(telatest.ByTestID("tres"))
+	a.Click(telatest.ByRole("button", "Copy"))
+	if got := a.Clipboard().Text(); got != "tres" {
+		t.Errorf("the mouse copied %q", got)
+	}
+	wantSelected(t, a, "tres")
+	wantMenu(t, a, "")
+
+	// Elsewhere it clears the selection, as its own.
+	x, y := middle(a, "tres")
+	tapAt(a, x, y)
+	wantMenu(t, a, "Copy Select All")
+	a.Click(telatest.ByTestID("empty"))
+	wantSelected(t, a, "")
+	wantMenu(t, a, "")
+
+	// While a finger goes on with its word, too, and nothing stays of it.
+	f := hold(a, x, y)
+	a.Click(telatest.ByTestID("empty"))
+	f.Move(x+40, y)
+	f.Up()
+	wantSelected(t, a, "")
+	wantMenu(t, a, "")
+	a.LongPress(telatest.ByTestID("tres"))
+	wantSelected(t, a, "tres")
+	wantMenu(t, a, "Copy Select All")
+}
+
 // TestTouchSelectOthers: what keeps its meaning.
 func TestTouchSelectOthers(t *testing.T) {
 	var log []string

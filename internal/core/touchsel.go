@@ -56,8 +56,9 @@ import (
 // come back where the selection is.
 //
 // A tap on the selection hides or shows the menu; one elsewhere clears the
-// selection, but on a button, which acts on it. Typing, a press of another
-// pointer or the keyboard take the handles away and leave the selection.
+// selection, but on a button, which acts on it. Typing, a press of a mouse or a
+// pen that is not on the menu, or the keyboard take the handles away and leave
+// the selection.
 //
 // # Painting
 //
@@ -150,6 +151,15 @@ func inTouchUI(el *Element) bool {
 		}
 	}
 	return false
+}
+
+// onTouchMenu reports whether ps, of any kind, is on core's menu.
+func (t *Tree) onTouchMenu(ps *pointerState) bool {
+	if t.touch.ui.items == 0 {
+		return false
+	}
+	el, _ := t.hitPointer(ps)
+	return inTouchUI(el)
 }
 
 // touchShow starts the touch selection, or changes what it is of.
