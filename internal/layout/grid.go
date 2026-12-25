@@ -201,7 +201,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 			g.clear(horizontal)
 		}
 		g.sortBaselines(m)
-		cols.run(false)
+		cols.run(false, nil)
 		rerunRows := (!avail.h.isDefinite() || !styled.h.ok) && m.pctRows
 		if rerunRows {
 			g.clear(vertical)
@@ -211,7 +211,7 @@ func (e *Engine) grid(n Node, st *Style, in input) output {
 			lines.inner.h = unsized.h
 		}
 		if rerunRows {
-			lines.run(false)
+			lines.run(false, nil)
 		}
 	}
 	if colChanged && !m.pctCols {

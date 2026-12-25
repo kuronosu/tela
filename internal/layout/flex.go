@@ -141,6 +141,7 @@ func (e *Engine) flex(n Node, st *Style, in input) output {
 	styled := known.or(minMax.or(clamped).maybeMaxF(pbSum))
 
 	if in.run == computeSize {
+		e.needs = 0
 		if styled.bothSet() {
 			return outerSize(size{styled.w.v, styled.h.v})
 		}
@@ -207,7 +208,12 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 	crossAutoMargins(lines, &c)
 	totalLineCross := flexContainerCrossSize(lines, known, &c)
 
+	needs := inf
+	if st.isPlainRow() && known.w.ok {
+		needs = rowNeeds(lines[0].items, &c)
+	}
 	if in.run == computeSize {
+		e.needs = needs
 		return outerSize(c.containerSize)
 	}
 
@@ -216,6 +222,9 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 	inflowOverflow, escapes := e.flexFinalPass(n, lines, &c)
 	absOverflow, absEscapes := e.flexAbsolute(n, st, &c)
 	escapes = escapes || absEscapes
+	if escapes || len(items) < n.LayoutChildCount() {
+		needs = inf // absolutely positioned boxes are placed in its width
+	}
 	if escapes && st.absContainer(n.LayoutData().parent == nil) {
 		area, areaOffset := c.absoluteArea()
 		absOverflow = absOverflow.union(e.layoutEscaped(n, area, areaOffset, c.layoutDir, c.scrolls))
@@ -252,6 +261,7 @@ func (e *Engine) flexPreliminary(n Node, st *Style, in input) output {
 		}
 	}
 
+	e.needs = needs
 	return output{size: c.containerSize, overflow: inflowOverflow.union(absOverflow), firstBaseline: baseline, lastBaseline: baseline, escapes: escapes}
 }
 

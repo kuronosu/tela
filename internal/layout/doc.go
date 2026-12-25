@@ -81,8 +81,9 @@
 // results change, through ancestors cheap to check (ADR-280). A request's
 // parent height resolves only the node's own percentage heights, so it is
 // not part of the request of a node without them: a column whose height
-// changes keeps its items' layouts. CheckFull compares the layouts with a
-// fresh layout (core's TELA_CHECK_LAYOUT).
+// changes keeps its items' layouts. A flex row with room for its items keeps
+// theirs when its width changes (fits.go). CheckFull compares the layouts with
+// a fresh layout (core's TELA_CHECK_LAYOUT).
 //
 // A grid of many items also keeps what it worked out from them: where each
 // is placed, what it asks of its tracks and the sizes these got. When some

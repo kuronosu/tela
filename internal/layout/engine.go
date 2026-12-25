@@ -178,7 +178,7 @@ func (e *Engine) settle(n Node) {
 func (e *Engine) checkable(n Node) bool {
 	d := n.LayoutData()
 	c := &d.cache
-	return d.hasLast && c.hasFinal && !c.evicted && c.finalKey == makeKey(&d.last) &&
+	return d.hasLast && c.hasFinal && !c.evicted && !c.lent && c.finalKey == makeKey(&d.last) &&
 		!c.final.escapes && !c.final.escapesFixed
 }
 

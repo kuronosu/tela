@@ -469,8 +469,9 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		if k.ls.Display == layout.DisplayNone {
 			continue
 		}
+		pk := participant(k)
 		switch {
-		case participant(k):
+		case pk:
 			a.parts++
 			if !stacking(k) {
 				a.parts += int(k.parts)
@@ -483,7 +484,7 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		}
 		a.blend = a.blend || blendsIn(k)
 		a.listed = a.listed || k.listed != 0 || k.hasListed
-		if pk := participant(k); !k.hiddenAtom && (pk || k.hasPart) {
+		if !k.hiddenAtom && (pk || k.hasPart) {
 			a.rel = append(a.rel, int32(i))
 		} else if !pk && !k.hiddenAtom {
 			a.cink = a.cink.Union(k.ink)
@@ -496,7 +497,6 @@ func (p *painter) aggKids(bx *Box, kids []*Box, all, deep, chunked bool) kidAgg 
 		default:
 			a.unb = true
 		}
-		pk := participant(k)
 		a.part = a.part || pk || k.hasPart
 		if !pk && !k.hiddenAtom && !atomicFlow(k) && (k.oitem || k.ioutl || k.outl) {
 			a.outl = true

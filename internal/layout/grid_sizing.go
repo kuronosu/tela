@@ -48,8 +48,9 @@ type trackSizer struct {
 // run runs the track sizing algorithm (Taffy's track_sizing_algorithm). It
 // reports false if every track has a fixed size, so that no item was
 // looked at. keyed says that the contributions in set are those of the
-// areas that the items have now.
-func (ts *trackSizer) run(keyed bool) bool {
+// areas that the items have now, and last is what the algorithm gave before
+// for the same space (nil: not known).
+func (ts *trackSizer) run(keyed bool, last *trackResult) bool {
 	tracks, a := ts.tracks, ts.a
 
 	// 11.4 Initialize track sizes.
@@ -90,6 +91,13 @@ func (ts *trackSizer) run(keyed bool) bool {
 		ts.again.prepare(ts)
 	case !keyed:
 		ts.key()
+		if last != nil && last.ok && last.ran && last.version == ts.set.version {
+			// Other areas, and the same contributions.
+			for i := range tracks {
+				tracks[i].base = last.base[i]
+			}
+			return true
+		}
 	}
 
 	// 11.5 Resolve intrinsic track sizes.

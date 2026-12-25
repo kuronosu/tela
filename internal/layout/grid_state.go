@@ -22,7 +22,8 @@ import (
 //     repetitions. MarkDirty of the container drops the state; that of a
 //     child compares what the state took from its style (gridState.restyle).
 //   - The contributions of an item (gridContrib) follow from its own results
-//     and from the size of its grid area, which is their key.
+//     and from the size of its grid area, which is their key. Those of a row
+//     that has room for its items hold in another width (fits.go).
 //   - The sizes of the tracks (trackResult) follow from the contributions and
 //     from the space (gridKey). A container is asked for several sizes in one
 //     Compute (its max-content width, then its layout in a known width), so
@@ -545,7 +546,7 @@ func (ts *trackSizer) size(r *trackResult, sameAreas bool) bool {
 			return true
 		}
 	}
-	ran := ts.run(keyed)
+	ran := ts.run(keyed, r)
 	if len(ts.other) > 3 {
 		r.adj = ts.other[2].alignAdj
 	}
@@ -634,6 +635,10 @@ func (ts *trackSizer) key() {
 	for i := range ts.m.items {
 		k := areaKey(ts.otherSize(&ts.m.items[i]))
 		if set.c[i].key == k {
+			continue
+		}
+		if ts.a == vertical && ts.keepsHeight(i, set.c[i].key, k) {
+			set.c[i].key = k
 			continue
 		}
 		set.c[i] = unsetContrib

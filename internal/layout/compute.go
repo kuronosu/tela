@@ -60,17 +60,17 @@ type input struct {
 	// definite when the container's main size is not).
 	known         optSize
 	knownDefinite boolSize
-	parent        optSize
-	// avail is the space for the border box: whoever asks has taken the
-	// node's margins out of the space it has, auto margins as 0.
-	avail availSize
 	// growH reports that known.h is the height of a block or a grid from
 	// its width through its aspect ratio, which taller content exceeds: the
 	// children are laid out against it and the box grows to them
 	// (ratioHeight).
 	// Only ratioHeight sets it, from the request the cache keys, so it is
 	// not part of the key.
-	growH bool
+	growH  bool
+	parent optSize
+	// avail is the space for the border box: whoever asks has taken the
+	// node's margins out of the space it has, auto margins as 0.
+	avail availSize
 	// pctH is the height the items of a flex container whose height is not
 	// known resolve their percentages against: its height from the aspect
 	// ratio while ratioHeight measures its content. Only ratioHeight sets
@@ -128,6 +128,8 @@ type Engine struct {
 	// one buffer per nesting depth; flexDepth is the depth (flexItems).
 	flexBufs  [][]flexItem
 	flexDepth int
+	// needs is what rowNeeds gave for the flex container just laid out.
+	needs float32
 
 	// Statistics for tests: Measure calls and uncached layout runs.
 	measureCalls int
@@ -165,6 +167,19 @@ func (e *Engine) layout(n Node, in input) output {
 	}
 	if out, ok := d.cache.get(&in); ok {
 		return out
+	}
+	row := in.known.w.ok && !leaf && st.isPlainRow() && inlineContainer(n) == nil
+	if row && !e.fresh {
+		if out, ok := d.cache.inWidth(st, &in, d.parent == nil); ok {
+			d.cache.store(&in, out)
+			if in.run == performLayout {
+				if e.measuring > 0 {
+					e.clobbers++ // as below: d.last is not that of the ancestors
+				}
+				d.last, d.lastOut, d.needLayout = in, out, false
+			}
+			return out
+		}
 	}
 	e.runs++
 	// A size query can lay out descendants fully (flex baselines). That
@@ -208,6 +223,9 @@ func (e *Engine) layout(n Node, in input) output {
 		out = e.fixedPass(n, st, in, out)
 	}
 	d.cache.store(&in, out)
+	if row {
+		d.cache.fits = fmax(d.cache.fits, e.needs)
+	}
 	if in.run == performLayout {
 		if (leaf || inlineContainer(n) != nil) && d.hasLast && inlineHeightChanged(st, &d.last, &in) {
 			layoutChanged(n)
