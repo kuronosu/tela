@@ -18,7 +18,6 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.
   - The flatpak bundle has never been built (no `flatpak-builder` here), and no other squashfs reader has checked the AppImage's image.
-  - A long-lived child of an AppImage app holds the lock of its version, which delays the cleanup of that version.
   - A Windows zip swap that is killed midway has no recovery. Downloads that were not applied stay cached.
   - `tela update manifest` drops the fields it does not know when it rewrites a manifest.
 
