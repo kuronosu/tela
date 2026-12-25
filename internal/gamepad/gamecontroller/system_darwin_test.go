@@ -67,12 +67,23 @@ func TestVirtual(t *testing.T) {
 	defer p.close()
 	t.Logf("%q, %d buttons, %d with a gesture", p.name(), len(p.buttons), len(p.gestures))
 	setValue := darwin.Sel("setValue:")
+	// The directions are set together, on their cross: they have no value of their
+	// own.
+	cross, setCross := darwin.Send(p.profile, m.sel.dpad), darwin.Sel("setValueForXAxis:yAxis:")
+	directions := map[gamepad.Button][2]float32{gamepad.DPadUp: {0, 1}, gamepad.DPadDown: {0, -1}, gamepad.DPadLeft: {-1, 0}, gamepad.DPadRight: {1, 0}}
 	for _, b := range p.buttons {
-		darwin.Send(b.id, setValue, float32(1))
+		set := func(down float32) {
+			if to, ok := directions[b.button]; ok {
+				darwin.Send(cross, setCross, down*to[0], down*to[1])
+			} else {
+				darwin.Send(b.id, setValue, down)
+			}
+		}
+		set(1)
 		if got := p.state(); got.Buttons != b.button.Mask() {
 			t.Errorf("%v down reads %+v", b.button, got)
 		}
-		darwin.Send(b.id, setValue, float32(0))
+		set(0)
 	}
 	darwin.Send(p.triggers[0], setValue, float32(0.25))
 	darwin.Send(p.triggers[1], setValue, float32(0.75))
