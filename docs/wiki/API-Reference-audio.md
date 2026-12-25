@@ -367,7 +367,7 @@ Seek goes to a time, from the start, exactly: the next Read gives the samples fr
 func (d *Decoder) Tags() Tags
 ```
 
-Tags is what the recording says about itself.
+Tags is what the recording says about itself. A chained Ogg stream has several, one after another: they are those of what Read gave last.
 
 ### type Device
 
@@ -409,7 +409,7 @@ Devices returns the devices there are now, the default ones first. It may wait f
 func UseDevices() []Device
 ```
 
-UseDevices returns the devices of the computer, and builds the component again when one is plugged in or out or another becomes the default. It is empty in the first build, before the system answers, and if there is no sound in the computer.
+UseDevices returns the devices of the computer, and builds the component again when one is plugged in or out or another becomes the default. It is empty in the first build, before the system answers, and while there is no sound in the computer, such as before the sound server of Linux starts.
 
 ```go
 for _, d := range audio.UseDevices() {
@@ -789,6 +789,7 @@ type Player struct {
     // Muted is whether it is silenced, without changing Volume.
     Muted *tela.Value[bool]
     // Tags is what the file says about itself: the title, the artist, the cover.
+    // A network radio in Ogg changes them with each song.
     Tags *tela.Value[Tags]
     // Err is why it does not play, nil if nothing failed: the source cannot be
     // opened or decoded, there is no device. Play tries again.
@@ -1122,6 +1123,17 @@ radio := audio.Stream(url, func(ctx context.Context) (io.ReadCloser, error) {
 ```
 
 A player cannot seek in one, and its duration is +Inf unless the data says it. Its reader need not return quickly: the player waits for it ([`Player`](#type-player).Waiting).
+
+Paused, it goes on later with what came next, late if it is live, as HTML's audio element does: a player cannot tell a radio from a long song. A button that turns a radio on and off gives and takes the source instead of pausing, which also ends the connection:
+
+```go
+on, setOn := tela.UseState(false)
+var src audio.Source // none
+if on {
+    src = radio
+}
+audio.UsePlayer(src, audio.Autoplay(true))
+```
 
 #### func (Source) IsZero
 
