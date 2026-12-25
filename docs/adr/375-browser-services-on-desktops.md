@@ -1,7 +1,7 @@
 # ADR-375: What browsers have, on desktops
 
 - **Date:** 2026-12-24
-- **Status:** Proposed, the owner reviews. Extends ADR-370 and ADR-371.
+- **Status:** Accepted by the owner. Extends ADR-370 and ADR-371.
 
 ## Decision
 

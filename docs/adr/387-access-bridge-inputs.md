@@ -1,7 +1,7 @@
 # ADR-387: The rest of what the accessibility bridges need
 
 - **Date:** 2026-12-24
-- **Status:** Proposed, the owner reviews. Extends ADR-376.
+- **Status:** Accepted by the owner. Extends ADR-376.
 
 ## Decision
 

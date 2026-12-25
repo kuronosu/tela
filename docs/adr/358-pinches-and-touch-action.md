@@ -1,7 +1,7 @@
 # ADR-358: Pinches and touch-action
 
 - **Date:** 2026-12-23
-- **Status:** Proposed (asked for by the owner on 2026-12-23; reviews the shape). Extends ADR-350.
+- **Status:** Accepted by the owner. Extends ADR-350.
 
 ## Decision
 

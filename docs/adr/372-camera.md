@@ -1,7 +1,7 @@
 # ADR-372: Package camera
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (that there is a camera: the owner's request).
+- **Status:** Accepted by the owner.
 
 ## Decision
 

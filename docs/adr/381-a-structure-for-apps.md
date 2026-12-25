@@ -1,7 +1,7 @@
 # ADR-381: The structure we recommend for an app
 
 - **Date:** 2026-12-24
-- **Status:** Accepted by the owner in its first form; this one waits for their review.
+- **Status:** Accepted by the owner.
 
 ## Decision
 

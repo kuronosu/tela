@@ -1,7 +1,7 @@
 # ADR-364: Forms without a program
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews. Replaces "Not done" of ADR-355; extends ADR-351.
+- **Status:** Accepted by the owner, with a token as well (ADR-420). Replaces "Not done" of ADR-355; extends ADR-351.
 
 ## Decision
 

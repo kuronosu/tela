@@ -1,7 +1,7 @@
 # ADR-366: Audio in a browser
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews. Extends ADR-338 with a fourth driver, `internal/audio/device/webaudio`.
+- **Status:** Accepted by the owner, with an `AudioWorklet` where there is one (ADR-421). Extends ADR-338 with a fourth driver, `internal/audio/device/webaudio`.
 
 ## Decision
 

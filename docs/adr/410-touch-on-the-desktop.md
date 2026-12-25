@@ -1,7 +1,7 @@
 # ADR-410: Fingers on the desktop
 
 - **Date:** 2026-12-25
-- **Status:** Proposed, the owner reviews: the owner asked for touch on the desktop and has not seen how text is selected. Extends ADR-265, ADR-267 and ADR-358.
+- **Status:** Accepted by the owner. Extends ADR-265, ADR-267 and ADR-358.
 
 ## Decision
 

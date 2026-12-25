@@ -1,7 +1,7 @@
 # ADR-363: What package web lacked
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews. Extends ADR-351 and ADR-355.
+- **Status:** Accepted by the owner. Extends ADR-351 and ADR-355.
 
 ## Decision
 

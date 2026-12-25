@@ -1,7 +1,7 @@
 # ADR-357: web.Socket
 
 - **Date:** 2026-12-23
-- **Status:** Proposed (the owner asked for it on 2026-12-23; reviews the shape). Extends ADR-351.
+- **Status:** Accepted by the owner. Extends ADR-351.
 
 ## Decision
 

@@ -1,7 +1,7 @@
 # ADR-353: Files, fonts and size of a web app
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews. Extends ADR-350; amends ADR-244 (fonts) and ADR-253 (settings) for `js`.
+- **Status:** Accepted by the owner. Extends ADR-350; amends ADR-244 (fonts) and ADR-253 (settings) for `js`.
 
 ## Decision
 

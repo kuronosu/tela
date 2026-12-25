@@ -1,7 +1,7 @@
 # ADR-415: H.264, HEVC and AAC with the system's decoders
 
 - **Date:** 2026-12-25
-- **Status:** Accepted (that the desktop uses the system's decoders: the owner's decision); how, proposed, the owner reviews. Amends ADR-338 and ADR-341, extends ADR-367 and ADR-369.
+- **Status:** Accepted by the owner. Amends ADR-338 and ADR-341, extends ADR-367 and ADR-369.
 
 ## Decision
 

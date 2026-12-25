@@ -1,7 +1,7 @@
 # ADR-356: Vector instructions in the browser's rasterizer
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews. Extends ADR-350; ADR-041 (the CPU rasterizer) stays the reference.
+- **Status:** Accepted by the owner. Extends ADR-350; ADR-041 (the CPU rasterizer) stays the reference.
 
 ## Decision
 

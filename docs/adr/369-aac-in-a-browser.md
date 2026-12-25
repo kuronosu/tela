@@ -1,7 +1,7 @@
 # ADR-369: AAC in a browser
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (that AAC plays with the browser's decoder: the owner's decision of 2026-12-23). Extends ADR-366 and ADR-367, amends ADR-338.
+- **Status:** Accepted by the owner. Extends ADR-366 and ADR-367, amends ADR-338.
 
 ## Decision
 

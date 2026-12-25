@@ -1,7 +1,7 @@
 # ADR-365: A web app that works offline
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (extends ADR-350, ADR-355)
+- **Status:** Accepted by the owner. Extends ADR-350, ADR-355.
 
 ## Decision
 

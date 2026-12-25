@@ -1,7 +1,7 @@
 # ADR-350: The web as a platform
 
 - **Date:** 2026-12-23
-- **Status:** Accepted (the owner opened the phase on 2026-12-23: whole apps and simple pages, one app adapted to client and server; the shape below: proposed, the owner reviews). Amends §1's non-goals, §2, §5, §15.
+- **Status:** Accepted by the owner. Amends §1's non-goals, §2, §5, §15.
 
 ## Decision
 

@@ -1,7 +1,7 @@
 # ADR-342: Textures take YUV planes
 
 - **Date:** 2026-12-19
-- **Status:** Proposed (the owner reviews). Amends ADR-315 ("NV12 goes to Audio and video"); implements ADR-341's pixels.
+- **Status:** Accepted by the owner. Amends ADR-315 ("NV12 goes to Audio and video"); implements ADR-341's pixels.
 
 ## Decision
 

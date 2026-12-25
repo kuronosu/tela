@@ -347,7 +347,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [339](339-audio-package.md) | 2026-12-16 | How `audio`'s player works; fake devices in tests |  |
 | [340](340-media-session.md) | 2026-12-16 | Media session: MPRIS, Windows and macOS media controls (contract v20) |  |
 | [341](341-video.md) | 2026-12-19 | Package `video`: VP8, VP9 and AV1 by `gen2brain/vpx` and `gav1d`; `kit.Video` | amends 315 |
-| [342](342-yuv-textures.md) | 2026-12-19 | YUV textures: `Texture.SubmitYUV` | proposed; amends 315, 341 |
+| [342](342-yuv-textures.md) | 2026-12-19 | YUV textures: `Texture.SubmitYUV` | amends 315, 341 |
 | [343](343-x11-paces-at-the-refresh.md) | 2026-12-19 | X11 paces at the monitor's refresh rate | amends 317 |
 | [344](344-video-player-clock.md) | 2026-12-19 | The video player's clock: the sound is the master |  |
 | [345](345-windows-shared-textures.md) | 2026-12-19 | Textures import Direct3D shared textures on Windows: `tela.D3DTexture` | proposed; amends 315, 316 |
@@ -356,31 +356,31 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [348](348-testdata-out-of-module-zip.md) | 2026-12-22 | Test data stays out of the module zip |  |
 | [349](349-rewritten-history.md) | 2026-12-22 | The repository's history rewritten without old goldens; the original in `refs/archive/*` |  |
 | [350](350-web-platform.md) | 2026-12-23 | The web as a platform (`js/wasm`): canvas, hidden text field, ARIA tree |  |
-| [351](351-package-web.md) | 2026-12-23 | Package `web`: typed functions declared once, `UseQuery`, `UseMutation`, `Sessions` | proposed; amends 350 |
+| [351](351-package-web.md) | 2026-12-23 | Package `web`: typed functions declared once, `UseQuery`, `UseMutation`, `Sessions` | amends 350 |
 | [352](352-pages-as-html.md) | 2026-12-23 | Screens as HTML pages without a program; `telatest.SiteJSON` | amends 350 |
-| [353](353-web-files-and-fonts.md) | 2026-12-23 | Files, fonts and size of a web app; `tela.FontURL` | proposed; amends 244, 253, 350 |
-| [354](354-webgpu-device.md) | 2026-12-23 | The GPU renderer in a browser: a WebGPU device | proposed; amends 281, 282, 350 |
+| [353](353-web-files-and-fonts.md) | 2026-12-23 | Files, fonts and size of a web app; `tela.FontURL` | amends 244, 253, 350 |
+| [354](354-webgpu-device.md) | 2026-12-23 | The GPU renderer in a browser: a WebGPU device | amends 281, 282, 350 |
 | [355](355-pages-on-the-server.md) | 2026-12-23 | Pages made on the server: `web.Pages`, `web.Head`, `web.Main`, `router.Navigate` | amends 351, 352 |
-| [356](356-wasm-vectors.md) | 2026-12-23 | The rasterizer's inner loops with WebAssembly vectors | proposed; amends 350 |
-| [357](357-web-socket.md) | 2026-12-23 | `web.Socket`: a function that talks both ways over a WebSocket | proposed; amends 351 |
-| [358](358-pinches-and-touch-action.md) | 2026-12-23 | A pinch is the wheel with Ctrl; Tailwind's `touch-*` classes (contract v21) | proposed; amends 350 |
-| [359](359-pictures-of-what-moves.md) | 2026-12-23 | `tela.ScaleFn` and `will-change-transform`: a kept picture while the transform changes | proposed; amends 028, 061, 275 |
-| [360](360-links-in-tabs-and-suspended.md) | 2026-12-23 | Links in another tab; `WindowState.Suspended` | proposed; amends 233, 350 |
-| [362](362-web-server-options.md) | 2026-12-23 | Servers behind a proxy (`web.TrustProxies`), `Accept-Language`, `Route.Prerender` | proposed; amends 351, 352, 355 |
-| [363](363-web-client-and-server-gaps.md) | 2026-12-23 | `web`: cookies of a desktop client, `ParseFlags`, `OnSettled`, `Sessions.SignedIn` | proposed; amends 351, 355 |
-| [364](364-forms-without-a-program.md) | 2026-12-23 | Forms without a program: `web.SubmitTo` | proposed; amends 351, 355 |
-| [365](365-web-offline.md) | 2026-12-23 | `tela build -web -offline`: a service worker; `tela package -web` | proposed; amends 350, 355 |
-| [366](366-audio-in-a-browser.md) | 2026-12-23 | Audio in a browser: Web Audio, the microphone, the media session | proposed; amends 338, 340 |
-| [367](367-browser-codecs.md) | 2026-12-23 | `video` decodes with the browser's codecs (WebCodecs) | proposed; amends 341 |
-| [368](368-labels-for-arias-and-kits-texts.md) | 2026-12-23 | Labels for every text that `aria` and `kit` say | proposed; amends 251 |
-| [369](369-aac-in-a-browser.md) | 2026-12-23 | AAC in a browser | proposed; amends 338, 366, 367 |
-| [370](370-browser-services.md) | 2026-12-23 | Browser services: `UseUnsavedChanges`, `Share`, `UseKeepAwake`, `UseOnline`, `SetBadge` (contract v22) | proposed; amends 178, 350 |
-| [371](371-location.md) | 2026-12-23 | The device's location: `desktop.CurrentLocation`, `UseLocation` | proposed |
-| [372](372-camera.md) | 2026-12-23 | Package `camera`, in a browser | proposed |
+| [356](356-wasm-vectors.md) | 2026-12-23 | The rasterizer's inner loops with WebAssembly vectors | amends 350 |
+| [357](357-web-socket.md) | 2026-12-23 | `web.Socket`: a function that talks both ways over a WebSocket | amends 351 |
+| [358](358-pinches-and-touch-action.md) | 2026-12-23 | A pinch is the wheel with Ctrl; Tailwind's `touch-*` classes (contract v21) | amends 350 |
+| [359](359-pictures-of-what-moves.md) | 2026-12-23 | `tela.ScaleFn` and `will-change-transform`: a kept picture while the transform changes | amends 028, 061, 275 |
+| [360](360-links-in-tabs-and-suspended.md) | 2026-12-23 | Links in another tab; `WindowState.Suspended` | amends 233, 350 |
+| [362](362-web-server-options.md) | 2026-12-23 | Servers behind a proxy (`web.TrustProxies`), `Accept-Language`, `Route.Prerender` | amends 351, 352, 355 |
+| [363](363-web-client-and-server-gaps.md) | 2026-12-23 | `web`: cookies of a desktop client, `ParseFlags`, `OnSettled`, `Sessions.SignedIn` | amends 351, 355 |
+| [364](364-forms-without-a-program.md) | 2026-12-23 | Forms without a program: `web.SubmitTo` | amends 351, 355 |
+| [365](365-web-offline.md) | 2026-12-23 | `tela build -web -offline`: a service worker; `tela package -web` | amends 350, 355 |
+| [366](366-audio-in-a-browser.md) | 2026-12-23 | Audio in a browser: Web Audio, the microphone, the media session | amends 338, 340 |
+| [367](367-browser-codecs.md) | 2026-12-23 | `video` decodes with the browser's codecs (WebCodecs) | amends 341 |
+| [368](368-labels-for-arias-and-kits-texts.md) | 2026-12-23 | Labels for every text that `aria` and `kit` say | amends 251 |
+| [369](369-aac-in-a-browser.md) | 2026-12-23 | AAC in a browser | amends 338, 366, 367 |
+| [370](370-browser-services.md) | 2026-12-23 | Browser services: `UseUnsavedChanges`, `Share`, `UseKeepAwake`, `UseOnline`, `SetBadge` (contract v22) | amends 178, 350 |
+| [371](371-location.md) | 2026-12-23 | The device's location: `desktop.CurrentLocation`, `UseLocation` | |
+| [372](372-camera.md) | 2026-12-23 | Package `camera`, in a browser | |
 | [373](373-size-budget-24-mb.md) | 2026-12-23 | The size budget of `examples/hello` is 24 MB | amends 290, 336 |
-| [374](374-images-decoded-by-the-browser.md) | 2026-12-24 | In a browser, the browser decodes large images | proposed; amends 098, 350 |
-| [375](375-browser-services-on-desktops.md) | 2026-12-24 | The browser services and location on desktops | proposed; amends 370, 371 |
-| [376](376-access-tree-for-bridges.md) | 2026-12-24 | What the accessibility tree gives the bridges: settable numbers, relations, text geometry (contract v23) | proposed; amends 246, 277 |
+| [374](374-images-decoded-by-the-browser.md) | 2026-12-24 | In a browser, the browser decodes large images | amends 098, 350 |
+| [375](375-browser-services-on-desktops.md) | 2026-12-24 | The browser services and location on desktops | amends 370, 371 |
+| [376](376-access-tree-for-bridges.md) | 2026-12-24 | What the accessibility tree gives the bridges: settable numbers, relations, text geometry (contract v23) | amends 246, 277 |
 | [377](377-web-functions-are-funcs.md) | 2026-12-24 | A function that `web.Query` declares is called as a function: `ListNotes(ctx, req)` | amends 351 |
 | [378](378-kit-texts-are-strings.md) | 2026-12-24 | The texts of `kit` are strings: `Title: "Settings"`, `Text: "Save"`; `TitleContent` takes a component | amends 129 |
 | [379](379-bind-and-value-field.md) | 2026-12-24 | `Bind` on the controls of `kit`; `Value.Field` binds one field of a struct; a value that nothing stores warns | amends 130, 136 |
@@ -391,7 +391,7 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [384](384-web-usestream.md) | 2026-12-24 | `web.UseStream`: a component listens to a stream while it is mounted | amends 351 |
 | [385](385-form-lists.md) | 2026-12-24 | `Form.List`: the rows of a slice, at any depth, are fields of a form, with their errors and keys; `form.Errors` takes the address of an element | amends 380 |
 | [386](386-github-wiki-retires.md) | 2026-12-24 | The GitHub wiki retires; CI runs the browser tests, the codec vectors and the site on branches | amends 206 |
-| [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | proposed; extends 376 |
+| [387](387-access-bridge-inputs.md) | 2026-12-24 | The rest of what the accessibility bridges need: scroll offsets, the cells of a table, the clipboard, selecting in lists; `tela dev` keeps a screen reader's place | extends 376 |
 | [388](388-number-input.md) | 2026-12-24 | `kit.NumberInput`: a field for a number, pointers for its limits, three places for its buttons |  |
 | [389](389-positioned-spans-in-the-stacking-context.md) | 2026-12-24 | Positioned spans are painted and hit among the boxes of their stacking context | amends 268 |
 | [400](400-notification-links.md) | 2026-12-24 | `Notification.Open`: a link that `UseLaunch` gets when a notification is clicked after its process ended, or without an `OnClick` | extends 297 |
@@ -404,12 +404,12 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [407](407-gamepads-and-mouse-buttons.md) | 2026-12-24 | Gamepads (`f.Pad(0)`: sticks, buttons by place, rumble) and the mouse's buttons in `tela.UseGameInput`, a frame by device; `internal/gamepad` with a driver per system | extends 404 |
 | [408](408-media-sessions-live-sources-and-tags.md) | 2026-12-25 | A media session for videos, with the player as an argument; shuffle and repeat; `audio.Live` and `video.Live`; tags in encoders | amends 340, 344; extends 339 |
 | [409](409-camera-on-linux.md) | 2026-12-25 | `camera` on Linux with V4L2, without the portal and PipeWire; `device/convert`, from a system's picture to a frame | extends 372 |
-| [410](410-touch-on-the-desktop.md) | 2026-12-25 | Fingers on Wayland, X11 and Windows as pointers of their own; text selected with a finger; a long press opens the context menu; proposed | extends 265, 267, 358 |
+| [410](410-touch-on-the-desktop.md) | 2026-12-25 | Fingers on Wayland, X11 and Windows as pointers of their own; text selected with a finger; a long press opens the context menu | extends 265, 267, 358 |
 | [411](411-camera-on-windows.md) | 2026-12-25 | `camera` on Windows with Media Foundation: an asynchronous source reader, its MJPEG decoder; `internal/mfapi`, for the decoders too | extends 372, 409 |
 | [412](412-small-apis.md) | 2026-12-25 | `NumberInput.BindOptional`, `Form.Validate` of some fields, `kit.UseMarkdown`, `oauth.Config.Issuer`, the ARIA props of columns and spans, `h.ID` in the accessibility trees, `telatest` additions, the caret of a prefilled `Input` at its end, `hyphen/de` | amends 270, 380, 387 |
 | [413](413-camera-on-macos.md) | 2026-12-25 | `camera` on macOS with AVFoundation, never run on a Mac; `internal/darwin/privacy`, the question for the microphone and the camera | extends 372, 409, 411 |
 | [414](414-coarse-pointer.md) | 2026-12-25 | `pointer-coarse:` and its family, `tela.UseCoarsePointer`, `SystemSettings.Pointers` by Chromium's rules (contract v30); the larger buttons of `NumberInput` go by it | amends 388, extends 209, 410 |
-| [415](415-the-system-decoders.md) | 2026-12-25 | H.264, HEVC and AAC with the system's decoders: Media Foundation on Windows, VideoToolbox and AudioToolbox on macOS, ffmpeg on Linux (416); `internal/video/sysdec`, what their drivers share | proposed; amends 338, 341; extends 367, 369 |
+| [415](415-the-system-decoders.md) | 2026-12-25 | H.264, HEVC and AAC with the system's decoders: Media Foundation on Windows, VideoToolbox and AudioToolbox on macOS, ffmpeg on Linux (416); `internal/video/sysdec`, what their drivers share | amends 338, 341; extends 367, 369 |
 | [416](416-ffmpeg-on-linux.md) | 2026-12-25 | H.264, HEVC and AAC on Linux with the `ffmpeg` program that is installed, a process over pipes for each track; `internal/video/ffmpeg` | amends 338, 341, 415 |
 | [417](417-places-of-accessibility-nodes.md) | 2026-12-25 | `AccessNode.Bounds` measured from the content of a scroll container (`Scroller`, `Origin`), so that a scroll sends the container alone; `AccessTree.Bounds`, `Layout` and `Moved`; contract v31, protocol 33 | amends 246, 277 |
 | [418](418-gpu-opens-in-the-background.md) | 2026-12-25 | The GPU opens beside the first frame, keeps its compiled shaders on disk and is tried again after a failure; tables for wide shadows, tiles for large images | amends 281, 284, 287 |

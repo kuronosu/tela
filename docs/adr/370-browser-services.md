@@ -1,7 +1,7 @@
 # ADR-370: What browsers have beside a desktop's services
 
 - **Date:** 2026-12-23
-- **Status:** Proposed, the owner reviews (extends ADR-178, ADR-350)
+- **Status:** Accepted by the owner. Extends ADR-178, ADR-350.
 
 ## Decision
 

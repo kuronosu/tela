@@ -1,7 +1,7 @@
 # ADR-354: The GPU renderer in a browser, through WebGPU
 
 - **Date:** 2026-12-23
-- **Status:** Proposed (extends ADR-281, ADR-282, ADR-350; the owner reviews)
+- **Status:** Accepted by the owner. Extends ADR-281, ADR-282, ADR-350.
 
 ## Decision
 
