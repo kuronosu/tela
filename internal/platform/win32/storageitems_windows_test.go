@@ -219,7 +219,10 @@ func TestShareFiles(t *testing.T) {
 	comServers.Lock()
 	before := len(comServers.m)
 	comServers.Unlock()
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // the long name, as Windows gives it
+	if err != nil {
+		t.Fatal(err)
+	}
 	var paths []string
 	for i := range 20 { // more than the 16 that Windows takes from a CF_HDROP
 		paths = append(paths, filepath.Join(dir, "año "+strconv.Itoa(i)+".txt"))
