@@ -148,8 +148,7 @@ Wayland and X11 are the same here, except where a note says so.
   its Media Feature Pack for the camera, AAC and H.264.
 - **On macOS** VP9 plays from version 11 on, on Apple silicon and on many Macs with
   Intel, AV1 only on a Mac with hardware for it (M3 or later), and VP8 does not. The
-  camera and the system's decoders were never tried on a Mac: the code is written from
-  Apple's documentation.
+  camera was never tried on a Mac: the code is written from Apple's documentation.
 - **In a browser** sound starts after the user clicks or presses a key, the
   microphone and the camera need `https`, and video needs `https` or localhost. AAC,
   H.264 and HEVC play where the browser has a decoder for them.
