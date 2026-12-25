@@ -172,8 +172,8 @@ func rangeWidget(n *platform.AccessNode) bool {
 		return false
 	}
 	switch n.Role {
-	case "slider", "spinbutton", "progressbar", "scrollbar", "meter":
-		return true
+	case "slider", "progressbar", "scrollbar", "meter":
+		return true // a spinbutton may be empty, and CurrentValue has no way to say it
 	}
 	return n.Range.HasNow
 }

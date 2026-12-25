@@ -127,6 +127,7 @@ type MarkupField struct {
 	Type, Value, Placeholder string
 	Name                     string
 	Sent                     string // what a form sends, which can differ from Value (OwnValue)
+	Own                      bool   // the field has an OwnValue
 	ReadOnly                 bool
 	MaxLength, Rows          int
 }
@@ -598,7 +599,7 @@ func (b *markupBuilder) primitive(el *Element, comp string) *MarkupNode {
 	}
 	if f := el.box.fld; f != nil {
 		fp := f.props()
-		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Sent: f.sentValue(), Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
+		n.Field = &MarkupField{Name: fp.name, Value: f.ed.RawValue(), Sent: f.sentValue(), Own: fp.sent != nil, Placeholder: fp.placeholder, ReadOnly: fp.readOnly,
 			MaxLength: fp.maxLength, Rows: fp.rows}
 		if !f.multi {
 			n.Field.Type = fieldTypeNames[f.typ]

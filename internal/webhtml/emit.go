@@ -632,7 +632,7 @@ func (e *emitter) field(n *core.MarkupNode, tag string, r *rule, form *sentTo) (
 			e.warn(n, "the request of the form has no field %q", f.Name)
 		default:
 			e.attr("name", f.Name)
-			if f.Sent != value {
+			if f.Own {
 				// The browser sends the field as it is, so it holds the number of
 				// kit.NumberInput and not its text, and shows it in its own way.
 				value, typ = f.Sent, "number"

@@ -329,6 +329,7 @@ func ContactPage() tela.Node {
 - **The request** is a struct of strings, numbers and bools; each field gets the
   text of the input with its `Name`, the name in the JSON. A number that is none
   is an error before the handler, which checks the rest: nothing in the page does.
+  An empty text is 0, or nil for a pointer to a number, as `*int`.
   (From an `Input` of `Type("number")` a browser sends no such text: it is 0.)
 - **After an error** the page comes again with `send.Err`, and with what was typed
   in the fields, but for passwords, `ReadOnly` fields and hidden ones.

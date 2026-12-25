@@ -586,6 +586,21 @@ kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberSides, AriaLabel: "Quantity"}
 kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}   // both at the end
 ```
 
+`BindOptional`, in place of `Bind`, is for a number that may be missing. It takes a
+pointer, and nil is an empty field with its `Placeholder`:
+
+```go
+type Guest struct {
+	Name string
+	Age  *int // nil: not said
+}
+
+kit.NumberInput[int]{BindOptional: guest.Field(func(g *Guest) **int { return &g.Age }), Min: new(0), Placeholder: "Age"}
+```
+
+Emptying the field sets nil at once. A step from nothing goes to `Min`, or to 0
+without one. Each change sets a new pointer, so yours is never written through.
+
 - **`Min` and `Max`** are pointers because 0 is the most common limit; nil is none, and the
   ends of the type are always limits. A button that can go no further is disabled.
 - **`Step`** is 1 when it is 0. The arrows and the buttons go to its multiples, from
@@ -596,13 +611,13 @@ kit.NumberInput[int]{Bind: qty, Buttons: kit.NumberEnd, AriaLabel: "Quantity"}  
   decimals in an integer. The value follows each key that makes a number within the
   limits. What is out of them or unfinished stays as text until the user leaves the
   field or presses Enter; it is then put within the limits. An empty field goes
-  back to its last number.
+  back to its last number, but with `BindOptional`.
 - **The language** says how the number is written and read: `1,250.5` in English,
   `1.250,5` in German, `١٬٢٥٠٫٥` in the Arabic of Egypt. It has the decimals that it needs,
   and at least those of `Step`: with 0.5, `1.0` and `1.5`. The point of a keypad works in
   every language: `1.5` in Spanish is read as `1,5`, and `1.500` as `1500`.
 - **In a form** of [`web.SubmitTo`](Web-Apps), `Name` sends the number as JSON writes it, not its
-  text, and a form that worked gives the field its `DefaultValue` back.
+  text (an empty one is nil in a `*int` of the request), and a form that worked gives the field its `DefaultValue` back.
 - **`Class`** is the whole field's and **`InputClass`** the text's.
 
 On a narrow window, below `md`, the buttons are larger. For a screen that is used with

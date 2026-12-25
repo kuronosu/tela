@@ -402,6 +402,50 @@ func TestFormInTheApp(t *testing.T) {
 	app.ExpectValue(age, "")
 }
 
+// An empty NumberInput with BindOptional is nil in the request, and not 0: from
+// the program, and as the browser sends the page's field.
+func TestSubmitToNumberMissing(t *testing.T) {
+	type guest struct {
+		Age *float64 `json:"age"`
+	}
+	add := web.Mutation[guest, web.None]("test.guest")
+	var got []*float64
+	add.Handle(func(_ context.Context, g guest) (web.None, error) {
+		got = append(got, g.Age)
+		return web.None{}, nil
+	})
+	root := tela.C(func() tela.Node {
+		age := tela.UseValue[*float64](nil)
+		return Form(web.SubmitTo(web.UseMutation(add)),
+			kit.NumberInput[float64]{Name: "age", AriaLabel: "Age", BindOptional: age, Min: new(0.0)}, Button(Text("Add")))
+	})
+	app := telatest.Mount(t, web.WithFakes(root, add.Fake(func(_ context.Context, g guest) (web.None, error) {
+		got = append(got, g.Age)
+		return web.None{}, nil
+	})))
+	age := telatest.ByRole("spinbutton", "Age")
+	app.Fill(age, "0")
+	app.Press("Enter")
+	app.Fill(age, "")
+	app.Press("Enter")
+
+	h := web.Handler(web.Pages(tela.App{Root: root}))
+	s := send(h, "GET /", "").Body.String()
+	if !strings.Contains(s, `name="age" step="any" type="number"`) {
+		t.Errorf("no field for a number in\n%s", brief(s))
+	}
+	key := regexp.MustCompile(`name="_tela" value="([^"]*)"`).FindStringSubmatch(s)
+	if key == nil {
+		t.Fatalf("no key in\n%s", brief(s))
+	}
+	for _, text := range []string{"0", ""} {
+		sendForm(h, "/", url.Values{"_tela": {key[1]}, "age": {text}}.Encode())
+	}
+	if len(got) != 4 || got[0] == nil || *got[0] != 0 || got[1] != nil || got[2] == nil || *got[2] != 0 || got[3] != nil {
+		t.Errorf("the handler got %v, want 0, nil, 0, nil", got)
+	}
+}
+
 // A NumberInput sends its number, whatever the language writes: from the program,
 // and as the browser sends the page's field.
 func TestSubmitToNumberInput(t *testing.T) {
@@ -433,9 +477,9 @@ func TestSubmitToNumberInput(t *testing.T) {
 func TestSubmitToPanics(t *testing.T) {
 	t.Parallel()
 	for want, build := range map[string]func() tela.Node{
-		"has only strings, numbers and bools": func() tela.Node { return Form(web.SubmitTo(web.UseMutation(formTags))) },
-		"SubmitTo on <div>: only Form":        func() tela.Node { return Div(web.SubmitTo(web.UseMutation(formLeave))) },
-		"a zero MutationResult":               func() tela.Node { return Form(web.SubmitTo(web.MutationResult[web.None, web.None]{})) },
+		"has only strings, numbers, pointers to numbers and bools": func() tela.Node { return Form(web.SubmitTo(web.UseMutation(formTags))) },
+		"SubmitTo on <div>: only Form":                             func() tela.Node { return Div(web.SubmitTo(web.UseMutation(formLeave))) },
+		"a zero MutationResult":                                    func() tela.Node { return Form(web.SubmitTo(web.MutationResult[web.None, web.None]{})) },
 	} {
 		func() {
 			defer func() {

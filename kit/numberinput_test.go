@@ -262,6 +262,88 @@ func TestNumberInputEmptyGoesBack(t *testing.T) {
 	app.ExpectValue(amount, "43")
 }
 
+// With BindOptional an empty text is nil, at once and after the field is left.
+func TestNumberInputOptional(t *testing.T) {
+	t.Parallel()
+	type guest struct{ Age *int }
+	first := new(7)
+	var v *tela.Value[guest]
+	var told []int
+	app := telatest.MountFunc(t, func() tela.Node {
+		v = tela.UseValue(guest{})
+		return h.Div(
+			kit.NumberInput[int]{BindOptional: v.Field(func(g *guest) **int { return &g.Age }), Min: new(3), Max: new(120),
+				Placeholder: "Age", AriaLabel: "Amount", OnValueChange: func(n int) { told = append(told, n) }},
+			kit.Button{Text: "Away"})
+	}, telatest.Theme(kit.Theme()))
+	expect := func(text string, want *int) {
+		t.Helper()
+		app.ExpectValue(amount, text)
+		if got := v.Latest().Age; (got == nil) != (want == nil) || got != nil && *got != *want {
+			t.Errorf("with %q the value is %v, want %v", text, got, want)
+		}
+	}
+	expect("", nil)
+	app.Expect(amount, telatest.HasValue(""))
+	app.Focus(amount)
+	app.Press("ArrowUp") // from nothing to Min
+	expect("3", new(3))
+	app.Fill(amount, "")
+	expect("", nil)
+	app.Click(away)
+	expect("", nil)
+	app.Click(decrease)
+	expect("3", new(3))
+	app.Fill(amount, "-") // Min lets no sign in
+	app.Click(away)
+	expect("3", new(3))
+	v.Set(guest{Age: first})
+	app.Advance(0)
+	expect("7", new(7))
+	app.Focus(amount)
+	app.Press("ArrowUp")
+	expect("8", new(8))
+	if *first != 7 {
+		t.Errorf("the pointer of the app was written through: %d", *first)
+	}
+	app.Fill(amount, "1")
+	app.Click(away)
+	expect("3", new(3))
+	v.Set(guest{})
+	app.Advance(0)
+	expect("", nil)
+	if want := []int{3, 3, 8, 3}; !slices.Equal(told, want) {
+		t.Errorf("OnValueChange was called with %v, want %v", told, want)
+	}
+}
+
+func TestNumberInputOptionalWithoutMin(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"ArrowUp", "ArrowDown", "PageUp"} {
+		app := telatest.MountFunc(t, func() tela.Node {
+			return h.Div(kit.NumberInput[float64]{BindOptional: tela.UseValue[*float64](nil), AriaLabel: "Amount"}, kit.Button{Text: "Away"})
+		}, telatest.Theme(kit.Theme()))
+		app.Focus(amount)
+		app.Press(key)
+		app.ExpectValue(amount, "0")
+		app.Fill(amount, "-")
+		app.Click(away)
+		app.ExpectValue(amount, "0")
+	}
+}
+
+func TestNumberInputOptionalAndBind(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if r := fmt.Sprint(recover()); !strings.Contains(r, "BindOptional and a value of its own") {
+			t.Errorf("panicked with %s", r)
+		}
+	}()
+	telatest.MountFunc(t, func() tela.Node {
+		return kit.NumberInput[int]{BindOptional: tela.UseValue[*int](nil), Bind: tela.UseValue(1)}
+	})
+}
+
 // A step goes on from the text, also from one that is out of the limits.
 func TestNumberInputStepsFromTheText(t *testing.T) {
 	t.Parallel()
@@ -451,6 +533,31 @@ func TestNumberInputInForm(t *testing.T) {
 	app.Click(telatest.ByRole("button", "Increase Quantity"))
 	app.ExpectValue(q, "8")
 	app.ExpectCount(telatest.ByRole("alert", ""), 0)
+}
+
+// The rules of a form see nil, and what is wrong shows at the field.
+func TestNumberInputOptionalInForm(t *testing.T) {
+	t.Parallel()
+	type guest struct{ Age *int }
+	app := telatest.MountFunc(t, func() tela.Node {
+		f := kit.UseForm(guest{}, func(g *guest, e *checks.Errors) {
+			if g.Age == nil {
+				e.Add(&g.Age, "Say your age.")
+			}
+		})
+		age := f.Field(func(g *guest) **int { return &g.Age })
+		return h.Form(f.OnSubmit(func(guest) {}),
+			kit.Field{Label: "Age", Error: age.Error(), Children: kit.NumberInput[int]{BindOptional: age, Min: new(0)}},
+			kit.Button{Text: "Send", Type: "submit"})
+	}, telatest.Theme(kit.Theme()))
+	age := telatest.ByRole("spinbutton", "Age")
+	app.Click(telatest.ByRole("button", "Send"))
+	app.ExpectText("Say your age.")
+	app.Expect(age, telatest.Focused(true))
+	app.Fill(age, "0")
+	app.ExpectCount(telatest.ByRole("alert", ""), 0)
+	app.Fill(age, "")
+	app.ExpectText("Say your age.")
 }
 
 func TestNumberInputSemantics(t *testing.T) {

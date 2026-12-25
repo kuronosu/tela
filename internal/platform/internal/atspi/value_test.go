@@ -53,6 +53,18 @@ func TestBridgeSetValue(t *testing.T) {
 	}
 }
 
+// A spinbutton with no number has no Value interface, whose CurrentValue would be 0.
+func TestEmptySpinbutton(t *testing.T) {
+	n := el(2, "spinbutton", "Age")
+	if rangeWidget(&n) {
+		t.Error("an empty spinbutton has the Value interface")
+	}
+	n.Range = platform.AccessRange{HasNow: true}
+	if !rangeWidget(&n) {
+		t.Error("a spinbutton at 0 has no Value interface")
+	}
+}
+
 // TestBridgeSelection: the selected items of a container are those of its
 // groups too, not those of another container in it, and clearing the
 // selection clicks each.

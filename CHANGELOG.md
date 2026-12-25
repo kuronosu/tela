@@ -47,6 +47,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Under `tela dev` a screen reader stays where it was when the app reloads, and an action that it asked for during the reload is done after it (ADR-387).
 - `Bind` on every control of `kit` that has a value: the value and its change in one field, `kit.Input{Bind: name}` with `name := tela.UseValue("")`. `Value.Field` makes a binding to one field of a struct, so a form is one value: `kit.Switch{Bind: form.Field(func(f *Form) *bool { return &f.News })}` (ADR-379).
 - `kit.NumberInput`: a field for a number of any integer or float type, `kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99)}`, with its limits, its steps and buttons in three places. It is written and read as the language does (ADR-388).
+- `kit.NumberInput{BindOptional: age}`, with a `*int`: a number that may be missing. An empty field is nil. A form of `web.SubmitTo` takes a pointer to a number in its request, nil for an empty text (ADR-412).
 - `BindOpen` on every component of `kit` that opens and closes, in place of `Open` and `OnOpenChange`: `kit.Dialog{BindOpen: open}` with `open := tela.UseValue(false)`. In a menu, `BindChecked` on a checkbox item and `Bind` on a radio group. In dev mode, an `Open`, or a menu item, that nothing stores now warns when the user tries to change it (ADR-383).
 - `kit.UseForm`: forms that check themselves. The rules are a func over the whole struct (`e.Add(&a.Email, "Write a full e-mail address.")`), so one may look at two fields. An error shows when the user leaves a field that they changed, or for all when they send the form, which focuses the first one. `Form.Refuse` shows at their fields the messages of a `*web.Error` (ADR-380). `Form.List` edits a slice row by row: `Add`, `Remove`, `Move`, errors that go with their row, and lists in the rows; the rules name an element by its address, `&o.Lines[i].Qty` (ADR-385).
 - Package `form`: `Errors` and `Check`, with nothing of a screen in it, so that a type has its rules and a server runs the same ones.
@@ -101,6 +102,7 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 ### Fixed
 
 - A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
+- A page that a server makes lets a visitor without the program type decimals in a `kit.NumberInput` of floats.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.
 - `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.

@@ -136,9 +136,9 @@ func init() {
 //
 //	kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5}
 //
-// It has a value always: there is no empty one. Its value follows the rule of the
-// whole kit: Bind, or Value and OnValueChange, or DefaultValue to let the field
-// keep it.
+// It has a value always, but with BindOptional, where nil is no number. Its value
+// follows the rule of the whole kit: Bind, or Value and OnValueChange, or
+// DefaultValue to let the field keep it.
 //
 // Min and Max are pointers, since 0 is the most common limit and must differ from
 // no limit: new(0) makes one, and nil is no limit but that of T.
@@ -156,8 +156,8 @@ func init() {
 // stays as text until the field loses the focus or the user presses Enter, which also
 // submits the form: then it is brought to the nearest limit and written as the
 // language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty
-// text, or one that is no number, goes back to the value. A typed number need not
-// be a multiple of Step.
+// text, or one that is no number, goes back to the value; with BindOptional an empty
+// one sets nil at once, and stays. A typed number need not be a multiple of Step.
 //
 // A change of the value from elsewhere while the user types takes the place of the
 // text. So does one of the language.
@@ -177,6 +177,16 @@ type NumberInput[T number] struct {
 	// OnValueChange: a *tela.Value, or a field of the struct in one
 	// ([tela.Value.Field]). The control follows it, whoever changes it.
 	Bind tela.Binding[T]
+	// BindOptional is Bind for a number that may be missing: nil shows the empty
+	// text and its Placeholder, and an empty text sets nil. A step from nil goes
+	// to Min, or to 0 without one. Each change sets a new pointer.
+	//
+	//	type Guest struct {
+	//		Name string
+	//		Age  *int // nil: not said
+	//	}
+	//	kit.NumberInput[int]{BindOptional: guest.Field(func(g *Guest) **int { return &g.Age }), Min: new(0)}
+	BindOptional tela.Binding[*T]
 	// Value points to the number of a controlled field; nil leaves it to the
 	// field, which starts at DefaultValue.
 	Value *T
@@ -184,7 +194,8 @@ type NumberInput[T number] struct {
 	// the nearest limit: without one, it starts at 0 or at Min.
 	DefaultValue T
 	// OnValueChange is called with the new number after every change of the
-	// user. For a controlled field it is how the change is asked for.
+	// user. For a controlled field it is how the change is asked for. It is not
+	// called when the user empties a field with BindOptional.
 	OnValueChange func(T)
 	// Min and Max are the limits, nil for none. They are pointers so that 0 can
 	// be one: Min: new(0), or new(0.0) for a float64.
@@ -196,7 +207,7 @@ type NumberInput[T number] struct {
 	Buttons     NumberButtons
 	Placeholder string
 	// Name names the field in its h.Form, which sends the number as JSON writes
-	// it and not as the language does.
+	// it and not as the language does, and an empty text for none.
 	Name string
 	// ID is the field's id, for a [Label]'s For. Inside a [Field] it
 	// defaults to the field's.
@@ -242,22 +253,33 @@ func (n NumberInput[T]) Build() tela.Node {
 	f := i18n.UseFormatter()
 	fc := tela.UseContext(fieldCtx)
 	steps := newNumberSteps(n.Min, n.Max, n.Step)
-	controlled := n.Bind != nil || n.Value != nil
-	value, on := useControl("NumberInput", "Value", n.Bind, n.Value, n.OnValueChange, n.Disabled || n.ReadOnly)
+	controlled := n.Bind != nil || n.Value != nil || n.BindOptional != nil
+	value, onNumber := useControl("NumberInput", "Value", n.Bind, n.Value, n.OnValueChange, n.Disabled || n.ReadOnly)
+	useFormControl(n.BindOptional)
 	start := n.DefaultValue
 	if r := ratOf(start); r != nil {
 		start = numberOf[T](steps.clamp(r))
 	}
 	own, setOwn := tela.UseState(start)
-	if value == nil {
-		value = &own
-		onChange := on
-		on = func(v T) {
-			setOwn.Set(v)
-			if onChange != nil {
-				onChange(v)
-			}
+	on := func(v *T) {
+		switch {
+		case n.BindOptional != nil:
+			n.BindOptional.Set(v)
+		case !controlled:
+			setOwn.Set(*v)
 		}
+		if v != nil && onNumber != nil {
+			onNumber(*v)
+		}
+	}
+	switch {
+	case n.BindOptional != nil:
+		if value != nil {
+			panic("kit: NumberInput has a BindOptional and a value of its own: give it one of them, BindOptional for a number that may be missing, or Bind or Value")
+		}
+		value = n.BindOptional.Get()
+	case value == nil:
+		value = &own
 	}
 
 	_, bump := tela.UseState(0)
@@ -265,7 +287,7 @@ func (n NumberInput[T]) Build() tela.Node {
 	x.root, x.hold, x.shown, x.bump = tela.UseElementRef(), core.UseTimeout(), tela.UseValue(""), bump
 	rtl := tela.UseDirection() == "rtl"
 	text := tela.UseMemo(func() *numberText { return newNumberText(f, rtl) }, f.Locale(), rtl)
-	x.steps, x.on, x.locked = steps, on, n.Disabled || n.ReadOnly
+	x.steps, x.on, x.locked, x.optional = steps, on, n.Disabled || n.ReadOnly, n.BindOptional != nil
 	x.places = 0
 	if isFloat[T]() {
 		x.places, _ = steps.step.FloatPrec()
@@ -274,7 +296,7 @@ func (n NumberInput[T]) Build() tela.Node {
 	x.reset = nil
 	if !controlled {
 		x.reset = func() {
-			x.value = start
+			x.value = new(start)
 			setOwn.Set(start)
 			x.write()
 		}
@@ -283,8 +305,8 @@ func (n NumberInput[T]) Build() tela.Node {
 		x.hold.Stop()
 	}
 	// What the user types stays while the value is the one it makes.
-	if text != x.text || !sameNumber(*value, x.value) {
-		x.text, x.value, x.draft = text, *value, false
+	if text != x.text || !sameNumber(value, x.value) {
+		x.text, x.value, x.draft = text, clone(value), false
 	}
 	if !x.draft {
 		x.write()
@@ -298,7 +320,7 @@ func (n NumberInput[T]) Build() tela.Node {
 		// The keyboard of a touchscreen, which may have no minus.
 		kids = append(kids, h.Type("number"))
 	}
-	r := ratOf(x.value)
+	r := x.rat()
 	if r != nil {
 		now, _ := r.Float64()
 		kids = append(kids, h.AriaValueNow(now))
@@ -372,13 +394,15 @@ type numberField[T number] struct {
 
 	text               *numberText
 	steps              numberSteps
-	on                 func(T) // nil when nothing stores the value
-	negative, decimals bool    // what may be typed
+	on                 func(*T)
+	negative, decimals bool // what may be typed
 	locked             bool
-	places             int // the least decimals to write
+	optional           bool // nil may be set (BindOptional)
+	places             int  // the least decimals to write
 
-	// value is the one of the last build, or that the user asked for since.
-	value T
+	// value is the one of the last build, or that the user asked for since: nil
+	// for none. It is not the pointer of the app.
+	value *T
 	// shown is the text of the input, and valid the last of it that may be a
 	// number. While draft is set it is what the user types.
 	shown *tela.Value[string]
@@ -393,14 +417,35 @@ type numberField[T number] struct {
 	held bool
 }
 
-// sameNumber is a == b, but for those that are no number, which are shown alike.
-func sameNumber[T number](a, b T) bool { return a == b || ratOf(a) == nil && ratOf(b) == nil }
+// sameNumber is *a == *b, but for those that are no number and nil, which are shown
+// alike.
+func sameNumber[T number](a, b *T) bool {
+	return a != nil && b != nil && *a == *b || ratOrNil(a) == nil && ratOrNil(b) == nil
+}
+
+func ratOrNil[T number](v *T) *big.Rat {
+	if v == nil {
+		return nil
+	}
+	return ratOf(*v)
+}
+
+// clone returns a pointer to a copy.
+func clone[T any](v *T) *T {
+	if v == nil {
+		return nil
+	}
+	return new(*v)
+}
+
+// rat returns the value, nil when it is no number.
+func (x *numberField[T]) rat() *big.Rat { return ratOrNil(x.value) }
 
 func (x *numberField[T]) input() tela.ElementRef { return core.FieldOf(x.root) }
 
 // sent is what a form sends: the number as Go and JSON write it.
 func (x *numberField[T]) sent() string {
-	r := ratOf(x.value)
+	r := x.rat()
 	if r == nil {
 		return ""
 	}
@@ -415,7 +460,7 @@ func (x *numberField[T]) parse(text string) *big.Rat { return x.text.parse(text,
 // write shows the value in place of what was typed.
 func (x *numberField[T]) write() {
 	x.draft, x.typed, x.valid = false, false, ""
-	if r := ratOf(x.value); r != nil {
+	if r := x.rat(); r != nil {
 		x.valid = x.format(r)
 	}
 	core.PublishValue(x.shown, x.valid)
@@ -423,20 +468,18 @@ func (x *numberField[T]) write() {
 
 // set asks for a value. The build that follows shows the one there is, also when
 // nobody took it.
-func (x *numberField[T]) set(v T) {
+func (x *numberField[T]) set(v *T) {
 	if sameNumber(v, x.value) {
 		return
 	}
 	x.value = v
-	if x.on != nil {
-		x.on(v)
-	}
+	x.on(clone(v))
 	x.bump.Update(func(n int) int { return n + 1 })
 }
 
 // change sets the value nearest to r and shows it.
 func (x *numberField[T]) change(r *big.Rat) {
-	x.set(numberOf[T](x.steps.clamp(r)))
+	x.set(new(numberOf[T](x.steps.clamp(r))))
 	x.write()
 }
 
@@ -452,14 +495,14 @@ func (x *numberField[T]) step(n int64) bool {
 		return false
 	}
 	was := x.value
-	from := ratOf(x.value)
+	from := x.rat()
 	if x.draft {
 		if r := x.parse(x.valid); r != nil {
 			from = r
 		}
 	}
-	if from == nil { // not a number: it starts at 0, or at the limit next to it
-		x.change(new(big.Rat))
+	if from == nil { // it starts at Min, or at 0
+		x.change(x.steps.base)
 		return true
 	}
 	to, ok := x.steps.from(from, n)
@@ -502,7 +545,8 @@ func (x *numberField[T]) onChange(e tela.ChangeEvent) {
 	x.take(e.Value)
 }
 
-// take takes the text of the user: a number within the limits is the value.
+// take takes the text of the user: a number within the limits is the value, and an
+// empty text none where there may be none.
 func (x *numberField[T]) take(text string) {
 	if !x.text.accepts(text, x.negative, x.decimals) {
 		core.PublishValue(x.shown, x.valid)
@@ -513,7 +557,9 @@ func (x *numberField[T]) take(text string) {
 		x.typed = false
 	}
 	if r := x.parse(text); r != nil && x.steps.contains(r) {
-		x.set(numberOf[T](r))
+		x.set(new(numberOf[T](r)))
+	} else if x.optional && strings.TrimSpace(text) == "" {
+		x.set(nil)
 	}
 }
 

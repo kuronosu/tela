@@ -34,12 +34,13 @@ import (
 //	        Button(Disabled(join.IsPending), Text("Join")))
 //	}
 //
-// The request is a struct of strings, numbers and bools, or [None], and it
+// The request is a struct of strings, numbers, pointers to numbers and bools, or [None], and it
 // panics for another. A field goes where its h.Name says, which is the name in
 // the JSON, in letters of any case. A text that is no number for a number ends
 // in an [Invalid] error with the name in Error.Fields, before the handler. An
 // empty one is 0, which is also what a browser sends by itself for a field of
-// h.Type("number") with another text. For a bool, "true", "on" and "1" are true.
+// h.Type("number") with another text, or nil where the request has a pointer to a
+// number (kit.NumberInput.BindOptional). For a bool, "true", "on" and "1" are true.
 // Whether the values make sense is for the handler to say: it gets what anyone
 // sent.
 //

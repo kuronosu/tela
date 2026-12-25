@@ -3804,6 +3804,16 @@ type NumberInput[T number] struct {
     // OnValueChange: a *tela.Value, or a field of the struct in one
     // ([tela.Value.Field]). The control follows it, whoever changes it.
     Bind tela.Binding[T]
+    // BindOptional is Bind for a number that may be missing: nil shows the empty
+    // text and its Placeholder, and an empty text sets nil. A step from nil goes
+    // to Min, or to 0 without one. Each change sets a new pointer.
+    //
+    //	type Guest struct {
+    //		Name string
+    //		Age  *int // nil: not said
+    //	}
+    //	kit.NumberInput[int]{BindOptional: guest.Field(func(g *Guest) **int { return &g.Age }), Min: new(0)}
+    BindOptional tela.Binding[*T]
     // Value points to the number of a controlled field; nil leaves it to the
     // field, which starts at DefaultValue.
     Value *T
@@ -3811,7 +3821,8 @@ type NumberInput[T number] struct {
     // the nearest limit: without one, it starts at 0 or at Min.
     DefaultValue T
     // OnValueChange is called with the new number after every change of the
-    // user. For a controlled field it is how the change is asked for.
+    // user. For a controlled field it is how the change is asked for. It is not
+    // called when the user empties a field with BindOptional.
     OnValueChange func(T)
     // Min and Max are the limits, nil for none. They are pointers so that 0 can
     // be one: Min: new(0), or new(0.0) for a float64.
@@ -3823,7 +3834,7 @@ type NumberInput[T number] struct {
     Buttons     NumberButtons
     Placeholder string
     // Name names the field in its h.Form, which sends the number as JSON writes
-    // it and not as the language does.
+    // it and not as the language does, and an empty text for none.
     Name string
     // ID is the field's id, for a [Label]'s For. Inside a [Field] it
     // defaults to the field's.
@@ -3855,7 +3866,7 @@ kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99), AriaLabel: "Quantity"
 kit.NumberInput[float64]{Bind: price, Min: new(0.0), Step: 0.5}
 ```
 
-It has a value always: there is no empty one. Its value follows the rule of the whole kit: Bind, or Value and OnValueChange, or DefaultValue to let the field keep it.
+It has a value always, but with BindOptional, where nil is no number. Its value follows the rule of the whole kit: Bind, or Value and OnValueChange, or DefaultValue to let the field keep it.
 
 Min and Max are pointers, since 0 is the most common limit and must differ from no limit: new(0) makes one, and nil is no limit but that of T.
 
@@ -3863,7 +3874,7 @@ Min and Max are pointers, since 0 is the most common limit and must differ from 
 
 The field takes only what a number of the language has (i18n): its digits and the ASCII ones, the separators of its decimals and its groups, and a minus where Min lets one be. An integer T takes no decimals. A paste and an input method follow the same rule.
 
-The value changes at each key that makes a number within the limits, and the text stays as it is typed. A keypad has a point whatever the language is: in Spanish 1.5 is read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or not finished ("-", "1,"), stays as text until the field loses the focus or the user presses Enter, which also submits the form: then it is brought to the nearest limit and written as the language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty text, or one that is no number, goes back to the value. A typed number need not be a multiple of Step.
+The value changes at each key that makes a number within the limits, and the text stays as it is typed. A keypad has a point whatever the language is: in Spanish 1.5 is read as 1,5, and 1.500 as fifteen hundred. What is out of the limits, or not finished ("-", "1,"), stays as text until the field loses the focus or the user presses Enter, which also submits the form: then it is brought to the nearest limit and written as the language does, with its groups and its decimals, at least those of Step (with 0.5: 1.0, 1.5). An empty text, or one that is no number, goes back to the value; with BindOptional an empty one sets nil at once, and stays. A typed number need not be a multiple of Step.
 
 A change of the value from elsewhere while the user types takes the place of the text. So does one of the language.
 
