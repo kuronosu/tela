@@ -66,7 +66,7 @@ func main() {
 | `golang.org/x/sys` | Unix and Windows syscalls |
 | `golang.org/x/image` | Image decoders, font utilities |
 | `github.com/go-text/typesetting` | Shaping (HarfBuzz port), bidi, segmentation, font discovery |
-| `golang.org/x/text` | `i18n`: language tags and matching, CLDR plural rules (ADR-087; numbers are formatted by `i18n` itself from CLDR data, ADR-266); the test that checks XIM's character sets (ADR-231) |
+| `golang.org/x/text` | `i18n`: language tags and matching (ADR-087; numbers and plurals are of `i18n` itself, from CLDR data, ADR-429); the test that checks XIM's character sets (ADR-231) |
 | `github.com/ebitengine/purego` | macOS backend; the GPU backend, only with the build tag `telagpu`, since it makes a Linux binary dynamically linked (on Windows it only wraps `syscall`; ADR-281) |
 | `github.com/godbus/dbus/v5` | Linux D-Bus: desktop services (portal, notifications, tray; ADR-178) and accessibility (AT-SPI) |
 | `github.com/yuin/goldmark` | `kit.Markdown` (ADR-298) |
