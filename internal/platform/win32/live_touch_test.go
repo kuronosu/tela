@@ -122,9 +122,15 @@ func TestLiveTouch(t *testing.T) {
 			}
 			touch(touchUp, to...)
 		}
-		tap := func(p image.Point) { slide(30*time.Millisecond, image.Point{}, p) }
+		tap := func(p image.Point) {
+			touch(touchDown, p)
+			for range 3 {
+				touch(touchUpdate, p)
+			}
+			touch(touchUp, p)
+		}
 		check := func(what, want string) {
-			got := take()
+			got := strings.TrimPrefix(take(), "mouse move; ")
 			t.Logf("%s: %s", what, got)
 			if got != want {
 				t.Errorf("%s: want %s", what, want)
@@ -137,6 +143,10 @@ func TestLiveTouch(t *testing.T) {
 				t.Errorf("%s: want %s, and no press", what, want)
 			}
 		}
+		// The mouse rests on the window: Windows says so again, unmarked, as a
+		// finger comes down, or just before, when it changes nothing.
+		m := at(300, 300)
+		procSetCursorPos.Call(uintptr(m.X), uintptr(m.Y))
 		take()
 		tap(at(200, 200))
 		check("tap", "touch down; touch up")
@@ -152,7 +162,7 @@ func TestLiveTouch(t *testing.T) {
 		check("tap on the caption", "caption click")
 		slide(0, image.Pt(80, 60), at(200, 20))
 		contains("drag of the caption", "position")
-		slide(0, image.Pt(60, 40), at(638, 478))
+		slide(0, image.Pt(40, 40), at(638, 478))
 		contains("resize from the corner", "size")
 		p := at(200, 20)
 		tap(p)
@@ -182,7 +192,7 @@ func TestLiveTouch(t *testing.T) {
 	})
 	defer deadline.Stop()
 	pw, err := b.NewWindow(platform.WindowOptions{Title: "tela touch", Size: platform.Size{W: 640, H: 480}, Frameless: true, AlwaysOnTop: true,
-		HasPosition: true, Position: image.Pt(200, 150)})
+		HasPosition: true, Position: image.Pt(20, 40)}) // it ends 780 px from the left: a small remote session has room
 	if err != nil {
 		t.Fatal(err)
 	}

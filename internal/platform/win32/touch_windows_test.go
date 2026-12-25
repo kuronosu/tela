@@ -159,6 +159,19 @@ func TestFingerMessages(t *testing.T) {
 				t.Error("they moved the mouse")
 			}
 		})
+		expect("the mouse at rest as a finger comes down", true, func() {
+			if inWine() { // no user's mouse to move
+				m := screenAt(w, 50, 100)
+				procSetCursorPos.Call(uintptr(m.X), uintptr(m.Y))
+			}
+			b.fingerCursor = fingerCursor{}
+			finger(wmPointerDown, 8, 100, 100, pointerInContact|pointerPrimary, pointerInContact|pointerPrimary)
+			var p point
+			procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+			x, y := screenToClient(w.hwnd, int(p.x), int(p.y))
+			sendMessage(w.hwnd, wmMouseMove, 0, mouseLParam(x, y))
+			client(wmPointerUp, 8, 100, 100)
+		}, "down 8 100,100", "up 8 100,100")
 		expect("the cursor where the finger left it, then the mouse", true, func() {
 			p := screenAt(w, 50, 100)
 			b.fingerCursor = fingerCursor{true, point{int32(p.X), int32(p.Y)}}
@@ -256,6 +269,7 @@ func TestFingerDrag(t *testing.T) {
 		{"drop", func(f *fakeTouch, w *Window, p image.Point) {
 			wp, lp := f.set(ptTouch, 3, p, 0, 0)
 			postMessage(w.hwnd, wmPointerUp, wp, lp)
+			postMessage(w.hwnd, wmPointerLeave, wp, lp)
 		}, "src down; src cancel; src enter; src leave; dst enter; dst drop x; src done copy"},
 		{"cancel", func(f *fakeTouch, w *Window, p image.Point) {
 			postMessage(w.hwnd, wmPointerCaptureChanged, 3, 0)

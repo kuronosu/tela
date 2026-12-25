@@ -90,9 +90,10 @@ func (b *Backend) releaseForDrag(d *outgoingDrag) {
 }
 
 // abortFingerDrag cancels the drag with a finger that started in w (nil: in any
-// window), whose messages will not come any more.
+// window), whose messages will not come any more. One whose finger is up drops:
+// the WM_POINTERLEAVE after WM_POINTERUP comes before OLE asks.
 func (b *Backend) abortFingerDrag(w *Window) {
-	if d := b.integ.drag; d != nil && d.touch && (w == nil || d.w == w) {
+	if d := b.integ.drag; d != nil && d.touch && !d.lifted && (w == nil || d.w == w) {
 		d.lifted, d.aborted = true, true
 		b.releaseForDrag(d)
 	}
