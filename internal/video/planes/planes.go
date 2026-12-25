@@ -85,7 +85,7 @@ func (f Format) SetPlanes(m *media.Frame, buf []byte, n int, at []Plane) bool {
 		}
 		u, v := buf[n:n+cw*ch], buf[n+cw*ch:n+2*cw*ch]
 		for r := range ch {
-			split(u[r*cw:(r+1)*cw], v[r*cw:(r+1)*cw], uv[r*at[1].Stride:])
+			Split(u[r*cw:(r+1)*cw], v[r*cw:(r+1)*cw], uv[r*at[1].Stride:])
 		}
 		m.Planes[1], m.Planes[2], m.Stride[1], m.Stride[2] = u, v, cw, cw
 		return true
@@ -100,8 +100,9 @@ func (f Format) SetPlanes(m *media.Frame, buf []byte, n int, at []Plane) bool {
 	return true
 }
 
-// split takes the pairs of uv apart into u and v, which have the same length.
-func split(u, v, uv []byte) {
+// Split takes the pairs of uv, the chroma of NV12, apart into u and v, which have
+// the same length.
+func Split(u, v, uv []byte) {
 	i := 0
 	for ; i+4 <= len(u); i += 4 {
 		x := binary.LittleEndian.Uint64(uv[2*i:])

@@ -60,6 +60,16 @@ var (
 // app was away, and gives it back now that it returned: open it again.
 var ErrSuspended = errors.New("camera: stopped while the app was away")
 
+// Advice is an error with what the user can do about it, for a driver that knows
+// more than the general advice of package camera.
+type Advice struct {
+	Err error
+	Do  string
+}
+
+func (a Advice) Error() string { return a.Err.Error() + ": " + a.Do }
+func (a Advice) Unwrap() error { return a.Err }
+
 // Frame is a picture of a camera, upright: planes (media.Frame), or RGBA when it
 // is not nil, opaque pixels in contiguous rows. Its Release gives back the
 // memory of either.
