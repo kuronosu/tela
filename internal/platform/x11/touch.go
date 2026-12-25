@@ -91,8 +91,8 @@ func (b *Backend) xiTouch(p ptr, ev xiDeviceEvent) {
 	f := b.touch.fingers[i]
 	w, t := f.press.w, b.scrollTime(ev.time)
 	f.pos = pos
-	b.touch.last = f
 	if ev.evtype == xiTouchUpdate {
+		b.touch.last = f
 		switch {
 		case !f.os:
 			b.touchEvent(f, platform.PointerEvent{Action: platform.PointerMove, Buttons: platform.ButtonPrimary.Mask(), Mods: p.mods, Time: t})

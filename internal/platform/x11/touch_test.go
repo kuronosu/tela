@@ -201,6 +201,7 @@ func TestTouchBesideADrag(t *testing.T) {
 		want  string
 	}{
 		{"of a finger", false, []xgb.Event{touchEv(7, xiTouchEnd, 2, 80, 20), touchEv(7, xiTouchUpdate, 1, 40, 20)}, "pointer up" + drag},
+		{"of a finger that moved before", false, []xgb.Event{touchEv(7, xiTouchUpdate, 1, 40, 20), touchEv(7, xiTouchEnd, 2, 80, 20)}, "pointer up" + drag},
 		{"of the mouse", true, []xgb.Event{touchEv(7, xiTouchEnd, 2, 80, 20)}, "pointer up" + drag},
 	} {
 		g := sourceRig(t)
