@@ -79,6 +79,12 @@ var labelDefaults = map[string]string{
 	"tela.numberinput.increaseField": "Increase {field}",
 	"tela.numberinput.decreaseField": "Decrease {field}",
 
+	// The footnotes of kit.Markdown: the name of their region and of the
+	// links to them and back.
+	"tela.markdown.footnotes":    "Footnotes",
+	"tela.markdown.footnote":     "Footnote {n}",
+	"tela.markdown.footnoteBack": "Back to reference {n}",
+
 	// kit.Video. A spoken time is made of hours, minutes and seconds, each
 	// with its own text for one and for any other number.
 	"tela.video.title":          "Video",

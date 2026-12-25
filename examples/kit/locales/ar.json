@@ -33,6 +33,11 @@
     "answer": "اخترت «{answer}»."
   },
   "tela": {
+    "markdown": {
+      "footnotes": "الحواشي",
+      "footnote": "حاشية {n}",
+      "footnoteBack": "العودة إلى المرجع {n}"
+    },
     "video": {
       "title": "فيديو",
       "play": "تشغيل",

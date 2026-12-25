@@ -177,10 +177,10 @@ func (t *Tree) RevealElement(id ElementID) (visible gfx.Rect, moved bool, err er
 		return gfx.Rect{}, false, fmt.Errorf("core: element %d is not displayed", id)
 	}
 	if !t.extentsCurrent() {
-		t.intoView(el) // after the next layout (the scroll phase)
+		t.intoView(el, false) // after the next layout (the scroll phase)
 		return gfx.Rect{}, true, nil
 	}
-	moved = t.scrollIntoView(el)
+	moved = t.scrollIntoView(el, false)
 	return t.visiblePart(el, bx), moved, nil
 }
 

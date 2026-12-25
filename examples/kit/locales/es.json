@@ -33,6 +33,11 @@
     "answer": "Elegiste «{answer}»."
   },
   "tela": {
+    "markdown": {
+      "footnotes": "Notas al pie",
+      "footnote": "Nota {n}",
+      "footnoteBack": "Volver a la referencia {n}"
+    },
     "video": {
       "title": "Video",
       "play": "Reproducir",

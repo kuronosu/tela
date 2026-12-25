@@ -22,6 +22,8 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 
 ### Added
 
+- `kit.Markdown` has footnotes, `[^1]` and `[^1]: text`, with links both ways and a "Footnotes" region; their names are the built-in labels `tela.markdown.footnotes`, `.footnote` and `.footnoteBack`. Its headings have GitHub's anchors, and a link to `#anchor` moves the focus to the heading and scrolls it to the top, without calling `OnLink` (ADR-401).
+
 - Desktop programs have what browsers had (ADR-375):
   - `desktop.UseKeepAwake` keeps the screen on, and so does a playing video.
   - `desktop.UseOnline` tells whether there is a network.

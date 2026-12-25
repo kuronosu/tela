@@ -480,8 +480,8 @@ picture with a fallback, and `AvatarGroup` a row of them that overlap, with a
 "+N"; `Badge` a small label, with tones (`Success`, `Warning`, `Info`) and a
 `Dot`; `Card` a surface with slots; `Label`; `Separator`, with an optional
 `Caption`; `Skeleton` a pulsing placeholder; `Markdown`, which renders CommonMark
-with GitHub's extensions (tables, task lists, strikethrough, autolinks) in the
-theme's tokens.
+with GitHub's extensions (tables, task lists, strikethrough, autolinks,
+footnotes) in the theme's tokens.
 
 ```go
 kit.Alert{Variant: kit.Destructive, Icon: lucide.CircleAlert, Title: "Payment failed", Description: "Your card was declined.",
@@ -510,6 +510,14 @@ only from `tela.Assets` (Tela fetches nothing over the network), and raw HTML is
 shown as text, so a document from outside the app is safe to show. A task list is
 read-only unless `OnToggleTask` is set, and code blocks have no syntax
 highlighting.
+
+Footnotes (`text[^1]` and `[^1]: the note`) are raised numbers that link to a
+"Footnotes" region at the end, and each note links back. Each heading has the
+anchor that GitHub gives it, so a table of contents such as
+`[Install](#install-on-linux)` works: the link moves the focus to the heading and
+scrolls it to the top, without calling `OnLink`. A `#...` that names no heading
+of the document is a link like any other. Another component cannot scroll the
+document to a heading.
 
 ### Buttons and choices
 

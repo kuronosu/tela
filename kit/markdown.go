@@ -10,10 +10,13 @@ package kit
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/yuin/goldmark/ast"
 	east "github.com/yuin/goldmark/extension/ast"
@@ -24,6 +27,7 @@ import (
 	"github.com/kuronosu/tela"
 	"github.com/kuronosu/tela/aria"
 	"github.com/kuronosu/tela/h"
+	"github.com/kuronosu/tela/i18n"
 	"github.com/kuronosu/tela/internal/core"
 	"github.com/kuronosu/tela/internal/gfm"
 )
@@ -131,7 +135,7 @@ func init() {
 }
 
 // Markdown renders CommonMark with GitHub's extensions (tables, task lists,
-// strikethrough and autolinks) as Tela elements, in the look of Tailwind
+// strikethrough, autolinks and footnotes) as Tela elements, in the look of Tailwind
 // Typography's prose at the size of an app, in the theme's tokens. The
 // text is selectable as any static text is, and a selection that crosses
 // blocks copies a blank line between paragraphs and one line break between
@@ -154,9 +158,24 @@ func init() {
 //     nested up to 25 deep; a task-list item is a checkbox, read-only
 //     unless OnToggleTask is set;
 //   - tables, with the alignment of their columns;
+//   - footnotes: "[^1]" is a small raised number that links to the note that
+//     "[^1]: text" defines, and the notes are a region named "Footnotes" at
+//     the end of the document, numbered in the order of their first
+//     references, each with a link back to every reference. A note nothing
+//     refers to is left out, and a reference without a note is its text. The
+//     names of the region and of the links are the built-in labels
+//     "tela.markdown.footnotes", "tela.markdown.footnote" and
+//     "tela.markdown.footnoteBack" of [tela.Labels];
+//   - links within the document: each heading has the anchor GitHub gives it
+//     (its text in lower case, without punctuation, with "-" for each space,
+//     and "-1", "-2"... for the ones that repeat), and a link to "#anchor"
+//     moves the focus to the heading and scrolls it to the top of what
+//     scrolls the document. OnLink is not called for it; a "#..." that names
+//     no heading of the document is a link like any other;
 //   - links (an A with Href) and autolinks, activated by a press or by
 //     Enter: OnLink is called with the destination, or without it the
-//     destination is opened with [tela.OpenURL];
+//     destination is opened with [tela.OpenURL] (but see the links within the
+//     document, above);
 //   - images, only from the files of [tela.Assets]: a destination such as
 //     "img/logo.png" is loaded from there, and Tela fetches nothing over
 //     the network, so any other destination (a URL with a scheme, a
@@ -176,9 +195,9 @@ type Markdown struct {
 	// OnLink is called with the destination of a link when it is pressed
 	// (the URL as an HTML renderer would write it: percent-encoded). Nil
 	// opens it with [tela.OpenURL]; a destination that has no scheme (a
-	// relative link, a "#heading") then does nothing. Use it to route the
-	// links your app understands (a [router]'s paths) and to ask before
-	// leaving for a web page.
+	// relative link, a "#..." that names no heading) then does nothing. Use it
+	// to route the links your app understands (a [router]'s paths) and to ask
+	// before leaving for a web page.
 	OnLink func(href string)
 	// OnToggleTask is called when the user checks or unchecks a task-list
 	// item: index counts the tasks of the document from 0, in document
@@ -197,18 +216,139 @@ type Markdown struct {
 type mdDoc struct {
 	src  []byte
 	root ast.Node
+	// tasks numbers the task-list items in the order of the source: that of
+	// the tree is another, since the footnotes are moved to its end.
+	tasks map[ast.Node]int
+	// anchors are the headings that a link of the document goes to, with
+	// their anchors.
+	anchors map[ast.Node]string
+	// refs are the elements that links within the document go to, by
+	// mdHeadingKey, mdNoteKey and mdRefKey.
+	refs map[string]tela.ElementRef
 }
 
 func parseMarkdown(source string) *mdDoc {
 	src := []byte(source)
-	return &mdDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src))}
+	d := &mdDoc{src: src, root: gfm.Parser().Parse(text.NewReader(src))}
+	d.index()
+	return d
+}
+
+// index numbers the tasks and finds what the links of the document go to.
+func (d *mdDoc) index() {
+	type task struct {
+		item ast.Node
+		at   int
+	}
+	var tasks []task
+	var headings []*ast.Heading
+	var targets map[string]bool // the fragments of the links
+	add := func(key string) {
+		if d.refs == nil {
+			d.refs = map[string]tela.ElementRef{}
+		}
+		d.refs[key] = core.NewElementRef()
+	}
+	gfm.Each(d.root, func(n ast.Node) {
+		switch n := n.(type) {
+		case *ast.ListItem:
+			if is, _ := mdTask(n); is {
+				tasks = append(tasks, task{n, n.FirstChild().Lines().At(0).Start})
+			}
+		case *ast.Heading:
+			headings = append(headings, n)
+		case *ast.Link:
+			if f, ok := mdFragment(mdURL(n.Destination)); ok {
+				if targets == nil {
+					targets = map[string]bool{}
+				}
+				targets[f] = true
+			}
+		case *east.FootnoteLink:
+			add(mdRefKey(n.Index, n.RefIndex))
+		case *east.Footnote:
+			add(mdNoteKey(n.Index))
+		}
+	})
+	slices.SortFunc(tasks, func(a, b task) int { return cmp.Compare(a.at, b.at) })
+	for i, t := range tasks {
+		if d.tasks == nil {
+			d.tasks = map[ast.Node]int{}
+		}
+		d.tasks[t.item] = i
+	}
+	if targets == nil {
+		return
+	}
+	r := &mdRender{src: d.src}
+	r.out = bufio.NewWriter(&r.buf)
+	seen := map[string]int{} // how many times each slug was repeated
+	for _, h := range headings {
+		first := mdSlug(r.headingText(h))
+		slug := first
+		for _, used := seen[slug]; used; _, used = seen[slug] {
+			seen[first]++
+			slug = first + "-" + strconv.Itoa(seen[first])
+		}
+		seen[slug] = 0
+		if targets[slug] {
+			if d.anchors == nil {
+				d.anchors = map[ast.Node]string{}
+			}
+			d.anchors[h] = slug
+			add(mdHeadingKey(slug))
+		}
+	}
+}
+
+// goTo moves the focus to the element of key and scrolls it to the top.
+func (d *mdDoc) goTo(key string) {
+	ref := d.refs[key]
+	ref.Focus()
+	core.ScrollIntoViewStart(ref)
+}
+
+func mdHeadingKey(slug string) string { return "h:" + slug }
+
+func mdNoteKey(index int) string { return "fn:" + strconv.Itoa(index) }
+
+func mdRefKey(index, ref int) string {
+	return "ref:" + strconv.Itoa(index) + ":" + strconv.Itoa(ref)
+}
+
+// mdFragment returns what the destination "#..." names.
+func mdFragment(href string) (string, bool) {
+	f, ok := strings.CutPrefix(href, "#")
+	if !ok || f == "" {
+		return "", false
+	}
+	if u, err := url.PathUnescape(f); err == nil {
+		f = u
+	}
+	return f, true
+}
+
+// mdSlug is the anchor GitHub gives a heading with this text, as
+// github-slugger makes it: in lower case, without what is not a letter, a
+// mark, a digit, a connector, "-" or a space, and "-" for each space.
+func mdSlug(s string) string {
+	return strings.Map(func(c rune) rune {
+		switch {
+		case c == ' ':
+			return '-'
+		case c == '-', unicode.IsLetter(c), unicode.IsMark(c), unicode.In(c, unicode.Nd, unicode.Nl, unicode.Pc, unicode.Other_Alphabetic):
+			return c
+		}
+		return -1
+	}, strings.ToLower(s))
 }
 
 // Build returns the document's element.
 func (m Markdown) Build() tela.Node {
 	s := &UseStyle().Markdown
+	f := i18n.UseFormatter() // the labels follow the locale (ADR-251)
 	doc := tela.UseMemo(func() *mdDoc { return parseMarkdown(m.Source) }, m.Source)
-	r := &mdRender{src: doc.src, s: s, m: &m}
+	r := &mdRender{src: doc.src, s: s, m: &m, doc: doc, f: f}
 	r.out = bufio.NewWriter(&r.buf)
 	kids := r.blocks(doc.root, mdCtx{})
 	return h.Div(cls(s.Root, m.Class), m.Props, h.Fragment(kids...))
@@ -227,8 +367,9 @@ type mdRender struct {
 	src []byte
 	s   *MarkdownStyle
 	m   *Markdown
-	// task is the index of the next task-list item.
-	task int
+	doc *mdDoc
+	// f says the built-in labels.
+	f i18n.Formatter
 	// deep is how many inlines there are around the one that is rendered.
 	deep int
 	// buf and out decode the escapes and entities of text.
@@ -251,7 +392,12 @@ func (r *mdRender) block(n ast.Node, ctx mdCtx) tela.Child {
 	s := r.s
 	switch n := n.(type) {
 	case *ast.Heading:
-		return mdHeading(n.Level)(cls(s.heading(n.Level), ctx.space), h.Fragment(r.inlines(n)...))
+		props := []tela.Child{cls(s.heading(n.Level), ctx.space)}
+		if slug := r.doc.anchors[n]; slug != "" {
+			props = []tela.Child{cls(s.heading(n.Level), ctx.space, mdTargetClass),
+				h.Ref(r.doc.refs[mdHeadingKey(slug)]), h.TabIndex(-1)}
+		}
+		return mdHeading(n.Level)(append(props, h.Fragment(r.inlines(n)...))...)
 	case *ast.Paragraph, *ast.TextBlock:
 		kids := r.inlines(n)
 		if len(kids) == 0 {
@@ -281,6 +427,8 @@ func (r *mdRender) block(n ast.Node, ctx mdCtx) tela.Child {
 		return h.P(h.Dir("ltr"), cls(s.HTML, ctx.space), h.Text(strings.TrimRight(sb.String(), "\r\n")))
 	case *east.Table:
 		return r.table(n, ctx)
+	case *east.FootnoteList:
+		return r.footnotes(n)
 	}
 	if n.Type() == ast.TypeBlock && n.HasChildren() {
 		// A block this renderer does not know (an extension's): its blocks.
@@ -348,13 +496,12 @@ func (r *mdRender) list(l *ast.List, ctx mdCtx) tela.Child {
 	number := l.Start
 	// The numbers are as wide as the widest one: right-aligned, so the
 	// bodies line up.
-	digits := 1
+	widest := 0
 	if l.IsOrdered() {
-		last := number
+		widest = number
 		for c := l.FirstChild(); c != nil; c = c.NextSibling() {
-			last++
+			widest++
 		}
-		digits = max(len(strconv.Itoa(max(number, 0))), len(strconv.Itoa(max(last, 0))))
 	}
 	var items []tela.Child
 	for c := l.FirstChild(); c != nil; c = c.NextSibling() {
@@ -364,7 +511,7 @@ func (r *mdRender) list(l *ast.List, ctx mdCtx) tela.Child {
 		case task:
 			marker = r.taskCheckbox(c, checked)
 		case l.IsOrdered():
-			marker = h.Span(cls(s.Marker, s.Number, "min-w-["+strconv.FormatFloat(0.6*float64(digits)+0.15, 'f', -1, 64)+"em]"), h.AriaHidden(true),
+			marker = h.Span(cls(s.Marker, s.Number, mdNumberWidth(widest)), h.AriaHidden(true),
 				h.Text(strconv.Itoa(number)+"."))
 		default:
 			shape := s.BulletDisc
@@ -401,13 +548,72 @@ func mdTask(item ast.Node) (task, checked bool) {
 // taskCheckbox draws the checkbox of the next task: read-only without
 // OnToggleTask, else a controlled checkbox that asks for the change.
 func (r *mdRender) taskCheckbox(item ast.Node, checked bool) tela.Child {
-	i := r.task
-	r.task++
+	i := r.doc.tasks[item]
 	label := strings.TrimSpace(r.plain(item.FirstChild()))
 	if on := r.m.OnToggleTask; on != nil {
 		return Checkbox{Checked: &checked, OnCheckedChange: func(v bool) { on(i, v) }, AriaLabel: label, Class: r.s.Task}
 	}
 	return Checkbox{Checked: &checked, Disabled: true, AriaLabel: label, Class: joinClass(r.s.Task, r.s.TaskReadOnly)}
+}
+
+// mdTargetClass is the look of what a link within the document goes to: a
+// ring when the keyboard has the focus on it.
+const mdTargetClass = "rounded-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+
+// footnotes renders the notes at the end of the document, numbered.
+func (r *mdRender) footnotes(list *east.FootnoteList) tela.Child {
+	s := r.s
+	var items []tela.Child
+	for c := list.FirstChild(); c != nil; c = c.NextSibling() {
+		note, ok := c.(*east.Footnote)
+		if !ok {
+			continue
+		}
+		body := r.blocks(note, mdCtx{space: s.Tight, depth: 1})
+		// The links back are in the last paragraph, or alone after a block
+		// that is not one.
+		var back []tela.Child
+		for b := note.FirstChild(); b != nil; b = b.NextSibling() {
+			if l, ok := b.(*east.FootnoteBacklink); ok {
+				back = append(back, h.Text("\u00a0"), r.footnoteBack(l))
+			}
+		}
+		if len(back) > 0 {
+			body = append(body, h.P(cls(s.Paragraph, s.Tight), h.Fragment(back...)))
+		}
+		items = append(items, h.Div(h.Role("listitem"), h.Ref(r.doc.refs[mdNoteKey(note.Index)]), h.TabIndex(-1), cls(s.Item, mdTargetClass),
+			h.Span(cls(s.Marker, s.Number, mdNumberWidth(list.Count)), h.AriaHidden(true), h.Text(strconv.Itoa(note.Index)+".")),
+			h.Div(cls(s.ItemBody), h.Fragment(body...))))
+	}
+	return h.Div(h.Role("region"), h.AriaLabel(r.f.Label("tela.markdown.footnotes")), h.Class("text-xs leading-5 text-muted-foreground"),
+		h.Div(h.Role("separator"), cls(s.Rule)),
+		h.Div(h.Role("list"), cls(s.List), h.Fragment(items...)))
+}
+
+// footnoteClass makes a link a small raised number.
+const footnoteClass = "inline-block align-text-top text-[0.75em] leading-none no-underline hover:underline"
+
+// footnoteLink is the number in the text that goes to the note.
+func (r *mdRender) footnoteLink(l *east.FootnoteLink) tela.Child {
+	doc, note := r.doc, mdNoteKey(l.Index)
+	num := strconv.Itoa(l.Index)
+	return mdLink{Href: "#fn-" + num, Ref: doc.refs[mdRefKey(l.Index, l.RefIndex)],
+		Label: r.f.Label("tela.markdown.footnote", "n", l.Index),
+		Go:    func() { doc.goTo(note) },
+		Class: joinClass(r.s.Link, footnoteClass), Kids: []tela.Child{h.Text(num)}}
+}
+
+// footnoteBack is the arrow in a note that goes back to one reference.
+func (r *mdRender) footnoteBack(l *east.FootnoteBacklink) tela.Child {
+	doc, ref := r.doc, mdRefKey(l.Index, l.RefIndex)
+	href, n, kids := "#fnref-"+strconv.Itoa(l.Index), strconv.Itoa(l.Index), []tela.Child{h.Text("↩\ufe0e")}
+	if l.RefIndex > 0 {
+		i := strconv.Itoa(l.RefIndex + 1)
+		href, n = href+"-"+i, n+"-"+i
+		kids = append(kids, h.Span(h.Class("inline-block align-top text-[0.75em] leading-none"), h.Text(i)))
+	}
+	return mdLink{Href: href, Label: r.f.Label("tela.markdown.footnoteBack", "n", n),
+		Go: func() { doc.goTo(ref) }, Class: joinClass(r.s.Link, "no-underline hover:underline"), Kids: kids}
 }
 
 // table renders a GFM table as a grid with one auto track per column; its
@@ -507,6 +713,11 @@ func (r *mdRender) inlines(n ast.Node) []tela.Child {
 			}
 		case *east.TaskCheckBox:
 			// The marker of the item has it.
+		case *east.FootnoteBacklink:
+			// A space that does not break keeps the arrow with the text.
+			run.WriteString("\u00a0")
+			flush()
+			kids = append(kids, r.footnoteBack(c))
 		default:
 			flush()
 			if k := r.inline(c); k != nil {
@@ -555,7 +766,14 @@ func (r *mdRender) inline(n ast.Node) tela.Child {
 	case *east.Strikethrough:
 		return h.Span(h.Role("deletion"), cls(s.Strikethrough), h.Fragment(r.inlines(n)...))
 	case *ast.Link:
-		return mdLink{Href: mdURL(n.Destination), Title: r.decode(n.Title), OnLink: r.m.OnLink, Class: s.Link, Kids: r.inlines(n)}
+		l := mdLink{Href: mdURL(n.Destination), Title: r.decode(n.Title), OnLink: r.m.OnLink, Class: s.Link, Kids: r.inlines(n)}
+		if f, ok := mdFragment(l.Href); ok {
+			if _, ok := r.doc.refs[mdHeadingKey(f)]; ok {
+				doc := r.doc
+				l.Go = func() { doc.goTo(mdHeadingKey(f)) }
+			}
+		}
+		return l
 	case *ast.AutoLink:
 		href := string(n.URL(r.src))
 		if n.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(href), "mailto:") {
@@ -564,6 +782,8 @@ func (r *mdRender) inline(n ast.Node) tela.Child {
 		return mdLink{Href: mdURL([]byte(href)), OnLink: r.m.OnLink, Class: s.Link, Kids: []tela.Child{h.Text(string(n.Label(r.src)))}}
 	case *ast.Image:
 		return r.image(n)
+	case *east.FootnoteLink:
+		return r.footnoteLink(n)
 	}
 	// An inline this renderer does not know (an extension's): its content.
 	return h.Fragment(r.inlines(n)...)
@@ -610,6 +830,22 @@ func (r *mdRender) plain(n ast.Node) string {
 	return sb.String()
 }
 
+// headingText is the text of a heading that its anchor is made of: that of
+// its content without images and footnotes.
+func (r *mdRender) headingText(n ast.Node) string {
+	all := r.plain(n)
+	var alt []string
+	gfm.Each(n, func(c ast.Node) {
+		if img, ok := c.(*ast.Image); ok {
+			alt = append(alt, r.plain(img))
+		}
+	})
+	for _, a := range alt {
+		all = strings.Replace(all, a, "", 1)
+	}
+	return strings.TrimSpace(all)
+}
+
 // decode resolves the backslash escapes and the entities of a text, as
 // goldmark's HTML writer does: it writes the text escaped, and the escaping
 // is undone.
@@ -654,17 +890,33 @@ func mdAssetPath(dest []byte) (string, bool) {
 	return p, true
 }
 
+// mdNumberWidth is the class that makes the numbers up to n as wide as each
+// other.
+func mdNumberWidth(n int) string {
+	return "min-w-[" + strconv.FormatFloat(0.6*float64(len(strconv.Itoa(max(n, 0))))+0.15, 'f', -1, 64) + "em]"
+}
+
 // mdLink is a link: an A that a press or Enter activates.
 type mdLink struct {
 	Href, Title string
 	OnLink      func(string)
 	Class       string
 	Kids        []tela.Child
+	// Go is what a link within the document does, in place of OnLink.
+	Go func()
+	// Label is the link's name, when its text does not say it.
+	Label string
+	// Ref is the link's ref, when another link goes to it.
+	Ref tela.ElementRef
 }
 
 // Build returns the link element.
 func (l mdLink) Build() tela.Node {
 	open := func(aria.PressEvent) {
+		if l.Go != nil {
+			l.Go()
+			return
+		}
 		if l.OnLink != nil {
 			l.OnLink(l.Href)
 			return
@@ -673,10 +925,13 @@ func (l mdLink) Build() tela.Node {
 		// does nothing: the app that wants it handled gives OnLink.
 		_ = tela.OpenURL(l.Href)
 	}
-	press := aria.UsePress(aria.PressOptions{OnPress: open})
+	press := aria.UsePress(aria.PressOptions{OnPress: open, Ref: l.Ref})
 	props := []tela.Child{h.Href(l.Href), press.Props, h.TabIndex(0), cls(l.Class)}
 	if l.Title != "" {
 		props = append(props, h.AriaDescription(l.Title))
+	}
+	if l.Label != "" {
+		props = append(props, h.AriaLabel(l.Label))
 	}
 	return h.A(append(props, l.Kids...)...)
 }

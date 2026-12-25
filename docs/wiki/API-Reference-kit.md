@@ -3183,9 +3183,9 @@ type Markdown struct {
     // OnLink is called with the destination of a link when it is pressed
     // (the URL as an HTML renderer would write it: percent-encoded). Nil
     // opens it with [tela.OpenURL]; a destination that has no scheme (a
-    // relative link, a "#heading") then does nothing. Use it to route the
-    // links your app understands (a [router]'s paths) and to ask before
-    // leaving for a web page.
+    // relative link, a "#..." that names no heading) then does nothing. Use it
+    // to route the links your app understands (a [router]'s paths) and to ask
+    // before leaving for a web page.
     OnLink func(href string)
     // OnToggleTask is called when the user checks or unchecks a task-list
     // item: index counts the tasks of the document from 0, in document
@@ -3200,7 +3200,7 @@ type Markdown struct {
 }
 ```
 
-Markdown renders CommonMark with GitHub's extensions (tables, task lists, strikethrough and autolinks) as Tela elements, in the look of Tailwind Typography's prose at the size of an app, in the theme's tokens. The text is selectable as any static text is, and a selection that crosses blocks copies a blank line between paragraphs and one line break between list items and table cells.
+Markdown renders CommonMark with GitHub's extensions (tables, task lists, strikethrough, autolinks and footnotes) as Tela elements, in the look of Tailwind Typography's prose at the size of an app, in the theme's tokens. The text is selectable as any static text is, and a selection that crosses blocks copies a blank line between paragraphs and one line break between list items and table cells.
 
 ```go
 kit.Markdown{Source: "# Notes\n\nSome **bold** text and a [link](https://tela.dev).\n\n- [x] Done\n- [ ] To do\n"}
@@ -3213,7 +3213,9 @@ What a document draws:
 - headings as H1 to H6, with their level for assistive technologies; paragraphs; emphasis, strong text and strikethrough; code spans and fenced or indented code blocks in monospace with the whitespace kept (no syntax highlighting; a block scrolls sideways instead of wrapping); blockquotes; thematic breaks; hard and soft line breaks;
 - ordered lists, which start at their first number, unordered lists, nested up to 25 deep; a task-list item is a checkbox, read-only unless OnToggleTask is set;
 - tables, with the alignment of their columns;
-- links (an A with Href) and autolinks, activated by a press or by Enter: OnLink is called with the destination, or without it the destination is opened with [`tela.OpenURL`](API-Reference-tela#func-openurl);
+- footnotes: "\[^1\]" is a small raised number that links to the note that "\[^1\]: text" defines, and the notes are a region named "Footnotes" at the end of the document, numbered in the order of their first references, each with a link back to every reference. A note nothing refers to is left out, and a reference without a note is its text. The names of the region and of the links are the built-in labels "tela.markdown.footnotes", "tela.markdown.footnote" and "tela.markdown.footnoteBack" of [`tela.Labels`](API-Reference-tela#func-labels);
+- links within the document: each heading has the anchor GitHub gives it (its text in lower case, without punctuation, with "-" for each space, and "-1", "-2"... for the ones that repeat), and a link to "#anchor" moves the focus to the heading and scrolls it to the top of what scrolls the document. OnLink is not called for it; a "#..." that names no heading of the document is a link like any other;
+- links (an A with Href) and autolinks, activated by a press or by Enter: OnLink is called with the destination, or without it the destination is opened with [`tela.OpenURL`](API-Reference-tela#func-openurl) (but see the links within the document, above);
 - images, only from the files of [`tela.Assets`](API-Reference-tela#func-assets): a destination such as "img/logo.png" is loaded from there, and Tela fetches nothing over the network, so any other destination (a URL with a scheme, a "data:" URL) shows the image's alt text instead;
 - raw HTML, a block or inline, as the text it is. Entities and backslash escapes are decoded.
 

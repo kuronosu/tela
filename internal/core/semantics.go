@@ -1567,7 +1567,7 @@ func (t *Tree) ScrollNodeIntoView(id semantics.NodeID) error {
 	if err != nil {
 		return err
 	}
-	t.intoView(el)
+	t.intoView(el, false)
 	return nil
 }
 

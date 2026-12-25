@@ -149,7 +149,35 @@ func TestProportional(t *testing.T) {
 		}
 		return b.String()
 	}
+	refs := func(n int) string {
+		var b strings.Builder
+		for i := 0; b.Len() < n; i++ {
+			fmt.Fprintf(&b, "[^%d]", i)
+		}
+		b.WriteString("\n\n")
+		for i := 0; b.Len() < 3*n; i++ {
+			fmt.Fprintf(&b, "[^%d]: a\n", i)
+		}
+		return b.String()[:n]
+	}
+	backwards := func(n int) string {
+		var defs, uses strings.Builder
+		for i := 0; defs.Len()+uses.Len() < n; i++ {
+			fmt.Fprintf(&defs, "[^%d]: a\n", i)
+			uses.WriteString("")
+		}
+		for i := strings.Count(defs.String(), "\n") - 1; i >= 0 && uses.Len() < n/2; i-- {
+			fmt.Fprintf(&uses, "[^%d]", i)
+		}
+		return defs.String() + "\n" + uses.String()
+	}
 	for name, src := range map[string]string{
+		"footnotes":                 refs(size),
+		"footnotes backwards":       backwards(size),
+		"one footnote":              "[^a]: b\n\n" + rep("[^a]", size),
+		"footnote openers":          "[^a]: b\n\n" + rep("[^", size),
+		"footnotes in footnotes":    rep("[^a]: ", size),
+		"footnotes in lists":        rep("- [^a]: ", size),
 		"strong in emphasis":        rep("*a **a ", size/2) + "b" + rep(" a** a*", size/2),
 		"closers":                   rep("a_ ", size),
 		"openers":                   rep("_a ", size),
@@ -268,5 +296,34 @@ func TestLimits(t *testing.T) {
 		if got, _ := count(parse(table(c.cols, c.rows)), east.KindTableCell); got != c.cells {
 			t.Errorf("%d columns and %d rows: %d cells, want %d", c.cols, c.rows, got, c.cells)
 		}
+	}
+}
+
+// Footnotes give the tree of goldmark's, and no definition is in another one:
+// goldmark loses both.
+func TestFootnotes(t *testing.T) {
+	theirs := goldmark.New(goldmark.WithExtensions(extension.GFM, extension.Footnote)).Parser()
+	for _, src := range []string{
+		"a[^1] b[^x] a[^1] ![^x] [^none]\n\n[^x]: *two*\n    more\n[^1]: one\n\nafter\n",
+		"a[^1]\n\n> [^1]: in a quote\n",
+		"[^1]:\n    ```\n    code\n    ```\n[^2]: unused\n\nx[^1]\n",
+		"- a[^1]\n\n  [^1]: in a list\n",
+		"no notes [^1] here\n",
+	} {
+		b := []byte(src)
+		got, want := dump(b, Parser().Parse(text.NewReader(b))), dump(b, theirs.Parse(text.NewReader(b)))
+		if got != want {
+			t.Errorf("%q\n--- got\n%s--- want\n%s", src, got, want)
+		}
+	}
+
+	doc := parse("a[^a] b[^b]\n\n[^a]: [^b]: x y\n[^b]: z\n")
+	if n, deep := count(doc, east.KindFootnote); n != 2 || deep != 1 {
+		t.Errorf("%d footnotes, %d in each other", n, deep)
+	}
+	// A reference in a note that nothing refers to has no link back.
+	doc = parse("a[^a]\n\n[^a]: one\n[^b]: two[^a]\n")
+	if n, _ := count(doc, east.KindFootnoteBacklink); n != 1 {
+		t.Errorf("%d links back, want 1", n)
 	}
 }

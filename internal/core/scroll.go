@@ -352,13 +352,14 @@ type scrollState struct {
 }
 
 // scrollReq is a programmatic scroll waiting for the extents: el's
-// ScrollIntoView, or a ScrollTo of s to p (flipped offsets) or, with by,
-// a ScrollBy of s by p (a flipped delta).
+// ScrollIntoView (with start, [ScrollIntoViewStart]), or a ScrollTo of s to
+// p (flipped offsets) or, with by, a ScrollBy of s by p (a flipped delta).
 type scrollReq struct {
-	el *Element
-	s  *scroller
-	p  gfx.Point
-	by bool
+	el    *Element
+	start bool
+	s     *scroller
+	p     gfx.Point
+	by    bool
 }
 
 // wheelLatch is the container a wheel or touchpad gesture scrolls.
@@ -1555,7 +1556,7 @@ func (t *Tree) runScrollRequests() bool {
 	if el := t.scr.reveal; el != nil {
 		t.scr.reveal = nil
 		if el.mounted && t.foc.el == el {
-			t.scrollIntoView(el)
+			t.scrollIntoView(el, false)
 			revealed = true
 		}
 	}
@@ -1765,7 +1766,7 @@ func scrollerOf(el *Element) *scroller {
 // chain so that el's border box is visible, with CSS's "nearest"
 // alignment, each container as its scroll-behavior says. Transforms are
 // ignored. It reports whether the target of a container changed.
-func (t *Tree) scrollIntoView(el *Element) (moved bool) {
+func (t *Tree) scrollIntoView(el *Element, start bool) (moved bool) {
 	bx := t.chainBox(el)
 	if bx == nil {
 		return false
@@ -1780,6 +1781,9 @@ func (t *Tree) scrollIntoView(el *Element) (moved bool) {
 			c := t.clientRect(cb)
 			tgt := s.target()
 			d := gfx.Point{X: nearest(r.X0, r.X1, c.X0, c.X1), Y: nearest(r.Y0, r.Y1, c.Y0, c.Y1)}
+			if start {
+				d.Y = r.Y0 - c.Y0
+			}
 			to := s.clamp(tgt.Add(s.flip(d)))
 			moved = moved || to != tgt
 			t.scrollScripted(s, to)
@@ -1890,7 +1894,7 @@ func (t *Tree) runRequest(q scrollReq) bool {
 		if !q.el.mounted {
 			return false
 		}
-		t.scrollIntoView(q.el)
+		t.scrollIntoView(q.el, q.start)
 		return true
 	}
 	s := q.s
@@ -1932,17 +1936,27 @@ func (r ElementRef) ScrollIntoView() {
 	if el == nil {
 		return
 	}
-	el.tree.intoView(el)
+	el.tree.intoView(el, false)
+}
+
+// ScrollIntoViewStart is [ElementRef.ScrollIntoView] with block "start": each
+// scroll container around the element moves so that its top edge is at the
+// container's, as far as the container scrolls, as a browser shows the target
+// of a fragment link.
+func ScrollIntoViewStart(r ElementRef) {
+	if el := r.element(); el != nil {
+		el.tree.intoView(el, true)
+	}
 }
 
 // intoView scrolls el into view now when the extents are current, else
 // after the next layout's (the scroll phase).
-func (t *Tree) intoView(el *Element) {
+func (t *Tree) intoView(el *Element, start bool) {
 	if t.extentsCurrent() {
-		t.scrollIntoView(el)
+		t.scrollIntoView(el, start)
 		return
 	}
-	t.scr.requests = append(t.scr.requests, scrollReq{el: el})
+	t.scr.requests = append(t.scr.requests, scrollReq{el: el, start: start})
 	t.requestRepaint()
 }
 

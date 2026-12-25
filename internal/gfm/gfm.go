@@ -1,6 +1,6 @@
 // Package gfm is the parser of kit.Markdown's documents: goldmark's CommonMark
 // with the GitHub Flavored Markdown extensions (tables, strikethrough, task
-// lists, links that are plain text). The extensions are ported from
+// lists, links that are plain text, footnotes). The extensions are ported from
 // goldmark's package extension, without its HTML renderers and options, for
 // one reason: that package imports package goldmark, which makes a parser and
 // a renderer of HTML when the program starts, so every app that imports kit
@@ -35,6 +35,9 @@ func Parser() parser.Parser {
 			),
 			parser.WithParagraphTransformers(util.Prioritized(NewTableParagraphTransformer(), 200)),
 			parser.WithASTTransformers(util.Prioritized(defaultTableASTTransformer, 0)),
+			parser.WithBlockParsers(util.Prioritized(footnoteBlockParser{}, 999)),
+			parser.WithInlineParsers(util.Prioritized(footnoteParser{}, 101)),
+			parser.WithASTTransformers(util.Prioritized(footnoteTransformer{}, 999)),
 		)
 	})
 	return shared
