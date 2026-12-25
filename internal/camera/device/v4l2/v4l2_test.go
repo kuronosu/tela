@@ -475,6 +475,7 @@ func TestOpenErrors(t *testing.T) {
 		says string
 	}{
 		{"open", unix.EACCES, device.ErrPermission, "usermod"},
+		{"open", unix.EBUSY, device.ErrInUse, "/dev/video0"},
 		{"S_FMT", unix.EBUSY, device.ErrInUse, "Brio 100 (/dev/video0)"},
 		{"REQBUFS", unix.EBUSY, device.ErrInUse, ""},
 		{"STREAMON", unix.EBUSY, device.ErrInUse, ""},

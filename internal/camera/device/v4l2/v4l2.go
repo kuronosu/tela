@@ -75,7 +75,7 @@ func (d *Driver) find() (list []camera, why error) {
 	for _, name := range nodes {
 		f, err := d.sys.open(name)
 		if err != nil {
-			if err = d.refusal("/dev/"+name, err); errors.Is(err, device.ErrPermission) {
+			if err = d.refusal("/dev/"+name, err); errors.Is(err, device.ErrPermission) || errors.Is(err, device.ErrInUse) {
 				denied = cmp.Or(denied, err)
 			}
 			continue
