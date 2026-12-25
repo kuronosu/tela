@@ -44,6 +44,8 @@ func (d *flakyDecoder) Decode(p media.Packet) ([]media.Frame, error) {
 // page) goes back to the key frame before the clock: the frame of the time is
 // on screen, without waiting for the next key frame.
 func TestLostDecoder(t *testing.T) {
+	media.OwnFirst(false)
+	defer media.OwnFirst(true)
 	defer media.SetPlatform(nil)
 	for n := 3; n <= 14; n++ {
 		media.SetPlatform(&flaky{n: n})
@@ -95,6 +97,8 @@ func (d *awayDecoder) Decode(p media.Packet) ([]media.Frame, error) {
 // not all the time, and the frame of the clock is back soon after it does,
 // also of a player that is paused.
 func TestDecoderAway(t *testing.T) {
+	media.OwnFirst(false)
+	defer media.OwnFirst(true)
 	defer media.SetPlatform(nil)
 	for _, paused := range []bool{false, true} {
 		b := &absent{}
@@ -157,6 +161,8 @@ func (d *takenDecoder) Decode(p media.Packet) ([]media.Frame, error) {
 // A decoder that gives frames and is lost at the same packet every time is tried now
 // and then, and the player pauses and ends meanwhile.
 func TestLostAtTheSamePacket(t *testing.T) {
+	media.OwnFirst(false)
+	defer media.OwnFirst(true)
 	defer media.SetPlatform(nil)
 	b := &taken{at: 200 * time.Millisecond}
 	media.SetPlatform(b)

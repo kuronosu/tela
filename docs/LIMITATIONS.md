@@ -135,7 +135,7 @@ This session gates v1.0's "macOS supported".
 - [ ] Printing (ADR-327): the sheet and the app-modal panel, the paper and orientation it returns
 - [ ] `tela dev`: a vibrancy backdrop shows through (ADR-310)
 - [ ] Textures: `examples/texture`, frames of Metal textures and CVPixelBuffer pools, `Refresh` on ProMotion and at 59.94 Hz
-- [ ] The decoders, which ran on the virtual Macs of GitHub: AV1, on an M3 or later, and VP9 with Intel: `TELA_LIVE=1 go test ./internal/video/videotoolbox`; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
+- [ ] The decoders, which ran on GitHub's virtual Macs (where the end of one of VP9 stops the others for 2 s): `TELA_LIVE=1 go test ./internal/video/videotoolbox`, AV1 on an M3; an MP4 of a phone at 4K, with seeks; sleep in the middle of a video
 - [ ] Camera (ADR-413), never run: `TELA_LIVE=1 go test -count=1 -v -run LiveCamera ./internal/camera/device/avf`; the prompt from a bundle, Terminal and an editor; the light goes out; unplugging, sleep, a closed lid, an iPhone
 
 ### Windows on real hardware

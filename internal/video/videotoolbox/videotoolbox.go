@@ -289,7 +289,7 @@ var ending struct {
 	none chan struct{} // closed when there is none left
 }
 
-// afterEnds waits until no session is ending, or for longer than that takes.
+// afterEnds waits until no session is ending, or for longer than that takes one by one.
 func afterEnds() {
 	ending.Lock()
 	n, none := ending.n, ending.none
@@ -297,7 +297,7 @@ func afterEnds() {
 	if n > 0 {
 		select {
 		case <-none:
-		case <-time.After(starting + limit):
+		case <-time.After(time.Duration(n) * (starting + limit)):
 		}
 	}
 }

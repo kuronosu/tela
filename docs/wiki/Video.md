@@ -204,8 +204,9 @@ if st := app.TextureStats(telatest.ByTestID("video")); st.Shown == 0 {
 
 A video that plays is pending as `telatest.PendingVideo`. Its sound is in
 `app.Audio().Sounds()`; a video without sound opens none. The headless captures
-(`tela snapshot`, `telatest.Render`) show its first frame. A test that runs where
-the platform may have no decoder imports `video/codecs`.
+(`tela snapshot`, `telatest.Render`) show its first frame. An app that imports
+`video/codecs` decodes with Tela's decoders in a test and in a capture, whatever the
+computer has; import it in the test alone if the app does not.
 
 ## What is not there
 

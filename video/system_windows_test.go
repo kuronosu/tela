@@ -17,9 +17,11 @@ const h264aac = "../internal/video/aac/testdata/h264-aac.mp4"
 
 // withSystem gives the test the decoders of Windows, if it has them.
 func withSystem(t *testing.T) {
+	media.OwnFirst(false)
 	media.SetPlatform(mediafoundation.Video())
 	sound.SetSystem(mediafoundation.Sound)
 	t.Cleanup(func() {
+		media.OwnFirst(true)
 		media.SetPlatform(nil)
 		sound.SetSystem(nil)
 	})

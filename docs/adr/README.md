@@ -420,3 +420,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [423](423-orientation-of-photos-and-videos.md) | 2026-12-25 | Photos turned by their Exif orientation and videos by the matrix of their file, as in browsers; `internal/orient` | amends 98, 341, 374 |
 | [424](424-an-indeterminate-checkbox.md) | 2026-12-25 | An indeterminate checkbox: `Indeterminate` (aria, kit), `h.AriaCheckedMixed` and the `aria-[checked=mixed]:` variant | extends 97, 100, 171 |
 | [425](425-choices-in-page-forms.md) | 2026-12-25 | `Name` on the checkbox, switch, radio group and select of `kit`: fields of a form of `web.SubmitTo`, and the browser's own in a page without the program | amends 364 |
+| [426](426-own-video-decoders-in-tests.md) | 2026-12-25 | In `telatest` and the headless captures, the decoders of `video/codecs` come before the platform's | amends 422 |
