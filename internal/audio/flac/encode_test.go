@@ -85,7 +85,7 @@ func expected(s []float32, bits int) []float32 {
 
 func encodeTo(t testing.TB, w io.Writer, f pcm.Format, bits int, s []float32, piece int) {
 	t.Helper()
-	e, err := NewEncoder(w, f, bits)
+	e, err := NewEncoder(w, f, bits, pcm.Tags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestVariableBlocks(t *testing.T) {
 	src := makeSignal("tones", frames+100, 2, rng)
 	want := expected(src, 16)
 	var mf memFile
-	e, err := NewEncoder(&mf, f, 16)
+	e, err := NewEncoder(&mf, f, 16, pcm.Tags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,19 +307,19 @@ func TestFrameHeaderCodes(t *testing.T) {
 }
 
 func TestEncoderErrors(t *testing.T) {
-	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 32); err == nil {
+	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 32, pcm.Tags{}); err == nil {
 		t.Fatal("32 bits accepted")
 	}
-	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 9}, 16); !errors.Is(err, pcm.ErrUnsupported) {
+	if _, err := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 9}, 16, pcm.Tags{}); !errors.Is(err, pcm.ErrUnsupported) {
 		t.Fatalf("9 channels: %v", err)
 	}
-	e, _ := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 16)
+	e, _ := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 16, pcm.Tags{})
 	if err := e.Write(make([]float32, 3)); err == nil {
 		t.Fatal("3 samples of 2 channels accepted")
 	}
 	// a write error is kept
 	w := &failWriter{after: 60}
-	e, err := NewEncoder(w, pcm.Format{Rate: 44100, Channels: 1}, 16)
+	e, err := NewEncoder(w, pcm.Format{Rate: 44100, Channels: 1}, 16, pcm.Tags{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -484,7 +484,7 @@ func BenchmarkEncode(b *testing.B) {
 	src := makeSignal("tones", 44100*5, 2, rng)
 	b.SetBytes(int64(len(src)) * 2)
 	for i := 0; i < b.N; i++ {
-		e, _ := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 16)
+		e, _ := NewEncoder(io.Discard, pcm.Format{Rate: 44100, Channels: 2}, 16, pcm.Tags{})
 		e.Write(src)
 		e.Close()
 	}

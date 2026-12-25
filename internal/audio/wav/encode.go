@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
@@ -13,7 +15,7 @@ import (
 var defaultMask = [...]uint32{0, 0x4, 0x3, 0x7, 0x33, 0x37, 0x3F, 0x70F, 0x63F}
 
 // Layout of a file that can be fixed afterwards: RIFF, a JUNK chunk that
-// becomes ds64 if the file grows past 4 GB, fmt, data.
+// becomes ds64 if the file grows past 4 GB, fmt, LIST if there are tags, data.
 const (
 	riffSizePos = 4
 	junkPos     = 12
@@ -44,7 +46,9 @@ type encoder struct {
 // When w is an io.Seeker, Close fixes the sizes of the header, and turns the
 // file into an RF64 one if it holds more than 4 GB. Otherwise the sizes are
 // written as 0xFFFFFFFF, which readers of streams take as "until the end".
-func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
+//
+// The tags go in a LIST INFO chunk, which has no field for a cover.
+func NewEncoder(w io.Writer, f pcm.Format, bits int, tags pcm.Tags) (pcm.Encoder, error) {
 	if err := f.Check(); err != nil {
 		return nil, fmt.Errorf("wav: %w", err)
 	}
@@ -90,6 +94,7 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 		h = le.AppendUint16(h, tag)
 		h = append(h, subFormatSuffix[:]...)
 	}
+	h = append(h, list(tags)...)
 	h = append(h, "data"...)
 	h = le.AppendUint32(h, 0xFFFFFFFF)
 	e.hdrLen = len(h)
@@ -97,6 +102,35 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 		return nil, err
 	}
 	return e, nil
+}
+
+// list returns the LIST INFO chunk of the tags, nil if they say nothing.
+func list(t pcm.Tags) []byte {
+	b := []byte("LIST\x00\x00\x00\x00INFO")
+	empty := len(b)
+	add := func(id, v string) {
+		v, _, _ = strings.Cut(strings.ToValidUTF8(v, "\uFFFD"), "\x00")
+		if v == "" {
+			return
+		}
+		b = append(b, id...)
+		b = binary.LittleEndian.AppendUint32(b, uint32(len(v)+1))
+		b = append(append(b, v...), 0)
+		if len(b)&1 != 0 {
+			b = append(b, 0)
+		}
+	}
+	add("INAM", t.Title)
+	add("IART", t.Artist)
+	add("IPRD", t.Album)
+	if t.Track > 0 {
+		add("ITRK", strconv.Itoa(t.Track))
+	}
+	if len(b) == empty {
+		return nil
+	}
+	binary.LittleEndian.PutUint32(b[4:], uint32(len(b)-8))
+	return b
 }
 
 func (e *encoder) Write(samples []float32) error {

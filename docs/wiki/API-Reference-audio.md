@@ -12,13 +12,13 @@ This page is generated from the doc comments of the package; the same text is on
 
 - [Overview](#overview)
 - [Variables](#variables)
-- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer)
+- [Functions](#functions): [`Autoplay`](#func-autoplay) · [`Bits`](#func-bits) · [`Bytes`](#func-bytes) · [`Devices`](#func-devices) · [`FS`](#func-fs) · [`File`](#func-file) · [`InitialVolume`](#func-initialvolume) · [`Latency`](#func-latency) · [`Live`](#func-live) · [`Loop`](#func-loop) · [`Name`](#func-name) · [`NewDecoder`](#func-newdecoder) · [`NewEncoder`](#func-newencoder) · [`OnEnded`](#func-onended) · [`OnError`](#func-onerror) · [`Open`](#func-open) · [`OpenInput`](#func-openinput) · [`OpenOutput`](#func-openoutput) · [`OutputDevice`](#func-outputdevice) · [`Path`](#func-path) · [`Record`](#func-record) · [`Stream`](#func-stream) · [`UseDevices`](#func-usedevices) · [`UseMediaSession`](#func-usemediasession) · [`UsePlayer`](#func-useplayer) · [`WithTags`](#func-withtags)
 - [Types](#types)
   - [`type Codec`](#type-codec): [`String`](#func-codec-string)
   - [`type Decoder`](#type-decoder): [`NewDecoder`](#func-newdecoder) · [`Open`](#func-open) · [`Close`](#func-decoder-close) · [`Duration`](#func-decoder-duration) · [`Format`](#func-decoder-format) · [`Read`](#func-decoder-read) · [`Seek`](#func-decoder-seek) · [`Tags`](#func-decoder-tags)
   - [`type Device`](#type-device): [`Devices`](#func-devices) · [`UseDevices`](#func-usedevices)
   - [`type Encoder`](#type-encoder): [`NewEncoder`](#func-newencoder) · [`Close`](#func-encoder-close) · [`Write`](#func-encoder-write)
-  - [`type EncoderOption`](#type-encoderoption): [`Bits`](#func-bits)
+  - [`type EncoderOption`](#type-encoderoption): [`Bits`](#func-bits) · [`WithTags`](#func-withtags)
   - [`type Format`](#type-format): [`Check`](#func-format-check) · [`Duration`](#func-format-duration) · [`Frames`](#func-format-frames)
   - [`type Input`](#type-input): [`OpenInput`](#func-openinput) · [`Close`](#func-input-close) · [`Format`](#func-input-format) · [`Latency`](#func-input-latency) · [`Overruns`](#func-input-overruns) · [`Start`](#func-input-start) · [`Stop`](#func-input-stop) · [`Time`](#func-input-time)
   - [`type MediaSession`](#type-mediasession)
@@ -471,6 +471,20 @@ func Bits(n int) EncoderOption
 ```
 
 Bits is the size of the samples of the file: 16, as without it, or 24; in a WAV also 32, which is float and neither rounds nor clips.
+
+#### func WithTags
+
+```go
+func WithTags(t Tags) EncoderOption
+```
+
+WithTags writes what the file says about itself, which [`Decoder`](#type-decoder).Tags and other programs read: nothing for a field that is empty.
+
+```go
+audio.NewEncoder(w, audio.FLAC, format, audio.WithTags(audio.Tags{Title: "Take 1", Cover: png}))
+```
+
+A [`WAV`](#type-codec) has no place for the Cover, and leaves it out. In a [`FLAC`](#type-codec) it is at most 16 MB.
 
 ### type Format
 

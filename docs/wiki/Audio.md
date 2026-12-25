@@ -320,8 +320,9 @@ The same code plays on a page, over http too. What is different:
 `audio.Open(src)` and `audio.NewDecoder(r)` give a `*Decoder` that reads the
 samples of a file (`Read` fills interleaved float32 frames, `Seek`, `Format`,
 `Duration`, `Tags`) for a waveform, a conversion or a mixer. `audio.NewEncoder`
-writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(16|24)`. Close what you
-open.
+writes `audio.WAV` or `audio.FLAC`, with `audio.Bits(16|24)` and
+`audio.WithTags(audio.Tags{Title: "Take 1", Cover: png})`, whose cover a WAV leaves
+out: it has no place for one. Close what you open.
 
 ## Testing
 

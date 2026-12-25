@@ -311,11 +311,23 @@ func (c Codec) String() string {
 // EncoderOption is an option of [NewEncoder] and [Record].
 type EncoderOption func(*encoderOptions)
 
-type encoderOptions struct{ bits int }
+type encoderOptions struct {
+	bits int
+	tags Tags
+}
 
 // Bits is the size of the samples of the file: 16, as without it, or 24; in a
 // WAV also 32, which is float and neither rounds nor clips.
 func Bits(n int) EncoderOption { return func(o *encoderOptions) { o.bits = n } }
+
+// WithTags writes what the file says about itself, which [Decoder].Tags and other
+// programs read: nothing for a field that is empty.
+//
+//	audio.NewEncoder(w, audio.FLAC, format, audio.WithTags(audio.Tags{Title: "Take 1", Cover: png}))
+//
+// A [WAV] has no place for the Cover, and leaves it out. In a [FLAC] it is at most
+// 16 MB.
+func WithTags(t Tags) EncoderOption { return func(o *encoderOptions) { o.tags = t } }
 
 // Encoder writes samples to a file, as [WAV] or [FLAC]. It is used by one
 // goroutine at a time.
@@ -338,9 +350,9 @@ func NewEncoder(w io.Writer, codec Codec, f Format, opts ...EncoderOption) (*Enc
 	var err error
 	switch codec {
 	case WAV:
-		e, err = wav.NewEncoder(w, f, o.bits)
+		e, err = wav.NewEncoder(w, f, o.bits, o.tags)
 	case FLAC:
-		e, err = flac.NewEncoder(w, f, o.bits)
+		e, err = flac.NewEncoder(w, f, o.bits, o.tags)
 	default:
 		err = fmt.Errorf("%w: %v is not a codec; use audio.WAV or audio.FLAC", ErrUnsupported, codec)
 	}

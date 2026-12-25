@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -182,6 +184,57 @@ func readAll(t testing.TB, d *audio.Decoder) []float32 {
 
 // TestRecognize opens a file of every codec, from a source that seeks and from
 // one that does not, with and without a tag that is not its own.
+// TestWithTags reads back what the encoders write about a file.
+func TestWithTags(t *testing.T) {
+	png := append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{7}, 100_001)...)
+	for _, tags := range []audio.Tags{
+		{},
+		{Title: "Take 1"},
+		{Title: "Canción", Artist: "Ana & Бор", Album: "Demos", Track: 12, Cover: png},
+		{Cover: []byte("\xff\xd8\xffjpeg")},
+	} {
+		for _, codec := range []audio.Codec{audio.WAV, audio.FLAC} {
+			want := tags
+			if codec == audio.WAV {
+				want.Cover = nil
+			}
+			var whole, forward bytes.Buffer
+			f, err := os.Create(filepath.Join(t.TempDir(), "take"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			for _, w := range []io.Writer{f, &forward} { // one that seeks, and one that does not
+				e, err := audio.NewEncoder(w, codec, mono, audio.WithTags(tags))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := errors.Join(e.Write(ramp(10_000)), e.Close()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.Seek(0, io.SeekStart)
+			io.Copy(&whole, f)
+			for _, data := range [][]byte{whole.Bytes(), forward.Bytes()} {
+				d, err := audio.NewDecoder(bytes.NewReader(data))
+				if err != nil {
+					t.Fatalf("%v, %q: %v", codec, tags.Title, err)
+				}
+				if got := d.Tags(); !reflect.DeepEqual(got, want) {
+					t.Errorf("%v: Tags %.60q, want %.60q", codec, fmt.Sprint(got), fmt.Sprint(want))
+				}
+				s := make([]float32, 20_000)
+				if n, _ := d.Read(s); n != 10_000 || math.Abs(float64(s[5000])-0.5) > 1e-4 {
+					t.Errorf("%v, %q: %d frames, the one at 5000 is %v", codec, tags.Title, n, s[5000])
+				}
+			}
+		}
+	}
+	if _, err := audio.NewEncoder(io.Discard, audio.FLAC, mono, audio.WithTags(audio.Tags{Cover: make([]byte, 1<<24)})); err == nil {
+		t.Error("a FLAC took a cover of 16 MB, whose block cannot say its size")
+	}
+}
+
 func TestRecognize(t *testing.T) {
 	tag := append([]byte("ID3\x04\x00\x00\x00\x00\x01\x00"), make([]byte, 128)...)
 	files := map[string][]byte{

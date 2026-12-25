@@ -1,12 +1,15 @@
 package flac
 
 import (
+	"bytes"
 	"crypto/md5"
 	"encoding/binary"
 	"fmt"
 	"hash"
 	"io"
 	"math"
+	"strconv"
+	"strings"
 
 	"github.com/kuronosu/tela/internal/audio/pcm"
 )
@@ -69,7 +72,9 @@ type encoder struct {
 // three decorrelations. When w is an io.Seeker, Close writes the number of
 // samples, the sizes of the frames and the MD5 of the samples in STREAMINFO;
 // otherwise it says 0 for them, which readers of streams take as unknown.
-func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
+//
+// The tags go in a VORBIS_COMMENT block, and their cover in a PICTURE one.
+func NewEncoder(w io.Writer, f pcm.Format, bits int, tags pcm.Tags) (pcm.Encoder, error) {
 	if err := f.Check(); err != nil {
 		return nil, fmt.Errorf("flac: %w", err)
 	}
@@ -78,6 +83,10 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 	}
 	if bits < 8 || bits > 24 {
 		return nil, fmt.Errorf("flac: the encoder writes 8 to 24 bits, not %d", bits)
+	}
+	about, err := metadata(tags)
+	if err != nil {
+		return nil, err
 	}
 	e := &encoder{w: w, f: f, bits: bits, md5: md5.New()}
 	e.seek, e.base = pcm.Patcher(w)
@@ -91,15 +100,82 @@ func NewEncoder(w io.Writer, f pcm.Format, bits int) (pcm.Encoder, error) {
 	e.win = map[int][]float64{}
 	e.minFrame = math.MaxInt
 	e.minBlock = math.MaxInt
-	var hdr [8 + 34]byte
-	copy(hdr[:], "fLaC")
-	hdr[4] = 0x80 // the last block, STREAMINFO
-	hdr[7] = 34
+	hdr := make([]byte, 8+34, 8+34+len(about))
+	copy(hdr, "fLaC")
+	hdr[7] = 34 // the size of STREAMINFO, block 0
+	if len(about) == 0 {
+		hdr[4] = lastBlock
+	}
 	e.streamInfo(hdr[8:])
-	if _, err := w.Write(hdr[:]); err != nil {
+	if _, err := w.Write(append(hdr, about...)); err != nil {
 		return nil, err
 	}
 	return e, nil
+}
+
+const (
+	lastBlock = 0x80 // in the type of a block: the samples come next
+	maxBlock  = 1<<24 - 1
+)
+
+// metadata returns the blocks that say the tags, the last one marked as such;
+// nil if they say nothing.
+func metadata(t pcm.Tags) ([]byte, error) {
+	le, be := binary.LittleEndian, binary.BigEndian
+	var fields []byte
+	n := 0
+	add := func(name, v string) {
+		if v != "" {
+			v = name + "=" + strings.ToValidUTF8(v, "\uFFFD")
+			fields = append(le.AppendUint32(fields, uint32(len(v))), v...)
+			n++
+		}
+	}
+	add("TITLE", t.Title)
+	add("ARTIST", t.Artist)
+	add("ALBUM", t.Album)
+	if t.Track > 0 {
+		add("TRACKNUMBER", strconv.Itoa(t.Track))
+	}
+	var b []byte
+	last := 0 // where the last block starts
+	block := func(kind byte, body []byte) error {
+		if len(body) > maxBlock {
+			return fmt.Errorf("flac: tags of %d bytes: a cover, or the texts, are at most 16 MB", len(body))
+		}
+		last = len(b)
+		b = append(b, kind, byte(len(body)>>16), byte(len(body)>>8), byte(len(body)))
+		b = append(b, body...)
+		return nil
+	}
+	if n > 0 {
+		const vendor = "Tela"
+		c := append(le.AppendUint32(nil, uint32(len(vendor))), vendor...)
+		c = append(le.AppendUint32(c, uint32(n)), fields...)
+		if err := block(4, c); err != nil {
+			return nil, err
+		}
+	}
+	if len(t.Cover) > 0 {
+		mime := "image/" // unknown
+		switch {
+		case bytes.HasPrefix(t.Cover, []byte("\x89PNG")):
+			mime = "image/png"
+		case bytes.HasPrefix(t.Cover, []byte("\xff\xd8\xff")):
+			mime = "image/jpeg"
+		}
+		p := be.AppendUint32(nil, 3) // the front cover
+		p = append(be.AppendUint32(p, uint32(len(mime))), mime...)
+		p = append(p, make([]byte, 5*4)...) // no description; the sizes and colors are not told
+		p = append(be.AppendUint32(p, uint32(len(t.Cover))), t.Cover...)
+		if err := block(6, p); err != nil {
+			return nil, err
+		}
+	}
+	if b != nil {
+		b[last] |= lastBlock
+	}
+	return b, nil
 }
 
 // streamInfo fills a STREAMINFO block with what is known now.
