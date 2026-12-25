@@ -37,7 +37,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 
 ### Layout, drawing and input
 
-- **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element inside a button, or another atomic inline, of a `relative` span is placed in the next positioned box around the paragraph, not in the span.
+- **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted. An `absolute` element in a button, or another atomic inline, of a `relative` span is placed by the positioned box around the paragraph.
 - **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. `width: stretch` does nothing on a canvas or a field in a flex container, a canvas with `min-w-0` widens a `w-min` grid, and fields with margins that are children of a block can differ in size.
 - **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
@@ -46,7 +46,7 @@ A phase that works in the area, or an application that needs one, moves it into 
   - An absolute box that sticks out of its containing block is kept whole, which can end the page earlier; Chromium cuts it.
   - At 125, 150 and 300 dpi, a light line can show between touching items of a row whose container is translucent or has no background, and where a page's part meets the fill below it.
   - After a forced break, a stretched item keeps all its height that is left, so the row can be taller; in a padded row, the bottom padding beside it stays on the first page.
-- **Router, Markdown, OAuth (ADR-298):** Alt+Left navigates a `Router` behind a modal dialog, as in Chromium. `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
+- **Markdown, OAuth (ADR-298):** `kit.Markdown` builds the blocks out of view. `oauth` has no DPoP.
 - **Examples:** `notes` and `dashboard` write many text sizes in px, which large text does not grow.
 
 ### Performance
@@ -55,7 +55,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images from 64x64 device pixels, not turned, scaled or in layers, hide what is below.
 - **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column places every cell of the columns that moved and lays out those that read their width: about 11 ms in a `kit.Table` of 2000 rows without `RowHeight` (1 ms if the column keeps its width). A grid with items aligned by their baselines, or with an item of an aspect ratio (an image too) and no width, sizes its tracks from every item at each change (2 ms and 0.3 ms with 300). `MarkContent` does not check paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children (2 ms in a list of 3000 rows).
 - **Recording (ADR-274):** every paint appends all the lists to the frame, a box with many leaf children is recorded whole when one changes, and rotations and skews can grow the damage a little.
-- **Memory:** at x2, the rasterizer's scratch buffers and the backdrop cache are most of what is allocated, and the frame's list is made again for each frame. Images that nothing showed are decoded again (25 ms of the dashboard's theme switch; the owner puts memory first). On Wayland, the doubled delay of the buffer trim never shrinks back.
+- **Memory:** at x2, the rasterizer's scratch buffers and the backdrop cache are most of what is allocated, and the frame's list is made again for each frame. Images that nothing showed are decoded again (25 ms of a theme switch). On Wayland, the doubled delay of the buffer trim never shrinks back.
 - **Static selection:** a frame that changes over 64 paragraphs, or what is inert, walks the whole selected range.
 
 ### GPU
@@ -67,7 +67,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Turned corners:** the tip of a rotated elliptical corner under 2 pixels thin is up to 90 levels off in a pixel.
 - **CI** runs the GPU packages without a device.
 - **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
-- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there: `TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow` and core's `TestTextureGPU*` with `telagpu`. `TestPlain` sometimes fails under contention. Reading a frame back is slow (8.4 ms for `examples/canvas`), perhaps for lack of a cached and coherent memory type; a window that presents no dmabufs, or `TELA_DEBUG`, does it in every frame.
+- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there: `TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow` and core's `TestTextureGPU*` with `telagpu`. Reading a frame back is slow (8.4 ms for `examples/canvas`), perhaps for lack of a cached and coherent memory type; a window that presents no dmabufs, or `TELA_DEBUG`, does it in every frame.
 
 ### Audio and video
 
