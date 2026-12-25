@@ -46,12 +46,11 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - On Windows a screen reader hears of every property that changes, and knows how far a list is scrolled and can scroll it, the place of each cell of a table with its spans and of the rows that are not loaded, and the text of the window as one, with a selection over several texts. It selects an item without opening it. Older programs that use MSAA instead of UI Automation read Tela windows too.
 - Under `tela dev` a screen reader stays where it was when the app reloads, and an action that it asked for during the reload is done after it (ADR-387).
 - `Bind` on every control of `kit` that has a value: the value and its change in one field, `kit.Input{Bind: name}` with `name := tela.UseValue("")`. `Value.Field` makes a binding to one field of a struct, so a form is one value: `kit.Switch{Bind: form.Field(func(f *Form) *bool { return &f.News })}` (ADR-379). `h.BindValue` takes one too.
-- `kit.NumberInput`: a field for a number of any integer or float type, `kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99)}`, with its limits, its steps and buttons in three places (`kit.NumberStacked`, `NumberSides`, `NumberEnd`). It is written and read as the language does (ADR-388).
+- `kit.NumberInput`: a field for a number of any integer or float type, `kit.NumberInput[int]{Bind: qty, Min: new(1), Max: new(99)}`, with its limits, its steps and buttons in three places (`kit.NumberStacked`, `NumberSides`, `NumberEnd`), larger where the user points with a finger. It is written and read as the language does (ADR-388).
 - `kit.NumberInput{BindOptional: age}`, with a `*int`: a number that may be missing. An empty field is nil. A form of `web.SubmitTo` takes a pointer to a number in its request, nil for an empty text (ADR-412).
 - `kit.UseMarkdown`: the headings of a document, for a table of contents, and `ScrollTo` one of them: `kit.Markdown{Doc: doc}`. `MarkdownStyle` has `FootnoteRef` and `Footnotes` (ADR-412).
 - `oauth.Config.Issuer`: the endpoints that the server publishes (RFC 8414, OpenID Connect Discovery) in place of written ones, and the issuer of every redirect checked. `oauthtest` publishes its own (ADR-412).
 - Tailwind's `pointer-coarse:`, `pointer-fine:`, `any-pointer-coarse:` and `any-pointer-fine:`, for larger targets where the user points with a finger, on every system and in the pages of a site, and `tela.UseCoarsePointer` for another layout. They follow the devices while the app runs. In tests, `telatest.CoarsePointer` and `App.SetCoarsePointer`; in `tela mcp`, `prefer {"coarsePointer": true}` (ADR-414).
-- The buttons of `kit.NumberInput` are the larger ones where the user points with a finger, and no longer in a narrow window (ADR-414).
 - `h.AriaColCount`, `h.AriaColIndex`, `h.AriaColSpan` and `h.AriaRowSpan`, for the tables and grids that an app builds itself (ADR-412).
 - A program that tests an app from outside finds an element by its `h.ID`: the AutomationId on Windows, the AXIdentifier on macOS, the AccessibleId and the attribute `id` on Linux. An ID of `tela.UseID` is not one (ADR-412).
 - `telatest`: `App.SetAccessKeyCues`, the system's setting to always underline the access keys of the menus, and `App.PrimarySelection`, the text of Linux's primary selection (ADR-412).
@@ -124,14 +123,12 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - `oauth`: the window no longer stops when a component with `UseSession` goes while the system asks the user to unlock the stored tokens.
 - `web`: a `web.Stream` of a desktop client is no longer cut each time that the `Timeout` of the `http.Client` of `web.HTTPClient` passes, as a `web.Socket` was not.
 - A `VirtualList` whose items are added or removed out of view scrolls to them: it kept the height it had while the items on screen were the same.
-- A page that a server makes lets a visitor without the program type decimals in a `kit.NumberInput` of floats.
 - `tela dev`: `R` (reload without state) during a reload is not forgotten when a save follows before that reload ends.
 - `tela dev`: a notification that the new build shows with other buttons appears with them; the one on screen kept its own.
 - `tela mcp --attach`'s `test` writes actions on other windows, replays a resize and dark mode, and writes what came before an action that failed part-way instead of refusing; acting on a text merged from several acts on the one named.
 - `tela mcp` no longer waits out its timeout for a miss in an app that loops on `Texture.NextFrame`: `App.Pending` names such a `UseGo` goroutine once, as `PendingNextFrame`.
 - An app with a text that is not valid UTF-8, such as the name of a file, no longer ends with a panic when a screen reader runs, nor in a browser, where the elements for screen readers are always there. The same for a placeholder, a link, `AriaValueText` and `AriaKeyShortcuts`.
 - On Windows a notification with a very long title or text keeps its buttons and its link: the text ends a little after the lines that Windows shows, and the toast stays under the size it takes.
-- On Windows `tela mcp`, and `tela dev` when it polls, see a save that keeps a file's size and puts back its modification time.
 - On Windows the frame meter and the profiler time with `QueryPerformanceCounter`: fast phases showed 0 ms.
 - The notes example, and `tela new -template notes`, read the keyring at the start only after a sign-in, so a locked one no longer prompts a user who never signed in.
 - Selecting text does more of what a browser does:
@@ -187,10 +184,9 @@ separated by commas), or with `migrate: none -- <why nothing can be rewritten>`
 - Margins of a box sized by its content count once, as in a browser. With content that wraps, a `Row`, `Column` or `Grid` with `mx-*` that is `w-fit`, `inline-*`, a `justify-items-start` item or `absolute` and `w-fit` between insets was too narrow by its margins, and a `Div` with `mx-*` in an `items-start` column, or `absolute` with one inset, was too wide by them. A column item with `mx-*` and `max-w-*` was too tall, and a grid row too short for the text of an item with a margin in percent. A layout that made up for it with a wider box can drop that.
 - A wrapping `Column` whose height is its content's does not wrap at the height of its container, only at its own `max-h-*`, and a `flex-wrap` box as wide or as tall as its items no longer puts the last one on a new line by a rounding error. A `Column` with `max-w-*` sized by its content has the height of its text at that width.
 - On Linux an app that starts hidden gets `Launch.AtStart` for the link or file that D-Bus started it to open.
-- `tela mcp`, and `tela dev` where it polls, see a write that keeps a file's size and puts back its modification time (not on Windows).
+- `tela mcp`, and `tela dev` where it polls, see a write that keeps a file's size and puts back its modification time.
 - On Linux a window resized from its own edges or from `h.WindowResize` stops while its handles can still be grabbed, as on Windows and macOS; a card in a wide transparent margin could shrink past them.
 - A button, a link or another control painted over the band of an `h.WindowResize`, or over an `h.WindowDrag`, that it is not in takes the press, as one in an `h.Portal` did: it resized or moved the window. `h.WindowNoDrag` does the same for any other element.
-- On Windows the number of `desktop.SetBadge` is drawn again for a new scale of the screen.
 - A program that an AppImage app started, such as the browser of a link, no longer keeps the version it came from in the cache.
 - `tela update manifest` keeps the fields of a manifest that it does not know, but those of an artifact whose file changed, and the `patches` of a file given again unchanged.
 - `update`: a Windows zip install whose update or rollback was killed halfway, which kept files of two versions, is put back by the next start of the app or the next `Apply`.
