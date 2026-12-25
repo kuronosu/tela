@@ -142,6 +142,8 @@ var extensions = map[media.Codec]string{
 func refusal(codec media.Codec, err error) error {
 	missing := errors.Is(err, mfapi.ErrMissing)
 	switch {
+	case errors.Is(err, mfapi.ErrRefused):
+		return media.ErrPlatform{Why: err.Error()}
 	case !missing && !errors.Is(err, mfapi.ECodecNotFound):
 		return err
 	case !missing && extensions[codec] != "":

@@ -116,7 +116,7 @@ func TestTransforms(t *testing.T) {
 		t.Errorf("a decoder of no format: %v", err)
 	}
 	d, err := NewTransform(AudioDecoders, Audio, AAC)
-	if errors.Is(err, ECodecNotFound) {
+	if errors.Is(err, ECodecNotFound) || errors.Is(err, ErrRefused) {
 		t.Skip(err)
 	} else if err != nil {
 		t.Fatal(err)

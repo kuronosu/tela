@@ -15,6 +15,9 @@ import (
 // One that imports them has them too, but for one of a browser without the tag
 // (ADR-422).
 func TestLinked(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("no go in PATH")
+	}
 	for _, target := range []string{"linux/amd64", "windows/amd64", "darwin/arm64", "js/wasm"} {
 		goos, goarch, _ := strings.Cut(target, "/")
 		for _, tags := range []string{"", "telacodecs"} {
