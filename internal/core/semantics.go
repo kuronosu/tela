@@ -1415,7 +1415,8 @@ func (t *Tree) textBounds(el *Element, s *Box, transformed bool) gfx.Rect {
 	return t.paraBounds(p, p.para.lay.SelectionRects(text.NewSelection(text.Cursor{Offset: off}, text.Cursor{Offset: end}), t.sem.rects[:0]), s, transformed)
 }
 
-// elemBounds returns the bounds of el as the semantics tree gives them.
+// elemBounds returns the bounds of el as the semantics tree gives them, zero
+// when it is not displayed.
 func (t *Tree) elemBounds(el *Element) gfx.Rect {
 	switch el.kind {
 	case elemText:
@@ -1423,6 +1424,9 @@ func (t *Tree) elemBounds(el *Element) gfx.Rect {
 	case elemPrimitive:
 		if t.ownBox(el, false) && t.inTree(el.box) {
 			return t.boxWindowRect(el.box)
+		}
+		if !t.rendered(el) {
+			return gfx.Rect{} // its texts keep the place they had
 		}
 	}
 	var u gfx.Rect
