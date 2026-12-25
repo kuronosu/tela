@@ -56,8 +56,8 @@ func (t *Tree) focusLeft() {
 }
 
 // TouchUsed reports whether the app has a use for a finger that was pressed
-// in window w and is now d away: something under it scrolls that way, is
-// dragged, it selects text, or something follows the pointer (it has both OnPointerDown and
+// in window w and is now d away: it selects text, or something under it scrolls
+// that way, is dragged, or follows the pointer (it has both OnPointerDown and
 // OnPointerMove, as a slider or a drawing, and is not there to be clicked).
 // Where a class says the touch-action, that is what counts, and not the last
 // two (touchaction.go). The page may scroll with the ones it has none for. UI

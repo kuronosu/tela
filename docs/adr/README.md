@@ -404,3 +404,4 @@ Decisions that shape Tela, one file per ADR (`NNN-title.md`). [`ARCHITECTURE.md`
 | [407](407-gamepads-and-mouse-buttons.md) | 2026-12-24 | Gamepads (`f.Pad(0)`: sticks, buttons by place, rumble) and the mouse's buttons in `tela.UseGameInput`, a frame by device; `internal/gamepad` with a driver per system | extends 404 |
 | [408](408-media-sessions-live-sources-and-tags.md) | 2026-12-25 | A media session for videos, with the player as an argument; shuffle and repeat; `audio.Live` and `video.Live`; tags in encoders | amends 340, 344; extends 339 |
 | [409](409-camera-on-linux.md) | 2026-12-25 | `camera` on Linux with V4L2, without the portal and PipeWire; `device/convert`, from a system's picture to a frame | extends 372 |
+| [410](410-touch-on-the-desktop.md) | 2026-12-25 | Fingers on Wayland and X11 as pointers of their own; text selected with a finger; a long press opens the context menu; proposed | extends 265, 267, 358 |

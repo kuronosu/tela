@@ -245,6 +245,10 @@ the gesture. See [Desktop Integration](Desktop-Integration#drag-and-drop).
 pen). The press then does not click or drag. It goes to the innermost element
 with the handler and does not bubble.
 
+A long press of a finger or a pen also opens a context menu: it calls the
+`OnContextMenu` of the element, or of the first one around it that has it, where
+none has an `OnLongPress`.
+
 ```go
 func Item(name string) tela.Node {
 	return Div(OnLongPress(func(e tela.PointerEvent) { showMenu(e.X, e.Y) }), Text(name))
@@ -441,6 +445,20 @@ own `PointerID`, so two that zoom are two `OnPointerMove`:
 ```go
 Div(Class("touch-none"), OnPointerDown(down), OnPointerMove(move), OnPointerUp(up), OnPointerCancel(up), OnWheel(zoom))
 ```
+
+A finger selects text as in the browser of a phone:
+
+- A long press selects the word under it, and moving on selects more. In an
+  element with `OnLongPress`, `OnContextMenu` or `h.Draggable`, in a link and in
+  a button it does what they do.
+- Two handles move the ends of the selection, and a menu has Cut, Copy, Paste and
+  Select All. A tap in a field puts the caret there, with a handle of its own,
+  and a double tap selects a word.
+- The focus and the caret of a finger wait until it goes up, so a scroll that
+  begins on a field moves neither: `OnFocus` and `OnBlur` run then.
+
+While a finger is down nothing is hovered, until the mouse moves again. In tests,
+`App.Finger` puts a finger down.
 
 [`OnScroll`](https://pkg.go.dev/github.com/kuronosu/tela/h#OnScroll) is covered in [Scrolling and VirtualList](Scrolling-and-VirtualList).
 

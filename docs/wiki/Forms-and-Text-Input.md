@@ -198,7 +198,8 @@ click pastes that in a field. Buttons, draggable elements, elements with drag ha
 `aria` hooks (`PressOptions.AllowTextSelectionOnPress` opts in) start no selection;
 an overlay in a `Portal` has a selection of its own, and focusing a field clears it.
 In tests, [`App.SelectedText`](https://pkg.go.dev/github.com/kuronosu/tela/telatest#App.SelectedText)
-returns the selected text.
+returns the selected text. A finger selects with a long press and two handles
+([Events](Events#fingers)).
 
 ```go
 P(Class("text-sm"), Text("Order "), Code(Class("select-all"), Text("#A-1029")), Text(" shipped."))
