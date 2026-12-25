@@ -39,8 +39,9 @@
 // follow it, with their gaps, also back in the media, in a progressive file; in
 // a fragmented one, as in ffmpeg, only the first is read. An edit that starts
 // after a key frame needs the frames from it on, which have the time
-// [media.Hidden]. The rate of an edit is ignored. A video track's frame rate is that of its samples when all
-// but the last last as long (or of trex's default); MP4 does not state it.
+// [media.Hidden]. The rate of an edit is ignored. A video track's frame rate
+// is that of its samples when all but the last last as long (or of trex's
+// default); MP4 does not state it.
 //
 // # Tracks and tags
 //
@@ -49,9 +50,10 @@
 // is an error if not: another codec, or another configuration of one that does
 // not give it with its key frames. VP8, VP9, AV1, H.264 and H.265 give
 // their configuration box (vpcC, av1C, avcC, hvcC) as CodecPrivate, Opus its
-// dOps (and PreSkip), AAC the AudioSpecificConfig of its esds, and Vorbis, which ffmpeg
-// writes in an mp4a entry, the headers there. Others are listed by name (AC-3...). The display size
-// is the track header's, or the pixel aspect ratio's (pasp). The tags are
+// dOps (and PreSkip), AAC the AudioSpecificConfig of its esds, and Vorbis,
+// which ffmpeg writes in an mp4a entry, the headers there. Others are listed by
+// name (AC-3...). The display size is the track header's, or the pixel aspect
+// ratio's (pasp). The tags are
 // the iTunes-style list of udta/meta/ilst, under ffmpeg's names.
 //
 // # Hostile input
