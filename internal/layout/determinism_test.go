@@ -103,7 +103,11 @@ import (
 //
 // Recorded again for flex items with padding in percent: only their new case
 // (flex_percent_padding).
-const wantLayoutDigest uint64 = 0xf5f7e2c414abf4ed
+//
+// Recorded again for wrapping flex containers with padding whose size comes from
+// their content: their new case (flex_wrap_fit_content) and one of the 200 random
+// trees; every Taffy fixture and earlier case hashes as before.
+const wantLayoutDigest uint64 = 0x741494c1c149100f
 
 // layoutDigest hashes the layouts of the Taffy
 // fixtures, Tela's cases and random trees with fractional sizes.

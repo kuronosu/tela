@@ -765,14 +765,15 @@ func collectFlexLines(c *flexConsts, avail availSize, items []flexItem) []flexLi
 		return []flexLine{{items: items}}
 	}
 	mainAvail := avail.main(c.dir)
-	if max := c.maxSize.main(c.dir); max.ok {
-		// Without a definite main size the container is at most its max
-		// size, which is then the limit items wrap against.
-		a := avail.main(c.dir).opt().unwrapOr(max.v)
-		if !c.hasDefiniteMain {
-			a = fmin(a, max.v)
+	if !c.hasDefiniteMain {
+		// The limits of the container are then those that items wrap against.
+		cbi := c.cbi.mainSum(c.dir)
+		if max := c.maxSize.main(c.dir); max.ok {
+			mainAvail = DefiniteSpace(fminOpt(max.v-cbi, mainAvail.opt()))
 		}
-		mainAvail = DefiniteSpace(fmaxOpt(a, c.minSize.main(c.dir)))
+		if min := c.minSize.main(c.dir); min.ok && mainAvail.Kind == Definite {
+			mainAvail.Value = fmax(mainAvail.Value, min.v-cbi)
+		}
 	}
 	switch mainAvail.Kind {
 	case MaxContentSpace:
@@ -866,9 +867,10 @@ func (e *Engine) flexContainerMainSize(n Node, avail availSize, lines []flexLine
 		outer = o.v
 	} else {
 		switch a := avail.main(dir); {
-		case a.Kind == Definite && len(lines) > 1:
-			// The items wrapped: the container fills the available space.
-			outer = fmax(longestLine()+mainCbi, a.Value)
+		case c.isRow && a.Kind != MinContentSpace && len(lines) > 1:
+			// The items wrapped, so the row takes the width that they did not
+			// fit in: the available one, or its max width.
+			outer = fmax(longestLine(), a.opt().unwrapOr(inf)) + mainCbi
 		case a.Kind == Definite:
 			// fit-content: min(max-content, max(min-content, available)).
 			// Taffy uses the sum of the flex bases here, which ignores the
