@@ -11,12 +11,12 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Platform and desktop
 
 - **Notifications (ADR-400):** on Linux and in the browser a click after the process ended, or the page closed, is lost, and `Notification.Open` with it. On Linux it takes the notification portal and D-Bus activation (`DBusActivatable` and a D-Bus service file in every package), and then the desktop does not tell that a notification closed. In the browser it takes a service worker. On Windows a click while the app starts, before `Run`, only raises the window.
-- **File watcher on Windows:** on a file system that keeps no change time (FAT), the poller, which only stands in for the native watcher, and `tela mcp` miss a write that keeps the size and puts back the modification time.
+- **File watcher on Windows:** on FAT, which keeps no change time, the poller (it stands in for the native watcher) and `tela mcp` miss a write that keeps the size and puts back the modification time.
 - **Browser services (ADR-370 to ADR-375):** desktops have no camera, Linux no `Share`, and Windows shares no files. macOS answers a share service that reports nothing only at the next `Share`.
-- **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request that Tela had given up after a second, a newer request of that second is refused with it. `tela mcp` does not record the motion of a locked mouse.
+- **Pointer lock (ADR-404):** on Wayland without `wp_cursor_shape_manager_v1` the cursor stays visible. On X11 without XInput2 the motion is accelerated, in whole pixels, and one longer than half the window is cut. When the system refuses a request later than a second, one made meanwhile is refused with it. `tela mcp` does not record the motion of a locked mouse.
 - **Gamepads (ADR-407):** on Linux one that does not follow the kernel's gamepad specification (some generic ones, a left Joy-Con alone) is missing or has its buttons elsewhere. On Windows only those of XInput, four at most: a PlayStation or a Switch pad needs something like Steam Input. On macOS only those with an `extendedGamepad`; a button held at an app's first `Pad` counts as a press, and the child of `tela dev` may see no pad. In a browser only those it knows (the "standard" mapping), and no rumble in Firefox.
 - **AT-SPI (ADR-387):** no Hypertext, whose U+FFFC Orca's default script drops with the link's words.
-- **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. The window's text is made again after each update that a client asks it for (17 ms for 10,000 texts, off the UI thread).
+- **UI Automation (ADR-387):** two scrolls that a client asks for before the app answers the first count from the same offset. A client that asks for the window's text after an update has it made again (17 ms for 10,000 texts, off the UI thread).
 - **Packaging and updates (ADR-295, ADR-296):**
   - Delta updates are not written: a manifest's `patches` is read and ignored.
   - The flatpak bundle has never been built (no `flatpak-builder` here), and no other squashfs reader has checked the AppImage's image.
@@ -25,18 +25,18 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Text and fonts
 
 - **Hyphenation (ADR-270):** a word does not break inside a ligature (`of-fice` in Source Serif 4, where ffi is one glyph), but at its other points; Chromium shapes both halves again. There is no German dictionary: Chromium's patterns (hyph-utf8's de-1996, MIT license) are about 70 KB compressed.
-- **Fonts (ADR-269):** in text without a language, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight (a Regular from 700, a Thin already at 400).
-- **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, the outlines of any font with kerx, and always CFF2: it reads glyph extents and advances from its own copy of the tables. It would need functions of the caller for them, as HarfBuzz's font functions are.
+- **Fonts (ADR-269):** in text without a language, an installed CJK family that has every character wins over one that lacks some, so Japanese with a Chinese name in it may be all in a Chinese font. An installed family is emboldened by the @font-face rule (from 600, if it has nothing from 600); Chromium on Linux emboldens a named one more than 200 above its weight.
+- **Font memory (ADR-279):** go-text gets the full glyf and gvar of a variable font without HVAR or GPOS lookups, the outlines of any font with kerx, and always CFF2: it reads glyph extents and advances from its own copy of the tables, without functions of the caller as HarfBuzz has.
 - **Selection (ADR-271):**
   - The copy is plain text only, and an app cannot cancel the drag of a selection.
   - A selection that covers more than 256 rows of a `VirtualList` is cleared when the row of one of its ends unmounts. One with both ends outside the list copies only the rows that are mounted.
-- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the locale's percent pattern (ICU the percent unit's, with a space that can break the line in a dozen languages, "pct." in Danish and "50 %" in Latin American Spanish). Currency names and compact patterns cover the 113 generated locales, and a currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`. ICU 78.3 and cldr-json 48 differ in a few places (fr-CH grouping, currency formats of the new European English locales, currency names in `my`).
+- **i18n (ADR-266):** plural rules are CLDR 32's, from x/text, so Icelandic and Macedonian pick other compact and currency-name forms than ICU for some numbers. Compact percentages use the locale's percent pattern (ICU the percent unit's: another space in a dozen languages, "pct." in Danish, "50 %" in Latin American Spanish). Currency names and compact patterns cover the 113 generated locales, and a currency that ended before 2020 shows its code. Skeletons have no rounding increments, cash digits, integer width, units, per mille, nor options after `scientific/`. ICU 78.3 and cldr-json 48 differ in fr-CH grouping, the currency formats of the new European English locales and currency names in `my`.
 
 ### Layout, drawing and input
 
 - **Positioned spans (ADR-268):** on pages they are painted after their paragraph, not among the stacking context's other boxes, and the `opacity` and the filters of a span are not painted.
 - **Layout against Chromium:** a `min-h-*` over `h-fit` gives its height to a child in percent. A `w-min flex-wrap` row is too wide with an item whose basis is larger than its content. `width: stretch` does nothing on a canvas or a field in a flex container, a canvas with `min-w-0` widens a `w-min` grid, and fields with margins that are children of a block can differ in size.
-- **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount to make room for it: the padding is of another element than the one measured, and Tela has no padding that follows a `Value`. Regenerating the Chromium pages of Tela-only pieces needs the Tailwind CLI.
+- **kit (ADR-263):** an `Input` whose `EndContent` is wider than an icon button, and an `Alert` whose `Action` is over 60 px, rebuild once after mount to make room for it, as Tela has no padding that follows a `Value`. The Chromium pages of Tela-only pieces need the Tailwind CLI.
 - **SVG (ADR-095, ADR-329):** in CSS, ignored are `min()`, `max()` and `clamp()`, the `translate`, `scale` and `rotate` properties, gradients and images in the root's `background`, and a `mask` with more than one layer or with a gradient (Chromium draws them). Text past 2^19 characters is not drawn.
 - **Printing against Chromium (ADR-330, ADR-334):**
   - Text that overflows a row's item sideways is torn after a break: each item would need a list of its own, which its positioned descendants leave.
@@ -49,10 +49,10 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Performance
 
 - **Damage and backdrops (ADR-200, ADR-275):** these frames are still drawn whole: the first theme switch over a backdrop after a rest, one that removes a dialog's scrim, and those whose first difference moves in every frame. Backdrop filters are not cached inside layers (opacity, blend, filter or mask groups), over content that changes in every frame, or while they change size or place. Planning is O(commands × rectangles × snapshots) and was not measured on huge lists. The snapshot of an element that grows over 16 px a frame is taken again every other frame.
-- **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images of at least 64x64 device pixels, not turned or scaled nor inside layers, hide what is below them.
-- **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column lays out every cell of the columns that moved: about 27 ms in a `kit.Table` of 2000 rows without `RowHeight` (1 to 2 ms if the column keeps its width). A grid with items aligned by their baselines, or with an item of an aspect ratio (an image too) and no width, sizes its tracks from every item at each change. A third of the time to mount a calendar page is shaping short paragraphs (a cache of shaped runs would cut it). A box whose colors alone changed is placed again, and the tree is placed twice when a sticky or floating box appears, leaves or has a reorder above it. `MarkContent` does not check paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children.
+- **Occlusion (ADR-275):** only opaque colors, linear gradients and opaque images from 64x64 device pixels, not turned, scaled or in layers, hide what is below.
+- **Layout (ADR-280):** a cell that changes the width of an `auto` or `fr` column lays out every cell of the columns that moved: about 27 ms in a `kit.Table` of 2000 rows without `RowHeight` (1 to 2 ms if the column keeps its width). A grid with items aligned by their baselines, or with an item of an aspect ratio (an image too) and no width, sizes its tracks from every item at each change. A third of the mount of a calendar page is shaping short paragraphs (a cache of shaped runs would cut it). A box whose colors alone changed is placed again, and the tree is placed twice when a sticky or floating box appears, leaves or has a reorder above it. `MarkContent` does not check paragraphs with atomic inlines or anchored boxes, nor ancestors with over 32 children.
 - **Recording (ADR-274):** every paint appends all the lists to the frame, a box with many leaf children is recorded whole when one changes, and rotations and skews can grow the damage a little.
-- **Memory:** at x2, the rasterizer's scratch buffers and the backdrop cache are most of what is allocated, and the frame's list is made again for each frame. Decoded images that nothing shows are decoded again when shown (25 ms of the dashboard's theme switch; the owner puts memory first). On Wayland, the doubled delay of the buffer trim never shrinks back.
+- **Memory:** at x2, the rasterizer's scratch buffers and the backdrop cache are most of what is allocated, and the frame's list is made again for each frame. Images that nothing showed are decoded again (25 ms of the dashboard's theme switch; the owner puts memory first). On Wayland, the doubled delay of the buffer trim never shrinks back.
 - **Static selection:** a frame that builds or lays out walks the whole selected range.
 
 ### GPU
@@ -63,7 +63,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 - **Presenting:** no explicit sync (`wp_linux_drm_syncobj_v1`), no version 6 feedback, no implicit modifiers (readback). An interactive resize makes a buffer per frame, a buffer copy is a submission of its own that is waited for, and the framebuffer stays allocated without use. `FramePixels` and drag images read the whole target. Core cannot answer a backend that asks for a full frame when nothing changed.
 - **CI** runs the GPU packages without a device.
 - **Textures (ADR-315):** memory that the GPU does not take is copied through its mapping, which is slow from NVIDIA video memory. Planes in several dmabufs are refused.
-- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; the cause was not looked for):** dmabuf imports read wrong pixels, so the gate fails there: `TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow` and core's `TestTextureGPU*` with `telagpu`. `TestPlain` sometimes fails under contention. Reading a frame back is slow (8.4 ms for `examples/canvas`), perhaps for lack of a cached and coherent memory type; a window that presents no dmabufs, or `TELA_DEBUG`, does it in every frame.
+- **Intel Arc (Meteor Lake, Linux, Mesa 26.2.5; cause unknown):** dmabuf imports read wrong pixels, so the gate fails there: `TestImportStrides`, `TestVulkanDrawsTheScene`, `TestPainterOnTheWindow` and core's `TestTextureGPU*` with `telagpu`. `TestPlain` sometimes fails under contention. Reading a frame back is slow (8.4 ms for `examples/canvas`), perhaps for lack of a cached and coherent memory type; a window that presents no dmabufs, or `TELA_DEBUG`, does it in every frame.
 
 ### Audio and video
 
@@ -76,14 +76,14 @@ A phase that works in the area, or an application that needs one, moves it into 
   - MP4 reads the first sample entry and the first real edit only, and `sidx` gives the duration but no seeks. A source that cannot seek plays no MP4 with `moov` after `mdat`.
   - Matroska does not resync after a damaged cluster element.
   - `Duration` is 0 for a fragmented MP4 without `sidx` and a Matroska file without `DURATION` tags.
-  - A file that does not say where its sound ends is read to the end when the sound is the shorter (a cursor per MP4 track would fix it), and a seekable file is read twice.
+  - A file that does not say where its sound ends is read to the end when the sound is shorter (a cursor per MP4 track would fix it), and a seekable one twice.
   - Offsets in an MP4 may overlap samples, so the packets can add up to more than the file (each one is bounded). Matroska's Opus with a zlib CodecPrivate reads PreSkip before inflating it.
 - **Video player (ADR-344):** `audio.UseMediaSession` takes an `*audio.Player`, so a video has no media keys nor "now playing". The timer that decodes ahead has no deterministic test.
 
 ### Web
 
 - Ctrl+Enter on a link opens no new tab. A list's first frame is slow (0.15 s for 300 rows). Pages do not have the `tela.FontURL` fonts of files with `//go:build js`.
-- Two tabs that rewrite one big file may keep the earlier one, and a hidden tab that is killed can lose the last change of a file over 100 KB.
+- Two tabs that rewrite one big file may keep the earlier one; a hidden tab that is killed can lose the last change of a file over 100 KB.
 - A screen reader cannot select text of the page outside fields: the platform contract has no action for it.
 - Sound uses the default output, and recording loses samples in frames over 85 ms. 1080p video needs WebGPU and https.
 - In a server's pages `i18n.T` and Tela's own labels keep the server's language; `i18n.UseLocale` gives the visitor's. Forms without the program have no checkbox, select or files. Offline, an app with a server opens only the program's page.
@@ -91,7 +91,7 @@ A phase that works in the area, or an application that needs one, moves it into 
 ### Tools and tests
 
 - **`tela dev` on Windows:** AF_UNIX sometimes misses that the other side ended, so a receive starts again every 250 ms.
-- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window whose title another one has. `film` is timed by the wall clock. An action on an app that draws without end waits 5 s for it to stop.
+- **`tela mcp --attach` (ADR-308):** `test` cannot replay the app's state from before the recording: it mounts a fresh screen. The recording ends at an action that fails part-way, or on a window with another's title. `film` is timed by the wall clock. An action on an app that draws without end waits 5 s for it to stop.
 - **`telatest`:** while a sound plays, only real time limits a wait.
 - **Codec tests:** the test vectors (65 files) are read from `~/.cache/tela/{vp8,vp9,av1}-vectors` and skipped without them, and a job of CI fetches them (ADR-386). Run the container fuzzers with `-fuzzminimizetime 2s`: they stall on large inputs.
 
@@ -147,7 +147,7 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] Saved positions on a monitor that is gone open on the primary one (mixed DPI, the taskbar at the top or left, maximized), inside the visible frame
 - [ ] `examples/notes`: no menu bar in its windows; a file type registered with None keeps its description and icon and leaves "Open with"; a store reloads when another program edits its file
 - [ ] The alpha of tray and notification icons, by eye
-- [ ] (VM) A toast's button after the app exited: `TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`; and with the notes installed from its `.appinstaller` ("Notify when a file is saved", save, quit, click: notes starts from `WindowsApps`). `Notification.Open` (ADR-400) with real clicks: the link of the toast and of a button after the app exited and with it running again, in front; and an app without `SingleInstance` open twice, where only the process that showed the toast reacts
+- [ ] (VM) A toast's button after the app exited: `TELA_LIVE=1 TELA_LIVE_CLICK=1 go test -run 'TestLiveToastClick|TestLiveToastActivator$' ./internal/platform/win32/`; and with the notes installed from its `.appinstaller` ("Notify when a file is saved", save, quit, click: notes starts from `WindowsApps`). `Notification.Open` (ADR-400) with real clicks, on the toast and on a button, after the app exited and with it running, in front; an app without `SingleInstance` open twice, where only the process that showed the toast reacts
 - [ ] (VM) Start at login: the Run value and `Launch.AtLogin` after a logon; jump list tasks with icons reach `UseLaunch`; the Recent category and `ClearRecentDocuments`
 - [ ] An arm64 MSIX on arm64 Windows
 - [ ] Printing (ADR-327): copies and page ranges, and no printer installed
@@ -157,9 +157,9 @@ The project's VM has no GPU, runs at scale 1 and draws square corners. Checks ma
 - [ ] `FrameEvent.Refresh` with two monitors, a change of frequency only and RDP; `examples/texture` without a GPU
 - [ ] Sound: a device unplugged or changed while it plays, `IAudioClient3`'s short periods, Bluetooth, a denied microphone, Windows 10, the media flyout and keys
 - [ ] Video: the player and `kit.Video` in fullscreen
-- [ ] Browser services (ADR-375): the badge, also after a change of the scale, a logout with unsaved changes, also with the window hidden in the tray, the share sheet, the location prompt
-- [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 reports a second, Alt+Tab, Win+L and a UAC prompt during a lock, and in a remote desktop and a virtual machine turning on and on past the edge
-- [ ] Gamepads (ADR-407), never run with a pad: every button of an Xbox pad (Guide too, with the Game Bar) by cable, dongle and Bluetooth; which motor is the low one, and that both stop on Alt+Tab and at exit; a pad that goes and comes back; the CPU that polling a real pad takes
+- [ ] Browser services (ADR-375): the badge (after a change of the scale too), a logout with unsaved changes (with the window in the tray too), the share sheet, the location prompt
+- [ ] Pointer lock (ADR-404): `TELA_LIVE=1 go test -run TestLivePointerLock ./internal/platform/win32/` with its window in front; then with a real mouse the unit of the motion, one of 8000 Hz, Alt+Tab, Win+L and a UAC prompt during a lock, and turning past the edge in a remote desktop and a virtual machine
+- [ ] Gamepads (ADR-407), never run with a pad: every button of an Xbox pad (Guide too, with the Game Bar) by cable, dongle and Bluetooth; which motor is the low one, both stopped by Alt+Tab and at exit; a pad that goes and comes back; the CPU that polling takes
 
 ### Browsers
 
